@@ -7,6 +7,9 @@ use sytui_protocol::{
     ProtocolError, SessionId,
 };
 
+mod render;
+pub use render::AnsiFrame;
+
 /// Result type returned by engine operations.
 pub type EngineResult<T> = Result<T, EngineError>;
 
@@ -196,6 +199,11 @@ impl Engine {
     pub fn node(&self, handle: HostHandle) -> EngineResult<NodeSnapshot> {
         let id = self.state.require_handle(handle)?;
         self.state.snapshot(id)
+    }
+
+    /// Render retained text nodes into a bounded fixed-column ANSI frame.
+    pub fn render_ansi(&self, columns: u16) -> EngineResult<AnsiFrame> {
+        render::render(&self.state, columns)
     }
 }
 
