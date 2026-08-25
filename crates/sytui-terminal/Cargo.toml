@@ -1,0 +1,15 @@
+[package]
+name = "sytui-terminal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Terminal lifecycle and injected IO primitives for SyTUI"
+
+[features]
+default = []
+fake-io = []
+
+[lints]
+workspace = true

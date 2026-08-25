@@ -1,0 +1,314 @@
+use core::fmt;
+
+use crate::{
+    PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError, TerminalPlatform,
+    TerminalSize,
+};
+
+/// Explicit states used by a terminal session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LifecycleState {
+    /// A session has not yet entered terminal modes.
+    New,
+    /// Raw mode is active while alternate-screen setup is pending.
+    RawMode,
+    /// Alternate-screen setup completed while the session is becoming active.
+    AlternateScreen,
+    /// Input and output operations are available.
+    Active,
+    /// Restoration is currently attempting to release terminal modes.
+    Restoring,
+    /// A restore attempt failed and can be retried.
+    RestorePending,
+    /// All modes owned by this session have been restored.
+    Restored,
+    /// A lifecycle operation failed before a usable session was returned.
+    Failed,
+}
+
+/// Session operations named in invalid-state diagnostics.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Operation {
+    /// Read input bytes.
+    Read,
+    /// Write output bytes.
+    Write,
+    /// Flush output bytes.
+    Flush,
+    /// Query and cache terminal dimensions.
+    Resize,
+    /// Restore terminal modes.
+    Restore,
+}
+
+/// Modes that a session still owns and must restore.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct RestoreIntent {
+    /// Whether raw mode remains owned by the session.
+    pub raw_mode: bool,
+    /// Whether alternate-screen mode remains owned by the session.
+    pub alternate_screen: bool,
+}
+
+impl RestoreIntent {
+    const fn is_empty(self) -> bool {
+        !self.raw_mode && !self.alternate_screen
+    }
+}
+
+/// Errors while opening a terminal session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OpenError {
+    /// The initial size query failed.
+    Size(PlatformError),
+    /// Raw mode could not be enabled.
+    RawMode(PlatformError),
+    /// Alternate-screen setup failed; raw-mode restoration is reported when it
+    /// also failed.
+    AlternateScreen {
+        /// The alternate-screen setup failure.
+        error: PlatformError,
+        /// The raw-mode restoration failure, if any.
+        raw_mode_restore: Option<PlatformError>,
+    },
+}
+
+/// Errors while restoring one or more terminal modes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RestoreError {
+    alternate_screen: Option<PlatformError>,
+    raw_mode: Option<PlatformError>,
+    remaining: RestoreIntent,
+}
+
+impl RestoreError {
+    /// Returns the failed alternate-screen operation, if any.
+    #[must_use]
+    pub const fn alternate_screen(self) -> Option<PlatformError> {
+        self.alternate_screen
+    }
+
+    /// Returns the failed raw-mode operation, if any.
+    #[must_use]
+    pub const fn raw_mode(self) -> Option<PlatformError> {
+        self.raw_mode
+    }
+
+    /// Returns the modes that remain owned and need a retry.
+    #[must_use]
+    pub const fn remaining(self) -> RestoreIntent {
+        self.remaining
+    }
+}
+
+/// Result of restoring a session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RestoreOutcome {
+    /// Both raw mode and alternate-screen ownership were restored now.
+    Restored,
+    /// The session had already restored all owned modes.
+    AlreadyRestored,
+}
+
+/// Errors from operations on an opened terminal session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SessionError {
+    /// The operation is not valid in the current lifecycle state.
+    InvalidState {
+        /// Operation that was attempted.
+        operation: Operation,
+        /// State that rejected the operation.
+        state: LifecycleState,
+    },
+    /// The injected byte IO failed.
+    Io(TerminalIoError),
+    /// The injected platform query failed.
+    Platform(PlatformError),
+}
+
+impl fmt::Display for OpenError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Size(error) => write!(formatter, "terminal size query failed: {error:?}"),
+            Self::RawMode(error) => write!(formatter, "raw mode setup failed: {error:?}"),
+            Self::AlternateScreen { error, raw_mode_restore } => write!(
+                formatter,
+                "alternate screen setup failed: {error:?}; raw restore: {raw_mode_restore:?}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for OpenError {}
+
+impl fmt::Display for RestoreError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "terminal restore failed: alternate={:?}, raw={:?}",
+            self.alternate_screen, self.raw_mode
+        )
+    }
+}
+
+impl std::error::Error for RestoreError {}
+
+impl fmt::Display for SessionError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidState { operation, state } => {
+                write!(formatter, "{operation:?} is invalid in {state:?}")
+            }
+            Self::Io(error) => write!(formatter, "terminal IO failed: {error:?}"),
+            Self::Platform(error) => write!(formatter, "terminal platform failed: {error:?}"),
+        }
+    }
+}
+
+impl std::error::Error for SessionError {}
+
+/// A terminal session with all platform and byte IO dependencies injected.
+pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
+    io: IO,
+    platform: PLATFORM,
+    capabilities: TerminalCapabilities,
+    size: TerminalSize,
+    state: LifecycleState,
+    intent: RestoreIntent,
+}
+
+impl<IO, PLATFORM> TerminalSession<IO, PLATFORM>
+where
+    IO: TerminalIo,
+    PLATFORM: TerminalPlatform,
+{
+    /// Opens a session and records every mode it successfully acquires.
+    pub fn open(io: IO, mut platform: PLATFORM) -> Result<Self, OpenError> {
+        let capabilities = platform.capabilities();
+        let size = platform.size().map_err(OpenError::Size)?;
+        if !capabilities.raw_mode {
+            return Err(OpenError::RawMode(PlatformError::Unsupported));
+        }
+
+        platform.enable_raw_mode().map_err(OpenError::RawMode)?;
+        let mut intent = RestoreIntent { raw_mode: true, alternate_screen: false };
+
+        if capabilities.alternate_screen {
+            if let Err(error) = platform.enter_alternate_screen() {
+                let raw_mode_restore = platform.disable_raw_mode().err();
+                intent.raw_mode = raw_mode_restore.is_some();
+                return Err(OpenError::AlternateScreen { error, raw_mode_restore });
+            }
+            intent.alternate_screen = true;
+        }
+
+        Ok(Self { io, platform, capabilities, size, state: LifecycleState::Active, intent })
+    }
+
+    /// Returns the current lifecycle state.
+    #[must_use]
+    pub const fn state(&self) -> LifecycleState {
+        self.state
+    }
+
+    /// Returns capabilities captured during opening.
+    #[must_use]
+    pub const fn capabilities(&self) -> TerminalCapabilities {
+        self.capabilities
+    }
+
+    /// Returns the last successfully observed terminal size.
+    #[must_use]
+    pub const fn size(&self) -> TerminalSize {
+        self.size
+    }
+
+    /// Reads bytes from the injected input stream.
+    pub fn read(&mut self, buffer: &mut [u8]) -> Result<usize, SessionError> {
+        self.ensure_active(Operation::Read)?;
+        self.io.read(buffer).map_err(SessionError::Io)
+    }
+
+    /// Writes bytes to the injected output stream.
+    pub fn write(&mut self, bytes: &[u8]) -> Result<usize, SessionError> {
+        self.ensure_active(Operation::Write)?;
+        self.io.write(bytes).map_err(SessionError::Io)
+    }
+
+    /// Flushes the injected output stream.
+    pub fn flush(&mut self) -> Result<(), SessionError> {
+        self.ensure_active(Operation::Flush)?;
+        self.io.flush().map_err(SessionError::Io)
+    }
+
+    /// Reads a bounded input record into owned bytes.
+    pub fn read_bytes(&mut self, maximum: usize) -> Result<crate::ByteInput, SessionError> {
+        let mut bytes = vec![0; maximum];
+        let read = self.read(&mut bytes)?;
+        bytes.truncate(read);
+        Ok(crate::ByteInput::new(bytes))
+    }
+
+    /// Queries and stores the current terminal size.
+    pub fn resize(&mut self) -> Result<TerminalSize, SessionError> {
+        self.ensure_active(Operation::Resize)?;
+        let size = self.platform.size().map_err(SessionError::Platform)?;
+        self.size = size;
+        Ok(size)
+    }
+
+    /// Restores modes owned by this session. A partial failure is retryable.
+    pub fn restore(&mut self) -> Result<RestoreOutcome, RestoreError> {
+        if self.state == LifecycleState::Restored {
+            return Ok(RestoreOutcome::AlreadyRestored);
+        }
+
+        self.state = LifecycleState::Restoring;
+        let mut alternate_screen = None;
+        let mut raw_mode = None;
+
+        if self.intent.alternate_screen {
+            match self.platform.leave_alternate_screen() {
+                Ok(()) => self.intent.alternate_screen = false,
+                Err(error) => alternate_screen = Some(error),
+            }
+        }
+        if self.intent.raw_mode {
+            match self.platform.disable_raw_mode() {
+                Ok(()) => self.intent.raw_mode = false,
+                Err(error) => raw_mode = Some(error),
+            }
+        }
+
+        if self.intent.is_empty() {
+            self.state = LifecycleState::Restored;
+            Ok(RestoreOutcome::Restored)
+        } else {
+            self.state = LifecycleState::RestorePending;
+            Err(RestoreError { alternate_screen, raw_mode, remaining: self.intent })
+        }
+    }
+
+    /// Closes the session by applying [`Self::restore`].
+    pub fn close(&mut self) -> Result<RestoreOutcome, RestoreError> {
+        self.restore()
+    }
+
+    fn ensure_active(&self, operation: Operation) -> Result<(), SessionError> {
+        if self.state == LifecycleState::Active {
+            Ok(())
+        } else {
+            Err(SessionError::InvalidState { operation, state: self.state })
+        }
+    }
+}
+
+impl<IO, PLATFORM> Drop for TerminalSession<IO, PLATFORM>
+where
+    IO: TerminalIo,
+    PLATFORM: TerminalPlatform,
+{
+    fn drop(&mut self) {
+        let _ = self.restore();
+    }
+}
