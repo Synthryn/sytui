@@ -1,0 +1,52 @@
+{
+  "name": "@example/sytui-showcase",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A complete public SyTUI catalogue showcase",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "README.md",
+    "sytui.manifest.json"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./manifest": "./sytui.manifest.json",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "run": "tsx src/main.ts",
+    "tour": "npm run build && node dist/main.js --tour",
+    "smoke": "node test/runtime-smoke.mjs",
+    "pty": "node --test --test-concurrency=1 --test-timeout=15000 test/pty-smoke.test.mjs",
+    "pack:install": "node test/packed-install-smoke.mjs",
+    "test": "vitest run --config vitest.config.ts",
+    "lint": "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test",
+    "format": "oxfmt --write src test",
+    "format:check": "oxfmt --check src test",
+    "pack": "npm pack --ignore-scripts --dry-run",
+    "check": "npm run build && npm run test && npm run pty && npm run lint && npm run format:check && npm run pack && npm run pack:install"
+  },
+  "dependencies": {
+    "sytui": "0.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.1",
+    "oxfmt": "^0.59.0",
+    "oxlint": "^1.73.0",
+    "typescript": "^7.0.2",
+    "node-pty": "^1.1.0",
+    "tsx": "^4.20.6",
+    "vitest": "^4.1.10",
+    "@sytui/testing": "0.0.0"
+  },
+  "engines": {
+    "node": ">=22 <25"
+  }
+}
