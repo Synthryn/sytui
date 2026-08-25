@@ -16,6 +16,8 @@ default = []
 [dependencies]
 napi = { version = "3", default-features = false, features = ["napi4"] }
 napi-derive = { version = "3", default-features = false, features = ["strict"] }
+sytui-engine = { workspace = true }
+sytui-protocol = { workspace = true }
 
 [build-dependencies]
 napi-build = "2"
