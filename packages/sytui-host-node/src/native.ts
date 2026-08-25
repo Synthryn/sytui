@@ -14,9 +14,25 @@ export interface NativeLoaderOptions {
   readonly artifactPath?: string | URL;
 }
 
+export interface NativeCommitAcknowledgement {
+  readonly accepted: boolean;
+  readonly transaction: string;
+  readonly queued: number;
+  readonly woke: boolean;
+}
+
+export interface NativeSemanticEvent {
+  readonly kind: "commit";
+  readonly transaction: string;
+  readonly nodeCount: number;
+}
+
 export interface NativeSessionHandle {
   dispose(): void;
   isDisposed(): boolean;
+  commit(bytes: Uint8Array): NativeCommitAcknowledgement;
+  drainEvents(maximum: number): readonly NativeSemanticEvent[];
+  wakeCount(): number;
 }
 
 export interface NativeBinding {
@@ -62,7 +78,7 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object";
 }
 
-function isFunction(value: unknown): value is (...args: never[]) => unknown {
+function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {
   return typeof value === "function";
 }
 
@@ -72,7 +88,7 @@ interface NativeSessionConstructor {
 
 interface NativeBindingCandidate extends Readonly<Record<string, unknown>> {
   readonly NativeSession: NativeSessionConstructor;
-  readonly create: (...args: never[]) => unknown;
+  readonly create: (...args: readonly unknown[]) => unknown;
 }
 
 function isNativeSessionConstructor(value: unknown): value is NativeSessionConstructor {
@@ -96,15 +112,25 @@ function bindingCandidate(value: unknown): NativeBindingCandidate | null {
 }
 
 function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessionHandle {
-  if (!isRecord(value) || !isFunction(value.dispose) || !isFunction(value.isDisposed)) {
+  if (
+    !isRecord(value) ||
+    !isFunction(value.dispose) ||
+    !isFunction(value.isDisposed) ||
+    !isFunction(value.commit) ||
+    !isFunction(value.drainEvents) ||
+    !isFunction(value.wakeCount)
+  ) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "the artifact returned a value without dispose and isDisposed methods",
+      "the artifact returned a value without the native session methods",
       artifactPath,
     );
   }
   const dispose = value.dispose;
   const isDisposed = value.isDisposed;
+  const commit = value.commit;
+  const drainEvents = value.drainEvents;
+  const wakeCount = value.wakeCount;
   return Object.freeze({
     dispose() {
       dispose.call(value);
@@ -115,6 +141,78 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
         throw new NativeLoaderError(
           "SYTUI_NATIVE_ARTIFACT_INVALID",
           "the artifact returned a non-boolean disposal state",
+          artifactPath,
+        );
+      }
+      return result;
+    },
+    commit(bytes: Uint8Array): NativeCommitAcknowledgement {
+      const result: unknown = commit.call(value, bytes);
+      if (!isRecord(result) || typeof result.accepted !== "boolean") {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the artifact returned an invalid commit acknowledgement",
+          artifactPath,
+        );
+      }
+      const transaction = result.transaction;
+      const queued = result.queued;
+      const woke = result.woke;
+      if (
+        typeof transaction !== "string" ||
+        typeof queued !== "number" ||
+        !Number.isSafeInteger(queued) ||
+        queued < 0 ||
+        typeof woke !== "boolean"
+      ) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the artifact returned malformed commit acknowledgement fields",
+          artifactPath,
+        );
+      }
+      return Object.freeze({ accepted: result.accepted, transaction, queued, woke });
+    },
+    drainEvents(maximum: number): readonly NativeSemanticEvent[] {
+      const result: unknown = drainEvents.call(value, maximum);
+      if (!Array.isArray(result)) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the artifact returned a non-array event drain result",
+          artifactPath,
+        );
+      }
+      return Object.freeze(
+        result.map((event: unknown) => {
+          const nodeCount = isRecord(event) ? (event.node_count ?? event.nodeCount) : undefined;
+          if (
+            !isRecord(event) ||
+            event.kind !== "commit" ||
+            typeof event.transaction !== "string" ||
+            typeof nodeCount !== "number" ||
+            !Number.isSafeInteger(nodeCount) ||
+            nodeCount < 0
+          ) {
+            throw new NativeLoaderError(
+              "SYTUI_NATIVE_ARTIFACT_INVALID",
+              "the artifact returned a malformed semantic event",
+              artifactPath,
+            );
+          }
+          return Object.freeze({
+            kind: "commit" as const,
+            transaction: event.transaction,
+            nodeCount,
+          });
+        }),
+      );
+    },
+    wakeCount(): number {
+      const result: unknown = wakeCount.call(value);
+      if (typeof result !== "number" || !Number.isSafeInteger(result) || result < 0) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the artifact returned an invalid wake count",
           artifactPath,
         );
       }
@@ -148,6 +246,18 @@ function asNativeBinding(value: unknown, artifactPath: string): NativeBinding {
 
       isDisposed(): boolean {
         return this.#handle.isDisposed();
+      }
+
+      commit(bytes: Uint8Array): NativeCommitAcknowledgement {
+        return this.#handle.commit(bytes);
+      }
+
+      drainEvents(maximum: number): readonly NativeSemanticEvent[] {
+        return this.#handle.drainEvents(maximum);
+      }
+
+      wakeCount(): number {
+        return this.#handle.wakeCount();
       }
     },
     create: () => nativeSessionHandle(create.call(null), artifactPath),
