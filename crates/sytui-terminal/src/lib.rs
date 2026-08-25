@@ -7,10 +7,12 @@
 
 mod capabilities;
 mod io;
+mod key;
 mod lifecycle;
 
 pub use capabilities::{TerminalCapabilities, TerminalSize};
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
+pub use key::{Key, KeyParseError, parse_key};
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,
     SessionError, TerminalSession,
@@ -83,7 +85,7 @@ pub mod testing;
 mod tests {
     use super::testing::{FakePlatformOperation, FakeTerminalIo, FakeTerminalPlatform};
     use super::{
-        LifecycleState, PlatformError, RestoreOutcome, SessionError, TerminalCapabilities,
+        Key, LifecycleState, PlatformError, RestoreOutcome, SessionError, TerminalCapabilities,
         TerminalSession, TerminalSize,
     };
 
@@ -139,5 +141,17 @@ mod tests {
                 state: LifecycleState::Restored,
             }
         );
+    }
+
+    #[test]
+    fn fake_terminal_writes_frame_and_parses_one_key() {
+        let mut io = FakeTerminalIo::default();
+        io.push_input(b"\x1b[A");
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+        session.write_frame(b"\x1b[2J\x1b[Hframe\r\n").expect("frame writes");
+        assert_eq!(session.read_key(), Ok(Key::Up));
+        session.restore().expect("restore succeeds");
     }
 }

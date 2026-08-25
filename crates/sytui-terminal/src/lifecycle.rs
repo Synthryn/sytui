@@ -1,8 +1,8 @@
 use core::fmt;
 
 use crate::{
-    PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError, TerminalPlatform,
-    TerminalSize,
+    Key, KeyParseError, PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError,
+    TerminalPlatform, TerminalSize, parse_key,
 };
 
 /// Explicit states used by a terminal session.
@@ -124,6 +124,8 @@ pub enum SessionError {
     Io(TerminalIoError),
     /// The injected platform query failed.
     Platform(PlatformError),
+    /// The bounded input record was not one supported key.
+    Input(KeyParseError),
 }
 
 impl fmt::Display for OpenError {
@@ -161,6 +163,7 @@ impl fmt::Display for SessionError {
             }
             Self::Io(error) => write!(formatter, "terminal IO failed: {error:?}"),
             Self::Platform(error) => write!(formatter, "terminal platform failed: {error:?}"),
+            Self::Input(error) => write!(formatter, "terminal key failed: {error}"),
         }
     }
 }
@@ -233,6 +236,26 @@ where
     pub fn write(&mut self, bytes: &[u8]) -> Result<usize, SessionError> {
         self.ensure_active(Operation::Write)?;
         self.io.write(bytes).map_err(SessionError::Io)
+    }
+
+    /// Writes one complete ANSI frame and flushes it before returning.
+    pub fn write_frame(&mut self, bytes: &[u8]) -> Result<(), SessionError> {
+        let mut offset = 0;
+        while offset < bytes.len() {
+            let written = self.write(&bytes[offset..])?;
+            if written == 0 {
+                return Err(SessionError::Io(TerminalIoError::WouldBlock));
+            }
+            offset += written;
+        }
+        self.flush()
+    }
+
+    /// Reads one bounded terminal record and maps it to a semantic key.
+    pub fn read_key(&mut self) -> Result<Key, SessionError> {
+        let mut bytes = [0; 8];
+        let count = self.read(&mut bytes)?;
+        parse_key(&bytes[..count]).map_err(SessionError::Input)
     }
 
     /// Flushes the injected output stream.
