@@ -10,12 +10,17 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 
-use napi::{Error as NapiError, Status, bindgen_prelude::Buffer};
+use napi::{
+    Error as NapiError, Status,
+    bindgen_prelude::{Buffer, Function},
+    threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode},
+};
 use napi_derive::napi;
 use sytui_engine::Engine;
 use sytui_protocol::{Mutation, MutationBatch};
 
 const DEFAULT_EVENT_LIMIT: usize = 64;
+type WakeHandler = Arc<ThreadsafeFunction<(), (), (), Status>>;
 
 /// Result returned by binding-internal operations before Node-API conversion.
 pub type BindingResult<T> = Result<T, BindingError>;
@@ -140,6 +145,8 @@ impl SessionState {
         }
 
         self.disposed = true;
+        self.events = VecDeque::new();
+        self.engine = Engine::new();
         Ok(())
     }
 }
@@ -149,10 +156,10 @@ impl SessionState {
 /// The state is intentionally private. JavaScript receives only the handle's
 /// methods and cannot inspect or retain native implementation state.
 #[napi]
-#[derive(Debug)]
 pub struct NativeSession {
     state: Arc<Mutex<SessionState>>,
     wake_count: Arc<AtomicU64>,
+    wake_handler: Arc<Mutex<Option<WakeHandler>>>,
 }
 
 impl NativeSession {
@@ -164,6 +171,7 @@ impl NativeSession {
         Self {
             state: Arc::new(Mutex::new(SessionState::with_event_limit(event_limit))),
             wake_count: Arc::new(AtomicU64::new(0)),
+            wake_handler: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -172,7 +180,15 @@ impl NativeSession {
             .state
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        state.dispose()
+        state.dispose()?;
+        drop(state);
+        let mut wake_handler = self
+            .wake_handler
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
+        *wake_handler = None;
+        self.wake_count.store(0, Ordering::Release);
+        Ok(())
     }
 
     fn is_disposed_handle(&self) -> BindingResult<bool> {
@@ -218,6 +234,14 @@ impl NativeSession {
 
         if should_wake {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
+            let wake_handler = self
+                .wake_handler
+                .lock()
+                .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?
+                .clone();
+            if let Some(wake_handler) = wake_handler {
+                let _ = wake_handler.call(Ok(()), ThreadsafeFunctionCallMode::NonBlocking);
+            }
         }
 
         Ok(CommitAck {
@@ -245,6 +269,35 @@ impl NativeSession {
 
     fn wake_count_handle(&self) -> u64 {
         self.wake_count.load(Ordering::Acquire)
+    }
+
+    fn pending_events_handle(&self) -> BindingResult<usize> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.events.len())
+    }
+
+    fn set_wake_handler_handle(&self, function: Option<Function<'_, (), ()>>) -> napi::Result<()> {
+        let wake_handler: Option<WakeHandler> = function
+            .map(|function| {
+                function
+                    .build_threadsafe_function::<()>()
+                    .callee_handled::<true>()
+                    .build_callback(|_| Ok(()))
+            })
+            .transpose()?
+            .map(Arc::new);
+        let mut handler = self
+            .wake_handler
+            .lock()
+            .map_err(|_| NapiError::from_reason("native session wake lock is poisoned"))?;
+        *handler = wake_handler;
+        Ok(())
     }
 }
 
@@ -319,6 +372,24 @@ impl NativeSession {
     #[napi]
     pub fn wake_count(&self) -> i64 {
         i64::try_from(self.wake_count_handle()).unwrap_or(i64::MAX)
+    }
+
+    /// Reports the number of semantic events waiting for the host.
+    #[napi]
+    pub fn pending_events(&self) -> napi::Result<u32> {
+        self.pending_events_handle()
+            .and_then(|count| {
+                u32::try_from(count).map_err(|_| {
+                    BindingError::internal("event queue length exceeds Node-API range")
+                })
+            })
+            .map_err(Into::into)
+    }
+
+    /// Installs or clears the payload-free event-loop wake handler.
+    #[napi]
+    pub fn set_wake_handler(&self, function: Option<Function<'_, (), ()>>) -> napi::Result<()> {
+        self.set_wake_handler_handle(function)
     }
 }
 
@@ -427,6 +498,21 @@ mod tests {
         assert_eq!(
             session.drain_events_handle(1).expect_err("drain rejected").kind(),
             BindingErrorKind::InvalidState
+        );
+    }
+
+    #[test]
+    fn disposal_releases_queued_events_and_wake_state() {
+        let session = NativeSession::with_event_limit(2);
+        session.commit_handle(&batch(1)).expect("commit accepted");
+        assert_eq!(session.pending_events_handle().expect("pending events"), 1);
+        assert_eq!(session.wake_count_handle(), 1);
+
+        session.dispose_handle().expect("dispose");
+        assert_eq!(session.wake_count_handle(), 0);
+        assert_eq!(
+            session.pending_events_handle().expect_err("disposed pending query"),
+            BindingError::invalid_state("native session is already disposed")
         );
     }
 }

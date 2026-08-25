@@ -15,6 +15,7 @@ function fakeSession(events: readonly NativeSemanticEvent[]): {
   let disposed = false;
   const pending = [...events];
   const committed: Uint8Array[] = [];
+  let wakeHandler: (() => void) | null = null;
   const acknowledgement: NativeCommitAcknowledgement = {
     accepted: true,
     transaction: "2",
@@ -31,9 +32,14 @@ function fakeSession(events: readonly NativeSemanticEvent[]): {
       isDisposed: () => disposed,
       commit: (bytes) => {
         committed.push(bytes);
+        wakeHandler?.();
         return acknowledgement;
       },
       drainEvents: (maximum) => pending.splice(0, maximum),
+      pendingEvents: () => pending.length,
+      setWakeHandler: (handler) => {
+        wakeHandler = handler;
+      },
       wakeCount: () => 1,
     },
   };
@@ -57,9 +63,9 @@ describe("native slice scheduler", () => {
 
     const report = await scheduler.wake();
 
-    expect(routed).toEqual(["1"]);
-    expect(fixture.committed).toEqual([new Uint8Array([1, 2])]);
-    expect(report).toMatchObject({ drained: 1, more: true, cancelled: false });
+    expect(routed).toEqual(["1", "2"]);
+    expect(fixture.committed).toEqual([new Uint8Array([1, 2]), new Uint8Array([1, 2])]);
+    expect(report).toMatchObject({ drained: 2, more: false, cancelled: false });
     expect(report.acknowledgement?.accepted).toBe(true);
   });
 

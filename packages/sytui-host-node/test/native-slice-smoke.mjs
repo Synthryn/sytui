@@ -53,24 +53,33 @@ function secondBatch() {
 
 assert.equal(host.selectHostEngine(), "native");
 const session = host.createNativeSession();
-const first = session.commit(firstBatch());
-assert.deepEqual(first, { accepted: true, transaction: "1", queued: 1, woke: true });
-
 const events = [];
+let resolveEvents;
+const eventsReady = new Promise((resolve) => {
+  resolveEvents = resolve;
+});
+let reconciled = false;
 const scheduler = host.createNativeSliceScheduler({
   session,
   maxDrain: 4,
   onEvent: (event) => {
     events.push(event);
+    if (events.length === 2) resolveEvents();
   },
-  reconcile: () => secondBatch(),
+  reconcile: () => {
+    if (reconciled) return null;
+    reconciled = true;
+    return secondBatch();
+  },
 });
-const report = await scheduler.wake();
-assert.equal(report.cancelled, false);
-assert.equal(report.drained, 1);
-assert.equal(report.more, false);
-assert.deepEqual(events, [{ kind: "commit", transaction: "1", nodeCount: 2 }]);
-assert.equal(report.acknowledgement?.transaction, "2");
+const first = session.commit(firstBatch());
+assert.deepEqual(first, { accepted: true, transaction: "1", queued: 1, woke: true });
+await eventsReady;
+assert.deepEqual(events, [
+  { kind: "commit", transaction: "1", nodeCount: 2 },
+  { kind: "commit", transaction: "2", nodeCount: 2 },
+]);
+assert.equal(session.pendingEvents(), 0);
 assert.equal(session.wakeCount(), 2);
 
 scheduler.dispose();
