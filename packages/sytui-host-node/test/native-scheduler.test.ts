@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  NativeSliceScheduler,
+  type NativeCommitAcknowledgement,
+  type NativeSemanticEvent,
+  type NativeSessionHandle,
+} from "../src/index.ts";
+
+function fakeSession(events: readonly NativeSemanticEvent[]): {
+  readonly session: NativeSessionHandle;
+  readonly committed: Uint8Array[];
+  readonly disposed: () => boolean;
+} {
+  let disposed = false;
+  const pending = [...events];
+  const committed: Uint8Array[] = [];
+  const acknowledgement: NativeCommitAcknowledgement = {
+    accepted: true,
+    transaction: "2",
+    queued: 1,
+    woke: true,
+  };
+  return {
+    committed,
+    disposed: () => disposed,
+    session: {
+      dispose: () => {
+        disposed = true;
+      },
+      isDisposed: () => disposed,
+      commit: (bytes) => {
+        committed.push(bytes);
+        return acknowledgement;
+      },
+      drainEvents: (maximum) => pending.splice(0, maximum),
+      wakeCount: () => 1,
+    },
+  };
+}
+
+describe("native slice scheduler", () => {
+  it("drains one bounded batch, routes events, and submits reconciliation", async () => {
+    const fixture = fakeSession([
+      { kind: "commit", transaction: "1", nodeCount: 1 },
+      { kind: "commit", transaction: "2", nodeCount: 2 },
+    ]);
+    const routed: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 1,
+      onEvent: (event) => {
+        routed.push(event.transaction);
+      },
+      reconcile: () => new Uint8Array([1, 2]),
+    });
+
+    const report = await scheduler.wake();
+
+    expect(routed).toEqual(["1"]);
+    expect(fixture.committed).toEqual([new Uint8Array([1, 2])]);
+    expect(report).toMatchObject({ drained: 1, more: true, cancelled: false });
+    expect(report.acknowledgement?.accepted).toBe(true);
+  });
+
+  it("serializes slow callbacks and does not poll without a wake", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    let release: (() => void) | undefined;
+    const callback = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onEvent: async () => callback,
+    });
+
+    const first = scheduler.wake();
+    const second = scheduler.wake();
+    expect(first).toBe(second);
+    expect(fixture.committed).toHaveLength(0);
+    release?.();
+    await first;
+    expect(fixture.committed).toHaveLength(0);
+  });
+
+  it("cancels before draining and disposes exactly once", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    const controller = new AbortController();
+    controller.abort();
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      signal: controller.signal,
+      onEvent: () => undefined,
+    });
+
+    await expect(scheduler.wake()).resolves.toMatchObject({ cancelled: true, drained: 0 });
+    scheduler.dispose();
+    scheduler.dispose();
+    expect(fixture.disposed()).toBe(true);
+  });
+});
