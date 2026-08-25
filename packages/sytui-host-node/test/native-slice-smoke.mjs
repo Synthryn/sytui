@@ -84,3 +84,17 @@ assert.equal(session.wakeCount(), 2);
 
 scheduler.dispose();
 assert.equal(session.isDisposed(), true);
+
+const disposedSession = host.createNativeSession();
+let lateEventCount = 0;
+const disposedScheduler = host.createNativeSliceScheduler({
+  session: disposedSession,
+  onEvent: () => {
+    lateEventCount += 1;
+  },
+});
+disposedSession.commit(firstBatch());
+disposedScheduler.dispose();
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(lateEventCount, 0);
+assert.throws(() => disposedSession.setWakeHandler(() => {}), /SYTUI_NAPI_INVALID_STATE/u);

@@ -54,7 +54,7 @@ describe("native slice scheduler", () => {
     const routed: string[] = [];
     const scheduler = new NativeSliceScheduler({
       session: fixture.session,
-      maxDrain: 1,
+      maxDrain: 2,
       onEvent: (event) => {
         routed.push(event.transaction);
       },
@@ -87,6 +87,49 @@ describe("native slice scheduler", () => {
     release?.();
     await first;
     expect(fixture.committed).toHaveLength(0);
+  });
+
+  it("schedules another bounded slice when one wake finds more events", async () => {
+    const fixture = fakeSession([
+      { kind: "commit", transaction: "1", nodeCount: 1 },
+      { kind: "commit", transaction: "2", nodeCount: 2 },
+    ]);
+    const resolveByTransaction = new Map<string, () => void>();
+    const secondEventSeen = new Promise<void>((resolve) => {
+      resolveByTransaction.set("2", resolve);
+    });
+    const routed: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 1,
+      onEvent: (event) => {
+        routed.push(event.transaction);
+        resolveByTransaction.get(event.transaction)?.();
+      },
+    });
+
+    const first = await scheduler.wake();
+
+    expect(first).toMatchObject({ drained: 1, more: true, cancelled: false });
+    await secondEventSeen;
+    expect(routed).toEqual(["1", "2"]);
+    expect(fixture.session.pendingEvents()).toBe(0);
+  });
+
+  it("retains callback failures for automatic wake callers", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    const failure = new Error("callback failed");
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onEvent: () => {
+        throw failure;
+      },
+    });
+
+    const report = await scheduler.wake();
+
+    expect(report.failures).toBe(1);
+    expect(scheduler.lastError).toBe(failure);
   });
 
   it("cancels before draining and disposes exactly once", async () => {

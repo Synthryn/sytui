@@ -10,6 +10,7 @@ export interface NativeSliceSchedulerOptions {
   readonly signal?: AbortSignal;
   readonly onEvent: (event: NativeSemanticEvent) => void | Promise<void>;
   readonly onError?: (error: unknown, event: NativeSemanticEvent) => void | Promise<void>;
+  readonly onDrainError?: (error: unknown) => void | Promise<void>;
   readonly reconcile?: (
     events: readonly NativeSemanticEvent[],
   ) => Uint8Array | null | Promise<Uint8Array | null>;
@@ -40,12 +41,14 @@ export class NativeSliceScheduler {
   readonly #signal: AbortSignal | undefined;
   readonly #onEvent: NativeSliceSchedulerOptions["onEvent"];
   readonly #onError: NativeSliceSchedulerOptions["onError"];
+  readonly #onDrainError: NativeSliceSchedulerOptions["onDrainError"];
   readonly #reconcile: (
     events: readonly NativeSemanticEvent[],
   ) => Uint8Array | null | Promise<Uint8Array | null>;
   #closed = false;
   #wakePending = false;
   #active: Promise<NativeSliceDrainReport> | null = null;
+  #lastError: unknown = null;
 
   constructor(options: NativeSliceSchedulerOptions) {
     this.#session = options.session;
@@ -53,10 +56,12 @@ export class NativeSliceScheduler {
     this.#signal = options.signal;
     this.#onEvent = options.onEvent;
     this.#onError = options.onError;
+    this.#onDrainError = options.onDrainError;
     this.#reconcile = options.reconcile ?? (() => null);
     this.#session.setWakeHandler(() => {
+      if (this.#closed) return;
       this.#wakePending = true;
-      void this.wake();
+      void this.wake().catch(() => undefined);
     });
   }
 
@@ -68,6 +73,10 @@ export class NativeSliceScheduler {
     return this.#maxDrain;
   }
 
+  get lastError(): unknown {
+    return this.#lastError;
+  }
+
   /** Handle one native wake edge; repeated wakes share one in-flight drain. */
   wake(): Promise<NativeSliceDrainReport> {
     if (this.#active !== null) {
@@ -75,9 +84,22 @@ export class NativeSliceScheduler {
       return this.#active;
     }
     const operation = this.#drain();
-    const tracked = operation.finally(() => {
-      if (this.#active === tracked) this.#active = null;
-    });
+    let followup = false;
+    const tracked = operation
+      .then((report) => {
+        followup = report.more && !report.cancelled;
+        return report;
+      })
+      .catch((error: unknown) => {
+        void this.#recordDetachedError(error);
+        throw error;
+      })
+      .finally(() => {
+        if (this.#active === tracked) this.#active = null;
+        if (followup && !this.#closed && !(this.#signal?.aborted ?? false)) {
+          this.#scheduleFollowup();
+        }
+      });
     this.#active = tracked;
     return tracked;
   }
@@ -115,7 +137,7 @@ export class NativeSliceScheduler {
         await this.#onEvent(event);
       } catch (error: unknown) {
         failures += 1;
-        if (this.#onError !== undefined) await this.#onError(error, event);
+        await this.#reportEventError(error, event);
       }
       if (this.#closed || (this.#signal?.aborted ?? false)) {
         return {
@@ -131,12 +153,39 @@ export class NativeSliceScheduler {
         if (nextBatch !== null) acknowledgement = this.#session.commit(nextBatch);
       } catch (error: unknown) {
         failures += 1;
-        if (this.#onError !== undefined) await this.#onError(error, event);
+        await this.#reportEventError(error, event);
       }
       more = this.#session.pendingEvents() > 0;
-      if (budget <= 0 && !this.#wakePending) break;
+      if (budget <= 0) break;
     } while (more || this.#wakePending);
     return { drained, more, failures, acknowledgement, cancelled: false };
+  }
+
+  #scheduleFollowup(): void {
+    queueMicrotask(() => {
+      if (this.#closed || (this.#signal?.aborted ?? false)) return;
+      void this.wake().catch(() => undefined);
+    });
+  }
+
+  async #reportEventError(error: unknown, event: NativeSemanticEvent): Promise<void> {
+    this.#lastError = error;
+    if (this.#onError === undefined) return;
+    try {
+      await this.#onError(error, event);
+    } catch (reporterError: unknown) {
+      void this.#recordDetachedError(reporterError);
+    }
+  }
+
+  async #recordDetachedError(error: unknown): Promise<void> {
+    this.#lastError = error;
+    if (this.#onDrainError === undefined) return;
+    try {
+      await this.#onDrainError(error);
+    } catch (reporterError: unknown) {
+      this.#lastError = reporterError;
+    }
   }
 }
 
