@@ -29,6 +29,9 @@
     "format": "oxfmt --config ../../.oxfmtrc.json --write src test",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
     "pack:check": "node ../sytui/scripts/pack-check.mjs",
+    "runtime:smoke": "npm run runtime:smoke:node",
+    "runtime:smoke:node": "node test/runtime-smoke.mjs",
+    "runtime:smoke:bun": "bun test/runtime-smoke.mjs",
     "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
