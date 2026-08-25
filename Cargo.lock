@@ -187,6 +187,8 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
+ "sytui-engine",
+ "sytui-protocol",
 ]
 
 [[package]]

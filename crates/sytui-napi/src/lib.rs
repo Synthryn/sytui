@@ -4,10 +4,18 @@
 //! engine and terminal state remain behind that handle; protocol bytes are not
 //! exposed here.
 
-use std::sync::{Arc, Mutex};
+use std::collections::VecDeque;
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU64, Ordering},
+};
 
-use napi::{Error as NapiError, Status};
+use napi::{Error as NapiError, Status, bindgen_prelude::Buffer};
 use napi_derive::napi;
+use sytui_engine::Engine;
+use sytui_protocol::{Mutation, MutationBatch};
+
+const DEFAULT_EVENT_LIMIT: usize = 64;
 
 /// Result returned by binding-internal operations before Node-API conversion.
 pub type BindingResult<T> = Result<T, BindingError>;
@@ -94,9 +102,35 @@ impl From<BindingError> for NapiError {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SemanticEvent {
+    transaction: u64,
+    node_count: usize,
+}
+
+#[derive(Debug)]
 struct SessionState {
     disposed: bool,
+    engine: Engine,
+    events: VecDeque<SemanticEvent>,
+    event_limit: usize,
+}
+
+impl Default for SessionState {
+    fn default() -> Self {
+        Self::with_event_limit(DEFAULT_EVENT_LIMIT)
+    }
+}
+
+impl SessionState {
+    fn with_event_limit(event_limit: usize) -> Self {
+        Self {
+            disposed: false,
+            engine: Engine::new(),
+            events: VecDeque::new(),
+            event_limit: event_limit.max(1),
+        }
+    }
 }
 
 impl SessionState {
@@ -115,13 +149,22 @@ impl SessionState {
 /// The state is intentionally private. JavaScript receives only the handle's
 /// methods and cannot inspect or retain native implementation state.
 #[napi]
+#[derive(Debug)]
 pub struct NativeSession {
     state: Arc<Mutex<SessionState>>,
+    wake_count: Arc<AtomicU64>,
 }
 
 impl NativeSession {
     fn new_handle() -> Self {
-        Self { state: Arc::new(Mutex::new(SessionState::default())) }
+        Self::with_event_limit(DEFAULT_EVENT_LIMIT)
+    }
+
+    fn with_event_limit(event_limit: usize) -> Self {
+        Self {
+            state: Arc::new(Mutex::new(SessionState::with_event_limit(event_limit))),
+            wake_count: Arc::new(AtomicU64::new(0)),
+        }
     }
 
     fn dispose_handle(&self) -> BindingResult<()> {
@@ -138,6 +181,99 @@ impl NativeSession {
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         Ok(state.disposed)
+    }
+
+    fn commit_handle(&self, bytes: &[u8]) -> BindingResult<CommitAck> {
+        let batch = MutationBatch::decode(bytes).map_err(|error| {
+            BindingError::invalid_input(format!("invalid mutation batch: {error}"))
+        })?;
+        let transaction = batch
+            .operations()
+            .iter()
+            .find_map(|operation| match operation {
+                Mutation::Commit { transaction } => Some(transaction.get()),
+                _ => None,
+            })
+            .ok_or_else(|| BindingError::invalid_input("mutation batch has no commit"))?;
+
+        let (queued, should_wake) = {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            if state.events.len() >= state.event_limit {
+                return Err(BindingError::invalid_state("native session event queue is full"));
+            }
+            let was_empty = state.events.is_empty();
+            state.engine.apply_batch(&batch).map_err(|error| {
+                BindingError::invalid_input(format!("mutation batch rejected: {error}"))
+            })?;
+            let node_count = state.engine.node_count();
+            state.events.push_back(SemanticEvent { transaction, node_count });
+            (state.events.len(), was_empty)
+        };
+
+        if should_wake {
+            self.wake_count.fetch_add(1, Ordering::AcqRel);
+        }
+
+        Ok(CommitAck {
+            accepted: true,
+            transaction: transaction.to_string(),
+            queued: queued as u32,
+            woke: should_wake,
+        })
+    }
+
+    fn drain_events_handle(&self, maximum: u32) -> BindingResult<Vec<NativeEvent>> {
+        let maximum = usize::try_from(maximum)
+            .map_err(|_| BindingError::invalid_input("event drain count is out of range"))?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        let count = maximum.min(state.events.len());
+        let events = state.events.drain(..count).map(NativeEvent::from).collect();
+        Ok(events)
+    }
+
+    fn wake_count_handle(&self) -> u64 {
+        self.wake_count.load(Ordering::Acquire)
+    }
+}
+
+/// Synchronous acknowledgement returned after a mutation batch is accepted.
+#[derive(Debug)]
+#[napi(object)]
+pub struct CommitAck {
+    pub accepted: bool,
+    pub transaction: String,
+    pub queued: u32,
+    pub woke: bool,
+}
+
+/// A semantic native event awaiting host-side callback routing.
+#[derive(Debug)]
+#[napi(object)]
+pub struct NativeEvent {
+    pub kind: String,
+    pub transaction: String,
+    pub node_count: u32,
+}
+
+impl From<SemanticEvent> for NativeEvent {
+    fn from(event: SemanticEvent) -> Self {
+        Self {
+            kind: String::from("commit"),
+            transaction: event.transaction.to_string(),
+            node_count: event.node_count as u32,
+        }
     }
 }
 
@@ -166,6 +302,24 @@ impl NativeSession {
     pub fn is_disposed(&self) -> napi::Result<bool> {
         self.is_disposed_handle().map_err(Into::into)
     }
+
+    /// Accepts a bounded mutation batch without waiting for rendering.
+    #[napi]
+    pub fn commit(&self, bytes: Buffer) -> napi::Result<CommitAck> {
+        self.commit_handle(bytes.as_ref()).map_err(Into::into)
+    }
+
+    /// Drains at most the requested number of semantic events.
+    #[napi]
+    pub fn drain_events(&self, maximum: u32) -> napi::Result<Vec<NativeEvent>> {
+        self.drain_events_handle(maximum).map_err(Into::into)
+    }
+
+    /// Returns the number of empty-to-nonempty queue wake transitions.
+    #[napi]
+    pub fn wake_count(&self) -> i64 {
+        i64::try_from(self.wake_count_handle()).unwrap_or(i64::MAX)
+    }
 }
 
 /// Creates an opaque native session handle without exposing native state.
@@ -178,6 +332,7 @@ pub fn create() -> NativeSession {
 mod tests {
     use super::{BindingError, BindingErrorKind, NativeSession};
     use napi::{Error as NapiError, Status};
+    use sytui_protocol::{CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, TransactionId};
 
     #[test]
     fn creates_an_opaque_handle_in_the_active_state() {
@@ -220,5 +375,58 @@ mod tests {
         fn assert_send_sync<T: Send + Sync>() {}
 
         assert_send_sync::<NativeSession>();
+    }
+
+    fn batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![Mutation::Commit {
+                transaction: TransactionId::new(transaction).expect("transaction"),
+            }],
+        )
+        .expect("valid batch")
+        .encode()
+        .expect("encoded batch")
+    }
+
+    #[test]
+    fn commit_ack_is_synchronous_and_wakes_only_at_queue_edge() {
+        let session = NativeSession::with_event_limit(4);
+
+        let first = session.commit_handle(&batch(1)).expect("first commit accepted");
+        let second = session.commit_handle(&batch(2)).expect("second commit accepted");
+
+        assert!(first.accepted);
+        assert!(first.woke);
+        assert!(!second.woke);
+        assert_eq!(session.wake_count_handle(), 1);
+        assert_eq!(session.drain_events_handle(1).expect("drain first").len(), 1);
+        assert_eq!(session.drain_events_handle(1).expect("drain second").len(), 1);
+    }
+
+    #[test]
+    fn bounded_queue_rejects_before_engine_mutation() {
+        let session = NativeSession::with_event_limit(1);
+
+        session.commit_handle(&batch(1)).expect("first commit accepted");
+        let error = session.commit_handle(&batch(2)).expect_err("full queue rejects");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+        assert_eq!(session.drain_events_handle(1).expect("drain").len(), 1);
+        assert!(session.commit_handle(&batch(2)).is_ok());
+    }
+
+    #[test]
+    fn disposal_rejects_commit_and_drain() {
+        let session = NativeSession::with_event_limit(2);
+        session.dispose_handle().expect("dispose");
+
+        assert_eq!(
+            session.commit_handle(&batch(1)).expect_err("commit rejected").kind(),
+            BindingErrorKind::InvalidState
+        );
+        assert_eq!(
+            session.drain_events_handle(1).expect_err("drain rejected").kind(),
+            BindingErrorKind::InvalidState
+        );
     }
 }
