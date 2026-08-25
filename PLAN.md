@@ -20,7 +20,7 @@
 - Every sprint ends with integration and regression validation.
 
 The migration is authorized. This document is the implementation authority; it is
-not a feasibility study and does not reopen the Rust decision. The backlog contains **142 tasks across 13 sprints**. The planned peak is **32 concurrent agents**. It is derived from the executable
+not a feasibility study and does not reopen the Rust decision. The backlog contains **157 tasks across 13 sprints**. The planned peak is **32 concurrent agents**. It is derived from the executable
 Wave A: `TASK-002` through `TASK-033` all depend only on `TASK-001`, own distinct
 contract fixture files, and have no same-wave ownership overlap. `TASK-034` joins
 that wave before the first performance run. No later graph wave exceeds 32. Each
@@ -38,10 +38,10 @@ TypeScript, Oxlint, Oxfmt, Vitest, packaging checks, CI, license, and third-part
 notices. The baseline has no `Cargo.toml`, Rust source, N-API dependency, native
 binary, or binding crate.
 
-Until `TASK-036` and `TASK-037` merge, implementation ownership remains on the
+Until `TASK-042` and `TASK-043` merge, implementation ownership remains on the
 current `packages/sytui-core` and `packages/sytui-testing` paths. Those tasks
 define temporary facades for target `packages/core` and `packages/testing`; the
-current paths are deleted only by TASK-135 after the post-parity cleanup gate.
+current paths are deleted only by TASK-147 after the post-parity cleanup gate.
 
 The current public package surface is `sytui`, `@sytui/core`,
 `@sytui/host-node`, `@sytui/spec`, `@sytui/jsx`, `@sytui/primitives`,
@@ -159,6 +159,7 @@ Boundary invariants:
   user callback.
 - Frame commits are explicit transaction boundaries. Rust may reject a malformed
   batch atomically and return a structured diagnostic.
+- The private `sytui-napi` native session is the sole composer: it feeds terminal records into engine targeting, combines engine and terminal outcomes, and owns queue, wakeup, shutdown, and handle lifetime orchestration. Raw pointer decoding stays in `sytui-terminal`; hit-test and capture resolution stays in `sytui-engine`.
 
 ## TypeScript/Rust Ownership
 
@@ -211,90 +212,90 @@ names are deliberately limited to the required categories.
 
 | Finding | Disposition | Migration task(s) | Required outcome |
 | --- | --- | --- | --- |
-| PERF-02 | Rust-owned and should be implemented correctly during migration | TASK-089, TASK-107 | Prioritize input and frame deadlines without a repaint FIFO starving events. |
-| PERF-01 | Rust-owned and should be implemented correctly during migration | TASK-075, TASK-079, TASK-081 | Avoid complete frame materialization and repeated validation on every repaint. |
-| PERF-03 | Rust-owned and should be implemented correctly during migration | TASK-077, TASK-078 | Diff and encode once from retained cell state with bounded copies. |
-| PERF-04 | TypeScript-owned and still needs fixing | TASK-101, TASK-102, TASK-103 | Preserve style state and make JSX draft lookup linear or keyed. |
-| PERF-05 | Rust-owned and should be implemented correctly during migration | TASK-068, TASK-069, TASK-071, TASK-072 | Centralize grapheme, width, and text-run caches. |
-| PERF-06 | Rust-owned and should be implemented correctly during migration | TASK-062, TASK-063, TASK-066 | Bound intrinsic layout work and avoid repeated expensive arithmetic. |
-| PERF-07 | Rust-owned and should be implemented correctly during migration | TASK-054, TASK-058, TASK-080 | Use retained revisions and bounded cache admission rather than O(N) probes. |
-| PERF-08/09 | Rust-owned and should be implemented correctly during migration | TASK-063, TASK-076, TASK-079 | Make validation and composition operate on retained structures, not per-cell strings. |
-| PERF-10 | TypeScript-owned and still needs fixing | TASK-073, TASK-104, TASK-117 | Keep streaming storage bounded and avoid accidental full enumeration. |
-| PERF-11/12 | Rust-owned and should be implemented correctly during migration | TASK-080, TASK-129, TASK-140 | Weight cache entries, evict by resident memory, report native resident memory at milestones, and keep framework-adapter tuning deferred until engine parity. |
-| INP-CRASH | Test/contract requirement | TASK-086, TASK-088, TASK-092, TASK-109 | Arrow bytes and public actions must never terminate a consumer. |
-| INT-02 | TypeScript-owned and still needs fixing | TASK-105, TASK-106, TASK-107 | Slow callbacks cannot own the only input lane; cancellation and queue policy are explicit. |
-| INT-01 | Rust-owned and should be implemented correctly during migration | TASK-059, TASK-087, TASK-092 | Orphan pointer records cannot create selection or bypass capture rules. |
-| INT-03 | TypeScript-owned and still needs fixing | TASK-110 | Escape resolution honors active modal and scope ownership. |
-| INT-04 | Rust-owned and should be implemented correctly during migration | TASK-059, TASK-087, TASK-110 | Captured release validates target generation and enabled state. |
-| INT-05 | Rust-owned and should be implemented correctly during migration | TASK-059, TASK-076, TASK-110 | Hit testing uses canonical paint, modal, and clipping order. |
-| INT-06 | TypeScript-owned and still needs fixing | TASK-087, TASK-109 | Public touch types describe actual Node host capabilities. |
-| INT-07/08 | TypeScript-owned and still needs fixing | TASK-053, TASK-088, TASK-110 | Prefix and timeout contracts are discoverable and coherent. |
-| INT-09 | TypeScript-owned and still needs fixing | TASK-065, TASK-110, TASK-112 | Directional focus and horizontal scroll have deterministic keyboard routes. |
-| INT-10/11 | TypeScript-owned and still needs fixing | TASK-110, TASK-113 | Editor feedback, word policy, and drag behavior have explicit contracts. |
-| INT-12 | TypeScript-owned and still needs fixing | TASK-110 | Programmatic selection is modal-aware. |
-| VIS-01 | Rust-owned and should be implemented correctly during migration | TASK-064, TASK-076, TASK-079 | Nested surfaces compose without holes or accidental canvas erasure. |
-| VIS-02 | TypeScript-owned and still needs fixing | TASK-111, TASK-113 | Collection focus is visible and semantic in every supported color mode. |
-| VIS-03/06 | TypeScript-owned and still needs fixing | TASK-064, TASK-111, TASK-112 | Responsive behavior is task-safe, not merely bounds-safe. |
-| VIS-04 | TypeScript-owned and still needs fixing | TASK-111 | Monochrome preserves semantic state through non-color cues. |
-| VIS-05 | TypeScript-owned and still needs fixing | TASK-111, TASK-112 | Public roots establish a usable canvas by default. |
-| VIS-07 | TypeScript-owned and still needs fixing | TASK-102, TASK-111 | Utility and theme cascade has one inspectable source of truth. |
-| VIS-08 | TypeScript-owned and still needs fixing | TASK-112 | Public layout vocabulary exposes needed composition primitives. |
-| VIS-09 | TypeScript-owned and still needs fixing | TASK-111 | Default recipes do not spend excessive terminal area on chrome. |
-| VIS-10 | TypeScript-owned and still needs fixing | TASK-111, TASK-113 | Visual states have a complete typed contract. |
-| VIS-11 | TypeScript-owned and still needs fixing | TASK-111 | Theme checks include readability and contrast policy. |
-| VIS-12 | TypeScript-owned and still needs fixing | TASK-112, TASK-113 | Compound widgets expose geometry and composition seams. |
-| VIS-13 | Test/contract requirement | TASK-004, TASK-082, TASK-119 | Visual state is serializable, reproducible, and golden-tested. |
-| VIS-14 | Rust-owned and should be implemented correctly during migration | TASK-069, TASK-071, TASK-111 | Glyph identity, width, and typography use one policy. |
-| LC-01 | Rust-owned and should be implemented correctly during migration | TASK-084, TASK-090, TASK-092 | Cleanup is attempted even when failure callbacks fail. |
-| LC-02 | Rust-owned and should be implemented correctly during migration | TASK-084, TASK-089, TASK-092 | Synchronized-output recovery errors are surfaced, not swallowed. |
-| LC-03 | TypeScript-owned and still needs fixing | TASK-117, TASK-122 | Forced extension disposal is distinct from terminal termination. |
-| LC-04 | Rust-owned and should be implemented correctly during migration | TASK-083, TASK-084 | Unknown prior modes are represented and restored conservatively. |
-| LC-05 | Rust-owned and should be implemented correctly during migration | TASK-084, TASK-091 | Close status reflects teardown truth and timeout state. |
-| LC-06 | Rust-owned and should be implemented correctly during migration | TASK-083, TASK-084 | Low-level disposal closes and restores the terminal. |
-| LC-07 | TypeScript-owned and still needs fixing | TASK-084, TASK-109 | Public errors use safe stable messages while retaining diagnostic causes internally. |
-| LC-08 | TypeScript-owned and still needs fixing | TASK-122 | Extension rate limits measure a time window, not one turn. |
-| LC-09/10 | TypeScript-owned and still needs fixing | TASK-113, TASK-119 | Media failures and visible text have explicit public boundaries. |
-| LC-11 | TypeScript-owned and still needs fixing | TASK-120, TASK-122, TASK-126 | Manifest digests become trust decisions with fail-closed diagnostics. |
-| A-01 | TypeScript-owned and still needs fixing | TASK-102, TASK-103 | Public defaults retain style/compiler state. |
-| A-02/A-03 | TypeScript-owned and still needs fixing | TASK-101, TASK-103 | Projection and admission share one incremental scene transaction. |
-| A-04 | TypeScript-owned and still needs fixing | TASK-101, TASK-104 | Input attachments are indexed incrementally rather than traversed each render. |
-| A-06 | TypeScript-owned and still needs fixing | TASK-104, TASK-107, TASK-108 | Incremental controls are reachable through the public facade. |
-| A-07 | TypeScript-owned and still needs fixing | TASK-113, TASK-117 | DataGrid virtualizes query work as well as visible output. |
-| A-08/A-17 | TypeScript-owned and still needs fixing | TASK-110, TASK-113 | One authority and one naming contract govern state and props. |
-| A-09 | TypeScript-owned and still needs fixing | TASK-110, TASK-113 | Controller registration replaces a hard-coded dispatcher. |
-| A-10 | TypeScript-owned and still needs fixing | TASK-117, TASK-122 | Extension policy and manifest types survive adapter boundaries. |
-| A-11 | TypeScript-owned and still needs fixing | TASK-007, TASK-102, TASK-111 | Style and theme contracts have one versioned source. |
-| A-13 | Test/contract requirement | TASK-007, TASK-120, TASK-123 | Package and spec metadata form an honest revisioned surface. |
-| A-14/A-15/A-16 | TypeScript-owned and still needs fixing | TASK-103, TASK-111, TASK-112 | Retained internals and configuration are narrowed behind public seams. |
-| A-18/A-19/A-20 | TypeScript-owned and still needs fixing | TASK-104, TASK-107, TASK-108 | Source transactions, repaint ownership, and local actions are explicit. |
-| A-21/22/23/24 | TypeScript-owned and still needs fixing | TASK-007, TASK-101, TASK-102, TASK-123 | Dependency direction and cache ergonomics are explicit and tested. |
-| CAT-P1-001 | TypeScript-owned and still needs fixing | TASK-109, TASK-119 | Strict TypeScript accepts documented class examples. |
-| CAT-P1-002 | TypeScript-owned and still needs fixing | TASK-112 | Public layout exposes supported core capabilities. |
-| CAT-P1-003 | TypeScript-owned and still needs fixing | TASK-112, TASK-113 | Widgets expose headless composition seams. |
-| CAT-P1-004 | TypeScript-owned and still needs fixing | TASK-113, TASK-117 | Rich content has extension hooks without hard-coded markdown limits. |
-| CAT-P1-005 | TypeScript-owned and still needs fixing | TASK-113, TASK-117 | DataGrid supports richer cells and bounded query paths. |
-| CAT-P1-006 | TypeScript-owned and still needs fixing | TASK-111, TASK-113 | Theme recipes have a uniform paint opt-out. |
-| CAT-P2-001/002/004/005 | TypeScript-owned and still needs fixing | TASK-110, TASK-111, TASK-114, TASK-116 | Controller, responsive, editor, and catalogue contracts are substantive typed API work, not documentation-only work. |
-| F-01 | Adapter-specific and deferred | TASK-117, TASK-137 | A real SyPi consumer adapter is a downstream integration, not a Rust engine dependency. |
-| F-02/F-08 | Rust-owned and should be implemented correctly during migration | TASK-083, TASK-084, TASK-090, TASK-108 | Terminal, signal, and job-control ownership have one lifecycle authority. |
-| F-03/F-04 | Adapter-specific and deferred | TASK-108, TASK-117, TASK-137 | Existing SyPi component and input authorities are swapped only through an explicit adapter contract. |
-| F-05 | TypeScript-owned and still needs fixing | TASK-104, TASK-107, TASK-117 | Stream invalidation is batched and observable at SyPi scale. |
-| F-06/F-07 | Test/contract requirement | TASK-007, TASK-120, TASK-123, TASK-127 | Packed checks cover the real graph and revisioned artifacts, not synthetic substitutes. |
-| F-09/F-10/F-12 | Adapter-specific and deferred | TASK-117, TASK-119, TASK-137 | Generic adapters and catalogue names are not counted as SyPi parity without a consumer contract. |
-| DGF-001 | Test/contract requirement | TASK-005, TASK-092, TASK-109, TASK-134 | The hostile arrow-input fixture remains a release blocker. |
-| DGF-002 | Test/contract requirement | TASK-005, TASK-110, TASK-119 | Initial focus makes advertised shortcuts reachable. |
-| DGF-003/DGF-004 | Test/contract requirement | TASK-004, TASK-111, TASK-112, TASK-138 | Color composition and narrow layouts have deterministic golden coverage. |
-| DGF-005 | Test/contract requirement | TASK-034, TASK-082, TASK-129 | Tab-cycle latency is measured at the four approved milestones. |
-| DGF-006 | Test/contract requirement | TASK-004, TASK-069, TASK-074, TASK-138 | Unicode and ZWJ geometry is checked in cell and screenshot goldens. |
-| DGF-007/DGF-008 | Test/contract requirement | TASK-034, TASK-082, TASK-126, TASK-140 | Semantic tests and capture artifacts are reproducible release evidence. |
-| DGF-009/010/011/012 | TypeScript-owned and still needs fixing | TASK-111, TASK-112, TASK-113, TASK-119 | Utility, layout, composition, and accessibility friction is addressed through typed APIs. |
+| PERF-02 | Rust-owned and should be implemented correctly during migration | TASK-095, TASK-113 | Prioritize input and frame deadlines without a repaint FIFO starving events. |
+| PERF-01 | Rust-owned and should be implemented correctly during migration | TASK-081, TASK-085, TASK-087 | Avoid complete frame materialization and repeated validation on every repaint. |
+| PERF-03 | Rust-owned and should be implemented correctly during migration | TASK-083, TASK-084 | Diff and encode once from retained cell state with bounded copies. |
+| PERF-04 | TypeScript-owned and still needs fixing | TASK-107, TASK-108, TASK-109 | Preserve style state and make JSX draft lookup linear or keyed. |
+| PERF-05 | Rust-owned and should be implemented correctly during migration | TASK-074, TASK-075, TASK-077, TASK-078 | Centralize grapheme, width, and text-run caches. |
+| PERF-06 | Rust-owned and should be implemented correctly during migration | TASK-068, TASK-069, TASK-072 | Bound intrinsic layout work and avoid repeated expensive arithmetic. |
+| PERF-07 | Rust-owned and should be implemented correctly during migration | TASK-060, TASK-064, TASK-086 | Use retained revisions and bounded cache admission rather than O(N) probes. |
+| PERF-08/09 | Rust-owned and should be implemented correctly during migration | TASK-069, TASK-082, TASK-085 | Make validation and composition operate on retained structures, not per-cell strings. |
+| PERF-10 | TypeScript-owned and still needs fixing | TASK-079, TASK-110, TASK-125 | Keep streaming storage bounded and avoid accidental full enumeration. |
+| PERF-11/12 | Rust-owned and should be implemented correctly during migration | TASK-086, TASK-034, TASK-088, TASK-141, TASK-155 | Weight Rust cache entries, evict by resident memory, report native resident memory at every approved milestone, and keep adapter tuning deferred until engine parity. |
+| INP-CRASH | Test/contract requirement | TASK-092, TASK-094, TASK-098, TASK-115 | Arrow bytes and public actions must never terminate a consumer. |
+| INT-02 | TypeScript-owned and still needs fixing | TASK-111, TASK-112, TASK-113 | Slow callbacks cannot own the only input lane; cancellation and queue policy are explicit. |
+| INT-01 | Rust-owned and should be implemented correctly during migration | TASK-065, TASK-093, TASK-098 | Orphan pointer records cannot create selection or bypass capture rules. |
+| INT-03 | TypeScript-owned and still needs fixing | TASK-117 | Escape resolution honors active modal and scope ownership. |
+| INT-04 | Rust-owned and should be implemented correctly during migration | TASK-065, TASK-093, TASK-117 | Captured release validates target generation and enabled state. |
+| INT-05 | Rust-owned and should be implemented correctly during migration | TASK-065, TASK-082, TASK-117 | Hit testing uses canonical paint, modal, and clipping order. |
+| INT-06 | TypeScript-owned and still needs fixing | TASK-093, TASK-115 | Public touch types describe actual Node host capabilities. |
+| INT-07/08 | TypeScript-owned and still needs fixing | TASK-059, TASK-094, TASK-117 | Prefix and timeout contracts are discoverable and coherent. |
+| INT-09 | TypeScript-owned and still needs fixing | TASK-071, TASK-117, TASK-119 | Directional focus and horizontal scroll have deterministic keyboard routes. |
+| INT-10/11 | TypeScript-owned and still needs fixing | TASK-121 | Editor feedback, word policy, and drag behavior have explicit TypeScript contracts. |
+| INT-12 | TypeScript-owned and still needs fixing | TASK-117 | Programmatic selection is modal-aware. |
+| VIS-01 | Rust-owned and should be implemented correctly during migration | TASK-070, TASK-082, TASK-085 | Nested surfaces compose without holes or accidental canvas erasure. |
+| VIS-02 | TypeScript-owned and still needs fixing | TASK-118, TASK-120 | Collection focus is visible and semantic in every supported color mode. |
+| VIS-03/06 | TypeScript-owned and still needs fixing | TASK-070, TASK-118, TASK-119 | Responsive behavior is task-safe, not merely bounds-safe. |
+| VIS-04 | TypeScript-owned and still needs fixing | TASK-118 | Monochrome preserves semantic state through non-color cues. |
+| VIS-05 | TypeScript-owned and still needs fixing | TASK-118, TASK-119 | Public roots establish a usable canvas by default. |
+| VIS-07 | TypeScript-owned and still needs fixing | TASK-108, TASK-118 | Utility and theme cascade has one inspectable source of truth. |
+| VIS-08 | TypeScript-owned and still needs fixing | TASK-119 | Public layout vocabulary exposes needed composition primitives. |
+| VIS-09 | TypeScript-owned and still needs fixing | TASK-118 | Default recipes do not spend excessive terminal area on chrome. |
+| VIS-10 | TypeScript-owned and still needs fixing | TASK-118, TASK-120 | Visual states have a complete typed contract. |
+| VIS-11 | TypeScript-owned and still needs fixing | TASK-118 | Theme checks include readability and contrast policy. |
+| VIS-12 | TypeScript-owned and still needs fixing | TASK-119, TASK-120 | Compound widgets expose geometry and composition seams. |
+| VIS-13 | TypeScript-owned and still needs fixing | TASK-124 | A dev-only inspector emits scene, layout, paint, focus, and hit warnings plus deterministic ANSI, text, and PNG captures. |
+| VIS-14 | Rust-owned and should be implemented correctly during migration | TASK-075, TASK-077, TASK-118 | Glyph identity, width, and typography use one policy. |
+| LC-01 | Rust-owned and should be implemented correctly during migration | TASK-090, TASK-096, TASK-098 | Cleanup is attempted even when failure callbacks fail. |
+| LC-02 | Rust-owned and should be implemented correctly during migration | TASK-090, TASK-095, TASK-098 | Synchronized-output recovery errors are surfaced, not swallowed. |
+| LC-03 | TypeScript-owned and still needs fixing | TASK-125, TASK-134 | Forced extension disposal is distinct from terminal termination. |
+| LC-04 | Rust-owned and should be implemented correctly during migration | TASK-089, TASK-090 | Unknown prior modes are represented and restored conservatively. |
+| LC-05 | Rust-owned and should be implemented correctly during migration | TASK-090, TASK-097 | Close status reflects teardown truth and timeout state. |
+| LC-06 | Rust-owned and should be implemented correctly during migration | TASK-089, TASK-090 | Low-level disposal closes and restores the terminal. |
+| LC-07 | TypeScript-owned and still needs fixing | TASK-090, TASK-115 | Public errors use safe stable messages while retaining diagnostic causes internally. |
+| LC-08 | TypeScript-owned and still needs fixing | TASK-134 | Extension rate limits measure a time window, not one turn. |
+| LC-09/10 | TypeScript-owned and still needs fixing | TASK-122 | Media failures and visible text have explicit public boundaries with hostile-value and sanitization coverage. |
+| LC-11 | TypeScript-owned and still needs fixing | TASK-132, TASK-134, TASK-138 | Manifest digests become trust decisions with fail-closed diagnostics. |
+| A-01 | TypeScript-owned and still needs fixing | TASK-108, TASK-109 | Public defaults retain style/compiler state. |
+| A-02/A-03 | TypeScript-owned and still needs fixing | TASK-107, TASK-109 | Projection and admission share one incremental scene transaction. |
+| A-04 | TypeScript-owned and still needs fixing | TASK-107, TASK-110 | Input attachments are indexed incrementally rather than traversed each render. |
+| A-06 | TypeScript-owned and still needs fixing | TASK-110, TASK-113, TASK-114 | Incremental controls are reachable through the public facade. |
+| A-07 | TypeScript-owned and still needs fixing | TASK-120, TASK-125 | DataGrid virtualizes query work as well as visible output. |
+| A-08/A-17 | TypeScript-owned and still needs fixing | TASK-117, TASK-120 | One authority and one naming contract govern state and props. |
+| A-09 | TypeScript-owned and still needs fixing | TASK-117, TASK-120 | Controller registration replaces a hard-coded dispatcher. |
+| A-10 | TypeScript-owned and still needs fixing | TASK-125, TASK-134 | Extension policy and manifest types survive adapter boundaries. |
+| A-11 | TypeScript-owned and still needs fixing | TASK-007, TASK-108, TASK-118 | Style and theme contracts have one versioned source. |
+| A-13 | Test/contract requirement | TASK-007, TASK-132, TASK-135 | Package and spec metadata form an honest revisioned surface. |
+| A-14/A-15/A-16 | TypeScript-owned and still needs fixing | TASK-109, TASK-118, TASK-119 | Retained internals and configuration are narrowed behind public seams. |
+| A-18/A-19/A-20 | TypeScript-owned and still needs fixing | TASK-110, TASK-113, TASK-114 | Source transactions, repaint ownership, and local actions are explicit. |
+| A-21/22/23/24 | TypeScript-owned and still needs fixing | TASK-007, TASK-107, TASK-108, TASK-135 | Dependency direction and cache ergonomics are explicit and tested. |
+| CAT-P1-001 | TypeScript-owned and still needs fixing | TASK-116 | Strict className contracts and official docs snippets compile against the public API. |
+| CAT-P1-002 | TypeScript-owned and still needs fixing | TASK-119 | Public layout exposes supported core capabilities. |
+| CAT-P1-003 | TypeScript-owned and still needs fixing | TASK-119, TASK-120 | Widgets expose headless composition seams. |
+| CAT-P1-004 | TypeScript-owned and still needs fixing | TASK-122 | Rich content and media use typed extension hooks and sanitized visible text. |
+| CAT-P1-005 | TypeScript-owned and still needs fixing | TASK-120, TASK-125 | DataGrid supports richer cells and bounded query paths. |
+| CAT-P1-006 | TypeScript-owned and still needs fixing | TASK-118, TASK-120 | Theme recipes have a uniform paint opt-out. |
+| CAT-P2-001/002/004/005 | TypeScript-owned and still needs fixing | TASK-117, TASK-118, TASK-121, TASK-123 | Controller, responsive, editor, and catalogue contracts are substantive typed API work, not documentation-only work. |
+| F-01 | Adapter-specific and deferred | TASK-125, TASK-149 | A real SyPi consumer adapter is a downstream integration, not a Rust engine dependency. |
+| F-02/F-08 | Rust-owned and should be implemented correctly during migration | TASK-089, TASK-090, TASK-096, TASK-114 | Terminal, signal, and job-control ownership have one lifecycle authority. |
+| F-03/F-04 | Adapter-specific and deferred | TASK-114, TASK-125, TASK-149 | Existing SyPi component and input authorities are swapped only through an explicit adapter contract. |
+| F-05 | TypeScript-owned and still needs fixing | TASK-110, TASK-113, TASK-125 | Stream invalidation is batched and observable at SyPi scale. |
+| F-06/F-07 | Test/contract requirement | TASK-007, TASK-132, TASK-135, TASK-139 | Packed checks cover the real graph and revisioned artifacts, not synthetic substitutes. |
+| F-09/F-10/F-12 | Adapter-specific and deferred | TASK-125, TASK-130, TASK-149 | Generic adapters and catalogue names are not counted as SyPi parity without a consumer contract. |
+| DGF-001 | Test/contract requirement | TASK-005, TASK-098, TASK-115, TASK-146 | The hostile arrow-input fixture remains a release blocker. |
+| DGF-002 | Test/contract requirement | TASK-005, TASK-117, TASK-130 | Initial focus makes advertised shortcuts reachable. |
+| DGF-003/DGF-004 | Test/contract requirement | TASK-004, TASK-118, TASK-119, TASK-150 | Color composition and narrow layouts have deterministic golden coverage. |
+| DGF-005 | Test/contract requirement | TASK-034, TASK-088, TASK-141, TASK-155 | Tab-cycle latency and resident-memory checkpoints are measured at milestones 1, 2, 3, and final milestone 4. |
+| DGF-006 | Test/contract requirement | TASK-004, TASK-075, TASK-080, TASK-150 | Unicode and ZWJ geometry is checked in cell and screenshot goldens. |
+| DGF-007/DGF-008 | Test/contract requirement | TASK-034, TASK-088, TASK-138, TASK-155 | Semantic tests and capture artifacts are reproducible release evidence. |
+| DGF-009/010/011/012 | TypeScript-owned and still needs fixing | TASK-117, TASK-123, TASK-097, TASK-146 | Catalogue/accessibility, routing, and physical fixture paths are exercised through typed APIs and real terminal fixtures. |
 
 The following non-finding headings are also accounted for without adding work:
-`Performance acceptance gate` is covered by TASK-034 and TASK-082; `Release
+`Performance acceptance gate` is covered by TASK-034 and TASK-088; `Release
 evidence is correctly fail-closed, but the gate is not green` is covered by
-TASK-126 and TASK-140; `Catalogue and missing product primitives` is covered by
-TASK-112 through TASK-119; `Minimum actual takeover bar` is covered by TASK-117,
-TASK-137, and TASK-140; `Competitive bar and scope limits` is superseded by this
+TASK-138 and TASK-155; `Catalogue and missing product primitives` is covered by
+TASK-119 through TASK-130; `Minimum actual takeover bar` is covered by TASK-125,
+TASK-149, and TASK-155; `Competitive bar and scope limits` is superseded by this
 execution plan; and the four `Prioritized no-code-change pivot plan` headings are
 superseded by the Rust-owned task map rather than executed as a second plan.
 
@@ -344,12 +345,6 @@ from extracted manifests and never copied from the old monorepo.
    baseline.
 
 ## Sprints
-
-The task blocks below are the complete migration backlog. All tasks are pending
-until implemented and merged. Dependencies are explicit and acyclic. Independent
-tasks in the same sprint may run concurrently in separate worktrees; the peak
-planned concurrency is 32, reached by the 32-task baseline wave in Sprint 1.
-
 ### Sprint 1: Extracted baseline and behavioral contract
 
 Tasks in this sprint: TASK-001, TASK-002, TASK-003, TASK-004, TASK-005, TASK-006, TASK-007, TASK-008, TASK-009, TASK-010, TASK-011, TASK-012, TASK-013, TASK-014, TASK-015, TASK-016, TASK-017, TASK-018, TASK-019, TASK-020, TASK-021, TASK-022, TASK-023, TASK-024, TASK-025, TASK-026, TASK-027, TASK-028, TASK-029, TASK-030, TASK-031, TASK-032, TASK-033, TASK-034. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
@@ -828,57 +823,147 @@ Tasks in this sprint: TASK-001, TASK-002, TASK-003, TASK-004, TASK-005, TASK-006
 * **Acceptance:** One reusable harness reports all six workloads and no new wrapper files exist.
 * **Depends on:** TASK-002, TASK-003, TASK-004, TASK-005, TASK-006, TASK-007, TASK-008, TASK-009, TASK-010, TASK-011, TASK-012, TASK-013, TASK-014, TASK-015, TASK-016, TASK-017, TASK-018, TASK-019, TASK-020, TASK-021, TASK-022, TASK-023, TASK-024, TASK-025, TASK-026, TASK-027, TASK-028, TASK-029, TASK-030, TASK-031, TASK-032, TASK-033
 * **Conflict risk:** Low
-* **Merge order:** After the 32-task baseline contract wave
+* **Merge order:** After TASK-002, TASK-003, TASK-004, TASK-005, TASK-006, TASK-007, TASK-008, TASK-009, TASK-010, TASK-011, TASK-012, TASK-013, TASK-014, TASK-015, TASK-016, TASK-017, TASK-018, TASK-019, TASK-020, TASK-021, TASK-022, TASK-023, TASK-024, TASK-025, TASK-026, TASK-027, TASK-028, TASK-029, TASK-030, TASK-031, TASK-032, TASK-033
 
 
 
 ### Sprint 2: Rust workspace and thin N-API loader
 
-Tasks in this sprint: TASK-035, TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-041, TASK-042, TASK-043, TASK-044. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
+Tasks in this sprint: TASK-035, TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-041, TASK-042, TASK-043, TASK-044, TASK-045, TASK-046, TASK-047, TASK-048, TASK-049, TASK-050. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
 
 ### [TASK-035] Create the Rust workspace boundary
 
 * **Status:** Pending
 * **Agent:** builder_strong
 * **Difficulty:** Expert
-* **Goal:** Create the future crate graph without implementing engine behavior.
-* **Owned files/areas:** Cargo.toml workspace manifest; toolchain metadata
-* **Changes:** Add minimal manifests, edition/toolchain policy, feature names, license metadata, and dependency direction only.
-* **Tests:** Cargo metadata, formatting, lint, and empty crate tests.
-* **Acceptance:** Workspace resolves with no TypeScript or framework dependency in engine crates.
+* **Goal:** Create the root Rust workspace boundary without owning crate manifests.
+* **Owned files/areas:** Cargo.toml workspace manifest; rust-toolchain.toml
+* **Changes:** Add the root workspace members policy, edition/toolchain policy, shared feature policy, and license metadata; individual crate Cargo.toml files belong to the explicit bootstrap tasks below.
+* **Tests:** Cargo metadata, formatting, workspace-membership, and dependency-direction tests.
+* **Acceptance:** The root workspace resolves with no implicit crate-manifest ownership and no TypeScript or framework dependency in engine crates.
 * **Depends on:** TASK-002, TASK-003, TASK-007
 * **Conflict risk:** High
 * **Merge order:** After TASK-002, TASK-003, TASK-007
 
-### [TASK-036] Define the core package boundary and temporary facade
+### [TASK-036] Create the protocol crate manifest
+
+* **Status:** Pending
+* **Agent:** builder
+* **Difficulty:** High
+* **Goal:** Own the protocol crate manifest before any protocol source is added.
+* **Owned files/areas:** crates/sytui-protocol/Cargo.toml
+* **Changes:** Add package metadata, features, minimal dependency declarations, and license metadata; do not edit the root workspace or protocol source.
+* **Tests:** Cargo metadata, dependency-direction, and manifest-format tests.
+* **Acceptance:** The protocol manifest resolves under the root workspace and has no Node or framework dependency.
+* **Depends on:** TASK-035
+* **Conflict risk:** Low
+* **Merge order:** After TASK-035
+
+
+### [TASK-037] Create the engine crate manifest
+
+* **Status:** Pending
+* **Agent:** builder_strong
+* **Difficulty:** High
+* **Goal:** Own the engine crate manifest before the framework-neutral engine shell.
+* **Owned files/areas:** crates/sytui-engine/Cargo.toml
+* **Changes:** Add engine package metadata, feature declarations, minimal dependencies, and license metadata; do not edit root workspace or engine source.
+* **Tests:** Cargo metadata, no-framework-dependency, and manifest-format tests.
+* **Acceptance:** The engine manifest resolves independently and exposes no Node, Bun, JSX, or terminal dependency.
+* **Depends on:** TASK-035
+* **Conflict risk:** Low
+* **Merge order:** After TASK-035
+
+
+### [TASK-038] Create the terminal crate manifest
+
+* **Status:** Pending
+* **Agent:** builder
+* **Difficulty:** High
+* **Goal:** Own the terminal crate manifest before lifecycle and parser shells.
+* **Owned files/areas:** crates/sytui-terminal/Cargo.toml
+* **Changes:** Add terminal package metadata, feature declarations, injected-IO dependency policy, and license metadata; do not edit root workspace or terminal source.
+* **Tests:** Cargo metadata, fake-IO feature, and manifest-format tests.
+* **Acceptance:** The terminal manifest resolves without Node, N-API, or framework dependencies.
+* **Depends on:** TASK-035
+* **Conflict risk:** Low
+* **Merge order:** After TASK-035
+
+
+### [TASK-039] Create the N-API crate manifest
+
+* **Status:** Pending
+* **Agent:** builder_strong
+* **Difficulty:** High
+* **Goal:** Own the binding crate manifest and isolate all Node-API dependencies.
+* **Owned files/areas:** crates/sytui-napi/Cargo.toml
+* **Changes:** Add N-API package metadata, binding-only dependencies, feature declarations, and license metadata; do not edit engine, terminal, or root manifests.
+* **Tests:** Cargo metadata, feature isolation, and manifest-format tests.
+* **Acceptance:** Only the binding crate declares N-API dependencies and the manifest resolves under the workspace.
+* **Depends on:** TASK-035
+* **Conflict risk:** Medium
+* **Merge order:** After TASK-035
+
+
+### [TASK-040] Create the native package manifest
+
+* **Status:** Pending
+* **Agent:** builder
+* **Difficulty:** Medium
+* **Goal:** Own the standalone native package metadata before loader smoke.
+* **Owned files/areas:** packages/native/package.json
+* **Changes:** Add the package name, exports, files, runtime declarations, exact internal pins, and package-manager metadata without editing other package manifests.
+* **Tests:** Fresh-install, package-export, pack, and dependency-graph tests.
+* **Acceptance:** The native package declares every direct dependency it uses and has no install-time script.
+* **Depends on:** TASK-035
+* **Conflict risk:** Low
+* **Merge order:** After TASK-035
+
+
+### [TASK-041] Create native TypeScript and build configuration
+
+* **Status:** Pending
+* **Agent:** builder
+* **Difficulty:** Medium
+* **Goal:** Own native package compiler and build configuration before loader smoke.
+* **Owned files/areas:** packages/native/tsconfig.json; packages/native/tsconfig.build.json; packages/native/build.config.ts
+* **Changes:** Add strict compiler, declaration, bundling, and artifact-entry configuration for packages/native; do not edit loader source or root TypeScript references.
+* **Tests:** Strict typecheck, build-config, declaration, and clean-package tests.
+* **Acceptance:** Native configuration builds the loader package without hidden root paths or framework assumptions.
+* **Depends on:** TASK-035
+* **Conflict risk:** Low
+* **Merge order:** After TASK-035
+
+
+### [TASK-042] Define the core package boundary and temporary facade
 
 * **Status:** Pending
 * **Agent:** builder_strong
 * **Difficulty:** Expert
 * **Goal:** Map current packages/sytui-core to target packages/core without changing its public package name.
 * **Owned files/areas:** packages/sytui-core/package.json; packages/core/package.json target manifest; core export fixtures
-* **Changes:** Define public name @sytui/core, target directory, temporary re-export facade, dependency direction, export compatibility, and deletion point at TASK-135 after native parity and engine cleanup. Until this task merges, all core ownership remains under packages/sytui-core.
+* **Changes:** Define public name @sytui/core, target directory, temporary re-export facade, dependency direction, export compatibility, and deletion point at TASK-147 after native parity, retained facade migration, and old-engine cleanup. Until this task merges, all core ownership remains under packages/sytui-core.
 * **Tests:** Current-path import, target-path export, strict type, and dependency-direction tests.
 * **Acceptance:** @sytui/core has one documented public name, a temporary facade, no reverse dependency, and a named deletion task.
 * **Depends on:** TASK-035, TASK-007
 * **Conflict risk:** High
-* **Merge order:** After TASK-035 and TASK-007
+* **Merge order:** After TASK-035, TASK-007
 
-### [TASK-037] Define the testing package boundary and temporary facade
+### [TASK-043] Define the testing package boundary and temporary facade
 
 * **Status:** Pending
 * **Agent:** builder
 * **Difficulty:** High
 * **Goal:** Map current packages/sytui-testing to target packages/testing without losing conformance entry points.
 * **Owned files/areas:** packages/sytui-testing/package.json; packages/testing/package.json target manifest; testing export fixtures
-* **Changes:** Define public name @sytui/testing, target directory, temporary re-export facade, dependency direction, export compatibility, and deletion point at TASK-135 after native parity and engine cleanup. Until this task merges, all testing ownership remains under packages/sytui-testing.
+* **Changes:** Define public name @sytui/testing, target directory, temporary re-export facade, dependency direction, export compatibility, and deletion point at TASK-147 after native parity, retained testing-source migration, and old-engine cleanup. Until this task merges, all testing ownership remains under packages/sytui-testing.
 * **Tests:** Current-path import, target-path export, pack, and harness tests.
 * **Acceptance:** @sytui/testing has one documented public name, a temporary facade, no reverse dependency, and a named deletion task.
 * **Depends on:** TASK-035, TASK-007
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-035 and TASK-007
+* **Merge order:** After TASK-035, TASK-007
 
-### [TASK-038] Define the engine crate API shell
+### [TASK-044] Define the engine crate API shell
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -888,11 +973,11 @@ Tasks in this sprint: TASK-035, TASK-036, TASK-037, TASK-038, TASK-039, TASK-040
 * **Changes:** Add opaque engine state and typed error/result shells without Node, Bun, JSX, or terminal imports.
 * **Tests:** Rust unit test for construction, error classification, and feature isolation.
 * **Acceptance:** Engine crate compiles standalone and exposes no binding-specific symbols.
-* **Depends on:** TASK-035
+* **Depends on:** TASK-035, TASK-037
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-035
+* **Merge order:** After TASK-035, TASK-037
 
-### [TASK-039] Define the terminal crate API shell
+### [TASK-045] Define the terminal crate API shell
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -902,25 +987,25 @@ Tasks in this sprint: TASK-035, TASK-036, TASK-037, TASK-038, TASK-039, TASK-040
 * **Changes:** Add typed terminal session, capabilities, byte input, resize, and restore shells with injected IO traits.
 * **Tests:** Rust unit tests using fake IO and capability fixtures.
 * **Acceptance:** Terminal crate compiles without Node or engine implementation dependencies.
-* **Depends on:** TASK-035
+* **Depends on:** TASK-035, TASK-038
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-035
+* **Merge order:** After TASK-035, TASK-038
 
-### [TASK-040] Build the thin N-API binding loader
+### [TASK-046] Build the thin N-API binding loader
 
 * **Status:** Pending
 * **Agent:** builder_strong
 * **Difficulty:** Expert
 * **Goal:** Expose a minimal native handle and batch entry points through Node-API.
 * **Owned files/areas:** crates/sytui-napi/src/lib.rs; packages/native/src/index.ts
-* **Changes:** Add binding module shape, opaque handles, load errors, and typed TS declarations; do not expose protocol bytes publicly.
+* **Changes:** Add binding module shape, opaque handles, load errors, and typed TS declarations against the explicit native manifests; do not expose protocol bytes publicly.
 * **Tests:** Binding construction, disposal, unsupported-platform, and malformed-call tests.
 * **Acceptance:** Node can load and dispose a no-op native handle through one thin boundary.
-* **Depends on:** TASK-035, TASK-038, TASK-039
+* **Depends on:** TASK-035, TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-041, TASK-044, TASK-045
 * **Conflict risk:** High
-* **Merge order:** After TASK-035 through TASK-039
+* **Merge order:** After TASK-035, TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-041, TASK-044, TASK-045
 
-### [TASK-041] Define Node loading and Bun negative policy
+### [TASK-047] Define Node loading and Bun negative policy
 
 * **Status:** Pending
 * **Agent:** builder
@@ -930,25 +1015,25 @@ Tasks in this sprint: TASK-035, TASK-036, TASK-037, TASK-038, TASK-039, TASK-040
 * **Changes:** Implement Node runtime detection, Node-API artifact lookup, supported ABI checks, and actionable failure messages. Detect Bun explicitly as unsupported for this migration and return the tested negative-loader remedy; do not add install scripts.
 * **Tests:** Node loader tests plus Bun negative-loader tests with fake platform and runtime metadata.
 * **Acceptance:** Node 22-24 selects one artifact path; Bun and unsupported targets fail deterministically with the documented remedy.
-* **Depends on:** TASK-040
+* **Depends on:** TASK-046, TASK-040, TASK-041
 * **Conflict risk:** High
-* **Merge order:** After TASK-040
+* **Merge order:** After TASK-046, TASK-040, TASK-041
 
-### [TASK-042] Define native features and ABI policy
+### [TASK-048] Define native features and ABI policy
 
 * **Status:** Pending
 * **Agent:** builder
 * **Difficulty:** High
 * **Goal:** Pin the supported Node-API ABI and optional terminal capabilities.
-* **Owned files/areas:** crates/sytui-napi/Cargo.toml features; packages/native/abi.json
+* **Owned files/areas:** packages/native/abi.json; native feature policy fixtures
 * **Changes:** Add N-API ABI metadata and feature names in the binding crate only; do not edit packages/native loader files or engine behavior.
 * **Tests:** Binding feature matrix and ABI compatibility tests.
 * **Acceptance:** Every enabled binding feature has a documented capability and no framework feature leaks into Rust engine crates.
-* **Depends on:** TASK-040
+* **Depends on:** TASK-039, TASK-040
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-040
+* **Merge order:** After TASK-039, TASK-040
 
-### [TASK-043] Add Rust quality gates to CI
+### [TASK-049] Add Rust quality gates to CI
 
 * **Status:** Pending
 * **Agent:** builder
@@ -962,27 +1047,27 @@ Tasks in this sprint: TASK-035, TASK-036, TASK-037, TASK-038, TASK-039, TASK-040
 * **Conflict risk:** Low
 * **Merge order:** After TASK-035
 
-### [TASK-044] Verify workspace and loader smoke
+### [TASK-050] Verify workspace and loader smoke
 
 * **Status:** Pending
 * **Agent:** orchestrator
 * **Difficulty:** High
 * **Goal:** Integrate the empty workspace and thin loader before protocol work.
 * **Owned files/areas:** integration branch; package lock and CI records
-* **Changes:** Merge 009-015 in dependency order and record task status.
+* **Changes:** Merge the actual root workspace, six explicit bootstrap manifest/config tasks, package-boundary facades, API shells, loader, runtime policy, ABI policy, and CI in dependency order; record task status.
 * **Tests:** Cargo check, npm check, Node loader smoke, and clean install.
 * **Acceptance:** Workspace and loader are green with no protocol or rendering implementation yet.
-* **Depends on:** TASK-038, TASK-039, TASK-040, TASK-041, TASK-042, TASK-043
+* **Depends on:** TASK-035, TASK-042, TASK-043, TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-041, TASK-044, TASK-045, TASK-046, TASK-047, TASK-048, TASK-049
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-038 through TASK-043
+* **Merge order:** After TASK-035, TASK-042, TASK-043, TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-041, TASK-044, TASK-045, TASK-046, TASK-047, TASK-048, TASK-049
 
 
 
 ### Sprint 3: Mutation and event protocols
 
-Tasks in this sprint: TASK-045, TASK-046, TASK-047, TASK-048, TASK-049, TASK-050, TASK-051, TASK-052, TASK-053. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
+Tasks in this sprint: TASK-051, TASK-052, TASK-053, TASK-054, TASK-055, TASK-056, TASK-057, TASK-058, TASK-059. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
 
-### [TASK-045] Define mutation protocol schema
+### [TASK-051] Define mutation protocol schema
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -992,11 +1077,11 @@ Tasks in this sprint: TASK-045, TASK-046, TASK-047, TASK-048, TASK-049, TASK-050
 * **Changes:** Add discriminated structural, property, text, and deletion mutation records, node references, generations, and transaction IDs without editing event or manifest files.
 * **Tests:** Schema serialization and invalid-record tests.
 * **Acceptance:** Schema is framework-neutral, versioned, and rejects partial records.
-* **Depends on:** TASK-035, TASK-044
+* **Depends on:** TASK-035, TASK-050
 * **Conflict risk:** High
-* **Merge order:** After TASK-044
+* **Merge order:** After TASK-035, TASK-050
 
-### [TASK-046] Define semantic event protocol schema
+### [TASK-052] Define semantic event protocol schema
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1006,11 +1091,11 @@ Tasks in this sprint: TASK-045, TASK-046, TASK-047, TASK-048, TASK-049, TASK-050
 * **Changes:** Add typed keyboard, pointer, resize, capability, lifecycle, and diagnostic records without editing mutation or spec manifest files.
 * **Tests:** Schema round-trip and invalid-event tests.
 * **Acceptance:** Events contain no callback or framework object and preserve ordering metadata.
-* **Depends on:** TASK-035, TASK-044
+* **Depends on:** TASK-035, TASK-050
 * **Conflict risk:** High
-* **Merge order:** After TASK-044
+* **Merge order:** After TASK-035, TASK-050
 
-### [TASK-047] Implement private batch encoding
+### [TASK-053] Implement private batch encoding
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1020,11 +1105,11 @@ Tasks in this sprint: TASK-045, TASK-046, TASK-047, TASK-048, TASK-049, TASK-050
 * **Changes:** Implement the private length-prefixed little-endian binary encoding for mutation and event batches, bounds checks, and copy ownership; keep the bytes private to the binding.
 * **Tests:** Round-trip, truncation, size, and fuzz tests.
 * **Acceptance:** A batch crosses once, rejects malformed input atomically, and has no per-cell API.
-* **Depends on:** TASK-045, TASK-046
+* **Depends on:** TASK-051, TASK-052
 * **Conflict risk:** High
-* **Merge order:** After TASK-045 and TASK-046
+* **Merge order:** After TASK-051, TASK-052
 
-### [TASK-048] Build the TypeScript mutation batch builder
+### [TASK-054] Build the TypeScript mutation batch builder
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1034,11 +1119,11 @@ Tasks in this sprint: TASK-045, TASK-046, TASK-047, TASK-048, TASK-049, TASK-050
 * **Changes:** Add structural, style, text, and property builders with deterministic ordering and deduplication.
 * **Tests:** Mutation ordering, duplicate-property, and empty-batch tests.
 * **Acceptance:** One frame produces one typed batch with no drawCell or drawText crossing.
-* **Depends on:** TASK-045, TASK-047
+* **Depends on:** TASK-051, TASK-053
 * **Conflict risk:** High
-* **Merge order:** After TASK-045 and TASK-047
+* **Merge order:** After TASK-051, TASK-053
 
-### [TASK-049] Build the TypeScript semantic event decoder
+### [TASK-055] Build the TypeScript semantic event decoder
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1048,11 +1133,11 @@ Tasks in this sprint: TASK-045, TASK-046, TASK-047, TASK-048, TASK-049, TASK-050
 * **Changes:** Decode, validate, sequence, and reject unsupported revisions without invoking callbacks.
 * **Tests:** Malformed, reordered, duplicate, and unknown-event tests.
 * **Acceptance:** Decoder returns typed records and never executes user code.
-* **Depends on:** TASK-046, TASK-047
+* **Depends on:** TASK-052, TASK-053
 * **Conflict risk:** High
-* **Merge order:** After TASK-046 and TASK-047
+* **Merge order:** After TASK-052, TASK-053
 
-### [TASK-050] Define commit atomicity and acknowledgements
+### [TASK-056] Define commit atomicity and acknowledgements
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1062,11 +1147,11 @@ Tasks in this sprint: TASK-045, TASK-046, TASK-047, TASK-048, TASK-049, TASK-050
 * **Changes:** Add transaction IDs, accepted revisions, structured rejection diagnostics, and retry policy.
 * **Tests:** Atomic apply/reject tests and retry tests.
 * **Acceptance:** A rejected batch leaves the previous committed tree and frame unchanged.
-* **Depends on:** TASK-047, TASK-048, TASK-049
+* **Depends on:** TASK-053, TASK-054, TASK-055
 * **Conflict risk:** High
-* **Merge order:** After TASK-047 through TASK-049
+* **Merge order:** After TASK-053, TASK-054, TASK-055
 
-### [TASK-051] Freeze private FFI representation and thread ownership
+### [TASK-057] Freeze private FFI representation and thread ownership
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1076,11 +1161,11 @@ Tasks in this sprint: TASK-045, TASK-046, TASK-047, TASK-048, TASK-049, TASK-050
 * **Changes:** Choose the private length-prefixed little-endian binary records carried in Uint8Array views; borrow input bytes only during a synchronous call, decode once, and copy each polled output batch once into a JS-owned Uint8Array. Define Rust-owned session-thread state, main-thread N-API handoff, max batch bytes/events, revision and bounds validation, disposal, and no callback under locks. No binary bytes or protocol types are public API.
 * **Tests:** ArrayBuffer lifetime, max-size, malformed revision, stale generation, dispose, thread handoff, and one-copy budget tests.
 * **Acceptance:** The representation, ownership, copy limit, polling model, thread handoff, validation, and disposal rules are executable and leave no FFI choice unresolved.
-* **Depends on:** TASK-040, TASK-047, TASK-050
+* **Depends on:** TASK-046, TASK-053, TASK-056
 * **Conflict risk:** High
-* **Merge order:** After TASK-040, TASK-047, and TASK-050
+* **Merge order:** After TASK-046, TASK-053, TASK-056
 
-### [TASK-052] Add protocol property and fuzz coverage
+### [TASK-058] Add protocol property and fuzz coverage
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1090,11 +1175,11 @@ Tasks in this sprint: TASK-045, TASK-046, TASK-047, TASK-048, TASK-049, TASK-050
 * **Changes:** Add bounded generators for nodes, styles, text, events, truncation, and unknown revisions.
 * **Tests:** Property, fuzz-seed replay, and deterministic corpus tests.
 * **Acceptance:** All seeded failures reproduce without network, wall clock, or random global state.
-* **Depends on:** TASK-047, TASK-049, TASK-050
+* **Depends on:** TASK-053, TASK-055, TASK-056
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-047 through TASK-050
+* **Merge order:** After TASK-053, TASK-055, TASK-056
 
-### [TASK-053] Gate protocol revisions and artifacts
+### [TASK-059] Gate protocol revisions and artifacts
 
 * **Status:** Pending
 * **Agent:** reviewer
@@ -1104,17 +1189,17 @@ Tasks in this sprint: TASK-045, TASK-046, TASK-047, TASK-048, TASK-049, TASK-050
 * **Changes:** Read-only review gate for revision/hash changes and migration error messages; implementation changes require a separate builder task.
 * **Tests:** Fresh-generation, stale-generation, incompatible-major, and compatible-minor checks.
 * **Acceptance:** Review gate returns PASS or an actionable finding before any protocol revision merges.
-* **Depends on:** TASK-050, TASK-052
+* **Depends on:** TASK-056, TASK-058
 * **Conflict risk:** High
-* **Merge order:** After TASK-050 and TASK-052
+* **Merge order:** After TASK-056, TASK-058
 
 
 
 ### Sprint 4: Retained node tree and identity
 
-Tasks in this sprint: TASK-054, TASK-055, TASK-056, TASK-057, TASK-058, TASK-059, TASK-060. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
+Tasks in this sprint: TASK-060, TASK-061, TASK-062, TASK-063, TASK-064, TASK-065, TASK-066. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
 
-### [TASK-054] Implement node IDs and generations
+### [TASK-060] Implement node IDs and generations
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1124,11 +1209,11 @@ Tasks in this sprint: TASK-054, TASK-055, TASK-056, TASK-057, TASK-058, TASK-059
 * **Changes:** Add IDs, generations, allocation, release, and lookup primitives.
 * **Tests:** Identity reuse, stale reference, and generation overflow tests.
 * **Acceptance:** No stale handle can mutate a newer node.
-* **Depends on:** TASK-038, TASK-045
+* **Depends on:** TASK-044, TASK-051
 * **Conflict risk:** High
-* **Merge order:** After TASK-038 and TASK-045
+* **Merge order:** After TASK-044, TASK-051
 
-### [TASK-055] Implement retained tree storage
+### [TASK-061] Implement retained tree storage
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1138,11 +1223,11 @@ Tasks in this sprint: TASK-054, TASK-055, TASK-056, TASK-057, TASK-058, TASK-059
 * **Changes:** Add ownership, traversal, ordering, and removal operations without layout or rendering code.
 * **Tests:** Tree insertion, reorder, deletion, and leak tests.
 * **Acceptance:** Tree operations are deterministic and mutation-safe for supported batch shapes.
-* **Depends on:** TASK-054, TASK-050
+* **Depends on:** TASK-060, TASK-056
 * **Conflict risk:** High
-* **Merge order:** After TASK-054 and TASK-050
+* **Merge order:** After TASK-060, TASK-056
 
-### [TASK-056] Apply structural and property mutations
+### [TASK-062] Apply structural and property mutations
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1152,11 +1237,11 @@ Tasks in this sprint: TASK-054, TASK-055, TASK-056, TASK-057, TASK-058, TASK-059
 * **Changes:** Implement create, update, append, move, text, style, and delete operations using generations.
 * **Tests:** Atomic batch, invalid parent, duplicate ID, and rollback tests.
 * **Acceptance:** Every accepted mutation updates one revision; every rejected mutation leaves state unchanged.
-* **Depends on:** TASK-055, TASK-050
+* **Depends on:** TASK-061, TASK-056
 * **Conflict risk:** High
-* **Merge order:** After TASK-055 and TASK-050
+* **Merge order:** After TASK-061, TASK-056
 
-### [TASK-057] Define key and reparent identity semantics
+### [TASK-063] Define key and reparent identity semantics
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1166,11 +1251,11 @@ Tasks in this sprint: TASK-054, TASK-055, TASK-056, TASK-057, TASK-058, TASK-059
 * **Changes:** Implement documented key matching, generation changes, and focus-preserving identity rules.
 * **Tests:** Key reorder, duplicate key, reparent, and unkeyed replacement tests.
 * **Acceptance:** Identity behavior is explicit and matches TASK-002 fixtures.
-* **Depends on:** TASK-056, TASK-002
+* **Depends on:** TASK-062, TASK-002
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-056 and TASK-002
+* **Merge order:** After TASK-062, TASK-002
 
-### [TASK-058] Add dirty revisions and invalidation flags
+### [TASK-064] Add dirty revisions and invalidation flags
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1180,11 +1265,11 @@ Tasks in this sprint: TASK-054, TASK-055, TASK-056, TASK-057, TASK-058, TASK-059
 * **Changes:** Add revision propagation, bounded dirty sets, and clear-on-commit semantics.
 * **Tests:** Dirty propagation, clear, partial update, and large-tree tests.
 * **Acceptance:** Dirty state identifies the minimum affected work for a frame.
-* **Depends on:** TASK-056, TASK-057
+* **Depends on:** TASK-062, TASK-063
 * **Conflict risk:** High
-* **Merge order:** After TASK-056 and TASK-057
+* **Merge order:** After TASK-062, TASK-063
 
-### [TASK-059] Implement retained hit-test index
+### [TASK-065] Implement retained hit-test index
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1194,11 +1279,11 @@ Tasks in this sprint: TASK-054, TASK-055, TASK-056, TASK-057, TASK-058, TASK-059
 * **Changes:** Add index rebuild/incremental update hooks and generation-aware pointer capture records.
 * **Tests:** Overlap, clipping, modal, orphan, disabled, capture, and resize tests.
 * **Acceptance:** One canonical hit-test result is shared by all input paths.
-* **Depends on:** TASK-057, TASK-058
+* **Depends on:** TASK-063, TASK-064
 * **Conflict risk:** High
-* **Merge order:** After TASK-057 and TASK-058
+* **Merge order:** After TASK-063, TASK-064
 
-### [TASK-060] Run retained-tree conformance gate
+### [TASK-066] Run retained-tree conformance gate
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1208,17 +1293,17 @@ Tasks in this sprint: TASK-054, TASK-055, TASK-056, TASK-057, TASK-058, TASK-059
 * **Changes:** Connect TS mutation batches to the headless Rust tree and compare expected revisions.
 * **Tests:** Protocol-to-tree integration and golden identity tests.
 * **Acceptance:** Tree conformance passes for all baseline structural fixtures.
-* **Depends on:** TASK-052, TASK-056, TASK-057, TASK-058, TASK-059
+* **Depends on:** TASK-058, TASK-062, TASK-063, TASK-064, TASK-065
 * **Conflict risk:** High
-* **Merge order:** After TASK-052 and TASK-056 through TASK-059
+* **Merge order:** After TASK-058, TASK-062, TASK-063, TASK-064, TASK-065
 
 
 
 ### Sprint 5: Layout engine
 
-Tasks in this sprint: TASK-061, TASK-062, TASK-063, TASK-064, TASK-065, TASK-066, TASK-067. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
+Tasks in this sprint: TASK-067, TASK-068, TASK-069, TASK-070, TASK-071, TASK-072, TASK-073. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
 
-### [TASK-061] Define layout input and style measurement model
+### [TASK-067] Define layout input and style measurement model
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1228,11 +1313,11 @@ Tasks in this sprint: TASK-061, TASK-062, TASK-063, TASK-064, TASK-065, TASK-066
 * **Changes:** Add typed dimensions, constraints, padding, borders, flex/grid primitives, and measurement requests.
 * **Tests:** Input normalization, invalid dimension, and deterministic serialization tests.
 * **Acceptance:** Layout accepts only validated inputs and does not render or parse terminal bytes.
-* **Depends on:** TASK-056, TASK-060
+* **Depends on:** TASK-062, TASK-066
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-056 and TASK-060
+* **Merge order:** After TASK-062, TASK-066
 
-### [TASK-062] Implement layout constraints and solver
+### [TASK-068] Implement layout constraints and solver
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1242,11 +1327,11 @@ Tasks in this sprint: TASK-061, TASK-062, TASK-063, TASK-064, TASK-065, TASK-066
 * **Changes:** Implement deterministic constraint resolution, intrinsic hooks, fractional allocation, and overflow rules.
 * **Tests:** Constraint, rounding, overflow, and degenerate-tree tests.
 * **Acceptance:** Solver returns stable geometry for all baseline layout fixtures.
-* **Depends on:** TASK-061
+* **Depends on:** TASK-067
 * **Conflict risk:** High
-* **Merge order:** After TASK-061
+* **Merge order:** After TASK-067
 
-### [TASK-063] Bound intrinsic measurement work
+### [TASK-069] Bound intrinsic measurement work
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1256,11 +1341,11 @@ Tasks in this sprint: TASK-061, TASK-062, TASK-063, TASK-064, TASK-065, TASK-066
 * **Changes:** Add revision-keyed measurement cache, bounded invalidation, and explicit fallback behavior.
 * **Tests:** Cache hit/miss, invalidation, large-tree, and arithmetic edge tests.
 * **Acceptance:** Repeated unchanged layout does not revisit unchanged intrinsic nodes.
-* **Depends on:** TASK-062, TASK-058
+* **Depends on:** TASK-068, TASK-064
 * **Conflict risk:** High
-* **Merge order:** After TASK-062 and TASK-058
+* **Merge order:** After TASK-068, TASK-064
 
-### [TASK-064] Implement clipping and scrolling geometry
+### [TASK-070] Implement clipping and scrolling geometry
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1270,11 +1355,11 @@ Tasks in this sprint: TASK-061, TASK-062, TASK-063, TASK-064, TASK-065, TASK-066
 * **Changes:** Add nested clip intersection, scroll offsets, overscroll policy, and visible-range geometry.
 * **Tests:** Nested clip, negative offset, narrow viewport, and scroll range tests.
 * **Acceptance:** Geometry is safe for narrow dimensions and agrees with hit-test inputs.
-* **Depends on:** TASK-062, TASK-059
+* **Depends on:** TASK-068, TASK-065
 * **Conflict risk:** High
-* **Merge order:** After TASK-062 and TASK-059
+* **Merge order:** After TASK-068, TASK-065
 
-### [TASK-065] Define focus geometry and directional candidates
+### [TASK-071] Define focus geometry and directional candidates
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1284,11 +1369,11 @@ Tasks in this sprint: TASK-061, TASK-062, TASK-063, TASK-064, TASK-065, TASK-066
 * **Changes:** Add candidate rectangles, scope metadata, directional distance data, and disabled filtering.
 * **Tests:** Directional tie, modal scope, disabled, and empty-candidate tests.
 * **Acceptance:** Focus candidates do not fall back to unstable source order when geometry exists.
-* **Depends on:** TASK-062, TASK-064
+* **Depends on:** TASK-068, TASK-070
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-062 and TASK-064
+* **Merge order:** After TASK-068, TASK-070
 
-### [TASK-066] Add layout invalidation and partial solve
+### [TASK-072] Add layout invalidation and partial solve
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1298,11 +1383,11 @@ Tasks in this sprint: TASK-061, TASK-062, TASK-063, TASK-064, TASK-065, TASK-066
 * **Changes:** Connect dirty flags to layout scopes and preserve unaffected geometry.
 * **Tests:** Partial invalidation, ancestor, sibling, and viewport change tests.
 * **Acceptance:** Unchanged subtrees retain geometry and changed ancestors recompute safely.
-* **Depends on:** TASK-063, TASK-064, TASK-065
+* **Depends on:** TASK-069, TASK-070, TASK-071
 * **Conflict risk:** High
-* **Merge order:** After TASK-063 through TASK-065
+* **Merge order:** After TASK-069, TASK-070, TASK-071
 
-### [TASK-067] Run layout conformance gate
+### [TASK-073] Run layout conformance gate
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1312,17 +1397,17 @@ Tasks in this sprint: TASK-061, TASK-062, TASK-063, TASK-064, TASK-065, TASK-066
 * **Changes:** Connect layout outputs to headless test assertions without rendering or terminal IO.
 * **Tests:** Golden geometry and narrow terminal tests.
 * **Acceptance:** All baseline layout fixtures pass with deterministic revisions.
-* **Depends on:** TASK-066, TASK-004, TASK-005
+* **Depends on:** TASK-072, TASK-004, TASK-005
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-004, TASK-005, and TASK-066
+* **Merge order:** After TASK-072, TASK-004, TASK-005
 
 
 
 ### Sprint 6: Unicode and text engine
 
-Tasks in this sprint: TASK-068, TASK-069, TASK-070, TASK-071, TASK-072, TASK-073, TASK-074. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
+Tasks in this sprint: TASK-074, TASK-075, TASK-076, TASK-077, TASK-078, TASK-079, TASK-080. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
 
-### [TASK-068] Implement grapheme segmentation
+### [TASK-074] Implement grapheme segmentation
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1332,11 +1417,11 @@ Tasks in this sprint: TASK-068, TASK-069, TASK-070, TASK-071, TASK-072, TASK-073
 * **Changes:** Add grapheme cluster iteration, control handling, and invalid UTF-8 policy at the TS boundary.
 * **Tests:** Grapheme, combining mark, control, and malformed input tests.
 * **Acceptance:** Segmentation is deterministic and never splits a required cluster.
-* **Depends on:** TASK-038, TASK-053
+* **Depends on:** TASK-044, TASK-059
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-038 and TASK-053
+* **Merge order:** After TASK-044, TASK-059
 
-### [TASK-069] Implement display-width measurement
+### [TASK-075] Implement display-width measurement
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1346,11 +1431,11 @@ Tasks in this sprint: TASK-068, TASK-069, TASK-070, TASK-071, TASK-072, TASK-073
 * **Changes:** Add width policy, ZWJ/emoji fixtures, ambiguous-width configuration, and zero-width handling.
 * **Tests:** Unicode width and cell geometry tests across fixture policies.
 * **Acceptance:** Every text path uses the same width result and does not corrupt cells.
-* **Depends on:** TASK-068
+* **Depends on:** TASK-074
 * **Conflict risk:** High
-* **Merge order:** After TASK-068
+* **Merge order:** After TASK-074
 
-### [TASK-070] Implement wrapping and truncation
+### [TASK-076] Implement wrapping and truncation
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1360,11 +1445,11 @@ Tasks in this sprint: TASK-068, TASK-069, TASK-070, TASK-071, TASK-072, TASK-073
 * **Changes:** Add hard/soft wrap, ellipsis, clipping, and long-line policy.
 * **Tests:** Wrap, truncate, empty, narrow, and ZWJ tests.
 * **Acceptance:** Text output fits declared cell bounds for all baseline cases.
-* **Depends on:** TASK-069, TASK-064
+* **Depends on:** TASK-075, TASK-070
 * **Conflict risk:** High
-* **Merge order:** After TASK-069 and TASK-064
+* **Merge order:** After TASK-075, TASK-070
 
-### [TASK-071] Represent text runs and cell spans
+### [TASK-077] Represent text runs and cell spans
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1374,11 +1459,11 @@ Tasks in this sprint: TASK-068, TASK-069, TASK-070, TASK-071, TASK-072, TASK-073
 * **Changes:** Add immutable measured runs, spans, style references, and cell occupancy metadata.
 * **Tests:** Span merge, style boundary, wide glyph, and clipped-run tests.
 * **Acceptance:** Renderer receives measured spans and never rescans source strings per cell.
-* **Depends on:** TASK-069, TASK-070, TASK-045
+* **Depends on:** TASK-075, TASK-076, TASK-051
 * **Conflict risk:** High
-* **Merge order:** After TASK-069, TASK-070, and TASK-045
+* **Merge order:** After TASK-075, TASK-076, TASK-051
 
-### [TASK-072] Add bounded Unicode caches
+### [TASK-078] Add bounded Unicode caches
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1388,11 +1473,11 @@ Tasks in this sprint: TASK-068, TASK-069, TASK-070, TASK-071, TASK-072, TASK-073
 * **Changes:** Add revision-independent keying, limits, eviction, and diagnostics.
 * **Tests:** Budget, eviction, repeated text, and long-session memory tests.
 * **Acceptance:** Cache memory stays within declared limits and invalidates only relevant policy changes.
-* **Depends on:** TASK-068, TASK-069, TASK-058
+* **Depends on:** TASK-074, TASK-075, TASK-064
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-068, TASK-069, and TASK-058
+* **Merge order:** After TASK-074, TASK-075, TASK-064
 
-### [TASK-073] Preserve bounded streaming text storage
+### [TASK-079] Preserve bounded streaming text storage
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1402,11 +1487,11 @@ Tasks in this sprint: TASK-068, TASK-069, TASK-070, TASK-071, TASK-072, TASK-073
 * **Changes:** Define append, trim, visible-window, and invalidation messages without enumerating the full source.
 * **Tests:** Bounded append, trim, visible-range, and large-stream tests.
 * **Acceptance:** Visible updates do not enumerate or retain the entire stream.
-* **Depends on:** TASK-048, TASK-070
+* **Depends on:** TASK-054, TASK-076
 * **Conflict risk:** High
-* **Merge order:** After TASK-048 and TASK-070
+* **Merge order:** After TASK-054, TASK-076
 
-### [TASK-074] Run Unicode and text conformance gate
+### [TASK-080] Run Unicode and text conformance gate
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1416,17 +1501,17 @@ Tasks in this sprint: TASK-068, TASK-069, TASK-070, TASK-071, TASK-072, TASK-073
 * **Changes:** Compare Rust cell output with baseline fixtures and record the approved policy.
 * **Tests:** Unicode golden, ZWJ, combining, wide-cell, wrap, and memory tests.
 * **Acceptance:** All baseline Unicode fixtures pass with no cell overlap or invalid continuation cells.
-* **Depends on:** TASK-070, TASK-071, TASK-072, TASK-073, TASK-004
+* **Depends on:** TASK-076, TASK-077, TASK-078, TASK-079, TASK-004
 * **Conflict risk:** High
-* **Merge order:** After TASK-004 and TASK-070 through TASK-073
+* **Merge order:** After TASK-076, TASK-077, TASK-078, TASK-079, TASK-004
 
 
 
 ### Sprint 7: Cell buffer, compositor, diffing, and ANSI
 
-Tasks in this sprint: TASK-075, TASK-076, TASK-077, TASK-078, TASK-079, TASK-080, TASK-081, TASK-082. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
+Tasks in this sprint: TASK-081, TASK-082, TASK-083, TASK-084, TASK-085, TASK-086, TASK-087, TASK-088. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
 
-### [TASK-075] Implement cell and screen buffers
+### [TASK-081] Implement cell and screen buffers
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1436,11 +1521,11 @@ Tasks in this sprint: TASK-075, TASK-076, TASK-077, TASK-078, TASK-079, TASK-080
 * **Changes:** Add cell representation, double-width invariants, reusable front/back buffers, and dirty ranges.
 * **Tests:** Cell invariant, resize, wide glyph, clear, and buffer reuse tests.
 * **Acceptance:** Buffers represent every baseline frame without per-cell FFI calls.
-* **Depends on:** TASK-071, TASK-066
+* **Depends on:** TASK-077, TASK-072
 * **Conflict risk:** High
-* **Merge order:** After TASK-071 and TASK-066
+* **Merge order:** After TASK-077, TASK-072
 
-### [TASK-076] Implement retained compositor and paint order
+### [TASK-082] Implement retained compositor and paint order
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1450,11 +1535,11 @@ Tasks in this sprint: TASK-075, TASK-076, TASK-077, TASK-078, TASK-079, TASK-080
 * **Changes:** Apply clipping, scroll, nested surfaces, transparency policy, and hit-test paint order.
 * **Tests:** Layer, overlap, clip, modal, and transparent-cell tests.
 * **Acceptance:** Visual composition and hit testing use the same retained order.
-* **Depends on:** TASK-075, TASK-064, TASK-059
+* **Depends on:** TASK-081, TASK-070, TASK-065
 * **Conflict risk:** High
-* **Merge order:** After TASK-075, TASK-064, and TASK-059
+* **Merge order:** After TASK-081, TASK-070, TASK-065
 
-### [TASK-077] Implement frame diffing
+### [TASK-083] Implement frame diffing
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1464,11 +1549,11 @@ Tasks in this sprint: TASK-075, TASK-076, TASK-077, TASK-078, TASK-079, TASK-080
 * **Changes:** Add row/run diff, cursor changes, clear behavior, and capability-independent diff records.
 * **Tests:** No-op, full, sparse, wide-cell, cursor, and resize diff tests.
 * **Acceptance:** Diff output is deterministic and contains no duplicate scans or unnecessary copies.
-* **Depends on:** TASK-075
+* **Depends on:** TASK-081
 * **Conflict risk:** High
-* **Merge order:** After TASK-075
+* **Merge order:** After TASK-081
 
-### [TASK-078] Implement ANSI and cursor encoding
+### [TASK-084] Implement ANSI and cursor encoding
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1478,11 +1563,11 @@ Tasks in this sprint: TASK-075, TASK-076, TASK-077, TASK-078, TASK-079, TASK-080
 * **Changes:** Add style transitions, resets, cursor movement, clear operations, and no-color policy.
 * **Tests:** ANSI golden, malformed style, monochrome, and cursor tests.
 * **Acceptance:** Encoder consumes diff records once and emits stable bytes for every capability fixture.
-* **Depends on:** TASK-077, TASK-069
+* **Depends on:** TASK-083, TASK-075
 * **Conflict risk:** High
-* **Merge order:** After TASK-077 and TASK-069
+* **Merge order:** After TASK-083, TASK-075
 
-### [TASK-079] Assemble committed frames
+### [TASK-085] Assemble committed frames
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1492,11 +1577,11 @@ Tasks in this sprint: TASK-075, TASK-076, TASK-077, TASK-078, TASK-079, TASK-080
 * **Changes:** Connect dirty scopes to buffer updates and expose immutable frame metadata to the terminal writer.
 * **Tests:** Initial, incremental, clipped, scrolled, and no-op frame tests.
 * **Acceptance:** Unchanged regions are reused and frame assembly never materializes redundant whole-scene data.
-* **Depends on:** TASK-076, TASK-077, TASK-078
+* **Depends on:** TASK-082, TASK-083, TASK-084
 * **Conflict risk:** High
-* **Merge order:** After TASK-076 through TASK-078
+* **Merge order:** After TASK-082, TASK-083, TASK-084
 
-### [TASK-080] Bound render cache reuse
+### [TASK-086] Bound render cache reuse
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1506,11 +1591,11 @@ Tasks in this sprint: TASK-075, TASK-076, TASK-077, TASK-078, TASK-079, TASK-080
 * **Changes:** Add keyed entries, budget accounting, eviction, invalidation, and diagnostics.
 * **Tests:** Hit/miss, >1024-node, invalidation, and long-session memory tests.
 * **Acceptance:** Cache admission does not perform an avoidable O(N) scan and stays within budget.
-* **Depends on:** TASK-079, TASK-058, TASK-072
+* **Depends on:** TASK-085, TASK-064, TASK-078
 * **Conflict risk:** High
-* **Merge order:** After TASK-079, TASK-058, and TASK-072
+* **Merge order:** After TASK-085, TASK-064, TASK-078
 
-### [TASK-081] Integrate the headless Rust render engine
+### [TASK-087] Integrate the headless Rust render engine
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1520,11 +1605,11 @@ Tasks in this sprint: TASK-075, TASK-076, TASK-077, TASK-078, TASK-079, TASK-080
 * **Changes:** Implement one headless commit/render API that accepts a mutation batch and returns frame records.
 * **Tests:** End-to-end headless golden, malformed batch, no-op, and incremental update tests.
 * **Acceptance:** Headless Rust engine reproduces all baseline frame and ANSI fixtures.
-* **Depends on:** TASK-060, TASK-067, TASK-074, TASK-079, TASK-080
+* **Depends on:** TASK-066, TASK-073, TASK-080, TASK-085, TASK-086
 * **Conflict risk:** High
-* **Merge order:** After TASK-060, TASK-067, TASK-074, TASK-079, TASK-080
+* **Merge order:** After TASK-066, TASK-073, TASK-080, TASK-085, TASK-086
 
-### [TASK-082] Run first approved render benchmark checkpoint
+### [TASK-088] Run first approved render benchmark checkpoint
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1534,17 +1619,17 @@ Tasks in this sprint: TASK-075, TASK-076, TASK-077, TASK-078, TASK-079, TASK-080
 * **Changes:** Run the six workloads and record latency, allocations or memory, and correctness hashes at the first replacement boundary.
 * **Tests:** Deterministic benchmark run plus conformance gate.
 * **Acceptance:** Checkpoint is reproducible, includes correctness hashes, and creates no new harness.
-* **Depends on:** TASK-034, TASK-081
+* **Depends on:** TASK-034, TASK-087
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-034 and TASK-081
+* **Merge order:** After TASK-034, TASK-087
 
 
 
 ### Sprint 8: Terminal lifecycle, input, mouse, resize, capabilities, and native session
 
-Tasks in this sprint: TASK-083, TASK-084, TASK-085, TASK-086, TASK-087, TASK-088, TASK-089, TASK-090, TASK-091, TASK-092, TASK-093, TASK-094, TASK-095, TASK-096, TASK-097, TASK-098, TASK-099. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
+Tasks in this sprint: TASK-089, TASK-090, TASK-091, TASK-092, TASK-093, TASK-094, TASK-095, TASK-096, TASK-097, TASK-098, TASK-099, TASK-100, TASK-101, TASK-102, TASK-103, TASK-104, TASK-105. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
 
-### [TASK-083] Implement terminal lifecycle and raw mode
+### [TASK-089] Implement terminal lifecycle and raw mode
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1554,11 +1639,11 @@ Tasks in this sprint: TASK-083, TASK-084, TASK-085, TASK-086, TASK-087, TASK-088
 * **Changes:** Add injected stream handles, mode leases, alternate-screen policy, and idempotent close state.
 * **Tests:** Fake terminal lifecycle, repeated close, and initialization failure tests.
 * **Acceptance:** Every lifecycle path has explicit state and restore intent.
-* **Depends on:** TASK-039
+* **Depends on:** TASK-045
 * **Conflict risk:** High
-* **Merge order:** After TASK-039
+* **Merge order:** After TASK-045
 
-### [TASK-084] Implement restoration and failure boundaries
+### [TASK-090] Implement restoration and failure boundaries
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1568,11 +1653,11 @@ Tasks in this sprint: TASK-083, TASK-084, TASK-085, TASK-086, TASK-087, TASK-088
 * **Changes:** Handle callback failure, timeout, unknown prior modes, synchronized-output recovery, dispose, and safe public errors.
 * **Tests:** Injected failure, timeout, partial restore, signal, and redaction tests.
 * **Acceptance:** Cleanup cannot be skipped or falsely reported complete, and public errors reveal no arbitrary causes.
-* **Depends on:** TASK-083
+* **Depends on:** TASK-089
 * **Conflict risk:** High
-* **Merge order:** After TASK-083
+* **Merge order:** After TASK-089
 
-### [TASK-085] Implement terminal capability detection
+### [TASK-091] Implement terminal capability detection
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1582,11 +1667,11 @@ Tasks in this sprint: TASK-083, TASK-084, TASK-085, TASK-086, TASK-087, TASK-088
 * **Changes:** Add environment and device-query adapters with explicit injected fixtures.
 * **Tests:** Capability matrix and unavailable-feature tests.
 * **Acceptance:** Capabilities are typed, deterministic, and never inferred from framework identity.
-* **Depends on:** TASK-039, TASK-083
+* **Depends on:** TASK-045, TASK-089
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-039 and TASK-083
+* **Merge order:** After TASK-045, TASK-089
 
-### [TASK-086] Implement terminal byte parser
+### [TASK-092] Implement terminal byte parser
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1596,11 +1681,11 @@ Tasks in this sprint: TASK-083, TASK-084, TASK-085, TASK-086, TASK-087, TASK-088
 * **Changes:** Add incremental buffering, incomplete sequence handling, malformed input recovery, and sequence limits.
 * **Tests:** Byte corpus, split-buffer, malformed, arrow, paste, and timeout tests.
 * **Acceptance:** Normal arrows and malformed sequences cannot terminate the session.
-* **Depends on:** TASK-046, TASK-083
+* **Depends on:** TASK-052, TASK-089
 * **Conflict risk:** High
-* **Merge order:** After TASK-046 and TASK-083
+* **Merge order:** After TASK-052, TASK-089
 
-### [TASK-087] Implement mouse and resize decoding
+### [TASK-093] Implement mouse and resize decoding
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1610,11 +1695,11 @@ Tasks in this sprint: TASK-083, TASK-084, TASK-085, TASK-086, TASK-087, TASK-088
 * **Changes:** Add protocol variants, coordinate bounds, button state, capture metadata, and resize coalescing.
 * **Tests:** Mouse protocol, orphan release, out-of-bounds, and resize tests.
 * **Acceptance:** Raw records preserve coordinates and never invent unsupported touch capability.
-* **Depends on:** TASK-086, TASK-085
+* **Depends on:** TASK-092, TASK-091
 * **Conflict risk:** High
-* **Merge order:** After TASK-086 and TASK-085
+* **Merge order:** After TASK-092, TASK-091
 
-### [TASK-088] Assemble semantic terminal events
+### [TASK-094] Assemble semantic terminal events
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1623,12 +1708,12 @@ Tasks in this sprint: TASK-083, TASK-084, TASK-085, TASK-086, TASK-087, TASK-088
 * **Owned files/areas:** crates/sytui-terminal/src/semantic.rs; semantic event fixtures
 * **Changes:** Normalize key, pointer, resize, capability, lifecycle, and diagnostic records with sequence ordering; pointer target resolution is a separate Rust task.
 * **Tests:** Event ordering, coalescing, unsupported input, and malformed record tests.
-* **Acceptance:** Semantic batches match TASK-046 and contain no TypeScript callback objects.
-* **Depends on:** TASK-086, TASK-087, TASK-046
+* **Acceptance:** Semantic batches match TASK-052 and contain no TypeScript callback objects.
+* **Depends on:** TASK-092, TASK-093, TASK-052
 * **Conflict risk:** High
-* **Merge order:** After TASK-086, TASK-087, and TASK-046
+* **Merge order:** After TASK-092, TASK-093, TASK-052
 
-### [TASK-089] Implement terminal writer and flush boundary
+### [TASK-095] Implement terminal writer and flush boundary
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1638,11 +1723,11 @@ Tasks in this sprint: TASK-083, TASK-084, TASK-085, TASK-086, TASK-087, TASK-088
 * **Changes:** Add bounded writes, flush state, synchronized output recovery, and injected writer errors.
 * **Tests:** Write ordering, partial write, flush, recovery, and no-op frame tests.
 * **Acceptance:** No per-cell write crosses the binding and every write error is observable.
-* **Depends on:** TASK-078, TASK-083, TASK-085
+* **Depends on:** TASK-084, TASK-089, TASK-091
 * **Conflict risk:** High
-* **Merge order:** After TASK-078, TASK-083, and TASK-085
+* **Merge order:** After TASK-084, TASK-089, TASK-091
 
-### [TASK-090] Implement signal and job-control ownership
+### [TASK-096] Implement signal and job-control ownership
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1652,11 +1737,11 @@ Tasks in this sprint: TASK-083, TASK-084, TASK-085, TASK-086, TASK-087, TASK-088
 * **Changes:** Add signal hooks, suspend/resume state, restore-before-yield, and reinitialize-after-resume behavior.
 * **Tests:** Injected signal and job-control transition tests.
 * **Acceptance:** Signal paths preserve terminal restoration and do not race callback dispatch.
-* **Depends on:** TASK-083, TASK-084
+* **Depends on:** TASK-089, TASK-090
 * **Conflict risk:** High
-* **Merge order:** After TASK-083 and TASK-084
+* **Merge order:** After TASK-089, TASK-090
 
-### [TASK-091] Run terminal integration fixtures
+### [TASK-097] Run terminal integration fixtures
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1666,11 +1751,11 @@ Tasks in this sprint: TASK-083, TASK-084, TASK-085, TASK-086, TASK-087, TASK-088
 * **Changes:** Connect fake terminal sessions and supported PTY fixtures without changing public app behavior.
 * **Tests:** Hermetic lifecycle integration plus guarded physical PTY smoke tests.
 * **Acceptance:** Supported terminal fixtures pass and unsupported capabilities fail with explicit reasons.
-* **Depends on:** TASK-084, TASK-085, TASK-087, TASK-088, TASK-089, TASK-090
+* **Depends on:** TASK-090, TASK-091, TASK-093, TASK-094, TASK-095, TASK-096
 * **Conflict risk:** High
-* **Merge order:** After TASK-084 through TASK-090
+* **Merge order:** After TASK-090, TASK-091, TASK-093, TASK-094, TASK-095, TASK-096
 
-### [TASK-092] Run input and lifecycle conformance gate
+### [TASK-098] Run input and lifecycle conformance gate
 
 * **Status:** Pending
 * **Agent:** critical_reviewer
@@ -1680,69 +1765,67 @@ Tasks in this sprint: TASK-083, TASK-084, TASK-085, TASK-086, TASK-087, TASK-088
 * **Changes:** Review and test arrow safety, pointer capture, modal scope inputs, cleanup precedence, and error redaction.
 * **Tests:** Full terminal and parser corpus, fault injection, and zero-warning checks.
 * **Acceptance:** No P0/P1 lifecycle or parser finding remains open in the conformance report.
-* **Depends on:** TASK-086, TASK-087, TASK-088, TASK-089, TASK-090, TASK-091
+* **Depends on:** TASK-092, TASK-093, TASK-094, TASK-095, TASK-096, TASK-097
 * **Conflict risk:** High
-* **Merge order:** After TASK-086 through TASK-091
+* **Merge order:** After TASK-092, TASK-093, TASK-094, TASK-095, TASK-096, TASK-097
 
-
-
-### [TASK-093] Resolve batched pointer targets in Rust
+### [TASK-099] Resolve batched pointer targets in Rust
 
 * **Status:** Pending
 * **Agent:** builder_strong
 * **Difficulty:** Expert
 * **Goal:** Resolve pointer coordinates against the committed tree before TypeScript routing.
-* **Owned files/areas:** crates/sytui-engine/src/pointer-target.rs; crates/sytui-terminal/src/pointer-target.rs
-* **Changes:** For each pointer batch, use committed tree revision, node generation, capture state, modal scope, clipping, and resize geometry to produce target records; discard stale targets and send one event batch to TypeScript with no per-event FFI.
-* **Tests:** Committed-revision, stale-generation, capture, modal, clipping, resize, orphan, and batch tests.
-* **Acceptance:** All pointer target decisions are Rust-owned, revision-safe, batched, and available to TS routing without per-event calls.
-* **Depends on:** TASK-059, TASK-064, TASK-087, TASK-088
+* **Owned files/areas:** crates/sytui-terminal/src/pointer.rs; crates/sytui-engine/src/pointer-target.rs; crates/sytui-napi/src/pointer-session.rs
+* **Changes:** Decode raw pointer bytes only in sytui-terminal, resolve hit testing, capture, modal scope, clipping, resize geometry, committed revision, and node generation only in sytui-engine, and let only private sytui-napi session modules feed records into engine targeting. Discard stale targets and return one event batch to TypeScript with no per-event FFI.
+* **Tests:** Raw-decode isolation, engine hit-test/capture, committed-revision, stale-generation, modal, clipping, resize, orphan, batch, and dependency-direction tests.
+* **Acceptance:** Terminal performs no targeting, engine performs no N-API orchestration, the private binding is the sole record feeder, and every target decision is revision-safe and batched.
+* **Depends on:** TASK-057, TASK-065, TASK-070, TASK-093, TASK-094
 * **Conflict risk:** High
-* **Merge order:** After TASK-059, TASK-064, TASK-087, and TASK-088
+* **Merge order:** After TASK-057, TASK-065, TASK-070, TASK-093, TASK-094
 
-### [TASK-094] Implement native clocks and deadlines
+### [TASK-100] Implement native clocks and deadlines
 
 * **Status:** Pending
 * **Agent:** builder_strong
 * **Difficulty:** High
-* **Goal:** Provide deterministic native clocks for frames, input prefixes, animations, and shutdown.
-* **Owned files/areas:** crates/sytui-terminal/src/clock.rs
-* **Changes:** Add injected monotonic clock, deadlines, frame cadence, timeout profiles, and animation tick source; callbacks remain TypeScript.
-* **Tests:** Fake-clock deadline, pause, resume, and long-session tests.
-* **Acceptance:** Native timing is deterministic, injectable, and does not require a JS callback per tick.
-* **Depends on:** TASK-092
+* **Goal:** Provide deterministic engine frame and animation clocks plus terminal escape-prefix deadlines.
+* **Owned files/areas:** crates/sytui-engine/src/clock.rs; crates/sytui-terminal/src/deadline.rs
+* **Changes:** Put frame cadence, animation ticks, and injected monotonic clocks in sytui-engine; put escape-prefix deadlines and parser timeout profiles in sytui-terminal. Do not place queues, wakeups, shutdown, or user callbacks in either clock module.
+* **Tests:** Engine fake-clock frame and animation tests plus terminal escape-prefix deadline, pause, resume, and long-session tests.
+* **Acceptance:** Engine timing and terminal parser deadlines are deterministic, injectable, and never require a JavaScript callback per tick.
+* **Depends on:** TASK-098
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-092
+* **Merge order:** After TASK-098
 
-### [TASK-095] Implement prioritized and coalesced native queues
+### [TASK-101] Implement prioritized and coalesced native queues
 
 * **Status:** Pending
 * **Agent:** builder_strong
 * **Difficulty:** Expert
 * **Goal:** Bound and prioritize native work without starving urgent input.
-* **Owned files/areas:** crates/sytui-terminal/src/event-queue.rs
-* **Changes:** Add bounded queues with priority ordering, resize and frame coalescing, input preservation, backpressure outcomes, and explicit byte/event budgets.
-* **Tests:** Burst, starvation, overflow, coalescing, and priority tests.
-* **Acceptance:** Urgent input cannot be starved by repaint work and queue memory stays within budget.
-* **Depends on:** TASK-094
+* **Owned files/areas:** crates/sytui-napi/src/queue.rs
+* **Changes:** Add private binding-session queues with priority ordering, resize and frame coalescing, input preservation, bounded backpressure outcomes, and explicit byte/event budgets; queues do not become terminal or engine API.
+* **Tests:** Burst, starvation, overflow, coalescing, priority, and bounded-resident-memory tests.
+* **Acceptance:** Urgent input cannot be starved by repaint work and queue memory stays within budget in the private session module.
+* **Depends on:** TASK-100
 * **Conflict risk:** High
-* **Merge order:** After TASK-094
+* **Merge order:** After TASK-100
 
-### [TASK-096] Implement native wakeups and scheduler handoff
+### [TASK-102] Implement native wakeups and scheduler handoff
 
 * **Status:** Pending
 * **Agent:** builder
 * **Difficulty:** High
 * **Goal:** Wake the native session for input, mutation, deadline, and shutdown work.
-* **Owned files/areas:** crates/sytui-terminal/src/wakeup.rs
-* **Changes:** Add platform-neutral wake primitive, spurious wake handling, and one handoff path to the session thread; callbacks remain TypeScript.
-* **Tests:** Wake, missed wake, spurious wake, and shutdown wake tests.
-* **Acceptance:** Every queued wake is observed without busy spinning or a JS callback from native code.
-* **Depends on:** TASK-095
+* **Owned files/areas:** crates/sytui-napi/src/wakeup.rs
+* **Changes:** Add a private session wake primitive, spurious-wake handling, and one handoff path for input, mutation, deadlines, and shutdown; callbacks remain TypeScript.
+* **Tests:** Wake, missed-wake, spurious-wake, and shutdown-wake tests.
+* **Acceptance:** Every queued wake is observed without busy spinning or a native callback into JavaScript.
+* **Depends on:** TASK-101
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-095
+* **Merge order:** After TASK-101
 
-### [TASK-097] Enforce lock release before N-API delivery
+### [TASK-103] Enforce lock release before N-API delivery
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1752,43 +1835,43 @@ Tasks in this sprint: TASK-083, TASK-084, TASK-085, TASK-086, TASK-087, TASK-088
 * **Changes:** Detach event/outcome batches while the session lock is held, release the lock, then return one polled Uint8Array; callbacks remain entirely TypeScript.
 * **Tests:** Reentrancy, callback throw, concurrent poll, stale handle, and lock-order tests.
 * **Acceptance:** No N-API operation or callback executes while a Rust session lock is held.
-* **Depends on:** TASK-095, TASK-093, TASK-051
+* **Depends on:** TASK-101, TASK-099, TASK-057
 * **Conflict risk:** High
-* **Merge order:** After TASK-095, TASK-093, and TASK-051
+* **Merge order:** After TASK-101, TASK-099, TASK-057
 
-### [TASK-098] Implement deterministic native queue shutdown
+### [TASK-104] Implement deterministic native queue shutdown
 
 * **Status:** Pending
 * **Agent:** builder_strong
 * **Difficulty:** Expert
 * **Goal:** Close clocks, queues, wakeups, and handoff state without losing lifecycle outcomes.
-* **Owned files/areas:** crates/sytui-terminal/src/shutdown.rs
-* **Changes:** Add ordered stop, drain, cancellation, worker join, and final outcome rules; TypeScript owns user callback cancellation policy.
+* **Owned files/areas:** crates/sytui-napi/src/shutdown.rs
+* **Changes:** Add ordered stop, queue drain, cancellation, wake, worker join, and final outcome rules in the private binding session; TypeScript owns user callback cancellation policy.
 * **Tests:** Shutdown race, queued mutation, queued event, timeout, double-dispose, and worker-join tests.
-* **Acceptance:** Dispose is deterministic, idempotent, bounded, and returns every required outcome exactly once.
-* **Depends on:** TASK-094, TASK-095, TASK-096, TASK-097
+* **Acceptance:** Dispose is deterministic, idempotent, bounded, and returns every required outcome exactly once from the private session.
+* **Depends on:** TASK-100, TASK-101, TASK-102, TASK-103
 * **Conflict risk:** High
-* **Merge order:** After TASK-094, TASK-095, TASK-096, and TASK-097
+* **Merge order:** After TASK-100, TASK-101, TASK-102, TASK-103
 
-### [TASK-099] Integrate the atomic Rust and N-API native session
+### [TASK-105] Integrate the atomic Rust and N-API native session
 
 * **Status:** Pending
 * **Agent:** builder_strong
 * **Difficulty:** Expert
 * **Goal:** Own engine and terminal lifetimes behind one opaque native session handle.
 * **Owned files/areas:** crates/sytui-napi/src/session.rs; packages/native/src/session.ts; native-session integration fixtures
-* **Changes:** Create an opaque handle owning engine and terminal lifetimes; implement batched mutation commit -> render -> write, batched semantic events/outcomes, write-failure propagation, drain, and dispose. Keep terminal writes and engine state on the native session thread and expose only typed outcomes.
-* **Tests:** Create, commit, write-failure, event drain, revision, dispose, double-dispose, and clean-shutdown integration tests.
+* **Changes:** Make the private N-API session the sole composer: it owns engine and terminal lifetimes, frame clocks, queues, wakeups, handoff, mutation commit -> render -> write, semantic event/outcome batches, write-failure propagation, drain, and dispose. Keep engine and terminal state on the session thread and expose only typed outcomes; no other crate composes the native session.
+* **Tests:** Create, mutation commit/render/write, write-failure, event drain, revision, dispose, double-dispose, dependency-direction, and clean-shutdown integration tests.
 * **Acceptance:** One handle owns the complete native session; mutation and event traffic is batched; all lifecycle, write, drain, and disposal outcomes are tested.
-* **Depends on:** TASK-081, TASK-092, TASK-093, TASK-051, TASK-098
+* **Depends on:** TASK-057, TASK-087, TASK-098, TASK-099, TASK-100, TASK-101, TASK-102, TASK-103, TASK-104
 * **Conflict risk:** High
-* **Merge order:** After TASK-081, TASK-092, TASK-093, TASK-051, and TASK-098
+* **Merge order:** After TASK-057, TASK-087, TASK-098, TASK-099, TASK-100, TASK-101, TASK-102, TASK-103, TASK-104
 
 ### Sprint 9: TypeScript reconciliation and callback bridge
 
-Tasks in this sprint: TASK-100, TASK-101, TASK-102, TASK-103, TASK-104, TASK-105, TASK-106, TASK-107. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
+Tasks in this sprint: TASK-106, TASK-107, TASK-108, TASK-109, TASK-110, TASK-111, TASK-112, TASK-113. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
 
-### [TASK-100] Create the TypeScript native engine handle
+### [TASK-106] Create the TypeScript native engine handle
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1798,11 +1881,11 @@ Tasks in this sprint: TASK-100, TASK-101, TASK-102, TASK-103, TASK-104, TASK-105
 * **Changes:** Add create, commit, event poll, frame result, and dispose types without exposing binary protocol bytes.
 * **Tests:** Handle lifecycle, revision, malformed result, and disposal tests.
 * **Acceptance:** TypeScript can own one engine handle with explicit revision and error outcomes.
-* **Depends on:** TASK-040, TASK-050, TASK-036, TASK-037, TASK-099
+* **Depends on:** TASK-046, TASK-056, TASK-042, TASK-043, TASK-105
 * **Conflict risk:** High
-* **Merge order:** After TASK-040, TASK-050, TASK-036, TASK-037, TASK-099
+* **Merge order:** After TASK-046, TASK-056, TASK-042, TASK-043, TASK-105
 
-### [TASK-101] Emit batched mutations from JSX reconciliation
+### [TASK-107] Emit batched mutations from JSX reconciliation
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1812,11 +1895,11 @@ Tasks in this sprint: TASK-100, TASK-101, TASK-102, TASK-103, TASK-104, TASK-105
 * **Changes:** Use keyed drafts, retained style references, structural deltas, and one commit boundary.
 * **Tests:** Initial, reorder, style-only, text-only, and deletion reconciliation tests.
 * **Acceptance:** JSX changes produce bounded mutation batches and preserve public component semantics.
-* **Depends on:** TASK-048, TASK-057, TASK-100
+* **Depends on:** TASK-054, TASK-063, TASK-106
 * **Conflict risk:** High
-* **Merge order:** After TASK-048, TASK-057, and TASK-100
+* **Merge order:** After TASK-054, TASK-063, TASK-106
 
-### [TASK-102] Retain TypeScript style and theme state
+### [TASK-108] Retain TypeScript style and theme state
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1826,11 +1909,11 @@ Tasks in this sprint: TASK-100, TASK-101, TASK-102, TASK-103, TASK-104, TASK-105
 * **Changes:** Deduplicate style/theme contracts, assign stable style references, and expose inspectable theme state.
 * **Tests:** Style cache, theme switch, monochrome, and context propagation tests.
 * **Acceptance:** Unchanged styles are not recompiled and public theme types have one authority.
-* **Depends on:** TASK-100, TASK-072, TASK-101
+* **Depends on:** TASK-106, TASK-078, TASK-107
 * **Conflict risk:** High
-* **Merge order:** After TASK-100, TASK-072, and TASK-101
+* **Merge order:** After TASK-106, TASK-078, TASK-107
 
-### [TASK-103] Implement TypeScript incremental reconciliation
+### [TASK-109] Implement TypeScript incremental reconciliation
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1840,11 +1923,11 @@ Tasks in this sprint: TASK-100, TASK-101, TASK-102, TASK-103, TASK-104, TASK-105
 * **Changes:** Add revision tracking, rejected-batch recovery, keyed lookup, and stale-result handling.
 * **Tests:** Incremental update, rejection, retry, concurrent invalidation, and large-tree tests.
 * **Acceptance:** TS and Rust revisions converge without whole-scene scans on unchanged frames.
-* **Depends on:** TASK-050, TASK-058, TASK-101, TASK-102
+* **Depends on:** TASK-056, TASK-064, TASK-107, TASK-108
 * **Conflict risk:** High
-* **Merge order:** After TASK-050, TASK-058, TASK-101, and TASK-102
+* **Merge order:** After TASK-056, TASK-064, TASK-107, TASK-108
 
-### [TASK-104] Implement TS invalidation and source transactions
+### [TASK-110] Implement TS invalidation and source transactions
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1854,25 +1937,25 @@ Tasks in this sprint: TASK-100, TASK-101, TASK-102, TASK-103, TASK-104, TASK-105
 * **Changes:** Add transaction boundaries, coalescing, bounded stream windows, and source-to-mutation scheduling.
 * **Tests:** Source burst, cancellation, stream trim, and no-op invalidation tests.
 * **Acceptance:** One source burst yields one bounded commit and no full stream enumeration.
-* **Depends on:** TASK-103, TASK-073
+* **Depends on:** TASK-109, TASK-079
 * **Conflict risk:** High
-* **Merge order:** After TASK-103 and TASK-073
+* **Merge order:** After TASK-109, TASK-079
 
-### [TASK-105] Implement semantic event callback bridge
+### [TASK-111] Implement semantic event callback bridge
 
 * **Status:** Pending
 * **Agent:** builder_strong
 * **Difficulty:** Expert
 * **Goal:** Deliver decoded event batches to TypeScript routing without Rust lock callbacks.
 * **Owned files/areas:** packages/core/src/event-bridge.ts; packages/native/src/event-poll.ts
-* **Changes:** Add polling or queued delivery, sequence checks, callback isolation, and typed dispatch records.
+* **Changes:** Decode only the private event batch returned by pollEvents(maxBytes, maxEvents), then enqueue semantic events on the TypeScript callback queue; add sequence checks and callback isolation without any Rust callback or per-event FFI.
 * **Tests:** Event ordering, callback throw, reentrancy, queue drain, and malformed event tests.
-* **Acceptance:** No JavaScript callback executes under Rust lock and event order is preserved.
-* **Depends on:** TASK-049, TASK-088, TASK-093, TASK-099
+* **Acceptance:** TypeScript callback delivery begins after decoding a bounded pollEvents(maxBytes, maxEvents) batch, preserves ordering and cancellation, and never crosses the boundary once per event.
+* **Depends on:** TASK-055, TASK-094, TASK-099, TASK-105
 * **Conflict risk:** High
-* **Merge order:** After TASK-049, TASK-088, TASK-093, TASK-099
+* **Merge order:** After TASK-055, TASK-094, TASK-099, TASK-105
 
-### [TASK-106] Implement cancellation and callback backpressure
+### [TASK-112] Implement cancellation and callback backpressure
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1882,11 +1965,11 @@ Tasks in this sprint: TASK-100, TASK-101, TASK-102, TASK-103, TASK-104, TASK-105
 * **Changes:** Add cancellation tokens, bounded queues, deadline policy, drop/coalesce rules, and error isolation.
 * **Tests:** Slow callback, cancellation race, queue overflow, and recovery tests.
 * **Acceptance:** A slow callback cannot starve urgent input or falsely complete a frame.
-* **Depends on:** TASK-105, TASK-104
+* **Depends on:** TASK-111, TASK-110
 * **Conflict risk:** High
-* **Merge order:** After TASK-105 and TASK-104
+* **Merge order:** After TASK-111, TASK-110
 
-### [TASK-107] Integrate the TypeScript scheduler
+### [TASK-113] Integrate the TypeScript scheduler
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1896,17 +1979,17 @@ Tasks in this sprint: TASK-100, TASK-101, TASK-102, TASK-103, TASK-104, TASK-105
 * **Changes:** Add one scheduler policy with frame commit, event drain, animation tick, and shutdown phases.
 * **Tests:** Input-to-visible-update, reentrant update, animation, shutdown, and cancellation tests.
 * **Acceptance:** Scheduler has explicit ownership and completes a safe end-to-end TS/native loop.
-* **Depends on:** TASK-103, TASK-104, TASK-105, TASK-106, TASK-099, TASK-098
+* **Depends on:** TASK-109, TASK-110, TASK-111, TASK-112, TASK-105, TASK-104
 * **Conflict risk:** High
-* **Merge order:** After TASK-103, TASK-104, TASK-105, TASK-106, TASK-099, TASK-098
+* **Merge order:** After TASK-109, TASK-110, TASK-111, TASK-112, TASK-105, TASK-104
 
 
 
 ### Sprint 10: Public component integration
 
-Tasks in this sprint: TASK-108, TASK-109, TASK-110, TASK-111, TASK-112, TASK-113, TASK-114, TASK-115, TASK-116, TASK-117, TASK-118, TASK-119. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
+Tasks in this sprint: TASK-114, TASK-115, TASK-116, TASK-117, TASK-118, TASK-119, TASK-120, TASK-121, TASK-122, TASK-123, TASK-124, TASK-125, TASK-126, TASK-127, TASK-128, TASK-129, TASK-130, TASK-131. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
 
-### [TASK-108] Attach the public facade to the native engine
+### [TASK-114] Attach the public facade to the native engine
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1916,11 +1999,11 @@ Tasks in this sprint: TASK-108, TASK-109, TASK-110, TASK-111, TASK-112, TASK-113
 * **Changes:** Replace host internals behind existing facade entry points; keep callback, command, and error types stable.
 * **Tests:** Public start, update, dispose, error, and restart tests.
 * **Acceptance:** Facade runs through one native handle with no public wire protocol exposure.
-* **Depends on:** TASK-107, TASK-091
+* **Depends on:** TASK-113, TASK-097
 * **Conflict risk:** High
-* **Merge order:** After TASK-107 and TASK-091
+* **Merge order:** After TASK-113, TASK-097
 
-### [TASK-109] Integrate JSX runtime and public imports
+### [TASK-115] Integrate JSX runtime and public imports
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1930,11 +2013,26 @@ Tasks in this sprint: TASK-108, TASK-109, TASK-110, TASK-111, TASK-112, TASK-113
 * **Changes:** Update runtime attachment and export wiring without changing documented JSX ownership.
 * **Tests:** Public import, JSX runtime, starter, strict type, and pack tests.
 * **Acceptance:** All baseline JSX/public import fixtures pass on the native-backed facade.
-* **Depends on:** TASK-108, TASK-101
+* **Depends on:** TASK-114, TASK-107
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-108 and TASK-101
+* **Merge order:** After TASK-114, TASK-107
 
-### [TASK-110] Integrate focus and controller routing
+### [TASK-116] Compile the strict className contract and docs snippets
+
+* **Status:** Pending
+* **Agent:** builder
+* **Difficulty:** Medium
+* **Goal:** Make className types strict and compile official documentation examples.
+* **Owned files/areas:** packages/sytui-jsx/src/class-names.ts; packages/sytui-testing/test/class-name-docs.test.ts
+* **Changes:** Define the typed className contract and compile official docs snippets under strict TypeScript without any or suppression shortcuts.
+* **Tests:** Strict typecheck, className inference, package export, and documentation snippet compilation tests.
+* **Acceptance:** Documented className examples compile against the public API and preserve the chosen type contract.
+* **Depends on:** TASK-115
+* **Conflict risk:** Low
+* **Merge order:** After TASK-115
+
+
+### [TASK-117] Integrate focus and controller routing
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1944,11 +2042,11 @@ Tasks in this sprint: TASK-108, TASK-109, TASK-110, TASK-111, TASK-112, TASK-113
 * **Changes:** Replace hard-coded switchboard paths with typed registrations and canonical hit-test results.
 * **Tests:** Keyboard, pointer, modal, capture, directional focus, and cancellation tests.
 * **Acceptance:** All event ownership decisions are deterministic and scope-aware.
-* **Depends on:** TASK-108, TASK-109, TASK-059, TASK-105
+* **Depends on:** TASK-114, TASK-115, TASK-065, TASK-111
 * **Conflict risk:** High
-* **Merge order:** After TASK-108, TASK-109, TASK-059, TASK-105
+* **Merge order:** After TASK-114, TASK-115, TASK-065, TASK-111
 
-### [TASK-111] Integrate styles, themes, and responsive policy
+### [TASK-118] Integrate styles, themes, and responsive policy
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1958,11 +2056,11 @@ Tasks in this sprint: TASK-108, TASK-109, TASK-110, TASK-111, TASK-112, TASK-113
 * **Changes:** Connect typed styles to native style references, semantic monochrome states, canvas defaults, and narrow-layout policy.
 * **Tests:** Theme readability, no-color, focus, nested surface, narrow width, and golden tests.
 * **Acceptance:** Public visual contracts pass in color, monochrome, and narrow fixtures.
-* **Depends on:** TASK-102, TASK-109, TASK-064, TASK-076
+* **Depends on:** TASK-108, TASK-115, TASK-070, TASK-082
 * **Conflict risk:** High
-* **Merge order:** After TASK-102, TASK-109, TASK-064, TASK-076
+* **Merge order:** After TASK-108, TASK-115, TASK-070, TASK-082
 
-### [TASK-112] Integrate public layout primitives
+### [TASK-119] Integrate public layout primitives
 
 * **Status:** Pending
 * **Agent:** builder
@@ -1972,11 +2070,11 @@ Tasks in this sprint: TASK-108, TASK-109, TASK-110, TASK-111, TASK-112, TASK-113
 * **Changes:** Map public layout props to native geometry while preserving headless composition seams.
 * **Tests:** Layout type, geometry, empty, narrow, scroll, and composition tests.
 * **Acceptance:** Documented layout capabilities are reachable without leaking Rust internals.
-* **Depends on:** TASK-109, TASK-111, TASK-067
+* **Depends on:** TASK-115, TASK-118, TASK-073
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-109, TASK-111, TASK-067
+* **Merge order:** After TASK-115, TASK-118, TASK-073
 
-### [TASK-113] Integrate collection widgets
+### [TASK-120] Integrate collection widgets
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -1986,11 +2084,11 @@ Tasks in this sprint: TASK-108, TASK-109, TASK-110, TASK-111, TASK-112, TASK-113
 * **Changes:** Add headless seams, richer cells, bounded query paths, and collection paint opt-outs without editing editor, markdown, media, or catalogue modules.
 * **Tests:** Collection focus, DataGrid query, selection, tabs, and golden tests.
 * **Acceptance:** Collection widgets meet the typed component contract without owning terminal geometry privately.
-* **Depends on:** TASK-110, TASK-111, TASK-112, TASK-070
+* **Depends on:** TASK-117, TASK-118, TASK-119, TASK-076
 * **Conflict risk:** High
-* **Merge order:** After TASK-110 through TASK-112 and TASK-070
+* **Merge order:** After TASK-117, TASK-118, TASK-119, TASK-076
 
-### [TASK-114] Integrate editor widgets
+### [TASK-121] Integrate editor widgets
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -2000,25 +2098,25 @@ Tasks in this sprint: TASK-108, TASK-109, TASK-110, TASK-111, TASK-112, TASK-113
 * **Changes:** Add typed editor seams and consume native text spans without changing collection or rich-content modules.
 * **Tests:** Cursor, word, selection, feedback, drag, and narrow-layout tests.
 * **Acceptance:** Editor behavior is public, typed, and independent of terminal geometry ownership.
-* **Depends on:** TASK-110, TASK-112, TASK-113
+* **Depends on:** TASK-117, TASK-119, TASK-120
 * **Conflict risk:** High
-* **Merge order:** After TASK-110, TASK-112, and TASK-113
+* **Merge order:** After TASK-117, TASK-119, TASK-120
 
-### [TASK-115] Integrate rich content and media widgets
+### [TASK-122] Integrate rich content and media widgets
 
 * **Status:** Pending
 * **Agent:** builder
 * **Difficulty:** High
 * **Goal:** Preserve markdown, code, transcript, media, and extension-hook behavior.
 * **Owned files/areas:** packages/sytui-ui/src/markdown.ts; packages/sytui-ui/src/code-block.ts; packages/sytui-ui/src/transcript.ts; packages/sytui-ui/src/media.ts
-* **Changes:** Add typed rich-content extension seams and visible media error handling without editing editor or catalogue modules.
-* **Tests:** Markdown, code, transcript, media failure, and extension hook tests.
-* **Acceptance:** Rich content is extensible, bounded, and separate from editor and catalogue ownership.
-* **Depends on:** TASK-111, TASK-112, TASK-113
+* **Changes:** Integrate rich content and media through typed extension seams; validate hostile getters and values at the TypeScript boundary; sanitize visible text for bidi controls, format controls, and unpaired surrogates with deterministic replacement/diagnostics; do not hard-code markdown-only limits.
+* **Tests:** Rich-content, media-failure, hostile getter/value, bidi-control, format-control, unpaired-surrogate, visible-text-sanitization, and bounded-render tests.
+* **Acceptance:** Rich content and media remain extensible, hostile values cannot escape sanitization, and every visible-text path has deterministic safe output.
+* **Depends on:** TASK-118, TASK-119, TASK-120
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-111, TASK-112, and TASK-113
+* **Merge order:** After TASK-118, TASK-119, TASK-120
 
-### [TASK-116] Integrate catalogue and accessibility contracts
+### [TASK-123] Integrate catalogue and accessibility contracts
 
 * **Status:** Pending
 * **Agent:** builder
@@ -2028,11 +2126,26 @@ Tasks in this sprint: TASK-108, TASK-109, TASK-110, TASK-111, TASK-112, TASK-113
 * **Changes:** Add typed catalogue composition, responsive task policy, focus visibility, state labels, and inspectable visual state without editing collection or rich widgets.
 * **Tests:** Catalogue, narrow, focus, semantic state, and accessibility tests.
 * **Acceptance:** Catalogue behavior is substantive TS/API work with deterministic narrow and accessibility contracts.
-* **Depends on:** TASK-110, TASK-111, TASK-112, TASK-113
+* **Depends on:** TASK-117, TASK-118, TASK-119, TASK-120
 * **Conflict risk:** High
-* **Merge order:** After TASK-110, TASK-111, TASK-112, and TASK-113
+* **Merge order:** After TASK-117, TASK-118, TASK-119, TASK-120
 
-### [TASK-117] Preserve bounded streams and controller sources
+### [TASK-124] Add the dev-only visual inspector and diagnostics
+
+* **Status:** Pending
+* **Agent:** builder
+* **Difficulty:** High
+* **Goal:** Provide deterministic developer diagnostics for scene, layout, paint, focus, and hit behavior.
+* **Owned files/areas:** packages/sytui/src/dev-inspector.ts; packages/sytui-testing/test/visual-inspector.test.ts
+* **Changes:** Add a dev-only inspector that reports scene, layout, paint, focus, and hit warnings and captures deterministic ANSI, text, and PNG representations without adding production payload.
+* **Tests:** Deterministic warning, ANSI, text, PNG-capture, and production-build exclusion tests.
+* **Acceptance:** Developers can reproduce visible state and actionable warnings while production exports exclude inspector code.
+* **Depends on:** TASK-114, TASK-117, TASK-118, TASK-119
+* **Conflict risk:** Medium
+* **Merge order:** After TASK-114, TASK-117, TASK-118, TASK-119
+
+
+### [TASK-125] Preserve bounded streams and controller sources
 
 * **Status:** Pending
 * **Agent:** builder
@@ -2042,25 +2155,70 @@ Tasks in this sprint: TASK-108, TASK-109, TASK-110, TASK-111, TASK-112, TASK-113
 * **Changes:** Update minimal stream bridge types, visible-window invalidation, append/trim behavior, and cancellation without editing framework adapter packages.
 * **Tests:** Import, stream, bounded append, trim, visible-range, and invalidation tests.
 * **Acceptance:** Stream paths stay bounded and do not enumerate the entire source.
-* **Depends on:** TASK-104, TASK-109, TASK-113
+* **Depends on:** TASK-110, TASK-115, TASK-120
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-104, TASK-109, TASK-113
+* **Merge order:** After TASK-110, TASK-115, TASK-120
 
-### [TASK-118] Isolate React, Vue, and Solid adapter bridges
+### [TASK-126] Isolate React, Vue, and Solid adapter bridges
 
 * **Status:** Pending
 * **Agent:** builder
 * **Difficulty:** Medium
-* **Goal:** Keep framework adapter source and imports without making adapters engine authorities.
-* **Owned files/areas:** packages/sytui-react; packages/sytui-vue; packages/sytui-solid; adapter bridge tests
-* **Changes:** Update only minimal bridge types and native handle attachment; defer lifecycle-specific parity and keep each adapter independent.
-* **Tests:** Import, type, pack, and minimal render bridge tests for each adapter.
-* **Acceptance:** Adapters remain isolated, source is preserved, and adapter-specific work cannot block engine removal.
-* **Depends on:** TASK-109, TASK-117
+* **Goal:** Isolate the React adapter bridge without coupling Vue or Solid work.
+* **Owned files/areas:** packages/sytui-react/**
+* **Changes:** Preserve React imports and lifecycle translation on the public contract; keep React-specific scheduler behavior isolated from engine and core changes.
+* **Tests:** React import, type, pack, lifecycle, and minimal render bridge tests.
+* **Acceptance:** React adapter tests pass without creating a framework dependency in Rust or the core facade.
+* **Depends on:** TASK-115, TASK-125
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-109 and TASK-117
+* **Merge order:** After TASK-115, TASK-125
 
-### [TASK-119] Review public exports and deprecation contracts
+### [TASK-127] Isolate the Vue adapter bridge
+
+* **Status:** Pending
+* **Agent:** builder
+* **Difficulty:** High
+* **Goal:** Preserve Vue imports and lifecycle semantics in one isolated adapter lane.
+* **Owned files/areas:** packages/sytui-vue/**
+* **Changes:** Keep the Vue adapter on the public contract, document lifecycle translation, and avoid engine or core ownership.
+* **Tests:** Vue import, type, pack, lifecycle, and minimal render bridge tests.
+* **Acceptance:** Vue adapter tests pass without creating a framework dependency in Rust or the core facade.
+* **Depends on:** TASK-115
+* **Conflict risk:** Medium
+* **Merge order:** After TASK-115
+
+
+### [TASK-128] Isolate the Solid adapter bridge
+
+* **Status:** Pending
+* **Agent:** builder
+* **Difficulty:** High
+* **Goal:** Preserve Solid imports and scheduler semantics in one isolated adapter lane.
+* **Owned files/areas:** packages/sytui-solid/**
+* **Changes:** Keep the Solid adapter on the public contract, document scheduler translation, and avoid engine or core ownership.
+* **Tests:** Solid import, type, pack, scheduler, and minimal render bridge tests.
+* **Acceptance:** Solid adapter tests pass without creating a framework dependency in Rust or the core facade.
+* **Depends on:** TASK-115
+* **Conflict risk:** Medium
+* **Merge order:** After TASK-115
+
+
+### [TASK-129] Run the adapter integration gate
+
+* **Status:** Pending
+* **Agent:** orchestrator
+* **Difficulty:** High
+* **Goal:** Verify React, Vue, and Solid remain isolated and compatible after their separate lanes.
+* **Owned files/areas:** adapter-integration-report.md
+* **Changes:** Integrate the three adapter lanes and record public import, lifecycle, scheduler, type, and pack outcomes without changing adapter implementation files.
+* **Tests:** All adapter import, type, pack, and minimal bridge checks.
+* **Acceptance:** React, Vue, and Solid checks are green and no adapter dependency leaks into Rust or core.
+* **Depends on:** TASK-126, TASK-127, TASK-128
+* **Conflict risk:** Medium
+* **Merge order:** After TASK-126, TASK-127, TASK-128
+
+
+### [TASK-130] Review public exports and deprecation contracts
 
 * **Status:** Pending
 * **Agent:** reviewer
@@ -2070,17 +2228,32 @@ Tasks in this sprint: TASK-108, TASK-109, TASK-110, TASK-111, TASK-112, TASK-113
 * **Changes:** Read-only review of accidental internals, aliases, public names, and removal behavior; source changes require a separate builder task.
 * **Tests:** API snapshot, strict type, package export, and docs contract checks.
 * **Acceptance:** Review returns PASS or actionable P0-P3 findings before packaging changes merge.
-* **Depends on:** TASK-109, TASK-112, TASK-113, TASK-117
+* **Depends on:** TASK-115, TASK-119, TASK-120, TASK-125
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-109, TASK-112, TASK-113, TASK-117
+* **Merge order:** After TASK-115, TASK-119, TASK-120, TASK-125
 
+
+
+### [TASK-131] Run the public component integration gate
+
+* **Status:** Pending
+* **Agent:** orchestrator
+* **Difficulty:** Expert
+* **Goal:** Integrate every Sprint 10 implementation lane before packaging.
+* **Owned files/areas:** sprint10-integration-report.md
+* **Changes:** Merge facade, JSX, routing, styles, layout, collection, editor, rich-content, catalogue, streams, inspector, className, and three adapter lanes; record the complete Sprint 10 outcome without changing implementation files.
+* **Tests:** All Sprint 10 focused tests, strict checks, adapter integration, and public import checks.
+* **Acceptance:** Every Sprint 10 implementation task and adapter gate is green before any Sprint 11 packaging task starts.
+* **Depends on:** TASK-114, TASK-115, TASK-116, TASK-117, TASK-118, TASK-119, TASK-120, TASK-121, TASK-122, TASK-123, TASK-124, TASK-125, TASK-126, TASK-127, TASK-128, TASK-129, TASK-130
+* **Conflict risk:** High
+* **Merge order:** After TASK-114, TASK-115, TASK-116, TASK-117, TASK-118, TASK-119, TASK-120, TASK-121, TASK-122, TASK-123, TASK-124, TASK-125, TASK-126, TASK-127, TASK-128, TASK-129, TASK-130
 
 
 ### Sprint 11: Packaging, native binaries, and CI
 
-Tasks in this sprint: TASK-120, TASK-121, TASK-122, TASK-123, TASK-124, TASK-125, TASK-126, TASK-127. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
+Tasks in this sprint: TASK-132, TASK-133, TASK-134, TASK-135, TASK-136, TASK-137, TASK-138, TASK-139. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
 
-### [TASK-120] Move protocol and package revision metadata
+### [TASK-132] Move protocol and package revision metadata
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -2090,11 +2263,11 @@ Tasks in this sprint: TASK-120, TASK-121, TASK-122, TASK-123, TASK-124, TASK-125
 * **Changes:** Add major.minor revision checks, exact internal pins, generated hashes, and compatible-minor handling.
 * **Tests:** Revision mismatch, artifact hash, lockfile, and pack tests.
 * **Acceptance:** Release checks fail closed on incompatible or stale protocol metadata.
-* **Depends on:** TASK-053, TASK-119
+* **Depends on:** TASK-059, TASK-130, TASK-131
 * **Conflict risk:** High
-* **Merge order:** After TASK-053 and TASK-119
+* **Merge order:** After TASK-059, TASK-130, TASK-131
 
-### [TASK-121] Define native artifact packaging
+### [TASK-133] Define native artifact packaging
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -2104,11 +2277,11 @@ Tasks in this sprint: TASK-120, TASK-121, TASK-122, TASK-123, TASK-124, TASK-125
 * **Changes:** Add artifact naming, package exports, symbol stripping, checksums, and loader metadata.
 * **Tests:** Local pack, artifact lookup, checksum, and unsupported-target tests.
 * **Acceptance:** A packed package loads exactly one target artifact or reports an actionable error.
-* **Depends on:** TASK-040, TASK-042, TASK-089, TASK-120
+* **Depends on:** TASK-046, TASK-048, TASK-095, TASK-132, TASK-131
 * **Conflict risk:** High
-* **Merge order:** After TASK-040, TASK-042, TASK-089, TASK-120
+* **Merge order:** After TASK-046, TASK-048, TASK-095, TASK-132, TASK-131
 
-### [TASK-122] Harden extension and manifest boundaries
+### [TASK-134] Harden extension and manifest boundaries
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -2118,11 +2291,11 @@ Tasks in this sprint: TASK-120, TASK-121, TASK-122, TASK-123, TASK-124, TASK-125
 * **Changes:** Keep all extension authority in TypeScript, implement time-window rate limits and fail-closed digest decisions, and ensure native handles cannot bypass policy or cleanup.
 * **Tests:** Policy, digest, rate, disposal, error, and adversarial manifest tests.
 * **Acceptance:** No extension boundary erases policy types or executes untrusted code in Rust.
-* **Depends on:** TASK-119, TASK-120
+* **Depends on:** TASK-130, TASK-132, TASK-131
 * **Conflict risk:** High
-* **Merge order:** After TASK-119 and TASK-120
+* **Merge order:** After TASK-130, TASK-132, TASK-131
 
-### [TASK-123] Finalize package exports and peer dependencies
+### [TASK-135] Finalize package exports and peer dependencies
 
 * **Status:** Pending
 * **Agent:** builder
@@ -2132,11 +2305,11 @@ Tasks in this sprint: TASK-120, TASK-121, TASK-122, TASK-123, TASK-124, TASK-125
 * **Changes:** Set exports, peer ranges, optional native packages, files lists, notices, and exact internal pins.
 * **Tests:** Install, typecheck, import, pack, peer, and lockfile tests.
 * **Acceptance:** Fresh install and packed imports work without accidental root hoisting.
-* **Depends on:** TASK-119, TASK-120, TASK-121
+* **Depends on:** TASK-130, TASK-132, TASK-133, TASK-131
 * **Conflict risk:** High
-* **Merge order:** After TASK-119 through TASK-121
+* **Merge order:** After TASK-130, TASK-132, TASK-133, TASK-131
 
-### [TASK-124] Add cross-platform native CI matrix
+### [TASK-136] Add cross-platform native CI matrix
 
 * **Status:** Pending
 * **Agent:** builder
@@ -2146,11 +2319,11 @@ Tasks in this sprint: TASK-120, TASK-121, TASK-122, TASK-123, TASK-124, TASK-125
 * **Changes:** Add macOS, Linux glibc/musl, and Windows architecture lanes with Rust and TS checks.
 * **Tests:** CI configuration validation and per-target smoke commands.
 * **Acceptance:** Every packaging target has build, load, and conformance coverage or an explicit capability guard.
-* **Depends on:** TASK-121, TASK-123
+* **Depends on:** TASK-133, TASK-135, TASK-131
 * **Conflict risk:** High
-* **Merge order:** After TASK-121 and TASK-123
+* **Merge order:** After TASK-133, TASK-135, TASK-131
 
-### [TASK-125] Run Node load and Bun negative smoke
+### [TASK-137] Run Node load and Bun negative smoke
 
 * **Status:** Pending
 * **Agent:** builder
@@ -2160,11 +2333,11 @@ Tasks in this sprint: TASK-120, TASK-121, TASK-122, TASK-123, TASK-124, TASK-125
 * **Changes:** Add one Node 22-24 lane and one deterministic Bun negative-loader lane; do not add an install script.
 * **Tests:** Packed Node import, create/dispose, frame commit, Bun negative-loader, and unsupported-artifact tests.
 * **Acceptance:** Node loading is deterministic; Bun and unsupported targets return the documented remedy.
-* **Depends on:** TASK-121, TASK-123, TASK-124
+* **Depends on:** TASK-133, TASK-135, TASK-136, TASK-131
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-121, TASK-123, TASK-124
+* **Merge order:** After TASK-133, TASK-135, TASK-136, TASK-131
 
-### [TASK-126] Finalize release provenance and notices
+### [TASK-138] Finalize release provenance and notices
 
 * **Status:** Pending
 * **Agent:** builder
@@ -2174,11 +2347,11 @@ Tasks in this sprint: TASK-120, TASK-121, TASK-122, TASK-123, TASK-124, TASK-125
 * **Changes:** Add source and binary attribution checks, checksums, manifest records, and concise release notes.
 * **Tests:** Attribution, checksum, artifact, and clean-release-tree tests.
 * **Acceptance:** No inherited attribution is lost and release evidence is reproducible without audit bureaucracy.
-* **Depends on:** TASK-120, TASK-121, TASK-123
+* **Depends on:** TASK-132, TASK-133, TASK-135, TASK-131
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-120, TASK-121, TASK-123
+* **Merge order:** After TASK-132, TASK-133, TASK-135, TASK-131
 
-### [TASK-127] Run packaging integration gate
+### [TASK-139] Run packaging integration gate
 
 * **Status:** Pending
 * **Agent:** orchestrator
@@ -2188,17 +2361,17 @@ Tasks in this sprint: TASK-120, TASK-121, TASK-122, TASK-123, TASK-124, TASK-125
 * **Changes:** Merge packaging lanes in order and record all target outcomes.
 * **Tests:** Fresh install, full check, pack, Node smoke, Bun negative-loader, cross-platform CI, and attribution checks.
 * **Acceptance:** All supported package and artifact checks are green before engine removal.
-* **Depends on:** TASK-122, TASK-124, TASK-125, TASK-126
+* **Depends on:** TASK-134, TASK-136, TASK-137, TASK-138, TASK-131
 * **Conflict risk:** High
-* **Merge order:** After TASK-122 and TASK-124 through TASK-126
+* **Merge order:** After TASK-134, TASK-136, TASK-137, TASK-138, TASK-131
 
 
 
 ### Sprint 12: Remove the old TypeScript engine
 
-Tasks in this sprint: TASK-128, TASK-129, TASK-130, TASK-131, TASK-132, TASK-133, TASK-134, TASK-135, TASK-136. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
+Tasks in this sprint: TASK-140, TASK-141, TASK-142, TASK-143, TASK-144, TASK-145, TASK-146, TASK-147, TASK-148. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
 
-### [TASK-128] Audit Rust and TypeScript parity
+### [TASK-140] Audit Rust and TypeScript parity
 
 * **Status:** Pending
 * **Agent:** orchestrator
@@ -2208,11 +2381,11 @@ Tasks in this sprint: TASK-128, TASK-129, TASK-130, TASK-131, TASK-132, TASK-133
 * **Changes:** Compare TASK-002 through TASK-033 fixtures and every TypeScript engine responsibility with native coverage.
 * **Tests:** Full conformance, API, lifecycle, event, frame, and package checks.
 * **Acceptance:** Parity matrix has no unowned responsibility and all removal prerequisites are green.
-* **Depends on:** TASK-082, TASK-092, TASK-107, TASK-119, TASK-127
+* **Depends on:** TASK-088, TASK-098, TASK-113, TASK-130, TASK-139
 * **Conflict risk:** High
-* **Merge order:** After TASK-082, TASK-092, TASK-107, TASK-119, TASK-127
+* **Merge order:** After TASK-088, TASK-098, TASK-113, TASK-130, TASK-139
 
-### [TASK-129] Run the pre-removal performance checkpoint
+### [TASK-141] Run the pre-removal performance checkpoint
 
 * **Status:** Pending
 * **Agent:** builder
@@ -2222,11 +2395,11 @@ Tasks in this sprint: TASK-128, TASK-129, TASK-130, TASK-131, TASK-132, TASK-133
 * **Changes:** Run the six approved workloads, compare correctness hashes, and record latency, resident memory, and queue/flush behavior at the final dual-engine boundary.
 * **Tests:** Deterministic benchmark run plus full correctness suite.
 * **Acceptance:** Milestone 3 is reproducible, includes correctness hashes and memory data, and is merged before every deletion task.
-* **Depends on:** TASK-034, TASK-127, TASK-128
+* **Depends on:** TASK-034, TASK-139, TASK-140
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-034, TASK-127, and TASK-128; before TASK-130 through TASK-135
+* **Merge order:** After TASK-034, TASK-139, TASK-140
 
-### [TASK-130] Remove superseded TypeScript host internals
+### [TASK-142] Remove superseded TypeScript host internals
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -2236,11 +2409,11 @@ Tasks in this sprint: TASK-128, TASK-129, TASK-130, TASK-131, TASK-132, TASK-133
 * **Changes:** Remove duplicate host internals and route remaining public names to packages/native.
 * **Tests:** Host import, lifecycle, parser, writer, and pack tests.
 * **Acceptance:** No production path instantiates the old TypeScript host engine.
-* **Depends on:** TASK-128, TASK-129
+* **Depends on:** TASK-140, TASK-141
 * **Conflict risk:** High
-* **Merge order:** After TASK-128 and TASK-129
+* **Merge order:** After TASK-140, TASK-141
 
-### [TASK-131] Remove superseded TypeScript layout and text engine
+### [TASK-143] Remove superseded TypeScript layout and text engine
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -2250,11 +2423,11 @@ Tasks in this sprint: TASK-128, TASK-129, TASK-130, TASK-131, TASK-132, TASK-133
 * **Changes:** Delete only the old TypeScript layout, Unicode, wrapping, truncation, and text measurement implementation after native parity; preserve the TS public facade and test fixtures.
 * **Tests:** Native layout/text conformance, Unicode golden, API, and package tests.
 * **Acceptance:** No production TypeScript layout or text engine remains and all native geometry/text fixtures pass.
-* **Depends on:** TASK-128, TASK-129
+* **Depends on:** TASK-140, TASK-141
 * **Conflict risk:** High
-* **Merge order:** After TASK-128 and TASK-129
+* **Merge order:** After TASK-140, TASK-141
 
-### [TASK-132] Remove the superseded TypeScript cell and ANSI renderer
+### [TASK-144] Remove the superseded TypeScript cell and ANSI renderer
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -2264,11 +2437,11 @@ Tasks in this sprint: TASK-128, TASK-129, TASK-130, TASK-131, TASK-132, TASK-133
 * **Changes:** Remove only the duplicate cell/render/ANSI engine and route the public facade to native output; preserve fixtures and public types.
 * **Tests:** Native frame, diff, ANSI, cursor, monochrome, and package tests.
 * **Acceptance:** No duplicate TypeScript cell, diff, compositor, or ANSI renderer remains.
-* **Depends on:** TASK-131, TASK-129
+* **Depends on:** TASK-143, TASK-141
 * **Conflict risk:** High
-* **Merge order:** After TASK-131 and TASK-129
+* **Merge order:** After TASK-143, TASK-141
 
-### [TASK-133] Remove the superseded TypeScript JSX projection engine
+### [TASK-145] Remove the superseded TypeScript JSX projection engine
 
 * **Status:** Pending
 * **Agent:** builder_strong
@@ -2278,11 +2451,11 @@ Tasks in this sprint: TASK-128, TASK-129, TASK-130, TASK-131, TASK-132, TASK-133
 * **Changes:** Remove old whole-scene projection and admission paths while retaining JSX runtime and public authoring types.
 * **Tests:** Native-backed JSX initial, delta, style, reorder, and public import tests.
 * **Acceptance:** JSX remains a TypeScript framework surface with no duplicate production projection engine.
-* **Depends on:** TASK-131, TASK-129, TASK-132
+* **Depends on:** TASK-143, TASK-141, TASK-144
 * **Conflict risk:** High
-* **Merge order:** After TASK-131, TASK-129, and TASK-132
+* **Merge order:** After TASK-143, TASK-141, TASK-144
 
-### [TASK-134] Remove duplicate TypeScript terminal paths
+### [TASK-146] Remove duplicate TypeScript terminal paths
 
 * **Status:** Pending
 * **Agent:** builder
@@ -2292,25 +2465,25 @@ Tasks in this sprint: TASK-128, TASK-129, TASK-130, TASK-131, TASK-132, TASK-133
 * **Changes:** Remove obsolete parser, lifecycle, and writer branches; retain only typed bridge and public routing.
 * **Tests:** Arrow, pointer, resize, signal, restore, and hostile consumer tests.
 * **Acceptance:** No duplicate terminal authority remains and DGF-001/DGF-005 fixtures pass.
-* **Depends on:** TASK-130, TASK-131, TASK-129, TASK-132, TASK-133
+* **Depends on:** TASK-142, TASK-143, TASK-141, TASK-144, TASK-145
 * **Conflict risk:** High
-* **Merge order:** After TASK-130, TASK-131, TASK-129, TASK-132, TASK-133
+* **Merge order:** After TASK-142, TASK-143, TASK-141, TASK-144, TASK-145
 
-### [TASK-135] Clean adapter and test dependencies
+### [TASK-147] Delete old TypeScript package paths and clean dependencies
 
 * **Status:** Pending
 * **Agent:** builder
 * **Difficulty:** Medium
-* **Goal:** Remove dependencies and fixtures made obsolete by engine deletion without breaking isolated adapters.
-* **Owned files/areas:** package manifests; adapter tests; testing harness
-* **Changes:** Prune unused engine imports, old benchmark helpers, and stale compatibility fixtures; keep adapter source isolated.
-* **Tests:** Install, lint, typecheck, adapter import, and conformance tests.
-* **Acceptance:** Lockfile and package graph contain no deleted engine dependency or hidden fallback.
-* **Depends on:** TASK-131, TASK-134, TASK-129, TASK-132, TASK-133
+* **Goal:** Delete obsolete package paths only after retained facades and testing sources have moved.
+* **Owned files/areas:** packages/sytui-core/**; packages/sytui-testing/**; packages/core/**; packages/testing/**; package manifests and package-graph fixtures
+* **Changes:** After retained TypeScript facade sources move to packages/core and retained testing sources move to packages/testing, delete packages/sytui-core and packages/sytui-testing, prune their dependencies and stale fixtures, and remove every old-path export or fallback. Do not delete either old package before TASK-141 and the subsystem removals complete.
+* **Tests:** Exports, package-graph, fresh-install, lockfile, adapter import, conformance, and zero-old-path search tests.
+* **Acceptance:** The old packages/sytui-core and packages/sytui-testing paths, exports, graph nodes, lockfile entries, and production fallbacks are absent after their retained sources are verified in the target packages.
+* **Depends on:** TASK-141, TASK-142, TASK-143, TASK-144, TASK-145, TASK-146
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-131, TASK-134, TASK-129, TASK-132, TASK-133
+* **Merge order:** After TASK-141, TASK-142, TASK-143, TASK-144, TASK-145, TASK-146
 
-### [TASK-136] Independently review engine removal
+### [TASK-148] Independently review engine removal
 
 * **Status:** Pending
 * **Agent:** critical_reviewer
@@ -2320,17 +2493,17 @@ Tasks in this sprint: TASK-128, TASK-129, TASK-130, TASK-131, TASK-132, TASK-133
 * **Changes:** Review deleted paths, native loading, public exports, lifecycle, security, and attribution.
 * **Tests:** Zero-old-engine search, full checks, package graph, and release artifact audit.
 * **Acceptance:** Removal review is PASS with no P0/P1 finding and all required cleanup is merged.
-* **Depends on:** TASK-134, TASK-135, TASK-129
+* **Depends on:** TASK-146, TASK-147, TASK-141
 * **Conflict risk:** High
-* **Merge order:** After TASK-129, TASK-130, TASK-131, TASK-132, TASK-133, TASK-134, and TASK-135
+* **Merge order:** After TASK-146, TASK-147, TASK-141
 
 
 
 ### Sprint 13: Documentation, examples, and final integration
 
-Tasks in this sprint: TASK-137, TASK-138, TASK-139, TASK-140, TASK-141, TASK-142. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
+Tasks in this sprint: TASK-149, TASK-150, TASK-151, TASK-152, TASK-153, TASK-154, TASK-155, TASK-156, TASK-157. Independent tasks may run concurrently when their `Depends on` fields are satisfied.
 
-### [TASK-137] Update architecture and contributor documentation
+### [TASK-149] Update architecture and contributor documentation
 
 * **Status:** Pending
 * **Agent:** builder
@@ -2340,25 +2513,70 @@ Tasks in this sprint: TASK-137, TASK-138, TASK-139, TASK-140, TASK-141, TASK-142
 * **Changes:** Describe mutation/event batches, ownership, worktree/task rules, native loading, troubleshooting, supported runtimes, and the explicit Bun limitation.
 * **Tests:** Docs link, code example, and command smoke tests.
 * **Acceptance:** A new contributor can locate the owner and validation command for every public subsystem.
-* **Depends on:** TASK-136
+* **Depends on:** TASK-148
 * **Conflict risk:** Low
-* **Merge order:** After TASK-136
+* **Merge order:** After TASK-148
 
-### [TASK-138] Migrate retained examples and smoke fixtures
+### [TASK-150] Migrate the showcase example
 
 * **Status:** Pending
 * **Agent:** builder
 * **Difficulty:** High
-* **Goal:** Keep showcase, agent console, and PTY smoke as useful native-backed behavior fixtures.
-* **Owned files/areas:** examples/sytui-showcase; examples/sytui-agent-console; examples/sytui-pty-smoke
-* **Changes:** Update only integration wiring and fixtures; preserve representative input, narrow, Unicode, and error cases.
-* **Tests:** Example build, unit tests, public import, and guarded PTY smoke.
-* **Acceptance:** All retained examples exercise the native engine and remain useful release fixtures.
-* **Depends on:** TASK-136
+* **Goal:** Keep the showcase example as a useful native-backed behavior fixture.
+* **Owned files/areas:** examples/sytui-showcase/**
+* **Changes:** Update only native integration wiring and fixture assertions while preserving representative input, narrow, Unicode, and error cases.
+* **Tests:** Showcase build, unit, public-import, and smoke tests.
+* **Acceptance:** The showcase example builds and exercises the native engine with its behavior fixture intact.
+* **Depends on:** TASK-148
 * **Conflict risk:** Medium
-* **Merge order:** After TASK-136
+* **Merge order:** After TASK-148
 
-### [TASK-139] Finalize contributor and release tooling
+### [TASK-151] Migrate the agent-console example
+
+* **Status:** Pending
+* **Agent:** builder
+* **Difficulty:** Medium
+* **Goal:** Keep the agent-console example as a native-backed behavior fixture.
+* **Owned files/areas:** examples/sytui-agent-console/**
+* **Changes:** Update only native integration wiring and fixture assertions while preserving representative input, routing, and error cases.
+* **Tests:** Example build, unit, public-import, and smoke tests.
+* **Acceptance:** The agent-console example builds and exercises the native engine with its behavior fixture intact.
+* **Depends on:** TASK-148
+* **Conflict risk:** Low
+* **Merge order:** After TASK-148
+
+
+### [TASK-152] Migrate the PTY smoke example
+
+* **Status:** Pending
+* **Agent:** builder
+* **Difficulty:** High
+* **Goal:** Keep the PTY smoke example as the guarded terminal release fixture.
+* **Owned files/areas:** examples/sytui-pty-smoke/**
+* **Changes:** Update only native loader and PTY fixture wiring; retain supported Node guards and explicit unsupported-target outcomes.
+* **Tests:** Guarded PTY, Node load, Bun negative-loader, and restore tests.
+* **Acceptance:** The PTY smoke example remains a useful release fixture and passes on the declared supported Node range.
+* **Depends on:** TASK-148, TASK-137
+* **Conflict risk:** Medium
+* **Merge order:** After TASK-148, TASK-137
+
+
+### [TASK-153] Run the retained examples integration gate
+
+* **Status:** Pending
+* **Agent:** orchestrator
+* **Difficulty:** High
+* **Goal:** Verify each retained example independently and together before final validation.
+* **Owned files/areas:** example-integration-report.md
+* **Changes:** Integrate showcase, agent-console, and PTY lanes and record build, unit, import, guarded PTY, and native-session outcomes.
+* **Tests:** All retained example checks and guarded physical fixture checks.
+* **Acceptance:** Every retained example is native-backed, independently green, and represented in the release fixture report.
+* **Depends on:** TASK-148, TASK-150, TASK-151, TASK-152
+* **Conflict risk:** Medium
+* **Merge order:** After TASK-148, TASK-150, TASK-151, TASK-152
+
+
+### [TASK-154] Finalize contributor and release tooling
 
 * **Status:** Pending
 * **Agent:** builder
@@ -2368,11 +2586,11 @@ Tasks in this sprint: TASK-137, TASK-138, TASK-139, TASK-140, TASK-141, TASK-142
 * **Changes:** Consolidate reusable commands, remove migration-only paths, and preserve strict formatting/linting without editing contributor or architecture docs.
 * **Tests:** Clean install, all checks, pack, CI config, and format diff checks.
 * **Acceptance:** No task/date script or one-off benchmark remains and the documented check is green.
-* **Depends on:** TASK-124, TASK-127, TASK-136
+* **Depends on:** TASK-136, TASK-139, TASK-148
 * **Conflict risk:** Low
-* **Merge order:** After TASK-124, TASK-127, TASK-136
+* **Merge order:** After TASK-136, TASK-139, TASK-148
 
-### [TASK-140] Run final conformance and release validation
+### [TASK-155] Run final conformance and release validation
 
 * **Status:** Pending
 * **Agent:** orchestrator
@@ -2382,11 +2600,11 @@ Tasks in this sprint: TASK-137, TASK-138, TASK-139, TASK-140, TASK-141, TASK-142
 * **Changes:** Run full TS and Rust checks, package exports, native matrix, examples, benchmarks, attribution, and zero-old-engine audit; milestone 4 is the final approved benchmark run.
 * **Tests:** All deterministic tests plus the final approved benchmark milestone.
 * **Acceptance:** All final acceptance criteria are green on a clean worktree and the final benchmark is recorded after deletion.
-* **Depends on:** TASK-137, TASK-138, TASK-139
+* **Depends on:** TASK-149, TASK-154, TASK-153
 * **Conflict risk:** High
-* **Merge order:** After TASK-137 through TASK-139
+* **Merge order:** After TASK-149, TASK-154, TASK-153
 
-### [TASK-141] Perform final security and provenance review
+### [TASK-156] Perform final security and provenance review
 
 * **Status:** Pending
 * **Agent:** critical_reviewer
@@ -2396,11 +2614,11 @@ Tasks in this sprint: TASK-137, TASK-138, TASK-139, TASK-140, TASK-141, TASK-142
 * **Changes:** Review lock ownership, callbacks, handles, capabilities, manifest trust, binaries, and inherited notices.
 * **Tests:** Adversarial boundary tests, attribution audit, package audit, and clean release dry run.
 * **Acceptance:** Reviewer returns PASS with no unresolved P0/P1 and no untracked release material.
-* **Depends on:** TASK-140
+* **Depends on:** TASK-155
 * **Conflict risk:** High
-* **Merge order:** After TASK-140
+* **Merge order:** After TASK-155
 
-### [TASK-142] Integrate final migration and close the plan
+### [TASK-157] Integrate final migration and close the plan
 
 * **Status:** Pending
 * **Agent:** orchestrator
@@ -2409,10 +2627,10 @@ Tasks in this sprint: TASK-137, TASK-138, TASK-139, TASK-140, TASK-141, TASK-142
 * **Owned files/areas:** PLAN.md; integration branch status
 * **Changes:** Update task statuses immediately after merge, record final versions and checks, and close only this migration plan.
 * **Tests:** Clean-worktree check, full check, package smoke, and plan consistency validation.
-* **Acceptance:** All TASK-001 through TASK-141 are complete, TASK-142 is merged, and no Rust work is left undocumented.
-* **Depends on:** TASK-141
+* **Acceptance:** All TASK-001 through TASK-156 are complete, TASK-157 is merged, and no Rust work is left undocumented.
+* **Depends on:** TASK-156
 * **Conflict risk:** High
-* **Merge order:** After TASK-141
+* **Merge order:** After TASK-156
 
 ## Integration Strategy
 
@@ -2441,20 +2659,20 @@ Tasks in this sprint: TASK-137, TASK-138, TASK-139, TASK-140, TASK-141, TASK-142
 The old TypeScript engine may be removed only when all of the following are true:
 
 1. TASK-002 through TASK-033 fixtures pass against the native-backed path.
-2. TASK-053 protocol revision and artifact gates are green.
-3. TASK-060, TASK-067, TASK-074, TASK-081, and TASK-092 conformance gates are
+2. TASK-059 protocol revision and artifact gates are green.
+3. TASK-066, TASK-073, TASK-080, TASK-087, and TASK-098 conformance gates are
    green for tree, layout, text, rendering, terminal, parser, lifecycle, and
    event behavior.
-4. TASK-107 and TASK-108 prove one TypeScript scheduler and one native handle
+4. TASK-113 and TASK-114 prove one TypeScript scheduler and one native handle
    drive the public facade.
-5. TASK-119 and TASK-123 prove stable public exports, types, package metadata,
+5. TASK-130 and TASK-135 prove stable public exports, types, package metadata,
    lockfile, and packed imports.
-6. TASK-127 proves supported native artifacts load on the release matrix and
+6. TASK-139 proves supported native artifacts load on the release matrix and
    reports actionable failures elsewhere.
-7. TASK-128 identifies no unowned old-engine responsibility; TASK-130 through
-   TASK-135 remove the duplicate production paths and stale dependencies.
-8. TASK-129 records the approved pre-removal performance checkpoint with matching
-   correctness hashes. TASK-136 returns PASS.
+7. TASK-140 identifies no unowned old-engine responsibility; TASK-142 through
+   TASK-147 remove the duplicate production paths and stale dependencies.
+8. TASK-141 records the approved pre-removal performance checkpoint with matching
+   correctness hashes. TASK-148 returns PASS.
 9. A repository search finds no old production renderer, terminal writer, parser,
    or fallback engine. Public TypeScript framework code and isolated adapters may
    remain; only the superseded engine internals are deleted.
@@ -2484,7 +2702,7 @@ The migration is complete only when:
 
 - `TASK-002` through `TASK-033` form the verified 32-task disjoint baseline wave and `TASK-034` joins it before performance measurement.
 - Bun is explicitly unsupported for this migration, and its negative loader test and remedy are green.
-- TASK-001 through TASK-142 are merged and their statuses are `Complete`.
+- TASK-001 through TASK-157 are merged and their statuses are `Complete`.
 - The TypeScript public framework remains usable and documented; Rust is the only
   production terminal/render engine.
 - Mutation and semantic event traffic is batched, versioned, private, and
