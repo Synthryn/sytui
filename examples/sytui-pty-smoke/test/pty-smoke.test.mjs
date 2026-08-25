@@ -54,6 +54,8 @@ const skipReason = supportedNodeRuntime
     ? unsupportedReason()
     : undefined
   : `skipped: Node ${process.versions.node} is outside the supported 22-24 range`;
+const physicalPtyGuardSkipReason =
+  supportedNodeRuntime && POSIX_PLATFORMS.has(process.platform) ? undefined : skipReason;
 
 void test("keeps the PTY consumer on the supported facade boundary", () => {
   const manifest = JSON.parse(readFileSync(PACKAGE_MANIFEST, "utf8"));
@@ -75,6 +77,26 @@ void test("keeps the PTY consumer on the supported facade boundary", () => {
   assert.match(compiled, /from "sytui[/]ui"/u);
   assert.doesNotMatch(compiled, /from "@sytui[/]/u);
 });
+
+void test(
+  "requires a usable PTY primitive on supported POSIX Node",
+  { skip: physicalPtyGuardSkipReason },
+  () => {
+    assert.notEqual(
+      primitive,
+      null,
+      "no usable node-pty, expect, or script primitive is installed",
+    );
+  },
+);
+
+void test(
+  "requires node-pty for job-control PTY coverage",
+  { skip: physicalPtyGuardSkipReason },
+  () => {
+    assert.notEqual(nodePty, null, "node-pty is required for job-control PTY coverage");
+  },
+);
 
 for (const scenario of SCENARIOS) {
   void test(
@@ -383,7 +405,6 @@ function expectScript(scenario) {
     "set timeout 7",
     "log_user 1",
     `spawn sh -c ${tclWord(ptyShellCommand(scenario.mode))}`,
-    "after 300 {stty rows 8 columns 40}",
     'after 600 {send -- "\\r"}',
     ...inputCommands,
     "expect eof",
@@ -405,7 +426,7 @@ function ptyShellCommand(mode) {
   const commandArguments = [process.execPath, DEMO];
   if (mode !== "q") commandArguments.push(`--${mode}`);
   const command = commandArguments.map(shellWord).join(" ");
-  return `(sleep 0.25; stty rows 8 columns 40; kill -WINCH $$) & exec ${command}`;
+  return `(sleep 0.25; stty rows 8 columns 40 </dev/tty; kill -WINCH $$) & exec ${command}`;
 }
 
 function stripTerminalBytes(value) {
