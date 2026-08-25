@@ -14,7 +14,7 @@ crate-type = ["cdylib", "rlib"]
 default = []
 
 [dependencies]
-napi = { version = "3", default-features = false, features = ["napi4"] }
+napi = { version = "3", default-features = false, features = ["compat-mode", "napi4"] }
 napi-derive = { version = "3", default-features = false, features = ["strict"] }
 sytui-engine = { workspace = true }
 sytui-protocol = { workspace = true }

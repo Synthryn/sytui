@@ -32,6 +32,8 @@ export interface NativeSessionHandle {
   isDisposed(): boolean;
   commit(bytes: Uint8Array): NativeCommitAcknowledgement;
   drainEvents(maximum: number): readonly NativeSemanticEvent[];
+  pendingEvents(): number;
+  setWakeHandler(handler: (() => void) | null): void;
   wakeCount(): number;
 }
 
@@ -91,6 +93,16 @@ interface NativeBindingCandidate extends Readonly<Record<string, unknown>> {
   readonly create: (...args: readonly unknown[]) => unknown;
 }
 
+interface NativeSessionValue extends Readonly<Record<string, unknown>> {
+  readonly dispose: (...args: readonly unknown[]) => unknown;
+  readonly isDisposed: (...args: readonly unknown[]) => unknown;
+  readonly commit: (...args: readonly unknown[]) => unknown;
+  readonly drainEvents: (...args: readonly unknown[]) => unknown;
+  readonly pendingEvents: (...args: readonly unknown[]) => unknown;
+  readonly setWakeHandler: (...args: readonly unknown[]) => unknown;
+  readonly wakeCount: (...args: readonly unknown[]) => unknown;
+}
+
 function isNativeSessionConstructor(value: unknown): value is NativeSessionConstructor {
   return typeof value === "function";
 }
@@ -111,13 +123,18 @@ function bindingCandidate(value: unknown): NativeBindingCandidate | null {
   return null;
 }
 
-function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessionHandle {
+function assertNativeSessionValue(
+  value: unknown,
+  artifactPath: string,
+): asserts value is NativeSessionValue {
   if (
     !isRecord(value) ||
     !isFunction(value.dispose) ||
     !isFunction(value.isDisposed) ||
     !isFunction(value.commit) ||
     !isFunction(value.drainEvents) ||
+    !isFunction(value.pendingEvents) ||
+    !isFunction(value.setWakeHandler) ||
     !isFunction(value.wakeCount)
   ) {
     throw new NativeLoaderError(
@@ -126,10 +143,16 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
       artifactPath,
     );
   }
+}
+
+function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessionHandle {
+  assertNativeSessionValue(value, artifactPath);
   const dispose = value.dispose;
   const isDisposed = value.isDisposed;
   const commit = value.commit;
   const drainEvents = value.drainEvents;
+  const pendingEvents = value.pendingEvents;
+  const setWakeHandler = value.setWakeHandler;
   const wakeCount = value.wakeCount;
   return Object.freeze({
     dispose() {
@@ -207,6 +230,20 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
         }),
       );
     },
+    pendingEvents(): number {
+      const result: unknown = pendingEvents.call(value);
+      if (typeof result !== "number" || !Number.isSafeInteger(result) || result < 0) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the artifact returned an invalid pending event count",
+          artifactPath,
+        );
+      }
+      return result;
+    },
+    setWakeHandler(handler: (() => void) | null): void {
+      setWakeHandler.call(value, handler);
+    },
     wakeCount(): number {
       const result: unknown = wakeCount.call(value);
       if (typeof result !== "number" || !Number.isSafeInteger(result) || result < 0) {
@@ -254,6 +291,14 @@ function asNativeBinding(value: unknown, artifactPath: string): NativeBinding {
 
       drainEvents(maximum: number): readonly NativeSemanticEvent[] {
         return this.#handle.drainEvents(maximum);
+      }
+
+      pendingEvents(): number {
+        return this.#handle.pendingEvents();
+      }
+
+      setWakeHandler(handler: (() => void) | null): void {
+        this.#handle.setWakeHandler(handler);
       }
 
       wakeCount(): number {

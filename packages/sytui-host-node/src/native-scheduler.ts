@@ -9,6 +9,7 @@ export interface NativeSliceSchedulerOptions {
   readonly maxDrain?: number;
   readonly signal?: AbortSignal;
   readonly onEvent: (event: NativeSemanticEvent) => void | Promise<void>;
+  readonly onError?: (error: unknown, event: NativeSemanticEvent) => void | Promise<void>;
   readonly reconcile?: (
     events: readonly NativeSemanticEvent[],
   ) => Uint8Array | null | Promise<Uint8Array | null>;
@@ -17,6 +18,7 @@ export interface NativeSliceSchedulerOptions {
 export interface NativeSliceDrainReport {
   readonly drained: number;
   readonly more: boolean;
+  readonly failures: number;
   readonly acknowledgement: NativeCommitAcknowledgement | null;
   readonly cancelled: boolean;
 }
@@ -37,10 +39,12 @@ export class NativeSliceScheduler {
   readonly #maxDrain: number;
   readonly #signal: AbortSignal | undefined;
   readonly #onEvent: NativeSliceSchedulerOptions["onEvent"];
+  readonly #onError: NativeSliceSchedulerOptions["onError"];
   readonly #reconcile: (
     events: readonly NativeSemanticEvent[],
   ) => Uint8Array | null | Promise<Uint8Array | null>;
   #closed = false;
+  #wakePending = false;
   #active: Promise<NativeSliceDrainReport> | null = null;
 
   constructor(options: NativeSliceSchedulerOptions) {
@@ -48,7 +52,12 @@ export class NativeSliceScheduler {
     this.#maxDrain = boundedDrain(options.maxDrain);
     this.#signal = options.signal;
     this.#onEvent = options.onEvent;
+    this.#onError = options.onError;
     this.#reconcile = options.reconcile ?? (() => null);
+    this.#session.setWakeHandler(() => {
+      this.#wakePending = true;
+      void this.wake();
+    });
   }
 
   get closed(): boolean {
@@ -61,7 +70,10 @@ export class NativeSliceScheduler {
 
   /** Handle one native wake edge; repeated wakes share one in-flight drain. */
   wake(): Promise<NativeSliceDrainReport> {
-    if (this.#active !== null) return this.#active;
+    if (this.#active !== null) {
+      this.#wakePending = true;
+      return this.#active;
+    }
     const operation = this.#drain();
     const tracked = operation.finally(() => {
       if (this.#active === tracked) this.#active = null;
@@ -74,41 +86,57 @@ export class NativeSliceScheduler {
   dispose(): void {
     if (this.#closed) return;
     this.#closed = true;
+    this.#wakePending = false;
+    this.#session.setWakeHandler(null);
     this.#session.dispose();
   }
 
   async #drain(): Promise<NativeSliceDrainReport> {
-    if (this.#closed || (this.#signal?.aborted ?? false)) {
-      return { drained: 0, more: false, acknowledgement: null, cancelled: true };
-    }
-    const events = this.#session.drainEvents(this.#maxDrain);
-    for (const event of events) {
+    let drained = 0;
+    let failures = 0;
+    let acknowledgement: NativeCommitAcknowledgement | null = null;
+    let more = false;
+    let budget = this.#maxDrain;
+    do {
+      this.#wakePending = false;
+      if (this.#closed || (this.#signal?.aborted ?? false)) {
+        return { drained, more, failures, acknowledgement, cancelled: true };
+      }
+      const events = this.#session.drainEvents(1);
+      const event = events[0];
+      if (event === undefined) {
+        more = this.#session.pendingEvents() > 0;
+        if (!more && !this.#wakePending) break;
+        continue;
+      }
+      drained += 1;
+      budget -= 1;
+      try {
+        await this.#onEvent(event);
+      } catch (error: unknown) {
+        failures += 1;
+        if (this.#onError !== undefined) await this.#onError(error, event);
+      }
       if (this.#closed || (this.#signal?.aborted ?? false)) {
         return {
-          drained: events.length,
-          more: events.length >= this.#maxDrain,
-          acknowledgement: null,
+          drained,
+          more: !this.#closed && this.#session.pendingEvents() > 0,
+          failures,
+          acknowledgement,
           cancelled: true,
         };
       }
-      await this.#onEvent(event);
-    }
-    if (this.#closed || (this.#signal?.aborted ?? false)) {
-      return {
-        drained: events.length,
-        more: events.length >= this.#maxDrain,
-        acknowledgement: null,
-        cancelled: true,
-      };
-    }
-    const nextBatch = await this.#reconcile(events);
-    const acknowledgement = nextBatch === null ? null : this.#session.commit(nextBatch);
-    return {
-      drained: events.length,
-      more: events.length >= this.#maxDrain,
-      acknowledgement,
-      cancelled: false,
-    };
+      try {
+        const nextBatch = await this.#reconcile([event]);
+        if (nextBatch !== null) acknowledgement = this.#session.commit(nextBatch);
+      } catch (error: unknown) {
+        failures += 1;
+        if (this.#onError !== undefined) await this.#onError(error, event);
+      }
+      more = this.#session.pendingEvents() > 0;
+      if (budget <= 0 && !this.#wakePending) break;
+    } while (more || this.#wakePending);
+    return { drained, more, failures, acknowledgement, cancelled: false };
   }
 }
 
