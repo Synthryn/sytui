@@ -76,3 +76,20 @@ control-free output rather than guessing.
 Run `npm run pack:check` to build this package and its local runtime closure,
 install their tarballs in a fresh offline consumer, and verify that imports
 resolve from the consumer rather than workspace links or repository `dist`.
+
+## Node and Bun runtime proof
+
+`npm run runtime:smoke` packs the host, core, and spec packages, installs those
+tarballs in a temporary consumer, and runs the same packed import, Node-API
+ABI, session lifecycle, and loader-error assertions in the invoking runtime.
+The CI runtime cells currently cover Node `22.x` (the package range is
+`>=22 <25`) and Bun `1.3.x` (tested at `1.3.14`). Both cells load the same
+`dist/native/sytui-napi.node` artifact and call the same `create`,
+`NativeSession`, `dispose`, and `isDisposed` exports; Bun has no alternate
+loader, polling loop, download, or renderer fallback.
+
+Other runtime or platform cells are unsupported until they have an artifact
+and smoke result. A missing or unloadable artifact fails closed with
+`SYTUI_NATIVE_ARTIFACT_MISSING` or `SYTUI_NATIVE_LOAD_FAILED`; use Node
+`22.x` or Bun `1.3.x`, rebuild the package, and rerun the smoke command rather
+than selecting the migration-only TypeScript engine.
