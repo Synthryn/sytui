@@ -242,6 +242,24 @@ export type {
   TerminalAppFactoryOptions,
 } from "./terminal-factory.ts";
 export {
+  createNativeSession,
+  loadNativeBinding,
+  nativeArtifactUrl,
+  NativeLoaderError,
+  NATIVE_BUILD_CONFIGURATION,
+  resolveNativeArtifactPath,
+  selectHostEngine,
+} from "./native.ts";
+export type {
+  HostEngineKind,
+  HostEngineSelectionOptions,
+  NativeBinding,
+  NativeBuildConfiguration,
+  NativeLoaderErrorCode,
+  NativeLoaderOptions,
+  NativeSessionHandle,
+} from "./native.ts";
+export {
   CONPTY_ADAPTER,
   DEFAULT_TERMINAL_DIMENSIONS,
   PLAIN_ADAPTER,
