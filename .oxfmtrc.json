@@ -1,4 +1,13 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "ignorePatterns": ["**/node_modules/**", "**/dist/**", ".git/**", "benchmarks/**/results/**"]
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    ".git/**",
+    "benchmarks/**/results/**",
+    "**/*.rs",
+    "**/Cargo.toml",
+    "rust-toolchain.toml",
+    "rustfmt.toml"
+  ]
 }
