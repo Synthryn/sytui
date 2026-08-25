@@ -45,6 +45,42 @@ function fakeSession(events: readonly NativeSemanticEvent[]): {
   };
 }
 
+function failingDisposalSession(
+  fixture: ReturnType<typeof fakeSession>,
+  clearFailure: Error,
+  disposeFailure: Error,
+): {
+  readonly session: NativeSessionHandle;
+  readonly clearAttempts: () => number;
+  readonly disposeAttempts: () => number;
+} {
+  let clearAttempts = 0;
+  let disposeAttempts = 0;
+  return {
+    clearAttempts: () => clearAttempts,
+    disposeAttempts: () => disposeAttempts,
+    session: {
+      ...fixture.session,
+      dispose: () => {
+        disposeAttempts += 1;
+        if (disposeAttempts === 1) throw disposeFailure;
+        fixture.session.dispose();
+      },
+      setWakeHandler: (handler) => {
+        if (handler === null) {
+          clearAttempts += 1;
+          if (clearAttempts === 1) throw clearFailure;
+        }
+      },
+    },
+  };
+}
+
+function requireAggregateError(value: unknown): AggregateError {
+  if (value instanceof AggregateError) return value;
+  throw new Error("expected aggregate disposal error");
+}
+
 describe("native slice scheduler", () => {
   it("drains one bounded batch, routes events, and submits reconciliation", async () => {
     const fixture = fakeSession([
@@ -116,6 +152,35 @@ describe("native slice scheduler", () => {
     expect(fixture.session.pendingEvents()).toBe(0);
   });
 
+  it("defers bounded follow-ups to an injected macrotask", async () => {
+    const fixture = fakeSession([
+      { kind: "commit", transaction: "1", nodeCount: 1 },
+      { kind: "commit", transaction: "2", nodeCount: 2 },
+    ]);
+    const scheduled: Array<() => void> = [];
+    const routed: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 1,
+      scheduleMacrotask: (task) => {
+        scheduled.push(task);
+      },
+      onEvent: (event) => {
+        routed.push(event.transaction);
+      },
+    });
+
+    const first = await scheduler.wake();
+
+    expect(first).toMatchObject({ drained: 1, more: true, cancelled: false });
+    expect(routed).toEqual(["1"]);
+    expect(scheduled).toHaveLength(1);
+
+    scheduled.shift()?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(routed).toEqual(["1", "2"]);
+  });
+
   it("retains callback failures for automatic wake callers", async () => {
     const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
     const failure = new Error("callback failed");
@@ -146,5 +211,32 @@ describe("native slice scheduler", () => {
     scheduler.dispose();
     scheduler.dispose();
     expect(fixture.disposed()).toBe(true);
+  });
+
+  it("attempts both disposal stages and retries failures", () => {
+    const fixture = fakeSession([]);
+    const clearFailure = new Error("wake clear failed");
+    const disposeFailure = new Error("session dispose failed");
+    const failing = failingDisposalSession(fixture, clearFailure, disposeFailure);
+    const scheduler = new NativeSliceScheduler({
+      session: failing.session,
+      onEvent: () => undefined,
+    });
+
+    let failure: unknown;
+    try {
+      scheduler.dispose();
+    } catch (error: unknown) {
+      failure = error;
+    }
+    const aggregate = requireAggregateError(failure);
+    expect(aggregate.errors).toEqual([clearFailure, disposeFailure]);
+    expect(failing.clearAttempts()).toBe(1);
+    expect(failing.disposeAttempts()).toBe(1);
+
+    expect(() => scheduler.dispose()).not.toThrow();
+    expect(failing.clearAttempts()).toBe(2);
+    expect(failing.disposeAttempts()).toBe(2);
+    expect(() => scheduler.dispose()).not.toThrow();
   });
 });

@@ -4,10 +4,13 @@ import type {
   NativeSessionHandle,
 } from "./native.ts";
 
+export type NativeSliceMacrotaskScheduler = (task: () => void) => void;
+
 export interface NativeSliceSchedulerOptions {
   readonly session: NativeSessionHandle;
   readonly maxDrain?: number;
   readonly signal?: AbortSignal;
+  readonly scheduleMacrotask?: NativeSliceMacrotaskScheduler;
   readonly onEvent: (event: NativeSemanticEvent) => void | Promise<void>;
   readonly onError?: (error: unknown, event: NativeSemanticEvent) => void | Promise<void>;
   readonly onDrainError?: (error: unknown) => void | Promise<void>;
@@ -26,6 +29,10 @@ export interface NativeSliceDrainReport {
 
 const DEFAULT_MAX_DRAIN = 32;
 
+const DEFAULT_MACROTASK_SCHEDULER: NativeSliceMacrotaskScheduler = (task) => {
+  setTimeout(task, 0);
+};
+
 function boundedDrain(value: number | undefined): number {
   if (value === undefined) return DEFAULT_MAX_DRAIN;
   if (!Number.isSafeInteger(value) || value <= 0) {
@@ -39,6 +46,7 @@ export class NativeSliceScheduler {
   readonly #session: NativeSessionHandle;
   readonly #maxDrain: number;
   readonly #signal: AbortSignal | undefined;
+  readonly #scheduleMacrotask: NativeSliceMacrotaskScheduler;
   readonly #onEvent: NativeSliceSchedulerOptions["onEvent"];
   readonly #onError: NativeSliceSchedulerOptions["onError"];
   readonly #onDrainError: NativeSliceSchedulerOptions["onDrainError"];
@@ -49,11 +57,14 @@ export class NativeSliceScheduler {
   #wakePending = false;
   #active: Promise<NativeSliceDrainReport> | null = null;
   #lastError: unknown = null;
+  #wakeHandlerCleared = false;
+  #sessionDisposed = false;
 
   constructor(options: NativeSliceSchedulerOptions) {
     this.#session = options.session;
     this.#maxDrain = boundedDrain(options.maxDrain);
     this.#signal = options.signal;
+    this.#scheduleMacrotask = options.scheduleMacrotask ?? DEFAULT_MACROTASK_SCHEDULER;
     this.#onEvent = options.onEvent;
     this.#onError = options.onError;
     this.#onDrainError = options.onDrainError;
@@ -61,7 +72,9 @@ export class NativeSliceScheduler {
     this.#session.setWakeHandler(() => {
       if (this.#closed) return;
       this.#wakePending = true;
-      void this.wake().catch(() => undefined);
+      void this.wake().catch((error: unknown) => {
+        this.#lastError ??= error;
+      });
     });
   }
 
@@ -106,11 +119,29 @@ export class NativeSliceScheduler {
 
   /** Dispose the native session and cancel future wake work. */
   dispose(): void {
-    if (this.#closed) return;
     this.#closed = true;
     this.#wakePending = false;
-    this.#session.setWakeHandler(null);
-    this.#session.dispose();
+    const failures: unknown[] = [];
+    if (!this.#wakeHandlerCleared) {
+      try {
+        this.#session.setWakeHandler(null);
+        this.#wakeHandlerCleared = true;
+      } catch (error: unknown) {
+        failures.push(error);
+      }
+    }
+    if (!this.#sessionDisposed) {
+      try {
+        this.#session.dispose();
+        this.#sessionDisposed = true;
+      } catch (error: unknown) {
+        failures.push(error);
+      }
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) {
+      throw new AggregateError(failures, "native slice scheduler disposal failed");
+    }
   }
 
   async #drain(): Promise<NativeSliceDrainReport> {
@@ -162,10 +193,16 @@ export class NativeSliceScheduler {
   }
 
   #scheduleFollowup(): void {
-    queueMicrotask(() => {
-      if (this.#closed || (this.#signal?.aborted ?? false)) return;
-      void this.wake().catch(() => undefined);
-    });
+    try {
+      this.#scheduleMacrotask(() => {
+        if (this.#closed || (this.#signal?.aborted ?? false)) return;
+        void this.wake().catch((error: unknown) => {
+          this.#lastError ??= error;
+        });
+      });
+    } catch (error: unknown) {
+      void this.#recordDetachedError(error);
+    }
   }
 
   async #reportEventError(error: unknown, event: NativeSemanticEvent): Promise<void> {

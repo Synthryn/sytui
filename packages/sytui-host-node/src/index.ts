@@ -262,7 +262,11 @@ export type {
   NativeSessionHandle,
 } from "./native.ts";
 export { createNativeSliceScheduler, NativeSliceScheduler } from "./native-scheduler.ts";
-export type { NativeSliceDrainReport, NativeSliceSchedulerOptions } from "./native-scheduler.ts";
+export type {
+  NativeSliceDrainReport,
+  NativeSliceMacrotaskScheduler,
+  NativeSliceSchedulerOptions,
+} from "./native-scheduler.ts";
 export {
   CONPTY_ADAPTER,
   DEFAULT_TERMINAL_DIMENSIONS,
