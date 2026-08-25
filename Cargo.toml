@@ -1,0 +1,33 @@
+[workspace]
+members = [
+    "crates/sytui-protocol",
+    "crates/sytui-engine",
+    "crates/sytui-terminal",
+    "crates/sytui-napi",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+sytui-protocol = { path = "crates/sytui-protocol", version = "0.0.0", default-features = false }
+sytui-engine = { path = "crates/sytui-engine", version = "0.0.0", default-features = false }
+sytui-terminal = { path = "crates/sytui-terminal", version = "0.0.0", default-features = false }
+sytui-napi = { path = "crates/sytui-napi", version = "0.0.0", default-features = false }
+
+[workspace.lints.rust]
+warnings = "deny"
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = "warn"
+
+[workspace.metadata.sytui]
+default-features = false
+feature-policy = "opt-in"
