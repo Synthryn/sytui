@@ -73,3 +73,5 @@ jobs:
           npm --prefix packages/sytui-host-node run build
       - name: Run packed Node-API smoke
         run: npm --prefix packages/sytui-host-node run runtime:smoke:${{ matrix.runtime }}
+      - name: Run native slice wake smoke
+        run: npm --prefix packages/sytui-host-node run runtime:smoke:slice:${{ matrix.runtime }}

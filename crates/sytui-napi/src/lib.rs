@@ -181,12 +181,13 @@ impl NativeSession {
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         state.dispose()?;
-        drop(state);
         let mut wake_handler = self
             .wake_handler
             .lock()
             .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
-        *wake_handler = None;
+        if let Some(wake_handler) = wake_handler.take() {
+            abort_wake_handler(wake_handler)?;
+        }
         self.wake_count.store(0, Ordering::Release);
         Ok(())
     }
@@ -237,9 +238,8 @@ impl NativeSession {
             let wake_handler = self
                 .wake_handler
                 .lock()
-                .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?
-                .clone();
-            if let Some(wake_handler) = wake_handler {
+                .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
+            if let Some(wake_handler) = wake_handler.as_ref() {
                 let _ = wake_handler.call(Ok(()), ThreadsafeFunctionCallMode::NonBlocking);
             }
         }
@@ -292,13 +292,36 @@ impl NativeSession {
             })
             .transpose()?
             .map(Arc::new);
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| NapiError::from_reason("native session state lock is poisoned"))?;
+        if state.disposed && wake_handler.is_some() {
+            return Err(BindingError::invalid_state(
+                "cannot install a wake handler on a disposed native session",
+            )
+            .into());
+        }
         let mut handler = self
             .wake_handler
             .lock()
             .map_err(|_| NapiError::from_reason("native session wake lock is poisoned"))?;
+        if let Some(previous) = handler.take() {
+            abort_wake_handler(previous).map_err(NapiError::from)?;
+        }
         *handler = wake_handler;
         Ok(())
     }
+}
+
+#[allow(deprecated)]
+fn abort_wake_handler(wake_handler: WakeHandler) -> BindingResult<()> {
+    Arc::try_unwrap(wake_handler)
+        .map_err(|_| BindingError::internal("native session wake handler is still in use"))?
+        .abort()
+        .map_err(|error| {
+            BindingError::internal(format!("failed to abort native wake handler: {error}"))
+        })
 }
 
 /// Synchronous acknowledgement returned after a mutation batch is accepted.
