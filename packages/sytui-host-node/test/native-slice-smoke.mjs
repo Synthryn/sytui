@@ -85,6 +85,49 @@ assert.equal(session.wakeCount(), 2);
 scheduler.dispose();
 assert.equal(session.isDisposed(), true);
 
+const lateSession = host.createNativeSession();
+lateSession.commit(firstBatch());
+let resolveLateEvent;
+const lateEvent = new Promise((resolve) => {
+  resolveLateEvent = resolve;
+});
+const lateScheduler = host.createNativeSliceScheduler({
+  session: lateSession,
+  onEvent: (event) => {
+    assert.equal(event.transaction, "1");
+    resolveLateEvent();
+  },
+});
+await lateEvent;
+assert.equal(lateSession.pendingEvents(), 0);
+lateScheduler.dispose();
+
+const replacementSession = host.createNativeSession();
+replacementSession.commit(firstBatch());
+let replacementWakeCount = 0;
+let resolveReplacementWake;
+const replacementWake = new Promise((resolve) => {
+  resolveReplacementWake = resolve;
+});
+replacementSession.setWakeHandler(() => {
+  replacementWakeCount += 1;
+  resolveReplacementWake();
+});
+await replacementWake;
+assert.equal(replacementWakeCount, 1);
+let resolveReplacementRearm;
+const replacementRearm = new Promise((resolve) => {
+  resolveReplacementRearm = resolve;
+});
+replacementSession.setWakeHandler(() => {
+  replacementWakeCount += 1;
+  resolveReplacementRearm();
+});
+await replacementRearm;
+assert.equal(replacementWakeCount, 2);
+assert.equal(replacementSession.wakeCount(), 1);
+replacementSession.dispose();
+
 const disposedSession = host.createNativeSession();
 let lateEventCount = 0;
 const disposedScheduler = host.createNativeSliceScheduler({
@@ -98,3 +141,13 @@ disposedScheduler.dispose();
 await new Promise((resolve) => setImmediate(resolve));
 assert.equal(lateEventCount, 0);
 assert.throws(() => disposedSession.setWakeHandler(() => {}), /SYTUI_NAPI_INVALID_STATE/u);
+
+const rawDisposedSession = host.createNativeSession();
+let rawLateWakeCount = 0;
+rawDisposedSession.setWakeHandler(() => {
+  rawLateWakeCount += 1;
+});
+rawDisposedSession.commit(firstBatch());
+rawDisposedSession.dispose();
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(rawLateWakeCount, 0);

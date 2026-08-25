@@ -154,8 +154,14 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
   const pendingEvents = value.pendingEvents;
   const setWakeHandler = value.setWakeHandler;
   const wakeCount = value.wakeCount;
+  let disposed = false;
+  let wakeHandler: (() => void) | null = null;
+  const guardedWakeHandler = (): void => {
+    if (!disposed) wakeHandler?.();
+  };
   return Object.freeze({
     dispose() {
+      disposed = true;
       dispose.call(value);
     },
     isDisposed() {
@@ -242,7 +248,8 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
       return result;
     },
     setWakeHandler(handler: (() => void) | null): void {
-      setWakeHandler.call(value, handler);
+      wakeHandler = handler;
+      setWakeHandler.call(value, handler === null ? null : guardedWakeHandler);
     },
     wakeCount(): number {
       const result: unknown = wakeCount.call(value);

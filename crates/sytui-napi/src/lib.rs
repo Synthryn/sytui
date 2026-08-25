@@ -160,6 +160,7 @@ pub struct NativeSession {
     state: Arc<Mutex<SessionState>>,
     wake_count: Arc<AtomicU64>,
     wake_handler: Arc<Mutex<Option<WakeHandler>>>,
+    wake_dispatch: Arc<Mutex<()>>,
 }
 
 impl NativeSession {
@@ -172,7 +173,30 @@ impl NativeSession {
             state: Arc::new(Mutex::new(SessionState::with_event_limit(event_limit))),
             wake_count: Arc::new(AtomicU64::new(0)),
             wake_handler: Arc::new(Mutex::new(None)),
+            wake_dispatch: Arc::new(Mutex::new(())),
         }
+    }
+
+    fn dispatch_wake(&self) -> BindingResult<()> {
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        self.dispatch_wake_locked()
+    }
+
+    fn dispatch_wake_locked(&self) -> BindingResult<()> {
+        let wake_handler = {
+            let handler = self
+                .wake_handler
+                .lock()
+                .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
+            handler.as_ref().cloned()
+        };
+        if let Some(wake_handler) = wake_handler {
+            let _ = wake_handler.call(Ok(()), ThreadsafeFunctionCallMode::NonBlocking);
+        }
+        Ok(())
     }
 
     fn dispose_handle(&self) -> BindingResult<()> {
@@ -181,6 +205,10 @@ impl NativeSession {
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         state.dispose()?;
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
         let mut wake_handler = self
             .wake_handler
             .lock()
@@ -235,13 +263,7 @@ impl NativeSession {
 
         if should_wake {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
-            let wake_handler = self
-                .wake_handler
-                .lock()
-                .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
-            if let Some(wake_handler) = wake_handler.as_ref() {
-                let _ = wake_handler.call(Ok(()), ThreadsafeFunctionCallMode::NonBlocking);
-            }
+            self.dispatch_wake()?;
         }
 
         Ok(CommitAck {
@@ -302,6 +324,10 @@ impl NativeSession {
             )
             .into());
         }
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| NapiError::from_reason("native session wake dispatch lock is poisoned"))?;
         let mut handler = self
             .wake_handler
             .lock()
@@ -310,6 +336,12 @@ impl NativeSession {
             abort_wake_handler(previous).map_err(NapiError::from)?;
         }
         *handler = wake_handler;
+        let should_rearm = !state.events.is_empty() && handler.is_some();
+        drop(handler);
+        drop(state);
+        if should_rearm {
+            self.dispatch_wake_locked().map_err(NapiError::from)?;
+        }
         Ok(())
     }
 }
