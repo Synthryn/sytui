@@ -30,10 +30,10 @@
   },
   "runtimeEvidence": {
     "node": {
-      "versions": ["22.x", "24.x"],
+      "versions": ["22.x"],
       "required": true,
       "workflow": ".github/workflows/ci.yml",
-      "job": "sytui"
+      "job": "check"
     }
   },
   "channels": {

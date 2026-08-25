@@ -11,22 +11,22 @@ validated as one unit.
 
 ## Package map
 
-| Package | Role |
-| --- | --- |
-| `sytui` | Public convenience facade and `sytui/ui` entry points |
-| `@sytui/spec` | Versioned framework-neutral semantic contracts |
-| `@sytui/core` | Headless semantic host, lifecycle, recovery, themes, and rendering helpers |
-| `@sytui/host-node` | Node terminal lifecycle, input parsing, capabilities, and output boundary |
-| `@sytui/jsx` | Native JSX runtime and semantic authoring model |
-| `@sytui/controllers` | Keyboard, pointer, focus, and interaction controllers |
-| `@sytui/primitives` | Lower-level responsive layout primitives |
-| `@sytui/ui` | Application-facing terminal components and widgets |
-| `@sytui/testing` | Deterministic headless testing and conformance helpers |
-| `@sytui/extension-sdk` | Versioned extension contract |
-| `@sytui/extension-host` | Supervised extension host for controlled integrations |
-| `@sytui/react` | Experimental React renderer adapter |
-| `@sytui/vue` | Experimental Vue renderer adapter |
-| `@sytui/solid` | Experimental Solid renderer adapter |
+| Package                 | Role                                                                       |
+| ----------------------- | -------------------------------------------------------------------------- |
+| `sytui`                 | Public convenience facade and `sytui/ui` entry points                      |
+| `@sytui/spec`           | Versioned framework-neutral semantic contracts                             |
+| `@sytui/core`           | Headless semantic host, lifecycle, recovery, themes, and rendering helpers |
+| `@sytui/host-node`      | Node terminal lifecycle, input parsing, capabilities, and output boundary  |
+| `@sytui/jsx`            | Native JSX runtime and semantic authoring model                            |
+| `@sytui/controllers`    | Keyboard, pointer, focus, and interaction controllers                      |
+| `@sytui/primitives`     | Lower-level responsive layout primitives                                   |
+| `@sytui/ui`             | Application-facing terminal components and widgets                         |
+| `@sytui/testing`        | Deterministic headless testing and conformance helpers                     |
+| `@sytui/extension-sdk`  | Versioned extension contract                                               |
+| `@sytui/extension-host` | Supervised extension host for controlled integrations                      |
+| `@sytui/react`          | Experimental React renderer adapter                                        |
+| `@sytui/vue`            | Experimental Vue renderer adapter                                          |
+| `@sytui/solid`          | Experimental Solid renderer adapter                                        |
 
 The `sytui` facade is the preferred application entry point. Applications
 should not depend on private renderer or terminal-host internals unless they
@@ -80,12 +80,6 @@ The examples are independent consumers and verification targets rather than
 additional runtime packages:
 
 - `examples/sytui-showcase` presents the public component catalogue.
-- `examples/sytui-second-consumer` exercises public terminal UI APIs from a
-  separate consumer.
-- `examples/sytui-third-party` exercises the public testing adapter without
-  private imports.
-- `examples/sytui-independent-conformance` contains a standalone conformance
-  oracle and shell demo.
 - `examples/sytui-agent-console` covers a packed consumer for agent-console
   terminal surfaces.
 - `examples/sytui-pty-smoke` runs the public facade through a real POSIX PTY.
@@ -98,18 +92,18 @@ surface. The package-local `build`, `test`, `lint`, `format:check`, and
 
 The root scripts are intentionally small:
 
-| Command | Purpose |
-| --- | --- |
-| `npm run build` | Build workspace packages in dependency order |
-| `npm run test` | Run root and workspace tests |
-| `npm run typecheck` | Typecheck the strict workspace project |
-| `npm run lint` | Run type-aware Oxlint with warnings denied |
-| `npm run format` | Format tracked source and configuration |
-| `npm run format:check` | Verify formatting without changing files |
-| `npm run check` | Run the complete build, static, test, and package gate |
-| `npm run clean` | Remove generated build output |
-| `npm run pack` | Run package/export checks |
-| `npm run bench` | Run the retained representative harness, when present |
+| Command                | Purpose                                                |
+| ---------------------- | ------------------------------------------------------ |
+| `npm run build`        | Build workspace packages in dependency order           |
+| `npm run test`         | Run root and workspace tests                           |
+| `npm run typecheck`    | Typecheck the strict workspace project                 |
+| `npm run lint`         | Run type-aware Oxlint with warnings denied             |
+| `npm run format`       | Format tracked source and configuration                |
+| `npm run format:check` | Verify formatting without changing files               |
+| `npm run check`        | Run the complete build, static, test, and package gate |
+| `npm run clean`        | Remove generated build output                          |
+| `npm run pack`         | Run package/export checks                              |
+| `npm run bench`        | Run the retained representative harness, when present  |
 
 Keep tests deterministic: do not require credentials, network access, a real
 clock, or a user repository. PTY checks are explicit integration checks and

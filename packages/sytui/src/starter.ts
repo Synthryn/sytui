@@ -402,6 +402,8 @@ function projectReadme(packageName: string): string {
 This is a SyTUI starter application. It uses the documented
 \`sytui\` facade and replaceable \`sytui/ui\` components; it does not own a
 terminal renderer or a second lifecycle.
+This is private incubation software; check the support matrix before relying
+on a terminal route or publishing the generated application.
 
 ## Run from a SyTUI checkout
 

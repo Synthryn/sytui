@@ -1,5 +1,5 @@
-sypi combines code inherited from upstream Pi (pi-coding-agent) with this
-project's own additions. The two are covered separately below.
+SyTUI contains code inherited from upstream Pi (pi-coding-agent) and SyTUI's
+own additions. The two are covered separately below.
 
 ================================================================================
 Upstream — Pi (pi-coding-agent) — MIT License
@@ -28,12 +28,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Copyright (c) 2026 Synthryn (modifications to, and integration of, the above
-software within sypi). This line does not narrow or replace the MIT grant
+software within SyTUI). This line does not narrow or replace the MIT grant
 above; it records Synthryn's copyright interest in the modified/combined work
-sypi distributes.
+SyTUI distributes.
 
 ================================================================================
-sypi's own additions (everything beyond the inherited Pi code above)
+SyTUI's own additions (everything beyond the inherited Pi code above)
 ================================================================================
 
 License: MIT.

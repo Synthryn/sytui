@@ -652,7 +652,7 @@ describe("agent console consumer", () => {
   });
 });
 
-function requireValue<Value>(value: Value | undefined, message: string): Value {
+function requireValue<Value>(value: Value | null | undefined, message: string): Value {
   return (
     value ??
     (() => {

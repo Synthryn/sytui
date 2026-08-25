@@ -115,11 +115,5 @@
       }
     }
   ],
-  "ignorePatterns": [
-    "node_modules",
-    "dist",
-    ".git",
-    "**/results/**",
-    "**/coverage/**"
-  ]
+  "ignorePatterns": ["node_modules", "dist", ".git", "**/results/**", "**/coverage/**"]
 }

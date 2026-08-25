@@ -1,5 +1,5 @@
-SyTUI combines code inherited from upstream Pi (pi-coding-agent) with this
-project's own additions. The two are covered separately below.
+SyTUI contains code inherited from upstream Pi (pi-coding-agent) and SyTUI's
+own additions. The two are covered separately below.
 
 ================================================================================
 Upstream — Pi (pi-coding-agent) — MIT License
