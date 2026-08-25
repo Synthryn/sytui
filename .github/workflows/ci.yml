@@ -27,3 +27,16 @@ jobs:
         run: npm ci
       - name: Run checks
         run: npm run check
+
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.85.0
+        with:
+          components: rustfmt, clippy
+      - name: Run Rust checks
+        run: npm run check:rust
