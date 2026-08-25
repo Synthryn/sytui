@@ -10,6 +10,7 @@ extern crate alloc;
 
 mod bounds;
 mod error;
+mod mutation;
 mod revision;
 mod value;
 
@@ -18,7 +19,13 @@ pub use bounds::{
     MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_RECORDS, MAX_TEXT_BYTES,
 };
 pub use error::{
-    LimitError, LimitKind, ProtocolError, ProtocolResult, RevisionError, ValueError, ValueKind,
+    CodecError, LimitError, LimitKind, ProtocolError, ProtocolResult, RevisionError, ValueError,
+    ValueKind,
+};
+pub use mutation::{
+    MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND, MUTATION_TAG_CALLBACK_TOKEN,
+    MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT, MUTATION_TAG_CREATE_TEXT,
+    MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_SET_TEXT, Mutation, MutationBatch,
 };
 pub use revision::{
     CURRENT_PROTOCOL_REVISION, CURRENT_SPEC_REVISION, ProtocolRevision, Revision, SpecRevision,

@@ -60,6 +60,50 @@ impl fmt::Display for ValueKind {
     }
 }
 
+/// A malformed mutation batch representation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodecError {
+    InvalidMagic,
+    Truncated { offset: usize, needed: usize, remaining: usize },
+    UnknownOperation { tag: u8 },
+    TrailingBytes { offset: usize, remaining: usize },
+    EmptyBatch,
+    CommitMissing,
+    CommitNotLast { index: usize },
+    MultipleCommits { index: usize },
+    LengthOverflow,
+}
+
+impl fmt::Display for CodecError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidMagic => formatter.write_str("mutation batch magic is invalid"),
+            Self::Truncated { offset, needed, remaining } => write!(
+                formatter,
+                "mutation batch is truncated at {offset}: need {needed} bytes, have {remaining}"
+            ),
+            Self::UnknownOperation { tag } => {
+                write!(formatter, "mutation operation tag {tag} is unknown")
+            }
+            Self::TrailingBytes { offset, remaining } => write!(
+                formatter,
+                "mutation batch has {remaining} trailing bytes at offset {offset}"
+            ),
+            Self::EmptyBatch => formatter.write_str("mutation batch must contain an operation"),
+            Self::CommitMissing => formatter.write_str("mutation batch must end with a commit"),
+            Self::CommitNotLast { index } => {
+                write!(formatter, "commit operation at index {index} is not last")
+            }
+            Self::MultipleCommits { index } => {
+                write!(formatter, "mutation batch has a second commit at index {index}")
+            }
+            Self::LengthOverflow => formatter.write_str("mutation batch length overflows usize"),
+        }
+    }
+}
+
+impl core::error::Error for CodecError {}
+
 /// An input exceeded one of the protocol's explicit bounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LimitError {
@@ -134,6 +178,7 @@ pub enum ProtocolError {
     Limit(LimitError),
     Value(ValueError),
     Revision(RevisionError),
+    Codec(CodecError),
 }
 
 impl fmt::Display for ProtocolError {
@@ -142,6 +187,7 @@ impl fmt::Display for ProtocolError {
             Self::Limit(error) => error.fmt(formatter),
             Self::Value(error) => error.fmt(formatter),
             Self::Revision(error) => error.fmt(formatter),
+            Self::Codec(error) => error.fmt(formatter),
         }
     }
 }
@@ -163,6 +209,12 @@ impl From<ValueError> for ProtocolError {
 impl From<RevisionError> for ProtocolError {
     fn from(error: RevisionError) -> Self {
         Self::Revision(error)
+    }
+}
+
+impl From<CodecError> for ProtocolError {
+    fn from(error: CodecError) -> Self {
+        Self::Codec(error)
     }
 }
 
