@@ -1,0 +1,69 @@
+//! Bounded values shared by the private SyTUI native boundary.
+//!
+//! This crate deliberately contains no codec, runtime, framework, or binding
+//! dependency. The types here validate values before a later codec allocates
+//! or crosses the native boundary.
+
+#![no_std]
+
+extern crate alloc;
+
+mod bounds;
+mod error;
+mod revision;
+mod value;
+
+pub use bounds::{
+    BoundedBytes, BoundedText, Limits, MAX_BATCH_BYTES, MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES,
+    MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_RECORDS, MAX_TEXT_BYTES,
+};
+pub use error::{
+    LimitError, LimitKind, ProtocolError, ProtocolResult, RevisionError, ValueError, ValueKind,
+};
+pub use revision::{
+    CURRENT_PROTOCOL_REVISION, CURRENT_SPEC_REVISION, ProtocolRevision, Revision, SpecRevision,
+};
+pub use value::{
+    CallbackToken, EventSequence, HostHandle, NodeGeneration, NodeId, SessionId, TransactionId,
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_limits_are_nonzero_and_consistent() {
+        let limits = Limits::default();
+
+        assert!(limits.max_batch_bytes() > limits.max_event_bytes());
+        assert!(limits.max_batch_bytes() > limits.max_diagnostic_bytes());
+        assert!(limits.max_records() > u32::from(limits.max_pending_commits()));
+        assert!(limits.max_nesting_depth() > 0);
+        assert!(limits.max_text_bytes() > 0);
+        assert!(limits.validate().is_ok());
+    }
+
+    #[test]
+    fn revision_compatibility_is_minor_forward_only() {
+        let supported = Revision::new(0, 2);
+        assert!(supported.is_compatible_with(Revision::new(0, 1)));
+        assert!(supported.is_compatible_with(supported));
+        assert!(!supported.is_compatible_with(Revision::new(0, 3)));
+        assert!(!supported.is_compatible_with(Revision::new(1, 0)));
+    }
+
+    #[test]
+    fn identifiers_reject_zero_and_preserve_values() {
+        assert_eq!(SessionId::new(0), Err(ValueError::Zero { kind: ValueKind::SessionId }));
+
+        let id = SessionId::new(42).expect("non-zero identifier");
+        assert_eq!(id.get(), 42);
+    }
+
+    #[test]
+    fn bounded_values_reject_excess_bytes_before_allocation() {
+        let error = BoundedBytes::try_from_slice(&[1, 2, 3], 2).expect_err("limit must apply");
+
+        assert_eq!(error, LimitError::Exceeded { kind: LimitKind::Bytes, actual: 3, maximum: 2 });
+    }
+}
