@@ -32,6 +32,8 @@
     "runtime:smoke": "npm run runtime:smoke:node",
     "runtime:smoke:node": "node test/runtime-smoke.mjs",
     "runtime:smoke:bun": "bun test/runtime-smoke.mjs",
+    "runtime:smoke:slice:node": "node test/native-slice-smoke.mjs",
+    "runtime:smoke:slice:bun": "bun test/native-slice-smoke.mjs",
     "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
