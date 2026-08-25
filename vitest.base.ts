@@ -1,0 +1,80 @@
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
+export const SYTUI_VITEST_MAX_WORKERS_ENV = "SYTUI_VITEST_MAX_WORKERS";
+export const SYTUI_VITEST_MAX_WORKERS = 8;
+
+function configuredWorkerBudget(): number {
+  const raw = process.env[SYTUI_VITEST_MAX_WORKERS_ENV];
+  if (raw === undefined) return 1;
+  if (!/^[1-9]\d*$/u.test(raw)) {
+    throw new Error(`vitest: ${SYTUI_VITEST_MAX_WORKERS_ENV} must be a positive integer`);
+  }
+  const requested = Number(raw);
+  if (!Number.isSafeInteger(requested)) {
+    throw new Error(`vitest: ${SYTUI_VITEST_MAX_WORKERS_ENV} is too large`);
+  }
+  return Math.min(requested, SYTUI_VITEST_MAX_WORKERS);
+}
+
+export function sytuiVitestTestDefaults(
+  include = ["test/**/*.test.ts", "test/**/*.test.tsx"],
+): { include: string[]; maxWorkers: number } {
+  return {
+    include,
+    maxWorkers: configuredWorkerBudget(),
+  };
+}
+
+const packagePaths = {
+  facade: fileURLToPath(new URL("./packages/sytui/src/index.ts", import.meta.url)),
+  facadeUi: fileURLToPath(new URL("./packages/sytui/src/ui.ts", import.meta.url)),
+  spec: fileURLToPath(new URL("./packages/sytui-spec/src/index.ts", import.meta.url)),
+  core: fileURLToPath(new URL("./packages/sytui-core/src/index.ts", import.meta.url)),
+  controllers: fileURLToPath(new URL("./packages/sytui-controllers/src/index.ts", import.meta.url)),
+  jsx: fileURLToPath(new URL("./packages/sytui-jsx/src/index.ts", import.meta.url)),
+  primitives: fileURLToPath(new URL("./packages/sytui-primitives/src/index.ts", import.meta.url)),
+  ui: fileURLToPath(new URL("./packages/sytui-ui/src/index.ts", import.meta.url)),
+  vue: fileURLToPath(new URL("./packages/sytui-vue/src/index.ts", import.meta.url)),
+  react: fileURLToPath(new URL("./packages/sytui-react/src/index.ts", import.meta.url)),
+  solid: fileURLToPath(new URL("./packages/sytui-solid/src/index.ts", import.meta.url)),
+  hostNode: fileURLToPath(new URL("./packages/sytui-host-node/src/index.ts", import.meta.url)),
+  testing: fileURLToPath(new URL("./packages/sytui-testing/src/index.ts", import.meta.url)),
+  extensionSdk: fileURLToPath(
+    new URL("./packages/sytui-extension-sdk/src/index.ts", import.meta.url),
+  ),
+  extensionHost: fileURLToPath(
+    new URL("./packages/sytui-extension-host/src/index.ts", import.meta.url),
+  ),
+} as const;
+
+export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: string }> {
+  return [
+    { find: /^sytui$/u, replacement: packagePaths.facade },
+    { find: /^sytui\/ui$/u, replacement: packagePaths.facadeUi },
+    { find: /^@sytui\/spec$/u, replacement: packagePaths.spec },
+    { find: /^@sytui\/core$/u, replacement: packagePaths.core },
+    { find: /^@sytui\/controllers$/u, replacement: packagePaths.controllers },
+    { find: /^@sytui\/jsx$/u, replacement: packagePaths.jsx },
+    { find: /^@sytui\/primitives$/u, replacement: packagePaths.primitives },
+    { find: /^@sytui\/ui$/u, replacement: packagePaths.ui },
+    { find: /^@sytui\/vue$/u, replacement: packagePaths.vue },
+    { find: /^@sytui\/react$/u, replacement: packagePaths.react },
+    { find: /^@sytui\/solid$/u, replacement: packagePaths.solid },
+    { find: /^@sytui\/host-node$/u, replacement: packagePaths.hostNode },
+    { find: /^@sytui\/testing$/u, replacement: packagePaths.testing },
+    { find: /^@sytui\/extension-sdk$/u, replacement: packagePaths.extensionSdk },
+    { find: /^@sytui\/extension-host$/u, replacement: packagePaths.extensionHost },
+  ];
+}
+
+export default defineConfig({
+  test: {
+    environment: "node",
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
+  },
+  resolve: {
+    alias: workspaceSourceAliases(),
+  },
+});

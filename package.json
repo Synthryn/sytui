@@ -1,0 +1,31 @@
+{
+  "name": "sytui-workspace",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "workspaces": ["packages/*", "examples/*"],
+  "scripts": {
+    "build": "node scripts/build-packages.mjs",
+    "test": "vitest run --config vitest.config.ts && npm run test --workspaces --if-present",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint --type-aware --deny-warnings .",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "check": "npm run build && npm run typecheck && npm run lint && npm run format:check && npm run test && npm run pack",
+    "clean": "node scripts/clean.mjs",
+    "pack": "npm run pack:check --workspaces --if-present",
+    "bench": "npm run benchmark --workspace=@sytui/testing --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.1",
+    "oxfmt": "^0.59.0",
+    "oxlint": "^1.73.0",
+    "tsx": "^4.20.6",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.10"
+  },
+  "engines": {
+    "node": ">=22 <25"
+  }
+}

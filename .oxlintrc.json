@@ -1,0 +1,125 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "plugins": ["unicorn", "typescript", "oxc", "promise", "import", "node", "vitest"],
+  "rules": {
+    "vitest/valid-expect": ["error", { "maxArgs": 2 }],
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "no-unused-vars": "error",
+    "eqeqeq": "error",
+    "no-console": "error",
+    "typescript/consistent-type-imports": "error",
+    "promise/catch-or-return": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/consistent-return": "off",
+    "typescript/no-base-to-string": "error",
+    "typescript/no-duplicate-type-constituents": "error",
+    "typescript/no-misused-spread": "error",
+    "typescript/no-redundant-type-constituents": "error",
+    "typescript/no-unnecessary-boolean-literal-compare": "error",
+    "typescript/no-unnecessary-template-expression": "error",
+    "typescript/no-unnecessary-type-arguments": "error",
+    "typescript/no-unnecessary-type-assertion": "off",
+    "typescript/no-unnecessary-type-conversion": "error",
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/unbound-method": "error",
+    "no-shadow": "error",
+    "no-duplicate-imports": "error",
+    "import/no-duplicates": "error",
+    "import/no-self-import": "error",
+    "import/first": "error",
+    "import/default": "error",
+    "import/named": "error",
+    "import/namespace": "error",
+    "import/no-cycle": "off",
+    "unicorn/prefer-node-protocol": "error",
+    "unicorn/throw-new-error": "error",
+    "unicorn/prefer-date-now": "error",
+    "unicorn/no-useless-undefined": "off",
+    "unicorn/prefer-array-flat-map": "error",
+    "unicorn/prefer-array-some": "error",
+    "unicorn/no-instanceof-array": "error",
+    "promise/always-return": "error",
+    "promise/no-promise-in-callback": "error",
+    "promise/no-nesting": "error",
+    "promise/no-return-wrap": "error",
+    "typescript/ban-ts-comment": ["error", { "ts-expect-error": false }],
+    "typescript/prefer-ts-expect-error": "error",
+    "typescript/no-dynamic-delete": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/restrict-plus-operands": "error",
+    "typescript/restrict-template-expressions": "error",
+    "no-warning-comments": "error"
+  },
+  "overrides": [
+    {
+      "files": ["scripts/**"],
+      "rules": { "no-console": "off" }
+    },
+    {
+      "files": ["**/*.ts", "**/*.tsx"],
+      "rules": {
+        "typescript/ban-types": "error",
+        "typescript/no-empty-object-type": "error",
+        "typescript/require-await": "error",
+        "typescript/only-throw-error": "error",
+        "typescript/no-unsafe-assignment": "error",
+        "typescript/no-unsafe-member-access": "error",
+        "typescript/no-unsafe-call": "error",
+        "typescript/no-unsafe-return": "error",
+        "typescript/no-unsafe-argument": "error",
+        "typescript/no-unnecessary-type-assertion": "error"
+      }
+    },
+    {
+      "files": ["**/src/**/*.ts", "**/src/**/*.tsx"],
+      "rules": {
+        "max-lines": ["error", { "max": 800, "skipBlankLines": true, "skipComments": true }],
+        "max-lines-per-function": [
+          "error",
+          { "max": 120, "skipBlankLines": true, "skipComments": true }
+        ],
+        "complexity": ["error", { "max": 30 }]
+      }
+    },
+    {
+      "files": [
+        "**/test/**/*.ts",
+        "**/test/**/*.tsx",
+        "**/test/**/*.mjs",
+        "**/test/**/*.mts",
+        "**/test/**/*.js",
+        "**/test/**/*.jsx"
+      ],
+      "rules": {
+        "vitest/expect-expect": "error",
+        "vitest/no-standalone-expect": "error",
+        "max-lines": ["error", { "max": 2300, "skipBlankLines": true, "skipComments": true }]
+      }
+    },
+    {
+      "files": ["**/scripts/**/*.mjs", "**/scripts/**/*.ts"],
+      "rules": {
+        "max-lines": ["error", { "max": 1200, "skipBlankLines": true, "skipComments": true }],
+        "max-lines-per-function": [
+          "error",
+          { "max": 220, "skipBlankLines": true, "skipComments": true }
+        ],
+        "complexity": ["error", { "max": 110 }]
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "node_modules",
+    "dist",
+    ".git",
+    "**/results/**",
+    "**/coverage/**"
+  ]
+}

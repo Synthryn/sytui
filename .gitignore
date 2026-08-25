@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.cache/
+coverage/
+*.log
+*.tsbuildinfo
+*.tgz
+.DS_Store
+.env*
+benchmarks/**/results/

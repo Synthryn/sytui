@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.sytui.json",
+  "compilerOptions": {
+    "noEmit": true
+  }
+}
