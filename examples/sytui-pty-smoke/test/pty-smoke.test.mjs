@@ -42,9 +42,18 @@ const MOUSE_EXTENDED_TEARDOWN = "\u001b[?1006l";
 const BRACKETED_PASTE_SETUP = "\u001b[?2004h";
 const BRACKETED_PASTE_TEARDOWN = "\u001b[?2004l";
 
-const nodePty = await loadNodePty();
-const primitive = nodePty === null ? detectPtyPrimitive() : "node-pty";
-const skipReason = primitive === null ? unsupportedReason() : undefined;
+const supportedNodeRuntime = nodeRuntimeSupported();
+const nodePty = supportedNodeRuntime ? await loadNodePty() : null;
+const primitive = supportedNodeRuntime
+  ? nodePty === null
+    ? detectPtyPrimitive()
+    : "node-pty"
+  : null;
+const skipReason = supportedNodeRuntime
+  ? primitive === null
+    ? unsupportedReason()
+    : undefined
+  : `skipped: Node ${process.versions.node} is outside the supported 22-24 range`;
 
 void test("keeps the PTY consumer on the supported facade boundary", () => {
   const manifest = JSON.parse(readFileSync(PACKAGE_MANIFEST, "utf8"));
@@ -160,7 +169,15 @@ function readAmbientRoute() {
 async function loadNodePty() {
   if (!POSIX_PLATFORMS.has(process.platform)) return null;
   try {
-    return await import("node-pty");
+    const module = await import("node-pty");
+    const probe = module.spawn(process.execPath, ["-e", "process.exit(0)"], {
+      cols: 1,
+      env: { ...process.env, TERM: "xterm-256color" },
+      name: "xterm-256color",
+      rows: 1,
+    });
+    probe.kill();
+    return module;
   } catch {
     return null;
   }
@@ -184,6 +201,11 @@ function unsupportedReason() {
     return "skipped: real POSIX PTYs are unavailable on this platform";
   }
   return "skipped: neither node-pty, expect, nor script is installed for the POSIX PTY smoke";
+}
+
+function nodeRuntimeSupported() {
+  const major = Number.parseInt(process.versions.node.split(".")[0] ?? "0", 10);
+  return Number.isSafeInteger(major) && major >= 22 && major < 25;
 }
 
 function runWithNodePty(module, scenario) {

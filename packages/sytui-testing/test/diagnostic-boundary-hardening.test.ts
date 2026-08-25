@@ -26,7 +26,7 @@ const scenarioCase = canonicalValues.cases.find((entry) => entry.id === "scenari
 if (scenarioCase === undefined) throw new Error("canonical scenario fixture is missing");
 const scenario = requireSuccess(loadScenario(scenarioCase.value)).value;
 
-describe("P3-08 hostile diagnostic boundaries", () => {
+describe("hostile diagnostic boundaries", () => {
   it("redacts unknown text and keys, rejects malformed privacy modes, and resists pollution", () => {
     const polluted: Record<string, JsonValue> = {};
     Object.setPrototypeOf(polluted, null);

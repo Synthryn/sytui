@@ -15,6 +15,7 @@ import type {
   SytuiOutputStream,
   UIActionContext,
 } from "sytui";
+import type { AccessibilityNode } from "@sytui/spec";
 import manifestFile from "../sytui.manifest.json" with { type: "json" };
 
 const VIEWPORTS = Object.freeze([
@@ -280,7 +281,7 @@ class TestOutput extends EventEmitter implements SytuiOutputStream {
 
 function regionForRole(
   renderer: ReturnType<typeof testRender>,
-  role: string,
+  role: AccessibilityNode["role"],
   name: string,
 ): { readonly column: number; readonly row: number } {
   const node = renderer.screen.getByRole(role, { name });
@@ -292,7 +293,7 @@ function regionForRole(
   return { column: region.rect.column, row: region.rect.row };
 }
 
-function requireNodeId(value: string | undefined, label: string): string {
-  if (value === undefined) throw new Error(`missing node ID for ${label}`);
+function requireNodeId(value: string | null | undefined, label: string): string {
+  if (value === null || value === undefined) throw new Error(`missing node ID for ${label}`);
   return value;
 }

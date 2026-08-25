@@ -4,19 +4,18 @@ Owns the framework-neutral semantic host, immutable values, lifecycle, and
 recovery reference path. It may depend inward on `@sytui/spec`; it never owns a
 TTY, framework lifecycle, or terminal byte encoder.
 
-P0-04 provides the first host-owned semantic boundary: `SemanticHost` validates
-and canonicalizes a complete `SceneSnapshot`, checks session generation and
-base revision, and publishes an immutable committed revision only after every
-check succeeds. A rejected candidate returns a typed redacted error and leaves
-the previous state and invalidation epoch unchanged.
+`SemanticHost` validates and canonicalizes a complete `SceneSnapshot`, checks
+session generation and base revision, and publishes an immutable committed
+revision only after every check succeeds. A rejected candidate returns a typed
+redacted error and leaves the previous state and invalidation epoch unchanged.
 
-P0-06 adds the native-free `MemoryHost`, `MemoryTerminal`, and
-`FaultingWriter` reference path. `MemoryHost` keeps scene admission separate
-from output, tracks the writer-accepted baseline, stops at backpressure,
-enters `desynchronized` after uncertain partial progress, and repaints the
-complete committed scene during recovery. `FaultingWriter` can short-write at
-exact offsets, return deterministic backpressure, fail, or cancel, while the
-memory terminal records only accepted bytes. No state is called `presented`.
+`MemoryHost`, `MemoryTerminal`, and `FaultingWriter` provide a native-free
+reference path. `MemoryHost` keeps scene admission separate from output,
+tracks the writer-accepted baseline, stops at backpressure, enters
+`desynchronized` after uncertain partial progress, and repaints the complete
+committed scene during recovery. `FaultingWriter` can short-write at exact
+offsets, return deterministic backpressure, fail, or cancel, while the memory
+terminal records only accepted bytes.
 
 The headless path is deterministic and terminal-free. A consumer can create
 and open the reference host without a TTY:
@@ -43,8 +42,7 @@ adapter or a claim about physical paint.
 
 The package remains framework-neutral and terminal-free. Its retained host
 keeps focus, hit-map, lifecycle, and bounded scheduling state separate from
-framework callbacks, terminal sessions, and renderer behavior, which arrive in
-later PLAN phases behind this admission boundary.
+framework callbacks, terminal sessions, and renderer behavior.
 
 `AccessibilityBridge` is an optional, versioned semantic projection. It validates
 fresh actions and resync messages without owning input, rendering, scheduling,

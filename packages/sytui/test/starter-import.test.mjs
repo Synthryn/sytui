@@ -200,14 +200,14 @@ if (args.includes("pack")) {
     const packRecords = records.filter((record) => record.args.includes("pack"));
     assert.equal(packRecords.length, localRuntimePackages.length);
     assert.deepEqual(
-      packRecords.map((record) => record.cwd).toSorted(),
+      packRecords.map((record) => record.cwd).toSorted((left, right) => left.localeCompare(right)),
       (
         await Promise.all(
           localRuntimePackages.map((packageDirectory) =>
             realpath(join(checkout, "packages", packageDirectory)),
           ),
         )
-      ).toSorted(),
+      ).toSorted((left, right) => left.localeCompare(right)),
     );
     assert.equal(
       packRecords.some((record) => record.args.includes("--prefix")),

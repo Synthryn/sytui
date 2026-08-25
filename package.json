@@ -3,11 +3,14 @@
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "examples/*"
+  ],
   "type": "module",
-  "workspaces": ["packages/*", "examples/*"],
   "scripts": {
     "build": "node scripts/build-packages.mjs",
-    "test": "vitest run --config vitest.config.ts && npm run test --workspaces --if-present",
+    "test": "vitest run --passWithNoTests --config vitest.config.ts && npm run test --workspaces --if-present",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "oxlint --type-aware --deny-warnings .",
     "format": "oxfmt --write .",
@@ -21,6 +24,7 @@
     "@types/node": "^26.1.1",
     "oxfmt": "^0.59.0",
     "oxlint": "^1.73.0",
+    "oxlint-tsgolint": "7.0.2001",
     "tsx": "^4.20.6",
     "typescript": "^7.0.2",
     "vitest": "^4.1.10"

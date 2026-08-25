@@ -17,9 +17,10 @@ function configuredWorkerBudget(): number {
   return Math.min(requested, SYTUI_VITEST_MAX_WORKERS);
 }
 
-export function sytuiVitestTestDefaults(
-  include = ["test/**/*.test.ts", "test/**/*.test.tsx"],
-): { include: string[]; maxWorkers: number } {
+export function sytuiVitestTestDefaults(include = ["test/**/*.test.ts", "test/**/*.test.tsx"]): {
+  include: string[];
+  maxWorkers: number;
+} {
   return {
     include,
     maxWorkers: configuredWorkerBudget(),

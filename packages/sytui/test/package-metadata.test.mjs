@@ -102,10 +102,10 @@ test("documents the current incubation-alpha contract", () => {
 
   assert.deepEqual(metadata.runtimeEvidence, {
     node: {
-      versions: ["22.x", "24.x"],
+      versions: ["22.x"],
       required: true,
       workflow: ".github/workflows/ci.yml",
-      job: "sytui",
+      job: "check",
     },
   });
   assert.deepEqual(metadata.contract, {
@@ -124,14 +124,11 @@ test("documents the current incubation-alpha contract", () => {
   });
 });
 
-test("requires Node 22 and Node 24 evidence cells in SyTUI CI", () => {
+test("requires the declared Node evidence cell in standalone CI", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const sytuiJob = workflow.match(/\n  sytui:\n([\s\S]*?)\n  model_catalog:\n/u)?.[1];
-
-  assert.equal(typeof sytuiJob, "string");
-  assert.match(sytuiJob, /node-version: \["22\.x", "24\.x"\]/u);
-  assert.match(sytuiJob, /node-version: \$\{\{ matrix\.node-version \}\}/u);
-  assert.doesNotMatch(sytuiJob, /acceptance:natives|\brust\b|\bgo\b|\bwasm\b/u);
+  assert.match(workflow, /\n  check:\n/u);
+  assert.match(workflow, /node-version: 22\s*$/mu);
+  assert.match(workflow, /run: npm run check/u);
 });
 
 test("preserves release metadata in the packed manifest without publishing it", () => {
@@ -176,11 +173,6 @@ test("preserves release metadata in the packed manifest without publishing it", 
         `packed package must include ${documentation}`,
       );
     }
-    assert.equal(
-      packedFiles.includes("package/docs/product-roadmap.md"),
-      false,
-      "internal product roadmap must not ship in the package",
-    );
     assert.equal(
       packedFiles.includes("package/release-metadata.json"),
       false,

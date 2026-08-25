@@ -42,9 +42,8 @@ are semver-stable or ready for an unpinned public install.
 
 ## Runtime baseline
 
-- **Node:** Node 22 and Node 24 LTS are the required validation baselines. The
-  release metadata declares both evidence cells, and the SyTUI CI job runs the
-  same gate on each. Other versions may work, but are unsupported until
+- **Node:** Node 22 is the required validation baseline and is exercised by the
+  standalone CI check. Other versions may work, but are unsupported until
   separately tested.
 - **Package policy:** every SyTUI manifest enforces `engines.node` as
   `>=22 <25`.
@@ -165,13 +164,8 @@ packages are ready to publish.
   change.
 
 The release checks must verify that the package set remains private, all
-internal pins are exact, the Node engine range remains `>=22 <25`, and both
-Node 22 and Node 24 evidence cells are declared before considering promotion.
-
-Run `npm run sytui:release:evidence` for the repository-only release
-diagnostic. It writes a fail-closed receipt and exits non-zero while physical
-route or dedicated timing evidence is absent; a blocked diagnostic is
-expected for this private checkout and must not be reclassified as support.
+internal pins are exact, and the Node engine range remains `>=22 <25` before
+considering promotion.
 
 ## Build, install, and run
 

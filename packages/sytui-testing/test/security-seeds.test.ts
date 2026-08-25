@@ -219,7 +219,7 @@ function expectContractFailure(
   expect(codes).toContain(result.error.code);
 }
 
-describe("SyTUI P4-03 adversarial security corpus", () => {
+describe("SyTUI adversarial security corpus", () => {
   it("keeps every required threat class and a closed deterministic seed shape", () => {
     expect(corpus.schemaVersion).toBe(1);
     expect(corpus.contractRevision).toBe("0.1");

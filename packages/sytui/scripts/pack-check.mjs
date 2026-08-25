@@ -13,10 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  assertPackedExportTargets,
-  publicExportSubpaths,
-} from "./pack-smoke-support.mjs";
+import { assertPackedExportTargets, publicExportSubpaths } from "./pack-smoke-support.mjs";
 import {
   addPackedExternalPackage,
   assertInstalledRuntimeGraph,
