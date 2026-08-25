@@ -114,10 +114,10 @@ mod tests {
         assert_eq!(error.to_string(), "invalid mutation");
 
         let result: EngineResult<()> = Err(error);
-        assert_eq!(
-            result.expect_err("the fixture intentionally returns an error").kind(),
-            EngineErrorKind::InvalidInput
-        );
+        match result {
+            Err(error) => assert_eq!(error.kind(), EngineErrorKind::InvalidInput),
+            Ok(()) => panic!("the fixture intentionally returns an error"),
+        }
     }
 
     #[test]

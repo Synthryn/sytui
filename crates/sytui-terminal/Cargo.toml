@@ -11,5 +11,8 @@ description = "Terminal lifecycle and injected IO primitives for SyTUI"
 default = []
 fake-io = []
 
+[dependencies]
+vte = { version = "0.15.0", default-features = false }
+
 [lints]
 workspace = true
