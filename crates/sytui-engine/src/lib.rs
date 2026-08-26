@@ -4,6 +4,7 @@ mod compositor;
 mod error;
 mod focus;
 mod frame_diff;
+mod frame_pipeline;
 mod handles;
 mod hit_test;
 mod invalidation;
@@ -30,6 +31,7 @@ pub use frame_diff::{
     DiffOperation, FrameDiff, FrameDiffError, MAX_FRAME_DIFF_OPERATIONS, SpanPatch,
     SpanReplacement, diff_frames,
 };
+pub use frame_pipeline::{CommittedFrame, FramePipelineError, FramePipelineOptions};
 pub use handles::HandleArena;
 pub use hit_test::{
     HitRect, HitRegion, HitTestIndex, HitTestResult, InteractionRect, MAX_HIT_REGIONS,

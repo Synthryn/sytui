@@ -566,7 +566,7 @@ pub(crate) fn render(
     Ok(AnsiFrame { ansi, columns, rows })
 }
 
-fn collect_text_lines(
+pub(crate) fn collect_text_lines(
     state: &EngineState,
     node: &crate::node::RetainedNode,
     lines: &mut Vec<String>,

@@ -9,11 +9,12 @@ use crate::layout_mapping::LayoutMapper;
 use crate::node::RetainedNode;
 use crate::render;
 use crate::{
-    AnsiFrame, DirtyFlags, DirtyState, EngineError, EngineResult, HandleArena, HitRegion,
-    HitTestIndex, HitTestResult, IntrinsicMeasurementCache, IntrinsicMeasurementLimits,
-    IntrinsicMeasurementStats, InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache,
-    LayoutError, LayoutLimits, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats,
-    MAX_HIT_REGIONS, NodeKind, NodeSnapshot,
+    AnsiFrame, CommittedFrame, DirtyFlags, DirtyState, EngineError, EngineResult,
+    FramePipelineError, FramePipelineOptions, HandleArena, HitRegion, HitTestIndex, HitTestResult,
+    IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
+    InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLimits,
+    LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS, NodeKind,
+    NodeSnapshot, ScreenBuffer,
 };
 
 /// Opaque retained engine state.
@@ -250,6 +251,26 @@ impl Engine {
         render::render(&self.state, columns, profile)
     }
 
+    /// Assemble one coherent cell, diff and ANSI outcome for the current revision.
+    pub fn commit_frame(&mut self, columns: u16) -> Result<CommittedFrame, FramePipelineError> {
+        self.commit_frame_with_options(FramePipelineOptions::new(columns))
+    }
+
+    /// Assemble a frame using explicit Unicode, capability and output options.
+    pub fn commit_frame_with_options(
+        &mut self,
+        options: FramePipelineOptions,
+    ) -> Result<CommittedFrame, FramePipelineError> {
+        let frame = crate::frame_pipeline::build_frame(
+            &self.state,
+            self.state.last_screen.as_ref(),
+            self.state.revision,
+            &options,
+        )?;
+        self.state.last_screen = Some(frame.screen().clone());
+        Ok(frame)
+    }
+
     /// Atomically replaces the retained pointer hit map.
     pub fn replace_hit_regions(&mut self, regions: &[HitRegion]) -> EngineResult<bool> {
         self.state.replace_hit_regions(regions)
@@ -304,6 +325,7 @@ pub(crate) struct EngineState {
     intrinsic_measurements: IntrinsicMeasurementCache,
     layout_cache: LayoutCache,
     layout_revision: InvalidationRevision,
+    last_screen: Option<ScreenBuffer>,
     last_transaction: Option<sytui_protocol::TransactionId>,
     revision: InvalidationRevision,
 }
@@ -329,6 +351,7 @@ impl EngineState {
             intrinsic_measurements: IntrinsicMeasurementCache::unvalidated(measurement_limits),
             layout_cache: LayoutCache::new(),
             layout_revision: 0,
+            last_screen: None,
             last_transaction: None,
             revision: 0,
         }
