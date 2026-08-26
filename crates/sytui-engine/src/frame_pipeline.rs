@@ -2,10 +2,13 @@
 
 use std::fmt;
 
+use sytui_protocol::PropertyValue;
+
 use crate::{
     AnsiEncodeError, AnsiEncodeOptions, AnsiFrame, CompositeFrame, CompositorError, EngineError,
-    EngineState, FrameDiff, FrameDiffError, PaintSurface, ScreenBuffer, TextLayoutOptions, TextRun,
-    TextRunBuffer, TextRunError, TextStyle, UnicodeProfile, VisualLayer, compose, diff_frames,
+    EngineState, FrameDiff, FrameDiffError, NodeKind, PaintSurface, ScreenBuffer,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextStyle, UnicodeProfile,
+    VisualLayer, compose, diff_frames,
 };
 
 /// Inputs selected for one coherent retained frame build.
@@ -160,30 +163,50 @@ pub(crate) fn build_composite(
             "frame columns must be greater than zero",
         )));
     }
-    let mut lines = Vec::new();
+    let mut runs = Vec::new();
     for root in &state.roots {
         let node = state
             .nodes
             .get(root)
             .ok_or_else(|| EngineError::internal("retained root disappeared during frame build"))?;
-        crate::render::collect_text_lines(
-            state,
-            node,
-            &mut lines,
-            options.columns,
-            options.profile,
-        )?;
+        collect_text_runs(state, node, &mut runs)?;
     }
-    if lines.is_empty() {
-        lines.push(String::new());
+    if runs.is_empty() {
+        runs.push(TextRun::new(String::new(), TextStyle::default())?);
     }
-    let source = lines.join("\n");
-    let run = TextRun::new(source, TextStyle::default())?;
-    let buffer = TextRunBuffer::new(&[run], options.profile)?;
+    let buffer = TextRunBuffer::new(&runs, options.profile)?;
     let text = buffer.layout(usize::from(options.columns), TextLayoutOptions::default())?;
     let composite =
         compose(text.columns(), text.rows(), &[PaintSurface::new(text, VisualLayer::Content, 0)])?;
     Ok(composite)
+}
+
+fn collect_text_runs(
+    state: &EngineState,
+    node: &crate::node::RetainedNode,
+    runs: &mut Vec<TextRun>,
+) -> Result<(), FramePipelineError> {
+    let text = match node.kind {
+        NodeKind::Text => Some(node.text.as_deref().unwrap_or_default()),
+        NodeKind::Root => node.text.as_deref(),
+        NodeKind::View => node.properties.get("text").and_then(|value| match value {
+            PropertyValue::Text(value) => Some(value.as_str()),
+            _ => None,
+        }),
+    };
+    if let Some(text) = text {
+        if !runs.is_empty() {
+            runs.push(TextRun::new("\n", TextStyle::default())?);
+        }
+        runs.push(TextRun::new(text, crate::render::compact_style_for_node(node))?);
+    }
+    for child in &node.children {
+        let child = state.nodes.get(child).ok_or_else(|| {
+            EngineError::internal("retained child disappeared during frame build")
+        })?;
+        collect_text_runs(state, child, runs)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn finish_frame(

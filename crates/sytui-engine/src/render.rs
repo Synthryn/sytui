@@ -1,5 +1,7 @@
 use std::{collections::BTreeMap, fmt, fmt::Write};
 
+use sytui_protocol::PropertyValue;
+
 use crate::{
     DiffOperation, EngineError, EngineErrorKind, EngineResult, EngineState, FrameDiff, NodeKind,
     SpanPatch, TextStyle, UnicodeClusterKind, UnicodeProfile,
@@ -105,7 +107,11 @@ impl AnsiStyleTable {
     /// Return a style mapping, falling back to [`AnsiStyle::plain`].
     #[must_use]
     pub fn get(&self, style: TextStyle) -> AnsiStyle {
-        self.styles.get(&style.id()).copied().unwrap_or_default()
+        self.styles
+            .get(&style.id())
+            .copied()
+            .or_else(|| compact_style(style.id()))
+            .unwrap_or_default()
     }
 
     /// Return the number of mappings retained by the table.
@@ -118,6 +124,103 @@ impl AnsiStyleTable {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.styles.is_empty()
+    }
+}
+
+/// Marker used for compact styles lowered directly from retained host values.
+///
+/// Host style tables remain the preferred public engine API. The marker keeps
+/// the retained native path self-contained when a host sends ordinary named
+/// paint values without separately constructing an ANSI style table.
+pub(crate) const COMPACT_STYLE_MARKER: u64 = 1_u64 << 63;
+
+/// Encode the bounded paint/emphasis values retained on one host node.
+pub(crate) fn compact_style_for_node(node: &crate::node::RetainedNode) -> TextStyle {
+    let mut id = COMPACT_STYLE_MARKER;
+    let emphasis = node.styles.get("emphasis").and_then(property_text);
+    if let Some(emphasis) = emphasis {
+        for value in emphasis.split_ascii_whitespace() {
+            match value {
+                "bold" => id |= 1,
+                "dim" => id |= 1 << 1,
+                "italic" => id |= 1 << 2,
+                "underline" => id |= 1 << 3,
+                "reverse" | "inverse" => id |= 1 << 4,
+                _ => {}
+            }
+        }
+    }
+    let foreground = node
+        .styles
+        .get("foreground")
+        .and_then(property_text)
+        .and_then(compact_color_code)
+        .unwrap_or(0);
+    let background = node
+        .styles
+        .get("background")
+        .and_then(property_text)
+        .and_then(compact_color_code)
+        .unwrap_or(0);
+    id |= u64::from(foreground) << 8;
+    id |= u64::from(background) << 16;
+    if id == COMPACT_STYLE_MARKER { TextStyle::default() } else { TextStyle::new(id) }
+}
+
+fn property_text(value: &PropertyValue) -> Option<&str> {
+    match value {
+        PropertyValue::Text(value) => Some(value.as_str()),
+        _ => None,
+    }
+}
+
+fn compact_color_code(value: &str) -> Option<u8> {
+    let normalized = value.to_ascii_lowercase();
+    let code = match normalized.as_str() {
+        "default" | "inherit" => 0,
+        "black" => 1,
+        "red" => 2,
+        "green" => 3,
+        "yellow" => 4,
+        "blue" => 5,
+        "magenta" | "purple" => 6,
+        "cyan" => 7,
+        "white" => 8,
+        "bright-black" | "gray" | "grey" => 9,
+        "bright-red" => 10,
+        "bright-green" => 11,
+        "bright-yellow" => 12,
+        "bright-blue" => 13,
+        "bright-magenta" => 14,
+        "bright-cyan" => 15,
+        "bright-white" => 16,
+        _ => return None,
+    };
+    Some(code)
+}
+
+fn compact_style(id: u64) -> Option<AnsiStyle> {
+    if id & COMPACT_STYLE_MARKER == 0 {
+        return None;
+    }
+    let foreground = u8::try_from((id >> 8) & 0xff).ok().and_then(compact_color);
+    let background = u8::try_from((id >> 16) & 0xff).ok().and_then(compact_color);
+    Some(AnsiStyle {
+        bold: id & 1 != 0,
+        dim: id & (1 << 1) != 0,
+        italic: id & (1 << 2) != 0,
+        underline: id & (1 << 3) != 0,
+        reverse: id & (1 << 4) != 0,
+        foreground: foreground.unwrap_or(AnsiColor::Default),
+        background: background.unwrap_or(AnsiColor::Default),
+    })
+}
+
+fn compact_color(code: u8) -> Option<AnsiColor> {
+    match code {
+        0 => Some(AnsiColor::Default),
+        1..=16 => Some(AnsiColor::Ansi16(code - 1)),
+        _ => None,
     }
 }
 
@@ -585,7 +688,7 @@ pub(crate) fn collect_text_lines(
     columns: u16,
     profile: UnicodeProfile,
 ) -> EngineResult<()> {
-    if node.kind == NodeKind::Text {
+    if node.kind == NodeKind::Text || (node.kind == NodeKind::Root && node.text.is_some()) {
         let text = node.text.as_deref().unwrap_or_default();
         let wrapped = crate::line_layout::wrap_text(text, usize::from(columns), profile)
             .map_err(|error| EngineError::invalid_input(error.to_string()))?;

@@ -6,7 +6,7 @@
 use sytui_engine::{AnsiEncodeOptions, Engine, FramePipelineOptions};
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, SessionId, TransactionId,
+    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
 };
 
 fn handle(node: u64) -> HostHandle {
@@ -111,4 +111,39 @@ fn failed_output_build_does_not_replace_the_last_committed_screen() {
     assert!(!recovered.is_noop());
     assert_eq!(first.screen().text_at(0, 0), Some("r"));
     assert_eq!(recovered.screen().text_at(0, 0), Some("c"));
+}
+
+#[test]
+fn root_text_and_named_emphasis_are_rendered_by_the_native_pipeline() {
+    let root = handle(1);
+    let emphasis = text("bold");
+    let mut engine = Engine::new();
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::SetText { handle: root, text: text("styled") },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("emphasis"),
+                value: PropertyValue::Text(emphasis),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    engine.apply_batch(&batch).expect("batch applies");
+
+    let options = FramePipelineOptions {
+        columns: 12,
+        profile: sytui_engine::default_unicode_profile(),
+        ansi: AnsiEncodeOptions {
+            capabilities: sytui_engine::AnsiCapabilities::monochrome(),
+            ..AnsiEncodeOptions::default()
+        },
+    };
+    let frame = engine.commit_frame_with_options(options).expect("frame");
+    assert_eq!(frame.screen().text_at(0, 0), Some("s"));
+    assert!(frame.ansi().as_str().contains("\x1b[0;1m"));
+    assert!(frame.ansi().as_str().contains('s'));
 }

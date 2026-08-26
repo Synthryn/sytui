@@ -11,7 +11,6 @@ import { hostPropertiesFor } from "./host-values.ts";
 import { appendHostOrder, createHostOrderState, insertHostOrderBefore } from "./host-order.ts";
 import { StyleRetention, type StyleRetentionOptions } from "./style-retention.ts";
 import type { UIElement, UIElementKind } from "./types.ts";
-
 interface HostRecord {
   readonly handle: SliceHandle;
   readonly kind: UIElementKind;
@@ -32,7 +31,6 @@ interface AllocationState {
   nextGeneration: bigint;
   nextTransaction: bigint;
 }
-
 export interface HostIdentityResult {
   readonly batch: SliceMutationBatch;
   readonly encoded: Uint8Array;
@@ -596,6 +594,8 @@ export class HostIdentityReconciler {
         stats.createdNodes += 1;
         if (identity === ROOT_IDENTITY) {
           operations.push({ kind: "create-root", handle: next.handle });
+          if (next.kind === "text" && next.text !== null)
+            operations.push({ kind: "set-text", handle: next.handle, text: next.text });
         } else if (next.kind === "text") {
           operations.push({
             kind: "create-text",
@@ -789,11 +789,7 @@ function samePropertyValue(first: SlicePropertyValue, second: SlicePropertyValue
 }
 
 function childIdentityFor(parentIdentity: string, child: UIElement, index: number): string {
-  return `${parentIdentity}/${child.key === null ? `index:${index}` : `key:${encodeKey(child.key)}`}`;
-}
-
-function encodeKey(key: string): string {
-  return encodeURIComponent(key);
+  return `${parentIdentity}/${child.key === null ? `index:${index}` : `key:${encodeURIComponent(child.key)}`}`;
 }
 
 function textValue(element: UIElement): string | null {
