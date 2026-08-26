@@ -4,6 +4,7 @@ mod error;
 mod handles;
 mod hit_test;
 mod invalidation;
+mod layout;
 mod node;
 mod render;
 mod tree;
@@ -17,6 +18,12 @@ pub use hit_test::{
 pub use invalidation::{
     DirtyFlags, DirtyKind, DirtyState, EngineRevision, InvalidationRevision, InvalidationState,
     MAX_INVALIDATION_REVISION, NodeInvalidation,
+};
+pub use layout::{
+    LayoutAdapter, LayoutAlign, LayoutAxis, LayoutError, LayoutErrorKind, LayoutInsets,
+    LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutPlacement, LayoutRect,
+    LayoutRequest, LayoutResult, LayoutSize, LayoutViewport, MAX_LAYOUT_DEPTH,
+    MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
 };
 pub use node::{NodeKind, NodeSnapshot};
 pub use render::AnsiFrame;

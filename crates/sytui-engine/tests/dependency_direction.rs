@@ -17,3 +17,12 @@ fn manifest_keeps_features_opt_in() {
 
     assert!(manifest.contains("[features]\ndefault = []"));
 }
+
+#[test]
+fn layout_adapter_keeps_external_handles_and_types_private() {
+    let source = include_str!("../src/layout.rs");
+
+    assert!(!source.contains("taffy"));
+    assert!(!source.contains("HostHandle"));
+    assert!(!source.contains("PropertyValue"));
+}
