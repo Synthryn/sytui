@@ -306,7 +306,10 @@ export type {
 export { createNativeSliceScheduler, NativeSliceScheduler } from "./native-scheduler.ts";
 export type {
   NativeSliceDrainReport,
+  NativeSliceEventHandler,
+  NativeSliceInputHandler,
   NativeSliceMacrotaskScheduler,
+  NativeSlicePriority,
   NativeSliceSchedulerOptions,
 } from "./native-scheduler.ts";
 export {

@@ -7,13 +7,18 @@ import {
   type NativeSessionHandle,
 } from "../src/index.ts";
 
-function fakeSession(events: readonly NativeSemanticEvent[]): {
+function fakeSession(
+  events: readonly NativeSemanticEvent[],
+  inputBatches: readonly Uint8Array[] = [],
+): {
   readonly session: NativeSessionHandle;
   readonly committed: Uint8Array[];
+  readonly enqueue: (event: NativeSemanticEvent) => void;
   readonly disposed: () => boolean;
 } {
   let disposed = false;
   const pending = [...events];
+  const pendingInput = [...inputBatches];
   const committed: Uint8Array[] = [];
   let wakeHandler: (() => void) | null = null;
   const acknowledgement: NativeCommitAcknowledgement = {
@@ -24,6 +29,10 @@ function fakeSession(events: readonly NativeSemanticEvent[]): {
   };
   return {
     committed,
+    enqueue: (event) => {
+      pending.push(event);
+      wakeHandler?.();
+    },
     disposed: () => disposed,
     session: {
       dispose: () => {
@@ -41,8 +50,8 @@ function fakeSession(events: readonly NativeSemanticEvent[]): {
       drainEvents: (maximum) => pending.splice(0, maximum),
       pendingEvents: () => pending.length,
       feedInput: () => 0,
-      drainInputEvents: () => new Uint8Array(),
-      pendingInputEvents: () => 0,
+      drainInputEvents: (maximum) => pendingInput.splice(0, maximum)[0] ?? new Uint8Array(),
+      pendingInputEvents: () => pendingInput.length,
       resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
       drainOutput: () => new Uint8Array(),
       pendingOutput: () => 0,
@@ -50,7 +59,7 @@ function fakeSession(events: readonly NativeSemanticEvent[]): {
       diagnostics: () => ({
         disposed,
         pendingEvents: pending.length,
-        pendingInputEvents: 0,
+        pendingInputEvents: pendingInput.length,
         pendingOutputBytes: 0,
         wakeCount: 1,
         lastFrameRevision: null,
@@ -99,7 +108,143 @@ function requireAggregateError(value: unknown): AggregateError {
   throw new Error("expected aggregate disposal error");
 }
 
+function oneResizeBatch(sequence: number): Uint8Array {
+  const bytes = new Uint8Array(23);
+  bytes.set([0x53, 0x59, 0x54, 0x45]);
+  bytes[4] = 0;
+  bytes[5] = 0;
+  bytes[6] = 1;
+  bytes[7] = 0;
+  bytes[8] = 1;
+  bytes[9] = 0;
+  bytes[10] = 3;
+  bytes[11] = sequence & 0xff;
+  bytes[12] = (sequence >>> 8) & 0xff;
+  bytes[13] = (sequence >>> 16) & 0xff;
+  bytes[14] = (sequence >>> 24) & 0xff;
+  bytes[19] = 80;
+  bytes[21] = 24;
+  return bytes;
+}
+
 describe("native slice scheduler", () => {
+  it("delivers a burst through one batch callback and one reconciliation", async () => {
+    const fixture = fakeSession([
+      { kind: "commit", transaction: "1", nodeCount: 1 },
+      { kind: "commit", transaction: "2", nodeCount: 2 },
+      { kind: "commit", transaction: "3", nodeCount: 3 },
+    ]);
+    const batches: NativeSemanticEvent[][] = [];
+    const reconciled: NativeSemanticEvent[][] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 3,
+      onEvents: (events) => {
+        batches.push([...events]);
+      },
+      reconcile: (events) => {
+        reconciled.push([...events]);
+        return null;
+      },
+    });
+
+    const report = await scheduler.wake();
+
+    expect(batches).toHaveLength(1);
+    expect(batches[0]?.map((event) => event.transaction)).toEqual(["1", "2", "3"]);
+    expect(reconciled).toHaveLength(1);
+    expect(reconciled[0]?.map((event) => event.transaction)).toEqual(["1", "2", "3"]);
+    expect(report).toMatchObject({ commitDrained: 3, inputDrained: 0, more: false });
+    scheduler.dispose();
+  });
+
+  it("coalesces reentrant wakes with the active bounded drain", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    let nested: Promise<unknown> | undefined;
+    const schedulerRef: { current: NativeSliceScheduler | undefined } = { current: undefined };
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onEvents: () => {
+        nested = schedulerRef.current?.wake();
+      },
+    });
+    schedulerRef.current = scheduler;
+
+    const first = scheduler.wake();
+    await first;
+
+    expect(nested).toBe(first);
+    expect(scheduler.lastError).toBeNull();
+    scheduler.dispose();
+  });
+
+  it("retains a reentrant mutation for the next bounded turn", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    const scheduled: Array<() => void> = [];
+    const routed: string[] = [];
+    const reentrantMutations: NativeSemanticEvent[] = [
+      { kind: "commit", transaction: "2", nodeCount: 2 },
+    ];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 1,
+      scheduleMacrotask: (task) => scheduled.push(task),
+      onEvents: (events) => {
+        routed.push(...events.slice(0, 1).map((event) => event.transaction));
+        reentrantMutations.splice(0, 1).forEach((event) => fixture.enqueue(event));
+      },
+    });
+
+    const first = await scheduler.wake();
+
+    expect(first).toMatchObject({ drained: 1, more: true });
+    expect(routed).toEqual(["1"]);
+    scheduled.shift()?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(routed).toEqual(["1", "2"]);
+    scheduler.dispose();
+  });
+
+  it("alternates commit and input turns so input cannot starve", async () => {
+    const fixture = fakeSession(
+      [
+        { kind: "commit", transaction: "1", nodeCount: 1 },
+        { kind: "commit", transaction: "2", nodeCount: 2 },
+        { kind: "commit", transaction: "3", nodeCount: 3 },
+      ],
+      [oneResizeBatch(7)],
+    );
+    const scheduled: Array<() => void> = [];
+    const order: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 1,
+      priority: "commit",
+      scheduleMacrotask: (task) => scheduled.push(task),
+      onEvents: (events) => {
+        order.push(...events.slice(0, 1).map((event) => `commit:${event.transaction}`));
+      },
+      onInput: (batch) => {
+        order.push(...batch.events.slice(0, 1).map((event) => `input:${String(event.sequence)}`));
+      },
+    });
+
+    const first = await scheduler.wake();
+    expect(first).toMatchObject({
+      priority: "commit",
+      commitDrained: 1,
+      inputDrained: 0,
+      more: true,
+    });
+    expect(order).toEqual(["commit:1"]);
+    scheduled.shift()?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(order).toEqual(["commit:1", "input:7"]);
+    expect(fixture.session.pendingInputEvents()).toBe(0);
+    scheduler.dispose();
+  });
+
   it("drains one bounded batch, routes events, and submits reconciliation", async () => {
     const fixture = fakeSession([
       { kind: "commit", transaction: "1", nodeCount: 1 },

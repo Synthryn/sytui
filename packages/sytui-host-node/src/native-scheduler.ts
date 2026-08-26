@@ -3,15 +3,30 @@ import type {
   NativeSemanticEvent,
   NativeSessionHandle,
 } from "./native.ts";
+import { decodeSemanticEventBatch, type SemanticEventBatch } from "./event-decoder.ts";
 
 export type NativeSliceMacrotaskScheduler = (task: () => void) => void;
+export type NativeSlicePriority = "input" | "commit" | "fair";
+
+export type NativeSliceEventHandler = (
+  events: readonly NativeSemanticEvent[],
+) => void | Promise<void>;
+
+export type NativeSliceInputHandler = (batch: SemanticEventBatch) => void | Promise<void>;
 
 export interface NativeSliceSchedulerOptions {
   readonly session: NativeSessionHandle;
   readonly maxDrain?: number;
   readonly signal?: AbortSignal;
   readonly scheduleMacrotask?: NativeSliceMacrotaskScheduler;
-  readonly onEvent: (event: NativeSemanticEvent) => void | Promise<void>;
+  /** Legacy per-event delivery. Prefer `onEvents` for one callback per turn. */
+  readonly onEvent?: (event: NativeSemanticEvent) => void | Promise<void>;
+  /** Delivers one immutable commit batch per bounded JavaScript turn. */
+  readonly onEvents?: NativeSliceEventHandler;
+  /** Delivers one decoded terminal-input batch per bounded JavaScript turn. */
+  readonly onInput?: NativeSliceInputHandler;
+  /** Initial source preference when both native queues have work. */
+  readonly priority?: NativeSlicePriority;
   readonly onError?: (error: unknown, event: NativeSemanticEvent) => void | Promise<void>;
   readonly onDrainError?: (error: unknown) => void | Promise<void>;
   readonly reconcile?: (
@@ -21,6 +36,9 @@ export interface NativeSliceSchedulerOptions {
 
 export interface NativeSliceDrainReport {
   readonly drained: number;
+  readonly commitDrained: number;
+  readonly inputDrained: number;
+  readonly priority: NativeSlicePriority | null;
   readonly more: boolean;
   readonly failures: number;
   readonly acknowledgement: NativeCommitAcknowledgement | null;
@@ -48,6 +66,8 @@ export class NativeSliceScheduler {
   readonly #signal: AbortSignal | undefined;
   readonly #scheduleMacrotask: NativeSliceMacrotaskScheduler;
   readonly #onEvent: NativeSliceSchedulerOptions["onEvent"];
+  readonly #onEvents: NativeSliceSchedulerOptions["onEvents"];
+  readonly #onInput: NativeSliceSchedulerOptions["onInput"];
   readonly #onError: NativeSliceSchedulerOptions["onError"];
   readonly #onDrainError: NativeSliceSchedulerOptions["onDrainError"];
   readonly #reconcile: (
@@ -59,6 +79,7 @@ export class NativeSliceScheduler {
   #lastError: unknown = null;
   #wakeHandlerCleared = false;
   #sessionDisposed = false;
+  #nextPriority: "input" | "commit";
 
   constructor(options: NativeSliceSchedulerOptions) {
     this.#session = options.session;
@@ -66,6 +87,13 @@ export class NativeSliceScheduler {
     this.#signal = options.signal;
     this.#scheduleMacrotask = options.scheduleMacrotask ?? DEFAULT_MACROTASK_SCHEDULER;
     this.#onEvent = options.onEvent;
+    this.#onEvents = options.onEvents;
+    this.#onInput = options.onInput;
+    const initialPriority = options.priority ?? "fair";
+    if (!isPriority(initialPriority)) {
+      throw new RangeError("native scheduler priority must be input, commit, or fair");
+    }
+    this.#nextPriority = initialPriority === "commit" ? "commit" : "input";
     this.#onError = options.onError;
     this.#onDrainError = options.onDrainError;
     this.#reconcile = options.reconcile ?? (() => null);
@@ -96,7 +124,10 @@ export class NativeSliceScheduler {
       this.#wakePending = true;
       return this.#active;
     }
-    const operation = this.#drain();
+    // Start the async drain in a microtask after publishing `#active`. A
+    // native implementation may dispatch a wake synchronously while a drain
+    // begins; publishing first makes that reentrant wake coalesce safely.
+    const operation = Promise.resolve().then(() => this.#drain());
     let followup = false;
     const tracked = operation
       .then((report) => {
@@ -107,7 +138,8 @@ export class NativeSliceScheduler {
         void this.#recordDetachedError(error);
         if (!this.#closed && !(this.#signal?.aborted ?? false)) {
           try {
-            followup = this.#session.pendingEvents() > 0;
+            const pending = this.#pendingCounts();
+            followup = pending.commits > 0 || pending.input > 0;
           } catch (pendingError: unknown) {
             void this.#recordDetachedError(pendingError);
           }
@@ -152,63 +184,226 @@ export class NativeSliceScheduler {
   }
 
   async #drain(): Promise<NativeSliceDrainReport> {
-    let drained = 0;
+    let commitDrained = 0;
+    let inputDrained = 0;
     let failures = 0;
     let acknowledgement: NativeCommitAcknowledgement | null = null;
-    let more = false;
-    let budget = this.#maxDrain;
-    do {
+    let priority: NativeSlicePriority | null = null;
+    this.#wakePending = false;
+    if (this.#closed || (this.#signal?.aborted ?? false)) {
+      return this.#report(
+        commitDrained,
+        inputDrained,
+        priority,
+        false,
+        failures,
+        acknowledgement,
+        true,
+      );
+    }
+
+    let pending = this.#pendingCounts();
+    if (pending.commits === 0 && pending.input === 0 && this.#wakePending) {
+      // A native wake can race the first queue-count read. Confirm the edge
+      // once before declaring an idle turn; no timer-driven polling occurs.
+      pending = this.#pendingCounts();
+    }
+    if (pending.commits === 0 && pending.input === 0) {
       this.#wakePending = false;
-      if (this.#closed || (this.#signal?.aborted ?? false)) {
-        return { drained, more, failures, acknowledgement, cancelled: true };
+      return this.#report(
+        commitDrained,
+        inputDrained,
+        priority,
+        false,
+        failures,
+        acknowledgement,
+        false,
+      );
+    }
+
+    let source = this.#chooseSource(pending);
+    let result = await this.#drainSource(source);
+    if (result.source === null) {
+      const other: "input" | "commit" = source === "input" ? "commit" : "input";
+      if (pending[other === "input" ? "input" : "commits"] > 0) {
+        source = other;
+        result = await this.#drainSource(source);
       }
-      const events = this.#session.drainEvents(1);
-      const event = events[0];
-      if (event === undefined) {
-        more = this.#session.pendingEvents() > 0;
-        if (!more && !this.#wakePending) break;
-        continue;
-      }
-      drained += 1;
-      budget -= 1;
-      try {
-        await this.#onEvent(event);
-      } catch (error: unknown) {
-        failures += 1;
-        await this.#reportEventError(error, event);
-      }
-      if (this.#closed || (this.#signal?.aborted ?? false)) {
+    }
+    priority = result.source;
+    if (result.source !== null) this.#nextPriority = result.source === "input" ? "commit" : "input";
+    commitDrained = result.commitDrained;
+    inputDrained = result.inputDrained;
+    failures += result.failures;
+    acknowledgement = result.acknowledgement;
+
+    if (this.#closed || (this.#signal?.aborted ?? false)) {
+      return this.#report(
+        commitDrained,
+        inputDrained,
+        priority,
+        false,
+        failures,
+        acknowledgement,
+        true,
+      );
+    }
+    let remaining = this.#pendingCounts();
+    let more = remaining.commits > 0 || remaining.input > 0;
+    // A native wake can race the queue-count read. Confirm one additional
+    // time only when that edge was observed; idle drains never poll.
+    if (!more && this.#wakePending) {
+      remaining = this.#pendingCounts();
+      more = remaining.commits > 0 || remaining.input > 0;
+    }
+    if (!more) this.#wakePending = false;
+    return this.#report(
+      commitDrained,
+      inputDrained,
+      priority,
+      more,
+      failures,
+      acknowledgement,
+      false,
+    );
+  }
+
+  #chooseSource(pending: { readonly commits: number; readonly input: number }): "input" | "commit" {
+    if (pending.commits === 0) return "input";
+    if (pending.input === 0) return "commit";
+    return this.#nextPriority;
+  }
+
+  #pendingCounts(): { readonly commits: number; readonly input: number } {
+    return {
+      commits: this.#session.pendingEvents(),
+      input: this.#session.pendingInputEvents(),
+    };
+  }
+
+  async #drainSource(source: "input" | "commit"): Promise<{
+    readonly source: NativeSlicePriority | null;
+    readonly commitDrained: number;
+    readonly inputDrained: number;
+    readonly failures: number;
+    readonly acknowledgement: NativeCommitAcknowledgement | null;
+  }> {
+    if (source === "input") {
+      const bytes = this.#session.drainInputEvents(this.#maxDrain);
+      if (bytes.byteLength === 0) {
         return {
-          drained,
-          more: !this.#closed && this.#session.pendingEvents() > 0,
-          failures,
-          acknowledgement,
-          cancelled: true,
+          source: null,
+          commitDrained: 0,
+          inputDrained: 0,
+          failures: 0,
+          acknowledgement: null,
         };
       }
-      try {
-        const nextBatch = await this.#reconcile([event]);
-        if (this.#closed || (this.#signal?.aborted ?? false)) {
-          return {
-            drained,
-            more: false,
-            failures,
-            acknowledgement,
-            cancelled: true,
-          };
+      const batch = decodeSemanticEventBatch(bytes);
+      if (batch.events.length === 0) {
+        return {
+          source: null,
+          commitDrained: 0,
+          inputDrained: 0,
+          failures: 0,
+          acknowledgement: null,
+        };
+      }
+      let failures = 0;
+      if (this.#onInput !== undefined) {
+        try {
+          await this.#onInput(batch);
+        } catch (error: unknown) {
+          failures += 1;
+          await this.#reportInputError(error);
         }
-        if (nextBatch !== null) acknowledgement = this.#session.commit(nextBatch);
+      }
+      return {
+        source,
+        commitDrained: 0,
+        inputDrained: batch.events.length,
+        failures,
+        acknowledgement: null,
+      };
+    }
+
+    const events = this.#session.drainEvents(this.#maxDrain);
+    if (events.length === 0) {
+      return {
+        source: null,
+        commitDrained: 0,
+        inputDrained: 0,
+        failures: 0,
+        acknowledgement: null,
+      };
+    }
+    let failures = 0;
+    const firstEvent = events[0];
+    if (this.#onEvents !== undefined) {
+      try {
+        await this.#onEvents(events);
       } catch (error: unknown) {
         failures += 1;
-        await this.#reportEventError(error, event);
+        await this.#reportEventError(error, firstEvent);
       }
-      more = this.#session.pendingEvents() > 0;
-      if (budget <= 0) {
-        more = more || this.#session.pendingEvents() > 0;
-        break;
+    } else if (this.#onEvent !== undefined) {
+      for (const event of events) {
+        try {
+          await this.#onEvent(event);
+        } catch (error: unknown) {
+          failures += 1;
+          await this.#reportEventError(error, event);
+        }
       }
-    } while (more || this.#wakePending);
-    return { drained, more, failures, acknowledgement, cancelled: false };
+    }
+
+    let acknowledgement: NativeCommitAcknowledgement | null = null;
+    if (!this.#closed && !(this.#signal?.aborted ?? false)) {
+      const reconciliationEvents =
+        this.#onEvents !== undefined || this.#onEvent === undefined
+          ? [events]
+          : events.map((event) => [event]);
+      for (const reconciliation of reconciliationEvents) {
+        if (this.#closed || (this.#signal?.aborted ?? false)) break;
+        try {
+          const nextBatch = await this.#reconcile(reconciliation);
+          if (!this.#closed && !(this.#signal?.aborted ?? false) && nextBatch !== null) {
+            acknowledgement = this.#session.commit(nextBatch);
+          }
+        } catch (error: unknown) {
+          failures += 1;
+          await this.#reportEventError(error, reconciliation[0] ?? firstEvent);
+        }
+      }
+    }
+    return {
+      source,
+      commitDrained: events.length,
+      inputDrained: 0,
+      failures,
+      acknowledgement,
+    };
+  }
+
+  #report(
+    commitDrained: number,
+    inputDrained: number,
+    priority: NativeSlicePriority | null,
+    more: boolean,
+    failures: number,
+    acknowledgement: NativeCommitAcknowledgement | null,
+    cancelled: boolean,
+  ): NativeSliceDrainReport {
+    return {
+      drained: commitDrained + inputDrained,
+      commitDrained,
+      inputDrained,
+      priority,
+      more,
+      failures,
+      acknowledgement,
+      cancelled,
+    };
   }
 
   #scheduleFollowup(): void {
@@ -234,6 +429,11 @@ export class NativeSliceScheduler {
     }
   }
 
+  async #reportInputError(error: unknown): Promise<void> {
+    this.#lastError = error;
+    await this.#recordDetachedError(error);
+  }
+
   async #recordDetachedError(error: unknown): Promise<void> {
     this.#lastError = error;
     if (this.#onDrainError === undefined) return;
@@ -243,6 +443,10 @@ export class NativeSliceScheduler {
       this.#lastError = reporterError;
     }
   }
+}
+
+function isPriority(value: unknown): value is NativeSlicePriority {
+  return value === "input" || value === "commit" || value === "fair";
 }
 
 export function createNativeSliceScheduler(
