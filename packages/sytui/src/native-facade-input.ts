@@ -340,43 +340,35 @@ export function lowerNativeElement(element: UIElement): UIElement {
       : element;
   }
 
-  if (
-    children.every(
-      (child) =>
-        child.kind === "text" &&
-        child.children.length === 0 &&
-        Object.keys(child.props).every((name) => name === "text"),
-    )
-  ) {
-    const ownText = typeof element.props.text === "string" ? element.props.text : "";
-    const childText = children
-      .map((child) => (typeof child.props.text === "string" ? child.props.text : ""))
-      .join("");
-    return Object.freeze({
-      ...element,
-      props: Object.freeze({ ...element.props, text: `${ownText}${childText}` }),
-      children: Object.freeze([]),
-    });
-  }
-
-  const ownText = typeof element.props.text === "string" ? element.props.text : "";
-  const nativeChildren =
-    ownText.length === 0
-      ? children
-      : [
-          Object.freeze({
-            kind: "text" as const,
-            key: null,
-            props: Object.freeze({ text: ownText }),
-            children: Object.freeze([]),
-          }),
-          ...children,
-        ];
   const { text: _text, ...viewProps } = element.props;
+  const ownText = typeof element.props.text === "string" ? element.props.text : "";
+  const firstChild = children[0];
+  const firstChildText =
+    firstChild !== undefined &&
+    firstChild.kind === "text" &&
+    firstChild.children.length === 0 &&
+    Object.keys(firstChild.props).every((name) => name === "text") &&
+    typeof firstChild.props.text === "string"
+      ? firstChild.props.text
+      : null;
+  const nativeChildren =
+    ownText.length === 0 || firstChildText === null
+      ? children
+      : Object.freeze([
+          Object.freeze({
+            ...firstChild,
+            props: Object.freeze({ ...firstChild.props, text: `${ownText}${firstChildText}` }),
+          }),
+          ...children.slice(1),
+        ]);
+  const nativeProps =
+    ownText.length === 0 || firstChildText !== null
+      ? viewProps
+      : Object.freeze({ ...viewProps, text: ownText });
   return Object.freeze({
     ...element,
     kind: "view",
-    props: Object.freeze(viewProps),
+    props: nativeProps,
     children: Object.freeze(nativeChildren),
   });
 }
