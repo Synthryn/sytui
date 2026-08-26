@@ -34,6 +34,25 @@ export type { RenderedElement, SceneRenderOptions } from "./render.ts";
 export { inputControllerMetadataFor, retainInputController } from "./input-controller.ts";
 export type { UIInputControllerMetadata } from "./input-controller.ts";
 export type { InputCursorSelection } from "@sytui/core";
+export { HostIdentityError, HostIdentityReconciler } from "./host-identity.ts";
+export type {
+  HostIdentityErrorCode,
+  HostIdentityErrorEvent,
+  HostIdentityLifecycle,
+  HostIdentityLifecycleEvent,
+  HostIdentityLifecyclePhase,
+  HostIdentityOptions,
+  HostIdentityResult,
+  HostIdentityStats,
+} from "./host-identity.ts";
+export { createComponentReconciler, IncrementalComponentReconciler } from "./reconciler.ts";
+export type {
+  ComponentErrorBoundary,
+  ComponentErrorContext,
+  ComponentReconciler,
+  ComponentReconcilerOptions,
+  ComponentReconciliationResult,
+} from "./reconciler.ts";
 export { createActionRegistry, UIActionRegistry } from "./actions.ts";
 export { cx, MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS } from "./class-names.ts";
 export type { ClassNameValue } from "./class-names.ts";

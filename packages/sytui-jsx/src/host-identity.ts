@@ -7,13 +7,16 @@ import {
   type SliceMutationBatch,
 } from "./mutation-slice.ts";
 import { componentIdentityFor, type UIComponentIdentity } from "./elements.ts";
+import { hostPropertiesFor } from "./host-values.ts";
+import { appendHostOrder, createHostOrderState, insertHostOrderBefore } from "./host-order.ts";
 import { StyleRetention, type StyleRetentionOptions } from "./style-retention.ts";
-import type { UIElement, UIElementKind, UIPropValue } from "./types.ts";
+import type { UIElement, UIElementKind } from "./types.ts";
 
 interface HostRecord {
   readonly handle: SliceHandle;
   readonly kind: UIElementKind;
   readonly component: UIComponentIdentity | null;
+  readonly element: UIElement;
   readonly identity: string;
   readonly parentIdentity: string | null;
   readonly childIdentities: readonly string[];
@@ -37,6 +40,47 @@ export interface HostIdentityResult {
 
 export interface HostIdentityOptions extends StyleRetentionOptions {
   readonly session?: bigint;
+  /** Maximum number of fresh element drafts inspected by one reconciliation. */
+  readonly maxDraftLookups?: number;
+  /** Optional lifecycle observer invoked only after a batch encodes successfully. */
+  readonly lifecycle?: HostIdentityLifecycle;
+}
+
+export type HostIdentityLifecyclePhase = "mount" | "update" | "unmount" | "replace";
+
+export interface HostIdentityLifecycleEvent {
+  readonly phase: HostIdentityLifecyclePhase;
+  readonly identity: string;
+  readonly element: UIElement;
+  readonly handle: SliceHandle;
+  readonly previousHandle: SliceHandle | null;
+  readonly component: UIComponentIdentity;
+}
+
+export interface HostIdentityErrorEvent {
+  readonly phase: "error";
+  readonly error: unknown;
+  readonly identity: string | null;
+  readonly element: UIElement | null;
+}
+
+export interface HostIdentityLifecycle {
+  readonly onMount?: (event: HostIdentityLifecycleEvent) => void;
+  readonly onUpdate?: (event: HostIdentityLifecycleEvent) => void;
+  readonly onUnmount?: (event: HostIdentityLifecycleEvent) => void;
+  readonly onReplace?: (event: HostIdentityLifecycleEvent) => void;
+  readonly onError?: (event: HostIdentityErrorEvent) => void;
+}
+
+export interface HostIdentityStats {
+  readonly reconciliations: number;
+  readonly visitedElements: number;
+  readonly reusedElements: number;
+  readonly reusedSubtrees: number;
+  readonly draftLookups: number;
+  readonly createdNodes: number;
+  readonly updatedNodes: number;
+  readonly removedNodes: number;
 }
 
 export type HostIdentityErrorCode =
@@ -56,19 +100,7 @@ export class HostIdentityError extends Error {
 
 const ROOT_IDENTITY = "root";
 const MAX_U64 = (1n << 64n) - 1n;
-const MIN_I64 = -(1n << 63n);
-const MAX_I64 = (1n << 63n) - 1n;
-const RESERVED_PROP_NAMES = new Set([
-  "bindings",
-  "children",
-  "className",
-  "id",
-  "responsive",
-  "semantics",
-  "selection",
-  "style",
-  "viewport",
-]);
+const MAX_DRAFT_LOOKUPS = 65_536;
 
 /**
  * Maps TypeScript element identity to opaque host handles and emits one
@@ -77,6 +109,8 @@ const RESERVED_PROP_NAMES = new Set([
  */
 export class HostIdentityReconciler {
   readonly #session: bigint;
+  readonly #maxDraftLookups: number;
+  readonly #lifecycle: HostIdentityLifecycle | undefined;
   #nextNode = 1n;
   #nextGeneration = 1n;
   #nextTransaction = 1n;
@@ -84,9 +118,22 @@ export class HostIdentityReconciler {
   readonly #styleRetention: StyleRetention;
   #disposed = false;
   #disposalResult: HostIdentityResult | null = null;
+  #stats: HostIdentityStats = emptyStats();
 
   constructor(options: HostIdentityOptions = {}) {
     this.#session = options.session ?? 1n;
+    this.#lifecycle = options.lifecycle;
+    this.#maxDraftLookups = options.maxDraftLookups ?? MAX_DRAFT_LOOKUPS;
+    if (
+      !Number.isSafeInteger(this.#maxDraftLookups) ||
+      this.#maxDraftLookups < 1 ||
+      this.#maxDraftLookups > MAX_DRAFT_LOOKUPS
+    ) {
+      throw new HostIdentityError(
+        "host-identity-invalid",
+        `max draft lookups must be an integer between 1 and ${MAX_DRAFT_LOOKUPS}`,
+      );
+    }
     if (this.#session <= 0n || this.#session > MAX_U64) {
       throw new HostIdentityError(
         "host-identity-invalid",
@@ -110,6 +157,10 @@ export class HostIdentityReconciler {
     this.#styleRetention.clear();
   }
 
+  get stats(): HostIdentityStats {
+    return this.#stats;
+  }
+
   reconcile(
     root: UIElement,
     callbackTokens: ReadonlyMap<string, bigint> = new Map(),
@@ -129,21 +180,29 @@ export class HostIdentityReconciler {
       nextGeneration: this.#nextGeneration,
       nextTransaction: this.#nextTransaction,
     };
+    const stats = createStats(this.#stats.reconciliations + 1);
     const nextRecords = new Map<string, HostRecord>();
-    this.#validateElement(root);
-    this.#visit(root, ROOT_IDENTITY, null, true, nextRecords, callbackTokens, allocation);
+    try {
+      this.#validateElement(root);
+      this.#visit(root, ROOT_IDENTITY, null, true, nextRecords, callbackTokens, allocation, stats);
 
-    const operations: SliceMutation[] = [];
-    this.#emitRemovals(nextRecords, operations);
-    this.#emitCreatesAndUpdates(nextRecords, operations);
-    this.#emitOrder(nextRecords, operations);
-    operations.push({ kind: "commit", transaction: allocation.nextTransaction });
-    const result = this.#finish(nextRecords, operations, allocation);
-    this.#records = nextRecords;
-    this.#nextNode = allocation.nextNode;
-    this.#nextGeneration = allocation.nextGeneration;
-    this.#nextTransaction = allocation.nextTransaction;
-    return result;
+      const operations: SliceMutation[] = [];
+      this.#emitRemovals(nextRecords, operations, stats);
+      this.#emitCreatesAndUpdates(nextRecords, operations, stats);
+      this.#emitOrder(nextRecords, operations);
+      operations.push({ kind: "commit", transaction: allocation.nextTransaction });
+      const result = this.#finish(nextRecords, operations, allocation);
+      this.#publishLifecycle(nextRecords);
+      this.#records = nextRecords;
+      this.#nextNode = allocation.nextNode;
+      this.#nextGeneration = allocation.nextGeneration;
+      this.#nextTransaction = allocation.nextTransaction;
+      this.#stats = freezeStats(stats);
+      return result;
+    } catch (cause: unknown) {
+      this.#reportError(cause, root);
+      throw cause;
+    }
   }
 
   /**
@@ -162,6 +221,7 @@ export class HostIdentityReconciler {
     if (root !== undefined) operations.push({ kind: "delete", handle: root.handle });
     operations.push({ kind: "commit", transaction: allocation.nextTransaction });
     const result = this.#finish(new Map(), operations, allocation);
+    this.#publishDisposalLifecycle();
     this.#disposed = true;
     this.#disposalResult = result;
     this.#records = new Map();
@@ -185,10 +245,32 @@ export class HostIdentityReconciler {
     nextRecords: Map<string, HostRecord>,
     callbackTokens: ReadonlyMap<string, bigint>,
     allocation: AllocationState,
+    stats: MutableHostIdentityStats,
   ): HostRecord {
     this.#validateElement(element);
     const previous = this.#records.get(identity);
     const component = componentIdentityFor(element);
+    stats.draftLookups += 1;
+    if (stats.draftLookups > this.#maxDraftLookups) {
+      throw new HostIdentityError(
+        "host-identity-invalid",
+        `reconciliation draft lookup limit ${this.#maxDraftLookups} was exceeded`,
+      );
+    }
+    if (
+      parentSurvives &&
+      previous !== undefined &&
+      Object.isFrozen(element) &&
+      previous.element === element &&
+      sameHostKind(previous, element.kind, component) &&
+      this.#styleRetention.hasCachedResolution(element)
+    ) {
+      stats.reusedElements += 1;
+      stats.reusedSubtrees += 1;
+      this.#copySubtree(previous, nextRecords, callbackTokens);
+      return nextRecords.get(identity) ?? previous;
+    }
+    stats.visitedElements += 1;
     const properties = hostPropertiesFor(element);
     let styles: ReadonlyMap<string, SlicePropertyValue>;
     try {
@@ -205,6 +287,7 @@ export class HostIdentityReconciler {
       ? {
           ...previous,
           component,
+          element,
           parentIdentity,
           childIdentities: Object.freeze([]),
           text: textValue(element),
@@ -216,6 +299,7 @@ export class HostIdentityReconciler {
           identity,
           element.kind,
           component,
+          element,
           parentIdentity,
           previous?.handle.generation ?? null,
           callbackTokens.get(identity) ?? null,
@@ -255,6 +339,7 @@ export class HostIdentityReconciler {
         nextRecords,
         callbackTokens,
         allocation,
+        stats,
       );
     }
     const finalized = Object.freeze({
@@ -269,6 +354,7 @@ export class HostIdentityReconciler {
     identity: string,
     kind: UIElementKind,
     component: UIComponentIdentity | null,
+    element: UIElement,
     parentIdentity: string | null,
     previousGeneration: bigint | null,
     callbackToken: bigint | null,
@@ -297,6 +383,7 @@ export class HostIdentityReconciler {
       handle,
       kind,
       component,
+      element,
       identity,
       parentIdentity,
       childIdentities: Object.freeze([]),
@@ -307,7 +394,82 @@ export class HostIdentityReconciler {
     };
   }
 
-  #emitRemovals(nextRecords: ReadonlyMap<string, HostRecord>, operations: SliceMutation[]): void {
+  #copySubtree(
+    previous: HostRecord,
+    nextRecords: Map<string, HostRecord>,
+    callbackTokens: ReadonlyMap<string, bigint>,
+  ): void {
+    const callbackToken = callbackTokens.get(previous.identity) ?? null;
+    const record =
+      callbackToken === previous.callbackToken
+        ? previous
+        : Object.freeze({ ...previous, callbackToken });
+    nextRecords.set(record.identity, record);
+    for (const childIdentity of record.childIdentities) {
+      const child = this.#records.get(childIdentity);
+      if (child === undefined) {
+        throw new HostIdentityError(
+          "host-identity-invalid",
+          `retained child ${JSON.stringify(childIdentity)} is missing from the identity table`,
+        );
+      }
+      this.#copySubtree(child, nextRecords, callbackTokens);
+    }
+  }
+
+  #publishLifecycle(nextRecords: ReadonlyMap<string, HostRecord>): void {
+    const lifecycle = this.#lifecycle;
+    if (lifecycle === undefined) return;
+
+    for (const [identity, previous] of [...this.#records].toReversed()) {
+      if (previous.component === null) continue;
+      const next = nextRecords.get(identity);
+      if (next === undefined || next.handle !== previous.handle) {
+        invokeLifecycle(lifecycle.onUnmount, lifecycleEvent("unmount", previous, null));
+      }
+    }
+    for (const [identity, next] of nextRecords) {
+      if (next.component === null) continue;
+      const previous = this.#records.get(identity);
+      if (previous === undefined || previous.handle !== next.handle) {
+        invokeLifecycle(lifecycle.onMount, lifecycleEvent("mount", next, previous?.handle ?? null));
+        if (previous !== undefined) {
+          invokeLifecycle(lifecycle.onReplace, lifecycleEvent("replace", next, previous.handle));
+        }
+      } else if (previous.element !== next.element) {
+        invokeLifecycle(lifecycle.onUpdate, lifecycleEvent("update", next, previous.handle));
+      }
+    }
+  }
+
+  #publishDisposalLifecycle(): void {
+    const lifecycle = this.#lifecycle;
+    if (lifecycle?.onUnmount === undefined) return;
+    for (const [, previous] of [...this.#records].toReversed()) {
+      if (previous.component !== null) {
+        invokeLifecycle(lifecycle.onUnmount, lifecycleEvent("unmount", previous, null));
+      }
+    }
+  }
+
+  #reportError(cause: unknown, element: UIElement): void {
+    const onError = this.#lifecycle?.onError;
+    if (onError === undefined) return;
+    onError(
+      Object.freeze({
+        phase: "error" as const,
+        error: cause,
+        identity: ROOT_IDENTITY,
+        element,
+      }),
+    );
+  }
+
+  #emitRemovals(
+    nextRecords: ReadonlyMap<string, HostRecord>,
+    operations: SliceMutation[],
+    stats: MutableHostIdentityStats,
+  ): void {
     const removed = new Set(
       [...this.#records.keys()].filter((identity) => !nextRecords.has(identity)),
     );
@@ -315,6 +477,7 @@ export class HostIdentityReconciler {
       if (!removed.has(identity) || this.#hasRemovedAncestor(previous, removed, nextRecords))
         continue;
       operations.push({ kind: "delete", handle: previous.handle });
+      stats.removedNodes += 1;
     }
     for (const [identity, previous] of this.#records) {
       const next = nextRecords.get(identity);
@@ -324,6 +487,7 @@ export class HostIdentityReconciler {
         !this.#hasReplacedAncestor(previous, nextRecords)
       ) {
         operations.push({ kind: "delete", handle: previous.handle });
+        stats.removedNodes += 1;
       }
     }
   }
@@ -363,10 +527,12 @@ export class HostIdentityReconciler {
   #emitCreatesAndUpdates(
     nextRecords: ReadonlyMap<string, HostRecord>,
     operations: SliceMutation[],
+    stats: MutableHostIdentityStats,
   ): void {
     for (const [identity, next] of nextRecords) {
       const previous = this.#records.get(identity);
       if (previous === undefined || previous.handle !== next.handle) {
+        stats.createdNodes += 1;
         if (identity === ROOT_IDENTITY) {
           operations.push({ kind: "create-root", handle: next.handle });
         } else if (next.kind === "text") {
@@ -394,6 +560,7 @@ export class HostIdentityReconciler {
         emitPropertyMap(next.handle, next.styles, new Map(), "style", operations);
         continue;
       }
+      stats.updatedNodes += 1;
       if (next.kind === "text" && previous.text !== next.text) {
         operations.push({ kind: "set-text", handle: next.handle, text: next.text ?? "" });
       }
@@ -409,27 +576,37 @@ export class HostIdentityReconciler {
     for (const [identity, nextParent] of nextRecords) {
       if (nextParent.childIdentities.length === 0) continue;
       const previousParent = this.#records.get(identity);
-      const current = this.#currentChildren(previousParent, nextParent, nextRecords);
+      const state = createHostOrderState(
+        this.#currentChildren(previousParent, nextParent, nextRecords),
+      );
+      for (const childIdentity of nextParent.childIdentities) {
+        const child = nextRecords.get(childIdentity);
+        if (child === undefined) continue;
+        if (state.members.has(child.handle)) continue;
+        operations.push({ kind: "append", parent: nextParent.handle, child: child.handle });
+        appendHostOrder(state, child.handle);
+      }
       for (let index = 0; index < nextParent.childIdentities.length; index += 1) {
         const childIdentity = nextParent.childIdentities[index];
         const child = nextRecords.get(childIdentity);
         if (child === undefined) continue;
-        if (current[index] === child.handle) continue;
-        const before = current[index];
-        if (before === undefined) {
+        const beforeIdentity = nextParent.childIdentities[index + 1];
+        const before = beforeIdentity === undefined ? null : nextRecords.get(beforeIdentity);
+        if (before === undefined) continue;
+        if (before === null) {
+          if (state.tail === child.handle) continue;
           operations.push({ kind: "append", parent: nextParent.handle, child: child.handle });
-          current.push(child.handle);
+          appendHostOrder(state, child.handle);
           continue;
         }
+        if (state.next.get(child.handle) === before.handle) continue;
         operations.push({
           kind: "insert-before",
           parent: nextParent.handle,
           child: child.handle,
-          before,
+          before: before.handle,
         });
-        const oldIndex = current.indexOf(child.handle, index + 1);
-        if (oldIndex >= 0) current.splice(oldIndex, 1);
-        current.splice(index, 0, child.handle);
+        insertHostOrderBefore(state, child.handle, before.handle);
       }
     }
   }
@@ -441,20 +618,19 @@ export class HostIdentityReconciler {
   ): SliceHandle[] {
     if (previousParent === undefined || previousParent.handle !== nextParent.handle) return [];
     const current: SliceHandle[] = [];
+    const seen = new Set<SliceHandle>();
     for (const childIdentity of previousParent.childIdentities) {
       const previousChild = this.#records.get(childIdentity);
       const nextChild = nextRecords.get(childIdentity);
       if (
         previousChild !== undefined &&
         nextChild !== undefined &&
-        previousChild.handle === nextChild.handle
+        previousChild.handle === nextChild.handle &&
+        !seen.has(previousChild.handle)
       ) {
         current.push(previousChild.handle);
+        seen.add(previousChild.handle);
       }
-    }
-    for (const childIdentity of nextParent.childIdentities) {
-      const child = nextRecords.get(childIdentity);
-      if (child !== undefined && !current.includes(child.handle)) current.push(child.handle);
     }
     return current;
   }
@@ -551,46 +727,6 @@ function samePropertyValue(first: SlicePropertyValue, second: SlicePropertyValue
   }
 }
 
-function hostPropertiesFor(element: UIElement): ReadonlyMap<string, SlicePropertyValue> {
-  const properties = new Map<string, SlicePropertyValue>();
-  for (const [name, value] of Object.entries(element.props)) {
-    if (RESERVED_PROP_NAMES.has(name) || (element.kind === "text" && name === "text")) continue;
-    if (name.length === 0) {
-      throw new HostIdentityError("host-identity-invalid", "host property names must not be empty");
-    }
-    const property = scalarPropertyValue(value, `property ${name}`);
-    if (property !== null) properties.set(name, property);
-  }
-  return properties;
-}
-
-function scalarPropertyValue(value: UIPropValue, label: string): SlicePropertyValue | null {
-  if (value === null) return null;
-  if (typeof value === "boolean") return { kind: "bool", value };
-  if (typeof value === "string") return { kind: "text", value };
-  if (typeof value === "bigint") return integerPropertyValue(value, label);
-  if (typeof value === "number") {
-    if (!Number.isSafeInteger(value)) {
-      throw new HostIdentityError("host-identity-invalid", `${label} must be a safe integer`);
-    }
-    return integerPropertyValue(BigInt(value), label);
-  }
-  throw new HostIdentityError(
-    "host-identity-invalid",
-    `${label} must be null, boolean, integer, or text`,
-  );
-}
-
-function integerPropertyValue(value: bigint, label: string): SlicePropertyValue {
-  if (value < MIN_I64 || value > MAX_I64) {
-    throw new HostIdentityError(
-      "host-identity-invalid",
-      `${label} is outside the signed 64-bit range`,
-    );
-  }
-  return { kind: "integer", value };
-}
-
 function childIdentityFor(parentIdentity: string, child: UIElement, index: number): string {
   return `${parentIdentity}/${child.key === null ? `index:${index}` : `key:${encodeKey(child.key)}`}`;
 }
@@ -607,4 +743,73 @@ function textValue(element: UIElement): string | null {
 
 function maxBigInt(first: bigint, second: bigint): bigint {
   return first > second ? first : second;
+}
+
+interface MutableHostIdentityStats {
+  reconciliations: number;
+  visitedElements: number;
+  reusedElements: number;
+  reusedSubtrees: number;
+  draftLookups: number;
+  createdNodes: number;
+  updatedNodes: number;
+  removedNodes: number;
+}
+
+function emptyStats(): HostIdentityStats {
+  return Object.freeze({
+    reconciliations: 0,
+    visitedElements: 0,
+    reusedElements: 0,
+    reusedSubtrees: 0,
+    draftLookups: 0,
+    createdNodes: 0,
+    updatedNodes: 0,
+    removedNodes: 0,
+  });
+}
+
+function createStats(reconciliations: number): MutableHostIdentityStats {
+  return {
+    reconciliations,
+    visitedElements: 0,
+    reusedElements: 0,
+    reusedSubtrees: 0,
+    draftLookups: 0,
+    createdNodes: 0,
+    updatedNodes: 0,
+    removedNodes: 0,
+  };
+}
+
+function freezeStats(stats: MutableHostIdentityStats): HostIdentityStats {
+  return Object.freeze({ ...stats });
+}
+
+function lifecycleEvent(
+  phase: HostIdentityLifecyclePhase,
+  record: HostRecord,
+  previousHandle: SliceHandle | null,
+): HostIdentityLifecycleEvent {
+  if (record.component === null) {
+    throw new HostIdentityError(
+      "host-identity-invalid",
+      `lifecycle event ${phase} requires a component boundary`,
+    );
+  }
+  return Object.freeze({
+    phase,
+    identity: record.identity,
+    element: record.element,
+    handle: record.handle,
+    previousHandle,
+    component: record.component,
+  });
+}
+
+function invokeLifecycle(
+  callback: ((event: HostIdentityLifecycleEvent) => void) | undefined,
+  event: HostIdentityLifecycleEvent,
+): void {
+  callback?.(event);
 }

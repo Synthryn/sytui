@@ -232,6 +232,15 @@ function renderJSX(type: UIElementType, props: RawProps, key?: UIKey | null): UI
   return createElement(type, props, readChildren(props), key);
 }
 
+/** Evaluate a component while retaining its TypeScript-only identity marker. */
+export function renderComponent(
+  component: UIComponentIdentity,
+  props: Readonly<object> = {},
+  key?: UIKey | null,
+): UIElement {
+  return renderJSX(component, props, key);
+}
+
 function isComponent(type: UIElementType): type is (props: RawProps) => UIElement {
   return typeof type === "function";
 }
