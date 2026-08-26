@@ -3,7 +3,7 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-use sytui_engine::{Engine, NodeKind};
+use sytui_engine::{CJK_WIDE_UNICODE_PROFILE, Engine, NodeKind};
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
     NodeGeneration, NodeId, SessionId, TransactionId,
@@ -79,4 +79,31 @@ fn empty_and_invalid_width_frames_are_deterministic() {
 
     assert_eq!(empty.as_str(), "\x1b[2J\x1b[H                    \r\n");
     assert!(engine.render_ansi(0).is_err());
+}
+
+#[test]
+fn render_uses_the_selected_unicode_profile_for_width_and_safe_controls() {
+    let mut engine = Engine::new();
+    engine.apply_batch(&first_frame("·界\t\u{1b}")).expect("first frame");
+
+    let frame = engine.render_ansi_with_profile(12, CJK_WIDE_UNICODE_PROFILE).expect("render");
+
+    assert_eq!(frame.as_str(), "\x1b[2J\x1b[H·界    \\x1B\r\n");
+}
+
+#[test]
+fn render_splits_explicit_hard_breaks_without_emitting_terminal_controls() {
+    let mut engine = Engine::new();
+    engine.apply_batch(&first_frame("A\r\nB")).expect("first frame");
+
+    let frame = engine.render_ansi(2).expect("render");
+
+    assert_eq!(frame.rows(), 2);
+    assert_eq!(frame.as_str(), "\x1b[2J\x1b[HA \r\nB \r\n");
+
+    let mut trailing_engine = Engine::new();
+    trailing_engine.apply_batch(&first_frame("A\r\n")).expect("trailing break frame");
+    let trailing = trailing_engine.render_ansi(2).expect("trailing break render");
+    assert_eq!(trailing.rows(), 1);
+    assert_eq!(trailing.as_str(), "\x1b[2J\x1b[HA \r\n");
 }

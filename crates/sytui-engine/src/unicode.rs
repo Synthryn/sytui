@@ -7,6 +7,16 @@
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
+// The profile is intentionally tied to the versions in Cargo.toml.  A crate
+// update must make this assertion fail before a newer table silently changes
+// persisted cell geometry.
+const _: () = assert!(unicode_segmentation::UNICODE_VERSION.0 == 17);
+const _: () = assert!(unicode_segmentation::UNICODE_VERSION.1 == 0);
+const _: () = assert!(unicode_segmentation::UNICODE_VERSION.2 == 0);
+const _: () = assert!(unicode_width::UNICODE_VERSION.0 == 17);
+const _: () = assert!(unicode_width::UNICODE_VERSION.1 == 0);
+const _: () = assert!(unicode_width::UNICODE_VERSION.2 == 0);
+
 /// The Unicode version used by the SyTUI text profile.
 pub const SYTUI_UNICODE_VERSION: &str = "17.0.0";
 /// The extended grapheme-break revision used by the SyTUI text profile.
@@ -21,6 +31,10 @@ pub const UNICODE_SEGMENTATION_CRATE_VERSION: &str = "1.13.3";
 pub const UNICODE_WIDTH_CRATE_VERSION: &str = "0.2.2";
 /// The profile's horizontal tab stop size.
 pub const SYTUI_TAB_SIZE: usize = 4;
+/// Maximum UTF-8 payload admitted by the retained protocol.
+pub const MAX_UNICODE_INPUT_BYTES: usize = sytui_protocol::MAX_TEXT_BYTES as usize;
+/// Maximum number of clusters that one admitted payload can contain.
+pub const MAX_UNICODE_CLUSTERS: usize = MAX_UNICODE_INPUT_BYTES;
 
 /// The line-break candidate evaluated for the Unicode infrastructure seam.
 ///
@@ -182,14 +196,51 @@ impl UnicodeText {
     }
 }
 
-/// Return extended graphemes using the profile's private segmentation crate.
-pub(crate) fn graphemes(text: &str) -> impl Iterator<Item = &str> {
-    text.graphemes(true)
-}
-
-/// Segment bounded UTF-8, replacing malformed bytes one byte at a time.
+/// Segment UTF-8, replacing malformed bytes one byte at a time.
+///
+/// The retained protocol admits at most [`MAX_UNICODE_INPUT_BYTES`] bytes. Use
+/// [`try_segment_utf8`] at an untrusted boundary when that limit must be
+/// enforced before allocating the decoded representation.
 pub fn segment_utf8(input: &[u8], profile: UnicodeProfile) -> UnicodeText {
     segment_utf8_at(input, profile, 0)
+}
+
+/// Error returned when an input exceeds the native Unicode admission bound.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct UnicodeInputError {
+    actual: usize,
+    maximum: usize,
+}
+
+impl UnicodeInputError {
+    /// Return the rejected input length in bytes.
+    pub const fn actual(self) -> usize {
+        self.actual
+    }
+
+    /// Return the maximum admitted input length in bytes.
+    pub const fn maximum(self) -> usize {
+        self.maximum
+    }
+}
+
+impl std::fmt::Display for UnicodeInputError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "Unicode input exceeds {} bytes", self.maximum)
+    }
+}
+
+impl std::error::Error for UnicodeInputError {}
+
+/// Segment UTF-8 after enforcing the retained text-size bound.
+pub fn try_segment_utf8(
+    input: &[u8],
+    profile: UnicodeProfile,
+) -> Result<UnicodeText, UnicodeInputError> {
+    if input.len() > MAX_UNICODE_INPUT_BYTES {
+        return Err(UnicodeInputError { actual: input.len(), maximum: MAX_UNICODE_INPUT_BYTES });
+    }
+    Ok(segment_utf8(input, profile))
 }
 
 /// Segment bounded UTF-8 with an explicit starting terminal column for tabs.
@@ -199,7 +250,7 @@ pub fn segment_utf8_at(
     initial_column: usize,
 ) -> UnicodeText {
     let decoded = decode_utf8(input);
-    let mut clusters = Vec::new();
+    let mut clusters = Vec::with_capacity(decoded.units.len().min(MAX_UNICODE_CLUSTERS));
     let mut unit_index = 0;
     let mut column = initial_column;
     for (byte_start, grapheme) in decoded.text.grapheme_indices(true) {
@@ -320,7 +371,7 @@ fn materialize_cluster(
     if grapheme == "\t" {
         let tab_size = profile.tab_size.max(1);
         let width = tab_size - (*column % tab_size);
-        *column += width;
+        *column = column.saturating_add(width);
         return Some(UnicodeCluster {
             text: " ".repeat(width),
             source_start,
@@ -332,7 +383,7 @@ fn materialize_cluster(
     if grapheme.chars().all(char::is_control) {
         let text = grapheme.chars().map(escape_control).collect::<String>();
         let width = text.chars().count();
-        *column += width;
+        *column = column.saturating_add(width);
         return Some(UnicodeCluster {
             text,
             source_start,
@@ -347,7 +398,7 @@ fn materialize_cluster(
         UnicodeClusterKind::Text
     };
     let width = profile.cell_width(grapheme).max(1);
-    *column += width;
+    *column = column.saturating_add(width);
     Some(UnicodeCluster { text: grapheme.to_owned(), source_start, source_end, width, kind })
 }
 

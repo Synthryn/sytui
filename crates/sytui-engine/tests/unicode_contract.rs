@@ -1,9 +1,10 @@
 use sytui_engine::{
-    CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, REJECTED_LINE_BREAK_CRATE,
-    REJECTED_LINE_BREAK_UNICODE_VERSION, SYTUI_EAST_ASIAN_WIDTH_REVISION, SYTUI_GRAPHEME_REVISION,
-    SYTUI_LINE_BREAK_REVISION, SYTUI_TAB_SIZE, SYTUI_UNICODE_VERSION,
-    UNICODE_SEGMENTATION_CRATE_VERSION, UNICODE_WIDTH_CRATE_VERSION, UnicodeClusterKind,
-    default_unicode_profile, segment_utf8, segment_utf8_at, unicode_profile,
+    CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, MAX_UNICODE_INPUT_BYTES,
+    REJECTED_LINE_BREAK_CRATE, REJECTED_LINE_BREAK_UNICODE_VERSION,
+    SYTUI_EAST_ASIAN_WIDTH_REVISION, SYTUI_GRAPHEME_REVISION, SYTUI_LINE_BREAK_REVISION,
+    SYTUI_TAB_SIZE, SYTUI_UNICODE_VERSION, UNICODE_SEGMENTATION_CRATE_VERSION,
+    UNICODE_WIDTH_CRATE_VERSION, UnicodeClusterKind, default_unicode_profile, segment_utf8,
+    segment_utf8_at, try_segment_utf8, unicode_profile,
 };
 
 #[test]
@@ -39,6 +40,27 @@ fn grapheme_corpus_keeps_zwj_indic_and_combining_sequences_atomic() {
 }
 
 #[test]
+fn unicode_17_emoji_and_indic_widths_are_atomic() {
+    let value = segment_utf8("a\u{301}🇺🇸👩‍💻क्ष1️⃣👍🏽".as_bytes(), default_unicode_profile());
+
+    assert_eq!(
+        value.clusters().iter().map(|cluster| cluster.text.as_str()).collect::<Vec<_>>(),
+        ["a\u{301}", "🇺🇸", "👩‍💻", "क्ष", "1️⃣", "👍🏽"]
+    );
+    assert_eq!(
+        value.clusters().iter().map(|cluster| cluster.width).collect::<Vec<_>>(),
+        [1, 2, 2, 1, 2, 2]
+    );
+    assert_eq!(default_unicode_profile().cell_width("\u{301}"), 0);
+    assert!(
+        value
+            .clusters()
+            .windows(2)
+            .all(|clusters| { clusters[0].source_end == clusters[1].source_start })
+    );
+}
+
+#[test]
 fn width_profiles_distinguish_ambiguous_and_cjk_cells() {
     let narrow = segment_utf8("·界".as_bytes(), default_unicode_profile());
     let wide = segment_utf8("·界".as_bytes(), CJK_WIDE_UNICODE_PROFILE);
@@ -67,6 +89,33 @@ fn controls_tabs_and_crlf_follow_the_admission_policy() {
 }
 
 #[test]
+fn all_mandatory_breaks_reset_tab_columns_and_controls_are_escaped() {
+    let value = segment_utf8_at(
+        "\tA\r\n\tB\r\tC\n\tD\u{0085}\tE\u{2028}\tF\u{2029}\tG\0\u{007f}\u{0080}".as_bytes(),
+        default_unicode_profile(),
+        3,
+    );
+    let clusters = value.clusters();
+
+    assert_eq!(clusters[0].kind, UnicodeClusterKind::Tab);
+    assert_eq!(clusters[0].width, 1);
+    assert_eq!(clusters[2].kind, UnicodeClusterKind::HardBreak);
+    assert_eq!(clusters[3].kind, UnicodeClusterKind::Tab);
+    assert_eq!(clusters[3].width, 4);
+    assert_eq!(
+        clusters.iter().filter(|cluster| cluster.kind == UnicodeClusterKind::HardBreak).count(),
+        6
+    );
+    let controls = clusters
+        .iter()
+        .filter(|cluster| cluster.kind == UnicodeClusterKind::Control)
+        .map(|cluster| cluster.text.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(controls, ["\\u{0}", "\\u{7F}", "\\u{80}"]);
+    assert!(clusters.iter().all(|cluster| cluster.source_end <= value.source_length()));
+}
+
+#[test]
 fn malformed_utf8_uses_replacement_without_losing_source_offsets() {
     let value = segment_utf8(&[0xc3, 0x28, b'a'], default_unicode_profile());
 
@@ -79,6 +128,57 @@ fn malformed_utf8_uses_replacement_without_losing_source_offsets() {
     assert_eq!(value.clusters()[1].text, "(");
     assert_eq!(value.clusters()[1].source_start, 1);
     assert_eq!(value.clusters()[2].text, "a");
+}
+
+#[test]
+fn unicode_admission_rejects_oversized_payloads_before_decoding() {
+    let input = vec![b'a'; MAX_UNICODE_INPUT_BYTES + 1];
+    let error = try_segment_utf8(&input, default_unicode_profile()).expect_err("oversized input");
+
+    assert_eq!(error.actual(), MAX_UNICODE_INPUT_BYTES + 1);
+    assert_eq!(error.maximum(), MAX_UNICODE_INPUT_BYTES);
+}
+
+#[test]
+fn native_segmentation_matches_the_unicode_17_grapheme_break_corpus() {
+    let corpus =
+        include_str!("../../../packages/sytui-core/test/fixtures/GraphemeBreakTest-17.0.0.txt");
+    let mut vector_count = 0;
+    for line in corpus.lines() {
+        let body = line.split('#').next().unwrap_or_default().trim();
+        if body.is_empty() {
+            continue;
+        }
+        let tokens = body.split_whitespace().collect::<Vec<_>>();
+        let mut groups = Vec::new();
+        let mut current = String::new();
+        for index in (1..tokens.len()).step_by(2) {
+            if tokens[index - 1] == "÷" && !current.is_empty() {
+                groups.push(std::mem::take(&mut current));
+            }
+            let code_point = u32::from_str_radix(tokens[index], 16).expect("corpus code point");
+            current.push(char::from_u32(code_point).expect("corpus scalar"));
+        }
+        if !current.is_empty() {
+            groups.push(current);
+        }
+
+        let mut source = String::new();
+        let mut expected = Vec::with_capacity(groups.len());
+        for group in groups {
+            let start = source.len();
+            source.push_str(&group);
+            expected.push((start, source.len()));
+        }
+        let actual = segment_utf8(source.as_bytes(), default_unicode_profile())
+            .clusters()
+            .iter()
+            .map(|cluster| (cluster.source_start, cluster.source_end))
+            .collect::<Vec<_>>();
+        assert_eq!(actual, expected, "Unicode grapheme vector {vector_count}");
+        vector_count += 1;
+    }
+    assert_eq!(vector_count, 766);
 }
 
 #[test]

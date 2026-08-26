@@ -1,6 +1,9 @@
 use std::fmt::Write;
 
-use crate::{EngineError, EngineErrorKind, EngineResult, EngineState, NodeKind};
+use crate::{
+    EngineError, EngineErrorKind, EngineResult, EngineState, NodeKind, UnicodeClusterKind,
+    UnicodeProfile,
+};
 
 const CLEAR_AND_HOME: &str = "\x1b[2J\x1b[H";
 
@@ -30,7 +33,11 @@ impl AnsiFrame {
     }
 }
 
-pub(crate) fn render(state: &EngineState, columns: u16) -> EngineResult<AnsiFrame> {
+pub(crate) fn render(
+    state: &EngineState,
+    columns: u16,
+    profile: UnicodeProfile,
+) -> EngineResult<AnsiFrame> {
     if columns == 0 {
         return Err(EngineError::new(
             EngineErrorKind::InvalidInput,
@@ -43,7 +50,7 @@ pub(crate) fn render(state: &EngineState, columns: u16) -> EngineResult<AnsiFram
             .nodes
             .get(root)
             .ok_or_else(|| EngineError::internal("retained root disappeared during rendering"))?;
-        collect_text_lines(state, node, &mut lines)?;
+        collect_text_lines(state, node, &mut lines, profile)?;
     }
     if lines.is_empty() {
         lines.push(String::new());
@@ -56,7 +63,7 @@ pub(crate) fn render(state: &EngineState, columns: u16) -> EngineResult<AnsiFram
     );
     ansi.push_str(CLEAR_AND_HOME);
     for line in &lines {
-        let clipped = clip_to_columns(line, columns);
+        let clipped = clip_to_columns(line, columns, profile);
         ansi.push_str(&clipped);
         ansi.push_str("\r\n");
     }
@@ -69,32 +76,49 @@ fn collect_text_lines(
     state: &EngineState,
     node: &crate::node::RetainedNode,
     lines: &mut Vec<String>,
+    profile: UnicodeProfile,
 ) -> EngineResult<()> {
     if node.kind == NodeKind::Text {
-        lines.push(node.text.clone().unwrap_or_default());
+        let text = node.text.as_deref().unwrap_or_default();
+        let segmented = crate::unicode::segment_utf8(text.as_bytes(), profile);
+        let mut line = String::new();
+        let mut saw_hard_break = false;
+        for cluster in segmented.clusters() {
+            if cluster.kind == UnicodeClusterKind::HardBreak {
+                lines.push(std::mem::take(&mut line));
+                saw_hard_break = true;
+            } else {
+                line.push_str(&cluster.text);
+            }
+        }
+        if !saw_hard_break || !line.is_empty() {
+            lines.push(line);
+        }
     }
     for child in &node.children {
         let child = state
             .nodes
             .get(child)
             .ok_or_else(|| EngineError::internal("retained child disappeared during rendering"))?;
-        collect_text_lines(state, child, lines)?;
+        collect_text_lines(state, child, lines, profile)?;
     }
     Ok(())
 }
 
-fn clip_to_columns(text: &str, columns: u16) -> String {
+fn clip_to_columns(text: &str, columns: u16, profile: UnicodeProfile) -> String {
     let columns = usize::from(columns);
-    let mut width = 0;
+    let mut width: usize = 0;
     let mut line = String::new();
-    let profile = crate::unicode::default_unicode_profile();
-    for grapheme in crate::unicode::graphemes(text) {
-        let grapheme_width = profile.cell_width(grapheme);
-        if width + grapheme_width > columns {
+    let segmented = crate::unicode::segment_utf8(text.as_bytes(), profile);
+    for cluster in segmented.clusters() {
+        if cluster.kind == UnicodeClusterKind::HardBreak {
             break;
         }
-        line.push_str(grapheme);
-        width += grapheme_width;
+        if width.saturating_add(cluster.width) > columns {
+            break;
+        }
+        line.push_str(&cluster.text);
+        width = width.saturating_add(cluster.width);
     }
     if width < columns {
         let _ = write!(line, "{}", " ".repeat(columns - width));

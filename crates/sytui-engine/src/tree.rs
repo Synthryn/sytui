@@ -238,7 +238,16 @@ impl Engine {
 
     /// Render retained text nodes into a bounded fixed-column ANSI frame.
     pub fn render_ansi(&self, columns: u16) -> EngineResult<AnsiFrame> {
-        render::render(&self.state, columns)
+        self.render_ansi_with_profile(columns, crate::default_unicode_profile())
+    }
+
+    /// Render retained text nodes using one selected Unicode profile.
+    pub fn render_ansi_with_profile(
+        &self,
+        columns: u16,
+        profile: crate::UnicodeProfile,
+    ) -> EngineResult<AnsiFrame> {
+        render::render(&self.state, columns, profile)
     }
 
     /// Atomically replaces the retained pointer hit map.

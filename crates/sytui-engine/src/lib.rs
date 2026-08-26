@@ -41,12 +41,13 @@ pub use render::AnsiFrame;
 pub use tree::Engine;
 pub(crate) use tree::EngineState;
 pub use unicode::{
-    CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, REJECTED_LINE_BREAK_CRATE,
-    REJECTED_LINE_BREAK_UNICODE_VERSION, SYTUI_EAST_ASIAN_WIDTH_REVISION, SYTUI_GRAPHEME_REVISION,
-    SYTUI_LINE_BREAK_REVISION, SYTUI_TAB_SIZE, SYTUI_UNICODE_VERSION,
-    UNICODE_SEGMENTATION_CRATE_VERSION, UNICODE_WIDTH_CRATE_VERSION, UnicodeCluster,
-    UnicodeClusterKind, UnicodeProfile, UnicodeText, default_unicode_profile, segment_utf8,
-    segment_utf8_at, unicode_profile,
+    CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, MAX_UNICODE_CLUSTERS,
+    MAX_UNICODE_INPUT_BYTES, REJECTED_LINE_BREAK_CRATE, REJECTED_LINE_BREAK_UNICODE_VERSION,
+    SYTUI_EAST_ASIAN_WIDTH_REVISION, SYTUI_GRAPHEME_REVISION, SYTUI_LINE_BREAK_REVISION,
+    SYTUI_TAB_SIZE, SYTUI_UNICODE_VERSION, UNICODE_SEGMENTATION_CRATE_VERSION,
+    UNICODE_WIDTH_CRATE_VERSION, UnicodeCluster, UnicodeClusterKind, UnicodeInputError,
+    UnicodeProfile, UnicodeText, default_unicode_profile, segment_utf8, segment_utf8_at,
+    try_segment_utf8, unicode_profile,
 };
 
 /// Result type returned by engine operations.
