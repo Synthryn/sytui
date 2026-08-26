@@ -39,20 +39,32 @@ pub enum Operation {
     Resize,
     /// Restore terminal modes.
     Restore,
+    /// Enter or leave synchronized output mode.
+    SynchronizedOutput,
+    /// Change cursor visibility.
+    Cursor,
 }
 
 /// Modes that a session still owns and must restore.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Each restore resource is an independent ownership bit."
+)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RestoreIntent {
     /// Whether raw mode remains owned by the session.
     pub raw_mode: bool,
     /// Whether alternate-screen mode remains owned by the session.
     pub alternate_screen: bool,
+    /// Whether synchronized output still needs its closing control.
+    pub synchronized_output: bool,
+    /// Whether the session hid the cursor and still needs to show it.
+    pub cursor_hidden: bool,
 }
 
 impl RestoreIntent {
     const fn is_empty(self) -> bool {
-        !self.raw_mode && !self.alternate_screen
+        !self.raw_mode && !self.alternate_screen && !self.synchronized_output && !self.cursor_hidden
     }
 }
 
@@ -80,6 +92,7 @@ pub enum OpenError {
 pub struct RestoreError {
     alternate_screen: Option<PlatformError>,
     raw_mode: Option<PlatformError>,
+    output: Option<TerminalIoError>,
     remaining: RestoreIntent,
 }
 
@@ -94,6 +107,12 @@ impl RestoreError {
     #[must_use]
     pub const fn raw_mode(self) -> Option<PlatformError> {
         self.raw_mode
+    }
+
+    /// Returns the failed synchronized-output or cursor cleanup, if any.
+    #[must_use]
+    pub const fn output(self) -> Option<TerminalIoError> {
+        self.output
     }
 
     /// Returns the modes that remain owned and need a retry.
@@ -152,8 +171,8 @@ impl fmt::Display for RestoreError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
-            "terminal restore failed: alternate={:?}, raw={:?}",
-            self.alternate_screen, self.raw_mode
+            "terminal restore failed: alternate={:?}, raw={:?}, output={:?}",
+            self.alternate_screen, self.raw_mode, self.output
         )
     }
 }
@@ -207,7 +226,12 @@ where
         }
 
         platform.enable_raw_mode().map_err(OpenError::RawMode)?;
-        let mut intent = RestoreIntent { raw_mode: true, alternate_screen: false };
+        let mut intent = RestoreIntent {
+            raw_mode: true,
+            alternate_screen: false,
+            synchronized_output: false,
+            cursor_hidden: false,
+        };
 
         if capabilities.alternate_screen {
             if let Err(error) = platform.enter_alternate_screen() {
@@ -250,6 +274,23 @@ where
         self.size
     }
 
+    /// Borrow the injected byte transport for diagnostics and deterministic tests.
+    #[must_use]
+    pub const fn io(&self) -> &IO {
+        &self.io
+    }
+
+    /// Borrow the injected platform adapter for diagnostics and deterministic tests.
+    #[must_use]
+    pub const fn platform(&self) -> &PLATFORM {
+        &self.platform
+    }
+
+    #[cfg(test)]
+    pub(crate) fn io_mut_for_test(&mut self) -> &mut IO {
+        &mut self.io
+    }
+
     /// Reads bytes from the injected input stream.
     ///
     /// # Errors
@@ -288,6 +329,36 @@ where
             offset += written;
         }
         self.flush()
+    }
+
+    /// Enter or leave DEC synchronized output when the capability is present.
+    pub fn set_synchronized_output(&mut self, enabled: bool) -> Result<(), SessionError> {
+        self.ensure_active(Operation::SynchronizedOutput)?;
+        if !self.capabilities.synchronized_output {
+            return Err(SessionError::Platform(PlatformError::Unsupported));
+        }
+        if enabled == self.intent.synchronized_output {
+            return Ok(());
+        }
+        let bytes: &[u8] = if enabled { b"\x1b[?2026h" } else { b"\x1b[?2026l" };
+        self.write_control(bytes).map_err(SessionError::Io)?;
+        self.intent.synchronized_output = enabled;
+        Ok(())
+    }
+
+    /// Set cursor visibility and remember a hidden cursor for restoration.
+    pub fn set_cursor_visible(&mut self, visible: bool) -> Result<(), SessionError> {
+        self.ensure_active(Operation::Cursor)?;
+        if !self.capabilities.cursor {
+            return Err(SessionError::Platform(PlatformError::Unsupported));
+        }
+        if visible != self.intent.cursor_hidden {
+            return Ok(());
+        }
+        let bytes: &[u8] = if visible { b"\x1b[?25h" } else { b"\x1b[?25l" };
+        self.write_control(bytes).map_err(SessionError::Io)?;
+        self.intent.cursor_hidden = !visible;
+        Ok(())
     }
 
     /// Reads one bounded terminal record and maps it to a semantic key.
@@ -353,6 +424,20 @@ where
         self.state = LifecycleState::Restoring;
         let mut alternate_screen = None;
         let mut raw_mode = None;
+        let mut output = None;
+
+        if self.intent.synchronized_output {
+            match self.write_control(b"\x1b[?2026l") {
+                Ok(()) => self.intent.synchronized_output = false,
+                Err(error) => output = Some(error),
+            }
+        }
+        if self.intent.cursor_hidden {
+            match self.write_control(b"\x1b[?25h") {
+                Ok(()) => self.intent.cursor_hidden = false,
+                Err(error) => output = Some(error),
+            }
+        }
 
         if self.intent.alternate_screen {
             match self.platform.leave_alternate_screen() {
@@ -372,7 +457,7 @@ where
             Ok(RestoreOutcome::Restored)
         } else {
             self.state = LifecycleState::RestorePending;
-            Err(RestoreError { alternate_screen, raw_mode, remaining: self.intent })
+            Err(RestoreError { alternate_screen, raw_mode, output, remaining: self.intent })
         }
     }
 
@@ -391,6 +476,18 @@ where
         } else {
             Err(SessionError::InvalidState { operation, state: self.state })
         }
+    }
+
+    fn write_control(&mut self, bytes: &[u8]) -> Result<(), TerminalIoError> {
+        let mut offset = 0;
+        while offset < bytes.len() {
+            let written = self.io.write(&bytes[offset..])?;
+            if written == 0 {
+                return Err(TerminalIoError::WouldBlock);
+            }
+            offset += written;
+        }
+        self.io.flush()
     }
 }
 

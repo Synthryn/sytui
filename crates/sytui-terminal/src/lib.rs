@@ -86,7 +86,7 @@ mod tests {
     use super::testing::{FakePlatformOperation, FakeTerminalIo, FakeTerminalPlatform};
     use super::{
         Key, LifecycleState, OpenError, PlatformError, RestoreOutcome, SessionError,
-        TerminalCapabilities, TerminalSession, TerminalSize,
+        TerminalCapabilities, TerminalIoError, TerminalSession, TerminalSize,
     };
 
     #[test]
@@ -167,5 +167,32 @@ mod tests {
         session.write_frame(b"\x1b[2J\x1b[Hframe\r\n").expect("frame writes");
         assert_eq!(session.read_key(), Ok(Key::Up));
         session.restore().expect("restore succeeds");
+    }
+
+    #[test]
+    fn restore_closes_synchronized_output_and_shows_a_hidden_cursor() {
+        let io = FakeTerminalIo::default();
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+        session.set_synchronized_output(true).expect("sync output");
+        session.set_cursor_visible(false).expect("hide cursor");
+        session.restore().expect("restore succeeds");
+        assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?25l\x1b[?2026l\x1b[?25h");
+        assert_eq!(session.restore_intent(), super::RestoreIntent::default());
+    }
+
+    #[test]
+    fn failed_output_cleanup_remains_retryable_and_visible() {
+        let mut io = FakeTerminalIo::default();
+        io.fail_write(TerminalIoError::Failed);
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+        session.set_synchronized_output(true).expect_err("first write fails");
+        session.set_synchronized_output(true).expect("retry sync output");
+        session.io_mut_for_test().fail_write(TerminalIoError::Failed);
+        let error = session.restore().expect_err("cleanup failure is visible");
+        assert_eq!(error.output(), Some(TerminalIoError::Failed));
+        assert!(error.remaining().synchronized_output);
+        session.restore().expect("cleanup retries");
     }
 }
