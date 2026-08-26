@@ -100,23 +100,18 @@ impl MutationBatch {
     }
 
     pub fn encode_with_limits(&self, limits: Limits) -> Result<Vec<u8>, ProtocolError> {
-        limits.validate_batch(
-            MUTATION_HEADER_BYTES,
-            self.operations.len(),
-            1,
-            text_bytes(&self.operations),
-        )?;
-        let mut bytes = Vec::with_capacity(MUTATION_HEADER_BYTES);
+        limits.validate()?;
+        let text_bytes = text_bytes(&self.operations)?;
+        let encoded_size = encoded_size(&self.operations)?;
+        limits.validate_batch(encoded_size, self.operations.len(), 1, text_bytes)?;
+        let count = u16::try_from(self.operations.len()).map_err(|_| CodecError::LengthOverflow)?;
+        let mut bytes = Vec::with_capacity(encoded_size);
         bytes.extend_from_slice(&MUTATION_MAGIC);
         put_u16(&mut bytes, self.revision.major());
         put_u16(&mut bytes, self.revision.minor());
-        let count = u16::try_from(self.operations.len()).map_err(|_| CodecError::LengthOverflow)?;
         put_u16(&mut bytes, count);
         for operation in &self.operations {
             encode_operation(&mut bytes, operation);
-            if bytes.len() > limits.max_batch_bytes() as usize {
-                return Err(CodecError::LengthOverflow.into());
-            }
         }
         Ok(bytes)
     }
@@ -127,6 +122,7 @@ impl MutationBatch {
     }
 
     pub fn decode_with_limits(bytes: &[u8], limits: Limits) -> Result<Self, ProtocolError> {
+        limits.validate()?;
         if bytes.len() > limits.max_batch_bytes() as usize {
             return Err(crate::LimitError::Exceeded {
                 kind: crate::LimitKind::BatchBytes,
@@ -151,16 +147,67 @@ impl MutationBatch {
         CURRENT_PROTOCOL_REVISION.require_compatible(revision)?;
         let count = usize::from(read_u16(bytes, &mut cursor)?);
         limits.validate_batch(bytes.len(), count, 1, 0)?;
-        let mut operations = Vec::with_capacity(count);
-        for _ in 0..count {
-            operations.push(decode_operation(bytes, &mut cursor, limits.max_text_bytes())?);
+        if count > MAX_RECORDS as usize {
+            return Err(crate::LimitError::Exceeded {
+                kind: crate::LimitKind::Records,
+                actual: count as u64,
+                maximum: MAX_RECORDS as u64,
+            }
+            .into());
         }
-        if cursor != bytes.len() {
-            return Err(CodecError::TrailingBytes {
+        if count == 0 {
+            return Err(CodecError::EmptyBatch.into());
+        }
+        let minimum_records = count
+            .checked_mul(1)
+            .and_then(|value| MUTATION_HEADER_BYTES.checked_add(value))
+            .ok_or(CodecError::LengthOverflow)?;
+        if bytes.len() < minimum_records {
+            return Err(CodecError::Truncated {
                 offset: cursor,
+                needed: minimum_records - cursor,
                 remaining: bytes.len() - cursor,
             }
             .into());
+        }
+        let mut scan_cursor = cursor;
+        let mut text_bytes = 0_usize;
+        let mut commit_index = None;
+        for index in 0..count {
+            let tag = scan_operation(bytes, &mut scan_cursor, limits.max_text_bytes())?;
+            text_bytes = text_bytes.checked_add(tag.1).ok_or(CodecError::LengthOverflow)?;
+            if tag.0 == MUTATION_TAG_COMMIT {
+                if commit_index.is_some() {
+                    return Err(CodecError::MultipleCommits { index }.into());
+                }
+                commit_index = Some(index);
+            }
+            if text_bytes > limits.max_text_bytes() as usize {
+                return Err(crate::LimitError::Exceeded {
+                    kind: crate::LimitKind::TextBytes,
+                    actual: text_bytes as u64,
+                    maximum: limits.max_text_bytes() as u64,
+                }
+                .into());
+            }
+        }
+        if scan_cursor != bytes.len() {
+            return Err(CodecError::TrailingBytes {
+                offset: scan_cursor,
+                remaining: bytes.len() - scan_cursor,
+            }
+            .into());
+        }
+        match commit_index {
+            None => return Err(CodecError::CommitMissing.into()),
+            Some(index) if index + 1 != count => {
+                return Err(CodecError::CommitNotLast { index }.into());
+            }
+            Some(_) => {}
+        }
+        let mut operations = Vec::with_capacity(count);
+        for _ in 0..count {
+            operations.push(decode_operation(bytes, &mut cursor, limits.max_text_bytes())?);
         }
         validate_operations(&operations)?;
         Ok(Self { revision, operations })
@@ -220,21 +267,23 @@ fn validate_operation(operation: &Mutation) -> Result<(), ProtocolError> {
     }
 }
 
-fn text_bytes(operations: &[Mutation]) -> usize {
-    operations
-        .iter()
-        .map(|operation| match operation {
+fn text_bytes(operations: &[Mutation]) -> Result<usize, ProtocolError> {
+    operations.iter().try_fold(0_usize, |total, operation| {
+        let operation_bytes = match operation {
             Mutation::CreateText { text, .. } | Mutation::SetText { text, .. } => text.len(),
             Mutation::SetProperty { name, value, .. } | Mutation::SetStyle { name, value, .. } => {
-                name.len() + property_value_bytes(value)
+                name.len()
+                    .checked_add(property_value_bytes(value))
+                    .ok_or(CodecError::LengthOverflow)?
             }
             Mutation::RemoveProperty { name, .. } | Mutation::RemoveStyle { name, .. } => {
                 name.len()
             }
             Mutation::InsertText { text, .. } => text.len(),
             _ => 0,
-        })
-        .sum()
+        };
+        total.checked_add(operation_bytes).ok_or(CodecError::LengthOverflow.into())
+    })
 }
 
 fn property_value_bytes(value: &PropertyValue) -> usize {
@@ -243,6 +292,52 @@ fn property_value_bytes(value: &PropertyValue) -> usize {
         PropertyValue::Text(text) => text.len(),
         PropertyValue::Bytes(bytes) => bytes.len(),
     }
+}
+
+fn encoded_size(operations: &[Mutation]) -> Result<usize, ProtocolError> {
+    let mut size = MUTATION_HEADER_BYTES;
+    for operation in operations {
+        let operation_size = match operation {
+            Mutation::CreateRoot { .. } | Mutation::Delete { .. } => 1 + handle_size(),
+            Mutation::CreateView { .. } | Mutation::Append { .. } | Mutation::Remove { .. } => {
+                1 + 2 * handle_size()
+            }
+            Mutation::CreateText { text, .. } => 1 + 2 * handle_size() + text_size(text),
+            Mutation::SetText { text, .. } => 1 + handle_size() + text_size(text),
+            Mutation::CallbackToken { .. } => 1 + handle_size() + U64_BYTES,
+            Mutation::InsertBefore { .. } => 1 + 3 * handle_size(),
+            Mutation::SetProperty { name, value, .. } | Mutation::SetStyle { name, value, .. } => {
+                1 + handle_size() + text_size(name) + property_value_size(value)
+            }
+            Mutation::RemoveProperty { name, .. } | Mutation::RemoveStyle { name, .. } => {
+                1 + handle_size() + text_size(name)
+            }
+            Mutation::InsertText { text, .. } => 1 + handle_size() + U32_BYTES + text_size(text),
+            Mutation::DeleteText { .. } => 1 + handle_size() + 2 * U32_BYTES,
+            Mutation::Commit { .. } => 1 + U64_BYTES,
+        };
+        size = size.checked_add(operation_size).ok_or(CodecError::LengthOverflow)?;
+    }
+    Ok(size)
+}
+
+fn property_value_size(value: &PropertyValue) -> usize {
+    1 + match value {
+        PropertyValue::Bool(_) => 1,
+        PropertyValue::Integer(_) => core::mem::size_of::<i64>(),
+        PropertyValue::Text(value) => text_size(value),
+        PropertyValue::Bytes(value) => U32_BYTES + value.len(),
+    }
+}
+
+const U32_BYTES: usize = 4;
+
+fn handle_size() -> usize {
+    3 * U64_BYTES
+}
+
+fn text_size(value: &BoundedText) -> usize {
+    U32_BYTES + value.len()
 }
 
 fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) {
@@ -409,6 +504,160 @@ fn decode_operation(
     }
 }
 
+/// Validate one encoded operation without creating any owned values.
+///
+/// The decoder runs this pass before reserving the operation vector. Besides
+/// making malformed frames fail atomically, it keeps attacker-controlled
+/// length prefixes away from `Vec` and `String` allocation.
+fn scan_operation(
+    bytes: &[u8],
+    cursor: &mut usize,
+    maximum_text_bytes: u32,
+) -> Result<(u8, usize), ProtocolError> {
+    let tag = take(bytes, cursor, 1)?[0];
+    let text_bytes = match tag {
+        MUTATION_TAG_CREATE_ROOT => {
+            scan_handle(bytes, cursor)?;
+            0
+        }
+        MUTATION_TAG_CREATE_VIEW => {
+            scan_handle(bytes, cursor)?;
+            scan_handle(bytes, cursor)?;
+            0
+        }
+        MUTATION_TAG_APPEND | MUTATION_TAG_REMOVE => {
+            let parent = read_handle(bytes, cursor)?;
+            let child = read_handle(bytes, cursor)?;
+            if parent == child {
+                return Err(CodecError::InvalidOperation { tag }.into());
+            }
+            0
+        }
+        MUTATION_TAG_CREATE_TEXT => {
+            scan_handle(bytes, cursor)?;
+            scan_handle(bytes, cursor)?;
+            scan_text(bytes, cursor, maximum_text_bytes)?
+        }
+        MUTATION_TAG_SET_TEXT => {
+            scan_handle(bytes, cursor)?;
+            scan_text(bytes, cursor, maximum_text_bytes)?
+        }
+        MUTATION_TAG_CALLBACK_TOKEN => {
+            scan_handle(bytes, cursor)?;
+            CallbackToken::new(read_u64(bytes, cursor)?)?;
+            0
+        }
+        MUTATION_TAG_DELETE => {
+            scan_handle(bytes, cursor)?;
+            0
+        }
+        MUTATION_TAG_INSERT_BEFORE => {
+            let parent = read_handle(bytes, cursor)?;
+            let child = read_handle(bytes, cursor)?;
+            let before = read_handle(bytes, cursor)?;
+            if parent == child || parent == before || child == before {
+                return Err(CodecError::InvalidOperation { tag }.into());
+            }
+            0
+        }
+        MUTATION_TAG_SET_PROPERTY | MUTATION_TAG_SET_STYLE => {
+            scan_handle(bytes, cursor)?;
+            let name_bytes = scan_text(bytes, cursor, maximum_text_bytes)?;
+            if name_bytes == 0 {
+                return Err(CodecError::InvalidOperation { tag }.into());
+            }
+            let value_bytes = scan_property_value(bytes, cursor, maximum_text_bytes, tag)?;
+            name_bytes.checked_add(value_bytes).ok_or(CodecError::LengthOverflow)?
+        }
+        MUTATION_TAG_REMOVE_PROPERTY | MUTATION_TAG_REMOVE_STYLE => {
+            scan_handle(bytes, cursor)?;
+            let name_bytes = scan_text(bytes, cursor, maximum_text_bytes)?;
+            if name_bytes == 0 {
+                return Err(CodecError::InvalidOperation { tag }.into());
+            }
+            name_bytes
+        }
+        MUTATION_TAG_INSERT_TEXT => {
+            scan_handle(bytes, cursor)?;
+            read_u32(bytes, cursor)?;
+            let text_bytes = scan_text(bytes, cursor, maximum_text_bytes)?;
+            if text_bytes == 0 {
+                return Err(CodecError::InvalidOperation { tag }.into());
+            }
+            text_bytes
+        }
+        MUTATION_TAG_DELETE_TEXT => {
+            scan_handle(bytes, cursor)?;
+            read_u32(bytes, cursor)?;
+            if read_u32(bytes, cursor)? == 0 {
+                return Err(CodecError::InvalidOperation { tag }.into());
+            }
+            0
+        }
+        MUTATION_TAG_COMMIT => {
+            TransactionId::new(read_u64(bytes, cursor)?)?;
+            0
+        }
+        _ => return Err(CodecError::UnknownOperation { tag }.into()),
+    };
+    Ok((tag, text_bytes))
+}
+
+fn scan_handle(bytes: &[u8], cursor: &mut usize) -> Result<(), ProtocolError> {
+    read_handle(bytes, cursor).map(|_| ())
+}
+
+fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, ProtocolError> {
+    let length = read_u32(bytes, cursor)?;
+    if length > maximum {
+        return Err(crate::LimitError::Exceeded {
+            kind: crate::LimitKind::TextBytes,
+            actual: length as u64,
+            maximum: maximum as u64,
+        }
+        .into());
+    }
+    let length = usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?;
+    let text_bytes = take(bytes, cursor, length)?;
+    core::str::from_utf8(text_bytes).map_err(|_| crate::ValueError::InvalidUtf8)?;
+    Ok(length)
+}
+
+fn scan_property_value(
+    bytes: &[u8],
+    cursor: &mut usize,
+    maximum: u32,
+    tag: u8,
+) -> Result<usize, ProtocolError> {
+    let kind = take(bytes, cursor, 1)?[0];
+    match kind {
+        0 => match take(bytes, cursor, 1)?[0] {
+            0 | 1 => Ok(0),
+            _ => Err(CodecError::InvalidOperation { tag }.into()),
+        },
+        1 => {
+            read_i64(bytes, cursor)?;
+            Ok(0)
+        }
+        2 => scan_text(bytes, cursor, maximum),
+        3 => {
+            let length = read_u32(bytes, cursor)?;
+            if length > maximum {
+                return Err(crate::LimitError::Exceeded {
+                    kind: crate::LimitKind::Bytes,
+                    actual: length as u64,
+                    maximum: maximum as u64,
+                }
+                .into());
+            }
+            let length = usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?;
+            take(bytes, cursor, length)?;
+            Ok(length)
+        }
+        _ => Err(CodecError::InvalidOperation { tag }.into()),
+    }
+}
+
 fn put_property_value(bytes: &mut Vec<u8>, value: &PropertyValue) {
     match value {
         PropertyValue::Bool(value) => {
@@ -447,6 +696,14 @@ fn read_property_value(
         2 => Ok(PropertyValue::Text(read_text(bytes, cursor, maximum_text_bytes)?)),
         3 => {
             let length = read_u32(bytes, cursor)?;
+            if length > maximum_text_bytes {
+                return Err(crate::LimitError::Exceeded {
+                    kind: crate::LimitKind::Bytes,
+                    actual: length as u64,
+                    maximum: maximum_text_bytes as u64,
+                }
+                .into());
+            }
             let payload = take(
                 bytes,
                 cursor,
@@ -479,6 +736,14 @@ fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) {
 
 fn read_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<BoundedText, ProtocolError> {
     let length = read_u32(bytes, cursor)?;
+    if length > maximum {
+        return Err(crate::LimitError::Exceeded {
+            kind: crate::LimitKind::TextBytes,
+            actual: length as u64,
+            maximum: maximum as u64,
+        }
+        .into());
+    }
     let text_bytes =
         take(bytes, cursor, usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?)?;
     BoundedText::try_from_bytes(text_bytes, maximum)
@@ -740,5 +1005,101 @@ mod tests {
         let limits =
             Limits::new(crate::MAX_BATCH_BYTES, MAX_RECORDS, 64, 2, 1, 1, 1).expect("limits");
         assert!(matches!(batch.encode_with_limits(limits), Err(ProtocolError::Limit(_))));
+    }
+
+    #[test]
+    fn mutation_codec_rejects_every_truncated_prefix() {
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::SetText { handle: handle(1, 1), text: text("updated") },
+                Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+            ],
+        )
+        .expect("batch");
+        let encoded = batch.encode().expect("encode");
+
+        for end in 0..encoded.len() {
+            assert!(MutationBatch::decode(&encoded[..end]).is_err(), "accepted prefix {end}");
+        }
+    }
+
+    #[test]
+    fn mutation_codec_checks_little_endian_fields() {
+        let encoded = MutationBatch::new(
+            Revision::new(0, 1),
+            vec![
+                Mutation::CreateRoot { handle: handle(0x0102, 0x0304) },
+                Mutation::Commit { transaction: TransactionId::new(0x0506).expect("transaction") },
+            ],
+        )
+        .expect("batch")
+        .encode()
+        .expect("encode");
+
+        assert_eq!(&encoded[4..10], &[0, 0, 1, 0, 2, 0]);
+        assert_eq!(encoded[10], MUTATION_TAG_CREATE_ROOT);
+        assert_eq!(&encoded[11..19], &1_u64.to_le_bytes());
+        assert_eq!(&encoded[19..27], &0x0102_u64.to_le_bytes());
+        assert_eq!(&encoded[27..35], &0x0304_u64.to_le_bytes());
+        assert_eq!(encoded[35], MUTATION_TAG_COMMIT);
+        assert_eq!(&encoded[36..44], &0x0506_u64.to_le_bytes());
+        assert_eq!(MutationBatch::decode(&encoded).expect("decode").operations().len(), 2);
+    }
+
+    #[test]
+    fn mutation_codec_rejects_unknown_tags_property_kinds_and_lengths() {
+        let mut unknown = vec![0; MUTATION_HEADER_BYTES + 1];
+        unknown[..MUTATION_MAGIC.len()].copy_from_slice(&MUTATION_MAGIC);
+        unknown[4..6].copy_from_slice(&0_u16.to_le_bytes());
+        unknown[6..8].copy_from_slice(&1_u16.to_le_bytes());
+        unknown[8..10].copy_from_slice(&1_u16.to_le_bytes());
+        unknown[10] = 0xff;
+        assert!(matches!(
+            MutationBatch::decode(&unknown),
+            Err(ProtocolError::Codec(CodecError::UnknownOperation { tag: 0xff }))
+        ));
+
+        let node = handle(1, 1);
+        let mut property = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::SetProperty {
+                    handle: node,
+                    name: text("enabled"),
+                    value: PropertyValue::Bool(true),
+                },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ],
+        )
+        .expect("batch")
+        .encode()
+        .expect("encode");
+        let property_kind = MUTATION_HEADER_BYTES + 1 + handle_size() + U32_BYTES + "enabled".len();
+        property[property_kind] = 0xff;
+        assert!(matches!(
+            MutationBatch::decode(&property),
+            Err(ProtocolError::Codec(CodecError::InvalidOperation { .. }))
+        ));
+
+        let mut text_batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateText { handle: node, parent: node, text: text("bounded") },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ],
+        )
+        .expect("batch")
+        .encode()
+        .expect("encode");
+        let text_length = MUTATION_HEADER_BYTES + 1 + 2 * handle_size();
+        text_batch[text_length..text_length + U32_BYTES].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(matches!(
+            MutationBatch::decode(&text_batch),
+            Err(ProtocolError::Limit(crate::LimitError::Exceeded {
+                kind: crate::LimitKind::TextBytes,
+                ..
+            }))
+        ));
     }
 }

@@ -80,6 +80,15 @@ impl KeyPhase {
             Self::Release => 2,
         }
     }
+
+    fn from_tag(tag: u8) -> Result<Self, ProtocolError> {
+        match tag {
+            0 => Ok(Self::Press),
+            1 => Ok(Self::Repeat),
+            2 => Ok(Self::Release),
+            _ => Err(CodecError::UnknownEvent { tag }.into()),
+        }
+    }
 }
 
 /// Pointer phase reported by the terminal boundary.
@@ -102,6 +111,17 @@ impl PointerPhase {
             Self::Wheel => 4,
         }
     }
+
+    fn from_tag(tag: u8) -> Result<Self, ProtocolError> {
+        match tag {
+            0 => Ok(Self::Cancel),
+            1 => Ok(Self::Move),
+            2 => Ok(Self::Press),
+            3 => Ok(Self::Release),
+            4 => Ok(Self::Wheel),
+            _ => Err(CodecError::UnknownEvent { tag }.into()),
+        }
+    }
 }
 
 /// Pointer button associated with a pointer phase.
@@ -120,6 +140,16 @@ impl PointerButton {
             Self::Primary => 1,
             Self::Middle => 2,
             Self::Secondary => 3,
+        }
+    }
+
+    fn from_tag(tag: u8) -> Result<Self, ProtocolError> {
+        match tag {
+            0 => Ok(Self::None),
+            1 => Ok(Self::Primary),
+            2 => Ok(Self::Middle),
+            3 => Ok(Self::Secondary),
+            _ => Err(CodecError::UnknownEvent { tag }.into()),
         }
     }
 }
@@ -175,6 +205,15 @@ impl CommandOutcome {
             Self::Cancelled => 2,
         }
     }
+
+    fn from_tag(tag: u8) -> Result<Self, ProtocolError> {
+        match tag {
+            0 => Ok(Self::Accepted),
+            1 => Ok(Self::Rejected),
+            2 => Ok(Self::Cancelled),
+            _ => Err(CodecError::UnknownEvent { tag }.into()),
+        }
+    }
 }
 
 /// Severity attached to a bounded diagnostic.
@@ -191,6 +230,15 @@ impl DiagnosticSeverity {
             Self::Info => 0,
             Self::Warning => 1,
             Self::Error => 2,
+        }
+    }
+
+    fn from_tag(tag: u8) -> Result<Self, ProtocolError> {
+        match tag {
+            0 => Ok(Self::Info),
+            1 => Ok(Self::Warning),
+            2 => Ok(Self::Error),
+            _ => Err(CodecError::UnknownEvent { tag }.into()),
         }
     }
 }
@@ -215,6 +263,18 @@ impl LifecycleOutcome {
             Self::CloseCompleted => 3,
             Self::Desynchronized => 4,
             Self::Disposed => 5,
+        }
+    }
+
+    fn from_tag(tag: u8) -> Result<Self, ProtocolError> {
+        match tag {
+            0 => Ok(Self::OpenStarted),
+            1 => Ok(Self::OpenCompleted),
+            2 => Ok(Self::CloseStarted),
+            3 => Ok(Self::CloseCompleted),
+            4 => Ok(Self::Desynchronized),
+            5 => Ok(Self::Disposed),
+            _ => Err(CodecError::UnknownEvent { tag }.into()),
         }
     }
 }
@@ -310,7 +370,7 @@ impl SemanticEvent {
                     + text_size(key)
                     + option_text_size(text.as_ref())
                     + core::mem::size_of::<u16>()
-                    + 2
+                    + 1
             }
             Self::Pointer { target, .. } => {
                 base + option_handle_size(*target)
@@ -407,35 +467,7 @@ impl EventBatch {
         events: Vec<SemanticEvent>,
         limits: Limits,
     ) -> Result<Self, ProtocolError> {
-        limits.validate()?;
-        CURRENT_PROTOCOL_REVISION.require_compatible(revision)?;
-        if events.len() > MAX_RECORDS as usize {
-            return Err(crate::LimitError::Exceeded {
-                kind: LimitKind::Records,
-                actual: events.len() as u64,
-                maximum: MAX_RECORDS as u64,
-            }
-            .into());
-        }
-
-        let mut encoded_size = EVENT_HEADER_BYTES;
-        let mut text_bytes = 0_usize;
-        let mut diagnostic_bytes = 0_usize;
-        for event in &events {
-            event.validate(limits)?;
-            encoded_size = encoded_size
-                .checked_add(event.encoded_size())
-                .ok_or(crate::CodecError::LengthOverflow)?;
-            text_bytes = text_bytes
-                .checked_add(event.text_bytes())
-                .ok_or(crate::CodecError::LengthOverflow)?;
-            diagnostic_bytes = diagnostic_bytes
-                .checked_add(event.diagnostic_bytes())
-                .ok_or(crate::CodecError::LengthOverflow)?;
-        }
-        limits.validate_event_bytes(encoded_size)?;
-        limits.validate_batch(0, events.len(), 0, text_bytes)?;
-        limits.validate_diagnostic_bytes(diagnostic_bytes)?;
+        validate_events(revision, &events, limits)?;
         Ok(Self { revision, events })
     }
 
@@ -454,6 +486,156 @@ impl EventBatch {
     pub fn encoded_size(&self) -> usize {
         EVENT_HEADER_BYTES + self.events.iter().map(SemanticEvent::encoded_size).sum::<usize>()
     }
+
+    /// Encode all semantic events with little-endian fixed-width values and
+    /// length-prefixed UTF-8 text.
+    pub fn encode(&self) -> Result<Vec<u8>, ProtocolError> {
+        self.encode_with_limits(Limits::default())
+    }
+
+    pub fn encode_with_limits(&self, limits: Limits) -> Result<Vec<u8>, ProtocolError> {
+        let encoded_size = validate_events(self.revision, &self.events, limits)?;
+        let count = u16::try_from(self.events.len()).map_err(|_| CodecError::LengthOverflow)?;
+        let mut bytes = Vec::with_capacity(encoded_size);
+        bytes.extend_from_slice(&EVENT_MAGIC);
+        put_u16(&mut bytes, self.revision.major());
+        put_u16(&mut bytes, self.revision.minor());
+        put_u16(&mut bytes, count);
+        for event in &self.events {
+            encode_event(&mut bytes, event);
+        }
+        Ok(bytes)
+    }
+
+    /// Decode a complete semantic event batch after validating all lengths.
+    pub fn decode(bytes: &[u8]) -> Result<Self, ProtocolError> {
+        Self::decode_with_limits(bytes, Limits::default())
+    }
+
+    pub fn decode_with_limits(bytes: &[u8], limits: Limits) -> Result<Self, ProtocolError> {
+        limits.validate()?;
+        if bytes.len() > limits.max_event_bytes() as usize {
+            return Err(crate::LimitError::Exceeded {
+                kind: LimitKind::EventBytes,
+                actual: bytes.len() as u64,
+                maximum: limits.max_event_bytes() as u64,
+            }
+            .into());
+        }
+        if bytes.len() < EVENT_HEADER_BYTES {
+            return Err(CodecError::Truncated {
+                offset: 0,
+                needed: EVENT_HEADER_BYTES,
+                remaining: bytes.len(),
+            }
+            .into());
+        }
+        if bytes[..EVENT_MAGIC.len()] != EVENT_MAGIC {
+            return Err(CodecError::InvalidMagic.into());
+        }
+        let mut cursor = EVENT_MAGIC.len();
+        let revision = Revision::new(read_u16(bytes, &mut cursor)?, read_u16(bytes, &mut cursor)?);
+        CURRENT_PROTOCOL_REVISION.require_compatible(revision)?;
+        let count = usize::from(read_u16(bytes, &mut cursor)?);
+        limits.validate_batch(0, count, 1, 0)?;
+        if count > MAX_RECORDS as usize {
+            return Err(crate::LimitError::Exceeded {
+                kind: LimitKind::Records,
+                actual: count as u64,
+                maximum: MAX_RECORDS as u64,
+            }
+            .into());
+        }
+        let minimum_records = count
+            .checked_mul(1 + core::mem::size_of::<u64>())
+            .and_then(|value| EVENT_HEADER_BYTES.checked_add(value))
+            .ok_or(CodecError::LengthOverflow)?;
+        if bytes.len() < minimum_records {
+            return Err(CodecError::Truncated {
+                offset: cursor,
+                needed: minimum_records - cursor,
+                remaining: bytes.len() - cursor,
+            }
+            .into());
+        }
+
+        let mut scan_cursor = cursor;
+        let mut text_bytes = 0_usize;
+        let mut diagnostic_bytes = 0_usize;
+        for _ in 0..count {
+            let (_tag, event_text, event_diagnostic) =
+                scan_event(bytes, &mut scan_cursor, limits.max_text_bytes())?;
+            text_bytes = text_bytes.checked_add(event_text).ok_or(CodecError::LengthOverflow)?;
+            diagnostic_bytes =
+                diagnostic_bytes.checked_add(event_diagnostic).ok_or(CodecError::LengthOverflow)?;
+            if text_bytes > limits.max_text_bytes() as usize {
+                return Err(crate::LimitError::Exceeded {
+                    kind: crate::LimitKind::TextBytes,
+                    actual: text_bytes as u64,
+                    maximum: limits.max_text_bytes() as u64,
+                }
+                .into());
+            }
+            if diagnostic_bytes > limits.max_diagnostic_bytes() as usize {
+                return Err(crate::LimitError::Exceeded {
+                    kind: LimitKind::DiagnosticBytes,
+                    actual: diagnostic_bytes as u64,
+                    maximum: limits.max_diagnostic_bytes() as u64,
+                }
+                .into());
+            }
+        }
+        if scan_cursor != bytes.len() {
+            return Err(CodecError::TrailingBytes {
+                offset: scan_cursor,
+                remaining: bytes.len() - scan_cursor,
+            }
+            .into());
+        }
+
+        let mut events = Vec::with_capacity(count);
+        for _ in 0..count {
+            events.push(decode_event(bytes, &mut cursor, limits.max_text_bytes())?);
+        }
+        validate_events(revision, &events, limits)?;
+        Ok(Self { revision, events })
+    }
+}
+
+fn validate_events(
+    revision: ProtocolRevision,
+    events: &[SemanticEvent],
+    limits: Limits,
+) -> Result<usize, ProtocolError> {
+    limits.validate()?;
+    CURRENT_PROTOCOL_REVISION.require_compatible(revision)?;
+    if events.len() > MAX_RECORDS as usize {
+        return Err(crate::LimitError::Exceeded {
+            kind: LimitKind::Records,
+            actual: events.len() as u64,
+            maximum: MAX_RECORDS as u64,
+        }
+        .into());
+    }
+
+    let mut encoded_size = EVENT_HEADER_BYTES;
+    let mut text_bytes = 0_usize;
+    let mut diagnostic_bytes = 0_usize;
+    for event in events {
+        event.validate(limits)?;
+        encoded_size = encoded_size
+            .checked_add(event.encoded_size())
+            .ok_or(crate::CodecError::LengthOverflow)?;
+        text_bytes =
+            text_bytes.checked_add(event.text_bytes()).ok_or(crate::CodecError::LengthOverflow)?;
+        diagnostic_bytes = diagnostic_bytes
+            .checked_add(event.diagnostic_bytes())
+            .ok_or(crate::CodecError::LengthOverflow)?;
+    }
+    limits.validate_event_bytes(encoded_size)?;
+    limits.validate_batch(0, events.len(), 0, text_bytes)?;
+    limits.validate_diagnostic_bytes(diagnostic_bytes)?;
+    Ok(encoded_size)
 }
 
 fn non_empty(value: &BoundedText, kind: ValueKind) -> Result<(), ProtocolError> {
@@ -496,6 +678,413 @@ fn option_handle_size(value: Option<HostHandle>) -> usize {
 
 fn option_token_size(value: Option<CallbackToken>) -> usize {
     1 + value.map_or(0, |_| core::mem::size_of::<u64>())
+}
+
+fn encode_event(bytes: &mut Vec<u8>, event: &SemanticEvent) {
+    bytes.push(event.kind().tag());
+    put_u64(bytes, event.sequence().get());
+    match event {
+        SemanticEvent::Key { target, token, key, text, modifiers, phase, .. } => {
+            put_optional_handle(bytes, *target);
+            put_optional_token(bytes, *token);
+            put_text(bytes, key);
+            put_optional_text(bytes, text.as_ref());
+            put_u16(bytes, modifiers.bits());
+            bytes.push(phase.tag());
+        }
+        SemanticEvent::Pointer {
+            target,
+            pointer,
+            phase,
+            button,
+            column,
+            row,
+            delta_column,
+            delta_row,
+            modifiers,
+            ..
+        } => {
+            put_optional_handle(bytes, *target);
+            put_u64(bytes, pointer.get());
+            bytes.push(phase.tag());
+            bytes.push(button.tag());
+            put_i32(bytes, *column);
+            put_i32(bytes, *row);
+            put_i32(bytes, *delta_column);
+            put_i32(bytes, *delta_row);
+            put_u16(bytes, modifiers.bits());
+        }
+        SemanticEvent::Resize { columns, rows, .. } => {
+            put_u16(bytes, *columns);
+            put_u16(bytes, *rows);
+        }
+        SemanticEvent::Focus { target, focused, .. } => {
+            put_optional_handle(bytes, *target);
+            bytes.push(u8::from(*focused));
+        }
+        SemanticEvent::Command { target, token, command, outcome, .. } => {
+            put_optional_handle(bytes, *target);
+            put_u64(bytes, token.get());
+            put_text(bytes, command);
+            bytes.push(outcome.tag());
+        }
+        SemanticEvent::Diagnostic { target, severity, code, detail, .. } => {
+            put_optional_handle(bytes, *target);
+            bytes.push(severity.tag());
+            put_text(bytes, code);
+            put_text(bytes, detail);
+        }
+        SemanticEvent::Lifecycle { session, outcome, detail, .. } => {
+            put_u64(bytes, session.get());
+            bytes.push(outcome.tag());
+            put_optional_text(bytes, detail.as_ref());
+        }
+    }
+}
+
+fn decode_event(
+    bytes: &[u8],
+    cursor: &mut usize,
+    maximum_text_bytes: u32,
+) -> Result<SemanticEvent, ProtocolError> {
+    let tag = take(bytes, cursor, 1)?[0];
+    let sequence = EventSequence::new(read_u64(bytes, cursor)?)?;
+    match tag {
+        EVENT_TAG_KEY => Ok(SemanticEvent::Key {
+            sequence,
+            target: read_optional_handle(bytes, cursor, tag)?,
+            token: read_optional_token(bytes, cursor, tag)?,
+            key: read_text(bytes, cursor, maximum_text_bytes)?,
+            text: read_optional_text(bytes, cursor, maximum_text_bytes, tag)?,
+            modifiers: Modifiers::new(read_u16(bytes, cursor)?)?,
+            phase: KeyPhase::from_tag(take(bytes, cursor, 1)?[0])?,
+        }),
+        EVENT_TAG_POINTER => Ok(SemanticEvent::Pointer {
+            sequence,
+            target: read_optional_handle(bytes, cursor, tag)?,
+            pointer: PointerId::new(read_u64(bytes, cursor)?)?,
+            phase: PointerPhase::from_tag(take(bytes, cursor, 1)?[0])?,
+            button: PointerButton::from_tag(take(bytes, cursor, 1)?[0])?,
+            column: read_i32(bytes, cursor)?,
+            row: read_i32(bytes, cursor)?,
+            delta_column: read_i32(bytes, cursor)?,
+            delta_row: read_i32(bytes, cursor)?,
+            modifiers: Modifiers::new(read_u16(bytes, cursor)?)?,
+        }),
+        EVENT_TAG_RESIZE => Ok(SemanticEvent::Resize {
+            sequence,
+            columns: read_u16(bytes, cursor)?,
+            rows: read_u16(bytes, cursor)?,
+        }),
+        EVENT_TAG_FOCUS => Ok(SemanticEvent::Focus {
+            sequence,
+            target: read_optional_handle(bytes, cursor, tag)?,
+            focused: read_bool(bytes, cursor, tag)?,
+        }),
+        EVENT_TAG_COMMAND => Ok(SemanticEvent::Command {
+            sequence,
+            target: read_optional_handle(bytes, cursor, tag)?,
+            token: CallbackToken::new(read_u64(bytes, cursor)?)?,
+            command: read_text(bytes, cursor, maximum_text_bytes)?,
+            outcome: CommandOutcome::from_tag(take(bytes, cursor, 1)?[0])?,
+        }),
+        EVENT_TAG_DIAGNOSTIC => Ok(SemanticEvent::Diagnostic {
+            sequence,
+            target: read_optional_handle(bytes, cursor, tag)?,
+            severity: DiagnosticSeverity::from_tag(take(bytes, cursor, 1)?[0])?,
+            code: read_text(bytes, cursor, maximum_text_bytes)?,
+            detail: read_text(bytes, cursor, maximum_text_bytes)?,
+        }),
+        EVENT_TAG_LIFECYCLE => Ok(SemanticEvent::Lifecycle {
+            sequence,
+            session: SessionId::new(read_u64(bytes, cursor)?)?,
+            outcome: LifecycleOutcome::from_tag(take(bytes, cursor, 1)?[0])?,
+            detail: read_optional_text(bytes, cursor, maximum_text_bytes, tag)?,
+        }),
+        _ => Err(CodecError::UnknownEvent { tag }.into()),
+    }
+}
+
+/// Validate one event and all of its length prefixes without allocating.
+fn scan_event(
+    bytes: &[u8],
+    cursor: &mut usize,
+    maximum_text_bytes: u32,
+) -> Result<(u8, usize, usize), ProtocolError> {
+    let tag = take(bytes, cursor, 1)?[0];
+    let sequence = EventSequence::new(read_u64(bytes, cursor)?)?;
+    let (text_bytes, diagnostic_bytes) = match tag {
+        EVENT_TAG_KEY => {
+            scan_optional_handle(bytes, cursor, tag)?;
+            scan_optional_token(bytes, cursor, tag)?;
+            let key_bytes = scan_text(bytes, cursor, maximum_text_bytes)?;
+            if key_bytes == 0 {
+                return Err(ValueError::Empty { kind: ValueKind::Text }.into());
+            }
+            let optional_text = scan_optional_text(bytes, cursor, maximum_text_bytes, tag)?;
+            Modifiers::new(read_u16(bytes, cursor)?)?;
+            KeyPhase::from_tag(take(bytes, cursor, 1)?[0])?;
+            (key_bytes.checked_add(optional_text).ok_or(CodecError::LengthOverflow)?, 0)
+        }
+        EVENT_TAG_POINTER => {
+            scan_optional_handle(bytes, cursor, tag)?;
+            PointerId::new(read_u64(bytes, cursor)?)?;
+            PointerPhase::from_tag(take(bytes, cursor, 1)?[0])?;
+            PointerButton::from_tag(take(bytes, cursor, 1)?[0])?;
+            coordinate(read_i32(bytes, cursor)?)?;
+            coordinate(read_i32(bytes, cursor)?)?;
+            delta(read_i32(bytes, cursor)?)?;
+            delta(read_i32(bytes, cursor)?)?;
+            Modifiers::new(read_u16(bytes, cursor)?)?;
+            (0, 0)
+        }
+        EVENT_TAG_RESIZE => {
+            let columns = read_u16(bytes, cursor)?;
+            let rows = read_u16(bytes, cursor)?;
+            if columns == 0 || rows == 0 {
+                return Err(ValueError::Zero { kind: ValueKind::Viewport }.into());
+            }
+            (0, 0)
+        }
+        EVENT_TAG_FOCUS => {
+            scan_optional_handle(bytes, cursor, tag)?;
+            read_bool(bytes, cursor, tag)?;
+            (0, 0)
+        }
+        EVENT_TAG_COMMAND => {
+            scan_optional_handle(bytes, cursor, tag)?;
+            CallbackToken::new(read_u64(bytes, cursor)?)?;
+            let command_bytes = scan_text(bytes, cursor, maximum_text_bytes)?;
+            if command_bytes == 0 {
+                return Err(ValueError::Empty { kind: ValueKind::Text }.into());
+            }
+            CommandOutcome::from_tag(take(bytes, cursor, 1)?[0])?;
+            (command_bytes, 0)
+        }
+        EVENT_TAG_DIAGNOSTIC => {
+            scan_optional_handle(bytes, cursor, tag)?;
+            DiagnosticSeverity::from_tag(take(bytes, cursor, 1)?[0])?;
+            let code_bytes = scan_text(bytes, cursor, maximum_text_bytes)?;
+            if code_bytes == 0 {
+                return Err(ValueError::Empty { kind: ValueKind::Text }.into());
+            }
+            let detail_bytes = scan_text(bytes, cursor, maximum_text_bytes)?;
+            let total = code_bytes.checked_add(detail_bytes).ok_or(CodecError::LengthOverflow)?;
+            (total, total)
+        }
+        EVENT_TAG_LIFECYCLE => {
+            SessionId::new(read_u64(bytes, cursor)?)?;
+            LifecycleOutcome::from_tag(take(bytes, cursor, 1)?[0])?;
+            (scan_optional_text(bytes, cursor, maximum_text_bytes, tag)?, 0)
+        }
+        _ => return Err(CodecError::UnknownEvent { tag }.into()),
+    };
+    let _ = sequence;
+    Ok((tag, text_bytes, diagnostic_bytes))
+}
+
+fn scan_optional_handle(bytes: &[u8], cursor: &mut usize, tag: u8) -> Result<(), ProtocolError> {
+    match take(bytes, cursor, 1)?[0] {
+        0 => Ok(()),
+        1 => read_handle(bytes, cursor).map(|_| ()),
+        _ => Err(CodecError::UnknownEvent { tag }.into()),
+    }
+}
+
+fn scan_optional_token(bytes: &[u8], cursor: &mut usize, tag: u8) -> Result<(), ProtocolError> {
+    match take(bytes, cursor, 1)?[0] {
+        0 => Ok(()),
+        1 => {
+            CallbackToken::new(read_u64(bytes, cursor)?)?;
+            Ok(())
+        }
+        _ => Err(CodecError::UnknownEvent { tag }.into()),
+    }
+}
+
+fn scan_optional_text(
+    bytes: &[u8],
+    cursor: &mut usize,
+    maximum: u32,
+    tag: u8,
+) -> Result<usize, ProtocolError> {
+    match take(bytes, cursor, 1)?[0] {
+        0 => Ok(0),
+        1 => scan_text(bytes, cursor, maximum),
+        _ => Err(CodecError::UnknownEvent { tag }.into()),
+    }
+}
+
+fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, ProtocolError> {
+    let length = read_u32(bytes, cursor)?;
+    if length > maximum {
+        return Err(crate::LimitError::Exceeded {
+            kind: LimitKind::TextBytes,
+            actual: length as u64,
+            maximum: maximum as u64,
+        }
+        .into());
+    }
+    let length = usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?;
+    let payload = take(bytes, cursor, length)?;
+    core::str::from_utf8(payload).map_err(|_| ValueError::InvalidUtf8)?;
+    Ok(length)
+}
+
+fn put_optional_handle(bytes: &mut Vec<u8>, handle: Option<HostHandle>) {
+    match handle {
+        None => bytes.push(0),
+        Some(handle) => {
+            bytes.push(1);
+            put_handle(bytes, handle);
+        }
+    }
+}
+
+fn put_optional_token(bytes: &mut Vec<u8>, token: Option<CallbackToken>) {
+    match token {
+        None => bytes.push(0),
+        Some(token) => {
+            bytes.push(1);
+            put_u64(bytes, token.get());
+        }
+    }
+}
+
+fn put_optional_text(bytes: &mut Vec<u8>, text: Option<&BoundedText>) {
+    match text {
+        None => bytes.push(0),
+        Some(text) => {
+            bytes.push(1);
+            put_text(bytes, text);
+        }
+    }
+}
+
+fn read_optional_handle(
+    bytes: &[u8],
+    cursor: &mut usize,
+    tag: u8,
+) -> Result<Option<HostHandle>, ProtocolError> {
+    match take(bytes, cursor, 1)?[0] {
+        0 => Ok(None),
+        1 => Ok(Some(read_handle(bytes, cursor)?)),
+        _ => Err(CodecError::UnknownEvent { tag }.into()),
+    }
+}
+
+fn read_optional_token(
+    bytes: &[u8],
+    cursor: &mut usize,
+    tag: u8,
+) -> Result<Option<CallbackToken>, ProtocolError> {
+    match take(bytes, cursor, 1)?[0] {
+        0 => Ok(None),
+        1 => Ok(Some(CallbackToken::new(read_u64(bytes, cursor)?)?)),
+        _ => Err(CodecError::UnknownEvent { tag }.into()),
+    }
+}
+
+fn read_optional_text(
+    bytes: &[u8],
+    cursor: &mut usize,
+    maximum: u32,
+    tag: u8,
+) -> Result<Option<BoundedText>, ProtocolError> {
+    match take(bytes, cursor, 1)?[0] {
+        0 => Ok(None),
+        1 => Ok(Some(read_text(bytes, cursor, maximum)?)),
+        _ => Err(CodecError::UnknownEvent { tag }.into()),
+    }
+}
+
+fn read_bool(bytes: &[u8], cursor: &mut usize, tag: u8) -> Result<bool, ProtocolError> {
+    match take(bytes, cursor, 1)?[0] {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(CodecError::UnknownEvent { tag }.into()),
+    }
+}
+
+fn put_handle(bytes: &mut Vec<u8>, handle: HostHandle) {
+    put_u64(bytes, handle.session().get());
+    put_u64(bytes, handle.node().get());
+    put_u64(bytes, handle.generation().get());
+}
+
+fn read_handle(bytes: &[u8], cursor: &mut usize) -> Result<HostHandle, ProtocolError> {
+    let session = SessionId::new(read_u64(bytes, cursor)?)?;
+    let node = crate::NodeId::new(read_u64(bytes, cursor)?)?;
+    let generation = crate::NodeGeneration::new(read_u64(bytes, cursor)?)?;
+    Ok(HostHandle::new(session, node, generation))
+}
+
+fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) {
+    let payload = text.as_bytes();
+    put_u32(bytes, payload.len() as u32);
+    bytes.extend_from_slice(payload);
+}
+
+fn read_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<BoundedText, ProtocolError> {
+    let length = read_u32(bytes, cursor)?;
+    if length > maximum {
+        return Err(crate::LimitError::Exceeded {
+            kind: LimitKind::TextBytes,
+            actual: length as u64,
+            maximum: maximum as u64,
+        }
+        .into());
+    }
+    let length = usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?;
+    BoundedText::try_from_bytes(take(bytes, cursor, length)?, maximum)
+}
+
+fn put_u16(bytes: &mut Vec<u8>, value: u16) {
+    bytes.extend_from_slice(&value.to_le_bytes());
+}
+
+fn put_i32(bytes: &mut Vec<u8>, value: i32) {
+    bytes.extend_from_slice(&value.to_le_bytes());
+}
+
+fn put_u32(bytes: &mut Vec<u8>, value: u32) {
+    bytes.extend_from_slice(&value.to_le_bytes());
+}
+
+fn put_u64(bytes: &mut Vec<u8>, value: u64) {
+    bytes.extend_from_slice(&value.to_le_bytes());
+}
+
+fn read_u16(bytes: &[u8], cursor: &mut usize) -> Result<u16, ProtocolError> {
+    let value = take(bytes, cursor, 2)?;
+    Ok(u16::from_le_bytes([value[0], value[1]]))
+}
+
+fn read_i32(bytes: &[u8], cursor: &mut usize) -> Result<i32, ProtocolError> {
+    let value = take(bytes, cursor, 4)?;
+    Ok(i32::from_le_bytes([value[0], value[1], value[2], value[3]]))
+}
+
+fn read_u32(bytes: &[u8], cursor: &mut usize) -> Result<u32, ProtocolError> {
+    let value = take(bytes, cursor, 4)?;
+    Ok(u32::from_le_bytes([value[0], value[1], value[2], value[3]]))
+}
+
+fn read_u64(bytes: &[u8], cursor: &mut usize) -> Result<u64, ProtocolError> {
+    let value = take(bytes, cursor, core::mem::size_of::<u64>())?;
+    Ok(u64::from_le_bytes([
+        value[0], value[1], value[2], value[3], value[4], value[5], value[6], value[7],
+    ]))
+}
+
+fn take<'a>(bytes: &'a [u8], cursor: &mut usize, count: usize) -> Result<&'a [u8], ProtocolError> {
+    let remaining = bytes.len().saturating_sub(*cursor);
+    if remaining < count {
+        return Err(CodecError::Truncated { offset: *cursor, needed: count, remaining }.into());
+    }
+    let start = *cursor;
+    *cursor = cursor.checked_add(count).ok_or(CodecError::LengthOverflow)?;
+    Ok(&bytes[start..*cursor])
 }
 
 #[cfg(test)]
@@ -575,6 +1164,88 @@ mod tests {
         assert_eq!(batch.events()[0].kind().tag(), EVENT_TAG_KEY);
         assert_eq!(batch.events()[6].kind().tag(), EVENT_TAG_LIFECYCLE);
         assert!(batch.encoded_size() < crate::MAX_EVENT_BYTES as usize);
+
+        let encoded = batch.encode().expect("encode");
+        assert_eq!(&encoded[..EVENT_MAGIC.len()], &EVENT_MAGIC);
+        assert_eq!(EventBatch::decode(&encoded).expect("decode"), batch);
+        assert_eq!(batch.encoded_size(), encoded.len());
+    }
+
+    #[test]
+    fn event_codec_rejects_every_truncated_prefix() {
+        let event = SemanticEvent::Lifecycle {
+            sequence: sequence(1),
+            session: SessionId::new(7).expect("session"),
+            outcome: LifecycleOutcome::OpenCompleted,
+            detail: Some(text("ready")),
+        };
+        let encoded = EventBatch::new(CURRENT_PROTOCOL_REVISION, vec![event])
+            .expect("batch")
+            .encode()
+            .expect("encode");
+
+        for end in 0..encoded.len() {
+            assert!(EventBatch::decode(&encoded[..end]).is_err(), "accepted prefix {end}");
+        }
+    }
+
+    #[test]
+    fn event_codec_checks_little_endian_header_and_sequence() {
+        let encoded = EventBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![SemanticEvent::Resize {
+                sequence: sequence(0x0102),
+                columns: 0x0304,
+                rows: 0x0506,
+            }],
+        )
+        .expect("batch")
+        .encode()
+        .expect("encode");
+
+        assert_eq!(&encoded[4..10], &[0, 0, 1, 0, 1, 0]);
+        assert_eq!(encoded[10], EVENT_TAG_RESIZE);
+        assert_eq!(&encoded[11..19], &0x0102_u64.to_le_bytes());
+        assert_eq!(&encoded[19..21], &0x0304_u16.to_le_bytes());
+        assert_eq!(&encoded[21..23], &0x0506_u16.to_le_bytes());
+        assert_eq!(EventBatch::decode(&encoded).expect("decode").events().len(), 1);
+    }
+
+    #[test]
+    fn event_codec_rejects_unknown_tags_lengths_and_revisions() {
+        let mut unknown = vec![0; EVENT_HEADER_BYTES + 1 + core::mem::size_of::<u64>()];
+        unknown[..EVENT_MAGIC.len()].copy_from_slice(&EVENT_MAGIC);
+        unknown[4..6].copy_from_slice(&0_u16.to_le_bytes());
+        unknown[6..8].copy_from_slice(&1_u16.to_le_bytes());
+        unknown[8..10].copy_from_slice(&1_u16.to_le_bytes());
+        unknown[10] = 0xff;
+        unknown[11..19].copy_from_slice(&1_u64.to_le_bytes());
+        assert!(matches!(
+            EventBatch::decode(&unknown),
+            Err(ProtocolError::Codec(CodecError::UnknownEvent { tag: 0xff }))
+        ));
+
+        let mut huge_text = vec![0; EVENT_HEADER_BYTES + 1 + 8 + 1 + 1 + 4];
+        huge_text[..EVENT_MAGIC.len()].copy_from_slice(&EVENT_MAGIC);
+        huge_text[4..6].copy_from_slice(&0_u16.to_le_bytes());
+        huge_text[6..8].copy_from_slice(&1_u16.to_le_bytes());
+        huge_text[8..10].copy_from_slice(&1_u16.to_le_bytes());
+        huge_text[10] = EVENT_TAG_KEY;
+        huge_text[11..19].copy_from_slice(&1_u64.to_le_bytes());
+        huge_text[19] = 0;
+        huge_text[20] = 0;
+        huge_text[21..25].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(matches!(
+            EventBatch::decode(&huge_text),
+            Err(ProtocolError::Limit(crate::LimitError::Exceeded {
+                kind: LimitKind::TextBytes,
+                ..
+            }))
+        ));
+
+        huge_text[4..6].copy_from_slice(&1_u16.to_le_bytes());
+        huge_text[6..8].copy_from_slice(&0_u16.to_le_bytes());
+        assert!(matches!(EventBatch::decode(&huge_text), Err(ProtocolError::Revision(_))));
     }
 
     #[test]

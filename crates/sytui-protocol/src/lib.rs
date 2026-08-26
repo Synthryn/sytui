@@ -1,8 +1,8 @@
 //! Bounded values shared by the private SyTUI native boundary.
 //!
-//! This crate deliberately contains no codec, runtime, framework, or binding
-//! dependency. The types here validate values before a later codec allocates
-//! or crosses the native boundary.
+//! This crate contains bounded wire values and codecs without runtime,
+//! framework, or binding dependencies. Values are validated before allocation
+//! or crossing the native boundary.
 
 #![no_std]
 
