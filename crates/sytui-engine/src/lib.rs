@@ -6,6 +6,7 @@ mod focus;
 mod frame_diff;
 mod frame_pipeline;
 mod handles;
+mod headless;
 mod hit_test;
 mod invalidation;
 mod layout;
@@ -34,6 +35,7 @@ pub use frame_diff::{
 };
 pub use frame_pipeline::{CommittedFrame, FramePipelineError, FramePipelineOptions};
 pub use handles::HandleArena;
+pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
 pub use hit_test::{
     HitRect, HitRegion, HitTestIndex, HitTestResult, InteractionRect, MAX_HIT_REGIONS,
     PointerEvents, ScrollOffset, VisualLayer,
