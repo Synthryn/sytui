@@ -395,7 +395,6 @@ function createSytuiAppInternal<State>(
       runOwnedJobControl,
       processBoundaryExplicit,
     );
-    const { enabled: jobControl, source: jobControlSource } = jobControlOptions;
     const explicitInputBindings = normalizeInputBindings(inputBinding, configuredInputBindings);
     const inputAttachmentManager = createInputAttachmentManager(explicitInputBindings);
     const source = createInputAwareSource(configuredSource, inputAttachmentManager);
@@ -451,30 +450,22 @@ function createSytuiAppInternal<State>(
     currentInteraction = publicInteraction;
     let suspendForJobControl: (() => void) | null = null,
       resumeFromJobControl: (() => void) | null = null;
-    const assembled = assemblePublicNodeApp({
+    const assembled = assembleConfiguredPublicNodeApp({
+      advanced,
       dimensions,
-      environment: advanced?.environment,
-      input: advanced?.input,
-      inputOwnership: advanced?.inputOwnership,
-      mouseCapture: advanced?.mouseCapture,
       interaction: publicInteraction,
       beforeSourceCleanup: interactionLifecycle.close,
-      jobControl,
       jobControlResume: () => resumeFromJobControl?.(),
-      jobControlSource,
-      jobControlStop: jobControlOptions.stop,
+      jobControlOptions,
       jobControlSuspended: () => suspendForJobControl?.(),
       onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
-      output: advanced?.output,
       parserLimits: transportParserLimits(configuredKeymap),
-      rawMode: advanced?.rawMode,
       renderRoot: trackedRoot.renderRoot,
       resourceProfile: normalizeTerminalResourceProfile(
         advanced?.resourceProfile ?? DEFAULT_RESOURCE_PROFILE,
       ),
       source,
       styleEnvironment: styledMouseEnvironment,
-      surfaceId: advanced?.surfaceId,
     });
     suspendForJobControl = () => assembled.app.suspendForJobControl();
     resumeFromJobControl = () => assembled.app.resumeFromJobControl();
@@ -499,6 +490,26 @@ function createSytuiAppInternal<State>(
   } catch (cause: unknown) {
     throw adaptPublicFailure(cause);
   }
+}
+
+type ConfiguredPublicNodeAssemblyRequest<State> = PublicNodeAssemblyRequest<State> & {
+  readonly advanced: SytuiAdvancedAppOptions | undefined;
+  readonly jobControlOptions: JobControlOptions;
+};
+
+function assembleConfiguredPublicNodeApp<State>(
+  request: ConfiguredPublicNodeAssemblyRequest<State>,
+): NodeTerminalApp<State, PublicTypes.UIElement> {
+  const { advanced, jobControlOptions } = request;
+  return assemblePublicNodeApp({
+    ...request,
+    ...advanced,
+    onRead: request.onRead,
+    jobControl: jobControlOptions.enabled,
+    jobControlSource: jobControlOptions.source,
+    jobControlStop: jobControlOptions.stop,
+    resourceProfile: request.resourceProfile,
+  });
 }
 
 function createPublicInteraction(
@@ -540,26 +551,26 @@ function createPublicInteraction(
 
 interface PublicNodeAssemblyRequest<State> {
   readonly dimensions: TerminalDimensions;
-  readonly environment: SytuiAdvancedAppOptions["environment"];
-  readonly input: StdioInputStream | undefined;
-  readonly inputOwnership: SytuiAdvancedAppOptions["inputOwnership"];
-  readonly mouseCapture: SytuiAdvancedAppOptions["mouseCapture"];
+  readonly environment?: SytuiAdvancedAppOptions["environment"];
+  readonly input?: StdioInputStream;
+  readonly inputOwnership?: SytuiAdvancedAppOptions["inputOwnership"];
+  readonly mouseCapture?: SytuiAdvancedAppOptions["mouseCapture"];
   readonly interaction: ReturnType<typeof createFacadeInteractionHost>;
   readonly beforeSourceCleanup: () => Promise<void>;
-  readonly jobControl: boolean;
+  readonly jobControl?: boolean;
   readonly jobControlResume: () => void;
-  readonly jobControlSource: StdioJobControlSignalSource | undefined;
-  readonly jobControlStop: (() => void) | undefined;
+  readonly jobControlSource?: StdioJobControlSignalSource;
+  readonly jobControlStop?: () => void;
   readonly jobControlSuspended: () => void;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
-  readonly output: StdioOutputStream | undefined;
+  readonly output?: StdioOutputStream;
   readonly parserLimits: Readonly<Partial<InputParserLimits>> | undefined;
-  readonly rawMode: boolean | undefined;
+  readonly rawMode?: boolean;
   readonly renderRoot: SytuiRenderRoot;
   readonly resourceProfile: ReturnType<typeof normalizeTerminalResourceProfile>;
   readonly source: PublicTypes.AppSource<State>;
   readonly styleEnvironment: PublicTypes.StyleEnvironment | undefined;
-  readonly surfaceId: string | undefined;
+  readonly surfaceId?: string;
 }
 
 function assemblePublicNodeApp<State>(
