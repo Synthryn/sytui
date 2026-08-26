@@ -46,6 +46,8 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "createControllerSource",
     "createInputAttachment",
     "createInputRef",
+    "createSourceScheduler",
+    "createSourceTransactionScheduler",
     "createSytuiApp",
     "createSytuiAuthAdapter",
     "createSytuiExtensionAdapter",

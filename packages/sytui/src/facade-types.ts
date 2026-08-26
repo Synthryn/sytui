@@ -475,10 +475,26 @@ export interface SytuiAppSourceOptions<State> {
 
 /** A source with a small, synchronous state update surface for app code. */
 export interface SytuiAppSource<State> extends PublicTypes.AppSource<State> {
+  /** The source-owned invalidation authority shared by all update paths. */
+  readonly scheduler: PublicTypes.SytuiSourceScheduler;
   /** Replace the snapshot, including when the snapshot itself is callable. */
   setState(next: State): void;
   /** Derive a replacement snapshot from the current value. */
   updateState(updater: (current: State) => State): void;
+  /** Start a nested source transaction. */
+  beginTransaction(): PublicTypes.SytuiSourceTransaction;
+  /** Run source changes as one explicit commit, rolling back on failure. */
+  transaction<Value>(run: () => Value): Value;
+  /** Explicit transaction spelling used by local action bridges. */
+  runTransaction<Value>(run: () => Value): Value;
+  /** Alias for `transaction` used by local actions and controller batches. */
+  batch<Value>(run: () => Value): Value;
+  /** Publish an external source change without replacing its snapshot. */
+  invalidate(change?: PublicTypes.SytuiSourceChange | PublicTypes.SytuiSourceChangeKind): void;
+  /** Flush a deferred invalidation, if one is pending. */
+  flush(): PublicTypes.SytuiSourceCommit | null;
+  /** Resolve after all deferred source notifications have been delivered. */
+  whenIdle(): Promise<void>;
 }
 
 /** A static element or a viewport-aware element factory. */

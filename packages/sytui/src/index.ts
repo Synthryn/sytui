@@ -75,6 +75,7 @@ import {
 } from "./mouse-capture.ts";
 import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./pointer-metadata.ts";
 import { createApplicationRenderRoot } from "./render-root.ts";
+import { createSourceScheduler } from "./source-scheduler.ts";
 
 export type * from "./public-types.ts";
 export * from "./adapters.ts";
@@ -156,65 +157,72 @@ export type {
 } from "./theme.ts";
 
 const DEFAULT_VIEWPORT = DEFAULT_TERMINAL_DIMENSIONS;
-const MAX_SOURCE_NOTIFICATION_FAILURES = 16;
-const SOURCE_NOTIFICATION_FAILURE_MESSAGE = "SyTUI source notification failed";
 export { DEFAULT_RESOURCE_PROFILE };
 export type * from "./facade-types.ts";
+export {
+  createSourceScheduler,
+  createSourceTransactionScheduler,
+  type SourceTransaction,
+  type SourceTransactionScheduler,
+  type SytuiSourceSchedulerOptions,
+} from "./source-scheduler.ts";
 
 export function createAppSource<State>(
   options: SytuiAppSourceOptions<State>,
 ): SytuiAppSource<State> {
   let state = options.initialState;
   let disposed = false;
-  const listeners = new Set<() => void>();
+  const scheduler = createSourceScheduler();
   const source: SytuiAppSource<State> = {
+    scheduler,
     getSnapshot: (): State => state,
     render: (snapshot: State, context?: PublicTypes.RenderContext): PublicTypes.UIElement =>
       options.render(snapshot, context),
     subscribe: (listener: () => void): (() => void) => {
       if (disposed) return () => undefined;
-      listeners.add(listener);
-      let subscribed = true;
-      return (): void => {
-        if (!subscribed) return;
-        subscribed = false;
-        listeners.delete(listener);
-      };
+      return scheduler.subscribe(() => listener());
     },
     setState: (next: State): void => {
       if (disposed) return;
       if (Object.is(next, state)) return;
       state = next;
-      notify();
+      scheduler.invalidate("source");
     },
     updateState: (updater: (current: State) => State): void => {
       if (disposed) return;
       const nextState = updater(state);
       if (Object.is(nextState, state)) return;
       state = nextState;
-      notify();
+      scheduler.invalidate("source");
     },
+    beginTransaction: (): PublicTypes.SytuiSourceTransaction => {
+      const previous = state;
+      return scheduler.beginTransaction(() => {
+        state = previous;
+      });
+    },
+    transaction: <Value>(run: () => Value): Value => {
+      const transaction = source.beginTransaction();
+      try {
+        const value = run();
+        transaction.commit();
+        return value;
+      } catch (cause: unknown) {
+        if (transaction.active) transaction.rollback();
+        throw cause;
+      }
+    },
+    batch: <Value>(run: () => Value): Value => source.transaction(run),
+    runTransaction: <Value>(run: () => Value): Value => source.transaction(run),
+    invalidate: (change): void => scheduler.invalidate(change),
+    flush: (): PublicTypes.SytuiSourceCommit | null => scheduler.flush(),
+    whenIdle: (): Promise<void> => scheduler.whenIdle(),
     dispose: (): void => {
       if (disposed) return;
       disposed = true;
-      listeners.clear();
+      scheduler.dispose();
     },
   };
-
-  function notify(): void {
-    const failures: unknown[] = [];
-    const pendingListeners = new Set<() => void>(listeners);
-    for (const listener of pendingListeners) {
-      try {
-        listener();
-      } catch (cause: unknown) {
-        if (failures.length < MAX_SOURCE_NOTIFICATION_FAILURES) failures.push(cause);
-      }
-    }
-    if (failures.length > 0) {
-      throw new AggregateError(failures, SOURCE_NOTIFICATION_FAILURE_MESSAGE);
-    }
-  }
 
   return Object.freeze(source);
 }
