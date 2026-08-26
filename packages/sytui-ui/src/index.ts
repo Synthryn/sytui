@@ -2,9 +2,11 @@ import {
   Button,
   AppShell,
   Alert,
+  Box,
   Breadcrumb,
   Chart,
   CommandPalette,
+  Column,
   ConfirmDialog,
   Editor,
   Focusable,
@@ -20,6 +22,7 @@ import {
   MAX_INSPECTOR_VALUE_LENGTH,
   List,
   Navbar,
+  Overlay,
   Panel,
   Popover,
   type PopoverProps,
@@ -28,6 +31,7 @@ import {
   RichText,
   SecretInput,
   Sidebar,
+  Row,
   Stack,
   StatusBar,
   Switch,
@@ -37,7 +41,6 @@ import {
   Toast,
   ToastStack,
   Tree,
-  type StackProps,
 } from "./components.ts";
 import { Checkbox } from "./checkbox.ts";
 import { createVirtualizedList, VirtualizedList } from "./virtualized-list.ts";
@@ -234,11 +237,13 @@ export type * from "./controllers.ts";
 export {
   AppShell,
   Alert,
+  Box,
   Breadcrumb,
   Button,
   Checkbox,
   Chart,
   CommandPalette,
+  Column,
   Combobox,
   ConfirmDialog,
   ContextMenu,
@@ -261,11 +266,13 @@ export {
   List,
   Menu,
   Navbar,
+  Overlay,
   Panel,
   Popover,
   Radio,
   RadioGroup,
   RichText,
+  Row,
   Sidebar,
   ScrollArea,
   SegmentedControl,
@@ -294,6 +301,8 @@ export type {
   CommandPaletteItem,
   CommandPaletteProps,
   ButtonProps,
+  BoxProps,
+  ColumnProps,
   AlertProps,
   ConfirmDialogProps,
   ConfirmDialogAction,
@@ -311,9 +320,11 @@ export type {
   ListItem,
   ListProps,
   NavbarProps,
+  OverlayProps,
   PanelProps,
   PopoverProps,
   PopoverRole,
+  RowProps,
   SidebarProps,
   StackProps,
   StatusBarItem,
@@ -550,17 +561,6 @@ export * from "./prompt-tools.ts";
 export * from "./theme-picker.ts";
 export * from "./which-key.ts";
 
-/** A neutral layout surface for composing application-owned primitives. */
-export interface BoxProps extends UICommonProps {
-  readonly label?: string;
-}
-
-/** A vertical `Stack` with a fixed direction that cannot be overridden. */
-export type ColumnProps = Omit<StackProps, "direction">;
-
-/** A horizontal `Stack` with a fixed direction that cannot be overridden. */
-export type RowProps = Omit<StackProps, "direction">;
-
 export interface DialogProps extends UICommonProps {
   /** Accessible name used when `semantics.name` is not supplied. */
   readonly label?: string;
@@ -577,24 +577,6 @@ export interface DialogProps extends UICommonProps {
   /** Optional headless dialog lifecycle state. */
   readonly controller?: DialogController;
 }
-
-/**
- * Creates a plain view without imposing a role or interaction behavior.
- * Use `Box` when a component needs a stable layout boundary but no visual
- * policy of its own.
- */
-export const Box: CatalogueComponent<BoxProps> = (props: BoxProps): UIElement => {
-  const { children, label, ...rest } = props;
-  return NativeView(cleanProps({ ...rest, children, label }));
-};
-
-/** Creates a column stack without requiring a direction prop at each callsite. */
-export const Column: CatalogueComponent<ColumnProps> = (props: ColumnProps): UIElement =>
-  Stack({ ...props, direction: "column" });
-
-/** Creates a row stack without requiring a direction prop at each callsite. */
-export const Row: CatalogueComponent<RowProps> = (props: RowProps): UIElement =>
-  Stack({ ...props, direction: "row" });
 
 /**
  * Creates a modal-capable overlay with a stable dialog role. Dismissal is

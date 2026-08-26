@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+import {
+  Box,
+  Column,
+  Overlay,
+  Panel,
+  Row,
+  ScrollArea,
+  Text,
+  createViewportElement,
+} from "../src/index.ts";
+import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
+
+const VIEWPORT = Object.freeze({ columns: 20, rows: 8 });
+
+describe("public layout primitives", () => {
+  it("composes one root through the canonical renderer at the narrow viewport", () => {
+    const root = Column({
+      id: 100,
+      style: {
+        layout: { width: { kind: "cells", value: 20 }, height: { kind: "cells", value: 8 } },
+      },
+      children: [
+        Row({
+          id: 101,
+          style: {
+            layout: { width: { kind: "cells", value: 20 }, height: { kind: "cells", value: 2 } },
+          },
+          children: [
+            Box({
+              id: 102,
+              style: {
+                layout: { width: { kind: "cells", value: 8 }, height: { kind: "cells", value: 2 } },
+              },
+              children: Text({ id: 103, text: "left" }),
+            }),
+            Panel({
+              id: 104,
+              style: {
+                layout: {
+                  width: { kind: "cells", value: 12 },
+                  height: { kind: "cells", value: 2 },
+                },
+              },
+              children: Text({ id: 105, text: "right" }),
+            }),
+          ],
+        }),
+        ScrollArea({
+          id: 106,
+          offsetRow: 1,
+          style: {
+            layout: { width: { kind: "cells", value: 20 }, height: { kind: "cells", value: 2 } },
+          },
+          children: Column({
+            id: 107,
+            children: [
+              Text({ id: 108, text: "first" }),
+              Text({ id: 109, text: "second" }),
+              Text({ id: 110, text: "third" }),
+            ],
+          }),
+        }),
+        Overlay({
+          id: 111,
+          style: {
+            layout: { width: { kind: "cells", value: 10 }, height: { kind: "cells", value: 2 } },
+          },
+          children: Panel({ id: 112, children: Text({ id: 113, text: "overlay" }) }),
+        }),
+      ],
+    });
+
+    const rendered = renderAt(root);
+    expectBounded(rendered);
+    expect(placement(rendered, 100)).toMatchObject({ rect: { x: 0, y: 0, width: 20, height: 8 } });
+    expect(placement(rendered, 101)).toMatchObject({ rect: { x: 0, y: 0, width: 20, height: 2 } });
+    expect(placement(rendered, 102)).toMatchObject({ rect: { x: 0, y: 0, width: 8, height: 2 } });
+    expect(placement(rendered, 104)).toMatchObject({ rect: { x: 8, y: 0, width: 12, height: 2 } });
+    expect(placement(rendered, 106)).toMatchObject({ rect: { x: 0, y: 2, width: 20, height: 2 } });
+    expect(placement(rendered, 111)).toMatchObject({
+      isOverlay: true,
+      rect: { x: 0, y: 0, width: 10, height: 2 },
+    });
+    expect(rendered.scene.nodes.find((node) => node.id === "111")?.props.kind).toBe("overlay");
+    expect(rendered.scene.nodes.find((node) => node.id === "106")?.props.kind).toBe("scroll-area");
+  });
+
+  it("resolves viewport-aware roots without moving geometry into the component layer", () => {
+    const observed: Array<Readonly<{ readonly columns: number; readonly rows: number }>> = [];
+    const root = createViewportElement(({ viewport }) => {
+      observed.push(viewport);
+      return Row({
+        id: 200,
+        style: {
+          layout: {
+            width: { kind: "cells", value: viewport.columns },
+            height: { kind: "cells", value: 1 },
+          },
+        },
+        children: Text({ id: 201, text: `viewport ${String(viewport.columns)}` }),
+      });
+    });
+
+    const rendered = renderAt(root);
+    expectBounded(rendered);
+    expect(observed).toEqual([VIEWPORT]);
+    expect(placement(rendered, 200)).toMatchObject({
+      rect: { x: 0, y: 0, width: 20, height: 1 },
+    });
+  });
+});
+
+function renderAt(element: UIElement): RenderedElement {
+  const rendered = renderElement(element, {
+    sessionGeneration: 1n,
+    revision: 1n,
+    baseRevision: null,
+    viewport: VIEWPORT,
+  });
+  if (!rendered.ok) throw new Error(rendered.error.code);
+  return rendered.value;
+}
+
+function placement(
+  rendered: RenderedElement,
+  id: number,
+): RenderedElement["result"]["layout"]["placements"][number] {
+  const value = rendered.result.layout.placements.find((candidate) => candidate.id === String(id));
+  if (value === undefined) throw new Error(`missing placement ${String(id)}`);
+  return value;
+}
+
+function expectBounded(rendered: RenderedElement): void {
+  expect(rendered.cellFrame).toMatchObject({ columns: VIEWPORT.columns, rows: VIEWPORT.rows });
+  expect(rendered.cellFrame.cells).toHaveLength(VIEWPORT.columns * VIEWPORT.rows);
+  for (const current of rendered.result.layout.placements) {
+    const rect = current.clippedRect;
+    if (rect === null) continue;
+    expect(rect.x).toBeGreaterThanOrEqual(0);
+    expect(rect.y).toBeGreaterThanOrEqual(0);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(VIEWPORT.columns);
+    expect(rect.y + rect.height).toBeLessThanOrEqual(VIEWPORT.rows);
+  }
+}

@@ -32,6 +32,7 @@ const WIDGET_EXPORTS = Object.freeze([
   "Media",
   "Menu",
   "Navbar",
+  "Overlay",
   "Panel",
   "Popover",
   "Progress",
@@ -91,6 +92,7 @@ test("compiled ui entrypoint exposes operational widgets and controllers", () =>
     assert.equal(typeof ui[name], "function", `missing compiled @sytui/ui export: ${name}`);
   }
   assert.equal(typeof ui.createActionBinding, "function");
+  assert.equal(typeof ui.createViewportElement, "function");
   assert.equal(typeof ui.createActionRegistry, "function");
   assert.equal(typeof ui.createVirtualizedList, "function");
   assert.equal(typeof ui.responsiveMode, "function");
