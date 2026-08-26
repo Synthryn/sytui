@@ -11,6 +11,7 @@ mod line_layout;
 mod node;
 mod render;
 mod text_cache;
+mod text_delta;
 mod text_runs;
 mod tree;
 mod unicode;
@@ -48,6 +49,9 @@ pub use render::AnsiFrame;
 pub use text_cache::{
     DEFAULT_TEXT_CACHE_ENTRIES, DEFAULT_TEXT_CACHE_WEIGHT, TextCache, TextCacheError,
     TextCacheStats,
+};
+pub use text_delta::{
+    MAX_TEXT_DELTA_BYTES, TextDelta, TextDeltaBuffer, TextDeltaError, TextDeltaReceipt,
 };
 pub use text_runs::{
     CellGrid, CellRole, CellSpan, CursorLocation, CursorShape, GlyphId, MAX_TEXT_BUFFER_BYTES,

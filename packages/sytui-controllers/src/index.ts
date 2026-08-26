@@ -260,6 +260,8 @@ export {
   type AgentStreamEntryKind,
   type AgentStreamEntryStatus,
   type AgentStreamPatch,
+  type AgentStreamTextDelta,
+  type AgentStreamTextDeltaReceipt,
   type AgentStreamSnapshot,
   type AgentStreamUpdate,
 } from "./agent-stream.ts";

@@ -10,6 +10,15 @@ import {
   type ControllerSnapshot,
 } from "./shared.ts";
 import { EntryStore, createEntriesView } from "./agent-stream-store.ts";
+import {
+  MAX_STREAM_ID_LENGTH,
+  MAX_STREAM_TEXT_LENGTH,
+  appendText,
+  normalizeTextDelta,
+  replaceText,
+  utf8ByteLength,
+  type AgentStreamTextDelta,
+} from "./agent-stream-text.ts";
 
 export type AgentStreamEntryStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
 export type AgentStreamEntryKind = "assistant" | "tool" | "reasoning" | "system";
@@ -30,6 +39,18 @@ export type AgentStreamPatch = Readonly<Partial<Omit<AgentStreamEntry, "id">>>;
 export interface AgentStreamUpdate {
   readonly id: string;
   readonly patch: AgentStreamPatch;
+}
+
+export type { AgentStreamTextDelta } from "./agent-stream-text.ts";
+
+/** Receipt for an admitted text mutation without enumerating the stream. */
+export interface AgentStreamTextDeltaReceipt {
+  readonly id: string;
+  readonly kind: AgentStreamTextDelta["kind"];
+  readonly sourceBytes: number;
+  readonly bytes: number;
+  readonly truncated: boolean;
+  readonly snapshot: AgentStreamSnapshot;
 }
 
 export interface AgentStreamControllerOptions {
@@ -60,8 +81,8 @@ export interface AgentStreamWindow {
 
 export const MAX_AGENT_STREAM_ENTRIES = 65_536;
 export const MAX_AGENT_STREAM_BYTES = 16 * 1024 * 1024;
-export const MAX_AGENT_STREAM_TEXT_LENGTH = 1_000_000;
-export const MAX_AGENT_STREAM_ID_LENGTH = 256;
+export const MAX_AGENT_STREAM_TEXT_LENGTH = MAX_STREAM_TEXT_LENGTH;
+export const MAX_AGENT_STREAM_ID_LENGTH = MAX_STREAM_ID_LENGTH;
 export const MAX_AGENT_STREAM_MATERIALIZED = 1_024;
 
 /** Keyed, bounded stream state for assistant/tool/reasoning transcripts. */
@@ -281,6 +302,134 @@ export class AgentStreamController extends ControllerBase<AgentStreamSnapshot> {
   /** Apply keyed mutations with one immutable snapshot and listener delivery. */
   updateMany(updates: readonly AgentStreamUpdate[]): ControllerResult<AgentStreamSnapshot> {
     return this.updateEntries("agentStream.update-many", updates);
+  }
+
+  /** Append bounded text to a running entry and retain the newest tail. */
+  appendText(id: string, text: string): ControllerResult<AgentStreamTextDeltaReceipt> {
+    return this.applyTextDelta({ id, kind: "append", text });
+  }
+
+  /** Replace bounded text in a running entry and retain the leading prefix. */
+  replaceText(id: string, text: string): ControllerResult<AgentStreamTextDeltaReceipt> {
+    return this.applyTextDelta({ id, kind: "replace", text });
+  }
+
+  /** Apply one keyed text mutation without materializing unrelated entries. */
+  applyTextDelta(delta: AgentStreamTextDelta): ControllerResult<AgentStreamTextDeltaReceipt> {
+    const active = this.active("agentStream.text-delta");
+    if (!active.ok) return active;
+    try {
+      const normalizedDelta = normalizeTextDelta(delta);
+      if (!normalizedDelta.ok) return normalizedDelta;
+      const slot = this.#entrySlots.get(normalizedDelta.value.id);
+      const blockKey = this.#entryBlockKeys.get(normalizedDelta.value.id);
+      if (slot === undefined || blockKey === undefined) {
+        return failure(
+          invalidInput(
+            "agentStream.text-delta",
+            normalizedDelta.value.id,
+            "an existing running stream entry ID",
+          ),
+        );
+      }
+      const current = this.#store.get(slot, blockKey);
+      if (current === undefined) {
+        return failure(
+          invalidInput(
+            "agentStream.text-delta",
+            normalizedDelta.value.id,
+            "an existing running stream entry",
+          ),
+        );
+      }
+      if (current.status !== "running") {
+        return failure(
+          invalidInput(
+            "agentStream.text-delta",
+            current.status,
+            "a running stream entry that has not been cancelled or completed",
+          ),
+        );
+      }
+
+      const metadataBytes = byteLength({ ...current, content: "" });
+      const maximumContentBytes = this.snapshot.maxBytes - metadataBytes;
+      if (maximumContentBytes < 1) {
+        return failure(
+          invalidInput(
+            "agentStream.text-delta",
+            String(this.snapshot.maxBytes),
+            "a byte bound that can retain the stream entry metadata",
+          ),
+        );
+      }
+      const content =
+        normalizedDelta.value.kind === "append"
+          ? appendText(current.content, normalizedDelta.value.text, maximumContentBytes)
+          : replaceText(normalizedDelta.value.text, maximumContentBytes);
+      const next = normalizeEntry({ ...current, content: content.value });
+      if (!next.ok) return failure(next.error);
+      const size = byteLength(next.value);
+      if (size > this.snapshot.maxBytes) {
+        return failure(
+          invalidInput(
+            "agentStream.text-delta",
+            String(size),
+            "a text entry within the configured byte bound",
+          ),
+        );
+      }
+      let store = this.#store.replace(slot, blockKey, next.value);
+      let bytes =
+        this.snapshot.bytes + size - (this.#entryBytes.get(current.id) ?? byteLength(current));
+      let trimmed = this.snapshot.trimmed;
+      const removedIds: string[] = [];
+      while (bytes > this.snapshot.maxBytes && store.count > 1) {
+        const first = store.at(0);
+        const removal = first?.entry.id === current.id ? store.removeSecond() : store.removeFirst();
+        if (removal === null) break;
+        store = removal.store;
+        bytes -=
+          this.#entryBytes.get(removal.removed.entry.id) ?? byteLength(removal.removed.entry);
+        removedIds.push(removal.removed.entry.id);
+        trimmed += 1;
+      }
+      const activeId = nextActiveIdFor(this.#activeId, store, next.value, removedIds);
+      const committed = this.commitBatch(
+        "agentStream.text-delta",
+        store,
+        bytes,
+        trimmed,
+        [{ entry: next.value, slot }],
+        activeId,
+        removedIds,
+      );
+      if (!committed.ok) return failure(committed.error);
+      return success(
+        Object.freeze({
+          id: normalizedDelta.value.id,
+          kind: normalizedDelta.value.kind,
+          sourceBytes: normalizedDelta.value.sourceBytes,
+          bytes: utf8ByteLength(next.value.content),
+          truncated: content.truncated,
+          snapshot: committed.value,
+        }),
+      );
+    } catch (cause: unknown) {
+      return failure(
+        invalidInput("agentStream.text-delta", describeCause(cause), "a bounded text delta"),
+      );
+    }
+  }
+
+  /** Alias for callers that name the append operation as a delta. */
+  appendDelta(id: string, text: string): ControllerResult<AgentStreamTextDeltaReceipt> {
+    return this.appendText(id, text);
+  }
+
+  /** Alias for callers that name the replacement operation as a delta. */
+  replaceDelta(id: string, text: string): ControllerResult<AgentStreamTextDeltaReceipt> {
+    return this.replaceText(id, text);
   }
 
   private updateEntries(
@@ -643,12 +792,18 @@ function retain(
   };
 }
 
-const STREAM_TEXT_ENCODER = new TextEncoder();
-
 function byteLength(entry: AgentStreamEntry): number {
-  return STREAM_TEXT_ENCODER.encode(
-    `${entry.id}\u0000${entry.title ?? ""}\u0000${entry.content}\u0000${entry.tool ?? ""}\u0000${entry.error ?? ""}`,
-  ).byteLength;
+  return (
+    utf8ByteLength(entry.id) +
+    1 +
+    utf8ByteLength(entry.title ?? "") +
+    1 +
+    utf8ByteLength(entry.content) +
+    1 +
+    utf8ByteLength(entry.tool ?? "") +
+    1 +
+    utf8ByteLength(entry.error ?? "")
+  );
 }
 
 function boundedMaximum(value: number, maximum: number): number {
