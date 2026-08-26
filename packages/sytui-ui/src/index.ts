@@ -87,6 +87,22 @@ import {
   shellStyle,
 } from "./shell-render-helpers.ts";
 export {
+  createDataGridDataSource,
+  createDataGridSource,
+  MAX_DATA_GRID_QUERY_ROWS,
+  MAX_DATA_GRID_SOURCE_ROWS,
+} from "./data-grid-source.ts";
+export type {
+  DataGridDataSource,
+  DataGridDataSourceOptions,
+  DataGridQueryReader,
+  DataGridQueryRequest,
+  DataGridQueryResult,
+  DataGridSortDirection,
+  DataGridSource,
+  DataGridSourceOptions,
+} from "./data-grid-source.ts";
+export {
   collectionActionId,
   collectionActionIdForNode,
   type CollectionActionPhase,

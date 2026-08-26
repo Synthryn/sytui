@@ -46,6 +46,11 @@ import {
   sortDataGridRows,
 } from "./data-grid-helpers.ts";
 import { selectionCell, selectionMarker } from "./selection.ts";
+import {
+  MAX_DATA_GRID_QUERY_ROWS,
+  queryDataGridSource,
+  type DataGridSource,
+} from "./data-grid-source.ts";
 
 export { MAX_DATA_GRID_COLUMNS } from "./data-grid-helpers.ts";
 
@@ -79,7 +84,12 @@ export interface DataGridRow {
 export interface DataGridProps extends UICommonProps {
   readonly label?: string;
   readonly columns: readonly DataGridColumn[];
-  readonly rows: readonly DataGridRow[];
+  /** Eager compatibility path for bounded, already materialized rows. */
+  readonly rows?: readonly DataGridRow[];
+  /** Lazy source path; query and identity work remain outside the renderer. */
+  readonly source?: DataGridSource;
+  /** Alias retained for callers that name the source explicitly. */
+  readonly dataSource?: DataGridSource;
   /** Terminal width used to switch the grid to labeled records. */
   readonly viewportColumns?: number;
   /** Case-insensitive bounded text filter applied to row labels and cells. */
@@ -124,7 +134,9 @@ function renderDataGrid(props: DataGridProps): UIElement {
   const {
     children,
     columns: sourceColumns,
-    rows,
+    rows: suppliedRows,
+    source,
+    dataSource,
     viewportColumns,
     filterQuery: sourceFilterQuery,
     filterColumnIds,
@@ -148,37 +160,36 @@ function renderDataGrid(props: DataGridProps): UIElement {
   } = props;
   const columns = sourceColumns.slice(0, MAX_DATA_GRID_COLUMNS);
   const filterQuery = boundedFilterQuery(sourceFilterQuery);
-  const filteredRows = filterDataGridRows(rows, columns, filterQuery, filterColumnIds);
   const sortDirection = boundedSortDirection(sourceSortDirection);
-  const visibleSourceRows = sortDataGridRows(filteredRows, columns, sortColumnId, sortDirection);
-  const visibleRowKeys = collectionItemKeys(visibleSourceRows.map((row) => row.id));
   const viewportWidth = boundedColumns(viewportColumns);
-  const compact = dataGridNeedsStacking(viewportWidth, columns.length);
-  const selection = matchingGridSelection(controller, visibleSourceRows);
-  const activeIndex = dataGridActiveIndex(
-    visibleSourceRows,
-    activeId,
-    activeRowId,
-    selectedId,
-    selection?.activeIndex,
-  );
-  const enabledCount = visibleSourceRows.reduce(
-    (count, row) => count + (row.disabled === true ? 0 : 1),
-    0,
-  );
-  const surfaceDisabled = enabledCount === 0 || rest.style?.interaction?.disabled === true;
-  const routedBindings = surfaceDisabled ? disableBindings(bindings) : bindings;
   const requestedRows = maxMaterializedRows ?? maxVisibleRows ?? maxVisibleItems;
   const materializedRows = Math.min(
     MAX_DATA_GRID_MATERIALIZED_ROWS,
     boundedTableCount(requestedRows, columns.length),
   );
-  const range = compositeWindowRange(visibleSourceRows.length, activeIndex, materializedRows);
+  const state = materializeDataGridRows({
+    columns,
+    controller,
+    dataSource,
+    filterColumnIds,
+    filterQuery,
+    activeId,
+    activeRowId,
+    selectedId,
+    rows: suppliedRows,
+    sortColumnId,
+    sortDirection,
+    source,
+    materializedRows,
+  });
+  const enabledCount = countEnabledRows(state.visibleSourceRows);
+  const surfaceDisabled = enabledCount === 0 || rest.style?.interaction?.disabled === true;
+  const routedBindings = surfaceDisabled ? disableBindings(bindings) : bindings;
   const headerId = suffixedId(rest.id, "header");
   const header = dataGridHeader(
     label,
     columns,
-    compact,
+    dataGridNeedsStacking(viewportWidth, columns.length),
     headerId,
     sortColumnId,
     sortDirection,
@@ -187,35 +198,35 @@ function renderDataGrid(props: DataGridProps): UIElement {
   );
   const rowChildren = dataGridRows({
     columns,
-    compact,
+    compact: dataGridNeedsStacking(viewportWidth, columns.length),
     enabledCount,
     label,
     navigation,
-    range,
+    range: state.range,
     rowCommandId,
-    rows: visibleSourceRows,
+    rows: state.visibleSourceRows,
     selectedId,
-    selection,
-    activeIndex,
+    selection: state.selection,
+    activeIndex: state.activeIndex,
     routedBindings,
     surfaceDisabled,
     viewportWidth,
     ownerId: rest.id,
-    rowKeys: visibleRowKeys,
+    rowKeys: state.visibleRowKeys,
   });
   const gridValue = dataGridValue(
-    selectedDataGridRowLabel(visibleSourceRows, selection, selectedId),
-    activeCollectionLabel(visibleSourceRows, activeIndex),
+    selectedDataGridRowLabel(state.visibleSourceRows, state.selection, selectedId),
+    activeCollectionLabel(state.visibleSourceRows, state.activeIndex),
     emptyLabel,
     filterQuery,
-    visibleSourceRows.length,
+    state.totalCount,
   );
   const scrollOffset = dataGridActiveScrollOffset(
-    visibleSourceRows.length,
-    range.start,
-    range.end,
-    activeIndex,
-    compact,
+    state.totalCount,
+    state.sourceStart,
+    state.sourceStart + state.visibleSourceRows.length,
+    state.sourceActiveIndex ?? state.activeIndex + state.sourceStart,
+    dataGridNeedsStacking(viewportWidth, columns.length),
     columns.length,
     requestedRows !== undefined,
   );
@@ -231,11 +242,95 @@ function renderDataGrid(props: DataGridProps): UIElement {
     rowChildren,
     scrollOffset,
     surfaceDisabled,
-    visibleStart: range.start,
-    visibleRows: visibleSourceRows.slice(range.start, range.end),
-    visibleRowKeys,
+    visibleStart: state.range.start,
+    visibleRows: state.visibleSourceRows.slice(state.range.start, state.range.end),
+    visibleRowKeys: state.visibleRowKeys,
     ownerId: rest.id,
   });
+}
+
+interface DataGridRowsState {
+  readonly visibleSourceRows: readonly DataGridRow[];
+  readonly visibleRowKeys: readonly (UIKey | undefined)[];
+  readonly selection: ReturnType<typeof matchingSelectionSnapshot>;
+  readonly activeIndex: number;
+  readonly sourceActiveIndex: number | undefined;
+  readonly sourceStart: number;
+  readonly totalCount: number;
+  readonly range: Readonly<{ readonly start: number; readonly end: number }>;
+}
+
+interface DataGridRowsInput {
+  readonly columns: readonly DataGridColumn[];
+  readonly controller: TableController | undefined;
+  readonly dataSource: DataGridSource | undefined;
+  readonly filterColumnIds: readonly string[] | undefined;
+  readonly filterQuery: string | undefined;
+  readonly activeId: UIKey | undefined;
+  readonly activeRowId: UIKey | undefined;
+  readonly selectedId: UIKey | undefined;
+  readonly rows: readonly DataGridRow[] | undefined;
+  readonly sortColumnId: string | undefined;
+  readonly sortDirection: "ascending" | "descending" | undefined;
+  readonly source: DataGridSource | undefined;
+  readonly materializedRows: number;
+}
+
+function materializeDataGridRows(options: DataGridRowsInput): DataGridRowsState {
+  const lazySource = options.source ?? options.dataSource;
+  const queryResult =
+    lazySource === undefined
+      ? undefined
+      : queryDataGridSource(lazySource, {
+          filterQuery: options.filterQuery,
+          filterColumnIds: options.filterColumnIds,
+          sortColumnId: options.sortColumnId,
+          sortDirection: options.sortDirection,
+          limit: Math.min(MAX_DATA_GRID_QUERY_ROWS, options.materializedRows),
+          activeId: options.activeId,
+          activeRowId: options.activeRowId,
+          selectedId: options.selectedId,
+        });
+  const rows = options.rows ?? queryResult?.rows ?? [];
+  const filteredRows =
+    queryResult === undefined
+      ? filterDataGridRows(rows, options.columns, options.filterQuery, options.filterColumnIds)
+      : rows;
+  const visibleSourceRows =
+    queryResult === undefined
+      ? sortDataGridRows(filteredRows, options.columns, options.sortColumnId, options.sortDirection)
+      : filteredRows;
+  const visibleRowKeys = collectionItemKeys(visibleSourceRows.map((row) => row.id));
+  const selection = matchingGridSelection(options.controller, visibleSourceRows);
+  const sourceActiveIndex = queryResult?.activeIndex;
+  const activeIndex =
+    sourceActiveIndex === undefined
+      ? dataGridActiveIndex(
+          visibleSourceRows,
+          options.activeId,
+          options.activeRowId,
+          options.selectedId,
+          selection?.activeIndex,
+        )
+      : sourceActiveIndex - (queryResult?.start ?? 0);
+  const range =
+    queryResult === undefined
+      ? compositeWindowRange(visibleSourceRows.length, activeIndex, options.materializedRows)
+      : { start: 0, end: visibleSourceRows.length };
+  return {
+    visibleSourceRows,
+    visibleRowKeys,
+    selection,
+    activeIndex,
+    sourceActiveIndex,
+    sourceStart: queryResult?.start ?? range.start,
+    totalCount: queryResult?.totalCount ?? visibleSourceRows.length,
+    range,
+  };
+}
+
+function countEnabledRows(rows: readonly DataGridRow[]): number {
+  return rows.reduce((count, row) => count + (row.disabled === true ? 0 : 1), 0);
 }
 
 interface DataGridSurfaceOptions {
