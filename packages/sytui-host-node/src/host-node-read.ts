@@ -45,10 +45,17 @@ type ReadRace =
 
 type PendingInput = InputRemainder | InputParserRemainderContinuation;
 
+interface PendingHandleRead {
+  readonly operation: Promise<ObservedOperation<NodeTerminalHandleReadResult>>;
+  readonly nativeInputIngress: NodeTerminalNativeInputIngress | null;
+  readonly nativeInputIngressEpoch: number;
+}
+
 export interface NodeHostReaderOptions {
   readonly handle: NodeTerminalHandle;
   readonly session: TerminalSession;
   readonly scheduler: NodeHostTeardownScheduler;
+  readonly teardownTimeoutMs: number;
   readonly readCancellation: Promise<void>;
   readonly readClock: () => number;
   readonly state: () => NodeTerminalHostState;
@@ -59,13 +66,14 @@ export class NodeHostReader {
   readonly #handle: NodeTerminalHandle;
   readonly #session: TerminalSession;
   readonly #scheduler: NodeHostTeardownScheduler;
+  readonly #teardownTimeoutMs: number;
   readonly #readCancellation: Promise<void>;
   readonly #readClock: () => number;
   readonly #state: () => NodeTerminalHostState;
   readonly #onLateIssue: (issue: NodeHostTeardownIssue) => void;
   #activeHandleRead: Promise<ObservedOperation<NodeTerminalHandleReadResult>> | null = null;
   #eofReceipt: NodeHostReadReceipt | null = null;
-  #pendingHandleRead: Promise<ObservedOperation<NodeTerminalHandleReadResult>> | null = null;
+  #pendingHandleRead: PendingHandleRead | null = null;
   #pendingInput: PendingInput[] = [];
   #parserDrainPending = false;
   #nativeInputIngress: NodeTerminalNativeInputIngress | null = null;
@@ -78,6 +86,7 @@ export class NodeHostReader {
     this.#handle = options.handle;
     this.#session = options.session;
     this.#scheduler = options.scheduler;
+    this.#teardownTimeoutMs = options.teardownTimeoutMs;
     this.#readCancellation = options.readCancellation;
     this.#readClock = options.readClock;
     this.#state = options.state;
@@ -111,7 +120,7 @@ export class NodeHostReader {
 
   stopNativeInputAdmissions(): Promise<void> {
     this.stopNativeInputIngress();
-    return this.whenNativeInputSettled();
+    return this.stopNativeInputAdmissionsBounded();
   }
 
   async whenNativeInputSettled(): Promise<void> {
@@ -163,7 +172,10 @@ export class NodeHostReader {
   private async readFromHandle(): Promise<NodeHostReadReceipt> {
     const pending = this.#pendingHandleRead;
     this.#pendingHandleRead = null;
-    const operation = pending ?? observeOperation(() => this.#handle.read());
+    const ingressAtStart = pending === null ? this.#nativeInputIngress : pending.nativeInputIngress;
+    const ingressEpochAtStart =
+      pending === null ? this.#nativeInputIngressEpoch : pending.nativeInputIngressEpoch;
+    const operation = pending?.operation ?? observeOperation(() => this.#handle.read());
     if (pending === null) {
       this.#activeHandleRead = operation;
       void operation.then(() => {
@@ -178,7 +190,7 @@ export class NodeHostReader {
       try {
         deadline = this.createInputDeadline(deadlineAtMs, this.#readClock());
       } catch (cause: unknown) {
-        this.#pendingHandleRead = operation;
+        this.rememberHandleRead(operation, ingressAtStart, ingressEpochAtStart);
         return unavailableReceipt(toHostError("schedule parser deadline", cause));
       }
     }
@@ -192,7 +204,10 @@ export class NodeHostReader {
     const observed = await Promise.race(races);
     deadline?.cancel();
     if (observed.kind === "deadline") {
-      this.#pendingHandleRead = operation;
+      if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart)) {
+        return this.inactiveInputReceipt();
+      }
+      this.rememberHandleRead(operation, ingressAtStart, ingressEpochAtStart);
       try {
         return eventsReceipt(this.#session.advanceInput(deadlineAtMs ?? this.#readClock()));
       } catch (cause: unknown) {
@@ -212,6 +227,9 @@ export class NodeHostReader {
     }
     if (observed.result.kind === "rejected") {
       return unavailableReceipt(toHostError("read terminal input", observed.result.cause));
+    }
+    if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart)) {
+      return this.inactiveInputReceipt();
     }
     if (this.#state() !== "active") {
       return unavailableReceipt(
@@ -246,7 +264,11 @@ export class NodeHostReader {
       if (result.outcome === "input") {
         this.enqueueInput(result.input);
       } else {
-        this.#pendingHandleRead = Promise.resolve(observed.result);
+        this.rememberHandleRead(
+          Promise.resolve(observed.result),
+          ingressAtStart,
+          ingressEpochAtStart,
+        );
       }
       return unavailableReceipt(toHostError("read terminal input", cause));
     }
@@ -257,10 +279,31 @@ export class NodeHostReader {
     }
   }
 
+  private rememberHandleRead(
+    operation: Promise<ObservedOperation<NodeTerminalHandleReadResult>>,
+    nativeInputIngress: NodeTerminalNativeInputIngress | null,
+    nativeInputIngressEpoch: number,
+  ): void {
+    this.#pendingHandleRead = { operation, nativeInputIngress, nativeInputIngressEpoch };
+  }
+
+  private nativeInputFenceChanged(
+    ingress: NodeTerminalNativeInputIngress | null,
+    epoch: number,
+  ): boolean {
+    return (
+      this.#closing ||
+      this.#nativeInputIngressStopping ||
+      this.#nativeInputIngress !== ingress ||
+      this.#nativeInputIngressEpoch !== epoch
+    );
+  }
+
   private async handleReadResult(
     result: NodeTerminalHandleReadResult,
     timestamp: number,
   ): Promise<NodeHostReadReceipt> {
+    if (this.#closing || this.#nativeInputIngressStopping) return this.inactiveInputReceipt();
     if (result.outcome === "input") {
       const nativeInputIngress = this.#nativeInputIngress;
       if (nativeInputIngress !== null) {
@@ -429,18 +472,15 @@ export class NodeHostReader {
     this.clearPendingInput();
     const ingress = this.#nativeInputIngress;
     if (ingress === null) {
-      if (!this.#closing) this.#nativeInputIngressStopping = false;
       return;
     }
     if (this.#nativeInputAdmissions.size === 0) {
       this.#nativeInputIngress = null;
-      if (!this.#closing) this.#nativeInputIngressStopping = false;
       return;
     }
     void this.whenNativeInputSettled().then(() => {
       if (this.#nativeInputIngress === ingress) {
         this.#nativeInputIngress = null;
-        if (!this.#closing) this.#nativeInputIngressStopping = false;
       }
       return undefined;
     });
@@ -453,6 +493,59 @@ export class NodeHostReader {
       !this.#nativeInputIngressStopping &&
       this.#nativeInputIngress === ingress &&
       this.#nativeInputIngressEpoch === epoch
+    );
+  }
+
+  private async stopNativeInputAdmissionsBounded(): Promise<void> {
+    if (this.#nativeInputAdmissions.size === 0) return;
+
+    let timer: NodeHostTeardownTimer;
+    try {
+      timer = requireTeardownTimer(this.#scheduler.schedule(this.#teardownTimeoutMs));
+    } catch (cause: unknown) {
+      throw toHostError(
+        "schedule native input teardown deadline",
+        cause,
+        "SYTUI_HOST_TEARDOWN_FAILURE",
+      );
+    }
+
+    const settled = this.whenNativeInputSettled().then(() =>
+      Object.freeze({ kind: "settled" as const }),
+    );
+    const deadline = observeOperation(() => timer.expired).then((result) =>
+      result.kind === "fulfilled"
+        ? Object.freeze({ kind: "expired" as const })
+        : Object.freeze({ kind: "failed" as const, cause: result.cause }),
+    );
+    const result = await Promise.race([settled, deadline]);
+    let cancellationError: NodeTerminalHostError | null = null;
+    try {
+      timer.cancel();
+    } catch (cause: unknown) {
+      cancellationError = toHostError(
+        "cancel native input teardown deadline",
+        cause,
+        "SYTUI_HOST_TEARDOWN_FAILURE",
+      );
+    }
+    if (result.kind === "settled") {
+      if (cancellationError !== null) throw cancellationError;
+      return;
+    }
+    if (result.kind === "failed") {
+      throw toHostError(
+        "await native input teardown deadline",
+        result.cause,
+        "SYTUI_HOST_TEARDOWN_FAILURE",
+      );
+    }
+    if (cancellationError !== null) throw cancellationError;
+    throw new NodeTerminalHostError(
+      "SYTUI_HOST_TEARDOWN_TIMEOUT",
+      `native input admissions within ${this.#teardownTimeoutMs}ms`,
+      "native input admission teardown deadline elapsed",
+      "discard the route and wait for native input callbacks before reopening it",
     );
   }
 

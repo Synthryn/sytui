@@ -1494,6 +1494,96 @@ describe("SyTUI native-free Node host", () => {
     expect(parser.feedCalls).toBe(0);
   });
 
+  it("bounds a never-settling native feed while retaining its late admission", async () => {
+    const delayedFeed = deferred<void>();
+    const expiration = deferred<void>();
+    const scheduled: number[] = [];
+    let cancellations = 0;
+    let expirationIndex: 0 | 1 = 0;
+    const timerExpirations: readonly [Promise<void>, Promise<void>] = [expiration.promise, NEVER];
+    const parser = new CountingInputParser();
+    const harness = createHarness({
+      parser,
+      reads: [{ outcome: "input", input: "late" }],
+      scheduler: {
+        schedule(timeoutMs) {
+          scheduled.push(timeoutMs);
+          const expired = timerExpirations[expirationIndex];
+          expirationIndex = 1;
+          return {
+            expired,
+            cancel: () => {
+              cancellations += 1;
+            },
+          };
+        },
+      },
+    });
+    await harness.host.open();
+
+    const release = harness.host.attachNativeInputIngress({
+      feedInput: () => delayedFeed.promise,
+      resize: () => undefined,
+    });
+    const read = harness.host.read();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+
+    const stop = harness.host.stopNativeInputAdmissions();
+    expect(scheduled).toEqual([100]);
+    expiration.resolve(undefined);
+
+    await expect(stop).rejects.toMatchObject({ code: "SYTUI_HOST_TEARDOWN_TIMEOUT" });
+    expect(parser.feedCalls).toBe(0);
+
+    release();
+    delayedFeed.resolve(undefined);
+    await expect(read).resolves.toMatchObject({
+      outcome: "unavailable",
+      error: { code: "SYTUI_HOST_INVALID_STATE" },
+    });
+    expect(parser.feedCalls).toBe(0);
+    expect(cancellations).toBe(1);
+    await expect(harness.host.close()).resolves.toMatchObject({ outcome: "closed" });
+  });
+
+  it("fences a delayed physical read after native ingress detaches", async () => {
+    const delayedRead = deferred<NodeTerminalHandleReadResult>();
+    const parser = new CountingInputParser();
+    const harness = createHarness({
+      parser,
+      handleRead: () => delayedRead.promise,
+    });
+    await harness.host.open();
+
+    const release = harness.host.attachNativeInputIngress({
+      feedInput: () => undefined,
+      resize: () => undefined,
+    });
+    const read = harness.host.read();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    expect(harness.calls.filter((call) => call === "handle:read")).toHaveLength(1);
+
+    await expect(harness.host.stopNativeInputAdmissions()).resolves.toBeUndefined();
+    release();
+    let nextFeedCalls = 0;
+    const nextRelease = harness.host.attachNativeInputIngress({
+      feedInput: () => {
+        nextFeedCalls += 1;
+      },
+      resize: () => undefined,
+    });
+    delayedRead.resolve({ outcome: "input", input: "late" });
+
+    await expect(read).resolves.toMatchObject({
+      outcome: "unavailable",
+      error: { code: "SYTUI_HOST_INVALID_STATE" },
+    });
+    expect(parser.feedCalls).toBe(0);
+    expect(nextFeedCalls).toBe(0);
+    nextRelease();
+    await harness.host.close();
+  });
+
   it.each([
     ["writing writer", { writerState: "writing" as const }],
     [

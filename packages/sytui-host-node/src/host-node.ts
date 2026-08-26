@@ -138,6 +138,7 @@ export class NodeTerminalHost {
       handle: this.#handle,
       session: this.#session,
       scheduler: this.#teardownScheduler,
+      teardownTimeoutMs: this.#teardownTimeoutMs,
       readCancellation: this.#readCancellation,
       readClock: () => this.readClock(),
       state: () => this.#state,
@@ -837,8 +838,7 @@ export class NodeTerminalHost {
         );
         return undefined;
       }
-      this.#lateTeardownIssues.push(...lateResultIssues(stage, result.value));
-      return undefined;
+      return this.#lateTeardownIssues.push(...lateResultIssues(stage, result.value));
     });
   }
 }
