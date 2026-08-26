@@ -77,6 +77,100 @@ describe("host identity reconciliation", () => {
     expect(new TextDecoder().decode(second.encoded)).not.toContain("action");
   });
 
+  it("emits scalar properties and flattened style deltas", () => {
+    const reconciler = new HostIdentityReconciler();
+    const first = reconciler.reconcile(
+      rootWith([
+        createElement(
+          "view",
+          {
+            enabled: true,
+            count: 2n,
+            style: {
+              layout: { direction: "row", gap: 2 },
+              paint: { foreground: "accent" },
+            },
+          },
+          undefined,
+          "styled",
+        ),
+      ]),
+    );
+    const handle = first.handles.get("root/key:styled");
+    expect(handle).toBeDefined();
+    expect(first.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "set-property", name: "enabled" }),
+        expect.objectContaining({
+          kind: "set-property",
+          name: "count",
+          value: { kind: "integer", value: 2n },
+        }),
+        expect.objectContaining({
+          kind: "set-style",
+          name: "direction",
+          value: { kind: "text", value: "row" },
+        }),
+        expect.objectContaining({
+          kind: "set-style",
+          name: "gap",
+          value: { kind: "integer", value: 2n },
+        }),
+        expect.objectContaining({
+          kind: "set-style",
+          name: "foreground",
+          value: { kind: "text", value: "accent" },
+        }),
+      ]),
+    );
+
+    const second = reconciler.reconcile(
+      rootWith([
+        createElement(
+          "view",
+          { enabled: false, style: { layout: { direction: "column" } } },
+          undefined,
+          "styled",
+        ),
+      ]),
+    );
+    expect(second.handles.get("root/key:styled")).toEqual(handle);
+    expect(second.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "set-property",
+          name: "enabled",
+          value: { kind: "bool", value: false },
+        }),
+        expect.objectContaining({
+          kind: "set-style",
+          name: "direction",
+          value: { kind: "text", value: "column" },
+        }),
+        expect.objectContaining({ kind: "remove-style", name: "gap" }),
+        expect.objectContaining({ kind: "remove-style", name: "foreground" }),
+      ]),
+    );
+  });
+
+  it("does not publish identity or allocation changes when encoding rejects a batch", () => {
+    const reconciler = new HostIdentityReconciler();
+    const initial = reconciler.reconcile(rootWith([keyedText("stable", "ok")]));
+    const before = reconciler.snapshot();
+    expect(() =>
+      reconciler.reconcile(
+        rootWith([createElement("view", { style: { paint: { foreground: "x".repeat(65_537) } } })]),
+      ),
+    ).toThrow("batch");
+    expect(reconciler.snapshot()).toEqual(before);
+
+    const next = reconciler.reconcile(rootWith([keyedText("stable", "updated")]));
+    expect(next.handles.get("root/key:stable")).toEqual(initial.handles.get("root/key:stable"));
+    expect(next.batch.operations).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "set-text", text: "updated" })]),
+    );
+  });
+
   it("emits delete and ordered insertion while preserving keyed handles", () => {
     const reconciler = new HostIdentityReconciler({ session: 9n });
     const first = reconciler.reconcile(rootWith([keyedText("a", "A"), keyedText("b", "B")]));
