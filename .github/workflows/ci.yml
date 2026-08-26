@@ -42,7 +42,7 @@ jobs:
         run: npm run check:rust
 
   rust-sanitizer:
-    name: Rust AddressSanitizer corpus
+    name: Rust AddressSanitizer linkable corpus
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -53,7 +53,9 @@ jobs:
         with:
           components: rust-src
           targets: x86_64-unknown-linux-gnu
-      - name: Run bounded AddressSanitizer corpus
+      # Node-API bindings require host-provided symbols and are covered by the
+      # regular Rust and host-runtime jobs instead of this standalone corpus.
+      - name: Run bounded AddressSanitizer linkable corpus
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:abort_on_error=1
           RUSTFLAGS: -Zsanitizer=address
