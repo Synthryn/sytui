@@ -182,6 +182,64 @@ fn overflow_clips_and_scroll_translates_child_geometry() {
 }
 
 #[test]
+fn nested_content_clips_intersect_without_exposing_a_hidden_surface() {
+    let mut owner = LayoutNode::new(2);
+    owner.width = LayoutLength::fixed(4);
+    owner.height = LayoutLength::fixed(2);
+    owner.padding = sytui_engine::LayoutInsets { top: 0, right: 3, bottom: 0, left: 3 };
+    owner.overflow = LayoutOverflow::Clip;
+
+    let mut child = LayoutNode::new(3);
+    child.width = LayoutLength::fixed(4);
+    child.height = LayoutLength::fixed(1);
+    owner.children.push(child);
+
+    let mut root = root(vec![owner], 4, 2);
+    root.overflow = LayoutOverflow::Clip;
+    let mut request = LayoutRequest::new(LayoutViewport { columns: 4, rows: 2 }, root);
+    request.overlays.push(LayoutOverlay {
+        id: 9,
+        owner_id: 3,
+        x: 3,
+        y: 0,
+        width: 1,
+        height: 1,
+        z_index: 1,
+        clip_to_owner: true,
+    });
+
+    let result = LayoutAdapter::new().solve(&request).expect("nested clips should solve");
+    assert_eq!(placement(&result, 3).clipped_rect, None);
+    assert_eq!(placement(&result, 9).clipped_rect, None);
+}
+
+#[test]
+fn scroll_extent_clamps_both_axes_before_translating_children() {
+    let mut child = LayoutNode::new(2);
+    child.width = LayoutLength::fixed(10);
+    child.height = LayoutLength::fixed(5);
+
+    let mut scroll_root = root(vec![child], 4, 2);
+    scroll_root.overflow = LayoutOverflow::Scroll;
+    scroll_root.scroll = LayoutScroll { columns: 99, rows: 99 };
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 10 }, scroll_root))
+        .expect("bounded scroll should solve");
+
+    let root_placement = placement(&result, 1);
+    assert_eq!(root_placement.scroll_extent, LayoutSize { width: 10, height: 5 });
+    assert_eq!(root_placement.scroll_offset, LayoutScroll { columns: 6, rows: 3 });
+    assert_eq!(
+        placement(&result, 2).rect,
+        sytui_engine::LayoutRect { x: -6, y: -3, width: 10, height: 5 }
+    );
+    assert_eq!(
+        placement(&result, 2).clipped_rect,
+        Some(sytui_engine::LayoutRect { x: 0, y: 0, width: 4, height: 2 })
+    );
+}
+
+#[test]
 fn conditions_and_owner_clipped_overlays_preserve_source_order() {
     let mut request =
         LayoutRequest::new(LayoutViewport { columns: 5, rows: 3 }, root(Vec::new(), 5, 3));
@@ -264,6 +322,13 @@ fn malformed_and_over_limit_requests_fail_before_layout() {
         .solve(&overlay_request)
         .expect_err("overlay IDs must not collide with nodes");
     assert_eq!(overlay_error.kind(), LayoutErrorKind::InvalidInput);
+
+    let mut oversized_scroll = LayoutNode::new(1);
+    oversized_scroll.scroll = LayoutScroll { columns: u32::MAX, rows: 0 };
+    let scroll_error = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, oversized_scroll))
+        .expect_err("scroll offsets outside the admitted dimension bound must fail");
+    assert_eq!(scroll_error.kind(), LayoutErrorKind::LimitExceeded);
 }
 
 #[test]

@@ -326,6 +326,10 @@ pub struct LayoutPlacement {
     pub content_rect: LayoutRect,
     /// Rectangle after inherited viewport and overflow clipping.
     pub clipped_rect: Option<LayoutRect>,
+    /// Full scrollable content extent in terminal cells.
+    pub scroll_extent: LayoutSize,
+    /// Effective integer scroll offset after clamping to the content extent.
+    pub scroll_offset: LayoutScroll,
     /// Whether the clipped rectangle contains at least one cell.
     pub visible: bool,
     /// Whether this placement came from the explicit overlay list.
@@ -1508,12 +1512,15 @@ impl<'cache> SolveContext<'cache> {
             Self::quantize_rect(content_x, content_y, content_width, content_height)?;
         let clipped_rect = intersect(inherited_clip, rect);
         let source_order = self.placements.len();
+        let placement_index = source_order;
         self.placements.push(LayoutPlacement {
             id: node.id,
             owner_id,
             rect,
             content_rect,
             clipped_rect,
+            scroll_extent: LayoutSize::default(),
+            scroll_offset: LayoutScroll::default(),
             visible: is_visible(clipped_rect),
             is_overlay: false,
             z_index: 0,
@@ -1525,7 +1532,21 @@ impl<'cache> SolveContext<'cache> {
                 intersect(inherited_clip, content_rect)
             }
         };
-        self.place_children(node, content_x, content_y, content_width, content_height, child_clip)
+        let scroll_geometry = self.place_children(
+            node,
+            content_x,
+            content_y,
+            content_width,
+            content_height,
+            child_clip,
+        )?;
+        let placement = self
+            .placements
+            .get_mut(placement_index)
+            .ok_or_else(|| LayoutError::invalid("layout placement disappeared during solve"))?;
+        placement.scroll_extent = scroll_geometry.extent;
+        placement.scroll_offset = scroll_geometry.offset;
+        Ok(())
     }
 
     fn place_children(
@@ -1536,9 +1557,9 @@ impl<'cache> SolveContext<'cache> {
         available_width: Rat,
         available_height: Rat,
         child_clip: Option<LayoutRect>,
-    ) -> Result<(), LayoutError> {
+    ) -> Result<ScrollGeometry, LayoutError> {
         if node.children.is_empty() {
-            return Ok(());
+            return ScrollGeometry::new(available_width, available_height, node.scroll);
         }
         let main_available = match node.direction {
             LayoutAxis::Row => available_width,
@@ -1573,12 +1594,15 @@ impl<'cache> SolveContext<'cache> {
         } else {
             Rat::zero()
         };
-        let mut leading = match node.justify {
+        let leading = match node.justify {
             LayoutJustify::Center => free.divide(Rat::integer(2))?,
             LayoutJustify::End => free,
             _ => Rat::zero(),
         };
         let child_count = tracks.len();
+        let mut plans = Vec::with_capacity(child_count);
+        let mut bounds = ScrollBounds { width: available_width, height: available_height };
+        let mut cursor = leading;
         for (index, track) in tracks.into_iter().enumerate() {
             let placement = ChildPlacement {
                 node,
@@ -1586,17 +1610,40 @@ impl<'cache> SolveContext<'cache> {
                 origin_y,
                 cross_available,
                 main_available,
-                child_clip,
-                scroll: node.scroll,
                 reverse: node.reverse,
-                cursor: leading,
+                cursor,
                 gap,
                 between,
                 has_next: index + 1 < child_count,
             };
-            leading = self.place_track(&placement, &track)?;
+            let (next_cursor, child_box) = Self::plan_track(&placement, &track)?;
+            bounds.include(
+                &child_box,
+                origin_x,
+                origin_y,
+                track.main_after,
+                track.cross_after,
+                node.direction,
+            )?;
+            plans.push(PlannedChild { child: track.child, node_box: child_box });
+            cursor = next_cursor;
         }
-        Ok(())
+        let scroll_geometry = bounds.geometry(node.scroll, available_width, available_height)?;
+        for plan in plans {
+            let child_x = plan.node_box.x.subtract(Rat::integer(scroll_geometry.offset.columns))?;
+            let child_y = plan.node_box.y.subtract(Rat::integer(scroll_geometry.offset.rows))?;
+            self.place_node(
+                plan.child,
+                NodeBox {
+                    x: child_x,
+                    y: child_y,
+                    width: plan.node_box.width,
+                    height: plan.node_box.height,
+                },
+                NodePlacement { owner_id: Some(node.id), inherited_clip: child_clip },
+            )?;
+        }
+        Ok(scroll_geometry)
     }
 
     fn build_tracks<'node>(
@@ -1668,19 +1715,16 @@ impl<'cache> SolveContext<'cache> {
         Ok(tracks)
     }
 
-    fn place_track(
-        &mut self,
+    fn plan_track(
         placement: &ChildPlacement<'_>,
         track: &Track<'_>,
-    ) -> Result<Rat, LayoutError> {
+    ) -> Result<(Rat, NodeBox), LayoutError> {
         let ChildPlacement {
             node,
             origin_x,
             origin_y,
             cross_available,
             main_available,
-            child_clip,
-            scroll,
             reverse,
             mut cursor,
             gap,
@@ -1726,18 +1770,11 @@ impl<'cache> SolveContext<'cache> {
                 main_end.subtract(main_start)?,
             ),
         };
-        let child_x = child_x.subtract(Rat::integer(scroll.columns))?;
-        let child_y = child_y.subtract(Rat::integer(scroll.rows))?;
-        self.place_node(
-            track.child,
-            NodeBox { x: child_x, y: child_y, width: child_width, height: child_height },
-            NodePlacement { owner_id: Some(node.id), inherited_clip: child_clip },
-        )?;
         cursor = cursor.add(Rat::integer(track.main_after))?.add(track.main)?;
         if has_next {
             cursor = cursor.add(gap)?.add(between)?;
         }
-        Ok(cursor)
+        Ok((cursor, NodeBox { x: child_x, y: child_y, width: child_width, height: child_height }))
     }
 
     fn resolve_cross(
@@ -1806,7 +1843,7 @@ impl<'cache> SolveContext<'cache> {
                     ))
                 })?;
             let owner_clip = if overlay.clip_to_owner {
-                intersect(viewport_clip, owner.clipped_rect.unwrap_or(owner.rect))
+                owner.clipped_rect.and_then(|rect| intersect(viewport_clip, rect))
             } else {
                 viewport_clip
             };
@@ -1818,6 +1855,8 @@ impl<'cache> SolveContext<'cache> {
                 rect,
                 content_rect: rect,
                 clipped_rect,
+                scroll_extent: LayoutSize { width: rect.width, height: rect.height },
+                scroll_offset: LayoutScroll::default(),
                 visible: is_visible(clipped_rect),
                 is_overlay: true,
                 z_index: overlay.z_index,
@@ -1856,6 +1895,85 @@ struct NodePlacement {
 }
 
 #[derive(Clone, Copy)]
+struct PlannedChild<'a> {
+    child: &'a LayoutNode,
+    node_box: NodeBox,
+}
+
+#[derive(Clone, Copy)]
+struct ScrollBounds {
+    width: Rat,
+    height: Rat,
+}
+
+#[derive(Clone, Copy)]
+struct ScrollGeometry {
+    extent: LayoutSize,
+    offset: LayoutScroll,
+}
+
+impl ScrollBounds {
+    fn include(
+        &mut self,
+        child_box: &NodeBox,
+        origin_x: Rat,
+        origin_y: Rat,
+        main_after: u32,
+        cross_after: u32,
+        axis: LayoutAxis,
+    ) -> Result<(), LayoutError> {
+        let child_right = child_box.x.subtract(origin_x)?.add(child_box.width)?;
+        let child_bottom = child_box.y.subtract(origin_y)?.add(child_box.height)?;
+        let end_x = match axis {
+            LayoutAxis::Row => child_right.add(Rat::integer(main_after))?,
+            LayoutAxis::Column => child_right.add(Rat::integer(cross_after))?,
+        };
+        let end_y = match axis {
+            LayoutAxis::Row => child_bottom.add(Rat::integer(cross_after))?,
+            LayoutAxis::Column => child_bottom.add(Rat::integer(main_after))?,
+        };
+        self.width = self.width.maximum(end_x);
+        self.height = self.height.maximum(end_y);
+        Ok(())
+    }
+
+    fn geometry(
+        self,
+        requested: LayoutScroll,
+        available_width: Rat,
+        available_height: Rat,
+    ) -> Result<ScrollGeometry, LayoutError> {
+        let max_columns = positive_floor(self.width.subtract(available_width)?)?;
+        let max_rows = positive_floor(self.height.subtract(available_height)?)?;
+        let extent = LayoutSize {
+            width: quantize_dimension(self.width)?,
+            height: quantize_dimension(self.height)?,
+        };
+        Ok(ScrollGeometry {
+            extent,
+            offset: LayoutScroll {
+                columns: requested.columns.min(max_columns),
+                rows: requested.rows.min(max_rows),
+            },
+        })
+    }
+}
+
+impl ScrollGeometry {
+    fn new(
+        available_width: Rat,
+        available_height: Rat,
+        requested: LayoutScroll,
+    ) -> Result<Self, LayoutError> {
+        ScrollBounds { width: available_width, height: available_height }.geometry(
+            requested,
+            available_width,
+            available_height,
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
 struct Track<'a> {
     child: &'a LayoutNode,
     main: Rat,
@@ -1878,8 +1996,6 @@ struct ChildPlacement<'a> {
     origin_y: Rat,
     cross_available: Rat,
     main_available: Rat,
-    child_clip: Option<LayoutRect>,
-    scroll: LayoutScroll,
     reverse: bool,
     cursor: Rat,
     gap: Rat,
@@ -2004,4 +2120,19 @@ fn quantize(value: Rat) -> Result<i128, LayoutError> {
         quotient
     };
     Ok(rounded)
+}
+
+fn quantize_dimension(value: Rat) -> Result<u32, LayoutError> {
+    if value.is_negative() {
+        return Err(LayoutError::invalid("scroll extents must be non-negative"));
+    }
+    u32::try_from(quantize(value)?).map_err(|_| LayoutError::overflow())
+}
+
+fn positive_floor(value: Rat) -> Result<u32, LayoutError> {
+    if value.is_negative() || value.is_zero() {
+        return Ok(0);
+    }
+    u32::try_from(value.numerator.div_euclid(value.denominator))
+        .map_err(|_| LayoutError::overflow())
 }
