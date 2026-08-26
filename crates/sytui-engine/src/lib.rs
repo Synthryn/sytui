@@ -115,7 +115,7 @@ impl NodeSnapshot {
         self.kind
     }
 
-    /// Returns the parent handle, or `None` for a root.
+    /// Returns the parent handle, or `None` for a top-level retained node.
     pub const fn parent(&self) -> Option<HostHandle> {
         self.parent
     }
@@ -200,7 +200,10 @@ impl Engine {
         self.state.last_transaction
     }
 
-    /// Returns root handles in retained creation order.
+    /// Returns top-level retained handles in retained creation order.
+    ///
+    /// A removed child remains retained as a top-level node until it is
+    /// appended, inserted, or deleted.
     pub fn roots(&self) -> Vec<HostHandle> {
         self.state
             .roots
@@ -294,12 +297,30 @@ impl EngineState {
             Mutation::SetText { handle, text } => self.set_text(*handle, text.as_str()),
             Mutation::Append { parent, child } => self.append(*parent, *child),
             Mutation::CallbackToken { handle, token } => self.set_callback(*handle, *token),
+            Mutation::Remove { parent, child } => self.remove(*parent, *child),
+            Mutation::Delete { handle } => self.delete(*handle),
+            Mutation::InsertBefore { parent, child, before } => {
+                self.insert_before(*parent, *child, *before)
+            }
+            Mutation::SetProperty { handle, name, value } => {
+                self.set_property(*handle, name.as_str(), value)
+            }
+            Mutation::RemoveProperty { handle, name } => {
+                self.remove_property(*handle, name.as_str())
+            }
+            Mutation::SetStyle { handle, name, value } => {
+                self.set_style(*handle, name.as_str(), value)
+            }
+            Mutation::RemoveStyle { handle, name } => self.remove_style(*handle, name.as_str()),
+            Mutation::InsertText { handle, offset, text } => {
+                self.insert_text(*handle, *offset, text.as_str())
+            }
+            Mutation::DeleteText { handle, offset, length } => {
+                self.delete_text(*handle, *offset, *length)
+            }
             Mutation::Commit { .. } => {
                 Err(EngineError::invalid_input("commit is not an apply operation"))
             }
-            _ => Err(EngineError::unsupported(
-                "complete mutation operation is not retained by this engine slice",
-            )),
         }
     }
 
@@ -386,6 +407,7 @@ impl EngineState {
             return Err(EngineError::invalid_state("a root cannot be appended"));
         }
         self.ensure_not_descendant(parent_id, child_id)?;
+        self.ensure_reparent_depth(parent_id, child_id)?;
 
         let old_parent = self
             .nodes
@@ -398,6 +420,8 @@ impl EngineState {
                 .ok_or_else(|| EngineError::internal("retained parent disappeared"))?
                 .children
                 .retain(|id| *id != child_id);
+        } else {
+            self.roots.retain(|id| *id != child_id);
         }
         self.nodes
             .get_mut(&child_id)
@@ -408,6 +432,259 @@ impl EngineState {
             .ok_or_else(|| EngineError::internal("validated parent disappeared"))?
             .children
             .push(child_id);
+        Ok(())
+    }
+
+    fn remove(&mut self, parent: HostHandle, child: HostHandle) -> EngineResult<()> {
+        let parent_id = self.require_handle(parent)?;
+        let child_id = self.require_handle(child)?;
+        self.ensure_container(parent_id)?;
+        if parent_id == child_id {
+            return Err(EngineError::invalid_state("retained tree cannot contain a self-child"));
+        }
+        let child_parent = self
+            .nodes
+            .get(&child_id)
+            .ok_or_else(|| EngineError::internal("validated child disappeared"))?
+            .parent;
+        if child_parent != Some(parent_id) {
+            return Err(EngineError::invalid_state("retained child is not attached to parent"));
+        }
+        self.nodes
+            .get_mut(&parent_id)
+            .ok_or_else(|| EngineError::internal("validated parent disappeared"))?
+            .children
+            .retain(|id| *id != child_id);
+        self.nodes
+            .get_mut(&child_id)
+            .ok_or_else(|| EngineError::internal("validated child disappeared"))?
+            .parent = None;
+        if !self.roots.contains(&child_id) {
+            self.roots.push(child_id);
+        }
+        Ok(())
+    }
+
+    fn delete(&mut self, handle: HostHandle) -> EngineResult<()> {
+        let id = self.require_handle(handle)?;
+        let parent = self
+            .nodes
+            .get(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?
+            .parent;
+        if let Some(parent) = parent {
+            self.nodes
+                .get_mut(&parent)
+                .ok_or_else(|| EngineError::internal("retained parent disappeared"))?
+                .children
+                .retain(|child| *child != id);
+        }
+        self.roots.retain(|root| *root != id);
+        let mut subtree = Vec::new();
+        self.collect_subtree(id, &mut subtree)?;
+        for child in subtree.iter().rev() {
+            let node = self
+                .nodes
+                .remove(child)
+                .ok_or_else(|| EngineError::internal("retained subtree node disappeared"))?;
+            self.handles
+                .as_mut()
+                .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
+                .release(node.handle)?;
+        }
+        Ok(())
+    }
+
+    fn collect_subtree(&self, id: NodeId, output: &mut Vec<NodeId>) -> EngineResult<()> {
+        output.push(id);
+        let node = self
+            .nodes
+            .get(&id)
+            .ok_or_else(|| EngineError::internal("retained node disappeared"))?;
+        for child in &node.children {
+            self.collect_subtree(*child, output)?;
+        }
+        Ok(())
+    }
+
+    fn insert_before(
+        &mut self,
+        parent: HostHandle,
+        child: HostHandle,
+        before: HostHandle,
+    ) -> EngineResult<()> {
+        let parent_id = self.require_handle(parent)?;
+        let child_id = self.require_handle(child)?;
+        let before_id = self.require_handle(before)?;
+        self.ensure_container(parent_id)?;
+        if parent_id == child_id || parent_id == before_id || child_id == before_id {
+            return Err(EngineError::invalid_state("insert-before handles must be distinct"));
+        }
+        if self
+            .nodes
+            .get(&child_id)
+            .ok_or_else(|| EngineError::internal("validated child disappeared"))?
+            .kind
+            == NodeKind::Root
+        {
+            return Err(EngineError::invalid_state("a root cannot be inserted as a child"));
+        }
+        self.ensure_not_descendant(parent_id, child_id)?;
+        self.ensure_reparent_depth(parent_id, child_id)?;
+        let before_parent = self
+            .nodes
+            .get(&before_id)
+            .ok_or_else(|| EngineError::internal("validated before node disappeared"))?
+            .parent;
+        if before_parent != Some(parent_id) {
+            return Err(EngineError::invalid_state("before node is not attached to parent"));
+        }
+        let old_parent = self
+            .nodes
+            .get(&child_id)
+            .ok_or_else(|| EngineError::internal("validated child disappeared"))?
+            .parent;
+        if let Some(old_parent) = old_parent {
+            self.nodes
+                .get_mut(&old_parent)
+                .ok_or_else(|| EngineError::internal("retained parent disappeared"))?
+                .children
+                .retain(|id| *id != child_id);
+        } else {
+            self.roots.retain(|id| *id != child_id);
+        }
+        let before_index = self
+            .nodes
+            .get(&parent_id)
+            .and_then(|node| node.children.iter().position(|id| *id == before_id))
+            .ok_or_else(|| EngineError::internal("before node disappeared from parent"))?;
+        self.nodes
+            .get_mut(&parent_id)
+            .ok_or_else(|| EngineError::internal("retained parent disappeared"))?
+            .children
+            .insert(before_index, child_id);
+        self.nodes
+            .get_mut(&child_id)
+            .ok_or_else(|| EngineError::internal("validated child disappeared"))?
+            .parent = Some(parent_id);
+        Ok(())
+    }
+
+    fn set_property(
+        &mut self,
+        handle: HostHandle,
+        name: &str,
+        value: &PropertyValue,
+    ) -> EngineResult<()> {
+        let id = self.require_handle(handle)?;
+        self.ensure_text_limit(name)?;
+        self.ensure_property_limit(value)?;
+        self.nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?
+            .properties
+            .insert(name.to_owned(), value.clone());
+        Ok(())
+    }
+
+    fn remove_property(&mut self, handle: HostHandle, name: &str) -> EngineResult<()> {
+        let id = self.require_handle(handle)?;
+        self.ensure_text_limit(name)?;
+        self.nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?
+            .properties
+            .remove(name);
+        Ok(())
+    }
+
+    fn set_style(
+        &mut self,
+        handle: HostHandle,
+        name: &str,
+        value: &PropertyValue,
+    ) -> EngineResult<()> {
+        let id = self.require_handle(handle)?;
+        self.ensure_text_limit(name)?;
+        self.ensure_property_limit(value)?;
+        self.nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?
+            .styles
+            .insert(name.to_owned(), value.clone());
+        Ok(())
+    }
+
+    fn remove_style(&mut self, handle: HostHandle, name: &str) -> EngineResult<()> {
+        let id = self.require_handle(handle)?;
+        self.ensure_text_limit(name)?;
+        self.nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?
+            .styles
+            .remove(name);
+        Ok(())
+    }
+
+    fn ensure_property_limit(&self, value: &PropertyValue) -> EngineResult<()> {
+        match value {
+            PropertyValue::Text(text) => self.ensure_text_limit(text.as_str()),
+            PropertyValue::Bytes(bytes)
+                if bytes.len()
+                    > usize::try_from(self.limits.max_text_bytes()).unwrap_or(usize::MAX) =>
+            {
+                Err(EngineError::invalid_input("retained property bytes limit exceeded"))
+            }
+            PropertyValue::Bool(_) | PropertyValue::Integer(_) | PropertyValue::Bytes(_) => Ok(()),
+        }
+    }
+
+    fn insert_text(&mut self, handle: HostHandle, offset: u32, text: &str) -> EngineResult<()> {
+        let id = self.require_handle(handle)?;
+        self.ensure_text_limit(text)?;
+        let node = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        let current = node
+            .text
+            .as_mut()
+            .ok_or_else(|| EngineError::invalid_state("text mutation requires a text value"))?;
+        let offset = usize::try_from(offset).unwrap_or(usize::MAX);
+        if offset > current.len() || !current.is_char_boundary(offset) {
+            return Err(EngineError::invalid_input(
+                "text insertion offset is not a UTF-8 boundary",
+            ));
+        }
+        if current.len().saturating_add(text.len())
+            > usize::try_from(self.limits.max_text_bytes()).unwrap_or(usize::MAX)
+        {
+            return Err(EngineError::invalid_input("retained text limit exceeded"));
+        }
+        current.insert_str(offset, text);
+        Ok(())
+    }
+
+    fn delete_text(&mut self, handle: HostHandle, offset: u32, length: u32) -> EngineResult<()> {
+        let id = self.require_handle(handle)?;
+        let node = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        let current = node
+            .text
+            .as_mut()
+            .ok_or_else(|| EngineError::invalid_state("text mutation requires a text value"))?;
+        let start = usize::try_from(offset).unwrap_or(usize::MAX);
+        let end = start.saturating_add(usize::try_from(length).unwrap_or(usize::MAX));
+        if start >= end
+            || end > current.len()
+            || !current.is_char_boundary(start)
+            || !current.is_char_boundary(end)
+        {
+            return Err(EngineError::invalid_input("text deletion range is not a UTF-8 boundary"));
+        }
+        current.replace_range(start..end, "");
         Ok(())
     }
 
@@ -516,6 +793,32 @@ impl EngineState {
         Ok(())
     }
 
+    fn ensure_reparent_depth(&self, parent: NodeId, child: NodeId) -> EngineResult<()> {
+        let parent_depth = self.depth(parent)?;
+        let child_height = self.subtree_height(child)?;
+        if parent_depth.saturating_add(child_height) > usize::from(self.limits.max_nesting_depth())
+        {
+            return Err(EngineError::invalid_state("retained tree nesting depth exceeded"));
+        }
+        Ok(())
+    }
+
+    fn subtree_height(&self, id: NodeId) -> EngineResult<usize> {
+        let node = self
+            .nodes
+            .get(&id)
+            .ok_or_else(|| EngineError::internal("retained node disappeared"))?;
+        let child_height = node
+            .children
+            .iter()
+            .map(|child| self.subtree_height(*child))
+            .collect::<EngineResult<Vec<_>>>()?
+            .into_iter()
+            .max()
+            .unwrap_or(0);
+        Ok(child_height.saturating_add(1))
+    }
+
     fn snapshot(&self, id: NodeId) -> EngineResult<NodeSnapshot> {
         let node = self
             .nodes
@@ -559,10 +862,18 @@ impl EngineState {
                 .nodes
                 .get(root)
                 .ok_or_else(|| EngineError::internal("retained root disappeared"))?;
-            if root_node.parent.is_some() || root_node.kind != NodeKind::Root {
+            if root_node.parent.is_some() {
                 return Err(EngineError::internal("retained root invariant is broken"));
             }
             self.walk_reachable(*root, &mut reachable)?;
+            self.validate_depth(*root, 1)?;
+        }
+        if self
+            .nodes
+            .values()
+            .any(|node| node.parent.is_none() && !self.roots.contains(&node.handle.node()))
+        {
+            return Err(EngineError::internal("retained top-level node is missing from roots"));
         }
         if reachable.len() != self.nodes.len() {
             return Err(EngineError::internal("retained tree contains an unreachable node"));
@@ -590,6 +901,20 @@ impl EngineState {
                 return Err(EngineError::internal("retained parent link is broken"));
             }
             self.walk_reachable(*child, reachable)?;
+        }
+        Ok(())
+    }
+
+    fn validate_depth(&self, id: NodeId, depth: usize) -> EngineResult<()> {
+        if depth > usize::from(self.limits.max_nesting_depth()) {
+            return Err(EngineError::internal("retained tree nesting depth exceeded"));
+        }
+        let node = self
+            .nodes
+            .get(&id)
+            .ok_or_else(|| EngineError::internal("retained node disappeared"))?;
+        for child in &node.children {
+            self.validate_depth(*child, depth.saturating_add(1))?;
         }
         Ok(())
     }
@@ -630,7 +955,7 @@ fn protocol_error(error: sytui_protocol::RevisionError) -> EngineError {
 mod tests {
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, Limits, Mutation, MutationBatch,
-        NodeGeneration, NodeId, SessionId, TransactionId,
+        NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
     };
 
     use super::{Engine, EngineErrorKind, NodeKind};
@@ -848,5 +1173,171 @@ mod tests {
             .expect_err("node limit must reject a third node");
         assert!(too_many.message().contains("node limit"));
         assert_eq!(node_engine.node_count(), 2);
+    }
+
+    #[test]
+    fn complete_mutation_batch_reparents_orders_and_updates_typed_state() {
+        let root = handle(1, 1);
+        let first = handle(2, 1);
+        let second = handle(3, 1);
+        let text_node = handle(4, 1);
+        let mut engine = Engine::new();
+        engine
+            .apply_batch(&batch(vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateView { handle: first, parent: root },
+                Mutation::CreateView { handle: second, parent: root },
+                Mutation::CreateText { handle: text_node, parent: first, text: text("hello") },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ]))
+            .expect("initial tree applies");
+
+        engine
+            .apply_batch(&batch(vec![
+                Mutation::SetProperty {
+                    handle: first,
+                    name: text("label"),
+                    value: PropertyValue::Text(text("one")),
+                },
+                Mutation::SetStyle {
+                    handle: first,
+                    name: text("weight"),
+                    value: PropertyValue::Integer(7),
+                },
+                Mutation::InsertText { handle: text_node, offset: 5, text: text("!") },
+                Mutation::DeleteText { handle: text_node, offset: 0, length: 1 },
+                Mutation::Remove { parent: first, child: text_node },
+                Mutation::Append { parent: second, child: text_node },
+                Mutation::InsertBefore { parent: root, child: second, before: first },
+                Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+            ]))
+            .expect("complete mutation batch applies");
+
+        assert_eq!(engine.node(root).expect("root").children(), &[second, first]);
+        assert!(engine.node(first).expect("first").children().is_empty());
+        assert_eq!(engine.node(second).expect("second").children(), &[text_node]);
+        assert_eq!(engine.node(text_node).expect("text").text(), Some("ello!"));
+        assert_eq!(
+            engine.node(first).expect("first").properties().get("label"),
+            Some(&PropertyValue::Text(text("one")))
+        );
+        assert_eq!(
+            engine.node(first).expect("first").styles().get("weight"),
+            Some(&PropertyValue::Integer(7))
+        );
+    }
+
+    #[test]
+    fn remove_retains_top_level_and_delete_releases_subtree_handles() {
+        let root = handle(1, 1);
+        let view = handle(2, 1);
+        let child = handle(3, 1);
+        let mut engine = Engine::new();
+        engine
+            .apply_batch(&batch(vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateView { handle: view, parent: root },
+                Mutation::CreateText { handle: child, parent: view, text: text("kept") },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ]))
+            .expect("initial tree applies");
+
+        engine
+            .apply_batch(&batch(vec![
+                Mutation::Remove { parent: root, child: view },
+                Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+            ]))
+            .expect("remove retains detached subtree");
+        assert_eq!(engine.roots(), vec![root, view]);
+        assert_eq!(engine.node(view).expect("view").parent(), None);
+        assert_eq!(engine.node(child).expect("child").parent(), Some(view));
+
+        engine
+            .apply_batch(&batch(vec![
+                Mutation::Delete { handle: view },
+                Mutation::Commit { transaction: TransactionId::new(3).expect("transaction") },
+            ]))
+            .expect("delete removes detached subtree");
+        assert_eq!(engine.node_count(), 1);
+        assert_eq!(engine.roots(), vec![root]);
+        assert!(engine.node(view).is_err());
+        assert!(engine.node(child).is_err());
+
+        let reused = handle(2, 2);
+        engine
+            .apply_batch(&batch(vec![
+                Mutation::CreateView { handle: reused, parent: root },
+                Mutation::Commit { transaction: TransactionId::new(4).expect("transaction") },
+            ]))
+            .expect("released slot can be reused at next generation");
+        assert!(engine.node(view).is_err());
+        assert_eq!(engine.node(reused).expect("reused").parent(), Some(root));
+    }
+
+    #[test]
+    fn failed_complete_mutation_batch_is_byte_equivalent() {
+        let root = handle(1, 1);
+        let view = handle(2, 1);
+        let text_node = handle(3, 1);
+        let mut engine = Engine::new();
+        engine
+            .apply_batch(&batch(vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateView { handle: view, parent: root },
+                Mutation::CreateText { handle: text_node, parent: view, text: text("stable") },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ]))
+            .expect("initial tree applies");
+        let before_root = engine.node(root).expect("root");
+        let before_view = engine.node(view).expect("view");
+        let before_text = engine.node(text_node).expect("text");
+
+        let error = engine
+            .apply_batch(&batch(vec![
+                Mutation::SetProperty {
+                    handle: view,
+                    name: text("temporary"),
+                    value: PropertyValue::Bool(true),
+                },
+                Mutation::InsertText { handle: text_node, offset: 6, text: text("!") },
+                Mutation::DeleteText { handle: text_node, offset: 1, length: 99 },
+                Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+            ]))
+            .expect_err("invalid text range must reject the whole batch");
+        assert!(error.message().contains("UTF-8 boundary"));
+        assert_eq!(engine.node(root).expect("root"), before_root);
+        assert_eq!(engine.node(view).expect("view"), before_view);
+        assert_eq!(engine.node(text_node).expect("text"), before_text);
+        assert_eq!(engine.last_transaction().map(TransactionId::get), Some(1));
+    }
+
+    #[test]
+    fn reparent_rejects_subtrees_that_would_exceed_depth() {
+        let limits = Limits::new(1024, 8, 3, 1024, 1024, 1024, 1).expect("limits");
+        let root = handle(1, 1);
+        let left = handle(2, 1);
+        let right = handle(3, 1);
+        let leaf = handle(4, 1);
+        let mut engine = Engine::with_limits(limits);
+        engine
+            .apply_batch(&batch(vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateView { handle: left, parent: root },
+                Mutation::CreateView { handle: right, parent: root },
+                Mutation::CreateText { handle: leaf, parent: right, text: text("leaf") },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ]))
+            .expect("initial tree applies");
+
+        let error = engine
+            .apply_batch(&batch(vec![
+                Mutation::Append { parent: left, child: right },
+                Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+            ]))
+            .expect_err("deep reparent must fail");
+        assert!(error.message().contains("nesting depth"));
+        assert_eq!(engine.node(root).expect("root").children(), &[left, right]);
+        assert_eq!(engine.node(right).expect("right").parent(), Some(root));
+        assert_eq!(engine.last_transaction().map(TransactionId::get), Some(1));
     }
 }
