@@ -187,7 +187,10 @@ export class NativeSliceScheduler {
         await this.#reportEventError(error, event);
       }
       more = this.#session.pendingEvents() > 0;
-      if (budget <= 0) break;
+      if (budget <= 0) {
+        more = more || this.#session.pendingEvents() > 0;
+        break;
+      }
     } while (more || this.#wakePending);
     return { drained, more, failures, acknowledgement, cancelled: false };
   }
