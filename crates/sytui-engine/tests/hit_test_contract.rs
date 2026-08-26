@@ -199,3 +199,16 @@ fn engine_rejects_stale_regions_and_releases_capture_on_delete_and_reuse() {
     assert_eq!(engine.release_pointer_capture(1), Some(reused));
     assert_eq!(engine.captured_pointer(1), None);
 }
+
+#[test]
+fn pointer_resolution_prefers_capture_then_modal_hit_owner() {
+    let (mut engine, root, first, second) = tree();
+    let mut first_region = region(first, InteractionRect::new(0, 0, 2, 2));
+    first_region.owner = root;
+    let mut second_region = region(second, InteractionRect::new(2, 0, 2, 2));
+    second_region.owner = root;
+    engine.replace_hit_regions(&[first_region, second_region]).expect("regions");
+    assert_eq!(engine.resolve_pointer_target(1, 3, 1).expect("hit"), Some(second));
+    engine.capture_pointer(1, first).expect("capture");
+    assert_eq!(engine.resolve_pointer_target(1, 99, 99).expect("capture"), Some(first));
+}

@@ -304,6 +304,19 @@ impl Engine {
         self.state.hit_test(column, row)
     }
 
+    /// Resolve one pointer target, honoring capture before modal/hit geometry.
+    pub fn resolve_pointer_target(
+        &self,
+        pointer_id: u64,
+        column: i64,
+        row: i64,
+    ) -> EngineResult<Option<HostHandle>> {
+        if let Some(captured) = self.captured_pointer(pointer_id) {
+            return Ok(Some(captured));
+        }
+        Ok(self.hit_test(column, row)?.map(|result| result.target()))
+    }
+
     /// Sets the active modal scope. Background regions are gated while it is
     /// set; `None` restores the root scope.
     pub fn set_modal_scope(&mut self, scope: Option<HostHandle>) -> EngineResult<()> {
