@@ -20,7 +20,14 @@ use sytui_engine::Engine;
 use sytui_protocol::{MAX_PENDING_COMMITS, Mutation, MutationBatch};
 
 const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
-type WakeHandler = Arc<ThreadsafeFunction<(), (), (), Status>>;
+
+enum WakeHandlerInner {
+    Native(ThreadsafeFunction<(), (), (), Status>),
+    #[cfg(test)]
+    Test(Arc<AtomicU64>),
+}
+
+type WakeHandler = Arc<WakeHandlerInner>;
 
 /// Result returned by binding-internal operations before Node-API conversion.
 pub type BindingResult<T> = Result<T, BindingError>;
@@ -194,7 +201,15 @@ impl NativeSession {
             handler.as_ref().cloned()
         };
         if let Some(wake_handler) = wake_handler {
-            let _ = wake_handler.call(Ok(()), ThreadsafeFunctionCallMode::NonBlocking);
+            match wake_handler.as_ref() {
+                WakeHandlerInner::Native(wake_handler) => {
+                    let _ = wake_handler.call(Ok(()), ThreadsafeFunctionCallMode::NonBlocking);
+                }
+                #[cfg(test)]
+                WakeHandlerInner::Test(wake_count) => {
+                    wake_count.fetch_add(1, Ordering::AcqRel);
+                }
+            }
         }
         Ok(())
     }
@@ -321,6 +336,37 @@ impl NativeSession {
         Ok(state.pending.len())
     }
 
+    fn replace_wake_handler(&self, wake_handler: Option<WakeHandler>) -> BindingResult<()> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed && wake_handler.is_some() {
+            return Err(BindingError::invalid_state(
+                "cannot install a wake handler on a disposed native session",
+            ));
+        }
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        let mut handler = self
+            .wake_handler
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
+        if let Some(previous) = handler.take() {
+            abort_wake_handler(previous)?;
+        }
+        *handler = wake_handler;
+        let should_rearm = !state.pending.is_empty() && handler.is_some();
+        drop(handler);
+        drop(state);
+        if should_rearm {
+            self.dispatch_wake_locked()?;
+        }
+        Ok(())
+    }
+
     fn set_wake_handler_handle(&self, function: Option<Function<'_, (), ()>>) -> napi::Result<()> {
         let wake_handler: Option<WakeHandler> = function
             .map(|function| {
@@ -330,47 +376,27 @@ impl NativeSession {
                     .build_callback(|_| Ok(()))
             })
             .transpose()?
-            .map(Arc::new);
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| NapiError::from_reason("native session state lock is poisoned"))?;
-        if state.disposed && wake_handler.is_some() {
-            return Err(BindingError::invalid_state(
-                "cannot install a wake handler on a disposed native session",
-            )
-            .into());
-        }
-        let _dispatch = self
-            .wake_dispatch
-            .lock()
-            .map_err(|_| NapiError::from_reason("native session wake dispatch lock is poisoned"))?;
-        let mut handler = self
-            .wake_handler
-            .lock()
-            .map_err(|_| NapiError::from_reason("native session wake lock is poisoned"))?;
-        if let Some(previous) = handler.take() {
-            abort_wake_handler(previous).map_err(NapiError::from)?;
-        }
-        *handler = wake_handler;
-        let should_rearm = !state.pending.is_empty() && handler.is_some();
-        drop(handler);
-        drop(state);
-        if should_rearm {
-            self.dispatch_wake_locked().map_err(NapiError::from)?;
-        }
-        Ok(())
+            .map(|wake_handler| Arc::new(WakeHandlerInner::Native(wake_handler)));
+        self.replace_wake_handler(wake_handler).map_err(Into::into)
+    }
+
+    #[cfg(test)]
+    fn replace_test_wake_handler(&self, wake_count: Arc<AtomicU64>) -> BindingResult<()> {
+        self.replace_wake_handler(Some(Arc::new(WakeHandlerInner::Test(wake_count))))
     }
 }
 
 #[allow(deprecated)]
 fn abort_wake_handler(wake_handler: WakeHandler) -> BindingResult<()> {
-    Arc::try_unwrap(wake_handler)
+    match Arc::try_unwrap(wake_handler)
         .map_err(|_| BindingError::internal("native session wake handler is still in use"))?
-        .abort()
-        .map_err(|error| {
+    {
+        WakeHandlerInner::Native(wake_handler) => wake_handler.abort().map_err(|error| {
             BindingError::internal(format!("failed to abort native wake handler: {error}"))
-        })
+        }),
+        #[cfg(test)]
+        WakeHandlerInner::Test(_) => Ok(()),
+    }
 }
 
 /// Synchronous acknowledgement returned after a mutation batch is accepted.
@@ -473,7 +499,13 @@ pub fn create() -> NativeSession {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Barrier};
+    use std::{
+        panic::{AssertUnwindSafe, catch_unwind},
+        sync::{
+            Arc, Barrier,
+            atomic::{AtomicU64, Ordering},
+        },
+    };
 
     use super::{BindingError, BindingErrorKind, NativeSession};
     use napi::{Error as NapiError, Status};
@@ -579,6 +611,153 @@ mod tests {
         .expect("valid child batch")
         .encode()
         .expect("encoded child batch")
+    }
+
+    #[derive(Clone, Copy)]
+    enum InterleavingOperation {
+        Commit,
+        Drain,
+        ReplaceA,
+        ReplaceB,
+        Dispose,
+    }
+
+    fn bounded_interleaving(sequence: usize) -> [InterleavingOperation; 5] {
+        let mut value = sequence;
+        std::array::from_fn(|_| {
+            let operation = value % 5;
+            value /= 5;
+            match operation {
+                0 => InterleavingOperation::Commit,
+                1 => InterleavingOperation::Drain,
+                2 => InterleavingOperation::ReplaceA,
+                3 => InterleavingOperation::ReplaceB,
+                _ => InterleavingOperation::Dispose,
+            }
+        })
+    }
+
+    fn run_bounded_interleaving(sequence: usize) {
+        let session = NativeSession::with_event_limit(3);
+        let wake_a = Arc::new(AtomicU64::new(0));
+        let wake_b = Arc::new(AtomicU64::new(0));
+        session.replace_test_wake_handler(Arc::clone(&wake_a)).expect("initial test wake handler");
+
+        let mut disposed = false;
+        let mut pending = Vec::new();
+        let mut expected_wakes = 0;
+        let mut expected_handler = 0;
+        let mut expected_handler_wakes = [0_u64, 0_u64];
+
+        for (step, operation) in bounded_interleaving(sequence).into_iter().enumerate() {
+            match operation {
+                InterleavingOperation::Commit => {
+                    let transaction = sequence as u64 * 5 + step as u64 + 1;
+                    let result = session.commit_handle(&batch(transaction));
+                    if disposed {
+                        assert_eq!(
+                            result.expect_err("disposed commit must fail").kind(),
+                            BindingErrorKind::InvalidState
+                        );
+                    } else if pending.len() == 3 {
+                        assert_eq!(
+                            result.expect_err("full queue commit must fail").kind(),
+                            BindingErrorKind::InvalidState
+                        );
+                    } else {
+                        let acknowledgement = result.expect("commit accepted");
+                        let woke = pending.is_empty();
+                        assert!(acknowledgement.accepted);
+                        assert_eq!(acknowledgement.transaction, transaction.to_string());
+                        assert_eq!(acknowledgement.queued as usize, pending.len() + 1);
+                        assert_eq!(acknowledgement.woke, woke);
+                        pending.push(transaction);
+                        if woke {
+                            expected_wakes += 1;
+                            expected_handler_wakes[expected_handler] += 1;
+                        }
+                    }
+                }
+                InterleavingOperation::Drain => {
+                    let maximum = (step % 3) as u32;
+                    let result = session.drain_events_handle(maximum);
+                    if disposed {
+                        assert_eq!(
+                            result.expect_err("disposed drain must fail").kind(),
+                            BindingErrorKind::InvalidState
+                        );
+                    } else {
+                        let mut events = result.expect("drain accepted");
+                        let count = (maximum as usize).min(pending.len());
+                        assert_eq!(events.len(), count);
+                        for expected_transaction in pending.drain(..count) {
+                            let event = events.remove(0);
+                            assert_eq!(event.transaction, expected_transaction.to_string());
+                            assert_eq!(event.node_count, 0);
+                        }
+                    }
+                }
+                InterleavingOperation::ReplaceA | InterleavingOperation::ReplaceB => {
+                    let replacement = match operation {
+                        InterleavingOperation::ReplaceA => Arc::clone(&wake_a),
+                        InterleavingOperation::ReplaceB => Arc::clone(&wake_b),
+                        InterleavingOperation::Commit
+                        | InterleavingOperation::Drain
+                        | InterleavingOperation::Dispose => unreachable!(),
+                    };
+                    let replacement_index = match operation {
+                        InterleavingOperation::ReplaceA => 0,
+                        InterleavingOperation::ReplaceB => 1,
+                        InterleavingOperation::Commit
+                        | InterleavingOperation::Drain
+                        | InterleavingOperation::Dispose => unreachable!(),
+                    };
+                    let result = session.replace_test_wake_handler(replacement);
+                    if disposed {
+                        assert_eq!(
+                            result.expect_err("disposed replacement must fail").kind(),
+                            BindingErrorKind::InvalidState
+                        );
+                    } else {
+                        result.expect("wake handler replacement");
+                        expected_handler = replacement_index;
+                        if !pending.is_empty() {
+                            expected_handler_wakes[expected_handler] += 1;
+                        }
+                    }
+                }
+                InterleavingOperation::Dispose => {
+                    let result = session.dispose_handle();
+                    if disposed {
+                        assert_eq!(
+                            result.expect_err("repeated dispose must fail").kind(),
+                            BindingErrorKind::InvalidState
+                        );
+                    } else {
+                        result.expect("dispose succeeds");
+                        disposed = true;
+                        pending.clear();
+                        expected_wakes = 0;
+                    }
+                }
+            }
+
+            if disposed {
+                assert_eq!(session.wake_count_handle(), 0);
+                assert_eq!(
+                    session
+                        .pending_events_handle()
+                        .expect_err("disposed pending query must fail")
+                        .kind(),
+                    BindingErrorKind::InvalidState
+                );
+            } else {
+                assert_eq!(session.pending_events_handle().expect("pending query"), pending.len());
+                assert_eq!(session.wake_count_handle(), expected_wakes);
+            }
+            assert_eq!(wake_a.load(Ordering::Acquire), expected_handler_wakes[0]);
+            assert_eq!(wake_b.load(Ordering::Acquire), expected_handler_wakes[1]);
+        }
     }
 
     #[test]
@@ -705,6 +884,14 @@ mod tests {
             join.join().expect("commit/close worker does not panic");
             assert!(session.is_disposed_handle().expect("disposed state"));
             assert_eq!(session.wake_count_handle(), 0);
+        }
+    }
+
+    #[test]
+    fn bounded_commit_drain_handler_replacement_dispose_corpus_has_no_panics() {
+        for sequence in 0..3_125 {
+            let result = catch_unwind(AssertUnwindSafe(|| run_bounded_interleaving(sequence)));
+            assert!(result.is_ok(), "interleaving {sequence} panicked");
         }
     }
 }
