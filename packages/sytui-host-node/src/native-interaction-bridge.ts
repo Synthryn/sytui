@@ -29,6 +29,8 @@ const MAX_NATIVE_EVENTS = 4_096;
 const MAX_NATIVE_POINTER_ID = 0x7fffffff;
 const MAX_UINT64 = (1n << 64n) - 1n;
 const MAX_SUPPRESSED_RESIZE_SEQUENCES = 4_096;
+const DEFAULT_NATIVE_ROUTE_JOIN_TIMEOUT_MS = 50;
+const MAX_NATIVE_ROUTE_JOIN_TIMEOUT_MS = 60_000;
 
 export type NativeInteractionDispatchValue = InputInteractionReceipt | null;
 
@@ -37,6 +39,8 @@ export interface NativeInteractionRouteBridgeOptions {
   readonly sessionGeneration: bigint | string;
   readonly routeGeneration?: string;
   readonly maxEvents?: number;
+  /** Maximum time to wait for an uncancellable callback during teardown. */
+  readonly teardownTimeoutMs?: number;
 }
 
 function routeError(
@@ -63,6 +67,22 @@ function failure<Value>(error: InteractionError): InteractionResult<Value> {
 
 function success<Value>(value: Value): InteractionResult<Value> {
   return Object.freeze({ ok: true as const, value });
+}
+
+function validateTeardownTimeout(value: number | undefined): number {
+  const timeout = value ?? DEFAULT_NATIVE_ROUTE_JOIN_TIMEOUT_MS;
+  if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > MAX_NATIVE_ROUTE_JOIN_TIMEOUT_MS) {
+    throw new RangeError(
+      `teardownTimeoutMs must be between 1 and ${MAX_NATIVE_ROUTE_JOIN_TIMEOUT_MS}`,
+    );
+  }
+  return timeout;
+}
+
+function teardownTimeoutError(timeoutMs: number): Error {
+  return new Error(
+    `native interaction dispatch teardown exceeded ${timeoutMs}ms; callback completion is uncertain`,
+  );
 }
 
 function targetError(
@@ -345,6 +365,7 @@ export class NativeInteractionRouteBridge {
   readonly #interaction: InputInteractionHost;
   readonly #sessionGeneration: string;
   readonly #maxEvents: number;
+  readonly #teardownTimeoutMs: number;
   #routeGeneration: string;
   #evidence: NativeIdentityIndex | null = null;
   #closed = false;
@@ -354,6 +375,10 @@ export class NativeInteractionRouteBridge {
   #lastCommitTransaction = 0n;
   readonly #closeController = new AbortController();
   readonly #suppressedResizeSequences = new Set<string>();
+  readonly #inFlightDispatches = new Set<
+    Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]>
+  >();
+  #closeOperation: Promise<void> | null = null;
 
   constructor(options: NativeInteractionRouteBridgeOptions) {
     this.#interaction = options.interaction;
@@ -371,6 +396,7 @@ export class NativeInteractionRouteBridge {
     if (!Number.isSafeInteger(maxEvents) || maxEvents < 1 || maxEvents > MAX_NATIVE_EVENTS)
       throw new RangeError(`maxEvents must be between 1 and ${MAX_NATIVE_EVENTS}`);
     this.#maxEvents = maxEvents;
+    this.#teardownTimeoutMs = validateTeardownTimeout(options.teardownTimeoutMs);
   }
 
   get closed(): boolean {
@@ -501,11 +527,42 @@ export class NativeInteractionRouteBridge {
   }
 
   close(): void {
-    if (this.#closed) return;
+    if (this.#closeOperation !== null) return;
     this.#closed = true;
     this.#closeController.abort();
     this.#evidence = null;
     this.#suppressedResizeSequences.clear();
+    let cancelOperation: Promise<void>;
+    try {
+      // The host can cancel queued admissions even though an application
+      // callback already running in the host may not be cancellable.
+      cancelOperation = this.#interaction.cancelPendingDispatches();
+    } catch (cause: unknown) {
+      cancelOperation = Promise.reject(cause);
+    }
+    const pending = [...this.#inFlightDispatches];
+    const operation = Promise.allSettled([
+      cancelOperation,
+      ...pending.map((dispatch) => dispatch.then(() => undefined)),
+    ]).then((settlements) => {
+      const failures: unknown[] = [];
+      for (const settlement of settlements) {
+        if (settlement.status === "rejected") failures.push(settlement.reason);
+      }
+      if (failures.length === 0) return;
+      if (failures.length === 1) throw failures[0];
+      throw new AggregateError(failures, "native interaction route teardown failed");
+    });
+    this.#closeOperation = operation;
+    // NativeFacadeBridge initiates route closure synchronously and awaits the
+    // native scheduler separately. Keep a rejection observed for that path;
+    // callers can use whenClosed to observe the join result.
+    void operation.catch(() => undefined);
+  }
+
+  /** Wait for callbacks admitted before close to settle or hit the deadline. */
+  whenClosed(): Promise<void> {
+    return this.#closeOperation ?? Promise.resolve();
   }
 
   dispatch(event: SemanticEvent): InteractionResult<NativeInteractionDispatchValue> {
@@ -574,25 +631,52 @@ export class NativeInteractionRouteBridge {
       );
       return Promise.resolve(Object.freeze(batch.events.map(() => rejected)));
     }
-    const operation = this.#dispatchBatchAsync(batch, admissions);
-    return new Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]>(
-      (resolve, reject) => {
-        let settled = false;
-        const finish = (
-          result: readonly InteractionResult<NativeInteractionDispatchValue>[],
-        ): void => {
-          if (settled) return;
-          settled = true;
-          this.#closeController.signal.removeEventListener("abort", cancel);
-          resolve(result);
-        };
-        const cancel = (): void => finish(this.dispatchBatch(batch));
-        this.#closeController.signal.addEventListener("abort", cancel, { once: true });
-        void operation.then(finish, reject).finally(() => {
-          this.#closeController.signal.removeEventListener("abort", cancel);
-        });
+    const operation = this.#awaitTeardownPolicy(this.#dispatchBatchAsync(batch, admissions));
+    let tracked: Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]>;
+    tracked = operation.then(
+      (result) => {
+        this.#inFlightDispatches.delete(tracked);
+        return result;
+      },
+      (cause: unknown) => {
+        this.#inFlightDispatches.delete(tracked);
+        throw cause;
       },
     );
+    this.#inFlightDispatches.add(tracked);
+    return tracked;
+  }
+
+  async #awaitTeardownPolicy(
+    operation: Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]>,
+  ): Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]> {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const cleanup = (): void => {
+        this.#closeController.signal.removeEventListener("abort", onAbort);
+        if (timer !== undefined) clearTimeout(timer);
+      };
+      const settle = (callback: () => void): void => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        callback();
+      };
+      const onAbort = (): void => {
+        if (timer !== undefined) return;
+        timer = setTimeout(
+          () => settle(() => reject(teardownTimeoutError(this.#teardownTimeoutMs))),
+          this.#teardownTimeoutMs,
+        );
+      };
+      void operation.then(
+        (result) => settle(() => resolve(result)),
+        (cause: unknown) => settle(() => reject(cause)),
+      );
+      if (this.#closeController.signal.aborted) onAbort();
+      else this.#closeController.signal.addEventListener("abort", onAbort, { once: true });
+    });
   }
 
   async #dispatchBatchAsync(

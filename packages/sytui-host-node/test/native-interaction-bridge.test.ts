@@ -16,6 +16,22 @@ import {
   type SemanticEvent,
 } from "../src/index.ts";
 
+interface Deferred {
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+}
+
+function deferred(): Deferred {
+  let resolve: (() => void) | undefined;
+  const promise = new Promise<void>((_resolve) => {
+    resolve = _resolve;
+  });
+  return {
+    promise,
+    resolve: () => resolve?.(),
+  };
+}
+
 const target = (nodeId: bigint, layer: InteractionTarget["layer"] = "content"): InteractionTarget =>
   Object.freeze({
     nodeId,
@@ -329,6 +345,85 @@ describe("native interaction route bridge", () => {
     );
     const [result] = results;
     expectStaleResult(result);
+  });
+
+  it("joins an in-flight callback before reporting route closure", async () => {
+    const entered = deferred();
+    const release = deferred();
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onKeyAsync: async () => {
+        entered.resolve();
+        await release.promise;
+        return true;
+      },
+    });
+    expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+    const bridge = new NativeInteractionRouteBridge({
+      interaction: host,
+      sessionGeneration: 1n,
+      routeGeneration: "native-1",
+      teardownTimeoutMs: 100,
+    });
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+
+    const pending = bridge.dispatchBatchAsync({
+      revision: { major: 0, minor: 1 },
+      events: [{ ...keyEvent(null, "a"), text: "a" }],
+    });
+    await entered.promise;
+    bridge.close();
+    const closing = bridge.whenClosed();
+    let completed = false;
+    void closing.then(
+      () => (completed = true),
+      () => (completed = true),
+    );
+    await Promise.resolve();
+    expect(completed).toBe(false);
+
+    release.resolve();
+    await pending;
+    await closing;
+    expect(bridge.closed).toBe(true);
+  });
+
+  it("surfaces callback uncertainty when route teardown reaches its deadline", async () => {
+    const entered = deferred();
+    const release = deferred();
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onKeyAsync: async () => {
+        entered.resolve();
+        await release.promise;
+        return true;
+      },
+    });
+    expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+    const bridge = new NativeInteractionRouteBridge({
+      interaction: host,
+      sessionGeneration: 1n,
+      routeGeneration: "native-1",
+      teardownTimeoutMs: 10,
+    });
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+
+    const pending = bridge.dispatchBatchAsync({
+      revision: { major: 0, minor: 1 },
+      events: [{ ...keyEvent(null, "a"), text: "a" }],
+    });
+    await entered.promise;
+    bridge.close();
+    await expect(bridge.whenClosed()).rejects.toThrow(/callback completion is uncertain/u);
+    await expect(pending).rejects.toThrow(/callback completion is uncertain/u);
+    release.resolve();
+    await host.close();
   });
 
   it("suppresses only the acknowledged control-plane resize echo", () => {

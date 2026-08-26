@@ -104,22 +104,18 @@ async function closeWithBridge<State>(
   operationName: "close" | "dispose",
 ): Promise<Awaited<ReturnType<SytuiApp<State>["close"]>>> {
   const failures: unknown[] = [];
-  let bridgeOperation: Promise<void> | undefined;
+  let appOperation: Promise<Awaited<ReturnType<SytuiApp<State>["close"]>>> | undefined;
   try {
-    bridgeOperation = bridge.dispose();
+    // Close the public lifecycle in the same turn as the native bridge. This
+    // stops new interaction admissions while both sides join callbacks and
+    // scheduler work, avoiding a teardown gap between the two owners.
+    appOperation = operationName === "close" ? app.close() : app.dispose();
   } catch (cause: unknown) {
     failures.push(cause);
   }
-  if (bridgeOperation !== undefined) {
-    try {
-      await bridgeOperation;
-    } catch (cause: unknown) {
-      failures.push(cause);
-    }
-  }
-  let appOperation: Promise<Awaited<ReturnType<SytuiApp<State>["close"]>>> | undefined;
+  let bridgeOperation: Promise<void> | undefined;
   try {
-    appOperation = operationName === "close" ? app.close() : app.dispose();
+    bridgeOperation = bridge.dispose();
   } catch (cause: unknown) {
     failures.push(cause);
   }
@@ -127,6 +123,13 @@ async function closeWithBridge<State>(
   if (appOperation !== undefined) {
     try {
       report = await appOperation;
+    } catch (cause: unknown) {
+      failures.push(cause);
+    }
+  }
+  if (bridgeOperation !== undefined) {
+    try {
+      await bridgeOperation;
     } catch (cause: unknown) {
       failures.push(cause);
     }
@@ -154,20 +157,40 @@ async function closeAfterFailure<State>(
   if (priorCleanupFailure !== undefined && priorCleanupFailure !== null) {
     failures.push(priorCleanupFailure);
   }
+  let appOperation: Promise<Awaited<ReturnType<SytuiApp<State>["dispose"]>>> | undefined;
+  if (cleanupApp) {
+    try {
+      if (app.snapshot.state !== "closed") {
+        // Begin public cleanup before awaiting native teardown so its lifecycle
+        // signal can cancel callbacks that the native route is joining.
+        appOperation = app.dispose();
+      }
+    } catch (cause: unknown) {
+      failures.push(cause);
+    }
+  }
+  let bridgeOperation: Promise<void> | undefined;
   try {
-    await bridge.dispose();
+    bridgeOperation = bridge.dispose();
   } catch (cause: unknown) {
     failures.push(cause);
   }
-  try {
-    if (cleanupApp && app.snapshot.state !== "closed") {
-      const report = await app.dispose();
+  if (bridgeOperation !== undefined) {
+    try {
+      await bridgeOperation;
+    } catch (cause: unknown) {
+      failures.push(cause);
+    }
+  }
+  if (appOperation !== undefined) {
+    try {
+      const report = await appOperation;
       if (report.outcome !== "closed") {
         failures.push(new Error(`native facade app cleanup ended ${report.outcome}`));
       }
+    } catch (cause: unknown) {
+      failures.push(cause);
     }
-  } catch (cause: unknown) {
-    failures.push(cause);
   }
   if (failures.length === 1) throw nativeError(failures[0]);
   throw new AggregateError(failures, "native facade failed");

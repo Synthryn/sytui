@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   CapabilityLedger,
@@ -675,6 +675,38 @@ describe("native public facade bridge", () => {
     session.disposeError = new Error("native disposal failed");
     await expect(bridge.dispose()).rejects.toThrow("native disposal failed");
     expect(bridge.disposed).toBe(true);
+  });
+
+  it("starts public cleanup before awaiting native teardown", async () => {
+    const order: string[] = [];
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+    });
+    const fixture = appFixture("closed");
+    const app: SytuiApp<null> = {
+      ...fixture.app,
+      close: async () => {
+        order.push("app");
+        return fixture.app.close();
+      },
+      dispose: async () => {
+        order.push("app");
+        return fixture.app.dispose();
+      },
+    };
+    const originalDispose = bridge.dispose.bind(bridge);
+    const dispose = vi.spyOn(bridge, "dispose").mockImplementation(async () => {
+      order.push("bridge");
+      await originalDispose();
+    });
+
+    await attachNativeFacade(app, bridge).close();
+
+    expect(order).toEqual(["app", "bridge"]);
+    dispose.mockRestore();
   });
 
   it("publishes a root only after the wrapped render commits", () => {
