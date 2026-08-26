@@ -91,6 +91,13 @@ pub const CJK_WIDE_UNICODE_PROFILE: UnicodeProfile = UnicodeProfile {
     hash: "32bc84e3c54a0541a03eb05769af803f4c2dd17a037fb062341da903aed4793f",
 };
 
+const MAX_PROFILE_TAB_SIZE: usize = 64;
+
+fn is_supported_profile(profile: UnicodeProfile) -> bool {
+    profile.tab_size <= MAX_PROFILE_TAB_SIZE
+        && (profile == DEFAULT_UNICODE_PROFILE || profile == CJK_WIDE_UNICODE_PROFILE)
+}
+
 /// Return a known profile by its stable identity.
 pub fn unicode_profile(id: &str) -> Option<UnicodeProfile> {
     if id == DEFAULT_UNICODE_PROFILE.id {
@@ -110,6 +117,9 @@ pub const fn default_unicode_profile() -> UnicodeProfile {
 impl UnicodeProfile {
     /// Return the Unicode table width for one grapheme under this profile.
     pub fn cell_width(self, grapheme: &str) -> usize {
+        if !is_supported_profile(self) {
+            return 0;
+        }
         let component_width =
             grapheme.chars().map(|character| self.character_width(character)).max().unwrap_or(0);
         let has_zero_width_component =
@@ -210,11 +220,16 @@ pub fn segment_utf8(input: &[u8], profile: UnicodeProfile) -> UnicodeText {
 pub struct UnicodeInputError {
     actual: usize,
     maximum: usize,
+    profile_invalid: bool,
 }
 
 impl UnicodeInputError {
     pub(crate) const fn new(actual: usize, maximum: usize) -> Self {
-        Self { actual, maximum }
+        Self { actual, maximum, profile_invalid: false }
+    }
+
+    const fn invalid_profile() -> Self {
+        Self { actual: 0, maximum: 0, profile_invalid: true }
     }
 
     /// Return the rejected input length in bytes.
@@ -226,11 +241,21 @@ impl UnicodeInputError {
     pub const fn maximum(self) -> usize {
         self.maximum
     }
+
+    /// Return whether the supplied Unicode profile was not a supported
+    /// canonical profile.
+    pub const fn is_profile_invalid(self) -> bool {
+        self.profile_invalid
+    }
 }
 
 impl std::fmt::Display for UnicodeInputError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "Unicode input exceeds {} bytes", self.maximum)
+        if self.profile_invalid {
+            formatter.write_str("Unicode profile is unsupported or malformed")
+        } else {
+            write!(formatter, "Unicode input exceeds {} bytes", self.maximum)
+        }
     }
 }
 
@@ -241,8 +266,15 @@ pub fn try_segment_utf8(
     input: &[u8],
     profile: UnicodeProfile,
 ) -> Result<UnicodeText, UnicodeInputError> {
+    if !is_supported_profile(profile) {
+        return Err(UnicodeInputError::invalid_profile());
+    }
     if input.len() > MAX_UNICODE_INPUT_BYTES {
-        return Err(UnicodeInputError { actual: input.len(), maximum: MAX_UNICODE_INPUT_BYTES });
+        return Err(UnicodeInputError {
+            actual: input.len(),
+            maximum: MAX_UNICODE_INPUT_BYTES,
+            profile_invalid: false,
+        });
     }
     Ok(segment_utf8(input, profile))
 }
@@ -253,6 +285,14 @@ pub fn segment_utf8_at(
     profile: UnicodeProfile,
     initial_column: usize,
 ) -> UnicodeText {
+    if !is_supported_profile(profile) {
+        return UnicodeText {
+            profile: DEFAULT_UNICODE_PROFILE,
+            clusters: Vec::new(),
+            source_length: input.len(),
+            malformed_count: 0,
+        };
+    }
     let decoded = decode_utf8(input);
     let mut clusters = Vec::with_capacity(decoded.units.len().min(MAX_UNICODE_CLUSTERS));
     let mut unit_index = 0;
@@ -425,7 +465,8 @@ fn escape_control(character: char) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        CJK_WIDE_UNICODE_PROFILE, UnicodeClusterKind, default_unicode_profile, segment_utf8_at,
+        CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, UnicodeClusterKind, UnicodeProfile,
+        default_unicode_profile, segment_utf8_at,
     };
 
     #[test]
@@ -461,5 +502,40 @@ mod tests {
 
         assert_eq!(narrow.clusters()[0].width, 1);
         assert_eq!(wide.clusters()[0].width, 2);
+    }
+
+    #[test]
+    fn forged_profile_metadata_is_rejected_before_materialization() {
+        let forged_metadata = UnicodeProfile {
+            id: DEFAULT_UNICODE_PROFILE.id,
+            unicode_version: "16.0.0",
+            grapheme_revision: DEFAULT_UNICODE_PROFILE.grapheme_revision,
+            line_break_revision: DEFAULT_UNICODE_PROFILE.line_break_revision,
+            east_asian_width_revision: DEFAULT_UNICODE_PROFILE.east_asian_width_revision,
+            ambiguous_width: DEFAULT_UNICODE_PROFILE.ambiguous_width,
+            tab_size: DEFAULT_UNICODE_PROFILE.tab_size,
+            hash: DEFAULT_UNICODE_PROFILE.hash,
+        };
+        let mut forged_tab = DEFAULT_UNICODE_PROFILE;
+        forged_tab.tab_size = usize::MAX;
+
+        for forged in [forged_metadata, forged_tab] {
+            assert!(!super::is_supported_profile(forged));
+            assert_eq!(forged.cell_width("a"), 0);
+            let value = segment_utf8_at(b"\t", forged, 0);
+            assert!(value.clusters().is_empty());
+            assert_eq!(value.profile(), DEFAULT_UNICODE_PROFILE);
+            let error = super::try_segment_utf8(b"\t", forged).expect_err("forged profile");
+            assert!(error.is_profile_invalid());
+        }
+    }
+
+    #[test]
+    fn canonical_profiles_are_accepted_by_the_guard() {
+        for profile in [DEFAULT_UNICODE_PROFILE, CJK_WIDE_UNICODE_PROFILE] {
+            assert!(super::is_supported_profile(profile));
+            assert!(super::try_segment_utf8(b"\t", profile).is_ok());
+            assert_eq!(segment_utf8_at(b"\t", profile, 0).clusters()[0].width, 4);
+        }
     }
 }
