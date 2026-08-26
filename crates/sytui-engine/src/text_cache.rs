@@ -424,16 +424,22 @@ mod tests {
     }
 
     #[test]
-    fn profile_revisions_are_part_of_cache_identity_and_invalidation() {
+    fn profile_revisions_are_keyed_and_forged_profiles_fail_closed() {
         let mut cache = TextCache::new(8, 16 * 1024).expect("cache");
         let profile = default_unicode_profile();
         let revised = UnicodeProfile { grapheme_revision: "48", ..profile };
 
+        assert_ne!(super::ProfileKey::from(profile), super::ProfileKey::from(revised));
+        assert!(matches!(
+            cache.segment(b"a", revised),
+            Err(TextCacheError::Input(error)) if error.is_profile_invalid()
+        ));
+
         cache.segment(b"a", profile).expect("base profile");
-        cache.segment(b"a", revised).expect("revised profile");
+        cache.segment(b"a", CJK_WIDE_UNICODE_PROFILE).expect("canonical profile");
         assert_eq!(cache.stats().entries, 2);
 
-        cache.invalidate_profile(revised);
+        cache.invalidate_profile(CJK_WIDE_UNICODE_PROFILE);
         assert_eq!(cache.stats().entries, 1);
         cache.invalidate_profile(profile);
         assert_eq!(cache.stats().entries, 0);
