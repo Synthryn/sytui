@@ -165,6 +165,8 @@ export interface SytuiInteractionSnapshot {
   readonly focusedNodeId: bigint | null;
   readonly terminalFocused: boolean;
   readonly viewport: SytuiTerminalDimensions | null;
+  /** Live prefix progress and overlap metadata for composite key routes. */
+  readonly keySequence?: PublicTypes.SytuiKeySequenceProgress | null;
 }
 
 export type SytuiInteractionRoute =

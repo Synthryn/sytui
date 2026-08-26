@@ -15,6 +15,7 @@ import { pointerAxis } from "./pointer-metadata.ts";
 import { adaptInputTextCompositionFields } from "./receipt-composition-boundary.ts";
 import { adaptInputMouseEvent } from "./receipt-pointer-boundary.ts";
 import { adaptPointerIdentity } from "./receipt-pointer-contract.ts";
+import { adaptOptionalKeySequenceProgress } from "./key-sequence-boundary.ts";
 import { isTerminatingRunSignal, PUBLIC_RUN_SIGNAL_VALUES } from "./run-signal-boundary.ts";
 
 const MAX_PUBLIC_RECEIPT_ITEMS = 65_536;
@@ -89,6 +90,7 @@ export function adaptInteractionSnapshot(value: unknown): PublicInteractionSnaps
       "terminal focused",
     ),
     viewport: adaptViewport(requiredField(snapshot, "viewport")),
+    keySequence: adaptOptionalKeySequenceProgress(optionalField(snapshot, "compositeKey")),
   });
 }
 

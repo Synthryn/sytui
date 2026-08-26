@@ -97,9 +97,39 @@ inspect a map before constructing the lifecycle; `app.keymap` exposes the
 immutable inspection, legend, and palette metadata for shared projections.
 
 Multi-stroke routes accept spaces or `>` between strokes and use the bounded
-`keymapOptions.timeoutMs` setting. Equal-precedence conflicts fail compilation;
-prefix conflicts are reported in `inspection.diagnostics` or rejected with
-`prefixConflicts: "reject"`.
+`keymapOptions.timeoutMs` setting. The transport parser uses the same deadline
+by default; set `transportTimeoutMs` only when a host deliberately needs a
+different bounded escape-record deadline. The compiled `timeoutProfile` keeps
+both values visible for diagnostics. Equal-precedence conflicts fail
+compilation; prefix conflicts are reported in `inspection.diagnostics` or
+rejected with `prefixConflicts: "reject"`.
+
+While a prefix is pending, `app.interaction.snapshot.keySequence` exposes the
+bounded progress, available route contracts, and overlap diagnostics. Render
+`pendingDisplay` as a concise help hint and offer Escape as the safe
+cancellation path; the pending sequence is also discarded at its deadline:
+
+```ts
+import { compileKeymap, createApp, staticSource } from "sytui";
+
+const source = staticSource({
+  kind: "text",
+  key: null,
+  props: { text: "ready" },
+  children: [],
+});
+const keymap = compileKeymap(
+  [{ id: "palette.open", title: "open palette", source: "application", keys: "g g" }],
+  { timeoutMs: 1_000 },
+);
+if (!keymap.ok) throw new Error(keymap.error.code);
+
+const app = createApp({ source, keymap: keymap.value });
+const progress = app.interaction.snapshot.keySequence;
+if (progress?.pendingDisplay !== null && progress?.pendingDisplay !== undefined) {
+  // Show `progress.pendingDisplay`; dispatch Escape to cancel safely.
+}
+```
 
 ### Interaction observers
 

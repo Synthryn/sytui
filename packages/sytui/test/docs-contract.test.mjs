@@ -18,6 +18,10 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.doesNotMatch(readme, /setState\(next\).*updater function/su);
   assert.match(api, /`setState` accepts a replacement state value/u);
   assert.match(api, /`updateState` accepts an updater\s+function/u);
+  assert.match(api, /keymapOptions\.timeoutMs/u);
+  assert.match(api, /transportTimeoutMs/u);
+  assert.match(api, /interaction\.snapshot\.keySequence/u);
+  assert.match(api, /dispatch Escape to cancel safely/u);
 
   assert.match(readme, /@jsxImportSource sytui/u);
   assert.match(api, /@jsxImportSource sytui/u);

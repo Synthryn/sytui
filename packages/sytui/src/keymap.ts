@@ -19,6 +19,15 @@ const MAX_KEYMAP_TIMEOUT_MS = 60_000;
 
 type PublicResult<Value> = PublicTypes.SytuiInteractionResult<Value>;
 
+/** Map a compiled keymap's transport profile to host parser limits. */
+export function transportParserLimits(
+  keymap: PublicTypes.SytuiCompiledKeymap | null,
+): Readonly<{ readonly sequenceTimeoutMs: number }> | undefined {
+  return keymap === null
+    ? undefined
+    : { sequenceTimeoutMs: keymap.transportTimeoutMs ?? keymap.timeoutMs };
+}
+
 type CoreCompiledKeymapWithInspection = CoreCompiledKeymap &
   Readonly<{ readonly timeoutMs?: number }>;
 
@@ -129,20 +138,35 @@ export function compileKeymap(
     if (!compiled.ok) return failureFromCore(compiled.error);
     const coreValue = compiled.value as CoreCompiledKeymapWithInspection;
     const timeoutMs = normalizedTimeout(coreValue.timeoutMs ?? options.timeoutMs);
+    const transportTimeoutMs = normalizedTransportTimeout(options.transportTimeoutMs ?? timeoutMs);
+    const timeoutProfile = Object.freeze({
+      applicationMs: timeoutMs,
+      transportMs: transportTimeoutMs,
+    });
     const inspect = (
       context?: PublicTypes.SytuiCommandContext,
     ): PublicTypes.SytuiKeymapInspection =>
       toPublicInspection(
         coreValue.inspect(context === undefined ? undefined : toCoreContext(context)),
         timeoutMs,
+        transportTimeoutMs,
+        timeoutProfile,
         coreValue.commands,
       );
     return Object.freeze({
       ok: true as const,
       value: Object.freeze({
         commands: Object.freeze(coreValue.commands.map(toPublicCommand)),
-        inspection: toPublicInspection(coreValue.inspection, timeoutMs, coreValue.commands),
+        inspection: toPublicInspection(
+          coreValue.inspection,
+          timeoutMs,
+          transportTimeoutMs,
+          timeoutProfile,
+          coreValue.commands,
+        ),
         timeoutMs,
+        transportTimeoutMs,
+        timeoutProfile,
         inspect,
       }),
     });
@@ -219,6 +243,8 @@ function normalizePublicSequence(
 function toPublicInspection(
   inspection: CommandKeymapInspection,
   timeoutMs: number,
+  transportTimeoutMs: number,
+  timeoutProfile: PublicTypes.SytuiKeymapTimeoutProfile,
   commands: readonly CommandDefinition[],
 ): PublicTypes.SytuiKeymapInspection {
   const commandsById = new Map<string, CommandDefinition>();
@@ -241,6 +267,8 @@ function toPublicInspection(
       inspection.diagnostics.map((diagnostic) => Object.freeze({ ...diagnostic })),
     ),
     timeoutMs,
+    transportTimeoutMs,
+    timeoutProfile,
     truncated: inspection.truncated,
   });
 }
@@ -417,6 +445,11 @@ function toCoreKeyStroke(stroke: PublicTypes.SytuiKeyStroke): CoreKeyStroke {
 function normalizedTimeout(value: number | undefined): number {
   if (value === undefined || !Number.isFinite(value)) return DEFAULT_KEYMAP_TIMEOUT_MS;
   return Math.min(MAX_KEYMAP_TIMEOUT_MS, Math.max(0, Math.floor(value)));
+}
+
+function normalizedTransportTimeout(value: number | undefined): number {
+  // The native parser rejects zero, while the application router permits it.
+  return Math.max(1, normalizedTimeout(value));
 }
 
 function formatKeyToken(token: string): string {

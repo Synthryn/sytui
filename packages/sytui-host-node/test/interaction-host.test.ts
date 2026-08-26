@@ -2181,10 +2181,20 @@ describe("SyTUI input interaction host", () => {
       ok: true,
       value: { route: "resize", viewport: { columns: 80, rows: 24 } },
     });
-    expect(host.snapshot).toEqual({
+    expect(host.snapshot).toMatchObject({
       focusedNodeId: null,
       terminalFocused: false,
       viewport: { columns: 80, rows: 24 },
+      compositeKey: {
+        allowOverlapping: true,
+        contractCount: 0,
+        conflicts: [],
+        pending: [],
+        pendingDeadline: null,
+        pendingDisplay: null,
+        pendingSince: null,
+        timeoutMs: 1_000,
+      },
     });
   });
 

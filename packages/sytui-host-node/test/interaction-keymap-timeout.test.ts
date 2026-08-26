@@ -99,4 +99,32 @@ describe("SyTUI live composite-key timeout", () => {
       value: { handled: true, command: { commandId: "palette.open" } },
     });
   });
+
+  it("publishes actionable prefix help and clears it on Escape", () => {
+    let now = 10;
+    const host = chordHost(() => now, 25);
+    expect(host.dispatch(compositeKeyEvent("g"))).toMatchObject({
+      ok: true,
+      value: { handled: true, command: null },
+    });
+    expect(host.snapshot.compositeKey).toMatchObject({
+      pending: [{ key: "g", modifiers: [] }],
+      pendingDisplay: "G",
+      pendingSince: 10,
+      pendingDeadline: 35,
+      contracts: [expect.objectContaining({ display: "G G" })],
+      conflicts: [],
+    });
+
+    expect(host.dispatch(compositeKeyEvent("Escape"))).toMatchObject({
+      ok: true,
+      value: { command: null },
+    });
+    expect(host.snapshot.compositeKey).toMatchObject({
+      pending: [],
+      pendingDisplay: null,
+      pendingSince: null,
+      pendingDeadline: null,
+    });
+  });
 });

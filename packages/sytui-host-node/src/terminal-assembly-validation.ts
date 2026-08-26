@@ -57,6 +57,7 @@ const ADVANCED_MIXED_OPTION_KEYS = Object.freeze([
   "jobControlStop",
   "output",
   "profile",
+  "parserLimits",
   "rawMode",
   "resizeSource",
   "signalSource",

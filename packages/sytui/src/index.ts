@@ -15,6 +15,7 @@ import {
   readStreamDimensions,
   normalizeTerminalResourceProfile,
   type InputInteractionHostOptions,
+  type InputParserLimits,
   type NodeHostReadReceipt,
   type InputInteractionArtifactSnapshot,
   type NodeTerminalApp,
@@ -29,7 +30,7 @@ import {
   type SceneRenderOptions as InternalSceneRenderOptions,
 } from "@sytui/jsx";
 import type * as PublicTypes from "./public-types.ts";
-import { compileKeymap } from "./keymap.ts";
+import { compileKeymap, transportParserLimits } from "./keymap.ts";
 import { createActionInteractionOptions, normalizeInputBindings } from "./input-binding.ts";
 import { createInputAttachmentManager, createInputAwareSource } from "./input-attachment.ts";
 import {
@@ -483,6 +484,7 @@ function createSytuiAppInternal<State>(
       jobControlSuspended: () => suspendForJobControl?.(),
       onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
       output: advanced?.output,
+      parserLimits: transportParserLimits(configuredKeymap),
       rawMode: advanced?.rawMode,
       renderRoot: trackedRoot.renderRoot,
       resourceProfile: normalizeTerminalResourceProfile(
@@ -558,6 +560,7 @@ interface PublicNodeAssemblyRequest<State> {
   readonly jobControlSuspended: () => void;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
   readonly output: StdioOutputStream | undefined;
+  readonly parserLimits: Readonly<Partial<InputParserLimits>> | undefined;
   readonly rawMode: boolean | undefined;
   readonly renderRoot: SytuiRenderRoot;
   readonly resourceProfile: ReturnType<typeof normalizeTerminalResourceProfile>;
@@ -577,6 +580,7 @@ function assemblePublicNodeApp<State>(
     ...(request.mouseCapture === undefined ? {} : { mouseCapture: request.mouseCapture }),
     ...(request.onRead === undefined ? {} : { onRead: request.onRead }),
     ...(request.output === undefined ? {} : { output: request.output }),
+    ...(request.parserLimits === undefined ? {} : { parserLimits: request.parserLimits }),
     ...(request.rawMode === undefined ? {} : { rawMode: request.rawMode }),
     ...(request.surfaceId === undefined ? {} : { surfaceId: request.surfaceId }),
     beforeSourceCleanup: request.beforeSourceCleanup,

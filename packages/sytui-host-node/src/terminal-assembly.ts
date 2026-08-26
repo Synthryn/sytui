@@ -14,6 +14,7 @@ import {
 } from "./host-node.ts";
 import type { EncoderProfile } from "./encoder.ts";
 import { InputParser } from "./input-parser.ts";
+import type { InputParserLimits } from "./input-parser-types.ts";
 import type { TerminalMode } from "./mode-lease.ts";
 import {
   PLAIN_ADAPTER,
@@ -143,6 +144,8 @@ export interface NodeTerminalAppFactoryOptions<State, Root> extends Omit<
   readonly output?: StdioOutputStream;
   /** @deprecated use `advanced` for low-level assembly overrides. */
   readonly parser?: SessionParser;
+  /** Bounded parser controls used to align transport deadlines with keymaps. */
+  readonly parserLimits?: Readonly<Partial<InputParserLimits>>;
   /** @deprecated use `advanced` for low-level assembly overrides. */
   readonly platformSelection?: PlatformProfileSelection;
   readonly profile?: EncoderProfile;
@@ -262,7 +265,7 @@ export function assembleNodeTerminalApp<State, Root>(
     route: route.routeId,
     routeGeneration: route.routeGeneration,
   });
-  const parser = new InputParser({ routeGeneration: route.routeGeneration });
+  const parser = createAssemblyParser(route.routeGeneration, options.parserLimits);
   const writer = new SerializedWriter(stdio.sink);
   session = new TerminalSession({
     initialModes: defaultInitialModes(selection, rawMode),
@@ -312,6 +315,16 @@ export function assembleNodeTerminalApp<State, Root>(
     session,
     stdio,
     writer,
+  });
+}
+
+function createAssemblyParser(
+  routeGeneration: string,
+  limits: Readonly<Partial<InputParserLimits>> | undefined,
+): InputParser {
+  return new InputParser({
+    routeGeneration,
+    ...(limits === undefined ? {} : { limits }),
   });
 }
 

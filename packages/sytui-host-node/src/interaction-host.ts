@@ -5,6 +5,7 @@ import {
   type CommandRegistry,
   type CommandInvocation,
   type CompositeKeyRouterOptions,
+  type CompositeKeyInspection,
   type EventDispatcher,
   type FocusManager,
   type HitTester,
@@ -138,6 +139,8 @@ export interface InputInteractionHostSnapshot {
   readonly focusedNodeId: bigint | null;
   readonly terminalFocused: boolean;
   readonly viewport: InputInteractionViewport | null;
+  /** Bounded prefix progress and overlap metadata for keyboard help surfaces. */
+  readonly compositeKey?: CompositeKeyInspection | null;
 }
 
 export type InputInteractionHandlerResult = boolean | void;
@@ -381,6 +384,7 @@ export class InputInteractionHost {
       focusedNodeId: this.#focus.state.focusedNodeId,
       terminalFocused: this.#terminalFocused,
       viewport: this.#viewport,
+      compositeKey: this.#keyboard.compositeInspection,
     });
   }
 

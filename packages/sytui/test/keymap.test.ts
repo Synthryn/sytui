@@ -19,10 +19,13 @@ function valueOf<Value>(result: SytuiInteractionResult<Value>): Value {
   return result.value;
 }
 
-function compileTimeoutKeymap(timeoutMs: number | undefined) {
+function compileTimeoutKeymap(timeoutMs: number | undefined, transportTimeoutMs?: number) {
   return compileKeymap(
     [{ id: "palette.open", title: "open palette", source: "application", keys: "g g" }],
-    timeoutMs === undefined ? {} : { timeoutMs },
+    Object.freeze({
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
+      ...(transportTimeoutMs === undefined ? {} : { transportTimeoutMs }),
+    }),
   );
 }
 
@@ -82,6 +85,8 @@ describe("public keymap facade", () => {
     );
 
     expect(compiled.timeoutMs).toBe(2_500);
+    expect(compiled.transportTimeoutMs).toBe(2_500);
+    expect(compiled.timeoutProfile).toEqual({ applicationMs: 2_500, transportMs: 2_500 });
     expect(compiled.inspection.layers.map((layer) => layer.id)).toEqual(["editor", "global"]);
     expect(compiled.inspection.legend).toEqual(compiled.inspection.palette);
     expect(compiled.inspection.legend).toEqual(
@@ -110,9 +115,24 @@ describe("public keymap facade", () => {
     for (const testCase of cases) {
       const compiled = valueOf(compileTimeoutKeymap(testCase.requestedTimeout));
       expect(compiled.timeoutMs).toBe(testCase.expectedTimeout);
+      expect(compiled.transportTimeoutMs).toBe(Math.max(1, testCase.expectedTimeout));
       expect(compiled.inspection.timeoutMs).toBe(testCase.expectedTimeout);
+      expect(compiled.inspection.transportTimeoutMs).toBe(Math.max(1, testCase.expectedTimeout));
       expect(compiled.inspect().timeoutMs).toBe(testCase.expectedTimeout);
     }
+  });
+
+  it("keeps an explicit transport profile bounded and inspectable", () => {
+    const compiled = valueOf(compileTimeoutKeymap(250, 2_500));
+    expect(compiled.timeoutProfile).toEqual({ applicationMs: 250, transportMs: 2_500 });
+    expect(compiled.inspection.timeoutProfile).toEqual({
+      applicationMs: 250,
+      transportMs: 2_500,
+    });
+    expect(compiled.inspect().timeoutProfile).toEqual({
+      applicationMs: 250,
+      transportMs: 2_500,
+    });
   });
 
   it("evaluates context predicates in inspection without poisoning the public result", () => {
@@ -199,6 +219,11 @@ describe("public keymap facade", () => {
     expect(app.keymap?.inspection.legend).toEqual([
       expect.objectContaining({ commandId: "app.help", label: "show help" }),
     ]);
+    expect(app.interaction.snapshot.keySequence).toMatchObject({
+      timeoutMs: 1_000,
+      pending: [],
+      contracts: [],
+    });
     await app.dispose();
   });
 });

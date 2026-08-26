@@ -1,4 +1,12 @@
-/* Public facade contracts intentionally contain no package-internal imports. */
+/* Public facade contracts keep implementation types behind type-only seams. */
+import type { SytuiKeymapTimeoutProfile } from "./key-sequence-types.ts";
+
+export type {
+  SytuiKeymapTimeoutProfile,
+  SytuiKeySequenceConflict,
+  SytuiKeySequenceContract,
+  SytuiKeySequenceProgress,
+} from "./key-sequence-types.ts";
 /** A bounded pair of Unicode and ASCII terminal representations for one glyph. */
 export interface SytuiThemeGlyph {
   readonly unicode: string;
@@ -616,6 +624,11 @@ export interface SytuiKeymapCompileOptions {
   readonly prefixConflicts?: "allow" | "diagnose" | "reject";
   /** Maximum wait for an incomplete multi-stroke route, in milliseconds. */
   readonly timeoutMs?: number;
+  /**
+   * Maximum wait for a split terminal transport sequence. When omitted, the
+   * application timeout is used so parser and command deadlines agree.
+   */
+  readonly transportTimeoutMs?: number;
 }
 
 export interface SytuiKeymapLegendRoute {
@@ -674,6 +687,10 @@ export interface SytuiKeymapInspection {
   readonly palette: readonly SytuiKeymapLegendEntry[];
   readonly diagnostics: readonly SytuiKeymapConflictDiagnostic[];
   readonly timeoutMs: number;
+  /** Timeout used by the terminal transport parser for split escape records. */
+  readonly transportTimeoutMs: number;
+  /** Application and transport deadlines used by this compiled keymap. */
+  readonly timeoutProfile: SytuiKeymapTimeoutProfile;
   readonly truncated: boolean;
 }
 
@@ -681,6 +698,10 @@ export interface SytuiCompiledKeymap {
   readonly commands: readonly SytuiCommandDefinition[];
   readonly inspection: SytuiKeymapInspection;
   readonly timeoutMs: number;
+  /** Timeout used by the terminal transport parser for split escape records. */
+  readonly transportTimeoutMs: number;
+  /** Application and transport deadlines used by this compiled keymap. */
+  readonly timeoutProfile: SytuiKeymapTimeoutProfile;
   inspect(context?: SytuiCommandContext): SytuiKeymapInspection;
 }
 
