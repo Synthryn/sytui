@@ -9,6 +9,7 @@ import type {
   SytuiAuthorStyle,
   SytuiColorDepth,
   SytuiStyleAttribute,
+  SytuiStyleClassNameForTheme,
   SytuiStyleLength,
   SytuiStyleRecipe,
   SytuiTheme,
@@ -55,7 +56,9 @@ export interface ThemeProviderCompileInput<Theme extends SytuiTheme = SytuiTheme
   /** A recipe registered by the theme; the default structural theme stays open. */
   readonly recipe?: ThemeRecipeName<Theme>;
   readonly componentVariant?: SytuiAuthorStyle;
-  readonly utilities?: string | readonly string[];
+  readonly utilities?:
+    | SytuiStyleClassNameForTheme<Theme>
+    | readonly SytuiStyleClassNameForTheme<Theme>[];
   readonly style?: SytuiAuthorStyle;
   readonly state?: Readonly<Partial<ThemeStyleState>>;
   readonly capabilities?: Readonly<Partial<ThemeStyleCapabilities>>;

@@ -92,6 +92,23 @@ describe("public theme authoring", () => {
     expect(resultValue(compiled).style.paint.background).toBe("black");
   });
 
+  it("rejects unknown literal utilities and recipes before compilation", () => {
+    const strictInput: ThemeProviderCompileInput<typeof theme> = {
+      recipe: "card",
+      utilities: "card fg-accent",
+    };
+    // @ts-expect-error Literal recipe names stay closed to the declared theme.
+    const unknownRecipe: ThemeProviderCompileInput<typeof theme> = { recipe: "missing" };
+    const unknownUtility: ThemeProviderCompileInput<typeof theme> = {
+      // @ts-expect-error Literal utility lists must not hide an unknown trailing token.
+      utilities: "card not-a-utility",
+    };
+
+    expect(strictInput.utilities).toBe("card fg-accent");
+    expect(unknownRecipe.recipe).toBe("missing");
+    expect(unknownUtility.utilities).toBe("card not-a-utility");
+  });
+
   it("delegates compilation and resolution to the canonical compiler", () => {
     const provider: ThemeProvider<typeof theme> = createThemeProvider(theme);
     const compiled = provider.compile({
