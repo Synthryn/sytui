@@ -588,6 +588,20 @@ describe("SyTUI terminal app runner", () => {
     expect(fixtureState.host.snapshot.state).toBe("closed");
   });
 
+  it("allows one pre-close hook to be registered before startup", async () => {
+    const fixtureState = fixture();
+    let hookCalls = 0;
+    fixtureState.app.setBeforeHostClose(() => {
+      hookCalls += 1;
+    });
+
+    expect(() => fixtureState.app.setBeforeHostClose(() => undefined)).toThrowError(
+      /before-host-close hook already configured/u,
+    );
+    await fixtureState.app.run();
+    expect(hookCalls).toBe(1);
+  });
+
   it("drains native output before closing the host on EOF", async () => {
     let fixtureState: AppFixture;
     const hookStarted = Promise.withResolvers<void>();

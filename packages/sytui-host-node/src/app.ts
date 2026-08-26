@@ -182,6 +182,17 @@ export class TerminalApp {
   }
 
   setBeforeHostClose(callback: NonNullable<TerminalAppOptions["beforeHostClose"]>): void {
+    if (this.#state !== "new") {
+      throw this.invalidState("setBeforeHostClose", this.#state);
+    }
+    if (this.#beforeHostClose !== undefined) {
+      throw new TerminalAppError(
+        "SYTUI_APP_INVALID_STATE",
+        "a terminal app without an existing before-host-close hook",
+        "before-host-close hook already configured",
+        "configure one pre-close hook before starting the terminal app",
+      );
+    }
     this.#beforeHostClose = callback;
   }
 
