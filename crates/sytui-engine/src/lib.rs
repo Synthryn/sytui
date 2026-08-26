@@ -1,6 +1,6 @@
 //! Framework-neutral retained UI engine entry surface.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, CallbackToken, HostHandle, Limits, Mutation, MutationBatch, NodeId,
@@ -200,10 +200,7 @@ impl Engine {
         self.state.last_transaction
     }
 
-    /// Returns top-level retained handles in retained creation order.
-    ///
-    /// A removed child remains retained as a top-level node until it is
-    /// appended, inserted, or deleted.
+    /// Returns root handles in retained creation order.
     pub fn roots(&self) -> Vec<HostHandle> {
         self.state
             .roots
@@ -231,6 +228,7 @@ struct EngineState {
     handles: Option<HandleArena>,
     nodes: BTreeMap<NodeId, RetainedNode>,
     roots: Vec<NodeId>,
+    detached: BTreeSet<NodeId>,
     last_transaction: Option<sytui_protocol::TransactionId>,
 }
 
@@ -248,6 +246,7 @@ impl EngineState {
             handles: None,
             nodes: BTreeMap::new(),
             roots: Vec::new(),
+            detached: BTreeSet::new(),
             last_transaction: None,
         }
     }
@@ -421,7 +420,7 @@ impl EngineState {
                 .children
                 .retain(|id| *id != child_id);
         } else {
-            self.roots.retain(|id| *id != child_id);
+            self.detached.remove(&child_id);
         }
         self.nodes
             .get_mut(&child_id)
@@ -459,9 +458,7 @@ impl EngineState {
             .get_mut(&child_id)
             .ok_or_else(|| EngineError::internal("validated child disappeared"))?
             .parent = None;
-        if !self.roots.contains(&child_id) {
-            self.roots.push(child_id);
-        }
+        self.detached.insert(child_id);
         Ok(())
     }
 
@@ -480,6 +477,7 @@ impl EngineState {
                 .retain(|child| *child != id);
         }
         self.roots.retain(|root| *root != id);
+        self.detached.remove(&id);
         let mut subtree = Vec::new();
         self.collect_subtree(id, &mut subtree)?;
         for child in subtree.iter().rev() {
@@ -551,7 +549,7 @@ impl EngineState {
                 .children
                 .retain(|id| *id != child_id);
         } else {
-            self.roots.retain(|id| *id != child_id);
+            self.detached.remove(&child_id);
         }
         let before_index = self
             .nodes
@@ -865,18 +863,29 @@ impl EngineState {
                 .nodes
                 .get(root)
                 .ok_or_else(|| EngineError::internal("retained root disappeared"))?;
-            if root_node.parent.is_some() {
+            if root_node.parent.is_some() || root_node.kind != NodeKind::Root {
                 return Err(EngineError::internal("retained root invariant is broken"));
             }
             self.walk_reachable(*root, &mut reachable)?;
             self.validate_depth(*root, 1)?;
         }
-        if self
-            .nodes
-            .values()
-            .any(|node| node.parent.is_none() && !self.roots.contains(&node.handle.node()))
-        {
-            return Err(EngineError::internal("retained top-level node is missing from roots"));
+        for detached in &self.detached {
+            let detached_node = self
+                .nodes
+                .get(detached)
+                .ok_or_else(|| EngineError::internal("retained detached node disappeared"))?;
+            if detached_node.parent.is_some() || detached_node.kind == NodeKind::Root {
+                return Err(EngineError::internal("retained detached invariant is broken"));
+            }
+            self.walk_reachable(*detached, &mut reachable)?;
+            self.validate_depth(*detached, 1)?;
+        }
+        if self.nodes.values().any(|node| {
+            node.parent.is_none()
+                && !self.roots.contains(&node.handle.node())
+                && !self.detached.contains(&node.handle.node())
+        }) {
+            return Err(EngineError::internal("retained top-level node is not indexed"));
         }
         if reachable.len() != self.nodes.len() {
             return Err(EngineError::internal("retained tree contains an unreachable node"));
@@ -1272,9 +1281,10 @@ mod tests {
                 Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
             ]))
             .expect("remove retains detached subtree");
-        assert_eq!(engine.roots(), vec![root, view]);
+        assert_eq!(engine.roots(), vec![root]);
         assert_eq!(engine.node(view).expect("view").parent(), None);
         assert_eq!(engine.node(child).expect("child").parent(), Some(view));
+        assert!(!engine.render_ansi(20).expect("detached render").as_str().contains("kept"));
 
         engine
             .apply_batch(&batch(vec![
