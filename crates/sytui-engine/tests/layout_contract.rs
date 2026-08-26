@@ -5,6 +5,10 @@ use sytui_engine::{
 };
 
 fn root(children: Vec<LayoutNode>, width: u32, height: u32) -> LayoutNode {
+    root_with_width(children, width, height)
+}
+
+fn root_with_width(children: Vec<LayoutNode>, width: u32, height: u32) -> LayoutNode {
     let mut node = LayoutNode::new(1);
     node.direction = LayoutAxis::Row;
     node.width = LayoutLength::fixed(width);
@@ -22,10 +26,10 @@ fn placement(result: &sytui_engine::LayoutResult, id: u64) -> sytui_engine::Layo
 #[test]
 fn percent_tracks_use_half_to_even_edges_and_conserve_five_cells() {
     let mut left = LayoutNode::new(2);
-    left.width = LayoutLength::percent(50_000);
+    left.width = LayoutLength::percent(5_000);
     left.height = LayoutLength::fixed(1);
     let mut right = LayoutNode::new(3);
-    right.width = LayoutLength::percent(50_000);
+    right.width = LayoutLength::percent(5_000);
     right.height = LayoutLength::fixed(1);
 
     let result = LayoutAdapter::new()
@@ -40,6 +44,24 @@ fn percent_tracks_use_half_to_even_edges_and_conserve_five_cells() {
         placement(&result, 3).rect,
         sytui_engine::LayoutRect { x: 2, y: 0, width: 3, height: 1 }
     );
+}
+
+#[test]
+fn percent_vectors_use_canonical_basis_points_and_admit_oversized_values() {
+    for (basis_points, columns, expected_width) in
+        [(5_000, 20, 10), (10_000, 20, 20), (1_234, 100, 12), (100_000, 20, 200)]
+    {
+        let mut child = LayoutNode::new(2);
+        child.width = LayoutLength::percent(basis_points);
+        child.height = LayoutLength::fixed(1);
+        let result = LayoutAdapter::new()
+            .solve(&LayoutRequest::new(
+                LayoutViewport { columns, rows: 1 },
+                root(vec![child], columns, 1),
+            ))
+            .expect("canonical percentage vector should solve");
+        assert_eq!(placement(&result, 2).rect.width, expected_width);
+    }
 }
 
 #[test]
@@ -71,10 +93,10 @@ fn flex_tracks_honor_maximum_after_margin_and_gap_budget() {
 #[test]
 fn reverse_tracks_mirror_source_order_without_losing_cells() {
     let mut first = LayoutNode::new(2);
-    first.width = LayoutLength::percent(50_000);
+    first.width = LayoutLength::percent(5_000);
     first.height = LayoutLength::fixed(1);
     let mut second = LayoutNode::new(3);
-    second.width = LayoutLength::percent(50_000);
+    second.width = LayoutLength::percent(5_000);
     second.height = LayoutLength::fixed(1);
     let mut root = root(vec![first, second], 5, 1);
     root.reverse = true;
@@ -116,6 +138,28 @@ fn shrink_tracks_honor_intrinsic_basis_and_minimums() {
         placement(&result, 3).rect,
         sytui_engine::LayoutRect { x: 5, y: 0, width: 5, height: 1 }
     );
+}
+
+#[test]
+fn shrink_tracks_never_become_negative_when_maximums_exhaust_zero_space() {
+    let mut bounded = LayoutNode::new(2);
+    bounded.intrinsic = Some(LayoutSize { width: 8, height: 1 });
+    bounded.width = LayoutLength::flex(0, 1);
+    bounded.max_width = Some(3);
+
+    let mut intrinsic = LayoutNode::new(3);
+    intrinsic.intrinsic = Some(LayoutSize { width: 8, height: 1 });
+    intrinsic.width = LayoutLength::flex(0, 1);
+
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(
+            LayoutViewport { columns: 20, rows: 1 },
+            root_with_width(vec![bounded, intrinsic], 0, 1),
+        ))
+        .expect("zero-space shrink vector should solve");
+
+    assert_eq!(placement(&result, 2).rect.width, 0);
+    assert_eq!(placement(&result, 3).rect.width, 0);
 }
 
 #[test]
@@ -237,6 +281,43 @@ fn scroll_extent_clamps_both_axes_before_translating_children() {
         placement(&result, 2).clipped_rect,
         Some(sytui_engine::LayoutRect { x: 0, y: 0, width: 4, height: 2 })
     );
+}
+
+#[test]
+fn scroll_extent_includes_reverse_leading_overflow() {
+    let mut child = LayoutNode::new(2);
+    child.width = LayoutLength::fixed(8);
+    child.height = LayoutLength::fixed(1);
+
+    let mut scroll_root = root(vec![child], 5, 1);
+    scroll_root.reverse = true;
+    scroll_root.overflow = LayoutOverflow::Scroll;
+    scroll_root.scroll = LayoutScroll { columns: 99, rows: 0 };
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 1 }, scroll_root))
+        .expect("reverse leading overflow should solve");
+
+    let root_placement = placement(&result, 1);
+    assert_eq!(root_placement.scroll_extent.width, 8);
+    assert_eq!(root_placement.scroll_offset.columns, 3);
+}
+
+#[test]
+fn scroll_range_uses_quantized_fractional_edges() {
+    let mut child = LayoutNode::new(2);
+    child.width = LayoutLength::percent(11_200);
+    child.height = LayoutLength::fixed(1);
+
+    let mut scroll_root = root(vec![child], 5, 1);
+    scroll_root.overflow = LayoutOverflow::Scroll;
+    scroll_root.scroll = LayoutScroll { columns: 99, rows: 0 };
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 1 }, scroll_root))
+        .expect("fractional overflow should solve");
+
+    let root_placement = placement(&result, 1);
+    assert_eq!(root_placement.scroll_extent.width, 6);
+    assert_eq!(root_placement.scroll_offset.columns, 1);
 }
 
 #[test]

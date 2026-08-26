@@ -7,6 +7,7 @@ use sytui_protocol::{NodeId, PropertyValue};
 use crate::layout::{
     LayoutAlign, LayoutAxis, LayoutError, LayoutErrorKind, LayoutInsets, LayoutJustify,
     LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow, LayoutSize,
+    PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use crate::node::RetainedNode;
 use crate::tree::EngineState;
@@ -113,6 +114,7 @@ impl LayoutMapper {
             ));
         }
         let mut root = LayoutNode::new(SYNTHETIC_LAYOUT_ROOT_ID);
+        root.direction = LayoutAxis::Row;
         let mut node_count = 0;
         for id in &state.roots {
             root.children.push(self.map_node(
@@ -266,7 +268,7 @@ impl LayoutMapper {
                         Ok(LayoutLength::flex(number, 1))
                     }
                     "fraction" if (1..=1_000_000).contains(&number) => {
-                        Ok(LayoutLength::percent(100_000))
+                        Ok(LayoutLength::percent(PERCENT_BASIS_POINTS_PER_HUNDRED))
                     }
                     "fraction" => Err(LayoutMappingError::limit(format!(
                         "style {key:?} fraction weight is outside 1..=1000000"
@@ -453,7 +455,7 @@ mod tests {
             .expect("canonical styles map");
         assert_eq!(node.direction, LayoutAxis::Row);
         assert_eq!(node.width, LayoutLength::percent(10_000));
-        assert_eq!(node.height, LayoutLength::percent(100_000));
+        assert_eq!(node.height, LayoutLength::percent(10_000));
         assert_eq!(node.gap, 2);
         assert_eq!(node.overflow, LayoutOverflow::Clip);
     }
@@ -513,6 +515,7 @@ mod tests {
         state.roots.push(root_id);
         let mapped = mapper().map_state(&state, &BTreeMap::new()).expect("root maps");
         assert_eq!(mapped.id, SYNTHETIC_LAYOUT_ROOT_ID);
+        assert_eq!(mapped.direction, LayoutAxis::Row);
         assert_eq!(mapped.children.len(), 1);
         assert_eq!(mapped.children[0].id, 1);
     }

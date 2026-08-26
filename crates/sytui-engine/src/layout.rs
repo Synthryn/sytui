@@ -23,6 +23,8 @@ pub const MAX_LAYOUT_DEPTH: usize = MAX_NESTING_DEPTH as usize;
 /// Maximum viewport or intrinsic dimension admitted by the default adapter.
 pub const MAX_LAYOUT_DIMENSION: u32 = 32_768;
 const MAX_PERCENT_BASIS_POINTS: u32 = 100_000;
+/// Number of basis points in one hundred percent.
+pub const PERCENT_BASIS_POINTS_PER_HUNDRED: u32 = 10_000;
 const MAX_FLEX_WEIGHT: u32 = 1_000_000;
 const MAX_RATIONAL_COMPONENT: i128 = 1_000_000_000_000_000_000;
 
@@ -78,8 +80,9 @@ pub enum LayoutOverflow {
 
 /// A bounded length accepted by the layout adapter.
 ///
-/// Percent values are expressed in basis points (`100_000` is 100%). This
-/// avoids parsing or evaluating floating-point values at the native boundary.
+/// Percent values are expressed in basis points (`10_000` is 100%). Values up
+/// to `100_000` remain admissible so authored over-sized tracks are preserved
+/// without parsing or evaluating floating-point values at the native boundary.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutLength {
     /// A fixed number of terminal cells.
@@ -645,10 +648,15 @@ struct IntrinsicMeasurementKey {
     style: IntrinsicStyleKey,
     content_revision: u64,
     profile: u64,
+    subtree_fingerprint: u64,
 }
 
 impl IntrinsicMeasurementKey {
-    fn from_node(node: &LayoutNode, constraints: IntrinsicConstraints) -> Self {
+    fn from_node(
+        node: &LayoutNode,
+        constraints: IntrinsicConstraints,
+        subtree_fingerprint: u64,
+    ) -> Self {
         Self {
             node_id: node.id,
             generation: node.generation,
@@ -656,6 +664,7 @@ impl IntrinsicMeasurementKey {
             style: IntrinsicStyleKey::from_node(node),
             content_revision: node.content_revision,
             profile: node.measurement_profile,
+            subtree_fingerprint,
         }
     }
 }
@@ -667,16 +676,18 @@ struct IntrinsicBaseKey {
     style: IntrinsicStyleKey,
     content_revision: u64,
     profile: u64,
+    subtree_fingerprint: u64,
 }
 
 impl IntrinsicBaseKey {
-    fn from_node(node: &LayoutNode) -> Self {
+    fn from_node(node: &LayoutNode, subtree_fingerprint: u64) -> Self {
         Self {
             node_id: node.id,
             generation: node.generation,
             style: IntrinsicStyleKey::from_node(node),
             content_revision: node.content_revision,
             profile: node.measurement_profile,
+            subtree_fingerprint,
         }
     }
 }
@@ -1112,6 +1123,7 @@ struct SolveContext<'cache> {
     measurement_cache: &'cache mut IntrinsicMeasurementCache,
     measurement_visits: usize,
     base_measurements: BTreeMap<IntrinsicBaseKey, SizeRat>,
+    subtree_fingerprints: BTreeMap<(u64, u64), u64>,
     seen: BTreeSet<u64>,
     node_count: usize,
     placements: Vec<LayoutPlacement>,
@@ -1142,6 +1154,7 @@ impl<'cache> SolveContext<'cache> {
             measurement_cache,
             measurement_visits: 0,
             base_measurements: BTreeMap::new(),
+            subtree_fingerprints: BTreeMap::new(),
             seen: BTreeSet::new(),
             node_count: 0,
             placements: Vec::new(),
@@ -1189,7 +1202,55 @@ impl<'cache> SolveContext<'cache> {
         for child in &node.children {
             self.validate_node(child, depth + 1)?;
         }
+        let fingerprint = self.subtree_fingerprint(node)?;
+        self.subtree_fingerprints.insert((node.id, node.generation), fingerprint);
         Ok(())
+    }
+
+    fn subtree_fingerprint(&self, node: &LayoutNode) -> Result<u64, LayoutError> {
+        let mut hash = 14_695_981_039_346_656_037_u64;
+        fingerprint_u64(&mut hash, node.id);
+        fingerprint_u64(&mut hash, node.generation);
+        fingerprint_u64(&mut hash, node.content_revision);
+        fingerprint_u64(&mut hash, node.measurement_profile);
+        fingerprint_layout_axis(&mut hash, node.direction);
+        fingerprint_bool(&mut hash, node.reverse);
+        fingerprint_layout_length(&mut hash, node.width);
+        fingerprint_layout_length(&mut hash, node.height);
+        fingerprint_option_u32(&mut hash, node.min_width);
+        fingerprint_option_u32(&mut hash, node.max_width);
+        fingerprint_option_u32(&mut hash, node.min_height);
+        fingerprint_option_u32(&mut hash, node.max_height);
+        fingerprint_insets(&mut hash, node.margin);
+        fingerprint_insets(&mut hash, node.padding);
+        fingerprint_insets(&mut hash, node.border);
+        fingerprint_u64(&mut hash, u64::from(node.gap));
+        fingerprint_layout_justify(&mut hash, node.justify);
+        fingerprint_layout_align(&mut hash, node.align);
+        fingerprint_layout_overflow(&mut hash, node.overflow);
+        fingerprint_u64(&mut hash, u64::from(node.scroll.columns));
+        fingerprint_u64(&mut hash, u64::from(node.scroll.rows));
+        match node.intrinsic {
+            Some(size) => {
+                fingerprint_u64(&mut hash, 1);
+                fingerprint_u64(&mut hash, u64::from(size.width));
+                fingerprint_u64(&mut hash, u64::from(size.height));
+            }
+            None => fingerprint_u64(&mut hash, 0),
+        }
+        fingerprint_u64(
+            &mut hash,
+            u64::try_from(node.children.len()).map_err(|_| LayoutError::overflow())?,
+        );
+        for child in &node.children {
+            let child_fingerprint = self
+                .subtree_fingerprints
+                .get(&(child.id, child.generation))
+                .copied()
+                .ok_or_else(|| LayoutError::invalid("layout subtree fingerprint is missing"))?;
+            fingerprint_u64(&mut hash, child_fingerprint);
+        }
+        Ok(hash)
     }
 
     fn validate_conditions(&self, conditions: &[LayoutCondition]) -> Result<(), LayoutError> {
@@ -1273,7 +1334,9 @@ impl<'cache> SolveContext<'cache> {
         match length {
             LayoutLength::Fixed(value) => self.validate_dimension(value, "fixed layout length"),
             LayoutLength::Percent(value) if value <= MAX_PERCENT_BASIS_POINTS => Ok(()),
-            LayoutLength::Percent(_) => Err(LayoutError::invalid("layout percentage exceeds 100%")),
+            LayoutLength::Percent(_) => {
+                Err(LayoutError::invalid("layout percentage exceeds 1000%"))
+            }
             LayoutLength::Auto => Ok(()),
             LayoutLength::Flex { grow, shrink }
                 if grow <= MAX_FLEX_WEIGHT && shrink <= MAX_FLEX_WEIGHT =>
@@ -1346,14 +1409,19 @@ impl<'cache> SolveContext<'cache> {
                 self.measurement_cache.limits().max_visits,
             ));
         }
-        let key = IntrinsicMeasurementKey::from_node(node, constraints);
+        let subtree_fingerprint = self
+            .subtree_fingerprints
+            .get(&(node.id, node.generation))
+            .copied()
+            .ok_or_else(|| LayoutError::invalid("layout subtree fingerprint is missing"))?;
+        let key = IntrinsicMeasurementKey::from_node(node, constraints, subtree_fingerprint);
         if let Some(cached) = self.measurement_cache.get(&key) {
             return Ok(SizeRat {
                 width: Rat::integer(cached.width),
                 height: Rat::integer(cached.height),
             });
         }
-        let base_key = IntrinsicBaseKey::from_node(node);
+        let base_key = IntrinsicBaseKey::from_node(node, subtree_fingerprint);
         if let Some(base) = self.base_measurements.get(&base_key).copied() {
             self.measurement_cache.insert(
                 key,
@@ -1460,7 +1528,7 @@ impl<'cache> SolveContext<'cache> {
             LayoutLength::Percent(value) => Ok(ResolvedLength {
                 size: available.multiply(Rat::from_i128(
                     i128::from(value),
-                    i128::from(MAX_PERCENT_BASIS_POINTS),
+                    i128::from(PERCENT_BASIS_POINTS_PER_HUNDRED),
                 )?)?,
                 grow: Rat::zero(),
                 shrink: Rat::zero(),
@@ -1601,7 +1669,7 @@ impl<'cache> SolveContext<'cache> {
         };
         let child_count = tracks.len();
         let mut plans = Vec::with_capacity(child_count);
-        let mut bounds = ScrollBounds { width: available_width, height: available_height };
+        let mut bounds = ScrollBounds::new(available_width, available_height);
         let mut cursor = leading;
         for (index, track) in tracks.into_iter().enumerate() {
             let placement = ChildPlacement {
@@ -1617,14 +1685,7 @@ impl<'cache> SolveContext<'cache> {
                 has_next: index + 1 < child_count,
             };
             let (next_cursor, child_box) = Self::plan_track(&placement, &track)?;
-            bounds.include(
-                &child_box,
-                origin_x,
-                origin_y,
-                track.main_after,
-                track.cross_after,
-                node.direction,
-            )?;
+            bounds.include(&child_box, origin_x, origin_y, &track, node.direction)?;
             plans.push(PlannedChild { child: track.child, node_box: child_box });
             cursor = next_cursor;
         }
@@ -1692,7 +1753,7 @@ impl<'cache> SolveContext<'cache> {
                 .maximum(Rat::zero());
             tracks.push(Track {
                 child,
-                main: clamp(resolved.size, minimum, maximum),
+                main: clamp(resolved.size, Some(minimum.unwrap_or(0)), maximum),
                 cross: Self::resolve_cross(
                     child,
                     cross_length,
@@ -1704,7 +1765,7 @@ impl<'cache> SolveContext<'cache> {
                 basis: resolved.size,
                 grow: resolved.grow,
                 shrink: resolved.shrink,
-                main_minimum: minimum,
+                main_minimum: minimum.unwrap_or(0),
                 main_maximum: maximum,
                 main_before,
                 main_after,
@@ -1902,8 +1963,10 @@ struct PlannedChild<'a> {
 
 #[derive(Clone, Copy)]
 struct ScrollBounds {
-    width: Rat,
-    height: Rat,
+    min_x: Rat,
+    max_x: Rat,
+    min_y: Rat,
+    max_y: Rat,
 }
 
 #[derive(Clone, Copy)]
@@ -1913,27 +1976,47 @@ struct ScrollGeometry {
 }
 
 impl ScrollBounds {
+    fn new(available_width: Rat, available_height: Rat) -> Self {
+        Self {
+            min_x: Rat::zero(),
+            max_x: available_width,
+            min_y: Rat::zero(),
+            max_y: available_height,
+        }
+    }
+
     fn include(
         &mut self,
         child_box: &NodeBox,
         origin_x: Rat,
         origin_y: Rat,
-        main_after: u32,
-        cross_after: u32,
+        track: &Track<'_>,
         axis: LayoutAxis,
     ) -> Result<(), LayoutError> {
-        let child_right = child_box.x.subtract(origin_x)?.add(child_box.width)?;
-        let child_bottom = child_box.y.subtract(origin_y)?.add(child_box.height)?;
+        let child_left = child_box.x.subtract(origin_x)?;
+        let child_top = child_box.y.subtract(origin_y)?;
+        let child_right = child_left.add(child_box.width)?;
+        let child_bottom = child_top.add(child_box.height)?;
+        let start_x = match axis {
+            LayoutAxis::Row => child_left.subtract(Rat::integer(track.main_before))?,
+            LayoutAxis::Column => child_left.subtract(Rat::integer(track.cross_before))?,
+        };
         let end_x = match axis {
-            LayoutAxis::Row => child_right.add(Rat::integer(main_after))?,
-            LayoutAxis::Column => child_right.add(Rat::integer(cross_after))?,
+            LayoutAxis::Row => child_right.add(Rat::integer(track.main_after))?,
+            LayoutAxis::Column => child_right.add(Rat::integer(track.cross_after))?,
+        };
+        let start_y = match axis {
+            LayoutAxis::Row => child_top.subtract(Rat::integer(track.cross_before))?,
+            LayoutAxis::Column => child_top.subtract(Rat::integer(track.main_before))?,
         };
         let end_y = match axis {
-            LayoutAxis::Row => child_bottom.add(Rat::integer(cross_after))?,
-            LayoutAxis::Column => child_bottom.add(Rat::integer(main_after))?,
+            LayoutAxis::Row => child_bottom.add(Rat::integer(track.cross_after))?,
+            LayoutAxis::Column => child_bottom.add(Rat::integer(track.main_after))?,
         };
-        self.width = self.width.maximum(end_x);
-        self.height = self.height.maximum(end_y);
+        self.min_x = self.min_x.minimum(start_x);
+        self.max_x = self.max_x.maximum(end_x);
+        self.min_y = self.min_y.minimum(start_y);
+        self.max_y = self.max_y.maximum(end_y);
         Ok(())
     }
 
@@ -1943,17 +2026,33 @@ impl ScrollBounds {
         available_width: Rat,
         available_height: Rat,
     ) -> Result<ScrollGeometry, LayoutError> {
-        let max_columns = positive_floor(self.width.subtract(available_width)?)?;
-        let max_rows = positive_floor(self.height.subtract(available_height)?)?;
+        let min_x = quantize(self.min_x)?;
+        let max_x = quantize(self.max_x)?;
+        let min_y = quantize(self.min_y)?;
+        let max_y = quantize(self.max_y)?;
+        let viewport_width = quantize(available_width)?;
+        let viewport_height = quantize(available_height)?;
+        let width_span = max_x.checked_sub(min_x).ok_or_else(LayoutError::overflow)?;
+        let height_span = max_y.checked_sub(min_y).ok_or_else(LayoutError::overflow)?;
+        let extent_width = width_span.max(viewport_width);
+        let extent_height = height_span.max(viewport_height);
+        let max_columns =
+            extent_width.checked_sub(viewport_width).ok_or_else(LayoutError::overflow)?;
+        let max_rows =
+            extent_height.checked_sub(viewport_height).ok_or_else(LayoutError::overflow)?;
         let extent = LayoutSize {
-            width: quantize_dimension(self.width)?,
-            height: quantize_dimension(self.height)?,
+            width: u32::try_from(extent_width).map_err(|_| LayoutError::overflow())?,
+            height: u32::try_from(extent_height).map_err(|_| LayoutError::overflow())?,
         };
         Ok(ScrollGeometry {
             extent,
             offset: LayoutScroll {
-                columns: requested.columns.min(max_columns),
-                rows: requested.rows.min(max_rows),
+                columns: requested
+                    .columns
+                    .min(u32::try_from(max_columns).map_err(|_| LayoutError::overflow())?),
+                rows: requested
+                    .rows
+                    .min(u32::try_from(max_rows).map_err(|_| LayoutError::overflow())?),
             },
         })
     }
@@ -1965,7 +2064,7 @@ impl ScrollGeometry {
         available_height: Rat,
         requested: LayoutScroll,
     ) -> Result<Self, LayoutError> {
-        ScrollBounds { width: available_width, height: available_height }.geometry(
+        ScrollBounds::new(available_width, available_height).geometry(
             requested,
             available_width,
             available_height,
@@ -1981,7 +2080,7 @@ struct Track<'a> {
     cross: Rat,
     grow: Rat,
     shrink: Rat,
-    main_minimum: Option<u32>,
+    main_minimum: u32,
     main_maximum: Option<u32>,
     main_before: u32,
     main_after: u32,
@@ -2001,6 +2100,98 @@ struct ChildPlacement<'a> {
     gap: Rat,
     between: Rat,
     has_next: bool,
+}
+
+fn fingerprint_u64(hash: &mut u64, value: u64) {
+    for byte in value.to_le_bytes() {
+        *hash ^= u64::from(byte);
+        *hash = hash.wrapping_mul(1_099_511_628_211);
+    }
+}
+
+fn fingerprint_bool(hash: &mut u64, value: bool) {
+    fingerprint_u64(hash, u64::from(value));
+}
+
+fn fingerprint_option_u32(hash: &mut u64, value: Option<u32>) {
+    match value {
+        Some(value) => {
+            fingerprint_u64(hash, 1);
+            fingerprint_u64(hash, u64::from(value));
+        }
+        None => fingerprint_u64(hash, 0),
+    }
+}
+
+fn fingerprint_insets(hash: &mut u64, insets: LayoutInsets) {
+    fingerprint_u64(hash, u64::from(insets.top));
+    fingerprint_u64(hash, u64::from(insets.right));
+    fingerprint_u64(hash, u64::from(insets.bottom));
+    fingerprint_u64(hash, u64::from(insets.left));
+}
+
+fn fingerprint_layout_axis(hash: &mut u64, axis: LayoutAxis) {
+    fingerprint_u64(
+        hash,
+        match axis {
+            LayoutAxis::Row => 0,
+            LayoutAxis::Column => 1,
+        },
+    );
+}
+
+fn fingerprint_layout_justify(hash: &mut u64, justify: LayoutJustify) {
+    fingerprint_u64(
+        hash,
+        match justify {
+            LayoutJustify::Start => 0,
+            LayoutJustify::Center => 1,
+            LayoutJustify::End => 2,
+            LayoutJustify::SpaceBetween => 3,
+        },
+    );
+}
+
+fn fingerprint_layout_align(hash: &mut u64, align: LayoutAlign) {
+    fingerprint_u64(
+        hash,
+        match align {
+            LayoutAlign::Start => 0,
+            LayoutAlign::Center => 1,
+            LayoutAlign::End => 2,
+            LayoutAlign::Stretch => 3,
+        },
+    );
+}
+
+fn fingerprint_layout_overflow(hash: &mut u64, overflow: LayoutOverflow) {
+    fingerprint_u64(
+        hash,
+        match overflow {
+            LayoutOverflow::Clip => 0,
+            LayoutOverflow::Scroll => 1,
+            LayoutOverflow::Visible => 2,
+        },
+    );
+}
+
+fn fingerprint_layout_length(hash: &mut u64, length: LayoutLength) {
+    match length {
+        LayoutLength::Fixed(value) => {
+            fingerprint_u64(hash, 0);
+            fingerprint_u64(hash, u64::from(value));
+        }
+        LayoutLength::Percent(value) => {
+            fingerprint_u64(hash, 1);
+            fingerprint_u64(hash, u64::from(value));
+        }
+        LayoutLength::Auto => fingerprint_u64(hash, 2),
+        LayoutLength::Flex { grow, shrink } => {
+            fingerprint_u64(hash, 3);
+            fingerprint_u64(hash, u64::from(grow));
+            fingerprint_u64(hash, u64::from(shrink));
+        }
+    }
 }
 
 fn clamp(value: Rat, minimum: Option<u32>, maximum: Option<u32>) -> Rat {
@@ -2089,7 +2280,8 @@ fn distribute_flex(tracks: &mut [Track<'_>], available: Rat) -> Result<(), Layou
             }
             let share = free.multiply(*weight)?.divide(total)?;
             let proposed = tracks[*index].main.add(share)?;
-            let clamped = clamp(proposed, tracks[*index].main_minimum, tracks[*index].main_maximum);
+            let clamped =
+                clamp(proposed, Some(tracks[*index].main_minimum), tracks[*index].main_maximum);
             if clamped != proposed {
                 tracks[*index].main = clamped;
                 active.remove(index);
@@ -2120,19 +2312,4 @@ fn quantize(value: Rat) -> Result<i128, LayoutError> {
         quotient
     };
     Ok(rounded)
-}
-
-fn quantize_dimension(value: Rat) -> Result<u32, LayoutError> {
-    if value.is_negative() {
-        return Err(LayoutError::invalid("scroll extents must be non-negative"));
-    }
-    u32::try_from(quantize(value)?).map_err(|_| LayoutError::overflow())
-}
-
-fn positive_floor(value: Rat) -> Result<u32, LayoutError> {
-    if value.is_negative() || value.is_zero() {
-        return Ok(0);
-    }
-    u32::try_from(value.numerator.div_euclid(value.denominator))
-        .map_err(|_| LayoutError::overflow())
 }

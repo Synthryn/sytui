@@ -65,6 +65,38 @@ fn maps_typed_styles_to_native_layout_values_and_synthetic_root() {
 }
 
 #[test]
+fn synthetic_row_root_lowers_top_level_fraction_axes() {
+    let first = handle(1);
+    let second = handle(2);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: first },
+            Mutation::CreateRoot { handle: second },
+            Mutation::SetStyle {
+                handle: first,
+                name: text("width"),
+                value: PropertyValue::Text(text("fraction:3")),
+            },
+            Mutation::SetStyle {
+                handle: first,
+                name: text("height"),
+                value: PropertyValue::Text(text("fraction:2")),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("top-level fraction styles apply");
+
+    let request = engine
+        .layout_request(LayoutViewport { columns: 20, rows: 4 })
+        .expect("top-level fraction styles map");
+    assert_eq!(request.root.direction, LayoutAxis::Row);
+    assert_eq!(request.root.children.len(), 2);
+    assert_eq!(request.root.children[0].width, LayoutLength::flex(3, 1));
+    assert_eq!(request.root.children[0].height, LayoutLength::percent(10_000));
+}
+
+#[test]
 fn maps_integer_measurement_tokens_and_rejects_unknown_or_invalid_styles() {
     let root = handle(1);
     let text_node = handle(2);

@@ -84,6 +84,28 @@ fn cache_key_separates_constraints_content_and_profile() {
 }
 
 #[test]
+fn cache_key_tracks_descendant_content_across_solves() {
+    let adapter = LayoutAdapter::new();
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(20);
+    root.height = LayoutLength::fixed(2);
+    let mut child = LayoutNode::new(2);
+    let mut grandchild = LayoutNode::new(3);
+    grandchild.intrinsic = Some(LayoutSize { width: 3, height: 1 });
+    child.children.push(grandchild);
+    root.children.push(child);
+
+    adapter.solve(&request(root.clone(), 20)).expect("initial descendant solve");
+    let first = adapter.measurement_stats();
+
+    root.children[0].children[0].intrinsic = Some(LayoutSize { width: 7, height: 1 });
+    adapter.solve(&request(root, 20)).expect("updated descendant solve");
+    let second = adapter.measurement_stats();
+
+    assert!(second.misses > first.misses);
+}
+
+#[test]
 fn engine_invalidates_intrinsic_results_on_text_and_delete() {
     let root = handle(1, 1);
     let child = handle(2, 1);
