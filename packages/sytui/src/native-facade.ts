@@ -34,7 +34,18 @@ import {
   nativeTargetBindings,
   type NativeOutputHandler,
 } from "./native-output-boundary.ts";
+import {
+  awaitNativeFacadeRoute,
+  detachNativeFacadeResources,
+  disposeNativeFacadeSession,
+  observeNativeFacadeCleanup,
+} from "./native-facade-disposal.ts";
 import { projectNativeRoot } from "./native-facade-theme.ts";
+
+type NativeInputIngressHost = {
+  readonly attachNativeInputIngress: (ingress: NodeTerminalNativeInputIngress) => () => void;
+  readonly stopNativeInputAdmissions?: () => Promise<void>;
+};
 
 interface NativeFacadeBridgeOptions<State> {
   readonly source: AppSource<State>;
@@ -46,9 +57,7 @@ interface NativeFacadeBridgeOptions<State> {
   /** Consume terminal interrupt keys at the physical read boundary. */
   readonly consumeInterrupts?: boolean;
   readonly sessionFactory?: () => NativeSessionHandle;
-  readonly inputIngressHost?: {
-    readonly attachNativeInputIngress: (ingress: NodeTerminalNativeInputIngress) => () => void;
-  };
+  readonly inputIngressHost?: NativeInputIngressHost;
   readonly suppressNativeResize?: (operation: () => Promise<void>) => Promise<void>;
   /** Theme and terminal preferences used by the native retained projection. */
   readonly theme?: StyleTheme;
@@ -100,11 +109,7 @@ export class NativeFacadeBridge<State> {
   readonly #routeGeneration: string | undefined;
   readonly #consumeInterrupts: boolean;
   readonly #sessionFactory: () => NativeSessionHandle;
-  readonly #inputIngressHost:
-    | {
-        readonly attachNativeInputIngress: (ingress: NodeTerminalNativeInputIngress) => () => void;
-      }
-    | undefined;
+  readonly #inputIngressHost: NativeInputIngressHost | undefined;
   readonly #suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
   readonly #theme: StyleTheme;
   readonly #styleEnvironment: StyleEnvironment;
@@ -141,6 +146,7 @@ export class NativeFacadeBridge<State> {
   #outputFailure: unknown = null;
   #nativeOutputSequence = 0;
   #nativeRouteBridge: NativeInteractionRouteBridge | null = null;
+  #detachedDisposeOperation: Promise<void> | null = null;
   #pendingNativeInput: PendingNativeInput | null = null;
   readonly #inputAdmissions: NativeInputAdmission[] = [];
   #lastNativeCommit: NativeCommitEvidence | null = null;
@@ -182,6 +188,7 @@ export class NativeFacadeBridge<State> {
       subscribe: (listener) => {
         notify = listener;
         const upstreamUnsubscribe = this.#source.subscribe(() => {
+          if (this.#disposed) return;
           notifySourceCommit("public");
           if (this.#rootCommitSource === undefined) this.#requestBackgroundDrain();
         });
@@ -418,58 +425,41 @@ export class NativeFacadeBridge<State> {
     // Stop semantic ingress before joining the native scheduler.
     const nativeRouteBridge = this.#nativeRouteBridge;
     nativeRouteBridge?.close();
+    await this.#observeCleanup(async () => {
+      await this.#inputIngressHost?.stopNativeInputAdmissions?.();
+    }, failures);
     this.#backgroundPending = false;
     this.#pendingRootCommit = null;
     this.#removeRootCommit?.();
     this.#removeRootCommit = null;
     this.#removeInputIngress?.();
     this.#removeInputIngress = null;
-    try {
-      await this.#rootCommitTail;
-    } catch (error: unknown) {
-      failures.push(error);
-      this.#recordError(error);
+    await this.#observeCleanup(() => this.#rootCommitTail, failures);
+    await this.#observeCleanup(() => this.#backgroundTail, failures);
+    await this.#observeCleanup(() => this.#outputTail, failures);
+    let routeUnsettled = false;
+    if (nativeRouteBridge !== null) {
+      routeUnsettled = !(await awaitNativeFacadeRoute(nativeRouteBridge, (error: unknown) => {
+        failures.push(error);
+        this.#recordError(error);
+      }));
     }
-    try {
-      this.#sourceBoundary.dispose();
-    } catch (error: unknown) {
-      failures.push(error);
-      this.#recordError(error);
-    }
-    try {
-      await this.#backgroundTail;
-    } catch (error: unknown) {
-      failures.push(error);
-      this.#recordError(error);
-    }
-    try {
-      await this.#outputTail;
-      await nativeRouteBridge?.whenClosed();
-    } catch (error: unknown) {
-      failures.push(error);
-      this.#recordError(error);
-    }
-    try {
-      await nativeRouteBridge?.whenSettled();
-    } catch (error: unknown) {
-      failures.push(error);
-      this.#recordError(error);
+    if (routeUnsettled) {
+      if (nativeRouteBridge !== null) this.#detachDisposeResources(nativeRouteBridge);
+      this.#started = false;
+      if (failures.length === 1) throw nativeError(failures[0]);
+      if (failures.length > 1) {
+        throw new AggregateError(failures, "native facade disposal failed");
+      }
+      return;
     }
     const orchestrator = this.#orchestrator;
     this.#orchestrator = null;
-    try {
+    await this.#observeCleanup(async () => {
       if (orchestrator !== null) await orchestrator.disposeAsync();
       else this.#sourceBoundary.dispose();
-    } catch (error: unknown) {
-      failures.push(error);
-      this.#recordError(error);
-    }
-    try {
-      await this.#outputTail;
-    } catch (error: unknown) {
-      failures.push(error);
-      this.#recordError(error);
-    }
+    }, failures);
+    await this.#observeCleanup(() => this.#outputTail, failures);
     if (this.#outputFailure !== null && !failures.includes(this.#outputFailure)) {
       failures.push(this.#outputFailure);
     }
@@ -490,29 +480,49 @@ export class NativeFacadeBridge<State> {
     }
     const session = this.#session;
     this.#session = null;
-    if (session !== null) {
-      let disposed = false;
-      try {
-        disposed = session.isDisposed();
-      } catch (error: unknown) {
-        failures.push(error);
-        this.#recordError(error);
-      }
-      if (!disposed) {
-        try {
-          session.dispose();
-        } catch (error: unknown) {
-          failures.push(error);
-          this.#recordError(error);
-        }
-      }
-    }
+    disposeNativeFacadeSession(session, (error: unknown) => {
+      failures.push(error);
+      this.#recordError(error);
+    });
     this.#unsubscribe = null;
     this.#started = false;
     if (failures.length === 1) throw nativeError(failures[0]);
     if (failures.length > 1) {
       throw new AggregateError(failures, "native facade disposal failed");
     }
+  }
+
+  async #observeCleanup(operation: () => Promise<void>, failures: unknown[]): Promise<void> {
+    await observeNativeFacadeCleanup(operation, failures, (error) => this.#recordError(error));
+  }
+
+  #detachDisposeResources(nativeRouteBridge: NativeInteractionRouteBridge): void {
+    if (this.#detachedDisposeOperation !== null) return;
+    const orchestrator = this.#orchestrator;
+    const reconciler = this.#reconciler;
+    const session = this.#session;
+    this.#detachedDisposeOperation = detachNativeFacadeResources({
+      routeBridge: nativeRouteBridge,
+      ...(orchestrator === null ? {} : { disposeOrchestrator: () => orchestrator.disposeAsync() }),
+      disposeSource: () => this.#sourceBoundary.dispose(),
+      disposeReconciler: () => reconciler?.dispose(),
+      disposeSession: () =>
+        disposeNativeFacadeSession(session, (error) => this.#recordError(error)),
+      onError: (error: unknown) => this.#recordError(error),
+      release: () => {
+        if (this.#nativeRouteBridge === nativeRouteBridge) this.#nativeRouteBridge = null;
+        if (this.#orchestrator === orchestrator) this.#orchestrator = null;
+        if (this.#reconciler === reconciler) this.#reconciler = null;
+        if (this.#session === session) this.#session = null;
+        this.#inputAdmissions.length = 0;
+        this.#pendingCommitQueue.length = 0;
+        this.#pendingCommits.clear();
+        this.#lastNativeCommit = null;
+        this.#unsubscribe = null;
+        this.#started = false;
+      },
+    });
+    void this.#detachedDisposeOperation.catch((error: unknown) => this.#recordError(error));
   }
 
   #createRouteBridge(): NativeInteractionRouteBridge | null {

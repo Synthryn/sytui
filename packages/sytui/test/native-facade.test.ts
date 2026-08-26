@@ -650,6 +650,62 @@ describe("native public facade bridge", () => {
     expect(session.isDisposed()).toBe(true);
   });
 
+  it("bounds facade close when a native route callback never settles", async () => {
+    vi.useFakeTimers();
+    try {
+      const entered = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const interaction = new InputInteractionHost({
+        commands: new CommandRegistry(),
+        dispatcher: new EventDispatcher(),
+        focus: new FocusManager(),
+        hitTester: new HitTester(),
+        onCommandAsync: async () => {
+          entered.resolve();
+          await release.promise;
+        },
+      });
+      expect(interaction.replaceArtifacts(nativeInteractionArtifacts())).toEqual({
+        ok: true,
+        value: true,
+      });
+      const session = new FakeNativeSession();
+      const bridge = createNativeFacadeBridge({
+        source: sourceFixture({ current: null }),
+        viewport: { columns: 80, rows: 24 },
+        interaction,
+        routeGeneration: "native-1",
+        sessionFactory: () => session,
+      });
+      const fixture = appFixture("closed");
+      const attached = attachNativeFacade(fixture.app, bridge);
+
+      await attached.start();
+      session.enqueueInput(encodedNativeKey());
+      await entered.promise;
+
+      const closing = attached.close().catch((cause: unknown) => cause);
+      await vi.advanceTimersByTimeAsync(50);
+      const cause = await closing;
+      expect(cause).toBeInstanceOf(Error);
+      expect(String(cause)).toMatch(/callback completion is uncertain/u);
+      expect(fixture.state()).toBe("closed");
+      expect(session.isDisposed()).toBe(false);
+      expect(bridge.session).toBe(session);
+
+      const repeatedClose = attached.close().catch((error: unknown) => error);
+      await expect(repeatedClose).resolves.toBe(cause);
+
+      release.resolve();
+      await vi.waitFor(() => expect(bridge.session).toBe(null));
+      expect(session.isDisposed()).toBe(true);
+      expect(bridge.session).toBe(null);
+      await interaction.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("settles a physical feed only on its native admission id", async () => {
     const interaction = new InputInteractionHost({
       commands: new CommandRegistry(),
@@ -781,6 +837,7 @@ describe("native public facade bridge", () => {
   it("attaches production host reads to native input admission", async () => {
     const session = new FakeNativeSession();
     let ingress: NodeTerminalNativeInputIngress | null = null;
+    const ingressEvents: string[] = [];
     const bridge = createNativeFacadeBridge({
       source: sourceFixture({ current: null }),
       viewport: { columns: 80, rows: 24 },
@@ -788,9 +845,15 @@ describe("native public facade bridge", () => {
       inputIngressHost: {
         attachNativeInputIngress: (next: NodeTerminalNativeInputIngress): (() => void) => {
           ingress = next;
+          ingressEvents.push("attach");
           return (): void => {
+            ingressEvents.push("remove");
             ingress = null;
           };
+        },
+        stopNativeInputAdmissions: (): Promise<void> => {
+          ingressEvents.push("stop");
+          return Promise.resolve();
         },
       },
     });
@@ -804,6 +867,7 @@ describe("native public facade bridge", () => {
     expect(session.resizes).toContainEqual([100, 30]);
     await bridge.dispose();
     expect(ingress).toBe(null);
+    expect(ingressEvents).toEqual(["attach", "stop", "remove"]);
   });
 
   it("rejects idle and flush operations after a native commit failure", async () => {
