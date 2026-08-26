@@ -199,7 +199,6 @@ where
         if capabilities.alternate_screen {
             if let Err(error) = platform.enter_alternate_screen() {
                 let raw_mode_restore = platform.disable_raw_mode().err();
-                intent.raw_mode = raw_mode_restore.is_some();
                 return Err(OpenError::AlternateScreen { error, raw_mode_restore });
             }
             intent.alternate_screen = true;
