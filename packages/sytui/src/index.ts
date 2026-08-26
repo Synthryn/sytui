@@ -8,13 +8,13 @@ import {
 } from "@sytui/core";
 import {
   createInputInteractionArtifactSnapshot,
-  createFacadeInteractionHost,
   createNodeTerminalApp,
   DEFAULT_TERMINAL_DIMENSIONS,
   parseTerminalDimensions,
   readStreamDimensions,
   normalizeTerminalResourceProfile,
   type InputInteractionHostOptions,
+  type createFacadeInteractionHost,
   type InputParserLimits,
   type NodeHostReadReceipt,
   type InputInteractionArtifactSnapshot,
@@ -40,7 +40,6 @@ import {
   cleanupRunHandlers,
   createReadHandler,
   createSytuiInteractionLifecycle,
-  createSytuiInteractionSurface,
   createInterruptLifecycle,
   installInterruptHandlers,
   installProcessFailureHandlers,
@@ -64,7 +63,6 @@ import {
   type SytuiRenderOptions,
   type SytuiRenderRoot,
   type SytuiRunReceipt,
-  type SytuiRunSignal,
   type SytuiStaticSource,
 } from "./facade-types.ts";
 import { projectedHoverOwner } from "./hover-state.ts";
@@ -76,8 +74,14 @@ import {
 } from "./mouse-capture.ts";
 import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./pointer-metadata.ts";
 import { createApplicationRenderRoot } from "./render-root.ts";
+import { createPublicInteraction } from "./public-interaction.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
-import { attachNativeFacade, createNativeFacadeBridge, trackNativeRoot } from "./native-facade.ts";
+import {
+  attachNativeFacade,
+  createNativeFacadeBridge,
+  trackNativeRoot,
+  type NativeFacadeBridge,
+} from "./native-facade.ts";
 
 export type * from "./public-types.ts";
 export type * from "./capabilities.ts";
@@ -436,7 +440,7 @@ function createSytuiAppInternal<State>(
     const dimensions = initialViewport(options, render);
     let nativeResize: ((columns: number, rows: number) => void) | null = null;
     const lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);
-    const { interaction: publicInteraction, surface: interactionSurface } = createPublicInteraction(
+    const [publicInteraction, interactionSurface, suppressNativeResize] = createPublicInteraction(
       existingInteractionOptions,
       interactionOptions,
       dimensions,
@@ -476,14 +480,13 @@ function createSytuiAppInternal<State>(
       interactionOptions,
       interactionLifecycle,
     );
-    const nativeBridge = createNativeFacadeBridge({
+    const nativeBridge = createPublicNativeBridge(
       source,
-      viewport: dimensions,
-      rootProvider: trackedRoot.rootProvider,
-      rootCommitSource: trackedRoot,
-      interaction: assembled.interaction,
-      routeGeneration: assembled.session.snapshot.routeGeneration,
-    });
+      dimensions,
+      trackedRoot,
+      assembled,
+      suppressNativeResize,
+    );
     nativeResize = (columns, rows): void => nativeBridge.resize(columns, rows);
     const nativeApp = attachNativeFacade(publicApp, nativeBridge);
     return (lifecycle.attach(() => nativeApp.close()), adaptPublicApp(nativeApp));
@@ -512,40 +515,22 @@ function assembleConfiguredPublicNodeApp<State>(
   });
 }
 
-function createPublicInteraction(
-  existingInteractionOptions: ReturnType<typeof materializeInteractionOptions>,
-  interactionOptions: ReturnType<typeof createActionInteractionOptions>,
+function createPublicNativeBridge<State>(
+  source: PublicTypes.AppSource<State>,
   dimensions: TerminalDimensions,
-  configuredKeymap: PublicTypes.SytuiCompiledKeymap | null,
-  onInterrupt: (signal: SytuiRunSignal) => void,
-  interactionLifecycle: ReturnType<typeof createSytuiInteractionLifecycle>,
-  onNativeResize: (columns: number, rows: number) => void,
-): {
-  readonly interaction: ReturnType<typeof createFacadeInteractionHost>;
-  readonly surface: ReturnType<typeof createSytuiInteractionSurface>;
-} {
-  const interaction = createFacadeInteractionHost(
-    {
-      ...existingInteractionOptions,
-      ...interactionOptions,
-      onResize: (event): void => {
-        existingInteractionOptions?.onResize?.(event);
-        onNativeResize(event.columns, event.rows);
-      },
-      lifecycle: interactionLifecycle,
-      ...(configuredKeymap === null
-        ? {}
-        : {
-            compositeKeyRouterOptions: Object.freeze({
-              timeoutMs: configuredKeymap.timeoutMs,
-            }),
-          }),
-    },
-    dimensions,
-  );
-  return Object.freeze({
-    interaction,
-    surface: createSytuiInteractionSurface(interaction, onInterrupt, interactionLifecycle),
+  trackedRoot: ReturnType<typeof trackNativeRoot>,
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  suppressNativeResize: (operation: () => Promise<void>) => Promise<void>,
+): NativeFacadeBridge<State> {
+  return createNativeFacadeBridge({
+    source,
+    viewport: dimensions,
+    rootProvider: trackedRoot.rootProvider,
+    rootCommitSource: trackedRoot,
+    interaction: assembled.interaction,
+    routeGeneration: assembled.session.snapshot.routeGeneration,
+    inputIngressHost: assembled.host,
+    suppressNativeResize,
   });
 }
 

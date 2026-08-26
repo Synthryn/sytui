@@ -59,6 +59,16 @@ export interface NodeTerminalHandle {
   ): NodeTerminalHandleCloseResult | Promise<NodeTerminalHandleCloseResult>;
 }
 
+/**
+ * Native terminal boundary used when the native session owns input parsing.
+ * The host passes immutable copies of terminal bytes and physical resizes to
+ * this boundary instead of feeding the TypeScript parser a second time.
+ */
+export interface NodeTerminalNativeInputIngress {
+  readonly feedInput: (bytes: Uint8Array) => void | Promise<void>;
+  readonly resize: (columns: number, rows: number) => void | Promise<void>;
+}
+
 export interface NodeTerminalHostOptions {
   readonly adapter: PlatformAdapter;
   readonly capabilities: CapabilityLedger;

@@ -4,7 +4,11 @@ import {
   type NativeSliceDrainReport,
   type NativeSliceInputHandler,
 } from "./native-scheduler.ts";
-import type { NativeSessionHandle } from "./native.ts";
+import type {
+  NativeCommitAcknowledgement,
+  NativeResizeAcknowledgement,
+  NativeSessionHandle,
+} from "./native.ts";
 
 export interface NativeOrchestratorSourceChange {
   readonly kind: "controller" | "local-action" | "source" | "stream";
@@ -43,9 +47,12 @@ export interface NativeOrchestratorScheduler {
   whenIdle(): Promise<void>;
   flush(): Promise<void>;
   dispose(): void;
+  disposeAsync(): Promise<void>;
   resize(columns: number, rows: number): void;
   wake(): Promise<NativeSliceDrainReport>;
 }
+
+export type NativeOrchestratorResizeOrigin = "control" | "physical";
 
 export interface NativeOrchestratorOptions {
   readonly session: NativeSessionHandle;
@@ -54,6 +61,16 @@ export interface NativeOrchestratorOptions {
   readonly callbackRegistry?: NativeCallbackRegistry;
   /** Routes native terminal input through the host's semantic interaction boundary. */
   readonly onInput?: NativeSliceInputHandler;
+  /** Observes an accepted mutation before its native commit event is drained. */
+  readonly onCommitAcknowledged?: (
+    acknowledgement: NativeCommitAcknowledgement,
+    reason: NativeOrchestratorReconcileReason,
+  ) => void | Promise<void>;
+  /** Observes control-plane resize acknowledgements before their event drains. */
+  readonly onResizeAcknowledged?: (
+    acknowledgement: NativeResizeAcknowledgement,
+    origin: NativeOrchestratorResizeOrigin,
+  ) => void | Promise<void>;
   readonly signal?: AbortSignal;
   readonly columns?: number;
   readonly rows?: number;
@@ -99,6 +116,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   readonly #callbackRegistry: NativeCallbackRegistry | undefined;
   readonly #maxPending: number;
   readonly #onError: NativeOrchestratorOptions["onError"];
+  readonly #onCommitAcknowledged: NativeOrchestratorOptions["onCommitAcknowledged"];
+  readonly #onResizeAcknowledged: NativeOrchestratorOptions["onResizeAcknowledged"];
   readonly #unsubscribe: () => void;
   readonly #slice: NativeSliceScheduler;
   #closed = false;
@@ -112,6 +131,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   #lastError: unknown = null;
   #resizePending: readonly [number, number] | null;
   #removeAbortListener: (() => void) | null = null;
+  #disposeOperation: Promise<void> | null = null;
+  #runOperation: Promise<void> | null = null;
 
   constructor(options: NativeOrchestratorOptions) {
     this.#session = options.session;
@@ -120,6 +141,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#callbackRegistry = options.callbackRegistry;
     this.#maxPending = bounded(options.maxPending, DEFAULT_MAX_PENDING, "maxPending");
     this.#onError = options.onError;
+    this.#onCommitAcknowledged = options.onCommitAcknowledged;
+    this.#onResizeAcknowledged = options.onResizeAcknowledged;
     this.#resizePending =
       options.columns === undefined || options.rows === undefined
         ? null
@@ -163,7 +186,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     return this.#lastError;
   }
 
-  resize(columns: number, rows: number): void {
+  resize(columns: number, rows: number, _origin: NativeOrchestratorResizeOrigin = "control"): void {
     if (this.#closed) return;
     this.#resizePending = [bounded(columns, 1, "columns"), bounded(rows, 1, "rows")];
     this.#request(INITIAL_REASON);
@@ -204,12 +227,65 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     }
     this.#removeAbortListener?.();
     this.#removeAbortListener = null;
+    if (!this.#slice.active && this.#runOperation === null) {
+      const failures: unknown[] = [];
+      try {
+        this.#slice.dispose();
+      } catch (error: unknown) {
+        failures.push(error);
+        this.#recordError(error);
+      }
+      failures.push(...this.disposeRemaining());
+      const operation = aggregateDisposeFailures(failures);
+      this.#disposeOperation = operation === null ? Promise.resolve() : Promise.reject(operation);
+      void this.#disposeOperation.catch((error: unknown) => this.#recordError(error));
+      if (operation !== null) throw operation;
+      return;
+    }
+    const operation = this.finishDispose();
+    this.#disposeOperation = operation;
+    void operation.catch((error: unknown) => this.#recordError(error));
+  }
+
+  async disposeAsync(): Promise<void> {
+    if (this.#disposeOperation === null) this.dispose();
+    const operation = this.#disposeOperation;
+    if (operation === null) return;
+    await operation;
+  }
+
+  private async finishDispose(): Promise<void> {
+    const failures: unknown[] = [];
+    const run = this.#runOperation;
+    if (run !== null) {
+      try {
+        await run;
+      } catch (error: unknown) {
+        failures.push(error);
+        this.#recordError(error);
+      }
+    }
+    try {
+      await this.#slice.disposeAsync();
+    } catch (error: unknown) {
+      failures.push(error);
+      this.#recordError(error);
+    }
+    failures.push(...this.disposeRemaining());
+    this.#resolveIdle?.();
+    this.#resolveIdle = null;
+    this.#idle = null;
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1)
+      throw new AggregateError(failures, "native orchestrator disposal failed");
+  }
+
+  private disposeRemaining(): unknown[] {
     const failures: unknown[] = [];
     for (const dispose of [
       () => this.#source.dispose(),
       () => this.#reconciler.dispose(),
       () => this.#callbackRegistry?.close(),
-      () => this.#slice.dispose(),
     ]) {
       try {
         dispose();
@@ -221,9 +297,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#resolveIdle?.();
     this.#resolveIdle = null;
     this.#idle = null;
-    if (failures.length === 1) throw failures[0];
-    if (failures.length > 1)
-      throw new AggregateError(failures, "native orchestrator disposal failed");
+    return failures;
   }
 
   #request(reason: NativeOrchestratorReconcileReason): void {
@@ -246,9 +320,11 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     if (this.#running || this.#closed) return;
     this.#running = true;
     const operation = this.#runLoop();
+    this.#runOperation = operation;
     try {
       await operation;
     } finally {
+      if (this.#runOperation === operation) this.#runOperation = null;
       this.#running = false;
       this.#resolveIdleIfReady();
       if (!this.#closed && this.#pending > 0) this.#schedule();
@@ -262,7 +338,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       this.#initial = false;
       try {
         const bytes = await this.#reconciler.reconcile(reason);
-        if (!this.#closed && bytes !== null) this.#session.commit(new Uint8Array(bytes));
+        if (!this.#closed && bytes !== null) {
+          const acknowledgement = this.#session.commit(new Uint8Array(bytes));
+          await this.#onCommitAcknowledged?.(acknowledgement, reason);
+        }
       } catch (error: unknown) {
         this.#recordError(error);
       }
@@ -270,7 +349,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         const [columns, rows] = this.#resizePending;
         this.#resizePending = null;
         try {
-          this.#session.resize(columns, rows);
+          const acknowledgement = this.#session.resize(columns, rows);
+          await this.#onResizeAcknowledged?.(acknowledgement, "control");
         } catch (error: unknown) {
           this.#recordError(error);
         }
@@ -291,6 +371,17 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#resolveIdle = null;
     this.#idle = null;
   }
+}
+
+function aggregateDisposeFailures(failures: readonly unknown[]): Error | null {
+  if (failures.length === 0) return null;
+  if (failures.length === 1) {
+    const [failure] = failures;
+    return failure instanceof Error
+      ? failure
+      : new Error("native orchestrator disposal failed", { cause: failure });
+  }
+  return new AggregateError(failures, "native orchestrator disposal failed");
 }
 
 export function createNativeOrchestrator(options: NativeOrchestratorOptions): NativeOrchestrator {

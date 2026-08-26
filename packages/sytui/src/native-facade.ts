@@ -2,25 +2,21 @@ import {
   createNativeOrchestrator,
   createNativeSession,
   createNativeInteractionRouteBridge,
-  type InputInteractionArtifactSnapshot,
   type InputInteractionHost,
-  type NativeInteractionEvidence,
+  type NativeCommitEvidence,
+  type NativeInputAdmission,
   type NativeOrchestratorSource,
   type NativeOrchestratorSourceCommit,
+  type NodeTerminalNativeInputIngress,
   type NativeSessionHandle,
+  type NativeResizeAcknowledgement,
   type NativeInteractionRouteBridge,
-  type SemanticEvent,
   type SemanticEventBatch,
-  type SemanticEventTarget,
 } from "@sytui/host-node";
 import { createComponentReconciler } from "@sytui/jsx";
-import type {
-  SytuiApp,
-  SytuiRenderContext,
-  SytuiRenderOutput,
-  SytuiRenderRoot,
-} from "./facade-types.ts";
+import type { SytuiApp } from "./facade-types.ts";
 import type { AppSource, UIElement, UIViewport } from "./public-types.ts";
+import { MAX_NATIVE_INPUT_ADMISSIONS, nativeEvidence } from "./native-input-boundary.ts";
 
 interface NativeFacadeBridgeOptions<State> {
   readonly source: AppSource<State>;
@@ -30,6 +26,10 @@ interface NativeFacadeBridgeOptions<State> {
   readonly interaction?: InputInteractionHost;
   readonly routeGeneration?: string;
   readonly sessionFactory?: () => NativeSessionHandle;
+  readonly inputIngressHost?: {
+    readonly attachNativeInputIngress: (ingress: NodeTerminalNativeInputIngress) => () => void;
+  };
+  readonly suppressNativeResize?: (operation: () => Promise<void>) => Promise<void>;
   readonly onOutput?: (bytes: Uint8Array) => void | Promise<void>;
   readonly onError?: (error: unknown) => void | Promise<void>;
 }
@@ -58,45 +58,15 @@ function nativeError(value: unknown): Error {
     : new Error("native facade operation failed", { cause: value });
 }
 
-function nativeEvidence(
-  artifacts: InputInteractionArtifactSnapshot,
-  events: readonly SemanticEvent[],
-): NativeInteractionEvidence {
-  const targets = new Map<string, SemanticEventTarget>();
-  for (const event of events) {
-    const target = nativeEventTarget(event);
-    if (target !== null) targets.set(target.node.toString(10), target);
-  }
-  return Object.freeze({
-    sessionGeneration: artifacts.sessionGeneration,
-    sceneRevision: artifacts.sceneRevision,
-    targets: Object.freeze([...targets.values()]),
-  });
-}
-
-function nativeEventTarget(event: SemanticEvent): SemanticEventTarget | null {
-  switch (event.kind) {
-    case "key":
-    case "pointer":
-    case "focus":
-    case "command":
-    case "diagnostic":
-      return event.target;
-    case "resize":
-    case "lifecycle":
-      return null;
-  }
-}
-
 /**
  * Maintains a bounded native projection of a public source without exposing
  * the host package or mutation protocol in the public facade types. The
- * existing terminal host remains the physical input/output authority until a
- * native terminal boundary can replace it. Public source invalidations,
- * committed roots, and explicit viewport changes are mirrored into the native
- * projection. Native input is routed back through the TypeScript interaction
- * host, while native output is only delivered to the private output hook and
- * is never written implicitly.
+ * terminal host remains the physical stream and lifecycle authority while
+ * the native session owns admitted input parsing and frame output. Public
+ * source invalidations, committed roots, and explicit viewport changes are
+ * mirrored into the native projection. Native semantic input is routed back
+ * through the TypeScript interaction host, while native output is only
+ * delivered to the private output hook and is never written implicitly.
  */
 export class NativeFacadeBridge<State> {
   readonly #source: SourceWithIdle<State>;
@@ -107,6 +77,12 @@ export class NativeFacadeBridge<State> {
   readonly #interaction: InputInteractionHost | undefined;
   readonly #routeGeneration: string | undefined;
   readonly #sessionFactory: () => NativeSessionHandle;
+  readonly #inputIngressHost:
+    | {
+        readonly attachNativeInputIngress: (ingress: NodeTerminalNativeInputIngress) => () => void;
+      }
+    | undefined;
+  readonly #suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
   readonly #onOutput: ((bytes: Uint8Array) => void | Promise<void>) | undefined;
   readonly #onError: ((error: unknown) => void | Promise<void>) | undefined;
   readonly #sourceBoundary: NativeFacadeSource;
@@ -124,6 +100,7 @@ export class NativeFacadeBridge<State> {
   #pendingRootCommit: NativeRootCommit | null = null;
   #rootCommitScheduled = false;
   #removeRootCommit: (() => void) | null = null;
+  #removeInputIngress: (() => void) | null = null;
   #notifySourceCommit: ((source: string) => void) | null = null;
   #disposed = false;
   #started = false;
@@ -137,6 +114,14 @@ export class NativeFacadeBridge<State> {
   #failure: unknown = null;
   #outputFailure: unknown = null;
   #nativeRouteBridge: NativeInteractionRouteBridge | null = null;
+  readonly #inputAdmissions: NativeInputAdmission[] = [];
+  #lastNativeCommit: NativeCommitEvidence | null = null;
+  #pendingCommit: {
+    readonly sessionGeneration: bigint | string;
+    readonly sceneRevision: bigint | string;
+    readonly rootEpoch: bigint | string;
+    readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
+  } | null = null;
   readonly #failureSignal: Promise<never>;
   #rejectFailure: ((error: unknown) => void) | null = null;
 
@@ -149,6 +134,8 @@ export class NativeFacadeBridge<State> {
     this.#interaction = options.interaction;
     this.#routeGeneration = options.routeGeneration;
     this.#sessionFactory = options.sessionFactory ?? createNativeSession;
+    this.#inputIngressHost = options.inputIngressHost;
+    this.#suppressNativeResize = options.suppressNativeResize;
     this.#onOutput = options.onOutput;
     this.#onError = options.onError;
     this.#failureSignal = new Promise<never>((_resolve, reject) => {
@@ -292,6 +279,21 @@ export class NativeFacadeBridge<State> {
         session,
         source: this.#sourceBoundary,
         ...(routeBridge === null ? {} : { onInput: this.#routeNativeInput }),
+        ...(routeBridge === null
+          ? {}
+          : {
+              onResizeAcknowledged: (
+                acknowledgement: NativeResizeAcknowledgement,
+                origin: "control" | "physical",
+              ): void => {
+                if (origin === "control") {
+                  routeBridge.suppressResizeSequence(acknowledgement.sequence);
+                }
+              },
+            }),
+        onCommitAcknowledged: (acknowledgement, _reason): void => {
+          this.#publishAcknowledgedCommit(acknowledgement);
+        },
         reconciler: {
           reconcile: () => {
             if (
@@ -308,9 +310,19 @@ export class NativeFacadeBridge<State> {
               this.#source.render(this.#source.getSnapshot(), {
                 viewport: Object.freeze({ ...viewport }),
               });
+            const result = reconciler.reconcile(root, new Map());
+            const artifacts = this.#interaction?.artifacts;
+            if (artifacts !== undefined && artifacts !== null) {
+              this.#pendingCommit = Object.freeze({
+                sessionGeneration: artifacts.sessionGeneration,
+                sceneRevision: artifacts.sceneRevision,
+                rootEpoch: this.#rootEpoch,
+                viewport: Object.freeze({ ...viewport }),
+              });
+            }
             this.#nativeRootEpoch = this.#rootEpoch;
             this.#nativeViewportEpoch = this.#committedViewportEpoch;
-            return reconciler.reconcile(root, new Map()).encoded;
+            return result.encoded;
           },
           dispose: () => {
             reconciler.dispose();
@@ -321,7 +333,13 @@ export class NativeFacadeBridge<State> {
         onError: (error) => this.#recordError(error),
       });
       this.#orchestrator = orchestrator;
-      this.#publishCurrentEvidence();
+      const inputIngressHost = this.#inputIngressHost;
+      if (inputIngressHost !== undefined) {
+        this.#removeInputIngress = inputIngressHost.attachNativeInputIngress({
+          feedInput: this.#feedNativeInput,
+          resize: this.#resizeNativeInput,
+        });
+      }
       if (this.#disposed) throw new Error("native facade bridge was disposed during startup");
       await orchestrator.flush();
       if (this.#disposed) throw new Error("native facade bridge was disposed during startup");
@@ -346,10 +364,14 @@ export class NativeFacadeBridge<State> {
     const failures: unknown[] = [];
     this.#backgroundPending = false;
     this.#pendingRootCommit = null;
+    this.#inputAdmissions.length = 0;
+    this.#lastNativeCommit = null;
     this.#removeRootCommit?.();
     this.#removeRootCommit = null;
     this.#nativeRouteBridge?.close();
     this.#nativeRouteBridge = null;
+    this.#removeInputIngress?.();
+    this.#removeInputIngress = null;
     try {
       await this.#rootCommitTail;
     } catch (error: unknown) {
@@ -378,7 +400,7 @@ export class NativeFacadeBridge<State> {
     const orchestrator = this.#orchestrator;
     this.#orchestrator = null;
     try {
-      if (orchestrator !== null) orchestrator.dispose();
+      if (orchestrator !== null) await orchestrator.disposeAsync();
       else this.#sourceBoundary.dispose();
     } catch (error: unknown) {
       failures.push(error);
@@ -435,36 +457,82 @@ export class NativeFacadeBridge<State> {
     });
   }
 
-  #publishCurrentEvidence(): void {
+  #publishAcknowledgedCommit(acknowledgement: {
+    readonly accepted: boolean;
+    readonly transaction: string;
+  }): void {
+    if (!acknowledgement.accepted) throw new Error("native session rejected an admitted commit");
+    const pending = this.#pendingCommit;
+    this.#pendingCommit = null;
     const routeBridge = this.#nativeRouteBridge;
-    const interaction = this.#interaction;
-    const artifacts = interaction?.artifacts;
-    if (
-      routeBridge === null ||
-      interaction === undefined ||
-      artifacts === undefined ||
-      artifacts === null
-    )
-      return;
-    const published = routeBridge.publish(nativeEvidence(artifacts, []));
+    if (pending === null || routeBridge === null) return;
+    const commit: NativeCommitEvidence = Object.freeze({
+      acknowledged: true,
+      transaction: acknowledgement.transaction,
+      sessionGeneration: pending.sessionGeneration,
+      sceneRevision: pending.sceneRevision,
+      rootEpoch: pending.rootEpoch,
+      viewport: pending.viewport,
+    });
+    this.#lastNativeCommit = commit;
+    const published = routeBridge.publish(nativeEvidence(commit));
     if (!published.ok) throw new Error(published.error.remedy);
   }
 
   readonly #routeNativeInput = async (batch: SemanticEventBatch): Promise<void> => {
     const routeBridge = this.#nativeRouteBridge;
-    const interaction = this.#interaction;
-    const artifacts = interaction?.artifacts;
-    if (
-      routeBridge === null ||
-      interaction === undefined ||
-      artifacts === undefined ||
-      artifacts === null
-    ) {
-      throw new Error("native input arrived before the public interaction host was committed");
+    if (routeBridge === null) throw new Error("native input arrived without an interaction host");
+    const admissions = this.#inputAdmissions.splice(0, batch.events.length);
+    if (admissions.length !== 0 && admissions.length !== batch.events.length) {
+      throw new Error("native input arrived without a complete admission watermark");
     }
-    const published = routeBridge.publish(nativeEvidence(artifacts, batch.events));
-    if (!published.ok) throw new Error(published.error.remedy);
-    await routeBridge.onInput(batch);
+    const operation = (): Promise<void> => routeBridge.onInput(batch);
+    const route =
+      admissions.length === 0
+        ? operation
+        : (): Promise<void> => routeBridge.onInput(batch, admissions);
+    const suppressNativeResize = this.#suppressNativeResize;
+    if (suppressNativeResize === undefined) {
+      await route();
+      return;
+    }
+    await suppressNativeResize(route);
+  };
+
+  readonly #feedNativeInput = (bytes: Uint8Array): void => {
+    if (this.#disposed) throw new Error("native facade bridge is disposed");
+    const session = this.#session;
+    if (session === null) throw new Error("native input arrived before the native session started");
+    const eventCount = session.feedInput(new Uint8Array(bytes));
+    if (eventCount === 0) return;
+    const commit = this.#lastNativeCommit;
+    if (commit === null) throw new Error("native input arrived before a native commit witness");
+    if (this.#inputAdmissions.length + eventCount > MAX_NATIVE_INPUT_ADMISSIONS)
+      throw new Error("native input admission watermark queue is full");
+    const admission: NativeInputAdmission = Object.freeze({
+      transaction: commit.transaction,
+      sceneRevision: String(commit.sceneRevision),
+      rootEpoch: String(commit.rootEpoch),
+    });
+    for (let index = 0; index < eventCount; index += 1) this.#inputAdmissions.push(admission);
+  };
+
+  readonly #resizeNativeInput = (columns: number, rows: number): void => {
+    if (this.#disposed) throw new Error("native facade bridge is disposed");
+    const session = this.#session;
+    if (session === null)
+      throw new Error("native resize arrived before the native session started");
+    if (this.#viewport.columns === columns && this.#viewport.rows === rows) return;
+    session.resize(columns, rows);
+    this.#viewport.columns = columns;
+    this.#viewport.rows = rows;
+    this.#viewportEpoch += 1n;
+    if (this.#rootCommitSource !== undefined) {
+      this.#committedViewport.columns = columns;
+      this.#committedViewport.rows = rows;
+      this.#committedViewportEpoch = this.#viewportEpoch;
+    }
+    this.#notifySourceCommit?.("physical-resize");
   };
 
   #queueRootCommit(commit: NativeRootCommit): void {
@@ -500,7 +568,6 @@ export class NativeFacadeBridge<State> {
     if (viewport.columns === this.#viewport.columns && viewport.rows === this.#viewport.rows) {
       this.#committedViewportEpoch = this.#viewportEpoch;
     }
-    this.#publishCurrentEvidence();
     if (this.#orchestrator !== null) {
       if (viewportChanged) this.#orchestrator.resize(viewport.columns, viewport.rows);
       this.#notifySourceCommit?.("committed-root");
@@ -634,9 +701,10 @@ export function attachNativeFacade<State>(
     step: async () => {
       let appStarted = false;
       try {
-        const receipt = await app.step();
+        await app.start();
         appStarted = true;
         await bridge.start();
+        const receipt = await app.step();
         await bridge.flush();
         return receipt;
       } catch (cause: unknown) {
@@ -769,48 +837,6 @@ async function closeAfterFailure<State>(
   throw new AggregateError(failures, "native facade failed");
 }
 
-export function trackNativeRoot(renderRoot: SytuiRenderRoot): Readonly<{
-  readonly renderRoot: SytuiRenderRoot;
-  readonly rootProvider: () => UIElement | null;
-  readonly subscribe: NativeRootCommitSource["subscribe"];
-}> {
-  let latestRoot: UIElement | null = null;
-  let renderSequence = 0;
-  let committedSequence = 0;
-  let commitEpoch = 0n;
-  const listeners = new Set<(commit: NativeRootCommit) => void>();
-  const trackedRoot = (root: UIElement, context: SytuiRenderContext): SytuiRenderOutput => {
-    const sequence = ++renderSequence;
-    const output = renderRoot(root, context);
-    return Object.freeze({
-      ...output,
-      onCommit: (): void => {
-        output.onCommit?.();
-        if (sequence <= committedSequence) return;
-        committedSequence = sequence;
-        latestRoot = root;
-        commitEpoch += 1n;
-        const commit = Object.freeze({
-          epoch: commitEpoch,
-          root,
-          viewport: context.interaction.viewport,
-        });
-        for (const listener of listeners) listener(commit);
-      },
-    });
-  };
-  return Object.freeze({
-    renderRoot: trackedRoot,
-    rootProvider: () => latestRoot,
-    subscribe: (listener): (() => void) => {
-      listeners.add(listener);
-      return (): void => {
-        listeners.delete(listener);
-      };
-    },
-  });
-}
-
 export function attachNativeBridge<State>(
   app: SytuiApp<State>,
   source: AppSource<State>,
@@ -821,3 +847,4 @@ export function attachNativeBridge<State>(
 }
 
 export type { NativeFacadeBridgeOptions };
+export { trackNativeRoot } from "./native-root-tracker.ts";

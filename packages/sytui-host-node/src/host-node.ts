@@ -32,6 +32,7 @@ import {
   type NodeTerminalHostOptions,
   type NodeTerminalHostSnapshot,
   type NodeTerminalHostState,
+  type NodeTerminalNativeInputIngress,
 } from "./host-node-contracts.ts";
 import {
   decodeBase64,
@@ -74,6 +75,7 @@ export type {
   NodeTerminalHandle,
   NodeTerminalHandleCloseResult,
   NodeTerminalHandleOpenResult,
+  NodeTerminalNativeInputIngress,
   NodeTerminalHandleReadResult,
   NodeTerminalHostErrorCode,
   NodeTerminalHostOptions,
@@ -106,6 +108,7 @@ export class NodeTerminalHost {
   readonly #readCancellation: Promise<void>;
   #readCancellationResolve: (() => void) | null = null;
   #readTail: Promise<void> = Promise.resolve();
+  #nativeInputIngress: NodeTerminalNativeInputIngress | null = null;
   #sessionCloseOperation: Promise<SessionCloseReport> | null = null;
   #sessionOpenAttempt: Promise<ObservedOperation<TerminalSessionSnapshot>> | null = null;
   #state: NodeTerminalHostState = "new";
@@ -187,8 +190,54 @@ export class NodeTerminalHost {
     return operation;
   }
 
+  /**
+   * Route physical terminal bytes through the native session. The returned
+   * release function prevents a disposed facade from receiving late reads.
+   */
+  attachNativeInputIngress(ingress: NodeTerminalNativeInputIngress): () => void {
+    if (this.#state !== "new" && this.#state !== "opening" && this.#state !== "active") {
+      throw new NodeTerminalHostError(
+        "SYTUI_HOST_INVALID_STATE",
+        "a host before terminal teardown",
+        this.#state,
+        "attach native input before closing the terminal host",
+      );
+    }
+    if (this.#nativeInputIngress !== null) {
+      throw new NodeTerminalHostError(
+        "SYTUI_HOST_INVALID_STATE",
+        "a host without another native input ingress",
+        "native input ingress is already attached",
+        "release the existing native input ingress before attaching another",
+      );
+    }
+    this.#nativeInputIngress = ingress;
+    this.#reader.attachNativeInputIngress(ingress);
+    let active = true;
+    return (): void => {
+      if (!active) return;
+      active = false;
+      if (this.#nativeInputIngress === ingress) {
+        this.#nativeInputIngress = null;
+        this.#reader.attachNativeInputIngress(null);
+      }
+    };
+  }
+
   resize(columns: number, rows: number): readonly InputParserEvent[] {
     this.assertActive();
+    const nativeInputIngress = this.#reader.nativeInputIngress;
+    if (nativeInputIngress !== null) {
+      const result = nativeInputIngress.resize(columns, rows);
+      if (result instanceof Promise) {
+        void result.catch((cause: unknown) => {
+          this.#lateTeardownIssues.push(
+            teardownIssue("session", "failed", toHostError("resize native terminal input", cause)),
+          );
+        });
+      }
+      return [];
+    }
     return this.#session.resize(columns, rows, this.readClock());
   }
 

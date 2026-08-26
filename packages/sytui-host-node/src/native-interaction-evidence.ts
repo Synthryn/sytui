@@ -36,6 +36,27 @@ export interface NativeInteractionFocusCandidate {
 }
 
 /**
+ * Commit witness emitted only after the native session accepts a frame.
+ * Geometry is kept separate from semantic target identity so input events
+ * cannot manufacture the evidence used to authorize a route.
+ */
+export interface NativeCommitEvidence {
+  readonly acknowledged: true;
+  readonly transaction: string;
+  readonly sessionGeneration: bigint | string;
+  readonly sceneRevision: bigint | string;
+  readonly rootEpoch: bigint | string;
+  readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
+}
+
+/** Native commit watermark captured when terminal bytes are admitted. */
+export interface NativeInputAdmission {
+  readonly transaction: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+}
+
+/**
  * Evidence returned by native layout and hit-test code for one TS scene.
  * Native data supplies geometry and generation witnesses only; semantic
  * targets, modal policy, command bindings, and event routing remain TS-owned.
@@ -44,6 +65,7 @@ export interface NativeInteractionEvidence {
   readonly sessionGeneration: bigint | string;
   readonly sceneRevision: bigint | string;
   readonly targets: readonly NativeInteractionTarget[];
+  readonly commit: NativeCommitEvidence;
   readonly hitRegions?: readonly NativeInteractionHitRegion[];
   readonly focusCandidates?: readonly NativeInteractionFocusCandidate[];
 }
@@ -51,6 +73,7 @@ export interface NativeInteractionEvidence {
 export interface NativeIdentityIndex {
   readonly byNode: ReadonlyMap<string, NativeInteractionTarget>;
   readonly sceneRevision: string;
+  readonly commit: NativeCommitEvidence;
 }
 
 function canonicalUint64(value: bigint | string, label: string, allowZero = false): string {
@@ -59,6 +82,72 @@ function canonicalUint64(value: bigint | string, label: string, allowZero = fals
     throw new TypeError(`${label} must be a canonical unsigned 64-bit integer`);
   }
   return parsed.toString(10);
+}
+
+function canonicalTransaction(value: string): string {
+  if (!/^(0|[1-9][0-9]*)$/u.test(value)) throw new TypeError("commit transaction must be decimal");
+  const parsed = BigInt(value);
+  if (parsed <= 0n || parsed > MAX_UINT64)
+    throw new TypeError("commit transaction is out of range");
+  return parsed.toString(10);
+}
+
+function validateCommitEvidence(
+  evidence: NativeInteractionEvidence,
+  expectedSession: string,
+): InteractionResult<NativeCommitEvidence> {
+  try {
+    const commit = evidence.commit;
+    if (commit === undefined || !commit.acknowledged)
+      return targetError(
+        "interaction.native.evidence.commit",
+        "an acknowledged native commit",
+        "missing native commit acknowledgement",
+      );
+    const transaction = canonicalTransaction(commit.transaction);
+    const session = canonicalUint64(commit.sessionGeneration, "commit.sessionGeneration");
+    const sceneRevision = canonicalUint64(commit.sceneRevision, "commit.sceneRevision", true);
+    const rootEpoch = canonicalUint64(commit.rootEpoch, "commit.rootEpoch", true);
+    if (
+      session !== expectedSession ||
+      session !== canonicalUint64(evidence.sessionGeneration, "evidence.sessionGeneration")
+    )
+      return targetError(
+        "interaction.native.evidence.commit",
+        `commit session generation ${expectedSession}`,
+        session,
+      );
+    if (sceneRevision !== canonicalUint64(evidence.sceneRevision, "evidence.sceneRevision", true))
+      return targetError(
+        "interaction.native.evidence.commit",
+        "commit scene revision matching evidence",
+        sceneRevision,
+      );
+    const columns = safeInteger(commit.viewport.columns, "commit.viewport.columns");
+    const rows = safeInteger(commit.viewport.rows, "commit.viewport.rows");
+    if (columns <= 0 || rows <= 0)
+      return targetError(
+        "interaction.native.evidence.commit",
+        "positive committed native viewport dimensions",
+        `${columns}x${rows}`,
+      );
+    return success(
+      Object.freeze({
+        acknowledged: true as const,
+        transaction,
+        sessionGeneration: session,
+        sceneRevision,
+        rootEpoch,
+        viewport: Object.freeze({ columns, rows }),
+      }),
+    );
+  } catch (cause: unknown) {
+    return targetError(
+      "interaction.native.evidence.commit",
+      "an acknowledged native commit with bounded geometry",
+      cause instanceof Error ? cause.message : "malformed native commit evidence",
+    );
+  }
 }
 
 function parseDecimal(value: string): bigint | null {
@@ -224,6 +313,7 @@ function validateEvidenceTargets(
   evidence: NativeInteractionEvidence,
   expectedSession: string,
   sceneRevision: string,
+  commit: NativeCommitEvidence,
 ): InteractionResult<NativeIdentityIndex> {
   const byNode = new Map<string, NativeInteractionTarget>();
   try {
@@ -248,7 +338,7 @@ function validateEvidenceTargets(
       }
       byNode.set(key, checked);
     }
-    return success({ byNode, sceneRevision });
+    return success({ byNode, sceneRevision, commit });
   } catch (cause: unknown) {
     return targetError(
       "interaction.native.evidence.targets",
@@ -415,6 +505,8 @@ export function validateNativeEvidence(
       `scene revision ${artifacts.sceneRevision}`,
       sceneRevision,
     );
+  const commit = validateCommitEvidence(evidence, expectedSession);
+  if (!commit.ok) return commit;
   if (evidence.targets.length > MAX_NATIVE_EVIDENCE_RECORDS)
     return evidenceLimit(
       "interaction.native.evidence",
@@ -443,7 +535,13 @@ export function validateNativeEvidence(
         "send one generation witness per current native target",
       ),
     );
-  const targets = validateEvidenceTargets(artifacts, evidence, expectedSession, sceneRevision);
+  const targets = validateEvidenceTargets(
+    artifacts,
+    evidence,
+    expectedSession,
+    sceneRevision,
+    commit.value,
+  );
   if (!targets.ok) return targets;
   for (const region of evidence.hitRegions ?? []) {
     const valid = validateHitRegion(artifacts, region, expectedSession, targets.value);

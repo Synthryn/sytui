@@ -86,6 +86,14 @@ function evidence(): NativeInteractionEvidence {
   return {
     sessionGeneration: "1",
     sceneRevision: "1",
+    commit: {
+      acknowledged: true,
+      transaction: "1",
+      sessionGeneration: "1",
+      sceneRevision: "1",
+      rootEpoch: "1",
+      viewport: { columns: 80, rows: 24 },
+    },
     targets: [identity(1n), identity(2n)],
     hitRegions: [
       {
@@ -109,10 +117,11 @@ function keyEvent(
   targetId: bigint | null,
   key: string,
   generation = 1n,
+  sequence = 1n,
 ): Extract<SemanticEvent, { readonly kind: "key" }> {
   return {
     kind: "key",
-    sequence: 1n,
+    sequence,
     target: targetId === null ? null : identity(targetId, generation),
     token: null,
     key,
@@ -127,10 +136,11 @@ function pointerEvent(
   targetId: bigint,
   phase: Extract<SemanticEvent, { readonly kind: "pointer" }>["phase"],
   column: number,
+  sequence = 1n,
 ): Extract<SemanticEvent, { readonly kind: "pointer" }> {
   return {
     kind: "pointer",
-    sequence: 1n,
+    sequence,
     target: identity(targetId),
     pointer: 1n,
     phase,
@@ -150,6 +160,7 @@ function bridgeFixture() {
   const focus = new FocusManager();
   const hitTester = new HitTester();
   const commandsSeen: string[] = [];
+  const resizesSeen: Array<readonly [number, number]> = [];
   const host = new InputInteractionHost({
     commands,
     dispatcher,
@@ -158,6 +169,9 @@ function bridgeFixture() {
     onCommand: (invocation) => {
       commandsSeen.push(invocation.commandId);
     },
+    onResize: (event) => {
+      resizesSeen.push([event.columns, event.rows]);
+    },
   });
   expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
   const bridge = new NativeInteractionRouteBridge({
@@ -165,7 +179,14 @@ function bridgeFixture() {
     sessionGeneration: 1n,
     routeGeneration: "native-1",
   });
-  return { bridge, commandsSeen, focus, host };
+  return { bridge, commandsSeen, focus, host, resizesSeen };
+}
+
+function expectStaleResult(
+  result: ReturnType<NativeInteractionRouteBridge["dispatch"]> | undefined,
+): void {
+  if (result === undefined || result.ok) throw new Error("stale admission unexpectedly routed");
+  expect(result.error.code).toBe("interaction-target-invalid");
 }
 
 describe("native interaction route bridge", () => {
@@ -188,11 +209,11 @@ describe("native interaction route bridge", () => {
         command: { commandId: "activate" },
       },
     });
-    expect(bridge.dispatch(pointerEvent(2n, "press", 12))).toMatchObject({
+    expect(bridge.dispatch(pointerEvent(2n, "press", 12, 2n))).toMatchObject({
       ok: true,
       value: { route: "pointer", targetId: 2n },
     });
-    expect(bridge.dispatch(pointerEvent(2n, "release", 12))).toMatchObject({
+    expect(bridge.dispatch(pointerEvent(2n, "release", 12, 3n))).toMatchObject({
       ok: true,
       value: { route: "pointer", targetId: 2n, command: { commandId: "activate" } },
     });
@@ -260,13 +281,13 @@ describe("native interaction route bridge", () => {
     });
     expect(focus.state.modalScopeIds).toEqual([]);
 
-    expect(bridge.dispatch(pointerEvent(1n, "press", 3))).toMatchObject({ ok: true });
+    expect(bridge.dispatch(pointerEvent(1n, "press", 3, 2n))).toMatchObject({ ok: true });
     expect(host.capturePointer(1n)).toEqual({ ok: true, value: true });
-    expect(bridge.dispatch(pointerEvent(1n, "move", 30))).toMatchObject({
+    expect(bridge.dispatch(pointerEvent(1n, "move", 30, 3n))).toMatchObject({
       ok: true,
       value: { pointer: { captured: true }, targetId: 1n },
     });
-    expect(bridge.dispatch(pointerEvent(1n, "cancel", 30))).toMatchObject({
+    expect(bridge.dispatch(pointerEvent(1n, "cancel", 30, 4n))).toMatchObject({
       ok: true,
       value: { pointer: { cancelled: true }, targetId: 1n },
     });
@@ -275,19 +296,53 @@ describe("native interaction route bridge", () => {
   it("keeps TypeScript pointer capture when native hit geometry moves", () => {
     const { bridge, host } = bridgeFixture();
     expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
-    expect(bridge.dispatch(pointerEvent(1n, "press", 3))).toMatchObject({
+    expect(bridge.dispatch(pointerEvent(1n, "press", 3, 1n))).toMatchObject({
       ok: true,
       value: { targetId: 1n },
     });
     expect(host.capturePointer(1n)).toEqual({ ok: true, value: true });
 
-    expect(bridge.dispatch(pointerEvent(2n, "move", 12))).toMatchObject({
+    expect(bridge.dispatch(pointerEvent(2n, "move", 12, 2n))).toMatchObject({
       ok: true,
       value: { targetId: 1n, pointer: { captured: true } },
     });
-    expect(bridge.dispatch(pointerEvent(2n, "release", 12))).toMatchObject({
+    expect(bridge.dispatch(pointerEvent(2n, "release", 12, 3n))).toMatchObject({
       ok: true,
       value: { targetId: 1n, pointer: { captured: true } },
     });
+  });
+
+  it("quarantines stale event and commit watermarks", async () => {
+    const { bridge } = bridgeFixture();
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+    expect(bridge.dispatch(keyEvent(null, "Enter"))).toMatchObject({ ok: true });
+    expect(bridge.dispatch(keyEvent(null, "Enter", 1n, 1n))).toMatchObject({
+      ok: false,
+      error: { code: "interaction-target-invalid" },
+    });
+    const results = await bridge.dispatchBatchAsync(
+      {
+        revision: { major: 0, minor: 1 },
+        events: [keyEvent(null, "Enter", 1n, 2n)],
+      },
+      [{ transaction: "1", sceneRevision: "1", rootEpoch: "0" }],
+    );
+    const [result] = results;
+    expectStaleResult(result);
+  });
+
+  it("suppresses only the acknowledged control-plane resize echo", () => {
+    const { bridge, resizesSeen } = bridgeFixture();
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+    bridge.suppressResizeSequence("1");
+    expect(bridge.dispatch({ kind: "resize", sequence: 1n, columns: 100, rows: 30 })).toEqual({
+      ok: true,
+      value: null,
+    });
+    expect(resizesSeen).toEqual([]);
+    expect(bridge.dispatch({ kind: "resize", sequence: 2n, columns: 100, rows: 30 })).toMatchObject(
+      { ok: true, value: { route: "resize" } },
+    );
+    expect(resizesSeen).toEqual([[100, 30]]);
   });
 });

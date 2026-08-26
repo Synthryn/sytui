@@ -111,6 +111,8 @@ export class NativeSliceScheduler {
   #lastError: unknown = null;
   #wakeHandlerCleared = false;
   #sessionDisposed = false;
+  #disposeOperation: Promise<void> | null = null;
+  readonly #lateFailures: unknown[] = [];
   #nextPriority: "input" | "commit";
 
   constructor(options: NativeSliceSchedulerOptions) {
@@ -149,6 +151,10 @@ export class NativeSliceScheduler {
 
   get lastError(): unknown {
     return this.#lastError;
+  }
+
+  get active(): boolean {
+    return this.#active !== null;
   }
 
   /** Handle one native wake edge; repeated wakes share one in-flight drain. */
@@ -191,8 +197,46 @@ export class NativeSliceScheduler {
 
   /** Dispose the native session and cancel future wake work. */
   dispose(): void {
+    if (this.#disposeOperation !== null) {
+      if (this.#active !== null || (this.#wakeHandlerCleared && this.#sessionDisposed)) return;
+      const failures = [...this.clearWakeHandler(), ...this.disposeSession()];
+      const error = aggregateDisposeFailures(failures);
+      this.#disposeOperation = error === null ? Promise.resolve() : Promise.reject(error);
+      void this.#disposeOperation.catch((cause: unknown) => {
+        this.#lastError = cause;
+      });
+      if (error !== null) throw error;
+      return;
+    }
     this.#closed = true;
     this.#wakePending = false;
+    const failures = this.clearWakeHandler();
+    const active = this.#active;
+    if (active === null) {
+      failures.push(...this.disposeSession());
+      const error = aggregateDisposeFailures(failures);
+      this.#disposeOperation = error === null ? Promise.resolve() : Promise.reject(error);
+      void this.#disposeOperation.catch((cause: unknown) => {
+        this.#lastError = cause;
+      });
+      if (error !== null) throw error;
+      return;
+    }
+    this.#disposeOperation = this.finishDispose(active, failures);
+    void this.#disposeOperation.catch((cause: unknown) => {
+      this.#lastError = cause;
+    });
+  }
+
+  /** Await active semantic routing before releasing the native session. */
+  async disposeAsync(): Promise<void> {
+    if (this.#disposeOperation === null) this.dispose();
+    const operation = this.#disposeOperation;
+    if (operation === null) return;
+    await operation;
+  }
+
+  private clearWakeHandler(): unknown[] {
     const failures: unknown[] = [];
     if (!this.#wakeHandlerCleared) {
       try {
@@ -200,20 +244,41 @@ export class NativeSliceScheduler {
         this.#wakeHandlerCleared = true;
       } catch (error: unknown) {
         failures.push(error);
+        this.recordLateFailure(error);
       }
     }
+    return failures;
+  }
+
+  private disposeSession(): unknown[] {
+    const failures: unknown[] = [];
     if (!this.#sessionDisposed) {
       try {
         this.#session.dispose();
         this.#sessionDisposed = true;
       } catch (error: unknown) {
         failures.push(error);
+        this.recordLateFailure(error);
       }
     }
-    if (failures.length === 1) throw failures[0];
-    if (failures.length > 1) {
-      throw new AggregateError(failures, "native slice scheduler disposal failed");
+    return failures;
+  }
+
+  private async finishDispose(
+    active: Promise<NativeSliceDrainReport>,
+    failures: readonly unknown[],
+  ): Promise<void> {
+    const allFailures = [...failures];
+    try {
+      await active;
+    } catch (error: unknown) {
+      allFailures.push(error);
+      this.recordLateFailure(error);
     }
+    allFailures.push(...this.#lateFailures);
+    allFailures.push(...this.disposeSession());
+    const error = aggregateDisposeFailures(allFailures);
+    if (error !== null) throw error;
   }
 
   async #drain(): Promise<NativeSliceDrainReport> {
@@ -452,6 +517,7 @@ export class NativeSliceScheduler {
 
   async #reportEventError(error: unknown, event: NativeSemanticEvent): Promise<void> {
     this.#lastError = error;
+    this.recordLateFailure(error);
     if (this.#onError === undefined) return;
     try {
       await this.#onError(error, event);
@@ -462,18 +528,36 @@ export class NativeSliceScheduler {
 
   async #reportInputError(error: unknown): Promise<void> {
     this.#lastError = error;
+    this.recordLateFailure(error);
     await this.#recordDetachedError(error);
   }
 
   async #recordDetachedError(error: unknown): Promise<void> {
     this.#lastError = error;
+    this.recordLateFailure(error);
     if (this.#onDrainError === undefined) return;
     try {
       await this.#onDrainError(error);
     } catch (reporterError: unknown) {
       this.#lastError = reporterError;
+      this.recordLateFailure(reporterError);
     }
   }
+
+  private recordLateFailure(error: unknown): void {
+    if (this.#lateFailures.length < 32) this.#lateFailures.push(error);
+  }
+}
+
+function aggregateDisposeFailures(failures: readonly unknown[]): Error | null {
+  if (failures.length === 0) return null;
+  if (failures.length === 1) {
+    const [failure] = failures;
+    return failure instanceof Error
+      ? failure
+      : new Error("native slice scheduler disposal failed", { cause: failure });
+  }
+  return new AggregateError(failures, "native slice scheduler disposal failed");
 }
 
 function isPriority(value: unknown): value is NativeSlicePriority {

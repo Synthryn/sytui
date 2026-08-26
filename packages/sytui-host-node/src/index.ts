@@ -172,6 +172,7 @@ export type {
   NodeTerminalHandleCloseResult,
   NodeTerminalHandleOpenResult,
   NodeTerminalHandleReadResult,
+  NodeTerminalNativeInputIngress,
   NodeTerminalHostErrorCode,
   NodeTerminalHostOptions,
   NodeTerminalHostSnapshot,
@@ -216,6 +217,8 @@ export {
   NativeInteractionRouteBridge,
 } from "./native-interaction-bridge.ts";
 export type {
+  NativeCommitEvidence,
+  NativeInputAdmission,
   NativeInteractionDispatchValue,
   NativeInteractionEvidence,
   NativeInteractionFocusCandidate,

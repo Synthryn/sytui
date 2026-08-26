@@ -22,6 +22,7 @@ import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const host = await import("@sytui/host-node");
+const core = await import("@sytui/core");
 const resolvedEntry = fileURLToPath(await import.meta.resolve("@sytui/host-node"));
 const packageRoot = realpathSync(dirname(dirname(resolvedEntry)));
 const artifactPath = fileURLToPath(host.nativeArtifactUrl());
@@ -214,6 +215,72 @@ await drainNativeQueues();
 assert.deepEqual(reasons, ["initial", "source", "initial"]);
 assert.equal(session.pendingInputEvents(), 0);
 assert.equal(session.diagnostics().disposed, false);
+
+const resizeSeen = [];
+const interaction = new host.InputInteractionHost({
+  commands: new core.CommandRegistry(),
+  dispatcher: new core.EventDispatcher(),
+  focus: new core.FocusManager(),
+  hitTester: new core.HitTester(),
+  onResize: (event) => resizeSeen.push([event.columns, event.rows]),
+});
+const accessibility = core.createAccessibilitySnapshot({
+  focusedNodeId: null,
+  fullResync: true,
+  nodes: [],
+  revision: 1n,
+  sessionGeneration: 1n,
+});
+assert.equal(accessibility.ok, true);
+assert.deepEqual(
+  interaction.replaceArtifacts({
+    accessibility: accessibility.value,
+    bindings: [],
+    focusOrder: [],
+    focusScopes: [],
+    hitRegions: [],
+    parents: [],
+    sceneRevision: "1",
+    sessionGeneration: "1",
+    targets: [],
+  }),
+  { ok: true, value: true },
+);
+const route = new host.NativeInteractionRouteBridge({
+  interaction,
+  sessionGeneration: "1",
+});
+const nativeFrameRevision = session.lastFrameRevision();
+assert.equal(nativeFrameRevision, "2");
+assert.deepEqual(
+  route.publish({
+    sessionGeneration: "1",
+    sceneRevision: "1",
+    targets: [],
+    commit: {
+      acknowledged: true,
+      transaction: nativeFrameRevision,
+      sessionGeneration: "1",
+      sceneRevision: "1",
+      rootEpoch: "0",
+      viewport: { columns: 100, rows: 30 },
+    },
+  }),
+  { ok: true, value: true },
+);
+assert.equal(session.feedInput(Uint8Array.from([27, 91, 65])), 1);
+const encodedInput = session.drainInputEvents(4);
+const inputBatch = host.decodeSemanticEventBatch(encodedInput);
+assert.equal(inputBatch.events.length, 1);
+assert.equal(inputBatch.events[0]?.kind, "key");
+await route.onInput(inputBatch);
+
+assert.equal(session.resize(101, 31).columns, 101);
+const encodedResize = session.drainInputEvents(4);
+const resizeBatch = host.decodeSemanticEventBatch(encodedResize);
+assert.equal(resizeBatch.events.length, 1);
+await route.onInput(resizeBatch);
+assert.deepEqual(resizeSeen, [[101, 31]]);
 
 const committedRevision = session.lastFrameRevision();
 orchestrator.dispose();

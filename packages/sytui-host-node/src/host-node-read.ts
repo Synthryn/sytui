@@ -6,6 +6,7 @@ import {
   type NodeHostTeardownTimer,
   type NodeTerminalHandle,
   type NodeTerminalHandleReadResult,
+  type NodeTerminalNativeInputIngress,
   type NodeTerminalHostState,
 } from "./host-node-contracts.ts";
 import type {
@@ -66,6 +67,7 @@ export class NodeHostReader {
   #pendingHandleRead: Promise<ObservedOperation<NodeTerminalHandleReadResult>> | null = null;
   #pendingInput: PendingInput[] = [];
   #parserDrainPending = false;
+  #nativeInputIngress: NodeTerminalNativeInputIngress | null = null;
 
   constructor(options: NodeHostReaderOptions) {
     this.#handle = options.handle;
@@ -79,6 +81,15 @@ export class NodeHostReader {
 
   get activeHandleRead(): Promise<ObservedOperation<NodeTerminalHandleReadResult>> | null {
     return this.#activeHandleRead;
+  }
+
+  get nativeInputIngress(): NodeTerminalNativeInputIngress | null {
+    return this.#nativeInputIngress;
+  }
+
+  attachNativeInputIngress(ingress: NodeTerminalNativeInputIngress | null): void {
+    this.#nativeInputIngress = ingress;
+    if (ingress !== null) this.clearPendingInput();
   }
 
   clearPendingInput(): void {
@@ -120,7 +131,8 @@ export class NodeHostReader {
         return undefined;
       });
     }
-    const deadlineAtMs = this.#session.pendingInputDeadlineAtMs;
+    const deadlineAtMs =
+      this.#nativeInputIngress === null ? this.#session.pendingInputDeadlineAtMs : null;
     let deadline: InputDeadline | null = null;
     if (deadlineAtMs !== null) {
       try {
@@ -199,30 +211,47 @@ export class NodeHostReader {
       return unavailableReceipt(toHostError("read terminal input", cause));
     }
     try {
-      if (result.outcome === "input") {
-        this.enqueueInput(result.input);
-        const events = this.drainPendingInput(timestamp);
-        if (events !== null) return events;
-        if (this.#session.pendingInputDeadlineAtMs !== null) return this.readFromHandle();
-        return eventsReceipt([]);
-      }
-      if (result.outcome === "resize") {
-        return Object.freeze({
-          outcome: "events",
-          events: this.#session.resize(result.columns, result.rows, timestamp),
-          error: null,
-        });
-      }
-      const receipt = Object.freeze({
-        outcome: "eof" as const,
-        events: this.#session.eof(timestamp),
-        error: null,
-      });
-      this.#eofReceipt = receipt;
-      return receipt;
+      return await this.handleReadResult(result, timestamp);
     } catch (cause: unknown) {
       return unavailableReceipt(toHostError("read terminal input", cause));
     }
+  }
+
+  private async handleReadResult(
+    result: NodeTerminalHandleReadResult,
+    timestamp: number,
+  ): Promise<NodeHostReadReceipt> {
+    if (result.outcome === "input") {
+      const nativeInputIngress = this.#nativeInputIngress;
+      if (nativeInputIngress !== null) {
+        await nativeInputIngress.feedInput(nativeInputBytes(result.input));
+        return eventsReceipt([]);
+      }
+      this.enqueueInput(result.input);
+      const events = this.drainPendingInput(timestamp);
+      if (events !== null) return events;
+      if (this.#session.pendingInputDeadlineAtMs !== null) return this.readFromHandle();
+      return eventsReceipt([]);
+    }
+    if (result.outcome === "resize") {
+      const nativeInputIngress = this.#nativeInputIngress;
+      if (nativeInputIngress !== null) {
+        await nativeInputIngress.resize(result.columns, result.rows);
+        return eventsReceipt([]);
+      }
+      return Object.freeze({
+        outcome: "events",
+        events: this.#session.resize(result.columns, result.rows, timestamp),
+        error: null,
+      });
+    }
+    const receipt = Object.freeze({
+      outcome: "eof" as const,
+      events: this.#session.eof(timestamp),
+      error: null,
+    });
+    this.#eofReceipt = receipt;
+    return receipt;
   }
 
   private enqueueInput(input: Uint8Array | string): void {
@@ -342,4 +371,8 @@ function hasFeedRemainder(feed: InputParserFeedResult): boolean {
 
 function eventsReceipt(events: readonly InputParserEvent[]): NodeHostReadReceipt {
   return Object.freeze({ outcome: "events" as const, events, error: null });
+}
+
+function nativeInputBytes(input: Uint8Array | string): Uint8Array {
+  return typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
 }

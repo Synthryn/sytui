@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   CapabilityLedger,
   InputInteractionHost,
+  type NodeTerminalNativeInputIngress,
   type InputInteractionArtifactSnapshot,
   type NativeSessionHandle,
 } from "@sytui/host-node";
@@ -39,8 +40,16 @@ const element: UIElement = Object.freeze({
   children: Object.freeze([]),
 });
 
+function requireNativeIngress(
+  ingress: NodeTerminalNativeInputIngress | null,
+): NodeTerminalNativeInputIngress {
+  if (ingress === null) throw new Error("native input ingress was not attached");
+  return ingress;
+}
+
 class FakeNativeSession implements NativeSessionHandle {
   readonly commits: Uint8Array[] = [];
+  readonly fedInput: Uint8Array[] = [];
   readonly resizes: Array<readonly [number, number]> = [];
   readonly output: Uint8Array[] = [];
   throwOnCommit = false;
@@ -87,7 +96,8 @@ class FakeNativeSession implements NativeSessionHandle {
     return this.#events.length;
   }
 
-  feedInput(_bytes: Uint8Array): number {
+  feedInput(bytes: Uint8Array): number {
+    this.fedInput.push(new Uint8Array(bytes));
     return 0;
   }
 
@@ -192,7 +202,7 @@ function nativeInteractionArtifacts(): InputInteractionArtifactSnapshot {
 
 function encodedNativeKey(): Uint8Array {
   const text = new TextEncoder().encode("Enter");
-  const bytes = new Uint8Array(10 + 1 + 8 + 1 + 24 + 1 + 8 + 4 + text.length + 1 + 2 + 1);
+  const bytes = new Uint8Array(10 + 1 + 8 + 1 + 1 + 8 + 4 + text.length + 1 + 2 + 1);
   const view = new DataView(bytes.buffer);
   bytes.set([0x53, 0x59, 0x54, 0x45]);
   view.setUint16(6, 1, true);
@@ -202,14 +212,8 @@ function encodedNativeKey(): Uint8Array {
   offset += 1;
   view.setBigUint64(offset, 1n, true);
   offset += 8;
-  bytes[offset] = 1;
+  bytes[offset] = 0;
   offset += 1;
-  view.setBigUint64(offset, 1n, true);
-  offset += 8;
-  view.setBigUint64(offset, 1n, true);
-  offset += 8;
-  view.setBigUint64(offset, 1n, true);
-  offset += 8;
   bytes[offset] = 1;
   offset += 1;
   view.setBigUint64(offset, 1n, true);
@@ -571,6 +575,34 @@ describe("native public facade bridge", () => {
     expect(commandsSeen).toEqual(["activate"]);
     await bridge.dispose();
     expect(session.isDisposed()).toBe(true);
+  });
+
+  it("attaches production host reads to native input admission", async () => {
+    const session = new FakeNativeSession();
+    let ingress: NodeTerminalNativeInputIngress | null = null;
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+      inputIngressHost: {
+        attachNativeInputIngress: (next: NodeTerminalNativeInputIngress): (() => void) => {
+          ingress = next;
+          return (): void => {
+            ingress = null;
+          };
+        },
+      },
+    });
+
+    await bridge.start();
+    const activeIngress = requireNativeIngress(ingress);
+    const bytes = Uint8Array.of(0x1b, 0x5b, 0x41);
+    await activeIngress.feedInput(bytes);
+    await activeIngress.resize(100, 30);
+    expect(session.fedInput).toEqual([bytes]);
+    expect(session.resizes).toContainEqual([100, 30]);
+    await bridge.dispose();
+    expect(ingress).toBe(null);
   });
 
   it("rejects idle and flush operations after a native commit failure", async () => {

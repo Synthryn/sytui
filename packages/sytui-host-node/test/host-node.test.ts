@@ -1347,6 +1347,41 @@ describe("SyTUI native-free Node host", () => {
     });
   });
 
+  it("passes physical input to native ingress without dispatching the TypeScript parser", async () => {
+    const harness = createHarness({
+      reads: [
+        { outcome: "input", input: Uint8Array.of(0x1b, 0x5b, 0x41) },
+        { outcome: "resize", columns: 100, rows: 30 },
+      ],
+    });
+    await harness.host.open();
+    const input: number[][] = [];
+    const resizes: Array<readonly [number, number]> = [];
+    const release = harness.host.attachNativeInputIngress({
+      feedInput: (bytes): void => {
+        input.push([...bytes]);
+      },
+      resize: (columns, rows): void => {
+        resizes.push([columns, rows]);
+      },
+    });
+
+    await expect(harness.host.read()).resolves.toEqual({
+      outcome: "events",
+      events: [],
+      error: null,
+    });
+    await expect(harness.host.read()).resolves.toEqual({
+      outcome: "events",
+      events: [],
+      error: null,
+    });
+    expect(input).toEqual([[0x1b, 0x5b, 0x41]]);
+    expect(resizes).toEqual([[100, 30]]);
+    release();
+    await harness.host.close();
+  });
+
   it.each([
     ["writing writer", { writerState: "writing" as const }],
     [

@@ -11,11 +11,14 @@ import {
   projectNativeEvidence,
   validateNativeEvidence,
   validateNativeTarget,
+  type NativeInputAdmission,
   type NativeIdentityIndex,
   type NativeInteractionEvidence,
 } from "./native-interaction-evidence.ts";
 
 export type {
+  NativeCommitEvidence,
+  NativeInputAdmission,
   NativeInteractionEvidence,
   NativeInteractionFocusCandidate,
   NativeInteractionHitRegion,
@@ -25,6 +28,7 @@ export type {
 const MAX_NATIVE_EVENTS = 4_096;
 const MAX_NATIVE_POINTER_ID = 0x7fffffff;
 const MAX_UINT64 = (1n << 64n) - 1n;
+const MAX_SUPPRESSED_RESIZE_SEQUENCES = 4_096;
 
 export type NativeInteractionDispatchValue = InputInteractionReceipt | null;
 
@@ -75,6 +79,91 @@ function targetError(
       "publish current native target evidence before routing the event",
     ),
   );
+}
+
+function staleError(
+  operation: string,
+  expected: string,
+  received: string,
+): InteractionResult<never> {
+  return failure(
+    routeError(
+      "interaction-target-invalid",
+      operation,
+      expected,
+      received,
+      "discard stale native evidence or input and wait for the next committed sequence",
+    ),
+  );
+}
+
+function parsePositiveUint64(value: string, label: string): bigint {
+  if (!/^[1-9][0-9]*$/u.test(value)) throw new TypeError(`${label} must be positive decimal`);
+  const parsed = BigInt(value);
+  if (parsed > MAX_UINT64) throw new RangeError(`${label} exceeds the unsigned 64-bit bound`);
+  return parsed;
+}
+
+function validateEventSequence(event: SemanticEvent, previous: bigint): InteractionResult<bigint> {
+  let sequence: bigint;
+  try {
+    sequence = event.sequence;
+    if (typeof sequence !== "bigint" || sequence <= 0n || sequence > MAX_UINT64)
+      throw new RangeError("event sequence is out of range");
+  } catch (cause: unknown) {
+    return staleError(
+      "interaction.native.route",
+      "a positive monotonic native event sequence",
+      cause instanceof Error ? cause.message : "malformed event sequence",
+    );
+  }
+  if (sequence <= previous)
+    return staleError(
+      "interaction.native.route",
+      `an event sequence after ${previous.toString(10)}`,
+      sequence.toString(10),
+    );
+  return success(sequence);
+}
+
+function validateInputAdmission(
+  admission: NativeInputAdmission,
+  evidence: NativeIdentityIndex,
+): InteractionResult<boolean> {
+  try {
+    const transaction = canonicalDecimal(admission.transaction, "input admission transaction");
+    const sceneRevision = canonicalDecimal(
+      admission.sceneRevision,
+      "input admission scene revision",
+    );
+    const rootEpoch = canonicalDecimal(admission.rootEpoch, "input admission root epoch");
+    if (
+      transaction !== evidence.commit.transaction ||
+      sceneRevision !== evidence.commit.sceneRevision ||
+      rootEpoch !== evidence.commit.rootEpoch
+    ) {
+      return staleError(
+        "interaction.native.route",
+        `input admitted for native commit ${evidence.commit.transaction}/${evidence.commit.sceneRevision}/${evidence.commit.rootEpoch}`,
+        `${transaction}/${sceneRevision}/${rootEpoch}`,
+      );
+    }
+    return success(true);
+  } catch (cause: unknown) {
+    return staleError(
+      "interaction.native.route",
+      "a canonical native input admission watermark",
+      cause instanceof Error ? cause.message : "malformed input admission watermark",
+    );
+  }
+}
+
+function canonicalDecimal(value: string, label: string): string {
+  if (!/^(0|[1-9][0-9]*)$/u.test(value)) throw new TypeError(`${label} must be decimal`);
+  const parsed = BigInt(value);
+  if (parsed < 0n || parsed > MAX_UINT64)
+    throw new RangeError(`${label} exceeds the unsigned 64-bit bound`);
+  return parsed.toString(10);
 }
 
 function validateLifecycleSession(
@@ -235,6 +324,11 @@ export class NativeInteractionRouteBridge {
   #routeGeneration: string;
   #evidence: NativeIdentityIndex | null = null;
   #closed = false;
+  #lastEventSequence = 0n;
+  #lastSceneRevision = -1n;
+  #lastRootEpoch = -1n;
+  #lastCommitTransaction = 0n;
+  readonly #suppressedResizeSequences = new Set<string>();
 
   constructor(options: NativeInteractionRouteBridgeOptions) {
     this.#interaction = options.interaction;
@@ -266,11 +360,21 @@ export class NativeInteractionRouteBridge {
     return this.#evidence?.sceneRevision ?? null;
   }
 
+  /** Suppress the semantic resize echo for a host-initiated control resize. */
+  suppressResizeSequence(sequence: string): void {
+    const parsed = parsePositiveUint64(sequence, "resize sequence");
+    if (this.#suppressedResizeSequences.size >= MAX_SUPPRESSED_RESIZE_SEQUENCES) {
+      throw new RangeError("native resize suppression queue is full");
+    }
+    this.#suppressedResizeSequences.add(parsed.toString(10));
+  }
+
   setRouteGeneration(routeGeneration: string): void {
     if (typeof routeGeneration !== "string" || routeGeneration.length === 0)
       throw new TypeError("routeGeneration must not be empty");
     this.#routeGeneration = routeGeneration;
     this.#evidence = null;
+    this.#suppressedResizeSequences.clear();
   }
 
   publish(evidence: NativeInteractionEvidence): InteractionResult<boolean> {
@@ -303,8 +407,40 @@ export class NativeInteractionRouteBridge {
       );
     }
     if (!checked.ok) return checked;
+    const commit = checked.value.commit;
+    if (commit === undefined) {
+      return targetError(
+        "interaction.native.publish",
+        "an acknowledged native commit",
+        "missing native commit acknowledgement",
+      );
+    }
+    const transaction = BigInt(commit.transaction);
+    const sceneRevision = BigInt(commit.sceneRevision);
+    const rootEpoch = BigInt(commit.rootEpoch);
+    if (transaction <= this.#lastCommitTransaction)
+      return staleError(
+        "interaction.native.publish",
+        `a commit transaction after ${this.#lastCommitTransaction.toString(10)}`,
+        commit.transaction,
+      );
+    if (sceneRevision < this.#lastSceneRevision)
+      return staleError(
+        "interaction.native.publish",
+        `a scene revision at least ${this.#lastSceneRevision.toString(10)}`,
+        sceneRevision.toString(10),
+      );
+    if (rootEpoch < this.#lastRootEpoch)
+      return staleError(
+        "interaction.native.publish",
+        `a root epoch at least ${this.#lastRootEpoch.toString(10)}`,
+        rootEpoch.toString(10),
+      );
     if (evidence.hitRegions === undefined && evidence.focusCandidates === undefined) {
       this.#evidence = checked.value;
+      this.#lastCommitTransaction = transaction;
+      this.#lastSceneRevision = sceneRevision;
+      this.#lastRootEpoch = rootEpoch;
       return success(true);
     }
     let projected: NonNullable<InputInteractionHost["artifacts"]>;
@@ -329,6 +465,9 @@ export class NativeInteractionRouteBridge {
     const replaced = this.#interaction.replaceArtifacts(projected);
     if (!replaced.ok) return replaced;
     this.#evidence = checked.value;
+    this.#lastCommitTransaction = transaction;
+    this.#lastSceneRevision = sceneRevision;
+    this.#lastRootEpoch = rootEpoch;
     return success(true);
   }
 
@@ -339,11 +478,13 @@ export class NativeInteractionRouteBridge {
   close(): void {
     this.#closed = true;
     this.#evidence = null;
+    this.#suppressedResizeSequences.clear();
   }
 
   dispatch(event: SemanticEvent): InteractionResult<NativeInteractionDispatchValue> {
     const route = this.prepareRoute(event);
     if (!route.ok) return route;
+    if (route.value.suppressed) return success(null);
     try {
       if (event.kind === "focus" && event.focused && route.value.target !== null) {
         const focused = this.#interaction.focusNode(route.value.target.node);
@@ -379,24 +520,45 @@ export class NativeInteractionRouteBridge {
 
   async dispatchBatchAsync(
     batch: SemanticEventBatch,
+    admissions: readonly NativeInputAdmission[] = [],
   ): Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]> {
-    if (batch.events.length > this.#maxEvents) return this.dispatchBatch(batch);
+    if (batch.events.length > this.#maxEvents) return Promise.resolve(this.dispatchBatch(batch));
+    if (admissions.length !== 0 && admissions.length !== batch.events.length) {
+      const rejected = failure<NativeInteractionDispatchValue>(
+        routeError(
+          "interaction-target-invalid",
+          "interaction.native.route.batch",
+          "one input admission watermark per native event",
+          `${admissions.length} for ${batch.events.length}`,
+          "discard the incomplete native input batch and wait for a fresh admission",
+        ),
+      );
+      return Promise.resolve(Object.freeze(batch.events.map(() => rejected)));
+    }
     const results: InteractionResult<NativeInteractionDispatchValue>[] = [];
-    for (const event of batch.events) results.push(await this.#dispatchAsync(event));
+    for (const [index, event] of batch.events.entries())
+      results.push(await this.#dispatchAsync(event, admissions[index]));
     return Object.freeze(results);
   }
 
-  readonly onInput = async (batch: SemanticEventBatch): Promise<void> => {
-    const results = await this.dispatchBatchAsync(batch);
+  readonly onInput = async (
+    batch: SemanticEventBatch,
+    admissions?: readonly NativeInputAdmission[],
+  ): Promise<void> => {
+    const results = await this.dispatchBatchAsync(batch, admissions);
     const failureResult = results.find((result) => !result.ok);
     if (failureResult !== undefined && !failureResult.ok)
       throw new Error(failureResult.error.remedy);
   };
 
-  private prepareRoute(event: SemanticEvent): InteractionResult<{
+  private prepareRoute(
+    event: SemanticEvent,
+    admission?: NativeInputAdmission,
+  ): InteractionResult<{
     readonly artifacts: NonNullable<InputInteractionHost["artifacts"]>;
     readonly evidence: NativeIdentityIndex;
     readonly target: SemanticEventTarget | null;
+    readonly suppressed: boolean;
   }> {
     if (this.#closed)
       return targetError("interaction.native.route", "an open bridge", "bridge is closed");
@@ -414,9 +576,19 @@ export class NativeInteractionRouteBridge {
         `scene revision ${evidence.sceneRevision}`,
         artifacts.sceneRevision,
       );
+    const sequence = validateEventSequence(event, this.#lastEventSequence);
+    if (!sequence.ok) return sequence;
+    this.#lastEventSequence = sequence.value;
+    if (admission !== undefined) {
+      const admitted = validateInputAdmission(admission, evidence);
+      if (!admitted.ok) return admitted;
+    }
     const identity = validateEventIdentity(event, this.#sessionGeneration, artifacts, evidence);
     if (!identity.ok) return identity;
-    return success({ artifacts, evidence, target: identity.value });
+    const suppressed =
+      event.kind === "resize" &&
+      this.#suppressedResizeSequences.delete(event.sequence.toString(10));
+    return success({ artifacts, evidence, target: identity.value, suppressed });
   }
 
   private routeFailure(cause: unknown): InteractionResult<NativeInteractionDispatchValue> {
@@ -433,9 +605,11 @@ export class NativeInteractionRouteBridge {
 
   async #dispatchAsync(
     event: SemanticEvent,
+    admission?: NativeInputAdmission,
   ): Promise<InteractionResult<NativeInteractionDispatchValue>> {
-    const route = this.prepareRoute(event);
+    const route = this.prepareRoute(event, admission);
     if (!route.ok) return route;
+    if (route.value.suppressed) return success(null);
     try {
       if (event.kind === "focus" && event.focused && route.value.target !== null) {
         const focused = this.#interaction.focusNode(route.value.target.node);
