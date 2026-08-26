@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   createNativeOrchestrator,
+  type NativeOrchestratorReconcileReason,
   NativeCallbackRegistry,
   type NativeOrchestratorSourceCommit,
   type NativeOrchestratorSource,
@@ -52,9 +53,7 @@ class FakeSource implements NativeOrchestratorSource {
   #listener: ((commit: NativeOrchestratorSourceCommit) => void) | null = null;
   disposed = false;
 
-  subscribe(
-    listener: (commit: NativeOrchestratorSourceCommit) => void,
-  ): () => void {
+  subscribe(listener: (commit: NativeOrchestratorSourceCommit) => void): () => void {
     this.#listener = listener;
     return () => {
       this.#listener = null;
@@ -178,7 +177,9 @@ describe("native orchestrator", () => {
     const fixture = fakeSession();
     const reasons: string[] = [];
     const scheduled: Array<() => void> = [];
-    const registry = new NativeCallbackRegistry({ scheduleMacrotask: (task) => scheduled.push(task) });
+    const registry = new NativeCallbackRegistry({
+      scheduleMacrotask: (task) => scheduled.push(task),
+    });
     const registration = registry.register(target, () => source.emit(3n));
     const orchestrator = createNativeOrchestrator({
       source,
@@ -240,7 +241,12 @@ describe("native orchestrator", () => {
     const source = new FakeSource();
     const fixture = fakeSession();
     const errors: unknown[] = [];
-    let attempts = 0;
+    const reconcile = vi.fn<(reason: NativeOrchestratorReconcileReason) => Uint8Array>(
+      (_reason) => new Uint8Array([2]),
+    );
+    reconcile.mockImplementationOnce(() => {
+      throw new Error("render failed");
+    });
     const orchestrator = createNativeOrchestrator({
       source,
       session: fixture.session,
@@ -248,11 +254,7 @@ describe("native orchestrator", () => {
         errors.push(error);
       },
       reconciler: {
-        reconcile: () => {
-          attempts += 1;
-          if (attempts === 1) throw new Error("render failed");
-          return new Uint8Array([2]);
-        },
+        reconcile,
         dispose: () => undefined,
       },
     });

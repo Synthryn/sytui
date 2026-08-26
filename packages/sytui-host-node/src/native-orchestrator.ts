@@ -21,7 +21,9 @@ export interface NativeOrchestratorSource {
 
 /** Structural reconciliation boundary; JSX is deliberately not a dependency. */
 export interface NativeOrchestratorReconciler {
-  reconcile(reason: NativeOrchestratorReconcileReason): Uint8Array | null | Promise<Uint8Array | null>;
+  reconcile(
+    reason: NativeOrchestratorReconcileReason,
+  ): Uint8Array | null | Promise<Uint8Array | null>;
   dispose(): void;
 }
 
@@ -214,7 +216,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#resolveIdle = null;
     this.#idle = null;
     if (failures.length === 1) throw failures[0];
-    if (failures.length > 1) throw new AggregateError(failures, "native orchestrator disposal failed");
+    if (failures.length > 1)
+      throw new AggregateError(failures, "native orchestrator disposal failed");
   }
 
   #request(reason: NativeOrchestratorReconcileReason): void {
