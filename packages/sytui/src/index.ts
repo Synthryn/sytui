@@ -534,7 +534,7 @@ function createPublicNativeBridge<State>(
   styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined,
 ): NativeFacadeBridge<State> {
   assembled.host.enableNativeOutputAuthority();
-  return createNativeFacadeBridge({
+  const nativeBridge = createNativeFacadeBridge({
     source,
     viewport: dimensions,
     rootProvider: trackedRoot.rootProvider,
@@ -548,6 +548,7 @@ function createPublicNativeBridge<State>(
     ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
     onOutput: (bytes): Promise<NodeHostWriteReceipt> => assembled.host.writeNativeOutput(bytes),
   });
+  return (assembled.app.setBeforeHostClose(() => nativeBridge.dispose()), nativeBridge);
 }
 
 interface PublicNodeAssemblyRequest<State> {
