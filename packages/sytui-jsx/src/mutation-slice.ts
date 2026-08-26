@@ -5,24 +5,9 @@ export const SLICE_MAX_BATCH_BYTES = 1_048_576;
 export const SLICE_MAX_RECORDS = 4_096;
 export const SLICE_MAX_TEXT_BYTES = 65_536;
 export const SLICE_MAX_BYTES = SLICE_MAX_TEXT_BYTES;
-export const SLICE_MUTATION_TAGS = Object.freeze({
-  createRoot: 1,
-  createView: 2,
-  createText: 3,
-  setText: 4,
-  append: 5,
-  callbackToken: 6,
-  commit: 7,
-  remove: 8,
-  delete: 9,
-  insertBefore: 10,
-  setProperty: 11,
-  removeProperty: 12,
-  setStyle: 13,
-  removeStyle: 14,
-  insertText: 15,
-  deleteText: 16,
-} as const);
+export const SLICE_MUTATION_TAGS = Object.freeze([
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+] as const);
 
 const MAX_U64 = (1n << 64n) - 1n;
 const U64_BYTES = 8;
@@ -442,13 +427,13 @@ function encodeOperation(operation: SliceMutation): Uint8Array {
   switch (operation.kind) {
     case "create-root": {
       const bytes = new Uint8Array(1 + HANDLE_BYTES);
-      bytes[0] = SLICE_MUTATION_TAGS.createRoot;
+      bytes[0] = 1;
       writeHandle(bytes, 1, operation.handle);
       return bytes;
     }
     case "create-view": {
       const bytes = new Uint8Array(1 + HANDLE_BYTES * 2);
-      bytes[0] = SLICE_MUTATION_TAGS.createView;
+      bytes[0] = 2;
       writeHandle(bytes, 1, operation.handle);
       writeHandle(bytes, 1 + HANDLE_BYTES, operation.parent);
       return bytes;
@@ -456,7 +441,7 @@ function encodeOperation(operation: SliceMutation): Uint8Array {
     case "create-text": {
       const text = encodeText(operation.text);
       const bytes = new Uint8Array(1 + HANDLE_BYTES * 2 + 4 + text.byteLength);
-      bytes[0] = SLICE_MUTATION_TAGS.createText;
+      bytes[0] = 3;
       writeHandle(bytes, 1, operation.handle);
       writeHandle(bytes, 1 + HANDLE_BYTES, operation.parent);
       new DataView(bytes.buffer).setUint32(1 + HANDLE_BYTES * 2, text.byteLength, true);
@@ -466,7 +451,7 @@ function encodeOperation(operation: SliceMutation): Uint8Array {
     case "set-text": {
       const text = encodeText(operation.text);
       const bytes = new Uint8Array(1 + HANDLE_BYTES + 4 + text.byteLength);
-      bytes[0] = SLICE_MUTATION_TAGS.setText;
+      bytes[0] = 4;
       writeHandle(bytes, 1, operation.handle);
       new DataView(bytes.buffer).setUint32(1 + HANDLE_BYTES, text.byteLength, true);
       bytes.set(text, 1 + HANDLE_BYTES + 4);
@@ -474,14 +459,14 @@ function encodeOperation(operation: SliceMutation): Uint8Array {
     }
     case "append": {
       const bytes = new Uint8Array(1 + HANDLE_BYTES * 2);
-      bytes[0] = SLICE_MUTATION_TAGS.append;
+      bytes[0] = 5;
       writeHandle(bytes, 1, operation.parent);
       writeHandle(bytes, 1 + HANDLE_BYTES, operation.child);
       return bytes;
     }
     case "callback-token": {
       const bytes = new Uint8Array(1 + HANDLE_BYTES + U64_BYTES);
-      bytes[0] = SLICE_MUTATION_TAGS.callbackToken;
+      bytes[0] = 6;
       writeHandle(bytes, 1, operation.handle);
       writeU64(bytes, 1 + HANDLE_BYTES, operation.token);
       return bytes;
@@ -500,7 +485,7 @@ function encodeOperation(operation: SliceMutation): Uint8Array {
       return encodeTextOperation(operation);
     case "commit": {
       const bytes = new Uint8Array(1 + U64_BYTES);
-      bytes[0] = SLICE_MUTATION_TAGS.commit;
+      bytes[0] = 7;
       writeU64(bytes, 1, operation.transaction);
       return bytes;
     }
@@ -514,12 +499,7 @@ function encodeRelationshipOperation(
 ): Uint8Array {
   const handleCount = operation.kind === "insert-before" ? 3 : operation.kind === "remove" ? 2 : 1;
   const bytes = new Uint8Array(1 + HANDLE_BYTES * handleCount);
-  bytes[0] =
-    operation.kind === "remove"
-      ? SLICE_MUTATION_TAGS.remove
-      : operation.kind === "delete"
-        ? SLICE_MUTATION_TAGS.delete
-        : SLICE_MUTATION_TAGS.insertBefore;
+  bytes[0] = operation.kind === "remove" ? 8 : operation.kind === "delete" ? 9 : 10;
   writeHandle(bytes, 1, operation.kind === "delete" ? operation.handle : operation.parent);
   if (operation.kind !== "delete") writeHandle(bytes, 1 + HANDLE_BYTES, operation.child);
   if (operation.kind === "insert-before") {
@@ -539,12 +519,12 @@ function encodePropertyOperation(
   const bytes = new Uint8Array(1 + HANDLE_BYTES + 4 + name.byteLength + value.byteLength);
   const tag =
     operation.kind === "set-property"
-      ? SLICE_MUTATION_TAGS.setProperty
+      ? 11
       : operation.kind === "remove-property"
-        ? SLICE_MUTATION_TAGS.removeProperty
+        ? 12
         : operation.kind === "set-style"
-          ? SLICE_MUTATION_TAGS.setStyle
-          : SLICE_MUTATION_TAGS.removeStyle;
+          ? 13
+          : 14;
   bytes[0] = tag;
   writeHandle(bytes, 1, operation.handle);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -559,7 +539,7 @@ function encodeTextOperation(
 ): Uint8Array {
   if (operation.kind === "delete-text") {
     const bytes = new Uint8Array(1 + HANDLE_BYTES + 8);
-    bytes[0] = SLICE_MUTATION_TAGS.deleteText;
+    bytes[0] = 16;
     writeHandle(bytes, 1, operation.handle);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     view.setUint32(1 + HANDLE_BYTES, operation.offset, true);
@@ -568,7 +548,7 @@ function encodeTextOperation(
   }
   const text = encodeText(operation.text);
   const bytes = new Uint8Array(1 + HANDLE_BYTES + 8 + text.byteLength);
-  bytes[0] = SLICE_MUTATION_TAGS.insertText;
+  bytes[0] = 15;
   writeHandle(bytes, 1, operation.handle);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   view.setUint32(1 + HANDLE_BYTES, operation.offset, true);
@@ -626,12 +606,12 @@ function decodeOperation(
   const tag = readU8(view, offset);
   const payloadOffset = offset + 1;
   switch (tag) {
-    case SLICE_MUTATION_TAGS.createRoot:
+    case 1:
       return {
         operation: { kind: "create-root", handle: readHandle(view, payloadOffset) },
         offset: payloadOffset + HANDLE_BYTES,
       };
-    case SLICE_MUTATION_TAGS.createView:
+    case 2:
       return {
         operation: {
           kind: "create-view",
@@ -640,7 +620,7 @@ function decodeOperation(
         },
         offset: payloadOffset + HANDLE_BYTES * 2,
       };
-    case SLICE_MUTATION_TAGS.createText: {
+    case 3: {
       const handle = readHandle(view, payloadOffset);
       const parent = readHandle(view, payloadOffset + HANDLE_BYTES);
       const textOffset = payloadOffset + HANDLE_BYTES * 2;
@@ -650,12 +630,12 @@ function decodeOperation(
         offset: text.offset,
       };
     }
-    case SLICE_MUTATION_TAGS.setText: {
+    case 4: {
       const handle = readHandle(view, payloadOffset);
       const text = readText(view, payloadOffset + HANDLE_BYTES);
       return { operation: { kind: "set-text", handle, text: text.value }, offset: text.offset };
     }
-    case SLICE_MUTATION_TAGS.append:
+    case 5:
       return {
         operation: {
           kind: "append",
@@ -664,7 +644,7 @@ function decodeOperation(
         },
         offset: payloadOffset + HANDLE_BYTES * 2,
       };
-    case SLICE_MUTATION_TAGS.callbackToken:
+    case 6:
       return {
         operation: {
           kind: "callback-token",
@@ -673,15 +653,13 @@ function decodeOperation(
         },
         offset: payloadOffset + HANDLE_BYTES + U64_BYTES,
       };
-    case SLICE_MUTATION_TAGS.commit:
+    case 7:
       return {
         operation: { kind: "commit", transaction: readU64(view, payloadOffset) },
         offset: payloadOffset + U64_BYTES,
       };
     default:
-      if (tag >= SLICE_MUTATION_TAGS.remove && tag <= SLICE_MUTATION_TAGS.deleteText) {
-        return decodeExtendedOperation(view, payloadOffset, tag);
-      }
+      if (tag >= 8 && tag <= 16) return decodeExtendedOperation(view, payloadOffset, tag);
       throw new SliceMutationError("invalid-operation", `mutation operation tag ${tag} is unknown`);
   }
 }
@@ -691,7 +669,7 @@ function decodeExtendedOperation(
   payloadOffset: number,
   tag: number,
 ): { readonly operation: SliceMutation; readonly offset: number } {
-  if (tag === SLICE_MUTATION_TAGS.remove) {
+  if (tag === 8) {
     return {
       operation: {
         kind: "remove",
@@ -701,13 +679,13 @@ function decodeExtendedOperation(
       offset: payloadOffset + HANDLE_BYTES * 2,
     };
   }
-  if (tag === SLICE_MUTATION_TAGS.delete) {
+  if (tag === 9) {
     return {
       operation: { kind: "delete", handle: readHandle(view, payloadOffset) },
       offset: payloadOffset + HANDLE_BYTES,
     };
   }
-  if (tag === SLICE_MUTATION_TAGS.insertBefore) {
+  if (tag === 10) {
     return {
       operation: {
         kind: "insert-before",
@@ -718,13 +696,13 @@ function decodeExtendedOperation(
       offset: payloadOffset + HANDLE_BYTES * 3,
     };
   }
-  if (tag === SLICE_MUTATION_TAGS.setProperty || tag === SLICE_MUTATION_TAGS.setStyle) {
+  if (tag === 11 || tag === 13) {
     const handle = readHandle(view, payloadOffset);
     const name = readText(view, payloadOffset + HANDLE_BYTES);
     const value = readPropertyValue(view, name.offset);
     return {
       operation: {
-        kind: tag === SLICE_MUTATION_TAGS.setProperty ? "set-property" : "set-style",
+        kind: tag === 11 ? "set-property" : "set-style",
         handle,
         name: name.value,
         value: value.value,
@@ -732,19 +710,19 @@ function decodeExtendedOperation(
       offset: value.offset,
     };
   }
-  if (tag === SLICE_MUTATION_TAGS.removeProperty || tag === SLICE_MUTATION_TAGS.removeStyle) {
+  if (tag === 12 || tag === 14) {
     const handle = readHandle(view, payloadOffset);
     const name = readText(view, payloadOffset + HANDLE_BYTES);
     return {
       operation: {
-        kind: tag === SLICE_MUTATION_TAGS.removeProperty ? "remove-property" : "remove-style",
+        kind: tag === 12 ? "remove-property" : "remove-style",
         handle,
         name: name.value,
       },
       offset: name.offset,
     };
   }
-  if (tag === SLICE_MUTATION_TAGS.insertText) {
+  if (tag === 15) {
     const handle = readHandle(view, payloadOffset);
     const operationOffset = readU32(view, payloadOffset + HANDLE_BYTES);
     const text = readText(view, payloadOffset + HANDLE_BYTES + 4);

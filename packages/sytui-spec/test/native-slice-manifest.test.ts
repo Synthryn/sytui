@@ -119,7 +119,24 @@ describe("native slice manifest", () => {
         .map((byte) => byte.toString(16).padStart(2, "0"))
         .join(""),
     );
-    expect(manifest.mutationTags).toEqual(SLICE_MUTATION_TAGS);
+    expect(manifest.mutationTags).toEqual({
+      createRoot: SLICE_MUTATION_TAGS[0],
+      createView: SLICE_MUTATION_TAGS[1],
+      createText: SLICE_MUTATION_TAGS[2],
+      setText: SLICE_MUTATION_TAGS[3],
+      append: SLICE_MUTATION_TAGS[4],
+      callbackToken: SLICE_MUTATION_TAGS[5],
+      commit: SLICE_MUTATION_TAGS[6],
+      remove: SLICE_MUTATION_TAGS[7],
+      delete: SLICE_MUTATION_TAGS[8],
+      insertBefore: SLICE_MUTATION_TAGS[9],
+      setProperty: SLICE_MUTATION_TAGS[10],
+      removeProperty: SLICE_MUTATION_TAGS[11],
+      setStyle: SLICE_MUTATION_TAGS[12],
+      removeStyle: SLICE_MUTATION_TAGS[13],
+      insertText: SLICE_MUTATION_TAGS[14],
+      deleteText: SLICE_MUTATION_TAGS[15],
+    });
     expect(manifest.eventTags).toEqual({
       key: EVENT_TAG_KEY,
       pointer: EVENT_TAG_POINTER,
