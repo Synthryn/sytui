@@ -133,7 +133,7 @@ impl NodeSnapshot {
 }
 
 /// Opaque retained engine state.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Engine {
     state: EngineState,
 }

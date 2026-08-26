@@ -29,6 +29,23 @@ enum WakeHandlerInner {
 
 type WakeHandler = Arc<WakeHandlerInner>;
 
+#[cfg(test)]
+struct WakeDispatchHook {
+    armed: AtomicBool,
+    entered: Arc<std::sync::Barrier>,
+    release: Arc<std::sync::Barrier>,
+}
+
+#[cfg(test)]
+impl WakeDispatchHook {
+    fn wait_if_armed(&self) {
+        if self.armed.swap(false, Ordering::AcqRel) {
+            self.entered.wait();
+            self.release.wait();
+        }
+    }
+}
+
 /// Result returned by binding-internal operations before Node-API conversion.
 pub type BindingResult<T> = Result<T, BindingError>;
 
@@ -169,6 +186,8 @@ pub struct NativeSession {
     wake_handler: Arc<Mutex<Option<WakeHandler>>>,
     wake_dispatch: Arc<Mutex<()>>,
     wake_cleanup_complete: Arc<AtomicBool>,
+    #[cfg(test)]
+    wake_dispatch_hook: Option<Arc<WakeDispatchHook>>,
 }
 
 impl NativeSession {
@@ -183,18 +202,26 @@ impl NativeSession {
             wake_handler: Arc::new(Mutex::new(None)),
             wake_dispatch: Arc::new(Mutex::new(())),
             wake_cleanup_complete: Arc::new(AtomicBool::new(false)),
+            #[cfg(test)]
+            wake_dispatch_hook: None,
         }
     }
 
-    fn dispatch_wake(&self) -> BindingResult<()> {
-        let _dispatch = self
-            .wake_dispatch
-            .lock()
-            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
-        self.dispatch_wake_locked()
+    #[cfg(test)]
+    fn with_event_limit_and_wake_hook(
+        event_limit: usize,
+        wake_dispatch_hook: Arc<WakeDispatchHook>,
+    ) -> Self {
+        let mut session = Self::with_event_limit(event_limit);
+        session.wake_dispatch_hook = Some(wake_dispatch_hook);
+        session
     }
 
     fn dispatch_wake_locked(&self) -> BindingResult<()> {
+        #[cfg(test)]
+        if let Some(wake_dispatch_hook) = self.wake_dispatch_hook.as_ref() {
+            wake_dispatch_hook.wait_if_armed();
+        }
         let wake_handler = {
             let handler = self
                 .wake_handler
@@ -217,18 +244,16 @@ impl NativeSession {
     }
 
     fn dispose_handle(&self) -> BindingResult<()> {
-        {
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-            if state.disposed {
-                if self.wake_cleanup_complete.load(Ordering::Acquire) {
-                    return Err(BindingError::invalid_state("native session is already disposed"));
-                }
-            } else {
-                state.dispose()?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            if self.wake_cleanup_complete.load(Ordering::Acquire) {
+                return Err(BindingError::invalid_state("native session is already disposed"));
             }
+        } else {
+            state.dispose()?;
         }
         let _dispatch = self
             .wake_dispatch
@@ -258,7 +283,7 @@ impl NativeSession {
             .state
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        Ok(state.disposed)
+        Ok(state.disposed && self.wake_cleanup_complete.load(Ordering::Acquire))
     }
 
     fn commit_handle(&self, bytes: &[u8]) -> BindingResult<CommitAck> {
@@ -287,13 +312,15 @@ impl NativeSession {
             }
             let was_empty = state.pending.is_empty();
             state.pending.push_back(batch);
+            if was_empty {
+                self.wake_count.fetch_add(1, Ordering::AcqRel);
+                let _dispatch = self.wake_dispatch.lock().map_err(|_| {
+                    BindingError::internal("native session wake dispatch lock is poisoned")
+                })?;
+                self.dispatch_wake_locked()?;
+            }
             (state.pending.len(), was_empty)
         };
-
-        if should_wake {
-            self.wake_count.fetch_add(1, Ordering::AcqRel);
-            self.dispatch_wake()?;
-        }
 
         Ok(CommitAck {
             accepted: true,
@@ -314,6 +341,35 @@ impl NativeSession {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         let count = maximum.min(state.pending.len());
+
+        if maximum > 1 {
+            let selected = state.pending.iter().take(count).cloned().collect::<Vec<_>>();
+            let mut candidate = state.engine.clone();
+            let mut events = Vec::with_capacity(count);
+            for batch in &selected {
+                let transaction = batch
+                    .operations()
+                    .iter()
+                    .find_map(|operation| match operation {
+                        Mutation::Commit { transaction } => Some(transaction.get()),
+                        _ => None,
+                    })
+                    .ok_or_else(|| {
+                        BindingError::internal("admitted mutation batch has no commit")
+                    })?;
+                candidate.apply_batch(batch).map_err(|error| {
+                    BindingError::invalid_input(format!(
+                        "mutation batch rejected during execution: {error}"
+                    ))
+                })?;
+                let node_count = candidate.node_count();
+                events.push(NativeEvent::from(SemanticEvent { transaction, node_count }));
+            }
+            state.engine = candidate;
+            state.pending.drain(..count);
+            return Ok(events);
+        }
+
         let mut events = Vec::with_capacity(count);
         for _ in 0..count {
             let batch = state
@@ -385,7 +441,6 @@ impl NativeSession {
         *handler = wake_handler;
         let should_rearm = !state.pending.is_empty() && handler.is_some();
         drop(handler);
-        drop(state);
         if should_rearm {
             self.dispatch_wake_locked()?;
         }
@@ -539,7 +594,7 @@ mod tests {
         panic::{AssertUnwindSafe, catch_unwind},
         sync::{
             Arc, Barrier,
-            atomic::{AtomicU64, Ordering},
+            atomic::{AtomicBool, AtomicU64, Ordering},
         },
     };
 
@@ -633,6 +688,22 @@ mod tests {
             CURRENT_PROTOCOL_REVISION,
             vec![
                 Mutation::CreateView { handle: handle(2), parent: handle(1) },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("valid protocol batch")
+        .encode()
+        .expect("encoded batch")
+    }
+
+    fn invalid_after_root_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateView { handle: handle(2), parent: handle(99) },
+                Mutation::Append { parent: handle(1), child: handle(2) },
                 Mutation::Commit {
                     transaction: TransactionId::new(transaction).expect("transaction"),
                 },
@@ -878,6 +949,30 @@ mod tests {
     }
 
     #[test]
+    fn multi_event_drain_is_atomic_when_later_execution_fails() {
+        let session = NativeSession::with_event_limit(2);
+
+        session.commit_handle(&root_batch(1)).expect("valid batch admitted");
+        session.commit_handle(&invalid_after_root_batch(2)).expect("invalid engine batch admitted");
+
+        let error = session
+            .drain_events_handle(2)
+            .expect_err("later execution failure rejects the whole multi-event drain");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+        assert_eq!(session.pending_events_handle().expect("both batches remain queued"), 2);
+        assert_eq!(session.state.lock().expect("state lock").engine.node_count(), 0);
+
+        let events = session.drain_events_handle(1).expect("first batch remains available");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].transaction, "1");
+        assert_eq!(events[0].node_count, 1);
+        assert_eq!(
+            session.drain_events_handle(1).expect_err("invalid batch still fails").kind(),
+            BindingErrorKind::InvalidInput
+        );
+    }
+
+    #[test]
     fn bounded_queue_rejects_before_engine_mutation() {
         let session = NativeSession::with_event_limit(1);
 
@@ -954,7 +1049,7 @@ mod tests {
             .dispose_handle()
             .expect_err("referenced wake handler defers disposal completion");
         assert_eq!(error.kind(), BindingErrorKind::Internal);
-        assert!(session.is_disposed_handle().expect("state is disposed"));
+        assert!(!session.is_disposed_handle().expect("cleanup is not complete"));
 
         drop(retained);
         session.dispose_handle().expect("disposal retries after the handler reference is released");
@@ -962,6 +1057,95 @@ mod tests {
         assert_eq!(
             session.dispose_handle().expect_err("completed disposal is one-shot"),
             BindingError::invalid_state("native session is already disposed")
+        );
+    }
+
+    fn blocked_dispatch_hook() -> Arc<super::WakeDispatchHook> {
+        Arc::new(super::WakeDispatchHook {
+            armed: AtomicBool::new(true),
+            entered: Arc::new(Barrier::new(2)),
+            release: Arc::new(Barrier::new(2)),
+        })
+    }
+
+    #[test]
+    fn commit_admission_serializes_with_wake_handler_replacement() {
+        let hook = blocked_dispatch_hook();
+        let session = Arc::new(NativeSession::with_event_limit_and_wake_hook(2, Arc::clone(&hook)));
+        let old_wake_count = Arc::new(AtomicU64::new(0));
+        session
+            .replace_test_wake_handler(Arc::clone(&old_wake_count))
+            .expect("initial wake handler installs");
+        drop(old_wake_count);
+
+        let commit_session = Arc::clone(&session);
+        let commit = std::thread::spawn(move || commit_session.commit_handle(&batch(1)));
+        hook.entered.wait();
+
+        let replacement_started = Arc::new(Barrier::new(2));
+        let replacement_session = Arc::clone(&session);
+        let replacement_wake_count = Arc::new(AtomicU64::new(0));
+        let replacement_wake_count_for_thread = Arc::clone(&replacement_wake_count);
+        let replacement_started_for_thread = Arc::clone(&replacement_started);
+        let replacement = std::thread::spawn(move || {
+            replacement_started_for_thread.wait();
+            replacement_session.replace_test_wake_handler(replacement_wake_count_for_thread)
+        });
+        replacement_started.wait();
+
+        hook.release.wait();
+        let acknowledgement =
+            commit.join().expect("commit thread does not panic").expect("commit succeeds");
+        assert!(acknowledgement.accepted);
+        assert!(acknowledgement.woke);
+        replacement
+            .join()
+            .expect("replacement thread does not panic")
+            .expect("replacement succeeds after admission");
+        assert_eq!(session.pending_events_handle().expect("pending event"), 1);
+        assert_eq!(session.wake_count_handle(), 1);
+        assert_eq!(replacement_wake_count.load(Ordering::Acquire), 1);
+
+        drop(replacement_wake_count);
+        session.dispose_handle().expect("cleanup succeeds");
+        assert!(session.is_disposed_handle().expect("cleanup completed"));
+        assert_eq!(session.wake_count_handle(), 0);
+    }
+
+    #[test]
+    fn commit_admission_serializes_with_disposal_cleanup() {
+        let hook = blocked_dispatch_hook();
+        let session = Arc::new(NativeSession::with_event_limit_and_wake_hook(2, Arc::clone(&hook)));
+        let wake_count = Arc::new(AtomicU64::new(0));
+        session.replace_test_wake_handler(wake_count).expect("wake handler installs");
+
+        let commit_session = Arc::clone(&session);
+        let commit = std::thread::spawn(move || commit_session.commit_handle(&batch(1)));
+        hook.entered.wait();
+
+        let dispose_started = Arc::new(Barrier::new(2));
+        let dispose_session = Arc::clone(&session);
+        let dispose_started_for_thread = Arc::clone(&dispose_started);
+        let dispose = std::thread::spawn(move || {
+            dispose_started_for_thread.wait();
+            dispose_session.dispose_handle()
+        });
+        dispose_started.wait();
+
+        hook.release.wait();
+        let acknowledgement =
+            commit.join().expect("commit thread does not panic").expect("commit succeeds");
+        assert!(acknowledgement.accepted);
+        assert!(acknowledgement.woke);
+        dispose
+            .join()
+            .expect("dispose thread does not panic")
+            .expect("dispose succeeds after admission");
+        assert!(session.is_disposed_handle().expect("cleanup completed"));
+        assert_eq!(session.wake_count_handle(), 0);
+        assert_eq!(
+            session.pending_events_handle().expect_err("disposed queue is inaccessible").kind(),
+            BindingErrorKind::InvalidState
         );
     }
 
