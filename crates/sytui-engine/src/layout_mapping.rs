@@ -102,6 +102,14 @@ impl LayoutMapper {
         state: &EngineState,
         measurements: &BTreeMap<NodeId, LayoutSize>,
     ) -> Result<LayoutNode, LayoutMappingError> {
+        self.map_state_with_count(state, measurements).map(|(root, _)| root)
+    }
+
+    pub(crate) fn map_state_with_count(
+        self,
+        state: &EngineState,
+        measurements: &BTreeMap<NodeId, LayoutSize>,
+    ) -> Result<(LayoutNode, usize), LayoutMappingError> {
         self.limits.validate().map_err(|error| {
             LayoutMappingError::invalid(format!("invalid layout limits: {error}"))
         })?;
@@ -126,7 +134,8 @@ impl LayoutMapper {
                 &mut node_count,
             )?);
         }
-        Ok(root)
+        let mapped_nodes = node_count.saturating_add(1);
+        Ok((root, mapped_nodes))
     }
 
     fn map_node(

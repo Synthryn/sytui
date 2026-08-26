@@ -411,6 +411,14 @@ pub struct LayoutWorkStats {
     pub solved_nodes: usize,
     /// Number of placements copied from the previous retained result.
     pub reused_nodes: usize,
+    /// Number of layout nodes admitted while validating solve requests.
+    pub validated_nodes: usize,
+    /// Number of layout nodes copied into retained request snapshots.
+    pub snapshot_nodes: usize,
+    /// Number of placement entries copied for cached or returned results.
+    pub result_copy_nodes: usize,
+    /// Number of layout nodes lowered from the retained engine tree.
+    pub mapped_nodes: usize,
 }
 
 impl LayoutWorkStats {
@@ -419,6 +427,9 @@ impl LayoutWorkStats {
         self.visited_nodes = self.visited_nodes.saturating_add(work.visited_nodes);
         self.solved_nodes = self.solved_nodes.saturating_add(work.solved_nodes);
         self.reused_nodes = self.reused_nodes.saturating_add(work.reused_nodes);
+        self.validated_nodes = self.validated_nodes.saturating_add(work.validated_nodes);
+        self.snapshot_nodes = self.snapshot_nodes.saturating_add(work.snapshot_nodes);
+        self.result_copy_nodes = self.result_copy_nodes.saturating_add(work.result_copy_nodes);
         if work.reused_nodes == 0 {
             self.full_solves = self.full_solves.saturating_add(1);
         } else {
@@ -457,6 +468,39 @@ impl LayoutCache {
     pub fn clear(&mut self) {
         self.snapshot = None;
     }
+
+    pub(crate) fn no_op_result_for_viewport(
+        &mut self,
+        viewport: LayoutViewport,
+    ) -> Option<LayoutResult> {
+        let result = self
+            .snapshot
+            .as_ref()
+            .filter(|snapshot| snapshot.request.viewport == viewport)
+            .map(|snapshot| snapshot.result.clone())?;
+        self.stats.solves = self.stats.solves.saturating_add(1);
+        self.stats.no_op_solves = self.stats.no_op_solves.saturating_add(1);
+        self.stats.result_copy_nodes =
+            self.stats.result_copy_nodes.saturating_add(result.placements.len());
+        Some(result)
+    }
+
+    fn no_op_result_for_request(&mut self, request: &LayoutRequest) -> Option<LayoutResult> {
+        let result = self
+            .snapshot
+            .as_ref()
+            .filter(|snapshot| snapshot.request == *request)
+            .map(|snapshot| snapshot.result.clone())?;
+        self.stats.solves = self.stats.solves.saturating_add(1);
+        self.stats.no_op_solves = self.stats.no_op_solves.saturating_add(1);
+        self.stats.result_copy_nodes =
+            self.stats.result_copy_nodes.saturating_add(result.placements.len());
+        Some(result)
+    }
+
+    pub(crate) fn record_mapped_nodes(&mut self, mapped_nodes: usize) {
+        self.stats.mapped_nodes = self.stats.mapped_nodes.saturating_add(mapped_nodes);
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -464,6 +508,7 @@ struct LayoutSnapshot {
     request: LayoutRequest,
     result: LayoutResult,
     fingerprints: BTreeMap<(u64, u64), u64>,
+    node_paths: BTreeMap<(u64, u64), Vec<usize>>,
     placement_ranges: BTreeMap<u64, (usize, usize)>,
     inherited_clips: BTreeMap<u64, Option<LayoutRect>>,
 }
@@ -1088,30 +1133,72 @@ impl LayoutAdapter {
         dirty_ids: &[u64],
         measurement_cache: &mut IntrinsicMeasurementCache,
     ) -> Result<LayoutResult, LayoutError> {
-        let dirty_ids = dirty_ids.iter().copied().collect::<BTreeSet<_>>();
-        if let Some(snapshot) = layout_cache.snapshot.as_ref() {
-            if snapshot.request == *request && dirty_ids.is_empty() {
-                layout_cache.stats.solves = layout_cache.stats.solves.saturating_add(1);
-                layout_cache.stats.no_op_solves = layout_cache.stats.no_op_solves.saturating_add(1);
-                return Ok(snapshot.result.clone());
+        let dirty_ids = self.validate_dirty_ids(request, dirty_ids)?;
+        if dirty_ids.is_empty() {
+            if let Some(result) = layout_cache.no_op_result_for_request(request) {
+                return Ok(result);
             }
         }
 
         let previous = layout_cache.snapshot.as_ref();
         let allow_reuse =
             previous.is_some_and(|snapshot| snapshot.request.viewport == request.viewport);
-        let output =
-            self.solve_internal(request, measurement_cache, previous, &dirty_ids, allow_reuse)?;
+        let mut measurement_candidate = measurement_cache.clone();
+        let mut output = self.solve_internal(
+            request,
+            &mut measurement_candidate,
+            previous,
+            &dirty_ids,
+            allow_reuse,
+        )?;
+        output.work.snapshot_nodes = output.work.validated_nodes;
+        output.work.result_copy_nodes = output.result.placements.len();
         let snapshot = LayoutSnapshot {
             request: request.clone(),
             result: output.result.clone(),
             fingerprints: output.fingerprints,
+            node_paths: build_node_paths(&request.root)?,
             placement_ranges: build_placement_ranges(&request.root, &output.result.placements)?,
             inherited_clips: output.inherited_clips,
         };
+        *measurement_cache = measurement_candidate;
         layout_cache.snapshot = Some(snapshot);
         layout_cache.stats.record(output.work);
         Ok(output.result)
+    }
+
+    fn validate_dirty_ids(
+        &self,
+        request: &LayoutRequest,
+        dirty_ids: &[u64],
+    ) -> Result<BTreeSet<u64>, LayoutError> {
+        self.limits.validate()?;
+        if dirty_ids.len() > self.limits.max_nodes {
+            return Err(LayoutError::limit(
+                "layout dirty ID count",
+                dirty_ids.len(),
+                self.limits.max_nodes,
+            ));
+        }
+        for id in dirty_ids {
+            if *id == 0 {
+                return Err(LayoutError::invalid("layout dirty IDs must be non-zero"));
+            }
+            if !contains_node_id(&request.root, *id) {
+                return Err(LayoutError::invalid_owned(format!(
+                    "layout dirty ID {id} is not present in the request"
+                )));
+            }
+        }
+        let mut ids = BTreeSet::new();
+        for id in dirty_ids {
+            if !ids.insert(*id) {
+                return Err(LayoutError::invalid_owned(format!(
+                    "layout dirty ID {id} is duplicated"
+                )));
+            }
+        }
+        Ok(ids)
     }
 
     fn solve_internal(
@@ -1326,6 +1413,9 @@ struct SolveWork {
     visited_nodes: usize,
     solved_nodes: usize,
     reused_nodes: usize,
+    validated_nodes: usize,
+    snapshot_nodes: usize,
+    result_copy_nodes: usize,
 }
 
 struct SolveOutput {
@@ -1375,6 +1465,37 @@ fn build_placement_ranges(
     let mut ranges = BTreeMap::new();
     visit(node, placements, &mut cursor, &mut ranges)?;
     Ok(ranges)
+}
+
+fn build_node_paths(node: &LayoutNode) -> Result<BTreeMap<(u64, u64), Vec<usize>>, LayoutError> {
+    fn visit(
+        node: &LayoutNode,
+        path: &mut Vec<usize>,
+        paths: &mut BTreeMap<(u64, u64), Vec<usize>>,
+    ) -> Result<(), LayoutError> {
+        let key = (node.id, node.generation);
+        if paths.insert(key, path.clone()).is_some() {
+            return Err(LayoutError::invalid("layout node path identity is duplicated"));
+        }
+        for (index, child) in node.children.iter().enumerate() {
+            path.push(index);
+            visit(child, path, paths)?;
+            path.pop();
+        }
+        Ok(())
+    }
+
+    let mut paths = BTreeMap::new();
+    visit(node, &mut Vec::new(), &mut paths)?;
+    Ok(paths)
+}
+
+fn node_at_path<'node>(root: &'node LayoutNode, path: &[usize]) -> Option<&'node LayoutNode> {
+    path.iter().try_fold(root, |node, index| node.children.get(*index))
+}
+
+fn contains_node_id(node: &LayoutNode, id: u64) -> bool {
+    node.id == id || node.children.iter().any(|child| contains_node_id(child, id))
 }
 
 struct SolveContext<'cache, 'previous> {
@@ -1461,6 +1582,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 self.limits.max_nodes,
             ));
         }
+        self.work.validated_nodes = self.work.validated_nodes.saturating_add(1);
         self.validate_length(node.width)?;
         self.validate_length(node.height)?;
         self.validate_bounds(node.min_width, node.max_width, "width")?;
@@ -1863,6 +1985,15 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         };
         let key = (node.id, node.generation);
         if self.subtree_dirty.get(&key).copied().unwrap_or(true) {
+            return Ok(false);
+        }
+        let Some(path) = previous.node_paths.get(&key) else {
+            return Ok(false);
+        };
+        let Some(previous_node) = node_at_path(&previous.request.root, path) else {
+            return Ok(false);
+        };
+        if previous_node != node {
             return Ok(false);
         }
         let Some(fingerprint) = self.subtree_fingerprints.get(&key).copied() else {
@@ -2731,4 +2862,59 @@ fn quantize(value: Rat) -> Result<i128, LayoutError> {
         quotient
     };
     Ok(rounded)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn collision_request(child_width: u32) -> LayoutRequest {
+        let mut root = LayoutNode::new(1);
+        root.width = LayoutLength::fixed(4);
+        root.height = LayoutLength::fixed(1);
+        root.direction = LayoutAxis::Row;
+        let mut child = LayoutNode::new(2);
+        child.width = LayoutLength::fixed(child_width);
+        child.height = LayoutLength::fixed(1);
+        root.children.push(child);
+        LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, root)
+    }
+
+    #[test]
+    fn equal_fingerprint_does_not_authorize_structurally_stale_reuse() {
+        let adapter = LayoutAdapter::new();
+        let mut cache = LayoutCache::new();
+        let initial = collision_request(1);
+        adapter
+            .solve_incremental(&initial, &mut cache, &[1, 2])
+            .expect("initial collision fixture solve");
+
+        let changed = collision_request(2);
+        let mut changed_cache = LayoutCache::new();
+        adapter
+            .solve_incremental(&changed, &mut changed_cache, &[1, 2])
+            .expect("changed collision fixture solve");
+        let changed_fingerprints =
+            changed_cache.snapshot.as_ref().expect("changed snapshot").fingerprints.clone();
+        let initial_fingerprint = cache
+            .snapshot
+            .as_ref()
+            .expect("initial snapshot")
+            .fingerprints
+            .get(&(2, 1))
+            .copied()
+            .expect("initial child fingerprint");
+        assert_ne!(initial_fingerprint, changed_fingerprints[&(2, 1)]);
+
+        let snapshot = cache.snapshot.as_mut().expect("mutable initial snapshot");
+        for key in [(1, 1), (2, 1)] {
+            snapshot.fingerprints.insert(key, changed_fingerprints[&key]);
+        }
+
+        let result = adapter
+            .solve_incremental(&changed, &mut cache, &[])
+            .expect("collision-safe changed solve");
+        assert_eq!(result.placements[1].rect.width, 2);
+        assert_eq!(cache.stats().reused_nodes, 0);
+    }
 }

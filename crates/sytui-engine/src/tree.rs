@@ -177,21 +177,25 @@ impl Engine {
     /// Layout cache updates are committed only when the solve succeeds. A
     /// malformed request therefore cannot change the retained engine state.
     pub fn layout(&mut self, viewport: LayoutViewport) -> Result<LayoutResult, LayoutError> {
-        let mut candidate = self.state.clone();
-        let root = LayoutMapper::new(LayoutLimits::default())
-            .map_state(&candidate, &BTreeMap::new())
+        let dirty_ids = self.state.layout_dirty_ids();
+        if dirty_ids.is_empty() && self.state.layout_revision == self.state.revision {
+            if let Some(result) = self.state.layout_cache.no_op_result_for_viewport(viewport) {
+                return Ok(result);
+            }
+        }
+        let (root, mapped_nodes) = LayoutMapper::new(LayoutLimits::default())
+            .map_state_with_count(&self.state, &BTreeMap::new())
             .map_err(LayoutError::from)?;
         let request =
             LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() };
-        let dirty_ids = candidate.layout_dirty_ids();
         let result = LayoutAdapter::new().solve_incremental_with_cache(
             &request,
-            &mut candidate.layout_cache,
+            &mut self.state.layout_cache,
             &dirty_ids,
-            &mut candidate.intrinsic_measurements,
+            &mut self.state.intrinsic_measurements,
         )?;
-        candidate.layout_revision = candidate.revision;
-        self.state = candidate;
+        self.state.layout_cache.record_mapped_nodes(mapped_nodes);
+        self.state.layout_revision = self.state.revision;
         Ok(result)
     }
 

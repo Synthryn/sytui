@@ -4,8 +4,8 @@
 )]
 
 use sytui_engine::{
-    Engine, LayoutAdapter, LayoutAxis, LayoutCache, LayoutLength, LayoutNode, LayoutOverlay,
-    LayoutRequest, LayoutScroll, LayoutSize, LayoutViewport,
+    Engine, LayoutAdapter, LayoutAxis, LayoutCache, LayoutErrorKind, LayoutLength, LayoutLimits,
+    LayoutNode, LayoutOverlay, LayoutRequest, LayoutScroll, LayoutSize, LayoutViewport,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
@@ -49,6 +49,26 @@ fn with_overlay(mut request: LayoutRequest, x: i32) -> LayoutRequest {
     request
 }
 
+fn wide_request(children: usize, changed_child: Option<usize>) -> LayoutRequest {
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(u32::try_from(children).expect("wide request width"));
+    root.height = LayoutLength::fixed(1);
+    root.direction = LayoutAxis::Row;
+    root.children = (0..children)
+        .map(|index| {
+            let mut child = LayoutNode::new(u64::try_from(index + 2).expect("wide child ID"));
+            child.width = LayoutLength::fixed(1);
+            child.height = LayoutLength::fixed(1);
+            child.content_revision = u64::from(changed_child == Some(index));
+            child
+        })
+        .collect();
+    LayoutRequest::new(
+        LayoutViewport { columns: u32::try_from(children).expect("wide viewport"), rows: 1 },
+        root,
+    )
+}
+
 fn handle(node: u64) -> HostHandle {
     HostHandle::new(
         SessionId::new(1).expect("session"),
@@ -85,6 +105,76 @@ fn no_op_returns_previous_result_without_placement_work() {
     assert_eq!(after.no_op_solves, before.no_op_solves + 1);
     assert_eq!(after.visited_nodes, before.visited_nodes);
     assert_eq!(after.solved_nodes, before.solved_nodes);
+}
+
+#[test]
+fn dirty_hints_are_bounded_and_rejected_atomically() {
+    let limits = LayoutLimits::new(8, 8, 32).expect("small layout limits");
+    let adapter = LayoutAdapter::with_limits(limits);
+    let mut cache = LayoutCache::new();
+    let request = request(0, 0);
+    adapter.solve_incremental(&request, &mut cache, &[1, 2, 3]).expect("initial solve");
+    let before = cache.stats();
+
+    let oversized = vec![1; limits.max_nodes + 1];
+    let error = adapter
+        .solve_incremental(&request, &mut cache, &oversized)
+        .expect_err("oversized dirty hints must fail before allocation");
+    assert_eq!(error.kind(), LayoutErrorKind::LimitExceeded);
+    assert_eq!(cache.stats(), before);
+
+    let error = adapter
+        .solve_incremental(&request, &mut cache, &[2, 2])
+        .expect_err("duplicate dirty hints must fail deterministically");
+    assert_eq!(error.kind(), LayoutErrorKind::InvalidInput);
+    assert_eq!(cache.stats(), before);
+
+    let error = adapter
+        .solve_incremental(&request, &mut cache, &[99])
+        .expect_err("unrelated dirty hints must fail deterministically");
+    assert_eq!(error.kind(), LayoutErrorKind::InvalidInput);
+    assert_eq!(cache.stats(), before);
+    assert!(cache.has_result());
+}
+
+#[test]
+fn large_tree_no_op_accounts_for_result_copy_without_geometry_work() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let request = wide_request(128, None);
+    let initial = adapter.solve_incremental(&request, &mut cache, &[1]).expect("initial solve");
+    let before = cache.stats();
+
+    let result = adapter.solve_incremental(&request, &mut cache, &[]).expect("no-op solve");
+    let after = cache.stats();
+
+    assert_eq!(result, initial);
+    assert_eq!(after.no_op_solves, before.no_op_solves + 1);
+    assert_eq!(after.visited_nodes, before.visited_nodes);
+    assert_eq!(after.solved_nodes, before.solved_nodes);
+    assert_eq!(after.result_copy_nodes - before.result_copy_nodes, result.placements.len());
+}
+
+#[test]
+fn large_tree_leaf_update_bounds_fresh_geometry_and_accounts_mapping() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let initial = wide_request(128, None);
+    adapter.solve_incremental(&initial, &mut cache, &[1]).expect("initial solve");
+    let before = cache.stats();
+
+    let changed = wide_request(128, Some(63));
+    let partial =
+        adapter.solve_incremental(&changed, &mut cache, &[65]).expect("leaf update solve");
+    let full = adapter.solve(&changed).expect("full solve");
+    let after = cache.stats();
+
+    assert_eq!(partial, full);
+    assert!(after.reused_nodes >= 127);
+    assert!(after.solved_nodes - before.solved_nodes <= 2);
+    assert_eq!(after.validated_nodes - before.validated_nodes, 129);
+    assert_eq!(after.snapshot_nodes - before.snapshot_nodes, 129);
+    assert_eq!(after.result_copy_nodes - before.result_copy_nodes, 129);
 }
 
 #[test]
