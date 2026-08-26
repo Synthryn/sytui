@@ -85,6 +85,18 @@ function teardownTimeoutError(timeoutMs: number): Error {
   );
 }
 
+function joinOperations(operations: readonly Promise<unknown>[], message: string): Promise<void> {
+  return Promise.allSettled(operations).then((settlements) => {
+    const failures: unknown[] = [];
+    for (const settlement of settlements) {
+      if (settlement.status === "rejected") failures.push(settlement.reason);
+    }
+    if (failures.length === 0) return;
+    if (failures.length === 1) throw failures[0];
+    throw new AggregateError(failures, message);
+  });
+}
+
 function targetError(
   operation: string,
   expected: string,
@@ -378,7 +390,11 @@ export class NativeInteractionRouteBridge {
   readonly #inFlightDispatches = new Set<
     Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]>
   >();
+  readonly #inFlightDispatchOperations = new Set<
+    Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]>
+  >();
   #closeOperation: Promise<void> | null = null;
+  #settledOperation: Promise<void> | null = null;
 
   constructor(options: NativeInteractionRouteBridgeOptions) {
     this.#interaction = options.interaction;
@@ -540,29 +556,34 @@ export class NativeInteractionRouteBridge {
     } catch (cause: unknown) {
       cancelOperation = Promise.reject(cause);
     }
-    const pending = [...this.#inFlightDispatches];
-    const operation = Promise.allSettled([
-      cancelOperation,
-      ...pending.map((dispatch) => dispatch.then(() => undefined)),
-    ]).then((settlements) => {
-      const failures: unknown[] = [];
-      for (const settlement of settlements) {
-        if (settlement.status === "rejected") failures.push(settlement.reason);
-      }
-      if (failures.length === 0) return;
-      if (failures.length === 1) throw failures[0];
-      throw new AggregateError(failures, "native interaction route teardown failed");
-    });
+    const pendingDispatches = [...this.#inFlightDispatches];
+    const pendingOperations = [...this.#inFlightDispatchOperations];
+    const operation = joinOperations(
+      [cancelOperation, ...pendingDispatches],
+      "native interaction route teardown failed",
+    );
+    const settledOperation = joinOperations(
+      [cancelOperation, ...pendingOperations],
+      "native interaction route callback failed after teardown",
+    );
     this.#closeOperation = operation;
+    this.#settledOperation = settledOperation;
     // NativeFacadeBridge initiates route closure synchronously and awaits the
-    // native scheduler separately. Keep a rejection observed for that path;
-    // callers can use whenClosed to observe the join result.
+    // native scheduler separately. Keep rejections observed for both paths;
+    // callers can use whenClosed for the bounded teardown report and
+    // whenSettled to join callbacks before releasing interaction resources.
     void operation.catch(() => undefined);
+    void settledOperation.catch(() => undefined);
   }
 
-  /** Wait for callbacks admitted before close to settle or hit the deadline. */
+  /** Wait for the bounded teardown report, which may reject at its deadline. */
   whenClosed(): Promise<void> {
     return this.#closeOperation ?? Promise.resolve();
+  }
+
+  /** Wait for every callback admitted before close to actually settle. */
+  whenSettled(): Promise<void> {
+    return this.#settledOperation ?? Promise.resolve();
   }
 
   dispatch(event: SemanticEvent): InteractionResult<NativeInteractionDispatchValue> {
@@ -631,7 +652,20 @@ export class NativeInteractionRouteBridge {
       );
       return Promise.resolve(Object.freeze(batch.events.map(() => rejected)));
     }
-    const operation = this.#awaitTeardownPolicy(this.#dispatchBatchAsync(batch, admissions));
+    const underlying = this.#dispatchBatchAsync(batch, admissions);
+    let trackedUnderlying: Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]>;
+    trackedUnderlying = underlying.then(
+      (result) => {
+        this.#inFlightDispatchOperations.delete(trackedUnderlying);
+        return result;
+      },
+      (cause: unknown) => {
+        this.#inFlightDispatchOperations.delete(trackedUnderlying);
+        throw cause;
+      },
+    );
+    this.#inFlightDispatchOperations.add(trackedUnderlying);
+    const operation = this.#awaitTeardownPolicy(trackedUnderlying);
     let tracked: Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]>;
     tracked = operation.then(
       (result) => {

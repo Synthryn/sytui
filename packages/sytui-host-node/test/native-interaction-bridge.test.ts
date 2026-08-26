@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   CommandRegistry,
@@ -205,6 +205,11 @@ function expectStaleResult(
   expect(result.error.code).toBe("interaction-target-invalid");
 }
 
+function expectErrorMessage(cause: unknown, pattern: RegExp): void {
+  expect(cause).toBeInstanceOf(Error);
+  expect(String(cause)).toMatch(pattern);
+}
+
 describe("native interaction route bridge", () => {
   it("projects native geometry while preserving TypeScript command semantics", () => {
     const { bridge, commandsSeen, host } = bridgeFixture();
@@ -391,39 +396,62 @@ describe("native interaction route bridge", () => {
     expect(bridge.closed).toBe(true);
   });
 
-  it("surfaces callback uncertainty when route teardown reaches its deadline", async () => {
-    const entered = deferred();
-    const release = deferred();
-    const host = new InputInteractionHost({
-      commands: new CommandRegistry(),
-      dispatcher: new EventDispatcher(),
-      focus: new FocusManager(),
-      hitTester: new HitTester(),
-      onKeyAsync: async () => {
-        entered.resolve();
-        await release.promise;
-        return true;
-      },
-    });
-    expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
-    const bridge = new NativeInteractionRouteBridge({
-      interaction: host,
-      sessionGeneration: 1n,
-      routeGeneration: "native-1",
-      teardownTimeoutMs: 10,
-    });
-    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+  it("reports a timeout while exposing a join for eventual callback completion", async () => {
+    vi.useFakeTimers();
+    try {
+      const entered = deferred();
+      const release = deferred();
+      let callbackFinished = false;
+      const host = new InputInteractionHost({
+        commands: new CommandRegistry(),
+        dispatcher: new EventDispatcher(),
+        focus: new FocusManager(),
+        hitTester: new HitTester(),
+        onKeyAsync: async () => {
+          entered.resolve();
+          await release.promise;
+          callbackFinished = true;
+          return true;
+        },
+      });
+      expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+      const bridge = new NativeInteractionRouteBridge({
+        interaction: host,
+        sessionGeneration: 1n,
+        routeGeneration: "native-1",
+        teardownTimeoutMs: 10,
+      });
+      expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
 
-    const pending = bridge.dispatchBatchAsync({
-      revision: { major: 0, minor: 1 },
-      events: [{ ...keyEvent(null, "a"), text: "a" }],
-    });
-    await entered.promise;
-    bridge.close();
-    await expect(bridge.whenClosed()).rejects.toThrow(/callback completion is uncertain/u);
-    await expect(pending).rejects.toThrow(/callback completion is uncertain/u);
-    release.resolve();
-    await host.close();
+      const pending = bridge.dispatchBatchAsync({
+        revision: { major: 0, minor: 1 },
+        events: [{ ...keyEvent(null, "a"), text: "a" }],
+      });
+      await entered.promise;
+      bridge.close();
+      const report = bridge.whenClosed();
+      const reportFailure = report.catch((cause: unknown) => cause);
+      const pendingFailure = pending.catch((cause: unknown) => cause);
+      await vi.advanceTimersByTimeAsync(10);
+      const reportCause = await reportFailure;
+      expectErrorMessage(reportCause, /callback completion is uncertain/u);
+      const pendingCause = await pendingFailure;
+      expectErrorMessage(pendingCause, /callback completion is uncertain/u);
+
+      let joined = false;
+      const settlement = bridge.whenSettled().then(() => (joined = true));
+      await Promise.resolve();
+      expect(joined).toBe(false);
+      expect(callbackFinished).toBe(false);
+
+      release.resolve();
+      await settlement;
+      expect(joined).toBe(true);
+      expect(callbackFinished).toBe(true);
+      await host.close();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("suppresses only the acknowledged control-plane resize echo", () => {
