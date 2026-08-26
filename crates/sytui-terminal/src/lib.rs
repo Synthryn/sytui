@@ -10,7 +10,10 @@ mod io;
 mod key;
 mod lifecycle;
 
-pub use capabilities::{TerminalCapabilities, TerminalSize};
+pub use capabilities::{
+    CapabilityEvidence, TerminalCapabilities, TerminalCapabilityProbe, TerminalColorDepth,
+    TerminalSize,
+};
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 pub use key::{Key, KeyParseError, parse_key};
 pub use lifecycle::{
@@ -85,8 +88,9 @@ pub mod testing;
 mod tests {
     use super::testing::{FakePlatformOperation, FakeTerminalIo, FakeTerminalPlatform};
     use super::{
-        Key, LifecycleState, OpenError, PlatformError, RestoreOutcome, SessionError,
-        TerminalCapabilities, TerminalIoError, TerminalSession, TerminalSize,
+        CapabilityEvidence, Key, LifecycleState, OpenError, PlatformError, RestoreOutcome,
+        SessionError, TerminalCapabilities, TerminalCapabilityProbe, TerminalColorDepth,
+        TerminalIoError, TerminalSession, TerminalSize,
     };
 
     #[test]
@@ -112,6 +116,33 @@ mod tests {
         assert_eq!(session.restore(), Ok(RestoreOutcome::Restored));
         assert_eq!(session.state(), LifecycleState::Restored);
         assert_eq!(session.restore(), Ok(RestoreOutcome::AlreadyRestored));
+    }
+
+    #[test]
+    fn unknown_probe_evidence_never_guesses_optional_support() {
+        let capabilities = TerminalCapabilities::from_probe(TerminalCapabilityProbe::unknown());
+        assert_eq!(capabilities, TerminalCapabilities::unavailable());
+    }
+
+    #[test]
+    fn explicit_probe_evidence_preserves_color_depth_and_features() {
+        let capabilities = TerminalCapabilities::from_probe(TerminalCapabilityProbe {
+            color_depth: Some(TerminalColorDepth::Ansi256),
+            unicode: CapabilityEvidence::Supported,
+            keyboard: CapabilityEvidence::Supported,
+            cursor: CapabilityEvidence::Supported,
+            mouse: CapabilityEvidence::Unsupported,
+            bracketed_paste: CapabilityEvidence::Unknown,
+            synchronized_output: CapabilityEvidence::Supported,
+            alternate_screen: CapabilityEvidence::Supported,
+            raw_mode: CapabilityEvidence::Supported,
+        });
+        assert!(capabilities.color);
+        assert_eq!(capabilities.color_depth, TerminalColorDepth::Ansi256);
+        assert!(capabilities.unicode);
+        assert!(capabilities.keyboard);
+        assert!(!capabilities.mouse);
+        assert!(!capabilities.bracketed_paste);
     }
 
     #[test]

@@ -7,6 +7,79 @@ pub struct TerminalSize {
     pub rows: u16,
 }
 
+/// Color depth established by an explicit terminal probe.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum TerminalColorDepth {
+    /// Color is unavailable or was not proven.
+    #[default]
+    Monochrome,
+    /// Sixteen ANSI colors are available.
+    Ansi16,
+    /// The xterm 256-color palette is available.
+    Ansi256,
+    /// Direct RGB color is available.
+    TrueColor,
+}
+
+/// Evidence state used by capability probes. Unknown never upgrades to support.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum CapabilityEvidence {
+    /// The probe explicitly confirmed support.
+    Supported,
+    /// The probe explicitly rejected support.
+    Unsupported,
+    /// No trustworthy probe result was available.
+    #[default]
+    Unknown,
+}
+
+impl CapabilityEvidence {
+    const fn supported(self) -> bool {
+        matches!(self, Self::Supported)
+    }
+}
+
+/// Typed, injected terminal probe results.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TerminalCapabilityProbe {
+    /// Color depth reported by the probe, if any.
+    pub color_depth: Option<TerminalColorDepth>,
+    /// Unicode output evidence.
+    pub unicode: CapabilityEvidence,
+    /// Keyboard input evidence.
+    pub keyboard: CapabilityEvidence,
+    /// Cursor control evidence.
+    pub cursor: CapabilityEvidence,
+    /// Mouse input evidence.
+    pub mouse: CapabilityEvidence,
+    /// Bracketed-paste evidence.
+    pub bracketed_paste: CapabilityEvidence,
+    /// Synchronized-output evidence.
+    pub synchronized_output: CapabilityEvidence,
+    /// Alternate-screen evidence.
+    pub alternate_screen: CapabilityEvidence,
+    /// Raw-mode evidence.
+    pub raw_mode: CapabilityEvidence,
+}
+
+impl TerminalCapabilityProbe {
+    /// Return an all-unknown probe that resolves conservatively.
+    #[must_use]
+    pub const fn unknown() -> Self {
+        Self {
+            color_depth: None,
+            unicode: CapabilityEvidence::Unknown,
+            keyboard: CapabilityEvidence::Unknown,
+            cursor: CapabilityEvidence::Unknown,
+            mouse: CapabilityEvidence::Unknown,
+            bracketed_paste: CapabilityEvidence::Unknown,
+            synchronized_output: CapabilityEvidence::Unknown,
+            alternate_screen: CapabilityEvidence::Unknown,
+            raw_mode: CapabilityEvidence::Unknown,
+        }
+    }
+}
+
 impl TerminalSize {
     /// Creates a terminal size. Validation of zero dimensions belongs to the
     /// platform adapter because some probes use zero as an unavailable value.
@@ -35,6 +108,12 @@ pub struct TerminalCapabilities {
     pub alternate_screen: bool,
     /// Whether color sequences are supported.
     pub color: bool,
+    /// Color depth proven by the terminal probe.
+    pub color_depth: TerminalColorDepth,
+    /// Whether Unicode text output was proven.
+    pub unicode: bool,
+    /// Whether keyboard input was proven.
+    pub keyboard: bool,
     /// Whether the cursor can be controlled.
     pub cursor: bool,
     /// Whether synchronized output is supported.
@@ -53,6 +132,9 @@ impl TerminalCapabilities {
             raw_mode: true,
             alternate_screen: true,
             color: true,
+            color_depth: TerminalColorDepth::TrueColor,
+            unicode: true,
+            keyboard: true,
             cursor: true,
             synchronized_output: true,
             mouse: true,
@@ -67,10 +149,34 @@ impl TerminalCapabilities {
             raw_mode: false,
             alternate_screen: false,
             color: false,
+            color_depth: TerminalColorDepth::Monochrome,
+            unicode: false,
+            keyboard: false,
             cursor: false,
             synchronized_output: false,
             mouse: false,
             bracketed_paste: false,
+        }
+    }
+
+    /// Resolve explicitly probed capabilities without guessing unknown features.
+    #[must_use]
+    pub const fn from_probe(probe: TerminalCapabilityProbe) -> Self {
+        let color_depth = match probe.color_depth {
+            Some(depth) => depth,
+            None => TerminalColorDepth::Monochrome,
+        };
+        Self {
+            raw_mode: probe.raw_mode.supported(),
+            alternate_screen: probe.alternate_screen.supported(),
+            color: !matches!(color_depth, TerminalColorDepth::Monochrome),
+            color_depth,
+            unicode: probe.unicode.supported(),
+            keyboard: probe.keyboard.supported(),
+            cursor: probe.cursor.supported(),
+            synchronized_output: probe.synchronized_output.supported(),
+            mouse: probe.mouse.supported(),
+            bracketed_paste: probe.bracketed_paste.supported(),
         }
     }
 }
