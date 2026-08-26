@@ -15,7 +15,7 @@ pub use capabilities::{
     TerminalSize,
 };
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
-pub use key::{Key, KeyParseError, parse_key};
+pub use key::{InputParser, Key, KeyParseError, MAX_INPUT_BUFFER_BYTES, parse_key};
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,
     SessionError, TerminalSession,
