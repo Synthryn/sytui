@@ -115,6 +115,7 @@ export class NodeTerminalHost {
   #state: NodeTerminalHostState = "new";
   #writeTail: Promise<void> = Promise.resolve();
   #nativeOutputSequence = 0;
+  #nativeOutputAuthoritative = false;
 
   constructor(options: NodeTerminalHostOptions) {
     this.#adapter = options.adapter;
@@ -226,6 +227,26 @@ export class NodeTerminalHost {
     };
   }
 
+  /**
+   * Make native frame output the sole physical writer for this host.
+   *
+   * The public native facade calls this before opening the host. TypeScript
+   * renders still advance app lifecycle state, but their encoded bytes are
+   * acknowledged without reaching the terminal; the applied native frame is
+   * then serialized through {@link writeNativeOutput}.
+   */
+  enableNativeOutputAuthority(): void {
+    if (this.#state !== "new") {
+      throw new NodeTerminalHostError(
+        "SYTUI_HOST_INVALID_STATE",
+        "a new host before native output authority is enabled",
+        this.#state,
+        "enable native output authority before opening the terminal host",
+      );
+    }
+    this.#nativeOutputAuthoritative = true;
+  }
+
   resize(columns: number, rows: number): readonly InputParserEvent[] {
     this.assertActive();
     const nativeInputIngress = this.#reader.nativeInputIngress;
@@ -245,7 +266,11 @@ export class NodeTerminalHost {
 
   async write(transaction: TerminalTransaction): Promise<NodeHostWriteReceipt> {
     this.assertActive();
-    const operation = this.#writeTail.then(() => this.finishWrite(transaction));
+    const operation = this.#writeTail.then(() =>
+      this.#nativeOutputAuthoritative
+        ? this.finishNativeSuppressedWrite(transaction)
+        : this.finishWrite(transaction),
+    );
     this.#writeTail = operation.then(
       () => undefined,
       () => undefined,
@@ -406,16 +431,42 @@ export class NodeTerminalHost {
     }
   }
 
+  private finishNativeSuppressedWrite(
+    transaction: TerminalTransaction,
+  ): Promise<NodeHostWriteReceipt> {
+    this.assertActive();
+    this.assertTransaction(transaction, true);
+    const snapshot = this.#session.snapshot;
+    const writer = snapshot.writer;
+    const session = Object.freeze({
+      transactionId: transaction.transactionId,
+      targetFrameId: transaction.targetFrameId,
+      outcome: "completed" as const,
+      acceptedByteOffset: 0,
+      baselineFrameId: snapshot.baselineFrameId,
+      recoveryState: snapshot.recoveryState,
+      state: snapshot.state,
+      writer: Object.freeze({
+        transactionId: transaction.transactionId,
+        outcome: "completed" as const,
+        acceptedByteOffset: 0,
+        writerState: writer.state,
+        error: null,
+      }),
+    });
+    return Promise.resolve(
+      Object.freeze({ probeError: null, probeReadiness: "not-requested" as const, session }),
+    );
+  }
+
   private async finishNativeOutput(bytes: Uint8Array): Promise<NodeHostWriteReceipt> {
     this.assertActive();
     const sequence = ++this.#nativeOutputSequence;
-    const baselineFrameId = this.#session.snapshot.baselineFrameId;
     let session: SessionOutputReceipt;
     try {
       session = await this.#session.send({
         transactionId: `native-${sequence}`,
-        // Keep the writer-accepted TS baseline stable for the next incremental frame.
-        targetFrameId: baselineFrameId ?? `native-${sequence}`,
+        targetFrameId: `native-${sequence}`,
         bytes,
         routeGeneration: this.#session.snapshot.routeGeneration,
         completeFrame: true,
@@ -523,7 +574,7 @@ export class NodeTerminalHost {
     }
   }
 
-  private assertTransaction(transaction: TerminalTransaction): void {
+  private assertTransaction(transaction: TerminalTransaction, allowBaselineMismatch = false): void {
     const validation = validateContractValue("TerminalTransaction", transaction);
     if (
       !validation.ok ||
@@ -576,9 +627,10 @@ export class NodeTerminalHost {
       );
     }
     if (
-      (session.recoveryState === "full-frame-required" && transaction.baselineFrameId !== null) ||
-      (transaction.baselineFrameId !== null &&
-        transaction.baselineFrameId !== session.baselineFrameId)
+      !allowBaselineMismatch &&
+      ((session.recoveryState === "full-frame-required" && transaction.baselineFrameId !== null) ||
+        (transaction.baselineFrameId !== null &&
+          transaction.baselineFrameId !== session.baselineFrameId))
     ) {
       throw new NodeTerminalHostError(
         "SYTUI_HOST_TRANSACTION_INVALID",

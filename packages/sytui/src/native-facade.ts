@@ -18,6 +18,7 @@ import {
   type NativeInteractionRouteBridge,
   type SemanticEventBatch,
 } from "@sytui/host-node";
+import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "@sytui/core";
 import { createComponentReconciler } from "@sytui/jsx";
 import type { SytuiApp } from "./facade-types.ts";
 import type { AppSource, UIElement, UIViewport } from "./public-types.ts";
@@ -25,10 +26,10 @@ import { MAX_NATIVE_INPUT_ADMISSIONS, nativeEvidence } from "./native-input-boun
 import { attachNativeFacade } from "./native-facade-lifecycle.ts";
 import {
   feedNativeInput,
-  lowerNativeElement,
   routeNativeInput,
   type PendingNativeInput,
 } from "./native-facade-input.ts";
+import { projectNativeRoot } from "./native-facade-theme.ts";
 
 interface NativeFacadeBridgeOptions<State> {
   readonly source: AppSource<State>;
@@ -44,6 +45,9 @@ interface NativeFacadeBridgeOptions<State> {
     readonly attachNativeInputIngress: (ingress: NodeTerminalNativeInputIngress) => () => void;
   };
   readonly suppressNativeResize?: (operation: () => Promise<void>) => Promise<void>;
+  /** Theme and terminal preferences used by the native retained projection. */
+  readonly theme?: StyleTheme;
+  readonly styleEnvironment?: StyleEnvironment;
   readonly onOutput?: (bytes: Uint8Array) => void | Promise<void>;
   readonly onError?: (error: unknown) => void | Promise<void>;
 }
@@ -113,8 +117,8 @@ function nativeTargetBindings(
  * the native session owns admitted input parsing and frame output. Public
  * source invalidations, committed roots, and explicit viewport changes are
  * mirrored into the native projection. Native semantic input is routed back
- * through the TypeScript interaction host, while native output is only
- * delivered to the private output hook and is never written implicitly.
+ * through the TypeScript interaction host, while applied native output is
+ * delivered to the host's sole physical writer.
  */
 export class NativeFacadeBridge<State> {
   readonly #source: SourceWithIdle<State>;
@@ -132,6 +136,8 @@ export class NativeFacadeBridge<State> {
       }
     | undefined;
   readonly #suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
+  readonly #theme: StyleTheme;
+  readonly #styleEnvironment: StyleEnvironment;
   readonly #onOutput: ((bytes: Uint8Array) => void | Promise<void>) | undefined;
   readonly #onError: ((error: unknown) => void | Promise<void>) | undefined;
   readonly #sourceBoundary: NativeFacadeSource;
@@ -184,6 +190,8 @@ export class NativeFacadeBridge<State> {
     this.#sessionFactory = options.sessionFactory ?? createNativeSession;
     this.#inputIngressHost = options.inputIngressHost;
     this.#suppressNativeResize = options.suppressNativeResize;
+    this.#theme = options.theme ?? DEFAULT_THEME;
+    this.#styleEnvironment = options.styleEnvironment ?? {};
     this.#onOutput = options.onOutput;
     this.#onError = options.onError;
     this.#failureSignal = new Promise<never>((_resolve, reject) => {
@@ -319,7 +327,10 @@ export class NativeFacadeBridge<State> {
     try {
       const session = this.#sessionFactory();
       this.#session = session;
-      const reconciler = createComponentReconciler();
+      const reconciler = createComponentReconciler({
+        theme: this.#theme,
+        styleEnvironment: this.#styleEnvironment,
+      });
       this.#reconciler = reconciler;
       const routeBridge = this.#createRouteBridge();
       this.#nativeRouteBridge = routeBridge;
@@ -364,7 +375,10 @@ export class NativeFacadeBridge<State> {
               this.#source.render(this.#source.getSnapshot(), {
                 viewport: Object.freeze({ ...viewport }),
               });
-            const result = reconciler.reconcile(lowerNativeElement(root), new Map());
+            const result = reconciler.reconcile(
+              projectNativeRoot(root, this.#theme, this.#styleEnvironment),
+              new Map(),
+            );
             const artifacts = this.#interaction?.artifacts;
             const targetBindings =
               artifacts === undefined || artifacts === null
@@ -430,10 +444,9 @@ export class NativeFacadeBridge<State> {
     const failures: unknown[] = [];
     this.#disposing = true;
     this.#rejectPendingNativeInput(new Error("native facade bridge is disposing"));
-    // Stop semantic ingress before joining the native scheduler. The route's
-    // cancellation edge lets an in-flight callback unwind without holding the
-    // native session teardown open indefinitely.
-    this.#nativeRouteBridge?.close();
+    // Stop semantic ingress before joining the native scheduler.
+    const nativeRouteBridge = this.#nativeRouteBridge;
+    nativeRouteBridge?.close();
     this.#backgroundPending = false;
     this.#pendingRootCommit = null;
     this.#removeRootCommit?.();
@@ -460,6 +473,7 @@ export class NativeFacadeBridge<State> {
     }
     try {
       await this.#outputTail;
+      await nativeRouteBridge?.whenClosed();
     } catch (error: unknown) {
       failures.push(error);
       this.#recordError(error);
@@ -824,7 +838,6 @@ export function createNativeFacadeBridge<State>(
 ): NativeFacadeBridge<State> {
   return new NativeFacadeBridge(options);
 }
-
 export { attachNativeFacade };
 
 export function attachNativeBridge<State>(
@@ -835,6 +848,5 @@ export function attachNativeBridge<State>(
 ): SytuiApp<State> {
   return attachNativeFacade(app, createNativeFacadeBridge({ source, viewport, rootProvider }));
 }
-
 export type { NativeFacadeBridgeOptions };
 export { trackNativeRoot } from "./native-root-tracker.ts";

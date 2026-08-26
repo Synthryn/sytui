@@ -1168,29 +1168,36 @@ describe("SyTUI native-free Node host", () => {
     await harness.host.close();
   });
 
-  it("keeps the accepted baseline when native output shares the host writer", async () => {
+  it("uses unique accepted baselines for native output on the host writer", async () => {
     const harness = createHarness();
     await harness.host.open();
-    const firstFrame = frame("1", "hi");
-    await harness.host.write(transaction(harness, { transactionId: "1", targetFrame: firstFrame }));
 
     const nativeReceipt = await harness.host.writeNativeOutput(
       Uint8Array.of(0x1b, 0x5b, 0x32, 0x4a),
     );
-    expect(nativeReceipt.session.targetFrameId).toBe("1");
-    expect(harness.session.snapshot.baselineFrameId).toBe("1");
+    expect(nativeReceipt.session.targetFrameId).toBe("native-1");
+    expect(harness.session.snapshot.baselineFrameId).toBe("native-1");
 
-    const secondFrame = frame("2", "ho");
-    await expect(
-      harness.host.write(
-        transaction(harness, {
-          transactionId: "2",
-          baselineFrame: firstFrame,
-          targetFrame: secondFrame,
-        }),
-      ),
-    ).resolves.toMatchObject({ session: { outcome: "completed" } });
-    expect(harness.session.snapshot.baselineFrameId).toBe("2");
+    const nextNativeReceipt = await harness.host.writeNativeOutput(Uint8Array.of(0x1b, 0x5b, 0x48));
+    expect(nextNativeReceipt.session.targetFrameId).toBe("native-2");
+    expect(harness.session.snapshot.baselineFrameId).toBe("native-2");
+    await harness.host.close();
+  });
+
+  it("suppresses TypeScript frame bytes when native output owns the host writer", async () => {
+    const harness = createHarness();
+    harness.host.enableNativeOutputAuthority();
+    await harness.host.open();
+
+    const frameValue = frame("1", "hi");
+    const receipt = await harness.host.write(
+      transaction(harness, { transactionId: "1", targetFrame: frameValue }),
+    );
+    expect(receipt.session.outcome).toBe("completed");
+    expect(harness.written).toEqual([]);
+
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41));
+    expect(harness.written).toEqual([0x41]);
     await harness.host.close();
   });
 

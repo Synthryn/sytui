@@ -463,9 +463,7 @@ function createSytuiAppInternal<State>(
       onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
       parserLimits: transportParserLimits(configuredKeymap),
       renderRoot: trackedRoot.renderRoot,
-      resourceProfile: normalizeTerminalResourceProfile(
-        advanced?.resourceProfile ?? DEFAULT_RESOURCE_PROFILE,
-      ),
+      resourceProfile: configuredResourceProfile(advanced),
       source,
       styleEnvironment: styledMouseEnvironment,
     });
@@ -487,6 +485,8 @@ function createSytuiAppInternal<State>(
       assembled,
       suppressNativeResize,
       advanced?.interrupts?.enabled !== false,
+      canonicalRenderOptions.theme,
+      resolvedStyleEnvironment,
     );
     nativeResize = (columns, rows): void => nativeBridge.resize(columns, rows);
     const nativeApp = attachNativeFacade(publicApp, nativeBridge);
@@ -494,6 +494,12 @@ function createSytuiAppInternal<State>(
   } catch (cause: unknown) {
     throw adaptPublicFailure(cause);
   }
+}
+
+function configuredResourceProfile(
+  advanced: SytuiAdvancedAppOptions | undefined,
+): ReturnType<typeof normalizeTerminalResourceProfile> {
+  return normalizeTerminalResourceProfile(advanced?.resourceProfile ?? DEFAULT_RESOURCE_PROFILE);
 }
 
 type ConfiguredPublicNodeAssemblyRequest<State> = PublicNodeAssemblyRequest<State> & {
@@ -523,7 +529,10 @@ function createPublicNativeBridge<State>(
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
   suppressNativeResize: (operation: () => Promise<void>) => Promise<void>,
   consumeInterrupts: boolean,
+  theme: PublicTypes.SytuiTheme | undefined,
+  styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined,
 ): NativeFacadeBridge<State> {
+  assembled.host.enableNativeOutputAuthority();
   return createNativeFacadeBridge({
     source,
     viewport: dimensions,
@@ -534,6 +543,11 @@ function createPublicNativeBridge<State>(
     consumeInterrupts,
     inputIngressHost: assembled.host,
     suppressNativeResize,
+    ...(theme === undefined ? {} : { theme }),
+    ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
+    onOutput: async (bytes): Promise<void> => {
+      await assembled.host.writeNativeOutput(bytes);
+    },
   });
 }
 
