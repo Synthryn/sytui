@@ -4,6 +4,29 @@ import { describe, expect, it } from "vitest";
 
 import { parseJsonStrict, serializeCanonicalJson, type JsonValue } from "../src/json.ts";
 import { sha256Text } from "../src/manifest.ts";
+import {
+  SLICE_MAX_BATCH_BYTES,
+  SLICE_MAX_RECORDS,
+  SLICE_MAX_TEXT_BYTES,
+  SLICE_MUTATION_MAGIC,
+  SLICE_MUTATION_TAGS,
+  SLICE_PROTOCOL_REVISION,
+} from "../../sytui-jsx/src/mutation-slice.ts";
+import {
+  CURRENT_PROTOCOL_REVISION,
+  EVENT_MAGIC,
+  EVENT_TAG_COMMAND,
+  EVENT_TAG_DIAGNOSTIC,
+  EVENT_TAG_FOCUS,
+  EVENT_TAG_KEY,
+  EVENT_TAG_LIFECYCLE,
+  EVENT_TAG_POINTER,
+  EVENT_TAG_RESIZE,
+  MAX_EVENT_BYTES,
+  MAX_EVENT_DIAGNOSTIC_BYTES,
+  MAX_EVENT_RECORDS,
+  MAX_EVENT_TEXT_BYTES,
+} from "../../sytui-host-node/src/event-decoder.ts";
 
 const manifestUrl = new URL("../../../spec/sytui/native-slice-manifest.json", import.meta.url);
 
@@ -80,5 +103,41 @@ describe("native slice manifest", () => {
       "operation-sequence-0",
       "wake-close-0",
     ]);
+  });
+
+  it("matches the Rust-compatible TypeScript codec exports", () => {
+    const manifest = readManifest();
+    expect(manifest.protocolRevision).toEqual(SLICE_PROTOCOL_REVISION);
+    expect(manifest.protocolRevision).toEqual(CURRENT_PROTOCOL_REVISION);
+    expect(manifest.mutationMagic).toBe(
+      Array.from(SLICE_MUTATION_MAGIC)
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join(""),
+    );
+    expect(manifest.eventMagic).toBe(
+      Array.from(EVENT_MAGIC)
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join(""),
+    );
+    expect(manifest.mutationTags).toEqual(SLICE_MUTATION_TAGS);
+    expect(manifest.eventTags).toEqual({
+      key: EVENT_TAG_KEY,
+      pointer: EVENT_TAG_POINTER,
+      resize: EVENT_TAG_RESIZE,
+      focus: EVENT_TAG_FOCUS,
+      command: EVENT_TAG_COMMAND,
+      diagnostic: EVENT_TAG_DIAGNOSTIC,
+      lifecycle: EVENT_TAG_LIFECYCLE,
+    });
+    expect(manifest.limits).toMatchObject({
+      maxBatchBytes: SLICE_MAX_BATCH_BYTES,
+      maxRecords: SLICE_MAX_RECORDS,
+      maxTextBytes: SLICE_MAX_TEXT_BYTES,
+      maxEventBytes: MAX_EVENT_BYTES,
+      maxDiagnosticBytes: MAX_EVENT_DIAGNOSTIC_BYTES,
+      maxPendingCommits: 256,
+    });
+    expect(MAX_EVENT_RECORDS).toBe(manifest.limits.maxRecords);
+    expect(MAX_EVENT_TEXT_BYTES).toBe(manifest.limits.maxTextBytes);
   });
 });
