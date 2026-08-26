@@ -1,0 +1,274 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  CommandRegistry,
+  createAccessibilitySnapshot,
+  EventDispatcher,
+  FocusManager,
+  HitTester,
+  type InteractionTarget,
+} from "@sytui/core";
+import {
+  InputInteractionHost,
+  NativeInteractionRouteBridge,
+  type InputInteractionArtifactSnapshot,
+  type NativeInteractionEvidence,
+  type SemanticEvent,
+} from "../src/index.ts";
+
+const target = (nodeId: bigint, layer: InteractionTarget["layer"] = "content"): InteractionTarget =>
+  Object.freeze({
+    nodeId,
+    parentId: null,
+    layer,
+    visible: true,
+    pointerEvents: "auto",
+    focusable: true,
+    disabled: false,
+  });
+
+const identity = (node: bigint, generation = 1n) =>
+  Object.freeze({ session: 1n, node, generation });
+
+function artifacts(): InputInteractionArtifactSnapshot {
+  const accessibility = createAccessibilitySnapshot({
+    focusedNodeId: null,
+    fullResync: true,
+    nodes: [],
+    revision: 1n,
+    sessionGeneration: 1n,
+  });
+  if (!accessibility.ok) throw new Error(accessibility.error.code);
+  return {
+    accessibility: accessibility.value,
+    bindings: [
+      {
+        id: "activate",
+        title: "Activate",
+        source: "focused-component",
+        keyboardRoutes: [{ keys: [{ key: "Enter" }] }],
+        pointerRoutes: [{ gesture: "activate", button: "primary" }],
+      },
+    ],
+    focusOrder: [1n, 2n],
+    focusScopes: [{ id: "root", nodeIds: [1n, 2n] }],
+    hitRegions: [
+      {
+        targetId: 1n,
+        ownerId: 1n,
+        rect: { column: 0, row: 0, width: 4, height: 2 },
+        layer: "content",
+        paintOrder: 0,
+        visible: true,
+        pointerEvents: "auto",
+      },
+      {
+        targetId: 2n,
+        ownerId: 2n,
+        rect: { column: 8, row: 0, width: 4, height: 2 },
+        layer: "content",
+        paintOrder: 1,
+        visible: true,
+        pointerEvents: "auto",
+      },
+    ],
+    parents: [
+      { childId: 1n, parentId: null },
+      { childId: 2n, parentId: null },
+    ],
+    sceneRevision: "1",
+    sessionGeneration: "1",
+    targets: [target(1n), target(2n)],
+  };
+}
+
+function evidence(): NativeInteractionEvidence {
+  return {
+    sessionGeneration: "1",
+    sceneRevision: "1",
+    targets: [identity(1n), identity(2n)],
+    hitRegions: [
+      {
+        target: identity(1n),
+        owner: identity(1n),
+        rect: { column: 1, row: 1, width: 5, height: 3 },
+        layer: "modal",
+        visible: true,
+      },
+      {
+        target: identity(2n),
+        owner: identity(2n),
+        rect: { column: 10, row: 1, width: 5, height: 3 },
+      },
+    ],
+    focusCandidates: [],
+  };
+}
+
+function keyEvent(
+  targetId: bigint | null,
+  key: string,
+  generation = 1n,
+): Extract<SemanticEvent, { readonly kind: "key" }> {
+  return {
+    kind: "key",
+    sequence: 1n,
+    target: targetId === null ? null : identity(targetId, generation),
+    token: null,
+    key,
+    text: null,
+    modifiers: [],
+    modifierBits: 0,
+    phase: "press",
+  };
+}
+
+function pointerEvent(
+  targetId: bigint,
+  phase: Extract<SemanticEvent, { readonly kind: "pointer" }>["phase"],
+  column: number,
+): Extract<SemanticEvent, { readonly kind: "pointer" }> {
+  return {
+    kind: "pointer",
+    sequence: 1n,
+    target: identity(targetId),
+    pointer: 1n,
+    phase,
+    button: "primary",
+    column,
+    row: 2,
+    deltaColumn: 0,
+    deltaRow: 0,
+    modifiers: [],
+    modifierBits: 0,
+  };
+}
+
+function bridgeFixture() {
+  const commands = new CommandRegistry();
+  const dispatcher = new EventDispatcher();
+  const focus = new FocusManager();
+  const hitTester = new HitTester();
+  const commandsSeen: string[] = [];
+  const host = new InputInteractionHost({
+    commands,
+    dispatcher,
+    focus,
+    hitTester,
+    onCommand: (invocation) => {
+      commandsSeen.push(invocation.commandId);
+    },
+  });
+  expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+  const bridge = new NativeInteractionRouteBridge({
+    interaction: host,
+    sessionGeneration: 1n,
+    routeGeneration: "native-1",
+  });
+  return { bridge, commandsSeen, focus, host };
+}
+
+describe("native interaction route bridge", () => {
+  it("projects native geometry while preserving TypeScript command semantics", () => {
+    const { bridge, commandsSeen, host } = bridgeFixture();
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+    expect(host.artifacts?.hitRegions[0]?.rect).toEqual({
+      column: 1,
+      row: 1,
+      width: 5,
+      height: 3,
+    });
+    expect(host.artifacts?.hitRegions[0]?.layer).toBe("content");
+
+    expect(bridge.dispatch(keyEvent(1n, "Enter"))).toMatchObject({
+      ok: true,
+      value: {
+        route: "keyboard",
+        targetId: 1n,
+        command: { commandId: "activate" },
+      },
+    });
+    expect(bridge.dispatch(pointerEvent(2n, "press", 12))).toMatchObject({
+      ok: true,
+      value: { route: "pointer", targetId: 2n },
+    });
+    expect(bridge.dispatch(pointerEvent(2n, "release", 12))).toMatchObject({
+      ok: true,
+      value: { route: "pointer", targetId: 2n, command: { commandId: "activate" } },
+    });
+    expect(commandsSeen).toEqual(["activate", "activate"]);
+  });
+
+  it("uses native directional candidates and keeps initial focus in TypeScript", () => {
+    const { bridge, focus, host } = bridgeFixture();
+    expect(host.snapshot.focusedNodeId).toBe(1n);
+    expect(focus.select(1n, true)).toEqual({ ok: true, value: [1n] });
+    const native = evidence();
+    expect(
+      bridge.publish({
+        ...native,
+        focusCandidates: [{ source: identity(1n), direction: "right", target: identity(2n) }],
+      }),
+    ).toEqual({ ok: true, value: true });
+    expect(
+      bridge.dispatch({
+        kind: "focus",
+        sequence: 2n,
+        target: identity(2n),
+        focused: true,
+      }),
+    ).toMatchObject({ ok: true, value: { route: "focus", targetId: 2n } });
+    expect(host.snapshot.focusedNodeId).toBe(2n);
+    expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
+    expect(focus.move("right")).toEqual({ ok: true, value: 2n });
+    expect(focus.state.selectedNodeIds).toEqual([1n]);
+  });
+
+  it("validates session and generation witnesses before dispatch", () => {
+    const { bridge } = bridgeFixture();
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+    const staleNode = bridge.dispatch(keyEvent(1n, "Enter", 2n));
+    expect(staleNode).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+    expect(bridge.publish({ ...evidence(), sessionGeneration: "2" })).toMatchObject({
+      ok: false,
+      error: { code: "interaction-target-invalid" },
+    });
+    expect(
+      bridge.dispatch({
+        kind: "lifecycle",
+        sequence: 2n,
+        session: 2n,
+        outcome: "desynchronized",
+        detail: null,
+      }),
+    ).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+  });
+
+  it("routes modal Escape and pointer capture cancellation through host state", () => {
+    const { bridge, focus, host } = bridgeFixture();
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+    expect(
+      focus.registerScope({ id: "dialog", nodeIds: [2n], modal: true, parentId: "root" }),
+    ).toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(focus.pushModal("dialog")).toMatchObject({ ok: true });
+    expect(bridge.dispatch(keyEvent(null, "escape"))).toMatchObject({
+      ok: true,
+      value: { route: "keyboard", handled: true },
+    });
+    expect(focus.state.modalScopeIds).toEqual([]);
+
+    expect(bridge.dispatch(pointerEvent(1n, "press", 3))).toMatchObject({ ok: true });
+    expect(host.capturePointer(1n)).toEqual({ ok: true, value: true });
+    expect(bridge.dispatch(pointerEvent(1n, "move", 30))).toMatchObject({
+      ok: true,
+      value: { pointer: { captured: true }, targetId: 1n },
+    });
+    expect(bridge.dispatch(pointerEvent(1n, "cancel", 30))).toMatchObject({
+      ok: true,
+      value: { pointer: { cancelled: true }, targetId: 1n },
+    });
+  });
+});

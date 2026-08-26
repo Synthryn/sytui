@@ -1,0 +1,544 @@
+import type {
+  FocusDirection,
+  FocusScopeDefinition,
+  InteractionError,
+  InteractionRect,
+  InteractionResult,
+  VisualLayer,
+} from "@sytui/core";
+import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
+import type { SemanticEventTarget } from "./event-decoder.ts";
+
+const MAX_UINT64 = (1n << 64n) - 1n;
+const MAX_NATIVE_EVIDENCE_RECORDS = 65_536;
+
+/** A generation-checked node identity emitted by the native geometry layer. */
+export type NativeInteractionTarget = SemanticEventTarget;
+
+/** Native geometry for one semantic target. TS still supplies interaction state. */
+export interface NativeInteractionHitRegion {
+  readonly target: NativeInteractionTarget;
+  readonly owner: NativeInteractionTarget;
+  readonly rect: InteractionRect;
+  readonly clipRect?: InteractionRect | null;
+  readonly ownerSpan?: InteractionRect | null;
+  readonly scrollOffset?: Readonly<{ readonly column: number; readonly row: number }>;
+  readonly layer?: VisualLayer;
+  readonly paintOrder?: number;
+  readonly visible?: boolean;
+}
+
+/** One directional candidate reported by native focus geometry. */
+export interface NativeInteractionFocusCandidate {
+  readonly source: NativeInteractionTarget;
+  readonly direction: FocusDirection;
+  readonly target: NativeInteractionTarget;
+}
+
+/**
+ * Evidence returned by native layout and hit-test code for one TS scene.
+ * Native data supplies geometry and generation witnesses only; semantic
+ * targets, modal policy, command bindings, and event routing remain TS-owned.
+ */
+export interface NativeInteractionEvidence {
+  readonly sessionGeneration: bigint | string;
+  readonly sceneRevision: bigint | string;
+  readonly targets: readonly NativeInteractionTarget[];
+  readonly hitRegions?: readonly NativeInteractionHitRegion[];
+  readonly focusCandidates?: readonly NativeInteractionFocusCandidate[];
+}
+
+export interface NativeIdentityIndex {
+  readonly byNode: ReadonlyMap<string, NativeInteractionTarget>;
+  readonly sceneRevision: string;
+}
+
+function canonicalUint64(value: bigint | string, label: string, allowZero = false): string {
+  const parsed = typeof value === "bigint" ? value : parseDecimal(value);
+  if (parsed === null || parsed < 0n || parsed > MAX_UINT64 || (!allowZero && parsed === 0n)) {
+    throw new TypeError(`${label} must be a canonical unsigned 64-bit integer`);
+  }
+  return parsed.toString(10);
+}
+
+function parseDecimal(value: string): bigint | null {
+  if (!/^(0|[1-9][0-9]*)$/u.test(value)) return null;
+  try {
+    return BigInt(value);
+  } catch {
+    return null;
+  }
+}
+
+function safeInteger(value: number, label: string): number {
+  if (!Number.isSafeInteger(value)) throw new TypeError(`${label} must be a safe integer`);
+  return value;
+}
+
+function nonNegativeDimension(value: number, label: string): number {
+  const normalized = safeInteger(value, label);
+  if (normalized < 0) throw new TypeError(`${label} must be non-negative`);
+  return normalized;
+}
+
+function nativeRect(value: InteractionRect, label: string): InteractionRect {
+  return Object.freeze({
+    column: safeInteger(value.column, `${label}.column`),
+    row: safeInteger(value.row, `${label}.row`),
+    width: nonNegativeDimension(value.width, `${label}.width`),
+    height: nonNegativeDimension(value.height, `${label}.height`),
+  });
+}
+
+function nativeTarget(value: NativeInteractionTarget, label: string): NativeInteractionTarget {
+  canonicalUint64(value.session, `${label}.session`);
+  canonicalUint64(value.node, `${label}.node`);
+  canonicalUint64(value.generation, `${label}.generation`);
+  return Object.freeze({ ...value });
+}
+
+function routeError(
+  code: InteractionError["code"],
+  operation: string,
+  expected: string,
+  received: string,
+  remedy: string,
+): InteractionError {
+  return Object.freeze({
+    code,
+    operation,
+    expected: Object.freeze([expected]),
+    received: Object.freeze([received]),
+    remedy,
+    severity: "error" as const,
+    redacted: true as const,
+  });
+}
+
+function failure<Value>(error: InteractionError): InteractionResult<Value> {
+  return Object.freeze({ ok: false as const, error });
+}
+
+function success<Value>(value: Value): InteractionResult<Value> {
+  return Object.freeze({ ok: true as const, value });
+}
+
+function identityKey(target: NativeInteractionTarget): string {
+  return `${target.node.toString(10)}:${target.generation.toString(10)}`;
+}
+
+function nodeKey(nodeId: bigint): string {
+  return nodeId.toString(10);
+}
+
+function matchingArtifactTarget(
+  artifacts: InputInteractionArtifactSnapshot,
+  target: NativeInteractionTarget,
+): InputInteractionArtifactSnapshot["targets"][number] | undefined {
+  return artifacts.targets.find((candidate) => candidate.nodeId === target.node);
+}
+
+function matchingArtifactRegion(
+  artifacts: InputInteractionArtifactSnapshot,
+  target: NativeInteractionTarget,
+  owner: NativeInteractionTarget,
+): InputInteractionArtifactSnapshot["hitRegions"][number] | undefined {
+  return artifacts.hitRegions.find(
+    (candidate) => candidate.targetId === target.node && candidate.ownerId === owner.node,
+  );
+}
+
+function targetError(
+  operation: string,
+  expected: string,
+  received: string,
+): InteractionResult<never> {
+  return failure(
+    routeError(
+      "interaction-target-invalid",
+      operation,
+      expected,
+      received,
+      "publish current native target evidence before routing the event",
+    ),
+  );
+}
+
+function evidenceLimit(operation: string, label: string, value: number): InteractionResult<never> {
+  return failure(
+    routeError(
+      "interaction-limit-exceeded",
+      operation,
+      `at most ${MAX_NATIVE_EVIDENCE_RECORDS} ${label}`,
+      String(value),
+      "publish bounded native geometry for one committed frame",
+    ),
+  );
+}
+
+/** Validate one native identity against the current evidence and TS scene. */
+export function validateNativeTarget(
+  target: NativeInteractionTarget | null,
+  expectedSession: string,
+  artifacts: InputInteractionArtifactSnapshot,
+  index: NativeIdentityIndex,
+  label = "event.target",
+): InteractionResult<NativeInteractionTarget | null> {
+  if (target === null) return success(null);
+  try {
+    const checked = nativeTarget(target, label);
+    if (checked.session.toString(10) !== expectedSession) {
+      return targetError(
+        "interaction.native.target",
+        `session generation ${expectedSession}`,
+        checked.session.toString(10),
+      );
+    }
+    const known = index.byNode.get(nodeKey(checked.node));
+    if (known === undefined || identityKey(known) !== identityKey(checked)) {
+      return targetError(
+        "interaction.native.target",
+        "the current node generation witness",
+        identityKey(checked),
+      );
+    }
+    if (matchingArtifactTarget(artifacts, checked) === undefined) {
+      return targetError(
+        "interaction.native.target",
+        "a target from the current TypeScript scene",
+        nodeKey(checked.node),
+      );
+    }
+    return success(checked);
+  } catch (cause: unknown) {
+    return targetError(
+      "interaction.native.target",
+      "a positive canonical session, node, and generation",
+      cause instanceof Error ? cause.message : "malformed native target",
+    );
+  }
+}
+
+function validateEvidenceTargets(
+  artifacts: InputInteractionArtifactSnapshot,
+  evidence: NativeInteractionEvidence,
+  expectedSession: string,
+  sceneRevision: string,
+): InteractionResult<NativeIdentityIndex> {
+  const byNode = new Map<string, NativeInteractionTarget>();
+  try {
+    for (const candidate of evidence.targets) {
+      const checked = nativeTarget(candidate, "evidence.target");
+      const key = nodeKey(checked.node);
+      if (byNode.has(key))
+        return targetError("interaction.native.evidence", "one generation witness per node", key);
+      if (checked.session.toString(10) !== expectedSession) {
+        return targetError(
+          "interaction.native.evidence",
+          `target session ${expectedSession}`,
+          checked.session.toString(10),
+        );
+      }
+      if (matchingArtifactTarget(artifacts, checked) === undefined) {
+        return targetError(
+          "interaction.native.evidence",
+          "targets from the current TypeScript scene",
+          key,
+        );
+      }
+      byNode.set(key, checked);
+    }
+    return success({ byNode, sceneRevision });
+  } catch (cause: unknown) {
+    return targetError(
+      "interaction.native.evidence.targets",
+      "positive generation witnesses from the current TypeScript scene",
+      cause instanceof Error ? cause.message : "malformed native target evidence",
+    );
+  }
+}
+
+function validateHitRegion(
+  artifacts: InputInteractionArtifactSnapshot,
+  region: NativeInteractionHitRegion,
+  expectedSession: string,
+  index: NativeIdentityIndex,
+): InteractionResult<boolean> {
+  try {
+    const target = validateNativeTarget(region.target, expectedSession, artifacts, index);
+    if (!target.ok) return target;
+    const owner = validateNativeTarget(region.owner, expectedSession, artifacts, index);
+    if (!owner.ok) return owner;
+    if (target.value === null || owner.value === null)
+      return targetError(
+        "interaction.native.evidence.hit-region",
+        "generation-checked target and owner identities",
+        "missing target or owner",
+      );
+    if (matchingArtifactRegion(artifacts, target.value, owner.value) === undefined) {
+      return failure(
+        routeError(
+          "interaction-hit-test-invalid",
+          "interaction.native.evidence.hit-region",
+          "a target/owner pair from the current TypeScript hit map",
+          `${nodeKey(target.value.node)}/${nodeKey(owner.value.node)}`,
+          "derive native geometry from the committed TypeScript interaction targets",
+        ),
+      );
+    }
+    nativeRect(region.rect, "evidence.hit-region.rect");
+    if (region.clipRect !== undefined && region.clipRect !== null)
+      nativeRect(region.clipRect, "evidence.hit-region.clipRect");
+    if (region.ownerSpan !== undefined && region.ownerSpan !== null)
+      nativeRect(region.ownerSpan, "evidence.hit-region.ownerSpan");
+    if (region.scrollOffset !== undefined) {
+      safeInteger(region.scrollOffset.column, "evidence.hit-region.scrollOffset.column");
+      safeInteger(region.scrollOffset.row, "evidence.hit-region.scrollOffset.row");
+    }
+    if (
+      region.paintOrder !== undefined &&
+      (!Number.isSafeInteger(region.paintOrder) || region.paintOrder < 0)
+    )
+      throw new TypeError("evidence.hit-region.paintOrder must be non-negative");
+    if (region.visible !== undefined && typeof region.visible !== "boolean")
+      throw new TypeError("evidence.hit-region.visible must be boolean");
+    return success(true);
+  } catch (cause: unknown) {
+    return failure(
+      routeError(
+        "interaction-hit-test-invalid",
+        "interaction.native.evidence.hit-region",
+        "bounded native hit geometry",
+        cause instanceof Error ? cause.message : "malformed native hit region",
+        "rebuild native geometry from the current committed frame",
+      ),
+    );
+  }
+}
+
+function isFocusDirection(value: unknown): value is FocusDirection {
+  return value === "up" || value === "down" || value === "left" || value === "right";
+}
+
+function focusScopeFor(scopes: readonly FocusScopeDefinition[], nodeId: bigint): string | null {
+  return scopes.find((scope) => scope.nodeIds.includes(nodeId))?.id ?? null;
+}
+
+function validateFocusCandidate(
+  artifacts: InputInteractionArtifactSnapshot,
+  candidate: NativeInteractionFocusCandidate,
+  expectedSession: string,
+  index: NativeIdentityIndex,
+): InteractionResult<boolean> {
+  try {
+    const source = validateNativeTarget(candidate.source, expectedSession, artifacts, index);
+    if (!source.ok) return source;
+    const target = validateNativeTarget(candidate.target, expectedSession, artifacts, index);
+    if (!target.ok) return target;
+    if (source.value === null || target.value === null)
+      throw new TypeError("focus candidate identities are required");
+    const sourceArtifact = matchingArtifactTarget(artifacts, source.value);
+    const targetArtifact = matchingArtifactTarget(artifacts, target.value);
+    if (
+      sourceArtifact?.focusable !== true ||
+      sourceArtifact.disabled ||
+      targetArtifact?.focusable !== true ||
+      targetArtifact.disabled
+    ) {
+      return failure(
+        routeError(
+          "interaction-focus-invalid",
+          "interaction.native.evidence.focus",
+          "enabled focusable TypeScript targets",
+          `${nodeKey(source.value.node)} -> ${nodeKey(target.value.node)}`,
+          "derive focus candidates from the committed semantic target state",
+        ),
+      );
+    }
+    if (!isFocusDirection(candidate.direction))
+      throw new TypeError(`unsupported focus direction ${String(candidate.direction)}`);
+    if (
+      focusScopeFor(artifacts.focusScopes, source.value.node) !==
+      focusScopeFor(artifacts.focusScopes, target.value.node)
+    ) {
+      return failure(
+        routeError(
+          "interaction-focus-invalid",
+          "interaction.native.evidence.focus",
+          "focus candidates in one TypeScript focus scope",
+          `${nodeKey(source.value.node)} -> ${nodeKey(target.value.node)}`,
+          "keep directional focus candidates within their semantic scope",
+        ),
+      );
+    }
+    return success(true);
+  } catch (cause: unknown) {
+    return failure(
+      routeError(
+        "interaction-focus-invalid",
+        "interaction.native.evidence.focus",
+        "bounded directional candidates from the current semantic scopes",
+        cause instanceof Error ? cause.message : "malformed native focus candidate",
+        "rebuild native focus evidence from the current committed frame",
+      ),
+    );
+  }
+}
+
+/** Validate target witnesses and native geometry for one committed TS frame. */
+export function validateNativeEvidence(
+  artifacts: InputInteractionArtifactSnapshot,
+  evidence: NativeInteractionEvidence,
+  expectedSession: string,
+): InteractionResult<NativeIdentityIndex> {
+  let session: string;
+  let sceneRevision: string;
+  try {
+    session = canonicalUint64(evidence.sessionGeneration, "evidence.sessionGeneration");
+    sceneRevision = canonicalUint64(evidence.sceneRevision, "evidence.sceneRevision", true);
+  } catch (cause: unknown) {
+    return targetError(
+      "interaction.native.evidence",
+      "canonical unsigned 64-bit session and scene revisions",
+      cause instanceof Error ? cause.message : "malformed native evidence identity",
+    );
+  }
+  if (session !== expectedSession || session !== artifacts.sessionGeneration)
+    return targetError(
+      "interaction.native.evidence",
+      `session generation ${expectedSession}`,
+      session,
+    );
+  if (sceneRevision !== artifacts.sceneRevision)
+    return targetError(
+      "interaction.native.evidence",
+      `scene revision ${artifacts.sceneRevision}`,
+      sceneRevision,
+    );
+  if (evidence.targets.length > MAX_NATIVE_EVIDENCE_RECORDS)
+    return evidenceLimit(
+      "interaction.native.evidence",
+      "target witnesses",
+      evidence.targets.length,
+    );
+  if ((evidence.hitRegions?.length ?? 0) > MAX_NATIVE_EVIDENCE_RECORDS)
+    return evidenceLimit(
+      "interaction.native.evidence",
+      "hit regions",
+      evidence.hitRegions?.length ?? 0,
+    );
+  if ((evidence.focusCandidates?.length ?? 0) > MAX_NATIVE_EVIDENCE_RECORDS)
+    return evidenceLimit(
+      "interaction.native.evidence",
+      "focus candidates",
+      evidence.focusCandidates?.length ?? 0,
+    );
+  if (evidence.targets.length > artifacts.targets.length + artifacts.hitRegions.length + 1)
+    return failure(
+      routeError(
+        "interaction-limit-exceeded",
+        "interaction.native.evidence",
+        "a bounded native target set",
+        String(evidence.targets.length),
+        "send one generation witness per current native target",
+      ),
+    );
+  const targets = validateEvidenceTargets(artifacts, evidence, expectedSession, sceneRevision);
+  if (!targets.ok) return targets;
+  for (const region of evidence.hitRegions ?? []) {
+    const valid = validateHitRegion(artifacts, region, expectedSession, targets.value);
+    if (!valid.ok) return valid;
+  }
+  const directional = new Set<string>();
+  for (const candidate of evidence.focusCandidates ?? []) {
+    const valid = validateFocusCandidate(artifacts, candidate, expectedSession, targets.value);
+    if (!valid.ok) return valid;
+    const key = `${candidate.source.node.toString(10)}:${candidate.direction}`;
+    if (directional.has(key))
+      return failure(
+        routeError(
+          "interaction-focus-invalid",
+          "interaction.native.evidence.focus",
+          "one directional candidate per source and direction",
+          key,
+          "deduplicate native focus candidates before publishing the frame",
+        ),
+      );
+    directional.add(key);
+  }
+  return targets;
+}
+
+/** Project only native geometry into a TS artifact; semantic policy stays intact. */
+export function projectNativeEvidence(
+  artifacts: InputInteractionArtifactSnapshot,
+  evidence: NativeInteractionEvidence,
+  expectedSession: string,
+  index: NativeIdentityIndex,
+): InputInteractionArtifactSnapshot {
+  const nativeRegions = evidence.hitRegions;
+  const hitRegions =
+    nativeRegions === undefined
+      ? artifacts.hitRegions
+      : nativeRegions.map((region) => {
+          const targetWitness = index.byNode.get(nodeKey(region.target.node));
+          const ownerWitness = index.byNode.get(nodeKey(region.owner.node));
+          if (targetWitness === undefined || ownerWitness === undefined)
+            throw new Error("native hit region references an unregistered target");
+          const original = matchingArtifactRegion(artifacts, targetWitness, ownerWitness);
+          if (original === undefined) throw new Error("native hit region is not in the TS hit map");
+          return Object.freeze({
+            ...original,
+            rect: nativeRect(region.rect, "evidence.hit-region.rect"),
+            ...(region.clipRect === undefined
+              ? {}
+              : {
+                  clipRect:
+                    region.clipRect === null
+                      ? null
+                      : nativeRect(region.clipRect, "evidence.hit-region.clipRect"),
+                }),
+            ...(region.ownerSpan === undefined
+              ? {}
+              : {
+                  ownerSpan:
+                    region.ownerSpan === null
+                      ? null
+                      : nativeRect(region.ownerSpan, "evidence.hit-region.ownerSpan"),
+                }),
+            ...(region.scrollOffset === undefined
+              ? {}
+              : { scrollOffset: Object.freeze({ ...region.scrollOffset }) }),
+            ...(region.paintOrder === undefined ? {} : { paintOrder: region.paintOrder }),
+            ...(region.visible === undefined ? {} : { visible: region.visible }),
+          });
+        });
+  const directional = new Map<string, bigint>();
+  for (const candidate of evidence.focusCandidates ?? []) {
+    directional.set(
+      `${candidate.source.node.toString(10)}:${candidate.direction}`,
+      candidate.target.node,
+    );
+  }
+  const focusScopes =
+    directional.size === 0
+      ? artifacts.focusScopes
+      : artifacts.focusScopes.map((scope) => {
+          const values: Record<string, bigint> = { ...scope.directional };
+          for (const [key, target] of directional) {
+            const source = key.slice(0, key.lastIndexOf(":"));
+            if (scope.nodeIds.some((nodeId) => nodeId.toString(10) === source))
+              values[key] = target;
+          }
+          return Object.freeze({
+            ...scope,
+            ...(Object.keys(values).length === 0 ? {} : { directional: Object.freeze(values) }),
+          });
+        });
+  return Object.freeze({
+    ...artifacts,
+    hitRegions: Object.freeze(hitRegions),
+    focusScopes: Object.freeze(focusScopes),
+    sessionGeneration: expectedSession,
+  });
+}

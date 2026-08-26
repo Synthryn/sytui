@@ -682,6 +682,15 @@ export class InputInteractionHost {
     return this.#pointer.releaseCapture(this.#activePointer?.pointerId ?? POINTER_ID);
   }
 
+  /** Apply a host-owned focus transition supplied by native focus evidence. */
+  focusNode(nodeId: bigint | null): InteractionResult<bigint | null> {
+    const composition = cancelInteractionComposition(this.lifecycleContext());
+    if (!composition.ok) return failure(composition.error);
+    const cancelled = this.cancelPointer();
+    if (!cancelled.ok) return failure(cancelled.error);
+    return this.#focus.focus(nodeId);
+  }
+
   cancelPointer(): InteractionResult<PointerOutcome> {
     return dispatchPointerCancellation(this.mouseDispatchOptions(), this.#lastPointerMetadata);
   }

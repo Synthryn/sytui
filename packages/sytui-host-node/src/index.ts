@@ -211,6 +211,18 @@ export type {
   InputInteractionCallbackContext,
   InputInteractionLifecycle,
 } from "./interaction-handlers.ts";
+export {
+  createNativeInteractionRouteBridge,
+  NativeInteractionRouteBridge,
+} from "./native-interaction-bridge.ts";
+export type {
+  NativeInteractionDispatchValue,
+  NativeInteractionEvidence,
+  NativeInteractionFocusCandidate,
+  NativeInteractionHitRegion,
+  NativeInteractionRouteBridgeOptions,
+  NativeInteractionTarget,
+} from "./native-interaction-bridge.ts";
 export { isOwnedTerminalAppError, TerminalApp, TerminalAppError } from "./app.ts";
 export type {
   TerminalAppErrorCode,
