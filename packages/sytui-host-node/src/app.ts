@@ -95,17 +95,16 @@ interface DeferredInputRender {
   readonly reject: (cause?: unknown) => void;
 }
 
-class DeferredInputRenderState implements DeferredInputRender {
-  readonly promise: Promise<NodeHostWriteReceipt>;
-  resolve: DeferredInputRender["resolve"] = () => undefined;
-  reject: DeferredInputRender["reject"] = () => undefined;
+const NOOP_INPUT_RENDER: (value?: unknown) => void = () => undefined;
 
-  constructor() {
-    this.promise = new Promise<NodeHostWriteReceipt>((resolve, reject) => {
-      this.resolve = resolve;
-      this.reject = reject;
-    });
-  }
+function createDeferredInputRender(): DeferredInputRender {
+  let resolveInput: DeferredInputRender["resolve"] = NOOP_INPUT_RENDER;
+  let rejectInput: DeferredInputRender["reject"] = NOOP_INPUT_RENDER;
+  const promise = new Promise<NodeHostWriteReceipt>((resolve, reject) => {
+    resolveInput = resolve;
+    rejectInput = reject;
+  });
+  return { promise, resolve: resolveInput, reject: rejectInput };
 }
 
 const APP_ERROR_CAUSES = new WeakMap<TerminalAppError, unknown>();
@@ -263,7 +262,7 @@ export class TerminalApp {
       if (this.#state === "opening" && this.#lifecycleGeneration === lifecycleGeneration) {
         this.#state = "failed";
       }
-      await this.closeAutomatically();
+      await this.closeInternal("automatic");
       throw toAppError("start terminal app", cause);
     }
   }
@@ -313,7 +312,7 @@ export class TerminalApp {
         }
         if (this.#requestRenderOperation === tracked) this.#requestRenderOperation = null;
         if (this.#closeOperation === null && this.#state !== "closed") {
-          await this.closeAutomatically();
+          await this.closeInternal("automatic");
         }
         throw cause;
       },
@@ -336,10 +335,6 @@ export class TerminalApp {
 
   async close(): Promise<NodeHostCloseReport> {
     return this.closeInternal("requested");
-  }
-
-  private closeAutomatically(preserveFailureState = false): Promise<NodeHostCloseReport> {
-    return this.closeInternal("automatic", preserveFailureState);
   }
 
   private closeInternal(
@@ -383,7 +378,8 @@ export class TerminalApp {
   private async runLoop(): Promise<TerminalAppRunReceipt> {
     let outcome: "closed" | "eof" | "unavailable" = "unavailable";
     let error: NodeHostReadReceipt["error"] = null;
-    let steps = 0;
+    let steps = 0,
+      close: NodeHostCloseReport;
     try {
       await this.start();
       while (this.#state === "active") {
@@ -400,39 +396,34 @@ export class TerminalApp {
           break;
         }
       }
-      const close = await this.closeAutomatically();
+      close = await this.closeInternal("automatic");
       if (this.#failure !== null) throw this.#failure;
       if (this.#closeReason === "requested") {
         outcome = close.outcome === "closed" ? "closed" : "unavailable";
         if (outcome === "unavailable") error = close.issues[0]?.error ?? null;
       }
-      return Object.freeze({
-        close,
-        error,
-        framesWritten: this.#framesWritten,
-        inputEvents: this.#inputEvents,
-        outcome,
-        steps,
-      });
     } catch (cause: unknown) {
-      const close = await this.closeAutomatically();
+      close = await this.closeInternal("automatic");
       if (this.#failure !== null) throw this.#failure;
       if (
         this.#closeReason === "requested" &&
         close.outcome === "closed" &&
         isRequestedCloseCancellation(cause)
       ) {
-        return Object.freeze({
-          close,
-          error: null,
-          framesWritten: this.#framesWritten,
-          inputEvents: this.#inputEvents,
-          outcome: "closed" as const,
-          steps,
-        });
+        outcome = "closed";
+        error = null;
+      } else {
+        throw cause;
       }
-      throw cause;
     }
+    return Object.freeze({
+      close,
+      error,
+      framesWritten: this.#framesWritten,
+      inputEvents: this.#inputEvents,
+      outcome,
+      steps,
+    });
   }
 
   private async stepOnce(): Promise<TerminalAppStepReceipt> {
@@ -447,7 +438,7 @@ export class TerminalApp {
         // The step is still unwinding, so closeInternal joins its tail without
         // blocking this rejection. The host is closed immediately and the
         // close report settles after the failed step releases the tail.
-        void this.closeAutomatically(true);
+        void this.closeInternal("automatic", true);
       }
       throw cause;
     }
@@ -590,15 +581,8 @@ export class TerminalApp {
         );
       }
     };
-    return this.renderFrameWithLease(reason, events, lease.value, lifecycleGeneration).then(
-      (output) => {
-        release();
-        return output;
-      },
-      (cause: unknown) => {
-        release();
-        throw cause;
-      },
+    return this.renderFrameWithLease(reason, events, lease.value, lifecycleGeneration).finally(
+      release,
     );
   }
 
@@ -699,7 +683,7 @@ export class TerminalApp {
       );
     }
     const encoded = encodeTerminalTransaction({
-      transactionId: this.nextTransactionId(),
+      transactionId: String(++this.#transactionNumber),
       targetFrame: frame,
       baselineFrame: this.#frame,
       routeEvidence: accepted.route,
@@ -797,14 +781,9 @@ export class TerminalApp {
     }
   }
 
-  private nextTransactionId(): string {
-    this.#transactionNumber += 1;
-    return String(this.#transactionNumber);
-  }
-
   private deferInputRender(): Promise<NodeHostWriteReceipt> {
     if (this.#deferredInputRender !== null) return this.#deferredInputRender.promise;
-    const deferred = new DeferredInputRenderState();
+    const deferred = createDeferredInputRender();
     this.#deferredInputRender = deferred;
     return deferred.promise;
   }
