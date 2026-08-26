@@ -578,7 +578,7 @@ impl EngineState {
     ) -> EngineResult<()> {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(name)?;
-        self.ensure_property_limit(value)?;
+        self.ensure_property_limit(name, value)?;
         self.nodes
             .get_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?
@@ -606,7 +606,7 @@ impl EngineState {
     ) -> EngineResult<()> {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(name)?;
-        self.ensure_property_limit(value)?;
+        self.ensure_property_limit(name, value)?;
         self.nodes
             .get_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?
@@ -626,17 +626,20 @@ impl EngineState {
         Ok(())
     }
 
-    fn ensure_property_limit(&self, value: &PropertyValue) -> EngineResult<()> {
-        match value {
-            PropertyValue::Text(text) => self.ensure_text_limit(text.as_str()),
-            PropertyValue::Bytes(bytes)
-                if bytes.len()
-                    > usize::try_from(self.limits.max_text_bytes()).unwrap_or(usize::MAX) =>
-            {
-                Err(EngineError::invalid_input("retained property bytes limit exceeded"))
-            }
-            PropertyValue::Bool(_) | PropertyValue::Integer(_) | PropertyValue::Bytes(_) => Ok(()),
+    fn ensure_property_limit(&self, name: &str, value: &PropertyValue) -> EngineResult<()> {
+        let value_bytes = match value {
+            PropertyValue::Bool(_) | PropertyValue::Integer(_) => 0,
+            PropertyValue::Text(text) => text.len(),
+            PropertyValue::Bytes(bytes) => bytes.len(),
+        };
+        let total = name
+            .len()
+            .checked_add(value_bytes)
+            .ok_or_else(|| EngineError::invalid_input("retained property size overflow"))?;
+        if total > usize::try_from(self.limits.max_text_bytes()).unwrap_or(usize::MAX) {
+            return Err(EngineError::invalid_input("retained property limit exceeded"));
         }
+        Ok(())
     }
 
     fn insert_text(&mut self, handle: HostHandle, offset: u32, text: &str) -> EngineResult<()> {
@@ -1173,6 +1176,27 @@ mod tests {
             .expect_err("node limit must reject a third node");
         assert!(too_many.message().contains("node limit"));
         assert_eq!(node_engine.node_count(), 2);
+
+        let property_limits = Limits::new(1024, 8, 3, 8, 1024, 1024, 1).expect("limits");
+        let mut property_engine = Engine::with_limits(property_limits);
+        property_engine
+            .apply_batch(&batch(vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::Commit { transaction: TransactionId::new(6).expect("transaction") },
+            ]))
+            .expect("property root applies");
+        let property_error = property_engine
+            .apply_batch(&batch(vec![
+                Mutation::SetProperty {
+                    handle: root,
+                    name: text("name"),
+                    value: PropertyValue::Text(text("value")),
+                },
+                Mutation::Commit { transaction: TransactionId::new(7).expect("transaction") },
+            ]))
+            .expect_err("property name and value share the text budget");
+        assert!(property_error.message().contains("property limit"));
+        assert!(property_engine.node(root).expect("property root").properties().is_empty());
     }
 
     #[test]
