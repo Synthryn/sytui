@@ -263,9 +263,9 @@ impl NativeTerminal {
     }
 
     pub(super) fn read_bytes(&mut self, maximum: usize) -> BindingResult<Vec<u8>> {
-        self.session.read_bytes(maximum).map(sytui_terminal::ByteInput::into_inner).map_err(|error| {
-            BindingError::invalid_state(format!("native terminal input failed: {error}"))
-        })
+        self.session.read_bytes(maximum).map(sytui_terminal::ByteInput::into_inner).map_err(
+            |error| BindingError::invalid_state(format!("native terminal input failed: {error}")),
+        )
     }
 
     pub(super) fn can_accept_output(&self, bytes: usize) -> BindingResult<bool> {
