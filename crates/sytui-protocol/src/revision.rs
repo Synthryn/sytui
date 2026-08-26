@@ -38,6 +38,10 @@ impl Revision {
     }
 
     /// Return an error when this supported revision cannot consume `required`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the major revision differs or the minor revision is too new.
     pub const fn require_compatible(self, required: Self) -> Result<(), RevisionError> {
         if self.is_compatible_with(required) {
             Ok(())

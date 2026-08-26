@@ -57,6 +57,10 @@ pub struct TerminalEventAssembler {
 
 impl TerminalEventAssembler {
     /// Construct an assembler with a primary-contact pointer identity.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the initial protocol pointer identity cannot be created.
     pub fn new(session: SessionId) -> Result<Self, EventAssemblyError> {
         let pointer = PointerId::new(1).map_err(ProtocolError::from)?;
         Ok(Self { session, next_sequence: 1, pointer })
@@ -69,6 +73,10 @@ impl TerminalEventAssembler {
     }
 
     /// Convert one decoded key into a protocol key event.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the event sequence or bounded text cannot be admitted.
     pub fn key(&mut self, key: Key) -> Result<SemanticEvent, EventAssemblyError> {
         let (name, text) = key_text(key);
         Ok(SemanticEvent::Key {
@@ -83,11 +91,19 @@ impl TerminalEventAssembler {
     }
 
     /// Decode and convert one mouse record.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the mouse record is malformed or cannot be admitted.
     pub fn mouse(&mut self, bytes: &[u8]) -> Result<SemanticEvent, EventAssemblyError> {
         self.mouse_event(parse_mouse(bytes)?)
     }
 
     /// Convert one decoded mouse record.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the event sequence or pointer values cannot be admitted.
     pub fn mouse_event(&mut self, event: MouseEvent) -> Result<SemanticEvent, EventAssemblyError> {
         let (phase, delta_row) = match event.action {
             MouseAction::Press => (PointerPhase::Press, 0),
@@ -110,11 +126,19 @@ impl TerminalEventAssembler {
     }
 
     /// Decode one terminal resize response into a protocol event.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the resize record is malformed or cannot be admitted.
     pub fn resize(&mut self, bytes: &[u8]) -> Result<SemanticEvent, EventAssemblyError> {
         self.resize_size(parse_resize(bytes)?)
     }
 
     /// Convert one validated terminal size into a protocol event.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the event sequence or viewport cannot be admitted.
     pub fn resize_size(&mut self, size: TerminalSize) -> Result<SemanticEvent, EventAssemblyError> {
         Ok(SemanticEvent::Resize {
             sequence: self.sequence()?,
@@ -124,6 +148,10 @@ impl TerminalEventAssembler {
     }
 
     /// Build one bounded event batch without exposing callback or routing state.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when an event violates protocol limits.
     pub fn batch(&self, events: Vec<SemanticEvent>) -> Result<EventBatch, EventAssemblyError> {
         Ok(EventBatch::new(CURRENT_PROTOCOL_REVISION, events)?)
     }

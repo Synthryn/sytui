@@ -75,42 +75,70 @@ impl NativeSession {
     }
 
     /// Releases the native session exactly once.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session cannot be disposed.
     #[napi]
     pub fn dispose(&self) -> napi::Result<()> {
         self.dispose_handle().map_err(Into::into)
     }
 
     /// Reports whether this handle has completed disposal.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read.
     #[napi]
     pub fn is_disposed(&self) -> napi::Result<bool> {
         self.is_disposed_handle().map_err(Into::into)
     }
 
     /// Accepts a bounded mutation batch without waiting for rendering.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the batch is malformed, over budget, or the session is closed.
     #[napi]
     pub fn commit(&self, bytes: Buffer) -> napi::Result<CommitAck> {
         self.commit_handle(bytes.as_ref()).map_err(Into::into)
     }
 
     /// Drains at most the requested number of semantic events.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read.
     #[napi]
     pub fn drain_events(&self, maximum: u32) -> napi::Result<Vec<NativeEvent>> {
         self.drain_events_handle(maximum).map_err(Into::into)
     }
 
     /// Admits bounded terminal input without invoking JavaScript callbacks.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when input exceeds the native bound or the session is closed.
     #[napi]
     pub fn feed_input(&self, bytes: Buffer) -> napi::Result<u32> {
         self.feed_input_handle(bytes.as_ref()).map_err(Into::into)
     }
 
     /// Drains protocol-encoded terminal events in sequence order.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read.
     #[napi]
     pub fn drain_input_events(&self, maximum: u32) -> napi::Result<Buffer> {
         self.drain_input_events_handle(maximum).map(Buffer::from).map_err(Into::into)
     }
 
     /// Returns the number of terminal events waiting for the host.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native queue state cannot be read.
     #[napi]
     pub fn pending_input_events(&self) -> napi::Result<u32> {
         self.pending_input_events_handle()
@@ -123,18 +151,30 @@ impl NativeSession {
     }
 
     /// Admits a bounded terminal resize and queues its semantic event.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the dimensions are invalid or the session is closed.
     #[napi]
     pub fn resize(&self, columns: u32, rows: u32) -> napi::Result<NativeResizeAck> {
         self.resize_handle(columns, rows).map_err(Into::into)
     }
 
     /// Drains at most the requested number of encoded terminal bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native output state cannot be read.
     #[napi]
     pub fn drain_output(&self, maximum: u32) -> napi::Result<Buffer> {
         self.drain_output_handle(maximum).map(Buffer::from).map_err(Into::into)
     }
 
     /// Reports encoded output waiting for the terminal adapter.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native queue state cannot be read.
     #[napi]
     pub fn pending_output(&self) -> napi::Result<u32> {
         self.pending_output_handle()
@@ -147,6 +187,10 @@ impl NativeSession {
     }
 
     /// Returns the most recently assembled frame revision, if any.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read.
     #[napi]
     pub fn last_frame_revision(&self) -> napi::Result<Option<String>> {
         self.last_frame_revision_handle()
@@ -161,6 +205,10 @@ impl NativeSession {
     }
 
     /// Reports the number of semantic events waiting for the host.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native queue state cannot be read.
     #[napi]
     pub fn pending_events(&self) -> napi::Result<u32> {
         self.pending_events_handle()
@@ -173,6 +221,10 @@ impl NativeSession {
     }
 
     /// Installs or clears the payload-free event-loop wake handler.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the handler cannot be registered.
     #[napi]
     pub fn set_wake_handler(&self, function: Option<Function<'_, (), ()>>) -> napi::Result<()> {
         self.set_wake_handler_handle(function)

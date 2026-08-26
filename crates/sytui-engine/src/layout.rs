@@ -532,6 +532,10 @@ pub struct LayoutLimits {
 impl LayoutLimits {
     /// Construct limits after checking that each budget is non-zero and
     /// cannot exceed the protocol-independent adapter bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a budget is zero or exceeds its supported bound.
     pub fn new(
         max_nodes: usize,
         max_depth: usize,
@@ -543,6 +547,10 @@ impl LayoutLimits {
     }
 
     /// Validate an injected limit set before it is used by a solve.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a budget is zero or exceeds its supported bound.
     pub fn validate(self) -> Result<(), LayoutError> {
         if self.max_nodes == 0 {
             return Err(LayoutError::invalid("layout node limit must be non-zero"));
@@ -668,6 +676,10 @@ pub struct IntrinsicMeasurementLimits {
 
 impl IntrinsicMeasurementLimits {
     /// Construct and validate bounded intrinsic measurement budgets.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a budget is zero or exceeds its supported bound.
     pub fn new(
         max_entries: usize,
         max_weight: usize,
@@ -680,6 +692,10 @@ impl IntrinsicMeasurementLimits {
     }
 
     /// Validate injected intrinsic measurement budgets.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a budget is zero or exceeds its supported bound.
     pub fn validate(self) -> Result<(), LayoutError> {
         if self.max_entries == 0 {
             return Err(LayoutError::invalid("intrinsic cache entry limit must be non-zero"));
@@ -892,6 +908,10 @@ impl IntrinsicMeasurementCache {
     }
 
     /// Construct an empty cache with injected budgets.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `limits` contains an unsupported budget.
     pub fn with_limits(limits: IntrinsicMeasurementLimits) -> Result<Self, LayoutError> {
         limits.validate()?;
         Ok(Self::unvalidated(limits))
@@ -1089,6 +1109,10 @@ impl LayoutAdapter {
     }
 
     /// Validate and solve one bounded request.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the request violates layout limits or cannot be solved.
     pub fn solve(&self, request: &LayoutRequest) -> Result<LayoutResult, LayoutError> {
         let mut cache = self.measurement_cache.borrow_mut();
         self.solve_with_cache(request, &mut cache)
@@ -1101,6 +1125,10 @@ impl LayoutAdapter {
     /// layer; the adapter still checks subtree fingerprints before reusing a
     /// placement, so an incomplete hint fails closed to fresh geometry rather
     /// than returning stale coordinates.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the request or retained cache state cannot be solved.
     pub fn solve_incremental(
         &self,
         request: &LayoutRequest,
@@ -1112,6 +1140,10 @@ impl LayoutAdapter {
     }
 
     /// Alias emphasizing that only invalidated retained work is recomputed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the request or retained cache state cannot be solved.
     pub fn solve_partial(
         &self,
         request: &LayoutRequest,

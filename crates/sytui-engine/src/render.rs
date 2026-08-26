@@ -257,17 +257,29 @@ impl AnsiEncoder {
     }
 
     /// Encode a deterministic diff into terminal bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the diff dimensions or output exceed encoder limits.
     pub fn encode(&self, diff: &FrameDiff) -> Result<AnsiFrame, AnsiEncodeError> {
         encode_frame_diff_with_options(diff, &self.options)
     }
 }
 
 /// Encode a frame diff with default ANSI capabilities.
+///
+/// # Errors
+///
+/// Returns an error when the diff dimensions or output exceed encoder limits.
 pub fn encode_frame_diff(diff: &FrameDiff) -> Result<AnsiFrame, AnsiEncodeError> {
     AnsiEncoder::default().encode(diff)
 }
 
 /// Encode a frame diff with explicit options.
+///
+/// # Errors
+///
+/// Returns an error when the diff dimensions or output exceed `options` limits.
 pub fn encode_frame_diff_with_options(
     diff: &FrameDiff,
     options: &AnsiEncodeOptions,

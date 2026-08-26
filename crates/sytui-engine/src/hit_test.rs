@@ -32,6 +32,10 @@ impl InteractionRect {
     }
 
     /// Returns the exclusive right edge.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the right edge overflows.
     pub fn right(self) -> EngineResult<i64> {
         self.column
             .checked_add(i64::from(self.width))
@@ -39,6 +43,10 @@ impl InteractionRect {
     }
 
     /// Returns the exclusive bottom edge.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the bottom edge overflows.
     pub fn bottom(self) -> EngineResult<i64> {
         self.row
             .checked_add(i64::from(self.height))
@@ -290,6 +298,10 @@ impl HitTestIndex {
     }
 
     /// Replaces all regions atomically after validating geometry and bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a region is invalid or the region bound is exceeded.
     pub fn replace(&mut self, regions: &[HitRegion]) -> EngineResult<bool> {
         if regions.len() > self.max_regions {
             return Err(EngineError::invalid_input(format!(
@@ -317,6 +329,10 @@ impl HitTestIndex {
     }
 
     /// Captures one pointer/contact to a generation-checked target.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `pointer_id` is zero.
     pub fn capture(&mut self, pointer_id: u64, target: HostHandle) -> EngineResult<()> {
         if pointer_id == 0 {
             return Err(EngineError::invalid_input("pointer capture identifier must be non-zero"));
@@ -356,6 +372,10 @@ impl HitTestIndex {
     /// Resolves a terminal-cell coordinate using clipping, scope and paint
     /// order. Captures are intentionally exposed separately so callers can
     /// apply their own pointer lifecycle policy before dispatch.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the coordinates are negative or the index is invalid.
     pub fn hit_test(&self, column: i64, row: i64) -> EngineResult<Option<HitTestResult>> {
         if column < 0 || row < 0 {
             return Err(EngineError::invalid_input(

@@ -72,6 +72,10 @@ impl fmt::Display for RecordParseError {
 impl std::error::Error for RecordParseError {}
 
 /// Decode an SGR (1006) or legacy X10 mouse record.
+///
+/// # Errors
+///
+/// Returns an error when `bytes` is empty, too long, or malformed.
 pub fn parse_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
     if bytes.is_empty() {
         return Err(RecordParseError::Empty);
@@ -89,6 +93,10 @@ pub fn parse_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
 }
 
 /// Decode the standard terminal resize response `CSI 8 ; rows ; columns t`.
+///
+/// # Errors
+///
+/// Returns an error when `bytes` is empty, too long, or malformed.
 pub fn parse_resize(bytes: &[u8]) -> Result<TerminalSize, RecordParseError> {
     if bytes.is_empty() {
         return Err(RecordParseError::Empty);

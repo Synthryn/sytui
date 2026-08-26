@@ -163,6 +163,10 @@ impl From<ScreenBufferError> for CompositorError {
 }
 
 /// Compose retained surfaces in canonical visual and traversal order.
+///
+/// # Errors
+///
+/// Returns an error when the requested dimensions or composed surface exceed engine bounds.
 pub fn compose(
     columns: usize,
     rows: usize,

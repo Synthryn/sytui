@@ -50,6 +50,11 @@ impl EventKind {
         }
     }
 
+    /// Decode an event kind from its wire tag.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `tag` is not a known event kind.
     pub fn from_tag(tag: u8) -> Result<Self, ProtocolError> {
         match tag {
             EVENT_TAG_KEY => Ok(Self::Key),
@@ -169,6 +174,11 @@ impl Modifiers {
         Self(0)
     }
 
+    /// Construct a modifier set from validated wire bits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `bits` contains an unknown modifier.
     pub fn new(bits: u16) -> Result<Self, ProtocolError> {
         if bits & !Self::KNOWN != 0 {
             return Err(ValueError::OutOfRange {
@@ -455,6 +465,11 @@ pub struct EventBatch {
 }
 
 impl EventBatch {
+    /// Validate and construct a batch using the default protocol limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when an event is invalid or exceeds the protocol limits.
     pub fn new(
         revision: ProtocolRevision,
         events: Vec<SemanticEvent>,
@@ -462,6 +477,11 @@ impl EventBatch {
         Self::new_with_limits(revision, events, Limits::default())
     }
 
+    /// Validate and construct a batch using explicit protocol limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when an event is invalid or exceeds `limits`.
     pub fn new_with_limits(
         revision: ProtocolRevision,
         events: Vec<SemanticEvent>,
@@ -489,10 +509,19 @@ impl EventBatch {
 
     /// Encode all semantic events with little-endian fixed-width values and
     /// length-prefixed UTF-8 text.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when an event violates the protocol limits.
     pub fn encode(&self) -> Result<Vec<u8>, ProtocolError> {
         self.encode_with_limits(Limits::default())
     }
 
+    /// Encode all semantic events using explicit protocol limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when an event violates `limits` or the encoded size overflows.
     pub fn encode_with_limits(&self, limits: Limits) -> Result<Vec<u8>, ProtocolError> {
         let encoded_size = validate_events(self.revision, &self.events, limits)?;
         let count = u16::try_from(self.events.len()).map_err(|_| CodecError::LengthOverflow)?;
@@ -508,10 +537,19 @@ impl EventBatch {
     }
 
     /// Decode a complete semantic event batch after validating all lengths.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `bytes` is malformed, incompatible, or exceeds the limits.
     pub fn decode(bytes: &[u8]) -> Result<Self, ProtocolError> {
         Self::decode_with_limits(bytes, Limits::default())
     }
 
+    /// Decode a complete semantic event batch using explicit protocol limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `bytes` is malformed, incompatible, or exceeds `limits`.
     pub fn decode_with_limits(bytes: &[u8], limits: Limits) -> Result<Self, ProtocolError> {
         limits.validate()?;
         if bytes.len() > usize_from_u32(limits.max_event_bytes())? {

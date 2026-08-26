@@ -100,6 +100,10 @@ impl Default for TextCache {
 
 impl TextCache {
     /// Construct a cache with explicit entry and weighted-byte bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either configured budget is zero.
     pub fn new(max_entries: usize, max_weight: usize) -> Result<Self, TextCacheError> {
         if max_entries == 0 || max_weight == 0 {
             return Err(TextCacheError::InvalidBudget { entries: max_entries, weight: max_weight });
@@ -133,6 +137,10 @@ impl TextCache {
     }
 
     /// Segment and cache a bounded source using one Unicode profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the source or Unicode profile is invalid.
     pub fn segment(
         &mut self,
         input: &[u8],
@@ -149,6 +157,10 @@ impl TextCache {
     }
 
     /// Measure the maximum logical-line width and cache the result.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the source or Unicode profile is invalid.
     pub fn width(
         &mut self,
         input: &[u8],
@@ -176,6 +188,10 @@ impl TextCache {
     }
 
     /// Materialize and cache immutable styled runs for later frame layouts.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the runs or Unicode profile exceed configured bounds.
     pub fn runs(
         &mut self,
         runs: &[TextRun],

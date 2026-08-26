@@ -9,6 +9,11 @@ macro_rules! non_zero_id {
         pub struct $name(NonZeroU64);
 
         impl $name {
+            /// Construct a non-zero identifier.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error when `value` is zero.
             pub const fn new(value: u64) -> Result<Self, ValueError> {
                 match NonZeroU64::new(value) {
                     Some(value) => Ok(Self(value)),

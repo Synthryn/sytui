@@ -52,6 +52,10 @@ impl Engine {
     /// A failed operation is applied only to a cloned candidate state. The
     /// current tree, session, and committed transaction therefore remain
     /// unchanged when validation fails.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the batch is invalid for the current retained tree.
     pub fn apply_batch(&mut self, batch: &MutationBatch) -> EngineResult<()> {
         let mut candidate = self.state.clone();
         candidate.apply_batch(batch)?;
@@ -60,6 +64,10 @@ impl Engine {
     }
 
     /// Alias for [`Self::apply_batch`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the batch is invalid for the current retained tree.
     pub fn apply(&mut self, batch: &MutationBatch) -> EngineResult<()> {
         self.apply_batch(batch)
     }
@@ -95,6 +103,10 @@ impl Engine {
     }
 
     /// Returns invalidation state for a current-generation retained handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `handle` is stale, foreign, or absent.
     pub fn dirty(&self, handle: HostHandle) -> EngineResult<DirtyState> {
         let id = self.state.require_handle(handle)?;
         self.state
@@ -105,6 +117,10 @@ impl Engine {
     }
 
     /// Alias for [`Self::dirty`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `handle` is stale, foreign, or absent.
     pub fn invalidation(&self, handle: HostHandle) -> EngineResult<InvalidationState> {
         self.dirty(handle)
     }
@@ -123,6 +139,10 @@ impl Engine {
     }
 
     /// Clears selected dirty categories for one retained handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `handle` is stale, foreign, or absent.
     pub fn clear_dirty(&mut self, handle: HostHandle, flags: DirtyFlags) -> EngineResult<()> {
         let id = self.state.require_handle(handle)?;
         self.state
@@ -156,6 +176,10 @@ impl Engine {
     }
 
     /// Returns an immutable snapshot for a current-generation handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `handle` is stale, foreign, or absent.
     pub fn node(&self, handle: HostHandle) -> EngineResult<NodeSnapshot> {
         let id = self.state.require_handle(handle)?;
         self.state.snapshot(id)
@@ -166,6 +190,10 @@ impl Engine {
     /// Measurement tokens attached to retained properties are consumed by the
     /// mapper; the returned request contains no protocol or layout-runtime
     /// handles.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when retained nodes cannot be mapped into the layout model.
     pub fn layout_request(&self, viewport: LayoutViewport) -> Result<LayoutRequest, LayoutError> {
         let root = LayoutMapper::new(LayoutLimits::default())
             .map_state(&self.state, &BTreeMap::new())
@@ -177,6 +205,10 @@ impl Engine {
     ///
     /// Layout cache updates are committed only when the solve succeeds. A
     /// malformed request therefore cannot change the retained engine state.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when retained nodes or the viewport violate layout bounds.
     pub fn layout(&mut self, viewport: LayoutViewport) -> Result<LayoutResult, LayoutError> {
         let dirty_ids = self.state.layout_dirty_ids();
         if dirty_ids.is_empty() && self.state.layout_revision == self.state.revision {
@@ -201,6 +233,10 @@ impl Engine {
     }
 
     /// Alias for [`Self::layout`] that names the retained incremental path.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when retained nodes or the viewport violate layout bounds.
     pub fn layout_partial(
         &mut self,
         viewport: LayoutViewport,
@@ -209,6 +245,10 @@ impl Engine {
     }
 
     /// Alias for [`Self::layout`] for callers that name retained work directly.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when retained nodes or the viewport violate layout bounds.
     pub fn layout_incremental(
         &mut self,
         viewport: LayoutViewport,
@@ -238,11 +278,19 @@ impl Engine {
     }
 
     /// Render retained text nodes into a bounded fixed-column ANSI frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when retained text or the requested width violates render bounds.
     pub fn render_ansi(&self, columns: u16) -> EngineResult<AnsiFrame> {
         self.render_ansi_with_profile(columns, crate::default_unicode_profile())
     }
 
     /// Render retained text nodes using one selected Unicode profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the profile, retained text, or requested width is invalid.
     pub fn render_ansi_with_profile(
         &self,
         columns: u16,
@@ -252,11 +300,19 @@ impl Engine {
     }
 
     /// Assemble one coherent cell, diff and ANSI outcome for the current revision.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when layout, diff, or ANSI output cannot be built.
     pub fn commit_frame(&mut self, columns: u16) -> Result<CommittedFrame, FramePipelineError> {
         self.commit_frame_with_options(FramePipelineOptions::new(columns))
     }
 
     /// Assemble a frame using explicit Unicode, capability and output options.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when layout, diff, or ANSI output cannot be built.
     #[expect(
         clippy::needless_pass_by_value,
         reason = "A frame build consumes one immutable option snapshot at its boundary."
@@ -295,16 +351,28 @@ impl Engine {
     }
 
     /// Atomically replaces the retained pointer hit map.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a hit region is invalid or exceeds the retained bound.
     pub fn replace_hit_regions(&mut self, regions: &[HitRegion]) -> EngineResult<bool> {
         self.state.replace_hit_regions(regions)
     }
 
     /// Resolves a terminal-cell coordinate through the retained hit map.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the coordinates or retained hit map are invalid.
     pub fn hit_test(&self, column: i64, row: i64) -> EngineResult<Option<HitTestResult>> {
         self.state.hit_test(column, row)
     }
 
     /// Resolve one pointer target, honoring capture before modal/hit geometry.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the coordinates or retained hit map are invalid.
     pub fn resolve_pointer_target(
         &self,
         pointer_id: u64,
@@ -319,6 +387,10 @@ impl Engine {
 
     /// Sets the active modal scope. Background regions are gated while it is
     /// set; `None` restores the root scope.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `scope` is stale, foreign, or absent.
     pub fn set_modal_scope(&mut self, scope: Option<HostHandle>) -> EngineResult<()> {
         self.state.set_modal_scope(scope)
     }
@@ -329,6 +401,10 @@ impl Engine {
     }
 
     /// Captures one pointer/contact to a live generation-checked target.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the pointer or target is invalid.
     pub fn capture_pointer(&mut self, pointer_id: u64, target: HostHandle) -> EngineResult<()> {
         self.state.capture_pointer(pointer_id, target)
     }

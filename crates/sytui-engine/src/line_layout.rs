@@ -83,6 +83,10 @@ impl From<UnicodeInputError> for LineLayoutError {
 }
 
 /// Wrap bounded UTF-8 at terminal line-break opportunities.
+///
+/// # Errors
+///
+/// Returns an error when `input` or the requested columns exceed layout bounds.
 pub fn wrap_text<T: AsRef<[u8]>>(
     input: T,
     columns: usize,
@@ -92,6 +96,10 @@ pub fn wrap_text<T: AsRef<[u8]>>(
 }
 
 /// Wrap bounded UTF-8 with an explicitly occupied first-line column.
+///
+/// # Errors
+///
+/// Returns an error when `input` or the requested columns exceed layout bounds.
 pub fn wrap_text_at<T: AsRef<[u8]>>(
     input: T,
     columns: usize,
@@ -108,6 +116,10 @@ pub fn wrap_text_at<T: AsRef<[u8]>>(
 
 /// Compatibility spelling for callers that name the operation after its
 /// line-break policy.
+///
+/// # Errors
+///
+/// Returns an error when `input` or the requested columns exceed layout bounds.
 pub fn wrap_line_breaks<T: AsRef<[u8]>>(
     input: T,
     columns: usize,
@@ -117,6 +129,10 @@ pub fn wrap_line_breaks<T: AsRef<[u8]>>(
 }
 
 /// Return the longest grapheme-safe prefix that fits one terminal line.
+///
+/// # Errors
+///
+/// Returns an error when `input` or the requested columns exceed layout bounds.
 pub fn hard_bound<T: AsRef<[u8]>>(
     input: T,
     columns: usize,
@@ -128,6 +144,10 @@ pub fn hard_bound<T: AsRef<[u8]>>(
 }
 
 /// Truncate one logical line with a grapheme-safe marker when needed.
+///
+/// # Errors
+///
+/// Returns an error when the input, marker, or requested columns exceed layout bounds.
 pub fn truncate_to_cells<T: AsRef<[u8]>, M: AsRef<[u8]>>(
     input: T,
     columns: usize,
@@ -153,6 +173,10 @@ pub fn truncate_to_cells<T: AsRef<[u8]>, M: AsRef<[u8]>>(
 }
 
 /// Truncate one logical line with the conventional three-cell ASCII marker.
+///
+/// # Errors
+///
+/// Returns an error when `input` or the requested columns exceed layout bounds.
 pub fn truncate_text<T: AsRef<[u8]>>(
     input: T,
     columns: usize,

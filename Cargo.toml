@@ -34,11 +34,9 @@ broken_intra_doc_links = "deny"
 # separately so intentional pedantic findings remain reviewable.
 pedantic = { level = "warn", priority = -1 }
 
-# Reviewed advisory exceptions: these broad candidate lints cover generated
-# accessors and low-level protocol helpers whose required guarantees are
-# documented at their public boundary rather than on every forwarding method.
+# Reviewed advisory exception for generated accessors and low-level protocol
+# helpers whose required guarantees are documented at their public boundary.
 must_use_candidate = { level = "allow", priority = 1 }
-missing_errors_doc = { level = "allow", priority = 1 }
 
 # Hard project rules.
 await_holding_lock = "deny"

@@ -53,6 +53,10 @@ impl TextRun {
     ///
     /// Invalid UTF-8 is admitted and receives the same one-byte replacement
     /// policy as [`crate::segment_utf8`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `text` exceeds the retained input bound.
     pub fn new<T: AsRef<[u8]>>(text: T, style: TextStyle) -> Result<Self, TextRunError> {
         let text = text.as_ref();
         if text.len() > crate::MAX_UNICODE_INPUT_BYTES {
@@ -89,6 +93,10 @@ pub struct TextSelection {
 
 impl TextSelection {
     /// Construct a non-empty, ordered source range.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `start` is greater than `end`.
     pub const fn new(start: usize, end: usize) -> Result<Self, TextRunError> {
         if start > end {
             return Err(TextRunError::InvalidSelection { start, end });
@@ -318,6 +326,10 @@ pub struct CellGrid {
 
 impl CellGrid {
     /// Create an empty grid.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the dimensions are invalid or exceed grid bounds.
     pub fn new(columns: usize, rows: usize) -> Result<Self, TextRunError> {
         validate_dimensions(columns, rows)?;
         let count = columns.checked_mul(rows).ok_or(TextRunError::CellLimitExceeded {
@@ -365,6 +377,10 @@ impl CellGrid {
     ///
     /// Clearing the complete previous grapheme before writing prevents a
     /// narrow overwrite from leaving a stale wide continuation cell behind.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the span is outside the grid or is otherwise invalid.
     pub fn write_span(&mut self, span: &CellSpan) -> Result<(), TextRunError> {
         if span.row >= self.rows
             || span.column >= self.columns
@@ -496,6 +512,10 @@ pub struct TextRunBuffer {
 
 impl TextRunBuffer {
     /// Segment and materialize runs exactly once.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the profile, runs, or retained text bounds are invalid.
     pub fn new(runs: &[TextRun], profile: UnicodeProfile) -> Result<Self, TextRunError> {
         crate::unicode::validate_unicode_profile(profile)
             .map_err(|_| TextRunError::InvalidProfile)?;
@@ -580,6 +600,10 @@ impl TextRunBuffer {
     }
 
     /// Materialize spans and cells for a bounded viewport without reparsing.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the viewport, cursor, or materialized spans exceed bounds.
     pub fn layout(
         &self,
         columns: usize,
@@ -740,6 +764,10 @@ fn validate_layout_options(
 }
 
 /// Materialize runs directly for callers that do not need to retain a buffer.
+///
+/// # Errors
+///
+/// Returns an error when the profile, runs, viewport, or layout options exceed bounds.
 pub fn materialize_text_runs(
     runs: &[TextRun],
     columns: usize,

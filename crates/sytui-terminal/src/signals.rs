@@ -89,6 +89,10 @@ impl SignalController {
     }
 
     /// Apply one injected signal and return the lifecycle work it requires.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a signal arrives after close or continuation lacks suspension.
     pub fn handle(&mut self, signal: TerminalSignal) -> Result<SignalTransition, SignalError> {
         match (self.state, signal) {
             (SignalState::Closed, _) => Err(SignalError::Closed),
@@ -96,17 +100,18 @@ impl SignalController {
                 self.state = SignalState::InterruptPending;
                 Ok(SignalTransition::Close)
             }
-            (SignalState::InterruptPending, TerminalSignal::Interrupt) => {
+            (SignalState::InterruptPending | SignalState::Suspended, TerminalSignal::Interrupt) => {
                 self.state = SignalState::Closed;
                 Ok(SignalTransition::ForceClose)
             }
-            (SignalState::Active, TerminalSignal::Terminate)
-            | (SignalState::InterruptPending, TerminalSignal::Terminate) => {
+            (
+                SignalState::Active | SignalState::InterruptPending | SignalState::Suspended,
+                TerminalSignal::Terminate,
+            ) => {
                 self.state = SignalState::Closed;
                 Ok(SignalTransition::Close)
             }
-            (SignalState::Active, TerminalSignal::Suspend)
-            | (SignalState::InterruptPending, TerminalSignal::Suspend) => {
+            (SignalState::Active | SignalState::InterruptPending, TerminalSignal::Suspend) => {
                 self.state = SignalState::Suspended;
                 Ok(SignalTransition::Restore)
             }
@@ -114,17 +119,8 @@ impl SignalController {
                 self.state = SignalState::Active;
                 Ok(SignalTransition::Reacquire)
             }
-            (SignalState::Suspended, TerminalSignal::Terminate) => {
-                self.state = SignalState::Closed;
-                Ok(SignalTransition::Close)
-            }
-            (SignalState::Suspended, TerminalSignal::Interrupt) => {
-                self.state = SignalState::Closed;
-                Ok(SignalTransition::ForceClose)
-            }
             (SignalState::Suspended, TerminalSignal::Suspend) => Ok(SignalTransition::None),
-            (SignalState::Active, TerminalSignal::Continue)
-            | (SignalState::InterruptPending, TerminalSignal::Continue) => {
+            (SignalState::Active | SignalState::InterruptPending, TerminalSignal::Continue) => {
                 Err(SignalError::NotSuspended)
             }
         }

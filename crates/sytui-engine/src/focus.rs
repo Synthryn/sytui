@@ -187,6 +187,10 @@ pub struct FocusGeometry;
 
 impl FocusGeometry {
     /// Alias for [`Self::candidates`] that names the directional operation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the placements or focus source are invalid.
     pub fn directional_candidates(
         query: &FocusQuery<'_, '_>,
     ) -> Result<Vec<FocusCandidate>, FocusGeometryError> {
@@ -194,6 +198,10 @@ impl FocusGeometry {
     }
 
     /// Returns all eligible candidates in deterministic geometry order.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query geometry or focus source is invalid.
     pub fn candidates(
         query: &FocusQuery<'_, '_>,
     ) -> Result<Vec<FocusCandidate>, FocusGeometryError> {
@@ -260,6 +268,10 @@ impl FocusGeometry {
 
     /// Returns bounded scroll adjustments from a target toward its scrollable
     /// layout owners, nearest owner first.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `target_id` is not present or the geometry is invalid.
     pub fn scroll_into_view(
         placements: &[LayoutPlacement],
         target_id: u64,
@@ -333,6 +345,10 @@ impl FocusGeometry {
 
     /// Alias for [`Self::scroll_into_view`] for callers that request only the
     /// resulting geometry adjustments.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `target_id` is not present or the geometry is invalid.
     pub fn scroll_adjustments(
         placements: &[LayoutPlacement],
         target_id: u64,

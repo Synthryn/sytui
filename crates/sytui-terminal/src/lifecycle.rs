@@ -359,6 +359,10 @@ where
     }
 
     /// Write one frame under explicit byte and syscall budgets.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the session is inactive, the policy is exceeded, or IO fails.
     pub fn write_frame_with_policy(
         &mut self,
         bytes: &[u8],
@@ -386,6 +390,10 @@ where
     }
 
     /// Enter or leave DEC synchronized output when the capability is present.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the session is inactive, unsupported, or the platform write fails.
     pub fn set_synchronized_output(&mut self, enabled: bool) -> Result<(), SessionError> {
         self.ensure_active(Operation::SynchronizedOutput)?;
         if !self.capabilities.synchronized_output {
@@ -401,6 +409,10 @@ where
     }
 
     /// Set cursor visibility and remember a hidden cursor for restoration.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the session is inactive, unsupported, or the platform write fails.
     pub fn set_cursor_visible(&mut self, visible: bool) -> Result<(), SessionError> {
         self.ensure_active(Operation::Cursor)?;
         if !self.capabilities.cursor {

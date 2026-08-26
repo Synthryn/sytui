@@ -111,6 +111,10 @@ impl InputParser {
     ///
     /// A lone escape prefix or incomplete UTF-8 sequence remains buffered;
     /// malformed and oversized records fail closed without retaining bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the input is malformed or exceeds the parser bound.
     pub fn push(&mut self, bytes: &[u8]) -> Result<Vec<Key>, KeyParseError> {
         if self.pending.len().saturating_add(bytes.len()) > MAX_INPUT_BUFFER_BYTES {
             self.clear();

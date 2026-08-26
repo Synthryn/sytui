@@ -185,6 +185,10 @@ pub struct ScreenBuffer {
 
 impl ScreenBuffer {
     /// Allocate an empty screen with bounded dimensions.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the dimensions are zero or exceed screen bounds.
     pub fn new(columns: usize, rows: usize) -> Result<Self, ScreenBufferError> {
         let cell_count = checked_dimensions(columns, rows)?;
         let cells = vec![ScreenCell::empty(); cell_count];
@@ -200,6 +204,10 @@ impl ScreenBuffer {
     }
 
     /// Construct an empty screen sized to a materialized text frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the frame dimensions or spans are invalid.
     pub fn from_frame(frame: &TextFrame) -> Result<Self, ScreenBufferError> {
         let mut screen = Self::new(frame.columns(), frame.rows())?;
         screen.write_frame(frame)?;
@@ -277,6 +285,10 @@ impl ScreenBuffer {
     }
 
     /// Resize the screen and discard all previous cells and glyphs.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the dimensions are zero or exceed screen bounds.
     pub fn resize(&mut self, columns: usize, rows: usize) -> Result<(), ScreenBufferError> {
         let cell_count = checked_dimensions(columns, rows)?;
         self.columns = columns;
@@ -296,6 +308,10 @@ impl ScreenBuffer {
     }
 
     /// Clear the complete grapheme occupying one cell.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the requested cell is outside the screen.
     pub fn clear_cell(&mut self, row: usize, column: usize) -> Result<(), ScreenBufferError> {
         let index = self.checked_index(row, column)?;
         self.clear_index(index);
@@ -303,6 +319,10 @@ impl ScreenBuffer {
     }
 
     /// Write one materialized text span into the screen.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the span is outside the screen or has conflicting glyph data.
     pub fn write_span(&mut self, span: &CellSpan) -> Result<(), ScreenBufferError> {
         self.validate_span(span.row(), span.column(), span.width())?;
         self.validate_glyph(span.glyph_id(), span.text(), span.width(), span.style())?;
@@ -337,6 +357,10 @@ impl ScreenBuffer {
     }
 
     /// Write every span in a frame after checking all frame bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when frame dimensions, spans, or glyph metadata are invalid.
     pub fn write_frame(&mut self, frame: &TextFrame) -> Result<(), ScreenBufferError> {
         if self.columns != frame.columns() || self.rows != frame.rows() {
             return Err(ScreenBufferError::FrameDimensions {

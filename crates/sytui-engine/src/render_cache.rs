@@ -118,6 +118,10 @@ impl Default for RenderCache {
 
 impl RenderCache {
     /// Construct a cache with explicit entry and weighted-byte limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either configured budget is zero.
     pub fn new(max_entries: usize, max_weight: usize) -> Result<Self, RenderCacheError> {
         if max_entries == 0 || max_weight == 0 {
             return Err(RenderCacheError::InvalidBudget {

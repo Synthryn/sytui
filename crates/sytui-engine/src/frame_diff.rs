@@ -105,6 +105,10 @@ impl From<ScreenBufferError> for FrameDiffError {
 }
 
 /// Compute a sparse, span-atomic diff from `previous` to `next`.
+///
+/// # Errors
+///
+/// Returns an error when the frame dimensions or span data are inconsistent.
 pub fn diff_frames(
     previous: Option<&ScreenBuffer>,
     next: &ScreenBuffer,

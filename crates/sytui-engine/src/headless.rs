@@ -88,17 +88,29 @@ impl HeadlessEngine {
     }
 
     /// Apply one validated mutation batch without rendering it yet.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the batch cannot be applied to the retained engine.
     pub fn apply_batch(&mut self, batch: &MutationBatch) -> Result<(), HeadlessError> {
         self.engine.apply_batch(batch).map_err(HeadlessError::Engine)
     }
 
     /// Decode and apply one protocol mutation batch without terminal access.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `bytes` is malformed or the batch cannot be applied.
     pub fn apply_bytes(&mut self, bytes: &[u8]) -> Result<(), HeadlessError> {
         let batch = MutationBatch::decode(bytes)?;
         self.apply_batch(&batch)
     }
 
     /// Build the current cell/diff/ANSI outcome.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the retained state cannot produce a frame.
     pub fn frame(&mut self) -> Result<HeadlessFrame, HeadlessError> {
         self.engine.commit_frame_with_options(self.options.clone()).map_err(HeadlessError::Frame)
     }

@@ -266,6 +266,10 @@ impl std::fmt::Display for UnicodeInputError {
 impl std::error::Error for UnicodeInputError {}
 
 /// Segment UTF-8 after enforcing the retained text-size bound.
+///
+/// # Errors
+///
+/// Returns an error when `profile` is unsupported or `input` exceeds the bound.
 pub fn try_segment_utf8(
     input: &[u8],
     profile: UnicodeProfile,

@@ -94,6 +94,10 @@ pub struct TextDeltaBuffer {
 
 impl TextDeltaBuffer {
     /// Create a stream with a checked initial value and byte bound.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `maximum` is invalid or `initial` exceeds it.
     pub fn new(initial: &str, maximum: usize) -> Result<Self, TextDeltaError> {
         validate_limit(maximum)?;
         if initial.len() > maximum {
@@ -144,6 +148,10 @@ impl TextDeltaBuffer {
     }
 
     /// Apply one bounded delta without enumerating or copying unrelated text.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the stream is cancelled or the delta exceeds its bounds.
     pub fn apply(&mut self, delta: TextDelta<'_>) -> Result<TextDeltaReceipt, TextDeltaError> {
         if self.cancelled {
             return Err(TextDeltaError::Cancelled);

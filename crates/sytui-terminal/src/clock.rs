@@ -69,6 +69,10 @@ pub struct DeadlineScheduler<C> {
 
 impl<C: MonotonicClock> DeadlineScheduler<C> {
     /// Construct a scheduler with a non-zero resident bound.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `maximum_entries` is zero.
     pub fn new(clock: C, maximum_entries: usize) -> Result<Self, DeadlineError> {
         if maximum_entries == 0 {
             return Err(DeadlineError::QueueFull);
@@ -101,6 +105,10 @@ impl<C: MonotonicClock> DeadlineScheduler<C> {
     }
 
     /// Schedule work after a relative delay.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the scheduler has reached its resident bound.
     pub fn schedule(
         &mut self,
         delay_micros: u64,

@@ -57,6 +57,10 @@ impl HandleArena {
     }
 
     /// Allocates a fresh handle, reusing the lowest available node slot.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the arena is disposed or its identifier space is exhausted.
     pub fn allocate(&mut self) -> EngineResult<HostHandle> {
         self.ensure_open()?;
         if let Some(node) = self.free.pop_first() {
@@ -89,6 +93,10 @@ impl HandleArena {
     /// released identifier must use exactly its next generation; this lets a
     /// native tree admit externally reconciled identities without allowing
     /// stale handles to become live again.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the arena is disposed, the session differs, or the generation is invalid.
     pub fn register(&mut self, handle: HostHandle) -> EngineResult<()> {
         self.ensure_open()?;
         self.check_session(handle.session())?;
@@ -128,6 +136,10 @@ impl HandleArena {
     }
 
     /// Validates that a handle is live in this session and generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the arena is disposed or `handle` is stale or foreign.
     pub fn validate(&self, handle: HostHandle) -> EngineResult<()> {
         self.ensure_open()?;
         self.check_session(handle.session())?;
@@ -145,6 +157,10 @@ impl HandleArena {
     }
 
     /// Releases a live handle so its node slot can be reused safely.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the arena is disposed or `handle` is stale or foreign.
     pub fn release(&mut self, handle: HostHandle) -> EngineResult<()> {
         self.ensure_open()?;
         self.check_session(handle.session())?;
@@ -168,6 +184,10 @@ impl HandleArena {
     }
 
     /// Disposes the arena and invalidates every outstanding handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the arena has already been disposed.
     pub fn dispose(&mut self) -> EngineResult<()> {
         if self.disposed {
             return Err(EngineError::invalid_state("handle arena is already disposed"));

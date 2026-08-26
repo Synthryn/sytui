@@ -42,6 +42,10 @@ impl Limits {
     };
 
     /// Construct a custom set of non-zero limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when any limit is zero.
     pub const fn new(
         max_batch_bytes: u32,
         max_records: u32,
@@ -67,6 +71,10 @@ impl Limits {
     }
 
     /// Check that all limits are non-zero.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when any configured limit is zero.
     pub const fn validate(self) -> Result<(), LimitError> {
         if self.max_batch_bytes == 0 {
             return Err(LimitError::Invalid { kind: LimitKind::BatchBytes, maximum: 0 });
@@ -121,6 +129,10 @@ impl Limits {
     }
 
     /// Validate aggregate batch budgets without allocating or decoding.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a batch budget is exceeded.
     pub fn validate_batch(
         self,
         bytes: usize,
@@ -135,16 +147,28 @@ impl Limits {
     }
 
     /// Validate a poll's event budget.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the event budget is exceeded.
     pub fn validate_event_bytes(self, bytes: usize) -> Result<(), LimitError> {
         check(LimitKind::EventBytes, bytes, u64::from(self.max_event_bytes))
     }
 
     /// Validate a diagnostic budget.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the diagnostic budget is exceeded.
     pub fn validate_diagnostic_bytes(self, bytes: usize) -> Result<(), LimitError> {
         check(LimitKind::DiagnosticBytes, bytes, u64::from(self.max_diagnostic_bytes))
     }
 
     /// Validate the number of acknowledgements waiting for a session.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the pending-commit budget is exceeded.
     pub fn validate_pending_commits(self, count: usize) -> Result<(), LimitError> {
         check(LimitKind::PendingCommits, count, u64::from(self.max_pending_commits))
     }
@@ -169,12 +193,20 @@ pub struct BoundedBytes {
 
 impl BoundedBytes {
     /// Copy bytes after checking their maximum length.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `bytes` exceeds `maximum`.
     pub fn try_from_slice(bytes: &[u8], maximum: u32) -> Result<Self, LimitError> {
         check(LimitKind::Bytes, bytes.len(), u64::from(maximum))?;
         Ok(Self { inner: bytes.to_vec() })
     }
 
     /// Admit an owned byte vector without copying it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `bytes` exceeds `maximum`.
     pub fn try_from_vec(bytes: Vec<u8>, maximum: u32) -> Result<Self, LimitError> {
         check(LimitKind::Bytes, bytes.len(), u64::from(maximum))?;
         Ok(Self { inner: bytes })
@@ -215,12 +247,20 @@ pub struct BoundedText {
 
 impl BoundedText {
     /// Copy text after checking its UTF-8 byte length.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `text` exceeds `maximum` bytes.
     pub fn try_from_str(text: &str, maximum: u32) -> Result<Self, LimitError> {
         check(LimitKind::TextBytes, text.len(), u64::from(maximum))?;
         Ok(Self { inner: String::from(text) })
     }
 
     /// Validate UTF-8 and copy bytes after checking their maximum length.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `bytes` exceeds `maximum` or is not valid UTF-8.
     pub fn try_from_bytes(bytes: &[u8], maximum: u32) -> Result<Self, crate::ProtocolError> {
         check(LimitKind::TextBytes, bytes.len(), u64::from(maximum))?;
         let text = core::str::from_utf8(bytes).map_err(|_| ValueError::InvalidUtf8)?;

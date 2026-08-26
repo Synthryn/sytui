@@ -77,6 +77,10 @@ pub struct MutationBatch {
 
 impl MutationBatch {
     /// Validate and construct a batch. A commit is required and must be last.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the revision or operations are invalid.
     pub fn new(
         revision: ProtocolRevision,
         operations: Vec<Mutation>,
@@ -95,10 +99,19 @@ impl MutationBatch {
     }
 
     /// Encode the batch with little-endian fixed-width identifiers and bounded text.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the batch exceeds protocol limits or cannot be encoded.
     pub fn encode(&self) -> Result<Vec<u8>, ProtocolError> {
         self.encode_with_limits(Limits::default())
     }
 
+    /// Encode the batch using explicit protocol limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the batch exceeds `limits` or cannot be encoded.
     pub fn encode_with_limits(&self, limits: Limits) -> Result<Vec<u8>, ProtocolError> {
         limits.validate()?;
         let text_bytes = text_bytes(&self.operations)?;
@@ -117,10 +130,19 @@ impl MutationBatch {
     }
 
     /// Decode a bounded batch without allocating for an untrusted text length.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `bytes` is malformed, incompatible, or exceeds the limits.
     pub fn decode(bytes: &[u8]) -> Result<Self, ProtocolError> {
         Self::decode_with_limits(bytes, Limits::default())
     }
 
+    /// Decode a bounded batch using explicit protocol limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `bytes` is malformed, incompatible, or exceeds `limits`.
     pub fn decode_with_limits(bytes: &[u8], limits: Limits) -> Result<Self, ProtocolError> {
         limits.validate()?;
         if bytes.len() > usize_from_u32(limits.max_batch_bytes())? {
