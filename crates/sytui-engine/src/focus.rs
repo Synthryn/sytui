@@ -280,7 +280,11 @@ impl FocusGeometry {
             visited.push(current_id);
             let current = index.placement(current_id)?;
             let Some(viewport) = effective_viewport(current)? else {
-                break;
+                // A fully clipped owner has no actionable viewport in this
+                // solve. Keep the target in solved coordinates and defer this
+                // owner while visible ancestors get a chance to reveal it.
+                owner_id = current.owner_id;
+                continue;
             };
             let max_columns =
                 current.scroll_extent.width.saturating_sub(current.content_rect.width);

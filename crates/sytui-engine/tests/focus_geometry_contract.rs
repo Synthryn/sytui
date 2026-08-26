@@ -196,6 +196,53 @@ fn scroll_into_view_handles_partially_clipped_nested_scroll_parents() {
 }
 
 #[test]
+fn scroll_into_view_continues_through_fully_clipped_nested_owner() {
+    let mut target = LayoutNode::new(3);
+    target.width = LayoutLength::fixed(4);
+    target.height = LayoutLength::fixed(1);
+
+    let mut inner = LayoutNode::new(2);
+    inner.width = LayoutLength::fixed(4);
+    inner.height = LayoutLength::fixed(1);
+    inner.margin.left = 8;
+    inner.overflow = LayoutOverflow::Scroll;
+    inner.children = vec![target];
+
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(6);
+    root.height = LayoutLength::fixed(1);
+    root.overflow = LayoutOverflow::Scroll;
+    root.children = vec![inner];
+
+    let initial_request = LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root.clone());
+    let initial =
+        LayoutAdapter::new().solve(&initial_request).expect("hidden nested layout should solve");
+    assert!(!placement_for(&initial, 2).visible);
+    assert_eq!(placement_for(&initial, 2).clipped_rect, None);
+    assert_eq!(placement_for(&initial, 3).clipped_rect, None);
+
+    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3)
+        .expect("fully clipped nested focus geometry should solve");
+    assert_eq!(adjustments.len(), 1);
+    assert_eq!(adjustments[0].container_id, 1);
+    assert_eq!(adjustments[0].requested_offset, LayoutScroll { columns: 6, rows: 0 });
+
+    root.scroll = adjustments[0].requested_offset;
+    let applied = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root))
+        .expect("outer requested offset should reveal hidden nested target");
+    assert_eq!(placement_for(&applied, 1).scroll_offset, LayoutScroll { columns: 6, rows: 0 });
+    assert_eq!(
+        placement_for(&applied, 2).clipped_rect,
+        Some(LayoutRect { x: 2, y: 0, width: 4, height: 1 })
+    );
+    assert_eq!(
+        placement_for(&applied, 3).clipped_rect,
+        Some(LayoutRect { x: 2, y: 0, width: 4, height: 1 })
+    );
+}
+
+#[test]
 fn malformed_focus_geometry_is_rejected_without_partial_results() {
     let duplicate = vec![placement(1, 0, 0, 4, 2, None), placement(1, 0, 0, 4, 2, None)];
     let error = FocusGeometry::scroll_into_view(&duplicate, 1).expect_err("duplicate IDs");
