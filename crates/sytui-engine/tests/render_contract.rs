@@ -1,3 +1,8 @@
+#![expect(
+    clippy::expect_used,
+    reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
+)]
+
 use sytui_engine::{Engine, NodeKind};
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,

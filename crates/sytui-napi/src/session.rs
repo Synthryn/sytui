@@ -241,7 +241,7 @@ impl NativeSession {
         Ok(CommitAck {
             accepted: true,
             transaction: transaction.to_string(),
-            queued: queued as u32,
+            queued: u32::try_from(queued).unwrap_or(u32::MAX),
             woke: should_wake,
         })
     }
@@ -397,7 +397,10 @@ enum WakeHandlerAbortError {
     Failed(BindingError),
 }
 
-#[allow(deprecated)]
+#[expect(
+    deprecated,
+    reason = "The pinned Node-API crate exposes abort through this deprecated compatibility method."
+)]
 fn abort_wake_handler(wake_handler: WakeHandler) -> Result<(), WakeHandlerAbortError> {
     let inner = Arc::try_unwrap(wake_handler).map_err(|handler| {
         WakeHandlerAbortError::StillReferenced {

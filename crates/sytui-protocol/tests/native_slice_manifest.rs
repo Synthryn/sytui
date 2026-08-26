@@ -1,3 +1,8 @@
+#![expect(
+    clippy::expect_used,
+    reason = "The manifest fixture is a checked-in test contract and malformed fixtures must fail immediately."
+)]
+
 use serde_json::{Value, json};
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, CURRENT_SPEC_REVISION, EVENT_MAGIC, EVENT_TAG_COMMAND,

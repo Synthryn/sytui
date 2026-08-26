@@ -40,7 +40,7 @@ impl From<SemanticEvent> for NativeEvent {
         Self {
             kind: String::from("commit"),
             transaction: event.transaction.to_string(),
-            node_count: event.node_count as u32,
+            node_count: u32::try_from(event.node_count).unwrap_or(u32::MAX),
         }
     }
 }
@@ -52,6 +52,10 @@ impl Default for NativeSession {
 }
 
 #[napi]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Node-API methods own generated Buffer arguments at the host boundary."
+)]
 impl NativeSession {
     /// Creates an empty native session handle.
     #[napi(constructor)]
@@ -285,6 +289,10 @@ mod tests {
         })
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "The deterministic interleaving oracle keeps each state transition visible in one test."
+    )]
     fn run_bounded_interleaving(sequence: usize) {
         let session = NativeSession::with_event_limit(3);
         let wake_a = Arc::new(AtomicU64::new(0));
@@ -317,7 +325,10 @@ mod tests {
                         let woke = pending.is_empty();
                         assert!(acknowledgement.accepted);
                         assert_eq!(acknowledgement.transaction, transaction.to_string());
-                        assert_eq!(acknowledgement.queued as usize, pending.len() + 1);
+                        assert_eq!(
+                            usize::try_from(acknowledgement.queued).unwrap_or(usize::MAX),
+                            pending.len() + 1
+                        );
                         assert_eq!(acknowledgement.woke, woke);
                         pending.push(transaction);
                         if woke {
@@ -327,7 +338,7 @@ mod tests {
                     }
                 }
                 InterleavingOperation::Drain => {
-                    let maximum = (step % 3) as u32;
+                    let maximum = u32::try_from(step % 3).unwrap_or(0);
                     let result = session.drain_events_handle(maximum);
                     if disposed {
                         assert_eq!(
@@ -336,7 +347,8 @@ mod tests {
                         );
                     } else {
                         let mut events = result.expect("drain accepted");
-                        let count = (maximum as usize).min(pending.len());
+                        let count =
+                            usize::try_from(maximum).unwrap_or(usize::MAX).min(pending.len());
                         assert_eq!(events.len(), count);
                         for expected_transaction in pending.drain(..count) {
                             let event = events.remove(0);

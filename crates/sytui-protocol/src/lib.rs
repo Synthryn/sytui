@@ -5,6 +5,9 @@
 //! or crossing the native boundary.
 
 #![no_std]
+#![deny(clippy::cast_possible_truncation)]
+#![deny(clippy::cast_possible_wrap)]
+#![deny(clippy::cast_sign_loss)]
 
 extern crate alloc;
 

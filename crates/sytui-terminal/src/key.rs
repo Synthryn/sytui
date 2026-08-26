@@ -38,6 +38,11 @@ impl fmt::Display for KeyParseError {
 impl std::error::Error for KeyParseError {}
 
 /// Parse one bounded key record from raw terminal bytes.
+///
+/// # Errors
+///
+/// Returns [`KeyParseError`] when the record is empty, exceeds the bounded
+/// input size, is not valid UTF-8, or uses an unsupported escape sequence.
 pub fn parse_key(bytes: &[u8]) -> Result<Key, KeyParseError> {
     if bytes.is_empty() {
         return Err(KeyParseError::Empty);
@@ -46,14 +51,14 @@ pub fn parse_key(bytes: &[u8]) -> Result<Key, KeyParseError> {
         return Err(KeyParseError::TooLong);
     }
     match bytes {
-        [b'\r'] | [b'\n'] => Ok(Key::Enter),
+        [b'\r' | b'\n'] => Ok(Key::Enter),
         [0x1b] => Ok(Key::Escape),
-        [0x7f] | [0x08] => Ok(Key::Backspace),
+        [0x7f | 0x08] => Ok(Key::Backspace),
         [0x03] => Ok(Key::Control('c')),
-        [0x1b, b'[', b'A'] | [0x1b, b'O', b'A'] => Ok(Key::Up),
-        [0x1b, b'[', b'B'] | [0x1b, b'O', b'B'] => Ok(Key::Down),
-        [0x1b, b'[', b'C'] | [0x1b, b'O', b'C'] => Ok(Key::Right),
-        [0x1b, b'[', b'D'] | [0x1b, b'O', b'D'] => Ok(Key::Left),
+        [0x1b, b'[' | b'O', b'A'] => Ok(Key::Up),
+        [0x1b, b'[' | b'O', b'B'] => Ok(Key::Down),
+        [0x1b, b'[' | b'O', b'C'] => Ok(Key::Right),
+        [0x1b, b'[' | b'O', b'D'] => Ok(Key::Left),
         [0x00..=0x1f] => Err(KeyParseError::UnsupportedSequence),
         _ => {
             let text = core::str::from_utf8(bytes).map_err(|_| KeyParseError::InvalidUtf8)?;

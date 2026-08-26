@@ -21,12 +21,45 @@ sytui-terminal = { path = "crates/sytui-terminal", version = "0.0.0", default-fe
 sytui-napi = { path = "crates/sytui-napi", version = "0.0.0", default-features = false }
 
 [workspace.lints.rust]
-warnings = "deny"
 unsafe_code = "deny"
 unsafe_op_in_unsafe_fn = "deny"
+unreachable_pub = "warn"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
 
 [workspace.lints.clippy]
-all = "warn"
+# Keep the broad advisory group visible without making it blocking through a
+# compiler-wide `-D warnings` setting. CI denies the default `all` group
+# separately so intentional pedantic findings remain reviewable.
+pedantic = { level = "warn", priority = -1 }
+
+# Reviewed advisory exceptions: these broad candidate lints cover generated
+# accessors and low-level protocol helpers whose required guarantees are
+# documented at their public boundary rather than on every forwarding method.
+must_use_candidate = { level = "allow", priority = 1 }
+missing_errors_doc = { level = "allow", priority = 1 }
+
+# Hard project rules.
+await_holding_lock = "deny"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+exit = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+redundant_clone = "deny"
+needless_collect = "deny"
+undocumented_unsafe_blocks = "deny"
+missing_safety_doc = "deny"
+disallowed_methods = "deny"
+
+# Exception hygiene.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
 
 [workspace.metadata.sytui]
 default-features = false

@@ -17,6 +17,10 @@ impl TerminalSize {
 }
 
 /// Capabilities observed by a platform adapter.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "The platform reports independent terminal capabilities, so an enum would lose information."
+)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TerminalCapabilities {
     /// Whether the platform can enter raw input mode.

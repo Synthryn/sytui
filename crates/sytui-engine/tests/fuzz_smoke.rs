@@ -1,3 +1,8 @@
+#![expect(
+    clippy::expect_used,
+    reason = "This fuzz corpus uses immediate-failure setup assertions in actual test helpers."
+)]
+
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use sytui_engine::Engine;

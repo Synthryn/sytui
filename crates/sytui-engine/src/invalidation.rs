@@ -94,16 +94,19 @@ impl DirtyFlags {
     }
 
     /// Returns the union of two category sets.
+    #[must_use]
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
 
     /// Returns the categories in `self` but not in `other`.
+    #[must_use]
     pub const fn difference(self, other: Self) -> Self {
         Self(self.0 & !other.0)
     }
 
     /// Inserts all categories in `other`.
+    #[must_use]
     pub const fn with(self, other: Self) -> Self {
         self.union(other)
     }

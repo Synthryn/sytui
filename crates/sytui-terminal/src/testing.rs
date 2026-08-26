@@ -129,11 +129,13 @@ impl FakeTerminalPlatform {
 
     fn operation(&mut self, operation: FakePlatformOperation) -> Result<(), PlatformError> {
         self.calls.push(operation);
-        if self.failure.is_some_and(|(expected, _)| expected == operation) {
-            let (_, error) = self.failure.take().expect("failure was present");
-            Err(error)
-        } else {
-            Ok(())
+        match self.failure.take() {
+            Some((expected, error)) if expected == operation => Err(error),
+            Some(failure) => {
+                self.failure = Some(failure);
+                Ok(())
+            }
+            None => Ok(()),
         }
     }
 }

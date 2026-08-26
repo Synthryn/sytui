@@ -186,6 +186,11 @@ where
     PLATFORM: TerminalPlatform,
 {
     /// Opens a session and records every mode it successfully acquires.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OpenError`] when the platform size query, raw-mode setup, or
+    /// alternate-screen setup fails.
     pub fn open(io: IO, mut platform: PLATFORM) -> Result<Self, OpenError> {
         let capabilities = platform.capabilities();
         let size = platform.size().map_err(OpenError::Size)?;
@@ -226,18 +231,33 @@ where
     }
 
     /// Reads bytes from the injected input stream.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError`] when the session is not active or the injected
+    /// input adapter fails.
     pub fn read(&mut self, buffer: &mut [u8]) -> Result<usize, SessionError> {
         self.ensure_active(Operation::Read)?;
         self.io.read(buffer).map_err(SessionError::Io)
     }
 
     /// Writes bytes to the injected output stream.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError`] when the session is not active or the injected
+    /// output adapter fails.
     pub fn write(&mut self, bytes: &[u8]) -> Result<usize, SessionError> {
         self.ensure_active(Operation::Write)?;
         self.io.write(bytes).map_err(SessionError::Io)
     }
 
     /// Writes one complete ANSI frame and flushes it before returning.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError`] when the session is not active, a write makes
+    /// no progress, or the injected output adapter fails.
     pub fn write_frame(&mut self, bytes: &[u8]) -> Result<(), SessionError> {
         let mut offset = 0;
         while offset < bytes.len() {
@@ -251,6 +271,11 @@ where
     }
 
     /// Reads one bounded terminal record and maps it to a semantic key.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError`] when input is unavailable, the session is not
+    /// active, or the record is not a supported key.
     pub fn read_key(&mut self) -> Result<Key, SessionError> {
         let mut bytes = [0; 8];
         let count = self.read(&mut bytes)?;
@@ -258,12 +283,22 @@ where
     }
 
     /// Flushes the injected output stream.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError`] when the session is not active or the injected
+    /// output adapter fails.
     pub fn flush(&mut self) -> Result<(), SessionError> {
         self.ensure_active(Operation::Flush)?;
         self.io.flush().map_err(SessionError::Io)
     }
 
     /// Reads a bounded input record into owned bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError`] when the session is not active or the injected
+    /// input adapter fails.
     pub fn read_bytes(&mut self, maximum: usize) -> Result<crate::ByteInput, SessionError> {
         let mut bytes = vec![0; maximum];
         let read = self.read(&mut bytes)?;
@@ -272,6 +307,11 @@ where
     }
 
     /// Queries and stores the current terminal size.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError`] when the session is not active or the platform
+    /// size query fails.
     pub fn resize(&mut self) -> Result<TerminalSize, SessionError> {
         self.ensure_active(Operation::Resize)?;
         let size = self.platform.size().map_err(SessionError::Platform)?;
@@ -280,6 +320,11 @@ where
     }
 
     /// Restores modes owned by this session. A partial failure is retryable.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RestoreError`] when one or more owned modes remain unrestored;
+    /// retrying the operation attempts only those modes.
     pub fn restore(&mut self) -> Result<RestoreOutcome, RestoreError> {
         if self.state == LifecycleState::Restored {
             return Ok(RestoreOutcome::AlreadyRestored);
@@ -312,6 +357,10 @@ where
     }
 
     /// Closes the session by applying [`Self::restore`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RestoreError`] when one or more owned modes remain unrestored.
     pub fn close(&mut self) -> Result<RestoreOutcome, RestoreError> {
         self.restore()
     }

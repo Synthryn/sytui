@@ -1,3 +1,8 @@
+#![expect(
+    clippy::expect_used,
+    reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
+)]
+
 use sytui_engine::{
     Engine, HitRegion, HitTestIndex, InteractionRect, PointerEvents, ScrollOffset, VisualLayer,
 };
@@ -98,7 +103,7 @@ fn modal_scope_allows_active_surface_and_backdrop_only() {
 
     let mut index = HitTestIndex::new();
     index
-        .replace(&[background_region.clone(), modal_region.clone(), backdrop_region.clone()])
+        .replace(&[background_region.clone(), modal_region, backdrop_region.clone()])
         .expect("regions");
     assert_eq!(index.hit_test(1, 1).expect("hit").expect("target").target(), background);
 

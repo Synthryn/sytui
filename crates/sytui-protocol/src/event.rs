@@ -502,7 +502,7 @@ impl EventBatch {
         put_u16(&mut bytes, self.revision.minor());
         put_u16(&mut bytes, count);
         for event in &self.events {
-            encode_event(&mut bytes, event);
+            encode_event(&mut bytes, event)?;
         }
         Ok(bytes)
     }
@@ -514,11 +514,11 @@ impl EventBatch {
 
     pub fn decode_with_limits(bytes: &[u8], limits: Limits) -> Result<Self, ProtocolError> {
         limits.validate()?;
-        if bytes.len() > limits.max_event_bytes() as usize {
+        if bytes.len() > usize_from_u32(limits.max_event_bytes())? {
             return Err(crate::LimitError::Exceeded {
                 kind: LimitKind::EventBytes,
-                actual: bytes.len() as u64,
-                maximum: limits.max_event_bytes() as u64,
+                actual: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+                maximum: u64::from(limits.max_event_bytes()),
             }
             .into());
         }
@@ -538,11 +538,11 @@ impl EventBatch {
         CURRENT_PROTOCOL_REVISION.require_compatible(revision)?;
         let count = usize::from(read_u16(bytes, &mut cursor)?);
         limits.validate_batch(0, count, 1, 0)?;
-        if count > MAX_RECORDS as usize {
+        if count > usize_from_u32(MAX_RECORDS)? {
             return Err(crate::LimitError::Exceeded {
                 kind: LimitKind::Records,
-                actual: count as u64,
-                maximum: MAX_RECORDS as u64,
+                actual: u64::try_from(count).unwrap_or(u64::MAX),
+                maximum: u64::from(MAX_RECORDS),
             }
             .into());
         }
@@ -568,19 +568,19 @@ impl EventBatch {
             text_bytes = text_bytes.checked_add(event_text).ok_or(CodecError::LengthOverflow)?;
             diagnostic_bytes =
                 diagnostic_bytes.checked_add(event_diagnostic).ok_or(CodecError::LengthOverflow)?;
-            if text_bytes > limits.max_text_bytes() as usize {
+            if text_bytes > usize_from_u32(limits.max_text_bytes())? {
                 return Err(crate::LimitError::Exceeded {
                     kind: crate::LimitKind::TextBytes,
-                    actual: text_bytes as u64,
-                    maximum: limits.max_text_bytes() as u64,
+                    actual: u64::try_from(text_bytes).unwrap_or(u64::MAX),
+                    maximum: u64::from(limits.max_text_bytes()),
                 }
                 .into());
             }
-            if diagnostic_bytes > limits.max_diagnostic_bytes() as usize {
+            if diagnostic_bytes > usize_from_u32(limits.max_diagnostic_bytes())? {
                 return Err(crate::LimitError::Exceeded {
                     kind: LimitKind::DiagnosticBytes,
-                    actual: diagnostic_bytes as u64,
-                    maximum: limits.max_diagnostic_bytes() as u64,
+                    actual: u64::try_from(diagnostic_bytes).unwrap_or(u64::MAX),
+                    maximum: u64::from(limits.max_diagnostic_bytes()),
                 }
                 .into());
             }
@@ -609,11 +609,11 @@ fn validate_events(
 ) -> Result<usize, ProtocolError> {
     limits.validate()?;
     CURRENT_PROTOCOL_REVISION.require_compatible(revision)?;
-    if events.len() > MAX_RECORDS as usize {
+    if events.len() > usize_from_u32(MAX_RECORDS)? {
         return Err(crate::LimitError::Exceeded {
             kind: LimitKind::Records,
-            actual: events.len() as u64,
-            maximum: MAX_RECORDS as u64,
+            actual: u64::try_from(events.len()).unwrap_or(u64::MAX),
+            maximum: u64::from(MAX_RECORDS),
         }
         .into());
     }
@@ -680,15 +680,15 @@ fn option_token_size(value: Option<CallbackToken>) -> usize {
     1 + value.map_or(0, |_| core::mem::size_of::<u64>())
 }
 
-fn encode_event(bytes: &mut Vec<u8>, event: &SemanticEvent) {
+fn encode_event(bytes: &mut Vec<u8>, event: &SemanticEvent) -> Result<(), ProtocolError> {
     bytes.push(event.kind().tag());
     put_u64(bytes, event.sequence().get());
     match event {
         SemanticEvent::Key { target, token, key, text, modifiers, phase, .. } => {
             put_optional_handle(bytes, *target);
             put_optional_token(bytes, *token);
-            put_text(bytes, key);
-            put_optional_text(bytes, text.as_ref());
+            put_text(bytes, key)?;
+            put_optional_text(bytes, text.as_ref())?;
             put_u16(bytes, modifiers.bits());
             bytes.push(phase.tag());
         }
@@ -725,21 +725,22 @@ fn encode_event(bytes: &mut Vec<u8>, event: &SemanticEvent) {
         SemanticEvent::Command { target, token, command, outcome, .. } => {
             put_optional_handle(bytes, *target);
             put_u64(bytes, token.get());
-            put_text(bytes, command);
+            put_text(bytes, command)?;
             bytes.push(outcome.tag());
         }
         SemanticEvent::Diagnostic { target, severity, code, detail, .. } => {
             put_optional_handle(bytes, *target);
             bytes.push(severity.tag());
-            put_text(bytes, code);
-            put_text(bytes, detail);
+            put_text(bytes, code)?;
+            put_text(bytes, detail)?;
         }
         SemanticEvent::Lifecycle { session, outcome, detail, .. } => {
             put_u64(bytes, session.get());
             bytes.push(outcome.tag());
-            put_optional_text(bytes, detail.as_ref());
+            put_optional_text(bytes, detail.as_ref())?;
         }
     }
+    Ok(())
 }
 
 fn decode_event(
@@ -915,13 +916,17 @@ fn scan_optional_text(
     }
 }
 
+fn usize_from_u32(value: u32) -> Result<usize, ProtocolError> {
+    usize::try_from(value).map_err(|_| CodecError::LengthOverflow.into())
+}
+
 fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, ProtocolError> {
     let length = read_u32(bytes, cursor)?;
     if length > maximum {
         return Err(crate::LimitError::Exceeded {
             kind: LimitKind::TextBytes,
-            actual: length as u64,
-            maximum: maximum as u64,
+            actual: u64::from(length),
+            maximum: u64::from(maximum),
         }
         .into());
     }
@@ -951,14 +956,15 @@ fn put_optional_token(bytes: &mut Vec<u8>, token: Option<CallbackToken>) {
     }
 }
 
-fn put_optional_text(bytes: &mut Vec<u8>, text: Option<&BoundedText>) {
+fn put_optional_text(bytes: &mut Vec<u8>, text: Option<&BoundedText>) -> Result<(), ProtocolError> {
     match text {
         None => bytes.push(0),
         Some(text) => {
             bytes.push(1);
-            put_text(bytes, text);
+            put_text(bytes, text)?;
         }
     }
+    Ok(())
 }
 
 fn read_optional_handle(
@@ -1019,10 +1025,12 @@ fn read_handle(bytes: &[u8], cursor: &mut usize) -> Result<HostHandle, ProtocolE
     Ok(HostHandle::new(session, node, generation))
 }
 
-fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) {
+fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) -> Result<(), ProtocolError> {
     let payload = text.as_bytes();
-    put_u32(bytes, payload.len() as u32);
+    let length = u32::try_from(payload.len()).map_err(|_| CodecError::LengthOverflow)?;
+    put_u32(bytes, length);
     bytes.extend_from_slice(payload);
+    Ok(())
 }
 
 fn read_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<BoundedText, ProtocolError> {
@@ -1030,8 +1038,8 @@ fn read_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<BoundedTe
     if length > maximum {
         return Err(crate::LimitError::Exceeded {
             kind: LimitKind::TextBytes,
-            actual: length as u64,
-            maximum: maximum as u64,
+            actual: u64::from(length),
+            maximum: u64::from(maximum),
         }
         .into());
     }
@@ -1163,7 +1171,9 @@ mod tests {
         assert_eq!(batch.events(), events.as_slice());
         assert_eq!(batch.events()[0].kind().tag(), EVENT_TAG_KEY);
         assert_eq!(batch.events()[6].kind().tag(), EVENT_TAG_LIFECYCLE);
-        assert!(batch.encoded_size() < crate::MAX_EVENT_BYTES as usize);
+        assert!(
+            batch.encoded_size() < usize::try_from(crate::MAX_EVENT_BYTES).unwrap_or(usize::MAX)
+        );
 
         let encoded = batch.encode().expect("encode");
         assert_eq!(&encoded[..EVENT_MAGIC.len()], &EVENT_MAGIC);

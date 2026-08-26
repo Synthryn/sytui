@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroU64,
+};
 
 use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SessionId};
 
@@ -21,7 +24,7 @@ pub struct HandleArena {
 impl HandleArena {
     /// Creates an empty arena for one native session.
     pub fn new(session: SessionId) -> Self {
-        Self::with_next_node(session, NodeId::new(1).expect("one is a valid node identifier"))
+        Self::with_next_node(session, NodeId::from(NonZeroU64::MIN))
     }
 
     /// Creates an empty arena whose first fresh identifier is `next_node`.

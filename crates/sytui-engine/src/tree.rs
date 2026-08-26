@@ -373,15 +373,14 @@ impl EngineState {
             | Mutation::SetStyle { handle, .. }
             | Mutation::RemoveStyle { handle, .. }
             | Mutation::InsertText { handle, .. }
-            | Mutation::DeleteText { handle, .. } => {
+            | Mutation::DeleteText { handle, .. }
+            | Mutation::CreateView { handle, .. }
+            | Mutation::CreateText { handle, .. } => {
                 push_target(&mut targets, *handle);
             }
             Mutation::Delete { handle } => {
                 push_target(&mut targets, *handle);
                 add_parent(&mut targets, handle.node());
-            }
-            Mutation::CreateView { handle, .. } | Mutation::CreateText { handle, .. } => {
-                push_target(&mut targets, *handle);
             }
             Mutation::Append { parent, child } | Mutation::Remove { parent, child } => {
                 push_target(&mut targets, *parent);
@@ -1014,7 +1013,7 @@ impl EngineState {
     }
 
     fn validate_invariants(&self) -> EngineResult<()> {
-        let mut reachable = BTreeMap::new();
+        let mut reachable = BTreeSet::new();
         for root in &self.roots {
             let root_node = self
                 .nodes
@@ -1050,8 +1049,8 @@ impl EngineState {
         Ok(())
     }
 
-    fn walk_reachable(&self, id: NodeId, reachable: &mut BTreeMap<NodeId, ()>) -> EngineResult<()> {
-        if reachable.insert(id, ()).is_some() {
+    fn walk_reachable(&self, id: NodeId, reachable: &mut BTreeSet<NodeId>) -> EngineResult<()> {
+        if !reachable.insert(id) {
             return Err(EngineError::internal("retained tree contains a cycle or duplicate child"));
         }
         let node = self

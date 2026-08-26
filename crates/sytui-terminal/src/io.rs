@@ -24,12 +24,28 @@ pub enum PlatformError {
 /// Byte-oriented input and output owned by a terminal session.
 pub trait TerminalIo {
     /// Reads at most `buffer.len()` bytes into `buffer`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TerminalIoError::WouldBlock`] when no input is available,
+    /// [`TerminalIoError::Closed`] when the stream is closed, or
+    /// [`TerminalIoError::Failed`] when the adapter reports an opaque failure.
     fn read(&mut self, buffer: &mut [u8]) -> Result<usize, TerminalIoError>;
 
     /// Writes bytes and returns the number accepted by the adapter.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TerminalIoError::Closed`] when the stream is closed or
+    /// [`TerminalIoError::Failed`] when the adapter reports an opaque failure.
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError>;
 
     /// Flushes bytes accepted by [`Self::write`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TerminalIoError::Closed`] when the stream is closed or
+    /// [`TerminalIoError::Failed`] when the adapter reports an opaque failure.
     fn flush(&mut self) -> Result<(), TerminalIoError>;
 }
 
@@ -40,17 +56,42 @@ pub trait TerminalPlatform {
     fn capabilities(&self) -> TerminalCapabilities;
 
     /// Queries the current terminal dimensions.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PlatformError::Unsupported`] when dimensions are unavailable
+    /// or [`PlatformError::Failed`] when the platform query fails.
     fn size(&self) -> Result<TerminalSize, PlatformError>;
 
     /// Enables raw input mode.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PlatformError::Unsupported`] when raw mode is unavailable or
+    /// [`PlatformError::Failed`] when enabling it fails.
     fn enable_raw_mode(&mut self) -> Result<(), PlatformError>;
 
     /// Restores the input mode that preceded this session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PlatformError::Unsupported`] when restoration is unavailable
+    /// or [`PlatformError::Failed`] when restoring the mode fails.
     fn disable_raw_mode(&mut self) -> Result<(), PlatformError>;
 
     /// Enters the alternate screen buffer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PlatformError::Unsupported`] when the alternate screen is
+    /// unavailable or [`PlatformError::Failed`] when entering it fails.
     fn enter_alternate_screen(&mut self) -> Result<(), PlatformError>;
 
     /// Leaves the alternate screen buffer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PlatformError::Unsupported`] when the alternate screen is
+    /// unavailable or [`PlatformError::Failed`] when leaving it fails.
     fn leave_alternate_screen(&mut self) -> Result<(), PlatformError>;
 }

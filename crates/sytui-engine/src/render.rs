@@ -63,7 +63,9 @@ pub(crate) fn render(state: &EngineState, columns: u16) -> EngineResult<AnsiFram
         ansi.push_str(&clipped);
         ansi.push_str("\r\n");
     }
-    Ok(AnsiFrame { ansi, columns, rows: lines.len() as u16 })
+    let rows = u16::try_from(lines.len())
+        .map_err(|_| EngineError::invalid_state("render output has too many rows"))?;
+    Ok(AnsiFrame { ansi, columns, rows })
 }
 
 fn collect_text_lines(

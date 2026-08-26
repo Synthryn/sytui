@@ -111,7 +111,7 @@ impl MutationBatch {
         put_u16(&mut bytes, self.revision.minor());
         put_u16(&mut bytes, count);
         for operation in &self.operations {
-            encode_operation(&mut bytes, operation);
+            encode_operation(&mut bytes, operation)?;
         }
         Ok(bytes)
     }
@@ -123,11 +123,11 @@ impl MutationBatch {
 
     pub fn decode_with_limits(bytes: &[u8], limits: Limits) -> Result<Self, ProtocolError> {
         limits.validate()?;
-        if bytes.len() > limits.max_batch_bytes() as usize {
+        if bytes.len() > usize_from_u32(limits.max_batch_bytes())? {
             return Err(crate::LimitError::Exceeded {
                 kind: crate::LimitKind::BatchBytes,
-                actual: bytes.len() as u64,
-                maximum: limits.max_batch_bytes() as u64,
+                actual: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+                maximum: u64::from(limits.max_batch_bytes()),
             }
             .into());
         }
@@ -147,11 +147,11 @@ impl MutationBatch {
         CURRENT_PROTOCOL_REVISION.require_compatible(revision)?;
         let count = usize::from(read_u16(bytes, &mut cursor)?);
         limits.validate_batch(bytes.len(), count, 1, 0)?;
-        if count > MAX_RECORDS as usize {
+        if count > usize_from_u32(MAX_RECORDS)? {
             return Err(crate::LimitError::Exceeded {
                 kind: crate::LimitKind::Records,
-                actual: count as u64,
-                maximum: MAX_RECORDS as u64,
+                actual: u64::try_from(count).unwrap_or(u64::MAX),
+                maximum: u64::from(MAX_RECORDS),
             }
             .into());
         }
@@ -182,11 +182,11 @@ impl MutationBatch {
                 }
                 commit_index = Some(index);
             }
-            if text_bytes > limits.max_text_bytes() as usize {
+            if text_bytes > usize_from_u32(limits.max_text_bytes())? {
                 return Err(crate::LimitError::Exceeded {
                     kind: crate::LimitKind::TextBytes,
-                    actual: text_bytes as u64,
-                    maximum: limits.max_text_bytes() as u64,
+                    actual: u64::try_from(text_bytes).unwrap_or(u64::MAX),
+                    maximum: u64::from(limits.max_text_bytes()),
                 }
                 .into());
             }
@@ -218,11 +218,11 @@ fn validate_operations(operations: &[Mutation]) -> Result<(), ProtocolError> {
     if operations.is_empty() {
         return Err(CodecError::EmptyBatch.into());
     }
-    if operations.len() > MAX_RECORDS as usize {
+    if operations.len() > usize_from_u32(MAX_RECORDS)? {
         return Err(crate::LimitError::Exceeded {
             kind: crate::LimitKind::Records,
-            actual: operations.len() as u64,
-            maximum: MAX_RECORDS as u64,
+            actual: u64::try_from(operations.len()).unwrap_or(u64::MAX),
+            maximum: u64::from(MAX_RECORDS),
         }
         .into());
     }
@@ -270,7 +270,9 @@ fn validate_operation(operation: &Mutation) -> Result<(), ProtocolError> {
 fn text_bytes(operations: &[Mutation]) -> Result<usize, ProtocolError> {
     operations.iter().try_fold(0_usize, |total, operation| {
         let operation_bytes = match operation {
-            Mutation::CreateText { text, .. } | Mutation::SetText { text, .. } => text.len(),
+            Mutation::CreateText { text, .. }
+            | Mutation::SetText { text, .. }
+            | Mutation::InsertText { text, .. } => text.len(),
             Mutation::SetProperty { name, value, .. } | Mutation::SetStyle { name, value, .. } => {
                 name.len()
                     .checked_add(property_value_bytes(value))
@@ -279,7 +281,6 @@ fn text_bytes(operations: &[Mutation]) -> Result<usize, ProtocolError> {
             Mutation::RemoveProperty { name, .. } | Mutation::RemoveStyle { name, .. } => {
                 name.len()
             }
-            Mutation::InsertText { text, .. } => text.len(),
             _ => 0,
         };
         total.checked_add(operation_bytes).ok_or(CodecError::LengthOverflow.into())
@@ -340,7 +341,7 @@ fn text_size(value: &BoundedText) -> usize {
     U32_BYTES + value.len()
 }
 
-fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) {
+fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), ProtocolError> {
     match operation {
         Mutation::CreateRoot { handle } => {
             bytes.push(MUTATION_TAG_CREATE_ROOT);
@@ -355,12 +356,12 @@ fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) {
             bytes.push(MUTATION_TAG_CREATE_TEXT);
             put_handle(bytes, *handle);
             put_handle(bytes, *parent);
-            put_text(bytes, text);
+            put_text(bytes, text)?;
         }
         Mutation::SetText { handle, text } => {
             bytes.push(MUTATION_TAG_SET_TEXT);
             put_handle(bytes, *handle);
-            put_text(bytes, text);
+            put_text(bytes, text)?;
         }
         Mutation::Append { parent, child } => {
             bytes.push(MUTATION_TAG_APPEND);
@@ -390,30 +391,30 @@ fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) {
         Mutation::SetProperty { handle, name, value } => {
             bytes.push(MUTATION_TAG_SET_PROPERTY);
             put_handle(bytes, *handle);
-            put_text(bytes, name);
-            put_property_value(bytes, value);
+            put_text(bytes, name)?;
+            put_property_value(bytes, value)?;
         }
         Mutation::RemoveProperty { handle, name } => {
             bytes.push(MUTATION_TAG_REMOVE_PROPERTY);
             put_handle(bytes, *handle);
-            put_text(bytes, name);
+            put_text(bytes, name)?;
         }
         Mutation::SetStyle { handle, name, value } => {
             bytes.push(MUTATION_TAG_SET_STYLE);
             put_handle(bytes, *handle);
-            put_text(bytes, name);
-            put_property_value(bytes, value);
+            put_text(bytes, name)?;
+            put_property_value(bytes, value)?;
         }
         Mutation::RemoveStyle { handle, name } => {
             bytes.push(MUTATION_TAG_REMOVE_STYLE);
             put_handle(bytes, *handle);
-            put_text(bytes, name);
+            put_text(bytes, name)?;
         }
         Mutation::InsertText { handle, offset, text } => {
             bytes.push(MUTATION_TAG_INSERT_TEXT);
             put_handle(bytes, *handle);
             put_u32(bytes, *offset);
-            put_text(bytes, text);
+            put_text(bytes, text)?;
         }
         Mutation::DeleteText { handle, offset, length } => {
             bytes.push(MUTATION_TAG_DELETE_TEXT);
@@ -426,6 +427,7 @@ fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) {
             put_u64(bytes, transaction.get());
         }
     }
+    Ok(())
 }
 
 fn decode_operation(
@@ -607,13 +609,17 @@ fn scan_handle(bytes: &[u8], cursor: &mut usize) -> Result<(), ProtocolError> {
     read_handle(bytes, cursor).map(|_| ())
 }
 
+fn usize_from_u32(value: u32) -> Result<usize, ProtocolError> {
+    usize::try_from(value).map_err(|_| CodecError::LengthOverflow.into())
+}
+
 fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, ProtocolError> {
     let length = read_u32(bytes, cursor)?;
     if length > maximum {
         return Err(crate::LimitError::Exceeded {
             kind: crate::LimitKind::TextBytes,
-            actual: length as u64,
-            maximum: maximum as u64,
+            actual: u64::from(length),
+            maximum: u64::from(maximum),
         }
         .into());
     }
@@ -645,8 +651,8 @@ fn scan_property_value(
             if length > maximum {
                 return Err(crate::LimitError::Exceeded {
                     kind: crate::LimitKind::Bytes,
-                    actual: length as u64,
-                    maximum: maximum as u64,
+                    actual: u64::from(length),
+                    maximum: u64::from(maximum),
                 }
                 .into());
             }
@@ -658,7 +664,7 @@ fn scan_property_value(
     }
 }
 
-fn put_property_value(bytes: &mut Vec<u8>, value: &PropertyValue) {
+fn put_property_value(bytes: &mut Vec<u8>, value: &PropertyValue) -> Result<(), ProtocolError> {
     match value {
         PropertyValue::Bool(value) => {
             bytes.push(0);
@@ -670,14 +676,16 @@ fn put_property_value(bytes: &mut Vec<u8>, value: &PropertyValue) {
         }
         PropertyValue::Text(value) => {
             bytes.push(2);
-            put_text(bytes, value);
+            put_text(bytes, value)?;
         }
         PropertyValue::Bytes(value) => {
             bytes.push(3);
-            put_u32(bytes, value.len() as u32);
+            let length = u32::try_from(value.len()).map_err(|_| CodecError::LengthOverflow)?;
+            put_u32(bytes, length);
             bytes.extend_from_slice(value.as_bytes());
         }
     }
+    Ok(())
 }
 
 fn read_property_value(
@@ -699,8 +707,8 @@ fn read_property_value(
             if length > maximum_text_bytes {
                 return Err(crate::LimitError::Exceeded {
                     kind: crate::LimitKind::Bytes,
-                    actual: length as u64,
-                    maximum: maximum_text_bytes as u64,
+                    actual: u64::from(length),
+                    maximum: u64::from(maximum_text_bytes),
                 }
                 .into());
             }
@@ -728,10 +736,12 @@ fn read_handle(bytes: &[u8], cursor: &mut usize) -> Result<HostHandle, ProtocolE
     Ok(HostHandle::new(session, node, generation))
 }
 
-fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) {
+fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) -> Result<(), ProtocolError> {
     let text_bytes = text.as_bytes();
-    put_u32(bytes, text_bytes.len() as u32);
+    let length = u32::try_from(text_bytes.len()).map_err(|_| CodecError::LengthOverflow)?;
+    put_u32(bytes, length);
     bytes.extend_from_slice(text_bytes);
+    Ok(())
 }
 
 fn read_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<BoundedText, ProtocolError> {
@@ -739,8 +749,8 @@ fn read_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<BoundedTe
     if length > maximum {
         return Err(crate::LimitError::Exceeded {
             kind: crate::LimitKind::TextBytes,
-            actual: length as u64,
-            maximum: maximum as u64,
+            actual: u64::from(length),
+            maximum: u64::from(maximum),
         }
         .into());
     }
@@ -879,7 +889,7 @@ mod tests {
             Mutation::SetStyle {
                 handle: view,
                 name: text("foreground"),
-                value: PropertyValue::Integer(0x00ff00),
+                value: PropertyValue::Integer(0x0000_ff00),
             },
             Mutation::RemoveStyle { handle: view, name: text("foreground") },
             Mutation::InsertText { handle: text_node, offset: 2, text: text("i") },

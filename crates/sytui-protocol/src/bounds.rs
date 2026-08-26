@@ -51,24 +51,7 @@ impl Limits {
         max_diagnostic_bytes: u32,
         max_pending_commits: u16,
     ) -> Result<Self, LimitError> {
-        let checks = [
-            (LimitKind::BatchBytes, max_batch_bytes as u64),
-            (LimitKind::Records, max_records as u64),
-            (LimitKind::NestingDepth, max_nesting_depth as u64),
-            (LimitKind::TextBytes, max_text_bytes as u64),
-            (LimitKind::EventBytes, max_event_bytes as u64),
-            (LimitKind::DiagnosticBytes, max_diagnostic_bytes as u64),
-            (LimitKind::PendingCommits, max_pending_commits as u64),
-        ];
-        let mut index = 0;
-        while index < checks.len() {
-            let (kind, maximum) = checks[index];
-            if maximum == 0 {
-                return Err(LimitError::Invalid { kind, maximum });
-            }
-            index += 1;
-        }
-        Ok(Self {
+        let limits = Self {
             max_batch_bytes,
             max_records,
             max_nesting_depth,
@@ -76,7 +59,11 @@ impl Limits {
             max_event_bytes,
             max_diagnostic_bytes,
             max_pending_commits,
-        })
+        };
+        match limits.validate() {
+            Ok(()) => Ok(limits),
+            Err(error) => Err(error),
+        }
     }
 
     /// Check that all limits are non-zero.
@@ -141,25 +128,25 @@ impl Limits {
         nesting_depth: usize,
         text_bytes: usize,
     ) -> Result<(), LimitError> {
-        check(LimitKind::BatchBytes, bytes, self.max_batch_bytes as u64)?;
-        check(LimitKind::Records, records, self.max_records as u64)?;
-        check(LimitKind::NestingDepth, nesting_depth, self.max_nesting_depth as u64)?;
-        check(LimitKind::TextBytes, text_bytes, self.max_text_bytes as u64)
+        check(LimitKind::BatchBytes, bytes, u64::from(self.max_batch_bytes))?;
+        check(LimitKind::Records, records, u64::from(self.max_records))?;
+        check(LimitKind::NestingDepth, nesting_depth, u64::from(self.max_nesting_depth))?;
+        check(LimitKind::TextBytes, text_bytes, u64::from(self.max_text_bytes))
     }
 
     /// Validate a poll's event budget.
     pub fn validate_event_bytes(self, bytes: usize) -> Result<(), LimitError> {
-        check(LimitKind::EventBytes, bytes, self.max_event_bytes as u64)
+        check(LimitKind::EventBytes, bytes, u64::from(self.max_event_bytes))
     }
 
     /// Validate a diagnostic budget.
     pub fn validate_diagnostic_bytes(self, bytes: usize) -> Result<(), LimitError> {
-        check(LimitKind::DiagnosticBytes, bytes, self.max_diagnostic_bytes as u64)
+        check(LimitKind::DiagnosticBytes, bytes, u64::from(self.max_diagnostic_bytes))
     }
 
     /// Validate the number of acknowledgements waiting for a session.
     pub fn validate_pending_commits(self, count: usize) -> Result<(), LimitError> {
-        check(LimitKind::PendingCommits, count, self.max_pending_commits as u64)
+        check(LimitKind::PendingCommits, count, u64::from(self.max_pending_commits))
     }
 }
 
@@ -183,13 +170,13 @@ pub struct BoundedBytes {
 impl BoundedBytes {
     /// Copy bytes after checking their maximum length.
     pub fn try_from_slice(bytes: &[u8], maximum: u32) -> Result<Self, LimitError> {
-        check(LimitKind::Bytes, bytes.len(), maximum as u64)?;
+        check(LimitKind::Bytes, bytes.len(), u64::from(maximum))?;
         Ok(Self { inner: bytes.to_vec() })
     }
 
     /// Admit an owned byte vector without copying it.
     pub fn try_from_vec(bytes: Vec<u8>, maximum: u32) -> Result<Self, LimitError> {
-        check(LimitKind::Bytes, bytes.len(), maximum as u64)?;
+        check(LimitKind::Bytes, bytes.len(), u64::from(maximum))?;
         Ok(Self { inner: bytes })
     }
 
@@ -229,13 +216,13 @@ pub struct BoundedText {
 impl BoundedText {
     /// Copy text after checking its UTF-8 byte length.
     pub fn try_from_str(text: &str, maximum: u32) -> Result<Self, LimitError> {
-        check(LimitKind::TextBytes, text.len(), maximum as u64)?;
+        check(LimitKind::TextBytes, text.len(), u64::from(maximum))?;
         Ok(Self { inner: String::from(text) })
     }
 
     /// Validate UTF-8 and copy bytes after checking their maximum length.
     pub fn try_from_bytes(bytes: &[u8], maximum: u32) -> Result<Self, crate::ProtocolError> {
-        check(LimitKind::TextBytes, bytes.len(), maximum as u64)?;
+        check(LimitKind::TextBytes, bytes.len(), u64::from(maximum))?;
         let text = core::str::from_utf8(bytes).map_err(|_| ValueError::InvalidUtf8)?;
         Ok(Self { inner: String::from(text) })
     }
