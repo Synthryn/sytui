@@ -3,7 +3,10 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-use sytui_engine::{CJK_WIDE_UNICODE_PROFILE, Engine, NodeKind};
+use sytui_engine::{
+    CJK_WIDE_UNICODE_PROFILE, Engine, NodeKind, default_unicode_profile, hard_bound, truncate_text,
+    wrap_text,
+};
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
     NodeGeneration, NodeId, SessionId, TransactionId,
@@ -106,4 +109,35 @@ fn render_splits_explicit_hard_breaks_without_emitting_terminal_controls() {
     let trailing = trailing_engine.render_ansi(2).expect("trailing break render");
     assert_eq!(trailing.rows(), 1);
     assert_eq!(trailing.as_str(), "\x1b[2J\x1b[HA \r\n");
+}
+
+#[test]
+fn native_line_layout_keeps_words_and_graphemes_atomic_at_narrow_bounds() {
+    let lines = wrap_text("ab cd", 3, default_unicode_profile()).expect("word wrap");
+    assert_eq!(lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>(), ["ab ", "cd"]);
+    let grapheme_lines =
+        wrap_text("a\u{301}bc", 1, default_unicode_profile()).expect("grapheme wrap");
+    assert_eq!(
+        grapheme_lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>(),
+        ["a\u{301}", "b", "c"]
+    );
+    assert!(
+        wrap_text("界", 1, CJK_WIDE_UNICODE_PROFILE)
+            .expect("wide wrap")
+            .first()
+            .is_some_and(|line| line.overflow)
+    );
+    assert_eq!(truncate_text("界abcdef", 5, default_unicode_profile()).expect("ellipsis"), "界...");
+    assert_eq!(hard_bound("界abcdef", 1, default_unicode_profile()).expect("hard bound"), "�");
+}
+
+#[test]
+fn render_wraps_multiline_text_without_invalid_cell_widths() {
+    let mut engine = Engine::new();
+    engine.apply_batch(&first_frame("ab cd")).expect("first frame");
+
+    let frame = engine.render_ansi(3).expect("wrapped frame");
+
+    assert_eq!(frame.rows(), 2);
+    assert_eq!(frame.as_str(), "\x1b[2J\x1b[Hab \r\ncd \r\n");
 }

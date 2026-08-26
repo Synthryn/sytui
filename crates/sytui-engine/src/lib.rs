@@ -7,6 +7,7 @@ mod hit_test;
 mod invalidation;
 mod layout;
 mod layout_mapping;
+mod line_layout;
 mod node;
 mod render;
 mod tree;
@@ -35,6 +36,10 @@ pub use layout::{
     LayoutScroll, LayoutSize, LayoutViewport, LayoutWorkStats, MAX_INTRINSIC_DEPTH,
     MAX_INTRINSIC_ENTRIES, MAX_INTRINSIC_VISITS, MAX_INTRINSIC_WEIGHT, MAX_LAYOUT_DEPTH,
     MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED,
+};
+pub use line_layout::{
+    LineBreakOpportunity, LineLayoutError, MAX_LINE_COLUMNS, WrappedLine, hard_bound,
+    truncate_text, truncate_to_cells, wrap_line_breaks, wrap_text, wrap_text_at,
 };
 pub use node::{NodeKind, NodeSnapshot};
 pub use render::AnsiFrame;

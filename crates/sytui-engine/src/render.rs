@@ -50,7 +50,7 @@ pub(crate) fn render(
             .nodes
             .get(root)
             .ok_or_else(|| EngineError::internal("retained root disappeared during rendering"))?;
-        collect_text_lines(state, node, &mut lines, profile)?;
+        collect_text_lines(state, node, &mut lines, columns, profile)?;
     }
     if lines.is_empty() {
         lines.push(String::new());
@@ -76,23 +76,23 @@ fn collect_text_lines(
     state: &EngineState,
     node: &crate::node::RetainedNode,
     lines: &mut Vec<String>,
+    columns: u16,
     profile: UnicodeProfile,
 ) -> EngineResult<()> {
     if node.kind == NodeKind::Text {
         let text = node.text.as_deref().unwrap_or_default();
-        let segmented = crate::unicode::segment_utf8(text.as_bytes(), profile);
-        let mut line = String::new();
-        let mut saw_hard_break = false;
-        for cluster in segmented.clusters() {
-            if cluster.kind == UnicodeClusterKind::HardBreak {
-                lines.push(std::mem::take(&mut line));
-                saw_hard_break = true;
-            } else {
-                line.push_str(&cluster.text);
-            }
-        }
-        if !saw_hard_break || !line.is_empty() {
-            lines.push(line);
+        let wrapped = crate::line_layout::wrap_text(text, usize::from(columns), profile)
+            .map_err(|error| EngineError::invalid_input(error.to_string()))?;
+        if wrapped.is_empty() {
+            lines.push(String::new());
+        } else {
+            let wrapped_len = wrapped.len();
+            let trailing_empty_line = wrapped_len > 1
+                && wrapped.last().is_some_and(|line| line.text.is_empty())
+                && wrapped.get(wrapped_len.saturating_sub(2)).is_some_and(|line| line.hard_break);
+            lines.extend(wrapped.into_iter().enumerate().filter_map(|(index, line)| {
+                if trailing_empty_line && index + 1 == wrapped_len { None } else { Some(line.text) }
+            }));
         }
     }
     for child in &node.children {
@@ -100,7 +100,7 @@ fn collect_text_lines(
             .nodes
             .get(child)
             .ok_or_else(|| EngineError::internal("retained child disappeared during rendering"))?;
-        collect_text_lines(state, child, lines, profile)?;
+        collect_text_lines(state, child, lines, columns, profile)?;
     }
     Ok(())
 }
@@ -115,6 +115,10 @@ fn clip_to_columns(text: &str, columns: u16, profile: UnicodeProfile) -> String 
             break;
         }
         if width.saturating_add(cluster.width) > columns {
+            if width == 0 {
+                line.push('\u{fffd}');
+                width = 1;
+            }
             break;
         }
         line.push_str(&cluster.text);
