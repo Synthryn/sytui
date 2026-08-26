@@ -312,6 +312,16 @@ export type {
   NativeSlicePriority,
   NativeSliceSchedulerOptions,
 } from "./native-scheduler.ts";
+export { createNativeCallbackRegistry, NativeCallbackRegistry } from "./callback-registry.ts";
+export type {
+  NativeCallbackContext,
+  NativeCallbackDispatchReport,
+  NativeCallbackEvent,
+  NativeCallbackHandler,
+  NativeCallbackMacrotaskScheduler,
+  NativeCallbackRegistration,
+  NativeCallbackRegistryOptions,
+} from "./callback-registry.ts";
 export {
   CONPTY_ADAPTER,
   DEFAULT_TERMINAL_DIMENSIONS,

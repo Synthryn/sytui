@@ -3,6 +3,7 @@ import type {
   NativeSemanticEvent,
   NativeSessionHandle,
 } from "./native.ts";
+import type { NativeCallbackRegistry } from "./callback-registry.ts";
 import { decodeSemanticEventBatch, type SemanticEventBatch } from "./event-decoder.ts";
 
 export type NativeSliceMacrotaskScheduler = (task: () => void) => void;
@@ -25,6 +26,8 @@ export interface NativeSliceSchedulerOptions {
   readonly onEvents?: NativeSliceEventHandler;
   /** Delivers one decoded terminal-input batch per bounded JavaScript turn. */
   readonly onInput?: NativeSliceInputHandler;
+  /** Routes token-bearing input to callbacks owned by the host registry. */
+  readonly callbackRegistry?: NativeCallbackRegistry;
   /** Initial source preference when both native queues have work. */
   readonly priority?: NativeSlicePriority;
   readonly onError?: (error: unknown, event: NativeSemanticEvent) => void | Promise<void>;
@@ -51,6 +54,34 @@ const DEFAULT_MACROTASK_SCHEDULER: NativeSliceMacrotaskScheduler = (task) => {
   setTimeout(task, 0);
 };
 
+type InputDecodeResult =
+  | Readonly<{ readonly ok: true; readonly batch: SemanticEventBatch }>
+  | Readonly<{ readonly ok: false; readonly error: unknown }>;
+
+function decodeInput(bytes: Uint8Array): InputDecodeResult {
+  try {
+    return { ok: true, batch: decodeSemanticEventBatch(bytes) };
+  } catch (error: unknown) {
+    return { ok: false, error };
+  }
+}
+
+function emptyDrainResult(): Readonly<{
+  readonly source: null;
+  readonly commitDrained: 0;
+  readonly inputDrained: 0;
+  readonly failures: 0;
+  readonly acknowledgement: null;
+}> {
+  return {
+    source: null,
+    commitDrained: 0,
+    inputDrained: 0,
+    failures: 0,
+    acknowledgement: null,
+  };
+}
+
 function boundedDrain(value: number | undefined): number {
   if (value === undefined) return DEFAULT_MAX_DRAIN;
   if (!Number.isSafeInteger(value) || value <= 0) {
@@ -68,6 +99,7 @@ export class NativeSliceScheduler {
   readonly #onEvent: NativeSliceSchedulerOptions["onEvent"];
   readonly #onEvents: NativeSliceSchedulerOptions["onEvents"];
   readonly #onInput: NativeSliceSchedulerOptions["onInput"];
+  readonly #callbackRegistry: NativeSliceSchedulerOptions["callbackRegistry"];
   readonly #onError: NativeSliceSchedulerOptions["onError"];
   readonly #onDrainError: NativeSliceSchedulerOptions["onDrainError"];
   readonly #reconcile: (
@@ -89,6 +121,7 @@ export class NativeSliceScheduler {
     this.#onEvent = options.onEvent;
     this.#onEvents = options.onEvents;
     this.#onInput = options.onInput;
+    this.#callbackRegistry = options.callbackRegistry;
     const initialPriority = options.priority ?? "fair";
     if (!isPriority(initialPriority)) {
       throw new RangeError("native scheduler priority must be input, commit, or fair");
@@ -288,44 +321,7 @@ export class NativeSliceScheduler {
     readonly failures: number;
     readonly acknowledgement: NativeCommitAcknowledgement | null;
   }> {
-    if (source === "input") {
-      const bytes = this.#session.drainInputEvents(this.#maxDrain);
-      if (bytes.byteLength === 0) {
-        return {
-          source: null,
-          commitDrained: 0,
-          inputDrained: 0,
-          failures: 0,
-          acknowledgement: null,
-        };
-      }
-      const batch = decodeSemanticEventBatch(bytes);
-      if (batch.events.length === 0) {
-        return {
-          source: null,
-          commitDrained: 0,
-          inputDrained: 0,
-          failures: 0,
-          acknowledgement: null,
-        };
-      }
-      let failures = 0;
-      if (this.#onInput !== undefined) {
-        try {
-          await this.#onInput(batch);
-        } catch (error: unknown) {
-          failures += 1;
-          await this.#reportInputError(error);
-        }
-      }
-      return {
-        source,
-        commitDrained: 0,
-        inputDrained: batch.events.length,
-        failures,
-        acknowledgement: null,
-      };
-    }
+    if (source === "input") return this.#drainInputSource();
 
     const events = this.#session.drainEvents(this.#maxDrain);
     if (events.length === 0) {
@@ -382,6 +378,41 @@ export class NativeSliceScheduler {
       inputDrained: 0,
       failures,
       acknowledgement,
+    };
+  }
+
+  async #drainInputSource(): Promise<{
+    readonly source: NativeSlicePriority | null;
+    readonly commitDrained: number;
+    readonly inputDrained: number;
+    readonly failures: number;
+    readonly acknowledgement: NativeCommitAcknowledgement | null;
+  }> {
+    const bytes = this.#session.drainInputEvents(this.#maxDrain);
+    if (bytes.byteLength === 0) return emptyDrainResult();
+    const decoded = decodeInput(bytes);
+    if (!decoded.ok) {
+      await this.#reportInputError(decoded.error);
+      return { ...emptyDrainResult(), source: "input", failures: 1 };
+    }
+    const batch = decoded.batch;
+    if (batch.events.length === 0) return emptyDrainResult();
+    let failures = 0;
+    this.#callbackRegistry?.enqueue(batch);
+    if (this.#onInput !== undefined) {
+      try {
+        await this.#onInput(batch);
+      } catch (error: unknown) {
+        failures += 1;
+        await this.#reportInputError(error);
+      }
+    }
+    return {
+      source: "input",
+      commitDrained: 0,
+      inputDrained: batch.events.length,
+      failures,
+      acknowledgement: null,
     };
   }
 
