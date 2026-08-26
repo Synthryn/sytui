@@ -1,11 +1,209 @@
-use std::fmt::Write;
+use std::{collections::BTreeMap, fmt, fmt::Write};
 
 use crate::{
-    EngineError, EngineErrorKind, EngineResult, EngineState, NodeKind, UnicodeClusterKind,
-    UnicodeProfile,
+    DiffOperation, EngineError, EngineErrorKind, EngineResult, EngineState, FrameDiff, NodeKind,
+    SpanPatch, TextStyle, UnicodeClusterKind, UnicodeProfile,
 };
 
 const CLEAR_AND_HOME: &str = "\x1b[2J\x1b[H";
+const RESET_STYLE: &str = "\x1b[0m";
+const SHOW_CURSOR: &str = "\x1b[?25h";
+const HIDE_CURSOR: &str = "\x1b[?25l";
+const BEGIN_SYNCHRONIZED_OUTPUT: &str = "\x1b[?2026h";
+const END_SYNCHRONIZED_OUTPUT: &str = "\x1b[?2026l";
+
+/// Color depth available to the ANSI encoder.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum AnsiColorDepth {
+    /// Do not emit foreground or background colors.
+    #[default]
+    Monochrome,
+    /// Emit the sixteen standard and bright ANSI colors.
+    Ansi16,
+    /// Emit the xterm 256-color palette.
+    Ansi256,
+    /// Emit 24-bit RGB colors.
+    TrueColor,
+}
+
+/// One color in a retained style table.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AnsiColor {
+    /// Use the terminal's default color.
+    Default,
+    /// An ANSI color index in the range 0..=15.
+    Ansi16(u8),
+    /// An xterm color index in the range 0..=255.
+    Ansi256(u8),
+    /// An RGB color.
+    TrueColor { red: u8, green: u8, blue: u8 },
+}
+
+/// Style attributes emitted for one retained text style.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "ANSI style attributes are independent terminal capabilities."
+)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AnsiStyle {
+    /// Whether bold text is active.
+    pub bold: bool,
+    /// Whether dim text is active.
+    pub dim: bool,
+    /// Whether italic text is active.
+    pub italic: bool,
+    /// Whether underlined text is active.
+    pub underline: bool,
+    /// Whether reverse video is active.
+    pub reverse: bool,
+    /// Foreground color.
+    pub foreground: AnsiColor,
+    /// Background color.
+    pub background: AnsiColor,
+}
+
+impl AnsiStyle {
+    /// Return a style that only resets terminal state.
+    #[must_use]
+    pub const fn plain() -> Self {
+        Self {
+            bold: false,
+            dim: false,
+            italic: false,
+            underline: false,
+            reverse: false,
+            foreground: AnsiColor::Default,
+            background: AnsiColor::Default,
+        }
+    }
+}
+
+impl Default for AnsiStyle {
+    fn default() -> Self {
+        Self::plain()
+    }
+}
+
+/// A bounded style lookup keyed by the host-owned [`TextStyle`] identity.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct AnsiStyleTable {
+    styles: BTreeMap<u64, AnsiStyle>,
+}
+
+impl AnsiStyleTable {
+    /// Create an empty style table. Unknown styles render with a reset only.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Insert or replace one style mapping.
+    pub fn insert(&mut self, style: TextStyle, value: AnsiStyle) {
+        self.styles.insert(style.id(), value);
+    }
+
+    /// Return a style mapping, falling back to [`AnsiStyle::plain`].
+    #[must_use]
+    pub fn get(&self, style: TextStyle) -> AnsiStyle {
+        self.styles.get(&style.id()).copied().unwrap_or_default()
+    }
+
+    /// Return the number of mappings retained by the table.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.styles.len()
+    }
+
+    /// Return whether the table has no mappings.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.styles.is_empty()
+    }
+}
+
+/// Capabilities used while encoding a retained frame diff.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AnsiCapabilities {
+    /// Color depth supported by the terminal.
+    pub color_depth: AnsiColorDepth,
+    /// Whether synchronized output mode is supported.
+    pub synchronized_output: bool,
+    /// Whether cursor visibility and positioning are supported.
+    pub cursor: bool,
+}
+
+impl AnsiCapabilities {
+    /// Return a fully featured ANSI capability set.
+    #[must_use]
+    pub const fn supported() -> Self {
+        Self { color_depth: AnsiColorDepth::TrueColor, synchronized_output: true, cursor: true }
+    }
+
+    /// Return a capability set that emits plain text and no optional controls.
+    #[must_use]
+    pub const fn monochrome() -> Self {
+        Self { color_depth: AnsiColorDepth::Monochrome, synchronized_output: false, cursor: false }
+    }
+}
+
+impl Default for AnsiCapabilities {
+    fn default() -> Self {
+        Self::supported()
+    }
+}
+
+/// Options controlling one bounded ANSI encoding operation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AnsiEncodeOptions {
+    /// Terminal capabilities to honor.
+    pub capabilities: AnsiCapabilities,
+    /// Resolve retained style identities through this table.
+    pub styles: AnsiStyleTable,
+    /// Force a clear/home prefix even when the diff has no resize operation.
+    pub full_frame: bool,
+    /// Maximum encoded bytes admitted for this operation.
+    pub maximum_bytes: usize,
+}
+
+impl Default for AnsiEncodeOptions {
+    fn default() -> Self {
+        Self {
+            capabilities: AnsiCapabilities::default(),
+            styles: AnsiStyleTable::default(),
+            full_frame: false,
+            maximum_bytes: crate::MAX_TEXT_BUFFER_BYTES,
+        }
+    }
+}
+
+/// Errors returned while encoding a retained frame diff.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AnsiEncodeError {
+    /// The frame dimensions cannot be represented by [`AnsiFrame`].
+    InvalidDimensions { columns: usize, rows: usize },
+    /// The encoded output exceeded the configured bound.
+    OutputLimitExceeded { actual: usize, maximum: usize },
+    /// A diff operation points outside its target frame.
+    InvalidOperation { row: usize, column: usize },
+}
+
+impl fmt::Display for AnsiEncodeError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidDimensions { columns, rows } => {
+                write!(formatter, "ANSI frame dimensions {columns}x{rows} are invalid")
+            }
+            Self::OutputLimitExceeded { actual, maximum } => {
+                write!(formatter, "ANSI output exceeds {maximum} bytes (got {actual})")
+            }
+            Self::InvalidOperation { row, column } => {
+                write!(formatter, "ANSI diff operation points outside ({row},{column})")
+            }
+        }
+    }
+}
+
+impl std::error::Error for AnsiEncodeError {}
 
 /// Deterministic ANSI output from one retained-tree snapshot.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -31,6 +229,302 @@ impl AnsiFrame {
     pub const fn rows(&self) -> u16 {
         self.rows
     }
+}
+
+/// Stateless encoder for bounded retained frame diffs.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct AnsiEncoder {
+    options: AnsiEncodeOptions,
+}
+
+impl AnsiEncoder {
+    /// Construct an encoder with explicit capability and output limits.
+    #[must_use]
+    pub const fn new(options: AnsiEncodeOptions) -> Self {
+        Self { options }
+    }
+
+    /// Construct an encoder using the default bounded options.
+    #[must_use]
+    pub fn with_capabilities(capabilities: AnsiCapabilities) -> Self {
+        Self::new(AnsiEncodeOptions { capabilities, ..AnsiEncodeOptions::default() })
+    }
+
+    /// Return the options used by this encoder.
+    #[must_use]
+    pub const fn options(&self) -> &AnsiEncodeOptions {
+        &self.options
+    }
+
+    /// Encode a deterministic diff into terminal bytes.
+    pub fn encode(&self, diff: &FrameDiff) -> Result<AnsiFrame, AnsiEncodeError> {
+        encode_frame_diff_with_options(diff, &self.options)
+    }
+}
+
+/// Encode a frame diff with default ANSI capabilities.
+pub fn encode_frame_diff(diff: &FrameDiff) -> Result<AnsiFrame, AnsiEncodeError> {
+    AnsiEncoder::default().encode(diff)
+}
+
+/// Encode a frame diff with explicit options.
+pub fn encode_frame_diff_with_options(
+    diff: &FrameDiff,
+    options: &AnsiEncodeOptions,
+) -> Result<AnsiFrame, AnsiEncodeError> {
+    let (columns, rows) = diff.dimensions();
+    let columns_u16 =
+        u16::try_from(columns).map_err(|_| AnsiEncodeError::InvalidDimensions { columns, rows })?;
+    let rows_u16 =
+        u16::try_from(rows).map_err(|_| AnsiEncodeError::InvalidDimensions { columns, rows })?;
+    if options.maximum_bytes == 0 && !diff.is_noop() {
+        return Err(AnsiEncodeError::OutputLimitExceeded { actual: 1, maximum: 0 });
+    }
+
+    let mut output = String::new();
+    let resized = diff
+        .operations()
+        .first()
+        .is_some_and(|operation| matches!(operation, DiffOperation::Resize { .. }));
+    let full_frame = options.full_frame || resized;
+    if !diff.is_noop() {
+        if full_frame {
+            output.push_str(CLEAR_AND_HOME);
+        }
+        if options.capabilities.synchronized_output {
+            output.push_str(BEGIN_SYNCHRONIZED_OUTPUT);
+        }
+        for operation in diff.operations() {
+            match operation {
+                DiffOperation::Resize { .. } => {}
+                DiffOperation::ReplaceSpan(replacement) => {
+                    encode_replacement(
+                        &mut output,
+                        replacement.row,
+                        replacement.column,
+                        replacement.old_width,
+                        replacement.new.as_ref(),
+                        options,
+                        (columns, rows),
+                    )?;
+                }
+            }
+            check_output_limit(output.len(), options.maximum_bytes)?;
+        }
+        output.push_str(RESET_STYLE);
+        if options.capabilities.synchronized_output {
+            output.push_str(END_SYNCHRONIZED_OUTPUT);
+        }
+        check_output_limit(output.len(), options.maximum_bytes)?;
+    }
+    Ok(AnsiFrame { ansi: output, columns: columns_u16, rows: rows_u16 })
+}
+
+fn encode_replacement(
+    output: &mut String,
+    row: usize,
+    column: usize,
+    old_width: usize,
+    new: Option<&SpanPatch>,
+    options: &AnsiEncodeOptions,
+    dimensions: (usize, usize),
+) -> Result<(), AnsiEncodeError> {
+    let (columns, rows) = dimensions;
+    if row >= rows || column >= columns {
+        return Err(AnsiEncodeError::InvalidOperation { row, column });
+    }
+    output.push_str(&cursor_position(row, column));
+    if let Some(patch) = new {
+        if patch.width == 0 || column.saturating_add(patch.width) > columns {
+            return Err(AnsiEncodeError::InvalidOperation { row, column });
+        }
+        output.push_str(&style_sequence(
+            options.styles.get(patch.style),
+            options.capabilities.color_depth,
+        ));
+        output.push_str(&patch.text);
+        if options.capabilities.cursor && patch.cursor {
+            output.push_str(&cursor_position(row, column));
+            output.push_str(SHOW_CURSOR);
+        }
+        output.push_str(RESET_STYLE);
+    } else {
+        if old_width > columns.saturating_sub(column) {
+            return Err(AnsiEncodeError::InvalidOperation { row, column });
+        }
+        output.push_str(RESET_STYLE);
+        for _ in 0..old_width {
+            output.push(' ');
+        }
+        if options.capabilities.cursor {
+            output.push_str(HIDE_CURSOR);
+        }
+    }
+    Ok(())
+}
+
+fn check_output_limit(actual: usize, maximum: usize) -> Result<(), AnsiEncodeError> {
+    if actual > maximum {
+        return Err(AnsiEncodeError::OutputLimitExceeded { actual, maximum });
+    }
+    Ok(())
+}
+
+fn cursor_position(row: usize, column: usize) -> String {
+    format!("\x1b[{};{}H", row.saturating_add(1), column.saturating_add(1))
+}
+
+fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String {
+    let mut codes = vec![String::from("0")];
+    if style.bold {
+        codes.push(String::from("1"));
+    }
+    if style.dim {
+        codes.push(String::from("2"));
+    }
+    if style.italic {
+        codes.push(String::from("3"));
+    }
+    if style.underline {
+        codes.push(String::from("4"));
+    }
+    if style.reverse {
+        codes.push(String::from("7"));
+    }
+    if depth != AnsiColorDepth::Monochrome {
+        codes.push(color_code(style.foreground, false, depth));
+        codes.push(color_code(style.background, true, depth));
+    }
+    format!("\x1b[{}m", codes.join(";"))
+}
+
+fn color_code(color: AnsiColor, background: bool, depth: AnsiColorDepth) -> String {
+    let prefix = if background { 48 } else { 38 };
+    match lower_color(color, depth) {
+        None => String::from(if background { "49" } else { "39" }),
+        Some(LoweredColor::Ansi16(index)) => {
+            let index = index % 16;
+            let base = if background { 40 } else { 30 };
+            if index < 8 { (base + index).to_string() } else { (base + 52 + index).to_string() }
+        }
+        Some(LoweredColor::Ansi256(index)) => format!("{prefix};5;{index}"),
+        Some(LoweredColor::TrueColor { red, green, blue }) => {
+            format!("{prefix};2;{red};{green};{blue}")
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum LoweredColor {
+    Ansi16(u8),
+    Ansi256(u8),
+    TrueColor { red: u8, green: u8, blue: u8 },
+}
+
+fn lower_color(color: AnsiColor, depth: AnsiColorDepth) -> Option<LoweredColor> {
+    match (color, depth) {
+        (AnsiColor::Default, _) | (_, AnsiColorDepth::Monochrome) => None,
+        (AnsiColor::Ansi16(index), AnsiColorDepth::Ansi16) => Some(LoweredColor::Ansi16(index)),
+        (AnsiColor::Ansi16(index), AnsiColorDepth::Ansi256) => {
+            Some(LoweredColor::Ansi256(ansi16_to_ansi256(index)))
+        }
+        (AnsiColor::Ansi16(index), AnsiColorDepth::TrueColor) => {
+            let (red, green, blue) = ansi16_rgb(index);
+            Some(LoweredColor::TrueColor { red, green, blue })
+        }
+        (AnsiColor::Ansi256(index), AnsiColorDepth::Ansi16) => {
+            Some(LoweredColor::Ansi16(nearest_ansi16(xterm_rgb(index))))
+        }
+        (AnsiColor::Ansi256(index), AnsiColorDepth::Ansi256) => Some(LoweredColor::Ansi256(index)),
+        (AnsiColor::Ansi256(index), AnsiColorDepth::TrueColor) => {
+            let (red, green, blue) = xterm_rgb(index);
+            Some(LoweredColor::TrueColor { red, green, blue })
+        }
+        (AnsiColor::TrueColor { red, green, blue }, AnsiColorDepth::Ansi16) => {
+            Some(LoweredColor::Ansi16(nearest_ansi16((red, green, blue))))
+        }
+        (AnsiColor::TrueColor { red, green, blue }, AnsiColorDepth::Ansi256) => {
+            Some(LoweredColor::Ansi256(nearest_ansi256((red, green, blue))))
+        }
+        (AnsiColor::TrueColor { red, green, blue }, AnsiColorDepth::TrueColor) => {
+            Some(LoweredColor::TrueColor { red, green, blue })
+        }
+    }
+}
+
+fn ansi16_to_ansi256(index: u8) -> u8 {
+    if index < 16 { index } else { 15 }
+}
+
+fn ansi16_rgb(index: u8) -> (u8, u8, u8) {
+    const COLORS: [(u8, u8, u8); 16] = [
+        (0, 0, 0),
+        (128, 0, 0),
+        (0, 128, 0),
+        (128, 128, 0),
+        (0, 0, 128),
+        (128, 0, 128),
+        (0, 128, 128),
+        (192, 192, 192),
+        (128, 128, 128),
+        (255, 0, 0),
+        (0, 255, 0),
+        (255, 255, 0),
+        (92, 92, 255),
+        (255, 0, 255),
+        (0, 255, 255),
+        (255, 255, 255),
+    ];
+    COLORS[usize::from(index % 16)]
+}
+
+fn xterm_rgb(index: u8) -> (u8, u8, u8) {
+    if index < 16 {
+        return ansi16_rgb(index);
+    }
+    if index < 232 {
+        const LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
+        let cube = usize::from(index - 16);
+        return (LEVELS[cube / 36], LEVELS[(cube % 36) / 6], LEVELS[cube % 6]);
+    }
+    let level = 8_u16 + u16::from(index.saturating_sub(232)) * 10;
+    let level = u8::try_from(level).unwrap_or(u8::MAX);
+    (level, level, level)
+}
+
+fn nearest_ansi16(color: (u8, u8, u8)) -> u8 {
+    let mut best = 0;
+    let mut distance = u32::MAX;
+    for index in 0..16 {
+        let candidate = ansi16_rgb(index);
+        let current = color_distance(color, candidate);
+        if current < distance {
+            distance = current;
+            best = index;
+        }
+    }
+    best
+}
+
+fn nearest_ansi256(color: (u8, u8, u8)) -> u8 {
+    let mut best = 0;
+    let mut distance = u32::MAX;
+    for index in 0..=255 {
+        let candidate = xterm_rgb(index);
+        let current = color_distance(color, candidate);
+        if current < distance {
+            distance = current;
+            best = index;
+        }
+    }
+    best
+}
+
+fn color_distance(left: (u8, u8, u8), right: (u8, u8, u8)) -> u32 {
+    let red = i32::from(left.0) - i32::from(right.0);
+    let green = i32::from(left.1) - i32::from(right.1);
+    let blue = i32::from(left.2) - i32::from(right.2);
+    u32::try_from(red * red + green * green + blue * blue).unwrap_or(u32::MAX)
 }
 
 pub(crate) fn render(

@@ -53,7 +53,10 @@ pub use line_layout::{
     truncate_text, truncate_to_cells, wrap_line_breaks, wrap_text, wrap_text_at,
 };
 pub use node::{NodeKind, NodeSnapshot};
-pub use render::AnsiFrame;
+pub use render::{
+    AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
+    AnsiFrame, AnsiStyle, AnsiStyleTable, encode_frame_diff, encode_frame_diff_with_options,
+};
 pub use screen::{
     Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
     MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
