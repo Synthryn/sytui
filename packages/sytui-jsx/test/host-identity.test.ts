@@ -21,6 +21,11 @@ function rootWith(children: readonly UIElement[]): UIElement {
 const First = (_props: Readonly<object>): UIElement => createElement("text", { text: "first" });
 const Second = (_props: Readonly<object>): UIElement => createElement("text", { text: "second" });
 
+function errorMessage(error: unknown): string {
+  if (!(error instanceof Error)) throw new Error("expected an Error lifecycle failure");
+  return error.message;
+}
+
 describe("host identity reconciliation", () => {
   it("keeps keyed handles through reorder while leaving keys out of bytes", () => {
     const reconciler = new HostIdentityReconciler({ session: 7n });
@@ -191,6 +196,44 @@ describe("host identity reconciliation", () => {
     );
   });
 
+  it("refreshes immutable subtree styles after a terminal environment round trip", () => {
+    const environment: { noColor: boolean } = { noColor: false };
+    const theme: StyleTheme = {
+      ...DEFAULT_THEME,
+      id: "host-style-round-trip",
+      tokens: { ...DEFAULT_THEME.tokens, brand: "red" },
+    };
+    const reconciler = new HostIdentityReconciler({ theme, styleEnvironment: environment });
+    const element = rootWith([
+      createElement("text", { className: "bg-brand", text: "round-trip" }, undefined, "themed"),
+    ]);
+
+    reconciler.reconcile(element);
+    environment.noColor = true;
+    const monochrome = reconciler.reconcile(element);
+    expect(monochrome.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "set-style",
+          name: "background",
+          value: { kind: "text", value: "default" },
+        }),
+      ]),
+    );
+
+    environment.noColor = false;
+    const restored = reconciler.reconcile(element);
+    expect(restored.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "set-style",
+          name: "background",
+          value: { kind: "text", value: "red" },
+        }),
+      ]),
+    );
+  });
+
   it("does not publish identity or allocation changes when encoding rejects a batch", () => {
     const reconciler = new HostIdentityReconciler();
     const initial = reconciler.reconcile(rootWith([keyedText("stable", "ok")]));
@@ -294,5 +337,62 @@ describe("host identity reconciliation", () => {
     expect(() => reconciler.reconcile(rootWith([]))).toThrowError(
       expect.objectContaining<Partial<HostIdentityError>>({ code: "host-identity-disposed" }),
     );
+  });
+
+  it("publishes identity before lifecycle callbacks and rejects reentrant mutations", () => {
+    let reconciler: HostIdentityReconciler;
+    reconciler = new HostIdentityReconciler({
+      lifecycle: {
+        onMount: () => {
+          expect(reconciler.snapshot().size).toBe(2);
+          expect(() => reconciler.reconcile(rootWith([]))).toThrowError(
+            expect.objectContaining<Partial<HostIdentityError>>({ code: "host-identity-invalid" }),
+          );
+          expect(() => reconciler.dispose()).toThrowError(
+            expect.objectContaining<Partial<HostIdentityError>>({ code: "host-identity-invalid" }),
+          );
+        },
+      },
+    });
+
+    reconciler.reconcile(rootWith([jsx(First, {}, "component")]));
+    expect(reconciler.snapshot().size).toBe(2);
+    expect(reconciler.disposed).toBe(false);
+  });
+
+  it("isolates lifecycle failures and reserves disposal before unmount callbacks", () => {
+    const failures: string[] = [];
+    let nestedDisposal: Uint8Array | null = null;
+    let reconciler: HostIdentityReconciler;
+    reconciler = new HostIdentityReconciler({
+      lifecycle: {
+        onMount: () => {
+          throw new Error("mount failed");
+        },
+        onUpdate: () => {
+          throw new Error("update failed");
+        },
+        onUnmount: (event) => {
+          expect(reconciler.disposed).toBe(true);
+          nestedDisposal = reconciler.dispose().encoded;
+          expect(event.phase).toBe("unmount");
+          throw new Error("unmount failed");
+        },
+        onError: (event) => {
+          failures.push(errorMessage(event.error));
+        },
+      },
+    });
+    const element = rootWith([jsx(First, {}, "component")]);
+
+    expect(() => reconciler.reconcile(element)).not.toThrow();
+    expect(() =>
+      reconciler.reconcile(rootWith([jsx(First, { value: "updated" }, "component")])),
+    ).not.toThrow();
+    const disposed = reconciler.dispose();
+
+    expect(nestedDisposal).toEqual(disposed.encoded);
+    expect(failures).toEqual(["mount failed", "update failed", "unmount failed"]);
+    expect(reconciler.disposed).toBe(true);
   });
 });

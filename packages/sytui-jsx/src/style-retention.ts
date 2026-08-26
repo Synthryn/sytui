@@ -55,21 +55,24 @@ export class StyleRetention {
     return this.#cache.size;
   }
 
-  hasCachedResolution(element: UIElement): boolean {
-    const key = styleCacheKey(
+  resolutionKey(element: UIElement, state?: StyleState): string {
+    return styleCacheKey(
       element.props.style,
       element.props.className,
       this.#theme,
       this.#styleEnvironment,
-      undefined,
+      state,
     );
-    return this.#cache.has(key);
+  }
+
+  hasCachedResolution(element: UIElement): boolean {
+    return this.#cache.has(this.resolutionKey(element));
   }
 
   resolve(element: UIElement, state?: StyleState): ReadonlyMap<string, SlicePropertyValue> {
     const style = element.props.style;
     const className = element.props.className;
-    const key = styleCacheKey(style, className, this.#theme, this.#styleEnvironment, state);
+    const key = this.resolutionKey(element, state);
     const cached = this.#cache.get(key);
     if (cached !== undefined) {
       this.#cache.delete(key);
