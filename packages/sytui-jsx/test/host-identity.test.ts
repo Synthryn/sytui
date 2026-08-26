@@ -1,15 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { createElement } from "../src/elements.ts";
-import { HostIdentityReconciler } from "../src/host-identity.ts";
+import { createElement, jsx } from "../src/elements.ts";
+import { HostIdentityReconciler, type HostIdentityError } from "../src/host-identity.ts";
+import type { UIElement } from "../src/types.ts";
 
-function keyedText(key: string, text: string) {
+function keyedText(key: string, text: string): UIElement {
   return createElement("text", { text }, undefined, key);
 }
 
-function rootWith(children: readonly ReturnType<typeof keyedText>[]) {
+function unkeyedText(text: string): UIElement {
+  return createElement("text", { text });
+}
+
+function rootWith(children: readonly UIElement[]): UIElement {
   return createElement("view", {}, children);
 }
+
+const First = (_props: Readonly<object>): UIElement => createElement("text", { text: "first" });
+const Second = (_props: Readonly<object>): UIElement => createElement("text", { text: "second" });
 
 describe("host identity reconciliation", () => {
   it("keeps keyed handles through reorder while leaving keys out of bytes", () => {
@@ -67,5 +75,94 @@ describe("host identity reconciliation", () => {
       ]),
     );
     expect(new TextDecoder().decode(second.encoded)).not.toContain("action");
+  });
+
+  it("emits delete and ordered insertion while preserving keyed handles", () => {
+    const reconciler = new HostIdentityReconciler({ session: 9n });
+    const first = reconciler.reconcile(rootWith([keyedText("a", "A"), keyedText("b", "B")]));
+    const handleA = first.handles.get("root/key:a");
+    const handleB = first.handles.get("root/key:b");
+
+    const inserted = reconciler.reconcile(
+      rootWith([keyedText("new", "N"), keyedText("a", "A"), keyedText("b", "B")]),
+    );
+    expect(inserted.handles.get("root/key:a")).toEqual(handleA);
+    expect(inserted.handles.get("root/key:b")).toEqual(handleB);
+    expect(inserted.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "create-text", text: "N" }),
+        expect.objectContaining({ kind: "insert-before" }),
+      ]),
+    );
+
+    const deleted = reconciler.reconcile(rootWith([keyedText("b", "B"), keyedText("a", "A")]));
+    expect(deleted.handles.get("root/key:a")).toEqual(handleA);
+    expect(deleted.handles.get("root/key:b")).toEqual(handleB);
+    expect(deleted.handles.has("root/key:new")).toBe(false);
+    expect(deleted.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "delete" }),
+        expect.objectContaining({ kind: "insert-before" }),
+      ]),
+    );
+  });
+
+  it("keeps unkeyed sibling identity positional across a bounded append", () => {
+    const reconciler = new HostIdentityReconciler();
+    const first = reconciler.reconcile(rootWith([unkeyedText("A"), unkeyedText("B")]));
+    const firstA = first.handles.get("root/index:0");
+    const firstB = first.handles.get("root/index:1");
+
+    const appended = reconciler.reconcile(
+      rootWith([unkeyedText("A"), unkeyedText("B"), unkeyedText("C")]),
+    );
+    expect(appended.handles.get("root/index:0")).toEqual(firstA);
+    expect(appended.handles.get("root/index:1")).toEqual(firstB);
+    expect(appended.handles.get("root/index:2")).toBeDefined();
+  });
+
+  it("rejects duplicate sibling keys without changing the active mapping", () => {
+    const reconciler = new HostIdentityReconciler();
+    expect(() =>
+      reconciler.reconcile(rootWith([keyedText("same", "A"), keyedText("same", "B")])),
+    ).toThrowError(expect.objectContaining<Partial<HostIdentityError>>({ code: "duplicate-key" }));
+    expect(reconciler.snapshot().size).toBe(0);
+
+    const valid = reconciler.reconcile(rootWith([keyedText("same", "A")]));
+    expect(valid.handles.get("root")?.node).toBe(1n);
+    expect(valid.handles.get("root/key:same")?.node).toBe(2n);
+  });
+
+  it("replaces a component with the same host kind and key", () => {
+    const reconciler = new HostIdentityReconciler();
+    const first = reconciler.reconcile(rootWith([jsx(First, {}, "component")]));
+    const previous = first.handles.get("root/key:component");
+    expect(previous).toBeDefined();
+
+    const replacement = reconciler.reconcile(rootWith([jsx(Second, {}, "component")]));
+    const next = replacement.handles.get("root/key:component");
+    expect(next).toBeDefined();
+    expect(next).not.toEqual(previous);
+    expect(replacement.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "delete", handle: previous }),
+        expect.objectContaining({ kind: "create-text", text: "second" }),
+      ]),
+    );
+  });
+
+  it("disposes the host tree once and rejects later reconciliation", () => {
+    const reconciler = new HostIdentityReconciler();
+    reconciler.reconcile(rootWith([keyedText("live", "L")]));
+    const disposed = reconciler.dispose();
+    expect(disposed.batch.operations).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "delete" })]),
+    );
+    expect(disposed.handles.size).toBe(0);
+    expect(reconciler.dispose().encoded).toEqual(disposed.encoded);
+    expect(reconciler.disposed).toBe(true);
+    expect(() => reconciler.reconcile(rootWith([]))).toThrowError(
+      expect.objectContaining<Partial<HostIdentityError>>({ code: "host-identity-disposed" }),
+    );
   });
 });

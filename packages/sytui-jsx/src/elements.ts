@@ -21,9 +21,16 @@ import type {
 } from "./types.ts";
 
 type RawProps = Readonly<object>;
+export type UIComponentIdentity = (props: RawProps) => UIElement;
 
 const MAX_VIEWPORT_RESOLUTION = 8;
 const viewportFactories = new WeakMap<UIElement, ViewportElementFactory>();
+const componentIdentities = new WeakMap<UIElement, UIComponentIdentity>();
+
+/** Returns the TS-only component identity associated with a produced element. */
+export function componentIdentityFor(element: UIElement): UIComponentIdentity | null {
+  return componentIdentities.get(element) ?? null;
+}
 
 /** Builds a tree only after the renderer has supplied its live viewport. */
 export type ViewportElementFactory = (context: RenderContext) => UIElement;
@@ -193,9 +200,11 @@ export function createElement(
 
 function withKey(element: UIElement, key: UIKey | null | undefined): UIElement {
   const normalizedKey = keyValue(key);
-  return normalizedKey === null || element.key === normalizedKey
-    ? element
-    : Object.freeze({ ...element, key: normalizedKey });
+  if (normalizedKey === null || element.key === normalizedKey) return element;
+  const keyed = Object.freeze({ ...element, key: normalizedKey });
+  const component = componentIdentities.get(element);
+  if (component !== undefined) componentIdentities.set(keyed, component);
+  return keyed;
 }
 
 export function jsx<
@@ -212,7 +221,11 @@ export function jsx(type: UIElementType, props: RawProps = {}, key?: UIKey | nul
 }
 
 function renderJSX(type: UIElementType, props: RawProps, key?: UIKey | null): UIElement {
-  if (isComponent(type)) return withKey(type(props), key);
+  if (isComponent(type)) {
+    const element = withKey(type(props), key);
+    componentIdentities.set(element, type);
+    return element;
+  }
   if (typeof type !== "string")
     throw new UIInputError("component type must be a string or function");
   if (!isElementKind(type)) throw new UIInputError(`unsupported intrinsic element ${String(type)}`);

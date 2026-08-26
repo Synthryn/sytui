@@ -5,14 +5,24 @@ import {
   type SliceMutation,
   type SliceMutationBatch,
 } from "./mutation-slice.ts";
+import { componentIdentityFor, type UIComponentIdentity } from "./elements.ts";
 import type { UIElement, UIElementKind } from "./types.ts";
 
 interface HostRecord {
   readonly handle: SliceHandle;
   readonly kind: UIElementKind;
+  readonly component: UIComponentIdentity | null;
   readonly identity: string;
-  text: string | null;
-  callbackToken: bigint | null;
+  readonly parentIdentity: string | null;
+  readonly childIdentities: readonly string[];
+  readonly text: string | null;
+  readonly callbackToken: bigint | null;
+}
+
+interface AllocationState {
+  nextNode: bigint;
+  nextGeneration: bigint;
+  nextTransaction: bigint;
 }
 
 export interface HostIdentityResult {
@@ -25,11 +35,28 @@ export interface HostIdentityOptions {
   readonly session?: bigint;
 }
 
+export type HostIdentityErrorCode =
+  | "duplicate-key"
+  | "host-identity-disposed"
+  | "host-identity-invalid";
+
+export class HostIdentityError extends Error {
+  readonly code: HostIdentityErrorCode;
+
+  constructor(code: HostIdentityErrorCode, message: string) {
+    super(`${code}: ${message}`);
+    this.name = "HostIdentityError";
+    this.code = code;
+  }
+}
+
 const ROOT_IDENTITY = "root";
+const MAX_U64 = (1n << 64n) - 1n;
 
 /**
- * Assigns opaque host identities while keeping component keys in TypeScript.
- * Keys participate only in the local identity path and never enter mutations.
+ * Maps TypeScript element identity to opaque host handles and emits one
+ * transactional mutation batch per render. Component functions and keys are
+ * retained only in this table; neither is part of the host protocol.
  */
 export class HostIdentityReconciler {
   readonly #session: bigint;
@@ -37,115 +64,404 @@ export class HostIdentityReconciler {
   #nextGeneration = 1n;
   #nextTransaction = 1n;
   #records = new Map<string, HostRecord>();
+  #disposed = false;
+  #disposalResult: HostIdentityResult | null = null;
 
   constructor(options: HostIdentityOptions = {}) {
     this.#session = options.session ?? 1n;
-    if (this.#session <= 0n) throw new Error("host identity session must be non-zero");
+    if (this.#session <= 0n || this.#session > MAX_U64) {
+      throw new HostIdentityError(
+        "host-identity-invalid",
+        "host identity session must be an unsigned non-zero 64-bit value",
+      );
+    }
+  }
+
+  get disposed(): boolean {
+    return this.#disposed;
   }
 
   reconcile(
     root: UIElement,
     callbackTokens: ReadonlyMap<string, bigint> = new Map(),
   ): HostIdentityResult {
+    if (this.#disposed) {
+      throw new HostIdentityError(
+        "host-identity-disposed",
+        "cannot reconcile a disposed host identity table",
+      );
+    }
+    if (typeof callbackTokens.get !== "function") {
+      throw new HostIdentityError("host-identity-invalid", "callback tokens must be map-like");
+    }
+
+    const allocation: AllocationState = {
+      nextNode: this.#nextNode,
+      nextGeneration: this.#nextGeneration,
+      nextTransaction: this.#nextTransaction,
+    };
     const nextRecords = new Map<string, HostRecord>();
+    this.#validateElement(root);
+    this.#visit(root, ROOT_IDENTITY, null, true, nextRecords, callbackTokens, allocation);
+
     const operations: SliceMutation[] = [];
-    this.#visit(root, ROOT_IDENTITY, null, 0, nextRecords, operations, callbackTokens, true);
-    operations.push({ kind: "commit", transaction: this.#nextTransaction });
-    this.#nextTransaction += 1n;
+    this.#emitRemovals(nextRecords, operations);
+    this.#emitCreatesAndUpdates(nextRecords, operations);
+    this.#emitOrder(nextRecords, operations);
+    operations.push({ kind: "commit", transaction: allocation.nextTransaction });
+    const result = this.#finish(nextRecords, operations, allocation);
     this.#records = nextRecords;
-    const batch: SliceMutationBatch = Object.freeze({
-      revision: SLICE_PROTOCOL_REVISION,
-      operations: Object.freeze(operations),
-    });
-    return Object.freeze({
-      batch,
-      encoded: encodeSliceMutationBatch(batch),
-      handles: new Map([...nextRecords].map(([identity, record]) => [identity, record.handle])),
-    });
+    this.#nextNode = allocation.nextNode;
+    this.#nextGeneration = allocation.nextGeneration;
+    this.#nextTransaction = allocation.nextTransaction;
+    return result;
+  }
+
+  /**
+   * Deletes the current native tree exactly once. A repeated call returns the
+   * same batch so callers can safely retry submission without reallocating IDs.
+   */
+  dispose(): HostIdentityResult {
+    if (this.#disposalResult !== null) return this.#disposalResult;
+    const allocation: AllocationState = {
+      nextNode: this.#nextNode,
+      nextGeneration: this.#nextGeneration,
+      nextTransaction: this.#nextTransaction,
+    };
+    const operations: SliceMutation[] = [];
+    const root = this.#records.get(ROOT_IDENTITY);
+    if (root !== undefined) operations.push({ kind: "delete", handle: root.handle });
+    operations.push({ kind: "commit", transaction: allocation.nextTransaction });
+    const result = this.#finish(new Map(), operations, allocation);
+    this.#disposed = true;
+    this.#disposalResult = result;
+    this.#records = new Map();
+    this.#nextTransaction = allocation.nextTransaction;
+    return result;
   }
 
   snapshot(): ReadonlyMap<string, SliceHandle> {
     return new Map([...this.#records].map(([identity, record]) => [identity, record.handle]));
   }
 
+  handleFor(identity: string): SliceHandle | null {
+    return this.#records.get(identity)?.handle ?? null;
+  }
+
   #visit(
     element: UIElement,
     identity: string,
-    parent: HostRecord | null,
-    index: number,
+    parentIdentity: string | null,
+    parentSurvives: boolean,
     nextRecords: Map<string, HostRecord>,
-    operations: SliceMutation[],
     callbackTokens: ReadonlyMap<string, bigint>,
-    isRoot: boolean,
+    allocation: AllocationState,
   ): HostRecord {
+    this.#validateElement(element);
     const previous = this.#records.get(identity);
-    const previousText = previous?.text ?? null;
-    const previousCallbackToken = previous?.callbackToken ?? null;
-    const record =
-      previous !== undefined && previous.kind === element.kind
-        ? previous
-        : this.#newRecord(identity, element.kind, previous?.handle.generation ?? null);
-    record.text = textValue(element);
-    const callbackToken = callbackTokens.get(identity) ?? null;
-    record.callbackToken = callbackToken;
+    const component = componentIdentityFor(element);
+    const survives =
+      parentSurvives && previous !== undefined && sameHostKind(previous, element.kind, component);
+    const record = survives
+      ? {
+          ...previous,
+          component,
+          parentIdentity,
+          childIdentities: Object.freeze([]),
+          text: textValue(element),
+          callbackToken: callbackTokens.get(identity) ?? null,
+        }
+      : this.#newRecord(
+          identity,
+          element.kind,
+          component,
+          parentIdentity,
+          previous?.handle.generation ?? null,
+          callbackTokens.get(identity) ?? null,
+          textValue(element),
+          allocation,
+        );
     nextRecords.set(identity, record);
 
-    if (previous === undefined || previous.kind !== element.kind) {
-      if (isRoot) operations.push({ kind: "create-root", handle: record.handle });
-      else if (element.kind === "text") {
-        operations.push({
-          kind: "create-text",
-          handle: record.handle,
-          parent: requireParent(parent, index),
-          text: record.text ?? "",
-        });
-      } else {
-        operations.push({
-          kind: "create-view",
-          handle: record.handle,
-          parent: requireParent(parent, index),
-        });
+    const keys = new Set<string>();
+    const childIdentities: string[] = [];
+    for (const [index, child] of element.children.entries()) {
+      this.#validateElement(child);
+      if (child.key !== null) {
+        if (keys.has(child.key)) {
+          throw new HostIdentityError(
+            "duplicate-key",
+            `sibling key ${JSON.stringify(child.key)} occurs more than once under ${identity}`,
+          );
+        }
+        keys.add(child.key);
       }
-    } else if (element.kind === "text" && previousText !== record.text) {
-      operations.push({ kind: "set-text", handle: record.handle, text: record.text ?? "" });
-    }
-
-    if (callbackToken !== null && callbackToken !== previousCallbackToken) {
-      operations.push({ kind: "callback-token", handle: record.handle, token: callbackToken });
-    }
-
-    for (const [childIndex, child] of element.children.entries()) {
-      const childIdentity = childIdentityFor(identity, child, childIndex);
-      const childRecord = this.#visit(
+      const childIdentity = childIdentityFor(identity, child, index);
+      if (nextRecords.has(childIdentity)) {
+        throw new HostIdentityError(
+          "host-identity-invalid",
+          `sibling identity ${JSON.stringify(childIdentity)} is ambiguous`,
+        );
+      }
+      childIdentities.push(childIdentity);
+      this.#visit(
         child,
         childIdentity,
-        record,
-        childIndex,
+        identity,
+        survives,
         nextRecords,
-        operations,
         callbackTokens,
-        false,
+        allocation,
       );
-      operations.push({ kind: "append", parent: record.handle, child: childRecord.handle });
     }
-    return record;
+    const finalized = Object.freeze({
+      ...record,
+      childIdentities: Object.freeze(childIdentities),
+    });
+    nextRecords.set(identity, finalized);
+    return finalized;
   }
 
-  #newRecord(identity: string, kind: UIElementKind, previousGeneration: bigint | null): HostRecord {
-    const generation = previousGeneration === null ? this.#nextGeneration : previousGeneration + 1n;
-    this.#nextGeneration = generation + 1n;
+  #newRecord(
+    identity: string,
+    kind: UIElementKind,
+    component: UIComponentIdentity | null,
+    parentIdentity: string | null,
+    previousGeneration: bigint | null,
+    callbackToken: bigint | null,
+    text: string | null,
+    allocation: AllocationState,
+  ): HostRecord {
+    const minimumGeneration = previousGeneration === null ? 1n : previousGeneration + 1n;
+    const generation = maxBigInt(allocation.nextGeneration, minimumGeneration);
+    const node = allocation.nextNode;
+    if (node > MAX_U64 || generation > MAX_U64) {
+      throw new HostIdentityError(
+        "host-identity-invalid",
+        "host handle allocation exceeded 64 bits",
+      );
+    }
+    allocation.nextNode = node + 1n;
+    allocation.nextGeneration = generation + 1n;
     const handle: SliceHandle = Object.freeze({
       session: this.#session,
-      node: this.#nextNode,
+      node,
       generation,
     });
-    this.#nextNode += 1n;
-    return { handle, kind, identity, text: null, callbackToken: null };
+    return {
+      handle,
+      kind,
+      component,
+      identity,
+      parentIdentity,
+      childIdentities: Object.freeze([]),
+      text,
+      callbackToken,
+    };
+  }
+
+  #emitRemovals(nextRecords: ReadonlyMap<string, HostRecord>, operations: SliceMutation[]): void {
+    const removed = new Set(
+      [...this.#records.keys()].filter((identity) => !nextRecords.has(identity)),
+    );
+    for (const [identity, previous] of this.#records) {
+      if (!removed.has(identity) || this.#hasRemovedAncestor(previous, removed, nextRecords))
+        continue;
+      operations.push({ kind: "delete", handle: previous.handle });
+    }
+    for (const [identity, previous] of this.#records) {
+      const next = nextRecords.get(identity);
+      if (
+        next !== undefined &&
+        next.handle !== previous.handle &&
+        !this.#hasReplacedAncestor(previous, nextRecords)
+      ) {
+        operations.push({ kind: "delete", handle: previous.handle });
+      }
+    }
+  }
+
+  #hasRemovedAncestor(
+    previous: HostRecord,
+    removed: ReadonlySet<string>,
+    nextRecords: ReadonlyMap<string, HostRecord>,
+  ): boolean {
+    let parentIdentity = previous.parentIdentity;
+    while (parentIdentity !== null) {
+      const parent = this.#records.get(parentIdentity);
+      if (parent === undefined) return true;
+      if (removed.has(parentIdentity)) return true;
+      const nextParent = nextRecords.get(parentIdentity);
+      if (nextParent === undefined || nextParent.handle !== parent.handle) return true;
+      parentIdentity = parent.parentIdentity;
+    }
+    return false;
+  }
+
+  #hasReplacedAncestor(
+    previous: HostRecord,
+    nextRecords: ReadonlyMap<string, HostRecord>,
+  ): boolean {
+    let parentIdentity = previous.parentIdentity;
+    while (parentIdentity !== null) {
+      const parent = this.#records.get(parentIdentity);
+      const nextParent = nextRecords.get(parentIdentity);
+      if (parent === undefined || nextParent === undefined) return true;
+      if (parent.handle !== nextParent.handle) return true;
+      parentIdentity = parent.parentIdentity;
+    }
+    return false;
+  }
+
+  #emitCreatesAndUpdates(
+    nextRecords: ReadonlyMap<string, HostRecord>,
+    operations: SliceMutation[],
+  ): void {
+    for (const [identity, next] of nextRecords) {
+      const previous = this.#records.get(identity);
+      if (previous === undefined || previous.handle !== next.handle) {
+        if (identity === ROOT_IDENTITY) {
+          operations.push({ kind: "create-root", handle: next.handle });
+        } else if (next.kind === "text") {
+          operations.push({
+            kind: "create-text",
+            handle: next.handle,
+            parent: this.#parentHandle(next, nextRecords),
+            text: next.text ?? "",
+          });
+        } else {
+          operations.push({
+            kind: "create-view",
+            handle: next.handle,
+            parent: this.#parentHandle(next, nextRecords),
+          });
+        }
+        if (next.callbackToken !== null) {
+          operations.push({
+            kind: "callback-token",
+            handle: next.handle,
+            token: next.callbackToken,
+          });
+        }
+        continue;
+      }
+      if (next.kind === "text" && previous.text !== next.text) {
+        operations.push({ kind: "set-text", handle: next.handle, text: next.text ?? "" });
+      }
+      if (next.callbackToken !== null && next.callbackToken !== previous.callbackToken) {
+        operations.push({ kind: "callback-token", handle: next.handle, token: next.callbackToken });
+      }
+    }
+  }
+
+  #emitOrder(nextRecords: ReadonlyMap<string, HostRecord>, operations: SliceMutation[]): void {
+    for (const [identity, nextParent] of nextRecords) {
+      if (nextParent.childIdentities.length === 0) continue;
+      const previousParent = this.#records.get(identity);
+      const current = this.#currentChildren(previousParent, nextParent, nextRecords);
+      for (let index = 0; index < nextParent.childIdentities.length; index += 1) {
+        const childIdentity = nextParent.childIdentities[index];
+        const child = nextRecords.get(childIdentity);
+        if (child === undefined) continue;
+        if (current[index] === child.handle) continue;
+        const before = current[index];
+        if (before === undefined) {
+          operations.push({ kind: "append", parent: nextParent.handle, child: child.handle });
+          current.push(child.handle);
+          continue;
+        }
+        operations.push({
+          kind: "insert-before",
+          parent: nextParent.handle,
+          child: child.handle,
+          before,
+        });
+        const oldIndex = current.indexOf(child.handle, index + 1);
+        if (oldIndex >= 0) current.splice(oldIndex, 1);
+        current.splice(index, 0, child.handle);
+      }
+    }
+  }
+
+  #currentChildren(
+    previousParent: HostRecord | undefined,
+    nextParent: HostRecord,
+    nextRecords: ReadonlyMap<string, HostRecord>,
+  ): SliceHandle[] {
+    if (previousParent === undefined || previousParent.handle !== nextParent.handle) return [];
+    const current: SliceHandle[] = [];
+    for (const childIdentity of previousParent.childIdentities) {
+      const previousChild = this.#records.get(childIdentity);
+      const nextChild = nextRecords.get(childIdentity);
+      if (
+        previousChild !== undefined &&
+        nextChild !== undefined &&
+        previousChild.handle === nextChild.handle
+      ) {
+        current.push(previousChild.handle);
+      }
+    }
+    for (const childIdentity of nextParent.childIdentities) {
+      const child = nextRecords.get(childIdentity);
+      if (child !== undefined && !current.includes(child.handle)) current.push(child.handle);
+    }
+    return current;
+  }
+
+  #parentHandle(record: HostRecord, nextRecords: ReadonlyMap<string, HostRecord>): SliceHandle {
+    if (record.parentIdentity === null) {
+      throw new HostIdentityError("host-identity-invalid", "a non-root host record has no parent");
+    }
+    const parent = nextRecords.get(record.parentIdentity);
+    if (parent === undefined) {
+      throw new HostIdentityError("host-identity-invalid", "a host record parent is missing");
+    }
+    return parent.handle;
+  }
+
+  #validateElement(element: UIElement): void {
+    if (element === null || typeof element !== "object") {
+      throw new HostIdentityError(
+        "host-identity-invalid",
+        "reconciliation requires a UIElement root",
+      );
+    }
+  }
+
+  #finish(
+    records: ReadonlyMap<string, HostRecord>,
+    operations: readonly SliceMutation[],
+    allocation: AllocationState,
+  ): HostIdentityResult {
+    const frozenOperations = Object.freeze([...operations]);
+    const batch: SliceMutationBatch = Object.freeze({
+      revision: SLICE_PROTOCOL_REVISION,
+      operations: frozenOperations,
+    });
+    const encoded = encodeSliceMutationBatch(batch);
+    allocation.nextTransaction += 1n;
+    return Object.freeze({
+      batch,
+      encoded,
+      handles: new Map([...records].map(([identity, record]) => [identity, record.handle])),
+    });
   }
 }
 
+function sameHostKind(
+  previous: HostRecord,
+  kind: UIElementKind,
+  component: UIComponentIdentity | null,
+): boolean {
+  return previous.kind === kind && previous.component === component;
+}
+
 function childIdentityFor(parentIdentity: string, child: UIElement, index: number): string {
-  return `${parentIdentity}/${child.key === null ? `index:${index}` : `key:${child.key}`}`;
+  return `${parentIdentity}/${child.key === null ? `index:${index}` : `key:${encodeKey(child.key)}`}`;
+}
+
+function encodeKey(key: string): string {
+  return encodeURIComponent(key);
 }
 
 function textValue(element: UIElement): string | null {
@@ -154,7 +470,6 @@ function textValue(element: UIElement): string | null {
   return typeof value === "string" ? value : "";
 }
 
-function requireParent(parent: HostRecord | null, index: number): SliceHandle {
-  if (parent === null) throw new Error(`host child ${index} has no parent`);
-  return parent.handle;
+function maxBigInt(first: bigint, second: bigint): bigint {
+  return first > second ? first : second;
 }
