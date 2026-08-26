@@ -495,13 +495,20 @@ enum BreakClass {
     VF,
     VI,
     WJ,
-    XX,
     ZW,
     Zwj,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct BreakInfo {
+    original: BreakClass,
+    resolved: BreakClass,
+    code_point: u32,
+}
+
 #[derive(Debug)]
 struct BreakContext {
+    infos: Vec<BreakInfo>,
     previous_non_space: Vec<Option<BreakClass>>,
     numeric_before: Vec<bool>,
     numeric_after: Vec<bool>,
@@ -526,50 +533,144 @@ fn classify_boundary(
     let Some(right) = clusters.get(left_index + 1) else {
         return LineBreakOpportunity::Prohibited;
     };
-    let previous = effective_class(left, true);
-    let next = effective_class(right, false);
-    if let Some(opportunity) =
-        classify_control_boundary(previous, next, left, right, context, left_index)
-    {
-        return opportunity;
+    let previous_info = context.infos[left_index];
+    let next_info = context.infos[left_index + 1];
+    let previous = previous_info.resolved;
+    let next = next_info.resolved;
+
+    // LB4-LB6: hard breaks are resolved before any other rule.
+    if previous == BreakClass::CR && next == BreakClass::LF {
+        return LineBreakOpportunity::Prohibited;
     }
-    if let Some(opportunity) =
-        classify_punctuation_boundary(clusters, left_index, previous, next, left, right, context)
-    {
-        return opportunity;
+    if is_mandatory_class(previous) {
+        return LineBreakOpportunity::Mandatory;
+    }
+    if is_mandatory_class(next) {
+        return LineBreakOpportunity::Prohibited;
+    }
+    if is_marked_space(right) {
+        return LineBreakOpportunity::Prohibited;
     }
 
-    if matches!(next, BreakClass::BA | BreakClass::HH | BreakClass::HY | BreakClass::NS)
-        || previous == BreakClass::BB
+    // LB28a also applies when a Brahmic base and its virama/visual-form mark
+    // are folded into one grapheme cluster by the renderer. Preserve the
+    // no-break boundary using the code points inside the clusters.
+    if is_brahmic_cluster_boundary(left, right, previous, next, previous_info, next_info) {
+        return LineBreakOpportunity::Prohibited;
+    }
+
+    // LB7-LB12a: explicit spaces, zero-width controls, combining marks, and
+    // non-breaking characters are non-tailorable.
+    if matches!(next, BreakClass::SP | BreakClass::ZW) {
+        return LineBreakOpportunity::Prohibited;
+    }
+    if previous == BreakClass::ZW || context.previous_non_space[left_index] == Some(BreakClass::ZW)
+    {
+        return LineBreakOpportunity::Allowed;
+    }
+    if previous_info.original == BreakClass::Zwj {
+        return LineBreakOpportunity::Prohibited;
+    }
+    if (matches!(next_info.original, BreakClass::CM | BreakClass::Zwj)
+        || (next_info.original == BreakClass::SA && is_mark_category(next_info.code_point)))
+        && !matches!(
+            previous,
+            BreakClass::BK
+                | BreakClass::CR
+                | BreakClass::LF
+                | BreakClass::NL
+                | BreakClass::SP
+                | BreakClass::ZW
+        )
     {
         return LineBreakOpportunity::Prohibited;
     }
-    if is_hebrew_hyphen_boundary(clusters, left_index, previous, next)
+    if previous == BreakClass::WJ || next == BreakClass::WJ || previous == BreakClass::GL {
+        return LineBreakOpportunity::Prohibited;
+    }
+    if next == BreakClass::GL
+        && !matches!(previous, BreakClass::SP | BreakClass::BA | BreakClass::HY | BreakClass::HH)
+    {
+        return LineBreakOpportunity::Prohibited;
+    }
+
+    // LB13-LB18: punctuation and spaces. These rules deliberately precede
+    // the ordinary space rule so that spaces cannot permit a break before a
+    // closing mark, nonstarter, or fixed-width break-after character.
+    if matches!(next, BreakClass::CL | BreakClass::CP | BreakClass::EX | BreakClass::SY) {
+        return LineBreakOpportunity::Prohibited;
+    }
+    if context.previous_non_space[left_index] == Some(BreakClass::OP) {
+        return LineBreakOpportunity::Prohibited;
+    }
+    if is_initial_quote(next_info, context, left_index, previous) {
+        return LineBreakOpportunity::Prohibited;
+    }
+    if is_final_quote(next_info, context, left_index) {
+        return LineBreakOpportunity::Prohibited;
+    }
+    if next == BreakClass::IS {
+        return if previous == BreakClass::SP
+            && context.infos.get(left_index + 2).is_some_and(|info| info.resolved == BreakClass::NU)
+        {
+            LineBreakOpportunity::Allowed
+        } else {
+            LineBreakOpportunity::Prohibited
+        };
+    }
+    if is_before_nonstarter(context, left_index, next)
+        || is_between_double_hyphen(context, left_index, next)
+        || is_after_initial_quote(context, left_index)
+    {
+        return LineBreakOpportunity::Prohibited;
+    }
+    if previous == BreakClass::SP {
+        return LineBreakOpportunity::Allowed;
+    }
+    if is_unresolved_quote_boundary(context, left_index, previous, next) {
+        return LineBreakOpportunity::Prohibited;
+    }
+    if previous == BreakClass::CB || next == BreakClass::CB {
+        return LineBreakOpportunity::Allowed;
+    }
+
+    // LB20a-LB25: punctuation, letters, and numeric expressions.
+    if is_word_initial_hyphen(context, left_index, previous, next)
+        || matches!(next, BreakClass::BA | BreakClass::HH | BreakClass::HY | BreakClass::NS)
+        || previous == BreakClass::BB
+        || is_hebrew_hyphen_boundary(context, left_index, previous, next)
         || (previous == BreakClass::SY && next == BreakClass::HL)
         || next == BreakClass::IN
+        || is_numeric_boundary(context, left_index, previous, next)
     {
         return LineBreakOpportunity::Prohibited;
     }
 
-    if is_numeric_boundary(context, left_index, previous, next) {
-        return LineBreakOpportunity::Prohibited;
-    }
+    // LB26-LB29: Korean syllable blocks, alphabetic words, Brahmic syllables,
+    // and infix punctuation.
     if is_hangul_boundary(previous, next)
         || (is_hangul(previous) && next == BreakClass::PO)
         || (previous == BreakClass::PR && is_hangul(next))
+        || (is_word(previous) && is_word(next))
+        || (is_brahmic_boundary(context, left_index, previous, next)
+            && !(previous == BreakClass::AP && has_brahmic_start_after_first(left)))
+        || (previous == BreakClass::IS && is_word(next))
     {
         return LineBreakOpportunity::Prohibited;
     }
-    if is_word(previous) && is_word(next) {
+
+    // LB30: retain the UAX East_Asian_Width distinction instead of using a
+    // script-range approximation for fullwidth opening and closing marks.
+    if is_letter_or_number(previous)
+        && next == BreakClass::OP
+        && !is_east_asian(context.infos[left_index + 1].code_point)
+    {
         return LineBreakOpportunity::Prohibited;
     }
-    if is_brahmic_boundary(clusters, left_index, previous, next) {
-        return LineBreakOpportunity::Prohibited;
-    }
-    if is_letter_or_number(previous) && is_non_east_asian_opening(right, next) {
-        return LineBreakOpportunity::Prohibited;
-    }
-    if is_non_east_asian_closing(left, previous) && is_letter_or_number(next) {
+    if previous == BreakClass::CP
+        && is_letter_or_number(next)
+        && !is_east_asian(previous_info.code_point)
+    {
         return LineBreakOpportunity::Prohibited;
     }
     if previous == BreakClass::RI && next == BreakClass::RI {
@@ -586,109 +687,22 @@ fn classify_boundary(
     LineBreakOpportunity::Allowed
 }
 
-fn classify_control_boundary(
-    previous: BreakClass,
-    next: BreakClass,
-    left: &UnicodeCluster,
-    right: &UnicodeCluster,
-    context: &BreakContext,
-    left_index: usize,
-) -> Option<LineBreakOpportunity> {
-    if previous == BreakClass::CR && next == BreakClass::LF {
-        return Some(LineBreakOpportunity::Prohibited);
-    }
-    if is_mandatory_class(previous) {
-        return Some(LineBreakOpportunity::Mandatory);
-    }
-    if is_mandatory_class(next) {
-        return Some(LineBreakOpportunity::Prohibited);
-    }
-    // Grapheme segmentation leaves controls and a few legacy marks as
-    // separate clusters; LB9 still keeps those marks on the preceding line.
-    if (matches!(line_break_class(right), BreakClass::CM | BreakClass::Zwj)
-        || next == BreakClass::CM)
-        && previous != BreakClass::ZW
-        && previous != BreakClass::SP
-    {
-        return Some(LineBreakOpportunity::Prohibited);
-    }
-    // Explicit zero-width controls and spaces take precedence over punctuation.
-    if matches!(next, BreakClass::SP | BreakClass::ZW) {
-        return Some(LineBreakOpportunity::Prohibited);
-    }
-    if line_break_class(left) == BreakClass::Zwj {
-        return Some(LineBreakOpportunity::Prohibited);
-    }
-    if previous == BreakClass::ZW || context.previous_non_space[left_index] == Some(BreakClass::ZW)
-    {
-        return Some(LineBreakOpportunity::Allowed);
-    }
-    if previous == BreakClass::WJ || next == BreakClass::WJ || previous == BreakClass::GL {
-        return Some(LineBreakOpportunity::Prohibited);
-    }
-    if next == BreakClass::GL {
-        return Some(
-            if matches!(previous, BreakClass::SP | BreakClass::BA | BreakClass::HY | BreakClass::HH)
-            {
-                LineBreakOpportunity::Allowed
-            } else {
-                LineBreakOpportunity::Prohibited
-            },
-        );
-    }
-    None
-}
-
-fn classify_punctuation_boundary(
-    clusters: &[UnicodeCluster],
-    left_index: usize,
-    previous: BreakClass,
-    next: BreakClass,
-    left: &UnicodeCluster,
-    right: &UnicodeCluster,
-    context: &BreakContext,
-) -> Option<LineBreakOpportunity> {
-    if matches!(next, BreakClass::CL | BreakClass::CP | BreakClass::EX | BreakClass::SY) {
-        return Some(LineBreakOpportunity::Prohibited);
-    }
-    if next == BreakClass::IS {
-        return Some(
-            if previous == BreakClass::SP
-                && clusters
-                    .get(left_index + 2)
-                    .is_some_and(|cluster| effective_class(cluster, false) == BreakClass::NU)
-            {
-                LineBreakOpportunity::Allowed
-            } else {
-                LineBreakOpportunity::Prohibited
-            },
-        );
-    }
-    if context.previous_non_space[left_index] == Some(BreakClass::OP)
-        || is_before_nonstarter(context, left_index, next)
-        || is_between_double_hyphen(context, left_index, previous, next)
-    {
-        return Some(LineBreakOpportunity::Prohibited);
-    }
-    if next == BreakClass::QU && is_closing_quotation(right) {
-        return Some(LineBreakOpportunity::Prohibited);
-    }
-    if previous == BreakClass::SP {
-        return Some(LineBreakOpportunity::Allowed);
-    }
-    if previous == BreakClass::QU && is_opening_quotation(left) {
-        return Some(LineBreakOpportunity::Prohibited);
-    }
-    if previous == BreakClass::CB || next == BreakClass::CB {
-        return Some(LineBreakOpportunity::Allowed);
-    }
-    if is_word_initial_hyphen(clusters, left_index, previous, next) {
-        return Some(LineBreakOpportunity::Prohibited);
-    }
-    None
-}
-
 fn build_break_context(clusters: &[UnicodeCluster]) -> BreakContext {
+    let mut infos = Vec::with_capacity(clusters.len());
+    let mut previous_original = None;
+    for cluster in clusters {
+        let original = line_break_class(cluster);
+        let code_point = first_code_point(Some(cluster));
+        let resolved = resolve_class(
+            original,
+            code_point,
+            previous_original,
+            infos.last().map(|info: &BreakInfo| info.resolved),
+        );
+        infos.push(BreakInfo { original, resolved, code_point });
+        previous_original = Some(original);
+    }
+
     let mut previous_non_space = Vec::with_capacity(clusters.len());
     let mut numeric_before = Vec::with_capacity(clusters.len());
     let mut numeric_after = vec![false; clusters.len()];
@@ -697,16 +711,14 @@ fn build_break_context(clusters: &[UnicodeCluster]) -> BreakContext {
     let mut nearest_non_space = None;
     let mut nearest_numeric_before = None;
     let mut regional_count = 0;
-    for cluster in clusters {
-        let value = effective_class(cluster, true);
-        let numeric_candidate =
-            if is_numeric_separator(value) { nearest_numeric_before } else { Some(value) };
-        numeric_before.push(numeric_candidate == Some(BreakClass::NU));
+    for (index, cluster) in clusters.iter().enumerate() {
+        let value = infos[index].resolved;
+        numeric_before.push(nearest_numeric_before == Some(BreakClass::NU));
         if !is_numeric_separator(value) {
             nearest_numeric_before = Some(value);
         }
 
-        if line_break_class(cluster) == BreakClass::RI {
+        if infos[index].original == BreakClass::RI {
             regional_count += cluster
                 .text
                 .chars()
@@ -727,38 +739,97 @@ fn build_break_context(clusters: &[UnicodeCluster]) -> BreakContext {
     let mut nearest_numeric_after = None;
     for index in (0..clusters.len()).rev() {
         numeric_after[index] = nearest_numeric_after == Some(BreakClass::NU);
-        let value = effective_class(&clusters[index], true);
+        let value = infos[index].resolved;
         if !is_numeric_after_separator(value) {
             nearest_numeric_after = Some(value);
         }
     }
 
-    BreakContext { previous_non_space, numeric_before, numeric_after, regional_indicator_run }
+    BreakContext {
+        infos,
+        previous_non_space,
+        numeric_before,
+        numeric_after,
+        regional_indicator_run,
+    }
 }
 
-fn effective_class(cluster: &UnicodeCluster, as_previous: bool) -> BreakClass {
-    match line_break_class(cluster) {
+fn resolve_class(
+    original: BreakClass,
+    code_point: u32,
+    previous_original: Option<BreakClass>,
+    previous_resolved: Option<BreakClass>,
+) -> BreakClass {
+    match original {
         BreakClass::CJ => BreakClass::NS,
         BreakClass::SA => {
-            if as_previous {
-                BreakClass::AL
+            if is_mark_category(code_point)
+                && previous_original.is_some_and(|value| {
+                    !matches!(
+                        value,
+                        BreakClass::BK
+                            | BreakClass::CR
+                            | BreakClass::LF
+                            | BreakClass::NL
+                            | BreakClass::SP
+                            | BreakClass::ZW
+                    )
+                })
+            {
+                previous_resolved.unwrap_or(BreakClass::AL)
             } else {
-                BreakClass::CM
+                BreakClass::AL
             }
         }
-        BreakClass::CM | BreakClass::Zwj | BreakClass::XX => BreakClass::AL,
+        BreakClass::CM | BreakClass::Zwj => {
+            if previous_original.is_some_and(|value| {
+                !matches!(
+                    value,
+                    BreakClass::BK
+                        | BreakClass::CR
+                        | BreakClass::LF
+                        | BreakClass::NL
+                        | BreakClass::SP
+                        | BreakClass::ZW
+                )
+            }) {
+                previous_resolved.unwrap_or(BreakClass::AL)
+            } else {
+                BreakClass::AL
+            }
+        }
         value => value,
     }
 }
 
 fn line_break_class(cluster: &UnicodeCluster) -> BreakClass {
+    let first = first_code_point(Some(cluster));
+    let has_following_mark = cluster.text.chars().skip(1).any(|character| {
+        matches!(
+            line_break_class_for_code_point(u32::from(character)),
+            BreakClass::CM | BreakClass::Zwj
+        )
+    });
+    if has_following_mark && matches!(first, 0x20 | 0x200d) {
+        // LB9/LB10 move marks following SPACE or ZWJ onto the cluster's
+        // effective class so a grapheme-safe boundary remains non-breaking.
+        return BreakClass::CM;
+    }
     match cluster.kind {
         UnicodeClusterKind::HardBreak => BreakClass::BK,
-        UnicodeClusterKind::Tab | UnicodeClusterKind::Control => BreakClass::BA,
-        _ => cluster.text.chars().next().map_or(BreakClass::XX, |character| {
-            line_break_class_for_code_point(u32::from(character))
-        }),
+        UnicodeClusterKind::Tab => BreakClass::BA,
+        _ => line_break_class_for_code_point(first),
     }
+}
+
+fn is_marked_space(cluster: &UnicodeCluster) -> bool {
+    first_code_point(Some(cluster)) == 0x20
+        && cluster.text.chars().skip(1).any(|character| {
+            matches!(
+                line_break_class_for_code_point(u32::from(character)),
+                BreakClass::CM | BreakClass::Zwj
+            )
+        })
 }
 
 fn is_zero_width_structural(cluster: &UnicodeCluster) -> bool {
@@ -775,19 +846,12 @@ fn is_before_nonstarter(context: &BreakContext, left_index: usize, next: BreakCl
         && matches!(context.previous_non_space[left_index], Some(BreakClass::CL | BreakClass::CP))
 }
 
-fn is_between_double_hyphen(
-    context: &BreakContext,
-    left_index: usize,
-    previous: BreakClass,
-    next: BreakClass,
-) -> bool {
-    next == BreakClass::B2
-        && (previous == BreakClass::B2
-            || context.previous_non_space[left_index] == Some(BreakClass::B2))
+fn is_between_double_hyphen(context: &BreakContext, left_index: usize, next: BreakClass) -> bool {
+    next == BreakClass::B2 && context.previous_non_space[left_index] == Some(BreakClass::B2)
 }
 
 fn is_word_initial_hyphen(
-    clusters: &[UnicodeCluster],
+    context: &BreakContext,
     left_index: usize,
     previous: BreakClass,
     next: BreakClass,
@@ -797,8 +861,8 @@ fn is_word_initial_hyphen(
     }
     let before = left_index
         .checked_sub(1)
-        .and_then(|index| clusters.get(index))
-        .map(|cluster| effective_class(cluster, true));
+        .and_then(|index| context.infos.get(index))
+        .map(|info| info.resolved);
     before.is_none()
         || before.is_some_and(|value| {
             matches!(
@@ -816,7 +880,7 @@ fn is_word_initial_hyphen(
 }
 
 fn is_hebrew_hyphen_boundary(
-    clusters: &[UnicodeCluster],
+    context: &BreakContext,
     left_index: usize,
     previous: BreakClass,
     next: BreakClass,
@@ -824,7 +888,7 @@ fn is_hebrew_hyphen_boundary(
     matches!(previous, BreakClass::HY | BreakClass::HH)
         && next != BreakClass::HL
         && left_index > 0
-        && effective_class(&clusters[left_index - 1], true) == BreakClass::HL
+        && context.infos[left_index - 1].resolved == BreakClass::HL
 }
 
 fn is_numeric_boundary(
@@ -843,16 +907,22 @@ fn is_numeric_boundary(
         return true;
     }
     if matches!(next, BreakClass::PO | BreakClass::PR) {
-        if matches!(previous, BreakClass::NU | BreakClass::IS | BreakClass::SY) {
+        if previous == BreakClass::NU {
             return true;
         }
         if matches!(previous, BreakClass::CL | BreakClass::CP) && context.numeric_before[left_index]
         {
             return true;
         }
+        if matches!(previous, BreakClass::IS | BreakClass::SY) && context.numeric_before[left_index]
+        {
+            return true;
+        }
     }
     if next == BreakClass::NU {
-        if matches!(previous, BreakClass::HY | BreakClass::IS) {
+        if matches!(previous, BreakClass::HY | BreakClass::IS)
+            || (previous == BreakClass::SY && context.numeric_before[left_index])
+        {
             return true;
         }
         if matches!(previous, BreakClass::PR | BreakClass::PO) && context.numeric_after[left_index]
@@ -864,7 +934,7 @@ fn is_numeric_boundary(
         {
             return true;
         }
-        if previous == BreakClass::NU && context.numeric_before[left_index] {
+        if previous == BreakClass::NU {
             return true;
         }
     }
@@ -900,13 +970,13 @@ fn is_hangul(value: BreakClass) -> bool {
 }
 
 fn is_brahmic_boundary(
-    clusters: &[UnicodeCluster],
+    context: &BreakContext,
     left_index: usize,
     previous: BreakClass,
     next: BreakClass,
 ) -> bool {
-    let previous_is_dotted_circle = is_dotted_circle(clusters.get(left_index));
-    let next_is_dotted_circle = is_dotted_circle(clusters.get(left_index + 1));
+    let previous_is_dotted_circle = context.infos[left_index].code_point == 0x25cc;
+    let next_is_dotted_circle = context.infos[left_index + 1].code_point == 0x25cc;
     let previous_start =
         matches!(previous, BreakClass::AK | BreakClass::AS) || previous_is_dotted_circle;
     let next_start = matches!(next, BreakClass::AK | BreakClass::AS) || next_is_dotted_circle;
@@ -917,37 +987,67 @@ fn is_brahmic_boundary(
         return true;
     }
     if previous == BreakClass::VI && next_start {
-        let before = left_index.checked_sub(1).and_then(|index| clusters.get(index));
-        if before.is_some_and(|cluster| {
-            matches!(effective_class(cluster, true), BreakClass::AK | BreakClass::AS)
-                || is_dotted_circle(Some(cluster))
+        let before = left_index.checked_sub(1).and_then(|index| context.infos.get(index));
+        if before.is_some_and(|info| {
+            matches!(info.resolved, BreakClass::AK | BreakClass::AS) || info.code_point == 0x25cc
         }) {
             return true;
         }
     }
     if previous_start && next_start {
-        let after = clusters.get(left_index + 2);
-        if after.is_some_and(|cluster| effective_class(cluster, true) == BreakClass::VF) {
+        let after = context.infos.get(left_index + 2);
+        if after.is_some_and(|info| info.resolved == BreakClass::VF) {
             return true;
         }
     }
     false
 }
 
-fn is_dotted_circle(cluster: Option<&UnicodeCluster>) -> bool {
-    first_code_point(cluster) == 0x25cc
+fn has_brahmic_start_after_first(cluster: &UnicodeCluster) -> bool {
+    cluster.text.chars().skip(1).any(|character| {
+        matches!(
+            line_break_class_for_code_point(u32::from(character)),
+            BreakClass::AK | BreakClass::AS
+        )
+    })
+}
+
+fn has_brahmic_mark_after_first(cluster: &UnicodeCluster, class: BreakClass) -> bool {
+    let mut found = false;
+    for character in cluster.text.chars().skip(1) {
+        let code_point = u32::from(character);
+        let value = line_break_class_for_code_point(code_point);
+        if value == class {
+            found = true;
+        } else if found
+            && (matches!(value, BreakClass::AK | BreakClass::AS) || code_point == 0x25cc)
+        {
+            return false;
+        }
+    }
+    found
+}
+
+fn is_brahmic_cluster_boundary(
+    left: &UnicodeCluster,
+    right: &UnicodeCluster,
+    previous: BreakClass,
+    next: BreakClass,
+    previous_info: BreakInfo,
+    next_info: BreakInfo,
+) -> bool {
+    let previous_start =
+        matches!(previous, BreakClass::AK | BreakClass::AS) || previous_info.code_point == 0x25cc;
+    let next_start =
+        matches!(next, BreakClass::AK | BreakClass::AS) || next_info.code_point == 0x25cc;
+    previous_start
+        && next_start
+        && (has_brahmic_mark_after_first(left, BreakClass::VI)
+            || has_brahmic_mark_after_first(right, BreakClass::VF))
 }
 
 fn is_letter_or_number(value: BreakClass) -> bool {
     is_word(value) || value == BreakClass::NU
-}
-
-fn is_non_east_asian_opening(cluster: &UnicodeCluster, value: BreakClass) -> bool {
-    value == BreakClass::OP && !is_cjk_cluster(cluster)
-}
-
-fn is_non_east_asian_closing(cluster: &UnicodeCluster, value: BreakClass) -> bool {
-    value == BreakClass::CP && !is_cjk_cluster(cluster)
 }
 
 fn is_word(value: BreakClass) -> bool {
@@ -958,103 +1058,260 @@ fn is_ideographic(value: BreakClass) -> bool {
     matches!(value, BreakClass::ID | BreakClass::EB | BreakClass::EM)
 }
 
-fn is_opening_quotation(cluster: &UnicodeCluster) -> bool {
-    matches!(
-        first_code_point(Some(cluster)),
-        0x00ab
-            | 0x2018
-            | 0x201b
-            | 0x201c
-            | 0x201f
-            | 0x2039
-            | 0x2e02
-            | 0x2e04
-            | 0x2e09
-            | 0x2e0c
-            | 0x2e0f
-            | 0x2e16
-            | 0x3008
-            | 0x300a
-            | 0x300c
-            | 0x300e
-            | 0x3010
-            | 0x3014
-            | 0x3016
-            | 0x3018
-            | 0x301a
-            | 0x301d
-            | 0xab5b
-    )
-}
-
-fn is_closing_quotation(cluster: &UnicodeCluster) -> bool {
-    matches!(
-        first_code_point(Some(cluster)),
-        0x00bb
-            | 0x2019
-            | 0x201a
-            | 0x201d
-            | 0x201e
-            | 0x203a
-            | 0x2e03
-            | 0x2e05
-            | 0x2e0a
-            | 0x2e0d
-            | 0x2e10
-            | 0x2e17
-            | 0x3009
-            | 0x300b
-            | 0x300d
-            | 0x300f
-            | 0x3011
-            | 0x3015
-            | 0x3017
-            | 0x3019
-            | 0x301b
-    )
-}
-
-fn is_emoji_modifier_boundary(
-    left: &UnicodeCluster,
-    right: &UnicodeCluster,
+fn is_initial_quote(
+    right: BreakInfo,
+    context: &BreakContext,
+    left_index: usize,
     previous: BreakClass,
-    next: BreakClass,
 ) -> bool {
-    next == BreakClass::EM
-        && (previous == BreakClass::EB
-            || left.text.chars().any(is_extended_pictographic)
-            || right.text.chars().any(is_emoji_modifier))
+    if right.original != BreakClass::QU || !is_pi(right.code_point) {
+        return false;
+    }
+    if matches!(
+        previous,
+        BreakClass::BK
+            | BreakClass::CR
+            | BreakClass::LF
+            | BreakClass::NL
+            | BreakClass::OP
+            | BreakClass::QU
+            | BreakClass::GL
+    ) {
+        return true;
+    }
+    if matches!(previous, BreakClass::SP | BreakClass::ZW) {
+        return false;
+    }
+    let left_east_asian = is_east_asian(context.infos[left_index].code_point);
+    let following_east_asian =
+        context.infos.get(left_index + 2).is_some_and(|info| is_east_asian(info.code_point));
+    !left_east_asian || !following_east_asian
 }
 
-fn is_extended_pictographic(character: char) -> bool {
-    matches!(
-        u32::from(character),
-        0x2300..=0x23ff | 0x2600..=0x27bf | 0x1f000..=0x1faff | 0x1fc00..=0x1fffd
-    )
+fn is_after_initial_quote(context: &BreakContext, left_index: usize) -> bool {
+    let mut quote_index = left_index;
+    while quote_index > 0 && context.infos[quote_index].resolved == BreakClass::SP {
+        quote_index -= 1;
+    }
+    let quote = context.infos[quote_index];
+    if quote.original != BreakClass::QU || !is_pi(quote.code_point) || quote_index >= left_index {
+        return false;
+    }
+    quote_index == 0
+        || context.infos.get(quote_index - 1).is_some_and(|info| {
+            matches!(
+                info.resolved,
+                BreakClass::BK
+                    | BreakClass::CR
+                    | BreakClass::LF
+                    | BreakClass::NL
+                    | BreakClass::OP
+                    | BreakClass::QU
+                    | BreakClass::GL
+                    | BreakClass::SP
+                    | BreakClass::ZW
+            )
+        })
 }
 
-fn is_emoji_modifier(character: char) -> bool {
-    matches!(u32::from(character), 0x1f3fb..=0x1f3ff)
-}
-
-fn first_code_point(cluster: Option<&UnicodeCluster>) -> u32 {
-    cluster.and_then(|value| value.text.chars().next()).map_or(0xfffd, u32::from)
-}
-
-fn is_cjk_cluster(cluster: &UnicodeCluster) -> bool {
-    cluster.text.chars().any(|character| {
+fn is_final_quote(right: BreakInfo, context: &BreakContext, left_index: usize) -> bool {
+    if right.original != BreakClass::QU || !is_pf(right.code_point) {
+        return false;
+    }
+    context.infos.get(left_index + 2).is_none_or(|info| {
         matches!(
-            character,
-            '\u{1100}'..='\u{11ff}'
-                | '\u{2e80}'..='\u{9fff}'
-                | '\u{ac00}'..='\u{d7ff}'
-                | '\u{f900}'..='\u{faff}'
-                | '\u{fe30}'..='\u{fe6f}'
-                | '\u{ff01}'..='\u{ffef}'
-                | '\u{20000}'..='\u{3ffff}'
+            info.resolved,
+            BreakClass::SP
+                | BreakClass::GL
+                | BreakClass::WJ
+                | BreakClass::CL
+                | BreakClass::QU
+                | BreakClass::CP
+                | BreakClass::EX
+                | BreakClass::IS
+                | BreakClass::SY
+                | BreakClass::BK
+                | BreakClass::CR
+                | BreakClass::LF
+                | BreakClass::NL
+                | BreakClass::ZW
         )
     })
 }
+
+fn is_unresolved_quote_boundary(
+    context: &BreakContext,
+    left_index: usize,
+    previous: BreakClass,
+    next: BreakClass,
+) -> bool {
+    let left = context.infos[left_index];
+    let right = context.infos[left_index + 1];
+    if next == BreakClass::QU
+        && !is_pi(right.code_point)
+        && previous != BreakClass::SP
+        && previous != BreakClass::ZW
+    {
+        return true;
+    }
+    if previous == BreakClass::QU && !is_pf(left.code_point) {
+        return true;
+    }
+    if next == BreakClass::QU
+        && !is_pi(right.code_point)
+        && !is_pf(right.code_point)
+        && (!is_east_asian(left.code_point)
+            || context.infos.get(left_index + 2).is_none_or(|info| !is_east_asian(info.code_point)))
+    {
+        return true;
+    }
+    previous == BreakClass::QU
+        && (left_index == 0 || !is_east_asian(context.infos[left_index - 1].code_point))
+}
+
+fn is_emoji_modifier_boundary(
+    _left: &UnicodeCluster,
+    _right: &UnicodeCluster,
+    previous: BreakClass,
+    next: BreakClass,
+) -> bool {
+    previous == BreakClass::EB && next == BreakClass::EM
+}
+
+fn first_code_point(cluster: Option<&UnicodeCluster>) -> u32 {
+    let Some(cluster) = cluster else {
+        return 0xfffd;
+    };
+    if cluster.kind == UnicodeClusterKind::Control {
+        if let Some(value) = cluster.text.strip_prefix("\\x") {
+            return u32::from_str_radix(value, 16).unwrap_or(0xfffd);
+        }
+        if let Some(value) =
+            cluster.text.strip_prefix("\\u{").and_then(|value| value.strip_suffix('}'))
+        {
+            return u32::from_str_radix(value, 16).unwrap_or(0xfffd);
+        }
+    }
+    cluster.text.chars().next().map_or(0xfffd, u32::from)
+}
+
+fn is_mark_category(code_point: u32) -> bool {
+    MARK_CATEGORY_RANGES.iter().any(|&(start, end)| (start..=end).contains(&code_point))
+}
+
+fn is_east_asian(code_point: u32) -> bool {
+    EAST_ASIAN_BREAK_RANGES.iter().any(|&(start, end)| (start..=end).contains(&code_point))
+        || matches!(
+            code_point,
+            0x1100..=0x115f
+                | 0x2329..=0x232a
+                | 0x2e80..=0xa4cf
+                | 0xac00..=0xd7a3
+                | 0xf900..=0xfaff
+                | 0xfe10..=0xfe19
+                | 0xfe30..=0xfe6f
+                | 0xff00..=0xff60
+                | 0xffe0..=0xffe6
+                | 0x20000..=0x3fffd
+        )
+}
+
+fn is_pi(code_point: u32) -> bool {
+    QUOTE_PI_RANGES.iter().any(|&(start, end)| (start..=end).contains(&code_point))
+}
+
+fn is_pf(code_point: u32) -> bool {
+    QUOTE_PF_RANGES.iter().any(|&(start, end)| (start..=end).contains(&code_point))
+}
+
+const MARK_CATEGORY_RANGES: &[(u32, u32)] = &[
+    (3633, 3633),
+    (3636, 3642),
+    (3655, 3662),
+    (3761, 3761),
+    (3764, 3772),
+    (3784, 3790),
+    (4139, 4158),
+    (4182, 4185),
+    (4190, 4192),
+    (4194, 4196),
+    (4199, 4205),
+    (4209, 4212),
+    (4226, 4237),
+    (4239, 4239),
+    (4250, 4253),
+    (6068, 6099),
+    (6109, 6109),
+    (6741, 6750),
+    (6752, 6780),
+    (43493, 43493),
+    (43643, 43645),
+    (43696, 43696),
+    (43698, 43700),
+    (43703, 43704),
+    (43710, 43711),
+    (43713, 43713),
+    (71453, 71467),
+];
+
+const EAST_ASIAN_BREAK_RANGES: &[(u32, u32)] = &[
+    (9001, 9001),
+    (12296, 12296),
+    (12298, 12298),
+    (12300, 12300),
+    (12302, 12302),
+    (12304, 12304),
+    (12308, 12308),
+    (12310, 12310),
+    (12312, 12312),
+    (12314, 12314),
+    (12317, 12317),
+    (65047, 65047),
+    (65077, 65077),
+    (65079, 65079),
+    (65081, 65081),
+    (65083, 65083),
+    (65085, 65085),
+    (65087, 65087),
+    (65089, 65089),
+    (65091, 65091),
+    (65095, 65095),
+    (65113, 65113),
+    (65115, 65115),
+    (65117, 65117),
+    (65288, 65288),
+    (65339, 65339),
+    (65371, 65371),
+    (65375, 65375),
+    (65378, 65378),
+];
+
+const QUOTE_PI_RANGES: &[(u32, u32)] = &[
+    (171, 171),
+    (8216, 8216),
+    (8219, 8220),
+    (8223, 8223),
+    (8249, 8249),
+    (11778, 11778),
+    (11780, 11780),
+    (11785, 11785),
+    (11788, 11788),
+    (11804, 11804),
+    (11808, 11808),
+];
+
+const QUOTE_PF_RANGES: &[(u32, u32)] = &[
+    (187, 187),
+    (8217, 8217),
+    (8221, 8221),
+    (8250, 8250),
+    (11779, 11779),
+    (11781, 11781),
+    (11786, 11786),
+    (11789, 11789),
+    (11805, 11805),
+    (11809, 11809),
+];
 
 fn line_break_class_for_code_point(code_point: u32) -> BreakClass {
     let mut low = 0;
