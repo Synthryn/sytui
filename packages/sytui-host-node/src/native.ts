@@ -199,6 +199,118 @@ function assertNativeSessionValue(
   }
 }
 
+function nativeCount(value: unknown, operation: string, artifactPath: string): number {
+  if (!isSafeCount(value)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `the artifact returned an invalid ${operation}`,
+      artifactPath,
+    );
+  }
+  return value;
+}
+
+function nativeCommitAcknowledgement(
+  value: unknown,
+  artifactPath: string,
+): NativeCommitAcknowledgement {
+  if (!isRecord(value) || typeof value.accepted !== "boolean") {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned an invalid commit acknowledgement",
+      artifactPath,
+    );
+  }
+  const { transaction, queued, woke } = value;
+  if (
+    typeof transaction !== "string" ||
+    typeof queued !== "number" ||
+    !Number.isSafeInteger(queued) ||
+    queued < 0 ||
+    typeof woke !== "boolean"
+  ) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned malformed commit acknowledgement fields",
+      artifactPath,
+    );
+  }
+  return Object.freeze({ accepted: value.accepted, transaction, queued, woke });
+}
+
+function nativeSemanticEvents(
+  value: unknown,
+  artifactPath: string,
+): readonly NativeSemanticEvent[] {
+  if (!Array.isArray(value)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned a non-array event drain result",
+      artifactPath,
+    );
+  }
+  return Object.freeze(
+    value.map((event: unknown) => {
+      const nodeCount = isRecord(event) ? (event.node_count ?? event.nodeCount) : undefined;
+      if (
+        !isRecord(event) ||
+        event.kind !== "commit" ||
+        typeof event.transaction !== "string" ||
+        typeof nodeCount !== "number" ||
+        !Number.isSafeInteger(nodeCount) ||
+        nodeCount < 0
+      ) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the artifact returned a malformed semantic event",
+          artifactPath,
+        );
+      }
+      return Object.freeze({ kind: "commit" as const, transaction: event.transaction, nodeCount });
+    }),
+  );
+}
+
+function nativeResizeAcknowledgement(
+  value: unknown,
+  artifactPath: string,
+): NativeResizeAcknowledgement {
+  if (!isRecord(value)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned an invalid resize acknowledgement",
+      artifactPath,
+    );
+  }
+  const { columns, rows, sequence, woke } = value;
+  if (
+    !isSafeCount(columns) ||
+    !isSafeCount(rows) ||
+    columns === 0 ||
+    rows === 0 ||
+    typeof sequence !== "string" ||
+    typeof woke !== "boolean"
+  ) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned malformed resize acknowledgement fields",
+      artifactPath,
+    );
+  }
+  return Object.freeze({ columns, rows, sequence, woke });
+}
+
+function nativeRevision(value: unknown, artifactPath: string): string | null {
+  if (value !== null && typeof value !== "string") {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned an invalid last frame revision",
+      artifactPath,
+    );
+  }
+  return value;
+}
+
 function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessionHandle {
   assertNativeSessionValue(value, artifactPath);
   const dispose = value.dispose;
@@ -241,76 +353,13 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
       return result;
     },
     commit(bytes: Uint8Array): NativeCommitAcknowledgement {
-      const result: unknown = commit.call(value, bytes);
-      if (!isRecord(result) || typeof result.accepted !== "boolean") {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
-          "the artifact returned an invalid commit acknowledgement",
-          artifactPath,
-        );
-      }
-      const transaction = result.transaction;
-      const queued = result.queued;
-      const woke = result.woke;
-      if (
-        typeof transaction !== "string" ||
-        typeof queued !== "number" ||
-        !Number.isSafeInteger(queued) ||
-        queued < 0 ||
-        typeof woke !== "boolean"
-      ) {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
-          "the artifact returned malformed commit acknowledgement fields",
-          artifactPath,
-        );
-      }
-      return Object.freeze({ accepted: result.accepted, transaction, queued, woke });
+      return nativeCommitAcknowledgement(commit.call(value, bytes), artifactPath);
     },
     drainEvents(maximum: number): readonly NativeSemanticEvent[] {
-      const result: unknown = drainEvents.call(value, maximum);
-      if (!Array.isArray(result)) {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
-          "the artifact returned a non-array event drain result",
-          artifactPath,
-        );
-      }
-      return Object.freeze(
-        result.map((event: unknown) => {
-          const nodeCount = isRecord(event) ? (event.node_count ?? event.nodeCount) : undefined;
-          if (
-            !isRecord(event) ||
-            event.kind !== "commit" ||
-            typeof event.transaction !== "string" ||
-            typeof nodeCount !== "number" ||
-            !Number.isSafeInteger(nodeCount) ||
-            nodeCount < 0
-          ) {
-            throw new NativeLoaderError(
-              "SYTUI_NATIVE_ARTIFACT_INVALID",
-              "the artifact returned a malformed semantic event",
-              artifactPath,
-            );
-          }
-          return Object.freeze({
-            kind: "commit" as const,
-            transaction: event.transaction,
-            nodeCount,
-          });
-        }),
-      );
+      return nativeSemanticEvents(drainEvents.call(value, maximum), artifactPath);
     },
     pendingEvents(): number {
-      const result: unknown = pendingEvents.call(value);
-      if (typeof result !== "number" || !Number.isSafeInteger(result) || result < 0) {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
-          "the artifact returned an invalid pending event count",
-          artifactPath,
-        );
-      }
-      return result;
+      return nativeCount(pendingEvents.call(value), "pending event count", artifactPath);
     },
     feedInput(bytes: Uint8Array): number {
       const result: unknown = feedInput.call(value, bytes);
@@ -328,75 +377,20 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
       return nativeBytes(result, "input event drain", artifactPath);
     },
     pendingInputEvents(): number {
-      const result: unknown = pendingInputEvents.call(value);
-      if (!isSafeCount(result)) {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
-          "the artifact returned an invalid pending input count",
-          artifactPath,
-        );
-      }
-      return result;
+      return nativeCount(pendingInputEvents.call(value), "pending input count", artifactPath);
     },
     resize(columns: number, rows: number): NativeResizeAcknowledgement {
-      const result: unknown = resize.call(value, columns, rows);
-      if (!isRecord(result)) {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
-          "the artifact returned an invalid resize acknowledgement",
-          artifactPath,
-        );
-      }
-      const admittedColumns = result.columns;
-      const admittedRows = result.rows;
-      const sequence = result.sequence;
-      const woke = result.woke;
-      if (
-        !isSafeCount(admittedColumns) ||
-        !isSafeCount(admittedRows) ||
-        admittedColumns === 0 ||
-        admittedRows === 0 ||
-        typeof sequence !== "string" ||
-        typeof woke !== "boolean"
-      ) {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
-          "the artifact returned malformed resize acknowledgement fields",
-          artifactPath,
-        );
-      }
-      return Object.freeze({
-        columns: admittedColumns,
-        rows: admittedRows,
-        sequence,
-        woke,
-      });
+      return nativeResizeAcknowledgement(resize.call(value, columns, rows), artifactPath);
     },
     drainOutput(maximum: number): Uint8Array {
       const result: unknown = drainOutput.call(value, maximum);
       return nativeBytes(result, "terminal output drain", artifactPath);
     },
     pendingOutput(): number {
-      const result: unknown = pendingOutput.call(value);
-      if (!isSafeCount(result)) {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
-          "the artifact returned an invalid pending output count",
-          artifactPath,
-        );
-      }
-      return result;
+      return nativeCount(pendingOutput.call(value), "pending output count", artifactPath);
     },
     lastFrameRevision(): string | null {
-      const result: unknown = lastFrameRevision.call(value);
-      if (result !== null && typeof result !== "string") {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
-          "the artifact returned an invalid last frame revision",
-          artifactPath,
-        );
-      }
-      return result;
+      return nativeRevision(lastFrameRevision.call(value), artifactPath);
     },
     diagnostics(): NativeSessionDiagnostics {
       if (disposed || isDisposed.call(value) === true) {
@@ -423,15 +417,7 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
       wakeHandler = handler;
     },
     wakeCount(): number {
-      const result: unknown = wakeCount.call(value);
-      if (typeof result !== "number" || !Number.isSafeInteger(result) || result < 0) {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
-          "the artifact returned an invalid wake count",
-          artifactPath,
-        );
-      }
-      return result;
+      return nativeCount(wakeCount.call(value), "wake count", artifactPath);
     },
   });
 }
