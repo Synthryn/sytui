@@ -253,9 +253,19 @@ pub struct NativeEvent {
 #[napi(object)]
 pub struct NativeInputAdmission {
     pub sequence: String,
+    /// Identifier assigned atomically to the physical feed that admitted this event.
+    pub admission_id: Option<String>,
     pub transaction: String,
     pub scene_revision: String,
     pub root_epoch: String,
+}
+
+/// Acknowledgement returned atomically with one physical input admission.
+#[derive(Debug)]
+#[napi(object)]
+pub struct NativeInputFeedAck {
+    pub count: u32,
+    pub admission_id: Option<String>,
 }
 
 #[napi(object)]
@@ -393,6 +403,23 @@ impl NativeSession {
         self.feed_input_handle(bytes.as_ref()).map_err(Into::into)
     }
 
+    /// Admits bounded terminal input and returns its native admission id with
+    /// the event count, so a wake cannot race publication of commit evidence.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when input exceeds the native bound or the
+    /// session is closed.
+    #[napi]
+    pub fn feed_input_with_admission(&self, bytes: Buffer) -> napi::Result<NativeInputFeedAck> {
+        self.feed_input_with_admission_handle(bytes.as_ref())
+            .map(|acknowledgement| NativeInputFeedAck {
+                count: acknowledgement.count,
+                admission_id: acknowledgement.admission_id,
+            })
+            .map_err(Into::into)
+    }
+
     /// Drains protocol-encoded terminal events in sequence order.
     ///
     /// # Errors
@@ -423,6 +450,7 @@ impl NativeSession {
                     .into_iter()
                     .map(|admission| NativeInputAdmission {
                         sequence: admission.sequence,
+                        admission_id: admission.admission_id,
                         transaction: admission.transaction,
                         scene_revision: admission.scene_revision,
                         root_epoch: admission.root_epoch,
@@ -1065,9 +1093,13 @@ mod tests {
             )
             .expect("contextual root accepted");
         session.drain_events_handle(1).expect("root applied");
-        session.feed_input_handle(b"\x1b[A").expect("key input");
+        let key_admission = session.feed_input_with_admission_handle(b"\x1b[A").expect("key input");
+        assert_eq!(key_admission.count, 1);
+        assert_eq!(key_admission.admission_id.as_deref(), Some("1"));
         session.resize_handle(100, 30).expect("resize input");
-        session.feed_input_handle(b"x").expect("text input");
+        let text_admission = session.feed_input_with_admission_handle(b"x").expect("text input");
+        assert_eq!(text_admission.count, 1);
+        assert_eq!(text_admission.admission_id.as_deref(), Some("3"));
 
         let first =
             session.drain_input_events_with_provenance_handle(2).expect("first bounded drain");
@@ -1081,6 +1113,14 @@ mod tests {
                 .iter()
                 .map(|event| event.sequence().get().to_string())
                 .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            first
+                .admissions
+                .iter()
+                .map(|admission| admission.admission_id.as_deref())
+                .collect::<Vec<_>>(),
+            [Some("1"), Some("2")]
         );
         assert!(first.admissions.iter().all(|admission| {
             admission.transaction == "1"
@@ -1097,6 +1137,7 @@ mod tests {
             second.admissions[0].sequence,
             second_batch.events()[0].sequence().get().to_string()
         );
+        assert_eq!(second.admissions[0].admission_id.as_deref(), Some("3"));
         assert_eq!(session.pending_input_events_handle().expect("empty input"), 0);
     }
 

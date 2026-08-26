@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseNativeGeometry, type NativeInteractionGeometry } from "./native-geometry.ts";
+import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
 
 export type {
   NativeGeometryPlacement,
@@ -67,9 +68,17 @@ export interface NativeAppliedCommit {
 /** Admission provenance for one native semantic input event. */
 export interface NativeInputAdmission {
   readonly sequence: string;
+  /** Native-issued identifier for the physical feed that produced this event. */
+  readonly admissionId?: string;
   readonly transaction: string;
   readonly sceneRevision: string;
   readonly rootEpoch: string;
+}
+
+/** Native acknowledgement for one physical input feed. */
+export interface NativeInputFeedAcknowledgement {
+  readonly count: number;
+  readonly admissionId: string | null;
 }
 
 export interface NativeInputDrain {
@@ -112,6 +121,7 @@ export interface NativeSessionHandle {
   drainEvents(maximum: number): readonly NativeSemanticEvent[];
   pendingEvents(): number;
   feedInput(bytes: Uint8Array): number;
+  readonly feedInputWithAdmission?: (bytes: Uint8Array) => NativeInputFeedAcknowledgement;
   drainInputEvents(maximum: number): Uint8Array;
   readonly drainInputEventsWithProvenance?: (maximum: number) => NativeInputDrain;
   pendingInputEvents(): number;
@@ -164,6 +174,10 @@ export class NativeLoaderError extends Error {
   }
 }
 
+function invalidNativeArtifact(message: string, artifactPath: string): NativeLoaderError {
+  return new NativeLoaderError("SYTUI_NATIVE_ARTIFACT_INVALID", message, artifactPath);
+}
+
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object";
 }
@@ -205,6 +219,8 @@ interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly drainEvents: (...args: readonly unknown[]) => unknown;
   readonly pendingEvents: (...args: readonly unknown[]) => unknown;
   readonly feedInput: (...args: readonly unknown[]) => unknown;
+  readonly feed_input_with_admission?: (...args: readonly unknown[]) => unknown;
+  readonly feedInputWithAdmission?: (...args: readonly unknown[]) => unknown;
   readonly drainInputEvents: (...args: readonly unknown[]) => unknown;
   readonly drain_input_events_with_provenance?: (...args: readonly unknown[]) => unknown;
   readonly drainInputEventsWithProvenance?: (...args: readonly unknown[]) => unknown;
@@ -352,49 +368,6 @@ function nativeAppliedCommit(value: unknown, artifactPath: string): NativeApplie
   });
 }
 
-function nativeInputAdmission(value: unknown, artifactPath: string): NativeInputAdmission {
-  if (!isRecord(value)) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "the artifact returned an invalid input admission witness",
-      artifactPath,
-    );
-  }
-  const sequence = value.sequence;
-  const transaction = value.transaction;
-  const sceneRevision = value.scene_revision ?? value.sceneRevision;
-  const rootEpoch = value.root_epoch ?? value.rootEpoch;
-  if (
-    typeof sequence !== "string" ||
-    typeof transaction !== "string" ||
-    typeof sceneRevision !== "string" ||
-    typeof rootEpoch !== "string"
-  ) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "the artifact returned malformed input admission witness fields",
-      artifactPath,
-    );
-  }
-  return Object.freeze({ sequence, transaction, sceneRevision, rootEpoch });
-}
-
-function nativeInputDrain(value: unknown, artifactPath: string): NativeInputDrain {
-  if (!isRecord(value) || !Array.isArray(value.admissions)) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "the artifact returned an invalid input drain result",
-      artifactPath,
-    );
-  }
-  return Object.freeze({
-    bytes: nativeBytes(value.bytes, "input event drain", artifactPath),
-    admissions: Object.freeze(
-      value.admissions.map((admission: unknown) => nativeInputAdmission(admission, artifactPath)),
-    ),
-  });
-}
-
 function nativeSemanticEvents(
   value: unknown,
   artifactPath: string,
@@ -476,7 +449,10 @@ function nativeRevision(value: unknown, artifactPath: string): string | null {
 
 type NativeOptionalSessionMethods = Pick<
   NativeSessionHandle,
-  "commitWithContext" | "drainInputEventsWithProvenance" | "lastAppliedCommit"
+  | "commitWithContext"
+  | "drainInputEventsWithProvenance"
+  | "feedInputWithAdmission"
+  | "lastAppliedCommit"
 >;
 
 function nativeOptionalSessionMethods(
@@ -486,6 +462,7 @@ function nativeOptionalSessionMethods(
   const commitWithContext = value.commit_with_context ?? value.commitWithContext;
   const drainInputEventsWithProvenance =
     value.drain_input_events_with_provenance ?? value.drainInputEventsWithProvenance;
+  const feedInputWithAdmission = value.feed_input_with_admission ?? value.feedInputWithAdmission;
   const lastAppliedCommit = value.last_applied_commit ?? value.lastAppliedCommit;
   return {
     ...(isFunction(commitWithContext)
@@ -513,6 +490,18 @@ function nativeOptionalSessionMethods(
             return nativeInputDrain(
               drainInputEventsWithProvenance.call(value, maximum),
               artifactPath,
+              invalidNativeArtifact,
+            );
+          },
+        }
+      : {}),
+    ...(isFunction(feedInputWithAdmission)
+      ? {
+          feedInputWithAdmission(bytes: Uint8Array): NativeInputFeedAcknowledgement {
+            return nativeInputFeedAcknowledgement(
+              feedInputWithAdmission.call(value, bytes),
+              artifactPath,
+              invalidNativeArtifact,
             );
           },
         }
@@ -665,6 +654,11 @@ function asNativeBinding(value: unknown, artifactPath: string): NativeBinding {
         if (this.#handle.drainInputEventsWithProvenance !== undefined) {
           Object.defineProperty(this, "drainInputEventsWithProvenance", {
             value: (maximum: number) => this.#handle.drainInputEventsWithProvenance?.(maximum),
+          });
+        }
+        if (this.#handle.feedInputWithAdmission !== undefined) {
+          Object.defineProperty(this, "feedInputWithAdmission", {
+            value: (bytes: Uint8Array) => this.#handle.feedInputWithAdmission?.(bytes),
           });
         }
         if (this.#handle.lastAppliedCommit !== undefined) {

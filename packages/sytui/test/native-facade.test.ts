@@ -6,6 +6,11 @@ import {
   type NodeTerminalNativeInputIngress,
   type InputInteractionArtifactSnapshot,
   type NativeSessionHandle,
+  createNativeInteractionRouteBridge,
+  type NativeCommitEvidence,
+  type NativeInteractionEvidence,
+  type NodeTerminalNativeInputResult,
+  type SemanticEvent,
 } from "@sytui/host-node";
 import {
   CommandRegistry,
@@ -19,6 +24,11 @@ import {
   createNativeFacadeBridge,
   trackNativeRoot,
 } from "../src/native-facade.ts";
+import {
+  feedNativeInput,
+  routeNativeInput,
+  type PendingNativeInput,
+} from "../src/native-facade-input.ts";
 import type {
   SytuiApp,
   SytuiAppSnapshot,
@@ -54,6 +64,7 @@ class FakeNativeSession implements NativeSessionHandle {
   readonly output: Uint8Array[] = [];
   throwOnCommit = false;
   disposeError: Error | null = null;
+  feedAdmission: { readonly count: number; readonly admissionId: string | null } | null = null;
   #events: Array<{
     readonly kind: "commit";
     readonly transaction: string;
@@ -99,6 +110,11 @@ class FakeNativeSession implements NativeSessionHandle {
   feedInput(bytes: Uint8Array): number {
     this.fedInput.push(new Uint8Array(bytes));
     return 0;
+  }
+
+  feedInputWithAdmission(bytes: Uint8Array) {
+    this.fedInput.push(new Uint8Array(bytes));
+    return this.feedAdmission ?? { count: 0, admissionId: null };
   }
 
   drainInputEvents(maximum: number): Uint8Array {
@@ -197,6 +213,36 @@ function nativeInteractionArtifacts(): InputInteractionArtifactSnapshot {
     sceneRevision: "1",
     sessionGeneration: "1",
     targets: [target],
+  };
+}
+
+function nativeInputEvidence(): NativeInteractionEvidence {
+  return {
+    sessionGeneration: "1",
+    sceneRevision: "1",
+    commit: {
+      acknowledged: true,
+      transaction: "1",
+      sessionGeneration: "1",
+      sceneRevision: "1",
+      rootEpoch: "1",
+      viewport: { columns: 80, rows: 24 },
+    },
+    targets: [{ session: 1n, node: 1n, generation: 1n }],
+  };
+}
+
+function nativeInputKey(sequence: bigint): Extract<SemanticEvent, { readonly kind: "key" }> {
+  return {
+    kind: "key",
+    sequence,
+    target: null,
+    token: null,
+    key: "Enter",
+    text: null,
+    modifiers: [],
+    modifierBits: 0,
+    phase: "press",
   };
 }
 
@@ -575,6 +621,135 @@ describe("native public facade bridge", () => {
     expect(commandsSeen).toEqual(["activate"]);
     await bridge.dispose();
     expect(session.isDisposed()).toBe(true);
+  });
+
+  it("settles a physical feed only on its native admission id", async () => {
+    const interaction = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+    });
+    expect(interaction.replaceArtifacts(nativeInteractionArtifacts())).toEqual({
+      ok: true,
+      value: true,
+    });
+    const routeBridge = createNativeInteractionRouteBridge({
+      interaction,
+      sessionGeneration: "1",
+      routeGeneration: "native-1",
+    });
+    expect(routeBridge.publish(nativeInputEvidence())).toEqual({ ok: true, value: true });
+    const session = new FakeNativeSession();
+    session.feedAdmission = { count: 1, admissionId: "2" };
+    let pending: PendingNativeInput | null = null;
+    const setPending = (next: PendingNativeInput | null): void => {
+      pending = next;
+    };
+    const commit: NativeCommitEvidence = {
+      acknowledged: true,
+      transaction: "1",
+      sessionGeneration: "1",
+      sceneRevision: "1",
+      rootEpoch: "1",
+      viewport: { columns: 80, rows: 24 },
+    };
+    const result = feedNativeInput(
+      {
+        session,
+        routeBridge,
+        pending: null,
+        lastNativeCommit: commit,
+        inputAdmissions: [],
+        maxAdmissions: 8,
+        setPending,
+        rejectPending: (error: unknown): void => {
+          throw error;
+        },
+      },
+      Uint8Array.of(0x1b, 0x5b, 0x41),
+    );
+    expect(result).toBeInstanceOf(Promise);
+    const pendingResult = result as Promise<NodeTerminalNativeInputResult>;
+    const routeState = {
+      routeBridge,
+      get pending() {
+        return pending;
+      },
+      inputAdmissions: [],
+      consumeInterrupts: false,
+      suppressNativeResize: undefined,
+      setPending,
+    };
+    const revision = { major: 0, minor: 1 } as const;
+    await routeNativeInput(routeState, { revision, events: [nativeInputKey(1n)] }, [
+      {
+        sequence: "1",
+        admissionId: "1",
+        transaction: "1",
+        sceneRevision: "1",
+        rootEpoch: "1",
+      },
+    ]);
+    expect(pending?.settled).toBe(false);
+    await routeNativeInput(routeState, { revision, events: [nativeInputKey(2n)] }, [
+      {
+        sequence: "2",
+        admissionId: "2",
+        transaction: "1",
+        sceneRevision: "1",
+        rootEpoch: "1",
+      },
+    ]);
+    await expect(pendingResult).resolves.toMatchObject({ events: [{ type: "key" }] });
+    expect(pending).toBe(null);
+  });
+
+  it("consumes a native resize echo without dispatching a second public resize", async () => {
+    const resizes: Array<readonly [number, number]> = [];
+    const interaction = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onResize: (event) => {
+        resizes.push([event.columns, event.rows]);
+      },
+    });
+    expect(interaction.replaceArtifacts(nativeInteractionArtifacts())).toEqual({
+      ok: true,
+      value: true,
+    });
+    const routeBridge = createNativeInteractionRouteBridge({
+      interaction,
+      sessionGeneration: "1",
+      routeGeneration: "native-1",
+    });
+    expect(routeBridge.publish(nativeInputEvidence())).toEqual({ ok: true, value: true });
+    await routeNativeInput(
+      {
+        routeBridge,
+        pending: null,
+        inputAdmissions: [],
+        consumeInterrupts: false,
+        suppressNativeResize: undefined,
+        setPending: () => undefined,
+      },
+      {
+        revision: { major: 0, minor: 1 },
+        events: [{ kind: "resize", sequence: 1n, columns: 100, rows: 30 }],
+      },
+      [
+        {
+          sequence: "1",
+          admissionId: "1",
+          transaction: "1",
+          sceneRevision: "1",
+          rootEpoch: "1",
+        },
+      ],
+    );
+    expect(resizes).toEqual([]);
   });
 
   it("attaches production host reads to native input admission", async () => {

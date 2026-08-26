@@ -183,6 +183,7 @@ struct PendingCommit {
 #[derive(Debug, Clone)]
 struct PendingInput {
     event: ProtocolSemanticEvent,
+    admission_id: u64,
     transaction: u64,
     context: CommitContext,
 }
@@ -200,6 +201,12 @@ pub(super) struct InputDrain {
     pub(super) admissions: Vec<NativeInputAdmission>,
 }
 
+#[derive(Debug)]
+pub(super) struct InputFeedAck {
+    pub(super) count: u32,
+    pub(super) admission_id: Option<String>,
+}
+
 pub(super) struct SessionState {
     disposed: bool,
     pub(super) engine: Engine,
@@ -211,6 +218,7 @@ pub(super) struct SessionState {
     input_parser: InputParser,
     frame_columns: u16,
     frame_rows: u16,
+    next_input_admission: u64,
     last_frame_revision: Option<u64>,
     last_applied_commit: Option<AppliedCommit>,
 }
@@ -238,6 +246,7 @@ impl SessionState {
             input_parser: InputParser::new(),
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
+            next_input_admission: 1,
             last_frame_revision: None,
             last_applied_commit: None,
         }
@@ -261,6 +270,7 @@ impl SessionState {
         self.terminal = None;
         self.last_frame_revision = None;
         self.last_applied_commit = None;
+        self.next_input_admission = 1;
         self.engine = Engine::new();
         Ok(())
     }
@@ -595,8 +605,17 @@ impl NativeSession {
     /// events. Parsing is performed against cloned parser/assembler state so a
     /// rejected queue admission does not consume an event sequence.
     pub(super) fn feed_input_handle(&self, bytes: &[u8]) -> BindingResult<u32> {
+        self.feed_input_with_admission_handle(bytes).map(|acknowledgement| acknowledgement.count)
+    }
+
+    /// Admits terminal bytes and returns the native id assigned to the
+    /// resulting event group in the same critical section as its count.
+    pub(super) fn feed_input_with_admission_handle(
+        &self,
+        bytes: &[u8],
+    ) -> BindingResult<InputFeedAck> {
         if bytes.is_empty() {
-            return Ok(0);
+            return Ok(InputFeedAck { count: 0, admission_id: None });
         }
         if bytes.len() > MAX_INPUT_BUFFER_BYTES {
             return Err(BindingError::invalid_input(
@@ -607,7 +626,7 @@ impl NativeSession {
             .wake_dispatch
             .lock()
             .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
-        let (event_count, should_wake) = {
+        let (event_count, should_wake, admission_id) = {
             let mut state = self
                 .state
                 .lock()
@@ -627,6 +646,15 @@ impl NativeSession {
             if state.pending_work_len().saturating_add(events.len()) > state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
+            let admission_id = if events.is_empty() {
+                None
+            } else {
+                let admission_id = state.next_input_admission;
+                state.next_input_admission = admission_id.checked_add(1).ok_or_else(|| {
+                    BindingError::internal("native input admission sequence exhausted")
+                })?;
+                Some(admission_id)
+            };
             let was_empty = !state.has_pending_work();
             state.input_parser = parser;
             state.assembler = Some(assembler);
@@ -638,19 +666,27 @@ impl NativeSession {
                     placements: Vec::new(),
                 },
             });
-            state.pending_input.extend(events.into_iter().map(|event| PendingInput {
-                event,
-                transaction: applied.transaction,
-                context: applied.context.clone(),
-            }));
-            (event_count, was_empty)
+            if let Some(admission_id) = admission_id {
+                state.pending_input.extend(events.into_iter().map(|event| PendingInput {
+                    event,
+                    admission_id,
+                    transaction: applied.transaction,
+                    context: applied.context.clone(),
+                }));
+            }
+            (event_count, was_empty, admission_id)
         };
         if should_wake {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
             self.dispatch_wake_locked()?;
         }
-        u32::try_from(event_count)
-            .map_err(|_| BindingError::internal("native input queue length exceeds Node-API range"))
+        let count = u32::try_from(event_count).map_err(|_| {
+            BindingError::internal("native input queue length exceeds Node-API range")
+        })?;
+        Ok(InputFeedAck {
+            count,
+            admission_id: admission_id.map(|admission_id| admission_id.to_string()),
+        })
     }
 
     pub(super) fn resize_handle(&self, columns: u32, rows: u32) -> BindingResult<NativeResizeAck> {
@@ -698,8 +734,13 @@ impl NativeSession {
                     placements: Vec::new(),
                 },
             });
+            let admission_id = state.next_input_admission;
+            state.next_input_admission = admission_id.checked_add(1).ok_or_else(|| {
+                BindingError::internal("native input admission sequence exhausted")
+            })?;
             state.pending_input.push_back(PendingInput {
                 event,
+                admission_id,
                 transaction: applied.transaction,
                 context: applied.context,
             });
@@ -750,6 +791,7 @@ impl NativeSession {
             .iter()
             .map(|pending| NativeInputAdmission {
                 sequence: pending.event.sequence().get().to_string(),
+                admission_id: Some(pending.admission_id.to_string()),
                 transaction: pending.transaction.to_string(),
                 scene_revision: pending.context.scene_revision.to_string(),
                 root_epoch: pending.context.root_epoch.to_string(),

@@ -18,13 +18,37 @@ export interface NativeInputAdmissionContext {
 }
 
 export interface PendingNativeInput {
-  expected: number;
+  /** Native admission count is learned after the session queues the bytes. */
+  expected: number | null;
+  /** Native admission identifier is returned atomically with the count. */
+  admissionId: string | null;
   readonly admissionContext: NativeInputAdmissionContext | null;
   readonly events: InputParserEvent[];
   readonly receipts: InputInteractionReceipt[];
   readonly resolve: (result: NodeTerminalNativeInputResult) => void;
   readonly reject: (error: unknown) => void;
+  /** Prevents a late drain from settling a physical read twice. */
+  settled: boolean;
+  /** Number of events from the current native admission id. */
+  matched: number;
   received: number;
+  readonly queued: PendingNativeInputEntry[];
+}
+
+interface PendingNativeInputEntry {
+  readonly sourceIndex: number;
+  readonly event: InputParserEvent | null;
+  readonly admissionId: string | null;
+  readonly contextMatch: boolean;
+  receipt: InputInteractionReceipt | null;
+}
+
+interface NativeInputRouteWork {
+  readonly routableBatch: SemanticEventBatch;
+  readonly routableAdmissions: readonly NativeInputAdmission[];
+  readonly routableIndexes: readonly number[];
+  readonly routableBelongsToRead: readonly boolean[];
+  readonly pendingEntries: readonly PendingNativeInputEntry[];
 }
 
 type NativeRouteResults = Awaited<ReturnType<NativeInteractionRouteBridge["dispatchBatchAsync"]>>;
@@ -56,82 +80,137 @@ export async function routeNativeInput(
 ): Promise<void> {
   const routeBridge = state.routeBridge;
   if (routeBridge === null) throw new Error("native input arrived without an interaction host");
-  const pending = state.pending;
+  const pendingAtStart = state.pending;
   try {
-    const resolvedAdmissions =
-      admissions === undefined ? state.inputAdmissions.splice(0, batch.events.length) : admissions;
-    if (resolvedAdmissions.length !== 0 && resolvedAdmissions.length !== batch.events.length) {
-      throw new Error("native input arrived without a complete admission watermark");
-    }
-    const routedEvents: InputParserEvent[] = [];
-    const routedReceipts: InputInteractionReceipt[] = [];
-    const routableEvents: SemanticEvent[] = [];
-    const routableAdmissions: NativeInputAdmission[] = [];
-    const routableBelongsToRead: boolean[] = [];
-    let eventsForRead = 0;
-    for (const [index, event] of batch.events.entries()) {
-      const admission = resolvedAdmissions[index];
-      const belongsToRead = nativeInputBelongsToRead(pending?.admissionContext ?? null, admission);
-      const input = nativeReadEvent(event, routeBridge.routeGeneration);
-      if (belongsToRead) {
-        eventsForRead += 1;
-        if (input !== null) routedEvents.push(input);
-      }
-      if (state.consumeInterrupts && isNativeInterrupt(event)) {
-        const result = routeBridge.dispatchConsumed(event, admission);
-        if (!result.ok && result.error.code !== "interaction-target-invalid") {
-          throw new Error(result.error.remedy);
-        }
-        continue;
-      }
-      routableEvents.push(event);
-      if (admission !== undefined) routableAdmissions.push(admission);
-      routableBelongsToRead.push(belongsToRead);
-    }
-    const routableBatch: SemanticEventBatch = Object.freeze({
-      revision: batch.revision,
-      events: Object.freeze(routableEvents),
-    });
+    const resolvedAdmissions = resolveNativeInputAdmissions(
+      state,
+      batch,
+      pendingAtStart,
+      admissions,
+    );
+    const work = collectNativeInputRouteWork(
+      state,
+      routeBridge,
+      batch,
+      pendingAtStart,
+      resolvedAdmissions,
+    );
     let results: NativeRouteResults = Object.freeze([]);
     const route = async (): Promise<void> => {
-      results = await routeBridge.dispatchBatchAsync(routableBatch, routableAdmissions);
+      const routeAdmissions =
+        work.routableAdmissions.length === work.routableBatch.events.length
+          ? work.routableAdmissions
+          : [];
+      results = await routeBridge.dispatchBatchAsync(work.routableBatch, routeAdmissions);
     };
     if (state.suppressNativeResize === undefined) await route();
     else await state.suppressNativeResize(route);
-    for (const [index, result] of results.entries()) {
-      const event = routableEvents[index];
-      if (event === undefined) throw new Error("native input route result has no source event");
-      if (!result.ok) {
-        if (result.error.code !== "interaction-target-invalid") {
-          throw new Error(result.error.remedy);
-        }
-      } else if (result.value !== null && routableBelongsToRead[index]) {
-        routedReceipts.push(result.value);
-      }
-    }
-    if (pending !== null) {
-      pending.received += eventsForRead;
-      pending.events.push(...routedEvents);
-      pending.receipts.push(...routedReceipts);
-      if (pending.received >= pending.expected) {
-        if (pending.received !== pending.expected) {
-          throw new Error("native input route produced more events than its physical read");
-        }
-        state.setPending(null);
-        pending.resolve(
-          Object.freeze({
-            events: Object.freeze([...pending.events]),
-            receipts: Object.freeze([...pending.receipts]),
-          }),
-        );
-      }
+    recordNativeRouteReceipts(work, results);
+    if (pendingAtStart !== null && !pendingAtStart.settled) {
+      pendingAtStart.queued.push(...work.pendingEntries.map((entry) => Object.freeze(entry)));
+      settleNativeInput(state, pendingAtStart);
     }
   } catch (error: unknown) {
-    if (pending === state.pending) {
+    if (pendingAtStart !== null && pendingAtStart === state.pending && !pendingAtStart.settled) {
+      pendingAtStart.settled = true;
       state.setPending(null);
-      pending?.reject(error);
+      pendingAtStart.reject(error);
     }
     throw error;
+  }
+}
+
+function collectNativeInputRouteWork(
+  state: NativeInputRouteState,
+  routeBridge: NativeInteractionRouteBridge,
+  batch: SemanticEventBatch,
+  pending: PendingNativeInput | null,
+  admissions: readonly (NativeInputAdmission | undefined)[],
+): NativeInputRouteWork {
+  const routableEvents: SemanticEvent[] = [];
+  const routableAdmissions: NativeInputAdmission[] = [];
+  const routableIndexes: number[] = [];
+  const routableBelongsToRead: boolean[] = [];
+  const pendingEntries: PendingNativeInputEntry[] = [];
+  for (const [index, event] of batch.events.entries()) {
+    const admission = admissions[index];
+    const belongsToRead = nativeInputBelongsToRead(
+      pending?.admissionContext ?? null,
+      admission,
+      pending?.admissionId ?? null,
+    );
+    const admissionId = nativeInputAdmissionId(admission);
+    const input = nativeReadEvent(event, routeBridge.routeGeneration);
+    if (pending !== null && !pending.settled) {
+      // Count stale admissions too. They are still the native event count
+      // returned for this physical read and must not strand the reader.
+      pendingEntries.push({
+        sourceIndex: index,
+        event: input,
+        admissionId,
+        contextMatch: belongsToRead,
+        receipt: null,
+      });
+    }
+    if (shouldConsumeNativeEvent(state.consumeInterrupts, event, pending, belongsToRead)) {
+      consumeNativeEvent(routeBridge, event, admission);
+      continue;
+    }
+    routableEvents.push(event);
+    routableIndexes.push(index);
+    routableBelongsToRead.push(belongsToRead);
+    if (admission !== undefined) routableAdmissions.push(admission);
+  }
+  return {
+    routableBatch: Object.freeze({
+      revision: batch.revision,
+      events: Object.freeze(routableEvents),
+    }),
+    routableAdmissions: Object.freeze(routableAdmissions),
+    routableIndexes: Object.freeze(routableIndexes),
+    routableBelongsToRead: Object.freeze(routableBelongsToRead),
+    pendingEntries,
+  };
+}
+
+function shouldConsumeNativeEvent(
+  consumeInterrupts: boolean,
+  event: SemanticEvent,
+  pending: PendingNativeInput | null,
+  belongsToRead: boolean,
+): boolean {
+  if (consumeInterrupts && isNativeInterrupt(event)) return true;
+  return event.kind === "resize" && (pending === null || !belongsToRead);
+}
+
+function consumeNativeEvent(
+  routeBridge: NativeInteractionRouteBridge,
+  event: SemanticEvent,
+  admission: NativeInputAdmission | undefined,
+): void {
+  const result = routeBridge.dispatchConsumed(event, admission);
+  if (!result.ok && result.error.code !== "interaction-target-invalid") {
+    throw new Error(result.error.remedy);
+  }
+}
+
+function recordNativeRouteReceipts(work: NativeInputRouteWork, results: NativeRouteResults): void {
+  if (results.length !== work.routableBatch.events.length) {
+    throw new Error("native input route returned an incomplete result set");
+  }
+  for (const [index, result] of results.entries()) {
+    const event = work.routableBatch.events[index];
+    if (event === undefined) throw new Error("native input route result has no source event");
+    const sourceIndex = work.routableIndexes[index];
+    if (sourceIndex === undefined) throw new Error("native input route result has no source index");
+    if (!result.ok) {
+      if (result.error.code !== "interaction-target-invalid") {
+        throw new Error(result.error.remedy);
+      }
+    } else if (result.value !== null && work.routableBelongsToRead[index]) {
+      const entry = work.pendingEntries.find((candidate) => candidate.sourceIndex === sourceIndex);
+      if (entry !== undefined) entry.receipt = result.value;
+    }
   }
 }
 
@@ -146,66 +225,148 @@ export function feedNativeInput(
     if (state.session.feedInput(new Uint8Array(bytes)) === 0) return;
     return;
   }
+  const nativeCommit = state.session.lastAppliedCommit?.() ?? state.lastNativeCommit;
   const admissionContext =
-    state.lastNativeCommit === null
+    nativeCommit === null
       ? null
       : Object.freeze({
-          transaction: state.lastNativeCommit.transaction,
-          sceneRevision: String(state.lastNativeCommit.sceneRevision),
-          rootEpoch: String(state.lastNativeCommit.rootEpoch),
+          transaction: nativeCommit.transaction,
+          sceneRevision: String(nativeCommit.sceneRevision),
+          rootEpoch: String(nativeCommit.rootEpoch),
         });
   let pending: PendingNativeInput | undefined;
   const result = new Promise<NodeTerminalNativeInputResult>((resolve, reject) => {
     pending = {
-      expected: 0,
+      expected: null,
+      admissionId: null,
       admissionContext,
       events: [],
       receipts: [],
+      settled: false,
+      matched: 0,
       received: 0,
       resolve,
       reject,
+      queued: [],
     };
     state.setPending(pending);
   });
   void result.catch(() => undefined);
   let eventCount: number;
+  let admissionId: string | null = null;
   try {
-    eventCount = state.session.feedInput(new Uint8Array(bytes));
+    if (state.session.feedInputWithAdmission === undefined) {
+      eventCount = state.session.feedInput(new Uint8Array(bytes));
+    } else {
+      const acknowledgement = state.session.feedInputWithAdmission(new Uint8Array(bytes));
+      eventCount = acknowledgement.count;
+      admissionId = acknowledgement.admissionId;
+    }
   } catch (error: unknown) {
+    if (pending !== undefined) pending.settled = true;
     state.rejectPending(error);
     throw error;
   }
+  const activePending = pending;
   if (eventCount === 0) {
+    if (activePending !== undefined) activePending.settled = true;
     state.setPending(null);
     return;
   }
-  const activePending = pending;
   if (activePending === undefined) {
     const error = new Error("native input admission was not initialized");
     state.rejectPending(error);
     throw error;
   }
+  activePending.admissionId = admissionId;
   activePending.expected = eventCount;
   if (state.session.drainInputEventsWithProvenance === undefined) {
-    const commit = state.lastNativeCommit;
-    if (commit === null) {
+    if (activePending.admissionContext === null && admissionId === null) {
       const error = new Error("native input arrived before a native commit witness");
+      activePending.settled = true;
       state.rejectPending(error);
       throw error;
     }
-    if (state.inputAdmissions.length + eventCount > state.maxAdmissions) {
-      const error = new Error("native input admission watermark queue is full");
-      state.rejectPending(error);
-      throw error;
-    }
-    const admission: NativeInputAdmission = Object.freeze({
-      transaction: commit.transaction,
-      sceneRevision: String(commit.sceneRevision),
-      rootEpoch: String(commit.rootEpoch),
-    });
-    for (let index = 0; index < eventCount; index += 1) state.inputAdmissions.push(admission);
   }
+  settleNativeInput(state, activePending);
   return result;
+}
+
+function resolveNativeInputAdmissions(
+  state: NativeInputRouteState,
+  batch: SemanticEventBatch,
+  pending: PendingNativeInput | null,
+  admissions: readonly NativeInputAdmission[] | undefined,
+): readonly (NativeInputAdmission | undefined)[] {
+  if (admissions !== undefined) {
+    if (admissions.length !== 0 && admissions.length !== batch.events.length) {
+      throw new Error("native input arrived without a complete admission watermark");
+    }
+    return admissions;
+  }
+  const queued = state.inputAdmissions.splice(
+    0,
+    Math.min(state.inputAdmissions.length, batch.events.length),
+  );
+  if (queued.length === batch.events.length) return queued;
+  return Object.freeze(
+    batch.events.map((event, index) => {
+      const admission = queued[index];
+      if (admission !== undefined) return admission;
+      const context = pending?.admissionContext;
+      if (context === null || context === undefined) return undefined;
+      return Object.freeze({ sequence: event.sequence.toString(10), ...context });
+    }),
+  );
+}
+
+function settleNativeInput(
+  state: Pick<NativeInputRouteState, "setPending">,
+  pending: PendingNativeInput,
+): void {
+  if (pending.settled || pending.expected === null) return;
+  while (pending.queued.length > 0) {
+    const entry = pending.queued.shift();
+    if (entry === undefined) break;
+    pending.received += 1;
+    const stale = pendingEntryIsStale(pending, entry);
+    if (stale) continue;
+    const belongsToRead = pendingEntryBelongsToRead(pending, entry);
+    pending.matched += 1;
+    if (belongsToRead && entry.event !== null) pending.events.push(entry.event);
+    if (belongsToRead && entry.receipt !== null) pending.receipts.push(entry.receipt);
+  }
+  const completed =
+    pending.admissionId === null
+      ? pending.received >= pending.expected
+      : pending.matched >= pending.expected;
+  if (!completed) return;
+  pending.settled = true;
+  pending.queued.length = 0;
+  state.setPending(null);
+  pending.resolve(
+    Object.freeze({
+      events: Object.freeze([...pending.events]),
+      receipts: Object.freeze([...pending.receipts]),
+    }),
+  );
+}
+
+function pendingEntryIsStale(pending: PendingNativeInput, entry: PendingNativeInputEntry): boolean {
+  return (
+    pending.admissionId !== null &&
+    entry.admissionId !== null &&
+    entry.admissionId !== pending.admissionId
+  );
+}
+
+function pendingEntryBelongsToRead(
+  pending: PendingNativeInput,
+  entry: PendingNativeInputEntry,
+): boolean {
+  if (pending.admissionId === null) return entry.contextMatch;
+  if (entry.admissionId === null) return entry.contextMatch;
+  return entry.admissionId === pending.admissionId;
 }
 
 export function nativeReadEvent(
@@ -284,7 +445,12 @@ export function isNativeInterrupt(event: SemanticEvent): boolean {
 export function nativeInputBelongsToRead(
   admissionContext: NativeInputAdmissionContext | null,
   admission: NativeInputAdmission | undefined,
+  expectedAdmissionId: string | null = null,
 ): boolean {
+  const admissionId = nativeInputAdmissionId(admission);
+  if (expectedAdmissionId !== null && admissionId !== null) {
+    return admissionId === expectedAdmissionId;
+  }
   if (admissionContext === null) return true;
   if (admission === undefined) return false;
   return (
@@ -292,6 +458,11 @@ export function nativeInputBelongsToRead(
     admission.sceneRevision === admissionContext.sceneRevision &&
     admission.rootEpoch === admissionContext.rootEpoch
   );
+}
+
+function nativeInputAdmissionId(admission: NativeInputAdmission | undefined): string | null {
+  if (admission === undefined) return null;
+  return admission.admissionId ?? null;
 }
 
 function nativeKeyParts(event: Extract<SemanticEvent, { readonly kind: "key" }>): Readonly<{
