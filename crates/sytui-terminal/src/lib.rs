@@ -11,6 +11,7 @@ mod io;
 mod key;
 mod lifecycle;
 mod records;
+mod signals;
 
 pub use capabilities::{
     CapabilityEvidence, TerminalCapabilities, TerminalCapabilityProbe, TerminalColorDepth,
@@ -26,6 +27,7 @@ pub use lifecycle::{
 pub use records::{
     MouseAction, MouseButton, MouseEvent, RecordParseError, parse_mouse, parse_resize,
 };
+pub use signals::{SignalController, SignalError, SignalState, SignalTransition, TerminalSignal};
 
 /// Bytes read from a terminal input stream before parser interpretation.
 #[derive(Clone, Debug, Eq, PartialEq)]
