@@ -123,34 +123,22 @@ export function queryDataGridSource(
   options: Omit<DataGridQueryRequest, "offset" | "signal" | "limit"> & { readonly limit: number },
 ): DataGridQueryResult {
   const requestController = new AbortController();
+  const limit = Number.isSafeInteger(options.limit)
+    ? Math.max(1, Math.min(MAX_DATA_GRID_QUERY_ROWS, options.limit))
+    : MAX_DATA_GRID_QUERY_ROWS;
   const result = source.query(
     Object.freeze({
       ...options,
       offset: 0,
-      limit: Math.min(MAX_DATA_GRID_QUERY_ROWS, Math.max(1, options.limit)),
+      limit,
       signal: requestController.signal,
     }),
   );
-  const totalCount = Number.isSafeInteger(result.totalCount)
-    ? Math.max(0, result.totalCount)
-    : source.count;
-  const start = Number.isSafeInteger(result.start)
-    ? Math.max(0, Math.min(totalCount, result.start))
-    : 0;
-  const rows = Object.freeze(result.rows.slice(0, options.limit));
-  const activeIndex =
-    result.activeIndex !== undefined &&
-    Number.isSafeInteger(result.activeIndex) &&
-    result.activeIndex >= start &&
-    result.activeIndex < start + rows.length
-      ? result.activeIndex
-      : undefined;
-  return Object.freeze({
-    totalCount,
-    start,
-    rows,
-    ...(activeIndex === undefined ? {} : { activeIndex }),
-    ...(result.truncated === true ? { truncated: true } : {}),
+  return normalizeQueryResult(result, {
+    ...options,
+    offset: 0,
+    limit,
+    signal: requestController.signal,
   });
 }
 
@@ -160,9 +148,9 @@ function readIndexedWindow(
   request: DataGridQueryRequest,
   count: number,
 ): DataGridQueryResult {
-  const activeIndex = findActiveIndex(findIndex, request);
+  const activeIndex = findActiveIndex(findIndex, request, count);
   const start =
-    activeIndex === undefined ? request.offset : boundedWindowStart(activeIndex, request);
+    activeIndex === undefined ? request.offset : boundedWindowStart(activeIndex, request, count);
   const rows: DataGridRow[] = [];
   for (let index = start; index < Math.min(count, start + request.limit); index += 1) {
     if (request.signal.aborted) break;
@@ -179,15 +167,19 @@ function readIndexedWindow(
 function findActiveIndex(
   findIndex: DataGridSourceOptions["findIndex"],
   request: DataGridQueryRequest,
+  count: number,
 ): number | undefined {
   const id = request.activeId ?? request.activeRowId;
   if (findIndex === undefined || id === undefined) return undefined;
   const index = findIndex(id, request.signal);
-  return index === undefined || !Number.isSafeInteger(index) || index < 0 ? undefined : index;
+  return index === undefined || !Number.isSafeInteger(index) || index < 0 || index >= count
+    ? undefined
+    : index;
 }
 
-function boundedWindowStart(index: number, request: DataGridQueryRequest): number {
-  return Math.max(0, Math.min(index - Math.floor(request.limit / 2), Number.MAX_SAFE_INTEGER));
+function boundedWindowStart(index: number, request: DataGridQueryRequest, count: number): number {
+  const maxStart = Math.max(0, count - request.limit);
+  return Math.max(0, Math.min(index - Math.floor(request.limit / 2), maxStart));
 }
 
 function normalizeRequest(request: DataGridQueryRequest, count: number): DataGridQueryRequest {
@@ -205,10 +197,12 @@ function normalizeQueryResult(
   request: DataGridQueryRequest,
 ): DataGridQueryResult {
   validateCount(result.totalCount);
+  const rows = result.rows.slice(0, Math.min(request.limit, result.totalCount));
+  const maxStart = Math.max(0, result.totalCount - rows.length);
   const start = Number.isSafeInteger(result.start)
-    ? Math.max(0, Math.min(result.totalCount, result.start))
+    ? Math.max(0, Math.min(maxStart, result.start))
     : 0;
-  const rows = Object.freeze(result.rows.slice(0, request.limit));
+  const boundedRows = Object.freeze(rows);
   const end = start + rows.length;
   const activeIndex =
     result.activeIndex !== undefined &&
@@ -220,7 +214,7 @@ function normalizeQueryResult(
   return Object.freeze({
     totalCount: result.totalCount,
     start,
-    rows,
+    rows: boundedRows,
     ...(activeIndex === undefined ? {} : { activeIndex }),
     ...(result.truncated === true ? { truncated: true } : {}),
   });

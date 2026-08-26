@@ -158,6 +158,7 @@ function renderDataGrid(props: DataGridProps): UIElement {
     bindings,
     ...rest
   } = props;
+  validateDataGridRowAuthority(suppliedRows, source, dataSource);
   const columns = sourceColumns.slice(0, MAX_DATA_GRID_COLUMNS);
   const filterQuery = boundedFilterQuery(sourceFilterQuery);
   const sortDirection = boundedSortDirection(sourceSortDirection);
@@ -331,6 +332,16 @@ function materializeDataGridRows(options: DataGridRowsInput): DataGridRowsState 
 
 function countEnabledRows(rows: readonly DataGridRow[]): number {
   return rows.reduce((count, row) => count + (row.disabled === true ? 0 : 1), 0);
+}
+
+function validateDataGridRowAuthority(
+  rows: readonly DataGridRow[] | undefined,
+  source: DataGridSource | undefined,
+  dataSource: DataGridSource | undefined,
+): void {
+  if (rows !== undefined && (source !== undefined || dataSource !== undefined)) {
+    throw new TypeError("DataGrid rows cannot be combined with source or dataSource");
+  }
 }
 
 interface DataGridSurfaceOptions {

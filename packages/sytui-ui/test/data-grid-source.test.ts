@@ -77,6 +77,108 @@ describe("DataGrid bounded sources", () => {
     expect(result).toMatchObject({ start: 74_996, activeIndex: 75_000, totalCount: 100_000 });
   });
 
+  it("clamps an indexed active window to the end of the source", () => {
+    const reads: number[] = [];
+    const source = createDataGridSource({
+      count: 10,
+      findIndex: () => 9,
+      getRow: (index) => {
+        reads.push(index);
+        return row(index);
+      },
+    });
+
+    const result = source.query({
+      activeId: "row-9",
+      offset: 0,
+      limit: 4,
+      signal: new AbortController().signal,
+    });
+
+    expect(reads).toEqual([6, 7, 8, 9]);
+    expect(result).toMatchObject({ start: 6, activeIndex: 9, totalCount: 10 });
+  });
+
+  it("ignores an indexed active position outside the source count", () => {
+    const reads: number[] = [];
+    const source = createDataGridSource({
+      count: 4,
+      findIndex: () => 4,
+      getRow: (index) => {
+        reads.push(index);
+        return row(index);
+      },
+    });
+
+    const result = source.query({
+      activeId: "missing",
+      offset: 1,
+      limit: 2,
+      signal: new AbortController().signal,
+    });
+
+    expect(reads).toEqual([1, 2]);
+    expect(result).toMatchObject({ start: 1, totalCount: 4 });
+    expect(result.activeIndex).toBeUndefined();
+  });
+
+  it("clamps query windows so rows stay within the filtered total", () => {
+    const source = createDataGridSource({
+      count: 20,
+      query: () => ({ totalCount: 3, start: 100, rows: [row(0), row(1), row(2)] }),
+    });
+
+    expect(source.query({ offset: 0, limit: 4, signal: new AbortController().signal })).toEqual({
+      totalCount: 3,
+      start: 0,
+      rows: [row(0), row(1), row(2)],
+    });
+  });
+
+  it("rejects mixed eager and source-owned row authorities before querying", () => {
+    let queries = 0;
+    const source = createDataGridSource({
+      count: 1,
+      query: () => {
+        queries += 1;
+        return { totalCount: 1, start: 0, rows: [row(0)] };
+      },
+    });
+
+    expect(() =>
+      DataGrid({
+        id: "mixed-grid",
+        columns: [{ id: "value", label: "value" }],
+        rows: [row(0)],
+        source,
+        viewportColumns: 80,
+      }),
+    ).toThrow("DataGrid rows cannot be combined with source or dataSource");
+    expect(queries).toBe(0);
+  });
+
+  it("rejects mixed eager rows and the dataSource alias before querying", () => {
+    let queries = 0;
+    const source = createDataGridSource({
+      count: 1,
+      query: () => {
+        queries += 1;
+        return { totalCount: 1, start: 0, rows: [row(0)] };
+      },
+    });
+
+    expect(() =>
+      DataGrid({
+        id: "mixed-grid-alias",
+        columns: [{ id: "value", label: "value" }],
+        rows: [row(0)],
+        dataSource: source,
+        viewportColumns: 80,
+      }),
+    ).toThrow("DataGrid rows cannot be combined with source or dataSource");
+    expect(queries).toBe(0);
+  });
+
   it("cancels the previous query and releases indexed source state on dispose", () => {
     const signals: AbortSignal[] = [];
     let disposed = 0;
