@@ -244,21 +244,23 @@ impl NativeSession {
     }
 
     fn dispose_handle(&self) -> BindingResult<()> {
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        if state.disposed {
-            if self.wake_cleanup_complete.load(Ordering::Acquire) {
-                return Err(BindingError::invalid_state("native session is already disposed"));
-            }
-        } else {
-            state.dispose()?;
-        }
         let _dispatch = self
             .wake_dispatch
             .lock()
             .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                if self.wake_cleanup_complete.load(Ordering::Acquire) {
+                    return Err(BindingError::invalid_state("native session is already disposed"));
+                }
+            } else {
+                state.dispose()?;
+            }
+        }
         let mut handler_slot = self
             .wake_handler
             .lock()
@@ -299,6 +301,10 @@ impl NativeSession {
             })
             .ok_or_else(|| BindingError::invalid_input("mutation batch has no commit"))?;
 
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
         let (queued, should_wake) = {
             let mut state = self
                 .state
@@ -312,15 +318,12 @@ impl NativeSession {
             }
             let was_empty = state.pending.is_empty();
             state.pending.push_back(batch);
-            if was_empty {
-                self.wake_count.fetch_add(1, Ordering::AcqRel);
-                let _dispatch = self.wake_dispatch.lock().map_err(|_| {
-                    BindingError::internal("native session wake dispatch lock is poisoned")
-                })?;
-                self.dispatch_wake_locked()?;
-            }
             (state.pending.len(), was_empty)
         };
+        if should_wake {
+            self.wake_count.fetch_add(1, Ordering::AcqRel);
+            self.dispatch_wake_locked()?;
+        }
 
         Ok(CommitAck {
             accepted: true,
@@ -411,36 +414,37 @@ impl NativeSession {
     }
 
     fn replace_wake_handler(&self, wake_handler: Option<WakeHandler>) -> BindingResult<()> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        if state.disposed && wake_handler.is_some() {
-            return Err(BindingError::invalid_state(
-                "cannot install a wake handler on a disposed native session",
-            ));
-        }
         let _dispatch = self
             .wake_dispatch
             .lock()
             .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
-        let mut handler = self
-            .wake_handler
-            .lock()
-            .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
-        if let Some(previous) = handler.take() {
-            match abort_wake_handler(previous) {
-                Ok(()) => {}
-                Err(WakeHandlerAbortError::StillReferenced { error, handler: previous }) => {
-                    *handler = Some(previous);
-                    return Err(error);
-                }
-                Err(WakeHandlerAbortError::Failed(error)) => return Err(error),
+        let should_rearm = {
+            let state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed && wake_handler.is_some() {
+                return Err(BindingError::invalid_state(
+                    "cannot install a wake handler on a disposed native session",
+                ));
             }
-        }
-        *handler = wake_handler;
-        let should_rearm = !state.pending.is_empty() && handler.is_some();
-        drop(handler);
+            let mut handler = self
+                .wake_handler
+                .lock()
+                .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
+            if let Some(previous) = handler.take() {
+                match abort_wake_handler(previous) {
+                    Ok(()) => {}
+                    Err(WakeHandlerAbortError::StillReferenced { error, handler: previous }) => {
+                        *handler = Some(previous);
+                        return Err(error);
+                    }
+                    Err(WakeHandlerAbortError::Failed(error)) => return Err(error),
+                }
+            }
+            *handler = wake_handler;
+            !state.pending.is_empty() && handler.is_some()
+        };
         if should_rearm {
             self.dispatch_wake_locked()?;
         }
