@@ -59,11 +59,16 @@ fn run_cache_rejects_forged_profiles_without_admission() {
     let runs = [TextRun::new("a", TextStyle::new(1)).expect("bounded run")];
     let mut cache = TextCache::default();
 
+    cache.runs(&runs, default_unicode_profile()).expect("canonical run");
+    let before = cache.stats();
     assert!(matches!(
         cache.runs(&runs, profile),
         Err(TextCacheError::Runs(TextRunError::InvalidProfile))
     ));
-    assert_eq!(cache.stats().entries, 0);
+    let after = cache.stats();
+    assert_eq!(after.entries, before.entries);
+    assert_eq!(after.hits, before.hits);
+    assert_eq!(after.misses, before.misses);
 }
 
 #[test]
