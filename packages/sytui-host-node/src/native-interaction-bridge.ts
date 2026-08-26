@@ -352,6 +352,7 @@ export class NativeInteractionRouteBridge {
   #lastSceneRevision = -1n;
   #lastRootEpoch = -1n;
   #lastCommitTransaction = 0n;
+  readonly #closeController = new AbortController();
   readonly #suppressedResizeSequences = new Set<string>();
 
   constructor(options: NativeInteractionRouteBridgeOptions) {
@@ -500,7 +501,9 @@ export class NativeInteractionRouteBridge {
   }
 
   close(): void {
+    if (this.#closed) return;
     this.#closed = true;
+    this.#closeController.abort();
     this.#evidence = null;
     this.#suppressedResizeSequences.clear();
   }
@@ -556,6 +559,8 @@ export class NativeInteractionRouteBridge {
     batch: SemanticEventBatch,
     admissions: readonly NativeInputAdmission[] = [],
   ): Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]> {
+    if (this.#closed || this.#closeController.signal.aborted)
+      return Promise.resolve(this.dispatchBatch(batch));
     if (batch.events.length > this.#maxEvents) return Promise.resolve(this.dispatchBatch(batch));
     if (admissions.length !== 0 && admissions.length !== batch.events.length) {
       const rejected = failure<NativeInteractionDispatchValue>(
@@ -569,6 +574,31 @@ export class NativeInteractionRouteBridge {
       );
       return Promise.resolve(Object.freeze(batch.events.map(() => rejected)));
     }
+    const operation = this.#dispatchBatchAsync(batch, admissions);
+    return new Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]>(
+      (resolve, reject) => {
+        let settled = false;
+        const finish = (
+          result: readonly InteractionResult<NativeInteractionDispatchValue>[],
+        ): void => {
+          if (settled) return;
+          settled = true;
+          this.#closeController.signal.removeEventListener("abort", cancel);
+          resolve(result);
+        };
+        const cancel = (): void => finish(this.dispatchBatch(batch));
+        this.#closeController.signal.addEventListener("abort", cancel, { once: true });
+        void operation.then(finish, reject).finally(() => {
+          this.#closeController.signal.removeEventListener("abort", cancel);
+        });
+      },
+    );
+  }
+
+  async #dispatchBatchAsync(
+    batch: SemanticEventBatch,
+    admissions: readonly NativeInputAdmission[],
+  ): Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]> {
     const results: InteractionResult<NativeInteractionDispatchValue>[] = [];
     for (const [index, event] of batch.events.entries())
       results.push(await this.#dispatchAsync(event, admissions[index]));

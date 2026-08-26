@@ -430,6 +430,10 @@ export class NativeFacadeBridge<State> {
     const failures: unknown[] = [];
     this.#disposing = true;
     this.#rejectPendingNativeInput(new Error("native facade bridge is disposing"));
+    // Stop semantic ingress before joining the native scheduler. The route's
+    // cancellation edge lets an in-flight callback unwind without holding the
+    // native session teardown open indefinitely.
+    this.#nativeRouteBridge?.close();
     this.#backgroundPending = false;
     this.#pendingRootCommit = null;
     this.#removeRootCommit?.();
@@ -478,7 +482,6 @@ export class NativeFacadeBridge<State> {
     if (this.#outputFailure !== null && !failures.includes(this.#outputFailure)) {
       failures.push(this.#outputFailure);
     }
-    this.#nativeRouteBridge?.close();
     this.#nativeRouteBridge = null;
     this.#inputAdmissions.length = 0;
     this.#pendingCommitQueue.length = 0;
