@@ -54,11 +54,6 @@
       "hex": "5359544500000100010003010000000000000050001800"
     }
   ],
-  "fuzzSeeds": [
-    "mutation-commit",
-    "event-resize",
-    "operation-sequence-0",
-    "wake-close-0"
-  ],
+  "fuzzSeeds": ["mutation-commit", "event-resize", "operation-sequence-0", "wake-close-0"],
   "manifestDigest": "8751681cfbd07190a659426a880f5fc7c3094357804525837fdba821e4f87ef7"
 }
