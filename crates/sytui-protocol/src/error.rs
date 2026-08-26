@@ -42,6 +42,10 @@ pub enum ValueKind {
     TransactionId,
     CallbackToken,
     EventSequence,
+    PointerId,
+    Modifiers,
+    Coordinate,
+    Viewport,
 }
 
 impl fmt::Display for ValueKind {
@@ -55,6 +59,10 @@ impl fmt::Display for ValueKind {
             Self::TransactionId => "transaction id",
             Self::CallbackToken => "callback token",
             Self::EventSequence => "event sequence",
+            Self::PointerId => "pointer id",
+            Self::Modifiers => "modifiers",
+            Self::Coordinate => "coordinate",
+            Self::Viewport => "viewport",
         };
         formatter.write_str(name)
     }
@@ -72,6 +80,7 @@ pub enum CodecError {
     CommitNotLast { index: usize },
     MultipleCommits { index: usize },
     LengthOverflow,
+    UnknownEvent { tag: u8 },
 }
 
 impl fmt::Display for CodecError {
@@ -98,6 +107,7 @@ impl fmt::Display for CodecError {
                 write!(formatter, "mutation batch has a second commit at index {index}")
             }
             Self::LengthOverflow => formatter.write_str("mutation batch length overflows usize"),
+            Self::UnknownEvent { tag } => write!(formatter, "semantic event tag {tag} is unknown"),
         }
     }
 }
@@ -131,6 +141,7 @@ impl core::error::Error for LimitError {}
 pub enum ValueError {
     Empty { kind: ValueKind },
     Zero { kind: ValueKind },
+    OutOfRange { kind: ValueKind, actual: i64 },
     InvalidUtf8,
 }
 
@@ -139,6 +150,9 @@ impl fmt::Display for ValueError {
         match self {
             Self::Empty { kind } => write!(formatter, "{kind} must not be empty"),
             Self::Zero { kind } => write!(formatter, "{kind} must not be zero"),
+            Self::OutOfRange { kind, actual } => {
+                write!(formatter, "{kind} is out of range (was {actual})")
+            }
             Self::InvalidUtf8 => formatter.write_str("text is not valid UTF-8"),
         }
     }
