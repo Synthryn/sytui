@@ -5,6 +5,7 @@ import {
   MAX_AGENT_STREAM_TEXT_LENGTH,
   type AgentStreamEntry,
 } from "../src/index.ts";
+import { MAX_TEXT_DELTA_BYTES } from "../src/agent-stream-text.ts";
 
 function running(id = "live", content = ""): AgentStreamEntry {
   return { id, kind: "assistant", status: "running", content };
@@ -69,6 +70,24 @@ describe("AgentStreamController text deltas", () => {
       error: { code: "controller-invalid-input" },
     });
     expect(controller.snapshot).toBe(cancelled);
+  });
+
+  it("rejects sources over the native UTF-8 delta bound before admission", () => {
+    const controller = new AgentStreamController();
+    expect(controller.append(running())).toMatchObject({ ok: true });
+    const before = controller.snapshot;
+    const sources = [
+      "a".repeat(MAX_TEXT_DELTA_BYTES + 1),
+      "😀".repeat(Math.floor(MAX_TEXT_DELTA_BYTES / 4) + 1),
+    ];
+
+    for (const source of sources) {
+      expect(controller.appendText("live", source)).toMatchObject({
+        ok: false,
+        error: { code: "controller-invalid-input" },
+      });
+      expect(controller.snapshot).toBe(before);
+    }
   });
 
   it("retains the active tail while older entries trim under a long stream", () => {

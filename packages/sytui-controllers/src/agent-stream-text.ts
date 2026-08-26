@@ -2,6 +2,8 @@ import { failure, invalidInput, success, type ControllerResult } from "./shared.
 
 export const MAX_STREAM_TEXT_LENGTH = 1_000_000;
 export const MAX_STREAM_ID_LENGTH = 256;
+/** Matches the native text-delta and protocol UTF-8 source bound. */
+export const MAX_TEXT_DELTA_BYTES = 65_536;
 
 /** One bounded text mutation for an active stream entry. */
 export type AgentStreamTextDelta = Readonly<{
@@ -41,11 +43,21 @@ export function normalizeTextDelta(
       ),
     );
   }
+  const sourceBytes = utf8ByteLength(candidate.text);
+  if (sourceBytes > MAX_TEXT_DELTA_BYTES) {
+    return failure(
+      invalidInput(
+        "agentStream.text-delta",
+        String(sourceBytes),
+        `a text delta no larger than ${String(MAX_TEXT_DELTA_BYTES)} UTF-8 bytes`,
+      ),
+    );
+  }
   return success({
     id: candidate.id,
     kind: candidate.kind,
     text: candidate.text,
-    sourceBytes: utf8ByteLength(candidate.text),
+    sourceBytes,
   });
 }
 
