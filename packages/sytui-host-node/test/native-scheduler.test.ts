@@ -236,20 +236,22 @@ describe("native slice scheduler", () => {
     const scheduled: Array<() => void> = [];
     const routed: string[] = [];
     let pending = 1;
-    let failed = false;
+    const drainSteps = [
+      () => {
+        pending = 1;
+        throw new Error("native execution rejected the first batch");
+      },
+      () => {
+        pending = 0;
+        return [validEvent];
+      },
+    ] as const;
+    let drainStep = 0;
     const session: NativeSessionHandle = {
       dispose: () => undefined,
       isDisposed: () => false,
       commit: () => ({ accepted: true, transaction: "3", queued: 1, woke: true }),
-      drainEvents: () => {
-        if (!failed) {
-          failed = true;
-          pending = 1;
-          throw new Error("native execution rejected the first batch");
-        }
-        pending = 0;
-        return [validEvent];
-      },
+      drainEvents: () => drainSteps[drainStep++](),
       pendingEvents: () => pending,
       setWakeHandler: () => undefined,
       wakeCount: () => 1,
