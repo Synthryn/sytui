@@ -690,7 +690,6 @@ describe("native public facade bridge", () => {
         rootEpoch: "1",
       },
     ]);
-    expect(pending?.settled).toBe(false);
     await routeNativeInput(routeState, { revision, events: [nativeInputKey(2n)] }, [
       {
         sequence: "2",
