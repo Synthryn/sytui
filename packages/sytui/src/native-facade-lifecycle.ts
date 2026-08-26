@@ -104,18 +104,24 @@ async function closeWithBridge<State>(
   operationName: "close" | "dispose",
 ): Promise<Awaited<ReturnType<SytuiApp<State>["close"]>>> {
   const failures: unknown[] = [];
-  let appOperation: Promise<Awaited<ReturnType<SytuiApp<State>["close"]>>> | undefined;
-  try {
-    // Close the public lifecycle in the same turn as the native bridge. This
-    // stops new interaction admissions while both sides join callbacks and
-    // scheduler work, avoiding a teardown gap between the two owners.
-    appOperation = operationName === "close" ? app.close() : app.dispose();
-  } catch (cause: unknown) {
-    failures.push(cause);
-  }
+  // Native disposal must run first: its final output drain uses the public
+  // host, which must remain active until the native scheduler has joined.
   let bridgeOperation: Promise<void> | undefined;
   try {
     bridgeOperation = bridge.dispose();
+  } catch (cause: unknown) {
+    failures.push(cause);
+  }
+  if (bridgeOperation !== undefined) {
+    try {
+      await bridgeOperation;
+    } catch (cause: unknown) {
+      failures.push(cause);
+    }
+  }
+  let appOperation: Promise<Awaited<ReturnType<SytuiApp<State>["close"]>>> | undefined;
+  try {
+    appOperation = operationName === "close" ? app.close() : app.dispose();
   } catch (cause: unknown) {
     failures.push(cause);
   }
@@ -123,13 +129,6 @@ async function closeWithBridge<State>(
   if (appOperation !== undefined) {
     try {
       report = await appOperation;
-    } catch (cause: unknown) {
-      failures.push(cause);
-    }
-  }
-  if (bridgeOperation !== undefined) {
-    try {
-      await bridgeOperation;
     } catch (cause: unknown) {
       failures.push(cause);
     }
@@ -157,18 +156,6 @@ async function closeAfterFailure<State>(
   if (priorCleanupFailure !== undefined && priorCleanupFailure !== null) {
     failures.push(priorCleanupFailure);
   }
-  let appOperation: Promise<Awaited<ReturnType<SytuiApp<State>["dispose"]>>> | undefined;
-  if (cleanupApp) {
-    try {
-      if (app.snapshot.state !== "closed") {
-        // Begin public cleanup before awaiting native teardown so its lifecycle
-        // signal can cancel callbacks that the native route is joining.
-        appOperation = app.dispose();
-      }
-    } catch (cause: unknown) {
-      failures.push(cause);
-    }
-  }
   let bridgeOperation: Promise<void> | undefined;
   try {
     bridgeOperation = bridge.dispose();
@@ -178,6 +165,14 @@ async function closeAfterFailure<State>(
   if (bridgeOperation !== undefined) {
     try {
       await bridgeOperation;
+    } catch (cause: unknown) {
+      failures.push(cause);
+    }
+  }
+  let appOperation: Promise<Awaited<ReturnType<SytuiApp<State>["dispose"]>>> | undefined;
+  if (cleanupApp) {
+    try {
+      if (app.snapshot.state !== "closed") appOperation = app.dispose();
     } catch (cause: unknown) {
       failures.push(cause);
     }

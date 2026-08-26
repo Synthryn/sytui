@@ -850,7 +850,7 @@ describe("native public facade bridge", () => {
     expect(bridge.disposed).toBe(true);
   });
 
-  it("starts public cleanup before awaiting native teardown", async () => {
+  it("joins native teardown before starting public cleanup", async () => {
     const order: string[] = [];
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
@@ -878,8 +878,32 @@ describe("native public facade bridge", () => {
 
     await attachNativeFacade(app, bridge).close();
 
-    expect(order).toEqual(["app", "bridge"]);
+    expect(order).toEqual(["bridge", "app"]);
     dispose.mockRestore();
+  });
+
+  it("keeps the public host active while native disposal drains output", async () => {
+    const session = new FakeNativeSession();
+    const fixture = appFixture("closed");
+    const outputStates: SytuiAppSnapshot["state"][] = [];
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+      onOutput: (): void => {
+        outputStates.push(fixture.state());
+      },
+    });
+    const attached = attachNativeFacade(fixture.app, bridge);
+
+    await attached.start();
+    outputStates.length = 0;
+    session.output.push(Uint8Array.of(0x5a));
+
+    await attached.close();
+
+    expect(outputStates).toEqual(["active"]);
+    expect(fixture.state()).toBe("closed");
   });
 
   it("publishes a root only after the wrapped render commits", () => {
