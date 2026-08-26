@@ -17,9 +17,9 @@ use napi::{
 };
 use napi_derive::napi;
 use sytui_engine::Engine;
-use sytui_protocol::{Mutation, MutationBatch};
+use sytui_protocol::{MAX_PENDING_COMMITS, Mutation, MutationBatch};
 
-const DEFAULT_EVENT_LIMIT: usize = 64;
+const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
 type WakeHandler = Arc<ThreadsafeFunction<(), (), (), Status>>;
 
 /// Result returned by binding-internal operations before Node-API conversion.
@@ -478,8 +478,8 @@ mod tests {
     use super::{BindingError, BindingErrorKind, NativeSession};
     use napi::{Error as NapiError, Status};
     use sytui_protocol::{
-        BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
-        NodeGeneration, NodeId, SessionId, TransactionId,
+        BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_PENDING_COMMITS, Mutation,
+        MutationBatch, NodeGeneration, NodeId, SessionId, TransactionId,
     };
 
     #[test]
@@ -637,6 +637,24 @@ mod tests {
         assert_eq!(error.kind(), BindingErrorKind::InvalidState);
         assert_eq!(session.drain_events_handle(1).expect("drain").len(), 1);
         assert!(session.commit_handle(&batch(2)).is_ok());
+    }
+
+    #[test]
+    fn default_queue_capacity_matches_protocol_limit() {
+        let session = NativeSession::new();
+
+        for transaction in 1..=u64::from(MAX_PENDING_COMMITS) {
+            session.commit_handle(&batch(transaction)).expect("protocol limit is admitted");
+        }
+        let error = session
+            .commit_handle(&batch(u64::from(MAX_PENDING_COMMITS) + 1))
+            .expect_err("commits beyond the protocol limit are rejected");
+
+        assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+        assert_eq!(
+            session.pending_events_handle().expect("pending events"),
+            usize::from(MAX_PENDING_COMMITS)
+        );
     }
 
     #[test]
