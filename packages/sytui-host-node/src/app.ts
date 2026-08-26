@@ -53,6 +53,7 @@ export interface TerminalAppOptions {
     context: TerminalAppRenderContext,
   ) => TerminalAppRenderResult | Promise<TerminalAppRenderResult>;
   readonly resourceProfile: TerminalResourceProfile;
+  readonly beforeHostClose?: () => void | Promise<void>;
 }
 
 export interface TerminalAppRequestRenderOptions {
@@ -148,6 +149,7 @@ export class TerminalApp {
   readonly #profile: EncoderProfile;
   readonly #render: TerminalAppOptions["render"];
   readonly #resourceProfile: ResourceProfile;
+  #beforeHostClose: TerminalAppOptions["beforeHostClose"];
   #closeOperation: Promise<NodeHostCloseReport> | null = null;
   #closeReason: "automatic" | "requested" | null = null;
   #frame: CellFrame | null = null;
@@ -176,6 +178,11 @@ export class TerminalApp {
     this.#profile = options.profile;
     this.#render = options.render;
     this.#resourceProfile = normalizeTerminalResourceProfile(options.resourceProfile);
+    this.#beforeHostClose = options.beforeHostClose;
+  }
+
+  setBeforeHostClose(callback: NonNullable<TerminalAppOptions["beforeHostClose"]>): void {
+    this.#beforeHostClose = callback;
   }
 
   get snapshot(): TerminalAppSnapshot {
@@ -343,9 +350,14 @@ export class TerminalApp {
     // complete. Without these joins, a source-triggered repaint or queued
     // input dispatch can outlive the terminal handle and commit after callers
     // have already observed a closed app.
-    const hostClose = Promise.resolve().then(() => this.#host.close());
+    const beforeHostClose = Promise.resolve().then(() => this.#beforeHostClose?.());
+    const hostClose = beforeHostClose.then(
+      () => this.#host.close(),
+      () => this.#host.close(),
+    );
     const operation = Promise.all([
       hostClose,
+      beforeHostClose,
       interactionClose,
       this.#stepTail.catch(() => undefined),
       this.#renderTail.catch(() => undefined),

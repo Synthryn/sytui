@@ -409,6 +409,7 @@ interface AppFixture {
 }
 
 interface FixtureOptions {
+  readonly beforeHostClose?: () => void | Promise<void>;
   readonly onCommand?: (invocation: CommandInvocation) => undefined;
   readonly onCommandAsync?: (invocation: CommandInvocation) => undefined | Promise<void>;
   readonly onKey?: (event: InputKeyEvent) => boolean | void;
@@ -556,6 +557,7 @@ function fixture(options: FixtureOptions = {}): AppFixture {
   });
   const frames: string[] = [];
   const app = createTerminalApp({
+    ...(options.beforeHostClose === undefined ? {} : { beforeHostClose: options.beforeHostClose }),
     host,
     interaction,
     profile: { kind: "terminfo", name: "xterm-256color" },
@@ -571,6 +573,107 @@ function fixture(options: FixtureOptions = {}): AppFixture {
 }
 
 describe("SyTUI terminal app runner", () => {
+  it("runs the pre-close hook while the terminal host is still active", async () => {
+    let fixtureState: AppFixture;
+    const hostStates: string[] = [];
+    fixtureState = fixture({
+      beforeHostClose: () => {
+        hostStates.push(fixtureState.host.snapshot.state);
+      },
+    });
+
+    await fixtureState.app.run();
+
+    expect(hostStates).toEqual(["active"]);
+    expect(fixtureState.host.snapshot.state).toBe("closed");
+  });
+
+  it("drains native output before closing the host on EOF", async () => {
+    let fixtureState: AppFixture;
+    const hookStarted = Promise.withResolvers<void>();
+    const hookGate = Promise.withResolvers<void>();
+    const hostStates: string[] = [];
+    const nativeBytes = Uint8Array.from([0x1b, 0x5b, 0x32, 0x4a]);
+    fixtureState = fixture({
+      reads: [{ outcome: "eof" }],
+      beforeHostClose: async () => {
+        hostStates.push(fixtureState.host.snapshot.state);
+        hookStarted.resolve();
+        await fixtureState.host.writeNativeOutput(nativeBytes);
+        await hookGate.promise;
+      },
+    });
+
+    const run = fixtureState.app.run();
+    await hookStarted.promise;
+    expect(hostStates).toEqual(["active"]);
+    expect(fixtureState.closeCalls).toHaveLength(0);
+    expect(fixtureState.host.snapshot.state).toBe("active");
+
+    let settled = false;
+    void run.then(
+      () => {
+        settled = true;
+        return undefined;
+      },
+      () => {
+        settled = true;
+        return undefined;
+      },
+    );
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    hookGate.resolve();
+    await expect(run).resolves.toMatchObject({
+      outcome: "eof",
+      close: { outcome: "closed", issues: [] },
+    });
+    expect(fixtureState.writes.slice(-nativeBytes.byteLength)).toEqual([...nativeBytes]);
+    expect(fixtureState.closeCalls).toHaveLength(1);
+  });
+
+  it("drains native output before closing the host on automatic failure", async () => {
+    const fixtureState = fixture({
+      reads: [{ outcome: "input", input: "\r" }],
+      onKey: () => true,
+    });
+    const hookStarted = Promise.withResolvers<void>();
+    const hostStates: string[] = [];
+    const nativeBytes = Uint8Array.from([0x1b, 0x5b, 0x30, 0x6d]);
+    let renderCount = 0;
+    const renders: readonly (() => TerminalAppRenderResult)[] = [
+      () => frame("1", "1   "),
+      () => {
+        throw new Error("automatic render failed");
+      },
+    ];
+    const app = createTerminalApp({
+      host: fixtureState.host,
+      interaction: fixtureState.interaction,
+      profile: { kind: "plain" },
+      resourceProfile: resource(),
+      beforeHostClose: async () => {
+        hostStates.push(fixtureState.host.snapshot.state);
+        hookStarted.resolve();
+        await fixtureState.host.writeNativeOutput(nativeBytes);
+      },
+      render: () => invokeRender(renders, renderCount++),
+    });
+
+    const run = app.run();
+    await hookStarted.promise;
+    expect(hostStates).toEqual(["active"]);
+    expect(fixtureState.host.snapshot.state).toBe("active");
+    await expect(run).rejects.toMatchObject({
+      code: "SYTUI_APP_RENDER_FAILURE",
+      received: "automatic render failed",
+    });
+    expect(fixtureState.writes.slice(-nativeBytes.byteLength)).toEqual([...nativeBytes]);
+    expect(fixtureState.closeCalls).toHaveLength(1);
+    expect(fixtureState.host.snapshot.state).toBe("closed");
+  });
+
   it("shares concurrent start callers while the initial frame is opening", async () => {
     const fixtureState = fixture();
     const first = fixtureState.app.start();

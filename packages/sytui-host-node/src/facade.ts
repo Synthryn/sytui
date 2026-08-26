@@ -165,6 +165,10 @@ export class TerminalAppFacade<State, Root> {
     return this.#app;
   }
 
+  setBeforeHostClose(callback: NonNullable<TerminalAppOptions["beforeHostClose"]>): void {
+    this.#app.setBeforeHostClose(callback);
+  }
+
   get source(): TerminalAppSource<State, Root> {
     return this.#source;
   }
