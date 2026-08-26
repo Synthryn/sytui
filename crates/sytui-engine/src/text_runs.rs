@@ -1,0 +1,1001 @@
+//! Bounded styled text runs and grapheme-safe terminal cell spans.
+//!
+//! This module is the boundary between text layout and the retained cell
+//! renderer.  Input runs are segmented once when [`TextRunBuffer`] is built;
+//! later layouts consume the materialized clusters instead of reparsing their
+//! source strings.  A span owns one grapheme and its terminal-cell width, so
+//! a wide grapheme can never be split at a style or cell boundary.
+
+use std::fmt;
+
+use crate::{UnicodeClusterKind, UnicodeProfile};
+
+/// Maximum number of runs admitted by one text buffer.
+pub const MAX_TEXT_RUNS: usize = 65_536;
+/// Maximum total source bytes admitted by one text buffer.
+pub const MAX_TEXT_BUFFER_BYTES: usize = crate::MAX_UNICODE_INPUT_BYTES;
+/// Maximum number of materialized terminal cells in one frame.
+pub const MAX_TEXT_CELLS: usize = 1_000_000;
+/// Maximum number of rows in one materialized frame.
+pub const MAX_TEXT_ROWS: usize = MAX_TEXT_CELLS;
+
+/// A renderer-owned style identity.
+///
+/// The engine does not expose protocol or terminal style records here.  A
+/// host resolves its style table to a stable identity before constructing a
+/// run, and every cell produced from that run retains the identity.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct TextStyle {
+    id: u64,
+}
+
+impl TextStyle {
+    /// Construct a style from a stable host-owned identity.
+    pub const fn new(id: u64) -> Self {
+        Self { id }
+    }
+
+    /// Return the stable style identity.
+    pub const fn id(self) -> u64 {
+        self.id
+    }
+}
+
+/// A shaped input run before Unicode segmentation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TextRun {
+    text: Vec<u8>,
+    style: TextStyle,
+}
+
+impl TextRun {
+    /// Construct a bounded run from UTF-8 or arbitrary bytes.
+    ///
+    /// Invalid UTF-8 is admitted and receives the same one-byte replacement
+    /// policy as [`crate::segment_utf8`].
+    pub fn new<T: AsRef<[u8]>>(text: T, style: TextStyle) -> Result<Self, TextRunError> {
+        let text = text.as_ref();
+        if text.len() > crate::MAX_UNICODE_INPUT_BYTES {
+            return Err(TextRunError::InputTooLarge {
+                actual: text.len(),
+                maximum: crate::MAX_UNICODE_INPUT_BYTES,
+            });
+        }
+        Ok(Self { text: text.to_vec(), style })
+    }
+
+    /// Return the original run bytes.
+    pub fn bytes(&self) -> &[u8] {
+        &self.text
+    }
+
+    /// Return the original text when it is valid UTF-8.
+    pub fn text(&self) -> Option<&str> {
+        std::str::from_utf8(&self.text).ok()
+    }
+
+    /// Return the style identity retained by this run.
+    pub const fn style(&self) -> TextStyle {
+        self.style
+    }
+}
+
+/// A source selection in concatenated run-byte offsets.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TextSelection {
+    start: usize,
+    end: usize,
+}
+
+impl TextSelection {
+    /// Construct a non-empty, ordered source range.
+    pub const fn new(start: usize, end: usize) -> Result<Self, TextRunError> {
+        if start > end {
+            return Err(TextRunError::InvalidSelection { start, end });
+        }
+        Ok(Self { start, end })
+    }
+
+    /// Return the inclusive lower source offset.
+    pub const fn start(self) -> usize {
+        self.start
+    }
+
+    /// Return the exclusive upper source offset.
+    pub const fn end(self) -> usize {
+        self.end
+    }
+
+    fn intersects(self, start: usize, end: usize) -> bool {
+        self.start < end && start < self.end
+    }
+}
+
+/// Cursor shapes supported by the native cell model.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CursorShape {
+    /// A one-cell vertical bar.
+    Bar,
+    /// A full-cell block.
+    Block,
+    /// A one-cell underline.
+    Underline,
+}
+
+/// A logical cursor in concatenated run-byte offsets.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TextCursor {
+    offset: usize,
+    shape: CursorShape,
+    visible: bool,
+}
+
+impl TextCursor {
+    /// Construct a cursor at a source boundary.
+    pub const fn new(offset: usize, shape: CursorShape, visible: bool) -> Self {
+        Self { offset, shape, visible }
+    }
+
+    /// Return the source offset requested by the host.
+    pub const fn offset(self) -> usize {
+        self.offset
+    }
+
+    /// Return the requested cursor shape.
+    pub const fn shape(self) -> CursorShape {
+        self.shape
+    }
+
+    /// Return whether the cursor should be painted.
+    pub const fn visible(self) -> bool {
+        self.visible
+    }
+}
+
+/// Options applied while materializing a run buffer into terminal cells.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct TextLayoutOptions {
+    /// A source range that receives selection metadata.
+    pub selection: Option<TextSelection>,
+    /// Logical cursor metadata and source position.
+    pub cursor: Option<TextCursor>,
+}
+
+/// Stable identity for one materialized grapheme.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct GlyphId(u64);
+
+impl GlyphId {
+    /// Return the stable numeric identity.
+    pub const fn value(self) -> u64 {
+        self.0
+    }
+}
+
+/// The role occupied by one terminal cell.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CellRole {
+    /// No grapheme occupies this cell.
+    Empty,
+    /// The first cell of a grapheme span.
+    Head,
+    /// A continuation cell belonging to a wide grapheme.
+    Continuation { head_column: usize },
+}
+
+/// One materialized terminal cell.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TextCell {
+    text: Option<String>,
+    glyph: Option<GlyphId>,
+    style: TextStyle,
+    role: CellRole,
+    selected: bool,
+    cursor: bool,
+}
+
+impl TextCell {
+    /// Return the display text for a head cell. Continuation and empty cells
+    /// have no independent text.
+    pub fn text(&self) -> Option<&str> {
+        self.text.as_deref()
+    }
+
+    /// Return the grapheme identity, shared by head and continuation cells.
+    pub const fn glyph_id(&self) -> Option<GlyphId> {
+        self.glyph
+    }
+
+    /// Return the style retained by this cell.
+    pub const fn style(&self) -> TextStyle {
+        self.style
+    }
+
+    /// Return the cell role.
+    pub const fn role(&self) -> CellRole {
+        self.role
+    }
+
+    /// Return whether this cell intersects the active selection.
+    pub const fn selected(&self) -> bool {
+        self.selected
+    }
+
+    /// Return whether this cell carries the logical cursor marker.
+    pub const fn cursor(&self) -> bool {
+        self.cursor
+    }
+}
+
+/// One grapheme span in a materialized terminal frame.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CellSpan {
+    row: usize,
+    column: usize,
+    width: usize,
+    text: String,
+    source_start: usize,
+    source_end: usize,
+    glyph: GlyphId,
+    style: TextStyle,
+    selected: bool,
+    cursor: bool,
+}
+
+impl CellSpan {
+    /// Return the row containing this span's head cell.
+    pub const fn row(&self) -> usize {
+        self.row
+    }
+
+    /// Return the head-cell column.
+    pub const fn column(&self) -> usize {
+        self.column
+    }
+
+    /// Return the number of terminal cells occupied by this grapheme.
+    pub const fn width(&self) -> usize {
+        self.width
+    }
+
+    /// Return display-ready grapheme text.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Return the concatenated source-byte range represented by this span.
+    pub const fn source_range(&self) -> (usize, usize) {
+        (self.source_start, self.source_end)
+    }
+
+    /// Return the stable grapheme identity.
+    pub const fn glyph_id(&self) -> GlyphId {
+        self.glyph
+    }
+
+    /// Return the retained style.
+    pub const fn style(&self) -> TextStyle {
+        self.style
+    }
+
+    /// Return whether this span intersects the active selection.
+    pub const fn selected(&self) -> bool {
+        self.selected
+    }
+
+    /// Return whether this span carries the logical cursor marker.
+    pub const fn cursor(&self) -> bool {
+        self.cursor
+    }
+
+    /// Return one cell projection without reparsing the grapheme.
+    pub fn cell_at(&self, offset: usize) -> Option<TextCell> {
+        if offset >= self.width {
+            return None;
+        }
+        Some(TextCell {
+            text: (offset == 0).then(|| self.text.clone()),
+            glyph: Some(self.glyph),
+            style: self.style,
+            role: (if offset == 0 {
+                CellRole::Head
+            } else {
+                CellRole::Continuation { head_column: self.column }
+            }),
+            selected: self.selected,
+            cursor: self.cursor,
+        })
+    }
+}
+
+/// A bounds-safe, reusable cell grid for span writes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CellGrid {
+    columns: usize,
+    rows: usize,
+    cells: Vec<TextCell>,
+}
+
+impl CellGrid {
+    /// Create an empty grid.
+    pub fn new(columns: usize, rows: usize) -> Result<Self, TextRunError> {
+        validate_dimensions(columns, rows)?;
+        let count = columns.checked_mul(rows).ok_or(TextRunError::CellLimitExceeded {
+            actual: usize::MAX,
+            maximum: MAX_TEXT_CELLS,
+        })?;
+        if count > MAX_TEXT_CELLS {
+            return Err(TextRunError::CellLimitExceeded { actual: count, maximum: MAX_TEXT_CELLS });
+        }
+        let empty = TextCell {
+            text: None,
+            glyph: None,
+            style: TextStyle::default(),
+            role: CellRole::Empty,
+            selected: false,
+            cursor: false,
+        };
+        Ok(Self { columns, rows, cells: vec![empty; count] })
+    }
+
+    /// Return the grid width.
+    pub const fn columns(&self) -> usize {
+        self.columns
+    }
+
+    /// Return the grid height.
+    pub const fn rows(&self) -> usize {
+        self.rows
+    }
+
+    /// Return one cell by row and column.
+    pub fn cell(&self, row: usize, column: usize) -> Option<&TextCell> {
+        if row >= self.rows || column >= self.columns {
+            return None;
+        }
+        self.cells.get(row * self.columns + column)
+    }
+
+    /// Return all cells in row-major order.
+    pub fn cells(&self) -> &[TextCell] {
+        &self.cells
+    }
+
+    /// Write a span, clearing any previous head or continuation it touches.
+    ///
+    /// Clearing the complete previous grapheme before writing prevents a
+    /// narrow overwrite from leaving a stale wide continuation cell behind.
+    pub fn write_span(&mut self, span: &CellSpan) -> Result<(), TextRunError> {
+        if span.row >= self.rows
+            || span.column >= self.columns
+            || span.width == 0
+            || span.width > self.columns - span.column
+        {
+            return Err(TextRunError::InvalidSpan {
+                row: span.row,
+                column: span.column,
+                width: span.width,
+            });
+        }
+        for column in span.column..span.column + span.width {
+            self.clear_glyph_at(span.row, column);
+        }
+        for offset in 0..span.width {
+            let index = span.row * self.columns + span.column + offset;
+            self.cells[index] = span.cell_at(offset).ok_or(TextRunError::InvalidSpan {
+                row: span.row,
+                column: span.column,
+                width: span.width,
+            })?;
+        }
+        Ok(())
+    }
+
+    fn clear_glyph_at(&mut self, row: usize, column: usize) {
+        let index = row * self.columns + column;
+        let head_column = match self.cells[index].role {
+            CellRole::Head => column,
+            CellRole::Continuation { head_column } => head_column,
+            CellRole::Empty => return,
+        };
+        let glyph = self.cells[index].glyph;
+        let mut cursor = head_column;
+        loop {
+            let current = &self.cells[row * self.columns + cursor];
+            if current.glyph != glyph {
+                break;
+            }
+            let continuation = matches!(current.role, CellRole::Continuation { .. });
+            self.cells[row * self.columns + cursor] = empty_cell();
+            if !continuation {
+                break;
+            }
+            cursor += 1;
+            if cursor >= self.columns {
+                break;
+            }
+        }
+    }
+}
+
+/// A materialized frame produced from one run buffer.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TextFrame {
+    columns: usize,
+    rows: usize,
+    spans: Vec<CellSpan>,
+    grid: CellGrid,
+    cursor: Option<CursorLocation>,
+}
+
+impl TextFrame {
+    /// Return the frame width.
+    pub const fn columns(&self) -> usize {
+        self.columns
+    }
+
+    /// Return the frame height.
+    pub const fn rows(&self) -> usize {
+        self.rows
+    }
+
+    /// Return spans in deterministic source/layout order.
+    pub fn spans(&self) -> &[CellSpan] {
+        &self.spans
+    }
+
+    /// Return row-major cells. Strings are only stored on head cells.
+    pub fn cells(&self) -> &[TextCell] {
+        self.grid.cells()
+    }
+
+    /// Return the materialized cursor location, if requested.
+    pub const fn cursor(&self) -> Option<CursorLocation> {
+        self.cursor
+    }
+}
+
+/// A cursor's resolved frame location.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CursorLocation {
+    row: usize,
+    column: usize,
+    shape: CursorShape,
+    visible: bool,
+}
+
+impl CursorLocation {
+    /// Return the cursor row.
+    pub const fn row(self) -> usize {
+        self.row
+    }
+
+    /// Return the cursor column.
+    pub const fn column(self) -> usize {
+        self.column
+    }
+
+    /// Return the cursor shape.
+    pub const fn shape(self) -> CursorShape {
+        self.shape
+    }
+
+    /// Return whether the cursor should be painted.
+    pub const fn visible(self) -> bool {
+        self.visible
+    }
+}
+
+/// A materialized run buffer. Its clusters are reusable across frame paints.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TextRunBuffer {
+    profile: UnicodeProfile,
+    runs: Vec<TextRun>,
+    atoms: Vec<TextAtom>,
+    source_length: usize,
+}
+
+impl TextRunBuffer {
+    /// Segment and materialize runs exactly once.
+    pub fn new(runs: &[TextRun], profile: UnicodeProfile) -> Result<Self, TextRunError> {
+        if runs.len() > MAX_TEXT_RUNS {
+            return Err(TextRunError::RunLimitExceeded {
+                actual: runs.len(),
+                maximum: MAX_TEXT_RUNS,
+            });
+        }
+        let source_length = runs.iter().try_fold(0usize, |total, run| {
+            total.checked_add(run.text.len()).ok_or(TextRunError::InputTooLarge {
+                actual: usize::MAX,
+                maximum: MAX_TEXT_BUFFER_BYTES,
+            })
+        })?;
+        if source_length > MAX_TEXT_BUFFER_BYTES {
+            return Err(TextRunError::InputTooLarge {
+                actual: source_length,
+                maximum: MAX_TEXT_BUFFER_BYTES,
+            });
+        }
+
+        let mut atoms = Vec::new();
+        let mut source_offset = 0usize;
+        for (run_index, run) in runs.iter().enumerate() {
+            let segmented = crate::segment_utf8(run.bytes(), profile);
+            for cluster in segmented.clusters() {
+                let source_start = source_offset.saturating_add(cluster.source_start);
+                let source_end = source_offset.saturating_add(cluster.source_end);
+                if cluster.kind == UnicodeClusterKind::HardBreak {
+                    atoms.push(TextAtom {
+                        text: String::new(),
+                        source_start,
+                        source_end,
+                        width: 0,
+                        kind: cluster.kind,
+                        style: run.style,
+                        glyph: GlyphId::new(
+                            profile,
+                            run.style,
+                            run_index,
+                            source_start,
+                            source_end,
+                            &cluster.text,
+                        ),
+                    });
+                    continue;
+                }
+                atoms.push(TextAtom {
+                    text: cluster.text.clone(),
+                    source_start,
+                    source_end,
+                    width: cluster.width.max(1),
+                    kind: cluster.kind,
+                    style: run.style,
+                    glyph: GlyphId::new(
+                        profile,
+                        run.style,
+                        run_index,
+                        source_start,
+                        source_end,
+                        &cluster.text,
+                    ),
+                });
+            }
+            source_offset = source_offset.saturating_add(run.text.len());
+        }
+        Ok(Self { profile, runs: runs.to_vec(), atoms, source_length })
+    }
+
+    /// Return the selected Unicode profile.
+    pub const fn profile(&self) -> UnicodeProfile {
+        self.profile
+    }
+
+    /// Return the original immutable runs.
+    pub fn runs(&self) -> &[TextRun] {
+        &self.runs
+    }
+
+    /// Return concatenated source length in bytes.
+    pub const fn source_length(&self) -> usize {
+        self.source_length
+    }
+
+    /// Materialize spans and cells for a bounded viewport without reparsing.
+    pub fn layout(
+        &self,
+        columns: usize,
+        options: TextLayoutOptions,
+    ) -> Result<TextFrame, TextRunError> {
+        validate_layout_options(columns, options, self.source_length)?;
+        let mut state = LayoutState::default();
+        for atom in &self.atoms {
+            state.append(atom, columns, self.profile, options)?;
+        }
+        if state.cursor_location.is_none() {
+            state.cursor_location =
+                cursor_after_atoms(options.cursor, &self.atoms, state.row, state.column);
+        }
+        let rows = state.row.saturating_add(1);
+        validate_dimensions(columns, rows)?;
+        let mut grid = CellGrid::new(columns, rows)?;
+        for span in &state.spans {
+            grid.write_span(span)?;
+        }
+        Ok(TextFrame { columns, rows, spans: state.spans, grid, cursor: state.cursor_location })
+    }
+}
+
+#[derive(Default)]
+struct LayoutState {
+    row: usize,
+    column: usize,
+    cell_count: usize,
+    spans: Vec<CellSpan>,
+    cursor_location: Option<CursorLocation>,
+}
+
+impl LayoutState {
+    fn append(
+        &mut self,
+        atom: &TextAtom,
+        columns: usize,
+        profile: UnicodeProfile,
+        options: TextLayoutOptions,
+    ) -> Result<(), TextRunError> {
+        if self.cursor_location.is_none() {
+            self.cursor_location = cursor_before_atom(options.cursor, atom, self.row, self.column);
+        }
+        if atom.kind == UnicodeClusterKind::HardBreak {
+            if self.cursor_location.is_none() {
+                if let Some(requested) = options.cursor {
+                    if requested.offset < atom.source_end {
+                        self.cursor_location = Some(CursorLocation {
+                            row: self.row,
+                            column: self.column,
+                            shape: requested.shape,
+                            visible: requested.visible,
+                        });
+                    }
+                }
+            }
+            self.row = self.row.saturating_add(1);
+            self.column = 0;
+            return Ok(());
+        }
+        let width = atom_width(atom, self.column, profile);
+        let (text, width) = self.place_atom(atom, width, columns, profile);
+        if self.cell_count.saturating_add(width) > MAX_TEXT_CELLS {
+            return Err(TextRunError::CellLimitExceeded {
+                actual: self.cell_count.saturating_add(width),
+                maximum: MAX_TEXT_CELLS,
+            });
+        }
+        let selected = options
+            .selection
+            .is_some_and(|selection| selection.intersects(atom.source_start, atom.source_end));
+        let cursor = options.cursor.is_some_and(|requested| {
+            requested.visible
+                && requested.offset >= atom.source_start
+                && requested.offset < atom.source_end
+        });
+        self.spans.push(CellSpan {
+            row: self.row,
+            column: self.column,
+            width,
+            text,
+            source_start: atom.source_start,
+            source_end: atom.source_end,
+            glyph: atom.glyph,
+            style: atom.style,
+            selected,
+            cursor,
+        });
+        if self.cursor_location.is_none() {
+            if let Some(requested) = options.cursor {
+                if requested.offset > atom.source_start && requested.offset < atom.source_end {
+                    self.cursor_location = Some(CursorLocation {
+                        row: self.row,
+                        column: self.column,
+                        shape: requested.shape,
+                        visible: requested.visible,
+                    });
+                }
+            }
+        }
+        self.column = self.column.saturating_add(width);
+        self.cell_count = self.cell_count.saturating_add(width);
+        Ok(())
+    }
+
+    fn place_atom(
+        &mut self,
+        atom: &TextAtom,
+        width: usize,
+        columns: usize,
+        profile: UnicodeProfile,
+    ) -> (String, usize) {
+        if width > columns {
+            return (String::from('\u{fffd}'), 1);
+        }
+        if self.column.saturating_add(width) > columns {
+            self.row = self.row.saturating_add(1);
+            self.column = 0;
+            let width = atom_width(atom, self.column, profile);
+            if width > columns {
+                return (String::from('\u{fffd}'), 1);
+            }
+            return (atom_text(atom, width), width);
+        }
+        (atom_text(atom, width), width)
+    }
+}
+
+fn validate_layout_options(
+    columns: usize,
+    options: TextLayoutOptions,
+    source_length: usize,
+) -> Result<(), TextRunError> {
+    if columns == 0 || columns > crate::MAX_LINE_COLUMNS {
+        return Err(TextRunError::InvalidColumns {
+            actual: columns,
+            maximum: crate::MAX_LINE_COLUMNS,
+        });
+    }
+    if let Some(selection) = options.selection {
+        if selection.end > source_length {
+            return Err(TextRunError::InvalidSelection {
+                start: selection.start,
+                end: selection.end,
+            });
+        }
+    }
+    if let Some(cursor) = options.cursor {
+        if cursor.offset > source_length {
+            return Err(TextRunError::InvalidCursor {
+                actual: cursor.offset,
+                maximum: source_length,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Materialize runs directly for callers that do not need to retain a buffer.
+pub fn materialize_text_runs(
+    runs: &[TextRun],
+    columns: usize,
+    profile: UnicodeProfile,
+    options: TextLayoutOptions,
+) -> Result<TextFrame, TextRunError> {
+    TextRunBuffer::new(runs, profile)?.layout(columns, options)
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct TextAtom {
+    text: String,
+    source_start: usize,
+    source_end: usize,
+    width: usize,
+    kind: UnicodeClusterKind,
+    style: TextStyle,
+    glyph: GlyphId,
+}
+
+impl GlyphId {
+    fn new(
+        profile: UnicodeProfile,
+        style: TextStyle,
+        run_index: usize,
+        source_start: usize,
+        source_end: usize,
+        text: &str,
+    ) -> Self {
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        for byte in profile.id.as_bytes() {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+        for value in [style.id(), run_index as u64, source_start as u64, source_end as u64] {
+            for byte in value.to_le_bytes() {
+                hash ^= u64::from(byte);
+                hash = hash.wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        for byte in text.as_bytes() {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+        Self(if hash == 0 { 1 } else { hash })
+    }
+}
+
+fn atom_width(atom: &TextAtom, column: usize, profile: UnicodeProfile) -> usize {
+    if atom.kind == UnicodeClusterKind::Tab {
+        let size = profile.tab_size.max(1);
+        size - column % size
+    } else {
+        atom.width.max(1)
+    }
+}
+
+fn atom_text(atom: &TextAtom, width: usize) -> String {
+    if atom.kind == UnicodeClusterKind::Tab { " ".repeat(width) } else { atom.text.clone() }
+}
+
+fn cursor_before_atom(
+    cursor: Option<TextCursor>,
+    atom: &TextAtom,
+    row: usize,
+    column: usize,
+) -> Option<CursorLocation> {
+    let requested = cursor?;
+    (requested.offset <= atom.source_start).then_some(CursorLocation {
+        row,
+        column,
+        shape: requested.shape,
+        visible: requested.visible,
+    })
+}
+
+fn cursor_after_atoms(
+    cursor: Option<TextCursor>,
+    atoms: &[TextAtom],
+    row: usize,
+    column: usize,
+) -> Option<CursorLocation> {
+    let requested = cursor?;
+    if requested.offset == atoms.last().map_or(0, |atom| atom.source_end) {
+        Some(CursorLocation { row, column, shape: requested.shape, visible: requested.visible })
+    } else {
+        None
+    }
+}
+
+fn validate_dimensions(columns: usize, rows: usize) -> Result<(), TextRunError> {
+    if columns == 0 || columns > crate::MAX_LINE_COLUMNS || rows == 0 || rows > MAX_TEXT_ROWS {
+        return Err(TextRunError::InvalidDimensions { columns, rows });
+    }
+    Ok(())
+}
+
+fn empty_cell() -> TextCell {
+    TextCell {
+        text: None,
+        glyph: None,
+        style: TextStyle::default(),
+        role: CellRole::Empty,
+        selected: false,
+        cursor: false,
+    }
+}
+
+/// Errors returned by bounded text-run and cell-span operations.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TextRunError {
+    /// Aggregate source bytes exceeded the run-buffer bound.
+    InputTooLarge { actual: usize, maximum: usize },
+    /// Too many runs were supplied.
+    RunLimitExceeded { actual: usize, maximum: usize },
+    /// Too many output cells were requested.
+    CellLimitExceeded { actual: usize, maximum: usize },
+    /// Invalid viewport dimensions.
+    InvalidColumns { actual: usize, maximum: usize },
+    /// Invalid grid or frame dimensions.
+    InvalidDimensions { columns: usize, rows: usize },
+    /// An ordered selection range was invalid.
+    InvalidSelection { start: usize, end: usize },
+    /// A cursor exceeded the concatenated source length.
+    InvalidCursor { actual: usize, maximum: usize },
+    /// A span did not fit the destination grid.
+    InvalidSpan { row: usize, column: usize, width: usize },
+}
+
+impl fmt::Display for TextRunError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InputTooLarge { actual, maximum } => {
+                write!(formatter, "text runs exceed {maximum} bytes (got {actual})")
+            }
+            Self::RunLimitExceeded { actual, maximum } => {
+                write!(formatter, "text runs exceed {maximum} runs (got {actual})")
+            }
+            Self::CellLimitExceeded { actual, maximum } => {
+                write!(formatter, "text runs exceed {maximum} cells (got {actual})")
+            }
+            Self::InvalidColumns { actual, maximum } => {
+                write!(formatter, "text columns must be in 1..={maximum}, got {actual}")
+            }
+            Self::InvalidDimensions { columns, rows } => {
+                write!(formatter, "invalid text grid dimensions {columns}x{rows}")
+            }
+            Self::InvalidSelection { start, end } => {
+                write!(formatter, "invalid text selection {start}..{end}")
+            }
+            Self::InvalidCursor { actual, maximum } => {
+                write!(formatter, "text cursor offset {actual} exceeds {maximum}")
+            }
+            Self::InvalidSpan { row, column, width } => {
+                write!(formatter, "text span at ({row},{column}) has invalid width {width}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for TextRunError {}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        CellGrid, CellRole, CursorShape, TextCursor, TextLayoutOptions, TextRun, TextRunBuffer,
+        TextSelection, TextStyle,
+    };
+    use crate::default_unicode_profile;
+
+    fn run(value: &str, style: u64) -> TextRun {
+        TextRun::new(value, TextStyle::new(style)).expect("bounded run")
+    }
+
+    #[test]
+    fn style_boundaries_remain_distinct_materialized_spans() {
+        let buffer = TextRunBuffer::new(&[run("a", 1), run("b", 2)], default_unicode_profile())
+            .expect("buffer");
+        let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
+
+        assert_eq!(frame.spans().len(), 2);
+        assert_eq!(frame.spans()[0].style(), TextStyle::new(1));
+        assert_eq!(frame.spans()[1].style(), TextStyle::new(2));
+        assert_ne!(frame.spans()[0].glyph_id(), frame.spans()[1].glyph_id());
+        assert_eq!(frame.cells()[0].style(), TextStyle::new(1));
+        assert_eq!(frame.cells()[1].style(), TextStyle::new(2));
+    }
+
+    #[test]
+    fn wide_spans_produce_shared_glyph_continuation_cells() {
+        let buffer =
+            TextRunBuffer::new(&[run("界", 3)], default_unicode_profile()).expect("buffer");
+        let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
+        let span = &frame.spans()[0];
+
+        assert_eq!(span.width(), 2);
+        assert_eq!(frame.cells()[0].role(), CellRole::Head);
+        assert_eq!(frame.cells()[1].role(), CellRole::Continuation { head_column: 0 });
+        assert_eq!(frame.cells()[0].glyph_id(), frame.cells()[1].glyph_id());
+    }
+
+    #[test]
+    fn wide_overwrite_clears_previous_head_and_continuation() {
+        let buffer =
+            TextRunBuffer::new(&[run("界a", 1)], default_unicode_profile()).expect("buffer");
+        let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
+        let mut grid = CellGrid::new(4, 1).expect("grid");
+        grid.write_span(&frame.spans()[0]).expect("wide write");
+        let overwrite = super::CellSpan {
+            row: 0,
+            column: 1,
+            width: 1,
+            text: String::from("x"),
+            source_start: 3,
+            source_end: 4,
+            glyph: frame.spans()[1].glyph_id(),
+            style: TextStyle::new(1),
+            selected: false,
+            cursor: false,
+        };
+        grid.write_span(&overwrite).expect("narrow overwrite");
+
+        assert_eq!(grid.cell(0, 0).expect("cell").role(), CellRole::Empty);
+        assert_eq!(grid.cell(0, 1).expect("cell").role(), CellRole::Head);
+        assert_eq!(grid.cell(0, 2).expect("cell").role(), CellRole::Empty);
+    }
+
+    #[test]
+    fn selection_and_cursor_resolve_to_grapheme_cells() {
+        let buffer =
+            TextRunBuffer::new(&[run("a界b", 7)], default_unicode_profile()).expect("buffer");
+        let options = TextLayoutOptions {
+            selection: Some(TextSelection::new(1, 4).expect("selection")),
+            cursor: Some(TextCursor::new(1, CursorShape::Bar, true)),
+        };
+        let frame = buffer.layout(8, options).expect("layout");
+
+        assert_eq!(frame.spans()[1].source_range(), (1, 4));
+        assert!(frame.spans()[1].selected());
+        assert!(frame.spans()[1].cursor());
+        assert_eq!(frame.cursor().expect("cursor").column(), 1);
+        assert_eq!(frame.cursor().expect("cursor").shape(), CursorShape::Bar);
+    }
+
+    #[test]
+    fn wrapping_reuses_materialized_atoms_and_tabs_follow_layout_columns() {
+        let buffer =
+            TextRunBuffer::new(&[run("a\tb", 1)], default_unicode_profile()).expect("buffer");
+        let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
+
+        assert_eq!(
+            frame.spans().iter().map(super::CellSpan::text).collect::<Vec<_>>(),
+            ["a", "   ", "b"]
+        );
+        assert_eq!(frame.spans()[1].width(), 3);
+        assert_eq!(frame.spans()[2].row(), 1);
+    }
+}

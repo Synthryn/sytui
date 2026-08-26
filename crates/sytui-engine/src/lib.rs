@@ -10,6 +10,7 @@ mod layout_mapping;
 mod line_layout;
 mod node;
 mod render;
+mod text_runs;
 mod tree;
 mod unicode;
 
@@ -43,6 +44,12 @@ pub use line_layout::{
 };
 pub use node::{NodeKind, NodeSnapshot};
 pub use render::AnsiFrame;
+pub use text_runs::{
+    CellGrid, CellRole, CellSpan, CursorLocation, CursorShape, GlyphId, MAX_TEXT_BUFFER_BYTES,
+    MAX_TEXT_CELLS, MAX_TEXT_ROWS, MAX_TEXT_RUNS, TextCell, TextCursor, TextFrame,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection, TextStyle,
+    materialize_text_runs,
+};
 pub use tree::Engine;
 pub(crate) use tree::EngineState;
 pub use unicode::{
