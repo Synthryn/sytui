@@ -4,6 +4,7 @@ const MAX_CALLBACKS = 4_096;
 const MAX_PENDING_CALLBACKS = 4_096;
 const MAX_CALLBACK_TOKEN = (1n << 64n) - 1n;
 const DEFAULT_TURN_BUDGET = 32;
+const DEFAULT_IN_FLIGHT_CALLBACKS = 32;
 
 export type NativeCallbackEvent =
   | (Extract<SemanticEvent, { readonly kind: "key" }> & { readonly token: bigint })
@@ -109,6 +110,10 @@ function callbackEvent(event: SemanticEvent): NativeCallbackEvent | null {
   return null;
 }
 
+function observeReporter(report: Promise<void>, onError: (error: unknown) => void): void {
+  void report.catch(onError);
+}
+
 /**
  * Owns callback tokens and keeps native input queues independent from user
  * callback promises. Native events are copied into a bounded FIFO and invoked
@@ -121,12 +126,14 @@ export class NativeCallbackRegistry {
   readonly #maxCallbacks: number;
   readonly #maxPending: number;
   readonly #maxCallbacksPerTurn: number;
+  readonly #maxInFlight: number;
   readonly #signal: AbortSignal | undefined;
   readonly #scheduleMacrotask: NativeCallbackMacrotaskScheduler;
   readonly #onError: NativeCallbackRegistryOptions["onError"];
   #nextToken = 1n;
   #scheduled = false;
   #active = false;
+  #inFlight = 0;
   #closed = false;
   #lastError: unknown = null;
 
@@ -149,6 +156,7 @@ export class NativeCallbackRegistry {
       MAX_PENDING_CALLBACKS,
       "maxCallbacksPerTurn",
     );
+    this.#maxInFlight = Math.min(this.#maxPending, DEFAULT_IN_FLIGHT_CALLBACKS);
     this.#signal = options.signal;
     this.#scheduleMacrotask = options.scheduleMacrotask ?? DEFAULT_MACROTASK_SCHEDULER;
     this.#onError = options.onError;
@@ -167,7 +175,7 @@ export class NativeCallbackRegistry {
   }
 
   get pending(): number {
-    return this.#queue.length + (this.#active ? 1 : 0);
+    return this.#queue.length + this.#inFlight;
   }
 
   get lastError(): unknown {
@@ -184,6 +192,8 @@ export class NativeCallbackRegistry {
     if (!validTarget(target))
       throw new TypeError("callback target must contain positive u64 values");
     if (typeof handler !== "function") throw new TypeError("callback handler must be a function");
+    const sourceSignal = options.signal;
+    if (sourceSignal?.aborted) return this.#disposedRegistration(target);
     const previousToken = this.#nodes.get(targetKey(target));
     if (previousToken === undefined && this.#entries.size >= this.#maxCallbacks) {
       throw new RangeError(`callback registry limit ${this.#maxCallbacks} was exceeded`);
@@ -191,13 +201,13 @@ export class NativeCallbackRegistry {
     if (previousToken !== undefined) this.unregister(previousToken);
     const token = this.#allocateToken();
     const controller = new AbortController();
-    const sourceSignal = options.signal;
     let removeSourceListener: (() => void) | undefined;
     if (sourceSignal !== undefined) {
-      const abort = (): void => controller.abort();
+      const abort = (): void => {
+        this.unregister(token);
+      };
       sourceSignal.addEventListener("abort", abort, { once: true });
       removeSourceListener = () => sourceSignal.removeEventListener("abort", abort);
-      if (sourceSignal.aborted) controller.abort();
     }
     const entry: CallbackEntry = {
       token,
@@ -205,10 +215,11 @@ export class NativeCallbackRegistry {
       handler,
       controller,
       removeSourceListener,
-      disposed: controller.signal.aborted,
+      disposed: false,
     };
     this.#entries.set(token, entry);
     this.#nodes.set(targetKey(target), token);
+    if (sourceSignal?.aborted) this.unregister(token);
     return {
       token,
       target,
@@ -228,6 +239,9 @@ export class NativeCallbackRegistry {
     this.#entries.delete(token);
     if (this.#nodes.get(targetKey(entry.target)) === token) {
       this.#nodes.delete(targetKey(entry.target));
+    }
+    for (let index = this.#queue.length - 1; index >= 0; index -= 1) {
+      if (this.#queue[index]?.entry.token === token) this.#queue.splice(index, 1);
     }
     return true;
   }
@@ -277,6 +291,16 @@ export class NativeCallbackRegistry {
     for (const token of this.#entries.keys()) this.unregister(token);
   }
 
+  #disposedRegistration(target: SemanticEventTarget | null): NativeCallbackRegistration {
+    const token = this.#allocateToken();
+    return {
+      token,
+      target,
+      disposed: true,
+      dispose: () => undefined,
+    };
+  }
+
   #allocateToken(): bigint {
     if (this.#nextToken > MAX_CALLBACK_TOKEN) {
       throw new RangeError("callback token space is exhausted");
@@ -292,9 +316,11 @@ export class NativeCallbackRegistry {
     try {
       this.#scheduleMacrotask(() => {
         this.#scheduled = false;
-        void this.#pump().catch((error: unknown) => {
+        try {
+          this.#pump();
+        } catch (error: unknown) {
           this.#lastError = error;
-        });
+        }
       });
     } catch (error: unknown) {
       this.#scheduled = false;
@@ -302,37 +328,74 @@ export class NativeCallbackRegistry {
     }
   }
 
-  async #pump(): Promise<void> {
+  #pump(): void {
     if (this.#active || this.#closed) return;
     this.#active = true;
     let processed = 0;
     try {
-      while (this.#queue.length > 0 && !this.#closed && processed < this.#maxCallbacksPerTurn) {
+      while (
+        this.#queue.length > 0 &&
+        this.#inFlight < this.#maxInFlight &&
+        !this.#closed &&
+        processed < this.#maxCallbacksPerTurn
+      ) {
         const work = this.#queue.shift();
         if (work === undefined) break;
         processed += 1;
         if (work.entry.disposed || work.entry.controller.signal.aborted) continue;
-        try {
-          await work.entry.handler(work.event, {
-            signal: work.entry.controller.signal,
-            target: work.entry.target,
-            token: work.entry.token,
-          });
-        } catch (error: unknown) {
-          await this.#reportError(error, work.event);
-        }
+        if (this.#startWork(work)) break;
       }
     } finally {
       this.#active = false;
     }
+    if (this.#queue.length > 0 && this.#inFlight < this.#maxInFlight && !this.#closed) {
+      this.#schedulePump();
+    }
+  }
+
+  #startWork(work: CallbackWork): boolean {
+    this.#inFlight += 1;
+    let result: void | Promise<void>;
+    try {
+      result = work.entry.handler(work.event, {
+        signal: work.entry.controller.signal,
+        target: work.entry.target,
+        token: work.entry.token,
+      });
+    } catch (error: unknown) {
+      this.#reportError(error, work.event);
+      this.#finishWork();
+      return false;
+    }
+    if (result === undefined) {
+      this.#finishWork();
+      return false;
+    }
+    void Promise.resolve(result).then(
+      () => this.#finishWork(),
+      (error: unknown) => {
+        this.#reportError(error, work.event);
+        this.#finishWork();
+      },
+    );
+    return true;
+  }
+
+  #finishWork(): void {
+    this.#inFlight -= 1;
     if (this.#queue.length > 0 && !this.#closed) this.#schedulePump();
   }
 
-  async #reportError(error: unknown, event: NativeCallbackEvent): Promise<void> {
+  #reportError(error: unknown, event: NativeCallbackEvent): void {
     this.#lastError = error;
     if (this.#onError === undefined) return;
     try {
-      await this.#onError(error, event);
+      const report = this.#onError(error, event);
+      if (report !== undefined) {
+        observeReporter(report, (reporterError: unknown) => {
+          this.#lastError = reporterError;
+        });
+      }
     } catch (reporterError: unknown) {
       this.#lastError = reporterError;
     }

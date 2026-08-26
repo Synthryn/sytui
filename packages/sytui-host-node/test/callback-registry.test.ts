@@ -112,6 +112,44 @@ describe("native callback registry", () => {
     registry.close();
   });
 
+  it("unregisters on signal abort and reuses the callback capacity", () => {
+    const registry = new NativeCallbackRegistry({ maxCallbacks: 1 });
+    const controller = new AbortController();
+    const registration = registry.register(target, () => undefined, {
+      signal: controller.signal,
+    });
+
+    registry.enqueue(batch(key(registration.token)));
+    expect(registry.pending).toBe(1);
+    controller.abort();
+
+    expect(registration.disposed).toBe(true);
+    expect(registry.size).toBe(0);
+    expect(registry.pending).toBe(0);
+
+    const replacement = registry.register(target, () => undefined);
+    expect(registry.size).toBe(1);
+    replacement.dispose();
+    registry.close();
+  });
+
+  it("does not insert registrations whose signal is already aborted", () => {
+    const registry = new NativeCallbackRegistry({ maxCallbacks: 1 });
+    const controller = new AbortController();
+    controller.abort();
+
+    const registration = registry.register(target, () => undefined, {
+      signal: controller.signal,
+    });
+
+    expect(registration.disposed).toBe(true);
+    expect(registry.size).toBe(0);
+    const active = registry.register(target, () => undefined);
+    expect(registry.size).toBe(1);
+    active.dispose();
+    registry.close();
+  });
+
   it("isolates rejecting callbacks and continues FIFO work", async () => {
     const scheduled: Array<() => void> = [];
     const errors: unknown[] = [];
@@ -189,6 +227,40 @@ describe("native callback registry", () => {
     scheduled.shift()?.();
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(calls).toEqual([first.token, second.token]);
+    registry.close();
+  });
+
+  it("services later callbacks while an earlier callback remains pending", async () => {
+    const scheduled: Array<() => void> = [];
+    const calls: bigint[] = [];
+    let releaseFirst: (() => void) | undefined;
+    const firstPending = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const registry = new NativeCallbackRegistry({
+      maxCallbacksPerTurn: 1,
+      scheduleMacrotask: (task) => scheduled.push(task),
+    });
+    const first = registry.register(target, async (event) => {
+      calls.push(event.token);
+      await firstPending;
+    });
+    const second = registry.register({ ...target, node: 12n }, (event) => {
+      calls.push(event.token);
+    });
+
+    registry.enqueue(batch(key(first.token), key(second.token, { ...target, node: 12n })));
+    scheduled.shift()?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(calls).toEqual([first.token]);
+
+    scheduled.shift()?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(calls).toEqual([first.token, second.token]);
+
+    releaseFirst?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(registry.pending).toBe(0);
     registry.close();
   });
 
