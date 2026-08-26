@@ -281,6 +281,9 @@ impl EngineState {
             Mutation::Commit { .. } => {
                 Err(EngineError::invalid_input("commit is not an apply operation"))
             }
+            _ => Err(EngineError::unsupported(
+                "complete mutation operation is not retained by this engine slice",
+            )),
         }
     }
 
