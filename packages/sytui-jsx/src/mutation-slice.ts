@@ -4,6 +4,7 @@ export const SLICE_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 1 });
 export const SLICE_MAX_BATCH_BYTES = 1_048_576;
 export const SLICE_MAX_RECORDS = 4_096;
 export const SLICE_MAX_TEXT_BYTES = 65_536;
+export const SLICE_MAX_BYTES = SLICE_MAX_TEXT_BYTES;
 
 const MAX_U64 = (1n << 64n) - 1n;
 const U64_BYTES = 8;
@@ -16,6 +17,12 @@ export interface SliceHandle {
   readonly node: bigint;
   readonly generation: bigint;
 }
+
+export type SlicePropertyValue =
+  | Readonly<{ readonly kind: "bool"; readonly value: boolean }>
+  | Readonly<{ readonly kind: "integer"; readonly value: bigint }>
+  | Readonly<{ readonly kind: "text"; readonly value: string }>
+  | Readonly<{ readonly kind: "bytes"; readonly value: Uint8Array }>;
 
 export type SliceMutation =
   | Readonly<{ readonly kind: "create-root"; readonly handle: SliceHandle }>
@@ -37,6 +44,44 @@ export type SliceMutation =
       readonly handle: SliceHandle;
       readonly token: bigint;
     }>
+  | Readonly<{ readonly kind: "remove"; readonly parent: SliceHandle; readonly child: SliceHandle }>
+  | Readonly<{ readonly kind: "delete"; readonly handle: SliceHandle }>
+  | Readonly<{
+      readonly kind: "insert-before";
+      readonly parent: SliceHandle;
+      readonly child: SliceHandle;
+      readonly before: SliceHandle;
+    }>
+  | Readonly<{
+      readonly kind: "set-property";
+      readonly handle: SliceHandle;
+      readonly name: string;
+      readonly value: SlicePropertyValue;
+    }>
+  | Readonly<{
+      readonly kind: "remove-property";
+      readonly handle: SliceHandle;
+      readonly name: string;
+    }>
+  | Readonly<{
+      readonly kind: "set-style";
+      readonly handle: SliceHandle;
+      readonly name: string;
+      readonly value: SlicePropertyValue;
+    }>
+  | Readonly<{ readonly kind: "remove-style"; readonly handle: SliceHandle; readonly name: string }>
+  | Readonly<{
+      readonly kind: "insert-text";
+      readonly handle: SliceHandle;
+      readonly offset: number;
+      readonly text: string;
+    }>
+  | Readonly<{
+      readonly kind: "delete-text";
+      readonly handle: SliceHandle;
+      readonly offset: number;
+      readonly length: number;
+    }>
   | Readonly<{ readonly kind: "commit"; readonly transaction: bigint }>;
 
 export interface SliceMutationBatch {
@@ -50,6 +95,7 @@ export type SliceMutationErrorCode =
   | "invalid-identifier"
   | "invalid-magic"
   | "invalid-operation"
+  | "invalid-value"
   | "invalid-revision"
   | "invalid-text"
   | "truncated"
@@ -172,10 +218,60 @@ function validateBatch(batch: SliceMutationBatch): void {
       case "append":
         validateHandle(operation.parent);
         validateHandle(operation.child);
+        rejectSame(operation.parent, operation.child, "append");
         break;
       case "callback-token":
         validateHandle(operation.handle);
         assertU64(operation.token, "callback token");
+        break;
+      case "remove":
+        validateHandle(operation.parent);
+        validateHandle(operation.child);
+        rejectSame(operation.parent, operation.child, "remove");
+        break;
+      case "delete":
+        validateHandle(operation.handle);
+        break;
+      case "insert-before":
+        validateHandle(operation.parent);
+        validateHandle(operation.child);
+        validateHandle(operation.before);
+        if (
+          sameHandle(operation.parent, operation.child) ||
+          sameHandle(operation.parent, operation.before) ||
+          sameHandle(operation.child, operation.before)
+        ) {
+          throw new SliceMutationError(
+            "invalid-operation",
+            "insert-before handles must be distinct",
+          );
+        }
+        break;
+      case "set-property":
+      case "set-style":
+        validateHandle(operation.handle);
+        validateName(operation.name);
+        validatePropertyValue(operation.value);
+        break;
+      case "remove-property":
+      case "remove-style":
+        validateHandle(operation.handle);
+        validateName(operation.name);
+        break;
+      case "insert-text":
+        validateHandle(operation.handle);
+        assertU32(operation.offset, "text offset");
+        if (encodeText(operation.text).byteLength === 0) {
+          throw new SliceMutationError("invalid-operation", "insert-text must not be empty");
+        }
+        break;
+      case "delete-text":
+        validateHandle(operation.handle);
+        assertU32(operation.offset, "text offset");
+        assertU32(operation.length, "text length");
+        if (operation.length === 0) {
+          throw new SliceMutationError("invalid-operation", "delete-text length must be non-zero");
+        }
         break;
       default:
         throw new SliceMutationError("invalid-operation", "mutation operation kind is unknown");
@@ -207,9 +303,64 @@ function validateHandle(handle: SliceHandle): void {
   assertU64(handle.generation, "generation");
 }
 
+function sameHandle(left: SliceHandle, right: SliceHandle): boolean {
+  return (
+    left.session === right.session &&
+    left.node === right.node &&
+    left.generation === right.generation
+  );
+}
+
+function rejectSame(left: SliceHandle, right: SliceHandle, operation: string): void {
+  if (sameHandle(left, right)) {
+    throw new SliceMutationError("invalid-operation", `${operation} handles must be distinct`);
+  }
+}
+
+function validateName(name: string): void {
+  if (encodeText(name).byteLength === 0) {
+    throw new SliceMutationError("invalid-operation", "property and style names must not be empty");
+  }
+}
+
+function validatePropertyValue(value: SlicePropertyValue): void {
+  switch (value.kind) {
+    case "bool":
+      if (typeof value.value !== "boolean") {
+        throw new SliceMutationError("invalid-value", "boolean property value is malformed");
+      }
+      return;
+    case "integer":
+      if (
+        typeof value.value !== "bigint" ||
+        value.value < -(1n << 63n) ||
+        value.value > (1n << 63n) - 1n
+      ) {
+        throw new SliceMutationError("invalid-value", "integer property value is outside int64");
+      }
+      return;
+    case "text":
+      encodeText(value.value);
+      return;
+    case "bytes":
+      if (!(value.value instanceof Uint8Array) || value.value.byteLength > SLICE_MAX_BYTES) {
+        throw new SliceMutationError("batch-limit", "byte property value exceeds its byte limit");
+      }
+      return;
+    default:
+      throw new SliceMutationError("invalid-value", "property value kind is unknown");
+  }
+}
+
 function assertU64(value: bigint, label: string): void {
   if (typeof value !== "bigint" || value <= 0n || value > MAX_U64) {
     throw new SliceMutationError("invalid-identifier", `${label} must be a non-zero uint64`);
+  }
+}
+
+function assertU32(value: number, label: string): void {
+  if (!Number.isSafeInteger(value) || value < 0 || value > 0xffff_ffff) {
+    throw new SliceMutationError("invalid-value", `${label} must be a uint32`);
   }
 }
 
@@ -272,6 +423,18 @@ function encodeOperation(operation: SliceMutation): Uint8Array {
       writeU64(bytes, 1 + HANDLE_BYTES, operation.token);
       return bytes;
     }
+    case "remove":
+    case "delete":
+    case "insert-before":
+      return encodeRelationshipOperation(operation);
+    case "set-property":
+    case "set-style":
+    case "remove-property":
+    case "remove-style":
+      return encodePropertyOperation(operation);
+    case "insert-text":
+    case "delete-text":
+      return encodeTextOperation(operation);
     case "commit": {
       const bytes = new Uint8Array(1 + U64_BYTES);
       bytes[0] = 7;
@@ -280,6 +443,100 @@ function encodeOperation(operation: SliceMutation): Uint8Array {
     }
     default:
       throw new SliceMutationError("invalid-operation", "mutation operation kind is unknown");
+  }
+}
+
+function encodeRelationshipOperation(
+  operation: Extract<SliceMutation, { readonly kind: "remove" | "delete" | "insert-before" }>,
+): Uint8Array {
+  const handleCount = operation.kind === "insert-before" ? 3 : operation.kind === "remove" ? 2 : 1;
+  const bytes = new Uint8Array(1 + HANDLE_BYTES * handleCount);
+  bytes[0] = operation.kind === "remove" ? 8 : operation.kind === "delete" ? 9 : 10;
+  writeHandle(bytes, 1, operation.kind === "delete" ? operation.handle : operation.parent);
+  if (operation.kind !== "delete") writeHandle(bytes, 1 + HANDLE_BYTES, operation.child);
+  if (operation.kind === "insert-before") {
+    writeHandle(bytes, 1 + HANDLE_BYTES * 2, operation.before);
+  }
+  return bytes;
+}
+
+function encodePropertyOperation(
+  operation: Extract<
+    SliceMutation,
+    { readonly kind: "set-property" | "set-style" | "remove-property" | "remove-style" }
+  >,
+): Uint8Array {
+  const name = encodeText(operation.name);
+  const value = "value" in operation ? encodePropertyValue(operation.value) : new Uint8Array();
+  const bytes = new Uint8Array(1 + HANDLE_BYTES + 4 + name.byteLength + value.byteLength);
+  const tag =
+    operation.kind === "set-property"
+      ? 11
+      : operation.kind === "remove-property"
+        ? 12
+        : operation.kind === "set-style"
+          ? 13
+          : 14;
+  bytes[0] = tag;
+  writeHandle(bytes, 1, operation.handle);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  view.setUint32(1 + HANDLE_BYTES, name.byteLength, true);
+  bytes.set(name, 1 + HANDLE_BYTES + 4);
+  bytes.set(value, 1 + HANDLE_BYTES + 4 + name.byteLength);
+  return bytes;
+}
+
+function encodeTextOperation(
+  operation: Extract<SliceMutation, { readonly kind: "insert-text" | "delete-text" }>,
+): Uint8Array {
+  if (operation.kind === "delete-text") {
+    const bytes = new Uint8Array(1 + HANDLE_BYTES + 8);
+    bytes[0] = 16;
+    writeHandle(bytes, 1, operation.handle);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    view.setUint32(1 + HANDLE_BYTES, operation.offset, true);
+    view.setUint32(1 + HANDLE_BYTES + 4, operation.length, true);
+    return bytes;
+  }
+  const text = encodeText(operation.text);
+  const bytes = new Uint8Array(1 + HANDLE_BYTES + 8 + text.byteLength);
+  bytes[0] = 15;
+  writeHandle(bytes, 1, operation.handle);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  view.setUint32(1 + HANDLE_BYTES, operation.offset, true);
+  view.setUint32(1 + HANDLE_BYTES + 4, text.byteLength, true);
+  bytes.set(text, 1 + HANDLE_BYTES + 8);
+  return bytes;
+}
+
+function encodePropertyValue(value: SlicePropertyValue): Uint8Array {
+  validatePropertyValue(value);
+  switch (value.kind) {
+    case "bool":
+      return Uint8Array.from([0, value.value ? 1 : 0]);
+    case "integer": {
+      const bytes = new Uint8Array(1 + 8);
+      bytes[0] = 1;
+      new DataView(bytes.buffer).setBigInt64(1, value.value, true);
+      return bytes;
+    }
+    case "text": {
+      const text = encodeText(value.value);
+      const bytes = new Uint8Array(1 + 4 + text.byteLength);
+      bytes[0] = 2;
+      new DataView(bytes.buffer).setUint32(1, text.byteLength, true);
+      bytes.set(text, 5);
+      return bytes;
+    }
+    case "bytes": {
+      const bytes = new Uint8Array(1 + 4 + value.value.byteLength);
+      bytes[0] = 3;
+      new DataView(bytes.buffer).setUint32(1, value.value.byteLength, true);
+      bytes.set(value.value, 5);
+      return bytes;
+    }
+    default:
+      throw new SliceMutationError("invalid-value", "property value kind is unknown");
   }
 }
 
@@ -354,7 +611,123 @@ function decodeOperation(
         offset: payloadOffset + U64_BYTES,
       };
     default:
+      if (tag >= 8 && tag <= 16) return decodeExtendedOperation(view, payloadOffset, tag);
       throw new SliceMutationError("invalid-operation", `mutation operation tag ${tag} is unknown`);
+  }
+}
+
+function decodeExtendedOperation(
+  view: DataView,
+  payloadOffset: number,
+  tag: number,
+): { readonly operation: SliceMutation; readonly offset: number } {
+  if (tag === 8) {
+    return {
+      operation: {
+        kind: "remove",
+        parent: readHandle(view, payloadOffset),
+        child: readHandle(view, payloadOffset + HANDLE_BYTES),
+      },
+      offset: payloadOffset + HANDLE_BYTES * 2,
+    };
+  }
+  if (tag === 9) {
+    return {
+      operation: { kind: "delete", handle: readHandle(view, payloadOffset) },
+      offset: payloadOffset + HANDLE_BYTES,
+    };
+  }
+  if (tag === 10) {
+    return {
+      operation: {
+        kind: "insert-before",
+        parent: readHandle(view, payloadOffset),
+        child: readHandle(view, payloadOffset + HANDLE_BYTES),
+        before: readHandle(view, payloadOffset + HANDLE_BYTES * 2),
+      },
+      offset: payloadOffset + HANDLE_BYTES * 3,
+    };
+  }
+  if (tag === 11 || tag === 13) {
+    const handle = readHandle(view, payloadOffset);
+    const name = readText(view, payloadOffset + HANDLE_BYTES);
+    const value = readPropertyValue(view, name.offset);
+    return {
+      operation: {
+        kind: tag === 11 ? "set-property" : "set-style",
+        handle,
+        name: name.value,
+        value: value.value,
+      },
+      offset: value.offset,
+    };
+  }
+  if (tag === 12 || tag === 14) {
+    const handle = readHandle(view, payloadOffset);
+    const name = readText(view, payloadOffset + HANDLE_BYTES);
+    return {
+      operation: {
+        kind: tag === 12 ? "remove-property" : "remove-style",
+        handle,
+        name: name.value,
+      },
+      offset: name.offset,
+    };
+  }
+  if (tag === 15) {
+    const handle = readHandle(view, payloadOffset);
+    const operationOffset = readU32(view, payloadOffset + HANDLE_BYTES);
+    const text = readText(view, payloadOffset + HANDLE_BYTES + 4);
+    return {
+      operation: { kind: "insert-text", handle, offset: operationOffset, text: text.value },
+      offset: text.offset,
+    };
+  }
+  return {
+    operation: {
+      kind: "delete-text",
+      handle: readHandle(view, payloadOffset),
+      offset: readU32(view, payloadOffset + HANDLE_BYTES),
+      length: readU32(view, payloadOffset + HANDLE_BYTES + 4),
+    },
+    offset: payloadOffset + HANDLE_BYTES + 8,
+  };
+}
+
+function readPropertyValue(
+  view: DataView,
+  offset: number,
+): { readonly value: SlicePropertyValue; readonly offset: number } {
+  const kind = readU8(view, offset);
+  switch (kind) {
+    case 0: {
+      const boolean = readU8(view, offset + 1);
+      if (boolean !== 0 && boolean !== 1) {
+        throw new SliceMutationError("invalid-value", "boolean property value is malformed");
+      }
+      return { value: { kind: "bool", value: boolean === 1 }, offset: offset + 2 };
+    }
+    case 1:
+      return {
+        value: { kind: "integer", value: readI64(view, offset + 1) },
+        offset: offset + 1 + 8,
+      };
+    case 2: {
+      const text = readText(view, offset + 1);
+      return { value: { kind: "text", value: text.value }, offset: text.offset };
+    }
+    case 3: {
+      const length = readU32(view, offset + 1);
+      if (length > SLICE_MAX_BYTES) {
+        throw new SliceMutationError("batch-limit", "byte property value exceeds its byte limit");
+      }
+      const payloadOffset = offset + 1 + 4;
+      ensureAvailable(view, payloadOffset, length);
+      const payload = new Uint8Array(view.buffer, view.byteOffset + payloadOffset, length).slice();
+      return { value: { kind: "bytes", value: payload }, offset: payloadOffset + length };
+    }
+    default:
+      throw new SliceMutationError("invalid-value", `property value kind ${kind} is unknown`);
   }
 }
 
@@ -381,6 +754,11 @@ function readU64(view: DataView, offset: number): bigint {
   const value = view.getBigUint64(offset, true);
   assertU64(value, "identifier");
   return value;
+}
+
+function readI64(view: DataView, offset: number): bigint {
+  ensureAvailable(view, offset, U64_BYTES);
+  return view.getBigInt64(offset, true);
 }
 
 function readText(

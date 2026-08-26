@@ -8,6 +8,7 @@ import {
   SLICE_PROTOCOL_REVISION,
   type SliceHandle,
   type SliceMutationBatch,
+  type SlicePropertyValue,
 } from "../src/mutation-slice.ts";
 
 const root: SliceHandle = { session: 1n, node: 1n, generation: 1n };
@@ -80,5 +81,71 @@ describe("minimal mutation protocol", () => {
         ],
       }),
     ).toThrow(/batch-limit/u);
+  });
+
+  it("round-trips every complete mutation operation with Rust-compatible tags", () => {
+    const property: SlicePropertyValue = { kind: "integer", value: -9n };
+    const operations: SliceMutationBatch["operations"] = [
+      { kind: "create-root", handle: root },
+      { kind: "create-view", handle: view, parent: root },
+      { kind: "create-text", handle: textNode, parent: view, text: "a" },
+      { kind: "set-text", handle: textNode, text: "b" },
+      { kind: "append", parent: view, child: textNode },
+      { kind: "callback-token", handle: view, token: 4n },
+      { kind: "remove", parent: view, child: textNode },
+      { kind: "delete", handle: textNode },
+      { kind: "insert-before", parent: root, child: view, before: textNode },
+      { kind: "set-property", handle: view, name: "count", value: property },
+      { kind: "remove-property", handle: view, name: "count" },
+      { kind: "set-style", handle: view, name: "color", value: { kind: "text", value: "red" } },
+      { kind: "remove-style", handle: view, name: "color" },
+      { kind: "insert-text", handle: textNode, offset: 2, text: "x" },
+      { kind: "delete-text", handle: textNode, offset: 2, length: 1 },
+      { kind: "commit", transaction: 3n },
+    ];
+    const batch: SliceMutationBatch = { revision: SLICE_PROTOCOL_REVISION, operations };
+    const encoded = encodeSliceMutationBatch(batch);
+    expect(encoded[10]).toBe(1);
+    expect(encoded[encoded.length - 9]).toBe(7);
+    expect(decodeSliceMutationBatch(encoded)).toEqual(batch);
+  });
+
+  it("rejects invalid complete operations before encoding", () => {
+    expect(() =>
+      encodeSliceMutationBatch({
+        revision: SLICE_PROTOCOL_REVISION,
+        operations: [
+          { kind: "append", parent: root, child: root },
+          { kind: "commit", transaction: 1n },
+        ],
+      }),
+    ).toThrow(/invalid-operation/u);
+    expect(() =>
+      encodeSliceMutationBatch({
+        revision: SLICE_PROTOCOL_REVISION,
+        operations: [
+          { kind: "remove", parent: root, child: root },
+          { kind: "commit", transaction: 1n },
+        ],
+      }),
+    ).toThrow(/invalid-operation/u);
+    expect(() =>
+      encodeSliceMutationBatch({
+        revision: SLICE_PROTOCOL_REVISION,
+        operations: [
+          { kind: "set-property", handle: root, name: "", value: { kind: "bool", value: true } },
+          { kind: "commit", transaction: 1n },
+        ],
+      }),
+    ).toThrow(/invalid-operation/u);
+    expect(() =>
+      encodeSliceMutationBatch({
+        revision: SLICE_PROTOCOL_REVISION,
+        operations: [
+          { kind: "delete-text", handle: root, offset: 0, length: 0 },
+          { kind: "commit", transaction: 1n },
+        ],
+      }),
+    ).toThrow(/invalid-operation/u);
   });
 });
