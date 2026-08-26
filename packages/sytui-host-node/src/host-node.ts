@@ -228,14 +228,9 @@ export class NodeTerminalHost {
     };
   }
 
-  /**
-   * Make native frame output the sole physical writer for this host.
-   *
-   * The public native facade calls this before opening the host. TypeScript
-   * renders still advance app lifecycle state, but their encoded bytes are
-   * acknowledged without reaching the terminal; the applied native frame is
-   * then serialized through {@link writeNativeOutput}.
-   */
+  stopNativeInputAdmissions = (): Promise<void> => this.#reader.stopNativeInputAdmissions();
+
+  /** Enable native frame output as the sole physical writer before opening. */
   enableNativeOutputAuthority(): void {
     if (this.#state !== "new") {
       throw new NodeTerminalHostError(
@@ -250,9 +245,8 @@ export class NodeTerminalHost {
 
   resize(columns: number, rows: number): readonly InputParserEvent[] {
     this.assertActive();
-    const nativeInputIngress = this.#reader.nativeInputIngress;
-    if (nativeInputIngress !== null) {
-      const result = nativeInputIngress.resize(columns, rows);
+    if (this.#reader.nativeInputIngress !== null) {
+      const result = this.#reader.resizeNativeInput(columns, rows);
       if (result instanceof Promise) {
         void result.catch((cause: unknown) => {
           this.#lateTeardownIssues.push(
@@ -299,7 +293,7 @@ export class NodeTerminalHost {
     const cancelReads = this.#readCancellationResolve;
     this.#readCancellationResolve = null;
     if (cancelReads !== null) cancelReads();
-    this.#reader.clearPendingInput();
+    this.#reader.beginClose();
     const operation = Promise.resolve().then(() => this.finishClose());
     this.#closeOperation = operation;
     return operation;
@@ -532,6 +526,7 @@ export class NodeTerminalHost {
   private closeSession(): Promise<SessionCloseReport> {
     if (this.#sessionCloseOperation !== null) return this.#sessionCloseOperation;
     const operation = Promise.resolve().then(async () => {
+      await this.#reader.whenNativeInputSettled();
       await this.#writeTail;
       const openAttempt = this.#sessionOpenAttempt;
       if (openAttempt !== null) await openAttempt;

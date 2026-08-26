@@ -69,6 +69,10 @@ export class NodeHostReader {
   #pendingInput: PendingInput[] = [];
   #parserDrainPending = false;
   #nativeInputIngress: NodeTerminalNativeInputIngress | null = null;
+  #nativeInputIngressEpoch = 0;
+  #nativeInputIngressStopping = false;
+  readonly #nativeInputAdmissions = new Set<Promise<void>>();
+  #closing = false;
 
   constructor(options: NodeHostReaderOptions) {
     this.#handle = options.handle;
@@ -89,8 +93,47 @@ export class NodeHostReader {
   }
 
   attachNativeInputIngress(ingress: NodeTerminalNativeInputIngress | null): void {
+    if (ingress === null) {
+      this.stopNativeInputIngress();
+      return;
+    }
+    if (this.#closing) return;
     this.#nativeInputIngress = ingress;
-    if (ingress !== null) this.clearPendingInput();
+    this.#nativeInputIngressEpoch += 1;
+    this.#nativeInputIngressStopping = false;
+    this.clearPendingInput();
+  }
+
+  beginClose(): void {
+    this.#closing = true;
+    this.stopNativeInputIngress();
+  }
+
+  stopNativeInputAdmissions(): Promise<void> {
+    this.stopNativeInputIngress();
+    return this.whenNativeInputSettled();
+  }
+
+  async whenNativeInputSettled(): Promise<void> {
+    while (this.#nativeInputAdmissions.size > 0) {
+      await Promise.all(this.#nativeInputAdmissions);
+    }
+  }
+
+  resizeNativeInput(
+    columns: number,
+    rows: number,
+  ): void | Promise<NodeTerminalNativeInputResult | void> {
+    const ingress = this.#nativeInputIngress;
+    if (ingress === null) return;
+    if (this.#closing || this.#nativeInputIngressStopping) {
+      return Promise.reject(this.inactiveInputError());
+    }
+    const epoch = this.#nativeInputIngressEpoch;
+    return this.trackNativeInputAdmission(() => ingress.resize(columns, rows)).then((result) => {
+      if (!this.canContinueNativeInput(ingress, epoch)) return undefined;
+      return result;
+    });
   }
 
   clearPendingInput(): void {
@@ -101,14 +144,10 @@ export class NodeHostReader {
   async read(): Promise<NodeHostReadReceipt> {
     if (this.#eofReceipt !== null) return this.#eofReceipt;
     if (this.#state() !== "active") {
-      return unavailableReceipt(
-        new NodeTerminalHostError(
-          "SYTUI_HOST_INVALID_STATE",
-          "an active terminal host",
-          this.#state(),
-          "discard the late read result and create a fresh route after close",
-        ),
-      );
+      return this.inactiveInputReceipt();
+    }
+    if (this.#closing || this.#nativeInputIngressStopping) {
+      return this.inactiveInputReceipt();
     }
     if (this.#pendingInput.length > 0 || this.#parserDrainPending) {
       try {
@@ -225,10 +264,22 @@ export class NodeHostReader {
     if (result.outcome === "input") {
       const nativeInputIngress = this.#nativeInputIngress;
       if (nativeInputIngress !== null) {
+        const ingressEpoch = this.#nativeInputIngressEpoch;
+        if (!this.canContinueNativeInput(nativeInputIngress, ingressEpoch)) {
+          return this.inactiveInputReceipt();
+        }
         try {
-          const nativeResult = await nativeInputIngress.feedInput(nativeInputBytes(result.input));
+          const nativeResult = await this.trackNativeInputAdmission(() =>
+            nativeInputIngress.feedInput(nativeInputBytes(result.input)),
+          );
+          if (!this.canContinueNativeInput(nativeInputIngress, ingressEpoch)) {
+            return this.inactiveInputReceipt();
+          }
           return nativeResult === undefined ? eventsReceipt([]) : nativeEventsReceipt(nativeResult);
         } catch (cause: unknown) {
+          if (!this.canContinueNativeInput(nativeInputIngress, ingressEpoch)) {
+            return this.inactiveInputReceipt();
+          }
           // Native parsers may reject a sequence that the TypeScript parser
           // supports; retry that physical read through the canonical fallback.
           if (!isNativeInputFallback(cause)) throw cause;
@@ -248,7 +299,7 @@ export class NodeHostReader {
     if (result.outcome === "resize") {
       const nativeInputIngress = this.#nativeInputIngress;
       if (nativeInputIngress !== null) {
-        const nativeResult = await nativeInputIngress.resize(result.columns, result.rows);
+        const nativeResult = await this.resizeNativeInput(result.columns, result.rows);
         return nativeResult === undefined ? eventsReceipt([]) : nativeEventsReceipt(nativeResult);
       }
       return Object.freeze({
@@ -370,6 +421,76 @@ export class NodeHostReader {
       );
       return undefined;
     });
+  }
+
+  private stopNativeInputIngress(): void {
+    this.#nativeInputIngressStopping = true;
+    this.#nativeInputIngressEpoch += 1;
+    this.clearPendingInput();
+    const ingress = this.#nativeInputIngress;
+    if (ingress === null) {
+      if (!this.#closing) this.#nativeInputIngressStopping = false;
+      return;
+    }
+    if (this.#nativeInputAdmissions.size === 0) {
+      this.#nativeInputIngress = null;
+      if (!this.#closing) this.#nativeInputIngressStopping = false;
+      return;
+    }
+    void this.whenNativeInputSettled().then(() => {
+      if (this.#nativeInputIngress === ingress) {
+        this.#nativeInputIngress = null;
+        if (!this.#closing) this.#nativeInputIngressStopping = false;
+      }
+      return undefined;
+    });
+  }
+
+  private canContinueNativeInput(ingress: NodeTerminalNativeInputIngress, epoch: number): boolean {
+    return (
+      !this.#closing &&
+      this.#state() === "active" &&
+      !this.#nativeInputIngressStopping &&
+      this.#nativeInputIngress === ingress &&
+      this.#nativeInputIngressEpoch === epoch
+    );
+  }
+
+  private inactiveInputReceipt(): NodeHostReadReceipt {
+    return unavailableReceipt(this.inactiveInputError());
+  }
+
+  private inactiveInputError(): NodeTerminalHostError {
+    return new NodeTerminalHostError(
+      "SYTUI_HOST_INVALID_STATE",
+      "an active terminal host",
+      this.#state(),
+      "discard the late read result and create a fresh route after close",
+    );
+  }
+
+  private trackNativeInputAdmission<Value>(
+    operation: () => Value | PromiseLike<Value>,
+  ): Promise<Value> {
+    let result: Promise<Value>;
+    try {
+      result = Promise.resolve(operation());
+    } catch (cause: unknown) {
+      result = Promise.reject(cause);
+    }
+    let settlement: Promise<void>;
+    settlement = result.then(
+      () => {
+        this.#nativeInputAdmissions.delete(settlement);
+        return undefined;
+      },
+      () => {
+        this.#nativeInputAdmissions.delete(settlement);
+        return undefined;
+      },
+    );
+    this.#nativeInputAdmissions.add(settlement);
+    return result;
   }
 }
 

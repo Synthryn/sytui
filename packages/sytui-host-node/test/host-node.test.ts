@@ -157,6 +157,18 @@ class StalledInputParser extends InputParser {
   }
 }
 
+class CountingInputParser extends InputParser {
+  feedCalls = 0;
+
+  override feed(
+    input: Uint8Array | string,
+    options?: InputParserFeedOptions,
+  ): InputParserFeedResult {
+    this.feedCalls += 1;
+    return super.feed(input, options);
+  }
+}
+
 class PublicContinuationInputParser extends InputParser {
   #firstFeed = true;
 
@@ -1430,6 +1442,56 @@ describe("SyTUI native-free Node host", () => {
     expect(resizes).toEqual([[100, 30]]);
     release();
     await harness.host.close();
+  });
+
+  it("does not fall back to the TypeScript parser when native input closes mid-read", async () => {
+    const delayedRead = deferred<NodeTerminalHandleReadResult>();
+    const nativeFeed = deferred<void>();
+    const parser = new CountingInputParser();
+    const harness = createHarness({
+      parser,
+      handleRead: () => delayedRead.promise,
+      scheduler: {
+        schedule() {
+          return { expired: NEVER, cancel: () => undefined };
+        },
+      },
+    });
+    await harness.host.open();
+
+    let feedCalls = 0;
+    const release = harness.host.attachNativeInputIngress({
+      feedInput: () => {
+        feedCalls += 1;
+        return nativeFeed.promise;
+      },
+      resize: () => undefined,
+    });
+    const read = harness.host.read();
+    await Promise.resolve();
+    delayedRead.resolve({ outcome: "input", input: "late" });
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    expect(feedCalls).toBe(1);
+
+    const stopAdmissions = harness.host.stopNativeInputAdmissions();
+    release();
+    const close = harness.host.close();
+    let closeSettled = false;
+    void close.then(() => {
+      closeSettled = true;
+      return undefined;
+    });
+    await Promise.resolve();
+    expect(closeSettled).toBe(false);
+
+    nativeFeed.reject(new Error("terminal key escape sequence is unsupported"));
+    await expect(stopAdmissions).resolves.toBeUndefined();
+    await expect(read).resolves.toMatchObject({
+      outcome: "unavailable",
+      error: { code: "SYTUI_HOST_INVALID_STATE" },
+    });
+    await expect(close).resolves.toMatchObject({ outcome: "closed" });
+    expect(parser.feedCalls).toBe(0);
   });
 
   it.each([
