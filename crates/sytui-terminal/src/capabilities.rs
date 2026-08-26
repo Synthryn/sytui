@@ -14,6 +14,12 @@ impl TerminalSize {
     pub const fn new(columns: u16, rows: u16) -> Self {
         Self { columns, rows }
     }
+
+    /// Returns whether both dimensions can address a terminal cell.
+    #[must_use]
+    pub const fn is_valid(self) -> bool {
+        self.columns > 0 && self.rows > 0
+    }
 }
 
 /// Capabilities observed by a platform adapter.

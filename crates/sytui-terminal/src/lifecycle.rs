@@ -61,6 +61,8 @@ impl RestoreIntent {
 pub enum OpenError {
     /// The initial size query failed.
     Size(PlatformError),
+    /// The platform returned an unusable zero dimension.
+    InvalidSize(TerminalSize),
     /// Raw mode could not be enabled.
     RawMode(PlatformError),
     /// Alternate-screen setup failed; raw-mode restoration is reported when it
@@ -132,6 +134,9 @@ impl fmt::Display for OpenError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Size(error) => write!(formatter, "terminal size query failed: {error:?}"),
+            Self::InvalidSize(size) => {
+                write!(formatter, "terminal size is invalid: {}x{}", size.columns, size.rows)
+            }
             Self::RawMode(error) => write!(formatter, "raw mode setup failed: {error:?}"),
             Self::AlternateScreen { error, raw_mode_restore } => write!(
                 formatter,
@@ -194,6 +199,9 @@ where
     pub fn open(io: IO, mut platform: PLATFORM) -> Result<Self, OpenError> {
         let capabilities = platform.capabilities();
         let size = platform.size().map_err(OpenError::Size)?;
+        if !size.is_valid() {
+            return Err(OpenError::InvalidSize(size));
+        }
         if !capabilities.raw_mode {
             return Err(OpenError::RawMode(PlatformError::Unsupported));
         }
@@ -216,6 +224,18 @@ where
     #[must_use]
     pub const fn state(&self) -> LifecycleState {
         self.state
+    }
+
+    /// Returns whether input/output and owned terminal modes are active.
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+        self.state == LifecycleState::Active
+    }
+
+    /// Returns the modes this session still owns and must restore.
+    #[must_use]
+    pub const fn restore_intent(&self) -> RestoreIntent {
+        self.intent
     }
 
     /// Returns capabilities captured during opening.

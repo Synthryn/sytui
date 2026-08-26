@@ -85,8 +85,8 @@ pub mod testing;
 mod tests {
     use super::testing::{FakePlatformOperation, FakeTerminalIo, FakeTerminalPlatform};
     use super::{
-        Key, LifecycleState, PlatformError, RestoreOutcome, SessionError, TerminalCapabilities,
-        TerminalSession, TerminalSize,
+        Key, LifecycleState, OpenError, PlatformError, RestoreOutcome, SessionError,
+        TerminalCapabilities, TerminalSession, TerminalSize,
     };
 
     #[test]
@@ -100,6 +100,8 @@ mod tests {
         assert_eq!(session.state(), LifecycleState::Active);
         assert_eq!(session.size(), TerminalSize::new(100, 30));
         assert_eq!(session.capabilities(), TerminalCapabilities::supported());
+        assert!(session.is_active());
+        assert!(session.restore_intent().raw_mode);
 
         let mut input = [0; 5];
         assert_eq!(session.read(&mut input), Ok(5));
@@ -110,6 +112,18 @@ mod tests {
         assert_eq!(session.restore(), Ok(RestoreOutcome::Restored));
         assert_eq!(session.state(), LifecycleState::Restored);
         assert_eq!(session.restore(), Ok(RestoreOutcome::AlreadyRestored));
+    }
+
+    #[test]
+    fn zero_terminal_dimensions_fail_before_mode_acquisition() {
+        let io = FakeTerminalIo::default();
+        let mut platform = FakeTerminalPlatform::default();
+        platform.set_size(TerminalSize::new(0, 24));
+        let error = match TerminalSession::open(io, platform) {
+            Ok(_) => panic!("zero width is unavailable"),
+            Err(error) => error,
+        };
+        assert!(matches!(error, OpenError::InvalidSize(TerminalSize { columns: 0, rows: 24 })));
     }
 
     #[test]
