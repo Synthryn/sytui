@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
 
 import type { NativeSessionHandle } from "@sytui/host-node";
-import { createNativeFacadeBridge } from "../src/native-facade.ts";
-import type { AppSource, UIElement } from "../src/public-types.ts";
+import {
+  attachNativeFacade,
+  createNativeFacadeBridge,
+  trackNativeRoot,
+} from "../src/native-facade.ts";
+import type {
+  SytuiApp,
+  SytuiAppSnapshot,
+  SytuiCloseReport,
+  SytuiInteraction,
+  SytuiInteractionReceipt,
+  SytuiRunReceipt,
+  SytuiRenderContext,
+  SytuiRenderRoot,
+  SytuiStepReceipt,
+} from "../src/facade-types.ts";
+import type { AppSource, SytuiCellFrame, UIElement } from "../src/public-types.ts";
 
 const element: UIElement = Object.freeze({
   kind: "view",
@@ -13,6 +28,9 @@ const element: UIElement = Object.freeze({
 
 class FakeNativeSession implements NativeSessionHandle {
   readonly commits: Uint8Array[] = [];
+  readonly output: Uint8Array[] = [];
+  throwOnCommit = false;
+  disposeError: Error | null = null;
   #events: Array<{
     readonly kind: "commit";
     readonly transaction: string;
@@ -25,6 +43,7 @@ class FakeNativeSession implements NativeSessionHandle {
   dispose(): void {
     this.#disposed = true;
     this.#wake = null;
+    if (this.disposeError !== null) throw this.disposeError;
   }
 
   close(): void {
@@ -36,9 +55,11 @@ class FakeNativeSession implements NativeSessionHandle {
   }
 
   commit(bytes: Uint8Array) {
+    if (this.throwOnCommit) throw new Error("native commit failed");
     this.commits.push(new Uint8Array(bytes));
     this.#revision += 1;
     this.#events.push({ kind: "commit", transaction: String(this.#revision), nodeCount: 1 });
+    this.output.push(Uint8Array.from([this.#revision]));
     this.#wake?.();
     return { accepted: true, transaction: String(this.#revision), queued: 1, woke: true };
   }
@@ -68,11 +89,11 @@ class FakeNativeSession implements NativeSessionHandle {
   }
 
   drainOutput(_maximum: number): Uint8Array {
-    return new Uint8Array();
+    return this.output.shift() ?? new Uint8Array();
   }
 
   pendingOutput(): number {
-    return 0;
+    return this.output.length;
   }
 
   lastFrameRevision(): string | null {
@@ -84,7 +105,7 @@ class FakeNativeSession implements NativeSessionHandle {
       disposed: this.#disposed,
       pendingEvents: this.#events.length,
       pendingInputEvents: 0,
-      pendingOutputBytes: 0,
+      pendingOutputBytes: this.output.length,
       wakeCount: this.#revision,
       lastFrameRevision: this.lastFrameRevision(),
     };
@@ -115,6 +136,28 @@ function sourceFixture(listener: { current: (() => void) | null }): AppSource<nu
   };
 }
 
+function sourceWithSubscribeFailure(error: Error): AppSource<null> {
+  return {
+    getSnapshot: () => null,
+    subscribe: () => {
+      throw error;
+    },
+    render: () => element,
+    dispose: () => undefined,
+  };
+}
+
+const renderContext: SytuiRenderContext = {
+  events: Object.freeze([]),
+  interaction: {
+    focusedNodeId: null,
+    terminalFocused: true,
+    viewport: null,
+  },
+  previousFrame: null,
+  reason: "initial",
+};
+
 describe("native public facade bridge", () => {
   it("commits source updates through one native session and closes cleanly", async () => {
     const listener = { current: null as (() => void) | null };
@@ -135,8 +178,208 @@ describe("native public facade bridge", () => {
     bridge.resize(40, 20);
     await bridge.flush();
     expect(session.isDisposed()).toBe(false);
-    bridge.dispose();
+    await bridge.dispose();
     expect(session.isDisposed()).toBe(true);
     expect(bridge.disposed).toBe(true);
+  });
+
+  it("rolls back every native resource when source subscription fails", async () => {
+    const session = new FakeNativeSession();
+    const failure = new Error("source subscription failed");
+    const bridge = createNativeFacadeBridge({
+      source: sourceWithSubscribeFailure(failure),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+    });
+
+    await expect(bridge.start()).rejects.toBe(failure);
+    expect(session.isDisposed()).toBe(true);
+    expect(bridge.session).toBe(null);
+    expect(bridge.disposed).toBe(true);
+  });
+
+  it("drains output produced by a source-triggered native reconcile before idle", async () => {
+    const listener = { current: null as (() => void) | null };
+    const output: number[] = [];
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture(listener),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+      onOutput: (bytes): void => {
+        output.push(bytes.byteLength);
+      },
+    });
+
+    await bridge.start();
+    listener.current?.();
+    await bridge.whenIdle();
+
+    expect(output).toEqual([1, 1]);
+    expect(session.pendingOutput()).toBe(0);
+  });
+
+  it("rejects idle and flush operations after a native commit failure", async () => {
+    const listener = { current: null as (() => void) | null };
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture(listener),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+    });
+
+    await bridge.start();
+    session.throwOnCommit = true;
+    listener.current?.();
+    await expect(bridge.whenIdle()).rejects.toThrow("native commit failed");
+    await expect(bridge.flush()).rejects.toThrow("native commit failed");
+  });
+
+  it("closes the public app when native startup fails", async () => {
+    const listener = { current: null as (() => void) | null };
+    const session = new FakeNativeSession();
+    session.throwOnCommit = true;
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture(listener),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+    });
+    let state: SytuiAppSnapshot["state"] = "new";
+    let disposeCalls = 0;
+    const closeReport: SytuiCloseReport = {
+      finishedAtMs: null,
+      issues: [],
+      outcome: "closed",
+      startedAtMs: null,
+      steps: [],
+    };
+    const interactionReceipt: SytuiInteractionReceipt = {
+      command: null,
+      event: { type: "eof", routeGeneration: "1" },
+      handled: false,
+      keyboard: null,
+      pointer: null,
+      route: "ignored",
+      targetId: null,
+      terminalFocused: true,
+      viewport: null,
+    };
+    const interaction: SytuiInteraction = {
+      artifacts: null,
+      snapshot: { focusedNodeId: null, terminalFocused: true, viewport: null },
+      dispatch: () => ({ ok: true, value: interactionReceipt }),
+      dispatchAsync: () => Promise.resolve({ ok: true, value: interactionReceipt }),
+      dispatchBatchAsync: () => Promise.resolve([]),
+    };
+    const snapshot = (): SytuiAppSnapshot => ({
+      frameId: null,
+      framesWritten: 0,
+      inputEvents: 0,
+      state,
+    });
+    const app = {
+      get snapshot(): SytuiAppSnapshot {
+        return snapshot();
+      },
+      interaction,
+      keymap: null,
+      styleEnvironment: Object.freeze({}),
+      get lastError(): unknown {
+        return null;
+      },
+      start: (): Promise<SytuiAppSnapshot> => {
+        state = "active";
+        return Promise.resolve(snapshot());
+      },
+      step: (): Promise<SytuiStepReceipt> => {
+        state = "active";
+        return Promise.resolve({
+          events: [],
+          input: { error: null, events: [], outcome: "eof" },
+          output: null,
+          outcome: "eof",
+        });
+      },
+      run: (): Promise<SytuiRunReceipt> => {
+        state = "closed";
+        return Promise.resolve({
+          close: closeReport,
+          error: null,
+          framesWritten: 0,
+          inputEvents: 0,
+          outcome: "closed",
+          signal: null,
+          steps: 0,
+        });
+      },
+      close: (): Promise<SytuiCloseReport> => {
+        state = "closed";
+        return Promise.resolve(closeReport);
+      },
+      invalidate: () => Promise.resolve(null),
+      whenIdle: () => Promise.resolve(),
+      dispose: (): Promise<SytuiCloseReport> => {
+        disposeCalls += 1;
+        state = "closed";
+        return Promise.resolve(closeReport);
+      },
+    } satisfies SytuiApp<null>;
+
+    const attached = attachNativeFacade(app, bridge);
+    await expect(attached.start()).rejects.toThrow("native commit failed");
+    expect(disposeCalls).toBe(1);
+    expect(state).toBe("closed");
+    expect(session.isDisposed()).toBe(true);
+  });
+
+  it("surfaces native teardown failures instead of reporting disposal success", async () => {
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+    });
+
+    await bridge.start();
+    session.disposeError = new Error("native disposal failed");
+    await expect(bridge.dispose()).rejects.toThrow("native disposal failed");
+    expect(bridge.disposed).toBe(true);
+  });
+
+  it("publishes a root only after the wrapped render commits", () => {
+    const first = element;
+    const second: UIElement = Object.freeze({ ...element, key: "second" });
+    const frame: SytuiCellFrame = {
+      spec: { contractId: "CellFrame", revision: "0.2" },
+      frameId: "1",
+      sceneRevision: "1",
+      columns: 1,
+      rows: 1,
+      unicodeProfileHash: "1",
+      themeProfileHash: "1",
+      cursor: null,
+      styles: [],
+      links: [],
+      spans: [],
+      cells: [],
+      frameHash: "1",
+    };
+    const renderFailure = new Error("render failed");
+    let activeRenderRoot: SytuiRenderRoot = () => {
+      return { frame };
+    };
+    const renderRoot: SytuiRenderRoot = (root, context) => activeRenderRoot(root, context);
+    const tracked = trackNativeRoot(renderRoot);
+
+    const firstOutput = tracked.renderRoot(first, renderContext);
+    expect(tracked.rootProvider()).toBe(null);
+    firstOutput.onCommit?.();
+    expect(tracked.rootProvider()).toBe(first);
+
+    activeRenderRoot = () => {
+      throw renderFailure;
+    };
+    expect(() => tracked.renderRoot(second, renderContext)).toThrow("render failed");
+    expect(tracked.rootProvider()).toBe(first);
   });
 });
