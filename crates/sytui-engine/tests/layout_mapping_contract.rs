@@ -138,3 +138,30 @@ fn maps_integer_measurement_tokens_and_rejects_unknown_or_invalid_styles() {
         .expect_err("unknown style must fail closed at layout mapping");
     assert_eq!(error.kind(), LayoutErrorKind::InvalidInput);
 }
+
+#[test]
+fn maps_retained_text_to_intrinsic_cell_geometry() {
+    let root = handle(1);
+    let text_node = handle(2);
+    let lowered_text = handle(3);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: text_node, parent: root, text: text("alpha\nβ") },
+            Mutation::CreateView { handle: lowered_text, parent: root },
+            Mutation::SetProperty {
+                handle: lowered_text,
+                name: text("text"),
+                value: PropertyValue::Text(text("xy\nz")),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("retained text applies");
+
+    let request =
+        engine.layout_request(LayoutViewport { columns: 20, rows: 4 }).expect("retained text maps");
+    let children = &request.root.children[0].children;
+    assert_eq!(children[0].intrinsic, Some(sytui_engine::LayoutSize { width: 5, height: 2 }));
+    assert_eq!(children[1].intrinsic, Some(sytui_engine::LayoutSize { width: 2, height: 2 }));
+}

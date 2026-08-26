@@ -9,8 +9,9 @@ use crate::layout::{
     LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow, LayoutSize,
     PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
-use crate::node::RetainedNode;
+use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
+use crate::unicode::{UnicodeClusterKind, default_unicode_profile, try_segment_utf8};
 
 /// The reserved identity used when several retained roots share one viewport.
 pub(crate) const SYNTHETIC_LAYOUT_ROOT_ID: u64 = u64::MAX;
@@ -178,7 +179,7 @@ impl LayoutMapper {
         self.map_styles_for_parent(&retained.styles, &mut node, parent_axis)?;
         node.intrinsic = match measurements.get(&id).copied() {
             Some(measurement) => Some(measurement),
-            None => self.measurement_tokens(retained)?,
+            None => self.measurement(retained)?,
         };
         if let Some(intrinsic) = node.intrinsic {
             self.validate_size(intrinsic, "intrinsic measurement")?;
@@ -344,10 +345,7 @@ impl LayoutMapper {
         Ok(())
     }
 
-    fn measurement_tokens(
-        &self,
-        node: &RetainedNode,
-    ) -> Result<Option<LayoutSize>, LayoutMappingError> {
+    fn measurement(&self, node: &RetainedNode) -> Result<Option<LayoutSize>, LayoutMappingError> {
         let width = measurement_token(&node.properties, &MEASURE_WIDTH)
             .map(|value| self.dimension(value, "measurement width"))
             .transpose()?;
@@ -355,12 +353,52 @@ impl LayoutMapper {
             .map(|value| self.dimension(value, "measurement height"))
             .transpose()?;
         match (width, height) {
-            (None, None) => Ok(None),
+            (None, None) => Self::text_measurement(node),
             (Some(width), Some(height)) => Ok(Some(LayoutSize { width, height })),
             _ => Err(LayoutMappingError::invalid(
                 "measurement width and height tokens must be supplied together",
             )),
         }
+    }
+
+    fn text_measurement(node: &RetainedNode) -> Result<Option<LayoutSize>, LayoutMappingError> {
+        let text = match node.kind {
+            NodeKind::Text => node.text.as_deref(),
+            _ => node.properties.get("text").and_then(|value| match value {
+                PropertyValue::Text(value) => Some(value.as_str()),
+                _ => None,
+            }),
+        };
+        let Some(text) = text else { return Ok(None) };
+        let segmented =
+            try_segment_utf8(text.as_bytes(), default_unicode_profile()).map_err(|error| {
+                LayoutMappingError::limit(format!(
+                    "text measurement exceeds native Unicode limits: {error}"
+                ))
+            })?;
+        if text.is_empty() {
+            return Ok(Some(LayoutSize::default()));
+        }
+        let mut width = 0_usize;
+        let mut line_width = 0_usize;
+        let mut height = 1_usize;
+        for cluster in segmented.clusters() {
+            if cluster.kind == UnicodeClusterKind::HardBreak {
+                width = width.max(line_width);
+                line_width = 0;
+                height = height.saturating_add(1);
+            } else {
+                line_width = line_width.saturating_add(cluster.width);
+            }
+        }
+        width = width.max(line_width);
+        let width = u32::try_from(width).map_err(|_| {
+            LayoutMappingError::limit("text measurement width exceeds native bounds")
+        })?;
+        let height = u32::try_from(height).map_err(|_| {
+            LayoutMappingError::limit("text measurement height exceeds native bounds")
+        })?;
+        Ok(Some(LayoutSize { width, height }))
     }
 }
 
