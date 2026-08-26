@@ -21,10 +21,12 @@ pub use invalidation::{
     MAX_INVALIDATION_REVISION, NodeInvalidation,
 };
 pub use layout::{
+    IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
     LayoutAdapter, LayoutAlign, LayoutAxis, LayoutCondition, LayoutError, LayoutErrorKind,
     LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow,
     LayoutOverlay, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll,
-    LayoutSize, LayoutViewport, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
+    LayoutSize, LayoutViewport, MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES, MAX_INTRINSIC_VISITS,
+    MAX_INTRINSIC_WEIGHT, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
 };
 pub use node::{NodeKind, NodeSnapshot};
 pub use render::AnsiFrame;

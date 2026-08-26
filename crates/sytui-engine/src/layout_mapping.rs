@@ -161,6 +161,9 @@ impl LayoutMapper {
             ));
         }
         let mut node = LayoutNode::new(id.get());
+        node.generation = retained.handle.generation().get();
+        node.content_revision =
+            retained.dirty.layout_revision().max(retained.dirty.text_revision());
         self.map_styles_for_parent(&retained.styles, &mut node, parent_axis)?;
         node.intrinsic = match measurements.get(&id).copied() {
             Some(measurement) => Some(measurement),

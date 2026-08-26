@@ -11,7 +11,8 @@
 //! with checked rational arithmetic, and keeps retained-style lowering in a
 //! separate module.
 
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::{MAX_NESTING_DEPTH, MAX_RECORDS};
 
@@ -26,7 +27,7 @@ const MAX_FLEX_WEIGHT: u32 = 1_000_000;
 const MAX_RATIONAL_COMPONENT: i128 = 1_000_000_000_000_000_000;
 
 /// Direction in which a container lays out its children.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutAxis {
     /// Place children from left to right.
     Row,
@@ -36,7 +37,7 @@ pub enum LayoutAxis {
 }
 
 /// Main-axis distribution for a layout container.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutJustify {
     /// Pack children at the leading edge.
     #[default]
@@ -50,7 +51,7 @@ pub enum LayoutJustify {
 }
 
 /// Cross-axis alignment for a layout container.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutAlign {
     /// Pack children at the leading edge.
     Start,
@@ -64,7 +65,7 @@ pub enum LayoutAlign {
 }
 
 /// Overflow policy for a layout node's content box.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutOverflow {
     /// Clip content to the node's content box.
     Clip,
@@ -79,7 +80,7 @@ pub enum LayoutOverflow {
 ///
 /// Percent values are expressed in basis points (`100_000` is 100%). This
 /// avoids parsing or evaluating floating-point values at the native boundary.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutLength {
     /// A fixed number of terminal cells.
     Fixed(u32),
@@ -125,7 +126,7 @@ impl Default for LayoutLength {
 }
 
 /// Four-sided cell insets.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct LayoutInsets {
     /// Leading vertical inset.
     pub top: u32,
@@ -138,7 +139,7 @@ pub struct LayoutInsets {
 }
 
 /// An intrinsic size measured in terminal cells.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct LayoutSize {
     /// Intrinsic width in cells.
     pub width: u32,
@@ -147,7 +148,7 @@ pub struct LayoutSize {
 }
 
 /// Integer scroll offset applied to a node's children before clipping.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct LayoutScroll {
     /// Horizontal scroll offset in cells.
     pub columns: u32,
@@ -169,6 +170,12 @@ pub struct LayoutViewport {
 pub struct LayoutNode {
     /// Stable SyTUI-local node identity.
     pub id: u64,
+    /// Generation paired with `id` for retained identity reuse.
+    pub generation: u64,
+    /// Committed text/content revision used by measurement reuse.
+    pub content_revision: u64,
+    /// Unicode or widget measurement profile revision.
+    pub measurement_profile: u64,
     /// Child flow direction.
     pub direction: LayoutAxis,
     /// Lay out children from the trailing edge when set.
@@ -212,6 +219,9 @@ impl LayoutNode {
     pub fn new(id: u64) -> Self {
         Self {
             id,
+            generation: 1,
+            content_revision: 0,
+            measurement_profile: 0,
             direction: LayoutAxis::default(),
             reverse: false,
             width: LayoutLength::default(),
@@ -463,42 +473,468 @@ impl std::fmt::Display for LayoutError {
 
 impl std::error::Error for LayoutError {}
 
-/// The owned exact layout seam selected for the native engine.
+/// Maximum number of retained intrinsic results admitted by one cache.
+pub const MAX_INTRINSIC_ENTRIES: usize = MAX_LAYOUT_NODES;
+/// Maximum weighted resident cost admitted by one intrinsic cache.
+pub const MAX_INTRINSIC_WEIGHT: usize = MAX_LAYOUT_NODES.saturating_mul(8);
+/// Maximum intrinsic visits admitted by one solve.
+pub const MAX_INTRINSIC_VISITS: usize = MAX_LAYOUT_NODES.saturating_mul(8);
+/// Maximum recursive intrinsic depth admitted by one solve.
+pub const MAX_INTRINSIC_DEPTH: usize = MAX_LAYOUT_DEPTH;
+
+/// Budgets controlling retained intrinsic measurement reuse.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct IntrinsicMeasurementLimits {
+    /// Maximum number of cached intrinsic results.
+    pub max_entries: usize,
+    /// Maximum weighted resident cost of cached results.
+    pub max_weight: usize,
+    /// Maximum intrinsic tree visits in one solve.
+    pub max_visits: usize,
+    /// Maximum recursive intrinsic depth in one solve.
+    pub max_depth: usize,
+}
+
+impl IntrinsicMeasurementLimits {
+    /// Construct and validate bounded intrinsic measurement budgets.
+    pub fn new(
+        max_entries: usize,
+        max_weight: usize,
+        max_visits: usize,
+        max_depth: usize,
+    ) -> Result<Self, LayoutError> {
+        let limits = Self { max_entries, max_weight, max_visits, max_depth };
+        limits.validate()?;
+        Ok(limits)
+    }
+
+    /// Validate injected intrinsic measurement budgets.
+    pub fn validate(self) -> Result<(), LayoutError> {
+        if self.max_entries == 0 {
+            return Err(LayoutError::invalid("intrinsic cache entry limit must be non-zero"));
+        }
+        if self.max_entries > MAX_INTRINSIC_ENTRIES {
+            return Err(LayoutError::limit(
+                "intrinsic cache entry limit",
+                self.max_entries,
+                MAX_INTRINSIC_ENTRIES,
+            ));
+        }
+        if self.max_weight == 0 {
+            return Err(LayoutError::invalid("intrinsic cache weight limit must be non-zero"));
+        }
+        if self.max_weight > MAX_INTRINSIC_WEIGHT {
+            return Err(LayoutError::limit(
+                "intrinsic cache weight limit",
+                self.max_weight,
+                MAX_INTRINSIC_WEIGHT,
+            ));
+        }
+        if self.max_visits == 0 {
+            return Err(LayoutError::invalid("intrinsic visit limit must be non-zero"));
+        }
+        if self.max_visits > MAX_INTRINSIC_VISITS {
+            return Err(LayoutError::limit(
+                "intrinsic visit limit",
+                self.max_visits,
+                MAX_INTRINSIC_VISITS,
+            ));
+        }
+        if self.max_depth == 0 {
+            return Err(LayoutError::invalid("intrinsic depth limit must be non-zero"));
+        }
+        if self.max_depth > MAX_INTRINSIC_DEPTH {
+            return Err(LayoutError::limit(
+                "intrinsic depth limit",
+                self.max_depth,
+                MAX_INTRINSIC_DEPTH,
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl Default for IntrinsicMeasurementLimits {
+    fn default() -> Self {
+        Self {
+            max_entries: MAX_INTRINSIC_ENTRIES,
+            max_weight: MAX_INTRINSIC_WEIGHT,
+            max_visits: MAX_INTRINSIC_VISITS,
+            max_depth: MAX_INTRINSIC_DEPTH,
+        }
+    }
+}
+
+/// Observable counters for bounded intrinsic measurement reuse.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct IntrinsicMeasurementStats {
+    /// Number of resident cache entries.
+    pub entries: usize,
+    /// Current weighted resident cost.
+    pub weight: usize,
+    /// Number of cache hits since creation or reset.
+    pub hits: usize,
+    /// Number of cache misses since creation or reset.
+    pub misses: usize,
+    /// Number of deterministic evictions since creation or reset.
+    pub evictions: usize,
+    /// Number of intrinsic visits across solves.
+    pub visits: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+struct IntrinsicConstraints {
+    width: Rat,
+    height: Rat,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+struct IntrinsicStyleKey {
+    direction: LayoutAxis,
+    reverse: bool,
+    width: LayoutLength,
+    height: LayoutLength,
+    min_width: Option<u32>,
+    max_width: Option<u32>,
+    min_height: Option<u32>,
+    max_height: Option<u32>,
+    margin: LayoutInsets,
+    padding: LayoutInsets,
+    border: LayoutInsets,
+    gap: u32,
+    justify: LayoutJustify,
+    align: LayoutAlign,
+    overflow: LayoutOverflow,
+    scroll: LayoutScroll,
+    intrinsic: Option<LayoutSize>,
+}
+
+impl IntrinsicStyleKey {
+    fn from_node(node: &LayoutNode) -> Self {
+        Self {
+            direction: node.direction,
+            reverse: node.reverse,
+            width: node.width,
+            height: node.height,
+            min_width: node.min_width,
+            max_width: node.max_width,
+            min_height: node.min_height,
+            max_height: node.max_height,
+            margin: node.margin,
+            padding: node.padding,
+            border: node.border,
+            gap: node.gap,
+            justify: node.justify,
+            align: node.align,
+            overflow: node.overflow,
+            scroll: node.scroll,
+            intrinsic: node.intrinsic,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+struct IntrinsicMeasurementKey {
+    node_id: u64,
+    generation: u64,
+    constraints: IntrinsicConstraints,
+    style: IntrinsicStyleKey,
+    content_revision: u64,
+    profile: u64,
+}
+
+impl IntrinsicMeasurementKey {
+    fn from_node(node: &LayoutNode, constraints: IntrinsicConstraints) -> Self {
+        Self {
+            node_id: node.id,
+            generation: node.generation,
+            constraints,
+            style: IntrinsicStyleKey::from_node(node),
+            content_revision: node.content_revision,
+            profile: node.measurement_profile,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+struct IntrinsicBaseKey {
+    node_id: u64,
+    generation: u64,
+    style: IntrinsicStyleKey,
+    content_revision: u64,
+    profile: u64,
+}
+
+impl IntrinsicBaseKey {
+    fn from_node(node: &LayoutNode) -> Self {
+        Self {
+            node_id: node.id,
+            generation: node.generation,
+            style: IntrinsicStyleKey::from_node(node),
+            content_revision: node.content_revision,
+            profile: node.measurement_profile,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct IntrinsicCacheEntry {
+    value: LayoutSize,
+    weight: usize,
+    last_used: u64,
+}
+
+/// A bounded deterministic cache for native intrinsic measurements.
+#[derive(Clone, Debug)]
+pub struct IntrinsicMeasurementCache {
+    limits: IntrinsicMeasurementLimits,
+    entries: BTreeMap<IntrinsicMeasurementKey, IntrinsicCacheEntry>,
+    weight: usize,
+    tick: u64,
+    hits: usize,
+    misses: usize,
+    evictions: usize,
+    visits: usize,
+}
+
+impl IntrinsicMeasurementCache {
+    /// Construct an empty cache with default protocol-aligned budgets.
+    pub fn new() -> Self {
+        Self {
+            limits: IntrinsicMeasurementLimits::default(),
+            entries: BTreeMap::new(),
+            weight: 0,
+            tick: 0,
+            hits: 0,
+            misses: 0,
+            evictions: 0,
+            visits: 0,
+        }
+    }
+
+    /// Construct an empty cache with injected budgets.
+    pub fn with_limits(limits: IntrinsicMeasurementLimits) -> Result<Self, LayoutError> {
+        limits.validate()?;
+        Ok(Self::unvalidated(limits))
+    }
+
+    pub(crate) fn unvalidated(limits: IntrinsicMeasurementLimits) -> Self {
+        Self {
+            limits,
+            entries: BTreeMap::new(),
+            weight: 0,
+            tick: 0,
+            hits: 0,
+            misses: 0,
+            evictions: 0,
+            visits: 0,
+        }
+    }
+
+    /// Return the budgets enforced by this cache.
+    pub const fn limits(&self) -> IntrinsicMeasurementLimits {
+        self.limits
+    }
+
+    /// Return current resident size and cumulative counters.
+    pub fn stats(&self) -> IntrinsicMeasurementStats {
+        IntrinsicMeasurementStats {
+            entries: self.entries.len(),
+            weight: self.weight,
+            hits: self.hits,
+            misses: self.misses,
+            evictions: self.evictions,
+            visits: self.visits,
+        }
+    }
+
+    /// Remove every cached result while retaining cumulative counters.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.weight = 0;
+    }
+
+    /// Invalidate every generation of one stable node identity.
+    pub fn invalidate_identity(&mut self, node_id: u64) {
+        self.retain_keys(|key| key.node_id != node_id);
+    }
+
+    /// Invalidate one generation-checked node identity.
+    pub fn invalidate_node(&mut self, node_id: u64, generation: u64) {
+        self.retain_keys(|key| key.node_id != node_id || key.generation != generation);
+    }
+
+    fn retain_keys(&mut self, keep: impl Fn(&IntrinsicMeasurementKey) -> bool) {
+        let mut removed_weight: usize = 0;
+        self.entries.retain(|key, entry| {
+            if keep(key) {
+                true
+            } else {
+                removed_weight = removed_weight.saturating_add(entry.weight);
+                false
+            }
+        });
+        self.weight = self.weight.saturating_sub(removed_weight);
+    }
+
+    fn record_visit(&mut self) {
+        self.visits = self.visits.saturating_add(1);
+    }
+
+    fn get(&mut self, key: &IntrinsicMeasurementKey) -> Option<LayoutSize> {
+        let next_tick = self.tick.saturating_add(1);
+        self.tick = next_tick;
+        let Some(entry) = self.entries.get_mut(key) else {
+            self.misses = self.misses.saturating_add(1);
+            return None;
+        };
+        entry.last_used = next_tick;
+        self.hits = self.hits.saturating_add(1);
+        Some(entry.value)
+    }
+
+    fn insert(&mut self, key: IntrinsicMeasurementKey, value: LayoutSize, weight: usize) {
+        let weight = weight.max(1);
+        if weight > self.limits.max_weight {
+            return;
+        }
+        if let Some(previous) = self.entries.remove(&key) {
+            self.weight = self.weight.saturating_sub(previous.weight);
+        }
+        while self.entries.len() >= self.limits.max_entries
+            || self.weight.saturating_add(weight) > self.limits.max_weight
+        {
+            let Some((oldest_key, oldest)) = self
+                .entries
+                .iter()
+                .min_by_key(|(entry_key, entry)| (entry.last_used, *entry_key))
+                .map(|(entry_key, entry)| (*entry_key, *entry))
+            else {
+                break;
+            };
+            self.entries.remove(&oldest_key);
+            self.weight = self.weight.saturating_sub(oldest.weight);
+            self.evictions = self.evictions.saturating_add(1);
+        }
+        let last_used = self.tick.saturating_add(1);
+        self.tick = last_used;
+        self.entries.insert(key, IntrinsicCacheEntry { value, weight, last_used });
+        self.weight = self.weight.saturating_add(weight);
+    }
+}
+
+impl Default for IntrinsicMeasurementCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The owned exact layout seam selected for the native engine.
+#[derive(Clone, Debug)]
 pub struct LayoutAdapter {
     limits: LayoutLimits,
+    measurement_limits: IntrinsicMeasurementLimits,
+    measurement_cache: RefCell<IntrinsicMeasurementCache>,
 }
 
 impl LayoutAdapter {
     /// Construct an adapter with the default protocol-aligned bounds.
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             limits: LayoutLimits {
                 max_nodes: MAX_LAYOUT_NODES,
                 max_depth: MAX_LAYOUT_DEPTH,
                 max_dimension: MAX_LAYOUT_DIMENSION,
             },
+            measurement_limits: IntrinsicMeasurementLimits::default(),
+            measurement_cache: RefCell::new(IntrinsicMeasurementCache::unvalidated(
+                IntrinsicMeasurementLimits::default(),
+            )),
         }
     }
 
     /// Construct an adapter with injected bounds.
-    pub const fn with_limits(limits: LayoutLimits) -> Self {
-        Self { limits }
+    pub fn with_limits(limits: LayoutLimits) -> Self {
+        Self {
+            limits,
+            measurement_limits: IntrinsicMeasurementLimits::default(),
+            measurement_cache: RefCell::new(IntrinsicMeasurementCache::unvalidated(
+                IntrinsicMeasurementLimits::default(),
+            )),
+        }
+    }
+
+    /// Construct an adapter with injected intrinsic measurement budgets.
+    pub fn with_measurement_limits(measurement_limits: IntrinsicMeasurementLimits) -> Self {
+        Self {
+            limits: LayoutLimits::default(),
+            measurement_limits,
+            measurement_cache: RefCell::new(IntrinsicMeasurementCache::unvalidated(
+                measurement_limits,
+            )),
+        }
+    }
+
+    /// Construct an adapter with injected layout and intrinsic budgets.
+    pub fn with_limits_and_measurement_limits(
+        limits: LayoutLimits,
+        measurement_limits: IntrinsicMeasurementLimits,
+    ) -> Self {
+        Self {
+            limits,
+            measurement_limits,
+            measurement_cache: RefCell::new(IntrinsicMeasurementCache::unvalidated(
+                measurement_limits,
+            )),
+        }
     }
 
     /// Return the budgets used for the next solve.
-    pub const fn limits(self) -> LayoutLimits {
+    pub const fn limits(&self) -> LayoutLimits {
         self.limits
     }
 
+    /// Return the intrinsic budgets used for the next solve.
+    pub const fn measurement_limits(&self) -> IntrinsicMeasurementLimits {
+        self.measurement_limits
+    }
+
+    /// Return intrinsic cache counters for this adapter.
+    pub fn measurement_stats(&self) -> IntrinsicMeasurementStats {
+        self.measurement_cache.borrow().stats()
+    }
+
+    /// Clear retained intrinsic results without changing configured budgets.
+    pub fn clear_measurement_cache(&self) {
+        self.measurement_cache.borrow_mut().clear();
+    }
+
     /// Validate and solve one bounded request.
-    pub fn solve(self, request: &LayoutRequest) -> Result<LayoutResult, LayoutError> {
+    pub fn solve(&self, request: &LayoutRequest) -> Result<LayoutResult, LayoutError> {
+        let mut cache = self.measurement_cache.borrow_mut();
+        self.solve_with_cache(request, &mut cache)
+    }
+
+    /// Validate and solve one request using caller-owned retained cache state.
+    pub(crate) fn solve_with_cache(
+        &self,
+        request: &LayoutRequest,
+        cache: &mut IntrinsicMeasurementCache,
+    ) -> Result<LayoutResult, LayoutError> {
         self.limits.validate()?;
-        let mut context = SolveContext::new(self.limits, request.viewport)?;
+        cache.limits.validate()?;
+        let mut context = SolveContext::new(self.limits, cache, request.viewport)?;
         context.validate_node(&request.root, 0)?;
         context.validate_conditions(&request.conditions)?;
         context.validate_overlays(&request.overlays)?;
-        let intrinsic = SolveContext::intrinsic_size(&request.root)?;
+        let intrinsic = context.intrinsic_size(
+            &request.root,
+            IntrinsicConstraints {
+                width: Rat::integer(request.viewport.columns),
+                height: Rat::integer(request.viewport.rows),
+            },
+            0,
+        )?;
         let width = SolveContext::root_dimension(
             request.root.width,
             request.viewport.columns,
@@ -539,6 +975,12 @@ impl LayoutAdapter {
     }
 }
 
+impl Default for LayoutAdapter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl LayoutCondition {
     fn matches(&self, viewport: LayoutViewport) -> bool {
         self.min_columns.is_none_or(|minimum| viewport.columns >= minimum)
@@ -548,7 +990,7 @@ impl LayoutCondition {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 struct Rat {
     numerator: i128,
     denominator: i128,
@@ -661,15 +1103,22 @@ fn gcd(left: i128, right: i128) -> Result<i128, LayoutError> {
     Ok(if a == 0 { 1 } else { a })
 }
 
-struct SolveContext {
+struct SolveContext<'cache> {
     limits: LayoutLimits,
+    measurement_cache: &'cache mut IntrinsicMeasurementCache,
+    measurement_visits: usize,
+    base_measurements: BTreeMap<IntrinsicBaseKey, SizeRat>,
     seen: BTreeSet<u64>,
     node_count: usize,
     placements: Vec<LayoutPlacement>,
 }
 
-impl SolveContext {
-    fn new(limits: LayoutLimits, viewport: LayoutViewport) -> Result<Self, LayoutError> {
+impl<'cache> SolveContext<'cache> {
+    fn new(
+        limits: LayoutLimits,
+        measurement_cache: &'cache mut IntrinsicMeasurementCache,
+        viewport: LayoutViewport,
+    ) -> Result<Self, LayoutError> {
         if viewport.columns > limits.max_dimension {
             return Err(LayoutError::limit(
                 "viewport columns",
@@ -684,7 +1133,15 @@ impl SolveContext {
                 usize::try_from(limits.max_dimension).unwrap_or(usize::MAX),
             ));
         }
-        Ok(Self { limits, seen: BTreeSet::new(), node_count: 0, placements: Vec::new() })
+        Ok(Self {
+            limits,
+            measurement_cache,
+            measurement_visits: 0,
+            base_measurements: BTreeMap::new(),
+            seen: BTreeSet::new(),
+            node_count: 0,
+            placements: Vec::new(),
+        })
     }
 
     fn validate_node(&mut self, node: &LayoutNode, depth: usize) -> Result<(), LayoutError> {
@@ -693,6 +1150,9 @@ impl SolveContext {
         }
         if node.id == 0 {
             return Err(LayoutError::invalid("layout node IDs must be non-zero"));
+        }
+        if node.generation == 0 {
+            return Err(LayoutError::invalid("layout node generations must be non-zero"));
         }
         if !self.seen.insert(node.id) {
             return Err(LayoutError::invalid_owned(format!(
@@ -860,7 +1320,44 @@ impl SolveContext {
         Ok(())
     }
 
-    fn intrinsic_size(node: &LayoutNode) -> Result<SizeRat, LayoutError> {
+    fn intrinsic_size(
+        &mut self,
+        node: &LayoutNode,
+        constraints: IntrinsicConstraints,
+        depth: usize,
+    ) -> Result<SizeRat, LayoutError> {
+        if depth >= self.measurement_cache.limits().max_depth {
+            return Err(LayoutError::limit(
+                "intrinsic measurement depth",
+                depth + 1,
+                self.measurement_cache.limits().max_depth,
+            ));
+        }
+        self.measurement_visits = self.measurement_visits.saturating_add(1);
+        self.measurement_cache.record_visit();
+        if self.measurement_visits > self.measurement_cache.limits().max_visits {
+            return Err(LayoutError::limit(
+                "intrinsic measurement visits",
+                self.measurement_visits,
+                self.measurement_cache.limits().max_visits,
+            ));
+        }
+        let key = IntrinsicMeasurementKey::from_node(node, constraints);
+        if let Some(cached) = self.measurement_cache.get(&key) {
+            return Ok(SizeRat {
+                width: Rat::integer(cached.width),
+                height: Rat::integer(cached.height),
+            });
+        }
+        let base_key = IntrinsicBaseKey::from_node(node);
+        if let Some(base) = self.base_measurements.get(&base_key).copied() {
+            self.measurement_cache.insert(
+                key,
+                Self::cache_value(base)?,
+                node.children.len().saturating_add(1),
+            );
+            return Ok(base);
+        }
         let measured = if let Some(intrinsic) = node.intrinsic {
             SizeRat { width: Rat::integer(intrinsic.width), height: Rat::integer(intrinsic.height) }
         } else if node.children.is_empty() {
@@ -869,7 +1366,7 @@ impl SolveContext {
             let mut width = Rat::zero();
             let mut height = Rat::zero();
             for (index, child) in node.children.iter().enumerate() {
-                let child_size = Self::intrinsic_size(child)?;
+                let child_size = self.intrinsic_size(child, constraints, depth + 1)?;
                 let child_width = child_size
                     .width
                     .add(Rat::integer(child.margin.left))?
@@ -911,9 +1408,23 @@ impl SolveContext {
             .and_then(|value| value.checked_add(node.border.top))
             .and_then(|value| value.checked_add(node.border.bottom))
             .ok_or_else(LayoutError::overflow)?;
-        Ok(SizeRat {
+        let result = SizeRat {
             width: measured.width.add(Rat::integer(horizontal))?,
             height: measured.height.add(Rat::integer(vertical))?,
+        };
+        self.base_measurements.insert(base_key, result);
+        self.measurement_cache.insert(
+            key,
+            Self::cache_value(result)?,
+            node.children.len().saturating_add(1),
+        );
+        Ok(result)
+    }
+
+    fn cache_value(size: SizeRat) -> Result<LayoutSize, LayoutError> {
+        Ok(LayoutSize {
+            width: u32::try_from(quantize(size.width)?).map_err(|_| LayoutError::overflow())?,
+            height: u32::try_from(quantize(size.height)?).map_err(|_| LayoutError::overflow())?,
         })
     }
 
@@ -1037,7 +1548,7 @@ impl SolveContext {
             LayoutAxis::Row => available_height,
             LayoutAxis::Column => available_width,
         };
-        let mut tracks = Self::build_tracks(node, main_available, cross_available)?;
+        let mut tracks = self.build_tracks(node, main_available, cross_available)?;
         let gap = Rat::integer(node.gap);
         let margins = tracks.iter().try_fold(Rat::zero(), |sum, track| {
             sum.add(Rat::integer(track.main_before))?.add(Rat::integer(track.main_after))
@@ -1088,14 +1599,23 @@ impl SolveContext {
         Ok(())
     }
 
-    fn build_tracks(
-        node: &LayoutNode,
+    fn build_tracks<'node>(
+        &mut self,
+        node: &'node LayoutNode,
         main_available: Rat,
         cross_available: Rat,
-    ) -> Result<Vec<Track<'_>>, LayoutError> {
+    ) -> Result<Vec<Track<'node>>, LayoutError> {
         let mut tracks = Vec::with_capacity(node.children.len());
         for child in &node.children {
-            let intrinsic = Self::intrinsic_size(child)?;
+            let constraints = match node.direction {
+                LayoutAxis::Row => {
+                    IntrinsicConstraints { width: main_available, height: cross_available }
+                }
+                LayoutAxis::Column => {
+                    IntrinsicConstraints { width: cross_available, height: main_available }
+                }
+            };
+            let intrinsic = self.intrinsic_size(child, constraints, 0)?;
             let (main_intrinsic, cross_intrinsic, main_length, cross_length, minimum, maximum) =
                 match node.direction {
                     LayoutAxis::Row => (

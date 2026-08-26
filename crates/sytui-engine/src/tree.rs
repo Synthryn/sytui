@@ -10,8 +10,10 @@ use crate::node::RetainedNode;
 use crate::render;
 use crate::{
     AnsiFrame, DirtyFlags, DirtyState, EngineError, EngineResult, HandleArena, HitRegion,
-    HitTestIndex, HitTestResult, InvalidationRevision, InvalidationState, LayoutError,
-    LayoutLimits, LayoutRequest, LayoutViewport, MAX_HIT_REGIONS, NodeKind, NodeSnapshot,
+    HitTestIndex, HitTestResult, IntrinsicMeasurementCache, IntrinsicMeasurementLimits,
+    IntrinsicMeasurementStats, InvalidationRevision, InvalidationState, LayoutAdapter, LayoutError,
+    LayoutLimits, LayoutRequest, LayoutResult, LayoutViewport, MAX_HIT_REGIONS, NodeKind,
+    NodeSnapshot,
 };
 
 /// Opaque retained engine state.
@@ -28,7 +30,20 @@ impl Engine {
 
     /// Creates an empty engine with explicit retained-tree bounds.
     pub fn with_limits(limits: Limits) -> Self {
-        Self { state: EngineState::new(limits) }
+        Self { state: EngineState::new(limits, IntrinsicMeasurementLimits::default()) }
+    }
+
+    /// Creates an empty engine with explicit intrinsic measurement bounds.
+    pub fn with_measurement_limits(measurement_limits: IntrinsicMeasurementLimits) -> Self {
+        Self { state: EngineState::new(Limits::default(), measurement_limits) }
+    }
+
+    /// Creates an empty engine with explicit retained and measurement bounds.
+    pub fn with_limits_and_measurement_limits(
+        limits: Limits,
+        measurement_limits: IntrinsicMeasurementLimits,
+    ) -> Self {
+        Self { state: EngineState::new(limits, measurement_limits) }
     }
 
     /// Applies a validated mutation batch atomically.
@@ -157,6 +172,33 @@ impl Engine {
         Ok(LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() })
     }
 
+    /// Solve the retained tree through the native bounded layout path.
+    ///
+    /// Layout cache updates are committed only when the solve succeeds. A
+    /// malformed request therefore cannot change the retained engine state.
+    pub fn layout(&mut self, viewport: LayoutViewport) -> Result<LayoutResult, LayoutError> {
+        let mut candidate = self.state.clone();
+        let root = LayoutMapper::new(LayoutLimits::default())
+            .map_state(&candidate, &BTreeMap::new())
+            .map_err(LayoutError::from)?;
+        let request =
+            LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() };
+        let result = LayoutAdapter::new()
+            .solve_with_cache(&request, &mut candidate.intrinsic_measurements)?;
+        self.state = candidate;
+        Ok(result)
+    }
+
+    /// Return retained intrinsic measurement cache counters.
+    pub fn intrinsic_measurement_stats(&self) -> IntrinsicMeasurementStats {
+        self.state.intrinsic_measurements.stats()
+    }
+
+    /// Clear retained intrinsic measurement results.
+    pub fn clear_intrinsic_measurements(&mut self) {
+        self.state.intrinsic_measurements.clear();
+    }
+
     /// Render retained text nodes into a bounded fixed-column ANSI frame.
     pub fn render_ansi(&self, columns: u16) -> EngineResult<AnsiFrame> {
         render::render(&self.state, columns)
@@ -213,18 +255,19 @@ pub(crate) struct EngineState {
     handles: Option<HandleArena>,
     detached: BTreeSet<NodeId>,
     hit_test: HitTestIndex,
+    intrinsic_measurements: IntrinsicMeasurementCache,
     last_transaction: Option<sytui_protocol::TransactionId>,
     revision: InvalidationRevision,
 }
 
 impl Default for EngineState {
     fn default() -> Self {
-        Self::new(Limits::default())
+        Self::new(Limits::default(), IntrinsicMeasurementLimits::default())
     }
 }
 
 impl EngineState {
-    fn new(limits: Limits) -> Self {
+    fn new(limits: Limits, measurement_limits: IntrinsicMeasurementLimits) -> Self {
         let max_hit_regions =
             usize::try_from(limits.max_records()).unwrap_or(MAX_HIT_REGIONS).min(MAX_HIT_REGIONS);
         Self {
@@ -235,6 +278,7 @@ impl EngineState {
             roots: Vec::new(),
             detached: BTreeSet::new(),
             hit_test: HitTestIndex::with_max_regions(max_hit_regions),
+            intrinsic_measurements: IntrinsicMeasurementCache::unvalidated(measurement_limits),
             last_transaction: None,
             revision: 0,
         }
@@ -265,7 +309,9 @@ impl EngineState {
                 return Err(EngineError::invalid_input("mutation occurs after commit"));
             }
             let targets = self.operation_targets(operation);
+            self.invalidate_intrinsic_before(operation);
             if self.apply_operation(operation)? {
+                self.invalidate_intrinsic_measurements(operation, &targets);
                 let flags = dirty_flags(operation);
                 for target in targets {
                     self.collect_dirty(target, flags, &mut pending_dirty);
@@ -289,6 +335,59 @@ impl EngineState {
         }
         self.last_transaction = Some(transaction);
         self.validate_invariants()
+    }
+
+    fn invalidate_intrinsic_before(&mut self, operation: &Mutation) {
+        if let Mutation::Delete { handle } = operation {
+            let mut subtree = Vec::new();
+            if self.collect_subtree(handle.node(), &mut subtree).is_ok() {
+                for id in subtree.drain(..) {
+                    self.intrinsic_measurements.invalidate_identity(id.get());
+                }
+            } else {
+                self.intrinsic_measurements.invalidate_identity(handle.node().get());
+            }
+        }
+    }
+
+    fn invalidate_intrinsic_measurements(&mut self, operation: &Mutation, targets: &[HostHandle]) {
+        if matches!(operation, Mutation::CallbackToken { .. }) {
+            return;
+        }
+        self.intrinsic_measurements
+            .invalidate_identity(crate::layout_mapping::SYNTHETIC_LAYOUT_ROOT_ID);
+        for target in targets {
+            self.invalidate_intrinsic_node_and_ancestors(target.node());
+        }
+        match operation {
+            Mutation::CreateView { parent, .. } | Mutation::CreateText { parent, .. } => {
+                self.invalidate_intrinsic_node_and_ancestors(parent.node());
+            }
+            Mutation::CreateRoot { handle } | Mutation::Delete { handle } => {
+                self.intrinsic_measurements.invalidate_identity(handle.node().get());
+            }
+            Mutation::SetText { .. }
+            | Mutation::InsertText { .. }
+            | Mutation::DeleteText { .. }
+            | Mutation::Append { .. }
+            | Mutation::Remove { .. }
+            | Mutation::InsertBefore { .. }
+            | Mutation::SetProperty { .. }
+            | Mutation::RemoveProperty { .. }
+            | Mutation::SetStyle { .. }
+            | Mutation::RemoveStyle { .. }
+            | Mutation::CallbackToken { .. }
+            | Mutation::Commit { .. } => {}
+        }
+    }
+
+    fn invalidate_intrinsic_node_and_ancestors(&mut self, id: NodeId) {
+        let mut current = Some(id);
+        while let Some(current_id) = current {
+            let parent = self.nodes.get(&current_id).and_then(|node| node.parent);
+            self.intrinsic_measurements.invalidate_identity(current_id.get());
+            current = parent;
+        }
     }
 
     fn replace_hit_regions(&mut self, regions: &[HitRegion]) -> EngineResult<bool> {
