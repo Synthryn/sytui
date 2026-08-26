@@ -1,5 +1,6 @@
 //! Framework-neutral retained UI engine entry surface.
 
+mod compositor;
 mod error;
 mod focus;
 mod handles;
@@ -17,6 +18,7 @@ mod text_runs;
 mod tree;
 mod unicode;
 
+pub use compositor::{CompositeClip, CompositeFrame, CompositorError, PaintSurface, compose};
 pub use error::{EngineError, EngineErrorKind};
 pub use focus::{
     FocusCandidate, FocusDirection, FocusGeometry, FocusGeometryError, FocusGeometryErrorKind,

@@ -1,0 +1,90 @@
+#![expect(
+    clippy::expect_used,
+    reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
+)]
+
+use sytui_engine::{
+    CompositeClip, PaintSurface, TextCursor, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle,
+    VisualLayer, compose, default_unicode_profile,
+};
+
+fn frame(
+    value: &str,
+    columns: usize,
+    style: u64,
+    cursor: Option<TextCursor>,
+) -> sytui_engine::TextFrame {
+    let run = TextRun::new(value, TextStyle::new(style)).expect("bounded run");
+    TextRunBuffer::new(&[run], default_unicode_profile())
+        .expect("text buffer")
+        .layout(columns, TextLayoutOptions { cursor, selection: None })
+        .expect("text frame")
+}
+
+#[test]
+fn visual_layer_and_paint_order_are_deterministic() {
+    let content = frame("base", 4, 1, None);
+    let overlay = frame("OV", 4, 2, None);
+    let composed = compose(
+        4,
+        1,
+        &[
+            PaintSurface::new(overlay, VisualLayer::Popover, 0),
+            PaintSurface::new(content, VisualLayer::Content, 0),
+        ],
+    )
+    .expect("compose");
+
+    assert_eq!(composed.screen().text_at(0, 0), Some("O"));
+    assert_eq!(composed.screen().text_at(0, 1), Some("V"));
+    assert_eq!(composed.screen().cell(0, 0).expect("cell").style().id(), 2);
+    assert_eq!(composed.screen().text_at(0, 3), Some("e"));
+}
+
+#[test]
+fn clipped_wide_surface_does_not_leave_a_hole_or_split_a_grapheme() {
+    let content = frame("abcd", 4, 1, None);
+    let wide = frame("界", 4, 2, None);
+    let clipped = compose(
+        4,
+        1,
+        &[
+            PaintSurface::new(content.clone(), VisualLayer::Content, 0),
+            PaintSurface::new(wide.clone(), VisualLayer::Popover, 0)
+                .with_clip(CompositeClip::new(1, 0, 2, 1)),
+        ],
+    )
+    .expect("compose clipped");
+    assert_eq!(clipped.screen().text_at(0, 0), Some("a"));
+    assert_eq!(clipped.screen().text_at(0, 1), Some("b"));
+
+    let whole = compose(
+        4,
+        1,
+        &[
+            PaintSurface::new(content, VisualLayer::Content, 0),
+            PaintSurface::new(wide, VisualLayer::Popover, 0)
+                .with_clip(CompositeClip::new(0, 0, 2, 1)),
+        ],
+    )
+    .expect("compose whole");
+    assert_eq!(whole.screen().text_at(0, 0), Some("界"));
+    assert_eq!(whole.screen().text_at(0, 1), Some("界"));
+}
+
+#[test]
+fn topmost_visible_cursor_wins_and_clip_filters_hidden_cursor() {
+    let lower = frame("a", 2, 1, Some(TextCursor::new(0, sytui_engine::CursorShape::Bar, true)));
+    let upper = frame("b", 2, 2, Some(TextCursor::new(0, sytui_engine::CursorShape::Block, true)));
+    let composed = compose(
+        2,
+        1,
+        &[
+            PaintSurface::new(lower, VisualLayer::Content, 0),
+            PaintSurface::new(upper, VisualLayer::Chrome, 0)
+                .with_clip(CompositeClip::new(1, 0, 1, 1)),
+        ],
+    )
+    .expect("compose cursor");
+    assert_eq!(composed.cursor().expect("lower cursor").column(), 0);
+}
