@@ -261,6 +261,30 @@ describe("native slice scheduler", () => {
     expect(fixture.disposed()).toBe(true);
   });
 
+  it("cancels an in-flight reconciliation before submitting a batch", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    let release: (() => void) | undefined;
+    const reconciliation = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onEvent: () => undefined,
+      reconcile: async () => {
+        await reconciliation;
+        return new Uint8Array([4]);
+      },
+    });
+
+    const draining = scheduler.wake();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    scheduler.dispose();
+    release?.();
+
+    await expect(draining).resolves.toMatchObject({ cancelled: true });
+    expect(fixture.committed).toHaveLength(0);
+  });
+
   it("attempts both disposal stages and retries failures", () => {
     const fixture = fakeSession([]);
     const clearFailure = new Error("wake clear failed");
