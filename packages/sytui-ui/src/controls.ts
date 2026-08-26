@@ -176,7 +176,7 @@ export const Radio: CatalogueComponent<RadioProps> = (props: RadioProps): UIElem
   const isSelected = selected ?? checked ?? false;
   const unavailable = loading || disabledByAuthoring(disabled, rest.style, rest.semantics);
   const visualClassName = mergeUIClassName(
-    rest.style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-button"] : undefined,
+    rest.style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-radio"] : undefined,
     unavailable ? "dim fg-muted" : undefined,
   );
   const marker = loading ? "(~)" : isSelected ? "(*)" : "( )";
@@ -265,7 +265,7 @@ export const Switch: CatalogueComponent<SwitchProps> = (props: SwitchProps): UIE
   const error = normalizeMessage(sourceError, MAX_CONTROL_ERROR_LENGTH);
   const unavailable = loading || disabledByAuthoring(disabled, rest.style, rest.semantics);
   const visualClassName = mergeUIClassName(
-    rest.style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-button"] : undefined,
+    rest.style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-switch"] : undefined,
     unavailable ? "dim fg-muted" : undefined,
   );
   const state = loading ? "loading" : checked ? "on" : "off";

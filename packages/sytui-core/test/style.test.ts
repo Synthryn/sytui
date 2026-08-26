@@ -7,6 +7,8 @@ import {
   DARK_THEME,
   DEFAULT_THEME,
   LIGHT_THEME,
+  assessStyleContrast,
+  styleContrastRatio,
   resolveTheme,
   StyleCompiler,
   toCellFrameStyleInput,
@@ -677,6 +679,38 @@ describe("SyTUI StyleIR and utility compiler", () => {
     );
 
     expect(compilation.ir.paint.background).toBe("default");
+  });
+
+  it("adds a non-colour state cue when an authored style has no emphasis", () => {
+    const focused = requireCompilation(
+      compileStyle({
+        style: { paint: { foreground: "text", background: "surface" } },
+        state: { focus: true },
+        environment: { noColor: true },
+      }),
+    );
+    const disabled = requireCompilation(
+      compileStyle({
+        style: { paint: { foreground: "text", background: "surface" } },
+        state: { disabled: true },
+        environment: { colorDepth: "monochrome" },
+      }),
+    );
+
+    expect(focused.ir.paint.emphasis).toEqual(["inverse"]);
+    expect(focused.style.paint.emphasis).toEqual(["inverse"]);
+    expect(disabled.ir.paint.emphasis).toEqual(["dim"]);
+  });
+
+  it("reports deterministic contrast for explicit terminal colors", () => {
+    const readable = assessStyleContrast("white", "black");
+    const unreadable = assessStyleContrast("red", "blue");
+
+    expect(readable.readable).toBe(true);
+    expect(readable.ratio).toBeGreaterThan(4.5);
+    expect(unreadable.readable).toBe(false);
+    expect(styleContrastRatio("white", "black")).toBe(readable.ratio);
+    expect(styleContrastRatio("default", "black")).toBeNull();
   });
 
   it("keeps the compiler cache bounded and reusable", () => {

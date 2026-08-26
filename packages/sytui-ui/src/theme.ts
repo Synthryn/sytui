@@ -66,24 +66,24 @@ export const UI_THEME_CLASS_NAMES: Readonly<Record<UIThemeRecipeName, string>> =
     "col gap-1 p-1 bg-raised fg-text border-accent focus:border-focus focus:inverse disabled:dim disabled:fg-muted",
   "ui-menu":
     "col p-1 bg-surface fg-text border-border focus:border-focus focus:inverse hover:border-focus hover:inverse disabled:dim disabled:fg-muted",
-  "ui-table": "col bg-surface fg-text border-border selected:bg-selection",
+  "ui-table": "col bg-surface fg-text border-border selected:bg-selection selected:inverse",
   "ui-status": "row gap-1 p-1 bg-surface fg-text border-border",
   "ui-error": "col gap-1 p-1 bg-surface fg-danger border-danger bold",
   "ui-loading": "col gap-1 p-1 bg-surface fg-accent border-accent dim",
   "ui-disabled": "dim fg-muted",
   "ui-button":
-    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse focus:fg-text hover:border-focus hover:inverse disabled:dim disabled:fg-muted",
+    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse focus:fg-text selected:bg-selection selected:inverse hover:border-focus hover:inverse disabled:dim disabled:fg-muted",
   "ui-input":
     "p-1 fg-text bg-surface border-border focus:border-focus focus:inverse hover:border-focus hover:inverse disabled:dim disabled:fg-muted",
   "ui-radio":
-    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse hover:border-focus hover:inverse disabled:dim disabled:fg-muted",
+    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse disabled:dim disabled:fg-muted",
   "ui-checkbox":
-    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse hover:border-focus hover:inverse disabled:dim disabled:fg-muted",
+    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse disabled:dim disabled:fg-muted",
   "ui-switch":
-    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse hover:border-focus hover:inverse disabled:dim disabled:fg-muted",
-  "ui-status-empty": "col gap-1 p-1 border-border",
-  "ui-status-loading": "col gap-1 p-1 border-accent",
-  "ui-status-failure": "col gap-1 p-1 border-danger",
+    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse disabled:dim disabled:fg-muted",
+  "ui-status-empty": "col gap-1 p-1 fg-text bg-surface border-border",
+  "ui-status-loading": "col gap-1 p-1 fg-text bg-surface border-accent",
+  "ui-status-failure": "col gap-1 p-1 fg-text bg-surface border-danger",
 });
 
 /**
@@ -233,6 +233,11 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
         style: { paint: { border: "focus", emphasis: ["inverse"] } },
       },
       {
+        name: "selected",
+        when: { state: { selected: true } },
+        style: { paint: { background: "selection", emphasis: ["inverse"] } },
+      },
+      {
         name: "disabled",
         when: { state: { disabled: true } },
         style: { paint: { emphasis: ["dim"], foreground: "muted" } },
@@ -307,6 +312,11 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
         style: { paint: { border: "focus", emphasis: ["inverse"] } },
       },
       {
+        name: "selected",
+        when: { state: { selected: true } },
+        style: { paint: { background: "selection", emphasis: ["inverse"] } },
+      },
+      {
         name: "disabled",
         when: { state: { disabled: true } },
         style: { paint: { foreground: "muted", emphasis: ["dim"] } },
@@ -342,18 +352,21 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
     ],
   },
   "ui-status-empty": {
-    base: { layout: { direction: "column", gap: 1, padding: 1 }, paint: { border: "border" } },
+    base: {
+      layout: { direction: "column", gap: 1, padding: 1 },
+      paint: { foreground: "text", background: "surface", border: "border" },
+    },
   },
   "ui-status-loading": {
     base: {
       layout: { direction: "column", gap: 1, padding: 1 },
-      paint: { border: "accent" },
+      paint: { foreground: "text", background: "surface", border: "accent" },
     },
   },
   "ui-status-failure": {
     base: {
       layout: { direction: "column", gap: 1, padding: 1 },
-      paint: { border: "danger" },
+      paint: { foreground: "text", background: "surface", border: "danger" },
     },
   },
 });

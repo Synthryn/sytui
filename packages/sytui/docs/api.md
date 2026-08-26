@@ -472,6 +472,26 @@ compiler:
 </Panel>
 ```
 
+Responsive catalogue components also add the bounded `narrow` or `wide`
+condition from the live viewport. A short narrow viewport adds `compact` as
+well. Caller conditions are retained and de-duplicated, so a component can
+combine an application condition with a width-sensitive utility without
+rebuilding its tree:
+
+```tsx
+<Checkbox className="@narrow:underline" label="keep visible" />
+```
+
+Use `responsiveConditions` or `withResponsiveStyle` when a custom component
+needs the same policy. These helpers only add named conditions; they do not
+change caller-owned layout values.
+
+For explicit terminal colors, `assessStyleContrast` reports a deterministic
+readability ratio. Terminal-default values remain host-owned and therefore
+return a null ratio. State recipes retain inverse, dim, or text markers when
+color is unavailable, so focus, selection, hover, loading, and disabled states
+remain distinguishable in monochrome and ASCII environments.
+
 `style.utilities` is the equivalent array-or-string form for callers that
 prefer a typed style object. When both `className` and `style.utilities` are
 present, class utilities are compiled first and explicit style utilities are

@@ -4,6 +4,7 @@ import { renderElement, type RenderedElement, type UIElement, type UIPropValue }
 import {
   AppShell,
   Button,
+  Checkbox,
   ConfirmDialog,
   Dialog,
   Editor,
@@ -15,6 +16,8 @@ import {
   Stack,
   Table,
   Text,
+  responsiveConditions,
+  withResponsiveStyle,
 } from "../src/index.ts";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
@@ -53,6 +56,36 @@ function boundedSurface(rendered: RenderedElement, columns: number): void {
 }
 
 describe("@sytui/ui responsive component matrix", () => {
+  it("derives stable named conditions from the live viewport", () => {
+    expect(responsiveConditions({ columns: 20, rows: 16 })).toEqual(["narrow"]);
+    expect(responsiveConditions({ columns: 20, rows: 4 })).toEqual(["narrow", "compact"]);
+    expect(responsiveConditions({ columns: 40, rows: 4 })).toEqual(["wide"]);
+
+    const style = withResponsiveStyle(
+      { conditions: ["compact", "app-shell", "compact"] },
+      { columns: 20, rows: 4 },
+    );
+    expect(style.conditions).toEqual(["compact", "app-shell", "narrow"]);
+  });
+
+  it("evaluates the narrow condition at 20 columns", () => {
+    const rendered = renderAt(responsiveButton(), 20);
+    const action = rendered.scene.nodes.find((node) => node.semantics?.name === "action");
+    expect(action?.style.paint.emphasis).toContain("underline");
+  });
+
+  it("does not evaluate the narrow condition at 80 columns", () => {
+    const rendered = renderAt(responsiveButton(), 80);
+    const action = rendered.scene.nodes.find((node) => node.semantics?.name === "action");
+    expect(action?.style.paint.emphasis).not.toContain("underline");
+  });
+
+  it.each(VIEWPORTS)("keeps a live responsive component bounded at %i columns", (columns) => {
+    const rendered = renderAt(responsiveButton(), columns);
+    expect(rendered.cellFrame.columns).toBe(columns);
+    expect(rendered.cellFrame.cells).toHaveLength(columns * ROWS);
+  });
+
   it.each(VIEWPORTS)(
     "passes the live shell width to nested responsive children at %i columns",
     (columns) => {
@@ -286,4 +319,12 @@ function expectVisibleAction(rendered: RenderedElement, name: string): void {
   const placement = rendered.result.layout.placements.find((candidate) => candidate.id === node.id);
   expect(placement, `missing action placement ${name}`).toBeDefined();
   expect(placement?.visible, `action ${name} is clipped`).toBe(true);
+}
+
+function responsiveButton(): UIElement {
+  return Checkbox({
+    className: "@narrow:underline",
+    label: "action",
+    children: Text({ text: "action" }),
+  });
 }

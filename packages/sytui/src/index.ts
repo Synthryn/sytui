@@ -137,27 +137,7 @@ export type {
   SytuiControllerSourceInput,
   SytuiControllerSourceOptions,
 } from "./controller-source.ts";
-export { createThemeProvider, defineTheme, glyph, token } from "./theme.ts";
-export type {
-  ThemeColorDepth,
-  ThemeCompilation,
-  ThemeCompiledStyle,
-  ThemeContractError,
-  ThemeGlyphName,
-  ThemeGlyphNameOf,
-  ThemeProvider,
-  ThemeRecipeName,
-  ThemeProviderCompileInput,
-  ThemeProviderEnvironment,
-  ThemeProviderOptions,
-  ThemeResolved,
-  ThemeResult,
-  ThemeStyleCapabilities,
-  ThemeStyleState,
-  ThemeToken,
-  ThemeTokenName,
-  ThemeUtilityAliasName,
-} from "./theme.ts";
+export * from "./theme.ts";
 
 const DEFAULT_VIEWPORT = DEFAULT_TERMINAL_DIMENSIONS;
 export { DEFAULT_RESOURCE_PROFILE };

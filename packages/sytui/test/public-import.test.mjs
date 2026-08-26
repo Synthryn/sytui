@@ -38,7 +38,9 @@ const ui = await import("sytui/ui");
 test("compiled facade entrypoint exposes the application lifecycle", () => {
   assert.deepEqual(Object.keys(facade).toSorted(), [
     "DEFAULT_RESOURCE_PROFILE",
+    "DEFAULT_STYLE_CONTRAST_RATIO",
     "SytuiAppError",
+    "assessStyleContrast",
     "attachInput",
     "compileKeymap",
     "createApp",
@@ -71,6 +73,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "runSytuiApp",
     "runSytuiTransaction",
     "staticSource",
+    "styleContrastRatio",
     "token",
   ]);
   for (const name of [

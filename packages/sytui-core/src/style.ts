@@ -45,6 +45,12 @@ export {
 } from "./style-theme.ts";
 export { DEFAULT_THEME } from "./style-theme.ts";
 export type { ResolvedStyleEnvironment } from "./style-theme.ts";
+export {
+  assessStyleContrast,
+  DEFAULT_STYLE_CONTRAST_RATIO,
+  styleContrastRatio,
+} from "./style-contrast.ts";
+export type { StyleContrastResult } from "./style-contrast.ts";
 
 export type StyleAttribute = (typeof STYLE_ATTRIBUTES)[number];
 export type ThemeMode = "adaptive" | "dark" | "light";
@@ -447,7 +453,8 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
     utilities,
     appliedVariants,
   );
-  const lowered = lowerCompilationColors(compilation, capabilities, environment);
+  const cued = addMonochromeStateCue(compilation, state, capabilities, environment);
+  const lowered = lowerCompilationColors(cued, capabilities, environment);
   return contractSuccess(
     Object.freeze({
       ...lowered,
@@ -465,6 +472,35 @@ function createStyleState(input: Partial<StyleState> | undefined): StyleState {
     active: input?.active ?? false,
     disabled: input?.disabled ?? false,
   };
+}
+
+/** Preserve a state distinction when colour is unavailable and no cue exists. */
+function addMonochromeStateCue(
+  compilation: StyleCompilation,
+  state: StyleState,
+  capabilities: StyleCapabilities,
+  environment: StyleEnvironment,
+): StyleCompilation {
+  if (
+    (environment.noColor !== true && capabilities.colorDepth !== "monochrome") ||
+    compilation.ir.paint.emphasis.length > 0
+  ) {
+    return compilation;
+  }
+  const cue = state.disabled
+    ? "dim"
+    : state.focus || state.focusWithin || state.hover || state.selected || state.active
+      ? "inverse"
+      : undefined;
+  if (cue === undefined) return compilation;
+  const emphasis = Object.freeze([cue] as const);
+  const paint = Object.freeze({ ...compilation.ir.paint, emphasis });
+  const ir = Object.freeze({ ...compilation.ir, paint });
+  const style = Object.freeze({
+    ...compilation.style,
+    paint: Object.freeze({ ...compilation.style.paint, emphasis }),
+  });
+  return Object.freeze({ ...compilation, ir, style });
 }
 
 function lowerCompilationColors(

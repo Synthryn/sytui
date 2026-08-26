@@ -744,7 +744,8 @@ export interface ResponsiveShellProps extends UICommonProps {
 }
 
 export { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
-export { withResponsiveColumns } from "./responsive.ts";
+export { responsiveConditions, withResponsiveColumns, withResponsiveStyle } from "./responsive.ts";
+export type { ResponsiveCondition } from "./responsive.ts";
 
 /**
  * Composes a browser-familiar application shell without coupling it to an app

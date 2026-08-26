@@ -17,6 +17,9 @@ import type {
   StyleEnvironment,
 } from "./public-types.ts";
 
+export { assessStyleContrast, DEFAULT_STYLE_CONTRAST_RATIO, styleContrastRatio } from "@sytui/core";
+export type { StyleContrastResult } from "@sytui/core";
+
 /** A token reference that remains assignable to public style string fields. */
 declare const THEME_TOKEN: unique symbol;
 export type ThemeToken<Name extends string = string> = Name & {
