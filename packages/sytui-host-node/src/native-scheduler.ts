@@ -181,6 +181,15 @@ export class NativeSliceScheduler {
       }
       try {
         const nextBatch = await this.#reconcile([event]);
+        if (this.#closed || (this.#signal?.aborted ?? false)) {
+          return {
+            drained,
+            more: false,
+            failures,
+            acknowledgement,
+            cancelled: true,
+          };
+        }
         if (nextBatch !== null) acknowledgement = this.#session.commit(nextBatch);
       } catch (error: unknown) {
         failures += 1;
