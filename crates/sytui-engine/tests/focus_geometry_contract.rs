@@ -1,6 +1,6 @@
 use sytui_engine::{
     FocusDirection, FocusGeometry, FocusGeometryErrorKind, FocusQuery, FocusScrollDelta,
-    FocusTarget, LayoutAdapter, LayoutInsets, LayoutLength, LayoutNode, LayoutOverflow,
+    FocusTarget, LayoutAdapter, LayoutAxis, LayoutInsets, LayoutLength, LayoutNode, LayoutOverflow,
     LayoutPlacement, LayoutRect, LayoutRequest, LayoutScroll, LayoutSize, LayoutViewport,
 };
 
@@ -238,6 +238,75 @@ fn scroll_into_view_continues_through_fully_clipped_nested_owner() {
     );
     assert_eq!(
         placement_for(&applied, 3).clipped_rect,
+        Some(LayoutRect { x: 2, y: 0, width: 4, height: 1 })
+    );
+}
+
+#[test]
+fn scroll_into_view_reveals_hidden_owner_before_existing_inner_scroll() {
+    let mut target = LayoutNode::new(3);
+    target.width = LayoutLength::fixed(4);
+    target.height = LayoutLength::fixed(1);
+    let mut trailing = LayoutNode::new(4);
+    trailing.width = LayoutLength::fixed(4);
+    trailing.height = LayoutLength::fixed(1);
+
+    let mut inner = LayoutNode::new(2);
+    inner.width = LayoutLength::fixed(4);
+    inner.height = LayoutLength::fixed(1);
+    inner.margin.left = 8;
+    inner.direction = LayoutAxis::Row;
+    inner.overflow = LayoutOverflow::Scroll;
+    inner.scroll = LayoutScroll { columns: 4, rows: 0 };
+    inner.children = vec![target, trailing];
+
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(6);
+    root.height = LayoutLength::fixed(1);
+    root.overflow = LayoutOverflow::Scroll;
+    root.children = vec![inner];
+
+    let initial_request = LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root.clone());
+    let initial =
+        LayoutAdapter::new().solve(&initial_request).expect("hidden nested layout should solve");
+    assert_eq!(placement_for(&initial, 2).scroll_offset, LayoutScroll { columns: 4, rows: 0 });
+    assert!(!placement_for(&initial, 2).visible);
+    assert_eq!(placement_for(&initial, 2).clipped_rect, None);
+    assert_eq!(placement_for(&initial, 3).clipped_rect, None);
+
+    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3)
+        .expect("hidden nested focus geometry should solve");
+    assert_eq!(adjustments.len(), 1);
+    assert_eq!(adjustments[0].container_id, 1);
+    assert_eq!(adjustments[0].target_rect, placement_for(&initial, 2).rect);
+    assert_eq!(adjustments[0].requested_offset, LayoutScroll { columns: 6, rows: 0 });
+
+    root.scroll = adjustments[0].requested_offset;
+    let outer_revealed = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root.clone()))
+        .expect("outer requested offset should reveal hidden owner");
+    assert_eq!(
+        placement_for(&outer_revealed, 2).clipped_rect,
+        Some(LayoutRect { x: 2, y: 0, width: 4, height: 1 })
+    );
+    assert_eq!(placement_for(&outer_revealed, 3).clipped_rect, None);
+
+    let inner_adjustments = FocusGeometry::scroll_into_view(&outer_revealed.placements, 3)
+        .expect("visible owner should now report its inner adjustment");
+    assert_eq!(inner_adjustments.len(), 1);
+    assert_eq!(inner_adjustments[0].container_id, 2);
+    assert_eq!(inner_adjustments[0].requested_offset, LayoutScroll::default());
+
+    root.children[0].scroll = inner_adjustments[0].requested_offset;
+    let fully_revealed = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root))
+        .expect("inner requested offset should reveal target");
+    assert_eq!(
+        placement_for(&fully_revealed, 2).clipped_rect,
+        Some(LayoutRect { x: 2, y: 0, width: 4, height: 1 })
+    );
+    assert_eq!(
+        placement_for(&fully_revealed, 3).clipped_rect,
         Some(LayoutRect { x: 2, y: 0, width: 4, height: 1 })
     );
 }

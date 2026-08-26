@@ -281,8 +281,9 @@ impl FocusGeometry {
             let current = index.placement(current_id)?;
             let Some(viewport) = effective_viewport(current)? else {
                 // A fully clipped owner has no actionable viewport in this
-                // solve. Keep the target in solved coordinates and defer this
-                // owner while visible ancestors get a chance to reveal it.
+                // solve. Propagate its border box instead of a descendant
+                // already translated by this owner's scroll offset.
+                target_rect = current.rect;
                 owner_id = current.owner_id;
                 continue;
             };
