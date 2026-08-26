@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { CapabilityLedger, type NativeSessionHandle } from "@sytui/host-node";
+import {
+  CapabilityLedger,
+  InputInteractionHost,
+  type InputInteractionArtifactSnapshot,
+  type NativeSessionHandle,
+} from "@sytui/host-node";
+import {
+  CommandRegistry,
+  createAccessibilitySnapshot,
+  EventDispatcher,
+  FocusManager,
+  HitTester,
+} from "@sytui/core";
 import {
   attachNativeFacade,
   createNativeFacadeBridge,
@@ -39,6 +51,7 @@ class FakeNativeSession implements NativeSessionHandle {
     readonly nodeCount: number;
   }> = [];
   #wake: (() => void) | null = null;
+  #input: Uint8Array[] = [];
   #disposed = false;
   #revision = 0;
 
@@ -78,12 +91,12 @@ class FakeNativeSession implements NativeSessionHandle {
     return 0;
   }
 
-  drainInputEvents(_maximum: number): Uint8Array {
-    return new Uint8Array([0x53, 0x59, 0x54, 0x45, 0, 0, 1, 0, 0, 0]);
+  drainInputEvents(maximum: number): Uint8Array {
+    return this.#input.splice(0, maximum)[0] ?? new Uint8Array();
   }
 
   pendingInputEvents(): number {
-    return 0;
+    return this.#input.length;
   }
 
   resize(columns: number, rows: number) {
@@ -107,7 +120,7 @@ class FakeNativeSession implements NativeSessionHandle {
     return {
       disposed: this.#disposed,
       pendingEvents: this.#events.length,
-      pendingInputEvents: 0,
+      pendingInputEvents: this.#input.length,
       pendingOutputBytes: this.output.length,
       wakeCount: this.#revision,
       lastFrameRevision: this.lastFrameRevision(),
@@ -121,6 +134,96 @@ class FakeNativeSession implements NativeSessionHandle {
   wakeCount(): number {
     return this.#revision;
   }
+
+  enqueueInput(bytes: Uint8Array): void {
+    this.#input.push(new Uint8Array(bytes));
+    this.#wake?.();
+  }
+}
+
+function nativeInteractionArtifacts(): InputInteractionArtifactSnapshot {
+  const accessibility = createAccessibilitySnapshot({
+    focusedNodeId: null,
+    fullResync: true,
+    nodes: [],
+    revision: 1n,
+    sessionGeneration: 1n,
+  });
+  if (!accessibility.ok) throw new Error(accessibility.error.code);
+  const target = {
+    nodeId: 1n,
+    parentId: null,
+    layer: "content" as const,
+    visible: true,
+    pointerEvents: "auto" as const,
+    focusable: true,
+    disabled: false,
+  };
+  return {
+    accessibility: accessibility.value,
+    bindings: [
+      {
+        id: "activate",
+        title: "Activate",
+        source: "focused-component",
+        keyboardRoutes: [{ keys: [{ key: "Enter" }] }],
+        pointerRoutes: [],
+      },
+    ],
+    focusOrder: [1n],
+    focusScopes: [{ id: "root", nodeIds: [1n] }],
+    hitRegions: [
+      {
+        targetId: 1n,
+        ownerId: 1n,
+        rect: { column: 0, row: 0, width: 4, height: 2 },
+        layer: "content",
+        paintOrder: 0,
+        visible: true,
+        pointerEvents: "auto",
+      },
+    ],
+    parents: [{ childId: 1n, parentId: null }],
+    sceneRevision: "1",
+    sessionGeneration: "1",
+    targets: [target],
+  };
+}
+
+function encodedNativeKey(): Uint8Array {
+  const text = new TextEncoder().encode("Enter");
+  const bytes = new Uint8Array(10 + 1 + 8 + 1 + 24 + 1 + 8 + 4 + text.length + 1 + 2 + 1);
+  const view = new DataView(bytes.buffer);
+  bytes.set([0x53, 0x59, 0x54, 0x45]);
+  view.setUint16(6, 1, true);
+  view.setUint16(8, 1, true);
+  let offset = 10;
+  bytes[offset] = 1;
+  offset += 1;
+  view.setBigUint64(offset, 1n, true);
+  offset += 8;
+  bytes[offset] = 1;
+  offset += 1;
+  view.setBigUint64(offset, 1n, true);
+  offset += 8;
+  view.setBigUint64(offset, 1n, true);
+  offset += 8;
+  view.setBigUint64(offset, 1n, true);
+  offset += 8;
+  bytes[offset] = 1;
+  offset += 1;
+  view.setBigUint64(offset, 1n, true);
+  offset += 8;
+  view.setUint32(offset, text.length, true);
+  offset += 4;
+  bytes.set(text, offset);
+  offset += text.length;
+  bytes[offset] = 0;
+  offset += 1;
+  view.setUint16(offset, 0, true);
+  offset += 2;
+  bytes[offset] = 0;
+  return bytes;
 }
 
 function sourceFixture(listener: { current: (() => void) | null }): AppSource<null> {
@@ -364,6 +467,110 @@ describe("native public facade bridge", () => {
 
     expect(renders).toBe(0);
     await bridge.dispose();
+  });
+
+  it("waits for a committed root before applying delayed source and viewport work", async () => {
+    const listener = { current: null as (() => void) | null };
+    const source = sourceFixture(listener);
+    const firstRoot = element;
+    const secondRoot: UIElement = Object.freeze({ ...element, key: "second" });
+    const frame: SytuiCellFrame = {
+      spec: { contractId: "CellFrame", revision: "0.2" },
+      frameId: "1",
+      sceneRevision: "1",
+      columns: 1,
+      rows: 1,
+      unicodeProfileHash: "1",
+      themeProfileHash: "1",
+      cursor: null,
+      styles: [],
+      links: [],
+      spans: [],
+      cells: [],
+      frameHash: "1",
+    };
+    const tracked = trackNativeRoot(() => ({ frame }));
+    const firstOutput = tracked.renderRoot(firstRoot, {
+      ...renderContext,
+      interaction: {
+        ...renderContext.interaction,
+        viewport: { columns: 80, rows: 24 },
+      },
+    });
+    firstOutput.onCommit?.();
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source,
+      viewport: { columns: 80, rows: 24 },
+      rootProvider: tracked.rootProvider,
+      rootCommitSource: tracked,
+      sessionFactory: () => session,
+    });
+
+    await bridge.start();
+    expect(session.commits).toHaveLength(1);
+    bridge.resize(40, 20);
+    listener.current?.();
+    await bridge.whenIdle();
+    expect(session.commits).toHaveLength(1);
+    expect(session.resizes).toEqual([[80, 24]]);
+
+    const secondOutput = tracked.renderRoot(secondRoot, {
+      ...renderContext,
+      interaction: {
+        ...renderContext.interaction,
+        viewport: { columns: 40, rows: 20 },
+      },
+    });
+    await bridge.whenIdle();
+    expect(session.commits).toHaveLength(1);
+    expect(session.resizes).toEqual([[80, 24]]);
+
+    secondOutput.onCommit?.();
+    await bridge.whenIdle();
+    expect(session.commits).toHaveLength(2);
+    expect(session.resizes).toEqual([
+      [80, 24],
+      [40, 20],
+    ]);
+    await bridge.dispose();
+  });
+
+  it("routes native input through the public interaction host", async () => {
+    const commands = new CommandRegistry();
+    const dispatcher = new EventDispatcher();
+    const focus = new FocusManager();
+    const hitTester = new HitTester();
+    const commandsSeen: string[] = [];
+    const interaction = new InputInteractionHost({
+      commands,
+      dispatcher,
+      focus,
+      hitTester,
+      onCommand: (invocation) => {
+        commandsSeen.push(invocation.commandId);
+      },
+    });
+    expect(interaction.replaceArtifacts(nativeInteractionArtifacts())).toEqual({
+      ok: true,
+      value: true,
+    });
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      interaction,
+      routeGeneration: "native-1",
+      sessionFactory: () => session,
+    });
+
+    await bridge.start();
+    session.enqueueInput(encodedNativeKey());
+    await bridge.flush();
+
+    expect(commandsSeen).toEqual(["activate"]);
+    await bridge.dispose();
+    expect(session.isDisposed()).toBe(true);
   });
 
   it("rejects idle and flush operations after a native commit failure", async () => {

@@ -482,6 +482,9 @@ function createSytuiAppInternal<State>(
       source,
       viewport: dimensions,
       rootProvider: trackedRoot.rootProvider,
+      rootCommitSource: trackedRoot,
+      interaction: assembled.interaction,
+      routeGeneration: assembled.session.snapshot.routeGeneration,
     });
     nativeResize = (columns, rows): void => nativeBridge.resize(columns, rows);
     const nativeApp = attachNativeFacade(publicApp, nativeBridge);

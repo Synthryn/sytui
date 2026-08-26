@@ -1,5 +1,9 @@
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
-import { NativeSliceScheduler, type NativeSliceDrainReport } from "./native-scheduler.ts";
+import {
+  NativeSliceScheduler,
+  type NativeSliceDrainReport,
+  type NativeSliceInputHandler,
+} from "./native-scheduler.ts";
 import type { NativeSessionHandle } from "./native.ts";
 
 export interface NativeOrchestratorSourceChange {
@@ -48,6 +52,8 @@ export interface NativeOrchestratorOptions {
   readonly source: NativeOrchestratorSource;
   readonly reconciler: NativeOrchestratorReconciler;
   readonly callbackRegistry?: NativeCallbackRegistry;
+  /** Routes native terminal input through the host's semantic interaction boundary. */
+  readonly onInput?: NativeSliceInputHandler;
   readonly signal?: AbortSignal;
   readonly columns?: number;
   readonly rows?: number;
@@ -129,7 +135,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       onEvents: () => undefined,
       // Callback handlers own invalidation. They can publish through the
       // injected source scheduler after this native drain returns.
-      onInput: () => undefined,
+      onInput: options.onInput,
       onError: (error) => this.#recordError(error),
       onDrainError: (error) => this.#recordError(error),
     });

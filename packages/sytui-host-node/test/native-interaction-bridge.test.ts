@@ -271,4 +271,23 @@ describe("native interaction route bridge", () => {
       value: { pointer: { cancelled: true }, targetId: 1n },
     });
   });
+
+  it("keeps TypeScript pointer capture when native hit geometry moves", () => {
+    const { bridge, host } = bridgeFixture();
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+    expect(bridge.dispatch(pointerEvent(1n, "press", 3))).toMatchObject({
+      ok: true,
+      value: { targetId: 1n },
+    });
+    expect(host.capturePointer(1n)).toEqual({ ok: true, value: true });
+
+    expect(bridge.dispatch(pointerEvent(2n, "move", 12))).toMatchObject({
+      ok: true,
+      value: { targetId: 1n, pointer: { captured: true } },
+    });
+    expect(bridge.dispatch(pointerEvent(2n, "release", 12))).toMatchObject({
+      ok: true,
+      value: { targetId: 1n, pointer: { captured: true } },
+    });
+  });
 });

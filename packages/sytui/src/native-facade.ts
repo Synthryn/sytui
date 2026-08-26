@@ -1,9 +1,17 @@
 import {
   createNativeOrchestrator,
   createNativeSession,
+  createNativeInteractionRouteBridge,
+  type InputInteractionArtifactSnapshot,
+  type InputInteractionHost,
+  type NativeInteractionEvidence,
   type NativeOrchestratorSource,
   type NativeOrchestratorSourceCommit,
   type NativeSessionHandle,
+  type NativeInteractionRouteBridge,
+  type SemanticEvent,
+  type SemanticEventBatch,
+  type SemanticEventTarget,
 } from "@sytui/host-node";
 import { createComponentReconciler } from "@sytui/jsx";
 import type {
@@ -18,6 +26,9 @@ interface NativeFacadeBridgeOptions<State> {
   readonly source: AppSource<State>;
   readonly viewport: UIViewport;
   readonly rootProvider?: () => UIElement | null;
+  readonly rootCommitSource?: NativeRootCommitSource;
+  readonly interaction?: InputInteractionHost;
+  readonly routeGeneration?: string;
   readonly sessionFactory?: () => NativeSessionHandle;
   readonly onOutput?: (bytes: Uint8Array) => void | Promise<void>;
   readonly onError?: (error: unknown) => void | Promise<void>;
@@ -31,26 +42,70 @@ interface SourceWithIdle<State> extends AppSource<State> {
   readonly whenIdle?: () => Promise<void>;
 }
 
+export interface NativeRootCommit {
+  readonly epoch: bigint;
+  readonly root: UIElement;
+  readonly viewport: UIViewport | null;
+}
+
+export interface NativeRootCommitSource {
+  readonly subscribe: (listener: (commit: NativeRootCommit) => void) => () => void;
+}
+
 function nativeError(value: unknown): Error {
   return value instanceof Error
     ? value
     : new Error("native facade operation failed", { cause: value });
 }
 
+function nativeEvidence(
+  artifacts: InputInteractionArtifactSnapshot,
+  events: readonly SemanticEvent[],
+): NativeInteractionEvidence {
+  const targets = new Map<string, SemanticEventTarget>();
+  for (const event of events) {
+    const target = nativeEventTarget(event);
+    if (target !== null) targets.set(target.node.toString(10), target);
+  }
+  return Object.freeze({
+    sessionGeneration: artifacts.sessionGeneration,
+    sceneRevision: artifacts.sceneRevision,
+    targets: Object.freeze([...targets.values()]),
+  });
+}
+
+function nativeEventTarget(event: SemanticEvent): SemanticEventTarget | null {
+  switch (event.kind) {
+    case "key":
+    case "pointer":
+    case "focus":
+    case "command":
+    case "diagnostic":
+      return event.target;
+    case "resize":
+    case "lifecycle":
+      return null;
+  }
+}
+
 /**
  * Maintains a bounded native projection of a public source without exposing
  * the host package or mutation protocol in the public facade types. The
  * existing terminal host remains the physical input/output authority until a
- * native terminal boundary can replace it. Public source invalidations and
- * explicit viewport changes are mirrored into the native projection, but
- * native input is not fed back into the public interaction layer. Native
- * output is therefore only delivered to the private output hook and is never
- * written implicitly.
+ * native terminal boundary can replace it. Public source invalidations,
+ * committed roots, and explicit viewport changes are mirrored into the native
+ * projection. Native input is routed back through the TypeScript interaction
+ * host, while native output is only delivered to the private output hook and
+ * is never written implicitly.
  */
 export class NativeFacadeBridge<State> {
   readonly #source: SourceWithIdle<State>;
   readonly #viewport: { columns: number; rows: number };
+  readonly #committedViewport: { columns: number; rows: number };
   readonly #rootProvider: (() => UIElement | null) | undefined;
+  readonly #rootCommitSource: NativeRootCommitSource | undefined;
+  readonly #interaction: InputInteractionHost | undefined;
+  readonly #routeGeneration: string | undefined;
   readonly #sessionFactory: () => NativeSessionHandle;
   readonly #onOutput: ((bytes: Uint8Array) => void | Promise<void>) | undefined;
   readonly #onError: ((error: unknown) => void | Promise<void>) | undefined;
@@ -63,21 +118,36 @@ export class NativeFacadeBridge<State> {
   #disposeOperation: Promise<void> | null = null;
   #outputTail: Promise<void> = Promise.resolve();
   #backgroundTail: Promise<void> = Promise.resolve();
+  #rootCommitTail: Promise<void> = Promise.resolve();
   #backgroundPending = false;
   #backgroundRunning = false;
+  #pendingRootCommit: NativeRootCommit | null = null;
+  #rootCommitScheduled = false;
+  #removeRootCommit: (() => void) | null = null;
+  #notifySourceCommit: ((source: string) => void) | null = null;
   #disposed = false;
   #started = false;
   #revision = 0n;
+  #viewportEpoch = 0n;
+  #committedViewportEpoch = 0n;
+  #nativeViewportEpoch = -1n;
+  #rootEpoch = 0n;
+  #nativeRootEpoch = -1n;
   #lastError: unknown = null;
   #failure: unknown = null;
   #outputFailure: unknown = null;
+  #nativeRouteBridge: NativeInteractionRouteBridge | null = null;
   readonly #failureSignal: Promise<never>;
   #rejectFailure: ((error: unknown) => void) | null = null;
 
   constructor(options: NativeFacadeBridgeOptions<State>) {
     this.#source = options.source;
     this.#viewport = { columns: options.viewport.columns, rows: options.viewport.rows };
+    this.#committedViewport = { columns: options.viewport.columns, rows: options.viewport.rows };
     this.#rootProvider = options.rootProvider;
+    this.#rootCommitSource = options.rootCommitSource;
+    this.#interaction = options.interaction;
+    this.#routeGeneration = options.routeGeneration;
     this.#sessionFactory = options.sessionFactory ?? createNativeSession;
     this.#onOutput = options.onOutput;
     this.#onError = options.onError;
@@ -86,16 +156,20 @@ export class NativeFacadeBridge<State> {
     });
     void this.#failureSignal.catch(() => undefined);
     let notify: ((commit: NativeOrchestratorSourceCommit) => void) | null = null;
+    const notifySourceCommit = (source: string): void => {
+      this.#revision += 1n;
+      notify?.({
+        revision: this.#revision,
+        changes: Object.freeze([{ kind: "source", source }]),
+      });
+    };
+    this.#notifySourceCommit = notifySourceCommit;
     this.#sourceBoundary = {
       subscribe: (listener) => {
         notify = listener;
         const upstreamUnsubscribe = this.#source.subscribe(() => {
-          this.#revision += 1n;
-          notify?.({
-            revision: this.#revision,
-            changes: Object.freeze([{ kind: "source", source: "public" }]),
-          });
-          this.#requestBackgroundDrain();
+          notifySourceCommit("public");
+          if (this.#rootCommitSource === undefined) this.#requestBackgroundDrain();
         });
         let active = true;
         const unsubscribe = (): void => {
@@ -121,6 +195,8 @@ export class NativeFacadeBridge<State> {
         unsubscribe();
       },
     };
+    this.#removeRootCommit =
+      this.#rootCommitSource?.subscribe((commit) => this.#queueRootCommit(commit)) ?? null;
   }
 
   get started(): boolean {
@@ -163,16 +239,20 @@ export class NativeFacadeBridge<State> {
   async flush(): Promise<void> {
     this.#assertHealthy();
     if (!this.#started || this.#orchestrator === null || this.#session === null) return;
+    await this.#rootCommitTail;
     await this.#orchestrator.flush();
+    await this.#rootCommitTail;
     await this.#queueOutputDrain();
     this.#assertHealthy();
   }
 
   async whenIdle(): Promise<void> {
     this.#assertHealthy();
+    await this.#rootCommitTail;
     const orchestrator = this.#orchestrator;
     if (orchestrator !== null) {
       await orchestrator.whenIdle();
+      await this.#rootCommitTail;
       await this.#queueOutputDrain();
     }
     this.#assertHealthy();
@@ -184,7 +264,8 @@ export class NativeFacadeBridge<State> {
     try {
       this.#viewport.columns = columns;
       this.#viewport.rows = rows;
-      this.#orchestrator?.resize(columns, rows);
+      this.#viewportEpoch += 1n;
+      if (this.#rootCommitSource === undefined) this.#orchestrator?.resize(columns, rows);
     } catch (error: unknown) {
       this.#recordError(error);
       throw nativeError(error);
@@ -205,16 +286,30 @@ export class NativeFacadeBridge<State> {
       this.#session = session;
       const reconciler = createComponentReconciler();
       this.#reconciler = reconciler;
+      const routeBridge = this.#createRouteBridge();
+      this.#nativeRouteBridge = routeBridge;
       const orchestrator = createNativeOrchestrator({
         session,
         source: this.#sourceBoundary,
+        ...(routeBridge === null ? {} : { onInput: this.#routeNativeInput }),
         reconciler: {
           reconcile: () => {
+            if (
+              this.#rootCommitSource !== undefined &&
+              this.#rootEpoch === this.#nativeRootEpoch &&
+              this.#committedViewportEpoch === this.#nativeViewportEpoch
+            ) {
+              return null;
+            }
+            const viewport =
+              this.#rootCommitSource === undefined ? this.#viewport : this.#committedViewport;
             const root =
               this.#rootProvider?.() ??
               this.#source.render(this.#source.getSnapshot(), {
-                viewport: Object.freeze({ ...this.#viewport }),
+                viewport: Object.freeze({ ...viewport }),
               });
+            this.#nativeRootEpoch = this.#rootEpoch;
+            this.#nativeViewportEpoch = this.#committedViewportEpoch;
             return reconciler.reconcile(root, new Map()).encoded;
           },
           dispose: () => {
@@ -226,6 +321,7 @@ export class NativeFacadeBridge<State> {
         onError: (error) => this.#recordError(error),
       });
       this.#orchestrator = orchestrator;
+      this.#publishCurrentEvidence();
       if (this.#disposed) throw new Error("native facade bridge was disposed during startup");
       await orchestrator.flush();
       if (this.#disposed) throw new Error("native facade bridge was disposed during startup");
@@ -249,6 +345,17 @@ export class NativeFacadeBridge<State> {
   async #disposeResources(): Promise<void> {
     const failures: unknown[] = [];
     this.#backgroundPending = false;
+    this.#pendingRootCommit = null;
+    this.#removeRootCommit?.();
+    this.#removeRootCommit = null;
+    this.#nativeRouteBridge?.close();
+    this.#nativeRouteBridge = null;
+    try {
+      await this.#rootCommitTail;
+    } catch (error: unknown) {
+      failures.push(error);
+      this.#recordError(error);
+    }
     try {
       this.#sourceBoundary.dispose();
     } catch (error: unknown) {
@@ -311,6 +418,93 @@ export class NativeFacadeBridge<State> {
     if (failures.length === 1) throw nativeError(failures[0]);
     if (failures.length > 1) {
       throw new AggregateError(failures, "native facade disposal failed");
+    }
+  }
+
+  #createRouteBridge(): NativeInteractionRouteBridge | null {
+    const interaction = this.#interaction;
+    if (interaction === undefined) return null;
+    const artifacts = interaction.artifacts;
+    if (artifacts === null) {
+      throw new Error("native facade interaction host has no committed artifacts");
+    }
+    return createNativeInteractionRouteBridge({
+      interaction,
+      sessionGeneration: artifacts.sessionGeneration,
+      ...(this.#routeGeneration === undefined ? {} : { routeGeneration: this.#routeGeneration }),
+    });
+  }
+
+  #publishCurrentEvidence(): void {
+    const routeBridge = this.#nativeRouteBridge;
+    const interaction = this.#interaction;
+    const artifacts = interaction?.artifacts;
+    if (
+      routeBridge === null ||
+      interaction === undefined ||
+      artifacts === undefined ||
+      artifacts === null
+    )
+      return;
+    const published = routeBridge.publish(nativeEvidence(artifacts, []));
+    if (!published.ok) throw new Error(published.error.remedy);
+  }
+
+  readonly #routeNativeInput = async (batch: SemanticEventBatch): Promise<void> => {
+    const routeBridge = this.#nativeRouteBridge;
+    const interaction = this.#interaction;
+    const artifacts = interaction?.artifacts;
+    if (
+      routeBridge === null ||
+      interaction === undefined ||
+      artifacts === undefined ||
+      artifacts === null
+    ) {
+      throw new Error("native input arrived before the public interaction host was committed");
+    }
+    const published = routeBridge.publish(nativeEvidence(artifacts, batch.events));
+    if (!published.ok) throw new Error(published.error.remedy);
+    await routeBridge.onInput(batch);
+  };
+
+  #queueRootCommit(commit: NativeRootCommit): void {
+    if (this.#disposed) return;
+    this.#pendingRootCommit = commit;
+    if (this.#rootCommitScheduled) return;
+    this.#rootCommitScheduled = true;
+    const operation = Promise.resolve().then(() => {
+      this.#rootCommitScheduled = false;
+      const pending = this.#pendingRootCommit;
+      this.#pendingRootCommit = null;
+      if (pending === null || this.#disposed) return undefined;
+      this.#applyRootCommit(pending);
+      return undefined;
+    });
+    this.#rootCommitTail = operation.then(
+      () => undefined,
+      (error: unknown) => {
+        this.#recordError(error);
+      },
+    );
+  }
+
+  #applyRootCommit(commit: NativeRootCommit): void {
+    if (commit.epoch <= this.#rootEpoch) return;
+    this.#rootEpoch = commit.epoch;
+    const viewport = commit.viewport ?? this.#viewport;
+    const viewportChanged =
+      this.#committedViewport.columns !== viewport.columns ||
+      this.#committedViewport.rows !== viewport.rows;
+    this.#committedViewport.columns = viewport.columns;
+    this.#committedViewport.rows = viewport.rows;
+    if (viewport.columns === this.#viewport.columns && viewport.rows === this.#viewport.rows) {
+      this.#committedViewportEpoch = this.#viewportEpoch;
+    }
+    this.#publishCurrentEvidence();
+    if (this.#orchestrator !== null) {
+      if (viewportChanged) this.#orchestrator.resize(viewport.columns, viewport.rows);
+      this.#notifySourceCommit?.("committed-root");
+      this.#requestBackgroundDrain();
     }
   }
 
@@ -578,10 +772,13 @@ async function closeAfterFailure<State>(
 export function trackNativeRoot(renderRoot: SytuiRenderRoot): Readonly<{
   readonly renderRoot: SytuiRenderRoot;
   readonly rootProvider: () => UIElement | null;
+  readonly subscribe: NativeRootCommitSource["subscribe"];
 }> {
   let latestRoot: UIElement | null = null;
   let renderSequence = 0;
   let committedSequence = 0;
+  let commitEpoch = 0n;
+  const listeners = new Set<(commit: NativeRootCommit) => void>();
   const trackedRoot = (root: UIElement, context: SytuiRenderContext): SytuiRenderOutput => {
     const sequence = ++renderSequence;
     const output = renderRoot(root, context);
@@ -592,12 +789,25 @@ export function trackNativeRoot(renderRoot: SytuiRenderRoot): Readonly<{
         if (sequence <= committedSequence) return;
         committedSequence = sequence;
         latestRoot = root;
+        commitEpoch += 1n;
+        const commit = Object.freeze({
+          epoch: commitEpoch,
+          root,
+          viewport: context.interaction.viewport,
+        });
+        for (const listener of listeners) listener(commit);
       },
     });
   };
   return Object.freeze({
     renderRoot: trackedRoot,
     rootProvider: () => latestRoot,
+    subscribe: (listener): (() => void) => {
+      listeners.add(listener);
+      return (): void => {
+        listeners.delete(listener);
+      };
+    },
   });
 }
 

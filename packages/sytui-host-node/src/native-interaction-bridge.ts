@@ -206,7 +206,12 @@ function compareReceiptTarget(
   receipt: InputInteractionReceipt,
   target: SemanticEventTarget | null,
 ): InteractionResult<InputInteractionReceipt> {
-  if (target === null || receipt.targetId === target.node) return success(receipt);
+  // Once TypeScript owns a pointer capture, its router intentionally keeps
+  // dispatching to the captured target even when native hit geometry reports
+  // another current target under the pointer. Evidence freshness still
+  // validates the native identity before this exception is considered.
+  if (target === null || receipt.targetId === target.node || receipt.pointer?.captured === true)
+    return success(receipt);
   return failure(
     routeError(
       "interaction-target-invalid",
@@ -298,6 +303,10 @@ export class NativeInteractionRouteBridge {
       );
     }
     if (!checked.ok) return checked;
+    if (evidence.hitRegions === undefined && evidence.focusCandidates === undefined) {
+      this.#evidence = checked.value;
+      return success(true);
+    }
     let projected: NonNullable<InputInteractionHost["artifacts"]>;
     try {
       projected = projectNativeEvidence(
