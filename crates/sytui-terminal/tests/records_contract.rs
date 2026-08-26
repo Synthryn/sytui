@@ -1,0 +1,38 @@
+use sytui_terminal::{
+    MouseAction, MouseButton, RecordParseError, TerminalSize, parse_mouse, parse_resize,
+};
+
+#[test]
+fn sgr_mouse_preserves_primary_press_and_zero_based_coordinates() {
+    let event = parse_mouse(b"\x1b[<0;12;4M").expect("SGR mouse");
+    assert_eq!(event.button, MouseButton::Primary);
+    assert_eq!(event.action, MouseAction::Press);
+    assert_eq!((event.column, event.row), (11, 3));
+    assert!(!event.motion);
+}
+
+#[test]
+fn sgr_mouse_decodes_wheel_release_and_motion() {
+    let wheel = parse_mouse(b"\x1b[<65;2;2M").expect("wheel");
+    assert_eq!(wheel.button, MouseButton::Middle);
+    assert_eq!(wheel.action, MouseAction::Wheel { delta: -1 });
+    let release = parse_mouse(b"\x1b[<35;2;2m").expect("release");
+    assert_eq!(release.action, MouseAction::Release);
+    assert!(release.motion);
+}
+
+#[test]
+fn legacy_mouse_and_resize_records_are_bounded() {
+    let legacy = parse_mouse(&[0x1b, b'[', b'M', 32, 33, 34]).expect("legacy");
+    assert_eq!(legacy.button, MouseButton::Primary);
+    assert_eq!((legacy.column, legacy.row), (0, 1));
+    assert_eq!(parse_resize(b"\x1b[8;24;80t"), Ok(TerminalSize::new(80, 24)));
+    assert_eq!(parse_resize(b"\x1b[8;0;80t"), Err(RecordParseError::InvalidValue));
+}
+
+#[test]
+fn malformed_records_fail_closed_without_panicking() {
+    assert_eq!(parse_mouse(b"\x1b[<0;1"), Err(RecordParseError::Unsupported));
+    assert_eq!(parse_resize(b"\x1b[8;24t"), Err(RecordParseError::InvalidValue));
+    assert_eq!(parse_mouse(&[b'x'; 65]), Err(RecordParseError::TooLong));
+}

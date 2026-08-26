@@ -9,6 +9,7 @@ mod capabilities;
 mod io;
 mod key;
 mod lifecycle;
+mod records;
 
 pub use capabilities::{
     CapabilityEvidence, TerminalCapabilities, TerminalCapabilityProbe, TerminalColorDepth,
@@ -19,6 +20,9 @@ pub use key::{InputParser, Key, KeyParseError, MAX_INPUT_BUFFER_BYTES, parse_key
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,
     SessionError, TerminalSession,
+};
+pub use records::{
+    MouseAction, MouseButton, MouseEvent, RecordParseError, parse_mouse, parse_resize,
 };
 
 /// Bytes read from a terminal input stream before parser interpretation.
