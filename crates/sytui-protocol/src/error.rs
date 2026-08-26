@@ -79,6 +79,7 @@ pub enum CodecError {
     CommitMissing,
     CommitNotLast { index: usize },
     MultipleCommits { index: usize },
+    InvalidOperation { tag: u8 },
     LengthOverflow,
     UnknownEvent { tag: u8 },
 }
@@ -105,6 +106,9 @@ impl fmt::Display for CodecError {
             }
             Self::MultipleCommits { index } => {
                 write!(formatter, "mutation batch has a second commit at index {index}")
+            }
+            Self::InvalidOperation { tag } => {
+                write!(formatter, "mutation operation tag {tag} has invalid fields")
             }
             Self::LengthOverflow => formatter.write_str("mutation batch length overflows usize"),
             Self::UnknownEvent { tag } => write!(formatter, "semantic event tag {tag} is unknown"),
