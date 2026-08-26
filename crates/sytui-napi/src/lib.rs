@@ -473,6 +473,8 @@ pub fn create() -> NativeSession {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Barrier};
+
     use super::{BindingError, BindingErrorKind, NativeSession};
     use napi::{Error as NapiError, Status};
     use sytui_protocol::{
@@ -665,5 +667,26 @@ mod tests {
             session.pending_events_handle().expect_err("disposed pending query"),
             BindingError::invalid_state("native session is already disposed")
         );
+    }
+
+    #[test]
+    fn bounded_commit_close_corpus_has_no_late_wake_or_panic() {
+        for transaction in 1..=32 {
+            let session = Arc::new(NativeSession::with_event_limit(2));
+            let barrier = Arc::new(Barrier::new(2));
+            let writer = Arc::clone(&session);
+            let ready = Arc::clone(&barrier);
+            let bytes = batch(transaction);
+            let join = std::thread::spawn(move || {
+                ready.wait();
+                let _ = writer.commit_handle(&bytes);
+            });
+
+            barrier.wait();
+            session.dispose_handle().expect("close succeeds");
+            join.join().expect("commit/close worker does not panic");
+            assert!(session.is_disposed_handle().expect("disposed state"));
+            assert_eq!(session.wake_count_handle(), 0);
+        }
     }
 }
