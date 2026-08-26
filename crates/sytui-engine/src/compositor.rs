@@ -119,6 +119,12 @@ impl CompositeFrame {
     pub const fn cursor(&self) -> Option<CursorLocation> {
         self.cursor
     }
+
+    /// Return the bounded resident storage estimate for the composed screen.
+    #[must_use]
+    pub fn memory_bytes(&self) -> usize {
+        self.screen.memory_bytes()
+    }
 }
 
 /// Errors returned while admitting or composing retained surfaces.

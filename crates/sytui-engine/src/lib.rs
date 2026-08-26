@@ -13,6 +13,7 @@ mod layout_mapping;
 mod line_layout;
 mod node;
 mod render;
+mod render_cache;
 mod screen;
 mod text_cache;
 mod text_delta;
@@ -58,6 +59,10 @@ pub use node::{NodeKind, NodeSnapshot};
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
     AnsiFrame, AnsiStyle, AnsiStyleTable, encode_frame_diff, encode_frame_diff_with_options,
+};
+pub use render_cache::{
+    DEFAULT_RENDER_CACHE_ENTRIES, DEFAULT_RENDER_CACHE_WEIGHT, RenderCache, RenderCacheError,
+    RenderCacheKey, RenderCacheStats,
 };
 pub use screen::{
     Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,

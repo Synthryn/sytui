@@ -14,7 +14,7 @@ use crate::{
     IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
     InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLimits,
     LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS, NodeKind,
-    NodeSnapshot, ScreenBuffer,
+    NodeSnapshot, RenderCache, RenderCacheKey, RenderCacheStats, ScreenBuffer,
 };
 
 /// Opaque retained engine state.
@@ -257,18 +257,41 @@ impl Engine {
     }
 
     /// Assemble a frame using explicit Unicode, capability and output options.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "A frame build consumes one immutable option snapshot at its boundary."
+    )]
     pub fn commit_frame_with_options(
         &mut self,
         options: FramePipelineOptions,
     ) -> Result<CommittedFrame, FramePipelineError> {
-        let frame = crate::frame_pipeline::build_frame(
-            &self.state,
+        let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile);
+        let composite = if let Some(composite) = self.state.render_cache.get(key) {
+            composite
+        } else {
+            let composite = crate::frame_pipeline::build_composite(&self.state, &options)?;
+            self.state.render_cache.insert(key, composite.clone());
+            composite
+        };
+        let frame = crate::frame_pipeline::finish_frame(
             self.state.last_screen.as_ref(),
             self.state.revision,
+            composite,
             &options,
         )?;
         self.state.last_screen = Some(frame.screen().clone());
         Ok(frame)
+    }
+
+    /// Return render-cache counters and current bounded residency.
+    #[must_use]
+    pub fn render_cache_stats(&self) -> RenderCacheStats {
+        self.state.render_cache.stats()
+    }
+
+    /// Clear cached composed frames while retaining cumulative counters.
+    pub fn clear_render_cache(&mut self) {
+        self.state.render_cache.clear();
     }
 
     /// Atomically replaces the retained pointer hit map.
@@ -325,6 +348,7 @@ pub(crate) struct EngineState {
     intrinsic_measurements: IntrinsicMeasurementCache,
     layout_cache: LayoutCache,
     layout_revision: InvalidationRevision,
+    render_cache: RenderCache,
     last_screen: Option<ScreenBuffer>,
     last_transaction: Option<sytui_protocol::TransactionId>,
     revision: InvalidationRevision,
@@ -351,6 +375,7 @@ impl EngineState {
             intrinsic_measurements: IntrinsicMeasurementCache::unvalidated(measurement_limits),
             layout_cache: LayoutCache::new(),
             layout_revision: 0,
+            render_cache: RenderCache::default(),
             last_screen: None,
             last_transaction: None,
             revision: 0,
@@ -396,6 +421,7 @@ impl EngineState {
             return Err(EngineError::invalid_input("mutation batch is missing commit"));
         };
         if !pending_dirty.is_empty() {
+            self.render_cache.clear();
             let revision = self.next_revision()?;
             for ((node_id, generation), flags) in pending_dirty {
                 if let Some(node) = self.nodes.get_mut(&node_id) {

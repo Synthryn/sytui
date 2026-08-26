@@ -151,12 +151,10 @@ impl From<AnsiEncodeError> for FramePipelineError {
     }
 }
 
-pub(crate) fn build_frame(
+pub(crate) fn build_composite(
     state: &EngineState,
-    previous: Option<&ScreenBuffer>,
-    revision: u64,
     options: &FramePipelineOptions,
-) -> Result<CommittedFrame, FramePipelineError> {
+) -> Result<CompositeFrame, FramePipelineError> {
     if options.columns == 0 {
         return Err(FramePipelineError::Engine(EngineError::invalid_input(
             "frame columns must be greater than zero",
@@ -185,6 +183,15 @@ pub(crate) fn build_frame(
     let text = buffer.layout(usize::from(options.columns), TextLayoutOptions::default())?;
     let composite =
         compose(text.columns(), text.rows(), &[PaintSurface::new(text, VisualLayer::Content, 0)])?;
+    Ok(composite)
+}
+
+pub(crate) fn finish_frame(
+    previous: Option<&ScreenBuffer>,
+    revision: u64,
+    composite: CompositeFrame,
+    options: &FramePipelineOptions,
+) -> Result<CommittedFrame, FramePipelineError> {
     let diff = diff_frames(previous, composite.screen())?;
     let mut ansi_options = options.ansi.clone();
     if previous.is_none() {

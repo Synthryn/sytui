@@ -60,6 +60,9 @@ fn repeated_commit_without_new_revision_is_a_noop() {
     assert_eq!(first.revision(), second.revision());
     assert!(second.is_noop());
     assert!(second.ansi().bytes().is_empty());
+    let stats = engine.render_cache_stats();
+    assert_eq!(stats.misses, 1);
+    assert_eq!(stats.hits, 1);
 }
 
 #[test]
