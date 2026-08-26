@@ -213,6 +213,10 @@ pub struct UnicodeInputError {
 }
 
 impl UnicodeInputError {
+    pub(crate) const fn new(actual: usize, maximum: usize) -> Self {
+        Self { actual, maximum }
+    }
+
     /// Return the rejected input length in bytes.
     pub const fn actual(self) -> usize {
         self.actual

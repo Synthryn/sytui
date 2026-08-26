@@ -10,6 +10,7 @@ mod layout_mapping;
 mod line_layout;
 mod node;
 mod render;
+mod text_cache;
 mod text_runs;
 mod tree;
 mod unicode;
@@ -44,6 +45,10 @@ pub use line_layout::{
 };
 pub use node::{NodeKind, NodeSnapshot};
 pub use render::AnsiFrame;
+pub use text_cache::{
+    DEFAULT_TEXT_CACHE_ENTRIES, DEFAULT_TEXT_CACHE_WEIGHT, TextCache, TextCacheError,
+    TextCacheStats,
+};
 pub use text_runs::{
     CellGrid, CellRole, CellSpan, CursorLocation, CursorShape, GlyphId, MAX_TEXT_BUFFER_BYTES,
     MAX_TEXT_CELLS, MAX_TEXT_ROWS, MAX_TEXT_RUNS, TextCell, TextCursor, TextFrame,
