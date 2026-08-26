@@ -6,6 +6,7 @@
 //! Node and rendering concerns outside this crate.
 
 mod capabilities;
+mod clock;
 mod events;
 mod io;
 mod key;
@@ -17,6 +18,7 @@ pub use capabilities::{
     CapabilityEvidence, TerminalCapabilities, TerminalCapabilityProbe, TerminalColorDepth,
     TerminalSize,
 };
+pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use events::{EventAssemblyError, TerminalEventAssembler};
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 pub use key::{InputParser, Key, KeyParseError, MAX_INPUT_BUFFER_BYTES, parse_key};
