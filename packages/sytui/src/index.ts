@@ -139,7 +139,6 @@ export type {
 } from "./controller-source.ts";
 export * from "./theme.ts";
 
-const DEFAULT_VIEWPORT = DEFAULT_TERMINAL_DIMENSIONS;
 export { DEFAULT_RESOURCE_PROFILE };
 export type * from "./facade-types.ts";
 export {
@@ -244,7 +243,7 @@ function createSytuiRenderRootWithProvider(
   options: SytuiRenderOptionsInternal,
   styleEnvironment: () => Readonly<PublicTypes.StyleEnvironment> | undefined,
 ): SytuiRenderRoot {
-  const defaultViewport = options.defaultViewport ?? DEFAULT_VIEWPORT;
+  const defaultViewport = options.defaultViewport ?? DEFAULT_TERMINAL_DIMENSIONS;
   const sessionGeneration = options.sessionGeneration ?? 1n;
   let revision = 0n;
   let committedRevision = 0n;
@@ -437,7 +436,7 @@ function createSytuiAppInternal<State>(
     const dimensions = initialViewport(options, render);
     let nativeResize: ((columns: number, rows: number) => void) | null = null;
     const lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);
-    const interactionParts = createPublicInteraction(
+    const { interaction: publicInteraction, surface: interactionSurface } = createPublicInteraction(
       existingInteractionOptions,
       interactionOptions,
       dimensions,
@@ -446,7 +445,6 @@ function createSytuiAppInternal<State>(
       interactionLifecycle,
       (columns, rows) => nativeResize?.(columns, rows),
     );
-    const { interaction: publicInteraction, surface: interactionSurface } = interactionParts;
     currentInteraction = publicInteraction;
     let suspendForJobControl: (() => void) | null = null,
       resumeFromJobControl: (() => void) | null = null;
@@ -488,8 +486,7 @@ function createSytuiAppInternal<State>(
     });
     nativeResize = (columns, rows): void => nativeBridge.resize(columns, rows);
     const nativeApp = attachNativeFacade(publicApp, nativeBridge);
-    lifecycle.attach(() => nativeApp.close());
-    return adaptPublicApp(nativeApp);
+    return (lifecycle.attach(() => nativeApp.close()), adaptPublicApp(nativeApp));
   } catch (cause: unknown) {
     throw adaptPublicFailure(cause);
   }
