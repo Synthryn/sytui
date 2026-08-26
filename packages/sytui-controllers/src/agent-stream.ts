@@ -41,7 +41,7 @@ export interface AgentStreamUpdate {
   readonly patch: AgentStreamPatch;
 }
 
-export type { AgentStreamTextDelta } from "./agent-stream-text.ts";
+export { MAX_TEXT_DELTA_BYTES, type AgentStreamTextDelta } from "./agent-stream-text.ts";
 
 /** Receipt for an admitted text mutation without enumerating the stream. */
 export interface AgentStreamTextDeltaReceipt {

@@ -255,6 +255,7 @@ export {
   MAX_AGENT_STREAM_ENTRIES,
   MAX_AGENT_STREAM_ID_LENGTH,
   MAX_AGENT_STREAM_TEXT_LENGTH,
+  MAX_TEXT_DELTA_BYTES,
   type AgentStreamControllerOptions,
   type AgentStreamEntry,
   type AgentStreamEntryKind,

@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   AgentStreamController,
   MAX_AGENT_STREAM_TEXT_LENGTH,
+  MAX_TEXT_DELTA_BYTES,
   type AgentStreamEntry,
 } from "../src/index.ts";
-import { MAX_TEXT_DELTA_BYTES } from "../src/agent-stream-text.ts";
 
 function running(id = "live", content = ""): AgentStreamEntry {
   return { id, kind: "assistant", status: "running", content };
