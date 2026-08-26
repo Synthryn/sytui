@@ -21,10 +21,10 @@ pub use invalidation::{
     MAX_INVALIDATION_REVISION, NodeInvalidation,
 };
 pub use layout::{
-    LayoutAdapter, LayoutAlign, LayoutAxis, LayoutError, LayoutErrorKind, LayoutInsets,
-    LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow, LayoutPlacement,
-    LayoutRect, LayoutRequest, LayoutResult, LayoutSize, LayoutViewport, MAX_LAYOUT_DEPTH,
-    MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
+    LayoutAdapter, LayoutAlign, LayoutAxis, LayoutCondition, LayoutError, LayoutErrorKind,
+    LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow,
+    LayoutOverlay, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll,
+    LayoutSize, LayoutViewport, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
 };
 pub use node::{NodeKind, NodeSnapshot};
 pub use render::AnsiFrame;

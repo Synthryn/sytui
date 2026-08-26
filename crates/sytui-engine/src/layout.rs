@@ -8,8 +8,8 @@
 //!
 //! This module is the deliberately small owned adapter selected in its place.
 //! It keeps the input and output model SyTUI-native, performs the contract
-//! spike with checked rational arithmetic, and leaves retained-style mapping
-//! to the next layout task.
+//! with checked rational arithmetic, and keeps retained-style lowering in a
+//! separate module.
 
 use std::collections::BTreeSet;
 
@@ -146,6 +146,15 @@ pub struct LayoutSize {
     pub height: u32,
 }
 
+/// Integer scroll offset applied to a node's children before clipping.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct LayoutScroll {
+    /// Horizontal scroll offset in cells.
+    pub columns: u32,
+    /// Vertical scroll offset in cells.
+    pub rows: u32,
+}
+
 /// A bounded layout viewport.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LayoutViewport {
@@ -190,6 +199,8 @@ pub struct LayoutNode {
     pub align: LayoutAlign,
     /// Content overflow policy.
     pub overflow: LayoutOverflow,
+    /// Integer scroll offset applied to child geometry.
+    pub scroll: LayoutScroll,
     /// Optional measured intrinsic size.
     pub intrinsic: Option<LayoutSize>,
     /// Children in retained source order.
@@ -216,10 +227,47 @@ impl LayoutNode {
             justify: LayoutJustify::default(),
             align: LayoutAlign::default(),
             overflow: LayoutOverflow::default(),
+            scroll: LayoutScroll::default(),
             intrinsic: None,
             children: Vec::new(),
         }
     }
+}
+
+/// A bounded viewport-independent overlay placement.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LayoutOverlay {
+    /// Stable overlay identity, distinct from all node identities.
+    pub id: u64,
+    /// Node whose clip and source ownership apply to the overlay.
+    pub owner_id: u64,
+    /// Horizontal origin in terminal cells.
+    pub x: i32,
+    /// Vertical origin in terminal cells.
+    pub y: i32,
+    /// Overlay width in terminal cells.
+    pub width: u32,
+    /// Overlay height in terminal cells.
+    pub height: u32,
+    /// Paint ordering value supplied by the owner.
+    pub z_index: i32,
+    /// Clip the overlay to the owner's visible rectangle when set.
+    pub clip_to_owner: bool,
+}
+
+/// A named viewport condition evaluated during a solve.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LayoutCondition {
+    /// Stable condition name included in the result in source order.
+    pub name: String,
+    /// Inclusive minimum viewport width.
+    pub min_columns: Option<u32>,
+    /// Inclusive maximum viewport width.
+    pub max_columns: Option<u32>,
+    /// Inclusive minimum viewport height.
+    pub min_rows: Option<u32>,
+    /// Inclusive maximum viewport height.
+    pub max_rows: Option<u32>,
 }
 
 /// A request passed to [`LayoutAdapter::solve`].
@@ -229,6 +277,17 @@ pub struct LayoutRequest {
     pub viewport: LayoutViewport,
     /// Root of the layout tree.
     pub root: LayoutNode,
+    /// Named responsive conditions evaluated against the viewport.
+    pub conditions: Vec<LayoutCondition>,
+    /// Explicit overlays placed after the retained tree.
+    pub overlays: Vec<LayoutOverlay>,
+}
+
+impl LayoutRequest {
+    /// Construct a request without responsive conditions or overlays.
+    pub fn new(viewport: LayoutViewport, root: LayoutNode) -> Self {
+        Self { viewport, root, conditions: Vec::new(), overlays: Vec::new() }
+    }
 }
 
 /// An integer rectangle in terminal-cell coordinates.
@@ -249,10 +308,20 @@ pub struct LayoutRect {
 pub struct LayoutPlacement {
     /// Node identity supplied by the request.
     pub id: u64,
+    /// Owning node identity, or `None` for the layout root.
+    pub owner_id: Option<u64>,
     /// Border-box rectangle.
     pub rect: LayoutRect,
     /// Content-box rectangle after padding and border.
     pub content_rect: LayoutRect,
+    /// Rectangle after inherited viewport and overflow clipping.
+    pub clipped_rect: Option<LayoutRect>,
+    /// Whether the clipped rectangle contains at least one cell.
+    pub visible: bool,
+    /// Whether this placement came from the explicit overlay list.
+    pub is_overlay: bool,
+    /// Overlay paint ordering value, or zero for retained nodes.
+    pub z_index: i32,
     /// Stable traversal order in the result.
     pub source_order: usize,
 }
@@ -264,6 +333,8 @@ pub struct LayoutResult {
     pub viewport: LayoutViewport,
     /// Placements in preorder/source order.
     pub placements: Vec<LayoutPlacement>,
+    /// Responsive conditions matching the admitted viewport.
+    pub active_conditions: Vec<String>,
 }
 
 /// Limits injected into one adapter instance.
@@ -425,6 +496,8 @@ impl LayoutAdapter {
         self.limits.validate()?;
         let mut context = SolveContext::new(self.limits, request.viewport)?;
         context.validate_node(&request.root, 0)?;
+        context.validate_conditions(&request.conditions)?;
+        context.validate_overlays(&request.overlays)?;
         let intrinsic = SolveContext::intrinsic_size(&request.root)?;
         let width = SolveContext::root_dimension(
             request.root.width,
@@ -440,8 +513,38 @@ impl LayoutAdapter {
             request.root.min_height,
             request.root.max_height,
         )?;
-        context.place_node(&request.root, Rat::zero(), Rat::zero(), width, height)?;
-        Ok(LayoutResult { viewport: request.viewport, placements: context.placements })
+        let viewport_clip = Some(LayoutRect {
+            x: 0,
+            y: 0,
+            width: request.viewport.columns,
+            height: request.viewport.rows,
+        });
+        context.place_node(
+            &request.root,
+            NodeBox { x: Rat::zero(), y: Rat::zero(), width, height },
+            NodePlacement { owner_id: None, inherited_clip: viewport_clip },
+        )?;
+        context.place_overlays(&request.overlays, viewport_clip)?;
+        let active_conditions = request
+            .conditions
+            .iter()
+            .filter(|condition| condition.matches(request.viewport))
+            .map(|condition| condition.name.clone())
+            .collect();
+        Ok(LayoutResult {
+            viewport: request.viewport,
+            placements: context.placements,
+            active_conditions,
+        })
+    }
+}
+
+impl LayoutCondition {
+    fn matches(&self, viewport: LayoutViewport) -> bool {
+        self.min_columns.is_none_or(|minimum| viewport.columns >= minimum)
+            && self.max_columns.is_none_or(|maximum| viewport.columns <= maximum)
+            && self.min_rows.is_none_or(|minimum| viewport.rows >= minimum)
+            && self.max_rows.is_none_or(|maximum| viewport.rows <= maximum)
     }
 }
 
@@ -473,7 +576,8 @@ impl Rat {
         let divisor = gcd(numerator, denominator)?;
         let numerator = numerator / divisor;
         let denominator = denominator / divisor;
-        if numerator.abs() > MAX_RATIONAL_COMPONENT || denominator > MAX_RATIONAL_COMPONENT {
+        let magnitude = numerator.checked_abs().ok_or_else(LayoutError::overflow)?;
+        if magnitude > MAX_RATIONAL_COMPONENT || denominator > MAX_RATIONAL_COMPONENT {
             return Err(LayoutError::overflow());
         }
         Ok(Self { numerator, denominator })
@@ -491,7 +595,8 @@ impl Rat {
     }
 
     fn subtract(self, other: Self) -> Result<Self, LayoutError> {
-        self.add(Self { numerator: -other.numerator, denominator: other.denominator })
+        let numerator = other.numerator.checked_neg().ok_or_else(LayoutError::overflow)?;
+        self.add(Self { numerator, denominator: other.denominator })
     }
 
     fn multiply(self, other: Self) -> Result<Self, LayoutError> {
@@ -514,9 +619,14 @@ impl Rat {
     }
 
     fn compare(self, other: Self) -> std::cmp::Ordering {
-        let left = self.numerator * other.denominator;
-        let right = other.numerator * self.denominator;
-        left.cmp(&right)
+        let left_sign = self.numerator.signum();
+        let right_sign = other.numerator.signum();
+        if left_sign != right_sign {
+            return left_sign.cmp(&right_sign);
+        }
+        let left = self.numerator.unsigned_abs() * other.denominator.unsigned_abs();
+        let right = other.numerator.unsigned_abs() * self.denominator.unsigned_abs();
+        if left_sign.is_negative() { right.cmp(&left) } else { left.cmp(&right) }
     }
 
     fn maximum(self, other: Self) -> Self {
@@ -606,12 +716,91 @@ impl SolveContext {
         self.validate_insets(node.padding)?;
         self.validate_insets(node.border)?;
         self.validate_dimension(node.gap, "layout gap")?;
+        self.validate_dimension(node.scroll.columns, "horizontal scroll offset")?;
+        self.validate_dimension(node.scroll.rows, "vertical scroll offset")?;
         if let Some(intrinsic) = node.intrinsic {
             self.validate_dimension(intrinsic.width, "intrinsic width")?;
             self.validate_dimension(intrinsic.height, "intrinsic height")?;
         }
         for child in &node.children {
             self.validate_node(child, depth + 1)?;
+        }
+        Ok(())
+    }
+
+    fn validate_conditions(&self, conditions: &[LayoutCondition]) -> Result<(), LayoutError> {
+        let mut names = BTreeSet::new();
+        for condition in conditions {
+            if condition.name.is_empty() || condition.name.len() > 64 {
+                return Err(LayoutError::invalid(
+                    "layout condition names must contain 1..=64 bytes",
+                ));
+            }
+            if !names.insert(condition.name.as_str()) {
+                return Err(LayoutError::invalid_owned(format!(
+                    "layout condition {:?} is duplicated",
+                    condition.name
+                )));
+            }
+            self.validate_optional_bound(condition.min_columns, "condition minimum columns")?;
+            self.validate_optional_bound(condition.max_columns, "condition maximum columns")?;
+            self.validate_optional_bound(condition.min_rows, "condition minimum rows")?;
+            self.validate_optional_bound(condition.max_rows, "condition maximum rows")?;
+            if let (Some(minimum), Some(maximum)) = (condition.min_columns, condition.max_columns) {
+                if minimum > maximum {
+                    return Err(LayoutError::invalid(
+                        "condition minimum columns cannot exceed maximum columns",
+                    ));
+                }
+            }
+            if let (Some(minimum), Some(maximum)) = (condition.min_rows, condition.max_rows) {
+                if minimum > maximum {
+                    return Err(LayoutError::invalid(
+                        "condition minimum rows cannot exceed maximum rows",
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_optional_bound(&self, value: Option<u32>, label: &str) -> Result<(), LayoutError> {
+        if let Some(value) = value {
+            self.validate_dimension(value, label)?;
+        }
+        Ok(())
+    }
+
+    fn validate_overlays(&self, overlays: &[LayoutOverlay]) -> Result<(), LayoutError> {
+        if overlays.len() > self.limits.max_nodes {
+            return Err(LayoutError::limit(
+                "layout overlay count",
+                overlays.len(),
+                self.limits.max_nodes,
+            ));
+        }
+        let mut overlay_ids = BTreeSet::new();
+        for overlay in overlays {
+            if overlay.id == 0 || self.seen.contains(&overlay.id) {
+                return Err(LayoutError::invalid_owned(format!(
+                    "overlay ID {} must be non-zero and distinct from nodes",
+                    overlay.id
+                )));
+            }
+            if !overlay_ids.insert(overlay.id) {
+                return Err(LayoutError::invalid_owned(format!(
+                    "overlay ID {} is duplicated",
+                    overlay.id
+                )));
+            }
+            if !self.seen.contains(&overlay.owner_id) {
+                return Err(LayoutError::invalid_owned(format!(
+                    "overlay owner {} does not exist",
+                    overlay.owner_id
+                )));
+            }
+            self.validate_dimension(overlay.width, "overlay width")?;
+            self.validate_dimension(overlay.height, "overlay height")?;
         }
         Ok(())
     }
@@ -775,11 +964,11 @@ impl SolveContext {
     fn place_node(
         &mut self,
         node: &LayoutNode,
-        x: Rat,
-        y: Rat,
-        width: Rat,
-        height: Rat,
+        node_box: NodeBox,
+        placement: NodePlacement,
     ) -> Result<(), LayoutError> {
+        let NodeBox { x, y, width, height } = node_box;
+        let NodePlacement { owner_id, inherited_clip } = placement;
         let rect = Self::quantize_rect(x, y, width, height)?;
         let horizontal = node
             .border
@@ -806,9 +995,26 @@ impl SolveContext {
             if content_height.is_negative() { Rat::zero() } else { content_height };
         let content_rect =
             Self::quantize_rect(content_x, content_y, content_width, content_height)?;
+        let clipped_rect = intersect(inherited_clip, rect);
         let source_order = self.placements.len();
-        self.placements.push(LayoutPlacement { id: node.id, rect, content_rect, source_order });
-        self.place_children(node, content_x, content_y, content_width, content_height)
+        self.placements.push(LayoutPlacement {
+            id: node.id,
+            owner_id,
+            rect,
+            content_rect,
+            clipped_rect,
+            visible: is_visible(clipped_rect),
+            is_overlay: false,
+            z_index: 0,
+            source_order,
+        });
+        let child_clip = match node.overflow {
+            LayoutOverflow::Visible => inherited_clip,
+            LayoutOverflow::Clip | LayoutOverflow::Scroll => {
+                intersect(inherited_clip, content_rect)
+            }
+        };
+        self.place_children(node, content_x, content_y, content_width, content_height, child_clip)
     }
 
     fn place_children(
@@ -818,6 +1024,7 @@ impl SolveContext {
         origin_y: Rat,
         available_width: Rat,
         available_height: Rat,
+        child_clip: Option<LayoutRect>,
     ) -> Result<(), LayoutError> {
         if node.children.is_empty() {
             return Ok(());
@@ -833,8 +1040,7 @@ impl SolveContext {
         let mut tracks = Self::build_tracks(node, main_available, cross_available)?;
         let gap = Rat::integer(node.gap);
         let margins = tracks.iter().try_fold(Rat::zero(), |sum, track| {
-            let (before, after) = main_margins(track.child.margin, node.direction);
-            sum.add(Rat::integer(before))?.add(Rat::integer(after))
+            sum.add(Rat::integer(track.main_before))?.add(Rat::integer(track.main_after))
         })?;
         let gaps = if tracks.len() > 1 {
             gap.multiply(Rat::integer(
@@ -845,7 +1051,7 @@ impl SolveContext {
         };
         distribute_flex(&mut tracks, main_available.subtract(margins)?.subtract(gaps)?)?;
         let used = track_sum(&tracks)?.add(margins)?.add(gaps)?;
-        let free = main_available.subtract(used)?;
+        let free = main_available.subtract(used)?.maximum(Rat::zero());
         let between = if node.justify == LayoutJustify::SpaceBetween
             && tracks.len() > 1
             && free.is_positive()
@@ -863,19 +1069,21 @@ impl SolveContext {
         };
         let child_count = tracks.len();
         for (index, track) in tracks.into_iter().enumerate() {
-            leading = self.place_track(
-                ChildPlacement {
-                    node,
-                    origin_x,
-                    origin_y,
-                    cross_available,
-                    cursor: leading,
-                    gap,
-                    between,
-                    has_next: index + 1 < child_count,
-                },
-                &track,
-            )?;
+            let placement = ChildPlacement {
+                node,
+                origin_x,
+                origin_y,
+                cross_available,
+                main_available,
+                child_clip,
+                scroll: node.scroll,
+                reverse: node.reverse,
+                cursor: leading,
+                gap,
+                between,
+                has_next: index + 1 < child_count,
+            };
+            leading = self.place_track(&placement, &track)?;
         }
         Ok(())
     }
@@ -908,21 +1116,33 @@ impl SolveContext {
                     ),
                 };
             let resolved = Self::resolve_length(main_length, main_available, main_intrinsic)?;
+            let (main_before, main_after) =
+                main_margins_oriented(child.margin, node.direction, node.reverse);
+            let (cross_before, cross_after) = cross_margins(child.margin, node.direction);
+            let available_cross = cross_available
+                .subtract(Rat::integer(cross_before))?
+                .subtract(Rat::integer(cross_after))?
+                .maximum(Rat::zero());
             tracks.push(Track {
                 child,
                 main: clamp(resolved.size, minimum, maximum),
                 cross: Self::resolve_cross(
                     child,
                     cross_length,
-                    cross_available,
+                    available_cross,
                     cross_intrinsic,
                     node.align,
                     node.direction,
                 )?,
+                basis: resolved.size,
                 grow: resolved.grow,
                 shrink: resolved.shrink,
                 main_minimum: minimum,
                 main_maximum: maximum,
+                main_before,
+                main_after,
+                cross_before,
+                cross_after,
             });
         }
         Ok(tracks)
@@ -930,7 +1150,7 @@ impl SolveContext {
 
     fn place_track(
         &mut self,
-        placement: ChildPlacement<'_>,
+        placement: &ChildPlacement<'_>,
         track: &Track<'_>,
     ) -> Result<Rat, LayoutError> {
         let ChildPlacement {
@@ -938,31 +1158,62 @@ impl SolveContext {
             origin_x,
             origin_y,
             cross_available,
+            main_available,
+            child_clip,
+            scroll,
+            reverse,
             mut cursor,
             gap,
             between,
             has_next,
-        } = placement;
-        let (main_before, main_after) = main_margins(track.child.margin, node.direction);
-        let (cross_before, _) = cross_margins(track.child.margin, node.direction);
-        cursor = cursor.add(Rat::integer(main_before))?;
-        let cross_free = cross_available.subtract(track.cross)?;
+        } = *placement;
+        cursor = cursor.add(Rat::integer(track.main_before))?;
+        let cross_free = cross_available
+            .subtract(Rat::integer(track.cross_before))?
+            .subtract(Rat::integer(track.cross_after))?
+            .subtract(track.cross)?
+            .maximum(Rat::zero());
         let cross_offset = match node.align {
             LayoutAlign::Center => cross_free.divide(Rat::integer(2))?,
             LayoutAlign::End => cross_free,
             _ => Rat::zero(),
         };
-        let cross_position = cross_offset.add(Rat::integer(cross_before))?;
-        let (child_x, child_y, child_width, child_height) = match node.direction {
-            LayoutAxis::Row => {
-                (origin_x.add(cursor)?, origin_y.add(cross_position)?, track.main, track.cross)
-            }
-            LayoutAxis::Column => {
-                (origin_x.add(cross_position)?, origin_y.add(cursor)?, track.cross, track.main)
-            }
+        let cross_position = cross_offset.add(Rat::integer(track.cross_before))?;
+        let logical_end = cursor.add(track.main)?;
+        let main_origin = match node.direction {
+            LayoutAxis::Row => origin_x,
+            LayoutAxis::Column => origin_y,
         };
-        self.place_node(track.child, child_x, child_y, child_width, child_height)?;
-        cursor = cursor.add(track.main)?.add(Rat::integer(main_after))?;
+        let (main_start, main_end) = if reverse {
+            (
+                main_origin.add(main_available.subtract(logical_end)?)?,
+                main_origin.add(main_available.subtract(cursor)?)?,
+            )
+        } else {
+            (main_origin.add(cursor)?, main_origin.add(logical_end)?)
+        };
+        let (child_x, child_y, child_width, child_height) = match node.direction {
+            LayoutAxis::Row => (
+                main_start,
+                origin_y.add(cross_position)?,
+                main_end.subtract(main_start)?,
+                track.cross,
+            ),
+            LayoutAxis::Column => (
+                origin_x.add(cross_position)?,
+                main_start,
+                track.cross,
+                main_end.subtract(main_start)?,
+            ),
+        };
+        let child_x = child_x.subtract(Rat::integer(scroll.columns))?;
+        let child_y = child_y.subtract(Rat::integer(scroll.rows))?;
+        self.place_node(
+            track.child,
+            NodeBox { x: child_x, y: child_y, width: child_width, height: child_height },
+            NodePlacement { owner_id: Some(node.id), inherited_clip: child_clip },
+        )?;
+        cursor = cursor.add(Rat::integer(track.main_after))?.add(track.main)?;
         if has_next {
             cursor = cursor.add(gap)?.add(between)?;
         }
@@ -979,8 +1230,7 @@ impl SolveContext {
     ) -> Result<Rat, LayoutError> {
         let resolved = Self::resolve_length(length, available, intrinsic)?;
         let size = if length == LayoutLength::Auto && align == LayoutAlign::Stretch {
-            let (before, after) = cross_margins(child.margin, axis);
-            available.subtract(Rat::integer(before))?.subtract(Rat::integer(after))?
+            available
         } else {
             resolved.size
         };
@@ -992,7 +1242,7 @@ impl SolveContext {
     }
 
     fn quantize_rect(x: Rat, y: Rat, width: Rat, height: Rat) -> Result<LayoutRect, LayoutError> {
-        if x.is_negative() || y.is_negative() || width.is_negative() || height.is_negative() {
+        if width.is_negative() || height.is_negative() {
             return Err(LayoutError::invalid(
                 "layout coordinates and dimensions must be non-negative",
             ));
@@ -1001,14 +1251,60 @@ impl SolveContext {
         let y_start = quantize(y)?;
         let x_end = quantize(x.add(width)?)?;
         let y_end = quantize(y.add(height)?)?;
-        let width = x_end.checked_sub(x_start).ok_or_else(LayoutError::overflow)?;
-        let height = y_end.checked_sub(y_start).ok_or_else(LayoutError::overflow)?;
+        let width = u32::try_from(x_end.checked_sub(x_start).ok_or_else(LayoutError::overflow)?)
+            .map_err(|_| LayoutError::overflow())?;
+        let height = u32::try_from(y_end.checked_sub(y_start).ok_or_else(LayoutError::overflow)?)
+            .map_err(|_| LayoutError::overflow())?;
         Ok(LayoutRect {
             x: i32::try_from(x_start).map_err(|_| LayoutError::overflow())?,
             y: i32::try_from(y_start).map_err(|_| LayoutError::overflow())?,
             width,
             height,
         })
+    }
+
+    fn place_overlays(
+        &mut self,
+        overlays: &[LayoutOverlay],
+        viewport_clip: Option<LayoutRect>,
+    ) -> Result<(), LayoutError> {
+        for overlay in overlays {
+            let rect = LayoutRect {
+                x: overlay.x,
+                y: overlay.y,
+                width: overlay.width,
+                height: overlay.height,
+            };
+            let owner = self
+                .placements
+                .iter()
+                .find(|placement| placement.id == overlay.owner_id && !placement.is_overlay)
+                .ok_or_else(|| {
+                    LayoutError::invalid_owned(format!(
+                        "overlay owner {} does not exist",
+                        overlay.owner_id
+                    ))
+                })?;
+            let owner_clip = if overlay.clip_to_owner {
+                intersect(viewport_clip, owner.clipped_rect.unwrap_or(owner.rect))
+            } else {
+                viewport_clip
+            };
+            let clipped_rect = intersect(owner_clip, rect);
+            let source_order = self.placements.len();
+            self.placements.push(LayoutPlacement {
+                id: overlay.id,
+                owner_id: Some(overlay.owner_id),
+                rect,
+                content_rect: rect,
+                clipped_rect,
+                visible: is_visible(clipped_rect),
+                is_overlay: true,
+                z_index: overlay.z_index,
+                source_order,
+            });
+        }
+        Ok(())
     }
 }
 
@@ -1026,14 +1322,33 @@ struct ResolvedLength {
 }
 
 #[derive(Clone, Copy)]
+struct NodeBox {
+    x: Rat,
+    y: Rat,
+    width: Rat,
+    height: Rat,
+}
+
+#[derive(Clone, Copy)]
+struct NodePlacement {
+    owner_id: Option<u64>,
+    inherited_clip: Option<LayoutRect>,
+}
+
+#[derive(Clone, Copy)]
 struct Track<'a> {
     child: &'a LayoutNode,
     main: Rat,
+    basis: Rat,
     cross: Rat,
     grow: Rat,
     shrink: Rat,
     main_minimum: Option<u32>,
     main_maximum: Option<u32>,
+    main_before: u32,
+    main_after: u32,
+    cross_before: u32,
+    cross_after: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -1042,6 +1357,10 @@ struct ChildPlacement<'a> {
     origin_x: Rat,
     origin_y: Rat,
     cross_available: Rat,
+    main_available: Rat,
+    child_clip: Option<LayoutRect>,
+    scroll: LayoutScroll,
+    reverse: bool,
     cursor: Rat,
     gap: Rat,
     between: Rat,
@@ -1060,11 +1379,41 @@ fn main_margins(insets: LayoutInsets, axis: LayoutAxis) -> (u32, u32) {
     }
 }
 
+fn main_margins_oriented(insets: LayoutInsets, axis: LayoutAxis, reverse: bool) -> (u32, u32) {
+    let (before, after) = main_margins(insets, axis);
+    if reverse { (after, before) } else { (before, after) }
+}
+
 fn cross_margins(insets: LayoutInsets, axis: LayoutAxis) -> (u32, u32) {
     match axis {
         LayoutAxis::Row => (insets.top, insets.bottom),
         LayoutAxis::Column => (insets.left, insets.right),
     }
+}
+
+fn intersect(left: Option<LayoutRect>, right: LayoutRect) -> Option<LayoutRect> {
+    let left = left?;
+    let right_edge = i64::from(right.x) + i64::from(right.width);
+    let right_bottom = i64::from(right.y) + i64::from(right.height);
+    let left_edge = i64::from(left.x) + i64::from(left.width);
+    let left_bottom = i64::from(left.y) + i64::from(left.height);
+    let x = i64::from(left.x).max(i64::from(right.x));
+    let y = i64::from(left.y).max(i64::from(right.y));
+    let end_x = left_edge.min(right_edge);
+    let end_y = left_bottom.min(right_bottom);
+    if end_x <= x || end_y <= y {
+        return None;
+    }
+    Some(LayoutRect {
+        x: i32::try_from(x).ok()?,
+        y: i32::try_from(y).ok()?,
+        width: u32::try_from(end_x - x).ok()?,
+        height: u32::try_from(end_y - y).ok()?,
+    })
+}
+
+fn is_visible(rect: Option<LayoutRect>) -> bool {
+    rect.is_some_and(|rect| rect.width > 0 && rect.height > 0)
 }
 
 fn track_sum(tracks: &[Track<'_>]) -> Result<Rat, LayoutError> {
@@ -1090,7 +1439,7 @@ fn distribute_flex(tracks: &mut [Track<'_>], available: Rat) -> Result<(), Layou
         for index in &active {
             let track = &tracks[*index];
             let weight =
-                if free.is_positive() { track.grow } else { track.main.multiply(track.shrink)? };
+                if free.is_positive() { track.grow } else { track.basis.multiply(track.shrink)? };
             weights[*index] = (*index, weight);
             total = total.add(weight)?;
         }
@@ -1123,14 +1472,9 @@ fn distribute_flex(tracks: &mut [Track<'_>], available: Rat) -> Result<(), Layou
     }
 }
 
-fn quantize(value: Rat) -> Result<u32, LayoutError> {
-    if value.is_negative() {
-        return Err(LayoutError::invalid(
-            "layout quantization cannot represent a negative coordinate",
-        ));
-    }
-    let quotient = value.numerator / value.denominator;
-    let remainder = value.numerator % value.denominator;
+fn quantize(value: Rat) -> Result<i128, LayoutError> {
+    let quotient = value.numerator.div_euclid(value.denominator);
+    let remainder = value.numerator.rem_euclid(value.denominator);
     let doubled = remainder.checked_mul(2).ok_or_else(LayoutError::overflow)?;
     let rounded = if doubled < value.denominator {
         quotient
@@ -1139,5 +1483,5 @@ fn quantize(value: Rat) -> Result<u32, LayoutError> {
     } else {
         quotient
     };
-    u32::try_from(rounded).map_err(|_| LayoutError::overflow())
+    Ok(rounded)
 }

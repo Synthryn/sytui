@@ -154,7 +154,7 @@ impl Engine {
         let root = LayoutMapper::new(LayoutLimits::default())
             .map_state(&self.state, &BTreeMap::new())
             .map_err(LayoutError::from)?;
-        Ok(LayoutRequest { viewport, root })
+        Ok(LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() })
     }
 
     /// Render retained text nodes into a bounded fixed-column ANSI frame.

@@ -1,6 +1,7 @@
 use sytui_engine::{
-    LayoutAdapter, LayoutAlign, LayoutAxis, LayoutErrorKind, LayoutJustify, LayoutLength,
-    LayoutLimits, LayoutNode, LayoutRequest, LayoutSize, LayoutViewport,
+    LayoutAdapter, LayoutAlign, LayoutAxis, LayoutCondition, LayoutErrorKind, LayoutJustify,
+    LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow, LayoutOverlay, LayoutRequest,
+    LayoutScroll, LayoutSize, LayoutViewport,
 };
 
 fn root(children: Vec<LayoutNode>, width: u32, height: u32) -> LayoutNode {
@@ -28,10 +29,10 @@ fn percent_tracks_use_half_to_even_edges_and_conserve_five_cells() {
     right.height = LayoutLength::fixed(1);
 
     let result = LayoutAdapter::new()
-        .solve(&LayoutRequest {
-            viewport: LayoutViewport { columns: 5, rows: 1 },
-            root: root(vec![left, right], 5, 1),
-        })
+        .solve(&LayoutRequest::new(
+            LayoutViewport { columns: 5, rows: 1 },
+            root(vec![left, right], 5, 1),
+        ))
         .expect("percent contract should solve");
 
     assert_eq!(placement(&result, 2).rect.width, 2);
@@ -59,12 +60,62 @@ fn flex_tracks_honor_maximum_after_margin_and_gap_budget() {
     let mut root = root(vec![bounded, remaining], 12, 1);
     root.gap = 1;
     let result = LayoutAdapter::new()
-        .solve(&LayoutRequest { viewport: LayoutViewport { columns: 12, rows: 1 }, root })
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 12, rows: 1 }, root))
         .expect("flex contract should solve");
 
     assert_eq!(placement(&result, 2).rect.width, 3);
     assert_eq!(placement(&result, 3).rect.width, 4);
     assert_eq!(placement(&result, 3).rect.x, 7);
+}
+
+#[test]
+fn reverse_tracks_mirror_source_order_without_losing_cells() {
+    let mut first = LayoutNode::new(2);
+    first.width = LayoutLength::percent(50_000);
+    first.height = LayoutLength::fixed(1);
+    let mut second = LayoutNode::new(3);
+    second.width = LayoutLength::percent(50_000);
+    second.height = LayoutLength::fixed(1);
+    let mut root = root(vec![first, second], 5, 1);
+    root.reverse = true;
+
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 5, rows: 1 }, root))
+        .expect("reverse contract should solve");
+
+    assert_eq!(
+        placement(&result, 2).rect,
+        sytui_engine::LayoutRect { x: 2, y: 0, width: 3, height: 1 }
+    );
+    assert_eq!(
+        placement(&result, 3).rect,
+        sytui_engine::LayoutRect { x: 0, y: 0, width: 2, height: 1 }
+    );
+}
+
+#[test]
+fn shrink_tracks_honor_intrinsic_basis_and_minimums() {
+    let mut first = LayoutNode::new(2);
+    first.intrinsic = Some(LayoutSize { width: 8, height: 1 });
+    first.min_width = Some(4);
+    first.width = LayoutLength::flex(0, 1);
+    let mut second = LayoutNode::new(3);
+    second.intrinsic = Some(LayoutSize { width: 8, height: 1 });
+    second.min_width = Some(4);
+    second.width = LayoutLength::flex(0, 1);
+
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(
+            LayoutViewport { columns: 10, rows: 1 },
+            root(vec![first, second], 10, 1),
+        ))
+        .expect("shrink contract should solve");
+
+    assert_eq!(placement(&result, 2).rect.width, 5);
+    assert_eq!(
+        placement(&result, 3).rect,
+        sytui_engine::LayoutRect { x: 5, y: 0, width: 5, height: 1 }
+    );
 }
 
 #[test]
@@ -79,7 +130,7 @@ fn intrinsic_auto_and_cross_alignment_are_native_cell_values() {
     root.justify = LayoutJustify::Center;
     root.align = LayoutAlign::Center;
     let result = LayoutAdapter::new()
-        .solve(&LayoutRequest { viewport: LayoutViewport { columns: 8, rows: 3 }, root })
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 8, rows: 3 }, root))
         .expect("intrinsic contract should solve");
 
     assert_eq!(
@@ -91,10 +142,7 @@ fn intrinsic_auto_and_cross_alignment_are_native_cell_values() {
 #[test]
 fn twenty_column_viewport_is_admitted_without_float_conversion() {
     let result = LayoutAdapter::new()
-        .solve(&LayoutRequest {
-            viewport: LayoutViewport { columns: 20, rows: 1 },
-            root: LayoutNode::new(1),
-        })
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 1 }, LayoutNode::new(1)))
         .expect("twenty-column viewport should solve");
 
     assert_eq!(placement(&result, 1).rect.width, 20);
@@ -102,11 +150,85 @@ fn twenty_column_viewport_is_admitted_without_float_conversion() {
 }
 
 #[test]
+fn overflow_clips_and_scroll_translates_child_geometry() {
+    let mut overflowing = LayoutNode::new(2);
+    overflowing.width = LayoutLength::fixed(6);
+    overflowing.height = LayoutLength::fixed(1);
+    let mut clipped_root = root(vec![overflowing], 4, 2);
+    clipped_root.overflow = LayoutOverflow::Clip;
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 10, rows: 2 }, clipped_root))
+        .expect("clip contract should solve");
+    assert_eq!(placement(&result, 2).rect.width, 6);
+    assert_eq!(
+        placement(&result, 2).clipped_rect,
+        Some(sytui_engine::LayoutRect { x: 0, y: 0, width: 4, height: 1 })
+    );
+
+    let mut scrolled = LayoutNode::new(2);
+    scrolled.width = LayoutLength::fixed(6);
+    scrolled.height = LayoutLength::fixed(1);
+    let mut scroll_root = root(vec![scrolled], 4, 2);
+    scroll_root.overflow = LayoutOverflow::Clip;
+    scroll_root.scroll = LayoutScroll { columns: 2, rows: 0 };
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 10, rows: 2 }, scroll_root))
+        .expect("scroll contract should solve");
+    assert_eq!(placement(&result, 2).rect.x, -2);
+    assert_eq!(
+        placement(&result, 2).clipped_rect,
+        Some(sytui_engine::LayoutRect { x: 0, y: 0, width: 4, height: 1 })
+    );
+}
+
+#[test]
+fn conditions_and_owner_clipped_overlays_preserve_source_order() {
+    let mut request =
+        LayoutRequest::new(LayoutViewport { columns: 5, rows: 3 }, root(Vec::new(), 5, 3));
+    request.conditions = vec![
+        LayoutCondition {
+            name: String::from("compact"),
+            min_columns: None,
+            max_columns: Some(5),
+            min_rows: None,
+            max_rows: None,
+        },
+        LayoutCondition {
+            name: String::from("wide"),
+            min_columns: Some(6),
+            max_columns: None,
+            min_rows: None,
+            max_rows: None,
+        },
+    ];
+    request.overlays.push(LayoutOverlay {
+        id: 9,
+        owner_id: 1,
+        x: -2,
+        y: 1,
+        width: 4,
+        height: 2,
+        z_index: 3,
+        clip_to_owner: true,
+    });
+    let result = LayoutAdapter::new().solve(&request).expect("overlay contract should solve");
+    assert_eq!(result.active_conditions, vec![String::from("compact")]);
+    let overlay = placement(&result, 9);
+    assert_eq!(overlay.source_order, 1);
+    assert!(overlay.is_overlay);
+    assert_eq!(overlay.z_index, 3);
+    assert_eq!(
+        overlay.clipped_rect,
+        Some(sytui_engine::LayoutRect { x: 0, y: 1, width: 2, height: 2 })
+    );
+}
+
+#[test]
 fn malformed_and_over_limit_requests_fail_before_layout() {
     let mut duplicate = root(Vec::new(), 4, 1);
     duplicate.children.push(LayoutNode::new(1));
     let duplicate_error = LayoutAdapter::new()
-        .solve(&LayoutRequest { viewport: LayoutViewport { columns: 4, rows: 1 }, root: duplicate })
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, duplicate))
         .expect_err("duplicate IDs must be rejected");
     assert_eq!(duplicate_error.kind(), LayoutErrorKind::InvalidInput);
 
@@ -114,21 +236,40 @@ fn malformed_and_over_limit_requests_fail_before_layout() {
     let mut over_limit = LayoutNode::new(1);
     over_limit.children.push(LayoutNode::new(2));
     let limit_error = LayoutAdapter::with_limits(limits)
-        .solve(&LayoutRequest {
-            viewport: LayoutViewport { columns: 20, rows: 1 },
-            root: over_limit,
-        })
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 1 }, over_limit))
         .expect_err("node budget must be enforced before allocation");
     assert_eq!(limit_error.kind(), LayoutErrorKind::LimitExceeded);
+
+    let mut inverted = LayoutNode::new(1);
+    inverted.min_width = Some(2);
+    inverted.max_width = Some(1);
+    let bounds_error = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, inverted))
+        .expect_err("inverted constraints must be rejected");
+    assert_eq!(bounds_error.kind(), LayoutErrorKind::InvalidInput);
+
+    let mut overlay_request =
+        LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, LayoutNode::new(1));
+    overlay_request.overlays.push(LayoutOverlay {
+        id: 1,
+        owner_id: 1,
+        x: 0,
+        y: 0,
+        width: 1,
+        height: 1,
+        z_index: 0,
+        clip_to_owner: true,
+    });
+    let overlay_error = LayoutAdapter::new()
+        .solve(&overlay_request)
+        .expect_err("overlay IDs must not collide with nodes");
+    assert_eq!(overlay_error.kind(), LayoutErrorKind::InvalidInput);
 }
 
 #[test]
 fn public_contract_uses_only_sytui_layout_types() {
     let adapter = LayoutAdapter::new();
-    let request = LayoutRequest {
-        viewport: LayoutViewport { columns: 20, rows: 1 },
-        root: LayoutNode::new(1),
-    };
+    let request = LayoutRequest::new(LayoutViewport { columns: 20, rows: 1 }, LayoutNode::new(1));
     let result = adapter.solve(&request).expect("public API contract should compile and solve");
     let _: Vec<sytui_engine::LayoutPlacement> = result.placements;
 }
