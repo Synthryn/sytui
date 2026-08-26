@@ -21,7 +21,7 @@ pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 pub use key::{InputParser, Key, KeyParseError, MAX_INPUT_BUFFER_BYTES, parse_key};
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,
-    SessionError, TerminalSession,
+    SessionError, TerminalSession, WritePolicy, WriteReceipt,
 };
 pub use records::{
     MouseAction, MouseButton, MouseEvent, RecordParseError, parse_mouse, parse_resize,
@@ -96,7 +96,7 @@ mod tests {
     use super::{
         CapabilityEvidence, Key, LifecycleState, OpenError, PlatformError, RestoreOutcome,
         SessionError, TerminalCapabilities, TerminalCapabilityProbe, TerminalColorDepth,
-        TerminalIoError, TerminalSession, TerminalSize,
+        TerminalIoError, TerminalSession, TerminalSize, WritePolicy,
     };
 
     #[test]
@@ -204,6 +204,24 @@ mod tests {
         session.write_frame(b"\x1b[2J\x1b[Hframe\r\n").expect("frame writes");
         assert_eq!(session.read_key(), Ok(Key::Up));
         session.restore().expect("restore succeeds");
+    }
+
+    #[test]
+    fn bounded_writer_handles_short_writes_and_reports_budget_exhaustion() {
+        let mut io = FakeTerminalIo::default();
+        io.set_maximum_write(2);
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+        let receipt = session
+            .write_frame_with_policy(b"abcdef", WritePolicy::new(6, 4))
+            .expect("short writes complete");
+        assert_eq!(receipt.bytes, 6);
+        assert_eq!(receipt.writes, 3);
+        assert_eq!(session.io().write_calls(), 3);
+        let error = session
+            .write_frame_with_policy(b"abcdef", WritePolicy::new(6, 2))
+            .expect_err("write budget");
+        assert!(matches!(error, SessionError::WriteLimitExceeded { bytes: 4, writes: 2 }));
     }
 
     #[test]

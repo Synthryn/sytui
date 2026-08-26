@@ -45,6 +45,32 @@ pub enum Operation {
     Cursor,
 }
 
+/// Bounds applied to one repaint write so input work can regain ownership.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WritePolicy {
+    /// Maximum bytes accepted by this write operation.
+    pub maximum_bytes: usize,
+    /// Maximum underlying IO write calls before yielding to the caller.
+    pub maximum_writes: usize,
+}
+
+impl WritePolicy {
+    /// Construct a bounded write policy.
+    #[must_use]
+    pub const fn new(maximum_bytes: usize, maximum_writes: usize) -> Self {
+        Self { maximum_bytes, maximum_writes }
+    }
+}
+
+/// Counters returned after one policy-bounded frame write.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WriteReceipt {
+    /// Number of bytes accepted by the injected IO.
+    pub bytes: usize,
+    /// Number of underlying write calls.
+    pub writes: usize,
+}
+
 /// Modes that a session still owns and must restore.
 #[expect(
     clippy::struct_excessive_bools,
@@ -147,6 +173,8 @@ pub enum SessionError {
     Platform(PlatformError),
     /// The bounded input record was not one supported key.
     Input(KeyParseError),
+    /// A repaint exceeded its explicit byte or write-call budget.
+    WriteLimitExceeded { bytes: usize, writes: usize },
 }
 
 impl fmt::Display for OpenError {
@@ -188,6 +216,12 @@ impl fmt::Display for SessionError {
             Self::Io(error) => write!(formatter, "terminal IO failed: {error:?}"),
             Self::Platform(error) => write!(formatter, "terminal platform failed: {error:?}"),
             Self::Input(error) => write!(formatter, "terminal key failed: {error}"),
+            Self::WriteLimitExceeded { bytes, writes } => {
+                write!(
+                    formatter,
+                    "terminal write budget exhausted after {bytes} bytes and {writes} writes"
+                )
+            }
         }
     }
 }
@@ -320,15 +354,35 @@ where
     /// Returns [`SessionError`] when the session is not active, a write makes
     /// no progress, or the injected output adapter fails.
     pub fn write_frame(&mut self, bytes: &[u8]) -> Result<(), SessionError> {
+        let policy = WritePolicy::new(bytes.len(), bytes.len().max(1));
+        self.write_frame_with_policy(bytes, policy).map(|_| ())
+    }
+
+    /// Write one frame under explicit byte and syscall budgets.
+    pub fn write_frame_with_policy(
+        &mut self,
+        bytes: &[u8],
+        policy: WritePolicy,
+    ) -> Result<WriteReceipt, SessionError> {
+        self.ensure_active(Operation::Write)?;
+        if bytes.len() > policy.maximum_bytes || policy.maximum_writes == 0 {
+            return Err(SessionError::WriteLimitExceeded { bytes: 0, writes: 0 });
+        }
         let mut offset = 0;
+        let mut writes = 0;
         while offset < bytes.len() {
-            let written = self.write(&bytes[offset..])?;
+            if writes >= policy.maximum_writes {
+                return Err(SessionError::WriteLimitExceeded { bytes: offset, writes });
+            }
+            let written = self.io.write(&bytes[offset..]).map_err(SessionError::Io)?;
+            writes += 1;
             if written == 0 {
                 return Err(SessionError::Io(TerminalIoError::WouldBlock));
             }
-            offset += written;
+            offset = offset.saturating_add(written).min(bytes.len());
         }
-        self.flush()
+        self.flush()?;
+        Ok(WriteReceipt { bytes: offset, writes })
     }
 
     /// Enter or leave DEC synchronized output when the capability is present.

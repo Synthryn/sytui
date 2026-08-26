@@ -28,6 +28,8 @@ pub struct FakeTerminalIo {
     read_error: Option<TerminalIoError>,
     write_error: Option<TerminalIoError>,
     flush_error: Option<TerminalIoError>,
+    maximum_write: Option<usize>,
+    write_calls: usize,
 }
 
 impl FakeTerminalIo {
@@ -56,6 +58,17 @@ impl FakeTerminalIo {
     pub fn fail_flush(&mut self, error: TerminalIoError) {
         self.flush_error = Some(error);
     }
+
+    /// Restrict each write call to at most `bytes` for short-write tests.
+    pub fn set_maximum_write(&mut self, bytes: usize) {
+        self.maximum_write = Some(bytes);
+    }
+
+    /// Return the number of write calls made by the fake.
+    #[must_use]
+    pub const fn write_calls(&self) -> usize {
+        self.write_calls
+    }
 }
 
 impl TerminalIo for FakeTerminalIo {
@@ -76,8 +89,10 @@ impl TerminalIo for FakeTerminalIo {
         if let Some(error) = self.write_error.take() {
             return Err(error);
         }
-        self.output.extend_from_slice(bytes);
-        Ok(bytes.len())
+        self.write_calls = self.write_calls.saturating_add(1);
+        let count = self.maximum_write.unwrap_or(bytes.len()).min(bytes.len());
+        self.output.extend_from_slice(&bytes[..count]);
+        Ok(count)
     }
 
     fn flush(&mut self) -> Result<(), TerminalIoError> {
