@@ -628,6 +628,21 @@ mod tests {
         .expect("encoded root batch")
     }
 
+    fn invalid_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateView { handle: handle(2), parent: handle(1) },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("valid protocol batch")
+        .encode()
+        .expect("encoded batch")
+    }
+
     fn child_batch(transaction: u64) -> Vec<u8> {
         MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
@@ -841,6 +856,25 @@ mod tests {
         );
         assert_eq!(events[0].node_count, 1);
         assert_eq!(events[1].node_count, 2);
+    }
+
+    #[test]
+    fn failed_execution_keeps_later_admitted_work_draining() {
+        let session = NativeSession::with_event_limit(2);
+
+        session.commit_handle(&invalid_batch(1)).expect("invalid engine batch admitted");
+        session.commit_handle(&root_batch(2)).expect("valid batch admitted");
+
+        let error =
+            session.drain_events_handle(1).expect_err("invalid batch fails during execution");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+        assert_eq!(session.pending_events_handle().expect("remaining queue"), 1);
+
+        let events = session.drain_events_handle(1).expect("remaining batch drains");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].transaction, "2");
+        assert_eq!(events[0].node_count, 1);
+        assert_eq!(session.pending_events_handle().expect("empty queue"), 0);
     }
 
     #[test]
