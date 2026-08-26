@@ -4,7 +4,7 @@
 //! runtime for this boundary. Such runtimes commonly use floating-point
 //! values, allocate according to an implicit global tree, and expose their
 //! own node handles. Those properties do not satisfy SyTUI's injected limits,
-//! deterministic cell rounding, or generation-independent public API.
+//! deterministic cell rounding, or opaque runtime handles.
 //!
 //! This module is the deliberately small owned adapter selected in its place.
 //! It keeps the input and output model SyTUI-native, performs the contract
@@ -321,6 +321,8 @@ pub struct LayoutRect {
 pub struct LayoutPlacement {
     /// Node identity supplied by the request.
     pub id: u64,
+    /// Generation paired with the node identity in the retained tree.
+    pub generation: u64,
     /// Owning node identity, or `None` for the layout root.
     pub owner_id: Option<u64>,
     /// Border-box rectangle.
@@ -366,6 +368,7 @@ impl LayoutResult {
         fingerprint_u64(&mut hash, u64::try_from(self.placements.len()).unwrap_or(u64::MAX));
         for placement in &self.placements {
             fingerprint_u64(&mut hash, placement.id);
+            fingerprint_u64(&mut hash, placement.generation);
             fingerprint_option_u64(&mut hash, placement.owner_id);
             fingerprint_rect(&mut hash, placement.rect);
             fingerprint_rect(&mut hash, placement.content_rect);
@@ -2186,6 +2189,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         let placement_index = source_order;
         self.placements.push(LayoutPlacement {
             id: node.id,
+            generation: node.generation,
             owner_id,
             rect: geometry.rect,
             content_rect: geometry.content_rect,
@@ -2523,6 +2527,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             let source_order = self.placements.len();
             self.placements.push(LayoutPlacement {
                 id: overlay.id,
+                generation: 1,
                 owner_id: Some(overlay.owner_id),
                 rect,
                 content_rect: rect,

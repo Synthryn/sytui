@@ -2,6 +2,15 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseNativeGeometry, type NativeInteractionGeometry } from "./native-geometry.ts";
+
+export type {
+  NativeGeometryPlacement,
+  NativeGeometryRect,
+  NativeGeometryScroll,
+  NativeGeometrySize,
+  NativeInteractionGeometry,
+} from "./native-geometry.ts";
 
 export type HostEngineKind = "native" | "typescript";
 
@@ -28,12 +37,20 @@ export interface NativeCommitContext {
   readonly rootEpoch: string;
   readonly columns: number;
   readonly rows: number;
+  readonly targetBindings?: readonly NativeTargetBinding[];
 }
 
 /** A mutation submission with the witness used to produce its frame. */
 export interface NativeCommitSubmission {
   readonly bytes: Uint8Array;
   readonly context?: NativeCommitContext;
+}
+
+/** Binds one public scene node to its native retained-node handle. */
+export interface NativeTargetBinding {
+  readonly publicNode: string;
+  readonly nativeNode: string;
+  readonly generation: string;
 }
 
 /** Witness emitted only after a native frame was applied and output admitted. */
@@ -44,6 +61,7 @@ export interface NativeAppliedCommit {
   readonly rootEpoch: string;
   readonly columns: number;
   readonly rows: number;
+  readonly geometry?: NativeInteractionGeometry;
 }
 
 /** Admission provenance for one native semantic input event. */
@@ -320,7 +338,18 @@ function nativeAppliedCommit(value: unknown, artifactPath: string): NativeApplie
       artifactPath,
     );
   }
-  return Object.freeze({ transaction, sessionGeneration, sceneRevision, rootEpoch, columns, rows });
+  const geometry = parseNativeGeometry(value.geometry, artifactPath, (message, path) => {
+    return new NativeLoaderError("SYTUI_NATIVE_ARTIFACT_INVALID", message, path);
+  });
+  return Object.freeze({
+    transaction,
+    sessionGeneration,
+    sceneRevision,
+    rootEpoch,
+    columns,
+    rows,
+    ...(geometry === null ? {} : { geometry }),
+  });
 }
 
 function nativeInputAdmission(value: unknown, artifactPath: string): NativeInputAdmission {
@@ -471,6 +500,7 @@ function nativeOptionalSessionMethods(
                 context.rootEpoch,
                 context.columns,
                 context.rows,
+                context.targetBindings,
               ),
               artifactPath,
             );

@@ -10,6 +10,8 @@ mod terminal;
 
 use napi::bindgen_prelude::{Buffer, Function};
 use napi_derive::napi;
+use std::collections::{BTreeMap, BTreeSet};
+use sytui_engine::{LayoutPlacement, LayoutRect, LayoutResult};
 
 pub use error::{BindingError, BindingErrorKind, BindingResult};
 pub use session::NativeSession;
@@ -36,6 +38,190 @@ pub struct NativeCommitContext {
     pub root_epoch: String,
     pub columns: u32,
     pub rows: u32,
+    pub target_bindings: Option<Vec<NativeTargetBinding>>,
+}
+
+/// Binds a public scene target to the opaque native retained-node handle used
+/// while applying one mutation batch.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeTargetBinding {
+    pub public_node: String,
+    pub native_node: String,
+    pub generation: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TargetBinding {
+    pub(crate) public_node: u64,
+    pub(crate) native_node: u64,
+    pub(crate) generation: u64,
+}
+
+/// A bounded integer rectangle emitted by the native layout solver.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeGeometryRect {
+    pub column: i32,
+    pub row: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Scrollable extent and effective offset for one native placement.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeGeometrySize {
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Native cell offset applied while laying out descendants.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeGeometryScroll {
+    pub columns: u32,
+    pub rows: u32,
+}
+
+/// One retained placement with its generation and bounded cell geometry.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeGeometryPlacement {
+    pub node: String,
+    pub generation: String,
+    pub owner: Option<String>,
+    pub native_node: String,
+    pub native_owner: Option<String>,
+    pub rect: NativeGeometryRect,
+    pub content_rect: NativeGeometryRect,
+    pub clipped_rect: Option<NativeGeometryRect>,
+    pub scroll_extent: NativeGeometrySize,
+    pub scroll_offset: NativeGeometryScroll,
+    pub visible: bool,
+    pub is_overlay: bool,
+    pub z_index: i32,
+    pub source_order: u32,
+}
+
+/// Native layout evidence captured with an applied frame.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeInteractionGeometry {
+    pub geometry_hash: String,
+    pub placements: Vec<NativeGeometryPlacement>,
+}
+
+impl NativeInteractionGeometry {
+    pub(crate) fn from_layout(layout: &LayoutResult) -> BindingResult<Self> {
+        let placements = layout
+            .placements
+            .iter()
+            .map(native_geometry_placement)
+            .collect::<BindingResult<Vec<_>>>()?;
+        Ok(Self { geometry_hash: layout.geometry_hash().to_string(), placements })
+    }
+
+    pub(crate) fn bind_targets(&self, bindings: &[TargetBinding]) -> BindingResult<Self> {
+        if bindings.is_empty() {
+            return Ok(self.clone());
+        }
+        let by_native = bindings.iter().try_fold(
+            BTreeMap::new(),
+            |mut map: BTreeMap<u64, &TargetBinding>, binding| {
+                if map.insert(binding.native_node, binding).is_some() {
+                    return Err(BindingError::invalid_input(
+                        "native target bindings contain duplicate native nodes",
+                    ));
+                }
+                Ok(map)
+            },
+        )?;
+        let mut public_nodes = BTreeSet::new();
+        let mut placements = Vec::with_capacity(self.placements.len());
+        for placement in &self.placements {
+            let native_node = placement.native_node.parse::<u64>().map_err(|_| {
+                BindingError::internal("native geometry node is not an unsigned 64-bit integer")
+            })?;
+            let binding = by_native.get(&native_node).copied();
+            if let Some(binding) = binding {
+                let generation = placement.generation.parse::<u64>().map_err(|_| {
+                    BindingError::internal(
+                        "native geometry generation is not an unsigned 64-bit integer",
+                    )
+                })?;
+                if generation != binding.generation {
+                    return Err(BindingError::invalid_input(format!(
+                        "native target binding generation mismatch for node {native_node}"
+                    )));
+                }
+            }
+            let public_node = binding
+                .map_or_else(|| placement.node.clone(), |binding| binding.public_node.to_string());
+            if !public_nodes.insert(public_node.clone()) {
+                return Err(BindingError::invalid_input(
+                    "native target bindings produce duplicate public nodes",
+                ));
+            }
+            let owner = placement.owner.as_ref().map(|owner| {
+                let native_owner =
+                    placement.native_owner.as_deref().unwrap_or(owner).parse::<u64>().ok();
+                native_owner
+                    .and_then(|native_owner| by_native.get(&native_owner).copied())
+                    .map_or_else(|| owner.clone(), |binding| binding.public_node.to_string())
+            });
+            placements.push(NativeGeometryPlacement {
+                node: public_node,
+                generation: placement.generation.clone(),
+                owner,
+                native_node: placement.native_node.clone(),
+                native_owner: placement.native_owner.clone(),
+                rect: placement.rect.clone(),
+                content_rect: placement.content_rect.clone(),
+                clipped_rect: placement.clipped_rect.clone(),
+                scroll_extent: placement.scroll_extent.clone(),
+                scroll_offset: placement.scroll_offset.clone(),
+                visible: placement.visible,
+                is_overlay: placement.is_overlay,
+                z_index: placement.z_index,
+                source_order: placement.source_order,
+            });
+        }
+        Ok(Self { geometry_hash: self.geometry_hash.clone(), placements })
+    }
+}
+
+fn native_geometry_placement(
+    placement: &LayoutPlacement,
+) -> BindingResult<NativeGeometryPlacement> {
+    Ok(NativeGeometryPlacement {
+        node: placement.id.to_string(),
+        generation: placement.generation.to_string(),
+        owner: placement.owner_id.map(|owner| owner.to_string()),
+        native_node: placement.id.to_string(),
+        native_owner: placement.owner_id.map(|owner| owner.to_string()),
+        rect: native_geometry_rect(placement.rect),
+        content_rect: native_geometry_rect(placement.content_rect),
+        clipped_rect: placement.clipped_rect.map(native_geometry_rect),
+        scroll_extent: NativeGeometrySize {
+            width: placement.scroll_extent.width,
+            height: placement.scroll_extent.height,
+        },
+        scroll_offset: NativeGeometryScroll {
+            columns: placement.scroll_offset.columns,
+            rows: placement.scroll_offset.rows,
+        },
+        visible: placement.visible,
+        is_overlay: placement.is_overlay,
+        z_index: placement.z_index,
+        source_order: u32::try_from(placement.source_order).map_err(|_| {
+            BindingError::internal("native layout source order exceeds Node-API range")
+        })?,
+    })
+}
+
+fn native_geometry_rect(rect: LayoutRect) -> NativeGeometryRect {
+    NativeGeometryRect { column: rect.x, row: rect.y, width: rect.width, height: rect.height }
 }
 
 /// Witness returned only after a native frame has been executed and accepted
@@ -49,6 +235,7 @@ pub struct NativeAppliedCommit {
     pub root_epoch: String,
     pub columns: u32,
     pub rows: u32,
+    pub geometry: NativeInteractionGeometry,
 }
 
 /// A semantic native event awaiting host-side callback routing.
@@ -153,6 +340,14 @@ impl NativeSession {
     ///
     /// Returns a binding error when the batch or scene witness is malformed,
     /// the queue is full, or the session is closed.
+    #[expect(
+        clippy::allow_attributes,
+        reason = "The generated Node-API method needs this compatibility exception."
+    )]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "The Node-API positional signature carries the bounded context and target map."
+    )]
     #[napi]
     pub fn commit_with_context(
         &self,
@@ -162,10 +357,18 @@ impl NativeSession {
         root_epoch: String,
         columns: u32,
         rows: u32,
+        target_bindings: Option<Vec<NativeTargetBinding>>,
     ) -> napi::Result<CommitAck> {
         self.commit_with_context_handle(
             bytes.as_ref(),
-            NativeCommitContext { session_generation, scene_revision, root_epoch, columns, rows },
+            NativeCommitContext {
+                session_generation,
+                scene_revision,
+                root_epoch,
+                columns,
+                rows,
+                target_bindings,
+            },
         )
         .map_err(Into::into)
     }
@@ -415,18 +618,26 @@ mod tests {
     }
 
     fn handle(node: u64) -> HostHandle {
+        handle_with_generation(node, 1)
+    }
+
+    fn handle_with_generation(node: u64, generation: u64) -> HostHandle {
         HostHandle::new(
             SessionId::new(1).expect("session"),
             NodeId::new(node).expect("node"),
-            NodeGeneration::new(1).expect("generation"),
+            NodeGeneration::new(generation).expect("generation"),
         )
     }
 
     fn root_batch(transaction: u64) -> Vec<u8> {
+        root_batch_with_generation(transaction, 1)
+    }
+
+    fn root_batch_with_generation(transaction: u64, generation: u64) -> Vec<u8> {
         MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
             vec![
-                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::CreateRoot { handle: handle_with_generation(1, generation) },
                 Mutation::Commit {
                     transaction: TransactionId::new(transaction).expect("transaction"),
                 },
@@ -435,6 +646,22 @@ mod tests {
         .expect("valid root batch")
         .encode()
         .expect("encoded root batch")
+    }
+
+    fn replacement_root_batch(transaction: u64, generation: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::Delete { handle: handle_with_generation(1, generation - 1) },
+                Mutation::CreateRoot { handle: handle_with_generation(1, generation) },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("valid replacement root batch")
+        .encode()
+        .expect("encoded replacement root batch")
     }
 
     fn invalid_batch(transaction: u64) -> Vec<u8> {
@@ -679,6 +906,31 @@ mod tests {
         assert_eq!(applied.root_epoch, "0");
         assert_eq!(applied.columns, 80);
         assert_eq!(applied.rows, 24);
+        assert!(!applied.geometry.geometry_hash.is_empty());
+        assert_eq!(applied.geometry.placements.len(), 2);
+        let root = applied
+            .geometry
+            .placements
+            .iter()
+            .find(|placement| placement.node == "1")
+            .expect("native root geometry");
+        assert_eq!(root.generation, "1");
+        assert_eq!(root.owner, Some(String::from("18446744073709551615")));
+        assert_eq!(root.rect.column, 0);
+        assert_eq!(root.rect.row, 0);
+        assert_eq!(root.rect.width, 0);
+        assert_eq!(root.rect.height, 24);
+        assert!(!root.visible);
+        assert_eq!(root.source_order, 1);
+        let viewport = applied
+            .geometry
+            .placements
+            .iter()
+            .find(|placement| placement.node == "18446744073709551615")
+            .expect("synthetic native viewport geometry");
+        assert_eq!(viewport.rect.width, 80);
+        assert_eq!(viewport.rect.height, 24);
+        assert!(viewport.visible);
         assert_eq!(session.state.lock().expect("state lock").engine.node_count(), 1);
     }
 
@@ -692,9 +944,88 @@ mod tests {
 
         let events = session.drain_events_handle(2).expect("frame drains");
         assert_eq!(events.len(), 2);
+        let child_applied = events[1].applied.as_ref().expect("child applied frame witness");
+        let child = child_applied
+            .geometry
+            .placements
+            .iter()
+            .find(|placement| placement.node == "2")
+            .expect("native child geometry");
+        assert_eq!(child.generation, "1");
+        assert_eq!(child.owner, Some(String::from("1")));
+        assert!(!child.visible);
+        assert_eq!(child.source_order, 2);
         assert_eq!(session.last_frame_revision_handle().expect("revision query"), Some(2));
         assert!(session.pending_output_handle().expect("output query") > 0);
         assert!(!session.drain_output_handle(u32::MAX).expect("output drains").is_empty());
+    }
+
+    #[test]
+    fn applied_geometry_binds_public_targets_to_native_handles() {
+        let session = NativeSession::with_event_limit(2);
+        session
+            .commit_with_context_handle(
+                &root_batch(1),
+                super::NativeCommitContext {
+                    session_generation: String::from("9"),
+                    scene_revision: String::from("4"),
+                    root_epoch: String::from("2"),
+                    columns: 80,
+                    rows: 24,
+                    target_bindings: Some(vec![super::NativeTargetBinding {
+                        public_node: String::from("9001"),
+                        native_node: String::from("1"),
+                        generation: String::from("1"),
+                    }]),
+                },
+            )
+            .expect("contextual root accepted");
+        let events = session.drain_events_handle(1).expect("root applied");
+        let applied = events[0].applied.as_ref().expect("applied frame witness");
+        let root = applied
+            .geometry
+            .placements
+            .iter()
+            .find(|placement| placement.node == "9001")
+            .expect("public root geometry");
+        assert_eq!(root.native_node, "1");
+        assert_eq!(root.native_owner, Some(String::from("18446744073709551615")));
+        assert_eq!(root.generation, "1");
+        assert_eq!(root.owner, Some(String::from("18446744073709551615")));
+    }
+
+    #[test]
+    fn applied_geometry_tracks_replacement_generation() {
+        let session = NativeSession::with_event_limit(2);
+        let context = |generation: &str| super::NativeCommitContext {
+            session_generation: String::from("9"),
+            scene_revision: String::from("4"),
+            root_epoch: String::from("2"),
+            columns: 80,
+            rows: 24,
+            target_bindings: Some(vec![super::NativeTargetBinding {
+                public_node: String::from("9001"),
+                native_node: String::from("1"),
+                generation: String::from(generation),
+            }]),
+        };
+        session
+            .commit_with_context_handle(&root_batch(1), context("1"))
+            .expect("initial root accepted");
+        session.drain_events_handle(1).expect("initial root applied");
+        session
+            .commit_with_context_handle(&replacement_root_batch(2, 2), context("2"))
+            .expect("replacement root accepted");
+        let events = session.drain_events_handle(1).expect("replacement root applied");
+        let applied = events[0].applied.as_ref().expect("replacement witness");
+        let root = applied
+            .geometry
+            .placements
+            .iter()
+            .find(|placement| placement.node == "9001")
+            .expect("replacement public root geometry");
+        assert_eq!(root.native_node, "1");
+        assert_eq!(root.generation, "2");
     }
 
     #[test]
@@ -729,6 +1060,7 @@ mod tests {
                     root_epoch: String::from("4"),
                     columns: 100,
                     rows: 30,
+                    target_bindings: None,
                 },
             )
             .expect("contextual root accepted");

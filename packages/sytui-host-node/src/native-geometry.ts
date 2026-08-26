@@ -1,0 +1,299 @@
+export interface NativeGeometryRect {
+  readonly column: number;
+  readonly row: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface NativeGeometrySize {
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface NativeGeometryScroll {
+  readonly columns: number;
+  readonly rows: number;
+}
+
+export interface NativeGeometryPlacement {
+  readonly node: string;
+  readonly generation: string;
+  readonly owner: string | null;
+  readonly nativeNode: string;
+  readonly nativeOwner: string | null;
+  readonly rect: NativeGeometryRect;
+  readonly contentRect: NativeGeometryRect;
+  readonly clippedRect: NativeGeometryRect | null;
+  readonly scrollExtent: NativeGeometrySize;
+  readonly scrollOffset: NativeGeometryScroll;
+  readonly visible: boolean;
+  readonly isOverlay: boolean;
+  readonly zIndex: number;
+  readonly sourceOrder: number;
+}
+
+/** Bounded native placement geometry captured by one applied frame. */
+export interface NativeInteractionGeometry {
+  readonly geometryHash: string;
+  readonly placements: readonly NativeGeometryPlacement[];
+}
+
+const MAX_NATIVE_GEOMETRY_PLACEMENTS = 65_536;
+const MAX_UINT64 = (1n << 64n) - 1n;
+const MAX_UINT32 = 4_294_967_295;
+const MIN_INT32 = -2_147_483_648;
+const MAX_INT32 = 2_147_483_647;
+
+type NativeGeometryRecord = Readonly<Record<string, unknown>>;
+
+function isRecord(value: unknown): value is NativeGeometryRecord {
+  return value !== null && typeof value === "object";
+}
+
+function isSafeCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isUint32(value: unknown): value is number {
+  return isSafeCount(value) && value <= MAX_UINT32;
+}
+
+function isInt32(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= MIN_INT32 &&
+    value <= MAX_INT32
+  );
+}
+
+function nativeUint64(
+  value: unknown,
+  label: string,
+  artifactPath: string,
+  fail: NativeGeometryFailure,
+  allowZero = true,
+): string {
+  if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/u.test(value)) {
+    throw fail(`${label} must be a canonical unsigned 64-bit integer`, artifactPath);
+  }
+  const parsed = BigInt(value);
+  if (parsed > MAX_UINT64 || (!allowZero && parsed === 0n)) {
+    throw fail(`${label} is out of range`, artifactPath);
+  }
+  return parsed.toString(10);
+}
+
+function nativeGeometryRect(
+  value: unknown,
+  label: string,
+  artifactPath: string,
+  fail: NativeGeometryFailure,
+): NativeGeometryRect {
+  if (!isRecord(value)) throw fail(`${label} is not an object`, artifactPath);
+  const column = value.column;
+  const row = value.row;
+  const width = value.width;
+  const height = value.height;
+  if (!isInt32(column) || !isInt32(row) || !isUint32(width) || !isUint32(height)) {
+    throw fail(`${label} contains invalid bounded cell coordinates`, artifactPath);
+  }
+  return Object.freeze({ column, row, width, height });
+}
+
+interface NativeGeometryPlacementFields {
+  readonly contentRect: unknown;
+  readonly clippedValue: unknown;
+  readonly extentWidth: number;
+  readonly extentHeight: number;
+  readonly scrollColumns: number;
+  readonly scrollRows: number;
+  readonly visible: boolean;
+  readonly isOverlay: boolean;
+  readonly zIndex: number;
+  readonly sourceOrder: number;
+}
+
+function nativeGeometryPlacementFields(
+  value: NativeGeometryRecord,
+  artifactPath: string,
+  index: number,
+  fail: NativeGeometryFailure,
+): NativeGeometryPlacementFields {
+  const contentRect = value.content_rect ?? value.contentRect;
+  const clippedValue = value.clipped_rect ?? value.clippedRect;
+  const scrollExtent = value.scroll_extent ?? value.scrollExtent;
+  const scrollOffset = value.scroll_offset ?? value.scrollOffset;
+  const visible = value.visible;
+  const isOverlay = value.is_overlay ?? value.isOverlay;
+  const zIndex = value.z_index ?? value.zIndex;
+  const sourceOrder = value.source_order ?? value.sourceOrder;
+  const extentWidth = isRecord(scrollExtent) ? scrollExtent.width : undefined;
+  const extentHeight = isRecord(scrollExtent) ? scrollExtent.height : undefined;
+  const scrollColumns = isRecord(scrollOffset)
+    ? (scrollOffset.columns ?? scrollOffset.column)
+    : undefined;
+  const scrollRows = isRecord(scrollOffset) ? (scrollOffset.rows ?? scrollOffset.row) : undefined;
+  if (
+    contentRect === undefined ||
+    scrollExtent === undefined ||
+    scrollOffset === undefined ||
+    typeof visible !== "boolean" ||
+    typeof isOverlay !== "boolean" ||
+    !isInt32(zIndex) ||
+    !isUint32(sourceOrder)
+  ) {
+    throw fail(
+      `the artifact returned malformed native geometry placement fields at index ${index}`,
+      artifactPath,
+    );
+  }
+  if (!isUint32(extentWidth) || !isUint32(extentHeight)) {
+    throw fail(
+      `the artifact returned malformed native scroll extent at index ${index}`,
+      artifactPath,
+    );
+  }
+  if (!isUint32(scrollColumns) || !isUint32(scrollRows)) {
+    throw fail(
+      `the artifact returned malformed native scroll offset at index ${index}`,
+      artifactPath,
+    );
+  }
+  return {
+    contentRect,
+    clippedValue,
+    extentWidth,
+    extentHeight,
+    scrollColumns,
+    scrollRows,
+    visible,
+    isOverlay,
+    zIndex,
+    sourceOrder,
+  };
+}
+
+function nativeGeometryPlacement(
+  value: unknown,
+  artifactPath: string,
+  index: number,
+  fail: NativeGeometryFailure,
+): NativeGeometryPlacement {
+  if (!isRecord(value)) {
+    throw fail(
+      `the artifact returned an invalid native geometry placement at index ${index}`,
+      artifactPath,
+    );
+  }
+  const node = nativeUint64(
+    value.node,
+    `geometry placement ${index} node`,
+    artifactPath,
+    fail,
+    false,
+  );
+  const nativeNode = nativeUint64(
+    value.native_node ?? value.nativeNode ?? value.node,
+    `geometry placement ${index} native node`,
+    artifactPath,
+    fail,
+    false,
+  );
+  const generation = nativeUint64(
+    value.generation,
+    `geometry placement ${index} generation`,
+    artifactPath,
+    fail,
+    false,
+  );
+  const ownerValue = value.owner ?? value.owner_id ?? null;
+  const owner =
+    ownerValue === null
+      ? null
+      : nativeUint64(ownerValue, `geometry placement ${index} owner`, artifactPath, fail, false);
+  const nativeOwnerValue = value.native_owner ?? value.nativeOwner ?? ownerValue;
+  const nativeOwner =
+    nativeOwnerValue === null
+      ? null
+      : nativeUint64(
+          nativeOwnerValue,
+          `geometry placement ${index} native owner`,
+          artifactPath,
+          fail,
+          false,
+        );
+  const fields = nativeGeometryPlacementFields(value, artifactPath, index, fail);
+  return Object.freeze({
+    node,
+    generation,
+    owner,
+    nativeNode,
+    nativeOwner,
+    rect: nativeGeometryRect(value.rect, `geometry placement ${index} rect`, artifactPath, fail),
+    contentRect: nativeGeometryRect(
+      fields.contentRect,
+      `geometry placement ${index} content rect`,
+      artifactPath,
+      fail,
+    ),
+    clippedRect:
+      fields.clippedValue === null || fields.clippedValue === undefined
+        ? null
+        : nativeGeometryRect(
+            fields.clippedValue,
+            `geometry placement ${index} clipped rect`,
+            artifactPath,
+            fail,
+          ),
+    scrollExtent: Object.freeze({ width: fields.extentWidth, height: fields.extentHeight }),
+    scrollOffset: Object.freeze({
+      columns: fields.scrollColumns,
+      rows: fields.scrollRows,
+    }),
+    visible: fields.visible,
+    isOverlay: fields.isOverlay,
+    zIndex: fields.zIndex,
+    sourceOrder: fields.sourceOrder,
+  });
+}
+
+export type NativeGeometryFailure = (message: string, artifactPath: string) => Error;
+
+export function parseNativeGeometry(
+  value: unknown,
+  artifactPath: string,
+  fail: NativeGeometryFailure,
+): NativeInteractionGeometry | null {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value) || !Array.isArray(value.placements)) {
+    throw fail("the artifact returned an invalid native geometry snapshot", artifactPath);
+  }
+  if (value.placements.length > MAX_NATIVE_GEOMETRY_PLACEMENTS) {
+    throw fail("the artifact returned too many native geometry placements", artifactPath);
+  }
+  const hash = value.geometry_hash ?? value.geometryHash;
+  const geometryHash = nativeUint64(hash, "native geometry hash", artifactPath, fail);
+  const placements = value.placements.map((placement: unknown, index: number) =>
+    nativeGeometryPlacement(placement, artifactPath, index, fail),
+  );
+  const nodes = new Set<string>();
+  const nativeNodes = new Set<string>();
+  for (const placement of placements) {
+    if (nodes.has(placement.node)) {
+      throw fail(
+        `the artifact returned duplicate native geometry node ${placement.node}`,
+        artifactPath,
+      );
+    }
+    if (nativeNodes.has(placement.nativeNode)) {
+      throw fail(
+        `the artifact returned duplicate native geometry native node ${placement.nativeNode}`,
+        artifactPath,
+      );
+    }
+    nodes.add(placement.node);
+    nativeNodes.add(placement.nativeNode);
+  }
+  return Object.freeze({ geometryHash, placements: Object.freeze(placements) });
+}

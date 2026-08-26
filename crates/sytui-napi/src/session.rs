@@ -12,7 +12,9 @@ use napi::{
     threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode},
 };
 use napi_derive::napi;
-use sytui_engine::{AnsiCapabilities, AnsiColorDepth, Engine, FramePipelineOptions};
+use sytui_engine::{
+    AnsiCapabilities, AnsiColorDepth, Engine, FramePipelineOptions, LayoutViewport,
+};
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, EventBatch, MAX_PENDING_COMMITS, Mutation, MutationBatch,
     SemanticEvent as ProtocolSemanticEvent, SessionId,
@@ -22,10 +24,11 @@ use sytui_terminal::{InputParser, MAX_INPUT_BUFFER_BYTES, TerminalEventAssembler
 use crate::terminal::{DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES, DEFAULT_ROWS, NativeTerminal};
 use crate::{
     BindingError, BindingResult, CommitAck, NativeAppliedCommit, NativeCommitContext, NativeEvent,
-    NativeInputAdmission, NativeResizeAck,
+    NativeInputAdmission, NativeInteractionGeometry, NativeResizeAck, TargetBinding,
 };
 
 const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
+const MAX_TARGET_BINDINGS: usize = 65_536;
 
 pub(super) enum WakeHandlerInner {
     Native(ThreadsafeFunction<(), (), (), Status>),
@@ -58,13 +61,14 @@ pub(super) struct SemanticEvent {
     pub(super) node_count: usize,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) struct CommitContext {
     pub(super) session_generation: u64,
     pub(super) scene_revision: u64,
     pub(super) root_epoch: u64,
     pub(super) columns: u16,
     pub(super) rows: u16,
+    pub(super) target_bindings: Vec<TargetBinding>,
 }
 
 impl Default for CommitContext {
@@ -75,6 +79,7 @@ impl Default for CommitContext {
             root_epoch: 0,
             columns: DEFAULT_COLUMNS,
             rows: DEFAULT_ROWS,
+            target_bindings: Vec::new(),
         }
     }
 }
@@ -93,6 +98,35 @@ impl CommitContext {
         if columns == 0 || rows == 0 {
             return Err(BindingError::invalid_input("commit context dimensions must be non-zero"));
         }
+        let target_bindings = context.target_bindings.unwrap_or_default();
+        if target_bindings.len() > MAX_TARGET_BINDINGS {
+            return Err(BindingError::invalid_input(
+                "commit context target bindings exceed the bounded target limit",
+            ));
+        }
+        let mut public_nodes = std::collections::BTreeSet::new();
+        let mut native_nodes = std::collections::BTreeSet::new();
+        let target_bindings = target_bindings
+            .into_iter()
+            .map(|binding| {
+                let public_node =
+                    parse_binding_id(&binding.public_node, "public target node", true)?;
+                let native_node =
+                    parse_binding_id(&binding.native_node, "native target node", false)?;
+                let generation = parse_binding_id(&binding.generation, "target generation", false)?;
+                if !public_nodes.insert(public_node) {
+                    return Err(BindingError::invalid_input(
+                        "commit context target bindings contain duplicate public nodes",
+                    ));
+                }
+                if !native_nodes.insert(native_node) {
+                    return Err(BindingError::invalid_input(
+                        "commit context target bindings contain duplicate native nodes",
+                    ));
+                }
+                Ok(TargetBinding { public_node, native_node, generation })
+            })
+            .collect::<BindingResult<Vec<_>>>()?;
         Ok(Self {
             session_generation: parse(
                 context.session_generation,
@@ -102,19 +136,42 @@ impl CommitContext {
             root_epoch: parse(context.root_epoch, "commit context root epoch")?,
             columns,
             rows,
+            target_bindings,
         })
     }
 
-    fn applied(self, transaction: u64) -> NativeAppliedCommit {
-        NativeAppliedCommit {
+    fn applied(
+        self,
+        transaction: u64,
+        geometry: &NativeInteractionGeometry,
+    ) -> BindingResult<NativeAppliedCommit> {
+        Ok(NativeAppliedCommit {
             transaction: transaction.to_string(),
             session_generation: self.session_generation.to_string(),
             scene_revision: self.scene_revision.to_string(),
             root_epoch: self.root_epoch.to_string(),
             columns: u32::from(self.columns),
             rows: u32::from(self.rows),
-        }
+            geometry: geometry.bind_targets(&self.target_bindings)?,
+        })
     }
+}
+
+fn parse_binding_id(value: &str, label: &str, allow_zero: bool) -> BindingResult<u64> {
+    if !value.chars().all(|character| character.is_ascii_digit())
+        || (value.len() > 1 && value.starts_with('0'))
+    {
+        return Err(BindingError::invalid_input(format!(
+            "{label} must be a canonical unsigned 64-bit integer"
+        )));
+    }
+    let parsed = value
+        .parse::<u64>()
+        .map_err(|_| BindingError::invalid_input(format!("{label} is out of range")))?;
+    if !allow_zero && parsed == 0 {
+        return Err(BindingError::invalid_input(format!("{label} must be non-zero")));
+    }
+    Ok(parsed)
 }
 
 #[derive(Debug, Clone)]
@@ -130,10 +187,11 @@ struct PendingInput {
     context: CommitContext,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct AppliedCommit {
     transaction: u64,
     context: CommitContext,
+    geometry: NativeInteractionGeometry,
 }
 
 #[derive(Debug)]
@@ -374,6 +432,7 @@ impl NativeSession {
                 root_epoch: String::from("0"),
                 columns: u32::from(DEFAULT_COLUMNS),
                 rows: u32::from(DEFAULT_ROWS),
+                target_bindings: None,
             },
         )
     }
@@ -467,6 +526,14 @@ impl NativeSession {
                     "mutation batch rejected during execution: {error}"
                 )));
             }
+            let geometry = candidate
+                .layout(LayoutViewport {
+                    columns: u32::from(pending.context.columns),
+                    rows: u32::from(pending.context.rows),
+                })
+                .map_err(|error| {
+                    BindingError::invalid_input(format!("native layout assembly failed: {error}"))
+                })?;
             let frame = match candidate.commit_frame_with_options(options.clone()) {
                 Ok(frame) => frame,
                 Err(error) => {
@@ -481,7 +548,12 @@ impl NativeSession {
             output_bytes = output_bytes.saturating_add(frame.ansi().bytes().len());
             let node_count = candidate.node_count();
             let mut event = NativeEvent::from(SemanticEvent { transaction, node_count });
-            event.applied = Some(pending.context.applied(transaction));
+            event.applied = Some(
+                pending
+                    .context
+                    .clone()
+                    .applied(transaction, &NativeInteractionGeometry::from_layout(&geometry)?)?,
+            );
             events.push(event);
             frames.push(frame);
         }
@@ -508,7 +580,13 @@ impl NativeSession {
                     _ => None,
                 })
                 .ok_or_else(|| BindingError::internal("admitted mutation batch has no commit"))?;
-            state.last_applied_commit = Some(AppliedCommit { transaction, context: last.context });
+            let geometry = events
+                .last()
+                .and_then(|event| event.applied.as_ref())
+                .map(|applied| applied.geometry.clone())
+                .ok_or_else(|| BindingError::internal("applied native frame has no geometry"))?;
+            state.last_applied_commit =
+                Some(AppliedCommit { transaction, context: last.context.clone(), geometry });
         }
         Ok(events)
     }
@@ -552,13 +630,18 @@ impl NativeSession {
             let was_empty = !state.has_pending_work();
             state.input_parser = parser;
             state.assembler = Some(assembler);
-            let applied = state
-                .last_applied_commit
-                .unwrap_or(AppliedCommit { transaction: 0, context: CommitContext::default() });
+            let applied = state.last_applied_commit.clone().unwrap_or_else(|| AppliedCommit {
+                transaction: 0,
+                context: CommitContext::default(),
+                geometry: NativeInteractionGeometry {
+                    geometry_hash: String::from("0"),
+                    placements: Vec::new(),
+                },
+            });
             state.pending_input.extend(events.into_iter().map(|event| PendingInput {
                 event,
                 transaction: applied.transaction,
-                context: applied.context,
+                context: applied.context.clone(),
             }));
             (event_count, was_empty)
         };
@@ -607,9 +690,14 @@ impl NativeSession {
             state.frame_columns = columns;
             state.frame_rows = rows;
             state.assembler = Some(assembler);
-            let applied = state
-                .last_applied_commit
-                .unwrap_or(AppliedCommit { transaction: 0, context: CommitContext::default() });
+            let applied = state.last_applied_commit.clone().unwrap_or_else(|| AppliedCommit {
+                transaction: 0,
+                context: CommitContext::default(),
+                geometry: NativeInteractionGeometry {
+                    geometry_hash: String::from("0"),
+                    placements: Vec::new(),
+                },
+            });
             state.pending_input.push_back(PendingInput {
                 event,
                 transaction: applied.transaction,
@@ -725,7 +813,11 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        Ok(state.last_applied_commit.map(|applied| applied.context.applied(applied.transaction)))
+        state
+            .last_applied_commit
+            .as_ref()
+            .map(|applied| applied.context.clone().applied(applied.transaction, &applied.geometry))
+            .transpose()
     }
 
     pub(super) fn wake_count_handle(&self) -> u64 {

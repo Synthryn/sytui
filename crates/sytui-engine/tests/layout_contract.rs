@@ -481,3 +481,24 @@ fn public_contract_uses_only_sytui_layout_types() {
     let result = adapter.solve(&request).expect("public API contract should compile and solve");
     let _: Vec<sytui_engine::LayoutPlacement> = result.placements;
 }
+
+#[test]
+fn placements_retain_generation_witnesses_and_hash_deterministically() {
+    let mut root = LayoutNode::new(1);
+    root.generation = 9;
+    root.width = LayoutLength::fixed(8);
+    root.height = LayoutLength::fixed(2);
+    let mut child = LayoutNode::new(2);
+    child.generation = 7;
+    child.width = LayoutLength::fixed(4);
+    child.height = LayoutLength::fixed(1);
+    root.children.push(child);
+    let request = LayoutRequest::new(LayoutViewport { columns: 8, rows: 2 }, root);
+
+    let first = LayoutAdapter::new().solve(&request).expect("generation geometry should solve");
+    let second = LayoutAdapter::new().solve(&request).expect("same geometry should solve");
+
+    assert_eq!(first.geometry_hash(), second.geometry_hash());
+    assert_eq!(placement(&first, 1).generation, 9);
+    assert_eq!(placement(&first, 2).generation, 7);
+}

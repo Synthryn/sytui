@@ -7,6 +7,7 @@ import {
   type NativeCommitEvidence,
   type NativeCommitContext,
   type NativeAppliedCommit,
+  type NativeTargetBinding,
   type NativeInputAdmission,
   type NativeOrchestratorSource,
   type NativeOrchestratorSourceCommit,
@@ -65,6 +66,35 @@ function nativeError(value: unknown): Error {
   return value instanceof Error
     ? value
     : new Error("native facade operation failed", { cause: value });
+}
+
+const MAX_NATIVE_TARGET_BINDINGS = 65_536;
+
+function nativeTargetBindings(
+  handles: ReadonlyMap<string, { readonly node: bigint; readonly generation: bigint }>,
+  artifacts: InputInteractionArtifactSnapshot,
+): readonly NativeTargetBinding[] {
+  const orderedHandles = [...handles.values()];
+  if (
+    orderedHandles.length > MAX_NATIVE_TARGET_BINDINGS ||
+    artifacts.targets.length > MAX_NATIVE_TARGET_BINDINGS
+  ) {
+    throw new Error("native target binding map exceeds its bounded limit");
+  }
+  return Object.freeze(
+    artifacts.targets.flatMap((target, index) => {
+      const handle = orderedHandles[index];
+      return handle === undefined
+        ? []
+        : [
+            Object.freeze({
+              publicNode: target.nodeId.toString(10),
+              nativeNode: handle.node.toString(10),
+              generation: handle.generation.toString(10),
+            }),
+          ];
+    }),
+  );
 }
 
 /**
@@ -323,6 +353,10 @@ export class NativeFacadeBridge<State> {
               });
             const result = reconciler.reconcile(root, new Map());
             const artifacts = this.#interaction?.artifacts;
+            const targetBindings =
+              artifacts === undefined || artifacts === null
+                ? undefined
+                : nativeTargetBindings(result.handles, artifacts);
             const context: NativeCommitContext | undefined =
               artifacts === undefined || artifacts === null
                 ? undefined
@@ -332,6 +366,7 @@ export class NativeFacadeBridge<State> {
                     rootEpoch: String(this.#rootEpoch),
                     columns: viewport.columns,
                     rows: viewport.rows,
+                    ...(targetBindings === undefined ? {} : { targetBindings }),
                   });
             if (artifacts !== undefined && artifacts !== null && context !== undefined) {
               this.#pendingCommitQueue.push(Object.freeze({ context, artifacts }));
@@ -539,9 +574,12 @@ export class NativeFacadeBridge<State> {
       sceneRevision: witness.sceneRevision,
       rootEpoch: witness.rootEpoch,
       viewport: Object.freeze({ columns: witness.columns, rows: witness.rows }),
+      ...(witness.geometry === undefined ? {} : { geometry: witness.geometry }),
     });
     this.#lastNativeCommit = commit;
-    const published = routeBridge.publish(nativeEvidence(commit, pending.artifacts));
+    const published = routeBridge.publish(
+      nativeEvidence(commit, pending.artifacts, witness.geometry, pending.context.targetBindings),
+    );
     if (!published.ok) throw new Error(published.error.remedy);
   }
 

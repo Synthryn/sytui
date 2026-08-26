@@ -14,6 +14,7 @@ fn placement(
 ) -> LayoutPlacement {
     LayoutPlacement {
         id,
+        generation: 1,
         owner_id,
         rect: LayoutRect { x, y, width, height },
         content_rect: LayoutRect { x, y, width, height },

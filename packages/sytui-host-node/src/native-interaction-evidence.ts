@@ -8,6 +8,7 @@ import type {
 } from "@sytui/core";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type { SemanticEventTarget } from "./event-decoder.ts";
+import type { NativeInteractionGeometry } from "./native.ts";
 
 const MAX_UINT64 = (1n << 64n) - 1n;
 const MAX_NATIVE_EVIDENCE_RECORDS = 65_536;
@@ -47,6 +48,7 @@ export interface NativeCommitEvidence {
   readonly sceneRevision: bigint | string;
   readonly rootEpoch: bigint | string;
   readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
+  readonly geometry?: NativeInteractionGeometry;
 }
 
 /** Native commit watermark captured when terminal bytes are admitted. */
@@ -140,6 +142,7 @@ function validateCommitEvidence(
         sceneRevision,
         rootEpoch,
         viewport: Object.freeze({ columns, rows }),
+        ...(commit.geometry === undefined ? {} : { geometry: commit.geometry }),
       }),
     );
   } catch (cause: unknown) {
