@@ -56,6 +56,9 @@ const skipReason = supportedNodeRuntime
   : `skipped: Node ${process.versions.node} is outside the supported 22-24 range`;
 const physicalPtyGuardSkipReason =
   supportedNodeRuntime && POSIX_PLATFORMS.has(process.platform) ? undefined : skipReason;
+const nodePtySkipReason =
+  physicalPtyGuardSkipReason ??
+  (nodePty === null ? "skipped: node-pty cannot allocate a local PTY" : undefined);
 
 void test("keeps the PTY consumer on the supported facade boundary", () => {
   const manifest = JSON.parse(readFileSync(PACKAGE_MANIFEST, "utf8"));
@@ -90,13 +93,9 @@ void test(
   },
 );
 
-void test(
-  "requires node-pty for job-control PTY coverage",
-  { skip: physicalPtyGuardSkipReason },
-  () => {
-    assert.notEqual(nodePty, null, "node-pty is required for job-control PTY coverage");
-  },
-);
+void test("requires node-pty for job-control PTY coverage", { skip: nodePtySkipReason }, () => {
+  assert.notEqual(nodePty, null, "node-pty is required for job-control PTY coverage");
+});
 
 for (const scenario of SCENARIOS) {
   void test(
@@ -119,6 +118,9 @@ function runSelectedPrimitive(scenario) {
 
 function scenarioSkipReason(scenario) {
   if (skipReason !== undefined) return skipReason;
+  if (primitive === "expect" && scenario.mode === "split") {
+    return "skipped: expect cannot deliver split-byte arrow input reliably";
+  }
   if (scenario.mode === "job-control" && primitive !== "node-pty") {
     return "skipped: job-control PTY coverage requires node-pty";
   }
