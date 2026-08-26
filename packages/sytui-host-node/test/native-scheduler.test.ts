@@ -217,7 +217,9 @@ describe("native slice scheduler", () => {
       session,
       maxDrain: 1,
       scheduleMacrotask: (task) => scheduled.push(task),
-      onEvent: (event) => routed.push(event.transaction),
+      onEvent: (event) => {
+        routed.push(event.transaction);
+      },
     });
 
     const first = await scheduler.wake();
