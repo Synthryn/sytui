@@ -1078,10 +1078,15 @@ process.stdout.write(\`sytui-pack: \${packageNames.length} clean consumer roots 
   );
   const typeSurface = moduleImports.map((_, index) => `typeof PublicExport${String(index)}`);
   const typeExample = packedTypeExample(target.manifest.name);
+  const publicTsxFixture =
+    target.manifest.name === "sytui"
+      ? readFileSync(join(PACKAGE_ROOT, "test/fixtures/public-consumer.tsx"), "utf8")
+      : null;
   writeFileSync(
     join(directory, "verify.ts"),
     `${typeImports.join("\n")}\n\ntype PackedPublicSurface = [${typeSurface.join(", ")}];\nexport type { PackedPublicSurface };\n${typeExample}`,
   );
+  if (publicTsxFixture !== null) writeFileSync(join(directory, "verify.tsx"), publicTsxFixture);
   writeFileSync(
     join(directory, "tsconfig.json"),
     `${JSON.stringify(
@@ -1098,8 +1103,9 @@ process.stdout.write(\`sytui-pack: \${packageNames.length} clean consumer roots 
           strict: true,
           target: "ES2024",
           types: [],
+          ...(publicTsxFixture === null ? {} : { jsx: "react-jsx", jsxImportSource: "sytui" }),
         },
-        include: ["verify.ts"],
+        include: ["verify.ts", ...(publicTsxFixture === null ? [] : ["verify.tsx"])],
       },
       null,
       2,
