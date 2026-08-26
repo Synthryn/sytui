@@ -68,7 +68,7 @@ pub(crate) fn render(state: &EngineState, columns: u16) -> EngineResult<AnsiFram
 
 fn collect_text_lines(
     state: &EngineState,
-    node: &super::RetainedNode,
+    node: &crate::node::RetainedNode,
     lines: &mut Vec<String>,
 ) -> EngineResult<()> {
     if node.kind == NodeKind::Text {

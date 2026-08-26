@@ -1,0 +1,111 @@
+use std::collections::BTreeMap;
+
+use sytui_protocol::{CallbackToken, HostHandle, NodeId, PropertyValue};
+
+use crate::DirtyState;
+
+/// The type of a retained node in the minimal slice tree.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NodeKind {
+    /// A root created by [`Mutation::CreateRoot`].
+    Root,
+    /// A container created by [`Mutation::CreateView`].
+    View,
+    /// A text-bearing node created by [`Mutation::CreateText`].
+    Text,
+}
+
+/// An immutable view of one retained node.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NodeSnapshot {
+    pub(crate) handle: HostHandle,
+    pub(crate) kind: NodeKind,
+    pub(crate) parent: Option<HostHandle>,
+    pub(crate) children: Vec<HostHandle>,
+    pub(crate) text: Option<String>,
+    pub(crate) callback: Option<CallbackToken>,
+    pub(crate) properties: BTreeMap<String, PropertyValue>,
+    pub(crate) styles: BTreeMap<String, PropertyValue>,
+    pub(crate) dirty: DirtyState,
+}
+
+impl NodeSnapshot {
+    /// Returns the node's generation-checked host handle.
+    pub const fn handle(&self) -> HostHandle {
+        self.handle
+    }
+
+    /// Returns the node kind.
+    pub const fn kind(&self) -> NodeKind {
+        self.kind
+    }
+
+    /// Returns the parent handle, or `None` for a top-level retained node.
+    pub const fn parent(&self) -> Option<HostHandle> {
+        self.parent
+    }
+
+    /// Returns children in deterministic retained order.
+    pub fn children(&self) -> &[HostHandle] {
+        &self.children
+    }
+
+    /// Returns the optional text property.
+    pub fn text(&self) -> Option<&str> {
+        self.text.as_deref()
+    }
+
+    /// Returns the optional callback token.
+    pub const fn callback_token(&self) -> Option<CallbackToken> {
+        self.callback
+    }
+
+    /// Returns the retained typed host properties in deterministic key order.
+    pub fn properties(&self) -> &BTreeMap<String, PropertyValue> {
+        &self.properties
+    }
+
+    /// Returns the retained typed style values in deterministic key order.
+    pub fn styles(&self) -> &BTreeMap<String, PropertyValue> {
+        &self.styles
+    }
+
+    /// Returns the node's retained invalidation state.
+    pub const fn dirty(&self) -> DirtyState {
+        self.dirty
+    }
+
+    /// Alias for [`Self::dirty`].
+    pub const fn invalidation(&self) -> DirtyState {
+        self.dirty()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct RetainedNode {
+    pub(crate) handle: HostHandle,
+    pub(crate) kind: NodeKind,
+    pub(crate) parent: Option<NodeId>,
+    pub(crate) children: Vec<NodeId>,
+    pub(crate) text: Option<String>,
+    pub(crate) callback: Option<CallbackToken>,
+    pub(crate) properties: BTreeMap<String, PropertyValue>,
+    pub(crate) styles: BTreeMap<String, PropertyValue>,
+    pub(crate) dirty: DirtyState,
+}
+
+impl RetainedNode {
+    pub(crate) fn new(handle: HostHandle, kind: NodeKind, text: Option<String>) -> Self {
+        Self {
+            handle,
+            kind,
+            parent: None,
+            children: Vec::new(),
+            text,
+            callback: None,
+            properties: BTreeMap::new(),
+            styles: BTreeMap::new(),
+            dirty: DirtyState::default(),
+        }
+    }
+}
