@@ -7,11 +7,11 @@ use crate::DirtyState;
 /// The type of a retained node in the minimal slice tree.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NodeKind {
-    /// A root created by [`Mutation::CreateRoot`].
+    /// A root created by [`sytui_protocol::Mutation::CreateRoot`].
     Root,
-    /// A container created by [`Mutation::CreateView`].
+    /// A container created by [`sytui_protocol::Mutation::CreateView`].
     View,
-    /// A text-bearing node created by [`Mutation::CreateText`].
+    /// A text-bearing node created by [`sytui_protocol::Mutation::CreateText`].
     Text,
 }
 
