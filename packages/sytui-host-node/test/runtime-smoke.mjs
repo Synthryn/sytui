@@ -38,6 +38,7 @@ assert.equal(existsSync(artifactPath), true, "packed consumer omitted the Node-A
 
 const binding = host.loadNativeBinding();
 assert.deepEqual(Object.keys(binding).toSorted(), ["NativeSession", "create"]);
+assert.equal(typeof host.createNativeOrchestrator, "function");
 assert.equal(host.selectHostEngine(), "native");
 assert.throws(
   () => host.selectHostEngine({ engine: "typescript" }),
@@ -57,11 +58,180 @@ for (const session of sessions) {
   );
 }
 
+function u16(value) {
+  return [value & 0xff, (value >>> 8) & 0xff];
+}
+
+function u32(value) {
+  return [
+    value & 0xff,
+    (value >>> 8) & 0xff,
+    (value >>> 16) & 0xff,
+    (value >>> 24) & 0xff,
+  ];
+}
+
+function u64(value) {
+  const bytes = [];
+  let remaining = BigInt(value);
+  for (let index = 0; index < 8; index += 1) {
+    bytes.push(Number(remaining & 0xffn));
+    remaining >>= 8n;
+  }
+  return bytes;
+}
+
+function handle(node) {
+  return [...u64(1), ...u64(node), ...u64(1)];
+}
+
+function firstBatch() {
+  const text = new TextEncoder().encode("packed orchestrator");
+  return Uint8Array.from([
+    83,
+    89,
+    84,
+    77,
+    ...u16(0),
+    ...u16(1),
+    ...u16(3),
+    1,
+    ...handle(1),
+    3,
+    ...handle(2),
+    ...handle(1),
+    ...u32(text.byteLength),
+    ...text,
+    7,
+    ...u64(1),
+  ]);
+}
+
+function secondBatch() {
+  const text = new TextEncoder().encode("source update");
+  return Uint8Array.from([
+    83,
+    89,
+    84,
+    77,
+    ...u16(0),
+    ...u16(1),
+    ...u16(2),
+    4,
+    ...handle(2),
+    ...u32(text.byteLength),
+    ...text,
+    7,
+    ...u64(2),
+  ]);
+}
+
+class DeterministicSource {
+  #listener = null;
+  #revision = 0n;
+  #disposed = false;
+
+  subscribe(listener) {
+    if (this.#disposed) throw new Error("sytui-runtime: source is disposed");
+    this.#listener = listener;
+    return () => {
+      this.#listener = null;
+    };
+  }
+
+  emit() {
+    if (this.#disposed) return;
+    this.#revision += 1n;
+    this.#listener?.({
+      revision: this.#revision,
+      changes: [{ kind: "source", source: "packed-smoke" }],
+    });
+  }
+
+  whenIdle() {
+    return Promise.resolve();
+  }
+
+  dispose() {
+    this.#disposed = true;
+    this.#listener = null;
+  }
+}
+
+const source = new DeterministicSource();
+const session = host.createNativeSession();
+let reconcileCount = 0;
+const reasons = [];
+let reconcilerDisposed = false;
+const reconciler = {
+  reconcile(reason) {
+    reasons.push(reason.kind);
+    reconcileCount += 1;
+    if (reconcileCount === 1) return firstBatch();
+    if (reconcileCount === 2) return secondBatch();
+    return null;
+  },
+  dispose() {
+    reconcilerDisposed = true;
+  },
+};
+const orchestrator = host.createNativeOrchestrator({
+  session,
+  source,
+  reconciler,
+  columns: 80,
+  rows: 24,
+});
+
+async function drainNativeQueues() {
+  for (let turn = 0; turn < 4; turn += 1) {
+    const report = await orchestrator.wake();
+    if (!report.more) return;
+  }
+  throw new Error("sytui-runtime: native orchestrator left work after four bounded drains");
+}
+
+await orchestrator.flush();
+await drainNativeQueues();
+assert.deepEqual(reasons, ["initial"]);
+assert.equal(session.pendingEvents(), 0);
+assert.equal(session.lastFrameRevision(), "1");
+
+source.emit();
+await orchestrator.flush();
+await drainNativeQueues();
+assert.deepEqual(reasons, ["initial", "source"]);
+assert.equal(session.pendingEvents(), 0);
+assert.equal(
+  session.lastFrameRevision(),
+  "2",
+  orchestrator.lastError instanceof Error ? orchestrator.lastError.message : String(orchestrator.lastError),
+);
+
+orchestrator.resize(100, 30);
+await orchestrator.flush();
+await drainNativeQueues();
+assert.deepEqual(reasons, ["initial", "source", "initial"]);
+assert.equal(session.pendingInputEvents(), 0);
+assert.equal(session.diagnostics().disposed, false);
+
+const committedRevision = session.lastFrameRevision();
+orchestrator.dispose();
+assert.equal(orchestrator.closed, true);
+assert.equal(session.isDisposed(), true);
+assert.equal(reconcilerDisposed, true);
+source.emit();
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(reconcileCount, 3);
+assert.equal(committedRevision, "2");
+
 const missingArtifact = join(packageRoot, "dist/native/missing.node");
 assert.throws(
   () => host.loadNativeBinding({ artifactPath: missingArtifact }),
   (error) =>
-    error?.code === "SYTUI_NATIVE_ARTIFACT_MISSING" && error?.artifactPath === missingArtifact,
+    error?.code === "SYTUI_NATIVE_ARTIFACT_MISSING" &&
+    error?.artifactPath === missingArtifact &&
+    error?.message.includes("build the host package"),
 );
 assert.throws(
   () => host.loadNativeBinding({ artifactPath: new URL("data:text/plain,invalid") }),
@@ -76,6 +246,7 @@ process.stdout.write(
     " packed Node-API session passed" +
     String.fromCharCode(10),
 );
+process.exit(0);
 `;
 
 function packageTarball(directory, destination) {
