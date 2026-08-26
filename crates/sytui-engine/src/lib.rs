@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, CallbackToken, HostHandle, Limits, Mutation, MutationBatch, NodeId,
-    ProtocolError, SessionId,
+    PropertyValue, ProtocolError, SessionId,
 };
 
 mod handles;
@@ -100,6 +100,8 @@ pub struct NodeSnapshot {
     children: Vec<HostHandle>,
     text: Option<String>,
     callback: Option<CallbackToken>,
+    properties: BTreeMap<String, PropertyValue>,
+    styles: BTreeMap<String, PropertyValue>,
 }
 
 impl NodeSnapshot {
@@ -131,6 +133,16 @@ impl NodeSnapshot {
     /// Returns the optional callback token.
     pub const fn callback_token(&self) -> Option<CallbackToken> {
         self.callback
+    }
+
+    /// Returns the retained typed host properties in deterministic key order.
+    pub fn properties(&self) -> &BTreeMap<String, PropertyValue> {
+        &self.properties
+    }
+
+    /// Returns the retained typed style values in deterministic key order.
+    pub fn styles(&self) -> &BTreeMap<String, PropertyValue> {
+        &self.styles
     }
 }
 
@@ -535,6 +547,8 @@ impl EngineState {
             children,
             text: node.text.clone(),
             callback: node.callback,
+            properties: node.properties.clone(),
+            styles: node.styles.clone(),
         })
     }
 
@@ -589,11 +603,22 @@ struct RetainedNode {
     children: Vec<NodeId>,
     text: Option<String>,
     callback: Option<CallbackToken>,
+    properties: BTreeMap<String, PropertyValue>,
+    styles: BTreeMap<String, PropertyValue>,
 }
 
 impl RetainedNode {
     fn new(handle: HostHandle, kind: NodeKind, text: Option<String>) -> Self {
-        Self { handle, kind, parent: None, children: Vec::new(), text, callback: None }
+        Self {
+            handle,
+            kind,
+            parent: None,
+            children: Vec::new(),
+            text,
+            callback: None,
+            properties: BTreeMap::new(),
+            styles: BTreeMap::new(),
+        }
     }
 }
 
@@ -650,6 +675,25 @@ mod tests {
         let view_snapshot = engine.node(view).expect("view snapshot");
         assert_eq!(view_snapshot.children(), &[text_node]);
         assert_eq!(engine.node(text_node).expect("text snapshot").text(), Some("ready"));
+    }
+
+    #[test]
+    fn multiple_roots_and_typed_storage_are_deterministic() {
+        let first = handle(1, 1);
+        let second = handle(2, 1);
+        let mut engine = Engine::new();
+        engine
+            .apply_batch(&batch(vec![
+                Mutation::CreateRoot { handle: first },
+                Mutation::CreateRoot { handle: second },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ]))
+            .expect("multiple roots apply");
+
+        assert_eq!(engine.roots(), vec![first, second]);
+        let snapshot = engine.node(first).expect("root snapshot");
+        assert!(snapshot.properties().is_empty());
+        assert!(snapshot.styles().is_empty());
     }
 
     #[test]
