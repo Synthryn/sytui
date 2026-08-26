@@ -322,6 +322,16 @@ export type {
   NativeCallbackRegistration,
   NativeCallbackRegistryOptions,
 } from "./callback-registry.ts";
+export { createNativeOrchestrator, NativeOrchestrator } from "./native-orchestrator.ts";
+export type {
+  NativeOrchestratorOptions,
+  NativeOrchestratorReconcileReason,
+  NativeOrchestratorReconciler,
+  NativeOrchestratorScheduler,
+  NativeOrchestratorSource,
+  NativeOrchestratorSourceChange,
+  NativeOrchestratorSourceCommit,
+} from "./native-orchestrator.ts";
 export {
   CONPTY_ADAPTER,
   DEFAULT_TERMINAL_DIMENSIONS,

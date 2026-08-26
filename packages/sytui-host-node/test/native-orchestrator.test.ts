@@ -1,0 +1,268 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  createNativeOrchestrator,
+  NativeCallbackRegistry,
+  type NativeOrchestratorSourceCommit,
+  type NativeOrchestratorSource,
+  type NativeSessionHandle,
+  type NativeSemanticEvent,
+  type SemanticEventTarget,
+} from "../src/index.ts";
+
+const target: SemanticEventTarget = { session: 7n, node: 11n, generation: 1n };
+
+function encodedKey(token: bigint): Uint8Array {
+  const text = new TextEncoder().encode("Enter");
+  const bytes = new Uint8Array(10 + 1 + 8 + 1 + 24 + 1 + 8 + 4 + text.length + 1 + 2 + 1);
+  const view = new DataView(bytes.buffer);
+  bytes.set([0x53, 0x59, 0x54, 0x45]);
+  view.setUint16(6, 1, true);
+  view.setUint16(8, 1, true);
+  let offset = 10;
+  bytes[offset] = 1;
+  offset += 1;
+  view.setBigUint64(offset, token, true);
+  offset += 8;
+  bytes[offset] = 1;
+  offset += 1;
+  view.setBigUint64(offset, target.session, true);
+  offset += 8;
+  view.setBigUint64(offset, target.node, true);
+  offset += 8;
+  view.setBigUint64(offset, target.generation, true);
+  offset += 8;
+  bytes[offset] = 1;
+  offset += 1;
+  view.setBigUint64(offset, token, true);
+  offset += 8;
+  view.setUint32(offset, text.length, true);
+  offset += 4;
+  bytes.set(text, offset);
+  offset += text.length;
+  bytes[offset] = 0;
+  offset += 1;
+  view.setUint16(offset, 0, true);
+  offset += 2;
+  bytes[offset] = 0;
+  return bytes;
+}
+
+class FakeSource implements NativeOrchestratorSource {
+  #listener: ((commit: NativeOrchestratorSourceCommit) => void) | null = null;
+  disposed = false;
+
+  subscribe(
+    listener: (commit: NativeOrchestratorSourceCommit) => void,
+  ): () => void {
+    this.#listener = listener;
+    return () => {
+      this.#listener = null;
+    };
+  }
+
+  emit(revision: bigint): void {
+    this.#listener?.({ revision, changes: [{ kind: "source" }] });
+  }
+
+  whenIdle(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.#listener = null;
+  }
+}
+
+function fakeSession(): {
+  readonly session: NativeSessionHandle;
+  readonly commits: Uint8Array[];
+  readonly resizes: Array<readonly [number, number]>;
+  enqueue(event: NativeSemanticEvent): void;
+  enqueueInput(bytes: Uint8Array): void;
+} {
+  let disposed = false;
+  let wakeHandler: (() => void) | null = null;
+  const events: NativeSemanticEvent[] = [];
+  const input: Uint8Array[] = [];
+  const commits: Uint8Array[] = [];
+  const resizes: Array<readonly [number, number]> = [];
+  const session: NativeSessionHandle = {
+    dispose: () => {
+      disposed = true;
+    },
+    close: () => {
+      disposed = true;
+    },
+    isDisposed: () => disposed,
+    commit: (bytes) => {
+      commits.push(new Uint8Array(bytes));
+      events.push({ kind: "commit", transaction: String(commits.length), nodeCount: 0 });
+      wakeHandler?.();
+      return { accepted: true, transaction: String(commits.length), queued: 1, woke: true };
+    },
+    drainEvents: (maximum) => events.splice(0, maximum),
+    pendingEvents: () => events.length,
+    feedInput: () => 0,
+    drainInputEvents: (maximum) => input.splice(0, maximum)[0] ?? new Uint8Array(),
+    pendingInputEvents: () => input.length,
+    resize: (columns, rows) => {
+      resizes.push([columns, rows]);
+      return { columns, rows, sequence: String(resizes.length), woke: false };
+    },
+    drainOutput: () => new Uint8Array(),
+    pendingOutput: () => 0,
+    lastFrameRevision: () => null,
+    diagnostics: () => ({
+      disposed,
+      pendingEvents: events.length,
+      pendingInputEvents: input.length,
+      pendingOutputBytes: 0,
+      wakeCount: 1,
+      lastFrameRevision: null,
+    }),
+    setWakeHandler: (handler) => {
+      wakeHandler = handler;
+    },
+    wakeCount: () => 1,
+  };
+  return {
+    session,
+    commits,
+    resizes,
+    enqueue: (event) => {
+      events.push(event);
+      wakeHandler?.();
+    },
+    enqueueInput: (bytes) => {
+      input.push(bytes);
+      wakeHandler?.();
+    },
+  };
+}
+
+describe("native orchestrator", () => {
+  it("coalesces initial and source work into one commit per reconciliation", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const reasons: string[] = [];
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      reconciler: {
+        reconcile: (reason) => {
+          reasons.push(reason.kind);
+          return new Uint8Array([reasons.length]);
+        },
+        dispose: () => undefined,
+      },
+    });
+
+    await orchestrator.flush();
+    fixture.enqueue({ kind: "commit", transaction: "ack", nodeCount: 0 });
+    await orchestrator.flush();
+    expect(reasons).toEqual(["initial"]);
+    source.emit(1n);
+    source.emit(2n);
+    await orchestrator.flush();
+
+    expect(reasons).toEqual(["initial", "source"]);
+    expect(fixture.commits).toEqual([new Uint8Array([1]), new Uint8Array([2])]);
+    orchestrator.dispose();
+    expect(source.disposed).toBe(true);
+  });
+
+  it("routes callback input through the native slice and resizes once", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const reasons: string[] = [];
+    const scheduled: Array<() => void> = [];
+    const registry = new NativeCallbackRegistry({ scheduleMacrotask: (task) => scheduled.push(task) });
+    const registration = registry.register(target, () => source.emit(3n));
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      callbackRegistry: registry,
+      columns: 80,
+      rows: 24,
+      reconciler: {
+        reconcile: (reason) => {
+          reasons.push(reason.kind);
+          return new Uint8Array([reasons.length]);
+        },
+        dispose: () => undefined,
+      },
+    });
+
+    await orchestrator.flush();
+    fixture.enqueueInput(encodedKey(registration.token));
+    await orchestrator.wake();
+    scheduled.shift()?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await orchestrator.flush();
+
+    expect(reasons).toEqual(["initial", "source"]);
+    expect(fixture.commits).toHaveLength(2);
+    expect(fixture.resizes).toEqual([[80, 24]]);
+    orchestrator.dispose();
+  });
+
+  it("does not commit after disposal while reconciliation is pending", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const controller = new AbortController();
+    let release: (() => void) | undefined;
+    const blocked = new Promise<Uint8Array>((resolve) => {
+      release = () => resolve(new Uint8Array([9]));
+    });
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      signal: controller.signal,
+      reconciler: {
+        reconcile: () => blocked,
+        dispose: () => undefined,
+      },
+    });
+
+    const idle = orchestrator.flush();
+    await Promise.resolve();
+    controller.abort();
+    release?.();
+    await idle;
+
+    expect(fixture.commits).toHaveLength(0);
+    expect(fixture.session.isDisposed()).toBe(true);
+  });
+
+  it("isolates reconciliation errors and continues on the next source revision", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const errors: unknown[] = [];
+    let attempts = 0;
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onError: (error) => {
+        errors.push(error);
+      },
+      reconciler: {
+        reconcile: () => {
+          attempts += 1;
+          if (attempts === 1) throw new Error("render failed");
+          return new Uint8Array([2]);
+        },
+        dispose: () => undefined,
+      },
+    });
+
+    await orchestrator.flush();
+    source.emit(2n);
+    await orchestrator.flush();
+
+    expect(errors).toHaveLength(1);
+    expect(fixture.commits).toEqual([new Uint8Array([2])]);
+    orchestrator.dispose();
+  });
+});
