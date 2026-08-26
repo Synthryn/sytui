@@ -231,6 +231,46 @@ describe("native slice scheduler", () => {
     expect(routed).toEqual(["1", "2"]);
   });
 
+  it("rearms queued work after a native execution failure", async () => {
+    const validEvent: NativeSemanticEvent = { kind: "commit", transaction: "2", nodeCount: 1 };
+    const scheduled: Array<() => void> = [];
+    const routed: string[] = [];
+    let pending = 1;
+    let failed = false;
+    const session: NativeSessionHandle = {
+      dispose: () => undefined,
+      isDisposed: () => false,
+      commit: () => ({ accepted: true, transaction: "3", queued: 1, woke: true }),
+      drainEvents: () => {
+        if (!failed) {
+          failed = true;
+          pending = 1;
+          throw new Error("native execution rejected the first batch");
+        }
+        pending = 0;
+        return [validEvent];
+      },
+      pendingEvents: () => pending,
+      setWakeHandler: () => undefined,
+      wakeCount: () => 1,
+    };
+    const scheduler = new NativeSliceScheduler({
+      session,
+      scheduleMacrotask: (task) => scheduled.push(task),
+      onEvent: (event) => {
+        routed.push(event.transaction);
+      },
+    });
+
+    await expect(scheduler.wake()).rejects.toThrow("native execution rejected the first batch");
+    expect(scheduled).toHaveLength(1);
+
+    scheduled.shift()?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(routed).toEqual(["2"]);
+    expect(session.pendingEvents()).toBe(0);
+  });
+
   it("retains callback failures for automatic wake callers", async () => {
     const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
     const failure = new Error("callback failed");

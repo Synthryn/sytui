@@ -105,6 +105,13 @@ export class NativeSliceScheduler {
       })
       .catch((error: unknown) => {
         void this.#recordDetachedError(error);
+        if (!this.#closed && !(this.#signal?.aborted ?? false)) {
+          try {
+            followup = this.#session.pendingEvents() > 0;
+          } catch (pendingError: unknown) {
+            void this.#recordDetachedError(pendingError);
+          }
+        }
         throw error;
       })
       .finally(() => {

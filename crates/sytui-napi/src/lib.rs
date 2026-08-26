@@ -7,7 +7,7 @@
 use std::collections::VecDeque;
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 use napi::{
@@ -168,6 +168,7 @@ pub struct NativeSession {
     wake_count: Arc<AtomicU64>,
     wake_handler: Arc<Mutex<Option<WakeHandler>>>,
     wake_dispatch: Arc<Mutex<()>>,
+    wake_cleanup_complete: Arc<AtomicBool>,
 }
 
 impl NativeSession {
@@ -181,6 +182,7 @@ impl NativeSession {
             wake_count: Arc::new(AtomicU64::new(0)),
             wake_handler: Arc::new(Mutex::new(None)),
             wake_dispatch: Arc::new(Mutex::new(())),
+            wake_cleanup_complete: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -215,23 +217,39 @@ impl NativeSession {
     }
 
     fn dispose_handle(&self) -> BindingResult<()> {
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        state.dispose()?;
+        {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                if self.wake_cleanup_complete.load(Ordering::Acquire) {
+                    return Err(BindingError::invalid_state("native session is already disposed"));
+                }
+            } else {
+                state.dispose()?;
+            }
+        }
         let _dispatch = self
             .wake_dispatch
             .lock()
             .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
-        let mut wake_handler = self
+        let mut handler_slot = self
             .wake_handler
             .lock()
             .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
-        if let Some(wake_handler) = wake_handler.take() {
-            abort_wake_handler(wake_handler)?;
+        if let Some(wake_handler) = handler_slot.take() {
+            match abort_wake_handler(wake_handler) {
+                Ok(()) => {}
+                Err(WakeHandlerAbortError::StillReferenced { error, handler }) => {
+                    *handler_slot = Some(handler);
+                    return Err(error);
+                }
+                Err(WakeHandlerAbortError::Failed(error)) => return Err(error),
+            }
         }
         self.wake_count.store(0, Ordering::Release);
+        self.wake_cleanup_complete.store(true, Ordering::Release);
         Ok(())
     }
 
@@ -355,7 +373,14 @@ impl NativeSession {
             .lock()
             .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
         if let Some(previous) = handler.take() {
-            abort_wake_handler(previous)?;
+            match abort_wake_handler(previous) {
+                Ok(()) => {}
+                Err(WakeHandlerAbortError::StillReferenced { error, handler: previous }) => {
+                    *handler = Some(previous);
+                    return Err(error);
+                }
+                Err(WakeHandlerAbortError::Failed(error)) => return Err(error),
+            }
         }
         *handler = wake_handler;
         let should_rearm = !state.pending.is_empty() && handler.is_some();
@@ -386,13 +411,24 @@ impl NativeSession {
     }
 }
 
+enum WakeHandlerAbortError {
+    StillReferenced { error: BindingError, handler: WakeHandler },
+    Failed(BindingError),
+}
+
 #[allow(deprecated)]
-fn abort_wake_handler(wake_handler: WakeHandler) -> BindingResult<()> {
-    match Arc::try_unwrap(wake_handler)
-        .map_err(|_| BindingError::internal("native session wake handler is still in use"))?
-    {
+fn abort_wake_handler(wake_handler: WakeHandler) -> Result<(), WakeHandlerAbortError> {
+    let inner = Arc::try_unwrap(wake_handler).map_err(|handler| {
+        WakeHandlerAbortError::StillReferenced {
+            error: BindingError::internal("native session wake handler is still in use"),
+            handler,
+        }
+    })?;
+    match inner {
         WakeHandlerInner::Native(wake_handler) => wake_handler.abort().map_err(|error| {
-            BindingError::internal(format!("failed to abort native wake handler: {error}"))
+            WakeHandlerAbortError::Failed(BindingError::internal(format!(
+                "failed to abort native wake handler: {error}"
+            )))
         }),
         #[cfg(test)]
         WakeHandlerInner::Test(_) => Ok(()),
@@ -862,6 +898,35 @@ mod tests {
         assert_eq!(session.wake_count_handle(), 0);
         assert_eq!(
             session.pending_events_handle().expect_err("disposed pending query"),
+            BindingError::invalid_state("native session is already disposed")
+        );
+    }
+
+    #[test]
+    fn disposal_retries_after_a_referenced_wake_handler_is_released() {
+        let session = NativeSession::with_event_limit(2);
+        session
+            .replace_test_wake_handler(Arc::new(AtomicU64::new(0)))
+            .expect("wake handler installs");
+        let retained = session
+            .wake_handler
+            .lock()
+            .expect("wake handler lock")
+            .as_ref()
+            .cloned()
+            .expect("wake handler retained");
+
+        let error = session
+            .dispose_handle()
+            .expect_err("referenced wake handler defers disposal completion");
+        assert_eq!(error.kind(), BindingErrorKind::Internal);
+        assert!(session.is_disposed_handle().expect("state is disposed"));
+
+        drop(retained);
+        session.dispose_handle().expect("disposal retries after the handler reference is released");
+        assert!(session.wake_handler.lock().expect("wake handler lock").is_none());
+        assert_eq!(
+            session.dispose_handle().expect_err("completed disposal is one-shot"),
             BindingError::invalid_state("native session is already disposed")
         );
     }
