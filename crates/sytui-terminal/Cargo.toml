@@ -12,6 +12,7 @@ default = []
 fake-io = []
 
 [dependencies]
+sytui-protocol = { workspace = true }
 vte = { version = "0.15.0", default-features = false }
 
 [lints]

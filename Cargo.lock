@@ -261,6 +261,7 @@ dependencies = [
 name = "sytui-terminal"
 version = "0.0.0"
 dependencies = [
+ "sytui-protocol",
  "vte",
 ]
 
