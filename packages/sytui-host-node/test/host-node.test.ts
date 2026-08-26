@@ -1168,6 +1168,32 @@ describe("SyTUI native-free Node host", () => {
     await harness.host.close();
   });
 
+  it("keeps the accepted baseline when native output shares the host writer", async () => {
+    const harness = createHarness();
+    await harness.host.open();
+    const firstFrame = frame("1", "hi");
+    await harness.host.write(transaction(harness, { transactionId: "1", targetFrame: firstFrame }));
+
+    const nativeReceipt = await harness.host.writeNativeOutput(
+      Uint8Array.of(0x1b, 0x5b, 0x32, 0x4a),
+    );
+    expect(nativeReceipt.session.targetFrameId).toBe("1");
+    expect(harness.session.snapshot.baselineFrameId).toBe("1");
+
+    const secondFrame = frame("2", "ho");
+    await expect(
+      harness.host.write(
+        transaction(harness, {
+          transactionId: "2",
+          baselineFrame: firstFrame,
+          targetFrame: secondFrame,
+        }),
+      ),
+    ).resolves.toMatchObject({ session: { outcome: "completed" } });
+    expect(harness.session.snapshot.baselineFrameId).toBe("2");
+    await harness.host.close();
+  });
+
   it("rejects stale route, capability, mode, baseline, and writer evidence before send", async () => {
     const harness = createHarness();
     await harness.host.open();

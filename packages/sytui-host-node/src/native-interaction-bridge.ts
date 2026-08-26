@@ -129,8 +129,24 @@ function validateEventSequence(event: SemanticEvent, previous: bigint): Interact
 function validateInputAdmission(
   admission: NativeInputAdmission,
   evidence: NativeIdentityIndex,
+  event: SemanticEvent,
 ): InteractionResult<boolean> {
   try {
+    if (admission.sequence === undefined) {
+      return staleError(
+        "interaction.native.route",
+        `input admission sequence ${event.sequence.toString(10)}`,
+        "missing",
+      );
+    }
+    const sequence = canonicalDecimal(admission.sequence, "input admission sequence");
+    if (sequence !== event.sequence.toString(10)) {
+      return staleError(
+        "interaction.native.route",
+        `input admission sequence ${event.sequence.toString(10)}`,
+        sequence,
+      );
+    }
     const transaction = canonicalDecimal(admission.transaction, "input admission transaction");
     const sceneRevision = canonicalDecimal(
       admission.sceneRevision,
@@ -547,7 +563,11 @@ export class NativeInteractionRouteBridge {
   ): Promise<void> => {
     const results = await this.dispatchBatchAsync(batch, admissions);
     const failureResult = results.find((result) => !result.ok);
-    if (failureResult !== undefined && !failureResult.ok)
+    if (
+      failureResult !== undefined &&
+      !failureResult.ok &&
+      failureResult.error.code !== "interaction-target-invalid"
+    )
       throw new Error(failureResult.error.remedy);
   };
 
@@ -580,7 +600,7 @@ export class NativeInteractionRouteBridge {
     if (!sequence.ok) return sequence;
     this.#lastEventSequence = sequence.value;
     if (admission !== undefined) {
-      const admitted = validateInputAdmission(admission, evidence);
+      const admitted = validateInputAdmission(admission, evidence, event);
       if (!admitted.ok) return admitted;
     }
     const identity = validateEventIdentity(event, this.#sessionGeneration, artifacts, evidence);

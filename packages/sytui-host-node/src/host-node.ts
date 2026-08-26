@@ -113,6 +113,7 @@ export class NodeTerminalHost {
   #sessionOpenAttempt: Promise<ObservedOperation<TerminalSessionSnapshot>> | null = null;
   #state: NodeTerminalHostState = "new";
   #writeTail: Promise<void> = Promise.resolve();
+  #nativeOutputSequence = 0;
 
   constructor(options: NodeTerminalHostOptions) {
     this.#adapter = options.adapter;
@@ -244,6 +245,17 @@ export class NodeTerminalHost {
   async write(transaction: TerminalTransaction): Promise<NodeHostWriteReceipt> {
     this.assertActive();
     const operation = this.#writeTail.then(() => this.finishWrite(transaction));
+    this.#writeTail = operation.then(
+      () => undefined,
+      () => undefined,
+    );
+    return operation;
+  }
+
+  /** Serialize bytes produced by the native frame writer through this host's sole terminal writer. */
+  async writeNativeOutput(bytes: Uint8Array): Promise<NodeHostWriteReceipt> {
+    this.assertActive();
+    const operation = this.#writeTail.then(() => this.finishNativeOutput(new Uint8Array(bytes)));
     this.#writeTail = operation.then(
       () => undefined,
       () => undefined,
@@ -391,6 +403,26 @@ export class NodeTerminalHost {
         session,
       });
     }
+  }
+
+  private async finishNativeOutput(bytes: Uint8Array): Promise<NodeHostWriteReceipt> {
+    this.assertActive();
+    const sequence = ++this.#nativeOutputSequence;
+    const baselineFrameId = this.#session.snapshot.baselineFrameId;
+    let session: SessionOutputReceipt;
+    try {
+      session = await this.#session.send({
+        transactionId: `native-${sequence}`,
+        // Keep the writer-accepted TS baseline stable for the next incremental frame.
+        targetFrameId: baselineFrameId ?? `native-${sequence}`,
+        bytes,
+        routeGeneration: this.#session.snapshot.routeGeneration,
+        completeFrame: true,
+      });
+    } catch (cause: unknown) {
+      throw toHostError("write native terminal output", cause);
+    }
+    return Object.freeze({ probeError: null, probeReadiness: "not-requested" as const, session });
   }
 
   private async finishClose(): Promise<NodeHostCloseReport> {

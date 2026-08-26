@@ -3,10 +3,14 @@ import {
   NativeSliceScheduler,
   type NativeSliceDrainReport,
   type NativeSliceInputHandler,
+  type NativeSlicePriority,
 } from "./native-scheduler.ts";
 import type {
   NativeCommitAcknowledgement,
+  NativeAppliedCommit,
+  NativeCommitSubmission,
   NativeResizeAcknowledgement,
+  NativeSemanticEvent,
   NativeSessionHandle,
 } from "./native.ts";
 
@@ -31,7 +35,11 @@ export interface NativeOrchestratorSource {
 export interface NativeOrchestratorReconciler {
   reconcile(
     reason: NativeOrchestratorReconcileReason,
-  ): Uint8Array | null | Promise<Uint8Array | null>;
+  ):
+    | NativeCommitSubmission
+    | Uint8Array
+    | null
+    | Promise<NativeCommitSubmission | Uint8Array | null>;
   dispose(): void;
 }
 
@@ -61,16 +69,23 @@ export interface NativeOrchestratorOptions {
   readonly callbackRegistry?: NativeCallbackRegistry;
   /** Routes native terminal input through the host's semantic interaction boundary. */
   readonly onInput?: NativeSliceInputHandler;
-  /** Observes an accepted mutation before its native commit event is drained. */
+  /** Initial queue preference; the public facade drains applied commits first. */
+  readonly priority?: NativeSlicePriority;
+  /** Records an accepted mutation before its native commit event is drained. */
+  readonly onCommitAdmitted?: (acknowledgement: NativeCommitAcknowledgement) => void;
+  /** Observes a mutation only after native frame application and output admission. */
   readonly onCommitAcknowledged?: (
     acknowledgement: NativeCommitAcknowledgement,
     reason: NativeOrchestratorReconcileReason,
+    applied?: NativeAppliedCommit,
   ) => void | Promise<void>;
   /** Observes control-plane resize acknowledgements before their event drains. */
   readonly onResizeAcknowledged?: (
     acknowledgement: NativeResizeAcknowledgement,
     origin: NativeOrchestratorResizeOrigin,
   ) => void | Promise<void>;
+  /** Flushes output produced by a final active native drain before teardown. */
+  readonly beforeSessionDispose?: () => void | Promise<void>;
   readonly signal?: AbortSignal;
   readonly columns?: number;
   readonly rows?: number;
@@ -117,6 +132,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   readonly #maxPending: number;
   readonly #onError: NativeOrchestratorOptions["onError"];
   readonly #onCommitAcknowledged: NativeOrchestratorOptions["onCommitAcknowledged"];
+  readonly #onCommitAdmitted: NativeOrchestratorOptions["onCommitAdmitted"];
   readonly #onResizeAcknowledged: NativeOrchestratorOptions["onResizeAcknowledged"];
   readonly #unsubscribe: () => void;
   readonly #slice: NativeSliceScheduler;
@@ -133,6 +149,15 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   #removeAbortListener: (() => void) | null = null;
   #disposeOperation: Promise<void> | null = null;
   #runOperation: Promise<void> | null = null;
+  readonly #admittedCommits = new Map<
+    string,
+    Readonly<{
+      readonly acknowledgement: NativeCommitAcknowledgement;
+      readonly reason: NativeOrchestratorReconcileReason;
+    }>
+  >();
+  readonly #requiresAppliedWitness: boolean;
+  readonly #deferredSessionDispose: boolean;
 
   constructor(options: NativeOrchestratorOptions) {
     this.#session = options.session;
@@ -142,6 +167,11 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#maxPending = bounded(options.maxPending, DEFAULT_MAX_PENDING, "maxPending");
     this.#onError = options.onError;
     this.#onCommitAcknowledged = options.onCommitAcknowledged;
+    this.#onCommitAdmitted = options.onCommitAdmitted;
+    this.#requiresAppliedWitness =
+      options.session.commitWithContext !== undefined ||
+      options.session.lastAppliedCommit !== undefined;
+    this.#deferredSessionDispose = options.beforeSessionDispose !== undefined;
     this.#onResizeAcknowledged = options.onResizeAcknowledged;
     this.#resizePending =
       options.columns === undefined || options.rows === undefined
@@ -153,18 +183,42 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       signal: options.signal,
       scheduleMacrotask: options.scheduleMacrotask,
       callbackRegistry: options.callbackRegistry,
+      priority: options.priority,
       // Native commit acknowledgements are drained but must not themselves
       // trigger another commit: a native commit commonly emits its own event.
-      onEvents: () => undefined,
+      onEvents: (events) => this.#onAppliedEvents(events),
       // Callback handlers own invalidation. They can publish through the
       // injected source scheduler after this native drain returns.
       onInput: options.onInput,
+      onCommitAdmitted: (acknowledgement) => this.#recordCommitAdmission(acknowledgement),
+      beforeSessionDispose: options.beforeSessionDispose,
       onError: (error) => this.#recordError(error),
       onDrainError: (error) => this.#recordError(error),
     });
-    this.#unsubscribe = options.source.subscribe((commit) => {
-      this.#request({ kind: "source", commit });
-    });
+    try {
+      this.#unsubscribe = options.source.subscribe((commit) => {
+        this.#request({ kind: "source", commit });
+      });
+    } catch (error: unknown) {
+      const failures: unknown[] = [error];
+      try {
+        this.#slice.dispose();
+      } catch (cleanupError: unknown) {
+        failures.push(cleanupError);
+      }
+      for (const dispose of [
+        () => this.#reconciler.dispose(),
+        () => this.#source.dispose(),
+        () => this.#callbackRegistry?.close(),
+      ]) {
+        try {
+          dispose();
+        } catch (cleanupError: unknown) {
+          failures.push(cleanupError);
+        }
+      }
+      throw aggregateDisposeFailures(failures) ?? error;
+    }
     if (options.signal !== undefined) {
       const abort = (): void => this.dispose();
       options.signal.addEventListener("abort", abort, { once: true });
@@ -199,11 +253,17 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   async flush(): Promise<void> {
     if (this.#closed) return;
     await this.#slice.wake();
-    if (this.#closed) return;
+    if (this.#closed) {
+      await this.disposeAsync();
+      return;
+    }
     await this.#source.whenIdle();
     if (this.#closed) return;
     this.#schedule();
     await this.whenIdle();
+    // Reconciliation can admit a commit after the initial wake. Drain that
+    // edge so the applied-frame witness is published before input routes.
+    await this.#slice.wake();
   }
 
   whenIdle(): Promise<void> {
@@ -227,7 +287,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     }
     this.#removeAbortListener?.();
     this.#removeAbortListener = null;
-    if (!this.#slice.active && this.#runOperation === null) {
+    if (!this.#slice.active) {
       const failures: unknown[] = [];
       try {
         this.#slice.dispose();
@@ -235,11 +295,17 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         failures.push(error);
         this.#recordError(error);
       }
-      failures.push(...this.disposeRemaining());
-      const operation = aggregateDisposeFailures(failures);
-      this.#disposeOperation = operation === null ? Promise.resolve() : Promise.reject(operation);
-      void this.#disposeOperation.catch((error: unknown) => this.#recordError(error));
-      if (operation !== null) throw operation;
+      if (this.#runOperation === null && !this.#deferredSessionDispose) {
+        failures.push(...this.disposeRemaining());
+        const operation = aggregateDisposeFailures(failures);
+        this.#disposeOperation = operation === null ? Promise.resolve() : Promise.reject(operation);
+        void this.#disposeOperation.catch((error: unknown) => this.#recordError(error));
+        if (operation !== null) throw operation;
+      } else {
+        const operation = this.finishDispose(failures);
+        this.#disposeOperation = operation;
+        void operation.catch((error: unknown) => this.#recordError(error));
+      }
       return;
     }
     const operation = this.finishDispose();
@@ -254,8 +320,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     await operation;
   }
 
-  private async finishDispose(): Promise<void> {
-    const failures: unknown[] = [];
+  private async finishDispose(initialFailures: readonly unknown[] = []): Promise<void> {
+    const failures: unknown[] = [...initialFailures];
     const run = this.#runOperation;
     if (run !== null) {
       try {
@@ -339,8 +405,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       try {
         const bytes = await this.#reconciler.reconcile(reason);
         if (!this.#closed && bytes !== null) {
-          const acknowledgement = this.#session.commit(new Uint8Array(bytes));
-          await this.#onCommitAcknowledged?.(acknowledgement, reason);
+          const acknowledgement = this.#commit(bytes);
+          this.#recordCommitAdmission(acknowledgement, reason);
         }
       } catch (error: unknown) {
         this.#recordError(error);
@@ -363,6 +429,45 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     reportError(this.#onError, error, (reporterError: unknown) => {
       this.#lastError = reporterError;
     });
+  }
+
+  #commit(submission: NativeCommitSubmission | Uint8Array): NativeCommitAcknowledgement {
+    if (submission instanceof Uint8Array) return this.#session.commit(submission);
+    if (submission.context !== undefined && this.#session.commitWithContext !== undefined) {
+      return this.#session.commitWithContext(submission.bytes, submission.context);
+    }
+    return this.#session.commit(submission.bytes);
+  }
+
+  #recordCommitAdmission(
+    acknowledgement: NativeCommitAcknowledgement,
+    reason: NativeOrchestratorReconcileReason = this.#latestReason,
+  ): void {
+    if (!acknowledgement.accepted) throw new Error("native session rejected an admitted commit");
+    this.#onCommitAdmitted?.(acknowledgement);
+    if (!this.#requiresAppliedWitness) {
+      void this.#onCommitAcknowledged?.(acknowledgement, reason);
+      return;
+    }
+    if (this.#admittedCommits.size >= this.#maxPending) {
+      const oldest = this.#admittedCommits.keys().next().value;
+      if (oldest !== undefined) this.#admittedCommits.delete(oldest);
+    }
+    this.#admittedCommits.set(
+      acknowledgement.transaction,
+      Object.freeze({ acknowledgement, reason }),
+    );
+  }
+
+  async #onAppliedEvents(events: readonly NativeSemanticEvent[]): Promise<void> {
+    for (const event of events) {
+      const applied = event.applied ?? this.#session.lastAppliedCommit?.() ?? null;
+      if (applied === null || applied.transaction !== event.transaction) continue;
+      const admitted = this.#admittedCommits.get(applied.transaction);
+      if (admitted === undefined) continue;
+      this.#admittedCommits.delete(applied.transaction);
+      await this.#onCommitAcknowledged?.(admitted.acknowledgement, admitted.reason, applied);
+    }
   }
 
   #resolveIdleIfReady(): void {

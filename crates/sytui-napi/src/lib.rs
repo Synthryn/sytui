@@ -27,6 +27,30 @@ pub struct CommitAck {
     pub woke: bool,
 }
 
+/// Metadata binding an admitted mutation to the public scene that produced it.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeCommitContext {
+    pub session_generation: String,
+    pub scene_revision: String,
+    pub root_epoch: String,
+    pub columns: u32,
+    pub rows: u32,
+}
+
+/// Witness returned only after a native frame has been executed and accepted
+/// by the native terminal output queue.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeAppliedCommit {
+    pub transaction: String,
+    pub session_generation: String,
+    pub scene_revision: String,
+    pub root_epoch: String,
+    pub columns: u32,
+    pub rows: u32,
+}
+
 /// A semantic native event awaiting host-side callback routing.
 #[derive(Debug)]
 #[napi(object)]
@@ -34,6 +58,23 @@ pub struct NativeEvent {
     pub kind: String,
     pub transaction: String,
     pub node_count: u32,
+    pub applied: Option<NativeAppliedCommit>,
+}
+
+/// A bounded input drain with one admission watermark per semantic event.
+#[derive(Debug)]
+#[napi(object)]
+pub struct NativeInputAdmission {
+    pub sequence: String,
+    pub transaction: String,
+    pub scene_revision: String,
+    pub root_epoch: String,
+}
+
+#[napi(object)]
+pub struct NativeInputDrain {
+    pub bytes: Buffer,
+    pub admissions: Vec<NativeInputAdmission>,
 }
 
 /// A resize admitted to the native terminal/event boundary.
@@ -52,6 +93,7 @@ impl From<SemanticEvent> for NativeEvent {
             kind: String::from("commit"),
             transaction: event.transaction.to_string(),
             node_count: u32::try_from(event.node_count).unwrap_or(u32::MAX),
+            applied: None,
         }
     }
 }
@@ -104,6 +146,30 @@ impl NativeSession {
         self.commit_handle(bytes.as_ref()).map_err(Into::into)
     }
 
+    /// Accepts a mutation batch together with its public scene witness.
+    /// Execution and output admission remain deferred until `drain_events`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the batch or scene witness is malformed,
+    /// the queue is full, or the session is closed.
+    #[napi]
+    pub fn commit_with_context(
+        &self,
+        bytes: Buffer,
+        session_generation: String,
+        scene_revision: String,
+        root_epoch: String,
+        columns: u32,
+        rows: u32,
+    ) -> napi::Result<CommitAck> {
+        self.commit_with_context_handle(
+            bytes.as_ref(),
+            NativeCommitContext { session_generation, scene_revision, root_epoch, columns, rows },
+        )
+        .map_err(Into::into)
+    }
+
     /// Drains at most the requested number of semantic events.
     ///
     /// # Errors
@@ -132,6 +198,35 @@ impl NativeSession {
     #[napi]
     pub fn drain_input_events(&self, maximum: u32) -> napi::Result<Buffer> {
         self.drain_input_events_handle(maximum).map(Buffer::from).map_err(Into::into)
+    }
+
+    /// Drains input bytes together with the native admission watermark for
+    /// every event, preserving mixed input and resize order.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the drain limit is invalid or the session
+    /// is closed.
+    #[napi]
+    pub fn drain_input_events_with_provenance(
+        &self,
+        maximum: u32,
+    ) -> napi::Result<NativeInputDrain> {
+        self.drain_input_events_with_provenance_handle(maximum)
+            .map(|drain| NativeInputDrain {
+                bytes: Buffer::from(drain.bytes),
+                admissions: drain
+                    .admissions
+                    .into_iter()
+                    .map(|admission| NativeInputAdmission {
+                        sequence: admission.sequence,
+                        transaction: admission.transaction,
+                        scene_revision: admission.scene_revision,
+                        root_epoch: admission.root_epoch,
+                    })
+                    .collect(),
+            })
+            .map_err(Into::into)
     }
 
     /// Returns the number of terminal events waiting for the host.
@@ -196,6 +291,16 @@ impl NativeSession {
         self.last_frame_revision_handle()
             .map(|revision| revision.map(|value| value.to_string()))
             .map_err(Into::into)
+    }
+
+    /// Returns the most recently applied commit witness, if any.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read.
+    #[napi]
+    pub fn last_applied_commit(&self) -> napi::Result<Option<NativeAppliedCommit>> {
+        self.last_applied_commit_handle().map_err(Into::into)
     }
 
     /// Returns the number of empty-to-nonempty queue wake transitions.
@@ -567,6 +672,13 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].transaction, "1");
         assert_eq!(events[0].node_count, 1);
+        let applied = events[0].applied.as_ref().expect("applied frame witness");
+        assert_eq!(applied.transaction, "1");
+        assert_eq!(applied.session_generation, "1");
+        assert_eq!(applied.scene_revision, "0");
+        assert_eq!(applied.root_epoch, "0");
+        assert_eq!(applied.columns, 80);
+        assert_eq!(applied.rows, 24);
         assert_eq!(session.state.lock().expect("state lock").engine.node_count(), 1);
     }
 
@@ -602,6 +714,57 @@ mod tests {
         assert!(matches!(batch.events()[0], SemanticEvent::Key { .. }));
         assert!(matches!(batch.events()[1], SemanticEvent::Pointer { target: None, .. }));
         assert!(matches!(batch.events()[2], SemanticEvent::Resize { columns: 100, rows: 30, .. }));
+        assert_eq!(session.pending_input_events_handle().expect("empty input"), 0);
+    }
+
+    #[test]
+    fn mixed_input_provenance_tracks_native_event_sequences_across_bounded_drains() {
+        let session = NativeSession::with_event_limit(8);
+        session
+            .commit_with_context_handle(
+                &root_batch(1),
+                super::NativeCommitContext {
+                    session_generation: String::from("7"),
+                    scene_revision: String::from("9"),
+                    root_epoch: String::from("4"),
+                    columns: 100,
+                    rows: 30,
+                },
+            )
+            .expect("contextual root accepted");
+        session.drain_events_handle(1).expect("root applied");
+        session.feed_input_handle(b"\x1b[A").expect("key input");
+        session.resize_handle(100, 30).expect("resize input");
+        session.feed_input_handle(b"x").expect("text input");
+
+        let first =
+            session.drain_input_events_with_provenance_handle(2).expect("first bounded drain");
+        let first_batch = EventBatch::decode(&first.bytes).expect("first event batch");
+        assert_eq!(first_batch.events().len(), 2);
+        assert_eq!(first.admissions.len(), 2);
+        assert_eq!(
+            first.admissions.iter().map(|admission| admission.sequence.clone()).collect::<Vec<_>>(),
+            first_batch
+                .events()
+                .iter()
+                .map(|event| event.sequence().get().to_string())
+                .collect::<Vec<_>>()
+        );
+        assert!(first.admissions.iter().all(|admission| {
+            admission.transaction == "1"
+                && admission.scene_revision == "9"
+                && admission.root_epoch == "4"
+        }));
+
+        let second =
+            session.drain_input_events_with_provenance_handle(2).expect("second bounded drain");
+        let second_batch = EventBatch::decode(&second.bytes).expect("second event batch");
+        assert_eq!(second_batch.events().len(), 1);
+        assert_eq!(second.admissions.len(), 1);
+        assert_eq!(
+            second.admissions[0].sequence,
+            second_batch.events()[0].sequence().get().to_string()
+        );
         assert_eq!(session.pending_input_events_handle().expect("empty input"), 0);
     }
 

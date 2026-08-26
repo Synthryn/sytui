@@ -531,6 +531,7 @@ function createPublicNativeBridge<State>(
     routeGeneration: assembled.session.snapshot.routeGeneration,
     inputIngressHost: assembled.host,
     suppressNativeResize,
+    onOutput: (bytes) => assembled.host.writeNativeOutput(bytes).then(() => undefined),
   });
 }
 

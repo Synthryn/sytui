@@ -21,10 +21,49 @@ export interface NativeCommitAcknowledgement {
   readonly woke: boolean;
 }
 
+/** Public scene metadata carried with an admitted native mutation. */
+export interface NativeCommitContext {
+  readonly sessionGeneration: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+  readonly columns: number;
+  readonly rows: number;
+}
+
+/** A mutation submission with the witness used to produce its frame. */
+export interface NativeCommitSubmission {
+  readonly bytes: Uint8Array;
+  readonly context?: NativeCommitContext;
+}
+
+/** Witness emitted only after a native frame was applied and output admitted. */
+export interface NativeAppliedCommit {
+  readonly transaction: string;
+  readonly sessionGeneration: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+  readonly columns: number;
+  readonly rows: number;
+}
+
+/** Admission provenance for one native semantic input event. */
+export interface NativeInputAdmission {
+  readonly sequence: string;
+  readonly transaction: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+}
+
+export interface NativeInputDrain {
+  readonly bytes: Uint8Array;
+  readonly admissions: readonly NativeInputAdmission[];
+}
+
 export interface NativeSemanticEvent {
   readonly kind: "commit";
   readonly transaction: string;
   readonly nodeCount: number;
+  readonly applied?: NativeAppliedCommit;
 }
 
 export interface NativeResizeAcknowledgement {
@@ -48,15 +87,21 @@ export interface NativeSessionHandle {
   close(): void;
   isDisposed(): boolean;
   commit(bytes: Uint8Array): NativeCommitAcknowledgement;
+  readonly commitWithContext?: (
+    bytes: Uint8Array,
+    context: NativeCommitContext,
+  ) => NativeCommitAcknowledgement;
   drainEvents(maximum: number): readonly NativeSemanticEvent[];
   pendingEvents(): number;
   feedInput(bytes: Uint8Array): number;
   drainInputEvents(maximum: number): Uint8Array;
+  readonly drainInputEventsWithProvenance?: (maximum: number) => NativeInputDrain;
   pendingInputEvents(): number;
   resize(columns: number, rows: number): NativeResizeAcknowledgement;
   drainOutput(maximum: number): Uint8Array;
   pendingOutput(): number;
   lastFrameRevision(): string | null;
+  readonly lastAppliedCommit?: () => NativeAppliedCommit | null;
   diagnostics(): NativeSessionDiagnostics;
   setWakeHandler(handler: (() => void) | null): void;
   wakeCount(): number;
@@ -137,15 +182,21 @@ interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly dispose: (...args: readonly unknown[]) => unknown;
   readonly isDisposed: (...args: readonly unknown[]) => unknown;
   readonly commit: (...args: readonly unknown[]) => unknown;
+  readonly commit_with_context?: (...args: readonly unknown[]) => unknown;
+  readonly commitWithContext?: (...args: readonly unknown[]) => unknown;
   readonly drainEvents: (...args: readonly unknown[]) => unknown;
   readonly pendingEvents: (...args: readonly unknown[]) => unknown;
   readonly feedInput: (...args: readonly unknown[]) => unknown;
   readonly drainInputEvents: (...args: readonly unknown[]) => unknown;
+  readonly drain_input_events_with_provenance?: (...args: readonly unknown[]) => unknown;
+  readonly drainInputEventsWithProvenance?: (...args: readonly unknown[]) => unknown;
   readonly pendingInputEvents: (...args: readonly unknown[]) => unknown;
   readonly resize: (...args: readonly unknown[]) => unknown;
   readonly drainOutput: (...args: readonly unknown[]) => unknown;
   readonly pendingOutput: (...args: readonly unknown[]) => unknown;
   readonly lastFrameRevision: (...args: readonly unknown[]) => unknown;
+  readonly last_applied_commit?: (...args: readonly unknown[]) => unknown;
+  readonly lastAppliedCommit?: (...args: readonly unknown[]) => unknown;
   readonly setWakeHandler: (...args: readonly unknown[]) => unknown;
   readonly wakeCount: (...args: readonly unknown[]) => unknown;
 }
@@ -238,6 +289,83 @@ function nativeCommitAcknowledgement(
   return Object.freeze({ accepted: value.accepted, transaction, queued, woke });
 }
 
+function nativeAppliedCommit(value: unknown, artifactPath: string): NativeAppliedCommit | null {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned an invalid applied commit witness",
+      artifactPath,
+    );
+  }
+  const transaction = value.transaction;
+  const sessionGeneration = value.session_generation ?? value.sessionGeneration;
+  const sceneRevision = value.scene_revision ?? value.sceneRevision;
+  const rootEpoch = value.root_epoch ?? value.rootEpoch;
+  const columns = value.columns;
+  const rows = value.rows;
+  if (
+    typeof transaction !== "string" ||
+    typeof sessionGeneration !== "string" ||
+    typeof sceneRevision !== "string" ||
+    typeof rootEpoch !== "string" ||
+    !isSafeCount(columns) ||
+    !isSafeCount(rows) ||
+    columns === 0 ||
+    rows === 0
+  ) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned malformed applied commit witness fields",
+      artifactPath,
+    );
+  }
+  return Object.freeze({ transaction, sessionGeneration, sceneRevision, rootEpoch, columns, rows });
+}
+
+function nativeInputAdmission(value: unknown, artifactPath: string): NativeInputAdmission {
+  if (!isRecord(value)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned an invalid input admission witness",
+      artifactPath,
+    );
+  }
+  const sequence = value.sequence;
+  const transaction = value.transaction;
+  const sceneRevision = value.scene_revision ?? value.sceneRevision;
+  const rootEpoch = value.root_epoch ?? value.rootEpoch;
+  if (
+    typeof sequence !== "string" ||
+    typeof transaction !== "string" ||
+    typeof sceneRevision !== "string" ||
+    typeof rootEpoch !== "string"
+  ) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned malformed input admission witness fields",
+      artifactPath,
+    );
+  }
+  return Object.freeze({ sequence, transaction, sceneRevision, rootEpoch });
+}
+
+function nativeInputDrain(value: unknown, artifactPath: string): NativeInputDrain {
+  if (!isRecord(value) || !Array.isArray(value.admissions)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned an invalid input drain result",
+      artifactPath,
+    );
+  }
+  return Object.freeze({
+    bytes: nativeBytes(value.bytes, "input event drain", artifactPath),
+    admissions: Object.freeze(
+      value.admissions.map((admission: unknown) => nativeInputAdmission(admission, artifactPath)),
+    ),
+  });
+}
+
 function nativeSemanticEvents(
   value: unknown,
   artifactPath: string,
@@ -266,7 +394,13 @@ function nativeSemanticEvents(
           artifactPath,
         );
       }
-      return Object.freeze({ kind: "commit" as const, transaction: event.transaction, nodeCount });
+      const applied = nativeAppliedCommit(event.applied, artifactPath);
+      return Object.freeze({
+        kind: "commit" as const,
+        transaction: event.transaction,
+        nodeCount,
+        ...(applied === null ? {} : { applied }),
+      });
     }),
   );
 }
@@ -311,6 +445,58 @@ function nativeRevision(value: unknown, artifactPath: string): string | null {
   return value;
 }
 
+type NativeOptionalSessionMethods = Pick<
+  NativeSessionHandle,
+  "commitWithContext" | "drainInputEventsWithProvenance" | "lastAppliedCommit"
+>;
+
+function nativeOptionalSessionMethods(
+  value: NativeSessionValue,
+  artifactPath: string,
+): NativeOptionalSessionMethods {
+  const commitWithContext = value.commit_with_context ?? value.commitWithContext;
+  const drainInputEventsWithProvenance =
+    value.drain_input_events_with_provenance ?? value.drainInputEventsWithProvenance;
+  const lastAppliedCommit = value.last_applied_commit ?? value.lastAppliedCommit;
+  return {
+    ...(isFunction(commitWithContext)
+      ? {
+          commitWithContext(bytes: Uint8Array, context: NativeCommitContext) {
+            return nativeCommitAcknowledgement(
+              commitWithContext.call(
+                value,
+                bytes,
+                context.sessionGeneration,
+                context.sceneRevision,
+                context.rootEpoch,
+                context.columns,
+                context.rows,
+              ),
+              artifactPath,
+            );
+          },
+        }
+      : {}),
+    ...(isFunction(drainInputEventsWithProvenance)
+      ? {
+          drainInputEventsWithProvenance(maximum: number): NativeInputDrain {
+            return nativeInputDrain(
+              drainInputEventsWithProvenance.call(value, maximum),
+              artifactPath,
+            );
+          },
+        }
+      : {}),
+    ...(isFunction(lastAppliedCommit)
+      ? {
+          lastAppliedCommit(): NativeAppliedCommit | null {
+            return nativeAppliedCommit(lastAppliedCommit.call(value), artifactPath);
+          },
+        }
+      : {}),
+  };
+}
+
 function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessionHandle {
   assertNativeSessionValue(value, artifactPath);
   const dispose = value.dispose;
@@ -333,6 +519,7 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
     if (!disposed) wakeHandler?.();
   };
   return Object.freeze({
+    ...nativeOptionalSessionMethods(value, artifactPath),
     dispose() {
       dispose.call(value);
       disposed = true;
@@ -439,6 +626,22 @@ function asNativeBinding(value: unknown, artifactPath: string): NativeBinding {
 
       constructor() {
         this.#handle = nativeSessionHandle(new nativeSessionConstructor(), artifactPath);
+        if (this.#handle.commitWithContext !== undefined) {
+          Object.defineProperty(this, "commitWithContext", {
+            value: (bytes: Uint8Array, context: NativeCommitContext) =>
+              this.#handle.commitWithContext?.(bytes, context),
+          });
+        }
+        if (this.#handle.drainInputEventsWithProvenance !== undefined) {
+          Object.defineProperty(this, "drainInputEventsWithProvenance", {
+            value: (maximum: number) => this.#handle.drainInputEventsWithProvenance?.(maximum),
+          });
+        }
+        if (this.#handle.lastAppliedCommit !== undefined) {
+          Object.defineProperty(this, "lastAppliedCommit", {
+            value: () => this.#handle.lastAppliedCommit?.() ?? null,
+          });
+        }
       }
 
       dispose(): void {

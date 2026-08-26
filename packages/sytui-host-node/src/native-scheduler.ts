@@ -1,5 +1,7 @@
 import type {
   NativeCommitAcknowledgement,
+  NativeCommitSubmission,
+  NativeInputAdmission,
   NativeSemanticEvent,
   NativeSessionHandle,
 } from "./native.ts";
@@ -13,7 +15,10 @@ export type NativeSliceEventHandler = (
   events: readonly NativeSemanticEvent[],
 ) => void | Promise<void>;
 
-export type NativeSliceInputHandler = (batch: SemanticEventBatch) => void | Promise<void>;
+export type NativeSliceInputHandler = (
+  batch: SemanticEventBatch,
+  admissions?: readonly NativeInputAdmission[],
+) => void | Promise<void>;
 
 export interface NativeSliceSchedulerOptions {
   readonly session: NativeSessionHandle;
@@ -26,15 +31,23 @@ export interface NativeSliceSchedulerOptions {
   readonly onEvents?: NativeSliceEventHandler;
   /** Delivers one decoded terminal-input batch per bounded JavaScript turn. */
   readonly onInput?: NativeSliceInputHandler;
+  /** Records queue admission; frame acknowledgement is delivered by the orchestrator. */
+  readonly onCommitAdmitted?: (acknowledgement: NativeCommitAcknowledgement) => void;
   /** Routes token-bearing input to callbacks owned by the host registry. */
   readonly callbackRegistry?: NativeCallbackRegistry;
   /** Initial source preference when both native queues have work. */
   readonly priority?: NativeSlicePriority;
   readonly onError?: (error: unknown, event: NativeSemanticEvent) => void | Promise<void>;
   readonly onDrainError?: (error: unknown) => void | Promise<void>;
+  /** Flushes output produced by the final active drain before session disposal. */
+  readonly beforeSessionDispose?: () => void | Promise<void>;
   readonly reconcile?: (
     events: readonly NativeSemanticEvent[],
-  ) => Uint8Array | null | Promise<Uint8Array | null>;
+  ) =>
+    | NativeCommitSubmission
+    | Uint8Array
+    | null
+    | Promise<NativeCommitSubmission | Uint8Array | null>;
 }
 
 export interface NativeSliceDrainReport {
@@ -99,12 +112,18 @@ export class NativeSliceScheduler {
   readonly #onEvent: NativeSliceSchedulerOptions["onEvent"];
   readonly #onEvents: NativeSliceSchedulerOptions["onEvents"];
   readonly #onInput: NativeSliceSchedulerOptions["onInput"];
+  readonly #onCommitAdmitted: NativeSliceSchedulerOptions["onCommitAdmitted"];
   readonly #callbackRegistry: NativeSliceSchedulerOptions["callbackRegistry"];
   readonly #onError: NativeSliceSchedulerOptions["onError"];
   readonly #onDrainError: NativeSliceSchedulerOptions["onDrainError"];
+  readonly #beforeSessionDispose: NativeSliceSchedulerOptions["beforeSessionDispose"];
   readonly #reconcile: (
     events: readonly NativeSemanticEvent[],
-  ) => Uint8Array | null | Promise<Uint8Array | null>;
+  ) =>
+    | NativeCommitSubmission
+    | Uint8Array
+    | null
+    | Promise<NativeCommitSubmission | Uint8Array | null>;
   #closed = false;
   #wakePending = false;
   #active: Promise<NativeSliceDrainReport> | null = null;
@@ -123,6 +142,7 @@ export class NativeSliceScheduler {
     this.#onEvent = options.onEvent;
     this.#onEvents = options.onEvents;
     this.#onInput = options.onInput;
+    this.#onCommitAdmitted = options.onCommitAdmitted;
     this.#callbackRegistry = options.callbackRegistry;
     const initialPriority = options.priority ?? "fair";
     if (!isPriority(initialPriority)) {
@@ -131,6 +151,7 @@ export class NativeSliceScheduler {
     this.#nextPriority = initialPriority === "commit" ? "commit" : "input";
     this.#onError = options.onError;
     this.#onDrainError = options.onDrainError;
+    this.#beforeSessionDispose = options.beforeSessionDispose;
     this.#reconcile = options.reconcile ?? (() => null);
     this.#session.setWakeHandler(() => {
       if (this.#closed) return;
@@ -199,8 +220,13 @@ export class NativeSliceScheduler {
   dispose(): void {
     if (this.#disposeOperation !== null) {
       if (this.#active !== null || (this.#wakeHandlerCleared && this.#sessionDisposed)) return;
-      const failures = [...this.clearWakeHandler(), ...this.disposeSession()];
-      const error = aggregateDisposeFailures(failures);
+      const failures = [
+        ...this.clearWakeHandler(),
+        ...this.disposeSession(),
+        ...this.#lateFailures,
+      ];
+      const error = aggregateDisposeFailures(uniqueFailures(failures));
+      this.#lateFailures.length = 0;
       this.#disposeOperation = error === null ? Promise.resolve() : Promise.reject(error);
       void this.#disposeOperation.catch((cause: unknown) => {
         this.#lastError = cause;
@@ -213,8 +239,16 @@ export class NativeSliceScheduler {
     const failures = this.clearWakeHandler();
     const active = this.#active;
     if (active === null) {
-      failures.push(...this.disposeSession());
-      const error = aggregateDisposeFailures(failures);
+      if (this.#beforeSessionDispose !== undefined) {
+        this.#disposeOperation = this.finishImmediateDispose(failures);
+        void this.#disposeOperation.catch((cause: unknown) => {
+          this.#lastError = cause;
+        });
+        return;
+      }
+      failures.push(...this.disposeSession(), ...this.#lateFailures);
+      const error = aggregateDisposeFailures(uniqueFailures(failures));
+      this.#lateFailures.length = 0;
       this.#disposeOperation = error === null ? Promise.resolve() : Promise.reject(error);
       void this.#disposeOperation.catch((cause: unknown) => {
         this.#lastError = cause;
@@ -275,9 +309,28 @@ export class NativeSliceScheduler {
       allFailures.push(error);
       this.recordLateFailure(error);
     }
-    allFailures.push(...this.#lateFailures);
+    try {
+      await this.#beforeSessionDispose?.();
+    } catch (error: unknown) {
+      allFailures.push(error);
+      this.recordLateFailure(error);
+    }
     allFailures.push(...this.disposeSession());
-    const error = aggregateDisposeFailures(allFailures);
+    allFailures.push(...this.#lateFailures);
+    const error = aggregateDisposeFailures(uniqueFailures(allFailures));
+    if (error !== null) throw error;
+  }
+
+  private async finishImmediateDispose(failures: readonly unknown[]): Promise<void> {
+    const allFailures = [...failures];
+    try {
+      await this.#beforeSessionDispose?.();
+    } catch (error: unknown) {
+      allFailures.push(error);
+      this.recordLateFailure(error);
+    }
+    allFailures.push(...this.disposeSession(), ...this.#lateFailures);
+    const error = aggregateDisposeFailures(uniqueFailures(allFailures));
     if (error !== null) throw error;
   }
 
@@ -429,7 +482,8 @@ export class NativeSliceScheduler {
         try {
           const nextBatch = await this.#reconcile(reconciliation);
           if (!this.#closed && !(this.#signal?.aborted ?? false) && nextBatch !== null) {
-            acknowledgement = this.#session.commit(nextBatch);
+            acknowledgement = this.#commit(nextBatch);
+            this.#onCommitAdmitted?.(acknowledgement);
           }
         } catch (error: unknown) {
           failures += 1;
@@ -453,7 +507,13 @@ export class NativeSliceScheduler {
     readonly failures: number;
     readonly acknowledgement: NativeCommitAcknowledgement | null;
   }> {
-    const bytes = this.#session.drainInputEvents(this.#maxDrain);
+    const drained =
+      this.#session.drainInputEventsWithProvenance?.(this.#maxDrain) ??
+      Object.freeze({
+        bytes: this.#session.drainInputEvents(this.#maxDrain),
+        admissions: undefined,
+      });
+    const bytes = drained.bytes;
     if (bytes.byteLength === 0) return emptyDrainResult();
     const decoded = decodeInput(bytes);
     if (!decoded.ok) {
@@ -466,7 +526,7 @@ export class NativeSliceScheduler {
     this.#callbackRegistry?.enqueue(batch);
     if (this.#onInput !== undefined) {
       try {
-        await this.#onInput(batch);
+        await this.#onInput(batch, drained.admissions);
       } catch (error: unknown) {
         failures += 1;
         await this.#reportInputError(error);
@@ -547,6 +607,14 @@ export class NativeSliceScheduler {
   private recordLateFailure(error: unknown): void {
     if (this.#lateFailures.length < 32) this.#lateFailures.push(error);
   }
+
+  #commit(submission: NativeCommitSubmission | Uint8Array): NativeCommitAcknowledgement {
+    if (submission instanceof Uint8Array) return this.#session.commit(submission);
+    if (submission.context !== undefined && this.#session.commitWithContext !== undefined) {
+      return this.#session.commitWithContext(submission.bytes, submission.context);
+    }
+    return this.#session.commit(submission.bytes);
+  }
 }
 
 function aggregateDisposeFailures(failures: readonly unknown[]): Error | null {
@@ -558,6 +626,12 @@ function aggregateDisposeFailures(failures: readonly unknown[]): Error | null {
       : new Error("native slice scheduler disposal failed", { cause: failure });
   }
   return new AggregateError(failures, "native slice scheduler disposal failed");
+}
+
+function uniqueFailures(failures: readonly unknown[]): unknown[] {
+  const unique: unknown[] = [];
+  for (const failure of failures) if (!unique.includes(failure)) unique.push(failure);
+  return unique;
 }
 
 function isPriority(value: unknown): value is NativeSlicePriority {

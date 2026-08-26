@@ -51,6 +51,7 @@ export interface NativeCommitEvidence {
 
 /** Native commit watermark captured when terminal bytes are admitted. */
 export interface NativeInputAdmission {
+  readonly sequence?: string;
   readonly transaction: string;
   readonly sceneRevision: string;
   readonly rootEpoch: string;

@@ -20,7 +20,10 @@ use sytui_protocol::{
 use sytui_terminal::{InputParser, MAX_INPUT_BUFFER_BYTES, TerminalEventAssembler, TerminalSize};
 
 use crate::terminal::{DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES, DEFAULT_ROWS, NativeTerminal};
-use crate::{BindingError, BindingResult, CommitAck, NativeEvent, NativeResizeAck};
+use crate::{
+    BindingError, BindingResult, CommitAck, NativeAppliedCommit, NativeCommitContext, NativeEvent,
+    NativeInputAdmission, NativeResizeAck,
+};
 
 const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
 
@@ -55,11 +58,95 @@ pub(super) struct SemanticEvent {
     pub(super) node_count: usize,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(super) struct CommitContext {
+    pub(super) session_generation: u64,
+    pub(super) scene_revision: u64,
+    pub(super) root_epoch: u64,
+    pub(super) columns: u16,
+    pub(super) rows: u16,
+}
+
+impl Default for CommitContext {
+    fn default() -> Self {
+        Self {
+            session_generation: 1,
+            scene_revision: 0,
+            root_epoch: 0,
+            columns: DEFAULT_COLUMNS,
+            rows: DEFAULT_ROWS,
+        }
+    }
+}
+
+impl CommitContext {
+    fn from_napi(context: NativeCommitContext) -> BindingResult<Self> {
+        let parse = |value: String, label: &str| {
+            value.parse::<u64>().map_err(|_| {
+                BindingError::invalid_input(format!("{label} must be an unsigned 64-bit integer"))
+            })
+        };
+        let columns = u16::try_from(context.columns)
+            .map_err(|_| BindingError::invalid_input("commit context columns are out of range"))?;
+        let rows = u16::try_from(context.rows)
+            .map_err(|_| BindingError::invalid_input("commit context rows are out of range"))?;
+        if columns == 0 || rows == 0 {
+            return Err(BindingError::invalid_input("commit context dimensions must be non-zero"));
+        }
+        Ok(Self {
+            session_generation: parse(
+                context.session_generation,
+                "commit context session generation",
+            )?,
+            scene_revision: parse(context.scene_revision, "commit context scene revision")?,
+            root_epoch: parse(context.root_epoch, "commit context root epoch")?,
+            columns,
+            rows,
+        })
+    }
+
+    fn applied(self, transaction: u64) -> NativeAppliedCommit {
+        NativeAppliedCommit {
+            transaction: transaction.to_string(),
+            session_generation: self.session_generation.to_string(),
+            scene_revision: self.scene_revision.to_string(),
+            root_epoch: self.root_epoch.to_string(),
+            columns: u32::from(self.columns),
+            rows: u32::from(self.rows),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct PendingCommit {
+    batch: MutationBatch,
+    context: CommitContext,
+}
+
+#[derive(Debug, Clone)]
+struct PendingInput {
+    event: ProtocolSemanticEvent,
+    transaction: u64,
+    context: CommitContext,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct AppliedCommit {
+    transaction: u64,
+    context: CommitContext,
+}
+
+#[derive(Debug)]
+pub(super) struct InputDrain {
+    pub(super) bytes: Vec<u8>,
+    pub(super) admissions: Vec<NativeInputAdmission>,
+}
+
 pub(super) struct SessionState {
     disposed: bool,
     pub(super) engine: Engine,
-    pending: VecDeque<MutationBatch>,
-    pending_input: VecDeque<ProtocolSemanticEvent>,
+    pending: VecDeque<PendingCommit>,
+    pending_input: VecDeque<PendingInput>,
     event_limit: usize,
     terminal: Option<NativeTerminal>,
     assembler: Option<TerminalEventAssembler>,
@@ -67,6 +154,7 @@ pub(super) struct SessionState {
     frame_columns: u16,
     frame_rows: u16,
     last_frame_revision: Option<u64>,
+    last_applied_commit: Option<AppliedCommit>,
 }
 
 impl Default for SessionState {
@@ -93,6 +181,7 @@ impl SessionState {
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
             last_frame_revision: None,
+            last_applied_commit: None,
         }
     }
 }
@@ -113,6 +202,7 @@ impl SessionState {
         self.assembler = None;
         self.terminal = None;
         self.last_frame_revision = None;
+        self.last_applied_commit = None;
         self.engine = Engine::new();
         Ok(())
     }
@@ -276,9 +366,27 @@ impl NativeSession {
     }
 
     pub(super) fn commit_handle(&self, bytes: &[u8]) -> BindingResult<CommitAck> {
+        self.commit_with_context_handle(
+            bytes,
+            NativeCommitContext {
+                session_generation: String::from("1"),
+                scene_revision: String::from("0"),
+                root_epoch: String::from("0"),
+                columns: u32::from(DEFAULT_COLUMNS),
+                rows: u32::from(DEFAULT_ROWS),
+            },
+        )
+    }
+
+    pub(super) fn commit_with_context_handle(
+        &self,
+        bytes: &[u8],
+        context: NativeCommitContext,
+    ) -> BindingResult<CommitAck> {
         let batch = MutationBatch::decode(bytes).map_err(|error| {
             BindingError::invalid_input(format!("invalid mutation batch: {error}"))
         })?;
+        let context = CommitContext::from_napi(context)?;
         let transaction = batch
             .operations()
             .iter()
@@ -304,7 +412,7 @@ impl NativeSession {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
             let was_empty = !state.has_pending_work();
-            state.pending.push_back(batch);
+            state.pending.push_back(PendingCommit { batch, context });
             (state.pending.len(), was_empty)
         };
         if should_wake {
@@ -341,7 +449,8 @@ impl NativeSession {
         let mut events = Vec::with_capacity(count);
         let mut frames = Vec::with_capacity(count);
         let mut output_bytes = 0usize;
-        for batch in &selected {
+        for pending in &selected {
+            let batch = &pending.batch;
             let transaction = batch
                 .operations()
                 .iter()
@@ -371,7 +480,9 @@ impl NativeSession {
             };
             output_bytes = output_bytes.saturating_add(frame.ansi().bytes().len());
             let node_count = candidate.node_count();
-            events.push(NativeEvent::from(SemanticEvent { transaction, node_count }));
+            let mut event = NativeEvent::from(SemanticEvent { transaction, node_count });
+            event.applied = Some(pending.context.applied(transaction));
+            events.push(event);
             frames.push(frame);
         }
 
@@ -387,6 +498,18 @@ impl NativeSession {
         state.engine = candidate;
         state.pending.drain(..count);
         state.last_frame_revision = frames.last().map(sytui_engine::CommittedFrame::revision);
+        if let Some(last) = selected.last() {
+            let transaction = last
+                .batch
+                .operations()
+                .iter()
+                .find_map(|operation| match operation {
+                    Mutation::Commit { transaction } => Some(transaction.get()),
+                    _ => None,
+                })
+                .ok_or_else(|| BindingError::internal("admitted mutation batch has no commit"))?;
+            state.last_applied_commit = Some(AppliedCommit { transaction, context: last.context });
+        }
         Ok(events)
     }
 
@@ -429,7 +552,14 @@ impl NativeSession {
             let was_empty = !state.has_pending_work();
             state.input_parser = parser;
             state.assembler = Some(assembler);
-            state.pending_input.extend(events);
+            let applied = state
+                .last_applied_commit
+                .unwrap_or(AppliedCommit { transaction: 0, context: CommitContext::default() });
+            state.pending_input.extend(events.into_iter().map(|event| PendingInput {
+                event,
+                transaction: applied.transaction,
+                context: applied.context,
+            }));
             (event_count, was_empty)
         };
         if should_wake {
@@ -477,7 +607,14 @@ impl NativeSession {
             state.frame_columns = columns;
             state.frame_rows = rows;
             state.assembler = Some(assembler);
-            state.pending_input.push_back(event);
+            let applied = state
+                .last_applied_commit
+                .unwrap_or(AppliedCommit { transaction: 0, context: CommitContext::default() });
+            state.pending_input.push_back(PendingInput {
+                event,
+                transaction: applied.transaction,
+                context: applied.context,
+            });
             (was_empty, sequence)
         };
         if should_wake.0 {
@@ -493,6 +630,13 @@ impl NativeSession {
     }
 
     pub(super) fn drain_input_events_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
+        Ok(self.drain_input_events_with_provenance_handle(maximum)?.bytes)
+    }
+
+    pub(super) fn drain_input_events_with_provenance_handle(
+        &self,
+        maximum: u32,
+    ) -> BindingResult<InputDrain> {
         let maximum = usize::try_from(maximum)
             .map_err(|_| BindingError::invalid_input("input drain count is out of range"))?;
         let mut state = self
@@ -504,14 +648,27 @@ impl NativeSession {
         }
         let count = maximum.min(state.pending_input.len());
         let selected = state.pending_input.iter().take(count).cloned().collect::<Vec<_>>();
-        let batch = EventBatch::new(CURRENT_PROTOCOL_REVISION, selected).map_err(|error| {
+        let batch = EventBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            selected.iter().map(|pending| pending.event.clone()).collect(),
+        )
+        .map_err(|error| {
             BindingError::internal(format!("native input event batch failed validation: {error}"))
         })?;
         let encoded = batch.encode().map_err(|error| {
             BindingError::internal(format!("native input event batch failed encoding: {error}"))
         })?;
+        let admissions = selected
+            .iter()
+            .map(|pending| NativeInputAdmission {
+                sequence: pending.event.sequence().get().to_string(),
+                transaction: pending.transaction.to_string(),
+                scene_revision: pending.context.scene_revision.to_string(),
+                root_epoch: pending.context.root_epoch.to_string(),
+            })
+            .collect();
         state.pending_input.drain(..count);
-        Ok(encoded)
+        Ok(InputDrain { bytes: encoded, admissions })
     }
 
     pub(super) fn pending_input_events_handle(&self) -> BindingResult<usize> {
@@ -558,6 +715,17 @@ impl NativeSession {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         Ok(state.last_frame_revision)
+    }
+
+    pub(super) fn last_applied_commit_handle(&self) -> BindingResult<Option<NativeAppliedCommit>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.last_applied_commit.map(|applied| applied.context.applied(applied.transaction)))
     }
 
     pub(super) fn wake_count_handle(&self) -> u64 {
