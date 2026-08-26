@@ -9,7 +9,6 @@ import {
   createNativeInteractionRouteBridge,
   type NativeCommitEvidence,
   type NativeInteractionEvidence,
-  type NodeTerminalNativeInputResult,
   type SemanticEvent,
 } from "@sytui/host-node";
 import {
@@ -670,7 +669,7 @@ describe("native public facade bridge", () => {
       Uint8Array.of(0x1b, 0x5b, 0x41),
     );
     expect(result).toBeInstanceOf(Promise);
-    const pendingResult = result as Promise<NodeTerminalNativeInputResult>;
+    const pendingResult = Promise.resolve(result);
     const routeState = {
       routeBridge,
       get pending() {
