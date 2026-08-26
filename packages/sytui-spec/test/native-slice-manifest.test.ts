@@ -107,6 +107,8 @@ describe("native slice manifest", () => {
 
   it("matches the Rust-compatible TypeScript codec exports", () => {
     const manifest = readManifest();
+    const limits = manifest.limits;
+    if (!isJsonObject(limits)) throw new Error("native slice manifest limits must be an object");
     expect(manifest.protocolRevision).toEqual(SLICE_PROTOCOL_REVISION);
     expect(manifest.protocolRevision).toEqual(CURRENT_PROTOCOL_REVISION);
     expect(manifest.mutationMagic).toBe(
@@ -146,7 +148,7 @@ describe("native slice manifest", () => {
       diagnostic: EVENT_TAG_DIAGNOSTIC,
       lifecycle: EVENT_TAG_LIFECYCLE,
     });
-    expect(manifest.limits).toMatchObject({
+    expect(limits).toMatchObject({
       maxBatchBytes: SLICE_MAX_BATCH_BYTES,
       maxRecords: SLICE_MAX_RECORDS,
       maxTextBytes: SLICE_MAX_TEXT_BYTES,
@@ -154,7 +156,7 @@ describe("native slice manifest", () => {
       maxDiagnosticBytes: MAX_EVENT_DIAGNOSTIC_BYTES,
       maxPendingCommits: 256,
     });
-    expect(MAX_EVENT_RECORDS).toBe(manifest.limits.maxRecords);
-    expect(MAX_EVENT_TEXT_BYTES).toBe(manifest.limits.maxTextBytes);
+    expect(MAX_EVENT_RECORDS).toBe(limits.maxRecords);
+    expect(MAX_EVENT_TEXT_BYTES).toBe(limits.maxTextBytes);
   });
 });
