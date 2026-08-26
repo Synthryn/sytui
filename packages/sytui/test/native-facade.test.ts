@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { NativeSessionHandle } from "@sytui/host-node";
+import { CapabilityLedger, type NativeSessionHandle } from "@sytui/host-node";
 import {
   attachNativeFacade,
   createNativeFacadeBridge,
@@ -18,6 +18,7 @@ import type {
   SytuiStepReceipt,
 } from "../src/facade-types.ts";
 import type { AppSource, SytuiCellFrame, UIElement } from "../src/public-types.ts";
+import { createCapabilityInspection } from "../src/capabilities.ts";
 
 const element: UIElement = Object.freeze({
   kind: "view",
@@ -271,6 +272,9 @@ describe("native public facade bridge", () => {
       dispatchAsync: () => Promise.resolve({ ok: true, value: interactionReceipt }),
       dispatchBatchAsync: () => Promise.resolve([]),
     };
+    const capabilities = createCapabilityInspection(
+      new CapabilityLedger({ route: "direct", routeGeneration: "1", epoch: "1" }),
+    );
     const snapshot = (): SytuiAppSnapshot => ({
       frameId: null,
       framesWritten: 0,
@@ -282,6 +286,7 @@ describe("native public facade bridge", () => {
         return snapshot();
       },
       interaction,
+      capabilities,
       keymap: null,
       styleEnvironment: Object.freeze({}),
       get lastError(): unknown {
