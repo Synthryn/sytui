@@ -142,6 +142,38 @@ function fakeSession(): {
 }
 
 describe("native orchestrator", () => {
+  it("rolls back native ownership when source subscription fails", async () => {
+    const sourceDispose = vi.fn<() => void>();
+    const source: NativeOrchestratorSource = {
+      subscribe: () => {
+        throw new Error("source subscription failed");
+      },
+      whenIdle: () => Promise.resolve(),
+      dispose: sourceDispose,
+    };
+    const fixture = fakeSession();
+    const reconcilerDispose = vi.fn<() => void>();
+    const reconciler = { dispose: reconcilerDispose, reconcile: () => null };
+    let flushCalls = 0;
+
+    expect(() =>
+      createNativeOrchestrator({
+        source,
+        session: fixture.session,
+        reconciler,
+        beforeSessionDispose: () => {
+          flushCalls += 1;
+        },
+      }),
+    ).toThrow("source subscription failed");
+
+    await Promise.resolve();
+    expect(fixture.session.isDisposed()).toBe(true);
+    expect(sourceDispose).toHaveBeenCalledTimes(1);
+    expect(reconcilerDispose).toHaveBeenCalledTimes(1);
+    expect(flushCalls).toBe(0);
+  });
+
   it("coalesces initial and source work into one commit per reconciliation", async () => {
     const source = new FakeSource();
     const fixture = fakeSession();

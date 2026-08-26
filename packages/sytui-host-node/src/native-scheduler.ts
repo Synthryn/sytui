@@ -218,22 +218,7 @@ export class NativeSliceScheduler {
 
   /** Dispose the native session and cancel future wake work. */
   dispose(): void {
-    if (this.#disposeOperation !== null) {
-      if (this.#active !== null || (this.#wakeHandlerCleared && this.#sessionDisposed)) return;
-      const failures = [
-        ...this.clearWakeHandler(),
-        ...this.disposeSession(),
-        ...this.#lateFailures,
-      ];
-      const error = aggregateDisposeFailures(uniqueFailures(failures));
-      this.#lateFailures.length = 0;
-      this.#disposeOperation = error === null ? Promise.resolve() : Promise.reject(error);
-      void this.#disposeOperation.catch((cause: unknown) => {
-        this.#lastError = cause;
-      });
-      if (error !== null) throw error;
-      return;
-    }
+    if (this.#disposeOperation !== null) return;
     this.#closed = true;
     this.#wakePending = false;
     const failures = this.clearWakeHandler();
@@ -262,12 +247,37 @@ export class NativeSliceScheduler {
     });
   }
 
+  /**
+   * Rolls back ownership acquired during orchestrator construction.
+   *
+   * Construction has not started a native drain, so flushing output would
+   * create an unawaitable asynchronous cleanup after the constructor throws.
+   */
+  disposeForRollback(): void {
+    if (this.#disposeOperation !== null) return;
+    this.#closed = true;
+    this.#wakePending = false;
+    const failures = this.clearWakeHandler();
+    failures.push(...this.disposeSession(), ...this.#lateFailures);
+    const error = aggregateDisposeFailures(uniqueFailures(failures));
+    this.#lateFailures.length = 0;
+    this.#disposeOperation = error === null ? Promise.resolve() : Promise.reject(error);
+    void this.#disposeOperation.catch((cause: unknown) => {
+      this.#lastError = cause;
+    });
+    if (error !== null) throw error;
+  }
+
   /** Await active semantic routing before releasing the native session. */
-  async disposeAsync(): Promise<void> {
-    if (this.#disposeOperation === null) this.dispose();
-    const operation = this.#disposeOperation;
-    if (operation === null) return;
-    await operation;
+  disposeAsync(): Promise<void> {
+    if (this.#disposeOperation === null) {
+      try {
+        this.dispose();
+      } catch (error: unknown) {
+        return Promise.reject(error);
+      }
+    }
+    return this.#disposeOperation ?? Promise.resolve();
   }
 
   private clearWakeHandler(): unknown[] {
@@ -275,10 +285,11 @@ export class NativeSliceScheduler {
     if (!this.#wakeHandlerCleared) {
       try {
         this.#session.setWakeHandler(null);
-        this.#wakeHandlerCleared = true;
       } catch (error: unknown) {
         failures.push(error);
         this.recordLateFailure(error);
+      } finally {
+        this.#wakeHandlerCleared = true;
       }
     }
     return failures;
@@ -289,10 +300,11 @@ export class NativeSliceScheduler {
     if (!this.#sessionDisposed) {
       try {
         this.#session.dispose();
-        this.#sessionDisposed = true;
       } catch (error: unknown) {
         failures.push(error);
         this.recordLateFailure(error);
+      } finally {
+        this.#sessionDisposed = true;
       }
     }
     return failures;

@@ -202,7 +202,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     } catch (error: unknown) {
       const failures: unknown[] = [error];
       try {
-        this.#slice.dispose();
+        this.#slice.disposeForRollback();
       } catch (cleanupError: unknown) {
         failures.push(cleanupError);
       }
@@ -313,11 +313,15 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     void operation.catch((error: unknown) => this.#recordError(error));
   }
 
-  async disposeAsync(): Promise<void> {
-    if (this.#disposeOperation === null) this.dispose();
-    const operation = this.#disposeOperation;
-    if (operation === null) return;
-    await operation;
+  disposeAsync(): Promise<void> {
+    if (this.#disposeOperation === null) {
+      try {
+        this.dispose();
+      } catch (error: unknown) {
+        return Promise.reject(error);
+      }
+    }
+    return this.#disposeOperation ?? Promise.resolve();
   }
 
   private async finishDispose(initialFailures: readonly unknown[] = []): Promise<void> {
