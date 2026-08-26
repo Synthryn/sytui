@@ -2,8 +2,9 @@
 fn manifest_has_no_host_or_framework_dependencies() {
     let manifest = include_str!("../Cargo.toml");
 
-    assert!(manifest.contains("unicode-segmentation"));
-    assert!(manifest.contains("unicode-width"));
+    assert!(manifest.contains("unicode-segmentation = { version = \"1.13.3\""));
+    assert!(manifest.contains("unicode-width = { version = \"0.2.2\""));
+    assert!(!manifest.contains("unicode-linebreak"));
     assert!(!manifest.contains("taffy"));
     assert!(!manifest.contains("crossterm"));
     assert!(!manifest.contains("crossbeam"));

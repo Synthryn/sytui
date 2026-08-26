@@ -1,0 +1,410 @@
+//! SyTUI's bounded Unicode infrastructure seam.
+//!
+//! The engine depends on Unicode tables only through this module.  Keeping the
+//! profile and input policy here lets later wrapping and cell-frame work share
+//! one versioned interpretation without exposing third-party crate types.
+
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+/// The Unicode version used by the SyTUI text profile.
+pub const SYTUI_UNICODE_VERSION: &str = "17.0.0";
+/// The extended grapheme-break revision used by the SyTUI text profile.
+pub const SYTUI_GRAPHEME_REVISION: &str = "47";
+/// The line-break revision reserved by the SyTUI text profile.
+pub const SYTUI_LINE_BREAK_REVISION: &str = "55";
+/// The East Asian Width revision used by the SyTUI text profile.
+pub const SYTUI_EAST_ASIAN_WIDTH_REVISION: &str = "44";
+/// The exact private dependency version used for grapheme segmentation.
+pub const UNICODE_SEGMENTATION_CRATE_VERSION: &str = "1.13.3";
+/// The exact private dependency version used for cell widths.
+pub const UNICODE_WIDTH_CRATE_VERSION: &str = "0.2.2";
+/// The profile's horizontal tab stop size.
+pub const SYTUI_TAB_SIZE: usize = 4;
+
+/// The line-break candidate evaluated for the Unicode infrastructure seam.
+///
+/// `unicode-linebreak` 0.1.5 ships Unicode 15.0.0 tables, so it is rejected
+/// rather than mixed with the Unicode 17.0.0 grapheme and width tables.
+pub const REJECTED_LINE_BREAK_CRATE: &str = "unicode-linebreak 0.1.5";
+/// Unicode version shipped by [`REJECTED_LINE_BREAK_CRATE`].
+pub const REJECTED_LINE_BREAK_UNICODE_VERSION: &str = "15.0.0";
+
+/// A versioned SyTUI Unicode profile.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct UnicodeProfile {
+    /// Stable profile identity used by cross-runtime contracts.
+    pub id: &'static str,
+    /// Unicode release represented by the profile's tables.
+    pub unicode_version: &'static str,
+    /// Unicode grapheme-break data revision.
+    pub grapheme_revision: &'static str,
+    /// Unicode line-break data revision reserved by the profile.
+    pub line_break_revision: &'static str,
+    /// Unicode East Asian Width data revision.
+    pub east_asian_width_revision: &'static str,
+    /// Width assigned to East Asian Ambiguous characters.
+    pub ambiguous_width: u8,
+    /// Horizontal tab stop size in terminal cells.
+    pub tab_size: usize,
+    /// Hash of the canonical profile metadata and Unicode source hashes.
+    pub hash: &'static str,
+}
+
+/// The default profile, which treats East Asian Ambiguous characters as one
+/// terminal cell.
+pub const DEFAULT_UNICODE_PROFILE: UnicodeProfile = UnicodeProfile {
+    id: "sytui-unicode-17-narrow-v1",
+    unicode_version: SYTUI_UNICODE_VERSION,
+    grapheme_revision: SYTUI_GRAPHEME_REVISION,
+    line_break_revision: SYTUI_LINE_BREAK_REVISION,
+    east_asian_width_revision: SYTUI_EAST_ASIAN_WIDTH_REVISION,
+    ambiguous_width: 1,
+    tab_size: SYTUI_TAB_SIZE,
+    hash: "cd006bbe3a24d5834634e93e0dd679d8f04f050371d7aa8f07e553642d8a9a47",
+};
+
+/// The profile for terminals that render East Asian Ambiguous characters as
+/// two cells.
+pub const CJK_WIDE_UNICODE_PROFILE: UnicodeProfile = UnicodeProfile {
+    id: "sytui-unicode-17-cjk-wide-v1",
+    unicode_version: SYTUI_UNICODE_VERSION,
+    grapheme_revision: SYTUI_GRAPHEME_REVISION,
+    line_break_revision: SYTUI_LINE_BREAK_REVISION,
+    east_asian_width_revision: SYTUI_EAST_ASIAN_WIDTH_REVISION,
+    ambiguous_width: 2,
+    tab_size: SYTUI_TAB_SIZE,
+    hash: "32bc84e3c54a0541a03eb05769af803f4c2dd17a037fb062341da903aed4793f",
+};
+
+/// Return a known profile by its stable identity.
+pub fn unicode_profile(id: &str) -> Option<UnicodeProfile> {
+    if id == DEFAULT_UNICODE_PROFILE.id {
+        Some(DEFAULT_UNICODE_PROFILE)
+    } else if id == CJK_WIDE_UNICODE_PROFILE.id {
+        Some(CJK_WIDE_UNICODE_PROFILE)
+    } else {
+        None
+    }
+}
+
+/// Return the default SyTUI Unicode profile.
+pub const fn default_unicode_profile() -> UnicodeProfile {
+    DEFAULT_UNICODE_PROFILE
+}
+
+impl UnicodeProfile {
+    /// Return the Unicode table width for one grapheme under this profile.
+    pub fn cell_width(self, grapheme: &str) -> usize {
+        let component_width =
+            grapheme.chars().map(|character| self.character_width(character)).max().unwrap_or(0);
+        let has_zero_width_component =
+            grapheme.chars().any(|character| self.character_width(character) == 0);
+        let has_emoji_ligature = grapheme.contains('\u{200d}')
+            || grapheme.contains('\u{20e3}')
+            || grapheme.contains('\u{fe0f}')
+            || grapheme.chars().filter(|character| is_regional_indicator(*character)).count() >= 2;
+        let width = if self.ambiguous_width == 2 { grapheme.width_cjk() } else { grapheme.width() };
+        if has_zero_width_component && component_width <= 1 && !has_emoji_ligature {
+            1.min(width)
+        } else {
+            width
+        }
+    }
+
+    fn character_width(self, character: char) -> usize {
+        if self.ambiguous_width == 2 {
+            character.width_cjk().unwrap_or(0)
+        } else {
+            character.width().unwrap_or(0)
+        }
+    }
+}
+
+/// The kind of a bounded, display-ready grapheme cluster.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UnicodeClusterKind {
+    /// Ordinary text, including a valid grapheme with a non-ASCII width.
+    Text,
+    /// Horizontal tab expanded to the next profile tab stop.
+    Tab,
+    /// A mandatory line ending, represented structurally rather than visibly.
+    HardBreak,
+    /// A C0/C1 control rendered as a visible escaped token.
+    Control,
+    /// A malformed UTF-8 byte replaced with U+FFFD.
+    Replacement,
+}
+
+/// One display-ready grapheme cluster with source byte offsets.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnicodeCluster {
+    /// Display text. Tabs and hard breaks have empty text.
+    pub text: String,
+    /// Inclusive source byte offset.
+    pub source_start: usize,
+    /// Exclusive source byte offset.
+    pub source_end: usize,
+    /// Number of terminal cells occupied by this cluster.
+    pub width: usize,
+    /// Structural or visible interpretation of this cluster.
+    pub kind: UnicodeClusterKind,
+}
+
+/// Segmentation output from the bounded UTF-8 admission seam.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnicodeText {
+    profile: UnicodeProfile,
+    clusters: Vec<UnicodeCluster>,
+    source_length: usize,
+    malformed_count: usize,
+}
+
+impl UnicodeText {
+    /// Return the profile used for segmentation and widths.
+    pub const fn profile(&self) -> UnicodeProfile {
+        self.profile
+    }
+
+    /// Return display-ready clusters in source order.
+    pub fn clusters(&self) -> &[UnicodeCluster] {
+        &self.clusters
+    }
+
+    /// Return the source length in bytes, before malformed replacement.
+    pub const fn source_length(&self) -> usize {
+        self.source_length
+    }
+
+    /// Return the count of malformed source bytes replaced by U+FFFD.
+    pub const fn malformed_count(&self) -> usize {
+        self.malformed_count
+    }
+}
+
+/// Return extended graphemes using the profile's private segmentation crate.
+pub(crate) fn graphemes(text: &str) -> impl Iterator<Item = &str> {
+    text.graphemes(true)
+}
+
+/// Segment bounded UTF-8, replacing malformed bytes one byte at a time.
+pub fn segment_utf8(input: &[u8], profile: UnicodeProfile) -> UnicodeText {
+    segment_utf8_at(input, profile, 0)
+}
+
+/// Segment bounded UTF-8 with an explicit starting terminal column for tabs.
+pub fn segment_utf8_at(
+    input: &[u8],
+    profile: UnicodeProfile,
+    initial_column: usize,
+) -> UnicodeText {
+    let decoded = decode_utf8(input);
+    let mut clusters = Vec::new();
+    let mut unit_index = 0;
+    let mut column = initial_column;
+    for (byte_start, grapheme) in decoded.text.grapheme_indices(true) {
+        let byte_end = byte_start + grapheme.len();
+        let cluster_start = unit_index;
+        while decoded.units.get(unit_index).is_some_and(|unit| unit.normalized_start < byte_start) {
+            unit_index += 1;
+        }
+        while decoded.units.get(unit_index).is_some_and(|unit| unit.normalized_end <= byte_end) {
+            unit_index += 1;
+        }
+        let cluster_units = &decoded.units[cluster_start..unit_index];
+        if let Some(cluster) = materialize_cluster(grapheme, cluster_units, profile, &mut column) {
+            clusters.push(cluster);
+        }
+    }
+    UnicodeText {
+        profile,
+        clusters,
+        source_length: input.len(),
+        malformed_count: decoded.malformed_count,
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct DecodedUnit {
+    normalized_start: usize,
+    normalized_end: usize,
+    source_start: usize,
+    source_end: usize,
+    replacement: bool,
+}
+
+#[derive(Debug)]
+struct DecodedText {
+    text: String,
+    units: Vec<DecodedUnit>,
+    malformed_count: usize,
+}
+
+fn decode_utf8(input: &[u8]) -> DecodedText {
+    let mut text = String::new();
+    let mut units = Vec::new();
+    let mut malformed_count = 0;
+    let mut index = 0;
+    while index < input.len() {
+        let source_start = index;
+        let (code_point, length) = decode_code_point(input, index).unwrap_or((0xfffd, 1));
+        let replacement = code_point == 0xfffd && length == 1;
+        let character = char::from_u32(code_point).unwrap_or('\u{fffd}');
+        let normalized_start = text.len();
+        text.push(character);
+        let normalized_end = text.len();
+        units.push(DecodedUnit {
+            normalized_start,
+            normalized_end,
+            source_start,
+            source_end: source_start + length,
+            replacement,
+        });
+        if replacement {
+            malformed_count += 1;
+        }
+        index += length;
+    }
+    DecodedText { text, units, malformed_count }
+}
+
+fn decode_code_point(input: &[u8], index: usize) -> Option<(u32, usize)> {
+    let first = *input.get(index)?;
+    let length = match first {
+        0x00..=0x7f => 1,
+        0xc2..=0xdf => 2,
+        0xe0..=0xef => 3,
+        0xf0..=0xf4 => 4,
+        _ => return None,
+    };
+    if index + length > input.len() {
+        return None;
+    }
+    let mut code_point =
+        if length == 1 { u32::from(first) } else { u32::from(first & (0x7f >> length)) };
+    for byte in &input[index + 1..index + length] {
+        if byte & 0xc0 != 0x80 {
+            return None;
+        }
+        code_point = (code_point << 6) | u32::from(byte & 0x3f);
+    }
+    let overlong = (length == 2 && code_point < 0x80)
+        || (length == 3 && code_point < 0x800)
+        || (length == 4 && code_point < 0x10_000);
+    if overlong || code_point > 0x10_ffff || (0xd800..=0xdfff).contains(&code_point) {
+        return None;
+    }
+    Some((code_point, length))
+}
+
+fn materialize_cluster(
+    grapheme: &str,
+    units: &[DecodedUnit],
+    profile: UnicodeProfile,
+    column: &mut usize,
+) -> Option<UnicodeCluster> {
+    let first = units.first()?;
+    let last = units.last()?;
+    let source_start = first.source_start;
+    let source_end = last.source_end;
+    if is_hard_break(grapheme) {
+        *column = 0;
+        return Some(UnicodeCluster {
+            text: String::new(),
+            source_start,
+            source_end,
+            width: 0,
+            kind: UnicodeClusterKind::HardBreak,
+        });
+    }
+    if grapheme == "\t" {
+        let tab_size = profile.tab_size.max(1);
+        let width = tab_size - (*column % tab_size);
+        *column += width;
+        return Some(UnicodeCluster {
+            text: " ".repeat(width),
+            source_start,
+            source_end,
+            width,
+            kind: UnicodeClusterKind::Tab,
+        });
+    }
+    if grapheme.chars().all(char::is_control) {
+        let text = grapheme.chars().map(escape_control).collect::<String>();
+        let width = text.chars().count();
+        *column += width;
+        return Some(UnicodeCluster {
+            text,
+            source_start,
+            source_end,
+            width,
+            kind: UnicodeClusterKind::Control,
+        });
+    }
+    let kind = if units.iter().any(|unit| unit.replacement) {
+        UnicodeClusterKind::Replacement
+    } else {
+        UnicodeClusterKind::Text
+    };
+    let width = profile.cell_width(grapheme).max(1);
+    *column += width;
+    Some(UnicodeCluster { text: grapheme.to_owned(), source_start, source_end, width, kind })
+}
+
+fn is_hard_break(grapheme: &str) -> bool {
+    matches!(grapheme, "\r\n" | "\r" | "\n" | "\u{0085}" | "\u{2028}" | "\u{2029}")
+}
+
+fn is_regional_indicator(character: char) -> bool {
+    ('\u{1f1e6}'..='\u{1f1ff}').contains(&character)
+}
+
+fn escape_control(character: char) -> String {
+    if character == '\u{1b}' {
+        String::from("\\x1B")
+    } else {
+        format!("\\u{{{:X}}}", u32::from(character))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        CJK_WIDE_UNICODE_PROFILE, UnicodeClusterKind, default_unicode_profile, segment_utf8_at,
+    };
+
+    #[test]
+    fn malformed_bytes_are_replaced_one_byte_at_a_time() {
+        let value = super::segment_utf8(&[0xc3, 0x28, b'a'], default_unicode_profile());
+
+        assert_eq!(value.malformed_count(), 1);
+        assert_eq!(value.source_length(), 3);
+        assert_eq!(value.clusters()[0].text, "�");
+        assert_eq!(value.clusters()[0].source_start, 0);
+        assert_eq!(value.clusters()[0].source_end, 1);
+        assert_eq!(value.clusters()[0].kind, UnicodeClusterKind::Replacement);
+        assert_eq!(value.clusters()[1].text, "(");
+        assert_eq!(value.clusters()[2].text, "a");
+    }
+
+    #[test]
+    fn tabs_follow_profile_stops_and_crlf_is_one_hard_break() {
+        let value = segment_utf8_at(b"A\tB\r\nC", default_unicode_profile(), 0);
+        let clusters = value.clusters();
+
+        assert_eq!(clusters[1].kind, UnicodeClusterKind::Tab);
+        assert_eq!(clusters[1].text, "   ");
+        assert_eq!(clusters[3].kind, UnicodeClusterKind::HardBreak);
+        assert_eq!(clusters[3].width, 0);
+        assert_eq!(clusters[4].source_start, 5);
+    }
+
+    #[test]
+    fn profiles_keep_ambiguous_width_distinct() {
+        let narrow = super::segment_utf8("·".as_bytes(), default_unicode_profile());
+        let wide = super::segment_utf8("·".as_bytes(), CJK_WIDE_UNICODE_PROFILE);
+
+        assert_eq!(narrow.clusters()[0].width, 1);
+        assert_eq!(wide.clusters()[0].width, 2);
+    }
+}

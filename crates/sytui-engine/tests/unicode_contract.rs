@@ -1,28 +1,89 @@
-use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
+use sytui_engine::{
+    CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, REJECTED_LINE_BREAK_CRATE,
+    REJECTED_LINE_BREAK_UNICODE_VERSION, SYTUI_EAST_ASIAN_WIDTH_REVISION, SYTUI_GRAPHEME_REVISION,
+    SYTUI_LINE_BREAK_REVISION, SYTUI_TAB_SIZE, SYTUI_UNICODE_VERSION,
+    UNICODE_SEGMENTATION_CRATE_VERSION, UNICODE_WIDTH_CRATE_VERSION, UnicodeClusterKind,
+    default_unicode_profile, segment_utf8, segment_utf8_at, unicode_profile,
+};
 
 #[test]
-fn segmentation_keeps_combining_and_zwj_sequences_intact() {
-    let clusters: Vec<&str> = "e\u{301}👩‍💻".graphemes(true).collect();
+fn profile_metadata_matches_pinned_unicode_17_tables() {
+    let narrow = default_unicode_profile();
+    let wide = unicode_profile("sytui-unicode-17-cjk-wide-v1").expect("wide profile");
 
-    assert_eq!(clusters, ["e\u{301}", "👩‍💻"]);
+    assert_eq!(narrow, DEFAULT_UNICODE_PROFILE);
+    assert_eq!(narrow.unicode_version, SYTUI_UNICODE_VERSION);
+    assert_eq!(narrow.unicode_version, "17.0.0");
+    assert_eq!(narrow.grapheme_revision, SYTUI_GRAPHEME_REVISION);
+    assert_eq!(narrow.line_break_revision, SYTUI_LINE_BREAK_REVISION);
+    assert_eq!(narrow.east_asian_width_revision, SYTUI_EAST_ASIAN_WIDTH_REVISION);
+    assert_eq!(narrow.ambiguous_width, 1);
+    assert_eq!(wide.ambiguous_width, 2);
+    assert_eq!(narrow.tab_size, SYTUI_TAB_SIZE);
+    assert_eq!(narrow.hash.len(), 64);
+    assert_ne!(narrow.hash, wide.hash);
+    assert_eq!(UNICODE_SEGMENTATION_CRATE_VERSION, "1.13.3");
+    assert_eq!(UNICODE_WIDTH_CRATE_VERSION, "0.2.2");
 }
 
 #[test]
-fn width_matches_terminal_cell_expectations() {
-    assert_eq!("e\u{301}".width(), 1);
-    assert_eq!("👩‍💻".width(), 2);
-    assert_eq!("界".width(), 2);
-    assert_eq!("\u{301}".width(), 0);
-    assert_eq!("·".width_cjk(), 2);
+fn grapheme_corpus_keeps_zwj_indic_and_combining_sequences_atomic() {
+    let value = segment_utf8("a\u{301}👩‍💻क्ष".as_bytes(), default_unicode_profile());
+
+    assert_eq!(
+        value.clusters().iter().map(|cluster| cluster.text.as_str()).collect::<Vec<_>>(),
+        ["a\u{301}", "👩‍💻", "क्ष"]
+    );
+    assert_eq!(value.clusters().iter().map(|cluster| cluster.width).collect::<Vec<_>>(), [1, 2, 1]);
+    assert!(value.clusters().iter().all(|cluster| cluster.source_end > cluster.source_start));
 }
 
 #[test]
-fn segmentation_and_width_are_repeatable() {
-    let text = "A e\u{301} 👩‍💻 界";
-    let first = text.graphemes(true).map(str::to_owned).collect::<Vec<_>>();
-    let second = text.graphemes(true).map(str::to_owned).collect::<Vec<_>>();
+fn width_profiles_distinguish_ambiguous_and_cjk_cells() {
+    let narrow = segment_utf8("·界".as_bytes(), default_unicode_profile());
+    let wide = segment_utf8("·界".as_bytes(), CJK_WIDE_UNICODE_PROFILE);
 
-    assert_eq!(first, second);
-    assert_eq!(text.width(), 9);
+    assert_eq!(narrow.clusters()[0].width, 1);
+    assert_eq!(narrow.clusters()[1].width, 2);
+    assert_eq!(wide.clusters()[0].width, 2);
+    assert_eq!(wide.clusters()[1].width, 2);
+}
+
+#[test]
+fn controls_tabs_and_crlf_follow_the_admission_policy() {
+    let value = segment_utf8_at(b"A\tB\r\n\x1bC", default_unicode_profile(), 0);
+    let clusters = value.clusters();
+
+    assert_eq!(clusters[0].text, "A");
+    assert_eq!(clusters[1].kind, UnicodeClusterKind::Tab);
+    assert_eq!(clusters[1].text, "   ");
+    assert_eq!(clusters[1].width, 3);
+    assert_eq!(clusters[3].kind, UnicodeClusterKind::HardBreak);
+    assert_eq!(clusters[3].text, "");
+    assert_eq!(clusters[3].width, 0);
+    assert_eq!(clusters[4].kind, UnicodeClusterKind::Control);
+    assert_eq!(clusters[4].text, "\\x1B");
+    assert_eq!(clusters[4].width, 4);
+}
+
+#[test]
+fn malformed_utf8_uses_replacement_without_losing_source_offsets() {
+    let value = segment_utf8(&[0xc3, 0x28, b'a'], default_unicode_profile());
+
+    assert_eq!(value.source_length(), 3);
+    assert_eq!(value.malformed_count(), 1);
+    assert_eq!(value.clusters()[0].kind, UnicodeClusterKind::Replacement);
+    assert_eq!(value.clusters()[0].text, "�");
+    assert_eq!(value.clusters()[0].source_start, 0);
+    assert_eq!(value.clusters()[0].source_end, 1);
+    assert_eq!(value.clusters()[1].text, "(");
+    assert_eq!(value.clusters()[1].source_start, 1);
+    assert_eq!(value.clusters()[2].text, "a");
+}
+
+#[test]
+fn unicode_15_line_break_candidate_is_rejected_for_profile_mismatch() {
+    assert_eq!(REJECTED_LINE_BREAK_CRATE, "unicode-linebreak 0.1.5");
+    assert_eq!(REJECTED_LINE_BREAK_UNICODE_VERSION, "15.0.0");
+    assert_ne!(REJECTED_LINE_BREAK_UNICODE_VERSION, SYTUI_UNICODE_VERSION);
 }

@@ -1,8 +1,5 @@
 use std::fmt::Write;
 
-use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
-
 use crate::{EngineError, EngineErrorKind, EngineResult, EngineState, NodeKind};
 
 const CLEAR_AND_HOME: &str = "\x1b[2J\x1b[H";
@@ -90,8 +87,9 @@ fn clip_to_columns(text: &str, columns: u16) -> String {
     let columns = usize::from(columns);
     let mut width = 0;
     let mut line = String::new();
-    for grapheme in text.graphemes(true) {
-        let grapheme_width = UnicodeWidthStr::width(grapheme);
+    let profile = crate::unicode::default_unicode_profile();
+    for grapheme in crate::unicode::graphemes(text) {
+        let grapheme_width = profile.cell_width(grapheme);
         if width + grapheme_width > columns {
             break;
         }
