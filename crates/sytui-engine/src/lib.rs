@@ -7,7 +7,9 @@ use sytui_protocol::{
     ProtocolError, SessionId,
 };
 
+mod handles;
 mod render;
+pub use handles::HandleArena;
 pub use render::AnsiFrame;
 
 /// Result type returned by engine operations.
@@ -211,6 +213,7 @@ impl Engine {
 struct EngineState {
     limits: Limits,
     session: Option<SessionId>,
+    handles: Option<HandleArena>,
     nodes: BTreeMap<NodeId, RetainedNode>,
     roots: Vec<NodeId>,
     last_transaction: Option<sytui_protocol::TransactionId>,
@@ -227,6 +230,7 @@ impl EngineState {
         Self {
             limits,
             session: None,
+            handles: None,
             nodes: BTreeMap::new(),
             roots: Vec::new(),
             last_transaction: None,
@@ -293,6 +297,7 @@ impl EngineState {
         if self.nodes.contains_key(&handle.node()) {
             return Err(EngineError::invalid_state("retained node already exists"));
         }
+        self.admit_new_handle(handle)?;
         self.nodes.insert(handle.node(), RetainedNode::new(handle, NodeKind::Root, None));
         self.roots.push(handle.node());
         Ok(())
@@ -320,6 +325,7 @@ impl EngineState {
         if let Some(text) = text {
             self.ensure_text_limit(text)?;
         }
+        self.admit_new_handle(handle)?;
 
         let mut node = RetainedNode::new(handle, kind, text.map(str::to_owned));
         node.parent = Some(parent_id);
@@ -414,6 +420,7 @@ impl EngineState {
             }
         } else {
             self.session = Some(session);
+            self.handles = Some(HandleArena::new(session));
         }
         Ok(())
     }
@@ -437,7 +444,18 @@ impl EngineState {
         if node.handle.generation() != handle.generation() {
             return Err(EngineError::invalid_state("retained node generation is stale"));
         }
+        self.handles
+            .as_ref()
+            .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
+            .validate(handle)?;
         Ok(handle.node())
+    }
+
+    fn admit_new_handle(&mut self, handle: HostHandle) -> EngineResult<()> {
+        self.handles
+            .as_mut()
+            .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
+            .register(handle)
     }
 
     fn ensure_container(&self, id: NodeId) -> EngineResult<()> {
