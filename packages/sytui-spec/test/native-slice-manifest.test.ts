@@ -112,7 +112,10 @@ describe("native slice manifest", () => {
 
   it("matches the Rust-compatible TypeScript codec exports", () => {
     const manifest = readManifest();
-    const limits = requireJsonObject(manifest.limits, "native slice manifest limits must be an object");
+    const limits = requireJsonObject(
+      manifest.limits,
+      "native slice manifest limits must be an object",
+    );
     expect(manifest.protocolRevision).toEqual(SLICE_PROTOCOL_REVISION);
     expect(manifest.protocolRevision).toEqual(CURRENT_PROTOCOL_REVISION);
     expect(manifest.mutationMagic).toBe(
