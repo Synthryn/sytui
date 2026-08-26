@@ -467,6 +467,13 @@ impl LayoutCache {
         self.snapshot.is_some()
     }
 
+    pub(crate) fn result_for_columns(&self, columns: u16) -> Option<LayoutResult> {
+        self.snapshot
+            .as_ref()
+            .filter(|snapshot| snapshot.result.viewport.columns == u32::from(columns))
+            .map(|snapshot| snapshot.result.clone())
+    }
+
     /// Remove the retained result while retaining cumulative counters.
     pub fn clear(&mut self) {
         self.snapshot = None;

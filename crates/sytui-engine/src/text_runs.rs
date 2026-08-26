@@ -314,6 +314,21 @@ impl CellSpan {
             cursor: self.cursor,
         })
     }
+
+    pub(crate) fn translated(&self, row: usize, column: usize) -> Self {
+        Self {
+            row,
+            column,
+            width: self.width,
+            text: self.text.clone(),
+            source_start: self.source_start,
+            source_end: self.source_end,
+            glyph: self.glyph,
+            style: self.style,
+            selected: self.selected,
+            cursor: self.cursor,
+        }
+    }
 }
 
 /// A bounds-safe, reusable cell grid for span writes.
@@ -498,6 +513,10 @@ impl CursorLocation {
     /// Return whether the cursor should be painted.
     pub const fn visible(self) -> bool {
         self.visible
+    }
+
+    pub(crate) const fn translated(self, row: usize, column: usize) -> Self {
+        Self { row, column, shape: self.shape, visible: self.visible }
     }
 }
 

@@ -2,11 +2,11 @@
 
 use std::fmt;
 
-use sytui_protocol::PropertyValue;
+use sytui_protocol::{NodeId, PropertyValue};
 
 use crate::{
     AnsiEncodeError, AnsiEncodeOptions, AnsiFrame, CompositeFrame, CompositorError, EngineError,
-    EngineState, FrameDiff, FrameDiffError, NodeKind, PaintSurface, ScreenBuffer,
+    EngineState, FrameDiff, FrameDiffError, LayoutResult, NodeKind, PaintSurface, ScreenBuffer,
     TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextStyle, UnicodeProfile,
     VisualLayer, compose, diff_frames,
 };
@@ -163,6 +163,16 @@ pub(crate) fn build_composite(
             "frame columns must be greater than zero",
         )));
     }
+    if let Some(layout) = state.current_layout_for_columns(options.columns) {
+        return build_layout_composite(state, options, &layout);
+    }
+    build_flattened_composite(state, options)
+}
+
+fn build_flattened_composite(
+    state: &EngineState,
+    options: &FramePipelineOptions,
+) -> Result<CompositeFrame, FramePipelineError> {
     let mut runs = Vec::new();
     for root in &state.roots {
         let node = state
@@ -181,19 +191,87 @@ pub(crate) fn build_composite(
     Ok(composite)
 }
 
-fn collect_text_runs(
+fn build_layout_composite(
     state: &EngineState,
-    node: &crate::node::RetainedNode,
-    runs: &mut Vec<TextRun>,
-) -> Result<(), FramePipelineError> {
-    let text = match node.kind {
+    options: &FramePipelineOptions,
+    layout: &LayoutResult,
+) -> Result<CompositeFrame, FramePipelineError> {
+    let columns = usize::from(options.columns);
+    let rows = usize::try_from(layout.viewport.rows).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "layout viewport rows cannot be represented by the frame pipeline",
+        ))
+    })?;
+    if rows == 0 {
+        return Err(FramePipelineError::Engine(EngineError::invalid_input(
+            "layout viewport rows must be greater than zero",
+        )));
+    }
+
+    let mut surfaces = Vec::new();
+    for placement in &layout.placements {
+        if placement.is_overlay || !placement.visible || placement.rect.width == 0 {
+            continue;
+        }
+        let node_id = NodeId::new(placement.id).map_err(|_| {
+            FramePipelineError::Engine(EngineError::internal(
+                "layout placement contains an invalid retained node identity",
+            ))
+        })?;
+        let Some(node) = state.nodes.get(&node_id) else {
+            if placement.owner_id.is_none() {
+                continue;
+            }
+            return Err(FramePipelineError::Engine(EngineError::internal(
+                "layout placement retained node disappeared during frame build",
+            )));
+        };
+        let Some(text) = text_for_node(node) else {
+            continue;
+        };
+        if text.is_empty() {
+            continue;
+        }
+        let width = usize::try_from(placement.rect.width).map_err(|_| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "layout placement width cannot be represented by the frame pipeline",
+            ))
+        })?;
+        let run = TextRun::new(text, crate::render::compact_style_for_node(node))?;
+        let buffer = TextRunBuffer::new(&[run], options.profile)?;
+        let frame = buffer.layout(width, TextLayoutOptions::default())?;
+        let surface = PaintSurface::new(
+            frame,
+            VisualLayer::Content,
+            u64::try_from(placement.source_order).unwrap_or(u64::MAX),
+        )
+        .with_origin(placement.rect.x, placement.rect.y);
+        let surface = match placement.clipped_rect {
+            Some(clip) => surface.with_clip(clip.into()),
+            None => surface,
+        };
+        surfaces.push(surface);
+    }
+    Ok(compose(columns, rows, &surfaces)?)
+}
+
+fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {
+    match node.kind {
         NodeKind::Text => Some(node.text.as_deref().unwrap_or_default()),
         NodeKind::Root => node.text.as_deref(),
         NodeKind::View => node.properties.get("text").and_then(|value| match value {
             PropertyValue::Text(value) => Some(value.as_str()),
             _ => None,
         }),
-    };
+    }
+}
+
+fn collect_text_runs(
+    state: &EngineState,
+    node: &crate::node::RetainedNode,
+    runs: &mut Vec<TextRun>,
+) -> Result<(), FramePipelineError> {
+    let text = text_for_node(node);
     if let Some(text) = text {
         if !runs.is_empty() {
             runs.push(TextRun::new("\n", TextStyle::default())?);

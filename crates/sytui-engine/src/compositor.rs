@@ -65,18 +65,30 @@ pub struct PaintSurface {
     clip: Option<CompositeClip>,
     layer: VisualLayer,
     paint_order: u64,
+    origin_x: i32,
+    origin_y: i32,
+    positioned: bool,
 }
 
 impl PaintSurface {
     /// Create a surface with no additional clip.
     pub fn new(frame: TextFrame, layer: VisualLayer, paint_order: u64) -> Self {
-        Self { frame, clip: None, layer, paint_order }
+        Self { frame, clip: None, layer, paint_order, origin_x: 0, origin_y: 0, positioned: false }
     }
 
     /// Attach a retained clip to this surface.
     #[must_use]
     pub const fn with_clip(mut self, clip: CompositeClip) -> Self {
         self.clip = Some(clip);
+        self
+    }
+
+    /// Place the surface's local frame at a viewport-relative origin.
+    #[must_use]
+    pub const fn with_origin(mut self, x: i32, y: i32) -> Self {
+        self.origin_x = x;
+        self.origin_y = y;
+        self.positioned = true;
         self
     }
 
@@ -99,6 +111,15 @@ impl PaintSurface {
     /// Return the optional clip.
     pub const fn clip(&self) -> Option<CompositeClip> {
         self.clip
+    }
+
+    /// Return the surface's viewport-relative origin.
+    pub const fn origin(&self) -> (i32, i32) {
+        (self.origin_x, self.origin_y)
+    }
+
+    const fn is_positioned(&self) -> bool {
+        self.positioned
     }
 }
 
@@ -182,7 +203,9 @@ pub fn compose(
     let mut cursor = None;
     for index in order {
         let surface = &surfaces[index];
-        if surface.frame().columns() != columns || surface.frame().rows() != rows {
+        if !surface.is_positioned()
+            && (surface.frame().columns() != columns || surface.frame().rows() != rows)
+        {
             return Err(CompositorError::FrameDimensions {
                 columns: surface.frame().columns(),
                 rows: surface.frame().rows(),
@@ -200,20 +223,43 @@ pub fn compose(
             }
         }
         for span in surface.frame().spans() {
-            if surface
-                .clip()
-                .is_none_or(|clip| clip.contains_span(span.row(), span.column(), span.width()))
-            {
-                screen.write_span(span)?;
+            let Some(row) = translated_coordinate(span.row(), surface.origin().1) else {
+                continue;
+            };
+            let Some(column) = translated_coordinate(span.column(), surface.origin().0) else {
+                continue;
+            };
+            if !span_fits_screen(row, column, span.width(), rows, columns) {
+                continue;
             }
+            if surface.clip().is_some_and(|clip| !clip.contains_span(row, column, span.width())) {
+                continue;
+            }
+            screen.write_span(&span.translated(row, column))?;
         }
         if let Some(surface_cursor) = surface.frame().cursor() {
-            if surface_cursor.visible()
-                && surface.clip().is_none_or(|clip| clip.contains_cursor(surface_cursor))
-            {
-                cursor = Some(surface_cursor);
+            if let (Some(row), Some(column)) = (
+                translated_coordinate(surface_cursor.row(), surface.origin().1),
+                translated_coordinate(surface_cursor.column(), surface.origin().0),
+            ) {
+                let translated_cursor = surface_cursor.translated(row, column);
+                if translated_cursor.visible()
+                    && span_fits_screen(row, column, 1, rows, columns)
+                    && surface.clip().is_none_or(|clip| clip.contains_cursor(translated_cursor))
+                {
+                    cursor = Some(translated_cursor);
+                }
             }
         }
     }
     Ok(CompositeFrame { screen, cursor })
+}
+
+fn translated_coordinate(value: usize, offset: i32) -> Option<usize> {
+    let value = i64::try_from(value).ok()?.checked_add(i64::from(offset))?;
+    usize::try_from(value).ok()
+}
+
+fn span_fits_screen(row: usize, column: usize, width: usize, rows: usize, columns: usize) -> bool {
+    row < rows && column < columns && width > 0 && width <= columns.saturating_sub(column)
 }

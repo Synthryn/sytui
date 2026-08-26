@@ -3,7 +3,7 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-use sytui_engine::{AnsiEncodeOptions, Engine, FramePipelineOptions};
+use sytui_engine::{AnsiEncodeOptions, Engine, FramePipelineOptions, LayoutViewport};
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
     NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
@@ -19,6 +19,10 @@ fn handle(node: u64) -> HostHandle {
 
 fn text(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")
+}
+
+fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
+    Mutation::SetStyle { handle, name: text(name), value }
 }
 
 fn first_frame(value: &str) -> MutationBatch {
@@ -146,4 +150,66 @@ fn root_text_and_named_emphasis_are_rendered_by_the_native_pipeline() {
     assert_eq!(frame.screen().text_at(0, 0), Some("s"));
     assert!(frame.ansi().as_str().contains("\x1b[0;1m"));
     assert!(frame.ansi().as_str().contains('s'));
+}
+
+#[test]
+fn native_pipeline_paints_retained_text_at_solved_flex_geometry() {
+    let root = handle(1);
+    let first_view = handle(2);
+    let second_view = handle(3);
+    let first_text = handle(4);
+    let second_text = handle(5);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: first_view, parent: root },
+            Mutation::CreateView { handle: second_view, parent: root },
+            Mutation::CreateText { handle: first_text, parent: first_view, text: text("A") },
+            Mutation::CreateText { handle: second_text, parent: second_view, text: text("B") },
+            style(root, "direction", PropertyValue::Text(text("row"))),
+            style(root, "width", PropertyValue::Integer(12)),
+            style(root, "height", PropertyValue::Integer(2)),
+            style(root, "gap", PropertyValue::Integer(1)),
+            style(first_view, "width", PropertyValue::Integer(4)),
+            style(first_view, "height", PropertyValue::Integer(1)),
+            style(second_view, "width", PropertyValue::Integer(4)),
+            style(second_view, "height", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+
+    let layout = engine.layout(LayoutViewport { columns: 12, rows: 2 }).expect("layout solves");
+    let second = layout
+        .placements
+        .iter()
+        .find(|placement| placement.id == second_text.node().get())
+        .copied()
+        .expect("second text placement");
+    assert_eq!(second.rect.x, 5);
+    assert_eq!(second.rect.y, 0);
+
+    let frame = engine.commit_frame(12).expect("frame");
+    assert_eq!(frame.screen().columns(), 12);
+    assert_eq!(frame.screen().rows(), 2);
+    assert_eq!(frame.screen().text_at(0, 0), Some("A"));
+    assert_eq!(frame.screen().text_at(0, 5), Some("B"));
+    assert_eq!(frame.screen().text_at(1, 0), None);
+}
+
+#[test]
+fn layout_viewport_resize_invalidates_the_composed_frame_cache() {
+    let mut engine = Engine::new();
+    engine.apply_batch(&first_frame("ready")).expect("batch applies");
+
+    engine.layout(LayoutViewport { columns: 8, rows: 2 }).expect("initial layout");
+    let first = engine.commit_frame(8).expect("first frame");
+    assert_eq!(first.screen().rows(), 2);
+
+    engine.layout(LayoutViewport { columns: 8, rows: 3 }).expect("resized layout");
+    let resized = engine.commit_frame(8).expect("resized frame");
+    assert_eq!(resized.screen().rows(), 3);
 }

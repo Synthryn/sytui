@@ -227,6 +227,7 @@ impl Engine {
             &dirty_ids,
             &mut self.state.intrinsic_measurements,
         )?;
+        self.state.render_cache.clear();
         self.state.layout_cache.record_mapped_nodes(mapped_nodes);
         self.state.layout_revision = self.state.revision;
         Ok(result)
@@ -554,6 +555,12 @@ impl EngineState {
             })
             .map(|node| node.handle.node().get())
             .collect()
+    }
+
+    pub(crate) fn current_layout_for_columns(&self, columns: u16) -> Option<LayoutResult> {
+        (self.layout_revision == self.revision)
+            .then(|| self.layout_cache.result_for_columns(columns))
+            .flatten()
     }
 
     fn invalidate_intrinsic_measurements(&mut self, operation: &Mutation, targets: &[HostHandle]) {

@@ -88,3 +88,14 @@ fn topmost_visible_cursor_wins_and_clip_filters_hidden_cursor() {
     .expect("compose cursor");
     assert_eq!(composed.cursor().expect("lower cursor").column(), 0);
 }
+
+#[test]
+fn positioned_surface_translates_local_spans_into_the_viewport() {
+    let local = frame("X", 1, 3, None);
+    let composed =
+        compose(4, 2, &[PaintSurface::new(local, VisualLayer::Content, 0).with_origin(2, 1)])
+            .expect("positioned surface");
+
+    assert_eq!(composed.screen().text_at(1, 2), Some("X"));
+    assert_eq!(composed.screen().text_at(0, 2), None);
+}
