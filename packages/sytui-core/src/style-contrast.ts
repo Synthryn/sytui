@@ -1,5 +1,16 @@
 import { parseTerminalColor, type ParsedTerminalColor } from "./style-validation.ts";
 
+const COLOR_LITERAL_PREFIXES = [
+  "ansi16:",
+  "ansi16-",
+  "ansi256:",
+  "ansi256-",
+  "truecolor:",
+  "truecolor-",
+  "rgb:",
+  "rgb-",
+] as const;
+
 /** The minimum WCAG-like ratio used by the public readability check. */
 export const DEFAULT_STYLE_CONTRAST_RATIO = 4.5;
 
@@ -30,6 +41,7 @@ export function assessStyleContrast(
   }
   const foregroundColor = colorForContrast(foreground);
   const backgroundColor = colorForContrast(background);
+  const malformed = isMalformedColorLiteral(foreground) || isMalformedColorLiteral(background);
   const ratio =
     foregroundColor === null || backgroundColor === null
       ? null
@@ -38,7 +50,7 @@ export function assessStyleContrast(
     foreground,
     background,
     ratio,
-    readable: ratio === null || ratio >= minimumRatio,
+    readable: !malformed && (ratio === null || ratio >= minimumRatio),
   });
 }
 
@@ -53,6 +65,14 @@ function colorForContrast(
   const parsed = parseTerminalColor(value);
   if (parsed === null || parsed.kind === "default") return null;
   return parsed.kind === "ansi16" ? ANSI16_PALETTE[parsed.name] : expandColor(parsed);
+}
+
+function isMalformedColorLiteral(value: string): boolean {
+  const normalized = value.toLowerCase();
+  return (
+    normalized.startsWith("#") ||
+    COLOR_LITERAL_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+  );
 }
 
 function expandColor(

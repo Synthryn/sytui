@@ -488,7 +488,9 @@ change caller-owned layout values.
 
 For explicit terminal colors, `assessStyleContrast` reports a deterministic
 readability ratio. Terminal-default values remain host-owned and therefore
-return a null ratio. State recipes retain inverse, dim, or text markers when
+return a null ratio; malformed explicit literals also return a null ratio and
+are marked unreadable, while unknown semantic names remain host-owned. State
+recipes retain inverse, dim, or text markers when
 color is unavailable, so focus, selection, hover, loading, and disabled states
 remain distinguishable in monochrome and ASCII environments.
 

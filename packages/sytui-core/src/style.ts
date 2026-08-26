@@ -474,17 +474,14 @@ function createStyleState(input: Partial<StyleState> | undefined): StyleState {
   };
 }
 
-/** Preserve a state distinction when colour is unavailable and no cue exists. */
+/** Preserve a state distinction when colour is unavailable. */
 function addMonochromeStateCue(
   compilation: StyleCompilation,
   state: StyleState,
   capabilities: StyleCapabilities,
   environment: StyleEnvironment,
 ): StyleCompilation {
-  if (
-    (environment.noColor !== true && capabilities.colorDepth !== "monochrome") ||
-    compilation.ir.paint.emphasis.length > 0
-  ) {
+  if (environment.noColor !== true && capabilities.colorDepth !== "monochrome") {
     return compilation;
   }
   const cue = state.disabled
@@ -493,7 +490,11 @@ function addMonochromeStateCue(
       ? "inverse"
       : undefined;
   if (cue === undefined) return compilation;
-  const emphasis = Object.freeze([cue] as const);
+  if (compilation.ir.paint.emphasis.includes(cue)) return compilation;
+  const emphasis: readonly StyleAttribute[] = Object.freeze([
+    ...compilation.ir.paint.emphasis,
+    cue,
+  ]);
   const paint = Object.freeze({ ...compilation.ir.paint, emphasis });
   const ir = Object.freeze({ ...compilation.ir, paint });
   const style = Object.freeze({

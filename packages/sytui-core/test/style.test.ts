@@ -681,25 +681,36 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(compilation.ir.paint.background).toBe("default");
   });
 
-  it("adds a non-colour state cue when an authored style has no emphasis", () => {
-    const focused = requireCompilation(
+  it("adds monochrome state cues without dropping authored emphasis", () => {
+    const states = [
+      ["focus", { focus: true }, "inverse"],
+      ["hover", { hover: true }, "inverse"],
+      ["selected", { selected: true }, "inverse"],
+      ["active", { active: true }, "inverse"],
+      ["disabled", { disabled: true }, "dim"],
+    ] as const;
+
+    for (const [name, state, cue] of states) {
+      const compilation = requireCompilation(
+        compileStyle({
+          style: { paint: { foreground: "text", background: "surface", emphasis: ["bold"] } },
+          state,
+          environment: { noColor: true },
+        }),
+      );
+
+      expect(compilation.ir.paint.emphasis, name).toEqual(["bold", cue]);
+      expect(compilation.style.paint.emphasis, name).toEqual(["bold", cue]);
+    }
+
+    const alreadyCued = requireCompilation(
       compileStyle({
-        style: { paint: { foreground: "text", background: "surface" } },
-        state: { focus: true },
-        environment: { noColor: true },
-      }),
-    );
-    const disabled = requireCompilation(
-      compileStyle({
-        style: { paint: { foreground: "text", background: "surface" } },
-        state: { disabled: true },
+        style: { paint: { emphasis: ["bold", "inverse"] } },
+        state: { selected: true },
         environment: { colorDepth: "monochrome" },
       }),
     );
-
-    expect(focused.ir.paint.emphasis).toEqual(["inverse"]);
-    expect(focused.style.paint.emphasis).toEqual(["inverse"]);
-    expect(disabled.ir.paint.emphasis).toEqual(["dim"]);
+    expect(alreadyCued.ir.paint.emphasis).toEqual(["bold", "inverse"]);
   });
 
   it("reports deterministic contrast for explicit terminal colors", () => {
@@ -711,6 +722,16 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(unreadable.readable).toBe(false);
     expect(styleContrastRatio("white", "black")).toBe(readable.ratio);
     expect(styleContrastRatio("default", "black")).toBeNull();
+  });
+
+  it("marks malformed explicit color literals unreadable", () => {
+    const malformed = assessStyleContrast("truecolor:zzzzzz", "black");
+    const semantic = assessStyleContrast("unknown-surface", "black");
+
+    expect(malformed.ratio).toBeNull();
+    expect(malformed.readable).toBe(false);
+    expect(semantic.ratio).toBeNull();
+    expect(semantic.readable).toBe(true);
   });
 
   it("keeps the compiler cache bounded and reusable", () => {
