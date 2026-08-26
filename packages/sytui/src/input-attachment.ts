@@ -47,11 +47,6 @@ interface DiscoveredAttachment {
   readonly element: UIElement;
 }
 
-interface SourceSubscription {
-  readonly unsubscribe: () => void;
-  active: boolean;
-}
-
 const attachmentByElement = new WeakMap<UIElement, AttachmentRecord>();
 const recordByAttachment = new WeakMap<SytuiInputAttachment, AttachmentRecord>();
 let nextAttachmentNodeId = ATTACHMENT_NODE_ID_START;
@@ -496,10 +491,24 @@ export function createInputAwareSource<State>(
 ): AppSource<State> {
   let disposed = false;
   const listeners = new Set<() => void>();
-  const subscriptions = new Set<SourceSubscription>();
+  let sourceUnsubscribe: (() => void) | undefined;
   const unsubscribeManager = manager.subscribe(() => {
     notifyListeners(listeners, ATTACHMENT_NOTIFICATION_FAILURE_MESSAGE);
   });
+  const notifySource = (): void => {
+    if (disposed) return;
+    notifyListeners(listeners, ATTACHMENT_NOTIFICATION_FAILURE_MESSAGE);
+  };
+  const subscribeSource = (): void => {
+    if (disposed || sourceUnsubscribe !== undefined || listeners.size === 0) return;
+    sourceUnsubscribe = source.subscribe(notifySource);
+  };
+  const unsubscribeSource = (): void => {
+    if (listeners.size > 0 || sourceUnsubscribe === undefined) return;
+    const unsubscribe = sourceUnsubscribe;
+    sourceUnsubscribe = undefined;
+    unsubscribe();
+  };
   return Object.freeze({
     getSnapshot: (): State => source.getSnapshot(),
     render: (state: State, context?: Parameters<AppSource<State>["render"]>[1]): UIElement =>
@@ -507,40 +516,33 @@ export function createInputAwareSource<State>(
     subscribe: (listener: () => void): (() => void) => {
       if (disposed) return () => undefined;
       listeners.add(listener);
-      let unsubscribeSource: (() => void) | undefined;
       try {
-        unsubscribeSource = source.subscribe(listener);
+        subscribeSource();
       } catch (cause: unknown) {
         listeners.delete(listener);
         throw cause;
       }
-      const subscription: SourceSubscription = {
-        unsubscribe: unsubscribeSource,
-        active: true,
-      };
-      subscriptions.add(subscription);
+      let active = true;
       return (): void => {
-        if (!subscription.active) return;
-        subscription.active = false;
-        subscriptions.delete(subscription);
+        if (!active) return;
+        active = false;
         listeners.delete(listener);
-        const cleanupFailure = runCleanup(
-          [subscription.unsubscribe],
-          ATTACHMENT_CLEANUP_FAILURE_MESSAGE,
-        );
+        const cleanupFailure = runCleanup([unsubscribeSource], ATTACHMENT_CLEANUP_FAILURE_MESSAGE);
         if (cleanupFailure !== undefined) throw cleanupFailure;
       };
     },
     dispose: (): void => {
       if (disposed) return;
       disposed = true;
-      const sourceSubscriptions = [...subscriptions];
-      for (const subscription of sourceSubscriptions) subscription.active = false;
-      subscriptions.clear();
       listeners.clear();
       const failures: unknown[] = [];
       runCleanup(
-        sourceSubscriptions.map(({ unsubscribe }) => unsubscribe),
+        [
+          ...(sourceUnsubscribe === undefined ? [] : [sourceUnsubscribe]),
+          () => {
+            sourceUnsubscribe = undefined;
+          },
+        ],
         ATTACHMENT_CLEANUP_FAILURE_MESSAGE,
         failures,
       );

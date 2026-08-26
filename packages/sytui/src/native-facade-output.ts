@@ -1,0 +1,233 @@
+import type { StyleEnvironment } from "@sytui/core";
+
+const ESC = 0x1b;
+const CSI = 0x5b;
+const SGR = 0x6d;
+const TEXT_ENCODER = new TextEncoder();
+
+const ANSI16_RGB: readonly (readonly [number, number, number])[] = [
+  [0, 0, 0],
+  [128, 0, 0],
+  [0, 128, 0],
+  [128, 128, 0],
+  [0, 0, 128],
+  [128, 0, 128],
+  [0, 128, 128],
+  [192, 192, 192],
+  [128, 128, 128],
+  [255, 0, 0],
+  [0, 255, 0],
+  [255, 255, 0],
+  [92, 92, 255],
+  [255, 0, 255],
+  [0, 255, 255],
+  [255, 255, 255],
+];
+const XTERM_LEVELS = [0, 95, 135, 175, 215, 255] as const;
+
+/** Adapt native truecolor SGR to the host's negotiated style environment. */
+export function adaptNativeOutput(bytes: Uint8Array, environment: StyleEnvironment): Uint8Array {
+  const noColor = environment.noColor === true || environment.colorDepth === "monochrome";
+  const depth = noColor ? "monochrome" : (environment.colorDepth ?? "truecolor");
+  if (depth === "truecolor") return bytes;
+
+  const output: number[] = [];
+  let changed = false;
+  let offset = 0;
+  while (offset < bytes.byteLength) {
+    if (bytes[offset] !== ESC || bytes[offset + 1] !== CSI) {
+      output.push(bytes[offset] ?? 0);
+      offset += 1;
+      continue;
+    }
+    const end = csiEnd(bytes, offset + 2);
+    if (end === null || bytes[end] !== SGR) {
+      output.push(bytes[offset] ?? 0, bytes[offset + 1] ?? 0);
+      offset += 2;
+      continue;
+    }
+    const payload = decodeAscii(bytes, offset + 2, end);
+    const replacement = payload === null ? null : adaptSgr(payload, depth);
+    if (replacement === null) {
+      for (let index = offset; index <= end; index += 1) output.push(bytes[index] ?? 0);
+    } else {
+      output.push(ESC, CSI, ...TEXT_ENCODER.encode(replacement), SGR);
+      changed = true;
+    }
+    offset = end + 1;
+  }
+  return changed ? Uint8Array.from(output) : bytes;
+}
+
+function csiEnd(bytes: Uint8Array, start: number): number | null {
+  for (let offset = start; offset < bytes.byteLength; offset += 1) {
+    const value = bytes[offset] ?? 0;
+    if (value >= 0x40 && value <= 0x7e) return offset;
+  }
+  return null;
+}
+
+function decodeAscii(bytes: Uint8Array, start: number, end: number): string | null {
+  let value = "";
+  for (let offset = start; offset < end; offset += 1) {
+    const byte = bytes[offset] ?? 0;
+    if ((byte < 0x30 || byte > 0x39) && byte !== 0x3b) return null;
+    value += String.fromCharCode(byte);
+  }
+  return value;
+}
+
+function adaptSgr(payload: string, depth: "monochrome" | "ansi16" | "ansi256"): string | null {
+  const parts = payload.length === 0 ? [""] : payload.split(";");
+  const parameters: number[] = [];
+  for (const part of parts) {
+    if (part === "") return null;
+    const value = Number(part);
+    if (!Number.isSafeInteger(value)) return null;
+    parameters.push(value);
+  }
+
+  const result: string[] = [];
+  let changed = false;
+  for (let index = 0; index < parameters.length; index += 1) {
+    const parameter = parameters[index];
+    if (parameter === undefined) return null;
+    if (depth === "monochrome") {
+      if (isColorParameter(parameter)) {
+        const consumed = colorParameterLength(parameters, index);
+        if (consumed === 0) return null;
+        index += consumed - 1;
+        changed = true;
+        continue;
+      }
+      result.push(String(parameter));
+      continue;
+    }
+    if (parameter !== 38 && parameter !== 48) {
+      result.push(String(parameter));
+      continue;
+    }
+    const color = truecolorParameter(parameters, index);
+    if (color === null) {
+      result.push(String(parameter));
+      continue;
+    }
+    const replacement = encodeColor(parameter === 48, color, depth);
+    result.push(...replacement);
+    index += 4;
+    changed = true;
+  }
+  return changed ? result.join(";") : payload;
+}
+
+function isColorParameter(value: number): boolean {
+  return (
+    (value >= 30 && value <= 37) ||
+    (value >= 40 && value <= 47) ||
+    (value >= 90 && value <= 97) ||
+    (value >= 100 && value <= 107) ||
+    value === 38 ||
+    value === 39 ||
+    value === 48 ||
+    value === 49
+  );
+}
+
+function colorParameterLength(parameters: readonly number[], start: number): number {
+  const mode = parameters[start + 1];
+  if (mode === 2) return parameters.length >= start + 5 ? 5 : 0;
+  if (mode === 5) return parameters.length >= start + 3 ? 3 : 0;
+  return 1;
+}
+
+function truecolorParameter(
+  parameters: readonly number[],
+  start: number,
+): readonly [number, number, number] | null {
+  if (parameters[start + 1] !== 2) return null;
+  const red = parameters[start + 2];
+  const green = parameters[start + 3];
+  const blue = parameters[start + 4];
+  if (
+    red === undefined ||
+    green === undefined ||
+    blue === undefined ||
+    ![red, green, blue].every((value) => value >= 0 && value <= 255)
+  ) {
+    return null;
+  }
+  return [red, green, blue];
+}
+
+function encodeColor(
+  background: boolean,
+  color: readonly [number, number, number],
+  depth: "ansi16" | "ansi256",
+): readonly string[] {
+  const exact = ANSI16_RGB.findIndex(
+    ([red, green, blue]) => red === color[0] && green === color[1] && blue === color[2],
+  );
+  if (exact >= 0) return [String(ansi16Code(exact, background))];
+  if (depth === "ansi16") return [String(ansi16Code(nearestAnsi16(color), background))];
+  return [background ? "48" : "38", "5", String(nearestAnsi256(color))];
+}
+
+function ansi16Code(index: number, background: boolean): number {
+  const base = background ? 40 : 30;
+  return base + (index < 8 ? index : 60 + index - 8);
+}
+
+function nearestAnsi16(color: readonly [number, number, number]): number {
+  return nearest(color, ANSI16_RGB);
+}
+
+function nearestAnsi256(color: readonly [number, number, number]): number {
+  let best = 0;
+  let distance = Number.POSITIVE_INFINITY;
+  for (let index = 0; index <= 255; index += 1) {
+    const candidate = xtermRgb(index);
+    const current = colorDistance(color, candidate);
+    if (current < distance) {
+      distance = current;
+      best = index;
+    }
+  }
+  return best;
+}
+
+function nearest(
+  color: readonly [number, number, number],
+  palette: readonly (readonly [number, number, number])[],
+): number {
+  let best = 0;
+  let distance = Number.POSITIVE_INFINITY;
+  for (const [index, candidate] of palette.entries()) {
+    const current = colorDistance(color, candidate);
+    if (current < distance) {
+      distance = current;
+      best = index;
+    }
+  }
+  return best;
+}
+
+function xtermRgb(index: number): readonly [number, number, number] {
+  if (index < 16) return ANSI16_RGB[index] ?? [0, 0, 0];
+  if (index < 232) {
+    const cube = index - 16;
+    return [
+      XTERM_LEVELS[Math.floor(cube / 36)] ?? 0,
+      XTERM_LEVELS[Math.floor((cube % 36) / 6)] ?? 0,
+      XTERM_LEVELS[cube % 6] ?? 0,
+    ];
+  }
+  const level = 8 + (index - 232) * 10;
+  return [level, level, level];
+}
+
+function colorDistance(
+  left: readonly [number, number, number],
+  right: readonly [number, number, number],
+): number {
+  return (left[0] - right[0]) ** 2 + (left[1] - right[1]) ** 2 + (left[2] - right[2]) ** 2;
+}

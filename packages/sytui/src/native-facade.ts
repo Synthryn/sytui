@@ -40,6 +40,7 @@ import {
   disposeNativeFacadeSession,
   observeNativeFacadeCleanup,
 } from "./native-facade-disposal.ts";
+import { adaptNativeOutput } from "./native-facade-output.ts";
 import { projectNativeRoot } from "./native-facade-theme.ts";
 
 type NativeInputIngressHost = {
@@ -777,9 +778,10 @@ export class NativeFacadeBridge<State> {
       if (bytes.byteLength === 0) throw new Error("native facade output drain made no progress");
       const onOutput = this.#onOutput;
       if (onOutput === undefined) continue;
-      const receipt = await onOutput(bytes);
+      const output = adaptNativeOutput(bytes, this.#styleEnvironment);
+      const receipt = await onOutput(output);
       const expectedFrameId = `native-${this.#nativeOutputSequence + 1}`;
-      assertNativeOutputReceipt(receipt, bytes, expectedFrameId);
+      assertNativeOutputReceipt(receipt, output, expectedFrameId);
       this.#nativeOutputSequence += 1;
     }
   }

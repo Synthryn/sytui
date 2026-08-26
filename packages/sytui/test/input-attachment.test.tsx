@@ -318,6 +318,38 @@ describe("facade input attachments", () => {
     expect(() => aware.dispose()).not.toThrow();
   });
 
+  it("fans out one upstream source subscription to every facade listener", () => {
+    let upstreamListener: (() => void) | null = null;
+    let subscribeCalls = 0;
+    let unsubscribeCalls = 0;
+    const source: AppSource<null> = {
+      getSnapshot: (): null => null,
+      render: (): UIElement => inputElement(),
+      subscribe: (listener): (() => void) => {
+        subscribeCalls += 1;
+        upstreamListener = listener;
+        return () => {
+          unsubscribeCalls += 1;
+        };
+      },
+      dispose: (): void => undefined,
+    };
+    const aware = createInputAwareSource(source, createInputAttachmentManager([]));
+    const notifications: string[] = [];
+    const removeFirst = aware.subscribe(() => notifications.push("first"));
+    const removeSecond = aware.subscribe(() => notifications.push("second"));
+
+    expect(subscribeCalls).toBe(1);
+    upstreamListener?.();
+    expect(notifications).toEqual(["first", "second"]);
+
+    removeFirst();
+    expect(unsubscribeCalls).toBe(0);
+    removeSecond();
+    expect(unsubscribeCalls).toBe(1);
+    aware.dispose();
+  });
+
   it("commits app source state before notifying every isolated listener", () => {
     const source = createAppSource({
       initialState: 0,
