@@ -41,6 +41,24 @@ jobs:
       - name: Run Rust checks
         run: npm run check:rust
 
+  rust-sanitizer:
+    name: Rust AddressSanitizer corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up nightly Rust with sanitizer support
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src
+          targets: x86_64-unknown-linux-gnu
+      - name: Run bounded AddressSanitizer corpus
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:abort_on_error=1
+          RUSTFLAGS: -Zsanitizer=address
+        run: cargo +nightly test --workspace --all-features --target x86_64-unknown-linux-gnu -Zbuild-std
+
   host-runtime:
     name: Host runtime (${{ matrix.runtime }})
     runs-on: ubuntu-latest
