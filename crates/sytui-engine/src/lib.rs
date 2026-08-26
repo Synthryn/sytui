@@ -1,6 +1,7 @@
 //! Framework-neutral retained UI engine entry surface.
 
 mod error;
+mod focus;
 mod handles;
 mod hit_test;
 mod invalidation;
@@ -11,6 +12,11 @@ mod render;
 mod tree;
 
 pub use error::{EngineError, EngineErrorKind};
+pub use focus::{
+    FocusCandidate, FocusDirection, FocusGeometry, FocusGeometryError, FocusGeometryErrorKind,
+    FocusQuery, FocusScrollAdjustment, FocusScrollDelta, FocusTarget, MAX_FOCUS_DEPTH,
+    MAX_FOCUS_TARGETS,
+};
 pub use handles::HandleArena;
 pub use hit_test::{
     HitRect, HitRegion, HitTestIndex, HitTestResult, InteractionRect, MAX_HIT_REGIONS,
