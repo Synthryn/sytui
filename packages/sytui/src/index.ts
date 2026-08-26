@@ -79,6 +79,7 @@ import { createSourceScheduler } from "./source-scheduler.ts";
 import { attachNativeBridge, trackNativeRoot } from "./native-facade.ts";
 
 export type * from "./public-types.ts";
+export type * from "./capabilities.ts";
 export * from "./adapters.ts";
 export * from "./extension-adapter.ts";
 

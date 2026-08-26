@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type {
   SytuiApp,
   SytuiAppSnapshot,
+  SytuiCapabilityInspection,
   SytuiCloseReport,
   SytuiInteraction,
   SytuiInteractionDispatchResult,
@@ -16,6 +17,53 @@ import {
   registerClipboardBindingLifecycle,
 } from "../src/input-clipboard.ts";
 import type { SytuiInputEvent } from "../src/public-types.ts";
+
+const capabilities: SytuiCapabilityInspection = {
+  snapshot: {
+    route: "test",
+    routeGeneration: "0",
+    epoch: "0",
+    records: [],
+    evidence: [],
+    quarantinedObservations: 0,
+  },
+  pointer: {
+    feature: "mouse",
+    state: "unknown",
+    contactPolicy: "single-primary",
+    record: {
+      feature: "mouse",
+      state: "unknown",
+      route: "test",
+      routeGeneration: "0",
+      epoch: "0",
+      source: "environment",
+      observedAt: "0",
+      recognition: "unknown",
+      modeState: "unknown",
+      immediatePeer: null,
+      presentationObservation: false,
+      conflict: false,
+      contactPolicy: "single-primary",
+    },
+  },
+  get: () => ({
+    feature: "unknown",
+    state: "unknown",
+    route: "test",
+    routeGeneration: "0",
+    epoch: "0",
+    source: "environment",
+    observedAt: "0",
+    recognition: "unknown",
+    modeState: "unknown",
+    immediatePeer: null,
+    presentationObservation: false,
+    conflict: false,
+    contactPolicy: null,
+  }),
+  supports: () => false,
+};
 
 interface Harness {
   readonly app: SytuiApp<null>;
@@ -104,6 +152,7 @@ function createHarness(): Harness {
     snapshot,
     interaction,
     keymap: null,
+    capabilities,
     styleEnvironment: {},
     lastError: null,
     start: () => Promise.resolve(snapshot),

@@ -28,6 +28,7 @@ import type {
 } from "./index.ts";
 import { bindInputBindingLifecycle } from "./input-binding-lifecycle.ts";
 import { isTerminatingRunSignal } from "./run-signal-boundary.ts";
+import { createCapabilityInspection, type SytuiCapabilityInspection } from "./capabilities.ts";
 
 const MAX_INTERRUPT_CLEANUP_FAILURES = 2;
 const MAX_PENDING_INTERACTION_DISPATCHES = 64;
@@ -588,6 +589,7 @@ export function exposeLifecycle<State>(
   },
   interaction: SytuiInteraction,
   keymap: SytuiCompiledKeymap | null,
+  capabilities: SytuiCapabilityInspection,
   runSignal: () => SytuiRunSignal | null,
   interactionLifecycle: SytuiInteractionLifecycle,
 ): SytuiApp<State> {
@@ -597,6 +599,7 @@ export function exposeLifecycle<State>(
     },
     interaction,
     keymap,
+    capabilities,
     styleEnvironment: facade.styleEnvironment,
     get lastError(): unknown {
       return facade.lastError;
@@ -675,7 +678,14 @@ export function bindAssembledPublicApp<State>(
   interactionLifecycle: SytuiInteractionLifecycle,
 ): SytuiApp<State> {
   return bindInputBindingLifecycle(
-    exposeLifecycle(assembled.app, interaction, keymap, runSignal, interactionLifecycle),
+    exposeLifecycle(
+      assembled.app,
+      interaction,
+      keymap,
+      createCapabilityInspection(assembled.capabilities),
+      runSignal,
+      interactionLifecycle,
+    ),
     interactionOptions,
   );
 }

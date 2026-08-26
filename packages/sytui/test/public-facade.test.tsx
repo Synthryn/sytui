@@ -111,7 +111,7 @@ type PublicFacadeAssemblyLeak = Extract<
 >;
 type PublicAppAssemblyLeak = Extract<
   keyof SytuiApp<null>,
-  Exclude<keyof NodeTerminalApp<null, UIElement>, "interaction">
+  Exclude<keyof NodeTerminalApp<null, UIElement>, "capabilities" | "interaction">
 >;
 
 type FlatHostOptionKey =
@@ -528,6 +528,7 @@ describe("sytui public facade", () => {
     expect(app).not.toHaveProperty("host");
     expect(app).not.toHaveProperty("writer");
     expect(Object.getOwnPropertyNames(app).toSorted()).toEqual([
+      "capabilities",
       "close",
       "dispose",
       "interaction",

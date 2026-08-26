@@ -1,5 +1,6 @@
 import type * as PublicTypes from "./public-types.ts";
 import type { SytuiActionHandlers, SytuiActionPolicy, SytuiInputBinding } from "./input-binding.ts";
+import type { SytuiCapabilityInspection } from "./capabilities.ts";
 
 declare const SYTUI_APP_STATE: unique symbol;
 
@@ -441,6 +442,8 @@ export interface SytuiApp<State> {
   readonly [SYTUI_APP_STATE]?: State;
   readonly snapshot: SytuiAppSnapshot;
   readonly interaction: SytuiInteraction;
+  /** Route-scoped terminal evidence; unknown never implies support. */
+  readonly capabilities: SytuiCapabilityInspection;
   /** Immutable application keymap published alongside scene bindings. */
   readonly keymap: PublicTypes.SytuiCompiledKeymap | null;
   readonly styleEnvironment: Readonly<PublicTypes.StyleEnvironment>;

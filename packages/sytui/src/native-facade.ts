@@ -225,6 +225,7 @@ export function attachNativeFacade<State>(
       return app.snapshot;
     },
     interaction: app.interaction,
+    capabilities: app.capabilities,
     keymap: app.keymap,
     styleEnvironment: app.styleEnvironment,
     get lastError() {

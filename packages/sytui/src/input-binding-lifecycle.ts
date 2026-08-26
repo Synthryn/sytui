@@ -27,6 +27,7 @@ function withInputBindingCleanup<State>(
     },
     interaction: app.interaction,
     keymap: app.keymap,
+    capabilities: app.capabilities,
     styleEnvironment: app.styleEnvironment,
     get lastError(): unknown {
       return app.lastError;

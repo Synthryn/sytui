@@ -8,6 +8,7 @@ import type {
   SytuiWriteReceipt,
   SytuiInteractionDispatchResult,
   SytuiInteractionReceipt,
+  SytuiCapabilityInspection,
 } from "../src/index.ts";
 import { isSytuiError } from "../src/errors.ts";
 
@@ -41,6 +42,53 @@ const runReceipt: SytuiRunReceipt = {
   steps: 0,
 };
 
+const capabilities: SytuiCapabilityInspection = {
+  snapshot: {
+    route: "test",
+    routeGeneration: "0",
+    epoch: "0",
+    records: [],
+    evidence: [],
+    quarantinedObservations: 0,
+  },
+  pointer: {
+    feature: "mouse",
+    state: "unknown",
+    contactPolicy: "single-primary",
+    record: {
+      feature: "mouse",
+      state: "unknown",
+      route: "test",
+      routeGeneration: "0",
+      epoch: "0",
+      source: "environment",
+      observedAt: "0",
+      recognition: "unknown",
+      modeState: "unknown",
+      immediatePeer: null,
+      presentationObservation: false,
+      conflict: false,
+      contactPolicy: "single-primary",
+    },
+  },
+  get: () => ({
+    feature: "unknown",
+    state: "unknown",
+    route: "test",
+    routeGeneration: "0",
+    epoch: "0",
+    source: "environment",
+    observedAt: "0",
+    recognition: "unknown",
+    modeState: "unknown",
+    immediatePeer: null,
+    presentationObservation: false,
+    conflict: false,
+    contactPolicy: null,
+  }),
+  supports: () => false,
+};
+
 function createApp(): SytuiApp<null> {
   return {
     snapshot: { frameId: null, framesWritten: 0, inputEvents: 0, state: "new" },
@@ -53,6 +101,7 @@ function createApp(): SytuiApp<null> {
       dispatchAsync: () => Promise.reject(new Error("test interaction is not used")),
       dispatchBatchAsync: () => Promise.reject(new Error("test interaction is not used")),
     },
+    capabilities,
     keymap: null,
     styleEnvironment: {},
     lastError: null,
