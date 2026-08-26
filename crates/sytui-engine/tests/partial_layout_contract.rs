@@ -1,0 +1,201 @@
+#![expect(
+    clippy::expect_used,
+    reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
+)]
+
+use sytui_engine::{
+    Engine, LayoutAdapter, LayoutAxis, LayoutCache, LayoutLength, LayoutNode, LayoutOverlay,
+    LayoutRequest, LayoutScroll, LayoutSize, LayoutViewport,
+};
+use sytui_protocol::{
+    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
+    NodeId, SessionId, TransactionId,
+};
+
+fn request(first_revision: u64, scroll: u32) -> LayoutRequest {
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(20);
+    root.height = LayoutLength::fixed(2);
+    root.direction = LayoutAxis::Row;
+    root.gap = 1;
+    root.scroll = LayoutScroll { columns: scroll, rows: 0 };
+
+    let mut first = LayoutNode::new(2);
+    first.width = LayoutLength::fixed(4);
+    first.height = LayoutLength::fixed(1);
+    first.content_revision = first_revision;
+    first.intrinsic = Some(LayoutSize { width: 4, height: 1 });
+
+    let mut second = LayoutNode::new(3);
+    second.width = LayoutLength::fixed(4);
+    second.height = LayoutLength::fixed(1);
+    second.intrinsic = Some(LayoutSize { width: 4, height: 1 });
+
+    root.children = vec![first, second];
+    LayoutRequest::new(LayoutViewport { columns: 20, rows: 2 }, root)
+}
+
+fn with_overlay(mut request: LayoutRequest, x: i32) -> LayoutRequest {
+    request.overlays.push(LayoutOverlay {
+        id: 10,
+        owner_id: 2,
+        x,
+        y: 0,
+        width: 1,
+        height: 1,
+        z_index: 1,
+        clip_to_owner: true,
+    });
+    request
+}
+
+fn handle(node: u64) -> HostHandle {
+    HostHandle::new(
+        SessionId::new(1).expect("session"),
+        NodeId::new(node).expect("node"),
+        NodeGeneration::new(1).expect("generation"),
+    )
+}
+
+fn text(value: &str) -> BoundedText {
+    BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).expect("bounded text")
+}
+
+fn batch(transaction: u64, operations: Vec<Mutation>) -> MutationBatch {
+    let mut operations = operations;
+    operations.push(Mutation::Commit {
+        transaction: TransactionId::new(transaction).expect("transaction"),
+    });
+    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("valid mutation batch")
+}
+
+#[test]
+fn no_op_returns_previous_result_without_placement_work() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let request = request(0, 0);
+    adapter.solve_incremental(&request, &mut cache, &[1, 2, 3]).expect("initial solve");
+    let before = cache.stats();
+
+    let result = adapter.solve_incremental(&request, &mut cache, &[]).expect("no-op solve");
+    let after = cache.stats();
+
+    assert_eq!(result.placements.len(), 3);
+    assert_eq!(after.solves, before.solves + 1);
+    assert_eq!(after.no_op_solves, before.no_op_solves + 1);
+    assert_eq!(after.visited_nodes, before.visited_nodes);
+    assert_eq!(after.solved_nodes, before.solved_nodes);
+}
+
+#[test]
+fn leaf_change_reuses_unaffected_sibling_and_matches_full_geometry() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let initial = request(0, 0);
+    adapter.solve_incremental(&initial, &mut cache, &[1, 2, 3]).expect("initial solve");
+
+    let changed = request(1, 0);
+    let partial =
+        adapter.solve_incremental(&changed, &mut cache, &[2]).expect("partial leaf solve");
+    let full = adapter.solve(&changed).expect("full leaf solve");
+
+    assert_eq!(partial.geometry_hash(), full.geometry_hash());
+    assert_eq!(partial, full);
+    let stats = cache.stats();
+    assert!(stats.reused_nodes >= 1);
+    assert!(stats.solved_nodes <= 5);
+    assert!(stats.partial_solves >= 1);
+}
+
+#[test]
+fn intrinsic_and_scroll_changes_are_not_stale() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let initial = request(0, 0);
+    adapter.solve_incremental(&initial, &mut cache, &[1, 2, 3]).expect("initial solve");
+
+    let changed_intrinsic = request(2, 0);
+    let partial =
+        adapter.solve_incremental(&changed_intrinsic, &mut cache, &[2]).expect("intrinsic solve");
+    let full = adapter.solve(&changed_intrinsic).expect("full intrinsic solve");
+    assert_eq!(partial.geometry_hash(), full.geometry_hash());
+    assert_eq!(partial, full);
+
+    let changed_scroll = request(2, 1);
+    let partial =
+        adapter.solve_incremental(&changed_scroll, &mut cache, &[1]).expect("scroll solve");
+    let full = adapter.solve(&changed_scroll).expect("full scroll solve");
+    assert_eq!(partial.geometry_hash(), full.geometry_hash());
+    assert_eq!(partial, full);
+}
+
+#[test]
+fn viewport_resize_forces_fresh_geometry() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let initial = request(0, 0);
+    adapter.solve_incremental(&initial, &mut cache, &[1, 2, 3]).expect("initial solve");
+
+    let mut resized = request(0, 0);
+    resized.viewport = LayoutViewport { columns: 24, rows: 2 };
+    let partial = adapter.solve_incremental(&resized, &mut cache, &[]).expect("resize solve");
+    let full = adapter.solve(&resized).expect("full resize solve");
+
+    assert_eq!(partial.geometry_hash(), full.geometry_hash());
+    assert_eq!(partial, full);
+    let stats = cache.stats();
+    assert_eq!(stats.reused_nodes, 0);
+    assert!(stats.full_solves >= 2);
+}
+
+#[test]
+fn overlay_change_reuses_tree_but_matches_full_overlay_geometry() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let initial = with_overlay(request(0, 0), 0);
+    adapter.solve_incremental(&initial, &mut cache, &[1, 2, 3]).expect("initial overlay solve");
+
+    let changed = with_overlay(request(0, 0), 2);
+    let partial =
+        adapter.solve_incremental(&changed, &mut cache, &[]).expect("partial overlay solve");
+    let full = adapter.solve(&changed).expect("full overlay solve");
+
+    assert_eq!(partial, full);
+    assert_eq!(partial.placements.last().expect("overlay placement").rect.x, 2);
+    assert!(cache.stats().reused_nodes >= 3);
+}
+
+#[test]
+fn retained_invalidation_drives_no_op_and_leaf_partial_work() {
+    let root = handle(1);
+    let branch = handle(2);
+    let leaf = handle(3);
+    let sibling = handle(4);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateView { handle: branch, parent: root },
+                Mutation::CreateText { handle: leaf, parent: branch, text: text("one") },
+                Mutation::CreateView { handle: sibling, parent: root },
+            ],
+        ))
+        .expect("initial retained tree");
+
+    engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("initial layout");
+    let initial_stats = engine.layout_work_stats();
+    engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("no-op layout");
+    let no_op_stats = engine.layout_work_stats();
+    assert_eq!(no_op_stats.no_op_solves, initial_stats.no_op_solves + 1);
+
+    engine
+        .apply_batch(&batch(2, vec![Mutation::SetText { handle: leaf, text: text("two") }]))
+        .expect("leaf text update");
+    engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("partial layout");
+    let partial_stats = engine.layout_work_stats();
+    assert!(partial_stats.reused_nodes >= 1);
+    let partial_solved = partial_stats.solved_nodes.saturating_sub(no_op_stats.solved_nodes);
+    assert!(partial_solved < initial_stats.solved_nodes);
+}

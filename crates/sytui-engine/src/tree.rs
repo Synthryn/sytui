@@ -11,9 +11,9 @@ use crate::render;
 use crate::{
     AnsiFrame, DirtyFlags, DirtyState, EngineError, EngineResult, HandleArena, HitRegion,
     HitTestIndex, HitTestResult, IntrinsicMeasurementCache, IntrinsicMeasurementLimits,
-    IntrinsicMeasurementStats, InvalidationRevision, InvalidationState, LayoutAdapter, LayoutError,
-    LayoutLimits, LayoutRequest, LayoutResult, LayoutViewport, MAX_HIT_REGIONS, NodeKind,
-    NodeSnapshot,
+    IntrinsicMeasurementStats, InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache,
+    LayoutError, LayoutLimits, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats,
+    MAX_HIT_REGIONS, NodeKind, NodeSnapshot,
 };
 
 /// Opaque retained engine state.
@@ -183,10 +183,43 @@ impl Engine {
             .map_err(LayoutError::from)?;
         let request =
             LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() };
-        let result = LayoutAdapter::new()
-            .solve_with_cache(&request, &mut candidate.intrinsic_measurements)?;
+        let dirty_ids = candidate.layout_dirty_ids();
+        let result = LayoutAdapter::new().solve_incremental_with_cache(
+            &request,
+            &mut candidate.layout_cache,
+            &dirty_ids,
+            &mut candidate.intrinsic_measurements,
+        )?;
+        candidate.layout_revision = candidate.revision;
         self.state = candidate;
         Ok(result)
+    }
+
+    /// Alias for [`Self::layout`] that names the retained incremental path.
+    pub fn layout_partial(
+        &mut self,
+        viewport: LayoutViewport,
+    ) -> Result<LayoutResult, LayoutError> {
+        self.layout(viewport)
+    }
+
+    /// Alias for [`Self::layout`] for callers that name retained work directly.
+    pub fn layout_incremental(
+        &mut self,
+        viewport: LayoutViewport,
+    ) -> Result<LayoutResult, LayoutError> {
+        self.layout(viewport)
+    }
+
+    /// Return cumulative native layout work counters.
+    pub fn layout_work_stats(&self) -> LayoutWorkStats {
+        self.state.layout_cache.stats()
+    }
+
+    /// Clear the previous layout result and force the next solve to rebuild.
+    pub fn clear_layout_cache(&mut self) {
+        self.state.layout_cache.clear();
+        self.state.layout_revision = 0;
     }
 
     /// Return retained intrinsic measurement cache counters.
@@ -256,6 +289,8 @@ pub(crate) struct EngineState {
     detached: BTreeSet<NodeId>,
     hit_test: HitTestIndex,
     intrinsic_measurements: IntrinsicMeasurementCache,
+    layout_cache: LayoutCache,
+    layout_revision: InvalidationRevision,
     last_transaction: Option<sytui_protocol::TransactionId>,
     revision: InvalidationRevision,
 }
@@ -279,6 +314,8 @@ impl EngineState {
             detached: BTreeSet::new(),
             hit_test: HitTestIndex::with_max_regions(max_hit_regions),
             intrinsic_measurements: IntrinsicMeasurementCache::unvalidated(measurement_limits),
+            layout_cache: LayoutCache::new(),
+            layout_revision: 0,
             last_transaction: None,
             revision: 0,
         }
@@ -348,6 +385,24 @@ impl EngineState {
                 self.intrinsic_measurements.invalidate_identity(handle.node().get());
             }
         }
+    }
+
+    fn layout_dirty_ids(&self) -> Vec<u64> {
+        if !self.layout_cache.has_result() {
+            return self.nodes.keys().map(|id| id.get()).collect();
+        }
+        self.nodes
+            .values()
+            .filter(|node| {
+                let revision = node
+                    .dirty
+                    .structural_revision()
+                    .max(node.dirty.layout_revision())
+                    .max(node.dirty.text_revision());
+                revision > self.layout_revision
+            })
+            .map(|node| node.handle.node().get())
+            .collect()
     }
 
     fn invalidate_intrinsic_measurements(&mut self, operation: &Mutation, targets: &[HostHandle]) {

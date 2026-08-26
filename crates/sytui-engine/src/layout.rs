@@ -354,6 +354,120 @@ pub struct LayoutResult {
     pub active_conditions: Vec<String>,
 }
 
+impl LayoutResult {
+    /// Return a deterministic hash of all solved placement geometry.
+    ///
+    /// Conditions are intentionally excluded; callers can compare this value
+    /// when validating partial geometry against an independent full solve.
+    pub fn geometry_hash(&self) -> u64 {
+        let mut hash = 14_695_981_039_346_656_037_u64;
+        fingerprint_u64(&mut hash, u64::from(self.viewport.columns));
+        fingerprint_u64(&mut hash, u64::from(self.viewport.rows));
+        fingerprint_u64(&mut hash, u64::try_from(self.placements.len()).unwrap_or(u64::MAX));
+        for placement in &self.placements {
+            fingerprint_u64(&mut hash, placement.id);
+            fingerprint_option_u64(&mut hash, placement.owner_id);
+            fingerprint_rect(&mut hash, placement.rect);
+            fingerprint_rect(&mut hash, placement.content_rect);
+            match placement.clipped_rect {
+                Some(rect) => {
+                    fingerprint_u64(&mut hash, 1);
+                    fingerprint_rect(&mut hash, rect);
+                }
+                None => fingerprint_u64(&mut hash, 0),
+            }
+            fingerprint_u64(&mut hash, u64::from(placement.scroll_extent.width));
+            fingerprint_u64(&mut hash, u64::from(placement.scroll_extent.height));
+            fingerprint_u64(&mut hash, u64::from(placement.scroll_offset.columns));
+            fingerprint_u64(&mut hash, u64::from(placement.scroll_offset.rows));
+            fingerprint_bool(&mut hash, placement.visible);
+            fingerprint_bool(&mut hash, placement.is_overlay);
+            fingerprint_i32(&mut hash, placement.z_index);
+            fingerprint_u64(&mut hash, u64::try_from(placement.source_order).unwrap_or(u64::MAX));
+        }
+        hash
+    }
+}
+
+/// Cumulative work counters for native layout solves.
+///
+/// The counters are intentionally expressed in admitted layout nodes rather
+/// than allocations or runtime-specific objects. This keeps incremental work
+/// observable without exposing the implementation used to store a retained
+/// result.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct LayoutWorkStats {
+    /// Number of solve requests accepted by a cache.
+    pub solves: usize,
+    /// Number of requests that recomputed every admitted retained placement.
+    pub full_solves: usize,
+    /// Number of requests that reused at least one retained subtree.
+    pub partial_solves: usize,
+    /// Number of requests returned directly without traversing placements.
+    pub no_op_solves: usize,
+    /// Number of placements visited while computing geometry.
+    pub visited_nodes: usize,
+    /// Number of placements emitted by a fresh geometry computation.
+    pub solved_nodes: usize,
+    /// Number of placements copied from the previous retained result.
+    pub reused_nodes: usize,
+}
+
+impl LayoutWorkStats {
+    fn record(&mut self, work: SolveWork) {
+        self.solves = self.solves.saturating_add(1);
+        self.visited_nodes = self.visited_nodes.saturating_add(work.visited_nodes);
+        self.solved_nodes = self.solved_nodes.saturating_add(work.solved_nodes);
+        self.reused_nodes = self.reused_nodes.saturating_add(work.reused_nodes);
+        if work.reused_nodes == 0 {
+            self.full_solves = self.full_solves.saturating_add(1);
+        } else {
+            self.partial_solves = self.partial_solves.saturating_add(1);
+        }
+    }
+}
+
+/// Retained result state used by the incremental layout entry point.
+///
+/// The cache owns the previous request and result so an engine can update it
+/// atomically with its retained tree. A failed solve leaves both untouched.
+#[derive(Clone, Debug, Default)]
+pub struct LayoutCache {
+    snapshot: Option<LayoutSnapshot>,
+    stats: LayoutWorkStats,
+}
+
+impl LayoutCache {
+    /// Construct an empty retained layout cache.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Return cumulative work counters since creation or reset.
+    pub const fn stats(&self) -> LayoutWorkStats {
+        self.stats
+    }
+
+    /// Return whether one prior layout result is available for reuse.
+    pub const fn has_result(&self) -> bool {
+        self.snapshot.is_some()
+    }
+
+    /// Remove the retained result while retaining cumulative counters.
+    pub fn clear(&mut self) {
+        self.snapshot = None;
+    }
+}
+
+#[derive(Clone, Debug)]
+struct LayoutSnapshot {
+    request: LayoutRequest,
+    result: LayoutResult,
+    fingerprints: BTreeMap<(u64, u64), u64>,
+    placement_ranges: BTreeMap<u64, (usize, usize)>,
+    inherited_clips: BTreeMap<u64, Option<LayoutRect>>,
+}
+
 /// Limits injected into one adapter instance.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LayoutLimits {
@@ -930,15 +1044,94 @@ impl LayoutAdapter {
         self.solve_with_cache(request, &mut cache)
     }
 
+    /// Incrementally solve one request against a retained layout result.
+    ///
+    /// `dirty_ids` contains stable node identities whose geometry or intrinsic
+    /// inputs changed. Ancestors may be included by the retained invalidation
+    /// layer; the adapter still checks subtree fingerprints before reusing a
+    /// placement, so an incomplete hint fails closed to fresh geometry rather
+    /// than returning stale coordinates.
+    pub fn solve_incremental(
+        &self,
+        request: &LayoutRequest,
+        layout_cache: &mut LayoutCache,
+        dirty_ids: &[u64],
+    ) -> Result<LayoutResult, LayoutError> {
+        let mut measurement_cache = self.measurement_cache.borrow_mut();
+        self.solve_incremental_with_cache(request, layout_cache, dirty_ids, &mut measurement_cache)
+    }
+
+    /// Alias emphasizing that only invalidated retained work is recomputed.
+    pub fn solve_partial(
+        &self,
+        request: &LayoutRequest,
+        layout_cache: &mut LayoutCache,
+        dirty_ids: &[u64],
+    ) -> Result<LayoutResult, LayoutError> {
+        self.solve_incremental(request, layout_cache, dirty_ids)
+    }
+
     /// Validate and solve one request using caller-owned retained cache state.
     pub(crate) fn solve_with_cache(
         &self,
         request: &LayoutRequest,
         cache: &mut IntrinsicMeasurementCache,
     ) -> Result<LayoutResult, LayoutError> {
+        self.solve_internal(request, cache, None, &BTreeSet::new(), false)
+            .map(|output| output.result)
+    }
+
+    pub(crate) fn solve_incremental_with_cache(
+        &self,
+        request: &LayoutRequest,
+        layout_cache: &mut LayoutCache,
+        dirty_ids: &[u64],
+        measurement_cache: &mut IntrinsicMeasurementCache,
+    ) -> Result<LayoutResult, LayoutError> {
+        let dirty_ids = dirty_ids.iter().copied().collect::<BTreeSet<_>>();
+        if let Some(snapshot) = layout_cache.snapshot.as_ref() {
+            if snapshot.request == *request && dirty_ids.is_empty() {
+                layout_cache.stats.solves = layout_cache.stats.solves.saturating_add(1);
+                layout_cache.stats.no_op_solves = layout_cache.stats.no_op_solves.saturating_add(1);
+                return Ok(snapshot.result.clone());
+            }
+        }
+
+        let previous = layout_cache.snapshot.as_ref();
+        let allow_reuse =
+            previous.is_some_and(|snapshot| snapshot.request.viewport == request.viewport);
+        let output =
+            self.solve_internal(request, measurement_cache, previous, &dirty_ids, allow_reuse)?;
+        let snapshot = LayoutSnapshot {
+            request: request.clone(),
+            result: output.result.clone(),
+            fingerprints: output.fingerprints,
+            placement_ranges: build_placement_ranges(&request.root, &output.result.placements)?,
+            inherited_clips: output.inherited_clips,
+        };
+        layout_cache.snapshot = Some(snapshot);
+        layout_cache.stats.record(output.work);
+        Ok(output.result)
+    }
+
+    fn solve_internal(
+        &self,
+        request: &LayoutRequest,
+        cache: &mut IntrinsicMeasurementCache,
+        previous: Option<&LayoutSnapshot>,
+        dirty_ids: &BTreeSet<u64>,
+        allow_reuse: bool,
+    ) -> Result<SolveOutput, LayoutError> {
         self.limits.validate()?;
         cache.limits.validate()?;
-        let mut context = SolveContext::new(self.limits, cache, request.viewport)?;
+        let mut context = SolveContext::new(
+            self.limits,
+            cache,
+            request.viewport,
+            previous,
+            dirty_ids,
+            allow_reuse,
+        )?;
         context.validate_node(&request.root, 0)?;
         context.validate_conditions(&request.conditions)?;
         context.validate_overlays(&request.overlays)?;
@@ -970,7 +1163,7 @@ impl LayoutAdapter {
             width: request.viewport.columns,
             height: request.viewport.rows,
         });
-        context.place_node(
+        context.place_or_reuse(
             &request.root,
             NodeBox { x: Rat::zero(), y: Rat::zero(), width, height },
             NodePlacement { owner_id: None, inherited_clip: viewport_clip },
@@ -982,10 +1175,16 @@ impl LayoutAdapter {
             .filter(|condition| condition.matches(request.viewport))
             .map(|condition| condition.name.clone())
             .collect();
-        Ok(LayoutResult {
+        let result = LayoutResult {
             viewport: request.viewport,
             placements: context.placements,
             active_conditions,
+        };
+        Ok(SolveOutput {
+            result,
+            work: context.work,
+            fingerprints: context.subtree_fingerprints,
+            inherited_clips: context.inherited_clips,
         })
     }
 }
@@ -1118,22 +1317,92 @@ fn gcd(left: i128, right: i128) -> Result<i128, LayoutError> {
     Ok(if a == 0 { 1 } else { a })
 }
 
-struct SolveContext<'cache> {
+#[expect(
+    clippy::struct_field_names,
+    reason = "Internal counters intentionally share the admitted node unit."
+)]
+#[derive(Clone, Copy, Debug, Default)]
+struct SolveWork {
+    visited_nodes: usize,
+    solved_nodes: usize,
+    reused_nodes: usize,
+}
+
+struct SolveOutput {
+    result: LayoutResult,
+    work: SolveWork,
+    fingerprints: BTreeMap<(u64, u64), u64>,
+    inherited_clips: BTreeMap<u64, Option<LayoutRect>>,
+}
+
+#[derive(Clone, Copy)]
+struct NodeGeometry {
+    rect: LayoutRect,
+    content_rect: LayoutRect,
+    clipped_rect: Option<LayoutRect>,
+    content_x: Rat,
+    content_y: Rat,
+    content_width: Rat,
+    content_height: Rat,
+}
+
+fn build_placement_ranges(
+    node: &LayoutNode,
+    placements: &[LayoutPlacement],
+) -> Result<BTreeMap<u64, (usize, usize)>, LayoutError> {
+    fn visit(
+        node: &LayoutNode,
+        placements: &[LayoutPlacement],
+        cursor: &mut usize,
+        ranges: &mut BTreeMap<u64, (usize, usize)>,
+    ) -> Result<(), LayoutError> {
+        let start = *cursor;
+        let placement = placements
+            .get(*cursor)
+            .ok_or_else(|| LayoutError::invalid("layout placement range is incomplete"))?;
+        if placement.id != node.id || placement.is_overlay {
+            return Err(LayoutError::invalid("layout placement order is not retained preorder"));
+        }
+        *cursor = (*cursor).saturating_add(1);
+        for child in &node.children {
+            visit(child, placements, cursor, ranges)?;
+        }
+        ranges.insert(node.id, (start, *cursor));
+        Ok(())
+    }
+
+    let mut cursor = 0;
+    let mut ranges = BTreeMap::new();
+    visit(node, placements, &mut cursor, &mut ranges)?;
+    Ok(ranges)
+}
+
+struct SolveContext<'cache, 'previous> {
     limits: LayoutLimits,
     measurement_cache: &'cache mut IntrinsicMeasurementCache,
+    previous: Option<&'previous LayoutSnapshot>,
+    dirty_ids: &'previous BTreeSet<u64>,
+    allow_reuse: bool,
     measurement_visits: usize,
     base_measurements: BTreeMap<IntrinsicBaseKey, SizeRat>,
     subtree_fingerprints: BTreeMap<(u64, u64), u64>,
+    subtree_counts: BTreeMap<(u64, u64), usize>,
+    subtree_dirty: BTreeMap<(u64, u64), bool>,
+    inherited_clips: BTreeMap<u64, Option<LayoutRect>>,
     seen: BTreeSet<u64>,
     node_count: usize,
     placements: Vec<LayoutPlacement>,
+    work: SolveWork,
 }
 
-impl<'cache> SolveContext<'cache> {
+impl<'cache, 'previous> SolveContext<'cache, 'previous> {
     fn new(
         limits: LayoutLimits,
         measurement_cache: &'cache mut IntrinsicMeasurementCache,
         viewport: LayoutViewport,
+        previous: Option<&'previous LayoutSnapshot>,
+        dirty_ids: &'previous BTreeSet<u64>,
+        allow_reuse: bool,
     ) -> Result<Self, LayoutError> {
         if viewport.columns > limits.max_dimension {
             return Err(LayoutError::limit(
@@ -1152,12 +1421,19 @@ impl<'cache> SolveContext<'cache> {
         Ok(Self {
             limits,
             measurement_cache,
+            previous,
+            dirty_ids,
+            allow_reuse,
             measurement_visits: 0,
             base_measurements: BTreeMap::new(),
             subtree_fingerprints: BTreeMap::new(),
+            subtree_counts: BTreeMap::new(),
+            subtree_dirty: BTreeMap::new(),
+            inherited_clips: BTreeMap::new(),
             seen: BTreeSet::new(),
             node_count: 0,
             placements: Vec::new(),
+            work: SolveWork::default(),
         })
     }
 
@@ -1203,7 +1479,24 @@ impl<'cache> SolveContext<'cache> {
             self.validate_node(child, depth + 1)?;
         }
         let fingerprint = self.subtree_fingerprint(node)?;
-        self.subtree_fingerprints.insert((node.id, node.generation), fingerprint);
+        let key = (node.id, node.generation);
+        let child_count = node.children.iter().try_fold(0_usize, |count, child| {
+            let child_key = (child.id, child.generation);
+            let child_count = self
+                .subtree_counts
+                .get(&child_key)
+                .copied()
+                .ok_or_else(|| LayoutError::invalid("layout subtree count is missing"))?;
+            count.checked_add(child_count).ok_or_else(LayoutError::overflow)
+        })?;
+        let subtree_count = child_count.checked_add(1).ok_or_else(LayoutError::overflow)?;
+        let subtree_dirty = self.dirty_ids.contains(&node.id)
+            || node.children.iter().any(|child| {
+                self.subtree_dirty.get(&(child.id, child.generation)).copied().unwrap_or(true)
+            });
+        self.subtree_fingerprints.insert(key, fingerprint);
+        self.subtree_counts.insert(key, subtree_count);
+        self.subtree_dirty.insert(key, subtree_dirty);
         Ok(())
     }
 
@@ -1544,14 +1837,85 @@ impl<'cache> SolveContext<'cache> {
         }
     }
 
-    fn place_node(
+    fn place_or_reuse(
         &mut self,
         node: &LayoutNode,
         node_box: NodeBox,
         placement: NodePlacement,
     ) -> Result<(), LayoutError> {
+        if self.try_reuse(node, node_box, placement)? {
+            return Ok(());
+        }
+        self.place_node(node, node_box, placement)
+    }
+
+    fn try_reuse(
+        &mut self,
+        node: &LayoutNode,
+        node_box: NodeBox,
+        placement: NodePlacement,
+    ) -> Result<bool, LayoutError> {
+        if !self.allow_reuse {
+            return Ok(false);
+        }
+        let Some(previous) = self.previous else {
+            return Ok(false);
+        };
+        let key = (node.id, node.generation);
+        if self.subtree_dirty.get(&key).copied().unwrap_or(true) {
+            return Ok(false);
+        }
+        let Some(fingerprint) = self.subtree_fingerprints.get(&key).copied() else {
+            return Ok(false);
+        };
+        if previous.fingerprints.get(&key).copied() != Some(fingerprint) {
+            return Ok(false);
+        }
+        let geometry = Self::node_geometry(node, node_box, placement.inherited_clip)?;
+        let Some((start, end)) = previous.placement_ranges.get(&node.id).copied() else {
+            return Ok(false);
+        };
+        let expected_count = self.subtree_counts.get(&key).copied().unwrap_or(0);
+        if end.saturating_sub(start) != expected_count {
+            return Ok(false);
+        }
+        let Some(previous_placement) = previous.result.placements.get(start).copied() else {
+            return Ok(false);
+        };
+        if previous_placement.id != node.id
+            || previous_placement.owner_id != placement.owner_id
+            || previous_placement.rect != geometry.rect
+            || previous_placement.content_rect != geometry.content_rect
+            || previous_placement.clipped_rect != geometry.clipped_rect
+            || previous_placement.visible != is_visible(geometry.clipped_rect)
+            || previous.inherited_clips.get(&node.id).copied() != Some(placement.inherited_clip)
+        {
+            return Ok(false);
+        }
+        let Some(previous_placements) = previous.result.placements.get(start..end) else {
+            return Ok(false);
+        };
+        for old in previous_placements {
+            let mut copied = *old;
+            copied.source_order = self.placements.len();
+            self.placements.push(copied);
+            let inherited_clip = previous
+                .inherited_clips
+                .get(&old.id)
+                .copied()
+                .ok_or_else(|| LayoutError::invalid("layout inherited clip is missing"))?;
+            self.inherited_clips.insert(old.id, inherited_clip);
+        }
+        self.work.reused_nodes = self.work.reused_nodes.saturating_add(expected_count);
+        Ok(true)
+    }
+
+    fn node_geometry(
+        node: &LayoutNode,
+        node_box: NodeBox,
+        inherited_clip: Option<LayoutRect>,
+    ) -> Result<NodeGeometry, LayoutError> {
         let NodeBox { x, y, width, height } = node_box;
-        let NodePlacement { owner_id, inherited_clip } = placement;
         let rect = Self::quantize_rect(x, y, width, height)?;
         let horizontal = node
             .border
@@ -1579,17 +1943,39 @@ impl<'cache> SolveContext<'cache> {
         let content_rect =
             Self::quantize_rect(content_x, content_y, content_width, content_height)?;
         let clipped_rect = intersect(inherited_clip, rect);
+        Ok(NodeGeometry {
+            rect,
+            content_rect,
+            clipped_rect,
+            content_x,
+            content_y,
+            content_width,
+            content_height,
+        })
+    }
+
+    fn place_node(
+        &mut self,
+        node: &LayoutNode,
+        node_box: NodeBox,
+        placement: NodePlacement,
+    ) -> Result<(), LayoutError> {
+        self.work.visited_nodes = self.work.visited_nodes.saturating_add(1);
+        self.work.solved_nodes = self.work.solved_nodes.saturating_add(1);
+        let NodePlacement { owner_id, inherited_clip } = placement;
+        self.inherited_clips.insert(node.id, inherited_clip);
+        let geometry = Self::node_geometry(node, node_box, inherited_clip)?;
         let source_order = self.placements.len();
         let placement_index = source_order;
         self.placements.push(LayoutPlacement {
             id: node.id,
             owner_id,
-            rect,
-            content_rect,
-            clipped_rect,
+            rect: geometry.rect,
+            content_rect: geometry.content_rect,
+            clipped_rect: geometry.clipped_rect,
             scroll_extent: LayoutSize::default(),
             scroll_offset: LayoutScroll::default(),
-            visible: is_visible(clipped_rect),
+            visible: is_visible(geometry.clipped_rect),
             is_overlay: false,
             z_index: 0,
             source_order,
@@ -1597,15 +1983,15 @@ impl<'cache> SolveContext<'cache> {
         let child_clip = match node.overflow {
             LayoutOverflow::Visible => inherited_clip,
             LayoutOverflow::Clip | LayoutOverflow::Scroll => {
-                intersect(inherited_clip, content_rect)
+                intersect(inherited_clip, geometry.content_rect)
             }
         };
         let scroll_geometry = self.place_children(
             node,
-            content_x,
-            content_y,
-            content_width,
-            content_height,
+            geometry.content_x,
+            geometry.content_y,
+            geometry.content_width,
+            geometry.content_height,
             child_clip,
         )?;
         let placement = self
@@ -1701,7 +2087,7 @@ impl<'cache> SolveContext<'cache> {
                 .y
                 .subtract(Rat::from_i128(scroll_geometry.leading_y, 1)?)?
                 .subtract(Rat::integer(scroll_geometry.offset.rows))?;
-            self.place_node(
+            self.place_or_reuse(
                 plan.child,
                 NodeBox {
                     x: child_x,
@@ -2123,6 +2509,27 @@ fn fingerprint_u64(hash: &mut u64, value: u64) {
 
 fn fingerprint_bool(hash: &mut u64, value: bool) {
     fingerprint_u64(hash, u64::from(value));
+}
+
+fn fingerprint_option_u64(hash: &mut u64, value: Option<u64>) {
+    match value {
+        Some(value) => {
+            fingerprint_u64(hash, 1);
+            fingerprint_u64(hash, value);
+        }
+        None => fingerprint_u64(hash, 0),
+    }
+}
+
+fn fingerprint_rect(hash: &mut u64, rect: LayoutRect) {
+    fingerprint_i32(hash, rect.x);
+    fingerprint_i32(hash, rect.y);
+    fingerprint_u64(hash, u64::from(rect.width));
+    fingerprint_u64(hash, u64::from(rect.height));
+}
+
+fn fingerprint_i32(hash: &mut u64, value: i32) {
+    fingerprint_u64(hash, u64::from_ne_bytes(i64::from(value).to_ne_bytes()));
 }
 
 fn fingerprint_option_u32(hash: &mut u64, value: Option<u32>) {
