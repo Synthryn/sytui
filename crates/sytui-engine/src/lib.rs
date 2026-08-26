@@ -3,13 +3,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::{
-    CURRENT_PROTOCOL_REVISION, CallbackToken, HostHandle, Limits, Mutation, MutationBatch, NodeId,
-    PropertyValue, ProtocolError, SessionId,
+    CURRENT_PROTOCOL_REVISION, CallbackToken, HostHandle, Limits, Mutation, MutationBatch,
+    NodeGeneration, NodeId, PropertyValue, ProtocolError, SessionId,
 };
 
 mod handles;
+mod invalidation;
 mod render;
 pub use handles::HandleArena;
+pub use invalidation::{
+    DirtyFlags, DirtyKind, DirtyState, EngineRevision, InvalidationRevision, InvalidationState,
+    MAX_INVALIDATION_REVISION, NodeInvalidation,
+};
 pub use render::AnsiFrame;
 
 /// Result type returned by engine operations.
@@ -102,6 +107,7 @@ pub struct NodeSnapshot {
     callback: Option<CallbackToken>,
     properties: BTreeMap<String, PropertyValue>,
     styles: BTreeMap<String, PropertyValue>,
+    dirty: DirtyState,
 }
 
 impl NodeSnapshot {
@@ -143,6 +149,16 @@ impl NodeSnapshot {
     /// Returns the retained typed style values in deterministic key order.
     pub fn styles(&self) -> &BTreeMap<String, PropertyValue> {
         &self.styles
+    }
+
+    /// Returns the node's retained invalidation state.
+    pub const fn dirty(&self) -> DirtyState {
+        self.dirty
+    }
+
+    /// Alias for [`Self::dirty`].
+    pub const fn invalidation(&self) -> DirtyState {
+        self.dirty()
     }
 }
 
@@ -200,6 +216,63 @@ impl Engine {
         self.state.last_transaction
     }
 
+    /// Returns the bounded committed revision of retained invalidation state.
+    pub const fn revision(&self) -> InvalidationRevision {
+        self.state.revision
+    }
+
+    /// Returns invalidation state for a current-generation retained handle.
+    pub fn dirty(&self, handle: HostHandle) -> EngineResult<DirtyState> {
+        let id = self.state.require_handle(handle)?;
+        self.state
+            .nodes
+            .get(&id)
+            .map(|node| node.dirty)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))
+    }
+
+    /// Alias for [`Self::dirty`].
+    pub fn invalidation(&self, handle: HostHandle) -> EngineResult<InvalidationState> {
+        self.dirty(handle)
+    }
+
+    /// Returns retained handles whose dirty state intersects `flags`.
+    pub fn dirty_nodes(&self, flags: DirtyFlags) -> Vec<HostHandle> {
+        if flags.is_empty() {
+            return Vec::new();
+        }
+        self.state
+            .nodes
+            .values()
+            .filter(|node| node.dirty.flags().intersects(flags))
+            .map(|node| node.handle)
+            .collect()
+    }
+
+    /// Clears selected dirty categories for one retained handle.
+    pub fn clear_dirty(&mut self, handle: HostHandle, flags: DirtyFlags) -> EngineResult<()> {
+        let id = self.state.require_handle(handle)?;
+        self.state
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?
+            .dirty
+            .clear(flags);
+        Ok(())
+    }
+
+    /// Clears selected dirty categories for every retained node.
+    pub fn clear_dirty_all(&mut self, flags: DirtyFlags) {
+        for node in self.state.nodes.values_mut() {
+            node.dirty.clear(flags);
+        }
+    }
+
+    /// Clears every dirty category for every retained node.
+    pub fn clear_all_dirty(&mut self) {
+        self.clear_dirty_all(DirtyFlags::ALL);
+    }
+
     /// Returns root handles in retained creation order.
     pub fn roots(&self) -> Vec<HostHandle> {
         self.state
@@ -230,6 +303,7 @@ struct EngineState {
     roots: Vec<NodeId>,
     detached: BTreeSet<NodeId>,
     last_transaction: Option<sytui_protocol::TransactionId>,
+    revision: InvalidationRevision,
 }
 
 impl Default for EngineState {
@@ -248,6 +322,7 @@ impl EngineState {
             roots: Vec::new(),
             detached: BTreeSet::new(),
             last_transaction: None,
+            revision: 0,
         }
     }
 
@@ -258,6 +333,7 @@ impl EngineState {
             return Err(EngineError::invalid_input("mutation batch must not be empty"));
         }
 
+        let mut pending_dirty = BTreeMap::new();
         let mut commit = None;
         for (index, operation) in operations.iter().enumerate() {
             if matches!(operation, Mutation::Commit { .. }) {
@@ -274,17 +350,34 @@ impl EngineState {
             if commit.is_some() {
                 return Err(EngineError::invalid_input("mutation occurs after commit"));
             }
-            self.apply_operation(operation)?;
+            let targets = self.operation_targets(operation);
+            if self.apply_operation(operation)? {
+                let flags = dirty_flags(operation);
+                for target in targets {
+                    self.collect_dirty(target, flags, &mut pending_dirty);
+                }
+            }
         }
 
         let Some(transaction) = commit else {
             return Err(EngineError::invalid_input("mutation batch is missing commit"));
         };
+        if !pending_dirty.is_empty() {
+            let revision = self.next_revision()?;
+            for ((node_id, generation), flags) in pending_dirty {
+                if let Some(node) = self.nodes.get_mut(&node_id) {
+                    if node.handle.generation() == generation {
+                        node.dirty.mark(flags, revision);
+                    }
+                }
+            }
+            self.revision = revision;
+        }
         self.last_transaction = Some(transaction);
         self.validate_invariants()
     }
 
-    fn apply_operation(&mut self, operation: &Mutation) -> EngineResult<()> {
+    fn apply_operation(&mut self, operation: &Mutation) -> EngineResult<bool> {
         match operation {
             Mutation::CreateRoot { handle } => self.create_root(*handle),
             Mutation::CreateView { handle, parent } => {
@@ -323,7 +416,97 @@ impl EngineState {
         }
     }
 
-    fn create_root(&mut self, handle: HostHandle) -> EngineResult<()> {
+    fn operation_targets(&self, operation: &Mutation) -> Vec<HostHandle> {
+        let mut targets = Vec::new();
+        let add_parent = |targets: &mut Vec<HostHandle>, id: NodeId| {
+            if let Some(node) = self.nodes.get(&id) {
+                if let Some(parent) = node.parent.and_then(|parent| self.nodes.get(&parent)) {
+                    push_target(targets, parent.handle);
+                }
+            }
+        };
+        match operation {
+            Mutation::CreateRoot { handle }
+            | Mutation::SetText { handle, .. }
+            | Mutation::CallbackToken { handle, .. }
+            | Mutation::SetProperty { handle, .. }
+            | Mutation::RemoveProperty { handle, .. }
+            | Mutation::SetStyle { handle, .. }
+            | Mutation::RemoveStyle { handle, .. }
+            | Mutation::InsertText { handle, .. }
+            | Mutation::DeleteText { handle, .. } => {
+                push_target(&mut targets, *handle);
+            }
+            Mutation::Delete { handle } => {
+                push_target(&mut targets, *handle);
+                add_parent(&mut targets, handle.node());
+            }
+            Mutation::CreateView { handle, .. } | Mutation::CreateText { handle, .. } => {
+                push_target(&mut targets, *handle);
+            }
+            Mutation::Append { parent, child } | Mutation::Remove { parent, child } => {
+                push_target(&mut targets, *parent);
+                push_target(&mut targets, *child);
+                add_parent(&mut targets, parent.node());
+                add_parent(&mut targets, child.node());
+                if let Some(node) = self.nodes.get(&child.node()) {
+                    if let Some(old_parent) = node.parent.and_then(|id| self.nodes.get(&id)) {
+                        push_target(&mut targets, old_parent.handle);
+                    }
+                }
+            }
+            Mutation::InsertBefore { parent, child, before } => {
+                push_target(&mut targets, *parent);
+                push_target(&mut targets, *child);
+                push_target(&mut targets, *before);
+                add_parent(&mut targets, parent.node());
+                add_parent(&mut targets, child.node());
+                if let Some(node) = self.nodes.get(&child.node()) {
+                    if let Some(old_parent) = node.parent.and_then(|id| self.nodes.get(&id)) {
+                        push_target(&mut targets, old_parent.handle);
+                    }
+                }
+            }
+            Mutation::Commit { .. } => {}
+        }
+        targets
+    }
+
+    fn collect_dirty(
+        &self,
+        target: HostHandle,
+        flags: DirtyFlags,
+        pending: &mut BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
+    ) {
+        let Some(node) = self.nodes.get(&target.node()) else {
+            return;
+        };
+        if node.handle != target {
+            return;
+        }
+        let mut current = Some(target.node());
+        let mut current_flags = flags;
+        while let Some(id) = current {
+            let Some(node) = self.nodes.get(&id) else {
+                break;
+            };
+            let key = (node.handle.node(), node.handle.generation());
+            pending
+                .entry(key)
+                .and_modify(|existing| *existing |= current_flags)
+                .or_insert(current_flags);
+            current_flags = current_flags.difference(DirtyFlags::TEXT);
+            current = node.parent;
+        }
+    }
+
+    fn next_revision(&self) -> EngineResult<InvalidationRevision> {
+        self.revision
+            .checked_add(1)
+            .ok_or_else(|| EngineError::invalid_state("invalidation revision exhausted"))
+    }
+
+    fn create_root(&mut self, handle: HostHandle) -> EngineResult<bool> {
         self.check_or_set_session(handle.session())?;
         self.ensure_capacity()?;
         if self.nodes.contains_key(&handle.node()) {
@@ -332,7 +515,7 @@ impl EngineState {
         self.admit_new_handle(handle)?;
         self.nodes.insert(handle.node(), RetainedNode::new(handle, NodeKind::Root, None));
         self.roots.push(handle.node());
-        Ok(())
+        Ok(true)
     }
 
     fn create_child(
@@ -341,7 +524,7 @@ impl EngineState {
         parent: HostHandle,
         kind: NodeKind,
         text: Option<&str>,
-    ) -> EngineResult<()> {
+    ) -> EngineResult<bool> {
         self.check_or_set_session(handle.session())?;
         self.check_session(parent)?;
         if self.nodes.contains_key(&handle.node()) {
@@ -367,29 +550,37 @@ impl EngineState {
             .ok_or_else(|| EngineError::internal("validated parent disappeared"))?
             .children
             .push(handle.node());
-        Ok(())
+        Ok(true)
     }
 
-    fn set_text(&mut self, handle: HostHandle, text: &str) -> EngineResult<()> {
+    fn set_text(&mut self, handle: HostHandle, text: &str) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(text)?;
-        self.nodes
+        let node = self
+            .nodes
             .get_mut(&id)
-            .ok_or_else(|| EngineError::internal("validated node disappeared"))?
-            .text = Some(text.to_owned());
-        Ok(())
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        if node.text.as_deref() == Some(text) {
+            return Ok(false);
+        }
+        node.text = Some(text.to_owned());
+        Ok(true)
     }
 
-    fn set_callback(&mut self, handle: HostHandle, callback: CallbackToken) -> EngineResult<()> {
+    fn set_callback(&mut self, handle: HostHandle, callback: CallbackToken) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
-        self.nodes
+        let node = self
+            .nodes
             .get_mut(&id)
-            .ok_or_else(|| EngineError::internal("validated node disappeared"))?
-            .callback = Some(callback);
-        Ok(())
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        if node.callback == Some(callback) {
+            return Ok(false);
+        }
+        node.callback = Some(callback);
+        Ok(true)
     }
 
-    fn append(&mut self, parent: HostHandle, child: HostHandle) -> EngineResult<()> {
+    fn append(&mut self, parent: HostHandle, child: HostHandle) -> EngineResult<bool> {
         let parent_id = self.require_handle(parent)?;
         let child_id = self.require_handle(child)?;
         if parent_id == child_id {
@@ -413,6 +604,14 @@ impl EngineState {
             .get(&child_id)
             .ok_or_else(|| EngineError::internal("validated child disappeared"))?
             .parent;
+        if old_parent == Some(parent_id)
+            && self
+                .nodes
+                .get(&parent_id)
+                .is_some_and(|node| node.children.last() == Some(&child_id))
+        {
+            return Ok(false);
+        }
         if let Some(old_parent) = old_parent {
             self.nodes
                 .get_mut(&old_parent)
@@ -431,10 +630,10 @@ impl EngineState {
             .ok_or_else(|| EngineError::internal("validated parent disappeared"))?
             .children
             .push(child_id);
-        Ok(())
+        Ok(true)
     }
 
-    fn remove(&mut self, parent: HostHandle, child: HostHandle) -> EngineResult<()> {
+    fn remove(&mut self, parent: HostHandle, child: HostHandle) -> EngineResult<bool> {
         let parent_id = self.require_handle(parent)?;
         let child_id = self.require_handle(child)?;
         self.ensure_container(parent_id)?;
@@ -459,10 +658,10 @@ impl EngineState {
             .ok_or_else(|| EngineError::internal("validated child disappeared"))?
             .parent = None;
         self.detached.insert(child_id);
-        Ok(())
+        Ok(true)
     }
 
-    fn delete(&mut self, handle: HostHandle) -> EngineResult<()> {
+    fn delete(&mut self, handle: HostHandle) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         let parent = self
             .nodes
@@ -490,7 +689,7 @@ impl EngineState {
                 .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
                 .release(node.handle)?;
         }
-        Ok(())
+        Ok(true)
     }
 
     fn collect_subtree(&self, id: NodeId, output: &mut Vec<NodeId>) -> EngineResult<()> {
@@ -510,7 +709,7 @@ impl EngineState {
         parent: HostHandle,
         child: HostHandle,
         before: HostHandle,
-    ) -> EngineResult<()> {
+    ) -> EngineResult<bool> {
         let parent_id = self.require_handle(parent)?;
         let child_id = self.require_handle(child)?;
         let before_id = self.require_handle(before)?;
@@ -542,6 +741,16 @@ impl EngineState {
             .get(&child_id)
             .ok_or_else(|| EngineError::internal("validated child disappeared"))?
             .parent;
+        if old_parent == Some(parent_id)
+            && self.nodes.get(&parent_id).and_then(|node| {
+                node.children
+                    .iter()
+                    .position(|id| *id == child_id)
+                    .and_then(|index| node.children.get(index + 1))
+            }) == Some(&before_id)
+        {
+            return Ok(false);
+        }
         if let Some(old_parent) = old_parent {
             self.nodes
                 .get_mut(&old_parent)
@@ -565,7 +774,7 @@ impl EngineState {
             .get_mut(&child_id)
             .ok_or_else(|| EngineError::internal("validated child disappeared"))?
             .parent = Some(parent_id);
-        Ok(())
+        Ok(true)
     }
 
     fn set_property(
@@ -573,27 +782,29 @@ impl EngineState {
         handle: HostHandle,
         name: &str,
         value: &PropertyValue,
-    ) -> EngineResult<()> {
+    ) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(name)?;
         self.ensure_property_limit(name, value)?;
-        self.nodes
+        let node = self
+            .nodes
             .get_mut(&id)
-            .ok_or_else(|| EngineError::internal("validated node disappeared"))?
-            .properties
-            .insert(name.to_owned(), value.clone());
-        Ok(())
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        if node.properties.get(name) == Some(value) {
+            return Ok(false);
+        }
+        node.properties.insert(name.to_owned(), value.clone());
+        Ok(true)
     }
 
-    fn remove_property(&mut self, handle: HostHandle, name: &str) -> EngineResult<()> {
+    fn remove_property(&mut self, handle: HostHandle, name: &str) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(name)?;
-        self.nodes
+        let node = self
+            .nodes
             .get_mut(&id)
-            .ok_or_else(|| EngineError::internal("validated node disappeared"))?
-            .properties
-            .remove(name);
-        Ok(())
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        Ok(node.properties.remove(name).is_some())
     }
 
     fn set_style(
@@ -601,27 +812,29 @@ impl EngineState {
         handle: HostHandle,
         name: &str,
         value: &PropertyValue,
-    ) -> EngineResult<()> {
+    ) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(name)?;
         self.ensure_property_limit(name, value)?;
-        self.nodes
+        let node = self
+            .nodes
             .get_mut(&id)
-            .ok_or_else(|| EngineError::internal("validated node disappeared"))?
-            .styles
-            .insert(name.to_owned(), value.clone());
-        Ok(())
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        if node.styles.get(name) == Some(value) {
+            return Ok(false);
+        }
+        node.styles.insert(name.to_owned(), value.clone());
+        Ok(true)
     }
 
-    fn remove_style(&mut self, handle: HostHandle, name: &str) -> EngineResult<()> {
+    fn remove_style(&mut self, handle: HostHandle, name: &str) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(name)?;
-        self.nodes
+        let node = self
+            .nodes
             .get_mut(&id)
-            .ok_or_else(|| EngineError::internal("validated node disappeared"))?
-            .styles
-            .remove(name);
-        Ok(())
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        Ok(node.styles.remove(name).is_some())
     }
 
     fn ensure_property_limit(&self, name: &str, value: &PropertyValue) -> EngineResult<()> {
@@ -640,7 +853,7 @@ impl EngineState {
         Ok(())
     }
 
-    fn insert_text(&mut self, handle: HostHandle, offset: u32, text: &str) -> EngineResult<()> {
+    fn insert_text(&mut self, handle: HostHandle, offset: u32, text: &str) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(text)?;
         let node = self
@@ -663,10 +876,10 @@ impl EngineState {
             return Err(EngineError::invalid_input("retained text limit exceeded"));
         }
         current.insert_str(offset, text);
-        Ok(())
+        Ok(true)
     }
 
-    fn delete_text(&mut self, handle: HostHandle, offset: u32, length: u32) -> EngineResult<()> {
+    fn delete_text(&mut self, handle: HostHandle, offset: u32, length: u32) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         let node = self
             .nodes
@@ -686,7 +899,7 @@ impl EngineState {
             return Err(EngineError::invalid_input("text deletion range is not a UTF-8 boundary"));
         }
         current.replace_range(start..end, "");
-        Ok(())
+        Ok(true)
     }
 
     fn ensure_capacity(&self) -> EngineResult<()> {
@@ -853,6 +1066,7 @@ impl EngineState {
             callback: node.callback,
             properties: node.properties.clone(),
             styles: node.styles.clone(),
+            dirty: node.dirty,
         })
     }
 
@@ -942,6 +1156,7 @@ struct RetainedNode {
     callback: Option<CallbackToken>,
     properties: BTreeMap<String, PropertyValue>,
     styles: BTreeMap<String, PropertyValue>,
+    dirty: DirtyState,
 }
 
 impl RetainedNode {
@@ -955,12 +1170,68 @@ impl RetainedNode {
             callback: None,
             properties: BTreeMap::new(),
             styles: BTreeMap::new(),
+            dirty: DirtyState::default(),
         }
     }
 }
 
 fn protocol_error(error: sytui_protocol::RevisionError) -> EngineError {
     EngineError::invalid_input(ProtocolError::from(error).to_string())
+}
+
+fn push_target(targets: &mut Vec<HostHandle>, target: HostHandle) {
+    if !targets.contains(&target) {
+        targets.push(target);
+    }
+}
+
+fn dirty_flags(operation: &Mutation) -> DirtyFlags {
+    const STRUCTURAL_IMPACT: DirtyFlags = DirtyFlags::STRUCTURAL
+        .union(DirtyFlags::LAYOUT)
+        .union(DirtyFlags::PAINT)
+        .union(DirtyFlags::SEMANTICS)
+        .union(DirtyFlags::HIT_TEST);
+    const TEXT_IMPACT: DirtyFlags = DirtyFlags::TEXT
+        .union(DirtyFlags::LAYOUT)
+        .union(DirtyFlags::PAINT)
+        .union(DirtyFlags::SEMANTICS)
+        .union(DirtyFlags::HIT_TEST);
+    const PROPERTY_IMPACT: DirtyFlags = DirtyFlags::LAYOUT
+        .union(DirtyFlags::PAINT)
+        .union(DirtyFlags::SEMANTICS)
+        .union(DirtyFlags::HIT_TEST);
+    const STYLE_IMPACT: DirtyFlags =
+        DirtyFlags::LAYOUT.union(DirtyFlags::PAINT).union(DirtyFlags::HIT_TEST);
+    match operation {
+        Mutation::CreateRoot { .. }
+        | Mutation::CreateView { .. }
+        | Mutation::Append { .. }
+        | Mutation::Remove { .. }
+        | Mutation::Delete { .. }
+        | Mutation::InsertBefore { .. } => STRUCTURAL_IMPACT,
+        Mutation::CreateText { .. } => TEXT_IMPACT | DirtyFlags::STRUCTURAL,
+        Mutation::SetText { .. } | Mutation::InsertText { .. } | Mutation::DeleteText { .. } => {
+            TEXT_IMPACT
+        }
+        Mutation::CallbackToken { .. } => DirtyFlags::SEMANTICS | DirtyFlags::HIT_TEST,
+        Mutation::SetProperty { name, .. } | Mutation::RemoveProperty { name, .. } => {
+            property_dirty_flags(name.as_str(), PROPERTY_IMPACT)
+        }
+        Mutation::SetStyle { name, .. } | Mutation::RemoveStyle { name, .. } => {
+            property_dirty_flags(name.as_str(), STYLE_IMPACT)
+        }
+        Mutation::Commit { .. } => DirtyFlags::NONE,
+    }
+}
+
+fn property_dirty_flags(name: &str, default: DirtyFlags) -> DirtyFlags {
+    if name == "text" || name.starts_with("text-") {
+        return DirtyFlags::TEXT | DirtyFlags::LAYOUT | DirtyFlags::PAINT;
+    }
+    if name == "role" || name == "label" || name == "description" || name.starts_with("aria-") {
+        return DirtyFlags::SEMANTICS | DirtyFlags::HIT_TEST;
+    }
+    default
 }
 
 #[cfg(test)]
@@ -1373,5 +1644,24 @@ mod tests {
         assert_eq!(engine.node(root).expect("root").children(), &[left, right]);
         assert_eq!(engine.node(right).expect("right").parent(), Some(root));
         assert_eq!(engine.last_transaction().map(TransactionId::get), Some(1));
+    }
+
+    #[test]
+    fn invalidation_revision_exhaustion_refuses_without_partial_state() {
+        let root = handle(1, 1);
+        let mut engine = Engine::new();
+        engine.state.revision = super::MAX_INVALIDATION_REVISION;
+
+        let error = engine
+            .apply_batch(&batch(vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ]))
+            .expect_err("revision exhaustion must refuse a changed batch");
+
+        assert!(error.message().contains("invalidation revision exhausted"));
+        assert_eq!(engine.revision(), super::MAX_INVALIDATION_REVISION);
+        assert!(engine.is_empty());
+        assert_eq!(engine.last_transaction(), None);
     }
 }
