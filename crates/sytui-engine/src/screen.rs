@@ -1,0 +1,560 @@
+//! Bounded retained terminal cells and reusable screen storage.
+//!
+//! [`CellGrid`](crate::CellGrid) owns the temporary projection produced by
+//! text layout.  This module owns the longer-lived screen representation:
+//! cells retain only glyph identities and styles while glyph text is stored
+//! once in the screen table.
+
+use std::{collections::HashMap, fmt, mem::size_of};
+
+use crate::{CellRole, CellSpan, GlyphId, TextCell, TextFrame, TextStyle};
+
+/// Maximum number of terminal cells in one screen.
+pub const MAX_SCREEN_CELLS: usize = crate::MAX_TEXT_CELLS;
+/// Maximum columns accepted by one screen.
+pub const MAX_SCREEN_COLUMNS: usize = crate::MAX_LINE_COLUMNS;
+/// Maximum rows accepted by one screen.
+pub const MAX_SCREEN_ROWS: usize = crate::MAX_TEXT_ROWS;
+/// Maximum distinct glyphs retained by one screen.
+pub const MAX_SCREEN_GLYPHS: usize = MAX_SCREEN_CELLS;
+/// Maximum UTF-8 bytes retained by one screen's glyph table.
+pub const MAX_SCREEN_GLYPH_BYTES: usize = crate::MAX_TEXT_BUFFER_BYTES;
+/// A conservative resident-memory bound for one screen allocation.
+pub const MAX_SCREEN_MEMORY_BYTES: usize =
+    MAX_SCREEN_CELLS.saturating_mul(size_of::<ScreenCell>()).saturating_add(MAX_SCREEN_GLYPH_BYTES);
+
+/// A cell retained by a [`ScreenBuffer`].
+///
+/// Cell text is deliberately not stored here.  A head cell points to its
+/// shared [`GlyphId`] and callers resolve that identity through the owning
+/// screen's [`ScreenBuffer::glyph`] method.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ScreenCell {
+    glyph: Option<GlyphId>,
+    style: TextStyle,
+    role: CellRole,
+    selected: bool,
+    cursor: bool,
+}
+
+impl ScreenCell {
+    /// Return an empty cell value.
+    pub const fn empty() -> Self {
+        Self {
+            glyph: None,
+            style: TextStyle::new(0),
+            role: CellRole::Empty,
+            selected: false,
+            cursor: false,
+        }
+    }
+
+    /// Return the retained grapheme identity, if any.
+    pub const fn glyph_id(self) -> Option<GlyphId> {
+        self.glyph
+    }
+
+    /// Return the retained style identity.
+    pub const fn style(self) -> TextStyle {
+        self.style
+    }
+
+    /// Return whether this is a head, continuation, or empty cell.
+    pub const fn role(self) -> CellRole {
+        self.role
+    }
+
+    /// Return whether this cell is selected.
+    pub const fn selected(self) -> bool {
+        self.selected
+    }
+
+    /// Return whether this cell carries a cursor marker.
+    pub const fn cursor(self) -> bool {
+        self.cursor
+    }
+
+    /// Return whether this cell has no grapheme owner.
+    pub const fn is_empty(self) -> bool {
+        self.glyph.is_none()
+    }
+}
+
+/// One unique grapheme retained by a [`ScreenBuffer`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ScreenGlyph {
+    id: GlyphId,
+    text: Box<str>,
+    width: usize,
+    style: TextStyle,
+    references: usize,
+}
+
+impl ScreenGlyph {
+    /// Return this glyph's stable identity.
+    pub const fn id(&self) -> GlyphId {
+        self.id
+    }
+
+    /// Return display-ready grapheme text.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Return the number of terminal cells occupied by this glyph.
+    pub const fn width(&self) -> usize {
+        self.width
+    }
+
+    /// Return the style retained with this glyph.
+    pub const fn style(&self) -> TextStyle {
+        self.style
+    }
+
+    /// Return the number of cells that reference this glyph.
+    pub const fn references(&self) -> usize {
+        self.references
+    }
+}
+
+/// Errors returned by bounded screen operations.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ScreenBufferError {
+    /// Screen dimensions are zero or exceed the native bounds.
+    InvalidDimensions { columns: usize, rows: usize },
+    /// A screen would contain more cells than the native bound.
+    CellLimitExceeded { actual: usize, maximum: usize },
+    /// A span does not fit the destination screen.
+    InvalidSpan { row: usize, column: usize, width: usize },
+    /// A glyph's UTF-8 text exceeds the retained screen budget.
+    GlyphBytesExceeded { actual: usize, maximum: usize },
+    /// A screen would retain more distinct glyphs than the native bound.
+    GlyphLimitExceeded { actual: usize, maximum: usize },
+    /// A glyph identity was reused with different display metadata.
+    GlyphConflict { id: GlyphId },
+    /// A cell refers to a glyph that is not present in this screen.
+    MissingGlyph { id: GlyphId },
+    /// A frame does not have the same dimensions as its destination screen.
+    FrameDimensions { columns: usize, rows: usize },
+}
+
+impl fmt::Display for ScreenBufferError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidDimensions { columns, rows } => {
+                write!(formatter, "invalid screen dimensions {columns}x{rows}")
+            }
+            Self::CellLimitExceeded { actual, maximum } => {
+                write!(formatter, "screen exceeds {maximum} cells (got {actual})")
+            }
+            Self::InvalidSpan { row, column, width } => {
+                write!(formatter, "screen span at ({row},{column}) has invalid width {width}")
+            }
+            Self::GlyphBytesExceeded { actual, maximum } => {
+                write!(formatter, "screen glyphs exceed {maximum} bytes (got {actual})")
+            }
+            Self::GlyphLimitExceeded { actual, maximum } => {
+                write!(formatter, "screen exceeds {maximum} glyphs (got {actual})")
+            }
+            Self::GlyphConflict { id } => {
+                write!(formatter, "screen glyph {} has conflicting display metadata", id.value())
+            }
+            Self::MissingGlyph { id } => {
+                write!(formatter, "screen cell refers to missing glyph {}", id.value())
+            }
+            Self::FrameDimensions { columns, rows } => {
+                write!(formatter, "screen frame dimensions {columns}x{rows} do not match")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ScreenBufferError {}
+
+/// A reusable, bounds-safe terminal screen.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ScreenBuffer {
+    columns: usize,
+    rows: usize,
+    cells: Vec<ScreenCell>,
+    glyphs: Vec<Option<ScreenGlyph>>,
+    glyph_indexes: HashMap<GlyphId, usize>,
+    free_glyph_indexes: Vec<usize>,
+    glyph_bytes: usize,
+}
+
+impl ScreenBuffer {
+    /// Allocate an empty screen with bounded dimensions.
+    pub fn new(columns: usize, rows: usize) -> Result<Self, ScreenBufferError> {
+        let cell_count = checked_dimensions(columns, rows)?;
+        let cells = vec![ScreenCell::empty(); cell_count];
+        Ok(Self {
+            columns,
+            rows,
+            cells,
+            glyphs: Vec::new(),
+            glyph_indexes: HashMap::new(),
+            free_glyph_indexes: Vec::new(),
+            glyph_bytes: 0,
+        })
+    }
+
+    /// Construct an empty screen sized to a materialized text frame.
+    pub fn from_frame(frame: &TextFrame) -> Result<Self, ScreenBufferError> {
+        let mut screen = Self::new(frame.columns(), frame.rows())?;
+        screen.write_frame(frame)?;
+        Ok(screen)
+    }
+
+    /// Return the screen width in cells.
+    pub const fn columns(&self) -> usize {
+        self.columns
+    }
+
+    /// Return the screen height in cells.
+    pub const fn rows(&self) -> usize {
+        self.rows
+    }
+
+    /// Return the number of cells in the screen.
+    pub fn cell_count(&self) -> usize {
+        self.cells.len()
+    }
+
+    /// Return all cells in row-major order.
+    pub fn cells(&self) -> &[ScreenCell] {
+        &self.cells
+    }
+
+    /// Return one cell by row and column.
+    pub fn cell(&self, row: usize, column: usize) -> Option<ScreenCell> {
+        self.index(row, column).and_then(|index| self.cells.get(index).copied())
+    }
+
+    /// Resolve a retained glyph identity.
+    pub fn glyph(&self, id: GlyphId) -> Option<&ScreenGlyph> {
+        let index = self.glyph_indexes.get(&id).copied()?;
+        self.glyphs.get(index).and_then(Option::as_ref)
+    }
+
+    /// Resolve the display text for a cell's glyph.
+    pub fn cell_text(&self, cell: ScreenCell) -> Option<&str> {
+        cell.glyph.and_then(|id| self.glyph(id).map(ScreenGlyph::text))
+    }
+
+    /// Resolve the glyph occupying one screen coordinate.
+    pub fn glyph_at(&self, row: usize, column: usize) -> Option<&ScreenGlyph> {
+        let cell = self.cell(row, column)?;
+        cell.glyph.and_then(|id| self.glyph(id))
+    }
+
+    /// Return display text for one screen coordinate.
+    pub fn text_at(&self, row: usize, column: usize) -> Option<&str> {
+        self.glyph_at(row, column).map(ScreenGlyph::text)
+    }
+
+    /// Return the number of live distinct glyphs.
+    pub fn glyph_count(&self) -> usize {
+        self.glyph_indexes.len()
+    }
+
+    /// Return the UTF-8 bytes retained by unique glyphs.
+    pub const fn glyph_bytes(&self) -> usize {
+        self.glyph_bytes
+    }
+
+    /// Return an estimate of resident storage, including vector capacities.
+    pub fn memory_bytes(&self) -> usize {
+        self.cells
+            .capacity()
+            .saturating_mul(size_of::<ScreenCell>())
+            .saturating_add(self.glyphs.capacity().saturating_mul(size_of::<Option<ScreenGlyph>>()))
+            .saturating_add(
+                self.glyph_indexes.capacity().saturating_mul(size_of::<(GlyphId, usize)>()),
+            )
+            .saturating_add(self.free_glyph_indexes.capacity().saturating_mul(size_of::<usize>()))
+            .saturating_add(self.glyph_bytes)
+    }
+
+    /// Resize the screen and discard all previous cells and glyphs.
+    pub fn resize(&mut self, columns: usize, rows: usize) -> Result<(), ScreenBufferError> {
+        let cell_count = checked_dimensions(columns, rows)?;
+        self.columns = columns;
+        self.rows = rows;
+        self.cells.clear();
+        self.cells.resize(cell_count, ScreenCell::empty());
+        self.clear_glyphs();
+        Ok(())
+    }
+
+    /// Clear all cells while retaining allocations for reuse.
+    pub fn clear(&mut self) {
+        for cell in &mut self.cells {
+            *cell = ScreenCell::empty();
+        }
+        self.clear_glyphs();
+    }
+
+    /// Clear the complete grapheme occupying one cell.
+    pub fn clear_cell(&mut self, row: usize, column: usize) -> Result<(), ScreenBufferError> {
+        let index = self.checked_index(row, column)?;
+        self.clear_index(index);
+        Ok(())
+    }
+
+    /// Write one materialized text span into the screen.
+    pub fn write_span(&mut self, span: &CellSpan) -> Result<(), ScreenBufferError> {
+        self.validate_span(span.row(), span.column(), span.width())?;
+        self.validate_glyph(span.glyph_id(), span.text(), span.width(), span.style())?;
+        self.clear_span(span.row(), span.column(), span.width());
+        let glyph_index =
+            self.ensure_glyph(span.glyph_id(), span.text(), span.width(), span.style());
+        for offset in 0..span.width() {
+            let index = self.index(span.row(), span.column().saturating_add(offset)).ok_or(
+                ScreenBufferError::InvalidSpan {
+                    row: span.row(),
+                    column: span.column(),
+                    width: span.width(),
+                },
+            )?;
+            let role = if offset == 0 {
+                CellRole::Head
+            } else {
+                CellRole::Continuation { head_column: span.column() }
+            };
+            self.cells[index] = ScreenCell {
+                glyph: Some(span.glyph_id()),
+                style: span.style(),
+                role,
+                selected: span.selected(),
+                cursor: span.cursor(),
+            };
+            if let Some(glyph) = self.glyphs.get_mut(glyph_index).and_then(Option::as_mut) {
+                glyph.references = glyph.references.saturating_add(1);
+            }
+        }
+        Ok(())
+    }
+
+    /// Write every span in a frame after checking all frame bounds.
+    pub fn write_frame(&mut self, frame: &TextFrame) -> Result<(), ScreenBufferError> {
+        if self.columns != frame.columns() || self.rows != frame.rows() {
+            return Err(ScreenBufferError::FrameDimensions {
+                columns: frame.columns(),
+                rows: frame.rows(),
+            });
+        }
+        let mut incoming: HashMap<GlyphId, usize> =
+            HashMap::with_capacity(frame.spans().len().min(MAX_SCREEN_GLYPHS));
+        let mut new_glyphs = 0usize;
+        let mut new_glyph_bytes = 0usize;
+        for (span_index, span) in frame.spans().iter().enumerate() {
+            self.validate_span(span.row(), span.column(), span.width())?;
+            if let Some(previous) = incoming.get(&span.glyph_id()).copied() {
+                let previous = &frame.spans()[previous];
+                if previous.text() != span.text()
+                    || previous.width() != span.width()
+                    || previous.style() != span.style()
+                {
+                    return Err(ScreenBufferError::GlyphConflict { id: span.glyph_id() });
+                }
+            } else {
+                incoming.insert(span.glyph_id(), span_index);
+                if self.glyph_indexes.contains_key(&span.glyph_id()) {
+                    self.validate_glyph(span.glyph_id(), span.text(), span.width(), span.style())?;
+                } else {
+                    new_glyphs = new_glyphs.saturating_add(1);
+                    new_glyph_bytes = new_glyph_bytes.saturating_add(span.text().len());
+                    if self.glyph_indexes.len().saturating_add(new_glyphs) > MAX_SCREEN_GLYPHS {
+                        return Err(ScreenBufferError::GlyphLimitExceeded {
+                            actual: self.glyph_indexes.len().saturating_add(new_glyphs),
+                            maximum: MAX_SCREEN_GLYPHS,
+                        });
+                    }
+                    if self.glyph_bytes.saturating_add(new_glyph_bytes) > MAX_SCREEN_GLYPH_BYTES {
+                        return Err(ScreenBufferError::GlyphBytesExceeded {
+                            actual: self.glyph_bytes.saturating_add(new_glyph_bytes),
+                            maximum: MAX_SCREEN_GLYPH_BYTES,
+                        });
+                    }
+                }
+            }
+        }
+        for span in frame.spans() {
+            self.write_span(span)?;
+        }
+        Ok(())
+    }
+
+    fn validate_span(
+        &self,
+        row: usize,
+        column: usize,
+        width: usize,
+    ) -> Result<(), ScreenBufferError> {
+        if width == 0 || row >= self.rows || column >= self.columns || width > self.columns - column
+        {
+            return Err(ScreenBufferError::InvalidSpan { row, column, width });
+        }
+        Ok(())
+    }
+
+    fn validate_glyph(
+        &self,
+        id: GlyphId,
+        text: &str,
+        width: usize,
+        style: TextStyle,
+    ) -> Result<(), ScreenBufferError> {
+        if let Some(index) = self.glyph_indexes.get(&id).copied() {
+            let Some(glyph) = self.glyphs.get(index).and_then(Option::as_ref) else {
+                return Err(ScreenBufferError::MissingGlyph { id });
+            };
+            if glyph.text() != text || glyph.width() != width || glyph.style() != style {
+                return Err(ScreenBufferError::GlyphConflict { id });
+            }
+            return Ok(());
+        }
+        let actual = self.glyph_bytes.saturating_add(text.len());
+        if actual > MAX_SCREEN_GLYPH_BYTES {
+            return Err(ScreenBufferError::GlyphBytesExceeded {
+                actual,
+                maximum: MAX_SCREEN_GLYPH_BYTES,
+            });
+        }
+        let actual_glyphs = self.glyph_indexes.len().saturating_add(1);
+        if actual_glyphs > MAX_SCREEN_GLYPHS {
+            return Err(ScreenBufferError::GlyphLimitExceeded {
+                actual: actual_glyphs,
+                maximum: MAX_SCREEN_GLYPHS,
+            });
+        }
+        Ok(())
+    }
+
+    fn ensure_glyph(&mut self, id: GlyphId, text: &str, width: usize, style: TextStyle) -> usize {
+        if let Some(index) = self.glyph_indexes.get(&id).copied() {
+            return index;
+        }
+        let glyph =
+            ScreenGlyph { id, text: text.to_owned().into_boxed_str(), width, style, references: 0 };
+        let index = if let Some(index) = self.free_glyph_indexes.pop() {
+            self.glyphs[index] = Some(glyph);
+            index
+        } else {
+            let index = self.glyphs.len();
+            self.glyphs.push(Some(glyph));
+            index
+        };
+        self.glyph_indexes.insert(id, index);
+        self.glyph_bytes = self.glyph_bytes.saturating_add(text.len());
+        index
+    }
+
+    fn clear_span(&mut self, row: usize, column: usize, width: usize) {
+        for offset in 0..width {
+            if let Some(index) = self.index(row, column.saturating_add(offset)) {
+                self.clear_index(index);
+            }
+        }
+    }
+
+    fn clear_index(&mut self, index: usize) {
+        let old = self.cells[index];
+        let Some(id) = old.glyph else {
+            return;
+        };
+        let Some(glyph_index) = self.glyph_indexes.get(&id).copied() else {
+            self.cells[index] = ScreenCell::empty();
+            return;
+        };
+        let row = index / self.columns;
+        let column = index % self.columns;
+        let head_column = match old.role {
+            CellRole::Head | CellRole::Empty => column,
+            CellRole::Continuation { head_column } => head_column,
+        };
+        let mut removed = 0usize;
+        let mut cursor = head_column;
+        while cursor < self.columns {
+            let candidate_index = row * self.columns + cursor;
+            let candidate = self.cells[candidate_index];
+            let belongs_to_span = candidate.glyph == Some(id)
+                && (cursor == head_column && matches!(candidate.role, CellRole::Head)
+                    || matches!(candidate.role, CellRole::Continuation { head_column: owner } if owner == head_column));
+            if !belongs_to_span {
+                break;
+            }
+            self.cells[candidate_index] = ScreenCell::empty();
+            removed = removed.saturating_add(1);
+            cursor = cursor.saturating_add(1);
+        }
+        if removed == 0 {
+            self.cells[index] = ScreenCell::empty();
+            removed = 1;
+        }
+        let mut release = false;
+        if let Some(glyph) = self.glyphs.get_mut(glyph_index).and_then(Option::as_mut) {
+            glyph.references = glyph.references.saturating_sub(removed);
+            release = glyph.references == 0;
+        }
+        if release {
+            if let Some(glyph) = self.glyphs[glyph_index].take() {
+                self.glyph_bytes = self.glyph_bytes.saturating_sub(glyph.text.len());
+            }
+            self.glyph_indexes.remove(&id);
+            self.free_glyph_indexes.push(glyph_index);
+        }
+    }
+
+    fn clear_glyphs(&mut self) {
+        self.glyphs.clear();
+        self.glyph_indexes.clear();
+        self.free_glyph_indexes.clear();
+        self.glyph_bytes = 0;
+    }
+
+    fn index(&self, row: usize, column: usize) -> Option<usize> {
+        (row < self.rows && column < self.columns).then_some(row * self.columns + column)
+    }
+
+    fn checked_index(&self, row: usize, column: usize) -> Result<usize, ScreenBufferError> {
+        self.index(row, column).ok_or(ScreenBufferError::InvalidSpan { row, column, width: 1 })
+    }
+}
+
+/// Compatibility spelling for callers that treat the screen as a cell buffer.
+pub type CellBuffer = ScreenBuffer;
+/// Compatibility spelling for callers that use a screen-oriented name.
+pub type Screen = ScreenBuffer;
+/// A cell alias matching the renderer terminology.
+pub type Cell = ScreenCell;
+
+fn checked_dimensions(columns: usize, rows: usize) -> Result<usize, ScreenBufferError> {
+    if columns == 0 || rows == 0 || columns > MAX_SCREEN_COLUMNS || rows > MAX_SCREEN_ROWS {
+        return Err(ScreenBufferError::InvalidDimensions { columns, rows });
+    }
+    let count = columns.checked_mul(rows).ok_or(ScreenBufferError::CellLimitExceeded {
+        actual: usize::MAX,
+        maximum: MAX_SCREEN_CELLS,
+    })?;
+    if count > MAX_SCREEN_CELLS {
+        return Err(ScreenBufferError::CellLimitExceeded {
+            actual: count,
+            maximum: MAX_SCREEN_CELLS,
+        });
+    }
+    Ok(count)
+}
+
+impl From<&TextCell> for ScreenCell {
+    fn from(cell: &TextCell) -> Self {
+        Self {
+            glyph: cell.glyph_id(),
+            style: cell.style(),
+            role: cell.role(),
+            selected: cell.selected(),
+            cursor: cell.cursor(),
+        }
+    }
+}

@@ -10,6 +10,7 @@ mod layout_mapping;
 mod line_layout;
 mod node;
 mod render;
+mod screen;
 mod text_cache;
 mod text_delta;
 mod text_runs;
@@ -46,6 +47,11 @@ pub use line_layout::{
 };
 pub use node::{NodeKind, NodeSnapshot};
 pub use render::AnsiFrame;
+pub use screen::{
+    Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
+    MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
+    ScreenBufferError, ScreenCell, ScreenGlyph,
+};
 pub use text_cache::{
     DEFAULT_TEXT_CACHE_ENTRIES, DEFAULT_TEXT_CACHE_WEIGHT, TextCache, TextCacheError,
     TextCacheStats,

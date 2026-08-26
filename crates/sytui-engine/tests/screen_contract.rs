@@ -1,0 +1,105 @@
+#![expect(
+    clippy::expect_used,
+    reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
+)]
+
+use sytui_engine::{
+    CellRole, ScreenBuffer, ScreenBufferError, TextLayoutOptions, TextRun, TextRunBuffer,
+    TextStyle, default_unicode_profile,
+};
+
+fn frame(value: &str, columns: usize, style: u64) -> sytui_engine::TextFrame {
+    let run = TextRun::new(value, TextStyle::new(style)).expect("bounded run");
+    TextRunBuffer::new(&[run], default_unicode_profile())
+        .expect("text buffer")
+        .layout(columns, TextLayoutOptions::default())
+        .expect("text frame")
+}
+
+#[test]
+fn screen_writes_styled_heads_and_shared_continuations_without_cell_text() {
+    let text = frame("a界", 4, 9);
+    let screen = ScreenBuffer::from_frame(&text).expect("screen");
+
+    let head = screen.cell(0, 1).expect("wide head");
+    let continuation = screen.cell(0, 2).expect("continuation");
+    assert_eq!(head.role(), CellRole::Head);
+    assert_eq!(continuation.role(), CellRole::Continuation { head_column: 1 });
+    assert_eq!(head.style(), TextStyle::new(9));
+    assert_eq!(head.glyph_id(), continuation.glyph_id());
+    assert_eq!(screen.cell_text(head), Some("界"));
+    assert_eq!(screen.cell_text(continuation), Some("界"));
+}
+
+#[test]
+fn narrow_write_removes_a_previous_wide_continuation() {
+    let wide = frame("界", 4, 1);
+    let narrow = frame("x", 4, 2);
+    let mut screen = ScreenBuffer::from_frame(&wide).expect("screen");
+    screen.write_frame(&narrow).expect("narrow overwrite");
+
+    assert_eq!(screen.cell(0, 0).expect("head").role(), CellRole::Head);
+    assert!(screen.cell(0, 1).expect("continuation").is_empty());
+    assert_eq!(screen.cell_text(screen.cell(0, 0).expect("head")), Some("x"));
+}
+
+#[test]
+fn clear_cell_from_a_continuation_clears_the_whole_grapheme() {
+    let text = frame("界", 4, 3);
+    let mut screen = ScreenBuffer::from_frame(&text).expect("screen");
+    screen.clear_cell(0, 1).expect("clear continuation");
+
+    assert!(screen.cell(0, 0).expect("head").is_empty());
+    assert!(screen.cell(0, 1).expect("continuation").is_empty());
+    assert_eq!(screen.glyph_count(), 0);
+}
+
+#[test]
+fn resize_discards_contents_and_reuses_screen_storage() {
+    let text = frame("ready", 8, 4);
+    let mut screen = ScreenBuffer::from_frame(&text).expect("screen");
+    let before_capacity = screen.memory_bytes();
+    screen.resize(3, 2).expect("resize");
+
+    assert_eq!((screen.columns(), screen.rows()), (3, 2));
+    assert_eq!(screen.cell_count(), 6);
+    assert!(screen.cells().iter().all(|cell| cell.is_empty()));
+    assert_eq!(screen.glyph_count(), 0);
+    assert!(screen.memory_bytes() <= before_capacity);
+}
+
+#[test]
+fn dimensions_are_rejected_before_allocation() {
+    assert_eq!(
+        ScreenBuffer::new(sytui_engine::MAX_SCREEN_COLUMNS, sytui_engine::MAX_SCREEN_ROWS),
+        Err(ScreenBufferError::CellLimitExceeded {
+            actual: sytui_engine::MAX_SCREEN_COLUMNS * sytui_engine::MAX_SCREEN_ROWS,
+            maximum: sytui_engine::MAX_SCREEN_CELLS,
+        })
+    );
+    assert!(matches!(ScreenBuffer::new(0, 1), Err(ScreenBufferError::InvalidDimensions { .. })));
+}
+
+#[test]
+fn glyph_text_budget_rejects_a_new_glyph_before_mutating_the_screen() {
+    let mut large = String::with_capacity(sytui_engine::MAX_SCREEN_GLYPH_BYTES);
+    large.push('a');
+    large.extend(std::iter::repeat_n(
+        '\u{301}',
+        sytui_engine::MAX_SCREEN_GLYPH_BYTES.saturating_sub(1) / 2,
+    ));
+    let large_frame = frame(&large, 2, 5);
+    let mut screen = ScreenBuffer::from_frame(&large_frame).expect("large glyph screen");
+    let before = screen.cell(0, 0).expect("large glyph");
+    let small_frame = frame("xy", 2, 6);
+
+    assert_eq!(
+        screen.write_frame(&small_frame),
+        Err(ScreenBufferError::GlyphBytesExceeded {
+            actual: sytui_engine::MAX_SCREEN_GLYPH_BYTES + 1,
+            maximum: sytui_engine::MAX_SCREEN_GLYPH_BYTES,
+        })
+    );
+    assert_eq!(screen.cell(0, 0).expect("large glyph"), before);
+    assert_eq!(screen.glyph_count(), 1);
+}
