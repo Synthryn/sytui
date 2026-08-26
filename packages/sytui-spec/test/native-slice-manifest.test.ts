@@ -44,6 +44,11 @@ function readManifest(): JsonObject {
   return value;
 }
 
+function requireJsonObject(value: JsonValue, message: string): JsonObject {
+  if (!isJsonObject(value)) throw new Error(message);
+  return value;
+}
+
 describe("native slice manifest", () => {
   it("pins the protocol revision, tags, limits, vectors, and digest", () => {
     const manifest = readManifest();
@@ -107,8 +112,7 @@ describe("native slice manifest", () => {
 
   it("matches the Rust-compatible TypeScript codec exports", () => {
     const manifest = readManifest();
-    const limits = manifest.limits;
-    if (!isJsonObject(limits)) throw new Error("native slice manifest limits must be an object");
+    const limits = requireJsonObject(manifest.limits, "native slice manifest limits must be an object");
     expect(manifest.protocolRevision).toEqual(SLICE_PROTOCOL_REVISION);
     expect(manifest.protocolRevision).toEqual(CURRENT_PROTOCOL_REVISION);
     expect(manifest.mutationMagic).toBe(
