@@ -29,6 +29,9 @@ function fakeSession(events: readonly NativeSemanticEvent[]): {
       dispose: () => {
         disposed = true;
       },
+      close: () => {
+        disposed = true;
+      },
       isDisposed: () => disposed,
       commit: (bytes) => {
         committed.push(bytes);
@@ -37,6 +40,21 @@ function fakeSession(events: readonly NativeSemanticEvent[]): {
       },
       drainEvents: (maximum) => pending.splice(0, maximum),
       pendingEvents: () => pending.length,
+      feedInput: () => 0,
+      drainInputEvents: () => new Uint8Array(),
+      pendingInputEvents: () => 0,
+      resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
+      drainOutput: () => new Uint8Array(),
+      pendingOutput: () => 0,
+      lastFrameRevision: () => null,
+      diagnostics: () => ({
+        disposed,
+        pendingEvents: pending.length,
+        pendingInputEvents: 0,
+        pendingOutputBytes: 0,
+        wakeCount: 1,
+        lastFrameRevision: null,
+      }),
       setWakeHandler: (handler) => {
         wakeHandler = handler;
       },
@@ -201,6 +219,7 @@ describe("native slice scheduler", () => {
     ];
     const session: NativeSessionHandle = {
       dispose: () => undefined,
+      close: () => undefined,
       isDisposed: () => false,
       commit: () => ({ accepted: true, transaction: "3", queued: 1, woke: true }),
       drainEvents: (maximum) => pending.splice(0, maximum),
@@ -208,6 +227,21 @@ describe("native slice scheduler", () => {
         pendingCalls += 1;
         return pendingResponses[pendingCalls - 1]();
       },
+      feedInput: () => 0,
+      drainInputEvents: () => new Uint8Array(),
+      pendingInputEvents: () => 0,
+      resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
+      drainOutput: () => new Uint8Array(),
+      pendingOutput: () => 0,
+      lastFrameRevision: () => null,
+      diagnostics: () => ({
+        disposed: false,
+        pendingEvents: pending.length,
+        pendingInputEvents: 0,
+        pendingOutputBytes: 0,
+        wakeCount: 1,
+        lastFrameRevision: null,
+      }),
       setWakeHandler: (handler) => {
         wakeHandler = handler;
       },
@@ -249,10 +283,26 @@ describe("native slice scheduler", () => {
     let drainStep = 0;
     const session: NativeSessionHandle = {
       dispose: () => undefined,
+      close: () => undefined,
       isDisposed: () => false,
       commit: () => ({ accepted: true, transaction: "3", queued: 1, woke: true }),
       drainEvents: () => drainSteps[drainStep++](),
       pendingEvents: () => pending,
+      feedInput: () => 0,
+      drainInputEvents: () => new Uint8Array(),
+      pendingInputEvents: () => 0,
+      resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
+      drainOutput: () => new Uint8Array(),
+      pendingOutput: () => 0,
+      lastFrameRevision: () => null,
+      diagnostics: () => ({
+        disposed: false,
+        pendingEvents: pending,
+        pendingInputEvents: 0,
+        pendingOutputBytes: 0,
+        wakeCount: 1,
+        lastFrameRevision: null,
+      }),
       setWakeHandler: () => undefined,
       wakeCount: () => 1,
     };

@@ -258,7 +258,9 @@ export type {
   NativeCommitAcknowledgement,
   NativeLoaderErrorCode,
   NativeLoaderOptions,
+  NativeResizeAcknowledgement,
   NativeSemanticEvent,
+  NativeSessionDiagnostics,
   NativeSessionHandle,
 } from "./native.ts";
 export {

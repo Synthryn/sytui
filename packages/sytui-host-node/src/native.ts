@@ -27,12 +27,37 @@ export interface NativeSemanticEvent {
   readonly nodeCount: number;
 }
 
+export interface NativeResizeAcknowledgement {
+  readonly columns: number;
+  readonly rows: number;
+  readonly sequence: string;
+  readonly woke: boolean;
+}
+
+export interface NativeSessionDiagnostics {
+  readonly disposed: boolean;
+  readonly pendingEvents: number;
+  readonly pendingInputEvents: number;
+  readonly pendingOutputBytes: number;
+  readonly wakeCount: number;
+  readonly lastFrameRevision: string | null;
+}
+
 export interface NativeSessionHandle {
   dispose(): void;
+  close(): void;
   isDisposed(): boolean;
   commit(bytes: Uint8Array): NativeCommitAcknowledgement;
   drainEvents(maximum: number): readonly NativeSemanticEvent[];
   pendingEvents(): number;
+  feedInput(bytes: Uint8Array): number;
+  drainInputEvents(maximum: number): Uint8Array;
+  pendingInputEvents(): number;
+  resize(columns: number, rows: number): NativeResizeAcknowledgement;
+  drainOutput(maximum: number): Uint8Array;
+  pendingOutput(): number;
+  lastFrameRevision(): string | null;
+  diagnostics(): NativeSessionDiagnostics;
   setWakeHandler(handler: (() => void) | null): void;
   wakeCount(): number;
 }
@@ -84,6 +109,21 @@ function isFunction(value: unknown): value is (...args: readonly unknown[]) => u
   return typeof value === "function";
 }
 
+function isSafeCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function nativeBytes(value: unknown, operation: string, artifactPath: string): Uint8Array {
+  if (!(value instanceof Uint8Array)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `the artifact returned a non-byte result for ${operation}`,
+      artifactPath,
+    );
+  }
+  return new Uint8Array(value);
+}
+
 interface NativeSessionConstructor {
   new (): unknown;
 }
@@ -99,6 +139,13 @@ interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly commit: (...args: readonly unknown[]) => unknown;
   readonly drainEvents: (...args: readonly unknown[]) => unknown;
   readonly pendingEvents: (...args: readonly unknown[]) => unknown;
+  readonly feedInput: (...args: readonly unknown[]) => unknown;
+  readonly drainInputEvents: (...args: readonly unknown[]) => unknown;
+  readonly pendingInputEvents: (...args: readonly unknown[]) => unknown;
+  readonly resize: (...args: readonly unknown[]) => unknown;
+  readonly drainOutput: (...args: readonly unknown[]) => unknown;
+  readonly pendingOutput: (...args: readonly unknown[]) => unknown;
+  readonly lastFrameRevision: (...args: readonly unknown[]) => unknown;
   readonly setWakeHandler: (...args: readonly unknown[]) => unknown;
   readonly wakeCount: (...args: readonly unknown[]) => unknown;
 }
@@ -134,6 +181,13 @@ function assertNativeSessionValue(
     !isFunction(value.commit) ||
     !isFunction(value.drainEvents) ||
     !isFunction(value.pendingEvents) ||
+    !isFunction(value.feedInput) ||
+    !isFunction(value.drainInputEvents) ||
+    !isFunction(value.pendingInputEvents) ||
+    !isFunction(value.resize) ||
+    !isFunction(value.drainOutput) ||
+    !isFunction(value.pendingOutput) ||
+    !isFunction(value.lastFrameRevision) ||
     !isFunction(value.setWakeHandler) ||
     !isFunction(value.wakeCount)
   ) {
@@ -152,6 +206,13 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
   const commit = value.commit;
   const drainEvents = value.drainEvents;
   const pendingEvents = value.pendingEvents;
+  const feedInput = value.feedInput;
+  const drainInputEvents = value.drainInputEvents;
+  const pendingInputEvents = value.pendingInputEvents;
+  const resize = value.resize;
+  const drainOutput = value.drainOutput;
+  const pendingOutput = value.pendingOutput;
+  const lastFrameRevision = value.lastFrameRevision;
   const setWakeHandler = value.setWakeHandler;
   const wakeCount = value.wakeCount;
   let disposed = false;
@@ -161,8 +222,12 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
   };
   return Object.freeze({
     dispose() {
-      disposed = true;
       dispose.call(value);
+      disposed = true;
+    },
+    close() {
+      dispose.call(value);
+      disposed = true;
     },
     isDisposed() {
       const result: unknown = isDisposed.call(value);
@@ -247,9 +312,115 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
       }
       return result;
     },
+    feedInput(bytes: Uint8Array): number {
+      const result: unknown = feedInput.call(value, bytes);
+      if (!isSafeCount(result)) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the artifact returned an invalid admitted input count",
+          artifactPath,
+        );
+      }
+      return result;
+    },
+    drainInputEvents(maximum: number): Uint8Array {
+      const result: unknown = drainInputEvents.call(value, maximum);
+      return nativeBytes(result, "input event drain", artifactPath);
+    },
+    pendingInputEvents(): number {
+      const result: unknown = pendingInputEvents.call(value);
+      if (!isSafeCount(result)) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the artifact returned an invalid pending input count",
+          artifactPath,
+        );
+      }
+      return result;
+    },
+    resize(columns: number, rows: number): NativeResizeAcknowledgement {
+      const result: unknown = resize.call(value, columns, rows);
+      if (!isRecord(result)) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the artifact returned an invalid resize acknowledgement",
+          artifactPath,
+        );
+      }
+      const admittedColumns = result.columns;
+      const admittedRows = result.rows;
+      const sequence = result.sequence;
+      const woke = result.woke;
+      if (
+        !isSafeCount(admittedColumns) ||
+        !isSafeCount(admittedRows) ||
+        admittedColumns === 0 ||
+        admittedRows === 0 ||
+        typeof sequence !== "string" ||
+        typeof woke !== "boolean"
+      ) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the artifact returned malformed resize acknowledgement fields",
+          artifactPath,
+        );
+      }
+      return Object.freeze({
+        columns: admittedColumns,
+        rows: admittedRows,
+        sequence,
+        woke,
+      });
+    },
+    drainOutput(maximum: number): Uint8Array {
+      const result: unknown = drainOutput.call(value, maximum);
+      return nativeBytes(result, "terminal output drain", artifactPath);
+    },
+    pendingOutput(): number {
+      const result: unknown = pendingOutput.call(value);
+      if (!isSafeCount(result)) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the artifact returned an invalid pending output count",
+          artifactPath,
+        );
+      }
+      return result;
+    },
+    lastFrameRevision(): string | null {
+      const result: unknown = lastFrameRevision.call(value);
+      if (result !== null && typeof result !== "string") {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the artifact returned an invalid last frame revision",
+          artifactPath,
+        );
+      }
+      return result;
+    },
+    diagnostics(): NativeSessionDiagnostics {
+      if (disposed || isDisposed.call(value) === true) {
+        return Object.freeze({
+          disposed: true,
+          pendingEvents: 0,
+          pendingInputEvents: 0,
+          pendingOutputBytes: 0,
+          wakeCount: 0,
+          lastFrameRevision: null,
+        });
+      }
+      return Object.freeze({
+        disposed: false,
+        pendingEvents: this.pendingEvents(),
+        pendingInputEvents: this.pendingInputEvents(),
+        pendingOutputBytes: this.pendingOutput(),
+        wakeCount: this.wakeCount(),
+        lastFrameRevision: this.lastFrameRevision(),
+      });
+    },
     setWakeHandler(handler: (() => void) | null): void {
-      wakeHandler = handler;
       setWakeHandler.call(value, handler === null ? null : guardedWakeHandler);
+      wakeHandler = handler;
     },
     wakeCount(): number {
       const result: unknown = wakeCount.call(value);
@@ -288,6 +459,10 @@ function asNativeBinding(value: unknown, artifactPath: string): NativeBinding {
         this.#handle.dispose();
       }
 
+      close(): void {
+        this.#handle.close();
+      }
+
       isDisposed(): boolean {
         return this.#handle.isDisposed();
       }
@@ -302,6 +477,38 @@ function asNativeBinding(value: unknown, artifactPath: string): NativeBinding {
 
       pendingEvents(): number {
         return this.#handle.pendingEvents();
+      }
+
+      feedInput(bytes: Uint8Array): number {
+        return this.#handle.feedInput(bytes);
+      }
+
+      drainInputEvents(maximum: number): Uint8Array {
+        return this.#handle.drainInputEvents(maximum);
+      }
+
+      pendingInputEvents(): number {
+        return this.#handle.pendingInputEvents();
+      }
+
+      resize(columns: number, rows: number): NativeResizeAcknowledgement {
+        return this.#handle.resize(columns, rows);
+      }
+
+      drainOutput(maximum: number): Uint8Array {
+        return this.#handle.drainOutput(maximum);
+      }
+
+      pendingOutput(): number {
+        return this.#handle.pendingOutput();
+      }
+
+      lastFrameRevision(): string | null {
+        return this.#handle.lastFrameRevision();
+      }
+
+      diagnostics(): NativeSessionDiagnostics {
+        return this.#handle.diagnostics();
       }
 
       setWakeHandler(handler: (() => void) | null): void {
