@@ -981,7 +981,7 @@ mod tests {
             .expect("native child geometry");
         assert_eq!(child.generation, "1");
         assert_eq!(child.owner, Some(String::from("1")));
-        assert!(!child.visible);
+        assert!(child.visible);
         assert_eq!(child.source_order, 2);
         assert_eq!(session.last_frame_revision_handle().expect("revision query"), Some(2));
         assert!(session.pending_output_handle().expect("output query") > 0);
