@@ -411,7 +411,7 @@ pub struct LayoutWorkStats {
     pub solved_nodes: usize,
     /// Number of placements copied from the previous retained result.
     pub reused_nodes: usize,
-    /// Number of layout nodes admitted while validating solve requests.
+    /// Number of layout nodes visited while admitting and validating solve requests.
     pub validated_nodes: usize,
     /// Number of layout nodes copied into retained request snapshots.
     pub snapshot_nodes: usize,
@@ -485,7 +485,11 @@ impl LayoutCache {
         Some(result)
     }
 
-    fn no_op_result_for_request(&mut self, request: &LayoutRequest) -> Option<LayoutResult> {
+    fn no_op_result_for_request(
+        &mut self,
+        request: &LayoutRequest,
+        validated_nodes: usize,
+    ) -> Option<LayoutResult> {
         let result = self
             .snapshot
             .as_ref()
@@ -493,6 +497,7 @@ impl LayoutCache {
             .map(|snapshot| snapshot.result.clone())?;
         self.stats.solves = self.stats.solves.saturating_add(1);
         self.stats.no_op_solves = self.stats.no_op_solves.saturating_add(1);
+        self.stats.validated_nodes = self.stats.validated_nodes.saturating_add(validated_nodes);
         self.stats.result_copy_nodes =
             self.stats.result_copy_nodes.saturating_add(result.placements.len());
         Some(result)
@@ -1133,9 +1138,9 @@ impl LayoutAdapter {
         dirty_ids: &[u64],
         measurement_cache: &mut IntrinsicMeasurementCache,
     ) -> Result<LayoutResult, LayoutError> {
-        let dirty_ids = self.validate_dirty_ids(request, dirty_ids)?;
+        let (dirty_ids, validated_nodes) = self.validate_dirty_ids(request, dirty_ids)?;
         if dirty_ids.is_empty() {
-            if let Some(result) = layout_cache.no_op_result_for_request(request) {
+            if let Some(result) = layout_cache.no_op_result_for_request(request, validated_nodes) {
                 return Ok(result);
             }
         }
@@ -1151,7 +1156,8 @@ impl LayoutAdapter {
             &dirty_ids,
             allow_reuse,
         )?;
-        output.work.snapshot_nodes = output.work.validated_nodes;
+        output.work.validated_nodes = output.work.validated_nodes.saturating_add(validated_nodes);
+        output.work.snapshot_nodes = validated_nodes;
         output.work.result_copy_nodes = output.result.placements.len();
         let snapshot = LayoutSnapshot {
             request: request.clone(),
@@ -1171,8 +1177,62 @@ impl LayoutAdapter {
         &self,
         request: &LayoutRequest,
         dirty_ids: &[u64],
-    ) -> Result<BTreeSet<u64>, LayoutError> {
+    ) -> Result<(BTreeSet<u64>, usize), LayoutError> {
         self.limits.validate()?;
+
+        let mut admitted_ids = BTreeSet::new();
+        let mut stack = vec![(&request.root, 0_usize)];
+        let mut admitted_nodes = 0_usize;
+        while let Some((node, depth)) = stack.pop() {
+            if depth >= self.limits.max_depth {
+                return Err(LayoutError::limit(
+                    "layout depth",
+                    depth.saturating_add(1),
+                    self.limits.max_depth,
+                ));
+            }
+            admitted_nodes = admitted_nodes.checked_add(1).ok_or_else(LayoutError::overflow)?;
+            if admitted_nodes > self.limits.max_nodes {
+                return Err(LayoutError::limit(
+                    "layout node count",
+                    admitted_nodes,
+                    self.limits.max_nodes,
+                ));
+            }
+            if node.id == 0 {
+                return Err(LayoutError::invalid("layout node IDs must be non-zero"));
+            }
+            if node.generation == 0 {
+                return Err(LayoutError::invalid("layout node generations must be non-zero"));
+            }
+            if !admitted_ids.insert(node.id) {
+                return Err(LayoutError::invalid_owned(format!(
+                    "layout node ID {} is duplicated",
+                    node.id
+                )));
+            }
+
+            let child_depth = depth.saturating_add(1);
+            if !node.children.is_empty() && child_depth >= self.limits.max_depth {
+                return Err(LayoutError::limit(
+                    "layout depth",
+                    child_depth.saturating_add(1),
+                    self.limits.max_depth,
+                ));
+            }
+            let remaining_nodes = self.limits.max_nodes.saturating_sub(admitted_nodes);
+            if node.children.len() > remaining_nodes {
+                return Err(LayoutError::limit(
+                    "layout node count",
+                    admitted_nodes.saturating_add(node.children.len()),
+                    self.limits.max_nodes,
+                ));
+            }
+            for child in node.children.iter().rev() {
+                stack.push((child, child_depth));
+            }
+        }
+
         if dirty_ids.len() > self.limits.max_nodes {
             return Err(LayoutError::limit(
                 "layout dirty ID count",
@@ -1180,25 +1240,23 @@ impl LayoutAdapter {
                 self.limits.max_nodes,
             ));
         }
+        let mut ids = BTreeSet::new();
         for id in dirty_ids {
             if *id == 0 {
                 return Err(LayoutError::invalid("layout dirty IDs must be non-zero"));
             }
-            if !contains_node_id(&request.root, *id) {
+            if !admitted_ids.contains(id) {
                 return Err(LayoutError::invalid_owned(format!(
                     "layout dirty ID {id} is not present in the request"
                 )));
             }
-        }
-        let mut ids = BTreeSet::new();
-        for id in dirty_ids {
             if !ids.insert(*id) {
                 return Err(LayoutError::invalid_owned(format!(
                     "layout dirty ID {id} is duplicated"
                 )));
             }
         }
-        Ok(ids)
+        Ok((ids, admitted_nodes))
     }
 
     fn solve_internal(
@@ -1492,10 +1550,6 @@ fn build_node_paths(node: &LayoutNode) -> Result<BTreeMap<(u64, u64), Vec<usize>
 
 fn node_at_path<'node>(root: &'node LayoutNode, path: &[usize]) -> Option<&'node LayoutNode> {
     path.iter().try_fold(root, |node, index| node.children.get(*index))
-}
-
-fn contains_node_id(node: &LayoutNode, id: u64) -> bool {
-    node.id == id || node.children.iter().any(|child| contains_node_id(child, id))
 }
 
 struct SolveContext<'cache, 'previous> {

@@ -69,6 +69,16 @@ fn wide_request(children: usize, changed_child: Option<usize>) -> LayoutRequest 
     )
 }
 
+fn chain_request(nodes: usize) -> LayoutRequest {
+    let mut root = LayoutNode::new(1);
+    for id in 2..=u64::try_from(nodes).expect("chain node count") {
+        let mut parent = LayoutNode::new(id);
+        parent.children.push(root);
+        root = parent;
+    }
+    LayoutRequest::new(LayoutViewport { columns: 20, rows: 2 }, root)
+}
+
 fn handle(node: u64) -> HostHandle {
     HostHandle::new(
         SessionId::new(1).expect("session"),
@@ -105,6 +115,7 @@ fn no_op_returns_previous_result_without_placement_work() {
     assert_eq!(after.no_op_solves, before.no_op_solves + 1);
     assert_eq!(after.visited_nodes, before.visited_nodes);
     assert_eq!(after.solved_nodes, before.solved_nodes);
+    assert_eq!(after.validated_nodes - before.validated_nodes, result.placements.len());
 }
 
 #[test]
@@ -172,9 +183,56 @@ fn large_tree_leaf_update_bounds_fresh_geometry_and_accounts_mapping() {
     assert_eq!(partial, full);
     assert!(after.reused_nodes >= 127);
     assert!(after.solved_nodes - before.solved_nodes <= 2);
-    assert_eq!(after.validated_nodes - before.validated_nodes, 129);
+    assert_eq!(after.validated_nodes - before.validated_nodes, 258);
     assert_eq!(after.snapshot_nodes - before.snapshot_nodes, 129);
     assert_eq!(after.result_copy_nodes - before.result_copy_nodes, 129);
+}
+
+#[test]
+fn malformed_partial_requests_reject_atomically_before_dirty_membership() {
+    let sized_limits = LayoutLimits::new(3, 8, 32).expect("sized layout limits");
+    let sized_adapter = LayoutAdapter::with_limits(sized_limits);
+    let mut sized_cache = LayoutCache::new();
+    let sized_baseline = request(0, 0);
+    sized_adapter
+        .solve_incremental(&sized_baseline, &mut sized_cache, &[1, 2, 3])
+        .expect("sized baseline solve");
+    let sized_before = sized_cache.stats();
+    let sized_error = sized_adapter
+        .solve_incremental(&chain_request(4), &mut sized_cache, &[99])
+        .expect_err("over-sized request tree must be rejected before dirty lookup");
+    assert_eq!(sized_error.kind(), LayoutErrorKind::LimitExceeded);
+    assert_eq!(sized_cache.stats(), sized_before);
+    assert!(sized_cache.has_result());
+
+    let depth_limits = LayoutLimits::new(8, 2, 32).expect("depth layout limits");
+    let depth_adapter = LayoutAdapter::with_limits(depth_limits);
+    let mut depth_cache = LayoutCache::new();
+    depth_adapter
+        .solve_incremental(&request(0, 0), &mut depth_cache, &[1, 2, 3])
+        .expect("depth baseline solve");
+    let depth_before = depth_cache.stats();
+    let depth_error = depth_adapter
+        .solve_incremental(&chain_request(3), &mut depth_cache, &[99])
+        .expect_err("over-depth request tree must be rejected before dirty lookup");
+    assert_eq!(depth_error.kind(), LayoutErrorKind::LimitExceeded);
+    assert_eq!(depth_cache.stats(), depth_before);
+    assert!(depth_cache.has_result());
+
+    let dirty_limits = LayoutLimits::new(8, 8, 32).expect("dirty hint limits");
+    let dirty_adapter = LayoutAdapter::with_limits(dirty_limits);
+    let mut dirty_cache = LayoutCache::new();
+    dirty_adapter
+        .solve_incremental(&request(0, 0), &mut dirty_cache, &[1, 2, 3])
+        .expect("dirty baseline solve");
+    let dirty_before = dirty_cache.stats();
+    let oversized_dirty = vec![1; dirty_limits.max_nodes + 1];
+    let dirty_error = dirty_adapter
+        .solve_incremental(&request(0, 0), &mut dirty_cache, &oversized_dirty)
+        .expect_err("over-sized dirty hints must be rejected atomically");
+    assert_eq!(dirty_error.kind(), LayoutErrorKind::LimitExceeded);
+    assert_eq!(dirty_cache.stats(), dirty_before);
+    assert!(dirty_cache.has_result());
 }
 
 #[test]
