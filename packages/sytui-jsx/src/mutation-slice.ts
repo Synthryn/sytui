@@ -189,7 +189,12 @@ function validateBatch(batch: SliceMutationBatch): void {
     );
   }
   let commits = 0;
+  let textBytes = 0;
   for (const [index, operation] of batch.operations.entries()) {
+    textBytes += operationTextBytes(operation);
+    if (textBytes > SLICE_MAX_TEXT_BYTES) {
+      throw new SliceMutationError("batch-limit", "mutation text exceeds its aggregate byte limit");
+    }
     if (operation.kind === "commit") {
       commits += 1;
       if (index !== batch.operations.length - 1) {
@@ -279,6 +284,46 @@ function validateBatch(batch: SliceMutationBatch): void {
   }
   if (commits !== 1) {
     throw new SliceMutationError("commit-invalid", "mutation batch must contain one final commit");
+  }
+}
+
+function operationTextBytes(operation: SliceMutation): number {
+  switch (operation.kind) {
+    case "create-text":
+    case "set-text":
+    case "insert-text":
+      return encodeText(operation.text).byteLength;
+    case "set-property":
+    case "set-style":
+      return encodeText(operation.name).byteLength + propertyValueTextBytes(operation.value);
+    case "remove-property":
+    case "remove-style":
+      return encodeText(operation.name).byteLength;
+    case "append":
+    case "callback-token":
+    case "commit":
+    case "create-root":
+    case "create-view":
+    case "delete":
+    case "delete-text":
+    case "insert-before":
+    case "remove":
+      return 0;
+  }
+}
+
+function propertyValueTextBytes(value: SlicePropertyValue): number {
+  switch (value.kind) {
+    case "text":
+      return encodeText(value.value).byteLength;
+    case "bytes":
+      validatePropertyValue(value);
+      return value.value.byteLength;
+    case "bool":
+    case "integer":
+      return 0;
+    default:
+      throw new SliceMutationError("invalid-value", "property value kind is unknown");
   }
 }
 

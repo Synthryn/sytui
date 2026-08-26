@@ -81,6 +81,16 @@ describe("minimal mutation protocol", () => {
         ],
       }),
     ).toThrow(/batch-limit/u);
+    expect(() =>
+      encodeSliceMutationBatch({
+        revision: SLICE_PROTOCOL_REVISION,
+        operations: [
+          { kind: "set-text", handle: textNode, text: "x".repeat(40_000) },
+          { kind: "set-text", handle: textNode, text: "y".repeat(40_000) },
+          { kind: "commit", transaction: 1n },
+        ],
+      }),
+    ).toThrow(/batch-limit/u);
   });
 
   it("round-trips every complete mutation operation with Rust-compatible tags", () => {
