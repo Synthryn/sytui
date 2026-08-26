@@ -79,8 +79,9 @@ impl From<TextRunError> for TextCacheError {
 pub struct TextCache {
     max_entries: usize,
     max_weight: usize,
-    entries: BTreeMap<CacheKey, CacheValue>,
-    order: VecDeque<CacheKey>,
+    entries: BTreeMap<CacheKey, CacheEntry>,
+    order: VecDeque<CacheEntryId>,
+    next_entry_id: CacheEntryId,
     stats: TextCacheStats,
 }
 
@@ -91,6 +92,7 @@ impl Default for TextCache {
             max_weight: DEFAULT_TEXT_CACHE_WEIGHT,
             entries: BTreeMap::new(),
             order: VecDeque::new(),
+            next_entry_id: CacheEntryId(0),
             stats: TextCacheStats::default(),
         }
     }
@@ -107,6 +109,7 @@ impl TextCache {
             max_weight,
             entries: BTreeMap::new(),
             order: VecDeque::new(),
+            next_entry_id: CacheEntryId(0),
             stats: TextCacheStats::default(),
         })
     }
@@ -217,14 +220,15 @@ impl TextCache {
     }
 
     fn get(&mut self, key: &CacheKey) -> Option<CacheValue> {
-        let value = self.entries.get(key).cloned();
-        if value.is_some() {
-            self.touch(key);
+        let value = self.entries.get(key).map(|entry| (entry.id, entry.value.clone()));
+        if let Some((id, value)) = value {
+            self.touch(id);
             self.stats.hits = self.stats.hits.saturating_add(1);
+            Some(value)
         } else {
             self.stats.misses = self.stats.misses.saturating_add(1);
+            None
         }
-        value
     }
 
     fn insert(&mut self, key: CacheKey, value: CacheValue) {
@@ -238,34 +242,60 @@ impl TextCache {
             || self.resident_weight().saturating_add(weight) > self.max_weight
         {
             let Some(oldest) = self.order.pop_front() else { break };
-            if self.entries.remove(&oldest).is_some() {
+            let oldest_key = self
+                .entries
+                .iter()
+                .find(|(_, entry)| entry.id == oldest)
+                .map(|(key, _)| key.clone());
+            if let Some(oldest_key) = oldest_key {
+                self.entries.remove(&oldest_key);
                 self.stats.evictions = self.stats.evictions.saturating_add(1);
             }
         }
-        self.order.push_back(key.clone());
-        self.entries.insert(key, value);
+        let id = self.allocate_entry_id();
+        self.order.push_back(id);
+        self.entries.insert(key, CacheEntry { id, value });
     }
 
     fn resident_weight(&self) -> usize {
-        self.entries.iter().fold(0usize, |total, (key, value)| {
-            total.saturating_add(key.weight().saturating_add(value.weight()))
+        self.entries.iter().fold(0usize, |total, (key, entry)| {
+            total.saturating_add(key.weight().saturating_add(entry.value.weight()))
         })
     }
 
-    fn touch(&mut self, key: &CacheKey) {
-        if let Some(index) = self.order.iter().position(|candidate| candidate == key) {
+    fn touch(&mut self, id: CacheEntryId) {
+        if let Some(index) = self.order.iter().position(|candidate| *candidate == id) {
             self.order.remove(index);
         }
-        self.order.push_back(key.clone());
+        self.order.push_back(id);
     }
 
     fn remove(&mut self, key: &CacheKey) {
-        if self.entries.remove(key).is_some() {
-            if let Some(index) = self.order.iter().position(|candidate| candidate == key) {
+        if let Some(entry) = self.entries.remove(key) {
+            if let Some(index) = self.order.iter().position(|candidate| *candidate == entry.id) {
                 self.order.remove(index);
             }
         }
     }
+
+    fn allocate_entry_id(&mut self) -> CacheEntryId {
+        loop {
+            let id = self.next_entry_id;
+            self.next_entry_id = CacheEntryId(self.next_entry_id.0.wrapping_add(1));
+            if !self.order.contains(&id) {
+                return id;
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct CacheEntryId(u64);
+
+#[derive(Clone, Debug)]
+struct CacheEntry {
+    id: CacheEntryId,
+    value: CacheValue,
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -504,6 +534,31 @@ mod tests {
         assert_eq!(stats.entries, 1);
         assert!(stats.evictions >= 1);
         assert!(stats.weight <= max_weight);
+    }
+
+    #[test]
+    fn large_payload_lru_order_does_not_exceed_weight_budget() {
+        let first = vec![b'a'; 8 * 1024];
+        let second = vec![b'b'; first.len()];
+        let profile = default_unicode_profile();
+        let mut probe = TextCache::new(4, 1024 * 1024).expect("probe cache");
+        probe.segment(&first, profile).expect("probe segment");
+        let max_weight = probe.stats().weight;
+        let mut cache = TextCache::new(4, max_weight).expect("bounded cache");
+
+        cache.segment(&first, profile).expect("first segment");
+        let first_stats = cache.stats();
+        assert_eq!(first_stats.entries, 1);
+        assert_eq!(first_stats.weight, max_weight);
+        assert!(first_stats.weight <= cache.max_weight());
+        assert_eq!(cache.order.len(), first_stats.entries);
+        assert!(std::mem::size_of::<super::CacheEntryId>() < first.len());
+
+        cache.segment(&second, profile).expect("second segment");
+        let second_stats = cache.stats();
+        assert_eq!(second_stats.entries, 1);
+        assert!(second_stats.weight <= cache.max_weight());
+        assert!(second_stats.evictions >= 1);
     }
 
     #[test]
