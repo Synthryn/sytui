@@ -486,6 +486,7 @@ function createSytuiAppInternal<State>(
       trackedRoot,
       assembled,
       suppressNativeResize,
+      advanced?.interrupts?.enabled !== false,
     );
     nativeResize = (columns, rows): void => nativeBridge.resize(columns, rows);
     const nativeApp = attachNativeFacade(publicApp, nativeBridge);
@@ -521,6 +522,7 @@ function createPublicNativeBridge<State>(
   trackedRoot: ReturnType<typeof trackNativeRoot>,
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
   suppressNativeResize: (operation: () => Promise<void>) => Promise<void>,
+  consumeInterrupts: boolean,
 ): NativeFacadeBridge<State> {
   return createNativeFacadeBridge({
     source,
@@ -529,9 +531,9 @@ function createPublicNativeBridge<State>(
     rootCommitSource: trackedRoot,
     interaction: assembled.interaction,
     routeGeneration: assembled.session.snapshot.routeGeneration,
+    consumeInterrupts,
     inputIngressHost: assembled.host,
     suppressNativeResize,
-    onOutput: (bytes) => assembled.host.writeNativeOutput(bytes).then(() => undefined),
   });
 }
 

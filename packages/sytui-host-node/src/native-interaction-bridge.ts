@@ -235,12 +235,20 @@ function nativeKeyEvent(
   event: Extract<SemanticEvent, { readonly kind: "key" }>,
   routeGeneration: string,
 ): InputKeyEvent {
+  const controlPrefix = "Control-";
+  const controlKey =
+    event.key.startsWith(controlPrefix) && event.key.length > controlPrefix.length
+      ? event.key.slice(controlPrefix.length)
+      : null;
   return Object.freeze({
     type: "key",
-    key: event.key,
-    modifiers: Object.freeze(
-      event.modifiers.map((modifier) => (modifier === "control" ? "ctrl" : modifier)),
-    ),
+    key: controlKey ?? event.key,
+    modifiers: Object.freeze([
+      ...(controlKey === null && !event.modifiers.includes("control") ? [] : ["ctrl" as const]),
+      ...event.modifiers
+        .filter((modifier) => modifier !== "control")
+        .map((modifier) => (modifier === "shift" ? "shift" : modifier)),
+    ]),
     eventType: event.phase,
     ...(event.text === null ? {} : { text: event.text }),
     routeGeneration,
@@ -514,6 +522,16 @@ export class NativeInteractionRouteBridge {
     } catch (cause: unknown) {
       return this.routeFailure(cause);
     }
+  }
+
+  /** Validate and advance native routing without invoking a TypeScript handler. */
+  dispatchConsumed(
+    event: SemanticEvent,
+    admission?: NativeInputAdmission,
+  ): InteractionResult<null> {
+    const route = this.prepareRoute(event, admission);
+    if (!route.ok) return route;
+    return success(null);
   }
 
   dispatchBatch(

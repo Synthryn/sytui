@@ -417,7 +417,9 @@ export class TerminalApp {
       return await this.stepOnceInternal();
     } catch (cause: unknown) {
       if (this.#state === "active") {
-        this.#failure ??= toAppError("run terminal app step", cause);
+        if (cause instanceof TerminalAppError) {
+          this.#failure ??= toAppError("run terminal app step", cause);
+        }
         this.#state = "failed";
         // The step is still unwinding, so closeInternal joins its tail without
         // blocking this rejection. The host is closed immediately and the
@@ -453,9 +455,12 @@ export class TerminalApp {
     this.#inputDispatching = true;
     let routed: readonly InputInteractionReceipt[];
     try {
-      routed = await this.#inputDispatchContext.run(this.#inputDispatchToken, () =>
-        this.routeInput(input.events, lifecycleGeneration),
-      );
+      routed =
+        input.nativeRouted === true
+          ? (input.routedReceipts ?? [])
+          : await this.#inputDispatchContext.run(this.#inputDispatchToken, () =>
+              this.routeInput(input.events, lifecycleGeneration),
+            );
     } catch (cause: unknown) {
       this.#inputDispatching = false;
       this.rejectDeferredInputRender(cause);

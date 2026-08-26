@@ -7,6 +7,7 @@ import {
   type NodeTerminalHandle,
   type NodeTerminalHandleReadResult,
   type NodeTerminalNativeInputIngress,
+  type NodeTerminalNativeInputResult,
   type NodeTerminalHostState,
 } from "./host-node-contracts.ts";
 import type {
@@ -224,8 +225,19 @@ export class NodeHostReader {
     if (result.outcome === "input") {
       const nativeInputIngress = this.#nativeInputIngress;
       if (nativeInputIngress !== null) {
-        await nativeInputIngress.feedInput(nativeInputBytes(result.input));
-        return eventsReceipt([]);
+        try {
+          const nativeResult = await nativeInputIngress.feedInput(nativeInputBytes(result.input));
+          return nativeResult === undefined ? eventsReceipt([]) : nativeEventsReceipt(nativeResult);
+        } catch (cause: unknown) {
+          // Native parsers may reject a sequence that the TypeScript parser
+          // supports; retry that physical read through the canonical fallback.
+          if (!isNativeInputFallback(cause)) throw cause;
+          this.enqueueInput(result.input);
+          const events = this.drainPendingInput(timestamp);
+          if (events !== null) return events;
+          if (this.#session.pendingInputDeadlineAtMs !== null) return this.readFromHandle();
+          throw cause;
+        }
       }
       this.enqueueInput(result.input);
       const events = this.drainPendingInput(timestamp);
@@ -236,8 +248,8 @@ export class NodeHostReader {
     if (result.outcome === "resize") {
       const nativeInputIngress = this.#nativeInputIngress;
       if (nativeInputIngress !== null) {
-        await nativeInputIngress.resize(result.columns, result.rows);
-        return eventsReceipt([]);
+        const nativeResult = await nativeInputIngress.resize(result.columns, result.rows);
+        return nativeResult === undefined ? eventsReceipt([]) : nativeEventsReceipt(nativeResult);
       }
       return Object.freeze({
         outcome: "events",
@@ -373,6 +385,24 @@ function eventsReceipt(events: readonly InputParserEvent[]): NodeHostReadReceipt
   return Object.freeze({ outcome: "events" as const, events, error: null });
 }
 
+function nativeEventsReceipt(result: NodeTerminalNativeInputResult): NodeHostReadReceipt {
+  return Object.freeze({
+    outcome: "events" as const,
+    events: Object.freeze([...result.events]),
+    error: null,
+    nativeRouted: true as const,
+    routedReceipts: Object.freeze([...result.receipts]),
+  });
+}
+
 function nativeInputBytes(input: Uint8Array | string): Uint8Array {
   return typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
+}
+
+function isNativeInputFallback(cause: unknown): boolean {
+  if (typeof cause !== "object" || cause === null || !("message" in cause)) return false;
+  const message = cause.message;
+  return (
+    typeof message === "string" && message.includes("terminal key escape sequence is unsupported")
+  );
 }

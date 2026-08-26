@@ -1,5 +1,6 @@
 import type { CapabilityLedger, CapabilityLedgerSnapshot } from "./capability.ts";
 import type { InputParserEvent } from "./index.ts";
+import type { InputInteractionReceipt } from "./interaction-host.ts";
 import type {
   PlatformAdapter,
   PlatformAdapterAccepted,
@@ -65,8 +66,17 @@ export interface NodeTerminalHandle {
  * this boundary instead of feeding the TypeScript parser a second time.
  */
 export interface NodeTerminalNativeInputIngress {
-  readonly feedInput: (bytes: Uint8Array) => void | Promise<void>;
-  readonly resize: (columns: number, rows: number) => void | Promise<void>;
+  readonly feedInput: (bytes: Uint8Array) => void | Promise<NodeTerminalNativeInputResult | void>;
+  readonly resize: (
+    columns: number,
+    rows: number,
+  ) => void | Promise<NodeTerminalNativeInputResult | void>;
+}
+
+/** Events already routed by the native bridge for one physical read. */
+export interface NodeTerminalNativeInputResult {
+  readonly events: readonly InputParserEvent[];
+  readonly receipts: readonly InputInteractionReceipt[];
 }
 
 export interface NodeTerminalHostOptions {
@@ -188,6 +198,10 @@ export interface NodeTerminalHostSnapshot {
 export interface NodeHostReadReceipt {
   readonly error: NodeTerminalHostError | null;
   readonly events: readonly InputParserEvent[];
+  /** Internal marker for events routed before the host returned the receipt. */
+  readonly nativeRouted?: true;
+  /** Interaction receipts produced while routing native events. */
+  readonly routedReceipts?: readonly InputInteractionReceipt[];
   readonly outcome: "eof" | "events" | "unavailable";
 }
 

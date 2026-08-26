@@ -76,6 +76,7 @@ export type {
   NodeTerminalHandleCloseResult,
   NodeTerminalHandleOpenResult,
   NodeTerminalNativeInputIngress,
+  NodeTerminalNativeInputResult,
   NodeTerminalHandleReadResult,
   NodeTerminalHostErrorCode,
   NodeTerminalHostOptions,
