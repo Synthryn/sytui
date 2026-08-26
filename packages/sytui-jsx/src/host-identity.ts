@@ -7,6 +7,7 @@ import {
   type SliceMutationBatch,
 } from "./mutation-slice.ts";
 import { componentIdentityFor, type UIComponentIdentity } from "./elements.ts";
+import { StyleRetention, type StyleRetentionOptions } from "./style-retention.ts";
 import type { UIElement, UIElementKind, UIPropValue } from "./types.ts";
 
 interface HostRecord {
@@ -34,7 +35,7 @@ export interface HostIdentityResult {
   readonly handles: ReadonlyMap<string, SliceHandle>;
 }
 
-export interface HostIdentityOptions {
+export interface HostIdentityOptions extends StyleRetentionOptions {
   readonly session?: bigint;
 }
 
@@ -68,18 +69,6 @@ const RESERVED_PROP_NAMES = new Set([
   "style",
   "viewport",
 ]);
-const STYLE_LAYOUT_KEYS = new Set([
-  "direction",
-  "gap",
-  "height",
-  "minHeight",
-  "minWidth",
-  "overflow",
-  "padding",
-  "width",
-]);
-const STYLE_PAINT_KEYS = new Set(["background", "border", "emphasis", "foreground", "truncate"]);
-const STYLE_INTERACTION_KEYS = new Set(["disabled", "focusable", "pointerEvents"]);
 
 /**
  * Maps TypeScript element identity to opaque host handles and emits one
@@ -92,6 +81,7 @@ export class HostIdentityReconciler {
   #nextGeneration = 1n;
   #nextTransaction = 1n;
   #records = new Map<string, HostRecord>();
+  readonly #styleRetention: StyleRetention;
   #disposed = false;
   #disposalResult: HostIdentityResult | null = null;
 
@@ -103,10 +93,21 @@ export class HostIdentityReconciler {
         "host identity session must be an unsigned non-zero 64-bit value",
       );
     }
+    this.#styleRetention = new StyleRetention(options);
   }
 
   get disposed(): boolean {
     return this.#disposed;
+  }
+
+  /** Number of bounded resolved styles retained for subsequent commits. */
+  get styleCacheSize(): number {
+    return this.#styleRetention.size;
+  }
+
+  /** Drop resolved style state without changing the retained host tree. */
+  clearStyleCache(): void {
+    this.#styleRetention.clear();
   }
 
   reconcile(
@@ -189,7 +190,15 @@ export class HostIdentityReconciler {
     const previous = this.#records.get(identity);
     const component = componentIdentityFor(element);
     const properties = hostPropertiesFor(element);
-    const styles = hostStylesFor(element);
+    let styles: ReadonlyMap<string, SlicePropertyValue>;
+    try {
+      styles = this.#styleRetention.resolveForHost(element);
+    } catch (cause: unknown) {
+      throw new HostIdentityError(
+        "host-identity-invalid",
+        cause instanceof Error ? cause.message : "style authoring could not be resolved",
+      );
+    }
     const survives =
       parentSurvives && previous !== undefined && sameHostKind(previous, element.kind, component);
     const record = survives
@@ -580,191 +589,6 @@ function integerPropertyValue(value: bigint, label: string): SlicePropertyValue 
     );
   }
   return { kind: "integer", value };
-}
-
-function hostStylesFor(element: UIElement): ReadonlyMap<string, SlicePropertyValue> {
-  const styles = new Map<string, SlicePropertyValue>();
-  const raw = element.props.style;
-  if (raw === undefined || raw === null) return styles;
-  const source = recordValue(raw);
-  if (source === null) {
-    throw new HostIdentityError("host-identity-invalid", "style must be a bounded object");
-  }
-
-  const layout = optionalRecord(source.layout, "style.layout");
-  if (layout !== null) {
-    for (const [name, value] of Object.entries(layout)) {
-      if (!STYLE_LAYOUT_KEYS.has(name)) {
-        throw new HostIdentityError("host-identity-invalid", `style.layout key ${name} is unknown`);
-      }
-      appendLayoutStyle(styles, name, value);
-    }
-  }
-
-  const paint = optionalRecord(source.paint, "style.paint");
-  if (paint !== null) {
-    for (const [name, value] of Object.entries(paint)) {
-      if (!STYLE_PAINT_KEYS.has(name)) {
-        throw new HostIdentityError("host-identity-invalid", `style.paint key ${name} is unknown`);
-      }
-      appendPaintStyle(styles, name, value);
-    }
-  }
-
-  const interaction = optionalRecord(source.interaction, "style.interaction");
-  if (interaction !== null) {
-    for (const [name, value] of Object.entries(interaction)) {
-      if (!STYLE_INTERACTION_KEYS.has(name)) {
-        throw new HostIdentityError(
-          "host-identity-invalid",
-          `style.interaction key ${name} is unknown`,
-        );
-      }
-      appendInteractionStyle(styles, name, value);
-    }
-  }
-  if (source.glyphProfile !== undefined && source.glyphProfile !== null) {
-    styles.set("glyphProfile", textStyleValue(source.glyphProfile, "style.glyphProfile"));
-  }
-  return styles;
-}
-
-function appendLayoutStyle(
-  styles: Map<string, SlicePropertyValue>,
-  name: string,
-  value: UIPropValue,
-): void {
-  if (value === null) return;
-  if (name === "width" || name === "height") {
-    const length = lengthStyleValue(value, `style.layout.${name}`);
-    if (length !== null) styles.set(name, length);
-    return;
-  }
-  if (name === "direction" || name === "overflow") {
-    styles.set(name, textStyleValue(value, `style.layout.${name}`));
-    return;
-  }
-  styles.set(name, integerStyleValue(value, `style.layout.${name}`));
-}
-
-function appendPaintStyle(
-  styles: Map<string, SlicePropertyValue>,
-  name: string,
-  value: UIPropValue,
-): void {
-  if (value === null) return;
-  if (name === "truncate") {
-    if (typeof value !== "boolean") {
-      throw new HostIdentityError("host-identity-invalid", "style.paint.truncate must be boolean");
-    }
-    styles.set(name, { kind: "bool", value });
-    return;
-  }
-  if (name === "emphasis") {
-    if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) {
-      throw new HostIdentityError(
-        "host-identity-invalid",
-        "style.paint.emphasis must be a text array",
-      );
-    }
-    styles.set(name, { kind: "text", value: value.join(" ") });
-    return;
-  }
-  styles.set(name, textStyleValue(value, `style.paint.${name}`));
-}
-
-function appendInteractionStyle(
-  styles: Map<string, SlicePropertyValue>,
-  name: string,
-  value: UIPropValue,
-): void {
-  if (value === null) return;
-  if (name === "pointerEvents") {
-    styles.set(name, textStyleValue(value, `style.interaction.${name}`));
-    return;
-  }
-  if (typeof value !== "boolean") {
-    throw new HostIdentityError(
-      "host-identity-invalid",
-      `style.interaction.${name} must be boolean`,
-    );
-  }
-  styles.set(name, { kind: "bool", value });
-}
-
-function lengthStyleValue(value: UIPropValue, label: string): SlicePropertyValue | null {
-  const source = optionalRecord(value, label);
-  if (source === null) {
-    throw new HostIdentityError(
-      "host-identity-invalid",
-      `${label} must be a bounded length object`,
-    );
-  }
-  const kind = source.kind;
-  if (kind === undefined || kind === null || typeof kind !== "string") {
-    throw new HostIdentityError("host-identity-invalid", `${label}.kind must be text`);
-  }
-  if (kind === "auto") return { kind: "text", value: "auto" };
-  if (kind === "cells") return lengthToken(source.value, "cells", label);
-  if (kind === "percent") return lengthToken(source.basisPoints, "percent", label);
-  if (kind === "fraction") return lengthToken(source.weight, "fraction", label);
-  throw new HostIdentityError("host-identity-invalid", `${label}.kind is unknown`);
-}
-
-function lengthToken(
-  value: UIPropValue | undefined,
-  kind: string,
-  label: string,
-): SlicePropertyValue {
-  const integer = integerValue(value, `${label}.${kind}`);
-  return { kind: "text", value: `${kind}:${integer.toString(10)}` };
-}
-
-function integerStyleValue(value: UIPropValue, label: string): SlicePropertyValue {
-  return integerPropertyValue(integerValue(value, label), label);
-}
-
-function integerValue(value: UIPropValue | undefined, label: string): bigint {
-  if (typeof value === "bigint") {
-    if (value < MIN_I64 || value > MAX_I64) {
-      throw new HostIdentityError(
-        "host-identity-invalid",
-        `${label} is outside the signed 64-bit range`,
-      );
-    }
-    return value;
-  }
-  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
-    throw new HostIdentityError("host-identity-invalid", `${label} must be a safe integer`);
-  }
-  return BigInt(value);
-}
-
-function textStyleValue(value: UIPropValue, label: string): SlicePropertyValue {
-  if (typeof value !== "string") {
-    throw new HostIdentityError("host-identity-invalid", `${label} must be text`);
-  }
-  return { kind: "text", value };
-}
-
-function optionalRecord(
-  value: UIPropValue | undefined,
-  label: string,
-): Readonly<Record<string, UIPropValue>> | null {
-  if (value === undefined || value === null) return null;
-  const record = recordValue(value);
-  if (record === null) {
-    throw new HostIdentityError("host-identity-invalid", `${label} must be a bounded object`);
-  }
-  return record;
-}
-
-function recordValue(value: UIPropValue): Readonly<Record<string, UIPropValue>> | null {
-  return isPropertyRecord(value) ? value : null;
-}
-
-function isPropertyRecord(value: UIPropValue): value is Readonly<Record<string, UIPropValue>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function childIdentityFor(parentIdentity: string, child: UIElement, index: number): string {

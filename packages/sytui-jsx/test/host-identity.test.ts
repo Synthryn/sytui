@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
+
 import { createElement, jsx } from "../src/elements.ts";
 import { HostIdentityReconciler, type HostIdentityError } from "../src/host-identity.ts";
 import type { UIElement } from "../src/types.ts";
@@ -119,7 +121,7 @@ describe("host identity reconciliation", () => {
         expect.objectContaining({
           kind: "set-style",
           name: "foreground",
-          value: { kind: "text", value: "accent" },
+          value: { kind: "text", value: "dark-accent" },
         }),
       ]),
     );
@@ -142,13 +144,49 @@ describe("host identity reconciliation", () => {
           name: "enabled",
           value: { kind: "bool", value: false },
         }),
-        expect.objectContaining({
-          kind: "set-style",
-          name: "direction",
-          value: { kind: "text", value: "column" },
-        }),
         expect.objectContaining({ kind: "remove-style", name: "gap" }),
         expect.objectContaining({ kind: "remove-style", name: "foreground" }),
+      ]),
+    );
+  });
+
+  it("retains resolved theme paint and invalidates it when terminal color changes", () => {
+    const environment: { noColor: boolean } = { noColor: false };
+    const theme: StyleTheme = {
+      ...DEFAULT_THEME,
+      id: "host-style-theme",
+      tokens: { ...DEFAULT_THEME.tokens, brand: "red" },
+    };
+    const reconciler = new HostIdentityReconciler({ theme, styleEnvironment: environment });
+    const element = rootWith([
+      createElement("text", { className: "bg-brand", text: "themed" }, undefined, "themed"),
+    ]);
+
+    const first = reconciler.reconcile(element);
+    expect(first.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "set-style",
+          name: "background",
+          value: { kind: "text", value: "red" },
+        }),
+      ]),
+    );
+    const second = reconciler.reconcile(element);
+    expect(second.batch.operations).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "set-style" })]),
+    );
+    expect(reconciler.styleCacheSize).toBe(2);
+
+    environment.noColor = true;
+    const monochrome = reconciler.reconcile(element);
+    expect(monochrome.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "set-style",
+          name: "background",
+          value: { kind: "text", value: "default" },
+        }),
       ]),
     );
   });
@@ -158,9 +196,7 @@ describe("host identity reconciliation", () => {
     const initial = reconciler.reconcile(rootWith([keyedText("stable", "ok")]));
     const before = reconciler.snapshot();
     expect(() =>
-      reconciler.reconcile(
-        rootWith([createElement("view", { style: { paint: { foreground: "x".repeat(65_537) } } })]),
-      ),
+      reconciler.reconcile(rootWith([createElement("view", { metadata: "x".repeat(65_537) })])),
     ).toThrow("batch");
     expect(reconciler.snapshot()).toEqual(before);
 

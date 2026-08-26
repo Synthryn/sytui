@@ -10,6 +10,7 @@ import type {
   StyleAttribute,
   StyleCompiler,
   StyleCompileInput,
+  StyleCompilation,
   StyleEnvironment,
   StyleState,
   StyleUtilityLeaf,
@@ -576,6 +577,17 @@ export function compileUIStyle(
   state?: StyleState,
   classNameValue?: UIPropValue,
 ): DeclaredStyle | undefined {
+  return compileUIStyleCompilation(value, compiler, environment, state, classNameValue)?.style;
+}
+
+/** Compile JSX style authoring while retaining the renderer-only IR fields. */
+export function compileUIStyleCompilation(
+  value: UIPropValue | undefined,
+  compiler: StyleCompiler,
+  environment?: StyleEnvironment,
+  state?: StyleState,
+  classNameValue?: UIPropValue,
+): StyleCompilation | undefined {
   const source = optionalRecord(value, "style");
   const className = optionalString(classNameValue, "className");
   if (source === undefined && className === undefined) return undefined;
@@ -619,7 +631,7 @@ export function compileUIStyle(
       coreCode: error.code,
     });
   }
-  return compiled.value.style;
+  return compiled.value;
 }
 
 function authorStylePatch(

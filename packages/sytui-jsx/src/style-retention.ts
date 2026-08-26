@@ -1,0 +1,297 @@
+import {
+  createStyleCompiler,
+  type StyleCompilation,
+  type StyleCompiler,
+  type StyleEnvironment,
+  type StyleState,
+  type StyleTheme,
+} from "@sytui/core";
+import type { LengthValue } from "@sytui/spec";
+
+import { compileUIStyleCompilation, type UIElement, type UIPropValue } from "./types.ts";
+import type { SlicePropertyValue } from "./mutation-slice.ts";
+
+const DEFAULT_CACHE_ENTRIES = 256;
+const MAX_CACHE_ENTRIES = 1_024;
+const EMPTY_STYLE: Readonly<Record<string, UIPropValue>> = Object.freeze({});
+
+export interface StyleRetentionOptions {
+  readonly theme?: StyleTheme;
+  readonly styleEnvironment?: StyleEnvironment;
+  readonly maxCacheEntries?: number;
+}
+
+/**
+ * Retains the resolved authoring style used by the incremental host slice.
+ * Theme recipes and terminal lowering stay on this side of the mutation
+ * boundary; the native tree receives only bounded scalar style values.
+ */
+export class StyleRetention {
+  readonly #compiler: StyleCompiler;
+  readonly #theme: StyleTheme | undefined;
+  readonly #styleEnvironment: StyleEnvironment | undefined;
+  readonly #maxCacheEntries: number;
+  readonly #cache = new Map<string, ReadonlyMap<string, SlicePropertyValue>>();
+
+  constructor(options: StyleRetentionOptions = {}) {
+    const maxCacheEntries = options.maxCacheEntries ?? DEFAULT_CACHE_ENTRIES;
+    if (
+      !Number.isSafeInteger(maxCacheEntries) ||
+      maxCacheEntries < 1 ||
+      maxCacheEntries > MAX_CACHE_ENTRIES
+    ) {
+      throw new RangeError(`style cache entries must be an integer from 1 to ${MAX_CACHE_ENTRIES}`);
+    }
+    this.#maxCacheEntries = maxCacheEntries;
+    this.#theme = options.theme;
+    this.#styleEnvironment = options.styleEnvironment;
+    this.#compiler = createStyleCompiler({
+      maxCacheEntries,
+      ...(options.theme === undefined ? {} : { theme: options.theme }),
+    });
+  }
+
+  get size(): number {
+    return this.#cache.size;
+  }
+
+  resolve(element: UIElement, state?: StyleState): ReadonlyMap<string, SlicePropertyValue> {
+    const style = element.props.style;
+    const className = element.props.className;
+    const key = styleCacheKey(style, className, this.#theme, this.#styleEnvironment, state);
+    const cached = this.#cache.get(key);
+    if (cached !== undefined) {
+      this.#cache.delete(key);
+      this.#cache.set(key, cached);
+      return cached;
+    }
+
+    let compilation: StyleCompilation | undefined;
+    try {
+      compilation = compileUIStyleCompilation(
+        style ?? EMPTY_STYLE,
+        this.#compiler,
+        this.#styleEnvironment,
+        state,
+        className,
+      );
+    } catch (cause: unknown) {
+      throw new StyleRetentionError(describeCause(cause));
+    }
+    if (compilation === undefined) {
+      throw new StyleRetentionError("style compilation returned no resolved state");
+    }
+    const resolved = stylePropertyMap(compilation);
+    if (this.#cache.size >= this.#maxCacheEntries) {
+      const oldest = this.#cache.keys().next().value;
+      if (oldest !== undefined) this.#cache.delete(oldest);
+    }
+    this.#cache.set(key, resolved);
+    return resolved;
+  }
+
+  /** Return only values that differ from the native retained-style defaults. */
+  resolveForHost(element: UIElement, state?: StyleState): ReadonlyMap<string, SlicePropertyValue> {
+    const resolved = this.resolve(element, state);
+    const authored = authoredStyleKeys(element);
+    const compact = new Map<string, SlicePropertyValue>();
+    for (const [name, value] of resolved) {
+      if (!isNativeDefault(name, value) || authored.all || authored.keys.has(name)) {
+        compact.set(name, value);
+      }
+    }
+    return compact;
+  }
+
+  clear(): void {
+    this.#cache.clear();
+    this.#compiler.clear();
+  }
+}
+
+export class StyleRetentionError extends Error {
+  constructor(message: string) {
+    super(`style retention failed: ${message}`);
+    this.name = "StyleRetentionError";
+  }
+}
+
+function styleCacheKey(
+  style: UIPropValue | undefined,
+  className: UIPropValue | undefined,
+  theme: StyleTheme | undefined,
+  environment: StyleEnvironment | undefined,
+  state: StyleState | undefined,
+): string {
+  return [
+    stableStringify(style ?? EMPTY_STYLE),
+    stableStringify(className),
+    stableStringify(theme),
+    stableStringify(environment),
+    stableStringify(state),
+  ].join("\u0000");
+}
+
+function stylePropertyMap(compilation: StyleCompilation): ReadonlyMap<string, SlicePropertyValue> {
+  const styles = new Map<string, SlicePropertyValue>();
+  const { layout, paint, interaction, glyphProfile } = compilation.ir;
+  styles.set("direction", textValue(layout.direction));
+  styles.set("width", lengthValue(layout.width));
+  styles.set("height", lengthValue(layout.height));
+  styles.set("gap", integerValue(layout.gap));
+  styles.set("padding", integerValue(layout.padding));
+  styles.set("overflow", textValue(layout.overflow));
+  if (layout.minWidth !== null) styles.set("minWidth", integerValue(layout.minWidth));
+  if (layout.minHeight !== null) styles.set("minHeight", integerValue(layout.minHeight));
+  styles.set("foreground", textValue(paint.foreground));
+  styles.set("background", textValue(paint.background));
+  if (paint.border !== null) styles.set("border", textValue(paint.border));
+  styles.set("emphasis", textValue(paint.emphasis.join(" ")));
+  styles.set("truncate", booleanValue(paint.truncate));
+  styles.set("disabled", booleanValue(interaction.disabled));
+  styles.set("focusable", booleanValue(interaction.focusable));
+  styles.set("pointerEvents", textValue(interaction.pointerEvents));
+  styles.set("glyphProfile", textValue(glyphProfile));
+  return styles;
+}
+
+function lengthValue(value: LengthValue): SlicePropertyValue {
+  switch (value.kind) {
+    case "auto":
+      return textValue("auto");
+    case "cells":
+      return textValue(`cells:${String(value.value)}`);
+    case "percent":
+      return textValue(`percent:${String(value.basisPoints)}`);
+    case "fraction":
+      return textValue(`fraction:${String(value.weight)}`);
+  }
+}
+
+function booleanValue(value: boolean): SlicePropertyValue {
+  return { kind: "bool", value };
+}
+
+function integerValue(value: number): SlicePropertyValue {
+  if (!Number.isSafeInteger(value)) {
+    throw new StyleRetentionError("resolved style integer is outside the safe range");
+  }
+  return { kind: "integer", value: BigInt(value) };
+}
+
+function textValue(value: string): SlicePropertyValue {
+  return { kind: "text", value };
+}
+
+function authoredStyleKeys(element: UIElement): {
+  readonly all: boolean;
+  readonly keys: ReadonlySet<string>;
+} {
+  const keys = new Set<string>();
+  const source = propertyRecord(element.props.style);
+  const hasClassName = element.props.className !== undefined && element.props.className !== null;
+  if (source === null && !hasClassName) {
+    return { all: false, keys };
+  }
+  if (hasClassName || source === null) {
+    return { all: true, keys };
+  }
+  const nestedKeys = (value: UIPropValue | undefined): void => {
+    const nested = propertyRecord(value);
+    if (nested === null) return;
+    for (const name of Object.keys(nested)) keys.add(name);
+  };
+  nestedKeys(source.layout);
+  nestedKeys(source.paint);
+  nestedKeys(source.interaction);
+  if (source.glyphProfile !== undefined) keys.add("glyphProfile");
+  if (
+    source.utilities !== undefined ||
+    source.recipe !== undefined ||
+    source.variant !== undefined ||
+    source.conditions !== undefined
+  ) {
+    return { all: true, keys };
+  }
+  return { all: false, keys };
+}
+
+function propertyRecord(
+  value: UIPropValue | undefined,
+): Readonly<Record<string, UIPropValue>> | null {
+  if (value === undefined || value === null || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  return isPropertyRecord(value) ? value : null;
+}
+
+function isPropertyRecord(value: UIPropValue): value is Readonly<Record<string, UIPropValue>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNativeDefault(name: string, value: SlicePropertyValue): boolean {
+  switch (name) {
+    case "direction":
+      return value.kind === "text" && value.value === "column";
+    case "overflow":
+      return value.kind === "text" && value.value === "visible";
+    case "pointerEvents":
+      return value.kind === "text" && value.value === "auto";
+    case "glyphProfile":
+      return value.kind === "text" && value.value === "unicode";
+    case "width":
+    case "height":
+      return value.kind === "text" && value.value === "auto";
+    case "gap":
+    case "padding":
+      return value.kind === "integer" && value.value === 0n;
+    case "foreground":
+    case "background":
+      return value.kind === "text" && value.value === "default";
+    case "emphasis":
+      return value.kind === "text" && value.value.length === 0;
+    case "truncate":
+    case "disabled":
+    case "focusable":
+      return value.kind === "bool" && !value.value;
+    default:
+      return false;
+  }
+}
+
+function stableStringify(value: unknown, active = new Set<object>()): string {
+  if (value === null) return "null";
+  switch (typeof value) {
+    case "undefined":
+      return "undefined";
+    case "boolean":
+      return value ? "boolean:true" : "boolean:false";
+    case "bigint":
+      return `bigint:${value.toString(10)}`;
+    case "number":
+      return `number:${String(value)}`;
+    case "string":
+      return `string:${JSON.stringify(value)}`;
+    case "object": {
+      if (active.has(value)) throw new StyleRetentionError("style inputs must not be cyclic");
+      active.add(value);
+      const result = Array.isArray(value)
+        ? `[${value.map((item) => stableStringify(item, active)).join(",")}]`
+        : `{${Object.entries(value)
+            .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+            .map(([key, item]) => `${JSON.stringify(key)}:${stableStringify(item, active)}`)
+            .join(",")}}`;
+      active.delete(value);
+      return result;
+    }
+    case "function":
+    case "symbol":
+      throw new StyleRetentionError("style inputs must contain terminal-safe values");
+    default:
+      throw new StyleRetentionError("style inputs must contain terminal-safe values");
+  }
+}
+
+function describeCause(cause: unknown): string {
+  return cause instanceof Error ? cause.message : "style compiler rejected the authoring value";
+}

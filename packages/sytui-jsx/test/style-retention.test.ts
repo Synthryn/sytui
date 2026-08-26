@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+
+import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
+
+import { createElement } from "../src/elements.ts";
+import { StyleRetention } from "../src/style-retention.ts";
+
+function styleValue(
+  styles: ReadonlyMap<string, { readonly kind: string; readonly value: unknown }>,
+  name: string,
+): unknown {
+  return styles.get(name)?.value;
+}
+
+describe("resolved JSX style retention", () => {
+  it("retains the complete default style before compacting host values", () => {
+    const retention = new StyleRetention();
+    const element = createElement("text", { text: "default" });
+    const resolved = retention.resolve(element);
+
+    expect(styleValue(resolved, "direction")).toBe("column");
+    expect(styleValue(resolved, "width")).toBe("auto");
+    expect(styleValue(resolved, "height")).toBe("auto");
+    expect(styleValue(resolved, "foreground")).toBe("default");
+    expect(styleValue(resolved, "background")).toBe("default");
+    expect(styleValue(resolved, "pointerEvents")).toBe("auto");
+    expect(retention.resolveForHost(element)).toEqual(new Map());
+  });
+
+  it("applies theme recipes, utilities, and explicit style in cascade order", () => {
+    const theme: StyleTheme = {
+      ...DEFAULT_THEME,
+      id: "style-retention-cascade",
+      tokens: { ...DEFAULT_THEME.tokens, brand: "red" },
+      utilityAliases: { card: "bg-brand p-2" },
+      recipes: {
+        badge: {
+          base: { layout: { gap: 1 }, paint: { background: "surface", foreground: "muted" } },
+          variants: [
+            {
+              when: { conditions: ["compact"] },
+              style: { layout: { gap: 3 }, paint: { foreground: "accent" } },
+            },
+          ],
+        },
+      },
+    };
+    const retention = new StyleRetention({ theme });
+    const element = createElement("text", {
+      className: "card",
+      style: {
+        conditions: ["compact"],
+        paint: { border: "brand", foreground: "text" },
+        recipe: "badge",
+      },
+      text: "badge",
+    });
+    const resolved = retention.resolve(element);
+
+    expect(styleValue(resolved, "background")).toBe("red");
+    expect(styleValue(resolved, "foreground")).toBe("dark-text");
+    expect(styleValue(resolved, "border")).toBe("red");
+    expect(styleValue(resolved, "gap")).toBe(3n);
+    expect(styleValue(resolved, "padding")).toBe(2n);
+  });
+
+  it("invalidates cached recipes when the theme changes", () => {
+    const tokens: Record<string, string> = { ...DEFAULT_THEME.tokens, brand: "red" };
+    const theme: StyleTheme = { ...DEFAULT_THEME, id: "style-retention-invalidation", tokens };
+    const retention = new StyleRetention({ theme });
+    const element = createElement("text", {
+      style: { paint: { foreground: "brand" } },
+      text: "invalidate",
+    });
+
+    const first = retention.resolve(element);
+    tokens.brand = "green";
+    const second = retention.resolve(element);
+
+    expect(styleValue(first, "foreground")).toBe("red");
+    expect(styleValue(second, "foreground")).toBe("green");
+    expect(second).not.toBe(first);
+    expect(retention.size).toBe(2);
+  });
+
+  it("keeps monochrome lowering and terminal capability in the cache key", () => {
+    const theme: StyleTheme = {
+      ...DEFAULT_THEME,
+      id: "style-retention-monochrome",
+      tokens: { ...DEFAULT_THEME.tokens, brand: "truecolor:ff0000" },
+    };
+    const environment: { ascii: boolean; noColor: boolean } = { ascii: true, noColor: true };
+    const retention = new StyleRetention({ theme, styleEnvironment: environment });
+    const element = createElement("text", {
+      style: { paint: { emphasis: ["bold"], foreground: "brand" } },
+      text: "mono",
+    });
+
+    const monochrome = retention.resolve(element);
+    environment.noColor = false;
+    const colored = retention.resolve(element);
+
+    expect(styleValue(monochrome, "foreground")).toBe("default");
+    expect(styleValue(monochrome, "glyphProfile")).toBe("ascii");
+    expect(styleValue(colored, "foreground")).toBe("truecolor:ff0000");
+    expect(colored).not.toBe(monochrome);
+    expect(retention.size).toBe(2);
+  });
+
+  it("reuses a bounded compilation for identical authoring state", () => {
+    const retention = new StyleRetention({ maxCacheEntries: 1 });
+    const element = createElement("text", { className: "bold", text: "cache" });
+
+    const first = retention.resolve(element);
+    const second = retention.resolve(element);
+
+    expect(second).toBe(first);
+    expect(retention.size).toBe(1);
+    retention.clear();
+    expect(retention.size).toBe(0);
+  });
+});
