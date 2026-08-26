@@ -1,0 +1,196 @@
+use sytui_engine::{
+    Engine, HitRegion, HitTestIndex, InteractionRect, PointerEvents, ScrollOffset, VisualLayer,
+};
+use sytui_protocol::{
+    CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration, NodeId,
+    SessionId, TransactionId,
+};
+
+fn handle(node: u64, generation: u64) -> HostHandle {
+    HostHandle::new(
+        SessionId::new(1).expect("session"),
+        NodeId::new(node).expect("node"),
+        NodeGeneration::new(generation).expect("generation"),
+    )
+}
+
+fn region(target: HostHandle, rect: InteractionRect) -> HitRegion {
+    HitRegion::new(target, target, rect)
+}
+
+fn tree() -> (Engine, HostHandle, HostHandle, HostHandle) {
+    let root = handle(1, 1);
+    let first = handle(2, 1);
+    let second = handle(3, 1);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: first, parent: root },
+            Mutation::CreateView { handle: second, parent: root },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("tree");
+    (engine, root, first, second)
+}
+
+#[test]
+fn overlap_uses_layer_paint_order_and_node_tie_break() {
+    let mut index = HitTestIndex::new();
+    let mut content = region(handle(1, 1), InteractionRect::new(0, 0, 4, 4));
+    content.paint_order = 50;
+    let mut later = region(handle(2, 1), InteractionRect::new(0, 0, 4, 4));
+    later.paint_order = 51;
+    index.replace(&[content, later]).expect("regions");
+    assert_eq!(index.hit_test(1, 1).expect("hit").expect("target").target(), handle(2, 1));
+
+    let mut same_order = region(handle(3, 1), InteractionRect::new(0, 0, 4, 4));
+    same_order.paint_order = 51;
+    index
+        .replace(&[region(handle(2, 1), InteractionRect::new(0, 0, 4, 4)), same_order])
+        .expect("regions");
+    assert_eq!(index.hit_test(1, 1).expect("hit").expect("target").target(), handle(3, 1));
+
+    let mut modal = region(handle(4, 1), InteractionRect::new(0, 0, 4, 4));
+    modal.layer = VisualLayer::Modal;
+    modal.paint_order = 0;
+    index
+        .replace(&[region(handle(1, 1), InteractionRect::new(0, 0, 4, 4)), modal])
+        .expect("regions");
+    assert_eq!(index.hit_test(1, 1).expect("hit").expect("target").target(), handle(4, 1));
+}
+
+#[test]
+fn clipping_owner_span_and_scroll_translation_bound_visible_hit() {
+    let target = handle(1, 1);
+    let mut clipped = region(target, InteractionRect::new(0, 0, 10, 10));
+    clipped.clip_rect = Some(InteractionRect::new(2, 2, 6, 6));
+    clipped.owner_span = Some(InteractionRect::new(3, 3, 2, 2));
+    clipped.scroll_offset = Some(ScrollOffset::new(1, 1));
+
+    let mut index = HitTestIndex::new();
+    index.replace(&[clipped]).expect("region");
+    let hit = index.hit_test(3, 3).expect("hit").expect("target");
+    assert_eq!(hit.target(), target);
+    assert_eq!(hit.visible_rect(), InteractionRect::new(3, 3, 2, 2));
+    assert!(index.hit_test(2, 3).expect("miss").is_none());
+    assert!(index.hit_test(5, 3).expect("miss").is_none());
+}
+
+#[test]
+fn modal_scope_allows_active_surface_and_backdrop_only() {
+    let background = handle(1, 1);
+    let modal = handle(2, 1);
+    let backdrop = handle(3, 1);
+    let mut background_region = region(background, InteractionRect::new(0, 0, 10, 2));
+    background_region.paint_order = 99;
+    let mut modal_region = region(modal, InteractionRect::new(0, 0, 10, 2));
+    modal_region.layer = VisualLayer::Modal;
+    modal_region.modal_scope = Some(modal);
+    modal_region.paint_order = 2;
+    let mut backdrop_region = region(backdrop, InteractionRect::new(0, 0, 10, 2));
+    backdrop_region.layer = VisualLayer::Modal;
+    backdrop_region.modal_backdrop = true;
+    backdrop_region.paint_order = 1;
+
+    let mut index = HitTestIndex::new();
+    index
+        .replace(&[background_region.clone(), modal_region.clone(), backdrop_region.clone()])
+        .expect("regions");
+    assert_eq!(index.hit_test(1, 1).expect("hit").expect("target").target(), background);
+
+    index.set_modal_scope(Some(modal));
+    assert_eq!(index.hit_test(1, 1).expect("hit").expect("target").target(), modal);
+
+    index.replace(&[background_region, backdrop_region]).expect("regions");
+    assert_eq!(index.hit_test(1, 1).expect("hit").expect("target").target(), backdrop);
+    index.set_modal_scope(None);
+    assert_eq!(index.hit_test(1, 1).expect("hit").expect("target").target(), background);
+}
+
+#[test]
+fn disabled_and_pointer_events_none_regions_are_transparent() {
+    let enabled = handle(1, 1);
+    let disabled = handle(2, 1);
+    let transparent = handle(3, 1);
+    let mut disabled_region = region(disabled, InteractionRect::new(0, 0, 3, 3));
+    disabled_region.disabled = true;
+    disabled_region.paint_order = 10;
+    let mut transparent_region = region(transparent, InteractionRect::new(0, 0, 3, 3));
+    transparent_region.pointer_events = PointerEvents::None;
+    transparent_region.paint_order = 9;
+    let enabled_region = region(enabled, InteractionRect::new(0, 0, 3, 3));
+
+    let mut index = HitTestIndex::new();
+    index.replace(&[enabled_region, transparent_region, disabled_region]).expect("regions");
+    assert_eq!(index.hit_test(1, 1).expect("hit").expect("target").target(), enabled);
+}
+
+#[test]
+fn replacement_rejects_bounds_atomically() {
+    let first = region(handle(1, 1), InteractionRect::new(0, 0, 2, 2));
+    let second = region(handle(2, 1), InteractionRect::new(2, 0, 2, 2));
+    let mut index = HitTestIndex::with_max_regions(1);
+    index.replace(&[first.clone()]).expect("initial region");
+
+    assert!(index.replace(&[first.clone(), second]).is_err());
+    assert_eq!(index.region_count(), 1);
+    assert_eq!(index.hit_test(1, 1).expect("old hit").expect("target").target(), handle(1, 1));
+
+    let mut malformed = first;
+    malformed.rect = InteractionRect::new(i64::MAX, 0, 1, 1);
+    assert!(index.replace(&[malformed]).is_err());
+    assert_eq!(index.hit_test(1, 1).expect("old hit").expect("target").target(), handle(1, 1));
+    assert!(index.hit_test(-1, 0).is_err());
+}
+
+#[test]
+fn engine_rejects_stale_regions_and_releases_capture_on_delete_and_reuse() {
+    let (mut engine, root, first, _second) = tree();
+    let mut first_region = region(first, InteractionRect::new(0, 0, 3, 3));
+    first_region.owner = root;
+    engine.replace_hit_regions(&[first_region.clone()]).expect("region");
+    engine.capture_pointer(1, first).expect("capture");
+    assert_eq!(engine.captured_pointer(1), Some(first));
+
+    engine
+        .apply_batch(
+            &MutationBatch::new(
+                CURRENT_PROTOCOL_REVISION,
+                vec![
+                    Mutation::Delete { handle: first },
+                    Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+                ],
+            )
+            .expect("delete batch"),
+        )
+        .expect("delete");
+    assert_eq!(engine.captured_pointer(1), None);
+    assert_eq!(engine.hit_region_count(), 0);
+    assert!(engine.hit_test(1, 1).expect("no stale hit").is_none());
+
+    let reused = handle(first.node().get(), 2);
+    engine
+        .apply_batch(
+            &MutationBatch::new(
+                CURRENT_PROTOCOL_REVISION,
+                vec![
+                    Mutation::CreateView { handle: reused, parent: root },
+                    Mutation::Commit { transaction: TransactionId::new(3).expect("transaction") },
+                ],
+            )
+            .expect("reuse batch"),
+        )
+        .expect("reuse");
+    assert!(engine.replace_hit_regions(&[first_region]).is_err());
+    engine
+        .replace_hit_regions(&[region(reused, InteractionRect::new(0, 0, 3, 3))])
+        .expect("new generation region");
+    assert!(engine.capture_pointer(1, first).is_err());
+    engine.capture_pointer(1, reused).expect("new capture");
+    assert_eq!(engine.release_pointer_capture(1), Some(reused));
+    assert_eq!(engine.captured_pointer(1), None);
+}

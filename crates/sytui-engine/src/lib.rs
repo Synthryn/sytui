@@ -8,9 +8,14 @@ use sytui_protocol::{
 };
 
 mod handles;
+mod hit_test;
 mod invalidation;
 mod render;
 pub use handles::HandleArena;
+pub use hit_test::{
+    HitRect, HitRegion, HitTestIndex, HitTestResult, InteractionRect, MAX_HIT_REGIONS,
+    PointerEvents, ScrollOffset, VisualLayer,
+};
 pub use invalidation::{
     DirtyFlags, DirtyKind, DirtyState, EngineRevision, InvalidationRevision, InvalidationState,
     MAX_INVALIDATION_REVISION, NodeInvalidation,
@@ -292,6 +297,47 @@ impl Engine {
     pub fn render_ansi(&self, columns: u16) -> EngineResult<AnsiFrame> {
         render::render(&self.state, columns)
     }
+
+    /// Atomically replaces the retained pointer hit map.
+    pub fn replace_hit_regions(&mut self, regions: &[HitRegion]) -> EngineResult<bool> {
+        self.state.replace_hit_regions(regions)
+    }
+
+    /// Resolves a terminal-cell coordinate through the retained hit map.
+    pub fn hit_test(&self, column: i64, row: i64) -> EngineResult<Option<HitTestResult>> {
+        self.state.hit_test(column, row)
+    }
+
+    /// Sets the active modal scope. Background regions are gated while it is
+    /// set; `None` restores the root scope.
+    pub fn set_modal_scope(&mut self, scope: Option<HostHandle>) -> EngineResult<()> {
+        self.state.set_modal_scope(scope)
+    }
+
+    /// Returns the active modal scope, if any.
+    pub const fn active_modal_scope(&self) -> Option<HostHandle> {
+        self.state.hit_test.active_modal_scope()
+    }
+
+    /// Captures one pointer/contact to a live generation-checked target.
+    pub fn capture_pointer(&mut self, pointer_id: u64, target: HostHandle) -> EngineResult<()> {
+        self.state.capture_pointer(pointer_id, target)
+    }
+
+    /// Returns the current target captured by a pointer/contact.
+    pub fn captured_pointer(&self, pointer_id: u64) -> Option<HostHandle> {
+        self.state.captured_pointer(pointer_id)
+    }
+
+    /// Releases one pointer/contact capture.
+    pub fn release_pointer_capture(&mut self, pointer_id: u64) -> Option<HostHandle> {
+        self.state.hit_test.release_capture(pointer_id)
+    }
+
+    /// Returns the number of retained hit regions.
+    pub fn hit_region_count(&self) -> usize {
+        self.state.hit_test.region_count()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -302,6 +348,7 @@ struct EngineState {
     nodes: BTreeMap<NodeId, RetainedNode>,
     roots: Vec<NodeId>,
     detached: BTreeSet<NodeId>,
+    hit_test: HitTestIndex,
     last_transaction: Option<sytui_protocol::TransactionId>,
     revision: InvalidationRevision,
 }
@@ -314,6 +361,8 @@ impl Default for EngineState {
 
 impl EngineState {
     fn new(limits: Limits) -> Self {
+        let max_hit_regions =
+            usize::try_from(limits.max_records()).unwrap_or(MAX_HIT_REGIONS).min(MAX_HIT_REGIONS);
         Self {
             limits,
             session: None,
@@ -321,6 +370,7 @@ impl EngineState {
             nodes: BTreeMap::new(),
             roots: Vec::new(),
             detached: BTreeSet::new(),
+            hit_test: HitTestIndex::with_max_regions(max_hit_regions),
             last_transaction: None,
             revision: 0,
         }
@@ -375,6 +425,44 @@ impl EngineState {
         }
         self.last_transaction = Some(transaction);
         self.validate_invariants()
+    }
+
+    fn replace_hit_regions(&mut self, regions: &[HitRegion]) -> EngineResult<bool> {
+        for region in regions {
+            self.require_handle(region.target)?;
+            self.require_handle(region.owner)?;
+            if let Some(scope) = region.modal_scope {
+                self.require_handle(scope)?;
+            }
+        }
+        self.hit_test.replace(regions)
+    }
+
+    fn hit_test(&self, column: i64, row: i64) -> EngineResult<Option<HitTestResult>> {
+        let Some(result) = self.hit_test.hit_test(column, row)? else {
+            return Ok(None);
+        };
+        self.require_handle(result.target())?;
+        self.require_handle(result.owner())?;
+        Ok(Some(result))
+    }
+
+    fn set_modal_scope(&mut self, scope: Option<HostHandle>) -> EngineResult<()> {
+        if let Some(scope) = scope {
+            self.require_handle(scope)?;
+        }
+        self.hit_test.set_modal_scope(scope);
+        Ok(())
+    }
+
+    fn capture_pointer(&mut self, pointer_id: u64, target: HostHandle) -> EngineResult<()> {
+        self.require_handle(target)?;
+        self.hit_test.capture(pointer_id, target)
+    }
+
+    fn captured_pointer(&self, pointer_id: u64) -> Option<HostHandle> {
+        let captured = self.hit_test.captured(pointer_id)?;
+        self.require_handle(captured).ok().map(|_| captured)
     }
 
     fn apply_operation(&mut self, operation: &Mutation) -> EngineResult<bool> {
@@ -648,6 +736,9 @@ impl EngineState {
         if child_parent != Some(parent_id) {
             return Err(EngineError::invalid_state("retained child is not attached to parent"));
         }
+        let mut subtree = Vec::new();
+        self.collect_subtree(child_id, &mut subtree)?;
+        self.hit_test.remove_nodes(&subtree);
         self.nodes
             .get_mut(&parent_id)
             .ok_or_else(|| EngineError::internal("validated parent disappeared"))?
@@ -679,6 +770,7 @@ impl EngineState {
         self.detached.remove(&id);
         let mut subtree = Vec::new();
         self.collect_subtree(id, &mut subtree)?;
+        self.hit_test.remove_nodes(&subtree);
         for child in subtree.iter().rev() {
             let node = self
                 .nodes
