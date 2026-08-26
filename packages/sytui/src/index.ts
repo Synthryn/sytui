@@ -76,6 +76,7 @@ import {
 import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./pointer-metadata.ts";
 import { createApplicationRenderRoot } from "./render-root.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
+import { attachNativeBridge, trackNativeRoot } from "./native-facade.ts";
 
 export type * from "./public-types.ts";
 export * from "./adapters.ts";
@@ -430,14 +431,16 @@ function createSytuiAppInternal<State>(
       canonicalRenderOptions,
       () => resolvedStyleEnvironment,
     );
-    const renderRoot = createApplicationRenderRoot(
-      canonicalRenderRoot,
-      inputAttachmentManager,
-      configuredKeymap,
-      () => currentInteraction?.snapshot.focusedNodeId ?? null,
-      (artifacts) => {
-        latestArtifacts = artifacts ?? latestArtifacts;
-      },
+    const trackedRoot = trackNativeRoot(
+      createApplicationRenderRoot(
+        canonicalRenderRoot,
+        inputAttachmentManager,
+        configuredKeymap,
+        () => currentInteraction?.snapshot.focusedNodeId ?? null,
+        (artifacts) => {
+          latestArtifacts = artifacts ?? latestArtifacts;
+        },
+      ),
     );
     let currentInteraction: ReturnType<typeof createFacadeInteractionHost> | undefined;
     const existingInteractionOptions = materializeInteractionOptions(options.interactionOptions);
@@ -480,7 +483,7 @@ function createSytuiAppInternal<State>(
       onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
       output: advanced?.output,
       rawMode: advanced?.rawMode,
-      renderRoot,
+      renderRoot: trackedRoot.renderRoot,
       resourceProfile: normalizeTerminalResourceProfile(
         advanced?.resourceProfile ?? DEFAULT_RESOURCE_PROFILE,
       ),
@@ -499,8 +502,9 @@ function createSytuiAppInternal<State>(
       interactionOptions,
       interactionLifecycle,
     );
-    lifecycle.attach(() => publicApp.close());
-    return adaptPublicApp(publicApp);
+    const nativeApp = attachNativeBridge(publicApp, source, dimensions, trackedRoot.rootProvider);
+    lifecycle.attach(() => nativeApp.close());
+    return adaptPublicApp(nativeApp);
   } catch (cause: unknown) {
     throw adaptPublicFailure(cause);
   }
