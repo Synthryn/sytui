@@ -117,7 +117,7 @@ struct SemanticEvent {
 struct SessionState {
     disposed: bool,
     engine: Engine,
-    events: VecDeque<SemanticEvent>,
+    pending: VecDeque<MutationBatch>,
     event_limit: usize,
 }
 
@@ -132,7 +132,7 @@ impl SessionState {
         Self {
             disposed: false,
             engine: Engine::new(),
-            events: VecDeque::new(),
+            pending: VecDeque::new(),
             event_limit: event_limit.max(1),
         }
     }
@@ -145,7 +145,7 @@ impl SessionState {
         }
 
         self.disposed = true;
-        self.events = VecDeque::new();
+        self.pending = VecDeque::new();
         self.engine = Engine::new();
         Ok(())
     }
@@ -249,16 +249,12 @@ impl NativeSession {
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
-            if state.events.len() >= state.event_limit {
+            if state.pending.len() >= state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
-            let was_empty = state.events.is_empty();
-            state.engine.apply_batch(&batch).map_err(|error| {
-                BindingError::invalid_input(format!("mutation batch rejected: {error}"))
-            })?;
-            let node_count = state.engine.node_count();
-            state.events.push_back(SemanticEvent { transaction, node_count });
-            (state.events.len(), was_empty)
+            let was_empty = state.pending.is_empty();
+            state.pending.push_back(batch);
+            (state.pending.len(), was_empty)
         };
 
         if should_wake {
@@ -284,8 +280,29 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        let count = maximum.min(state.events.len());
-        let events = state.events.drain(..count).map(NativeEvent::from).collect();
+        let count = maximum.min(state.pending.len());
+        let mut events = Vec::with_capacity(count);
+        for _ in 0..count {
+            let batch = state
+                .pending
+                .pop_front()
+                .ok_or_else(|| BindingError::internal("native session pending queue changed"))?;
+            let transaction = batch
+                .operations()
+                .iter()
+                .find_map(|operation| match operation {
+                    Mutation::Commit { transaction } => Some(transaction.get()),
+                    _ => None,
+                })
+                .ok_or_else(|| BindingError::internal("admitted mutation batch has no commit"))?;
+            state.engine.apply_batch(&batch).map_err(|error| {
+                BindingError::invalid_input(format!(
+                    "mutation batch rejected during execution: {error}"
+                ))
+            })?;
+            let node_count = state.engine.node_count();
+            events.push(NativeEvent::from(SemanticEvent { transaction, node_count }));
+        }
         Ok(events)
     }
 
@@ -301,7 +318,7 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        Ok(state.events.len())
+        Ok(state.pending.len())
     }
 
     fn set_wake_handler_handle(&self, function: Option<Function<'_, (), ()>>) -> napi::Result<()> {
@@ -336,7 +353,7 @@ impl NativeSession {
             abort_wake_handler(previous).map_err(NapiError::from)?;
         }
         *handler = wake_handler;
-        let should_rearm = !state.events.is_empty() && handler.is_some();
+        let should_rearm = !state.pending.is_empty() && handler.is_some();
         drop(handler);
         drop(state);
         if should_rearm {
@@ -458,7 +475,10 @@ pub fn create() -> NativeSession {
 mod tests {
     use super::{BindingError, BindingErrorKind, NativeSession};
     use napi::{Error as NapiError, Status};
-    use sytui_protocol::{CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, TransactionId};
+    use sytui_protocol::{
+        BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
+        NodeGeneration, NodeId, SessionId, TransactionId,
+    };
 
     #[test]
     fn creates_an_opaque_handle_in_the_active_state() {
@@ -515,6 +535,50 @@ mod tests {
         .expect("encoded batch")
     }
 
+    fn handle(node: u64) -> HostHandle {
+        HostHandle::new(
+            SessionId::new(1).expect("session"),
+            NodeId::new(node).expect("node"),
+            NodeGeneration::new(1).expect("generation"),
+        )
+    }
+
+    fn root_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("valid root batch")
+        .encode()
+        .expect("encoded root batch")
+    }
+
+    fn child_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateText {
+                    handle: handle(2),
+                    parent: handle(1),
+                    text: BoundedText::try_from_str("ready", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("text"),
+                },
+                Mutation::Append { parent: handle(1), child: handle(2) },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("valid child batch")
+        .encode()
+        .expect("encoded child batch")
+    }
+
     #[test]
     fn commit_ack_is_synchronous_and_wakes_only_at_queue_edge() {
         let session = NativeSession::with_event_limit(4);
@@ -528,6 +592,38 @@ mod tests {
         assert_eq!(session.wake_count_handle(), 1);
         assert_eq!(session.drain_events_handle(1).expect("drain first").len(), 1);
         assert_eq!(session.drain_events_handle(1).expect("drain second").len(), 1);
+    }
+
+    #[test]
+    fn admission_ack_does_not_execute_engine_before_drain() {
+        let session = NativeSession::with_event_limit(2);
+
+        let acknowledgement = session.commit_handle(&root_batch(1)).expect("commit accepted");
+        assert!(acknowledgement.accepted);
+        assert_eq!(session.pending_events_handle().expect("pending"), 1);
+        assert_eq!(session.state.lock().expect("state lock").engine.node_count(), 0);
+
+        let events = session.drain_events_handle(1).expect("drain executes accepted work");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].transaction, "1");
+        assert_eq!(events[0].node_count, 1);
+        assert_eq!(session.state.lock().expect("state lock").engine.node_count(), 1);
+    }
+
+    #[test]
+    fn deferred_execution_preserves_admission_order() {
+        let session = NativeSession::with_event_limit(3);
+
+        session.commit_handle(&root_batch(1)).expect("root accepted");
+        session.commit_handle(&child_batch(2)).expect("child accepted");
+        let events = session.drain_events_handle(2).expect("ordered drain");
+
+        assert_eq!(
+            events.iter().map(|event| event.transaction.as_str()).collect::<Vec<_>>(),
+            ["1", "2"]
+        );
+        assert_eq!(events[0].node_count, 1);
+        assert_eq!(events[1].node_count, 2);
     }
 
     #[test]
