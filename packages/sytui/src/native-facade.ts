@@ -63,12 +63,16 @@ export class NativeFacadeBridge<State> {
   #disposeOperation: Promise<void> | null = null;
   #outputTail: Promise<void> = Promise.resolve();
   #backgroundTail: Promise<void> = Promise.resolve();
+  #backgroundPending = false;
+  #backgroundRunning = false;
   #disposed = false;
   #started = false;
   #revision = 0n;
   #lastError: unknown = null;
   #failure: unknown = null;
   #outputFailure: unknown = null;
+  readonly #failureSignal: Promise<never>;
+  #rejectFailure: ((error: unknown) => void) | null = null;
 
   constructor(options: NativeFacadeBridgeOptions<State>) {
     this.#source = options.source;
@@ -77,6 +81,10 @@ export class NativeFacadeBridge<State> {
     this.#sessionFactory = options.sessionFactory ?? createNativeSession;
     this.#onOutput = options.onOutput;
     this.#onError = options.onError;
+    this.#failureSignal = new Promise<never>((_resolve, reject) => {
+      this.#rejectFailure = reject;
+    });
+    void this.#failureSignal.catch(() => undefined);
     let notify: ((commit: NativeOrchestratorSourceCommit) => void) | null = null;
     this.#sourceBoundary = {
       subscribe: (listener) => {
@@ -87,8 +95,7 @@ export class NativeFacadeBridge<State> {
             revision: this.#revision,
             changes: Object.freeze([{ kind: "source", source: "public" }]),
           });
-          this.#backgroundTail = this.#backgroundTail.then(() => this.#drainAfterNativeIdle());
-          void this.#backgroundTail.catch((error: unknown) => this.#recordError(error));
+          this.#requestBackgroundDrain();
         });
         let active = true;
         const unsubscribe = (): void => {
@@ -130,6 +137,11 @@ export class NativeFacadeBridge<State> {
 
   get session(): NativeSessionHandle | null {
     return this.#session;
+  }
+
+  /** Rejects when an asynchronous native operation makes the bridge unusable. */
+  waitForFailure(): Promise<never> {
+    return this.#failureSignal;
   }
 
   async start(): Promise<void> {
@@ -197,16 +209,12 @@ export class NativeFacadeBridge<State> {
         session,
         source: this.#sourceBoundary,
         reconciler: {
-          reconcile: (reason) => {
+          reconcile: () => {
             const root =
-              reason.kind === "source"
-                ? this.#source.render(this.#source.getSnapshot(), {
-                    viewport: Object.freeze({ ...this.#viewport }),
-                  })
-                : (this.#rootProvider?.() ??
-                  this.#source.render(this.#source.getSnapshot(), {
-                    viewport: Object.freeze({ ...this.#viewport }),
-                  }));
+              this.#rootProvider?.() ??
+              this.#source.render(this.#source.getSnapshot(), {
+                viewport: Object.freeze({ ...this.#viewport }),
+              });
             return reconciler.reconcile(root, new Map()).encoded;
           },
           dispose: () => {
@@ -240,6 +248,7 @@ export class NativeFacadeBridge<State> {
 
   async #disposeResources(): Promise<void> {
     const failures: unknown[] = [];
+    this.#backgroundPending = false;
     try {
       this.#sourceBoundary.dispose();
     } catch (error: unknown) {
@@ -318,6 +327,27 @@ export class NativeFacadeBridge<State> {
     }
   }
 
+  #requestBackgroundDrain(): void {
+    if (this.#disposed) return;
+    this.#backgroundPending = true;
+    if (this.#backgroundRunning) return;
+    this.#backgroundRunning = true;
+    const operation = this.#drainBackground();
+    this.#backgroundTail = operation;
+    void operation.catch((error: unknown) => this.#recordError(error));
+  }
+
+  async #drainBackground(): Promise<void> {
+    try {
+      while (this.#backgroundPending && !this.#disposed) {
+        this.#backgroundPending = false;
+        await this.#drainAfterNativeIdle();
+      }
+    } finally {
+      this.#backgroundRunning = false;
+    }
+  }
+
   #queueOutputDrain(): Promise<void> {
     const operation = this.#outputTail.then(() => this.#drainOutput());
     this.#outputTail = operation.then(
@@ -348,7 +378,11 @@ export class NativeFacadeBridge<State> {
   }
 
   #recordError(error: unknown): void {
-    this.#failure ??= error;
+    if (this.#failure === null) {
+      this.#failure = error;
+      this.#rejectFailure?.(nativeError(error));
+      this.#rejectFailure = null;
+    }
     this.#lastError = error;
     if (this.#onError === undefined) return;
     try {
@@ -423,7 +457,8 @@ export function attachNativeFacade<State>(
         await app.start();
         appStarted = true;
         await bridge.start();
-        receipt = await app.run();
+        const appRun = app.run();
+        receipt = await Promise.race([appRun, bridge.waitForFailure()]);
         await bridge.whenIdle();
       } catch (cause: unknown) {
         failure = cause;

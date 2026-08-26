@@ -77,7 +77,7 @@ import {
 import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./pointer-metadata.ts";
 import { createApplicationRenderRoot } from "./render-root.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
-import { attachNativeBridge, trackNativeRoot } from "./native-facade.ts";
+import { attachNativeFacade, createNativeFacadeBridge, trackNativeRoot } from "./native-facade.ts";
 
 export type * from "./public-types.ts";
 export type * from "./capabilities.ts";
@@ -456,6 +456,7 @@ function createSytuiAppInternal<State>(
       () => ({ signal: interactionLifecycle.signal }),
     );
     const dimensions = initialViewport(options, render);
+    let nativeResize: ((columns: number, rows: number) => void) | null = null;
     const lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);
     const interactionParts = createPublicInteraction(
       existingInteractionOptions,
@@ -464,6 +465,7 @@ function createSytuiAppInternal<State>(
       configuredKeymap,
       lifecycle.requestClose,
       interactionLifecycle,
+      (columns, rows) => nativeResize?.(columns, rows),
     );
     const { interaction: publicInteraction, surface: interactionSurface } = interactionParts;
     currentInteraction = publicInteraction;
@@ -505,7 +507,13 @@ function createSytuiAppInternal<State>(
       interactionOptions,
       interactionLifecycle,
     );
-    const nativeApp = attachNativeBridge(publicApp, source, dimensions, trackedRoot.rootProvider);
+    const nativeBridge = createNativeFacadeBridge({
+      source,
+      viewport: dimensions,
+      rootProvider: trackedRoot.rootProvider,
+    });
+    nativeResize = (columns, rows): void => nativeBridge.resize(columns, rows);
+    const nativeApp = attachNativeFacade(publicApp, nativeBridge);
     lifecycle.attach(() => nativeApp.close());
     return adaptPublicApp(nativeApp);
   } catch (cause: unknown) {
@@ -520,6 +528,7 @@ function createPublicInteraction(
   configuredKeymap: PublicTypes.SytuiCompiledKeymap | null,
   onInterrupt: (signal: SytuiRunSignal) => void,
   interactionLifecycle: ReturnType<typeof createSytuiInteractionLifecycle>,
+  onNativeResize: (columns: number, rows: number) => void,
 ): {
   readonly interaction: ReturnType<typeof createFacadeInteractionHost>;
   readonly surface: ReturnType<typeof createSytuiInteractionSurface>;
@@ -528,6 +537,10 @@ function createPublicInteraction(
     {
       ...existingInteractionOptions,
       ...interactionOptions,
+      onResize: (event): void => {
+        existingInteractionOptions?.onResize?.(event);
+        onNativeResize(event.columns, event.rows);
+      },
       lifecycle: interactionLifecycle,
       ...(configuredKeymap === null
         ? {}
