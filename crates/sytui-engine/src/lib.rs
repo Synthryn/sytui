@@ -3,6 +3,7 @@
 mod compositor;
 mod error;
 mod focus;
+mod frame_diff;
 mod handles;
 mod hit_test;
 mod invalidation;
@@ -24,6 +25,10 @@ pub use focus::{
     FocusCandidate, FocusDirection, FocusGeometry, FocusGeometryError, FocusGeometryErrorKind,
     FocusQuery, FocusScrollAdjustment, FocusScrollDelta, FocusTarget, MAX_FOCUS_DEPTH,
     MAX_FOCUS_TARGETS,
+};
+pub use frame_diff::{
+    DiffOperation, FrameDiff, FrameDiffError, MAX_FRAME_DIFF_OPERATIONS, SpanPatch,
+    SpanReplacement, diff_frames,
 };
 pub use handles::HandleArena;
 pub use hit_test::{
