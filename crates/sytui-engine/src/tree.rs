@@ -5,12 +5,13 @@ use sytui_protocol::{
     NodeGeneration, NodeId, PropertyValue, ProtocolError, SessionId,
 };
 
+use crate::layout_mapping::LayoutMapper;
 use crate::node::RetainedNode;
 use crate::render;
 use crate::{
     AnsiFrame, DirtyFlags, DirtyState, EngineError, EngineResult, HandleArena, HitRegion,
-    HitTestIndex, HitTestResult, InvalidationRevision, InvalidationState, MAX_HIT_REGIONS,
-    NodeKind, NodeSnapshot,
+    HitTestIndex, HitTestResult, InvalidationRevision, InvalidationState, LayoutError,
+    LayoutLimits, LayoutRequest, LayoutViewport, MAX_HIT_REGIONS, NodeKind, NodeSnapshot,
 };
 
 /// Opaque retained engine state.
@@ -142,6 +143,18 @@ impl Engine {
     pub fn node(&self, handle: HostHandle) -> EngineResult<NodeSnapshot> {
         let id = self.state.require_handle(handle)?;
         self.state.snapshot(id)
+    }
+
+    /// Builds a bounded engine-owned layout request from visible retained roots.
+    ///
+    /// Measurement tokens attached to retained properties are consumed by the
+    /// mapper; the returned request contains no protocol or layout-runtime
+    /// handles.
+    pub fn layout_request(&self, viewport: LayoutViewport) -> Result<LayoutRequest, LayoutError> {
+        let root = LayoutMapper::new(LayoutLimits::default())
+            .map_state(&self.state, &BTreeMap::new())
+            .map_err(LayoutError::from)?;
+        Ok(LayoutRequest { viewport, root })
     }
 
     /// Render retained text nodes into a bounded fixed-column ANSI frame.

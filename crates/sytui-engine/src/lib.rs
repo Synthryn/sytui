@@ -5,6 +5,7 @@ mod handles;
 mod hit_test;
 mod invalidation;
 mod layout;
+mod layout_mapping;
 mod node;
 mod render;
 mod tree;
@@ -21,8 +22,8 @@ pub use invalidation::{
 };
 pub use layout::{
     LayoutAdapter, LayoutAlign, LayoutAxis, LayoutError, LayoutErrorKind, LayoutInsets,
-    LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutPlacement, LayoutRect,
-    LayoutRequest, LayoutResult, LayoutSize, LayoutViewport, MAX_LAYOUT_DEPTH,
+    LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow, LayoutPlacement,
+    LayoutRect, LayoutRequest, LayoutResult, LayoutSize, LayoutViewport, MAX_LAYOUT_DEPTH,
     MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
 };
 pub use node::{NodeKind, NodeSnapshot};

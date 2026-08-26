@@ -1,0 +1,516 @@
+//! Lower retained protocol values into the engine-owned layout model.
+
+use std::collections::BTreeMap;
+
+use sytui_protocol::{NodeId, PropertyValue};
+
+use crate::layout::{
+    LayoutAlign, LayoutAxis, LayoutError, LayoutErrorKind, LayoutInsets, LayoutJustify,
+    LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow, LayoutSize,
+};
+use crate::node::RetainedNode;
+use crate::tree::EngineState;
+
+/// The reserved identity used when several retained roots share one viewport.
+pub(crate) const SYNTHETIC_LAYOUT_ROOT_ID: u64 = u64::MAX;
+
+const STYLE_DIRECTION: &str = "direction";
+const STYLE_GAP: &str = "gap";
+const STYLE_HEIGHT: &str = "height";
+const STYLE_MIN_HEIGHT: &str = "minHeight";
+const STYLE_MAX_HEIGHT: &str = "maxHeight";
+const STYLE_MIN_WIDTH: &str = "minWidth";
+const STYLE_MAX_WIDTH: &str = "maxWidth";
+const STYLE_OVERFLOW: &str = "overflow";
+const STYLE_PADDING: &str = "padding";
+const STYLE_WIDTH: &str = "width";
+const STYLE_MARGIN: &str = "margin";
+const STYLE_JUSTIFY: &str = "justify";
+const STYLE_ALIGN: &str = "align";
+const STYLE_REVERSE: &str = "reverse";
+
+const MEASURE_WIDTH: [&str; 2] = ["measureWidth", "intrinsicWidth"];
+const MEASURE_HEIGHT: [&str; 2] = ["measureHeight", "intrinsicHeight"];
+
+/// Classification for retained style mapping failures.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum LayoutMappingErrorKind {
+    /// A style key or value is not part of the closed layout contract.
+    InvalidInput,
+    /// A mapped value exceeds the adapter's injected bounds.
+    LimitExceeded,
+    /// A retained node required by the root tree is absent.
+    MissingNode,
+}
+
+/// Error returned while lowering retained values into layout input.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct LayoutMappingError {
+    kind: LayoutMappingErrorKind,
+    message: String,
+}
+
+impl LayoutMappingError {
+    fn invalid(message: impl Into<String>) -> Self {
+        Self { kind: LayoutMappingErrorKind::InvalidInput, message: message.into() }
+    }
+
+    fn limit(message: impl Into<String>) -> Self {
+        Self { kind: LayoutMappingErrorKind::LimitExceeded, message: message.into() }
+    }
+
+    fn missing(message: impl Into<String>) -> Self {
+        Self { kind: LayoutMappingErrorKind::MissingNode, message: message.into() }
+    }
+}
+
+impl std::fmt::Display for LayoutMappingError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for LayoutMappingError {}
+
+impl From<LayoutMappingError> for LayoutError {
+    fn from(error: LayoutMappingError) -> Self {
+        let kind = match error.kind {
+            LayoutMappingErrorKind::InvalidInput | LayoutMappingErrorKind::MissingNode => {
+                LayoutErrorKind::InvalidInput
+            }
+            LayoutMappingErrorKind::LimitExceeded => LayoutErrorKind::LimitExceeded,
+        };
+        Self::mapped(kind, error.message)
+    }
+}
+
+/// Bounded retained-style lowering with the same limits as the layout adapter.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct LayoutMapper {
+    limits: LayoutLimits,
+}
+
+impl LayoutMapper {
+    pub(crate) const fn new(limits: LayoutLimits) -> Self {
+        Self { limits }
+    }
+
+    /// Map all visible retained roots into one synthetic layout root.
+    pub(crate) fn map_state(
+        self,
+        state: &EngineState,
+        measurements: &BTreeMap<NodeId, LayoutSize>,
+    ) -> Result<LayoutNode, LayoutMappingError> {
+        self.limits.validate().map_err(|error| {
+            LayoutMappingError::invalid(format!("invalid layout limits: {error}"))
+        })?;
+        let synthetic_id = NodeId::new(SYNTHETIC_LAYOUT_ROOT_ID).map_err(|_| {
+            LayoutMappingError::invalid("synthetic layout root identity is invalid")
+        })?;
+        if state.nodes.contains_key(&synthetic_id) {
+            return Err(LayoutMappingError::invalid(
+                "retained node identity collides with synthetic layout root",
+            ));
+        }
+        let mut root = LayoutNode::new(SYNTHETIC_LAYOUT_ROOT_ID);
+        let mut node_count = 0;
+        for id in &state.roots {
+            root.children.push(self.map_node(
+                state,
+                *id,
+                measurements,
+                0,
+                root.direction,
+                &mut node_count,
+            )?);
+        }
+        Ok(root)
+    }
+
+    fn map_node(
+        self,
+        state: &EngineState,
+        id: NodeId,
+        measurements: &BTreeMap<NodeId, LayoutSize>,
+        depth: usize,
+        parent_axis: LayoutAxis,
+        node_count: &mut usize,
+    ) -> Result<LayoutNode, LayoutMappingError> {
+        if depth >= self.limits.max_depth {
+            return Err(LayoutMappingError::limit(format!(
+                "layout depth {} exceeds maximum {}",
+                depth + 1,
+                self.limits.max_depth
+            )));
+        }
+        *node_count = (*node_count)
+            .checked_add(1)
+            .ok_or_else(|| LayoutMappingError::limit("layout node count overflows"))?;
+        if *node_count >= self.limits.max_nodes {
+            return Err(LayoutMappingError::limit(format!(
+                "layout node count including synthetic root exceeds maximum {}",
+                self.limits.max_nodes
+            )));
+        }
+        let retained = state.nodes.get(&id).ok_or_else(|| {
+            LayoutMappingError::missing(format!("retained node {} is missing", id.get()))
+        })?;
+        if id.get() == SYNTHETIC_LAYOUT_ROOT_ID {
+            return Err(LayoutMappingError::invalid(
+                "retained node identity collides with synthetic layout root",
+            ));
+        }
+        let mut node = LayoutNode::new(id.get());
+        self.map_styles_for_parent(&retained.styles, &mut node, parent_axis)?;
+        node.intrinsic = match measurements.get(&id).copied() {
+            Some(measurement) => Some(measurement),
+            None => self.measurement_tokens(retained)?,
+        };
+        if let Some(intrinsic) = node.intrinsic {
+            self.validate_size(intrinsic, "intrinsic measurement")?;
+        }
+        for child in &retained.children {
+            node.children.push(self.map_node(
+                state,
+                *child,
+                measurements,
+                depth + 1,
+                node.direction,
+                node_count,
+            )?);
+        }
+        Ok(node)
+    }
+
+    fn map_styles_for_parent(
+        self,
+        styles: &BTreeMap<String, PropertyValue>,
+        node: &mut LayoutNode,
+        parent_axis: LayoutAxis,
+    ) -> Result<(), LayoutMappingError> {
+        for (key, value) in styles {
+            match key.as_str() {
+                STYLE_DIRECTION => node.direction = parse_direction(value)?,
+                STYLE_GAP => node.gap = self.dimension(value, key)?,
+                STYLE_HEIGHT => {
+                    node.height = self.length(value, key, parent_axis == LayoutAxis::Column)?;
+                }
+                STYLE_MIN_HEIGHT => node.min_height = Some(self.dimension(value, key)?),
+                STYLE_MAX_HEIGHT => node.max_height = Some(self.dimension(value, key)?),
+                STYLE_MIN_WIDTH => node.min_width = Some(self.dimension(value, key)?),
+                STYLE_MAX_WIDTH => node.max_width = Some(self.dimension(value, key)?),
+                STYLE_OVERFLOW => node.overflow = parse_overflow(value)?,
+                STYLE_PADDING => node.padding = uniform_insets(self.dimension(value, key)?),
+                STYLE_WIDTH => {
+                    node.width = self.length(value, key, parent_axis == LayoutAxis::Row)?;
+                }
+                STYLE_MARGIN => node.margin = uniform_insets(self.dimension(value, key)?),
+                STYLE_JUSTIFY => node.justify = parse_justify(value)?,
+                STYLE_ALIGN => node.align = parse_align(value)?,
+                STYLE_REVERSE => node.reverse = parse_bool(value, key)?,
+                "background" | "border" | "emphasis" | "foreground" | "truncate" | "disabled"
+                | "focusable" | "glyphProfile" | "pointerEvents" => {}
+                _ => {
+                    return Err(LayoutMappingError::invalid(format!(
+                        "unknown retained layout style key {key:?}"
+                    )));
+                }
+            }
+        }
+        if let (Some(minimum), Some(maximum)) = (node.min_width, node.max_width) {
+            if minimum > maximum {
+                return Err(LayoutMappingError::invalid(
+                    "minimum width cannot exceed maximum width",
+                ));
+            }
+        }
+        if let (Some(minimum), Some(maximum)) = (node.min_height, node.max_height) {
+            if minimum > maximum {
+                return Err(LayoutMappingError::invalid(
+                    "minimum height cannot exceed maximum height",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn length(
+        &self,
+        value: &PropertyValue,
+        key: &str,
+        main_axis: bool,
+    ) -> Result<LayoutLength, LayoutMappingError> {
+        match value {
+            PropertyValue::Integer(value) => Ok(LayoutLength::fixed(self.integer(*value, key)?)),
+            PropertyValue::Text(value) => {
+                let value = value.as_str();
+                if value == "auto" {
+                    return Ok(LayoutLength::auto());
+                }
+                let (kind, encoded) = value.split_once(':').ok_or_else(|| {
+                    LayoutMappingError::invalid(format!(
+                        "style {key:?} expects an integer or auto/percent/fraction token"
+                    ))
+                })?;
+                let number = Self::token_integer(encoded, key)?;
+                match kind {
+                    "cells" => Ok(LayoutLength::fixed(self.bound_dimension(number, key)?)),
+                    "percent" if number <= 100_000 => Ok(LayoutLength::percent(number)),
+                    "percent" => Err(LayoutMappingError::limit(format!(
+                        "style {key:?} percentage exceeds 100000 basis points"
+                    ))),
+                    "fraction" if (1..=1_000_000).contains(&number) && main_axis => {
+                        Ok(LayoutLength::flex(number, 1))
+                    }
+                    "fraction" if (1..=1_000_000).contains(&number) => {
+                        Ok(LayoutLength::percent(100_000))
+                    }
+                    "fraction" => Err(LayoutMappingError::limit(format!(
+                        "style {key:?} fraction weight is outside 1..=1000000"
+                    ))),
+                    _ => Err(LayoutMappingError::invalid(format!(
+                        "style {key:?} has unknown length token {kind:?}"
+                    ))),
+                }
+            }
+            _ => Err(LayoutMappingError::invalid(format!(
+                "style {key:?} expects an integer or text length"
+            ))),
+        }
+    }
+
+    fn dimension(&self, value: &PropertyValue, key: &str) -> Result<u32, LayoutMappingError> {
+        match value {
+            PropertyValue::Integer(value) => self.integer(*value, key),
+            _ => Err(LayoutMappingError::invalid(format!(
+                "style {key:?} expects a non-negative integer"
+            ))),
+        }
+    }
+
+    fn integer(&self, value: i64, key: &str) -> Result<u32, LayoutMappingError> {
+        let value = u32::try_from(value).map_err(|_| {
+            LayoutMappingError::invalid(format!(
+                "style {key:?} expects a non-negative 32-bit integer"
+            ))
+        })?;
+        if value > self.limits.max_dimension {
+            return Err(LayoutMappingError::limit(format!(
+                "style {key:?} value {} exceeds maximum dimension {}",
+                value, self.limits.max_dimension
+            )));
+        }
+        Ok(value)
+    }
+
+    fn token_integer(value: &str, key: &str) -> Result<u32, LayoutMappingError> {
+        let value = value.parse::<u32>().map_err(|_| {
+            LayoutMappingError::invalid(format!("style {key:?} token must contain an integer"))
+        })?;
+        Ok(value)
+    }
+
+    fn bound_dimension(&self, value: u32, key: &str) -> Result<u32, LayoutMappingError> {
+        if value > self.limits.max_dimension {
+            return Err(LayoutMappingError::limit(format!(
+                "style {key:?} value {} exceeds maximum dimension {}",
+                value, self.limits.max_dimension
+            )));
+        }
+        Ok(value)
+    }
+
+    fn validate_size(&self, size: LayoutSize, label: &str) -> Result<(), LayoutMappingError> {
+        if size.width > self.limits.max_dimension || size.height > self.limits.max_dimension {
+            return Err(LayoutMappingError::limit(format!(
+                "{label} exceeds maximum dimension {}",
+                self.limits.max_dimension
+            )));
+        }
+        Ok(())
+    }
+
+    fn measurement_tokens(
+        &self,
+        node: &RetainedNode,
+    ) -> Result<Option<LayoutSize>, LayoutMappingError> {
+        let width = measurement_token(&node.properties, &MEASURE_WIDTH)
+            .map(|value| self.dimension(value, "measurement width"))
+            .transpose()?;
+        let height = measurement_token(&node.properties, &MEASURE_HEIGHT)
+            .map(|value| self.dimension(value, "measurement height"))
+            .transpose()?;
+        match (width, height) {
+            (None, None) => Ok(None),
+            (Some(width), Some(height)) => Ok(Some(LayoutSize { width, height })),
+            _ => Err(LayoutMappingError::invalid(
+                "measurement width and height tokens must be supplied together",
+            )),
+        }
+    }
+}
+
+fn measurement_token<'a>(
+    properties: &'a BTreeMap<String, PropertyValue>,
+    keys: &[&str],
+) -> Option<&'a PropertyValue> {
+    keys.iter().find_map(|key| properties.get(*key))
+}
+
+fn uniform_insets(value: u32) -> LayoutInsets {
+    LayoutInsets { top: value, right: value, bottom: value, left: value }
+}
+
+fn parse_direction(value: &PropertyValue) -> Result<LayoutAxis, LayoutMappingError> {
+    match value {
+        PropertyValue::Text(value) => match value.as_str() {
+            "row" => Ok(LayoutAxis::Row),
+            "column" => Ok(LayoutAxis::Column),
+            _ => Err(LayoutMappingError::invalid("direction must be row or column")),
+        },
+        _ => Err(LayoutMappingError::invalid("direction must be text")),
+    }
+}
+
+fn parse_overflow(value: &PropertyValue) -> Result<LayoutOverflow, LayoutMappingError> {
+    match value {
+        PropertyValue::Text(value) => match value.as_str() {
+            "clip" => Ok(LayoutOverflow::Clip),
+            "scroll" => Ok(LayoutOverflow::Scroll),
+            "visible" => Ok(LayoutOverflow::Visible),
+            _ => Err(LayoutMappingError::invalid("overflow must be clip, scroll, or visible")),
+        },
+        _ => Err(LayoutMappingError::invalid("overflow must be text")),
+    }
+}
+
+fn parse_justify(value: &PropertyValue) -> Result<LayoutJustify, LayoutMappingError> {
+    match value {
+        PropertyValue::Text(value) => match value.as_str() {
+            "start" => Ok(LayoutJustify::Start),
+            "center" => Ok(LayoutJustify::Center),
+            "end" => Ok(LayoutJustify::End),
+            "space-between" => Ok(LayoutJustify::SpaceBetween),
+            _ => Err(LayoutMappingError::invalid(
+                "justify must be start, center, end, or space-between",
+            )),
+        },
+        _ => Err(LayoutMappingError::invalid("justify must be text")),
+    }
+}
+
+fn parse_align(value: &PropertyValue) -> Result<LayoutAlign, LayoutMappingError> {
+    match value {
+        PropertyValue::Text(value) => match value.as_str() {
+            "start" => Ok(LayoutAlign::Start),
+            "center" => Ok(LayoutAlign::Center),
+            "end" => Ok(LayoutAlign::End),
+            "stretch" => Ok(LayoutAlign::Stretch),
+            _ => Err(LayoutMappingError::invalid("align must be start, center, end, or stretch")),
+        },
+        _ => Err(LayoutMappingError::invalid("align must be text")),
+    }
+}
+
+fn parse_bool(value: &PropertyValue, key: &str) -> Result<bool, LayoutMappingError> {
+    match value {
+        PropertyValue::Bool(value) => Ok(*value),
+        _ => Err(LayoutMappingError::invalid(format!("style {key:?} expects a boolean"))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sytui_protocol::{BoundedText, HostHandle, NodeGeneration, SessionId};
+
+    fn text(value: &str) -> PropertyValue {
+        PropertyValue::Text(
+            BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES)
+                .expect("bounded style text"),
+        )
+    }
+
+    fn mapper() -> LayoutMapper {
+        LayoutMapper::new(LayoutLimits::new(32, 8, 20).expect("bounded mapping limits"))
+    }
+
+    #[test]
+    fn maps_canonical_style_values_without_float_conversion() {
+        let styles = BTreeMap::from([
+            (String::from(STYLE_DIRECTION), text("row")),
+            (String::from(STYLE_WIDTH), text("percent:10000")),
+            (String::from(STYLE_HEIGHT), text("fraction:3")),
+            (String::from(STYLE_GAP), PropertyValue::Integer(2)),
+            (String::from(STYLE_OVERFLOW), text("clip")),
+        ]);
+        let mut node = LayoutNode::new(2);
+        mapper()
+            .map_styles_for_parent(&styles, &mut node, LayoutAxis::Row)
+            .expect("canonical styles map");
+        assert_eq!(node.direction, LayoutAxis::Row);
+        assert_eq!(node.width, LayoutLength::percent(10_000));
+        assert_eq!(node.height, LayoutLength::percent(100_000));
+        assert_eq!(node.gap, 2);
+        assert_eq!(node.overflow, LayoutOverflow::Clip);
+    }
+
+    #[test]
+    fn rejects_unknown_keys_and_malformed_typed_values() {
+        let unknown = BTreeMap::from([(String::from("z-index"), PropertyValue::Integer(1))]);
+        let malformed = BTreeMap::from([(
+            String::from(STYLE_WIDTH),
+            PropertyValue::Bytes(
+                sytui_protocol::BoundedBytes::try_from_slice(&[1], sytui_protocol::MAX_TEXT_BYTES)
+                    .expect("bounded bytes"),
+            ),
+        )]);
+        let mut node = LayoutNode::new(2);
+        assert_eq!(
+            mapper().map_styles_for_parent(&unknown, &mut node, LayoutAxis::Row).unwrap_err().kind,
+            LayoutMappingErrorKind::InvalidInput
+        );
+        assert_eq!(
+            mapper()
+                .map_styles_for_parent(&malformed, &mut node, LayoutAxis::Row)
+                .unwrap_err()
+                .kind,
+            LayoutMappingErrorKind::InvalidInput
+        );
+    }
+
+    #[test]
+    fn rejects_out_of_bounds_percent_and_integer_values() {
+        let styles = BTreeMap::from([(String::from(STYLE_WIDTH), text("percent:100001"))]);
+        let mut node = LayoutNode::new(2);
+        assert_eq!(
+            mapper().map_styles_for_parent(&styles, &mut node, LayoutAxis::Row).unwrap_err().kind,
+            LayoutMappingErrorKind::LimitExceeded
+        );
+
+        let styles = BTreeMap::from([(String::from(STYLE_GAP), PropertyValue::Integer(21))]);
+        assert_eq!(
+            mapper().map_styles_for_parent(&styles, &mut node, LayoutAxis::Row).unwrap_err().kind,
+            LayoutMappingErrorKind::LimitExceeded
+        );
+    }
+
+    #[test]
+    fn maps_measurement_tokens_and_synthetic_root() {
+        let session = SessionId::new(1).expect("session");
+        let generation = NodeGeneration::new(1).expect("generation");
+        let root_id = NodeId::new(1).expect("root");
+        let root = RetainedNode::new(
+            HostHandle::new(session, root_id, generation),
+            crate::NodeKind::Root,
+            None,
+        );
+        let mut state = EngineState::default();
+        state.nodes.insert(root_id, root);
+        state.roots.push(root_id);
+        let mapped = mapper().map_state(&state, &BTreeMap::new()).expect("root maps");
+        assert_eq!(mapped.id, SYNTHETIC_LAYOUT_ROOT_ID);
+        assert_eq!(mapped.children.len(), 1);
+        assert_eq!(mapped.children[0].id, 1);
+    }
+}

@@ -1,0 +1,108 @@
+#![expect(
+    clippy::expect_used,
+    reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
+)]
+
+use sytui_engine::{
+    Engine, LayoutAxis, LayoutErrorKind, LayoutLength, LayoutOverflow, LayoutViewport,
+};
+use sytui_protocol::{
+    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
+    NodeId, PropertyValue, SessionId, TransactionId,
+};
+
+fn handle(node: u64) -> HostHandle {
+    HostHandle::new(
+        SessionId::new(1).expect("session"),
+        NodeId::new(node).expect("node"),
+        NodeGeneration::new(1).expect("generation"),
+    )
+}
+
+fn text(value: &str) -> BoundedText {
+    BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).expect("bounded text")
+}
+
+fn batch(operations: Vec<Mutation>) -> MutationBatch {
+    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("valid mutation batch")
+}
+
+#[test]
+fn maps_typed_styles_to_native_layout_values_and_synthetic_root() {
+    let root = handle(1);
+    let child = handle(2);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: child, parent: root },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("direction"),
+                value: PropertyValue::Text(text("row")),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("overflow"),
+                value: PropertyValue::Text(text("clip")),
+            },
+            Mutation::SetStyle {
+                handle: child,
+                name: text("width"),
+                value: PropertyValue::Text(text("percent:10000")),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("styles apply");
+
+    let request = engine
+        .layout_request(LayoutViewport { columns: 20, rows: 4 })
+        .expect("retained styles map");
+    assert_eq!(request.root.children.len(), 1);
+    assert_eq!(request.root.children[0].direction, LayoutAxis::Row);
+    assert_eq!(request.root.children[0].overflow, LayoutOverflow::Clip);
+    assert_eq!(request.root.children[0].children[0].width, LayoutLength::percent(10_000));
+}
+
+#[test]
+fn maps_integer_measurement_tokens_and_rejects_unknown_or_invalid_styles() {
+    let root = handle(1);
+    let text_node = handle(2);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: text_node, parent: root, text: text("value") },
+            Mutation::SetProperty {
+                handle: text_node,
+                name: text("measureWidth"),
+                value: PropertyValue::Integer(5),
+            },
+            Mutation::SetProperty {
+                handle: text_node,
+                name: text("measureHeight"),
+                value: PropertyValue::Integer(2),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("measurement tokens apply");
+    let request = engine
+        .layout_request(LayoutViewport { columns: 20, rows: 4 })
+        .expect("measurement tokens map");
+    assert_eq!(request.root.children[0].children[0].intrinsic.unwrap_or_default().width, 5);
+    assert_eq!(request.root.children[0].children[0].intrinsic.unwrap_or_default().height, 2);
+
+    let invalid = batch(vec![
+        Mutation::SetStyle {
+            handle: root,
+            name: text("unknown"),
+            value: PropertyValue::Integer(1),
+        },
+        Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+    ]);
+    engine.apply_batch(&invalid).expect("unknown style remains retained");
+    let error = engine
+        .layout_request(LayoutViewport { columns: 20, rows: 4 })
+        .expect_err("unknown style must fail closed at layout mapping");
+    assert_eq!(error.kind(), LayoutErrorKind::InvalidInput);
+}

@@ -63,6 +63,18 @@ pub enum LayoutAlign {
     Stretch,
 }
 
+/// Overflow policy for a layout node's content box.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum LayoutOverflow {
+    /// Clip content to the node's content box.
+    Clip,
+    /// Allow the compositor to expose a scrollable content region.
+    Scroll,
+    /// Keep content outside the node's box visible.
+    #[default]
+    Visible,
+}
+
 /// A bounded length accepted by the layout adapter.
 ///
 /// Percent values are expressed in basis points (`100_000` is 100%). This
@@ -176,6 +188,8 @@ pub struct LayoutNode {
     pub justify: LayoutJustify,
     /// Cross-axis alignment.
     pub align: LayoutAlign,
+    /// Content overflow policy.
+    pub overflow: LayoutOverflow,
     /// Optional measured intrinsic size.
     pub intrinsic: Option<LayoutSize>,
     /// Children in retained source order.
@@ -201,6 +215,7 @@ impl LayoutNode {
             gap: 0,
             justify: LayoutJustify::default(),
             align: LayoutAlign::default(),
+            overflow: LayoutOverflow::default(),
             intrinsic: None,
             children: Vec::new(),
         }
@@ -352,6 +367,10 @@ impl LayoutError {
             kind: LayoutErrorKind::ArithmeticOverflow,
             message: String::from("layout arithmetic exceeded the checked rational bound"),
         }
+    }
+
+    pub(crate) fn mapped(kind: LayoutErrorKind, message: impl Into<String>) -> Self {
+        Self { kind, message: message.into() }
     }
 
     /// Returns the failure classification.
