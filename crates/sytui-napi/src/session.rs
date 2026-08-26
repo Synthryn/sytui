@@ -12,10 +12,15 @@ use napi::{
     threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode},
 };
 use napi_derive::napi;
-use sytui_engine::Engine;
-use sytui_protocol::{MAX_PENDING_COMMITS, Mutation, MutationBatch};
+use sytui_engine::{AnsiCapabilities, AnsiColorDepth, Engine, FramePipelineOptions};
+use sytui_protocol::{
+    CURRENT_PROTOCOL_REVISION, EventBatch, MAX_PENDING_COMMITS, Mutation, MutationBatch,
+    SemanticEvent as ProtocolSemanticEvent, SessionId,
+};
+use sytui_terminal::{InputParser, MAX_INPUT_BUFFER_BYTES, TerminalEventAssembler, TerminalSize};
 
-use crate::{BindingError, BindingResult, CommitAck, NativeEvent};
+use crate::terminal::{DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES, DEFAULT_ROWS, NativeTerminal};
+use crate::{BindingError, BindingResult, CommitAck, NativeEvent, NativeResizeAck};
 
 const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
 
@@ -50,12 +55,18 @@ pub(super) struct SemanticEvent {
     pub(super) node_count: usize,
 }
 
-#[derive(Debug)]
 pub(super) struct SessionState {
     disposed: bool,
     pub(super) engine: Engine,
     pending: VecDeque<MutationBatch>,
+    pending_input: VecDeque<ProtocolSemanticEvent>,
     event_limit: usize,
+    terminal: Option<NativeTerminal>,
+    assembler: Option<TerminalEventAssembler>,
+    input_parser: InputParser,
+    frame_columns: u16,
+    frame_rows: u16,
+    last_frame_revision: Option<u64>,
 }
 
 impl Default for SessionState {
@@ -66,11 +77,22 @@ impl Default for SessionState {
 
 impl SessionState {
     fn with_event_limit(event_limit: usize) -> Self {
+        let terminal =
+            NativeTerminal::new(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES).ok();
+        let assembler =
+            SessionId::new(1).ok().and_then(|session| TerminalEventAssembler::new(session).ok());
         Self {
             disposed: false,
             engine: Engine::new(),
             pending: VecDeque::new(),
+            pending_input: VecDeque::new(),
             event_limit: event_limit.max(1),
+            terminal,
+            assembler,
+            input_parser: InputParser::new(),
+            frame_columns: DEFAULT_COLUMNS,
+            frame_rows: DEFAULT_ROWS,
+            last_frame_revision: None,
         }
     }
 }
@@ -81,10 +103,62 @@ impl SessionState {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
 
+        if let Some(terminal) = self.terminal.as_mut() {
+            terminal.close()?;
+        }
         self.disposed = true;
         self.pending = VecDeque::new();
+        self.pending_input = VecDeque::new();
+        self.input_parser.clear();
+        self.assembler = None;
+        self.terminal = None;
+        self.last_frame_revision = None;
         self.engine = Engine::new();
         Ok(())
+    }
+
+    fn has_pending_work(&self) -> bool {
+        !self.pending.is_empty() || !self.pending_input.is_empty()
+    }
+
+    fn pending_work_len(&self) -> usize {
+        self.pending.len().saturating_add(self.pending_input.len())
+    }
+
+    fn terminal(&self) -> BindingResult<&NativeTerminal> {
+        self.terminal
+            .as_ref()
+            .ok_or_else(|| BindingError::internal("native terminal is unavailable"))
+    }
+
+    fn terminal_mut(&mut self) -> BindingResult<&mut NativeTerminal> {
+        self.terminal
+            .as_mut()
+            .ok_or_else(|| BindingError::internal("native terminal is unavailable"))
+    }
+
+    fn assembler(&self) -> BindingResult<&TerminalEventAssembler> {
+        self.assembler
+            .as_ref()
+            .ok_or_else(|| BindingError::internal("native event assembler is unavailable"))
+    }
+
+    fn frame_options(&self) -> BindingResult<FramePipelineOptions> {
+        let capabilities = self.terminal()?.capabilities();
+        let color_depth = match capabilities.color_depth {
+            sytui_terminal::TerminalColorDepth::Monochrome => AnsiColorDepth::Monochrome,
+            sytui_terminal::TerminalColorDepth::Ansi16 => AnsiColorDepth::Ansi16,
+            sytui_terminal::TerminalColorDepth::Ansi256 => AnsiColorDepth::Ansi256,
+            sytui_terminal::TerminalColorDepth::TrueColor => AnsiColorDepth::TrueColor,
+        };
+        let mut options = FramePipelineOptions::new(self.frame_columns);
+        options.ansi.capabilities = AnsiCapabilities {
+            color_depth,
+            synchronized_output: capabilities.synchronized_output,
+            cursor: capabilities.cursor,
+        };
+        options.ansi.maximum_bytes = self.terminal()?.maximum_output()?;
+        Ok(options)
     }
 }
 
@@ -226,10 +300,10 @@ impl NativeSession {
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
-            if state.pending.len() >= state.event_limit {
+            if state.pending_work_len() >= state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
-            let was_empty = state.pending.is_empty();
+            let was_empty = !state.has_pending_work();
             state.pending.push_back(batch);
             (state.pending.len(), was_empty)
         };
@@ -257,41 +331,17 @@ impl NativeSession {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         let count = maximum.min(state.pending.len());
-
-        if maximum > 1 {
-            let selected = state.pending.iter().take(count).cloned().collect::<Vec<_>>();
-            let mut candidate = state.engine.clone();
-            let mut events = Vec::with_capacity(count);
-            for batch in &selected {
-                let transaction = batch
-                    .operations()
-                    .iter()
-                    .find_map(|operation| match operation {
-                        Mutation::Commit { transaction } => Some(transaction.get()),
-                        _ => None,
-                    })
-                    .ok_or_else(|| {
-                        BindingError::internal("admitted mutation batch has no commit")
-                    })?;
-                candidate.apply_batch(batch).map_err(|error| {
-                    BindingError::invalid_input(format!(
-                        "mutation batch rejected during execution: {error}"
-                    ))
-                })?;
-                let node_count = candidate.node_count();
-                events.push(NativeEvent::from(SemanticEvent { transaction, node_count }));
-            }
-            state.engine = candidate;
-            state.pending.drain(..count);
-            return Ok(events);
+        if count == 0 {
+            return Ok(Vec::new());
         }
 
+        let selected = state.pending.iter().take(count).cloned().collect::<Vec<_>>();
+        let options = state.frame_options()?;
+        let mut candidate = state.engine.clone();
         let mut events = Vec::with_capacity(count);
-        for _ in 0..count {
-            let batch = state
-                .pending
-                .pop_front()
-                .ok_or_else(|| BindingError::internal("native session pending queue changed"))?;
+        let mut frames = Vec::with_capacity(count);
+        let mut output_bytes = 0usize;
+        for batch in &selected {
             let transaction = batch
                 .operations()
                 .iter()
@@ -300,15 +350,214 @@ impl NativeSession {
                     _ => None,
                 })
                 .ok_or_else(|| BindingError::internal("admitted mutation batch has no commit"))?;
-            state.engine.apply_batch(&batch).map_err(|error| {
-                BindingError::invalid_input(format!(
+            if let Err(error) = candidate.apply_batch(batch) {
+                if count == 1 {
+                    state.pending.pop_front();
+                }
+                return Err(BindingError::invalid_input(format!(
                     "mutation batch rejected during execution: {error}"
-                ))
-            })?;
-            let node_count = state.engine.node_count();
+                )));
+            }
+            let frame = match candidate.commit_frame_with_options(options.clone()) {
+                Ok(frame) => frame,
+                Err(error) => {
+                    if count == 1 {
+                        state.pending.pop_front();
+                    }
+                    return Err(BindingError::invalid_input(format!(
+                        "native frame assembly failed: {error}"
+                    )));
+                }
+            };
+            output_bytes = output_bytes.saturating_add(frame.ansi().bytes().len());
+            let node_count = candidate.node_count();
             events.push(NativeEvent::from(SemanticEvent { transaction, node_count }));
+            frames.push(frame);
         }
+
+        let terminal = state.terminal()?;
+        if !terminal.can_accept_output(output_bytes)? {
+            return Err(BindingError::invalid_state("native terminal output queue is full"));
+        }
+        let maximum_writes = output_bytes.max(1);
+        let terminal = state.terminal_mut()?;
+        for frame in &frames {
+            terminal.write_frame(frame.ansi().bytes(), maximum_writes)?;
+        }
+        state.engine = candidate;
+        state.pending.drain(..count);
+        state.last_frame_revision = frames.last().map(sytui_engine::CommittedFrame::revision);
         Ok(events)
+    }
+
+    /// Admit bounded terminal bytes and turn complete records into protocol
+    /// events. Parsing is performed against cloned parser/assembler state so a
+    /// rejected queue admission does not consume an event sequence.
+    pub(super) fn feed_input_handle(&self, bytes: &[u8]) -> BindingResult<u32> {
+        if bytes.is_empty() {
+            return Ok(0);
+        }
+        if bytes.len() > MAX_INPUT_BUFFER_BYTES {
+            return Err(BindingError::invalid_input(
+                "terminal input exceeds the bounded record size",
+            ));
+        }
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        let (event_count, should_wake) = {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            let mut parser = state.input_parser.clone();
+            let mut assembler = state.assembler()?.clone();
+            let input = {
+                let terminal = state.terminal_mut()?;
+                terminal.feed_input(bytes)?;
+                terminal.read_bytes(bytes.len())?
+            };
+            let events = assemble_input(&state.engine, &input, &mut parser, &mut assembler)?;
+            let event_count = events.len();
+            if state.pending_work_len().saturating_add(events.len()) > state.event_limit {
+                return Err(BindingError::invalid_state("native session event queue is full"));
+            }
+            let was_empty = !state.has_pending_work();
+            state.input_parser = parser;
+            state.assembler = Some(assembler);
+            state.pending_input.extend(events);
+            (event_count, was_empty)
+        };
+        if should_wake {
+            self.wake_count.fetch_add(1, Ordering::AcqRel);
+            self.dispatch_wake_locked()?;
+        }
+        u32::try_from(event_count)
+            .map_err(|_| BindingError::internal("native input queue length exceeds Node-API range"))
+    }
+
+    pub(super) fn resize_handle(&self, columns: u32, rows: u32) -> BindingResult<NativeResizeAck> {
+        let columns = u16::try_from(columns)
+            .map_err(|_| BindingError::invalid_input("terminal columns are out of range"))?;
+        let rows = u16::try_from(rows)
+            .map_err(|_| BindingError::invalid_input("terminal rows are out of range"))?;
+        if columns == 0 || rows == 0 {
+            return Err(BindingError::invalid_input("terminal dimensions must be non-zero"));
+        }
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        let should_wake = {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            if state.pending_work_len() >= state.event_limit {
+                return Err(BindingError::invalid_state("native session event queue is full"));
+            }
+            let mut assembler = state.assembler()?.clone();
+            let event =
+                assembler.resize_size(TerminalSize::new(columns, rows)).map_err(|error| {
+                    BindingError::invalid_input(format!("terminal resize event failed: {error}"))
+                })?;
+            let sequence = match &event {
+                ProtocolSemanticEvent::Resize { sequence, .. } => sequence.get(),
+                _ => 0,
+            };
+            let was_empty = !state.has_pending_work();
+            state.terminal_mut()?.resize(columns, rows)?;
+            state.frame_columns = columns;
+            state.frame_rows = rows;
+            state.assembler = Some(assembler);
+            state.pending_input.push_back(event);
+            (was_empty, sequence)
+        };
+        if should_wake.0 {
+            self.wake_count.fetch_add(1, Ordering::AcqRel);
+            self.dispatch_wake_locked()?;
+        }
+        Ok(NativeResizeAck {
+            columns: u32::from(columns),
+            rows: u32::from(rows),
+            sequence: should_wake.1.to_string(),
+            woke: should_wake.0,
+        })
+    }
+
+    pub(super) fn drain_input_events_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
+        let maximum = usize::try_from(maximum)
+            .map_err(|_| BindingError::invalid_input("input drain count is out of range"))?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        let count = maximum.min(state.pending_input.len());
+        let selected = state.pending_input.iter().take(count).cloned().collect::<Vec<_>>();
+        let batch = EventBatch::new(CURRENT_PROTOCOL_REVISION, selected).map_err(|error| {
+            BindingError::internal(format!("native input event batch failed validation: {error}"))
+        })?;
+        let encoded = batch.encode().map_err(|error| {
+            BindingError::internal(format!("native input event batch failed encoding: {error}"))
+        })?;
+        state.pending_input.drain(..count);
+        Ok(encoded)
+    }
+
+    pub(super) fn pending_input_events_handle(&self) -> BindingResult<usize> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.pending_input.len())
+    }
+
+    pub(super) fn drain_output_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
+        let maximum = usize::try_from(maximum)
+            .map_err(|_| BindingError::invalid_input("output drain count is out of range"))?;
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        state.terminal()?.take_output(maximum)
+    }
+
+    pub(super) fn pending_output_handle(&self) -> BindingResult<usize> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        state.terminal()?.output_len()
+    }
+
+    pub(super) fn last_frame_revision_handle(&self) -> BindingResult<Option<u64>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.last_frame_revision)
     }
 
     pub(super) fn wake_count_handle(&self) -> u64 {
@@ -359,7 +608,7 @@ impl NativeSession {
                 }
             }
             *handler = wake_handler;
-            !state.pending.is_empty() && handler.is_some()
+            state.has_pending_work() && handler.is_some()
         };
         if should_rearm {
             self.dispatch_wake_locked()?;
@@ -390,6 +639,43 @@ impl NativeSession {
     ) -> BindingResult<()> {
         self.replace_wake_handler(Some(Arc::new(WakeHandlerInner::Test(wake_count))))
     }
+}
+
+fn assemble_input(
+    engine: &Engine,
+    bytes: &[u8],
+    parser: &mut InputParser,
+    assembler: &mut TerminalEventAssembler,
+) -> BindingResult<Vec<ProtocolSemanticEvent>> {
+    if bytes.starts_with(b"\x1b[<") || bytes.starts_with(b"\x1b[M") {
+        let mut event = assembler.mouse(bytes).map_err(|error| {
+            BindingError::invalid_input(format!("terminal mouse input failed: {error}"))
+        })?;
+        if let ProtocolSemanticEvent::Pointer { target, pointer, column, row, .. } = &mut event {
+            *target = engine
+                .resolve_pointer_target(pointer.get(), i64::from(*column), i64::from(*row))
+                .map_err(|error| {
+                    BindingError::invalid_input(format!("pointer targeting failed: {error}"))
+                })?;
+        }
+        return Ok(vec![event]);
+    }
+    if bytes.starts_with(b"\x1b[8;") {
+        let event = assembler.resize(bytes).map_err(|error| {
+            BindingError::invalid_input(format!("terminal resize input failed: {error}"))
+        })?;
+        return Ok(vec![event]);
+    }
+    let keys = parser.push(bytes).map_err(|error| {
+        BindingError::invalid_input(format!("terminal key input failed: {error}"))
+    })?;
+    keys.into_iter()
+        .map(|key| {
+            assembler.key(key).map_err(|error| {
+                BindingError::invalid_input(format!("terminal key event failed: {error}"))
+            })
+        })
+        .collect()
 }
 
 enum WakeHandlerAbortError {

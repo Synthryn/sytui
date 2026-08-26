@@ -6,6 +6,7 @@
 
 mod error;
 mod session;
+mod terminal;
 
 use napi::bindgen_prelude::{Buffer, Function};
 use napi_derive::napi;
@@ -33,6 +34,16 @@ pub struct NativeEvent {
     pub kind: String,
     pub transaction: String,
     pub node_count: u32,
+}
+
+/// A resize admitted to the native terminal/event boundary.
+#[derive(Debug)]
+#[napi(object)]
+pub struct NativeResizeAck {
+    pub columns: u32,
+    pub rows: u32,
+    pub sequence: String,
+    pub woke: bool,
 }
 
 impl From<SemanticEvent> for NativeEvent {
@@ -87,6 +98,62 @@ impl NativeSession {
         self.drain_events_handle(maximum).map_err(Into::into)
     }
 
+    /// Admits bounded terminal input without invoking JavaScript callbacks.
+    #[napi]
+    pub fn feed_input(&self, bytes: Buffer) -> napi::Result<u32> {
+        self.feed_input_handle(bytes.as_ref()).map_err(Into::into)
+    }
+
+    /// Drains protocol-encoded terminal events in sequence order.
+    #[napi]
+    pub fn drain_input_events(&self, maximum: u32) -> napi::Result<Buffer> {
+        self.drain_input_events_handle(maximum).map(Buffer::from).map_err(Into::into)
+    }
+
+    /// Returns the number of terminal events waiting for the host.
+    #[napi]
+    pub fn pending_input_events(&self) -> napi::Result<u32> {
+        self.pending_input_events_handle()
+            .and_then(|count| {
+                u32::try_from(count).map_err(|_| {
+                    BindingError::internal("input event queue length exceeds Node-API range")
+                })
+            })
+            .map_err(Into::into)
+    }
+
+    /// Admits a bounded terminal resize and queues its semantic event.
+    #[napi]
+    pub fn resize(&self, columns: u32, rows: u32) -> napi::Result<NativeResizeAck> {
+        self.resize_handle(columns, rows).map_err(Into::into)
+    }
+
+    /// Drains at most the requested number of encoded terminal bytes.
+    #[napi]
+    pub fn drain_output(&self, maximum: u32) -> napi::Result<Buffer> {
+        self.drain_output_handle(maximum).map(Buffer::from).map_err(Into::into)
+    }
+
+    /// Reports encoded output waiting for the terminal adapter.
+    #[napi]
+    pub fn pending_output(&self) -> napi::Result<u32> {
+        self.pending_output_handle()
+            .and_then(|count| {
+                u32::try_from(count).map_err(|_| {
+                    BindingError::internal("terminal output queue length exceeds Node-API range")
+                })
+            })
+            .map_err(Into::into)
+    }
+
+    /// Returns the most recently assembled frame revision, if any.
+    #[napi]
+    pub fn last_frame_revision(&self) -> napi::Result<Option<String>> {
+        self.last_frame_revision_handle()
+            .map(|revision| revision.map(|value| value.to_string()))
+            .map_err(Into::into)
+    }
+
     /// Returns the number of empty-to-nonempty queue wake transitions.
     #[napi]
     pub fn wake_count(&self) -> i64 {
@@ -131,8 +198,8 @@ mod tests {
     use super::{BindingError, BindingErrorKind, NativeSession};
     use napi::{Error as NapiError, Status};
     use sytui_protocol::{
-        BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_PENDING_COMMITS, Mutation,
-        MutationBatch, NodeGeneration, NodeId, SessionId, TransactionId,
+        BoundedText, CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, MAX_PENDING_COMMITS,
+        Mutation, MutationBatch, NodeGeneration, NodeId, SemanticEvent, SessionId, TransactionId,
     };
 
     #[test]
@@ -449,6 +516,54 @@ mod tests {
         assert_eq!(events[0].transaction, "1");
         assert_eq!(events[0].node_count, 1);
         assert_eq!(session.state.lock().expect("state lock").engine.node_count(), 1);
+    }
+
+    #[test]
+    fn draining_a_commit_assembles_one_bounded_frame_for_the_terminal_writer() {
+        let session = NativeSession::with_event_limit(2);
+
+        session.commit_handle(&root_batch(1)).expect("root commit accepted");
+        session.commit_handle(&child_batch(2)).expect("text commit accepted");
+        assert_eq!(session.pending_output_handle().expect("output query"), 0);
+
+        let events = session.drain_events_handle(2).expect("frame drains");
+        assert_eq!(events.len(), 2);
+        assert_eq!(session.last_frame_revision_handle().expect("revision query"), Some(2));
+        assert!(session.pending_output_handle().expect("output query") > 0);
+        assert!(!session.drain_output_handle(u32::MAX).expect("output drains").is_empty());
+    }
+
+    #[test]
+    fn input_and_resize_share_the_bounded_native_event_boundary() {
+        let session = NativeSession::with_event_limit(4);
+
+        assert_eq!(session.feed_input_handle(b"\x1b[A").expect("arrow input"), 1);
+        assert_eq!(session.feed_input_handle(b"\x1b[<0;2;3M").expect("mouse input"), 1);
+        let resize = session.resize_handle(100, 30).expect("resize input");
+        assert_eq!(resize.columns, 100);
+        assert_eq!(resize.rows, 30);
+        assert_eq!(session.pending_input_events_handle().expect("pending input"), 3);
+
+        let encoded = session.drain_input_events_handle(3).expect("input drain");
+        let batch = EventBatch::decode(&encoded).expect("protocol event batch");
+        assert_eq!(batch.events().len(), 3);
+        assert!(matches!(batch.events()[0], SemanticEvent::Key { .. }));
+        assert!(matches!(batch.events()[1], SemanticEvent::Pointer { target: None, .. }));
+        assert!(matches!(batch.events()[2], SemanticEvent::Resize { columns: 100, rows: 30, .. }));
+        assert_eq!(session.pending_input_events_handle().expect("empty input"), 0);
+    }
+
+    #[test]
+    fn disposal_cancels_input_output_and_rejects_late_native_work() {
+        let session = NativeSession::with_event_limit(3);
+        session.commit_handle(&root_batch(1)).expect("commit accepted");
+        session.feed_input_handle(b"x").expect("input accepted");
+        session.dispose_handle().expect("dispose");
+
+        assert_eq!(session.wake_count_handle(), 0);
+        assert!(session.commit_handle(&batch(2)).is_err());
+        assert!(session.feed_input_handle(b"y").is_err());
+        assert!(session.drain_output_handle(10).is_err());
     }
 
     #[test]

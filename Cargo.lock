@@ -248,6 +248,7 @@ dependencies = [
  "napi-derive",
  "sytui-engine",
  "sytui-protocol",
+ "sytui-terminal",
 ]
 
 [[package]]
