@@ -1,6 +1,7 @@
 use sytui_engine::{
     FocusDirection, FocusGeometry, FocusGeometryErrorKind, FocusQuery, FocusScrollDelta,
-    FocusTarget, LayoutPlacement, LayoutRect, LayoutScroll, LayoutSize,
+    FocusTarget, LayoutAdapter, LayoutInsets, LayoutLength, LayoutNode, LayoutOverflow,
+    LayoutPlacement, LayoutRect, LayoutRequest, LayoutScroll, LayoutSize, LayoutViewport,
 };
 
 fn placement(
@@ -113,6 +114,88 @@ fn scroll_into_view_reports_nearest_owner_first_and_clamps() {
 }
 
 #[test]
+fn scroll_into_view_uses_padded_content_viewport_and_layout_accepts_offset() {
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(12);
+    root.height = LayoutLength::fixed(3);
+    root.border = LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 };
+    root.padding = LayoutInsets { top: 0, right: 1, bottom: 0, left: 1 };
+    root.overflow = LayoutOverflow::Scroll;
+    let mut target = LayoutNode::new(2);
+    target.width = LayoutLength::fixed(16);
+    target.height = LayoutLength::fixed(1);
+    root.children = vec![target];
+
+    let initial_request = LayoutRequest::new(LayoutViewport { columns: 12, rows: 3 }, root.clone());
+    let initial = LayoutAdapter::new().solve(&initial_request).expect("padded layout should solve");
+    let adjustment = FocusGeometry::scroll_into_view(&initial.placements, 2)
+        .expect("padded focus geometry should solve")
+        .into_iter()
+        .next()
+        .expect("padded target should require scrolling");
+
+    assert_eq!(adjustment.viewport, LayoutRect { x: 2, y: 1, width: 8, height: 1 });
+    assert_eq!(adjustment.requested_offset, LayoutScroll { columns: 8, rows: 0 });
+    assert_eq!(adjustment.delta, FocusScrollDelta { columns: 8, rows: 0 });
+
+    root.scroll = adjustment.requested_offset;
+    let applied = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 12, rows: 3 }, root))
+        .expect("requested padded offset should be accepted by layout");
+    assert_eq!(placement_for(&applied, 1).scroll_offset, adjustment.requested_offset);
+    assert_eq!(placement_for(&applied, 2).rect, LayoutRect { x: -6, y: 1, width: 16, height: 1 });
+    assert_eq!(
+        placement_for(&applied, 2).clipped_rect,
+        Some(LayoutRect { x: 2, y: 1, width: 8, height: 1 })
+    );
+}
+
+#[test]
+fn scroll_into_view_handles_partially_clipped_nested_scroll_parents() {
+    let mut target = LayoutNode::new(3);
+    target.width = LayoutLength::fixed(6);
+    target.height = LayoutLength::fixed(1);
+    target.margin.left = 8;
+
+    let mut inner = LayoutNode::new(2);
+    inner.width = LayoutLength::fixed(10);
+    inner.height = LayoutLength::fixed(1);
+    inner.overflow = LayoutOverflow::Scroll;
+    inner.children = vec![target];
+
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(6);
+    root.height = LayoutLength::fixed(1);
+    root.overflow = LayoutOverflow::Scroll;
+    root.children = vec![inner];
+
+    let initial_request = LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root.clone());
+    let initial = LayoutAdapter::new().solve(&initial_request).expect("nested layout should solve");
+    let adjustments = FocusGeometry::scroll_into_view(&initial.placements, 3)
+        .expect("nested focus geometry should solve");
+
+    assert_eq!(adjustments.len(), 2);
+    assert_eq!(adjustments[0].container_id, 2);
+    assert_eq!(adjustments[0].viewport, LayoutRect { x: 0, y: 0, width: 6, height: 1 });
+    assert_eq!(adjustments[0].requested_offset, LayoutScroll { columns: 4, rows: 0 });
+    assert_eq!(adjustments[1].container_id, 1);
+    assert_eq!(adjustments[1].viewport, LayoutRect { x: 0, y: 0, width: 6, height: 1 });
+    assert_eq!(adjustments[1].requested_offset, LayoutScroll { columns: 4, rows: 0 });
+
+    root.scroll = adjustments[1].requested_offset;
+    root.children[0].scroll = adjustments[0].requested_offset;
+    let applied = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root))
+        .expect("nested requested offsets should be accepted by layout");
+    assert_eq!(placement_for(&applied, 1).scroll_offset, LayoutScroll { columns: 4, rows: 0 });
+    assert_eq!(placement_for(&applied, 2).scroll_offset, LayoutScroll { columns: 4, rows: 0 });
+    assert_eq!(
+        placement_for(&applied, 3).clipped_rect,
+        Some(LayoutRect { x: 0, y: 0, width: 6, height: 1 })
+    );
+}
+
+#[test]
 fn malformed_focus_geometry_is_rejected_without_partial_results() {
     let duplicate = vec![placement(1, 0, 0, 4, 2, None), placement(1, 0, 0, 4, 2, None)];
     let error = FocusGeometry::scroll_into_view(&duplicate, 1).expect_err("duplicate IDs");
@@ -123,4 +206,10 @@ fn malformed_focus_geometry_is_rejected_without_partial_results() {
     overflow.rect.width = 2;
     let error = FocusGeometry::scroll_into_view(&[overflow], 2).expect_err("overflow");
     assert_eq!(error.kind(), FocusGeometryErrorKind::ArithmeticOverflow);
+}
+
+fn placement_for(result: &sytui_engine::LayoutResult, id: u64) -> LayoutPlacement {
+    let matching = result.placements.iter().find(|placement| placement.id == id).copied();
+    assert!(matching.is_some(), "layout fixture must contain placement");
+    matching.unwrap_or_default()
 }

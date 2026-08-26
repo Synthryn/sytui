@@ -1691,8 +1691,16 @@ impl<'cache> SolveContext<'cache> {
         }
         let scroll_geometry = bounds.geometry(node.scroll, available_width, available_height)?;
         for plan in plans {
-            let child_x = plan.node_box.x.subtract(Rat::integer(scroll_geometry.offset.columns))?;
-            let child_y = plan.node_box.y.subtract(Rat::integer(scroll_geometry.offset.rows))?;
+            let child_x = plan
+                .node_box
+                .x
+                .subtract(Rat::from_i128(scroll_geometry.leading_x, 1)?)?
+                .subtract(Rat::integer(scroll_geometry.offset.columns))?;
+            let child_y = plan
+                .node_box
+                .y
+                .subtract(Rat::from_i128(scroll_geometry.leading_y, 1)?)?
+                .subtract(Rat::integer(scroll_geometry.offset.rows))?;
             self.place_node(
                 plan.child,
                 NodeBox {
@@ -1973,6 +1981,8 @@ struct ScrollBounds {
 struct ScrollGeometry {
     extent: LayoutSize,
     offset: LayoutScroll,
+    leading_x: i128,
+    leading_y: i128,
 }
 
 impl ScrollBounds {
@@ -2054,6 +2064,8 @@ impl ScrollBounds {
                     .rows
                     .min(u32::try_from(max_rows).map_err(|_| LayoutError::overflow())?),
             },
+            leading_x: min_x,
+            leading_y: min_y,
         })
     }
 }

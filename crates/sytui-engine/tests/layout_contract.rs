@@ -303,6 +303,68 @@ fn scroll_extent_includes_reverse_leading_overflow() {
 }
 
 #[test]
+fn horizontal_leading_overflow_is_normalized_for_reverse_justify_modes() {
+    for justify in [LayoutJustify::Start, LayoutJustify::Center, LayoutJustify::End] {
+        for (offset, expected_x) in [(0, 0), (3, -3)] {
+            let mut child = LayoutNode::new(2);
+            child.width = LayoutLength::fixed(8);
+            child.height = LayoutLength::fixed(1);
+
+            let mut scroll_root = root(vec![child], 5, 1);
+            scroll_root.justify = justify;
+            scroll_root.reverse = true;
+            scroll_root.overflow = LayoutOverflow::Scroll;
+            scroll_root.scroll = LayoutScroll { columns: offset, rows: 0 };
+            let result = LayoutAdapter::new()
+                .solve(&LayoutRequest::new(LayoutViewport { columns: 5, rows: 1 }, scroll_root))
+                .expect("horizontal leading overflow should solve");
+
+            assert_eq!(
+                placement(&result, 2).rect,
+                sytui_engine::LayoutRect { x: expected_x, y: 0, width: 8, height: 1 }
+            );
+            assert_eq!(
+                placement(&result, 2).clipped_rect,
+                Some(sytui_engine::LayoutRect { x: 0, y: 0, width: 5, height: 1 })
+            );
+        }
+    }
+}
+
+#[test]
+fn vertical_leading_overflow_is_normalized_for_reverse_justify_modes() {
+    for justify in [LayoutJustify::Start, LayoutJustify::Center, LayoutJustify::End] {
+        for (offset, expected_y) in [(0, 0), (3, -3)] {
+            let mut child = LayoutNode::new(2);
+            child.width = LayoutLength::fixed(1);
+            child.height = LayoutLength::fixed(8);
+
+            let mut scroll_root = LayoutNode::new(1);
+            scroll_root.direction = LayoutAxis::Column;
+            scroll_root.width = LayoutLength::fixed(1);
+            scroll_root.height = LayoutLength::fixed(5);
+            scroll_root.justify = justify;
+            scroll_root.reverse = true;
+            scroll_root.overflow = LayoutOverflow::Scroll;
+            scroll_root.scroll = LayoutScroll { columns: 0, rows: offset };
+            scroll_root.children = vec![child];
+            let result = LayoutAdapter::new()
+                .solve(&LayoutRequest::new(LayoutViewport { columns: 1, rows: 5 }, scroll_root))
+                .expect("vertical leading overflow should solve");
+
+            assert_eq!(
+                placement(&result, 2).rect,
+                sytui_engine::LayoutRect { x: 0, y: expected_y, width: 1, height: 8 }
+            );
+            assert_eq!(
+                placement(&result, 2).clipped_rect,
+                Some(sytui_engine::LayoutRect { x: 0, y: 0, width: 1, height: 5 })
+            );
+        }
+    }
+}
+
+#[test]
 fn scroll_range_uses_quantized_fractional_edges() {
     let mut child = LayoutNode::new(2);
     child.width = LayoutLength::percent(11_200);

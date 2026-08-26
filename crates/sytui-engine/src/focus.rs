@@ -279,11 +279,12 @@ impl FocusGeometry {
             }
             visited.push(current_id);
             let current = index.placement(current_id)?;
-            let Some(viewport) = visible_rect(current)? else {
+            let Some(viewport) = effective_viewport(current)? else {
                 break;
             };
-            let max_columns = current.scroll_extent.width.saturating_sub(viewport.width);
-            let max_rows = current.scroll_extent.height.saturating_sub(viewport.height);
+            let max_columns =
+                current.scroll_extent.width.saturating_sub(current.content_rect.width);
+            let max_rows = current.scroll_extent.height.saturating_sub(current.content_rect.height);
             let delta = reveal_delta(target_rect, viewport)?;
             let next_columns = checked_offset(current.scroll_offset.columns, delta.columns)?
                 .min(u64::from(max_columns));
@@ -487,12 +488,12 @@ fn validate_placement(placement: &LayoutPlacement) -> Result<(), FocusGeometryEr
         ));
     }
     if placement.scroll_offset.columns
-        > placement.scroll_extent.width.saturating_sub(placement.rect.width)
+        > placement.scroll_extent.width.saturating_sub(placement.content_rect.width)
     {
         return Err(FocusGeometryError::invalid("focus horizontal scroll offset exceeds extent"));
     }
     if placement.scroll_offset.rows
-        > placement.scroll_extent.height.saturating_sub(placement.rect.height)
+        > placement.scroll_extent.height.saturating_sub(placement.content_rect.height)
     {
         return Err(FocusGeometryError::invalid("focus vertical scroll offset exceeds extent"));
     }
@@ -523,6 +524,51 @@ fn visible_rect(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, Focus
         .clipped_rect
         .ok_or_else(|| FocusGeometryError::invalid("visible placement is missing clipped geometry"))
         .map(Some)
+}
+
+fn effective_viewport(
+    placement: &LayoutPlacement,
+) -> Result<Option<LayoutRect>, FocusGeometryError> {
+    let Some(visible) = visible_rect(placement)? else {
+        return Ok(None);
+    };
+    intersect_rect(placement.content_rect, visible)
+        .map(|viewport| viewport.filter(|rect| rect.width > 0 && rect.height > 0))
+}
+
+fn intersect_rect(
+    left: LayoutRect,
+    right: LayoutRect,
+) -> Result<Option<LayoutRect>, FocusGeometryError> {
+    let left_right = i64::from(left.x)
+        .checked_add(i64::from(left.width))
+        .ok_or_else(|| FocusGeometryError::overflow("focus content right edge overflows"))?;
+    let right_right = i64::from(right.x)
+        .checked_add(i64::from(right.width))
+        .ok_or_else(|| FocusGeometryError::overflow("focus clipped right edge overflows"))?;
+    let left_bottom = i64::from(left.y)
+        .checked_add(i64::from(left.height))
+        .ok_or_else(|| FocusGeometryError::overflow("focus content bottom edge overflows"))?;
+    let right_bottom = i64::from(right.y)
+        .checked_add(i64::from(right.height))
+        .ok_or_else(|| FocusGeometryError::overflow("focus clipped bottom edge overflows"))?;
+    let x = i64::from(left.x).max(i64::from(right.x));
+    let y = i64::from(left.y).max(i64::from(right.y));
+    let end_x = left_right.min(right_right);
+    let end_y = left_bottom.min(right_bottom);
+    if end_x <= x || end_y <= y {
+        return Ok(None);
+    }
+    Ok(Some(LayoutRect {
+        x: i32::try_from(x)
+            .map_err(|_| FocusGeometryError::overflow("focus viewport x exceeds range"))?,
+        y: i32::try_from(y)
+            .map_err(|_| FocusGeometryError::overflow("focus viewport y exceeds range"))?,
+        width: u32::try_from(end_x - x)
+            .map_err(|_| FocusGeometryError::overflow("focus viewport width exceeds range"))?,
+        height: u32::try_from(end_y - y)
+            .map_err(|_| FocusGeometryError::overflow("focus viewport height exceeds range"))?,
+    }))
 }
 
 fn score(
