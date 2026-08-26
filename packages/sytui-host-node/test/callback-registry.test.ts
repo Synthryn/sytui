@@ -266,7 +266,7 @@ describe("native callback registry", () => {
 
   it("routes decoded native input only after the native drain returns", async () => {
     let underNativeDrain = false;
-    let wakeHandler: (() => void) | null = null;
+    const wake = { handler: null as (() => void) | null };
     let pending = 1;
     let observedOutsideNativeLock = false;
     const session: NativeSessionHandle = {
@@ -298,7 +298,7 @@ describe("native callback registry", () => {
         lastFrameRevision: null,
       }),
       setWakeHandler: (handler) => {
-        wakeHandler = handler;
+        wake.handler = handler;
       },
       wakeCount: () => 1,
     };
@@ -311,7 +311,7 @@ describe("native callback registry", () => {
     });
     const scheduler = new NativeSliceScheduler({ session, callbackRegistry: registry });
 
-    wakeHandler?.();
+    wake.handler?.();
     await scheduler.wake();
     scheduled.shift()?.();
     await new Promise<void>((resolve) => setImmediate(resolve));
