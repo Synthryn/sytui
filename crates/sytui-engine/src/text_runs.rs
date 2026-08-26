@@ -399,21 +399,20 @@ impl CellGrid {
             CellRole::Empty => return,
         };
         let glyph = self.cells[index].glyph;
-        let mut cursor = head_column;
-        loop {
-            let current = &self.cells[row * self.columns + cursor];
-            if current.glyph != glyph {
+        self.cells[row * self.columns + head_column] = empty_cell();
+        let mut cursor = head_column.saturating_add(1);
+        while cursor < self.columns {
+            let index = row * self.columns + cursor;
+            let is_continuation = self.cells[index].glyph == glyph
+                && matches!(
+                    self.cells[index].role,
+                    CellRole::Continuation { head_column: owner } if owner == head_column
+                );
+            if !is_continuation {
                 break;
             }
-            let continuation = matches!(current.role, CellRole::Continuation { .. });
-            self.cells[row * self.columns + cursor] = empty_cell();
-            if !continuation {
-                break;
-            }
-            cursor += 1;
-            if cursor >= self.columns {
-                break;
-            }
+            self.cells[index] = empty_cell();
+            cursor = cursor.saturating_add(1);
         }
     }
 }
@@ -517,50 +516,65 @@ impl TextRunBuffer {
             });
         }
 
-        let mut atoms = Vec::new();
+        let mut source = Vec::with_capacity(source_length);
+        let mut style_ranges = Vec::with_capacity(runs.len());
         let mut source_offset = 0usize;
         for (run_index, run) in runs.iter().enumerate() {
-            let segmented = crate::segment_utf8(run.bytes(), profile);
-            for cluster in segmented.clusters() {
-                let source_start = source_offset.saturating_add(cluster.source_start);
-                let source_end = source_offset.saturating_add(cluster.source_end);
-                if cluster.kind == UnicodeClusterKind::HardBreak {
-                    atoms.push(TextAtom {
-                        text: String::new(),
-                        source_start,
-                        source_end,
-                        width: 0,
-                        kind: cluster.kind,
-                        style: run.style,
-                        glyph: GlyphId::new(
-                            profile,
-                            run.style,
-                            run_index,
-                            source_start,
-                            source_end,
-                            &cluster.text,
-                        ),
-                    });
-                    continue;
-                }
-                atoms.push(TextAtom {
-                    text: cluster.text.clone(),
-                    source_start,
-                    source_end,
-                    width: cluster.width.max(1),
-                    kind: cluster.kind,
+            let run_end = source_offset.saturating_add(run.bytes().len());
+            source.extend_from_slice(run.bytes());
+            if source_offset < run_end {
+                style_ranges.push(TextStyleRange {
+                    start: source_offset,
+                    end: run_end,
                     style: run.style,
-                    glyph: GlyphId::new(
-                        profile,
-                        run.style,
-                        run_index,
-                        source_start,
-                        source_end,
-                        &cluster.text,
-                    ),
+                    run_index,
                 });
             }
-            source_offset = source_offset.saturating_add(run.text.len());
+            source_offset = run_end;
+        }
+
+        let segmented = crate::segment_utf8(&source, profile);
+        let mut atoms = Vec::with_capacity(segmented.clusters().len());
+        let mut style_index = 0usize;
+        for cluster in segmented.clusters() {
+            while style_ranges
+                .get(style_index)
+                .is_some_and(|range| cluster.source_start >= range.end)
+            {
+                style_index = style_index.saturating_add(1);
+            }
+            let Some(style_range) = style_ranges.get(style_index) else {
+                debug_assert!(false, "every segmented cluster must belong to a style run");
+                continue;
+            };
+            if cluster.source_start < style_range.start || cluster.source_start >= style_range.end {
+                debug_assert!(false, "segmented cluster must start inside a style run");
+                continue;
+            }
+            atoms.push(TextAtom {
+                text: if cluster.kind == UnicodeClusterKind::HardBreak {
+                    String::new()
+                } else {
+                    cluster.text.clone()
+                },
+                source_start: cluster.source_start,
+                source_end: cluster.source_end,
+                width: if cluster.kind == UnicodeClusterKind::HardBreak {
+                    0
+                } else {
+                    cluster.width.max(1)
+                },
+                kind: cluster.kind,
+                style: style_range.style,
+                glyph: GlyphId::new(
+                    profile,
+                    style_range.style,
+                    style_range.run_index,
+                    cluster.source_start,
+                    cluster.source_end,
+                    &cluster.text,
+                ),
+            });
         }
         Ok(Self { profile, runs: runs.to_vec(), atoms, source_length })
     }
@@ -578,6 +592,21 @@ impl TextRunBuffer {
     /// Return concatenated source length in bytes.
     pub const fn source_length(&self) -> usize {
         self.source_length
+    }
+
+    pub(crate) fn cache_weight(&self) -> usize {
+        let mut weight = std::mem::size_of::<Self>();
+        weight = weight
+            .saturating_add(self.runs.capacity().saturating_mul(std::mem::size_of::<TextRun>()));
+        weight = weight
+            .saturating_add(self.atoms.capacity().saturating_mul(std::mem::size_of::<TextAtom>()));
+        for run in &self.runs {
+            weight = weight.saturating_add(run.text.capacity());
+        }
+        for atom in &self.atoms {
+            weight = weight.saturating_add(atom.text.capacity());
+        }
+        weight
     }
 
     /// Materialize spans and cells for a bounded viewport without reparsing.
@@ -761,6 +790,14 @@ struct TextAtom {
     glyph: GlyphId,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct TextStyleRange {
+    start: usize,
+    end: usize,
+    style: TextStyle,
+    run_index: usize,
+}
+
 impl GlyphId {
     fn new(
         profile: UnicodeProfile,
@@ -930,6 +967,38 @@ mod tests {
     }
 
     #[test]
+    fn graphemes_crossing_style_boundaries_stay_atomic() {
+        let buffer = TextRunBuffer::new(&[run("👩‍", 1), run("🔬", 2)], default_unicode_profile())
+            .expect("buffer");
+        let frame = buffer.layout(8, TextLayoutOptions::default()).expect("layout");
+
+        assert_eq!(frame.spans().len(), 1);
+        assert_eq!(frame.spans()[0].text(), "👩‍🔬");
+        assert_eq!(frame.spans()[0].source_range(), (0, 11));
+        assert_eq!(frame.spans()[0].style(), TextStyle::new(1));
+        assert_eq!(buffer.runs()[1].style(), TextStyle::new(2));
+    }
+
+    #[test]
+    fn combining_and_crlf_crossing_style_boundaries_keep_source_offsets() {
+        let buffer = TextRunBuffer::new(
+            &[run("e", 1), run("\u{301}", 2), run("\r", 3), run("\n", 4), run("b", 5)],
+            default_unicode_profile(),
+        )
+        .expect("buffer");
+        let frame = buffer.layout(8, TextLayoutOptions::default()).expect("layout");
+
+        assert_eq!(frame.rows(), 2);
+        assert_eq!(frame.spans().len(), 2);
+        assert_eq!(frame.spans()[0].text(), "e\u{301}");
+        assert_eq!(frame.spans()[0].source_range(), (0, 3));
+        assert_eq!(frame.spans()[0].style(), TextStyle::new(1));
+        assert_eq!(frame.spans()[1].text(), "b");
+        assert_eq!(frame.spans()[1].source_range(), (5, 6));
+        assert_eq!(frame.spans()[1].style(), TextStyle::new(5));
+    }
+
+    #[test]
     fn wide_spans_produce_shared_glyph_continuation_cells() {
         let buffer =
             TextRunBuffer::new(&[run("界", 3)], default_unicode_profile()).expect("buffer");
@@ -943,9 +1012,34 @@ mod tests {
     }
 
     #[test]
-    fn wide_overwrite_clears_previous_head_and_continuation() {
+    fn wide_head_overwrite_clears_previous_continuation() {
         let buffer =
-            TextRunBuffer::new(&[run("界a", 1)], default_unicode_profile()).expect("buffer");
+            TextRunBuffer::new(&[run("界", 1)], default_unicode_profile()).expect("buffer");
+        let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
+        let mut grid = CellGrid::new(4, 1).expect("grid");
+        grid.write_span(&frame.spans()[0]).expect("wide write");
+        let overwrite = super::CellSpan {
+            row: 0,
+            column: 0,
+            width: 1,
+            text: String::from("x"),
+            source_start: 0,
+            source_end: 1,
+            glyph: frame.spans()[0].glyph_id(),
+            style: TextStyle::new(2),
+            selected: false,
+            cursor: false,
+        };
+        grid.write_span(&overwrite).expect("narrow overwrite");
+
+        assert_eq!(grid.cell(0, 0).expect("cell").role(), CellRole::Head);
+        assert_eq!(grid.cell(0, 1).expect("cell").role(), CellRole::Empty);
+    }
+
+    #[test]
+    fn wide_continuation_overwrite_clears_previous_head() {
+        let buffer =
+            TextRunBuffer::new(&[run("界", 1)], default_unicode_profile()).expect("buffer");
         let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
         let mut grid = CellGrid::new(4, 1).expect("grid");
         grid.write_span(&frame.spans()[0]).expect("wide write");
@@ -954,10 +1048,10 @@ mod tests {
             column: 1,
             width: 1,
             text: String::from("x"),
-            source_start: 3,
-            source_end: 4,
-            glyph: frame.spans()[1].glyph_id(),
-            style: TextStyle::new(1),
+            source_start: 1,
+            source_end: 2,
+            glyph: frame.spans()[0].glyph_id(),
+            style: TextStyle::new(2),
             selected: false,
             cursor: false,
         };
@@ -965,7 +1059,6 @@ mod tests {
 
         assert_eq!(grid.cell(0, 0).expect("cell").role(), CellRole::Empty);
         assert_eq!(grid.cell(0, 1).expect("cell").role(), CellRole::Head);
-        assert_eq!(grid.cell(0, 2).expect("cell").role(), CellRole::Empty);
     }
 
     #[test]

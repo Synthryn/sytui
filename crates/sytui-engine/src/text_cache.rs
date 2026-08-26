@@ -247,7 +247,9 @@ impl TextCache {
     }
 
     fn resident_weight(&self) -> usize {
-        self.entries.iter().map(|(key, value)| key.weight().saturating_add(value.weight())).sum()
+        self.entries.iter().fold(0usize, |total, (key, value)| {
+            total.saturating_add(key.weight().saturating_add(value.weight()))
+        })
     }
 
     fn touch(&mut self, key: &CacheKey) {
@@ -270,6 +272,10 @@ impl TextCache {
 struct ProfileKey {
     id: &'static str,
     hash: &'static str,
+    unicode_version: &'static str,
+    grapheme_revision: &'static str,
+    line_break_revision: &'static str,
+    east_asian_width_revision: &'static str,
     ambiguous_width: u8,
     tab_size: usize,
 }
@@ -279,6 +285,10 @@ impl From<UnicodeProfile> for ProfileKey {
         Self {
             id: profile.id,
             hash: profile.hash,
+            unicode_version: profile.unicode_version,
+            grapheme_revision: profile.grapheme_revision,
+            line_break_revision: profile.line_break_revision,
+            east_asian_width_revision: profile.east_asian_width_revision,
             ambiguous_width: profile.ambiguous_width,
             tab_size: profile.tab_size,
         }
@@ -323,13 +333,15 @@ enum CacheValue {
 impl CacheValue {
     fn weight(&self) -> usize {
         match self {
-            Self::Segmentation(value) => 64usize
-                .saturating_add(value.source_length())
-                .saturating_add(value.clusters().iter().map(cluster_weight).sum::<usize>()),
+            Self::Segmentation(value) => {
+                64usize.saturating_add(value.source_length()).saturating_add(
+                    value.clusters().iter().fold(0usize, |total, cluster| {
+                        total.saturating_add(cluster_weight(cluster))
+                    }),
+                )
+            }
             Self::Width(_) => 32,
-            Self::Runs(value) => 96usize
-                .saturating_add(value.source_length())
-                .saturating_add(value.runs().iter().map(|run| run.bytes().len() + 24).sum()),
+            Self::Runs(value) => std::mem::size_of::<Self>().saturating_add(value.cache_weight()),
         }
     }
 }
@@ -385,7 +397,9 @@ fn validate_runs(runs: &[TextRun]) -> Result<(), TextCacheError> {
 #[cfg(test)]
 mod tests {
     use super::{DEFAULT_TEXT_CACHE_ENTRIES, TextCache, TextCacheError};
-    use crate::{CJK_WIDE_UNICODE_PROFILE, TextRun, TextStyle, default_unicode_profile};
+    use crate::{
+        CJK_WIDE_UNICODE_PROFILE, TextRun, TextStyle, UnicodeProfile, default_unicode_profile,
+    };
 
     #[test]
     fn segmentation_and_width_hits_reuse_profiled_values() {
@@ -407,6 +421,22 @@ mod tests {
         assert_eq!(cache.width("·".as_bytes(), default_unicode_profile()).expect("narrow"), 1);
         assert_eq!(cache.width("·".as_bytes(), CJK_WIDE_UNICODE_PROFILE).expect("wide"), 2);
         assert_eq!(cache.stats().entries, 4);
+    }
+
+    #[test]
+    fn profile_revisions_are_part_of_cache_identity_and_invalidation() {
+        let mut cache = TextCache::new(8, 16 * 1024).expect("cache");
+        let profile = default_unicode_profile();
+        let revised = UnicodeProfile { grapheme_revision: "48", ..profile };
+
+        cache.segment(b"a", profile).expect("base profile");
+        cache.segment(b"a", revised).expect("revised profile");
+        assert_eq!(cache.stats().entries, 2);
+
+        cache.invalidate_profile(revised);
+        assert_eq!(cache.stats().entries, 1);
+        cache.invalidate_profile(profile);
+        assert_eq!(cache.stats().entries, 0);
     }
 
     #[test]
@@ -433,6 +463,41 @@ mod tests {
         assert_eq!(first, second);
         cache.invalidate_profile(profile);
         assert_eq!(cache.stats().entries, 0);
+    }
+
+    #[test]
+    fn run_cache_weight_includes_materialized_atom_amplification() {
+        let input = "a".repeat(128);
+        let runs = [TextRun::new(&input, TextStyle::new(7)).expect("run")];
+        let mut cache = TextCache::new(8, 64 * 1024).expect("cache");
+
+        cache.runs(&runs, default_unicode_profile()).expect("runs");
+        let stats = cache.stats();
+
+        assert_eq!(stats.entries, 1);
+        assert!(stats.weight > input.len().saturating_mul(4));
+    }
+
+    #[test]
+    fn run_cache_materialized_weight_drives_bounded_eviction() {
+        let input = "a".repeat(64);
+        let first = [TextRun::new(&input, TextStyle::new(1)).expect("first run")];
+        let second = [TextRun::new(&input, TextStyle::new(2)).expect("second run")];
+        let profile = default_unicode_profile();
+
+        let mut probe = TextCache::new(8, 64 * 1024).expect("probe cache");
+        probe.runs(&first, profile).expect("probe run");
+        let one_entry_weight = probe.stats().weight;
+        let max_weight = one_entry_weight.saturating_mul(2).saturating_sub(1);
+        let mut cache = TextCache::new(8, max_weight).expect("bounded cache");
+
+        cache.runs(&first, profile).expect("first run");
+        cache.runs(&second, profile).expect("second run");
+        let stats = cache.stats();
+
+        assert_eq!(stats.entries, 1);
+        assert!(stats.evictions >= 1);
+        assert!(stats.weight <= max_weight);
     }
 
     #[test]
