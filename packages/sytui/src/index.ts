@@ -17,6 +17,7 @@ import {
   type createFacadeInteractionHost,
   type InputParserLimits,
   type NodeHostReadReceipt,
+  type NodeHostWriteReceipt,
   type InputInteractionArtifactSnapshot,
   type NodeTerminalApp,
   type StdioJobControlSignalSource,
@@ -545,9 +546,7 @@ function createPublicNativeBridge<State>(
     suppressNativeResize,
     ...(theme === undefined ? {} : { theme }),
     ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
-    onOutput: async (bytes): Promise<void> => {
-      await assembled.host.writeNativeOutput(bytes);
-    },
+    onOutput: (bytes): Promise<NodeHostWriteReceipt> => assembled.host.writeNativeOutput(bytes),
   });
 }
 

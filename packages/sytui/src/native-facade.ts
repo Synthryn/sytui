@@ -7,7 +7,6 @@ import {
   type NativeCommitEvidence,
   type NativeCommitContext,
   type NativeAppliedCommit,
-  type NativeTargetBinding,
   type NativeInputAdmission,
   type NativeOrchestratorSource,
   type NativeOrchestratorSourceCommit,
@@ -29,6 +28,12 @@ import {
   routeNativeInput,
   type PendingNativeInput,
 } from "./native-facade-input.ts";
+import {
+  assertNativeOutputReceipt,
+  nativeError,
+  nativeTargetBindings,
+  type NativeOutputHandler,
+} from "./native-output-boundary.ts";
 import { projectNativeRoot } from "./native-facade-theme.ts";
 
 interface NativeFacadeBridgeOptions<State> {
@@ -48,7 +53,7 @@ interface NativeFacadeBridgeOptions<State> {
   /** Theme and terminal preferences used by the native retained projection. */
   readonly theme?: StyleTheme;
   readonly styleEnvironment?: StyleEnvironment;
-  readonly onOutput?: (bytes: Uint8Array) => void | Promise<void>;
+  readonly onOutput?: NativeOutputHandler;
   readonly onError?: (error: unknown) => void | Promise<void>;
 }
 
@@ -73,41 +78,6 @@ export interface NativeRootCommit {
 
 export interface NativeRootCommitSource {
   readonly subscribe: (listener: (commit: NativeRootCommit) => void) => () => void;
-}
-
-function nativeError(value: unknown): Error {
-  return value instanceof Error
-    ? value
-    : new Error("native facade operation failed", { cause: value });
-}
-
-const MAX_NATIVE_TARGET_BINDINGS = 65_536;
-
-function nativeTargetBindings(
-  handles: ReadonlyMap<string, { readonly node: bigint; readonly generation: bigint }>,
-  artifacts: InputInteractionArtifactSnapshot,
-): readonly NativeTargetBinding[] {
-  const orderedHandles = [...handles.values()];
-  if (
-    orderedHandles.length > MAX_NATIVE_TARGET_BINDINGS ||
-    artifacts.targets.length > MAX_NATIVE_TARGET_BINDINGS
-  ) {
-    throw new Error("native target binding map exceeds its bounded limit");
-  }
-  return Object.freeze(
-    artifacts.targets.flatMap((target, index) => {
-      const handle = orderedHandles[index];
-      return handle === undefined
-        ? []
-        : [
-            Object.freeze({
-              publicNode: target.nodeId.toString(10),
-              nativeNode: handle.node.toString(10),
-              generation: handle.generation.toString(10),
-            }),
-          ];
-    }),
-  );
 }
 
 /**
@@ -138,7 +108,7 @@ export class NativeFacadeBridge<State> {
   readonly #suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
   readonly #theme: StyleTheme;
   readonly #styleEnvironment: StyleEnvironment;
-  readonly #onOutput: ((bytes: Uint8Array) => void | Promise<void>) | undefined;
+  readonly #onOutput: NativeOutputHandler | undefined;
   readonly #onError: ((error: unknown) => void | Promise<void>) | undefined;
   readonly #sourceBoundary: NativeFacadeSource;
   #session: NativeSessionHandle | null = null;
@@ -169,6 +139,7 @@ export class NativeFacadeBridge<State> {
   #lastError: unknown = null;
   #failure: unknown = null;
   #outputFailure: unknown = null;
+  #nativeOutputSequence = 0;
   #nativeRouteBridge: NativeInteractionRouteBridge | null = null;
   #pendingNativeInput: PendingNativeInput | null = null;
   readonly #inputAdmissions: NativeInputAdmission[] = [];
@@ -474,6 +445,12 @@ export class NativeFacadeBridge<State> {
     try {
       await this.#outputTail;
       await nativeRouteBridge?.whenClosed();
+    } catch (error: unknown) {
+      failures.push(error);
+      this.#recordError(error);
+    }
+    try {
+      await nativeRouteBridge?.whenSettled();
     } catch (error: unknown) {
       failures.push(error);
       this.#recordError(error);
@@ -788,7 +765,12 @@ export class NativeFacadeBridge<State> {
       const pending = session.pendingOutput();
       const bytes = session.drainOutput(pending);
       if (bytes.byteLength === 0) throw new Error("native facade output drain made no progress");
-      if (this.#onOutput !== undefined) await this.#onOutput(bytes);
+      const onOutput = this.#onOutput;
+      if (onOutput === undefined) continue;
+      const receipt = await onOutput(bytes);
+      const expectedFrameId = `native-${this.#nativeOutputSequence + 1}`;
+      assertNativeOutputReceipt(receipt, bytes, expectedFrameId);
+      this.#nativeOutputSequence += 1;
     }
   }
 

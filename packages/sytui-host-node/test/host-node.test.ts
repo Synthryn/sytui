@@ -1201,6 +1201,23 @@ describe("SyTUI native-free Node host", () => {
     await harness.host.close();
   });
 
+  it("reports a native writer fault without accepting a baseline", async () => {
+    const harness = createHarness({
+      writerWrite: () => ({ status: "uncertain", acceptedBytes: 0 }),
+    });
+    await harness.host.open();
+
+    await expect(harness.host.writeNativeOutput(Uint8Array.of(0x41))).rejects.toMatchObject({
+      code: "SYTUI_HOST_TRANSACTION_INVALID",
+    });
+    expect(harness.session.snapshot).toMatchObject({
+      baselineFrameId: null,
+      recoveryState: "full-frame-required",
+      state: "desynchronized",
+    });
+    await harness.host.close();
+  });
+
   it("rejects stale route, capability, mode, baseline, and writer evidence before send", async () => {
     const harness = createHarness();
     await harness.host.open();

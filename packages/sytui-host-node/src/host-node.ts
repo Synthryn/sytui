@@ -61,6 +61,7 @@ import {
   type TeardownDeadline,
 } from "./host-node-teardown.ts";
 import { SYNCHRONIZED_OUTPUT_DISABLE_BYTES } from "./writer.ts";
+import { invalidNativeOutputReceipt, isCompleteNativeOutputReceipt } from "./native-output.ts";
 
 export type {
   NodeHostClock,
@@ -461,18 +462,22 @@ export class NodeTerminalHost {
 
   private async finishNativeOutput(bytes: Uint8Array): Promise<NodeHostWriteReceipt> {
     this.assertActive();
-    const sequence = ++this.#nativeOutputSequence;
+    const sequence = ++this.#nativeOutputSequence,
+      targetFrameId = `native-${sequence}`;
     let session: SessionOutputReceipt;
     try {
       session = await this.#session.send({
-        transactionId: `native-${sequence}`,
-        targetFrameId: `native-${sequence}`,
+        transactionId: targetFrameId,
+        targetFrameId,
         bytes,
         routeGeneration: this.#session.snapshot.routeGeneration,
         completeFrame: true,
       });
     } catch (cause: unknown) {
       throw toHostError("write native terminal output", cause);
+    }
+    if (!isCompleteNativeOutputReceipt(session, targetFrameId, bytes.byteLength)) {
+      throw invalidNativeOutputReceipt(targetFrameId);
     }
     return Object.freeze({ probeError: null, probeReadiness: "not-requested" as const, session });
   }

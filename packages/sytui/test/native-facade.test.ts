@@ -4,6 +4,7 @@ import {
   CapabilityLedger,
   InputInteractionHost,
   type NodeTerminalNativeInputIngress,
+  type NodeHostWriteReceipt,
   type InputInteractionArtifactSnapshot,
   type NativeSessionHandle,
   createNativeInteractionRouteBridge,
@@ -164,6 +165,30 @@ class FakeNativeSession implements NativeSessionHandle {
     this.#input.push(new Uint8Array(bytes));
     this.#wake?.();
   }
+}
+
+function nativeOutputReceipt(bytes: Uint8Array, sequence: number): NodeHostWriteReceipt {
+  const frameId = `native-${sequence}`;
+  return {
+    probeError: null,
+    probeReadiness: "not-requested",
+    session: {
+      transactionId: frameId,
+      targetFrameId: frameId,
+      outcome: "completed",
+      acceptedByteOffset: bytes.byteLength,
+      baselineFrameId: frameId,
+      recoveryState: "none",
+      state: "active",
+      writer: {
+        transactionId: frameId,
+        outcome: "completed",
+        acceptedByteOffset: bytes.byteLength,
+        writerState: "idle",
+        error: null,
+      },
+    },
+  };
 }
 
 function nativeInteractionArtifacts(): InputInteractionArtifactSnapshot {
@@ -474,12 +499,15 @@ describe("native public facade bridge", () => {
     const listener = { current: null as (() => void) | null };
     const output: number[] = [];
     const session = new FakeNativeSession();
+    let outputSequence = 0;
     const bridge = createNativeFacadeBridge({
       source: sourceFixture(listener),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
-      onOutput: (bytes): void => {
+      onOutput: (bytes): NodeHostWriteReceipt => {
         output.push(bytes.byteLength);
+        outputSequence += 1;
+        return nativeOutputReceipt(bytes, outputSequence);
       },
     });
 
@@ -886,12 +914,15 @@ describe("native public facade bridge", () => {
     const session = new FakeNativeSession();
     const fixture = appFixture("closed");
     const outputStates: SytuiAppSnapshot["state"][] = [];
+    let outputSequence = 0;
     const bridge = createNativeFacadeBridge({
       source: sourceFixture({ current: null }),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
-      onOutput: (): void => {
+      onOutput: (bytes): NodeHostWriteReceipt => {
         outputStates.push(fixture.state());
+        outputSequence += 1;
+        return nativeOutputReceipt(bytes, outputSequence);
       },
     });
     const attached = attachNativeFacade(fixture.app, bridge);
