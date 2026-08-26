@@ -181,6 +181,54 @@ describe("native slice scheduler", () => {
     expect(routed).toEqual(["1", "2"]);
   });
 
+  it("rearms when a wake arrives at the drain budget boundary", async () => {
+    const firstEvent: NativeSemanticEvent = { kind: "commit", transaction: "1", nodeCount: 1 };
+    const secondEvent: NativeSemanticEvent = { kind: "commit", transaction: "2", nodeCount: 2 };
+    const pending: NativeSemanticEvent[] = [firstEvent];
+    const scheduled: Array<() => void> = [];
+    const routed: string[] = [];
+    let wakeHandler: (() => void) | null = null;
+    let pendingCalls = 0;
+    const pendingResponses: Array<() => number> = [
+      () => {
+        pending.push(secondEvent);
+        wakeHandler?.();
+        return 0;
+      },
+      () => pending.length,
+      () => pending.length,
+      () => pending.length,
+    ];
+    const session: NativeSessionHandle = {
+      dispose: () => undefined,
+      isDisposed: () => false,
+      commit: () => ({ accepted: true, transaction: "3", queued: 1, woke: true }),
+      drainEvents: (maximum) => pending.splice(0, maximum),
+      pendingEvents: () => {
+        pendingCalls += 1;
+        return pendingResponses[pendingCalls - 1]();
+      },
+      setWakeHandler: (handler) => {
+        wakeHandler = handler;
+      },
+      wakeCount: () => 1,
+    };
+    const scheduler = new NativeSliceScheduler({
+      session,
+      maxDrain: 1,
+      scheduleMacrotask: (task) => scheduled.push(task),
+      onEvent: (event) => routed.push(event.transaction),
+    });
+
+    const first = await scheduler.wake();
+
+    expect(first).toMatchObject({ drained: 1, more: true, cancelled: false });
+    expect(scheduled).toHaveLength(1);
+    scheduled.shift()?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(routed).toEqual(["1", "2"]);
+  });
+
   it("retains callback failures for automatic wake callers", async () => {
     const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
     const failure = new Error("callback failed");
