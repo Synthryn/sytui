@@ -4,8 +4,8 @@
 )]
 
 use sytui_engine::{
-    CellRole, CursorShape, TextCursor, TextLayoutOptions, TextRun, TextRunBuffer, TextSelection,
-    TextStyle, default_unicode_profile,
+    CellRole, CursorShape, TextCache, TextCacheError, TextCursor, TextLayoutOptions, TextRun,
+    TextRunBuffer, TextRunError, TextSelection, TextStyle, UnicodeProfile, default_unicode_profile,
 };
 
 fn run(text: &str, style: u64) -> TextRun {
@@ -43,4 +43,43 @@ fn public_cursor_and_selection_snap_to_one_grapheme() {
     assert!(frame.spans()[1].cursor());
     assert_eq!(frame.cursor().expect("cursor").column(), 1);
     assert_eq!(frame.cursor().expect("cursor").shape(), CursorShape::Underline);
+}
+
+#[test]
+fn run_buffer_rejects_forged_profiles_before_segmentation() {
+    let profile = UnicodeProfile { grapheme_revision: "48", ..default_unicode_profile() };
+    let run = TextRun::new([0xff], TextStyle::new(1)).expect("bounded run");
+
+    assert_eq!(TextRunBuffer::new(&[run], profile), Err(TextRunError::InvalidProfile));
+}
+
+#[test]
+fn run_cache_rejects_forged_profiles_without_admission() {
+    let profile = UnicodeProfile { grapheme_revision: "48", ..default_unicode_profile() };
+    let runs = [TextRun::new("a", TextStyle::new(1)).expect("bounded run")];
+    let mut cache = TextCache::default();
+
+    assert!(matches!(
+        cache.runs(&runs, profile),
+        Err(TextCacheError::Runs(TextRunError::InvalidProfile))
+    ));
+    assert_eq!(cache.stats().entries, 0);
+}
+
+#[test]
+fn split_utf8_scalar_is_replaced_per_run_with_stable_offsets_and_styles() {
+    let runs = [
+        TextRun::new([0xc3], TextStyle::new(1)).expect("bounded run"),
+        TextRun::new([0xa9], TextStyle::new(2)).expect("bounded run"),
+    ];
+    let buffer = TextRunBuffer::new(&runs, default_unicode_profile()).expect("buffer");
+    let frame = buffer.layout(4, TextLayoutOptions::default()).expect("frame");
+
+    assert_eq!(frame.spans().len(), 2);
+    assert_eq!(frame.spans()[0].text(), "�");
+    assert_eq!(frame.spans()[0].source_range(), (0, 1));
+    assert_eq!(frame.spans()[0].style(), TextStyle::new(1));
+    assert_eq!(frame.spans()[1].text(), "�");
+    assert_eq!(frame.spans()[1].source_range(), (1, 2));
+    assert_eq!(frame.spans()[1].style(), TextStyle::new(2));
 }

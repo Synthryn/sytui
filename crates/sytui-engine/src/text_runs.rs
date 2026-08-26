@@ -497,6 +497,8 @@ pub struct TextRunBuffer {
 impl TextRunBuffer {
     /// Segment and materialize runs exactly once.
     pub fn new(runs: &[TextRun], profile: UnicodeProfile) -> Result<Self, TextRunError> {
+        crate::unicode::validate_unicode_profile(profile)
+            .map_err(|_| TextRunError::InvalidProfile)?;
         if runs.len() > MAX_TEXT_RUNS {
             return Err(TextRunError::RunLimitExceeded {
                 actual: runs.len(),
@@ -516,12 +518,21 @@ impl TextRunBuffer {
             });
         }
 
-        let mut source = Vec::with_capacity(source_length);
+        let mut source = String::with_capacity(source_length);
+        let mut source_units = Vec::with_capacity(source_length);
         let mut style_ranges = Vec::with_capacity(runs.len());
         let mut source_offset = 0usize;
         for (run_index, run) in runs.iter().enumerate() {
             let run_end = source_offset.saturating_add(run.bytes().len());
-            source.extend_from_slice(run.bytes());
+            let normalized_offset = source.len();
+            let decoded = crate::unicode::decode_utf8(run.bytes());
+            source.push_str(&decoded.text);
+            source_units.extend(decoded.units.into_iter().map(|unit| SourceUnit {
+                normalized_end: normalized_offset.saturating_add(unit.normalized_end),
+                source_start: source_offset.saturating_add(unit.source_start),
+                source_end: source_offset.saturating_add(unit.source_end),
+                replacement: unit.replacement,
+            }));
             if source_offset < run_end {
                 style_ranges.push(TextStyleRange {
                     start: source_offset,
@@ -533,49 +544,8 @@ impl TextRunBuffer {
             source_offset = run_end;
         }
 
-        let segmented = crate::segment_utf8(&source, profile);
-        let mut atoms = Vec::with_capacity(segmented.clusters().len());
-        let mut style_index = 0usize;
-        for cluster in segmented.clusters() {
-            while style_ranges
-                .get(style_index)
-                .is_some_and(|range| cluster.source_start >= range.end)
-            {
-                style_index = style_index.saturating_add(1);
-            }
-            let Some(style_range) = style_ranges.get(style_index) else {
-                debug_assert!(false, "every segmented cluster must belong to a style run");
-                continue;
-            };
-            if cluster.source_start < style_range.start || cluster.source_start >= style_range.end {
-                debug_assert!(false, "segmented cluster must start inside a style run");
-                continue;
-            }
-            atoms.push(TextAtom {
-                text: if cluster.kind == UnicodeClusterKind::HardBreak {
-                    String::new()
-                } else {
-                    cluster.text.clone()
-                },
-                source_start: cluster.source_start,
-                source_end: cluster.source_end,
-                width: if cluster.kind == UnicodeClusterKind::HardBreak {
-                    0
-                } else {
-                    cluster.width.max(1)
-                },
-                kind: cluster.kind,
-                style: style_range.style,
-                glyph: GlyphId::new(
-                    profile,
-                    style_range.style,
-                    style_range.run_index,
-                    cluster.source_start,
-                    cluster.source_end,
-                    &cluster.text,
-                ),
-            });
-        }
+        let segmented = crate::segment_utf8(source.as_bytes(), profile);
+        let atoms = materialize_atoms(&segmented, &source_units, &style_ranges, profile);
         Ok(Self { profile, runs: runs.to_vec(), atoms, source_length })
     }
 
@@ -798,6 +768,88 @@ struct TextStyleRange {
     run_index: usize,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct SourceUnit {
+    normalized_end: usize,
+    source_start: usize,
+    source_end: usize,
+    replacement: bool,
+}
+
+fn materialize_atoms(
+    segmented: &crate::UnicodeText,
+    source_units: &[SourceUnit],
+    style_ranges: &[TextStyleRange],
+    profile: UnicodeProfile,
+) -> Vec<TextAtom> {
+    let mut atoms = Vec::with_capacity(segmented.clusters().len());
+    let mut style_index = 0usize;
+    let mut source_unit_index = 0usize;
+    for cluster in segmented.clusters() {
+        while source_units
+            .get(source_unit_index)
+            .is_some_and(|unit| unit.normalized_end <= cluster.source_start)
+        {
+            source_unit_index = source_unit_index.saturating_add(1);
+        }
+        let cluster_unit_start = source_unit_index;
+        while source_units
+            .get(source_unit_index)
+            .is_some_and(|unit| unit.normalized_end <= cluster.source_end)
+        {
+            source_unit_index = source_unit_index.saturating_add(1);
+        }
+        let Some(first_unit) = source_units.get(cluster_unit_start) else {
+            debug_assert!(false, "every segmented cluster must map to source units");
+            continue;
+        };
+        let Some(last_unit) = source_units.get(source_unit_index.saturating_sub(1)) else {
+            debug_assert!(false, "every segmented cluster must map to source units");
+            continue;
+        };
+        let source_start = first_unit.source_start;
+        let source_end = last_unit.source_end;
+        let replacement =
+            source_units[cluster_unit_start..source_unit_index].iter().any(|unit| unit.replacement);
+        while style_ranges.get(style_index).is_some_and(|range| source_start >= range.end) {
+            style_index = style_index.saturating_add(1);
+        }
+        let Some(style_range) = style_ranges.get(style_index) else {
+            debug_assert!(false, "every segmented cluster must belong to a style run");
+            continue;
+        };
+        if source_start < style_range.start || source_start >= style_range.end {
+            debug_assert!(false, "segmented cluster must start inside a style run");
+            continue;
+        }
+        atoms.push(TextAtom {
+            text: if cluster.kind == UnicodeClusterKind::HardBreak {
+                String::new()
+            } else {
+                cluster.text.clone()
+            },
+            source_start,
+            source_end,
+            width: if cluster.kind == UnicodeClusterKind::HardBreak {
+                0
+            } else {
+                cluster.width.max(1)
+            },
+            kind: if replacement { UnicodeClusterKind::Replacement } else { cluster.kind },
+            style: style_range.style,
+            glyph: GlyphId::new(
+                profile,
+                style_range.style,
+                style_range.run_index,
+                source_start,
+                source_end,
+                &cluster.text,
+            ),
+        });
+    }
+    atoms
+}
+
 impl GlyphId {
     fn new(
         profile: UnicodeProfile,
@@ -889,6 +941,8 @@ fn empty_cell() -> TextCell {
 /// Errors returned by bounded text-run and cell-span operations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TextRunError {
+    /// The supplied profile is not one of the canonical engine profiles.
+    InvalidProfile,
     /// Aggregate source bytes exceeded the run-buffer bound.
     InputTooLarge { actual: usize, maximum: usize },
     /// Too many runs were supplied.
@@ -910,6 +964,9 @@ pub enum TextRunError {
 impl fmt::Display for TextRunError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::InvalidProfile => {
+                formatter.write_str("text runs require a canonical Unicode profile")
+            }
             Self::InputTooLarge { actual, maximum } => {
                 write!(formatter, "text runs exceed {maximum} bytes (got {actual})")
             }

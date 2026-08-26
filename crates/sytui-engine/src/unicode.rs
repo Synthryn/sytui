@@ -98,6 +98,10 @@ fn is_supported_profile(profile: UnicodeProfile) -> bool {
         && (profile == DEFAULT_UNICODE_PROFILE || profile == CJK_WIDE_UNICODE_PROFILE)
 }
 
+pub(crate) fn validate_unicode_profile(profile: UnicodeProfile) -> Result<(), UnicodeInputError> {
+    if is_supported_profile(profile) { Ok(()) } else { Err(UnicodeInputError::invalid_profile()) }
+}
+
 /// Return a known profile by its stable identity.
 pub fn unicode_profile(id: &str) -> Option<UnicodeProfile> {
     if id == DEFAULT_UNICODE_PROFILE.id {
@@ -266,9 +270,7 @@ pub fn try_segment_utf8(
     input: &[u8],
     profile: UnicodeProfile,
 ) -> Result<UnicodeText, UnicodeInputError> {
-    if !is_supported_profile(profile) {
-        return Err(UnicodeInputError::invalid_profile());
-    }
+    validate_unicode_profile(profile)?;
     if input.len() > MAX_UNICODE_INPUT_BYTES {
         return Err(UnicodeInputError {
             actual: input.len(),
@@ -320,22 +322,22 @@ pub fn segment_utf8_at(
 }
 
 #[derive(Clone, Copy, Debug)]
-struct DecodedUnit {
-    normalized_start: usize,
-    normalized_end: usize,
-    source_start: usize,
-    source_end: usize,
-    replacement: bool,
+pub(crate) struct DecodedUnit {
+    pub(crate) normalized_start: usize,
+    pub(crate) normalized_end: usize,
+    pub(crate) source_start: usize,
+    pub(crate) source_end: usize,
+    pub(crate) replacement: bool,
 }
 
 #[derive(Debug)]
-struct DecodedText {
-    text: String,
-    units: Vec<DecodedUnit>,
+pub(crate) struct DecodedText {
+    pub(crate) text: String,
+    pub(crate) units: Vec<DecodedUnit>,
     malformed_count: usize,
 }
 
-fn decode_utf8(input: &[u8]) -> DecodedText {
+pub(crate) fn decode_utf8(input: &[u8]) -> DecodedText {
     let mut text = String::new();
     let mut units = Vec::new();
     let mut malformed_count = 0;
