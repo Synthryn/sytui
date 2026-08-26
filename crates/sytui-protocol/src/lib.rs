@@ -10,6 +10,7 @@ extern crate alloc;
 
 mod bounds;
 mod error;
+mod event;
 mod mutation;
 mod revision;
 mod value;
@@ -22,6 +23,13 @@ pub use error::{
     CodecError, LimitError, LimitKind, ProtocolError, ProtocolResult, RevisionError, ValueError,
     ValueKind,
 };
+pub use event::{
+    CommandOutcome, DiagnosticSeverity, EVENT_HEADER_BYTES, EVENT_MAGIC, EVENT_TAG_COMMAND,
+    EVENT_TAG_DIAGNOSTIC, EVENT_TAG_FOCUS, EVENT_TAG_KEY, EVENT_TAG_LIFECYCLE, EVENT_TAG_POINTER,
+    EVENT_TAG_RESIZE, EventBatch, EventKind, KeyPhase, LifecycleOutcome, MAX_POINTER_COORDINATE,
+    MAX_POINTER_DELTA, MAX_VIEWPORT_DIMENSION, Modifiers, PointerButton, PointerPhase,
+    SemanticEvent,
+};
 pub use mutation::{
     MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND, MUTATION_TAG_CALLBACK_TOKEN,
     MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT, MUTATION_TAG_CREATE_TEXT,
@@ -31,7 +39,8 @@ pub use revision::{
     CURRENT_PROTOCOL_REVISION, CURRENT_SPEC_REVISION, ProtocolRevision, Revision, SpecRevision,
 };
 pub use value::{
-    CallbackToken, EventSequence, HostHandle, NodeGeneration, NodeId, SessionId, TransactionId,
+    CallbackToken, EventSequence, HostHandle, NodeGeneration, NodeId, PointerId, SessionId,
+    TransactionId,
 };
 
 #[cfg(test)]

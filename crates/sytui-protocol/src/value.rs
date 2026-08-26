@@ -35,6 +35,7 @@ non_zero_id!(NodeGeneration, NodeGeneration, "A host-node generation for stale-h
 non_zero_id!(TransactionId, TransactionId, "An opaque mutation transaction identifier.");
 non_zero_id!(CallbackToken, CallbackToken, "An opaque TypeScript callback token.");
 non_zero_id!(EventSequence, EventSequence, "A monotonically increasing event sequence.");
+non_zero_id!(PointerId, PointerId, "An opaque host pointer/contact identifier.");
 
 /// An opaque host handle tied to one session and node generation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
