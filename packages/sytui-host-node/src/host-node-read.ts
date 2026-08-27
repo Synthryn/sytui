@@ -57,6 +57,13 @@ interface HandleReadContext {
   readonly nativeInputIngressEpoch: number;
 }
 
+type NativeInputPreparation =
+  | Readonly<{ readonly kind: "deferred" }>
+  | Readonly<{ readonly kind: "native"; readonly input: Uint8Array }>
+  | Readonly<{ readonly kind: "typescript"; readonly input: Uint8Array }>;
+
+const MAX_NATIVE_STRING_CANDIDATE_BYTES = 4_096;
+
 export interface NodeHostReaderOptions {
   readonly handle: NodeTerminalHandle;
   readonly session: TerminalSession;
@@ -85,6 +92,7 @@ export class NodeHostReader {
   #nativeInputIngress: NodeTerminalNativeInputIngress | null = null;
   #nativeInputIngressEpoch = 0;
   #nativeInputIngressStopping = false;
+  #nativeStringCandidate: Uint8Array | null = null;
   readonly #nativeInputAdmissions = new Set<Promise<void>>();
   readonly #trackedLateReads = new Set<Promise<ObservedOperation<NodeTerminalHandleReadResult>>>();
   #closing = false;
@@ -156,6 +164,7 @@ export class NodeHostReader {
   clearPendingInput(): void {
     this.#pendingInput = [];
     this.#parserDrainPending = false;
+    this.#nativeStringCandidate = null;
   }
 
   async read(): Promise<NodeHostReadReceipt> {
@@ -367,9 +376,19 @@ export class NodeHostReader {
         if (!this.canContinueNativeInput(nativeInputIngress, ingressEpoch)) {
           return this.inactiveInputReceipt();
         }
+        const prepared = this.prepareNativeInput(result.input);
+        if (prepared.kind === "deferred") return eventsReceipt([]);
+        if (prepared.kind === "typescript") {
+          return this.handleTypeScriptInput(
+            prepared.input,
+            timestamp,
+            ingressAtStart,
+            ingressEpochAtStart,
+          );
+        }
         try {
           const nativeResult = await this.trackNativeInputAdmission(() =>
-            nativeInputIngress.feedInput(nativeInputBytes(result.input)),
+            nativeInputIngress.feedInput(prepared.input),
           );
           if (!this.canContinueNativeInput(nativeInputIngress, ingressEpoch)) {
             return this.inactiveInputReceipt();
@@ -385,14 +404,12 @@ export class NodeHostReader {
           if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart)) {
             return this.inactiveInputReceipt();
           }
-          this.enqueueInput(result.input);
-          const events = this.drainPendingInput(timestamp);
-          if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart)) {
-            return this.inactiveInputReceipt();
-          }
-          if (events !== null) return events;
-          if (this.#session.pendingInputDeadlineAtMs !== null) return this.readFromHandle();
-          throw cause;
+          return this.handleTypeScriptInput(
+            prepared.input,
+            timestamp,
+            ingressAtStart,
+            ingressEpochAtStart,
+          );
         }
       }
       if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart)) {
@@ -426,6 +443,55 @@ export class NodeHostReader {
     });
     this.#eofReceipt = receipt;
     return receipt;
+  }
+
+  private async handleTypeScriptInput(
+    input: Uint8Array,
+    timestamp: number,
+    ingressAtStart: NodeTerminalNativeInputIngress | null,
+    ingressEpochAtStart: number,
+  ): Promise<NodeHostReadReceipt> {
+    if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart)) {
+      return this.inactiveInputReceipt();
+    }
+    this.enqueueInput(input);
+    const events = this.drainPendingInput(timestamp);
+    if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart)) {
+      return this.inactiveInputReceipt();
+    }
+    if (events !== null) return events;
+    if (this.#session.pendingInputDeadlineAtMs !== null) return this.readFromHandle();
+    return eventsReceipt([]);
+  }
+
+  private prepareNativeInput(input: Uint8Array | string): NativeInputPreparation {
+    const incoming = nativeInputBytes(input);
+    const candidate = this.#nativeStringCandidate;
+    const combined = candidate === null ? incoming : concatInputBytes(candidate, incoming);
+    const stringStart = nativeStringStart(combined);
+    if (stringStart >= 0) {
+      if (nativeStringTerminator(combined, stringStart) < 0) {
+        if (combined.byteLength > MAX_NATIVE_STRING_CANDIDATE_BYTES) {
+          this.#nativeStringCandidate = null;
+          return Object.freeze({ kind: "typescript" as const, input: combined });
+        }
+        this.#nativeStringCandidate = combined;
+        return Object.freeze({ kind: "deferred" as const });
+      }
+      this.#nativeStringCandidate = null;
+      return Object.freeze({ kind: "typescript" as const, input: combined });
+    }
+    if (candidate !== null) {
+      this.#nativeStringCandidate = null;
+      return Object.freeze({ kind: "native" as const, input: combined });
+    }
+    if (incoming.at(-1) === 0x1b) {
+      this.#nativeStringCandidate = incoming;
+      const prefix = incoming.subarray(0, incoming.byteLength - 1);
+      if (prefix.byteLength === 0) return Object.freeze({ kind: "deferred" as const });
+      return Object.freeze({ kind: "native" as const, input: new Uint8Array(prefix) });
+    }
+    return Object.freeze({ kind: "native" as const, input: incoming });
   }
 
   private enqueueInput(input: Uint8Array | string): void {
@@ -692,6 +758,37 @@ function nativeEventsReceipt(result: NodeTerminalNativeInputResult): NodeHostRea
 
 function nativeInputBytes(input: Uint8Array | string): Uint8Array {
   return typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
+}
+
+function concatInputBytes(first: Uint8Array, second: Uint8Array): Uint8Array {
+  const combined = new Uint8Array(first.byteLength + second.byteLength);
+  combined.set(first);
+  combined.set(second, first.byteLength);
+  return combined;
+}
+
+function nativeStringStart(bytes: Uint8Array): number {
+  for (let index = 0; index < bytes.byteLength; index += 1) {
+    const byte = bytes[index];
+    if (byte === 0x9d || byte === 0x90 || byte === 0x9f) return index;
+    if (byte === 0x1b && isStringIntroducer(bytes[index + 1])) return index;
+  }
+  return -1;
+}
+
+function isStringIntroducer(byte: number | undefined): boolean {
+  return byte === 0x5d || byte === 0x50 || byte === 0x5f;
+}
+
+function nativeStringTerminator(bytes: Uint8Array, start: number): number {
+  const c1Start = bytes[start];
+  const payloadStart = c1Start === 0x1b ? start + 2 : start + 1;
+  for (let index = payloadStart; index < bytes.byteLength; index += 1) {
+    const byte = bytes[index];
+    if (byte === 0x07 || byte === 0x9c) return index;
+    if (byte === 0x1b && bytes[index + 1] === 0x5c) return index + 1;
+  }
+  return -1;
 }
 
 function isNativeInputFallback(cause: unknown): boolean {

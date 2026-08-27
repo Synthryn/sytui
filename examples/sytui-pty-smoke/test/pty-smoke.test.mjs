@@ -129,10 +129,10 @@ function scenarioSkipReason(scenario) {
 
 function assertPtyResult(scenario, result) {
   const output = `${result.stdout}\n${result.stderr}`;
+  const visible = terminalVisible(output);
   assert.equal(result.error, undefined, errorMessage(result));
   assert.equal(result.status, 0, output);
 
-  const visible = stripTerminalBytes(output);
   assert.match(visible, /sytui pty smoke/u);
   assert.match(visible, /viewport 80x24/u);
   assert.match(visible, /resize 40x8/u);
@@ -178,8 +178,103 @@ function assertPtyResult(scenario, result) {
   }
 }
 
+function renderTerminalOutput(value) {
+  const columns = 80;
+  const rows = 24;
+  const screen = Array.from({ length: rows }, () => Array(columns).fill(" "));
+  let row = 0;
+  let column = 0;
+  let state = "ground";
+  let sequence = "";
+  for (const character of value) {
+    const code = character.codePointAt(0);
+    if (code === undefined) continue;
+    if (state === "ground") {
+      if (code === 0x1b) {
+        state = "escape";
+      } else if (code === 0x0d) {
+        column = 0;
+      } else if (code === 0x0a) {
+        row = Math.min(rows - 1, row + 1);
+      } else if (code === 0x08) {
+        column = Math.max(0, column - 1);
+      } else if (code >= 0x20 && code !== 0x7f) {
+        if (column < columns && row < rows) screen[row][column] = character;
+        column = Math.min(columns - 1, column + 1);
+      }
+      continue;
+    }
+    if (state === "escape") {
+      if (character === "[") {
+        state = "csi";
+        sequence = "";
+      } else if (character === "]") {
+        state = "osc";
+      } else {
+        state = "ground";
+      }
+      continue;
+    }
+    if (state === "osc") {
+      if (code === 0x07) state = "ground";
+      else if (code === 0x1b) state = "osc-escape";
+      continue;
+    }
+    if (state === "osc-escape") {
+      state = character === "\\" ? "ground" : "osc";
+      continue;
+    }
+    if (code >= 0x40 && code <= 0x7e) {
+      applyCsi(
+        screen,
+        sequence,
+        character,
+        (nextRow, nextColumn) => {
+          row = nextRow;
+          column = nextColumn;
+        },
+        row,
+        column,
+      );
+      state = "ground";
+      sequence = "";
+    } else {
+      sequence += character;
+    }
+  }
+  return screen.map((line) => line.join("").trimEnd()).join("\n");
+}
+
+function applyCsi(screen, sequence, final, setCursor, row, column) {
+  const privateMarker = sequence.startsWith("?") ? "?" : "";
+  const parameters = sequence.slice(privateMarker.length).split(";");
+  const value = (index, fallback) => {
+    const parsed = Number.parseInt(parameters[index] ?? "", 10);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+  };
+  if (final === "H" || final === "f") {
+    setCursor(value(0, 1) - 1, value(1, 1) - 1);
+  } else if (final === "G" || final === "`") {
+    setCursor(row, value(0, 1) - 1);
+  } else if (final === "d") {
+    setCursor(value(0, 1) - 1, column);
+  } else if (final === "C" || final === "a") {
+    setCursor(row, Math.min(screen[0].length - 1, column + value(0, 1)));
+  } else if (final === "D") {
+    setCursor(row, Math.max(0, column - value(0, 1)));
+  } else if (final === "J" && (sequence === "2" || sequence === "3" || sequence === "?2")) {
+    for (const line of screen) line.fill(" ");
+  } else if (final === "K") {
+    for (let index = column; index < screen[0].length; index += 1) screen[row][index] = " ";
+  }
+}
+
 function errorMessage(result) {
   return result.error?.message ?? "PTY process failed";
+}
+
+function terminalVisible(value) {
+  return `${stripTerminalBytes(value)}\n${renderTerminalOutput(value)}`;
 }
 
 function readAmbientRoute() {
@@ -260,7 +355,7 @@ function runWithNodePty(module, scenario) {
     }, TIMEOUT_MS);
     terminal.onData((chunk) => {
       output += chunk;
-      const visible = stripTerminalBytes(output);
+      const visible = terminalVisible(output);
       if (phase === "initial" && visible.includes("viewport 80x24")) {
         phase = "resize";
         terminal.resize(40, 8);

@@ -1588,6 +1588,44 @@ describe("SyTUI native-free Node host", () => {
     await harness.host.close();
   });
 
+  it("routes split terminal string replies through the TypeScript parser", async () => {
+    const harness = createHarness({
+      reads: [
+        { outcome: "input", input: ESC },
+        { outcome: "input", input: "]1;ok" },
+        { outcome: "input", input: "\u0007" },
+      ],
+    });
+    await harness.host.open();
+    const nativeInputs: number[][] = [];
+    const release = harness.host.attachNativeInputIngress({
+      feedInput: (bytes): void => {
+        nativeInputs.push([...bytes]);
+      },
+      resize: () => undefined,
+    });
+
+    await expect(harness.host.read()).resolves.toMatchObject({
+      outcome: "events",
+      events: [],
+      error: null,
+    });
+    await expect(harness.host.read()).resolves.toMatchObject({
+      outcome: "events",
+      events: [],
+      error: null,
+    });
+    await expect(harness.host.read()).resolves.toMatchObject({
+      outcome: "events",
+      events: [{ type: "reply", kind: "osc", command: "1", payload: "ok" }],
+      error: null,
+    });
+    expect(nativeInputs).toEqual([]);
+
+    release();
+    await harness.host.close();
+  });
+
   it("does not fall back to the TypeScript parser when native input closes mid-read", async () => {
     const delayedRead = deferred<NodeTerminalHandleReadResult>();
     const nativeFeed = deferred<void>();
