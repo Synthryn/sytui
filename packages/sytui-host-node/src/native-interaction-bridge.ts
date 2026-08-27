@@ -272,12 +272,8 @@ export class NativeInteractionRouteBridge {
   #lastCommitTransaction = 0n;
   readonly #closeController = new AbortController();
   readonly #suppressedResizeSequences = new Set<string>();
-  readonly #inFlightDispatches = new Set<
-    Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]>
-  >();
-  readonly #inFlightDispatchOperations = new Set<
-    Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]>
-  >();
+  readonly #inFlightDispatches = new Set<Promise<unknown>>();
+  readonly #inFlightDispatchOperations = new Set<Promise<unknown>>();
   #closeOperation: Promise<void> | null = null;
   #settledOperation: Promise<void> | null = null;
 
@@ -494,11 +490,37 @@ export class NativeInteractionRouteBridge {
     records: readonly NativeInputRecord[],
     admissions: readonly NativeInputAdmission[] = [],
   ): Promise<readonly InteractionResult<InputInteractionReceipt>[]> {
-    return dispatchNativeInputRecordsBatchAsync(
+    const underlying = dispatchNativeInputRecordsBatchAsync(
       this.nativeInputRecordRouteContext(),
       records,
       admissions,
     );
+    let trackedUnderlying: Promise<readonly InteractionResult<InputInteractionReceipt>[]>;
+    trackedUnderlying = underlying.then(
+      (result) => {
+        this.#inFlightDispatchOperations.delete(trackedUnderlying);
+        return result;
+      },
+      (cause: unknown) => {
+        this.#inFlightDispatchOperations.delete(trackedUnderlying);
+        throw cause;
+      },
+    );
+    this.#inFlightDispatchOperations.add(trackedUnderlying);
+    const operation = this.#awaitTeardownPolicy(trackedUnderlying);
+    let tracked: Promise<readonly InteractionResult<InputInteractionReceipt>[]>;
+    tracked = operation.then(
+      (result) => {
+        this.#inFlightDispatches.delete(tracked);
+        return result;
+      },
+      (cause: unknown) => {
+        this.#inFlightDispatches.delete(tracked);
+        throw cause;
+      },
+    );
+    this.#inFlightDispatches.add(tracked);
+    return tracked;
   }
 
   /** Validate and consume a parser record without invoking a host callback. */
@@ -605,9 +627,9 @@ export class NativeInteractionRouteBridge {
     return tracked;
   }
 
-  async #awaitTeardownPolicy(
-    operation: Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]>,
-  ): Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]> {
+  async #awaitTeardownPolicy<Value>(
+    operation: Promise<readonly InteractionResult<Value>[]>,
+  ): Promise<readonly InteractionResult<Value>[]> {
     return new Promise((resolve, reject) => {
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
