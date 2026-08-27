@@ -628,16 +628,46 @@ impl TextRunBuffer {
         columns: usize,
         options: TextLayoutOptions,
     ) -> Result<TextFrame, TextRunError> {
+        self.layout_inner(columns, options, None)
+    }
+
+    /// Materialize runs while retaining only the rows needed by a bounded
+    /// positioned surface.
+    ///
+    /// The native compositor clips positioned surfaces after materialization.
+    /// Limiting rows here prevents an overflowing source from allocating its
+    /// entire wrapped height when only a small overlay window can be visible.
+    pub(crate) fn layout_with_row_limit(
+        &self,
+        columns: usize,
+        options: TextLayoutOptions,
+        max_rows: usize,
+    ) -> Result<TextFrame, TextRunError> {
+        if max_rows == 0 || max_rows > MAX_TEXT_ROWS {
+            return Err(TextRunError::InvalidDimensions { columns, rows: max_rows });
+        }
+        self.layout_inner(columns, options, Some(max_rows))
+    }
+
+    fn layout_inner(
+        &self,
+        columns: usize,
+        options: TextLayoutOptions,
+        row_limit: Option<usize>,
+    ) -> Result<TextFrame, TextRunError> {
         validate_layout_options(columns, options, self.source_length)?;
         let mut state = LayoutState::default();
         for atom in &self.atoms {
-            state.append(atom, columns, self.profile, options)?;
+            if !state.append(atom, columns, self.profile, options, row_limit)? {
+                break;
+            }
         }
         if state.cursor_location.is_none() {
             state.cursor_location =
                 cursor_after_atoms(options.cursor, &self.atoms, state.row, state.column);
         }
         let rows = state.row.saturating_add(1);
+        let rows = row_limit.map_or(rows, |limit| rows.min(limit));
         validate_dimensions(columns, rows)?;
         let mut grid = CellGrid::new(columns, rows)?;
         for span in &state.spans {
@@ -663,7 +693,26 @@ impl LayoutState {
         columns: usize,
         profile: UnicodeProfile,
         options: TextLayoutOptions,
-    ) -> Result<(), TextRunError> {
+        row_limit: Option<usize>,
+    ) -> Result<bool, TextRunError> {
+        if let Some(max_rows) = row_limit {
+            if self.row >= max_rows {
+                return Ok(false);
+            }
+            if atom.kind == UnicodeClusterKind::HardBreak {
+                if self.row.saturating_add(1) >= max_rows {
+                    return Ok(false);
+                }
+            } else {
+                let width = atom_width(atom, self.column, profile);
+                if width <= columns
+                    && self.column.saturating_add(width) > columns
+                    && self.row.saturating_add(1) >= max_rows
+                {
+                    return Ok(false);
+                }
+            }
+        }
         if self.cursor_location.is_none() {
             self.cursor_location = cursor_before_atom(options.cursor, atom, self.row, self.column);
         }
@@ -682,7 +731,7 @@ impl LayoutState {
             }
             self.row = self.row.saturating_add(1);
             self.column = 0;
-            return Ok(());
+            return Ok(true);
         }
         let width = atom_width(atom, self.column, profile);
         let (text, width) = self.place_atom(atom, width, columns, profile);
@@ -726,7 +775,7 @@ impl LayoutState {
         }
         self.column = self.column.saturating_add(width);
         self.cell_count = self.cell_count.saturating_add(width);
-        Ok(())
+        Ok(true)
     }
 
     fn place_atom(
@@ -1047,8 +1096,8 @@ impl std::error::Error for TextRunError {}
 #[cfg(test)]
 mod tests {
     use super::{
-        CellGrid, CellRole, CursorShape, TextCursor, TextLayoutOptions, TextRun, TextRunBuffer,
-        TextSelection, TextStyle,
+        CellGrid, CellRole, CellSpan, CursorShape, TextCursor, TextLayoutOptions, TextRun,
+        TextRunBuffer, TextSelection, TextStyle,
     };
     use crate::default_unicode_profile;
 
@@ -1100,6 +1149,18 @@ mod tests {
         assert_eq!(frame.spans()[1].text(), "b");
         assert_eq!(frame.spans()[1].source_range(), (5, 6));
         assert_eq!(frame.spans()[1].style(), TextStyle::new(5));
+    }
+
+    #[test]
+    fn row_limited_layout_stops_before_an_unpaintable_row() {
+        let buffer =
+            TextRunBuffer::new(&[run("a\nb\nc", 1)], default_unicode_profile()).expect("buffer");
+        let frame = buffer
+            .layout_with_row_limit(4, TextLayoutOptions::default(), 2)
+            .expect("bounded layout");
+
+        assert_eq!(frame.rows(), 2);
+        assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["a", "b"]);
     }
 
     #[test]

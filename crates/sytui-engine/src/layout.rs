@@ -1831,6 +1831,11 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         }
         let mut overlay_ids = BTreeSet::new();
         for overlay in overlays {
+            if overlay.owner_id == u64::MAX {
+                return Err(LayoutError::invalid(
+                    "overlay owner cannot be the synthetic layout root",
+                ));
+            }
             if overlay.id == 0 || self.seen.contains(&overlay.id) {
                 return Err(LayoutError::invalid_owned(format!(
                     "overlay ID {} must be non-zero and distinct from nodes",

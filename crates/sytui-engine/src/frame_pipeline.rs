@@ -1,13 +1,13 @@
 //! One-shot retained frame assembly from tree state through ANSI bytes.
 
-use std::fmt;
+use std::{collections::BTreeMap, fmt};
 
 use sytui_protocol::{NodeId, PropertyValue};
 
 use crate::{
     AnsiEncodeError, AnsiEncodeOptions, AnsiFrame, CompositeFrame, CompositorError, EngineError,
     EngineState, FrameDiff, FrameDiffError, LayoutRect, LayoutResult, NodeKind, PaintSurface,
-    ScreenBuffer, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextStyle,
+    ScreenBuffer, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextStyle,
     UnicodeProfile, VisualLayer, compose, diff_frames,
 };
 
@@ -208,47 +208,229 @@ fn build_layout_composite(
         )));
     }
 
+    let overlay_plans = plan_overlay_paint(state, layout, options.profile)?;
+    let mut overlay_frames: BTreeMap<OverlayPaintKey, TextFrame> = BTreeMap::new();
     let mut surfaces = Vec::new();
     for placement in &layout.placements {
         if !placement.visible {
             continue;
         }
-        let Some(content_clip) = placement
-            .clipped_rect
-            .and_then(|clipped| intersect_rect(clipped, placement.content_rect))
-        else {
+        let Some(content_clip) = content_clip_for_placement(placement) else {
             continue;
         };
-        if content_clip.width == 0 || content_clip.height == 0 || placement.content_rect.width == 0
+        if content_clip.width == 0
+            || content_clip.height == 0
+            || placement.content_rect.width == 0
+            || placement.content_rect.height == 0
         {
             continue;
         }
         let layer = if placement.is_overlay { VisualLayer::Popover } else { VisualLayer::Content };
-        let source_id = placement.paint_source_id().ok_or_else(|| {
-            FramePipelineError::Engine(EngineError::internal(
-                "layout overlay is missing its retained paint source",
-            ))
-        })?;
-        let node_id = NodeId::new(source_id).map_err(|_| {
-            FramePipelineError::Engine(EngineError::internal(
-                "layout placement contains an invalid retained paint source identity",
-            ))
-        })?;
-        let Some(node) = state.nodes.get(&node_id) else {
-            if placement.owner_id.is_none() {
+        let Some(node) = retained_paint_source(state, placement)? else {
+            continue;
+        };
+        if placement.is_overlay {
+            let Some(text) = text_for_node(node) else {
+                continue;
+            };
+            if text.is_empty() {
                 continue;
             }
-            return Err(FramePipelineError::Engine(EngineError::internal(
-                "layout placement retained paint source disappeared during frame build",
-            )));
-        };
-        if let Some(surface) =
+            let key = overlay_paint_key(node, placement, options.profile)?;
+            let plan = overlay_plans.get(&key).ok_or_else(|| {
+                FramePipelineError::Engine(EngineError::internal(
+                    "overlay paint plan disappeared during frame build",
+                ))
+            })?;
+            let frame = if let Some(frame) = overlay_frames.get(&key) {
+                frame.clone()
+            } else {
+                let run = TextRun::new(text, crate::render::compact_style_for_node(node))?;
+                let buffer = TextRunBuffer::new(&[run], options.profile)?;
+                let frame = buffer.layout_with_row_limit(
+                    plan.width,
+                    TextLayoutOptions::default(),
+                    plan.max_rows,
+                )?;
+                overlay_frames.insert(key, frame.clone());
+                frame
+            };
+            surfaces.push(surface_for_frame(frame, placement, content_clip, layer));
+        } else if let Some(surface) =
             materialize_surface_for_node(node, placement, content_clip, layer, options.profile)?
         {
             surfaces.push(surface);
         }
     }
     Ok(compose(columns, rows, &surfaces)?)
+}
+
+const MAX_OVERLAY_PAINT_CELLS: usize = crate::MAX_TEXT_CELLS;
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct OverlayPaintKey {
+    source_id: u64,
+    generation: u64,
+    width: usize,
+    profile_id: &'static str,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct OverlayPaintPlan {
+    width: usize,
+    max_rows: usize,
+    uses: usize,
+}
+
+fn plan_overlay_paint(
+    state: &EngineState,
+    layout: &LayoutResult,
+    profile: UnicodeProfile,
+) -> Result<BTreeMap<OverlayPaintKey, OverlayPaintPlan>, FramePipelineError> {
+    let mut plans = BTreeMap::new();
+    for placement in &layout.placements {
+        if !placement.is_overlay || !placement.visible {
+            continue;
+        }
+        let Some(content_clip) = content_clip_for_placement(placement) else {
+            continue;
+        };
+        if content_clip.width == 0
+            || content_clip.height == 0
+            || placement.content_rect.width == 0
+            || placement.content_rect.height == 0
+        {
+            continue;
+        }
+        let Some(node) = retained_paint_source(state, placement)? else {
+            continue;
+        };
+        let Some(text) = text_for_node(node) else {
+            continue;
+        };
+        if text.is_empty() {
+            continue;
+        }
+        let width = usize::try_from(placement.content_rect.width).map_err(|_| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint width cannot be represented by the frame pipeline",
+            ))
+        })?;
+        let max_rows = materialization_rows(placement, content_clip)?;
+        let key = OverlayPaintKey {
+            source_id: node.handle.node().get(),
+            generation: node.handle.generation().get(),
+            width,
+            profile_id: profile.id,
+        };
+        let entry = plans.entry(key).or_insert(OverlayPaintPlan { width, max_rows, uses: 0 });
+        entry.max_rows = entry.max_rows.max(max_rows);
+        entry.uses = entry.uses.checked_add(1).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint use count overflowed",
+            ))
+        })?;
+    }
+
+    let mut resident_cells = 0_usize;
+    for plan in plans.values() {
+        let cells_per_surface = plan.width.checked_mul(plan.max_rows).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint surface cell count overflowed",
+            ))
+        })?;
+        let cells = cells_per_surface.checked_mul(plan.uses).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint cell budget overflowed",
+            ))
+        })?;
+        resident_cells = resident_cells.checked_add(cells).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint cell budget overflowed",
+            ))
+        })?;
+        if resident_cells > MAX_OVERLAY_PAINT_CELLS {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(format!(
+                "overlay paint cells {resident_cells} exceed maximum {MAX_OVERLAY_PAINT_CELLS}"
+            ))));
+        }
+    }
+    Ok(plans)
+}
+
+fn retained_paint_source<'state>(
+    state: &'state EngineState,
+    placement: &crate::layout::LayoutPlacement,
+) -> Result<Option<&'state crate::node::RetainedNode>, FramePipelineError> {
+    let source_id = placement.paint_source_id().ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::internal(
+            "layout overlay is missing its retained paint source",
+        ))
+    })?;
+    let node_id = NodeId::new(source_id).map_err(|_| {
+        FramePipelineError::Engine(EngineError::internal(
+            "layout placement contains an invalid retained paint source identity",
+        ))
+    })?;
+    let Some(node) = state.nodes.get(&node_id) else {
+        if placement.owner_id.is_none() {
+            return Ok(None);
+        }
+        return Err(FramePipelineError::Engine(EngineError::internal(
+            "layout placement retained paint source disappeared during frame build",
+        )));
+    };
+    Ok(Some(node))
+}
+
+fn overlay_paint_key(
+    node: &crate::node::RetainedNode,
+    placement: &crate::layout::LayoutPlacement,
+    profile: UnicodeProfile,
+) -> Result<OverlayPaintKey, FramePipelineError> {
+    let width = usize::try_from(placement.content_rect.width).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "overlay paint width cannot be represented by the frame pipeline",
+        ))
+    })?;
+    Ok(OverlayPaintKey {
+        source_id: node.handle.node().get(),
+        generation: node.handle.generation().get(),
+        width,
+        profile_id: profile.id,
+    })
+}
+
+fn content_clip_for_placement(placement: &crate::layout::LayoutPlacement) -> Option<LayoutRect> {
+    placement.clipped_rect.and_then(|clipped| intersect_rect(clipped, placement.content_rect))
+}
+
+fn materialization_rows(
+    placement: &crate::layout::LayoutPlacement,
+    content_clip: LayoutRect,
+) -> Result<usize, FramePipelineError> {
+    let clip_end =
+        i64::from(content_clip.y).checked_add(i64::from(content_clip.height)).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint clip bounds overflowed",
+            ))
+        })?;
+    let rows = clip_end.checked_sub(i64::from(placement.content_rect.y)).ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "overlay paint row bounds overflowed",
+        ))
+    })?;
+    let rows = usize::try_from(rows).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "overlay paint row bounds are invalid",
+        ))
+    })?;
+    if rows == 0 || rows > crate::MAX_TEXT_ROWS {
+        return Err(FramePipelineError::Engine(EngineError::invalid_input(
+            "overlay paint row bounds are outside the admitted range",
+        )));
+    }
+    Ok(rows)
 }
 
 fn materialize_surface_for_node(
@@ -272,12 +454,19 @@ fn materialize_surface_for_node(
     let run = TextRun::new(text, crate::render::compact_style_for_node(node))?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
     let frame = buffer.layout(width, TextLayoutOptions::default())?;
-    let surface =
-        PaintSurface::new(frame, layer, u64::try_from(placement.source_order).unwrap_or(u64::MAX))
-            .with_z_index(placement.z_index)
-            .with_origin(placement.content_rect.x, placement.content_rect.y)
-            .with_clip(content_clip.into());
-    Ok(Some(surface))
+    Ok(Some(surface_for_frame(frame, placement, content_clip, layer)))
+}
+
+fn surface_for_frame(
+    frame: TextFrame,
+    placement: &crate::layout::LayoutPlacement,
+    content_clip: LayoutRect,
+    layer: VisualLayer,
+) -> PaintSurface {
+    PaintSurface::new(frame, layer, u64::try_from(placement.source_order).unwrap_or(u64::MAX))
+        .with_z_index(placement.z_index)
+        .with_origin(placement.content_rect.x, placement.content_rect.y)
+        .with_clip(content_clip.into())
 }
 
 fn intersect_rect(left: LayoutRect, right: LayoutRect) -> Option<LayoutRect> {

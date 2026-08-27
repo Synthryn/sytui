@@ -4,7 +4,8 @@
 )]
 
 use sytui_engine::{
-    AnsiEncodeOptions, Engine, FramePipelineOptions, LayoutOverlay, LayoutRect, LayoutViewport,
+    AnsiEncodeOptions, Engine, EngineErrorKind, FramePipelineError, FramePipelineOptions,
+    LayoutErrorKind, LayoutOverlay, LayoutRect, LayoutViewport,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -455,6 +456,133 @@ fn native_pipeline_paints_explicit_overlay_source_with_solved_clip_and_order() {
     assert_eq!(frame.screen().text_at(0, 4), Some("E"));
     assert_eq!(frame.screen().text_at(0, 5), Some("R"));
     assert_eq!(frame.screen().text_at(0, 6), None);
+}
+
+#[test]
+fn layout_with_overlays_rejects_nonretained_owner_before_cache_mutation() {
+    let root = handle(1);
+    let owner = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: owner, parent: root },
+            style(root, "width", PropertyValue::Integer(8)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(owner, "width", PropertyValue::Integer(8)),
+            style(owner, "height", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    engine.layout(LayoutViewport { columns: 8, rows: 1 }).expect("initial layout");
+    let before = engine.layout_work_stats();
+
+    for owner_id in [99, u64::MAX] {
+        let error = engine
+            .layout_with_overlays(
+                LayoutViewport { columns: 8, rows: 1 },
+                vec![LayoutOverlay {
+                    id: 90,
+                    owner_id,
+                    x: 0,
+                    y: 0,
+                    width: 1,
+                    height: 1,
+                    z_index: 0,
+                    clip_to_owner: true,
+                }],
+            )
+            .expect_err("an overlay owner must be a current retained node");
+        assert_eq!(error.kind(), LayoutErrorKind::InvalidInput);
+        assert_eq!(engine.layout_work_stats(), before);
+    }
+
+    let frame = engine.commit_frame(8).expect("cached layout remains usable");
+    assert_eq!(frame.screen().columns(), 8);
+}
+
+#[test]
+fn repeated_overlay_sources_are_cached_and_row_bounded() {
+    let root = handle(1);
+    let owner = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: owner, parent: root },
+            property(owner, "text", PropertyValue::Text(text("long overlay source"))),
+            style(root, "width", PropertyValue::Integer(20)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(owner, "width", PropertyValue::Integer(1)),
+            style(owner, "height", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let overlays = (0..sytui_engine::MAX_LAYOUT_NODES)
+        .map(|index| LayoutOverlay {
+            id: 100 + u64::try_from(index).expect("overlay ID"),
+            owner_id: owner.node().get(),
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+            z_index: i32::try_from(index).expect("overlay z-index"),
+            clip_to_owner: false,
+        })
+        .collect();
+    engine
+        .layout_with_overlays(LayoutViewport { columns: 20, rows: 1 }, overlays)
+        .expect("bounded repeated overlays should solve");
+    let frame = engine.commit_frame(20).expect("bounded repeated overlays should paint");
+    assert_eq!(frame.screen().text_at(0, 0), Some("l"));
+}
+
+#[test]
+fn overlay_surface_cell_budget_is_checked_before_materialization() {
+    let root = handle(1);
+    let owner = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: owner, parent: root },
+            property(owner, "text", PropertyValue::Text(text("paint"))),
+            style(root, "width", PropertyValue::Integer(20)),
+            style(root, "height", PropertyValue::Integer(20)),
+            style(owner, "width", PropertyValue::Integer(20)),
+            style(owner, "height", PropertyValue::Integer(20)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let overlays = (0..sytui_engine::MAX_LAYOUT_NODES)
+        .map(|index| LayoutOverlay {
+            id: 1_000 + u64::try_from(index).expect("overlay ID"),
+            owner_id: owner.node().get(),
+            x: 0,
+            y: 0,
+            width: 20,
+            height: 20,
+            z_index: i32::try_from(index).expect("overlay z-index"),
+            clip_to_owner: false,
+        })
+        .collect();
+    engine
+        .layout_with_overlays(LayoutViewport { columns: 20, rows: 20 }, overlays)
+        .expect("overlay geometry should be admitted before painting");
+
+    let error = engine.commit_frame(20).expect_err("aggregate overlay paint cells must be bounded");
+    assert!(matches!(error, FramePipelineError::Engine(ref engine_error)
+        if engine_error.kind() == EngineErrorKind::InvalidInput
+            && engine_error.message().contains("overlay paint cells")));
 }
 
 #[test]

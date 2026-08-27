@@ -475,6 +475,28 @@ fn malformed_and_over_limit_requests_fail_before_layout() {
 }
 
 #[test]
+fn synthetic_layout_root_cannot_be_an_overlay_owner() {
+    let mut request =
+        LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, LayoutNode::new(u64::MAX));
+    request.overlays.push(LayoutOverlay {
+        id: 9,
+        owner_id: u64::MAX,
+        x: 0,
+        y: 0,
+        width: 1,
+        height: 1,
+        z_index: 0,
+        clip_to_owner: true,
+    });
+
+    let error = LayoutAdapter::new()
+        .solve(&request)
+        .expect_err("the synthetic layout root must not own an overlay");
+    assert_eq!(error.kind(), LayoutErrorKind::InvalidInput);
+    assert!(error.message().contains("synthetic layout root"));
+}
+
+#[test]
 fn public_contract_uses_only_sytui_layout_types() {
     let adapter = LayoutAdapter::new();
     let request = LayoutRequest::new(LayoutViewport { columns: 20, rows: 1 }, LayoutNode::new(1));

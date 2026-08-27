@@ -5,7 +5,7 @@ use sytui_protocol::{
     NodeGeneration, NodeId, PropertyValue, ProtocolError, SessionId,
 };
 
-use crate::layout_mapping::LayoutMapper;
+use crate::layout_mapping::{LayoutMapper, SYNTHETIC_LAYOUT_ROOT_ID};
 use crate::node::RetainedNode;
 use crate::render;
 use crate::{
@@ -249,6 +249,7 @@ impl Engine {
         viewport: LayoutViewport,
         overlays: Vec<LayoutOverlay>,
     ) -> Result<LayoutResult, LayoutError> {
+        self.state.validate_overlay_owners(&overlays)?;
         let dirty_ids = self.state.layout_dirty_ids();
         let (root, mapped_nodes) = LayoutMapper::new(LayoutLimits::default())
             .map_state_with_count(&self.state, &BTreeMap::new())
@@ -588,6 +589,45 @@ impl EngineState {
             })
             .map(|node| node.handle.node().get())
             .collect()
+    }
+
+    fn validate_overlay_owners(&self, overlays: &[LayoutOverlay]) -> Result<(), LayoutError> {
+        for overlay in overlays {
+            if overlay.owner_id == SYNTHETIC_LAYOUT_ROOT_ID {
+                return Err(LayoutError::mapped(
+                    crate::LayoutErrorKind::InvalidInput,
+                    "overlay owner cannot be the synthetic layout root",
+                ));
+            }
+            let owner_id = NodeId::new(overlay.owner_id).map_err(|_| {
+                LayoutError::mapped(
+                    crate::LayoutErrorKind::InvalidInput,
+                    format!("overlay owner {} is not a valid retained node", overlay.owner_id),
+                )
+            })?;
+            let Some(owner) = self.nodes.get(&owner_id) else {
+                return Err(LayoutError::mapped(
+                    crate::LayoutErrorKind::InvalidInput,
+                    format!("overlay owner {} does not exist", overlay.owner_id),
+                ));
+            };
+            if owner.handle.node() != owner_id || owner.handle.generation().get() == 0 {
+                return Err(LayoutError::mapped(
+                    crate::LayoutErrorKind::InvalidInput,
+                    format!(
+                        "overlay owner {} has an invalid retained generation",
+                        overlay.owner_id
+                    ),
+                ));
+            }
+            if self.detached.contains(&owner_id) {
+                return Err(LayoutError::mapped(
+                    crate::LayoutErrorKind::InvalidInput,
+                    format!("overlay owner {} is detached from the layout tree", overlay.owner_id),
+                ));
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn current_layout_for_columns(&self, columns: u16) -> Option<LayoutResult> {
