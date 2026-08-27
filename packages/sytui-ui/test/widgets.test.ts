@@ -15,7 +15,7 @@ import {
   UI_THEME_GLYPHS,
 } from "../src/index.ts";
 import { DEFAULT_THEME, renderScene, type StyleTheme } from "@sytui/core";
-import { renderElement } from "@sytui/jsx";
+import { renderElement, type UIElement } from "@sytui/jsx";
 import { childAt, projectUi, requireRender } from "./helpers.ts";
 
 describe("@sytui/ui data widgets", () => {
@@ -139,6 +139,40 @@ describe("@sytui/ui data widgets", () => {
     expect(childAt(controllerTabs, 1).props).toMatchObject({
       semantics: { role: "tabpanel", name: "Enabled", value: "Enabled" },
     });
+  });
+
+  it("links the active tab and panel with bounded identities", () => {
+    const tabs = Tabs({
+      id: "workspace-tabs-".repeat(8),
+      activeId: "logs",
+      items: [
+        { id: "overview", label: "Overview", panel: Text({ text: "Summary" }) },
+        { id: "logs", label: "Logs", panel: Text({ text: "Recent output" }) },
+      ],
+    });
+    const tabList = childAt(tabs, 0);
+    const activeTab = childAt(tabList, 1);
+    const panel = childAt(tabs, 1);
+    const tabListId = requireString(tabList.props.id);
+    const panelId = requireString(panel.props.id);
+    const activeTabId = requireString(activeTab.props.id);
+
+    expect(tabListId.length).toBeLessThanOrEqual(128);
+    expect(panelId.length).toBeLessThanOrEqual(128);
+    expect(activeTabId.length).toBeLessThanOrEqual(128);
+    expect(semanticRelationships(tabs)).toEqual([tabListId, panelId]);
+    expect(semanticRelationships(tabList)).toContain(activeTabId);
+    expect(semanticRelationships(activeTab)).toEqual([panelId]);
+    expect(semanticRelationships(panel)).toEqual([activeTabId]);
+
+    expect(
+      renderElement(tabs, {
+        sessionGeneration: 1n,
+        revision: 1n,
+        baseRevision: null,
+        viewport: { columns: 20, rows: 8 },
+      }).ok,
+    ).toBe(true);
   });
 
   it("makes list items and table rows selectable action surfaces", () => {
@@ -350,6 +384,23 @@ describe("@sytui/ui data widgets", () => {
     expect(rendered.cellFrame.cells).toHaveLength(160);
   });
 });
+
+function requireString(value: unknown): string {
+  if (typeof value !== "string") throw new Error("expected a string identity");
+  return value;
+}
+
+function semanticRelationships(element: UIElement): readonly string[] {
+  const source = element.props.semantics;
+  if (!isRecord(source)) throw new Error("expected semantic metadata");
+  const relationships = source.relationships;
+  if (!Array.isArray(relationships)) throw new Error("expected semantic relationships");
+  return relationships.filter((value): value is string => typeof value === "string");
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
 
 function renderWidgets(
   widgets: readonly ReturnType<typeof List>[],
