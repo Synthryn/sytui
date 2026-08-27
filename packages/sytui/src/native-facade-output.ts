@@ -1,5 +1,5 @@
 import type { StyleEnvironment } from "@sytui/core";
-import type { NativeSessionHandle } from "@sytui/host-node";
+import type { NativeOutputWatermark, NativeSessionHandle } from "@sytui/host-node";
 import { assertNativeOutputReceipt, type NativeOutputHandler } from "./native-output-boundary.ts";
 
 const ESC = 0x1b;
@@ -67,6 +67,8 @@ export async function drainNativeFacadeOutput(options: {
   readonly session: NativeSessionHandle | null;
   readonly setOutputSequence: (sequence: number) => void;
   readonly styleEnvironment: StyleEnvironment;
+  /** Native applied commit watermark covering every drained output frame. */
+  readonly watermark?: NativeOutputWatermark;
 }): Promise<void> {
   const session = options.session;
   if (session === null) return;
@@ -78,8 +80,8 @@ export async function drainNativeFacadeOutput(options: {
     const onOutput = options.onOutput;
     if (onOutput === undefined) continue;
     const output = adaptNativeOutput(bytes, options.styleEnvironment);
-    const receipt = await onOutput(output);
     const expectedFrameId = `native-${sequence + 1}`;
+    const receipt = await onOutput(output, options.watermark);
     assertNativeOutputReceipt(receipt, output, expectedFrameId);
     sequence += 1;
     options.setOutputSequence(sequence);

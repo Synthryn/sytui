@@ -89,12 +89,7 @@ export async function routeNativeInput(
   if (routeBridge === null) throw new Error("native input arrived without an interaction host");
   const pendingAtStart = state.pending;
   try {
-    const resolvedAdmissions = resolveNativeInputAdmissions(
-      state,
-      batch,
-      pendingAtStart,
-      admissions,
-    );
+    const resolvedAdmissions = resolveNativeInputAdmissions(batch, admissions);
     const work = collectNativeInputRouteWork(
       state,
       routeBridge,
@@ -137,12 +132,7 @@ export async function routeNativeInputRecords(
   if (routeBridge === null) throw new Error("native input arrived without an interaction host");
   const pendingAtStart = state.pending;
   try {
-    const resolvedAdmissions = resolveNativeRecordAdmissions(
-      state,
-      records,
-      pendingAtStart,
-      admissions,
-    );
+    const resolvedAdmissions = resolveNativeRecordAdmissions(records, admissions);
     const routableRecords: NativeInputRecord[] = [];
     const routableAdmissions: NativeInputAdmission[] = [];
     const routableIndexes: number[] = [];
@@ -214,30 +204,14 @@ export async function routeNativeInputRecords(
 }
 
 function resolveNativeRecordAdmissions(
-  state: NativeInputRouteState,
   records: readonly NativeInputRecord[],
-  pending: PendingNativeInput | null,
   admissions: readonly NativeInputAdmission[] | undefined,
-): readonly (NativeInputAdmission | undefined)[] {
-  if (admissions !== undefined) {
-    if (admissions.length !== 0 && admissions.length !== records.length) {
-      throw new Error("native input records arrived without a complete admission watermark");
-    }
-    return admissions;
-  }
-  const queued = state.inputAdmissions.splice(
-    0,
-    Math.min(state.inputAdmissions.length, records.length),
-  );
-  if (queued.length === records.length) return queued;
-  return Object.freeze(
-    records.map((record, index) => {
-      const admission = queued[index];
-      if (admission !== undefined) return admission;
-      const context = pending?.admissionContext;
-      if (context === null || context === undefined) return undefined;
-      return Object.freeze({ sequence: record.sequence, ...context });
-    }),
+): readonly NativeInputAdmission[] {
+  return requireCompleteNativeAdmissions(
+    records,
+    admissions,
+    (record) => record.sequence,
+    "native input records",
   );
 }
 
@@ -434,56 +408,69 @@ export function admitNativeInput(
     throw error;
   }
   const activePending = pending;
-  if (eventCount === 0) {
-    if (activePending !== undefined) activePending.settled = true;
-    state.setPending(null);
-    return;
-  }
   if (activePending === undefined) {
     const error = new Error("native input admission was not initialized");
     state.rejectPending(error);
     throw error;
   }
-  activePending.admissionId = admissionId;
-  activePending.expected = eventCount;
-  if (state.session.drainInputEventsWithProvenance === undefined) {
-    if (activePending.admissionContext === null && admissionId === null) {
-      const error = new Error("native input arrived before a native commit witness");
+  if (eventCount === 0) {
+    if (admissionId !== null) {
+      const error = new Error("native input admission returned an identifier for an empty feed");
       activePending.settled = true;
       state.rejectPending(error);
       throw error;
     }
+    activePending.settled = true;
+    state.setPending(null);
+    return;
   }
+  if (admissionId === null || admissionId.length === 0) {
+    const error = new Error("native input admission returned no admission identifier");
+    activePending.settled = true;
+    state.rejectPending(error);
+    throw error;
+  }
+  activePending.admissionId = admissionId;
+  activePending.expected = eventCount;
   settleNativeInput(state, activePending);
   return result;
 }
 
 function resolveNativeInputAdmissions(
-  state: NativeInputRouteState,
   batch: SemanticEventBatch,
-  pending: PendingNativeInput | null,
   admissions: readonly NativeInputAdmission[] | undefined,
-): readonly (NativeInputAdmission | undefined)[] {
-  if (admissions !== undefined) {
-    if (admissions.length !== 0 && admissions.length !== batch.events.length) {
-      throw new Error("native input arrived without a complete admission watermark");
-    }
-    return admissions;
+): readonly NativeInputAdmission[] {
+  return requireCompleteNativeAdmissions(
+    batch.events,
+    admissions,
+    (event) => event.sequence.toString(10),
+    "native input",
+  );
+}
+
+function requireCompleteNativeAdmissions<Event>(
+  events: readonly Event[],
+  admissions: readonly NativeInputAdmission[] | undefined,
+  sequence: (event: Event) => string,
+  operation: string,
+): readonly NativeInputAdmission[] {
+  if (admissions === undefined || admissions.length !== events.length) {
+    throw new Error(`${operation} arrived without a complete admission watermark`);
   }
-  const queued = state.inputAdmissions.splice(
-    0,
-    Math.min(state.inputAdmissions.length, batch.events.length),
-  );
-  if (queued.length === batch.events.length) return queued;
-  return Object.freeze(
-    batch.events.map((event, index) => {
-      const admission = queued[index];
-      if (admission !== undefined) return admission;
-      const context = pending?.admissionContext;
-      if (context === null || context === undefined) return undefined;
-      return Object.freeze({ sequence: event.sequence.toString(10), ...context });
-    }),
-  );
+  for (const [index, admission] of admissions.entries()) {
+    const event = events[index];
+    if (
+      admission === undefined ||
+      typeof admission.admissionId !== "string" ||
+      admission.admissionId.length === 0
+    ) {
+      throw new Error(`${operation} arrived without an admission identifier`);
+    }
+    if (event === undefined || admission.sequence !== sequence(event)) {
+      throw new Error(`${operation} admission sequence does not match its event`);
+    }
+  }
+  return admissions;
 }
 
 function settleNativeInput(

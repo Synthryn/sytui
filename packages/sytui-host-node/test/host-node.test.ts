@@ -39,6 +39,7 @@ import {
   type TerminalSessionOptions,
   type WriterSink,
 } from "../src/index.ts";
+import { NativeOutputBarrierQueue } from "../src/native-output.ts";
 
 const HASH = "a".repeat(64);
 const NEVER = new Promise<void>(() => undefined);
@@ -1276,7 +1277,11 @@ describe("SyTUI native-free Node host", () => {
     await Promise.resolve();
     expect(settled).toBe(false);
 
-    await harness.host.writeNativeOutput(Uint8Array.of(0x41));
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), {
+      transaction: "2",
+      frame: "native-2",
+      rootEpoch: "0",
+    });
     await expect(refresh).resolves.toMatchObject({
       session: { outcome: "completed" },
     });
@@ -1284,14 +1289,55 @@ describe("SyTUI native-free Node host", () => {
     await harness.host.close();
   });
 
-  it("settles coalesced refresh receipts from one native output receipt", async () => {
+  it("assigns distinct native frames to writes admitted before output callbacks", async () => {
+    const harness = createHarness();
+    harness.host.enableNativeOutputAuthority();
+    await harness.host.open();
+
+    const first = harness.host.write(transaction(harness, { transactionId: "1" }));
+    const second = harness.host.write(transaction(harness, { transactionId: "2" }));
+    await expect(first).resolves.toMatchObject({ session: { outcome: "completed" } });
+    let secondSettled = false;
+    void second.then(
+      () => {
+        secondSettled = true;
+        return undefined;
+      },
+      () => {
+        secondSettled = true;
+        return undefined;
+      },
+    );
+    await Promise.resolve();
+    expect(secondSettled).toBe(false);
+
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), {
+      transaction: "1",
+      frame: "native-1",
+      rootEpoch: "0",
+    });
+    expect(secondSettled).toBe(false);
+    await harness.host.writeNativeOutput(Uint8Array.of(0x42), {
+      transaction: "2",
+      frame: "native-2",
+      rootEpoch: "0",
+    });
+    await expect(second).resolves.toMatchObject({ session: { outcome: "completed" } });
+    await harness.host.close();
+  });
+
+  it("serializes refresh receipts across native output receipts", async () => {
     const harness = createHarness();
     harness.host.enableNativeOutputAuthority();
     await harness.host.open();
 
     await harness.host.write(transaction(harness, { transactionId: "1" }));
-    const second = harness.host.write(transaction(harness, { transactionId: "2" }));
-    const third = harness.host.write(transaction(harness, { transactionId: "3" }));
+    const second = harness.host.write(
+      transaction(harness, { transactionId: "2", targetFrame: frame("2") }),
+    );
+    const third = harness.host.write(
+      transaction(harness, { transactionId: "3", targetFrame: frame("3") }),
+    );
     let secondSettled = false;
     let thirdSettled = false;
     void second.then(
@@ -1319,10 +1365,245 @@ describe("SyTUI native-free Node host", () => {
     expect(secondSettled).toBe(false);
     expect(thirdSettled).toBe(false);
 
-    await harness.host.writeNativeOutput(Uint8Array.of(0x41));
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), {
+      transaction: "2",
+      frame: "native-2",
+      rootEpoch: "0",
+    });
     await expect(second).resolves.toMatchObject({ session: { outcome: "completed" } });
+    expect(thirdSettled).toBe(false);
+    await harness.host.writeNativeOutput(Uint8Array.of(0x42), {
+      transaction: "3",
+      frame: "native-3",
+      rootEpoch: "0",
+    });
     await expect(third).resolves.toMatchObject({ session: { outcome: "completed" } });
     await harness.host.close();
+  });
+
+  it("retains a later barrier when an earlier watermark has a different frame", async () => {
+    const harness = createHarness();
+    harness.host.enableNativeOutputAuthority();
+    await harness.host.open();
+
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), {
+      transaction: "native-a",
+      frame: "native-1",
+      rootEpoch: "0",
+    });
+
+    const later = harness.host.write(
+      transaction(harness, { transactionId: "20", targetFrame: frame("202") }),
+    );
+    let settled = false;
+    void later.then(
+      () => {
+        settled = true;
+        return undefined;
+      },
+      () => {
+        settled = true;
+        return undefined;
+      },
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    harness.host.acknowledgeNativeOutput({
+      transaction: "native-a",
+      frame: "native-1",
+      rootEpoch: "0",
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    harness.host.acknowledgeNativeOutput({
+      transaction: "20",
+      frame: "native-2",
+      rootEpoch: "0",
+    });
+    await expect(later).resolves.toMatchObject({ session: { outcome: "completed" } });
+    await harness.host.close();
+  });
+
+  it("ignores a repeated watermark after a later native output", async () => {
+    const harness = createHarness();
+    harness.host.enableNativeOutputAuthority();
+    await harness.host.open();
+
+    await harness.host.write(transaction(harness, { transactionId: "1" }));
+    const second = harness.host.write(transaction(harness, { transactionId: "2" }));
+    await Promise.resolve();
+    await Promise.resolve();
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), {
+      transaction: "1",
+      frame: "native-1",
+      rootEpoch: "0",
+    });
+    await harness.host.writeNativeOutput(Uint8Array.of(0x42), {
+      transaction: "2",
+      frame: "native-2",
+      rootEpoch: "0",
+    });
+    await expect(second).resolves.toMatchObject({ session: { outcome: "completed" } });
+
+    const third = harness.host.write(transaction(harness, { transactionId: "3" }));
+    await Promise.resolve();
+    await Promise.resolve();
+    harness.host.acknowledgeNativeOutput({
+      transaction: "1",
+      frame: "native-1",
+      rootEpoch: "0",
+    });
+    await Promise.resolve();
+    let thirdSettled = false;
+    void third.then(
+      () => {
+        thirdSettled = true;
+        return undefined;
+      },
+      () => {
+        thirdSettled = true;
+        return undefined;
+      },
+    );
+    expect(thirdSettled).toBe(false);
+    harness.host.acknowledgeNativeOutput({
+      transaction: "3",
+      frame: "native-3",
+      rootEpoch: "0",
+    });
+    await expect(third).resolves.toMatchObject({ session: { outcome: "completed" } });
+    await harness.host.close();
+  });
+
+  it("fails closed when a native watermark transaction differs from its barrier", async () => {
+    const harness = createHarness();
+    harness.host.enableNativeOutputAuthority();
+    await harness.host.open();
+
+    await harness.host.write(transaction(harness, { transactionId: "10" }));
+    const pending = harness.host.write(transaction(harness, { transactionId: "20" }));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    let settled = false;
+    void pending.then(
+      () => {
+        settled = true;
+        return undefined;
+      },
+      () => {
+        settled = true;
+        return undefined;
+      },
+    );
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41));
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    await harness.host.writeNativeOutput(Uint8Array.of(0x42), {
+      transaction: "native-20",
+      frame: "native-1",
+      rootEpoch: "0",
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    const close = harness.host.close();
+    await expect(pending).rejects.toMatchObject({ code: "SYTUI_HOST_INVALID_STATE" });
+    await expect(close).resolves.toMatchObject({ outcome: "closed" });
+  });
+
+  it("keeps physical frame identities unique across chunks of one native watermark", async () => {
+    const harness = createHarness();
+    harness.host.enableNativeOutputAuthority();
+    await harness.host.open();
+
+    await harness.host.write(transaction(harness, { transactionId: "1" }));
+    const refresh = harness.host.write(transaction(harness, { transactionId: "2" }));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const watermark = { transaction: "2", frame: "native-2", rootEpoch: "0" };
+    const first = await harness.host.writeNativeOutput(Uint8Array.of(0x41), watermark);
+    await expect(refresh).resolves.toMatchObject({ session: { outcome: "completed" } });
+    const second = await harness.host.writeNativeOutput(Uint8Array.of(0x42), watermark);
+
+    expect(first.session.targetFrameId).toBe("native-1");
+    expect(second.session.targetFrameId).toBe("native-2");
+    await harness.host.close();
+  });
+
+  it("completes only output barriers covered by an explicit watermark", async () => {
+    const harness = createHarness();
+    harness.host.enableNativeOutputAuthority();
+    await harness.host.open();
+
+    await harness.host.write(transaction(harness, { transactionId: "1" }));
+    const second = harness.host.write(
+      transaction(harness, { transactionId: "2", targetFrame: frame("2") }),
+    );
+    const third = harness.host.write(
+      transaction(harness, { transactionId: "3", targetFrame: frame("3") }),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+
+    harness.host.acknowledgeNativeOutput({
+      transaction: "2",
+      frame: "native-2",
+      rootEpoch: "1",
+    });
+    await expect(second).resolves.toMatchObject({ session: { outcome: "completed" } });
+    let thirdSettled = false;
+    void third.then(
+      () => {
+        thirdSettled = true;
+        return undefined;
+      },
+      () => {
+        thirdSettled = true;
+        return undefined;
+      },
+    );
+    await Promise.resolve();
+    expect(thirdSettled).toBe(false);
+
+    harness.host.acknowledgeNativeOutput({
+      transaction: "3",
+      frame: "native-3",
+      rootEpoch: "1",
+    });
+    await expect(third).resolves.toMatchObject({ session: { outcome: "completed" } });
+    await harness.host.close();
+  });
+
+  it("retains a barrier when the native root epoch is not covered", async () => {
+    const queue = new NativeOutputBarrierQueue();
+    queue.register("seed", "native-seed", "0");
+    queue.complete({ transaction: "seed", frame: "native-seed", rootEpoch: "0" });
+    queue.register("native-tx", "native-frame", "1");
+    const pending = queue.wait("native-tx");
+    let settled = false;
+    void pending.then(
+      () => {
+        settled = true;
+        return undefined;
+      },
+      () => {
+        settled = true;
+        return undefined;
+      },
+    );
+
+    queue.complete({ transaction: "native-tx", frame: "native-frame", rootEpoch: "0" });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    queue.complete({ transaction: "native-tx", frame: "native-frame", rootEpoch: "1" });
+    await expect(pending).resolves.toBeUndefined();
   });
 
   it("rejects a pending refresh when native output cannot be accepted", async () => {
@@ -1818,6 +2099,82 @@ describe("SyTUI native-free Node host", () => {
     expect(parser.feedCalls).toBe(0);
     expect(nextFeedCalls).toBe(0);
     nextRelease();
+    await harness.host.close();
+  });
+
+  it("keeps a same-object native ingress attached after a stale feed settles", async () => {
+    const delayedFeed = deferred<void>();
+    let feedCalls = 0;
+    const feedResults: Array<Promise<void> | undefined> = [delayedFeed.promise, undefined];
+    const ingress = {
+      feedInput: () => {
+        feedCalls += 1;
+        return feedResults.shift();
+      },
+      resize: () => undefined,
+    };
+    const harness = createHarness({
+      reads: [
+        { outcome: "input", input: "old" },
+        { outcome: "input", input: "new" },
+      ],
+    });
+    await harness.host.open();
+    const release = harness.host.attachNativeInputIngress(ingress);
+    const firstRead = harness.host.read();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    expect(feedCalls).toBe(1);
+
+    release();
+    const reattached = harness.host.attachNativeInputIngress(ingress);
+    delayedFeed.resolve();
+    await expect(firstRead).resolves.toMatchObject({
+      outcome: "unavailable",
+      error: { code: "SYTUI_HOST_INVALID_STATE" },
+    });
+
+    await expect(harness.host.read()).resolves.toEqual({
+      outcome: "events",
+      events: [],
+      error: null,
+    });
+    expect(feedCalls).toBe(2);
+    reattached();
+    await harness.host.close();
+  });
+
+  it("keeps a same-object native ingress attached after a stale EOF settles", async () => {
+    const delayedEof = deferred<void>();
+    let eofCalls = 0;
+    const eofResults: Array<Promise<void> | undefined> = [delayedEof.promise, undefined];
+    const ingress = {
+      feedInput: () => undefined,
+      resize: () => undefined,
+      eof: () => {
+        eofCalls += 1;
+        return eofResults.shift();
+      },
+    };
+    const harness = createHarness({
+      reads: [{ outcome: "eof" }, { outcome: "eof" }],
+    });
+    await harness.host.open();
+    const release = harness.host.attachNativeInputIngress(ingress);
+    const firstRead = harness.host.read();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    expect(eofCalls).toBe(1);
+
+    release();
+    const reattached = harness.host.attachNativeInputIngress(ingress);
+    delayedEof.resolve();
+    await expect(firstRead).resolves.toMatchObject({
+      outcome: "unavailable",
+      error: { code: "SYTUI_HOST_INVALID_STATE" },
+    });
+
+    await expect(harness.host.read()).resolves.toMatchObject({ outcome: "eof" });
+    expect(eofCalls).toBe(2);
+    reattached();
     await harness.host.close();
   });
 

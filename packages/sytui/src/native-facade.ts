@@ -3,21 +3,19 @@ import {
   createNativeInteractionRouteBridge,
   type InputInteractionHost,
   type InputInteractionArtifactSnapshot,
-  type InputCompositionPhase,
-  type InputParserSignal,
   type NativeCommitEvidence,
   type NativeCommitContext,
   type NativeAppliedCommit,
   type NativeInputAdmission,
-  type NativeInputRecord,
+  type NativeOutputWatermark,
   type NativeOrchestrator,
+  type NativeOrchestratorReconcileReason,
   type NativeOrchestratorSource,
   type NativeOrchestratorSourceCommit,
   type NodeTerminalNativeInputIngress,
   type NodeTerminalNativeInputResult,
   type NativeSessionHandle,
   type NativeInteractionRouteBridge,
-  type SemanticEventBatch,
 } from "@sytui/host-node";
 import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "@sytui/core";
 import { createComponentReconciler } from "@sytui/jsx";
@@ -25,13 +23,7 @@ import type { SytuiApp } from "./facade-types.ts";
 import type { AppSource, UIElement, UIViewport } from "./public-types.ts";
 import { MAX_NATIVE_INPUT_ADMISSIONS } from "./native-input-boundary.ts";
 import { attachNativeFacade } from "./native-facade-lifecycle.ts";
-import {
-  admitNativeInput,
-  feedNativeInput,
-  routeNativeInput,
-  routeNativeInputRecords,
-  type PendingNativeInput,
-} from "./native-facade-input.ts";
+import type { PendingNativeInput } from "./native-facade-input.ts";
 import {
   nativeError,
   nativeTargetBindings,
@@ -44,6 +36,10 @@ import {
   observeNativeFacadeCleanup,
 } from "./native-facade-disposal.ts";
 import { drainNativeFacadeOutput } from "./native-facade-output.ts";
+import {
+  createNativeFacadeInputCallbacks,
+  type NativeFacadeInputCallbacks,
+} from "./native-facade-input-callbacks.ts";
 import { projectNativeRoot } from "./native-facade-theme.ts";
 import {
   flushPendingNativePublicationsForEpoch,
@@ -78,7 +74,7 @@ interface NativeFacadeBridgeOptions<State> {
   /** Called after the initial native output reconciliation has drained. */
   readonly onNativeOutputReady?: () => void;
   /** Called for an applied native commit that emitted no output bytes. */
-  readonly onNativeOutputComplete?: () => void;
+  readonly onNativeOutputComplete?: (watermark: NativeOutputWatermark) => void;
   readonly onError?: (error: unknown) => void | Promise<void>;
 }
 
@@ -126,8 +122,9 @@ export class NativeFacadeBridge<State> {
   readonly #styleEnvironment: StyleEnvironment;
   readonly #onOutput: NativeOutputHandler | undefined;
   readonly #onNativeOutputReady: (() => void) | undefined;
-  readonly #onNativeOutputComplete: (() => void) | undefined;
+  readonly #onNativeOutputComplete: ((watermark: NativeOutputWatermark) => void) | undefined;
   readonly #onError: ((error: unknown) => void | Promise<void>) | undefined;
+  readonly #nativeInputCallbacks: NativeFacadeInputCallbacks;
   readonly #sourceBoundary: NativeFacadeSource;
   #session: NativeSessionHandle | null = null;
   #reconciler: NativeComponentReconciler | null = null;
@@ -161,6 +158,7 @@ export class NativeFacadeBridge<State> {
   #failure: unknown = null;
   #outputFailure: unknown = null;
   #nativeOutputSequence = 0;
+  #nativeWatermarkSequence = 0;
   #nativeRouteBridge: NativeInteractionRouteBridge | null = null;
   #detachedDisposeOperation: Promise<void> | null = null;
   #pendingNativeInput: PendingNativeInput | null = null;
@@ -190,6 +188,22 @@ export class NativeFacadeBridge<State> {
     this.#onNativeOutputReady = options.onNativeOutputReady;
     this.#onNativeOutputComplete = options.onNativeOutputComplete;
     this.#onError = options.onError;
+    this.#nativeInputCallbacks = createNativeFacadeInputCallbacks({
+      consumeInterrupts: this.#consumeInterrupts,
+      inputAdmissions: this.#inputAdmissions,
+      lastNativeCommit: () => this.#lastNativeCommit,
+      maxAdmissions: MAX_NATIVE_INPUT_ADMISSIONS,
+      pending: () => this.#pendingNativeInput,
+      rejectPending: (error) => this.#rejectPendingNativeInput(error),
+      routeBridge: () => this.#nativeRouteBridge,
+      session: () => this.#session,
+      setPending: (pending) => {
+        this.#pendingNativeInput = pending;
+      },
+      suppressNativeResize: this.#suppressNativeResize,
+      disposed: () => this.#disposed,
+      disposing: () => this.#disposing,
+    });
     this.#failureSignal = new Promise<never>((_resolve, reject) => {
       this.#rejectFailure = reject;
     });
@@ -337,8 +351,8 @@ export class NativeFacadeBridge<State> {
         session,
         source: this.#sourceBoundary,
         routeBridge,
-        onInput: this.#routeNativeInput,
-        onInputRecords: this.#routeNativeInputRecords,
+        onInput: this.#nativeInputCallbacks.routeNativeInput,
+        onInputRecords: this.#nativeInputCallbacks.routeNativeInputRecords,
         onResizeAcknowledged: (acknowledgement, origin): void => {
           if (routeBridge !== null && origin === "control") {
             routeBridge.suppressResizeSequence(acknowledgement.sequence);
@@ -347,16 +361,8 @@ export class NativeFacadeBridge<State> {
         onCommitAdmitted: (acknowledgement): void => {
           this.#registerAdmittedCommit(acknowledgement.transaction);
         },
-        onCommitAcknowledged: async (acknowledgement, _reason, applied): Promise<void> => {
-          const outputSequence = this.#nativeOutputSequence;
-          await this.#queueOutputDrain();
-          if (this.#disposed || this.#failure !== null) return;
-          if (this.#nativeOutputSequence === outputSequence) {
-            this.#onNativeOutputComplete?.();
-          }
-          if (this.#disposed || this.#failure !== null) return;
-          this.#publishAcknowledgedCommit(acknowledgement, applied);
-        },
+        onCommitAcknowledged: (acknowledgement, reason, applied) =>
+          this.#handleCommitAcknowledged(acknowledgement, reason, applied),
         beforeSessionDispose: () => this.#queueOutputDrain(),
         reconciler: {
           reconcile: () => {
@@ -418,11 +424,11 @@ export class NativeFacadeBridge<State> {
       const inputIngressHost = this.#inputIngressHost;
       if (inputIngressHost !== undefined) {
         this.#removeInputIngress = inputIngressHost.attachNativeInputIngress({
-          feedInput: this.#feedNativeInput,
+          feedInput: this.#nativeInputCallbacks.feedNativeInput,
           resize: this.#resizeNativeInput,
-          eof: this.#eofNativeInput,
-          signal: this.#signalNativeInput,
-          composition: this.#compositionNativeInput,
+          eof: this.#nativeInputCallbacks.eofNativeInput,
+          signal: this.#nativeInputCallbacks.signalNativeInput,
+          composition: this.#nativeInputCallbacks.compositionNativeInput,
         });
       }
       if (this.#disposed) throw new Error("native facade bridge was disposed during startup");
@@ -580,6 +586,22 @@ export class NativeFacadeBridge<State> {
     this.#pendingCommits.set(transaction, pending);
   }
 
+  async #handleCommitAcknowledged(
+    acknowledgement: { readonly accepted: boolean; readonly transaction: string },
+    _reason: NativeOrchestratorReconcileReason,
+    applied: NativeAppliedCommit,
+  ): Promise<void> {
+    const watermark = nativeOutputWatermark(applied, ++this.#nativeWatermarkSequence);
+    const outputSequence = this.#nativeOutputSequence;
+    await this.#queueOutputDrain(watermark);
+    if (this.#disposed || this.#failure !== null) return;
+    if (this.#nativeOutputSequence === outputSequence) {
+      this.#onNativeOutputComplete?.(watermark);
+    }
+    if (this.#disposed || this.#failure !== null) return;
+    this.#publishAcknowledgedCommit(acknowledgement, applied);
+  }
+
   #publishAcknowledgedCommit(
     acknowledgement: {
       readonly accepted: boolean;
@@ -603,121 +625,6 @@ export class NativeFacadeBridge<State> {
         return pending;
       },
     });
-  }
-
-  readonly #routeNativeInput = async (
-    batch: SemanticEventBatch,
-    admissions?: readonly NativeInputAdmission[],
-  ): Promise<void> => {
-    await routeNativeInput(
-      {
-        routeBridge: this.#nativeRouteBridge,
-        pending: this.#pendingNativeInput,
-        inputAdmissions: this.#inputAdmissions,
-        consumeInterrupts: this.#consumeInterrupts,
-        suppressNativeResize: this.#suppressNativeResize,
-        setPending: (pending) => {
-          this.#pendingNativeInput = pending;
-        },
-      },
-      batch,
-      admissions,
-    );
-  };
-
-  readonly #routeNativeInputRecords = async (
-    records: readonly NativeInputRecord[],
-    admissions?: readonly NativeInputAdmission[],
-  ): Promise<void> => {
-    await routeNativeInputRecords(
-      {
-        routeBridge: this.#nativeRouteBridge,
-        pending: this.#pendingNativeInput,
-        inputAdmissions: this.#inputAdmissions,
-        consumeInterrupts: this.#consumeInterrupts,
-        suppressNativeResize: this.#suppressNativeResize,
-        setPending: (pending) => {
-          this.#pendingNativeInput = pending;
-        },
-      },
-      records,
-      admissions,
-    );
-  };
-
-  readonly #feedNativeInput = (
-    bytes: Uint8Array,
-  ): void | Promise<NodeTerminalNativeInputResult> => {
-    if (this.#disposed && !this.#disposing) throw new Error("native facade bridge is disposed");
-    const session = this.#session;
-    if (session === null) throw new Error("native input arrived before the native session started");
-    return feedNativeInput(
-      {
-        session,
-        routeBridge: this.#nativeRouteBridge,
-        pending: this.#pendingNativeInput,
-        lastNativeCommit: this.#lastNativeCommit,
-        inputAdmissions: this.#inputAdmissions,
-        maxAdmissions: MAX_NATIVE_INPUT_ADMISSIONS,
-        setPending: (pending) => {
-          this.#pendingNativeInput = pending;
-        },
-        rejectPending: (error) => {
-          this.#rejectPendingNativeInput(error);
-        },
-      },
-      bytes,
-    );
-  };
-
-  readonly #eofNativeInput = (): void | Promise<NodeTerminalNativeInputResult> => {
-    const session = this.#session;
-    const eof = session?.eof;
-    if (eof === undefined) throw new Error("native session does not expose EOF input ownership");
-    return admitNativeInput(this.#nativeInputFeedState(), () => eof());
-  };
-
-  readonly #signalNativeInput = (
-    signal: InputParserSignal,
-  ): void | Promise<NodeTerminalNativeInputResult> => {
-    const session = this.#session;
-    const nativeSignal = session?.signal;
-    if (nativeSignal === undefined)
-      throw new Error("native session does not expose signal input ownership");
-    return admitNativeInput(this.#nativeInputFeedState(), () => nativeSignal(signal));
-  };
-
-  readonly #compositionNativeInput = (
-    phase: InputCompositionPhase,
-    preedit: string,
-    cursor = 0,
-  ): void | Promise<NodeTerminalNativeInputResult> => {
-    const session = this.#session;
-    const composition = session?.composition;
-    if (composition === undefined)
-      throw new Error("native session does not expose composition input ownership");
-    return admitNativeInput(this.#nativeInputFeedState(), () =>
-      composition(phase, preedit, cursor),
-    );
-  };
-
-  #nativeInputFeedState() {
-    const session = this.#session;
-    if (session === null) throw new Error("native session is unavailable");
-    return {
-      session,
-      routeBridge: this.#nativeRouteBridge,
-      pending: this.#pendingNativeInput,
-      lastNativeCommit: this.#lastNativeCommit,
-      inputAdmissions: this.#inputAdmissions,
-      maxAdmissions: MAX_NATIVE_INPUT_ADMISSIONS,
-      setPending: (pending: PendingNativeInput | null): void => {
-        this.#pendingNativeInput = pending;
-      },
-      rejectPending: (error: unknown): void => {
-        this.#rejectPendingNativeInput(error);
-      },
-    };
   }
 
   readonly #resizeNativeInput = async (
@@ -868,8 +775,8 @@ export class NativeFacadeBridge<State> {
     }
   }
 
-  #queueOutputDrain(): Promise<void> {
-    const operation = this.#outputTail.then(() => this.#drainOutput());
+  #queueOutputDrain(watermark?: NativeOutputWatermark): Promise<void> {
+    const operation = this.#outputTail.then(() => this.#drainOutput(watermark));
     this.#outputTail = operation.then(
       () => undefined,
       (error: unknown) => {
@@ -880,7 +787,7 @@ export class NativeFacadeBridge<State> {
     return operation;
   }
 
-  async #drainOutput(): Promise<void> {
+  async #drainOutput(watermark?: NativeOutputWatermark): Promise<void> {
     await drainNativeFacadeOutput({
       onOutput: this.#onOutput,
       outputSequence: this.#nativeOutputSequence,
@@ -889,6 +796,7 @@ export class NativeFacadeBridge<State> {
         this.#nativeOutputSequence = sequence;
       },
       styleEnvironment: this.#styleEnvironment,
+      ...(watermark === undefined ? {} : { watermark }),
     });
   }
 
@@ -917,6 +825,17 @@ export class NativeFacadeBridge<State> {
     this.#pendingNativeInput = null;
     pending.reject(error);
   }
+}
+
+function nativeOutputWatermark(
+  applied: NativeAppliedCommit,
+  sequence: number,
+): NativeOutputWatermark {
+  return Object.freeze({
+    transaction: applied.transaction,
+    frame: `native-${sequence}`,
+    rootEpoch: applied.rootEpoch,
+  });
 }
 
 export function createNativeFacadeBridge<State>(

@@ -1,5 +1,6 @@
 import type {
   InputInteractionArtifactSnapshot,
+  NativeOutputWatermark,
   NativeTargetBinding,
   NodeHostWriteReceipt,
 } from "@sytui/host-node";
@@ -8,6 +9,7 @@ const MAX_NATIVE_TARGET_BINDINGS = 65_536;
 
 export type NativeOutputHandler = (
   bytes: Uint8Array,
+  watermark?: NativeOutputWatermark,
 ) => NodeHostWriteReceipt | PromiseLike<NodeHostWriteReceipt>;
 
 export function nativeError(value: unknown): Error {

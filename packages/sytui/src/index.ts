@@ -17,7 +17,6 @@ import {
   type createFacadeInteractionHost,
   type InputParserLimits,
   type NodeHostReadReceipt,
-  type NodeHostWriteReceipt,
   type InputInteractionArtifactSnapshot,
   type NodeTerminalApp,
   type StdioJobControlSignalSource,
@@ -547,9 +546,9 @@ function createPublicNativeBridge<State>(
     suppressNativeResize,
     ...(theme === undefined ? {} : { theme }),
     ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
-    onOutput: (bytes): Promise<NodeHostWriteReceipt> => assembled.host.writeNativeOutput(bytes),
+    onOutput: (bytes, watermark) => assembled.host.writeNativeOutput(bytes, watermark),
     onNativeOutputReady: () => assembled.host.markNativeOutputReady(),
-    onNativeOutputComplete: () => assembled.host.acknowledgeNativeOutput(),
+    onNativeOutputComplete: (watermark) => assembled.host.acknowledgeNativeOutput(watermark),
   });
   return (assembled.app.setBeforeHostClose(() => nativeBridge.dispose()), nativeBridge);
 }

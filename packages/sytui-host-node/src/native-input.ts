@@ -67,6 +67,20 @@ export function nativeInputAdmission(
   });
 }
 
+function requireAdmissionId(
+  admission: NativeInputAdmission,
+  artifactPath: string,
+  invalid: NativeArtifactInvalid,
+): NativeInputAdmission {
+  if (admission.admissionId === undefined || admission.admissionId.length === 0) {
+    throw invalid(
+      "the artifact returned an input admission without an admission identifier",
+      artifactPath,
+    );
+  }
+  return admission;
+}
+
 export function nativeInputFeedAcknowledgement(
   value: unknown,
   artifactPath: string,
@@ -89,10 +103,17 @@ export function nativeInputFeedAcknowledgement(
       artifactPath,
     );
   }
-  return Object.freeze({
+  const normalizedAdmission = Object.freeze({
     count,
     admissionId: admissionId === undefined ? null : admissionId,
   });
+  if (normalizedAdmission.count > 0 && normalizedAdmission.admissionId === null) {
+    throw invalid(
+      "the artifact returned an input feed acknowledgement without an admission identifier",
+      artifactPath,
+    );
+  }
+  return normalizedAdmission;
 }
 
 export function nativeInputDrain(
@@ -107,13 +128,21 @@ export function nativeInputDrain(
   if (rawEvents !== undefined && !Array.isArray(rawEvents)) {
     throw invalid("the artifact returned invalid native parser records", artifactPath);
   }
-  return Object.freeze({
-    bytes: nativeBytes(value.bytes, "input event drain", artifactPath, invalid),
-    admissions: Object.freeze(
-      value.admissions.map((admission: unknown) =>
+  const admissions = Object.freeze(
+    value.admissions.map((admission: unknown) =>
+      requireAdmissionId(
         nativeInputAdmission(admission, artifactPath, invalid),
+        artifactPath,
+        invalid,
       ),
     ),
+  );
+  if (rawEvents !== undefined && admissions.length !== rawEvents.length) {
+    throw invalid("the artifact returned an incomplete input admission witness set", artifactPath);
+  }
+  return Object.freeze({
+    bytes: nativeBytes(value.bytes, "input event drain", artifactPath, invalid),
+    admissions,
     ...(rawEvents === undefined
       ? {}
       : {

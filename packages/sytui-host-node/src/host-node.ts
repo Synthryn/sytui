@@ -66,8 +66,13 @@ import {
   invalidNativeOutputReceipt,
   isCompleteNativeOutputReceipt,
   NativeOutputBarrierQueue,
+  normalizeNativeOutputWatermark,
+  nativeSuppressedWriteReceipt,
+  type NativeOutputWatermarkInput,
   nativeOutputCloseError,
 } from "./native-output.ts";
+
+export type { NativeOutputWatermark, NativeOutputWatermarkInput } from "./native-output.ts";
 
 export type {
   NodeHostClock,
@@ -123,6 +128,7 @@ export class NodeTerminalHost {
   #writeTail: Promise<void> = Promise.resolve();
   #nativeOutputSequence = 0;
   #nativeOutputAuthoritative = false;
+  #nativeInputIngressToken: object | null = null;
   readonly #nativeOutputBarriers = new NativeOutputBarrierQueue();
 
   constructor(options: NodeTerminalHostOptions) {
@@ -224,14 +230,17 @@ export class NodeTerminalHost {
       );
     }
     this.#nativeInputIngress = ingress;
-    this.#reader.attachNativeInputIngress(ingress);
+    const token = Object.freeze({});
+    this.#nativeInputIngressToken = token;
+    this.#reader.attachNativeInputIngress(ingress, token);
     let active = true;
     return (): void => {
       if (!active) return;
       active = false;
-      if (this.#nativeInputIngress === ingress) {
+      if (this.#nativeInputIngress === ingress && this.#nativeInputIngressToken === token) {
         this.#nativeInputIngress = null;
-        this.#reader.attachNativeInputIngress(null);
+        this.#nativeInputIngressToken = null;
+        this.#reader.attachNativeInputIngress(null, token);
       }
     };
   }
@@ -245,7 +254,10 @@ export class NodeTerminalHost {
   deferNativeOutputBarriers = (): void => this.#nativeOutputBarriers.deferUntilReady();
 
   /** Release suppressed renders when native applies a no-op frame. */
-  acknowledgeNativeOutput = (): void => this.#nativeOutputBarriers.complete();
+  acknowledgeNativeOutput = (watermark?: NativeOutputWatermarkInput): void => {
+    if (watermark === undefined) return;
+    this.#nativeOutputBarriers.complete(watermark);
+  };
 
   /** Enable native frame output as the sole physical writer before opening. */
   enableNativeOutputAuthority(): void {
@@ -294,9 +306,14 @@ export class NodeTerminalHost {
   }
 
   /** Serialize bytes produced by the native frame writer through this host's sole terminal writer. */
-  async writeNativeOutput(bytes: Uint8Array): Promise<NodeHostWriteReceipt> {
+  async writeNativeOutput(
+    bytes: Uint8Array,
+    watermark?: NativeOutputWatermarkInput,
+  ): Promise<NodeHostWriteReceipt> {
     this.assertActive();
-    const operation = this.#writeTail.then(() => this.finishNativeOutput(new Uint8Array(bytes)));
+    const operation = this.#writeTail.then(() =>
+      this.finishNativeOutput(new Uint8Array(bytes), watermark),
+    );
     this.#writeTail = operation.then(
       () => undefined,
       () => undefined,
@@ -452,32 +469,20 @@ export class NodeTerminalHost {
   ): Promise<NodeHostWriteReceipt> {
     this.assertActive();
     this.assertTransaction(transaction, true);
+    // The public transaction target is not the native physical frame ID. The
+    // native commit transaction is the shared barrier identity; its frame
+    // witness arrives with the native output completion watermark.
     this.#nativeOutputBarriers.register(transaction.transactionId);
-    const snapshot = this.#session.snapshot;
-    const writer = snapshot.writer;
-    const session = Object.freeze({
-      transactionId: transaction.transactionId,
-      targetFrameId: transaction.targetFrameId,
-      outcome: "completed" as const,
-      acceptedByteOffset: 0,
-      baselineFrameId: snapshot.baselineFrameId,
-      recoveryState: snapshot.recoveryState,
-      state: snapshot.state,
-      writer: Object.freeze({
-        transactionId: transaction.transactionId,
-        outcome: "completed" as const,
-        acceptedByteOffset: 0,
-        writerState: writer.state,
-        error: null,
-      }),
-    });
-    return Promise.resolve(
-      Object.freeze({ probeError: null, probeReadiness: "not-requested" as const, session }),
-    );
+    return Promise.resolve(nativeSuppressedWriteReceipt(transaction, this.#session.snapshot));
   }
 
-  private async finishNativeOutput(bytes: Uint8Array): Promise<NodeHostWriteReceipt> {
+  private async finishNativeOutput(
+    bytes: Uint8Array,
+    watermark?: NativeOutputWatermarkInput,
+  ): Promise<NodeHostWriteReceipt> {
     this.assertActive();
+    const normalizedWatermark =
+      watermark === undefined ? undefined : normalizeNativeOutputWatermark(watermark);
     const sequence = ++this.#nativeOutputSequence,
       targetFrameId = `native-${sequence}`;
     let session: SessionOutputReceipt;
@@ -499,7 +504,7 @@ export class NodeTerminalHost {
       this.#nativeOutputBarriers.rejectAll(error);
       throw error;
     }
-    this.#nativeOutputBarriers.complete();
+    if (normalizedWatermark !== undefined) this.#nativeOutputBarriers.complete(normalizedWatermark);
     return Object.freeze({ probeError: null, probeReadiness: "not-requested" as const, session });
   }
 

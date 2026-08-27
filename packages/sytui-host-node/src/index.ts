@@ -178,6 +178,8 @@ export type {
   NodeTerminalHostOptions,
   NodeTerminalHostSnapshot,
   NodeTerminalHostState,
+  NativeOutputWatermark,
+  NativeOutputWatermarkInput,
 } from "./host-node.ts";
 export { InputInteractionHost } from "./interaction-host.ts";
 export { createInputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
