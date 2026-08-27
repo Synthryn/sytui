@@ -149,6 +149,7 @@ export class NativeSliceScheduler {
   #rejectIdle: ((reason?: unknown) => void) | null = null;
   #idleFailure: unknown = null;
   #idleFailed = false;
+  #followupScheduled: object | null = null;
   #nextPriority: "input" | "commit";
 
   constructor(options: NativeSliceSchedulerOptions) {
@@ -225,9 +226,16 @@ export class NativeSliceScheduler {
         throw error;
       })
       .finally(() => {
+        // Retire this active drain and consume a wake that landed after its
+        // final queue observation as one bounded follow-up turn.
+        const lateWake = this.#wakePending;
+        this.#wakePending = false;
         if (this.#active === tracked) this.#active = null;
-        if (followup && !this.#closed && !(this.#signal?.aborted ?? false)) {
+        const shouldRearm = followup || lateWake;
+        if (shouldRearm && !this.#closed && !(this.#signal?.aborted ?? false)) {
           this.#scheduleFollowup();
+        } else {
+          this.#followupScheduled = null;
         }
         this.#resolveIdleIfReady();
       });
@@ -507,6 +515,8 @@ export class NativeSliceScheduler {
   #isNativeIdle(): boolean {
     return (
       this.#active === null &&
+      !this.#wakePending &&
+      this.#followupScheduled === null &&
       this.#session.pendingEvents() === 0 &&
       this.#session.pendingInputEvents() === 0
     );
@@ -701,14 +711,20 @@ export class NativeSliceScheduler {
   }
 
   #scheduleFollowup(): void {
+    if (this.#followupScheduled !== null) return;
+    const token = {};
+    this.#followupScheduled = token;
     try {
       this.#scheduleMacrotask(() => {
+        if (this.#followupScheduled !== token) return;
+        this.#followupScheduled = null;
         if (this.#closed || (this.#signal?.aborted ?? false)) return;
         void this.wake().catch((error: unknown) => {
           this.#lastError ??= error;
         });
       });
     } catch (error: unknown) {
+      if (this.#followupScheduled === token) this.#followupScheduled = null;
       void this.#recordDetachedError(error);
     }
   }

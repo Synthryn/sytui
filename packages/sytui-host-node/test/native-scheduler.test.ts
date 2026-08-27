@@ -412,11 +412,23 @@ describe("native slice scheduler", () => {
 
     await scheduler.wake();
     const idle = scheduler.waitForIdle();
+    const concurrent = Array.from({ length: 128 }, () => scheduler.waitForIdle());
+    expect(concurrent.every((waiter) => waiter === idle)).toBe(true);
     ready = 1;
     invokeWakeHandler(wakeHandler);
 
-    await expect(idle).rejects.toBe(failure);
+    await Promise.all(
+      [idle, ...concurrent].map(async (waiter) => {
+        await expect(waiter).rejects.toBe(failure);
+      }),
+    );
     expect(scheduler.lastError).toBe(failure);
+    const future = Array.from({ length: 128 }, () => scheduler.waitForIdle());
+    await Promise.all(
+      future.map(async (waiter) => {
+        await expect(waiter).rejects.toBe(failure);
+      }),
+    );
     await expect(scheduler.disposeAsync()).rejects.toBe(failure);
   });
 
@@ -453,6 +465,29 @@ describe("native slice scheduler", () => {
 
     await scheduler.wake();
     await Promise.all([first, ...concurrent]);
+    scheduler.dispose();
+  });
+
+  it("settles shared waiters across 300 native generations", async () => {
+    const fixture = fakeSession([]);
+    const routed: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onEvent: (event) => {
+        routed.push(event.transaction);
+      },
+    });
+
+    for (let generation = 1; generation <= 300; generation += 1) {
+      fixture.enqueue({ kind: "commit", transaction: String(generation), nodeCount: generation });
+      const first = scheduler.waitForIdle();
+      const concurrent = Array.from({ length: 128 }, () => scheduler.waitForIdle());
+      expect(concurrent.every((waiter) => waiter === first)).toBe(true);
+      await Promise.all([first, ...concurrent]);
+    }
+
+    expect(routed).toHaveLength(300);
+    expect(fixture.session.pendingEvents()).toBe(0);
     scheduler.dispose();
   });
 
@@ -524,6 +559,80 @@ describe("native slice scheduler", () => {
     scheduled.shift()?.();
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(routed).toEqual(["1", "2"]);
+  });
+
+  it("does not duplicate a queued follow-up when an explicit wake drains first", async () => {
+    const fixture = fakeSession([
+      { kind: "commit", transaction: "1", nodeCount: 1 },
+      { kind: "commit", transaction: "2", nodeCount: 2 },
+    ]);
+    const scheduled: Array<() => void> = [];
+    const routed: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 1,
+      scheduleMacrotask: (task) => scheduled.push(task),
+      onEvent: (event) => {
+        routed.push(event.transaction);
+      },
+    });
+
+    await expect(scheduler.wake()).resolves.toMatchObject({ more: true });
+    expect(scheduled).toHaveLength(1);
+    await expect(scheduler.wake()).resolves.toMatchObject({ more: false });
+    await scheduler.waitForIdle();
+    expect(routed).toEqual(["1", "2"]);
+
+    scheduled.shift()?.();
+    await Promise.resolve();
+    expect(routed).toEqual(["1", "2"]);
+    scheduler.dispose();
+  });
+
+  it("rearms a wake that lands after an empty report before active retirement", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    const lateEvent: NativeSemanticEvent = { kind: "commit", transaction: "2", nodeCount: 2 };
+    const scheduled: Array<() => void> = [];
+    const routed: string[] = [];
+    const pendingReadActions: Array<(() => void) | undefined> = [
+      undefined,
+      () => queueMicrotask(() => fixture.enqueue(lateEvent)),
+    ];
+    const session: NativeSessionHandle = {
+      ...fixture.session,
+      pendingEvents: () => {
+        pendingReadActions.shift()?.();
+        return fixture.session.pendingEvents();
+      },
+    };
+    const scheduler = new NativeSliceScheduler({
+      session,
+      scheduleMacrotask: (task) => scheduled.push(task),
+      onEvent: (event) => {
+        routed.push(event.transaction);
+      },
+    });
+
+    const first = await scheduler.wake();
+
+    expect(first).toMatchObject({ drained: 1, more: false, cancelled: false });
+    expect(scheduled).toHaveLength(1);
+    expect(routed).toEqual(["1"]);
+
+    const idle = scheduler.waitForIdle();
+    let idleSettled = false;
+    void idle.then(() => {
+      idleSettled = true;
+      return undefined;
+    });
+    await Promise.resolve();
+    expect(idleSettled).toBe(false);
+
+    scheduled.shift()?.();
+    await idle;
+    expect(routed).toEqual(["1", "2"]);
+    expect(scheduled).toHaveLength(0);
+    scheduler.dispose();
   });
 
   it("rearms when a wake arrives at the drain budget boundary", async () => {
