@@ -352,10 +352,72 @@ test("generated app runs under Bun from packed archives", bunTestOptions, async 
       cwd: destination,
       maxBuffer: 1_000_000,
     });
+    const started = await runWithEof("bun", ["run", "start:bun", "--silent"], {
+      cwd: destination,
+    });
+    assert.match(stripTerminalBytes(started.stdout), /sytui starter/u);
+    await assertPackedNativeArtifactFailure(destination);
   } finally {
     await rm(root, { force: true, recursive: true });
   }
 });
+
+async function assertPackedNativeArtifactFailure(destination) {
+  const resolved = await execFileAsync(
+    "bun",
+    [
+      "-e",
+      'import { resolveNativeArtifactPath } from "@sytui/host-node"; process.stdout.write(resolveNativeArtifactPath());',
+    ],
+    { cwd: destination, maxBuffer: 1_000_000 },
+  );
+  const artifactPath = resolved.stdout.trim();
+  assert.equal(artifactPath.length > 0, true, "packed native loader returned no artifact path");
+  const original = await readFile(artifactPath);
+  try {
+    await rm(artifactPath);
+    await expectPackedNativeLoaderFailure(
+      destination,
+      "SYTUI_NATIVE_ARTIFACT_MISSING",
+      "rebuild or install a package containing this cell",
+    );
+
+    const corrupted = Buffer.from(original);
+    corrupted[0] = (corrupted[0] ?? 0) ^ 0xff;
+    await writeFile(artifactPath, corrupted);
+    await expectPackedNativeLoaderFailure(
+      destination,
+      "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",
+      "reinstall the package",
+    );
+  } finally {
+    await writeFile(artifactPath, original);
+  }
+}
+
+async function expectPackedNativeLoaderFailure(destination, code, remedy) {
+  let failure;
+  try {
+    await execFileAsync(
+      "bun",
+      ["-e", 'import { createNativeSession } from "@sytui/host-node"; createNativeSession();'],
+      { cwd: destination, maxBuffer: 1_000_000 },
+    );
+  } catch (error) {
+    failure = error;
+  }
+  if (failure === undefined) {
+    throw new Error(`packed native loader unexpectedly accepted ${code}`);
+  }
+  const details =
+    failure instanceof Error
+      ? `${failure.message}\n${failure.stdout ?? ""}\n${failure.stderr ?? ""}`
+      : typeof failure === "string"
+        ? failure
+        : (JSON.stringify(failure) ?? "unknown native loader failure");
+  assert.match(details, new RegExp(code, "u"));
+  assert.match(details, new RegExp(remedy, "u"));
+}
 
 function commandAvailable(command) {
   const result = spawnSync(command, ["--version"], { stdio: "ignore" });

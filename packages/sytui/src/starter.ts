@@ -449,7 +449,7 @@ without a numeric scene ID, manual subscription, or an \`inputBinding\` option.
 Run \`npm test\` under Node to exercise the source through the deterministic
 \`@sytui/testing\` renderer at normal and narrow viewports, including the
 empty-task error path. Run \`npm run test:bun\` under Bun for a clean packed
-consumer compile and public-source render smoke. The generated test finds the
+consumer compile and native-backed start/run smoke. The generated test finds the
 input by its accessible role, then uses the public user-event API to focus it,
 fill it, and click the action; it does not reproduce the facade's attachment registry or require
 scene coordinates.
@@ -829,18 +829,37 @@ test("starter supports tasks, controlled input, responsive layout, and errors", 
 
 function starterBunSmokeSource(): string {
   return `import assert from "node:assert/strict";
+import { PassThrough } from "node:stream";
 import test from "node:test";
 import { createApp } from "sytui";
 import { disposeStarter, source } from "../dist/app.js";
 
-test("starter resolves through the public facade under Bun", async () => {
-  const app = createApp({ source });
+test("starter starts and runs through the public facade under Bun", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const app = createApp({
+    source,
+    advanced: {
+      input,
+      inputOwnership: "owned",
+      interrupts: { enabled: false },
+      output,
+      rawMode: false,
+      environment: {
+        dimensions: { columns: 20, rows: 8 },
+        inputIsTTY: false,
+        outputIsTTY: false,
+      },
+    },
+  });
   try {
-    const element = source.render(source.getSnapshot(), {
-      viewport: { columns: 20, rows: 8 },
-    });
-    assert.equal(element.kind, "view");
-    assert.ok(element.children.length > 0);
+    const started = await app.start();
+    assert.equal(started.state, "active");
+    assert.ok(started.framesWritten > 0);
+    input.end();
+    const receipt = await app.run();
+    assert.equal(receipt.outcome, "eof");
+    assert.ok(receipt.framesWritten > 0);
   } finally {
     await app.close();
     disposeStarter();

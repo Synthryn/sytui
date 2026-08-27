@@ -13,6 +13,7 @@ const BUILD_CONFIG = join(EXAMPLE_ROOT, "tsconfig.build.json");
 const LINT_CONFIG = join(EXAMPLE_ROOT, "tsconfig.oxlint.json");
 const PACKAGE_MANIFEST = join(EXAMPLE_ROOT, "package.json");
 const SYTUI_MANIFEST = join(EXAMPLE_ROOT, "sytui.manifest.json");
+const PACKED_SMOKE = join(EXAMPLE_ROOT, "test", "packed-install-smoke.mjs");
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
@@ -71,6 +72,12 @@ void test("keeps the PTY consumer on the supported facade boundary", () => {
     "npm run build && node --test test/pty-smoke.test.mjs",
   );
   assert.equal(manifest.scripts["test:bun"], "npm run build && bun test test/pty-smoke.test.mjs");
+
+  const packedSmoke = readFileSync(PACKED_SMOKE, "utf8");
+  assert.match(packedSmoke, /installedProgram/u);
+  assert.match(packedSmoke, /runWithEof\(process\.execPath/u);
+  assert.match(packedSmoke, /SYTUI_NATIVE_ARTIFACT_MISSING/u);
+  assert.match(packedSmoke, /SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED/u);
 
   const source = readFileSync(PROGRAM_SOURCE, "utf8");
   assert.match(source, /from "sytui"/u);

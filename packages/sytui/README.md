@@ -201,7 +201,8 @@ visible loading and failure states, so strict packed consumers can start from
 an honest async/error interaction pattern rather than only a happy path.
 Its runtime imports resolve to the packed native facade and `sytui/ui` entry
 point; generated tests run with `npm test` under Node or `npm run test:bun`
-under Bun. No generated application source imports an implementation package.
+under Bun, including a native-backed start/run and EOF smoke. No generated
+application source imports an implementation package.
 Embedders can use the same deterministic generator via `sytui/starter`:
 
 ```ts

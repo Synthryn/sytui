@@ -177,7 +177,10 @@ describe("sytui starter", () => {
       expect(generatedTest).not.toContain("inputController.setValue");
       expect(generatedTest).not.toContain("source.updateState");
       const bunSmoke = fs.readFileSync(join(first, "test/bun-smoke.test.mjs"), "utf8");
-      expect(bunSmoke).toContain("source.render");
+      expect(bunSmoke).toContain("new PassThrough()");
+      expect(bunSmoke).toContain("await app.start()");
+      expect(bunSmoke).toContain("await app.run()");
+      expect(bunSmoke).toContain('assert.equal(receipt.outcome, "eof")');
       expect(bunSmoke).toContain('from "sytui"');
       expect(bunSmoke).toContain('from "../dist/app.js"');
       expect(bunSmoke).not.toMatch(/@sytui\//u);
