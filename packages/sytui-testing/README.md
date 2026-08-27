@@ -33,7 +33,7 @@ try {
   harness.clock.advanceTo("1000");
   harness.terminal.key("Enter");
   harness.terminal.text("ready");
-  const capture = harness.capture();
+  const capture = await harness.capture();
   expect(capture.canonicalJson).toBe(expectedGolden);
 } finally {
   harness.dispose();

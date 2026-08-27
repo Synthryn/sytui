@@ -233,7 +233,7 @@ test("runs takeover, media, native harness, diagnostics, and redaction recipes",
   });
   try {
     assert.equal(harness.terminal.text("ready").kind, "text");
-    const capture = harness.capture();
+    const capture = await harness.capture();
     assert.equal(capture.schema, testing.NATIVE_TEST_CAPTURE_SCHEMA);
     assert.equal(capture.atMicros, "7");
     assert.ok(capture.inputEvents.length > 0);

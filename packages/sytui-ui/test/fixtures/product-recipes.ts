@@ -218,7 +218,7 @@ const nativeHarness = createNativeTestHarness({
   viewport: { columns: 20, rows: 4 },
 });
 nativeHarness.terminal.text("ready");
-const nativeCapture = nativeHarness.capture();
+const nativeCapture = await nativeHarness.capture();
 const redactedJson = redactJsonValue({ class: "semantic", secret: "password=hunter2" });
 const redactedText = redactText("Bearer product-token");
 
