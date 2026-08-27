@@ -36,7 +36,7 @@ import { COMPONENT_WORKER_SOURCE } from "./worker-source.ts";
 
 const SYSTEM_CLOCK: ComponentHostClock = Object.freeze({ now: (): number => Date.now() });
 
-const COMPONENT_RUNNER_HANDLE_TOKEN = Object.freeze({});
+const COMPONENT_RUNNER_HANDLE_TOKEN = {};
 let readRunnerHandleBinding: (candidate: ComponentRunnerHandle) => RunnerHandleRecord | null = () =>
   null;
 

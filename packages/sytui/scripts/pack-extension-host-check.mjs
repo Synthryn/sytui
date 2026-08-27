@@ -39,6 +39,19 @@ const originalWeakSetHas = weakSetHasDescriptor?.value;
 if (typeof originalWeakMapGet !== "function" || typeof originalWeakSetHas !== "function") {
   throw new Error("Weak collection intrinsics are unavailable");
 }
+const objectFreezeDescriptor = Object.getOwnPropertyDescriptor(Object, "freeze");
+const originalObjectFreeze = objectFreezeDescriptor?.value;
+if (objectFreezeDescriptor === undefined || typeof originalObjectFreeze !== "function") {
+  throw new Error("Object.freeze is unavailable");
+}
+const capturedFreezeCandidates = new Set();
+Object.defineProperty(Object, "freeze", {
+  ...objectFreezeDescriptor,
+  value(value) {
+    capturedFreezeCandidates.add(value);
+    return Reflect.apply(originalObjectFreeze, this, [value]);
+  },
+});
 const originalSymbol = globalThis.Symbol;
 let capturedComponentRunnerToken;
 globalThis.Symbol = new Proxy(originalSymbol, {
@@ -165,6 +178,29 @@ try {
     TypeError,
     "a caller-provided runner callback must not be admitted with a guessed token",
   );
+  const capturedHandles = [];
+  for (const candidate of [...capturedFreezeCandidates]) {
+    try {
+      capturedHandles.push(Reflect.construct(ComponentRunnerHandle, [candidate, forgedRecord]));
+    } catch {
+      // A captured value that is not the private constructor identity is expected to fail closed.
+    }
+  }
+  for (const capturedHandle of capturedHandles) {
+    const result = extensionHost.createComponentSupervisor(
+      forgedManifest,
+      forgedPolicy,
+      capturedHandle,
+      { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
+    );
+    assert.equal(result.ok, false, "a captured Object.freeze value admitted a runner handle");
+  }
+  assert.equal(forgedInstantiateCalls, 0, "a captured Object.freeze value invoked the supplied loader");
+  assert.equal(
+    capturedHandles.length,
+    0,
+    "a captured Object.freeze value was accepted as the runner-handle token",
+  );
   forgedHandle = Object.create(ComponentRunnerHandle.prototype);
   crossRealmHandle = runInNewContext("Object.create(prototype)", {
     prototype: ComponentRunnerHandle.prototype,
@@ -202,6 +238,7 @@ try {
   assert.equal(forgedInstantiateCalls, 0, "forged runner callback was invoked");
 } finally {
   globalThis.Symbol = originalSymbol;
+  Object.defineProperty(Object, "freeze", objectFreezeDescriptor);
   Object.defineProperty(WeakMap.prototype, "get", weakMapGetDescriptor);
   Object.defineProperty(WeakSet.prototype, "has", weakSetHasDescriptor);
 }
