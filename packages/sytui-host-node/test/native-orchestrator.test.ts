@@ -300,7 +300,7 @@ describe("native orchestrator", () => {
     const fixture = fakeSession();
     let invalidated = true;
     const submission = Uint8Array.of(7);
-    const shouldAdmit = vi.fn(() => !invalidated);
+    const shouldAdmit = vi.fn<() => boolean>(() => !invalidated);
     const orchestrator = createNativeOrchestrator({
       source,
       session: fixture.session,
