@@ -475,7 +475,7 @@ fn malformed_and_over_limit_requests_fail_before_layout() {
 }
 
 #[test]
-fn synthetic_layout_root_cannot_be_an_overlay_owner() {
+fn standalone_layout_maximum_identity_is_not_reserved() {
     let mut request =
         LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, LayoutNode::new(u64::MAX));
     request.overlays.push(LayoutOverlay {
@@ -489,11 +489,11 @@ fn synthetic_layout_root_cannot_be_an_overlay_owner() {
         clip_to_owner: true,
     });
 
-    let error = LayoutAdapter::new()
+    let result = LayoutAdapter::new()
         .solve(&request)
-        .expect_err("the synthetic layout root must not own an overlay");
-    assert_eq!(error.kind(), LayoutErrorKind::InvalidInput);
-    assert!(error.message().contains("synthetic layout root"));
+        .expect("the public adapter must preserve standalone node identities");
+    assert_eq!(placement(&result, u64::MAX).id, u64::MAX);
+    assert_eq!(placement(&result, 9).owner_id, Some(u64::MAX));
 }
 
 #[test]

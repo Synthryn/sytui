@@ -6,7 +6,7 @@
 //! source strings.  A span owns one grapheme and its terminal-cell width, so
 //! a wide grapheme can never be split at a style or cell boundary.
 
-use std::fmt;
+use std::{fmt, sync::Arc};
 
 use crate::{UnicodeClusterKind, UnicodeProfile};
 
@@ -388,6 +388,22 @@ impl CellGrid {
         &self.cells
     }
 
+    /// Return an estimate of resident storage, including vector capacities
+    /// and strings retained by head cells.
+    pub fn memory_bytes(&self) -> usize {
+        self.cells
+            .capacity()
+            .saturating_mul(std::mem::size_of::<TextCell>())
+            .saturating_add(
+                self.cells
+                    .iter()
+                    .filter_map(|cell| cell.text.as_ref())
+                    .map(String::capacity)
+                    .fold(0, usize::saturating_add),
+            )
+            .saturating_add(std::mem::size_of::<Self>())
+    }
+
     /// Write a span, clearing any previous head or continuation it touches.
     ///
     /// Clearing the complete previous grapheme before writing prevents a
@@ -449,12 +465,15 @@ impl CellGrid {
 }
 
 /// A materialized frame produced from one run buffer.
+///
+/// Cloning a frame shares its immutable span and cell-grid storage, so a
+/// positioned surface can reuse a frame without duplicating its text payload.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TextFrame {
     columns: usize,
     rows: usize,
-    spans: Vec<CellSpan>,
-    grid: CellGrid,
+    spans: Arc<Vec<CellSpan>>,
+    grid: Arc<CellGrid>,
     cursor: Option<CursorLocation>,
 }
 
@@ -471,7 +490,7 @@ impl TextFrame {
 
     /// Return spans in deterministic source/layout order.
     pub fn spans(&self) -> &[CellSpan] {
-        &self.spans
+        self.spans.as_slice()
     }
 
     /// Return row-major cells. Strings are only stored on head cells.
@@ -482,6 +501,20 @@ impl TextFrame {
     /// Return the materialized cursor location, if requested.
     pub const fn cursor(&self) -> Option<CursorLocation> {
         self.cursor
+    }
+
+    /// Return an estimate of resident storage, including vector capacities
+    /// and strings retained by spans and cells.
+    pub fn memory_bytes(&self) -> usize {
+        self.spans
+            .capacity()
+            .saturating_mul(std::mem::size_of::<CellSpan>())
+            .saturating_add(
+                self.spans.iter().map(|span| span.text.capacity()).fold(0, usize::saturating_add),
+            )
+            .saturating_add(self.grid.memory_bytes())
+            .saturating_add(std::mem::size_of::<usize>().saturating_mul(4))
+            .saturating_add(std::mem::size_of::<Self>())
     }
 }
 
@@ -673,7 +706,13 @@ impl TextRunBuffer {
         for span in &state.spans {
             grid.write_span(span)?;
         }
-        Ok(TextFrame { columns, rows, spans: state.spans, grid, cursor: state.cursor_location })
+        Ok(TextFrame {
+            columns,
+            rows,
+            spans: Arc::new(state.spans),
+            grid: Arc::new(grid),
+            cursor: state.cursor_location,
+        })
     }
 }
 

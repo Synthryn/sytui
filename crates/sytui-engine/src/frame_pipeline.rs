@@ -1,14 +1,14 @@
 //! One-shot retained frame assembly from tree state through ANSI bytes.
 
-use std::{collections::BTreeMap, fmt};
+use std::{collections::BTreeMap, fmt, mem::size_of};
 
 use sytui_protocol::{NodeId, PropertyValue};
 
 use crate::{
     AnsiEncodeError, AnsiEncodeOptions, AnsiFrame, CompositeFrame, CompositorError, EngineError,
     EngineState, FrameDiff, FrameDiffError, LayoutRect, LayoutResult, NodeKind, PaintSurface,
-    ScreenBuffer, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextStyle,
-    UnicodeProfile, VisualLayer, compose, diff_frames,
+    ScreenBuffer, TextCell, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError,
+    TextStyle, UnicodeProfile, VisualLayer, compose, diff_frames,
 };
 
 /// Inputs selected for one coherent retained frame build.
@@ -210,7 +210,9 @@ fn build_layout_composite(
 
     let overlay_plans = plan_overlay_paint(state, layout, options.profile)?;
     let mut overlay_frames: BTreeMap<OverlayPaintKey, TextFrame> = BTreeMap::new();
-    let mut surfaces = Vec::new();
+    let mut surfaces = Vec::with_capacity(layout.placements.len());
+    let mut materialized_frame_bytes = 0_usize;
+    let metadata_bytes = overlay_metadata_bytes(layout, overlay_plans.len())?;
     for placement in &layout.placements {
         if !placement.visible {
             continue;
@@ -252,6 +254,21 @@ fn build_layout_composite(
                     TextLayoutOptions::default(),
                     plan.max_rows,
                 )?;
+                materialized_frame_bytes = materialized_frame_bytes
+                    .checked_add(frame.memory_bytes())
+                    .ok_or_else(|| {
+                        FramePipelineError::Engine(EngineError::invalid_input(
+                            "overlay paint resident-byte accounting overflowed",
+                        ))
+                    })?;
+                if metadata_bytes
+                    .checked_add(materialized_frame_bytes)
+                    .is_none_or(|bytes| bytes > MAX_OVERLAY_PAINT_MEMORY_BYTES)
+                {
+                    return Err(overlay_memory_limit_error(
+                        metadata_bytes.saturating_add(materialized_frame_bytes),
+                    ));
+                }
                 overlay_frames.insert(key, frame.clone());
                 frame
             };
@@ -266,6 +283,11 @@ fn build_layout_composite(
 }
 
 const MAX_OVERLAY_PAINT_CELLS: usize = crate::MAX_TEXT_CELLS;
+const MAX_OVERLAY_PAINT_MEMORY_BYTES: usize = crate::MAX_SCREEN_MEMORY_BYTES.saturating_mul(2);
+// Account for allocator metadata on the immutable frame backing allocations.
+const OVERLAY_ALLOCATION_OVERHEAD_BYTES: usize = size_of::<usize>().saturating_mul(2);
+// Reserve cache-node space not represented by the key/value sizes.
+const OVERLAY_MAP_ENTRY_OVERHEAD_BYTES: usize = 128;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct OverlayPaintKey {
@@ -280,6 +302,8 @@ struct OverlayPaintPlan {
     width: usize,
     max_rows: usize,
     uses: usize,
+    source_bytes: usize,
+    estimated_frame_bytes: usize,
 }
 
 fn plan_overlay_paint(
@@ -323,7 +347,13 @@ fn plan_overlay_paint(
             width,
             profile_id: profile.id,
         };
-        let entry = plans.entry(key).or_insert(OverlayPaintPlan { width, max_rows, uses: 0 });
+        let entry = plans.entry(key).or_insert(OverlayPaintPlan {
+            width,
+            max_rows,
+            uses: 0,
+            source_bytes: text.len(),
+            estimated_frame_bytes: 0,
+        });
         entry.max_rows = entry.max_rows.max(max_rows);
         entry.uses = entry.uses.checked_add(1).ok_or_else(|| {
             FramePipelineError::Engine(EngineError::invalid_input(
@@ -333,7 +363,8 @@ fn plan_overlay_paint(
     }
 
     let mut resident_cells = 0_usize;
-    for plan in plans.values() {
+    let mut resident_bytes = overlay_metadata_bytes(layout, plans.len())?;
+    for plan in plans.values_mut() {
         let cells_per_surface = plan.width.checked_mul(plan.max_rows).ok_or_else(|| {
             FramePipelineError::Engine(EngineError::invalid_input(
                 "overlay paint surface cell count overflowed",
@@ -354,8 +385,114 @@ fn plan_overlay_paint(
                 "overlay paint cells {resident_cells} exceed maximum {MAX_OVERLAY_PAINT_CELLS}"
             ))));
         }
+        plan.estimated_frame_bytes =
+            estimate_overlay_frame_bytes(plan.source_bytes, plan.width, plan.max_rows, profile)?;
+        resident_bytes =
+            resident_bytes.checked_add(plan.estimated_frame_bytes).ok_or_else(|| {
+                FramePipelineError::Engine(EngineError::invalid_input(
+                    "overlay paint resident-byte accounting overflowed",
+                ))
+            })?;
+        if resident_bytes > MAX_OVERLAY_PAINT_MEMORY_BYTES {
+            return Err(overlay_memory_limit_error(resident_bytes));
+        }
     }
     Ok(plans)
+}
+
+fn overlay_metadata_bytes(
+    layout: &LayoutResult,
+    unique_frames: usize,
+) -> Result<usize, FramePipelineError> {
+    let map_entry_bytes = size_of::<OverlayPaintKey>()
+        .saturating_mul(2)
+        .saturating_add(size_of::<OverlayPaintPlan>())
+        .saturating_add(size_of::<TextFrame>())
+        .saturating_add(OVERLAY_MAP_ENTRY_OVERHEAD_BYTES.saturating_mul(2));
+    let map_bytes = unique_frames.checked_mul(map_entry_bytes).ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "overlay paint resident-byte accounting overflowed",
+        ))
+    })?;
+    let arc_bytes =
+        unique_frames.checked_mul(OVERLAY_ALLOCATION_OVERHEAD_BYTES).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint resident-byte accounting overflowed",
+            ))
+        })?;
+    let surface_bytes =
+        layout.placements.len().checked_mul(size_of::<PaintSurface>()).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint resident-byte accounting overflowed",
+            ))
+        })?;
+    map_bytes.checked_add(arc_bytes).and_then(|bytes| bytes.checked_add(surface_bytes)).ok_or_else(
+        || {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint resident-byte accounting overflowed",
+            ))
+        },
+    )
+}
+
+fn estimate_overlay_frame_bytes(
+    source_bytes: usize,
+    width: usize,
+    rows: usize,
+    profile: UnicodeProfile,
+) -> Result<usize, FramePipelineError> {
+    let cells = width.checked_mul(rows).ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "overlay paint resident-byte accounting overflowed",
+        ))
+    })?;
+    let span_count = cells.min(source_bytes);
+    let span_capacity =
+        if span_count == 0 { 0 } else { span_count.checked_mul(2).unwrap_or(usize::MAX).max(4) };
+    let span_text_bytes = source_bytes.checked_mul(profile.tab_size.max(1)).ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "overlay paint resident-byte accounting overflowed",
+        ))
+    })?;
+    let string_allocations = span_count
+        .checked_mul(OVERLAY_ALLOCATION_OVERHEAD_BYTES.saturating_mul(2))
+        .ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint resident-byte accounting overflowed",
+            ))
+        })?;
+    let grid_bytes = size_of::<crate::CellGrid>()
+        .checked_add(cells.checked_mul(size_of::<TextCell>()).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint resident-byte accounting overflowed",
+            ))
+        })?)
+        .and_then(|bytes| bytes.checked_add(span_text_bytes))
+        .ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint resident-byte accounting overflowed",
+            ))
+        })?;
+    size_of::<TextFrame>()
+        .checked_add(size_of::<crate::CellSpan>())
+        .and_then(|bytes| {
+            bytes.checked_add(span_capacity.checked_mul(size_of::<crate::CellSpan>())?)
+        })
+        .and_then(|bytes| bytes.checked_add(span_text_bytes))
+        .and_then(|bytes| bytes.checked_add(grid_bytes))
+        .and_then(|bytes| bytes.checked_add(string_allocations))
+        .and_then(|bytes| bytes.checked_add(OVERLAY_ALLOCATION_OVERHEAD_BYTES.saturating_mul(2)))
+        .ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint resident-byte accounting overflowed",
+            ))
+        })
+}
+
+fn overlay_memory_limit_error(actual: usize) -> FramePipelineError {
+    FramePipelineError::Engine(EngineError::invalid_input(format!(
+        "overlay paint resident bytes {actual} exceed maximum {MAX_OVERLAY_PAINT_MEMORY_BYTES}"
+    )))
 }
 
 fn retained_paint_source<'state>(

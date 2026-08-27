@@ -508,12 +508,13 @@ fn layout_with_overlays_rejects_nonretained_owner_before_cache_mutation() {
 fn repeated_overlay_sources_are_cached_and_row_bounded() {
     let root = handle(1);
     let owner = handle(2);
+    let mut source = "x\n".repeat(usize::try_from(MAX_TEXT_BYTES).expect("text limit") / 2 - 1);
+    source.push_str("xx");
     let batch = MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,
         vec![
             Mutation::CreateRoot { handle: root },
-            Mutation::CreateView { handle: owner, parent: root },
-            property(owner, "text", PropertyValue::Text(text("long overlay source"))),
+            Mutation::CreateText { handle: owner, parent: root, text: text(&source) },
             style(root, "width", PropertyValue::Integer(20)),
             style(root, "height", PropertyValue::Integer(1)),
             style(owner, "width", PropertyValue::Integer(1)),
@@ -540,7 +541,51 @@ fn repeated_overlay_sources_are_cached_and_row_bounded() {
         .layout_with_overlays(LayoutViewport { columns: 20, rows: 1 }, overlays)
         .expect("bounded repeated overlays should solve");
     let frame = engine.commit_frame(20).expect("bounded repeated overlays should paint");
-    assert_eq!(frame.screen().text_at(0, 0), Some("l"));
+    assert_eq!(frame.screen().text_at(0, 0), Some("x"));
+}
+
+#[test]
+fn unique_overlay_frames_are_bounded_by_resident_bytes() {
+    let root = handle(1);
+    let owner = handle(2);
+    let mut source = "x\n".repeat(usize::try_from(MAX_TEXT_BYTES).expect("text limit") / 2 - 1);
+    source.push_str("xx");
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: owner, parent: root, text: text(&source) },
+            style(root, "width", PropertyValue::Integer(1_400)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(owner, "width", PropertyValue::Integer(1_400)),
+            style(owner, "height", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let overlays = (0..1_400_usize)
+        .map(|index| LayoutOverlay {
+            id: 10_000 + u64::try_from(index).expect("overlay ID"),
+            owner_id: owner.node().get(),
+            x: 0,
+            y: 0,
+            width: u32::try_from(index + 1).expect("overlay width"),
+            height: 1,
+            z_index: i32::try_from(index).expect("overlay z-index"),
+            clip_to_owner: false,
+        })
+        .collect();
+    engine
+        .layout_with_overlays(LayoutViewport { columns: 1_400, rows: 1 }, overlays)
+        .expect("overlay geometry should be admitted before painting");
+
+    let error =
+        engine.commit_frame(1_400).expect_err("unique overlay frame residency must be bounded");
+    assert!(matches!(error, FramePipelineError::Engine(ref engine_error)
+        if engine_error.kind() == EngineErrorKind::InvalidInput
+            && engine_error.message().contains("overlay paint resident bytes")));
 }
 
 #[test]
