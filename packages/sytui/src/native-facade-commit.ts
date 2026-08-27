@@ -24,6 +24,16 @@ export interface NativeFacadeCommitAcknowledgement {
   readonly transaction: string;
 }
 
+export function registerNativeFacadeCommit(
+  transaction: string,
+  pendingCommitQueue: NativeFacadePendingCommit[],
+  pendingCommits: Map<string, NativeFacadePendingCommit>,
+): void {
+  const pending = pendingCommitQueue.shift();
+  if (pending === undefined) return;
+  pendingCommits.set(transaction, pending);
+}
+
 interface NativeEvidencePublisherOptions {
   readonly interaction: InputInteractionHost | undefined;
   readonly onPublished: (commit: NativeCommitEvidence) => void;
@@ -39,13 +49,14 @@ export function publishAcknowledgedNativeCommit(options: {
   readonly currentArtifacts: InputInteractionArtifactSnapshot | null | undefined;
   readonly interaction: InputInteractionHost | undefined;
   readonly onPublished: (commit: NativeCommitEvidence) => void;
+  readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
   readonly pendingPublications: NativeFacadePendingPublication[];
   readonly routeBridge: NativeInteractionRouteBridge | null;
-  readonly takePending: (transaction: string) => NativeFacadePendingCommit | undefined;
 }): void {
   const { acknowledgement } = options;
   if (!acknowledgement.accepted) throw new Error("native session rejected an admitted commit");
-  const pending = options.takePending(acknowledgement.transaction);
+  const pending = options.pendingCommits.get(acknowledgement.transaction);
+  options.pendingCommits.delete(acknowledgement.transaction);
   if (pending === undefined || options.routeBridge === null) return;
   // Interaction evidence is valid only after the native engine reports the
   // applied frame. Never synthesize that receipt from the admitted context:
@@ -95,7 +106,16 @@ export function publishAcknowledgedNativeCommit(options: {
     witness.geometry,
     pending.context.targetBindings,
   );
-  if (publishNativeEvidence({ ...options, evidence })) return;
+  if (
+    publishNativeEvidence({
+      evidence,
+      interaction: options.interaction,
+      onPublished: options.onPublished,
+      pendingPublications: options.pendingPublications,
+      routeBridge: options.routeBridge,
+    })
+  )
+    return;
   if (options.pendingPublications.length >= MAX_PENDING_NATIVE_PUBLICATIONS) {
     throw new Error("native interaction publication queue is full");
   }

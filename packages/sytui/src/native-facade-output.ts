@@ -156,9 +156,9 @@ async function drainFramedNativeOutput(
     if (onOutput !== undefined) {
       const receipt = await onOutput(output, recordWatermark);
       assertNativeOutputReceipt(receipt, output, expectedFrameId);
+      sequence += 1;
+      options.setOutputSequence(sequence);
     }
-    sequence += 1;
-    options.setOutputSequence(sequence);
   }
 }
 

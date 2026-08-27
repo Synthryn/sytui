@@ -1,0 +1,62 @@
+import type {
+  InputInteractionHost,
+  NativeSessionHandle,
+  NodeTerminalNativeInputResult,
+} from "@sytui/host-node";
+
+import type { NativeRootCommitSource } from "./native-root.ts";
+
+export interface NativeFacadeResizeOptions {
+  readonly committedViewport: { columns: number; rows: number };
+  readonly disposed: () => boolean;
+  readonly disposing: () => boolean;
+  readonly interaction: InputInteractionHost | undefined;
+  readonly notifySourceCommit: (source: string) => void;
+  readonly rootCommitSource: NativeRootCommitSource | undefined;
+  readonly routeGeneration: string | undefined;
+  readonly session: () => NativeSessionHandle | null;
+  readonly setCommittedViewportEpoch: (epoch: bigint) => void;
+  readonly setViewportEpoch: (epoch: bigint) => void;
+  readonly viewport: { columns: number; rows: number };
+  readonly viewportEpoch: () => bigint;
+}
+
+export function createNativeFacadeResizeHandler(
+  options: NativeFacadeResizeOptions,
+): (columns: number, rows: number) => Promise<NodeTerminalNativeInputResult | void> {
+  return async (columns, rows): Promise<NodeTerminalNativeInputResult | void> => {
+    await Promise.resolve();
+    if (options.disposed() && !options.disposing()) {
+      throw new Error("native facade bridge is disposed");
+    }
+    const session = options.session();
+    if (session === null)
+      throw new Error("native resize arrived before the native session started");
+    if (options.viewport.columns === columns && options.viewport.rows === rows) return;
+    session.resize(columns, rows);
+    options.viewport.columns = columns;
+    options.viewport.rows = rows;
+    const viewportEpoch = options.viewportEpoch() + 1n;
+    options.setViewportEpoch(viewportEpoch);
+    if (options.rootCommitSource !== undefined) {
+      options.committedViewport.columns = columns;
+      options.committedViewport.rows = rows;
+      options.setCommittedViewportEpoch(viewportEpoch);
+    }
+    options.notifySourceCommit("physical-resize");
+    const interaction = options.interaction;
+    if (interaction === undefined) return;
+    const event = Object.freeze({
+      type: "resize" as const,
+      columns,
+      rows,
+      routeGeneration: options.routeGeneration ?? "0",
+    });
+    const result = interaction.dispatch(event);
+    if (!result.ok) throw new Error(result.error.remedy);
+    return Object.freeze({
+      events: Object.freeze([event]),
+      receipts: Object.freeze([result.value]),
+    });
+  };
+}

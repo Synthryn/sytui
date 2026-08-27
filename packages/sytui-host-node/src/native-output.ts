@@ -220,6 +220,7 @@ export class NativeOutputBarrierQueue {
       if (this.#cancelledTransactions.has(transaction)) this.#completions.delete(transaction);
     }
     trimCancellations(this.#cancelledTransactions);
+    if (cancelled) this.drainAcceptedWatermarks();
     return cancelled;
   }
 

@@ -250,6 +250,42 @@ export function recordHandleStep(
   );
 }
 
+export function recordRejectedOrTimedOut<Value>(
+  stage: NodeHostTeardownStage,
+  result: Exclude<
+    BoundedOperation<Value>,
+    Readonly<{ readonly kind: "fulfilled"; readonly value: Value }>
+  >,
+  steps: NodeHostTeardownStep[],
+  issues: NodeHostTeardownIssue[],
+  teardownTimeoutMs: number,
+): void {
+  if (result.kind === "timed-out") {
+    steps.push(Object.freeze({ stage, outcome: "uncertain" }));
+    issues.push(
+      teardownIssue(
+        stage,
+        "uncertain",
+        new NodeTerminalHostError(
+          "SYTUI_HOST_TEARDOWN_TIMEOUT",
+          `a terminal ${stage} teardown within ${teardownTimeoutMs}ms`,
+          "teardown deadline elapsed",
+          "discard the route and complete restoration before reopening it",
+        ),
+      ),
+    );
+    return;
+  }
+  steps.push(Object.freeze({ stage, outcome: "failed" }));
+  issues.push(
+    teardownIssue(
+      stage,
+      "failed",
+      toHostError(`${stage} teardown`, result.cause, "SYTUI_HOST_TEARDOWN_FAILURE"),
+    ),
+  );
+}
+
 export function closeOutcome(
   issues: readonly NodeHostTeardownIssue[],
 ): NodeHostCloseReport["outcome"] {

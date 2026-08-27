@@ -4,8 +4,16 @@ import {
   CapabilityLedger,
   decodeSemanticEventBatch,
   InputInteractionHost,
+  InputParser,
+  ModeLeaseManager,
+  NodeTerminalHost,
+  PLAIN_ADAPTER,
+  ProbeBroker,
+  SerializedWriter,
+  TerminalSession,
   type NodeTerminalNativeInputIngress,
   type NodeHostWriteReceipt,
+  type NodeHostTeardownScheduler,
   type InputInteractionArtifactSnapshot,
   type NativeAppliedCommit,
   type NativeCommitContext,
@@ -20,7 +28,11 @@ import {
   type NativeInteractionEvidence,
   type NativeInputAdmission,
   type SemanticEvent,
+  type NodeTerminalHandle,
+  type PlainRouteConfiguration,
+  type WriterSink,
 } from "@sytui/host-node";
+import type { RouteEvidence } from "@sytui/spec";
 import {
   CommandRegistry,
   createAccessibilitySnapshot,
@@ -61,6 +73,7 @@ const element: UIElement = Object.freeze({
   props: Object.freeze({}),
   children: Object.freeze([]),
 });
+const NEVER = new Promise<void>(() => undefined);
 
 function requireNativeIngress(
   ingress: NodeTerminalNativeInputIngress | null,
@@ -427,6 +440,102 @@ function nativeOutputReceipt(
       },
     },
   };
+}
+
+function throwForCommitPhase(phase: string, expected: string, error: Error): void {
+  if (phase === expected) throw error;
+}
+
+function nativeFrameForRootKey(
+  key: string | null,
+  first: SytuiCellFrame,
+  second: SytuiCellFrame,
+): SytuiCellFrame {
+  return key === "second" ? second : first;
+}
+
+interface NativeOutputHostFixture {
+  readonly host: NodeTerminalHost;
+  readonly receipts: string[];
+  readonly writes: number[];
+}
+
+function nativeOutputRoute(): RouteEvidence {
+  return {
+    routeId: "native-output-test",
+    routeGeneration: "1",
+    observedAt: "1",
+    topology: [
+      {
+        kind: "terminal",
+        name: "native-output-test",
+        version: "0.1",
+        configurationHash: "a".repeat(64),
+      },
+    ],
+  };
+}
+
+function nativeOutputRouteConfiguration(route: RouteEvidence): PlainRouteConfiguration {
+  return {
+    kind: "plain",
+    adapterVersion: "0.1",
+    configurationRevision: "0.1",
+    route,
+    profile: { kind: "plain", revision: "0.1" },
+  };
+}
+
+function createNativeOutputHost(): NativeOutputHostFixture {
+  const route = nativeOutputRoute();
+  const writes: number[] = [];
+  const receipts: string[] = [];
+  const sink: WriterSink = {
+    write(bytes, offset) {
+      writes.push(...bytes.subarray(offset));
+      return { status: "accepted", acceptedBytes: bytes.byteLength - offset };
+    },
+  };
+  const parser = new InputParser({ routeGeneration: route.routeGeneration });
+  const session = new TerminalSession({
+    parser,
+    writer: new SerializedWriter(sink),
+    modes: new ModeLeaseManager(),
+    routeGeneration: route.routeGeneration,
+    surfaceId: "native-output-test",
+  });
+  const capabilities = new CapabilityLedger({
+    route: route.routeId,
+    routeGeneration: route.routeGeneration,
+  });
+  const probes = new ProbeBroker({
+    ledger: capabilities,
+    parserLeases: {
+      acquire(context) {
+        return Object.freeze({ ...context, release: () => undefined });
+      },
+    },
+    querySink: { send: () => undefined },
+  });
+  const handle: NodeTerminalHandle = {
+    open: () => ({ outcome: "opened" }),
+    read: () => ({ outcome: "eof" }),
+    close: () => ({ outcome: "closed" }),
+  };
+  const scheduler: NodeHostTeardownScheduler = {
+    schedule: () => ({ expired: NEVER, cancel: () => undefined }),
+  };
+  const host = new NodeTerminalHost({
+    adapter: PLAIN_ADAPTER,
+    route: nativeOutputRouteConfiguration(route),
+    capabilities,
+    probes,
+    session,
+    handle,
+    clock: { now: () => 10 },
+    teardown: { scheduler, timeoutMs: 100 },
+  });
+  return { host, receipts, writes };
 }
 
 function outputChunk(
@@ -1815,7 +1924,7 @@ describe("native public facade bridge", () => {
     }));
     tracked.subscribe((commit) => {
       phases.push(commit.phase);
-      if (commit.phase === "prepared") throw preparationFailure;
+      throwForCommitPhase(commit.phase, "prepared", preparationFailure);
     });
     const output = tracked.renderRoot(element, renderContext);
 
@@ -1841,7 +1950,7 @@ describe("native public facade bridge", () => {
       },
     }));
     tracked.subscribe((commit) => {
-      if (commit.phase === "committed") throw commitFailure;
+      throwForCommitPhase(commit.phase, "committed", commitFailure);
     });
     const output = tracked.renderRoot(root, renderContext);
 
@@ -1861,11 +1970,12 @@ describe("native public facade bridge", () => {
     const artifacts = nativeInteractionArtifacts();
     const tracked = trackNativeRoot((root) => ({
       artifacts,
-      frame: root.key === "second" ? secondFrame : firstFrame,
+      frame: nativeFrameForRootKey(root.key, firstFrame, secondFrame),
     }));
     const firstOutput = tracked.renderRoot(first, renderContext);
     const session = new AbortAfterNativeAdmissionSession();
     const writes: Uint8Array[] = [];
+    let outputSequence = 0;
     const bridge = createNativeFacadeBridge({
       source: sourceFixture({ current: null }),
       viewport: { columns: 80, rows: 24 },
@@ -1874,7 +1984,8 @@ describe("native public facade bridge", () => {
       sessionFactory: () => session,
       onOutput: (bytes) => {
         writes.push(new Uint8Array(bytes));
-        return nativeOutputReceipt(bytes, bytes[0] ?? 0);
+        outputSequence += 1;
+        return nativeOutputReceipt(bytes, outputSequence);
       },
     });
     firstOutput.onPrepare?.();
@@ -1895,17 +2006,73 @@ describe("native public facade bridge", () => {
     await bridge.dispose();
   });
 
-  it("skips a prepared root aborted before reconciliation", async () => {
+  it("keeps NodeTerminalHost native receipts contiguous across an admitted abort", async () => {
     const first = Object.freeze({ ...element, key: "first" });
     const second = Object.freeze({ ...element, key: "second" });
+    const firstFrame = nativeFrame("first-frame");
+    const secondFrame = nativeFrame("second-frame");
     const artifacts = nativeInteractionArtifacts();
     const tracked = trackNativeRoot((root) => ({
       artifacts,
-      frame: nativeFrame(root.key === "second" ? "second-frame" : "first-frame"),
+      frame: nativeFrameForRootKey(root.key, firstFrame, secondFrame),
+    }));
+    const firstOutput = tracked.renderRoot(first, renderContext);
+    const session = new AbortAfterNativeAdmissionSession();
+    const fixture = createNativeOutputHost();
+    fixture.host.enableNativeOutputAuthority();
+    await fixture.host.open();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      rootProvider: tracked.rootProvider,
+      rootCommitSource: tracked,
+      sessionFactory: () => session,
+      nativeOutputAuthority: true,
+      onOutput: async (bytes, watermark): Promise<NodeHostWriteReceipt> => {
+        const receipt = await fixture.host.writeNativeOutput(bytes, watermark);
+        fixture.receipts.push(receipt.session.targetFrameId);
+        return receipt;
+      },
+      onNativeRootPrepared: fixture.host.stageNativeOutputCorrelation,
+      onNativeRootAborted: fixture.host.cancelNativeOutputCorrelation,
+      onNativeOutputReady: fixture.host.markNativeOutputReady,
+      onNativeOutputCorrelation: fixture.host.bindNativeOutputCorrelation,
+      onNativeOutputComplete: fixture.host.acknowledgeNativeOutput,
+    });
+    firstOutput.onPrepare?.();
+    firstOutput.onCommit?.();
+    await bridge.start();
+
+    const secondOutput = tracked.renderRoot(second, renderContext);
+    session.onAdmission = () => {
+      session.onAdmission = null;
+      secondOutput.onAbort?.();
+    };
+    secondOutput.onPrepare?.();
+    await bridge.whenIdle();
+
+    expect(session.commits).toHaveLength(3);
+    expect(fixture.receipts).toEqual(["native-1", "native-2"]);
+    expect(fixture.writes).toEqual([1, 3]);
+    expect(tracked.rootProvider()).toBe(first);
+    await bridge.dispose();
+    await fixture.host.close();
+  });
+
+  it("skips a prepared root aborted before reconciliation", async () => {
+    const first = Object.freeze({ ...element, key: "first" });
+    const second = Object.freeze({ ...element, key: "second" });
+    const firstFrame = nativeFrame("first-frame");
+    const secondFrame = nativeFrame("second-frame");
+    const artifacts = nativeInteractionArtifacts();
+    const tracked = trackNativeRoot((root) => ({
+      artifacts,
+      frame: nativeFrameForRootKey(root.key, firstFrame, secondFrame),
     }));
     const firstOutput = tracked.renderRoot(first, renderContext);
     const session = new FramedFakeNativeSession();
     const writes: Uint8Array[] = [];
+    let outputSequence = 0;
     const bridge = createNativeFacadeBridge({
       source: sourceFixture({ current: null }),
       viewport: { columns: 80, rows: 24 },
@@ -1914,7 +2081,8 @@ describe("native public facade bridge", () => {
       sessionFactory: () => session,
       onOutput: (bytes) => {
         writes.push(new Uint8Array(bytes));
-        return nativeOutputReceipt(bytes, bytes[0] ?? 0);
+        outputSequence += 1;
+        return nativeOutputReceipt(bytes, outputSequence);
       },
     });
     firstOutput.onPrepare?.();

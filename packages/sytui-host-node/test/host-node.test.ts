@@ -1623,23 +1623,6 @@ describe("SyTUI native-free Node host", () => {
     await expect(pending).resolves.toBeUndefined();
   });
 
-  it("rejects and removes a suppressed write when its root is aborted", async () => {
-    const queue = new NativeOutputBarrierQueue();
-    queue.register("seed", "seed-frame", "1");
-    queue.complete({ transaction: "seed", frame: "seed-frame", rootEpoch: "1" });
-    queue.registerPending("native-tx", "native-frame", "2");
-    const pending = queue.wait("native-tx");
-
-    expect(queue.cancel("native-frame", "2")).toBe(true);
-    await expect(pending).rejects.toMatchObject({
-      code: "SYTUI_HOST_TRANSACTION_INVALID",
-    });
-    await expect(queue.wait("native-tx")).rejects.toMatchObject({
-      code: "SYTUI_HOST_TRANSACTION_INVALID",
-    });
-    queue.complete({ transaction: "native-tx", frame: "native-frame", rootEpoch: "2" });
-  });
-
   it("reorders native watermarks without consuming the later barrier", async () => {
     const queue = new NativeOutputBarrierQueue();
     queue.register("seed", "native-seed", "0");

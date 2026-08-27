@@ -53,6 +53,7 @@ import {
   observeOperation,
   openValidationError,
   probeCloseIssues,
+  recordRejectedOrTimedOut,
   recordHandleStep,
   sessionCloseIssues,
   stepOutcome,
@@ -720,7 +721,7 @@ export class NodeTerminalHost {
       issues.push(...probeIssues);
       return;
     }
-    this.recordRejectedOrTimedOut("probes", result, steps, issues);
+    recordRejectedOrTimedOut("probes", result, steps, issues, this.#teardownTimeoutMs);
   }
 
   private recordSessionStep(
@@ -735,42 +736,7 @@ export class NodeTerminalHost {
       issues.push(...sessionIssues);
       return;
     }
-    this.recordRejectedOrTimedOut("session", result, steps, issues);
-  }
-
-  private recordRejectedOrTimedOut<Value>(
-    stage: NodeHostTeardownStage,
-    result: Exclude<
-      BoundedOperation<Value>,
-      Readonly<{ readonly kind: "fulfilled"; readonly value: Value }>
-    >,
-    steps: NodeHostTeardownStep[],
-    issues: NodeHostTeardownIssue[],
-  ): void {
-    if (result.kind === "timed-out") {
-      steps.push(Object.freeze({ stage, outcome: "uncertain" }));
-      issues.push(
-        teardownIssue(
-          stage,
-          "uncertain",
-          new NodeTerminalHostError(
-            "SYTUI_HOST_TEARDOWN_TIMEOUT",
-            `a terminal ${stage} teardown within ${this.#teardownTimeoutMs}ms`,
-            "teardown deadline elapsed",
-            "discard the route and complete restoration before reopening it",
-          ),
-        ),
-      );
-      return;
-    }
-    steps.push(Object.freeze({ stage, outcome: "failed" }));
-    issues.push(
-      teardownIssue(
-        stage,
-        "failed",
-        toHostError(`${stage} teardown`, result.cause, "SYTUI_HOST_TEARDOWN_FAILURE"),
-      ),
-    );
+    recordRejectedOrTimedOut("session", result, steps, issues, this.#teardownTimeoutMs);
   }
 
   private createTeardownDeadline(): TeardownDeadline {
