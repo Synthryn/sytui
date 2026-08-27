@@ -1,4 +1,5 @@
 import { SelectionController, VirtualizationController } from "@sytui/controllers";
+import { createNativeSession, selectHostEngine } from "@sytui/host-node";
 import { jsx, mount, Text } from "@sytui/jsx";
 import {
   BenchmarkFailure,
@@ -13,6 +14,113 @@ declare const process: {
   readonly stderr: Readonly<{ write(value: string): boolean }>;
   exitCode: number;
 };
+
+const NATIVE_COMMIT_MAGIC = [83, 89, 84, 77] as const;
+
+function u16(value: number): readonly number[] {
+  return [value & 0xff, (value >>> 8) & 0xff];
+}
+
+function u32(value: number): readonly number[] {
+  return [value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, (value >>> 24) & 0xff];
+}
+
+function u64(value: number): readonly number[] {
+  const bytes: number[] = [];
+  let remaining = BigInt(value);
+  for (let index = 0; index < 8; index += 1) {
+    bytes.push(Number(remaining & 0xffn));
+    remaining >>= 8n;
+  }
+  return bytes;
+}
+
+function nativeHandle(node: number): readonly number[] {
+  return [...u64(1), ...u64(node), ...u64(1)];
+}
+
+function nativeCommit(nodeCount: number): Uint8Array {
+  const text = new TextEncoder().encode(`native-${nodeCount}`);
+  return Uint8Array.from([
+    ...NATIVE_COMMIT_MAGIC,
+    ...u16(0),
+    ...u16(1),
+    ...u16(3),
+    1,
+    ...nativeHandle(1),
+    3,
+    ...nativeHandle(2),
+    ...nativeHandle(1),
+    ...u32(text.byteLength),
+    ...text,
+    7,
+    ...u64(1),
+  ]);
+}
+
+function waitForNativeReady(ready: () => number, label: string): void {
+  for (let attempt = 0; attempt < 100_000; attempt += 1) {
+    if (ready() > 0) return;
+  }
+  throw new Error(`native benchmark ${label} did not become ready`);
+}
+
+function exerciseNativeAdapter(nodeCount: number): void {
+  if (selectHostEngine() !== "native") {
+    throw new Error("native benchmark selected a non-native host engine");
+  }
+  const session = createNativeSession();
+  try {
+    const commitWithContext = session.commitWithContext;
+    if (commitWithContext === undefined) {
+      throw new Error("native benchmark artifact does not expose commit context");
+    }
+    const acknowledgement = commitWithContext(nativeCommit(nodeCount), {
+      sessionGeneration: "1",
+      sceneRevision: String(nodeCount),
+      rootEpoch: "1",
+      columns: 80,
+      rows: 24,
+    });
+    if (!acknowledgement.accepted) {
+      throw new Error("native benchmark commit was not accepted");
+    }
+    const pendingReadyEvents =
+      session.pendingReadyEvents === undefined
+        ? () => session.pendingEvents()
+        : () => session.pendingReadyEvents?.() ?? 0;
+    waitForNativeReady(pendingReadyEvents, "commit completion");
+    const commits = session.drainEvents(1);
+    if (commits.length !== 1 || commits[0]?.applied === undefined) {
+      throw new Error("native benchmark did not publish applied commit evidence");
+    }
+    if (session.pendingOutput() > 0) {
+      session.drainOutput(session.pendingOutput());
+    }
+
+    const feedInputWithAdmission = session.feedInputWithAdmission;
+    const drainInputEventsWithProvenance = session.drainInputEventsWithProvenance;
+    const pendingReadyInputEvents = session.pendingReadyInputEvents;
+    if (
+      feedInputWithAdmission === undefined ||
+      drainInputEventsWithProvenance === undefined ||
+      pendingReadyInputEvents === undefined
+    ) {
+      throw new Error("native benchmark artifact does not expose input provenance");
+    }
+    const input = feedInputWithAdmission(new TextEncoder().encode("a"));
+    if (input.count !== 1) {
+      throw new Error(`native benchmark admitted ${String(input.count)} input events`);
+    }
+    waitForNativeReady(pendingReadyInputEvents, "input completion");
+    const drainedInput = drainInputEventsWithProvenance(input.count);
+    if (drainedInput.events?.length !== input.count) {
+      throw new Error("native benchmark dropped a public input record");
+    }
+  } finally {
+    session.dispose();
+  }
+}
 
 function adapterProbe(nodeCount: number): BenchmarkAdapterResult {
   let state = { nodeCount };
@@ -44,6 +152,7 @@ function adapterProbe(nodeCount: number): BenchmarkAdapterResult {
   handle.command("item.activate");
   state = { nodeCount: nodeCount + 1 };
   for (const listener of listeners) listener();
+  exerciseNativeAdapter(nodeCount);
   const selection = new SelectionController({
     items: Array.from({ length: Math.min(32, nodeCount) }, (_, index) => ({
       id: `item-${index}`,
