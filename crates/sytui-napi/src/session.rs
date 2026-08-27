@@ -7,7 +7,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use napi::{
     Status,
@@ -42,6 +42,23 @@ use crate::{
 };
 
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
+const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The worker shutdown boundary needs a real monotonic deadline for Condvar timeouts."
+)]
+fn shutdown_deadline() -> Instant {
+    Instant::now() + WORKER_SHUTDOWN_TIMEOUT
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The worker shutdown boundary needs a real monotonic deadline for Condvar timeouts."
+)]
+fn remaining_shutdown_time(deadline: Instant) -> Duration {
+    deadline.saturating_duration_since(Instant::now())
+}
 
 const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
 const MAX_TARGET_BINDINGS: usize = 65_536;
@@ -542,7 +559,7 @@ struct WorkerHandle {
     signal: Arc<Condvar>,
     cancel: Arc<AtomicBool>,
     restoration_owner: Arc<NativeTerminalRestorationOwner>,
-    restoration_requested: AtomicBool,
+    finished: Arc<(Mutex<bool>, Condvar)>,
     join: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -562,6 +579,8 @@ impl WorkerHandle {
         let worker_signal = Arc::clone(&signal);
         let worker_cancel = Arc::clone(&cancel);
         let worker_notifier = notifier.clone();
+        let worker_finished = Arc::new((Mutex::new(false), Condvar::new()));
+        let worker_finished_signal = Arc::clone(&worker_finished);
         let (startup_sender, startup_receiver) = sync_channel(1);
         let join = std::thread::spawn(move || {
             let runtime = WorkerRuntime::new(
@@ -579,7 +598,7 @@ impl WorkerHandle {
             match runtime {
                 Ok(runtime) => {
                     let restoration_owner = runtime.terminal.restoration_owner();
-                    let _ = startup_sender.send(Ok(restoration_owner));
+                    let _ = startup_sender.send(Ok(Arc::clone(&restoration_owner)));
                     worker_loop(
                         &worker_state,
                         &worker_signal,
@@ -587,6 +606,8 @@ impl WorkerHandle {
                         runtime,
                         &worker_cancel,
                     );
+                    mark_worker_finished(&worker_finished_signal);
+                    restoration_owner.release_after_worker_quiesced();
                 }
                 Err(error) => {
                     publish_worker_failure(
@@ -598,6 +619,7 @@ impl WorkerHandle {
                         None,
                     );
                     let _ = startup_sender.send(Err(error));
+                    mark_worker_finished(&worker_finished_signal);
                 }
             }
         });
@@ -618,7 +640,7 @@ impl WorkerHandle {
             signal,
             cancel,
             restoration_owner,
-            restoration_requested: AtomicBool::new(false),
+            finished: worker_finished,
             join: Mutex::new(Some(join)),
         }
     }
@@ -628,37 +650,61 @@ impl WorkerHandle {
     }
 
     fn request_restoration(&self) -> BindingResult<()> {
-        // A physical write may never return, so disposal reports whether the
-        // independent owner was started rather than waiting for its result. A
-        // failed restore keeps the platform lease held and therefore fails
-        // later physical sessions fail-closed instead of guessing its state.
-        if self
-            .restoration_requested
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .is_err()
-        {
+        if !self.restoration_owner.begin_restore()? {
             return Ok(());
         }
         let owner = Arc::clone(&self.restoration_owner);
-        if std::thread::Builder::new()
+        let result = std::thread::Builder::new()
             .name(String::from("sytui-native-terminal-restore"))
             .spawn(move || {
                 let _ = owner.restore();
-            })
-            .is_err()
-        {
-            self.restoration_requested.store(false, Ordering::Release);
-            return Err(BindingError::internal(
-                "native terminal restoration worker could not start",
-            ));
+            });
+        if result.is_err() {
+            let error =
+                BindingError::internal("native terminal restoration worker could not start");
+            self.restoration_owner.cancel_restore(error.clone());
+            return Err(error);
         }
         Ok(())
     }
 
-    /// Request worker cancellation without waiting on an arbitrary terminal IO call.
+    /// Request worker cancellation and wait for terminal IO to quiesce.
     fn stop_and_join(&self) -> BindingResult<()> {
         self.cancel.store(true, Ordering::Release);
         self.signal.notify_all();
+        let deadline = shutdown_deadline();
+        let mut finished = self.finished.0.lock().map_err(|_| {
+            BindingError::internal("native session worker completion lock is poisoned")
+        })?;
+        while !*finished {
+            let join_finished = self
+                .join
+                .lock()
+                .map_err(|_| BindingError::internal("native session worker lock is poisoned"))?
+                .as_ref()
+                .is_none_or(std::thread::JoinHandle::is_finished);
+            if join_finished {
+                *finished = true;
+                break;
+            }
+            let remaining = remaining_shutdown_time(deadline);
+            if remaining.is_zero() {
+                return Err(BindingError::internal(
+                    "native session worker did not quiesce before the shutdown deadline",
+                ));
+            }
+            let (next_finished, wait_result) =
+                self.finished.1.wait_timeout(finished, remaining).map_err(|_| {
+                    BindingError::internal("native session worker completion lock is poisoned")
+                })?;
+            finished = next_finished;
+            if wait_result.timed_out() && !*finished {
+                return Err(BindingError::internal(
+                    "native session worker did not quiesce before the shutdown deadline",
+                ));
+            }
+        }
+        drop(finished);
         let join = self
             .join
             .lock()
@@ -668,10 +714,34 @@ impl WorkerHandle {
         if join.thread().id() == std::thread::current().id() {
             return Err(BindingError::internal("native session worker cannot join itself"));
         }
-        if join.is_finished() {
-            join.join().map_err(|_| BindingError::internal("native session worker panicked"))?;
+        join.join().map_err(|_| BindingError::internal("native session worker panicked"))
+    }
+
+    fn try_join_finished(&self) -> BindingResult<bool> {
+        let mut join_slot = self
+            .join
+            .lock()
+            .map_err(|_| BindingError::internal("native session worker lock is poisoned"))?;
+        let Some(join) = join_slot.as_ref() else { return Ok(true) };
+        if !join.is_finished() {
+            return Ok(false);
         }
-        Ok(())
+        if join.thread().id() == std::thread::current().id() {
+            return Err(BindingError::internal("native session worker cannot join itself"));
+        }
+        let join = join_slot
+            .take()
+            .ok_or_else(|| BindingError::internal("native session worker handle changed"))?;
+        drop(join_slot);
+        join.join().map_err(|_| BindingError::internal("native session worker panicked"))?;
+        Ok(true)
+    }
+}
+
+fn mark_worker_finished(finished: &Arc<(Mutex<bool>, Condvar)>) {
+    if let Ok(mut done) = finished.0.lock() {
+        *done = true;
+        finished.1.notify_all();
     }
 }
 
@@ -684,12 +754,9 @@ impl Drop for WorkerHandle {
         let _ = self.request_restoration();
         self.cancel.store(true, Ordering::Release);
         self.signal.notify_all();
-        if let Ok(mut join) = self.join.lock() {
-            if let Some(join) = join.take() {
-                if join.thread().id() != std::thread::current().id() && join.is_finished() {
-                    let _ = join.join();
-                }
-            }
+        let worker_quiesced = self.try_join_finished().unwrap_or(false);
+        if worker_quiesced {
+            self.restoration_owner.release_after_worker_quiesced();
         }
     }
 }
@@ -762,7 +829,7 @@ fn worker_loop(
 
         match work {
             PendingWork::Commit(pending) => {
-                execute_commit(state, signal, notifier, &mut runtime, pending);
+                execute_commit(state, signal, notifier, &mut runtime, pending, cancel);
             }
             PendingWork::Input(pending) => {
                 execute_input(state, signal, notifier, &runtime, pending);
@@ -780,6 +847,7 @@ fn execute_commit(
     notifier: &WakeNotifier,
     runtime: &mut WorkerRuntime,
     pending: PendingCommit,
+    cancel: &Arc<AtomicBool>,
 ) {
     #[cfg(test)]
     runtime.wait_for_render_release();
@@ -793,7 +861,8 @@ fn execute_commit(
             return;
         }
     };
-    let Ok(output) = write_commit_output(state, signal, notifier, runtime, frame.ansi().bytes())
+    let Ok(output) =
+        write_commit_output(state, signal, notifier, runtime, frame.ansi().bytes(), cancel)
     else {
         return;
     };
@@ -867,9 +936,10 @@ fn write_commit_output(
     notifier: &WakeNotifier,
     runtime: &mut WorkerRuntime,
     bytes: &[u8],
+    cancel: &Arc<AtomicBool>,
 ) -> Result<Vec<u8>, ()> {
     let maximum_writes = bytes.len().max(1);
-    let write_result = runtime.terminal.write_frame(bytes, maximum_writes);
+    let write_result = runtime.terminal.write_frame(bytes, maximum_writes, cancel);
     #[cfg(test)]
     let write_result = if runtime.should_fail_output() {
         Err(BindingError::invalid_state("native terminal output made partial progress"))
@@ -1519,7 +1589,7 @@ impl NativeSession {
     }
 
     pub(super) fn dispose_handle(&self) -> BindingResult<()> {
-        let wake_handler = {
+        {
             let _dispatch = self.wake_dispatch.lock().map_err(|_| {
                 BindingError::internal("native session wake dispatch lock is poisoned")
             })?;
@@ -1535,17 +1605,21 @@ impl NativeSession {
                 state.dispose()?;
             }
             self.worker.notify();
+        }
+
+        let restoration_request = self.worker.request_restoration();
+        self.worker.stop_and_join()?;
+        restoration_request?;
+        self.worker.restoration_owner.release_after_worker_quiesced();
+        self.worker.restoration_owner.wait_for_restore(WORKER_SHUTDOWN_TIMEOUT)?;
+
+        let wake_handler = {
             let mut handler_slot = self
                 .wake_handler
                 .lock()
                 .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
             handler_slot.take()
         };
-
-        let restoration_result = self.worker.request_restoration();
-        let stop_result = self.worker.stop_and_join();
-        restoration_result?;
-        stop_result?;
         if let Some(wake_handler) = wake_handler {
             match abort_wake_handler(wake_handler) {
                 Ok(()) => {}

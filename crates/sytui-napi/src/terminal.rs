@@ -8,11 +8,13 @@
 
 use std::collections::VecDeque;
 use std::io::{self, Write};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use sytui_terminal::{
     PhysicalTerminal, PhysicalTerminalPlatform, PlatformError, TerminalCapabilities, TerminalIo,
-    TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize, WritePolicy, WriteReceipt,
+    TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize, WriteReceipt,
 };
 
 use crate::{BindingError, BindingResult};
@@ -411,12 +413,33 @@ struct NativeTerminalRestorationState {
     backend: NativeTerminalRestorationBackend,
     session_platform: Option<PhysicalSessionPlatform>,
     restored: bool,
+    in_progress: bool,
+    result: Option<BindingResult<()>>,
+    lease_released: bool,
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The terminal shutdown boundary needs a real monotonic deadline for Condvar timeouts."
+)]
+fn restoration_deadline(timeout: Duration) -> Instant {
+    Instant::now() + timeout
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The terminal shutdown boundary needs a real monotonic deadline for Condvar timeouts."
+)]
+fn remaining_restoration_time(deadline: Instant) -> Duration {
+    deadline.saturating_duration_since(Instant::now())
 }
 
 /// Terminal mode owner that can restore a physical session independently of
 /// the worker holding the byte-writing session.
 pub(super) struct NativeTerminalRestorationOwner {
     state: Mutex<NativeTerminalRestorationState>,
+    completion: Condvar,
+    worker_quiesced: AtomicBool,
     #[cfg(test)]
     hook: Mutex<Option<Arc<RestorationHook>>>,
 }
@@ -431,7 +454,12 @@ impl NativeTerminalRestorationOwner {
                 backend: NativeTerminalRestorationBackend::Physical(platform),
                 session_platform: Some(session_platform),
                 restored: false,
+                in_progress: false,
+                result: None,
+                lease_released: false,
             }),
+            completion: Condvar::new(),
+            worker_quiesced: AtomicBool::new(false),
             #[cfg(test)]
             hook: Mutex::new(None),
         })
@@ -443,7 +471,12 @@ impl NativeTerminalRestorationOwner {
                 backend: NativeTerminalRestorationBackend::Injected(platform),
                 session_platform: None,
                 restored: false,
+                in_progress: false,
+                result: None,
+                lease_released: true,
             }),
+            completion: Condvar::new(),
+            worker_quiesced: AtomicBool::new(false),
             #[cfg(test)]
             hook: Mutex::new(None),
         })
@@ -455,7 +488,12 @@ impl NativeTerminalRestorationOwner {
                 backend: NativeTerminalRestorationBackend::Noop,
                 session_platform: None,
                 restored: true,
+                in_progress: false,
+                result: Some(Ok(())),
+                lease_released: true,
             }),
+            completion: Condvar::new(),
+            worker_quiesced: AtomicBool::new(true),
             #[cfg(test)]
             hook: Mutex::new(None),
         })
@@ -468,6 +506,106 @@ impl NativeTerminalRestorationOwner {
         }
     }
 
+    pub(super) fn begin_restore(&self) -> BindingResult<bool> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native terminal restoration lock is poisoned"))?;
+        if state.restored {
+            self.release_lease_if_ready(&mut state);
+            return Ok(false);
+        }
+        if state.in_progress {
+            return Ok(false);
+        }
+        state.in_progress = true;
+        state.result = None;
+        Ok(true)
+    }
+
+    pub(super) fn cancel_restore(&self, error: BindingError) {
+        if let Ok(mut state) = self.state.lock() {
+            state.in_progress = false;
+            state.result = Some(Err(error));
+            self.completion.notify_all();
+        }
+    }
+
+    pub(super) fn release_after_worker_quiesced(&self) {
+        self.worker_quiesced.store(true, Ordering::Release);
+        if let Ok(mut state) = self.state.try_lock() {
+            self.release_lease_if_ready(&mut state);
+            self.completion.notify_all();
+        }
+    }
+
+    fn release_lease_if_ready(&self, state: &mut NativeTerminalRestorationState) {
+        if self.worker_quiesced.load(Ordering::Acquire) && state.restored && !state.lease_released {
+            if let Some(session_platform) = state.session_platform.take() {
+                session_platform.release();
+            }
+            state.lease_released = true;
+        }
+    }
+
+    pub(super) fn wait_for_restore(&self, timeout: Duration) -> BindingResult<()> {
+        let deadline = restoration_deadline(timeout);
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native terminal restoration lock is poisoned"))?;
+        loop {
+            self.release_lease_if_ready(&mut state);
+            if state.restored && state.lease_released {
+                return state.result.clone().unwrap_or(Ok(()));
+            }
+            if let Some(Err(error)) = state.result.as_ref() {
+                return Err(error.clone());
+            }
+            if !state.in_progress {
+                if state.restored
+                    && !self.worker_quiesced.load(Ordering::Acquire)
+                    && !state.lease_released
+                {
+                    let remaining = remaining_restoration_time(deadline);
+                    if remaining.is_zero() {
+                        return Err(BindingError::internal(
+                            "native terminal lease was not released before the shutdown deadline",
+                        ));
+                    }
+                    let (next_state, wait_result) =
+                        self.completion.wait_timeout(state, remaining).map_err(|_| {
+                            BindingError::internal("native terminal restoration lock is poisoned")
+                        })?;
+                    state = next_state;
+                    if wait_result.timed_out() {
+                        return Err(BindingError::internal(
+                            "native terminal lease was not released before the shutdown deadline",
+                        ));
+                    }
+                    continue;
+                }
+                return Err(BindingError::internal("native terminal restoration was not started"));
+            }
+            let remaining = remaining_restoration_time(deadline);
+            if remaining.is_zero() {
+                return Err(BindingError::internal(
+                    "native terminal restoration did not complete before the shutdown deadline",
+                ));
+            }
+            let (next_state, wait_result) =
+                self.completion.wait_timeout(state, remaining).map_err(|_| {
+                    BindingError::internal("native terminal restoration lock is poisoned")
+                })?;
+            state = next_state;
+            if wait_result.timed_out() {
+                return Err(BindingError::internal(
+                    "native terminal restoration did not complete before the shutdown deadline",
+                ));
+            }
+        }
+    }
+
     pub(super) fn restore(&self) -> BindingResult<()> {
         #[cfg(test)]
         if let Ok(hook) = self.hook.lock() {
@@ -476,24 +614,42 @@ impl NativeTerminalRestorationOwner {
             }
         }
 
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native terminal restoration lock is poisoned"))?;
-        if state.restored {
-            return Ok(());
-        }
-        let result = match &mut state.backend {
+        let mut backend = {
+            let mut state = self.state.lock().map_err(|_| {
+                BindingError::internal("native terminal restoration lock is poisoned")
+            })?;
+            if state.restored {
+                self.release_lease_if_ready(&mut state);
+                state.in_progress = false;
+                state.result = Some(Ok(()));
+                self.completion.notify_all();
+                return Ok(());
+            }
+            std::mem::replace(&mut state.backend, NativeTerminalRestorationBackend::Noop)
+        };
+        // Do not hold the owner mutex across platform calls. A terminal write
+        // can block, and disposal must still be able to observe a bounded
+        // restoration timeout while that happens.
+        let result = match &mut backend {
             NativeTerminalRestorationBackend::Physical(platform) => restore_platform(platform),
             NativeTerminalRestorationBackend::Injected(platform) => restore_platform(platform),
             NativeTerminalRestorationBackend::Noop => Ok(()),
         };
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native terminal restoration lock is poisoned"))?;
         if result.is_ok() {
             state.restored = true;
-            state.backend = NativeTerminalRestorationBackend::Noop;
-            if let Some(session_platform) = state.session_platform.take() {
-                session_platform.release();
-            }
+            self.release_lease_if_ready(&mut state);
+        } else {
+            state.backend = backend;
+        }
+        state.in_progress = false;
+        state.result = Some(result.clone());
+        self.completion.notify_all();
+        drop(state);
+        if result.is_ok() {
             #[cfg(test)]
             if let Ok(hook) = self.hook.lock() {
                 if let Some(hook) = hook.as_ref() {
@@ -635,18 +791,54 @@ impl NativeTerminal {
         &mut self,
         bytes: &[u8],
         maximum_writes: usize,
+        cancel: &AtomicBool,
     ) -> BindingResult<WriteReceipt> {
         let maximum_bytes = match &self.backend {
             NativeTerminalBackend::Physical { maximum_output, .. } => *maximum_output,
             NativeTerminalBackend::Injected { io, .. } => io.maximum_output()?,
         };
+        if bytes.len() > maximum_bytes || maximum_writes == 0 {
+            return Err(BindingError::invalid_state(
+                "native terminal output write budget exhausted",
+            ));
+        }
+
+        let mut offset = 0;
+        let mut writes = 0;
+        while offset < bytes.len() {
+            if cancel.load(Ordering::Acquire) {
+                return Err(BindingError::invalid_state(
+                    "native terminal output cancelled during disposal",
+                ));
+            }
+            if writes >= maximum_writes {
+                return Err(BindingError::invalid_state(
+                    "native terminal output write budget exhausted",
+                ));
+            }
+            let result = match &mut self.backend {
+                NativeTerminalBackend::Physical { session, .. } => session.write(&bytes[offset..]),
+                NativeTerminalBackend::Injected { session, .. } => session.write(&bytes[offset..]),
+            };
+            let written = result.map_err(|error| {
+                BindingError::invalid_state(format!("native terminal output failed: {error}"))
+            })?;
+            writes += 1;
+            if written == 0 {
+                return Err(BindingError::invalid_state("native terminal output made no progress"));
+            }
+            offset = offset.saturating_add(written).min(bytes.len());
+        }
+        if cancel.load(Ordering::Acquire) {
+            return Err(BindingError::invalid_state(
+                "native terminal output cancelled during disposal",
+            ));
+        }
         let result = match &mut self.backend {
-            NativeTerminalBackend::Physical { session, .. } => session
-                .write_frame_with_policy(bytes, WritePolicy::new(maximum_bytes, maximum_writes)),
-            NativeTerminalBackend::Injected { session, .. } => session
-                .write_frame_with_policy(bytes, WritePolicy::new(maximum_bytes, maximum_writes)),
+            NativeTerminalBackend::Physical { session, .. } => session.flush(),
+            NativeTerminalBackend::Injected { session, .. } => session.flush(),
         };
-        result.map_err(|error| {
+        result.map(|()| WriteReceipt { bytes: offset, writes }).map_err(|error| {
             BindingError::invalid_state(format!("native terminal output failed: {error}"))
         })
     }

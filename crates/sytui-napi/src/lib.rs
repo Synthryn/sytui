@@ -538,17 +538,19 @@ impl NativeSession {
         Self::new_handle()
     }
 
-    /// Releases the native session exactly once.
+    /// Releases the native session after its worker, terminal, lease, and wake
+    /// cleanup all complete.
     ///
     /// # Errors
     ///
-    /// Returns a binding error when the native session cannot be disposed.
+    /// Returns a binding error when bounded worker or terminal cleanup is not
+    /// complete; retry disposal after the reported prerequisite settles.
     #[napi]
     pub fn dispose(&self) -> napi::Result<()> {
         self.dispose_handle().map_err(Into::into)
     }
 
-    /// Reports whether this handle has completed disposal.
+    /// Reports whether this handle has completed all native disposal cleanup.
     ///
     /// # Errors
     ///
@@ -1808,7 +1810,7 @@ mod tests {
     }
 
     #[test]
-    fn disposal_returns_while_worker_is_waiting_on_render_and_cancels_the_join() {
+    fn disposal_reports_incomplete_while_worker_is_waiting_on_render() {
         let hook = super::RenderDelayHook::new();
         let session =
             Arc::new(NativeSession::with_event_limit_and_render_hook(2, Arc::clone(&hook)));
@@ -1818,26 +1820,26 @@ mod tests {
         let (finished_sender, finished_receiver) = std::sync::mpsc::sync_channel(1);
         let dispose_session = Arc::clone(&session);
         let disposer = std::thread::spawn(move || {
-            dispose_session.dispose_handle().expect("bounded disposal");
-            finished_sender.send(()).expect("disposal completion");
+            finished_sender.send(dispose_session.dispose_handle()).expect("disposal completion");
         });
-        let mut finished = false;
-        for _ in 0..MAX_WORKER_YIELDS {
-            if finished_receiver.try_recv().is_ok() {
-                finished = true;
-                break;
-            }
-            std::thread::yield_now();
-        }
+        let error = finished_receiver
+            .recv()
+            .expect("bounded disposal result")
+            .expect_err("disposal must report incomplete worker quiescence");
+        assert_eq!(
+            error.message(),
+            "native session worker did not quiesce before the shutdown deadline"
+        );
+        assert!(!session.is_disposed_handle().expect("incomplete disposal state"));
 
         hook.release.wait();
         disposer.join().expect("disposal thread does not panic");
-        assert!(finished, "disposal must not wait on the delayed worker");
+        session.dispose_handle().expect("retry after worker quiescence");
         assert!(session.is_disposed_handle().expect("disposed state"));
     }
 
     #[test]
-    fn stalled_output_is_disposed_while_an_independent_owner_restores_modes() {
+    fn stalled_output_defers_restoration_until_worker_quiesces() {
         let output_hook = super::OutputDelayHook::new();
         let restoration_hook = super::RestorationHook::new();
         let session = Arc::new(NativeSession::with_event_limit_and_stalled_output(
@@ -1851,36 +1853,44 @@ mod tests {
         let (finished_sender, finished_receiver) = std::sync::mpsc::sync_channel(1);
         let dispose_session = Arc::clone(&session);
         let disposer = std::thread::spawn(move || {
-            dispose_session.dispose_handle().expect("bounded disposal");
-            finished_sender.send(()).expect("disposal completion");
+            finished_sender.send(dispose_session.dispose_handle()).expect("disposal completion");
+        });
+        let error = finished_receiver
+            .recv()
+            .expect("bounded disposal result")
+            .expect_err("stalled output must defer disposal completion");
+        assert_eq!(
+            error.message(),
+            "native session worker did not quiesce before the shutdown deadline"
+        );
+        assert!(!session.is_disposed_handle().expect("incomplete disposal state"));
+
+        output_hook.release.wait();
+        let (retry_sender, retry_receiver) = std::sync::mpsc::sync_channel(1);
+        let retry_session = Arc::clone(&session);
+        let retry = std::thread::spawn(move || {
+            retry_sender.send(retry_session.dispose_handle()).expect("retry completion");
         });
         restoration_hook.entered.wait();
-
-        let mut finished = false;
-        for _ in 0..MAX_WORKER_YIELDS {
-            if finished_receiver.try_recv().is_ok() {
-                finished = true;
-                break;
-            }
-            std::thread::yield_now();
-        }
-        assert!(finished, "stalled output must not block disposal");
-        assert!(session.is_disposed_handle().expect("disposed state"));
-
+        assert!(!session.is_disposed_handle().expect("restoration is still pending"));
+        let error = retry_receiver
+            .recv()
+            .expect("restoration timeout result")
+            .expect_err("restoration timeout must remain observable");
+        assert_eq!(
+            error.message(),
+            "native terminal restoration did not complete before the shutdown deadline"
+        );
         restoration_hook.release.wait();
-        for _ in 0..MAX_WORKER_YIELDS {
-            if restoration_hook.completed.load(Ordering::Acquire) {
-                break;
-            }
-            std::thread::yield_now();
-        }
-        assert!(restoration_hook.completed.load(Ordering::Acquire));
+        retry.join().expect("retry thread does not panic");
+
+        session.dispose_handle().expect("retry after restoration completion");
+        assert!(session.is_disposed_handle().expect("disposed state"));
         let replacement = NativeSession::with_event_limit(2);
         replacement
             .commit_handle(&root_batch(2))
             .expect("terminal ownership hands off after restoration");
         replacement.dispose_handle().expect("replacement disposal");
-        output_hook.release.wait();
         disposer.join().expect("disposal thread does not panic");
     }
 
