@@ -478,7 +478,25 @@ export const UI_THEME_TYPOGRAPHY: Readonly<Record<UIThemeTypographyRole, UITheme
  * the same state, typography, and glyph contract that catalogue components use.
  */
 export const UI_THEME_RECIPE_CONTRACTS: Readonly<Record<UIThemeRecipeName, UIThemeRecipeContract>> =
-  deepFreeze(Object.fromEntries(recipeContractEntries()));
+  deepFreeze({
+    "ui-surface": createUIThemeRecipeContract("ui-surface"),
+    "ui-panel": createUIThemeRecipeContract("ui-panel"),
+    "ui-dialog": createUIThemeRecipeContract("ui-dialog"),
+    "ui-menu": createUIThemeRecipeContract("ui-menu"),
+    "ui-table": createUIThemeRecipeContract("ui-table"),
+    "ui-status": createUIThemeRecipeContract("ui-status"),
+    "ui-error": createUIThemeRecipeContract("ui-error"),
+    "ui-loading": createUIThemeRecipeContract("ui-loading"),
+    "ui-disabled": createUIThemeRecipeContract("ui-disabled"),
+    "ui-button": createUIThemeRecipeContract("ui-button"),
+    "ui-input": createUIThemeRecipeContract("ui-input"),
+    "ui-radio": createUIThemeRecipeContract("ui-radio"),
+    "ui-checkbox": createUIThemeRecipeContract("ui-checkbox"),
+    "ui-switch": createUIThemeRecipeContract("ui-switch"),
+    "ui-status-empty": createUIThemeRecipeContract("ui-status-empty"),
+    "ui-status-loading": createUIThemeRecipeContract("ui-status-loading"),
+    "ui-status-failure": createUIThemeRecipeContract("ui-status-failure"),
+  });
 
 /** Return the immutable visual contract for one built-in recipe. */
 export function getUIThemeRecipeContract(name: UIThemeRecipeName): UIThemeRecipeContract {
@@ -569,18 +587,15 @@ function typographyRole(name: UIThemeRecipeName): UIThemeTypographyRole {
   return "body";
 }
 
-function recipeContractEntries(): readonly (readonly [UIThemeRecipeName, UIThemeRecipeContract])[] {
-  return UI_THEME_RECIPE_NAMES.map((name): readonly [UIThemeRecipeName, UIThemeRecipeContract] => [
+function createUIThemeRecipeContract(name: UIThemeRecipeName): UIThemeRecipeContract {
+  return {
     name,
-    {
-      name,
-      className: UI_THEME_CLASS_NAMES[name],
-      recipe: UI_THEME_RECIPES[name],
-      states: recipeVisualStates(UI_THEME_RECIPES[name]),
-      typography: typographyRole(name),
-      glyph: UI_THEME_GLYPH_POLICY,
-    },
-  ]);
+    className: UI_THEME_CLASS_NAMES[name],
+    recipe: UI_THEME_RECIPES[name],
+    states: recipeVisualStates(UI_THEME_RECIPES[name]),
+    typography: typographyRole(name),
+    glyph: UI_THEME_GLYPH_POLICY,
+  };
 }
 
 /** Compose a catalogue default with caller-owned Tailwind-like utilities. */

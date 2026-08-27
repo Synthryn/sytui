@@ -812,7 +812,7 @@ export function boundedAlt(value: string): string {
 
 function boundedLimit(value: unknown, maximum: number, name: string): number {
   if (value === undefined) return maximum;
-  if (!Number.isSafeInteger(value) || value < 1 || value > maximum) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > maximum) {
     throw new MediaInputError(
       "invalid-media-capabilities",
       `a positive integer ${name} no greater than ${String(maximum)}`,
