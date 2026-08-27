@@ -84,7 +84,9 @@ function packageFileRecord(path) {
 
 function currentLinuxLibc() {
   const requested = process.env.SYTUI_NATIVE_LIBC;
-  if (requested === "gnu" || requested === "musl") return requested;
+  if (requested === "gnu" || requested === "glibc" || requested === "musl") {
+    return requested === "glibc" ? "gnu" : requested;
+  }
   if (requested !== undefined && requested !== "") {
     fail("SYTUI_NATIVE_PLATFORM_UNSUPPORTED", `unknown Linux libc ${JSON.stringify(requested)}`);
   }
@@ -95,7 +97,7 @@ function currentLinuxLibc() {
   if (report !== undefined) return "musl";
   fail(
     "SYTUI_NATIVE_PLATFORM_UNSUPPORTED",
-    "cannot identify the Linux libc; set SYTUI_NATIVE_LIBC to gnu or musl",
+    "cannot identify the Linux libc; set SYTUI_NATIVE_LIBC to glibc, gnu, or musl",
   );
 }
 
