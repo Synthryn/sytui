@@ -13,6 +13,12 @@ import {
   previousBoundary,
 } from "./text-input-graphemes.ts";
 import type { MovementKind } from "./text-input-commands.ts";
+import {
+  DEFAULT_TEXT_INPUT_WORD_POLICY,
+  findWordBackward,
+  findWordForward,
+  type TextInputWordPolicy,
+} from "./text-input-navigation.ts";
 
 const MAX_DOCUMENT_INPUT_NAVIGATION_WINDOW = 65_536;
 
@@ -27,6 +33,7 @@ export function moveDocumentInput(
   state: DocumentInputNavigationState,
   kind: MovementKind,
   extend: boolean,
+  wordPolicy: TextInputWordPolicy = DEFAULT_TEXT_INPUT_WORD_POLICY,
 ): DocumentResult<DocumentInputNavigationState> {
   const hasSelection = state.anchor !== state.cursor;
   if (hasSelection && !extend) {
@@ -40,8 +47,10 @@ export function moveDocumentInput(
   let target: DocumentResult<number>;
   if (kind === "left") target = documentInputBoundary(editor, state.cursor, "left");
   else if (kind === "right") target = documentInputBoundary(editor, state.cursor, "right");
-  else if (kind === "word-left") target = documentInputWordBoundary(editor, state.cursor, "left");
-  else if (kind === "word-right") target = documentInputWordBoundary(editor, state.cursor, "right");
+  else if (kind === "word-left")
+    target = documentInputWordBoundary(editor, state.cursor, "left", wordPolicy);
+  else if (kind === "word-right")
+    target = documentInputWordBoundary(editor, state.cursor, "right", wordPolicy);
   else if (kind === "document-home") target = success(0);
   else if (kind === "document-end") target = success(editor.snapshot.length);
   else if (kind === "home") target = documentInputLineBoundary(editor, state.cursor, "start");
@@ -145,15 +154,14 @@ export function documentInputWordBoundary(
   editor: DocumentEditorController,
   offset: number,
   direction: "left" | "right",
+  wordPolicy: TextInputWordPolicy = DEFAULT_TEXT_INPUT_WORD_POLICY,
 ): DocumentResult<number> {
   const limit = Math.min(editor.source.maxWindowLength, MAX_DOCUMENT_INPUT_NAVIGATION_WINDOW);
   if (direction === "left") {
     const start = Math.max(0, offset - limit);
     const text = editor.readText({ start, end: offset });
     if (!text.ok) return text;
-    let index = text.value.length;
-    while (index > 0 && isWhitespace(text.value.charCodeAt(index - 1))) index -= 1;
-    while (index > 0 && !isWhitespace(text.value.charCodeAt(index - 1))) index -= 1;
+    const index = findWordBackward(text.value, text.value.length, undefined, wordPolicy);
     if (index === 0 && start > 0)
       return failure(documentInputNavigationLimit("editor-input.word-left"));
     return success(start + index);
@@ -161,9 +169,7 @@ export function documentInputWordBoundary(
   const end = Math.min(editor.snapshot.length, offset + limit);
   const text = editor.readText({ start: offset, end });
   if (!text.ok) return text;
-  let index = 0;
-  while (index < text.value.length && isWhitespace(text.value.charCodeAt(index))) index += 1;
-  while (index < text.value.length && !isWhitespace(text.value.charCodeAt(index))) index += 1;
+  const index = findWordForward(text.value, 0, undefined, wordPolicy);
   if (index === text.value.length && end < editor.snapshot.length) {
     return failure(documentInputNavigationLimit("editor-input.word-right"));
   }
@@ -336,8 +342,4 @@ function documentInputNavigationLimit(operation: string): DocumentError {
     ["boundary not found"],
     "provide a smaller line or use a document range edit",
   );
-}
-
-function isWhitespace(value: number): boolean {
-  return value === 9 || value === 10 || value === 13 || value === 32 || value === 160;
 }

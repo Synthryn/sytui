@@ -30,6 +30,17 @@ export {
   type TextInputSnapshot,
 } from "./text-input.ts";
 export {
+  DEFAULT_TEXT_INPUT_WORD_POLICY,
+  findWordBackward,
+  findWordForward,
+  lineRanges,
+  wordRangeAt,
+  wordSegments,
+  type TextInputWordPolicy,
+  type TextWordRange,
+  type TextWordSegment,
+} from "./text-input-navigation.ts";
+export {
   ClipboardCapability,
   createClipboardCapability,
   createSynchronousClipboardAdapter,

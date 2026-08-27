@@ -11,6 +11,25 @@ export interface TextWordSegment {
   readonly isWordLike: boolean;
 }
 
+export interface TextWordRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * Word movement is explicit because host text systems disagree about what a
+ * word is.  `unicode` follows the runtime's Unicode word-break tables and
+ * keeps punctuation as separate stops; `whitespace` treats every non-space
+ * run as one word, which is useful for shell-like input.
+ */
+export type TextInputWordPolicy = "unicode" | "whitespace";
+
+export const DEFAULT_TEXT_INPUT_WORD_POLICY: TextInputWordPolicy = "unicode";
+
+export function isTextInputWordPolicy(value: unknown): value is TextInputWordPolicy {
+  return value === "unicode" || value === "whitespace";
+}
+
 export class TextInputNavigationCache {
   #value: string | undefined;
   #lines: readonly TextLineRange[] | undefined;
@@ -130,14 +149,17 @@ export function findWordBackward(
   text: string,
   cursor: number,
   segments = wordSegments(text),
+  policy: TextInputWordPolicy = DEFAULT_TEXT_INPUT_WORD_POLICY,
 ): number {
-  if (cursor <= 0) return 0;
-  if (wordBoundaryRiskAt(segments, cursor, "backward")) {
-    return findWordBackwardUncached(text, cursor);
+  const boundedCursor = boundedTextOffset(text, cursor);
+  if (policy === "whitespace") return findWhitespaceBackward(text, boundedCursor);
+  if (boundedCursor <= 0) return 0;
+  if (wordBoundaryRiskAt(segments, boundedCursor, "backward")) {
+    return findWordBackwardUncached(text, boundedCursor);
   }
-  let nextCursor = cursor;
-  let segmentIndex = lowerWordSegmentIndex(segments, cursor) - 1;
-  let segment = prefixWordSegment(segments[segmentIndex], text, cursor);
+  let nextCursor = boundedCursor;
+  let segmentIndex = lowerWordSegmentIndex(segments, boundedCursor) - 1;
+  let segment = prefixWordSegment(segments[segmentIndex], text, boundedCursor);
   while (segment !== undefined) {
     if (!isWhitespace(segment.segment)) break;
     nextCursor -= segment.segment.length;
@@ -168,14 +190,17 @@ export function findWordForward(
   text: string,
   cursor: number,
   segments = wordSegments(text),
+  policy: TextInputWordPolicy = DEFAULT_TEXT_INPUT_WORD_POLICY,
 ): number {
-  if (cursor >= text.length) return text.length;
-  if (wordBoundaryRiskAt(segments, cursor, "forward")) {
-    return findWordForwardUncached(text, cursor);
+  const boundedCursor = boundedTextOffset(text, cursor);
+  if (policy === "whitespace") return findWhitespaceForward(text, boundedCursor);
+  if (boundedCursor >= text.length) return text.length;
+  if (wordBoundaryRiskAt(segments, boundedCursor, "forward")) {
+    return findWordForwardUncached(text, boundedCursor);
   }
-  let segmentIndex = firstWordSegmentAfter(segments, cursor);
-  let segment = suffixWordSegment(segments[segmentIndex], text, cursor);
-  let nextCursor = cursor;
+  let segmentIndex = firstWordSegmentAfter(segments, boundedCursor);
+  let segment = suffixWordSegment(segments[segmentIndex], text, boundedCursor);
+  let nextCursor = boundedCursor;
   while (segment !== undefined) {
     if (!isWhitespace(segment.segment)) break;
     nextCursor += segment.segment.length;
@@ -194,6 +219,79 @@ export function findWordForward(
     segment = segments[segmentIndex];
   }
   return nextCursor;
+}
+
+/** Resolve a double-click position to one bounded, non-empty word range. */
+export function wordRangeAt(
+  text: string,
+  cursor: number,
+  segments = wordSegments(text),
+  policy: TextInputWordPolicy = DEFAULT_TEXT_INPUT_WORD_POLICY,
+): TextWordRange | undefined {
+  if (text.length === 0) return undefined;
+  const boundedCursor = boundedTextOffset(text, cursor);
+  const probe =
+    boundedCursor < text.length
+      ? boundedCursor
+      : (previousCodePoint(text, boundedCursor)?.index ?? boundedCursor);
+  const current = nextCodePoint(text, probe);
+  if (current === undefined) return undefined;
+  if (isWhitespace(current.value)) {
+    let start = probe;
+    while (start > 0) {
+      const previous = previousCodePoint(text, start);
+      if (previous === undefined || !isWhitespace(previous.value)) break;
+      start = previous.index;
+    }
+    let end = current.index;
+    while (end < text.length) {
+      const next = nextCodePoint(text, end);
+      if (next === undefined || !isWhitespace(next.value)) break;
+      end = next.index;
+    }
+    return Object.freeze({ start, end });
+  }
+  if (policy === "whitespace") {
+    let start = probe;
+    while (start > 0) {
+      const previous = previousCodePoint(text, start);
+      if (previous === undefined || isWhitespace(previous.value)) break;
+      start = previous.index;
+    }
+    let end = current.index;
+    while (end < text.length) {
+      const next = nextCodePoint(text, end);
+      if (next === undefined || isWhitespace(next.value)) break;
+      end = next.index;
+    }
+    return Object.freeze({ start, end });
+  }
+  const segment = wordSegmentAt(segments, probe);
+  if (segment === undefined) return undefined;
+  const segmentEnd = segment.index + segment.segment.length;
+  if (!segment.isWordLike) {
+    return Object.freeze({ start: segment.index, end: segmentEnd });
+  }
+  const start = findWordBackward(text, segmentEnd, segments, policy);
+  const end = findWordForward(text, start, segments, policy);
+  if (end <= start) return undefined;
+  return Object.freeze({ start, end });
+}
+
+function wordSegmentAt(
+  segments: readonly TextWordSegment[],
+  offset: number,
+): TextWordSegment | undefined {
+  let start = 0;
+  let end = segments.length;
+  while (start < end) {
+    const middle = start + Math.floor((end - start) / 2);
+    const segment = segments[middle];
+    if (segment === undefined || segment.index > offset) end = middle;
+    else if (segment.index + segment.segment.length <= offset) start = middle + 1;
+    else return segment;
+  }
+  return undefined;
 }
 
 function lowerWordSegmentIndex(segments: readonly TextWordSegment[], value: number): number {
@@ -323,6 +421,71 @@ function findWordForwardUncached(text: string, cursor: number): number {
 
 function isWhitespace(value: string): boolean {
   return value.length > 0 && /^\s+$/u.test(value);
+}
+
+function findWhitespaceBackward(text: string, cursor: number): number {
+  let index = cursor;
+  while (index > 0) {
+    const previous = previousCodePoint(text, index);
+    if (previous === undefined || !isWhitespace(previous.value)) break;
+    index = previous.index;
+  }
+  while (index > 0) {
+    const previous = previousCodePoint(text, index);
+    if (previous === undefined || isWhitespace(previous.value)) break;
+    index = previous.index;
+  }
+  return index;
+}
+
+function findWhitespaceForward(text: string, cursor: number): number {
+  let index = cursor;
+  while (index < text.length) {
+    const next = nextCodePoint(text, index);
+    if (next === undefined || !isWhitespace(next.value)) break;
+    index = next.index;
+  }
+  while (index < text.length) {
+    const next = nextCodePoint(text, index);
+    if (next === undefined || isWhitespace(next.value)) break;
+    index = next.index;
+  }
+  return index;
+}
+
+function previousCodePoint(
+  text: string,
+  index: number,
+): Readonly<{ readonly index: number; readonly value: string }> | undefined {
+  if (index <= 0) return undefined;
+  const codeUnit = text.charCodeAt(index - 1);
+  if (codeUnit >= 0xdc00 && codeUnit <= 0xdfff && index > 1) {
+    const lead = text.charCodeAt(index - 2);
+    if (lead >= 0xd800 && lead <= 0xdbff) {
+      return { index: index - 2, value: text.slice(index - 2, index) };
+    }
+  }
+  return { index: index - 1, value: text.slice(index - 1, index) };
+}
+
+function nextCodePoint(
+  text: string,
+  index: number,
+): Readonly<{ readonly index: number; readonly value: string }> | undefined {
+  if (index >= text.length) return undefined;
+  const codeUnit = text.charCodeAt(index);
+  if (codeUnit >= 0xd800 && codeUnit <= 0xdbff && index + 1 < text.length) {
+    const trail = text.charCodeAt(index + 1);
+    if (trail >= 0xdc00 && trail <= 0xdfff) {
+      return { index: index + 2, value: text.slice(index, index + 2) };
+    }
+  }
+  return { index: index + 1, value: text.slice(index, index + 1) };
+}
+
+function boundedTextOffset(text: string, cursor: number): number {
+  if (!Number.isFinite(cursor)) return 0;
+  return Math.min(text.length, Math.max(0, Math.trunc(cursor)));
 }
 
 function lowerBound(values: readonly number[], value: number): number {

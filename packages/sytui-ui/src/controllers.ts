@@ -411,11 +411,20 @@ function controllerInput(
   const actionIndex = selectionIndex ?? treeIndex;
   if (context.inputRoute === "pointer") {
     const pointerDelta = pointerDeltaForContext(context, options);
+    const pointer = context.pointer;
     return {
       kind: "pointer",
       gesture: context.gesture ?? "activate",
       ...(actionIndex === undefined ? {} : { index: actionIndex }),
       ...(pointerDelta === undefined ? {} : { delta: pointerDelta }),
+      ...(pointer === undefined
+        ? {}
+        : {
+            phase: pointer.phase,
+            column: pointer.x,
+            row: pointer.y,
+            modifiers: pointer.modifiers,
+          }),
     };
   }
   if (context.inputRoute === "keyboard") {

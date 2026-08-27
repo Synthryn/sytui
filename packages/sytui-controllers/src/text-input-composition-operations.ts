@@ -71,6 +71,9 @@ export function applyTextInputComposition(
     if (text === undefined) {
       return invalidComposition(operation, "missing text", "bounded text");
     }
+    if (typeof text !== "string") {
+      return invalidComposition(operation, typeof text, "text");
+    }
     return updateComposition(
       context,
       text,
@@ -84,6 +87,9 @@ export function applyTextInputComposition(
   if (active === null) {
     if (kind === "composition-cancel") return cancelWithoutComposition(context, focusOverride);
     if (text !== undefined) {
+      if (typeof text !== "string") {
+        return invalidComposition(operation, typeof text, "text");
+      }
       const cursor = compositionCursor ?? text.length;
       const validCursor = validateCompositionCursor(text, cursor, "input.composition-end");
       if (!validCursor.ok) return validCursor;
@@ -99,6 +105,9 @@ export function applyTextInputComposition(
     return invalidComposition(operation, "no active composition", "an active composition");
   }
   if (kind === "composition-end" && text !== undefined) {
+    if (typeof text !== "string") {
+      return invalidComposition(operation, typeof text, "text");
+    }
     const updated = updateComposition(
       context,
       text,
@@ -147,6 +156,9 @@ function startComposition(
 ): ControllerResult<TextInputSnapshot> {
   if (context.getComposition() !== null) {
     return invalidComposition(operation, "active composition", "no active composition");
+  }
+  if (text !== undefined && typeof text !== "string") {
+    return invalidComposition(operation, typeof text, "text");
   }
   const snapshot = context.getSnapshot();
   const initialText = text ?? "";
@@ -198,6 +210,9 @@ function updateComposition(
   selectionEnd: number | undefined,
   operation: string,
 ): ControllerResult<TextInputSnapshot> {
+  if (typeof text !== "string") {
+    return invalidComposition(operation, typeof text, "text");
+  }
   const resolvedCursor = cursor ?? text.length;
   const validCursor = validateCompositionCursor(text, resolvedCursor, operation);
   if (!validCursor.ok) return validCursor;

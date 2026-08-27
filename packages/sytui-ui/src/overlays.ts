@@ -2,12 +2,16 @@ import {
   Input as NativeInput,
   Overlay as NativeOverlay,
   View as NativeView,
+  retainInputController,
   type UIChild,
   type UIElement,
   type UIKey,
+  type UIActionBinding,
   type UILength,
+  type UISemantics,
+  type UIStyle,
 } from "@sytui/jsx";
-import { inputLineRanges, segmentUnicode } from "@sytui/core";
+import { inputLineRanges, segmentUnicode, truncateGraphemes } from "@sytui/core";
 import {
   cells,
   closedOverlayStyle,
@@ -24,6 +28,7 @@ import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
 
 const EDITOR_POINTER_DESCRIPTION =
   "click to position caret; drag to select text; shift-click extends selection; double-click selects a word";
+const MAX_EDITOR_FEEDBACK_LENGTH = 4_096;
 
 /** An opt-in popover overlay with a stable dialog/menu semantic surface. */
 export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): UIElement => {
@@ -152,6 +157,10 @@ export const Editor: CatalogueComponent<EditorProps> = (props: EditorProps): UIE
     value,
     placeholder,
     disabled = false,
+    loading = false,
+    status = "idle",
+    statusMessage: sourceStatusMessage,
+    error: sourceError,
     height,
     columns,
     saveCommandId = "editor.save",
@@ -170,14 +179,17 @@ export const Editor: CatalogueComponent<EditorProps> = (props: EditorProps): UIE
   const narrow = responsiveMode(boundedColumns(columns ?? snapshotViewport?.width)) === "narrow";
   const editorWidth = resolveEditorWidth(rest.style?.layout?.width, snapshotViewport, narrow);
   const controllerViewport = projectEditorViewport(snapshotViewport, height, snapshot, editorWidth);
-  const controllerSelection =
-    snapshot === undefined
-      ? undefined
-      : Object.freeze({
-          start: snapshot.selectionStart,
-          end: snapshot.selectionEnd,
-        });
-  return NativeInput(
+  const baseDescription = rest.semantics?.description ?? EDITOR_POINTER_DESCRIPTION;
+  const feedback = editorFeedback(
+    baseDescription,
+    disabled,
+    loading,
+    status,
+    sourceStatusMessage,
+    sourceError,
+  );
+  const controllerSelection = selectionForEditorSnapshot(snapshot);
+  const element = NativeInput(
     cleanProps({
       ...rest,
       children,
@@ -189,43 +201,139 @@ export const Editor: CatalogueComponent<EditorProps> = (props: EditorProps): UIE
       value: controllerValue ?? value,
       placeholder,
       multiline: true,
-      style: mergeInteraction(
-        mergeLayout(rest.style, {
-          direction: "column",
-          overflow: "clip",
-          ...(editorWidth === undefined ? {} : { width: editorWidth }),
-          ...(editorHeight === undefined ? {} : { height: cells(editorHeight) }),
-        }),
-        { disabled, focusable: true },
-      ),
-      semantics: withRole(
-        withValue(
-          withDisabled(
-            {
-              ...rest.semantics,
-              description: rest.semantics?.description ?? EDITOR_POINTER_DESCRIPTION,
-            },
-            disabled,
-          ),
-          controllerValue ?? value,
-        ),
-        "textbox",
+      style: editorStyle(rest.style, editorWidth, editorHeight, feedback.unavailable),
+      semantics: editorSemantics(
+        rest.semantics,
         label,
+        controllerValue ?? value,
+        feedback.unavailable,
+        feedback.description,
+        feedback.live,
       ),
-      bindings:
-        bindings === undefined
-          ? editorBindings(saveCommandId, cancelCommandId, disabled, "Control+Enter")
-          : disabled
-            ? disableBindings(bindings)
-            : bindings,
+      bindings: editorBindingsForState(
+        bindings,
+        saveCommandId,
+        cancelCommandId,
+        feedback.unavailable,
+      ),
     }),
   );
+  return controller === undefined ? element : retainInputController(element, controller, true);
 };
 
 export type { EditorProps, PopoverProps };
 
 type EditorViewport = NonNullable<EditorProps["controller"]>["snapshot"]["viewport"];
 type EditorSnapshot = NonNullable<EditorProps["controller"]>["snapshot"];
+type EditorStatus = NonNullable<EditorProps["status"]>;
+
+function selectionForEditorSnapshot(
+  snapshot: EditorSnapshot | undefined,
+): Readonly<{ readonly start: number; readonly end: number }> | undefined {
+  if (snapshot === undefined) return undefined;
+  return Object.freeze({ start: snapshot.selectionStart, end: snapshot.selectionEnd });
+}
+
+function editorStyle(
+  source: UIStyle | undefined,
+  width: UILength | undefined,
+  height: number | undefined,
+  disabled: boolean,
+): UIStyle {
+  return mergeInteraction(
+    mergeLayout(source, {
+      direction: "column",
+      overflow: "clip",
+      ...(width === undefined ? {} : { width }),
+      ...(height === undefined ? {} : { height: cells(height) }),
+    }),
+    { disabled, focusable: true },
+  );
+}
+
+function editorSemantics(
+  source: UISemantics | undefined,
+  label: string,
+  value: string | undefined,
+  disabled: boolean,
+  description: string,
+  live: EditorFeedback["live"],
+): UISemantics {
+  return withRole(
+    withValue(
+      withDisabled(
+        {
+          ...source,
+          description,
+          ...(live === undefined ? {} : { live }),
+        },
+        disabled,
+      ),
+      value,
+    ),
+    "textbox",
+    label,
+  );
+}
+
+function editorBindingsForState(
+  bindings: readonly UIActionBinding[] | undefined,
+  saveCommandId: string,
+  cancelCommandId: string,
+  disabled: boolean,
+): readonly UIActionBinding[] | undefined {
+  if (bindings !== undefined) return disabled ? disableBindings(bindings) : bindings;
+  return editorBindings(saveCommandId, cancelCommandId, disabled, "Control+Enter");
+}
+
+interface EditorFeedback {
+  readonly description: string;
+  readonly live: "assertive" | "polite" | undefined;
+  readonly unavailable: boolean;
+}
+
+function editorFeedback(
+  baseDescription: string,
+  disabled: boolean,
+  loading: boolean,
+  status: EditorStatus,
+  sourceStatusMessage: string | undefined,
+  sourceError: string | undefined,
+): EditorFeedback {
+  const message = boundedEditorFeedback(sourceStatusMessage);
+  const error = boundedEditorFeedback(sourceError);
+  const effectiveStatus: EditorStatus =
+    error === undefined ? (loading ? "loading" : status) : "error";
+  const feedbackMessage = error ?? message ?? defaultEditorStatusMessage(effectiveStatus);
+  const description =
+    feedbackMessage === undefined
+      ? baseDescription
+      : `${baseDescription};${error === undefined ? "" : " error:"} ${feedbackMessage}`;
+  return {
+    description,
+    live:
+      description === baseDescription
+        ? undefined
+        : effectiveStatus === "error"
+          ? "assertive"
+          : "polite",
+    unavailable: disabled || loading || effectiveStatus === "loading",
+  };
+}
+
+function defaultEditorStatusMessage(status: EditorStatus): string | undefined {
+  if (status === "loading") return "working";
+  if (status === "error") return "editing failed";
+  if (status === "success") return "saved";
+  if (status === "cancelled") return "cancelled";
+  return undefined;
+}
+
+function boundedEditorFeedback(value: string | undefined): string | undefined {
+  if (typeof value !== "string" || value.trim().length === 0) return undefined;
+  const bounded = truncateGraphemes(value, MAX_EDITOR_FEEDBACK_LENGTH);
+  return bounded.length === 0 ? undefined : bounded;
+}
 
 function resolveEditorWidth(
   explicitWidth: UILength | undefined,

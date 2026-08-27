@@ -45,6 +45,11 @@ import type {
   DocumentEditorInputViewport,
 } from "./document-editor-input-types.ts";
 import type { ControllerInput } from "./shared.ts";
+import { notifyDocumentInput } from "./document-editor-input-notify.ts";
+import {
+  DEFAULT_TEXT_INPUT_WORD_POLICY,
+  type TextInputWordPolicy,
+} from "./text-input-navigation.ts";
 
 export const MAX_DOCUMENT_INPUT_HISTORY = 256;
 export const MAX_DOCUMENT_INPUT_VALUE_LENGTH = 65_536;
@@ -80,6 +85,7 @@ interface HistoryEntry {
 export class DocumentEditorInputController {
   readonly #editor: DocumentEditorController;
   readonly #maxHistory: number;
+  readonly #wordPolicy: TextInputWordPolicy;
   #cursor: number;
   #anchor: number;
   #preferredColumn: number | undefined;
@@ -120,6 +126,11 @@ export class DocumentEditorInputController {
       MAX_DOCUMENT_INPUT_HISTORY,
       "maxHistory",
     );
+    const wordPolicy = options.wordPolicy ?? DEFAULT_TEXT_INPUT_WORD_POLICY;
+    if (wordPolicy !== "unicode" && wordPolicy !== "whitespace") {
+      throw new DocumentInputError("wordPolicy must be unicode or whitespace");
+    }
+    this.#wordPolicy = wordPolicy;
     this.#viewport = boundedViewport(options.viewport);
     this.#cursor = options.cursor ?? 0;
     this.#anchor = options.selectionEnd ?? options.selectionStart ?? this.#cursor;
@@ -641,11 +652,11 @@ export class DocumentEditorInputController {
       if (!end.ok) return end;
       range = { start: this.#cursor, end: end.value };
     } else if (kind === "delete-word-backward") {
-      const start = documentInputWordBoundary(this.#editor, this.#cursor, "left");
+      const start = documentInputWordBoundary(this.#editor, this.#cursor, "left", this.#wordPolicy);
       if (!start.ok) return start;
       range = { start: start.value, end: this.#cursor };
     } else if (kind === "delete-word-forward") {
-      const end = documentInputWordBoundary(this.#editor, this.#cursor, "right");
+      const end = documentInputWordBoundary(this.#editor, this.#cursor, "right", this.#wordPolicy);
       if (!end.ok) return end;
       range = { start: this.#cursor, end: end.value };
     } else if (kind === "delete-line-backward") {
@@ -685,6 +696,7 @@ export class DocumentEditorInputController {
       } satisfies DocumentInputNavigationState,
       kind,
       extend,
+      this.#wordPolicy,
     );
     if (!result.ok) return result;
     this.#cursor = result.value.cursor;
@@ -780,6 +792,7 @@ export class DocumentEditorInputController {
       selectionEnd: Math.max(this.#anchor, this.#cursor),
       selectedLength: Math.abs(this.#cursor - this.#anchor),
       focused: this.#focused,
+      wordPolicy: this.#wordPolicy,
       ...(value === undefined ? {} : { value }),
       viewport: this.#viewport,
       canUndo: this.#undoStack.length > 0,
@@ -818,31 +831,16 @@ export class DocumentEditorInputController {
   }
 
   private notify(): void {
-    const listeners = this.#listeners.slice();
-    this.#notifying = true;
-    try {
-      for (const listener of listeners) {
-        try {
-          listener(this.#snapshot);
-        } catch (cause: unknown) {
-          this.#listenerFailure ??= Object.freeze({
-            ...documentError(
-              "listener-failed",
-              "editor-input.notify",
-              ["a non-throwing subscriber"],
-              [cause instanceof Error ? cause.name : typeof cause],
-              "repair or remove the subscriber before dispatching again",
-            ),
-            code: "listener-failed" as const,
-          });
-          const index = this.#listeners.indexOf(listener);
-          if (index >= 0) this.#listeners.splice(index, 1);
-        }
-      }
-    } finally {
-      this.#notifying = false;
-    }
+    notifyDocumentInput(
+      this.#snapshot,
+      this.#listeners,
+      (notifying) => {
+        this.#notifying = notifying;
+      },
+      this.#listenerFailure,
+      (listenerError) => {
+        this.#listenerFailure ??= listenerError;
+      },
+    );
   }
 }
-
-export type { DocumentEditorSnapshot };

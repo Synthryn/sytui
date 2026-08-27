@@ -13,11 +13,13 @@ import {
 } from "./shared.ts";
 import { textInputDispatchResult } from "./text-input-dispatch.ts";
 import {
+  DEFAULT_TEXT_INPUT_WORD_POLICY,
   findWordBackward,
   findWordForward,
   lineIndexAt,
   moveVertically,
   TextInputNavigationCache,
+  type TextInputWordPolicy,
 } from "./text-input-navigation.ts";
 import {
   isDelete,
@@ -68,6 +70,19 @@ import {
   type TextInputCompositionContext,
   type TextInputCompositionKind,
 } from "./text-input-composition-operations.ts";
+import {
+  copyTextInput,
+  cutTextInput,
+  deleteTextInputRange,
+  insertTextInput,
+  pasteTextInput,
+  selectTextInputLineAt,
+  selectTextInputWordAt,
+  setTextInputSelection,
+  setTextInputValue,
+  type TextInputEditContext,
+} from "./text-input-edit-operations.ts";
+import { dispatchTextInputPointer } from "./text-input-pointer.ts";
 
 export interface TextInputSnapshot extends ControllerSnapshot {
   readonly kind: "text-input";
@@ -78,6 +93,7 @@ export interface TextInputSnapshot extends ControllerSnapshot {
   readonly selectedText: string;
   readonly focused: boolean;
   readonly maxLength: number;
+  readonly wordPolicy: TextInputWordPolicy;
   readonly caret: TextInputCaret;
   readonly viewport: TextInputViewport;
   readonly canUndo: boolean;
@@ -92,6 +108,8 @@ export interface TextInputControllerOptions {
   readonly viewport?: TextInputViewportSize;
   readonly maxHistory?: number;
   readonly maxHistoryBytes?: number;
+  /** Policy used by word movement, deletion, and pointer word selection. */
+  readonly wordPolicy?: TextInputWordPolicy;
 }
 
 export type TextInputClipboardWriter = (text: string) => boolean | undefined;
@@ -144,6 +162,9 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   #history: TextInputHistory;
   #viewport: TextInputViewport;
   #composition: ActiveTextInputComposition | null = null;
+  #pointerAnchor: number | undefined;
+  #pointerDragging = false;
+  readonly #wordPolicy: TextInputWordPolicy;
   #historySnapshot = (): TextHistory =>
     textHistoryState(
       this.snapshot.value,
@@ -154,6 +175,9 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     );
 
   constructor(options: TextInputControllerOptions = {}) {
+    if (options === null || typeof options !== "object" || Array.isArray(options)) {
+      throw new ControllerInputError("input options must be an object");
+    }
     const maxLength = options.maxLength ?? MAX_TEXT_LENGTH;
     if (!isFiniteInteger(maxLength) || maxLength < 1 || maxLength > MAX_TEXT_LENGTH) {
       throw new ControllerInputError(`maxLength must be between 1 and ${MAX_TEXT_LENGTH}`);
@@ -165,6 +189,10 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       );
     }
     const history = new TextInputHistory(options.maxHistory, options.maxHistoryBytes);
+    const wordPolicy = options.wordPolicy ?? DEFAULT_TEXT_INPUT_WORD_POLICY;
+    if (wordPolicy !== "unicode" && wordPolicy !== "whitespace") {
+      throw new ControllerInputError("wordPolicy must be unicode or whitespace");
+    }
     const value = options.value ?? "";
     if (typeof value !== "string") throw new ControllerInputError("initial text must be a string");
     if (value.length > maxLength) throw new ControllerInputError("initial text exceeds maxLength");
@@ -197,6 +225,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
         selectedText: "",
         focused: false,
         maxLength,
+        wordPolicy,
         caret,
         viewport,
         canUndo: false,
@@ -205,6 +234,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
         capabilities: TEXT_INPUT_CAPABILITIES,
       }),
     );
+    this.#wordPolicy = wordPolicy;
     this.#navigation = navigation;
     this.#viewport = viewport;
     this.#history = history;
@@ -213,106 +243,34 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   }
 
   setValue(value: string): ControllerResult<TextInputSnapshot> {
-    const active = this.active("input.set-value");
-    if (!active.ok) return active;
-    if (this.#composition !== null) {
-      return failure(
-        invalidInput("input.set-value", "active composition", "end or cancel composition first"),
-      );
-    }
-    if (value.length > this.snapshot.maxLength) {
-      return failure(
-        invalidInput("input.set-value", String(value.length), "text within maxLength"),
-      );
-    }
-    if (!isWellFormedUtf16(value)) {
-      return failure(
-        invalidInput("input.set-value", "malformed UTF-16 text", "well-formed UTF-16 text"),
-      );
-    }
-    if (value === this.snapshot.value) return success(this.snapshot);
-    this.#history.pushUndo(this.#historySnapshot());
-    this.#anchor = value.length;
-    this.#preferredColumn = undefined;
-    return this.commitState(
-      this.textState(value, value.length, value.length, this.snapshot.focused),
-    );
+    return setTextInputValue(this.editContext(), value);
   }
   setSelection(start: number, end: number): ControllerResult<TextInputSnapshot> {
-    const active = this.active("input.set-selection");
-    if (!active.ok) return active;
-    if (this.#composition !== null) {
-      return failure(
-        invalidInput(
-          "input.set-selection",
-          "active composition",
-          "end or cancel composition first",
-        ),
-      );
-    }
-    const value = this.snapshot.value;
-    const boundaries = this.#metrics.get(value).boundaries;
-    if (
-      !isFiniteInteger(start) ||
-      !isFiniteInteger(end) ||
-      cursorBoundary(boundaries, start) !== start ||
-      cursorBoundary(boundaries, end) !== end
-    ) {
-      return failure(
-        invalidInput(
-          "input.set-selection",
-          `${start},${end}`,
-          "integer offsets at grapheme boundaries",
-        ),
-      );
-    }
-    this.#anchor = start;
-    this.#preferredColumn = undefined;
-    return this.commitState(this.textState(value, end, start, this.snapshot.focused, boundaries));
+    return setTextInputSelection(this.editContext(), start, end);
+  }
+
+  /** Move the caret to a validated grapheme boundary without selecting text. */
+  setCaret(offset: number): ControllerResult<TextInputSnapshot> {
+    return this.setSelection(offset, offset);
+  }
+
+  /** Select the Unicode-aware word (or whitespace token) at a grapheme boundary. */
+  selectWordAt(offset: number): ControllerResult<TextInputSnapshot> {
+    return selectTextInputWordAt(this.editContext(), offset);
+  }
+
+  /** Select the logical line containing a validated grapheme boundary. */
+  selectLineAt(offset: number): ControllerResult<TextInputSnapshot> {
+    return selectTextInputLineAt(this.editContext(), offset);
   }
   paste(text: string): ControllerResult<TextInputSnapshot> {
-    const active = this.active("input.paste");
-    if (!active.ok) return active;
-    if (this.#composition !== null) {
-      return failure(
-        invalidInput("input.paste", "active composition", "end or cancel composition first"),
-      );
-    }
-    return this.insert(text, "input.paste");
+    return pasteTextInput(this.editContext(), text);
   }
   copy(): ControllerResult<string> {
-    const active = this.active("input.copy");
-    if (!active.ok) return active;
-    if (this.#composition !== null) {
-      return failure(
-        invalidInput("input.copy", "active composition", "end or cancel composition first"),
-      );
-    }
-    return success(this.snapshot.selectedText);
+    return copyTextInput(this.editContext());
   }
   cut(writer: TextInputClipboardWriter): ControllerResult<TextInputSnapshot> {
-    const active = this.active("input.cut");
-    if (!active.ok) return active;
-    if (this.#composition !== null) {
-      return failure(
-        invalidInput("input.cut", "active composition", "end or cancel composition first"),
-      );
-    }
-    if (this.snapshot.selectionStart === this.snapshot.selectionEnd) {
-      return success(this.snapshot);
-    }
-    let accepted: boolean;
-    try {
-      accepted = writer(this.snapshot.selectedText) === true;
-    } catch {
-      return failure(
-        invalidInput("input.cut", "clipboard writer threw", "a non-throwing clipboard writer"),
-      );
-    }
-    if (!accepted) {
-      return success(this.snapshot);
-    }
-    return this.deleteRange(this.snapshot.selectionStart, this.snapshot.selectionEnd);
+    return cutTextInput(this.editContext(), writer);
   }
   startComposition(
     text?: string,
@@ -331,7 +289,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   }
   updateComposition(
     text: string,
-    cursor = text.length,
+    cursor?: number,
     selectionStart?: number,
     selectionEnd?: number,
   ): ControllerResult<TextInputSnapshot> {
@@ -439,6 +397,35 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   dispatch(input: ControllerInput): ControllerResult<ControllerDispatch<TextInputSnapshot>> {
     const active = this.active("input.dispatch");
     if (!active.ok) return active;
+    if (input.kind === "pointer" && input.phase !== undefined) {
+      return dispatchTextInputPointer(
+        {
+          snapshot: this.snapshot,
+          navigation: this.#navigation,
+          metrics: this.#metrics,
+          wordPolicy: this.#wordPolicy,
+          anchor: this.#anchor,
+          pointerAnchor: this.#pointerAnchor,
+          pointerDragging: this.#pointerDragging,
+          setPointerAnchor: (anchor) => {
+            this.#pointerAnchor = anchor;
+          },
+          setPointerDragging: (dragging) => {
+            this.#pointerDragging = dragging;
+          },
+          setAnchor: (anchor) => {
+            this.#anchor = anchor;
+          },
+          setPreferredColumn: (column) => {
+            this.#preferredColumn = column;
+          },
+          commitState: (next) => this.commitState(next),
+          textState: (value, cursor, anchor, focused) =>
+            this.textState(value, cursor, anchor, focused),
+        },
+        input,
+      );
+    }
     const command = textCommand(input);
     if (!command.ok) return command;
     const before = this.snapshot;
@@ -494,6 +481,10 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     before: TextInputSnapshot,
   ): ControllerResult<ControllerDispatch<TextInputSnapshot>> {
     const focused = command.kind === "focus";
+    if (!focused) {
+      this.#pointerDragging = false;
+      this.#pointerAnchor = undefined;
+    }
     const next =
       focused || this.#composition === null
         ? this.commitState(Object.freeze({ ...before, revision: this.nextRevision(), focused }))
@@ -534,32 +525,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   }
 
   private insert(text: string, operation = "input.insert"): ControllerResult<TextInputSnapshot> {
-    if (text.length === 0) return success(this.snapshot);
-    if (!isWellFormedUtf16(text)) {
-      return failure(invalidInput(operation, "malformed UTF-16 text", "well-formed UTF-16 text"));
-    }
-    const { selectionStart, selectionEnd, value } = this.snapshot;
-    const retainedLength = selectionStart + value.length - selectionEnd;
-    if (text.length > this.snapshot.maxLength - retainedLength) {
-      return failure(
-        invalidInput(operation, String(retainedLength + text.length), "text within maxLength"),
-      );
-    }
-    this.#history.pushUndo(this.#historySnapshot());
-    const before = value.slice(0, selectionStart);
-    const after = value.slice(selectionEnd);
-    const nextValue = `${before}${text}${after}`;
-    const metrics = this.#metrics.edit(
-      this.snapshot.value,
-      nextValue,
-      selectionStart,
-      selectionEnd,
-      text,
-    );
-    const cursor = before.length + text.length;
-    this.#anchor = cursor;
-    this.#preferredColumn = undefined;
-    return this.commitState(this.textState(nextValue, cursor, cursor, true, metrics.boundaries));
+    return insertTextInput(this.editContext(), text, operation);
   }
 
   private move(kind: MovementKind, extend: boolean): ControllerResult<TextInputSnapshot> {
@@ -584,9 +550,9 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     if (kind === "left") target = previousBoundary(boundaries, cursor);
     else if (kind === "right") target = nextBoundary(boundaries, cursor);
     else if (kind === "word-left")
-      target = findWordBackward(value, cursor, this.#navigation.words(value));
+      target = findWordBackward(value, cursor, this.#navigation.words(value), this.#wordPolicy);
     else if (kind === "word-right")
-      target = findWordForward(value, cursor, this.#navigation.words(value));
+      target = findWordForward(value, cursor, this.#navigation.words(value), this.#wordPolicy);
     else if (kind === "home" || kind === "end") {
       const lines = this.#navigation.lines(value);
       const line = lines[lineIndexAt(lines, cursor)];
@@ -627,9 +593,9 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       if (kind === "delete-backward") start = previousBoundary(boundaries, cursor);
       else if (kind === "delete-forward") end = nextBoundary(boundaries, cursor);
       else if (kind === "delete-word-backward") {
-        start = findWordBackward(value, cursor, this.#navigation.words(value));
+        start = findWordBackward(value, cursor, this.#navigation.words(value), this.#wordPolicy);
       } else if (kind === "delete-word-forward") {
-        end = findWordForward(value, cursor, this.#navigation.words(value));
+        end = findWordForward(value, cursor, this.#navigation.words(value), this.#wordPolicy);
       } else {
         const lines = this.#navigation.lines(value);
         const line = lines[lineIndexAt(lines, cursor)];
@@ -649,13 +615,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   }
 
   private deleteRange(start: number, end: number): ControllerResult<TextInputSnapshot> {
-    const { value } = this.snapshot;
-    this.#history.pushUndo(this.#historySnapshot());
-    const nextValue = `${value.slice(0, start)}${value.slice(end)}`;
-    const nextMetrics = this.#metrics.edit(value, nextValue, start, end, "");
-    this.#anchor = start;
-    this.#preferredColumn = undefined;
-    return this.commitState(this.textState(nextValue, start, start, true, nextMetrics.boundaries));
+    return deleteTextInputRange(this.editContext(), start, end);
   }
 
   private selection(kind: "select-all" | "clear-selection"): ControllerResult<TextInputSnapshot> {
@@ -665,6 +625,28 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     this.#anchor = anchor;
     this.#preferredColumn = undefined;
     return this.commitState(this.textState(value, target, anchor, true));
+  }
+
+  private editContext(): TextInputEditContext {
+    return {
+      snapshot: this.snapshot,
+      metrics: this.#metrics,
+      navigation: this.#navigation,
+      wordPolicy: this.#wordPolicy,
+      compositionActive: this.#composition !== null,
+      history: this.#history,
+      historySnapshot: this.#historySnapshot,
+      active: (operation) => this.active(operation),
+      setAnchor: (anchor) => {
+        this.#anchor = anchor;
+      },
+      setPreferredColumn: (column) => {
+        this.#preferredColumn = column;
+      },
+      commitState: (next) => this.commitState(next),
+      textState: (value, cursor, anchor, focused, boundaries) =>
+        this.textState(value, cursor, anchor, focused, boundaries),
+    };
   }
 
   private composition(
@@ -718,13 +700,13 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     };
   }
 
-  private undo(): ControllerResult<TextInputSnapshot> {
+  undo(): ControllerResult<TextInputSnapshot> {
     return this.#history.undo(this.#historySnapshot(), this.snapshot, (state) =>
       this.restoreHistory(state),
     );
   }
 
-  private redo(): ControllerResult<TextInputSnapshot> {
+  redo(): ControllerResult<TextInputSnapshot> {
     return this.#history.redo(this.#historySnapshot(), this.snapshot, (state) =>
       this.restoreHistory(state),
     );

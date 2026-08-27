@@ -40,6 +40,12 @@ export type ControllerInput =
       readonly gesture: PointerGesture;
       readonly index?: number;
       readonly delta?: number;
+      /** Optional phase and cell coordinates for direct editor pointer input. */
+      readonly phase?: "cancel" | "move" | "press" | "release" | "wheel";
+      readonly column?: number;
+      readonly row?: number;
+      readonly modifiers?: readonly KeyModifier[];
+      readonly clickCount?: number;
     }>
   | Readonly<{
       readonly kind: "command";

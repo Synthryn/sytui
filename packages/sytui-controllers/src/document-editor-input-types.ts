@@ -1,4 +1,5 @@
 import type { DocumentEditorController } from "./document-editor.ts";
+import type { TextInputWordPolicy } from "./text-input-navigation.ts";
 
 export interface DocumentEditorInputViewport {
   readonly topLine: number;
@@ -14,6 +15,8 @@ export interface DocumentEditorInputControllerOptions {
   readonly selectionEnd?: number;
   readonly maxHistory?: number;
   readonly viewport?: DocumentEditorInputViewport;
+  /** Word movement policy used by the virtual document adapter. */
+  readonly wordPolicy?: TextInputWordPolicy;
 }
 
 /** Accepts selected text before a document cut commits. */
@@ -31,6 +34,7 @@ export interface DocumentEditorInputSnapshot {
   readonly selectionEnd: number;
   readonly selectedLength: number;
   readonly focused: boolean;
+  readonly wordPolicy: TextInputWordPolicy;
   /** Present only when the complete document fits the bounded input value. */
   readonly value?: string;
   readonly viewport: DocumentEditorInputViewport;

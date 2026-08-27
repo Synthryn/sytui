@@ -51,6 +51,9 @@ export function validateCompositionCursor(
   cursor: number,
   operation = "input.composition-update",
 ): ControllerResult<number> {
+  if (typeof text !== "string") {
+    return failure(invalidInput(operation, typeof text, "text"));
+  }
   if (!isWellFormedUtf16(text) || text.length > MAX_TEXT_INPUT_COMPOSITION_LENGTH) {
     return failure(
       invalidInput(

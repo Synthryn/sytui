@@ -261,6 +261,13 @@ export interface EditorProps extends UICommonProps {
   readonly columns?: number;
   readonly saveCommandId?: string;
   readonly cancelCommandId?: string;
+  /** Keeps the editor disabled while an application-owned edit is pending. */
+  readonly loading?: boolean;
+  /** Optional lifecycle state projected into the accessible editor description. */
+  readonly status?: "idle" | "loading" | "error" | "success" | "cancelled";
+  readonly statusMessage?: string;
+  /** Bounded validation or external-editor failure text. */
+  readonly error?: string;
   /** Optional headless input state; the controller never enters scene props. */
   readonly controller?: TextInputController;
   /** UTF-16 caret offset used to project the focused terminal cursor. */
