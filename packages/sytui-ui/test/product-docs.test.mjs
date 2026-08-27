@@ -56,12 +56,14 @@ test("compiles the public product recipes with strict TypeScript", () => {
 });
 
 test("keeps catalogue, accessibility, and extension recipes on public entrypoints", async () => {
-  const [ui, jsx, core, sdk, host] = await Promise.all([
+  const [ui, jsx, core, sdk, host, facade, testing] = await Promise.all([
     import("@sytui/ui"),
     import("@sytui/jsx"),
     import("@sytui/core"),
     import("@sytui/extension-sdk"),
     import("@sytui/extension-host"),
+    import("sytui"),
+    import("@sytui/testing"),
   ]);
 
   for (const name of ["CATALOGUE", "CATALOGUE_MANIFEST", "verifyCatalogueHash", "AppShell"])
@@ -74,6 +76,171 @@ test("keeps catalogue, accessibility, and extension recipes on public entrypoint
     assert.equal(typeof sdk[name], "function", `missing public extension SDK export: ${name}`);
   for (const name of ["admitComponentHost", "runnerBudget"])
     assert.equal(typeof host[name], "function", `missing public extension host export: ${name}`);
+  for (const name of [
+    "createSytuiAuthAdapter",
+    "createSytuiExternalEditorAdapter",
+    "createSytuiSettingsForm",
+    "createSytuiSettingsSource",
+  ]) {
+    assert.equal(typeof facade[name], "function", `missing public sytui adapter export: ${name}`);
+  }
+  for (const name of [
+    "createNativeTestHarness",
+    "createRenderDiagnostic",
+    "redactJsonValue",
+    "redactText",
+    "renderComponent",
+    "serializeRenderDiagnostic",
+  ]) {
+    assert.equal(typeof testing[name], "function", `missing public testing export: ${name}`);
+  }
+});
+
+test("runs takeover, media, native harness, diagnostics, and redaction recipes", async () => {
+  const [facade, testing, ui] = await Promise.all([
+    import("sytui"),
+    import("@sytui/testing"),
+    import("@sytui/ui"),
+  ]);
+
+  const auth = facade.createSytuiAuthAdapter({
+    onAction: productAuthAction,
+  });
+  try {
+    const authReceipt = requireSuccess(
+      await auth.dispatch({ type: "login", requestId: "product-login" }),
+    );
+    assert.equal(authReceipt.outcome, "completed");
+    assert.equal(auth.snapshot.principal?.id, "product-user");
+  } finally {
+    auth.dispose();
+  }
+
+  const settings = facade.createSytuiSettingsSource({
+    codec: {
+      parse: parseProductSettings,
+    },
+    initialValues: { compact: false, profile: "default" },
+  });
+  try {
+    const form = facade.createSytuiSettingsForm({
+      source: settings,
+      fields: [
+        {
+          key: "profile",
+          kind: "text",
+          label: "Profile",
+          parse: (input) => ({ ok: true, value: input }),
+        },
+        {
+          key: "compact",
+          kind: "boolean",
+          label: "Compact",
+          parse: (input) => ({ ok: true, value: input === "true" }),
+        },
+      ],
+      onSubmit: () => undefined,
+    });
+    assert.equal(form.setField("profile", "fast").ok, true);
+    const submit = requireSuccess(await form.submit());
+    assert.equal(submit.outcome, "completed");
+    assert.equal(form.snapshot.dirty, false);
+  } finally {
+    settings.dispose();
+  }
+
+  const editor = facade.createSytuiExternalEditorAdapter((request) => ({
+    outcome: "completed",
+    content: `${request.content}\nupdated`,
+  }));
+  try {
+    const editorReceipt = requireSuccess(
+      await editor.handoff({
+        requestId: "product-editor",
+        filePath: "/tmp/product.md",
+        content: "draft",
+        mode: "save",
+      }),
+    );
+    assert.equal(editorReceipt.content, "draft\nupdated");
+    assert.equal(editorReceipt.outcome, "completed");
+  } finally {
+    editor.dispose();
+  }
+
+  const source = ui.createMediaSource({ mimeType: "image/png", data: "iVBORw0KGgo=" });
+  const bounds = { columns: 4, rows: 2 };
+  let acquisitions = 0;
+  let releases = 0;
+  const handoff = ui.createMediaCapabilityHandoff({
+    capabilities: { images: true },
+    acquire(request) {
+      acquisitions += 1;
+      assert.equal(request.protocol, ui.MEDIA_SURFACE_PROTOCOL);
+      return { id: "product-media/1", release: () => (releases += 1) };
+    },
+  });
+  try {
+    const lease = requireNonNull(handoff.acquire(source, bounds, "1"), "media lease was denied");
+    const media = ui.Media({
+      alt: "preview",
+      bounds,
+      capabilities: handoff.capabilities,
+      generation: "1",
+      lease,
+      source,
+    });
+    assert.equal(media.children[0]?.kind, "custom-surface");
+    assert.equal(acquisitions, 1);
+    lease.release();
+    assert.equal(releases, 1);
+  } finally {
+    handoff.dispose();
+  }
+  const denied = ui.createMediaCapabilityHandoff({
+    capabilities: { images: false },
+    acquire: () => {
+      throw new Error("disabled media must not acquire");
+    },
+  });
+  assert.equal(denied.acquire(source, bounds, "1"), null);
+  denied.dispose();
+
+  const renderer = testing.renderComponent(() => ui.Text({ text: "private product text" }), {
+    viewport: { columns: 20, rows: 4 },
+  });
+  try {
+    const diagnostic = testing.createRenderDiagnostic(renderer.output);
+    assert.equal(diagnostic.schema, "sytui.render-diagnostic:0.1");
+    assert.equal(diagnostic.redacted, true);
+    assert.doesNotMatch(JSON.stringify(diagnostic), /private product text/u);
+    const serialized = requireSuccess(testing.serializeRenderDiagnostic(renderer.output));
+    assert.doesNotMatch(serialized, /private product text/u);
+  } finally {
+    const disposed = renderer.dispose();
+    assert.equal(disposed.ok, true);
+  }
+
+  const redacted = testing.redactJsonValue({ class: "semantic", secret: "password=hunter2" });
+  assert.equal(redacted.class, "semantic");
+  assert.ok(Object.values(redacted).includes("<redacted>"));
+  assert.doesNotMatch(JSON.stringify(redacted), /hunter2/u);
+  assert.equal(testing.redactText("Bearer product-token"), "<redacted>");
+
+  const harness = testing.createNativeTestHarness({
+    initialMicros: "7",
+    viewport: { columns: 20, rows: 4 },
+  });
+  try {
+    assert.equal(harness.terminal.text("ready").kind, "text");
+    const capture = harness.capture();
+    assert.equal(capture.schema, testing.NATIVE_TEST_CAPTURE_SCHEMA);
+    assert.equal(capture.atMicros, "7");
+    assert.ok(capture.inputEvents.length > 0);
+    assert.match(capture.sha256, /^[a-f0-9]{64}$/u);
+  } finally {
+    harness.dispose();
+  }
 });
 
 function frameLines(frame) {
@@ -111,6 +278,51 @@ function findBrokenLinks() {
         : [`${relative(REPOSITORY_ROOT, documentPath)} -> ${target}`];
     });
   });
+}
+
+function requireSuccess(result) {
+  assert.equal(result.ok, true);
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
+function requireNonNull(value, message) {
+  assert.notEqual(value, null, message);
+  return value;
+}
+
+function productAuthAction(action, snapshot) {
+  return action.type === "login"
+    ? {
+        outcome: "completed",
+        snapshot: {
+          status: "signed-in",
+          principal: { id: "product-user", label: "Product user" },
+          revision: snapshot.revision + 1,
+          error: null,
+        },
+      }
+    : { outcome: "completed" };
+}
+
+function parseProductSettings(value) {
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    typeof value.compact !== "boolean" ||
+    typeof value.profile !== "string"
+  ) {
+    return {
+      ok: false,
+      error: {
+        code: "PRODUCT_SETTINGS_INVALID",
+        message: "product settings are invalid",
+        remedy: "provide compact and profile settings",
+        redacted: true,
+      },
+    };
+  }
+  return { ok: true, value: { compact: value.compact, profile: value.profile } };
 }
 
 test("keeps the catalogue chart snapshot useful at the 20-column boundary", async () => {

@@ -160,8 +160,9 @@ content and bounded tracks let the core renderer handle narrow viewports.
 
 The package test compiles the strict public recipes in
 `test/fixtures/product-recipes.ts` and checks catalogue, component,
-accessibility, and extension usage through package root exports. It also keeps
-the 20-column chart snapshot and package documentation links deterministic.
+accessibility, extension, takeover-adapter, media-handoff, native-harness,
+diagnostic, and redaction usage through package root exports. It also keeps the
+20-column chart snapshot and package documentation links deterministic.
 
 ## Theme recipes
 

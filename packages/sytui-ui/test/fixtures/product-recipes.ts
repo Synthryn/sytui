@@ -24,6 +24,23 @@ import {
 import { SYTUI_CORE_REVISION, type ResourceProfile, type SemanticState } from "@sytui/spec";
 import { jsx, renderElement, Text as NativeText, View, type UIElement } from "@sytui/jsx";
 import {
+  createSytuiAuthAdapter,
+  createSytuiExternalEditorAdapter,
+  createSytuiSettingsForm,
+  createSytuiSettingsSource,
+  type SytuiAdapterResult,
+  type SytuiAuthSnapshot,
+} from "sytui";
+import {
+  NATIVE_TEST_CAPTURE_SCHEMA,
+  createNativeTestHarness,
+  createRenderDiagnostic,
+  redactJsonValue,
+  redactText,
+  renderComponent,
+  serializeRenderDiagnostic,
+} from "@sytui/testing";
+import {
   Accordion,
   AgentStream,
   Alert,
@@ -72,6 +89,7 @@ import {
   Tooltip,
   Tree,
   createActionRegistry,
+  createMediaCapabilityHandoff,
   createMediaSource,
   createExtensionScope,
   CATALOGUE,
@@ -85,6 +103,124 @@ const actions = createActionRegistry();
 actions.register("project.build", ({ inputRoute }) => {
   if (inputRoute === "keyboard" || inputRoute === "pointer") return;
 });
+
+const signedOut: SytuiAuthSnapshot = {
+  status: "signed-out",
+  principal: null,
+  revision: 0,
+  error: null,
+};
+const authAdapter = createSytuiAuthAdapter({
+  initial: signedOut,
+  onAction: (action, snapshot) =>
+    action.type === "login"
+      ? {
+          outcome: "completed" as const,
+          snapshot: {
+            status: "signed-in" as const,
+            principal: { id: "product-user", label: "Product user" },
+            revision: snapshot.revision + 1,
+            error: null,
+          },
+        }
+      : { outcome: "completed" as const },
+});
+const authReceipt = authAdapter.dispatch({ type: "login", requestId: "product-login" });
+
+interface ProductSettings {
+  readonly compact: boolean;
+  readonly profile: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+const settingsCodec = {
+  parse(value: unknown): SytuiAdapterResult<ProductSettings> {
+    if (
+      !isRecord(value) ||
+      typeof value.compact !== "boolean" ||
+      typeof value.profile !== "string"
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: "PRODUCT_SETTINGS_INVALID",
+          message: "product settings are invalid",
+          remedy: "provide compact and profile settings",
+          redacted: true,
+        },
+      };
+    }
+    return { ok: true, value: { compact: value.compact, profile: value.profile } };
+  },
+};
+const settingsSource = createSytuiSettingsSource<ProductSettings>({
+  codec: settingsCodec,
+  initialValues: { compact: false, profile: "default" },
+});
+const settingsForm = createSytuiSettingsForm<ProductSettings>({
+  source: settingsSource,
+  fields: [
+    {
+      key: "profile",
+      kind: "text",
+      label: "Profile",
+      parse: (input: string) => ({ ok: true as const, value: input }),
+    },
+    {
+      key: "compact",
+      kind: "boolean",
+      label: "Compact",
+      parse: (input: string) => ({ ok: true as const, value: input === "true" }),
+    },
+  ],
+  onSubmit: () => undefined,
+});
+const settingsField = settingsForm.setField("profile", "fast");
+const settingsSubmit = settingsForm.submit();
+
+const externalEditorAdapter = createSytuiExternalEditorAdapter((request) => ({
+  outcome: "completed" as const,
+  content: `${request.content}\nupdated`,
+}));
+const externalEditorReceipt = externalEditorAdapter.handoff({
+  requestId: "product-editor",
+  filePath: "/tmp/product.md",
+  content: "draft",
+  mode: "save",
+});
+
+const mediaSource = createMediaSource({ mimeType: "image/png", data: "iVBORw0KGgo=" });
+const mediaBounds = { columns: 4, rows: 2 } as const;
+const mediaHandoff = createMediaCapabilityHandoff({
+  capabilities: { images: true, maxPayloadBytes: 128, maxPixels: 256 },
+  acquire: (request) => ({ id: `product-media/${request.generation}`, release: () => undefined }),
+});
+const mediaLease = mediaHandoff.acquire(mediaSource, mediaBounds, "1");
+const deniedMediaHandoff = createMediaCapabilityHandoff({
+  capabilities: { images: false },
+  acquire: () => {
+    throw new Error("disabled media must not acquire");
+  },
+});
+const deniedMediaLease = deniedMediaHandoff.acquire(mediaSource, mediaBounds, "1");
+
+const testingRenderer = renderComponent(
+  () => View({ children: NativeText({ text: "product diagnostic" }) }),
+  { viewport: { columns: 20, rows: 4 } },
+);
+const renderDiagnostic = createRenderDiagnostic(testingRenderer.output);
+const serializedRenderDiagnostic = serializeRenderDiagnostic(testingRenderer.output);
+const nativeHarness = createNativeTestHarness({
+  initialMicros: "0",
+  viewport: { columns: 20, rows: 4 },
+});
+nativeHarness.terminal.text("ready");
+const nativeCapture = nativeHarness.capture();
+const redactedJson = redactJsonValue({ class: "semantic", secret: "password=hunter2" });
+const redactedText = redactText("Bearer product-token");
 
 const catalogueRecipes: readonly UIElement[] = CATALOGUE.flatMap((entry) => {
   const example = entry.examples[0];
@@ -162,8 +298,11 @@ const componentRecipes: readonly UIElement[] = [
         Inspector({ label: "Inspect", items: [{ id: "status", label: "status", value: "ready" }] }),
         Media({
           alt: "preview unavailable",
-          bounds: { columns: 4, rows: 2 },
-          source: createMediaSource({ mimeType: "image/png", data: "AAAA" }),
+          bounds: mediaBounds,
+          capabilities: mediaHandoff.capabilities,
+          generation: "1",
+          ...(mediaLease === null ? {} : { lease: mediaLease }),
+          source: mediaSource,
         }),
         Image({ alt: "image unavailable", bounds: { columns: 2, rows: 1 } }),
       ],
@@ -341,6 +480,15 @@ const hostAdmission = admitComponentHost(componentManifest, hostPolicy);
 const budget = runnerBudget(resourceProfile);
 const headlessHost = createMemoryHost(1n, { viewport: { columns: 20, rows: 4 } });
 
+mediaLease?.release();
+mediaHandoff.dispose();
+deniedMediaHandoff.dispose();
+authAdapter.dispose();
+settingsSource.dispose();
+externalEditorAdapter.dispose();
+testingRenderer.dispose();
+nativeHarness.dispose();
+
 void [
   catalogueIsIntact,
   catalogueRecipes,
@@ -353,6 +501,17 @@ void [
   hostAdmission,
   budget,
   headlessHost,
+  authReceipt,
+  settingsField,
+  settingsSubmit,
+  externalEditorReceipt,
+  renderDiagnostic,
+  serializedRenderDiagnostic,
+  nativeCapture,
+  NATIVE_TEST_CAPTURE_SCHEMA,
+  deniedMediaLease,
+  redactedJson,
+  redactedText,
   withUIThemeGlyphs(theme),
   actions,
 ];
