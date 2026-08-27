@@ -164,7 +164,7 @@ export function canonicalByteLength(value: JsonValue): number {
 }
 
 export function runnerBudget(profile: ResourceProfile): ComponentRunnerBudget {
-  return Object.freeze({
+  return {
     memoryBytes: profile.memoryBytes,
     stackBytes: profile.stackBytes,
     executionMicros: profile.executionMicros,
@@ -175,7 +175,7 @@ export function runnerBudget(profile: ResourceProfile): ComponentRunnerBudget {
     pendingTasks: profile.pendingTasks,
     eventsPerSecond: profile.eventsPerSecond,
     outputBytes: profile.outputBytes,
-  });
+  };
 }
 
 function parseManifest(value: unknown): ComponentHostResult<ComponentManifest> {

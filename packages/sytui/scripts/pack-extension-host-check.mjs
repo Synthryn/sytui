@@ -250,6 +250,134 @@ try {
   assert.equal(forgedBrandCalls, 0, "tampered WeakSet brand lookup was consulted");
   assert.equal(forgedLookupCalls, 0, "tampered WeakMap lookup was consulted");
   assert.equal(forgedInstantiateCalls, 0, "forged runner callback was invoked");
+  const legitimateSource = [
+    "export default function createComponentRunner() {",
+    "  return {",
+    '    start: async () => ({ kind: "ready", memoryBytes: 1, imports: [] }),',
+    '    turn: async () => ({ kind: "trap", trapCode: "packed.unused" }),',
+    "    stop: async () => undefined,",
+    "    forceDispose: () => undefined,",
+    "  };",
+    "}",
+    "",
+  ].join("\n");
+  const legitimateBytes = Buffer.from(legitimateSource);
+  const legitimateDigest = createPrimordialHash("sha256").update(legitimateBytes).digest("hex");
+  const legitimateArtifact = {
+    artifactBytes: legitimateBytes.toString("base64"),
+    artifactDigest: legitimateDigest,
+    semanticHash: "d".repeat(64),
+    contractId: "sytui.core",
+    contractRevision: "0.8",
+    platform: process.platform === "win32" ? "windows" : process.platform,
+    provenanceDigest: "e".repeat(64),
+    publisher: { name: "Packed legitimate", source: "https://example.test" },
+    imports: [],
+  };
+  const legitimateProfile = {
+    profileId: "packed.primordial:0.1",
+    revision: "0.1",
+    memoryBytes: 64 * 1024 * 1024,
+    stackBytes: 1024 * 1024,
+    executionMicros: 1000,
+    hostCallMicros: 500,
+    messageBytes: 4096,
+    sceneNodes: 8,
+    sceneDepth: 8,
+    pendingTasks: 2,
+    eventsPerSecond: 8,
+    outputBytes: 100000,
+    terminalOperations: 0,
+    writeBoundaries: 0,
+    persistentStateBytes: 0,
+    restartsPerMinute: 2,
+  };
+  const legitimateManifest = {
+    manifestRevision: "0.1",
+    packageId: "packed.primordial",
+    artifactVersion: "1.0.0",
+    artifactDigest: legitimateDigest,
+    contractId: "sytui.core",
+    contractRevision: "0.8",
+    semanticHash: "d".repeat(64),
+    extensionApi: ">=0.4 <0.5",
+    contributionId: "packed.primordial.surface",
+    installationId: "packed.primordial.install",
+    instanceId: "packed.primordial.instance",
+    displayName: "Packed legitimate component",
+    extensionClass: "component",
+    imports: [],
+    capabilityRequests: [],
+    resourceProfile: legitimateProfile,
+    stateSchemaRevision: "0",
+    platforms: ["universal"],
+    licenseExpression: "MIT",
+    publisher: { name: "Packed legitimate", source: "https://example.test" },
+    provenanceDigest: "e".repeat(64),
+  };
+  const legitimatePolicy = {
+    importAllowlist: [],
+    supportedCapabilities: [],
+    applicationCapabilities: [],
+    userCapabilities: [],
+    resourceLimits: legitimateProfile,
+    extensionApiVersion: "0.4",
+    trustedArtifact: legitimateArtifact,
+  };
+  const legitimateResult = extensionHost.createComponentSupervisor(
+    legitimateManifest,
+    legitimatePolicy,
+    extensionHost.loadComponentRunnerHandle(legitimateArtifact),
+    { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
+  );
+  assert.equal(legitimateResult.ok, true, "packed legitimate primordial admission failed");
+  const legitimateHost = legitimateResult.value;
+  const legitimateStart = await legitimateHost.start();
+  assert.equal(legitimateStart.ok, true, "packed legitimate primordial start failed");
+  const legitimateTurn = await legitimateHost.dispatch({
+    instanceId: "packed.primordial.instance",
+    generation: "1",
+    expectedRevision: null,
+    payload: { command: "trap" },
+  });
+  assert.equal(
+    legitimateTurn.ok,
+    false,
+    "packed legitimate primordial turn did not fail closed",
+  );
+  const legitimateRestart = await legitimateHost.restart();
+  assert.equal(legitimateRestart.ok, true, "packed legitimate primordial restart failed");
+  const legitimateClose = await legitimateHost.close();
+  assert.equal(legitimateClose.ok, true, "packed legitimate primordial close failed");
+  const capturedProcessResourceRecords = [...capturedFreezeCandidates].filter(
+    (value) =>
+      value !== null &&
+      typeof value === "object" &&
+      Object.hasOwn(value, "maxOldGenerationMb") &&
+      Object.hasOwn(value, "maxYoungGenerationMb") &&
+      Object.hasOwn(value, "stackKilobytes"),
+  );
+  const capturedRunnerBudgetRecords = [...capturedFreezeCandidates].filter(
+    (value) =>
+      value !== null &&
+      typeof value === "object" &&
+      Object.hasOwn(value, "memoryBytes") &&
+      Object.hasOwn(value, "stackBytes") &&
+      Object.hasOwn(value, "executionMicros") &&
+      Object.hasOwn(value, "outputBytes") &&
+      !Object.hasOwn(value, "profileId") &&
+      !Object.hasOwn(value, "terminalOperations"),
+  );
+  assert.equal(
+    capturedProcessResourceRecords.length,
+    0,
+    "process resource limits crossed the caller-observable freeze boundary",
+  );
+  assert.equal(
+    capturedRunnerBudgetRecords.length,
+    0,
+    "runner budgets crossed the caller-observable freeze boundary",
+  );
 } finally {
   globalThis.Symbol = originalSymbol;
   Object.defineProperty(Object, "freeze", objectFreezeDescriptor);

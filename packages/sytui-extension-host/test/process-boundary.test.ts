@@ -1,5 +1,15 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  mkdtempSync,
+  readFileSync,
+  readSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 
@@ -19,6 +29,7 @@ import {
   type ProcessBoundary,
   type ProcessBoundaryAvailability,
 } from "../src/process-boundary.ts";
+import { openConfigurationFile, spawnProcess } from "../src/process-launcher.ts";
 import { observeProcessClose, ProcessComponentRunner } from "../src/process-runner.ts";
 import {
   COMPONENT_WORLD_REVISION,
@@ -77,7 +88,103 @@ function killIfRunning(child: ReturnType<typeof spawn>): void {
   if (child.exitCode === null) child.kill("SIGKILL");
 }
 
+function requireTestFileDescriptor(value: number | undefined): number {
+  if (value === undefined) throw new Error("configuration write did not receive a descriptor");
+  return value;
+}
+
+function closeWithInjectedFailure(state: { calls: number }, fd: number, failure: Error): void {
+  state.calls += 1;
+  if (state.calls === 1) {
+    closeSync(fd);
+    throw failure;
+  }
+  closeSync(fd);
+}
+
 describe("production process boundary launchers", () => {
+  it.skipIf(process.platform === "win32")(
+    "writes configuration bytes through one private positional descriptor",
+    () => {
+      const writes: Array<{
+        readonly offset: number;
+        readonly length: number;
+        readonly position: number;
+      }> = [];
+      const fd = openConfigurationFile("contained", {
+        writeConfiguration(descriptor, buffer, offset, length, position) {
+          writes.push({ offset, length, position });
+          return writeSync(descriptor, buffer, offset, length, position);
+        },
+      });
+      try {
+        expect(fstatSync(fd).mode & 0o777).toBe(0o600);
+        expect(writes).toEqual([{ offset: 0, length: 9, position: 0 }]);
+        const bytes = Buffer.alloc(9);
+        expect(readSync(fd, bytes, 0, bytes.byteLength, null)).toBe(9);
+        expect(bytes.toString("utf8")).toBe("contained");
+      } finally {
+        closeSync(fd);
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "cleans a configuration descriptor after an injected write failure",
+    () => {
+      const writeFailure = new Error("injected configuration write failure");
+      let capturedFd: number | undefined;
+      let closeCalls = 0;
+      expect(() =>
+        openConfigurationFile("contained", {
+          writeConfiguration(fd, _buffer, _offset, _length, _position) {
+            capturedFd = fd;
+            throw writeFailure;
+          },
+          closeConfiguration(fd) {
+            closeCalls += 1;
+            closeSync(fd);
+          },
+        }),
+      ).toThrow(writeFailure);
+      expect(closeCalls).toBe(1);
+      const descriptor = requireTestFileDescriptor(capturedFd);
+      expect(() => fstatSync(descriptor)).toThrow("bad file descriptor");
+    },
+  );
+
+  it.skipIf(!linuxBoundaryAvailable)(
+    "aggregates close and admission-channel teardown failures after spawning",
+    () => {
+      const boundary = requireLinuxBoundary(linuxAvailability);
+      const closeFailure = new Error("injected configuration close failure");
+      const destroyFailure = new Error("injected admission destroy failure");
+      const closeState = { calls: 0 };
+      let destroyCalls = 0;
+      expect(() =>
+        spawnProcess(
+          boundary,
+          { maxOldGenerationMb: 48, maxYoungGenerationMb: 5, stackKilobytes: 1024 },
+          1 * 1_048_576,
+          64 * 1_048_576,
+          "{}",
+          {
+            useExtraConfigurationFd: true,
+            closeConfiguration(fd) {
+              closeWithInjectedFailure(closeState, fd, closeFailure);
+            },
+            destroyAdmission() {
+              destroyCalls += 1;
+              throw destroyFailure;
+            },
+          },
+        ),
+      ).toThrow(AggregateError);
+      expect(closeState.calls).toBeGreaterThanOrEqual(1);
+      expect(destroyCalls).toBe(1);
+    },
+  );
+
   it.skipIf(process.platform === "win32")(
     "opens probe operations explicitly while keeping production permissions narrow",
     () => {

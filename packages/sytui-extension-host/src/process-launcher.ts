@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, openSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, mkdtempSync, openSync, rmdirSync, unlinkSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 import {
@@ -17,9 +17,26 @@ import {
 import { COMPONENT_PROCESS_SOURCE } from "./process-source.ts";
 
 const BYTES_PER_KILOBYTE = 1_024;
-const CONFIGURATION_FILE_ATTEMPTS = 16;
-let nextConfigurationFileId = 1;
 const IGNORE_PROCESS_ERROR = (): void => undefined;
+
+interface Destroyable {
+  destroy(): unknown;
+}
+
+interface ProcessLaunchHooks {
+  readonly useExtraConfigurationFd?: boolean;
+  readonly writeConfiguration?: (
+    fd: number,
+    buffer: Buffer,
+    offset: number,
+    length: number,
+    position: number,
+  ) => number;
+  readonly closeConfiguration?: (fd: number) => void;
+  readonly destroyAdmission?: (stream: Destroyable) => void;
+}
+
+const DEFAULT_PROCESS_LAUNCH_HOOKS: ProcessLaunchHooks = {};
 
 export interface SpawnedProcess {
   readonly process: ChildProcess;
@@ -36,48 +53,61 @@ interface ProcessResourceLimits {
   readonly stackKilobytes: number;
 }
 
-function openConfigurationFile(configuration: string): number {
-  for (let attempt = 0; attempt < CONFIGURATION_FILE_ATTEMPTS; attempt += 1) {
-    const path = `${tmpdir()}/sytui-component-config-${String(process.pid)}-${String(nextConfigurationFileId)}`;
-    nextConfigurationFileId += 1;
-    let created = false;
-    let fd: number | null = null;
-    try {
-      writeFileSync(path, configuration, { encoding: "utf8", flag: "wx", mode: 0o600 });
-      created = true;
-      fd = openSync(path, "r");
-      unlinkSync(path);
-      return fd;
-    } catch (cause: unknown) {
-      if (fd !== null) {
-        try {
-          closeSync(fd);
-        } catch (cleanupCause: unknown) {
-          throw new AggregateError(
-            [cause, cleanupCause],
-            "Component process configuration cleanup failed",
-            { cause: cleanupCause },
+export function openConfigurationFile(
+  configuration: string,
+  hooks: ProcessLaunchHooks = DEFAULT_PROCESS_LAUNCH_HOOKS,
+): number {
+  const directory = mkdtempSync(`${tmpdir()}/sytui-component-config-`);
+  const path = `${directory}/configuration`;
+  let fd: number | null = null;
+  let unlinked = false;
+  try {
+    fd = openSync(path, "wx+", 0o600);
+    const bytes = Buffer.from(configuration, "utf8");
+    const write = hooks.writeConfiguration ?? writeSync;
+    let offset = 0;
+    while (offset < bytes.byteLength) {
+      const written = write(fd, bytes, offset, bytes.byteLength - offset, offset);
+      if (!Number.isSafeInteger(written) || written <= 0 || written > bytes.byteLength - offset) {
+        throw new Error("Component process configuration write made no progress");
+      }
+      offset += written;
+    }
+    unlinkSync(path);
+    unlinked = true;
+    rmdirSync(directory);
+    return fd;
+  } catch (cause: unknown) {
+    const cleanupErrors: Error[] = [];
+    if (fd !== null) {
+      try {
+        (hooks.closeConfiguration ?? closeSync)(fd);
+      } catch (cleanupCause: unknown) {
+        cleanupErrors.push(toError(cleanupCause, "Component process configuration close failed"));
+      }
+    }
+    if (!unlinked) {
+      try {
+        unlinkSync(path);
+      } catch (cleanupCause: unknown) {
+        if (!isErrno(cleanupCause, "ENOENT")) {
+          cleanupErrors.push(
+            toError(cleanupCause, "Component process configuration unlink failed"),
           );
         }
       }
-      if (created) {
-        try {
-          unlinkSync(path);
-        } catch (cleanupCause: unknown) {
-          if (!isErrno(cleanupCause, "ENOENT")) {
-            throw new AggregateError(
-              [cause, cleanupCause],
-              "Component process configuration cleanup failed",
-              { cause: cleanupCause },
-            );
-          }
-        }
-      }
-      if (isErrno(cause, "EEXIST")) continue;
-      throw cause;
     }
+    try {
+      rmdirSync(directory);
+    } catch (cleanupCause: unknown) {
+      if (!isErrno(cleanupCause, "ENOENT")) {
+        cleanupErrors.push(
+          toError(cleanupCause, "Component process configuration directory cleanup failed"),
+        );
+      }
+    }
+    throwWithCleanup(cause, cleanupErrors, "Component process configuration setup cleanup failed");
   }
-  throw new Error("Component process configuration name space is exhausted");
 }
 
 export function spawnProcess(
@@ -86,6 +116,7 @@ export function spawnProcess(
   stackBytes: number,
   memoryBytes: number,
   configuration: string,
+  hooks: ProcessLaunchHooks = DEFAULT_PROCESS_LAUNCH_HOOKS,
 ): SpawnedProcess {
   const permissionArguments = nodePermissionArguments();
   if (permissionArguments === null) {
@@ -110,7 +141,7 @@ export function spawnProcess(
     windowsHide: true,
   };
   if (boundary.kind === "darwin-sandbox") {
-    return spawnDarwinProcess(boundary, nodeArguments, options, stackBytes, configuration);
+    return spawnDarwinProcess(boundary, nodeArguments, options, stackBytes, configuration, hooks);
   }
   return spawnLinuxProcess(
     boundary,
@@ -119,6 +150,7 @@ export function spawnProcess(
     stackBytes,
     memoryBytes,
     configuration,
+    hooks,
   );
 }
 
@@ -134,13 +166,16 @@ function spawnDarwinProcess(
   },
   stackBytes: number,
   configuration: string,
+  hooks: ProcessLaunchHooks,
 ): SpawnedProcess {
-  if (typeof process.versions.bun === "string") {
-    // Bun lazily connects extra-fd pipes; forced teardown can race that
-    // connection and report ENOENT. An unlinked descriptor is ready at spawn.
-    const configurationFd = openConfigurationFile(configuration);
+  if (usesExtraConfigurationFd(hooks)) {
+    let configurationFd: number | null = null;
+    let childProcess: ChildProcess | null = null;
     try {
-      const childProcess = spawn(
+      // Bun lazily connects extra-fd pipes; forced teardown can race that
+      // connection and report ENOENT. An unlinked descriptor is ready at spawn.
+      configurationFd = openConfigurationFile(configuration, hooks);
+      childProcess = spawn(
         boundary.executable,
         [
           "-p",
@@ -160,6 +195,8 @@ function spawnDarwinProcess(
         },
       );
       containProcessErrors(childProcess);
+      closeConfigurationFd(configurationFd, hooks);
+      configurationFd = null;
       return {
         process: childProcess,
         cgroupPath: null,
@@ -168,8 +205,9 @@ function spawnDarwinProcess(
         configurationStream: null,
         configurationReady: true,
       };
-    } finally {
-      closeSync(configurationFd);
+    } catch (cause: unknown) {
+      const cleanupErrors = cleanupDarwinStartup(childProcess, configurationFd, hooks);
+      throwWithCleanup(cause, cleanupErrors, "Component process startup cleanup failed");
     }
   }
   const childProcess = spawn(
@@ -212,6 +250,7 @@ function spawnLinuxProcess(
   stackBytes: number,
   memoryBytes: number,
   configuration: string,
+  hooks: ProcessLaunchHooks,
 ): SpawnedProcess {
   const cgroup = createLinuxProcessCgroup(boundary, memoryBytes);
   let cleanupRoot: (() => void) | null = null;
@@ -220,8 +259,8 @@ function spawnLinuxProcess(
   try {
     const rootPath = createLinuxComponentRoot();
     cleanupRoot = (): void => cleanupLinuxComponentRoot(rootPath);
-    if (typeof process.versions.bun === "string") {
-      configurationFd = openConfigurationFile(configuration);
+    if (usesExtraConfigurationFd(hooks)) {
+      configurationFd = openConfigurationFile(configuration, hooks);
     }
     childProcess = spawn(
       "/bin/sh",
@@ -247,48 +286,164 @@ function spawnLinuxProcess(
       throw new Error("Component artifact process admission channel is unavailable");
     }
     admission.end("sytui-admit\n");
+    const configurationReady = configurationFd !== null;
     const configurationStream = childProcess.stdio[3];
+    if (configurationFd !== null) {
+      closeConfigurationFd(configurationFd, hooks);
+      configurationFd = null;
+    }
     return {
       process: childProcess,
       cgroupPath: cgroup.path,
       releaseCgroup: cgroup.release,
       cleanupRoot,
       configurationStream: isWritable(configurationStream) ? configurationStream : null,
-      configurationReady: configurationFd !== null,
+      configurationReady,
     };
   } catch (cause: unknown) {
-    const cleanupErrors: Error[] = [];
-    if (childProcess !== null) {
-      childProcess.stdio[4]?.destroy();
-      try {
-        killLinuxProcessGroup(childProcess);
-      } catch (cleanupCause: unknown) {
-        cleanupErrors.push(toError(cleanupCause, "Failed to terminate Component process startup"));
-      }
-    }
-    try {
-      cgroup.release();
-    } catch (cleanupCause: unknown) {
-      cleanupErrors.push(toError(cleanupCause, "Failed to release Component process cgroup"));
-    }
-    if (cleanupRoot !== null) {
-      try {
-        cleanupRoot();
-      } catch (cleanupCause: unknown) {
-        cleanupErrors.push(toError(cleanupCause, "Failed to remove Component process mountpoint"));
-      }
-    }
-    if (cleanupErrors.length > 0) {
-      throw new AggregateError(
-        [cause, ...cleanupErrors],
-        "Component process startup cleanup failed",
-        { cause },
-      );
-    }
-    throw cause;
-  } finally {
-    if (configurationFd !== null) closeSync(configurationFd);
+    const cleanupErrors = cleanupLinuxStartup(
+      childProcess,
+      configurationFd,
+      cgroup.release,
+      cleanupRoot,
+      hooks,
+    );
+    throwWithCleanup(cause, cleanupErrors, "Component process startup cleanup failed");
   }
+}
+
+function closeConfigurationFd(fd: number, hooks: ProcessLaunchHooks): void {
+  (hooks.closeConfiguration ?? closeSync)(fd);
+}
+
+function usesExtraConfigurationFd(hooks: ProcessLaunchHooks): boolean {
+  return hooks.useExtraConfigurationFd === true || typeof process.versions.bun === "string";
+}
+
+function cleanupDarwinStartup(
+  childProcess: ChildProcess | null,
+  configurationFd: number | null,
+  hooks: ProcessLaunchHooks,
+): Error[] {
+  const cleanupErrors: Error[] = [];
+  closeConfigurationFdSafely(configurationFd, hooks, cleanupErrors);
+  if (childProcess !== null) {
+    destroyProcessStreams(childProcess, cleanupErrors, hooks);
+    signalStartupProcess(childProcess, false, cleanupErrors);
+  }
+  return cleanupErrors;
+}
+
+function cleanupLinuxStartup(
+  childProcess: ChildProcess | null,
+  configurationFd: number | null,
+  releaseCgroup: () => void,
+  cleanupRoot: (() => void) | null,
+  hooks: ProcessLaunchHooks,
+): Error[] {
+  const cleanupErrors: Error[] = [];
+  closeConfigurationFdSafely(configurationFd, hooks, cleanupErrors);
+  if (childProcess !== null) {
+    destroyProcessStreams(childProcess, cleanupErrors, hooks);
+    signalStartupProcess(childProcess, true, cleanupErrors);
+  }
+  try {
+    releaseCgroup();
+  } catch (cause: unknown) {
+    cleanupErrors.push(toError(cause, "Failed to release Component process cgroup"));
+  }
+  if (cleanupRoot !== null) {
+    try {
+      cleanupRoot();
+    } catch (cause: unknown) {
+      cleanupErrors.push(toError(cause, "Failed to remove Component process mountpoint"));
+    }
+  }
+  return cleanupErrors;
+}
+
+function closeConfigurationFdSafely(
+  configurationFd: number | null,
+  hooks: ProcessLaunchHooks,
+  cleanupErrors: Error[],
+): void {
+  if (configurationFd === null) return;
+  try {
+    closeConfigurationFd(configurationFd, hooks);
+  } catch (cause: unknown) {
+    cleanupErrors.push(toError(cause, "Component process configuration close failed"));
+  }
+}
+
+function destroyProcessStreams(
+  childProcess: ChildProcess,
+  cleanupErrors: Error[],
+  hooks: ProcessLaunchHooks,
+): void {
+  destroyStream(childProcess.stdin, cleanupErrors);
+  destroyStream(childProcess.stdout, cleanupErrors);
+  destroyStream(childProcess.stderr, cleanupErrors);
+  destroyStream(childProcess.stdio[3], cleanupErrors);
+  destroyAdmissionStream(childProcess.stdio[4], cleanupErrors, hooks);
+}
+
+function destroyAdmissionStream(
+  stream: unknown,
+  cleanupErrors: Error[],
+  hooks: ProcessLaunchHooks,
+): void {
+  try {
+    if (!isDestroyable(stream)) return;
+    if (hooks.destroyAdmission !== undefined) {
+      hooks.destroyAdmission(stream);
+    } else {
+      stream.destroy();
+    }
+  } catch (cause: unknown) {
+    if (!isErrno(cause, "ENOENT")) {
+      cleanupErrors.push(toError(cause, "Failed to close Component process admission channel"));
+    }
+  }
+}
+
+function destroyStream(stream: unknown, cleanupErrors: Error[]): void {
+  try {
+    if (!isDestroyable(stream)) return;
+    stream.destroy();
+  } catch (cause: unknown) {
+    if (!isErrno(cause, "ENOENT")) {
+      cleanupErrors.push(toError(cause, "Failed to close Component process stream"));
+    }
+  }
+}
+
+function signalStartupProcess(
+  childProcess: ChildProcess,
+  linuxProcessGroup: boolean,
+  cleanupErrors: Error[],
+): void {
+  try {
+    childProcess.once("close", IGNORE_PROCESS_ERROR);
+    if (linuxProcessGroup) {
+      killLinuxProcessGroup(childProcess);
+    } else if (
+      !childProcess.killed &&
+      childProcess.exitCode === null &&
+      childProcess.signalCode === null &&
+      !childProcess.kill("SIGKILL")
+    ) {
+      throw new Error("Component artifact process termination was not observed");
+    }
+  } catch (cause: unknown) {
+    if (!isErrno(cause, "ESRCH") && !isErrno(cause, "ENOENT")) {
+      cleanupErrors.push(toError(cause, "Failed to terminate Component process startup"));
+    }
+  }
+}
+
+function throwWithCleanup(cause: unknown, cleanupErrors: readonly Error[], message: string): never {
+  if (cleanupErrors.length === 0) throw cause;
+  throw new AggregateError([cause, ...cleanupErrors], message, { cause });
 }
 
 function linuxLauncherArguments(
@@ -360,6 +515,15 @@ function containProcessErrors(childProcess: ChildProcess): void {
 function isErrorEventEmitter(value: unknown): value is ErrorEventEmitter {
   return (
     typeof value === "object" && value !== null && "on" in value && typeof value.on === "function"
+  );
+}
+
+function isDestroyable(value: unknown): value is Destroyable {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "destroy" in value &&
+    typeof value.destroy === "function"
   );
 }
 

@@ -32,6 +32,7 @@ import {
   processResourceProfileViolation,
   type ProcessRunnerOptions,
 } from "./process-runner.ts";
+import { copyRunnerStringList } from "./runner-input.ts";
 
 const SYSTEM_CLOCK: ComponentHostClock = Object.freeze({ now: (): number => Date.now() });
 
@@ -379,7 +380,7 @@ function preflightTrustedArtifact(
 
 function copyProcessRunnerOptions(options: ProcessRunnerOptions): ProcessRunnerOptions {
   return {
-    allowedImports: [...options.allowedImports],
+    allowedImports: copyRunnerStringList(options.allowedImports),
     memoryBytes: options.memoryBytes,
     stackBytes: options.stackBytes,
     messageBytes: options.messageBytes,

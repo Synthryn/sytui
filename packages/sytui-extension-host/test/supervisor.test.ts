@@ -568,6 +568,11 @@ describe("SyTUI supervised Component test host", () => {
     Reflect.set(startRequest.budget, "messageBytes", 1);
     Reflect.set(startRequest.imports, "length", 0);
     Reflect.set(startRequest.capabilities, "length", 0);
+    const startScope = requireDefined(
+      startRequest.capabilityScopes[0],
+      "startup capability scope fixture is missing",
+    );
+    Reflect.set(startScope, "capability", "forged.capability");
 
     runner.queueTurn(completedTurn(scene()));
     const turn = requireSuccess(await host.dispatch(dispatchInput(host)));
@@ -578,6 +583,10 @@ describe("SyTUI supervised Component test host", () => {
       messageBytes: 4096,
     });
     expect(host.snapshot.grantedCapabilities).toEqual(["diagnostics.structured", "task.timer"]);
+    expect(host.snapshot.grantedCapabilityScopes).toEqual([
+      { capability: "diagnostics.structured", scope: "instance" },
+      { capability: "task.timer", scope: "instance" },
+    ]);
     expect(host.snapshot.phase).toBe("running");
     expect(requireSuccess(await host.close())).toEqual({
       alreadyClosed: false,

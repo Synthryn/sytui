@@ -38,6 +38,7 @@ import {
   type LifecycleToken,
 } from "./supervisor-base.ts";
 import { runnerBudget } from "./policy.ts";
+import { copyRunnerCapabilityScopes, copyRunnerStringList } from "./runner-input.ts";
 
 export class SupervisedComponent extends SupervisedComponentBase {
   readonly #runnerFactory: ComponentRunnerFactory | undefined;
@@ -108,7 +109,7 @@ export class SupervisedComponent extends SupervisedComponentBase {
         generation: input.value.generation,
         expectedRevision: input.value.expectedRevision,
         payload: input.value.payload,
-        budget: { ...runnerBudget(profile) },
+        budget: runnerBudget(profile),
       }),
     );
     if (!this.isCurrentLifecycle(token)) return this.cancelled("component.turn");
@@ -405,10 +406,10 @@ export class SupervisedComponent extends SupervisedComponentBase {
       installationId: this.admission.manifest.installationId,
       instanceId: this.admission.manifest.instanceId,
       generation: this.generation.toString(),
-      imports: [...this.admission.grant.imports],
-      capabilities: [...this.admission.grant.capabilities],
-      capabilityScopes: this.admission.grant.capabilityScopes.map((scope) => ({ ...scope })),
-      budget: { ...runnerBudget(profile) },
+      imports: copyRunnerStringList(this.admission.grant.imports),
+      capabilities: copyRunnerStringList(this.admission.grant.capabilities),
+      capabilityScopes: copyRunnerCapabilityScopes(this.admission.grant.capabilityScopes),
+      budget: runnerBudget(profile),
     };
     const gated = await this.runGate(profile.hostCallMicros, () => this.runner.start(startRequest));
     if (!this.isCurrentLifecycle(token)) return this.cancelled("component.start");

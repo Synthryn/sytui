@@ -564,14 +564,14 @@ function processResourceLimits(options: ProcessRunnerOptions): {
   // generation.
   const maxOldGenerationMb = Math.floor((totalMemoryMb * 3) / 4);
   const maxYoungGenerationMb = Math.max(1, Math.floor((totalMemoryMb - maxOldGenerationMb) / 3));
-  return Object.freeze({
+  return {
     maxOldGenerationMb,
     maxYoungGenerationMb,
     stackKilobytes: Math.min(
       MAX_PROCESS_RESOURCE_MB * 1024,
       Math.floor(options.stackBytes / BYTES_PER_KILOBYTE),
     ),
-  });
+  };
 }
 
 export function processResourceProfileViolation(
