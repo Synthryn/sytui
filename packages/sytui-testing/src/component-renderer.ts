@@ -392,7 +392,6 @@ export class ComponentTestRenderer<State = unknown> {
       if (native === null) throw new Error("native component renderer is not initialized");
       const nativeCommit = native.commit({
         artifacts: prepared.value.artifacts,
-        element,
         rendered: prepared.value.rendered,
         viewport: this.#viewport,
       });

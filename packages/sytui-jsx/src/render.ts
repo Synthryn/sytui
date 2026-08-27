@@ -16,8 +16,8 @@ import {
   type SceneSnapshot,
 } from "@sytui/spec";
 
-import type { UIElement } from "./index.ts";
-import { hasViewportElementFactory } from "./elements.ts";
+import type { RenderContext, UIElement, UIPropValue } from "./types.ts";
+import { hasViewportElementFactory, resolveViewportElement } from "./elements.ts";
 import {
   projectElementWithMetadata,
   type ProjectedElement,
@@ -51,6 +51,8 @@ export interface SceneRenderOptions extends SceneProjectionOptions {
 }
 
 export interface RenderedElement {
+  /** The viewport-resolved tree consumed by both core rendering and hosts. */
+  readonly element: UIElement;
   readonly scene: SceneSnapshot;
   readonly result: SceneRenderResult;
   readonly cellFrame: CellFrame;
@@ -67,22 +69,75 @@ export function renderElement(
   element: UIElement,
   options: SceneRenderOptions,
 ): ContractResult<RenderedElement> {
-  const projected = projectElementCached(element, options);
+  const resolvedElement = resolveElementTree(element, options);
+  const projected = projectElementCached(resolvedElement, options);
   if (!projected.ok) return projected;
   const inputSelection =
     options.inputSelection === undefined
       ? projected.value.inputSelections.get(String(options.focusedNodeId ?? ""))
       : options.inputSelection;
-  const result = renderSceneWithCache(element, projected.value.scene, options, inputSelection);
+  const result = renderSceneWithCache(
+    resolvedElement,
+    projected.value.scene,
+    options,
+    inputSelection,
+  );
   if (!result.ok) return result;
   return contractSuccess(
     Object.freeze({
       cellFrame: result.value.frame,
+      element: resolvedElement,
       interaction: interactionProjection(result.value),
       result: result.value,
       scene: projected.value.scene,
     }),
   );
+}
+
+/** Resolve viewport factories and responsive primitive values exactly once. */
+function resolveElementTree(element: UIElement, options: SceneRenderOptions): UIElement {
+  const context = Object.freeze({ viewport: options.viewport });
+  return resolveElementTreeAt(element, context);
+}
+
+function resolveElementTreeAt(source: UIElement, context: RenderContext): UIElement {
+  const resolved = resolveViewportElement(source, context);
+  const props = resolvedProps(resolved, context.viewport.columns);
+  const children = resolved.children.map((child) => resolveElementTreeAt(child, context));
+  const childrenChanged = children.some((child, index) => child !== resolved.children[index]);
+  if (!childrenChanged && props === resolved.props) return resolved;
+  return Object.freeze({
+    ...resolved,
+    props,
+    children: Object.freeze(children),
+  });
+}
+
+function resolvedProps(element: UIElement, columns: number): UIElement["props"] {
+  const responsive = recordValue(element.props.responsive);
+  if (responsive === null) return element.props;
+  const narrow = columns < 40;
+  const candidates: readonly (readonly [string, string])[] = [
+    ["label", narrow ? "narrowLabel" : "wideLabel"],
+    ["text", narrow ? "narrowText" : "wideText"],
+    ["value", narrow ? "narrowValue" : "wideValue"],
+  ];
+  let next: { [key: string]: UIPropValue } | null = null;
+  for (const [name, responsiveName] of candidates) {
+    const value = responsive[responsiveName];
+    if (typeof value !== "string" || element.props[name] === value) continue;
+    next ??= { ...element.props };
+    next[name] = value;
+  }
+  return next === null ? element.props : Object.freeze(next);
+}
+
+function recordValue(value: UIPropValue | undefined): Readonly<Record<string, UIPropValue>> | null {
+  return value !== undefined && isRecord(value) ? value : null;
+}
+
+function isRecord(value: UIPropValue): value is Readonly<Record<string, UIPropValue>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 interface ProjectionCacheEntry {

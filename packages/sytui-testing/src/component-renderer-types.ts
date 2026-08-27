@@ -105,6 +105,7 @@ export type ComponentTestNativeOutput = Readonly<{
     readonly rootEpoch: string;
     readonly columns: number;
     readonly rows: number;
+    readonly frame?: string;
     readonly geometry?: NativeInteractionGeometry;
   }>;
   readonly geometry?: NativeInteractionGeometry;

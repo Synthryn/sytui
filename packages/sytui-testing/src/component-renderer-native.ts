@@ -6,7 +6,7 @@ import {
   type NativeInteractionGeometry,
   type NativeSessionHandle,
 } from "@sytui/host-node";
-import { createComponentReconciler, type RenderedElement, type UIElement } from "@sytui/jsx";
+import { createComponentReconciler, type RenderedElement } from "@sytui/jsx";
 
 import type {
   ComponentTestNativeOutput,
@@ -23,7 +23,6 @@ export interface NativeComponentCommit extends ComponentTestNativeOutput {
 }
 
 export interface NativeComponentRenderRequest {
-  readonly element: UIElement;
   readonly artifacts: InputInteractionArtifactSnapshot;
   readonly rendered: RenderedElement;
   readonly viewport: ComponentTestViewport;
@@ -65,7 +64,7 @@ export class NativeComponentRenderer {
 
   #admitCommit(request: NativeComponentRenderRequest): NativeCommitAcknowledgement {
     if (this.#disposed) throw new Error("native component renderer is disposed");
-    const reconciled = this.#reconciler.reconcile(request.element);
+    const reconciled = this.#reconciler.reconcile(request.rendered.element);
     const handles = [...reconciled.handles.values()];
     const sceneNodeIndexes = new Map(
       request.rendered.scene.nodes.map((node, index) => [node.id, index] as const),
@@ -89,6 +88,7 @@ export class NativeComponentRenderer {
       rootEpoch: request.artifacts.sceneRevision,
       columns: request.viewport.columns,
       rows: request.viewport.rows,
+      frame: request.rendered.cellFrame.frameId,
       targetBindings: Object.freeze(targetBindings),
     });
     const commitWithContext = this.#session.commitWithContext;
