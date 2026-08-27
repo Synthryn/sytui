@@ -13,18 +13,20 @@ use napi::{
 };
 use napi_derive::napi;
 use sytui_engine::{
-    AnsiCapabilities, AnsiColorDepth, Engine, FramePipelineOptions, LayoutViewport,
+    AnsiCapabilities, AnsiColorDepth, Engine, FramePipelineOptions, HitRegion, InteractionRect,
+    LayoutViewport, PointerEvents, ScrollOffset, VisualLayer,
 };
 use sytui_protocol::{
-    CURRENT_PROTOCOL_REVISION, EventBatch, MAX_PENDING_COMMITS, Mutation, MutationBatch,
-    SemanticEvent as ProtocolSemanticEvent, SessionId,
+    CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, MAX_PENDING_COMMITS, Mutation,
+    MutationBatch, NodeGeneration, NodeId, SemanticEvent as ProtocolSemanticEvent, SessionId,
 };
 use sytui_terminal::{InputParser, MAX_INPUT_BUFFER_BYTES, TerminalEventAssembler, TerminalSize};
 
 use crate::terminal::{DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES, DEFAULT_ROWS, NativeTerminal};
 use crate::{
     BindingError, BindingResult, CommitAck, NativeAppliedCommit, NativeCommitContext, NativeEvent,
-    NativeInputAdmission, NativeInteractionGeometry, NativeResizeAck, TargetBinding,
+    NativeGeometryHitRegion, NativeGeometryTarget, NativeInputAdmission, NativeInteractionGeometry,
+    NativeResizeAck, TargetBinding,
 };
 
 const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
@@ -71,6 +73,21 @@ pub(super) struct CommitContext {
     pub(super) target_bindings: Vec<TargetBinding>,
 }
 
+/// Dimensions captured when a commit is admitted. The native layout and
+/// frame encoder must consume this same immutable snapshot even if a resize
+/// is admitted before the deferred commit is drained.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ViewportSnapshot {
+    columns: u16,
+    rows: u16,
+}
+
+impl ViewportSnapshot {
+    fn layout(self) -> LayoutViewport {
+        LayoutViewport { columns: u32::from(self.columns), rows: u32::from(self.rows) }
+    }
+}
+
 impl Default for CommitContext {
     fn default() -> Self {
         Self {
@@ -85,6 +102,10 @@ impl Default for CommitContext {
 }
 
 impl CommitContext {
+    const fn viewport(&self) -> ViewportSnapshot {
+        ViewportSnapshot { columns: self.columns, rows: self.rows }
+    }
+
     fn from_napi(context: NativeCommitContext) -> BindingResult<Self> {
         let parse = |value: String, label: &str| {
             value.parse::<u64>().map_err(|_| {
@@ -145,6 +166,18 @@ impl CommitContext {
         transaction: u64,
         geometry: &NativeInteractionGeometry,
     ) -> BindingResult<NativeAppliedCommit> {
+        if !geometry.witness_matches(
+            transaction,
+            self.session_generation,
+            self.scene_revision,
+            self.root_epoch,
+            self.columns,
+            self.rows,
+        ) {
+            return Err(BindingError::internal(
+                "native geometry witness does not match the applied commit",
+            ));
+        }
         Ok(NativeAppliedCommit {
             transaction: transaction.to_string(),
             session_generation: self.session_generation.to_string(),
@@ -178,6 +211,7 @@ fn parse_binding_id(value: &str, label: &str, allow_zero: bool) -> BindingResult
 struct PendingCommit {
     batch: MutationBatch,
     context: CommitContext,
+    viewport: ViewportSnapshot,
 }
 
 #[derive(Debug, Clone)]
@@ -301,7 +335,7 @@ impl SessionState {
             .ok_or_else(|| BindingError::internal("native event assembler is unavailable"))
     }
 
-    fn frame_options(&self) -> BindingResult<FramePipelineOptions> {
+    fn frame_options(&self, columns: u16) -> BindingResult<FramePipelineOptions> {
         let capabilities = self.terminal()?.capabilities();
         let color_depth = match capabilities.color_depth {
             sytui_terminal::TerminalColorDepth::Monochrome => AnsiColorDepth::Monochrome,
@@ -309,7 +343,7 @@ impl SessionState {
             sytui_terminal::TerminalColorDepth::Ansi256 => AnsiColorDepth::Ansi256,
             sytui_terminal::TerminalColorDepth::TrueColor => AnsiColorDepth::TrueColor,
         };
-        let mut options = FramePipelineOptions::new(self.frame_columns);
+        let mut options = FramePipelineOptions::new(columns);
         options.ansi.capabilities = AnsiCapabilities {
             color_depth,
             synchronized_output: capabilities.synchronized_output,
@@ -434,14 +468,24 @@ impl NativeSession {
     }
 
     pub(super) fn commit_handle(&self, bytes: &[u8]) -> BindingResult<CommitAck> {
+        let viewport = {
+            let state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            ViewportSnapshot { columns: state.frame_columns, rows: state.frame_rows }
+        };
         self.commit_with_context_handle(
             bytes,
             NativeCommitContext {
                 session_generation: String::from("1"),
                 scene_revision: String::from("0"),
                 root_epoch: String::from("0"),
-                columns: u32::from(DEFAULT_COLUMNS),
-                rows: u32::from(DEFAULT_ROWS),
+                columns: u32::from(viewport.columns),
+                rows: u32::from(viewport.rows),
                 target_bindings: None,
             },
         )
@@ -481,7 +525,8 @@ impl NativeSession {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
             let was_empty = !state.has_pending_work();
-            state.pending.push_back(PendingCommit { batch, context });
+            let viewport = context.viewport();
+            state.pending.push_back(PendingCommit { batch, context, viewport });
             (state.pending.len(), was_empty)
         };
         if should_wake {
@@ -513,57 +558,22 @@ impl NativeSession {
         }
 
         let selected = state.pending.iter().take(count).cloned().collect::<Vec<_>>();
-        let options = state.frame_options()?;
         let mut candidate = state.engine.clone();
         let mut events = Vec::with_capacity(count);
         let mut frames = Vec::with_capacity(count);
         let mut output_bytes = 0usize;
         for pending in &selected {
-            let batch = &pending.batch;
-            let transaction = batch
-                .operations()
-                .iter()
-                .find_map(|operation| match operation {
-                    Mutation::Commit { transaction } => Some(transaction.get()),
-                    _ => None,
-                })
-                .ok_or_else(|| BindingError::internal("admitted mutation batch has no commit"))?;
-            if let Err(error) = candidate.apply_batch(batch) {
-                if count == 1 {
-                    state.pending.pop_front();
-                }
-                return Err(BindingError::invalid_input(format!(
-                    "mutation batch rejected during execution: {error}"
-                )));
-            }
-            let geometry = candidate
-                .layout(LayoutViewport {
-                    columns: u32::from(pending.context.columns),
-                    rows: u32::from(pending.context.rows),
-                })
-                .map_err(|error| {
-                    BindingError::invalid_input(format!("native layout assembly failed: {error}"))
-                })?;
-            let frame = match candidate.commit_frame_with_options(options.clone()) {
-                Ok(frame) => frame,
+            let applied = apply_pending_commit(&mut candidate, pending, &state);
+            let (event, frame) = match applied {
+                Ok(applied) => applied,
                 Err(error) => {
                     if count == 1 {
                         state.pending.pop_front();
                     }
-                    return Err(BindingError::invalid_input(format!(
-                        "native frame assembly failed: {error}"
-                    )));
+                    return Err(error);
                 }
             };
             output_bytes = output_bytes.saturating_add(frame.ansi().bytes().len());
-            let node_count = candidate.node_count();
-            let mut event = NativeEvent::from(SemanticEvent { transaction, node_count });
-            event.applied = Some(
-                pending
-                    .context
-                    .clone()
-                    .applied(transaction, &NativeInteractionGeometry::from_layout(&geometry)?)?,
-            );
             events.push(event);
             frames.push(frame);
         }
@@ -581,15 +591,7 @@ impl NativeSession {
         state.pending.drain(..count);
         state.last_frame_revision = frames.last().map(sytui_engine::CommittedFrame::revision);
         if let Some(last) = selected.last() {
-            let transaction = last
-                .batch
-                .operations()
-                .iter()
-                .find_map(|operation| match operation {
-                    Mutation::Commit { transaction } => Some(transaction.get()),
-                    _ => None,
-                })
-                .ok_or_else(|| BindingError::internal("admitted mutation batch has no commit"))?;
+            let transaction = commit_transaction(&last.batch)?;
             let geometry = events
                 .last()
                 .and_then(|event| event.applied.as_ref())
@@ -663,7 +665,16 @@ impl NativeSession {
                 context: CommitContext::default(),
                 geometry: NativeInteractionGeometry {
                     geometry_hash: String::from("0"),
+                    witness: super::NativeGeometryWitness {
+                        transaction: String::from("0"),
+                        session_generation: String::from("1"),
+                        scene_revision: String::from("0"),
+                        root_epoch: String::from("0"),
+                        columns: u32::from(DEFAULT_COLUMNS),
+                        rows: u32::from(DEFAULT_ROWS),
+                    },
                     placements: Vec::new(),
+                    hit_regions: Vec::new(),
                 },
             });
             if let Some(admission_id) = admission_id {
@@ -731,7 +742,16 @@ impl NativeSession {
                 context: CommitContext::default(),
                 geometry: NativeInteractionGeometry {
                     geometry_hash: String::from("0"),
+                    witness: super::NativeGeometryWitness {
+                        transaction: String::from("0"),
+                        session_generation: String::from("1"),
+                        scene_revision: String::from("0"),
+                        root_epoch: String::from("0"),
+                        columns: u32::from(DEFAULT_COLUMNS),
+                        rows: u32::from(DEFAULT_ROWS),
+                    },
                     placements: Vec::new(),
+                    hit_regions: Vec::new(),
                 },
             });
             let admission_id = state.next_input_admission;
@@ -943,6 +963,52 @@ impl NativeSession {
     }
 }
 
+fn commit_transaction(batch: &MutationBatch) -> BindingResult<u64> {
+    batch
+        .operations()
+        .iter()
+        .find_map(|operation| match operation {
+            Mutation::Commit { transaction } => Some(transaction.get()),
+            _ => None,
+        })
+        .ok_or_else(|| BindingError::internal("admitted mutation batch has no commit"))
+}
+
+fn apply_pending_commit(
+    candidate: &mut Engine,
+    pending: &PendingCommit,
+    state: &SessionState,
+) -> BindingResult<(NativeEvent, sytui_engine::CommittedFrame)> {
+    let transaction = commit_transaction(&pending.batch)?;
+    candidate.apply_batch(&pending.batch).map_err(|error| {
+        BindingError::invalid_input(format!("mutation batch rejected during execution: {error}"))
+    })?;
+    let layout = candidate.layout(pending.viewport.layout()).map_err(|error| {
+        BindingError::invalid_input(format!("native layout assembly failed: {error}"))
+    })?;
+    let geometry = NativeInteractionGeometry::from_layout(
+        &layout,
+        transaction,
+        pending.context.session_generation,
+        pending.context.scene_revision,
+        pending.context.root_epoch,
+    )?
+    .bind_targets(&pending.context.target_bindings)?;
+    let hit_regions = native_hit_regions(&geometry)?;
+    candidate.replace_hit_regions(&hit_regions).map_err(|error| {
+        BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
+    })?;
+    let frame = candidate
+        .commit_frame_with_options(state.frame_options(pending.viewport.columns)?)
+        .map_err(|error| {
+            BindingError::invalid_input(format!("native frame assembly failed: {error}"))
+        })?;
+    let node_count = candidate.node_count();
+    let mut event = NativeEvent::from(SemanticEvent { transaction, node_count });
+    event.applied = Some(pending.context.clone().applied(transaction, &geometry)?);
+    Ok((event, frame))
+}
+
 fn assemble_input(
     engine: &Engine,
     bytes: &[u8],
@@ -980,6 +1046,47 @@ fn assemble_input(
         .collect()
 }
 
+fn native_hit_regions(geometry: &NativeInteractionGeometry) -> BindingResult<Vec<HitRegion>> {
+    geometry.hit_regions.iter().map(native_hit_region).collect::<BindingResult<Vec<_>>>()
+}
+
+fn native_hit_region(region: &NativeGeometryHitRegion) -> BindingResult<HitRegion> {
+    let target = native_geometry_handle(&region.target, "native hit target")?;
+    let owner = native_geometry_handle(&region.owner, "native hit owner")?;
+    let mut hit = HitRegion::new(target, owner, native_interaction_rect(&region.rect));
+    hit.clip_rect = region.clip_rect.as_ref().map(native_interaction_rect);
+    hit.owner_span = region.owner_span.as_ref().map(native_interaction_rect);
+    hit.scroll_offset = Some(ScrollOffset::new(
+        i64::from(region.scroll_offset.columns),
+        i64::from(region.scroll_offset.rows),
+    ));
+    hit.layer = VisualLayer::Content;
+    hit.paint_order = u64::from(region.paint_order);
+    hit.visible = region.visible;
+    hit.pointer_events = PointerEvents::Auto;
+    Ok(hit)
+}
+
+fn native_geometry_handle(target: &NativeGeometryTarget, label: &str) -> BindingResult<HostHandle> {
+    let node = target.native_node.parse::<u64>().map_err(|_| {
+        BindingError::internal(format!("{label} native node is not an unsigned 64-bit integer"))
+    })?;
+    let generation = target.generation.parse::<u64>().map_err(|_| {
+        BindingError::internal(format!("{label} generation is not an unsigned 64-bit integer"))
+    })?;
+    let session = SessionId::new(1)
+        .map_err(|_| BindingError::internal("native hit session generation is invalid"))?;
+    let node = NodeId::new(node)
+        .map_err(|_| BindingError::internal(format!("{label} native node is invalid")))?;
+    let generation = NodeGeneration::new(generation)
+        .map_err(|_| BindingError::internal(format!("{label} generation is invalid")))?;
+    Ok(HostHandle::new(session, node, generation))
+}
+
+fn native_interaction_rect(rect: &crate::NativeGeometryRect) -> InteractionRect {
+    InteractionRect::new(i64::from(rect.column), i64::from(rect.row), rect.width, rect.height)
+}
+
 enum WakeHandlerAbortError {
     StillReferenced { error: BindingError, handler: WakeHandler },
     Failed(BindingError),
@@ -1004,5 +1111,120 @@ fn abort_wake_handler(wake_handler: WakeHandler) -> Result<(), WakeHandlerAbortE
         }),
         #[cfg(test)]
         WakeHandlerInner::Test(_) => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod viewport_tests {
+    use super::NativeSession;
+    use crate::NativeCommitContext;
+    use sytui_protocol::{
+        BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
+        NodeGeneration, NodeId, SessionId, TransactionId,
+    };
+
+    fn handle(node: u64) -> HostHandle {
+        HostHandle::new(
+            SessionId::new(1).expect("session"),
+            NodeId::new(node).expect("node"),
+            NodeGeneration::new(1).expect("generation"),
+        )
+    }
+
+    fn root_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("root batch")
+        .encode()
+        .expect("encoded root batch")
+    }
+
+    fn long_child_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateText {
+                    handle: handle(2),
+                    parent: handle(1),
+                    text: BoundedText::try_from_str(
+                        "abcdefghijklmnopqrstuvwxyz",
+                        sytui_protocol::MAX_TEXT_BYTES,
+                    )
+                    .expect("text"),
+                },
+                Mutation::Append { parent: handle(1), child: handle(2) },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("child batch")
+        .encode()
+        .expect("encoded child batch")
+    }
+
+    fn context(transaction: u64) -> NativeCommitContext {
+        NativeCommitContext {
+            session_generation: String::from("1"),
+            scene_revision: transaction.to_string(),
+            root_epoch: String::from("1"),
+            columns: 20,
+            rows: 4,
+            target_bindings: None,
+        }
+    }
+
+    #[test]
+    fn deferred_commit_uses_one_admitted_viewport_for_layout_and_output() {
+        let delayed = NativeSession::with_event_limit(8);
+        delayed
+            .commit_with_context_handle(&root_batch(1), context(1))
+            .expect("contextual root accepted");
+        delayed.resize_handle(80, 24).expect("resize admitted before drain");
+        let root_events = delayed.drain_events_handle(1).expect("root drained");
+        let root_applied = root_events[0].applied.as_ref().expect("root witness");
+        assert_eq!((root_applied.columns, root_applied.rows), (20, 4));
+        assert_eq!(
+            root_applied
+                .geometry
+                .placements
+                .iter()
+                .find(|placement| placement.node == "18446744073709551615")
+                .expect("viewport placement")
+                .rect
+                .width,
+            20
+        );
+        let delayed_root_output = delayed.drain_output_handle(u32::MAX).expect("root output");
+
+        let control = NativeSession::with_event_limit(8);
+        control.resize_handle(20, 4).expect("control resize admitted");
+        control
+            .commit_with_context_handle(&root_batch(1), context(1))
+            .expect("control root accepted");
+        control.drain_events_handle(1).expect("control root drained");
+        let control_root_output = control.drain_output_handle(u32::MAX).expect("control output");
+        assert_eq!(delayed_root_output, control_root_output);
+
+        delayed
+            .commit_with_context_handle(&long_child_batch(2), context(2))
+            .expect("contextual child accepted");
+        control
+            .commit_with_context_handle(&long_child_batch(2), context(2))
+            .expect("control child accepted");
+        let delayed_child = delayed.drain_events_handle(1).expect("child drained");
+        let control_child = control.drain_events_handle(1).expect("control child drained");
+        assert_eq!(control_child.len(), 1);
+        assert_eq!(delayed_child[0].applied.as_ref().expect("child witness").columns, 20);
+        let delayed_child_output = delayed.drain_output_handle(u32::MAX).expect("child output");
+        let control_child_output = control.drain_output_handle(u32::MAX).expect("control output");
+        assert_eq!(delayed_child_output, control_child_output);
     }
 }

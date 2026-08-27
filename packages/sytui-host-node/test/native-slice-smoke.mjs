@@ -75,10 +75,22 @@ const scheduler = host.createNativeSliceScheduler({
 const first = session.commit(firstBatch());
 assert.deepEqual(first, { accepted: true, transaction: "1", queued: 1, woke: true });
 await eventsReady;
-assert.deepEqual(events, [
-  { kind: "commit", transaction: "1", nodeCount: 2 },
-  { kind: "commit", transaction: "2", nodeCount: 2 },
-]);
+assert.deepEqual(
+  events.map(({ kind, transaction, nodeCount }) => ({ kind, transaction, nodeCount })),
+  [
+    { kind: "commit", transaction: "1", nodeCount: 2 },
+    { kind: "commit", transaction: "2", nodeCount: 2 },
+  ],
+);
+for (const event of events) {
+  assert.equal(event.applied?.transaction, event.transaction);
+  assert.equal(event.applied?.geometry.witness.transaction, event.transaction);
+  assert.equal(event.applied?.geometry.witness.sessionGeneration, "1");
+  assert.equal(event.applied?.geometry.witness.columns, 80);
+  assert.equal(event.applied?.geometry.witness.rows, 24);
+  assert.ok(event.applied?.geometry.placements.length > 0);
+}
+await scheduler.wake();
 assert.equal(session.pendingEvents(), 0);
 assert.equal(session.wakeCount(), 2);
 

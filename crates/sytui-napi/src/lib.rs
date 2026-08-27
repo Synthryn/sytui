@@ -84,6 +84,27 @@ pub struct NativeGeometryScroll {
     pub rows: u32,
 }
 
+/// Generation-checked native identity retained by an applied geometry map.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeGeometryTarget {
+    pub node: String,
+    pub generation: String,
+    pub native_node: String,
+}
+
+/// Commit identity and viewport that produced one native geometry snapshot.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeGeometryWitness {
+    pub transaction: String,
+    pub session_generation: String,
+    pub scene_revision: String,
+    pub root_epoch: String,
+    pub columns: u32,
+    pub rows: u32,
+}
+
 /// One retained placement with its generation and bounded cell geometry.
 #[derive(Debug, Clone)]
 #[napi(object)]
@@ -104,58 +125,159 @@ pub struct NativeGeometryPlacement {
     pub source_order: u32,
 }
 
+/// Native hit geometry derived from one applied layout solve.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeGeometryHitRegion {
+    pub target: NativeGeometryTarget,
+    pub owner: NativeGeometryTarget,
+    pub rect: NativeGeometryRect,
+    pub clip_rect: Option<NativeGeometryRect>,
+    pub owner_span: Option<NativeGeometryRect>,
+    pub scroll_offset: NativeGeometryScroll,
+    pub visible: bool,
+    pub paint_order: u32,
+}
+
 /// Native layout evidence captured with an applied frame.
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct NativeInteractionGeometry {
     pub geometry_hash: String,
+    pub witness: NativeGeometryWitness,
     pub placements: Vec<NativeGeometryPlacement>,
+    pub hit_regions: Vec<NativeGeometryHitRegion>,
 }
 
 impl NativeInteractionGeometry {
-    pub(crate) fn from_layout(layout: &LayoutResult) -> BindingResult<Self> {
+    pub(crate) fn from_layout(
+        layout: &LayoutResult,
+        transaction: u64,
+        session_generation: u64,
+        scene_revision: u64,
+        root_epoch: u64,
+    ) -> BindingResult<Self> {
         let placements = layout
             .placements
             .iter()
             .map(native_geometry_placement)
             .collect::<BindingResult<Vec<_>>>()?;
-        Ok(Self { geometry_hash: layout.geometry_hash().to_string(), placements })
+        Ok(Self {
+            geometry_hash: layout.geometry_hash().to_string(),
+            witness: NativeGeometryWitness {
+                transaction: transaction.to_string(),
+                session_generation: session_generation.to_string(),
+                scene_revision: scene_revision.to_string(),
+                root_epoch: root_epoch.to_string(),
+                columns: layout.viewport.columns,
+                rows: layout.viewport.rows,
+            },
+            placements,
+            hit_regions: Vec::new(),
+        })
     }
 
     pub(crate) fn bind_targets(&self, bindings: &[TargetBinding]) -> BindingResult<Self> {
         if bindings.is_empty() {
             return Ok(self.clone());
         }
-        let by_native = bindings.iter().try_fold(
-            BTreeMap::new(),
-            |mut map: BTreeMap<u64, &TargetBinding>, binding| {
-                if map.insert(binding.native_node, binding).is_some() {
-                    return Err(BindingError::invalid_input(
-                        "native target bindings contain duplicate native nodes",
-                    ));
-                }
-                Ok(map)
-            },
-        )?;
-        let mut public_nodes = BTreeSet::new();
-        let mut placements = Vec::with_capacity(self.placements.len());
-        for placement in &self.placements {
+        let by_native = target_bindings_by_native(bindings)?;
+        let placements_by_native = placements_by_native(&self.placements)?;
+        validate_target_bindings(bindings, &placements_by_native)?;
+        let placements = bound_placements(&self.placements, &by_native)?;
+        let hit_regions = bound_hit_regions(&self.placements, &by_native, &placements_by_native);
+        Ok(Self {
+            geometry_hash: self.geometry_hash.clone(),
+            witness: self.witness.clone(),
+            placements,
+            hit_regions,
+        })
+    }
+
+    pub(crate) fn witness_matches(
+        &self,
+        transaction: u64,
+        session_generation: u64,
+        scene_revision: u64,
+        root_epoch: u64,
+        columns: u16,
+        rows: u16,
+    ) -> bool {
+        self.witness.transaction == transaction.to_string()
+            && self.witness.session_generation == session_generation.to_string()
+            && self.witness.scene_revision == scene_revision.to_string()
+            && self.witness.root_epoch == root_epoch.to_string()
+            && self.witness.columns == u32::from(columns)
+            && self.witness.rows == u32::from(rows)
+    }
+}
+
+fn target_bindings_by_native(
+    bindings: &[TargetBinding],
+) -> BindingResult<BTreeMap<u64, &TargetBinding>> {
+    bindings.iter().try_fold(BTreeMap::new(), |mut map: BTreeMap<u64, &TargetBinding>, binding| {
+        if map.insert(binding.native_node, binding).is_some() {
+            return Err(BindingError::invalid_input(
+                "native target bindings contain duplicate native nodes",
+            ));
+        }
+        Ok(map)
+    })
+}
+
+fn placements_by_native(
+    placements: &[NativeGeometryPlacement],
+) -> BindingResult<BTreeMap<u64, &NativeGeometryPlacement>> {
+    placements
+        .iter()
+        .map(|placement| {
+            placement
+                .native_node
+                .parse::<u64>()
+                .map(|native_node| (native_node, placement))
+                .map_err(|_| {
+                    BindingError::internal("native geometry node is not an unsigned 64-bit integer")
+                })
+        })
+        .collect::<BindingResult<BTreeMap<_, _>>>()
+}
+
+fn validate_target_bindings(
+    bindings: &[TargetBinding],
+    placements_by_native: &BTreeMap<u64, &NativeGeometryPlacement>,
+) -> BindingResult<()> {
+    for binding in bindings {
+        let placement = placements_by_native.get(&binding.native_node).ok_or_else(|| {
+            BindingError::invalid_input(format!(
+                "native target binding references missing geometry node {}",
+                binding.native_node
+            ))
+        })?;
+        let generation = placement.generation.parse::<u64>().map_err(|_| {
+            BindingError::internal("native geometry generation is not an unsigned 64-bit integer")
+        })?;
+        if generation != binding.generation {
+            return Err(BindingError::invalid_input(format!(
+                "native target binding generation mismatch for node {}",
+                binding.native_node
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn bound_placements(
+    source: &[NativeGeometryPlacement],
+    by_native: &BTreeMap<u64, &TargetBinding>,
+) -> BindingResult<Vec<NativeGeometryPlacement>> {
+    let mut public_nodes = BTreeSet::new();
+    source
+        .iter()
+        .map(|placement| {
             let native_node = placement.native_node.parse::<u64>().map_err(|_| {
                 BindingError::internal("native geometry node is not an unsigned 64-bit integer")
             })?;
             let binding = by_native.get(&native_node).copied();
-            if let Some(binding) = binding {
-                let generation = placement.generation.parse::<u64>().map_err(|_| {
-                    BindingError::internal(
-                        "native geometry generation is not an unsigned 64-bit integer",
-                    )
-                })?;
-                if generation != binding.generation {
-                    return Err(BindingError::invalid_input(format!(
-                        "native target binding generation mismatch for node {native_node}"
-                    )));
-                }
-            }
             let public_node = binding
                 .map_or_else(|| placement.node.clone(), |binding| binding.public_node.to_string());
             if !public_nodes.insert(public_node.clone()) {
@@ -170,7 +292,7 @@ impl NativeInteractionGeometry {
                     .and_then(|native_owner| by_native.get(&native_owner).copied())
                     .map_or_else(|| owner.clone(), |binding| binding.public_node.to_string())
             });
-            placements.push(NativeGeometryPlacement {
+            Ok(NativeGeometryPlacement {
                 node: public_node,
                 generation: placement.generation.clone(),
                 owner,
@@ -185,10 +307,56 @@ impl NativeInteractionGeometry {
                 is_overlay: placement.is_overlay,
                 z_index: placement.z_index,
                 source_order: placement.source_order,
-            });
-        }
-        Ok(Self { geometry_hash: self.geometry_hash.clone(), placements })
-    }
+            })
+        })
+        .collect()
+}
+
+fn bound_hit_regions(
+    placements: &[NativeGeometryPlacement],
+    by_native: &BTreeMap<u64, &TargetBinding>,
+    placements_by_native: &BTreeMap<u64, &NativeGeometryPlacement>,
+) -> Vec<NativeGeometryHitRegion> {
+    placements
+        .iter()
+        .filter_map(|placement| {
+            let native_node = placement.native_node.parse::<u64>().ok()?;
+            let binding = by_native.get(&native_node).copied()?;
+            let owner_native = placement
+                .native_owner
+                .as_deref()
+                .unwrap_or(placement.native_node.as_str())
+                .parse::<u64>()
+                .ok()?;
+            let owner_placement = placements_by_native.get(&owner_native).copied();
+            let owner_binding = by_native.get(&owner_native).copied();
+            let target = NativeGeometryTarget {
+                node: binding.public_node.to_string(),
+                generation: placement.generation.clone(),
+                native_node: placement.native_node.clone(),
+            };
+            let owner = owner_binding
+                .map(|owner_binding| NativeGeometryTarget {
+                    node: owner_binding.public_node.to_string(),
+                    generation: owner_placement.map_or_else(
+                        || placement.generation.clone(),
+                        |owner| owner.generation.clone(),
+                    ),
+                    native_node: owner_native.to_string(),
+                })
+                .map_or_else(|| target.clone(), |owner| owner);
+            Some(NativeGeometryHitRegion {
+                target,
+                owner,
+                rect: placement.rect.clone(),
+                clip_rect: placement.clipped_rect.clone(),
+                owner_span: owner_placement.and_then(|owner| owner.clipped_rect.clone()),
+                scroll_offset: placement.scroll_offset.clone(),
+                visible: placement.visible,
+                paint_order: placement.source_order,
+            })
+        })
+        .collect()
 }
 
 fn native_geometry_placement(
@@ -587,7 +755,8 @@ mod tests {
     use napi::{Error as NapiError, Status};
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, MAX_PENDING_COMMITS,
-        Mutation, MutationBatch, NodeGeneration, NodeId, SemanticEvent, SessionId, TransactionId,
+        Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue, SemanticEvent, SessionId,
+        TransactionId,
     };
 
     #[test]
@@ -742,6 +911,43 @@ mod tests {
         .expect("valid child batch")
         .encode()
         .expect("encoded child batch")
+    }
+
+    fn interactive_root_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::SetStyle {
+                    handle: handle(1),
+                    name: BoundedText::try_from_str("width", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("width style"),
+                    value: PropertyValue::Text(
+                        BoundedText::try_from_str("cells:8", sytui_protocol::MAX_TEXT_BYTES)
+                            .expect("width value"),
+                    ),
+                },
+                Mutation::SetStyle {
+                    handle: handle(1),
+                    name: BoundedText::try_from_str("height", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("height style"),
+                    value: PropertyValue::Integer(4),
+                },
+                Mutation::CreateText {
+                    handle: handle(2),
+                    parent: handle(1),
+                    text: BoundedText::try_from_str("ready", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("text"),
+                },
+                Mutation::Append { parent: handle(1), child: handle(2) },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("valid interactive root batch")
+        .encode()
+        .expect("encoded interactive root batch")
     }
 
     #[derive(Clone, Copy)]
@@ -950,6 +1156,12 @@ mod tests {
         assert_eq!(root.rect.height, 24);
         assert!(!root.visible);
         assert_eq!(root.source_order, 1);
+        assert_eq!(applied.geometry.witness.transaction, "1");
+        assert_eq!(applied.geometry.witness.scene_revision, "0");
+        assert_eq!(applied.geometry.witness.root_epoch, "0");
+        assert_eq!(applied.geometry.witness.columns, 80);
+        assert_eq!(applied.geometry.witness.rows, 24);
+        assert!(applied.geometry.hit_regions.is_empty());
         let viewport = applied
             .geometry
             .placements
@@ -1020,6 +1232,69 @@ mod tests {
         assert_eq!(root.native_owner, Some(String::from("18446744073709551615")));
         assert_eq!(root.generation, "1");
         assert_eq!(root.owner, Some(String::from("18446744073709551615")));
+        assert_eq!(applied.geometry.witness.transaction, "1");
+        assert_eq!(applied.geometry.witness.session_generation, "9");
+        assert_eq!(applied.geometry.witness.scene_revision, "4");
+        assert_eq!(applied.geometry.witness.root_epoch, "2");
+        assert_eq!(applied.geometry.witness.columns, 80);
+        assert_eq!(applied.geometry.witness.rows, 24);
+        let hit = applied.geometry.hit_regions.first().expect("bound native hit geometry");
+        assert_eq!(hit.target.node, "9001");
+        assert_eq!(hit.target.native_node, "1");
+        assert_eq!(hit.target.generation, "1");
+        assert_eq!(hit.owner.node, "9001");
+        assert_eq!(hit.rect.column, 0);
+        assert_eq!(hit.rect.height, 24);
+        assert!(!hit.visible);
+    }
+
+    #[test]
+    fn applied_native_hit_geometry_drives_pointer_target_resolution() {
+        let session = NativeSession::with_event_limit(2);
+        session
+            .commit_with_context_handle(
+                &interactive_root_batch(1),
+                super::NativeCommitContext {
+                    session_generation: String::from("9"),
+                    scene_revision: String::from("4"),
+                    root_epoch: String::from("2"),
+                    columns: 80,
+                    rows: 24,
+                    target_bindings: Some(vec![
+                        super::NativeTargetBinding {
+                            public_node: String::from("9001"),
+                            native_node: String::from("1"),
+                            generation: String::from("1"),
+                        },
+                        super::NativeTargetBinding {
+                            public_node: String::from("9002"),
+                            native_node: String::from("2"),
+                            generation: String::from("1"),
+                        },
+                    ]),
+                },
+            )
+            .expect("interactive root accepted");
+        let events = session.drain_events_handle(1).expect("interactive root applied");
+        let applied = events[0].applied.as_ref().expect("applied interactive witness");
+        let child_hit = applied
+            .geometry
+            .hit_regions
+            .iter()
+            .find(|region| region.target.node == "9002")
+            .expect("bound child hit geometry");
+        assert!(child_hit.visible);
+        assert_eq!(child_hit.target.native_node, "2");
+        assert_eq!(child_hit.rect.width, 8);
+        assert_eq!(child_hit.rect.height, 1);
+        let resolved = session
+            .state
+            .lock()
+            .expect("state lock")
+            .engine
+            .resolve_pointer_target(1, 1, 0)
+            .expect("native hit target resolution");
+        assert_eq!(resolved.expect("pointer target").node().get(), 2);
     }
 
     #[test]

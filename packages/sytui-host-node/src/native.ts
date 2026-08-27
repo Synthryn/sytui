@@ -6,10 +6,13 @@ import { parseNativeGeometry, type NativeInteractionGeometry } from "./native-ge
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
 
 export type {
+  NativeGeometryHitRegion,
   NativeGeometryPlacement,
   NativeGeometryRect,
   NativeGeometryScroll,
   NativeGeometrySize,
+  NativeGeometryTarget,
+  NativeGeometryWitness,
   NativeInteractionGeometry,
 } from "./native-geometry.ts";
 

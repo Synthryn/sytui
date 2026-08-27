@@ -15,6 +15,22 @@ export interface NativeGeometryScroll {
   readonly rows: number;
 }
 
+export interface NativeGeometryTarget {
+  readonly node: string;
+  readonly generation: string;
+  readonly nativeNode: string;
+}
+
+/** Commit identity and viewport that produced one native geometry snapshot. */
+export interface NativeGeometryWitness {
+  readonly transaction: string;
+  readonly sessionGeneration: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+  readonly columns: number;
+  readonly rows: number;
+}
+
 export interface NativeGeometryPlacement {
   readonly node: string;
   readonly generation: string;
@@ -32,10 +48,25 @@ export interface NativeGeometryPlacement {
   readonly sourceOrder: number;
 }
 
+export interface NativeGeometryHitRegion {
+  readonly target: NativeGeometryTarget;
+  readonly owner: NativeGeometryTarget;
+  readonly rect: NativeGeometryRect;
+  readonly clipRect: NativeGeometryRect | null;
+  readonly ownerSpan: NativeGeometryRect | null;
+  readonly scrollOffset: NativeGeometryScroll;
+  readonly visible: boolean;
+  readonly paintOrder: number;
+}
+
 /** Bounded native placement geometry captured by one applied frame. */
 export interface NativeInteractionGeometry {
   readonly geometryHash: string;
+  /** Optional for compatibility with pre-witness native artifacts. */
+  readonly witness?: NativeGeometryWitness;
   readonly placements: readonly NativeGeometryPlacement[];
+  /** Native hit geometry is present on witness-capable artifacts. */
+  readonly hitRegions?: readonly NativeGeometryHitRegion[];
 }
 
 const MAX_NATIVE_GEOMETRY_PLACEMENTS = 65_536;
@@ -99,6 +130,137 @@ function nativeGeometryRect(
     throw fail(`${label} contains invalid bounded cell coordinates`, artifactPath);
   }
   return Object.freeze({ column, row, width, height });
+}
+
+function nativeGeometryTarget(
+  value: unknown,
+  label: string,
+  artifactPath: string,
+  fail: NativeGeometryFailure,
+): NativeGeometryTarget {
+  if (!isRecord(value)) throw fail(`${label} is not an object`, artifactPath);
+  const node = nativeUint64(value.node, `${label}.node`, artifactPath, fail, false);
+  const generation = nativeUint64(
+    value.generation,
+    `${label}.generation`,
+    artifactPath,
+    fail,
+    false,
+  );
+  const nativeNode = nativeUint64(
+    value.native_node ?? value.nativeNode ?? value.node,
+    `${label}.nativeNode`,
+    artifactPath,
+    fail,
+    false,
+  );
+  return Object.freeze({ node, generation, nativeNode });
+}
+
+function nativeGeometryWitness(
+  value: unknown,
+  artifactPath: string,
+  fail: NativeGeometryFailure,
+): NativeGeometryWitness {
+  if (!isRecord(value)) throw fail("native geometry witness is not an object", artifactPath);
+  const transaction = nativeUint64(
+    value.transaction,
+    "native geometry witness transaction",
+    artifactPath,
+    fail,
+  );
+  const sessionGeneration = nativeUint64(
+    value.session_generation ?? value.sessionGeneration,
+    "native geometry witness session generation",
+    artifactPath,
+    fail,
+    false,
+  );
+  const sceneRevision = nativeUint64(
+    value.scene_revision ?? value.sceneRevision,
+    "native geometry witness scene revision",
+    artifactPath,
+    fail,
+  );
+  const rootEpoch = nativeUint64(
+    value.root_epoch ?? value.rootEpoch,
+    "native geometry witness root epoch",
+    artifactPath,
+    fail,
+  );
+  const columns = value.columns;
+  const rows = value.rows;
+  if (!isUint32(columns) || !isUint32(rows) || columns === 0 || rows === 0) {
+    throw fail("native geometry witness viewport dimensions are invalid", artifactPath);
+  }
+  return Object.freeze({
+    transaction,
+    sessionGeneration,
+    sceneRevision,
+    rootEpoch,
+    columns,
+    rows,
+  });
+}
+
+function nativeGeometryHitRegion(
+  value: unknown,
+  artifactPath: string,
+  index: number,
+  fail: NativeGeometryFailure,
+): NativeGeometryHitRegion {
+  if (!isRecord(value)) {
+    throw fail(
+      `the artifact returned an invalid native hit region at index ${index}`,
+      artifactPath,
+    );
+  }
+  const clipValue = value.clip_rect ?? value.clipRect;
+  const ownerSpanValue = value.owner_span ?? value.ownerSpan;
+  const scrollValue = value.scroll_offset ?? value.scrollOffset;
+  if (scrollValue === undefined || typeof value.visible !== "boolean") {
+    throw fail(`native hit region ${index} has malformed metadata`, artifactPath);
+  }
+  if (!isRecord(scrollValue)) {
+    throw fail(`native hit region ${index} scroll offset is not an object`, artifactPath);
+  }
+  const columns = scrollValue.columns ?? scrollValue.column;
+  const rows = scrollValue.rows ?? scrollValue.row;
+  const paintOrder = value.paint_order ?? value.paintOrder;
+  if (!isUint32(columns) || !isUint32(rows) || !isUint32(paintOrder)) {
+    throw fail(`native hit region ${index} has malformed bounded metadata`, artifactPath);
+  }
+  return Object.freeze({
+    target: nativeGeometryTarget(
+      value.target,
+      `native hit region ${index} target`,
+      artifactPath,
+      fail,
+    ),
+    owner: nativeGeometryTarget(
+      value.owner,
+      `native hit region ${index} owner`,
+      artifactPath,
+      fail,
+    ),
+    rect: nativeGeometryRect(value.rect, `native hit region ${index} rect`, artifactPath, fail),
+    clipRect:
+      clipValue === null || clipValue === undefined
+        ? null
+        : nativeGeometryRect(clipValue, `native hit region ${index} clip rect`, artifactPath, fail),
+    ownerSpan:
+      ownerSpanValue === null || ownerSpanValue === undefined
+        ? null
+        : nativeGeometryRect(
+            ownerSpanValue,
+            `native hit region ${index} owner span`,
+            artifactPath,
+            fail,
+          ),
+    scrollOffset: Object.freeze({ columns, rows }),
+    visible: value.visible,
+    paintOrder,
+  });
 }
 
 interface NativeGeometryPlacementFields {
@@ -277,6 +439,18 @@ export function parseNativeGeometry(
   const placements = value.placements.map((placement: unknown, index: number) =>
     nativeGeometryPlacement(placement, artifactPath, index, fail),
   );
+  const witnessValue = value.witness;
+  const witness =
+    witnessValue === undefined
+      ? undefined
+      : nativeGeometryWitness(witnessValue, artifactPath, fail);
+  const hitRegionsValue = value.hit_regions ?? value.hitRegions;
+  if (hitRegionsValue !== undefined && !Array.isArray(hitRegionsValue)) {
+    throw fail("the artifact returned invalid native hit geometry", artifactPath);
+  }
+  const hitRegions = hitRegionsValue?.map((region: unknown, index: number) =>
+    nativeGeometryHitRegion(region, artifactPath, index, fail),
+  );
   const nodes = new Set<string>();
   const nativeNodes = new Set<string>();
   for (const placement of placements) {
@@ -295,5 +469,10 @@ export function parseNativeGeometry(
     nodes.add(placement.node);
     nativeNodes.add(placement.nativeNode);
   }
-  return Object.freeze({ geometryHash, placements: Object.freeze(placements) });
+  return Object.freeze({
+    geometryHash,
+    ...(witness === undefined ? {} : { witness }),
+    placements: Object.freeze(placements),
+    ...(hitRegions === undefined ? {} : { hitRegions: Object.freeze(hitRegions) }),
+  });
 }
