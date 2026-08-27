@@ -378,7 +378,17 @@ test("native artifact attestation rejects altered bytes and notice text before p
     const corruptedProvenance = JSON.parse(validProvenance);
     corruptedProvenance.symbol.symbol = "wrong-symbol";
     writeFileSync(provenancePath, JSON.stringify(corruptedProvenance));
+    const corruptedProvenanceBytes = readFileSync(provenancePath);
+    const corruptedProvenanceDigest = createHash("sha256")
+      .update(corruptedProvenanceBytes)
+      .digest("hex");
+    const provenanceBoundMetadata = JSON.parse(validMetadata);
+    provenanceBoundMetadata.nativeBuildProvenanceSha256 = corruptedProvenanceDigest;
+    provenanceBoundMetadata.buildRecords.provenance.sha256 = corruptedProvenanceDigest;
+    provenanceBoundMetadata.buildRecords.provenance.bytes = corruptedProvenanceBytes.byteLength;
+    writeFileSync(metadataPath, JSON.stringify(provenanceBoundMetadata));
     assert.throws(() => assertNativeArtifactAttestation(options), /symbol is invalid/u);
+    writeFileSync(metadataPath, validMetadata);
     writeFileSync(provenancePath, validProvenance);
     writeFileSync(artifactPath, Buffer.from("altered native artifact"));
     assert.throws(() => assertNativeArtifactAttestation(options), /artifact bytes do not match/u);
