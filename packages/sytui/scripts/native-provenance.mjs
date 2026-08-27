@@ -166,16 +166,12 @@ function cargoMetadata() {
   );
   environment.CARGO_HOME = cargoHome;
   try {
-    const output = execFileSync(
-      "cargo",
-      ["metadata", "--locked", "--offline", "--format-version", "1"],
-      {
-        cwd: REPOSITORY_ROOT,
-        env: environment,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
+    const output = execFileSync("cargo", ["metadata", "--locked", "--format-version", "1"], {
+      cwd: REPOSITORY_ROOT,
+      env: environment,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     return JSON.parse(output);
   } finally {
     rmSync(cargoHome, { recursive: true, force: true });

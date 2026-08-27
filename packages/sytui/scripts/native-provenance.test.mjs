@@ -13,6 +13,7 @@ import {
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
+import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
 import {
   assertHermeticBuildEnvironment,
   assertAggregateInputFileSet,
@@ -378,7 +379,7 @@ test("native source provenance covers workspace inputs and rejects an isolated s
 });
 
 test("native input status catches deleted tracked files even when pathspecs are absent", () => {
-  for (const relativePath of ["rust-toolchain.toml", ".cargo/config.toml"]) {
+  for (const relativePath of provenanceSchema.paths.requiredNativeBuildInputs) {
     const fixture = createCommittedSourceFixture("sytui-provenance-deleted-input");
     try {
       const path = join(fixture, relativePath);
@@ -609,21 +610,8 @@ test("native artifact attestation rejects altered bytes and notice text before p
       incremental: false,
       target: target.triple,
       cargoPackage: "sytui-napi",
-      cargoArgs: [
-        "build",
-        "--locked",
-        "--offline",
-        "--package",
-        "sytui-napi",
-        "--target",
-        target.triple,
-      ],
-      cargo: {
-        offline: true,
-        source: "vendored-sources",
-        config: ".cargo/config.toml",
-        directory: "vendor",
-      },
+      cargoArgs: [...provenanceSchema.build.cargoArgs, target.triple],
+      cargo: { ...provenanceSchema.build.cargo },
     };
     writeFileSync(
       manifestPath,
