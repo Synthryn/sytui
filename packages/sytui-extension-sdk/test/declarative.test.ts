@@ -369,13 +369,14 @@ describe("SyTUI declarative package boundary", () => {
   });
 
   it("rejects an unknown declarative capability scope before grants are resolved", () => {
-    const packageValue = makePackage(
-      RESOURCES,
-      { kind: "bundled" },
-      {
+    const validPackage = makePackage(RESOURCES, { kind: "bundled" });
+    const packageValue: unknown = {
+      ...validPackage,
+      manifest: {
+        ...validPackage.manifest,
         capabilityRequests: [{ capability: "mouse", required: true, scope: "forged" }],
       },
-    );
+    };
 
     expect(loadDeclarativePackage(packageValue, options())).toMatchObject({
       ok: false,

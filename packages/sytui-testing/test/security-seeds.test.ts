@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { SYTUI_CORE_REVISION } from "@sytui/spec";
 
 import {
-  createComponentSupervisor,
   type ComponentHostError,
   type ComponentHostResult,
   type ComponentSupervisor,
@@ -18,6 +17,7 @@ import {
   DeterministicExecutionGate,
   HostileComponentRunner,
 } from "../../sytui-extension-host/test/fixtures/hostile-component.ts";
+import { createComponentSupervisorForTest } from "../../sytui-extension-host/test/fixtures/supervisor.ts";
 import corpus from "./fixtures/adversarial-security-cases.json" with { type: "json" };
 
 const REQUIRED_CLASSES = [
@@ -154,7 +154,7 @@ function createHost(
   manifestValue: unknown = componentManifest(),
   policyValue: unknown = componentPolicy(),
 ): ComponentSupervisor {
-  const result = createComponentSupervisor(
+  const result = createComponentSupervisorForTest(
     manifestValue,
     policyValue,
     runner,
@@ -240,7 +240,7 @@ describe("SyTUI adversarial security corpus", () => {
   it("refuses Component class escalation, broad imports, and unpinned provenance", () => {
     const runner = new HostileComponentRunner();
     const escalated = requireFailure(
-      createComponentSupervisor(
+      createComponentSupervisorForTest(
         componentManifest({ extensionClass: "library" }),
         componentPolicy(),
         runner,
@@ -250,7 +250,7 @@ describe("SyTUI adversarial security corpus", () => {
     expect(escalated.code).toBe("SYTUI_COMPONENT_INVALID_INPUT");
 
     const wasi = requireFailure(
-      createComponentSupervisor(
+      createComponentSupervisorForTest(
         componentManifest({ imports: ["wasi:filesystem/read"] }),
         componentPolicy(),
         runner,
@@ -260,7 +260,7 @@ describe("SyTUI adversarial security corpus", () => {
     expect(wasi.code).toBe("SYTUI_COMPONENT_IMPORT_DENIED");
 
     const provenance = requireFailure(
-      createComponentSupervisor(
+      createComponentSupervisorForTest(
         componentManifest({ provenanceDigest: "https://example.test/build" }),
         componentPolicy(),
         runner,
