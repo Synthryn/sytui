@@ -370,7 +370,7 @@ export class NativeFacadeBridge<State> {
                 viewport: Object.freeze({ ...viewport }),
               });
             const result = reconciler.reconcile(
-              projectNativeRoot(root, this.#theme, this.#styleEnvironment),
+              projectNativeRoot(root, this.#theme, this.#styleEnvironment, viewport),
               new Map(),
             );
             const artifacts = preparedRoot?.artifacts ?? this.#interaction?.artifacts;

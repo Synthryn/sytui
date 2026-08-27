@@ -1,6 +1,7 @@
 import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "@sytui/core";
+import { resolveViewportElement, type RenderContext } from "@sytui/jsx";
 
-import type { UIElement } from "./public-types.ts";
+import type { UIElement, UIViewport } from "./public-types.ts";
 import { lowerNativeElement } from "./native-facade-input.ts";
 
 /**
@@ -11,8 +12,10 @@ export function projectNativeRoot(
   element: UIElement,
   theme: StyleTheme,
   styleEnvironment: StyleEnvironment,
+  viewport: UIViewport,
 ): UIElement {
-  const projected = projectNativeGlyphs(element, theme, styleEnvironment);
+  const context: RenderContext = Object.freeze({ viewport });
+  const projected = projectNativeGlyphs(element, theme, styleEnvironment, context);
   return projected.kind === "text" && projected.children.length === 0
     ? projected
     : lowerNativeElement(projected);
@@ -22,35 +25,38 @@ function projectNativeGlyphs(
   element: UIElement,
   theme: StyleTheme,
   styleEnvironment: StyleEnvironment,
+  context: RenderContext,
 ): UIElement {
   const mode = theme.mode === "adaptive" ? (styleEnvironment.colorScheme ?? "dark") : theme.mode;
   const branch = theme.branches?.[mode];
   const glyphs =
     branch?.glyphs === undefined ? theme.glyphs : { ...theme.glyphs, ...branch.glyphs };
-  return projectNativeGlyphsWithRegistry(element, styleEnvironment.ascii === true, glyphs);
+  return projectNativeGlyphsWithRegistry(element, styleEnvironment.ascii === true, glyphs, context);
 }
 
 function projectNativeGlyphsWithRegistry(
   element: UIElement,
   ascii: boolean,
   glyphs: Readonly<Record<string, { readonly unicode: string; readonly ascii: string }>>,
+  context: RenderContext,
 ): UIElement {
-  let props = element.props;
-  const glyph = element.kind === "text" ? element.props.glyph : undefined;
-  const text = element.kind === "text" ? element.props.text : undefined;
+  const resolved = resolveViewportElement(element, context);
+  let props = resolved.props;
+  const glyph = resolved.kind === "text" ? resolved.props.glyph : undefined;
+  const text = resolved.kind === "text" ? resolved.props.text : undefined;
   if (typeof glyph === "string" && typeof text === "string") {
     const resolvedText = nativeThemeGlyphText(text, ascii, glyph, glyphs);
     if (resolvedText !== text) props = Object.freeze({ ...props, text: resolvedText });
   }
-  let children = element.children;
-  const projectedChildren = element.children.map((child) =>
-    projectNativeGlyphsWithRegistry(child, ascii, glyphs),
+  let children = resolved.children;
+  const projectedChildren = resolved.children.map((child) =>
+    projectNativeGlyphsWithRegistry(child, ascii, glyphs, context),
   );
-  if (projectedChildren.some((child, index) => child !== element.children[index])) {
+  if (projectedChildren.some((child, index) => child !== resolved.children[index])) {
     children = Object.freeze(projectedChildren);
   }
-  if (props === element.props && children === element.children) return element;
-  return Object.freeze({ ...element, props, children });
+  if (props === resolved.props && children === resolved.children) return resolved;
+  return Object.freeze({ ...resolved, props, children });
 }
 
 function nativeThemeGlyphText(
