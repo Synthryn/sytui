@@ -82,7 +82,7 @@ describe("development visual diagnostics", () => {
     expect(renderer.dispose().ok).toBe(true);
   });
 
-  it("redacts sensitive owners and reports unavailable native queue state", () => {
+  it("keeps sensitive owners redacted when the policy opts out", () => {
     const renderer = renderComponent(
       () =>
         View({
@@ -92,14 +92,41 @@ describe("development visual diagnostics", () => {
         }),
       { viewport: { columns: 24, rows: 4 } },
     );
-    const inspector = requireSuccess(createVisualInspector(renderer.output));
+    const inspector = requireSuccess(
+      createVisualInspector(renderer.output, { colorDepth: "ansi16", noColor: false }),
+    );
+    const optOutInspector = requireSuccess(
+      createVisualInspector(renderer.output, {
+        colorDepth: "ansi16",
+        noColor: false,
+        redactSensitive: false,
+      }),
+    );
     const snapshot = inspector.snapshot();
+    const optOutSnapshot = optOutInspector.snapshot();
     const text = inspector.captureText();
+    const optOutText = optOutInspector.captureText();
+    const ansi = inspector.captureAnsi();
+    const optOutAnsi = optOutInspector.captureAnsi();
     const png = requireSuccess(inspector.capturePng());
+    const optOutPng = requireSuccess(optOutInspector.capturePng());
 
     expect(JSON.stringify(snapshot)).not.toContain("hunter2");
+    expect(JSON.stringify(optOutSnapshot)).not.toContain("hunter2");
+    expect(optOutSnapshot).toEqual(snapshot);
     expect(text).not.toContain("hunter2");
+    expect(optOutText).not.toContain("hunter2");
+    expect(optOutText).toBe(text);
+    expect(ansi).not.toContain("hunter2");
+    expect(optOutAnsi).not.toContain("hunter2");
+    expect(optOutAnsi).toBe(ansi);
     expect(JSON.stringify(png)).not.toContain("hunter2");
+    expect(JSON.stringify(optOutPng)).not.toContain("hunter2");
+    expect(optOutPng).toEqual(png);
+    expect(snapshot.redacted).toBe(true);
+    expect(optOutSnapshot.redacted).toBe(true);
+    expect(png.redacted).toBe(true);
+    expect(optOutPng.redacted).toBe(true);
     expect(snapshot.warnings.map((warning) => warning.code)).toContain("queue-unavailable");
     expect(snapshot.scene.nodes.some((node) => node.sensitive)).toBe(true);
     expect(renderer.dispose().ok).toBe(true);

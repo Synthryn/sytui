@@ -97,12 +97,16 @@ export function createVisualInspector(
     if (!isInspectableOutput(input)) return visualFailure("visual inspector input is malformed");
     const normalized = normalizeVisualOptions(options, input);
     if (!normalized.ok) return normalized;
-    const { capture: baseCapture, maxEntries, redactSensitive, queue } = normalized.value;
+    const { capture: baseCapture, maxEntries, queue } = normalized.value;
+    // Visual diagnostics are a redaction boundary. Keep accepting the legacy
+    // option, but never let an opt-out turn a sensitive capture into a
+    // payload that still claims to be redacted.
     const capture = Object.freeze({
       ...baseCapture,
+      redactSensitive: true,
       redactedNodeIds: sensitiveNodeIds(input),
     });
-    const snapshot = buildVisualSnapshot(input, maxEntries, redactSensitive, queue);
+    const snapshot = buildVisualSnapshot(input, maxEntries, true, queue);
     const visualInspector: ReadOnlyVisualInspector = Object.freeze({
       captureAnsi: () => captureDiagnosticAnsi(input.frame, capture),
       capturePng: () => captureDiagnosticPng(input.frame, capture),

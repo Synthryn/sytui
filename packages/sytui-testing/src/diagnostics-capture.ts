@@ -222,8 +222,7 @@ function captureSpans(frame: CellFrame): readonly CaptureSpan[] {
 }
 
 function captureSpanText(span: CaptureSpan, options: DiagnosticFrameCaptureOptions): string {
-  const redacted =
-    options.redactSensitive !== false && options.redactedNodeIds?.has(span.semanticOwner);
+  const redacted = options.redactedNodeIds?.has(span.semanticOwner) === true;
   if (redacted) return "<redacted>";
   return redactText(span.text, "full").slice(0, MAX_CAPTURE_CHARACTERS);
 }
@@ -453,8 +452,7 @@ function paintSpans(
       const y = span.row * cellHeight;
       fillCell(pixels, pixelWidth, pixelHeight, x, y, cellWidth, cellHeight, background);
     }
-    const redacted =
-      options.redactSensitive !== false && options.redactedNodeIds?.has(span.semanticOwner);
+    const redacted = options.redactedNodeIds?.has(span.semanticOwner) === true;
     const text = redacted ? "<redacted>" : redactText(span.text, "full");
     let cellOffset = 0;
     for (const character of text) {
