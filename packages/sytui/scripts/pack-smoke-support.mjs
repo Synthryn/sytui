@@ -8,7 +8,7 @@ import {
 } from "./native-provenance.mjs";
 import { assertPackedNativeProvenance as assertPackedNativeProvenanceFromExtraction } from "./pack-native-extraction.mjs";
 
-const ROOT = resolve(import.meta.dirname, "../..");
+const ROOT = resolve(import.meta.dirname, "../../..");
 const PACKAGES_ROOT = join(ROOT, "packages");
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const PACKED_ARCHIVE_PATH_PATTERN =

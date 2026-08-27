@@ -8,7 +8,7 @@ import {
 } from "./native-provenance.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
-const REPOSITORY_ROOT = resolve(import.meta.dirname, "../..");
+const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 const MAX_TAR_DIAGNOSTIC_BYTES = 64 * 1024;
 
 export function extractPackedFile(tarball, archivePath, destinationPath, environment) {
