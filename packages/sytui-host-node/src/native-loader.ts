@@ -614,6 +614,7 @@ function verifySelectedProvenance(
 function verifyAttestationMetadata(
   header: AttestationHeader,
   descriptor: NativeArtifactManifest["artifacts"][string],
+  artifactManifest: NativeArtifactManifest,
 ): void {
   const manifestPath = resolve(PACKAGE_ROOT, PROVENANCE_BUILD_RECORD_PATHS.manifest);
   const checksumsPath = resolve(PACKAGE_ROOT, PROVENANCE_BUILD_RECORD_PATHS.checksums);
@@ -663,8 +664,12 @@ function verifyAttestationMetadata(
   verifyAttestationChecksumRecords(header, descriptor, manifest, checksums);
   verifyAttestationNoticeFiles(header);
   const provenance = readAttestation(provenancePath);
-  assertNativeBuildProvenanceIdentity(provenance, provenancePath, (message, failurePath) =>
-    nativeArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, failurePath),
+  assertNativeBuildProvenanceIdentity(
+    provenance,
+    provenancePath,
+    (message, failurePath) =>
+      nativeArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, failurePath),
+    artifactManifest.cells,
   );
   verifySelectedProvenance(header, descriptor, provenance);
 }
@@ -672,6 +677,7 @@ function verifyAttestationMetadata(
 function verifyNativeArtifactAttestation(
   descriptor: NativeArtifactManifest["artifacts"][string],
   selection: ReturnType<typeof currentPlatformSelection>,
+  artifactManifest: NativeArtifactManifest,
 ): void {
   if (descriptor.attestation === undefined) {
     throw nativeArtifactFailure(
@@ -682,7 +688,7 @@ function verifyNativeArtifactAttestation(
   }
   const attestationPath = resolve(PACKAGE_ROOT, descriptor.attestation);
   const header = verifyAttestationHeader(descriptor, selection, attestationPath);
-  verifyAttestationMetadata(header, descriptor);
+  verifyAttestationMetadata(header, descriptor, artifactManifest);
   verifyCompatibilityAttestationFile(
     PACKAGE_ROOT,
     descriptor,
@@ -779,7 +785,7 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
   }
   verifyArtifactIntegrity(artifactPath, selected, nativeArtifactFailure);
   verifyArtifactChecksumSidecar(PACKAGE_ROOT, selected, nativeArtifactFailure);
-  verifyNativeArtifactAttestation(selected, selection);
+  verifyNativeArtifactAttestation(selected, selection, manifest);
   let loaded: unknown;
   try {
     loaded = requireNative(artifactPath);

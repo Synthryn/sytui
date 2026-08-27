@@ -12,7 +12,11 @@ import {
   resolveNativeArtifactPath,
   selectHostEngine,
 } from "../src/index.ts";
-import { readNativeArtifactManifest, verifyArtifactIntegrity } from "../src/native-artifact.ts";
+import {
+  readNativeArtifactManifest,
+  type NativeArtifactCell,
+  verifyArtifactIntegrity,
+} from "../src/native-artifact.ts";
 import { selectAttestedProvenanceCell } from "../src/native-loader.ts";
 import {
   assertNativeAttestationShape,
@@ -152,6 +156,38 @@ function validProvenanceCellFixture(): Record<string, unknown> {
       ),
     },
   };
+  return cell;
+}
+
+function alternateProvenanceCellFixture(base: Record<string, unknown>): Record<string, unknown> {
+  const cell = cloneRecord(base);
+  const target = "x86_64-unknown-linux-gnu";
+  cell.cell = "linux-x64-gnu";
+  cell.target = target;
+  cell.attestation = "dist/native/sytui-napi-linux-x64-gnu.node.provenance.json";
+  const artifact = nestedRecord(cell, "artifact");
+  artifact.path = "dist/native/sytui-napi-linux-x64-gnu.node";
+  artifact.sha256 = "b".repeat(64);
+  artifact.bytes = 2;
+  const build = nestedRecord(cell, "build");
+  build.target = target;
+  build.cargoArgs = [...NATIVE_PROVENANCE_SCHEMA.build.cargoArgs, target];
+  nestedRecord(cell, "toolchain").rustc = "rustc fixture linux";
+  nestedRecord(cell, "reproducibility").rebuild = {
+    checked: true,
+    sha256: "c".repeat(64),
+  };
+  nestedRecord(cell, "symbol").tool = "objdump";
+  nestedRecord(cell, "load").performed = true;
+  nestedRecord(cell, "load").reason = "fixture-loaded";
+  const input = nestedRecord(cell, "input");
+  nestedRecord(input, "artifact").path = artifact.path;
+  nestedRecord(input, "artifact").sha256 = artifact.sha256;
+  nestedRecord(input, "artifact").bytes = artifact.bytes;
+  nestedRecord(input, "attestation").path = cell.attestation;
+  nestedRecord(input, "artifactChecksum").path =
+    `${fixtureString(artifact, "path")}${NATIVE_PROVENANCE_SCHEMA.paths.artifactChecksumSuffix}`;
+  input.compatibilityAttestation = null;
   return cell;
 }
 
@@ -363,8 +399,14 @@ describe("host native loader", () => {
           cells: [
             {
               id: "darwin-arm64",
+              os: "darwin",
+              arch: "arm64",
+              libc: null,
+              platformAbi: "darwin",
               abi: "node-api-4",
+              target: "aarch64-apple-darwin",
               artifact: "dist/native/sytui-napi.node",
+              attestation: "dist/native/sytui-napi.node.provenance.json",
             },
           ],
         }),
@@ -478,6 +520,32 @@ describe("host native loader", () => {
 
   it("rejects aggregate provenance metadata mutations", () => {
     const aggregateCell = validProvenanceCellFixture();
+    const alternateCell = alternateProvenanceCellFixture(aggregateCell);
+    const expectedCells: NativeArtifactCell[] = [
+      {
+        id: "darwin-arm64",
+        os: "darwin",
+        arch: "arm64",
+        libc: null,
+        platformAbi: "darwin",
+        abi: NATIVE_PROVENANCE_SCHEMA.runtimeAbi,
+        target: "aarch64-apple-darwin",
+        artifact: NATIVE_BUILD_CONFIGURATION.artifact,
+        attestation: `${NATIVE_BUILD_CONFIGURATION.artifact}.provenance.json`,
+      },
+      {
+        id: "linux-x64-gnu",
+        os: "linux",
+        arch: "x64",
+        libc: "gnu",
+        libcFamily: "glibc",
+        platformAbi: "gnu",
+        abi: NATIVE_PROVENANCE_SCHEMA.runtimeAbi,
+        target: "x86_64-unknown-linux-gnu",
+        artifact: "dist/native/sytui-napi-linux-x64-gnu.node",
+        attestation: "dist/native/sytui-napi-linux-x64-gnu.node.provenance.json",
+      },
+    ];
     const aggregate = {
       schemaVersion: NATIVE_PROVENANCE_SCHEMA.buildProvenanceSchemaVersion,
       packageName: NATIVE_PROVENANCE_SCHEMA.packageName,
@@ -492,14 +560,17 @@ describe("host native loader", () => {
       reproducibility: cloneRecord(nestedRecord(aggregateCell, "reproducibility")),
       notices: cloneRecord(nestedRecord(aggregateCell, "notices")),
       artifact: cloneRecord(nestedRecord(aggregateCell, "artifact")),
-      cells: [aggregateCell],
+      cells: [aggregateCell, alternateCell],
       symbol: cloneRecord(nestedRecord(aggregateCell, "symbol")),
       load: cloneRecord(nestedRecord(aggregateCell, "load")),
       install: cloneRecord(nestedRecord(aggregateCell, "install")),
     };
     const assertIdentity = (value: Record<string, unknown>): void => {
-      assertNativeBuildProvenanceIdentity(value, "fixture", (message, path) =>
-        testArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, path),
+      assertNativeBuildProvenanceIdentity(
+        value,
+        "fixture",
+        (message, path) => testArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, path),
+        expectedCells,
       );
     };
     expect(() => assertIdentity(aggregate)).not.toThrow();
@@ -524,6 +595,44 @@ describe("host native loader", () => {
       mutate(mutated);
       expect(() => assertIdentity(mutated)).toThrowError(/provenance identity is invalid/u);
     }
+
+    const localMutations: Array<(value: Record<string, unknown>) => void> = [
+      (value) => {
+        nestedRecord(firstRecord(value, "cells"), "toolchain").rustc = "";
+      },
+      (value) => {
+        nestedRecord(lastRecord(value, "cells"), "reproducibility").rebuild = {
+          checked: true,
+          sha256: "not-a-digest",
+        };
+      },
+      (value) => {
+        nestedRecord(lastRecord(value, "cells"), "symbol").tool = "";
+      },
+      (value) => {
+        nestedRecord(lastRecord(value, "cells"), "load").reason = "";
+      },
+    ];
+    for (const mutate of localMutations) {
+      const mutated = cloneRecord(aggregate);
+      mutate(mutated);
+      expect(() => assertIdentity(mutated)).toThrowError(/provenance identity is invalid/u);
+    }
+
+    const misbound = cloneRecord(aggregate);
+    const misboundCell = lastRecord(misbound, "cells");
+    misboundCell.target = "aarch64-unknown-linux-musl";
+    const misboundBuild = nestedRecord(misboundCell, "build");
+    misboundBuild.target = "aarch64-unknown-linux-musl";
+    misboundBuild.cargoArgs = [
+      ...NATIVE_PROVENANCE_SCHEMA.build.cargoArgs,
+      "aarch64-unknown-linux-musl",
+    ];
+    expect(() => assertIdentity(misbound)).toThrowError(/provenance identity is invalid/u);
+
+    const rogue = cloneRecord(aggregate);
+    lastRecord(rogue, "cells").cell = "linux-x64-rogue";
+    expect(() => assertIdentity(rogue)).toThrowError(/provenance identity is invalid/u);
   });
 
   it("rejects hostile platform cells and runtime API versions before loading", () => {

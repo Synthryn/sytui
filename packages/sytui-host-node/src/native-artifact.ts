@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 
 export type NativeArtifactErrorCode =
   | "SYTUI_NATIVE_ARTIFACT_INVALID"
@@ -34,6 +34,19 @@ export interface NativeArtifactDescriptor {
   readonly napiVersion: number;
 }
 
+export interface NativeArtifactCell {
+  readonly id: string;
+  readonly os: string;
+  readonly arch: string;
+  readonly libc: NativeLibc | null;
+  readonly platformAbi: string;
+  readonly abi: string;
+  readonly target: string;
+  readonly artifact: string;
+  readonly attestation: string;
+  readonly libcFamily?: string;
+}
+
 export interface NativeArtifactManifest {
   readonly packageName: string;
   readonly crate: string;
@@ -42,6 +55,7 @@ export interface NativeArtifactManifest {
   readonly specRevision: string;
   readonly napiVersion: number;
   readonly apiRanges: Readonly<Record<NativeRuntime, string>>;
+  readonly cells: readonly NativeArtifactCell[];
   readonly artifacts: Readonly<Record<string, NativeArtifactDescriptor>>;
 }
 
@@ -199,7 +213,85 @@ interface NativeArtifactSources {
   readonly nodeRange: string;
   readonly bunRange: string;
   readonly napiVersion: number;
-  readonly cells: readonly unknown[];
+  readonly cells: readonly NativeArtifactCell[];
+}
+
+function hasExactKeys(
+  value: Readonly<Record<string, unknown>>,
+  fields: readonly string[],
+): boolean {
+  const actual = Object.keys(value).toSorted((left, right) => left.localeCompare(right));
+  const expected = [...fields].toSorted((left, right) => left.localeCompare(right));
+  return JSON.stringify(actual) === JSON.stringify(expected);
+}
+
+function declaredNativeArtifactCell(
+  value: unknown,
+  packageRoot: string,
+  runtimeAbi: string,
+  configPath: string,
+  fail: Failure,
+): NativeArtifactCell {
+  if (!isRecord(value) || Array.isArray(value)) {
+    throw fail("SYTUI_NATIVE_ARTIFACT_INVALID", "native artifact cell is malformed", configPath);
+  }
+  const rawLibc = value.libc;
+  const libc = rawLibc === null || rawLibc === "gnu" || rawLibc === "musl" ? rawLibc : null;
+  const fields = [
+    "id",
+    "os",
+    "arch",
+    "libc",
+    "platformAbi",
+    "abi",
+    "target",
+    "artifact",
+    "attestation",
+  ];
+  if (libc === "gnu") fields.push("libcFamily");
+  const id = stringField(value, "id");
+  const os = stringField(value, "os");
+  const arch = stringField(value, "arch");
+  const platformAbi = stringField(value, "platformAbi");
+  const abi = stringField(value, "abi");
+  const target = stringField(value, "target");
+  const artifact = stringField(value, "artifact");
+  const attestation = stringField(value, "attestation");
+  const libcFamily = stringField(value, "libcFamily");
+  if (
+    !hasExactKeys(value, fields) ||
+    (rawLibc !== null && rawLibc !== "gnu" && rawLibc !== "musl") ||
+    id === null ||
+    !NATIVE_CELL_PATTERN.test(id) ||
+    os === null ||
+    arch === null ||
+    platformAbi === null ||
+    abi !== runtimeAbi ||
+    target === null ||
+    artifact === null ||
+    manifestArtifactPath(artifact, packageRoot) === null ||
+    attestation === null ||
+    manifestArtifactPath(attestation, packageRoot) === null ||
+    (libc === "gnu" ? libcFamily !== "glibc" : libcFamily !== null)
+  ) {
+    throw fail(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `native artifact cell ${id ?? "<unknown>"} is malformed`,
+      configPath,
+    );
+  }
+  return Object.freeze({
+    id,
+    os,
+    arch,
+    libc,
+    platformAbi,
+    abi,
+    target,
+    artifact,
+    attestation,
+    ...(libc === "gnu" && libcFamily !== null ? { libcFamily } : {}),
+  });
 }
 
 function readNativeArtifactSources(
@@ -250,7 +342,10 @@ function readNativeArtifactSources(
       configPath,
     );
   }
-  return { runtimeAbi, nodeRange, bunRange, napiVersion, cells };
+  const declaredCells = cells.map((value) =>
+    declaredNativeArtifactCell(value, resolve(dirname(configPath)), runtimeAbi, configPath, fail),
+  );
+  return { runtimeAbi, nodeRange, bunRange, napiVersion, cells: declaredCells };
 }
 
 export function readNativeArtifactManifest(
@@ -358,6 +453,7 @@ export function readNativeArtifactManifest(
     specRevision: expected.specRevision,
     napiVersion: expected.napiVersion,
     apiRanges: Object.freeze({ node: nodeRange, bun: bunRange }),
+    cells: Object.freeze(cells),
     artifacts: Object.freeze(artifacts),
   });
 }

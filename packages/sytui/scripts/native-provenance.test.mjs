@@ -451,6 +451,8 @@ function assertAggregateProvenanceMutations({
   writeFileSync(provenancePath, validProvenance);
   const singleCell = JSON.parse(validProvenance);
   const attestation = JSON.parse(validMetadata);
+  const alternateConfigCell = CONFIG.cells.find((candidate) => candidate.id === "linux-x64-gnu");
+  assert.ok(alternateConfigCell);
   const aggregateCell = {
     ...singleCell,
     input: {
@@ -475,6 +477,28 @@ function assertAggregateProvenanceMutations({
       },
     },
   };
+  const alternateCell = JSON.parse(JSON.stringify(aggregateCell));
+  alternateCell.cell = alternateConfigCell.id;
+  alternateCell.target = alternateConfigCell.target;
+  alternateCell.attestation = alternateConfigCell.attestation;
+  alternateCell.artifact.path = alternateConfigCell.artifact;
+  alternateCell.artifact.sha256 = "b".repeat(64);
+  alternateCell.artifact.bytes = 2;
+  alternateCell.toolchain.rustc = "rustc fixture linux";
+  alternateCell.reproducibility.rebuild = { checked: true, sha256: "c".repeat(64) };
+  alternateCell.symbol.tool = "objdump";
+  alternateCell.load = { performed: true, reason: "fixture-loaded" };
+  alternateCell.build.target = alternateConfigCell.target;
+  alternateCell.build.cargoArgs = [
+    ...singleCell.build.cargoArgs.slice(0, -1),
+    alternateConfigCell.target,
+  ];
+  alternateCell.input.artifact.path = alternateConfigCell.artifact;
+  alternateCell.input.artifact.sha256 = alternateCell.artifact.sha256;
+  alternateCell.input.artifact.bytes = alternateCell.artifact.bytes;
+  alternateCell.input.attestation.path = alternateConfigCell.attestation;
+  alternateCell.input.artifactChecksum.path = `${alternateConfigCell.artifact}.sha256`;
+  alternateCell.input.compatibilityAttestation = null;
   const aggregate = {
     schemaVersion: singleCell.schemaVersion,
     packageName: singleCell.packageName,
@@ -489,7 +513,7 @@ function assertAggregateProvenanceMutations({
     reproducibility: singleCell.reproducibility,
     notices: singleCell.notices,
     artifact: singleCell.artifact,
-    cells: [aggregateCell],
+    cells: [aggregateCell, alternateCell],
     symbol: singleCell.symbol,
     load: singleCell.load,
     install: singleCell.install,
@@ -525,6 +549,24 @@ function assertAggregateProvenanceMutations({
         value.cells[0].source.config.sha256 = "e".repeat(64);
       },
       error: /aggregate build metadata is stale/u,
+    },
+    {
+      mutate: (value) => {
+        value.cells[1].source.config.sha256 = "e".repeat(64);
+      },
+      error: /build metadata source binding is stale/u,
+    },
+    {
+      mutate: (value) => {
+        value.cells[1].toolchain.rustc = "";
+      },
+      error: /build provenance toolchain is invalid/u,
+    },
+    {
+      mutate: (value) => {
+        value.cells[1].cell = "linux-x64-rogue";
+      },
+      error: /no config cell/u,
     },
   ];
   for (const { mutate, error } of aggregateMutations) {

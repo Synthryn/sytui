@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { NATIVE_BUILD_CONFIGURATION } from "./native-artifact.ts";
+import { NATIVE_BUILD_CONFIGURATION, type NativeArtifactCell } from "./native-artifact.ts";
 
 interface CanonicalProvenanceSchema {
   readonly schemaVersion: string;
@@ -166,6 +166,13 @@ const BUILD_RECORD_PATHS: Readonly<Record<string, string>> = Object.freeze({
   checksums: provenanceSchema.paths.buildRecords.checksums,
   provenance: provenanceSchema.paths.buildRecords.provenance,
 });
+const AGGREGATE_INVARIANT_FIELDS = ["source", "notices", "install"] as const;
+const REPRODUCIBILITY_SEMANTIC_FIELDS = [
+  "sourceDateEpoch",
+  "incremental",
+  "pathRemapPrefix",
+] as const;
+const AGGREGATE_FIRST_CELL_FIELDS = ["toolchain", "reproducibility", "symbol", "load"] as const;
 
 export function hasExactKeys(value: ProvenanceRecord, fields: readonly string[]): boolean {
   const actual = Object.keys(value).toSorted((left, right) => left.localeCompare(right));
@@ -573,33 +580,59 @@ function aggregateMetadataMatchesFirst(
   if (
     provenance.cell !== firstCell.cell ||
     provenance.target !== firstCell.target ||
-    provenance.profile !== firstCell.profile
+    provenance.profile !== firstCell.profile ||
+    canonicalJson(provenance.artifact) !== canonicalJson(firstCell.artifact)
   ) {
     return false;
   }
-  return AGGREGATE_METADATA_FIELDS.every(
-    (field) => canonicalJson(provenance[field]) === canonicalJson(firstCell[field]),
+  return (
+    aggregateInvariantMetadataMatches(provenance, firstCell) &&
+    AGGREGATE_FIRST_CELL_FIELDS.every(
+      (field) => canonicalJson(provenance[field]) === canonicalJson(firstCell[field]),
+    )
   );
 }
 
-function aggregateCellMetadataMatchesTop(
+function aggregateInvariantMetadataMatches(
   provenance: ProvenanceRecord,
   cell: ProvenanceRecord,
 ): boolean {
-  return AGGREGATE_METADATA_FIELDS.every(
-    (field) => canonicalJson(provenance[field]) === canonicalJson(cell[field]),
+  return (
+    AGGREGATE_INVARIANT_FIELDS.every(
+      (field) => canonicalJson(provenance[field]) === canonicalJson(cell[field]),
+    ) &&
+    REPRODUCIBILITY_SEMANTIC_FIELDS.every(
+      (field) =>
+        isRecord(provenance.reproducibility) &&
+        isRecord(cell.reproducibility) &&
+        provenance.reproducibility[field] === cell.reproducibility[field],
+    )
   );
 }
 
-const AGGREGATE_METADATA_FIELDS = [
-  "source",
-  "toolchain",
-  "reproducibility",
-  "notices",
-  "symbol",
-  "load",
-  "install",
-] as const;
+function aggregateCellsMatchDeclaredMatrix(
+  cells: readonly unknown[],
+  expectedCells: readonly NativeArtifactCell[],
+): boolean {
+  if (cells.length !== expectedCells.length) return false;
+  const expectedById = new Map(expectedCells.map((cell) => [cell.id, cell]));
+  const seen = new Set<string>();
+  return cells.every((value) => {
+    if (!isRecord(value) || typeof value.cell !== "string" || seen.has(value.cell)) return false;
+    const expected = expectedById.get(value.cell);
+    if (
+      expected === undefined ||
+      value.target !== expected.target ||
+      value.attestation !== expected.attestation ||
+      !isRecord(value.artifact) ||
+      value.artifact.path !== expected.artifact
+    ) {
+      return false;
+    }
+    seen.add(value.cell);
+    return true;
+  });
+}
 
 function assertProvenanceCellFields(
   value: ProvenanceRecord,
@@ -618,6 +651,7 @@ export function assertNativeBuildProvenanceIdentity(
   provenance: ProvenanceRecord,
   path: string,
   failure: ProvenanceFailure,
+  expectedCells?: readonly NativeArtifactCell[],
 ): void {
   const aggregate = provenance.aggregate === true;
   const cells = provenance.cells;
@@ -648,7 +682,7 @@ export function assertNativeBuildProvenanceIdentity(
         value.reproducibility.incremental === value.build.incremental &&
         value.input !== undefined &&
         isCompleteProvenanceReleaseMetadata(value) &&
-        aggregateCellMetadataMatchesTop(provenance, value),
+        aggregateInvariantMetadataMatches(provenance, value),
     );
   const aggregateTopLevelMetadataValid =
     aggregate &&
@@ -668,7 +702,10 @@ export function assertNativeBuildProvenanceIdentity(
     typeof provenance.target !== "string" ||
     !buildProfileIsSupported(provenance.profile) ||
     (aggregate
-      ? !aggregateCellMetadataValid || !aggregateTopLevelMetadataValid
+      ? !aggregateCellMetadataValid ||
+        !aggregateTopLevelMetadataValid ||
+        (expectedCells !== undefined &&
+          (!Array.isArray(cells) || !aggregateCellsMatchDeclaredMatrix(cells, expectedCells)))
       : cells !== undefined) ||
     !validProvenanceDocumentMetadata(provenance, aggregate)
   ) {

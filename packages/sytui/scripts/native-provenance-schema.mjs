@@ -2,6 +2,10 @@ import provenanceSchema from "../../sytui-host-node/native-provenance-schema.jso
 
 const SCHEMA = provenanceSchema;
 
+const AGGREGATE_INVARIANT_FIELDS = ["source", "notices", "install"];
+const REPRODUCIBILITY_SEMANTIC_FIELDS = ["sourceDateEpoch", "incremental", "pathRemapPrefix"];
+const AGGREGATE_FIRST_CELL_FIELDS = ["toolchain", "reproducibility", "symbol", "load"];
+
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -286,8 +290,33 @@ function createProvenanceMetadataValidator(context) {
     if (canonicalJson(value.install) !== canonicalJson(config.install))
       throw new Error(`native provenance ${label} install policy is stale`);
 
-    return { artifact, source, reproducibility, notices };
+    return {
+      artifact,
+      source,
+      toolchain,
+      reproducibility,
+      notices,
+      symbol,
+      load,
+      install: value.install,
+    };
   };
+}
+
+function assertProvenanceInvariantBinding(value, binding, label, canonicalJson) {
+  for (const field of AGGREGATE_INVARIANT_FIELDS) {
+    if (canonicalJson(value[field]) !== canonicalJson(binding[field])) {
+      throw new Error(`native provenance ${label} ${field} binding is stale`);
+    }
+  }
+  for (const field of REPRODUCIBILITY_SEMANTIC_FIELDS) {
+    if (
+      canonicalJson(value.reproducibility?.[field]) !==
+      canonicalJson(binding.reproducibility?.[field])
+    ) {
+      throw new Error(`native provenance ${label} reproducibility binding is stale`);
+    }
+  }
 }
 
 function createCellValidator(context, assertNativeBuildInputsShape, assertProvenanceMetadata) {
@@ -387,11 +416,14 @@ function createCellValidator(context, assertNativeBuildInputsShape, assertProven
         }
       }
     }
-    if (
-      reproducibilityBinding !== undefined &&
-      canonicalJson(reproducibility) !== canonicalJson(reproducibilityBinding)
-    ) {
-      throw new Error("native provenance build metadata reproducibility binding is stale");
+    if (reproducibilityBinding !== undefined) {
+      for (const field of REPRODUCIBILITY_SEMANTIC_FIELDS) {
+        if (
+          canonicalJson(reproducibility[field]) !== canonicalJson(reproducibilityBinding[field])
+        ) {
+          throw new Error("native provenance build metadata reproducibility binding is stale");
+        }
+      }
     }
     if (
       noticeBinding !== undefined ||
@@ -419,21 +451,8 @@ function createCellValidator(context, assertNativeBuildInputsShape, assertProven
         throw new Error("native provenance build metadata notice binding is stale");
       }
     }
-    if (metadataBinding !== undefined) {
-      for (const field of [
-        "source",
-        "toolchain",
-        "reproducibility",
-        "notices",
-        "symbol",
-        "load",
-        "install",
-      ]) {
-        if (canonicalJson(value[field]) !== canonicalJson(metadataBinding[field])) {
-          throw new Error(`native provenance build metadata ${field} binding is stale`);
-        }
-      }
-    }
+    if (metadataBinding !== undefined)
+      assertProvenanceInvariantBinding(value, metadataBinding, "build metadata", canonicalJson);
 
     if (hasInput) {
       const input = assertExactKeys(
@@ -547,14 +566,16 @@ function createDocumentValidator(
         value.profile !== firstRecord.profile ||
         [
           ["artifact", topMetadata.artifact, firstMetadata.artifact],
-          ["source", topMetadata.source, firstMetadata.source],
-          ["toolchain", value.toolchain, firstRecord.toolchain],
-          ["reproducibility", topMetadata.reproducibility, firstMetadata.reproducibility],
-          ["notices", topMetadata.notices, firstMetadata.notices],
-          ["symbol", value.symbol, firstRecord.symbol],
-          ["load", value.load, firstRecord.load],
-          ["install", value.install, firstRecord.install],
-        ].some(([, top, first]) => canonicalJson(top) !== canonicalJson(first))
+          ...AGGREGATE_FIRST_CELL_FIELDS.map((field) => [field, value[field], firstRecord[field]]),
+        ].some(([, top, first]) => canonicalJson(top) !== canonicalJson(first)) ||
+        AGGREGATE_INVARIANT_FIELDS.some(
+          (field) => canonicalJson(value[field]) !== canonicalJson(firstRecord[field]),
+        ) ||
+        REPRODUCIBILITY_SEMANTIC_FIELDS.some(
+          (field) =>
+            canonicalJson(topMetadata.reproducibility[field]) !==
+            canonicalJson(firstMetadata.reproducibility[field]),
+        )
       ) {
         throw new Error("native provenance aggregate build metadata is stale");
       }
@@ -584,9 +605,6 @@ function createDocumentValidator(
           },
           expectedCell: configuredCell,
           requireInput: true,
-          sourceBinding: topMetadata.source,
-          noticeBinding: topMetadata.notices.files[topMetadata.notices.files.length - 1],
-          reproducibilityBinding: topMetadata.reproducibility,
           metadataBinding: value,
         });
         cellIds.add(record.cell);

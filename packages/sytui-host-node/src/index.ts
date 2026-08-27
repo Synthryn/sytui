@@ -296,6 +296,7 @@ export type {
   NativeRuntime,
   NativePlatformSelection,
   NativeArtifactDescriptor,
+  NativeArtifactCell,
   NativeArtifactManifest,
   NativeResizeAcknowledgement,
   NativeSemanticEvent,

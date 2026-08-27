@@ -19,6 +19,7 @@ export type {
   NativeInteractionGeometry,
 } from "./native-geometry.ts";
 export type {
+  NativeArtifactCell,
   NativeArtifactDescriptor,
   NativeArtifactManifest,
   NativeBuildConfiguration,
