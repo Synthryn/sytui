@@ -429,10 +429,31 @@ try {
   WeakMap.prototype.get = originalWeakMapGet;
 }
 const lifecycleSource = [
+  "const scene = {",
+  '  spec: { contractId: "sytui.core", revision: "0.8" },',
+  '  sessionGeneration: "2",',
+  "  baseRevision: null,",
+  '  revision: "1",',
+  '  surfaces: [{ id: "1", kind: "fullscreen", columns: 1, rows: 1, ownership: "entire-viewport" }],',
+  '  roots: [{ surfaceId: "1", nodeId: "1" }],',
+  "  nodes: [{",
+  '    id: "1", kind: "View", children: [], props: { kind: "view", label: "packed" },',
+  '    style: { layout: { direction: "column", width: { kind: "auto" }, height: { kind: "auto" }, gap: 0, padding: 0, overflow: "visible" },',
+  '      paint: { foreground: "text", background: "canvas", emphasis: [] }, interaction: { disabled: false, focusable: false, pointerEvents: "auto" } },',
+  '    semantics: { role: "application", name: "packed", description: null, value: null, state: { checked: null, disabled: false, expanded: null, selected: false }, relationships: [], live: "off", sensitive: false },',
+  "    bindings: [], portalTarget: null",
+  "  }]",
+  "};",
   "export default function createComponentRunner() {",
+  "  let turnCount = 0;",
   "  return {",
   '    start: async () => ({ kind: "ready", memoryBytes: 1, imports: [] }),',
-  '    turn: async () => ({ kind: "trap", trapCode: "packed.turn" }),',
+  "    turn: async (request) => {",
+  "      turnCount += 1;",
+  '      if (request.generation === "1" && turnCount === 1) return { kind: "trap", trapCode: "packed.turn" };',
+  '      if (request.generation !== "2" || turnCount !== 1) return { kind: "trap", trapCode: "packed.restart-not-fresh" };',
+  "      return { kind: \"completed\", instanceId: request.instanceId, generation: request.generation, scene: { ...scene, sessionGeneration: request.generation }, tasks: [], diagnostics: [], usage: { memoryBytes: 1, executionMicros: 1, hostCallMicros: 1, events: 0 } };",
+  "    },",
   "    stop: async () => undefined,",
   "    forceDispose: () => undefined,",
   "  };",
@@ -510,7 +531,9 @@ const lifecycleResult = extensionHost.createComponentSupervisor(
 );
 assert.equal(lifecycleResult.ok, true, "packed extension host supervisor admission failed");
 const lifecycleHost = lifecycleResult.value;
-assert.equal((await lifecycleHost.start()).ok, true, "packed extension host start failed");
+const lifecycleStart = await lifecycleHost.start();
+assert.equal(lifecycleStart.ok, true, "packed extension host start failed");
+assert.equal(lifecycleStart.value.generation, "1", "packed extension host started at the wrong generation");
 const lifecycleTurn = await lifecycleHost.dispatch({
   instanceId: "packed.instance",
   generation: "1",
@@ -518,6 +541,20 @@ const lifecycleTurn = await lifecycleHost.dispatch({
   payload: { command: "turn" },
 });
 assert.equal(lifecycleTurn.ok, false, "packed extension host turn did not complete");
-assert.equal((await lifecycleHost.close()).ok, true, "packed extension host close failed");
+assert.equal(lifecycleTurn.error.code, "SYTUI_COMPONENT_TRAP", "packed turn did not trap");
+const lifecycleRestart = await lifecycleHost.restart();
+assert.equal(lifecycleRestart.ok, true, "packed extension host restart failed");
+assert.equal(lifecycleRestart.value.generation, "2", "packed extension host restart used the wrong generation");
+const lifecycleSecondTurn = await lifecycleHost.dispatch({
+  instanceId: "packed.instance",
+  generation: "2",
+  expectedRevision: null,
+  payload: { command: "second-turn" },
+});
+assert.equal(lifecycleSecondTurn.ok, true, "packed extension host second turn failed");
+assert.equal(lifecycleSecondTurn.value.generation, "2", "packed second turn used the wrong generation");
+const lifecycleClose = await lifecycleHost.close();
+assert.equal(lifecycleClose.ok, true, "packed extension host close failed");
+assert.equal(lifecycleClose.value.alreadyClosed, false, "packed extension host close was not terminal");
 process.stdout.write("sytui-pack: extension host production entrypoints verified\n");
 `;

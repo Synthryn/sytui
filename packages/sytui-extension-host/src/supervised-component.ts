@@ -108,7 +108,7 @@ export class SupervisedComponent extends SupervisedComponentBase {
         generation: input.value.generation,
         expectedRevision: input.value.expectedRevision,
         payload: input.value.payload,
-        budget: runnerBudget(profile),
+        budget: { ...runnerBudget(profile) },
       }),
     );
     if (!this.isCurrentLifecycle(token)) return this.cancelled("component.turn");
@@ -399,17 +399,17 @@ export class SupervisedComponent extends SupervisedComponentBase {
   async startRunner(token: LifecycleToken): Promise<ComponentHostResult<ComponentStartReceipt>> {
     const profile = this.admission.manifest.resourceProfile;
     this.runnerActive = true;
-    const startRequest: ComponentRunnerStartRequest = Object.freeze({
+    const startRequest: ComponentRunnerStartRequest = {
       worldRevision: COMPONENT_WORLD_REVISION,
       packageId: this.admission.manifest.packageId,
       installationId: this.admission.manifest.installationId,
       instanceId: this.admission.manifest.instanceId,
       generation: this.generation.toString(),
-      imports: this.admission.grant.imports,
-      capabilities: this.admission.grant.capabilities,
-      capabilityScopes: this.admission.grant.capabilityScopes,
-      budget: runnerBudget(profile),
-    });
+      imports: [...this.admission.grant.imports],
+      capabilities: [...this.admission.grant.capabilities],
+      capabilityScopes: this.admission.grant.capabilityScopes.map((scope) => ({ ...scope })),
+      budget: { ...runnerBudget(profile) },
+    };
     const gated = await this.runGate(profile.hostCallMicros, () => this.runner.start(startRequest));
     if (!this.isCurrentLifecycle(token)) return this.cancelled("component.start");
     if (!gated.ok) return await this.fail(gated.error, token);

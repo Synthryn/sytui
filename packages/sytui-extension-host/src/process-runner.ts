@@ -67,6 +67,7 @@ const PROCESS_READY_TIMEOUT_MS = 2_000;
 const PROCESS_CLOSE_OBSERVATION_MS = 500;
 const PROCESS_CONFIG_BYTES = 2 * MAX_COMPONENT_ARTIFACT_BYTES;
 const PROCESS_FRAME_OVERHEAD_BYTES = 4 * 1024;
+const IGNORE_PROCESS_ERROR = (): void => undefined;
 
 export function observeProcessClose(
   closePromise: Promise<void>,
@@ -110,15 +111,18 @@ export class ProcessComponentRunner implements ComponentRunner {
   #terminated = false;
   #readyObserved = false;
   #terminationPromise: Promise<void> | null = null;
+  #cleanupComplete = false;
   #cleanupFailure: Error | null = null;
   #clearTermination = (attempt: Promise<void>): void => {
     if (this.#terminationPromise === attempt) {
       this.#terminationPromise = null;
+      this.#cleanupComplete = true;
       this.#cleanupFailure = null;
     }
   };
   #recordCleanupFailure = (cause: unknown): void => {
     this.#terminationPromise = null;
+    this.#cleanupComplete = false;
     this.#cleanupFailure = toError(cause, "Failed to clean up Component artifact process");
   };
   #readyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -152,6 +156,10 @@ export class ProcessComponentRunner implements ComponentRunner {
     this.#closePromise = new Promise<void>((resolve) => {
       this.#process.once("close", () => resolve());
     });
+    attachErrorHandler(this.#process.stdin, (cause) => this.#fail(cause));
+    attachErrorHandler(this.#process.stdout, (cause) => this.#fail(cause));
+    attachErrorHandler(this.#process.stdio[3], (cause) => this.#fail(cause));
+    attachErrorHandler(this.#process.stdio[4], (cause) => this.#fail(cause));
     this.#process.stdout?.on("data", (chunk: Buffer) => this.#receiveChunk(chunk));
     this.#process.on("error", (cause: Error) => this.#fail(cause));
     this.#process.on("close", (code, signal) => {
@@ -436,10 +444,11 @@ export class ProcessComponentRunner implements ComponentRunner {
   }
 
   #terminateProcess(): Promise<void> {
+    if (this.#cleanupComplete) return Promise.resolve();
     if (this.#terminationPromise !== null) return this.#terminationPromise;
     const attempt = (async () => {
       const cleanupErrors: Error[] = [];
-      this.#destroyProcessStreams();
+      this.#destroyProcessStreams(cleanupErrors);
       this.#signalProcess(cleanupErrors);
 
       let closeObserved = await observeProcessClose(
@@ -482,12 +491,26 @@ export class ProcessComponentRunner implements ComponentRunner {
     return attempt;
   }
 
-  #destroyProcessStreams(): void {
-    this.#process.stdin?.destroy();
-    this.#process.stdout?.destroy();
-    this.#process.stderr?.destroy();
-    this.#process.stdio[3]?.destroy();
-    this.#process.stdio[4]?.destroy();
+  #destroyProcessStreams(cleanupErrors: Error[]): void {
+    const streams = [
+      this.#process.stdin,
+      this.#process.stdout,
+      this.#process.stderr,
+      this.#process.stdio[3],
+      this.#process.stdio[4],
+    ];
+    for (const stream of streams) {
+      if (stream === undefined || stream === null || typeof stream === "string") {
+        continue;
+      }
+      try {
+        stream.destroy();
+      } catch (cause: unknown) {
+        if (!isErrno(cause, "ENOENT")) {
+          cleanupErrors.push(toError(cause, "Failed to close Component process stream"));
+        }
+      }
+    }
   }
 
   #signalProcess(cleanupErrors: Error[]): void {
@@ -503,7 +526,9 @@ export class ProcessComponentRunner implements ComponentRunner {
         throw new Error("Component artifact process termination was not observed");
       }
     } catch (cause: unknown) {
-      cleanupErrors.push(toError(cause, "Failed to terminate Component artifact process"));
+      if (!isErrno(cause, "ESRCH") && !isErrno(cause, "ENOENT")) {
+        cleanupErrors.push(toError(cause, "Failed to terminate Component artifact process"));
+      }
     }
   }
 
@@ -627,22 +652,24 @@ function spawnDarwinProcess(
   },
   stackBytes: number,
 ): SpawnedProcess {
+  const childProcess = spawn(
+    boundary.executable,
+    [
+      "-p",
+      boundary.profile,
+      "/bin/sh",
+      "-c",
+      'ulimit -s "$1" || exit 125; shift; exec "$@"',
+      "sytui-component-process",
+      String(Math.floor(stackBytes / BYTES_PER_KILOBYTE)),
+      boundary.nodeExecutable,
+      ...nodeArguments,
+    ],
+    { ...options, env: darwinProcessEnvironment() },
+  );
+  containProcessErrors(childProcess);
   return {
-    process: spawn(
-      boundary.executable,
-      [
-        "-p",
-        boundary.profile,
-        "/bin/sh",
-        "-c",
-        'ulimit -s "$1" || exit 125; shift; exec "$@"',
-        "sytui-component-process",
-        String(Math.floor(stackBytes / BYTES_PER_KILOBYTE)),
-        boundary.nodeExecutable,
-        ...nodeArguments,
-      ],
-      { ...options, env: darwinProcessEnvironment() },
-    ),
+    process: childProcess,
     cgroupPath: null,
     releaseCgroup: null,
     cleanupRoot: null,
@@ -682,6 +709,7 @@ function spawnLinuxProcess(
         ],
       },
     );
+    containProcessErrors(childProcess);
     const pid = childProcess.pid;
     if (pid === undefined) throw new Error("Component artifact process has no process identifier");
     assignLinuxProcessCgroup(cgroup.path, pid);
@@ -771,7 +799,7 @@ function killLinuxProcessGroup(childProcess: ChildProcess): void {
   try {
     process.kill(-pid, "SIGKILL");
   } catch (cause: unknown) {
-    if (!isErrno(cause, "ESRCH")) throw cause;
+    if (!isErrno(cause, "ESRCH") && !isErrno(cause, "ENOENT")) throw cause;
   }
 }
 
@@ -781,6 +809,25 @@ function isErrno(cause: unknown, code: string): boolean {
 
 function toError(cause: unknown, fallback: string): Error {
   return cause instanceof Error ? cause : new Error(fallback, { cause });
+}
+
+interface ErrorEventEmitter {
+  on(event: "error", listener: (cause: Error) => void): unknown;
+}
+
+function attachErrorHandler(value: unknown, handler: (cause: Error) => void): void {
+  if (isErrorEventEmitter(value)) value.on("error", handler);
+}
+
+function containProcessErrors(childProcess: ChildProcess): void {
+  attachErrorHandler(childProcess, IGNORE_PROCESS_ERROR);
+  childProcess.stdio.forEach((stream) => attachErrorHandler(stream, IGNORE_PROCESS_ERROR));
+}
+
+function isErrorEventEmitter(value: unknown): value is ErrorEventEmitter {
+  return (
+    typeof value === "object" && value !== null && "on" in value && typeof value.on === "function"
+  );
 }
 
 function isWritable(value: unknown): value is NodeJS.WritableStream {

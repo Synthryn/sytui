@@ -185,11 +185,11 @@ export class SupervisedComponentBase {
   }
 
   async stopRunner(reason: ComponentRunnerStopRequest["reason"]): Promise<boolean> {
-    const request = Object.freeze({
-      instanceId: this.admission.manifest.instanceId,
-      generation: this.generation.toString(),
+    const request = createStopRequest(
+      this.admission.manifest.instanceId,
+      this.generation.toString(),
       reason,
-    });
+    );
     if (!this.runnerActive) {
       if (reason !== "close") return true;
       this.runnerForceDisposed = true;
@@ -206,7 +206,11 @@ export class SupervisedComponentBase {
         this.admission.manifest.resourceProfile.hostCallMicros,
         () => this.runner.stop(request),
       );
-      if (result.kind === "deadline") return await this.forceDispose(request);
+      if (result.kind === "deadline") {
+        return await this.forceDispose(
+          createStopRequest(this.admission.manifest.instanceId, this.generation.toString(), reason),
+        );
+      }
       this.runnerActive = false;
       return true;
     } catch {
@@ -214,7 +218,13 @@ export class SupervisedComponentBase {
       // A rejected stop cannot be treated as proof that guest execution ended.
       // Ask the isolated runner to dispose as a best-effort containment step,
       // but keep cleanup pending until a later stop receives an acknowledgement.
-      if (!(await this.bestEffortForceDispose(request))) this.cleanupFailed = true;
+      if (
+        !(await this.bestEffortForceDispose(
+          createStopRequest(this.admission.manifest.instanceId, this.generation.toString(), reason),
+        ))
+      ) {
+        this.cleanupFailed = true;
+      }
       return false;
     }
   }
@@ -389,6 +399,18 @@ export class SupervisedComponentBase {
       generation: this.generation.toString(),
     });
   }
+}
+
+function createStopRequest(
+  instanceId: string,
+  generation: string,
+  reason: ComponentRunnerStopRequest["reason"],
+): ComponentRunnerStopRequest {
+  return {
+    instanceId,
+    generation,
+    reason,
+  };
 }
 
 export function failurePlaceholder(

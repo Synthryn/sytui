@@ -192,6 +192,11 @@ function requireFailure(result: ComponentHostResult<unknown>): ComponentHostErro
   return result.error;
 }
 
+function requireDefined<Value>(value: Value | undefined, message: string): Value {
+  if (value === undefined) throw new Error(message);
+  return value;
+}
+
 function scene(overrides: Readonly<Record<string, unknown>> = {}): unknown {
   if (!isRecord(BASE_SCENE)) throw new Error("canonical SceneSnapshot fixture is malformed");
   return { ...BASE_SCENE, ...overrides };
@@ -549,8 +554,35 @@ describe("SyTUI supervised Component test host", () => {
       { capability: "task.timer", scope: "instance" },
     ]);
     expect(Object.isFrozen(receipt.grantedCapabilityScopes)).toBe(true);
-    expect(Object.isFrozen(runner.starts[0])).toBe(true);
+    expect(Object.isFrozen(runner.starts[0])).toBe(false);
     expect(gate.limits).toEqual([500]);
+  });
+
+  it("detaches runner-bound budgets and imports from host admission state", async () => {
+    const runner = new HostileComponentRunner();
+    const host = createHost(runner);
+
+    requireSuccess(await host.start());
+    const startRequest = requireDefined(runner.starts[0], "startup request fixture is missing");
+    Reflect.set(startRequest.budget, "memoryBytes", Number.MAX_SAFE_INTEGER);
+    Reflect.set(startRequest.budget, "messageBytes", 1);
+    Reflect.set(startRequest.imports, "length", 0);
+    Reflect.set(startRequest.capabilities, "length", 0);
+
+    runner.queueTurn(completedTurn(scene()));
+    const turn = requireSuccess(await host.dispatch(dispatchInput(host)));
+    expect(turn.generation).toBe("1");
+    const turnRequest = requireDefined(runner.turns[0], "turn request fixture is missing");
+    expect(turnRequest.budget).toMatchObject({
+      memoryBytes: PROCESS_MEMORY_BYTES,
+      messageBytes: 4096,
+    });
+    expect(host.snapshot.grantedCapabilities).toEqual(["diagnostics.structured", "task.timer"]);
+    expect(host.snapshot.phase).toBe("running");
+    expect(requireSuccess(await host.close())).toEqual({
+      alreadyClosed: false,
+      cleanupFailed: false,
+    });
   });
 
   it("keeps name-only compatibility fields aligned with their scoped grants", async () => {
@@ -1472,6 +1504,23 @@ describe("SyTUI supervised Component test host", () => {
       class: "security-refusal",
       operation: "component.admit",
     });
+
+    const substantiallyOversized = trustedArtifact({
+      artifactBytes: "A".repeat(MAX_COMPONENT_ARTIFACT_BYTES * 8),
+    });
+    expect(() => loadComponentRunnerHandle(substantiallyOversized)).toThrow(TypeError);
+
+    let getterInvoked = false;
+    const accessorArtifact = trustedArtifact();
+    Object.defineProperty(accessorArtifact, "artifactBytes", {
+      enumerable: true,
+      get: () => {
+        getterInvoked = true;
+        return "ignored";
+      },
+    });
+    expect(() => loadComponentRunnerHandle(accessorArtifact)).toThrow(TypeError);
+    expect(getterInvoked).toBe(false);
   });
 
   it("refuses a raw runner object on the public supervisor boundary", () => {

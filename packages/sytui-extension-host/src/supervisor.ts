@@ -106,7 +106,10 @@ export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunn
       if (!sameTrustedArtifact(artifact, trustedArtifact)) {
         throw new Error("the Component artifact changed before process startup");
       }
-      return new ProcessComponentRunner(trustedArtifact.artifactBytes, options);
+      return new ProcessComponentRunner(
+        trustedArtifact.artifactBytes,
+        copyProcessRunnerOptions(options),
+      );
     },
   });
 }
@@ -222,17 +225,19 @@ function createSupervisor(
     const profile = admission.value.manifest.resourceProfile;
     const profileFailure = productionProfileFailure(profile, admission.value.manifest.instanceId);
     if (profileFailure !== null) return profileFailure;
-    const processOptions: ProcessRunnerOptions = Object.freeze({
-      allowedImports: admission.value.grant.imports,
-      memoryBytes: profile.memoryBytes,
-      stackBytes: profile.stackBytes,
-      messageBytes: profile.messageBytes,
-      outputBytes: profile.outputBytes,
-    });
+    const createProcessOptions = (): ProcessRunnerOptions =>
+      copyProcessRunnerOptions({
+        allowedImports: admission.value.grant.imports,
+        memoryBytes: profile.memoryBytes,
+        stackBytes: profile.stackBytes,
+        messageBytes: profile.messageBytes,
+        outputBytes: profile.outputBytes,
+      });
+    const processOptions = createProcessOptions();
     isolatedRunner = runnerHandle.instantiate(trustedArtifact, processOptions);
     return componentSuccess(
       new SupervisedComponent(admission.value, isolatedRunner, executionGate, clock, () =>
-        runnerHandle.instantiate(trustedArtifact, processOptions),
+        runnerHandle.instantiate(trustedArtifact, createProcessOptions()),
       ),
     );
   } catch {
@@ -294,6 +299,8 @@ function resolveRunnerHandle(runner: ComponentRunnerHandle): RunnerHandleRecord 
 
 function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefined {
   if (value === undefined) return undefined;
+  const preflight = preflightTrustedArtifact(value);
+  if (preflight === null) return null;
   const normalized = normalizeJsonValue(value);
   if (!normalized.ok || !isObject(normalized.value)) return null;
   const object = normalized.value;
@@ -309,6 +316,7 @@ function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefine
   const imports = parseImports(object["imports"]);
   const artifactData = artifactBytes === null ? null : decodeArtifactBytes(artifactBytes);
   if (
+    artifactBytes !== preflight.artifactBytes ||
     artifactBytes === null ||
     artifactData === null ||
     artifactDigest === null ||
@@ -339,6 +347,43 @@ function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefine
     publisher,
     imports,
     artifactByteDigest,
+  };
+}
+
+function preflightTrustedArtifact(
+  value: unknown,
+): Readonly<{ readonly artifactBytes: string }> | null {
+  if (!isObject(value)) return null;
+  try {
+    const prototype = Reflect.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return null;
+    const descriptor = Object.getOwnPropertyDescriptor(value, "artifactBytes");
+    if (
+      descriptor === undefined ||
+      !descriptor.enumerable ||
+      !Object.hasOwn(descriptor, "value") ||
+      descriptor.get !== undefined ||
+      descriptor.set !== undefined ||
+      typeof descriptor.value !== "string" ||
+      descriptor.value.length === 0 ||
+      descriptor.value.length > MAX_TRUSTED_ARTIFACT_BASE64_LENGTH ||
+      descriptor.value.length % 4 !== 0
+    ) {
+      return null;
+    }
+    return { artifactBytes: descriptor.value };
+  } catch {
+    return null;
+  }
+}
+
+function copyProcessRunnerOptions(options: ProcessRunnerOptions): ProcessRunnerOptions {
+  return {
+    allowedImports: [...options.allowedImports],
+    memoryBytes: options.memoryBytes,
+    stackBytes: options.stackBytes,
+    messageBytes: options.messageBytes,
+    outputBytes: options.outputBytes,
   };
 }
 
