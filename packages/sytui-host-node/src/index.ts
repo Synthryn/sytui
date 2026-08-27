@@ -299,6 +299,7 @@ export type {
   NativeInputTarget,
   NativeLoaderErrorCode,
   NativeLoaderOptions,
+  NativeSessionOptions,
   NativeLibc,
   NativeRuntime,
   NativePlatformSelection,

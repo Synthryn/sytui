@@ -32,7 +32,7 @@ use sytui_terminal::{
 #[cfg(test)]
 use crate::terminal::OutputDelayHook;
 use crate::terminal::{
-    DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES, DEFAULT_ROWS, NativeTerminal,
+    DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES, DEFAULT_ROWS, NativeTerminal, NativeTerminalMode,
     NativeTerminalRestorationOwner,
 };
 use crate::{
@@ -580,6 +580,7 @@ struct WorkerRuntime {
 
 impl WorkerRuntime {
     fn new(
+        terminal_mode: NativeTerminalMode,
         #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
         #[cfg(test)] output_failure_hook: Option<Arc<OutputFailureHook>>,
         #[cfg(test)] output_delay_hook: Option<&Arc<OutputDelayHook>>,
@@ -590,7 +591,14 @@ impl WorkerRuntime {
         if let Some(error) = startup_error {
             return Err(error);
         }
-        let terminal = NativeTerminal::new(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES)?;
+        let terminal = match terminal_mode {
+            NativeTerminalMode::Physical => {
+                NativeTerminal::new(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES)?
+            }
+            NativeTerminalMode::Headless => {
+                NativeTerminal::new_headless(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES)?
+            }
+        };
         #[cfg(test)]
         if let Some(hook) = restoration_hook {
             terminal.set_restoration_hook(hook);
@@ -639,6 +647,7 @@ impl WorkerHandle {
     fn start(
         state: Arc<Mutex<SessionState>>,
         notifier: &WakeNotifier,
+        terminal_mode: NativeTerminalMode,
         #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
         #[cfg(test)] output_failure_hook: Option<Arc<OutputFailureHook>>,
         #[cfg(test)] output_delay_hook: Option<Arc<OutputDelayHook>>,
@@ -656,6 +665,7 @@ impl WorkerHandle {
         let (startup_sender, startup_receiver) = sync_channel(1);
         let join = std::thread::spawn(move || {
             let runtime = WorkerRuntime::new(
+                terminal_mode,
                 #[cfg(test)]
                 render_delay_hook,
                 #[cfg(test)]
@@ -1522,8 +1532,17 @@ impl NativeSession {
         Self::with_event_limit(DEFAULT_EVENT_LIMIT)
     }
 
+    pub(super) fn new_headless_handle() -> Self {
+        Self::with_event_limit_and_mode(DEFAULT_EVENT_LIMIT, NativeTerminalMode::Headless)
+    }
+
     pub(super) fn with_event_limit(event_limit: usize) -> Self {
+        Self::with_event_limit_and_mode(event_limit, NativeTerminalMode::Physical)
+    }
+
+    fn with_event_limit_and_mode(event_limit: usize, terminal_mode: NativeTerminalMode) -> Self {
         Self::with_event_limit_and_hook(
+            terminal_mode,
             event_limit,
             #[cfg(test)]
             None,
@@ -1541,6 +1560,7 @@ impl NativeSession {
     }
 
     fn with_event_limit_and_hook(
+        terminal_mode: NativeTerminalMode,
         event_limit: usize,
         #[cfg(test)] wake_dispatch_hook: Option<Arc<WakeDispatchHook>>,
         #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
@@ -1562,6 +1582,7 @@ impl NativeSession {
             worker: WorkerHandle::start(
                 Arc::clone(&state),
                 &notifier,
+                terminal_mode,
                 #[cfg(test)]
                 render_delay_hook,
                 #[cfg(test)]
@@ -1589,6 +1610,7 @@ impl NativeSession {
         wake_dispatch_hook: Arc<WakeDispatchHook>,
     ) -> Self {
         Self::with_event_limit_and_hook(
+            NativeTerminalMode::Physical,
             event_limit,
             Some(wake_dispatch_hook),
             #[cfg(test)]
@@ -1610,6 +1632,7 @@ impl NativeSession {
         render_delay_hook: Arc<RenderDelayHook>,
     ) -> Self {
         Self::with_event_limit_and_hook(
+            NativeTerminalMode::Physical,
             event_limit,
             None,
             Some(render_delay_hook),
@@ -1626,6 +1649,7 @@ impl NativeSession {
         output_failure_hook: Arc<OutputFailureHook>,
     ) -> Self {
         Self::with_event_limit_and_hook(
+            NativeTerminalMode::Physical,
             event_limit,
             None,
             None,
@@ -1642,6 +1666,7 @@ impl NativeSession {
         startup_error: BindingError,
     ) -> Self {
         Self::with_event_limit_and_hook(
+            NativeTerminalMode::Physical,
             event_limit,
             None,
             None,
@@ -1659,6 +1684,7 @@ impl NativeSession {
         restoration_hook: Arc<crate::terminal::RestorationHook>,
     ) -> Self {
         Self::with_event_limit_and_hook(
+            NativeTerminalMode::Physical,
             event_limit,
             None,
             None,

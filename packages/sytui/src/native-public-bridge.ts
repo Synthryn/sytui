@@ -1,4 +1,8 @@
-import type { NodeTerminalApp, TerminalDimensions } from "@sytui/host-node";
+import {
+  createNativeSession,
+  type NodeTerminalApp,
+  type TerminalDimensions,
+} from "@sytui/host-node";
 import {
   createNativeFacadeBridge,
   type NativeFacadeBridge,
@@ -25,6 +29,7 @@ export function createPublicNativeBridge<State>(
     rootCommitSource: trackedRoot,
     interaction: assembled.interaction,
     routeGeneration: assembled.session.snapshot.routeGeneration,
+    sessionFactory: () => createNativeSession({ headless: true }),
     consumeInterrupts,
     inputIngressHost: assembled.host,
     suppressNativeResize,

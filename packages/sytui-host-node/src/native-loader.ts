@@ -9,6 +9,7 @@ import {
   NativeLoaderError,
   type NativeBinding,
   type NativeLoaderOptions,
+  type NativeSessionOptions,
   type NativeSessionHandle,
 } from "./native.ts";
 import {
@@ -800,5 +801,7 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
 }
 
 export function createNativeSession(options: NativeLoaderOptions = {}): NativeSessionHandle {
-  return loadNativeBinding(options).create();
+  const sessionOptions: NativeSessionOptions | undefined =
+    options.headless === undefined ? undefined : { headless: options.headless };
+  return loadNativeBinding(options).create(sessionOptions);
 }

@@ -34,6 +34,14 @@ pub struct CommitAck {
     pub woke: bool,
 }
 
+/// Selects the native terminal boundary used by an opaque session.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeSessionOptions {
+    /// Use a mode-free injected boundary when another host owns process stdio.
+    pub headless: Option<bool>,
+}
+
 /// Metadata binding an admitted mutation to the public scene that produced it.
 #[derive(Debug, Clone)]
 #[napi(object)]
@@ -1220,8 +1228,12 @@ impl NativeSession {
 
 /// Creates an opaque native session handle without exposing native state.
 #[napi]
-pub fn create() -> NativeSession {
-    NativeSession::new_handle()
+pub fn create(options: Option<NativeSessionOptions>) -> NativeSession {
+    if options.is_some_and(|options| options.headless == Some(true)) {
+        NativeSession::new_headless_handle()
+    } else {
+        NativeSession::new_handle()
+    }
 }
 
 #[cfg(test)]
@@ -1251,7 +1263,7 @@ mod tests {
 
     #[test]
     fn exported_create_and_dispose_surface_round_trips_the_handle() {
-        let session = super::create();
+        let session = super::create(None);
 
         assert!(!session.is_disposed().expect("new handle state is readable"));
         session.dispose().expect("first disposal succeeds");

@@ -56,6 +56,12 @@ export interface HostEngineSelectionOptions {
 
 export interface NativeLoaderOptions extends NativeSelectionOptions {
   readonly artifactPath?: string | URL;
+  /** Use a mode-free boundary when another host owns process stdio. */
+  readonly headless?: boolean;
+}
+
+export interface NativeSessionOptions {
+  readonly headless?: boolean;
 }
 
 export interface NativeCommitAcknowledgement {
@@ -224,7 +230,7 @@ export interface NativeSessionHandle {
 
 export interface NativeBinding {
   readonly NativeSession: new () => NativeSessionHandle;
-  readonly create: () => NativeSessionHandle;
+  readonly create: (options?: NativeSessionOptions) => NativeSessionHandle;
 }
 
 export type NativeLoaderErrorCode =
@@ -857,7 +863,8 @@ export function asNativeBinding(value: unknown, artifactPath: string): NativeBin
         return this.#handle.wakeCount();
       }
     },
-    create: () => nativeSessionHandle(create.call(null), artifactPath),
+    create: (options?: NativeSessionOptions) =>
+      nativeSessionHandle(create.call(null, options), artifactPath),
   });
 }
 

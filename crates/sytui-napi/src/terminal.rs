@@ -25,6 +25,12 @@ pub(super) const DEFAULT_ROWS: u16 = 24;
 /// Maximum bytes retained by a headless native output boundary by default.
 pub(super) const DEFAULT_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
 
+#[derive(Clone, Copy, Debug)]
+pub(super) enum NativeTerminalMode {
+    Physical,
+    Headless,
+}
+
 #[derive(Debug)]
 struct InjectedTerminalBuffer {
     input: VecDeque<u8>,
@@ -724,10 +730,7 @@ pub(super) struct NativeTerminal {
 }
 
 impl NativeTerminal {
-    /// Construct the native terminal route. Process stdio is preferred when it
-    /// is a proven interactive terminal and is held by one exclusive owner;
-    /// pipes and test consumers use the explicitly mode-free injected route.
-    pub(super) fn new(columns: u16, rows: u16, maximum_output: usize) -> BindingResult<Self> {
+    fn validate_configuration(columns: u16, rows: u16, maximum_output: usize) -> BindingResult<()> {
         if columns == 0 || rows == 0 {
             return Err(BindingError::invalid_input("native terminal dimensions must be non-zero"));
         }
@@ -736,6 +739,14 @@ impl NativeTerminal {
                 "native terminal output limit must be non-zero",
             ));
         }
+        Ok(())
+    }
+
+    /// Construct the native terminal route. Process stdio is preferred when it
+    /// is a proven interactive terminal and is held by one exclusive owner;
+    /// pipes and test consumers use the explicitly mode-free injected route.
+    pub(super) fn new(columns: u16, rows: u16, maximum_output: usize) -> BindingResult<Self> {
+        Self::validate_configuration(columns, rows, maximum_output)?;
         match PhysicalTerminal::open() {
             Ok(physical) => Self::from_physical(&physical, maximum_output),
             Err(sytui_terminal::TerminalAdapterError::NotTerminal) => {
@@ -745,6 +756,17 @@ impl NativeTerminal {
                 "native physical terminal could not be opened: {error}"
             ))),
         }
+    }
+
+    /// Construct a mode-free native terminal for a host that owns process
+    /// stdio and terminal modes separately.
+    pub(super) fn new_headless(
+        columns: u16,
+        rows: u16,
+        maximum_output: usize,
+    ) -> BindingResult<Self> {
+        Self::validate_configuration(columns, rows, maximum_output)?;
+        Self::new_injected(columns, rows, maximum_output)
     }
 
     fn from_physical(physical: &PhysicalTerminal, maximum_output: usize) -> BindingResult<Self> {
