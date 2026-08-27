@@ -255,6 +255,9 @@ export function validateDataGridRowAuthority(
   source: DataGridSource | undefined,
   dataSource: DataGridSource | undefined,
 ): void {
+  if (source !== undefined && dataSource !== undefined) {
+    throw new TypeError("DataGrid source cannot be combined with dataSource");
+  }
   if (rows !== undefined && (source !== undefined || dataSource !== undefined)) {
     throw new TypeError("DataGrid rows cannot be combined with source or dataSource");
   }

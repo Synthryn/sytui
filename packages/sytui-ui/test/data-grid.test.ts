@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DataGrid, RichText, Text, type DataGridProps } from "../src/index.ts";
+import { DataGrid, RichText, Text, type DataGridProps, type DataGridRow } from "../src/index.ts";
 import { renderElement, type UIElement } from "@sytui/jsx";
 import { requireRender } from "./helpers.ts";
 
@@ -21,7 +21,11 @@ const EXPECTED_LIVE_LAYOUT: Readonly<
   120: { header: "jobs columns", direction: "row", sample: "build" },
 };
 
-function grid(overrides: Partial<DataGridProps> = {}): UIElement {
+type EagerDataGridOverrides = Partial<Omit<DataGridProps, "rows" | "source" | "dataSource">> & {
+  readonly rows?: readonly DataGridRow[];
+};
+
+function grid(overrides: EagerDataGridOverrides = {}): UIElement {
   return DataGrid({
     id: "jobs-grid",
     label: "jobs",

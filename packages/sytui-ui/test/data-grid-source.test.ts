@@ -207,6 +207,7 @@ describe("DataGrid bounded sources", () => {
     });
 
     expect(() =>
+      // @ts-expect-error A grid cannot combine eager rows with a lazy source.
       DataGrid({
         id: "mixed-grid",
         columns: [{ id: "value", label: "value" }],
@@ -229,6 +230,7 @@ describe("DataGrid bounded sources", () => {
     });
 
     expect(() =>
+      // @ts-expect-error A grid cannot combine eager rows with the source alias.
       DataGrid({
         id: "mixed-grid-alias",
         columns: [{ id: "value", label: "value" }],
@@ -238,6 +240,38 @@ describe("DataGrid bounded sources", () => {
       }),
     ).toThrow("DataGrid rows cannot be combined with source or dataSource");
     expect(queries).toBe(0);
+  });
+
+  it("rejects both lazy authorities before querying either source", () => {
+    let sourceQueries = 0;
+    let aliasQueries = 0;
+    const source = createDataGridSource({
+      count: 1,
+      query: () => {
+        sourceQueries += 1;
+        return { totalCount: 1, start: 0, rows: [row(0)] };
+      },
+    });
+    const dataSource = createDataGridSource({
+      count: 1,
+      query: () => {
+        aliasQueries += 1;
+        return { totalCount: 1, start: 0, rows: [row(0)] };
+      },
+    });
+
+    expect(() =>
+      // @ts-expect-error A grid cannot combine source and its dataSource alias.
+      DataGrid({
+        id: "mixed-sources",
+        columns: [{ id: "value", label: "value" }],
+        source,
+        dataSource,
+        viewportColumns: 80,
+      }),
+    ).toThrow("DataGrid source cannot be combined with dataSource");
+    expect(sourceQueries).toBe(0);
+    expect(aliasQueries).toBe(0);
   });
 
   it("cancels the previous query and releases indexed source state on dispose", () => {

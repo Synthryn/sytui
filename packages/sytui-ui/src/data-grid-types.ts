@@ -58,15 +58,9 @@ export interface DataGridRow {
   readonly commandId?: string;
 }
 
-export interface DataGridProps extends UICommonProps {
+interface DataGridSharedProps extends UICommonProps {
   readonly label?: string;
   readonly columns: readonly DataGridColumn[];
-  /** Eager compatibility path for bounded, already materialized rows. */
-  readonly rows?: readonly DataGridRow[];
-  /** Lazy source path; query and identity work remain outside the renderer. */
-  readonly source?: DataGridSource;
-  /** Alias retained for callers that name the source explicitly. */
-  readonly dataSource?: DataGridSource;
   /** Terminal width used to switch the grid to labeled records. */
   readonly viewportColumns?: number;
   /** Case-insensitive bounded text filter applied to row labels and cells. */
@@ -104,3 +98,36 @@ export interface DataGridProps extends UICommonProps {
   readonly navigation?: boolean;
   readonly controller?: TableController;
 }
+
+/**
+ * A grid has at most one row authority. Eager rows, a lazy source, and the
+ * source alias are separate branches so callers cannot accidentally combine
+ * authorities while still allowing an empty grid during loading.
+ */
+export type DataGridProps = DataGridSharedProps &
+  (
+    | {
+        /** Eager compatibility path for bounded, already materialized rows. */
+        readonly rows: readonly DataGridRow[];
+        readonly source?: never;
+        readonly dataSource?: never;
+      }
+    | {
+        /** Lazy source path; query and identity work remain outside the renderer. */
+        readonly rows?: never;
+        readonly source: DataGridSource;
+        readonly dataSource?: never;
+      }
+    | {
+        /** Alias retained for callers that name the source explicitly. */
+        readonly rows?: never;
+        readonly source?: never;
+        readonly dataSource: DataGridSource;
+      }
+    | {
+        /** Empty/loading state with no row authority yet. */
+        readonly rows?: never;
+        readonly source?: never;
+        readonly dataSource?: never;
+      }
+  );
