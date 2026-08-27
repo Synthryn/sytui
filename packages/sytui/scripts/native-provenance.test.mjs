@@ -145,7 +145,7 @@ test("native builds reject artifact-affecting environment overrides", () => {
     assert.throws(
       () =>
         assertHermeticBuildEnvironment(testEnvironment(hermeticHome, { CARGO_HOME: cargoHome })),
-      /Cargo configuration must be repository-owned/u,
+      /Cargo configuration must be absent/u,
     );
     assert.throws(
       () =>
@@ -168,19 +168,27 @@ test("native builds reject artifact-affecting environment overrides", () => {
   try {
     const fixtureEnvironment = testEnvironment(fixtureHome, { CARGO_HOME: fixtureCargoHome });
     writeFileSync(join(fixtureRepositoryCargo, "config.toml"), "[net]\nretry = 2\n");
-    assert.doesNotThrow(() =>
-      assertCargoConfigurationIsHermetic(fixtureEnvironment, fixtureRepository),
+    assert.throws(
+      () => assertCargoConfigurationIsHermetic(fixtureEnvironment, fixtureRepository),
+      /Cargo configuration must be absent/u,
     );
+    rmSync(join(fixtureRepositoryCargo, "config.toml"));
+    writeFileSync(join(fixtureRepositoryCargo, "config"), "[net]\nretry = 2\n");
+    assert.throws(
+      () => assertCargoConfigurationIsHermetic(fixtureEnvironment, fixtureRepository),
+      /Cargo configuration must be absent/u,
+    );
+    rmSync(join(fixtureRepositoryCargo, "config"));
     writeFileSync(join(fixtureParentCargo, "config.toml"), "[net]\noffline = true\n");
     assert.throws(
       () => assertCargoConfigurationIsHermetic(fixtureEnvironment, fixtureRepository),
-      /Cargo configuration must be repository-owned/u,
+      /Cargo configuration must be absent/u,
     );
     rmSync(join(fixtureParentCargo, "config.toml"));
     writeFileSync(join(fixtureCargoHome, "config.toml"), "[net]\noffline = true\n");
     assert.throws(
       () => assertCargoConfigurationIsHermetic(fixtureEnvironment, fixtureRepository),
-      /Cargo configuration must be repository-owned/u,
+      /Cargo configuration must be absent/u,
     );
   } finally {
     rmSync(fixtureRoot, { force: true, recursive: true });

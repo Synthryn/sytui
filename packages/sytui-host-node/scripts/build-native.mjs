@@ -444,16 +444,13 @@ function cargoConfigCandidates(environment, repositoryRoot) {
 }
 
 export function assertCargoConfigurationIsHermetic(environment, repositoryRoot = REPOSITORY_ROOT) {
-  const repositoryConfigs = new Set(
-    CARGO_CONFIG_NAMES.map((name) => join(resolve(repositoryRoot), ".cargo", name)),
+  const configured = cargoConfigCandidates(environment, repositoryRoot).find((path) =>
+    existsSync(path),
   );
-  const external = cargoConfigCandidates(environment, repositoryRoot).find(
-    (path) => existsSync(path) && !repositoryConfigs.has(path),
-  );
-  if (external !== undefined) {
+  if (configured !== undefined) {
     fail(
       "SYTUI_NATIVE_BUILD_INPUT_INVALID",
-      `Cargo configuration must be repository-owned; remove ${external} or use the declared configuration`,
+      `Cargo configuration must be absent for a reproducible native build; remove ${configured}`,
     );
   }
 }
