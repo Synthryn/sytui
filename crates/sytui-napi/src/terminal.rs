@@ -48,40 +48,12 @@ impl InjectedTerminalIo {
         }
     }
 
-    fn push_input(&self, bytes: &[u8]) -> BindingResult<()> {
-        let mut buffer = self
-            .buffer
-            .lock()
-            .map_err(|_| BindingError::internal("injected terminal buffer lock is poisoned"))?;
-        if buffer.closed {
-            return Err(BindingError::invalid_state("injected native terminal is closed"));
-        }
-        buffer.input.extend(bytes.iter().copied());
-        Ok(())
-    }
-
-    fn output_len(&self) -> BindingResult<usize> {
-        let buffer = self
-            .buffer
-            .lock()
-            .map_err(|_| BindingError::internal("injected terminal buffer lock is poisoned"))?;
-        Ok(buffer.output.len())
-    }
-
     fn maximum_output(&self) -> BindingResult<usize> {
         let buffer = self
             .buffer
             .lock()
             .map_err(|_| BindingError::internal("injected terminal buffer lock is poisoned"))?;
         Ok(buffer.maximum_output)
-    }
-
-    fn can_accept(&self, length: usize) -> BindingResult<bool> {
-        let buffer = self
-            .buffer
-            .lock()
-            .map_err(|_| BindingError::internal("injected terminal buffer lock is poisoned"))?;
-        Ok(length <= buffer.maximum_output.saturating_sub(buffer.output.len()))
     }
 
     fn take_output(&self, maximum: usize) -> BindingResult<Vec<u8>> {
@@ -290,34 +262,6 @@ impl NativeTerminal {
         }
     }
 
-    pub(super) fn feed_input(&self, bytes: &[u8]) -> BindingResult<()> {
-        match &self.backend {
-            NativeTerminalBackend::Physical { io, .. } => io.push_input(bytes).map_err(|error| {
-                BindingError::invalid_state(format!(
-                    "native physical terminal input failed: {error}"
-                ))
-            }),
-            NativeTerminalBackend::Injected { io, .. } => io.push_input(bytes),
-        }
-    }
-
-    pub(super) fn read_bytes(&mut self, maximum: usize) -> BindingResult<Vec<u8>> {
-        let result = match &mut self.backend {
-            NativeTerminalBackend::Physical { session, .. } => session.read_bytes(maximum),
-            NativeTerminalBackend::Injected { session, .. } => session.read_bytes(maximum),
-        };
-        result.map(sytui_terminal::ByteInput::into_inner).map_err(|error| {
-            BindingError::invalid_state(format!("native terminal input failed: {error}"))
-        })
-    }
-
-    pub(super) fn can_accept_output(&self, bytes: usize) -> BindingResult<bool> {
-        match &self.backend {
-            NativeTerminalBackend::Physical { maximum_output, .. } => Ok(bytes <= *maximum_output),
-            NativeTerminalBackend::Injected { io, .. } => io.can_accept(bytes),
-        }
-    }
-
     pub(super) fn write_frame(
         &mut self,
         bytes: &[u8],
@@ -363,13 +307,6 @@ impl NativeTerminal {
         match &self.backend {
             NativeTerminalBackend::Physical { .. } => Ok(Vec::new()),
             NativeTerminalBackend::Injected { io, .. } => io.take_output(maximum),
-        }
-    }
-
-    pub(super) fn output_len(&self) -> BindingResult<usize> {
-        match &self.backend {
-            NativeTerminalBackend::Physical { .. } => Ok(0),
-            NativeTerminalBackend::Injected { io, .. } => io.output_len(),
         }
     }
 
