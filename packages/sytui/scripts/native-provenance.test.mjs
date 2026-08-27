@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import test from "node:test";
 import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
 import {
+  assertCargoConfigurationIsHermetic,
   assertHermeticBuildEnvironment,
   assertAggregateInputFileSet,
   copyAggregateArtifact,
@@ -153,6 +154,36 @@ test("native builds reject artifact-affecting environment overrides", () => {
     );
   } finally {
     rmSync(hermeticHome, { force: true, recursive: true });
+  }
+
+  const fixtureRoot = mkdtempSync(join(tmpdir(), "sytui-provenance-cargo-config-"));
+  const fixtureRepository = join(fixtureRoot, "repository");
+  const fixtureHome = join(fixtureRoot, "home");
+  const fixtureCargoHome = join(fixtureHome, ".cargo");
+  const fixtureParentCargo = join(fixtureRoot, ".cargo");
+  const fixtureRepositoryCargo = join(fixtureRepository, ".cargo");
+  mkdirSync(fixtureCargoHome, { recursive: true });
+  mkdirSync(fixtureParentCargo, { recursive: true });
+  mkdirSync(fixtureRepositoryCargo, { recursive: true });
+  try {
+    const fixtureEnvironment = testEnvironment(fixtureHome, { CARGO_HOME: fixtureCargoHome });
+    writeFileSync(join(fixtureRepositoryCargo, "config.toml"), "[net]\nretry = 2\n");
+    assert.doesNotThrow(() =>
+      assertCargoConfigurationIsHermetic(fixtureEnvironment, fixtureRepository),
+    );
+    writeFileSync(join(fixtureParentCargo, "config.toml"), "[net]\noffline = true\n");
+    assert.throws(
+      () => assertCargoConfigurationIsHermetic(fixtureEnvironment, fixtureRepository),
+      /Cargo configuration must be repository-owned/u,
+    );
+    rmSync(join(fixtureParentCargo, "config.toml"));
+    writeFileSync(join(fixtureCargoHome, "config.toml"), "[net]\noffline = true\n");
+    assert.throws(
+      () => assertCargoConfigurationIsHermetic(fixtureEnvironment, fixtureRepository),
+      /Cargo configuration must be repository-owned/u,
+    );
+  } finally {
+    rmSync(fixtureRoot, { force: true, recursive: true });
   }
   assert.doesNotThrow(() =>
     assertHermeticBuildEnvironment(

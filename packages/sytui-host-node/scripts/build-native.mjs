@@ -255,6 +255,8 @@ const CARGO_ENVIRONMENT_ALLOWLIST = Object.freeze([
   "CARGO_REGISTRIES_CRATES_IO_PROTOCOL",
 ]);
 
+const CARGO_CONFIG_NAMES = Object.freeze(["config", "config.toml"]);
+
 const ARTIFACT_AFFECTING_ENVIRONMENT = Object.freeze([
   "AS",
   "AR",
@@ -390,6 +392,7 @@ export function assertHermeticBuildEnvironment(environment = process.env) {
       );
     }
   }
+  assertCargoConfigurationIsHermetic(environment);
 }
 
 function homeDirectory(environment) {
@@ -406,6 +409,53 @@ function homeDirectory(environment) {
     return resolve(`${environment.HOMEDRIVE}${environment.HOMEPATH}`);
   }
   return null;
+}
+
+function cargoHomeDirectory(environment) {
+  const configured = environment.CARGO_HOME;
+  if (typeof configured === "string" && configured.trim() !== "") return resolve(configured);
+  const home = homeDirectory(environment);
+  return home === null ? null : join(home, ".cargo");
+}
+
+function cargoConfigCandidates(environment, repositoryRoot) {
+  const candidates = [];
+  const cargoHome = cargoHomeDirectory(environment);
+  if (cargoHome !== null) {
+    for (const name of CARGO_CONFIG_NAMES) candidates.push(join(cargoHome, name));
+  }
+  let ancestor = resolve(repositoryRoot);
+  while (true) {
+    for (const name of CARGO_CONFIG_NAMES) candidates.push(join(ancestor, ".cargo", name));
+    const parent = dirname(ancestor);
+    if (parent === ancestor) break;
+    ancestor = parent;
+  }
+  const globalCargoRoot =
+    process.platform === "win32"
+      ? typeof environment.ProgramData === "string" && environment.ProgramData.length > 0
+        ? join(environment.ProgramData, "cargo")
+        : null
+      : "/etc/cargo";
+  if (globalCargoRoot !== null) {
+    for (const name of CARGO_CONFIG_NAMES) candidates.push(join(globalCargoRoot, name));
+  }
+  return [...new Set(candidates)];
+}
+
+export function assertCargoConfigurationIsHermetic(environment, repositoryRoot = REPOSITORY_ROOT) {
+  const repositoryConfigs = new Set(
+    CARGO_CONFIG_NAMES.map((name) => join(resolve(repositoryRoot), ".cargo", name)),
+  );
+  const external = cargoConfigCandidates(environment, repositoryRoot).find(
+    (path) => existsSync(path) && !repositoryConfigs.has(path),
+  );
+  if (external !== undefined) {
+    fail(
+      "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+      `Cargo configuration must be repository-owned; remove ${external} or use the declared configuration`,
+    );
+  }
 }
 
 function runCargoBuild(cell, targetRoot) {
