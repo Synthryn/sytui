@@ -15,6 +15,7 @@ import type {
 
 const MAX_NATIVE_DRAIN = 128;
 const MAX_NATIVE_OUTPUT_BYTES = 4_194_304;
+const MAX_NATIVE_READY_CHECKS = 1_000_000;
 
 export interface NativeComponentCommit extends ComponentTestNativeOutput {
   readonly applied: NativeAppliedCommit;
@@ -101,15 +102,8 @@ export class NativeComponentRenderer {
     try {
       const disposal = this.#reconciler.dispose();
       if (!this.#session.isDisposed()) {
-        this.#session.commit(disposal.encoded);
-        const finalOperation = disposal.batch.operations.at(-1);
-        this.#drainApplied({
-          accepted: true,
-          transaction:
-            finalOperation?.kind === "commit" ? finalOperation.transaction.toString(10) : "0",
-          queued: 1,
-          woke: true,
-        });
+        const acknowledgement = this.#session.commit(disposal.encoded);
+        this.#drainApplied(acknowledgement);
         this.#drainOutput();
       }
     } catch (cause: unknown) {
@@ -125,6 +119,7 @@ export class NativeComponentRenderer {
   }
 
   #drainApplied(acknowledgement: NativeCommitAcknowledgement): NativeAppliedCommit {
+    waitForNativeCommit(this.#session, acknowledgement.transaction);
     const events = this.#session.drainEvents(MAX_NATIVE_DRAIN);
     const event = events.find((candidate) => candidate.transaction === acknowledgement.transaction);
     const applied = event?.applied;
@@ -147,6 +142,17 @@ export class NativeComponentRenderer {
     }
     return Uint8Array.from(output);
   }
+}
+
+function waitForNativeCommit(session: NativeSessionHandle, transaction: string): void {
+  const pendingReady = session.pendingReadyEvents;
+  for (let attempt = 0; attempt < MAX_NATIVE_READY_CHECKS; attempt += 1) {
+    const ready = pendingReady === undefined ? session.pendingEvents() : pendingReady();
+    if (ready > 0) return;
+  }
+  throw new Error(
+    `native commit ${transaction} did not become ready within ${MAX_NATIVE_READY_CHECKS} checks`,
+  );
 }
 
 export function projectNativeComponentRender(

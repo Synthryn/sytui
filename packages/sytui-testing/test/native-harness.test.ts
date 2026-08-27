@@ -115,6 +115,25 @@ describe("SyTUI native testing harness", () => {
     });
   });
 
+  it("flushes every queued native completion before returning", () => {
+    const harness = createNativeTestHarness({ maxDrain: 1 });
+    try {
+      expect(harness.commit(rootBatch(4))).toMatchObject({ accepted: true, transaction: "4" });
+      expect(harness.commit(childBatch(5))).toMatchObject({ accepted: true, transaction: "5" });
+
+      const drain = harness.flush();
+      expect(drain.diagnostics.pendingEvents).toBe(0);
+      expect(drain.diagnostics.pendingInputEvents).toBe(0);
+      expect(drain.diagnostics.pendingOutputBytes).toBe(0);
+
+      const capture = harness.capture();
+      expect(capture.commits.map((event) => event.transaction)).toEqual(["4", "5"]);
+      expect(capture.output.byteLength).toBeGreaterThan(0);
+    } finally {
+      harness.dispose();
+    }
+  });
+
   it("injects terminal text, keys, paste, and resize through native event decoding", () => {
     withHarness((harness) => {
       expect(harness.terminal.text("hello")).toMatchObject({ kind: "text", count: 5 });

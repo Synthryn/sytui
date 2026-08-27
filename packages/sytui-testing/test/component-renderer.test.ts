@@ -97,6 +97,8 @@ describe("component test renderer", () => {
     expect(renderer.native.applied.sceneRevision).toBe("1");
     expect(renderer.native.applied.columns).toBe(20);
     expect(renderer.native.applied.rows).toBe(4);
+    expect(renderer.native.diagnostics.pendingEvents).toBe(0);
+    expect(renderer.native.diagnostics.pendingOutputBytes).toBe(0);
     expect(renderer.native.geometry?.placements.length).toBeGreaterThan(1);
     expect(renderer.native.output.byteLength).toBeGreaterThan(0);
     expect(
