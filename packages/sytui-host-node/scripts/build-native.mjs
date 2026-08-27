@@ -157,18 +157,22 @@ function cargoTargetRoot(temporaryRoot = undefined) {
     : resolve(REPOSITORY_ROOT, configured);
 }
 
-function buildEnvironment(targetRoot) {
+function buildEnvironment(targetRoot, cell) {
   const existingFlags = process.env.RUSTFLAGS?.trim();
   const remapFlag = `--remap-path-prefix=${REPOSITORY_ROOT}=/sytui`;
+  const deterministicLinkerFlags =
+    cell.os === "darwin"
+      ? "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib"
+      : "";
+  const flags = [existingFlags, remapFlag, deterministicLinkerFlags]
+    .filter((flag) => flag !== undefined && flag !== "")
+    .join(" ");
   return {
     ...process.env,
     CARGO_INCREMENTAL: "0",
     CARGO_TARGET_DIR: targetRoot,
     SOURCE_DATE_EPOCH: process.env.SOURCE_DATE_EPOCH ?? "0",
-    RUSTFLAGS:
-      existingFlags === undefined || existingFlags === ""
-        ? remapFlag
-        : `${existingFlags} ${remapFlag}`,
+    RUSTFLAGS: flags,
   };
 }
 
@@ -177,7 +181,7 @@ function runCargoBuild(cell, targetRoot) {
   if (PROFILE === "release") args.push("--release");
   const result = spawnSync("cargo", args, {
     cwd: REPOSITORY_ROOT,
-    env: buildEnvironment(targetRoot),
+    env: buildEnvironment(targetRoot, cell),
     stdio: "inherit",
     windowsHide: true,
   });
