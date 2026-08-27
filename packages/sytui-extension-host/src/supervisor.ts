@@ -37,6 +37,7 @@ import { COMPONENT_WORKER_SOURCE } from "./worker-source.ts";
 const SYSTEM_CLOCK: ComponentHostClock = Object.freeze({ now: (): number => Date.now() });
 
 const COMPONENT_RUNNER_HANDLE_TOKEN: unique symbol = Symbol("ComponentRunnerHandle");
+const RUNNER_HANDLE_BRANDS = new WeakSet<object>();
 
 /**
  * Opaque hand-off from a trusted extension loader to the supervised host.
@@ -69,9 +70,15 @@ export interface ComponentSupervisor {
 }
 
 const RUNNER_LOADERS = new WeakMap<object, RunnerHandleRecord>();
+const RUNNER_LOADER_GET = RUNNER_LOADERS.get.bind(RUNNER_LOADERS);
+const RUNNER_LOADER_SET = RUNNER_LOADERS.set.bind(RUNNER_LOADERS);
+const RUNNER_HANDLE_BRAND_ADD = RUNNER_HANDLE_BRANDS.add.bind(RUNNER_HANDLE_BRANDS);
+const RUNNER_HANDLE_BRAND_HAS = RUNNER_HANDLE_BRANDS.has.bind(RUNNER_HANDLE_BRANDS);
 
 function newRunnerHandle(): ComponentRunnerHandle {
-  return new ComponentRunnerHandle(COMPONENT_RUNNER_HANDLE_TOKEN);
+  const handle = new ComponentRunnerHandle(COMPONENT_RUNNER_HANDLE_TOKEN);
+  RUNNER_HANDLE_BRAND_ADD(handle);
+  return handle;
 }
 
 /**
@@ -89,7 +96,7 @@ export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunn
     throw new TypeError("a verified Component artifact is required");
   }
   const handle = newRunnerHandle();
-  RUNNER_LOADERS.set(
+  RUNNER_LOADER_SET(
     handle,
     Object.freeze({
       artifact,
@@ -458,8 +465,8 @@ function createSupervisor(
 }
 
 function resolveRunnerHandle(runner: ComponentRunnerHandle): RunnerHandleRecord | null {
-  if (!isObject(runner)) return null;
-  return RUNNER_LOADERS.get(runner) ?? null;
+  if (!isObject(runner) || !RUNNER_HANDLE_BRAND_HAS(runner)) return null;
+  return RUNNER_LOADER_GET(runner) ?? null;
 }
 
 function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefined {

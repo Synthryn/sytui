@@ -12,6 +12,7 @@ import {
   type ComponentExecutionGate,
   type ComponentHostError,
   type ComponentHostResult,
+  type ComponentRunner,
   type ComponentSupervisor,
   type ComponentTaskRequest,
 } from "../src/index.ts";
@@ -268,6 +269,46 @@ async function flushLifecycle(): Promise<void> {
 
 function constructForgedComponentRunnerHandle(): void {
   Reflect.construct(ComponentRunnerHandle, [Symbol("forged")]);
+}
+
+type WeakMapGet = (this: WeakMap<object, unknown>, key: object) => unknown;
+
+function isWeakMapGet(value: unknown): value is WeakMapGet {
+  return typeof value === "function";
+}
+
+function weakMapGetDescriptor(): {
+  readonly descriptor: PropertyDescriptor;
+  readonly get: WeakMapGet;
+} {
+  const descriptor = Object.getOwnPropertyDescriptor(WeakMap.prototype, "get");
+  const method: unknown = descriptor?.value;
+  if (descriptor === undefined || !isWeakMapGet(method)) {
+    throw new Error("WeakMap.prototype.get is not a function");
+  }
+  return { descriptor, get: method };
+}
+
+function tamperedWeakMapLookup(
+  receiver: WeakMap<object, unknown>,
+  key: object,
+  forged: object,
+  onForged: () => unknown,
+  originalGet: WeakMapGet,
+): unknown {
+  return key === forged ? onForged() : Reflect.apply(originalGet, receiver, [key]);
+}
+
+function artifactDigest(value: unknown): string {
+  const artifact = artifactRecord(value);
+  const digest = artifact["artifactDigest"];
+  if (typeof digest !== "string") throw new Error("component artifact digest fixture is malformed");
+  return digest;
+}
+
+function artifactRecord(value: unknown): Readonly<Record<string, unknown>> {
+  if (!isRecord(value)) throw new Error("component artifact fixture is malformed");
+  return value;
 }
 
 describe("SyTUI supervised Component test host", () => {
@@ -744,6 +785,65 @@ describe("SyTUI supervised Component test host", () => {
 
   it("rejects a forged handle constructor token", () => {
     expect(constructForgedComponentRunnerHandle).toThrow(TypeError);
+  });
+
+  it("rejects an unbound handle when a consumer tampers with WeakMap lookup", () => {
+    const artifact = artifactRecord(componentModuleArtifact());
+    const artifactDigestValue = artifactDigest(artifact);
+    // Deliberately create an uninitialized instance to exercise the private brand boundary.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const forged = Object.create(ComponentRunnerHandle.prototype) as ComponentRunnerHandle;
+    let lookupCalls = 0;
+    let instantiateCalls = 0;
+    const originalGet = weakMapGetDescriptor();
+    const forgedRecord = {
+      artifact: { ...artifact, artifactByteDigest: artifactDigestValue },
+      instantiate: (): ComponentRunner => {
+        instantiateCalls += 1;
+        throw new Error("forged runner should never be instantiated");
+      },
+    };
+    try {
+      // Deliberately replace the intrinsic to exercise the packed-consumer boundary.
+      // oxlint-disable-next-line no-extend-native
+      Object.defineProperty(WeakMap.prototype, "get", {
+        ...originalGet.descriptor,
+        value: function (this: WeakMap<object, unknown>, key: object): unknown {
+          return tamperedWeakMapLookup(
+            this,
+            key,
+            forged,
+            () => {
+              lookupCalls += 1;
+              return forgedRecord;
+            },
+            originalGet.get,
+          );
+        },
+      });
+      const result = createComponentSupervisor(
+        manifest({
+          artifactDigest: artifactDigestValue,
+          imports: [],
+          capabilityRequests: [],
+          provenanceDigest: "c".repeat(64),
+        }),
+        policy({ trustedArtifact: artifact }),
+        forged,
+        new DeterministicExecutionGate(),
+      );
+
+      expect(requireFailure(result)).toMatchObject({
+        code: "SYTUI_COMPONENT_IMPORT_DENIED",
+        class: "security-refusal",
+      });
+      expect(lookupCalls).toBe(0);
+      expect(instantiateCalls).toBe(0);
+    } finally {
+      // Restore the intrinsic after the tampering regression.
+      // oxlint-disable-next-line no-extend-native
+      Object.defineProperty(WeakMap.prototype, "get", originalGet.descriptor);
+    }
   });
 
   it("loads exact artifact bytes in a host-owned worker without a callback closure", async () => {
