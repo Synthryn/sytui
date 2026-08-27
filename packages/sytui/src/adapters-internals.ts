@@ -13,6 +13,7 @@ import type {
   SytuiExternalEditorReceipt,
   SytuiExternalEditorRequest,
   SytuiSettingsCodec,
+  SytuiSettingsField,
 } from "./adapters.ts";
 
 export const MAX_ADAPTER_ID_LENGTH = 128;
@@ -172,24 +173,28 @@ export async function runAuthDispatch(
 export function readAuthDispatchOptions(
   value: unknown,
 ): SytuiAdapterResult<SytuiAuthDispatchOptions> {
-  if (!isRecord(value)) return malformed("auth dispatch options");
-  const signal = value.signal;
-  if (signal !== undefined && !isAbortSignal(signal)) return malformed("auth dispatch signal");
-  const expectedRevision = value.expectedRevision;
-  if (
-    expectedRevision !== undefined &&
-    (typeof expectedRevision !== "number" ||
-      !Number.isSafeInteger(expectedRevision) ||
-      expectedRevision < 0)
-  ) {
-    return malformed("auth expected revision");
+  try {
+    if (!isRecord(value)) return malformed("auth dispatch options");
+    const signal = value.signal;
+    if (signal !== undefined && !isAbortSignal(signal)) return malformed("auth dispatch signal");
+    const expectedRevision = value.expectedRevision;
+    if (
+      expectedRevision !== undefined &&
+      (typeof expectedRevision !== "number" ||
+        !Number.isSafeInteger(expectedRevision) ||
+        expectedRevision < 0)
+    ) {
+      return malformed("auth expected revision");
+    }
+    return success(
+      Object.freeze({
+        ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        ...(signal === undefined ? {} : { signal }),
+      }),
+    );
+  } catch {
+    return malformed("auth dispatch options");
   }
-  return success(
-    Object.freeze({
-      ...(expectedRevision === undefined ? {} : { expectedRevision }),
-      ...(signal === undefined ? {} : { signal }),
-    }),
-  );
 }
 
 export function authAdapterClosed<Value = never>(): SytuiAdapterResult<Value> {
@@ -335,33 +340,45 @@ export function sameSettingsValue(left: unknown, right: unknown): boolean {
 }
 
 export function readEditorTimeout(value: unknown): SytuiAdapterResult<number> {
-  if (
-    typeof value !== "number" ||
-    !Number.isSafeInteger(value) ||
-    value <= 0 ||
-    value > MAX_EDITOR_TIMEOUT_MS
-  ) {
+  try {
+    if (
+      typeof value !== "number" ||
+      !Number.isSafeInteger(value) ||
+      value <= 0 ||
+      value > MAX_EDITOR_TIMEOUT_MS
+    ) {
+      return adapterFailure(
+        "SYTUI_EDITOR_TIMEOUT_INVALID",
+        "sytui external editor timeout is invalid",
+        `use a whole number of milliseconds between 1 and ${MAX_EDITOR_TIMEOUT_MS}`,
+      );
+    }
+    return success(value);
+  } catch {
     return adapterFailure(
       "SYTUI_EDITOR_TIMEOUT_INVALID",
       "sytui external editor timeout is invalid",
       `use a whole number of milliseconds between 1 and ${MAX_EDITOR_TIMEOUT_MS}`,
     );
   }
-  return success(value);
 }
 
 export function readEditorHandoffOptions(
   value: unknown,
   defaultTimeoutMs: number,
 ): SytuiAdapterResult<SytuiExternalEditorHandoffOptions & { readonly timeoutMs: number }> {
-  if (!isRecord(value)) return malformed("editor handoff options");
-  const signal = value.signal;
-  if (signal !== undefined && !isAbortSignal(signal)) return malformed("editor handoff signal");
-  const timeout = readEditorTimeout(
-    value.timeoutMs === undefined ? defaultTimeoutMs : value.timeoutMs,
-  );
-  if (!timeout.ok) return timeout;
-  return success(Object.freeze({ signal, timeoutMs: timeout.value }));
+  try {
+    if (!isRecord(value)) return malformed("editor handoff options");
+    const signal = value.signal;
+    if (signal !== undefined && !isAbortSignal(signal)) return malformed("editor handoff signal");
+    const timeout = readEditorTimeout(
+      value.timeoutMs === undefined ? defaultTimeoutMs : value.timeoutMs,
+    );
+    if (!timeout.ok) return timeout;
+    return success(Object.freeze({ signal, timeoutMs: timeout.value }));
+  } catch {
+    return malformed("editor handoff options");
+  }
 }
 
 export function editorAdapterClosed<Value = never>(): SytuiAdapterResult<Value> {
@@ -430,6 +447,108 @@ export function isAbortSignal(value: unknown): value is AbortSignal {
   }
 }
 
+/** Normalize a caller-provided adapter result before its value crosses a boundary. */
+export function readAdapterResult<Value>(
+  value: SytuiAdapterResult<Value>,
+  subject: string,
+): SytuiAdapterResult<Value>;
+export function readAdapterResult(value: unknown, subject: string): SytuiAdapterResult<unknown>;
+export function readAdapterResult(
+  value: unknown,
+  subject: string,
+): SytuiAdapterResult<unknown> {
+  try {
+    if (!isRecord(value)) return invalidAdapterResult(subject);
+    if (value.ok === true && Object.hasOwn(value, "value")) return success(value.value);
+    if (value.ok !== false) return invalidAdapterResult(subject);
+    const error = readPublicError(value.error);
+    return error.ok
+      ? Object.freeze({ ok: false as const, error: error.value })
+      : adapterFailure(
+          "SYTUI_ADAPTER_RESULT_INVALID",
+          `sytui ${subject} returned an invalid error`,
+          `return a complete redacted error from the ${subject}`,
+        );
+  } catch {
+    return invalidAdapterResult(subject, true);
+  }
+}
+
+function invalidAdapterResult<Value>(
+  subject: string,
+  unreadable = false,
+): SytuiAdapterResult<Value> {
+  return adapterFailure(
+    "SYTUI_ADAPTER_RESULT_INVALID",
+    `sytui ${subject} returned an ${unreadable ? "unreadable" : "invalid"} result`,
+    `return a complete bounded result from the ${subject}`,
+  );
+}
+
+/** Validate and copy typed settings fields so hostile field objects cannot mutate the form. */
+export function readSettingsFields<Value extends object>(
+  value: unknown,
+  maxFields: number,
+): SytuiAdapterResult<readonly SytuiSettingsField<Value>[]> {
+  try {
+    if (!Array.isArray(value) || value.length === 0 || value.length > maxFields) {
+      return adapterFailure(
+        "SYTUI_SETTINGS_FIELDS_INVALID",
+        "sytui settings form has an invalid field count",
+        `provide between 1 and ${maxFields} bounded fields`,
+      );
+    }
+    const keys = new Set<string>();
+    const fields: SytuiSettingsField<Value>[] = [];
+    for (const candidate of value) {
+      if (!isSettingsField<Value>(candidate, keys)) return malformed("settings field");
+      keys.add(candidate.key);
+      fields.push(Object.freeze({ ...candidate }));
+    }
+    return success(Object.freeze(fields));
+  } catch {
+    return malformed("settings field");
+  }
+}
+
+function isSettingsField<Value extends object>(
+  value: unknown,
+  keys: ReadonlySet<string>,
+): value is SytuiSettingsField<Value> {
+  try {
+    if (!isRecord(value)) return false;
+    const key = value.key;
+    const kind = value.kind;
+    const label = value.label;
+    const parse = value.parse;
+    const disabled = value.disabled;
+    return (
+      isSafeIdentifier(key) &&
+      !keys.has(key) &&
+      (kind === "boolean" || kind === "number" || kind === "select" || kind === "text") &&
+      isBoundedText(label, MAX_ADAPTER_LABEL_LENGTH, true) &&
+      typeof parse === "function" &&
+      (disabled === undefined || typeof disabled === "boolean")
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function readAbortSignalOption(
+  value: unknown,
+  subject: string,
+): SytuiAdapterResult<AbortSignal | undefined> {
+  try {
+    if (!isRecord(value)) return malformed(subject);
+    const signal = value.signal;
+    if (signal !== undefined && !isAbortSignal(signal)) return malformed(`${subject} signal`);
+    return success(signal);
+  } catch {
+    return malformed(subject);
+  }
+}
+
 export function parseSettings<Value>(
   codec: SytuiSettingsCodec<Value>,
   value: unknown,
@@ -471,110 +590,132 @@ export function parseSettings<Value>(
 }
 
 export function readAuthSnapshot(value: unknown): SytuiAdapterResult<SytuiAuthSnapshot> {
-  if (!isRecord(value)) return malformed("auth snapshot");
-  const status = value.status;
-  const revision = value.revision;
-  if (
-    status !== "authenticating" &&
-    status !== "error" &&
-    status !== "signed-in" &&
-    status !== "signed-out"
-  ) {
-    return malformed("auth status");
+  try {
+    if (!isRecord(value)) return malformed("auth snapshot");
+    const status = value.status;
+    const revision = value.revision;
+    if (
+      status !== "authenticating" &&
+      status !== "error" &&
+      status !== "signed-in" &&
+      status !== "signed-out"
+    ) {
+      return malformed("auth status");
+    }
+    if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0)
+      return malformed("auth revision");
+    const principal =
+      value.principal === null
+        ? success<SytuiAuthPrincipal | null>(null)
+        : readPrincipal(value.principal);
+    if (!principal.ok) return principal;
+    const error =
+      value.error === null ? success<SytuiError | null>(null) : readPublicError(value.error);
+    if (!error.ok) return error;
+    if (status === "signed-in" && principal.value === null) return malformed("signed-in principal");
+    if (status !== "signed-in" && principal.value !== null)
+      return malformed("signed-out principal");
+    if (status === "error" && error.value === null) return malformed("auth error");
+    if (status !== "error" && error.value !== null) return malformed("unexpected auth error");
+    return success(
+      Object.freeze({ error: error.value, principal: principal.value, revision, status }),
+    );
+  } catch {
+    return malformed("auth snapshot");
   }
-  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0)
-    return malformed("auth revision");
-  const principal =
-    value.principal === null
-      ? success<SytuiAuthPrincipal | null>(null)
-      : readPrincipal(value.principal);
-  if (!principal.ok) return principal;
-  const error =
-    value.error === null ? success<SytuiError | null>(null) : readPublicError(value.error);
-  if (!error.ok) return error;
-  if (status === "signed-in" && principal.value === null) return malformed("signed-in principal");
-  if (status !== "signed-in" && principal.value !== null) return malformed("signed-out principal");
-  if (status === "error" && error.value === null) return malformed("auth error");
-  if (status !== "error" && error.value !== null) return malformed("unexpected auth error");
-  return success(
-    Object.freeze({ error: error.value, principal: principal.value, revision, status }),
-  );
 }
 
 export function readPrincipal(value: unknown): SytuiAdapterResult<SytuiAuthPrincipal> {
-  if (!isRecord(value)) return malformed("auth principal");
-  if (!isSafeIdentifier(value.id) || !isBoundedText(value.label, MAX_ADAPTER_LABEL_LENGTH, true))
+  try {
+    if (!isRecord(value)) return malformed("auth principal");
+    if (!isSafeIdentifier(value.id) || !isBoundedText(value.label, MAX_ADAPTER_LABEL_LENGTH, true))
+      return malformed("auth principal");
+    const provider = value.provider;
+    if (provider !== undefined && !isSafeIdentifier(provider)) return malformed("auth provider");
+    return success(
+      Object.freeze({
+        id: value.id,
+        label: value.label,
+        ...(provider === undefined ? {} : { provider }),
+      }),
+    );
+  } catch {
     return malformed("auth principal");
-  const provider = value.provider;
-  if (provider !== undefined && !isSafeIdentifier(provider)) return malformed("auth provider");
-  return success(
-    Object.freeze({
-      id: value.id,
-      label: value.label,
-      ...(provider === undefined ? {} : { provider }),
-    }),
-  );
+  }
 }
 
 export function readAuthAction(value: unknown): SytuiAdapterResult<SytuiAuthAction> {
-  if (!isRecord(value)) return malformed("auth action");
-  if (value.type !== "cancel-login" && value.type !== "login" && value.type !== "logout") {
-    return malformed("auth action type");
+  try {
+    if (!isRecord(value)) return malformed("auth action");
+    if (value.type !== "cancel-login" && value.type !== "login" && value.type !== "logout") {
+      return malformed("auth action type");
+    }
+    const requestId = value.requestId;
+    if (requestId !== undefined && !isSafeIdentifier(requestId))
+      return malformed("auth request id");
+    return success(
+      Object.freeze({ type: value.type, ...(requestId === undefined ? {} : { requestId }) }),
+    );
+  } catch {
+    return malformed("auth action");
   }
-  const requestId = value.requestId;
-  if (requestId !== undefined && !isSafeIdentifier(requestId)) return malformed("auth request id");
-  return success(
-    Object.freeze({ type: value.type, ...(requestId === undefined ? {} : { requestId }) }),
-  );
 }
 
 export function readAuthDecision(value: unknown): SytuiAdapterResult<SytuiAuthActionDecision> {
-  if (!isRecord(value)) return malformed("auth decision");
-  const outcome = value.outcome;
-  if (
-    outcome !== "accepted" &&
-    outcome !== "cancelled" &&
-    outcome !== "completed" &&
-    outcome !== "rejected"
-  ) {
-    return malformed("auth action outcome");
+  try {
+    if (!isRecord(value)) return malformed("auth decision");
+    const outcome = value.outcome;
+    if (
+      outcome !== "accepted" &&
+      outcome !== "cancelled" &&
+      outcome !== "completed" &&
+      outcome !== "rejected"
+    ) {
+      return malformed("auth action outcome");
+    }
+    const snapshot = value.snapshot === undefined ? undefined : readAuthSnapshot(value.snapshot);
+    if (snapshot !== undefined && !snapshot.ok) return snapshot;
+    const error = value.error;
+    return success(
+      Object.freeze({
+        outcome,
+        ...(snapshot === undefined ? {} : { snapshot: snapshot.value }),
+        ...(error === undefined ? {} : { error }),
+      }),
+    );
+  } catch {
+    return malformed("auth decision");
   }
-  const snapshot = value.snapshot === undefined ? undefined : readAuthSnapshot(value.snapshot);
-  if (snapshot !== undefined && !snapshot.ok) return snapshot;
-  const error = value.error;
-  return success(
-    Object.freeze({
-      outcome,
-      ...(snapshot === undefined ? {} : { snapshot: snapshot.value }),
-      ...(error === undefined ? {} : { error }),
-    }),
-  );
 }
 
 export function readEditorRequest(value: unknown): SytuiAdapterResult<SytuiExternalEditorRequest> {
-  if (!isRecord(value)) return malformed("editor request");
-  const maxBytes = value.maxBytes === undefined ? DEFAULT_EDITOR_CONTENT_BYTES : value.maxBytes;
-  if (
-    !isSafeIdentifier(value.requestId) ||
-    !isBoundedText(value.filePath, MAX_ADAPTER_LABEL_LENGTH, false) ||
-    (value.mode !== "open" && value.mode !== "save") ||
-    typeof maxBytes !== "number" ||
-    !Number.isSafeInteger(maxBytes) ||
-    maxBytes <= 0 ||
-    maxBytes > MAX_EDITOR_CONTENT_BYTES
-  ) {
+  try {
+    if (!isRecord(value)) return malformed("editor request");
+    const maxBytes = value.maxBytes === undefined ? DEFAULT_EDITOR_CONTENT_BYTES : value.maxBytes;
+    if (
+      !isSafeIdentifier(value.requestId) ||
+      !isBoundedText(value.filePath, MAX_ADAPTER_LABEL_LENGTH, false) ||
+      (value.mode !== "open" && value.mode !== "save") ||
+      typeof maxBytes !== "number" ||
+      !Number.isSafeInteger(maxBytes) ||
+      maxBytes <= 0 ||
+      maxBytes > MAX_EDITOR_CONTENT_BYTES
+    ) {
+      return invalidEditorRequest();
+    }
+    if (!isSafeContent(value.content, maxBytes)) return invalidEditorRequest();
+    return success(
+      Object.freeze({
+        content: value.content,
+        filePath: value.filePath,
+        maxBytes,
+        mode: value.mode,
+        requestId: value.requestId,
+      }),
+    );
+  } catch {
     return invalidEditorRequest();
   }
-  if (!isSafeContent(value.content, maxBytes)) return invalidEditorRequest();
-  return success(
-    Object.freeze({
-      content: value.content,
-      filePath: value.filePath,
-      maxBytes,
-      mode: value.mode,
-      requestId: value.requestId,
-    }),
-  );
 }
 
 export function invalidEditorRequest(): SytuiAdapterResult<never> {
@@ -589,36 +730,46 @@ export function readEditorCompletion(
   value: unknown,
   maxBytes: number,
 ): SytuiAdapterResult<SytuiExternalEditorCompletion> {
-  if (!isRecord(value)) return malformed("editor completion");
-  const outcome = value.outcome;
-  if (outcome !== "cancelled" && outcome !== "completed" && outcome !== "failed") {
-    return malformed("editor outcome");
+  try {
+    if (!isRecord(value)) return malformed("editor completion");
+    const outcome = value.outcome;
+    if (outcome !== "cancelled" && outcome !== "completed" && outcome !== "failed") {
+      return malformed("editor outcome");
+    }
+    const content = value.content;
+    if (outcome === "completed") {
+      if (!isSafeContent(content, maxBytes) || value.error !== undefined)
+        return malformed("editor content");
+    } else if (content !== undefined) {
+      return malformed("editor content");
+    }
+    if (outcome === "failed" && value.error === undefined) return malformed("editor error");
+    const completion: SytuiExternalEditorCompletion = Object.freeze({
+      ...(content === undefined ? {} : { content }),
+      ...(value.error === undefined ? {} : { error: value.error }),
+      outcome,
+    });
+    return success(completion);
+  } catch {
+    return malformed("editor completion");
   }
-  const content = value.content;
-  if (outcome === "completed") {
-    if (!isSafeContent(content, maxBytes)) return malformed("editor content");
-  } else if (content !== undefined) {
-    return malformed("editor content");
-  }
-  const completion: SytuiExternalEditorCompletion = Object.freeze({
-    ...(content === undefined ? {} : { content }),
-    ...(value.error === undefined ? {} : { error: value.error }),
-    outcome,
-  });
-  return success(completion);
 }
 
 export function readPublicError(value: unknown): SytuiAdapterResult<SytuiError> {
-  if (!isSytuiError(value)) return malformed("public error");
-  return success(
-    Object.freeze({
-      code: value.code,
-      message: value.message,
-      remedy: value.remedy,
-      ...(value.cause === undefined ? {} : { cause: value.cause }),
-      redacted: true as const,
-    }),
-  );
+  try {
+    if (!isSytuiError(value) || !isRecord(value)) return malformed("public error");
+    return success(
+      Object.freeze({
+        code: value.code,
+        message: value.message,
+        remedy: value.remedy,
+        ...(value.cause === undefined ? {} : { cause: value.cause }),
+        redacted: true as const,
+      }),
+    );
+  } catch {
+    return malformed("public error");
+  }
 }
 
 export function toPublicError(

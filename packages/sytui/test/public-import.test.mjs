@@ -210,6 +210,7 @@ test("compiled facade declarations expose semantic options and supported subpath
     "SytuiAuthAdapter",
     "SytuiSettingsSource",
     "SytuiSettingsForm",
+    "SytuiSettingsSubmitOptions",
     "SytuiExternalEditorRequest",
     "SytuiTransactionReceipt",
   ]) {

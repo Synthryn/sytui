@@ -596,4 +596,150 @@ describe("public takeover adapters", () => {
     expect(healthy).toHaveBeenCalledTimes(1);
     expect(source.listenerFailure?.code).toBe("SYTUI_ADAPTER_LISTENER_FAILED");
   });
+
+  it("cancels a pending settings submit without changing its saved baseline", async () => {
+    const source = createSytuiSettingsSource({
+      codec: { parse: settingsCodec },
+      initialValues: { compact: false, profile: "default" },
+    });
+    const controller = new AbortController();
+    let release: (() => void) | undefined;
+    let started: (() => void) | undefined;
+    const startedPromise = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const form = createSytuiSettingsForm({
+      fields: [
+        {
+          key: "profile",
+          kind: "text",
+          label: "profile",
+          parse: (input: string) => ({ ok: true as const, value: input }),
+        },
+      ],
+      onSubmit: async () => {
+        started?.();
+        await gate;
+      },
+      source,
+    });
+    form.setField("profile", "pending");
+    const pending = form.submit({ signal: controller.signal });
+    await startedPromise;
+    controller.abort();
+
+    expect(valueOf(await pending).outcome).toBe("cancelled");
+    expect(form.snapshot.dirty).toBe(true);
+    release?.();
+  });
+
+  it("fails closed for hostile field results and duplicate definitions", () => {
+    const source = createSytuiSettingsSource({
+      codec: { parse: singleSettingCodec },
+      initialValues: { value: "ready" },
+    });
+    const malformed = createSytuiSettingsForm({
+      fields: [
+        {
+          key: "value",
+          kind: "text",
+          label: "value",
+          parse: () => ({ ok: true }) as unknown as SytuiAdapterResult<string>,
+        },
+      ],
+      source,
+    });
+    expect(failureCode(malformed.setField("value", "next"))).toBe("SYTUI_ADAPTER_RESULT_INVALID");
+
+    expect(() =>
+      createSytuiSettingsForm({
+        fields: [
+          {
+            key: "value",
+            kind: "text",
+            label: "value",
+            parse: (input: string) => ({ ok: true as const, value: input }),
+          },
+          {
+            key: "value",
+            kind: "text",
+            label: "value again",
+            parse: (input: string) => ({ ok: true as const, value: input }),
+          },
+        ],
+        source,
+      }),
+    ).toThrow();
+  });
+
+  it("turns hostile external editor completions into redacted failures", async () => {
+    const malformed = await createSytuiExternalEditorAdapter(() => ({
+      outcome: "completed" as const,
+      content: "updated",
+      error: new Error("password=provider-secret"),
+    })).handoff({
+      requestId: "hostile-completion",
+      filePath: "/tmp/draft.md",
+      content: "draft",
+      mode: "save",
+    });
+    expect(failureCode(malformed)).toBe("SYTUI_ADAPTER_INPUT_INVALID");
+    expect(JSON.stringify(malformed)).not.toContain("provider-secret");
+
+    const throwingCompletion = {};
+    Object.defineProperty(throwingCompletion, "outcome", {
+      get: () => {
+        throw new Error("password=provider-secret");
+      },
+    });
+    const hostile = await createSytuiExternalEditorAdapter(() => throwingCompletion).handoff({
+      requestId: "throwing-completion",
+      filePath: "/tmp/draft.md",
+      content: "draft",
+      mode: "save",
+    });
+    expect(failureCode(hostile)).toBe("SYTUI_ADAPTER_INPUT_INVALID");
+    expect(JSON.stringify(hostile)).not.toContain("provider-secret");
+  });
+
+  it("cancels transactions and rolls back work that started before abort", async () => {
+    const controller = new AbortController();
+    let release: (() => void) | undefined;
+    let started: (() => void) | undefined;
+    const startedPromise = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let rollbackFailure: string | undefined;
+    const pending = runSytuiTransaction({
+      action: "settings.save",
+      execute: async (context) => {
+        started?.();
+        await new Promise<void>((resolve) => {
+          context.signal.addEventListener("abort", resolve, { once: true });
+        });
+        await gate;
+        return "late";
+      },
+      rollback: (context) => {
+        rollbackFailure = context.failure.message;
+      },
+      signal: controller.signal,
+      transactionId: "txn-cancel",
+    });
+    await startedPromise;
+    controller.abort();
+
+    const receipt = valueOf(await pending);
+    expect(receipt.outcome).toBe("cancelled");
+    expect(receipt.rollback).toBe("completed");
+    expect(receipt.error?.code).toBe("SYTUI_TRANSACTION_CANCELLED");
+    expect(rollbackFailure).toContain("cancelled");
+    release?.();
+  });
 });
