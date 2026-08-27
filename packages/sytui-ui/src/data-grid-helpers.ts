@@ -6,10 +6,12 @@ import type {
   DataGridRichCell,
   DataGridRow,
 } from "./data-grid.ts";
+import { MAX_DATA_GRID_QUERY_ROWS } from "./data-grid-source.ts";
 import type { UIElement } from "@sytui/jsx";
 import { tableCell } from "./component-utils.ts";
 
-const MAX_DATA_GRID_SORT_ROWS = 100_000;
+/** Eager queries must stay inside the same bound as a source-owned window. */
+export const MAX_DATA_GRID_EAGER_ROWS = MAX_DATA_GRID_QUERY_ROWS;
 const MAX_DATA_GRID_COLUMN_WIDTH = 512;
 const MAX_DATA_GRID_FILTER_LENGTH = 4_096;
 const MAX_DATA_GRID_COMPARE_LENGTH = 4_096;
@@ -42,9 +44,9 @@ export function sortDataGridRows(
   );
   if (columnIndex < 0 || rows.length < 2) return rows;
 
-  const boundedRows = rows.slice(0, MAX_DATA_GRID_SORT_ROWS);
+  assertEagerDataGridRowsBounded(rows, "sorting");
   const collator = new Intl.Collator("en-US", { numeric: true, sensitivity: "base" });
-  const indexedRows = boundedRows.map((row, index) => ({ row, index }));
+  const indexedRows = rows.map((row, index) => ({ row, index }));
   indexedRows.sort((left, right) => {
     const leftCell = dataGridCellAt(left.row.cells, sortColumnId, columnIndex);
     const rightCell = dataGridCellAt(right.row.cells, sortColumnId, columnIndex);
@@ -55,10 +57,7 @@ export function sortDataGridRows(
     }
     return left.index - right.index;
   });
-  const sortedRows = indexedRows.map(({ row }) => row);
-  return rows.length === boundedRows.length
-    ? sortedRows
-    : [...sortedRows, ...rows.slice(boundedRows.length)];
+  return indexedRows.map(({ row }) => row);
 }
 
 /** Read an array- or column-keyed cell without materializing the other cells. */
@@ -138,6 +137,7 @@ export function filterDataGridRows(
   columnIds: readonly string[] | undefined,
 ): readonly DataGridRow[] {
   if (query === undefined) return rows;
+  assertEagerDataGridRowsBounded(rows, "filtering");
   const normalizedQuery = boundedDataGridText(query).toLocaleLowerCase("en-US");
   const requestedColumns = new Set<string>((columnIds ?? []).slice(0, MAX_DATA_GRID_COLUMNS));
   const indices = columns
@@ -153,6 +153,16 @@ export function filterDataGridRows(
         .includes(normalizedQuery),
     );
   });
+}
+
+export function assertEagerDataGridRowsBounded(
+  rows: readonly DataGridRow[],
+  operation: "filtering" | "sorting" | "identity lookup",
+): void {
+  if (rows.length <= MAX_DATA_GRID_EAGER_ROWS) return;
+  throw new RangeError(
+    `DataGrid eager rows exceed ${MAX_DATA_GRID_EAGER_ROWS} rows for ${operation}; provide a source or dataSource`,
+  );
 }
 
 function boundedDataGridText(value: DataGridCell | string): string {

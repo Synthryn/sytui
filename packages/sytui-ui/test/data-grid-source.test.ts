@@ -3,12 +3,30 @@ import { describe, expect, it } from "vitest";
 import {
   createDataGridSource,
   DataGrid,
+  MAX_DATA_GRID_QUERY_ROWS,
   type DataGridQueryResult,
   type DataGridRow,
 } from "../src/index.ts";
 
 function row(index: number): DataGridRow {
   return { id: `row-${String(index)}`, cells: [String(index), index % 2 === 0 ? "ready" : "busy"] };
+}
+
+function oversizedRows(reads: number[]): readonly DataGridRow[] {
+  const rows = Array.from({ length: MAX_DATA_GRID_QUERY_ROWS + 1 }, (_, index) => row(index));
+  for (let index = 0; index < rows.length; index += 1) {
+    const value = rows[index];
+    if (value === undefined) throw new Error(`missing row ${String(index)}`);
+    Object.defineProperty(rows, index, {
+      configurable: true,
+      enumerable: true,
+      get(): DataGridRow {
+        reads.push(index);
+        return value;
+      },
+    });
+  }
+  return rows;
 }
 
 describe("DataGrid bounded sources", () => {
@@ -249,5 +267,24 @@ describe("DataGrid bounded sources", () => {
       start: 0,
       rows: [],
     });
+  });
+
+  it.each([
+    ["filtering", { filterQuery: "ready" }],
+    ["sorting", { sortColumnId: "value", sortDirection: "ascending" as const }],
+    ["identity lookup", { activeId: "row-500" }],
+  ] as const)("rejects oversized eager rows before %s scans", (_operation, props) => {
+    const reads: number[] = [];
+
+    expect(() =>
+      DataGrid({
+        id: "bounded-eager-grid",
+        columns: [{ id: "value", label: "value" }],
+        rows: oversizedRows(reads),
+        viewportColumns: 80,
+        ...props,
+      }),
+    ).toThrow(/provide a source or dataSource/u);
+    expect(reads).toEqual([]);
   });
 });

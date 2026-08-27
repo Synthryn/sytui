@@ -4,7 +4,11 @@ import type { TableController } from "@sytui/controllers";
 import { matchingSelectionSnapshot } from "./controllers.ts";
 import { compositeWindowRange } from "./composite-window.ts";
 import { activeTabIndex, collectionItemKeys, sameKey } from "./component-utils.ts";
-import { filterDataGridRows, sortDataGridRows } from "./data-grid-helpers.ts";
+import {
+  assertEagerDataGridRowsBounded,
+  filterDataGridRows,
+  sortDataGridRows,
+} from "./data-grid-helpers.ts";
 import {
   MAX_DATA_GRID_QUERY_ROWS,
   queryDataGridSource,
@@ -45,11 +49,12 @@ export interface DataGridRowsInput {
 
 export function materializeDataGridRows(options: DataGridRowsInput): DataGridRowsState {
   const lazySource = options.source ?? options.dataSource;
+  assertEagerQueryBound(options, lazySource);
   if (
     lazySource === undefined &&
     options.rows !== undefined &&
     options.filterQuery === undefined &&
-    options.sortColumnId === undefined
+    (options.sortColumnId === undefined || options.sortDirection === undefined)
   ) {
     return materializeEagerWindow(options);
   }
@@ -107,6 +112,26 @@ export function materializeDataGridRows(options: DataGridRowsInput): DataGridRow
     totalCount: queryResult?.totalCount ?? visibleSourceRows.length,
     range,
   };
+}
+
+function assertEagerQueryBound(
+  options: DataGridRowsInput,
+  lazySource: DataGridSource | undefined,
+): void {
+  if (lazySource !== undefined || options.rows === undefined) return;
+  if (options.filterQuery !== undefined) {
+    assertEagerDataGridRowsBounded(options.rows, "filtering");
+  }
+  if (options.sortColumnId !== undefined && options.sortDirection !== undefined) {
+    assertEagerDataGridRowsBounded(options.rows, "sorting");
+  }
+  if (
+    options.activeId !== undefined ||
+    options.activeRowId !== undefined ||
+    options.selectedId !== undefined
+  ) {
+    assertEagerDataGridRowsBounded(options.rows, "identity lookup");
+  }
 }
 
 function materializeEagerWindow(options: DataGridRowsInput): DataGridRowsState {
