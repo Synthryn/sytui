@@ -505,12 +505,19 @@ describe("native interaction route bridge", () => {
       ok: false,
       error: { code: "interaction-target-invalid" },
     });
+    const malformedAdmission = {
+      sequence: "2",
+      transaction: "1",
+      sceneRevision: "1",
+      rootEpoch: "0",
+    };
+    Reflect.deleteProperty(malformedAdmission, "sequence");
     const results = await bridge.dispatchBatchAsync(
       {
         revision: { major: 0, minor: 1 },
         events: [keyEvent(null, "Enter", 1n, 2n)],
       },
-      [{ transaction: "1", sceneRevision: "1", rootEpoch: "0" }],
+      [malformedAdmission],
     );
     const [result] = results;
     expectStaleResult(result);

@@ -53,7 +53,7 @@ export interface NativeCommitEvidence {
 
 /** Native commit watermark captured when terminal bytes are admitted. */
 export interface NativeInputAdmission {
-  readonly sequence?: string;
+  readonly sequence: string;
   /** Native-issued identifier for the physical feed that produced this event. */
   readonly admissionId?: string;
   readonly transaction: string;
