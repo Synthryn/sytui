@@ -302,14 +302,10 @@ interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly wakeCount: (...args: readonly unknown[]) => unknown;
 }
 
-function isNativeSessionConstructor(value: unknown): value is NativeSessionConstructor {
-  return typeof value === "function";
-}
-
 function isNativeBindingCandidate(
   value: Readonly<Record<string, unknown>>,
 ): value is NativeBindingCandidate {
-  return isFunction(value.create) && isNativeSessionConstructor(value.NativeSession);
+  return isFunction(value.create) && isFunction(value.NativeSession);
 }
 
 function bindingCandidate(value: unknown): NativeBindingCandidate | null {
