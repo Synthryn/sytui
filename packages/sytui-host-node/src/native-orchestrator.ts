@@ -98,6 +98,13 @@ export interface NativeOrchestratorOptions {
 const DEFAULT_MAX_PENDING = 64;
 const INITIAL_REASON: NativeOrchestratorReconcileReason = Object.freeze({ kind: "initial" });
 
+class NativeCommitAdmissionCapacityError extends Error {
+  constructor(maxPending: number) {
+    super(`native orchestrator admission capacity exhausted at ${String(maxPending)} commits`);
+    this.name = "NativeCommitAdmissionCapacityError";
+  }
+}
+
 function bounded(value: number | undefined, fallback: number, name: string): number {
   const candidate = value ?? fallback;
   if (!Number.isSafeInteger(candidate) || candidate < 1) {
@@ -389,6 +396,17 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#runOperation = operation;
     try {
       await operation;
+    } catch (error: unknown) {
+      this.#recordError(error);
+      if (error instanceof NativeCommitAdmissionCapacityError) {
+        // The run loop has already settled; disposal must not await its rejected promise again.
+        this.#runOperation = null;
+        try {
+          this.dispose();
+        } catch (disposeError: unknown) {
+          this.#recordError(disposeError);
+        }
+      }
     } finally {
       if (this.#runOperation === operation) this.#runOperation = null;
       this.#running = false;
@@ -405,10 +423,12 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       try {
         const bytes = await this.#reconciler.reconcile(reason);
         if (!this.#closed && bytes !== null) {
+          this.#assertCommitAdmissionCapacity();
           const acknowledgement = this.#commit(bytes);
           this.#recordCommitAdmission(acknowledgement, reason);
         }
       } catch (error: unknown) {
+        if (error instanceof NativeCommitAdmissionCapacityError) throw error;
         this.#recordError(error);
       }
       if (this.#resizePending !== null && !this.#closed) {
@@ -452,10 +472,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     // Without an acknowledgement observer there is no publication barrier to
     // track. Generic scheduler users may submit legacy byte-only commits.
     if (this.#onCommitAcknowledged === undefined) return;
-    if (this.#admittedCommits.size >= this.#maxPending) {
-      const oldest = this.#admittedCommits.keys().next().value;
-      if (oldest !== undefined) this.#admittedCommits.delete(oldest);
-    }
     this.#admittedCommits.set(
       acknowledgement.transaction,
       Object.freeze({ acknowledgement, reason }),
@@ -466,15 +482,25 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     for (const event of events) {
       const admitted = this.#admittedCommits.get(event.transaction);
       if (admitted === undefined) continue;
-      this.#admittedCommits.delete(event.transaction);
-      const applied = event.applied;
-      if (applied === undefined) {
-        throw new Error("native commit event is missing its applied witness");
+      try {
+        const applied = event.applied;
+        if (applied === undefined) {
+          throw new Error("native commit event is missing its applied witness");
+        }
+        if (applied.transaction !== event.transaction) {
+          throw new Error("native commit event witness does not match its transaction");
+        }
+        await this.#onCommitAcknowledged?.(admitted.acknowledgement, admitted.reason, applied);
+      } finally {
+        this.#admittedCommits.delete(event.transaction);
       }
-      if (applied.transaction !== event.transaction) {
-        throw new Error("native commit event witness does not match its transaction");
-      }
-      await this.#onCommitAcknowledged?.(admitted.acknowledgement, admitted.reason, applied);
+    }
+  }
+
+  #assertCommitAdmissionCapacity(): void {
+    if (this.#onCommitAcknowledged === undefined) return;
+    if (this.#admittedCommits.size >= this.#maxPending) {
+      throw new NativeCommitAdmissionCapacityError(this.#maxPending);
     }
   }
 

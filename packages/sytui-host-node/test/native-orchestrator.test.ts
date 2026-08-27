@@ -74,7 +74,7 @@ class FakeSource implements NativeOrchestratorSource {
   }
 }
 
-function fakeSession(): {
+function fakeSession(options: { readonly appliedCommits?: boolean } = {}): {
   readonly session: NativeSessionHandle;
   readonly commits: Uint8Array[];
   readonly resizes: Array<readonly [number, number]>;
@@ -97,9 +97,26 @@ function fakeSession(): {
     isDisposed: () => disposed,
     commit: (bytes) => {
       commits.push(new Uint8Array(bytes));
-      events.push({ kind: "commit", transaction: String(commits.length), nodeCount: 0 });
+      const transaction = String(commits.length);
+      events.push({
+        kind: "commit",
+        transaction,
+        nodeCount: 0,
+        ...(options.appliedCommits
+          ? {
+              applied: {
+                transaction,
+                sessionGeneration: "1",
+                sceneRevision: "0",
+                rootEpoch: "0",
+                columns: 80,
+                rows: 24,
+              },
+            }
+          : {}),
+      });
       wakeHandler?.();
-      return { accepted: true, transaction: String(commits.length), queued: 1, woke: true };
+      return { accepted: true, transaction, queued: 1, woke: true };
     },
     drainEvents: (maximum) => events.splice(0, maximum),
     pendingEvents: () => events.length,
@@ -267,6 +284,55 @@ describe("native orchestrator", () => {
 
     expect(fixture.commits).toHaveLength(0);
     expect(fixture.session.isDisposed()).toBe(true);
+  });
+
+  it("fails closed before exceeding the applied-commit admission capacity", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({ appliedCommits: true });
+    let releaseAcknowledgement: (() => void) | undefined;
+    let acknowledgeStarted: (() => void) | undefined;
+    const acknowledgementBlocked = new Promise<void>((resolve) => {
+      releaseAcknowledgement = resolve;
+    });
+    const acknowledgementStarted = new Promise<void>((resolve) => {
+      acknowledgeStarted = resolve;
+    });
+    const errors: unknown[] = [];
+    let acknowledgements = 0;
+    const reconcile = vi.fn<() => Uint8Array>();
+    reconcile.mockImplementation(() => new Uint8Array([reconcile.mock.calls.length]));
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      maxPending: 1,
+      onError: (error) => {
+        errors.push(error);
+      },
+      onCommitAcknowledged: async () => {
+        acknowledgements += 1;
+        acknowledgeStarted?.();
+        await acknowledgementBlocked;
+      },
+      reconciler: {
+        reconcile,
+        dispose: () => undefined,
+      },
+    });
+
+    const initialFlush = orchestrator.flush();
+    await acknowledgementStarted;
+    source.emit(2n);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(fixture.commits).toHaveLength(1);
+    expect(orchestrator.closed).toBe(true);
+    expect(errors).toHaveLength(1);
+    expect(String(errors[0])).toContain("admission capacity exhausted");
+
+    releaseAcknowledgement?.();
+    await initialFlush;
+    expect(acknowledgements).toBe(1);
+    await orchestrator.disposeAsync();
   });
 
   it("isolates reconciliation errors and continues on the next source revision", async () => {
