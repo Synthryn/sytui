@@ -8,6 +8,7 @@ import {
   runSytuiTransaction,
   type SytuiAdapterResult,
   type SytuiAuthSnapshot,
+  type SytuiExternalEditorCompletion,
   type SytuiSettingsSnapshot,
 } from "../src/index.ts";
 
@@ -691,12 +692,11 @@ describe("public takeover adapters", () => {
     expect(failureCode(malformed)).toBe("SYTUI_ADAPTER_INPUT_INVALID");
     expect(JSON.stringify(malformed)).not.toContain("provider-secret");
 
-    const throwingCompletion = {};
-    Object.defineProperty(throwingCompletion, "outcome", {
-      get: () => {
+    const throwingCompletion = {
+      get outcome(): "completed" {
         throw new Error("password=provider-secret");
       },
-    });
+    } satisfies SytuiExternalEditorCompletion;
     const hostile = await createSytuiExternalEditorAdapter(() => throwingCompletion).handoff({
       requestId: "throwing-completion",
       filePath: "/tmp/draft.md",
@@ -723,7 +723,7 @@ describe("public takeover adapters", () => {
       execute: async (context) => {
         started?.();
         await new Promise<void>((resolve) => {
-          context.signal.addEventListener("abort", resolve, { once: true });
+          context.signal.addEventListener("abort", () => resolve(), { once: true });
         });
         await gate;
         return "late";
