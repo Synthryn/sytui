@@ -34,6 +34,8 @@ are building a controlled integration.
 - Node.js 22 through 24
 - npm
 - A POSIX shell for the PTY smoke example
+- Rust 1.85.0 and Cargo for native workspace checks and builds (optional for
+  TypeScript-only applications)
 
 ## Quick start
 
@@ -101,6 +103,19 @@ The root scripts are intentionally small:
 | `npm run clean`        | Remove generated build output                          |
 | `npm run pack`         | Run package/export checks                              |
 | `npm run bench`        | Run the retained representative harness, when present  |
+
+Native Rust development uses the pinned toolchain in `rust-toolchain.toml`.
+Cargo resolves dependencies from its configured registry as needed, while
+`Cargo.lock` and `--locked` keep each check on the reviewed dependency set; no
+dependency source tree is required in this checkout. Run the native workspace
+gate with:
+
+```sh
+npm run check:rust
+```
+
+The native gate includes formatting, strict workspace checking, Clippy, tests,
+and locked Cargo metadata validation.
 
 Keep tests deterministic: do not require credentials, network access, a real
 clock, or a user repository. PTY checks are explicit integration checks and

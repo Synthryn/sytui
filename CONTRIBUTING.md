@@ -34,6 +34,19 @@ npm --workspace=sytui run pack:check
 npm --workspace=@sytui/ui run typecheck
 ```
 
+For Rust or native-host changes, Cargo uses the pinned toolchain from
+`rust-toolchain.toml` and resolves the locked dependency graph from its
+configured registry. Keep `Cargo.lock` unchanged unless the dependency change
+requires an intentional update, and use `--locked` for validation:
+
+```sh
+npm run check:rust
+```
+
+This command runs the workspace format, check, Clippy, tests, and locked
+metadata checks. It may access the Cargo registry; native development does not
+require a checked-in dependency source tree.
+
 The complete gate is the final authority:
 
 ```sh

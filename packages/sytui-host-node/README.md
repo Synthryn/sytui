@@ -77,6 +77,20 @@ Run `npm run pack:check` to build this package and its local runtime closure,
 install their tarballs in a fresh offline consumer, and verify that imports
 resolve from the consumer rather than workspace links or repository `dist`.
 
+## Native development
+
+The optional native artifact is built from the repository Rust workspace with
+the toolchain pinned in `rust-toolchain.toml`. Cargo resolves the exact graph
+from its configured registry using `Cargo.lock`; use the locked native gate
+when changing Rust or native-host code:
+
+```sh
+npm run check:rust
+```
+
+Native development may access the Cargo registry. The package does not require
+a checked-in dependency source tree for its build.
+
 ## Node and Bun runtime proof
 
 `npm run runtime:smoke` packs the host, core, and spec packages, installs those

@@ -5,9 +5,23 @@ TypeScript and JSX. It is not published to a registry and is not a production
 support promise yet. Use the local packed workflow below instead of asking npm
 to resolve `sytui@0.0.0` from the public registry.
 
-SyTUI requires Node `>=22 <25`. The current product path is TypeScript and the
-Node host. Rust, Go, WebAssembly, and native accelerators are not required
-product gates for this project.
+SyTUI requires Node `>=22 <25`. TypeScript and the Node host are the public
+application path. Rust backs the optional native artifact; it is not required
+for TypeScript-only application authoring. Native contributors should use the
+pinned toolchain and locked workspace gate described below.
+
+## Native development
+
+From the repository root, run the native workspace checks with Cargo's normal
+registry resolution:
+
+```sh
+npm run check:rust
+```
+
+The command uses `Cargo.lock` with `--locked`, so checks stay on the reviewed
+dependency versions while Cargo downloads missing crates from its configured
+registry. A checked-in dependency source tree is not required.
 
 ## Build from a checkout
 

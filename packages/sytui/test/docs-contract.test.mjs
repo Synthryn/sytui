@@ -12,7 +12,10 @@ const specManifest = JSON.parse(
 test("keeps public documentation aligned with the facade contracts", () => {
   const readme = readDoc("README.md");
   const api = readDoc("docs/api.md");
+  const quickstart = readDoc("docs/quickstart.md");
   const stability = readDoc("STABILITY.md");
+  const repositoryReadme = readFileSync(join(PACKAGE_ROOT, "../../README.md"), "utf8");
+  const contributing = readFileSync(join(PACKAGE_ROOT, "../../CONTRIBUTING.md"), "utf8");
 
   assert.match(readme, /source\.setState\(next\).*source\.updateState\(updater\)/su);
   assert.doesNotMatch(readme, /setState\(next\).*updater function/su);
@@ -22,6 +25,13 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(api, /transportTimeoutMs/u);
   assert.match(api, /interaction\.snapshot\.keySequence/u);
   assert.match(api, /dispatch Escape to cancel safely/u);
+
+  for (const document of [repositoryReadme, contributing, quickstart]) {
+    assert.match(document, /npm run check:rust/u);
+    assert.doesNotMatch(document, /cargo[^\n]*(?:--offline|vendored|vendor\/)/iu);
+  }
+  assert.match(repositoryReadme, /Cargo\.lock.*--locked/su);
+  assert.match(quickstart, /downloads missing crates from its configured\s+registry/su);
 
   assert.match(readme, /@jsxImportSource sytui/u);
   assert.match(api, /@jsxImportSource sytui/u);
