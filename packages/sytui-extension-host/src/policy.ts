@@ -24,6 +24,7 @@ import {
   componentSuccess,
   MAX_COMPONENT_CAPABILITIES,
   MAX_COMPONENT_IMPORTS,
+  type ComponentCapabilityGrant,
   type ComponentCapabilityRequest,
   type ComponentHostAdmissionOptions,
   type ComponentGrant,
@@ -663,8 +664,9 @@ function resolveGrant(
     Object.freeze({
       capabilities: Object.freeze(granted),
       capabilityScopes: Object.freeze(
-        grantedRequests.map((request) =>
-          Object.freeze({ capability: request.capability, scope: request.scope }),
+        grantedRequests.map(
+          (request): ComponentCapabilityGrant =>
+            Object.freeze({ capability: request.capability, scope: request.scope }),
         ),
       ),
       imports: manifest.imports,

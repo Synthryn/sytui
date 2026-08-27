@@ -129,8 +129,20 @@ export interface DeclarativeLoaderOptions {
   readonly supportedContractRange?: string;
   readonly capabilities?: readonly string[];
   readonly resourceLimits?: Partial<DeclarativePackageLimits>;
+  /** Host-owned registry provenance digest expected for the selected package. */
+  readonly expectedProvenanceDigest?: string;
+  /** Host-owned registry provenance identity expected for the selected package. */
+  readonly expectedProvenance?: DeclarativeProvenanceRecord;
   readonly expectedSemanticHash?: string;
   readonly devMode?: boolean;
+}
+
+/** Immutable host record used to bind a registry package to its provenance. */
+export interface DeclarativeProvenanceRecord {
+  readonly packageId: string;
+  readonly reference: string;
+  readonly artifactDigest: string;
+  readonly provenanceDigest: string;
 }
 
 export interface DeclarativeCapabilityGrant {

@@ -393,6 +393,45 @@ describe("SyTUI declarative package boundary", () => {
     });
   });
 
+  it("binds registry provenance to a host-trusted digest or identity record", () => {
+    const provenanceDigest = "c".repeat(64);
+    const registryPackage = makePackage(
+      RESOURCES,
+      { kind: "registry", reference: "example.registry" },
+      { provenanceDigest },
+    );
+    const expectedRecord = {
+      packageId: registryPackage.manifest.packageId,
+      reference: "example.registry",
+      artifactDigest: registryPackage.manifest.artifactDigest,
+      provenanceDigest,
+    };
+
+    expect(
+      loadDeclarativePackage(
+        registryPackage,
+        options({ expectedProvenanceDigest: provenanceDigest }),
+      ),
+    ).toMatchObject({ ok: true });
+    expect(
+      loadDeclarativePackage(registryPackage, options({ expectedProvenance: expectedRecord })),
+    ).toMatchObject({ ok: true });
+    expect(
+      loadDeclarativePackage(
+        registryPackage,
+        options({ expectedProvenanceDigest: "d".repeat(64) }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_HASH_MISMATCH" } });
+    expect(
+      loadDeclarativePackage(
+        registryPackage,
+        options({
+          expectedProvenance: { ...expectedRecord, packageId: "forged.package" },
+        }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_HASH_MISMATCH" } });
+  });
+
   it("denies terminal authority and degrades optional forbidden capabilities", () => {
     const optionalTerminal = makePackage(
       RESOURCES,

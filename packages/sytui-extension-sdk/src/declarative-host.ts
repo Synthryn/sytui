@@ -18,6 +18,7 @@ import type {
   DeclarativePackageSource,
   DeclarativePackageLimits,
   DeclarativePackageResources,
+  DeclarativeProvenanceRecord,
 } from "./declarative-types.ts";
 import {
   CONTRACT_SEMANTIC_HASH,
@@ -32,6 +33,7 @@ import {
   asObject,
   countSceneDepth,
   countSceneNodes,
+  hasExactKeys,
   hasOnlyKeys,
   isRevisionInRange,
   optionalDigest,
@@ -118,17 +120,63 @@ export function validateHostPolicy(
       "enable devMode only for local development packages; publish immutable artifacts for normal loading",
     );
   }
-  if (source.kind === "registry" && manifest.provenanceDigest === null) {
+  const provenance = validateRegistryProvenance(manifest, source, options);
+  if (!provenance.ok) return provenance;
+  return resolveCapabilities(manifest, options.capabilities ?? []);
+}
+
+function validateRegistryProvenance(
+  manifest: DeclarativeManifest,
+  source: DeclarativePackageSource,
+  options: DeclarativeLoaderOptions,
+): ContractResult<null> {
+  if (source.kind !== "registry") return contractSuccess(null);
+  if (manifest.provenanceDigest === null) {
     return failure(
       "SYTUI_HASH_MISMATCH",
       "contract-mismatch",
-      "a registry package provenance digest",
+      "a registry package provenance digest matching the host-trusted record",
       "missing provenance digest",
-      "publish the registry package with immutable provenance metadata",
+      "select a registry package whose immutable provenance record is trusted by this host",
       "never",
     );
   }
-  return resolveCapabilities(manifest, options.capabilities ?? []);
+  const expectedDigest = options.expectedProvenanceDigest;
+  const expectedRecord = options.expectedProvenance;
+  if (expectedDigest === undefined && expectedRecord === undefined) {
+    return failure(
+      "SYTUI_HASH_MISMATCH",
+      "contract-mismatch",
+      "a host-trusted expected registry provenance digest or record",
+      "missing expected provenance",
+      "configure the host registry trust record before loading this package",
+      "never",
+    );
+  }
+  if (expectedDigest !== undefined && manifest.provenanceDigest !== expectedDigest) {
+    return provenanceMismatch();
+  }
+  if (
+    expectedRecord !== undefined &&
+    (expectedRecord.packageId !== manifest.packageId ||
+      expectedRecord.reference !== source.reference ||
+      expectedRecord.artifactDigest !== manifest.artifactDigest ||
+      expectedRecord.provenanceDigest !== manifest.provenanceDigest)
+  ) {
+    return provenanceMismatch();
+  }
+  return contractSuccess(null);
+}
+
+function provenanceMismatch(): ContractResult<never> {
+  return failure(
+    "SYTUI_HASH_MISMATCH",
+    "contract-mismatch",
+    "the registry package identity and provenance to match the host-trusted record",
+    "provenance identity mismatch",
+    "select the exact registry package and immutable provenance record expected by this host",
+    "never",
+  );
 }
 
 function isTerminalCapability(value: string): boolean {
@@ -320,6 +368,7 @@ export function parseLoaderOptions(value: unknown): ContractResult<DeclarativeLo
   const profile = readString(object, "profile");
   const contractRange = optionalText(object["contractRange"]);
   const supportedContractRange = optionalText(object["supportedContractRange"]);
+  const provenance = parseProvenanceOptions(object);
   const expectedSemanticHash = optionalDigest(object["expectedSemanticHash"]);
   const extensionApiVersion = optionalText(object["extensionApiVersion"]);
   const capabilities = optionalIdentifierArray(object["capabilities"], MAX_CAPABILITIES);
@@ -344,11 +393,13 @@ export function parseLoaderOptions(value: unknown): ContractResult<DeclarativeLo
   ) {
     return malformed("bounded declarative loader options", "invalid host policy");
   }
+  if (!provenance.ok) return provenance;
   const parsedOptions: DeclarativeLoaderOptions = {
     platform,
     profile,
     ...(contractRange === undefined ? {} : { contractRange }),
     ...(supportedContractRange === undefined ? {} : { supportedContractRange }),
+    ...provenance.value,
     ...(expectedSemanticHash === undefined ? {} : { expectedSemanticHash }),
     ...(extensionApiVersion === undefined ? {} : { extensionApiVersion }),
     ...(capabilities === undefined ? {} : { capabilities }),
@@ -356,6 +407,55 @@ export function parseLoaderOptions(value: unknown): ContractResult<DeclarativeLo
     ...(devMode === undefined ? {} : { devMode }),
   };
   return contractSuccess(Object.freeze(parsedOptions));
+}
+
+function parseProvenanceOptions(object: Readonly<Record<string, JsonValue>>): ContractResult<
+  Readonly<{
+    readonly expectedProvenance?: DeclarativeProvenanceRecord;
+    readonly expectedProvenanceDigest?: string;
+  }>
+> {
+  const expectedProvenance = parseExpectedProvenance(object["expectedProvenance"]);
+  const expectedProvenanceDigest = optionalDigest(object["expectedProvenanceDigest"]);
+  if (expectedProvenance === null || expectedProvenanceDigest === null) {
+    return malformed("bounded host registry provenance options", "invalid provenance");
+  }
+  return contractSuccess(
+    Object.freeze({
+      ...(expectedProvenance === undefined ? {} : { expectedProvenance }),
+      ...(expectedProvenanceDigest === undefined ? {} : { expectedProvenanceDigest }),
+    }),
+  );
+}
+
+function parseExpectedProvenance(
+  value: JsonValue | undefined,
+): DeclarativeProvenanceRecord | undefined | null {
+  if (value === undefined) return undefined;
+  const object = asObject(value);
+  if (
+    object === null ||
+    !hasExactKeys(object, ["artifactDigest", "packageId", "provenanceDigest", "reference"])
+  ) {
+    return null;
+  }
+  const packageId = readString(object, "packageId");
+  const reference = readString(object, "reference");
+  const artifactDigest = optionalDigest(object["artifactDigest"]);
+  const provenanceDigest = optionalDigest(object["provenanceDigest"]);
+  if (
+    packageId === null ||
+    !isContractIdentifier(packageId) ||
+    reference === null ||
+    !isContractIdentifier(reference) ||
+    artifactDigest === undefined ||
+    artifactDigest === null ||
+    provenanceDigest === undefined ||
+    provenanceDigest === null
+  ) {
+    return null;
+  }
+  return Object.freeze({ packageId, reference, artifactDigest, provenanceDigest });
 }
 
 export function parseResourceLimitOverrides(

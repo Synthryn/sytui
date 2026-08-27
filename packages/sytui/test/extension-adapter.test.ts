@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { createComponentRunnerHandle } from "@sytui/extension-host";
+import { SYTUI_CORE_REVISION } from "@sytui/spec";
 
 import {
   createSytuiExtensionAdapter,
@@ -26,14 +29,17 @@ const RESOURCE_PROFILE = Object.freeze({
   restartsPerMinute: 2,
 });
 
+const TRUSTED_ARTIFACT_BYTES = Buffer.from("trusted extension fixture");
+const TRUSTED_ARTIFACT_DIGEST = createHash("sha256").update(TRUSTED_ARTIFACT_BYTES).digest("hex");
+
 function manifest(overrides: Readonly<Record<string, unknown>> = {}): unknown {
   return {
     manifestRevision: "0.1",
     packageId: "sytui.extension-test",
     artifactVersion: "1.0.0",
-    artifactDigest: "a".repeat(64),
+    artifactDigest: TRUSTED_ARTIFACT_DIGEST,
     contractId: "sytui.core",
-    contractRevision: "0.8",
+    contractRevision: SYTUI_CORE_REVISION,
     semanticHash: "b".repeat(64),
     extensionApi: ">=0.4 <0.5",
     contributionId: "sytui.extension-test.surface",
@@ -48,7 +54,7 @@ function manifest(overrides: Readonly<Record<string, unknown>> = {}): unknown {
     platforms: ["universal"],
     licenseExpression: "MIT",
     publisher: { name: "SyTUI test", source: "https://example.test/sytui" },
-    provenanceDigest: null,
+    provenanceDigest: "c".repeat(64),
     ...overrides,
   };
 }
@@ -61,6 +67,17 @@ function policy(overrides: Readonly<Record<string, unknown>> = {}): unknown {
     userCapabilities: [],
     resourceLimits: RESOURCE_PROFILE,
     extensionApiVersion: "0.4",
+    trustedArtifact: {
+      artifactBytes: TRUSTED_ARTIFACT_BYTES.toString("base64"),
+      artifactDigest: TRUSTED_ARTIFACT_DIGEST,
+      semanticHash: "b".repeat(64),
+      contractId: "sytui.core",
+      contractRevision: SYTUI_CORE_REVISION,
+      platform: "darwin",
+      provenanceDigest: "c".repeat(64),
+      publisher: { name: "SyTUI test", source: "https://example.test/sytui" },
+      imports: [],
+    },
     ...overrides,
   };
 }
@@ -69,19 +86,20 @@ function runtime(): Pick<SytuiExtensionAdapterOptions, "runner" | "executionGate
   readonly starts: number;
 } {
   let starts = 0;
+  const runner = {
+    start: async () => {
+      starts += 1;
+      return Promise.resolve({ kind: "ready", memoryBytes: 1, imports: [] });
+    },
+    turn: () => Promise.resolve({ kind: "trap", trapCode: "unused" }),
+    stop: () => Promise.resolve(undefined),
+    forceDispose: () => undefined,
+  };
   return {
     get starts(): number {
       return starts;
     },
-    runner: {
-      start: async () => {
-        starts += 1;
-        return Promise.resolve({ kind: "ready", memoryBytes: 1, imports: [] });
-      },
-      turn: () => Promise.resolve({ kind: "trap", trapCode: "unused" }),
-      stop: () => Promise.resolve(undefined),
-      forceDispose: () => undefined,
-    },
+    runner: createComponentRunnerHandle(() => runner),
     executionGate: {
       run: async (_limitMicros, operation) => ({
         kind: "completed" as const,
@@ -134,6 +152,30 @@ describe("public extension takeover adapter", () => {
       ok: false,
       error: { code: "SYTUI_COMPONENT_CAPABILITY_DENIED", redacted: true },
     });
+  });
+
+  it("refuses a raw runner object before any extension callback can run", () => {
+    const host = runtime();
+    const rawRunner = {
+      start: async () => {
+        throw new Error("must not start");
+      },
+      turn: () => Promise.resolve({ kind: "trap", trapCode: "unused" }),
+      stop: () => Promise.resolve(undefined),
+      forceDispose: () => undefined,
+    };
+    const result = createSytuiExtensionAdapter({
+      manifest: manifest(),
+      policy: policy(),
+      runner: rawRunner as unknown as SytuiExtensionAdapterOptions["runner"],
+      executionGate: host.executionGate,
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_COMPONENT_IMPORT_DENIED", redacted: true },
+    });
+    expect(host.starts).toBe(0);
   });
 
   it("serializes lifecycle ownership and refuses calls after close", async () => {

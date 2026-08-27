@@ -8,6 +8,7 @@ import {
   type ComponentManifest,
   type ComponentRestartReceipt,
   type ComponentRunner,
+  type ComponentRunnerHandle,
   type ComponentStartReceipt,
   type ComponentSupervisor,
   type ComponentSupervisorSnapshot,
@@ -24,8 +25,8 @@ export interface SytuiExtensionAdapterOptions {
   /** Closed manifest and host policy values are validated before startup. */
   readonly manifest: unknown;
   readonly policy: unknown;
-  /** The isolated runner and execution budget gate remain application-owned. */
-  readonly runner: ComponentRunner;
+  /** A trusted loader's opaque handle; raw runner objects are not admitted. */
+  readonly runner: ComponentRunnerHandle;
   readonly executionGate: ComponentExecutionGate;
   /** Optional compatibility witness for staged host migrations. */
   readonly admission?: ComponentHostAdmissionOptions;
@@ -54,9 +55,9 @@ export interface SytuiExtensionAdapter {
  * Admit one isolated extension through the supervised host boundary.
  *
  * This adapter does not import, execute, or grant authority to extension code
- * itself. The caller supplies the isolated runner and bounded execution gate;
- * the host validates the manifest, compatibility range, capabilities, and
- * lifecycle protocol before invoking either one.
+ * itself. The caller supplies an opaque handle from a trusted loader and a
+ * bounded execution gate; the host validates the manifest, compatibility
+ * range, capabilities, and lifecycle protocol before invoking either one.
  */
 export function createSytuiExtensionAdapter(
   options: SytuiExtensionAdapterOptions,
@@ -66,7 +67,7 @@ export function createSytuiExtensionAdapter(
       return adapterFailure(
         "SYTUI_EXTENSION_ADAPTER_INPUT_INVALID",
         "sytui extension adapter options are malformed",
-        "provide a closed manifest, policy, isolated runner, and execution gate",
+        "provide a closed manifest, policy, trusted runner handle, and execution gate",
       );
     }
     const supervisor = createComponentSupervisor(
@@ -82,7 +83,7 @@ export function createSytuiExtensionAdapter(
     return adapterFailure(
       "SYTUI_EXTENSION_ADAPTER_INPUT_INVALID",
       "sytui extension adapter options are malformed",
-      "provide a closed manifest, policy, isolated runner, and execution gate",
+      "provide a closed manifest, policy, trusted runner handle, and execution gate",
       cause,
     );
   }
@@ -216,6 +217,7 @@ export type {
   ComponentManifest,
   ComponentRestartReceipt,
   ComponentRunner,
+  ComponentRunnerHandle,
   ComponentStartReceipt,
   ComponentSupervisorSnapshot,
   ComponentTaskReceipt,
@@ -224,3 +226,5 @@ export type {
 };
 
 export type SytuiExtensionError = SytuiError;
+
+export { createComponentRunnerHandle } from "@sytui/extension-host";

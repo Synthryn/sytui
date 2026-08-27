@@ -86,6 +86,7 @@ export class SupervisedComponentBase {
       restartAttempts: this.restartAttempts,
       cleanupFailed: this.cleanupFailed,
       grantedCapabilities: this.admission.grant.capabilities,
+      grantedCapabilityScopes: this.admission.grant.capabilityScopes,
       presentation: this.presentation,
     });
   }

@@ -438,6 +438,7 @@ export class SupervisedComponent extends SupervisedComponentBase {
       Object.freeze({
         generation: this.generation.toString(),
         grantedCapabilities: this.admission.grant.capabilities,
+        grantedCapabilityScopes: this.admission.grant.capabilityScopes,
         imports: this.admission.grant.imports,
       }),
     );

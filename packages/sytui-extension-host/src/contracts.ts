@@ -129,11 +129,14 @@ export interface ComponentHostClock {
 
 export interface ComponentGrant {
   readonly capabilities: readonly string[];
-  readonly capabilityScopes: readonly Readonly<{
-    readonly capability: string;
-    readonly scope: string;
-  }>[];
+  readonly capabilityScopes: readonly ComponentCapabilityGrant[];
   readonly imports: readonly string[];
+}
+
+/** One host-admitted capability together with its exact scope. */
+export interface ComponentCapabilityGrant {
+  readonly capability: string;
+  readonly scope: string;
 }
 
 export interface ComponentRunnerBudget {
@@ -157,6 +160,7 @@ export interface ComponentRunnerStartRequest {
   readonly generation: string;
   readonly imports: readonly string[];
   readonly capabilities: readonly string[];
+  readonly capabilityScopes: readonly ComponentCapabilityGrant[];
   readonly budget: ComponentRunnerBudget;
 }
 
@@ -179,6 +183,26 @@ export interface ComponentRunner {
   turn(request: ComponentRunnerTurnRequest): Promise<unknown>;
   stop(request: ComponentRunnerStopRequest): Promise<void>;
   forceDispose(request: ComponentRunnerStopRequest): void;
+}
+
+/** Loader invoked only after trusted artifact admission. */
+export type ComponentRunnerLoader = () => ComponentRunner;
+
+/**
+ * Opaque hand-off from a trusted extension loader to the supervised host.
+ *
+ * The host only accepts handles created by `createComponentRunnerHandle`; raw
+ * runner objects never form a public admission path. The handle's loader is
+ * called only after the host has verified its artifact record against the
+ * manifest and current platform.
+ */
+export class ComponentRunnerHandle {
+  readonly #brand = true;
+
+  constructor() {
+    void this.#brand;
+    Object.freeze(this);
+  }
 }
 
 export type ComponentExecutionGateResult =
@@ -248,12 +272,14 @@ export interface ComponentSupervisorSnapshot {
   readonly restartAttempts: number;
   readonly cleanupFailed: boolean;
   readonly grantedCapabilities: readonly string[];
+  readonly grantedCapabilityScopes: readonly ComponentCapabilityGrant[];
   readonly presentation: ComponentPresentation;
 }
 
 export interface ComponentStartReceipt {
   readonly generation: string;
   readonly grantedCapabilities: readonly string[];
+  readonly grantedCapabilityScopes: readonly ComponentCapabilityGrant[];
   readonly imports: readonly string[];
 }
 

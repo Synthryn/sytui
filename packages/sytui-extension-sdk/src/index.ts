@@ -44,6 +44,7 @@ export type {
   DeclarativePackageSource,
   DeclarativeRecipe,
   DeclarativeRecipeVariant,
+  DeclarativeProvenanceRecord,
   DeclarativeSceneNode,
   DeclarativeSceneNodeKind,
   DeclarativeSceneTemplate,

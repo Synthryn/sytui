@@ -16,6 +16,8 @@ import {
   type ComponentHostClock,
   type ComponentHostResult,
   type ComponentRunner,
+  ComponentRunnerHandle,
+  type ComponentRunnerLoader,
   type ComponentStartReceipt,
   type ComponentCloseReceipt,
   type ComponentRestartReceipt,
@@ -38,25 +40,26 @@ export interface ComponentSupervisor {
   close(): Promise<ComponentHostResult<ComponentCloseReceipt>>;
 }
 
+const RUNNER_LOADERS = new WeakMap<object, ComponentRunnerLoader>();
+
 /**
- * A factory is the production-safe hand-off: admission completes before the
- * isolated runner is instantiated. The object form remains solely for the
- * package's private deterministic test host.
+ * Create the opaque hand-off used by production extension loaders.
+ *
+ * Creating a handle only records the loader. The loader is not called here or
+ * while admission is still being checked; `createComponentSupervisor` invokes
+ * it only after the host-owned trusted artifact record passes verification.
  */
-type ComponentRunnerFactory = () => ComponentRunner;
+export function createComponentRunnerHandle(loader: ComponentRunnerLoader): ComponentRunnerHandle {
+  if (typeof loader !== "function") {
+    throw new TypeError("a Component runner loader must be a function");
+  }
+  const handle = new ComponentRunnerHandle();
+  RUNNER_LOADERS.set(handle, loader);
+  return handle;
+}
 
 const TRUSTED_ARTIFACT_KEYS = Object.freeze([
   "artifactBytes",
-  "artifactDigest",
-  "semanticHash",
-  "contractId",
-  "contractRevision",
-  "platform",
-  "provenanceDigest",
-  "publisher",
-  "imports",
-]);
-const RUNNER_IDENTITY_KEYS = Object.freeze([
   "artifactDigest",
   "semanticHash",
   "contractId",
@@ -84,12 +87,56 @@ interface TrustedArtifact {
 export function createComponentSupervisor(
   manifest: unknown,
   policy: unknown,
-  runner: ComponentRunner | ComponentRunnerFactory,
+  runner: ComponentRunnerHandle,
   executionGate: ComponentExecutionGate,
   options: ComponentHostAdmissionOptions = {},
 ): ComponentHostResult<ComponentSupervisor> {
+  return createSupervisor(
+    manifest,
+    policy,
+    resolveRunnerLoader(runner),
+    executionGate,
+    options,
+    true,
+  );
+}
+
+/**
+ * Private deterministic fixture entrypoint. It is intentionally not exported
+ * from the package index, so object runners cannot be used by public callers.
+ */
+export function createComponentSupervisorForTest(
+  manifest: unknown,
+  policy: unknown,
+  runner: ComponentRunner,
+  executionGate: ComponentExecutionGate,
+  options: ComponentHostAdmissionOptions = {},
+): ComponentHostResult<ComponentSupervisor> {
+  return createSupervisor(manifest, policy, () => runner, executionGate, options, false);
+}
+
+function createSupervisor(
+  manifest: unknown,
+  policy: unknown,
+  runnerLoader: ComponentRunnerLoader | null,
+  executionGate: ComponentExecutionGate,
+  options: ComponentHostAdmissionOptions,
+  requireTrustedArtifact: boolean,
+): ComponentHostResult<ComponentSupervisor> {
   const admission = admitComponentHost(manifest, policy, options);
   if (!admission.ok) return admission;
+  if (runnerLoader === null) {
+    return componentFailure(
+      "SYTUI_COMPONENT_IMPORT_DENIED",
+      "security-refusal",
+      "component.admit",
+      ["an opaque Component runner handle from a trusted loader"],
+      ["raw runner object or factory"],
+      "load the Component through a trusted artifact loader before startup",
+      { instanceId: admission.value.manifest.instanceId },
+      "never",
+    );
+  }
   const currentPlatform = currentPlatformIdentifier();
   if (
     !admission.value.manifest.platforms.includes("universal") &&
@@ -121,7 +168,7 @@ export function createComponentSupervisor(
   const clock = options.clock ?? {
     now: (): number => options.nowEpochMs ?? SYSTEM_CLOCK.now(),
   };
-  if (typeof runner === "function" && trustedArtifact === undefined) {
+  if (requireTrustedArtifact && trustedArtifact === undefined) {
     return componentFailure(
       "SYTUI_COMPONENT_IMPORT_DENIED",
       "security-refusal",
@@ -135,7 +182,7 @@ export function createComponentSupervisor(
   }
   let isolatedRunner: ComponentRunner;
   try {
-    isolatedRunner = typeof runner === "function" ? runner() : runner;
+    isolatedRunner = runnerLoader();
   } catch {
     return componentFailure(
       "SYTUI_COMPONENT_RUNNER_DIED",
@@ -148,17 +195,14 @@ export function createComponentSupervisor(
       "never",
     );
   }
-  if (trustedArtifact !== undefined) {
-    const identity = verifyComponentRunnerIdentity(
-      admission.value.manifest,
-      trustedArtifact,
-      isolatedRunner,
-    );
-    if (!identity.ok) return identity;
-  }
   return componentSuccess(
     new SupervisedComponent(admission.value, isolatedRunner, executionGate, clock),
   );
+}
+
+function resolveRunnerLoader(runner: ComponentRunnerHandle): ComponentRunnerLoader | null {
+  if (!isObject(runner)) return null;
+  return RUNNER_LOADERS.get(runner) ?? null;
 }
 
 function parseTrustedArtifact(value: JsonValue | undefined): TrustedArtifact | null | undefined {
@@ -267,125 +311,6 @@ function trustFailure(
     { instanceId: manifest.instanceId },
     "never",
   );
-}
-
-function verifyComponentRunnerIdentity(
-  manifest: ComponentHostAdmission["manifest"],
-  artifact: TrustedArtifact | undefined,
-  runner: unknown,
-): ComponentHostResult<null> {
-  if (artifact === undefined) {
-    return componentFailure(
-      "SYTUI_COMPONENT_IMPORT_DENIED",
-      "security-refusal",
-      "component.admit",
-      ["a trusted artifact record before production runner instantiation"],
-      ["missing trusted artifact record"],
-      "load the Component through a trusted artifact loader before startup",
-      { instanceId: manifest.instanceId },
-      "never",
-    );
-  }
-  const object = asObject(runner);
-  let imports: readonly string[] | null = null;
-  let identity: RunnerIdentity | null = null;
-  try {
-    imports = object === null ? null : parseImports(object["imports"]);
-    identity = object === null ? null : parseRunnerIdentity(object["identity"]);
-  } catch {
-    imports = null;
-    identity = null;
-  }
-  if (imports === null || identity === null || !sameStringSet(imports, artifact.imports)) {
-    return componentFailure(
-      "SYTUI_COMPONENT_IMPORT_DENIED",
-      "security-refusal",
-      "component.start",
-      ["runner identity and imports matching the trusted artifact"],
-      ["runner identity or imports mismatch"],
-      "discard the runner and load a verified Component artifact",
-      { instanceId: manifest.instanceId },
-      "never",
-      "failed",
-    );
-  }
-  if (
-    identity.artifactDigest !== artifact.artifactDigest ||
-    identity.semanticHash !== artifact.semanticHash ||
-    identity.contractId !== artifact.contractId ||
-    identity.contractRevision !== artifact.contractRevision ||
-    identity.platform !== artifact.platform ||
-    identity.provenanceDigest !== artifact.provenanceDigest ||
-    identity.publisher.name !== artifact.publisher.name ||
-    identity.publisher.source !== artifact.publisher.source ||
-    !sameStringSet(identity.imports, artifact.imports)
-  ) {
-    return componentFailure(
-      "SYTUI_COMPONENT_IMPORT_DENIED",
-      "security-refusal",
-      "component.start",
-      [
-        "runner identity, provenance, publisher, platform, and imports matching the trusted artifact",
-      ],
-      ["runner identity mismatch"],
-      "discard the runner and load a verified Component artifact",
-      { instanceId: manifest.instanceId },
-      "never",
-      "failed",
-    );
-  }
-  return componentSuccess(null);
-}
-
-interface RunnerIdentity {
-  readonly artifactDigest: string;
-  readonly semanticHash: string;
-  readonly contractId: string;
-  readonly contractRevision: string;
-  readonly platform: string;
-  readonly provenanceDigest: string;
-  readonly publisher: Readonly<{ readonly name: string; readonly source: string }>;
-  readonly imports: readonly string[];
-}
-
-function parseRunnerIdentity(value: unknown): RunnerIdentity | null {
-  const object = asObject(value);
-  if (object === null || !hasExactKeys(object, RUNNER_IDENTITY_KEYS)) return null;
-  const artifactDigest = readString(object, "artifactDigest");
-  const semanticHash = readString(object, "semanticHash");
-  const contractId = readString(object, "contractId");
-  const contractRevision = readString(object, "contractRevision");
-  const platform = readString(object, "platform");
-  const provenanceDigest = readString(object, "provenanceDigest");
-  const publisher = parsePublisher(object["publisher"]);
-  const imports = parseImports(object["imports"]);
-  if (
-    artifactDigest === null ||
-    !isSha256Digest(artifactDigest) ||
-    semanticHash === null ||
-    !isSha256Digest(semanticHash) ||
-    contractId !== "sytui.core" ||
-    contractRevision === null ||
-    contractRevision !== SYTUI_CORE_REVISION ||
-    platform === null ||
-    !isContractIdentifier(platform) ||
-    provenanceDigest === null ||
-    !isSha256Digest(provenanceDigest) ||
-    publisher === null ||
-    imports === null
-  ) {
-    return null;
-  }
-  return Object.freeze({
-    artifactDigest,
-    semanticHash,
-    contractId,
-    contractRevision,
-    platform,
-    provenanceDigest,
-    publisher,
-    imports,
-  });
 }
 
 function parseImports(value: unknown): readonly string[] | null {

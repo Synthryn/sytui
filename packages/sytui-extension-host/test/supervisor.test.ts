@@ -5,13 +5,16 @@ import { describe, expect, it } from "vitest";
 
 import {
   componentFailure,
+  createComponentRunnerHandle,
   createComponentSupervisor,
+  ComponentRunnerHandle,
   type ComponentExecutionGate,
   type ComponentHostError,
   type ComponentHostResult,
   type ComponentSupervisor,
   type ComponentTaskRequest,
 } from "../src/index.ts";
+import { createComponentSupervisorForTest } from "../src/supervisor.ts";
 import {
   DeterministicExecutionGate,
   DeferredComponentRunner,
@@ -130,7 +133,7 @@ function createHost(
   manifestValue: unknown = manifest(),
   policyValue: unknown = policy(),
 ): ComponentSupervisor {
-  return requireSuccess(createComponentSupervisor(manifestValue, policyValue, runner, gate));
+  return requireSuccess(createComponentSupervisorForTest(manifestValue, policyValue, runner, gate));
 }
 
 function requireSuccess<Value>(result: ComponentHostResult<Value>): Value {
@@ -422,6 +425,10 @@ describe("SyTUI supervised Component test host", () => {
     expect(receipt).toEqual({
       generation: "1",
       grantedCapabilities: ["diagnostics.structured", "task.timer"],
+      grantedCapabilityScopes: [
+        { capability: "diagnostics.structured", scope: "instance" },
+        { capability: "task.timer", scope: "instance" },
+      ],
       imports: ["sytui:diagnostics/write", "sytui:task/timer"],
     });
     expect(runner.starts[0]).toMatchObject({
@@ -435,12 +442,16 @@ describe("SyTUI supervised Component test host", () => {
       budget: { memoryBytes: 4096 },
     });
     expect(runner.starts[0]?.budget).not.toHaveProperty("terminalOperations");
+    expect(host.snapshot.grantedCapabilityScopes).toEqual([
+      { capability: "diagnostics.structured", scope: "instance" },
+      { capability: "task.timer", scope: "instance" },
+    ]);
     expect(gate.limits).toEqual([500]);
   });
 
   it("denies broad WASI imports before runner startup", () => {
     const runner = new HostileComponentRunner();
-    const result = createComponentSupervisor(
+    const result = createComponentSupervisorForTest(
       manifest({ imports: ["wasi:filesystem/read"] }),
       policy(),
       runner,
@@ -457,7 +468,7 @@ describe("SyTUI supervised Component test host", () => {
 
   it("denies a required capability missing from any policy layer", () => {
     const runner = new HostileComponentRunner();
-    const result = createComponentSupervisor(
+    const result = createComponentSupervisorForTest(
       manifest(),
       policy({ userCapabilities: ["diagnostics.structured"] }),
       runner,
@@ -473,7 +484,7 @@ describe("SyTUI supervised Component test host", () => {
 
   it("denies unknown manifest capabilities before runner startup", () => {
     const unknown = "unknown.power";
-    const result = createComponentSupervisor(
+    const result = createComponentSupervisorForTest(
       manifest({
         imports: [],
         capabilityRequests: [{ capability: unknown, required: true, scope: "instance" }],
@@ -490,7 +501,7 @@ describe("SyTUI supervised Component test host", () => {
   });
 
   it("refuses missing, malformed, and incompatible extension API declarations", () => {
-    const missing = createComponentSupervisor(
+    const missing = createComponentSupervisorForTest(
       manifestWithoutExtensionApi(),
       policy({ requireExtensionApi: false }),
       new HostileComponentRunner(),
@@ -502,7 +513,7 @@ describe("SyTUI supervised Component test host", () => {
       remedy: "publish the Component with an extensionApi range before loading it",
     });
 
-    const malformed = createComponentSupervisor(
+    const malformed = createComponentSupervisorForTest(
       manifest({ extensionApi: "~0.4" }),
       policy(),
       new HostileComponentRunner(),
@@ -513,7 +524,7 @@ describe("SyTUI supervised Component test host", () => {
       class: "invalid-input",
     });
 
-    const malformedType = createComponentSupervisor(
+    const malformedType = createComponentSupervisorForTest(
       manifest({ extensionApi: null }),
       policy(),
       new HostileComponentRunner(),
@@ -524,7 +535,7 @@ describe("SyTUI supervised Component test host", () => {
       operation: "component.compatibility",
     });
 
-    const incompatible = createComponentSupervisor(
+    const incompatible = createComponentSupervisorForTest(
       manifest({ extensionApi: ">=0.5 <0.6" }),
       policy(),
       new HostileComponentRunner(),
@@ -539,7 +550,7 @@ describe("SyTUI supervised Component test host", () => {
   });
 
   it("allows a missing range only inside an explicit legacy compatibility window", () => {
-    const host = createComponentSupervisor(
+    const host = createComponentSupervisorForTest(
       manifestWithoutExtensionApi(),
       policy({
         legacyExtensionApiCompatibility: { expiresAt: "2099-01-01T00:00:00.000Z" },
@@ -553,7 +564,7 @@ describe("SyTUI supervised Component test host", () => {
   });
 
   it("rejects a legacy compatibility window after its explicit expiry", () => {
-    const result = createComponentSupervisor(
+    const result = createComponentSupervisorForTest(
       manifestWithoutExtensionApi(),
       policy({
         legacyExtensionApiCompatibility: { expiresAt: "2025-01-01T00:00:00.000Z" },
@@ -571,7 +582,7 @@ describe("SyTUI supervised Component test host", () => {
   });
 
   it("rejects malformed legacy compatibility policy values", () => {
-    const result = createComponentSupervisor(
+    const result = createComponentSupervisorForTest(
       manifestWithoutExtensionApi(),
       policy({ legacyExtensionApiCompatibility: { expiresAt: "tomorrow" } }),
       new HostileComponentRunner(),
@@ -597,7 +608,7 @@ describe("SyTUI supervised Component test host", () => {
   });
 
   it("does not let a valid scope satisfy a required capability at another scope", () => {
-    const result = createComponentSupervisor(
+    const result = createComponentSupervisorForTest(
       manifest({
         imports: [],
         capabilityRequests: [
@@ -619,7 +630,7 @@ describe("SyTUI supervised Component test host", () => {
 
   it("refuses built-in imports requested outside their instance scope", () => {
     const runner = new HostileComponentRunner();
-    const result = createComponentSupervisor(
+    const result = createComponentSupervisorForTest(
       manifest({
         capabilityRequests: [{ capability: "task.timer", required: true, scope: "global" }],
         imports: ["sytui:task/timer"],
@@ -638,7 +649,7 @@ describe("SyTUI supervised Component test host", () => {
 
   it("rejects application capability scope escalation before runner startup", () => {
     const runner = new HostileComponentRunner();
-    const result = createComponentSupervisor(
+    const result = createComponentSupervisorForTest(
       manifest({
         imports: [],
         capabilityRequests: [
@@ -664,7 +675,7 @@ describe("SyTUI supervised Component test host", () => {
 
   it("rejects a package that is not published for the current platform", () => {
     const runner = new HostileComponentRunner();
-    const result = createComponentSupervisor(
+    const result = createComponentSupervisorForTest(
       manifest({ platforms: ["platform.never-current"] }),
       policy(),
       runner,
@@ -684,10 +695,10 @@ describe("SyTUI supervised Component test host", () => {
     const result = createComponentSupervisor(
       manifest({ artifactDigest: "d".repeat(64), provenanceDigest: "c".repeat(64) }),
       policy({ trustedArtifact: trustedArtifact() }),
-      () => {
+      createComponentRunnerHandle(() => {
         factoryCalls += 1;
         return new HostileComponentRunner();
-      },
+      }),
       new DeterministicExecutionGate(),
     );
 
@@ -699,7 +710,43 @@ describe("SyTUI supervised Component test host", () => {
     expect(factoryCalls).toBe(0);
   });
 
-  it("checks production runner identity and imports before its first start", () => {
+  it("refuses a raw runner object on the public supervisor boundary", () => {
+    const runner = new ComponentRunnerHandle();
+    const result = createComponentSupervisor(
+      manifest(),
+      policy(),
+      runner,
+      new DeterministicExecutionGate(),
+    );
+
+    expect(requireFailure(result)).toMatchObject({
+      code: "SYTUI_COMPONENT_IMPORT_DENIED",
+      class: "security-refusal",
+      operation: "component.admit",
+    });
+  });
+
+  it("refuses an admitted handle without a host trusted artifact before loading", () => {
+    let loaderCalls = 0;
+    const result = createComponentSupervisor(
+      manifest(),
+      policy(),
+      createComponentRunnerHandle(() => {
+        loaderCalls += 1;
+        return new HostileComponentRunner();
+      }),
+      new DeterministicExecutionGate(),
+    );
+
+    expect(requireFailure(result)).toMatchObject({
+      code: "SYTUI_COMPONENT_IMPORT_DENIED",
+      class: "security-refusal",
+      operation: "component.admit",
+    });
+    expect(loaderCalls).toBe(0);
+  });
+
+  it("does not use self-reported runner identity as an admission proof", async () => {
     const artifact = trustedArtifact();
     const runner = Object.assign(new HostileComponentRunner(), {
       imports: ["sytui:diagnostics/write", "sytui:task/timer"],
@@ -720,16 +767,13 @@ describe("SyTUI supervised Component test host", () => {
         provenanceDigest: "c".repeat(64),
       }),
       policy({ trustedArtifact: artifact }),
-      () => runner,
+      createComponentRunnerHandle(() => runner),
       new DeterministicExecutionGate(),
     );
 
-    expect(requireFailure(result)).toMatchObject({
-      code: "SYTUI_COMPONENT_IMPORT_DENIED",
-      class: "security-refusal",
-      operation: "component.start",
-    });
-    expect(runner.starts).toHaveLength(0);
+    const host = requireSuccess(result);
+    expect(requireSuccess(await host.start())).toMatchObject({ generation: "1" });
+    expect(runner.starts).toHaveLength(1);
   });
 
   it("rechecks actual runner imports against the admitted manifest", async () => {
@@ -754,13 +798,13 @@ describe("SyTUI supervised Component test host", () => {
   });
 
   it("rejects profiles that request persistence, terminal authority, or excessive resources", () => {
-    const terminalResult = createComponentSupervisor(
+    const terminalResult = createComponentSupervisorForTest(
       manifest({ resourceProfile: resourceProfile({ terminalOperations: 1 }) }),
       policy(),
       new HostileComponentRunner(),
       new DeterministicExecutionGate(),
     );
-    const memoryResult = createComponentSupervisor(
+    const memoryResult = createComponentSupervisorForTest(
       manifest({ resourceProfile: resourceProfile({ memoryBytes: 16_384 }) }),
       policy(),
       new HostileComponentRunner(),
@@ -1140,7 +1184,7 @@ describe("SyTUI supervised Component test host", () => {
   it("enforces the event budget across a rolling second and expires old usage", async () => {
     const clock = new FakeComponentClock();
     const runner = new HostileComponentRunner();
-    const admission = createComponentSupervisor(
+    const admission = createComponentSupervisorForTest(
       manifest({ resourceProfile: resourceProfile({ eventsPerSecond: 2 }) }),
       policy(),
       runner,
@@ -1178,7 +1222,7 @@ describe("SyTUI supervised Component test host", () => {
   it("allows restart after the restart window expires", async () => {
     const clock = new FakeComponentClock();
     const runner = new HostileComponentRunner();
-    const withClock = createComponentSupervisor(
+    const withClock = createComponentSupervisorForTest(
       manifest({ resourceProfile: resourceProfile({ restartsPerMinute: 1 }) }),
       policy(),
       runner,
