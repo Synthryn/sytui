@@ -15,10 +15,7 @@ import {
   type ComponentSupervisor,
   type ComponentTaskRequest,
 } from "../src/index.ts";
-import {
-  createComponentRunnerHandleForTest,
-  createComponentSupervisorForTest,
-} from "../src/supervisor.ts";
+import { createComponentSupervisorForTest } from "./fixtures/supervisor.ts";
 import {
   DeterministicExecutionGate,
   DeferredComponentRunner,
@@ -160,12 +157,14 @@ const COMPONENT_MODULE_DIGEST = createHash("sha256").update(COMPONENT_MODULE_BYT
 function componentModuleArtifact(
   source = COMPONENT_MODULE_SOURCE,
   imports: readonly string[] = [],
+  overrides: Readonly<Record<string, unknown>> = {},
 ): unknown {
   const bytes = Buffer.from(source);
   return trustedArtifact({
     artifactBytes: bytes.toString("base64"),
     artifactDigest: createHash("sha256").update(bytes).digest("hex"),
     imports,
+    ...overrides,
   });
 }
 
@@ -1017,14 +1016,11 @@ describe("SyTUI supervised Component test host", () => {
   });
 
   it("verifies trusted artifact bytes before constructing a production runner", () => {
-    let factoryCalls = 0;
+    const artifact = trustedArtifact();
     const result = createComponentSupervisor(
       manifest({ artifactDigest: "d".repeat(64), provenanceDigest: "c".repeat(64) }),
-      policy({ trustedArtifact: trustedArtifact() }),
-      createComponentRunnerHandleForTest(trustedArtifact(), () => {
-        factoryCalls += 1;
-        return new HostileComponentRunner();
-      }),
+      policy({ trustedArtifact: artifact }),
+      loadComponentRunnerHandle(artifact),
       new DeterministicExecutionGate(),
     );
 
@@ -1033,11 +1029,9 @@ describe("SyTUI supervised Component test host", () => {
       class: "security-refusal",
       operation: "component.admit",
     });
-    expect(factoryCalls).toBe(0);
   });
 
   it("refuses a runner handle bound to a different artifact before loading", () => {
-    let loaderCalls = 0;
     const admittedArtifact = trustedArtifact();
     const result = createComponentSupervisor(
       manifest({
@@ -1045,10 +1039,7 @@ describe("SyTUI supervised Component test host", () => {
         provenanceDigest: "c".repeat(64),
       }),
       policy({ trustedArtifact: admittedArtifact }),
-      createComponentRunnerHandleForTest(artifactFor("substituted component"), () => {
-        loaderCalls += 1;
-        return new HostileComponentRunner();
-      }),
+      loadComponentRunnerHandle(artifactFor("substituted component")),
       new DeterministicExecutionGate(),
     );
 
@@ -1057,54 +1048,43 @@ describe("SyTUI supervised Component test host", () => {
       class: "security-refusal",
       operation: "component.admit",
     });
-    expect(loaderCalls).toBe(0);
   });
 
-  it("passes the exact admitted artifact record to a bound loader", () => {
-    const artifact = trustedArtifact();
-    const received: unknown[] = [];
+  it("loads the exact admitted artifact bytes in the production worker", async () => {
+    const artifact = componentModuleArtifact();
     const result = createComponentSupervisor(
       manifest({
-        artifactDigest: createHash("sha256").update(Buffer.from("trusted component")).digest("hex"),
+        artifactDigest: COMPONENT_MODULE_DIGEST,
+        imports: [],
+        capabilityRequests: [],
         provenanceDigest: "c".repeat(64),
       }),
       policy({ trustedArtifact: artifact }),
-      createComponentRunnerHandleForTest(artifact, (loadedArtifact) => {
-        received.push(loadedArtifact);
-        return new HostileComponentRunner();
-      }),
+      loadComponentRunnerHandle(artifact),
       new DeterministicExecutionGate(),
     );
 
-    expect(result.ok).toBe(true);
-    expect(received).toEqual([
-      expect.objectContaining({
-        artifactBytes: Buffer.from("trusted component").toString("base64"),
-        artifactDigest: createHash("sha256").update(Buffer.from("trusted component")).digest("hex"),
-        semanticHash: "b".repeat(64),
-        contractId: "sytui.core",
-        contractRevision: SYTUI_CORE_REVISION,
-        platform: CURRENT_PLATFORM,
-        provenanceDigest: "c".repeat(64),
-        publisher: { name: "Example", source: "https://example.test/sytui" },
-        imports: ["sytui:diagnostics/write", "sytui:task/timer"],
-      }),
-    ]);
+    const host = requireSuccess(result);
+    expect(requireSuccess(await host.start())).toMatchObject({ generation: "1", imports: [] });
+    expect(requireSuccess(await host.close())).toEqual({
+      alreadyClosed: false,
+      cleanupFailed: false,
+    });
   });
 
-  it("refuses a forged handle identity before invoking its loader", () => {
-    let loaderCalls = 0;
-    const admittedArtifact = trustedArtifact();
+  it("refuses a forged handle identity before constructing a runner", () => {
+    const admittedArtifact = componentModuleArtifact();
     const result = createComponentSupervisor(
       manifest({
-        artifactDigest: createHash("sha256").update(Buffer.from("trusted component")).digest("hex"),
+        artifactDigest: COMPONENT_MODULE_DIGEST,
+        imports: [],
+        capabilityRequests: [],
         provenanceDigest: "c".repeat(64),
       }),
       policy({ trustedArtifact: admittedArtifact }),
-      createComponentRunnerHandleForTest(trustedArtifact({ semanticHash: "e".repeat(64) }), () => {
-        loaderCalls += 1;
-        return new HostileComponentRunner();
-      }),
+      loadComponentRunnerHandle(
+        componentModuleArtifact(COMPONENT_MODULE_SOURCE, [], { semanticHash: "e".repeat(64) }),
+      ),
       new DeterministicExecutionGate(),
     );
 
@@ -1113,11 +1093,9 @@ describe("SyTUI supervised Component test host", () => {
       class: "security-refusal",
       operation: "component.admit",
     });
-    expect(loaderCalls).toBe(0);
   });
 
-  it("bounds malformed and oversized artifact decoding before any loader callback", () => {
-    let oversizedCalls = 0;
+  it("bounds malformed and oversized artifact decoding before constructing a runner", () => {
     const oversizedBytes = Buffer.alloc(MAX_COMPONENT_ARTIFACT_BYTES + 1, 0x41).toString("base64");
     const oversized = trustedArtifact({
       artifactBytes: oversizedBytes,
@@ -1126,10 +1104,7 @@ describe("SyTUI supervised Component test host", () => {
     const oversizedResult = createComponentSupervisor(
       manifest(),
       policy({ trustedArtifact: oversized }),
-      createComponentRunnerHandleForTest(oversized, () => {
-        oversizedCalls += 1;
-        return new HostileComponentRunner();
-      }),
+      loadComponentRunnerHandle(componentModuleArtifact()),
       new DeterministicExecutionGate(),
     );
 
@@ -1138,17 +1113,12 @@ describe("SyTUI supervised Component test host", () => {
       class: "security-refusal",
       operation: "component.admit",
     });
-    expect(oversizedCalls).toBe(0);
 
-    let malformedCalls = 0;
     const malformed = trustedArtifact({ artifactBytes: "not-base64" });
     const malformedResult = createComponentSupervisor(
       manifest(),
       policy({ trustedArtifact: malformed }),
-      createComponentRunnerHandleForTest(malformed, () => {
-        malformedCalls += 1;
-        return new HostileComponentRunner();
-      }),
+      loadComponentRunnerHandle(componentModuleArtifact()),
       new DeterministicExecutionGate(),
     );
 
@@ -1157,7 +1127,6 @@ describe("SyTUI supervised Component test host", () => {
       class: "security-refusal",
       operation: "component.admit",
     });
-    expect(malformedCalls).toBe(0);
   });
 
   it("refuses a raw runner object on the public supervisor boundary", () => {
@@ -1177,14 +1146,11 @@ describe("SyTUI supervised Component test host", () => {
   });
 
   it("refuses an admitted handle without a host trusted artifact before loading", () => {
-    let loaderCalls = 0;
+    const artifact = componentModuleArtifact();
     const result = createComponentSupervisor(
       manifest(),
       policy(),
-      createComponentRunnerHandleForTest(trustedArtifact(), () => {
-        loaderCalls += 1;
-        return new HostileComponentRunner();
-      }),
+      loadComponentRunnerHandle(artifact),
       new DeterministicExecutionGate(),
     );
 
@@ -1193,37 +1159,28 @@ describe("SyTUI supervised Component test host", () => {
       class: "security-refusal",
       operation: "component.admit",
     });
-    expect(loaderCalls).toBe(0);
   });
 
-  it("does not use self-reported runner identity as an admission proof", async () => {
-    const artifact = trustedArtifact();
-    const runner = Object.assign(new HostileComponentRunner(), {
-      imports: ["sytui:diagnostics/write", "sytui:task/timer"],
-      identity: {
-        artifactDigest: "e".repeat(64),
-        semanticHash: "b".repeat(64),
-        contractId: "sytui.core",
-        contractRevision: SYTUI_CORE_REVISION,
-        platform: CURRENT_PLATFORM,
-        provenanceDigest: "c".repeat(64),
-        publisher: { name: "Example", source: "https://example.test/sytui" },
-        imports: ["sytui:diagnostics/write", "sytui:task/timer"],
-      },
-    });
+  it("does not use self-reported artifact identity as an admission proof", async () => {
+    const artifact = componentModuleArtifact();
     const result = createComponentSupervisor(
       manifest({
-        artifactDigest: createHash("sha256").update(Buffer.from("trusted component")).digest("hex"),
+        artifactDigest: COMPONENT_MODULE_DIGEST,
+        imports: [],
+        capabilityRequests: [],
         provenanceDigest: "c".repeat(64),
       }),
       policy({ trustedArtifact: artifact }),
-      createComponentRunnerHandleForTest(artifact, () => runner),
+      loadComponentRunnerHandle(artifact),
       new DeterministicExecutionGate(),
     );
 
     const host = requireSuccess(result);
     expect(requireSuccess(await host.start())).toMatchObject({ generation: "1" });
-    expect(runner.starts).toHaveLength(1);
+    expect(requireSuccess(await host.close())).toEqual({
+      alreadyClosed: false,
+      cleanupFailed: false,
+    });
   });
 
   it("rechecks actual runner imports against the admitted manifest", async () => {

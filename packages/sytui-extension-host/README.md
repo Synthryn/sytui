@@ -27,10 +27,6 @@ default runner factory) whose returned value implements the supervised runner
 contract. Manifest imports and capability scopes are host-admitted data and do
 not grant ambient worker authority.
 
-Deterministic fixtures use the explicit private
-`createComponentRunnerHandleForTest` entrypoint in the source tree. It is not
-exported from the package root and accepts callback closures only for tests.
-
 Component hosts enforce the independent extension API line by default. A
 manifest declares an `extensionApi` major.minor comparator range, and admission
 refuses missing, malformed, or incompatible ranges with a typed remedy before

@@ -26,6 +26,10 @@ import {
   startLocalRegistry,
   tarballDigests,
 } from "./pack-registry.mjs";
+import {
+  assertPackedExtensionHostEntrypoints,
+  PACKED_EXTENSION_HOST_CONTRACT,
+} from "./pack-extension-host-check.mjs";
 
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
@@ -208,6 +212,16 @@ function assertPackedArchive(name, sourceManifest, tarball, environment) {
     label: `listing packed ${name}`,
   });
   const files = new Set(archive.split(/\r?\n/u).filter(Boolean));
+  if (name === "@sytui/extension-host") {
+    assertPackedExtensionHostEntrypoints(
+      tarball,
+      files,
+      environment,
+      runCommand,
+      TAR_COMMAND,
+      REPOSITORY_ROOT,
+    );
+  }
   const nativeFiles =
     name === "@sytui/host-node" ? packedNativeAvailableFiles(tarball, environment) : [];
   for (const required of [
@@ -882,7 +896,11 @@ process.stdout.write("sytui-pack: production-shaped takeover lifecycle verified\
 `;
 
 function takeoverContractCheckFor(target) {
-  return target.manifest.name === "sytui" ? PACKED_TAKEOVER_CONTRACT : "";
+  if (target.manifest.name === "sytui") return PACKED_TAKEOVER_CONTRACT;
+  if (target.manifest.name === "@sytui/extension-host") {
+    return PACKED_EXTENSION_HOST_CONTRACT;
+  }
+  return "";
 }
 
 function packedTypeExample(name) {
@@ -1102,7 +1120,7 @@ assert.ok(nextStateFrame.frame.styles.some((style) => style.foreground === "cyan
     `import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const packageNames = ${names};
 const consumerRoot = realpathSync(dirname(fileURLToPath(import.meta.url)));

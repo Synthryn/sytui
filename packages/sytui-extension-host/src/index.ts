@@ -32,7 +32,6 @@ export type {
   ComponentRestartReceipt,
   ComponentRunner,
   ComponentRunnerArtifact,
-  ComponentRunnerLoader,
   ComponentRunnerBudget,
   ComponentRunnerStartRequest,
   ComponentRunnerStopRequest,

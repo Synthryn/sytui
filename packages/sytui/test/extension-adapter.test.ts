@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { SYTUI_CORE_REVISION } from "@sytui/spec";
-import { createComponentRunnerHandleForTest } from "../../sytui-extension-host/src/supervisor.ts";
 
 import {
   createSytuiExtensionAdapter,
@@ -30,8 +29,19 @@ const RESOURCE_PROFILE = Object.freeze({
   restartsPerMinute: 2,
 });
 
-const TRUSTED_ARTIFACT_BYTES = Buffer.from("trusted extension fixture");
-const TRUSTED_ARTIFACT_DIGEST = createHash("sha256").update(TRUSTED_ARTIFACT_BYTES).digest("hex");
+const COMPONENT_MODULE_SOURCE = [
+  "export default function createComponentRunner() {",
+  "  return {",
+  '    start: async () => ({ kind: "ready", memoryBytes: 1, imports: [] }),',
+  '    turn: async () => ({ kind: "trap", trapCode: "unused" }),',
+  "    stop: async () => undefined,",
+  "    forceDispose: () => undefined,",
+  "  };",
+  "}",
+  "",
+].join("\n");
+const COMPONENT_MODULE_BYTES = Buffer.from(COMPONENT_MODULE_SOURCE);
+const COMPONENT_MODULE_DIGEST = createHash("sha256").update(COMPONENT_MODULE_BYTES).digest("hex");
 const CURRENT_PLATFORM = process.platform === "win32" ? "windows" : process.platform;
 
 function manifest(overrides: Readonly<Record<string, unknown>> = {}): unknown {
@@ -39,7 +49,7 @@ function manifest(overrides: Readonly<Record<string, unknown>> = {}): unknown {
     manifestRevision: "0.1",
     packageId: "sytui.extension-test",
     artifactVersion: "1.0.0",
-    artifactDigest: TRUSTED_ARTIFACT_DIGEST,
+    artifactDigest: COMPONENT_MODULE_DIGEST,
     contractId: "sytui.core",
     contractRevision: SYTUI_CORE_REVISION,
     semanticHash: "b".repeat(64),
@@ -76,8 +86,8 @@ function policy(overrides: Readonly<Record<string, unknown>> = {}): unknown {
 
 function trustedArtifact(overrides: Readonly<Record<string, unknown>> = {}): unknown {
   return {
-    artifactBytes: TRUSTED_ARTIFACT_BYTES.toString("base64"),
-    artifactDigest: TRUSTED_ARTIFACT_DIGEST,
+    artifactBytes: COMPONENT_MODULE_BYTES.toString("base64"),
+    artifactDigest: COMPONENT_MODULE_DIGEST,
     semanticHash: "b".repeat(64),
     contractId: "sytui.core",
     contractRevision: SYTUI_CORE_REVISION,
@@ -89,20 +99,6 @@ function trustedArtifact(overrides: Readonly<Record<string, unknown>> = {}): unk
   };
 }
 
-const COMPONENT_MODULE_SOURCE = [
-  "export default function createComponentRunner() {",
-  "  return {",
-  '    start: async () => ({ kind: "ready", memoryBytes: 1, imports: [] }),',
-  '    turn: async () => ({ kind: "trap", trapCode: "unused" }),',
-  "    stop: async () => undefined,",
-  "    forceDispose: () => undefined,",
-  "  };",
-  "}",
-  "",
-].join("\n");
-const COMPONENT_MODULE_BYTES = Buffer.from(COMPONENT_MODULE_SOURCE);
-const COMPONENT_MODULE_DIGEST = createHash("sha256").update(COMPONENT_MODULE_BYTES).digest("hex");
-
 function componentModuleArtifact(): unknown {
   return trustedArtifact({
     artifactBytes: COMPONENT_MODULE_BYTES.toString("base64"),
@@ -110,30 +106,10 @@ function componentModuleArtifact(): unknown {
   });
 }
 
-function runtime(): Pick<SytuiExtensionAdapterOptions, "runner" | "executionGate"> & {
-  readonly starts: number;
-  readonly loadedArtifacts: unknown[];
-} {
-  let starts = 0;
-  const loadedArtifacts: unknown[] = [];
-  const runner = {
-    start: async () => {
-      starts += 1;
-      return Promise.resolve({ kind: "ready", memoryBytes: 1, imports: [] });
-    },
-    turn: () => Promise.resolve({ kind: "trap", trapCode: "unused" }),
-    stop: () => Promise.resolve(undefined),
-    forceDispose: () => undefined,
-  };
+function runtime(): Pick<SytuiExtensionAdapterOptions, "runner" | "executionGate"> {
+  const artifact = trustedArtifact();
   return {
-    get starts(): number {
-      return starts;
-    },
-    loadedArtifacts,
-    runner: createComponentRunnerHandleForTest(trustedArtifact(), (artifact) => {
-      loadedArtifacts.push(artifact);
-      return runner;
-    }),
+    runner: loadComponentRunnerHandle(artifact),
     executionGate: {
       run: async (_limitMicros, operation) => ({
         kind: "completed" as const,
@@ -183,7 +159,6 @@ describe("public extension takeover adapter", () => {
       ok: false,
       error: { code: "SYTUI_COMPONENT_INVALID_INPUT", redacted: true },
     });
-    expect(host.starts).toBe(0);
   });
 
   it("refuses incompatible APIs and unavailable required capabilities", () => {
@@ -211,16 +186,7 @@ describe("public extension takeover adapter", () => {
   });
 
   it("passes an opaque handle to host admission before loading its runner", () => {
-    let loaderCalls = 0;
-    const handle = createComponentRunnerHandleForTest(trustedArtifact(), () => {
-      loaderCalls += 1;
-      return {
-        start: () => Promise.resolve({ kind: "ready", memoryBytes: 1, imports: [] }),
-        turn: () => Promise.resolve({ kind: "trap", trapCode: "unused" }),
-        stop: () => Promise.resolve(undefined),
-        forceDispose: () => undefined,
-      };
-    });
+    const handle = loadComponentRunnerHandle(trustedArtifact());
     const result = createSytuiExtensionAdapter({
       manifest: manifest({ extensionApi: ">=0.5 <0.6" }),
       policy: policy(),
@@ -232,7 +198,6 @@ describe("public extension takeover adapter", () => {
       ok: false,
       error: { code: "SYTUI_COMPONENT_API_UNSUPPORTED", redacted: true },
     });
-    expect(loaderCalls).toBe(0);
   });
 
   it("refuses a raw runner object before any extension callback can run", () => {
@@ -268,7 +233,6 @@ describe("public extension takeover adapter", () => {
       ok: false,
       error: { code: "SYTUI_EXTENSION_ADAPTER_INPUT_INVALID", redacted: true },
     });
-    expect(host.starts).toBe(0);
     expect(callbacks).toBe(0);
   });
 
@@ -282,8 +246,7 @@ describe("public extension takeover adapter", () => {
     const adapter = requireAdapter(result);
 
     expect((await adapter.start()).ok).toBe(true);
-    expect(host.starts).toBe(1);
-    expect(host.loadedArtifacts).toEqual([trustedArtifact()]);
+    expect(adapter.snapshot.phase).toBe("running");
     expect((await adapter.close()).ok).toBe(true);
     expect(adapter.snapshot.phase).toBe("closed");
     const afterClose = await adapter.dispatch({

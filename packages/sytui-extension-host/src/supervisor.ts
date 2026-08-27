@@ -24,7 +24,6 @@ import {
   type ComponentRunnerStopRequest,
   type ComponentRunnerTurnRequest,
   createHostComponentRunnerHandle,
-  type ComponentRunnerLoader,
   type ComponentStartReceipt,
   type ComponentCloseReceipt,
   type ComponentRestartReceipt,
@@ -71,50 +70,13 @@ export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunn
     Object.freeze({
       artifact,
       instantiate: (
-        trustedArtifact: TrustedArtifact | undefined,
+        trustedArtifact: TrustedArtifact,
         options: RunnerInstantiationOptions,
       ): ComponentRunner => {
-        if (trustedArtifact === undefined || !sameTrustedArtifact(artifact, trustedArtifact)) {
+        if (!sameTrustedArtifact(artifact, trustedArtifact)) {
           throw new Error("the Component artifact changed before worker startup");
         }
         return new WorkerComponentRunner(trustedArtifact.artifactBytes, options);
-      },
-    }),
-  );
-  return handle;
-}
-
-/**
- * Create the opaque hand-off used by deterministic host fixtures.
- *
- * The binding is parsed and retained by the host, but the loader is not
- * called here or while admission is still being checked. The supervisor
- * invokes it only after the host-owned trusted artifact record and this
- * binding match byte-for-byte and identity-for-identity. This entrypoint is
- * intentionally omitted from the package index; a production loader must
- * create the handle inside the host-owned artifact loading boundary.
- */
-export function createComponentRunnerHandleForTest(
-  artifactValue: unknown,
-  loader: ComponentRunnerLoader,
-): ComponentRunnerHandle {
-  if (typeof loader !== "function") {
-    throw new TypeError("a Component runner loader must be a function");
-  }
-  const handle = createHostComponentRunnerHandle();
-  const artifact = parseTrustedArtifact(artifactValue);
-  RUNNER_LOADERS.set(
-    handle,
-    Object.freeze({
-      artifact: artifact ?? null,
-      instantiate: (
-        trustedArtifact: TrustedArtifact | undefined,
-        _options: RunnerInstantiationOptions,
-      ): ComponentRunner => {
-        if (trustedArtifact === undefined) {
-          throw new Error("a trusted artifact is required for a production runner");
-        }
-        return loader(toRunnerArtifact(trustedArtifact));
       },
     }),
   );
@@ -149,9 +111,9 @@ interface RunnerInstantiationOptions {
 }
 
 interface RunnerHandleRecord {
-  readonly artifact: TrustedArtifact | null;
+  readonly artifact: TrustedArtifact;
   readonly instantiate: (
-    trustedArtifact: TrustedArtifact | undefined,
+    trustedArtifact: TrustedArtifact,
     options: RunnerInstantiationOptions,
   ) => ComponentRunner;
 }
@@ -372,35 +334,7 @@ export function createComponentSupervisor(
   executionGate: ComponentExecutionGate,
   options: ComponentHostAdmissionOptions = {},
 ): ComponentHostResult<ComponentSupervisor> {
-  return createSupervisor(
-    manifest,
-    policy,
-    resolveRunnerHandle(runner),
-    executionGate,
-    options,
-    true,
-  );
-}
-
-/**
- * Private deterministic fixture entrypoint. It is intentionally not exported
- * from the package index, so object runners cannot be used by public callers.
- */
-export function createComponentSupervisorForTest(
-  manifest: unknown,
-  policy: unknown,
-  runner: ComponentRunner,
-  executionGate: ComponentExecutionGate,
-  options: ComponentHostAdmissionOptions = {},
-): ComponentHostResult<ComponentSupervisor> {
-  return createSupervisor(
-    manifest,
-    policy,
-    { artifact: null, instantiate: (): ComponentRunner => runner },
-    executionGate,
-    options,
-    false,
-  );
+  return createSupervisor(manifest, policy, resolveRunnerHandle(runner), executionGate, options);
 }
 
 function createSupervisor(
@@ -409,7 +343,6 @@ function createSupervisor(
   runnerHandle: RunnerHandleRecord | null,
   executionGate: ComponentExecutionGate,
   options: ComponentHostAdmissionOptions,
-  requireTrustedArtifact: boolean,
 ): ComponentHostResult<ComponentSupervisor> {
   const admission = admitComponentHost(manifest, policy, options);
   if (!admission.ok) return admission;
@@ -449,14 +382,7 @@ function createSupervisor(
       "never",
     );
   }
-  if (trustedArtifact !== undefined) {
-    const trust = verifyTrustedArtifact(admission.value.manifest, trustedArtifact, currentPlatform);
-    if (!trust.ok) return trust;
-  }
-  const clock = options.clock ?? {
-    now: (): number => options.nowEpochMs ?? SYSTEM_CLOCK.now(),
-  };
-  if (requireTrustedArtifact && trustedArtifact === undefined) {
+  if (trustedArtifact === undefined) {
     return componentFailure(
       "SYTUI_COMPONENT_IMPORT_DENIED",
       "security-refusal",
@@ -468,12 +394,12 @@ function createSupervisor(
       "never",
     );
   }
-  if (
-    requireTrustedArtifact &&
-    (trustedArtifact === undefined ||
-      runnerHandle.artifact === null ||
-      !sameTrustedArtifact(runnerHandle.artifact, trustedArtifact))
-  ) {
+  const trust = verifyTrustedArtifact(admission.value.manifest, trustedArtifact, currentPlatform);
+  if (!trust.ok) return trust;
+  const clock = options.clock ?? {
+    now: (): number => options.nowEpochMs ?? SYSTEM_CLOCK.now(),
+  };
+  if (!sameTrustedArtifact(runnerHandle.artifact, trustedArtifact)) {
     return trustFailure(
       admission.value.manifest,
       "the runner handle bound to the exact admitted artifact bytes and identity",
@@ -614,20 +540,6 @@ function sameTrustedArtifact(left: TrustedArtifact, right: TrustedArtifact): boo
 
 function sameStringList(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index]);
-}
-
-function toRunnerArtifact(artifact: TrustedArtifact): ComponentRunnerArtifact {
-  return Object.freeze({
-    artifactBytes: artifact.artifactBytes,
-    artifactDigest: artifact.artifactDigest,
-    semanticHash: artifact.semanticHash,
-    contractId: artifact.contractId,
-    contractRevision: artifact.contractRevision,
-    platform: artifact.platform,
-    provenanceDigest: artifact.provenanceDigest,
-    publisher: artifact.publisher,
-    imports: artifact.imports,
-  });
 }
 
 function currentPlatformIdentifier(): string {

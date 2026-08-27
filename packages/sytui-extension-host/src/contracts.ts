@@ -227,9 +227,6 @@ export interface ComponentRunnerArtifact {
   readonly imports: readonly string[];
 }
 
-/** Loader invoked only after the exact trusted artifact record is admitted. */
-export type ComponentRunnerLoader = (artifact: ComponentRunnerArtifact) => ComponentRunner;
-
 const COMPONENT_RUNNER_HANDLE_TOKEN: unique symbol = Symbol("ComponentRunnerHandle");
 
 /** Internal host-only constructor; intentionally omitted from the package API. */
