@@ -17,9 +17,24 @@ const PUBLIC_FACTORIES = Object.freeze([
   "renderVirtualList",
 ]);
 
+const REMOVED_RETAINED_HOST_EXPORTS = Object.freeze([
+  "FaultingWriter",
+  "MemoryHost",
+  "MemoryTerminal",
+  "createFaultingWriter",
+  "createMemoryHost",
+  "createMemoryTerminal",
+]);
+
 test("compiled core entrypoint exposes public host and renderer factories", () => {
   for (const name of PUBLIC_FACTORIES) {
     assert.equal(typeof core[name], "function", `missing compiled @sytui/core export: ${name}`);
+  }
+});
+
+test("compiled core entrypoint does not expose the removed retained host", () => {
+  for (const name of REMOVED_RETAINED_HOST_EXPORTS) {
+    assert.equal(name in core, false, `removed @sytui/core export is still public: ${name}`);
   }
 });
 

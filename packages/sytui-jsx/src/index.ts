@@ -45,6 +45,27 @@ export type {
   HostIdentityResult,
   HostIdentityStats,
 } from "./host-identity.ts";
+export {
+  decodeSliceMutationBatch,
+  encodeSliceMutationBatch,
+  SliceMutationError,
+  SLICE_MAX_BATCH_BYTES,
+  SLICE_MAX_BYTES,
+  SLICE_MAX_RECORDS,
+  SLICE_MAX_TEXT_BYTES,
+  SLICE_MUTATION_HEADER_BYTES,
+  SLICE_MUTATION_MAGIC,
+  SLICE_MUTATION_TAGS,
+  SLICE_PROTOCOL_REVISION,
+} from "./mutation-slice.ts";
+export type {
+  SliceHandle,
+  SliceMutation,
+  SliceMutationBatch,
+  SliceMutationErrorCode,
+  SlicePropertyValue,
+  SliceRevision,
+} from "./mutation-slice.ts";
 export { createComponentReconciler, IncrementalComponentReconciler } from "./reconciler.ts";
 export type {
   ComponentErrorBoundary,

@@ -9,7 +9,7 @@ import {
   type SliceHandle,
   type SliceMutationBatch,
   type SlicePropertyValue,
-} from "../src/mutation-slice.ts";
+} from "../src/index.ts";
 
 const root: SliceHandle = { session: 1n, node: 1n, generation: 1n };
 const view: SliceHandle = { session: 1n, node: 2n, generation: 1n };

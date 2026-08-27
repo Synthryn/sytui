@@ -1,24 +1,10 @@
 import {
   composeCellFrame,
-  createSemanticHost,
-  fixed,
-  flex,
   frameFromUnicode,
   renderUnicode,
-  solveLayout,
-  type LayoutNode,
   type UnicodeRenderResult,
 } from "@sytui/core";
-import {
-  serializeCanonicalJson,
-  sha256Text,
-  SYTUI_CORE_REVISION,
-  SUPPORTED_SYTUI_CORE_REVISIONS,
-  type CellFrame,
-  type JsonValue,
-  type SceneNode,
-  type SceneSnapshot,
-} from "@sytui/spec";
+import { serializeCanonicalJson, sha256Text, type CellFrame, type JsonValue } from "@sytui/spec";
 
 import {
   BenchmarkFailure,
@@ -27,6 +13,12 @@ import {
   type BenchmarkPhase,
   type TierAWorkload,
 } from "./benchmarks.ts";
+import {
+  runNativeW00,
+  runNativeW01,
+  runNativeW02,
+  runNativeW07,
+} from "./benchmarks-native-workloads.ts";
 
 export interface WorkloadExecution {
   readonly variant: string;
@@ -58,18 +50,6 @@ const PHASES: readonly BenchmarkPhase[] = Object.freeze([
   "adapter",
 ]);
 const MIXED_TEXT = "ASCII cafe\u0301 界🙂 family: 👨‍👩‍👧‍👦 नमस्ते\tend\nnext";
-const ZERO_HASH = "0".repeat(64);
-
-function currentSceneRevision(): SceneSnapshot["spec"]["revision"] {
-  if (!isSceneRevision(SYTUI_CORE_REVISION)) {
-    throw new BenchmarkFailure("SYTUI_BENCHMARK_WORKLOAD_FAILED", "core revision unavailable");
-  }
-  return SYTUI_CORE_REVISION;
-}
-
-function isSceneRevision(value: string): value is SceneSnapshot["spec"]["revision"] {
-  return SUPPORTED_SYTUI_CORE_REVISIONS.some((revision) => revision === value);
-}
 
 export function executeWorkload(
   workloadId: TierAWorkload,
@@ -78,17 +58,17 @@ export function executeWorkload(
 ): WorkloadExecution {
   switch (workloadId) {
     case "W00":
-      return runW00(nowMicros);
+      return runNativeW00(nowMicros);
     case "W01":
-      return runW01(nowMicros);
+      return runNativeW01(nowMicros);
     case "W02":
-      return runW02(nowMicros);
+      return runNativeW02(nowMicros);
     case "W03":
       return runW03(nowMicros);
     case "W04":
       return runW04(nowMicros);
     case "W07":
-      return runW07(nowMicros);
+      return runNativeW07(nowMicros);
     case "W08":
       return runW08(nowMicros);
     case "W09":
@@ -214,108 +194,6 @@ function baseCounters(): MutableCounters {
   return emptyCounters();
 }
 
-function sceneStyle(focusable: boolean): SceneNode["style"] {
-  return {
-    layout: {
-      direction: "column",
-      width: { kind: "auto" },
-      height: { kind: "auto" },
-      gap: 0,
-      padding: 0,
-      overflow: "visible",
-    },
-    paint: { foreground: "text", background: "canvas", emphasis: [] },
-    interaction: { disabled: false, focusable, pointerEvents: "auto" },
-  };
-}
-
-function sceneFor(
-  count: number,
-  revision: string,
-  baseRevision: string | null,
-  mutation: number,
-): SceneSnapshot {
-  const bounded = boundedCount(count, "scene nodes", 1, 5_000);
-  const children: string[] = [];
-  const nodes: SceneNode[] = [];
-  for (let index = 0; index < bounded; index += 1) {
-    const id = String(index + 1);
-    if (index > 0) children.push(id);
-    const isRoot = index === 0;
-    const isFocusable = index === 1;
-    const text = mutation > 0 && index <= mutation ? `changed-${index}` : `node-${index}`;
-    nodes.push({
-      bindings: isFocusable
-        ? [
-            {
-              actionId: "10",
-              commandId: "dialog.open",
-              disabled: false,
-              keyboardRoutes: [{ keys: ["Enter"] }],
-              pointerRoutes: [{ button: "primary", gesture: "activate" }],
-              title: "open dialog",
-            },
-          ]
-        : [],
-      children: [],
-      id,
-      kind: isRoot ? "View" : "Text",
-      portalTarget: null,
-      props: isRoot
-        ? { kind: "view", label: "benchmark" }
-        : { kind: "text", selectable: false, text },
-      semantics: isRoot
-        ? {
-            description: null,
-            live: "off",
-            name: "benchmark",
-            relationships: [],
-            role: "application",
-            sensitive: false,
-            state: { checked: null, disabled: false, expanded: null, selected: false },
-            value: null,
-          }
-        : isFocusable
-          ? {
-              description: null,
-              live: "off",
-              name: "open",
-              relationships: [],
-              role: "button",
-              sensitive: false,
-              state: { checked: null, disabled: false, expanded: null, selected: false },
-              value: null,
-            }
-          : null,
-      style: sceneStyle(isFocusable),
-    });
-  }
-  const root = nodes[0];
-  if (root === undefined)
-    throw new BenchmarkFailure("SYTUI_BENCHMARK_WORKLOAD_FAILED", "root missing");
-  nodes[0] = Object.freeze({ ...root, children: Object.freeze(children) });
-  return Object.freeze({
-    baseRevision,
-    nodes: Object.freeze(nodes.map((node) => Object.freeze(node))),
-    revision,
-    roots: Object.freeze([{ nodeId: "1", surfaceId: "1" }]),
-    sessionGeneration: "1",
-    spec: {
-      contractId: "sytui.core" as const,
-      revision: currentSceneRevision(),
-    },
-    surfaces: Object.freeze([
-      {
-        columns: 120,
-        id: "1",
-        kind: "fullscreen" as const,
-        ownership: "entire-viewport" as const,
-        rows: 40,
-      },
-    ]),
-  });
-}
-
 function frameInput(columns: number, rows: number, spanCount: number) {
   const spans: {
     id: string;
@@ -377,120 +255,6 @@ function finish(
     phases: Object.freeze({ ...phases }),
     variant,
   });
-}
-
-function runW00(nowMicros: () => number): WorkloadExecution {
-  const phases = emptyPhases();
-  const counters = baseCounters();
-  const host = createSemanticHost(1n);
-  const scene = sceneFor(1, "1", null, 0);
-  phase(phases, "admission", nowMicros, () => {
-    requireValue(host.replaceScene(scene), "host.admit");
-  });
-  const frame = phase(phases, "composition", nowMicros, () => {
-    return requireValue(composeCellFrame(frameInput(80, 24, 1)), "frame.compose");
-  });
-  counters.allocations = 1 + scene.nodes.length;
-  counters.bytes = JSON.stringify(frame).length;
-  counters.cellsScanned = frame.cells.length;
-  counters.changedCells = frame.spans.length;
-  counters.nodesVisited = scene.nodes.length;
-  counters.writeCalls = 1;
-  return finish("empty-shell", { frame: frameHash(frame), phase: "active" }, phases, counters);
-}
-
-function runW01(nowMicros: () => number): WorkloadExecution {
-  const phases = emptyPhases();
-  const counters = baseCounters();
-  const host = createSemanticHost(1n);
-  const scene = sceneFor(32, "1", null, 0);
-  let focusedNodeId: string | null = null;
-  phase(phases, "admission", nowMicros, () => {
-    requireValue(host.replaceScene(scene), "host.admit");
-  });
-  phase(phases, "interaction", nowMicros, () => {
-    focusedNodeId = "2";
-  });
-  const layout = phase(phases, "layout", nowMicros, () => {
-    const children: LayoutNode[] = [];
-    for (let index = 0; index < 6; index += 1) {
-      children.push({
-        height: fixed(6),
-        id: `panel-${index}`,
-        width: index === 0 ? fixed(20) : flex("1"),
-      });
-    }
-    return requireValue(
-      solveLayout({
-        overlays: [
-          {
-            clipToOwner: true,
-            height: 8,
-            id: "modal",
-            ownerId: "panel-1",
-            width: 30,
-            x: 20,
-            y: 4,
-            zIndex: 10,
-          },
-        ],
-        root: {
-          children,
-          direction: "row",
-          gap: 1,
-          height: fixed(40),
-          id: "shell",
-          padding: { left: 1, right: 1 },
-          width: fixed(120),
-        },
-        viewport: { columns: 120, rows: 40 },
-      }),
-      "layout.shell",
-    );
-  });
-  const frame = phase(phases, "composition", nowMicros, () =>
-    requireValue(composeCellFrame(frameInput(120, 40, 18)), "frame.compose"),
-  );
-  counters.allocations += scene.nodes.length + layout.placements.length + frame.spans.length;
-  counters.bytes += JSON.stringify(frame).length;
-  counters.cellsScanned += frame.cells.length;
-  counters.changedCells += frame.spans.length;
-  counters.nodesVisited += scene.nodes.length + layout.placements.length;
-  counters.writeCalls += 1;
-  return finish(
-    "navbar-sidebar-panel-modal-focus-pointer",
-    { focus: focusedNodeId, frame: frameHash(frame), layout: layout.semanticHash },
-    phases,
-    counters,
-  );
-}
-
-function runW02(nowMicros: () => number): WorkloadExecution {
-  const phases = emptyPhases();
-  const counters = baseCounters();
-  const outcomes: JsonValue[] = [];
-  const mutationPercentages = [0, 1, 10, 100];
-  for (const percentage of mutationPercentages) {
-    const mutationCount = Math.floor((5_000 * percentage) / 100);
-    const host = createSemanticHost(1n);
-    const base = sceneFor(5_000, "1", null, 0);
-    phase(phases, "admission", nowMicros, () => {
-      requireValue(host.replaceScene(base), "host.admit.base");
-      if (mutationCount > 0) {
-        const changed = sceneFor(5_000, "2", "1", mutationCount);
-        requireValue(host.replaceScene(changed), "host.admit.mutation");
-      }
-    });
-    counters.allocations += base.nodes.length + mutationCount;
-    counters.nodesVisited += base.nodes.length + (mutationCount > 0 ? base.nodes.length : 0);
-    const committed = host.state.committed;
-    outcomes.push({
-      mutationPercent: percentage,
-      revision: committed?.revision.toString() ?? "none",
-      semanticHash: committed?.semanticHash ?? ZERO_HASH,
-    });
-  }
-  return finish("5k-retained-tree-mutation-sweep", outcomes, phases, counters);
 }
 
 function runW03(nowMicros: () => number): WorkloadExecution {
@@ -568,78 +332,6 @@ function runW04(nowMicros: () => number): WorkloadExecution {
     });
   }
   return finish("ascii-cjk-combining-emoji-zwj-indic-controls", outputs, phases, counters);
-}
-
-function runW07(nowMicros: () => number): WorkloadExecution {
-  const phases = emptyPhases();
-  const counters = baseCounters();
-  const host = createSemanticHost(1n);
-  const scene = sceneFor(4, "1", null, 0);
-  let focusedNodeId: string | null = null;
-  phase(phases, "interaction", nowMicros, () => {
-    requireValue(host.replaceScene(scene), "focus.admit");
-    focusedNodeId = "2";
-  });
-  const layout = phase(phases, "layout", nowMicros, () =>
-    requireValue(
-      solveLayout({
-        overlays: [
-          {
-            clipToOwner: true,
-            height: 12,
-            id: "popover",
-            ownerId: "root",
-            width: 36,
-            x: -4,
-            y: 2,
-            zIndex: 4,
-          },
-          {
-            clipToOwner: false,
-            height: 10,
-            id: "modal",
-            ownerId: "root",
-            width: 40,
-            x: 30,
-            y: 8,
-            zIndex: 8,
-          },
-        ],
-        root: {
-          children: [
-            {
-              height: fixed(20),
-              id: "content",
-              overflow: "scroll",
-              scroll: { rows: 6 },
-              width: fixed(80),
-            },
-          ],
-          height: fixed(24),
-          id: "root",
-          overflow: "clip",
-          width: fixed(80),
-        },
-        viewport: { columns: 80, rows: 24 },
-      }),
-      "layout.overlay",
-    ),
-  );
-  const frame = phase(phases, "composition", nowMicros, () =>
-    requireValue(composeCellFrame(frameInput(80, 24, 160)), "frame.overlay"),
-  );
-  counters.allocations = layout.placements.length + frame.spans.length;
-  counters.bytes = JSON.stringify(frame).length;
-  counters.cellsScanned = frame.cells.length;
-  counters.changedCells = frame.spans.length;
-  counters.nodesVisited += layout.placements.length;
-  counters.writeCalls = 1;
-  return finish(
-    "overlays-transparency-clipping-scrolling-wide-spans-focus-trap",
-    { focus: focusedNodeId, frame: frameHash(frame), layout: layout.semanticHash },
-    phases,
-    counters,
-  );
 }
 
 function runW08(nowMicros: () => number): WorkloadExecution {

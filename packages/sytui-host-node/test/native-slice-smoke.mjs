@@ -3,6 +3,8 @@ import { Buffer } from "node:buffer";
 
 import * as host from "../dist/index.js";
 
+assert.equal("selectHostEngine" in host, false);
+
 function u16(value) {
   return [value & 0xff, (value >>> 8) & 0xff];
 }
