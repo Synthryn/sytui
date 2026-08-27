@@ -480,8 +480,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   }
 
   #scheduleFatalDisposal(): void {
-    if (this.#closed || this.#fatalDisposalScheduled) return;
     this.#discardOutputOnDispose = true;
+    if (this.#closed || this.#fatalDisposalScheduled) return;
     this.#closed = true;
     this.#pending = 0;
     this.#scheduled = false;
