@@ -15,16 +15,40 @@ export function trackNativeRoot(renderRoot: SytuiRenderRoot): Readonly<{
   const trackedRoot = (root: UIElement, context: SytuiRenderContext): SytuiRenderOutput => {
     const sequence = ++renderSequence;
     const output = renderRoot(root, context);
+    let prepared = false;
     return Object.freeze({
       ...output,
+      onPrepare: (): void => {
+        output.onPrepare?.();
+        if (sequence <= committedSequence || prepared) return;
+        prepared = true;
+        const commit = Object.freeze({
+          artifacts: output.artifacts,
+          epoch: commitEpoch + 1n,
+          phase: "prepared" as const,
+          root,
+          viewport: context.interaction.viewport,
+        });
+        for (const listener of listeners) listener(commit);
+      },
+      onAbort: (): void => {
+        try {
+          output.onAbort?.();
+        } finally {
+          prepared = false;
+        }
+      },
       onCommit: (): void => {
         output.onCommit?.();
         if (sequence <= committedSequence) return;
         committedSequence = sequence;
+        prepared = false;
         latestRoot = root;
         commitEpoch += 1n;
         const commit = Object.freeze({
+          artifacts: output.artifacts,
           epoch: commitEpoch,
+          phase: "committed" as const,
           root,
           viewport: context.interaction.viewport,
         });

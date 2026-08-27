@@ -44,6 +44,7 @@ import {
 } from "@sytui/host-node";
 import type { AppSource, RenderContext, UIActionContext, UIElement } from "@sytui/jsx";
 import { completeOwnedProcessHooks } from "./process-hook-fixtures.ts";
+import { createVirtualScreen } from "../../sytui-host-node/test/virtual-screen.ts";
 
 const resourceProfile = {
   profileId: "facade-test",
@@ -332,10 +333,11 @@ function renderSwitchInput(
   first: TextInputController,
   second: TextInputController,
 ): UIElement {
-  return state === "first" ? (
-    <Input id={701n} controller={first} />
-  ) : (
-    <Input id={702n} controller={second} />
+  return (
+    <view>
+      <Text>{state}</Text>
+      {state === "first" ? <Input id={701n} controller={first} /> : <Input id={702n} controller={second} />}
+    </view>
   );
 }
 
@@ -1976,9 +1978,9 @@ describe("sytui public facade", () => {
     for (const listener of listeners) listener();
     await waitForFrames(app, 2);
 
-    expect(stripAnsiCsi(new TextDecoder().decode(Uint8Array.from(output.bytes)))).toContain(
-      "after",
-    );
+    const screen = createVirtualScreen(output.columns, output.rows);
+    screen.apply(Uint8Array.from(output.bytes));
+    expect(screen.snapshot().rows[0]).toMatch(/^after/);
     input.emit("data", Uint8Array.from([0x03]));
     await expect(running).resolves.toMatchObject({ outcome: "closed", signal: "interrupt" });
     expect(input.isRaw).toBe(false);

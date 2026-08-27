@@ -409,6 +409,10 @@ export interface SytuiRenderOutput {
   readonly artifacts?: SytuiInteractionArtifacts;
   readonly frame: PublicTypes.SytuiCellFrame;
   readonly reuseArtifacts?: true;
+  /** Stage the rendered root after interaction validation and before its write. */
+  readonly onPrepare?: () => void;
+  /** Discard a staged root when its terminal write or publication fails. */
+  readonly onAbort?: () => void;
   readonly onCommit?: () => void;
 }
 

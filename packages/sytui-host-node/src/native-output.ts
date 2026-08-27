@@ -23,6 +23,7 @@ const MAX_NATIVE_OUTPUT_COMPLETIONS = 256;
 export class NativeOutputBarrierQueue {
   #suppressedWrites = 0;
   #outputSequence = 0;
+  #ready = true;
   #rejection: NativeOutputRejection | null = null;
   readonly #barriers: NativeOutputBarrier[] = [];
   readonly #completions = new Set<string>();
@@ -30,10 +31,20 @@ export class NativeOutputBarrierQueue {
   register(transactionId: string): void {
     this.#barriers.push({
       transactionId,
-      waitForOutput: this.#suppressedWrites > 0 || this.#outputSequence > 0,
+      waitForOutput: this.#ready && (this.#suppressedWrites > 0 || this.#outputSequence > 0),
       waiter: null,
     });
     this.#suppressedWrites += 1;
+  }
+
+  /** Mark the native writer ready after its initial reconciliation has drained. */
+  markReady(): void {
+    this.#ready = true;
+  }
+
+  /** Defer barriers while a public native bridge is still starting. */
+  deferUntilReady(): void {
+    this.#ready = false;
   }
 
   wait(transactionId: string): Promise<void> {
