@@ -751,12 +751,12 @@ impl Drop for WorkerHandle {
             state.disposed = true;
             state.work.clear();
         }
-        let _ = self.request_restoration();
         self.cancel.store(true, Ordering::Release);
         self.signal.notify_all();
         let worker_quiesced = self.try_join_finished().unwrap_or(false);
         if worker_quiesced {
             self.restoration_owner.release_after_worker_quiesced();
+            let _ = self.request_restoration();
         }
     }
 }
@@ -1607,10 +1607,11 @@ impl NativeSession {
             self.worker.notify();
         }
 
-        let restoration_request = self.worker.request_restoration();
+        // A cancellation flag cannot preempt an in-flight physical write. Join
+        // the worker before restoring modes so no stale bytes can follow it.
         self.worker.stop_and_join()?;
-        restoration_request?;
         self.worker.restoration_owner.release_after_worker_quiesced();
+        self.worker.request_restoration()?;
         self.worker.restoration_owner.wait_for_restore(WORKER_SHUTDOWN_TIMEOUT)?;
 
         let wake_handler = {

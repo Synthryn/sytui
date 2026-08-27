@@ -117,6 +117,7 @@ impl TerminalIo for InjectedTerminalIo {
         }
         #[cfg(test)]
         if let Some(hook) = buffer.output_delay_hook.as_ref() {
+            hook.record(bytes);
             hook.wait_if_armed();
         }
         if bytes.len() > buffer.maximum_output.saturating_sub(buffer.output.len()) {
@@ -241,9 +242,10 @@ impl DirectPhysicalIo {
     }
 
     #[cfg(test)]
-    fn wait_for_output_release(&self) {
+    fn wait_for_output_release(&self, bytes: &[u8]) {
         let hook = self.output_delay_hook.lock().ok().and_then(|hook| hook.clone());
         if let Some(hook) = hook {
+            hook.record(bytes);
             hook.wait_if_armed();
         }
     }
@@ -256,7 +258,7 @@ impl TerminalIo for DirectPhysicalIo {
 
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         #[cfg(test)]
-        self.wait_for_output_release();
+        self.wait_for_output_release(bytes);
         match &mut self.output {
             DirectPhysicalOutput::File(output) => output.write(bytes).map_err(|error| {
                 if error.kind() == io::ErrorKind::WouldBlock {
@@ -292,8 +294,8 @@ impl PhysicalSessionPlatform {
     }
 
     fn release(&self) {
-        // The restoration owner has already returned the modes to their
-        // baseline, so the detached writer no longer needs the lease handle.
+        // The worker is quiescent and the restoration owner returned modes to
+        // baseline, so the writer no longer needs the lease handle.
         if let Ok(mut platform) = self.platform.lock() {
             let _ = platform.take();
         }
@@ -342,24 +344,25 @@ impl TerminalPlatform for PhysicalSessionPlatform {
     }
 }
 
-/// Test-only gate used to prove that restoration does not depend on the
-/// worker reaching its normal terminal drop path.
+/// Test-only gate used to prove that restoration starts only after worker
+/// quiescence.
 #[cfg(test)]
 pub(super) struct RestorationHook {
     pub(super) armed: std::sync::atomic::AtomicBool,
+    pub(super) requested: std::sync::atomic::AtomicBool,
     pub(super) entered: Arc<std::sync::Barrier>,
     pub(super) release: Arc<std::sync::Barrier>,
     pub(super) completed: std::sync::atomic::AtomicBool,
 }
 
-/// Test-only gate that stalls an output write while the independent owner is
-/// asked to restore terminal modes.
+/// Test-only gate that stalls output so disposal ordering can be observed.
 #[cfg(test)]
 #[derive(Debug)]
 pub(super) struct OutputDelayHook {
     pub(super) armed: std::sync::atomic::AtomicBool,
     pub(super) entered: Arc<std::sync::Barrier>,
     pub(super) release: Arc<std::sync::Barrier>,
+    transcript: Mutex<Vec<Vec<u8>>>,
 }
 
 #[cfg(test)]
@@ -369,7 +372,18 @@ impl OutputDelayHook {
             armed: std::sync::atomic::AtomicBool::new(true),
             entered: Arc::new(std::sync::Barrier::new(2)),
             release: Arc::new(std::sync::Barrier::new(2)),
+            transcript: Mutex::new(Vec::new()),
         })
+    }
+
+    fn record(&self, bytes: &[u8]) {
+        if let Ok(mut transcript) = self.transcript.lock() {
+            transcript.push(bytes.to_vec());
+        }
+    }
+
+    pub(super) fn transcript(&self) -> Vec<Vec<u8>> {
+        self.transcript.lock().map_or_else(|_| Vec::new(), |transcript| transcript.clone())
     }
 
     fn wait_if_armed(&self) {
@@ -387,6 +401,7 @@ impl RestorationHook {
     pub(super) fn new() -> Arc<Self> {
         Arc::new(Self {
             armed: std::sync::atomic::AtomicBool::new(true),
+            requested: std::sync::atomic::AtomicBool::new(false),
             entered: Arc::new(std::sync::Barrier::new(2)),
             release: Arc::new(std::sync::Barrier::new(2)),
             completed: std::sync::atomic::AtomicBool::new(false),
@@ -434,8 +449,8 @@ fn remaining_restoration_time(deadline: Instant) -> Duration {
     deadline.saturating_duration_since(Instant::now())
 }
 
-/// Terminal mode owner that can restore a physical session independently of
-/// the worker holding the byte-writing session.
+/// Terminal mode owner kept separate from the byte-writing worker and released
+/// only after that worker is quiescent.
 pub(super) struct NativeTerminalRestorationOwner {
     state: Mutex<NativeTerminalRestorationState>,
     completion: Condvar,
@@ -520,6 +535,12 @@ impl NativeTerminalRestorationOwner {
         }
         state.in_progress = true;
         state.result = None;
+        #[cfg(test)]
+        if let Ok(hook) = self.hook.lock() {
+            if let Some(hook) = hook.as_ref() {
+                hook.requested.store(true, Ordering::Release);
+            }
+        }
         Ok(true)
     }
 
