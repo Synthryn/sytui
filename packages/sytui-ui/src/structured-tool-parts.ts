@@ -10,10 +10,13 @@ import {
 import { View as NativeView, type UICommonProps, type UIElement } from "@sytui/jsx";
 
 import { createActionBinding } from "./actions.ts";
+import { fraction, mergeLayout } from "./component-helpers.ts";
 import { cleanProps, scopedNodeId, scopedView } from "./component-utils.ts";
 import type { CatalogueComponent } from "./component-types.ts";
 import { Button, Text } from "./controls.ts";
 import { EmptyState } from "./states.ts";
+import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
+import { withResponsiveColumns } from "./responsive.ts";
 
 export const DEFAULT_STRUCTURED_TOOL_PART_MATERIALIZED = 128;
 export const MAX_STRUCTURED_TOOL_PART_RENDER_LENGTH = 16_384;
@@ -29,6 +32,8 @@ export interface StructuredToolPartsProps extends UICommonProps {
   readonly offset?: number;
   readonly followTail?: boolean;
   readonly emptyLabel?: string;
+  /** Terminal width used to stack tool actions in narrow viewports. */
+  readonly columns?: number;
 }
 
 /**
@@ -38,6 +43,9 @@ export interface StructuredToolPartsProps extends UICommonProps {
 export const StructuredToolParts: CatalogueComponent<StructuredToolPartsProps> = (
   props: StructuredToolPartsProps,
 ): UIElement => {
+  if (props.columns === undefined) {
+    return withResponsiveColumns(props, (resolvedProps) => StructuredToolParts(resolvedProps));
+  }
   const {
     children,
     controller,
@@ -48,32 +56,27 @@ export const StructuredToolParts: CatalogueComponent<StructuredToolPartsProps> =
     offset = 0,
     followTail = true,
     emptyLabel = "no tool parts",
+    columns,
     ...rest
   } = props;
+  const narrow = responsiveMode(boundedColumns(columns)) === "narrow";
   const limit = boundedMaterialized(maxMaterialized);
   const source = controller?.snapshot.parts ?? suppliedParts;
   const logicalCount =
     controller?.snapshot.parts.length ?? suppliedParts?.length ?? entries?.length ?? 0;
-  const windowLimit = logicalCount > limit ? Math.max(1, limit - 1) : limit;
-  const window =
-    controller !== undefined
-      ? controller.materialize(windowLimit, offset, followTail)
-      : source === undefined
-        ? materializeEntries(entries ?? [], windowLimit, offset, followTail)
-        : materializeParts(source, windowLimit, offset, followTail);
-  const omitted = Math.max(0, logicalCount - window.length);
-  const content =
-    window.length === 0
-      ? [EmptyState({ message: emptyLabel })]
-      : window.map((part, index) => toolPartRow(part, rest.id, index));
-  if (omitted > 0)
-    content.unshift(Text({ text: `tool parts: ${String(omitted)} omitted`, tone: "muted" }));
+  const windowLimit = materializedLimit(logicalCount, limit);
+  const window = materializeWindow(controller, source, entries, windowLimit, offset, followTail);
+  const content = toolPartContent(window, logicalCount, emptyLabel, rest.id, narrow);
   return NativeView(
     cleanProps({
       ...rest,
       children: children === undefined ? content : [...content, children],
       label,
-      style: { ...rest.style, layout: { ...rest.style?.layout, direction: "column" } },
+      style: mergeLayout(rest.style, {
+        direction: "column",
+        width: rest.style?.layout?.width ?? fraction(1),
+        overflow: rest.style?.layout?.overflow ?? "clip",
+      }),
       semantics: {
         ...rest.semantics,
         role: "log",
@@ -87,10 +90,45 @@ export const StructuredToolParts: CatalogueComponent<StructuredToolPartsProps> =
   );
 };
 
+function materializedLimit(logicalCount: number, limit: number): number {
+  return logicalCount > limit ? Math.max(1, limit - 1) : limit;
+}
+
+function materializeWindow(
+  controller: StructuredToolPartController | undefined,
+  source: readonly StructuredToolPart[] | undefined,
+  entries: readonly AgentStreamEntry[] | undefined,
+  limit: number,
+  offset: number,
+  followTail: boolean,
+): readonly StructuredToolPart[] {
+  if (controller !== undefined) return controller.materialize(limit, offset, followTail);
+  if (source !== undefined) return materializeParts(source, limit, offset, followTail);
+  return materializeEntries(entries ?? [], limit, offset, followTail);
+}
+
+function toolPartContent(
+  window: readonly StructuredToolPart[],
+  logicalCount: number,
+  emptyLabel: string,
+  ownerId: UICommonProps["id"],
+  narrow: boolean,
+): UIElement[] {
+  const content =
+    window.length === 0
+      ? [EmptyState({ message: emptyLabel })]
+      : window.map((part, index) => toolPartRow(part, ownerId, index, narrow));
+  const omitted = Math.max(0, logicalCount - window.length);
+  if (omitted > 0)
+    content.unshift(Text({ text: `tool parts: ${String(omitted)} omitted`, tone: "muted" }));
+  return content;
+}
+
 function toolPartRow(
   part: StructuredToolPart,
   ownerId: UICommonProps["id"],
   index: number,
+  narrow: boolean,
 ): UIElement {
   const expanded = part.expanded === true;
   const title = bounded(
@@ -157,7 +195,16 @@ function toolPartRow(
         Text({ text: `${part.status} · ${title}`, tone: statusTone(part.status) }),
         ...(relation === undefined ? [] : [relation]),
         Text({ text: visiblePayload, tone: part.kind === "error" ? "danger" : "default" }),
-        NativeView({ children: actionChildren, style: { layout: { direction: "row" } } }),
+        NativeView({
+          children: actionChildren,
+          style: {
+            layout: {
+              direction: narrow ? "column" : "row",
+              width: fraction(1),
+              overflow: "clip",
+            },
+          },
+        }),
       ],
       label: title,
       semantics: {
@@ -165,7 +212,7 @@ function toolPartRow(
         name: title,
         value: `${part.status} · ${part.callId}`,
       },
-      style: { layout: { direction: "column" } },
+      style: { layout: { direction: "column", width: fraction(1), overflow: "clip" } },
     },
     ownerId,
     "structured-tool-part",

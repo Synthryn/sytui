@@ -22,6 +22,7 @@ import { Text } from "./controls.ts";
 import { FailureState, LoadingState, EmptyState } from "./states.ts";
 import { CodeBlock, Markdown } from "./markdown.ts";
 import { Diff } from "./diff.ts";
+import { withResponsiveColumns } from "./responsive.ts";
 
 export const DEFAULT_TRANSCRIPT_MATERIALIZED = 128;
 export const MAX_TRANSCRIPT_LABEL_LENGTH = 4_096;
@@ -46,6 +47,8 @@ export interface TranscriptProps extends UICommonProps {
   readonly emptyLabel?: string;
   readonly loadingLabel?: string;
   readonly errorLabel?: string;
+  /** Terminal width used to apply the shared live viewport policy. */
+  readonly columns?: number;
 }
 
 /**
@@ -55,6 +58,9 @@ export interface TranscriptProps extends UICommonProps {
 export const Transcript: CatalogueComponent<TranscriptProps> = (
   props: TranscriptProps,
 ): UIElement => {
+  if (props.columns === undefined) {
+    return withResponsiveColumns(props, (resolvedProps) => Transcript(resolvedProps));
+  }
   const {
     children,
     entries: suppliedEntries,
@@ -68,6 +74,7 @@ export const Transcript: CatalogueComponent<TranscriptProps> = (
     emptyLabel = "no messages",
     loadingLabel = "loading messages...",
     errorLabel = "messages unavailable",
+    columns: _columns,
     ...rest
   } = props;
   const limit = boundedMaterialized(maxMaterialized);

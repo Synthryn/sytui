@@ -13,6 +13,7 @@ import {
   Transcript,
   type TranscriptStatus,
 } from "./transcript.ts";
+import { withResponsiveColumns } from "./responsive.ts";
 import { StructuredToolParts } from "./structured-tool-parts.ts";
 
 export interface AgentStreamProps extends UICommonProps {
@@ -30,12 +31,17 @@ export interface AgentStreamProps extends UICommonProps {
   readonly emptyLabel?: string;
   readonly loadingLabel?: string;
   readonly errorLabel?: string;
+  /** Terminal width used to keep stream rows and tool actions readable. */
+  readonly columns?: number;
 }
 
 /** Maps agent/tool lifecycle rows onto the bounded Markdown/Diff transcript. */
 export const AgentStream: CatalogueComponent<AgentStreamProps> = (
   props: AgentStreamProps,
 ): UIElement => {
+  if (props.columns === undefined) {
+    return withResponsiveColumns(props, (resolvedProps) => AgentStream(resolvedProps));
+  }
   const {
     controller,
     entries: suppliedEntries,
@@ -50,6 +56,7 @@ export const AgentStream: CatalogueComponent<AgentStreamProps> = (
     emptyLabel,
     loadingLabel,
     errorLabel,
+    columns,
     ...rest
   } = props;
   if (partController !== undefined || parts !== undefined) {
@@ -62,6 +69,7 @@ export const AgentStream: CatalogueComponent<AgentStreamProps> = (
       maxMaterialized,
       offset,
       followTail,
+      columns,
     });
   }
   const snapshot = controller?.snapshot;
@@ -95,6 +103,7 @@ export const AgentStream: CatalogueComponent<AgentStreamProps> = (
     ...(emptyLabel === undefined ? {} : { emptyLabel }),
     ...(loadingLabel === undefined ? {} : { loadingLabel }),
     ...(errorLabel === undefined ? {} : { errorLabel }),
+    columns,
     ...(semantics === undefined ? {} : { semantics }),
   });
 };

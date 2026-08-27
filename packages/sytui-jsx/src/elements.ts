@@ -35,6 +35,11 @@ export function componentIdentityFor(element: UIElement): UIComponentIdentity | 
 /** Builds a tree only after the renderer has supplied its live viewport. */
 export type ViewportElementFactory = (context: RenderContext) => UIElement;
 
+/** Return whether an element must be resolved again for each live viewport render. */
+export function hasViewportElementFactory(element: UIElement): boolean {
+  return viewportFactories.has(element);
+}
+
 export function createViewportElement(
   factory: ViewportElementFactory,
   children?: UIChild,

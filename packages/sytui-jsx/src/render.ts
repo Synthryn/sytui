@@ -17,6 +17,7 @@ import {
 } from "@sytui/spec";
 
 import type { UIElement } from "./index.ts";
+import { hasViewportElementFactory } from "./elements.ts";
 import {
   projectElementWithMetadata,
   type ProjectedElement,
@@ -101,7 +102,11 @@ function projectElementCached(
   // Viewport factories are intentionally resolved on every call. Their
   // output may depend on caller-owned state even when the factory element is
   // referentially stable; retaining it would violate revision invalidation.
-  if (element.kind === "fragment" || !isImmutableElement(element)) {
+  if (
+    element.kind === "fragment" ||
+    hasViewportElementFactory(element) ||
+    !isImmutableElement(element)
+  ) {
     return projectElementWithMetadata(element, options);
   }
 
