@@ -356,6 +356,7 @@ describe("SyTUI adversarial security corpus", () => {
         contractId: "sytui.core",
         contractRevision: SYTUI_CORE_REVISION,
         semanticHash: SEMANTIC_HASH,
+        extensionApi: ">=0.4 <0.5",
         contributionId: "security.theme",
         displayName: "Security theme",
         extensionClass: "declarative",

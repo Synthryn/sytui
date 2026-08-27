@@ -2,20 +2,47 @@
 
 Deterministic testing utilities for SyTUI applications and adapters.
 
-The package provides four complementary layers:
+The package provides five complementary layers:
 
 - scenario loading, replay, seeded clocks, minimization, structural diffs, and
   reviewed golden artifacts
 - headless component rendering with semantic, accessibility, frame, screen,
   keyboard, pointer, text, paste, resize, and command assertions
 - bounded diagnostics and privacy-safe replay artifacts
-- the native-free Tier A benchmark harness used by the standalone benchmark
-  entrypoint
+- the native Rust session harness used by product tests
+- the Tier A benchmark harness used by the standalone benchmark entrypoint
 
 All test helpers use injected clocks, routes, capabilities, and observations.
 They do not open a terminal, start a PTY, sleep on wall time, or depend on
 credentials or network access. Call `dispose` on component renderers when a
 test completes.
+
+## Native session example
+
+`createNativeTestHarness` runs the built Rust Node-API session without a PTY or
+network. It provides a virtual clock, bounded event/output drains, and
+terminal input injection. Captures include stable canonical JSON and a SHA-256
+digest for reviewed goldens:
+
+```ts
+const harness = createNativeTestHarness({
+  viewport: { columns: 80, rows: 24 },
+  initialMicros: "0",
+});
+try {
+  harness.clock.advanceTo("1000");
+  harness.terminal.key("Enter");
+  harness.terminal.text("ready");
+  const capture = harness.capture();
+  expect(capture.canonicalJson).toBe(expectedGolden);
+} finally {
+  harness.dispose();
+}
+```
+
+The harness accepts encoded native mutation batches through `commit`; product
+tests should obtain those bytes from the public renderer rather than encoding
+private protocol records themselves.
 
 ## Component example
 

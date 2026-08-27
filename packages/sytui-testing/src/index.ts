@@ -227,6 +227,30 @@ export type {
 } from "./minimizer.ts";
 export type { PrivacyMode } from "./privacy.ts";
 export {
+  createNativeTestHarness,
+  DEFAULT_NATIVE_TEST_MAX_CAPTURE_BYTES,
+  DEFAULT_NATIVE_TEST_MAX_DRAIN,
+  DEFAULT_NATIVE_TEST_VIEWPORT,
+  MAX_NATIVE_TEST_INPUT_BYTES,
+  NativeTestHarnessError,
+  NATIVE_TEST_CAPTURE_SCHEMA,
+  NATIVE_TEST_HARNESS_REVISION,
+} from "./native-harness.ts";
+export type {
+  NativeTestCapture,
+  NativeTestCommit,
+  NativeTestDrain,
+  NativeTestHarness,
+  NativeTestHarnessErrorCode,
+  NativeTestHarnessOptions,
+  NativeTestInputCapture,
+  NativeTestInputReceipt,
+  NativeTestModifier,
+  NativeTestResizeReceipt,
+  NativeTestTerminal,
+  NativeTestViewport,
+} from "./native-harness.ts";
+export {
   ComponentTestRenderer,
   ComponentTestRendererException,
   createComponentTestRenderer,
