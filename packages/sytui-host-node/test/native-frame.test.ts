@@ -79,10 +79,15 @@ function cells(value: Record<string, unknown>): Record<string, unknown>[] {
 
 function records(value: unknown, label: string): Record<string, unknown>[] {
   if (!Array.isArray(value)) throw new Error(`fixture ${label} are not an array`);
-  for (const entry of value) {
-    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
-      throw new Error(`fixture ${label} entry is not an object`);
-    }
-  }
-  return value as Record<string, unknown>[];
+  const entries: unknown[] = value;
+  if (!isRecordArray(entries)) throw new Error(`fixture ${label} entry is not an object`);
+  return entries;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isRecordArray(value: readonly unknown[]): value is Record<string, unknown>[] {
+  return value.every(isRecord);
 }

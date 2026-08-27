@@ -2,7 +2,10 @@ import { parseNativeGeometry, type NativeInteractionGeometry } from "./native-ge
 import { nativeFrameSnapshot, type NativeFrameSnapshot } from "./native-frame.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
-import { installNativeLoadedSessionMethods } from "./native-loaded-session.ts";
+import {
+  installNativeLoadedSessionMethods,
+  nativeOptionalWaitForCommit,
+} from "./native-loaded-session.ts";
 import { nativeOptionalOutputMethods } from "./native-output-session.ts";
 import type {
   InputCompositionPhase,
@@ -284,36 +287,15 @@ interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly dispose: (...args: readonly unknown[]) => unknown;
   readonly isDisposed: (...args: readonly unknown[]) => unknown;
   readonly commit: (...args: readonly unknown[]) => unknown;
-  readonly commit_with_context?: (...args: readonly unknown[]) => unknown;
-  readonly commitWithContext?: (...args: readonly unknown[]) => unknown;
   readonly drainEvents: (...args: readonly unknown[]) => unknown;
   readonly pendingEvents: (...args: readonly unknown[]) => unknown;
-  readonly pending_ready_events?: (...args: readonly unknown[]) => unknown;
-  readonly pendingReadyEvents?: (...args: readonly unknown[]) => unknown;
-  readonly wait_for_commit?: (...args: readonly unknown[]) => unknown;
-  readonly waitForCommit?: (...args: readonly unknown[]) => unknown;
   readonly feedInput: (...args: readonly unknown[]) => unknown;
-  readonly feed_input_with_admission?: (...args: readonly unknown[]) => unknown;
-  readonly feedInputWithAdmission?: (...args: readonly unknown[]) => unknown;
-  readonly eof?: (...args: readonly unknown[]) => unknown;
-  readonly signal?: (...args: readonly unknown[]) => unknown;
-  readonly composition?: (...args: readonly unknown[]) => unknown;
   readonly drainInputEvents: (...args: readonly unknown[]) => unknown;
-  readonly drain_input_events_with_provenance?: (...args: readonly unknown[]) => unknown;
-  readonly drainInputEventsWithProvenance?: (...args: readonly unknown[]) => unknown;
   readonly pendingInputEvents: (...args: readonly unknown[]) => unknown;
-  readonly pending_ready_input_events?: (...args: readonly unknown[]) => unknown;
-  readonly pendingReadyInputEvents?: (...args: readonly unknown[]) => unknown;
   readonly resize: (...args: readonly unknown[]) => unknown;
   readonly drainOutput: (...args: readonly unknown[]) => unknown;
   readonly pendingOutput: (...args: readonly unknown[]) => unknown;
   readonly lastFrameRevision: (...args: readonly unknown[]) => unknown;
-  readonly last_applied_commit?: (...args: readonly unknown[]) => unknown;
-  readonly lastAppliedCommit?: (...args: readonly unknown[]) => unknown;
-  readonly peek_output_with_provenance?: (...args: readonly unknown[]) => unknown;
-  readonly peekOutputWithProvenance?: (...args: readonly unknown[]) => unknown;
-  readonly drain_output_with_provenance?: (...args: readonly unknown[]) => unknown;
-  readonly drainOutputWithProvenance?: (...args: readonly unknown[]) => unknown;
   readonly setWakeHandler: (...args: readonly unknown[]) => unknown;
   readonly wakeCount: (...args: readonly unknown[]) => unknown;
 }
@@ -555,28 +537,12 @@ function nativeOptionalSessionMethods(
   const composition = value.composition;
   const lastAppliedCommit = value.last_applied_commit ?? value.lastAppliedCommit;
   const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
-  const waitForCommit = value.wait_for_commit ?? value.waitForCommit;
   const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
   return {
     ...(isFunction(pendingReadyEvents)
       ? {
           pendingReadyEvents(): number {
             return nativeCount(pendingReadyEvents.call(value), "ready event count", artifactPath);
-          },
-        }
-      : {}),
-    ...(isFunction(waitForCommit)
-      ? {
-          waitForCommit(transaction: string): boolean {
-            const result: unknown = waitForCommit.call(value, transaction);
-            if (typeof result !== "boolean") {
-              throw new NativeLoaderError(
-                "SYTUI_NATIVE_ARTIFACT_INVALID",
-                "the artifact returned a non-boolean commit wait result",
-                artifactPath,
-              );
-            }
-            return result;
           },
         }
       : {}),
@@ -670,6 +636,7 @@ function nativeOptionalSessionMethods(
           },
         }
       : {}),
+    ...nativeOptionalWaitForCommit(value, artifactPath, invalidNativeArtifact),
     ...nativeOptionalAppliedCommit(lastAppliedCommit, value, artifactPath),
     ...nativeOptionalOutputMethods(value, artifactPath, invalidNativeArtifact),
   };

@@ -5,6 +5,29 @@ import type {
   NativeSessionHandle,
 } from "./native.ts";
 
+type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
+
+export function nativeOptionalWaitForCommit(
+  value: Readonly<Record<string, unknown>>,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+): Pick<NativeSessionHandle, "waitForCommit"> {
+  const waitForCommit = value.wait_for_commit ?? value.waitForCommit;
+  if (typeof waitForCommit !== "function") return {};
+  return {
+    waitForCommit(transaction: string): boolean {
+      const result: unknown = waitForCommit.call(value, transaction);
+      if (typeof result !== "boolean") {
+        throw invalidArtifact(
+          "the artifact returned a non-boolean commit wait result",
+          artifactPath,
+        );
+      }
+      return result;
+    },
+  };
+}
+
 /** Installs optional methods only when the loaded artifact exposes them. */
 export function installNativeLoadedSessionMethods(
   target: NativeSessionHandle,
