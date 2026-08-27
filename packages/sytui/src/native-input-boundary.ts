@@ -1,6 +1,7 @@
 import type {
   InputInteractionArtifactSnapshot,
   NativeCommitEvidence,
+  NativeGeometryHitRegion,
   NativeGeometryPlacement,
   NativeInteractionGeometry,
   NativeInteractionEvidence,
@@ -18,7 +19,7 @@ function boundGeometry(
   geometry: NativeInteractionGeometry | undefined,
   bindings: readonly NativeTargetBinding[],
 ): NativeInteractionGeometry | undefined {
-  if (geometry === undefined || bindings.length === 0) return geometry;
+  if (geometry === undefined) return undefined;
   if (bindings.length > MAX_NATIVE_TARGET_BINDINGS) {
     throw new Error("native target binding map exceeds its bounded limit");
   }
@@ -30,6 +31,13 @@ function boundGeometry(
     }
     byNative.set(binding.nativeNode, binding);
     publicNodes.add(binding.publicNode);
+  }
+  const placementsByNative = new Map<string, NativeGeometryPlacement>();
+  for (const placement of geometry.placements) {
+    if (placementsByNative.has(placement.nativeNode)) {
+      throw new Error(`native geometry contains duplicate native node ${placement.nativeNode}`);
+    }
+    placementsByNative.set(placement.nativeNode, placement);
   }
   const placementNodes = new Set<string>();
   const placements = geometry.placements.map((placement) => {
@@ -49,7 +57,62 @@ function boundGeometry(
       owner: ownerBinding?.publicNode ?? placement.owner,
     });
   });
-  return Object.freeze({ ...geometry, placements: Object.freeze(placements) });
+  const hitRegionKeys = new Set<string>();
+  const hitRegions = geometry.hitRegions?.map((region, index) => {
+    const targetPlacement = placementsByNative.get(region.target.nativeNode);
+    if (targetPlacement === undefined) {
+      throw new Error(`native geometry is missing hit region ${index} target placement`);
+    }
+    const ownerPlacement = placementsByNative.get(region.owner.nativeNode);
+    if (ownerPlacement === undefined) {
+      throw new Error(`native geometry is missing hit region ${index} owner placement`);
+    }
+    const boundTarget = boundGeometryTarget(
+      region.target,
+      targetPlacement,
+      byNative.get(region.target.nativeNode),
+      `hit region ${index} target`,
+    );
+    const owner = boundGeometryTarget(
+      region.owner,
+      ownerPlacement,
+      byNative.get(region.owner.nativeNode),
+      `hit region ${index} owner`,
+    );
+    const key = `${boundTarget.node}:${boundTarget.generation}/${owner.node}:${owner.generation}`;
+    if (hitRegionKeys.has(key)) {
+      throw new Error(`native geometry contains duplicate hit region ${key}`);
+    }
+    hitRegionKeys.add(key);
+    return Object.freeze({ ...region, target: boundTarget, owner });
+  });
+  return Object.freeze({
+    ...geometry,
+    placements: Object.freeze(placements),
+    ...(hitRegions === undefined ? {} : { hitRegions: Object.freeze(hitRegions) }),
+  });
+}
+
+function boundGeometryTarget(
+  geometryTarget: NativeGeometryHitRegion["target"],
+  placement: NativeGeometryPlacement,
+  binding: NativeTargetBinding | undefined,
+  label: string,
+): NativeGeometryHitRegion["target"] {
+  if (binding !== undefined && binding.generation !== geometryTarget.generation) {
+    throw new Error(`native target binding generation mismatch for ${label}`);
+  }
+  if (placement.generation !== geometryTarget.generation) {
+    throw new Error(`native geometry generation mismatch for ${label}`);
+  }
+  const node = binding?.publicNode ?? placement.node;
+  if (geometryTarget.node !== placement.node && geometryTarget.node !== node) {
+    throw new Error(`native geometry node mismatch for ${label}`);
+  }
+  return Object.freeze({
+    ...geometryTarget,
+    node,
+  });
 }
 
 function placementFor(
@@ -95,6 +158,22 @@ function geometryRect(
   return rect === null ? null : Object.freeze({ ...rect });
 }
 
+function geometryWitnessMatches(
+  geometry: NativeInteractionGeometry,
+  commit: NativeCommitEvidence,
+): boolean {
+  const witness = geometry.witness;
+  if (witness === undefined) return false;
+  return (
+    witness.transaction === commit.transaction &&
+    witness.sessionGeneration === commit.sessionGeneration.toString(10) &&
+    witness.sceneRevision === commit.sceneRevision.toString(10) &&
+    witness.rootEpoch === commit.rootEpoch.toString(10) &&
+    witness.columns === commit.viewport.columns &&
+    witness.rows === commit.viewport.rows
+  );
+}
+
 export function nativeEvidence(
   commit: NativeCommitEvidence,
   artifacts: InputInteractionArtifactSnapshot,
@@ -102,6 +181,11 @@ export function nativeEvidence(
   targetBindings: readonly NativeTargetBinding[] = [],
 ): NativeInteractionEvidence {
   const nativeGeometry = boundGeometry(geometry, targetBindings);
+  if (nativeGeometry !== undefined && !geometryWitnessMatches(nativeGeometry, commit)) {
+    if (nativeGeometry.witness !== undefined) {
+      throw new Error("native geometry witness does not match its applied commit");
+    }
+  }
   const targets = Object.freeze(
     artifacts.targets.map((entry) => target(commit, entry.nodeId, nativeGeometry)),
   );
@@ -111,23 +195,43 @@ export function nativeEvidence(
       const nativeOwner = target(commit, region.ownerId, nativeGeometry);
       const targetPlacement = placementFor(nativeGeometry, region.targetId);
       const ownerPlacement = placementFor(nativeGeometry, region.ownerId);
+      const nativeHitRegion = nativeGeometry?.hitRegions?.find(
+        (candidate) =>
+          candidate.target.node === region.targetId.toString(10) &&
+          candidate.owner.node === region.ownerId.toString(10),
+      );
+      if (nativeGeometry?.hitRegions !== undefined && nativeHitRegion === undefined) {
+        throw new Error(
+          `native geometry is missing hit region ${region.targetId.toString(10)}/${region.ownerId.toString(10)}`,
+        );
+      }
       const nativeRect =
-        targetPlacement === undefined ? Object.freeze({ ...region.rect }) : targetPlacement.rect;
+        nativeHitRegion?.rect ??
+        (targetPlacement === undefined ? Object.freeze({ ...region.rect }) : targetPlacement.rect);
       const nativeClipRect =
-        targetPlacement === undefined
-          ? region.clipRect
-          : geometryRect(targetPlacement, "clippedRect");
+        nativeHitRegion !== undefined
+          ? nativeHitRegion.clipRect
+          : targetPlacement === undefined
+            ? region.clipRect
+            : geometryRect(targetPlacement, "clippedRect");
       const nativeOwnerSpan =
-        ownerPlacement === undefined
-          ? region.ownerSpan
-          : geometryRect(ownerPlacement, "clippedRect");
+        nativeHitRegion !== undefined
+          ? nativeHitRegion.ownerSpan
+          : ownerPlacement === undefined
+            ? region.ownerSpan
+            : geometryRect(ownerPlacement, "clippedRect");
       const nativeScrollOffset =
-        targetPlacement === undefined
-          ? region.scrollOffset
-          : Object.freeze({
-              column: targetPlacement.scrollOffset.columns,
-              row: targetPlacement.scrollOffset.rows,
-            });
+        nativeHitRegion !== undefined
+          ? Object.freeze({
+              column: nativeHitRegion.scrollOffset.columns,
+              row: nativeHitRegion.scrollOffset.rows,
+            })
+          : targetPlacement === undefined
+            ? region.scrollOffset
+            : Object.freeze({
+                column: targetPlacement.scrollOffset.columns,
+                row: targetPlacement.scrollOffset.rows,
+              });
       return Object.freeze({
         target: nativeTarget,
         owner: nativeOwner,
@@ -136,8 +240,9 @@ export function nativeEvidence(
         ...(nativeOwnerSpan === undefined ? {} : { ownerSpan: nativeOwnerSpan }),
         ...(nativeScrollOffset === undefined ? {} : { scrollOffset: nativeScrollOffset }),
         layer: region.layer,
-        paintOrder: targetPlacement?.sourceOrder ?? region.paintOrder,
-        visible: targetPlacement?.visible ?? region.visible,
+        paintOrder:
+          nativeHitRegion?.paintOrder ?? targetPlacement?.sourceOrder ?? region.paintOrder,
+        visible: nativeHitRegion?.visible ?? targetPlacement?.visible ?? region.visible,
       });
     }),
   );

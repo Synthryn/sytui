@@ -3,6 +3,7 @@ import { createAccessibilitySnapshot } from "@sytui/core";
 import type {
   InputInteractionArtifactSnapshot,
   NativeCommitEvidence,
+  NativeGeometryHitRegion,
   NativeGeometryPlacement,
   NativeInteractionGeometry,
   NativeTargetBinding,
@@ -89,10 +90,46 @@ function artifacts(): InputInteractionArtifactSnapshot {
   };
 }
 
-function geometry(): NativeInteractionGeometry {
+function emptyArtifacts(): InputInteractionArtifactSnapshot {
+  const base = artifacts();
+  return {
+    ...base,
+    focusOrder: [],
+    focusScopes: [],
+    hitRegions: [],
+    parents: [],
+    targets: [],
+  };
+}
+
+type GeometryWithHitRegion = NativeInteractionGeometry & {
+  readonly hitRegions: readonly [NativeGeometryHitRegion];
+};
+
+function geometry(): GeometryWithHitRegion {
   return {
     geometryHash: "71",
+    witness: {
+      transaction: "5",
+      sessionGeneration: "9",
+      sceneRevision: "4",
+      rootEpoch: "2",
+      columns: 80,
+      rows: 24,
+    },
     placements: [geometryPlacement("11", "3", 4), geometryPlacement("22", "7", 12)],
+    hitRegions: [
+      {
+        target: { node: "11", generation: "3", nativeNode: "11" },
+        owner: { node: "11", generation: "3", nativeNode: "11" },
+        rect: { column: 4, row: 2, width: 5, height: 3 },
+        clipRect: { column: 4, row: 2, width: 5, height: 3 },
+        ownerSpan: { column: 4, row: 2, width: 5, height: 3 },
+        scrollOffset: { columns: 0, rows: 0 },
+        visible: true,
+        paintOrder: 11,
+      },
+    ],
   };
 }
 
@@ -137,9 +174,29 @@ describe("native input evidence", () => {
       artifacts(),
       {
         geometryHash: "72",
+        witness: {
+          transaction: "5",
+          sessionGeneration: "9",
+          sceneRevision: "4",
+          rootEpoch: "2",
+          columns: 80,
+          rows: 24,
+        },
         placements: [
           geometryPlacement("101", "3", 1, 3, "101", 6, 2),
           geometryPlacement("102", "7", 1, 3, "101", 6, 2),
+        ],
+        hitRegions: [
+          {
+            target: { node: "101", generation: "3", nativeNode: "101" },
+            owner: { node: "101", generation: "3", nativeNode: "101" },
+            rect: { column: 1, row: 3, width: 6, height: 2 },
+            clipRect: { column: 1, row: 3, width: 6, height: 2 },
+            ownerSpan: { column: 1, row: 3, width: 6, height: 2 },
+            scrollOffset: { columns: 0, rows: 0 },
+            visible: true,
+            paintOrder: 101,
+          },
         ],
       },
       bindings,
@@ -162,5 +219,105 @@ describe("native input evidence", () => {
       },
     ]);
     expect(evidence.commit.geometry?.placements.map((item) => item.node)).toEqual(["11", "22"]);
+  });
+
+  it("rejects geometry that claims a different applied commit", () => {
+    expect(() =>
+      nativeEvidence(
+        {
+          acknowledged: true,
+          transaction: "5",
+          sessionGeneration: "9",
+          sceneRevision: "4",
+          rootEpoch: "2",
+          viewport: { columns: 80, rows: 24 },
+        },
+        artifacts(),
+        {
+          ...geometry(),
+          witness: {
+            transaction: "5",
+            sessionGeneration: "9",
+            sceneRevision: "5",
+            rootEpoch: "2",
+            columns: 80,
+            rows: 24,
+          },
+        },
+      ),
+    ).toThrow("native geometry witness does not match its applied commit");
+  });
+
+  it("accepts an empty Rust-applied frame with a matching witness", () => {
+    const commit: NativeCommitEvidence = {
+      acknowledged: true,
+      transaction: "5",
+      sessionGeneration: "9",
+      sceneRevision: "4",
+      rootEpoch: "2",
+      viewport: { columns: 80, rows: 24 },
+    };
+    const evidence = nativeEvidence(commit, emptyArtifacts(), {
+      ...geometry(),
+      placements: [],
+      hitRegions: [],
+    });
+    expect(evidence.targets).toEqual([]);
+    expect(evidence.hitRegions).toEqual([]);
+    expect(evidence.commit.geometry?.placements).toEqual([]);
+  });
+
+  it("rejects a hit region whose generation is not retained by its placement", () => {
+    const source = geometry();
+    const region = source.hitRegions[0];
+    expect(() =>
+      nativeEvidence(
+        {
+          acknowledged: true,
+          transaction: "5",
+          sessionGeneration: "9",
+          sceneRevision: "4",
+          rootEpoch: "2",
+          viewport: { columns: 80, rows: 24 },
+        },
+        artifacts(),
+        {
+          ...source,
+          hitRegions: [
+            {
+              ...region,
+              target: { ...region.target, generation: "99" },
+            },
+          ],
+        },
+      ),
+    ).toThrow("native geometry generation mismatch for hit region 0 target");
+  });
+
+  it("rejects a hit region that does not reference a retained placement", () => {
+    const source = geometry();
+    const region = source.hitRegions[0];
+    expect(() =>
+      nativeEvidence(
+        {
+          acknowledged: true,
+          transaction: "5",
+          sessionGeneration: "9",
+          sceneRevision: "4",
+          rootEpoch: "2",
+          viewport: { columns: 80, rows: 24 },
+        },
+        artifacts(),
+        {
+          ...source,
+          hitRegions: [
+            {
+              ...region,
+              target: { ...region.target, node: "99", nativeNode: "99" },
+            },
+          ],
+        },
+      ),
+    ).toThrow("native geometry is missing hit region 0 target placement");
   });
 });
