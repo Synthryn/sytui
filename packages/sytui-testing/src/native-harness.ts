@@ -78,6 +78,7 @@ export class NativeTestHarnessError extends Error {
 export interface NativeTestInputReceipt {
   readonly kind: "bytes" | "key" | "text" | "paste";
   readonly bytes: Uint8Array;
+  /** Number of decoded native parser records admitted by this feed. */
   readonly count: number;
   readonly admissionId: string | null;
   readonly atMicros: string;

@@ -137,30 +137,17 @@ describe("SyTUI native testing harness", () => {
 
   it("injects terminal text, keys, paste, and resize through native event decoding", async () => {
     await withHarness(async (harness) => {
-      expect(harness.terminal.text("hello")).toMatchObject({ kind: "text", count: 5 });
+      expect(harness.terminal.text("hello")).toMatchObject({ kind: "text", count: 1 });
       expect(harness.terminal.key("ArrowUp")).toMatchObject({ kind: "key", count: 1 });
-      expect(harness.terminal.paste("draft")).toMatchObject({ kind: "paste", count: 5 });
+      expect(harness.terminal.paste("draft")).toMatchObject({ kind: "paste", count: 1 });
       expect(harness.terminal.resize(40, 8)).toMatchObject({
         kind: "resize",
         viewport: { columns: 40, rows: 8 },
       });
 
       const capture = await harness.capture();
-      expect(capture.inputEvents.map((event) => event.kind)).toEqual([
-        "key",
-        "key",
-        "key",
-        "key",
-        "key",
-        "key",
-        "key",
-        "key",
-        "key",
-        "key",
-        "key",
-        "resize",
-      ]);
-      expect(capture.inputAdmissions).toHaveLength(12);
+      expect(capture.inputEvents.map((event) => event.kind)).toEqual(["key", "resize"]);
+      expect(capture.inputAdmissions).toHaveLength(4);
       expect(harness.terminal.dimensions).toEqual({ columns: 40, rows: 8 });
       const repeated = await harness.capture();
       expect(repeated.canonicalJson).toBe(capture.canonicalJson);

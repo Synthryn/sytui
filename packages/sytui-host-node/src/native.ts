@@ -123,6 +123,7 @@ export interface NativeInputAdmission {
 
 /** Native acknowledgement for one physical input feed. */
 export interface NativeInputFeedAcknowledgement {
+  /** Number of decoded native parser records admitted by this feed. */
   readonly count: number;
   readonly admissionId: string | null;
 }
