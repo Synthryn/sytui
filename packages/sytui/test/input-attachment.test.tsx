@@ -319,7 +319,7 @@ describe("facade input attachments", () => {
   });
 
   it("fans out one upstream source subscription to every facade listener", () => {
-    let upstreamListener: (() => void) | null = null;
+    const upstreamListeners: Array<() => void> = [];
     let subscribeCalls = 0;
     let unsubscribeCalls = 0;
     const source: AppSource<null> = {
@@ -327,7 +327,7 @@ describe("facade input attachments", () => {
       render: (): UIElement => inputElement(),
       subscribe: (listener): (() => void) => {
         subscribeCalls += 1;
-        upstreamListener = listener;
+        upstreamListeners.push(listener);
         return () => {
           unsubscribeCalls += 1;
         };
@@ -340,7 +340,7 @@ describe("facade input attachments", () => {
     const removeSecond = aware.subscribe(() => notifications.push("second"));
 
     expect(subscribeCalls).toBe(1);
-    upstreamListener?.();
+    upstreamListeners[0]?.();
     expect(notifications).toEqual(["first", "second"]);
 
     removeFirst();
