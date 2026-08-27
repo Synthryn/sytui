@@ -346,6 +346,16 @@ impl LayoutMapper {
     }
 
     fn measurement(&self, node: &RetainedNode) -> Result<Option<LayoutSize>, LayoutMappingError> {
+        // The reconciler represents a text-element root as an empty retained
+        // root with its string in a child text node. Let that child contribute
+        // the root's intrinsic size instead of treating the empty root as a
+        // zero-sized intrinsic leaf.
+        if node.kind == NodeKind::Root
+            && !node.children.is_empty()
+            && node.text.as_deref().is_none_or(str::is_empty)
+        {
+            return Ok(None);
+        }
         let width = measurement_token(&node.properties, &MEASURE_WIDTH)
             .map(|value| self.dimension(value, "measurement width"))
             .transpose()?;
@@ -363,8 +373,8 @@ impl LayoutMapper {
 
     fn text_measurement(node: &RetainedNode) -> Result<Option<LayoutSize>, LayoutMappingError> {
         let text = match node.kind {
-            NodeKind::Text => node.text.as_deref(),
-            _ => node.properties.get("text").and_then(|value| match value {
+            NodeKind::Root | NodeKind::Text => node.text.as_deref(),
+            NodeKind::View => node.properties.get("text").and_then(|value| match value {
                 PropertyValue::Text(value) => Some(value.as_str()),
                 _ => None,
             }),

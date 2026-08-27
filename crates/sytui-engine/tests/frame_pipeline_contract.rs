@@ -213,3 +213,91 @@ fn layout_viewport_resize_invalidates_the_composed_frame_cache() {
     let resized = engine.commit_frame(8).expect("resized frame");
     assert_eq!(resized.screen().rows(), 3);
 }
+
+#[test]
+fn native_pipeline_paints_root_text_after_layout() {
+    let root = handle(1);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::SetText { handle: root, text: text("==") },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let layout = engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("layout");
+    let placement = layout.placements.iter().find(|placement| placement.id == 1).copied();
+    assert_eq!(placement.map(|placement| placement.rect.width), Some(2));
+    assert_eq!(placement.map(|placement| placement.visible), Some(true));
+    let frame = engine.commit_frame(20).expect("frame");
+    assert_eq!(frame.screen().text_at(0, 0), Some("="));
+    assert_eq!(frame.screen().text_at(0, 1), Some("="));
+    assert_eq!(frame.ansi().as_str().matches('=').count(), 2);
+}
+
+#[test]
+fn native_pipeline_updates_nested_text_after_layout() {
+    let mut engine = Engine::new();
+    engine.apply_batch(&first_frame("before")).expect("batch applies");
+    let layout = engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("layout");
+    let text_placement = layout.placements.iter().find(|placement| placement.id == 3).copied();
+    assert_eq!(text_placement.map(|placement| placement.rect.width), Some(6));
+    let first = engine.commit_frame(20).expect("first frame");
+    assert_eq!(first.screen().text_at(0, 0), Some("b"));
+
+    let update = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::SetText { handle: handle(3), text: text("after") },
+            Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+        ],
+    )
+    .expect("update");
+    engine.apply_batch(&update).expect("update applies");
+    engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("updated layout");
+    let second = engine.commit_frame(20).expect("second frame");
+    assert_eq!(second.screen().text_at(0, 0), Some("a"));
+    assert_eq!(second.screen().text_at(0, 4), Some("r"));
+}
+
+#[test]
+fn native_pipeline_handles_text_root_with_child_text() {
+    let root = handle(1);
+    let child = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::SetText { handle: root, text: text("") },
+            Mutation::CreateText { handle: child, parent: root, text: text("before") },
+            Mutation::Append { parent: root, child },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let layout = engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("layout");
+    let placement = layout.placements.iter().find(|placement| placement.id == 2).copied();
+    assert_eq!(placement.map(|placement| placement.rect.width), Some(6));
+    assert_eq!(placement.map(|placement| placement.visible), Some(true));
+    let frame = engine.commit_frame(20).expect("frame");
+    assert_eq!(frame.screen().text_at(0, 0), Some("b"));
+
+    let update = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::SetText { handle: child, text: text("after") },
+            Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+        ],
+    )
+    .expect("update");
+    engine.apply_batch(&update).expect("update applies");
+    engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("updated layout");
+    let updated = engine.commit_frame(20).expect("updated frame");
+    assert_eq!(updated.screen().text_at(0, 0), Some("a"));
+    assert_eq!(updated.screen().text_at(0, 4), Some("r"));
+}
