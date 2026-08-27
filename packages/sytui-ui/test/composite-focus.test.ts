@@ -42,7 +42,7 @@ function activeNode(
 
 function requireRoleNode(
   scene: SceneSnapshot,
-  role: "list" | "listitem" | "row" | "tab" | "treeitem",
+  role: "list" | "listitem" | "row" | "tab" | "tabpanel" | "treeitem",
 ): SceneSnapshot["nodes"][number] {
   const node = scene.nodes.find((candidate) => candidate.semantics?.role === role);
   if (node === undefined) throw new Error(`missing semantic ${role}`);
@@ -69,19 +69,8 @@ describe("@sytui/ui composite focus contracts", () => {
   it("publishes one roving tab stop and keeps focus state aligned with selection", () => {
     const cases: readonly Readonly<{
       readonly element: UIElement;
-      readonly role: "listitem" | "row" | "tab" | "treeitem";
+      readonly role: "listitem" | "row" | "treeitem";
     }>[] = [
-      {
-        role: "tab",
-        element: Tabs({
-          activeId: "logs",
-          items: [
-            { id: "overview", label: "Overview" },
-            { id: "logs", label: "Logs" },
-            { id: "disabled", label: "Disabled", disabled: true },
-          ],
-        }),
-      },
       {
         role: "listitem",
         element: List({
@@ -130,10 +119,38 @@ describe("@sytui/ui composite focus contracts", () => {
       const active = requireFirstNode(focusable);
 
       expect(focusable).toHaveLength(1);
-      expect(rendered.interaction.focusOrder).toEqual([BigInt(active.id)]);
       expect(selected).toHaveLength(1);
       expect(active.semantics?.state.selected).toBe(true);
+
+      expect(rendered.interaction.focusOrder).toEqual([BigInt(active.id)]);
     }
+  });
+
+  it("keeps the active tab and panel keyboard reachable without extra tab stops", () => {
+    const rendered = render(
+      Tabs({
+        activeId: "logs",
+        items: [
+          { id: "overview", label: "Overview" },
+          { id: "logs", label: "Logs" },
+          { id: "disabled", label: "Disabled", disabled: true },
+        ],
+      }),
+    );
+    const tabs = roleNodes(rendered.scene, "tab");
+    const active = requireFirstNode(tabs.filter((node) => node.style.interaction.focusable));
+    const panel = requireRoleNode(rendered.scene, "tabpanel");
+    const disabledTab = tabs.find((node) => node.semantics?.name === "Disabled");
+
+    expect(tabs.filter((node) => node.style.interaction.focusable)).toHaveLength(1);
+    expect(panel.style.interaction).toMatchObject({ disabled: false, focusable: true });
+    expect(disabledTab?.style.interaction).toMatchObject({ disabled: true, focusable: false });
+    expect(rendered.interaction.focusOrder).toEqual([BigInt(active.id), BigInt(panel.id)]);
+
+    const focus = new FocusManager();
+    expect(focus.replaceScopes(rendered.interaction.focusScopes)).toMatchObject({ ok: true });
+    expect(focus.focus(BigInt(active.id))).toMatchObject({ ok: true, value: BigInt(active.id) });
+    expect(focus.move("next")).toMatchObject({ ok: true, value: BigInt(panel.id) });
   });
 
   it("keeps Tab and Shift+Tab on the composite's single stop", () => {
@@ -382,6 +399,11 @@ describe("@sytui/ui composite focus contracts", () => {
       }),
     );
     expect(disabledTabs.interaction.focusOrder).toEqual([]);
+    const disabledPanel = requireRoleNode(disabledTabs.scene, "tabpanel");
+    expect(disabledPanel).toMatchObject({
+      semantics: { role: "tabpanel", state: { disabled: true } },
+      style: { interaction: { disabled: true, focusable: false } },
+    });
     expect(
       disabledTabs.scene.nodes.find((node) => node.semantics?.role === "tablist"),
     ).toMatchObject({
