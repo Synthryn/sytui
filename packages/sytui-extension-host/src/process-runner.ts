@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess } from "node:child_process";
 
 import {
   ComponentRunnerBoundaryError,
@@ -10,20 +10,11 @@ import {
 } from "./contracts.ts";
 import { boundedJsonFrame, encodedByteLength } from "./bounded-json.ts";
 import {
-  createLinuxProcessCgroup,
-  assignLinuxProcessCgroup,
-  cleanupLinuxComponentRoot,
-  createLinuxComponentRoot,
-  darwinProcessEnvironment,
-  nodePermissionArguments,
   processBoundaryAvailability,
   verifyLinuxProcessCgroupMembership,
-  linuxMountIsolationCommand,
-  linuxRuntimePaths,
   type ResidentMemoryAccounting,
-  type ProcessBoundary,
 } from "./process-boundary.ts";
-import { COMPONENT_PROCESS_SOURCE } from "./process-source.ts";
+import { killLinuxProcessGroup, spawnProcess } from "./process-launcher.ts";
 import { SHARED_RESIDENT_MEMORY_MONITOR } from "./resident-memory-monitor.ts";
 
 export { processBoundaryAvailability } from "./process-boundary.ts";
@@ -67,7 +58,6 @@ const PROCESS_READY_TIMEOUT_MS = 2_000;
 const PROCESS_CLOSE_OBSERVATION_MS = 500;
 const PROCESS_CONFIG_BYTES = 2 * MAX_COMPONENT_ARTIFACT_BYTES;
 const PROCESS_FRAME_OVERHEAD_BYTES = 4 * 1024;
-const IGNORE_PROCESS_ERROR = (): void => undefined;
 
 export function observeProcessClose(
   closePromise: Promise<void>,
@@ -143,11 +133,26 @@ export class ProcessComponentRunner implements ComponentRunner {
       this.#rejectReady = reject;
     });
     void this.#ready.catch(() => undefined);
+    const config = boundedJsonFrame(
+      {
+        artifactBytes,
+        allowedImports: options.allowedImports,
+        memoryBytes: options.memoryBytes,
+        stackBytes: options.stackBytes,
+        messageBytes: options.messageBytes,
+        outputBytes: options.outputBytes,
+      },
+      PROCESS_CONFIG_BYTES,
+    );
+    if (config === null) {
+      throw new RangeError("Component artifact process configuration exceeded its frame limit");
+    }
     const spawned = spawnProcess(
       boundary.boundary,
       limits,
       options.stackBytes,
       options.memoryBytes,
+      config,
     );
     this.#process = spawned.process;
     this.#cgroupPath = spawned.cgroupPath;
@@ -174,34 +179,20 @@ export class ProcessComponentRunner implements ComponentRunner {
         );
       }
     });
-    const config = boundedJsonFrame(
-      {
-        artifactBytes,
-        allowedImports: options.allowedImports,
-        memoryBytes: options.memoryBytes,
-        stackBytes: options.stackBytes,
-        messageBytes: options.messageBytes,
-        outputBytes: options.outputBytes,
-      },
-      PROCESS_CONFIG_BYTES,
-    );
-    if (config === null) {
-      this.#terminated = true;
-      void this.#terminateProcess().catch(this.#recordCleanupFailure);
-      throw new RangeError("Component artifact process configuration exceeded its frame limit");
-    }
-    const configStream = this.#process.stdio[3];
-    if (configStream === null || typeof configStream === "string" || !isWritable(configStream)) {
-      this.#terminated = true;
-      void this.#terminateProcess().catch(this.#recordCleanupFailure);
-      throw new Error("Component artifact process configuration channel is unavailable");
-    }
-    try {
-      configStream.end(Buffer.from(config, "utf8"));
-    } catch (cause: unknown) {
-      this.#terminated = true;
-      void this.#terminateProcess().catch(this.#recordCleanupFailure);
-      throw cause;
+    if (!spawned.configurationReady) {
+      const configStream = spawned.configurationStream;
+      if (configStream === null || !isWritable(configStream)) {
+        this.#terminated = true;
+        void this.#terminateProcess().catch(this.#recordCleanupFailure);
+        throw new Error("Component artifact process configuration channel is unavailable");
+      }
+      try {
+        configStream.end(Buffer.from(config, "utf8"));
+      } catch (cause: unknown) {
+        this.#terminated = true;
+        void this.#terminateProcess().catch(this.#recordCleanupFailure);
+        throw cause;
+      }
     }
     const pid = this.#process.pid;
     if (pid === undefined) {
@@ -595,214 +586,6 @@ export function processResourceProfileViolation(
   return null;
 }
 
-interface SpawnedProcess {
-  readonly process: ChildProcess;
-  readonly cgroupPath: string | null;
-  readonly releaseCgroup: (() => void) | null;
-  readonly cleanupRoot: (() => void) | null;
-}
-
-function spawnProcess(
-  boundary: ProcessBoundary,
-  limits: {
-    readonly maxOldGenerationMb: number;
-    readonly maxYoungGenerationMb: number;
-    readonly stackKilobytes: number;
-  },
-  stackBytes: number,
-  memoryBytes: number,
-): SpawnedProcess {
-  const permissionArguments = nodePermissionArguments();
-  if (permissionArguments === null) {
-    throw new Error("Component process requires Node permission mode");
-  }
-  const nodeArguments = [
-    `--max-old-space-size=${String(limits.maxOldGenerationMb)}`,
-    `--max-semi-space-size=${String(limits.maxYoungGenerationMb)}`,
-    `--stack-size=${String(limits.stackKilobytes)}`,
-    ...permissionArguments,
-    "--experimental-vm-modules",
-    "--no-warnings",
-    "--input-type=module",
-    "-e",
-    COMPONENT_PROCESS_SOURCE,
-  ];
-  const options = {
-    cwd: "/",
-    env: { NODE_NO_WARNINGS: "1" },
-    stdio: ["pipe", "pipe", "ignore", "pipe"] as ["pipe", "pipe", "ignore", "pipe"],
-    detached: boundary.kind === "linux-isolated-process",
-    windowsHide: true,
-  };
-  if (boundary.kind === "darwin-sandbox") {
-    return spawnDarwinProcess(boundary, nodeArguments, options, stackBytes);
-  }
-  return spawnLinuxProcess(boundary, nodeArguments, options, stackBytes, memoryBytes);
-}
-
-function spawnDarwinProcess(
-  boundary: Extract<ProcessBoundary, { readonly kind: "darwin-sandbox" }>,
-  nodeArguments: readonly string[],
-  options: {
-    readonly cwd: string;
-    readonly env: { readonly NODE_NO_WARNINGS: string };
-    readonly stdio: ["pipe", "pipe", "ignore", "pipe"];
-    readonly detached: boolean;
-    readonly windowsHide: boolean;
-  },
-  stackBytes: number,
-): SpawnedProcess {
-  const childProcess = spawn(
-    boundary.executable,
-    [
-      "-p",
-      boundary.profile,
-      "/bin/sh",
-      "-c",
-      'ulimit -s "$1" || exit 125; shift; exec "$@"',
-      "sytui-component-process",
-      String(Math.floor(stackBytes / BYTES_PER_KILOBYTE)),
-      boundary.nodeExecutable,
-      ...nodeArguments,
-    ],
-    { ...options, env: darwinProcessEnvironment() },
-  );
-  containProcessErrors(childProcess);
-  return {
-    process: childProcess,
-    cgroupPath: null,
-    releaseCgroup: null,
-    cleanupRoot: null,
-  };
-}
-
-function spawnLinuxProcess(
-  boundary: Extract<ProcessBoundary, { readonly kind: "linux-isolated-process" }>,
-  nodeArguments: readonly string[],
-  options: {
-    readonly cwd: string;
-    readonly env: { readonly NODE_NO_WARNINGS: string };
-    readonly stdio: ["pipe", "pipe", "ignore", "pipe"];
-    readonly detached: boolean;
-    readonly windowsHide: boolean;
-  },
-  stackBytes: number,
-  memoryBytes: number,
-): SpawnedProcess {
-  const cgroup = createLinuxProcessCgroup(boundary, memoryBytes);
-  let cleanupRoot: (() => void) | null = null;
-  let childProcess: ChildProcess | null = null;
-  try {
-    const rootPath = createLinuxComponentRoot();
-    cleanupRoot = (): void => cleanupLinuxComponentRoot(rootPath);
-    childProcess = spawn(
-      "/bin/sh",
-      linuxLauncherArguments(boundary, nodeArguments, stackBytes, rootPath),
-      {
-        ...options,
-        stdio: ["pipe", "pipe", "ignore", "pipe", "pipe"] as [
-          "pipe",
-          "pipe",
-          "ignore",
-          "pipe",
-          "pipe",
-        ],
-      },
-    );
-    containProcessErrors(childProcess);
-    const pid = childProcess.pid;
-    if (pid === undefined) throw new Error("Component artifact process has no process identifier");
-    assignLinuxProcessCgroup(cgroup.path, pid);
-    verifyLinuxProcessCgroupMembership(cgroup.path, pid);
-    const admission = childProcess.stdio[4];
-    if (admission === null || typeof admission === "string" || !isWritable(admission)) {
-      throw new Error("Component artifact process admission channel is unavailable");
-    }
-    admission.end("sytui-admit\n");
-    return {
-      process: childProcess,
-      cgroupPath: cgroup.path,
-      releaseCgroup: cgroup.release,
-      cleanupRoot,
-    };
-  } catch (cause: unknown) {
-    const cleanupErrors: Error[] = [];
-    if (childProcess !== null) {
-      childProcess.stdio[4]?.destroy();
-      try {
-        killLinuxProcessGroup(childProcess);
-      } catch (cleanupCause: unknown) {
-        cleanupErrors.push(toError(cleanupCause, "Failed to terminate Component process startup"));
-      }
-    }
-    try {
-      cgroup.release();
-    } catch (cleanupCause: unknown) {
-      cleanupErrors.push(toError(cleanupCause, "Failed to release Component process cgroup"));
-    }
-    if (cleanupRoot !== null) {
-      try {
-        cleanupRoot();
-      } catch (cleanupCause: unknown) {
-        cleanupErrors.push(toError(cleanupCause, "Failed to remove Component process mountpoint"));
-      }
-    }
-    if (cleanupErrors.length > 0) {
-      throw new AggregateError(
-        [cause, ...cleanupErrors],
-        "Component process startup cleanup failed",
-        { cause },
-      );
-    }
-    throw cause;
-  }
-}
-
-function linuxLauncherArguments(
-  boundary: Extract<ProcessBoundary, { readonly kind: "linux-isolated-process" }>,
-  nodeArguments: readonly string[],
-  stackBytes: number,
-  rootPath: string,
-): readonly string[] {
-  return [
-    "-c",
-    'IFS= read -r admission <&4 || exit 125; [ "$admission" = sytui-admit ] || exit 125; exec "$@"',
-    "sytui-component-launcher",
-    boundary.executable,
-    "--user",
-    "--map-root-user",
-    "--mount",
-    "--pid",
-    "--fork",
-    "--net",
-    "--ipc",
-    "--cgroup",
-    "--kill-child",
-    "--",
-    "/bin/sh",
-    "-c",
-    linuxMountIsolationCommand(
-      'ulimit -s "$1" || exit 125; shift; exec "$@"',
-      linuxRuntimePaths(boundary.nodeExecutable),
-      rootPath,
-    ),
-    "sytui-component-process",
-    String(Math.floor(stackBytes / BYTES_PER_KILOBYTE)),
-    boundary.nodeExecutable,
-    ...nodeArguments,
-  ];
-}
-
-function killLinuxProcessGroup(childProcess: ChildProcess): void {
-  const pid = childProcess.pid;
-  if (pid === undefined) throw new Error("Component artifact process has no process identifier");
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch (cause: unknown) {
-    if (!isErrno(cause, "ESRCH") && !isErrno(cause, "ENOENT")) throw cause;
-  }
-}
-
 function isErrno(cause: unknown, code: string): boolean {
   return cause instanceof Error && "code" in cause && cause.code === code;
 }
@@ -817,11 +600,6 @@ interface ErrorEventEmitter {
 
 function attachErrorHandler(value: unknown, handler: (cause: Error) => void): void {
   if (isErrorEventEmitter(value)) value.on("error", handler);
-}
-
-function containProcessErrors(childProcess: ChildProcess): void {
-  attachErrorHandler(childProcess, IGNORE_PROCESS_ERROR);
-  childProcess.stdio.forEach((stream) => attachErrorHandler(stream, IGNORE_PROCESS_ERROR));
 }
 
 function isErrorEventEmitter(value: unknown): value is ErrorEventEmitter {

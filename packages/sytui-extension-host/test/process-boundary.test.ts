@@ -268,6 +268,92 @@ describe("production process boundary launchers", () => {
     },
   );
 
+  it.skipIf(!processBoundaryTestEnabled)(
+    "reclaims a forced process before starting its replacement",
+    async () => {
+      const hangingArtifact = Buffer.from(
+        [
+          "export default function createComponentRunner() {",
+          "  return {",
+          "    start: () => new Promise(() => undefined),",
+          '    turn: async () => ({ kind: "trap", trapCode: "unused" }),',
+          "    stop: async () => undefined,",
+          "    forceDispose: () => undefined,",
+          "  };",
+          "}",
+        ].join("\n"),
+      ).toString("base64");
+      const replacementArtifact = Buffer.from(
+        [
+          "export default function createComponentRunner() {",
+          "  return {",
+          '    start: async () => ({ kind: "ready", memoryBytes: 1, imports: [] }),',
+          '    turn: async () => ({ kind: "trap", trapCode: "unused" }),',
+          "    stop: async () => undefined,",
+          "    forceDispose: () => undefined,",
+          "  };",
+          "}",
+        ].join("\n"),
+      ).toString("base64");
+      const budget: ComponentRunnerBudget = {
+        memoryBytes: 64 * 1_048_576,
+        stackBytes: 1 * 1_048_576,
+        executionMicros: 1_000,
+        hostCallMicros: 500,
+        messageBytes: 4_096,
+        sceneNodes: 8,
+        sceneDepth: 8,
+        pendingTasks: 2,
+        eventsPerSecond: 8,
+        outputBytes: 100_000,
+      };
+      const startRequest: ComponentRunnerStartRequest = {
+        worldRevision: COMPONENT_WORLD_REVISION,
+        packageId: "example.component",
+        installationId: "install.test",
+        instanceId: "instance.test",
+        generation: "1",
+        imports: [],
+        capabilities: [],
+        capabilityScopes: [],
+        budget,
+      };
+      const options = {
+        allowedImports: [],
+        memoryBytes: budget.memoryBytes,
+        stackBytes: budget.stackBytes,
+        messageBytes: budget.messageBytes,
+        outputBytes: budget.outputBytes,
+      };
+      for (let attempt = 0; attempt < 64; attempt += 1) {
+        const forced = new ProcessComponentRunner(hangingArtifact, options);
+        const pendingStart = forced.start(startRequest);
+        void pendingStart.catch(() => undefined);
+        await forced.forceDispose({
+          instanceId: "instance.test",
+          generation: "1",
+          reason: "failure",
+        });
+        await pendingStart.catch(() => undefined);
+
+        const replacement = new ProcessComponentRunner(replacementArtifact, options);
+        try {
+          await expect(replacement.start(startRequest)).resolves.toMatchObject({
+            kind: "ready",
+            memoryBytes: 1,
+            imports: [],
+          });
+        } finally {
+          await replacement.forceDispose({
+            instanceId: "instance.test",
+            generation: "1",
+            reason: "close",
+          });
+        }
+      }
+    },
+  );
+
   it("bounds close observation when a child never emits close", async () => {
     await expect(observeProcessClose(new Promise<void>(() => undefined), 10)).resolves.toBe(false);
   });
