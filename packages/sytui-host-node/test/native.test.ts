@@ -18,6 +18,10 @@ describe("host native loader", () => {
       artifact: "dist/native/sytui-napi.node",
       crate: "sytui-napi",
       packageName: "@sytui/host-node",
+      contractId: "sytui.native.slice",
+      contractRevision: "0.1",
+      specRevision: "0.8",
+      napiVersion: 4,
     });
     expect(basename(resolveNativeArtifactPath())).toBe("sytui-napi.node");
   });
@@ -55,6 +59,53 @@ describe("host native loader", () => {
     expect(() => loadNativeBinding({ artifactPath: "dist/native/missing.node" })).toThrowError(
       /SYTUI_NATIVE_ARTIFACT_MISSING/u,
     );
+  });
+
+  it("selects one declared artifact for each supported runtime cell", () => {
+    expect(
+      resolveNativeArtifactPath(undefined, {
+        platform: "darwin",
+        arch: "arm64",
+        runtime: "node",
+        runtimeVersion: "22.23.2",
+      }),
+    ).toBe(resolveNativeArtifactPath("dist/native/sytui-napi.node"));
+    expect(
+      resolveNativeArtifactPath(undefined, {
+        platform: "linux",
+        arch: "x64",
+        libc: "musl",
+        runtime: "bun",
+        runtimeVersion: "1.3.14",
+      }),
+    ).toBe(resolveNativeArtifactPath("dist/native/sytui-napi-linux-x64-musl.node"));
+  });
+
+  it("rejects hostile platform cells and runtime API versions before loading", () => {
+    expect(() =>
+      resolveNativeArtifactPath(undefined, {
+        platform: "solaris",
+        arch: "x64",
+        runtime: "node",
+        runtimeVersion: "22.23.2",
+      }),
+    ).toThrowError(/SYTUI_NATIVE_PLATFORM_UNSUPPORTED/u);
+    expect(() =>
+      resolveNativeArtifactPath(undefined, {
+        platform: "darwin",
+        arch: "arm64",
+        runtime: "node",
+        runtimeVersion: "21.0.0",
+      }),
+    ).toThrowError(/SYTUI_NATIVE_API_UNSUPPORTED/u);
+    expect(() =>
+      resolveNativeArtifactPath(undefined, {
+        platform: "linux",
+        arch: "x64",
+        runtime: "node",
+        runtimeVersion: "22.23.2",
+      }),
+    ).toThrowError(/SYTUI_NATIVE_PLATFORM_UNSUPPORTED/u);
   });
 
   it("exposes bounded input, resize, output, close, and diagnostics through the facade", () => {

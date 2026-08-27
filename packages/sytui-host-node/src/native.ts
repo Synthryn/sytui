@@ -1,8 +1,5 @@
-import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
-import { isAbsolute, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseNativeGeometry, type NativeInteractionGeometry } from "./native-geometry.ts";
+import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
 
 export type {
@@ -15,6 +12,21 @@ export type {
   NativeGeometryWitness,
   NativeInteractionGeometry,
 } from "./native-geometry.ts";
+export type {
+  NativeArtifactDescriptor,
+  NativeArtifactManifest,
+  NativeBuildConfiguration,
+  NativeLibc,
+  NativePlatformSelection,
+  NativeRuntime,
+} from "./native-artifact.ts";
+export { NATIVE_BUILD_CONFIGURATION } from "./native-artifact.ts";
+export {
+  createNativeSession,
+  loadNativeBinding,
+  nativeArtifactUrl,
+  resolveNativeArtifactPath,
+} from "./native-loader.ts";
 
 export type HostEngineKind = "native" | "typescript";
 
@@ -23,7 +35,7 @@ export interface HostEngineSelectionOptions {
   readonly allowTypeScriptEngine?: boolean;
 }
 
-export interface NativeLoaderOptions {
+export interface NativeLoaderOptions extends NativeSelectionOptions {
   readonly artifactPath?: string | URL;
 }
 
@@ -143,27 +155,14 @@ export interface NativeBinding {
   readonly create: () => NativeSessionHandle;
 }
 
-export interface NativeBuildConfiguration {
-  readonly artifact: "dist/native/sytui-napi.node";
-  readonly crate: "sytui-napi";
-  readonly packageName: "@sytui/host-node";
-}
-
-export const NATIVE_BUILD_CONFIGURATION = Object.freeze({
-  artifact: "dist/native/sytui-napi.node",
-  crate: "sytui-napi",
-  packageName: "@sytui/host-node",
-} satisfies NativeBuildConfiguration);
-
 export type NativeLoaderErrorCode =
   | "SYTUI_NATIVE_ARTIFACT_INVALID"
   | "SYTUI_NATIVE_ARTIFACT_MISSING"
+  | "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED"
+  | "SYTUI_NATIVE_PLATFORM_UNSUPPORTED"
+  | "SYTUI_NATIVE_API_UNSUPPORTED"
   | "SYTUI_NATIVE_ENGINE_MIGRATION_ONLY"
   | "SYTUI_NATIVE_LOAD_FAILED";
-
-const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
-const DEFAULT_NATIVE_ARTIFACT = join(PACKAGE_ROOT, NATIVE_BUILD_CONFIGURATION.artifact);
-const requireNative = createRequire(import.meta.url);
 
 export class NativeLoaderError extends Error {
   readonly code: NativeLoaderErrorCode;
@@ -177,12 +176,12 @@ export class NativeLoaderError extends Error {
   }
 }
 
-function invalidNativeArtifact(message: string, artifactPath: string): NativeLoaderError {
-  return new NativeLoaderError("SYTUI_NATIVE_ARTIFACT_INVALID", message, artifactPath);
-}
-
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object";
+}
+
+function invalidNativeArtifact(message: string, artifactPath: string): NativeLoaderError {
+  return new NativeLoaderError("SYTUI_NATIVE_ARTIFACT_INVALID", message, artifactPath);
 }
 
 function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {
@@ -631,7 +630,7 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
   });
 }
 
-function asNativeBinding(value: unknown, artifactPath: string): NativeBinding {
+export function asNativeBinding(value: unknown, artifactPath: string): NativeBinding {
   const candidate = bindingCandidate(value);
   if (candidate === null) {
     throw new NativeLoaderError(
@@ -737,50 +736,6 @@ function asNativeBinding(value: unknown, artifactPath: string): NativeBinding {
     },
     create: () => nativeSessionHandle(create.call(null), artifactPath),
   });
-}
-
-export function resolveNativeArtifactPath(artifactPath?: string | URL): string {
-  if (artifactPath === undefined) return DEFAULT_NATIVE_ARTIFACT;
-  if (artifactPath instanceof URL) {
-    if (artifactPath.protocol !== "file:") {
-      throw new NativeLoaderError(
-        "SYTUI_NATIVE_ARTIFACT_INVALID",
-        "native artifact URL must use the file protocol",
-      );
-    }
-    return fileURLToPath(artifactPath);
-  }
-  return isAbsolute(artifactPath) ? artifactPath : resolve(PACKAGE_ROOT, artifactPath);
-}
-
-export function nativeArtifactUrl(artifactPath?: string | URL): URL {
-  return pathToFileURL(resolveNativeArtifactPath(artifactPath));
-}
-
-export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBinding {
-  const artifactPath = resolveNativeArtifactPath(options.artifactPath);
-  if (!existsSync(artifactPath)) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_MISSING",
-      "build the host package before loading its native artifact",
-      artifactPath,
-    );
-  }
-  let loaded: unknown;
-  try {
-    loaded = requireNative(artifactPath);
-  } catch (cause: unknown) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_LOAD_FAILED",
-      cause instanceof Error ? cause.message : "Node-API failed to load the artifact",
-      artifactPath,
-    );
-  }
-  return asNativeBinding(loaded, artifactPath);
-}
-
-export function createNativeSession(options: NativeLoaderOptions = {}): NativeSessionHandle {
-  return loadNativeBinding(options).create();
 }
 
 export function selectHostEngine(options: HostEngineSelectionOptions = {}): HostEngineKind {
