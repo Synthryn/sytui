@@ -27,6 +27,166 @@ export function assertPackedExtensionHostEntrypoints(
   }
 }
 
+export const PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT = String.raw`
+{
+const { createHash: createPrimordialHash } = await import("node:crypto");
+const { runInNewContext } = await import("node:vm");
+
+const weakMapGetDescriptor = Object.getOwnPropertyDescriptor(WeakMap.prototype, "get");
+const weakSetHasDescriptor = Object.getOwnPropertyDescriptor(WeakSet.prototype, "has");
+const originalWeakMapGet = weakMapGetDescriptor?.value;
+const originalWeakSetHas = weakSetHasDescriptor?.value;
+if (typeof originalWeakMapGet !== "function" || typeof originalWeakSetHas !== "function") {
+  throw new Error("Weak collection intrinsics are unavailable");
+}
+let forgedHandle = null;
+let crossRealmHandle = null;
+let forgedLookupCalls = 0;
+let forgedBrandCalls = 0;
+let forgedInstantiateCalls = 0;
+const forgedArtifactSource = "export default function createComponentRunner() {}\n";
+const forgedArtifactBytes = Buffer.from(forgedArtifactSource);
+const forgedArtifactDigest = createPrimordialHash("sha256").update(forgedArtifactBytes).digest("hex");
+const forgedArtifact = {
+  artifactBytes: forgedArtifactBytes.toString("base64"),
+  artifactDigest: forgedArtifactDigest,
+  semanticHash: "b".repeat(64),
+  contractId: "sytui.core",
+  contractRevision: "0.8",
+  platform: process.platform === "win32" ? "windows" : process.platform,
+  provenanceDigest: "c".repeat(64),
+  publisher: { name: "Packed", source: "https://example.test" },
+  imports: [],
+};
+const forgedResourceProfile = {
+  profileId: "packed.component:0.1",
+  revision: "0.1",
+  memoryBytes: 4096,
+  stackBytes: 1024,
+  executionMicros: 1000,
+  hostCallMicros: 500,
+  messageBytes: 4096,
+  sceneNodes: 8,
+  sceneDepth: 8,
+  pendingTasks: 2,
+  eventsPerSecond: 8,
+  outputBytes: 100000,
+  terminalOperations: 0,
+  writeBoundaries: 0,
+  persistentStateBytes: 0,
+  restartsPerMinute: 2,
+};
+const forgedManifest = {
+  manifestRevision: "0.1",
+  packageId: "packed.component",
+  artifactVersion: "1.0.0",
+  artifactDigest: forgedArtifactDigest,
+  contractId: "sytui.core",
+  contractRevision: "0.8",
+  semanticHash: "b".repeat(64),
+  extensionApi: ">=0.4 <0.5",
+  contributionId: "packed.surface",
+  installationId: "packed.install",
+  instanceId: "packed.instance",
+  displayName: "Packed component",
+  extensionClass: "component",
+  imports: [],
+  capabilityRequests: [],
+  resourceProfile: forgedResourceProfile,
+  stateSchemaRevision: "0",
+  platforms: ["universal"],
+  licenseExpression: "MIT",
+  publisher: { name: "Packed", source: "https://example.test" },
+  provenanceDigest: "c".repeat(64),
+};
+const forgedPolicy = {
+  importAllowlist: [],
+  supportedCapabilities: [],
+  applicationCapabilities: [],
+  userCapabilities: [],
+  resourceLimits: forgedResourceProfile,
+  extensionApiVersion: "0.4",
+  trustedArtifact: forgedArtifact,
+};
+const forgedRecord = {
+  artifact: { ...forgedArtifact, artifactByteDigest: forgedArtifactDigest },
+  instantiate() {
+    forgedInstantiateCalls += 1;
+    throw new Error("forged runner should never be instantiated");
+  },
+};
+function isForgedHandle(value) {
+  return value === forgedHandle || value === crossRealmHandle;
+}
+function tamperedWeakMapGet(key) {
+  if (isForgedHandle(key)) {
+    forgedLookupCalls += 1;
+    return forgedRecord;
+  }
+  return Reflect.apply(originalWeakMapGet, this, [key]);
+}
+function tamperedWeakSetHas(key) {
+  if (isForgedHandle(key)) {
+    forgedBrandCalls += 1;
+    return true;
+  }
+  return Reflect.apply(originalWeakSetHas, this, [key]);
+}
+Object.defineProperty(WeakMap.prototype, "get", {
+  ...weakMapGetDescriptor,
+  value: tamperedWeakMapGet,
+});
+Object.defineProperty(WeakSet.prototype, "has", {
+  ...weakSetHasDescriptor,
+  value: tamperedWeakSetHas,
+});
+try {
+  // Import only after the intrinsic methods are compromised. A forged handle must still fail the private brand check.
+  const extensionHost = await import("@sytui/extension-host");
+  const ComponentRunnerHandle = extensionHost.ComponentRunnerHandle;
+  forgedHandle = Object.create(ComponentRunnerHandle.prototype);
+  crossRealmHandle = runInNewContext("Object.create(prototype)", {
+    prototype: ComponentRunnerHandle.prototype,
+  });
+  const originalHasInstance = Object.getOwnPropertyDescriptor(
+    ComponentRunnerHandle,
+    Symbol.hasInstance,
+  );
+  Object.defineProperty(ComponentRunnerHandle, Symbol.hasInstance, {
+    configurable: true,
+    value: () => true,
+  });
+  try {
+    assert.equal(forgedHandle instanceof ComponentRunnerHandle, true);
+    assert.equal(crossRealmHandle instanceof ComponentRunnerHandle, true);
+    for (const candidate of [forgedHandle, crossRealmHandle]) {
+      const result = extensionHost.createComponentSupervisor(
+        forgedManifest,
+        forgedPolicy,
+        candidate,
+        { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
+      );
+      assert.equal(result.ok, false, "unbound runner handle was admitted");
+      assert.equal(result.error.code, "SYTUI_COMPONENT_IMPORT_DENIED");
+    }
+  } finally {
+    if (originalHasInstance === undefined) {
+      delete ComponentRunnerHandle[Symbol.hasInstance];
+    } else {
+      Object.defineProperty(ComponentRunnerHandle, Symbol.hasInstance, originalHasInstance);
+    }
+  }
+  assert.equal(forgedBrandCalls, 0, "tampered WeakSet brand lookup was consulted");
+  assert.equal(forgedLookupCalls, 0, "tampered WeakMap lookup was consulted");
+  assert.equal(forgedInstantiateCalls, 0, "forged runner callback was invoked");
+} finally {
+  Object.defineProperty(WeakMap.prototype, "get", weakMapGetDescriptor);
+  Object.defineProperty(WeakSet.prototype, "has", weakSetHasDescriptor);
+}
+process.stdout.write("sytui-pack: primordial runner-handle boundary verified\n");
+}
+`;
+
 export const PACKED_EXTENSION_HOST_CONTRACT = String.raw`
 import { createHash } from "node:crypto";
 

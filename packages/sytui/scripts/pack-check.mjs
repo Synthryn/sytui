@@ -29,6 +29,7 @@ import {
 import {
   assertPackedExtensionHostEntrypoints,
   PACKED_EXTENSION_HOST_CONTRACT,
+  PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
 } from "./pack-extension-host-check.mjs";
 
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -1127,6 +1128,7 @@ const consumerRoot = realpathSync(dirname(fileURLToPath(import.meta.url)));
 const nodeModulesRoot = realpathSync(join(consumerRoot, "node_modules"));
 const nodeModulesUrl = new URL("node_modules/", import.meta.url).href;
 const publicImports = ${publicImports};
+${target.manifest.name === "@sytui/extension-host" ? PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT : ""}
 for (const packageName of packageNames) {
   const module = await import(packageName);
   assert.ok(Object.keys(module).length > 0, \`empty public root: \${packageName}\`);

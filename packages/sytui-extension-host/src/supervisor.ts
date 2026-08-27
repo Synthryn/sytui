@@ -37,7 +37,8 @@ import { COMPONENT_WORKER_SOURCE } from "./worker-source.ts";
 const SYSTEM_CLOCK: ComponentHostClock = Object.freeze({ now: (): number => Date.now() });
 
 const COMPONENT_RUNNER_HANDLE_TOKEN: unique symbol = Symbol("ComponentRunnerHandle");
-const RUNNER_HANDLE_BRANDS = new WeakSet<object>();
+let readRunnerHandleBinding: (candidate: ComponentRunnerHandle) => RunnerHandleRecord | null = () =>
+  null;
 
 /**
  * Opaque hand-off from a trusted extension loader to the supervised host.
@@ -48,14 +49,24 @@ const RUNNER_HANDLE_BRANDS = new WeakSet<object>();
  * an executable loader closure.
  */
 export class ComponentRunnerHandle {
-  readonly #brand = true;
+  readonly #binding: RunnerHandleRecord;
 
-  constructor(token: typeof COMPONENT_RUNNER_HANDLE_TOKEN) {
+  constructor(token: typeof COMPONENT_RUNNER_HANDLE_TOKEN, binding: RunnerHandleRecord) {
     if (token !== COMPONENT_RUNNER_HANDLE_TOKEN) {
       throw new TypeError("Component runner handles are created by the host");
     }
-    void this.#brand;
+    this.#binding = binding;
     Object.freeze(this);
+  }
+
+  static {
+    readRunnerHandleBinding = (candidate: ComponentRunnerHandle): RunnerHandleRecord | null => {
+      try {
+        return candidate.#binding;
+      } catch {
+        return null;
+      }
+    };
   }
 }
 
@@ -69,16 +80,8 @@ export interface ComponentSupervisor {
   close(): Promise<ComponentHostResult<ComponentCloseReceipt>>;
 }
 
-const RUNNER_LOADERS = new WeakMap<object, RunnerHandleRecord>();
-const RUNNER_LOADER_GET = RUNNER_LOADERS.get.bind(RUNNER_LOADERS);
-const RUNNER_LOADER_SET = RUNNER_LOADERS.set.bind(RUNNER_LOADERS);
-const RUNNER_HANDLE_BRAND_ADD = RUNNER_HANDLE_BRANDS.add.bind(RUNNER_HANDLE_BRANDS);
-const RUNNER_HANDLE_BRAND_HAS = RUNNER_HANDLE_BRANDS.has.bind(RUNNER_HANDLE_BRANDS);
-
-function newRunnerHandle(): ComponentRunnerHandle {
-  const handle = new ComponentRunnerHandle(COMPONENT_RUNNER_HANDLE_TOKEN);
-  RUNNER_HANDLE_BRAND_ADD(handle);
-  return handle;
+function newRunnerHandle(binding: RunnerHandleRecord): ComponentRunnerHandle {
+  return new ComponentRunnerHandle(COMPONENT_RUNNER_HANDLE_TOKEN, binding);
 }
 
 /**
@@ -95,9 +98,7 @@ export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunn
   ) {
     throw new TypeError("a verified Component artifact is required");
   }
-  const handle = newRunnerHandle();
-  RUNNER_LOADER_SET(
-    handle,
+  return newRunnerHandle(
     Object.freeze({
       artifact,
       instantiate: (
@@ -111,7 +112,6 @@ export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunn
       },
     }),
   );
-  return handle;
 }
 
 const TRUSTED_ARTIFACT_KEYS = Object.freeze([
@@ -465,8 +465,7 @@ function createSupervisor(
 }
 
 function resolveRunnerHandle(runner: ComponentRunnerHandle): RunnerHandleRecord | null {
-  if (!isObject(runner) || !RUNNER_HANDLE_BRAND_HAS(runner)) return null;
-  return RUNNER_LOADER_GET(runner) ?? null;
+  return readRunnerHandleBinding(runner);
 }
 
 function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefined {
