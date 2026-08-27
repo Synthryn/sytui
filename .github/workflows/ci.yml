@@ -165,7 +165,14 @@ jobs:
           test -s packages/sytui-host-node/dist/native/manifest.json
           test -s packages/sytui-host-node/dist/native/checksums.json
           test -s packages/sytui-host-node/dist/native/provenance.json
-          test -s packages/sytui-host-node/dist/native/sytui-napi.node
+          if [ "$CELL" = "darwin-arm64" ]; then
+            test -s packages/sytui-host-node/dist/native/sytui-napi.node
+          else
+            test ! -e packages/sytui-host-node/dist/native/sytui-napi.node
+            test ! -e packages/sytui-host-node/dist/native/sytui-napi.node.provenance.json
+            test ! -e packages/sytui-host-node/dist/native/sytui-napi.node.sha256
+            test ! -e packages/sytui-host-node/dist/native/provenance-attestation.json
+          fi
           test "$(find packages/sytui-host-node/dist/native -maxdepth 1 -type f -name '*.sha256' | wc -l)" -ge 1
           grep -q '"cell": "'"$CELL"'"' packages/sytui-host-node/dist/native/manifest.json
           node packages/sytui/scripts/native-provenance.mjs --verify-cell "$CELL"

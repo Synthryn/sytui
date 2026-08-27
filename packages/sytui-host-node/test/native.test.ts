@@ -13,6 +13,7 @@ import {
   selectHostEngine,
 } from "../src/index.ts";
 import { readNativeArtifactManifest, verifyArtifactIntegrity } from "../src/native-artifact.ts";
+import { selectAttestedProvenanceCell } from "../src/native-loader.ts";
 
 function testArtifactFailure(code: string, message: string, path?: string): Error {
   const location = path === undefined ? "" : ` (${path})`;
@@ -179,6 +180,34 @@ describe("host native loader", () => {
         runtimeVersion: "1.3.14",
       }),
     );
+  });
+
+  it("selects exactly one aggregate provenance record for every native cell", () => {
+    const first = {
+      cell: "darwin-arm64",
+      target: "aarch64-apple-darwin",
+      artifact: { path: "dist/native/sytui-napi.node", sha256: "a".repeat(64), bytes: 1 },
+    };
+    const second = {
+      cell: "linux-x64-gnu",
+      target: "x86_64-unknown-linux-gnu",
+      artifact: {
+        path: "dist/native/sytui-napi-linux-x64-gnu.node",
+        sha256: "b".repeat(64),
+        bytes: 2,
+      },
+    };
+    const aggregate = {
+      aggregate: true,
+      cell: first.cell,
+      target: first.target,
+      cells: [first, second],
+    };
+    expect(selectAttestedProvenanceCell(aggregate, second.cell)).toEqual(second);
+    expect(selectAttestedProvenanceCell(aggregate, "linux-arm64-gnu")).toBeNull();
+    expect(
+      selectAttestedProvenanceCell({ ...aggregate, cells: [first, second, second] }, second.cell),
+    ).toBeNull();
   });
 
   it("rejects hostile platform cells and runtime API versions before loading", () => {

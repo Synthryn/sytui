@@ -28,6 +28,12 @@ const NATIVE_ARTIFACT_CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
 const requireNative = createRequire(import.meta.url);
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
+const NATIVE_SYMBOL = "napi_register_module_v1";
+const NATIVE_INSTALL_POLICY = Object.freeze({
+  downloads: false,
+  fallback: false,
+  mode: "packaged-artifact",
+});
 const NATIVE_TARGETS: Readonly<Record<string, string>> = Object.freeze({
   "darwin-arm64": "aarch64-apple-darwin",
   "darwin-x64": "x86_64-apple-darwin",
@@ -52,6 +58,18 @@ function requiredString(value: JsonRecord, field: string): string | null {
 
 function validDigest(value: unknown): value is string {
   return typeof value === "string" && SHA256_PATTERN.test(value);
+}
+
+function validProvenanceFileRecord(value: unknown): value is JsonRecord {
+  return (
+    isRecord(value) &&
+    typeof value.path === "string" &&
+    value.path.length > 0 &&
+    validDigest(value.sha256) &&
+    typeof value.bytes === "number" &&
+    Number.isSafeInteger(value.bytes) &&
+    value.bytes > 0
+  );
 }
 
 function readAttestation(path: string): JsonRecord {
@@ -274,21 +292,25 @@ function verifyAttestationChecksumRecords(
   manifest: JsonRecord,
   checksums: JsonRecord,
 ): void {
-  const manifestCell = Array.isArray(manifest.artifacts)
-    ? manifest.artifacts.find(
+  const manifestMatches = Array.isArray(manifest.artifacts)
+    ? manifest.artifacts.filter(
         (value): value is JsonRecord => isRecord(value) && value.cell === header.cell.id,
       )
-    : undefined;
-  const checksumCell = Array.isArray(checksums.cells)
-    ? checksums.cells.find(
+    : [];
+  const checksumMatches = Array.isArray(checksums.cells)
+    ? checksums.cells.filter(
         (value): value is JsonRecord => isRecord(value) && value.cell === header.cell.id,
       )
-    : undefined;
+    : [];
+  const manifestCell = manifestMatches.length === 1 ? (manifestMatches[0] ?? null) : null;
+  const checksumCell = checksumMatches.length === 1 ? (checksumMatches[0] ?? null) : null;
   if (
+    manifestCell?.target !== header.cell.target ||
     manifestCell?.artifact !== descriptor.path ||
     manifestCell?.sha256 !== descriptor.sha256 ||
     manifestCell?.bytes !== header.artifactSize ||
     manifestCell?.available !== true ||
+    checksumCell?.target !== header.cell.target ||
     checksumCell?.artifact !== descriptor.path ||
     checksumCell?.sha256 !== descriptor.sha256 ||
     checksumCell?.bytes !== header.artifactSize ||
@@ -297,6 +319,229 @@ function verifyAttestationChecksumRecords(
     throw nativeArtifactFailure(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
       "native artifact attestation does not bind the selected checksum records",
+      header.path,
+    );
+  }
+}
+
+export function selectAttestedProvenanceCell(
+  provenance: JsonRecord,
+  cellId: string,
+): JsonRecord | null {
+  if (provenance.aggregate === true) {
+    if (!Array.isArray(provenance.cells)) return null;
+    const matches = provenance.cells.filter(
+      (value): value is JsonRecord => isRecord(value) && value.cell === cellId,
+    );
+    return matches.length === 1 ? (matches[0] ?? null) : null;
+  }
+  return provenance.cell === cellId ? provenance : null;
+}
+
+function verifyNativeBuildProvenanceIdentity(provenance: JsonRecord, path: string): void {
+  const aggregate = provenance.aggregate === true;
+  const cells = provenance.cells;
+  const cellIds = new Set<string>();
+  const aggregateCellsValid =
+    Array.isArray(cells) &&
+    cells.length > 0 &&
+    cells.every(
+      (value) =>
+        isRecord(value) &&
+        typeof value.cell === "string" &&
+        value.cell.length > 0 &&
+        !cellIds.has(value.cell) &&
+        cellIds.add(value.cell),
+    );
+  if (
+    provenance.schemaVersion !== "0.1" ||
+    provenance.packageName !== NATIVE_BUILD_CONFIGURATION.packageName ||
+    provenance.crate !== NATIVE_BUILD_CONFIGURATION.crate ||
+    provenance.runtimeAbi !== `node-api-${String(NATIVE_BUILD_CONFIGURATION.napiVersion)}` ||
+    typeof provenance.cell !== "string" ||
+    typeof provenance.target !== "string" ||
+    typeof provenance.profile !== "string" ||
+    (provenance.aggregate !== undefined && typeof provenance.aggregate !== "boolean") ||
+    (aggregate ? !aggregateCellsValid : cells !== undefined)
+  ) {
+    throw nativeArtifactFailure(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native artifact build provenance identity is invalid",
+      path,
+    );
+  }
+}
+
+function hasCompleteProvenanceReleaseMetadata(provenanceCell: JsonRecord): boolean {
+  const completeProvenanceFields = [
+    "source",
+    "toolchain",
+    "reproducibility",
+    "notices",
+    "symbol",
+    "load",
+    "install",
+  ];
+  return (
+    isRecord(provenanceCell.artifact) &&
+    validProvenanceSource(provenanceCell.source) &&
+    validProvenanceToolchain(provenanceCell.toolchain) &&
+    validProvenanceReproducibility(provenanceCell.reproducibility) &&
+    validProvenanceNotices(provenanceCell.notices) &&
+    validProvenanceSymbol(provenanceCell.symbol) &&
+    validProvenanceLoad(provenanceCell.load) &&
+    validProvenanceInstall(provenanceCell.install) &&
+    isRecord(provenanceCell.build) &&
+    completeProvenanceFields.every((field) => isRecord(provenanceCell[field])) &&
+    buildProfileIsSupported(provenanceCell.build.profile)
+  );
+}
+
+function validProvenanceSource(value: unknown): value is JsonRecord {
+  return (
+    isRecord(value) &&
+    validProvenanceFileRecord(value.config) &&
+    validProvenanceFileRecord(value.cargoLock)
+  );
+}
+
+function validProvenanceToolchain(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return value.rustc === null || (typeof value.rustc === "string" && value.rustc.length > 0);
+}
+
+function validProvenanceReproducibility(value: unknown): boolean {
+  if (!isRecord(value) || typeof value.sourceDateEpoch !== "string") return false;
+  if (value.incremental !== false || value.pathRemapPrefix !== "/sytui") return false;
+  if (!isRecord(value.rebuild) || typeof value.rebuild.checked !== "boolean") return false;
+  return value.rebuild.checked ? validDigest(value.rebuild.sha256) : value.rebuild.sha256 === null;
+}
+
+function validProvenanceNotices(value: unknown): boolean {
+  if (!isRecord(value) || value.required !== true || !Array.isArray(value.files)) return false;
+  return value.files.length > 0 && value.files.every(validProvenanceFileRecord);
+}
+
+function validProvenanceSymbol(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    value.symbol === NATIVE_SYMBOL &&
+    typeof value.tool === "string" &&
+    value.tool.length > 0
+  );
+}
+
+function validProvenanceLoad(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.performed === "boolean" &&
+    typeof value.reason === "string" &&
+    value.reason.length > 0
+  );
+}
+
+function validProvenanceInstall(value: unknown): boolean {
+  return isRecord(value) && JSON.stringify(value) === JSON.stringify(NATIVE_INSTALL_POLICY);
+}
+
+function buildProfileIsSupported(value: unknown): boolean {
+  return value === "debug" || value === "release";
+}
+
+function isSelectedProvenanceValid(
+  header: AttestationHeader,
+  descriptor: NativeArtifactManifest["artifacts"][string],
+  provenance: JsonRecord,
+  provenanceCell: JsonRecord,
+  build: JsonRecord,
+): boolean {
+  const provenanceArtifact = isRecord(provenanceCell.artifact) ? provenanceCell.artifact : null;
+  const provenanceBuild = isRecord(provenanceCell.build) ? provenanceCell.build : null;
+  return (
+    provenanceCell.target === header.cell.target &&
+    provenanceCell.profile === build.profile &&
+    provenanceCell.attestation === descriptor.attestation &&
+    provenanceBuild !== null &&
+    JSON.stringify(provenanceBuild) === JSON.stringify(build) &&
+    provenanceArtifact?.path === descriptor.path &&
+    provenanceArtifact?.sha256 === descriptor.sha256 &&
+    provenanceArtifact?.bytes === header.artifactSize &&
+    provenance.profile === provenanceCell.profile &&
+    hasCompleteProvenanceReleaseMetadata(provenanceCell) &&
+    provenanceSourceMatchesAttestation(provenanceCell, header.value) &&
+    provenanceNoticeMatchesAttestation(provenanceCell, header.value) &&
+    provenanceReproducibilityMatchesBuild(provenanceCell, build)
+  );
+}
+
+function provenanceSourceMatchesAttestation(
+  provenanceCell: JsonRecord,
+  attestation: JsonRecord,
+): boolean {
+  const provenanceSource = provenanceCell.source;
+  const attestationSource = attestation.source;
+  if (!validProvenanceSource(provenanceSource) || !validProvenanceSource(attestationSource)) {
+    return false;
+  }
+  return (
+    JSON.stringify(provenanceSource.config) === JSON.stringify(attestationSource.config) &&
+    JSON.stringify(provenanceSource.cargoLock) === JSON.stringify(attestationSource.cargoLock)
+  );
+}
+
+function provenanceNoticeMatchesAttestation(
+  provenanceCell: JsonRecord,
+  attestation: JsonRecord,
+): boolean {
+  const notices = provenanceCell.notices;
+  const attestationNoticeFiles = attestation.noticeFiles;
+  if (!isRecord(notices) || !Array.isArray(notices.files)) return false;
+  const attestationNoticeBytes =
+    Array.isArray(attestationNoticeFiles) && isRecord(attestationNoticeFiles[0])
+      ? attestationNoticeFiles[0].bytes
+      : undefined;
+  return notices.files.some(
+    (record) =>
+      validProvenanceFileRecord(record) &&
+      record.sha256 === attestation.noticeSha256 &&
+      record.bytes === attestationNoticeBytes,
+  );
+}
+
+function provenanceReproducibilityMatchesBuild(
+  provenanceCell: JsonRecord,
+  build: JsonRecord,
+): boolean {
+  const reproducibility = provenanceCell.reproducibility;
+  return (
+    isRecord(reproducibility) &&
+    reproducibility.sourceDateEpoch === build.sourceDateEpoch &&
+    reproducibility.incremental === build.incremental
+  );
+}
+
+function verifySelectedProvenance(
+  header: AttestationHeader,
+  descriptor: NativeArtifactManifest["artifacts"][string],
+  provenance: JsonRecord,
+): void {
+  const cellId = requiredString(header.cell, "id");
+  if (cellId === null) {
+    throw nativeArtifactFailure(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native artifact attestation cell identity is invalid",
+      header.path,
+    );
+  }
+  const provenanceCell = selectAttestedProvenanceCell(provenance, cellId);
+  const build = assertAttestationRecord(header.value, "build", header.path);
+  if (
+    provenanceCell === null ||
+    !isSelectedProvenanceValid(header, descriptor, provenance, provenanceCell, build)
+  ) {
+    throw nativeArtifactFailure(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native artifact attestation does not bind the native build provenance",
       header.path,
     );
   }
@@ -353,19 +598,8 @@ function verifyAttestationMetadata(
   const checksums = readAttestation(checksumsPath);
   verifyAttestationChecksumRecords(header, descriptor, manifest, checksums);
   const provenance = readAttestation(provenancePath);
-  if (
-    provenance.cell !== header.cell.id ||
-    provenance.target !== header.cell.target ||
-    !isRecord(provenance.artifact) ||
-    provenance.artifact.sha256 !== descriptor.sha256 ||
-    provenance.artifact.bytes !== header.artifactSize
-  ) {
-    throw nativeArtifactFailure(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "native artifact attestation does not bind the native build provenance",
-      header.path,
-    );
-  }
+  verifyNativeBuildProvenanceIdentity(provenance, provenancePath);
+  verifySelectedProvenance(header, descriptor, provenance);
 }
 
 function verifyNativeArtifactAttestation(
