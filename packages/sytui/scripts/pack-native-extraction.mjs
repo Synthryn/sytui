@@ -56,40 +56,73 @@ export function assertPackedNativeProvenance(tarball, environment) {
     extractPackedFile(tarball, "package/dist/native/manifest.json", manifestPath, environment);
     extractPackedFile(tarball, "package/dist/native/checksums.json", checksumsPath, environment);
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    const cellId = manifest.built?.cell;
-    if (typeof cellId !== "string" || cellId.length === 0) {
-      throw new Error("packed native provenance has no built cell");
-    }
     const config = JSON.parse(
       readFileSync(join(REPOSITORY_ROOT, "packages/sytui-host-node/native-artifacts.json"), "utf8"),
     );
-    const cell = config.cells?.find((candidate) => candidate?.id === cellId);
-    if (cell === undefined)
-      throw new Error(`packed native provenance has no config cell ${cellId}`);
-    const artifactPath = join(temporaryDirectory, "artifact.node");
-    const metadataPath = join(temporaryDirectory, "artifact.provenance.json");
-    extractPackedFile(tarball, `package/${cell.artifact}`, artifactPath, environment);
-    extractPackedFile(tarball, `package/${cell.attestation}`, metadataPath, environment);
     extractPackedFile(tarball, "package/dist/native/provenance.json", provenancePath, environment);
     extractPackedFile(tarball, "package/THIRD-PARTY-NOTICES", noticePath, environment);
-    const inventory = assertNativeDependencyInventory();
-    assertNativeArtifactAttestation({
-      artifactPath,
-      artifactRelativePath: cell.artifact,
-      metadataPath,
-      manifestPath,
-      checksumsPath,
-      provenancePath,
-      inventory,
-      noticePath,
-      expectedCell: cell,
-      expectedTarget: {
-        triple: cell.target,
-        platform: cell.os,
-        arch: cell.arch,
-        libc: cell.libc ?? null,
-      },
-    });
+    if (!Array.isArray(config.cells) || !Array.isArray(manifest.artifacts)) {
+      throw new Error("packed native provenance has incomplete cell records");
+    }
+    const records = new Map();
+    for (const record of manifest.artifacts) {
+      if (typeof record?.cell !== "string" || records.has(record.cell)) {
+        throw new Error("packed native provenance has duplicate or malformed cell records");
+      }
+      records.set(record.cell, record);
+    }
+    const entries = new Set(
+      spawnSync(TAR_COMMAND, ["-tf", tarball], {
+        cwd: REPOSITORY_ROOT,
+        env: environment,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+      })
+        .stdout.split(/\r?\n/u)
+        .filter(Boolean),
+    );
+    const inventory = assertNativeDependencyInventory({ verifyLockedMetadata: false });
+    let available = 0;
+    for (const cell of config.cells) {
+      const record = records.get(cell.id);
+      if (record === undefined) throw new Error(`packed native provenance has no cell ${cell.id}`);
+      if (record.artifact !== cell.artifact || record.attestation !== cell.attestation) {
+        throw new Error(`packed native provenance cell ${cell.id} paths are stale`);
+      }
+      if (record.available !== true) {
+        if (entries.has(`package/${cell.artifact}`) || entries.has(`package/${cell.attestation}`)) {
+          throw new Error(`packed native provenance includes unavailable cell ${cell.id}`);
+        }
+        continue;
+      }
+      available += 1;
+      const artifactPath = join(temporaryDirectory, `${cell.id}.node`);
+      const metadataPath = join(temporaryDirectory, `${cell.id}.provenance.json`);
+      extractPackedFile(tarball, `package/${cell.artifact}`, artifactPath, environment);
+      extractPackedFile(tarball, `package/${cell.attestation}`, metadataPath, environment);
+      assertNativeArtifactAttestation({
+        artifactPath,
+        artifactRelativePath: cell.artifact,
+        metadataPath,
+        manifestPath,
+        checksumsPath,
+        provenancePath,
+        inventory,
+        noticePath,
+        expectedCell: cell,
+        expectedTarget: {
+          triple: cell.target,
+          platform: cell.os,
+          arch: cell.arch,
+          libc: cell.libc ?? null,
+        },
+      });
+    }
+    if (available === 0) throw new Error("packed native provenance has no available cells");
+    if (manifest.aggregate === true && available !== config.cells.length) {
+      throw new Error("packed native aggregate does not contain every declared cell");
+    }
   } finally {
     rmSync(temporaryDirectory, { recursive: true, force: true });
   }

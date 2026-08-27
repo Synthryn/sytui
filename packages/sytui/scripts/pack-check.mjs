@@ -133,14 +133,6 @@ function runCommand(command, args, options) {
   return result.stdout;
 }
 
-function buildPackage(entry, environment) {
-  runCommand(NPM_COMMAND, ["run", "build", "--silent"], {
-    cwd: entry.directory,
-    env: environment,
-    label: `building ${entry.manifest.name}`,
-  });
-}
-
 function packedMetadata(tarball, name, environment) {
   const output = runCommand(TAR_COMMAND, ["-xOf", tarball, "package/package.json"], {
     cwd: REPOSITORY_ROOT,
@@ -1169,11 +1161,6 @@ export function runPackCheck(packageDirectory) {
   const packedManifests = new Map();
   let registryServer;
   try {
-    for (const name of buildOrder) {
-      const entry = entries.get(name);
-      if (entry === undefined) throw new Error(`missing package metadata for ${name}`);
-      buildPackage(entry, environment);
-    }
     for (const name of buildOrder) {
       const entry = entries.get(name);
       if (entry === undefined) throw new Error(`missing package metadata for ${name}`);

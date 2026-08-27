@@ -1,12 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   assertNativeArtifactAttestation,
   assertNativeDependencyInventory,
   PACKED_ATTESTATION_RELATIVE_PATH,
 } from "./native-provenance.mjs";
+import { assertPackedNativeProvenance as assertPackedNativeProvenanceFromExtraction } from "./pack-native-extraction.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const PACKAGES_ROOT = join(ROOT, "packages");
@@ -328,71 +328,58 @@ export function assertPackedEntryMetadata(name, sourceManifest, packedManifest) 
   }
 }
 
-function readPackedBytes(tarball, path, environment) {
-  const result = spawnSync(TAR_COMMAND, ["-xOf", tarball, path], {
-    cwd: ROOT,
-    env: environment,
-    encoding: null,
-    stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true,
-  });
-  if (result.error !== undefined) {
-    throw new Error(`reading packed ${path} failed: ${result.error.message}`);
-  }
-  if (result.status !== 0) {
-    throw new Error(`reading packed ${path} failed with code ${String(result.status)}`);
-  }
-  return result.stdout;
+export function assertPackedNativeProvenance(tarball, environment) {
+  return assertPackedNativeProvenanceFromExtraction(tarball, environment);
 }
 
-export function assertPackedNativeProvenance(tarball, environment) {
-  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-packed-native-provenance-"));
-  try {
-    const manifestPath = join(temporaryDirectory, "manifest.json");
-    const checksumsPath = join(temporaryDirectory, "checksums.json");
-    const provenancePath = join(temporaryDirectory, "provenance.json");
-    const noticePath = join(temporaryDirectory, "THIRD-PARTY-NOTICES");
-    writeFileSync(
-      manifestPath,
-      readPackedBytes(tarball, "package/dist/native/manifest.json", environment),
-    );
-    writeFileSync(
-      checksumsPath,
-      readPackedBytes(tarball, "package/dist/native/checksums.json", environment),
-    );
-    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    const cellId = manifest.built?.cell;
-    if (typeof cellId !== "string" || cellId.length === 0) {
-      throw new Error("packed native provenance has no built cell");
+export function assertNativePackageProvenance(packageDirectory) {
+  const nativeDirectory = join(packageDirectory, "dist/native");
+  const manifest = JSON.parse(readFileSync(join(nativeDirectory, "manifest.json"), "utf8"));
+  const config = JSON.parse(readFileSync(join(packageDirectory, "native-artifacts.json"), "utf8"));
+  if (!Array.isArray(config.cells) || !Array.isArray(manifest.artifacts)) {
+    throw new Error("native package provenance has incomplete cell records");
+  }
+  const records = new Map();
+  for (const record of manifest.artifacts) {
+    if (typeof record?.cell !== "string" || records.has(record.cell)) {
+      throw new Error("native package provenance has duplicate or malformed cell records");
     }
-    const config = JSON.parse(
-      readFileSync(join(ROOT, "packages/sytui-host-node/native-artifacts.json"), "utf8"),
-    );
-    const cell = config.cells?.find((candidate) => candidate?.id === cellId);
-    if (cell === undefined)
-      throw new Error(`packed native provenance has no config cell ${cellId}`);
-    const artifactPath = join(temporaryDirectory, "artifact.node");
-    const metadataPath = join(temporaryDirectory, "artifact.provenance.json");
-    writeFileSync(artifactPath, readPackedBytes(tarball, `package/${cell.artifact}`, environment));
-    writeFileSync(
-      metadataPath,
-      readPackedBytes(tarball, `package/${cell.attestation}`, environment),
-    );
-    writeFileSync(
-      provenancePath,
-      readPackedBytes(tarball, "package/dist/native/provenance.json", environment),
-    );
-    writeFileSync(noticePath, readPackedBytes(tarball, "package/THIRD-PARTY-NOTICES", environment));
-    const inventory = assertNativeDependencyInventory();
+    records.set(record.cell, record);
+  }
+  if (records.size !== config.cells.length) {
+    throw new Error("native package provenance does not describe every declared cell");
+  }
+  const inventory = assertNativeDependencyInventory({ verifyLockedMetadata: false });
+  let available = 0;
+  for (const cell of config.cells) {
+    const record = records.get(cell.id);
+    if (record === undefined) throw new Error(`native package provenance has no cell ${cell.id}`);
+    if (record.artifact !== cell.artifact || record.attestation !== cell.attestation) {
+      throw new Error(`native package provenance cell ${cell.id} paths are stale`);
+    }
+    const artifactPath = join(packageDirectory, cell.artifact);
+    const metadataPath = join(packageDirectory, cell.attestation);
+    if (record.available !== true) {
+      if (record.sha256 !== null || record.bytes !== null) {
+        throw new Error(`native package provenance cell ${cell.id} availability is inconsistent`);
+      }
+      if (existsSync(artifactPath) || existsSync(metadataPath)) {
+        throw new Error(`native package provenance includes unavailable cell ${cell.id}`);
+      }
+      continue;
+    }
+    available += 1;
+    if (!existsSync(artifactPath) || !existsSync(metadataPath)) {
+      throw new Error(`native package provenance cell ${cell.id} is incomplete`);
+    }
     assertNativeArtifactAttestation({
       artifactPath,
       artifactRelativePath: cell.artifact,
       metadataPath,
-      manifestPath,
-      checksumsPath,
-      provenancePath,
+      manifestPath: join(nativeDirectory, "manifest.json"),
+      checksumsPath: join(nativeDirectory, "checksums.json"),
+      provenancePath: join(nativeDirectory, "provenance.json"),
       inventory,
-      noticePath,
       expectedCell: cell,
       expectedTarget: {
         triple: cell.target,
@@ -401,38 +388,11 @@ export function assertPackedNativeProvenance(tarball, environment) {
         libc: cell.libc ?? null,
       },
     });
-  } finally {
-    rmSync(temporaryDirectory, { recursive: true, force: true });
   }
-}
-
-export function assertNativePackageProvenance(packageDirectory) {
-  const nativeDirectory = join(packageDirectory, "dist/native");
-  const manifest = JSON.parse(readFileSync(join(nativeDirectory, "manifest.json"), "utf8"));
-  const cellId = manifest.built?.cell;
-  if (typeof cellId !== "string" || cellId.length === 0) {
-    throw new Error("native package provenance has no built cell");
+  if (available === 0) throw new Error("native package provenance has no available cells");
+  if (manifest.aggregate === true && available !== config.cells.length) {
+    throw new Error("native package aggregate does not contain every declared cell");
   }
-  const config = JSON.parse(readFileSync(join(packageDirectory, "native-artifacts.json"), "utf8"));
-  const cell = config.cells?.find((candidate) => candidate?.id === cellId);
-  if (cell === undefined) throw new Error(`native package provenance has no config cell ${cellId}`);
-  const inventory = assertNativeDependencyInventory();
-  assertNativeArtifactAttestation({
-    artifactPath: join(packageDirectory, cell.artifact),
-    artifactRelativePath: cell.artifact,
-    metadataPath: join(packageDirectory, cell.attestation),
-    manifestPath: join(nativeDirectory, "manifest.json"),
-    checksumsPath: join(nativeDirectory, "checksums.json"),
-    provenancePath: join(nativeDirectory, "provenance.json"),
-    inventory,
-    expectedCell: cell,
-    expectedTarget: {
-      triple: cell.target,
-      platform: cell.os,
-      arch: cell.arch,
-      libc: cell.libc ?? null,
-    },
-  });
 }
 
 export const prepareNativeArtifactProvenance = assertNativePackageProvenance;

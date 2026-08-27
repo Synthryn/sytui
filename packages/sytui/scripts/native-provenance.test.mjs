@@ -5,8 +5,11 @@ import { basename, join, resolve } from "node:path";
 import test from "node:test";
 import {
   assertNativeArtifactAttestation,
+  assertNativeBuildInputsClean,
   assertNativeDependencyInventory,
   createNativeArtifactAttestation,
+  nativeBuildInputPaths,
+  sourceTreeSha256,
   targetDescriptor,
 } from "./native-provenance.mjs";
 
@@ -31,6 +34,24 @@ test("native notices enumerate the locked closure with exact per-crate files", (
   }
   assert.doesNotMatch(notice, /\b(?:Pi|PyTUI)\b/u);
   assert.doesNotThrow(() => assertNativeDependencyInventory());
+});
+
+test("native source provenance covers workspace inputs and rejects a source tamper", () => {
+  const sourcePath = join(REPOSITORY_ROOT, "crates/sytui-napi/src/lib.rs");
+  const original = readFileSync(sourcePath);
+  const paths = nativeBuildInputPaths();
+  assert.ok(paths.includes(join(REPOSITORY_ROOT, "Cargo.toml")));
+  assert.ok(paths.includes(sourcePath));
+  const originalDigest = sourceTreeSha256();
+  try {
+    writeFileSync(sourcePath, Buffer.concat([original, Buffer.from("\n")]));
+    assert.notEqual(sourceTreeSha256(), originalDigest);
+    assert.throws(() => assertNativeBuildInputsClean(), /dirty or untracked/u);
+  } finally {
+    writeFileSync(sourcePath, original);
+  }
+  assert.doesNotThrow(() => assertNativeBuildInputsClean());
+  assert.equal(sourceTreeSha256(), originalDigest);
 });
 
 test("native artifact attestation rejects altered bytes and notice text before packing", () => {

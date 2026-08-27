@@ -177,6 +177,39 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  native-artifact-aggregate:
+    name: Native artifact aggregate
+    runs-on: ubuntu-latest
+    needs: native-artifacts
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download native cell artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sytui-native-*
+          path: packages/sytui-host-node/.native-cells
+          merge-multiple: false
+      - name: Merge and attest every native cell
+        env:
+          SOURCE_DATE_EPOCH: 0
+          SYTUI_NATIVE_CELL: darwin-arm64
+        run: node packages/sytui-host-node/scripts/build-native.mjs --aggregate packages/sytui-host-node/.native-cells
+      - name: Verify aggregate native provenance
+        run: node packages/sytui/scripts/native-provenance.mjs --verify-all
+      - name: Upload aggregate native package
+        uses: actions/upload-artifact@v4
+        with:
+          name: sytui-native-aggregate
+          path: packages/sytui-host-node/dist/native
+          if-no-files-found: error
+          retention-days: 7
+
   cross-platform-runtime:
     name: Runtime (${{ matrix.cell }}, ${{ matrix.runtime }})
     runs-on: ${{ matrix.runner }}
