@@ -8,3 +8,16 @@ coverage/
 .DS_Store
 .env*
 benchmarks/**/results/
+
+**/*.rs.bk
+debug
+target
+**/mutants.out*/
+rustc-ice-*.txt
+.vscode
+.agents/
+AGENTS.md
+skills-lock.json
+.codegraph/
+
+PLAN.md
