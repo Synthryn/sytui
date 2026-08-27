@@ -232,7 +232,7 @@ function isProbeReply(event: SytuiInputEvent): boolean {
 }
 
 function isSplitKey(event: SytuiInputEvent): boolean {
-  return event.type === "key" && event.key === "up";
+  return event.type === "key" && event.key === "ArrowUp";
 }
 
 function isSuspendKey(event: SytuiInputEvent): boolean {
