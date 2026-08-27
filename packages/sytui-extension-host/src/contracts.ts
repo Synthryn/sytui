@@ -3,6 +3,8 @@ import type { JsonValue, ResourceProfile, SYTUI_CORE_REVISION } from "@sytui/spe
 export const COMPONENT_WORLD_REVISION = "0.1" as const;
 export const MAX_COMPONENT_IMPORTS = 32;
 export const MAX_COMPONENT_CAPABILITIES = 32;
+/** Maximum encoded component artifact payload admitted by the host. */
+export const MAX_COMPONENT_ARTIFACT_BYTES = 1_048_576;
 const MAX_ERROR_TEXT = 512;
 const SENSITIVE_ERROR_PATTERN =
   /\b(?:access[_-]?token|api[_-]?key|auth[_-]?token|credential|password|secret)\b/iu;
@@ -185,8 +187,27 @@ export interface ComponentRunner {
   forceDispose(request: ComponentRunnerStopRequest): void;
 }
 
-/** Loader invoked only after trusted artifact admission. */
-export type ComponentRunnerLoader = () => ComponentRunner;
+/**
+ * The immutable artifact record supplied to a trusted runner loader.
+ *
+ * The host verifies this complete record against its policy and manifest
+ * before invoking the loader. A loader must execute these exact bytes; the
+ * identity fields are context, not a self-reported runner credential.
+ */
+export interface ComponentRunnerArtifact {
+  readonly artifactBytes: string;
+  readonly artifactDigest: string;
+  readonly semanticHash: string;
+  readonly contractId: "sytui.core";
+  readonly contractRevision: typeof SYTUI_CORE_REVISION;
+  readonly platform: string;
+  readonly provenanceDigest: string;
+  readonly publisher: Readonly<{ readonly name: string; readonly source: string }>;
+  readonly imports: readonly string[];
+}
+
+/** Loader invoked only after the exact trusted artifact record is admitted. */
+export type ComponentRunnerLoader = (artifact: ComponentRunnerArtifact) => ComponentRunner;
 
 /**
  * Opaque hand-off from a trusted extension loader to the supervised host.

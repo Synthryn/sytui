@@ -1,5 +1,6 @@
 export {
   COMPONENT_WORLD_REVISION,
+  MAX_COMPONENT_ARTIFACT_BYTES,
   MAX_COMPONENT_CAPABILITIES,
   MAX_COMPONENT_IMPORTS,
   componentFailure,
@@ -30,6 +31,7 @@ export type {
   ComponentPresentation,
   ComponentRestartReceipt,
   ComponentRunner,
+  ComponentRunnerArtifact,
   ComponentRunnerLoader,
   ComponentRunnerBudget,
   ComponentRunnerStartRequest,

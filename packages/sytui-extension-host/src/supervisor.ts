@@ -5,16 +5,17 @@ import {
   isContractIdentifier,
   isSha256Digest,
   normalizeJsonValue,
-  type JsonValue,
 } from "@sytui/spec";
 import {
   componentFailure,
   componentSuccess,
+  MAX_COMPONENT_ARTIFACT_BYTES,
   type ComponentExecutionGate,
   type ComponentHostAdmissionOptions,
   type ComponentHostAdmission,
   type ComponentHostClock,
   type ComponentHostResult,
+  type ComponentRunnerArtifact,
   type ComponentRunner,
   ComponentRunnerHandle,
   type ComponentRunnerLoader,
@@ -40,21 +41,37 @@ export interface ComponentSupervisor {
   close(): Promise<ComponentHostResult<ComponentCloseReceipt>>;
 }
 
-const RUNNER_LOADERS = new WeakMap<object, ComponentRunnerLoader>();
+const RUNNER_LOADERS = new WeakMap<object, RunnerHandleRecord>();
 
 /**
  * Create the opaque hand-off used by production extension loaders.
  *
- * Creating a handle only records the loader. The loader is not called here or
- * while admission is still being checked; `createComponentSupervisor` invokes
- * it only after the host-owned trusted artifact record passes verification.
+ * The binding is parsed and retained by the host, but the loader is not
+ * called here or while admission is still being checked. The supervisor
+ * invokes it only after the host-owned trusted artifact record and this
+ * binding match byte-for-byte and identity-for-identity.
  */
-export function createComponentRunnerHandle(loader: ComponentRunnerLoader): ComponentRunnerHandle {
+export function createComponentRunnerHandle(
+  artifactValue: unknown,
+  loader: ComponentRunnerLoader,
+): ComponentRunnerHandle {
   if (typeof loader !== "function") {
     throw new TypeError("a Component runner loader must be a function");
   }
   const handle = new ComponentRunnerHandle();
-  RUNNER_LOADERS.set(handle, loader);
+  const artifact = parseTrustedArtifact(artifactValue);
+  RUNNER_LOADERS.set(
+    handle,
+    Object.freeze({
+      artifact: artifact ?? null,
+      instantiate: (trustedArtifact: TrustedArtifact | undefined): ComponentRunner => {
+        if (trustedArtifact === undefined) {
+          throw new Error("a trusted artifact is required for a production runner");
+        }
+        return loader(toRunnerArtifact(trustedArtifact));
+      },
+    }),
+  );
   return handle;
 }
 
@@ -71,17 +88,15 @@ const TRUSTED_ARTIFACT_KEYS = Object.freeze([
 ]);
 const PUBLISHER_KEYS = Object.freeze(["name", "source"]);
 const MAX_TRUSTED_IMPORTS = 32;
+const MAX_TRUSTED_ARTIFACT_BASE64_LENGTH = 4 * Math.ceil(MAX_COMPONENT_ARTIFACT_BYTES / 3);
 
-interface TrustedArtifact {
-  readonly artifactBytes: string;
-  readonly artifactDigest: string;
-  readonly semanticHash: string;
-  readonly contractId: "sytui.core";
-  readonly contractRevision: typeof SYTUI_CORE_REVISION;
-  readonly platform: string;
-  readonly provenanceDigest: string;
-  readonly publisher: Readonly<{ readonly name: string; readonly source: string }>;
-  readonly imports: readonly string[];
+interface TrustedArtifact extends ComponentRunnerArtifact {
+  readonly artifactByteDigest: string;
+}
+
+interface RunnerHandleRecord {
+  readonly artifact: TrustedArtifact | null;
+  readonly instantiate: (trustedArtifact: TrustedArtifact | undefined) => ComponentRunner;
 }
 
 export function createComponentSupervisor(
@@ -94,7 +109,7 @@ export function createComponentSupervisor(
   return createSupervisor(
     manifest,
     policy,
-    resolveRunnerLoader(runner),
+    resolveRunnerHandle(runner),
     executionGate,
     options,
     true,
@@ -112,20 +127,27 @@ export function createComponentSupervisorForTest(
   executionGate: ComponentExecutionGate,
   options: ComponentHostAdmissionOptions = {},
 ): ComponentHostResult<ComponentSupervisor> {
-  return createSupervisor(manifest, policy, () => runner, executionGate, options, false);
+  return createSupervisor(
+    manifest,
+    policy,
+    { artifact: null, instantiate: (): ComponentRunner => runner },
+    executionGate,
+    options,
+    false,
+  );
 }
 
 function createSupervisor(
   manifest: unknown,
   policy: unknown,
-  runnerLoader: ComponentRunnerLoader | null,
+  runnerHandle: RunnerHandleRecord | null,
   executionGate: ComponentExecutionGate,
   options: ComponentHostAdmissionOptions,
   requireTrustedArtifact: boolean,
 ): ComponentHostResult<ComponentSupervisor> {
   const admission = admitComponentHost(manifest, policy, options);
   if (!admission.ok) return admission;
-  if (runnerLoader === null) {
+  if (runnerHandle === null) {
     return componentFailure(
       "SYTUI_COMPONENT_IMPORT_DENIED",
       "security-refusal",
@@ -180,9 +202,21 @@ function createSupervisor(
       "never",
     );
   }
+  if (
+    requireTrustedArtifact &&
+    (trustedArtifact === undefined ||
+      runnerHandle.artifact === null ||
+      !sameTrustedArtifact(runnerHandle.artifact, trustedArtifact))
+  ) {
+    return trustFailure(
+      admission.value.manifest,
+      "the runner handle bound to the exact admitted artifact bytes and identity",
+      "runner handle artifact mismatch",
+    );
+  }
   let isolatedRunner: ComponentRunner;
   try {
-    isolatedRunner = runnerLoader();
+    isolatedRunner = runnerHandle.instantiate(trustedArtifact);
   } catch {
     return componentFailure(
       "SYTUI_COMPONENT_RUNNER_DIED",
@@ -200,12 +234,12 @@ function createSupervisor(
   );
 }
 
-function resolveRunnerLoader(runner: ComponentRunnerHandle): ComponentRunnerLoader | null {
+function resolveRunnerHandle(runner: ComponentRunnerHandle): RunnerHandleRecord | null {
   if (!isObject(runner)) return null;
   return RUNNER_LOADERS.get(runner) ?? null;
 }
 
-function parseTrustedArtifact(value: JsonValue | undefined): TrustedArtifact | null | undefined {
+function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefined {
   if (value === undefined) return undefined;
   const normalized = normalizeJsonValue(value);
   if (!normalized.ok || !isObject(normalized.value)) return null;
@@ -220,9 +254,10 @@ function parseTrustedArtifact(value: JsonValue | undefined): TrustedArtifact | n
   const provenanceDigest = readString(object, "provenanceDigest");
   const publisher = parsePublisher(object["publisher"]);
   const imports = parseImports(object["imports"]);
+  const artifactData = artifactBytes === null ? null : decodeArtifactBytes(artifactBytes);
   if (
     artifactBytes === null ||
-    !isBase64(artifactBytes) ||
+    artifactData === null ||
     artifactDigest === null ||
     !isSha256Digest(artifactDigest) ||
     semanticHash === null ||
@@ -239,6 +274,7 @@ function parseTrustedArtifact(value: JsonValue | undefined): TrustedArtifact | n
   ) {
     return null;
   }
+  const artifactByteDigest = createHash("sha256").update(artifactData).digest("hex");
   return Object.freeze({
     artifactBytes,
     artifactDigest,
@@ -249,6 +285,7 @@ function parseTrustedArtifact(value: JsonValue | undefined): TrustedArtifact | n
     provenanceDigest,
     publisher,
     imports,
+    artifactByteDigest,
   });
 }
 
@@ -257,15 +294,10 @@ function verifyTrustedArtifact(
   artifact: TrustedArtifact,
   currentPlatform: string,
 ): ComponentHostResult<null> {
-  let digest: string;
-  try {
-    digest = createHash("sha256")
-      .update(Buffer.from(artifact.artifactBytes, "base64"))
-      .digest("hex");
-  } catch {
-    return trustFailure(manifest, "decodable trusted artifact bytes", "invalid artifact bytes");
-  }
-  if (digest !== artifact.artifactDigest || manifest.artifactDigest !== artifact.artifactDigest) {
+  if (
+    artifact.artifactByteDigest !== artifact.artifactDigest ||
+    manifest.artifactDigest !== artifact.artifactDigest
+  ) {
     return trustFailure(
       manifest,
       "manifest, trusted artifact, and artifact bytes with one SHA-256 digest",
@@ -289,6 +321,40 @@ function verifyTrustedArtifact(
     );
   }
   return componentSuccess(null);
+}
+
+function sameTrustedArtifact(left: TrustedArtifact, right: TrustedArtifact): boolean {
+  return (
+    left.artifactBytes === right.artifactBytes &&
+    left.artifactDigest === right.artifactDigest &&
+    left.artifactByteDigest === right.artifactByteDigest &&
+    left.semanticHash === right.semanticHash &&
+    left.contractId === right.contractId &&
+    left.contractRevision === right.contractRevision &&
+    left.platform === right.platform &&
+    left.provenanceDigest === right.provenanceDigest &&
+    left.publisher.name === right.publisher.name &&
+    left.publisher.source === right.publisher.source &&
+    sameStringList(left.imports, right.imports)
+  );
+}
+
+function sameStringList(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function toRunnerArtifact(artifact: TrustedArtifact): ComponentRunnerArtifact {
+  return Object.freeze({
+    artifactBytes: artifact.artifactBytes,
+    artifactDigest: artifact.artifactDigest,
+    semanticHash: artifact.semanticHash,
+    contractId: artifact.contractId,
+    contractRevision: artifact.contractRevision,
+    platform: artifact.platform,
+    provenanceDigest: artifact.provenanceDigest,
+    publisher: artifact.publisher,
+    imports: artifact.imports,
+  });
 }
 
 function currentPlatformIdentifier(): string {
@@ -350,15 +416,24 @@ function isImport(value: string): boolean {
   );
 }
 
-function isBase64(value: string): boolean {
-  if (value.length === 0 || value.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/u.test(value)) {
-    return false;
+function decodeArtifactBytes(value: string): Buffer | null {
+  if (
+    value.length === 0 ||
+    value.length > MAX_TRUSTED_ARTIFACT_BASE64_LENGTH ||
+    value.length % 4 !== 0 ||
+    !/^[A-Za-z0-9+/]+={0,2}$/u.test(value)
+  ) {
+    return null;
   }
   try {
     const bytes = Buffer.from(value, "base64");
-    return bytes.length > 0 && bytes.toString("base64") === value;
+    return bytes.length > 0 &&
+      bytes.length <= MAX_COMPONENT_ARTIFACT_BYTES &&
+      bytes.toString("base64") === value
+      ? bytes
+      : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
