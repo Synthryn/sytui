@@ -194,7 +194,7 @@ export class SupervisedComponentBase {
         this.admission.manifest.resourceProfile.hostCallMicros,
         () => this.runner.stop(request),
       );
-      if (result.kind === "deadline") return this.forceDispose(request);
+      if (result.kind === "deadline") return await this.forceDispose(request);
       this.runnerActive = false;
       return true;
     } catch {
@@ -202,26 +202,26 @@ export class SupervisedComponentBase {
       // A rejected stop cannot be treated as proof that guest execution ended.
       // Ask the isolated runner to dispose as a best-effort containment step,
       // but keep cleanup pending until a later stop receives an acknowledgement.
-      if (!this.bestEffortForceDispose(request)) this.cleanupFailed = true;
+      if (!(await this.bestEffortForceDispose(request))) this.cleanupFailed = true;
       return false;
     }
   }
 
-  bestEffortForceDispose(request: ComponentRunnerStopRequest): boolean {
+  async bestEffortForceDispose(request: ComponentRunnerStopRequest): Promise<boolean> {
     this.runnerForceDisposed = true;
     try {
-      this.runner.forceDispose(request);
+      await this.runner.forceDispose(request);
       return true;
     } catch {
       return false;
     }
   }
 
-  forceDispose(request: ComponentRunnerStopRequest): boolean {
+  async forceDispose(request: ComponentRunnerStopRequest): Promise<boolean> {
     this.cleanupFailed = true;
     this.runnerForceDisposed = true;
     try {
-      this.runner.forceDispose(request);
+      await this.runner.forceDispose(request);
       this.runnerActive = false;
       return true;
     } catch {

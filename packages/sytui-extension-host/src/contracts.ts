@@ -184,7 +184,28 @@ export interface ComponentRunner {
   start(request: ComponentRunnerStartRequest): Promise<unknown>;
   turn(request: ComponentRunnerTurnRequest): Promise<unknown>;
   stop(request: ComponentRunnerStopRequest): Promise<void>;
-  forceDispose(request: ComponentRunnerStopRequest): void;
+  /**
+   * Stop the isolated runner and resolve only after its execution boundary has
+   * observed termination. Test runners may complete synchronously.
+   */
+  forceDispose(request: ComponentRunnerStopRequest): Promise<void> | void;
+}
+
+export type ComponentRunnerBoundaryFailure = "input-limit" | "output-limit";
+
+/** Internal runner/IPC failure that the host can map to a bounded result. */
+export class ComponentRunnerBoundaryError extends Error {
+  readonly kind: ComponentRunnerBoundaryFailure;
+  readonly operation: string;
+  readonly limit: number;
+
+  constructor(kind: ComponentRunnerBoundaryFailure, operation: string, limit: number) {
+    super(`Component ${kind} exceeded its ${operation} frame limit`);
+    this.name = "ComponentRunnerBoundaryError";
+    this.kind = kind;
+    this.operation = operation;
+    this.limit = limit;
+  }
 }
 
 /**

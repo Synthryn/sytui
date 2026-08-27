@@ -4,6 +4,7 @@ import {
   COMPONENT_WORLD_REVISION,
   componentFailure,
   componentSuccess,
+  ComponentRunnerBoundaryError,
   type ComponentCloseReceipt,
   type ComponentHostResult,
   type ComponentRestartReceipt,
@@ -464,7 +465,31 @@ export class SupervisedComponent extends SupervisedComponentBase {
         );
       }
       return componentSuccess(result.value);
-    } catch {
+    } catch (cause: unknown) {
+      if (cause instanceof ComponentRunnerBoundaryError && cause.kind === "input-limit") {
+        return componentFailure(
+          "SYTUI_COMPONENT_RESOURCE_LIMIT",
+          "resource-limit",
+          cause.operation === "start" ? "component.start" : "component.turn",
+          [`messageBytes no greater than ${cause.limit}`],
+          ["message frame exceeded limit"],
+          "reduce the normalized Component input before execution",
+          this.context(),
+        );
+      }
+      if (cause instanceof ComponentRunnerBoundaryError && cause.kind === "output-limit") {
+        return componentFailure(
+          "SYTUI_COMPONENT_RESOURCE_LIMIT",
+          "resource-limit",
+          cause.operation === "start" ? "component.start" : "component.turn",
+          [`outputBytes no greater than ${cause.limit}`],
+          ["output frame exceeded limit"],
+          "reduce the complete value-only Component output",
+          this.context(),
+          "bounded",
+          "failed",
+        );
+      }
       return componentFailure(
         "SYTUI_COMPONENT_RUNNER_DIED",
         "host-failure",

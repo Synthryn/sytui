@@ -10,6 +10,7 @@ import {
 import {
   componentFailure,
   componentSuccess,
+  ComponentRunnerBoundaryError,
   MAX_COMPONENT_ARTIFACT_BYTES,
   type ComponentExecutionGate,
   type ComponentHostAdmissionOptions,
@@ -33,6 +34,8 @@ import {
 } from "./contracts.ts";
 import { admitComponentHost, trustedArtifactValue } from "./policy.ts";
 import { SupervisedComponent } from "./supervised-component.ts";
+import { boundedJsonFrame, encodedByteLength } from "./bounded-json.ts";
+import { COMPONENT_WORKER_SOURCE } from "./worker-source.ts";
 
 const SYSTEM_CLOCK: ComponentHostClock = Object.freeze({ now: (): number => Date.now() });
 
@@ -67,11 +70,14 @@ export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunn
     handle,
     Object.freeze({
       artifact,
-      instantiate: (trustedArtifact: TrustedArtifact | undefined): ComponentRunner => {
+      instantiate: (
+        trustedArtifact: TrustedArtifact | undefined,
+        options: RunnerInstantiationOptions,
+      ): ComponentRunner => {
         if (trustedArtifact === undefined || !sameTrustedArtifact(artifact, trustedArtifact)) {
           throw new Error("the Component artifact changed before worker startup");
         }
-        return new WorkerComponentRunner(trustedArtifact.artifactBytes);
+        return new WorkerComponentRunner(trustedArtifact.artifactBytes, options);
       },
     }),
   );
@@ -101,7 +107,10 @@ export function createComponentRunnerHandleForTest(
     handle,
     Object.freeze({
       artifact: artifact ?? null,
-      instantiate: (trustedArtifact: TrustedArtifact | undefined): ComponentRunner => {
+      instantiate: (
+        trustedArtifact: TrustedArtifact | undefined,
+        _options: RunnerInstantiationOptions,
+      ): ComponentRunner => {
         if (trustedArtifact === undefined) {
           throw new Error("a trusted artifact is required for a production runner");
         }
@@ -131,100 +140,58 @@ interface TrustedArtifact extends ComponentRunnerArtifact {
   readonly artifactByteDigest: string;
 }
 
-interface RunnerHandleRecord {
-  readonly artifact: TrustedArtifact | null;
-  readonly instantiate: (trustedArtifact: TrustedArtifact | undefined) => ComponentRunner;
+interface RunnerInstantiationOptions {
+  readonly allowedImports: readonly string[];
+  readonly memoryBytes: number;
+  readonly stackBytes: number;
+  readonly messageBytes: number;
+  readonly outputBytes: number;
 }
 
-type WorkerRequest =
-  | Readonly<{
-      readonly id: number;
-      readonly operation: "start";
-      readonly request: ComponentRunnerStartRequest;
-    }>
-  | Readonly<{
-      readonly id: number;
-      readonly operation: "turn";
-      readonly request: ComponentRunnerTurnRequest;
-    }>
-  | Readonly<{
-      readonly id: number;
-      readonly operation: "stop";
-      readonly request: ComponentRunnerStopRequest;
-    }>;
+interface RunnerHandleRecord {
+  readonly artifact: TrustedArtifact | null;
+  readonly instantiate: (
+    trustedArtifact: TrustedArtifact | undefined,
+    options: RunnerInstantiationOptions,
+  ) => ComponentRunner;
+}
+
+type WorkerOperation = "start" | "turn" | "stop";
+
+interface WorkerRequest {
+  readonly operation: WorkerOperation;
+  readonly request: unknown;
+}
 
 interface PendingWorkerCall {
+  readonly operation: WorkerOperation;
+  readonly outputLimit: number;
   readonly resolve: (value: unknown) => void;
   readonly reject: (cause: Error) => void;
 }
 
-const COMPONENT_WORKER_SOURCE = String.raw`
-import { parentPort, workerData } from "node:worker_threads";
-
-const isRecord = (value) => value !== null && typeof value === "object";
-const respond = (message) => parentPort?.postMessage(message);
-const runnerPromise = (async () => {
-  try {
-    if (!isRecord(workerData) || typeof workerData.artifactBytes !== "string") {
-      throw new Error("invalid Component artifact bytes");
-    }
-    const module = await import("data:text/javascript;base64," + workerData.artifactBytes);
-    const factory =
-      typeof module.createComponentRunner === "function"
-        ? module.createComponentRunner
-        : module.default;
-    if (typeof factory !== "function") {
-      throw new Error("Component artifact must export a runner factory");
-    }
-    const runner = factory();
-    if (
-      !isRecord(runner) ||
-      typeof runner.start !== "function" ||
-      typeof runner.turn !== "function" ||
-      typeof runner.stop !== "function" ||
-      typeof runner.forceDispose !== "function"
-    ) {
-      throw new Error("Component artifact runner is malformed");
-    }
-    return { ok: true, runner };
-  } catch {
-    return { ok: false };
-  }
-})();
-
-parentPort?.on("message", (message) => {
-  if (
-    !isRecord(message) ||
-    !Number.isSafeInteger(message.id) ||
-    !["start", "turn", "stop"].includes(message.operation)
-  ) {
-    return;
-  }
-  void runnerPromise.then(async (state) => {
-    if (!state.ok) {
-      respond({ id: message.id, ok: false });
-      return;
-    }
-    const runner = state.runner;
-    const value = await runner[message.operation](message.request);
-    respond({ id: message.id, ok: true, value });
-  }).catch(() => {
-    respond({ id: message.id, ok: false });
-  });
-});
-`;
-
 class WorkerComponentRunner implements ComponentRunner {
   readonly #worker: Worker;
   readonly #pending = new Map<number, PendingWorkerCall>();
+  readonly #messageBytes: number;
+  readonly #outputBytes: number;
   #nextRequestId = 1;
   #terminated = false;
+  #terminationPromise: Promise<void> | null = null;
 
-  constructor(artifactBytes: string) {
+  constructor(artifactBytes: string, options: RunnerInstantiationOptions) {
+    this.#messageBytes = options.messageBytes;
+    this.#outputBytes = options.outputBytes;
     const workerOptions = {
       type: "module" as const,
-      execArgv: [],
-      workerData: { artifactBytes },
+      execArgv: ["--experimental-vm-modules", "--no-warnings"],
+      resourceLimits: workerResourceLimits(options),
+      workerData: {
+        artifactBytes,
+        allowedImports: options.allowedImports,
+        messageBytes: options.messageBytes,
+        outputBytes: options.outputBytes,
+      },
     };
     this.#worker = new Worker(
       new URL(`data:text/javascript;charset=utf-8,${encodeURIComponent(COMPONENT_WORKER_SOURCE)}`),
@@ -232,8 +199,12 @@ class WorkerComponentRunner implements ComponentRunner {
     );
     this.#worker.on("message", (value: unknown) => this.#receive(value));
     this.#worker.on("error", (cause: Error) => this.#fail(cause));
-    this.#worker.on("exit", () => {
-      this.#fail(new Error("Component artifact worker exited"));
+    this.#worker.on("exit", (exitCode) => {
+      if (!this.#terminated) {
+        this.#fail(
+          new Error(`Component artifact worker exited unexpectedly (${String(exitCode)})`),
+        );
+      }
     });
   }
 
@@ -245,31 +216,40 @@ class WorkerComponentRunner implements ComponentRunner {
     return this.#call({ operation: "turn", request });
   }
 
-  stop(request: ComponentRunnerStopRequest): Promise<void> {
-    return this.#call({ operation: "stop", request }).then(
-      async () => {
-        await this.#terminate();
-        return undefined;
-      },
-      async (cause: Error) => {
-        await this.#terminate();
-        throw cause;
-      },
-    );
+  async stop(request: ComponentRunnerStopRequest): Promise<void> {
+    let callFailure: Error | undefined;
+    try {
+      await this.#call({ operation: "stop", request });
+    } catch (cause: unknown) {
+      callFailure = cause instanceof Error ? cause : new Error("Component stop failed");
+    }
+    await this.#terminate();
+    if (callFailure !== undefined) throw callFailure;
   }
 
-  forceDispose(): void {
-    void this.#terminate();
+  forceDispose(_request: ComponentRunnerStopRequest): Promise<void> {
+    return this.#terminate();
   }
 
   #call(request: Omit<WorkerRequest, "id">): Promise<unknown> {
     if (this.#terminated) return Promise.reject(new Error("Component artifact worker is closed"));
+    const frame = boundedJsonFrame(request.request, this.#messageBytes);
+    if (frame === null) {
+      return Promise.reject(
+        new ComponentRunnerBoundaryError("input-limit", request.operation, this.#messageBytes),
+      );
+    }
     const id = this.#nextRequestId;
     this.#nextRequestId += 1;
     return new Promise<unknown>((resolve, reject) => {
-      this.#pending.set(id, { resolve, reject });
+      this.#pending.set(id, {
+        operation: request.operation,
+        outputLimit: this.#outputBytes,
+        resolve,
+        reject,
+      });
       try {
-        this.#worker.postMessage({ id, ...request }, []);
+        this.#worker.postMessage({ id, operation: request.operation, requestFrame: frame }, []);
       } catch (cause: unknown) {
         this.#pending.delete(id);
         reject(cause instanceof Error ? cause : new Error("Component request failed"));
@@ -279,17 +259,56 @@ class WorkerComponentRunner implements ComponentRunner {
 
   #receive(value: unknown): void {
     if (!isObject(value) || typeof value.id !== "number" || !Number.isSafeInteger(value.id)) {
+      this.#protocolFailure();
       return;
     }
-    if (typeof value.ok !== "boolean") return;
     const id = value.id;
     const pending = this.#pending.get(id);
-    if (pending === undefined) return;
+    if (pending === undefined) {
+      this.#protocolFailure();
+      return;
+    }
+    if (typeof value.ok !== "boolean") {
+      this.#protocolFailure();
+      return;
+    }
     this.#pending.delete(id);
     if (value.ok) {
-      pending.resolve(value.value);
+      if (!hasExactKeys(value, ["frame", "id", "ok"]) || typeof value.frame !== "string") {
+        pending.reject(new Error("Component artifact worker protocol violation"));
+        this.#protocolFailure();
+        return;
+      }
+      if (encodedByteLength(value.frame) > pending.outputLimit) {
+        pending.reject(
+          new ComponentRunnerBoundaryError("output-limit", pending.operation, pending.outputLimit),
+        );
+        this.#protocolFailure();
+        return;
+      }
+      try {
+        pending.resolve(JSON.parse(value.frame) as unknown);
+      } catch {
+        pending.reject(new Error("Component artifact worker protocol violation"));
+        this.#protocolFailure();
+      }
     } else {
-      pending.reject(new Error("Component artifact runner failed"));
+      if (
+        !hasExactKeys(value, ["id", "ok", "reason"]) ||
+        (value.reason !== "output-limit" &&
+          value.reason !== "protocol" &&
+          value.reason !== "runner")
+      ) {
+        pending.reject(new Error("Component artifact worker protocol violation"));
+        this.#protocolFailure();
+        return;
+      }
+      pending.reject(
+        value.reason === "output-limit"
+          ? new ComponentRunnerBoundaryError("output-limit", pending.operation, pending.outputLimit)
+          : new Error("Component artifact runner failed"),
+      );
+      if (value.reason === "protocol") this.#protocolFailure();
     }
   }
 
@@ -299,16 +318,51 @@ class WorkerComponentRunner implements ComponentRunner {
     const pending = [...this.#pending.values()];
     this.#pending.clear();
     for (const call of pending) call.reject(new Error("Component artifact worker failed"));
+    void this.#terminateWorker().catch(() => undefined);
   }
 
   async #terminate(): Promise<void> {
-    if (this.#terminated) return;
     this.#terminated = true;
     const pending = [...this.#pending.values()];
     this.#pending.clear();
     for (const call of pending) call.reject(new Error("Component artifact worker is closed"));
-    await this.#worker.terminate();
+    await this.#terminateWorker();
   }
+
+  #protocolFailure(): void {
+    this.#fail(new Error("Component artifact worker protocol violation"));
+  }
+
+  #terminateWorker(): Promise<void> {
+    if (this.#terminationPromise !== null) return this.#terminationPromise;
+    this.#terminationPromise = this.#worker.terminate().then((exitCode) => {
+      if (!Number.isSafeInteger(exitCode)) {
+        throw new Error("Component artifact worker termination was not observed");
+      }
+      return undefined;
+    });
+    return this.#terminationPromise;
+  }
+}
+
+const BYTES_PER_MEGABYTE = 1_048_576;
+const MIN_WORKER_OLD_GENERATION_MB = 16;
+const MAX_WORKER_RESOURCE_MB = 4096;
+
+function workerResourceLimits(options: RunnerInstantiationOptions): {
+  readonly maxOldGenerationSizeMb: number;
+  readonly maxYoungGenerationSizeMb: number;
+  readonly stackSizeMb: number;
+} {
+  return Object.freeze({
+    maxOldGenerationSizeMb: profileMegabytes(options.memoryBytes, MIN_WORKER_OLD_GENERATION_MB),
+    maxYoungGenerationSizeMb: profileMegabytes(Math.ceil(options.memoryBytes / 4), 1),
+    stackSizeMb: profileMegabytes(options.stackBytes, 1),
+  });
+}
+
+function profileMegabytes(bytes: number, minimum: number): number {
+  return Math.min(MAX_WORKER_RESOURCE_MB, Math.max(minimum, Math.ceil(bytes / BYTES_PER_MEGABYTE)));
 }
 
 export function createComponentSupervisor(
@@ -428,7 +482,14 @@ function createSupervisor(
   }
   let isolatedRunner: ComponentRunner;
   try {
-    isolatedRunner = runnerHandle.instantiate(trustedArtifact);
+    const profile = admission.value.manifest.resourceProfile;
+    isolatedRunner = runnerHandle.instantiate(trustedArtifact, {
+      allowedImports: admission.value.grant.imports,
+      memoryBytes: profile.memoryBytes,
+      stackBytes: profile.stackBytes,
+      messageBytes: profile.messageBytes,
+      outputBytes: profile.outputBytes,
+    });
   } catch {
     return componentFailure(
       "SYTUI_COMPONENT_RUNNER_DIED",

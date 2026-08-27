@@ -14,13 +14,18 @@ tests; the default clock is the host wall clock.
 
 This package is not a Wasm sandbox or a terminal backend. Its production
 loader, `loadComponentRunnerHandle`, executes only the exact verified artifact
-bytes in a host-owned worker. The worker still has Node ambient authority, so
-the loader is for host-trusted artifact records, not an untrusted-code
-sandbox. Artifacts must export a
-`createComponentRunner` function (or a default runner factory) whose returned
-value implements the supervised runner contract. Worker isolation keeps the
-runner out of the host's object graph; manifest imports and capability scopes
-remain host-admitted data and do not grant ambient worker authority.
+bytes in a host-owned worker and a deny-by-default `vm.SourceTextModule`
+context. The artifact can import only the exact `sytui:*` identifiers admitted
+by the manifest and host policy; Node built-ins, unadmitted dynamic imports,
+`process`, `require`, `parentPort`, timers, clock, randomness, WebAssembly, and
+host objects are unavailable. The worker uses profile-derived V8 heap/stack limits
+and exchanges bounded JSON frames rather than guest objects. This is a
+defence-in-depth execution boundary, not a claim of a formally verified or
+OS-level sandbox; keep the loader behind host trust and a separately reviewed
+runtime policy. Artifacts must export a `createComponentRunner` function (or a
+default runner factory) whose returned value implements the supervised runner
+contract. Manifest imports and capability scopes are host-admitted data and do
+not grant ambient worker authority.
 
 Deterministic fixtures use the explicit private
 `createComponentRunnerHandleForTest` entrypoint in the source tree. It is not
