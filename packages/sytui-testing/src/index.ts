@@ -16,8 +16,13 @@ export {
 export { authorizeGoldenUpdate, createGoldenArtifact } from "./golden.ts";
 export {
   createPhaseProfiler,
+  createDiagnosticsInspector,
   createTraceInspector,
   createTraceViewer,
+  createVisualInspector,
+  captureDiagnosticAnsi,
+  captureDiagnosticPng,
+  captureDiagnosticText,
   DIAGNOSTIC_PHASES,
   formatReplayDiff,
   createRenderDiagnostic,
@@ -25,6 +30,8 @@ export {
   runDoctor,
   serializeRenderDiagnostic,
   serializeReplayArtifact,
+  VISUAL_CAPTURE_SCHEMA,
+  VISUAL_INSPECTOR_SCHEMA,
 } from "./diagnostics.ts";
 export { minimizeScenario } from "./minimizer.ts";
 export { PRIVACY_LIMITS, redactJsonValue, redactText } from "./privacy.ts";
@@ -150,6 +157,7 @@ export {
   type StructuralDiffResult,
 } from "./types.ts";
 export type {
+  DiagnosticFrameCaptureOptions,
   DoctorArea,
   DiagnosticPhase,
   DoctorFinding,
@@ -169,6 +177,33 @@ export type {
   TraceInspectorState,
   TraceViewerRow,
   TraceViewerSnapshot,
+  ReadOnlyVisualInspector,
+  VisualInspectorColorDepth,
+  VisualInspectorFocus,
+  VisualInspectorFocusScope,
+  VisualInspectorHit,
+  VisualInspectorHitRegion,
+  VisualInspectorLayout,
+  VisualInspectorLayoutDiagnostic,
+  VisualInspectorLayoutPlacement,
+  VisualInspectorOptions,
+  VisualInspectorPaint,
+  VisualInspectorPaintSpan,
+  VisualInspectorPaintStyle,
+  VisualInspectorQueue,
+  VisualInspectorQueueInput,
+  VisualInspectorRect,
+  VisualInspectorRevisions,
+  VisualInspectorScene,
+  VisualInspectorSceneNode,
+  VisualInspectorSceneRoot,
+  VisualInspectorSceneSurface,
+  VisualInspectorSnapshot,
+  VisualInspectorTarget,
+  VisualInspectorViewport,
+  VisualInspectorWarningCode,
+  VisualInspectorWarning,
+  VisualPngCapture,
 } from "./diagnostics.ts";
 
 export type {

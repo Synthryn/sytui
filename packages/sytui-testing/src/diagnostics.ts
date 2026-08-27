@@ -50,3 +50,40 @@ export type {
   RenderDiagnosticStyleSummary,
   RenderDiagnosticViewport,
 } from "./diagnostics-render.ts";
+export { createDiagnosticsInspector, createVisualInspector } from "./diagnostics-visual.ts";
+export {
+  captureDiagnosticAnsi,
+  captureDiagnosticPng,
+  captureDiagnosticText,
+} from "./diagnostics-capture.ts";
+export { VISUAL_CAPTURE_SCHEMA, VISUAL_INSPECTOR_SCHEMA } from "./diagnostics-visual-types.ts";
+export type { DiagnosticFrameCaptureOptions } from "./diagnostics-capture.ts";
+export type {
+  ReadOnlyVisualInspector,
+  VisualInspectorColorDepth,
+  VisualInspectorFocus,
+  VisualInspectorFocusScope,
+  VisualInspectorHit,
+  VisualInspectorHitRegion,
+  VisualInspectorLayout,
+  VisualInspectorLayoutDiagnostic,
+  VisualInspectorLayoutPlacement,
+  VisualInspectorOptions,
+  VisualInspectorPaint,
+  VisualInspectorPaintSpan,
+  VisualInspectorPaintStyle,
+  VisualInspectorQueue,
+  VisualInspectorQueueInput,
+  VisualInspectorRect,
+  VisualInspectorRevisions,
+  VisualInspectorScene,
+  VisualInspectorSceneNode,
+  VisualInspectorSceneRoot,
+  VisualInspectorSceneSurface,
+  VisualInspectorSnapshot,
+  VisualInspectorTarget,
+  VisualInspectorViewport,
+  VisualInspectorWarning,
+  VisualInspectorWarningCode,
+  VisualPngCapture,
+} from "./diagnostics-visual-types.ts";
