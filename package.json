@@ -10,7 +10,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build-packages.mjs",
-    "test": "npm run test --workspaces --if-present",
+    "test": "vitest run --passWithNoTests --config vitest.config.ts && npm run test:release && npm run test --workspaces --if-present",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "oxlint --type-aware --deny-warnings .",
     "format": "oxfmt --write .",
@@ -22,7 +22,10 @@
     "pack": "npm run pack:check --workspaces --if-present",
     "pack:closure": "node scripts/packaged-closure.mjs",
     "pack:aggregate-candidate": "node packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
-    "bench": "npm run benchmark --workspace=@sytui/testing --if-present"
+    "bench": "npm run benchmark --workspace=@sytui/testing --if-present",
+    "test:release": "node --test scripts/release-check.test.mjs",
+    "release:check": "node scripts/release-check.mjs",
+    "publish:dry-run": "node scripts/release-check.mjs --publish-dry-run"
   },
   "devDependencies": {
     "@types/node": "^26.1.1",

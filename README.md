@@ -91,18 +91,21 @@ surface. The package-local `build`, `test`, `lint`, `format:check`, and
 
 The root scripts are intentionally small:
 
-| Command                | Purpose                                                |
-| ---------------------- | ------------------------------------------------------ |
-| `npm run build`        | Build workspace packages in dependency order           |
-| `npm run test`         | Run root and workspace tests                           |
-| `npm run typecheck`    | Typecheck the strict workspace project                 |
-| `npm run lint`         | Run type-aware Oxlint with warnings denied             |
-| `npm run format`       | Format tracked source and configuration                |
-| `npm run format:check` | Verify formatting without changing files               |
-| `npm run check`        | Run the complete build, static, test, and package gate |
-| `npm run clean`        | Remove generated build output                          |
-| `npm run pack`         | Run package/export checks                              |
-| `npm run bench`        | Run the retained representative harness, when present  |
+| Command                   | Purpose                                                  |
+| ------------------------- | -------------------------------------------------------- |
+| `npm run build`           | Build workspace packages in dependency order             |
+| `npm run test`            | Run root and workspace tests                             |
+| `npm run typecheck`       | Typecheck the strict workspace project                   |
+| `npm run lint`            | Run type-aware Oxlint with warnings denied               |
+| `npm run format`          | Format tracked source and configuration                  |
+| `npm run format:check`    | Verify formatting without changing files                 |
+| `npm run check`           | Run the complete build, static, test, and package gate   |
+| `npm run clean`           | Remove generated build output                            |
+| `npm run pack`            | Run package/export checks                                |
+| `npm run test:release`    | Test the reusable release gate                           |
+| `npm run release:check`   | Validate an existing aggregate release candidate         |
+| `npm run publish:dry-run` | Run the gate without publishing; npm registry is offline |
+| `npm run bench`           | Run the retained representative harness, when present    |
 
 Native Rust development uses the pinned toolchain in `rust-toolchain.toml`.
 Cargo resolves dependencies from its configured registry as needed, while
@@ -116,6 +119,22 @@ npm run check:rust
 
 The native gate includes formatting, strict workspace checking, Clippy, tests,
 and locked Cargo metadata validation.
+
+Before a release, provide a complete aggregate under
+`packages/sytui-host-node/dist/native` and run `npm run release:check`. The
+gate does not rebuild or replace that candidate: it verifies every canonical
+native cell, aggregate provenance, checksums, notices, and reproducibility,
+then runs the TypeScript, Rust, test, format, and pack gates. The Rust gate
+always resolves dependencies online from crates.io using `Cargo.lock` and
+`--locked`; no vendored source tree or Cargo source replacement is used.
+`npm run publish:dry-run` runs the same read-only gate without publishing and
+uses an unreachable npm registry for its package checks.
+
+The release gate isolates HOME, Cargo, npm, and Git configuration while
+preserving proxy and certificate settings needed to reach crates.io. It
+validates the pinned Rust toolchain and its recorded provenance before running
+child gates. Release checks support Linux and macOS; Windows fails closed until
+its MSVC and SDK environment can be validated.
 
 Keep tests deterministic: do not require credentials, network access, a real
 clock, or a user repository. PTY checks are explicit integration checks and
