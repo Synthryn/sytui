@@ -297,9 +297,9 @@ const missingArtifact = join(packageRoot, "dist/native/missing.node");
 assert.throws(
   () => host.loadNativeBinding({ artifactPath: missingArtifact }),
   (error) =>
-    error?.code === "SYTUI_NATIVE_ARTIFACT_MISSING" &&
+    error?.code === "SYTUI_NATIVE_ARTIFACT_INVALID" &&
     error?.artifactPath === missingArtifact &&
-    error?.message.includes("build the host package"),
+    error?.message.includes("manifest-declared artifact"),
 );
 assert.throws(
   () => host.loadNativeBinding({ artifactPath: new URL("data:text/plain,invalid") }),

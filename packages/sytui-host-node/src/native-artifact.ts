@@ -30,6 +30,7 @@ export interface NativePlatformSelection {
 export interface NativeArtifactDescriptor {
   readonly path: string;
   readonly sha256?: string;
+  readonly attestation?: string;
   readonly napiVersion: number;
 }
 
@@ -266,7 +267,13 @@ export function readNativeArtifactManifest(
     fail,
   );
   const generatedManifestPath = resolve(packageRoot, "dist/native/manifest.json");
-  const generated = readGeneratedManifest(generatedManifestPath, fail);
+  const generated = readGeneratedManifest(
+    generatedManifestPath,
+    packageRoot,
+    expected,
+    runtimeAbi,
+    fail,
+  );
   const artifacts: Record<string, NativeArtifactDescriptor> = {};
   const artifactPaths = new Set<string>();
   for (const cellValue of cells) {
@@ -276,6 +283,14 @@ export function readNativeArtifactManifest(
     const cell = stringField(cellValue, "id");
     const path = stringField(cellValue, "artifact");
     const cellAbi = stringField(cellValue, "abi");
+    const attestationValue = cellValue.attestation;
+    const attestation =
+      attestationValue === undefined && path !== null
+        ? manifestArtifactPath(`${path}.provenance.json`, packageRoot)
+        : typeof attestationValue === "string"
+          ? manifestArtifactPath(attestationValue, packageRoot)
+          : null;
+    const generatedArtifact = cell === null ? undefined : generated.get(cell);
     const descriptor =
       cell === null || path === null
         ? null
@@ -283,12 +298,17 @@ export function readNativeArtifactManifest(
             path,
             packageRoot,
             expected.napiVersion,
-            generated.get(cell)?.sha256,
+            generatedArtifact?.sha256,
           );
     if (
       cell === null ||
       !NATIVE_CELL_PATTERN.test(cell) ||
       cellAbi !== runtimeAbi ||
+      attestation === null ||
+      attestation === undefined ||
+      generatedArtifact === undefined ||
+      generatedArtifact.path !== path ||
+      generatedArtifact.attestation !== attestation ||
       descriptor === null
     ) {
       throw fail(
@@ -313,13 +333,21 @@ export function readNativeArtifactManifest(
       );
     }
     artifactPaths.add(absoluteArtifactPath);
-    artifacts[cell] = descriptor;
+    artifacts[cell] =
+      attestation === undefined ? descriptor : Object.freeze({ ...descriptor, attestation });
   }
   if (Object.keys(artifacts).length === 0) {
     throw fail(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
       "native artifact manifest has no platform cells",
       configPath,
+    );
+  }
+  if (generated.size !== Object.keys(artifacts).length) {
+    throw fail(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "generated native artifact manifest does not describe exactly the declared platform cells",
+      generatedManifestPath,
     );
   }
   return Object.freeze({
@@ -335,47 +363,136 @@ export function readNativeArtifactManifest(
 }
 
 interface GeneratedArtifact {
+  readonly path: string;
   readonly sha256?: string;
+  readonly attestation?: string;
+}
+
+function validGeneratedDigest(value: unknown): boolean {
+  return (
+    value === null ||
+    value === undefined ||
+    (typeof value === "string" && SHA256_PATTERN.test(value))
+  );
+}
+
+function validGeneratedBytes(value: unknown): boolean {
+  return (
+    value === null ||
+    value === undefined ||
+    (typeof value === "number" && Number.isSafeInteger(value) && value > 0)
+  );
+}
+
+function validGeneratedAvailability(value: unknown): boolean {
+  return value === null || value === undefined || typeof value === "boolean";
+}
+
+function validGeneratedArtifactRecord(
+  value: unknown,
+  packageRoot: string,
+): value is Readonly<Record<string, unknown>> {
+  if (!isRecord(value)) return false;
+  const cell = stringField(value, "cell");
+  const artifactPath = stringField(value, "artifact");
+  const attestation = value.attestation;
+  return (
+    cell !== null &&
+    NATIVE_CELL_PATTERN.test(cell) &&
+    artifactPath !== null &&
+    manifestArtifactPath(artifactPath, packageRoot) !== null &&
+    (attestation === undefined ||
+      (typeof attestation === "string" &&
+        manifestArtifactPath(attestation, packageRoot) !== null)) &&
+    validGeneratedDigest(value.sha256) &&
+    validGeneratedBytes(value.bytes) &&
+    validGeneratedAvailability(value.available)
+  );
+}
+
+function generatedAvailabilityIsConsistent(
+  digest: unknown,
+  bytes: unknown,
+  available: unknown,
+): boolean {
+  if (available === true) return typeof digest === "string" && typeof bytes === "number";
+  if (available === false) return digest === null || digest === undefined;
+  return true;
+}
+
+function validGeneratedManifestIdentity(
+  value: Readonly<Record<string, unknown>>,
+  expected: NativeArtifactIdentity,
+  runtimeAbi: string,
+): value is Readonly<Record<string, unknown>> & { readonly artifacts: readonly unknown[] } {
+  return (
+    value.schemaVersion === "0.1" &&
+    value.packageName === expected.packageName &&
+    value.crate === expected.crate &&
+    value.runtimeAbi === runtimeAbi &&
+    value.compatibilityArtifact === expected.artifact &&
+    value.artifactDirectory === "dist/native" &&
+    Array.isArray(value.artifacts)
+  );
 }
 
 function readGeneratedManifest(
   path: string,
+  packageRoot: string,
+  expected: NativeArtifactIdentity,
+  runtimeAbi: string,
   fail: Failure,
 ): ReadonlyMap<string, GeneratedArtifact> {
   let value: unknown;
   try {
     value = JSON.parse(readFileSync(path, "utf8")) as unknown;
   } catch (cause: unknown) {
-    if (isRecord(cause) && cause.code === "ENOENT") return new Map();
     throw fail(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
       `could not read the generated native artifact manifest (${cause instanceof Error ? cause.message : "invalid JSON"})`,
       path,
     );
   }
-  if (!isRecord(value) || !Array.isArray(value.artifacts)) {
+  if (!isRecord(value) || !validGeneratedManifestIdentity(value, expected, runtimeAbi)) {
     throw fail(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "generated native artifact manifest is malformed",
+      "generated native artifact manifest identity is invalid",
       path,
     );
   }
   const result = new Map<string, GeneratedArtifact>();
   for (const record of value.artifacts) {
-    if (!isRecord(record)) {
+    if (!validGeneratedArtifactRecord(record, packageRoot)) {
       throw fail("SYTUI_NATIVE_ARTIFACT_INVALID", "generated artifact record is malformed", path);
     }
     const cell = stringField(record, "cell");
+    const artifactPath = stringField(record, "artifact");
+    const attestation = record.attestation;
     const sha256 = record.sha256;
-    if (
-      cell === null ||
-      (sha256 !== null &&
-        sha256 !== undefined &&
-        (typeof sha256 !== "string" || !SHA256_PATTERN.test(sha256)))
-    ) {
+    const bytes = record.bytes;
+    const available = record.available;
+    if (cell === null || artifactPath === null) {
       throw fail("SYTUI_NATIVE_ARTIFACT_INVALID", "generated artifact record is malformed", path);
     }
-    const artifact: GeneratedArtifact = typeof sha256 === "string" ? { sha256 } : {};
+    if (result.has(cell)) {
+      throw fail(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        `duplicate generated artifact cell ${cell}`,
+        path,
+      );
+    }
+    if (!generatedAvailabilityIsConsistent(sha256, bytes, available)) {
+      throw fail(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        `generated artifact ${cell} has inconsistent availability metadata`,
+        path,
+      );
+    }
+    const artifact: GeneratedArtifact = {
+      path: artifactPath,
+      ...(typeof attestation === "string" ? { attestation } : {}),
+      ...(typeof sha256 === "string" ? { sha256 } : {}),
+    };
     result.set(cell, Object.freeze(artifact));
   }
   return result;
@@ -458,7 +575,13 @@ export function verifyArtifactIntegrity(
   descriptor: NativeArtifactDescriptor,
   fail: Failure,
 ): void {
-  if (descriptor.sha256 === undefined) return;
+  if (descriptor.sha256 === undefined) {
+    throw fail(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native artifact has no authenticated checksum; rebuild or install a complete package",
+      path,
+    );
+  }
   let actual: string;
   try {
     actual = createHash("sha256").update(readFileSync(path)).digest("hex");

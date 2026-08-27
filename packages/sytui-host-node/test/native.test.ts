@@ -1,5 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
-import { basename } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { tmpdir } from "node:os";
 
 import { describe, expect, it } from "vitest";
 
@@ -11,6 +12,12 @@ import {
   resolveNativeArtifactPath,
   selectHostEngine,
 } from "../src/index.ts";
+import { readNativeArtifactManifest, verifyArtifactIntegrity } from "../src/native-artifact.ts";
+
+function testArtifactFailure(code: string, message: string, path?: string): Error {
+  const location = path === undefined ? "" : ` (${path})`;
+  return new Error(`${code}: ${message}${location}`);
+}
 
 describe("host native loader", () => {
   it("keeps native build metadata in the existing host package", () => {
@@ -55,10 +62,95 @@ describe("host native loader", () => {
     );
   });
 
-  it("reports a missing artifact with an actionable error", () => {
+  it("rejects an undeclared artifact path before loading", () => {
     expect(() => loadNativeBinding({ artifactPath: "dist/native/missing.node" })).toThrowError(
-      /SYTUI_NATIVE_ARTIFACT_MISSING/u,
+      /manifest-declared artifact/u,
     );
+  });
+
+  it("rejects a tampered artifact and descriptors without an authenticated checksum", () => {
+    const directory = mkdtempSync(join(tmpdir(), "sytui-native-loader-"));
+    const artifactPath = join(directory, "native.node");
+    try {
+      writeFileSync(artifactPath, "native bytes");
+      expect(() =>
+        verifyArtifactIntegrity(
+          artifactPath,
+          { path: "dist/native/native.node", napiVersion: 4, sha256: "0".repeat(64) },
+          testArtifactFailure,
+        ),
+      ).toThrowError(/checksum/u);
+      expect(() =>
+        verifyArtifactIntegrity(
+          artifactPath,
+          { path: "dist/native/native.node", napiVersion: 4 },
+          testArtifactFailure,
+        ),
+      ).toThrowError(/authenticated checksum/u);
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
+
+  it("rejects tampered and missing native attestation metadata", () => {
+    const artifactPath = resolveNativeArtifactPath();
+    const attestationPath = `${artifactPath}.provenance.json`;
+    const original = readFileSync(attestationPath, "utf8");
+    try {
+      writeFileSync(
+        attestationPath,
+        original.replace(/"sha256": "[a-f0-9]{64}"/u, `"sha256": "${"0".repeat(64)}"`),
+      );
+      expect(() => loadNativeBinding()).toThrowError(/attestation/u);
+      rmSync(attestationPath);
+      expect(() => loadNativeBinding()).toThrowError(/attestation/u);
+    } finally {
+      writeFileSync(attestationPath, original);
+    }
+  });
+
+  it("fails closed when the generated checksum manifest is missing", () => {
+    const directory = mkdtempSync(join(tmpdir(), "sytui-native-loader-"));
+    const configPath = join(directory, "native-artifacts.json");
+    const packageManifestPath = join(directory, "package.json");
+    try {
+      writeFileSync(
+        configPath,
+        JSON.stringify({
+          packageName: "@sytui/host-node",
+          crate: "sytui-napi",
+          runtimeAbi: "node-api-4",
+          artifactExtension: ".node",
+          compatibilityArtifact: "dist/native/sytui-napi.node",
+          install: { downloads: false, fallback: false, mode: "packaged-artifact" },
+          cells: [
+            {
+              id: "darwin-arm64",
+              abi: "node-api-4",
+              artifact: "dist/native/sytui-napi.node",
+            },
+          ],
+        }),
+      );
+      writeFileSync(
+        packageManifestPath,
+        JSON.stringify({
+          name: "@sytui/host-node",
+          engines: { node: ">=22 <25", bun: ">=1.3 <2" },
+        }),
+      );
+      expect(() =>
+        readNativeArtifactManifest(
+          configPath,
+          packageManifestPath,
+          directory,
+          NATIVE_BUILD_CONFIGURATION,
+          testArtifactFailure,
+        ),
+      ).toThrowError(/generated native artifact manifest/u);
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
   });
 
   it("selects one declared artifact for each supported runtime cell", () => {
@@ -71,6 +163,14 @@ describe("host native loader", () => {
       }),
     ).toBe(resolveNativeArtifactPath("dist/native/sytui-napi.node"));
     expect(
+      resolveNativeArtifactPath("dist/native/sytui-napi-linux-x64-musl.node", {
+        platform: "linux",
+        arch: "x64",
+        libc: "musl",
+        runtime: "bun",
+        runtimeVersion: "1.3.14",
+      }),
+    ).toBe(
       resolveNativeArtifactPath(undefined, {
         platform: "linux",
         arch: "x64",
@@ -78,7 +178,7 @@ describe("host native loader", () => {
         runtime: "bun",
         runtimeVersion: "1.3.14",
       }),
-    ).toBe(resolveNativeArtifactPath("dist/native/sytui-napi-linux-x64-musl.node"));
+    );
   });
 
   it("rejects hostile platform cells and runtime API versions before loading", () => {
