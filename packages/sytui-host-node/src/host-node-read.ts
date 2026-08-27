@@ -51,6 +51,12 @@ interface PendingHandleRead {
   readonly nativeInputIngressEpoch: number;
 }
 
+interface HandleReadContext {
+  readonly operation: Promise<ObservedOperation<NodeTerminalHandleReadResult>>;
+  readonly nativeInputIngress: NodeTerminalNativeInputIngress | null;
+  readonly nativeInputIngressEpoch: number;
+}
+
 export interface NodeHostReaderOptions {
   readonly handle: NodeTerminalHandle;
   readonly session: TerminalSession;
@@ -80,6 +86,7 @@ export class NodeHostReader {
   #nativeInputIngressEpoch = 0;
   #nativeInputIngressStopping = false;
   readonly #nativeInputAdmissions = new Set<Promise<void>>();
+  readonly #trackedLateReads = new Set<Promise<ObservedOperation<NodeTerminalHandleReadResult>>>();
   #closing = false;
 
   constructor(options: NodeHostReaderOptions) {
@@ -115,6 +122,7 @@ export class NodeHostReader {
 
   beginClose(): void {
     this.#closing = true;
+    this.#pendingHandleRead = null;
     this.stopNativeInputIngress();
   }
 
@@ -170,11 +178,44 @@ export class NodeHostReader {
   }
 
   private async readFromHandle(): Promise<NodeHostReadReceipt> {
+    const context = this.beginHandleRead();
+    if (context === null) return this.inactiveInputReceipt();
+    const deadlineAtMs =
+      this.#nativeInputIngress === null ? this.#session.pendingInputDeadlineAtMs : null;
+    let deadline: InputDeadline | null = null;
+    if (deadlineAtMs !== null) {
+      try {
+        deadline = this.createInputDeadline(deadlineAtMs, this.#readClock());
+      } catch (cause: unknown) {
+        this.rememberHandleRead(
+          context.operation,
+          context.nativeInputIngress,
+          context.nativeInputIngressEpoch,
+        );
+        return unavailableReceipt(toHostError("schedule parser deadline", cause));
+      }
+    }
+    const observed = await this.awaitHandleRead(context.operation, deadline);
+    deadline?.cancel();
+    return this.consumeHandleRead(context, observed, deadlineAtMs);
+  }
+
+  private beginHandleRead(): HandleReadContext | null {
+    if (this.nativeInputFenceChanged(this.#nativeInputIngress, this.#nativeInputIngressEpoch)) {
+      return null;
+    }
     const pending = this.#pendingHandleRead;
     this.#pendingHandleRead = null;
-    const ingressAtStart = pending === null ? this.#nativeInputIngress : pending.nativeInputIngress;
-    const ingressEpochAtStart =
+    const nativeInputIngress =
+      pending === null ? this.#nativeInputIngress : pending.nativeInputIngress;
+    const nativeInputIngressEpoch =
       pending === null ? this.#nativeInputIngressEpoch : pending.nativeInputIngressEpoch;
+    if (
+      pending !== null &&
+      this.nativeInputFenceChanged(nativeInputIngress, nativeInputIngressEpoch)
+    ) {
+      return null;
+    }
     const operation = pending?.operation ?? observeOperation(() => this.#handle.read());
     if (pending === null) {
       this.#activeHandleRead = operation;
@@ -183,17 +224,17 @@ export class NodeHostReader {
         return undefined;
       });
     }
-    const deadlineAtMs =
-      this.#nativeInputIngress === null ? this.#session.pendingInputDeadlineAtMs : null;
-    let deadline: InputDeadline | null = null;
-    if (deadlineAtMs !== null) {
-      try {
-        deadline = this.createInputDeadline(deadlineAtMs, this.#readClock());
-      } catch (cause: unknown) {
-        this.rememberHandleRead(operation, ingressAtStart, ingressEpochAtStart);
-        return unavailableReceipt(toHostError("schedule parser deadline", cause));
-      }
+    if (this.nativeInputFenceChanged(nativeInputIngress, nativeInputIngressEpoch)) {
+      if (this.#closing) this.trackLateRead(operation);
+      return null;
     }
+    return { operation, nativeInputIngress, nativeInputIngressEpoch };
+  }
+
+  private async awaitHandleRead(
+    operation: Promise<ObservedOperation<NodeTerminalHandleReadResult>>,
+    deadline: InputDeadline | null,
+  ): Promise<ReadRace> {
     const races: Promise<ReadRace>[] = [
       operation.then((result) => Object.freeze({ kind: "read" as const, result })),
       this.#readCancellation.then(() => Object.freeze({ kind: "closed" as const })),
@@ -201,13 +242,26 @@ export class NodeHostReader {
     if (deadline !== null) {
       races.push(deadline.expired.then(() => Object.freeze({ kind: "deadline" as const })));
     }
-    const observed = await Promise.race(races);
-    deadline?.cancel();
+    return Promise.race(races);
+  }
+
+  private async consumeHandleRead(
+    context: HandleReadContext,
+    observed: ReadRace,
+    deadlineAtMs: number | null,
+  ): Promise<NodeHostReadReceipt> {
     if (observed.kind === "deadline") {
-      if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart)) {
+      if (
+        this.nativeInputFenceChanged(context.nativeInputIngress, context.nativeInputIngressEpoch)
+      ) {
+        if (this.#closing) this.trackLateRead(context.operation);
         return this.inactiveInputReceipt();
       }
-      this.rememberHandleRead(operation, ingressAtStart, ingressEpochAtStart);
+      this.rememberHandleRead(
+        context.operation,
+        context.nativeInputIngress,
+        context.nativeInputIngressEpoch,
+      );
       try {
         return eventsReceipt(this.#session.advanceInput(deadlineAtMs ?? this.#readClock()));
       } catch (cause: unknown) {
@@ -215,7 +269,7 @@ export class NodeHostReader {
       }
     }
     if (observed.kind === "closed") {
-      this.trackLateRead(operation);
+      this.trackLateRead(context.operation);
       return unavailableReceipt(
         new NodeTerminalHostError(
           "SYTUI_HOST_INVALID_STATE",
@@ -226,20 +280,12 @@ export class NodeHostReader {
       );
     }
     if (observed.result.kind === "rejected") {
+      if (this.#closing) this.trackLateRead(context.operation);
       return unavailableReceipt(toHostError("read terminal input", observed.result.cause));
     }
-    if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart)) {
+    if (this.nativeInputFenceChanged(context.nativeInputIngress, context.nativeInputIngressEpoch)) {
+      if (this.#closing) this.trackLateRead(context.operation);
       return this.inactiveInputReceipt();
-    }
-    if (this.#state() !== "active") {
-      return unavailableReceipt(
-        new NodeTerminalHostError(
-          "SYTUI_HOST_INVALID_STATE",
-          "an active terminal host",
-          this.#state(),
-          "discard the late read result and create a fresh route after close",
-        ),
-      );
     }
     let result: NodeTerminalHandleReadResult;
     try {
@@ -266,14 +312,19 @@ export class NodeHostReader {
       } else {
         this.rememberHandleRead(
           Promise.resolve(observed.result),
-          ingressAtStart,
-          ingressEpochAtStart,
+          context.nativeInputIngress,
+          context.nativeInputIngressEpoch,
         );
       }
       return unavailableReceipt(toHostError("read terminal input", cause));
     }
     try {
-      return await this.handleReadResult(result, timestamp);
+      return await this.handleReadResult(
+        result,
+        timestamp,
+        context.nativeInputIngress,
+        context.nativeInputIngressEpoch,
+      );
     } catch (cause: unknown) {
       return unavailableReceipt(toHostError("read terminal input", cause));
     }
@@ -292,6 +343,7 @@ export class NodeHostReader {
     epoch: number,
   ): boolean {
     return (
+      this.#state() !== "active" ||
       this.#closing ||
       this.#nativeInputIngressStopping ||
       this.#nativeInputIngress !== ingress ||
@@ -302,8 +354,12 @@ export class NodeHostReader {
   private async handleReadResult(
     result: NodeTerminalHandleReadResult,
     timestamp: number,
+    ingressAtStart: NodeTerminalNativeInputIngress | null,
+    ingressEpochAtStart: number,
   ): Promise<NodeHostReadReceipt> {
-    if (this.#closing || this.#nativeInputIngressStopping) return this.inactiveInputReceipt();
+    if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart)) {
+      return this.inactiveInputReceipt();
+    }
     if (result.outcome === "input") {
       const nativeInputIngress = this.#nativeInputIngress;
       if (nativeInputIngress !== null) {
@@ -326,15 +382,27 @@ export class NodeHostReader {
           // Native parsers may reject a sequence that the TypeScript parser
           // supports; retry that physical read through the canonical fallback.
           if (!isNativeInputFallback(cause)) throw cause;
+          if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart)) {
+            return this.inactiveInputReceipt();
+          }
           this.enqueueInput(result.input);
           const events = this.drainPendingInput(timestamp);
+          if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart)) {
+            return this.inactiveInputReceipt();
+          }
           if (events !== null) return events;
           if (this.#session.pendingInputDeadlineAtMs !== null) return this.readFromHandle();
           throw cause;
         }
       }
+      if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart)) {
+        return this.inactiveInputReceipt();
+      }
       this.enqueueInput(result.input);
       const events = this.drainPendingInput(timestamp);
+      if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart)) {
+        return this.inactiveInputReceipt();
+      }
       if (events !== null) return events;
       if (this.#session.pendingInputDeadlineAtMs !== null) return this.readFromHandle();
       return eventsReceipt([]);
@@ -448,22 +516,30 @@ export class NodeHostReader {
   }
 
   private trackLateRead(operation: Promise<ObservedOperation<NodeTerminalHandleReadResult>>): void {
-    void operation.then((result) => {
-      const outcome = result.kind === "rejected" ? "failed" : "uncertain";
-      this.#onLateIssue(
-        teardownIssue(
-          "handle",
-          outcome,
-          new NodeTerminalHostError(
-            outcome === "failed" ? "SYTUI_HOST_TEARDOWN_FAILURE" : "SYTUI_HOST_TEARDOWN_UNCERTAIN",
-            "a terminal handle with no active read after close",
-            "a terminal handle read settled after close",
-            "discard the route and verify terminal input cleanup before reopening it",
+    if (this.#trackedLateReads.has(operation)) return;
+    this.#trackedLateReads.add(operation);
+    void operation
+      .then((result) => {
+        const outcome = result.kind === "rejected" ? "failed" : "uncertain";
+        this.#onLateIssue(
+          teardownIssue(
+            "handle",
+            outcome,
+            new NodeTerminalHostError(
+              outcome === "failed"
+                ? "SYTUI_HOST_TEARDOWN_FAILURE"
+                : "SYTUI_HOST_TEARDOWN_UNCERTAIN",
+              "a terminal handle with no active read after close",
+              "a terminal handle read settled after close",
+              "discard the route and verify terminal input cleanup before reopening it",
+            ),
           ),
-        ),
-      );
-      return undefined;
-    });
+        );
+        return undefined;
+      })
+      .finally(() => {
+        this.#trackedLateReads.delete(operation);
+      });
   }
 
   private stopNativeInputIngress(): void {
@@ -565,24 +641,29 @@ export class NodeHostReader {
   private trackNativeInputAdmission<Value>(
     operation: () => Value | PromiseLike<Value>,
   ): Promise<Value> {
+    let settleAdmission: (() => void) | undefined;
+    const admission = new Promise<void>((resolve) => {
+      settleAdmission = resolve;
+    });
+    this.#nativeInputAdmissions.add(admission);
     let result: Promise<Value>;
     try {
       result = Promise.resolve(operation());
     } catch (cause: unknown) {
       result = Promise.reject(cause);
     }
-    let settlement: Promise<void>;
-    settlement = result.then(
+    void result.then(
       () => {
-        this.#nativeInputAdmissions.delete(settlement);
+        this.#nativeInputAdmissions.delete(admission);
+        settleAdmission?.();
         return undefined;
       },
       () => {
-        this.#nativeInputAdmissions.delete(settlement);
+        this.#nativeInputAdmissions.delete(admission);
+        settleAdmission?.();
         return undefined;
       },
     );
-    this.#nativeInputAdmissions.add(settlement);
     return result;
   }
 }

@@ -1159,6 +1159,42 @@ describe("SyTUI native-free Node host", () => {
     ]);
   });
 
+  it("fences a delayed handle read and rejects new reads during explicit close", async () => {
+    const delayedRead = deferred<NodeTerminalHandleReadResult>();
+    let handleReads = 0;
+    const parser = new CountingInputParser();
+    const harness = createHarness({
+      parser,
+      handleRead: () => {
+        handleReads += 1;
+        return delayedRead.promise;
+      },
+    });
+    await harness.host.open();
+
+    const read = harness.host.read();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    expect(handleReads).toBe(1);
+
+    const close = harness.host.close();
+    await expect(harness.host.read()).rejects.toBeInstanceOf(NodeTerminalHostError);
+    await expect(read).resolves.toMatchObject({
+      outcome: "unavailable",
+      events: [],
+      error: { code: "SYTUI_HOST_INVALID_STATE" },
+    });
+    const closeReport = await close;
+    expect(closeReport.outcome).toBe("uncertain");
+    expect(closeReport.steps).toContainEqual({ stage: "handle", outcome: "uncertain" });
+
+    delayedRead.resolve({ outcome: "input", input: "late" });
+    for (let index = 0; index < 4; index += 1) await Promise.resolve();
+    expect(parser.feedCalls).toBe(0);
+    expect(harness.host.snapshot.lateTeardownIssues).toMatchObject([
+      { stage: "handle", outcome: "uncertain" },
+    ]);
+  });
+
   it("serializes transaction validation with writer acceptance", async () => {
     const harness = createHarness();
     await harness.host.open();
@@ -1647,6 +1683,57 @@ describe("SyTUI native-free Node host", () => {
     expect(parser.feedCalls).toBe(0);
     expect(cancellations).toBe(1);
     await expect(harness.host.close()).resolves.toMatchObject({ outcome: "closed" });
+  });
+
+  it("tracks a native admission created while close starts synchronously", async () => {
+    const delayedFeed = deferred<void>();
+    const expiration = deferred<void>();
+    let close: ReturnType<NodeTerminalHost["close"]> | undefined;
+    let cancellations = 0;
+    const harness = createHarness({
+      reads: [{ outcome: "input", input: "late" }],
+      scheduler: {
+        schedule() {
+          return {
+            expired: expiration.promise,
+            cancel: () => {
+              cancellations += 1;
+            },
+          };
+        },
+      },
+    });
+    await harness.host.open();
+
+    const release = harness.host.attachNativeInputIngress({
+      feedInput: () => {
+        close = harness.host.close();
+        return delayedFeed.promise;
+      },
+      resize: () => undefined,
+    });
+    const read = harness.host.read();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    expect(close).toBeDefined();
+
+    expiration.resolve(undefined);
+    const closeReport = await close;
+    expect(closeReport.outcome).toBe("uncertain");
+    expect(closeReport.steps).toEqual([
+      { stage: "probes", outcome: "completed" },
+      { stage: "session", outcome: "uncertain" },
+      { stage: "handle", outcome: "uncertain" },
+    ]);
+    const sessionIssue = closeReport.issues.find((issue) => issue.stage === "session");
+    expect(sessionIssue?.error.code).toBe("SYTUI_HOST_TEARDOWN_TIMEOUT");
+
+    delayedFeed.resolve(undefined);
+    await expect(read).resolves.toMatchObject({
+      outcome: "unavailable",
+      error: { code: "SYTUI_HOST_INVALID_STATE" },
+    });
+    expect(cancellations).toBe(1);
+    release();
   });
 
   it("fences a delayed physical read after native ingress detaches", async () => {
