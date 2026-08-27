@@ -9,10 +9,16 @@ pub enum TerminalSignal {
     Interrupt,
     /// Termination request.
     Terminate,
+    /// User-requested quit signal.
+    Quit,
+    /// Hangup from the controlling terminal.
+    Hangup,
     /// Job-control suspend (Ctrl-Z).
     Suspend,
     /// Job-control continuation.
     Continue,
+    /// Terminal window size changed.
+    WindowChange,
 }
 
 /// Explicit lifecycle transition requested by one signal.
@@ -106,11 +112,16 @@ impl SignalController {
             }
             (
                 SignalState::Active | SignalState::InterruptPending | SignalState::Suspended,
-                TerminalSignal::Terminate,
+                TerminalSignal::Terminate | TerminalSignal::Quit | TerminalSignal::Hangup,
             ) => {
                 self.state = SignalState::Closed;
                 Ok(SignalTransition::Close)
             }
+            (
+                SignalState::Active | SignalState::InterruptPending | SignalState::Suspended,
+                TerminalSignal::WindowChange,
+            )
+            | (SignalState::Suspended, TerminalSignal::Suspend) => Ok(SignalTransition::None),
             (SignalState::Active | SignalState::InterruptPending, TerminalSignal::Suspend) => {
                 self.state = SignalState::Suspended;
                 Ok(SignalTransition::Restore)
@@ -119,7 +130,6 @@ impl SignalController {
                 self.state = SignalState::Active;
                 Ok(SignalTransition::Reacquire)
             }
-            (SignalState::Suspended, TerminalSignal::Suspend) => Ok(SignalTransition::None),
             (SignalState::Active | SignalState::InterruptPending, TerminalSignal::Continue) => {
                 Err(SignalError::NotSuspended)
             }

@@ -1,12 +1,13 @@
 import type { InteractionError, InteractionResult } from "@sytui/core";
 import type { InputInteractionHost, InputInteractionReceipt } from "./interaction-host.ts";
-import type {
-  InputKeyEvent,
-  InputMouseEvent,
-  InputParserEvent,
-  InputResizeEvent,
-} from "./input-parser-types.ts";
+import type { NativeInputRecord } from "./native.ts";
 import type { SemanticEvent, SemanticEventBatch, SemanticEventTarget } from "./event-decoder.ts";
+import { compareReceiptTarget, nativeInputEvent } from "./native-interaction-events.ts";
+import {
+  dispatchNativeInputRecordConsumed,
+  dispatchNativeInputRecordsBatchAsync,
+  type NativeInputRecordRouteContext,
+} from "./native-input-record-route.ts";
 import {
   projectNativeEvidence,
   validateNativeEvidence,
@@ -26,7 +27,6 @@ export type {
 } from "./native-interaction-evidence.ts";
 
 const MAX_NATIVE_EVENTS = 4_096;
-const MAX_NATIVE_POINTER_ID = 0x7fffffff;
 const MAX_UINT64 = (1n << 64n) - 1n;
 const MAX_SUPPRESSED_RESIZE_SEQUENCES = 4_096;
 const DEFAULT_NATIVE_ROUTE_JOIN_TIMEOUT_MS = 50;
@@ -251,121 +251,6 @@ function validateEventIdentity(
     if (!session.ok) return session;
   }
   return checked;
-}
-
-function pointerId(value: bigint): number {
-  if (value < 0n || value > BigInt(MAX_NATIVE_POINTER_ID))
-    throw new RangeError("native pointer identifier exceeds the TypeScript route bound");
-  return Number(value);
-}
-
-function signedDelta(value: number): -1 | 0 | 1 {
-  return value < 0 ? -1 : value > 0 ? 1 : 0;
-}
-
-function nativeKeyEvent(
-  event: Extract<SemanticEvent, { readonly kind: "key" }>,
-  routeGeneration: string,
-): InputKeyEvent {
-  const controlPrefix = "Control-";
-  const controlKey =
-    event.key.startsWith(controlPrefix) && event.key.length > controlPrefix.length
-      ? event.key.slice(controlPrefix.length)
-      : null;
-  return Object.freeze({
-    type: "key",
-    key: controlKey ?? event.key,
-    modifiers: Object.freeze([
-      ...(controlKey === null && !event.modifiers.includes("control") ? [] : ["ctrl" as const]),
-      ...event.modifiers
-        .filter((modifier) => modifier !== "control")
-        .map((modifier) => (modifier === "shift" ? "shift" : modifier)),
-    ]),
-    eventType: event.phase,
-    ...(event.text === null ? {} : { text: event.text }),
-    routeGeneration,
-  });
-}
-
-function nativeMouseEvent(
-  event: Extract<SemanticEvent, { readonly kind: "pointer" }>,
-  routeGeneration: string,
-): InputMouseEvent {
-  return Object.freeze({
-    type: "mouse",
-    action: event.phase,
-    button: event.button,
-    column: event.column,
-    row: event.row,
-    delta: signedDelta(event.deltaRow),
-    deltaColumn: signedDelta(event.deltaColumn),
-    modifiers: Object.freeze(
-      event.modifiers.map((modifier) => (modifier === "control" ? "ctrl" : modifier)),
-    ),
-    pointerId: pointerId(event.pointer),
-    device: "unknown",
-    isPrimary: true,
-    contactCount: 1,
-    contactPolicy: "single-primary",
-    routeGeneration,
-  });
-}
-
-function nativeFocusEvent(
-  event: Extract<SemanticEvent, { readonly kind: "focus" }>,
-  routeGeneration: string,
-): InputParserEvent {
-  return Object.freeze({ type: "focus", focused: event.focused, routeGeneration });
-}
-
-function nativeResizeEvent(
-  event: Extract<SemanticEvent, { readonly kind: "resize" }>,
-  routeGeneration: string,
-): InputResizeEvent {
-  return Object.freeze({
-    type: "resize",
-    columns: event.columns,
-    rows: event.rows,
-    routeGeneration,
-  });
-}
-
-function nativeInputEvent(event: SemanticEvent, routeGeneration: string): InputParserEvent | null {
-  switch (event.kind) {
-    case "key":
-      return nativeKeyEvent(event, routeGeneration);
-    case "pointer":
-      return nativeMouseEvent(event, routeGeneration);
-    case "focus":
-      return nativeFocusEvent(event, routeGeneration);
-    case "resize":
-      return nativeResizeEvent(event, routeGeneration);
-    case "command":
-    case "diagnostic":
-    case "lifecycle":
-      return null;
-  }
-}
-
-function compareReceiptTarget(
-  receipt: InputInteractionReceipt,
-  target: SemanticEventTarget | null,
-): InteractionResult<InputInteractionReceipt> {
-  // Once TypeScript owns a pointer capture, its router intentionally keeps
-  // dispatching to the captured target even when native hit geometry reports
-  // another current target under the pointer. Evidence freshness still
-  // validates the native identity before this exception is considered.
-  if (target === null || receipt.targetId === target.node || receipt.pointer?.captured === true)
-    return success(receipt);
-  return failure(
-    routeError(
-      "interaction-target-invalid",
-      "interaction.native.route",
-      `TypeScript route target ${target.node.toString(10)}`,
-      receipt.targetId?.toString(10) ?? "none",
-      "discard stale native target evidence and publish the current geometry",
-    ),
-  );
 }
 
 /**
@@ -596,13 +481,36 @@ export class NativeInteractionRouteBridge {
         if (!focused.ok) return focused;
       }
       const input = nativeInputEvent(event, this.#routeGeneration);
-      if (input === null) return success(null);
       const result = this.#interaction.dispatch(input);
       if (!result.ok) return result;
       return compareReceiptTarget(result.value, route.value.target);
     } catch (cause: unknown) {
       return this.routeFailure(cause);
     }
+  }
+
+  /** Dispatch lossless parser records without coercing terminal-only events. */
+  dispatchInputRecordsBatchAsync(
+    records: readonly NativeInputRecord[],
+    admissions: readonly NativeInputAdmission[] = [],
+  ): Promise<readonly InteractionResult<InputInteractionReceipt>[]> {
+    return dispatchNativeInputRecordsBatchAsync(
+      this.nativeInputRecordRouteContext(),
+      records,
+      admissions,
+    );
+  }
+
+  /** Validate and consume a parser record without invoking a host callback. */
+  dispatchInputRecordConsumed(
+    record: NativeInputRecord,
+    admission?: NativeInputAdmission,
+  ): InteractionResult<null> {
+    return dispatchNativeInputRecordConsumed(
+      this.nativeInputRecordRouteContext(),
+      record,
+      admission,
+    );
   }
 
   /** Validate and advance native routing without invoking a TypeScript handler. */
@@ -613,6 +521,22 @@ export class NativeInteractionRouteBridge {
     const route = this.prepareRoute(event, admission);
     if (!route.ok) return route;
     return success(null);
+  }
+
+  private nativeInputRecordRouteContext(): NativeInputRecordRouteContext {
+    return {
+      interaction: this.#interaction,
+      artifacts: this.#interaction.artifacts,
+      evidence: this.#evidence,
+      closed: this.#closed,
+      sessionGeneration: this.#sessionGeneration,
+      routeGeneration: this.#routeGeneration,
+      previousSequence: () => this.#lastEventSequence,
+      maxEvents: this.#maxEvents,
+      setLastEventSequence: (sequence) => {
+        this.#lastEventSequence = sequence;
+      },
+    };
   }
 
   dispatchBatch(
@@ -802,7 +726,6 @@ export class NativeInteractionRouteBridge {
         if (!focused.ok) return focused;
       }
       const input = nativeInputEvent(event, this.#routeGeneration);
-      if (input === null) return success(null);
       const result = await this.#interaction.dispatchAsync(input);
       if (!result.ok) return result;
       return compareReceiptTarget(result.value, route.value.target);

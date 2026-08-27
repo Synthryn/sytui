@@ -2,6 +2,8 @@ import type {
   InputInteractionReceipt,
   InputParserEvent,
   NativeInputAdmission,
+  NativeInputFeedAcknowledgement,
+  NativeInputRecord,
   NativeInteractionRouteBridge,
   NativeSessionHandle,
   SemanticEventBatch,
@@ -52,6 +54,9 @@ interface NativeInputRouteWork {
 }
 
 type NativeRouteResults = Awaited<ReturnType<NativeInteractionRouteBridge["dispatchBatchAsync"]>>;
+type NativeRecordRouteResults = Awaited<
+  ReturnType<NativeInteractionRouteBridge["dispatchInputRecordsBatchAsync"]>
+>;
 
 export interface NativeInputRouteState {
   readonly routeBridge: NativeInteractionRouteBridge | null;
@@ -72,6 +77,8 @@ export interface NativeInputFeedState {
   readonly setPending: (pending: PendingNativeInput | null) => void;
   readonly rejectPending: (error: unknown) => void;
 }
+
+type NativeInputAdmissionOperation = () => number | NativeInputFeedAcknowledgement;
 
 export async function routeNativeInput(
   state: NativeInputRouteState,
@@ -118,6 +125,150 @@ export async function routeNativeInput(
     }
     throw error;
   }
+}
+
+/** Route lossless parser records emitted by the native session worker. */
+export async function routeNativeInputRecords(
+  state: NativeInputRouteState,
+  records: readonly NativeInputRecord[],
+  admissions?: readonly NativeInputAdmission[],
+): Promise<void> {
+  const routeBridge = state.routeBridge;
+  if (routeBridge === null) throw new Error("native input arrived without an interaction host");
+  const pendingAtStart = state.pending;
+  try {
+    const resolvedAdmissions = resolveNativeRecordAdmissions(
+      state,
+      records,
+      pendingAtStart,
+      admissions,
+    );
+    const routableRecords: NativeInputRecord[] = [];
+    const routableAdmissions: NativeInputAdmission[] = [];
+    const routableIndexes: number[] = [];
+    const routableBelongsToRead: boolean[] = [];
+    const pendingEntries: PendingNativeInputEntry[] = [];
+    for (const [index, record] of records.entries()) {
+      const admission = resolvedAdmissions[index];
+      const belongsToRead = nativeInputBelongsToRead(
+        pendingAtStart?.admissionContext ?? null,
+        admission,
+        pendingAtStart?.admissionId ?? null,
+      );
+      const admissionId = nativeInputAdmissionId(admission);
+      if (pendingAtStart !== null && !pendingAtStart.settled) {
+        pendingEntries.push({
+          sourceIndex: index,
+          event: record.event,
+          admissionId,
+          contextMatch: belongsToRead,
+          receipt: null,
+        });
+      }
+      if (
+        shouldConsumeNativeRecord(state.consumeInterrupts, record, pendingAtStart, belongsToRead)
+      ) {
+        consumeNativeRecord(routeBridge, record, admission);
+        continue;
+      }
+      routableRecords.push(record);
+      routableIndexes.push(index);
+      routableBelongsToRead.push(belongsToRead);
+      if (admission !== undefined) routableAdmissions.push(admission);
+    }
+    let results: NativeRecordRouteResults = Object.freeze([]);
+    const route = async (): Promise<void> => {
+      const routeAdmissions =
+        routableAdmissions.length === routableRecords.length ? routableAdmissions : [];
+      results = await routeBridge.dispatchInputRecordsBatchAsync(routableRecords, routeAdmissions);
+    };
+    if (state.suppressNativeResize === undefined) await route();
+    else await state.suppressNativeResize(route);
+    if (results.length !== routableRecords.length)
+      throw new Error("native input record route returned an incomplete result set");
+    for (const [index, result] of results.entries()) {
+      const sourceIndex = routableIndexes[index];
+      if (sourceIndex === undefined)
+        throw new Error("native input record route has no source index");
+      if (!result.ok) {
+        if (result.error.code !== "interaction-target-invalid") {
+          throw new Error(result.error.remedy);
+        }
+      } else if (routableBelongsToRead[index]) {
+        const entry = pendingEntries.find((candidate) => candidate.sourceIndex === sourceIndex);
+        if (entry !== undefined) entry.receipt = result.value;
+      }
+    }
+    if (pendingAtStart !== null && !pendingAtStart.settled) {
+      pendingAtStart.queued.push(...pendingEntries.map((entry) => Object.freeze(entry)));
+      settleNativeInput(state, pendingAtStart);
+    }
+  } catch (error: unknown) {
+    if (pendingAtStart !== null && pendingAtStart === state.pending && !pendingAtStart.settled) {
+      pendingAtStart.settled = true;
+      state.setPending(null);
+      pendingAtStart.reject(error);
+    }
+    throw error;
+  }
+}
+
+function resolveNativeRecordAdmissions(
+  state: NativeInputRouteState,
+  records: readonly NativeInputRecord[],
+  pending: PendingNativeInput | null,
+  admissions: readonly NativeInputAdmission[] | undefined,
+): readonly (NativeInputAdmission | undefined)[] {
+  if (admissions !== undefined) {
+    if (admissions.length !== 0 && admissions.length !== records.length) {
+      throw new Error("native input records arrived without a complete admission watermark");
+    }
+    return admissions;
+  }
+  const queued = state.inputAdmissions.splice(
+    0,
+    Math.min(state.inputAdmissions.length, records.length),
+  );
+  if (queued.length === records.length) return queued;
+  return Object.freeze(
+    records.map((record, index) => {
+      const admission = queued[index];
+      if (admission !== undefined) return admission;
+      const context = pending?.admissionContext;
+      if (context === null || context === undefined) return undefined;
+      return Object.freeze({ sequence: record.sequence, ...context });
+    }),
+  );
+}
+
+function shouldConsumeNativeRecord(
+  consumeInterrupts: boolean,
+  record: NativeInputRecord,
+  pending: PendingNativeInput | null,
+  belongsToRead: boolean,
+): boolean {
+  if (consumeInterrupts && isNativeInputRecordInterrupt(record)) return true;
+  return record.event.type === "resize" && (pending === null || !belongsToRead);
+}
+
+function consumeNativeRecord(
+  routeBridge: NativeInteractionRouteBridge,
+  record: NativeInputRecord,
+  admission: NativeInputAdmission | undefined,
+): void {
+  const result = routeBridge.dispatchInputRecordConsumed(record, admission);
+  if (!result.ok && result.error.code !== "interaction-target-invalid") {
+    throw new Error(result.error.remedy);
+  }
+}
+
+function isNativeInputRecordInterrupt(record: NativeInputRecord): boolean {
+  const event = record.event;
+  if (event.type !== "key" || event.eventType === "release") return false;
+  const controlPrefix = "Control-";
+  const hasControlPrefix = event.key.startsWith(controlPrefix);
+  const key = (hasControlPrefix ? event.key.slice(controlPrefix.length) : event.key).toLowerCase();
+  return key === "c" && (hasControlPrefix || event.modifiers.includes("ctrl"));
 }
 
 function collectNativeInputRouteWork(
@@ -218,11 +369,26 @@ export function feedNativeInput(
   state: NativeInputFeedState,
   bytes: Uint8Array,
 ): void | Promise<NodeTerminalNativeInputResult> {
+  return admitNativeInput(state, () => {
+    if (state.session.feedInputWithAdmission === undefined) {
+      return state.session.feedInput(new Uint8Array(bytes));
+    }
+    return state.session.feedInputWithAdmission(new Uint8Array(bytes));
+  });
+}
+
+export function admitNativeInput(
+  state: NativeInputFeedState,
+  operation: NativeInputAdmissionOperation,
+): void | Promise<NodeTerminalNativeInputResult> {
   if (state.pending !== null)
     throw new Error("native input admission is already awaiting its route");
   const routeBridge = state.routeBridge;
   if (routeBridge === null) {
-    if (state.session.feedInput(new Uint8Array(bytes)) === 0) return;
+    const acknowledgement = operation();
+    const eventCount =
+      typeof acknowledgement === "number" ? acknowledgement : acknowledgement.count;
+    if (eventCount === 0) return;
     return;
   }
   const nativeCommit = state.session.lastAppliedCommit?.() ?? state.lastNativeCommit;
@@ -255,10 +421,10 @@ export function feedNativeInput(
   let eventCount: number;
   let admissionId: string | null = null;
   try {
-    if (state.session.feedInputWithAdmission === undefined) {
-      eventCount = state.session.feedInput(new Uint8Array(bytes));
+    const acknowledgement = operation();
+    if (typeof acknowledgement === "number") {
+      eventCount = acknowledgement;
     } else {
-      const acknowledgement = state.session.feedInputWithAdmission(new Uint8Array(bytes));
       eventCount = acknowledgement.count;
       admissionId = acknowledgement.admissionId;
     }

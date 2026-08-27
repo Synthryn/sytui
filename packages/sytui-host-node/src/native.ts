@@ -1,6 +1,12 @@
 import { parseNativeGeometry, type NativeInteractionGeometry } from "./native-geometry.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
+import { installNativeLoadedSessionMethods } from "./native-loaded-session.ts";
+import type {
+  InputCompositionPhase,
+  InputParserEvent,
+  InputParserSignal,
+} from "./input-parser-types.ts";
 
 export type {
   NativeGeometryHitRegion,
@@ -99,6 +105,22 @@ export interface NativeInputFeedAcknowledgement {
 export interface NativeInputDrain {
   readonly bytes: Uint8Array;
   readonly admissions: readonly NativeInputAdmission[];
+  /** Lossless parser records emitted by current native bindings. */
+  readonly events?: readonly NativeInputRecord[];
+}
+
+export interface NativeInputTarget {
+  readonly session: string;
+  readonly node: string;
+  readonly generation: string;
+}
+
+/** One lossless native parser record plus its native identity witness. */
+export interface NativeInputRecord {
+  readonly sequence: string;
+  readonly routeGeneration: string;
+  readonly event: InputParserEvent;
+  readonly target: NativeInputTarget | null;
 }
 
 export interface NativeSemanticEvent {
@@ -139,6 +161,16 @@ export interface NativeSessionHandle {
   readonly pendingReadyEvents?: () => number;
   feedInput(bytes: Uint8Array): number;
   readonly feedInputWithAdmission?: (bytes: Uint8Array) => NativeInputFeedAcknowledgement;
+  /** Admit a native EOF record without handing bytes to a second parser. */
+  readonly eof?: () => NativeInputFeedAcknowledgement;
+  /** Admit a normalized native process signal. */
+  readonly signal?: (signal: InputParserSignal) => NativeInputFeedAcknowledgement;
+  /** Admit a native IME composition phase. */
+  readonly composition?: (
+    phase: InputCompositionPhase,
+    preedit: string,
+    cursor: number,
+  ) => NativeInputFeedAcknowledgement;
   drainInputEvents(maximum: number): Uint8Array;
   readonly drainInputEventsWithProvenance?: (maximum: number) => NativeInputDrain;
   pendingInputEvents(): number;
@@ -229,6 +261,9 @@ interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly feedInput: (...args: readonly unknown[]) => unknown;
   readonly feed_input_with_admission?: (...args: readonly unknown[]) => unknown;
   readonly feedInputWithAdmission?: (...args: readonly unknown[]) => unknown;
+  readonly eof?: (...args: readonly unknown[]) => unknown;
+  readonly signal?: (...args: readonly unknown[]) => unknown;
+  readonly composition?: (...args: readonly unknown[]) => unknown;
   readonly drainInputEvents: (...args: readonly unknown[]) => unknown;
   readonly drain_input_events_with_provenance?: (...args: readonly unknown[]) => unknown;
   readonly drainInputEventsWithProvenance?: (...args: readonly unknown[]) => unknown;
@@ -464,6 +499,9 @@ type NativeOptionalSessionMethods = Pick<
   | "commitWithContext"
   | "drainInputEventsWithProvenance"
   | "feedInputWithAdmission"
+  | "eof"
+  | "signal"
+  | "composition"
   | "lastAppliedCommit"
 >;
 
@@ -475,6 +513,9 @@ function nativeOptionalSessionMethods(
   const drainInputEventsWithProvenance =
     value.drain_input_events_with_provenance ?? value.drainInputEventsWithProvenance;
   const feedInputWithAdmission = value.feed_input_with_admission ?? value.feedInputWithAdmission;
+  const eof = value.eof;
+  const signal = value.signal;
+  const composition = value.composition;
   const lastAppliedCommit = value.last_applied_commit ?? value.lastAppliedCommit;
   const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
   const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
@@ -532,6 +573,43 @@ function nativeOptionalSessionMethods(
           feedInputWithAdmission(bytes: Uint8Array): NativeInputFeedAcknowledgement {
             return nativeInputFeedAcknowledgement(
               feedInputWithAdmission.call(value, bytes),
+              artifactPath,
+              invalidNativeArtifact,
+            );
+          },
+        }
+      : {}),
+    ...(isFunction(eof)
+      ? {
+          eof(): NativeInputFeedAcknowledgement {
+            return nativeInputFeedAcknowledgement(
+              eof.call(value),
+              artifactPath,
+              invalidNativeArtifact,
+            );
+          },
+        }
+      : {}),
+    ...(isFunction(signal)
+      ? {
+          signal(signalName: InputParserSignal): NativeInputFeedAcknowledgement {
+            return nativeInputFeedAcknowledgement(
+              signal.call(value, signalName),
+              artifactPath,
+              invalidNativeArtifact,
+            );
+          },
+        }
+      : {}),
+    ...(isFunction(composition)
+      ? {
+          composition(
+            phase: InputCompositionPhase,
+            preedit: string,
+            cursor: number,
+          ): NativeInputFeedAcknowledgement {
+            return nativeInputFeedAcknowledgement(
+              composition.call(value, phase, preedit, cursor),
               artifactPath,
               invalidNativeArtifact,
             );
@@ -677,37 +755,7 @@ export function asNativeBinding(value: unknown, artifactPath: string): NativeBin
 
       constructor() {
         this.#handle = nativeSessionHandle(new nativeSessionConstructor(), artifactPath);
-        if (this.#handle.commitWithContext !== undefined) {
-          Object.defineProperty(this, "commitWithContext", {
-            value: (bytes: Uint8Array, context: NativeCommitContext) =>
-              this.#handle.commitWithContext?.(bytes, context),
-          });
-        }
-        if (this.#handle.drainInputEventsWithProvenance !== undefined) {
-          Object.defineProperty(this, "drainInputEventsWithProvenance", {
-            value: (maximum: number) => this.#handle.drainInputEventsWithProvenance?.(maximum),
-          });
-        }
-        if (this.#handle.feedInputWithAdmission !== undefined) {
-          Object.defineProperty(this, "feedInputWithAdmission", {
-            value: (bytes: Uint8Array) => this.#handle.feedInputWithAdmission?.(bytes),
-          });
-        }
-        if (this.#handle.lastAppliedCommit !== undefined) {
-          Object.defineProperty(this, "lastAppliedCommit", {
-            value: () => this.#handle.lastAppliedCommit?.() ?? null,
-          });
-        }
-        if (this.#handle.pendingReadyEvents !== undefined) {
-          Object.defineProperty(this, "pendingReadyEvents", {
-            value: () => this.#handle.pendingReadyEvents?.() ?? 0,
-          });
-        }
-        if (this.#handle.pendingReadyInputEvents !== undefined) {
-          Object.defineProperty(this, "pendingReadyInputEvents", {
-            value: () => this.#handle.pendingReadyInputEvents?.() ?? 0,
-          });
-        }
+        installNativeLoadedSessionMethods(this, this.#handle);
       }
 
       dispose(): void {

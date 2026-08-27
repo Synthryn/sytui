@@ -21,13 +21,17 @@ use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, MAX_PENDING_COMMITS, Mutation,
     MutationBatch, NodeGeneration, NodeId, SemanticEvent as ProtocolSemanticEvent, SessionId,
 };
-use sytui_terminal::{AssembledInput, InputEvent, InputParser, TerminalEventAssembler};
+use sytui_terminal::{
+    AssembledInput, CompositionPhase, InputControlKind, InputErrorClass, InputErrorCode,
+    InputEvent, InputParser, InputReplyKind, Key, MouseAction, MouseButton, TerminalEventAssembler,
+    TerminalInputEvent, TerminalSignal,
+};
 
 use crate::terminal::{DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES, DEFAULT_ROWS, NativeTerminal};
 use crate::{
     BindingError, BindingResult, CommitAck, NativeAppliedCommit, NativeCommitContext, NativeEvent,
-    NativeGeometryHitRegion, NativeGeometryTarget, NativeInputAdmission, NativeInteractionGeometry,
-    NativeResizeAck, TargetBinding,
+    NativeGeometryHitRegion, NativeGeometryTarget, NativeInputAdmission, NativeInputEvent,
+    NativeInputTarget, NativeInteractionGeometry, NativeResizeAck, TargetBinding,
 };
 
 const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
@@ -217,10 +221,27 @@ struct PendingCommit {
 
 #[derive(Debug, Clone)]
 struct PendingInput {
-    event: ProtocolSemanticEvent,
+    protocol_event: Option<ProtocolSemanticEvent>,
+    record: TerminalInputEvent,
+    sequence: u64,
+    target: Option<InputTarget>,
     admission_id: u64,
     transaction: u64,
     context: CommitContext,
+}
+
+#[derive(Debug, Clone)]
+struct AssembledInputRecord {
+    protocol_event: Option<ProtocolSemanticEvent>,
+    record: TerminalInputEvent,
+    sequence: u64,
+}
+
+#[derive(Debug, Clone)]
+struct InputTarget {
+    session: u64,
+    node: u64,
+    generation: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -245,7 +266,7 @@ enum CompletedCommit {
 
 #[derive(Debug)]
 enum CompletedInput {
-    Event(PendingInput),
+    Event(Box<PendingInput>),
     Error(BindingError),
 }
 
@@ -253,6 +274,7 @@ enum CompletedInput {
 pub(super) struct InputDrain {
     pub(super) bytes: Vec<u8>,
     pub(super) admissions: Vec<NativeInputAdmission>,
+    pub(super) events: Vec<NativeInputEvent>,
 }
 
 #[derive(Debug)]
@@ -376,6 +398,30 @@ impl SessionState {
 
     fn has_ready_work(&self) -> bool {
         !self.completed.is_empty() || !self.completed_input.is_empty()
+    }
+
+    fn applied_commit(&self) -> AppliedCommit {
+        self.last_applied_commit.clone().unwrap_or_else(default_applied_commit)
+    }
+}
+
+fn default_applied_commit() -> AppliedCommit {
+    AppliedCommit {
+        transaction: 0,
+        context: CommitContext::default(),
+        geometry: NativeInteractionGeometry {
+            geometry_hash: String::from("0"),
+            witness: super::NativeGeometryWitness {
+                transaction: String::from("0"),
+                session_generation: String::from("1"),
+                scene_revision: String::from("0"),
+                root_epoch: String::from("0"),
+                columns: u32::from(DEFAULT_COLUMNS),
+                rows: u32::from(DEFAULT_ROWS),
+            },
+            placements: Vec::new(),
+            hit_regions: Vec::new(),
+        },
     }
 }
 
@@ -698,9 +744,14 @@ fn execute_input(
     runtime: &WorkerRuntime,
     mut pending: PendingInput,
 ) {
-    if let Err(error) = resolve_input_target(&runtime.engine, &mut pending.event) {
-        publish_input_error(state, signal, notifier, error);
-        return;
+    if let Some(event) = pending.protocol_event.as_mut() {
+        match resolve_input_target(&runtime.engine, event) {
+            Ok(target) => pending.target = target,
+            Err(error) => {
+                publish_input_error(state, signal, notifier, error);
+                return;
+            }
+        }
     }
     publish_input_event(state, signal, notifier, pending);
 }
@@ -775,7 +826,7 @@ fn publish_input_event(
             return;
         }
         let ready_edge = !guard.has_ready_work();
-        guard.completed_input.push_back(CompletedInput::Event(pending));
+        guard.completed_input.push_back(CompletedInput::Event(Box::new(pending)));
         finish_in_flight(&mut guard, false);
         ready_edge
     };
@@ -810,15 +861,280 @@ fn publish_input_error(
     }
 }
 
-fn resolve_input_target(engine: &Engine, event: &mut ProtocolSemanticEvent) -> BindingResult<()> {
+fn resolve_input_target(
+    engine: &Engine,
+    event: &mut ProtocolSemanticEvent,
+) -> BindingResult<Option<InputTarget>> {
     if let ProtocolSemanticEvent::Pointer { target, pointer, column, row, .. } = event {
         *target = engine
             .resolve_pointer_target(pointer.get(), i64::from(*column), i64::from(*row))
             .map_err(|error| {
                 BindingError::invalid_input(format!("pointer targeting failed: {error}"))
             })?;
+        return Ok(target.map(|target| InputTarget {
+            session: target.session().get(),
+            node: target.node().get(),
+            generation: target.generation().get(),
+        }));
+    }
+    Ok(None)
+}
+
+fn native_input_event(pending: &PendingInput) -> BindingResult<NativeInputEvent> {
+    let mut native = NativeInputEvent {
+        sequence: pending.sequence.to_string(),
+        route_generation: pending.record.route_generation.clone(),
+        kind: String::new(),
+        target: pending.target.as_ref().map(|target| NativeInputTarget {
+            session: target.session.to_string(),
+            node: target.node.to_string(),
+            generation: target.generation.to_string(),
+        }),
+        key: None,
+        modifiers: None,
+        event_type: None,
+        shifted_key: None,
+        base_layout_key: None,
+        text: None,
+        action: None,
+        button: None,
+        column: None,
+        row: None,
+        delta: None,
+        delta_column: None,
+        focused: None,
+        reply_kind: None,
+        command: None,
+        payload: None,
+        control_kind: None,
+        recognized: None,
+        columns: None,
+        rows: None,
+        signal: None,
+        composition: None,
+        preedit: None,
+        composition_cursor: None,
+        error_code: None,
+        error_class: None,
+        terminal_outcome: None,
+        retryability: None,
+        expected: None,
+        received: None,
+        remedy: None,
+    };
+    populate_native_input_event(&mut native, &pending.record.event)?;
+    Ok(native)
+}
+
+fn populate_native_input_event(
+    native: &mut NativeInputEvent,
+    event: &InputEvent,
+) -> BindingResult<()> {
+    match event {
+        InputEvent::Text(text) => {
+            native.kind = String::from("text");
+            native.text = Some(text.clone());
+        }
+        InputEvent::Key(key) => {
+            native.kind = String::from("key");
+            let modifier_bits = match &key.key {
+                Key::Control(_) => key.modifiers.bits() | sytui_protocol::Modifiers::CONTROL,
+                _ => key.modifiers.bits(),
+            };
+            native.key = Some(match &key.key {
+                Key::Control(value) => value.to_string(),
+                key => key_name(key),
+            });
+            native.modifiers = Some(modifier_names(modifier_bits));
+            native.event_type = Some(key_phase_name(key.phase));
+            native.shifted_key = key.shifted_key.map(|value| value.to_string());
+            native.base_layout_key = key.base_layout_key.map(|value| value.to_string());
+            native.text.clone_from(&key.text);
+        }
+        InputEvent::Paste(text) => {
+            native.kind = String::from("paste");
+            native.text = Some(text.clone());
+        }
+        InputEvent::Mouse(mouse) => {
+            native.kind = String::from("mouse");
+            native.action = Some(match mouse.action {
+                MouseAction::Press => String::from("press"),
+                MouseAction::Release => String::from("release"),
+                MouseAction::Motion => String::from("move"),
+                MouseAction::Wheel { .. } => String::from("wheel"),
+            });
+            native.button = Some(match mouse.button {
+                MouseButton::None => String::from("none"),
+                MouseButton::Primary => String::from("primary"),
+                MouseButton::Middle => String::from("middle"),
+                MouseButton::Secondary => String::from("secondary"),
+            });
+            native.column = Some(u32::from(mouse.column));
+            native.row = Some(u32::from(mouse.row));
+            native.delta = Some(match mouse.action {
+                MouseAction::Wheel { delta } => i32::from(delta),
+                MouseAction::Press | MouseAction::Release | MouseAction::Motion => 0,
+            });
+            native.delta_column = Some(0);
+            native.modifiers = Some(modifier_names(mouse.modifiers.bits()));
+        }
+        InputEvent::Focus(focused) => {
+            native.kind = String::from("focus");
+            native.focused = Some(*focused);
+        }
+        InputEvent::Reply { kind, command, payload } => {
+            native.kind = String::from("reply");
+            native.reply_kind = Some(reply_kind_name(*kind));
+            native.command = Some(command.clone());
+            native.payload = Some(payload.clone());
+        }
+        InputEvent::Control { kind, command, recognized } => {
+            native.kind = String::from("control");
+            native.control_kind = Some(control_kind_name(*kind));
+            native.command = Some(command.clone());
+            native.recognized = Some(*recognized);
+        }
+        InputEvent::Resize(size) => {
+            native.kind = String::from("resize");
+            native.columns = Some(u32::from(size.columns));
+            native.rows = Some(u32::from(size.rows));
+        }
+        InputEvent::Signal(signal) => {
+            native.kind = String::from("signal");
+            native.signal = Some(signal_name(*signal));
+        }
+        InputEvent::Composition { phase, preedit, cursor } => {
+            native.kind = String::from("composition");
+            native.composition = Some(composition_phase_name(*phase));
+            native.preedit = Some(preedit.clone());
+            native.composition_cursor = Some(u32::try_from(*cursor).map_err(|_| {
+                BindingError::internal("native composition cursor exceeds Node-API range")
+            })?);
+        }
+        InputEvent::Eof => native.kind = String::from("eof"),
+        InputEvent::Error(error) => {
+            native.kind = String::from("error");
+            native.error_code = Some(error_code_name(error.code));
+            native.error_class = Some(error_class_name(error.class));
+            native.terminal_outcome = Some(String::from("rejected"));
+            native.retryability = Some(String::from("after-correction"));
+            native.expected = Some(vec![error.expected.clone()]);
+            native.received = Some(vec![error.received.clone()]);
+            native.remedy = Some(error.remedy.clone());
+        }
     }
     Ok(())
+}
+
+fn key_name(key: &Key) -> String {
+    match key {
+        Key::Character(value) => value.to_string(),
+        Key::Enter => String::from("Enter"),
+        Key::Escape => String::from("Escape"),
+        Key::Backspace => String::from("Backspace"),
+        Key::Tab => String::from("Tab"),
+        Key::Up => String::from("ArrowUp"),
+        Key::Down => String::from("ArrowDown"),
+        Key::Left => String::from("ArrowLeft"),
+        Key::Right => String::from("ArrowRight"),
+        Key::Home => String::from("Home"),
+        Key::End => String::from("End"),
+        Key::Insert => String::from("Insert"),
+        Key::Delete => String::from("Delete"),
+        Key::PageUp => String::from("PageUp"),
+        Key::PageDown => String::from("PageDown"),
+        Key::Previous => String::from("Previous"),
+        Key::Function(number) => format!("F{number}"),
+        Key::Control(value) => format!("Control-{value}"),
+        Key::Named(value) => value.clone(),
+    }
+}
+
+fn modifier_names(bits: u16) -> Vec<String> {
+    let mut modifiers = Vec::new();
+    if bits & sytui_protocol::Modifiers::SHIFT != 0 {
+        modifiers.push(String::from("shift"));
+    }
+    if bits & sytui_protocol::Modifiers::ALT != 0 {
+        modifiers.push(String::from("alt"));
+    }
+    if bits & sytui_protocol::Modifiers::CONTROL != 0 {
+        modifiers.push(String::from("ctrl"));
+    }
+    if bits & sytui_protocol::Modifiers::META != 0 {
+        modifiers.push(String::from("meta"));
+    }
+    modifiers
+}
+
+fn key_phase_name(phase: sytui_protocol::KeyPhase) -> String {
+    match phase {
+        sytui_protocol::KeyPhase::Press => String::from("press"),
+        sytui_protocol::KeyPhase::Repeat => String::from("repeat"),
+        sytui_protocol::KeyPhase::Release => String::from("release"),
+    }
+}
+
+fn reply_kind_name(kind: InputReplyKind) -> String {
+    match kind {
+        InputReplyKind::Csi => String::from("csi"),
+        InputReplyKind::Ss3 => String::from("ss3"),
+        InputReplyKind::Osc => String::from("osc"),
+        InputReplyKind::Dcs => String::from("dcs"),
+        InputReplyKind::Apc => String::from("apc"),
+    }
+}
+
+fn control_kind_name(kind: InputControlKind) -> String {
+    match kind {
+        InputControlKind::C0 => String::from("c0"),
+        InputControlKind::Csi => String::from("csi"),
+        InputControlKind::Ss3 => String::from("ss3"),
+        InputControlKind::Osc => String::from("osc"),
+        InputControlKind::Dcs => String::from("dcs"),
+        InputControlKind::Apc => String::from("apc"),
+    }
+}
+
+fn composition_phase_name(phase: CompositionPhase) -> String {
+    match phase {
+        CompositionPhase::Start => String::from("start"),
+        CompositionPhase::Update => String::from("update"),
+        CompositionPhase::End => String::from("end"),
+        CompositionPhase::Cancel => String::from("cancel"),
+    }
+}
+
+fn signal_name(signal: TerminalSignal) -> String {
+    match signal {
+        TerminalSignal::Interrupt => String::from("interrupt"),
+        TerminalSignal::Terminate => String::from("terminate"),
+        TerminalSignal::Quit => String::from("quit"),
+        TerminalSignal::Hangup => String::from("hangup"),
+        TerminalSignal::Suspend => String::from("suspend"),
+        TerminalSignal::Continue => String::from("continue"),
+        TerminalSignal::WindowChange => String::from("window-change"),
+    }
+}
+
+fn error_code_name(code: InputErrorCode) -> String {
+    match code {
+        InputErrorCode::InvalidTimestamp => String::from("SYTUI_INPUT_INVALID_TIMESTAMP"),
+        InputErrorCode::MalformedUtf8 => String::from("SYTUI_INPUT_MALFORMED_UTF8"),
+        InputErrorCode::MalformedControl => String::from("SYTUI_INPUT_MALFORMED_CONTROL"),
+        InputErrorCode::SequenceTimeout => String::from("SYTUI_INPUT_SEQUENCE_TIMEOUT"),
+        InputErrorCode::LimitExceeded => String::from("SYTUI_INPUT_LIMIT_EXCEEDED"),
+        InputErrorCode::RouteTailQuarantined => String::from("SYTUI_INPUT_ROUTE_TAIL_QUARANTINED"),
+        InputErrorCode::Truncated => String::from("SYTUI_INPUT_TRUNCATED"),
+    }
+}
+
+fn error_class_name(class: InputErrorClass) -> String {
+    match class {
+        InputErrorClass::InvalidInput => String::from("invalid-input"),
+        InputErrorClass::ResourceLimit => String::from("resource-limit"),
+        InputErrorClass::StaleGeneration => String::from("stale-generation"),
+    }
 }
 
 /// Opaque native session handle exposed to Node-API.
@@ -1141,27 +1457,14 @@ impl NativeSession {
             state.input_parser = parser;
             state.assembler = Some(assembler);
             state.next_input_timestamp = next_timestamp;
-            let applied = state.last_applied_commit.clone().unwrap_or_else(|| AppliedCommit {
-                transaction: 0,
-                context: CommitContext::default(),
-                geometry: NativeInteractionGeometry {
-                    geometry_hash: String::from("0"),
-                    witness: super::NativeGeometryWitness {
-                        transaction: String::from("0"),
-                        session_generation: String::from("1"),
-                        scene_revision: String::from("0"),
-                        root_epoch: String::from("0"),
-                        columns: u32::from(DEFAULT_COLUMNS),
-                        rows: u32::from(DEFAULT_ROWS),
-                    },
-                    placements: Vec::new(),
-                    hit_regions: Vec::new(),
-                },
-            });
+            let applied = state.applied_commit();
             if let Some(admission_id) = admission_id {
                 state.work.extend(events.into_iter().map(|event| {
                     PendingWork::Input(PendingInput {
-                        event,
+                        protocol_event: event.protocol_event,
+                        record: event.record,
+                        sequence: event.sequence,
+                        target: None,
                         admission_id,
                         transaction: applied.transaction,
                         context: applied.context.clone(),
@@ -1225,8 +1528,8 @@ impl NativeSession {
                     "native resize parser produced multiple protocol events",
                 ));
             }
-            let sequence = match &event {
-                ProtocolSemanticEvent::Resize { sequence, .. } => sequence.get(),
+            let sequence = match event.protocol_event.as_ref() {
+                Some(ProtocolSemanticEvent::Resize { sequence, .. }) => sequence.get(),
                 _ => {
                     return Err(BindingError::internal(
                         "native resize parser produced a non-resize event",
@@ -1239,23 +1542,7 @@ impl NativeSession {
             state.input_parser = parser;
             state.assembler = Some(assembler);
             state.next_input_timestamp = next_timestamp;
-            let applied = state.last_applied_commit.clone().unwrap_or_else(|| AppliedCommit {
-                transaction: 0,
-                context: CommitContext::default(),
-                geometry: NativeInteractionGeometry {
-                    geometry_hash: String::from("0"),
-                    witness: super::NativeGeometryWitness {
-                        transaction: String::from("0"),
-                        session_generation: String::from("1"),
-                        scene_revision: String::from("0"),
-                        root_epoch: String::from("0"),
-                        columns: u32::from(DEFAULT_COLUMNS),
-                        rows: u32::from(DEFAULT_ROWS),
-                    },
-                    placements: Vec::new(),
-                    hit_regions: Vec::new(),
-                },
-            });
+            let applied = state.applied_commit();
             let admission_id = state.next_input_admission;
             state.next_input_admission = admission_id.checked_add(1).ok_or_else(|| {
                 BindingError::internal("native input admission sequence exhausted")
@@ -1264,7 +1551,10 @@ impl NativeSession {
                 columns,
                 rows,
                 pending: PendingInput {
-                    event,
+                    protocol_event: event.protocol_event,
+                    record: event.record,
+                    sequence: event.sequence,
+                    target: None,
                     admission_id,
                     transaction: applied.transaction,
                     context: applied.context,
@@ -1285,8 +1575,148 @@ impl NativeSession {
         })
     }
 
+    pub(super) fn eof_handle(&self) -> BindingResult<InputFeedAck> {
+        self.admit_parser_operation(InputParser::eof)
+    }
+
+    pub(super) fn signal_handle(&self, signal: &str) -> BindingResult<InputFeedAck> {
+        let signal = match signal {
+            "interrupt" => TerminalSignal::Interrupt,
+            "terminate" => TerminalSignal::Terminate,
+            "quit" => TerminalSignal::Quit,
+            "hangup" => TerminalSignal::Hangup,
+            "suspend" => TerminalSignal::Suspend,
+            "window-change" => TerminalSignal::WindowChange,
+            _ => {
+                return Err(BindingError::invalid_input(
+                    "native input signal is not a supported normalized signal",
+                ));
+            }
+        };
+        self.admit_parser_operation(move |parser, timestamp| parser.signal(signal, timestamp))
+    }
+
+    pub(super) fn composition_handle(
+        &self,
+        phase: &str,
+        preedit: String,
+        cursor: u32,
+    ) -> BindingResult<InputFeedAck> {
+        let phase = match phase {
+            "start" => CompositionPhase::Start,
+            "update" => CompositionPhase::Update,
+            "end" => CompositionPhase::End,
+            "cancel" => CompositionPhase::Cancel,
+            _ => {
+                return Err(BindingError::invalid_input(
+                    "native composition phase is not supported",
+                ));
+            }
+        };
+        let cursor = usize::try_from(cursor).map_err(|_| {
+            BindingError::invalid_input("native composition cursor is out of range")
+        })?;
+        self.admit_parser_operation(move |parser, timestamp| {
+            parser.composition(phase, &preedit, cursor, timestamp)
+        })
+    }
+
+    fn admit_parser_operation<Operation>(&self, operation: Operation) -> BindingResult<InputFeedAck>
+    where
+        Operation: FnOnce(&mut InputParser, u64) -> Vec<TerminalInputEvent>,
+    {
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        let (event_count, should_wake, admission_id) = {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            let timestamp = state.next_input_timestamp;
+            let next_timestamp = timestamp.checked_add(1).ok_or_else(|| {
+                BindingError::internal("native input timestamp sequence exhausted")
+            })?;
+            let mut parser = state.input_parser.clone();
+            let mut assembler = state.assembler()?.clone();
+            let records = operation(&mut parser, timestamp);
+            let events = assemble_input(records, &mut assembler)?;
+            let event_count = events.len();
+            if state.pending_work_len().saturating_add(event_count) > state.event_limit {
+                return Err(BindingError::invalid_state("native session event queue is full"));
+            }
+            let admission_id = if events.is_empty() {
+                None
+            } else {
+                let admission_id = state.next_input_admission;
+                state.next_input_admission = admission_id.checked_add(1).ok_or_else(|| {
+                    BindingError::internal("native input admission sequence exhausted")
+                })?;
+                Some(admission_id)
+            };
+            let was_empty = !state.has_pending_work();
+            state.input_parser = parser;
+            state.assembler = Some(assembler);
+            state.next_input_timestamp = next_timestamp;
+            let applied = state.applied_commit();
+            if let Some(admission_id) = admission_id {
+                state.work.extend(events.into_iter().map(|event| {
+                    PendingWork::Input(PendingInput {
+                        protocol_event: event.protocol_event,
+                        record: event.record,
+                        sequence: event.sequence,
+                        target: None,
+                        admission_id,
+                        transaction: applied.transaction,
+                        context: applied.context.clone(),
+                    })
+                }));
+            }
+            (event_count, was_empty && event_count > 0, admission_id)
+        };
+        self.worker.notify();
+        if should_wake {
+            self.wake_count.fetch_add(1, Ordering::AcqRel);
+            self.dispatch_wake_locked()?;
+        }
+        let count = u32::try_from(event_count).map_err(|_| {
+            BindingError::internal("native input queue length exceeds Node-API range")
+        })?;
+        Ok(InputFeedAck {
+            count,
+            admission_id: admission_id.map(|admission_id| admission_id.to_string()),
+        })
+    }
+
     pub(super) fn drain_input_events_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
-        Ok(self.drain_input_events_with_provenance_handle(maximum)?.bytes)
+        let requested = maximum;
+        let maximum = usize::try_from(maximum)
+            .map_err(|_| BindingError::invalid_input("input drain count is out of range"))?;
+        {
+            let state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            let count = maximum.min(state.completed_input.len());
+            if state
+                .completed_input
+                .iter()
+                .take(count)
+                .any(|result| matches!(result, CompletedInput::Event(pending) if pending.protocol_event.is_none()))
+            {
+                return Err(BindingError::invalid_state(
+                    "rich native input requires the provenance drain",
+                ));
+            }
+        }
+        Ok(self.drain_input_events_with_provenance_handle(requested)?.bytes)
     }
 
     pub(super) fn drain_input_events_with_provenance_handle(
@@ -1319,13 +1749,13 @@ impl NativeSession {
             .iter()
             .take(count)
             .filter_map(|result| match result {
-                CompletedInput::Event(pending) => Some(pending.clone()),
+                CompletedInput::Event(pending) => Some((**pending).clone()),
                 CompletedInput::Error(_) => None,
             })
             .collect::<Vec<_>>();
         let batch = EventBatch::new(
             CURRENT_PROTOCOL_REVISION,
-            selected.iter().map(|pending| pending.event.clone()).collect(),
+            selected.iter().filter_map(|pending| pending.protocol_event.clone()).collect(),
         )
         .map_err(|error| {
             BindingError::internal(format!("native input event batch failed validation: {error}"))
@@ -1336,15 +1766,16 @@ impl NativeSession {
         let admissions = selected
             .iter()
             .map(|pending| NativeInputAdmission {
-                sequence: pending.event.sequence().get().to_string(),
+                sequence: pending.sequence.to_string(),
                 admission_id: Some(pending.admission_id.to_string()),
                 transaction: pending.transaction.to_string(),
                 scene_revision: pending.context.scene_revision.to_string(),
                 root_epoch: pending.context.root_epoch.to_string(),
             })
             .collect();
+        let events = selected.iter().map(native_input_event).collect::<BindingResult<Vec<_>>>()?;
         state.completed_input.drain(..count);
-        Ok(InputDrain { bytes: encoded, admissions })
+        Ok(InputDrain { bytes: encoded, admissions, events })
     }
 
     pub(super) fn pending_input_events_handle(&self) -> BindingResult<usize> {
@@ -1580,36 +2011,33 @@ fn apply_pending_commit(
 }
 
 fn assemble_input(
-    records: Vec<sytui_terminal::TerminalInputEvent>,
+    records: Vec<TerminalInputEvent>,
     assembler: &mut TerminalEventAssembler,
-) -> BindingResult<Vec<ProtocolSemanticEvent>> {
+) -> BindingResult<Vec<AssembledInputRecord>> {
     let mut events = Vec::new();
     for record in records {
+        let source = record.clone();
         match assembler.assemble(record).map_err(|error| {
             BindingError::invalid_input(format!("terminal input event assembly failed: {error}"))
         })? {
-            AssembledInput::Protocol(protocol_events) => events.extend(protocol_events),
-            AssembledInput::Terminal(InputEvent::Paste(text)) => {
-                for character in text.chars() {
-                    events.push(assembler.key(sytui_terminal::Key::Character(character)).map_err(
-                        |error| {
-                            BindingError::invalid_input(format!(
-                                "terminal paste event assembly failed: {error}"
-                            ))
-                        },
-                    )?);
+            AssembledInput::Protocol(protocol_events) => {
+                for protocol_event in protocol_events {
+                    events.push(AssembledInputRecord {
+                        sequence: protocol_event.sequence().get(),
+                        protocol_event: Some(protocol_event),
+                        record: source.clone(),
+                    });
                 }
             }
-            AssembledInput::Terminal(InputEvent::Error(error)) => {
-                return Err(BindingError::invalid_input(format!(
-                    "terminal input parser rejected {:?}: {}",
-                    error.code, error.remedy
-                )));
-            }
-            AssembledInput::Terminal(_) => {
-                return Err(BindingError::invalid_input(
-                    "terminal input event is not representable by the native protocol",
-                ));
+            AssembledInput::Terminal { sequence, event: terminal } => {
+                events.push(AssembledInputRecord {
+                    sequence: sequence.get(),
+                    protocol_event: None,
+                    record: TerminalInputEvent {
+                        route_generation: source.route_generation,
+                        event: terminal,
+                    },
+                });
             }
         }
     }

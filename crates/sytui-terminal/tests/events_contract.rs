@@ -90,6 +90,7 @@ fn terminal_only_records_are_retained_by_assembly() {
     };
     assert!(matches!(
         assembler.assemble(record).expect("paste record"),
-        sytui_terminal::AssembledInput::Terminal(InputEvent::Paste(text)) if text == "draft"
+        sytui_terminal::AssembledInput::Terminal { event: InputEvent::Paste(text), .. }
+            if text == "draft"
     ));
 }

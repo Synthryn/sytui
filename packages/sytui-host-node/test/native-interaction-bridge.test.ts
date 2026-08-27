@@ -6,12 +6,17 @@ import {
   EventDispatcher,
   FocusManager,
   HitTester,
+  type InteractionResult,
   type InteractionTarget,
 } from "@sytui/core";
 import {
   InputInteractionHost,
   NativeInteractionRouteBridge,
+  type InputInteractionReceipt,
+  type InputParserEvent,
   type InputInteractionArtifactSnapshot,
+  type NativeInputAdmission,
+  type NativeInputRecord,
   type NativeInteractionEvidence,
   type SemanticEvent,
 } from "../src/index.ts";
@@ -170,6 +175,32 @@ function pointerEvent(
   };
 }
 
+function nativeInputRecord(sequence: number, event: InputParserEvent): NativeInputRecord {
+  return {
+    sequence: String(sequence),
+    routeGeneration: "native-source",
+    event,
+    target: null,
+  };
+}
+
+function nativeInputAdmission(sequence: number): NativeInputAdmission {
+  return {
+    sequence: String(sequence),
+    transaction: "1",
+    sceneRevision: "1",
+    rootEpoch: "1",
+  };
+}
+
+function requireInputReceipt(
+  result: InteractionResult<InputInteractionReceipt | null>,
+): InputInteractionReceipt {
+  if (!result.ok) throw new Error(result.error.remedy);
+  if (result.value === null) throw new Error("native input route returned no receipt");
+  return result.value;
+}
+
 function bridgeFixture() {
   const commands = new CommandRegistry();
   const dispatcher = new EventDispatcher();
@@ -239,6 +270,139 @@ describe("native interaction route bridge", () => {
       value: { route: "pointer", targetId: 2n, command: { commandId: "activate" } },
     });
     expect(commandsSeen).toEqual(["activate", "activate"]);
+  });
+
+  it("routes every lossless native parser record through typed receipts", async () => {
+    const { bridge } = bridgeFixture();
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+    const events: InputParserEvent[] = [
+      { type: "text", text: "typed", routeGeneration: "native-source" },
+      {
+        type: "key",
+        key: "ArrowUp",
+        modifiers: ["shift"],
+        eventType: "repeat",
+        routeGeneration: "native-source",
+      },
+      { type: "paste", text: "pasted", routeGeneration: "native-source" },
+      {
+        type: "mouse",
+        action: "press",
+        button: "primary",
+        column: 2,
+        row: 2,
+        delta: 0,
+        modifiers: [],
+        routeGeneration: "native-source",
+      },
+      { type: "focus", focused: true, routeGeneration: "native-source" },
+      {
+        type: "reply",
+        kind: "csi",
+        command: "R",
+        payload: "1;2",
+        routeGeneration: "native-source",
+      },
+      {
+        type: "control",
+        kind: "csi",
+        command: "z",
+        recognized: false,
+        routeGeneration: "native-source",
+      },
+      { type: "resize", columns: 80, rows: 24, routeGeneration: "native-source" },
+      { type: "signal", signal: "suspend", routeGeneration: "native-source" },
+      {
+        type: "text",
+        text: "かな",
+        composition: "start",
+        preedit: "かな",
+        compositionCursor: 2,
+        selectionStart: 2,
+        selectionEnd: 2,
+        routeGeneration: "native-source",
+      },
+      { type: "eof", routeGeneration: "native-source" },
+      {
+        type: "error",
+        code: "SYTUI_INPUT_MALFORMED_UTF8",
+        class: "invalid-input",
+        terminalOutcome: "rejected",
+        retryability: "after-correction",
+        expected: ["UTF-8 leading byte"],
+        received: ["malformed UTF-8"],
+        remedy: "replace or remove the malformed UTF-8 byte",
+        routeGeneration: "native-source",
+      },
+    ];
+    const records = events.map((event, index) => nativeInputRecord(index + 1, event));
+    const admissions = events.map((_event, index) => nativeInputAdmission(index + 1));
+    const results = await bridge.dispatchInputRecordsBatchAsync(records, admissions);
+
+    expect(results).toHaveLength(events.length);
+    expect(results.every((result) => result.ok)).toBe(true);
+    expect(results.map((result) => requireInputReceipt(result).event.type)).toEqual([
+      "text",
+      "key",
+      "paste",
+      "mouse",
+      "focus",
+      "reply",
+      "control",
+      "resize",
+      "signal",
+      "text",
+      "eof",
+      "error",
+    ]);
+    expect(results.map((result) => requireInputReceipt(result).event.routeGeneration)).toEqual(
+      Array.from({ length: events.length }, () => "native-1"),
+    );
+  });
+
+  it("returns typed ignored receipts for command diagnostic and lifecycle events", () => {
+    const { bridge } = bridgeFixture();
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+    const results = bridge.dispatchBatch({
+      revision: { major: 0, minor: 1 },
+      events: [
+        {
+          kind: "command",
+          sequence: 1n,
+          target: null,
+          token: 1n,
+          command: "activate",
+          outcome: "accepted",
+        },
+        {
+          kind: "diagnostic",
+          sequence: 2n,
+          target: null,
+          severity: "warning",
+          code: "SYTUI_NATIVE_DIAGNOSTIC",
+          detail: "ignored diagnostic",
+        },
+        {
+          kind: "lifecycle",
+          sequence: 3n,
+          session: 1n,
+          outcome: "open-completed",
+          detail: null,
+        },
+      ],
+    });
+
+    expect(results).toHaveLength(3);
+    expect(results.map((result) => requireInputReceipt(result).route)).toEqual([
+      "ignored",
+      "ignored",
+      "ignored",
+    ]);
+    expect(results.map((result) => requireInputReceipt(result).event.type)).toEqual([
+      "control",
+      "reply",
+      "reply",
+    ]);
   });
 
   it("uses native directional candidates and keeps initial focus in TypeScript", () => {

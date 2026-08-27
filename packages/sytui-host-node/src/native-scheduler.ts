@@ -2,6 +2,7 @@ import type {
   NativeCommitAcknowledgement,
   NativeCommitSubmission,
   NativeInputAdmission,
+  NativeInputRecord,
   NativeSemanticEvent,
   NativeSessionHandle,
 } from "./native.ts";
@@ -20,6 +21,12 @@ export type NativeSliceInputHandler = (
   admissions?: readonly NativeInputAdmission[],
 ) => void | Promise<void>;
 
+/** Delivers lossless native parser records that have no semantic-batch tag. */
+export type NativeSliceInputRecordHandler = (
+  records: readonly NativeInputRecord[],
+  admissions?: readonly NativeInputAdmission[],
+) => void | Promise<void>;
+
 export interface NativeSliceSchedulerOptions {
   readonly session: NativeSessionHandle;
   readonly maxDrain?: number;
@@ -31,6 +38,8 @@ export interface NativeSliceSchedulerOptions {
   readonly onEvents?: NativeSliceEventHandler;
   /** Delivers one decoded terminal-input batch per bounded JavaScript turn. */
   readonly onInput?: NativeSliceInputHandler;
+  /** Delivers lossless parser records per bounded JavaScript turn. */
+  readonly onInputRecords?: NativeSliceInputRecordHandler;
   /** Records queue admission; frame acknowledgement is delivered by the orchestrator. */
   readonly onCommitAdmitted?: (acknowledgement: NativeCommitAcknowledgement) => void;
   /** Routes token-bearing input to callbacks owned by the host registry. */
@@ -112,6 +121,7 @@ export class NativeSliceScheduler {
   readonly #onEvent: NativeSliceSchedulerOptions["onEvent"];
   readonly #onEvents: NativeSliceSchedulerOptions["onEvents"];
   readonly #onInput: NativeSliceSchedulerOptions["onInput"];
+  readonly #onInputRecords: NativeSliceSchedulerOptions["onInputRecords"];
   readonly #onCommitAdmitted: NativeSliceSchedulerOptions["onCommitAdmitted"];
   readonly #callbackRegistry: NativeSliceSchedulerOptions["callbackRegistry"];
   readonly #onError: NativeSliceSchedulerOptions["onError"];
@@ -142,6 +152,7 @@ export class NativeSliceScheduler {
     this.#onEvent = options.onEvent;
     this.#onEvents = options.onEvents;
     this.#onInput = options.onInput;
+    this.#onInputRecords = options.onInputRecords;
     this.#onCommitAdmitted = options.onCommitAdmitted;
     this.#callbackRegistry = options.callbackRegistry;
     const initialPriority = options.priority ?? "fair";
@@ -526,6 +537,30 @@ export class NativeSliceScheduler {
         admissions: undefined,
       });
     const bytes = drained.bytes;
+    if ("events" in drained && drained.events !== undefined) {
+      if (drained.events.length === 0) return emptyDrainResult();
+      let failures = 0;
+      if (this.#onInputRecords === undefined) {
+        await this.#reportInputError(
+          new Error("native parser records arrived without an input-record handler"),
+        );
+        failures += 1;
+      } else {
+        try {
+          await this.#onInputRecords(drained.events, drained.admissions);
+        } catch (error: unknown) {
+          failures += 1;
+          await this.#reportInputError(error);
+        }
+      }
+      return {
+        source: "input",
+        commitDrained: 0,
+        inputDrained: drained.events.length,
+        failures,
+        acknowledgement: null,
+      };
+    }
     if (bytes.byteLength === 0) return emptyDrainResult();
     const decoded = decodeInput(bytes);
     if (!decoded.ok) {

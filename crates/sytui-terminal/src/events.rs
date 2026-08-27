@@ -168,7 +168,8 @@ impl TerminalEventAssembler {
 
     /// Assemble one parser record without dropping terminal-only records.
     /// The current wire protocol has first-class key, pointer, resize, and
-    /// focus records; richer controls remain available to the host route.
+    /// focus records; richer controls retain their own sequence for the host
+    /// route instead of being coerced into a different event.
     ///
     /// # Errors
     ///
@@ -184,14 +185,9 @@ impl TerminalEventAssembler {
             }
             InputEvent::Resize(size) => Ok(AssembledInput::Protocol(vec![self.resize_size(size)?])),
             InputEvent::Focus(focused) => Ok(AssembledInput::Protocol(vec![self.focus(focused)?])),
-            InputEvent::Text(text) => {
-                let mut events = Vec::with_capacity(text.chars().count());
-                for character in text.chars() {
-                    events.push(self.key(Key::Character(character))?);
-                }
-                Ok(AssembledInput::Protocol(events))
+            terminal => {
+                Ok(AssembledInput::Terminal { sequence: self.sequence()?, event: terminal })
             }
-            terminal => Ok(AssembledInput::Terminal(terminal)),
         }
     }
 
@@ -256,5 +252,5 @@ fn pointer_button(button: MouseButton) -> PointerButton {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AssembledInput {
     Protocol(Vec<SemanticEvent>),
-    Terminal(InputEvent),
+    Terminal { sequence: EventSequence, event: InputEvent },
 }

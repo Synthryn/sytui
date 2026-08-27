@@ -1588,7 +1588,7 @@ describe("SyTUI native-free Node host", () => {
     await harness.host.close();
   });
 
-  it("routes split terminal string replies through the TypeScript parser", async () => {
+  it("routes split terminal string replies through native input ownership", async () => {
     const harness = createHarness({
       reads: [
         { outcome: "input", input: ESC },
@@ -1617,10 +1617,14 @@ describe("SyTUI native-free Node host", () => {
     });
     await expect(harness.host.read()).resolves.toMatchObject({
       outcome: "events",
-      events: [{ type: "reply", kind: "osc", command: "1", payload: "ok" }],
+      events: [],
       error: null,
     });
-    expect(nativeInputs).toEqual([]);
+    expect(nativeInputs).toEqual([
+      [...new TextEncoder().encode(ESC)],
+      [...new TextEncoder().encode("]1;ok")],
+      [0x07],
+    ]);
 
     release();
     await harness.host.close();

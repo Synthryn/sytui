@@ -3,6 +3,7 @@ import {
   NativeSliceScheduler,
   type NativeSliceDrainReport,
   type NativeSliceInputHandler,
+  type NativeSliceInputRecordHandler,
   type NativeSlicePriority,
 } from "./native-scheduler.ts";
 import type {
@@ -69,6 +70,8 @@ export interface NativeOrchestratorOptions {
   readonly callbackRegistry?: NativeCallbackRegistry;
   /** Routes native terminal input through the host's semantic interaction boundary. */
   readonly onInput?: NativeSliceInputHandler;
+  /** Routes lossless parser records through the host interaction boundary. */
+  readonly onInputRecords?: NativeSliceInputRecordHandler;
   /** Initial queue preference; the public facade drains applied commits first. */
   readonly priority?: NativeSlicePriority;
   /** Records an accepted mutation before its native commit event is drained. */
@@ -224,6 +227,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       // Callback handlers own invalidation. They can publish through the
       // injected source scheduler after this native drain returns.
       onInput: options.onInput,
+      onInputRecords: options.onInputRecords,
       onCommitAdmitted: (acknowledgement) => this.#recordCommitAdmission(acknowledgement),
       beforeSessionDispose: () => {
         if (this.#discardOutputOnDispose) return;

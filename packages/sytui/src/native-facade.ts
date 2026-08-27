@@ -3,10 +3,13 @@ import {
   createNativeInteractionRouteBridge,
   type InputInteractionHost,
   type InputInteractionArtifactSnapshot,
+  type InputCompositionPhase,
+  type InputParserSignal,
   type NativeCommitEvidence,
   type NativeCommitContext,
   type NativeAppliedCommit,
   type NativeInputAdmission,
+  type NativeInputRecord,
   type NativeOrchestrator,
   type NativeOrchestratorSource,
   type NativeOrchestratorSourceCommit,
@@ -23,8 +26,10 @@ import type { AppSource, UIElement, UIViewport } from "./public-types.ts";
 import { MAX_NATIVE_INPUT_ADMISSIONS } from "./native-input-boundary.ts";
 import { attachNativeFacade } from "./native-facade-lifecycle.ts";
 import {
+  admitNativeInput,
   feedNativeInput,
   routeNativeInput,
+  routeNativeInputRecords,
   type PendingNativeInput,
 } from "./native-facade-input.ts";
 import {
@@ -333,6 +338,7 @@ export class NativeFacadeBridge<State> {
         source: this.#sourceBoundary,
         routeBridge,
         onInput: this.#routeNativeInput,
+        onInputRecords: this.#routeNativeInputRecords,
         onResizeAcknowledged: (acknowledgement, origin): void => {
           if (routeBridge !== null && origin === "control") {
             routeBridge.suppressResizeSequence(acknowledgement.sequence);
@@ -414,6 +420,9 @@ export class NativeFacadeBridge<State> {
         this.#removeInputIngress = inputIngressHost.attachNativeInputIngress({
           feedInput: this.#feedNativeInput,
           resize: this.#resizeNativeInput,
+          eof: this.#eofNativeInput,
+          signal: this.#signalNativeInput,
+          composition: this.#compositionNativeInput,
         });
       }
       if (this.#disposed) throw new Error("native facade bridge was disposed during startup");
@@ -616,6 +625,26 @@ export class NativeFacadeBridge<State> {
     );
   };
 
+  readonly #routeNativeInputRecords = async (
+    records: readonly NativeInputRecord[],
+    admissions?: readonly NativeInputAdmission[],
+  ): Promise<void> => {
+    await routeNativeInputRecords(
+      {
+        routeBridge: this.#nativeRouteBridge,
+        pending: this.#pendingNativeInput,
+        inputAdmissions: this.#inputAdmissions,
+        consumeInterrupts: this.#consumeInterrupts,
+        suppressNativeResize: this.#suppressNativeResize,
+        setPending: (pending) => {
+          this.#pendingNativeInput = pending;
+        },
+      },
+      records,
+      admissions,
+    );
+  };
+
   readonly #feedNativeInput = (
     bytes: Uint8Array,
   ): void | Promise<NodeTerminalNativeInputResult> => {
@@ -640,6 +669,56 @@ export class NativeFacadeBridge<State> {
       bytes,
     );
   };
+
+  readonly #eofNativeInput = (): void | Promise<NodeTerminalNativeInputResult> => {
+    const session = this.#session;
+    const eof = session?.eof;
+    if (eof === undefined) throw new Error("native session does not expose EOF input ownership");
+    return admitNativeInput(this.#nativeInputFeedState(), () => eof());
+  };
+
+  readonly #signalNativeInput = (
+    signal: InputParserSignal,
+  ): void | Promise<NodeTerminalNativeInputResult> => {
+    const session = this.#session;
+    const nativeSignal = session?.signal;
+    if (nativeSignal === undefined)
+      throw new Error("native session does not expose signal input ownership");
+    return admitNativeInput(this.#nativeInputFeedState(), () => nativeSignal(signal));
+  };
+
+  readonly #compositionNativeInput = (
+    phase: InputCompositionPhase,
+    preedit: string,
+    cursor = 0,
+  ): void | Promise<NodeTerminalNativeInputResult> => {
+    const session = this.#session;
+    const composition = session?.composition;
+    if (composition === undefined)
+      throw new Error("native session does not expose composition input ownership");
+    return admitNativeInput(this.#nativeInputFeedState(), () =>
+      composition(phase, preedit, cursor),
+    );
+  };
+
+  #nativeInputFeedState() {
+    const session = this.#session;
+    if (session === null) throw new Error("native session is unavailable");
+    return {
+      session,
+      routeBridge: this.#nativeRouteBridge,
+      pending: this.#pendingNativeInput,
+      lastNativeCommit: this.#lastNativeCommit,
+      inputAdmissions: this.#inputAdmissions,
+      maxAdmissions: MAX_NATIVE_INPUT_ADMISSIONS,
+      setPending: (pending: PendingNativeInput | null): void => {
+        this.#pendingNativeInput = pending;
+      },
+      rejectPending: (error: unknown): void => {
+        this.#rejectPendingNativeInput(error);
+      },
+    };
+  }
 
   readonly #resizeNativeInput = async (
     columns: number,

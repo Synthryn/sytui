@@ -1,5 +1,5 @@
 import type { CapabilityLedger, CapabilityLedgerSnapshot } from "./capability.ts";
-import type { InputParserEvent } from "./index.ts";
+import type { InputCompositionPhase, InputParserEvent, InputParserSignal } from "./index.ts";
 import type { InputInteractionReceipt } from "./interaction-host.ts";
 import type {
   PlatformAdapter,
@@ -70,6 +70,18 @@ export interface NodeTerminalNativeInputIngress {
   readonly resize: (
     columns: number,
     rows: number,
+  ) => void | Promise<NodeTerminalNativeInputResult | void>;
+  /** Admit physical EOF through the same native parser owner. */
+  readonly eof?: () => void | Promise<NodeTerminalNativeInputResult | void>;
+  /** Admit a normalized process signal through the native parser owner. */
+  readonly signal?: (
+    signal: InputParserSignal,
+  ) => void | Promise<NodeTerminalNativeInputResult | void>;
+  /** Admit a host-native IME composition phase through the native parser owner. */
+  readonly composition?: (
+    phase: InputCompositionPhase,
+    preedit: string,
+    cursor?: number,
   ) => void | Promise<NodeTerminalNativeInputResult | void>;
 }
 

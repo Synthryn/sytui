@@ -1,8 +1,21 @@
 import type {
   NativeInputAdmission,
   NativeInputDrain,
+  NativeInputRecord,
+  NativeInputTarget,
   NativeInputFeedAcknowledgement,
 } from "./native.ts";
+import type {
+  InputControlEvent,
+  InputKeyEvent,
+  InputModifier,
+  InputMouseEvent,
+  InputParserErrorEvent,
+  InputParserEvent,
+  InputReplyEvent,
+  InputResizeEvent,
+  InputTextEvent,
+} from "./input-parser-types.ts";
 
 type NativeArtifactInvalid = (message: string, artifactPath: string) => Error;
 
@@ -90,6 +103,10 @@ export function nativeInputDrain(
   if (!isRecord(value) || !Array.isArray(value.admissions)) {
     throw invalid("the artifact returned an invalid input drain result", artifactPath);
   }
+  const rawEvents = value.events;
+  if (rawEvents !== undefined && !Array.isArray(rawEvents)) {
+    throw invalid("the artifact returned invalid native parser records", artifactPath);
+  }
   return Object.freeze({
     bytes: nativeBytes(value.bytes, "input event drain", artifactPath, invalid),
     admissions: Object.freeze(
@@ -97,5 +114,500 @@ export function nativeInputDrain(
         nativeInputAdmission(admission, artifactPath, invalid),
       ),
     ),
+    ...(rawEvents === undefined
+      ? {}
+      : {
+          events: Object.freeze(
+            rawEvents.map((event: unknown) => nativeInputRecord(event, artifactPath, invalid)),
+          ),
+        }),
   });
+}
+
+type NativeInputInvalid = (message: string, artifactPath: string) => Error;
+
+function requiredString(
+  value: Readonly<Record<string, unknown>>,
+  name: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): string {
+  const candidate = value[name];
+  if (typeof candidate !== "string")
+    throw invalid(`the artifact returned a native parser record without ${name}`, artifactPath);
+  return candidate;
+}
+
+function optionalString(
+  value: Readonly<Record<string, unknown>>,
+  name: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): string | undefined {
+  const candidate = value[name];
+  if (candidate === undefined || candidate === null) return undefined;
+  if (typeof candidate !== "string")
+    throw invalid(
+      `the artifact returned a native parser record with invalid ${name}`,
+      artifactPath,
+    );
+  return candidate;
+}
+
+function requiredBoolean(
+  value: Readonly<Record<string, unknown>>,
+  name: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): boolean {
+  const candidate = value[name];
+  if (typeof candidate !== "boolean")
+    throw invalid(`the artifact returned a native parser record without ${name}`, artifactPath);
+  return candidate;
+}
+
+function requiredNumber(
+  value: Readonly<Record<string, unknown>>,
+  name: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): number {
+  const candidate = value[name];
+  if (typeof candidate !== "number" || !Number.isSafeInteger(candidate))
+    throw invalid(
+      `the artifact returned a native parser record without valid ${name}`,
+      artifactPath,
+    );
+  return candidate;
+}
+
+function signedDelta(
+  value: unknown,
+  name: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): -1 | 0 | 1 {
+  const delta = requiredNumber({ [name]: value }, name, artifactPath, invalid);
+  if (delta !== -1 && delta !== 0 && delta !== 1)
+    throw invalid(`the artifact returned an out-of-range native parser ${name}`, artifactPath);
+  return delta;
+}
+
+function optionalSignedDelta(
+  value: unknown,
+  name: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): -1 | 0 | 1 | undefined {
+  if (value === undefined || value === null) return undefined;
+  return signedDelta(value, name, artifactPath, invalid);
+}
+
+function stringArray(
+  value: unknown,
+  name: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): readonly string[] {
+  if (!Array.isArray(value))
+    throw invalid(
+      `the artifact returned a native parser record with invalid ${name}`,
+      artifactPath,
+    );
+  const values: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string")
+      throw invalid(
+        `the artifact returned a native parser record with invalid ${name}`,
+        artifactPath,
+      );
+    values.push(item);
+  }
+  return Object.freeze(values);
+}
+
+function inputModifier(value: string): InputModifier | undefined {
+  switch (value) {
+    case "shift":
+    case "alt":
+    case "ctrl":
+    case "meta":
+      return value;
+    default:
+      return undefined;
+  }
+}
+
+function modifiers(
+  value: unknown,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): readonly InputModifier[] {
+  const values = stringArray(value, "modifiers", artifactPath, invalid);
+  const unique: InputModifier[] = [];
+  for (const modifierValue of values) {
+    const modifier = inputModifier(modifierValue);
+    if (modifier === undefined)
+      throw invalid("the artifact returned an unknown native key modifier", artifactPath);
+    if (!unique.includes(modifier)) unique.push(modifier);
+  }
+  return Object.freeze(unique);
+}
+
+function enumValue<Value extends string>(
+  value: string | undefined,
+  allowed: readonly Value[],
+  name: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): Value {
+  if (value === undefined)
+    throw invalid(`the artifact returned an invalid native parser ${name}`, artifactPath);
+  const match = allowed.find((candidate) => candidate === value);
+  if (match === undefined)
+    throw invalid(`the artifact returned an invalid native parser ${name}`, artifactPath);
+  return match;
+}
+
+function optionalTarget(
+  value: unknown,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): NativeInputTarget | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value))
+    throw invalid("the artifact returned an invalid native input target", artifactPath);
+  return Object.freeze({
+    session: requiredString(value, "session", artifactPath, invalid),
+    node: requiredString(value, "node", artifactPath, invalid),
+    generation: requiredString(value, "generation", artifactPath, invalid),
+  });
+}
+
+function nativeInputRecord(
+  raw: unknown,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): NativeInputRecord {
+  if (!isRecord(raw))
+    throw invalid("the artifact returned a non-object native parser record", artifactPath);
+  const sequence = requiredString(raw, "sequence", artifactPath, invalid);
+  const routeGeneration = raw.route_generation ?? raw.routeGeneration;
+  if (typeof routeGeneration !== "string" || routeGeneration.length === 0)
+    throw invalid("the artifact returned an invalid native parser route generation", artifactPath);
+  const kind = requiredString(raw, "kind", artifactPath, invalid);
+  const target = optionalTarget(raw.target, artifactPath, invalid);
+  const event = parserEvent(raw, kind, routeGeneration, artifactPath, invalid);
+  return Object.freeze({ sequence, routeGeneration, event, target });
+}
+
+function parserTextEvent(
+  raw: Readonly<Record<string, unknown>>,
+  routeGeneration: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): InputTextEvent {
+  return Object.freeze({
+    type: "text",
+    text: requiredString(raw, "text", artifactPath, invalid),
+    routeGeneration,
+  });
+}
+
+function parserKeyEvent(
+  raw: Readonly<Record<string, unknown>>,
+  routeGeneration: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): InputKeyEvent {
+  const eventType =
+    optionalString(raw, "event_type", artifactPath, invalid) ??
+    optionalString(raw, "eventType", artifactPath, invalid);
+  const shiftedKey =
+    optionalString(raw, "shifted_key", artifactPath, invalid) ??
+    optionalString(raw, "shiftedKey", artifactPath, invalid);
+  const baseLayoutKey =
+    optionalString(raw, "base_layout_key", artifactPath, invalid) ??
+    optionalString(raw, "baseLayoutKey", artifactPath, invalid);
+  const text = optionalString(raw, "text", artifactPath, invalid);
+  return Object.freeze({
+    type: "key",
+    key: requiredString(raw, "key", artifactPath, invalid),
+    modifiers: modifiers(raw.modifiers, artifactPath, invalid),
+    ...(eventType === undefined
+      ? {}
+      : {
+          eventType: enumValue(
+            eventType,
+            ["press", "repeat", "release"] as const,
+            "key phase",
+            artifactPath,
+            invalid,
+          ),
+        }),
+    ...(shiftedKey === undefined ? {} : { shiftedKey }),
+    ...(baseLayoutKey === undefined ? {} : { baseLayoutKey }),
+    ...(text === undefined ? {} : { text }),
+    routeGeneration,
+  } satisfies InputKeyEvent);
+}
+
+function parserMouseEvent(
+  raw: Readonly<Record<string, unknown>>,
+  routeGeneration: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): InputMouseEvent {
+  const action = enumValue(
+    optionalString(raw, "action", artifactPath, invalid),
+    ["cancel", "press", "release", "move", "wheel"] as const,
+    "mouse action",
+    artifactPath,
+    invalid,
+  );
+  const button = enumValue(
+    optionalString(raw, "button", artifactPath, invalid),
+    ["none", "primary", "middle", "secondary"] as const,
+    "mouse button",
+    artifactPath,
+    invalid,
+  );
+  const column = requiredNumber(raw, "column", artifactPath, invalid);
+  const row = requiredNumber(raw, "row", artifactPath, invalid);
+  const delta = signedDelta(raw.delta, "delta", artifactPath, invalid);
+  const deltaColumn =
+    optionalSignedDelta(raw.delta_column, "delta_column", artifactPath, invalid) ??
+    optionalSignedDelta(raw.deltaColumn, "deltaColumn", artifactPath, invalid) ??
+    0;
+  return Object.freeze({
+    type: "mouse",
+    action,
+    button,
+    column,
+    row,
+    delta,
+    deltaColumn,
+    modifiers: modifiers(raw.modifiers, artifactPath, invalid),
+    pointerId: 0,
+    device: "unknown",
+    isPrimary: true,
+    contactCount: 1,
+    contactPolicy: "single-primary",
+    routeGeneration,
+  });
+}
+
+function parserReplyEvent(
+  raw: Readonly<Record<string, unknown>>,
+  routeGeneration: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): InputReplyEvent {
+  return Object.freeze({
+    type: "reply",
+    kind: enumValue(
+      optionalString(raw, "reply_kind", artifactPath, invalid) ??
+        optionalString(raw, "replyKind", artifactPath, invalid),
+      ["osc", "dcs", "apc", "csi", "ss3"] as const,
+      "reply kind",
+      artifactPath,
+      invalid,
+    ),
+    command: requiredString(raw, "command", artifactPath, invalid),
+    payload: requiredString(raw, "payload", artifactPath, invalid),
+    routeGeneration,
+  });
+}
+
+function parserControlEvent(
+  raw: Readonly<Record<string, unknown>>,
+  routeGeneration: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): InputControlEvent {
+  return Object.freeze({
+    type: "control",
+    kind: enumValue(
+      optionalString(raw, "control_kind", artifactPath, invalid) ??
+        optionalString(raw, "controlKind", artifactPath, invalid),
+      ["csi", "ss3", "osc", "dcs", "apc", "c0"] as const,
+      "control kind",
+      artifactPath,
+      invalid,
+    ),
+    command: requiredString(raw, "command", artifactPath, invalid),
+    recognized: requiredBoolean(raw, "recognized", artifactPath, invalid),
+    routeGeneration,
+  });
+}
+
+function parserResizeEvent(
+  raw: Readonly<Record<string, unknown>>,
+  routeGeneration: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): InputResizeEvent {
+  return Object.freeze({
+    type: "resize",
+    columns: requiredNumber(raw, "columns", artifactPath, invalid),
+    rows: requiredNumber(raw, "rows", artifactPath, invalid),
+    routeGeneration,
+  });
+}
+
+function parserSignalEvent(
+  raw: Readonly<Record<string, unknown>>,
+  routeGeneration: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): InputParserEvent {
+  return Object.freeze({
+    type: "signal",
+    signal: enumValue(
+      optionalString(raw, "signal", artifactPath, invalid),
+      ["interrupt", "terminate", "quit", "hangup", "suspend", "window-change"] as const,
+      "signal",
+      artifactPath,
+      invalid,
+    ),
+    routeGeneration,
+  });
+}
+
+function parserCompositionEvent(
+  raw: Readonly<Record<string, unknown>>,
+  routeGeneration: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): InputTextEvent {
+  const phase = enumValue(
+    optionalString(raw, "composition", artifactPath, invalid),
+    ["start", "update", "end", "cancel"] as const,
+    "composition phase",
+    artifactPath,
+    invalid,
+  );
+  const preedit = requiredString(raw, "preedit", artifactPath, invalid);
+  const cursor = requiredNumber(
+    {
+      cursor: raw.composition_cursor ?? raw.compositionCursor,
+    },
+    "cursor",
+    artifactPath,
+    invalid,
+  );
+  return Object.freeze({
+    type: "text",
+    text: preedit,
+    composition: phase,
+    preedit,
+    compositionCursor: cursor,
+    selectionStart: cursor,
+    selectionEnd: cursor,
+    routeGeneration,
+  });
+}
+
+function parserErrorEvent(
+  raw: Readonly<Record<string, unknown>>,
+  routeGeneration: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): InputParserErrorEvent {
+  const expected = stringArray(raw.expected, "expected", artifactPath, invalid);
+  const received = stringArray(raw.received, "received", artifactPath, invalid);
+  return Object.freeze({
+    type: "error",
+    code: enumValue(
+      optionalString(raw, "error_code", artifactPath, invalid) ??
+        optionalString(raw, "errorCode", artifactPath, invalid),
+      [
+        "SYTUI_INPUT_INVALID_TIMESTAMP",
+        "SYTUI_INPUT_MALFORMED_UTF8",
+        "SYTUI_INPUT_MALFORMED_CONTROL",
+        "SYTUI_INPUT_SEQUENCE_TIMEOUT",
+        "SYTUI_INPUT_LIMIT_EXCEEDED",
+        "SYTUI_INPUT_ROUTE_TAIL_QUARANTINED",
+        "SYTUI_INPUT_TRUNCATED",
+      ] as const,
+      "error code",
+      artifactPath,
+      invalid,
+    ),
+    class: enumValue(
+      optionalString(raw, "error_class", artifactPath, invalid) ??
+        optionalString(raw, "errorClass", artifactPath, invalid),
+      ["invalid-input", "resource-limit", "stale-generation"] as const,
+      "error class",
+      artifactPath,
+      invalid,
+    ),
+    terminalOutcome: enumValue(
+      optionalString(raw, "terminal_outcome", artifactPath, invalid) ??
+        optionalString(raw, "terminalOutcome", artifactPath, invalid),
+      ["rejected", "unavailable"] as const,
+      "terminal outcome",
+      artifactPath,
+      invalid,
+    ),
+    retryability: enumValue(
+      optionalString(raw, "retryability", artifactPath, invalid),
+      ["after-correction", "never"] as const,
+      "retryability",
+      artifactPath,
+      invalid,
+    ),
+    expected,
+    received,
+    remedy: requiredString(raw, "remedy", artifactPath, invalid),
+    routeGeneration,
+  });
+}
+
+function parserEvent(
+  raw: Readonly<Record<string, unknown>>,
+  kind: string,
+  routeGeneration: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): InputParserEvent {
+  switch (kind) {
+    case "text":
+      return parserTextEvent(raw, routeGeneration, artifactPath, invalid);
+    case "key":
+      return parserKeyEvent(raw, routeGeneration, artifactPath, invalid);
+    case "paste":
+      return Object.freeze({
+        type: "paste",
+        text: requiredString(raw, "text", artifactPath, invalid),
+        routeGeneration,
+      });
+    case "mouse":
+      return parserMouseEvent(raw, routeGeneration, artifactPath, invalid);
+    case "focus":
+      return Object.freeze({
+        type: "focus",
+        focused: requiredBoolean(raw, "focused", artifactPath, invalid),
+        routeGeneration,
+      });
+    case "reply":
+      return parserReplyEvent(raw, routeGeneration, artifactPath, invalid);
+    case "control":
+      return parserControlEvent(raw, routeGeneration, artifactPath, invalid);
+    case "resize":
+      return parserResizeEvent(raw, routeGeneration, artifactPath, invalid);
+    case "signal":
+      return parserSignalEvent(raw, routeGeneration, artifactPath, invalid);
+    case "composition":
+      return parserCompositionEvent(raw, routeGeneration, artifactPath, invalid);
+    case "eof":
+      return Object.freeze({ type: "eof", routeGeneration });
+    case "error":
+      return parserErrorEvent(raw, routeGeneration, artifactPath, invalid);
+    default:
+      throw invalid(
+        `the artifact returned an unknown native parser record kind ${kind}`,
+        artifactPath,
+      );
+  }
 }

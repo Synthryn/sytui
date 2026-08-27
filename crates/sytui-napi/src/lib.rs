@@ -428,6 +428,60 @@ pub struct NativeInputAdmission {
     pub root_epoch: String,
 }
 
+/// One parser record emitted by the native terminal boundary.
+///
+/// The record deliberately keeps parser-only input separate from the
+/// revisioned semantic-event batch.  The latter is still populated for
+/// legacy consumers, while this lossless shape carries terminal controls,
+/// composition, and parser diagnostics without coercion or dropping.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeInputTarget {
+    pub session: String,
+    pub node: String,
+    pub generation: String,
+}
+
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeInputEvent {
+    pub sequence: String,
+    pub route_generation: String,
+    pub kind: String,
+    pub target: Option<NativeInputTarget>,
+    pub key: Option<String>,
+    pub modifiers: Option<Vec<String>>,
+    pub event_type: Option<String>,
+    pub shifted_key: Option<String>,
+    pub base_layout_key: Option<String>,
+    pub text: Option<String>,
+    pub action: Option<String>,
+    pub button: Option<String>,
+    pub column: Option<u32>,
+    pub row: Option<u32>,
+    pub delta: Option<i32>,
+    pub delta_column: Option<i32>,
+    pub focused: Option<bool>,
+    pub reply_kind: Option<String>,
+    pub command: Option<String>,
+    pub payload: Option<String>,
+    pub control_kind: Option<String>,
+    pub recognized: Option<bool>,
+    pub columns: Option<u32>,
+    pub rows: Option<u32>,
+    pub signal: Option<String>,
+    pub composition: Option<String>,
+    pub preedit: Option<String>,
+    pub composition_cursor: Option<u32>,
+    pub error_code: Option<String>,
+    pub error_class: Option<String>,
+    pub terminal_outcome: Option<String>,
+    pub retryability: Option<String>,
+    pub expected: Option<Vec<String>>,
+    pub received: Option<Vec<String>>,
+    pub remedy: Option<String>,
+}
+
 /// Acknowledgement returned atomically with one physical input admission.
 #[derive(Debug)]
 #[napi(object)]
@@ -440,6 +494,7 @@ pub struct NativeInputFeedAck {
 pub struct NativeInputDrain {
     pub bytes: Buffer,
     pub admissions: Vec<NativeInputAdmission>,
+    pub events: Vec<NativeInputEvent>,
 }
 
 /// A resize admitted to the native terminal/event boundary.
@@ -589,6 +644,58 @@ impl NativeSession {
             .map_err(Into::into)
     }
 
+    /// Admits one native end-of-input record without invoking JavaScript callbacks.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the session is closed or the native queue is full.
+    #[napi]
+    pub fn eof(&self) -> napi::Result<NativeInputFeedAck> {
+        self.eof_handle()
+            .map(|acknowledgement| NativeInputFeedAck {
+                count: acknowledgement.count,
+                admission_id: acknowledgement.admission_id,
+            })
+            .map_err(Into::into)
+    }
+
+    /// Admits one normalized process signal without fabricating terminal bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the signal is unsupported, the session is closed, or the
+    /// native queue is full.
+    #[napi]
+    pub fn signal(&self, signal: String) -> napi::Result<NativeInputFeedAck> {
+        self.signal_handle(&signal)
+            .map(|acknowledgement| NativeInputFeedAck {
+                count: acknowledgement.count,
+                admission_id: acknowledgement.admission_id,
+            })
+            .map_err(Into::into)
+    }
+
+    /// Admits one bounded host-native IME composition phase.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the phase, cursor, or text is invalid, the session is closed,
+    /// or the native queue is full.
+    #[napi]
+    pub fn composition(
+        &self,
+        phase: String,
+        preedit: String,
+        cursor: u32,
+    ) -> napi::Result<NativeInputFeedAck> {
+        self.composition_handle(&phase, preedit, cursor)
+            .map(|acknowledgement| NativeInputFeedAck {
+                count: acknowledgement.count,
+                admission_id: acknowledgement.admission_id,
+            })
+            .map_err(Into::into)
+    }
+
     /// Drains protocol-encoded terminal events in sequence order.
     ///
     /// # Errors
@@ -623,6 +730,51 @@ impl NativeSession {
                         transaction: admission.transaction,
                         scene_revision: admission.scene_revision,
                         root_epoch: admission.root_epoch,
+                    })
+                    .collect(),
+                events: drain
+                    .events
+                    .into_iter()
+                    .map(|event| NativeInputEvent {
+                        sequence: event.sequence,
+                        route_generation: event.route_generation,
+                        kind: event.kind,
+                        target: event.target.map(|target| NativeInputTarget {
+                            session: target.session,
+                            node: target.node,
+                            generation: target.generation,
+                        }),
+                        key: event.key,
+                        modifiers: event.modifiers,
+                        event_type: event.event_type,
+                        shifted_key: event.shifted_key,
+                        base_layout_key: event.base_layout_key,
+                        text: event.text,
+                        action: event.action,
+                        button: event.button,
+                        column: event.column,
+                        row: event.row,
+                        delta: event.delta,
+                        delta_column: event.delta_column,
+                        focused: event.focused,
+                        reply_kind: event.reply_kind,
+                        command: event.command,
+                        payload: event.payload,
+                        control_kind: event.control_kind,
+                        recognized: event.recognized,
+                        columns: event.columns,
+                        rows: event.rows,
+                        signal: event.signal,
+                        composition: event.composition,
+                        preedit: event.preedit,
+                        composition_cursor: event.composition_cursor,
+                        error_code: event.error_code,
+                        error_class: event.error_class,
+                        terminal_outcome: event.terminal_outcome,
+                        retryability: event.retryability,
+                        expected: event.expected,
+                        received: event.received,
+                        remedy: event.remedy,
                     })
                     .collect(),
             })
@@ -1498,14 +1650,117 @@ mod tests {
         let second =
             session.drain_input_events_with_provenance_handle(2).expect("second bounded drain");
         let second_batch = EventBatch::decode(&second.bytes).expect("second event batch");
-        assert_eq!(second_batch.events().len(), 1);
+        assert!(second_batch.events().is_empty());
         assert_eq!(second.admissions.len(), 1);
-        assert_eq!(
-            second.admissions[0].sequence,
-            second_batch.events()[0].sequence().get().to_string()
-        );
+        assert_eq!(second.events.len(), 1);
+        assert_eq!(second.events[0].sequence, second.admissions[0].sequence);
+        assert_eq!(second.events[0].kind, "text");
         assert_eq!(second.admissions[0].admission_id.as_deref(), Some("3"));
         assert_eq!(session.pending_input_events_handle().expect("empty input"), 0);
+    }
+
+    #[test]
+    fn native_provenance_drain_preserves_rich_terminal_records() {
+        let session = NativeSession::with_event_limit(16);
+
+        assert_eq!(session.feed_input_handle(b"x").expect("text input"), 1);
+        assert_eq!(session.feed_input_handle(b"\x1b[200~draft\x1b[201~").expect("paste input"), 1);
+        assert_eq!(session.feed_input_handle(b"\x1b[1;2R").expect("reply input"), 1);
+        assert_eq!(session.feed_input_handle(b"\x1b[1;17A").expect("control input"), 1);
+        assert_eq!(session.feed_input_handle(b"\xff").expect("parser error input"), 1);
+        assert_eq!(session.signal_handle("suspend").expect("signal input").count, 1);
+        assert_eq!(
+            session
+                .composition_handle("start", String::from("かな"), 2)
+                .expect("composition input")
+                .count,
+            1
+        );
+        assert_eq!(session.eof_handle().expect("EOF input").count, 2);
+
+        let drain = drain_ready_input(&session, 9);
+        assert_eq!(drain.admissions.len(), 9);
+        assert_eq!(
+            drain.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
+            [
+                "text",
+                "paste",
+                "reply",
+                "control",
+                "error",
+                "signal",
+                "composition",
+                "composition",
+                "eof",
+            ]
+        );
+        assert_eq!(drain.events[0].text.as_deref(), Some("x"));
+        assert_eq!(drain.events[1].text.as_deref(), Some("draft"));
+        assert_eq!(drain.events[2].reply_kind.as_deref(), Some("csi"));
+        assert_eq!(drain.events[2].command.as_deref(), Some("R"));
+        assert_eq!(drain.events[3].control_kind.as_deref(), Some("csi"));
+        assert_eq!(drain.events[4].error_code.as_deref(), Some("SYTUI_INPUT_MALFORMED_UTF8"));
+        assert_eq!(drain.events[5].signal.as_deref(), Some("suspend"));
+        assert_eq!(drain.events[6].composition.as_deref(), Some("start"));
+        assert_eq!(drain.events[7].composition.as_deref(), Some("cancel"));
+        assert_eq!(drain.events[8].kind, "eof");
+        assert_eq!(
+            drain.events.iter().map(|event| event.sequence.as_str()).collect::<Vec<_>>(),
+            ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        );
+    }
+
+    #[test]
+    fn native_provenance_drain_preserves_protocol_key_pointer_focus_and_resize_metadata() {
+        let session = NativeSession::with_event_limit(8);
+        let bytes = b"\x1b[1;5A\x1b[97:65:99;6:2u\x1b[<0;2;1M\x1b[I\x1b[8;30;100t";
+        assert_eq!(session.feed_input_handle(bytes).expect("rich protocol input"), 5);
+
+        let drain = drain_ready_input(&session, 5);
+        assert_eq!(
+            drain.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
+            ["key", "key", "mouse", "focus", "resize"]
+        );
+        assert_eq!(drain.events[0].key.as_deref(), Some("ArrowUp"));
+        assert_eq!(drain.events[0].modifiers.as_deref(), Some([String::from("ctrl")].as_slice()));
+        assert_eq!(drain.events[0].event_type.as_deref(), Some("press"));
+        assert_eq!(drain.events[1].key.as_deref(), Some("a"));
+        assert_eq!(
+            drain.events[1].modifiers.as_deref(),
+            Some([String::from("shift"), String::from("ctrl")].as_slice())
+        );
+        assert_eq!(drain.events[1].event_type.as_deref(), Some("repeat"));
+        assert_eq!(drain.events[1].shifted_key.as_deref(), Some("A"));
+        assert_eq!(drain.events[1].base_layout_key.as_deref(), Some("c"));
+        assert_eq!(drain.events[2].action.as_deref(), Some("press"));
+        assert_eq!(drain.events[2].button.as_deref(), Some("primary"));
+        assert_eq!(drain.events[2].column, Some(1));
+        assert_eq!(drain.events[2].row, Some(0));
+        assert_eq!(drain.events[3].focused, Some(true));
+        assert_eq!(drain.events[4].columns, Some(100));
+        assert_eq!(drain.events[4].rows, Some(30));
+    }
+
+    #[test]
+    fn native_signal_boundary_accepts_public_signals_and_rejects_continue() {
+        let session = NativeSession::with_event_limit(8);
+        for signal in ["interrupt", "terminate", "quit", "hangup", "suspend", "window-change"] {
+            assert_eq!(session.signal_handle(signal).expect("supported signal").count, 1);
+        }
+        assert!(session.signal_handle("continue").is_err());
+
+        let drain = drain_ready_input(&session, 6);
+        assert_eq!(
+            drain.events.iter().map(|event| event.signal.as_deref()).collect::<Vec<_>>(),
+            [
+                Some("interrupt"),
+                Some("terminate"),
+                Some("quit"),
+                Some("hangup"),
+                Some("suspend"),
+                Some("window-change"),
+            ]
+        );
     }
 
     #[test]
