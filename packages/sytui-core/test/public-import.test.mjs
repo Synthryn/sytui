@@ -34,6 +34,7 @@ const REMOVED_ENGINE_EXPORTS = Object.freeze([
   "inputLineBreakLength",
   "inputLineRanges",
   "LINE_BREAK_PROFILE",
+  "percent",
   "renderUnicode",
   "segmentUnicode",
   "solveLayout",

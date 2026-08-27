@@ -142,6 +142,12 @@ export type {
 } from "./interaction.ts";
 export type { NormalizedScene, SceneIdScopes } from "./scene-admission.ts";
 export {
+  DEFAULT_UNICODE_PROFILE,
+  isUnicodeProfileId,
+  UNICODE_PROFILE_IDS,
+} from "./unicode-profile.ts";
+export type { UnicodeProfileId } from "./unicode-profile.ts";
+export {
   composeCellFrame,
   frameFromUnicode,
   resolveContinuationHead,
@@ -180,6 +186,12 @@ export type {
   CustomSurfaceContent,
   CustomSurfaceDisposalReceipt,
   CustomSurfaceLimits,
+  CustomSurfaceNativeAdmission,
+  CustomSurfaceNativeCell,
+  CustomSurfaceNativeEvidence,
+  CustomSurfaceNativeOutput,
+  CustomSurfaceNativeRun,
+  CustomSurfaceNativeSpan,
   CustomSurfaceOptions,
   CustomSurfacePoint,
   CustomSurfaceRect,

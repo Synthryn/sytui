@@ -1,31 +1,27 @@
 import { contractSuccess, type ContractResult } from "@sytui/spec";
 
+import { customSurfaceFailure, invalid, limit, unsafe } from "./custom-surface-errors.ts";
+import { brandCustomSurfaceSnapshot } from "./custom-surface-admission.ts";
+import { customSurfaceFallbackText } from "./custom-surface-fallback.ts";
 import {
-  customSurfaceFailure,
-  CustomSurfaceInputError,
-  invalid,
-  limit,
-  unsafe,
-} from "./custom-surface-errors.ts";
-import { brandCustomSurfaceSnapshot, CUSTOM_SURFACE_PROFILE } from "./custom-surface-admission.ts";
-import { customSurfaceFallbackText } from "./render-shared.ts";
-import { validateColorReference } from "./style-validation.ts";
+  normalizeCustomSurfaceNativeOutput,
+  validateCustomSurfaceContent,
+} from "./custom-surface-native.ts";
 import type { StyleAttribute } from "./style.ts";
-import { segmentUnicode, type UnicodeProfileId } from "./unicode.ts";
+import {
+  DEFAULT_UNICODE_PROFILE,
+  isUnicodeProfileId,
+  type UnicodeProfileId,
+} from "./unicode-profile.ts";
 
 const MAX_DIMENSION = 32_768;
 const MAX_ALT_LENGTH = 16_384;
-const MAX_OWNER_LENGTH = 128;
-const MAX_STYLE_ATTRIBUTES = 5;
 const MAX_DEFAULT_RUNS = 4_096;
 const MAX_DEFAULT_CELLS = 65_536;
 const MAX_DEFAULT_TEXT_UNITS = 1_000_000;
 const MAX_DEFAULT_TEXT_BYTES = 4_194_304;
 const MAX_DEFAULT_OUTPUT_SPANS = 65_536;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
-const STYLE_ATTRIBUTES = ["bold", "dim", "inverse", "italic", "underline"] as const;
-const STYLE_ATTRIBUTE_SET = new Set<string>(STYLE_ATTRIBUTES);
-const TEXT_ENCODER = new TextEncoder();
 
 export const CUSTOM_SURFACE_DEFAULT_LIMITS = Object.freeze({
   maxCells: MAX_DEFAULT_CELLS,
@@ -68,6 +64,60 @@ export interface CustomSurfaceRun {
   readonly semanticOwner?: string;
   readonly hitOwner?: string | null;
 }
+
+/** A span already measured and clipped by the native text pipeline. */
+export interface CustomSurfaceNativeSpan {
+  readonly column: number;
+  readonly row: number;
+  readonly text: string;
+  readonly width: number;
+}
+
+/** Native-measured cell metadata returned by a host adapter. */
+export interface CustomSurfaceNativeCell extends CustomSurfaceNativeSpan {
+  readonly style?: CustomSurfaceStyle;
+  readonly semanticOwner?: string;
+  readonly hitOwner?: string | null;
+}
+
+/** Native-measured run metadata returned by a host adapter. */
+export interface CustomSurfaceNativeRun extends CustomSurfaceNativeSpan {
+  readonly style?: CustomSurfaceStyle;
+  readonly semanticOwner?: string;
+  readonly hitOwner?: string | null;
+}
+
+/** Native identity and viewport witness for one custom-surface render. */
+export interface CustomSurfaceNativeEvidence {
+  readonly authority: "native";
+  readonly frameHash: string;
+  readonly profile: UnicodeProfileId;
+  readonly columns: number;
+  readonly rows: number;
+  readonly spans: readonly CustomSurfaceNativeSpan[];
+}
+
+/**
+ * Native output supplied by a higher native session consumer. Coordinates are
+ * surface-local and already account for the render context's origin and clip;
+ * core does not measure, wrap, or synthesize visual cells.
+ */
+export interface CustomSurfaceNativeOutput {
+  readonly evidence: CustomSurfaceNativeEvidence;
+  readonly cells: readonly CustomSurfaceNativeCell[];
+  readonly runs: readonly CustomSurfaceNativeRun[];
+  readonly clipped: boolean;
+  readonly malformedTextClusters: number;
+}
+
+/**
+ * Higher-layer native seam for custom-surface visual admission. The callback
+ * consumes the semantic descriptor and returns one bounded native witness.
+ */
+export type CustomSurfaceNativeAdmission = (
+  content: CustomSurfaceContent,
+  context: CustomSurfaceRenderContext,
+) => CustomSurfaceNativeOutput;
 
 export interface CustomSurfaceContent {
   readonly cells?: readonly CustomSurfaceCell[];
@@ -133,6 +183,7 @@ export interface CustomSurfaceSnapshot {
   readonly status: "fallback" | "rendered";
   readonly fallbackReason: "disposed" | "explicit" | null;
   readonly protocol: string;
+  readonly profile: UnicodeProfileId;
   readonly alt: string;
   readonly accessibleText: string;
   readonly columns: number;
@@ -143,6 +194,7 @@ export interface CustomSurfaceSnapshot {
   readonly runs: readonly CustomSurfaceRenderedRun[];
   readonly clipped: boolean;
   readonly malformedTextClusters: number;
+  readonly nativeEvidence: CustomSurfaceNativeEvidence | null;
 }
 
 export interface CustomSurfaceSnapshotBinding {
@@ -178,6 +230,8 @@ export interface CustomSurfaceOptions<Slot> {
   readonly protocol: string;
   readonly alt: string;
   readonly render: (slot: Slot, context: CustomSurfaceRenderContext) => CustomSurfaceContent;
+  /** Converts extension content into native-measured output before admission. */
+  readonly nativeAdmission?: CustomSurfaceNativeAdmission;
   readonly limits?: CustomSurfaceLimits;
   readonly onDispose?: () => void;
 }
@@ -218,7 +272,15 @@ export function createCustomSurface<Slot>(
           });
           const content = options.render(slot, context);
           return contractSuccess(
-            normalizeSnapshot(protocol, options.alt, normalizedOptions, content, limits),
+            normalizeSnapshot(
+              protocol,
+              options.alt,
+              normalizedOptions,
+              content,
+              context,
+              options.nativeAdmission,
+              limits,
+            ),
           );
         } catch (cause: unknown) {
           return customSurfaceFailure(cause);
@@ -274,6 +336,9 @@ function validateOptions<Slot>(options: CustomSurfaceOptions<Slot>): void {
   if (options.onDispose !== undefined && typeof options.onDispose !== "function") {
     invalid("a custom surface disposal callback", "non-function");
   }
+  if (options.nativeAdmission !== undefined && typeof options.nativeAdmission !== "function") {
+    invalid("a native custom surface admission callback", "non-function");
+  }
 }
 
 function normalizeLimits(input: CustomSurfaceLimits | undefined): Required<CustomSurfaceLimits> {
@@ -328,7 +393,7 @@ function normalizeRenderOptions(
     clip: intersected,
     columns: options.columns,
     origin,
-    profile: options.profile ?? CUSTOM_SURFACE_PROFILE,
+    profile: normalizeProfile(options.profile),
     rows: options.rows,
   });
 }
@@ -352,327 +417,22 @@ function normalizeSnapshot(
     readonly rows: number;
   }>,
   content: CustomSurfaceContent,
+  context: CustomSurfaceRenderContext,
+  nativeAdmission: CustomSurfaceNativeAdmission | undefined,
   limits: Required<CustomSurfaceLimits>,
 ): CustomSurfaceSnapshot {
-  if (content === null || typeof content !== "object") {
-    invalid("a custom surface content object", "non-object");
+  validateCustomSurfaceContent(content, limits);
+  if (nativeAdmission === undefined) {
+    invalid("a native custom surface admission callback", "missing");
   }
-  const rawCells: unknown = content.cells ?? [];
-  const rawRuns: unknown = content.runs ?? [];
-  if (!isCustomSurfaceCellArray(rawCells)) invalid("a custom surface cell array", "non-array");
-  if (!isCustomSurfaceRunArray(rawRuns)) invalid("a custom surface run array", "non-array");
-  const cells = rawCells;
-  const runs = rawRuns;
-  if (cells.length > limits.maxCells) limit("custom surface cell count", cells.length);
-  if (runs.length > limits.maxRuns) limit("custom surface run count", runs.length);
-
-  const state: RenderState = {
-    clipped: false,
-    malformedTextClusters: 0,
-    occupied: new Set<string>(),
-    textBytes: 0,
-    textUnits: 0,
-    outputSpans: 0,
-  };
-  const normalizedCells: CustomSurfaceRenderedCell[] = [];
-  const normalizedRuns: CustomSurfaceRenderedRun[] = [];
-  for (const cell of cells) {
-    normalizeCell(cell, options, limits, state, normalizedCells);
-  }
-  for (const run of runs) {
-    normalizeRun(run, options, limits, state, normalizedRuns);
-  }
-  const textProjection = accessibleText(
-    normalizedCells,
-    normalizedRuns,
-    customSurfaceFallbackText(protocol, alt),
-  );
-  const snapshot = Object.freeze({
-    accessibleText: textProjection,
-    alt,
-    cells: Object.freeze(normalizedCells),
-    clipped: state.clipped,
-    clip: options.clip,
-    columns: options.columns,
-    fallbackReason: null,
-    kind: "custom-surface",
-    malformedTextClusters: state.malformedTextClusters,
-    origin: options.origin,
-    protocol,
-    rows: options.rows,
-    runs: Object.freeze(normalizedRuns),
-    status: "rendered",
-  });
-  return brandCustomSurfaceSnapshot(snapshot);
+  const native = nativeAdmission(content, context);
+  return normalizeCustomSurfaceNativeOutput(protocol, alt, options, native, limits);
 }
 
-function isCustomSurfaceCellArray(value: unknown): value is readonly CustomSurfaceCell[] {
-  return Array.isArray(value);
-}
-
-function isCustomSurfaceRunArray(value: unknown): value is readonly CustomSurfaceRun[] {
-  return Array.isArray(value);
-}
-
-interface RenderState {
-  readonly occupied: Set<string>;
-  clipped: boolean;
-  malformedTextClusters: number;
-  outputSpans: number;
-  textBytes: number;
-  textUnits: number;
-}
-
-function normalizeCell(
-  cell: CustomSurfaceCell,
-  options: Readonly<{
-    readonly clip: CustomSurfaceRect;
-    readonly origin: CustomSurfacePoint;
-    readonly profile: UnicodeProfileId;
-  }>,
-  limits: Required<CustomSurfaceLimits>,
-  state: RenderState,
-  output: CustomSurfaceRenderedCell[],
-): void {
-  if (cell === null || typeof cell !== "object") invalid("a custom surface cell", "non-object");
-  const text = normalizeText(cell.text, "cell text", limits, state);
-  const segmentation = segmentText(text, options.profile, state);
-  if (segmentation.clusters.length !== 1 || segmentation.clusters[0]?.kind === "hard-break") {
-    invalid("one non-breaking Unicode grapheme cluster per custom surface cell", text);
-  }
-  const cluster = segmentation.clusters[0];
-  if (cluster === undefined || cluster.width < 1 || cluster.width > 2) {
-    invalid("a one- or two-column Unicode cell", text);
-  }
-  const width = cell.width ?? cluster.width;
-  if (width !== cluster.width) {
-    invalid(`cell width ${cluster.width} for the selected Unicode profile`, String(width));
-  }
-  validateCoordinate(cell.column, "cell column");
-  validateCoordinate(cell.row, "cell row");
-  const column = options.origin.column + cell.column;
-  const row = options.origin.row + cell.row;
-  const style = normalizeStyle(cell.style);
-  const semanticOwner = normalizeOwner(cell.semanticOwner, "cell semantic owner", "custom-surface");
-  const hitOwner = normalizeHitOwner(cell.hitOwner);
-  if (!isVisible(options.clip, row, column, width)) {
-    state.clipped = true;
-    return;
-  }
-  reserve(state, options.clip, row, column, width);
-  pushOutput(state, limits, output.length + 1);
-  output.push(
-    Object.freeze({
-      column,
-      hitOwner,
-      row,
-      semanticOwner,
-      style,
-      text: cluster.text,
-      width,
-    }),
-  );
-}
-
-function normalizeRun(
-  run: CustomSurfaceRun,
-  options: Readonly<{
-    readonly clip: CustomSurfaceRect;
-    readonly columns: number;
-    readonly origin: CustomSurfacePoint;
-    readonly profile: UnicodeProfileId;
-    readonly rows: number;
-  }>,
-  limits: Required<CustomSurfaceLimits>,
-  state: RenderState,
-  output: CustomSurfaceRenderedRun[],
-): void {
-  if (run === null || typeof run !== "object") invalid("a custom surface run", "non-object");
-  const text = normalizeText(run.text, "run text", limits, state);
-  if (text.length === 0) return;
-  validateCoordinate(run.column, "run column");
-  validateCoordinate(run.row, "run row");
-  const style = normalizeStyle(run.style);
-  const semanticOwner = normalizeOwner(run.semanticOwner, "run semantic owner", "custom-surface");
-  const hitOwner = normalizeHitOwner(run.hitOwner);
-  const segmentation = segmentText(text, options.profile, state);
-  const baseColumn = options.origin.column + run.column;
-  let column = baseColumn;
-  let row = options.origin.row + run.row;
-  let current: MutableRun | null = null;
-  const flush = (): void => {
-    if (current === null) return;
-    pushOutput(state, limits, output.length + 1);
-    output.push(
-      Object.freeze({
-        column: current.column,
-        hitOwner: current.hitOwner,
-        row: current.row,
-        semanticOwner: current.semanticOwner,
-        style: current.style,
-        text: current.text,
-        width: current.width,
-      }),
-    );
-    current = null;
-  };
-  for (const cluster of segmentation.clusters) {
-    if (cluster.kind === "hard-break") {
-      flush();
-      row += 1;
-      column = baseColumn;
-      if (row >= options.rows) state.clipped = true;
-      continue;
-    }
-    const width = cluster.width;
-    if (width < 1 || width > 2) {
-      state.clipped = true;
-      continue;
-    }
-    if (run.wrap === true && column >= options.columns) {
-      flush();
-      row += 1;
-      column = baseColumn;
-    } else if (run.wrap === true && column >= 0 && column + width > options.columns) {
-      flush();
-      row += 1;
-      column = baseColumn;
-    }
-    if (!isVisible(options.clip, row, column, width)) {
-      state.clipped = true;
-      column += width;
-      continue;
-    }
-    reserve(state, options.clip, row, column, width);
-    const adjacent =
-      current !== null &&
-      current.row === row &&
-      current.column + current.width === column &&
-      current.style === style &&
-      current.semanticOwner === semanticOwner &&
-      current.hitOwner === hitOwner;
-    if (adjacent && current !== null) {
-      current.text += cluster.text;
-      current.width += width;
-    } else {
-      flush();
-      current = {
-        column,
-        hitOwner,
-        row,
-        semanticOwner,
-        style,
-        text: cluster.text,
-        width,
-      };
-    }
-    column += width;
-  }
-  flush();
-}
-
-interface MutableRun {
-  column: number;
-  hitOwner: string | null;
-  row: number;
-  semanticOwner: string;
-  style: CustomSurfaceResolvedStyle;
-  text: string;
-  width: number;
-}
-
-function segmentText(text: string, profile: UnicodeProfileId, state: RenderState) {
-  const result = segmentUnicode({ profile, text });
-  if (!result.ok) {
-    throw new CustomSurfaceInputError(
-      "SYTUI_BOUNDARY_INVALID_UNICODE",
-      "Unicode text accepted by the selected profile",
-      "invalid Unicode segmentation",
-    );
-  }
-  state.malformedTextClusters += result.value.diagnostics.reduce(
-    (count, diagnostic) => count + diagnostic.count,
-    0,
-  );
-  return result.value;
-}
-
-function normalizeText(
-  value: string,
-  label: string,
-  limits: Required<CustomSurfaceLimits>,
-  state: RenderState,
-): string {
-  if (typeof value !== "string") invalid(`a string ${label}`, typeof value);
-  if (value.length > limits.maxTextUnits - state.textUnits) {
-    limit("custom surface text units", state.textUnits + value.length);
-  }
-  const bytes = TEXT_ENCODER.encode(value).byteLength;
-  if (bytes > limits.maxTextBytes - state.textBytes) {
-    limit("custom surface text bytes", state.textBytes + bytes);
-  }
-  state.textUnits += value.length;
-  state.textBytes += bytes;
-  return value;
-}
-
-function normalizeStyle(style: CustomSurfaceStyle | undefined): CustomSurfaceResolvedStyle {
-  if (style !== undefined && (style === null || typeof style !== "object")) {
-    invalid("a custom surface style object", "non-object");
-  }
-  const foreground = style?.foreground ?? "default";
-  const background = style?.background ?? "default";
-  if (typeof foreground !== "string") invalid("a string style foreground", typeof foreground);
-  if (typeof background !== "string") invalid("a string style background", typeof background);
-  try {
-    validateColorReference(foreground, "custom surface foreground");
-    validateColorReference(background, "custom surface background");
-  } catch (cause: unknown) {
-    if (cause instanceof Error) {
-      invalid("a valid terminal color or semantic color token", `<${cause.name}>`);
-    }
-    throw cause;
-  }
-  const rawAttributes: unknown = style?.attributes ?? [];
-  if (!Array.isArray(rawAttributes)) invalid("a style attribute array", "non-array");
-  const attributes: readonly unknown[] = rawAttributes;
-  if (attributes.length > MAX_STYLE_ATTRIBUTES) limit("style attributes", attributes.length);
-  const normalizedAttributes: StyleAttribute[] = [];
-  for (const attribute of attributes) {
-    if (!isStyleAttribute(attribute)) {
-      invalid(
-        "bold, dim, inverse, italic, or underline style attributes",
-        typeof attribute === "string" ? attribute : `<${typeof attribute}>`,
-      );
-    }
-    if (normalizedAttributes.includes(attribute)) {
-      invalid("unique style attributes", attribute);
-    }
-    normalizedAttributes.push(attribute);
-  }
-  return Object.freeze({
-    attributes: Object.freeze(normalizedAttributes),
-    background,
-    foreground,
-  });
-}
-
-function isStyleAttribute(value: unknown): value is StyleAttribute {
-  return typeof value === "string" && STYLE_ATTRIBUTE_SET.has(value);
-}
-
-function normalizeOwner(value: string | undefined, label: string, fallback: string): string {
-  if (value === undefined) return fallback;
-  if (typeof value !== "string" || value.length < 1 || value.length > MAX_OWNER_LENGTH) {
-    invalid(`a bounded ${label}`, value);
-  }
-  if (!IDENTIFIER_PATTERN.test(value)) invalid(`a safe ${label}`, value);
-  return value;
-}
-
-function normalizeHitOwner(value: string | null | undefined): string | null {
-  if (value === null || value === undefined) return null;
-  return normalizeOwner(value, "hit owner", "custom-surface");
+function normalizeProfile(value: UnicodeProfileId | undefined): UnicodeProfileId {
+  const profile = value ?? DEFAULT_UNICODE_PROFILE;
+  if (!isUnicodeProfileId(profile)) invalid("a supported native Unicode profile", String(profile));
+  return profile;
 }
 
 function validateIdentifier(value: string, label: string): void {
@@ -729,49 +489,6 @@ function intersectRect(left: CustomSurfaceRect, right: CustomSurfaceRect): Custo
   });
 }
 
-function isVisible(rect: CustomSurfaceRect, row: number, column: number, width: number): boolean {
-  return (
-    row >= rect.row &&
-    row < rect.row + rect.height &&
-    column >= rect.column &&
-    column + width <= rect.column + rect.width
-  );
-}
-
-function reserve(
-  state: RenderState,
-  clip: CustomSurfaceRect,
-  row: number,
-  column: number,
-  width: number,
-): void {
-  if (!isVisible(clip, row, column, width)) return;
-  for (let offset = 0; offset < width; offset += 1) {
-    const key = `${row}:${column + offset}`;
-    if (state.occupied.has(key)) invalid("non-overlapping custom surface paints", key);
-  }
-  for (let offset = 0; offset < width; offset += 1) {
-    state.occupied.add(`${row}:${column + offset}`);
-  }
-}
-
-function pushOutput(state: RenderState, limits: Required<CustomSurfaceLimits>, next: number): void {
-  if (next > limits.maxOutputSpans) limit("custom surface output spans", next);
-  state.outputSpans = next;
-}
-
-function accessibleText(
-  cells: readonly CustomSurfaceRenderedCell[],
-  runs: readonly CustomSurfaceRenderedRun[],
-  fallbackText: string,
-): string {
-  const entries = [...cells, ...runs].toSorted(
-    (left, right) => left.row - right.row || left.column - right.column,
-  );
-  const text = entries.map((entry) => entry.text).join("");
-  return text.length > 0 ? text : fallbackText;
-}
-
 function fallbackSnapshot(
   protocol: string,
   alt: string,
@@ -801,7 +518,9 @@ function fallbackSnapshot(
       fallbackReason: reason,
       kind: "custom-surface",
       malformedTextClusters: 0,
+      nativeEvidence: null,
       origin: normalized.origin,
+      profile: normalized.profile,
       protocol,
       rows: normalized.rows,
       runs: Object.freeze([]),

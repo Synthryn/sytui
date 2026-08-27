@@ -9,18 +9,11 @@ import {
 import { resolveThemeGlyphText, type ResolvedStyleEnvironment } from "./style-theme.ts";
 import type { ResolvedTheme } from "./style.ts";
 import { inputLineBreakLength } from "./input-line-break.ts";
+import { customSurfaceFallbackText } from "./custom-surface-fallback.ts";
 
 export const SYNTHETIC_ROOT_ID = "sytui-surface-root";
 
-/**
- * Preserve the semantic text for a custom surface when its visual extension
- * is unavailable.  Scene admission already requires a non-empty `alt`, but
- * keeping the defensive fallback here makes app-local surfaces safe to
- * project before they cross that boundary.
- */
-export function customSurfaceFallbackText(protocol: string, alt: string): string {
-  return alt.length > 0 ? alt : `${protocol} unavailable`;
-}
+export { customSurfaceFallbackText };
 
 export function textForNode(node: SceneNode): string {
   switch (node.props.kind) {
