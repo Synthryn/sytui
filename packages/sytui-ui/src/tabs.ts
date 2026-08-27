@@ -23,6 +23,9 @@ import { selectionMarker } from "./selection.ts";
 import type { CatalogueComponent, TabItem, TabsProps } from "./component-types.ts";
 import { suffixedId } from "./catalogue/shell-policy.ts";
 
+const generatedTabsOwnerIds = new WeakMap<object, string>();
+let nextGeneratedTabsOwnerId = 0n;
+
 /** A browser-style tab strip with an active, focusable panel. */
 export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement => {
   const {
@@ -48,18 +51,19 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
   const surfaceDisabled = enabledCount === 0 || rest.style?.interaction?.disabled === true;
   const routedBindings = surfaceDisabled ? disableBindings(bindings) : bindings;
   const itemKeys = collectionItemKeys(items.map((item) => item.id));
-  const tabListId = suffixedId(rest.id, "tablist");
-  const panelId = suffixedId(rest.id, "panel");
+  const ownerId = tabsOwnerId(props);
+  const tabListId = suffixedId(ownerId, "tablist");
+  const panelId = suffixedId(ownerId, "panel");
   const tabIds = items
-    .map((item, index) => scopedNodeId(rest.id, "tab", itemKeys[index], index))
+    .map((item, index) => scopedNodeId(ownerId, "tab", itemKeys[index], index))
     .filter((id): id is NonNullable<typeof id> => id !== undefined);
   const activeTabId =
-    activeIndex < 0 ? undefined : scopedNodeId(rest.id, "tab", itemKeys[activeIndex], activeIndex);
+    activeIndex < 0 ? undefined : scopedNodeId(ownerId, "tab", itemKeys[activeIndex], activeIndex);
   const tabChildren = renderTabChildren({
     activeIndex,
     itemKeys,
     items,
-    ownerId: rest.id,
+    ownerId,
     panelId,
     routedBindings,
     surfaceDisabled,
@@ -91,10 +95,16 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
       id: panelId,
       label: active?.label ?? `${label} panel`,
       children: active?.panel ?? children ?? Text({ text: emptyLabel, tone: "muted" }),
-      style: mergeLayout(undefined, { overflow: "clip" }),
+      style: mergeInteraction(mergeLayout(undefined, { overflow: "clip" }), {
+        disabled: surfaceDisabled,
+        focusable: active !== undefined && !surfaceDisabled,
+      }),
       semantics: withRole(
         withRelationships(
-          { value: active?.label ?? emptyLabel },
+          {
+            value: active?.label ?? emptyLabel,
+            state: { disabled: surfaceDisabled },
+          },
           activeTabId === undefined ? [] : [activeTabId],
         ),
         "tabpanel",
@@ -127,6 +137,16 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
 };
 
 export type { TabItem, TabsProps };
+
+function tabsOwnerId(props: TabsProps): UIKey {
+  if (props.id !== undefined) return props.id;
+  const cached = generatedTabsOwnerIds.get(props);
+  if (cached !== undefined) return cached;
+  nextGeneratedTabsOwnerId += 1n;
+  const generated = `sytui-tabs-instance-${nextGeneratedTabsOwnerId.toString(10)}`;
+  generatedTabsOwnerIds.set(props, generated);
+  return generated;
+}
 
 interface TabRenderOptions {
   readonly activeIndex: number;

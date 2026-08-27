@@ -14,8 +14,9 @@ import {
   Text,
   UI_THEME_GLYPHS,
 } from "../src/index.ts";
-import { DEFAULT_THEME, renderScene, type StyleTheme } from "@sytui/core";
+import { DEFAULT_THEME, FocusManager, renderScene, type StyleTheme } from "@sytui/core";
 import { renderElement, type UIElement } from "@sytui/jsx";
+import type { SceneSnapshot } from "@sytui/spec";
 import { childAt, projectUi, requireRender } from "./helpers.ts";
 
 describe("@sytui/ui data widgets", () => {
@@ -62,6 +63,100 @@ describe("@sytui/ui data widgets", () => {
       ],
     });
     expect(panel.props).toMatchObject({ semantics: { role: "tabpanel", name: "Logs" } });
+  });
+
+  it("keeps unlabelled tab relationships scoped and collision-free", () => {
+    const firstProps = {
+      activeId: "logs",
+      items: [
+        { id: "overview", label: "Overview" },
+        { id: "logs", label: "Logs" },
+      ],
+    };
+    const first = Tabs(firstProps);
+    const stable = Tabs(firstProps);
+    const second = Tabs({ ...firstProps, items: [...firstProps.items] });
+
+    const firstTabList = childAt(first, 0);
+    const secondTabList = childAt(second, 0);
+    const firstRelationships = semanticRelationships(first);
+    const stableRelationships = semanticRelationships(stable);
+    const secondRelationships = semanticRelationships(second);
+
+    expect(firstRelationships.every((relationship) => relationship.length > 0)).toBe(true);
+    expect(firstRelationships).toEqual(stableRelationships);
+    expect(firstRelationships).not.toEqual(secondRelationships);
+    expect(
+      semanticRelationships(firstTabList).every((relationship) => relationship.length > 0),
+    ).toBe(true);
+    expect(semanticRelationships(firstTabList)).not.toEqual(semanticRelationships(secondTabList));
+    expect(requireString(firstTabList.props.id)).not.toBe(requireString(secondTabList.props.id));
+
+    const rendered = requireRender(
+      renderElement(Stack({ children: [first, second] }), {
+        sessionGeneration: 1n,
+        revision: 1n,
+        baseRevision: null,
+        viewport: { columns: 20, rows: 12 },
+      }),
+    );
+    const nodeIds = rendered.scene.nodes.map((node) => node.id);
+    expect(new Set(nodeIds).size).toBe(nodeIds.length);
+    expect(rendered.cellFrame.columns).toBe(20);
+    expect(relationshipsResolve(rendered.scene)).toBe(true);
+  });
+
+  it("makes the active panel keyboard reachable while preserving disabled focus behavior", () => {
+    const rendered = requireRender(
+      renderElement(
+        Tabs({
+          activeId: "logs",
+          items: [
+            { id: "overview", label: "Overview" },
+            { id: "logs", label: "Logs" },
+          ],
+        }),
+        {
+          sessionGeneration: 1n,
+          revision: 1n,
+          baseRevision: null,
+          viewport: { columns: 20, rows: 8 },
+        },
+      ),
+    );
+    const panel = requireRoleNode(rendered.scene, "tabpanel");
+    expect(panel.style.interaction).toMatchObject({ disabled: false, focusable: true });
+    expect(panel.semantics?.state.disabled).toBe(false);
+    expect(rendered.interaction.focusOrder).toContain(BigInt(panel.id));
+
+    const focus = new FocusManager();
+    expect(focus.replaceScopes(rendered.interaction.focusScopes)).toMatchObject({ ok: true });
+    const activeTab = requireFocusableRoleNode(rendered.scene, "tab");
+    expect(focus.focus(BigInt(activeTab.id))).toMatchObject({ ok: true });
+    expect(focus.move("next")).toMatchObject({ ok: true, value: BigInt(panel.id) });
+
+    const disabled = requireRender(
+      renderElement(
+        Tabs({
+          style: { interaction: { disabled: true } },
+          activeId: "logs",
+          items: [
+            { id: "overview", label: "Overview" },
+            { id: "logs", label: "Logs" },
+          ],
+        }),
+        {
+          sessionGeneration: 1n,
+          revision: 1n,
+          baseRevision: null,
+          viewport: { columns: 20, rows: 8 },
+        },
+      ),
+    );
+    const disabledPanel = requireRoleNode(disabled.scene, "tabpanel");
+    expect(disabledPanel.style.interaction).toMatchObject({ disabled: true, focusable: false });
+    expect(disabledPanel.semantics?.state.disabled).toBe(true);
+    expect(disabled.interaction.focusOrder).toEqual([]);
   });
 
   it("uses compact tab text without changing semantic labels", () => {
@@ -400,6 +495,30 @@ function semanticRelationships(element: UIElement): readonly string[] {
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function requireRoleNode(scene: SceneSnapshot, role: string): SceneSnapshot["nodes"][number] {
+  const node = scene.nodes.find((candidate) => candidate.semantics?.role === role);
+  if (node === undefined) throw new Error(`missing semantic ${role}`);
+  return node;
+}
+
+function requireFocusableRoleNode(
+  scene: SceneSnapshot,
+  role: string,
+): SceneSnapshot["nodes"][number] {
+  const node = scene.nodes.find(
+    (candidate) => candidate.semantics?.role === role && candidate.style.interaction.focusable,
+  );
+  if (node === undefined) throw new Error(`missing focusable semantic ${role}`);
+  return node;
+}
+
+function relationshipsResolve(scene: SceneSnapshot): boolean {
+  const nodeIds = new Set(scene.nodes.map((node) => node.id));
+  return scene.nodes.every((node) =>
+    (node.semantics?.relationships ?? []).every((relationship) => nodeIds.has(relationship)),
+  );
 }
 
 function renderWidgets(
