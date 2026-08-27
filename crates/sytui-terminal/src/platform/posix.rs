@@ -7,13 +7,15 @@
 
 use std::collections::VecDeque;
 use std::io::{self, Read, Stdin, Stdout, Write};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::Mutex;
 
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use rustix::termios::{OptionalActions, Termios, isatty, tcgetattr, tcgetwinsize, tcsetattr};
 
 use super::{
-    TerminalAdapterError, TerminalObservation, TerminalRoute, capabilities_from_environment,
+    TerminalAdapterError, TerminalObservation, TerminalOwnershipLease, TerminalRoute,
+    capabilities_from_environment,
 };
 use crate::{
     CapabilityEvidence, PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError,
@@ -37,12 +39,14 @@ struct PosixState {
 #[derive(Clone, Debug)]
 pub struct PhysicalTerminalIo {
     state: Arc<Mutex<PosixState>>,
+    lease: Arc<TerminalOwnershipLease>,
 }
 
 /// Raw-mode, alternate-screen and size operations for a POSIX terminal.
 #[derive(Clone, Debug)]
 pub struct PhysicalTerminalPlatform {
     state: Arc<Mutex<PosixState>>,
+    lease: Arc<TerminalOwnershipLease>,
 }
 
 /// An observed POSIX process terminal and its split IO/platform handles.
@@ -62,8 +66,9 @@ impl PhysicalTerminal {
     /// # Errors
     ///
     /// Returns [`TerminalAdapterError::NotTerminal`] when either standard
-    /// stream is not a terminal, or a probe error when mode or size evidence
-    /// cannot be read.
+    /// stream is not a terminal, [`TerminalAdapterError::AlreadyOwned`] when
+    /// another physical session is active, or a probe error when mode or size
+    /// evidence cannot be read.
     pub fn open() -> Result<Self, TerminalAdapterError> {
         let input = io::stdin();
         let output = io::stdout();
@@ -72,6 +77,7 @@ impl PhysicalTerminal {
         if !input_is_terminal || !output_is_terminal {
             return Err(TerminalAdapterError::NotTerminal);
         }
+        let lease = TerminalOwnershipLease::acquire()?;
         let original_termios = tcgetattr(&input).map_err(|error| TerminalAdapterError::Io {
             operation: "read POSIX terminal mode",
             kind: error.kind(),
@@ -97,8 +103,8 @@ impl PhysicalTerminal {
             alternate_screen: false,
             closed: false,
         }));
-        let io = PhysicalTerminalIo { state: Arc::clone(&state) };
-        let platform = PhysicalTerminalPlatform { state };
+        let io = PhysicalTerminalIo { state: Arc::clone(&state), lease: Arc::clone(&lease) };
+        let platform = PhysicalTerminalPlatform { state, lease };
         Ok(Self {
             io,
             platform,
@@ -275,13 +281,13 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
 
 impl Drop for PhysicalTerminalIo {
     fn drop(&mut self) {
-        restore_when_last_handle(&self.state);
+        restore_when_last_handle(&self.state, &self.lease);
     }
 }
 
 impl Drop for PhysicalTerminalPlatform {
     fn drop(&mut self) {
-        restore_when_last_handle(&self.state);
+        restore_when_last_handle(&self.state, &self.lease);
     }
 }
 
@@ -298,19 +304,39 @@ fn write_control(output: &mut Stdout, bytes: &[u8]) -> Result<(), PlatformError>
     output.flush().map_err(|_| PlatformError::Failed)
 }
 
-fn restore_when_last_handle(state: &Arc<Mutex<PosixState>>) {
+fn restore_when_last_handle(state: &Arc<Mutex<PosixState>>, lease: &Arc<TerminalOwnershipLease>) {
     if Arc::strong_count(state) != 1 {
         return;
     }
-    let Ok(mut state) = state.lock() else { return };
-    if state.alternate_screen && write_control(&mut state.output, b"\x1b[?1049l").is_ok() {
-        state.alternate_screen = false;
-    }
-    if state.raw_mode
-        && tcsetattr(&state.input, OptionalActions::Flush, &state.original_termios).is_ok()
-        && fcntl_setfl(&state.input, state.original_flags).is_ok()
-    {
-        state.raw_mode = false;
+    let Ok(mut state) = state.lock() else {
+        lease.poison();
+        return;
+    };
+    let alternate_screen = if state.alternate_screen {
+        if write_control(&mut state.output, b"\x1b[?1049l").is_ok() {
+            state.alternate_screen = false;
+            true
+        } else {
+            false
+        }
+    } else {
+        true
+    };
+    let raw_mode = if state.raw_mode {
+        let termios =
+            tcsetattr(&state.input, OptionalActions::Flush, &state.original_termios).is_ok();
+        let flags = termios && fcntl_setfl(&state.input, state.original_flags).is_ok();
+        if flags {
+            state.raw_mode = false;
+        }
+        flags
+    } else {
+        true
+    };
+    if alternate_screen && raw_mode {
+        lease.release();
+    } else {
+        lease.poison();
     }
 }
 

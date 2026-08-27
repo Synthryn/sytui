@@ -8,6 +8,8 @@
 
 use core::fmt;
 use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::{CapabilityEvidence, TerminalCapabilities, TerminalColorDepth, TerminalSize};
 
@@ -46,11 +48,56 @@ impl fmt::Display for TerminalRoute {
     }
 }
 
+static PROCESS_TERMINAL_OWNED: AtomicBool = AtomicBool::new(false);
+
+/// Exclusive process-stdio ownership retained by every physical adapter handle.
+///
+/// The lease is released only after the last adapter handle has restored every
+/// mode it acquired. A failed restoration poisons the lease so a later session
+/// cannot snapshot or overwrite an unknown terminal state.
+#[derive(Debug)]
+pub(crate) struct TerminalOwnershipLease {
+    released: AtomicBool,
+    poisoned: AtomicBool,
+}
+
+impl TerminalOwnershipLease {
+    pub(crate) fn acquire() -> Result<Arc<Self>, TerminalAdapterError> {
+        if PROCESS_TERMINAL_OWNED
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+        {
+            return Err(TerminalAdapterError::AlreadyOwned);
+        }
+        Ok(Arc::new(Self { released: AtomicBool::new(false), poisoned: AtomicBool::new(false) }))
+    }
+
+    pub(crate) fn release(&self) {
+        if !self.released.swap(true, Ordering::AcqRel) {
+            PROCESS_TERMINAL_OWNED.store(false, Ordering::Release);
+        }
+    }
+
+    pub(crate) fn poison(&self) {
+        self.poisoned.store(true, Ordering::Release);
+    }
+}
+
+impl Drop for TerminalOwnershipLease {
+    fn drop(&mut self) {
+        if !self.poisoned.load(Ordering::Acquire) {
+            self.release();
+        }
+    }
+}
+
 /// Reason a physical terminal could not be opened or restored.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TerminalAdapterError {
     /// Standard input and output are not attached to an interactive terminal.
     NotTerminal,
+    /// Another physical session currently owns process standard streams.
+    AlreadyOwned,
     /// The target has no native adapter implementation.
     UnsupportedPlatform,
     /// A required platform capability query failed.
@@ -73,6 +120,9 @@ impl fmt::Display for TerminalAdapterError {
         match self {
             Self::NotTerminal => formatter.write_str(
                 "native terminal requires interactive standard input and output; provide an explicit injected terminal for headless use",
+            ),
+            Self::AlreadyOwned => formatter.write_str(
+                "native terminal is already owned by another session; close it before opening another",
             ),
             Self::UnsupportedPlatform => formatter.write_str("native terminal is unsupported on this platform"),
             Self::CapabilityProbe => formatter.write_str("native terminal capability probe failed"),
@@ -170,8 +220,74 @@ pub(crate) fn adapter_io_error(operation: &'static str, error: &io::Error) -> Te
 
 #[cfg(test)]
 mod tests {
-    use super::{TerminalObservation, TerminalRoute, capabilities_from_environment};
+    use std::sync::Arc;
+
+    use super::{
+        TerminalAdapterError, TerminalObservation, TerminalOwnershipLease, TerminalRoute,
+        capabilities_from_environment,
+    };
     use crate::{CapabilityEvidence, TerminalCapabilities, TerminalSize};
+
+    #[test]
+    fn physical_terminal_ownership_admits_only_one_concurrent_session() {
+        use std::sync::Barrier;
+        use std::thread;
+
+        let barrier = Arc::new(Barrier::new(2));
+        let outcomes = thread::scope(|scope| {
+            let first = Arc::clone(&barrier);
+            let second = Arc::clone(&barrier);
+            let handles = [
+                scope.spawn(move || {
+                    first.wait();
+                    let lease = TerminalOwnershipLease::acquire();
+                    second.wait();
+                    lease.is_ok()
+                }),
+                scope.spawn(move || {
+                    barrier.wait();
+                    let lease = TerminalOwnershipLease::acquire();
+                    barrier.wait();
+                    lease.is_ok()
+                }),
+            ];
+            handles
+                .into_iter()
+                .map(|handle| handle.join().expect("admission worker"))
+                .collect::<Vec<_>>()
+        });
+
+        assert_eq!(outcomes.iter().filter(|admitted| **admitted).count(), 1);
+        assert!(TerminalOwnershipLease::acquire().is_ok());
+    }
+
+    #[test]
+    fn physical_terminal_ownership_releases_after_each_handle_close_order() {
+        for io_first in [true, false] {
+            let owner = TerminalOwnershipLease::acquire().expect("initial owner");
+            let io_handle = Arc::clone(&owner);
+            let platform_handle = Arc::clone(&owner);
+            drop(owner);
+
+            if io_first {
+                drop(io_handle);
+                assert!(matches!(
+                    TerminalOwnershipLease::acquire(),
+                    Err(TerminalAdapterError::AlreadyOwned)
+                ));
+                drop(platform_handle);
+            } else {
+                drop(platform_handle);
+                assert!(matches!(
+                    TerminalOwnershipLease::acquire(),
+                    Err(TerminalAdapterError::AlreadyOwned)
+                ));
+                drop(io_handle);
+            }
+
+            assert!(TerminalOwnershipLease::acquire().is_ok());
+        }
+    }
 
     #[test]
     fn non_terminal_observations_fail_closed_even_with_raw_evidence() {

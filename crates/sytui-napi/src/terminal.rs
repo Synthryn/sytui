@@ -188,6 +188,7 @@ impl TerminalPlatform for InjectedTerminalPlatform {
 
 enum NativeTerminalBackend {
     Physical {
+        _owner: PhysicalTerminal,
         session: TerminalSession<PhysicalTerminalIo, PhysicalTerminalPlatform>,
         io: PhysicalTerminalIo,
         maximum_output: usize,
@@ -215,8 +216,8 @@ pub(super) struct NativeTerminal {
 
 impl NativeTerminal {
     /// Construct the native terminal route. Process stdio is preferred when it
-    /// is a proven interactive terminal; pipes and test consumers use the
-    /// explicitly mode-free injected route.
+    /// is a proven interactive terminal and is held by one exclusive owner;
+    /// pipes and test consumers use the explicitly mode-free injected route.
     pub(super) fn new(columns: u16, rows: u16, maximum_output: usize) -> BindingResult<Self> {
         if columns == 0 || rows == 0 {
             return Err(BindingError::invalid_input("native terminal dimensions must be non-zero"));
@@ -227,7 +228,7 @@ impl NativeTerminal {
             ));
         }
         match PhysicalTerminal::open() {
-            Ok(physical) => Self::from_physical(&physical, maximum_output),
+            Ok(physical) => Self::from_physical(physical, maximum_output),
             Err(sytui_terminal::TerminalAdapterError::NotTerminal) => {
                 Self::new_injected(columns, rows, maximum_output)
             }
@@ -237,12 +238,19 @@ impl NativeTerminal {
         }
     }
 
-    fn from_physical(physical: &PhysicalTerminal, maximum_output: usize) -> BindingResult<Self> {
+    fn from_physical(physical: PhysicalTerminal, maximum_output: usize) -> BindingResult<Self> {
         let (io, platform) = physical.split();
         let session = TerminalSession::open(io.clone(), platform).map_err(|error| {
             BindingError::internal(format!("native physical terminal failed to open: {error}"))
         })?;
-        Ok(Self { backend: NativeTerminalBackend::Physical { session, io, maximum_output } })
+        Ok(Self {
+            backend: NativeTerminalBackend::Physical {
+                _owner: physical,
+                session,
+                io,
+                maximum_output,
+            },
+        })
     }
 
     fn new_injected(columns: u16, rows: u16, maximum_output: usize) -> BindingResult<Self> {

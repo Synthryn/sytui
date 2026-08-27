@@ -22,8 +22,8 @@ use windows_sys::Win32::System::Console::{
 };
 
 use super::{
-    TerminalAdapterError, TerminalObservation, TerminalRoute, adapter_io_error,
-    capabilities_from_environment,
+    TerminalAdapterError, TerminalObservation, TerminalOwnershipLease, TerminalRoute,
+    adapter_io_error, capabilities_from_environment,
 };
 use crate::{
     CapabilityEvidence, PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError,
@@ -52,12 +52,14 @@ struct WindowsState {
 #[derive(Clone, Debug)]
 pub struct PhysicalTerminalIo {
     state: Arc<Mutex<WindowsState>>,
+    lease: Arc<TerminalOwnershipLease>,
 }
 
 /// Console-mode, alternate-screen and size operations for Windows.
 #[derive(Clone, Debug)]
 pub struct PhysicalTerminalPlatform {
     state: Arc<Mutex<WindowsState>>,
+    lease: Arc<TerminalOwnershipLease>,
 }
 
 /// An observed Windows process console and its split IO/platform handles.
@@ -77,11 +79,13 @@ impl PhysicalTerminal {
     /// # Errors
     ///
     /// Returns [`TerminalAdapterError::NotTerminal`] when standard handles are
-    /// unavailable, or a probe error when console mode or size evidence cannot
-    /// be read.
+    /// unavailable, [`TerminalAdapterError::AlreadyOwned`] when another
+    /// physical session is active, or a probe error when console mode or size
+    /// evidence cannot be read.
     pub fn open() -> Result<Self, TerminalAdapterError> {
         let input_handle = standard_handle(STD_INPUT_HANDLE)?;
         let output_handle = standard_handle(STD_OUTPUT_HANDLE)?;
+        let lease = TerminalOwnershipLease::acquire()?;
         let original_input_mode = console_mode(input_handle)
             .map_err(|error| adapter_io_error("read Windows input mode", &error))?;
         let original_output_mode = console_mode(output_handle)
@@ -101,8 +105,8 @@ impl PhysicalTerminal {
             alternate_screen: false,
             closed: false,
         }));
-        let io = PhysicalTerminalIo { state: Arc::clone(&state) };
-        let platform = PhysicalTerminalPlatform { state };
+        let io = PhysicalTerminalIo { state: Arc::clone(&state), lease: Arc::clone(&lease) };
+        let platform = PhysicalTerminalPlatform { state, lease };
         Ok(Self {
             io,
             platform,
@@ -282,13 +286,13 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
 
 impl Drop for PhysicalTerminalIo {
     fn drop(&mut self) {
-        restore_when_last_handle(&self.state);
+        restore_when_last_handle(&self.state, &self.lease);
     }
 }
 
 impl Drop for PhysicalTerminalPlatform {
     fn drop(&mut self) {
-        restore_when_last_handle(&self.state);
+        restore_when_last_handle(&self.state, &self.lease);
     }
 }
 
@@ -343,19 +347,39 @@ fn write_control(output: &mut Stdout, bytes: &[u8]) -> Result<(), PlatformError>
     output.flush().map_err(|_| PlatformError::Failed)
 }
 
-fn restore_when_last_handle(state: &Arc<Mutex<WindowsState>>) {
+fn restore_when_last_handle(state: &Arc<Mutex<WindowsState>>, lease: &Arc<TerminalOwnershipLease>) {
     if Arc::strong_count(state) != 1 {
         return;
     }
-    let Ok(mut state) = state.lock() else { return };
-    if state.alternate_screen && write_control(&mut state.output, b"\x1b[?1049l").is_ok() {
-        state.alternate_screen = false;
-    }
-    if state.raw_mode
-        && set_console_mode(state.output_handle, state.original_output_mode).is_ok()
-        && set_console_mode(state.input_handle, state.original_input_mode).is_ok()
-    {
-        state.raw_mode = false;
+    let Ok(mut state) = state.lock() else {
+        lease.poison();
+        return;
+    };
+    let alternate_screen = if state.alternate_screen {
+        if write_control(&mut state.output, b"\x1b[?1049l").is_ok() {
+            state.alternate_screen = false;
+            true
+        } else {
+            false
+        }
+    } else {
+        true
+    };
+    let raw_mode = if state.raw_mode {
+        let output = set_console_mode(state.output_handle, state.original_output_mode).is_ok();
+        let input =
+            output && set_console_mode(state.input_handle, state.original_input_mode).is_ok();
+        if input {
+            state.raw_mode = false;
+        }
+        input
+    } else {
+        true
+    };
+    if alternate_screen && raw_mode {
+        lease.release();
+    } else {
+        lease.poison();
     }
 }
 
