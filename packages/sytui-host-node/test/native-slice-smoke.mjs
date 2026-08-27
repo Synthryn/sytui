@@ -51,7 +51,6 @@ function secondBatch() {
   return Buffer.from([83, 89, 84, 77, ...u16(0), ...u16(1), ...u16(1), 7, ...u64(2)]);
 }
 
-assert.equal(host.selectHostEngine(), "native");
 const session = host.createNativeSession();
 const events = [];
 let resolveEvents;

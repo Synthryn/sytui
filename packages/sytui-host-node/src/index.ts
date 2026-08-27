@@ -267,12 +267,9 @@ export {
   NativeLoaderError,
   NATIVE_BUILD_CONFIGURATION,
   resolveNativeArtifactPath,
-  selectHostEngine,
 } from "./native.ts";
 export { isOwnedNativeLoaderError } from "./native-loader-error.ts";
 export type {
-  HostEngineKind,
-  HostEngineSelectionOptions,
   NativeBinding,
   NativeBuildConfiguration,
   NativeCommitAcknowledgement,

@@ -1,5 +1,5 @@
 import { SelectionController, VirtualizationController } from "@sytui/controllers";
-import { createNativeSession, selectHostEngine } from "@sytui/host-node";
+import { createNativeSession } from "@sytui/host-node";
 import { jsx, mount, Text } from "@sytui/jsx";
 import {
   BenchmarkFailure,
@@ -66,9 +66,6 @@ function waitForNativeReady(ready: () => number, label: string): void {
 }
 
 function exerciseNativeAdapter(nodeCount: number): void {
-  if (selectHostEngine() !== "native") {
-    throw new Error("native benchmark selected a non-native host engine");
-  }
   const session = createNativeSession();
   try {
     const commitWithContext = session.commitWithContext;

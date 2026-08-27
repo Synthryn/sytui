@@ -1,7 +1,6 @@
 import {
   accessibility,
   createAccessibilitySnapshot,
-  createMemoryHost,
   DEFAULT_THEME,
   createThemeProvider,
   defineTheme,
@@ -478,7 +477,6 @@ const hostPolicy: ComponentHostPolicy = {
 };
 const hostAdmission = admitComponentHost(componentManifest, hostPolicy);
 const budget = runnerBudget(resourceProfile);
-const headlessHost = createMemoryHost(1n, { viewport: { columns: 20, rows: 4 } });
 
 mediaLease?.release();
 mediaHandoff.dispose();
@@ -500,7 +498,6 @@ void [
   slotScope,
   hostAdmission,
   budget,
-  headlessHost,
   authReceipt,
   settingsField,
   settingsSubmit,

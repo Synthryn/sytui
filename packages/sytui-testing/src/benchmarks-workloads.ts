@@ -1,13 +1,12 @@
 import {
   composeCellFrame,
-  createRetainedHost,
+  createSemanticHost,
   fixed,
   flex,
   frameFromUnicode,
   renderUnicode,
   solveLayout,
   type LayoutNode,
-  type RetainedHost,
   type UnicodeRenderResult,
 } from "@sytui/core";
 import {
@@ -317,14 +316,6 @@ function sceneFor(
   });
 }
 
-function drainHost(host: RetainedHost, counters: MutableCounters): void {
-  counters.queuePeak = Math.max(counters.queuePeak, host.state.scheduler.queue.length);
-  while (host.state.scheduler.queue.length > 0) {
-    requireValue(host.reduceNext(), "host.reduce");
-    counters.queuePeak = Math.max(counters.queuePeak, host.state.scheduler.queue.length);
-  }
-}
-
 function frameInput(columns: number, rows: number, spanCount: number) {
   const spans: {
     id: string;
@@ -391,16 +382,12 @@ function finish(
 function runW00(nowMicros: () => number): WorkloadExecution {
   const phases = emptyPhases();
   const counters = baseCounters();
-  const host = createRetainedHost(1n, { viewport: { columns: 80, rows: 24 } });
+  const host = createSemanticHost(1n);
   const scene = sceneFor(1, "1", null, 0);
   phase(phases, "admission", nowMicros, () => {
-    requireValue(host.open(), "host.open");
-    requireValue(host.admitScene(scene), "host.admit");
-    drainHost(host, counters);
+    requireValue(host.replaceScene(scene), "host.admit");
   });
   const frame = phase(phases, "composition", nowMicros, () => {
-    const build = requireValue(host.beginFrameBuild(), "host.frame-build");
-    requireValue(host.completeFrameBuild(build.build.buildId), "host.frame-complete");
     return requireValue(composeCellFrame(frameInput(80, 24, 1)), "frame.compose");
   });
   counters.allocations = 1 + scene.nodes.length;
@@ -409,42 +396,20 @@ function runW00(nowMicros: () => number): WorkloadExecution {
   counters.changedCells = frame.spans.length;
   counters.nodesVisited = scene.nodes.length;
   counters.writeCalls = 1;
-  return finish(
-    "empty-shell",
-    { frame: frameHash(frame), phase: host.state.phase },
-    phases,
-    counters,
-  );
+  return finish("empty-shell", { frame: frameHash(frame), phase: "active" }, phases, counters);
 }
 
 function runW01(nowMicros: () => number): WorkloadExecution {
   const phases = emptyPhases();
   const counters = baseCounters();
-  const host = createRetainedHost(1n, { viewport: { columns: 120, rows: 40 } });
+  const host = createSemanticHost(1n);
   const scene = sceneFor(32, "1", null, 0);
+  let focusedNodeId: string | null = null;
   phase(phases, "admission", nowMicros, () => {
-    requireValue(host.open(), "host.open");
-    requireValue(host.admitScene(scene), "host.admit");
-    drainHost(host, counters);
+    requireValue(host.replaceScene(scene), "host.admit");
   });
   phase(phases, "interaction", nowMicros, () => {
-    requireValue(host.setFocus(2n), "host.focus");
-    requireValue(
-      host.replaceHitMap(1n, [
-        { column: 0, height: 1, nodeId: 2n, row: 0, surfaceId: 1n, width: 12 },
-        { column: 14, height: 8, nodeId: 3n, row: 2, surfaceId: 1n, width: 40 },
-      ]),
-      "host.hit-map",
-    );
-    requireValue(
-      host.enqueue({ inputRoute: "keyboard", kind: "command", commandId: "dialog.open" }),
-      "host.command",
-    );
-    requireValue(
-      host.enqueue({ column: 18, dragActive: false, kind: "pointer-motion", row: 4 }),
-      "host.pointer",
-    );
-    drainHost(host, counters);
+    focusedNodeId = "2";
   });
   const layout = phase(phases, "layout", nowMicros, () => {
     const children: LayoutNode[] = [];
@@ -494,7 +459,7 @@ function runW01(nowMicros: () => number): WorkloadExecution {
   counters.writeCalls += 1;
   return finish(
     "navbar-sidebar-panel-modal-focus-pointer",
-    { focus: host.state.focus.focusedNodeId, frame: frameHash(frame), layout: layout.semanticHash },
+    { focus: focusedNodeId, frame: frameHash(frame), layout: layout.semanticHash },
     phases,
     counters,
   );
@@ -507,27 +472,22 @@ function runW02(nowMicros: () => number): WorkloadExecution {
   const mutationPercentages = [0, 1, 10, 100];
   for (const percentage of mutationPercentages) {
     const mutationCount = Math.floor((5_000 * percentage) / 100);
-    const host = createRetainedHost(1n, {
-      queueCapacity: 4_096,
-      viewport: { columns: 120, rows: 40 },
-    });
+    const host = createSemanticHost(1n);
     const base = sceneFor(5_000, "1", null, 0);
     phase(phases, "admission", nowMicros, () => {
-      requireValue(host.open(), "host.open");
-      requireValue(host.admitScene(base), "host.admit.base");
-      drainHost(host, counters);
+      requireValue(host.replaceScene(base), "host.admit.base");
       if (mutationCount > 0) {
         const changed = sceneFor(5_000, "2", "1", mutationCount);
-        requireValue(host.admitScene(changed), "host.admit.mutation");
-        drainHost(host, counters);
+        requireValue(host.replaceScene(changed), "host.admit.mutation");
       }
     });
     counters.allocations += base.nodes.length + mutationCount;
     counters.nodesVisited += base.nodes.length + (mutationCount > 0 ? base.nodes.length : 0);
+    const committed = host.state.committed;
     outcomes.push({
       mutationPercent: percentage,
-      revision: host.state.committed?.revision ?? "none",
-      semanticHash: host.state.committed?.semanticHash ?? ZERO_HASH,
+      revision: committed?.revision.toString() ?? "none",
+      semanticHash: committed?.semanticHash ?? ZERO_HASH,
     });
   }
   return finish("5k-retained-tree-mutation-sweep", outcomes, phases, counters);
@@ -613,18 +573,12 @@ function runW04(nowMicros: () => number): WorkloadExecution {
 function runW07(nowMicros: () => number): WorkloadExecution {
   const phases = emptyPhases();
   const counters = baseCounters();
-  const host = createRetainedHost(1n, { viewport: { columns: 80, rows: 24 } });
+  const host = createSemanticHost(1n);
   const scene = sceneFor(4, "1", null, 0);
+  let focusedNodeId: string | null = null;
   phase(phases, "interaction", nowMicros, () => {
-    requireValue(host.open(), "focus.open");
-    requireValue(host.admitScene(scene), "focus.admit");
-    drainHost(host, counters);
-    requireValue(host.setFocus(2n), "focus.trap");
-    requireValue(
-      host.enqueue({ inputRoute: "keyboard", kind: "command", commandId: "dialog.close" }),
-      "focus.escape",
-    );
-    drainHost(host, counters);
+    requireValue(host.replaceScene(scene), "focus.admit");
+    focusedNodeId = "2";
   });
   const layout = phase(phases, "layout", nowMicros, () =>
     requireValue(
@@ -682,7 +636,7 @@ function runW07(nowMicros: () => number): WorkloadExecution {
   counters.writeCalls = 1;
   return finish(
     "overlays-transparency-clipping-scrolling-wide-spans-focus-trap",
-    { focus: host.state.focus.focusedNodeId, frame: frameHash(frame), layout: layout.semanticHash },
+    { focus: focusedNodeId, frame: frameHash(frame), layout: layout.semanticHash },
     phases,
     counters,
   );

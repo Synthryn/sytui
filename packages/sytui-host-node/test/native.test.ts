@@ -8,9 +8,7 @@ import {
   createNativeSession,
   loadNativeBinding,
   NATIVE_BUILD_CONFIGURATION,
-  NativeLoaderError,
   resolveNativeArtifactPath,
-  selectHostEngine,
 } from "../src/index.ts";
 import {
   readNativeArtifactManifest,
@@ -288,17 +286,6 @@ describe("host native loader", () => {
     expect(session.isDisposed()).toBe(true);
     expect(constructed.isDisposed()).toBe(true);
     expect(() => session.dispose()).toThrowError(/SYTUI_NAPI_INVALID_STATE/u);
-  });
-
-  it("does not silently fall back to the TypeScript engine", () => {
-    expect(selectHostEngine()).toBe("native");
-    expect(selectHostEngine({ engine: "typescript", allowTypeScriptEngine: true })).toBe(
-      "typescript",
-    );
-    expect(() => selectHostEngine({ engine: "typescript" })).toThrowError(NativeLoaderError);
-    expect(() => selectHostEngine({ engine: "typescript" })).toThrowError(
-      /SYTUI_NATIVE_ENGINE_MIGRATION_ONLY/u,
-    );
   });
 
   it("rejects an undeclared artifact path before loading", () => {

@@ -1,5 +1,5 @@
 import canonicalValues from "../../../spec/sytui/canonical-values.json" with { type: "json" };
-import { createMemoryHost, createRetainedHost } from "@sytui/core";
+import { createSemanticHost } from "@sytui/core";
 import type { JsonObject, JsonValue } from "@sytui/spec";
 import { describe, expect, it } from "vitest";
 
@@ -650,7 +650,7 @@ describe("hostile diagnostic boundaries", () => {
     inspector.disconnect();
     expect(fingerprintHost(host)).toBe(before);
 
-    requireCoreSuccess(host.session.reduceNext());
+    mutateHostFromHostileViewer(host);
     expect(fingerprintHost(host)).not.toBe(before);
   });
 });
@@ -865,54 +865,41 @@ function changeFirstReplayEvent(
   return index === 0 ? Object.freeze({ ...event, randomSample: "999" }) : event;
 }
 
-function createHostFixture(): {
-  readonly memory: ReturnType<typeof createMemoryHost>;
-  readonly session: ReturnType<typeof createRetainedHost>;
-} {
-  const memory = createMemoryHost(1n);
-  const session = createRetainedHost(1n, { viewport: { columns: 80, rows: 24 } });
-  requireCoreSuccess(memory.open());
-  requireCoreSuccess(session.open());
-  requireCoreSuccess(
-    session.enqueue({ inputRoute: "keyboard", kind: "command", commandId: "dialog.open" }),
-  );
-  return { memory, session };
+interface HostFixture {
+  readonly mutate: () => void;
+  readonly snapshot: () => string;
 }
 
-function fingerprintHost(host: {
-  readonly memory: ReturnType<typeof createMemoryHost>;
-  readonly session: ReturnType<typeof createRetainedHost>;
-}): string {
-  return JSON.stringify({
-    input: {
-      lastCommand: host.session.state.lastCommand,
-      lastPointer: host.session.state.lastPointer,
+function createHostFixture(): HostFixture {
+  const sceneCase = canonicalValues.cases.find((entry) => entry.id === "scene");
+  if (sceneCase === undefined) throw new Error("canonical scene fixture is missing");
+  const host = createSemanticHost(1n);
+  const admitted = host.replaceScene(sceneCase.value);
+  if (!admitted.ok) throw new Error(`semantic host fixture failed: ${admitted.error.code}`);
+  return {
+    mutate: () => {
+      const next = Object.freeze({
+        ...sceneCase.value,
+        baseRevision: "1",
+        revision: "2",
+      });
+      const replaced = host.replaceScene(next);
+      if (!replaced.ok) throw new Error(`semantic host fixture failed: ${replaced.error.code}`);
     },
-    render: host.memory.state.terminal,
-    restore: {
-      memory: host.memory.state.recoveryState,
-      session: host.session.state.recoveryState,
-    },
-    scheduler: host.session.state.scheduler,
-    writer: host.memory.state.writer,
-  });
+    snapshot: () =>
+      JSON.stringify({
+        committedRevision: host.state.committedRevision?.toString() ?? null,
+        invalidationEpoch: host.state.invalidationEpoch.toString(),
+      }),
+  };
 }
 
-function mutateHostFromHostileViewer(host: {
-  readonly memory: ReturnType<typeof createMemoryHost>;
-  readonly session: ReturnType<typeof createRetainedHost>;
-}): void {
-  requireCoreSuccess(host.memory.writer.write(Uint8Array.of(120), 0));
-  requireCoreSuccess(host.session.reduceNext());
-  requireCoreSuccess(host.session.desynchronize("hostile"));
-  requireCoreSuccess(host.session.beginRecovery());
+function fingerprintHost(host: HostFixture): string {
+  return host.snapshot();
 }
 
-function requireCoreSuccess<Value>(
-  result: Readonly<{ readonly ok: true; readonly value: Value }> | Readonly<{ readonly ok: false }>,
-): Value {
-  if (!result.ok) throw new Error("public memory host fixture failed");
-  return result.value;
+function mutateHostFromHostileViewer(host: HostFixture): void {
+  host.mutate();
 }
 
 function requireError<Value>(result: ScenarioRunnerResult<Value>): ScenarioRunnerError {

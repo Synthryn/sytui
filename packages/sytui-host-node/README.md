@@ -105,5 +105,4 @@ loader, polling loop, download, or renderer fallback.
 Other runtime or platform cells are unsupported until they have an artifact
 and smoke result. A missing or unloadable artifact fails closed with
 `SYTUI_NATIVE_ARTIFACT_MISSING` or `SYTUI_NATIVE_LOAD_FAILED`; use Node
-`22.x` or Bun `1.3.x`, rebuild the package, and rerun the smoke command rather
-than selecting the migration-only TypeScript engine.
+`22.x` or Bun `1.3.x`, rebuild the package, and rerun the smoke command.

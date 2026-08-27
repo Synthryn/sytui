@@ -5,11 +5,8 @@ const core = await import("@sytui/core");
 
 const PUBLIC_FACTORIES = Object.freeze([
   "createAccessibilityBridge",
-  "createMemoryHost",
-  "createMemoryTerminal",
   "createSceneRenderCache",
   "createSemanticHost",
-  "createRetainedHost",
   "createStyleCompiler",
   "compileKeymap",
   "defineKeymap",
@@ -50,13 +47,6 @@ test("compiled core entrypoint exposes bounded keymap authoring", () => {
   ]);
   assert.equal(defined.ok, true);
   assert.equal(core.formatCanonicalKeySequence("g g").value.signature, "g>g");
-});
-
-test("compiled core entrypoint opens a host without a terminal handle", () => {
-  const host = core.createMemoryHost(1n, { viewport: { columns: 20, rows: 4 } });
-  const opened = host.open();
-  assert.equal(opened.ok, true);
-  assert.deepEqual(host.state.viewport, { columns: 20, rows: 4 });
 });
 
 test("compiled core entrypoint exposes the bounded render cache lifecycle", () => {

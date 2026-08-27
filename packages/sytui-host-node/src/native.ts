@@ -47,13 +47,6 @@ export {
   resolveNativeArtifactPath,
 } from "./native-loader.ts";
 
-export type HostEngineKind = "native" | "typescript";
-
-export interface HostEngineSelectionOptions {
-  readonly engine?: HostEngineKind;
-  readonly allowTypeScriptEngine?: boolean;
-}
-
 export interface NativeLoaderOptions extends NativeSelectionOptions {
   readonly artifactPath?: string | URL;
   /** Use a mode-free boundary when another host owns process stdio. */
@@ -239,7 +232,6 @@ export type NativeLoaderErrorCode =
   | "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED"
   | "SYTUI_NATIVE_PLATFORM_UNSUPPORTED"
   | "SYTUI_NATIVE_API_UNSUPPORTED"
-  | "SYTUI_NATIVE_ENGINE_MIGRATION_ONLY"
   | "SYTUI_NATIVE_LOAD_FAILED";
 
 export class NativeLoaderError extends Error {
@@ -866,15 +858,4 @@ export function asNativeBinding(value: unknown, artifactPath: string): NativeBin
     create: (options?: NativeSessionOptions) =>
       nativeSessionHandle(create.call(null, options), artifactPath),
   });
-}
-
-export function selectHostEngine(options: HostEngineSelectionOptions = {}): HostEngineKind {
-  const engine = options.engine ?? "native";
-  if (engine === "typescript" && options.allowTypeScriptEngine !== true) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ENGINE_MIGRATION_ONLY",
-      "the TypeScript engine is available only to explicitly opted-in migration tests",
-    );
-  }
-  return engine;
 }

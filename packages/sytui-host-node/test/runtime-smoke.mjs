@@ -91,11 +91,6 @@ assert.equal(existsSync(artifactPath), true, "packed consumer omitted the Node-A
 const binding = host.loadNativeBinding();
 assert.deepEqual(Object.keys(binding).toSorted(), ["NativeSession", "create"]);
 assert.equal(typeof host.createNativeOrchestrator, "function");
-assert.equal(host.selectHostEngine(), "native");
-assert.throws(
-  () => host.selectHostEngine({ engine: "typescript" }),
-  (error) => error?.code === "SYTUI_NATIVE_ENGINE_MIGRATION_ONLY",
-);
 
 const sessions = [host.createNativeSession(), binding.create(), new binding.NativeSession()];
 for (const session of sessions) {
