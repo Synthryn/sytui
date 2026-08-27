@@ -9,7 +9,6 @@ import {
   readAbortSignalOption,
   readAdapterResult,
   readPublicError,
-  raceWithAbort,
   success,
   toPublicError,
 } from "./adapters-internals.ts";
@@ -303,38 +302,25 @@ async function submitSettingsForm<Value extends object>(
       () => ({ ok: true as const }),
       (cause: unknown) => ({ ok: false as const, cause }),
     );
-  try {
-    const result = await raceWithAbort(submitPromise, signal);
-    if (result === "aborted") {
-      return success(Object.freeze({ error: null, outcome: "cancelled" as const, revision }));
-    }
-    if (!result.ok) {
-      return success(
-        Object.freeze({
-          error: toPublicError(
-            "SYTUI_SETTINGS_SUBMIT_FAILED",
-            "sytui settings submit failed",
-            "repair the application settings handler and retry",
-            result.cause,
-          ),
-          outcome: "failed" as const,
-          revision,
-        }),
-      );
-    }
-  } catch (cause: unknown) {
+  // onSubmit has no cancellation context, so persistence is explicitly
+  // non-cancellable: join it before acknowledging a cancellation request.
+  const result = await submitPromise;
+  if (!result.ok) {
     return success(
       Object.freeze({
         error: toPublicError(
           "SYTUI_SETTINGS_SUBMIT_FAILED",
           "sytui settings submit failed",
           "repair the application settings handler and retry",
-          cause,
+          result.cause,
         ),
         outcome: "failed" as const,
         revision,
       }),
     );
+  }
+  if (signal?.aborted) {
+    return success(Object.freeze({ error: null, outcome: "cancelled" as const, revision }));
   }
   const current = options.source.snapshot;
   if (current.revision !== revision || !sameSettingsValue(current.values, submitted.values)) {

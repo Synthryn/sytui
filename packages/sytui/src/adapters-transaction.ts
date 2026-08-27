@@ -42,7 +42,7 @@ export interface SytuiTransactionOptions<Value> {
   readonly transactionId: string;
 }
 
-/** Run one caller-owned action and always return a bounded rollback receipt. */
+/** Run one caller-owned action and return a rollback receipt after cleanup settles. */
 export async function runSytuiTransaction<Value>(
   options: SytuiTransactionOptions<Value>,
 ): Promise<SytuiAdapterResult<SytuiTransactionReceipt<Value>>> {
@@ -109,13 +109,10 @@ export async function runSytuiTransaction<Value>(
   try {
     const result = await raceWithAbort(executePromise, controller.signal);
     if (result === "aborted" || (!result.ok && controller.signal.aborted)) {
-      return await transactionCancelledWithRollback(
-        action,
-        transactionId,
-        controller.signal,
-        rollback,
-        started,
-      );
+      // A cancellation receipt must not race execution cleanup. Joining the
+      // operation here fences any late completion before rollback is exposed.
+      await executePromise;
+      return await transactionCancelledWithRollback(action, transactionId, rollback, started);
     }
     if (result.ok === "skipped") {
       return transactionCancelled(action, transactionId, "not-requested");
@@ -124,7 +121,6 @@ export async function runSytuiTransaction<Value>(
       return await transactionFailed(
         action,
         transactionId,
-        controller.signal,
         rollback,
         toPublicError(
           "SYTUI_TRANSACTION_FAILED",
@@ -135,13 +131,7 @@ export async function runSytuiTransaction<Value>(
       );
     }
     if (controller.signal.aborted) {
-      return await transactionCancelledWithRollback(
-        action,
-        transactionId,
-        controller.signal,
-        rollback,
-        true,
-      );
+      return await transactionCancelledWithRollback(action, transactionId, rollback, true);
     }
     return success<SytuiTransactionReceipt<Value>>(
       Object.freeze({
@@ -180,7 +170,6 @@ function transactionCancelled<Value>(
 async function transactionCancelledWithRollback<Value>(
   action: string,
   transactionId: string,
-  signal: AbortSignal,
   rollback: SytuiTransactionOptions<Value>["rollback"],
   started: boolean,
 ): Promise<SytuiAdapterResult<SytuiTransactionReceipt<Value>>> {
@@ -194,7 +183,6 @@ async function transactionCancelledWithRollback<Value>(
   return transactionFailed(
     action,
     transactionId,
-    signal,
     rollback,
     toPublicError(
       "SYTUI_TRANSACTION_CANCELLED",
@@ -208,7 +196,6 @@ async function transactionCancelledWithRollback<Value>(
 async function transactionFailed<Value>(
   action: string,
   transactionId: string,
-  signal: AbortSignal,
   rollback: SytuiTransactionOptions<Value>["rollback"],
   error: SytuiError,
   cancelledOutcome?: "cancelled",
@@ -226,7 +213,15 @@ async function transactionFailed<Value>(
       }),
     );
   }
-  const rollbackContext = Object.freeze({ action, failure: error, signal, transactionId });
+  // Rollback is cleanup, not another execution attempt. Keep it independent
+  // from the already-aborted execution signal so cleanup can actually settle.
+  const rollbackSignal = new AbortController().signal;
+  const rollbackContext = Object.freeze({
+    action,
+    failure: error,
+    signal: rollbackSignal,
+    transactionId,
+  });
   try {
     await rollback(rollbackContext);
     return success(

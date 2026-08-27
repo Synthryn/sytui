@@ -612,6 +612,7 @@ describe("public takeover adapters", () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
+    let persistenceFinished = false;
     const form = createSytuiSettingsForm({
       fields: [
         {
@@ -624,6 +625,7 @@ describe("public takeover adapters", () => {
       onSubmit: async () => {
         started?.();
         await gate;
+        persistenceFinished = true;
       },
       source,
     });
@@ -632,9 +634,19 @@ describe("public takeover adapters", () => {
     await startedPromise;
     controller.abort();
 
-    expect(valueOf(await pending).outcome).toBe("cancelled");
-    expect(form.snapshot.dirty).toBe(true);
+    let receiptSettled = false;
+    const receiptPromise = pending.then((result) => {
+      receiptSettled = true;
+      return result;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(receiptSettled).toBe(false);
+    expect(persistenceFinished).toBe(false);
     release?.();
+
+    expect(valueOf(await receiptPromise).outcome).toBe("cancelled");
+    expect(form.snapshot.dirty).toBe(true);
+    expect(persistenceFinished).toBe(true);
   });
 
   it("fails closed for hostile field results and duplicate definitions", () => {
@@ -718,6 +730,8 @@ describe("public takeover adapters", () => {
       release = resolve;
     });
     let rollbackFailure: string | undefined;
+    let rollbackSignalAborted: boolean | undefined;
+    let executionFinished = false;
     const pending = runSytuiTransaction({
       action: "settings.save",
       execute: async (context) => {
@@ -726,10 +740,12 @@ describe("public takeover adapters", () => {
           context.signal.addEventListener("abort", () => resolve(), { once: true });
         });
         await gate;
+        executionFinished = true;
         return "late";
       },
       rollback: (context) => {
         rollbackFailure = context.failure.message;
+        rollbackSignalAborted = context.signal.aborted;
       },
       signal: controller.signal,
       transactionId: "txn-cancel",
@@ -737,11 +753,23 @@ describe("public takeover adapters", () => {
     await startedPromise;
     controller.abort();
 
-    const receipt = valueOf(await pending);
+    let receiptSettled = false;
+    const receiptPromise = pending.then((result) => {
+      receiptSettled = true;
+      return result;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(receiptSettled).toBe(false);
+    expect(executionFinished).toBe(false);
+    expect(rollbackFailure).toBeUndefined();
+    release?.();
+
+    const receipt = valueOf(await receiptPromise);
     expect(receipt.outcome).toBe("cancelled");
     expect(receipt.rollback).toBe("completed");
     expect(receipt.error?.code).toBe("SYTUI_TRANSACTION_CANCELLED");
     expect(rollbackFailure).toContain("cancelled");
-    release?.();
+    expect(rollbackSignalAborted).toBe(false);
+    expect(executionFinished).toBe(true);
   });
 });
