@@ -323,6 +323,7 @@ describe("native slice scheduler", () => {
       commit: () => ({ accepted: true, transaction: "1", queued: 1, woke: true }),
       drainEvents: () => {
         drainCalls += 1;
+        ready = 0;
         return [{ kind: "commit", transaction: "1", nodeCount: 1 }];
       },
       pendingEvents: () => 1,
@@ -367,6 +368,106 @@ describe("native slice scheduler", () => {
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(routed).toEqual(["1"]);
     scheduler.dispose();
+  });
+
+  it("rejects an idle barrier when delayed worker completion fails", async () => {
+    const failure = new Error("native worker completion failed");
+    let ready = 0;
+    let pending = 1;
+    const wakeHandler: WakeHandlerRef = { current: null };
+    const session: NativeSessionHandle = {
+      dispose: () => undefined,
+      close: () => undefined,
+      isDisposed: () => false,
+      commit: () => ({ accepted: true, transaction: "1", queued: 1, woke: true }),
+      drainEvents: () => {
+        pending = 0;
+        ready = 0;
+        throw failure;
+      },
+      pendingEvents: () => pending,
+      pendingReadyEvents: () => ready,
+      feedInput: () => 0,
+      drainInputEvents: () => new Uint8Array(),
+      pendingInputEvents: () => 0,
+      pendingReadyInputEvents: () => 0,
+      resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
+      drainOutput: () => new Uint8Array(),
+      pendingOutput: () => 0,
+      lastFrameRevision: () => null,
+      diagnostics: () => ({
+        disposed: false,
+        pendingEvents: pending,
+        pendingInputEvents: 0,
+        pendingOutputBytes: 0,
+        wakeCount: 1,
+        lastFrameRevision: null,
+      }),
+      setWakeHandler: (handler) => {
+        wakeHandler.current = handler;
+      },
+      wakeCount: () => 1,
+    };
+    const scheduler = new NativeSliceScheduler({ session });
+
+    await scheduler.wake();
+    const idle = scheduler.waitForIdle();
+    ready = 1;
+    invokeWakeHandler(wakeHandler);
+
+    await expect(idle).rejects.toBe(failure);
+    expect(scheduler.lastError).toBe(failure);
+    await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+  });
+
+  it("rejects current and future idle barriers when follow-up scheduling fails", async () => {
+    const failure = new Error("native follow-up scheduling failed");
+    const fixture = fakeSession([
+      { kind: "commit", transaction: "1", nodeCount: 1 },
+      { kind: "commit", transaction: "2", nodeCount: 2 },
+    ]);
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 1,
+      scheduleMacrotask: () => {
+        throw failure;
+      },
+    });
+
+    const first = await scheduler.wake();
+    expect(first.more).toBe(true);
+    const idle = scheduler.waitForIdle();
+    await expect(idle).rejects.toBe(failure);
+    await expect(scheduler.waitForIdle()).rejects.toBe(failure);
+    expect(fixture.session.pendingEvents()).toBe(1);
+    await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+  });
+
+  it("shares one idle barrier promise across concurrent callers", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    const scheduler = new NativeSliceScheduler({ session: fixture.session });
+
+    const first = scheduler.waitForIdle();
+    const concurrent = Array.from({ length: 1024 }, () => scheduler.waitForIdle());
+    expect(concurrent.every((waiter) => waiter === first)).toBe(true);
+
+    await scheduler.wake();
+    await Promise.all([first, ...concurrent]);
+    scheduler.dispose();
+  });
+
+  it("rejects an idle barrier when disposal fails", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    const clearFailure = new Error("wake clear failed while cancelling");
+    const disposeFailure = new Error("session dispose failed while cancelling");
+    const failing = failingDisposalSession(fixture, clearFailure, disposeFailure);
+    const scheduler = new NativeSliceScheduler({ session: failing.session });
+    const idle = scheduler.waitForIdle();
+
+    expect(() => scheduler.dispose()).toThrow(AggregateError);
+    await expect(idle).rejects.toMatchObject({
+      errors: [clearFailure, disposeFailure],
+    });
   });
 
   it("schedules another bounded slice when one wake finds more events", async () => {

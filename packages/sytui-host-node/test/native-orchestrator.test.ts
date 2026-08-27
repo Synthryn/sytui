@@ -296,6 +296,27 @@ describe("native orchestrator", () => {
     orchestrator.dispose();
   });
 
+  it("coalesces high-concurrency flush calls onto one native reconciliation", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const reconcile = vi.fn<() => Uint8Array>(() => Uint8Array.of(1));
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      reconciler: {
+        reconcile,
+        dispose: () => undefined,
+      },
+    });
+
+    await Promise.all(Array.from({ length: 1024 }, () => orchestrator.flush()));
+
+    expect(reconcile).toHaveBeenCalledTimes(1);
+    expect(fixture.commits).toHaveLength(1);
+    expect(fixture.session.pendingEvents()).toBe(0);
+    orchestrator.dispose();
+  });
+
   it("routes callback input through the native slice and resizes once", async () => {
     const source = new FakeSource();
     const fixture = fakeSession();
@@ -565,7 +586,7 @@ describe("native orchestrator", () => {
     orchestrator.dispose();
     failAcknowledgement?.();
 
-    await flushing;
+    await expect(flushing).rejects.toThrow("native commit admission observer failed");
     await expect(orchestrator.disposeAsync()).rejects.toThrow(
       "native commit admission observer failed",
     );

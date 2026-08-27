@@ -180,6 +180,7 @@ const orchestrator = host.createNativeOrchestrator({
   session,
   source,
   reconciler,
+  onInputRecords: () => undefined,
   columns: 80,
   rows: 24,
 });

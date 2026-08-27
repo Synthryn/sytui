@@ -142,7 +142,13 @@ export class NativeSliceScheduler {
   #sessionDisposed = false;
   #disposeOperation: Promise<void> | null = null;
   readonly #lateFailures: unknown[] = [];
-  readonly #idleWaiters: Array<() => void> = [];
+  // A native worker failure must reject both the current barrier and later
+  // barriers; otherwise a consumed error can make an idle wait look healthy.
+  #idle: Promise<void> | null = null;
+  #resolveIdle: (() => void) | null = null;
+  #rejectIdle: ((reason?: unknown) => void) | null = null;
+  #idleFailure: unknown = null;
+  #idleFailed = false;
   #nextPriority: "input" | "commit";
 
   constructor(options: NativeSliceSchedulerOptions) {
@@ -223,7 +229,7 @@ export class NativeSliceScheduler {
         if (followup && !this.#closed && !(this.#signal?.aborted ?? false)) {
           this.#scheduleFollowup();
         }
-        this.#resolveIdleWaiters();
+        this.#resolveIdleIfReady();
       });
     this.#active = tracked;
     return tracked;
@@ -231,11 +237,24 @@ export class NativeSliceScheduler {
 
   /** Wait for admitted native work, including completions still on the worker. */
   waitForIdle(): Promise<void> {
-    if (this.#closed || this.#isNativeIdle()) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      this.#idleWaiters.push(resolve);
-      this.#resolveIdleWaiters();
+    if (this.#disposeOperation !== null) return this.#disposeOperation;
+    if (this.#idleFailed) return Promise.reject(this.#idleFailure);
+    let idle = false;
+    try {
+      idle = this.#closed || this.#isNativeIdle();
+    } catch (error: unknown) {
+      this.#failIdle(error);
+      return Promise.reject(error);
+    }
+    if (idle) return Promise.resolve();
+    if (this.#idle !== null) return this.#idle;
+    const idlePromise = new Promise<void>((resolve, reject) => {
+      this.#resolveIdle = resolve;
+      this.#rejectIdle = reject;
     });
+    this.#idle = idlePromise;
+    this.#resolveIdleIfReady();
+    return idlePromise;
   }
 
   /** Dispose the native session and cancel future wake work. */
@@ -243,12 +262,12 @@ export class NativeSliceScheduler {
     if (this.#disposeOperation !== null) return;
     this.#closed = true;
     this.#wakePending = false;
-    this.#resolveIdleWaiters();
     const failures = this.clearWakeHandler();
     const active = this.#active;
     if (active === null) {
       if (this.#beforeSessionDispose !== undefined) {
         this.#disposeOperation = this.finishImmediateDispose(failures);
+        this.#observeDispose(this.#disposeOperation);
         void this.#disposeOperation.catch((cause: unknown) => {
           this.#lastError = cause;
         });
@@ -258,6 +277,7 @@ export class NativeSliceScheduler {
       const error = aggregateDisposeFailures(uniqueFailures(failures));
       this.#lateFailures.length = 0;
       this.#disposeOperation = error === null ? Promise.resolve() : Promise.reject(error);
+      this.#observeDispose(this.#disposeOperation);
       void this.#disposeOperation.catch((cause: unknown) => {
         this.#lastError = cause;
       });
@@ -265,6 +285,7 @@ export class NativeSliceScheduler {
       return;
     }
     this.#disposeOperation = this.finishDispose(active, failures);
+    this.#observeDispose(this.#disposeOperation);
     void this.#disposeOperation.catch((cause: unknown) => {
       this.#lastError = cause;
     });
@@ -280,12 +301,12 @@ export class NativeSliceScheduler {
     if (this.#disposeOperation !== null) return;
     this.#closed = true;
     this.#wakePending = false;
-    this.#resolveIdleWaiters();
     const failures = this.clearWakeHandler();
     failures.push(...this.disposeSession(), ...this.#lateFailures);
     const error = aggregateDisposeFailures(uniqueFailures(failures));
     this.#lateFailures.length = 0;
     this.#disposeOperation = error === null ? Promise.resolve() : Promise.reject(error);
+    this.#observeDispose(this.#disposeOperation);
     void this.#disposeOperation.catch((cause: unknown) => {
       this.#lastError = cause;
     });
@@ -354,7 +375,11 @@ export class NativeSliceScheduler {
     allFailures.push(...this.disposeSession());
     allFailures.push(...this.#lateFailures);
     const error = aggregateDisposeFailures(uniqueFailures(allFailures));
-    if (error !== null) throw error;
+    if (error !== null) {
+      this.#failIdle(error);
+      throw error;
+    }
+    this.#resolveIdleIfReady(true);
   }
 
   private async finishImmediateDispose(failures: readonly unknown[]): Promise<void> {
@@ -367,7 +392,18 @@ export class NativeSliceScheduler {
     }
     allFailures.push(...this.disposeSession(), ...this.#lateFailures);
     const error = aggregateDisposeFailures(uniqueFailures(allFailures));
-    if (error !== null) throw error;
+    if (error !== null) {
+      this.#failIdle(error);
+      throw error;
+    }
+    this.#resolveIdleIfReady(true);
+  }
+
+  #observeDispose(operation: Promise<void>): void {
+    void operation.then(
+      () => this.#resolveIdleIfReady(true),
+      (error: unknown) => this.#failIdle(error),
+    );
   }
 
   async #drain(): Promise<NativeSliceDrainReport> {
@@ -476,11 +512,38 @@ export class NativeSliceScheduler {
     );
   }
 
-  #resolveIdleWaiters(): void {
-    if (this.#idleWaiters.length === 0) return;
-    if (!this.#closed && !this.#isNativeIdle()) return;
-    const waiters = this.#idleWaiters.splice(0);
-    for (const resolve of waiters) resolve();
+  #resolveIdleIfReady(disposed = false): void {
+    if (this.#idle === null) return;
+    if (!disposed) {
+      if (this.#closed) return;
+      let idle = false;
+      try {
+        idle = this.#isNativeIdle();
+      } catch (error: unknown) {
+        this.#failIdle(error);
+        return;
+      }
+      if (!idle) return;
+    }
+    const resolve = this.#resolveIdle;
+    this.#idle = null;
+    this.#resolveIdle = null;
+    this.#rejectIdle = null;
+    resolve?.();
+  }
+
+  #failIdle(error: unknown): void {
+    this.#lastError ??= error;
+    this.recordLateFailure(error);
+    if (!this.#idleFailed) {
+      this.#idleFailed = true;
+      this.#idleFailure = error;
+    }
+    const reject = this.#rejectIdle;
+    this.#idle = null;
+    this.#resolveIdle = null;
+    this.#rejectIdle = null;
+    reject?.(this.#idleFailure);
   }
 
   async #drainSource(source: "input" | "commit"): Promise<{
@@ -670,12 +733,14 @@ export class NativeSliceScheduler {
   async #recordDetachedError(error: unknown): Promise<void> {
     this.#lastError = error;
     this.recordLateFailure(error);
+    this.#failIdle(error);
     if (this.#onDrainError === undefined) return;
     try {
       await this.#onDrainError(error);
     } catch (reporterError: unknown) {
       this.#lastError = reporterError;
       this.recordLateFailure(reporterError);
+      this.#failIdle(reporterError);
     }
   }
 

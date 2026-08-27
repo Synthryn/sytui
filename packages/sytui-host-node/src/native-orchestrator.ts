@@ -296,16 +296,26 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   }
 
   async flush(): Promise<void> {
-    if (this.#closed) return;
+    if (this.#closed) {
+      await this.disposeAsync();
+      return;
+    }
     await this.#slice.wake();
     if (this.#closed) {
       await this.disposeAsync();
       return;
     }
     await this.#source.whenIdle();
-    if (this.#closed) return;
+    if (this.#closed) {
+      await this.disposeAsync();
+      return;
+    }
     this.#schedule();
     await this.whenIdle();
+    if (this.#closed) {
+      await this.disposeAsync();
+      return;
+    }
     // Reconciliation can admit a commit after the initial wake. Drain that
     // edge so the applied-frame witness is published before input routes.
     await this.#slice.wake();
