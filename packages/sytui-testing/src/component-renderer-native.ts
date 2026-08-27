@@ -18,7 +18,6 @@ import type {
 
 const MAX_NATIVE_DRAIN = 128;
 const MAX_NATIVE_OUTPUT_BYTES = 4_194_304;
-const MAX_NATIVE_SYNC_READY_CHECKS = 4_096;
 const MAX_NATIVE_READY_TURNS = 256;
 
 export interface NativeComponentCommit extends ComponentTestNativeOutput {
@@ -193,13 +192,13 @@ function drainApplied(
 }
 
 function waitForNativeCommit(session: NativeSessionHandle, transaction: string): void {
-  const pendingReady = session.pendingReadyEvents;
-  for (let attempt = 0; attempt < MAX_NATIVE_SYNC_READY_CHECKS; attempt += 1) {
-    const ready = pendingReady === undefined ? session.pendingEvents() : pendingReady();
-    if (ready > 0) return;
+  const waitForCommit = session.waitForCommit;
+  if (waitForCommit === undefined) {
+    throw new Error("native component renderer requires bounded native commit completion");
   }
+  if (waitForCommit(transaction)) return;
   throw new Error(
-    `native commit ${transaction} did not become ready within ${MAX_NATIVE_SYNC_READY_CHECKS} synchronous checks`,
+    `native commit ${transaction} did not become ready before the bounded native completion deadline`,
   );
 }
 

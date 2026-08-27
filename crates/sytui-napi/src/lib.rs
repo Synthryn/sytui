@@ -1176,6 +1176,20 @@ impl NativeSession {
             .map_err(Into::into)
     }
 
+    /// Waits for the exact commit transaction to become drainable, using the
+    /// native worker condition variable and a bounded monotonic deadline.
+    /// This compatibility method is intentionally synchronous; production
+    /// hosts use the wake-driven asynchronous scheduler instead.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the transaction is malformed or the native
+    /// session state cannot be read.
+    #[napi]
+    pub fn wait_for_commit(&self, transaction: String) -> napi::Result<bool> {
+        self.wait_for_commit_handle(&transaction).map_err(Into::into)
+    }
+
     /// Reports the number of input completions ready for bounded draining.
     ///
     /// # Errors

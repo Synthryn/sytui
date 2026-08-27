@@ -86,6 +86,13 @@ async function waitForText(
 }
 
 export function captureFrameText(frame: CellFrame): string {
+  return captureFrameLines(frame)
+    .join("\n")
+    .replace(/[ \t]+$/gmu, "")
+    .replace(/\n+$/u, "");
+}
+
+function captureFrameLines(frame: CellFrame): readonly string[] {
   const lines = Array.from({ length: frame.rows }, () => "");
   const columns = Array.from({ length: frame.rows }, () => 0);
   const spans = [...frame.spans].toSorted(
@@ -102,10 +109,7 @@ export function captureFrameText(frame: CellFrame): string {
     lines[span.row] = `${line}${gap > 0 ? " ".repeat(gap) : ""}${span.text}`;
     columns[span.row] = Math.max(column, span.startColumn + span.width);
   }
-  return lines
-    .join("\n")
-    .replace(/[ \t]+$/gmu, "")
-    .replace(/\n+$/u, "");
+  return Object.freeze(lines.map((line) => line.replace(/[ \t]+$/u, "")));
 }
 
 export function queryByText(
@@ -114,26 +118,69 @@ export function queryByText(
   options: ComponentTestTextQueryOptions = {},
 ): ComponentTestScreenMatch | null {
   const matcher = textMatcher(text);
+  const exact = options.exact ?? true;
+  const lines = captureFrameLines(renderer.frame);
+  const visibleRows = new Set<number>();
+  let visibleLine: string | undefined;
+  for (let row = 0; row < lines.length; row += 1) {
+    const line = lines[row];
+    if (line !== undefined && matchesText(line, matcher, exact)) {
+      visibleRows.add(row);
+      visibleLine ??= line;
+    }
+  }
+  if (visibleLine === undefined) return null;
+
   const matches: ComponentTestScreenMatch[] = [];
   const nodes = new Map<string, AccessibilityNode>(
     renderer.accessibility.nodes.map((node) => [node.id, node] as const),
   );
   for (const projection of renderer.accessibility.textualProjection) {
-    if (!matchesText(projection.text, matcher, options.exact ?? true)) continue;
+    if (!matchesText(projection.text, matcher, exact)) continue;
     const node = nodes.get(projection.nodeId);
-    if (node !== undefined) matches.push(screenMatch(node, projection.text));
+    if (
+      node !== undefined &&
+      nativeOwnerMatches(renderer.frame, node.id, matcher, exact, visibleRows)
+    ) {
+      matches.push(screenMatch(node, projection.text));
+    }
   }
   if (matches.length > 1) {
     throw new Error(`screen: text query matched ${matches.length} accessibility nodes`);
   }
   const match = matches[0];
   if (match !== undefined) return match;
+  return screenMatch(null, visibleLine);
+}
 
-  const visibleText = captureFrameText(renderer.frame);
-  const visibleLine = visibleText
-    .split("\n")
-    .find((line) => matchesText(line, matcher, options.exact ?? true));
-  return visibleLine === undefined ? null : screenMatch(null, visibleLine);
+function nativeOwnerMatches(
+  frame: CellFrame,
+  nodeId: string,
+  matcher: ComponentTestTextMatcher,
+  exact: boolean,
+  visibleRows: ReadonlySet<number>,
+): boolean {
+  const lines = new Map<number, string>();
+  const columns = new Map<number, number>();
+  const spans = frame.spans
+    .filter((span) => span.semanticOwner === nodeId)
+    .toSorted(
+      (left, right) =>
+        left.row - right.row ||
+        left.startColumn - right.startColumn ||
+        left.id.localeCompare(right.id),
+    );
+  for (const span of spans) {
+    const line = lines.get(span.row) ?? "";
+    const column = columns.get(span.row) ?? 0;
+    const gap = span.startColumn - column;
+    lines.set(span.row, `${line}${gap > 0 ? " ".repeat(gap) : ""}${span.text}`);
+    columns.set(span.row, Math.max(column, span.startColumn + span.width));
+  }
+  for (const [row, line] of lines) {
+    if (visibleRows.has(row) && matchesText(line, matcher, exact)) return true;
+  }
+  return false;
 }
 
 export function getByRole(

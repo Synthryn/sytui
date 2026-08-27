@@ -64,6 +64,11 @@ export function installNativeLoadedSessionMethods(
       value: () => handle.pendingReadyEvents?.() ?? 0,
     });
   }
+  if (handle.waitForCommit !== undefined) {
+    Object.defineProperty(target, "waitForCommit", {
+      value: (transaction: string) => handle.waitForCommit?.(transaction) ?? false,
+    });
+  }
   if (handle.pendingReadyInputEvents !== undefined) {
     Object.defineProperty(target, "pendingReadyInputEvents", {
       value: () => handle.pendingReadyInputEvents?.() ?? 0,

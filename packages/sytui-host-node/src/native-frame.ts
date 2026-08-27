@@ -127,6 +127,7 @@ export function nativeFrameSnapshot(
   const cells = cellsValue.map((entry: unknown, index: number) =>
     nativeFrameCell(entry, index, spanIds, artifactPath),
   );
+  validateNativeFrameBijection(spans, cells, columns, rows, artifactPath);
   const cursor = nativeFrameCursor(value.cursor, columns, rows, artifactPath);
   return Object.freeze({
     frameHash,
@@ -136,6 +137,75 @@ export function nativeFrameSnapshot(
     cells: Object.freeze(cells),
     cursor,
   });
+}
+
+interface ExpectedNativeFrameCell {
+  readonly spanId: string;
+  readonly offset: number;
+}
+
+/** Ensure the native span table and complete cell table describe one grid. */
+function validateNativeFrameBijection(
+  spans: readonly NativeFrameSpan[],
+  cells: readonly NativeFrameCell[],
+  columns: number,
+  rows: number,
+  artifactPath: string,
+): void {
+  const expected = new Map<number, ExpectedNativeFrameCell>();
+  for (const span of spans) {
+    for (let offset = 0; offset < span.width; offset += 1) {
+      const index = span.row * columns + span.column + offset;
+      if (expected.has(index)) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          `native frame span ${span.id} overlaps another span`,
+          artifactPath,
+        );
+      }
+      expected.set(index, Object.freeze({ spanId: span.id, offset }));
+    }
+  }
+  if (cells.length !== columns * rows) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native frame cell table does not cover its declared viewport",
+      artifactPath,
+    );
+  }
+  for (let index = 0; index < cells.length; index += 1) {
+    const cell = cells[index];
+    if (cell === undefined) {
+      throw new NativeLoaderError(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        `native frame cell ${index} is missing`,
+        artifactPath,
+      );
+    }
+    const expectedCell = expected.get(index);
+    if (expectedCell === undefined) {
+      if (cell.kind !== "empty" || cell.spanId !== null || cell.headOffset !== null) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          `native frame cell ${index} claims an unused span position`,
+          artifactPath,
+        );
+      }
+      continue;
+    }
+    const expectedKind = expectedCell.offset === 0 ? "head" : "continuation";
+    if (
+      cell.kind !== expectedKind ||
+      cell.spanId !== expectedCell.spanId ||
+      (expectedKind === "head" ? cell.headOffset !== null : cell.headOffset !== expectedCell.offset)
+    ) {
+      throw new NativeLoaderError(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        `native frame cell ${index} does not match its span boundary`,
+        artifactPath,
+      );
+    }
+  }
 }
 
 function nativeFrameSpan(

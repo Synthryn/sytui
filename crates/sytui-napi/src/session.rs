@@ -43,6 +43,23 @@ use crate::{
 
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
+const COMPLETION_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The synchronous compatibility wait needs a real monotonic deadline for Condvar timeouts."
+)]
+fn completion_deadline() -> Instant {
+    Instant::now() + COMPLETION_WAIT_TIMEOUT
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The synchronous compatibility wait needs a real monotonic deadline for Condvar timeouts."
+)]
+fn remaining_completion_time(deadline: Instant) -> Duration {
+    deadline.saturating_duration_since(Instant::now())
+}
 
 #[expect(
     clippy::disallowed_methods,
@@ -2399,6 +2416,45 @@ impl NativeSession {
         Ok(state.completed.len())
     }
 
+    /// Wait for one exact commit completion without spinning on the state
+    /// mutex. This is used only by the synchronous component-test compatibility
+    /// boundary; production hosts use the wake-driven asynchronous scheduler.
+    pub(super) fn wait_for_commit_handle(&self, transaction: &str) -> BindingResult<bool> {
+        let transaction = parse_binding_id(transaction, "commit transaction", false)?;
+        let transaction = transaction.to_string();
+        let deadline = completion_deadline();
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        loop {
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            if state.completed.iter().any(|completion| match completion {
+                CompletedCommit::Event(event) => event.transaction == transaction,
+                // An error is always the next drainable completion. Let the
+                // caller drain it so the original failure remains observable.
+                CompletedCommit::Error(_) => true,
+            }) {
+                return Ok(true);
+            }
+            let remaining = remaining_completion_time(deadline);
+            if remaining.is_zero() {
+                return Ok(false);
+            }
+            let (next_state, wait_result) = self
+                .worker
+                .signal
+                .wait_timeout(state, remaining)
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            state = next_state;
+            if wait_result.timed_out() {
+                return Ok(false);
+            }
+        }
+    }
+
     pub(super) fn pending_ready_input_events_handle(&self) -> BindingResult<usize> {
         let state = self
             .state
@@ -2939,5 +2995,28 @@ mod viewport_tests {
                 .len(),
             2
         );
+    }
+
+    #[test]
+    fn synchronous_completion_wait_observes_the_exact_worker_transaction() {
+        let hook = RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+        session
+            .commit_with_context_handle(&long_child_batch(2), context(2))
+            .expect("second commit accepted");
+
+        hook.entered.wait();
+        let release = Arc::clone(&hook.release);
+        let releaser = std::thread::spawn(move || {
+            release.wait();
+        });
+
+        assert!(session.wait_for_commit_handle("2").expect("completion wait should succeed"));
+        releaser.join().expect("completion release should join");
+        let events = session.drain_events_handle(2).expect("completion drain");
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].transaction, "1");
+        assert_eq!(events[1].transaction, "2");
     }
 }

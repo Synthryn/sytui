@@ -185,6 +185,8 @@ export interface NativeSessionHandle {
   pendingEvents(): number;
   /** Number of completed commit records available without waiting on the worker. */
   readonly pendingReadyEvents?: () => number;
+  /** Wait for one exact commit completion at the synchronous compatibility boundary. */
+  readonly waitForCommit?: (transaction: string) => boolean;
   feedInput(bytes: Uint8Array): number;
   readonly feedInputWithAdmission?: (bytes: Uint8Array) => NativeInputFeedAcknowledgement;
   /** Admit a native EOF record without handing bytes to a second parser. */
@@ -288,6 +290,8 @@ interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly pendingEvents: (...args: readonly unknown[]) => unknown;
   readonly pending_ready_events?: (...args: readonly unknown[]) => unknown;
   readonly pendingReadyEvents?: (...args: readonly unknown[]) => unknown;
+  readonly wait_for_commit?: (...args: readonly unknown[]) => unknown;
+  readonly waitForCommit?: (...args: readonly unknown[]) => unknown;
   readonly feedInput: (...args: readonly unknown[]) => unknown;
   readonly feed_input_with_admission?: (...args: readonly unknown[]) => unknown;
   readonly feedInputWithAdmission?: (...args: readonly unknown[]) => unknown;
@@ -525,6 +529,7 @@ function nativeRevision(value: unknown, artifactPath: string): string | null {
 type NativeOptionalSessionMethods = Pick<
   NativeSessionHandle,
   | "pendingReadyEvents"
+  | "waitForCommit"
   | "pendingReadyInputEvents"
   | "commitWithContext"
   | "drainInputEventsWithProvenance"
@@ -550,12 +555,28 @@ function nativeOptionalSessionMethods(
   const composition = value.composition;
   const lastAppliedCommit = value.last_applied_commit ?? value.lastAppliedCommit;
   const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
+  const waitForCommit = value.wait_for_commit ?? value.waitForCommit;
   const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
   return {
     ...(isFunction(pendingReadyEvents)
       ? {
           pendingReadyEvents(): number {
             return nativeCount(pendingReadyEvents.call(value), "ready event count", artifactPath);
+          },
+        }
+      : {}),
+    ...(isFunction(waitForCommit)
+      ? {
+          waitForCommit(transaction: string): boolean {
+            const result: unknown = waitForCommit.call(value, transaction);
+            if (typeof result !== "boolean") {
+              throw new NativeLoaderError(
+                "SYTUI_NATIVE_ARTIFACT_INVALID",
+                "the artifact returned a non-boolean commit wait result",
+                artifactPath,
+              );
+            }
+            return result;
           },
         }
       : {}),

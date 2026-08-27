@@ -43,6 +43,7 @@ describe("SyTUI showcase consumer", () => {
         expect(resized.ok).toBe(true);
         expect(renderer.frame.columns).toBe(viewport.columns);
         expect(renderer.frame.rows).toBe(viewport.rows);
+        expect(renderer.native.applied.nativeFrame).toMatchObject(viewport);
       }
       expect(renderer.screen.getByRole("chart", { name: "runtime chart" })).toBeDefined();
       expect(renderer.screen.getByRole("grid", { name: "job table" })).toBeDefined();
@@ -51,6 +52,9 @@ describe("SyTUI showcase consumer", () => {
       expect(renderer.screen.getByRole("document", { name: "styled status line" })).toBeDefined();
       expect(renderer.screen.getByRole("status", { name: "generic status preview" })).toBeDefined();
       expect(captureFrameText(renderer.frame)).toContain("surfaces");
+      expect(
+        renderer.native.applied.nativeFrame?.spans.map((span) => span.text).join(""),
+      ).toContain("surfaces");
     } finally {
       expect(renderer.dispose().ok).toBe(true);
       model.dispose();
