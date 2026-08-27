@@ -35,19 +35,96 @@ interface NativeArtifactConfig {
   readonly cells: readonly NativeArtifactCell[];
 }
 
-function readConfig(): NativeArtifactConfig {
-  return JSON.parse(readFileSync(CONFIG_PATH, "utf8")) as NativeArtifactConfig;
-}
-
-function builtArtifact(manifest: {
+interface NativeBuildManifest {
   readonly built?: {
     readonly artifact?: {
       readonly path?: string;
       readonly sha256?: string;
       readonly bytes?: number;
     };
+    readonly symbol?: { readonly symbol?: string };
   };
-}): { readonly path: string; readonly sha256: string } {
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object";
+}
+
+function isArtifactCell(value: unknown): value is NativeArtifactCell {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === "string" &&
+    typeof value.os === "string" &&
+    typeof value.arch === "string" &&
+    (value.libc === null || typeof value.libc === "string") &&
+    typeof value.platformAbi === "string" &&
+    typeof value.abi === "string" &&
+    typeof value.target === "string" &&
+    typeof value.artifact === "string"
+  );
+}
+
+function isNativeArtifactConfig(value: unknown): value is NativeArtifactConfig {
+  if (!isRecord(value)) return false;
+  const install = value.install;
+  return (
+    typeof value.schemaVersion === "string" &&
+    typeof value.packageName === "string" &&
+    typeof value.crate === "string" &&
+    typeof value.runtimeAbi === "string" &&
+    typeof value.compatibilityArtifact === "string" &&
+    isRecord(install) &&
+    typeof install.downloads === "boolean" &&
+    typeof install.fallback === "boolean" &&
+    typeof install.mode === "string" &&
+    Array.isArray(value.noticeFiles) &&
+    value.noticeFiles.every((file): file is string => typeof file === "string") &&
+    Array.isArray(value.cells) &&
+    value.cells.every(isArtifactCell)
+  );
+}
+
+function isNativeBuildManifest(value: unknown): value is NativeBuildManifest {
+  if (!isRecord(value)) return false;
+  const built = value.built;
+  if (built === undefined) return true;
+  if (!isRecord(built)) return false;
+  const artifact = built.artifact;
+  const symbol = built.symbol;
+  return (
+    (artifact === undefined ||
+      (isRecord(artifact) &&
+        (artifact.path === undefined || typeof artifact.path === "string") &&
+        (artifact.sha256 === undefined || typeof artifact.sha256 === "string") &&
+        (artifact.bytes === undefined || typeof artifact.bytes === "number"))) &&
+    (symbol === undefined ||
+      (isRecord(symbol) && (symbol.symbol === undefined || typeof symbol.symbol === "string")))
+  );
+}
+
+function readConfig(): NativeArtifactConfig {
+  const value: unknown = JSON.parse(readFileSync(CONFIG_PATH, "utf8")) as unknown;
+  if (!isNativeArtifactConfig(value)) throw new Error("native artifact config is malformed");
+  return value;
+}
+
+function readBuildManifest(path: string): NativeBuildManifest {
+  const value: unknown = JSON.parse(readFileSync(path, "utf8")) as unknown;
+  if (!isNativeBuildManifest(value)) throw new Error("native build metadata is malformed");
+  return value;
+}
+
+function readProvenanceNotices(path: string): Readonly<Record<string, unknown>> | undefined {
+  const value: unknown = JSON.parse(readFileSync(path, "utf8")) as unknown;
+  if (!isRecord(value)) throw new Error("native provenance metadata is malformed");
+  const notices = value.notices;
+  return isRecord(notices) ? notices : undefined;
+}
+
+function builtArtifact(manifest: NativeBuildManifest): {
+  readonly path: string;
+  readonly sha256: string;
+} {
   const artifact = manifest.built?.artifact;
   if (artifact?.path === undefined || artifact.sha256 === undefined) {
     throw new Error("native build metadata has no artifact digest");
@@ -111,16 +188,7 @@ describe("native artifact release matrix", () => {
     "records checksums and notice hooks for a built artifact",
     () => {
       const manifestPath = join(PACKAGE_ROOT, "dist", "native", "manifest.json");
-      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
-        readonly built?: {
-          readonly artifact?: {
-            readonly path?: string;
-            readonly sha256?: string;
-            readonly bytes?: number;
-          };
-          readonly symbol?: { readonly symbol?: string };
-        };
-      };
+      const manifest = readBuildManifest(manifestPath);
       expect(manifest.built?.artifact?.sha256).toMatch(/^[a-f0-9]{64}$/u);
       expect(manifest.built?.artifact?.bytes).toBeGreaterThan(0);
       expect(manifest.built?.symbol?.symbol).toBe("napi_register_module_v1");
@@ -129,13 +197,11 @@ describe("native artifact release matrix", () => {
       expect(artifactPath).toMatch(/^dist\/native\/sytui-napi(?:-[a-z0-9-]+)?\.node$/u);
       const checksum = readFileSync(`${join(PACKAGE_ROOT, artifactPath)}.sha256`, "utf8");
       expect(checksum).toContain(artifact.sha256);
-      const provenance = JSON.parse(
-        readFileSync(join(PACKAGE_ROOT, "dist", "native", "provenance.json"), "utf8"),
-      ) as {
-        readonly notices?: { readonly required?: boolean; readonly files?: readonly unknown[] };
-      };
-      expect(provenance.notices?.required).toBe(true);
-      expect(provenance.notices?.files).toHaveLength(2);
+      const notices = readProvenanceNotices(
+        join(PACKAGE_ROOT, "dist", "native", "provenance.json"),
+      );
+      expect(notices?.required).toBe(true);
+      expect(notices?.files).toHaveLength(2);
     },
   );
 });
