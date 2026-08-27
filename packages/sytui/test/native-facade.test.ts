@@ -354,6 +354,22 @@ class FramedFakeNativeSession extends FakeNativeSession {
   }
 }
 
+class AbortAfterNativeAdmissionSession extends FramedFakeNativeSession {
+  onAdmission: (() => void) | null = null;
+
+  override commit(bytes: Uint8Array) {
+    const acknowledgement = super.commit(bytes);
+    this.onAdmission?.();
+    return acknowledgement;
+  }
+
+  override commitWithContext(bytes: Uint8Array, context: NativeCommitContext) {
+    const acknowledgement = super.commitWithContext(bytes, context);
+    this.onAdmission?.();
+    return acknowledgement;
+  }
+}
+
 interface ScriptedOutputStep {
   readonly peek: NativeOutputChunk;
   readonly drain: NativeOutputChunk | null;
@@ -587,6 +603,24 @@ const renderContext: SytuiRenderContext = {
   previousFrame: null,
   reason: "initial",
 };
+
+function nativeFrame(frameId: string): SytuiCellFrame {
+  return {
+    spec: { contractId: "CellFrame", revision: "0.2" },
+    frameId,
+    sceneRevision: frameId,
+    columns: 1,
+    rows: 1,
+    unicodeProfileHash: "1",
+    themeProfileHash: "1",
+    cursor: null,
+    styles: [],
+    links: [],
+    spans: [],
+    cells: [],
+    frameHash: frameId,
+  };
+}
 
 function appFixture(
   runMode: "blocking" | "closed",
@@ -1763,5 +1797,155 @@ describe("native public facade bridge", () => {
     ]);
     expect(canceled).toEqual([{ frame: "bridge-frame", rootEpoch: "2" }]);
     await bridge.dispose();
+  });
+
+  it("unwinds the wrapped preparation when native staging fails", () => {
+    const preparationFailure = new Error("native staging failed");
+    let prepareCalls = 0;
+    let abortCalls = 0;
+    const phases: string[] = [];
+    const tracked = trackNativeRoot(() => ({
+      frame: nativeFrame("prepare-failure"),
+      onPrepare: () => {
+        prepareCalls += 1;
+      },
+      onAbort: () => {
+        abortCalls += 1;
+      },
+    }));
+    tracked.subscribe((commit) => {
+      phases.push(commit.phase);
+      if (commit.phase === "prepared") throw preparationFailure;
+    });
+    const output = tracked.renderRoot(element, renderContext);
+
+    expect(() => output.onPrepare?.()).toThrow(preparationFailure);
+    output.onAbort?.();
+    expect(prepareCalls).toBe(1);
+    expect(abortCalls).toBe(1);
+    expect(phases).toEqual(["prepared", "aborted"]);
+  });
+
+  it("does not abort a published root when a commit listener fails", () => {
+    const commitFailure = new Error("native commit observer failed");
+    let abortCalls = 0;
+    let commitCalls = 0;
+    const root = Object.freeze({ ...element, key: "committed" });
+    const tracked = trackNativeRoot(() => ({
+      frame: nativeFrame("commit-failure"),
+      onAbort: () => {
+        abortCalls += 1;
+      },
+      onCommit: () => {
+        commitCalls += 1;
+      },
+    }));
+    tracked.subscribe((commit) => {
+      if (commit.phase === "committed") throw commitFailure;
+    });
+    const output = tracked.renderRoot(root, renderContext);
+
+    output.onPrepare?.();
+    expect(() => output.onCommit?.()).toThrow(commitFailure);
+    output.onAbort?.();
+    expect(commitCalls).toBe(1);
+    expect(abortCalls).toBe(0);
+    expect(tracked.rootProvider()).toBe(root);
+  });
+
+  it("restores the last committed root and discards output from an admitted abort", async () => {
+    const first = Object.freeze({ ...element, key: "first" });
+    const second = Object.freeze({ ...element, key: "second" });
+    const firstFrame = nativeFrame("first-frame");
+    const secondFrame = nativeFrame("second-frame");
+    const artifacts = nativeInteractionArtifacts();
+    const tracked = trackNativeRoot((root) => ({
+      artifacts,
+      frame: root.key === "second" ? secondFrame : firstFrame,
+    }));
+    const firstOutput = tracked.renderRoot(first, renderContext);
+    const session = new AbortAfterNativeAdmissionSession();
+    const writes: Uint8Array[] = [];
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      rootProvider: tracked.rootProvider,
+      rootCommitSource: tracked,
+      sessionFactory: () => session,
+      onOutput: (bytes) => {
+        writes.push(new Uint8Array(bytes));
+        return nativeOutputReceipt(bytes, bytes[0] ?? 0);
+      },
+    });
+    firstOutput.onPrepare?.();
+    firstOutput.onCommit?.();
+    await bridge.start();
+
+    const secondOutput = tracked.renderRoot(second, renderContext);
+    session.onAdmission = () => {
+      session.onAdmission = null;
+      secondOutput.onAbort?.();
+    };
+    secondOutput.onPrepare?.();
+    await bridge.whenIdle();
+
+    expect(session.commits).toHaveLength(3);
+    expect(writes).toEqual([Uint8Array.of(1), Uint8Array.of(3)]);
+    expect(tracked.rootProvider()).toBe(first);
+    await bridge.dispose();
+  });
+
+  it("skips a prepared root aborted before reconciliation", async () => {
+    const first = Object.freeze({ ...element, key: "first" });
+    const second = Object.freeze({ ...element, key: "second" });
+    const artifacts = nativeInteractionArtifacts();
+    const tracked = trackNativeRoot((root) => ({
+      artifacts,
+      frame: nativeFrame(root.key === "second" ? "second-frame" : "first-frame"),
+    }));
+    const firstOutput = tracked.renderRoot(first, renderContext);
+    const session = new FramedFakeNativeSession();
+    const writes: Uint8Array[] = [];
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      rootProvider: tracked.rootProvider,
+      rootCommitSource: tracked,
+      sessionFactory: () => session,
+      onOutput: (bytes) => {
+        writes.push(new Uint8Array(bytes));
+        return nativeOutputReceipt(bytes, bytes[0] ?? 0);
+      },
+    });
+    firstOutput.onPrepare?.();
+    firstOutput.onCommit?.();
+    await bridge.start();
+
+    const secondOutput = tracked.renderRoot(second, renderContext);
+    secondOutput.onPrepare?.();
+    secondOutput.onAbort?.();
+    await bridge.whenIdle();
+
+    expect(session.commits).toHaveLength(2);
+    expect(writes).toEqual([Uint8Array.of(1), Uint8Array.of(2)]);
+    expect(tracked.rootProvider()).toBe(first);
+    await bridge.dispose();
+  });
+
+  it("cancels a retained prepared correlation during disposal", async () => {
+    const tracked = trackNativeRoot(() => ({ frame: nativeFrame("dispose-frame") }));
+    const canceled: Array<{ readonly frame: string; readonly rootEpoch: string }> = [];
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      rootCommitSource: tracked,
+      onNativeRootAborted: (correlation) => canceled.push(correlation),
+    });
+    const output = tracked.renderRoot(element, renderContext);
+    output.onPrepare?.();
+
+    await bridge.dispose();
+
+    expect(canceled).toEqual([{ frame: "dispose-frame", rootEpoch: "1" }]);
   });
 });

@@ -295,6 +295,33 @@ describe("native orchestrator", () => {
     expect(fixture.session.isDisposed()).toBe(true);
   });
 
+  it("drops a reconciled commit invalidated before native admission", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    let invalidated = true;
+    const submission = Uint8Array.of(7);
+    const shouldAdmit = vi.fn(() => !invalidated);
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      shouldAdmitCommit: shouldAdmit,
+      reconciler: {
+        reconcile: () => submission,
+        dispose: () => undefined,
+      },
+    });
+
+    await orchestrator.flush();
+    expect(fixture.commits).toHaveLength(0);
+
+    invalidated = false;
+    source.emit(2n);
+    await orchestrator.flush();
+    expect(shouldAdmit).toHaveBeenCalledTimes(2);
+    expect(fixture.commits).toEqual([Uint8Array.of(7)]);
+    orchestrator.dispose();
+  });
+
   it("fails closed before exceeding the applied-commit admission capacity", async () => {
     const source = new FakeSource();
     const fixture = fakeSession({ appliedCommits: true });

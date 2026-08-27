@@ -51,6 +51,7 @@ interface NativeOutputRejection {
 const MAX_NATIVE_OUTPUT_COMPLETIONS = 256;
 const MAX_NATIVE_OUTPUT_BARRIERS = 256;
 const MAX_NATIVE_OUTPUT_PENDING = 256;
+const MAX_NATIVE_OUTPUT_CANCELLATIONS = 256;
 
 /** Correlates suppressed TypeScript frames with accepted native output. */
 export class NativeOutputBarrierQueue {
@@ -61,6 +62,7 @@ export class NativeOutputBarrierQueue {
   #rejection: NativeOutputRejection | null = null;
   readonly #barriers: NativeOutputBarrier[] = [];
   readonly #completions = new Set<string>();
+  readonly #cancelledTransactions = new Map<string, unknown>();
   readonly #acceptedWatermarks = new Set<string>();
   readonly #pendingWatermarks = new Map<string, NativeOutputWatermark>();
 
@@ -124,6 +126,8 @@ export class NativeOutputBarrierQueue {
   }
 
   wait(transactionId: string): Promise<void> {
+    const cancellation = this.#cancelledTransactions.get(transactionId);
+    if (cancellation !== undefined) return Promise.reject(cancellation);
     if (this.#completions.delete(transactionId)) return Promise.resolve();
     if (this.#rejection !== null) return Promise.reject(this.#rejection.cause);
     const barrier = this.#barriers.find((candidate) => candidate.transactionId === transactionId);
@@ -184,6 +188,41 @@ export class NativeOutputBarrierQueue {
     this.drainAcceptedWatermarks();
   }
 
+  /** Cancel a suppressed public frame whose prepared native root was aborted. */
+  cancel(targetFrameId: string, rootEpoch: string): boolean {
+    let cancelled = false;
+    for (let index = this.#barriers.length - 1; index >= 0; index -= 1) {
+      const barrier = this.#barriers[index];
+      if (
+        barrier === undefined ||
+        barrier.targetFrameId !== targetFrameId ||
+        barrier.rootEpoch !== rootEpoch
+      ) {
+        continue;
+      }
+      this.#barriers.splice(index, 1);
+      const error = nativeOutputAbortError(targetFrameId, rootEpoch);
+      this.#cancelledTransactions.set(barrier.transactionId, error);
+      barrier.waiter?.reject(error);
+      cancelled = true;
+    }
+    for (const [key, watermark] of this.#pendingWatermarks) {
+      if (watermark.frame === targetFrameId && watermark.rootEpoch === rootEpoch) {
+        this.#pendingWatermarks.delete(key);
+      }
+    }
+    for (const key of this.#acceptedWatermarks) {
+      if (nativeOutputWatermarkMatches(key, targetFrameId, rootEpoch)) {
+        this.#acceptedWatermarks.delete(key);
+      }
+    }
+    for (const transaction of this.#completions) {
+      if (this.#cancelledTransactions.has(transaction)) this.#completions.delete(transaction);
+    }
+    trimCancellations(this.#cancelledTransactions);
+    return cancelled;
+  }
+
   private drainAcceptedWatermarks(): void {
     while (this.#barriers.length > 0) {
       const first = this.#barriers[0];
@@ -236,6 +275,7 @@ export class NativeOutputBarrierQueue {
       if (barrier === undefined) continue;
       barrier.waiter?.reject(cause);
     }
+    this.#cancelledTransactions.clear();
   }
 }
 
@@ -324,6 +364,19 @@ function trimCompletions(completions: Set<string>): void {
   }
 }
 
+function trimCancellations(cancellations: Map<string, unknown>): void {
+  while (cancellations.size > MAX_NATIVE_OUTPUT_CANCELLATIONS) {
+    const oldest = cancellations.keys().next().value;
+    if (oldest === undefined) return;
+    cancellations.delete(oldest);
+  }
+}
+
+function nativeOutputWatermarkMatches(key: string, frame: string, rootEpoch: string): boolean {
+  const fields = key.split("\u0000");
+  return fields.length === 3 && fields[1] === frame && fields[2] === rootEpoch;
+}
+
 function invalidNativeOutputWatermark(): NodeTerminalHostError {
   return new NodeTerminalHostError(
     "SYTUI_HOST_TRANSACTION_INVALID",
@@ -406,5 +459,17 @@ export function nativeOutputCloseError(): NodeTerminalHostError {
     "a native frame that can still be accepted",
     "host close interrupted native frame output",
     "discard the frame and create a fresh terminal host",
+  );
+}
+
+export function nativeOutputAbortError(
+  targetFrameId: string,
+  rootEpoch: string,
+): NodeTerminalHostError {
+  return new NodeTerminalHostError(
+    "SYTUI_HOST_TRANSACTION_INVALID",
+    "output from a committed native root",
+    `native output frame ${targetFrameId} at root epoch ${rootEpoch} was aborted`,
+    "discard the aborted render and retry from the last committed root",
   );
 }

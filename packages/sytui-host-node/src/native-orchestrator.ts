@@ -76,6 +76,8 @@ export interface NativeOrchestratorOptions {
   readonly priority?: NativeSlicePriority;
   /** Records an accepted mutation before its native commit event is drained. */
   readonly onCommitAdmitted?: (acknowledgement: NativeCommitAcknowledgement) => void;
+  /** Rejects a reconciled submission invalidated before native admission. */
+  readonly shouldAdmitCommit?: (submission: NativeCommitSubmission | Uint8Array) => boolean;
   /** Observes a mutation only after native frame application and output admission. */
   readonly onCommitAcknowledged?: (
     acknowledgement: NativeCommitAcknowledgement,
@@ -171,6 +173,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   readonly #onError: NativeOrchestratorOptions["onError"];
   readonly #onCommitAcknowledged: NativeOrchestratorOptions["onCommitAcknowledged"];
   readonly #onCommitAdmitted: NativeOrchestratorOptions["onCommitAdmitted"];
+  readonly #shouldAdmitCommit: NativeOrchestratorOptions["shouldAdmitCommit"];
   readonly #onResizeAcknowledged: NativeOrchestratorOptions["onResizeAcknowledged"];
   readonly #unsubscribe: () => void;
   readonly #slice: NativeSliceScheduler;
@@ -208,6 +211,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#onError = options.onError;
     this.#onCommitAcknowledged = options.onCommitAcknowledged;
     this.#onCommitAdmitted = options.onCommitAdmitted;
+    this.#shouldAdmitCommit = options.shouldAdmitCommit;
     this.#deferredSessionDispose = options.beforeSessionDispose !== undefined;
     this.#onResizeAcknowledged = options.onResizeAcknowledged;
     this.#resizePending =
@@ -454,6 +458,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       try {
         const bytes = await this.#reconciler.reconcile(reason);
         if (!this.#closed && bytes !== null) {
+          if (this.#shouldAdmitCommit?.(bytes) === false) continue;
           this.#assertCommitAdmissionCapacity();
           const acknowledgement = this.#commit(bytes);
           this.#recordCommitAdmission(acknowledgement, reason);

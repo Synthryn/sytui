@@ -3,6 +3,7 @@ import {
   createNativeInteractionRouteBridge,
   type InputInteractionHost,
   type NativeCommitEvidence,
+  type NativeCommitSubmission,
   type NativeAppliedCommit,
   type NativeInputAdmission,
   type NativeOutputWatermark,
@@ -178,6 +179,7 @@ export class NativeFacadeBridge<State> {
   readonly #pendingCommitQueue: NativeFacadePendingCommit[] = [];
   readonly #pendingCommits = new Map<string, NativeFacadePendingCommit>();
   readonly #pendingNativePublications: NativeFacadePendingPublication[] = [];
+  readonly #abortedRootEpochs = new Set<string>();
   readonly #failureSignal: Promise<never>;
   #rejectFailure: ((error: unknown) => void) | null = null;
 
@@ -377,6 +379,7 @@ export class NativeFacadeBridge<State> {
         onCommitAdmitted: (acknowledgement): void => {
           this.#registerAdmittedCommit(acknowledgement.transaction);
         },
+        shouldAdmitCommit: (submission) => this.#shouldAdmitNativeCommit(submission),
         onCommitAcknowledged: (acknowledgement, reason, applied) =>
           this.#handleCommitAcknowledged(acknowledgement, reason, applied),
         beforeSessionDispose: () => this.#queueOutputDrain(),
@@ -474,6 +477,13 @@ export class NativeFacadeBridge<State> {
     await this.#observeCleanup(async () => {
       await this.#inputIngressHost?.stopNativeInputAdmissions?.();
     }, failures);
+    const preparedRoot = this.#preparedRootCommit;
+    if (preparedRoot !== null) {
+      this.#rememberAbortedRootEpoch(preparedRoot.epoch);
+      await this.#observeCleanup(async () => {
+        this.#cancelNativeRootCorrelation(preparedRoot);
+      }, failures);
+    }
     this.#backgroundPending = false;
     this.#pendingRootCommit = null;
     this.#preparedRootCommit = null;
@@ -568,6 +578,11 @@ export class NativeFacadeBridge<State> {
         this.#inputAdmissions.length = 0;
         this.#pendingCommitQueue.length = 0;
         this.#pendingCommits.clear();
+        const preparedRoot = this.#preparedRootCommit;
+        if (preparedRoot !== null) {
+          this.#rememberAbortedRootEpoch(preparedRoot.epoch);
+          this.#cancelNativeRootCorrelation(preparedRoot);
+        }
         this.#preparedRootCommit = null;
         this.#committedRootCommit = null;
         this.#pendingNativePublications.length = 0;
@@ -605,12 +620,19 @@ export class NativeFacadeBridge<State> {
     _reason: NativeOrchestratorReconcileReason,
     applied: NativeAppliedCommit,
   ): Promise<void> {
+    const pending = this.#pendingCommits.get(acknowledgement.transaction);
+    if (this.#abortedRootEpochs.has(pending?.context.rootEpoch ?? applied.rootEpoch)) {
+      this.#pendingCommits.delete(acknowledgement.transaction);
+      await this.#queueOutputDrain(nativeOutputWatermark(applied), true);
+      return;
+    }
     this.#assertAppliedCorrelation(acknowledgement.transaction, applied);
     const watermark = nativeOutputWatermark(applied);
     this.#onNativeOutputCorrelation?.(watermark);
     const outputSequence = this.#nativeOutputSequence;
     await this.#queueOutputDrain(watermark);
     if (this.#disposed || this.#failure !== null) return;
+    if (this.#abortedRootEpochs.has(applied.rootEpoch)) return;
     if (this.#nativeOutputSequence === outputSequence) {
       this.#onNativeOutputComplete?.(watermark);
     }
@@ -694,13 +716,30 @@ export class NativeFacadeBridge<State> {
     if (this.#disposed) return;
 
     if (commit.phase === "aborted") {
+      this.#rememberAbortedRootEpoch(commit.epoch);
       this.#cancelNativeRootCorrelation(commit);
+      this.#discardPendingNativeCommit(commit.epoch);
+      this.#pendingNativePublications.splice(
+        0,
+        this.#pendingNativePublications.length,
+        ...this.#pendingNativePublications.filter(
+          (publication) => publication.rootEpoch !== String(commit.epoch),
+        ),
+      );
+      if (this.#lastNativeCommit?.rootEpoch === String(commit.epoch)) {
+        this.#lastNativeCommit = null;
+      }
+      this.#nativeRootEpoch = -1n;
+      this.#nativeViewportEpoch = -1n;
       if (this.#preparedRootCommit?.epoch === commit.epoch) {
         this.#preparedRootCommit = null;
-        if (this.#orchestrator !== null) {
-          this.#notifySourceCommit?.("aborted-root");
-          this.#requestBackgroundDrain();
-        }
+      }
+      if (this.#pendingRootCommit?.epoch === commit.epoch) {
+        this.#pendingRootCommit = null;
+      }
+      if (this.#orchestrator !== null) {
+        this.#notifySourceCommit?.("aborted-root");
+        this.#requestBackgroundDrain();
       }
       return;
     }
@@ -721,6 +760,7 @@ export class NativeFacadeBridge<State> {
       return;
     }
 
+    if (this.#abortedRootEpochs.has(String(commit.epoch))) return;
     if (commit.epoch <= this.#committedRootEpoch) return;
     this.#committedRootEpoch = commit.epoch;
     if (commit.epoch > this.#rootEpoch) this.#rootEpoch = commit.epoch;
@@ -816,8 +856,8 @@ export class NativeFacadeBridge<State> {
     }
   }
 
-  #queueOutputDrain(watermark?: NativeOutputWatermark): Promise<void> {
-    const operation = this.#outputTail.then(() => this.#drainOutput(watermark));
+  #queueOutputDrain(watermark?: NativeOutputWatermark, discard = false): Promise<void> {
+    const operation = this.#outputTail.then(() => this.#drainOutput(watermark, discard));
     this.#outputTail = operation.then(
       () => undefined,
       (error: unknown) => {
@@ -828,9 +868,9 @@ export class NativeFacadeBridge<State> {
     return operation;
   }
 
-  async #drainOutput(watermark?: NativeOutputWatermark): Promise<void> {
+  async #drainOutput(watermark?: NativeOutputWatermark, discard = false): Promise<void> {
     await drainNativeFacadeOutput({
-      onOutput: this.#onOutput,
+      onOutput: discard ? undefined : this.#onOutput,
       outputSequence: this.#nativeOutputSequence,
       session: this.#session,
       setOutputSequence: (sequence) => {
@@ -866,6 +906,34 @@ export class NativeFacadeBridge<State> {
     if (pending === null) return;
     this.#pendingNativeInput = null;
     pending.reject(error);
+  }
+
+  #shouldAdmitNativeCommit(submission: NativeCommitSubmission | Uint8Array): boolean {
+    if (submission instanceof Uint8Array || submission.context === undefined) return true;
+    const rootEpoch = submission.context.rootEpoch;
+    if (!this.#abortedRootEpochs.has(rootEpoch)) return true;
+    this.#discardPendingNativeCommit(rootEpoch);
+    return false;
+  }
+
+  #discardPendingNativeCommit(rootEpoch: string | bigint): void {
+    const value = String(rootEpoch);
+    for (let index = this.#pendingCommitQueue.length - 1; index >= 0; index -= 1) {
+      if (this.#pendingCommitQueue[index]?.context.rootEpoch === value) {
+        this.#pendingCommitQueue.splice(index, 1);
+      }
+    }
+  }
+
+  #rememberAbortedRootEpoch(epoch: bigint): void {
+    const rootEpoch = String(epoch);
+    this.#abortedRootEpochs.delete(rootEpoch);
+    this.#abortedRootEpochs.add(rootEpoch);
+    while (this.#abortedRootEpochs.size > 256) {
+      const oldest = this.#abortedRootEpochs.values().next().value;
+      if (oldest === undefined) return;
+      this.#abortedRootEpochs.delete(oldest);
+    }
   }
 
   #stageNativeRootCorrelation(commit: NativeRootCommit): void {

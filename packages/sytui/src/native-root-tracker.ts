@@ -7,22 +7,33 @@ type NativeRootListener = (commit: NativeRootCommit) => void;
 function notifyNativeRoot(
   listeners: ReadonlySet<NativeRootListener>,
   commit: NativeRootCommit,
-): void {
-  for (const listener of listeners) listener(commit);
+): unknown[] {
+  const failures: unknown[] = [];
+  for (const listener of listeners) {
+    try {
+      listener(commit);
+    } catch (cause: unknown) {
+      failures.push(cause);
+    }
+  }
+  return failures;
 }
 
 function notifyNativeRootAbort(
   listeners: ReadonlySet<NativeRootListener>,
   createCommit: (phase: NativeRootCommit["phase"], epoch: bigint) => NativeRootCommit,
   epoch: bigint,
-): void {
-  try {
-    notifyNativeRoot(listeners, createCommit("aborted", epoch));
-  } catch (cause: unknown) {
-    throw cause instanceof Error
-      ? cause
-      : new Error("native root abort notification failed", { cause });
+): unknown[] {
+  return notifyNativeRoot(listeners, createCommit("aborted", epoch));
+}
+
+function throwFailures(message: string, failures: readonly unknown[]): never {
+  if (failures.length === 1) {
+    const [failure] = failures;
+    if (failure instanceof Error) throw failure;
+    throw new Error(message, { cause: failure });
   }
+  throw new AggregateError(failures, message);
 }
 
 export function trackNativeRoot(renderRoot: SytuiRenderRoot): Readonly<{
@@ -39,6 +50,9 @@ export function trackNativeRoot(renderRoot: SytuiRenderRoot): Readonly<{
     const sequence = ++renderSequence;
     const output = renderRoot(root, context);
     let preparedCommit: NativeRootCommit | null = null;
+    let lifecycle: "new" | "prepared" | "stale" | "committed" | "aborted" = "new";
+    let prepareCalled = false;
+    let commitStarted = false;
     const createCommit = (phase: NativeRootCommit["phase"], epoch: bigint): NativeRootCommit =>
       Object.freeze({
         artifacts: output.artifacts,
@@ -51,82 +65,92 @@ export function trackNativeRoot(renderRoot: SytuiRenderRoot): Readonly<{
     return Object.freeze({
       ...output,
       onPrepare: (): void => {
-        output.onPrepare?.();
-        if (sequence <= committedSequence || preparedCommit !== null) return;
+        if (prepareCalled || lifecycle !== "new") return;
+        prepareCalled = true;
+        try {
+          output.onPrepare?.();
+        } catch (cause: unknown) {
+          lifecycle = "aborted";
+          const failures: unknown[] = [cause];
+          try {
+            output.onAbort?.();
+          } catch (abortCause: unknown) {
+            failures.push(abortCause);
+          }
+          throwFailures("native root preparation failed", failures);
+        }
+        if (lifecycle !== "new") return;
+        if (sequence <= committedSequence) {
+          lifecycle = "stale";
+          return;
+        }
         commitEpoch += 1n;
         const commit = createCommit("prepared", commitEpoch);
         preparedCommit = commit;
+        lifecycle = "prepared";
+        const failures = notifyNativeRoot(listeners, commit);
+        if (failures.length === 0) return;
+        preparedCommit = null;
+        lifecycle = "aborted";
         try {
-          notifyNativeRoot(listeners, commit);
-        } catch (cause: unknown) {
-          preparedCommit = null;
-          try {
-            notifyNativeRootAbort(listeners, createCommit, commit.epoch);
-          } catch (abortCause: unknown) {
-            throw new AggregateError([cause, abortCause], "native root preparation aborted", {
-              cause: abortCause,
-            });
-          }
-          throw cause instanceof Error
-            ? cause
-            : new Error("native root preparation failed", { cause });
+          output.onAbort?.();
+        } catch (abortCause: unknown) {
+          failures.push(abortCause);
         }
+        failures.push(...notifyNativeRootAbort(listeners, createCommit, commit.epoch));
+        throwFailures("native root preparation aborted", failures);
       },
       onAbort: (): void => {
+        if (lifecycle === "aborted" || lifecycle === "committed" || commitStarted) return;
         const aborted = preparedCommit;
         preparedCommit = null;
-        let failure: unknown = null;
+        lifecycle = "aborted";
+        const failures: unknown[] = [];
         try {
           output.onAbort?.();
         } catch (cause: unknown) {
-          failure = cause;
+          failures.push(cause);
         }
         if (aborted !== null) {
-          try {
-            notifyNativeRootAbort(listeners, createCommit, aborted.epoch);
-          } catch (cause: unknown) {
-            failure =
-              failure === null
-                ? cause
-                : new AggregateError([failure, cause], "native root abort notification failed", {
-                    cause,
-                  });
-          }
+          failures.push(...notifyNativeRootAbort(listeners, createCommit, aborted.epoch));
         }
-        if (failure !== null) {
-          if (failure instanceof Error) throw failure;
-          throw new Error("native root abort failed", { cause: failure });
-        }
+        if (failures.length > 0) throwFailures("native root abort failed", failures);
       },
       onCommit: (): void => {
-        output.onCommit?.();
-        if (sequence <= committedSequence) {
-          const stale = preparedCommit;
+        if (lifecycle === "aborted" || lifecycle === "committed" || commitStarted) return;
+        commitStarted = true;
+        try {
+          output.onCommit?.();
+        } catch (cause: unknown) {
+          const failures: unknown[] = [cause];
+          const prepared = preparedCommit;
           preparedCommit = null;
-          if (stale !== null) notifyNativeRootAbort(listeners, createCommit, stale.epoch);
-          return;
+          lifecycle = "aborted";
+          try {
+            output.onAbort?.();
+          } catch (abortCause: unknown) {
+            failures.push(abortCause);
+          }
+          if (prepared !== null) {
+            failures.push(...notifyNativeRootAbort(listeners, createCommit, prepared.epoch));
+          }
+          throwFailures("native root commit failed", failures);
         }
         const prepared = preparedCommit;
         preparedCommit = null;
+        lifecycle = "committed";
+        if (sequence <= committedSequence) return;
         committedSequence = sequence;
         latestRoot = root;
         const commit =
           prepared === null
             ? createCommit("committed", ++commitEpoch)
             : createCommit("committed", prepared.epoch);
-        try {
-          notifyNativeRoot(listeners, commit);
-        } catch (cause: unknown) {
-          if (prepared !== null) {
-            try {
-              notifyNativeRootAbort(listeners, createCommit, prepared.epoch);
-            } catch (abortCause: unknown) {
-              throw new AggregateError([cause, abortCause], "native root commit aborted", {
-                cause: abortCause,
-              });
-            }
-          }
-          throw cause instanceof Error ? cause : new Error("native root commit failed", { cause });
+        const failures = notifyNativeRoot(listeners, commit);
+        if (failures.length > 0) {
+          // The wrapped render has already committed. A listener failure is
+          // fatal to the observer, but must not roll back the published root.
+          throwFailures("native root commit notification failed", failures);
         }
       },
     });

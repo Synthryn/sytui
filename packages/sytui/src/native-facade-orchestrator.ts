@@ -22,6 +22,7 @@ interface NativeFacadeOrchestratorOptions {
   readonly rows: number;
   readonly session: NativeSessionHandle;
   readonly source: NativeOrchestratorSource;
+  readonly shouldAdmitCommit?: NativeOrchestratorOptions["shouldAdmitCommit"];
 }
 
 export function createNativeFacadeOrchestrator(
@@ -39,6 +40,9 @@ export function createNativeFacadeOrchestrator(
     ...(onInputRecords === undefined ? {} : { onInputRecords }),
     ...(onResizeAcknowledged === undefined ? {} : { onResizeAcknowledged }),
     onCommitAdmitted: options.onCommitAdmitted,
+    ...(options.shouldAdmitCommit === undefined
+      ? {}
+      : { shouldAdmitCommit: options.shouldAdmitCommit }),
     onCommitAcknowledged: options.onCommitAcknowledged,
     priority: "commit",
     beforeSessionDispose: options.beforeSessionDispose,
