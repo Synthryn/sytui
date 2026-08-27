@@ -17,7 +17,8 @@ import {
   type ComponentHostResult,
   type ComponentRunnerArtifact,
   type ComponentRunner,
-  ComponentRunnerHandle,
+  type ComponentRunnerHandle,
+  createHostComponentRunnerHandle,
   type ComponentRunnerLoader,
   type ComponentStartReceipt,
   type ComponentCloseReceipt,
@@ -44,21 +45,23 @@ export interface ComponentSupervisor {
 const RUNNER_LOADERS = new WeakMap<object, RunnerHandleRecord>();
 
 /**
- * Create the opaque hand-off used by production extension loaders.
+ * Create the opaque hand-off used by deterministic host fixtures.
  *
  * The binding is parsed and retained by the host, but the loader is not
  * called here or while admission is still being checked. The supervisor
  * invokes it only after the host-owned trusted artifact record and this
- * binding match byte-for-byte and identity-for-identity.
+ * binding match byte-for-byte and identity-for-identity. This entrypoint is
+ * intentionally omitted from the package index; a production loader must
+ * create the handle inside the host-owned artifact loading boundary.
  */
-export function createComponentRunnerHandle(
+export function createComponentRunnerHandleForTest(
   artifactValue: unknown,
   loader: ComponentRunnerLoader,
 ): ComponentRunnerHandle {
   if (typeof loader !== "function") {
     throw new TypeError("a Component runner loader must be a function");
   }
-  const handle = new ComponentRunnerHandle();
+  const handle = createHostComponentRunnerHandle();
   const artifact = parseTrustedArtifact(artifactValue);
   RUNNER_LOADERS.set(
     handle,

@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   componentFailure,
-  createComponentRunnerHandle,
   createComponentSupervisor,
   ComponentRunnerHandle,
   MAX_COMPONENT_ARTIFACT_BYTES,
@@ -15,7 +14,10 @@ import {
   type ComponentSupervisor,
   type ComponentTaskRequest,
 } from "../src/index.ts";
-import { createComponentSupervisorForTest } from "../src/supervisor.ts";
+import {
+  createComponentRunnerHandleForTest,
+  createComponentSupervisorForTest,
+} from "../src/supervisor.ts";
 import {
   DeterministicExecutionGate,
   DeferredComponentRunner,
@@ -27,6 +29,7 @@ import {
 const sceneCase = canonicalValues.cases.find((entry) => entry.schemaId === "SceneSnapshot");
 if (sceneCase === undefined) throw new Error("canonical SceneSnapshot fixture is missing");
 const BASE_SCENE: unknown = sceneCase.value;
+const CURRENT_PLATFORM = process.platform === "win32" ? "windows" : process.platform;
 
 function resourceProfile(overrides: Readonly<Record<string, unknown>> = {}): unknown {
   return {
@@ -120,7 +123,7 @@ function trustedArtifact(overrides: Readonly<Record<string, unknown>> = {}): unk
     semanticHash: "b".repeat(64),
     contractId: "sytui.core",
     contractRevision: SYTUI_CORE_REVISION,
-    platform: "darwin",
+    platform: CURRENT_PLATFORM,
     provenanceDigest: "c".repeat(64),
     publisher: { name: "Example", source: "https://example.test/sytui" },
     imports: ["sytui:diagnostics/write", "sytui:task/timer"],
@@ -233,6 +236,10 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 async function flushLifecycle(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
+}
+
+function constructForgedComponentRunnerHandle(): void {
+  Reflect.construct(ComponentRunnerHandle, [Symbol("forged")]);
 }
 
 describe("SyTUI supervised Component test host", () => {
@@ -700,12 +707,22 @@ describe("SyTUI supervised Component test host", () => {
     expect(runner.starts).toHaveLength(0);
   });
 
+  it("does not expose a public factory for executable runner bindings", async () => {
+    const publicHost = await import("../src/index.ts");
+
+    expect(Object.hasOwn(publicHost, "createComponentRunnerHandle")).toBe(false);
+  });
+
+  it("rejects a forged handle constructor token", () => {
+    expect(constructForgedComponentRunnerHandle).toThrow(TypeError);
+  });
+
   it("verifies trusted artifact bytes before constructing a production runner", () => {
     let factoryCalls = 0;
     const result = createComponentSupervisor(
       manifest({ artifactDigest: "d".repeat(64), provenanceDigest: "c".repeat(64) }),
       policy({ trustedArtifact: trustedArtifact() }),
-      createComponentRunnerHandle(trustedArtifact(), () => {
+      createComponentRunnerHandleForTest(trustedArtifact(), () => {
         factoryCalls += 1;
         return new HostileComponentRunner();
       }),
@@ -729,7 +746,7 @@ describe("SyTUI supervised Component test host", () => {
         provenanceDigest: "c".repeat(64),
       }),
       policy({ trustedArtifact: admittedArtifact }),
-      createComponentRunnerHandle(artifactFor("substituted component"), () => {
+      createComponentRunnerHandleForTest(artifactFor("substituted component"), () => {
         loaderCalls += 1;
         return new HostileComponentRunner();
       }),
@@ -753,7 +770,7 @@ describe("SyTUI supervised Component test host", () => {
         provenanceDigest: "c".repeat(64),
       }),
       policy({ trustedArtifact: artifact }),
-      createComponentRunnerHandle(artifact, (loadedArtifact) => {
+      createComponentRunnerHandleForTest(artifact, (loadedArtifact) => {
         received.push(loadedArtifact);
         return new HostileComponentRunner();
       }),
@@ -768,7 +785,7 @@ describe("SyTUI supervised Component test host", () => {
         semanticHash: "b".repeat(64),
         contractId: "sytui.core",
         contractRevision: SYTUI_CORE_REVISION,
-        platform: "darwin",
+        platform: CURRENT_PLATFORM,
         provenanceDigest: "c".repeat(64),
         publisher: { name: "Example", source: "https://example.test/sytui" },
         imports: ["sytui:diagnostics/write", "sytui:task/timer"],
@@ -785,7 +802,7 @@ describe("SyTUI supervised Component test host", () => {
         provenanceDigest: "c".repeat(64),
       }),
       policy({ trustedArtifact: admittedArtifact }),
-      createComponentRunnerHandle(trustedArtifact({ semanticHash: "e".repeat(64) }), () => {
+      createComponentRunnerHandleForTest(trustedArtifact({ semanticHash: "e".repeat(64) }), () => {
         loaderCalls += 1;
         return new HostileComponentRunner();
       }),
@@ -810,7 +827,7 @@ describe("SyTUI supervised Component test host", () => {
     const oversizedResult = createComponentSupervisor(
       manifest(),
       policy({ trustedArtifact: oversized }),
-      createComponentRunnerHandle(oversized, () => {
+      createComponentRunnerHandleForTest(oversized, () => {
         oversizedCalls += 1;
         return new HostileComponentRunner();
       }),
@@ -829,7 +846,7 @@ describe("SyTUI supervised Component test host", () => {
     const malformedResult = createComponentSupervisor(
       manifest(),
       policy({ trustedArtifact: malformed }),
-      createComponentRunnerHandle(malformed, () => {
+      createComponentRunnerHandleForTest(malformed, () => {
         malformedCalls += 1;
         return new HostileComponentRunner();
       }),
@@ -845,7 +862,7 @@ describe("SyTUI supervised Component test host", () => {
   });
 
   it("refuses a raw runner object on the public supervisor boundary", () => {
-    const runner = new ComponentRunnerHandle();
+    const runner = ComponentRunnerHandle.prototype;
     const result = createComponentSupervisor(
       manifest(),
       policy(),
@@ -865,7 +882,7 @@ describe("SyTUI supervised Component test host", () => {
     const result = createComponentSupervisor(
       manifest(),
       policy(),
-      createComponentRunnerHandle(trustedArtifact(), () => {
+      createComponentRunnerHandleForTest(trustedArtifact(), () => {
         loaderCalls += 1;
         return new HostileComponentRunner();
       }),
@@ -889,7 +906,7 @@ describe("SyTUI supervised Component test host", () => {
         semanticHash: "b".repeat(64),
         contractId: "sytui.core",
         contractRevision: SYTUI_CORE_REVISION,
-        platform: "darwin",
+        platform: CURRENT_PLATFORM,
         provenanceDigest: "c".repeat(64),
         publisher: { name: "Example", source: "https://example.test/sytui" },
         imports: ["sytui:diagnostics/write", "sytui:task/timer"],
@@ -901,7 +918,7 @@ describe("SyTUI supervised Component test host", () => {
         provenanceDigest: "c".repeat(64),
       }),
       policy({ trustedArtifact: artifact }),
-      createComponentRunnerHandle(artifact, () => runner),
+      createComponentRunnerHandleForTest(artifact, () => runner),
       new DeterministicExecutionGate(),
     );
 

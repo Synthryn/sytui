@@ -16,6 +16,10 @@ This package is a deterministic test host, not a production Wasm sandbox or a
 terminal backend. A future process runner must implement the same injected
 runner and deadline boundaries without broadening this private contract.
 
+Production runner handles are created inside a host-owned artifact loader; the
+package root intentionally exposes no callback-to-handle factory. Deterministic
+fixtures use the explicit private test entrypoint in the source tree.
+
 Component hosts enforce the independent extension API line by default. A
 manifest declares an `extensionApi` major.minor comparator range, and admission
 refuses missing, malformed, or incompatible ranges with a typed remedy before

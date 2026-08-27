@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { createComponentRunnerHandle } from "@sytui/extension-host";
 import { SYTUI_CORE_REVISION } from "@sytui/spec";
+import { createComponentRunnerHandleForTest } from "../../sytui-extension-host/src/supervisor.ts";
 
 import {
   createSytuiExtensionAdapter,
@@ -108,7 +108,7 @@ function runtime(): Pick<SytuiExtensionAdapterOptions, "runner" | "executionGate
       return starts;
     },
     loadedArtifacts,
-    runner: createComponentRunnerHandle(trustedArtifact(), (artifact) => {
+    runner: createComponentRunnerHandleForTest(trustedArtifact(), (artifact) => {
       loadedArtifacts.push(artifact);
       return runner;
     }),
@@ -168,7 +168,7 @@ describe("public extension takeover adapter", () => {
 
   it("passes an opaque handle to host admission before loading its runner", () => {
     let loaderCalls = 0;
-    const handle = createComponentRunnerHandle(trustedArtifact(), () => {
+    const handle = createComponentRunnerHandleForTest(trustedArtifact(), () => {
       loaderCalls += 1;
       return {
         start: () => Promise.resolve({ kind: "ready", memoryBytes: 1, imports: [] }),

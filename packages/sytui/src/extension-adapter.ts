@@ -218,5 +218,3 @@ export type {
 };
 
 export type SytuiExtensionError = SytuiError;
-
-export { createComponentRunnerHandle } from "@sytui/extension-host";

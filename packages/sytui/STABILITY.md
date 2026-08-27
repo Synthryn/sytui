@@ -32,7 +32,7 @@ called a stable public release. Every package currently reports version
 | `@sytui/host-node`      | Supported (incubation) | Node input, terminal routing, writer, and teardown host        | Low-level host; ordinary applications should enter through `sytui`.                           |
 | `@sytui/testing`        | Supported (incubation) | Deterministic component, frame, and user-event tests           | Development/test dependency; it does not replace a physical PTY test.                         |
 | `@sytui/extension-sdk`  | Supported (incubation) | Declarative extension manifests and compatibility checks       | Use through `createSytuiExtensionAdapter`; package values remain bounded and value-only.      |
-| `@sytui/extension-host` | Experimental           | Supervised extension lifecycle behind the public facade        | The caller must provide an isolated runner and execution gate; this is not a process sandbox. |
+| `@sytui/extension-host` | Experimental           | Supervised extension lifecycle behind the public facade        | Use a host-produced isolated runner handle and execution gate; this is not a process sandbox. |
 
 The supported list is a controlled-use list, not a claim that the packages
 are semver-stable or ready for an unpinned public install.

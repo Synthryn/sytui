@@ -24,6 +24,12 @@ export default defineConfig({
         find: /^@sytui\/host-node$/u,
         replacement: fileURLToPath(new URL("../sytui-host-node/src/index.ts", import.meta.url)),
       },
+      {
+        find: /^@sytui\/extension-host$/u,
+        replacement: fileURLToPath(
+          new URL("../sytui-extension-host/src/index.ts", import.meta.url),
+        ),
+      },
     ],
   },
 });
