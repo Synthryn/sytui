@@ -5,7 +5,6 @@ const core = await import("@sytui/core");
 
 const PUBLIC_FACTORIES = Object.freeze([
   "createAccessibilityBridge",
-  "createSceneRenderCache",
   "createSemanticHost",
   "createStyleCompiler",
   "compileKeymap",
@@ -24,6 +23,25 @@ const REMOVED_RETAINED_HOST_EXPORTS = Object.freeze([
   "createFaultingWriter",
   "createMemoryHost",
   "createMemoryTerminal",
+const REMOVED_ENGINE_EXPORTS = Object.freeze([
+  "analyzeLineBreaks",
+  "auto",
+  "cellWidth",
+  "createSceneRenderCache",
+  "fixed",
+  "flex",
+  "getUnicodeProfile",
+  "inputLineBreakLength",
+  "inputLineRanges",
+  "LINE_BREAK_PROFILE",
+  "renderUnicode",
+  "segmentUnicode",
+  "solveLayout",
+  "truncateGraphemes",
+  "truncateToCells",
+  "UNICODE_PROFILES",
+  "wrapLineBreaks",
+  "wrapToCells",
 ]);
 
 test("compiled core entrypoint exposes public host and renderer factories", () => {
@@ -35,6 +53,12 @@ test("compiled core entrypoint exposes public host and renderer factories", () =
 test("compiled core entrypoint does not expose the removed retained host", () => {
   for (const name of REMOVED_RETAINED_HOST_EXPORTS) {
     assert.equal(name in core, false, `removed @sytui/core export is still public: ${name}`);
+  }
+});
+
+test("compiled core entrypoint does not expose removed TypeScript engine APIs", () => {
+  for (const name of REMOVED_ENGINE_EXPORTS) {
+    assert.equal(name in core, false, `removed @sytui/core export is still present: ${name}`);
   }
 });
 
@@ -62,14 +86,4 @@ test("compiled core entrypoint exposes bounded keymap authoring", () => {
   ]);
   assert.equal(defined.ok, true);
   assert.equal(core.formatCanonicalKeySequence("g g").value.signature, "g>g");
-});
-
-test("compiled core entrypoint exposes the bounded render cache lifecycle", () => {
-  const cache = core.createSceneRenderCache({ maxEntries: 1 });
-  assert.equal(cache.maxEntries, 1);
-  assert.equal(cache.size, 0);
-  assert.equal(typeof cache.render, "function");
-  assert.deepEqual(cache.stats, { bypasses: 0, evictions: 0, hits: 0, misses: 0 });
-  cache.clear();
-  assert.equal(cache.size, 0);
 });

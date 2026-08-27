@@ -3436,9 +3436,7 @@ mod tests {
     #[test]
     fn bounded_unicode_17_line_break_vectors_match_the_adapter() {
         assert_line_break_fixture(
-            include_str!(
-                "../../../packages/sytui-core/test/fixtures/LineBreakTest-17.0.0.bounded.txt"
-            ),
+            include_str!("../tests/fixtures/LineBreakTest-17.0.0.bounded.txt"),
             14,
         );
     }
@@ -3446,7 +3444,7 @@ mod tests {
     #[test]
     fn full_unicode_17_line_break_corpus_matches_the_adapter() {
         assert_line_break_fixture(
-            include_str!("../../../packages/sytui-core/test/fixtures/LineBreakTest-17.0.0.txt"),
+            include_str!("../tests/fixtures/LineBreakTest-17.0.0.txt"),
             19_338,
         );
     }

@@ -141,56 +141,6 @@ export type {
   VisualLayer,
 } from "./interaction.ts";
 export type { NormalizedScene, SceneIdScopes } from "./scene-admission.ts";
-export { auto, fixed, flex, percent, solveLayout } from "./layout.ts";
-export type {
-  LayoutAlignment,
-  LayoutAxis,
-  LayoutCondition,
-  LayoutDiagnostic,
-  LayoutInsets,
-  LayoutIntrinsicSize,
-  LayoutLength,
-  LayoutNode,
-  LayoutOverlay,
-  LayoutOverflow,
-  LayoutPlacement,
-  LayoutRect,
-  LayoutRequest,
-  LayoutResult,
-  LayoutViewport,
-} from "./layout.ts";
-export { analyzeLineBreaks, LINE_BREAK_PROFILE, wrapLineBreaks } from "./line-break.ts";
-export { inputLineBreakLength, inputLineRanges } from "./input-line-break.ts";
-export type { InputLineRange } from "./input-line-break.ts";
-export type {
-  LineBreakAnalysis,
-  LineBreakBoundary,
-  LineBreakClass,
-  LineBreakCluster,
-  LineBreakOpportunity,
-  LineBreakProfile,
-  LineBreakRequest,
-  LineWrapRequest,
-  WrappedLine,
-} from "./line-break.ts";
-export { getUnicodeProfile, renderUnicode, segmentUnicode, UNICODE_PROFILES } from "./unicode.ts";
-export { cellWidth, truncateGraphemes, truncateToCells, wrapToCells } from "./cell-text.ts";
-export type { CellTextOptions } from "./cell-text.ts";
-export type {
-  UnicodeCell,
-  UnicodeCluster,
-  UnicodeClusterKind,
-  UnicodeDiagnostic,
-  UnicodeDiagnosticCode,
-  UnicodeProfile,
-  UnicodeProfileId,
-  UnicodeRenderRequest,
-  UnicodeRenderResult,
-  UnicodeSegmentRequest,
-  UnicodeSegmentation,
-  UnicodeSpan,
-  UnicodeTextInput,
-} from "./unicode.ts";
 export {
   composeCellFrame,
   frameFromUnicode,
@@ -217,12 +167,7 @@ export {
   MAX_HYPERLINK_URI_LENGTH,
 } from "./link-policy.ts";
 export type { HyperlinkUriRejection, HyperlinkUriSafety } from "./link-policy.ts";
-export {
-  createSceneRenderCache,
-  renderScene,
-  renderSceneFrame,
-  renderSceneSnapshot,
-} from "./render-pipeline.ts";
+export { renderScene, renderSceneFrame, renderSceneSnapshot } from "./render-pipeline.ts";
 export type { InputCursorSelection } from "./render-composition.ts";
 export {
   createCustomSurface,
@@ -249,9 +194,6 @@ export type {
   CustomSurfaceStyle,
 } from "./custom-surface.ts";
 export type {
-  SceneRenderCache,
-  SceneRenderCacheOptions,
-  SceneRenderCacheStats,
   SceneRenderDeltaStats,
   SceneRenderMetrics,
   SceneRenderMetricsOptions,

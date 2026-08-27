@@ -141,8 +141,7 @@ fn unicode_admission_rejects_oversized_payloads_before_decoding() {
 
 #[test]
 fn native_segmentation_matches_the_unicode_17_grapheme_break_corpus() {
-    let corpus =
-        include_str!("../../../packages/sytui-core/test/fixtures/GraphemeBreakTest-17.0.0.txt");
+    let corpus = include_str!("fixtures/GraphemeBreakTest-17.0.0.txt");
     let mut vector_count = 0;
     for line in corpus.lines() {
         let body = line.split('#').next().unwrap_or_default().trim();
