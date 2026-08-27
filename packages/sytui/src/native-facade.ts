@@ -49,6 +49,7 @@ import {
 } from "./native-facade-commit.ts";
 import { createNativeFacadeOrchestrator } from "./native-facade-orchestrator.ts";
 import { assertNativeFacadeHealthy, recordNativeFacadeError } from "./native-facade-error.ts";
+import { assertNativeOutputAuthority } from "./native-output-authority.ts";
 
 type NativeInputIngressHost = {
   readonly attachNativeInputIngress: (ingress: NodeTerminalNativeInputIngress) => () => void;
@@ -70,6 +71,8 @@ interface NativeFacadeBridgeOptions<State> {
   /** Theme and terminal preferences used by the native retained projection. */
   readonly theme?: StyleTheme;
   readonly styleEnvironment?: StyleEnvironment;
+  /** Require the framed output and applied-witness API used by the sole writer. */
+  readonly nativeOutputAuthority?: boolean;
   readonly onOutput?: NativeOutputHandler;
   /** Stages the public frame/root witness before native admission. */
   readonly onNativeRootPrepared?: (correlation: {
@@ -115,6 +118,7 @@ export class NativeFacadeBridge<State> {
   readonly #suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
   readonly #theme: StyleTheme;
   readonly #styleEnvironment: StyleEnvironment;
+  readonly #nativeOutputAuthority: boolean;
   readonly #onOutput: NativeOutputHandler | undefined;
   readonly #onNativeRootPrepared:
     | ((correlation: { readonly frame: string; readonly rootEpoch: string }) => void)
@@ -183,6 +187,7 @@ export class NativeFacadeBridge<State> {
     this.#suppressNativeResize = options.suppressNativeResize;
     this.#theme = options.theme ?? DEFAULT_THEME;
     this.#styleEnvironment = options.styleEnvironment ?? {};
+    this.#nativeOutputAuthority = options.nativeOutputAuthority === true;
     this.#onOutput = options.onOutput;
     this.#onNativeRootPrepared = options.onNativeRootPrepared;
     this.#onNativeOutputReady = options.onNativeOutputReady;
@@ -341,6 +346,7 @@ export class NativeFacadeBridge<State> {
     try {
       const session = this.#sessionFactory();
       this.#session = session;
+      if (this.#nativeOutputAuthority) assertNativeOutputAuthority(session, this.#onOutput);
       const reconciler = createComponentReconciler({
         theme: this.#theme,
         styleEnvironment: this.#styleEnvironment,
@@ -811,6 +817,7 @@ export class NativeFacadeBridge<State> {
         this.#nativeOutputSequence = sequence;
       },
       styleEnvironment: this.#styleEnvironment,
+      requireFramedOutput: this.#nativeOutputAuthority,
       ...(watermark === undefined ? {} : { watermark }),
     });
   }

@@ -354,6 +354,38 @@ class FramedFakeNativeSession extends FakeNativeSession {
   }
 }
 
+interface ScriptedOutputStep {
+  readonly peek: NativeOutputChunk;
+  readonly drain: NativeOutputChunk | null;
+}
+
+class ScriptedFramedNativeSession extends FakeNativeSession {
+  readonly #steps: readonly ScriptedOutputStep[];
+  #step = 0;
+
+  constructor(steps: readonly ScriptedOutputStep[]) {
+    super();
+    this.#steps = steps;
+  }
+
+  override pendingOutput(): number {
+    return this.#steps
+      .slice(this.#step)
+      .reduce((total, step) => total + (step.peek.total - step.peek.offset), 0);
+  }
+
+  peekOutputWithProvenance(): NativeOutputChunk | null {
+    return this.#steps[this.#step]?.peek ?? null;
+  }
+
+  drainOutputWithProvenance(_maximum: number): NativeOutputChunk | null {
+    const step = this.#steps[this.#step];
+    if (step === undefined) return null;
+    this.#step += 1;
+    return step.drain;
+  }
+}
+
 function nativeOutputReceipt(
   bytes: Uint8Array,
   sequence: number,
@@ -378,6 +410,23 @@ function nativeOutputReceipt(
         error: null,
       },
     },
+  };
+}
+
+function outputChunk(
+  bytes: readonly number[],
+  offset: number,
+  total = 3,
+  overrides: Readonly<Partial<NativeOutputChunk>> = {},
+): NativeOutputChunk {
+  return {
+    bytes: Uint8Array.from(bytes),
+    transaction: "1",
+    frame: "public-1",
+    rootEpoch: "7",
+    offset,
+    total,
+    ...overrides,
   };
 }
 
@@ -725,6 +774,102 @@ describe("native public facade bridge", () => {
       { transaction: "2", frame: "native-2", rootEpoch: "0" },
     ]);
     expect(session.pendingOutput()).toBe(0);
+  });
+
+  it("refuses a legacy session when native output owns the physical writer", async () => {
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+      nativeOutputAuthority: true,
+      onOutput: (bytes, _watermark) => nativeOutputReceipt(bytes, 1),
+    });
+
+    await expect(bridge.start()).rejects.toMatchObject({
+      code: "SYTUI_NATIVE_API_UNSUPPORTED",
+    });
+    expect(String(bridge.lastError)).toContain("framed native session API");
+    expect(session.isDisposed()).toBe(true);
+  });
+
+  it("accumulates short framed output chunks before one physical write", async () => {
+    const session = new ScriptedFramedNativeSession([
+      {
+        peek: outputChunk([0x41, 0x42, 0x43], 0),
+        drain: outputChunk([0x41], 0),
+      },
+      {
+        peek: outputChunk([0x42, 0x43], 1),
+        drain: outputChunk([0x42], 1),
+      },
+      {
+        peek: outputChunk([0x43], 2),
+        drain: outputChunk([0x43], 2),
+      },
+    ]);
+    const writes: Uint8Array[] = [];
+    const watermarks: NativeOutputWatermark[] = [];
+
+    await drainNativeFacadeOutput({
+      onOutput: (bytes, watermark) => {
+        writes.push(bytes);
+        watermarks.push(requireNativeOutputWatermark(watermark));
+        return nativeOutputReceipt(bytes, writes.length);
+      },
+      outputSequence: 0,
+      session,
+      setOutputSequence: () => undefined,
+      styleEnvironment: {},
+    });
+
+    expect(writes).toEqual([Uint8Array.from([0x41, 0x42, 0x43])]);
+    expect(watermarks).toEqual([{ transaction: "1", frame: "public-1", rootEpoch: "7" }]);
+    expect(session.pendingOutput()).toBe(0);
+  });
+
+  it("does not physically write malformed framed output fragments", async () => {
+    const malformed: readonly (readonly ScriptedOutputStep[])[] = [
+      [
+        {
+          peek: outputChunk([0x41, 0x42], 0, 2),
+          drain: outputChunk([0x41], 1, 2),
+        },
+      ],
+      [
+        {
+          peek: outputChunk([0x41], 0, 2),
+          drain: outputChunk([0x41], 0, 2),
+        },
+        {
+          peek: outputChunk([0x42], 0, 2),
+          drain: outputChunk([0x42], 0, 2),
+        },
+      ],
+      [
+        {
+          peek: outputChunk([0x41], 0, 1),
+          drain: outputChunk([0x42], 0, 1),
+        },
+      ],
+    ];
+    for (const steps of malformed) {
+      const session = new ScriptedFramedNativeSession(steps);
+      const writes: Uint8Array[] = [];
+      await expect(
+        drainNativeFacadeOutput({
+          onOutput: (bytes, _watermark) => {
+            writes.push(bytes);
+            return nativeOutputReceipt(bytes, writes.length);
+          },
+          outputSequence: 0,
+          session,
+          setOutputSequence: () => undefined,
+          styleEnvironment: {},
+        }),
+      ).rejects.toThrow(/framed output (?:chunk|record)/u);
+      expect(writes).toEqual([]);
+    }
   });
 
   it("keeps a later commit-framed output record behind its own watermark", async () => {

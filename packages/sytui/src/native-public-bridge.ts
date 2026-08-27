@@ -30,6 +30,7 @@ export function createPublicNativeBridge<State>(
     suppressNativeResize,
     ...(theme === undefined ? {} : { theme }),
     ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
+    nativeOutputAuthority: true,
     onOutput: (bytes, watermark) => assembled.host.writeNativeOutput(bytes, watermark),
     onNativeRootPrepared: assembled.host.stageNativeOutputCorrelation,
     onNativeOutputReady: () => assembled.host.markNativeOutputReady(),

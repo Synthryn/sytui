@@ -6,11 +6,13 @@ import type {
   NativeSessionHandle,
 } from "@sytui/host-node";
 import { assertNativeOutputReceipt, type NativeOutputHandler } from "./native-output-boundary.ts";
+import { assertNativeOutputAuthority } from "./native-output-authority.ts";
 
 const ESC = 0x1b;
 const CSI = 0x5b;
 const SGR = 0x6d;
 const TEXT_ENCODER = new TextEncoder();
+const MAX_NATIVE_OUTPUT_RECORD_BYTES = 4 * 1024 * 1024;
 
 const ANSI16_RGB: readonly (readonly [number, number, number])[] = [
   [0, 0, 0],
@@ -86,6 +88,8 @@ export async function drainNativeFacadeOutput(options: {
   readonly session: NativeSessionHandle | null;
   readonly setOutputSequence: (sequence: number) => void;
   readonly styleEnvironment: StyleEnvironment;
+  /** Refuse the legacy flat queue when native output is the sole writer. */
+  readonly requireFramedOutput?: boolean;
   /** Native applied commit watermark covering every drained output frame. */
   readonly watermark?: NativeOutputWatermark;
 }): Promise<void> {
@@ -94,6 +98,9 @@ export async function drainNativeFacadeOutput(options: {
   if (hasFramedOutput(session)) {
     await drainFramedNativeOutput({ ...options, session }, session);
     return;
+  }
+  if (options.requireFramedOutput === true) {
+    assertNativeOutputAuthority(session, options.onOutput);
   }
   let sequence = options.outputSequence;
   while (session.pendingOutput() > 0) {
@@ -140,14 +147,10 @@ async function drainFramedNativeOutput(
       // its own applied witness can drain it on the next scheduler turn.
       return;
     }
-    const chunk = session.drainOutputWithProvenance(peek.total - peek.offset);
-    if (chunk === null || chunk.bytes.byteLength === 0) {
-      throw new Error("native facade framed output drain made no progress");
-    }
-    if (!sameNativeOutputChunk(chunk, peek)) {
-      throw new Error("native facade output chunk witness changed while draining");
-    }
-    const output = adaptNativeOutput(chunk.bytes, options.styleEnvironment);
+    const output = adaptNativeOutput(
+      drainCompleteFramedOutputRecord(session, peek),
+      options.styleEnvironment,
+    );
     const expectedFrameId = `native-${sequence + 1}`;
     const onOutput = options.onOutput;
     if (onOutput !== undefined) {
@@ -157,6 +160,51 @@ async function drainFramedNativeOutput(
     sequence += 1;
     options.setOutputSequence(sequence);
   }
+}
+
+function drainCompleteFramedOutputRecord(
+  session: NativeFramedSession,
+  initial: NativeOutputChunk,
+): Uint8Array {
+  if (
+    initial.total === 0 ||
+    initial.total > MAX_NATIVE_OUTPUT_RECORD_BYTES ||
+    initial.offset !== 0
+  ) {
+    throw new Error(
+      "native facade framed output record did not start at a bounded zero offset; rebuild or install a current native artifact",
+    );
+  }
+  const output = new Uint8Array(initial.total);
+  let offset = 0;
+  while (offset < initial.total) {
+    const peek = session.peekOutputWithProvenance();
+    if (peek === null) {
+      throw new Error("native facade framed output ended before its declared total");
+    }
+    if (!sameNativeOutputRecord(peek, initial) || peek.offset !== offset) {
+      throw new Error("native facade framed output chunk offset or witness was not contiguous");
+    }
+    if (peek.bytes.byteLength === 0) {
+      throw new Error("native facade framed output drain made no progress");
+    }
+    const chunk = session.drainOutputWithProvenance(initial.total - offset);
+    if (chunk === null || chunk.bytes.byteLength === 0) {
+      throw new Error("native facade framed output drain made no progress");
+    }
+    if (!sameNativeOutputChunk(chunk, peek) || chunk.offset !== offset) {
+      throw new Error("native facade framed output chunk offset or witness changed while draining");
+    }
+    if (chunk.bytes.byteLength > initial.total - offset) {
+      throw new Error("native facade framed output chunk exceeded its declared total");
+    }
+    if (!sameBytes(chunk.bytes, peek.bytes)) {
+      throw new Error("native facade framed output chunk bytes changed while draining");
+    }
+    output.set(chunk.bytes, offset);
+    offset += chunk.bytes.byteLength;
+  }
+  return output;
 }
 
 function hasFramedOutput(session: NativeSessionHandle): session is NativeFramedSession {
@@ -186,14 +234,24 @@ function sameNativeOutputWatermark(
 }
 
 function sameNativeOutputChunk(left: NativeOutputChunk, right: NativeOutputChunk): boolean {
+  return sameNativeOutputRecord(left, right) && left.offset === right.offset;
+}
+
+function sameNativeOutputRecord(left: NativeOutputChunk, right: NativeOutputChunk): boolean {
   return (
     sameNativeOutputWatermark(
       nativeOutputChunkWatermark(left),
       nativeOutputChunkWatermark(right),
-    ) &&
-    left.offset === right.offset &&
-    left.total === right.total
+    ) && left.total === right.total
   );
+}
+
+function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.byteLength > right.byteLength) return false;
+  for (let index = 0; index < left.byteLength; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
 }
 
 function csiEnd(bytes: Uint8Array, start: number): number | null {

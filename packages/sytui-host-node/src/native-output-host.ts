@@ -1,6 +1,6 @@
 import type { TerminalTransaction } from "@sytui/spec";
 
-import type { NodeHostWriteReceipt } from "./host-node-contracts.ts";
+import { NodeTerminalHostError, type NodeHostWriteReceipt } from "./host-node-contracts.ts";
 import { toHostError } from "./host-node-validation.ts";
 import type { NativeOutputCorrelationRegistry } from "./native-output-correlation.ts";
 import {
@@ -19,11 +19,24 @@ export function nativeSuppressedWrite(
   correlations: NativeOutputCorrelationRegistry,
   barriers: NativeOutputBarrierQueue,
 ): Promise<NodeHostWriteReceipt> {
-  const rootEpoch = correlations.rootEpoch(transaction.targetFrameId);
+  const rootEpoch = correlations.peek(transaction.targetFrameId);
   if (rootEpoch === undefined) {
-    barriers.register(transaction.transactionId);
-  } else {
-    barriers.registerPending(transaction.transactionId, transaction.targetFrameId, rootEpoch);
+    throw new NodeTerminalHostError(
+      "SYTUI_HOST_TRANSACTION_INVALID",
+      "a staged native output frame and root epoch correlation",
+      `native output frame ${transaction.targetFrameId} was not staged before admission`,
+      "stage the public frame/root witness before submitting its terminal transaction",
+    );
+  }
+  barriers.registerPending(transaction.transactionId, transaction.targetFrameId, rootEpoch);
+  const consumedRootEpoch = correlations.consume(transaction.targetFrameId);
+  if (consumedRootEpoch !== rootEpoch) {
+    throw new NodeTerminalHostError(
+      "SYTUI_HOST_TRANSACTION_INVALID",
+      "an unchanged native output frame and root epoch correlation",
+      `native output frame ${transaction.targetFrameId} changed while its barrier was reserved`,
+      "discard the route and create a fresh terminal host before retrying native output",
+    );
   }
   return Promise.resolve(nativeSuppressedWriteReceipt(transaction, session.snapshot));
 }
