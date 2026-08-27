@@ -5,13 +5,27 @@ import { describe, expect, it } from "vitest";
 import {
   UI_THEME_CLASS_NAMES,
   UI_THEME_GLYPHS,
+  UI_THEME_GLYPH_POLICY,
+  UI_THEME_RECIPE_CONTRACTS,
   UI_THEME_RECIPE_NAMES,
   UI_THEME_RECIPES,
+  UI_THEME_TYPOGRAPHY,
+  inspectUIThemeRecipe,
+  resolveUIThemeGlyph,
+  uiThemeClassName,
   withUIThemeGlyphs,
+  type UIThemeRecipeInspection,
 } from "../src/index.ts";
 import { mergeUIClassName } from "../src/theme.ts";
 
 function requireCompilation(result: ReturnType<typeof compileStyle>) {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
+function requireInspection(
+  result: ReturnType<typeof inspectUIThemeRecipe>,
+): UIThemeRecipeInspection {
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
@@ -170,5 +184,82 @@ describe("@sytui/ui semantic theme glyphs", () => {
     expect(branded).toBe("row card bold");
     expect(compilation.style.paint.background).toBe("danger");
     expect(compilation.style.paint.emphasis).toContain("bold");
+  });
+
+  it("exposes one deeply immutable contract for every catalogue recipe", () => {
+    expect(Object.keys(UI_THEME_RECIPE_CONTRACTS)).toEqual([...UI_THEME_RECIPE_NAMES]);
+    expect(UI_THEME_GLYPH_POLICY).toEqual({
+      profile: "environment",
+      asciiFallback: true,
+      semantic: true,
+    });
+    expect(UI_THEME_TYPOGRAPHY.control).toEqual({ foregroundToken: "text", emphasis: [] });
+
+    for (const name of UI_THEME_RECIPE_NAMES) {
+      const contract = UI_THEME_RECIPE_CONTRACTS[name];
+      expect(contract.name).toBe(name);
+      expect(contract.className).toBe(UI_THEME_CLASS_NAMES[name]);
+      expect(contract.recipe).toBe(UI_THEME_RECIPES[name]);
+      expect(contract.states).toContain("base");
+      expect(Object.isFrozen(contract)).toBe(true);
+      expect(Object.isFrozen(contract.recipe)).toBe(true);
+      expect(Object.isFrozen(contract.states)).toBe(true);
+    }
+  });
+
+  it("supports an explicit catalogue paint opt-out without dropping caller utilities", () => {
+    expect(uiThemeClassName("ui-button", { paint: false })).toBeUndefined();
+    expect(uiThemeClassName("ui-button", { paint: false, source: "row bold" })).toBe("row bold");
+    expect(uiThemeClassName("ui-button", { source: "truncate" })).toContain("bg-surface");
+  });
+
+  it("resolves semantic glyphs through explicit and ASCII profiles", () => {
+    const theme = withUIThemeGlyphs(DEFAULT_THEME);
+
+    expect(resolveUIThemeGlyph(theme, "selection")).toBe("▸");
+    expect(resolveUIThemeGlyph(theme, "selection", { environment: { ascii: true } })).toBe(">");
+    expect(resolveUIThemeGlyph(theme, "border", { profile: "ascii" })).toBe("-");
+    expect(resolveUIThemeGlyph(theme, "selection", { profile: "unicode" })).toBe("▸");
+  });
+
+  it("inspects recipe state and contrast output across terminal profiles", () => {
+    const theme = withUIThemeGlyphs({
+      ...DEFAULT_THEME,
+      id: "ui-inspection-theme",
+      mode: "dark",
+      branches: undefined,
+      tokens: {
+        ...DEFAULT_THEME.tokens,
+        text: "white",
+        surface: "black",
+        focus: "yellow",
+        selection: "blue",
+        border: "blue",
+      },
+    });
+    const focused = requireInspection(
+      inspectUIThemeRecipe(theme, "ui-button", {
+        state: { focus: true },
+        environment: { colorDepth: "ansi16" },
+      }),
+    );
+    expect(focused.contract.states).toContain("focus");
+    expect(focused.compilation.ir.paint.emphasis).toContain("inverse");
+    expect(focused.contrast.ratio).not.toBeNull();
+
+    const monochrome = requireInspection(
+      inspectUIThemeRecipe(theme, "ui-button", {
+        state: { selected: true },
+        environment: { ascii: true, noColor: true },
+      }),
+    );
+    expect(monochrome.compilation.ir.glyphProfile).toBe("ascii");
+    expect(monochrome.compilation.ir.paint).toMatchObject({
+      foreground: "default",
+      background: "default",
+      border: "default",
+    });
+    expect(monochrome.compilation.ir.paint.emphasis).toContain("inverse");
+    expect(monochrome.contrast.ratio).toBeNull();
   });
 });

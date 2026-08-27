@@ -1,8 +1,80 @@
-import type { StyleRecipe, StyleTheme, ThemeGlyph } from "@sytui/core";
+import {
+  assessStyleContrast,
+  compileStyle,
+  type StyleAttribute,
+  type StyleCompilation,
+  type StyleEnvironment,
+  type StyleRecipe,
+  type StyleState,
+  type StyleTheme,
+  type ThemeGlyph,
+} from "@sytui/core";
+import { contractSuccess, type ContractResult } from "@sytui/spec";
 import type { ComposedClassName } from "@sytui/jsx";
 
 /** Stable names used by UI libraries for non-colour visual state. */
 export type UIThemeGlyphName = "border" | "selection";
+
+/** The profile used when a semantic glyph is projected to terminal text. */
+export type UIThemeGlyphProfile = "environment" | "unicode" | "ascii";
+
+/** State names that a catalogue recipe can expose to an inspector. */
+export type UIThemeVisualState =
+  | "base"
+  | "focus"
+  | "focusWithin"
+  | "hover"
+  | "selected"
+  | "active"
+  | "disabled";
+
+/** Shared typography roles keep semantic text independent from terminal paint. */
+export type UIThemeTypographyRole = "body" | "control" | "heading" | "loading" | "muted" | "status";
+
+/** Whether a class-name helper contributes the catalogue's semantic paint. */
+export interface UIThemeClassNameOptions {
+  readonly paint?: boolean;
+  readonly source?: string;
+}
+
+/** The environment-aware glyph contract shared by every catalogue recipe. */
+export interface UIThemeGlyphPolicy {
+  readonly profile: UIThemeGlyphProfile;
+  readonly asciiFallback: boolean;
+  readonly semantic: boolean;
+}
+
+/** Typed typography metadata exposed alongside the recipe contract. */
+export interface UIThemeTypographyPolicy {
+  readonly foregroundToken: string;
+  readonly emphasis: readonly StyleAttribute[];
+}
+
+/** One immutable, inspectable visual contract for a catalogue recipe. */
+export interface UIThemeRecipeContract {
+  readonly name: UIThemeRecipeName;
+  readonly className: string;
+  readonly recipe: StyleRecipe;
+  readonly states: readonly UIThemeVisualState[];
+  readonly typography: UIThemeTypographyRole;
+  readonly glyph: UIThemeGlyphPolicy;
+}
+
+/** Inputs for compiling and inspecting one recipe under a terminal profile. */
+export interface UIThemeRecipeInspectionOptions {
+  readonly state?: Partial<StyleState>;
+  readonly environment?: StyleEnvironment;
+  readonly minimumContrastRatio?: number;
+}
+
+/** A compiled recipe plus its deterministic readability assessment. */
+export interface UIThemeRecipeInspection {
+  readonly contract: UIThemeRecipeContract;
+  readonly compilation: StyleCompilation;
+  readonly contrast: ReturnType<typeof assessStyleContrast>;
+}
+
+export type UIThemeRecipeInspectionResult = ContractResult<UIThemeRecipeInspection>;
 
 /**
  * A component-level visual cue. Components carry this name through the
@@ -60,16 +132,18 @@ export const UI_THEME_RECIPE_NAMES: readonly UIThemeRecipeName[] = Object.freeze
  * theme controls the colours while NO_COLOR still retains emphasis cues.
  */
 export const UI_THEME_CLASS_NAMES: Readonly<Record<UIThemeRecipeName, string>> = Object.freeze({
-  "ui-surface": "col p-1 bg-surface fg-text",
-  "ui-panel": "col gap-1 p-1 bg-surface fg-text border-border",
+  "ui-surface": "col p-1 bg-surface fg-text disabled:dim disabled:fg-muted",
+  "ui-panel": "col gap-1 p-1 bg-surface fg-text border-border disabled:dim disabled:fg-muted",
   "ui-dialog":
     "col gap-1 p-1 bg-raised fg-text border-accent focus:border-focus focus:inverse disabled:dim disabled:fg-muted",
   "ui-menu":
     "col p-1 bg-surface fg-text border-border focus:border-focus focus:inverse hover:border-focus hover:inverse disabled:dim disabled:fg-muted",
   "ui-table": "col bg-surface fg-text border-border selected:bg-selection selected:inverse",
   "ui-status": "row gap-1 p-1 bg-surface fg-text border-border",
-  "ui-error": "col gap-1 p-1 bg-surface fg-danger border-danger bold",
-  "ui-loading": "col gap-1 p-1 bg-surface fg-accent border-accent dim",
+  "ui-error":
+    "col gap-1 p-1 bg-surface fg-danger border-danger bold disabled:dim disabled:fg-muted",
+  "ui-loading":
+    "col gap-1 p-1 bg-surface fg-accent border-accent dim disabled:dim disabled:fg-muted",
   "ui-disabled": "dim fg-muted",
   "ui-button":
     "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse focus:fg-text selected:bg-selection selected:inverse hover:border-focus hover:inverse disabled:dim disabled:fg-muted",
@@ -90,7 +164,7 @@ export const UI_THEME_CLASS_NAMES: Readonly<Record<UIThemeRecipeName, string>> =
  * Theme recipes expose the same visual contract to third-party components
  * that use `style.recipe` instead of the catalogue primitives.
  */
-export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> = Object.freeze({
+export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> = deepFreeze({
   "ui-surface": {
     base: {
       layout: { direction: "column", padding: 1 },
@@ -371,6 +445,144 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   },
 });
 
+/** The state axes understood by all catalogue recipe inspectors. */
+const UI_THEME_STATE_KEYS = [
+  "focus",
+  "focusWithin",
+  "hover",
+  "selected",
+  "active",
+  "disabled",
+] as const satisfies readonly Exclude<UIThemeVisualState, "base">[];
+
+/** Shared glyph policy: semantic names first, with an explicit ASCII escape hatch. */
+export const UI_THEME_GLYPH_POLICY: UIThemeGlyphPolicy = Object.freeze({
+  profile: "environment",
+  asciiFallback: true,
+  semantic: true,
+});
+
+/** Semantic typography roles used by the catalogue's visual contracts. */
+export const UI_THEME_TYPOGRAPHY: Readonly<Record<UIThemeTypographyRole, UIThemeTypographyPolicy>> =
+  deepFreeze({
+    body: { foregroundToken: "text", emphasis: [] },
+    control: { foregroundToken: "text", emphasis: [] },
+    heading: { foregroundToken: "heading", emphasis: ["bold"] },
+    loading: { foregroundToken: "accent", emphasis: ["dim"] },
+    muted: { foregroundToken: "muted", emphasis: ["dim"] },
+    status: { foregroundToken: "text", emphasis: [] },
+  });
+
+/**
+ * One frozen map joins the class-name and recipe paths. Consumers can inspect
+ * the same state, typography, and glyph contract that catalogue components use.
+ */
+export const UI_THEME_RECIPE_CONTRACTS: Readonly<Record<UIThemeRecipeName, UIThemeRecipeContract>> =
+  deepFreeze(Object.fromEntries(recipeContractEntries()));
+
+/** Return the immutable visual contract for one built-in recipe. */
+export function getUIThemeRecipeContract(name: UIThemeRecipeName): UIThemeRecipeContract {
+  return UI_THEME_RECIPE_CONTRACTS[name];
+}
+
+/**
+ * Compose a catalogue class name while explicitly allowing callers to opt out
+ * of catalogue paint. A caller-supplied source class remains available in
+ * either mode, so layout or interaction utilities can be kept independently.
+ */
+export function uiThemeClassName(
+  name: UIThemeRecipeName,
+  options: UIThemeClassNameOptions = {},
+): ComposedClassName | undefined {
+  return mergeUIClassName(
+    options.paint === false ? undefined : UI_THEME_CLASS_NAMES[name],
+    options.source,
+  );
+}
+
+/** Resolve a semantic catalogue glyph using an explicit or environment profile. */
+export function resolveUIThemeGlyph(
+  theme: StyleTheme,
+  name: UIThemeGlyphName,
+  options: Readonly<{
+    readonly profile?: UIThemeGlyphProfile;
+    readonly environment?: Pick<StyleEnvironment, "ascii">;
+  }> = {},
+): string | undefined {
+  const glyph = theme.glyphs[name];
+  if (glyph === undefined) return undefined;
+  const profile = options.profile ?? (options.environment?.ascii === true ? "ascii" : "unicode");
+  return profile === "ascii" ? glyph.ascii : glyph.unicode;
+}
+
+/** Compile one recipe and expose its deterministic contrast/readability result. */
+export function inspectUIThemeRecipe(
+  theme: StyleTheme,
+  name: UIThemeRecipeName,
+  options: UIThemeRecipeInspectionOptions = {},
+): UIThemeRecipeInspectionResult {
+  const compilation = compileStyle({
+    theme: withUIThemeGlyphs(theme),
+    recipe: name,
+    ...(options.state === undefined ? {} : { state: options.state }),
+    ...(options.environment === undefined ? {} : { environment: options.environment }),
+  });
+  if (!compilation.ok) return compilation;
+  const paint = compilation.value.ir.paint;
+  const contrast = assessStyleContrast(
+    paint.foreground,
+    paint.background,
+    options.minimumContrastRatio,
+  );
+  return contractSuccess(
+    Object.freeze({
+      contract: UI_THEME_RECIPE_CONTRACTS[name],
+      compilation: compilation.value,
+      contrast,
+    }),
+  );
+}
+
+function recipeVisualStates(recipe: StyleRecipe): readonly UIThemeVisualState[] {
+  const states: UIThemeVisualState[] = ["base"];
+  for (const variant of [...(recipe.variants ?? []), ...(recipe.compoundVariants ?? [])]) {
+    for (const state of UI_THEME_STATE_KEYS) {
+      if (variant.when.state?.[state] === true && !states.includes(state)) states.push(state);
+    }
+  }
+  return Object.freeze(states);
+}
+
+function typographyRole(name: UIThemeRecipeName): UIThemeTypographyRole {
+  if (name === "ui-disabled") return "muted";
+  if (name === "ui-loading") return "loading";
+  if (name === "ui-error") return "status";
+  if (
+    name === "ui-button" ||
+    name === "ui-input" ||
+    name === "ui-radio" ||
+    name === "ui-checkbox" ||
+    name === "ui-switch"
+  ) {
+    return "control";
+  }
+  return "body";
+}
+
+function recipeContractEntries(): readonly (readonly [UIThemeRecipeName, UIThemeRecipeContract])[] {
+  return UI_THEME_RECIPE_NAMES.map((name): readonly [UIThemeRecipeName, UIThemeRecipeContract] => [
+    name,
+    {
+      name,
+      className: UI_THEME_CLASS_NAMES[name],
+      recipe: UI_THEME_RECIPES[name],
+      states: recipeVisualStates(UI_THEME_RECIPES[name]),
+      typography: typographyRole(name),
+      glyph: UI_THEME_GLYPH_POLICY,
+    },
+  ]);
+}
+
 /** Compose a catalogue default with caller-owned Tailwind-like utilities. */
 export function mergeUIClassName(
   defaults: string | undefined,
@@ -406,4 +618,13 @@ export function withUIThemeGlyphs(theme: StyleTheme): StyleTheme {
     glyphs: Object.freeze({ ...UI_THEME_GLYPHS, ...theme.glyphs }),
     recipes: Object.freeze({ ...UI_THEME_RECIPES, ...theme.recipes }),
   });
+}
+
+/** Freeze catalogue data recursively so inspection cannot observe mutable state. */
+function deepFreeze<T>(value: T): T {
+  if (typeof value !== "object" || value === null || Object.isFrozen(value)) return value;
+  for (const key of Object.keys(value)) {
+    deepFreeze(Reflect.get(value, key));
+  }
+  return Object.freeze(value);
 }

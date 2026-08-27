@@ -141,16 +141,9 @@ export type {
   VirtualListWindow,
 } from "@sytui/core";
 
-export {
-  UI_THEME_CLASS_NAMES,
-  UI_THEME_GLYPHS,
-  UI_THEME_RECIPE_NAMES,
-  UI_THEME_RECIPES,
-  withUIThemeGlyphs,
-} from "./theme.ts";
+export * from "./theme.ts";
 export { cx, MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS };
 export type { ClassNameValue, ComposedClassName };
-export type { UIThemeGlyphName, UIThemeGlyphProps, UIThemeRecipeName } from "./theme.ts";
 
 export { createActionBinding, createActionRegistry, UIActionRegistry } from "./actions.ts";
 export { AgentStream } from "./agent-stream.ts";

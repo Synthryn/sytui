@@ -147,6 +147,14 @@ loading/error/disabled states, and button/input/radio/checkbox/switch controls.
 Focus, selection, and disabled variants retain an emphasis cue when the host
 has no colour; ASCII glyph fallbacks come from the same theme helper.
 
+`UI_THEME_RECIPE_CONTRACTS` is the typed inspection surface for this catalogue:
+each entry joins its recipe, utility class, state axes, typography role, and
+glyph policy. `inspectUIThemeRecipe(theme, name, options)` compiles one entry
+for a terminal environment and reports the resulting paint contrast. To opt
+out of catalogue paint while retaining caller-owned utilities, use
+`uiThemeClassName(name, { paint: false, source: "..." })`; a custom
+`style.recipe` remains the complete replacement path for a component.
+
 After building the package, run `node --test test/public-import.test.mjs` to
 verify the compiled public entrypoint. The package test command runs this
 smoke check after the source suite.
