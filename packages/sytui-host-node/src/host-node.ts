@@ -238,6 +238,15 @@ export class NodeTerminalHost {
 
   stopNativeInputAdmissions = (): Promise<void> => this.#reader.stopNativeInputAdmissions();
 
+  /** Enable barriers for renders submitted after native startup has drained. */
+  markNativeOutputReady = (): void => this.#nativeOutputBarriers.markReady();
+
+  /** Defer native render barriers until the public bridge has started. */
+  deferNativeOutputBarriers = (): void => this.#nativeOutputBarriers.deferUntilReady();
+
+  /** Release suppressed renders when native applies a no-op frame. */
+  acknowledgeNativeOutput = (): void => this.#nativeOutputBarriers.complete();
+
   /** Enable native frame output as the sole physical writer before opening. */
   enableNativeOutputAuthority(): void {
     if (this.#state !== "new") {
