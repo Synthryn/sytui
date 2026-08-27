@@ -2,9 +2,10 @@
 
 use std::collections::VecDeque;
 use std::sync::{
-    Arc, Mutex,
+    Arc, Condvar, Mutex,
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
+use std::thread::JoinHandle;
 
 use napi::{
     Status,
@@ -20,7 +21,7 @@ use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, MAX_PENDING_COMMITS, Mutation,
     MutationBatch, NodeGeneration, NodeId, SemanticEvent as ProtocolSemanticEvent, SessionId,
 };
-use sytui_terminal::{InputParser, MAX_INPUT_BUFFER_BYTES, TerminalEventAssembler, TerminalSize};
+use sytui_terminal::{AssembledInput, InputEvent, InputParser, TerminalEventAssembler};
 
 use crate::terminal::{DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES, DEFAULT_ROWS, NativeTerminal};
 use crate::{
@@ -230,6 +231,25 @@ struct AppliedCommit {
 }
 
 #[derive(Debug)]
+enum PendingWork {
+    Commit(PendingCommit),
+    Input(PendingInput),
+    Resize { pending: PendingInput, columns: u16, rows: u16 },
+}
+
+#[derive(Debug)]
+enum CompletedCommit {
+    Event(Box<NativeEvent>),
+    Error(BindingError),
+}
+
+#[derive(Debug)]
+enum CompletedInput {
+    Event(PendingInput),
+    Error(BindingError),
+}
+
+#[derive(Debug)]
 pub(super) struct InputDrain {
     pub(super) bytes: Vec<u8>,
     pub(super) admissions: Vec<NativeInputAdmission>,
@@ -243,18 +263,23 @@ pub(super) struct InputFeedAck {
 
 pub(super) struct SessionState {
     disposed: bool,
-    pub(super) engine: Engine,
-    pending: VecDeque<PendingCommit>,
-    pending_input: VecDeque<PendingInput>,
+    work: VecDeque<PendingWork>,
+    completed: VecDeque<CompletedCommit>,
+    completed_input: VecDeque<CompletedInput>,
+    in_flight: usize,
+    in_flight_commits: usize,
+    in_flight_input: usize,
     event_limit: usize,
-    terminal: Option<NativeTerminal>,
-    assembler: Option<TerminalEventAssembler>,
     input_parser: InputParser,
+    assembler: Option<TerminalEventAssembler>,
     frame_columns: u16,
     frame_rows: u16,
+    next_input_timestamp: u64,
     next_input_admission: u64,
     last_frame_revision: Option<u64>,
     last_applied_commit: Option<AppliedCommit>,
+    output: VecDeque<u8>,
+    maximum_output: usize,
 }
 
 impl Default for SessionState {
@@ -265,24 +290,27 @@ impl Default for SessionState {
 
 impl SessionState {
     fn with_event_limit(event_limit: usize) -> Self {
-        let terminal =
-            NativeTerminal::new(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES).ok();
         let assembler =
             SessionId::new(1).ok().and_then(|session| TerminalEventAssembler::new(session).ok());
         Self {
             disposed: false,
-            engine: Engine::new(),
-            pending: VecDeque::new(),
-            pending_input: VecDeque::new(),
+            work: VecDeque::new(),
+            completed: VecDeque::new(),
+            completed_input: VecDeque::new(),
+            in_flight: 0,
+            in_flight_commits: 0,
+            in_flight_input: 0,
             event_limit: event_limit.max(1),
-            terminal,
-            assembler,
             input_parser: InputParser::new(),
+            assembler,
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
+            next_input_timestamp: 1,
             next_input_admission: 1,
             last_frame_revision: None,
             last_applied_commit: None,
+            output: VecDeque::new(),
+            maximum_output: DEFAULT_OUTPUT_BYTES,
         }
     }
 }
@@ -293,40 +321,51 @@ impl SessionState {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
 
-        if let Some(terminal) = self.terminal.as_mut() {
-            terminal.close()?;
-        }
         self.disposed = true;
-        self.pending = VecDeque::new();
-        self.pending_input = VecDeque::new();
+        self.work.clear();
+        self.completed.clear();
+        self.completed_input.clear();
+        self.in_flight = 0;
+        self.in_flight_commits = 0;
+        self.in_flight_input = 0;
         self.input_parser.clear();
         self.assembler = None;
-        self.terminal = None;
         self.last_frame_revision = None;
         self.last_applied_commit = None;
+        self.next_input_timestamp = 1;
         self.next_input_admission = 1;
-        self.engine = Engine::new();
+        self.output.clear();
         Ok(())
     }
 
     fn has_pending_work(&self) -> bool {
-        !self.pending.is_empty() || !self.pending_input.is_empty()
+        self.pending_work_len() > 0
     }
 
     fn pending_work_len(&self) -> usize {
-        self.pending.len().saturating_add(self.pending_input.len())
+        self.work
+            .len()
+            .saturating_add(self.in_flight)
+            .saturating_add(self.completed.len())
+            .saturating_add(self.completed_input.len())
     }
 
-    fn terminal(&self) -> BindingResult<&NativeTerminal> {
-        self.terminal
-            .as_ref()
-            .ok_or_else(|| BindingError::internal("native terminal is unavailable"))
+    fn pending_commit_len(&self) -> usize {
+        self.work
+            .iter()
+            .filter(|work| matches!(work, PendingWork::Commit(_)))
+            .count()
+            .saturating_add(self.in_flight_commits)
+            .saturating_add(self.completed.len())
     }
 
-    fn terminal_mut(&mut self) -> BindingResult<&mut NativeTerminal> {
-        self.terminal
-            .as_mut()
-            .ok_or_else(|| BindingError::internal("native terminal is unavailable"))
+    fn pending_input_len(&self) -> usize {
+        self.work
+            .iter()
+            .filter(|work| matches!(work, PendingWork::Input(_) | PendingWork::Resize { .. }))
+            .count()
+            .saturating_add(self.in_flight_input)
+            .saturating_add(self.completed_input.len())
     }
 
     fn assembler(&self) -> BindingResult<&TerminalEventAssembler> {
@@ -335,75 +374,36 @@ impl SessionState {
             .ok_or_else(|| BindingError::internal("native event assembler is unavailable"))
     }
 
-    fn frame_options(&self, columns: u16) -> BindingResult<FramePipelineOptions> {
-        let capabilities = self.terminal()?.capabilities();
-        let color_depth = match capabilities.color_depth {
-            sytui_terminal::TerminalColorDepth::Monochrome => AnsiColorDepth::Monochrome,
-            sytui_terminal::TerminalColorDepth::Ansi16 => AnsiColorDepth::Ansi16,
-            sytui_terminal::TerminalColorDepth::Ansi256 => AnsiColorDepth::Ansi256,
-            sytui_terminal::TerminalColorDepth::TrueColor => AnsiColorDepth::TrueColor,
-        };
-        let mut options = FramePipelineOptions::new(columns);
-        options.ansi.capabilities = AnsiCapabilities {
-            color_depth,
-            synchronized_output: capabilities.synchronized_output,
-            cursor: capabilities.cursor,
-        };
-        options.ansi.maximum_bytes = self.terminal()?.maximum_output()?;
-        Ok(options)
+    fn has_ready_work(&self) -> bool {
+        !self.completed.is_empty() || !self.completed_input.is_empty()
     }
 }
 
-/// Opaque native session handle exposed to Node-API.
-///
-/// The state is intentionally private. JavaScript receives only the handle's
-/// methods and cannot inspect or retain native implementation state.
-#[napi]
-pub struct NativeSession {
-    pub(super) state: Arc<Mutex<SessionState>>,
-    wake_count: Arc<AtomicU64>,
-    pub(super) wake_handler: Arc<Mutex<Option<WakeHandler>>>,
-    wake_dispatch: Arc<Mutex<()>>,
-    wake_cleanup_complete: Arc<AtomicBool>,
+#[derive(Clone)]
+struct WakeNotifier {
+    handler: Arc<Mutex<Option<WakeHandler>>>,
+    dispatch: Arc<Mutex<()>>,
     #[cfg(test)]
-    wake_dispatch_hook: Option<Arc<WakeDispatchHook>>,
+    hook: Option<Arc<WakeDispatchHook>>,
 }
 
-impl NativeSession {
-    pub(super) fn new_handle() -> Self {
-        Self::with_event_limit(DEFAULT_EVENT_LIMIT)
+impl WakeNotifier {
+    fn dispatch(&self) -> BindingResult<()> {
+        let _dispatch = self
+            .dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        self.dispatch_held()
     }
 
-    pub(super) fn with_event_limit(event_limit: usize) -> Self {
-        Self {
-            state: Arc::new(Mutex::new(SessionState::with_event_limit(event_limit))),
-            wake_count: Arc::new(AtomicU64::new(0)),
-            wake_handler: Arc::new(Mutex::new(None)),
-            wake_dispatch: Arc::new(Mutex::new(())),
-            wake_cleanup_complete: Arc::new(AtomicBool::new(false)),
-            #[cfg(test)]
-            wake_dispatch_hook: None,
-        }
-    }
-
-    #[cfg(test)]
-    pub(super) fn with_event_limit_and_wake_hook(
-        event_limit: usize,
-        wake_dispatch_hook: Arc<WakeDispatchHook>,
-    ) -> Self {
-        let mut session = Self::with_event_limit(event_limit);
-        session.wake_dispatch_hook = Some(wake_dispatch_hook);
-        session
-    }
-
-    fn dispatch_wake_locked(&self) -> BindingResult<()> {
+    fn dispatch_held(&self) -> BindingResult<()> {
         #[cfg(test)]
-        if let Some(wake_dispatch_hook) = self.wake_dispatch_hook.as_ref() {
-            wake_dispatch_hook.wait_if_armed();
+        if let Some(hook) = self.hook.as_ref() {
+            hook.wait_if_armed();
         }
         let wake_handler = {
             let handler = self
-                .wake_handler
+                .handler
                 .lock()
                 .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
             handler.as_ref().cloned()
@@ -421,13 +421,483 @@ impl NativeSession {
         }
         Ok(())
     }
+}
+
+struct WorkerRuntime {
+    engine: Engine,
+    terminal: NativeTerminal,
+    frame_columns: u16,
+    frame_rows: u16,
+    #[cfg(test)]
+    render_delay_hook: Option<Arc<RenderDelayHook>>,
+}
+
+impl WorkerRuntime {
+    fn new(#[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>) -> BindingResult<Self> {
+        Ok(Self {
+            engine: Engine::new(),
+            terminal: NativeTerminal::new(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES)?,
+            frame_columns: DEFAULT_COLUMNS,
+            frame_rows: DEFAULT_ROWS,
+            #[cfg(test)]
+            render_delay_hook,
+        })
+    }
+
+    #[cfg(test)]
+    fn wait_for_render_release(&self) {
+        if let Some(hook) = self.render_delay_hook.as_ref() {
+            hook.wait_if_armed();
+        }
+    }
+}
+
+struct WorkerHandle {
+    state: Arc<Mutex<SessionState>>,
+    signal: Arc<Condvar>,
+    join: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl WorkerHandle {
+    fn start(
+        state: Arc<Mutex<SessionState>>,
+        notifier: WakeNotifier,
+        #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
+    ) -> Self {
+        let signal = Arc::new(Condvar::new());
+        let worker_state = Arc::clone(&state);
+        let worker_signal = Arc::clone(&signal);
+        let join = std::thread::spawn(move || {
+            worker_loop(
+                &worker_state,
+                &worker_signal,
+                &notifier,
+                #[cfg(test)]
+                render_delay_hook,
+            );
+        });
+        Self { state, signal, join: Mutex::new(Some(join)) }
+    }
+
+    fn notify(&self) {
+        self.signal.notify_one();
+    }
+
+    fn stop_and_join(&self) -> BindingResult<()> {
+        self.signal.notify_all();
+        let join = self
+            .join
+            .lock()
+            .map_err(|_| BindingError::internal("native session worker lock is poisoned"))?
+            .take();
+        let Some(join) = join else { return Ok(()) };
+        if join.thread().id() == std::thread::current().id() {
+            return Err(BindingError::internal("native session worker cannot join itself"));
+        }
+        join.join().map_err(|_| BindingError::internal("native session worker panicked"))
+    }
+}
+
+impl Drop for WorkerHandle {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.disposed = true;
+            state.work.clear();
+        }
+        self.signal.notify_all();
+        if let Ok(mut join) = self.join.lock() {
+            if let Some(join) = join.take() {
+                if join.thread().id() != std::thread::current().id() {
+                    let _ = join.join();
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+pub(super) struct RenderDelayHook {
+    armed: AtomicBool,
+    entered: Arc<std::sync::Barrier>,
+    release: Arc<std::sync::Barrier>,
+}
+
+#[cfg(test)]
+impl RenderDelayHook {
+    fn wait_if_armed(&self) {
+        if self.armed.swap(false, Ordering::AcqRel) {
+            self.entered.wait();
+            self.release.wait();
+        }
+    }
+}
+
+fn worker_loop(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
+) {
+    let mut runtime = match WorkerRuntime::new(
+        #[cfg(test)]
+        render_delay_hook,
+    ) {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            if let Ok(mut state) = state.lock() {
+                state.completed.push_back(CompletedCommit::Error(error));
+                state.in_flight = 0;
+                state.in_flight_commits = 0;
+                state.in_flight_input = 0;
+            }
+            let _ = notifier.dispatch();
+            return;
+        }
+    };
+
+    loop {
+        let work = {
+            let Ok(mut guard) = state.lock() else { return };
+            loop {
+                if guard.disposed {
+                    return;
+                }
+                if let Some(work) = guard.work.pop_front() {
+                    guard.in_flight = guard.in_flight.saturating_add(1);
+                    match work {
+                        PendingWork::Commit(_) => {
+                            guard.in_flight_commits = guard.in_flight_commits.saturating_add(1);
+                        }
+                        PendingWork::Input(_) | PendingWork::Resize { .. } => {
+                            guard.in_flight_input = guard.in_flight_input.saturating_add(1);
+                        }
+                    }
+                    break work;
+                }
+                guard = match signal.wait(guard) {
+                    Ok(guard) => guard,
+                    Err(_) => return,
+                };
+            }
+        };
+
+        match work {
+            PendingWork::Commit(pending) => {
+                execute_commit(state, signal, notifier, &mut runtime, pending);
+            }
+            PendingWork::Input(pending) => {
+                execute_input(state, signal, notifier, &runtime, pending);
+            }
+            PendingWork::Resize { pending, columns, rows } => {
+                execute_resize(state, signal, notifier, &mut runtime, pending, columns, rows);
+            }
+        }
+    }
+}
+
+fn execute_commit(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    pending: PendingCommit,
+) {
+    #[cfg(test)]
+    runtime.wait_for_render_release();
+
+    let mut candidate = runtime.engine.clone();
+    let applied = apply_pending_commit(&mut candidate, &pending, &runtime.terminal);
+    let (event, frame) = match applied {
+        Ok(applied) => applied,
+        Err(error) => {
+            publish_commit_error(state, signal, notifier, error);
+            return;
+        }
+    };
+    let maximum_writes = frame.ansi().bytes().len().max(1);
+    if let Err(error) = runtime.terminal.write_frame(frame.ansi().bytes(), maximum_writes) {
+        let _ = runtime.terminal.take_output(usize::MAX);
+        publish_commit_error(state, signal, notifier, error);
+        return;
+    }
+    let output = match runtime.terminal.take_output(usize::MAX) {
+        Ok(output) => output,
+        Err(error) => {
+            publish_commit_error(state, signal, notifier, error);
+            return;
+        }
+    };
+    let revision = frame.revision();
+    let geometry = event.applied.as_ref().map(|applied| applied.geometry.clone());
+    let transaction = match commit_transaction(&pending.batch) {
+        Ok(transaction) => transaction,
+        Err(error) => {
+            publish_commit_error(state, signal, notifier, error);
+            return;
+        }
+    };
+
+    let mut output = Some(output);
+    loop {
+        let Ok(mut guard) = state.lock() else { return };
+        if guard.disposed {
+            finish_in_flight(&mut guard, true);
+            signal.notify_all();
+            return;
+        }
+        let output_len = output.as_ref().map_or(0, Vec::len);
+        if output_len > guard.maximum_output.saturating_sub(guard.output.len()) {
+            guard = match signal.wait(guard) {
+                Ok(guard) => guard,
+                Err(_) => return,
+            };
+            drop(guard);
+            continue;
+        }
+
+        let ready_edge = !guard.has_ready_work();
+        if let Some(output) = output.take() {
+            guard.output.extend(output);
+        }
+        guard.completed.push_back(CompletedCommit::Event(Box::new(event)));
+        guard.last_frame_revision = Some(revision);
+        if let Some(geometry) = geometry {
+            guard.last_applied_commit =
+                Some(AppliedCommit { transaction, context: pending.context, geometry });
+        }
+        runtime.engine = candidate;
+        finish_in_flight(&mut guard, true);
+        drop(guard);
+        signal.notify_all();
+        if ready_edge {
+            let _ = notifier.dispatch();
+        }
+        return;
+    }
+}
+
+fn execute_input(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &WorkerRuntime,
+    mut pending: PendingInput,
+) {
+    if let Err(error) = resolve_input_target(&runtime.engine, &mut pending.event) {
+        publish_input_error(state, signal, notifier, error);
+        return;
+    }
+    publish_input_event(state, signal, notifier, pending);
+}
+
+fn execute_resize(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    pending: PendingInput,
+    columns: u16,
+    rows: u16,
+) {
+    if let Err(error) = runtime.terminal.resize(columns, rows) {
+        publish_input_error(state, signal, notifier, error);
+        return;
+    }
+    runtime.frame_columns = columns;
+    runtime.frame_rows = rows;
+    publish_input_event(state, signal, notifier, pending);
+}
+
+fn finish_in_flight(state: &mut SessionState, commit: bool) {
+    state.in_flight = state.in_flight.saturating_sub(1);
+    if commit {
+        state.in_flight_commits = state.in_flight_commits.saturating_sub(1);
+    } else {
+        state.in_flight_input = state.in_flight_input.saturating_sub(1);
+    }
+}
+
+fn publish_commit_error(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    error: BindingError,
+) {
+    let ready_edge = {
+        let Ok(mut guard) = state.lock() else { return };
+        if guard.disposed {
+            finish_in_flight(&mut guard, true);
+            signal.notify_all();
+            return;
+        }
+        let ready_edge = !guard.has_ready_work();
+        guard.completed.push_back(CompletedCommit::Error(error));
+        finish_in_flight(&mut guard, true);
+        ready_edge
+    };
+    signal.notify_all();
+    if ready_edge {
+        let _ = notifier.dispatch();
+    }
+}
+
+fn publish_input_event(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    pending: PendingInput,
+) {
+    let ready_edge = {
+        let Ok(mut guard) = state.lock() else { return };
+        if guard.disposed {
+            finish_in_flight(&mut guard, false);
+            signal.notify_all();
+            return;
+        }
+        let ready_edge = !guard.has_ready_work();
+        guard.completed_input.push_back(CompletedInput::Event(pending));
+        finish_in_flight(&mut guard, false);
+        ready_edge
+    };
+    signal.notify_all();
+    if ready_edge {
+        let _ = notifier.dispatch();
+    }
+}
+
+fn publish_input_error(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    error: BindingError,
+) {
+    let ready_edge = {
+        let Ok(mut guard) = state.lock() else { return };
+        if guard.disposed {
+            finish_in_flight(&mut guard, false);
+            signal.notify_all();
+            return;
+        }
+        let ready_edge = !guard.has_ready_work();
+        guard.completed_input.push_back(CompletedInput::Error(error));
+        finish_in_flight(&mut guard, false);
+        ready_edge
+    };
+    signal.notify_all();
+    if ready_edge {
+        let _ = notifier.dispatch();
+    }
+}
+
+fn resolve_input_target(engine: &Engine, event: &mut ProtocolSemanticEvent) -> BindingResult<()> {
+    if let ProtocolSemanticEvent::Pointer { target, pointer, column, row, .. } = event {
+        *target = engine
+            .resolve_pointer_target(pointer.get(), i64::from(*column), i64::from(*row))
+            .map_err(|error| {
+                BindingError::invalid_input(format!("pointer targeting failed: {error}"))
+            })?;
+    }
+    Ok(())
+}
+
+/// Opaque native session handle exposed to Node-API.
+///
+/// The state is intentionally private. JavaScript receives only the handle's
+/// methods and cannot inspect or retain native implementation state.
+#[napi]
+pub struct NativeSession {
+    pub(super) state: Arc<Mutex<SessionState>>,
+    worker: WorkerHandle,
+    wake_count: Arc<AtomicU64>,
+    pub(super) wake_handler: Arc<Mutex<Option<WakeHandler>>>,
+    wake_dispatch: Arc<Mutex<()>>,
+    wake_cleanup_complete: Arc<AtomicBool>,
+    #[cfg(test)]
+    wake_dispatch_hook: Option<Arc<WakeDispatchHook>>,
+}
+
+impl NativeSession {
+    pub(super) fn new_handle() -> Self {
+        Self::with_event_limit(DEFAULT_EVENT_LIMIT)
+    }
+
+    pub(super) fn with_event_limit(event_limit: usize) -> Self {
+        Self::with_event_limit_and_hook(
+            event_limit,
+            #[cfg(test)]
+            None,
+            #[cfg(test)]
+            None,
+        )
+    }
+
+    fn with_event_limit_and_hook(
+        event_limit: usize,
+        #[cfg(test)] wake_dispatch_hook: Option<Arc<WakeDispatchHook>>,
+        #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
+    ) -> Self {
+        let state = Arc::new(Mutex::new(SessionState::with_event_limit(event_limit)));
+        let wake_handler = Arc::new(Mutex::new(None));
+        let wake_dispatch = Arc::new(Mutex::new(()));
+        let notifier = WakeNotifier {
+            handler: Arc::clone(&wake_handler),
+            dispatch: Arc::clone(&wake_dispatch),
+            #[cfg(test)]
+            hook: wake_dispatch_hook.clone(),
+        };
+        Self {
+            worker: WorkerHandle::start(
+                Arc::clone(&state),
+                notifier,
+                #[cfg(test)]
+                render_delay_hook,
+            ),
+            state,
+            wake_count: Arc::new(AtomicU64::new(0)),
+            wake_handler,
+            wake_dispatch,
+            wake_cleanup_complete: Arc::new(AtomicBool::new(false)),
+            #[cfg(test)]
+            wake_dispatch_hook,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_event_limit_and_wake_hook(
+        event_limit: usize,
+        wake_dispatch_hook: Arc<WakeDispatchHook>,
+    ) -> Self {
+        Self::with_event_limit_and_hook(
+            event_limit,
+            Some(wake_dispatch_hook),
+            #[cfg(test)]
+            None,
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_event_limit_and_render_hook(
+        event_limit: usize,
+        render_delay_hook: Arc<RenderDelayHook>,
+    ) -> Self {
+        Self::with_event_limit_and_hook(event_limit, None, Some(render_delay_hook))
+    }
+
+    fn dispatch_wake_locked(&self) -> BindingResult<()> {
+        WakeNotifier {
+            handler: Arc::clone(&self.wake_handler),
+            dispatch: Arc::clone(&self.wake_dispatch),
+            #[cfg(test)]
+            hook: self.wake_dispatch_hook.clone(),
+        }
+        .dispatch_held()
+    }
 
     pub(super) fn dispose_handle(&self) -> BindingResult<()> {
-        let _dispatch = self
-            .wake_dispatch
-            .lock()
-            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
-        {
+        let wake_handler = {
+            let _dispatch = self.wake_dispatch.lock().map_err(|_| {
+                BindingError::internal("native session wake dispatch lock is poisoned")
+            })?;
             let mut state = self
                 .state
                 .lock()
@@ -439,15 +909,22 @@ impl NativeSession {
             } else {
                 state.dispose()?;
             }
-        }
-        let mut handler_slot = self
-            .wake_handler
-            .lock()
-            .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
-        if let Some(wake_handler) = handler_slot.take() {
+            self.worker.notify();
+            let mut handler_slot = self
+                .wake_handler
+                .lock()
+                .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
+            handler_slot.take()
+        };
+
+        self.worker.stop_and_join()?;
+        if let Some(wake_handler) = wake_handler {
             match abort_wake_handler(wake_handler) {
                 Ok(()) => {}
                 Err(WakeHandlerAbortError::StillReferenced { error, handler }) => {
+                    let mut handler_slot = self.wake_handler.lock().map_err(|_| {
+                        BindingError::internal("native session wake lock is poisoned")
+                    })?;
                     *handler_slot = Some(handler);
                     return Err(error);
                 }
@@ -526,9 +1003,10 @@ impl NativeSession {
             }
             let was_empty = !state.has_pending_work();
             let viewport = context.viewport();
-            state.pending.push_back(PendingCommit { batch, context, viewport });
-            (state.pending.len(), was_empty)
+            state.work.push_back(PendingWork::Commit(PendingCommit { batch, context, viewport }));
+            (state.pending_commit_len(), was_empty)
         };
+        self.worker.notify();
         if should_wake {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
             self.dispatch_wake_locked()?;
@@ -552,53 +1030,28 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        let count = maximum.min(state.pending.len());
+        let count = maximum.min(state.completed.len());
         if count == 0 {
             return Ok(Vec::new());
         }
-
-        let selected = state.pending.iter().take(count).cloned().collect::<Vec<_>>();
-        let mut candidate = state.engine.clone();
+        if let Some(error) = state.completed.iter().take(count).find_map(|result| match result {
+            CompletedCommit::Event(_) => None,
+            CompletedCommit::Error(error) => Some(error.clone()),
+        }) {
+            if count == 1 {
+                let _ = state.completed.pop_front();
+            }
+            return Err(error);
+        }
         let mut events = Vec::with_capacity(count);
-        let mut frames = Vec::with_capacity(count);
-        let mut output_bytes = 0usize;
-        for pending in &selected {
-            let applied = apply_pending_commit(&mut candidate, pending, &state);
-            let (event, frame) = match applied {
-                Ok(applied) => applied,
-                Err(error) => {
-                    if count == 1 {
-                        state.pending.pop_front();
-                    }
-                    return Err(error);
+        for _ in 0..count {
+            match state.completed.pop_front() {
+                Some(CompletedCommit::Event(event)) => events.push(*event),
+                Some(CompletedCommit::Error(error)) => return Err(error),
+                None => {
+                    return Err(BindingError::internal("native commit completion queue changed"));
                 }
-            };
-            output_bytes = output_bytes.saturating_add(frame.ansi().bytes().len());
-            events.push(event);
-            frames.push(frame);
-        }
-
-        let terminal = state.terminal()?;
-        if !terminal.can_accept_output(output_bytes)? {
-            return Err(BindingError::invalid_state("native terminal output queue is full"));
-        }
-        let maximum_writes = output_bytes.max(1);
-        let terminal = state.terminal_mut()?;
-        for frame in &frames {
-            terminal.write_frame(frame.ansi().bytes(), maximum_writes)?;
-        }
-        state.engine = candidate;
-        state.pending.drain(..count);
-        state.last_frame_revision = frames.last().map(sytui_engine::CommittedFrame::revision);
-        if let Some(last) = selected.last() {
-            let transaction = commit_transaction(&last.batch)?;
-            let geometry = events
-                .last()
-                .and_then(|event| event.applied.as_ref())
-                .map(|applied| applied.geometry.clone())
-                .ok_or_else(|| BindingError::internal("applied native frame has no geometry"))?;
-            state.last_applied_commit =
-                Some(AppliedCommit { transaction, context: last.context.clone(), geometry });
+            }
         }
         Ok(events)
     }
@@ -619,11 +1072,6 @@ impl NativeSession {
         if bytes.is_empty() {
             return Ok(InputFeedAck { count: 0, admission_id: None });
         }
-        if bytes.len() > MAX_INPUT_BUFFER_BYTES {
-            return Err(BindingError::invalid_input(
-                "terminal input exceeds the bounded record size",
-            ));
-        }
         let _dispatch = self
             .wake_dispatch
             .lock()
@@ -636,14 +1084,25 @@ impl NativeSession {
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
+            let input_limit = state.input_parser.limits().max_input_bytes;
+            if bytes.len() > input_limit {
+                return Err(BindingError::invalid_input(
+                    "terminal input exceeds the bounded parser feed size",
+                ));
+            }
             let mut parser = state.input_parser.clone();
             let mut assembler = state.assembler()?.clone();
-            let input = {
-                let terminal = state.terminal_mut()?;
-                terminal.feed_input(bytes)?;
-                terminal.read_bytes(bytes.len())?
-            };
-            let events = assemble_input(&state.engine, &input, &mut parser, &mut assembler)?;
+            let timestamp = state.next_input_timestamp;
+            let next_timestamp = timestamp.checked_add(1).ok_or_else(|| {
+                BindingError::internal("native input timestamp sequence exhausted")
+            })?;
+            let parsed = parser.feed(bytes, timestamp);
+            if !parsed.remainder.is_empty() || parsed.accepted_bytes != bytes.len() {
+                return Err(BindingError::invalid_input(
+                    "terminal input exceeds the bounded parser event budget",
+                ));
+            }
+            let events = assemble_input(parsed.events, &mut assembler)?;
             let event_count = events.len();
             if state.pending_work_len().saturating_add(events.len()) > state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
@@ -660,6 +1119,7 @@ impl NativeSession {
             let was_empty = !state.has_pending_work();
             state.input_parser = parser;
             state.assembler = Some(assembler);
+            state.next_input_timestamp = next_timestamp;
             let applied = state.last_applied_commit.clone().unwrap_or_else(|| AppliedCommit {
                 transaction: 0,
                 context: CommitContext::default(),
@@ -678,15 +1138,18 @@ impl NativeSession {
                 },
             });
             if let Some(admission_id) = admission_id {
-                state.pending_input.extend(events.into_iter().map(|event| PendingInput {
-                    event,
-                    admission_id,
-                    transaction: applied.transaction,
-                    context: applied.context.clone(),
+                state.work.extend(events.into_iter().map(|event| {
+                    PendingWork::Input(PendingInput {
+                        event,
+                        admission_id,
+                        transaction: applied.transaction,
+                        context: applied.context.clone(),
+                    })
                 }));
             }
-            (event_count, was_empty, admission_id)
+            (event_count, was_empty && event_count > 0, admission_id)
         };
+        self.worker.notify();
         if should_wake {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
             self.dispatch_wake_locked()?;
@@ -723,20 +1186,38 @@ impl NativeSession {
             if state.pending_work_len() >= state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
+            let timestamp = state.next_input_timestamp;
+            let next_timestamp = timestamp.checked_add(1).ok_or_else(|| {
+                BindingError::internal("native input timestamp sequence exhausted")
+            })?;
+            let mut parser = state.input_parser.clone();
             let mut assembler = state.assembler()?.clone();
-            let event =
-                assembler.resize_size(TerminalSize::new(columns, rows)).map_err(|error| {
-                    BindingError::invalid_input(format!("terminal resize event failed: {error}"))
-                })?;
+            let mut events =
+                assemble_input(parser.resize(columns, rows, timestamp), &mut assembler)?;
+            let Some(event) = events.pop() else {
+                return Err(BindingError::internal(
+                    "native resize parser did not produce one protocol event",
+                ));
+            };
+            if !events.is_empty() {
+                return Err(BindingError::internal(
+                    "native resize parser produced multiple protocol events",
+                ));
+            }
             let sequence = match &event {
                 ProtocolSemanticEvent::Resize { sequence, .. } => sequence.get(),
-                _ => 0,
+                _ => {
+                    return Err(BindingError::internal(
+                        "native resize parser produced a non-resize event",
+                    ));
+                }
             };
             let was_empty = !state.has_pending_work();
-            state.terminal_mut()?.resize(columns, rows)?;
             state.frame_columns = columns;
             state.frame_rows = rows;
+            state.input_parser = parser;
             state.assembler = Some(assembler);
+            state.next_input_timestamp = next_timestamp;
             let applied = state.last_applied_commit.clone().unwrap_or_else(|| AppliedCommit {
                 transaction: 0,
                 context: CommitContext::default(),
@@ -758,14 +1239,19 @@ impl NativeSession {
             state.next_input_admission = admission_id.checked_add(1).ok_or_else(|| {
                 BindingError::internal("native input admission sequence exhausted")
             })?;
-            state.pending_input.push_back(PendingInput {
-                event,
-                admission_id,
-                transaction: applied.transaction,
-                context: applied.context,
+            state.work.push_back(PendingWork::Resize {
+                columns,
+                rows,
+                pending: PendingInput {
+                    event,
+                    admission_id,
+                    transaction: applied.transaction,
+                    context: applied.context,
+                },
             });
             (was_empty, sequence)
         };
+        self.worker.notify();
         if should_wake.0 {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
             self.dispatch_wake_locked()?;
@@ -795,8 +1281,27 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        let count = maximum.min(state.pending_input.len());
-        let selected = state.pending_input.iter().take(count).cloned().collect::<Vec<_>>();
+        let count = maximum.min(state.completed_input.len());
+        if let Some(error) =
+            state.completed_input.iter().take(count).find_map(|result| match result {
+                CompletedInput::Event(_) => None,
+                CompletedInput::Error(error) => Some(error.clone()),
+            })
+        {
+            if count == 1 {
+                let _ = state.completed_input.pop_front();
+            }
+            return Err(error);
+        }
+        let selected = state
+            .completed_input
+            .iter()
+            .take(count)
+            .filter_map(|result| match result {
+                CompletedInput::Event(pending) => Some(pending.clone()),
+                CompletedInput::Error(_) => None,
+            })
+            .collect::<Vec<_>>();
         let batch = EventBatch::new(
             CURRENT_PROTOCOL_REVISION,
             selected.iter().map(|pending| pending.event.clone()).collect(),
@@ -817,7 +1322,7 @@ impl NativeSession {
                 root_epoch: pending.context.root_epoch.to_string(),
             })
             .collect();
-        state.pending_input.drain(..count);
+        state.completed_input.drain(..count);
         Ok(InputDrain { bytes: encoded, admissions })
     }
 
@@ -829,20 +1334,24 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        Ok(state.pending_input.len())
+        Ok(state.pending_input_len())
     }
 
     pub(super) fn drain_output_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
         let maximum = usize::try_from(maximum)
             .map_err(|_| BindingError::invalid_input("output drain count is out of range"))?;
-        let state = self
+        let mut state = self
             .state
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        state.terminal()?.take_output(maximum)
+        let count = maximum.min(state.output.len());
+        let output = state.output.drain(..count).collect();
+        drop(state);
+        self.worker.notify();
+        Ok(output)
     }
 
     pub(super) fn pending_output_handle(&self) -> BindingResult<usize> {
@@ -853,7 +1362,7 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        state.terminal()?.output_len()
+        Ok(state.output.len())
     }
 
     pub(super) fn last_frame_revision_handle(&self) -> BindingResult<Option<u64>> {
@@ -894,7 +1403,29 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        Ok(state.pending.len())
+        Ok(state.pending_commit_len())
+    }
+
+    pub(super) fn pending_ready_events_handle(&self) -> BindingResult<usize> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.completed.len())
+    }
+
+    pub(super) fn pending_ready_input_events_handle(&self) -> BindingResult<usize> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.completed_input.len())
     }
 
     pub(super) fn replace_wake_handler(
@@ -930,7 +1461,7 @@ impl NativeSession {
                 }
             }
             *handler = wake_handler;
-            state.has_pending_work() && handler.is_some()
+            state.has_ready_work() && handler.is_some()
         };
         if should_rearm {
             self.dispatch_wake_locked()?;
@@ -974,10 +1505,28 @@ fn commit_transaction(batch: &MutationBatch) -> BindingResult<u64> {
         .ok_or_else(|| BindingError::internal("admitted mutation batch has no commit"))
 }
 
+fn frame_options(terminal: &NativeTerminal, columns: u16) -> BindingResult<FramePipelineOptions> {
+    let capabilities = terminal.capabilities();
+    let color_depth = match capabilities.color_depth {
+        sytui_terminal::TerminalColorDepth::Monochrome => AnsiColorDepth::Monochrome,
+        sytui_terminal::TerminalColorDepth::Ansi16 => AnsiColorDepth::Ansi16,
+        sytui_terminal::TerminalColorDepth::Ansi256 => AnsiColorDepth::Ansi256,
+        sytui_terminal::TerminalColorDepth::TrueColor => AnsiColorDepth::TrueColor,
+    };
+    let mut options = FramePipelineOptions::new(columns);
+    options.ansi.capabilities = AnsiCapabilities {
+        color_depth,
+        synchronized_output: capabilities.synchronized_output,
+        cursor: capabilities.cursor,
+    };
+    options.ansi.maximum_bytes = terminal.maximum_output()?;
+    Ok(options)
+}
+
 fn apply_pending_commit(
     candidate: &mut Engine,
     pending: &PendingCommit,
-    state: &SessionState,
+    terminal: &NativeTerminal,
 ) -> BindingResult<(NativeEvent, sytui_engine::CommittedFrame)> {
     let transaction = commit_transaction(&pending.batch)?;
     candidate.apply_batch(&pending.batch).map_err(|error| {
@@ -999,7 +1548,7 @@ fn apply_pending_commit(
         BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
     })?;
     let frame = candidate
-        .commit_frame_with_options(state.frame_options(pending.viewport.columns)?)
+        .commit_frame_with_options(frame_options(terminal, pending.viewport.columns)?)
         .map_err(|error| {
             BindingError::invalid_input(format!("native frame assembly failed: {error}"))
         })?;
@@ -1010,40 +1559,40 @@ fn apply_pending_commit(
 }
 
 fn assemble_input(
-    engine: &Engine,
-    bytes: &[u8],
-    parser: &mut InputParser,
+    records: Vec<sytui_terminal::TerminalInputEvent>,
     assembler: &mut TerminalEventAssembler,
 ) -> BindingResult<Vec<ProtocolSemanticEvent>> {
-    if bytes.starts_with(b"\x1b[<") || bytes.starts_with(b"\x1b[M") {
-        let mut event = assembler.mouse(bytes).map_err(|error| {
-            BindingError::invalid_input(format!("terminal mouse input failed: {error}"))
-        })?;
-        if let ProtocolSemanticEvent::Pointer { target, pointer, column, row, .. } = &mut event {
-            *target = engine
-                .resolve_pointer_target(pointer.get(), i64::from(*column), i64::from(*row))
-                .map_err(|error| {
-                    BindingError::invalid_input(format!("pointer targeting failed: {error}"))
-                })?;
+    let mut events = Vec::new();
+    for record in records {
+        match assembler.assemble(record).map_err(|error| {
+            BindingError::invalid_input(format!("terminal input event assembly failed: {error}"))
+        })? {
+            AssembledInput::Protocol(protocol_events) => events.extend(protocol_events),
+            AssembledInput::Terminal(InputEvent::Paste(text)) => {
+                for character in text.chars() {
+                    events.push(assembler.key(sytui_terminal::Key::Character(character)).map_err(
+                        |error| {
+                            BindingError::invalid_input(format!(
+                                "terminal paste event assembly failed: {error}"
+                            ))
+                        },
+                    )?);
+                }
+            }
+            AssembledInput::Terminal(InputEvent::Error(error)) => {
+                return Err(BindingError::invalid_input(format!(
+                    "terminal input parser rejected {:?}: {}",
+                    error.code, error.remedy
+                )));
+            }
+            AssembledInput::Terminal(_) => {
+                return Err(BindingError::invalid_input(
+                    "terminal input event is not representable by the native protocol",
+                ));
+            }
         }
-        return Ok(vec![event]);
     }
-    if bytes.starts_with(b"\x1b[8;") {
-        let event = assembler.resize(bytes).map_err(|error| {
-            BindingError::invalid_input(format!("terminal resize input failed: {error}"))
-        })?;
-        return Ok(vec![event]);
-    }
-    let keys = parser.push(bytes).map_err(|error| {
-        BindingError::invalid_input(format!("terminal key input failed: {error}"))
-    })?;
-    keys.into_iter()
-        .map(|key| {
-            assembler.key(key).map_err(|error| {
-                BindingError::invalid_input(format!("terminal key event failed: {error}"))
-            })
-        })
-        .collect()
+    Ok(events)
 }
 
 fn native_hit_regions(geometry: &NativeInteractionGeometry) -> BindingResult<Vec<HitRegion>> {
@@ -1116,7 +1665,9 @@ fn abort_wake_handler(wake_handler: WakeHandler) -> Result<(), WakeHandlerAbortE
 
 #[cfg(test)]
 mod viewport_tests {
-    use super::NativeSession;
+    use std::sync::{Arc, Barrier, atomic::AtomicBool};
+
+    use super::{NativeSession, RenderDelayHook};
     use crate::NativeCommitContext;
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
@@ -1181,6 +1732,16 @@ mod viewport_tests {
         }
     }
 
+    fn drain_ready_events(session: &NativeSession, maximum: u32) -> Vec<crate::NativeEvent> {
+        for _ in 0..100_000 {
+            if session.pending_ready_events_handle().expect("ready event query") > 0 {
+                return session.drain_events_handle(maximum).expect("ready event drain");
+            }
+            std::thread::yield_now();
+        }
+        panic!("native worker did not publish commit completion");
+    }
+
     #[test]
     fn deferred_commit_uses_one_admitted_viewport_for_layout_and_output() {
         let delayed = NativeSession::with_event_limit(8);
@@ -1188,7 +1749,7 @@ mod viewport_tests {
             .commit_with_context_handle(&root_batch(1), context(1))
             .expect("contextual root accepted");
         delayed.resize_handle(80, 24).expect("resize admitted before drain");
-        let root_events = delayed.drain_events_handle(1).expect("root drained");
+        let root_events = drain_ready_events(&delayed, 1);
         let root_applied = root_events[0].applied.as_ref().expect("root witness");
         assert_eq!((root_applied.columns, root_applied.rows), (20, 4));
         assert_eq!(
@@ -1209,7 +1770,7 @@ mod viewport_tests {
         control
             .commit_with_context_handle(&root_batch(1), context(1))
             .expect("control root accepted");
-        control.drain_events_handle(1).expect("control root drained");
+        drain_ready_events(&control, 1);
         let control_root_output = control.drain_output_handle(u32::MAX).expect("control output");
         assert_eq!(delayed_root_output, control_root_output);
 
@@ -1219,12 +1780,55 @@ mod viewport_tests {
         control
             .commit_with_context_handle(&long_child_batch(2), context(2))
             .expect("control child accepted");
-        let delayed_child = delayed.drain_events_handle(1).expect("child drained");
-        let control_child = control.drain_events_handle(1).expect("control child drained");
+        let delayed_child = drain_ready_events(&delayed, 1);
+        let control_child = drain_ready_events(&control, 1);
         assert_eq!(control_child.len(), 1);
         assert_eq!(delayed_child[0].applied.as_ref().expect("child witness").columns, 20);
         let delayed_child_output = delayed.drain_output_handle(u32::MAX).expect("child output");
         let control_child_output = control.drain_output_handle(u32::MAX).expect("control output");
         assert_eq!(delayed_child_output, control_child_output);
+    }
+
+    #[test]
+    fn admission_and_drains_remain_responsive_while_worker_render_is_delayed() {
+        let hook = Arc::new(RenderDelayHook {
+            armed: AtomicBool::new(true),
+            entered: Arc::new(Barrier::new(2)),
+            release: Arc::new(Barrier::new(2)),
+        });
+        let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+
+        hook.entered.wait();
+
+        assert!(session.drain_events_handle(1).expect("delayed drain is nonblocking").is_empty());
+        assert_eq!(session.feed_input_handle(b"x").expect("input admission"), 1);
+        let resize = session.resize_handle(40, 10).expect("resize admission");
+        assert_eq!((resize.columns, resize.rows), (40, 10));
+        let _ = session.drain_input_events_handle(1).expect("delayed input drain");
+
+        hook.release.wait();
+
+        for _ in 0..100_000 {
+            if session.pending_ready_events_handle().expect("ready commit query") > 0 {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert_eq!(session.drain_events_handle(1).expect("commit completion").len(), 1);
+        for _ in 0..100_000 {
+            if session.pending_ready_input_events_handle().expect("ready input query") >= 2 {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert_eq!(
+            session
+                .drain_input_events_with_provenance_handle(2)
+                .expect("input completions")
+                .admissions
+                .len(),
+            2
+        );
     }
 }

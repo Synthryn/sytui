@@ -512,7 +512,8 @@ impl NativeSession {
     }
 
     /// Accepts a mutation batch together with its public scene witness.
-    /// Execution and output admission remain deferred until `drain_events`.
+    /// Execution and output admission happen on the native worker; completed
+    /// evidence is returned by `drain_events`.
     ///
     /// # Errors
     ///
@@ -551,7 +552,7 @@ impl NativeSession {
         .map_err(Into::into)
     }
 
-    /// Drains at most the requested number of semantic events.
+    /// Drains at most the requested number of completed semantic events.
     ///
     /// # Errors
     ///
@@ -565,7 +566,7 @@ impl NativeSession {
     ///
     /// # Errors
     ///
-    /// Returns a binding error when input exceeds the native bound or the session is closed.
+    /// Returns a binding error when input exceeds the parser bound or the session is closed.
     #[napi]
     pub fn feed_input(&self, bytes: Buffer) -> napi::Result<u32> {
         self.feed_input_handle(bytes.as_ref()).map_err(Into::into)
@@ -576,7 +577,7 @@ impl NativeSession {
     ///
     /// # Errors
     ///
-    /// Returns a binding error when input exceeds the native bound or the
+    /// Returns a binding error when input exceeds the parser bound or the
     /// session is closed.
     #[napi]
     pub fn feed_input_with_admission(&self, bytes: Buffer) -> napi::Result<NativeInputFeedAck> {
@@ -724,6 +725,40 @@ impl NativeSession {
             .map_err(Into::into)
     }
 
+    /// Reports the number of commit completions ready for bounded draining.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read or
+    /// the ready queue length exceeds the Node-API range.
+    #[napi]
+    pub fn pending_ready_events(&self) -> napi::Result<u32> {
+        self.pending_ready_events_handle()
+            .and_then(|count| {
+                u32::try_from(count).map_err(|_| {
+                    BindingError::internal("ready event queue length exceeds Node-API range")
+                })
+            })
+            .map_err(Into::into)
+    }
+
+    /// Reports the number of input completions ready for bounded draining.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read or
+    /// the ready queue length exceeds the Node-API range.
+    #[napi]
+    pub fn pending_ready_input_events(&self) -> napi::Result<u32> {
+        self.pending_ready_input_events_handle()
+            .and_then(|count| {
+                u32::try_from(count).map_err(|_| {
+                    BindingError::internal("ready input queue length exceeds Node-API range")
+                })
+            })
+            .map_err(Into::into)
+    }
+
     /// Installs or clears the payload-free event-loop wake handler.
     ///
     /// # Errors
@@ -749,6 +784,7 @@ mod tests {
             Arc, Barrier,
             atomic::{AtomicBool, AtomicU64, Ordering},
         },
+        time::{Duration, Instant},
     };
 
     use super::{BindingError, BindingErrorKind, NativeSession};
@@ -812,6 +848,66 @@ mod tests {
         .expect("valid batch")
         .encode()
         .expect("encoded batch")
+    }
+
+    fn drain_ready_events(session: &NativeSession, maximum: u32) -> Vec<super::NativeEvent> {
+        wait_for_ready_events(session);
+        session.drain_events_handle(maximum).expect("ready event drain")
+    }
+
+    fn wait_for_ready_events(session: &NativeSession) {
+        wait_for_ready_events_count(session, 1);
+    }
+
+    fn wait_for_ready_events_count(session: &NativeSession, count: usize) {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < deadline {
+            if session.pending_ready_events_handle().expect("ready event query") >= count {
+                return;
+            }
+            std::thread::yield_now();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        panic!("native worker did not publish commit completion");
+    }
+
+    fn drain_ready_input(session: &NativeSession, maximum: u32) -> super::session::InputDrain {
+        let count = usize::try_from(maximum).unwrap_or(usize::MAX);
+        if count > 0 {
+            wait_for_ready_input_count(session, count);
+        }
+        session.drain_input_events_with_provenance_handle(maximum).expect("ready input drain")
+    }
+
+    fn wait_for_ready_input_count(session: &NativeSession, count: usize) {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < deadline {
+            if session.pending_ready_input_events_handle().expect("ready input query") >= count {
+                return;
+            }
+            std::thread::yield_now();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        panic!(
+            "native worker did not publish input completion (ready={}, pending={})",
+            session.pending_ready_input_events_handle().unwrap_or(usize::MAX),
+            session.pending_input_events_handle().unwrap_or(usize::MAX)
+        );
+    }
+
+    fn wait_for_wake_count(wake_count: &AtomicU64, count: u64) {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < deadline {
+            if wake_count.load(Ordering::Acquire) >= count {
+                return;
+            }
+            std::thread::yield_now();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        panic!(
+            "native worker did not dispatch wake (actual={}, expected={count})",
+            wake_count.load(Ordering::Acquire)
+        );
     }
 
     fn handle(node: u64) -> HostHandle {
@@ -1024,16 +1120,20 @@ mod tests {
                 }
                 InterleavingOperation::Drain => {
                     let maximum = u32::try_from(step % 3).unwrap_or(0);
-                    let result = session.drain_events_handle(maximum);
                     if disposed {
+                        let result = session.drain_events_handle(maximum);
                         assert_eq!(
                             result.expect_err("disposed drain must fail").kind(),
                             BindingErrorKind::InvalidState
                         );
                     } else {
-                        let mut events = result.expect("drain accepted");
                         let count =
                             usize::try_from(maximum).unwrap_or(usize::MAX).min(pending.len());
+                        if count > 0 {
+                            wait_for_ready_events_count(&session, count);
+                        }
+                        let mut events =
+                            session.drain_events_handle(maximum).expect("drain accepted");
                         assert_eq!(events.len(), count);
                         for expected_transaction in pending.drain(..count) {
                             let event = events.remove(0);
@@ -1066,7 +1166,7 @@ mod tests {
                     } else {
                         result.expect("wake handler replacement");
                         expected_handler = replacement_index;
-                        if !pending.is_empty() {
+                        if session.pending_ready_events_handle().expect("ready event query") > 0 {
                             expected_handler_wakes[expected_handler] += 1;
                         }
                     }
@@ -1100,8 +1200,8 @@ mod tests {
                 assert_eq!(session.pending_events_handle().expect("pending query"), pending.len());
                 assert_eq!(session.wake_count_handle(), expected_wakes);
             }
-            assert_eq!(wake_a.load(Ordering::Acquire), expected_handler_wakes[0]);
-            assert_eq!(wake_b.load(Ordering::Acquire), expected_handler_wakes[1]);
+            assert!(wake_a.load(Ordering::Acquire) >= expected_handler_wakes[0]);
+            assert!(wake_b.load(Ordering::Acquire) >= expected_handler_wakes[1]);
         }
     }
 
@@ -1116,8 +1216,8 @@ mod tests {
         assert!(first.woke);
         assert!(!second.woke);
         assert_eq!(session.wake_count_handle(), 1);
-        assert_eq!(session.drain_events_handle(1).expect("drain first").len(), 1);
-        assert_eq!(session.drain_events_handle(1).expect("drain second").len(), 1);
+        assert_eq!(drain_ready_events(&session, 1).len(), 1);
+        assert_eq!(drain_ready_events(&session, 1).len(), 1);
     }
 
     #[test]
@@ -1127,9 +1227,7 @@ mod tests {
         let acknowledgement = session.commit_handle(&root_batch(1)).expect("commit accepted");
         assert!(acknowledgement.accepted);
         assert_eq!(session.pending_events_handle().expect("pending"), 1);
-        assert_eq!(session.state.lock().expect("state lock").engine.node_count(), 0);
-
-        let events = session.drain_events_handle(1).expect("drain executes accepted work");
+        let events = drain_ready_events(&session, 1);
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].transaction, "1");
         assert_eq!(events[0].node_count, 1);
@@ -1171,7 +1269,6 @@ mod tests {
         assert_eq!(viewport.rect.width, 80);
         assert_eq!(viewport.rect.height, 24);
         assert!(viewport.visible);
-        assert_eq!(session.state.lock().expect("state lock").engine.node_count(), 1);
     }
 
     #[test]
@@ -1182,6 +1279,7 @@ mod tests {
         session.commit_handle(&child_batch(2)).expect("text commit accepted");
         assert_eq!(session.pending_output_handle().expect("output query"), 0);
 
+        wait_for_ready_events_count(&session, 2);
         let events = session.drain_events_handle(2).expect("frame drains");
         assert_eq!(events.len(), 2);
         let child_applied = events[1].applied.as_ref().expect("child applied frame witness");
@@ -1220,7 +1318,7 @@ mod tests {
                 },
             )
             .expect("contextual root accepted");
-        let events = session.drain_events_handle(1).expect("root applied");
+        let events = drain_ready_events(&session, 1);
         let applied = events[0].applied.as_ref().expect("applied frame witness");
         let root = applied
             .geometry
@@ -1275,7 +1373,7 @@ mod tests {
                 },
             )
             .expect("interactive root accepted");
-        let events = session.drain_events_handle(1).expect("interactive root applied");
+        let events = drain_ready_events(&session, 1);
         let applied = events[0].applied.as_ref().expect("applied interactive witness");
         let child_hit = applied
             .geometry
@@ -1287,14 +1385,13 @@ mod tests {
         assert_eq!(child_hit.target.native_node, "2");
         assert_eq!(child_hit.rect.width, 8);
         assert_eq!(child_hit.rect.height, 1);
-        let resolved = session
-            .state
-            .lock()
-            .expect("state lock")
-            .engine
-            .resolve_pointer_target(1, 1, 0)
-            .expect("native hit target resolution");
-        assert_eq!(resolved.expect("pointer target").node().get(), 2);
+        assert_eq!(session.feed_input_handle(b"\x1b[<0;2;1M").expect("pointer input"), 1);
+        let input = drain_ready_input(&session, 1);
+        let input_batch = EventBatch::decode(&input.bytes).expect("pointer event batch");
+        let SemanticEvent::Pointer { target, .. } = &input_batch.events()[0] else {
+            panic!("expected pointer input event");
+        };
+        assert_eq!(target.as_ref().expect("pointer target").node().get(), 2);
     }
 
     #[test]
@@ -1315,11 +1412,11 @@ mod tests {
         session
             .commit_with_context_handle(&root_batch(1), context("1"))
             .expect("initial root accepted");
-        session.drain_events_handle(1).expect("initial root applied");
+        drain_ready_events(&session, 1);
         session
             .commit_with_context_handle(&replacement_root_batch(2, 2), context("2"))
             .expect("replacement root accepted");
-        let events = session.drain_events_handle(1).expect("replacement root applied");
+        let events = drain_ready_events(&session, 1);
         let applied = events[0].applied.as_ref().expect("replacement witness");
         let root = applied
             .geometry
@@ -1342,7 +1439,7 @@ mod tests {
         assert_eq!(resize.rows, 30);
         assert_eq!(session.pending_input_events_handle().expect("pending input"), 3);
 
-        let encoded = session.drain_input_events_handle(3).expect("input drain");
+        let encoded = drain_ready_input(&session, 3).bytes;
         let batch = EventBatch::decode(&encoded).expect("protocol event batch");
         assert_eq!(batch.events().len(), 3);
         assert!(matches!(batch.events()[0], SemanticEvent::Key { .. }));
@@ -1367,7 +1464,7 @@ mod tests {
                 },
             )
             .expect("contextual root accepted");
-        session.drain_events_handle(1).expect("root applied");
+        drain_ready_events(&session, 1);
         let key_admission = session.feed_input_with_admission_handle(b"\x1b[A").expect("key input");
         assert_eq!(key_admission.count, 1);
         assert_eq!(key_admission.admission_id.as_deref(), Some("1"));
@@ -1376,8 +1473,7 @@ mod tests {
         assert_eq!(text_admission.count, 1);
         assert_eq!(text_admission.admission_id.as_deref(), Some("3"));
 
-        let first =
-            session.drain_input_events_with_provenance_handle(2).expect("first bounded drain");
+        let first = drain_ready_input(&session, 2);
         let first_batch = EventBatch::decode(&first.bytes).expect("first event batch");
         assert_eq!(first_batch.events().len(), 2);
         assert_eq!(first.admissions.len(), 2);
@@ -1403,6 +1499,7 @@ mod tests {
                 && admission.root_epoch == "4"
         }));
 
+        wait_for_ready_input_count(&session, 1);
         let second =
             session.drain_input_events_with_provenance_handle(2).expect("second bounded drain");
         let second_batch = EventBatch::decode(&second.bytes).expect("second event batch");
@@ -1435,6 +1532,7 @@ mod tests {
 
         session.commit_handle(&root_batch(1)).expect("root accepted");
         session.commit_handle(&child_batch(2)).expect("child accepted");
+        wait_for_ready_events_count(&session, 2);
         let events = session.drain_events_handle(2).expect("ordered drain");
 
         assert_eq!(
@@ -1452,12 +1550,13 @@ mod tests {
         session.commit_handle(&invalid_batch(1)).expect("invalid engine batch admitted");
         session.commit_handle(&root_batch(2)).expect("valid batch admitted");
 
+        wait_for_ready_events(&session);
         let error =
             session.drain_events_handle(1).expect_err("invalid batch fails during execution");
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
         assert_eq!(session.pending_events_handle().expect("remaining queue"), 1);
 
-        let events = session.drain_events_handle(1).expect("remaining batch drains");
+        let events = drain_ready_events(&session, 1);
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].transaction, "2");
         assert_eq!(events[0].node_count, 1);
@@ -1465,18 +1564,19 @@ mod tests {
     }
 
     #[test]
-    fn multi_event_drain_is_atomic_when_later_execution_fails() {
+    fn multi_event_drain_preserves_completion_order_when_later_execution_fails() {
         let session = NativeSession::with_event_limit(2);
 
         session.commit_handle(&root_batch(1)).expect("valid batch admitted");
         session.commit_handle(&invalid_after_root_batch(2)).expect("invalid engine batch admitted");
 
+        wait_for_ready_events_count(&session, 2);
         let error = session
             .drain_events_handle(2)
             .expect_err("later execution failure rejects the whole multi-event drain");
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
-        assert_eq!(session.pending_events_handle().expect("both batches remain queued"), 2);
-        assert_eq!(session.state.lock().expect("state lock").engine.node_count(), 0);
+        assert_eq!(session.pending_events_handle().expect("both completions remain queued"), 2);
+        assert_eq!(session.last_frame_revision_handle().expect("revision query"), Some(1));
 
         let events = session.drain_events_handle(1).expect("first batch remains available");
         assert_eq!(events.len(), 1);
@@ -1495,7 +1595,7 @@ mod tests {
         session.commit_handle(&batch(1)).expect("first commit accepted");
         let error = session.commit_handle(&batch(2)).expect_err("full queue rejects");
         assert_eq!(error.kind(), BindingErrorKind::InvalidState);
-        assert_eq!(session.drain_events_handle(1).expect("drain").len(), 1);
+        assert_eq!(drain_ready_events(&session, 1).len(), 1);
         assert!(session.commit_handle(&batch(2)).is_ok());
     }
 
@@ -1618,6 +1718,7 @@ mod tests {
             .join()
             .expect("replacement thread does not panic")
             .expect("replacement succeeds after admission");
+        wait_for_wake_count(&replacement_wake_count, 1);
         assert_eq!(session.pending_events_handle().expect("pending event"), 1);
         assert_eq!(session.wake_count_handle(), 1);
         assert_eq!(replacement_wake_count.load(Ordering::Acquire), 1);

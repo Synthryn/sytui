@@ -288,6 +288,69 @@ describe("native slice scheduler", () => {
     expect(fixture.committed).toHaveLength(0);
   });
 
+  it("stays responsive while a native worker render is delayed", async () => {
+    let ready = 0;
+    let wakeHandler: (() => void) | null = null;
+    let drainCalls = 0;
+    let disposed = false;
+    const session: NativeSessionHandle = {
+      dispose: () => {
+        disposed = true;
+      },
+      close: () => {
+        disposed = true;
+      },
+      isDisposed: () => disposed,
+      commit: () => ({ accepted: true, transaction: "1", queued: 1, woke: true }),
+      drainEvents: () => {
+        drainCalls += 1;
+        return [{ kind: "commit", transaction: "1", nodeCount: 1 }];
+      },
+      pendingEvents: () => 1,
+      pendingReadyEvents: () => ready,
+      feedInput: () => 0,
+      drainInputEvents: () => new Uint8Array(),
+      pendingInputEvents: () => 0,
+      pendingReadyInputEvents: () => 0,
+      resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
+      drainOutput: () => new Uint8Array(),
+      pendingOutput: () => 0,
+      lastFrameRevision: () => null,
+      diagnostics: () => ({
+        disposed,
+        pendingEvents: 1,
+        pendingInputEvents: 0,
+        pendingOutputBytes: 0,
+        wakeCount: 1,
+        lastFrameRevision: null,
+      }),
+      setWakeHandler: (handler) => {
+        wakeHandler = () => {
+          ready = 1;
+          handler();
+        };
+      },
+      wakeCount: () => 1,
+    };
+    const routed: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session,
+      onEvent: (event) => {
+        routed.push(event.transaction);
+      },
+    });
+
+    const delayed = await scheduler.wake();
+    expect(delayed).toMatchObject({ drained: 0, more: false, cancelled: false });
+    expect(drainCalls).toBe(0);
+    expect(routed).toEqual([]);
+
+    wakeHandler?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(routed).toEqual(["1"]);
+    scheduler.dispose();
+  });
+
   it("schedules another bounded slice when one wake finds more events", async () => {
     const fixture = fakeSession([
       { kind: "commit", transaction: "1", nodeCount: 1 },

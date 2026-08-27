@@ -439,8 +439,8 @@ export class NativeSliceScheduler {
 
   #pendingCounts(): { readonly commits: number; readonly input: number } {
     return {
-      commits: this.#session.pendingEvents(),
-      input: this.#session.pendingInputEvents(),
+      commits: this.#session.pendingReadyEvents?.() ?? this.#session.pendingEvents(),
+      input: this.#session.pendingReadyInputEvents?.() ?? this.#session.pendingInputEvents(),
     };
   }
 
