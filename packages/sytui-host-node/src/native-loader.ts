@@ -26,11 +26,17 @@ import {
   assertNativeBuildProvenanceIdentity,
   hasExactKeys,
   isCompleteProvenanceReleaseMetadata,
+  NATIVE_PROVENANCE_SCHEMA,
   validDigest,
+  validAttestationSource,
   validProvenanceFileRecord,
   validProvenanceSource,
   type ProvenanceRecord,
 } from "./native-provenance.ts";
+import {
+  verifyArtifactChecksumSidecar,
+  verifyCompatibilityAttestationFile,
+} from "./native-loader-integrity.ts";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PACKAGE_MANIFEST_PATH = join(PACKAGE_ROOT, "package.json");
@@ -167,6 +173,11 @@ interface AttestationHeader {
   readonly artifactSize: number;
 }
 
+const PROVENANCE_BUILD_RECORD_PATHS = NATIVE_PROVENANCE_SCHEMA.paths.buildRecords;
+const PROVENANCE_NOTICE_PATHS = NATIVE_PROVENANCE_SCHEMA.paths.provenanceNoticeFiles;
+const ATTESTATION_NOTICE_PATHS = NATIVE_PROVENANCE_SCHEMA.paths.attestationNoticeFiles;
+const COMPATIBILITY_ATTESTATION_PATH = NATIVE_PROVENANCE_SCHEMA.paths.compatibilityAttestation;
+
 function verifyAttestationCell(
   cell: JsonRecord,
   descriptor: NativeArtifactManifest["artifacts"][string],
@@ -203,7 +214,7 @@ function verifyAttestationCell(
     (cell.libc ?? null) !== expectedLibc ||
     cell.platformAbi !== expectedPlatformAbi ||
     (cell.libc === "gnu" && cell.libcFamily !== "glibc") ||
-    cell.abi !== `node-api-${String(NATIVE_BUILD_CONFIGURATION.napiVersion)}` ||
+    cell.abi !== NATIVE_PROVENANCE_SCHEMA.runtimeAbi ||
     cell.artifact !== descriptor.path ||
     cell.attestation !== descriptor.attestation ||
     cell.target !== expectedTarget
@@ -270,8 +281,8 @@ function verifyAttestationHeader(
   verifyAttestationBindingDigests(attestation, attestationPath);
   const nodeApi = assertAttestationRecord(attestation, "nodeApi", attestationPath);
   if (
-    nodeApi.abi !== `node-api-${String(NATIVE_BUILD_CONFIGURATION.napiVersion)}` ||
-    nodeApi.version !== NATIVE_BUILD_CONFIGURATION.napiVersion
+    nodeApi.abi !== NATIVE_PROVENANCE_SCHEMA.runtimeAbi ||
+    nodeApi.version !== NATIVE_PROVENANCE_SCHEMA.nativeApiVersion
   ) {
     throw nativeArtifactFailure(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -340,6 +351,40 @@ function verifyAttestationChecksumRecords(
   }
 }
 
+function verifyAttestationNoticeFiles(header: AttestationHeader): void {
+  const noticeFiles = header.value.noticeFiles;
+  if (!Array.isArray(noticeFiles)) {
+    throw nativeArtifactFailure(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native artifact attestation notice records are invalid",
+      header.path,
+    );
+  }
+  const digests = noticeFiles.map((value, index) => {
+    if (!isRecord(value)) {
+      throw nativeArtifactFailure(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        "native artifact attestation notice record is malformed",
+        header.path,
+      );
+    }
+    return verifyAttestedFile(
+      value,
+      ATTESTATION_NOTICE_PATHS[index] ?? "",
+      PACKAGE_ROOT,
+      "notice",
+      header.path,
+    );
+  });
+  if (digests.length !== 1 || digests[0] !== header.value.noticeSha256) {
+    throw nativeArtifactFailure(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native artifact attestation notice digest is stale",
+      header.path,
+    );
+  }
+}
+
 export function selectAttestedProvenanceCell(
   provenance: JsonRecord,
   cellId: string,
@@ -389,32 +434,59 @@ function inputRecordsMatchAttestation(
   descriptor: NativeArtifactManifest["artifacts"][string],
   header: AttestationHeader,
 ): boolean {
-  if (!isRecord(value)) return false;
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, NATIVE_PROVENANCE_SCHEMA.fields.buildProvenanceInput)
+  )
+    return false;
   const artifact = value.artifact;
   const attestation = value.attestation;
   const artifactChecksum = value.artifactChecksum;
   const manifest = value.manifest;
   const checksums = value.checksums;
   const provenance = value.provenance;
+  const expectedCompatibility = descriptor.path === NATIVE_BUILD_CONFIGURATION.artifact;
+  const compatibilityAttestation = value.compatibilityAttestation;
+  const expectedChecksumPath = `${descriptor.path}${NATIVE_PROVENANCE_SCHEMA.paths.artifactChecksumSuffix}`;
+  const buildRecordMatches = (
+    record: unknown,
+    key: keyof typeof NATIVE_PROVENANCE_SCHEMA.paths.buildRecords,
+  ): boolean => {
+    return validProvenanceFileRecord(record) && record.path === PROVENANCE_BUILD_RECORD_PATHS[key];
+  };
+  const checksumRecordMatches = (): boolean => {
+    if (
+      !validProvenanceFileRecord(artifactChecksum) ||
+      artifactChecksum.path !== expectedChecksumPath
+    )
+      return false;
+    const path = resolve(PACKAGE_ROOT, artifactChecksum.path);
+    try {
+      const bytes = readFileSync(path);
+      return (
+        artifactChecksum.bytes === bytes.byteLength &&
+        artifactChecksum.sha256 === fileDigest(path) &&
+        bytes.toString("utf8") === `${descriptor.sha256}  ${descriptor.path}\n`
+      );
+    } catch {
+      return false;
+    }
+  };
   return (
-    isRecord(artifact) &&
+    validProvenanceFileRecord(artifact) &&
     artifact.path === descriptor.path &&
     artifact.sha256 === descriptor.sha256 &&
     artifact.bytes === header.artifactSize &&
-    isRecord(attestation) &&
+    validProvenanceFileRecord(attestation) &&
     attestation.path === descriptor.attestation &&
-    isRecord(manifest) &&
-    manifest.path === "dist/native/manifest.json" &&
-    isRecord(checksums) &&
-    checksums.path === "dist/native/checksums.json" &&
-    isRecord(provenance) &&
-    provenance.path === "dist/native/provenance.json" &&
-    (artifactChecksum === null ||
-      (isRecord(artifactChecksum) && artifactChecksum.path === `${descriptor.path}.sha256`)) &&
-    (value.compatibilityAttestation === null ||
-      (descriptor.path === NATIVE_BUILD_CONFIGURATION.artifact &&
-        isRecord(value.compatibilityAttestation) &&
-        value.compatibilityAttestation.path === "dist/native/provenance-attestation.json"))
+    buildRecordMatches(manifest, "manifest") &&
+    buildRecordMatches(checksums, "checksums") &&
+    buildRecordMatches(provenance, "provenance") &&
+    checksumRecordMatches() &&
+    (expectedCompatibility
+      ? validProvenanceFileRecord(compatibilityAttestation) &&
+        compatibilityAttestation.path === COMPATIBILITY_ATTESTATION_PATH
+      : compatibilityAttestation === null)
   );
 }
 
@@ -424,7 +496,7 @@ function provenanceSourceMatchesAttestation(
 ): boolean {
   const provenanceSource = provenanceCell.source;
   const attestationSource = attestation.source;
-  if (!validProvenanceSource(provenanceSource) || !validProvenanceSource(attestationSource)) {
+  if (!validProvenanceSource(provenanceSource) || !validAttestationSource(attestationSource)) {
     return false;
   }
   return (
@@ -440,16 +512,63 @@ function provenanceNoticeMatchesAttestation(
   const notices = provenanceCell.notices;
   const attestationNoticeFiles = attestation.noticeFiles;
   if (!isRecord(notices) || !Array.isArray(notices.files)) return false;
-  const attestationNoticeBytes =
-    Array.isArray(attestationNoticeFiles) && isRecord(attestationNoticeFiles[0])
-      ? attestationNoticeFiles[0].bytes
-      : undefined;
-  return notices.files.some(
+  if (
+    notices.files.length !== PROVENANCE_NOTICE_PATHS.length ||
+    notices.files.some(
+      (record, index) =>
+        !validProvenanceFileRecord(record) || record.path !== PROVENANCE_NOTICE_PATHS[index],
+    ) ||
+    !Array.isArray(attestationNoticeFiles) ||
+    attestationNoticeFiles.length !== ATTESTATION_NOTICE_PATHS.length
+  ) {
+    return false;
+  }
+  const attestationNotice: unknown = attestationNoticeFiles[0];
+  const packageNotice: unknown = notices.files.find(
     (record) =>
       validProvenanceFileRecord(record) &&
-      record.sha256 === attestation.noticeSha256 &&
-      record.bytes === attestationNoticeBytes,
+      record.path === PROVENANCE_NOTICE_PATHS[PROVENANCE_NOTICE_PATHS.length - 1],
   );
+  return (
+    isRecord(attestationNotice) &&
+    validProvenanceFileRecord(packageNotice) &&
+    packageNotice.sha256 === attestation.noticeSha256 &&
+    packageNotice.bytes === attestationNotice.bytes
+  );
+}
+
+function verifyProvenanceNoticeFiles(provenanceCell: JsonRecord, path: string): void {
+  const notices = provenanceCell.notices;
+  if (!isRecord(notices) || !Array.isArray(notices.files)) {
+    throw nativeArtifactFailure(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native build provenance notice records are invalid",
+      path,
+    );
+  }
+  if (notices.files.length !== PROVENANCE_NOTICE_PATHS.length) {
+    throw nativeArtifactFailure(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native build provenance notice records are incomplete",
+      path,
+    );
+  }
+  notices.files.forEach((value, index) => {
+    if (!isRecord(value)) {
+      throw nativeArtifactFailure(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        "native build provenance notice record is malformed",
+        path,
+      );
+    }
+    verifyAttestedFile(
+      value,
+      PROVENANCE_NOTICE_PATHS[index] ?? "",
+      PACKAGE_ROOT,
+      "build provenance notice",
+      path,
+    );
+  });
 }
 
 function provenanceReproducibilityMatchesBuild(
@@ -479,6 +598,7 @@ function verifySelectedProvenance(
   }
   const provenanceCell = selectAttestedProvenanceCell(provenance, cellId);
   const build = assertAttestationRecord(header.value, "build", header.path);
+  if (provenanceCell !== null) verifyProvenanceNoticeFiles(provenanceCell, header.path);
   if (
     provenanceCell === null ||
     !isSelectedProvenanceValid(header, descriptor, provenance, provenanceCell, build)
@@ -495,9 +615,9 @@ function verifyAttestationMetadata(
   header: AttestationHeader,
   descriptor: NativeArtifactManifest["artifacts"][string],
 ): void {
-  const manifestPath = resolve(PACKAGE_ROOT, "dist/native/manifest.json");
-  const checksumsPath = resolve(PACKAGE_ROOT, "dist/native/checksums.json");
-  const provenancePath = resolve(PACKAGE_ROOT, "dist/native/provenance.json");
+  const manifestPath = resolve(PACKAGE_ROOT, PROVENANCE_BUILD_RECORD_PATHS.manifest);
+  const checksumsPath = resolve(PACKAGE_ROOT, PROVENANCE_BUILD_RECORD_PATHS.checksums);
+  const provenancePath = resolve(PACKAGE_ROOT, PROVENANCE_BUILD_RECORD_PATHS.provenance);
   const manifestDigest = assertAttestationDigest(header.value, "manifestSha256", header.path);
   const checksumsDigest = assertAttestationDigest(header.value, "checksumsSha256", header.path);
   const provenanceDigest = assertAttestationDigest(
@@ -508,21 +628,21 @@ function verifyAttestationMetadata(
   const buildRecords = assertAttestationRecord(header.value, "buildRecords", header.path);
   const actualManifestDigest = verifyAttestedFile(
     assertAttestationRecord(buildRecords, "manifest", header.path),
-    "dist/native/manifest.json",
+    PROVENANCE_BUILD_RECORD_PATHS.manifest,
     PACKAGE_ROOT,
     "manifest",
     header.path,
   );
   const actualChecksumsDigest = verifyAttestedFile(
     assertAttestationRecord(buildRecords, "checksums", header.path),
-    "dist/native/checksums.json",
+    PROVENANCE_BUILD_RECORD_PATHS.checksums,
     PACKAGE_ROOT,
     "checksums",
     header.path,
   );
   const actualProvenanceDigest = verifyAttestedFile(
     assertAttestationRecord(buildRecords, "provenance", header.path),
-    "dist/native/provenance.json",
+    PROVENANCE_BUILD_RECORD_PATHS.provenance,
     PACKAGE_ROOT,
     "build provenance",
     header.path,
@@ -541,6 +661,7 @@ function verifyAttestationMetadata(
   const manifest = readAttestation(manifestPath);
   const checksums = readAttestation(checksumsPath);
   verifyAttestationChecksumRecords(header, descriptor, manifest, checksums);
+  verifyAttestationNoticeFiles(header);
   const provenance = readAttestation(provenancePath);
   assertNativeBuildProvenanceIdentity(provenance, provenancePath, (message, failurePath) =>
     nativeArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, failurePath),
@@ -562,6 +683,12 @@ function verifyNativeArtifactAttestation(
   const attestationPath = resolve(PACKAGE_ROOT, descriptor.attestation);
   const header = verifyAttestationHeader(descriptor, selection, attestationPath);
   verifyAttestationMetadata(header, descriptor);
+  verifyCompatibilityAttestationFile(
+    PACKAGE_ROOT,
+    descriptor,
+    attestationPath,
+    nativeArtifactFailure,
+  );
 }
 
 function nativeArtifactManifest(): NativeArtifactManifest {
@@ -651,6 +778,7 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
     );
   }
   verifyArtifactIntegrity(artifactPath, selected, nativeArtifactFailure);
+  verifyArtifactChecksumSidecar(PACKAGE_ROOT, selected, nativeArtifactFailure);
   verifyNativeArtifactAttestation(selected, selection);
   let loaded: unknown;
   try {

@@ -14,10 +14,131 @@ import {
 } from "../src/index.ts";
 import { readNativeArtifactManifest, verifyArtifactIntegrity } from "../src/native-artifact.ts";
 import { selectAttestedProvenanceCell } from "../src/native-loader.ts";
+import {
+  assertNativeAttestationShape,
+  NATIVE_PROVENANCE_SCHEMA,
+} from "../src/native-provenance.ts";
 
 function testArtifactFailure(code: string, message: string, path?: string): Error {
   const location = path === undefined ? "" : ` (${path})`;
   return new Error(`${code}: ${message}${location}`);
+}
+
+function provenanceDigest(path: string): Record<string, unknown> {
+  return { path, sha256: "a".repeat(64), bytes: 1 };
+}
+
+function validAttestationFixture(): Record<string, unknown> {
+  const source = Object.fromEntries(
+    Object.entries(NATIVE_PROVENANCE_SCHEMA.paths.attestationSource).map(([field, path]) => [
+      field,
+      provenanceDigest(path),
+    ]),
+  );
+  const buildRecords = Object.fromEntries(
+    Object.entries(NATIVE_PROVENANCE_SCHEMA.paths.buildRecords).map(([field, path]) => [
+      field,
+      provenanceDigest(path),
+    ]),
+  );
+  const build = {
+    producer: NATIVE_PROVENANCE_SCHEMA.build.producer,
+    profile: "release",
+    sourceDateEpoch: "0",
+    incremental: false,
+    target: "aarch64-apple-darwin",
+    cargoPackage: NATIVE_BUILD_CONFIGURATION.crate,
+    cargoArgs: [...NATIVE_PROVENANCE_SCHEMA.build.cargoArgs, "aarch64-apple-darwin"],
+    cargo: { ...NATIVE_PROVENANCE_SCHEMA.build.cargo },
+  };
+  const cell = {
+    id: "darwin-arm64",
+    os: "darwin",
+    arch: "arm64",
+    libc: null,
+    platformAbi: "darwin",
+    abi: NATIVE_PROVENANCE_SCHEMA.runtimeAbi,
+    target: "aarch64-apple-darwin",
+    artifact: NATIVE_BUILD_CONFIGURATION.artifact,
+    attestation: `${NATIVE_BUILD_CONFIGURATION.artifact}.provenance.json`,
+  };
+  const artifact = provenanceDigest(cell.artifact);
+  return {
+    schemaVersion: NATIVE_PROVENANCE_SCHEMA.schemaVersion,
+    packageName: NATIVE_PROVENANCE_SCHEMA.packageName,
+    crate: NATIVE_PROVENANCE_SCHEMA.crate,
+    artifact: cell.artifact,
+    size: artifact.bytes,
+    sha256: artifact.sha256,
+    cell,
+    target: { triple: cell.target, platform: cell.os, arch: cell.arch, libc: cell.libc },
+    nodeApi: { abi: NATIVE_PROVENANCE_SCHEMA.runtimeAbi, version: 4 },
+    sourceRevision: "a".repeat(40),
+    sourceTreeSha256: "a".repeat(64),
+    nativeBuildInputs:
+      NATIVE_PROVENANCE_SCHEMA.paths.requiredNativeBuildInputs.map(provenanceDigest),
+    source,
+    spec: {
+      contractId: "sytui.native.slice",
+      contractRevision: "0.1",
+      specRevision: "0.8",
+      nativeManifestDigest: "a".repeat(64),
+      specManifestDigest: "a".repeat(64),
+    },
+    dependencyInventorySha256: "a".repeat(64),
+    noticeSha256: "a".repeat(64),
+    noticeFiles: [provenanceDigest("THIRD-PARTY-NOTICES")],
+    manifestSha256: buildRecords.manifest.sha256,
+    checksumsSha256: buildRecords.checksums.sha256,
+    nativeBuildProvenanceSha256: buildRecords.provenance.sha256,
+    build,
+    buildRecords,
+  };
+}
+
+function cloneRecord(value: Record<string, unknown>): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(JSON.stringify(value));
+  if (!isRecord(parsed)) throw new Error("fixture clone is not an object");
+  return parsed;
+}
+
+function parseRecord(value: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(value);
+  if (!isRecord(parsed)) throw new Error("fixture JSON is not an object");
+  return parsed;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function nestedRecord(value: Record<string, unknown>, field: string): Record<string, unknown> {
+  const nested = value[field];
+  if (!isRecord(nested)) {
+    throw new Error(`fixture field ${field} is not an object`);
+  }
+  return nested;
+}
+
+function recordArrayField(
+  value: Record<string, unknown>,
+  field: string,
+): Record<string, unknown>[] {
+  const records = value[field];
+  if (!Array.isArray(records)) {
+    throw new Error(`fixture field ${field} is not an object array`);
+  }
+  const objectRecords = records.filter(isRecord);
+  if (objectRecords.length !== records.length) {
+    throw new Error(`fixture field ${field} is not an object array`);
+  }
+  return objectRecords;
+}
+
+function setFirstRecordPath(value: Record<string, unknown>, field: string, path: string): void {
+  const first = recordArrayField(value, field)[0];
+  if (first === undefined) throw new Error(`fixture field ${field} is empty`);
+  first.path = path;
 }
 
 describe("host native loader", () => {
@@ -105,6 +226,40 @@ describe("host native loader", () => {
       expect(() => loadNativeBinding()).toThrowError(/attestation/u);
       rmSync(attestationPath);
       expect(() => loadNativeBinding()).toThrowError(/attestation/u);
+    } finally {
+      writeFileSync(attestationPath, original);
+    }
+  });
+
+  it("rejects pack-side provenance shape mutations before loading", () => {
+    const artifactPath = resolveNativeArtifactPath();
+    const attestationPath = `${artifactPath}.provenance.json`;
+    const original = readFileSync(attestationPath, "utf8");
+    const valid = parseRecord(original);
+    const mutations: Array<(value: Record<string, unknown>) => void> = [
+      (value) => {
+        setFirstRecordPath(value, "nativeBuildInputs", "untrusted.bin");
+      },
+      (value) => {
+        setFirstRecordPath(value, "noticeFiles", "LICENSE");
+      },
+      (value) => {
+        nestedRecord(value, "source").config = provenanceDigest("other.json");
+      },
+      (value) => {
+        nestedRecord(value, "buildRecords").manifest = {
+          ...provenanceDigest(NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.manifest),
+          sha256: "b".repeat(64),
+        };
+      },
+    ];
+    try {
+      for (const mutate of mutations) {
+        const mutated = cloneRecord(valid);
+        mutate(mutated);
+        writeFileSync(attestationPath, JSON.stringify(mutated));
+        expect(() => loadNativeBinding()).toThrowError(/attestation/u);
+      }
     } finally {
       writeFileSync(attestationPath, original);
     }
@@ -208,6 +363,36 @@ describe("host native loader", () => {
     expect(
       selectAttestedProvenanceCell({ ...aggregate, cells: [first, second, second] }, second.cell),
     ).toBeNull();
+  });
+
+  it("rejects pack-side provenance mutations with the same structural envelope", () => {
+    const valid = validAttestationFixture();
+    expect(() => assertNativeAttestationShape(valid, "fixture", testArtifactFailure)).not.toThrow();
+
+    const mutations: Array<(value: Record<string, unknown>) => void> = [
+      (value) => {
+        setFirstRecordPath(value, "nativeBuildInputs", "untrusted.bin");
+      },
+      (value) => {
+        setFirstRecordPath(value, "noticeFiles", "LICENSE");
+      },
+      (value) => {
+        nestedRecord(value, "source").config = provenanceDigest("other.json");
+      },
+      (value) => {
+        nestedRecord(value, "buildRecords").manifest = {
+          ...provenanceDigest("dist/native/manifest.json"),
+          sha256: "b".repeat(64),
+        };
+      },
+    ];
+    for (const mutate of mutations) {
+      const mutated = cloneRecord(valid);
+      mutate(mutated);
+      expect(() =>
+        assertNativeAttestationShape(mutated, "fixture", testArtifactFailure),
+      ).toThrowError(/native artifact attestation/u);
+    }
   });
 
   it("rejects hostile platform cells and runtime API versions before loading", () => {

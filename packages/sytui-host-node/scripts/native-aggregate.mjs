@@ -10,6 +10,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
+
+const BUILD_RECORD_PATHS = provenanceSchema.paths.buildRecords;
 
 function createAggregateRecordHelpers(context) {
   const {
@@ -145,23 +148,33 @@ function createAggregateRecordHelpers(context) {
     cell,
     attestation,
   }) {
+    const compatibilityCell = cell.artifact === CONFIG.compatibilityArtifact;
+    if (artifactChecksumPath === null) {
+      fail("SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE", `${cell.id} artifact checksum is missing`);
+    }
+    if (compatibilityCell !== (compatibilityAttestationPath !== null)) {
+      fail(
+        "SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE",
+        `${cell.id} compatibility provenance attestation is ${compatibilityCell ? "missing" : "unexpected"}`,
+      );
+    }
     const buildRecords = attestation.buildRecords;
     const manifest = verifyInputDigest(
       buildRecords.manifest,
       manifestPath,
-      "dist/native/manifest.json",
+      BUILD_RECORD_PATHS.manifest,
       `${cell.id} manifest`,
     );
     const checksums = verifyInputDigest(
       buildRecords.checksums,
       checksumsPath,
-      "dist/native/checksums.json",
+      BUILD_RECORD_PATHS.checksums,
       `${cell.id} checksums`,
     );
     const provenance = verifyInputDigest(
       buildRecords.provenance,
       provenancePath,
-      "dist/native/provenance.json",
+      BUILD_RECORD_PATHS.provenance,
       `${cell.id} provenance`,
     );
     if (
@@ -188,13 +201,12 @@ function createAggregateRecordHelpers(context) {
       manifest,
       checksums,
       provenance,
-      compatibilityAttestation:
-        compatibilityAttestationPath === null
-          ? null
-          : logicalFileRecord(
-              compatibilityAttestationPath,
-              "dist/native/provenance-attestation.json",
-            ),
+      compatibilityAttestation: compatibilityCell
+        ? logicalFileRecord(
+            compatibilityAttestationPath,
+            provenanceSchema.paths.compatibilityAttestation,
+          )
+        : null,
     });
   }
 
@@ -303,12 +315,12 @@ function createAggregatePathHelpers(context) {
       cell.artifact,
       cell.attestation,
       `${cell.artifact}.sha256`,
-      "dist/native/manifest.json",
-      "dist/native/checksums.json",
-      "dist/native/provenance.json",
+      BUILD_RECORD_PATHS.manifest,
+      BUILD_RECORD_PATHS.checksums,
+      BUILD_RECORD_PATHS.provenance,
     ];
     if (cell.artifact === CONFIG.compatibilityArtifact) {
-      expected.push("dist/native/provenance-attestation.json");
+      expected.push(provenanceSchema.paths.compatibilityAttestation);
     }
     const allowed = new Set(expected.flatMap((path) => [path, basename(path)]));
     for (const path of aggregateInputFiles(inputDirectory)) {
@@ -416,11 +428,7 @@ function collectAggregateInputs(
     verifyArtifactChecksumSidecar,
     verifyCompatibilityAttestation,
   } = recordHelpers;
-  const {
-    assertAggregateInputFileSet,
-    resolveAggregateInputFile,
-    resolveOptionalAggregateInputFile,
-  } = pathHelpers;
+  const { assertAggregateInputFileSet, resolveAggregateInputFile } = pathHelpers;
   const inputAttestations = new Map();
   const inputProvenance = new Map();
 
@@ -442,29 +450,32 @@ function collectAggregateInputs(
     );
     const inputManifest = resolveAggregateInputFile(
       inputDirectory,
-      "dist/native/manifest.json",
+      BUILD_RECORD_PATHS.manifest,
       `${cell.id} manifest`,
     );
     const inputChecksums = resolveAggregateInputFile(
       inputDirectory,
-      "dist/native/checksums.json",
+      BUILD_RECORD_PATHS.checksums,
       `${cell.id} checksums`,
     );
     const inputProvenancePath = resolveAggregateInputFile(
       inputDirectory,
-      "dist/native/provenance.json",
+      BUILD_RECORD_PATHS.provenance,
       `${cell.id} provenance`,
     );
-    const inputArtifactChecksumPath = resolveOptionalAggregateInputFile(
+    const inputArtifactChecksumPath = resolveAggregateInputFile(
       inputDirectory,
       `${cell.artifact}.sha256`,
       `${cell.id} artifact checksum`,
     );
-    const inputCompatibilityAttestationPath = resolveOptionalAggregateInputFile(
-      inputDirectory,
-      "dist/native/provenance-attestation.json",
-      `${cell.id} compatibility provenance attestation`,
-    );
+    const inputCompatibilityAttestationPath =
+      cell.artifact === CONFIG.compatibilityArtifact
+        ? resolveAggregateInputFile(
+            inputDirectory,
+            provenanceSchema.paths.compatibilityAttestation,
+            `${cell.id} compatibility provenance attestation`,
+          )
+        : null;
     const attestation = assertNativeArtifactAttestationEnvelope({
       artifactPath: inputArtifact,
       metadataPath: inputMetadata,
@@ -474,17 +485,9 @@ function collectAggregateInputs(
       expectedCell: cell,
     });
     if (inputCompatibilityAttestationPath !== null) {
-      if (cell.artifact !== CONFIG.compatibilityArtifact) {
-        fail(
-          "SYTUI_NATIVE_AGGREGATE_INPUT_INVALID",
-          `cell ${cell.id} has an unexpected compatibility provenance attestation`,
-        );
-      }
       verifyCompatibilityAttestation(inputCompatibilityAttestationPath, inputMetadata, cell.id);
     }
-    if (inputArtifactChecksumPath !== null) {
-      verifyArtifactChecksumSidecar(inputArtifactChecksumPath, cell, attestation);
-    }
+    verifyArtifactChecksumSidecar(inputArtifactChecksumPath, cell, attestation);
     if (attestation.build.profile !== PROFILE) {
       fail(
         "SYTUI_NATIVE_AGGREGATE_INPUT_INVALID",
@@ -586,7 +589,14 @@ function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers
   ) {
     fail("SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE", "native aggregate has no first cell");
   }
-  const compatibilityPath = join(PACKAGE_ROOT, CONFIG.compatibilityArtifact);
+  const compatibilityCell = cells.find((cell) => cell.artifact === CONFIG.compatibilityArtifact);
+  if (compatibilityCell === undefined) {
+    fail(
+      "SYTUI_NATIVE_AGGREGATE_INPUT_INVALID",
+      "native aggregate has no declared compatibility cell",
+    );
+  }
+  const compatibilityPath = join(PACKAGE_ROOT, compatibilityCell.artifact);
   const artifactRecords = [];
   const seenArtifacts = new Set();
   for (const record of records) {
@@ -685,8 +695,8 @@ function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers
     });
   }
   copyFileSync(
-    join(PACKAGE_ROOT, cells[0].attestation),
-    join(PACKAGE_ROOT, PACKED_ATTESTATION_RELATIVE_PATH),
+    join(PACKAGE_ROOT, compatibilityCell.attestation),
+    join(PACKAGE_ROOT, provenanceSchema.paths.compatibilityAttestation),
   );
   process.stdout.write(`native: aggregate ${records.length} cells\n`);
   return Object.freeze({ cells: records.length, directory: outputDirectory });
@@ -703,5 +713,8 @@ export function createNativeAggregateHelpers(context) {
     resolveAggregateInputFile: pathHelpers.resolveAggregateInputFile,
     resolveOptionalAggregateInputFile: pathHelpers.resolveOptionalAggregateInputFile,
     copyAggregateArtifact: pathHelpers.copyAggregateArtifact,
+    assertAggregateInputFileSet: pathHelpers.assertAggregateInputFileSet,
+    verifyArtifactChecksumSidecar: recordHelpers.verifyArtifactChecksumSidecar,
+    verifyCompatibilityAttestation: recordHelpers.verifyCompatibilityAttestation,
   };
 }

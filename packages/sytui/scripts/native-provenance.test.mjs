@@ -15,9 +15,12 @@ import { tmpdir } from "node:os";
 import test from "node:test";
 import {
   assertHermeticBuildEnvironment,
+  assertAggregateInputFileSet,
   copyAggregateArtifact,
   cleanSingleCellNativeOutputs,
   resolveAggregateInputFile,
+  verifyArtifactChecksumSidecar,
+  verifyCompatibilityAttestation,
 } from "../../sytui-host-node/scripts/build-native.mjs";
 import {
   assertNativeArtifactAttestation,
@@ -213,6 +216,99 @@ test("native aggregate resolves and copies flat downloaded artifact contents", (
   }
 });
 
+test("native aggregate requires the complete flat sidecar set", () => {
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-provenance-aggregate-sidecars-"));
+  const cell = CONFIG.cells[0];
+  assert.ok(cell);
+  const expected = [
+    cell.artifact,
+    cell.attestation,
+    `${cell.artifact}.sha256`,
+    "dist/native/manifest.json",
+    "dist/native/checksums.json",
+    "dist/native/provenance.json",
+    "dist/native/provenance-attestation.json",
+  ];
+  try {
+    for (const path of expected) {
+      const destination = join(fixture, path);
+      mkdirSync(dirname(destination), { recursive: true });
+      writeFileSync(destination, path);
+    }
+    assert.doesNotThrow(() => assertAggregateInputFileSet(fixture, cell));
+    const checksumPath = join(fixture, `${cell.artifact}.sha256`);
+    const artifactPath = join(fixture, cell.artifact);
+    const artifactBytes = readFileSync(artifactPath);
+    const artifactSha256 = createHash("sha256").update(artifactBytes).digest("hex");
+    const attestation = { sha256: artifactSha256, size: artifactBytes.byteLength };
+    writeFileSync(checksumPath, `${artifactSha256}  ${cell.artifact}\n`);
+    assert.doesNotThrow(() => verifyArtifactChecksumSidecar(checksumPath, cell, attestation));
+    writeFileSync(checksumPath, "tampered");
+    assert.throws(
+      () => verifyArtifactChecksumSidecar(checksumPath, cell, attestation),
+      /checksum is stale/u,
+    );
+    writeFileSync(checksumPath, `${artifactSha256}  ${cell.artifact}\n`);
+    const metadataPath = join(fixture, cell.attestation);
+    const compatibilityPath = join(fixture, "dist/native/provenance-attestation.json");
+    writeFileSync(compatibilityPath, readFileSync(metadataPath));
+    assert.doesNotThrow(() =>
+      verifyCompatibilityAttestation(compatibilityPath, metadataPath, cell.id),
+    );
+    writeFileSync(compatibilityPath, "tampered");
+    assert.throws(
+      () => verifyCompatibilityAttestation(compatibilityPath, metadataPath, cell.id),
+      /compatibility provenance attestation is stale/u,
+    );
+    writeFileSync(compatibilityPath, readFileSync(metadataPath));
+    const duplicateChecksumPath = join(fixture, basename(checksumPath));
+    writeFileSync(duplicateChecksumPath, "duplicate");
+    assert.throws(
+      () => resolveAggregateInputFile(fixture, `${cell.artifact}.sha256`, "artifact checksum"),
+      /must have exactly one packed path/u,
+    );
+    rmSync(duplicateChecksumPath);
+    const misplacedChecksumPath = join(fixture, "nested", basename(checksumPath));
+    mkdirSync(dirname(misplacedChecksumPath), { recursive: true });
+    writeFileSync(misplacedChecksumPath, "misplaced");
+    assert.throws(() => assertAggregateInputFileSet(fixture, cell), /unexpected file/u);
+    rmSync(misplacedChecksumPath);
+    rmSync(dirname(misplacedChecksumPath), { recursive: true });
+    rmSync(checksumPath);
+    assert.throws(
+      () => resolveAggregateInputFile(fixture, `${cell.artifact}.sha256`, "artifact checksum"),
+      /must have exactly one packed path/u,
+    );
+    const duplicateCompatibilityPath = join(fixture, basename(compatibilityPath));
+    writeFileSync(duplicateCompatibilityPath, "duplicate");
+    assert.throws(
+      () =>
+        resolveAggregateInputFile(
+          fixture,
+          "dist/native/provenance-attestation.json",
+          "compatibility attestation",
+        ),
+      /must have exactly one packed path/u,
+    );
+    rmSync(duplicateCompatibilityPath);
+    rmSync(compatibilityPath);
+    assert.throws(
+      () =>
+        resolveAggregateInputFile(
+          fixture,
+          "dist/native/provenance-attestation.json",
+          "compatibility attestation",
+        ),
+      /must have exactly one packed path/u,
+    );
+    const unexpected = join(fixture, "unexpected.bin");
+    writeFileSync(unexpected, "unexpected");
+    assert.throws(() => assertAggregateInputFileSet(fixture, cell), /unexpected file/u);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
 test("native single-cell builds leave no stale compatibility or metadata residue", () => {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-provenance-compatibility-fixture-"));
   const compatibilityPath = join(fixture, "sytui-napi.node");
@@ -280,29 +376,41 @@ test("native source provenance covers workspace inputs and rejects an isolated s
   }
 });
 
+test("native input status catches deleted tracked files even when pathspecs are absent", () => {
+  for (const relativePath of ["rust-toolchain.toml", ".cargo/config.toml"]) {
+    const fixture = createCommittedSourceFixture("sytui-provenance-deleted-input");
+    try {
+      const path = join(fixture, relativePath);
+      assert.equal(existsSync(path), true, relativePath);
+      rmSync(path);
+      assert.throws(
+        () => assertNativeBuildInputsClean({ root: fixture }),
+        /dirty or untracked/u,
+        relativePath,
+      );
+    } finally {
+      rmSync(fixture, { force: true, recursive: true });
+    }
+  }
+});
+
 test("native artifact attestation rejects altered bytes and notice text before packing", () => {
   const fixture = createCommittedSourceFixture("sytui-provenance-attestation-fixture");
   const fixtureHostRoot = join(fixture, "packages/sytui-host-node");
   const nativeDistRoot = join(fixtureHostRoot, "dist/native");
   mkdirSync(nativeDistRoot, { recursive: true });
-  const workspace = mkdtempSync(join(nativeDistRoot, "provenance-test-"));
   try {
     const inventory = JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
     const target = targetDescriptor();
     const configuredCell = CONFIG.cells.find((candidate) => candidate.target === target.triple);
     assert.ok(configuredCell);
-    const workspaceName = basename(workspace);
-    const cell = {
-      ...configuredCell,
-      artifact: `dist/native/${workspaceName}/sytui-napi.node`,
-      attestation: `dist/native/${workspaceName}/sytui-napi.node.provenance.json`,
-    };
-    const artifactPath = join(workspace, "sytui-napi.node");
-    const metadataPath = join(workspace, "sytui-napi.node.provenance.json");
-    const manifestPath = join(workspace, "manifest.json");
-    const checksumsPath = join(workspace, "checksums.json");
-    const provenancePath = join(workspace, "provenance.json");
-    const noticePath = join(workspace, "THIRD-PARTY-NOTICES");
+    const cell = configuredCell;
+    const artifactPath = join(fixtureHostRoot, cell.artifact);
+    const metadataPath = join(fixtureHostRoot, cell.attestation);
+    const manifestPath = join(nativeDistRoot, "manifest.json");
+    const checksumsPath = join(nativeDistRoot, "checksums.json");
+    const provenancePath = join(nativeDistRoot, "provenance.json");
+    const noticePath = join(fixture, "THIRD-PARTY-NOTICES");
     const artifactBytes = Buffer.from("native artifact");
     const artifactRecord = {
       path: cell.artifact,
@@ -459,7 +567,10 @@ test("native artifact attestation rejects altered bytes and notice text before p
     writeFileSync(artifactPath, Buffer.from("altered native artifact"));
     assert.throws(() => assertNativeArtifactAttestation(options), /artifact bytes do not match/u);
     writeFileSync(artifactPath, artifactBytes);
-    writeFileSync(noticePath, `${readFileSync(NOTICE_PATH, "utf8")}altered\n`);
+    const corruptedNoticeMetadata = JSON.parse(validMetadata);
+    corruptedNoticeMetadata.noticeSha256 = "c".repeat(64);
+    corruptedNoticeMetadata.noticeFiles[0].sha256 = "c".repeat(64);
+    writeFileSync(metadataPath, JSON.stringify(corruptedNoticeMetadata));
     assert.throws(() => assertNativeArtifactAttestation(options), /notice binding is stale/u);
   } finally {
     rmSync(fixture, { force: true, recursive: true });

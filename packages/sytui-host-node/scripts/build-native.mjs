@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import { createNativeAggregateHelpers } from "./native-aggregate.mjs";
 import {
   assertNativeDependencyInventory,
@@ -37,7 +38,8 @@ const VERIFY_REPRODUCIBLE =
   process.env.SYTUI_NATIVE_VERIFY_REPRODUCIBLE === "1" ||
   process.argv.includes("--verify-reproducible");
 const LOAD_CHECK = process.env.SYTUI_NATIVE_LOAD_CHECK !== "0";
-const NAPI_REGISTER_SYMBOL = "napi_register_module_v1";
+const NAPI_REGISTER_SYMBOL = provenanceSchema.nativeSymbol;
+const BUILD_RECORD_PATHS = provenanceSchema.paths.buildRecords;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 
 const cells = Object.freeze(
@@ -479,27 +481,14 @@ function runCargoBuild(cell, targetRoot) {
 
 function nativeBuildInputs(cell) {
   return Object.freeze({
-    producer: "packages/sytui-host-node/scripts/build-native.mjs",
+    producer: provenanceSchema.build.producer,
     profile: PROFILE,
     sourceDateEpoch: process.env.SOURCE_DATE_EPOCH ?? "0",
     incremental: false,
     target: cell.target,
     cargoPackage: CONFIG.crate,
-    cargoArgs: [
-      "build",
-      "--locked",
-      "--offline",
-      "--package",
-      CONFIG.crate,
-      "--target",
-      cell.target,
-    ],
-    cargo: Object.freeze({
-      offline: true,
-      source: "vendored-sources",
-      config: ".cargo/config.toml",
-      directory: "vendor",
-    }),
+    cargoArgs: [...provenanceSchema.build.cargoArgs, cell.target],
+    cargo: Object.freeze({ ...provenanceSchema.build.cargo }),
   });
 }
 
@@ -670,9 +659,9 @@ function writeMetadata(cell, artifactPath, symbol, rebuild, load, buildInputs) {
       load,
     }),
   });
-  const manifestPath = join(PACKAGE_ROOT, "dist", "native", "manifest.json");
-  const checksumsPath = join(PACKAGE_ROOT, "dist", "native", "checksums.json");
-  const provenancePath = join(PACKAGE_ROOT, "dist", "native", "provenance.json");
+  const manifestPath = join(PACKAGE_ROOT, BUILD_RECORD_PATHS.manifest);
+  const checksumsPath = join(PACKAGE_ROOT, BUILD_RECORD_PATHS.checksums);
+  const provenancePath = join(PACKAGE_ROOT, BUILD_RECORD_PATHS.provenance);
   writeJson(manifestPath, generated);
   writeJson(checksumsPath, {
     schemaVersion: CONFIG.schemaVersion,
@@ -755,12 +744,18 @@ const {
   resolveAggregateInputFile,
   resolveOptionalAggregateInputFile,
   copyAggregateArtifact,
+  assertAggregateInputFileSet,
+  verifyArtifactChecksumSidecar,
+  verifyCompatibilityAttestation,
 } = aggregateHelpers;
 export {
   cleanSingleCellNativeOutputs,
   resolveAggregateInputFile,
   resolveOptionalAggregateInputFile,
   copyAggregateArtifact,
+  assertAggregateInputFileSet,
+  verifyArtifactChecksumSidecar,
+  verifyCompatibilityAttestation,
 };
 
 export function runBuild() {
@@ -784,9 +779,9 @@ export function runBuild() {
   createNativeArtifactAttestation({
     artifactPath: destination,
     metadataPath: attestationPath,
-    manifestPath: join(PACKAGE_ROOT, "dist", "native", "manifest.json"),
-    checksumsPath: join(PACKAGE_ROOT, "dist", "native", "checksums.json"),
-    provenancePath: join(PACKAGE_ROOT, "dist", "native", "provenance.json"),
+    manifestPath: join(PACKAGE_ROOT, BUILD_RECORD_PATHS.manifest),
+    checksumsPath: join(PACKAGE_ROOT, BUILD_RECORD_PATHS.checksums),
+    provenancePath: join(PACKAGE_ROOT, BUILD_RECORD_PATHS.provenance),
     inventory,
     target: cellTargetDescriptor(cell),
     cell,

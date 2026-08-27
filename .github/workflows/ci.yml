@@ -189,6 +189,7 @@ jobs:
           done
           if [ "$CELL" = "darwin-arm64" ]; then
             test -s packages/sytui-host-node/dist/native/sytui-napi.node
+            test -s packages/sytui-host-node/dist/native/provenance-attestation.json
           else
             test ! -e packages/sytui-host-node/dist/native/sytui-napi.node
             test ! -e packages/sytui-host-node/dist/native/sytui-napi.node.provenance.json
@@ -205,9 +206,11 @@ jobs:
           path: |
             packages/sytui-host-node/dist/native/sytui-napi*.node
             packages/sytui-host-node/dist/native/sytui-napi*.node.provenance.json
+            packages/sytui-host-node/dist/native/sytui-napi*.node.sha256
             packages/sytui-host-node/dist/native/manifest.json
             packages/sytui-host-node/dist/native/checksums.json
             packages/sytui-host-node/dist/native/provenance.json
+            packages/sytui-host-node/dist/native/provenance-attestation.json
           if-no-files-found: error
           retention-days: 7
 

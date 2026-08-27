@@ -1,59 +1,171 @@
+import { createRequire } from "node:module";
 import { NATIVE_BUILD_CONFIGURATION } from "./native-artifact.ts";
+
+interface CanonicalProvenanceSchema {
+  readonly schemaVersion: string;
+  readonly buildProvenanceSchemaVersion: string;
+  readonly packageName: string;
+  readonly crate: string;
+  readonly runtimeAbi: string;
+  readonly nativeApiVersion: number;
+  readonly nativeSymbol: string;
+  readonly install: Readonly<Record<string, unknown>>;
+  readonly build: Readonly<{
+    readonly producer: string;
+    readonly profiles: readonly string[];
+    readonly cargo: Readonly<Record<string, unknown>>;
+    readonly cargoArgs: readonly string[];
+  }>;
+  readonly fields: Readonly<Record<string, readonly string[]>> &
+    Readonly<{
+      readonly digestRecord: readonly string[];
+      readonly attestationCell: readonly string[];
+      readonly attestationTarget: readonly string[];
+      readonly attestationNodeApi: readonly string[];
+      readonly attestation: readonly string[];
+      readonly attestationBuildRecords: readonly string[];
+      readonly provenanceToolchain: readonly string[];
+      readonly provenanceReproducibility: readonly string[];
+      readonly provenanceRebuild: readonly string[];
+      readonly provenanceNotices: readonly string[];
+      readonly provenanceSymbol: readonly string[];
+      readonly provenanceLoad: readonly string[];
+      readonly provenanceInstall: readonly string[];
+      readonly buildInputs: readonly string[];
+      readonly buildProvenanceCell: readonly string[];
+      readonly buildProvenanceAggregate: readonly string[];
+      readonly buildProvenanceInput: readonly string[];
+      readonly buildProvenanceSource: readonly string[];
+    }>;
+  readonly paths: Readonly<{
+    readonly nativeBuildInputRoots: readonly string[];
+    readonly nativeBuildInputFileRoots: readonly string[];
+    readonly nativeBuildInputDirectoryRoots: readonly string[];
+    readonly requiredNativeBuildInputs: readonly string[];
+    readonly attestationSource: Readonly<Record<string, string>>;
+    readonly provenanceSource: Readonly<Record<string, string>>;
+    readonly provenanceNoticeFiles: readonly string[];
+    readonly attestationNoticeFiles: readonly string[];
+    readonly buildRecords: Readonly<Record<string, string>>;
+    readonly compatibilityAttestation: string;
+    readonly artifactChecksumSuffix: string;
+  }>;
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isStringArray(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+
+function isStringRecord(value: unknown): value is Readonly<Record<string, string>> {
+  return isRecord(value) && Object.values(value).every((entry) => typeof entry === "string");
+}
+
+function isCanonicalProvenanceSchema(value: unknown): value is CanonicalProvenanceSchema {
+  if (!isRecord(value)) return false;
+  const build = value.build;
+  const fields = value.fields;
+  const paths = value.paths;
+  if (
+    typeof value.schemaVersion !== "string" ||
+    typeof value.buildProvenanceSchemaVersion !== "string" ||
+    typeof value.packageName !== "string" ||
+    typeof value.crate !== "string" ||
+    typeof value.runtimeAbi !== "string" ||
+    typeof value.nativeApiVersion !== "number" ||
+    !Number.isSafeInteger(value.nativeApiVersion) ||
+    typeof value.nativeSymbol !== "string" ||
+    !isRecord(value.install) ||
+    !isRecord(build) ||
+    typeof build.producer !== "string" ||
+    !isStringArray(build.profiles) ||
+    !isRecord(build.cargo) ||
+    !isStringArray(build.cargoArgs) ||
+    !isRecord(fields) ||
+    !isRecord(paths)
+  ) {
+    return false;
+  }
+  for (const field of [
+    "digestRecord",
+    "attestationCell",
+    "attestationTarget",
+    "attestationNodeApi",
+    "attestation",
+    "attestationBuildRecords",
+    "provenanceToolchain",
+    "provenanceReproducibility",
+    "provenanceRebuild",
+    "provenanceNotices",
+    "provenanceSymbol",
+    "provenanceLoad",
+    "provenanceInstall",
+    "buildInputs",
+    "buildProvenanceCell",
+    "buildProvenanceAggregate",
+    "buildProvenanceInput",
+    "buildProvenanceSource",
+  ]) {
+    if (!isStringArray(fields[field])) return false;
+  }
+  return (
+    isStringArray(paths.nativeBuildInputRoots) &&
+    isStringArray(paths.nativeBuildInputFileRoots) &&
+    isStringArray(paths.nativeBuildInputDirectoryRoots) &&
+    isStringArray(paths.requiredNativeBuildInputs) &&
+    isStringRecord(paths.attestationSource) &&
+    isStringRecord(paths.provenanceSource) &&
+    isStringArray(paths.provenanceNoticeFiles) &&
+    isStringArray(paths.attestationNoticeFiles) &&
+    isStringRecord(paths.buildRecords) &&
+    typeof paths.compatibilityAttestation === "string" &&
+    typeof paths.artifactChecksumSuffix === "string"
+  );
+}
+
+const loadSchema = createRequire(import.meta.url);
+const loadedSchema: unknown = loadSchema("../native-provenance-schema.json");
+if (!isCanonicalProvenanceSchema(loadedSchema)) {
+  throw new Error("native provenance canonical schema is malformed");
+}
+const provenanceSchema = loadedSchema;
+export const NATIVE_PROVENANCE_SCHEMA = provenanceSchema;
 
 export type ProvenanceRecord = Readonly<Record<string, unknown>>;
 export type ProvenanceFailure = (message: string, path: string) => Error;
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
-const NATIVE_SYMBOL = "napi_register_module_v1";
-const NATIVE_INSTALL_POLICY = Object.freeze({
-  downloads: false,
-  fallback: false,
-  mode: "packaged-artifact",
+const NATIVE_SYMBOL = provenanceSchema.nativeSymbol;
+const NATIVE_INSTALL_POLICY = provenanceSchema.install;
+const PROVENANCE_CELL_FIELDS = provenanceSchema.fields.buildProvenanceCell;
+const PROVENANCE_INPUT_FIELDS = provenanceSchema.fields.buildProvenanceInput;
+const PROVENANCE_SOURCE_FIELDS = provenanceSchema.fields.buildProvenanceSource;
+const BUILD_INPUT_FIELDS = provenanceSchema.fields.buildInputs;
+const BUILD_CARGO_FIELDS = Object.keys(provenanceSchema.build.cargo);
+const ATTESTATION_SOURCE_PATHS: Readonly<Record<string, string>> = Object.freeze({
+  config: provenanceSchema.paths.attestationSource.config,
+  cargoLock: provenanceSchema.paths.attestationSource.cargoLock,
+  buildScript: provenanceSchema.paths.attestationSource.buildScript,
+  provenanceScript: provenanceSchema.paths.attestationSource.provenanceScript,
+  nativeSliceManifest: provenanceSchema.paths.attestationSource.nativeSliceManifest,
+  specManifest: provenanceSchema.paths.attestationSource.specManifest,
+  dependencyInventory: provenanceSchema.paths.attestationSource.dependencyInventory,
+  licenseSourceManifest: provenanceSchema.paths.attestationSource.licenseSourceManifest,
+  notice: provenanceSchema.paths.attestationSource.notice,
 });
-const PROVENANCE_CELL_FIELDS = Object.freeze([
-  "schemaVersion",
-  "packageName",
-  "crate",
-  "runtimeAbi",
-  "cell",
-  "target",
-  "profile",
-  "attestation",
-  "artifact",
-  "source",
-  "toolchain",
-  "reproducibility",
-  "notices",
-  "symbol",
-  "load",
-  "build",
-  "install",
-]);
-const PROVENANCE_INPUT_FIELDS = Object.freeze([
-  "artifact",
-  "attestation",
-  "artifactChecksum",
-  "manifest",
-  "checksums",
-  "provenance",
-  "compatibilityAttestation",
-]);
-const PROVENANCE_SOURCE_FIELDS = Object.freeze(["config", "cargoLock"]);
-const BUILD_INPUT_FIELDS = Object.freeze([
-  "producer",
-  "profile",
-  "sourceDateEpoch",
-  "incremental",
-  "target",
-  "cargoPackage",
-  "cargoArgs",
-  "cargo",
-]);
-
-function isRecord(value: unknown): value is ProvenanceRecord {
-  return value !== null && typeof value === "object";
-}
+const PROVENANCE_SOURCE_PATHS: Readonly<Record<string, string>> = Object.freeze({
+  config: provenanceSchema.paths.provenanceSource.config,
+  cargoLock: provenanceSchema.paths.provenanceSource.cargoLock,
+});
+const BUILD_RECORD_PATHS: Readonly<Record<string, string>> = Object.freeze({
+  manifest: provenanceSchema.paths.buildRecords.manifest,
+  checksums: provenanceSchema.paths.buildRecords.checksums,
+  provenance: provenanceSchema.paths.buildRecords.provenance,
+});
 
 export function hasExactKeys(value: ProvenanceRecord, fields: readonly string[]): boolean {
   const actual = Object.keys(value).toSorted((left, right) => left.localeCompare(right));
@@ -68,7 +180,7 @@ export function validDigest(value: unknown): value is string {
 export function validProvenanceFileRecord(value: unknown): value is ProvenanceRecord {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["path", "sha256", "bytes"]) &&
+    hasExactKeys(value, provenanceSchema.fields.digestRecord) &&
     typeof value.path === "string" &&
     value.path.length > 0 &&
     validDigest(value.sha256) &&
@@ -78,8 +190,47 @@ export function validProvenanceFileRecord(value: unknown): value is ProvenanceRe
   );
 }
 
+function validCanonicalPathRecord(value: unknown, expectedPath: string): value is ProvenanceRecord {
+  return validProvenanceFileRecord(value) && value.path === expectedPath;
+}
+
+function validNativeBuildInputPath(value: string): boolean {
+  const segments = value.split("/");
+  if (
+    value.startsWith("/") ||
+    value.includes("\\") ||
+    segments.some((segment) => segment === "" || segment === "." || segment === "..")
+  ) {
+    return false;
+  }
+  return (
+    provenanceSchema.paths.nativeBuildInputFileRoots.includes(value) ||
+    provenanceSchema.paths.nativeBuildInputDirectoryRoots.some((root) =>
+      value.startsWith(`${root}/`),
+    )
+  );
+}
+
+function validNativeBuildInputs(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length === 0) return false;
+  const paths = new Set<string>();
+  for (const record of value) {
+    const recordPath = isRecord(record) ? record.path : undefined;
+    if (
+      !validProvenanceFileRecord(record) ||
+      typeof recordPath !== "string" ||
+      !validNativeBuildInputPath(recordPath)
+    ) {
+      return false;
+    }
+    if (paths.has(recordPath)) return false;
+    paths.add(recordPath);
+  }
+  return provenanceSchema.paths.requiredNativeBuildInputs.every((path) => paths.has(path));
+}
+
 function buildProfileIsSupported(value: unknown): boolean {
-  return value === "debug" || value === "release";
+  return typeof value === "string" && provenanceSchema.build.profiles.includes(value);
 }
 
 function verifyBuildInputShape(value: unknown): ProvenanceRecord | null {
@@ -87,7 +238,7 @@ function verifyBuildInputShape(value: unknown): ProvenanceRecord | null {
   const cargo = value.cargo;
   if (
     typeof value.producer !== "string" ||
-    value.producer !== "packages/sytui-host-node/scripts/build-native.mjs" ||
+    value.producer !== provenanceSchema.build.producer ||
     !buildProfileIsSupported(value.profile) ||
     typeof value.sourceDateEpoch !== "string" ||
     value.sourceDateEpoch.length === 0 ||
@@ -100,21 +251,10 @@ function verifyBuildInputShape(value: unknown): ProvenanceRecord | null {
     value.cargoArgs.length === 0 ||
     value.cargoArgs.some((argument) => typeof argument !== "string" || argument.length === 0) ||
     JSON.stringify(value.cargoArgs) !==
-      JSON.stringify([
-        "build",
-        "--locked",
-        "--offline",
-        "--package",
-        NATIVE_BUILD_CONFIGURATION.crate,
-        "--target",
-        value.target,
-      ]) ||
+      JSON.stringify([...provenanceSchema.build.cargoArgs, value.target]) ||
     !isRecord(cargo) ||
-    !hasExactKeys(cargo, ["offline", "source", "config", "directory"]) ||
-    cargo.offline !== true ||
-    cargo.source !== "vendored-sources" ||
-    cargo.config !== ".cargo/config.toml" ||
-    cargo.directory !== "vendor"
+    !hasExactKeys(cargo, BUILD_CARGO_FIELDS) ||
+    !BUILD_CARGO_FIELDS.every((field) => cargo[field] === provenanceSchema.build.cargo[field])
   ) {
     return null;
   }
@@ -130,28 +270,19 @@ function assertAttestationSource(
   path: string,
   failure: ProvenanceFailure,
 ): void {
-  const source = attestation.source;
-  if (
-    !isRecord(source) ||
-    !hasExactKeys(source, [
-      "config",
-      "cargoLock",
-      "buildScript",
-      "provenanceScript",
-      "nativeSliceManifest",
-      "specManifest",
-      "dependencyInventory",
-      "licenseSourceManifest",
-      "notice",
-    ])
-  ) {
+  if (!validAttestationSource(attestation.source)) {
     fail(failure, "native artifact attestation source records are invalid", path);
   }
-  for (const [field, value] of Object.entries(source)) {
-    if (!validProvenanceFileRecord(value)) {
-      fail(failure, `native artifact attestation source record ${field} is invalid`, path);
-    }
-  }
+}
+
+export function validAttestationSource(value: unknown): value is ProvenanceRecord {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, provenanceSchema.fields.attestationSource) &&
+    Object.entries(value).every(([field, record]) =>
+      validCanonicalPathRecord(record, ATTESTATION_SOURCE_PATHS[field] ?? ""),
+    )
+  );
 }
 
 function assertAttestationSpec(
@@ -184,21 +315,21 @@ function assertAttestationRecords(
   path: string,
   failure: ProvenanceFailure,
 ): void {
-  if (!Array.isArray(attestation.nativeBuildInputs) || attestation.nativeBuildInputs.length === 0) {
+  if (!validNativeBuildInputs(attestation.nativeBuildInputs)) {
     fail(failure, "native artifact attestation build input records are invalid", path);
   }
-  for (const value of attestation.nativeBuildInputs) {
-    if (!validProvenanceFileRecord(value)) {
-      fail(failure, "native artifact attestation build input record is invalid", path);
-    }
-  }
-  if (!Array.isArray(attestation.noticeFiles) || attestation.noticeFiles.length === 0) {
+  if (
+    !Array.isArray(attestation.noticeFiles) ||
+    JSON.stringify(
+      attestation.noticeFiles.map((value) =>
+        isRecord(value) && typeof value.path === "string" ? value.path : null,
+      ),
+    ) !== JSON.stringify(provenanceSchema.paths.attestationNoticeFiles) ||
+    attestation.noticeFiles.some(
+      (value) => !validProvenanceFileRecord(value) || value.sha256 !== attestation.noticeSha256,
+    )
+  ) {
     fail(failure, "native artifact attestation notice records are invalid", path);
-  }
-  for (const value of attestation.noticeFiles) {
-    if (!validProvenanceFileRecord(value)) {
-      fail(failure, "native artifact attestation notice record is invalid", path);
-    }
   }
   if (verifyBuildInputShape(attestation.build) === null) {
     fail(failure, "native artifact attestation build inputs are invalid", path);
@@ -206,13 +337,35 @@ function assertAttestationRecords(
   const buildRecords = attestation.buildRecords;
   if (
     !isRecord(buildRecords) ||
-    !hasExactKeys(buildRecords, ["manifest", "checksums", "provenance"]) ||
-    !validProvenanceFileRecord(buildRecords.manifest) ||
-    !validProvenanceFileRecord(buildRecords.checksums) ||
-    !validProvenanceFileRecord(buildRecords.provenance)
+    !hasExactKeys(buildRecords, provenanceSchema.fields.attestationBuildRecords) ||
+    !validCanonicalPathRecord(buildRecords.manifest, BUILD_RECORD_PATHS.manifest) ||
+    !validCanonicalPathRecord(buildRecords.checksums, BUILD_RECORD_PATHS.checksums) ||
+    !validCanonicalPathRecord(buildRecords.provenance, BUILD_RECORD_PATHS.provenance) ||
+    buildRecords.manifest.sha256 !== attestation.manifestSha256 ||
+    buildRecords.checksums.sha256 !== attestation.checksumsSha256 ||
+    buildRecords.provenance.sha256 !== attestation.nativeBuildProvenanceSha256
   ) {
     fail(failure, "native artifact attestation build records are invalid", path);
   }
+}
+
+function validAttestationIdentity(attestation: ProvenanceRecord): boolean {
+  return (
+    hasExactKeys(attestation, provenanceSchema.fields.attestation) &&
+    attestation.schemaVersion === provenanceSchema.schemaVersion &&
+    attestation.packageName === provenanceSchema.packageName &&
+    attestation.packageName === NATIVE_BUILD_CONFIGURATION.packageName &&
+    attestation.crate === provenanceSchema.crate &&
+    attestation.crate === NATIVE_BUILD_CONFIGURATION.crate &&
+    typeof attestation.artifact === "string" &&
+    SOURCE_REVISION_PATTERN.test(
+      typeof attestation.sourceRevision === "string" ? attestation.sourceRevision : "",
+    ) &&
+    validDigest(attestation.sha256) &&
+    typeof attestation.size === "number" &&
+    Number.isSafeInteger(attestation.size) &&
+    attestation.size >= 1
+  );
 }
 
 export function assertNativeAttestationShape(
@@ -220,58 +373,12 @@ export function assertNativeAttestationShape(
   path: string,
   failure: ProvenanceFailure,
 ): void {
-  if (
-    !hasExactKeys(attestation, [
-      "schemaVersion",
-      "packageName",
-      "crate",
-      "artifact",
-      "size",
-      "sha256",
-      "cell",
-      "target",
-      "nodeApi",
-      "sourceRevision",
-      "sourceTreeSha256",
-      "nativeBuildInputs",
-      "source",
-      "spec",
-      "dependencyInventorySha256",
-      "noticeSha256",
-      "noticeFiles",
-      "manifestSha256",
-      "checksumsSha256",
-      "nativeBuildProvenanceSha256",
-      "build",
-      "buildRecords",
-    ]) ||
-    attestation.schemaVersion !== "0.2" ||
-    attestation.packageName !== NATIVE_BUILD_CONFIGURATION.packageName ||
-    attestation.crate !== NATIVE_BUILD_CONFIGURATION.crate ||
-    typeof attestation.artifact !== "string" ||
-    !SOURCE_REVISION_PATTERN.test(
-      typeof attestation.sourceRevision === "string" ? attestation.sourceRevision : "",
-    ) ||
-    !validDigest(attestation.sha256) ||
-    typeof attestation.size !== "number" ||
-    !Number.isSafeInteger(attestation.size) ||
-    attestation.size < 1
-  ) {
+  if (!validAttestationIdentity(attestation)) {
     fail(failure, "native artifact attestation identity is invalid", path);
   }
   const cell = attestation.cell;
   if (!isRecord(cell)) fail(failure, "native artifact attestation cell is invalid", path);
-  const cellFields = [
-    "id",
-    "os",
-    "arch",
-    "libc",
-    "platformAbi",
-    "abi",
-    "target",
-    "artifact",
-    "attestation",
-  ];
+  const cellFields = [...provenanceSchema.fields.attestationCell];
   if (cell.libc === "gnu") cellFields.push("libcFamily");
   if (
     !hasExactKeys(cell, cellFields) ||
@@ -279,14 +386,14 @@ export function assertNativeAttestationShape(
       (field) => field !== "libc" && (typeof cell[field] !== "string" || cell[field].length === 0),
     ) ||
     (cell.libc !== null && typeof cell.libc !== "string") ||
-    cell.abi !== `node-api-${String(NATIVE_BUILD_CONFIGURATION.napiVersion)}`
+    cell.abi !== provenanceSchema.runtimeAbi
   ) {
     fail(failure, "native artifact attestation cell is invalid", path);
   }
   const target = attestation.target;
   if (
     !isRecord(target) ||
-    !hasExactKeys(target, ["triple", "platform", "arch", "libc"]) ||
+    !hasExactKeys(target, provenanceSchema.fields.attestationTarget) ||
     typeof target.triple !== "string" ||
     typeof target.platform !== "string" ||
     typeof target.arch !== "string" ||
@@ -297,9 +404,9 @@ export function assertNativeAttestationShape(
   const nodeApi = attestation.nodeApi;
   if (
     !isRecord(nodeApi) ||
-    !hasExactKeys(nodeApi, ["abi", "version"]) ||
-    nodeApi.abi !== `node-api-${String(NATIVE_BUILD_CONFIGURATION.napiVersion)}` ||
-    nodeApi.version !== NATIVE_BUILD_CONFIGURATION.napiVersion
+    !hasExactKeys(nodeApi, provenanceSchema.fields.attestationNodeApi) ||
+    nodeApi.abi !== provenanceSchema.runtimeAbi ||
+    nodeApi.version !== provenanceSchema.nativeApiVersion
   ) {
     fail(failure, "native artifact attestation Node-API identity is invalid", path);
   }
@@ -312,15 +419,15 @@ export function validProvenanceSource(value: unknown): value is ProvenanceRecord
   return (
     isRecord(value) &&
     hasExactKeys(value, PROVENANCE_SOURCE_FIELDS) &&
-    validProvenanceFileRecord(value.config) &&
-    validProvenanceFileRecord(value.cargoLock)
+    validCanonicalPathRecord(value.config, PROVENANCE_SOURCE_PATHS.config) &&
+    validCanonicalPathRecord(value.cargoLock, PROVENANCE_SOURCE_PATHS.cargoLock)
   );
 }
 
 function validProvenanceToolchain(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["rustc"]) &&
+    hasExactKeys(value, provenanceSchema.fields.provenanceToolchain) &&
     (value.rustc === null || (typeof value.rustc === "string" && value.rustc.length > 0))
   );
 }
@@ -328,13 +435,13 @@ function validProvenanceToolchain(value: unknown): boolean {
 function validProvenanceReproducibility(value: unknown): boolean {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ["sourceDateEpoch", "incremental", "pathRemapPrefix", "rebuild"]) ||
+    !hasExactKeys(value, provenanceSchema.fields.provenanceReproducibility) ||
     typeof value.sourceDateEpoch !== "string" ||
     value.sourceDateEpoch.length === 0 ||
     value.incremental !== false ||
     value.pathRemapPrefix !== "/sytui" ||
     !isRecord(value.rebuild) ||
-    !hasExactKeys(value.rebuild, ["checked", "sha256"]) ||
+    !hasExactKeys(value.rebuild, provenanceSchema.fields.provenanceRebuild) ||
     typeof value.rebuild.checked !== "boolean"
   ) {
     return false;
@@ -343,20 +450,25 @@ function validProvenanceReproducibility(value: unknown): boolean {
 }
 
 function validProvenanceNotices(value: unknown): boolean {
+  if (!isRecord(value) || !hasExactKeys(value, provenanceSchema.fields.provenanceNotices))
+    return false;
+  const files = value.files;
   return (
-    isRecord(value) &&
-    hasExactKeys(value, ["required", "files"]) &&
     value.required === true &&
-    Array.isArray(value.files) &&
-    value.files.length > 0 &&
-    value.files.every(validProvenanceFileRecord)
+    Array.isArray(files) &&
+    JSON.stringify(
+      files.map((record) =>
+        isRecord(record) && typeof record.path === "string" ? record.path : null,
+      ),
+    ) === JSON.stringify(provenanceSchema.paths.provenanceNoticeFiles) &&
+    files.every(validProvenanceFileRecord)
   );
 }
 
 function validProvenanceSymbol(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["tool", "symbol"]) &&
+    hasExactKeys(value, provenanceSchema.fields.provenanceSymbol) &&
     value.symbol === NATIVE_SYMBOL &&
     typeof value.tool === "string" &&
     value.tool.length > 0
@@ -366,7 +478,7 @@ function validProvenanceSymbol(value: unknown): boolean {
 function validProvenanceLoad(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["performed", "reason"]) &&
+    hasExactKeys(value, provenanceSchema.fields.provenanceLoad) &&
     typeof value.performed === "boolean" &&
     typeof value.reason === "string" &&
     value.reason.length > 0
@@ -376,7 +488,7 @@ function validProvenanceLoad(value: unknown): boolean {
 function validProvenanceInstall(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["downloads", "fallback", "mode"]) &&
+    hasExactKeys(value, provenanceSchema.fields.provenanceInstall) &&
     value.downloads === NATIVE_INSTALL_POLICY.downloads &&
     value.fallback === NATIVE_INSTALL_POLICY.fallback &&
     value.mode === NATIVE_INSTALL_POLICY.mode
@@ -386,7 +498,7 @@ function validProvenanceInstall(value: unknown): boolean {
 function validProvenanceArtifact(value: unknown): value is ProvenanceRecord {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["path", "sha256", "bytes"]) &&
+    hasExactKeys(value, provenanceSchema.fields.digestRecord) &&
     typeof value.path === "string" &&
     value.path.length > 0 &&
     validDigest(value.sha256) &&
@@ -408,7 +520,7 @@ function validProvenanceInputRecords(value: unknown): boolean {
     return false;
   }
   return (
-    (value.artifactChecksum === null || validProvenanceFileRecord(value.artifactChecksum)) &&
+    validProvenanceFileRecord(value.artifactChecksum) &&
     (value.compatibilityAttestation === null ||
       validProvenanceFileRecord(value.compatibilityAttestation))
   );
@@ -483,32 +595,14 @@ export function assertNativeBuildProvenanceIdentity(
         isCompleteProvenanceReleaseMetadata(value),
     );
   const exactFields = aggregate
-    ? hasExactKeys(provenance, [
-        "schemaVersion",
-        "packageName",
-        "crate",
-        "runtimeAbi",
-        "aggregate",
-        "cell",
-        "target",
-        "profile",
-        "source",
-        "toolchain",
-        "reproducibility",
-        "notices",
-        "artifact",
-        "cells",
-        "symbol",
-        "load",
-        "install",
-      ])
+    ? hasExactKeys(provenance, provenanceSchema.fields.buildProvenanceAggregate)
     : hasExactKeys(provenance, PROVENANCE_CELL_FIELDS);
   if (
     !exactFields ||
-    provenance.schemaVersion !== "0.1" ||
-    provenance.packageName !== NATIVE_BUILD_CONFIGURATION.packageName ||
-    provenance.crate !== NATIVE_BUILD_CONFIGURATION.crate ||
-    provenance.runtimeAbi !== `node-api-${String(NATIVE_BUILD_CONFIGURATION.napiVersion)}` ||
+    provenance.schemaVersion !== provenanceSchema.buildProvenanceSchemaVersion ||
+    provenance.packageName !== provenanceSchema.packageName ||
+    provenance.crate !== provenanceSchema.crate ||
+    provenance.runtimeAbi !== provenanceSchema.runtimeAbi ||
     typeof provenance.cell !== "string" ||
     typeof provenance.target !== "string" ||
     !buildProfileIsSupported(provenance.profile) ||
@@ -534,10 +628,10 @@ export function isCompleteProvenanceReleaseMetadata(provenanceCell: ProvenanceRe
     validProvenanceSymbol(provenanceCell.symbol) &&
     validProvenanceLoad(provenanceCell.load) &&
     validProvenanceInstall(provenanceCell.install) &&
-    provenanceCell.schemaVersion === "0.1" &&
-    provenanceCell.packageName === NATIVE_BUILD_CONFIGURATION.packageName &&
-    provenanceCell.crate === NATIVE_BUILD_CONFIGURATION.crate &&
-    provenanceCell.runtimeAbi === `node-api-${String(NATIVE_BUILD_CONFIGURATION.napiVersion)}` &&
+    provenanceCell.schemaVersion === provenanceSchema.buildProvenanceSchemaVersion &&
+    provenanceCell.packageName === provenanceSchema.packageName &&
+    provenanceCell.crate === provenanceSchema.crate &&
+    provenanceCell.runtimeAbi === provenanceSchema.runtimeAbi &&
     typeof provenanceCell.cell === "string" &&
     provenanceCell.cell.length > 0 &&
     typeof provenanceCell.target === "string" &&

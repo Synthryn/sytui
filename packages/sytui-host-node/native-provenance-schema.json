@@ -1,0 +1,224 @@
+{
+  "schemaVersion": "0.2",
+  "buildProvenanceSchemaVersion": "0.1",
+  "packageName": "@sytui/host-node",
+  "crate": "sytui-napi",
+  "runtimeAbi": "node-api-4",
+  "nativeApiVersion": 4,
+  "nativeSymbol": "napi_register_module_v1",
+  "install": {
+    "downloads": false,
+    "fallback": false,
+    "mode": "packaged-artifact"
+  },
+  "build": {
+    "producer": "packages/sytui-host-node/scripts/build-native.mjs",
+    "profiles": ["debug", "release"],
+    "cargo": {
+      "offline": true,
+      "source": "vendored-sources",
+      "config": ".cargo/config.toml",
+      "directory": "vendor"
+    },
+    "cargoArgs": ["build", "--locked", "--offline", "--package", "sytui-napi", "--target"]
+  },
+  "fields": {
+    "digestRecord": ["path", "sha256", "bytes"],
+    "attestationCell": [
+      "id",
+      "os",
+      "arch",
+      "libc",
+      "platformAbi",
+      "abi",
+      "target",
+      "artifact",
+      "attestation"
+    ],
+    "attestationTarget": ["triple", "platform", "arch", "libc"],
+    "attestationNodeApi": ["abi", "version"],
+    "attestation": [
+      "schemaVersion",
+      "packageName",
+      "crate",
+      "artifact",
+      "size",
+      "sha256",
+      "cell",
+      "target",
+      "nodeApi",
+      "sourceRevision",
+      "sourceTreeSha256",
+      "nativeBuildInputs",
+      "source",
+      "spec",
+      "dependencyInventorySha256",
+      "noticeSha256",
+      "noticeFiles",
+      "manifestSha256",
+      "checksumsSha256",
+      "nativeBuildProvenanceSha256",
+      "build",
+      "buildRecords"
+    ],
+    "attestationSource": [
+      "config",
+      "cargoLock",
+      "buildScript",
+      "provenanceScript",
+      "nativeSliceManifest",
+      "specManifest",
+      "dependencyInventory",
+      "licenseSourceManifest",
+      "notice"
+    ],
+    "attestationSpec": [
+      "contractId",
+      "contractRevision",
+      "specRevision",
+      "nativeManifestDigest",
+      "specManifestDigest"
+    ],
+    "attestationBuildRecords": ["manifest", "checksums", "provenance"],
+    "provenanceToolchain": ["rustc"],
+    "provenanceReproducibility": [
+      "sourceDateEpoch",
+      "incremental",
+      "pathRemapPrefix",
+      "rebuild"
+    ],
+    "provenanceRebuild": ["checked", "sha256"],
+    "provenanceNotices": ["required", "files"],
+    "provenanceSymbol": ["tool", "symbol"],
+    "provenanceLoad": ["performed", "reason"],
+    "provenanceInstall": ["downloads", "fallback", "mode"],
+    "buildInputs": [
+      "producer",
+      "profile",
+      "sourceDateEpoch",
+      "incremental",
+      "target",
+      "cargoPackage",
+      "cargoArgs",
+      "cargo"
+    ],
+    "buildProvenanceCell": [
+      "schemaVersion",
+      "packageName",
+      "crate",
+      "runtimeAbi",
+      "cell",
+      "target",
+      "profile",
+      "attestation",
+      "artifact",
+      "source",
+      "toolchain",
+      "reproducibility",
+      "notices",
+      "symbol",
+      "load",
+      "build",
+      "install"
+    ],
+    "buildProvenanceAggregate": [
+      "schemaVersion",
+      "packageName",
+      "crate",
+      "runtimeAbi",
+      "aggregate",
+      "cell",
+      "target",
+      "profile",
+      "source",
+      "toolchain",
+      "reproducibility",
+      "notices",
+      "artifact",
+      "cells",
+      "symbol",
+      "load",
+      "install"
+    ],
+    "buildProvenanceInput": [
+      "artifact",
+      "attestation",
+      "artifactChecksum",
+      "manifest",
+      "checksums",
+      "provenance",
+      "compatibilityAttestation"
+    ],
+    "buildProvenanceSource": ["config", "cargoLock"]
+  },
+  "paths": {
+    "nativeBuildInputRoots": [
+      "Cargo.toml",
+      "Cargo.lock",
+      ".cargo/config",
+      ".cargo/config.toml",
+      "rust-toolchain",
+      "rust-toolchain.toml",
+      "vendor",
+      "crates/sytui-protocol",
+      "crates/sytui-engine",
+      "crates/sytui-terminal",
+      "crates/sytui-napi",
+      "packages/sytui-host-node/scripts/build-native.mjs",
+      "packages/sytui-host-node/scripts/native-aggregate.mjs",
+      "packages/sytui/scripts/native-provenance.mjs",
+      "packages/sytui/scripts/native-provenance-schema.mjs",
+      "packages/sytui-host-node/native-provenance-schema.json"
+    ],
+    "nativeBuildInputFileRoots": [
+      "Cargo.toml",
+      "Cargo.lock",
+      ".cargo/config",
+      ".cargo/config.toml",
+      "rust-toolchain",
+      "rust-toolchain.toml",
+      "packages/sytui-host-node/scripts/build-native.mjs",
+      "packages/sytui-host-node/scripts/native-aggregate.mjs",
+      "packages/sytui/scripts/native-provenance.mjs",
+      "packages/sytui/scripts/native-provenance-schema.mjs",
+      "packages/sytui-host-node/native-provenance-schema.json"
+    ],
+    "nativeBuildInputDirectoryRoots": [
+      "vendor",
+      "crates/sytui-protocol",
+      "crates/sytui-engine",
+      "crates/sytui-terminal",
+      "crates/sytui-napi"
+    ],
+    "requiredNativeBuildInputs": [
+      "Cargo.toml",
+      "Cargo.lock",
+      ".cargo/config.toml",
+      "rust-toolchain.toml"
+    ],
+    "attestationSource": {
+      "config": "packages/sytui-host-node/native-artifacts.json",
+      "cargoLock": "Cargo.lock",
+      "buildScript": "packages/sytui-host-node/scripts/build-native.mjs",
+      "provenanceScript": "packages/sytui/scripts/native-provenance.mjs",
+      "nativeSliceManifest": "spec/sytui/native-slice-manifest.json",
+      "specManifest": "spec/sytui/manifest.json",
+      "dependencyInventory": "packages/sytui-host-node/native-dependency-inventory.json",
+      "licenseSourceManifest": "packages/sytui-host-node/native-license-sources.json",
+      "notice": "THIRD-PARTY-NOTICES"
+    },
+    "provenanceSource": {
+      "config": "packages/sytui-host-node/native-artifacts.json",
+      "cargoLock": "Cargo.lock"
+    },
+    "provenanceNoticeFiles": ["LICENSE", "THIRD-PARTY-NOTICES"],
+    "attestationNoticeFiles": ["THIRD-PARTY-NOTICES"],
+    "buildRecords": {
+      "manifest": "dist/native/manifest.json",
+      "checksums": "dist/native/checksums.json",
+      "provenance": "dist/native/provenance.json"
+    },
+    "compatibilityAttestation": "dist/native/provenance-attestation.json",
+    "artifactChecksumSuffix": ".sha256"
+  }
+}
