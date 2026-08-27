@@ -7,6 +7,7 @@ import {
   componentFailure,
   createComponentSupervisor,
   ComponentRunnerHandle,
+  loadComponentRunnerHandle,
   MAX_COMPONENT_ARTIFACT_BYTES,
   type ComponentExecutionGate,
   type ComponentHostError,
@@ -21,6 +22,7 @@ import {
 import {
   DeterministicExecutionGate,
   DeferredComponentRunner,
+  DeadlineThenCompletionExecutionGate,
   FakeComponentClock,
   HostileComponentRunner,
   StopDeadlineExecutionGate,
@@ -137,6 +139,29 @@ function artifactFor(value: string, overrides: Readonly<Record<string, unknown>>
     artifactBytes: artifactBytes.toString("base64"),
     artifactDigest: createHash("sha256").update(artifactBytes).digest("hex"),
     ...overrides,
+  });
+}
+
+const COMPONENT_MODULE_SOURCE = [
+  "export default function createComponentRunner() {",
+  "  return {",
+  '    start: async () => ({ kind: "ready", memoryBytes: 1, imports: [] }),',
+  '    turn: async () => ({ kind: "trap", trapCode: "unused" }),',
+  "    stop: async () => undefined,",
+  "    forceDispose: () => undefined,",
+  "  };",
+  "}",
+  "",
+].join("\n");
+const COMPONENT_MODULE_BYTES = Buffer.from(COMPONENT_MODULE_SOURCE);
+const COMPONENT_MODULE_DIGEST = createHash("sha256").update(COMPONENT_MODULE_BYTES).digest("hex");
+
+function componentModuleArtifact(source = COMPONENT_MODULE_SOURCE): unknown {
+  const bytes = Buffer.from(source);
+  return trustedArtifact({
+    artifactBytes: bytes.toString("base64"),
+    artifactDigest: createHash("sha256").update(bytes).digest("hex"),
+    imports: [],
   });
 }
 
@@ -707,14 +732,118 @@ describe("SyTUI supervised Component test host", () => {
     expect(runner.starts).toHaveLength(0);
   });
 
-  it("does not expose a public factory for executable runner bindings", async () => {
+  it("exposes only the host-owned artifact loader for production bindings", async () => {
     const publicHost = await import("../src/index.ts");
 
-    expect(Object.hasOwn(publicHost, "createComponentRunnerHandle")).toBe(false);
+    expect(typeof publicHost.loadComponentRunnerHandle).toBe("function");
+    expect(Object.hasOwn(publicHost, "createComponentRunnerHandleForTest")).toBe(false);
   });
 
   it("rejects a forged handle constructor token", () => {
     expect(constructForgedComponentRunnerHandle).toThrow(TypeError);
+  });
+
+  it("loads exact artifact bytes in a host-owned worker without a callback closure", async () => {
+    const artifact = componentModuleArtifact();
+    const host = requireSuccess(
+      createComponentSupervisor(
+        manifest({
+          artifactDigest: COMPONENT_MODULE_DIGEST,
+          imports: [],
+          capabilityRequests: [],
+          provenanceDigest: "c".repeat(64),
+        }),
+        policy({ trustedArtifact: artifact }),
+        loadComponentRunnerHandle(artifact),
+        new DeterministicExecutionGate(),
+      ),
+    );
+
+    expect(requireSuccess(await host.start())).toMatchObject({
+      generation: "1",
+      imports: [],
+    });
+    expect(
+      requireFailure(
+        await host.dispatch({
+          instanceId: "instance.test",
+          generation: "1",
+          expectedRevision: null,
+          payload: { command: "turn" },
+        }),
+      ),
+    ).toMatchObject({ code: "SYTUI_COMPONENT_TRAP", operation: "component.turn" });
+    expect(requireSuccess(await host.close())).toEqual({
+      alreadyClosed: false,
+      cleanupFailed: false,
+    });
+  });
+
+  it("terminates a worker after a malformed artifact runner is rejected", async () => {
+    const artifact = componentModuleArtifact("export default () => ({});");
+    const digest = createHash("sha256")
+      .update(Buffer.from("export default () => ({});"))
+      .digest("hex");
+    const result = createComponentSupervisor(
+      manifest({
+        artifactDigest: digest,
+        imports: [],
+        capabilityRequests: [],
+        provenanceDigest: "c".repeat(64),
+      }),
+      policy({ trustedArtifact: artifact }),
+      loadComponentRunnerHandle(artifact),
+      new DeterministicExecutionGate(),
+    );
+    const host = requireSuccess(result);
+
+    expect(requireFailure(await host.start())).toMatchObject({
+      code: "SYTUI_COMPONENT_RUNNER_DIED",
+      operation: "component.execute",
+    });
+    expect(requireFailure(await host.close())).toMatchObject({
+      code: "SYTUI_COMPONENT_RUNNER_DIED",
+      operation: "component.close",
+    });
+  });
+
+  it("force-disposes a worker whose start call never settles", async () => {
+    const source = [
+      "export default function createComponentRunner() {",
+      "  return {",
+      "    start: () => new Promise(() => undefined),",
+      '    turn: async () => ({ kind: "trap", trapCode: "unused" }),',
+      "    stop: async () => undefined,",
+      "    forceDispose: () => undefined,",
+      "  };",
+      "}",
+      "",
+    ].join("\n");
+    const artifact = componentModuleArtifact(source);
+    const digest = createHash("sha256").update(Buffer.from(source)).digest("hex");
+    const deadlineGate = new DeadlineThenCompletionExecutionGate();
+    const host = requireSuccess(
+      createComponentSupervisor(
+        manifest({
+          artifactDigest: digest,
+          imports: [],
+          capabilityRequests: [],
+          provenanceDigest: "c".repeat(64),
+        }),
+        policy({ trustedArtifact: artifact }),
+        loadComponentRunnerHandle(artifact),
+        deadlineGate,
+      ),
+    );
+
+    expect(requireFailure(await host.start())).toMatchObject({
+      code: "SYTUI_COMPONENT_DEADLINE",
+      operation: "component.execute",
+    });
+    expect(requireSuccess(await host.close())).toEqual({
+      alreadyClosed: false,
+      cleanupFailed: false,
+    });
   });
 
   it("verifies trusted artifact bytes before constructing a production runner", () => {

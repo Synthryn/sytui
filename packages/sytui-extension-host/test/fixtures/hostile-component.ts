@@ -61,6 +61,24 @@ export class StopDeadlineExecutionGate implements ComponentExecutionGate {
   }
 }
 
+export class DeadlineThenCompletionExecutionGate implements ComponentExecutionGate {
+  readonly limits: number[] = [];
+  #calls = 0;
+
+  run(
+    limitMicros: number,
+    operation: () => Promise<unknown>,
+  ): Promise<ComponentExecutionGateResult> {
+    this.limits.push(limitMicros);
+    this.#calls += 1;
+    if (this.#calls === 1) {
+      void operation().catch(() => undefined);
+      return Promise.resolve({ kind: "deadline" });
+    }
+    return operation().then((value) => ({ kind: "completed", value }));
+  }
+}
+
 export class HostileComponentRunner implements ComponentRunner {
   readonly starts: ComponentRunnerStartRequest[] = [];
   readonly turns: ComponentRunnerTurnRequest[] = [];

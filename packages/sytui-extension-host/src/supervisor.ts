@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { Worker } from "node:worker_threads";
 
 import {
   SYTUI_CORE_REVISION,
@@ -18,6 +19,9 @@ import {
   type ComponentRunnerArtifact,
   type ComponentRunner,
   type ComponentRunnerHandle,
+  type ComponentRunnerStartRequest,
+  type ComponentRunnerStopRequest,
+  type ComponentRunnerTurnRequest,
   createHostComponentRunnerHandle,
   type ComponentRunnerLoader,
   type ComponentStartReceipt,
@@ -43,6 +47,36 @@ export interface ComponentSupervisor {
 }
 
 const RUNNER_LOADERS = new WeakMap<object, RunnerHandleRecord>();
+
+/**
+ * Load one verified artifact in a host-owned worker and return its opaque
+ * supervisor handle. The artifact is the only executable input; callers
+ * cannot provide a runner closure or alter the worker's loader binding.
+ */
+export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunnerHandle {
+  const artifact = parseTrustedArtifact(artifactValue);
+  if (
+    artifact === undefined ||
+    artifact === null ||
+    artifact.artifactByteDigest !== artifact.artifactDigest
+  ) {
+    throw new TypeError("a verified Component artifact is required");
+  }
+  const handle = createHostComponentRunnerHandle();
+  RUNNER_LOADERS.set(
+    handle,
+    Object.freeze({
+      artifact,
+      instantiate: (trustedArtifact: TrustedArtifact | undefined): ComponentRunner => {
+        if (trustedArtifact === undefined || !sameTrustedArtifact(artifact, trustedArtifact)) {
+          throw new Error("the Component artifact changed before worker startup");
+        }
+        return new WorkerComponentRunner(trustedArtifact.artifactBytes);
+      },
+    }),
+  );
+  return handle;
+}
 
 /**
  * Create the opaque hand-off used by deterministic host fixtures.
@@ -100,6 +134,181 @@ interface TrustedArtifact extends ComponentRunnerArtifact {
 interface RunnerHandleRecord {
   readonly artifact: TrustedArtifact | null;
   readonly instantiate: (trustedArtifact: TrustedArtifact | undefined) => ComponentRunner;
+}
+
+type WorkerRequest =
+  | Readonly<{
+      readonly id: number;
+      readonly operation: "start";
+      readonly request: ComponentRunnerStartRequest;
+    }>
+  | Readonly<{
+      readonly id: number;
+      readonly operation: "turn";
+      readonly request: ComponentRunnerTurnRequest;
+    }>
+  | Readonly<{
+      readonly id: number;
+      readonly operation: "stop";
+      readonly request: ComponentRunnerStopRequest;
+    }>;
+
+interface PendingWorkerCall {
+  readonly resolve: (value: unknown) => void;
+  readonly reject: (cause: Error) => void;
+}
+
+const COMPONENT_WORKER_SOURCE = String.raw`
+import { parentPort, workerData } from "node:worker_threads";
+
+const isRecord = (value) => value !== null && typeof value === "object";
+const respond = (message) => parentPort?.postMessage(message);
+const runnerPromise = (async () => {
+  try {
+    if (!isRecord(workerData) || typeof workerData.artifactBytes !== "string") {
+      throw new Error("invalid Component artifact bytes");
+    }
+    const module = await import("data:text/javascript;base64," + workerData.artifactBytes);
+    const factory =
+      typeof module.createComponentRunner === "function"
+        ? module.createComponentRunner
+        : module.default;
+    if (typeof factory !== "function") {
+      throw new Error("Component artifact must export a runner factory");
+    }
+    const runner = factory();
+    if (
+      !isRecord(runner) ||
+      typeof runner.start !== "function" ||
+      typeof runner.turn !== "function" ||
+      typeof runner.stop !== "function" ||
+      typeof runner.forceDispose !== "function"
+    ) {
+      throw new Error("Component artifact runner is malformed");
+    }
+    return { ok: true, runner };
+  } catch {
+    return { ok: false };
+  }
+})();
+
+parentPort?.on("message", (message) => {
+  if (
+    !isRecord(message) ||
+    !Number.isSafeInteger(message.id) ||
+    !["start", "turn", "stop"].includes(message.operation)
+  ) {
+    return;
+  }
+  void runnerPromise.then(async (state) => {
+    if (!state.ok) {
+      respond({ id: message.id, ok: false });
+      return;
+    }
+    const runner = state.runner;
+    const value = await runner[message.operation](message.request);
+    respond({ id: message.id, ok: true, value });
+  }).catch(() => {
+    respond({ id: message.id, ok: false });
+  });
+});
+`;
+
+class WorkerComponentRunner implements ComponentRunner {
+  readonly #worker: Worker;
+  readonly #pending = new Map<number, PendingWorkerCall>();
+  #nextRequestId = 1;
+  #terminated = false;
+
+  constructor(artifactBytes: string) {
+    const workerOptions = {
+      type: "module" as const,
+      execArgv: [],
+      workerData: { artifactBytes },
+    };
+    this.#worker = new Worker(
+      new URL(`data:text/javascript;charset=utf-8,${encodeURIComponent(COMPONENT_WORKER_SOURCE)}`),
+      workerOptions,
+    );
+    this.#worker.on("message", (value: unknown) => this.#receive(value));
+    this.#worker.on("error", (cause: Error) => this.#fail(cause));
+    this.#worker.on("exit", () => {
+      this.#fail(new Error("Component artifact worker exited"));
+    });
+  }
+
+  start(request: ComponentRunnerStartRequest): Promise<unknown> {
+    return this.#call({ operation: "start", request });
+  }
+
+  turn(request: ComponentRunnerTurnRequest): Promise<unknown> {
+    return this.#call({ operation: "turn", request });
+  }
+
+  stop(request: ComponentRunnerStopRequest): Promise<void> {
+    return this.#call({ operation: "stop", request }).then(
+      async () => {
+        await this.#terminate();
+        return undefined;
+      },
+      async (cause: Error) => {
+        await this.#terminate();
+        throw cause;
+      },
+    );
+  }
+
+  forceDispose(): void {
+    void this.#terminate();
+  }
+
+  #call(request: Omit<WorkerRequest, "id">): Promise<unknown> {
+    if (this.#terminated) return Promise.reject(new Error("Component artifact worker is closed"));
+    const id = this.#nextRequestId;
+    this.#nextRequestId += 1;
+    return new Promise<unknown>((resolve, reject) => {
+      this.#pending.set(id, { resolve, reject });
+      try {
+        this.#worker.postMessage({ id, ...request }, []);
+      } catch (cause: unknown) {
+        this.#pending.delete(id);
+        reject(cause instanceof Error ? cause : new Error("Component request failed"));
+      }
+    });
+  }
+
+  #receive(value: unknown): void {
+    if (!isObject(value) || typeof value.id !== "number" || !Number.isSafeInteger(value.id)) {
+      return;
+    }
+    if (typeof value.ok !== "boolean") return;
+    const id = value.id;
+    const pending = this.#pending.get(id);
+    if (pending === undefined) return;
+    this.#pending.delete(id);
+    if (value.ok) {
+      pending.resolve(value.value);
+    } else {
+      pending.reject(new Error("Component artifact runner failed"));
+    }
+  }
+
+  #fail(_cause: Error): void {
+    if (this.#terminated) return;
+    this.#terminated = true;
+    const pending = [...this.#pending.values()];
+    this.#pending.clear();
+    for (const call of pending) call.reject(new Error("Component artifact worker failed"));
+  }
+
+  async #terminate(): Promise<void> {
+    if (this.#terminated) return;
+    this.#terminated = true;
+    const pending = [...this.#pending.values()];
+    this.#pending.clear();
+    for (const call of pending) call.reject(new Error("Component artifact worker is closed"));
+    await this.#worker.terminate();
+  }
 }
 
 export function createComponentSupervisor(

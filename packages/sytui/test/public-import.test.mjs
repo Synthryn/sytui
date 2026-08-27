@@ -68,6 +68,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "formatSytuiError",
     "glyph",
     "isSytuiError",
+    "loadComponentRunnerHandle",
     "parseKeySequence",
     "runApp",
     "runSytuiApp",

@@ -1,6 +1,6 @@
 # @sytui/extension-host
 
-Private supervised Component test host for SyTUI incubation. It admits a closed
+Private supervised Component host for SyTUI incubation. It admits a closed
 value-only Component manifest, computes the effective capability intersection,
 and drives an injected isolated runner through an injected deadline gate.
 
@@ -12,13 +12,19 @@ failure placeholders, rolling event and restart windows, and a finite restart
 breaker. Hosts can inject a monotonic millisecond clock for deterministic quota
 tests; the default clock is the host wall clock.
 
-This package is a deterministic test host, not a production Wasm sandbox or a
-terminal backend. A future process runner must implement the same injected
-runner and deadline boundaries without broadening this private contract.
+This package is not a Wasm sandbox or a terminal backend. Its production
+loader, `loadComponentRunnerHandle`, executes only the exact verified artifact
+bytes in a host-owned worker. The worker still has Node ambient authority, so
+the loader is for host-trusted artifact records, not an untrusted-code
+sandbox. Artifacts must export a
+`createComponentRunner` function (or a default runner factory) whose returned
+value implements the supervised runner contract. Worker isolation keeps the
+runner out of the host's object graph; manifest imports and capability scopes
+remain host-admitted data and do not grant ambient worker authority.
 
-Production runner handles are created inside a host-owned artifact loader; the
-package root intentionally exposes no callback-to-handle factory. Deterministic
-fixtures use the explicit private test entrypoint in the source tree.
+Deterministic fixtures use the explicit private
+`createComponentRunnerHandleForTest` entrypoint in the source tree. It is not
+exported from the package root and accepts callback closures only for tests.
 
 Component hosts enforce the independent extension API line by default. A
 manifest declares an `extensionApi` major.minor comparator range, and admission

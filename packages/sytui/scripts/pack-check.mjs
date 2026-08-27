@@ -146,6 +146,39 @@ function packedMetadata(tarball, name, environment) {
   }
 }
 
+function packedNativeAvailableFiles(tarball, environment) {
+  const output = runCommand(TAR_COMMAND, ["-xOf", tarball, "package/dist/native/manifest.json"], {
+    cwd: REPOSITORY_ROOT,
+    env: environment,
+    label: "reading packed native manifest",
+  });
+  let manifest;
+  try {
+    manifest = JSON.parse(output);
+  } catch (error) {
+    throw new Error("packed native manifest is not valid JSON", { cause: error });
+  }
+  if (typeof manifest !== "object" || manifest === null || !Array.isArray(manifest.artifacts)) {
+    throw new Error("packed native manifest has no artifact records");
+  }
+  const required = [];
+  for (const record of manifest.artifacts) {
+    if (
+      typeof record !== "object" ||
+      record === null ||
+      typeof record.available !== "boolean" ||
+      typeof record.artifact !== "string" ||
+      typeof record.attestation !== "string"
+    ) {
+      throw new Error("packed native manifest has a malformed artifact record");
+    }
+    if (record.available) {
+      required.push(`package/${record.artifact}`, `package/${record.attestation}`);
+    }
+  }
+  return required;
+}
+
 function assertLegalAssets(entry) {
   const declaredFiles = entry.manifest.files;
   if (!Array.isArray(declaredFiles)) {
@@ -175,13 +208,15 @@ function assertPackedArchive(name, sourceManifest, tarball, environment) {
     label: `listing packed ${name}`,
   });
   const files = new Set(archive.split(/\r?\n/u).filter(Boolean));
+  const nativeFiles =
+    name === "@sytui/host-node" ? packedNativeAvailableFiles(tarball, environment) : [];
   for (const required of [
     "package/package.json",
     "package/README.md",
     "package/dist/index.js",
     "package/dist/index.d.ts",
     ...LEGAL_ASSETS.map((asset) => `package/${asset.path}`),
-    ...(name === "@sytui/host-node" ? ["package/dist/native/sytui-napi.node"] : []),
+    ...nativeFiles,
   ]) {
     if (!files.has(required)) throw new Error(`packed ${name} is missing ${required}`);
   }
@@ -283,6 +318,8 @@ function publicImportEntries(name, manifest) {
 }
 
 const PACKED_TAKEOVER_CONTRACT = String.raw`
+import { createHash } from "node:crypto";
+
 const takeoverFacade = await import(packageNames[0]);
 const takeoverUi = await import([packageNames[0], "ui"].join("/"));
 
@@ -327,6 +364,7 @@ for (const [surface, name] of [
 
 for (const [surface, name] of [
   ["extensions", "createSytuiExtensionAdapter"],
+  ["extensions", "loadComponentRunnerHandle"],
   ["physical-routes", "createSytuiPhysicalRoute"],
   ["mobile-accessibility", "createSytuiAccessibilityHost"],
   ["trusted-performance", "createSytuiPerformanceReceipt"],
@@ -357,11 +395,35 @@ const extensionProfile = {
   persistentStateBytes: 0,
   restartsPerMinute: 2,
 };
+const extensionArtifactSource = [
+  "export default function createComponentRunner() {",
+  "  return {",
+  '    start: async () => ({ kind: "ready", memoryBytes: 1, imports: [] }),',
+  '    turn: async () => ({ kind: "trap", trapCode: "unused" }),',
+  "    stop: async () => undefined,",
+  "    forceDispose: () => undefined,",
+  "  };",
+  "}",
+  "",
+].join("\n");
+const extensionArtifactBytes = Buffer.from(extensionArtifactSource);
+const extensionArtifactDigest = createHash("sha256").update(extensionArtifactBytes).digest("hex");
+const extensionArtifact = {
+  artifactBytes: extensionArtifactBytes.toString("base64"),
+  artifactDigest: extensionArtifactDigest,
+  semanticHash: "b".repeat(64),
+  contractId: "sytui.core",
+  contractRevision: "0.8",
+  platform: process.platform === "win32" ? "windows" : process.platform,
+  provenanceDigest: "c".repeat(64),
+  publisher: { name: "Packed", source: "https://example.test" },
+  imports: [],
+};
 const extensionManifest = {
   manifestRevision: "0.1",
   packageId: "packed.component",
   artifactVersion: "1.0.0",
-  artifactDigest: "a".repeat(64),
+  artifactDigest: extensionArtifactDigest,
   contractId: "sytui.core",
   contractRevision: "0.8",
   semanticHash: "b".repeat(64),
@@ -378,7 +440,7 @@ const extensionManifest = {
   platforms: ["universal"],
   licenseExpression: "MIT",
   publisher: { name: "Packed", source: "https://example.test" },
-  provenanceDigest: null,
+  provenanceDigest: "c".repeat(64),
 };
 const extensionPolicy = {
   importAllowlist: [],
@@ -387,12 +449,7 @@ const extensionPolicy = {
   userCapabilities: [],
   resourceLimits: extensionProfile,
   extensionApiVersion: "0.4",
-};
-const extensionRunner = {
-  start: () => Promise.resolve({ kind: "ready", memoryBytes: 1, imports: [] }),
-  turn: () => Promise.resolve({ kind: "trap", trapCode: "unused" }),
-  stop: () => Promise.resolve(undefined),
-  forceDispose: () => undefined,
+  trustedArtifact: extensionArtifact,
 };
 const extensionExecutionGate = {
   run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }),
@@ -400,7 +457,7 @@ const extensionExecutionGate = {
 const extensionMalformed = takeoverFacade.createSytuiExtensionAdapter({
   manifest: null,
   policy: null,
-  runner: extensionRunner,
+  runner: takeoverFacade.loadComponentRunnerHandle(extensionArtifact),
   executionGate: extensionExecutionGate,
 });
 packedFailure(extensionMalformed, "extension malformed admission");
@@ -410,7 +467,7 @@ const extensionUnavailable = takeoverFacade.createSytuiExtensionAdapter({
     capabilityRequests: [{ capability: "task.timer", required: true, scope: "instance" }],
   },
   policy: extensionPolicy,
-  runner: extensionRunner,
+  runner: takeoverFacade.loadComponentRunnerHandle(extensionArtifact),
   executionGate: extensionExecutionGate,
 });
 const extensionUnavailableError = packedFailure(
@@ -422,12 +479,21 @@ const extension = packedValue(
   takeoverFacade.createSytuiExtensionAdapter({
     manifest: extensionManifest,
     policy: extensionPolicy,
-    runner: extensionRunner,
+    runner: takeoverFacade.loadComponentRunnerHandle(extensionArtifact),
     executionGate: extensionExecutionGate,
   }),
   "extension admission",
 );
 assert.equal(packedValue(await extension.start(), "extension start").generation, "1");
+packedFailure(
+  await extension.dispatch({
+    instanceId: "packed.instance",
+    generation: "1",
+    expectedRevision: null,
+    payload: { command: "turn" },
+  }),
+  "extension turn",
+);
 assert.equal(packedValue(await extension.close(), "extension close").alreadyClosed, false);
 packedFailure(
   await extension.dispatch({

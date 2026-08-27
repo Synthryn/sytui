@@ -1,5 +1,6 @@
 import {
   createComponentSupervisor,
+  loadComponentRunnerHandle,
   ComponentRunnerHandle,
   type ComponentCloseReceipt,
   type ComponentDispatchInput,
@@ -25,7 +26,7 @@ export interface SytuiExtensionAdapterOptions {
   /** Closed manifest and host policy values are validated before startup. */
   readonly manifest: unknown;
   readonly policy: unknown;
-  /** A trusted loader's opaque handle; raw runner objects are not admitted. */
+  /** Use loadComponentRunnerHandle; raw runner objects are not admitted. */
   readonly runner: ComponentRunnerHandle;
   readonly executionGate: ComponentExecutionGate;
   /** Optional compatibility witness for staged host migrations. */
@@ -54,8 +55,8 @@ export interface SytuiExtensionAdapter {
 /**
  * Admit one isolated extension through the supervised host boundary.
  *
- * This adapter does not import, execute, or grant authority to extension code
- * itself. The caller supplies an opaque handle from a trusted loader and a
+ * This adapter does not import or grant authority to extension code itself.
+ * The caller supplies an opaque handle from `loadComponentRunnerHandle` and a
  * bounded execution gate; the host validates the manifest, compatibility
  * range, capabilities, and lifecycle protocol before invoking either one.
  */
@@ -218,3 +219,5 @@ export type {
 };
 
 export type SytuiExtensionError = SytuiError;
+
+export { loadComponentRunnerHandle };
