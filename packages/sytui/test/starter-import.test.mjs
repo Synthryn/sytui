@@ -38,6 +38,7 @@ const localToolPackages = Object.freeze([
   "node_modules/undici-types",
   `node_modules/@typescript/typescript-${process.platform}-${process.arch}`,
 ]);
+const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 
 async function runWithEof(command, arguments_, options) {
   const child = spawn(command, arguments_, {
@@ -307,7 +308,7 @@ test("generated app follows the documented offline packed-package runbook", asyn
       ["--offline", "--cache", cacheDirectory, "run", "start", "--silent"],
       { cwd: destination },
     );
-    assert.match(started.stdout, /sytui starter/u);
+    assert.match(stripTerminalBytes(started.stdout), /sytui starter/u);
     assert.equal(existsSync(join(destination, "dist", "app.js")), true);
     assert.equal(existsSync(join(destination, "dist", "main.js")), true);
   } finally {
@@ -406,4 +407,8 @@ function fakePackageName(packageDirectory) {
   return packageDirectory === "sytui"
     ? "sytui"
     : `@sytui/${packageDirectory.slice("sytui-".length)}`;
+}
+
+function stripTerminalBytes(value) {
+  return value.replaceAll(ANSI_CSI, "").replaceAll("\r", "");
 }
