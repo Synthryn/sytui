@@ -77,6 +77,8 @@ the validated source, cell bounds, generation, and `sytui.media/0.1` protocol;
 stale, reused, forged, or mismatched leases fall back to the alt text.
 `createMediaCapabilityHandoff` lets a host-owned decoder acquire release-once
 leases while keeping terminal protocol bytes outside the public UI package.
+Pass an optional `AbortSignal` to `handoff.acquire` to cancel decoding and
+release the host lease safely.
 `Media` accepts no protocol or ANSI input, and payloads are bounded before a
 decoder is called. Host release failures retain the lease until the host
 acknowledges cleanup; callers may retry up to the bounded release-attempt

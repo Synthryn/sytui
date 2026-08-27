@@ -161,6 +161,9 @@ describe("media surfaces", () => {
     expect(() => createMediaSource({ mimeType: "image/png", data: "not base64" })).toThrow(
       MediaInputError,
     );
+    expect(() => createMediaSource({ mimeType: "image/png", data: "AB==" })).toThrow(
+      MediaInputError,
+    );
     expect(() => createMediaSource({ mimeType: "image/png", data: "A".repeat(4) })).not.toThrow();
     expect(() =>
       createMediaSource({
@@ -179,6 +182,132 @@ describe("media surfaces", () => {
         0,
       ),
     ).toMatchObject({ kind: "text" });
+  });
+
+  it("sanitizes hostile semantic metadata without changing the visible fallback", () => {
+    const media = Media({
+      alt: "safe preview",
+      bounds: BOUNDS,
+      fallback: "fallback\u001b]8;;https://evil.example\u0007text",
+      semantics: {
+        description: "description\u001b[31m",
+        name: "name\u202Ehidden",
+        value: "value\u2066hidden\u2069",
+      },
+    });
+
+    expect(childAt(media, 0)).toMatchObject({
+      kind: "text",
+      props: { text: "fallback]8;;https://evil.exampletext" },
+    });
+    expect(media.props.semantics).toMatchObject({
+      description: "description[31m",
+      name: "namehidden",
+      value: "valuehidden",
+    });
+    expect(hasUnsafeTerminalCharacter(JSON.stringify(media))).toBe(false);
+  });
+
+  it("fails closed for malformed capability metadata", () => {
+    const malformedCapabilities = { images: true };
+    Object.defineProperty(malformedCapabilities, "images", { configurable: true, value: "yes" });
+    expect(() =>
+      createMediaCapabilityHandoff({
+        capabilities: malformedCapabilities,
+        acquire: () => ({ id: "media/malformed", release() {} }),
+      }),
+    ).toThrow(MediaInputError);
+
+    const media = Media({
+      alt: "unsupported decoder",
+      bounds: BOUNDS,
+      capabilities: {
+        images: true,
+        maxPixels: 0,
+      },
+      source: SOURCE,
+    });
+    expect(childAt(media, 0)).toMatchObject({ kind: "text" });
+  });
+
+  it("cancels before acquisition and releases after caller cancellation", () => {
+    const beforeController = new AbortController();
+    beforeController.abort();
+    let acquisitions = 0;
+    const handoff = createMediaCapabilityHandoff({
+      capabilities: { images: true },
+      acquire() {
+        acquisitions += 1;
+        return { id: "media/should-not-acquire", release() {} };
+      },
+    });
+    expect(handoff.acquire(SOURCE, BOUNDS, "4", beforeController.signal)).toBeNull();
+    expect(acquisitions).toBe(0);
+
+    const callerController = new AbortController();
+    let requestSignal: AbortSignal | undefined;
+    const release = vi.fn<() => void>();
+    const cancellable = createMediaCapabilityHandoff({
+      capabilities: { images: true },
+      acquire(request) {
+        requestSignal = request.signal;
+        return { id: "media/cancellable", release };
+      },
+    });
+    const lease = requireLease(cancellable.acquire(SOURCE, BOUNDS, "4", callerController.signal));
+    expect(requestSignal?.aborted).toBe(false);
+
+    callerController.abort();
+    expect(requestSignal?.aborted).toBe(true);
+    expect(lease.active).toBe(false);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(() => lease.release()).not.toThrow();
+    cancellable.dispose();
+  });
+
+  it("aborts host decoding before explicit release and rejects malformed signals", () => {
+    let requestSignal: AbortSignal | undefined;
+    const release = vi.fn<() => void>();
+    const handoff = createMediaCapabilityHandoff({
+      capabilities: { images: true },
+      acquire(request) {
+        requestSignal = request.signal;
+        return { id: "media/release-cancel", release };
+      },
+    });
+    const lease = requireLease(handoff.acquire(SOURCE, BOUNDS, "5"));
+    lease.release();
+    expect(requestSignal?.aborted).toBe(true);
+    expect(release).toHaveBeenCalledTimes(1);
+
+    const malformedSignal = new AbortController().signal;
+    Object.defineProperty(malformedSignal, "addEventListener", {
+      configurable: true,
+      value: null,
+    });
+    expect(() => handoff.acquire(SOURCE, BOUNDS, "5", malformedSignal)).toThrow(MediaInputError);
+    handoff.dispose();
+  });
+
+  it("rejects duplicate active host identities and releases the rejected resource", () => {
+    const releases: string[] = [];
+    const handoff = createMediaCapabilityHandoff({
+      capabilities: { images: true },
+      acquire() {
+        return {
+          id: "media/duplicate",
+          release() {
+            releases.push("duplicate");
+          },
+        };
+      },
+    });
+    const first = requireLease(handoff.acquire(SOURCE, BOUNDS, "6"));
+    expect(() => handoff.acquire(SOURCE, BOUNDS, "6")).toThrow(MediaInputError);
+    expect(releases).toEqual(["duplicate"]);
+    first.release();
+    expect(releases).toEqual(["duplicate", "duplicate"]);
+    handoff.dispose();
   });
 
   it("tracks host leases and releases each resource exactly once", () => {
@@ -333,6 +462,24 @@ describe("media surfaces", () => {
     expect(release).toHaveBeenCalledTimes(MAX_MEDIA_RELEASE_ATTEMPTS);
   });
 });
+
+function hasUnsafeTerminalCharacter(value: string): boolean {
+  for (const character of value) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (
+      codePoint < 0x20 ||
+      codePoint === 0x7f ||
+      codePoint === 0x061c ||
+      codePoint === 0x200e ||
+      codePoint === 0x200f ||
+      (codePoint >= 0x202a && codePoint <= 0x202e) ||
+      (codePoint >= 0x2066 && codePoint <= 0x2069)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function requireLease(lease: MediaLease | null): MediaLease {
   if (lease === null) throw new Error("expected a host media lease");
