@@ -9,7 +9,11 @@ import {
 } from "@sytui/spec";
 import type { AppSource, UIElement } from "@sytui/jsx";
 
-import type { ComponentTestInput, ComponentTestOutput } from "./component-renderer-types.ts";
+import type {
+  ComponentTestInput,
+  ComponentTestNativeOutput,
+  ComponentTestOutput,
+} from "./component-renderer-types.ts";
 
 export function outputFor(
   rendered: Readonly<{
@@ -20,6 +24,7 @@ export function outputFor(
   }>,
   trace: readonly SemanticEvent[],
   focusedNodeId: bigint | null,
+  native: ComponentTestNativeOutput,
 ): ComponentTestOutput {
   const semantic = semanticFor(rendered.scene, trace, focusedNodeId);
   return Object.freeze({
@@ -27,6 +32,7 @@ export function outputFor(
     cellFrame: rendered.cellFrame,
     frame: rendered.cellFrame,
     interaction: rendered.interaction,
+    native,
     rendered: rendered.result,
     scene: rendered.scene,
     semantic,

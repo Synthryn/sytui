@@ -275,6 +275,7 @@ export type {
   ComponentTestInput,
   ComponentTestInputBinding,
   ComponentTestInputHandler,
+  ComponentTestNativeOutput,
   ComponentTestOutput,
   ComponentTestPointerInput,
   ComponentTestRendererOptions,

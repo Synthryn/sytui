@@ -57,6 +57,25 @@ function boundedButton(): UIElement {
   });
 }
 
+function nativePanel(text: string, width: number): UIElement {
+  return View({
+    children: [
+      View({
+        children: [Text({ text })],
+        id: 42n,
+        semantics: { name: "Native panel", role: "button" },
+        style: {
+          interaction: { focusable: true },
+          layout: {
+            height: { kind: "cells", value: 1 },
+            width: { kind: "cells", value: width },
+          },
+        },
+      }),
+    ],
+  });
+}
+
 function sourceElement(renderIndex: number, renderFailure: Error): UIElement {
   switch (renderIndex) {
     case 0:
@@ -69,6 +88,41 @@ function sourceElement(renderIndex: number, renderFailure: Error): UIElement {
 }
 
 describe("component test renderer", () => {
+  it("uses native reconciliation and geometry while retaining semantic projections", () => {
+    const renderer = testRender(nativePanel("first", 7), {
+      viewport: { columns: 20, rows: 4 },
+    });
+
+    expect(renderer.native.acknowledgement.accepted).toBe(true);
+    expect(renderer.native.applied.sceneRevision).toBe("1");
+    expect(renderer.native.applied.columns).toBe(20);
+    expect(renderer.native.applied.rows).toBe(4);
+    expect(renderer.native.geometry?.placements.length).toBeGreaterThan(1);
+    expect(renderer.native.output.byteLength).toBeGreaterThan(0);
+    expect(
+      renderer.screen.getByRole("button", { name: "Native panel" }).node?.bounds,
+    ).toMatchObject({
+      column: 0,
+      row: 0,
+      width: 7,
+      height: 1,
+    });
+
+    const replacement = renderer.rerender(nativePanel("second", 9));
+    expect(replacement.ok).toBe(true);
+    expect(renderer.native.applied.sceneRevision).toBe("2");
+    expect(renderer.native.output.byteLength).toBeGreaterThan(0);
+    expect(renderer.screen.getByText("second")).toMatchObject({ text: "second" });
+    expect(
+      renderer.screen.getByRole("button", { name: "Native panel" }).node?.bounds,
+    ).toMatchObject({
+      width: 9,
+    });
+
+    expect(renderer.dispose().ok).toBe(true);
+    expect(renderer.dispose().ok).toBe(true);
+  });
+
   it("publishes semantic and frame projections and routes user events", async () => {
     const commands: string[] = [];
     const keys: string[] = [];

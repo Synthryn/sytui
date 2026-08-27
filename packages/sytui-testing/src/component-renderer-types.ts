@@ -8,6 +8,8 @@ import type {
   InputPasteEvent,
   InputResizeEvent,
   InputTextEvent,
+  NativeInteractionGeometry,
+  NativeSessionDiagnostics,
 } from "@sytui/host-node";
 import type {
   CommandInvocation,
@@ -85,7 +87,30 @@ export interface ComponentTestOutput {
   readonly cellFrame: CellFrame;
   readonly interaction: SceneRenderInteraction;
   readonly rendered: SceneRenderResult;
+  /** Native commit and geometry evidence used for this public projection. */
+  readonly native: ComponentTestNativeOutput;
 }
+
+export type ComponentTestNativeOutput = Readonly<{
+  readonly acknowledgement: Readonly<{
+    readonly accepted: boolean;
+    readonly transaction: string;
+    readonly queued: number;
+    readonly woke: boolean;
+  }>;
+  readonly applied: Readonly<{
+    readonly transaction: string;
+    readonly sessionGeneration: string;
+    readonly sceneRevision: string;
+    readonly rootEpoch: string;
+    readonly columns: number;
+    readonly rows: number;
+    readonly geometry?: NativeInteractionGeometry;
+  }>;
+  readonly geometry?: NativeInteractionGeometry;
+  readonly output: Uint8Array;
+  readonly diagnostics: NativeSessionDiagnostics;
+}>;
 
 export interface ComponentTestSnapshot {
   readonly status: "active" | "disposed" | "failed";

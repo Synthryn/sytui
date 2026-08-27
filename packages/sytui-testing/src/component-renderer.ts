@@ -16,6 +16,7 @@ import type {
   ComponentTestError,
   ComponentTestErrorCode,
   ComponentTestInput,
+  ComponentTestNativeOutput,
   ComponentTestOutput,
   ComponentTestPointerInput,
   ComponentTestRendererOptions,
@@ -38,6 +39,10 @@ import {
 import { elementFromInput, isAppSource, outputFor } from "./component-renderer-helpers.ts";
 import { ComponentTestInteraction } from "./component-renderer-interaction.ts";
 import { prepareComponentRender } from "./component-renderer-commit.ts";
+import {
+  NativeComponentRenderer,
+  projectNativeComponentRender,
+} from "./component-renderer-native.ts";
 import {
   checkedActionPolicy,
   checkedViewport,
@@ -63,6 +68,7 @@ export class ComponentTestRenderer<State = unknown> {
   #disposed = false;
   #constructing = true;
   readonly #semanticTrace = new ComponentTestSemanticTrace();
+  #native: NativeComponentRenderer | null = null;
 
   constructor(input: ComponentTestInput<State>, options: ComponentTestRendererOptions = {}) {
     this.#options = Object.freeze({
@@ -102,6 +108,7 @@ export class ComponentTestRenderer<State = unknown> {
         );
       }
       this.#element = source === null ? elementFromInput(input, options.props) : null;
+      this.#native = new NativeComponentRenderer(this.#options.sessionGeneration ?? 1n);
       const interaction = new ComponentTestInteraction({
         captureInteractionError: (operation, received, cause) =>
           this.captureInteractionError(operation, received, cause),
@@ -176,6 +183,10 @@ export class ComponentTestRenderer<State = unknown> {
 
   get cellFrame(): CellFrame {
     return this.output.cellFrame;
+  }
+
+  get native(): ComponentTestNativeOutput {
+    return this.output.native;
   }
 
   get user(): ComponentTestUserEvent {
@@ -254,6 +265,12 @@ export class ComponentTestRenderer<State = unknown> {
     this.#dirty = false;
     const causes = this.#disposeSubscriptions();
     causes.push(...(this.#interaction?.disposeSubscriptions() ?? []));
+    try {
+      this.#native?.dispose();
+    } catch (cause: unknown) {
+      causes.push(cause);
+    }
+    this.#native = null;
     try {
       this.#source?.dispose();
     } catch (error: unknown) {
@@ -371,7 +388,20 @@ export class ComponentTestRenderer<State = unknown> {
       });
       if (!prepared.ok)
         return this.captureError(operation, "component-test-render-failed", prepared.error);
-      const published = this.interaction().host.replaceArtifacts(prepared.value.artifacts);
+      const native = this.#native;
+      if (native === null) throw new Error("native component renderer is not initialized");
+      const nativeCommit = native.commit({
+        artifacts: prepared.value.artifacts,
+        element,
+        rendered: prepared.value.rendered,
+        viewport: this.#viewport,
+      });
+      const projected = projectNativeComponentRender(
+        prepared.value.rendered,
+        prepared.value.artifacts,
+        nativeCommit,
+      );
+      const published = this.interaction().host.replaceArtifacts(projected.artifacts);
       if (!published.ok) {
         return this.captureInteractionError(operation, published.error.code, published.error);
       }
@@ -384,9 +414,10 @@ export class ComponentTestRenderer<State = unknown> {
       this.#revision += 1n;
       this.#dirty = false;
       this.#output = outputFor(
-        prepared.value.rendered,
+        projected.rendered,
         this.#semanticTrace.snapshot(),
         this.interaction().host.snapshot.focusedNodeId,
+        nativeCommit,
       );
       this.interaction().syncInputFocus();
       return success(this.#output);
@@ -498,6 +529,12 @@ export class ComponentTestRenderer<State = unknown> {
     this.#dirty = false;
     const causes = this.#disposeSubscriptions();
     causes.push(...(this.#interaction?.disposeSubscriptions() ?? []));
+    try {
+      this.#native?.dispose();
+    } catch (cause: unknown) {
+      causes.push(cause);
+    }
+    this.#native = null;
     try {
       this.#source?.dispose();
     } catch (cause: unknown) {
