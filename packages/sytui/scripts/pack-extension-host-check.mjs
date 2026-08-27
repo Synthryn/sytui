@@ -39,6 +39,17 @@ const originalWeakSetHas = weakSetHasDescriptor?.value;
 if (typeof originalWeakMapGet !== "function" || typeof originalWeakSetHas !== "function") {
   throw new Error("Weak collection intrinsics are unavailable");
 }
+const originalSymbol = globalThis.Symbol;
+let capturedComponentRunnerToken;
+globalThis.Symbol = new Proxy(originalSymbol, {
+  apply(target, thisArg, argumentsList) {
+    const value = Reflect.apply(target, thisArg, argumentsList);
+    if (argumentsList.length === 1 && argumentsList[0] === "ComponentRunnerHandle") {
+      capturedComponentRunnerToken = value;
+    }
+    return value;
+  },
+});
 let forgedHandle = null;
 let crossRealmHandle = null;
 let forgedLookupCalls = 0;
@@ -144,6 +155,16 @@ try {
   // Import only after the intrinsic methods are compromised. A forged handle must still fail the private brand check.
   const extensionHost = await import("@sytui/extension-host");
   const ComponentRunnerHandle = extensionHost.ComponentRunnerHandle;
+  assert.equal(
+    capturedComponentRunnerToken,
+    undefined,
+    "the runner-handle constructor token must not be observable through Symbol",
+  );
+  assert.throws(
+    () => Reflect.construct(ComponentRunnerHandle, [{}, forgedRecord]),
+    TypeError,
+    "a caller-provided runner callback must not be admitted with a guessed token",
+  );
   forgedHandle = Object.create(ComponentRunnerHandle.prototype);
   crossRealmHandle = runInNewContext("Object.create(prototype)", {
     prototype: ComponentRunnerHandle.prototype,
@@ -180,6 +201,7 @@ try {
   assert.equal(forgedLookupCalls, 0, "tampered WeakMap lookup was consulted");
   assert.equal(forgedInstantiateCalls, 0, "forged runner callback was invoked");
 } finally {
+  globalThis.Symbol = originalSymbol;
   Object.defineProperty(WeakMap.prototype, "get", weakMapGetDescriptor);
   Object.defineProperty(WeakSet.prototype, "has", weakSetHasDescriptor);
 }
