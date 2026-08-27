@@ -361,7 +361,35 @@ describe("SyTUI declarative package boundary", () => {
     );
     expect(loadDeclarativePackage(packageValue, options())).toMatchObject({
       ok: true,
-      value: { grantedCapabilities: ["mouse"] },
+      value: {
+        grantedCapabilities: ["mouse"],
+        grantedCapabilityScopes: [{ capability: "mouse", scope: "input" }],
+      },
+    });
+  });
+
+  it("rejects a required declarative capability that escalates beyond its host scope", () => {
+    const packageValue = makePackage(
+      RESOURCES,
+      { kind: "bundled" },
+      { capabilityRequests: [{ capability: "mouse", required: true, scope: "global" }] },
+    );
+
+    expect(loadDeclarativePackage(packageValue, options())).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE" },
+    });
+  });
+
+  it("requires provenance metadata for registry packages", () => {
+    const registryPackage = makePackage(RESOURCES, {
+      kind: "registry",
+      reference: "example.registry",
+    });
+
+    expect(loadDeclarativePackage(registryPackage, options())).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_HASH_MISMATCH" },
     });
   });
 

@@ -118,6 +118,16 @@ export function validateHostPolicy(
       "enable devMode only for local development packages; publish immutable artifacts for normal loading",
     );
   }
+  if (source.kind === "registry" && manifest.provenanceDigest === null) {
+    return failure(
+      "SYTUI_HASH_MISMATCH",
+      "contract-mismatch",
+      "a registry package provenance digest",
+      "missing provenance digest",
+      "publish the registry package with immutable provenance metadata",
+      "never",
+    );
+  }
   return resolveCapabilities(manifest, options.capabilities ?? []);
 }
 
@@ -212,7 +222,9 @@ function resolveCapabilities(
       }
       continue;
     }
-    const available = capabilities.includes(request.capability);
+    // Declarative host options are name-only input grants. Keep their scope
+    // exact rather than letting a package choose a broader scope at load time.
+    const available = request.scope === "input" && capabilities.includes(request.capability);
     if (request.required && !available) {
       return failure(
         "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",

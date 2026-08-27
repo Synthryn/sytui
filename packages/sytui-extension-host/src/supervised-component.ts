@@ -361,18 +361,18 @@ export class SupervisedComponent extends SupervisedComponentBase {
   async startRunner(token: LifecycleToken): Promise<ComponentHostResult<ComponentStartReceipt>> {
     const profile = this.admission.manifest.resourceProfile;
     this.runnerActive = true;
-    const gated = await this.runGate(profile.hostCallMicros, () =>
-      this.runner.start({
-        worldRevision: COMPONENT_WORLD_REVISION,
-        packageId: this.admission.manifest.packageId,
-        installationId: this.admission.manifest.installationId,
-        instanceId: this.admission.manifest.instanceId,
-        generation: this.generation.toString(),
-        imports: this.admission.grant.imports,
-        capabilities: this.admission.grant.capabilities,
-        budget: runnerBudget(profile),
-      }),
-    );
+    const startRequest = {
+      worldRevision: COMPONENT_WORLD_REVISION,
+      packageId: this.admission.manifest.packageId,
+      installationId: this.admission.manifest.installationId,
+      instanceId: this.admission.manifest.instanceId,
+      generation: this.generation.toString(),
+      imports: this.admission.grant.imports,
+      capabilities: this.admission.grant.capabilities,
+      capabilityScopes: this.admission.grant.capabilityScopes,
+      budget: runnerBudget(profile),
+    };
+    const gated = await this.runGate(profile.hostCallMicros, () => this.runner.start(startRequest));
     if (!this.isCurrentLifecycle(token)) return this.cancelled("component.start");
     if (!gated.ok) return await this.fail(gated.error, token);
     const parsed = parseStartResult(gated.value, profile.outputBytes);

@@ -64,6 +64,7 @@ const POLICY_KEYS = Object.freeze([
   "supportedCapabilities",
   "userCapabilities",
 ]);
+const POLICY_OPTIONAL_KEYS = Object.freeze(["trustedArtifact"]);
 const RESOURCE_KEYS = Object.freeze([
   "eventsPerSecond",
   "executionMicros",
@@ -112,6 +113,8 @@ const REQUIRED_POSITIVE_RESOURCE_KEYS = Object.freeze([
 const MAX_IDENTIFIER_LENGTH = 128;
 const TEXT_ENCODER = new TextEncoder();
 
+const POLICY_DETAILS = new WeakMap<object, JsonValue | undefined>();
+
 export function admitComponentHost(
   manifestValue: unknown,
   policyValue: unknown,
@@ -133,6 +136,10 @@ export function admitComponentHost(
   return componentSuccess(
     Object.freeze({ manifest: manifest.value, policy: policy.value, grant: grant.value }),
   );
+}
+
+export function trustedArtifactValue(policy: ComponentHostPolicy): JsonValue | undefined {
+  return POLICY_DETAILS.get(policy);
 }
 
 export function normalizeComponentJson(
@@ -274,6 +281,7 @@ function parsePolicy(value: unknown): ComponentHostResult<ComponentHostPolicy> {
       "extensionApiVersion",
       "requireExtensionApi",
       "legacyExtensionApiCompatibility",
+      ...POLICY_OPTIONAL_KEYS,
     ])
   ) {
     return invalidPolicy("a closed host policy", "malformed policy fields");
@@ -300,6 +308,7 @@ function parsePolicy(value: unknown): ComponentHostResult<ComponentHostPolicy> {
   const legacyExtensionApiCompatibility = parseLegacyExtensionApiCompatibility(
     object["legacyExtensionApiCompatibility"],
   );
+  const trustedArtifact = object["trustedArtifact"];
   if (
     importAllowlist === null ||
     supportedCapabilities === null ||
@@ -313,18 +322,18 @@ function parsePolicy(value: unknown): ComponentHostResult<ComponentHostPolicy> {
   ) {
     return invalidPolicy("bounded imports, capabilities, and resources", "invalid policy value");
   }
-  return componentSuccess(
-    Object.freeze({
-      importAllowlist,
-      supportedCapabilities,
-      applicationCapabilities,
-      userCapabilities,
-      resourceLimits,
-      ...(extensionApiVersion === undefined ? {} : { extensionApiVersion }),
-      ...(requireExtensionApi === undefined ? {} : { requireExtensionApi }),
-      ...(legacyExtensionApiCompatibility === undefined ? {} : { legacyExtensionApiCompatibility }),
-    }),
-  );
+  const policy = Object.freeze({
+    importAllowlist,
+    supportedCapabilities,
+    applicationCapabilities,
+    userCapabilities,
+    resourceLimits,
+    ...(extensionApiVersion === undefined ? {} : { extensionApiVersion }),
+    ...(requireExtensionApi === undefined ? {} : { requireExtensionApi }),
+    ...(legacyExtensionApiCompatibility === undefined ? {} : { legacyExtensionApiCompatibility }),
+  });
+  POLICY_DETAILS.set(policy, trustedArtifact);
+  return componentSuccess(policy);
 }
 
 function validateExtensionApi(
@@ -634,7 +643,10 @@ function resolveGrant(
         "never",
       );
     }
-    if (!declared.includes(rule.capability) || !granted.includes(rule.capability)) {
+    if (
+      !declared.includes(rule.capability) ||
+      !grantedRequests.some((request) => request.capability === rule.capability)
+    ) {
       return componentFailure(
         "SYTUI_COMPONENT_CAPABILITY_DENIED",
         "security-refusal",
@@ -691,10 +703,9 @@ function isComponentCapability(value: string): boolean {
 }
 
 function capabilityScopeAllowed(request: ComponentCapabilityRequest): boolean {
-  return (
-    (request.capability !== "diagnostics.structured" && request.capability !== "task.timer") ||
-    request.scope === "instance"
-  );
+  // This host grants only instance-scoped authority; a package cannot widen a
+  // name-only policy grant by selecting a broader scope.
+  return request.scope === "instance";
 }
 
 function isImportIdentifier(value: string): boolean {

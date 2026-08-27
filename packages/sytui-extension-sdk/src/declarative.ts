@@ -83,7 +83,7 @@ export function loadDeclarativePackage(
   });
   const grantedCapabilityScopes = Object.freeze(
     manifestResult.value.capabilityRequests
-      .filter((request) => policy.value.includes(request.capability))
+      .filter((request) => request.scope === "input" && policy.value.includes(request.capability))
       .map((request) => Object.freeze({ capability: request.capability, scope: request.scope })),
   );
   return contractSuccess(

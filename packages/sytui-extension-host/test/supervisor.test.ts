@@ -1,4 +1,5 @@
 import canonicalValues from "../../../spec/sytui/canonical-values.json" with { type: "json" };
+import { createHash } from "node:crypto";
 import { SYTUI_CORE_REVISION } from "@sytui/spec";
 import { describe, expect, it } from "vitest";
 
@@ -103,6 +104,22 @@ function policy(overrides: Readonly<Record<string, unknown>> = {}): unknown {
       outputBytes: 200_000,
       restartsPerMinute: 4,
     }),
+    ...overrides,
+  };
+}
+
+function trustedArtifact(overrides: Readonly<Record<string, unknown>> = {}): unknown {
+  const artifactBytes = Buffer.from("trusted component");
+  return {
+    artifactBytes: artifactBytes.toString("base64"),
+    artifactDigest: createHash("sha256").update(artifactBytes).digest("hex"),
+    semanticHash: "b".repeat(64),
+    contractId: "sytui.core",
+    contractRevision: SYTUI_CORE_REVISION,
+    platform: "darwin",
+    provenanceDigest: "c".repeat(64),
+    publisher: { name: "Example", source: "https://example.test/sytui" },
+    imports: ["sytui:diagnostics/write", "sytui:task/timer"],
     ...overrides,
   };
 }
@@ -411,6 +428,10 @@ describe("SyTUI supervised Component test host", () => {
       worldRevision: "0.1",
       instanceId: "instance.test",
       generation: "1",
+      capabilityScopes: [
+        { capability: "diagnostics.structured", scope: "instance" },
+        { capability: "task.timer", scope: "instance" },
+      ],
       budget: { memoryBytes: 4096 },
     });
     expect(runner.starts[0]?.budget).not.toHaveProperty("terminalOperations");
@@ -611,6 +632,102 @@ describe("SyTUI supervised Component test host", () => {
     expect(requireFailure(result)).toMatchObject({
       code: "SYTUI_COMPONENT_CAPABILITY_DENIED",
       class: "security-refusal",
+    });
+    expect(runner.starts).toHaveLength(0);
+  });
+
+  it("rejects application capability scope escalation before runner startup", () => {
+    const runner = new HostileComponentRunner();
+    const result = createComponentSupervisor(
+      manifest({
+        imports: [],
+        capabilityRequests: [
+          { capability: "application.editor.command", required: true, scope: "global" },
+        ],
+      }),
+      policy({
+        supportedCapabilities: ["application.editor.command"],
+        applicationCapabilities: ["application.editor.command"],
+        userCapabilities: ["application.editor.command"],
+      }),
+      runner,
+      new DeterministicExecutionGate(),
+    );
+
+    expect(requireFailure(result)).toMatchObject({
+      code: "SYTUI_COMPONENT_CAPABILITY_DENIED",
+      class: "unavailable-capability",
+      terminalOutcome: "unavailable",
+    });
+    expect(runner.starts).toHaveLength(0);
+  });
+
+  it("rejects a package that is not published for the current platform", () => {
+    const runner = new HostileComponentRunner();
+    const result = createComponentSupervisor(
+      manifest({ platforms: ["platform.never-current"] }),
+      policy(),
+      runner,
+      new DeterministicExecutionGate(),
+    );
+
+    expect(requireFailure(result)).toMatchObject({
+      code: "SYTUI_COMPONENT_IMPORT_DENIED",
+      class: "security-refusal",
+      operation: "component.admit",
+    });
+    expect(runner.starts).toHaveLength(0);
+  });
+
+  it("verifies trusted artifact bytes before constructing a production runner", () => {
+    let factoryCalls = 0;
+    const result = createComponentSupervisor(
+      manifest({ artifactDigest: "d".repeat(64), provenanceDigest: "c".repeat(64) }),
+      policy({ trustedArtifact: trustedArtifact() }),
+      () => {
+        factoryCalls += 1;
+        return new HostileComponentRunner();
+      },
+      new DeterministicExecutionGate(),
+    );
+
+    expect(requireFailure(result)).toMatchObject({
+      code: "SYTUI_COMPONENT_IMPORT_DENIED",
+      class: "security-refusal",
+      operation: "component.admit",
+    });
+    expect(factoryCalls).toBe(0);
+  });
+
+  it("checks production runner identity and imports before its first start", () => {
+    const artifact = trustedArtifact();
+    const runner = Object.assign(new HostileComponentRunner(), {
+      imports: ["sytui:diagnostics/write", "sytui:task/timer"],
+      identity: {
+        artifactDigest: "e".repeat(64),
+        semanticHash: "b".repeat(64),
+        contractId: "sytui.core",
+        contractRevision: SYTUI_CORE_REVISION,
+        platform: "darwin",
+        provenanceDigest: "c".repeat(64),
+        publisher: { name: "Example", source: "https://example.test/sytui" },
+        imports: ["sytui:diagnostics/write", "sytui:task/timer"],
+      },
+    });
+    const result = createComponentSupervisor(
+      manifest({
+        artifactDigest: createHash("sha256").update(Buffer.from("trusted component")).digest("hex"),
+        provenanceDigest: "c".repeat(64),
+      }),
+      policy({ trustedArtifact: artifact }),
+      () => runner,
+      new DeterministicExecutionGate(),
+    );
+
+    expect(requireFailure(result)).toMatchObject({
+      code: "SYTUI_COMPONENT_IMPORT_DENIED",
+      class: "security-refusal",
+      operation: "component.start",
     });
     expect(runner.starts).toHaveLength(0);
   });
