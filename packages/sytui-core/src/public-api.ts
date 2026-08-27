@@ -148,23 +148,6 @@ export {
 } from "./unicode-profile.ts";
 export type { UnicodeProfileId } from "./unicode-profile.ts";
 export {
-  composeCellFrame,
-  frameFromUnicode,
-  resolveContinuationHead,
-  resolveFrameCell,
-} from "./frame.ts";
-export type {
-  CellFrameCursorInput,
-  CellFrameInput,
-  CellFrameLinkInput,
-  CellFrameSpanInput,
-  CellFrameStyleInput,
-  FrameAttribute,
-  FrameCellLocation,
-  FrameCellResolution,
-  FrameContinuationResolution,
-} from "./frame.ts";
-export {
   classifyHyperlinkUri,
   isHyperlinkMetadataWithinBudget,
   isSafeHyperlinkUri,
@@ -173,7 +156,12 @@ export {
   MAX_HYPERLINK_URI_LENGTH,
 } from "./link-policy.ts";
 export type { HyperlinkUriRejection, HyperlinkUriSafety } from "./link-policy.ts";
-export { renderScene, renderSceneFrame, renderSceneSnapshot } from "./render-pipeline.ts";
+export {
+  createSceneRenderCache,
+  renderScene,
+  renderSceneFrame,
+  renderSceneSnapshot,
+} from "./render-pipeline.ts";
 export type { InputCursorSelection } from "./render-composition.ts";
 export {
   createCustomSurface,
@@ -239,7 +227,6 @@ export {
   resolveTheme,
   styleContrastRatio,
   StyleCompiler,
-  toCellFrameStyleInput,
   toDeclaredStyle,
 } from "./style.ts";
 export { createThemeProvider, defineTheme, glyph, token } from "./style-dx.ts";
@@ -255,7 +242,6 @@ export type {
 } from "./style-dx.ts";
 export type {
   AuthorStyle,
-  CellFramePaintRole,
   ColorDepth,
   DeclaredStyleIR,
   ResolvedTheme,

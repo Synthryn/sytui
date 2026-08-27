@@ -33,7 +33,6 @@ export { renderElement, renderScene } from "./render.ts";
 export type { RenderedElement, SceneRenderOptions } from "./render.ts";
 export { inputControllerMetadataFor, retainInputController } from "./input-controller.ts";
 export type { UIInputControllerMetadata } from "./input-controller.ts";
-export type { InputCursorSelection } from "@sytui/core";
 export { HostIdentityError, HostIdentityReconciler } from "./host-identity.ts";
 export type {
   HostIdentityErrorCode,

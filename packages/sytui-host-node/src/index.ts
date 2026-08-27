@@ -88,13 +88,6 @@ export {
   normalizeTerminalResourceProfile,
 } from "./resource-profile.ts";
 export type { TerminalResourceProfile } from "./resource-profile.ts";
-export { EncoderInputError, encodeTerminalTransaction, resolveEncoderProfile } from "./encoder.ts";
-export type {
-  EncoderErrorCode,
-  EncoderProfile,
-  ResolvedEncoderProfile,
-  TerminalEncoderInput,
-} from "./encoder.ts";
 export { CapabilityLedger, CapabilityLedgerError } from "./capability.ts";
 export type {
   CapabilityEvidenceSource,
