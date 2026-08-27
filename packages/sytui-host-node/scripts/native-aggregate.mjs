@@ -528,6 +528,7 @@ function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers
     sourceTreeSha256,
     cellTargetDescriptor,
     createNativeArtifactAttestation,
+    assertNativeBuildProvenanceDocument,
     noticeRecords,
     fileRecord,
     packageFileRecord,
@@ -654,7 +655,7 @@ function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers
     artifacts: artifactRecords,
     cells: records,
   });
-  writeJson(join(PACKAGE_ROOT, "dist", "native", "provenance.json"), {
+  const aggregateProvenance = {
     schemaVersion: CONFIG.schemaVersion,
     packageName: CONFIG.packageName,
     crate: CONFIG.crate,
@@ -676,7 +677,9 @@ function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers
     symbol: firstProvenance.symbol,
     load: firstProvenance.load ?? { performed: false, reason: "aggregate" },
     install: CONFIG.install,
-  });
+  };
+  assertNativeBuildProvenanceDocument(aggregateProvenance);
+  writeJson(join(PACKAGE_ROOT, "dist", "native", "provenance.json"), aggregateProvenance);
   for (const cell of cells) {
     const attestation = inputAttestations.get(cell.id);
     if (attestation === undefined) {

@@ -86,6 +86,7 @@ const {
   nativeArtifactConfig,
 });
 export { assertNativeBuildProvenanceCell };
+export { assertNativeBuildProvenanceDocument };
 
 const SPDX_IDS = Object.freeze([
   "Apache-2.0 WITH LLVM-exception",

@@ -26,6 +26,7 @@ import {
   assertNativeArtifactAttestation,
   assertNativeBuildInputsClean,
   assertNativeDependencyInventory,
+  assertNativeBuildProvenanceDocument,
   createNativeArtifactAttestation,
   nativeBuildInputPaths,
   sourceTreeSha256,
@@ -394,6 +395,145 @@ test("native input status catches deleted tracked files even when pathspecs are 
   }
 });
 
+function assertBoundProvenanceMutations({
+  provenancePath,
+  metadataPath,
+  options,
+  validMetadata,
+  validProvenance,
+}) {
+  const writeBoundProvenance = (provenance) => {
+    writeFileSync(provenancePath, JSON.stringify(provenance));
+    const bytes = readFileSync(provenancePath);
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    const metadata = JSON.parse(validMetadata);
+    metadata.nativeBuildProvenanceSha256 = digest;
+    metadata.buildRecords.provenance.sha256 = digest;
+    metadata.buildRecords.provenance.bytes = bytes.byteLength;
+    writeFileSync(metadataPath, JSON.stringify(metadata));
+  };
+  const provenanceMutations = [
+    {
+      mutate: (value) => {
+        value.source.config.sha256 = "d".repeat(64);
+      },
+      error: /source binding is stale/u,
+    },
+    {
+      mutate: (value) => {
+        value.reproducibility.sourceDateEpoch = "1";
+      },
+      error: /reproducibility is stale/u,
+    },
+    {
+      mutate: (value) => {
+        value.notices.files.at(-1).sha256 = "e".repeat(64);
+      },
+      error: /notice binding is stale/u,
+    },
+  ];
+  for (const { mutate, error } of provenanceMutations) {
+    const mutated = JSON.parse(validProvenance);
+    mutate(mutated);
+    writeBoundProvenance(mutated);
+    assert.throws(() => assertNativeArtifactAttestation(options), error);
+  }
+}
+
+function assertAggregateProvenanceMutations({
+  provenancePath,
+  metadataPath,
+  validMetadata,
+  validProvenance,
+  cell,
+}) {
+  writeFileSync(metadataPath, validMetadata);
+  writeFileSync(provenancePath, validProvenance);
+  const singleCell = JSON.parse(validProvenance);
+  const attestation = JSON.parse(validMetadata);
+  const aggregateCell = {
+    ...singleCell,
+    input: {
+      artifact: { ...singleCell.artifact },
+      attestation: {
+        path: cell.attestation,
+        sha256: attestation.sha256,
+        bytes: attestation.size,
+      },
+      artifactChecksum: {
+        path: `${cell.artifact}.sha256`,
+        sha256: "f".repeat(64),
+        bytes: 1,
+      },
+      manifest: { ...attestation.buildRecords.manifest },
+      checksums: { ...attestation.buildRecords.checksums },
+      provenance: { ...attestation.buildRecords.provenance },
+      compatibilityAttestation: {
+        path: "dist/native/provenance-attestation.json",
+        sha256: "f".repeat(64),
+        bytes: 1,
+      },
+    },
+  };
+  const aggregate = {
+    schemaVersion: singleCell.schemaVersion,
+    packageName: singleCell.packageName,
+    crate: singleCell.crate,
+    runtimeAbi: singleCell.runtimeAbi,
+    aggregate: true,
+    cell: singleCell.cell,
+    target: singleCell.target,
+    profile: singleCell.profile,
+    source: singleCell.source,
+    toolchain: singleCell.toolchain,
+    reproducibility: singleCell.reproducibility,
+    notices: singleCell.notices,
+    artifact: singleCell.artifact,
+    cells: [aggregateCell],
+    symbol: singleCell.symbol,
+    load: singleCell.load,
+    install: singleCell.install,
+  };
+  assertNativeBuildProvenanceDocument(aggregate);
+  const aggregateMutations = [
+    {
+      mutate: (value) => {
+        value.runtimeAbi = "node-api-invalid";
+      },
+      error: /aggregate build metadata identity is invalid/u,
+    },
+    {
+      mutate: (value) => {
+        value.notices.files[0].path = "NOTICE";
+      },
+      error: /aggregate native build provenance notice paths are stale/u,
+    },
+    {
+      mutate: (value) => {
+        value.source.config.sha256 = "d".repeat(64);
+      },
+      error: /aggregate build metadata is stale/u,
+    },
+    {
+      mutate: (value) => {
+        value.reproducibility.sourceDateEpoch = "1";
+      },
+      error: /aggregate build metadata is stale/u,
+    },
+    {
+      mutate: (value) => {
+        value.cells[0].source.config.sha256 = "e".repeat(64);
+      },
+      error: /aggregate build metadata is stale/u,
+    },
+  ];
+  for (const { mutate, error } of aggregateMutations) {
+    const mutated = JSON.parse(JSON.stringify(aggregate));
+    mutate(mutated);
+    assert.throws(() => assertNativeBuildProvenanceDocument(mutated), error);
+  }
+}
+
 test("native artifact attestation rejects altered bytes and notice text before packing", () => {
   const fixture = createCommittedSourceFixture("sytui-provenance-attestation-fixture");
   const fixtureHostRoot = join(fixture, "packages/sytui-host-node");
@@ -564,6 +704,20 @@ test("native artifact attestation rejects altered bytes and notice text before p
     assert.throws(() => assertNativeArtifactAttestation(options), /symbol is invalid/u);
     writeFileSync(metadataPath, validMetadata);
     writeFileSync(provenancePath, validProvenance);
+    assertBoundProvenanceMutations({
+      provenancePath,
+      metadataPath,
+      options,
+      validMetadata,
+      validProvenance,
+    });
+    assertAggregateProvenanceMutations({
+      provenancePath,
+      metadataPath,
+      validMetadata,
+      validProvenance,
+      cell,
+    });
     writeFileSync(artifactPath, Buffer.from("altered native artifact"));
     assert.throws(() => assertNativeArtifactAttestation(options), /artifact bytes do not match/u);
     writeFileSync(artifactPath, artifactBytes);

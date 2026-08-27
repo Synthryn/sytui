@@ -16,6 +16,7 @@ import { readNativeArtifactManifest, verifyArtifactIntegrity } from "../src/nati
 import { selectAttestedProvenanceCell } from "../src/native-loader.ts";
 import {
   assertNativeAttestationShape,
+  assertNativeBuildProvenanceIdentity,
   NATIVE_PROVENANCE_SCHEMA,
 } from "../src/native-provenance.ts";
 
@@ -96,6 +97,64 @@ function validAttestationFixture(): Record<string, unknown> {
   };
 }
 
+function validProvenanceCellFixture(): Record<string, unknown> {
+  const attestation = validAttestationFixture();
+  const attestationCell = nestedRecord(attestation, "cell");
+  const build = nestedRecord(attestation, "build");
+  const cell = {
+    schemaVersion: NATIVE_PROVENANCE_SCHEMA.buildProvenanceSchemaVersion,
+    packageName: NATIVE_PROVENANCE_SCHEMA.packageName,
+    crate: NATIVE_PROVENANCE_SCHEMA.crate,
+    runtimeAbi: NATIVE_PROVENANCE_SCHEMA.runtimeAbi,
+    cell: fixtureString(attestationCell, "id"),
+    target: fixtureString(attestationCell, "target"),
+    profile: fixtureString(build, "profile"),
+    attestation: fixtureString(attestationCell, "attestation"),
+    artifact: {
+      path: fixtureString(attestationCell, "artifact"),
+      sha256: fixtureString(attestation, "sha256"),
+      bytes: fixtureNumber(attestation, "size"),
+    },
+    source: {
+      config: provenanceDigest(NATIVE_PROVENANCE_SCHEMA.paths.provenanceSource.config),
+      cargoLock: provenanceDigest(NATIVE_PROVENANCE_SCHEMA.paths.provenanceSource.cargoLock),
+    },
+    toolchain: { rustc: null },
+    reproducibility: {
+      sourceDateEpoch: fixtureString(build, "sourceDateEpoch"),
+      incremental: false,
+      pathRemapPrefix: "/sytui",
+      rebuild: { checked: false, sha256: null },
+    },
+    notices: {
+      required: true,
+      files: NATIVE_PROVENANCE_SCHEMA.paths.provenanceNoticeFiles.map(provenanceDigest),
+    },
+    symbol: { tool: "fixture", symbol: NATIVE_PROVENANCE_SCHEMA.nativeSymbol },
+    load: { performed: false, reason: "fixture" },
+    build,
+    install: { ...NATIVE_PROVENANCE_SCHEMA.install },
+    input: {
+      artifact: {
+        path: fixtureString(attestationCell, "artifact"),
+        sha256: fixtureString(attestation, "sha256"),
+        bytes: fixtureNumber(attestation, "size"),
+      },
+      attestation: provenanceDigest(fixtureString(attestationCell, "attestation")),
+      artifactChecksum: provenanceDigest(
+        `${fixtureString(attestationCell, "artifact")}${NATIVE_PROVENANCE_SCHEMA.paths.artifactChecksumSuffix}`,
+      ),
+      manifest: provenanceDigest(NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.manifest),
+      checksums: provenanceDigest(NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.checksums),
+      provenance: provenanceDigest(NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.provenance),
+      compatibilityAttestation: provenanceDigest(
+        NATIVE_PROVENANCE_SCHEMA.paths.compatibilityAttestation,
+      ),
+    },
+  };
+  return cell;
+}
+
 function cloneRecord(value: Record<string, unknown>): Record<string, unknown> {
   const parsed: unknown = JSON.parse(JSON.stringify(value));
   if (!isRecord(parsed)) throw new Error("fixture clone is not an object");
@@ -110,6 +169,18 @@ function parseRecord(value: string): Record<string, unknown> {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function fixtureString(value: Record<string, unknown>, field: string): string {
+  const fieldValue = value[field];
+  if (typeof fieldValue !== "string") throw new Error(`fixture field ${field} is not a string`);
+  return fieldValue;
+}
+
+function fixtureNumber(value: Record<string, unknown>, field: string): number {
+  const fieldValue = value[field];
+  if (typeof fieldValue !== "number") throw new Error(`fixture field ${field} is not a number`);
+  return fieldValue;
 }
 
 function nestedRecord(value: Record<string, unknown>, field: string): Record<string, unknown> {
@@ -135,10 +206,20 @@ function recordArrayField(
   return objectRecords;
 }
 
-function setFirstRecordPath(value: Record<string, unknown>, field: string, path: string): void {
+function firstRecord(value: Record<string, unknown>, field: string): Record<string, unknown> {
   const first = recordArrayField(value, field)[0];
   if (first === undefined) throw new Error(`fixture field ${field} is empty`);
-  first.path = path;
+  return first;
+}
+
+function lastRecord(value: Record<string, unknown>, field: string): Record<string, unknown> {
+  const last = recordArrayField(value, field).at(-1);
+  if (last === undefined) throw new Error(`fixture field ${field} is empty`);
+  return last;
+}
+
+function setFirstRecordPath(value: Record<string, unknown>, field: string, path: string): void {
+  firstRecord(value, field).path = path;
 }
 
 describe("host native loader", () => {
@@ -392,6 +473,56 @@ describe("host native loader", () => {
       expect(() =>
         assertNativeAttestationShape(mutated, "fixture", testArtifactFailure),
       ).toThrowError(/native artifact attestation/u);
+    }
+  });
+
+  it("rejects aggregate provenance metadata mutations", () => {
+    const aggregateCell = validProvenanceCellFixture();
+    const aggregate = {
+      schemaVersion: NATIVE_PROVENANCE_SCHEMA.buildProvenanceSchemaVersion,
+      packageName: NATIVE_PROVENANCE_SCHEMA.packageName,
+      crate: NATIVE_PROVENANCE_SCHEMA.crate,
+      runtimeAbi: NATIVE_PROVENANCE_SCHEMA.runtimeAbi,
+      aggregate: true,
+      cell: fixtureString(aggregateCell, "cell"),
+      target: fixtureString(aggregateCell, "target"),
+      profile: fixtureString(aggregateCell, "profile"),
+      source: cloneRecord(nestedRecord(aggregateCell, "source")),
+      toolchain: cloneRecord(nestedRecord(aggregateCell, "toolchain")),
+      reproducibility: cloneRecord(nestedRecord(aggregateCell, "reproducibility")),
+      notices: cloneRecord(nestedRecord(aggregateCell, "notices")),
+      artifact: cloneRecord(nestedRecord(aggregateCell, "artifact")),
+      cells: [aggregateCell],
+      symbol: cloneRecord(nestedRecord(aggregateCell, "symbol")),
+      load: cloneRecord(nestedRecord(aggregateCell, "load")),
+      install: cloneRecord(nestedRecord(aggregateCell, "install")),
+    };
+    const assertIdentity = (value: Record<string, unknown>): void => {
+      assertNativeBuildProvenanceIdentity(value, "fixture", (message, path) =>
+        testArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, path),
+      );
+    };
+    expect(() => assertIdentity(aggregate)).not.toThrow();
+
+    const mutations: Array<(value: Record<string, unknown>) => void> = [
+      (value) => {
+        nestedRecord(value, "source").config = provenanceDigest("other.json");
+      },
+      (value) => {
+        nestedRecord(value, "reproducibility").sourceDateEpoch = "1";
+      },
+      (value) => {
+        const notices = nestedRecord(value, "notices");
+        lastRecord(notices, "files").sha256 = "b".repeat(64);
+      },
+      (value) => {
+        nestedRecord(firstRecord(value, "cells"), "source").config = provenanceDigest("other.json");
+      },
+    ];
+    for (const mutate of mutations) {
+      const mutated = cloneRecord(aggregate);
+      mutate(mutated);
+      expect(() => assertIdentity(mutated)).toThrowError(/provenance identity is invalid/u);
     }
   });
 
