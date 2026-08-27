@@ -13,7 +13,12 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { assertPackedExportTargets, publicExportSubpaths } from "./pack-smoke-support.mjs";
+import {
+  assertPackedExportTargets,
+  assertPackedNativeProvenance,
+  prepareNativeArtifactProvenance,
+  publicExportSubpaths,
+} from "./pack-smoke-support.mjs";
 import {
   addPackedExternalPackage,
   assertInstalledRuntimeGraph,
@@ -155,6 +160,7 @@ function assertLegalAssets(entry) {
     throw new Error(`${entry.manifest.name} must declare a files allowlist`);
   }
   for (const asset of LEGAL_ASSETS) {
+    if (asset.path.startsWith("THIRD") && entry.manifest.name !== "@sytui/host-node") continue;
     if (!declaredFiles.includes(asset.path)) {
       throw new Error(`${entry.manifest.name} files allowlist omits ${asset.path}`);
     }
@@ -183,6 +189,7 @@ function assertPackedArchive(name, sourceManifest, tarball, environment) {
     "package/dist/index.js",
     "package/dist/index.d.ts",
     ...LEGAL_ASSETS.map((asset) => `package/${asset.path}`),
+    ...(name === "@sytui/host-node" ? ["package/dist/native/sytui-napi.node"] : []),
   ]) {
     if (!files.has(required)) throw new Error(`packed ${name} is missing ${required}`);
   }
@@ -217,6 +224,7 @@ function assertPackedArchive(name, sourceManifest, tarball, environment) {
   }
   assertPackedExportTargets(name, manifest, files);
   for (const asset of LEGAL_ASSETS) {
+    if (asset.path === "THIRD-PARTY-NOTICES" && name !== "@sytui/host-node") continue;
     const packed = runCommand(TAR_COMMAND, ["-xOf", tarball, `package/${asset.path}`], {
       cwd: REPOSITORY_ROOT,
       env: environment,
@@ -227,10 +235,12 @@ function assertPackedArchive(name, sourceManifest, tarball, environment) {
       throw new Error(`packed ${name} ${asset.path} differs from canonical attribution`);
     }
   }
+  if (name === "@sytui/host-node") assertPackedNativeProvenance(tarball, environment);
 }
 
 function packPackage(entry, destination, environment, validateLegalAssets = true) {
   if (validateLegalAssets) assertLegalAssets(entry);
+  if (entry.manifest.name === "@sytui/host-node") prepareNativeArtifactProvenance(entry.directory);
   let records;
   try {
     records = JSON.parse(

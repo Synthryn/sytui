@@ -1,11 +1,21 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import {
+  assertNativeArtifactAttestation,
+  assertNativeDependencyInventory,
+  createNativeArtifactAttestation,
+  PACKED_ATTESTATION_RELATIVE_PATH,
+} from "./native-provenance.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const PACKAGES_ROOT = join(ROOT, "packages");
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const PACKED_ARCHIVE_PATH_PATTERN =
   /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*[\\])(?!.*\/\/)package(?:\/|$)/u;
+
+export { PACKED_ATTESTATION_RELATIVE_PATH };
 
 const PACKED_MANIFEST_FIELDS = Object.freeze([
   "name",
@@ -317,4 +327,62 @@ export function assertPackedEntryMetadata(name, sourceManifest, packedManifest) 
   if (rootExports.import !== "./dist/index.js" || rootExports.types !== "./dist/index.d.ts") {
     throw new Error(`packed ${name} metadata points its root entry outside dist`);
   }
+}
+
+function readPackedBytes(tarball, path, environment) {
+  const result = spawnSync(TAR_COMMAND, ["-xOf", tarball, path], {
+    cwd: ROOT,
+    env: environment,
+    encoding: null,
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  if (result.error !== undefined) {
+    throw new Error(`reading packed ${path} failed: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    throw new Error(`reading packed ${path} failed with code ${String(result.status)}`);
+  }
+  return result.stdout;
+}
+
+export function assertPackedNativeProvenance(tarball, environment) {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-packed-native-provenance-"));
+  try {
+    const artifactPath = join(temporaryDirectory, "sytui-napi.node");
+    const metadataPath = join(temporaryDirectory, "provenance-attestation.json");
+    const provenancePath = join(temporaryDirectory, "provenance.json");
+    const noticePath = join(temporaryDirectory, "THIRD-PARTY-NOTICES");
+    writeFileSync(
+      artifactPath,
+      readPackedBytes(tarball, "package/dist/native/sytui-napi.node", environment),
+    );
+    writeFileSync(
+      metadataPath,
+      readPackedBytes(tarball, `package/${PACKED_ATTESTATION_RELATIVE_PATH}`, environment),
+    );
+    writeFileSync(
+      provenancePath,
+      readPackedBytes(tarball, "package/dist/native/provenance.json", environment),
+    );
+    writeFileSync(noticePath, readPackedBytes(tarball, "package/THIRD-PARTY-NOTICES", environment));
+    const inventory = assertNativeDependencyInventory();
+    assertNativeArtifactAttestation({
+      artifactPath,
+      metadataPath,
+      provenancePath,
+      inventory,
+      noticePath,
+    });
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+}
+
+export function prepareNativeArtifactProvenance(packageDirectory) {
+  const inventory = assertNativeDependencyInventory();
+  createNativeArtifactAttestation({
+    artifactPath: join(packageDirectory, "dist/native/sytui-napi.node"),
+    inventory,
+  });
 }
