@@ -74,7 +74,12 @@ class FakeSource implements NativeOrchestratorSource {
   }
 }
 
-function fakeSession(options: { readonly appliedCommits?: boolean } = {}): {
+function fakeSession(
+  options: {
+    readonly appliedCommits?: boolean;
+    readonly transactionForCommit?: (commitNumber: number) => string;
+  } = {},
+): {
   readonly session: NativeSessionHandle;
   readonly commits: Uint8Array[];
   readonly resizes: Array<readonly [number, number]>;
@@ -97,7 +102,7 @@ function fakeSession(options: { readonly appliedCommits?: boolean } = {}): {
     isDisposed: () => disposed,
     commit: (bytes) => {
       commits.push(new Uint8Array(bytes));
-      const transaction = String(commits.length);
+      const transaction = options.transactionForCommit?.(commits.length) ?? String(commits.length);
       events.push({
         kind: "commit",
         transaction,
@@ -332,6 +337,59 @@ describe("native orchestrator", () => {
     releaseAcknowledgement?.();
     await initialFlush;
     expect(acknowledgements).toBe(1);
+    await orchestrator.disposeAsync();
+  });
+
+  it("fails closed when a pending admission transaction is reused", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({
+      appliedCommits: true,
+      transactionForCommit: () => "reused",
+    });
+    let releaseAcknowledgement: (() => void) | undefined;
+    let acknowledgeStarted: (() => void) | undefined;
+    const acknowledgementBlocked = new Promise<void>((resolve) => {
+      releaseAcknowledgement = resolve;
+    });
+    const acknowledgementStarted = new Promise<void>((resolve) => {
+      acknowledgeStarted = resolve;
+    });
+    const errors: unknown[] = [];
+    const acknowledgedTransactions: string[] = [];
+    const reconcile = vi.fn<() => Uint8Array>();
+    reconcile.mockImplementation(() => new Uint8Array([reconcile.mock.calls.length]));
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onError: (error) => {
+        errors.push(error);
+      },
+      onCommitAcknowledged: async (_acknowledgement, _reason, applied) => {
+        acknowledgedTransactions.push(applied.transaction);
+        acknowledgeStarted?.();
+        await acknowledgementBlocked;
+      },
+      reconciler: {
+        reconcile,
+        dispose: () => undefined,
+      },
+    });
+
+    const initialFlush = orchestrator.flush();
+    await acknowledgementStarted;
+    source.emit(2n);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(fixture.commits).toHaveLength(2);
+    expect(orchestrator.closed).toBe(true);
+    expect(errors).toHaveLength(1);
+    expect(String(errors[0])).toContain("admission transaction collision");
+    expect(acknowledgedTransactions).toEqual(["reused"]);
+    expect(fixture.session.pendingEvents()).toBe(1);
+
+    releaseAcknowledgement?.();
+    await initialFlush;
+    expect(acknowledgedTransactions).toEqual(["reused"]);
     await orchestrator.disposeAsync();
   });
 

@@ -98,10 +98,28 @@ export interface NativeOrchestratorOptions {
 const DEFAULT_MAX_PENDING = 64;
 const INITIAL_REASON: NativeOrchestratorReconcileReason = Object.freeze({ kind: "initial" });
 
-class NativeCommitAdmissionCapacityError extends Error {
+class NativeCommitAdmissionError extends Error {
+  constructor(message: string, name: string) {
+    super(message);
+    this.name = name;
+  }
+}
+
+class NativeCommitAdmissionCapacityError extends NativeCommitAdmissionError {
   constructor(maxPending: number) {
-    super(`native orchestrator admission capacity exhausted at ${String(maxPending)} commits`);
-    this.name = "NativeCommitAdmissionCapacityError";
+    super(
+      `native orchestrator admission capacity exhausted at ${String(maxPending)} commits`,
+      "NativeCommitAdmissionCapacityError",
+    );
+  }
+}
+
+class NativeCommitAdmissionCollisionError extends NativeCommitAdmissionError {
+  constructor(transaction: string) {
+    super(
+      `native orchestrator admission transaction collision for ${transaction}`,
+      "NativeCommitAdmissionCollisionError",
+    );
   }
 }
 
@@ -398,7 +416,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       await operation;
     } catch (error: unknown) {
       this.#recordError(error);
-      if (error instanceof NativeCommitAdmissionCapacityError) {
+      if (error instanceof NativeCommitAdmissionError) {
         // The run loop has already settled; disposal must not await its rejected promise again.
         this.#runOperation = null;
         try {
@@ -428,7 +446,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
           this.#recordCommitAdmission(acknowledgement, reason);
         }
       } catch (error: unknown) {
-        if (error instanceof NativeCommitAdmissionCapacityError) throw error;
+        if (error instanceof NativeCommitAdmissionError) throw error;
         this.#recordError(error);
       }
       if (this.#resizePending !== null && !this.#closed) {
@@ -468,10 +486,13 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     reason: NativeOrchestratorReconcileReason = this.#latestReason,
   ): void {
     if (!acknowledgement.accepted) throw new Error("native session rejected an admitted commit");
-    this.#onCommitAdmitted?.(acknowledgement);
     // Without an acknowledgement observer there is no publication barrier to
     // track. Generic scheduler users may submit legacy byte-only commits.
     if (this.#onCommitAcknowledged === undefined) return;
+    if (this.#admittedCommits.has(acknowledgement.transaction)) {
+      throw new NativeCommitAdmissionCollisionError(acknowledgement.transaction);
+    }
+    this.#onCommitAdmitted?.(acknowledgement);
     this.#admittedCommits.set(
       acknowledgement.transaction,
       Object.freeze({ acknowledgement, reason }),
