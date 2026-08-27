@@ -104,10 +104,18 @@ class FakeNativeSession implements NativeSessionHandle {
     this.commits.push(new Uint8Array(bytes));
     this.#revision += 1;
     const transaction = String(this.#revision);
-    const applied =
-      context === undefined || !this.emitAppliedCommit
-        ? undefined
-        : this.#appliedCommit(transaction, context);
+    const applied = this.emitAppliedCommit
+      ? this.#appliedCommit(
+          transaction,
+          context ?? {
+            sessionGeneration: "1",
+            sceneRevision: "0",
+            rootEpoch: "0",
+            columns: 80,
+            rows: 24,
+          },
+        )
+      : undefined;
     if (applied !== undefined) this.#lastApplied = applied;
     this.#events.push({
       kind: "commit",
@@ -734,15 +742,15 @@ describe("native public facade bridge", () => {
       sessionFactory: () => session,
     });
 
-    await bridge.start();
+    await expect(bridge.start()).rejects.toThrow("native facade startup failed");
+    expect(String(bridge.lastError)).toContain(
+      "native commit event is missing its applied witness",
+    );
+    expect(bridge.started).toBe(false);
+    expect(session.isDisposed()).toBe(true);
     expect(replaceArtifacts).not.toHaveBeenCalled();
-
-    session.enqueueInput(encodedNativeKey());
-    await bridge.flush();
-
     expect(commandsSeen).toEqual([]);
     expect(replaceArtifacts).not.toHaveBeenCalled();
-    await bridge.dispose();
   });
 
   it("bounds facade close when a native route callback never settles", async () => {

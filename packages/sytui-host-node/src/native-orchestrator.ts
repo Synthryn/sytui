@@ -449,6 +449,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   ): void {
     if (!acknowledgement.accepted) throw new Error("native session rejected an admitted commit");
     this.#onCommitAdmitted?.(acknowledgement);
+    // Without an acknowledgement observer there is no publication barrier to
+    // track. Generic scheduler users may submit legacy byte-only commits.
+    if (this.#onCommitAcknowledged === undefined) return;
     if (this.#admittedCommits.size >= this.#maxPending) {
       const oldest = this.#admittedCommits.keys().next().value;
       if (oldest !== undefined) this.#admittedCommits.delete(oldest);
@@ -461,11 +464,16 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
 
   async #onAppliedEvents(events: readonly NativeSemanticEvent[]): Promise<void> {
     for (const event of events) {
-      const applied = event.applied;
-      if (applied === undefined || applied.transaction !== event.transaction) continue;
-      const admitted = this.#admittedCommits.get(applied.transaction);
+      const admitted = this.#admittedCommits.get(event.transaction);
       if (admitted === undefined) continue;
-      this.#admittedCommits.delete(applied.transaction);
+      this.#admittedCommits.delete(event.transaction);
+      const applied = event.applied;
+      if (applied === undefined) {
+        throw new Error("native commit event is missing its applied witness");
+      }
+      if (applied.transaction !== event.transaction) {
+        throw new Error("native commit event witness does not match its transaction");
+      }
       await this.#onCommitAcknowledged?.(admitted.acknowledgement, admitted.reason, applied);
     }
   }
