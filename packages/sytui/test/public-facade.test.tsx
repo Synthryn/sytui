@@ -336,7 +336,11 @@ function renderSwitchInput(
   return (
     <view>
       <Text>{state}</Text>
-      {state === "first" ? <Input id={701n} controller={first} /> : <Input id={702n} controller={second} />}
+      {state === "first" ? (
+        <Input id={701n} controller={first} />
+      ) : (
+        <Input id={702n} controller={second} />
+      )}
     </view>
   );
 }
