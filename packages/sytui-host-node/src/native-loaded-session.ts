@@ -49,6 +49,16 @@ export function installNativeLoadedSessionMethods(
       value: () => handle.lastAppliedCommit?.() ?? null,
     });
   }
+  if (handle.peekOutputWithProvenance !== undefined) {
+    Object.defineProperty(target, "peekOutputWithProvenance", {
+      value: () => handle.peekOutputWithProvenance?.() ?? null,
+    });
+  }
+  if (handle.drainOutputWithProvenance !== undefined) {
+    Object.defineProperty(target, "drainOutputWithProvenance", {
+      value: (maximum: number) => handle.drainOutputWithProvenance?.(maximum) ?? null,
+    });
+  }
   if (handle.pendingReadyEvents !== undefined) {
     Object.defineProperty(target, "pendingReadyEvents", {
       value: () => handle.pendingReadyEvents?.() ?? 0,

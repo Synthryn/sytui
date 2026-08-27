@@ -1,0 +1,15 @@
+import type { InputInteractionArtifactSnapshot } from "@sytui/host-node";
+import type { UIElement, UIViewport } from "./public-types.ts";
+
+export interface NativeRootCommit {
+  readonly artifacts?: InputInteractionArtifactSnapshot;
+  readonly epoch: bigint;
+  readonly frameId?: string;
+  readonly phase: "prepared" | "committed";
+  readonly root: UIElement;
+  readonly viewport: UIViewport | null;
+}
+
+export interface NativeRootCommitSource {
+  readonly subscribe: (listener: (commit: NativeRootCommit) => void) => () => void;
+}

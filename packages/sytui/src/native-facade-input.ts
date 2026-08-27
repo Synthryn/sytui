@@ -362,6 +362,7 @@ export function admitNativeInput(
     const acknowledgement = operation();
     const eventCount =
       typeof acknowledgement === "number" ? acknowledgement : acknowledgement.count;
+    validateNativeAdmissionCount(eventCount, state.maxAdmissions);
     if (eventCount === 0) return;
     return;
   }
@@ -413,6 +414,13 @@ export function admitNativeInput(
     state.rejectPending(error);
     throw error;
   }
+  try {
+    validateNativeAdmissionCount(eventCount, state.maxAdmissions);
+  } catch (error: unknown) {
+    activePending.settled = true;
+    state.rejectPending(error);
+    throw error;
+  }
   if (eventCount === 0) {
     if (admissionId !== null) {
       const error = new Error("native input admission returned an identifier for an empty feed");
@@ -434,6 +442,18 @@ export function admitNativeInput(
   activePending.expected = eventCount;
   settleNativeInput(state, activePending);
   return result;
+}
+
+function validateNativeAdmissionCount(count: number, maximum: number): void {
+  if (
+    !Number.isSafeInteger(maximum) ||
+    maximum < 0 ||
+    !Number.isSafeInteger(count) ||
+    count < 0 ||
+    count > maximum
+  ) {
+    throw new Error(`native input admission count must be within 0..${String(maximum)}`);
+  }
 }
 
 function resolveNativeInputAdmissions(

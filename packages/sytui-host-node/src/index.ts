@@ -180,6 +180,7 @@ export type {
   NodeTerminalHostState,
   NativeOutputWatermark,
   NativeOutputWatermarkInput,
+  NativeOutputCorrelation,
 } from "./host-node.ts";
 export { InputInteractionHost } from "./interaction-host.ts";
 export { createInputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
@@ -277,6 +278,7 @@ export type {
   NativeAppliedCommit,
   NativeCommitContext,
   NativeCommitSubmission,
+  NativeOutputChunk,
   NativeTargetBinding,
   NativeGeometryHitRegion,
   NativeGeometryPlacement,

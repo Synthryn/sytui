@@ -76,12 +76,8 @@ import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./p
 import { createApplicationRenderRoot } from "./render-root.ts";
 import { createPublicInteraction } from "./public-interaction.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
-import {
-  attachNativeFacade,
-  createNativeFacadeBridge,
-  trackNativeRoot,
-  type NativeFacadeBridge,
-} from "./native-facade.ts";
+import { attachNativeFacade, trackNativeRoot } from "./native-facade.ts";
+import { createPublicNativeBridge } from "./native-public-bridge.ts";
 
 export type * from "./public-types.ts";
 export type * from "./capabilities.ts";
@@ -520,37 +516,6 @@ function assembleConfiguredPublicNodeApp<State>(
     jobControlStop: jobControlOptions.stop,
     resourceProfile: request.resourceProfile,
   });
-}
-
-function createPublicNativeBridge<State>(
-  source: PublicTypes.AppSource<State>,
-  dimensions: TerminalDimensions,
-  trackedRoot: ReturnType<typeof trackNativeRoot>,
-  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
-  suppressNativeResize: (operation: () => Promise<void>) => Promise<void>,
-  consumeInterrupts: boolean,
-  theme: PublicTypes.SytuiTheme | undefined,
-  styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined,
-): NativeFacadeBridge<State> {
-  assembled.host.enableNativeOutputAuthority();
-  assembled.host.deferNativeOutputBarriers();
-  const nativeBridge = createNativeFacadeBridge({
-    source,
-    viewport: dimensions,
-    rootProvider: trackedRoot.rootProvider,
-    rootCommitSource: trackedRoot,
-    interaction: assembled.interaction,
-    routeGeneration: assembled.session.snapshot.routeGeneration,
-    consumeInterrupts,
-    inputIngressHost: assembled.host,
-    suppressNativeResize,
-    ...(theme === undefined ? {} : { theme }),
-    ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
-    onOutput: (bytes, watermark) => assembled.host.writeNativeOutput(bytes, watermark),
-    onNativeOutputReady: () => assembled.host.markNativeOutputReady(),
-    onNativeOutputComplete: (watermark) => assembled.host.acknowledgeNativeOutput(watermark),
-  });
-  return (assembled.app.setBeforeHostClose(() => nativeBridge.dispose()), nativeBridge);
 }
 
 interface PublicNodeAssemblyRequest<State> {

@@ -63,16 +63,19 @@ import {
 } from "./host-node-teardown.ts";
 import { SYNCHRONIZED_OUTPUT_DISABLE_BYTES } from "./writer.ts";
 import {
-  invalidNativeOutputReceipt,
-  isCompleteNativeOutputReceipt,
   NativeOutputBarrierQueue,
-  normalizeNativeOutputWatermark,
-  nativeSuppressedWriteReceipt,
+  type NativeOutputCorrelation,
   type NativeOutputWatermarkInput,
   nativeOutputCloseError,
 } from "./native-output.ts";
+import { NativeOutputCorrelationRegistry } from "./native-output-correlation.ts";
+import { nativeOutputWrite, nativeSuppressedWrite } from "./native-output-host.ts";
 
-export type { NativeOutputWatermark, NativeOutputWatermarkInput } from "./native-output.ts";
+export type {
+  NativeOutputCorrelation,
+  NativeOutputWatermark,
+  NativeOutputWatermarkInput,
+} from "./native-output.ts";
 
 export type {
   NodeHostClock,
@@ -129,6 +132,7 @@ export class NodeTerminalHost {
   #nativeOutputSequence = 0;
   #nativeOutputAuthoritative = false;
   #nativeInputIngressToken: object | null = null;
+  readonly #nativeOutputCorrelations = new NativeOutputCorrelationRegistry();
   readonly #nativeOutputBarriers = new NativeOutputBarrierQueue();
 
   constructor(options: NodeTerminalHostOptions) {
@@ -252,6 +256,16 @@ export class NodeTerminalHost {
 
   /** Defer native render barriers until the public bridge has started. */
   deferNativeOutputBarriers = (): void => this.#nativeOutputBarriers.deferUntilReady();
+
+  /** Stage the public frame/root witness before its native transaction is admitted. */
+  stageNativeOutputCorrelation = (correlation: NativeOutputCorrelation): void => {
+    this.#nativeOutputCorrelations.stage(correlation);
+  };
+
+  /** Bind the applied native witness to a staged public output barrier. */
+  bindNativeOutputCorrelation = (watermark: NativeOutputWatermarkInput): void => {
+    this.#nativeOutputBarriers.bind(watermark);
+  };
 
   /** Release suppressed renders when native applies a no-op frame. */
   acknowledgeNativeOutput = (watermark?: NativeOutputWatermarkInput): void => {
@@ -469,11 +483,12 @@ export class NodeTerminalHost {
   ): Promise<NodeHostWriteReceipt> {
     this.assertActive();
     this.assertTransaction(transaction, true);
-    // The public transaction target is not the native physical frame ID. The
-    // native commit transaction is the shared barrier identity; its frame
-    // witness arrives with the native output completion watermark.
-    this.#nativeOutputBarriers.register(transaction.transactionId);
-    return Promise.resolve(nativeSuppressedWriteReceipt(transaction, this.#session.snapshot));
+    return nativeSuppressedWrite(
+      transaction,
+      this.#session,
+      this.#nativeOutputCorrelations,
+      this.#nativeOutputBarriers,
+    );
   }
 
   private async finishNativeOutput(
@@ -481,31 +496,17 @@ export class NodeTerminalHost {
     watermark?: NativeOutputWatermarkInput,
   ): Promise<NodeHostWriteReceipt> {
     this.assertActive();
-    const normalizedWatermark =
-      watermark === undefined ? undefined : normalizeNativeOutputWatermark(watermark);
-    const sequence = ++this.#nativeOutputSequence,
-      targetFrameId = `native-${sequence}`;
-    let session: SessionOutputReceipt;
-    try {
-      session = await this.#session.send({
-        transactionId: targetFrameId,
-        targetFrameId,
-        bytes,
-        routeGeneration: this.#session.snapshot.routeGeneration,
-        completeFrame: true,
-      });
-    } catch (cause: unknown) {
-      const error = toHostError("write native terminal output", cause);
-      this.#nativeOutputBarriers.rejectAll(error);
-      throw error;
-    }
-    if (!isCompleteNativeOutputReceipt(session, targetFrameId, bytes.byteLength)) {
-      const error = invalidNativeOutputReceipt(targetFrameId);
-      this.#nativeOutputBarriers.rejectAll(error);
-      throw error;
-    }
-    if (normalizedWatermark !== undefined) this.#nativeOutputBarriers.complete(normalizedWatermark);
-    return Object.freeze({ probeError: null, probeReadiness: "not-requested" as const, session });
+    const sequence = ++this.#nativeOutputSequence;
+    return nativeOutputWrite(
+      bytes,
+      watermark,
+      this.#session,
+      sequence,
+      (nextSequence) => {
+        this.#nativeOutputSequence = nextSequence;
+      },
+      this.#nativeOutputBarriers,
+    );
   }
 
   private async finishClose(): Promise<NodeHostCloseReport> {

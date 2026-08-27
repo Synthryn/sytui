@@ -101,6 +101,7 @@ pub(super) struct CommitContext {
     pub(super) root_epoch: u64,
     pub(super) columns: u16,
     pub(super) rows: u16,
+    pub(super) frame: Option<String>,
     pub(super) target_bindings: Vec<TargetBinding>,
 }
 
@@ -127,6 +128,7 @@ impl Default for CommitContext {
             root_epoch: 0,
             columns: DEFAULT_COLUMNS,
             rows: DEFAULT_ROWS,
+            frame: None,
             target_bindings: Vec::new(),
         }
     }
@@ -150,6 +152,15 @@ impl CommitContext {
         if columns == 0 || rows == 0 {
             return Err(BindingError::invalid_input("commit context dimensions must be non-zero"));
         }
+        let frame = match context.frame {
+            Some(value) if value.is_empty() => {
+                return Err(BindingError::invalid_input(
+                    "commit context frame must be non-empty when provided",
+                ));
+            }
+            Some(value) => Some(value),
+            None => None,
+        };
         let target_bindings = context.target_bindings.unwrap_or_default();
         if target_bindings.len() > MAX_TARGET_BINDINGS {
             return Err(BindingError::invalid_input(
@@ -188,6 +199,7 @@ impl CommitContext {
             root_epoch: parse(context.root_epoch, "commit context root epoch")?,
             columns,
             rows,
+            frame,
             target_bindings,
         })
     }
@@ -216,6 +228,7 @@ impl CommitContext {
             root_epoch: self.root_epoch.to_string(),
             columns: u32::from(self.columns),
             rows: u32::from(self.rows),
+            frame: self.frame.unwrap_or_else(|| format!("native-{transaction}")),
             geometry: geometry.bind_targets(&self.target_bindings)?,
         })
     }
@@ -277,6 +290,37 @@ struct AppliedCommit {
     geometry: NativeInteractionGeometry,
 }
 
+#[derive(Debug, Clone)]
+struct OutputRecord {
+    transaction: u64,
+    frame: String,
+    root_epoch: u64,
+    bytes: Vec<u8>,
+    offset: usize,
+}
+
+pub(super) struct NativeOutputChunkData {
+    pub(super) bytes: Vec<u8>,
+    pub(super) transaction: String,
+    pub(super) frame: String,
+    pub(super) root_epoch: String,
+    pub(super) offset: u32,
+    pub(super) total: u32,
+}
+
+fn output_chunk_metadata(record: &OutputRecord) -> BindingResult<NativeOutputChunkData> {
+    Ok(NativeOutputChunkData {
+        bytes: record.bytes[record.offset..].to_vec(),
+        transaction: record.transaction.to_string(),
+        frame: record.frame.clone(),
+        root_epoch: record.root_epoch.to_string(),
+        offset: u32::try_from(record.offset)
+            .map_err(|_| BindingError::internal("native output offset exceeds Node-API range"))?,
+        total: u32::try_from(record.bytes.len())
+            .map_err(|_| BindingError::internal("native output size exceeds Node-API range"))?,
+    })
+}
+
 #[derive(Debug)]
 enum PendingWork {
     Commit(PendingCommit),
@@ -328,7 +372,7 @@ pub(super) struct SessionState {
     next_input_admission: u64,
     last_frame_revision: Option<u64>,
     last_applied_commit: Option<AppliedCommit>,
-    output: VecDeque<u8>,
+    output: VecDeque<OutputRecord>,
     maximum_output: usize,
 }
 
@@ -418,6 +462,12 @@ impl SessionState {
             .count()
             .saturating_add(self.in_flight_input)
             .saturating_add(self.completed_input.len())
+    }
+
+    fn pending_output_bytes(&self) -> usize {
+        self.output.iter().fold(0usize, |total, record| {
+            total.saturating_add(record.bytes.len().saturating_sub(record.offset))
+        })
     }
 
     fn assembler(&self) -> BindingResult<&TerminalEventAssembler> {
@@ -876,9 +926,12 @@ fn execute_commit(
         }
     };
 
+    let output_len = output.len();
+    let output_frame =
+        pending.context.frame.clone().unwrap_or_else(|| format!("native-{transaction}"));
+    let output_root_epoch = pending.context.root_epoch;
     let mut output = Some(output);
     loop {
-        let output_len = output.as_ref().map_or(0, Vec::len);
         let output_available = {
             let Ok(mut guard) = state.lock() else { return };
             if guard.disposed {
@@ -886,7 +939,7 @@ fn execute_commit(
                 signal.notify_all();
                 return;
             }
-            if output_len > guard.maximum_output.saturating_sub(guard.output.len()) {
+            if output_len > guard.maximum_output.saturating_sub(guard.pending_output_bytes()) {
                 let Ok(guard) = signal.wait(guard) else { return };
                 drop(guard);
                 false
@@ -911,7 +964,15 @@ fn execute_commit(
         }
         let ready_edge = !guard.has_ready_work();
         if let Some(output) = output.take() {
-            guard.output.extend(output);
+            if !output.is_empty() {
+                guard.output.push_back(OutputRecord {
+                    transaction,
+                    frame: output_frame,
+                    root_epoch: output_root_epoch,
+                    bytes: output,
+                    offset: 0,
+                });
+            }
         }
         guard.completed.push_back(CompletedCommit::Event(Box::new(event)));
         guard.last_frame_revision = Some(revision);
@@ -1667,6 +1728,7 @@ impl NativeSession {
                 root_epoch: String::from("0"),
                 columns: u32::from(viewport.columns),
                 rows: u32::from(viewport.rows),
+                frame: None,
                 target_bindings: None,
             },
         )
@@ -2170,11 +2232,89 @@ impl NativeSession {
                 "native terminal output is desynchronized; full repaint recovery is unavailable",
             ));
         }
-        let count = maximum.min(state.output.len());
-        let output = state.output.drain(..count).collect();
+        let output = if maximum == 0 {
+            Vec::new()
+        } else if let Some(record) = state.output.front_mut() {
+            let available = record.bytes.len().saturating_sub(record.offset);
+            let count = maximum.min(available);
+            let output = record.bytes[record.offset..record.offset + count].to_vec();
+            record.offset += count;
+            if record.offset == record.bytes.len() {
+                let _ = state.output.pop_front();
+            }
+            output
+        } else {
+            Vec::new()
+        };
         drop(state);
         self.worker.notify();
         Ok(output)
+    }
+
+    pub(super) fn peek_output_with_provenance_handle(
+        &self,
+    ) -> BindingResult<Option<NativeOutputChunkData>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        if state.output_desynchronized {
+            return Err(BindingError::invalid_state(
+                "native terminal output is desynchronized; full repaint recovery is unavailable",
+            ));
+        }
+        state.output.front().map(output_chunk_metadata).transpose()
+    }
+
+    pub(super) fn drain_output_with_provenance_handle(
+        &self,
+        maximum: u32,
+    ) -> BindingResult<Option<NativeOutputChunkData>> {
+        let maximum = usize::try_from(maximum)
+            .map_err(|_| BindingError::invalid_input("output drain count is out of range"))?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        if state.output_desynchronized {
+            return Err(BindingError::invalid_state(
+                "native terminal output is desynchronized; full repaint recovery is unavailable",
+            ));
+        }
+        if maximum == 0 {
+            return Ok(None);
+        }
+        let Some(record) = state.output.front_mut() else { return Ok(None) };
+        let available = record.bytes.len().saturating_sub(record.offset);
+        let count = maximum.min(available);
+        if count == 0 {
+            let _ = state.output.pop_front();
+            return Ok(None);
+        }
+        let chunk = NativeOutputChunkData {
+            bytes: record.bytes[record.offset..record.offset + count].to_vec(),
+            transaction: record.transaction.to_string(),
+            frame: record.frame.clone(),
+            root_epoch: record.root_epoch.to_string(),
+            offset: u32::try_from(record.offset).map_err(|_| {
+                BindingError::internal("native output offset exceeds Node-API range")
+            })?,
+            total: u32::try_from(record.bytes.len())
+                .map_err(|_| BindingError::internal("native output size exceeds Node-API range"))?,
+        };
+        record.offset += count;
+        if record.offset == record.bytes.len() {
+            let _ = state.output.pop_front();
+        }
+        drop(state);
+        self.worker.notify();
+        Ok(Some(chunk))
     }
 
     pub(super) fn pending_output_handle(&self) -> BindingResult<usize> {
@@ -2185,7 +2325,7 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        Ok(state.output.len())
+        Ok(state.pending_output_bytes())
     }
 
     pub(super) fn last_frame_revision_handle(&self) -> BindingResult<Option<u64>> {
@@ -2558,6 +2698,28 @@ mod viewport_tests {
         .expect("encoded child batch")
     }
 
+    fn update_child_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::SetText {
+                    handle: handle(2),
+                    text: BoundedText::try_from_str(
+                        "updated-child",
+                        sytui_protocol::MAX_TEXT_BYTES,
+                    )
+                    .expect("updated text"),
+                },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("update batch")
+        .encode()
+        .expect("encoded update batch")
+    }
+
     fn context(transaction: u64) -> NativeCommitContext {
         NativeCommitContext {
             session_generation: String::from("1"),
@@ -2565,6 +2727,7 @@ mod viewport_tests {
             root_epoch: String::from("1"),
             columns: 20,
             rows: 4,
+            frame: None,
             target_bindings: None,
         }
     }
@@ -2624,6 +2787,95 @@ mod viewport_tests {
         let delayed_child_output = delayed.drain_output_handle(u32::MAX).expect("child output");
         let control_child_output = control.drain_output_handle(u32::MAX).expect("control output");
         assert_eq!(delayed_child_output, control_child_output);
+    }
+
+    #[test]
+    fn output_records_keep_commit_witnesses_when_commits_are_batched() {
+        let session = NativeSession::with_event_limit(8);
+        let mut first_context = context(1);
+        first_context.frame = Some(String::from("public-frame-1"));
+        let mut second_context = context(2);
+        second_context.frame = Some(String::from("public-frame-2"));
+        let mut third_context = context(3);
+        third_context.frame = Some(String::from("public-frame-3"));
+        let mut fourth_context = context(4);
+        fourth_context.frame = Some(String::from("public-frame-4"));
+        session
+            .commit_with_context_handle(&root_batch(1), first_context)
+            .expect("first commit accepted");
+        session
+            .commit_with_context_handle(&long_child_batch(2), second_context)
+            .expect("second commit accepted");
+        session
+            .commit_with_context_handle(&update_child_batch(3), third_context)
+            .expect("third commit accepted");
+        session
+            .commit_with_context_handle(&update_child_batch(4), fourth_context)
+            .expect("no-op commit accepted");
+        let root = drain_ready_events(&session, 1);
+        let first = drain_ready_events(&session, 1);
+        let second = drain_ready_events(&session, 1);
+        let no_op = drain_ready_events(&session, 1);
+        assert_eq!(root[0].applied.as_ref().expect("root witness").frame, "public-frame-1");
+        assert_eq!(first[0].applied.as_ref().expect("first witness").frame, "public-frame-2");
+        assert_eq!(second[0].applied.as_ref().expect("second witness").frame, "public-frame-3");
+        assert_eq!(no_op[0].applied.as_ref().expect("no-op witness").frame, "public-frame-4");
+
+        let first_record = session
+            .peek_output_with_provenance_handle()
+            .expect("first output peek")
+            .expect("first output record");
+        assert_eq!(first_record.transaction, "2");
+        assert_eq!(first_record.frame, "public-frame-2");
+        assert_eq!(first_record.root_epoch, "1");
+        assert_eq!(first_record.offset, 0);
+        assert!(first_record.total > 1);
+        assert_eq!(first_record.bytes.len(), first_record.total as usize);
+
+        let first_piece = session
+            .drain_output_with_provenance_handle(1)
+            .expect("first output piece")
+            .expect("first output chunk");
+        assert_eq!(first_piece.transaction, "2");
+        assert_eq!(first_piece.frame, "public-frame-2");
+        assert_eq!(first_piece.root_epoch, "1");
+        assert_eq!(first_piece.offset, 0);
+        assert_eq!(first_piece.bytes.len(), 1);
+
+        while session
+            .peek_output_with_provenance_handle()
+            .expect("output peek")
+            .is_some_and(|record| record.transaction == "2")
+        {
+            let record = session
+                .peek_output_with_provenance_handle()
+                .expect("output peek")
+                .expect("output record");
+            let chunk = session
+                .drain_output_with_provenance_handle(record.total.max(1))
+                .expect("output chunk")
+                .expect("output bytes");
+            assert_eq!(chunk.transaction, record.transaction);
+            assert_eq!(chunk.frame, record.frame);
+            assert_eq!(chunk.offset, record.offset);
+        }
+        let second_record = session
+            .peek_output_with_provenance_handle()
+            .expect("second output peek")
+            .expect("second output record");
+        assert_eq!(second_record.transaction, "3");
+        assert_eq!(second_record.frame, "public-frame-3");
+        while session.peek_output_with_provenance_handle().expect("output peek").is_some() {
+            let record = session
+                .peek_output_with_provenance_handle()
+                .expect("output peek")
+                .expect("output record");
+            let _ = session
+                .drain_output_with_provenance_handle(record.total.max(1))
+                .expect("output chunk")
+                .expect("output bytes");
+        }
+        assert!(session.peek_output_with_provenance_handle().expect("no-op output peek").is_none());
     }
 
     #[test]

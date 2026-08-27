@@ -1,6 +1,6 @@
 import type { SytuiRenderContext, SytuiRenderOutput, SytuiRenderRoot } from "./facade-types.ts";
 import type { UIElement } from "./public-types.ts";
-import type { NativeRootCommit, NativeRootCommitSource } from "./native-facade.ts";
+import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 
 export function trackNativeRoot(renderRoot: SytuiRenderRoot): Readonly<{
   readonly renderRoot: SytuiRenderRoot;
@@ -26,6 +26,7 @@ export function trackNativeRoot(renderRoot: SytuiRenderRoot): Readonly<{
           artifacts: output.artifacts,
           epoch: commitEpoch + 1n,
           phase: "prepared" as const,
+          frameId: output.frame.frameId,
           root,
           viewport: context.interaction.viewport,
         });
@@ -49,6 +50,7 @@ export function trackNativeRoot(renderRoot: SytuiRenderRoot): Readonly<{
           artifacts: output.artifacts,
           epoch: commitEpoch,
           phase: "committed" as const,
+          frameId: output.frame.frameId,
           root,
           viewport: context.interaction.viewport,
         });

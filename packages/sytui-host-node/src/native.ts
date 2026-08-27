@@ -2,6 +2,7 @@ import { parseNativeGeometry, type NativeInteractionGeometry } from "./native-ge
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
 import { installNativeLoadedSessionMethods } from "./native-loaded-session.ts";
+import { nativeOptionalOutputMethods } from "./native-output-session.ts";
 import type {
   InputCompositionPhase,
   InputParserEvent,
@@ -60,6 +61,8 @@ export interface NativeCommitContext {
   readonly rootEpoch: string;
   readonly columns: number;
   readonly rows: number;
+  /** Public frame identity carried into the native applied witness. */
+  readonly frame?: string;
   readonly targetBindings?: readonly NativeTargetBinding[];
 }
 
@@ -84,7 +87,19 @@ export interface NativeAppliedCommit {
   readonly rootEpoch: string;
   readonly columns: number;
   readonly rows: number;
+  /** Logical frame identity from the commit context, not a host chunk counter. */
+  readonly frame?: string;
   readonly geometry?: NativeInteractionGeometry;
+}
+
+/** One bounded byte range from a commit-framed native output record. */
+export interface NativeOutputChunk {
+  readonly bytes: Uint8Array;
+  readonly transaction: string;
+  readonly frame: string;
+  readonly rootEpoch: string;
+  readonly offset: number;
+  readonly total: number;
 }
 
 /** Admission provenance for one native semantic input event. */
@@ -179,6 +194,10 @@ export interface NativeSessionHandle {
   readonly pendingReadyInputEvents?: () => number;
   resize(columns: number, rows: number): NativeResizeAcknowledgement;
   drainOutput(maximum: number): Uint8Array;
+  /** Read the next output record witness without consuming bytes. */
+  readonly peekOutputWithProvenance?: () => NativeOutputChunk | null;
+  /** Drain bytes only from the next commit-framed output record. */
+  readonly drainOutputWithProvenance?: (maximum: number) => NativeOutputChunk | null;
   pendingOutput(): number;
   lastFrameRevision(): string | null;
   readonly lastAppliedCommit?: () => NativeAppliedCommit | null;
@@ -277,6 +296,10 @@ interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly lastFrameRevision: (...args: readonly unknown[]) => unknown;
   readonly last_applied_commit?: (...args: readonly unknown[]) => unknown;
   readonly lastAppliedCommit?: (...args: readonly unknown[]) => unknown;
+  readonly peek_output_with_provenance?: (...args: readonly unknown[]) => unknown;
+  readonly peekOutputWithProvenance?: (...args: readonly unknown[]) => unknown;
+  readonly drain_output_with_provenance?: (...args: readonly unknown[]) => unknown;
+  readonly drainOutputWithProvenance?: (...args: readonly unknown[]) => unknown;
   readonly setWakeHandler: (...args: readonly unknown[]) => unknown;
   readonly wakeCount: (...args: readonly unknown[]) => unknown;
 }
@@ -382,6 +405,7 @@ function nativeAppliedCommit(value: unknown, artifactPath: string): NativeApplie
   const sessionGeneration = value.session_generation ?? value.sessionGeneration;
   const sceneRevision = value.scene_revision ?? value.sceneRevision;
   const rootEpoch = value.root_epoch ?? value.rootEpoch;
+  const frame = value.frame;
   const columns = value.columns;
   const rows = value.rows;
   if (
@@ -410,6 +434,7 @@ function nativeAppliedCommit(value: unknown, artifactPath: string): NativeApplie
     rootEpoch,
     columns,
     rows,
+    ...(typeof frame === "string" && frame.length > 0 ? { frame } : {}),
     ...(geometry === null ? {} : { geometry }),
   });
 }
@@ -504,6 +529,8 @@ type NativeOptionalSessionMethods = Pick<
   | "signal"
   | "composition"
   | "lastAppliedCommit"
+  | "peekOutputWithProvenance"
+  | "drainOutputWithProvenance"
 >;
 
 function nativeOptionalSessionMethods(
@@ -552,6 +579,7 @@ function nativeOptionalSessionMethods(
                 context.columns,
                 context.rows,
                 context.targetBindings,
+                context.frame,
               ),
               artifactPath,
             );
@@ -617,13 +645,21 @@ function nativeOptionalSessionMethods(
           },
         }
       : {}),
-    ...(isFunction(lastAppliedCommit)
-      ? {
-          lastAppliedCommit(): NativeAppliedCommit | null {
-            return nativeAppliedCommit(lastAppliedCommit.call(value), artifactPath);
-          },
-        }
-      : {}),
+    ...nativeOptionalAppliedCommit(lastAppliedCommit, value, artifactPath),
+    ...nativeOptionalOutputMethods(value, artifactPath, invalidNativeArtifact),
+  };
+}
+
+function nativeOptionalAppliedCommit(
+  value: unknown,
+  session: NativeSessionValue,
+  artifactPath: string,
+): Pick<NativeSessionHandle, "lastAppliedCommit"> {
+  if (!isFunction(value)) return {};
+  return {
+    lastAppliedCommit(): NativeAppliedCommit | null {
+      return nativeAppliedCommit(value.call(session), artifactPath);
+    },
   };
 }
 

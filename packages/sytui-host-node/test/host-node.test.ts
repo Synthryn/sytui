@@ -1606,6 +1606,36 @@ describe("SyTUI native-free Node host", () => {
     await expect(pending).resolves.toBeUndefined();
   });
 
+  it("reorders native watermarks without consuming the later barrier", async () => {
+    const queue = new NativeOutputBarrierQueue();
+    queue.register("seed", "native-seed", "0");
+    void queue.wait("seed");
+    queue.complete({ transaction: "seed", frame: "native-seed", rootEpoch: "0" });
+    queue.register("first", "native-first", "1");
+    queue.register("second", "native-second", "1");
+    const first = queue.wait("first");
+    const second = queue.wait("second");
+    let firstSettled = false;
+    let secondSettled = false;
+    void first.then(() => {
+      firstSettled = true;
+      return undefined;
+    });
+    void second.then(() => {
+      secondSettled = true;
+      return undefined;
+    });
+
+    queue.complete({ transaction: "second", frame: "native-second", rootEpoch: "1" });
+    await Promise.resolve();
+    expect(firstSettled).toBe(false);
+    expect(secondSettled).toBe(false);
+
+    queue.complete({ transaction: "first", frame: "native-first", rootEpoch: "1" });
+    await expect(first).resolves.toBeUndefined();
+    await expect(second).resolves.toBeUndefined();
+  });
+
   it("rejects a pending refresh when native output cannot be accepted", async () => {
     const harness = createHarness({
       writerWrite: () => ({ status: "uncertain", acceptedBytes: 0 }),

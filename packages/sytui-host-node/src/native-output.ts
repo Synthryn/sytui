@@ -6,14 +6,21 @@ import { NodeTerminalHostError, type NodeHostWriteReceipt } from "./host-node-co
 interface NativeOutputBarrier {
   readonly transactionId: string;
   readonly targetFrameId: string;
-  readonly rootEpoch: string | null;
+  readonly rootEpoch: string;
   readonly waitForOutput: boolean;
+  expected: NativeOutputWatermark | null;
   waiter: NativeOutputWaiter | null;
 }
 
 /** Identifies an applied native frame; physical chunk receipts use host-local frame IDs. */
 export interface NativeOutputWatermark {
   readonly transaction: string;
+  readonly frame: string;
+  readonly rootEpoch: string;
+}
+
+/** Public frame correlation staged before its native transaction is admitted. */
+export interface NativeOutputCorrelation {
   readonly frame: string;
   readonly rootEpoch: string;
 }
@@ -42,6 +49,8 @@ interface NativeOutputRejection {
 }
 
 const MAX_NATIVE_OUTPUT_COMPLETIONS = 256;
+const MAX_NATIVE_OUTPUT_BARRIERS = 256;
+const MAX_NATIVE_OUTPUT_PENDING = 256;
 
 /** Correlates suppressed TypeScript frames with accepted native output. */
 export class NativeOutputBarrierQueue {
@@ -52,16 +61,53 @@ export class NativeOutputBarrierQueue {
   #rejection: NativeOutputRejection | null = null;
   readonly #barriers: NativeOutputBarrier[] = [];
   readonly #completions = new Set<string>();
-  readonly #watermarkKeys = new Set<string>();
+  readonly #acceptedWatermarks = new Set<string>();
+  readonly #pendingWatermarks = new Map<string, NativeOutputWatermark>();
 
-  register(transactionId: string, targetFrameId?: string, rootEpoch: string | null = null): void {
+  /** Register a legacy barrier with an already-known native transaction tuple. */
+  register(transactionId: string, targetFrameId?: string, rootEpoch = "*"): void {
+    const target =
+      targetFrameId ?? `native-${Math.max(this.#reservationSequence, this.#outputSequence) + 1}`;
+    const expected = normalizeNativeOutputWatermark({
+      transaction: transactionId,
+      frame: target,
+      rootEpoch,
+    });
+    this.addBarrier(transactionId, target, rootEpoch, expected);
+  }
+
+  /** Register a public frame before the native transaction number is known. */
+  registerPending(transactionId: string, targetFrameId: string, rootEpoch: string): void {
+    this.addBarrier(transactionId, targetFrameId, rootEpoch, null);
+  }
+
+  private addBarrier(
+    transactionId: string,
+    targetFrameId: string,
+    rootEpoch: string,
+    expected: NativeOutputWatermark | null,
+  ): void {
+    assertNonEmptyNativeOutputField(transactionId, "transaction");
+    assertNonEmptyNativeOutputField(targetFrameId, "frame");
+    assertNonEmptyNativeOutputField(rootEpoch, "root epoch");
+    if (this.#barriers.length >= MAX_NATIVE_OUTPUT_BARRIERS) {
+      const error = new NodeTerminalHostError(
+        "SYTUI_HOST_TRANSACTION_INVALID",
+        "a bounded native output barrier queue",
+        "native output barrier queue is full",
+        "wait for native output completion before submitting another frame",
+      );
+      this.rejectAll(error);
+      throw error;
+    }
     const waitForOutput = this.#ready && (this.#suppressedWrites > 0 || this.#outputSequence > 0);
-    this.#reservationSequence = Math.max(this.#reservationSequence, this.#outputSequence) + 1;
+    this.#reservationSequence += 1;
     this.#barriers.push({
       transactionId,
-      targetFrameId: targetFrameId ?? `native-${this.#reservationSequence}`,
+      targetFrameId,
       rootEpoch,
       waitForOutput,
+      expected,
       waiter: null,
     });
     this.#suppressedWrites += 1;
@@ -93,30 +139,83 @@ export class NativeOutputBarrierQueue {
     return waiter.promise;
   }
 
+  /** Bind an applied native witness to its staged public frame. */
+  bind(watermark: NativeOutputWatermarkInput): void {
+    const normalizedWatermark = normalizeNativeOutputWatermark(watermark);
+    const barrier = this.#barriers.find(
+      (candidate) =>
+        candidate.expected === null &&
+        candidate.targetFrameId === normalizedWatermark.frame &&
+        candidate.rootEpoch === normalizedWatermark.rootEpoch,
+    );
+    if (barrier === undefined) return;
+    barrier.expected = normalizedWatermark;
+    this.drainAcceptedWatermarks();
+  }
+
   complete(watermark: NativeOutputWatermarkInput): void {
     const normalizedWatermark = normalizeNativeOutputWatermark(watermark);
-    const watermarkKey = `${normalizedWatermark.transaction}\u0000${normalizedWatermark.frame}\u0000${normalizedWatermark.rootEpoch}`;
-    if (this.#watermarkKeys.has(watermarkKey)) return;
-    this.#watermarkKeys.add(watermarkKey);
-    trimCompletions(this.#watermarkKeys);
+    const watermarkKey = nativeOutputWatermarkKey(normalizedWatermark);
+    if (this.#acceptedWatermarks.has(watermarkKey) || this.#pendingWatermarks.has(watermarkKey)) {
+      return;
+    }
     this.#outputSequence += 1;
-    let coveredCount = 0;
-    for (const barrier of this.#barriers) {
-      if (!barrier.waitForOutput) {
-        coveredCount += 1;
+    const unbound = this.#barriers.find(
+      (barrier) =>
+        barrier.expected === null &&
+        barrier.targetFrameId === normalizedWatermark.frame &&
+        barrier.rootEpoch === normalizedWatermark.rootEpoch,
+    );
+    if (unbound !== undefined) unbound.expected = normalizedWatermark;
+    if (!this.#barriers.some((barrier) => watermarkCouldCover(barrier, normalizedWatermark))) {
+      return;
+    }
+    if (this.#pendingWatermarks.size >= MAX_NATIVE_OUTPUT_PENDING) {
+      const error = new NodeTerminalHostError(
+        "SYTUI_HOST_TRANSACTION_INVALID",
+        "bounded native output watermark reordering",
+        "native output watermark reorder queue is full",
+        "settle native output watermarks in frame order before retrying",
+      );
+      this.rejectAll(error);
+      return;
+    }
+    this.#pendingWatermarks.set(watermarkKey, normalizedWatermark);
+    this.drainAcceptedWatermarks();
+  }
+
+  private drainAcceptedWatermarks(): void {
+    while (this.#barriers.length > 0) {
+      const first = this.#barriers[0];
+      if (first === undefined) return;
+      if (!first.waitForOutput) {
+        const match = findWatermarkForBarrier(this.#pendingWatermarks, first);
+        if (match !== null) {
+          const key = nativeOutputWatermarkKey(match);
+          this.#pendingWatermarks.delete(key);
+          this.#acceptedWatermarks.add(key);
+          trimCompletions(this.#acceptedWatermarks);
+        }
+        this.shiftAcceptedBarrier();
         continue;
       }
-      if (!barrierIsCovered(barrier, normalizedWatermark)) break;
-      coveredCount += 1;
+      const match = findWatermarkForBarrier(this.#pendingWatermarks, first);
+      if (match === null) return;
+      this.#pendingWatermarks.delete(nativeOutputWatermarkKey(match));
+      this.#acceptedWatermarks.add(nativeOutputWatermarkKey(match));
+      trimCompletions(this.#acceptedWatermarks);
+      this.shiftAcceptedBarrier();
     }
-    if (coveredCount === 0) return;
-    for (let index = 0; index < coveredCount; index += 1) {
-      const barrier = this.#barriers.shift();
-      if (barrier === undefined) continue;
+    trimCompletions(this.#completions);
+  }
+
+  private shiftAcceptedBarrier(): void {
+    const barrier = this.#barriers.shift();
+    if (barrier === undefined) return;
+    if (barrier.waitForOutput) {
       this.#completions.add(barrier.transactionId);
       barrier.waiter?.resolve();
     }
-    trimCompletions(this.#completions);
   }
 
   /** Remove a barrier whose suppressed write completed without native output. */
@@ -124,11 +223,14 @@ export class NativeOutputBarrierQueue {
     const index = this.#barriers.findIndex(
       (barrier) => barrier.transactionId === transactionId && !barrier.waitForOutput,
     );
-    if (index >= 0) this.#barriers.splice(index, 1);
+    if (index >= 0) {
+      this.#barriers.splice(index, 1);
+    }
   }
 
   rejectAll(cause: unknown): void {
     this.#rejection ??= Object.freeze({ cause });
+    this.#pendingWatermarks.clear();
     while (this.#barriers.length > 0) {
       const barrier = this.#barriers.shift();
       if (barrier === undefined) continue;
@@ -137,12 +239,43 @@ export class NativeOutputBarrierQueue {
   }
 }
 
-function barrierIsCovered(barrier: NativeOutputBarrier, watermark: NativeOutputWatermark): boolean {
+function watermarkCouldCover(
+  barrier: NativeOutputBarrier,
+  watermark: NativeOutputWatermark,
+): boolean {
   return (
-    barrier.transactionId === watermark.transaction &&
     barrier.targetFrameId === watermark.frame &&
-    (barrier.rootEpoch === null || barrier.rootEpoch === watermark.rootEpoch)
+    (barrier.rootEpoch === "*" || barrier.rootEpoch === watermark.rootEpoch) &&
+    (barrier.expected === null ||
+      (barrier.expected.transaction === watermark.transaction &&
+        barrier.expected.frame === watermark.frame &&
+        (barrier.expected.rootEpoch === "*" || barrier.expected.rootEpoch === watermark.rootEpoch)))
   );
+}
+
+function findWatermarkForBarrier(
+  pending: ReadonlyMap<string, NativeOutputWatermark>,
+  barrier: NativeOutputBarrier,
+): NativeOutputWatermark | null {
+  for (const watermark of pending.values()) {
+    if (watermarkCouldCover(barrier, watermark)) return watermark;
+  }
+  return null;
+}
+
+function nativeOutputWatermarkKey(watermark: NativeOutputWatermark): string {
+  return `${watermark.transaction}\u0000${watermark.frame}\u0000${watermark.rootEpoch}`;
+}
+
+function assertNonEmptyNativeOutputField(value: string, field: string): void {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new NodeTerminalHostError(
+      "SYTUI_HOST_TRANSACTION_INVALID",
+      `a non-empty native output ${field}`,
+      `native output ${field} was empty`,
+      "report the applied native transaction, target frame, and root epoch together",
+    );
+  }
 }
 
 export function normalizeNativeOutputWatermark(

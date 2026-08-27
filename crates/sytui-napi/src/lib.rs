@@ -15,7 +15,7 @@ use sytui_engine::{LayoutPlacement, LayoutRect, LayoutResult};
 
 pub use error::{BindingError, BindingErrorKind, BindingResult};
 pub use session::NativeSession;
-use session::SemanticEvent;
+use session::{NativeOutputChunkData, SemanticEvent};
 #[cfg(test)]
 pub(crate) use session::{OutputFailureHook, RenderDelayHook, WakeDispatchHook};
 #[cfg(test)]
@@ -40,6 +40,8 @@ pub struct NativeCommitContext {
     pub root_epoch: String,
     pub columns: u32,
     pub rows: u32,
+    /// Public frame identity carried through native execution and output.
+    pub frame: Option<String>,
     pub target_bindings: Option<Vec<NativeTargetBinding>>,
 }
 
@@ -405,7 +407,31 @@ pub struct NativeAppliedCommit {
     pub root_epoch: String,
     pub columns: u32,
     pub rows: u32,
+    /// Logical frame identity from the admitted context.
+    pub frame: String,
     pub geometry: NativeInteractionGeometry,
+}
+
+/// A bounded byte range from one commit-framed native output record.
+#[napi(object)]
+pub struct NativeOutputChunk {
+    pub bytes: Buffer,
+    pub transaction: String,
+    pub frame: String,
+    pub root_epoch: String,
+    pub offset: u32,
+    pub total: u32,
+}
+
+fn native_output_chunk(chunk: NativeOutputChunkData) -> NativeOutputChunk {
+    NativeOutputChunk {
+        bytes: Buffer::from(chunk.bytes),
+        transaction: chunk.transaction,
+        frame: chunk.frame,
+        root_epoch: chunk.root_epoch,
+        offset: chunk.offset,
+        total: chunk.total,
+    }
 }
 
 /// A semantic native event awaiting host-side callback routing.
@@ -596,6 +622,7 @@ impl NativeSession {
         columns: u32,
         rows: u32,
         target_bindings: Option<Vec<NativeTargetBinding>>,
+        frame: Option<String>,
     ) -> napi::Result<CommitAck> {
         self.commit_with_context_handle(
             bytes.as_ref(),
@@ -605,6 +632,7 @@ impl NativeSession {
                 root_epoch,
                 columns,
                 rows,
+                frame,
                 target_bindings,
             },
         )
@@ -819,6 +847,36 @@ impl NativeSession {
     #[napi]
     pub fn drain_output(&self, maximum: u32) -> napi::Result<Buffer> {
         self.drain_output_handle(maximum).map(Buffer::from).map_err(Into::into)
+    }
+
+    /// Peeks at the next commit-framed output record without consuming it.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session is disposed, its
+    /// output is desynchronized, or the record metadata cannot be represented
+    /// by the Node-API integer range.
+    #[napi]
+    pub fn peek_output_with_provenance(&self) -> napi::Result<Option<NativeOutputChunk>> {
+        self.peek_output_with_provenance_handle()
+            .map(|chunk| chunk.map(native_output_chunk))
+            .map_err(Into::into)
+    }
+
+    /// Drains bytes only from the next commit-framed output record.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session is disposed, its
+    /// output is desynchronized, or the requested range is invalid.
+    #[napi]
+    pub fn drain_output_with_provenance(
+        &self,
+        maximum: u32,
+    ) -> napi::Result<Option<NativeOutputChunk>> {
+        self.drain_output_with_provenance_handle(maximum)
+            .map(|chunk| chunk.map(native_output_chunk))
+            .map_err(Into::into)
     }
 
     /// Reports encoded output waiting for the terminal adapter.
@@ -1484,6 +1542,7 @@ mod tests {
                     root_epoch: String::from("2"),
                     columns: 80,
                     rows: 24,
+                    frame: None,
                     target_bindings: Some(vec![super::NativeTargetBinding {
                         public_node: String::from("9001"),
                         native_node: String::from("1"),
@@ -1532,6 +1591,7 @@ mod tests {
                     root_epoch: String::from("2"),
                     columns: 80,
                     rows: 24,
+                    frame: None,
                     target_bindings: Some(vec![
                         super::NativeTargetBinding {
                             public_node: String::from("9001"),
@@ -1577,6 +1637,7 @@ mod tests {
             root_epoch: String::from("2"),
             columns: 80,
             rows: 24,
+            frame: None,
             target_bindings: Some(vec![super::NativeTargetBinding {
                 public_node: String::from("9001"),
                 native_node: String::from("1"),
@@ -1634,6 +1695,7 @@ mod tests {
                     root_epoch: String::from("4"),
                     columns: 100,
                     rows: 30,
+                    frame: None,
                     target_bindings: None,
                 },
             )

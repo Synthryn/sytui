@@ -1,0 +1,40 @@
+import type { NodeTerminalApp, TerminalDimensions } from "@sytui/host-node";
+import {
+  createNativeFacadeBridge,
+  type NativeFacadeBridge,
+  type trackNativeRoot,
+} from "./native-facade.ts";
+import type * as PublicTypes from "./public-types.ts";
+
+export function createPublicNativeBridge<State>(
+  source: PublicTypes.AppSource<State>,
+  dimensions: TerminalDimensions,
+  trackedRoot: ReturnType<typeof trackNativeRoot>,
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  suppressNativeResize: (operation: () => Promise<void>) => Promise<void>,
+  consumeInterrupts: boolean,
+  theme: PublicTypes.SytuiTheme | undefined,
+  styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined,
+): NativeFacadeBridge<State> {
+  assembled.host.enableNativeOutputAuthority();
+  assembled.host.deferNativeOutputBarriers();
+  const nativeBridge = createNativeFacadeBridge({
+    source,
+    viewport: dimensions,
+    rootProvider: trackedRoot.rootProvider,
+    rootCommitSource: trackedRoot,
+    interaction: assembled.interaction,
+    routeGeneration: assembled.session.snapshot.routeGeneration,
+    consumeInterrupts,
+    inputIngressHost: assembled.host,
+    suppressNativeResize,
+    ...(theme === undefined ? {} : { theme }),
+    ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
+    onOutput: (bytes, watermark) => assembled.host.writeNativeOutput(bytes, watermark),
+    onNativeRootPrepared: assembled.host.stageNativeOutputCorrelation,
+    onNativeOutputReady: () => assembled.host.markNativeOutputReady(),
+    onNativeOutputCorrelation: assembled.host.bindNativeOutputCorrelation,
+    onNativeOutputComplete: (watermark) => assembled.host.acknowledgeNativeOutput(watermark),
+  });
+  return (assembled.app.setBeforeHostClose(() => nativeBridge.dispose()), nativeBridge);
+}

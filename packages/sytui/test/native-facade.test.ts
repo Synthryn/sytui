@@ -12,6 +12,7 @@ import {
   type NativeInteractionGeometry,
   type NativeInputRecord,
   type NativeOutputWatermark,
+  type NativeOutputChunk,
   type NativeSemanticEvent,
   type NativeSessionHandle,
   createNativeInteractionRouteBridge,
@@ -33,11 +34,13 @@ import {
   trackNativeRoot,
 } from "../src/native-facade.ts";
 import {
+  admitNativeInput,
   feedNativeInput,
   routeNativeInput,
   routeNativeInputRecords,
   type PendingNativeInput,
 } from "../src/native-facade-input.ts";
+import { drainNativeFacadeOutput } from "../src/native-facade-output.ts";
 import type {
   SytuiApp,
   SytuiAppSnapshot,
@@ -170,6 +173,7 @@ class FakeNativeSession implements NativeSessionHandle {
     return {
       transaction,
       ...context,
+      frame: context.frame ?? `native-${transaction}`,
       geometry,
     };
   }
@@ -268,6 +272,88 @@ class FakeNativeSession implements NativeSessionHandle {
   }
 }
 
+interface MutableNativeOutputChunk {
+  readonly bytes: Uint8Array;
+  readonly transaction: string;
+  readonly frame: string;
+  readonly rootEpoch: string;
+  offset: number;
+}
+
+class FramedFakeNativeSession extends FakeNativeSession {
+  readonly #records: MutableNativeOutputChunk[] = [];
+
+  override commit(bytes: Uint8Array) {
+    return this.capture(() => super.commit(bytes));
+  }
+
+  override commitWithContext(bytes: Uint8Array, context: NativeCommitContext) {
+    return this.capture(() => super.commitWithContext(bytes, context));
+  }
+
+  override dispose(): void {
+    this.#records.length = 0;
+    super.dispose();
+  }
+
+  override pendingOutput(): number {
+    return this.#records.reduce(
+      (total, record) => total + record.bytes.byteLength - record.offset,
+      super.pendingOutput(),
+    );
+  }
+
+  peekOutputWithProvenance(): NativeOutputChunk | null {
+    const record = this.#records[0];
+    if (record === undefined) return null;
+    return {
+      bytes: record.bytes.slice(record.offset),
+      transaction: record.transaction,
+      frame: record.frame,
+      rootEpoch: record.rootEpoch,
+      offset: record.offset,
+      total: record.bytes.byteLength,
+    };
+  }
+
+  drainOutputWithProvenance(maximum: number): NativeOutputChunk | null {
+    const record = this.#records[0];
+    if (record === undefined || maximum <= 0) return null;
+    const count = Math.min(maximum, record.bytes.byteLength - record.offset);
+    const chunk = {
+      bytes: record.bytes.slice(record.offset, record.offset + count),
+      transaction: record.transaction,
+      frame: record.frame,
+      rootEpoch: record.rootEpoch,
+      offset: record.offset,
+      total: record.bytes.byteLength,
+    };
+    record.offset += count;
+    if (record.offset === record.bytes.byteLength) this.#records.shift();
+    return chunk;
+  }
+
+  private capture<Return>(operation: () => Return): Return {
+    const result = operation();
+    const applied = this.lastAppliedCommit();
+    const output = this.output.splice(0);
+    if (applied === null) {
+      this.output.push(...output);
+      return result;
+    }
+    for (const bytes of output) {
+      this.#records.push({
+        bytes,
+        transaction: applied.transaction,
+        frame: applied.frame ?? `native-${applied.transaction}`,
+        rootEpoch: applied.rootEpoch,
+        offset: 0,
+      });
+    }
+    return result;
+  }
+}
+
 function nativeOutputReceipt(
   bytes: Uint8Array,
   sequence: number,
@@ -292,6 +378,17 @@ function nativeOutputReceipt(
         error: null,
       },
     },
+  };
+}
+
+function nativeCommitContext(frame: string, rootEpoch: string): NativeCommitContext {
+  return {
+    sessionGeneration: "1",
+    sceneRevision: frame,
+    rootEpoch,
+    columns: 80,
+    rows: 24,
+    frame,
   };
 }
 
@@ -630,6 +727,40 @@ describe("native public facade bridge", () => {
     expect(session.pendingOutput()).toBe(0);
   });
 
+  it("keeps a later commit-framed output record behind its own watermark", async () => {
+    const session = new FramedFakeNativeSession();
+    session.commitWithContext(new Uint8Array(), nativeCommitContext("public-1", "7"));
+    session.commitWithContext(new Uint8Array(), nativeCommitContext("public-2", "7"));
+    const seen: NativeOutputWatermark[] = [];
+    let sequence = 0;
+    const drain = (watermark: NativeOutputWatermark): Promise<void> =>
+      drainNativeFacadeOutput({
+        onOutput: (bytes, outputWatermark) => {
+          const applied = requireNativeOutputWatermark(outputWatermark);
+          seen.push(applied);
+          return nativeOutputReceipt(bytes, ++sequence);
+        },
+        outputSequence: sequence,
+        session,
+        setOutputSequence: (next) => {
+          sequence = next;
+        },
+        styleEnvironment: {},
+        watermark,
+      });
+
+    await drain({ transaction: "1", frame: "public-1", rootEpoch: "7" });
+    expect(seen).toEqual([{ transaction: "1", frame: "public-1", rootEpoch: "7" }]);
+    expect(session.pendingOutput()).toBe(1);
+
+    await drain({ transaction: "2", frame: "public-2", rootEpoch: "7" });
+    expect(seen).toEqual([
+      { transaction: "1", frame: "public-1", rootEpoch: "7" },
+      { transaction: "2", frame: "public-2", rootEpoch: "7" },
+    ]);
+    expect(session.pendingOutput()).toBe(0);
+  });
+
   it("reuses the committed public root for source-triggered native reconciliation", async () => {
     const listener = { current: null as (() => void) | null };
     let renders = 0;
@@ -685,18 +816,30 @@ describe("native public facade bridge", () => {
         viewport: { columns: 80, rows: 24 },
       },
     });
-    firstOutput.onCommit?.();
+    const interaction = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+    });
+    expect(interaction.replaceArtifacts(nativeInteractionArtifacts())).toEqual({
+      ok: true,
+      value: true,
+    });
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
       source,
       viewport: { columns: 80, rows: 24 },
       rootProvider: tracked.rootProvider,
       rootCommitSource: tracked,
+      interaction,
       sessionFactory: () => session,
     });
+    firstOutput.onCommit?.();
 
     await bridge.start();
     expect(session.commits).toHaveLength(1);
+    expect(session.lastAppliedCommit()?.frame).toBe("1");
     bridge.resize(40, 20);
     listener.current?.();
     await bridge.whenIdle();
@@ -1074,6 +1217,26 @@ describe("native public facade bridge", () => {
         },
       ]),
     ).rejects.toThrow("native input admission sequence does not match its event");
+  });
+
+  it("enforces the native input admission budget before routing", () => {
+    const session = new FakeNativeSession();
+    const state = {
+      session,
+      routeBridge: null,
+      pending: null,
+      lastNativeCommit: null,
+      inputAdmissions: [],
+      maxAdmissions: 2,
+      setPending: () => undefined,
+      rejectPending: () => undefined,
+    };
+    for (const count of [-1, 3, 1.5, Number.NaN]) {
+      expect(() => admitNativeInput(state, () => count)).toThrow(
+        "native input admission count must be within 0..2",
+      );
+    }
+    expect(admitNativeInput(state, () => 0)).toBeUndefined();
   });
 
   it("routes interleaved resize and signal records by their admission identifiers", async () => {

@@ -1,5 +1,10 @@
 import type { StyleEnvironment } from "@sytui/core";
-import type { NativeOutputWatermark, NativeSessionHandle } from "@sytui/host-node";
+import type {
+  NativeAppliedCommit,
+  NativeOutputChunk,
+  NativeOutputWatermark,
+  NativeSessionHandle,
+} from "@sytui/host-node";
 import { assertNativeOutputReceipt, type NativeOutputHandler } from "./native-output-boundary.ts";
 
 const ESC = 0x1b;
@@ -26,6 +31,20 @@ const ANSI16_RGB: readonly (readonly [number, number, number])[] = [
   [255, 255, 255],
 ];
 const XTERM_LEVELS = [0, 95, 135, 175, 215, 255] as const;
+
+type NativeFramedSession = NativeSessionHandle &
+  Required<Pick<NativeSessionHandle, "peekOutputWithProvenance" | "drainOutputWithProvenance">>;
+
+export function nativeOutputWatermark(applied: NativeAppliedCommit): NativeOutputWatermark {
+  if (applied.frame === undefined || applied.frame.length === 0) {
+    throw new Error("native applied commit is missing its frame correlation");
+  }
+  return Object.freeze({
+    transaction: applied.transaction,
+    frame: applied.frame,
+    rootEpoch: applied.rootEpoch,
+  });
+}
 
 /** Adapt native truecolor SGR to the host's negotiated style environment. */
 export function adaptNativeOutput(bytes: Uint8Array, environment: StyleEnvironment): Uint8Array {
@@ -72,6 +91,10 @@ export async function drainNativeFacadeOutput(options: {
 }): Promise<void> {
   const session = options.session;
   if (session === null) return;
+  if (hasFramedOutput(session)) {
+    await drainFramedNativeOutput({ ...options, session }, session);
+    return;
+  }
   let sequence = options.outputSequence;
   while (session.pendingOutput() > 0) {
     const pending = session.pendingOutput();
@@ -86,6 +109,91 @@ export async function drainNativeFacadeOutput(options: {
     sequence += 1;
     options.setOutputSequence(sequence);
   }
+}
+
+async function drainFramedNativeOutput(
+  options: {
+    readonly onOutput: NativeOutputHandler | undefined;
+    readonly outputSequence: number;
+    readonly session: NativeSessionHandle;
+    readonly setOutputSequence: (sequence: number) => void;
+    readonly styleEnvironment: StyleEnvironment;
+    readonly watermark?: NativeOutputWatermark;
+  },
+  session: NativeFramedSession,
+): Promise<void> {
+  let sequence = options.outputSequence;
+  while (true) {
+    const peek = session.peekOutputWithProvenance();
+    if (peek === null) {
+      if (session.pendingOutput() > 0) {
+        throw new Error("native facade output queue reported bytes without a commit record");
+      }
+      return;
+    }
+    const recordWatermark = nativeOutputChunkWatermark(peek);
+    if (
+      options.watermark !== undefined &&
+      !sameNativeOutputWatermark(options.watermark, recordWatermark)
+    ) {
+      // A later commit is already framed in the queue. Leave it untouched so
+      // its own applied witness can drain it on the next scheduler turn.
+      return;
+    }
+    const chunk = session.drainOutputWithProvenance(peek.total - peek.offset);
+    if (chunk === null || chunk.bytes.byteLength === 0) {
+      throw new Error("native facade framed output drain made no progress");
+    }
+    if (!sameNativeOutputChunk(chunk, peek)) {
+      throw new Error("native facade output chunk witness changed while draining");
+    }
+    const output = adaptNativeOutput(chunk.bytes, options.styleEnvironment);
+    const expectedFrameId = `native-${sequence + 1}`;
+    const onOutput = options.onOutput;
+    if (onOutput !== undefined) {
+      const receipt = await onOutput(output, recordWatermark);
+      assertNativeOutputReceipt(receipt, output, expectedFrameId);
+    }
+    sequence += 1;
+    options.setOutputSequence(sequence);
+  }
+}
+
+function hasFramedOutput(session: NativeSessionHandle): session is NativeFramedSession {
+  return (
+    session.peekOutputWithProvenance !== undefined &&
+    session.drainOutputWithProvenance !== undefined
+  );
+}
+
+function nativeOutputChunkWatermark(chunk: NativeOutputChunk): NativeOutputWatermark {
+  return Object.freeze({
+    transaction: chunk.transaction,
+    frame: chunk.frame,
+    rootEpoch: chunk.rootEpoch,
+  });
+}
+
+function sameNativeOutputWatermark(
+  left: NativeOutputWatermark,
+  right: NativeOutputWatermark,
+): boolean {
+  return (
+    left.transaction === right.transaction &&
+    left.frame === right.frame &&
+    left.rootEpoch === right.rootEpoch
+  );
+}
+
+function sameNativeOutputChunk(left: NativeOutputChunk, right: NativeOutputChunk): boolean {
+  return (
+    sameNativeOutputWatermark(
+      nativeOutputChunkWatermark(left),
+      nativeOutputChunkWatermark(right),
+    ) &&
+    left.offset === right.offset &&
+    left.total === right.total
+  );
 }
 
 function csiEnd(bytes: Uint8Array, start: number): number | null {
