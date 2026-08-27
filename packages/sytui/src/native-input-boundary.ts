@@ -196,13 +196,11 @@ export function nativeEvidence(
       const targetPlacement = placementFor(nativeGeometry, region.targetId);
       const ownerPlacement = placementFor(nativeGeometry, region.ownerId);
       const nativeHitRegion = nativeGeometry?.hitRegions?.find(
-        (candidate) =>
-          candidate.target.node === region.targetId.toString(10) &&
-          candidate.owner.node === region.ownerId.toString(10),
+        (candidate) => candidate.target.node === region.targetId.toString(10),
       );
       if (nativeGeometry?.hitRegions !== undefined && nativeHitRegion === undefined) {
         throw new Error(
-          `native geometry is missing hit region ${region.targetId.toString(10)}/${region.ownerId.toString(10)}`,
+          `native geometry is missing hit region for target ${region.targetId.toString(10)}`,
         );
       }
       const nativeRect =
