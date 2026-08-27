@@ -622,8 +622,12 @@ export class NativeSliceScheduler {
 
   #commit(submission: NativeCommitSubmission | Uint8Array): NativeCommitAcknowledgement {
     if (submission instanceof Uint8Array) return this.#session.commit(submission);
-    if (submission.context !== undefined && this.#session.commitWithContext !== undefined) {
-      return this.#session.commitWithContext(submission.bytes, submission.context);
+    if (submission.context !== undefined) {
+      const commitWithContext = this.#session.commitWithContext;
+      if (commitWithContext === undefined) {
+        throw new Error("native session cannot admit a context-bearing commit");
+      }
+      return commitWithContext.call(this.#session, submission.bytes, submission.context);
     }
     return this.#session.commit(submission.bytes);
   }

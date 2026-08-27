@@ -35,7 +35,7 @@ const MAX_PENDING_NATIVE_PUBLICATIONS = 256;
 
 export function publishAcknowledgedNativeCommit(options: {
   readonly acknowledgement: NativeFacadeCommitAcknowledgement;
-  readonly applied?: NativeAppliedCommit;
+  readonly applied: NativeAppliedCommit;
   readonly currentArtifacts: InputInteractionArtifactSnapshot | null | undefined;
   readonly interaction: InputInteractionHost | undefined;
   readonly onPublished: (commit: NativeCommitEvidence) => void;
@@ -47,6 +47,10 @@ export function publishAcknowledgedNativeCommit(options: {
   if (!acknowledgement.accepted) throw new Error("native session rejected an admitted commit");
   const pending = options.takePending(acknowledgement.transaction);
   if (pending === undefined || options.routeBridge === null) return;
+  // Interaction evidence is valid only after the native engine reports the
+  // applied frame. Never synthesize that receipt from the admitted context:
+  // doing so could route input against a frame Rust did not apply.
+  const applied = options.applied;
   const currentArtifacts = options.currentArtifacts;
   if (
     currentArtifacts !== undefined &&
@@ -59,20 +63,14 @@ export function publishAcknowledgedNativeCommit(options: {
       throw new Error("native applied commit has a non-numeric scene revision");
     }
   }
-  const applied = options.applied;
-  if (applied !== undefined && applied.transaction !== acknowledgement.transaction) {
+  if (applied.transaction !== acknowledgement.transaction) {
     throw new Error("native applied commit witness does not match its acknowledgement");
   }
-  if (applied !== undefined) {
-    const geometry = applied.geometry;
-    if (geometry === undefined || geometry.witness === undefined) {
-      throw new Error("native applied commit is missing its geometry witness");
-    }
+  const geometry = applied.geometry;
+  if (geometry === undefined || geometry.witness === undefined) {
+    throw new Error("native applied commit is missing its geometry witness");
   }
-  const witness = applied ?? {
-    transaction: acknowledgement.transaction,
-    ...pending.context,
-  };
+  const witness = applied;
   if (
     witness.sessionGeneration !== pending.context.sessionGeneration ||
     witness.sceneRevision !== pending.context.sceneRevision ||
@@ -89,7 +87,7 @@ export function publishAcknowledgedNativeCommit(options: {
     sceneRevision: witness.sceneRevision,
     rootEpoch: witness.rootEpoch,
     viewport: Object.freeze({ columns: witness.columns, rows: witness.rows }),
-    ...(witness.geometry === undefined ? {} : { geometry: witness.geometry }),
+    geometry: witness.geometry,
   });
   const evidence = nativeEvidence(
     commit,

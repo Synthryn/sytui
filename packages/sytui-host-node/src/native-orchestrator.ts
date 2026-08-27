@@ -77,7 +77,7 @@ export interface NativeOrchestratorOptions {
   readonly onCommitAcknowledged?: (
     acknowledgement: NativeCommitAcknowledgement,
     reason: NativeOrchestratorReconcileReason,
-    applied?: NativeAppliedCommit,
+    applied: NativeAppliedCommit,
   ) => void | Promise<void>;
   /** Observes control-plane resize acknowledgements before their event drains. */
   readonly onResizeAcknowledged?: (
@@ -156,7 +156,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       readonly reason: NativeOrchestratorReconcileReason;
     }>
   >();
-  readonly #requiresAppliedWitness: boolean;
   readonly #deferredSessionDispose: boolean;
 
   constructor(options: NativeOrchestratorOptions) {
@@ -168,9 +167,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#onError = options.onError;
     this.#onCommitAcknowledged = options.onCommitAcknowledged;
     this.#onCommitAdmitted = options.onCommitAdmitted;
-    this.#requiresAppliedWitness =
-      options.session.commitWithContext !== undefined ||
-      options.session.lastAppliedCommit !== undefined;
     this.#deferredSessionDispose = options.beforeSessionDispose !== undefined;
     this.#onResizeAcknowledged = options.onResizeAcknowledged;
     this.#resizePending =
@@ -437,8 +433,12 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
 
   #commit(submission: NativeCommitSubmission | Uint8Array): NativeCommitAcknowledgement {
     if (submission instanceof Uint8Array) return this.#session.commit(submission);
-    if (submission.context !== undefined && this.#session.commitWithContext !== undefined) {
-      return this.#session.commitWithContext(submission.bytes, submission.context);
+    if (submission.context !== undefined) {
+      const commitWithContext = this.#session.commitWithContext;
+      if (commitWithContext === undefined) {
+        throw new Error("native session cannot admit a context-bearing commit");
+      }
+      return commitWithContext.call(this.#session, submission.bytes, submission.context);
     }
     return this.#session.commit(submission.bytes);
   }
@@ -449,10 +449,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   ): void {
     if (!acknowledgement.accepted) throw new Error("native session rejected an admitted commit");
     this.#onCommitAdmitted?.(acknowledgement);
-    if (!this.#requiresAppliedWitness) {
-      void this.#onCommitAcknowledged?.(acknowledgement, reason);
-      return;
-    }
     if (this.#admittedCommits.size >= this.#maxPending) {
       const oldest = this.#admittedCommits.keys().next().value;
       if (oldest !== undefined) this.#admittedCommits.delete(oldest);
@@ -465,8 +461,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
 
   async #onAppliedEvents(events: readonly NativeSemanticEvent[]): Promise<void> {
     for (const event of events) {
-      const applied = event.applied ?? this.#session.lastAppliedCommit?.() ?? null;
-      if (applied === null || applied.transaction !== event.transaction) continue;
+      const applied = event.applied;
+      if (applied === undefined || applied.transaction !== event.transaction) continue;
       const admitted = this.#admittedCommits.get(applied.transaction);
       if (admitted === undefined) continue;
       this.#admittedCommits.delete(applied.transaction);

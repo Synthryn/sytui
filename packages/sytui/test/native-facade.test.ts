@@ -6,6 +6,10 @@ import {
   type NodeTerminalNativeInputIngress,
   type NodeHostWriteReceipt,
   type InputInteractionArtifactSnapshot,
+  type NativeAppliedCommit,
+  type NativeCommitContext,
+  type NativeInteractionGeometry,
+  type NativeSemanticEvent,
   type NativeSessionHandle,
   createNativeInteractionRouteBridge,
   type NativeCommitEvidence,
@@ -63,17 +67,15 @@ class FakeNativeSession implements NativeSessionHandle {
   readonly resizes: Array<readonly [number, number]> = [];
   readonly output: Uint8Array[] = [];
   throwOnCommit = false;
+  emitAppliedCommit = true;
   disposeError: Error | null = null;
   feedAdmission: { readonly count: number; readonly admissionId: string | null } | null = null;
-  #events: Array<{
-    readonly kind: "commit";
-    readonly transaction: string;
-    readonly nodeCount: number;
-  }> = [];
+  #events: NativeSemanticEvent[] = [];
   #wake: (() => void) | null = null;
   #input: Uint8Array[] = [];
   #disposed = false;
   #revision = 0;
+  #lastApplied: NativeAppliedCommit | null = null;
 
   dispose(): void {
     this.#disposed = true;
@@ -90,13 +92,65 @@ class FakeNativeSession implements NativeSessionHandle {
   }
 
   commit(bytes: Uint8Array) {
+    return this.#commit(bytes);
+  }
+
+  commitWithContext(bytes: Uint8Array, context: NativeCommitContext) {
+    return this.#commit(bytes, context);
+  }
+
+  #commit(bytes: Uint8Array, context?: NativeCommitContext) {
     if (this.throwOnCommit) throw new Error("native commit failed");
     this.commits.push(new Uint8Array(bytes));
     this.#revision += 1;
-    this.#events.push({ kind: "commit", transaction: String(this.#revision), nodeCount: 1 });
+    const transaction = String(this.#revision);
+    const applied =
+      context === undefined || !this.emitAppliedCommit
+        ? undefined
+        : this.#appliedCommit(transaction, context);
+    if (applied !== undefined) this.#lastApplied = applied;
+    this.#events.push({
+      kind: "commit",
+      transaction,
+      nodeCount: 1,
+      ...(applied === undefined ? {} : { applied }),
+    });
     this.output.push(Uint8Array.from([this.#revision]));
     this.#wake?.();
-    return { accepted: true, transaction: String(this.#revision), queued: 1, woke: true };
+    return { accepted: true, transaction, queued: 1, woke: true };
+  }
+
+  #appliedCommit(transaction: string, context: NativeCommitContext): NativeAppliedCommit {
+    const bindings = context.targetBindings ?? [];
+    const placements = bindings.map((binding, index) => {
+      const rect = { column: 0, row: index, width: 1, height: 1 };
+      return {
+        node: binding.nativeNode,
+        generation: binding.generation,
+        owner: null,
+        nativeNode: binding.nativeNode,
+        nativeOwner: null,
+        rect,
+        contentRect: rect,
+        clippedRect: rect,
+        scrollExtent: { width: 1, height: 1 },
+        scrollOffset: { columns: 0, rows: 0 },
+        visible: true,
+        isOverlay: false,
+        zIndex: 0,
+        sourceOrder: index,
+      };
+    });
+    const geometry: NativeInteractionGeometry = {
+      geometryHash: transaction,
+      witness: { transaction, ...context },
+      placements,
+    };
+    return {
+      transaction,
+      ...context,
+      geometry,
+    };
   }
 
   drainEvents(maximum: number) {
@@ -140,6 +194,10 @@ class FakeNativeSession implements NativeSessionHandle {
 
   lastFrameRevision(): string | null {
     return this.#revision === 0 ? null : String(this.#revision);
+  }
+
+  lastAppliedCommit(): NativeAppliedCommit | null {
+    return this.#lastApplied;
   }
 
   diagnostics() {
@@ -648,6 +706,43 @@ describe("native public facade bridge", () => {
     expect(commandsSeen).toEqual(["activate"]);
     await bridge.dispose();
     expect(session.isDisposed()).toBe(true);
+  });
+
+  it("does not publish interaction evidence when native application is unreported", async () => {
+    const commandsSeen: string[] = [];
+    const interaction = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onCommand: (invocation) => {
+        commandsSeen.push(invocation.commandId);
+      },
+    });
+    expect(interaction.replaceArtifacts(nativeInteractionArtifacts())).toEqual({
+      ok: true,
+      value: true,
+    });
+    const replaceArtifacts = vi.spyOn(interaction, "replaceArtifacts");
+    const session = new FakeNativeSession();
+    session.emitAppliedCommit = false;
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      interaction,
+      routeGeneration: "native-1",
+      sessionFactory: () => session,
+    });
+
+    await bridge.start();
+    expect(replaceArtifacts).not.toHaveBeenCalled();
+
+    session.enqueueInput(encodedNativeKey());
+    await bridge.flush();
+
+    expect(commandsSeen).toEqual([]);
+    expect(replaceArtifacts).not.toHaveBeenCalled();
+    await bridge.dispose();
   });
 
   it("bounds facade close when a native route callback never settles", async () => {

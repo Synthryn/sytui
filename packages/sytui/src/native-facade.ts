@@ -574,11 +574,11 @@ export class NativeFacadeBridge<State> {
       readonly accepted: boolean;
       readonly transaction: string;
     },
-    applied?: NativeAppliedCommit,
+    applied: NativeAppliedCommit,
   ): void {
     publishAcknowledgedNativeCommit({
       acknowledgement,
-      ...(applied === undefined ? {} : { applied }),
+      applied,
       currentArtifacts: this.#interaction?.artifacts,
       interaction: this.#interaction,
       onPublished: (commit) => {
