@@ -149,7 +149,7 @@ impl InjectedTerminalPlatform {
     fn new(columns: u16, rows: u16) -> Self {
         Self {
             state: Arc::new(Mutex::new(InjectedTerminalPlatformState {
-                capabilities: TerminalCapabilities::unavailable(),
+                capabilities: TerminalCapabilities::supported(),
                 size: TerminalSize::new(columns, rows),
                 closed: false,
             })),
