@@ -268,19 +268,33 @@ assert.deepEqual(
   }),
   { ok: true, value: true },
 );
-assert.equal(session.feedInput(Uint8Array.from([27, 91, 65])), 1);
-const encodedInput = session.drainInputEvents(4);
+async function waitForInputReady(inputSession) {
+  if (inputSession.pendingReadyInputEvents() > 0) return;
+  await new Promise((resolve) => {
+    inputSession.setWakeHandler(() => {
+      if (inputSession.pendingReadyInputEvents() > 0) resolve();
+    });
+  });
+  inputSession.setWakeHandler(null);
+}
+
+const inputSession = host.createNativeSession();
+assert.equal(inputSession.feedInput(Uint8Array.from([27, 91, 65])), 1);
+await waitForInputReady(inputSession);
+const encodedInput = inputSession.drainInputEvents(4);
 const inputBatch = host.decodeSemanticEventBatch(encodedInput);
 assert.equal(inputBatch.events.length, 1);
 assert.equal(inputBatch.events[0]?.kind, "key");
 await route.onInput(inputBatch);
 
-assert.equal(session.resize(101, 31).columns, 101);
-const encodedResize = session.drainInputEvents(4);
+assert.equal(inputSession.resize(101, 31).columns, 101);
+await waitForInputReady(inputSession);
+const encodedResize = inputSession.drainInputEvents(4);
 const resizeBatch = host.decodeSemanticEventBatch(encodedResize);
 assert.equal(resizeBatch.events.length, 1);
 await route.onInput(resizeBatch);
 assert.deepEqual(resizeSeen, [[101, 31]]);
+inputSession.dispose();
 
 const committedRevision = session.lastFrameRevision();
 orchestrator.dispose();

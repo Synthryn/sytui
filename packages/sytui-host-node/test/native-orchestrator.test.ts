@@ -230,6 +230,72 @@ describe("native orchestrator", () => {
     expect(source.disposed).toBe(true);
   });
 
+  it("waits for native worker completions before flush resolves", async () => {
+    const source = new FakeSource();
+    let disposed = false;
+    let pending = 0;
+    let wakeHandler: (() => void) | null = null;
+    const events: NativeSemanticEvent[] = [];
+    const session: NativeSessionHandle = {
+      dispose: () => {
+        disposed = true;
+        pending = 0;
+        events.length = 0;
+      },
+      close: () => {
+        disposed = true;
+        pending = 0;
+        events.length = 0;
+      },
+      isDisposed: () => disposed,
+      commit: () => {
+        pending = 1;
+        queueMicrotask(() => {
+          pending = 0;
+          events.push({ kind: "commit", transaction: "1", nodeCount: 0 });
+          wakeHandler?.();
+        });
+        return { accepted: true, transaction: "1", queued: 1, woke: true };
+      },
+      drainEvents: (maximum) => events.splice(0, maximum),
+      pendingEvents: () => pending + events.length,
+      pendingReadyEvents: () => events.length,
+      feedInput: () => 0,
+      drainInputEvents: () => new Uint8Array(),
+      pendingInputEvents: () => 0,
+      pendingReadyInputEvents: () => 0,
+      resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
+      drainOutput: () => new Uint8Array(),
+      pendingOutput: () => 0,
+      lastFrameRevision: () => null,
+      diagnostics: () => ({
+        disposed,
+        pendingEvents: pending + events.length,
+        pendingInputEvents: 0,
+        pendingOutputBytes: 0,
+        wakeCount: 1,
+        lastFrameRevision: null,
+      }),
+      setWakeHandler: (handler) => {
+        wakeHandler = handler;
+      },
+      wakeCount: () => 1,
+    };
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session,
+      reconciler: {
+        reconcile: () => new Uint8Array([1]),
+        dispose: () => undefined,
+      },
+    });
+
+    await orchestrator.flush();
+
+    expect(session.pendingEvents()).toBe(0);
+    orchestrator.dispose();
+  });
+
   it("routes callback input through the native slice and resizes once", async () => {
     const source = new FakeSource();
     const fixture = fakeSession();

@@ -142,6 +142,7 @@ export class NativeSliceScheduler {
   #sessionDisposed = false;
   #disposeOperation: Promise<void> | null = null;
   readonly #lateFailures: unknown[] = [];
+  readonly #idleWaiters: Array<() => void> = [];
   #nextPriority: "input" | "commit";
 
   constructor(options: NativeSliceSchedulerOptions) {
@@ -222,9 +223,19 @@ export class NativeSliceScheduler {
         if (followup && !this.#closed && !(this.#signal?.aborted ?? false)) {
           this.#scheduleFollowup();
         }
+        this.#resolveIdleWaiters();
       });
     this.#active = tracked;
     return tracked;
+  }
+
+  /** Wait for admitted native work, including completions still on the worker. */
+  waitForIdle(): Promise<void> {
+    if (this.#closed || this.#isNativeIdle()) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      this.#idleWaiters.push(resolve);
+      this.#resolveIdleWaiters();
+    });
   }
 
   /** Dispose the native session and cancel future wake work. */
@@ -232,6 +243,7 @@ export class NativeSliceScheduler {
     if (this.#disposeOperation !== null) return;
     this.#closed = true;
     this.#wakePending = false;
+    this.#resolveIdleWaiters();
     const failures = this.clearWakeHandler();
     const active = this.#active;
     if (active === null) {
@@ -268,6 +280,7 @@ export class NativeSliceScheduler {
     if (this.#disposeOperation !== null) return;
     this.#closed = true;
     this.#wakePending = false;
+    this.#resolveIdleWaiters();
     const failures = this.clearWakeHandler();
     failures.push(...this.disposeSession(), ...this.#lateFailures);
     const error = aggregateDisposeFailures(uniqueFailures(failures));
@@ -453,6 +466,21 @@ export class NativeSliceScheduler {
       commits: this.#session.pendingReadyEvents?.() ?? this.#session.pendingEvents(),
       input: this.#session.pendingReadyInputEvents?.() ?? this.#session.pendingInputEvents(),
     };
+  }
+
+  #isNativeIdle(): boolean {
+    return (
+      this.#active === null &&
+      this.#session.pendingEvents() === 0 &&
+      this.#session.pendingInputEvents() === 0
+    );
+  }
+
+  #resolveIdleWaiters(): void {
+    if (this.#idleWaiters.length === 0) return;
+    if (!this.#closed && !this.#isNativeIdle()) return;
+    const waiters = this.#idleWaiters.splice(0);
+    for (const resolve of waiters) resolve();
   }
 
   async #drainSource(source: "input" | "commit"): Promise<{

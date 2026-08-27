@@ -309,6 +309,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     // Reconciliation can admit a commit after the initial wake. Drain that
     // edge so the applied-frame witness is published before input routes.
     await this.#slice.wake();
+    // The scheduler's ready queue is edge-triggered and can be empty while a
+    // worker still owns an admitted commit or resize. Wait for that native
+    // completion edge instead of returning with pending work in flight.
+    await this.#slice.waitForIdle();
   }
 
   whenIdle(): Promise<void> {
