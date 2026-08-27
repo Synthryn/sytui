@@ -63,6 +63,12 @@ export function publishAcknowledgedNativeCommit(options: {
   if (applied !== undefined && applied.transaction !== acknowledgement.transaction) {
     throw new Error("native applied commit witness does not match its acknowledgement");
   }
+  if (applied !== undefined) {
+    const geometry = applied.geometry;
+    if (geometry === undefined || geometry.witness === undefined) {
+      throw new Error("native applied commit is missing its geometry witness");
+    }
+  }
   const witness = applied ?? {
     transaction: acknowledgement.transaction,
     ...pending.context,
