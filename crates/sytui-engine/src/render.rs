@@ -314,6 +314,7 @@ pub struct AnsiFrame {
     ansi: String,
     columns: u16,
     rows: u16,
+    spans: Vec<AnsiFrameSpan>,
 }
 
 impl AnsiFrame {
@@ -331,6 +332,52 @@ impl AnsiFrame {
 
     pub const fn rows(&self) -> u16 {
         self.rows
+    }
+
+    /// Return the display-text byte ranges emitted for changed screen spans.
+    ///
+    /// Ranges are relative to [`Self::bytes`] and exclude cursor and style
+    /// controls.  They let diagnostic consumers redact native output without
+    /// searching across terminal control sequences.
+    pub fn spans(&self) -> &[AnsiFrameSpan] {
+        &self.spans
+    }
+}
+
+/// One display-text range in an encoded ANSI frame.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AnsiFrameSpan {
+    row: usize,
+    column: usize,
+    width: usize,
+    byte_start: usize,
+    byte_end: usize,
+}
+
+impl AnsiFrameSpan {
+    /// Return the target screen row.
+    pub const fn row(&self) -> usize {
+        self.row
+    }
+
+    /// Return the target screen column.
+    pub const fn column(&self) -> usize {
+        self.column
+    }
+
+    /// Return the number of occupied terminal cells.
+    pub const fn width(&self) -> usize {
+        self.width
+    }
+
+    /// Return the inclusive start byte offset in the ANSI frame.
+    pub const fn byte_start(&self) -> usize {
+        self.byte_start
+    }
+
+    /// Return the exclusive end byte offset in the ANSI frame.
+    pub const fn byte_end(&self) -> usize {
+        self.byte_end
     }
 }
 
@@ -397,6 +444,7 @@ pub fn encode_frame_diff_with_options(
     }
 
     let mut output = String::new();
+    let mut spans = Vec::new();
     let resized = diff
         .operations()
         .first()
@@ -415,6 +463,7 @@ pub fn encode_frame_diff_with_options(
                 DiffOperation::ReplaceSpan(replacement) => {
                     encode_replacement(
                         &mut output,
+                        &mut spans,
                         replacement.row,
                         replacement.column,
                         replacement.old_width,
@@ -432,11 +481,12 @@ pub fn encode_frame_diff_with_options(
         }
         check_output_limit(output.len(), options.maximum_bytes)?;
     }
-    Ok(AnsiFrame { ansi: output, columns: columns_u16, rows: rows_u16 })
+    Ok(AnsiFrame { ansi: output, columns: columns_u16, rows: rows_u16, spans })
 }
 
 fn encode_replacement(
     output: &mut String,
+    spans: &mut Vec<AnsiFrameSpan>,
     row: usize,
     column: usize,
     old_width: usize,
@@ -457,7 +507,12 @@ fn encode_replacement(
             options.styles.get(patch.style),
             options.capabilities.color_depth,
         ));
+        let byte_start = output.len();
         output.push_str(&patch.text);
+        let byte_end = output.len();
+        if byte_start < byte_end {
+            spans.push(AnsiFrameSpan { row, column, width: patch.width, byte_start, byte_end });
+        }
         if options.capabilities.cursor && patch.cursor {
             output.push_str(&cursor_position(row, column));
             output.push_str(SHOW_CURSOR);
@@ -678,7 +733,7 @@ pub(crate) fn render(
     }
     let rows = u16::try_from(lines.len())
         .map_err(|_| EngineError::invalid_state("render output has too many rows"))?;
-    Ok(AnsiFrame { ansi, columns, rows })
+    Ok(AnsiFrame { ansi, columns, rows, spans: Vec::new() })
 }
 
 pub(crate) fn collect_text_lines(

@@ -69,7 +69,8 @@ pub use line_layout::{
 pub use node::{NodeKind, NodeSnapshot};
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
-    AnsiFrame, AnsiStyle, AnsiStyleTable, encode_frame_diff, encode_frame_diff_with_options,
+    AnsiFrame, AnsiFrameSpan, AnsiStyle, AnsiStyleTable, encode_frame_diff,
+    encode_frame_diff_with_options,
 };
 pub use render_cache::{
     DEFAULT_RENDER_CACHE_ENTRIES, DEFAULT_RENDER_CACHE_WEIGHT, RenderCache, RenderCacheError,

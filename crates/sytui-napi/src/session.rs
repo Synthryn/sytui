@@ -39,9 +39,10 @@ use crate::terminal::{
     NativeTerminalRestorationOwner,
 };
 use crate::{
-    BindingError, BindingResult, CommitAck, NativeAppliedCommit, NativeCommitContext, NativeEvent,
-    NativeFrameSnapshot, NativeGeometryHitRegion, NativeGeometryTarget, NativeInputAdmission,
-    NativeInputEvent, NativeInputTarget, NativeInteractionGeometry, NativeResizeAck, TargetBinding,
+    BindingError, BindingResult, CommitAck, NativeAnsiSpan, NativeAppliedCommit,
+    NativeCommitContext, NativeEvent, NativeFrameSnapshot, NativeGeometryHitRegion,
+    NativeGeometryTarget, NativeInputAdmission, NativeInputEvent, NativeInputTarget,
+    NativeInteractionGeometry, NativeResizeAck, TargetBinding,
 };
 
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -271,6 +272,7 @@ impl CommitContext {
         transaction: u64,
         geometry: &NativeInteractionGeometry,
         native_frame: &NativeFrameSnapshot,
+        ansi_spans: &[sytui_engine::AnsiFrameSpan],
     ) -> BindingResult<NativeAppliedCommit> {
         if !geometry.witness_matches(
             transaction,
@@ -294,8 +296,28 @@ impl CommitContext {
             frame: self.frame.unwrap_or_else(|| native_frame.frame_hash.clone()),
             geometry: geometry.bind_targets(&self.target_bindings)?,
             native_frame: native_frame.clone(),
+            ansi_spans: ansi_spans
+                .iter()
+                .map(native_ansi_span)
+                .collect::<BindingResult<Vec<_>>>()?,
         })
     }
+}
+
+fn native_ansi_span(span: &sytui_engine::AnsiFrameSpan) -> BindingResult<NativeAnsiSpan> {
+    Ok(NativeAnsiSpan {
+        row: u32::try_from(span.row())
+            .map_err(|_| BindingError::internal("native ANSI span row exceeds Node-API range"))?,
+        column: u32::try_from(span.column()).map_err(|_| {
+            BindingError::internal("native ANSI span column exceeds Node-API range")
+        })?,
+        width: u32::try_from(span.width())
+            .map_err(|_| BindingError::internal("native ANSI span width exceeds Node-API range"))?,
+        start: u32::try_from(span.byte_start())
+            .map_err(|_| BindingError::internal("native ANSI span start exceeds Node-API range"))?,
+        end: u32::try_from(span.byte_end())
+            .map_err(|_| BindingError::internal("native ANSI span end exceeds Node-API range"))?,
+    })
 }
 
 fn parse_binding_id(value: &str, label: &str, allow_zero: bool) -> BindingResult<u64> {
@@ -353,6 +375,7 @@ struct AppliedCommit {
     context: CommitContext,
     geometry: NativeInteractionGeometry,
     native_frame: NativeFrameSnapshot,
+    ansi_spans: Vec<sytui_engine::AnsiFrameSpan>,
 }
 
 #[derive(Debug, Clone)]
@@ -573,6 +596,7 @@ fn default_applied_commit() -> AppliedCommit {
             hit_regions: Vec::new(),
         },
         native_frame: NativeFrameSnapshot::empty(),
+        ansi_spans: Vec::new(),
     }
 }
 
@@ -1007,6 +1031,7 @@ fn execute_commit(
             return;
         }
     };
+    let ansi_spans = frame.ansi().spans().to_vec();
     let Ok(output) =
         write_commit_output(state, signal, notifier, runtime, frame.ansi().bytes(), cancel)
     else {
@@ -1085,6 +1110,7 @@ fn execute_commit(
                 context: pending.context,
                 geometry: applied.geometry,
                 native_frame: applied.native_frame,
+                ansi_spans,
             });
         }
         runtime.engine = candidate;
@@ -2503,6 +2529,7 @@ impl NativeSession {
                     applied.transaction,
                     &applied.geometry,
                     &applied.native_frame,
+                    &applied.ansi_spans,
                 )
             })
             .transpose()
@@ -2731,9 +2758,15 @@ fn apply_pending_commit(
             BindingError::invalid_input(format!("native frame assembly failed: {error}"))
         })?;
     let native_frame = NativeFrameSnapshot::from_committed(&frame)?;
+    let ansi_spans = frame.ansi().spans().to_vec();
     let node_count = candidate.node_count();
     let mut event = NativeEvent::from(SemanticEvent { transaction, node_count });
-    event.applied = Some(pending.context.clone().applied(transaction, &geometry, &native_frame)?);
+    event.applied = Some(pending.context.clone().applied(
+        transaction,
+        &geometry,
+        &native_frame,
+        &ansi_spans,
+    )?);
     Ok((event, frame))
 }
 

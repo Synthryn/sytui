@@ -1,3 +1,4 @@
+import type { NativeAnsiSpan } from "@sytui/host-node";
 import type { LayoutPlacement, SceneRenderInteraction } from "@sytui/core";
 import {
   normalizeJsonValue,
@@ -13,6 +14,7 @@ import {
   captureDiagnosticPng,
   captureDiagnosticText,
   type DiagnosticFrameCaptureOptions,
+  type DiagnosticNativeAnsiRange,
   type DiagnosticNativeAnsiEvidence,
 } from "./diagnostics-capture.ts";
 import type { ScenarioRunnerResult } from "./types.ts";
@@ -108,9 +110,15 @@ export function createVisualInspector(
       redactSensitive: true,
       redactedNodeIds,
     });
+    const redactedRanges = sensitiveCaptureRanges(
+      input.frame,
+      input.native.applied.ansiSpans,
+      redactedNodeIds,
+      input.native.output.byteLength,
+    );
     const ansiEvidence: DiagnosticNativeAnsiEvidence = Object.freeze({
       output: input.native.output,
-      redactedText: sensitiveCaptureTexts(input.frame, redactedNodeIds),
+      ...(redactedRanges === undefined ? {} : { redactedRanges }),
     });
     const snapshot = buildVisualSnapshot(input, maxEntries, true, queue);
     const visualInspector: ReadOnlyVisualInspector = Object.freeze({
@@ -665,24 +673,33 @@ function sensitiveNodeIds(output: ComponentTestOutput): ReadonlySet<string> {
   return ids;
 }
 
-function sensitiveCaptureTexts(frame: CellFrame, redactedNodeIds: ReadonlySet<string>) {
-  const linkUris = new Map<string, string>();
-  for (const link of frame.links) {
-    linkUris.set(link.id, link.uri);
+function sensitiveCaptureRanges(
+  frame: CellFrame,
+  ansiSpans: readonly NativeAnsiSpan[] | undefined,
+  redactedNodeIds: ReadonlySet<string>,
+  outputLength: number,
+): readonly DiagnosticNativeAnsiRange[] | undefined {
+  if (redactedNodeIds.size === 0) return undefined;
+  if (ansiSpans === undefined || ansiSpans.length === 0) {
+    return outputLength === 0
+      ? Object.freeze([])
+      : Object.freeze([{ start: 0, end: outputLength }]);
   }
-  return Object.freeze([
-    ...new Set(
-      frame.spans.flatMap((span) => {
-        if (!redactedNodeIds.has(span.semanticOwner)) return [];
-        const values = [span.text];
-        if (span.linkId !== null) {
-          const uri = linkUris.get(span.linkId);
-          if (uri !== undefined) values.push(uri);
-        }
-        return values;
-      }),
-    ),
-  ]);
+  const ranges = ansiSpans.flatMap((ansiSpan) => {
+    const ansiEnd = ansiSpan.column + ansiSpan.width;
+    const sensitive = frame.spans.some(
+      (span) =>
+        redactedNodeIds.has(span.semanticOwner) &&
+        span.row === ansiSpan.row &&
+        span.startColumn < ansiEnd &&
+        span.startColumn + span.width > ansiSpan.column,
+    );
+    return sensitive ? [{ start: ansiSpan.start, end: ansiSpan.end }] : [];
+  });
+  if (ranges.length === 0 && outputLength > 0) {
+    return Object.freeze([{ start: 0, end: outputLength }]);
+  }
+  return Object.freeze(ranges);
 }
 
 function warning(

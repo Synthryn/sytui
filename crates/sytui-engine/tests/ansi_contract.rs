@@ -33,6 +33,33 @@ fn full_frame_encoding_preserves_exact_control_order_and_reset() {
 }
 
 #[test]
+fn ansi_frame_ranges_exclude_controls_when_styles_split_display_text() {
+    let runs = [
+        TextRun::new("sec", TextStyle::new(1)).expect("first run"),
+        TextRun::new("ret", TextStyle::new(2)).expect("second run"),
+    ];
+    let text_frame = TextRunBuffer::new(&runs, default_unicode_profile())
+        .expect("text buffer")
+        .layout(6, TextLayoutOptions::default())
+        .expect("text frame");
+    let screen = ScreenBuffer::from_frame(&text_frame).expect("screen");
+    let diff = diff_frames(None, &screen).expect("diff");
+    let frame = encode_frame_diff(&diff).expect("ANSI");
+
+    assert_eq!(frame.spans().len(), 6);
+    let display_text = ["s", "e", "c", "r", "e", "t"];
+    for (index, expected) in display_text.iter().enumerate() {
+        let span = &frame.spans()[index];
+        assert_eq!(&frame.bytes()[span.byte_start()..span.byte_end()], expected.as_bytes());
+        assert_eq!((span.row(), span.column(), span.width()), (0, index, 1));
+        if index > 0 {
+            let previous = &frame.spans()[index - 1];
+            assert!(previous.byte_end() <= span.byte_start());
+        }
+    }
+}
+
+#[test]
 fn monochrome_encoding_keeps_attributes_but_never_emits_colors() {
     let before = screen("a", 1, 7, TextLayoutOptions::default());
     let after = screen("b", 1, 7, TextLayoutOptions::default());

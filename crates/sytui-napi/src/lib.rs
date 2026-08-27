@@ -660,6 +660,22 @@ fn native_geometry_rect(rect: LayoutRect) -> NativeGeometryRect {
     NativeGeometryRect { column: rect.x, row: rect.y, width: rect.width, height: rect.height }
 }
 
+/// One display-text range in the ANSI output for an applied native frame.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeAnsiSpan {
+    /// Screen row containing the emitted display text.
+    pub row: u32,
+    /// Screen column containing the emitted display text.
+    pub column: u32,
+    /// Number of terminal cells occupied by the emitted display text.
+    pub width: u32,
+    /// Inclusive byte offset into the corresponding native ANSI output.
+    pub start: u32,
+    /// Exclusive byte offset into the corresponding native ANSI output.
+    pub end: u32,
+}
+
 /// Witness returned only after a native frame has been executed and accepted
 /// by the native terminal output queue.
 #[derive(Debug, Clone)]
@@ -676,6 +692,8 @@ pub struct NativeAppliedCommit {
     pub geometry: NativeInteractionGeometry,
     /// Content-bound screen and cell evidence from the applied native frame.
     pub native_frame: NativeFrameSnapshot,
+    /// Display-text ranges in the ANSI output for this applied frame.
+    pub ansi_spans: Vec<NativeAnsiSpan>,
 }
 
 /// A bounded byte range from one commit-framed native output record.

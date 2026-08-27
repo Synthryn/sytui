@@ -95,6 +95,15 @@ export interface NativeCommitAcknowledgement {
   readonly woke: boolean;
 }
 
+/** One native display-text range in an applied ANSI frame. */
+export interface NativeAnsiSpan {
+  readonly row: number;
+  readonly column: number;
+  readonly width: number;
+  readonly start: number;
+  readonly end: number;
+}
+
 /** Public scene metadata carried with an admitted native mutation. */
 export interface NativeCommitContext {
   readonly sessionGeneration: string;
@@ -146,6 +155,8 @@ export interface NativeAppliedCommit {
   readonly geometry?: NativeInteractionGeometry;
   /** Content-bound visual evidence captured by the native frame pipeline. */
   readonly nativeFrame?: NativeFrameSnapshot;
+  /** Native display-text ranges, excluding terminal control bytes. */
+  readonly ansiSpans?: readonly NativeAnsiSpan[];
 }
 
 /** One bounded byte range from a commit-framed native output record. */

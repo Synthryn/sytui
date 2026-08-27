@@ -59,6 +59,7 @@ export {
 export { VISUAL_CAPTURE_SCHEMA, VISUAL_INSPECTOR_SCHEMA } from "./diagnostics-visual-types.ts";
 export type {
   DiagnosticFrameCaptureOptions,
+  DiagnosticNativeAnsiRange,
   DiagnosticNativeAnsiEvidence,
 } from "./diagnostics-capture.ts";
 export type {

@@ -11,8 +11,7 @@ const MAX_CAPTURE_ROWS = 512;
 const MAX_CAPTURE_SPANS = 16_384;
 const MAX_CAPTURE_CHARACTERS = 1_000_000;
 const MAX_CAPTURE_ANSI_BYTES = 4 * 1024 * 1024;
-const MAX_CAPTURE_REDACTION_CHARACTERS = 1_000_000;
-const MAX_CAPTURE_REDACTION_WORK = 32 * MAX_CAPTURE_CHARACTERS;
+const REDACTED_TEXT = new TextEncoder().encode("<redacted>");
 const MAX_PNG_PIXELS = 1_000_000;
 const MAX_PNG_DIMENSION = 2_048;
 const DEFAULT_CELL_WIDTH = 8;
@@ -68,7 +67,14 @@ export interface DiagnosticFrameCaptureOptions {
 /** Native output evidence used for an ANSI diagnostic capture. */
 export interface DiagnosticNativeAnsiEvidence {
   readonly output: Uint8Array;
-  readonly redactedText?: readonly string[];
+  /** UTF-8 byte ranges emitted by native for sensitive display spans. */
+  readonly redactedRanges?: readonly DiagnosticNativeAnsiRange[];
+}
+
+/** One UTF-8 byte range in native ANSI output that must be redacted. */
+export interface DiagnosticNativeAnsiRange {
+  readonly start: number;
+  readonly end: number;
 }
 
 interface CaptureSpan {
@@ -117,7 +123,7 @@ export function captureDiagnosticAnsi(
     if (native.output.byteLength > MAX_CAPTURE_ANSI_BYTES) return "capture unavailable";
     const text = new TextDecoder("utf-8", { fatal: true }).decode(native.output);
     if (text.length > MAX_CAPTURE_CHARACTERS) return "capture unavailable";
-    const redacted = redactNativeAnsi(text, native.redactedText);
+    const redacted = redactNativeAnsi(native.output, native.redactedRanges);
     return redacted.length > MAX_CAPTURE_CHARACTERS ? "capture unavailable" : redacted;
   } catch {
     return "capture unavailable";
@@ -169,7 +175,7 @@ function nativeAnsiEvidence(
   evidence: Uint8Array | DiagnosticNativeAnsiEvidence,
 ): DiagnosticNativeAnsiEvidence {
   let output: Uint8Array;
-  let redactedText: readonly string[] | undefined;
+  let redactedRanges: readonly DiagnosticNativeAnsiRange[] | undefined;
   if (evidence instanceof Uint8Array) {
     output = evidence;
   } else {
@@ -181,46 +187,70 @@ function nativeAnsiEvidence(
       throw new TypeError("native ANSI evidence is malformed");
     }
     output = evidence.output;
-    redactedText = evidence.redactedText;
+    redactedRanges = evidence.redactedRanges;
   }
   if (output.byteLength > MAX_CAPTURE_ANSI_BYTES) {
     throw new RangeError("native ANSI output is outside its bounded range");
   }
-  if (redactedText !== undefined) {
-    if (!Array.isArray(redactedText) || redactedText.length > MAX_CAPTURE_SPANS) {
+  if (redactedRanges !== undefined) {
+    if (!Array.isArray(redactedRanges) || redactedRanges.length > MAX_CAPTURE_SPANS) {
       throw new RangeError("native ANSI redaction evidence is outside its bounded range");
     }
-    let redactionCharacters = 0;
-    for (const value of redactedText) {
-      if (typeof value !== "string" || value.length > MAX_CAPTURE_CHARACTERS) {
+    for (const value of redactedRanges) {
+      if (
+        value === null ||
+        typeof value !== "object" ||
+        !Number.isSafeInteger(value.start) ||
+        !Number.isSafeInteger(value.end) ||
+        value.start < 0 ||
+        value.start >= value.end ||
+        value.end > output.byteLength
+      ) {
         throw new TypeError("native ANSI redaction evidence is malformed");
-      }
-      redactionCharacters += value.length;
-      if (redactionCharacters > MAX_CAPTURE_REDACTION_CHARACTERS) {
-        throw new RangeError("native ANSI redaction evidence is outside its bounded range");
       }
     }
   }
-  if (redactedText === undefined) return Object.freeze({ output: new Uint8Array(output) });
+  if (redactedRanges === undefined) return Object.freeze({ output: new Uint8Array(output) });
   return Object.freeze({
     output: new Uint8Array(output),
-    redactedText: Object.freeze(Array.from(redactedText)),
+    redactedRanges: Object.freeze(
+      redactedRanges.map((range) => Object.freeze({ start: range.start, end: range.end })),
+    ),
   });
 }
 
-function redactNativeAnsi(text: string, redactedText: readonly string[] | undefined): string {
-  if (redactedText === undefined || redactedText.length === 0) return text;
-  let result = text;
-  let work = 0;
-  for (const value of new Set(redactedText)) {
-    if (value.length === 0) continue;
-    work += result.length;
-    if (work > MAX_CAPTURE_REDACTION_WORK) {
-      throw new RangeError("native ANSI redaction work is outside its bounded range");
-    }
-    result = result.replaceAll(value, "<redacted>");
+function redactNativeAnsi(
+  output: Uint8Array,
+  redactedRanges: readonly DiagnosticNativeAnsiRange[] | undefined,
+): string {
+  if (redactedRanges === undefined || redactedRanges.length === 0) {
+    return new TextDecoder("utf-8", { fatal: true }).decode(output);
   }
-  return result;
+  const ranges = [...redactedRanges].sort(
+    (left, right) => left.start - right.start || left.end - right.end,
+  );
+  const merged: Array<{ start: number; end: number }> = [];
+  for (const range of ranges) {
+    const previous = merged.at(-1);
+    if (previous !== undefined && range.start <= previous.end) {
+      previous.end = Math.max(previous.end, range.end);
+    } else {
+      merged.push({ start: range.start, end: range.end });
+    }
+  }
+  const redactedLength = output.byteLength + merged.length * REDACTED_TEXT.byteLength;
+  if (redactedLength > MAX_CAPTURE_ANSI_BYTES + MAX_CAPTURE_SPANS * REDACTED_TEXT.byteLength) {
+    throw new RangeError("native ANSI redaction output is outside its bounded range");
+  }
+  const bytes: number[] = [];
+  let offset = 0;
+  for (const range of merged) {
+    bytes.push(...output.subarray(offset, range.start));
+    bytes.push(...REDACTED_TEXT);
+    offset = range.end;
+  }
+  bytes.push(...output.subarray(offset));
+  return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bytes));
 }
 
 function captureDimensions(frame: CellFrame): CaptureDimensions {

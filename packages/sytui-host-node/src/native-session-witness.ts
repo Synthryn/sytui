@@ -2,6 +2,7 @@ import { parseNativeGeometry } from "./native-geometry.ts";
 import { nativeFrameSnapshot } from "./native-frame.ts";
 import type {
   NativeAppliedCommit,
+  NativeAnsiSpan,
   NativeResizeAcknowledgement,
   NativeSemanticEvent,
 } from "./native.ts";
@@ -21,8 +22,10 @@ export function nativeAppliedCommit(
   const sessionGeneration = value.session_generation ?? value.sessionGeneration;
   const sceneRevision = value.scene_revision ?? value.sceneRevision;
   const rootEpoch = value.root_epoch ?? value.rootEpoch;
+  const frame = value.frame;
   const columns = value.columns;
   const rows = value.rows;
+  const ansiSpansValue = value.ansi_spans ?? value.ansiSpans;
   if (
     typeof transaction !== "string" ||
     typeof sessionGeneration !== "string" ||
@@ -40,6 +43,8 @@ export function nativeAppliedCommit(
   }
   const geometry = parseNativeGeometry(value.geometry, artifactPath, invalidArtifact);
   const nativeFrame = nativeFrameSnapshot(value.native_frame ?? value.nativeFrame, artifactPath);
+  const ansiSpans =
+    ansiSpansValue === undefined ? undefined : nativeAnsiSpans(ansiSpansValue, artifactPath, invalidArtifact);
   return Object.freeze({
     transaction,
     sessionGeneration,
@@ -47,10 +52,58 @@ export function nativeAppliedCommit(
     rootEpoch,
     columns,
     rows,
-    ...(typeof value.frame === "string" && value.frame.length > 0 ? { frame: value.frame } : {}),
+    ...(typeof frame === "string" && frame.length > 0 ? { frame } : {}),
+    ...(ansiSpans === undefined ? {} : { ansiSpans }),
     ...(geometry === null ? {} : { geometry }),
     ...(nativeFrame === null ? {} : { nativeFrame }),
   });
+}
+
+const MAX_NATIVE_ANSI_SPANS = 16_384;
+const MAX_NATIVE_ANSI_BYTES = 4 * 1024 * 1024;
+
+function nativeAnsiSpans(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: InvalidArtifact,
+): readonly NativeAnsiSpan[] {
+  if (!Array.isArray(value) || value.length > MAX_NATIVE_ANSI_SPANS) {
+    throw invalidArtifact(
+      "the artifact returned an invalid native ANSI span list",
+      artifactPath,
+    );
+  }
+  return Object.freeze(
+    value.map((candidate: unknown) => {
+      if (!isRecord(candidate)) {
+        throw invalidArtifact(
+          "the artifact returned an invalid native ANSI span",
+          artifactPath,
+        );
+      }
+      const row = candidate.row;
+      const column = candidate.column;
+      const width = candidate.width;
+      const start = candidate.start ?? candidate.byte_start;
+      const end = candidate.end ?? candidate.byte_end;
+      if (
+        !isSafeCount(row) ||
+        !isSafeCount(column) ||
+        !isSafeCount(width) ||
+        width === 0 ||
+        !isSafeCount(start) ||
+        !isSafeCount(end) ||
+        start >= end ||
+        end > MAX_NATIVE_ANSI_BYTES
+      ) {
+        throw invalidArtifact(
+          "the artifact returned malformed native ANSI span fields",
+          artifactPath,
+        );
+      }
+      return Object.freeze({ row, column, width, start, end });
+    }),
+  );
 }
 
 export function nativeSemanticEvents(

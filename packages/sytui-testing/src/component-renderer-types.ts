@@ -10,6 +10,7 @@ import type {
   InputTextEvent,
   NativeFrameSnapshot,
   NativeInteractionGeometry,
+  NativeAnsiSpan,
   NativeSessionDiagnostics,
 } from "@sytui/host-node";
 import type {
@@ -109,6 +110,7 @@ export type ComponentTestNativeOutput = Readonly<{
     readonly frame?: string;
     readonly geometry?: NativeInteractionGeometry;
     readonly nativeFrame?: NativeFrameSnapshot;
+    readonly ansiSpans?: readonly NativeAnsiSpan[];
   }>;
   readonly geometry?: NativeInteractionGeometry;
   readonly output: Uint8Array;

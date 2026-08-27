@@ -272,6 +272,7 @@ export type {
   NativeBinding,
   NativeArtifactIdentity,
   NativeBuildConfiguration,
+  NativeAnsiSpan,
   NativeCommitAcknowledgement,
   NativeAppliedCommit,
   NativeFrameCell,
