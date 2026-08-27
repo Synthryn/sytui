@@ -337,6 +337,32 @@ describe("agent console consumer", () => {
     model.dispose();
   });
 
+  it("coalesces a burst while keeping retained stream state bounded", async () => {
+    const model = createAgentConsoleModel();
+    const revisions: bigint[] = [];
+    const remove = model.source.scheduler.subscribe((commit) => {
+      revisions.push(commit.revision);
+    });
+    const lines = Array.from(
+      { length: TRANSCRIPT_MAX_ENTRIES * 2 + 17 },
+      (_, index) => `burst ${index}\n`,
+    ).join("");
+
+    model.appendStreamChunk(lines);
+    await model.source.whenIdle();
+
+    const snapshot = model.controllers.transcript.snapshot;
+    expect(snapshot.entries).toHaveLength(TRANSCRIPT_MAX_ENTRIES);
+    expect(snapshot.bytes).toBeLessThanOrEqual(snapshot.maxBytes);
+    expect(snapshot.trimmed).toBeGreaterThan(0);
+    expect(snapshot.entries.at(-1)?.content).toBe(`burst ${TRANSCRIPT_MAX_ENTRIES * 2 + 16}`);
+    expect(model.source.getSnapshot().streamEntries).toBe(snapshot.entries.length);
+    expect(revisions).toHaveLength(1);
+
+    remove();
+    model.dispose();
+  });
+
   it("keeps a stable public surface across 20, 40, 80, and 120 columns", async () => {
     const model = createAgentConsoleModel();
     const renderer = testRender(model.source, rendererOptions(model, VIEWPORTS[0]));

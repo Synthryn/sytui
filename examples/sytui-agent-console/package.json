@@ -22,6 +22,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run --config vitest.config.ts",
+    "smoke:node": "node --test test/pty-workflow.test.mjs",
+    "smoke:bun": "bun test test/pty-workflow.test.mjs",
     "lint": "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test",
     "format": "oxfmt --write src test",
     "format:check": "oxfmt --check src test",

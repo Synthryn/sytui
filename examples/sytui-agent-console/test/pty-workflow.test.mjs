@@ -106,10 +106,14 @@ void test("keeps the public app path interactive and restores the terminal", asy
   assert.equal(app.app.snapshot.state, "active");
   assert.deepEqual(app.app.interaction.snapshot.viewport, VIEWPORT);
   assert.equal(terminal.output.text().includes("\u001b[?1049h"), true);
+  const initialFrames = app.app.snapshot.framesWritten;
 
   app.model.appendStreamChunk("streamed ");
   app.model.appendStreamChunk("output\n");
   app.model.flushStream();
+  await app.model.source.whenIdle();
+  await app.app.whenIdle();
+  assert.equal(app.app.snapshot.framesWritten > initialFrames, true);
   assert.equal(
     app.model.controllers.transcript.snapshot.entries.at(-1)?.content,
     "streamed output",
@@ -297,8 +301,10 @@ function concatBytes(chunks) {
 
 function closeOnQ(app, events) {
   if (!events.some((event) => event.type === "text" && event.text === "q")) return;
-  const close = app?.app.close();
-  if (close !== undefined) void close.catch(() => undefined);
+  setTimeout(() => {
+    const close = app?.app.close();
+    if (close !== undefined) void close.catch(() => undefined);
+  }, 0);
 }
 
 function isResizeEvent(event) {

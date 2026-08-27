@@ -1,5 +1,5 @@
 import {
-  createApp,
+  createSytuiApp,
   createAppSource,
   createControllerSource,
   createInputRef,
@@ -76,6 +76,7 @@ const ACTIVITY_VIEWPORT_ROWS = 8;
 const TRANSCRIPT_MAX_ENTRIES = 10_000;
 const MAX_PENDING_STREAM_BYTES = 1_000_000;
 const MAX_PENDING_STREAM_CHUNKS = 4_096;
+const MAX_STREAM_BATCH_ENTRIES = 256;
 const STREAM_OVERFLOW_MARKER = `stream: line truncated after ${MAX_PENDING_STREAM_BYTES} bytes`;
 
 const INITIAL_TRANSCRIPT = Object.freeze([
@@ -290,6 +291,11 @@ interface StreamHandlers {
   readonly dispose: () => void;
 }
 
+type CompletedStreamLine = Readonly<{
+  readonly content: string;
+  readonly role: "assistant" | "error";
+}>;
+
 function createStreamHandlers(
   controllers: AgentConsoleControllers,
   update: StateUpdater,
@@ -303,17 +309,19 @@ function createStreamHandlers(
 
   function appendStreamChunk(chunk: string): void {
     if (isDisposed() || chunk.length === 0) return;
+    const completedLines: CompletedStreamLine[] = [];
     let start = 0;
     while (start < chunk.length) {
       const newline = chunk.indexOf("\n", start);
       if (newline < 0) {
-        bufferPartial(chunk, start, chunk.length);
-        return;
+        bufferPartial(chunk, start, chunk.length, completedLines);
+        break;
       }
-      bufferPartial(chunk, start, newline);
-      appendPendingLine();
+      bufferPartial(chunk, start, newline, completedLines);
+      appendPendingLine(completedLines);
       start = newline + 1;
     }
+    appendCompletedStreamLines(completedLines, appendLines);
   }
 
   function flushStream(): void {
@@ -358,7 +366,12 @@ function createStreamHandlers(
     }));
   }
 
-  function bufferPartial(source: string, start: number, end: number): void {
+  function bufferPartial(
+    source: string,
+    start: number,
+    end: number,
+    completedLines: CompletedStreamLine[],
+  ): void {
     if (droppingLine || start >= end) return;
     const pairCorrection =
       pendingTrailingHighSurrogate && isLowSurrogate(source.charCodeAt(start)) ? 2 : 0;
@@ -368,7 +381,7 @@ function createStreamHandlers(
     const bytes = utf8ByteLength(source, start, end, remainingBytes + pairCorrection);
     const appendedBytes = bytes - pairCorrection;
     if (appendedBytes > remainingBytes) {
-      markLineOverflow();
+      markLineOverflow(completedLines);
       return;
     }
     pendingChunks.push(source.slice(start, end));
@@ -379,14 +392,17 @@ function createStreamHandlers(
     }
   }
 
-  function appendPendingLine(): void {
+  function appendPendingLine(completedLines: CompletedStreamLine[]): void {
     if (droppingLine) {
       resetPendingLine();
       return;
     }
     const content = pendingChunks.join("");
     clearPending();
-    appendLines([content]);
+    completedLines.push({ content, role: "assistant" });
+    if (completedLines.length >= MAX_STREAM_BATCH_ENTRIES) {
+      appendCompletedStreamLines(completedLines, appendLines);
+    }
   }
 
   function clearPending(): void {
@@ -400,13 +416,36 @@ function createStreamHandlers(
     droppingLine = false;
   }
 
-  function markLineOverflow(): void {
+  function markLineOverflow(completedLines: CompletedStreamLine[]): void {
     clearPending();
     droppingLine = true;
-    appendLines([STREAM_OVERFLOW_MARKER], "error");
+    completedLines.push({ content: STREAM_OVERFLOW_MARKER, role: "error" });
+    if (completedLines.length >= MAX_STREAM_BATCH_ENTRIES) {
+      appendCompletedStreamLines(completedLines, appendLines);
+    }
   }
 
   return Object.freeze({ appendStreamChunk, flushStream, dispose });
+}
+
+function appendCompletedStreamLines(
+  completedLines: CompletedStreamLine[],
+  appendLines: (lines: readonly string[], role?: "assistant" | "error") => void,
+): void {
+  while (completedLines.length > 0) {
+    const role = completedLines[0]?.role;
+    if (role === undefined) return;
+    let count = 1;
+    while (
+      count < completedLines.length &&
+      count < MAX_STREAM_BATCH_ENTRIES &&
+      completedLines[count]?.role === role
+    ) {
+      count += 1;
+    }
+    const lines = completedLines.splice(0, count).map((line) => line.content);
+    appendLines(lines, role);
+  }
 }
 
 function isDiffLine(content: string): boolean {
@@ -481,7 +520,7 @@ function disposeModel(
 export function createAgentConsoleApp(options: AgentConsoleOptions = {}): AgentConsoleApp {
   const model = createAgentConsoleModel();
   const { clipboard, ...appOptions } = options;
-  const app = createApp({
+  const app = createSytuiApp({
     ...appOptions,
     actions: model.actions,
     interactionOptions: createClipboardInteractionOptions(

@@ -1,7 +1,8 @@
 # SyTUI agent console
 
-This is a small, independent SyTUI consumer. It composes the public facade,
-UI catalogue, and deterministic testing roots into an agent-console surface:
+This is a small, independent SyTUI consumer. It composes the public native
+facade, UI catalogue, and deterministic testing roots into an agent-console
+surface:
 
 - streamed Markdown and code transcript entries with bounded tail materialization
 - a lazy 10,000-row activity list
@@ -15,6 +16,17 @@ npm run build
 npm run test
 npm run check
 ```
+
+The runtime smoke is available on both supported runtimes:
+
+```sh
+npm run smoke:node
+npm run smoke:bun
+```
+
+`createSytuiApp` owns the native scheduler path. Stream delivery is batched
+into bounded transcript updates while the controller retains only its
+configured entry and byte limits.
 
 The example intentionally imports only `sytui`, `sytui/ui`, and
 `@sytui/testing`. It does not require a provider, credential, terminal binary,

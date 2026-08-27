@@ -12,6 +12,8 @@ const packageDirectories = [
   "packages/sytui-spec",
   "packages/sytui-core",
   "packages/sytui-controllers",
+  "packages/sytui-extension-sdk",
+  "packages/sytui-extension-host",
   "packages/sytui-host-node",
   "packages/sytui-jsx",
   "packages/sytui-testing",
@@ -160,9 +162,15 @@ async function main() {
       import { createAgentConsoleModel } from "@example/sytui-agent-console";
       import { testRender } from "@sytui/testing";
       import { Text } from "sytui/ui";
-      import { createAppSource } from "sytui";
+      import { createAppSource, createSytuiApp } from "sytui";
 
-      for (const value of [createAgentConsoleModel, testRender, Text, createAppSource]) {
+      for (const value of [
+        createAgentConsoleModel,
+        testRender,
+        Text,
+        createAppSource,
+        createSytuiApp,
+      ]) {
         if (typeof value !== "function") throw new Error("packed public export is not callable");
       }
       const model = createAgentConsoleModel();
