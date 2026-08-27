@@ -10,6 +10,8 @@ import {
   SYTUI_NATIVE_SLICE_REVISION,
   SYTUI_NATIVE_SLICE_SPEC_REVISION,
   TRUSTED_NATIVE_SLICE_REVISION_LEDGER,
+  type NativeSliceManifest,
+  verifyNativeSliceManifest,
 } from "../src/native-ledger.ts";
 import {
   SLICE_MAX_BATCH_BYTES,
@@ -57,7 +59,58 @@ function requireJsonObject(value: JsonValue, message: string): JsonObject {
   return value;
 }
 
+function requireVerifiedManifest(
+  result: ReturnType<typeof verifyNativeSliceManifest>,
+): NativeSliceManifest {
+  if (!result.ok) throw new Error(`native slice manifest rejected: ${result.error.code}`);
+  return result.value;
+}
+
+function requireFailureCode(result: ReturnType<typeof verifyNativeSliceManifest>): string {
+  if (result.ok) throw new Error("expected native slice manifest verification to fail");
+  return result.error.code;
+}
+
 describe("native slice manifest", () => {
+  it("verifies the closed manifest against its trusted revision", () => {
+    const verified = requireVerifiedManifest(verifyNativeSliceManifest(readManifest()));
+
+    expect(verified.manifestDigest).toBe(
+      "8751681cfbd07190a659426a880f5fc7c3094357804525837fdba821e4f87ef7",
+    );
+    expect(Object.isFrozen(verified)).toBe(true);
+    expect(Object.isFrozen(verified.protocolRevision)).toBe(true);
+    expect(Object.isFrozen(verified.mutationTags)).toBe(true);
+    expect(Object.isFrozen(verified.eventTags)).toBe(true);
+    expect(Object.isFrozen(verified.limits)).toBe(true);
+    expect(Object.isFrozen(verified.vectors)).toBe(true);
+    expect(Object.isFrozen(verified.fuzzSeeds)).toBe(true);
+  });
+
+  it.each([
+    {
+      name: "unknown field",
+      mutate: (manifest: JsonObject) => ({ ...manifest, futureField: true }),
+      code: "SYTUI_MANIFEST_MALFORMED",
+    },
+    {
+      name: "protocol revision",
+      mutate: (manifest: JsonObject) => ({
+        ...manifest,
+        protocolRevision: { major: 0, minor: 2 },
+      }),
+      code: "SYTUI_MANIFEST_MALFORMED",
+    },
+    {
+      name: "manifest digest",
+      mutate: (manifest: JsonObject) => ({ ...manifest, manifestDigest: "f".repeat(64) }),
+      code: "SYTUI_HASH_MISMATCH",
+    },
+  ])("fails closed for a tampered $name", ({ mutate, code }) => {
+    const result = verifyNativeSliceManifest(mutate(readManifest()));
+    expect(requireFailureCode(result)).toBe(code);
+  });
+
   it("pins the protocol revision, tags, limits, vectors, and digest", () => {
     const manifest = readManifest();
     const { manifestDigest, ...payload } = manifest;

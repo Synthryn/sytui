@@ -32,6 +32,11 @@ remain available for audit
 and refusal checks. This package does not infer a contract revision from a
 package version, adapter, profile, or observed terminal capability.
 
+The native mutation/event slice is a separately revisioned contract. Its
+checked-in manifest is verified with `verifyNativeSliceManifest`, which rejects
+unknown fields, protocol or vector drift, digest tampering, and untrusted
+revision content before callers use its limits or wire tags.
+
 ## Public entrypoint
 
 Consumers import the framework-neutral contract from `@sytui/spec`:

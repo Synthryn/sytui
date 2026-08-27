@@ -43,8 +43,15 @@ export {
   SYTUI_NATIVE_SLICE_REVISION,
   SYTUI_NATIVE_SLICE_SPEC_REVISION,
   TRUSTED_NATIVE_SLICE_REVISION_LEDGER,
+  verifyNativeSliceManifest,
+  type NativeSliceEventTags,
+  type NativeSliceLimits,
+  type NativeSliceManifest,
+  type NativeSliceMutationTags,
+  type NativeSliceProtocolRevision,
   type NativeSliceRevisionLedger,
   type NativeSliceRevisionLedgerEntry,
+  type NativeSliceVector,
 } from "./native-ledger.ts";
 export {
   ACCESSIBILITY_REVISION,
