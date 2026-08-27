@@ -7,6 +7,7 @@ import {
   type NodeHostTeardownIssue,
   type NodeHostTeardownStage,
   type NodeHostTeardownStep,
+  type NodeTerminalHandleCloseResult,
 } from "./host-node-contracts.ts";
 import {
   parseProbeBrokerSnapshot,
@@ -194,6 +195,59 @@ export function stepOutcome(
 ): NodeHostTeardownStep["outcome"] {
   if (issues.some((issue) => issue.outcome === "uncertain")) return "uncertain";
   return issues.length === 0 ? "completed" : "failed";
+}
+
+export function recordHandleStep(
+  result: BoundedOperation<NodeTerminalHandleCloseResult>,
+  steps: NodeHostTeardownStep[],
+  issues: NodeHostTeardownIssue[],
+  activeHandleRead: boolean,
+  teardownTimeoutMs: number,
+): void {
+  if (result.kind === "fulfilled") {
+    if (result.value.outcome === "closed" && !activeHandleRead) {
+      steps.push(Object.freeze({ stage: "handle", outcome: "completed" }));
+      return;
+    }
+    steps.push(Object.freeze({ stage: "handle", outcome: "uncertain" }));
+    issues.push(
+      teardownIssue(
+        "handle",
+        "uncertain",
+        new NodeTerminalHostError(
+          "SYTUI_HOST_TEARDOWN_UNCERTAIN",
+          "a confirmed terminal handle close",
+          "terminal handle close or active read cleanup was not confirmed",
+          "discard the route and verify the declared platform teardown externally",
+        ),
+      ),
+    );
+    return;
+  }
+  if (result.kind === "timed-out") {
+    steps.push(Object.freeze({ stage: "handle", outcome: "uncertain" }));
+    issues.push(
+      teardownIssue(
+        "handle",
+        "uncertain",
+        new NodeTerminalHostError(
+          "SYTUI_HOST_TEARDOWN_TIMEOUT",
+          `a terminal handle teardown within ${teardownTimeoutMs}ms`,
+          "teardown deadline elapsed",
+          "discard the route and complete restoration before reopening it",
+        ),
+      ),
+    );
+    return;
+  }
+  steps.push(Object.freeze({ stage: "handle", outcome: "failed" }));
+  issues.push(
+    teardownIssue(
+      "handle",
+      "failed",
+      toHostError("handle teardown", result.cause, "SYTUI_HOST_TEARDOWN_FAILURE"),
+    ),
+  );
 }
 
 export function closeOutcome(

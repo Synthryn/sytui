@@ -1213,6 +1213,109 @@ describe("SyTUI native-free Node host", () => {
     await harness.host.close();
   });
 
+  it("holds refresh receipts behind the next accepted native output", async () => {
+    const harness = createHarness();
+    harness.host.enableNativeOutputAuthority();
+    await harness.host.open();
+
+    await harness.host.write(transaction(harness, { transactionId: "1" }));
+    const refresh = harness.host.write(transaction(harness, { transactionId: "2" }));
+    let settled = false;
+    void refresh.then(
+      () => {
+        settled = true;
+        return undefined;
+      },
+      () => {
+        settled = true;
+        return undefined;
+      },
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41));
+    await expect(refresh).resolves.toMatchObject({
+      session: { outcome: "completed" },
+    });
+    expect(settled).toBe(true);
+    await harness.host.close();
+  });
+
+  it("settles coalesced refresh receipts from one native output receipt", async () => {
+    const harness = createHarness();
+    harness.host.enableNativeOutputAuthority();
+    await harness.host.open();
+
+    await harness.host.write(transaction(harness, { transactionId: "1" }));
+    const second = harness.host.write(transaction(harness, { transactionId: "2" }));
+    const third = harness.host.write(transaction(harness, { transactionId: "3" }));
+    let secondSettled = false;
+    let thirdSettled = false;
+    void second.then(
+      () => {
+        secondSettled = true;
+        return undefined;
+      },
+      () => {
+        secondSettled = true;
+        return undefined;
+      },
+    );
+    void third.then(
+      () => {
+        thirdSettled = true;
+        return undefined;
+      },
+      () => {
+        thirdSettled = true;
+        return undefined;
+      },
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(secondSettled).toBe(false);
+    expect(thirdSettled).toBe(false);
+
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41));
+    await expect(second).resolves.toMatchObject({ session: { outcome: "completed" } });
+    await expect(third).resolves.toMatchObject({ session: { outcome: "completed" } });
+    await harness.host.close();
+  });
+
+  it("rejects a pending refresh when native output cannot be accepted", async () => {
+    const harness = createHarness({
+      writerWrite: () => ({ status: "uncertain", acceptedBytes: 0 }),
+    });
+    harness.host.enableNativeOutputAuthority();
+    await harness.host.open();
+
+    await harness.host.write(transaction(harness, { transactionId: "1" }));
+    const refresh = harness.host.write(transaction(harness, { transactionId: "2" }));
+    await Promise.resolve();
+    await expect(harness.host.writeNativeOutput(Uint8Array.of(0x41))).rejects.toMatchObject({
+      code: "SYTUI_HOST_TRANSACTION_INVALID",
+    });
+    await expect(refresh).rejects.toMatchObject({
+      code: "SYTUI_HOST_TRANSACTION_INVALID",
+    });
+    await harness.host.close();
+  });
+
+  it("does not report a refresh receipt after host close interrupts native output", async () => {
+    const harness = createHarness();
+    harness.host.enableNativeOutputAuthority();
+    await harness.host.open();
+
+    await harness.host.write(transaction(harness, { transactionId: "1" }));
+    const refresh = harness.host.write(transaction(harness, { transactionId: "2" }));
+    await Promise.resolve();
+    const close = harness.host.close();
+    await expect(refresh).rejects.toMatchObject({ code: "SYTUI_HOST_INVALID_STATE" });
+    await expect(close).resolves.toMatchObject({ outcome: "closed" });
+  });
+
   it("reports a native writer fault without accepting a baseline", async () => {
     const harness = createHarness({
       writerWrite: () => ({ status: "uncertain", acceptedBytes: 0 }),

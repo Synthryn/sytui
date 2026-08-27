@@ -53,6 +53,7 @@ import {
   observeOperation,
   openValidationError,
   probeCloseIssues,
+  recordHandleStep,
   sessionCloseIssues,
   stepOutcome,
   teardownIssue,
@@ -61,7 +62,12 @@ import {
   type TeardownDeadline,
 } from "./host-node-teardown.ts";
 import { SYNCHRONIZED_OUTPUT_DISABLE_BYTES } from "./writer.ts";
-import { invalidNativeOutputReceipt, isCompleteNativeOutputReceipt } from "./native-output.ts";
+import {
+  invalidNativeOutputReceipt,
+  isCompleteNativeOutputReceipt,
+  NativeOutputBarrierQueue,
+  nativeOutputCloseError,
+} from "./native-output.ts";
 
 export type {
   NodeHostClock,
@@ -117,6 +123,7 @@ export class NodeTerminalHost {
   #writeTail: Promise<void> = Promise.resolve();
   #nativeOutputSequence = 0;
   #nativeOutputAuthoritative = false;
+  readonly #nativeOutputBarriers = new NativeOutputBarrierQueue();
 
   constructor(options: NodeTerminalHostOptions) {
     this.#adapter = options.adapter;
@@ -271,7 +278,10 @@ export class NodeTerminalHost {
       () => undefined,
       () => undefined,
     );
-    return operation;
+    if (!this.#nativeOutputAuthoritative) return operation;
+    return operation.then((receipt) =>
+      this.#nativeOutputBarriers.wait(transaction.transactionId).then(() => receipt),
+    );
   }
 
   /** Serialize bytes produced by the native frame writer through this host's sole terminal writer. */
@@ -294,6 +304,7 @@ export class NodeTerminalHost {
     const cancelReads = this.#readCancellationResolve;
     this.#readCancellationResolve = null;
     if (cancelReads !== null) cancelReads();
+    this.#nativeOutputBarriers.rejectAll(nativeOutputCloseError());
     this.#reader.beginClose();
     const operation = Promise.resolve().then(() => this.finishClose());
     this.#closeOperation = operation;
@@ -432,6 +443,7 @@ export class NodeTerminalHost {
   ): Promise<NodeHostWriteReceipt> {
     this.assertActive();
     this.assertTransaction(transaction, true);
+    this.#nativeOutputBarriers.register(transaction.transactionId);
     const snapshot = this.#session.snapshot;
     const writer = snapshot.writer;
     const session = Object.freeze({
@@ -469,11 +481,16 @@ export class NodeTerminalHost {
         completeFrame: true,
       });
     } catch (cause: unknown) {
-      throw toHostError("write native terminal output", cause);
+      const error = toHostError("write native terminal output", cause);
+      this.#nativeOutputBarriers.rejectAll(error);
+      throw error;
     }
     if (!isCompleteNativeOutputReceipt(session, targetFrameId, bytes.byteLength)) {
-      throw invalidNativeOutputReceipt(targetFrameId);
+      const error = invalidNativeOutputReceipt(targetFrameId);
+      this.#nativeOutputBarriers.rejectAll(error);
+      throw error;
     }
+    this.#nativeOutputBarriers.complete();
     return Object.freeze({ probeError: null, probeReadiness: "not-requested" as const, session });
   }
 
@@ -492,7 +509,13 @@ export class NodeTerminalHost {
     const accepted = this.#accepted;
     if (this.#handleOwnershipAttempted && accepted !== null) {
       const handle = await this.runBounded("handle", () => this.closeHandle(accepted), deadline);
-      this.recordHandleStep(handle, steps, issues);
+      recordHandleStep(
+        handle,
+        steps,
+        issues,
+        this.#reader.activeHandleRead !== null,
+        this.#teardownTimeoutMs,
+      );
     } else {
       steps.push(Object.freeze({ stage: "handle", outcome: "skipped" }));
     }
@@ -695,34 +718,6 @@ export class NodeTerminalHost {
       return;
     }
     this.recordRejectedOrTimedOut("session", result, steps, issues);
-  }
-
-  private recordHandleStep(
-    result: BoundedOperation<NodeTerminalHandleCloseResult>,
-    steps: NodeHostTeardownStep[],
-    issues: NodeHostTeardownIssue[],
-  ): void {
-    if (result.kind === "fulfilled") {
-      if (result.value.outcome === "closed" && this.#reader.activeHandleRead === null) {
-        steps.push(Object.freeze({ stage: "handle", outcome: "completed" }));
-        return;
-      }
-      steps.push(Object.freeze({ stage: "handle", outcome: "uncertain" }));
-      issues.push(
-        teardownIssue(
-          "handle",
-          "uncertain",
-          new NodeTerminalHostError(
-            "SYTUI_HOST_TEARDOWN_UNCERTAIN",
-            "a confirmed terminal handle close",
-            "terminal handle close or active read cleanup was not confirmed",
-            "discard the route and verify the declared platform teardown externally",
-          ),
-        ),
-      );
-      return;
-    }
-    this.recordRejectedOrTimedOut("handle", result, steps, issues);
   }
 
   private recordRejectedOrTimedOut<Value>(
