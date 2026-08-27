@@ -165,6 +165,28 @@ jobs:
           test -s packages/sytui-host-node/dist/native/manifest.json
           test -s packages/sytui-host-node/dist/native/checksums.json
           test -s packages/sytui-host-node/dist/native/provenance.json
+          case "$CELL" in
+            darwin-arm64) EXPECTED_ARTIFACT="sytui-napi.node" ;;
+            darwin-x64) EXPECTED_ARTIFACT="sytui-napi-darwin-x64.node" ;;
+            linux-arm64-gnu) EXPECTED_ARTIFACT="sytui-napi-linux-arm64-gnu.node" ;;
+            linux-x64-gnu) EXPECTED_ARTIFACT="sytui-napi-linux-x64-gnu.node" ;;
+            linux-arm64-musl) EXPECTED_ARTIFACT="sytui-napi-linux-arm64-musl.node" ;;
+            linux-x64-musl) EXPECTED_ARTIFACT="sytui-napi-linux-x64-musl.node" ;;
+            win32-arm64) EXPECTED_ARTIFACT="sytui-napi-win32-arm64.node" ;;
+            win32-x64) EXPECTED_ARTIFACT="sytui-napi-win32-x64.node" ;;
+            *) exit 1 ;;
+          esac
+          for ARTIFACT in packages/sytui-host-node/dist/native/sytui-napi*.node; do
+            if [ "$(basename "$ARTIFACT")" = "$EXPECTED_ARTIFACT" ]; then
+              test -s "$ARTIFACT"
+              test -s "$ARTIFACT.provenance.json"
+              test -s "$ARTIFACT.sha256"
+            else
+              test ! -e "$ARTIFACT"
+              test ! -e "$ARTIFACT.provenance.json"
+              test ! -e "$ARTIFACT.sha256"
+            fi
+          done
           if [ "$CELL" = "darwin-arm64" ]; then
             test -s packages/sytui-host-node/dist/native/sytui-napi.node
           else

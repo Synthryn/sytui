@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import test from "node:test";
 import {
   assertHermeticBuildEnvironment,
@@ -34,7 +35,50 @@ const INVENTORY_PATH = join(HOST_ROOT, "native-dependency-inventory.json");
 const NOTICE_PATH = join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES");
 const CONFIG = JSON.parse(readFileSync(join(HOST_ROOT, "native-artifacts.json"), "utf8"));
 
+function digestFileRecord(path, logicalPath) {
+  const bytes = readFileSync(path);
+  return {
+    path: logicalPath,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    bytes: bytes.byteLength,
+  };
+}
+
 test("native builds reject artifact-affecting environment overrides", () => {
+  const hermeticHome = mkdtempSync(join(tmpdir(), "sytui-provenance-hermetic-home-"));
+  const cargoHome = join(hermeticHome, ".cargo");
+  mkdirSync(cargoHome, { recursive: true });
+  try {
+    assert.doesNotThrow(() =>
+      assertHermeticBuildEnvironment({
+        ...process.env,
+        CARGO_HOME: cargoHome,
+        HOME: hermeticHome,
+        CARGO_BUILD_TARGET: "x86_64-unknown-linux-gnu",
+      }),
+    );
+    writeFileSync(join(cargoHome, "config.toml"), "[net]\noffline = true\n");
+    assert.throws(
+      () =>
+        assertHermeticBuildEnvironment({
+          ...process.env,
+          CARGO_HOME: cargoHome,
+          HOME: hermeticHome,
+        }),
+      /Cargo configuration must be repository-owned/u,
+    );
+    assert.throws(
+      () =>
+        assertHermeticBuildEnvironment({
+          ...process.env,
+          HOME: hermeticHome,
+          CARGO_HOME: hermeticHome,
+        }),
+      /CARGO_HOME must be the default home/u,
+    );
+  } finally {
+    rmSync(hermeticHome, { force: true, recursive: true });
+  }
   assert.doesNotThrow(() =>
     assertHermeticBuildEnvironment({ ...process.env, CARGO_TARGET_DIR: "/tmp/sytui-target" }),
   );
@@ -50,10 +94,20 @@ test("native builds reject artifact-affecting environment overrides", () => {
       }),
     /CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER must be unset/u,
   );
+  assert.throws(
+    () => assertHermeticBuildEnvironment({ ...process.env, CARGO_NET_OFFLINE: "true" }),
+    /CARGO_NET_OFFLINE is not allowed/u,
+  );
+  for (const name of ["SDKROOT", "LDFLAGS", "CPPFLAGS", "LD_LIBRARY_PATH"]) {
+    assert.throws(
+      () => assertHermeticBuildEnvironment({ ...process.env, [name]: "/tmp/undeclared" }),
+      new RegExp(`${name} must be unset`, "u"),
+    );
+  }
 });
 
 test("native aggregate resolves and copies flat downloaded artifact contents", () => {
-  const fixture = mkdtempSync(join(HOST_ROOT, "dist/native/provenance-aggregate-fixture-"));
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-provenance-aggregate-fixture-"));
   try {
     const input = join(fixture, "sytui-native-linux-x64-gnu");
     const artifact = join(input, "sytui-napi-linux-x64-gnu.node");
@@ -81,16 +135,14 @@ test("native aggregate resolves and copies flat downloaded artifact contents", (
 });
 
 test("native single-cell builds leave no stale compatibility or metadata residue", () => {
-  const fixture = mkdtempSync(join(HOST_ROOT, "dist/native/provenance-compatibility-fixture-"));
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-provenance-compatibility-fixture-"));
   const compatibilityPath = join(fixture, "sytui-napi.node");
   const destination = join(fixture, "sytui-napi-linux-x64-gnu.node");
   const residue = [
-    destination,
-    `${destination}.provenance.json`,
-    `${destination}.sha256`,
-    compatibilityPath,
-    `${compatibilityPath}.provenance.json`,
-    `${compatibilityPath}.sha256`,
+    ...CONFIG.cells.flatMap((cell) => {
+      const artifact = join(fixture, basename(cell.artifact));
+      return [artifact, `${artifact}.provenance.json`, `${artifact}.sha256`];
+    }),
     join(fixture, "manifest.json"),
     join(fixture, "checksums.json"),
     join(fixture, "provenance.json"),
@@ -123,7 +175,7 @@ test("native notices enumerate the locked closure with exact per-crate files", (
 });
 
 test("native source provenance covers workspace inputs and rejects an isolated source tamper", () => {
-  const fixture = mkdtempSync(join(HOST_ROOT, "dist/native/provenance-source-fixture-"));
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-provenance-source-fixture-"));
   try {
     const fixedInputs = [
       "packages/sytui-host-node/native-artifacts.json",
@@ -143,7 +195,7 @@ test("native source provenance covers workspace inputs and rejects an isolated s
     ];
     for (const inputPath of new Set(inputPaths)) {
       const sourcePath = join(REPOSITORY_ROOT, inputPath);
-      if (!existsSync(sourcePath)) continue;
+      assert.ok(existsSync(sourcePath), inputPath);
       const fixturePath = join(fixture, inputPath);
       mkdirSync(dirname(fixturePath), { recursive: true });
       cpSync(sourcePath, fixturePath, { recursive: true });
@@ -181,7 +233,9 @@ test("native source provenance covers workspace inputs and rejects an isolated s
 });
 
 test("native artifact attestation rejects altered bytes and notice text before packing", () => {
-  const workspace = mkdtempSync(join(HOST_ROOT, "dist/native/provenance-test-"));
+  const nativeDistRoot = join(HOST_ROOT, "dist/native");
+  mkdirSync(nativeDistRoot, { recursive: true });
+  const workspace = mkdtempSync(join(nativeDistRoot, "provenance-test-"));
   try {
     const inventory = JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
     const target = targetDescriptor();
@@ -208,6 +262,15 @@ test("native artifact attestation rejects altered bytes and notice text before p
     writeFileSync(artifactPath, artifactBytes);
     artifactRecord.sha256 = createHash("sha256").update(artifactBytes).digest("hex");
     writeFileSync(noticePath, readFileSync(NOTICE_PATH));
+    const provenanceBuild = {
+      producer: "packages/sytui-host-node/scripts/build-native.mjs",
+      profile: "release",
+      sourceDateEpoch: "0",
+      incremental: false,
+      target: target.triple,
+      cargoPackage: "sytui-napi",
+      cargoArgs: ["build", "--locked", "--package", "sytui-napi", "--target", target.triple],
+    };
     writeFileSync(
       manifestPath,
       JSON.stringify({
@@ -241,9 +304,40 @@ test("native artifact attestation rejects altered bytes and notice text before p
     writeFileSync(
       provenancePath,
       JSON.stringify({
+        schemaVersion: "0.1",
+        packageName: "@sytui/host-node",
+        crate: "sytui-napi",
+        runtimeAbi: "node-api-4",
         cell: cell.id,
         target: cell.target,
+        profile: "release",
+        attestation: cell.attestation,
+        source: {
+          config: digestFileRecord(
+            join(HOST_ROOT, "native-artifacts.json"),
+            "packages/sytui-host-node/native-artifacts.json",
+          ),
+          cargoLock: digestFileRecord(join(REPOSITORY_ROOT, "Cargo.lock"), "Cargo.lock"),
+        },
+        toolchain: { rustc: null },
+        reproducibility: {
+          sourceDateEpoch: "0",
+          incremental: false,
+          pathRemapPrefix: "/sytui",
+          rebuild: { checked: false, sha256: null },
+        },
+        notices: {
+          required: true,
+          files: [
+            digestFileRecord(join(REPOSITORY_ROOT, "LICENSE"), "LICENSE"),
+            digestFileRecord(NOTICE_PATH, "THIRD-PARTY-NOTICES"),
+          ],
+        },
         artifact: artifactRecord,
+        symbol: { tool: "fixture", symbol: "napi_register_module_v1" },
+        load: { performed: false, reason: "fixture" },
+        build: provenanceBuild,
+        install: CONFIG.install,
       }),
     );
     createNativeArtifactAttestation({
@@ -256,6 +350,7 @@ test("native artifact attestation rejects altered bytes and notice text before p
       target,
       cell,
       noticePath,
+      buildInputs: provenanceBuild,
     });
     const options = {
       artifactPath,
@@ -270,6 +365,21 @@ test("native artifact attestation rejects altered bytes and notice text before p
       noticePath,
     };
     assertNativeArtifactAttestation(options);
+    const validMetadata = readFileSync(metadataPath, "utf8");
+    const corruptedMetadata = JSON.parse(validMetadata);
+    corruptedMetadata.buildRecords.provenance.sha256 = "b".repeat(64);
+    writeFileSync(metadataPath, JSON.stringify(corruptedMetadata));
+    assert.throws(
+      () => assertNativeArtifactAttestation(options),
+      /build record digests are stale/u,
+    );
+    writeFileSync(metadataPath, validMetadata);
+    const validProvenance = readFileSync(provenancePath, "utf8");
+    const corruptedProvenance = JSON.parse(validProvenance);
+    corruptedProvenance.symbol.symbol = "wrong-symbol";
+    writeFileSync(provenancePath, JSON.stringify(corruptedProvenance));
+    assert.throws(() => assertNativeArtifactAttestation(options), /symbol is invalid/u);
+    writeFileSync(provenancePath, validProvenance);
     writeFileSync(artifactPath, Buffer.from("altered native artifact"));
     assert.throws(() => assertNativeArtifactAttestation(options), /artifact bytes do not match/u);
     writeFileSync(artifactPath, artifactBytes);

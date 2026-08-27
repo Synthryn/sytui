@@ -54,6 +54,7 @@ const NATIVE_PACKAGE_NAME = "@sytui/host-node";
 const NATIVE_CRATE_NAME = "sytui-napi";
 const NATIVE_API_VERSION = 4;
 const LOCKED_DEPENDENCY_ROOT = "sytui-napi";
+const NATIVE_BUILD_PROVENANCE_SCHEMA_VERSION = "0.1";
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
 
@@ -381,7 +382,7 @@ function assertDigestRecord(record, label) {
     throw new Error(`native provenance ${label} path is invalid`);
   }
   assertSha256(record.sha256, `${label} digest`);
-  if (!Number.isSafeInteger(record.bytes) || record.bytes < 0) {
+  if (!Number.isSafeInteger(record.bytes) || record.bytes < 1) {
     throw new Error(`native provenance ${label} size is invalid`);
   }
 }
@@ -514,15 +515,15 @@ export function renderNativeNotice(inventory) {
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
-function gitRevision() {
-  const configured = process.env.SYTUI_SOURCE_REVISION;
+function gitRevision(root = REPOSITORY_ROOT) {
+  const configured = root === REPOSITORY_ROOT ? process.env.SYTUI_SOURCE_REVISION : undefined;
   if (configured !== undefined) {
     if (!SOURCE_REVISION_PATTERN.test(configured))
       throw new Error("SYTUI_SOURCE_REVISION must be a 40-character Git revision");
     return configured;
   }
   const revision = execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: REPOSITORY_ROOT,
+    cwd: root,
     encoding: "utf8",
   }).trim();
   if (!SOURCE_REVISION_PATTERN.test(revision))
@@ -550,7 +551,7 @@ function sourceTreeSha256(root = REPOSITORY_ROOT) {
   const inputs = [...recordsByPath.values()].toSorted((left, right) =>
     left.path.localeCompare(right.path),
   );
-  return sha256(Buffer.from(canonicalJson({ revision: gitRevision(), inputs })));
+  return sha256(Buffer.from(canonicalJson({ revision: gitRevision(root), inputs })));
 }
 
 function targetDescriptor() {
@@ -584,13 +585,18 @@ function expectedSpecIdentity() {
   return spec;
 }
 
-function configCell(cellId) {
+function nativeArtifactConfig() {
   const config = assertRecord(
     readJson(NATIVE_ARTIFACT_CONFIG_PATH, "native artifact config"),
     "native artifact config",
   );
   if (!Array.isArray(config.cells))
     throw new Error("native provenance artifact config cells are missing");
+  return config;
+}
+
+function configCell(cellId) {
+  const config = nativeArtifactConfig();
   const cell = config.cells.find((candidate) => candidate?.id === cellId);
   if (cell === undefined) throw new Error(`native provenance has no config cell ${cellId}`);
   return assertRecord(cell, `native artifact cell ${cellId}`);
@@ -705,7 +711,7 @@ function verifyDigestRecord(record, label, root = REPOSITORY_ROOT) {
     throw new Error(`native provenance ${label} path is invalid`);
   }
   assertSha256(record.sha256, `${label} digest`);
-  if (!Number.isSafeInteger(record.bytes) || record.bytes < 0) {
+  if (!Number.isSafeInteger(record.bytes) || record.bytes < 1) {
     throw new Error(`native provenance ${label} size is invalid`);
   }
   const path = resolve(root, record.path);
@@ -729,26 +735,17 @@ function assertAttestationShape(attestation) {
   ) {
     throw new Error("native provenance artifact identity is invalid");
   }
-  assertSha256(attestation.sha256, "artifact digest");
-  assertSha256(attestation.dependencyInventorySha256, "inventory digest");
-  assertSha256(attestation.noticeSha256, "notice digest");
-  assertSha256(attestation.manifestSha256, "manifest digest");
-  assertSha256(attestation.checksumsSha256, "checksums digest");
-  assertSha256(attestation.nativeBuildProvenanceSha256, "native build provenance digest");
-  assertSha256(attestation.sourceTreeSha256, "source tree digest");
-  const build = assertRecord(attestation.build, "build inputs");
-  if (
-    build.producer !== "packages/sytui-host-node/scripts/build-native.mjs" ||
-    typeof build.profile !== "string" ||
-    typeof build.target !== "string" ||
-    typeof build.cargoPackage !== "string" ||
-    !Array.isArray(build.cargoArgs) ||
-    build.cargoArgs.some((argument) => typeof argument !== "string") ||
-    typeof build.sourceDateEpoch !== "string" ||
-    build.incremental !== false
-  ) {
-    throw new Error("native provenance build inputs are invalid");
-  }
+  for (const field of [
+    "sha256",
+    "dependencyInventorySha256",
+    "noticeSha256",
+    "manifestSha256",
+    "checksumsSha256",
+    "nativeBuildProvenanceSha256",
+    "sourceTreeSha256",
+  ])
+    assertSha256(attestation[field], `${field} digest`);
+  assertRecord(attestation.build, "build inputs");
   if (!Number.isSafeInteger(attestation.size) || attestation.size < 1)
     throw new Error("native provenance artifact size is invalid");
   if (
@@ -757,64 +754,179 @@ function assertAttestationShape(attestation) {
   )
     throw new Error("native provenance Node-API ABI is invalid");
   const cell = assertRecord(attestation.cell, "artifact cell");
-  for (const field of ["id", "os", "arch", "target", "abi", "artifact", "attestation"]) {
-    if (typeof cell[field] !== "string" || cell[field].length === 0) {
-      throw new Error(`native provenance artifact cell ${field} is invalid`);
-    }
-  }
+  if (
+    !["id", "os", "arch", "target", "abi", "artifact", "attestation"].every(
+      (field) => typeof cell[field] === "string" && cell[field].length > 0,
+    )
+  )
+    throw new Error("native provenance artifact cell is invalid");
   if (cell.abi !== `node-api-${String(NATIVE_API_VERSION)}`)
     throw new Error("native provenance artifact cell ABI is invalid");
   assertNativeBuildInputRecords(attestation.nativeBuildInputs);
+  const buildRecords = assertRecord(attestation.buildRecords, "native provenance build records");
+  for (const field of ["manifest", "checksums", "provenance"])
+    assertDigestRecord(buildRecords[field], `native provenance build record ${field}`);
+  if (
+    attestation.manifestSha256 !== buildRecords.manifest.sha256 ||
+    attestation.checksumsSha256 !== buildRecords.checksums.sha256 ||
+    attestation.nativeBuildProvenanceSha256 !== buildRecords.provenance.sha256
+  ) {
+    throw new Error("native provenance build record digests are stale");
+  }
+}
+
+function assertCellDigest(record, label, expectedPath) {
+  assertDigestRecord(record, label);
+  if (expectedPath !== undefined && record.path !== expectedPath)
+    throw new Error(`native provenance ${label} path is stale`);
+  return record;
+}
+
+export function assertNativeBuildProvenanceCell({
+  provenance,
+  attestation,
+  expectedCell = attestation?.cell,
+  requireInput = false,
+} = {}) {
+  const value = assertRecord(provenance, "native build provenance cell");
+  const verifiedAttestation = assertRecord(attestation, "artifact attestation");
+  const cell = assertRecord(expectedCell, "native artifact cell");
+  const hasInput = value.input !== undefined;
+  if (Object.keys(value).length !== (hasInput ? 18 : 17))
+    throw new Error("native provenance build metadata cell has unexpected fields");
+  if (
+    value.schemaVersion !== NATIVE_BUILD_PROVENANCE_SCHEMA_VERSION ||
+    value.packageName !== NATIVE_PACKAGE_NAME ||
+    value.crate !== NATIVE_CRATE_NAME ||
+    value.runtimeAbi !== `node-api-${String(NATIVE_API_VERSION)}` ||
+    value.aggregate === true ||
+    value.cell !== cell.id ||
+    value.target !== cell.target ||
+    value.profile !== verifiedAttestation.build?.profile ||
+    value.attestation !== cell.attestation ||
+    hasInput !== requireInput
+  ) {
+    throw new Error("native provenance build metadata cell identity is invalid");
+  }
+  const artifact = assertCellDigest(value.artifact, "build provenance artifact", cell.artifact);
+  if (artifact.sha256 !== verifiedAttestation.sha256 || artifact.bytes !== verifiedAttestation.size)
+    throw new Error("native provenance build metadata artifact is stale");
+
+  const source = assertRecord(value.source, "build provenance source");
+  assertCellDigest(
+    source.config,
+    "build provenance source config",
+    "packages/sytui-host-node/native-artifacts.json",
+  );
+  assertCellDigest(source.cargoLock, "build provenance source Cargo.lock", "Cargo.lock");
+
+  const toolchain = assertRecord(value.toolchain, "build provenance toolchain");
+  if (toolchain.rustc !== null && (typeof toolchain.rustc !== "string" || toolchain.rustc === ""))
+    throw new Error("native provenance build metadata toolchain is invalid");
+
+  const reproducibility = assertRecord(value.reproducibility, "build provenance reproducibility");
+  const rebuild = assertRecord(reproducibility.rebuild, "build provenance rebuild");
+  if (
+    typeof reproducibility.sourceDateEpoch !== "string" ||
+    reproducibility.sourceDateEpoch === "" ||
+    reproducibility.incremental !== false ||
+    reproducibility.pathRemapPrefix !== "/sytui" ||
+    typeof rebuild.checked !== "boolean" ||
+    (rebuild.checked ? !SHA256_PATTERN.test(rebuild.sha256) : rebuild.sha256 !== null)
+  )
+    throw new Error("native provenance build metadata reproducibility is invalid");
+
+  const notices = assertRecord(value.notices, "build provenance notices");
+  if (notices.required !== true || !Array.isArray(notices.files) || notices.files.length === 0)
+    throw new Error("native provenance build metadata notices are incomplete");
+  const noticePaths = notices.files.map(
+    (record) => assertCellDigest(record, "build provenance notice").path,
+  );
+  const config = nativeArtifactConfig();
+  if (canonicalJson(noticePaths) !== canonicalJson(config.noticeFiles))
+    throw new Error("native provenance build metadata notice paths are stale");
+
+  const symbol = assertRecord(value.symbol, "build provenance symbol");
+  if (
+    symbol.symbol !== "napi_register_module_v1" ||
+    typeof symbol.tool !== "string" ||
+    symbol.tool === ""
+  )
+    throw new Error("native provenance build metadata symbol is invalid");
+  const load = assertRecord(value.load, "build provenance load");
+  if (typeof load.performed !== "boolean" || typeof load.reason !== "string" || load.reason === "")
+    throw new Error("native provenance build metadata load is invalid");
+  if (canonicalJson(value.install) !== canonicalJson(config.install))
+    throw new Error("native provenance build metadata install policy is stale");
+
+  const build = assertRecord(value.build, "build provenance build inputs");
+  if (
+    build.producer !== "packages/sytui-host-node/scripts/build-native.mjs" ||
+    (build.profile !== "debug" && build.profile !== "release") ||
+    typeof build.sourceDateEpoch !== "string" ||
+    build.sourceDateEpoch === "" ||
+    build.incremental !== false ||
+    build.target !== cell.target ||
+    build.cargoPackage !== NATIVE_CRATE_NAME ||
+    !Array.isArray(build.cargoArgs) ||
+    build.cargoArgs.length === 0 ||
+    build.cargoArgs.some((argument) => typeof argument !== "string" || argument === "") ||
+    canonicalJson(build) !== canonicalJson(verifiedAttestation.build)
+  )
+    throw new Error("native provenance build metadata build inputs are invalid");
+
+  if (hasInput) {
+    const input = assertRecord(value.input, "build provenance input records");
+    const inputArtifact = assertCellDigest(
+      input.artifact,
+      "build provenance input artifact",
+      cell.artifact,
+    );
+    if (inputArtifact.sha256 !== artifact.sha256 || inputArtifact.bytes !== artifact.bytes)
+      throw new Error("native provenance build metadata input artifact is stale");
+    assertCellDigest(input.attestation, "build provenance input attestation", cell.attestation);
+    for (const field of ["manifest", "checksums", "provenance"])
+      assertCellDigest(
+        input[field],
+        `build provenance input ${field}`,
+        `dist/native/${field}.json`,
+      );
+  }
 }
 
 function readMetadata(path, label) {
   return assertRecord(readJson(path, label), label);
 }
 
+function matchesAttestedCell(record, attestation) {
+  return (
+    record?.target === attestation.cell.target &&
+    record.artifact === attestation.artifact &&
+    record.sha256 === attestation.sha256 &&
+    record.bytes === attestation.size &&
+    record.available === true
+  );
+}
+
 function assertManifestBinding(attestation, manifestPath, checksumsPath, artifactPath) {
-  if (sha256(readFileSync(manifestPath)) !== attestation.manifestSha256)
-    throw new Error("native provenance manifest binding is stale");
-  if (sha256(readFileSync(checksumsPath)) !== attestation.checksumsSha256)
-    throw new Error("native provenance checksums binding is stale");
+  for (const [path, digest, label] of [
+    [manifestPath, attestation.manifestSha256, "manifest"],
+    [checksumsPath, attestation.checksumsSha256, "checksums"],
+  ]) {
+    if (sha256(readFileSync(path)) !== digest)
+      throw new Error(`native provenance ${label} binding is stale`);
+  }
   const manifest = readMetadata(manifestPath, "native artifact manifest");
   const checksums = readMetadata(checksumsPath, "native artifact checksums");
-  if (manifest.aggregate !== true) {
-    const built = assertRecord(manifest.built, "native artifact manifest built record");
-    const builtArtifact = assertRecord(built.artifact, "native artifact manifest built artifact");
-    if (
-      built.cell !== attestation.cell.id ||
-      built.target !== attestation.cell.target ||
-      builtArtifact.path !== attestation.artifact ||
-      builtArtifact.sha256 !== attestation.sha256 ||
-      builtArtifact.bytes !== attestation.size
-    ) {
-      throw new Error("native provenance manifest does not describe the attested cell");
-    }
-  }
-  if (!Array.isArray(manifest.artifacts) || !Array.isArray(checksums.cells)) {
+  if (!Array.isArray(manifest.artifacts) || !Array.isArray(checksums.cells))
     throw new Error("native provenance manifest/checksums records are incomplete");
-  }
-  const cellRecords = manifest.artifacts.filter((record) => record?.cell === attestation.cell.id);
-  const cellRecord = cellRecords.length === 1 ? cellRecords[0] : undefined;
-  if (
-    cellRecord?.target !== attestation.cell.target ||
-    cellRecord?.artifact !== attestation.artifact ||
-    cellRecord?.sha256 !== attestation.sha256 ||
-    cellRecord?.bytes !== attestation.size ||
-    cellRecord.available !== true
-  ) {
-    throw new Error("native provenance manifest cell record does not match attestation");
-  }
-  const checksumRecords = checksums.cells.filter((record) => record?.cell === attestation.cell.id);
-  const checksumRecord = checksumRecords.length === 1 ? checksumRecords[0] : undefined;
-  if (
-    checksumRecord?.target !== attestation.cell.target ||
-    checksumRecord?.artifact !== attestation.artifact ||
-    checksumRecord?.sha256 !== attestation.sha256 ||
-    checksumRecord?.bytes !== attestation.size ||
-    checksumRecord.available !== true
-  ) {
-    throw new Error("native provenance checksum cell record does not match attestation");
+  for (const [records, label] of [
+    [manifest.artifacts, "manifest"],
+    [checksums.cells, "checksums"],
+  ]) {
+    const matches = records.filter((record) => record?.cell === attestation.cell.id);
+    if (matches.length !== 1 || !matchesAttestedCell(matches[0], attestation))
+      throw new Error(`native provenance ${label} cell record does not match attestation`);
   }
   if (
     !Array.isArray(checksums.artifacts) ||
@@ -822,9 +934,8 @@ function assertManifestBinding(attestation, manifestPath, checksumsPath, artifac
       (record) =>
         record?.path === relativePackagePath(artifactPath) && record.sha256 === attestation.sha256,
     )
-  ) {
+  )
     throw new Error("native provenance checksum artifact record does not match attestation");
-  }
 }
 
 export function createNativeArtifactAttestation({
@@ -946,11 +1057,7 @@ export function assertNativeArtifactAttestationEnvelope({
 }
 
 function configCellForTarget(target) {
-  const config = assertRecord(
-    readJson(NATIVE_ARTIFACT_CONFIG_PATH, "native artifact config"),
-    "native artifact config",
-  );
-  const cell = config.cells?.find(
+  const cell = nativeArtifactConfig().cells.find(
     (candidate) =>
       candidate?.target === target.triple &&
       candidate?.os === target.platform &&
@@ -1024,9 +1131,10 @@ export function assertNativeArtifactAttestation({
     artifactRelativePath === undefined ? artifactPath : join(HOST_ROOT, artifactRelativePath),
   );
   const provenance = readMetadata(provenancePath, "native build provenance");
+  const aggregate = provenance.aggregate === true;
   if (
-    provenance.aggregate === true &&
-    (provenance.schemaVersion !== "0.1" ||
+    aggregate &&
+    (provenance.schemaVersion !== NATIVE_BUILD_PROVENANCE_SCHEMA_VERSION ||
       provenance.packageName !== NATIVE_PACKAGE_NAME ||
       provenance.crate !== NATIVE_CRATE_NAME ||
       provenance.runtimeAbi !== `node-api-${String(NATIVE_API_VERSION)}` ||
@@ -1034,53 +1142,24 @@ export function assertNativeArtifactAttestation({
       typeof provenance.target !== "string" ||
       typeof provenance.profile !== "string" ||
       !Array.isArray(provenance.cells))
-  ) {
+  )
     throw new Error("native provenance aggregate build metadata identity is invalid");
-  }
-  const aggregateCellRecords =
-    provenance.aggregate === true && Array.isArray(provenance.cells)
-      ? provenance.cells.filter((record) => record?.cell === attestation.cell.id)
-      : [];
-  const provenanceCell =
-    provenance.aggregate === true
-      ? aggregateCellRecords.length === 1
-        ? aggregateCellRecords[0]
-        : undefined
-      : provenance;
-  const provenanceNotices =
-    provenanceCell !== null &&
-    provenanceCell !== undefined &&
-    typeof provenanceCell === "object" &&
-    !Array.isArray(provenanceCell) &&
-    typeof provenanceCell.notices === "object" &&
-    provenanceCell.notices !== null
-      ? provenanceCell.notices
-      : null;
-  const aggregateCellMetadataComplete =
-    provenance.aggregate !== true ||
-    (provenanceCell !== undefined &&
-      provenanceCell !== null &&
-      typeof provenanceCell === "object" &&
-      !Array.isArray(provenanceCell) &&
-      provenance.profile === provenanceCell.profile &&
-      provenanceCell.profile === attestation.build.profile &&
-      provenanceCell.attestation === attestation.cell.attestation &&
-      JSON.stringify(provenanceCell.build) === JSON.stringify(attestation.build) &&
-      ["source", "toolchain", "reproducibility", "notices", "symbol", "load", "install"].every(
-        (field) => typeof provenanceCell[field] === "object" && provenanceCell[field] !== null,
-      ) &&
-      provenanceNotices?.required === true &&
-      Array.isArray(provenanceNotices.files) &&
-      provenanceNotices.files.length > 0);
-  if (
-    provenanceCell?.cell !== attestation.cell.id ||
-    provenanceCell?.target !== attestation.cell.target ||
-    !aggregateCellMetadataComplete ||
-    provenanceCell?.artifact?.sha256 !== attestation.sha256 ||
-    provenanceCell?.artifact?.bytes !== attestation.size
-  ) {
+  const aggregateCellRecords = aggregate
+    ? provenance.cells.filter((record) => record?.cell === attestation.cell.id)
+    : [];
+  const provenanceCell = aggregate
+    ? aggregateCellRecords.length === 1
+      ? aggregateCellRecords[0]
+      : undefined
+    : provenance;
+  if (provenanceCell === undefined)
     throw new Error("native provenance build metadata does not describe the attested cell");
-  }
+  assertNativeBuildProvenanceCell({
+    provenance: provenanceCell,
+    attestation,
+    expectedCell,
+    requireInput: aggregate,
+  });
   return attestation;
 }
 

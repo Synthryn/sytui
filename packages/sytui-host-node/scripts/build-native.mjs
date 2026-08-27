@@ -20,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   assertNativeDependencyInventory,
   assertNativeArtifactAttestationEnvelope,
+  assertNativeBuildProvenanceCell,
   assertNativeBuildInputsClean,
   cellTargetDescriptor,
   createNativeArtifactAttestation,
@@ -37,6 +38,7 @@ const VERIFY_REPRODUCIBLE =
   process.argv.includes("--verify-reproducible");
 const LOAD_CHECK = process.env.SYTUI_NATIVE_LOAD_CHECK !== "0";
 const NAPI_REGISTER_SYMBOL = "napi_register_module_v1";
+const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 
 const cells = Object.freeze(
   CONFIG.cells.map((cell) =>
@@ -89,6 +91,15 @@ function packageFileRecord(path) {
     path: packagePath(relative(PACKAGE_ROOT, path)),
     sha256: sha256(path),
     bytes: statSync(path).size,
+  });
+}
+
+function logicalFileRecord(path, logicalPath) {
+  const bytes = readFileSync(path);
+  return Object.freeze({
+    path: packagePath(logicalPath),
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    bytes: bytes.byteLength,
   });
 }
 
@@ -173,8 +184,19 @@ function buildEnvironment(targetRoot, cell) {
   const deterministicLinkerFlags =
     cell.os === "darwin" ? "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib" : "";
   const flags = [remapFlag, deterministicLinkerFlags].filter((flag) => flag !== "").join(" ");
+  const environment = {};
+  for (const name of BUILD_ENVIRONMENT_ALLOWLIST) {
+    const value = process.env[name];
+    if (value !== undefined) environment[name] = value;
+  }
+  const cargoHome = cargoHomeDirectory(process.env);
+  if (cargoHome !== null) environment.CARGO_HOME = cargoHome;
+  const home = homeDirectory(process.env);
+  if (home !== null && environment.RUSTUP_HOME === undefined) {
+    environment.RUSTUP_HOME = join(home, ".rustup");
+  }
   return {
-    ...process.env,
+    ...environment,
     CARGO_INCREMENTAL: "0",
     CARGO_TARGET_DIR: targetRoot,
     SOURCE_DATE_EPOCH: process.env.SOURCE_DATE_EPOCH ?? "0",
@@ -182,10 +204,40 @@ function buildEnvironment(targetRoot, cell) {
   };
 }
 
+const BUILD_ENVIRONMENT_ALLOWLIST = Object.freeze([
+  "PATH",
+  "Path",
+  "HOME",
+  "USERPROFILE",
+  "HOMEDRIVE",
+  "HOMEPATH",
+  "CARGO_HOME",
+  "RUSTUP_HOME",
+  "TMPDIR",
+  "TMP",
+  "TEMP",
+  "SystemRoot",
+  "WINDIR",
+  "COMSPEC",
+  "PATHEXT",
+]);
+
+const CARGO_ENVIRONMENT_ALLOWLIST = Object.freeze([
+  "CARGO_BUILD_TARGET",
+  "CARGO_TARGET_DIR",
+  "CARGO_HOME",
+]);
+
+const CARGO_CONFIG_NAMES = Object.freeze(["config", "config.toml"]);
+
 const ARTIFACT_AFFECTING_ENVIRONMENT = Object.freeze([
+  "AS",
   "AR",
   "CC",
   "CFLAGS",
+  "C_INCLUDE_PATH",
+  "CPLUS_INCLUDE_PATH",
+  "CPPFLAGS",
   "CARGO_BUILD_RUSTC",
   "CARGO_BUILD_RUSTDOC",
   "CARGO_ENCODED_RUSTFLAGS",
@@ -198,7 +250,24 @@ const ARTIFACT_AFFECTING_ENVIRONMENT = Object.freeze([
   "CARGO_PROFILE_RELEASE_STRIP",
   "CXX",
   "CXXFLAGS",
+  "CLANG_PATH",
+  "CMAKE_PREFIX_PATH",
+  "DEVELOPER_DIR",
+  "DYLD_FALLBACK_FRAMEWORK_PATH",
+  "DYLD_FALLBACK_LIBRARY_PATH",
+  "DYLD_FRAMEWORK_PATH",
+  "DYLD_LIBRARY_PATH",
+  "LD_LIBRARY_PATH",
+  "LDFLAGS",
+  "LIBRARY_PATH",
+  "LD",
   "MACOSX_DEPLOYMENT_TARGET",
+  "NM",
+  "OBJC",
+  "OBJCFLAGS",
+  "PKG_CONFIG_LIBDIR",
+  "PKG_CONFIG_PATH",
+  "PKG_CONFIG_SYSROOT_DIR",
   "RUSTC",
   "RUSTC_BOOTSTRAP",
   "RUSTC_LINKER",
@@ -208,6 +277,15 @@ const ARTIFACT_AFFECTING_ENVIRONMENT = Object.freeze([
   "RUSTDOCFLAGS",
   "RUSTFLAGS",
   "RUSTUP_TOOLCHAIN",
+  "RANLIB",
+  "SDKROOT",
+  "STRIP",
+  "TARGET_CC",
+  "TARGET_CFLAGS",
+  "TARGET_CXX",
+  "TARGET_LDFLAGS",
+  "VCPKG_ROOT",
+  "WASI_SDK_PATH",
 ]);
 
 export function assertHermeticBuildEnvironment(environment = process.env) {
@@ -244,6 +322,111 @@ export function assertHermeticBuildEnvironment(environment = process.env) {
     fail(
       "SYTUI_NATIVE_BUILD_INPUT_INVALID",
       `${configuredTargetOverride} must be unset for a reproducible native build`,
+    );
+  }
+  for (const name of Object.keys(environment)) {
+    if (
+      name.startsWith("CARGO_") &&
+      !CARGO_ENVIRONMENT_ALLOWLIST.includes(name) &&
+      typeof environment[name] === "string" &&
+      environment[name].trim() !== ""
+    ) {
+      fail(
+        "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+        `${name} is not allowed for a reproducible native build; use the declared build configuration instead`,
+      );
+    }
+    if (
+      name.startsWith("RUSTUP_") &&
+      name !== "RUSTUP_HOME" &&
+      typeof environment[name] === "string" &&
+      environment[name].trim() !== ""
+    ) {
+      fail(
+        "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+        `${name} is not allowed for a reproducible native build; use rust-toolchain.toml instead`,
+      );
+    }
+  }
+  const home = homeDirectory(environment);
+  for (const [name, suffix] of [
+    ["CARGO_HOME", ".cargo"],
+    ["RUSTUP_HOME", ".rustup"],
+  ]) {
+    const configuredHome = environment[name];
+    if (
+      typeof configuredHome === "string" &&
+      configuredHome.trim() !== "" &&
+      (home === null || resolve(configuredHome) !== join(home, suffix))
+    ) {
+      fail(
+        "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+        `${name} must be the default home below HOME for a reproducible native build`,
+      );
+    }
+  }
+  assertCargoConfigurationIsHermetic(environment);
+}
+
+function homeDirectory(environment) {
+  const home = [environment.HOME, environment.USERPROFILE].find(
+    (value) => typeof value === "string" && value.trim() !== "",
+  );
+  if (home !== undefined) return resolve(home);
+  if (
+    typeof environment.HOMEDRIVE === "string" &&
+    typeof environment.HOMEPATH === "string" &&
+    environment.HOMEDRIVE.length > 0 &&
+    environment.HOMEPATH.length > 0
+  ) {
+    return resolve(`${environment.HOMEDRIVE}${environment.HOMEPATH}`);
+  }
+  return null;
+}
+
+function cargoHomeDirectory(environment) {
+  const configured = environment.CARGO_HOME;
+  if (typeof configured === "string" && configured.trim() !== "") return resolve(configured);
+  const home = homeDirectory(environment);
+  return home === null ? null : join(home, ".cargo");
+}
+
+function cargoConfigCandidates(environment) {
+  const candidates = [];
+  const cargoHome = cargoHomeDirectory(environment);
+  if (cargoHome !== null) {
+    for (const name of CARGO_CONFIG_NAMES) candidates.push(join(cargoHome, name));
+  }
+  let ancestor = REPOSITORY_ROOT;
+  while (true) {
+    for (const name of CARGO_CONFIG_NAMES) candidates.push(join(ancestor, ".cargo", name));
+    const parent = dirname(ancestor);
+    if (parent === ancestor) break;
+    ancestor = parent;
+  }
+  const globalCargoRoot =
+    process.platform === "win32"
+      ? typeof environment.ProgramData === "string" && environment.ProgramData.length > 0
+        ? join(environment.ProgramData, "cargo")
+        : null
+      : "/etc/cargo";
+  if (globalCargoRoot !== null) {
+    for (const name of CARGO_CONFIG_NAMES) candidates.push(join(globalCargoRoot, name));
+  }
+  return [...new Set(candidates)];
+}
+
+function assertCargoConfigurationIsHermetic(environment) {
+  const repositoryConfigs = new Set(
+    CARGO_CONFIG_NAMES.map((name) => join(REPOSITORY_ROOT, ".cargo", name)),
+  );
+  const external = cargoConfigCandidates(environment).find(
+    (path) => existsSync(path) && !repositoryConfigs.has(path),
+  );
+  if (external !== undefined) {
+    fail(
+      "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+      `Cargo configuration must be repository-owned; remove ${external} or use the declared configuration`,
     );
   }
 }
@@ -514,58 +697,140 @@ function readObject(path, label) {
   let value;
   try {
     value = JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
+  } catch {
     fail("SYTUI_NATIVE_AGGREGATE_INVALID", `unable to read ${label} at ${path}`);
   }
   if (!isRecord(value)) fail("SYTUI_NATIVE_AGGREGATE_INVALID", `${label} is not an object`);
   return value;
 }
 
-function assertAggregateCellProvenance(cell, attestation, provenance) {
-  const artifact = provenance.artifact;
+function verifyInputDigest(record, path, expectedPath, label) {
   if (
-    provenance.aggregate === true ||
-    provenance.cell !== cell.id ||
-    provenance.target !== cell.target ||
-    provenance.profile !== PROFILE ||
-    provenance.attestation !== cell.attestation ||
-    !isRecord(provenance.build) ||
-    JSON.stringify(provenance.build) !== JSON.stringify(attestation.build) ||
-    !isRecord(artifact) ||
-    artifact.path !== cell.artifact ||
-    artifact.sha256 !== attestation.sha256 ||
-    artifact.bytes !== attestation.size
+    !isRecord(record) ||
+    Array.isArray(record) ||
+    record.path !== expectedPath ||
+    !SHA256_PATTERN.test(record.sha256) ||
+    !Number.isSafeInteger(record.bytes) ||
+    record.bytes < 1
   ) {
-    fail(
-      "SYTUI_NATIVE_AGGREGATE_INPUT_INVALID",
-      `cell ${cell.id} build provenance does not describe its attestation`,
-    );
+    fail("SYTUI_NATIVE_AGGREGATE_INPUT_INVALID", `${label} is malformed`);
   }
-  for (const field of ["source", "toolchain", "reproducibility", "notices", "symbol", "load"]) {
-    if (!isRecord(provenance[field])) {
-      fail(
-        "SYTUI_NATIVE_AGGREGATE_INPUT_INVALID",
-        `cell ${cell.id} build provenance is missing ${field} metadata`,
-      );
-    }
+  const bytes = readFileSync(path);
+  const actual = {
+    path: expectedPath,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    bytes: bytes.byteLength,
+  };
+  if (actual.sha256 !== record.sha256 || actual.bytes !== record.bytes) {
+    fail("SYTUI_NATIVE_AGGREGATE_INPUT_INVALID", `${label} bytes are stale`);
   }
+  return Object.freeze(actual);
+}
+
+function assertInputMetadata(manifestPath, checksumsPath, cell, attestation) {
+  const manifest = readObject(manifestPath, `${cell.id} manifest`);
+  const checksums = readObject(checksumsPath, `${cell.id} checksums`);
+  const builtArtifact = manifest.built?.artifact;
+  const manifestRecord = Array.isArray(manifest.artifacts)
+    ? manifest.artifacts.filter((record) => record?.cell === cell.id)
+    : [];
+  const checksumRecord = Array.isArray(checksums.cells)
+    ? checksums.cells.filter((record) => record?.cell === cell.id)
+    : [];
   if (
-    provenance.notices.required !== true ||
-    !Array.isArray(provenance.notices.files) ||
-    provenance.notices.files.length === 0 ||
-    !isRecord(provenance.install) ||
-    JSON.stringify(provenance.install) !== JSON.stringify(CONFIG.install)
+    manifest.aggregate === true ||
+    manifest.schemaVersion !== CONFIG.schemaVersion ||
+    manifest.packageName !== CONFIG.packageName ||
+    manifest.crate !== CONFIG.crate ||
+    manifest.runtimeAbi !== CONFIG.runtimeAbi ||
+    !isRecord(builtArtifact) ||
+    manifest.built?.cell !== cell.id ||
+    manifest.built?.target !== cell.target ||
+    builtArtifact.path !== cell.artifact ||
+    builtArtifact.sha256 !== attestation.sha256 ||
+    builtArtifact.bytes !== attestation.size ||
+    manifestRecord.length !== 1 ||
+    !isRecord(manifestRecord[0]) ||
+    manifestRecord[0].target !== cell.target ||
+    manifestRecord[0].artifact !== cell.artifact ||
+    manifestRecord[0].sha256 !== attestation.sha256 ||
+    manifestRecord[0].bytes !== attestation.size ||
+    manifestRecord[0].available !== true ||
+    checksums.schemaVersion !== CONFIG.schemaVersion ||
+    checksums.algorithm !== "sha256" ||
+    checksumRecord.length !== 1 ||
+    !isRecord(checksumRecord[0]) ||
+    checksumRecord[0].target !== cell.target ||
+    checksumRecord[0].artifact !== cell.artifact ||
+    checksumRecord[0].sha256 !== attestation.sha256 ||
+    checksumRecord[0].bytes !== attestation.size ||
+    checksumRecord[0].available !== true ||
+    !Array.isArray(checksums.artifacts) ||
+    !checksums.artifacts.some(
+      (record) => record?.path === cell.artifact && record.sha256 === attestation.sha256,
+    )
   ) {
-    fail(
-      "SYTUI_NATIVE_AGGREGATE_INPUT_INVALID",
-      `cell ${cell.id} build provenance has incomplete release metadata`,
-    );
+    fail("SYTUI_NATIVE_AGGREGATE_INPUT_INVALID", `${cell.id} manifest/checksums are stale`);
   }
 }
 
-function aggregateCellProvenance(record, provenance) {
+function assertInputBuildRecords({
+  artifactPath,
+  metadataPath,
+  manifestPath,
+  checksumsPath,
+  provenancePath,
+  cell,
+  attestation,
+}) {
+  const buildRecords = attestation.buildRecords;
+  const manifest = verifyInputDigest(
+    buildRecords.manifest,
+    manifestPath,
+    "dist/native/manifest.json",
+    `${cell.id} manifest`,
+  );
+  const checksums = verifyInputDigest(
+    buildRecords.checksums,
+    checksumsPath,
+    "dist/native/checksums.json",
+    `${cell.id} checksums`,
+  );
+  const provenance = verifyInputDigest(
+    buildRecords.provenance,
+    provenancePath,
+    "dist/native/provenance.json",
+    `${cell.id} provenance`,
+  );
+  if (
+    attestation.manifestSha256 !== manifest.sha256 ||
+    attestation.checksumsSha256 !== checksums.sha256 ||
+    attestation.nativeBuildProvenanceSha256 !== provenance.sha256 ||
+    buildRecords.provenance.sha256 !== provenance.sha256 ||
+    buildRecords.provenance.bytes !== provenance.bytes
+  ) {
+    fail("SYTUI_NATIVE_AGGREGATE_INPUT_INVALID", `${cell.id} build record digests are stale`);
+  }
+  const artifact = logicalFileRecord(artifactPath, cell.artifact);
+  if (artifact.sha256 !== attestation.sha256 || artifact.bytes !== attestation.size) {
+    fail("SYTUI_NATIVE_AGGREGATE_INPUT_INVALID", `${cell.id} artifact bytes are stale`);
+  }
+  assertInputMetadata(manifestPath, checksumsPath, cell, attestation);
   return Object.freeze({
-    ...provenance,
+    artifact,
+    attestation: logicalFileRecord(metadataPath, cell.attestation),
+    manifest,
+    checksums,
+    provenance,
+  });
+}
+
+function aggregateCellProvenance(record, provenance, inputRecords) {
+  return Object.freeze({
+    schemaVersion: provenance.schemaVersion,
+    packageName: provenance.packageName,
+    crate: provenance.crate,
+    runtimeAbi: provenance.runtimeAbi,
     cell: record.cell,
     target: record.target,
     profile: PROFILE,
@@ -575,6 +840,15 @@ function aggregateCellProvenance(record, provenance) {
       sha256: record.sha256,
       bytes: record.bytes,
     }),
+    source: provenance.source,
+    toolchain: provenance.toolchain,
+    reproducibility: provenance.reproducibility,
+    notices: provenance.notices,
+    symbol: provenance.symbol,
+    load: provenance.load,
+    build: provenance.build,
+    install: provenance.install,
+    input: inputRecords,
   });
 }
 
@@ -644,23 +918,24 @@ export function copyAggregateArtifact(
 
 export function cleanSingleCellNativeOutputs(destination, compatibilityPath) {
   const outputDirectory = dirname(compatibilityPath);
-  const generatedPaths = [
-    destination,
-    `${destination}.provenance.json`,
-    `${destination}.sha256`,
+  const generatedPaths = new Set([
     join(outputDirectory, "manifest.json"),
     join(outputDirectory, "checksums.json"),
     join(outputDirectory, "provenance.json"),
     join(outputDirectory, basename(PACKED_ATTESTATION_RELATIVE_PATH)),
-  ];
-  if (destination !== compatibilityPath) {
-    generatedPaths.push(
-      compatibilityPath,
-      `${compatibilityPath}.provenance.json`,
-      `${compatibilityPath}.sha256`,
-    );
+  ]);
+  for (const artifactPath of cells.map((cell) => join(outputDirectory, basename(cell.artifact)))) {
+    generatedPaths.add(artifactPath);
+    generatedPaths.add(`${artifactPath}.provenance.json`);
+    generatedPaths.add(`${artifactPath}.sha256`);
   }
-  for (const path of new Set(generatedPaths)) rmSync(path, { force: true });
+  generatedPaths.add(destination);
+  generatedPaths.add(`${destination}.provenance.json`);
+  generatedPaths.add(`${destination}.sha256`);
+  generatedPaths.add(compatibilityPath);
+  generatedPaths.add(`${compatibilityPath}.provenance.json`);
+  generatedPaths.add(`${compatibilityPath}.sha256`);
+  for (const path of generatedPaths) rmSync(path, { force: true });
 }
 
 function aggregateNativeArtifacts(inputRoot) {
@@ -694,6 +969,21 @@ function aggregateNativeArtifacts(inputRoot) {
       cell.attestation,
       `${cell.id} attestation`,
     );
+    const inputManifest = resolveAggregateInputFile(
+      inputDirectory,
+      "dist/native/manifest.json",
+      `${cell.id} manifest`,
+    );
+    const inputChecksums = resolveAggregateInputFile(
+      inputDirectory,
+      "dist/native/checksums.json",
+      `${cell.id} checksums`,
+    );
+    const inputProvenancePath = resolveAggregateInputFile(
+      inputDirectory,
+      "dist/native/provenance.json",
+      `${cell.id} provenance`,
+    );
     const attestation = assertNativeArtifactAttestationEnvelope({
       artifactPath: inputArtifact,
       metadataPath: inputMetadata,
@@ -708,17 +998,19 @@ function aggregateNativeArtifacts(inputRoot) {
         `cell ${cell.id} uses ${attestation.build.profile} rather than ${PROFILE}`,
       );
     }
-    const provenance = readObject(
-      resolveAggregateInputFile(
-        inputDirectory,
-        "dist/native/provenance.json",
-        `${cell.id} provenance`,
-      ),
-      `${cell.id} native build provenance`,
-    );
-    assertAggregateCellProvenance(cell, attestation, provenance);
+    const inputRecords = assertInputBuildRecords({
+      artifactPath: inputArtifact,
+      metadataPath: inputMetadata,
+      manifestPath: inputManifest,
+      checksumsPath: inputChecksums,
+      provenancePath: inputProvenancePath,
+      cell,
+      attestation,
+    });
+    const provenance = readObject(inputProvenancePath, `${cell.id} native build provenance`);
+    assertNativeBuildProvenanceCell({ provenance, attestation, expectedCell: cell });
     inputAttestations.set(cell.id, attestation);
-    inputProvenance.set(cell.id, provenance);
+    inputProvenance.set(cell.id, { provenance, records: inputRecords });
   }
 
   const records = cells.map((cell) => {
@@ -744,7 +1036,8 @@ function aggregateNativeArtifacts(inputRoot) {
   const firstRecord = records[0];
   const firstAttestation =
     firstCell === undefined ? undefined : inputAttestations.get(firstCell.id);
-  const firstProvenance = firstCell === undefined ? undefined : inputProvenance.get(firstCell.id);
+  const firstInput = firstCell === undefined ? undefined : inputProvenance.get(firstCell.id);
+  const firstProvenance = firstInput?.provenance;
   if (
     firstCell === undefined ||
     firstRecord === undefined ||
@@ -771,11 +1064,11 @@ function aggregateNativeArtifacts(inputRoot) {
     cargoLock: fileRecord(join(REPOSITORY_ROOT, "Cargo.lock")),
   });
   const cellProvenance = records.map((record) => {
-    const provenance = inputProvenance.get(record.cell);
-    if (provenance === undefined) {
+    const input = inputProvenance.get(record.cell);
+    if (input === undefined) {
       fail("SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE", `missing provenance ${record.cell}`);
     }
-    return aggregateCellProvenance(record, provenance);
+    return aggregateCellProvenance(record, input.provenance, input.records);
   });
   const built = Object.freeze({
     cell: firstCell.id,
