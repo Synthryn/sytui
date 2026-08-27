@@ -18,6 +18,13 @@ use sytui_protocol::{MAX_NESTING_DEPTH, MAX_RECORDS};
 
 /// Maximum number of nodes admitted by the default layout adapter.
 pub const MAX_LAYOUT_NODES: usize = MAX_RECORDS as usize;
+/// Maximum number of nodes accepted by an explicitly sized layout adapter.
+///
+/// The wire protocol keeps its default batch bound at [`MAX_RECORDS`], while
+/// native sessions may submit several bounded batches for one larger retained
+/// tree. Keeping this ceiling separate preserves the default contract without
+/// requiring a single oversized wire record.
+pub(crate) const MAX_LAYOUT_NODE_CAPACITY: usize = 65_536;
 /// Maximum nesting depth admitted by the default layout adapter.
 pub const MAX_LAYOUT_DEPTH: usize = MAX_NESTING_DEPTH as usize;
 /// Maximum viewport or intrinsic dimension admitted by the default adapter.
@@ -579,8 +586,12 @@ impl LayoutLimits {
         if self.max_nodes == 0 {
             return Err(LayoutError::invalid("layout node limit must be non-zero"));
         }
-        if self.max_nodes > MAX_LAYOUT_NODES {
-            return Err(LayoutError::limit("layout node limit", self.max_nodes, MAX_LAYOUT_NODES));
+        if self.max_nodes > MAX_LAYOUT_NODE_CAPACITY {
+            return Err(LayoutError::limit(
+                "layout node limit",
+                self.max_nodes,
+                MAX_LAYOUT_NODE_CAPACITY,
+            ));
         }
         if self.max_depth == 0 {
             return Err(LayoutError::invalid("layout depth limit must be non-zero"));

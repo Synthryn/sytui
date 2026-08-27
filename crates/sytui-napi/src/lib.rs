@@ -54,6 +54,7 @@ pub struct NativeCommitContext {
     /// Public frame identity carried through native execution and output.
     pub frame: Option<String>,
     pub target_bindings: Option<Vec<NativeTargetBinding>>,
+    pub overlays: Option<Vec<NativeOverlay>>,
 }
 
 /// Binds a public scene target to the opaque native retained-node handle used
@@ -64,6 +65,20 @@ pub struct NativeTargetBinding {
     pub public_node: String,
     pub native_node: String,
     pub generation: String,
+}
+
+/// A bounded overlay placement solved by the native layout engine.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeOverlay {
+    pub id: String,
+    pub owner: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub z_index: i32,
+    pub clip_to_owner: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -547,11 +562,26 @@ fn bound_hit_regions(
     by_native: &BTreeMap<u64, &TargetBinding>,
     placements_by_native: &BTreeMap<u64, &NativeGeometryPlacement>,
 ) -> Vec<NativeGeometryHitRegion> {
+    let mut paint_order = placements.iter().collect::<Vec<_>>();
+    paint_order.sort_by_key(|placement| (placement.z_index, placement.source_order));
+    let paint_order = paint_order
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, placement)| {
+            u32::try_from(index).ok().map(|order| (placement.native_node.clone(), order))
+        })
+        .collect::<BTreeMap<_, _>>();
     placements
         .iter()
         .filter_map(|placement| {
             let native_node = placement.native_node.parse::<u64>().ok()?;
-            let binding = by_native.get(&native_node).copied()?;
+            let target_native = if placement.is_overlay {
+                placement.native_owner.as_deref()?.parse::<u64>().ok()?
+            } else {
+                native_node
+            };
+            let target_placement = placements_by_native.get(&target_native).copied()?;
+            let target_binding = by_native.get(&target_native).copied()?;
             let owner_native = placement
                 .native_owner
                 .as_deref()
@@ -561,9 +591,9 @@ fn bound_hit_regions(
             let owner_placement = placements_by_native.get(&owner_native).copied();
             let owner_binding = by_native.get(&owner_native).copied();
             let target = NativeGeometryTarget {
-                node: binding.public_node.to_string(),
-                generation: placement.generation.clone(),
-                native_node: placement.native_node.clone(),
+                node: target_binding.public_node.to_string(),
+                generation: target_placement.generation.clone(),
+                native_node: target_native.to_string(),
             };
             let owner = owner_binding
                 .map(|owner_binding| NativeGeometryTarget {
@@ -583,7 +613,7 @@ fn bound_hit_regions(
                 owner_span: owner_placement.and_then(|owner| owner.clipped_rect.clone()),
                 scroll_offset: placement.scroll_offset.clone(),
                 visible: placement.visible,
-                paint_order: placement.source_order,
+                paint_order: paint_order.get(&placement.native_node).copied().unwrap_or(0),
             })
         })
         .collect()
@@ -851,6 +881,7 @@ impl NativeSession {
         rows: u32,
         target_bindings: Option<Vec<NativeTargetBinding>>,
         frame: Option<String>,
+        overlays: Option<Vec<NativeOverlay>>,
     ) -> napi::Result<CommitAck> {
         self.commit_with_context_handle(
             bytes.as_ref(),
@@ -862,6 +893,7 @@ impl NativeSession {
                 rows,
                 frame,
                 target_bindings,
+                overlays,
             },
         )
         .map_err(Into::into)
@@ -1794,6 +1826,7 @@ mod tests {
                         native_node: String::from("1"),
                         generation: String::from("1"),
                     }]),
+                    overlays: None,
                 },
             )
             .expect("contextual root accepted");
@@ -1850,6 +1883,7 @@ mod tests {
                             generation: String::from("1"),
                         },
                     ]),
+                    overlays: None,
                 },
             )
             .expect("interactive root accepted");
@@ -1889,6 +1923,7 @@ mod tests {
                 native_node: String::from("1"),
                 generation: String::from(generation),
             }]),
+            overlays: None,
         };
         session
             .commit_with_context_handle(&root_batch(1), context("1"))
@@ -1943,6 +1978,7 @@ mod tests {
                     rows: 30,
                     frame: None,
                     target_bindings: None,
+                    overlays: None,
                 },
             )
             .expect("contextual root accepted");

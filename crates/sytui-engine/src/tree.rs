@@ -195,7 +195,8 @@ impl Engine {
     ///
     /// Returns an error when retained nodes cannot be mapped into the layout model.
     pub fn layout_request(&self, viewport: LayoutViewport) -> Result<LayoutRequest, LayoutError> {
-        let root = LayoutMapper::new(LayoutLimits::default())
+        let limits = self.state.layout_limits();
+        let root = LayoutMapper::new(limits)
             .map_state(&self.state, &BTreeMap::new())
             .map_err(LayoutError::from)?;
         Ok(LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() })
@@ -210,18 +211,23 @@ impl Engine {
     ///
     /// Returns an error when retained nodes or the viewport violate layout bounds.
     pub fn layout(&mut self, viewport: LayoutViewport) -> Result<LayoutResult, LayoutError> {
+        let limits = self.state.layout_limits();
         let dirty_ids = self.state.layout_dirty_ids();
         if dirty_ids.is_empty() && self.state.layout_revision == self.state.revision {
             if let Some(result) = self.state.layout_cache.no_op_result_for_viewport(viewport) {
                 return Ok(result);
             }
         }
-        let (root, mapped_nodes) = LayoutMapper::new(LayoutLimits::default())
+        let (root, mapped_nodes) = LayoutMapper::new(limits)
             .map_state_with_count(&self.state, &BTreeMap::new())
             .map_err(LayoutError::from)?;
         let request =
             LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() };
-        let result = LayoutAdapter::new().solve_incremental_with_cache(
+        let result = LayoutAdapter::with_limits_and_measurement_limits(
+            limits,
+            self.state.intrinsic_measurements.limits(),
+        )
+        .solve_incremental_with_cache(
             &request,
             &mut self.state.layout_cache,
             &dirty_ids,
@@ -249,13 +255,18 @@ impl Engine {
         viewport: LayoutViewport,
         overlays: Vec<LayoutOverlay>,
     ) -> Result<LayoutResult, LayoutError> {
+        let limits = self.state.layout_limits();
         self.state.validate_overlay_owners(&overlays)?;
         let dirty_ids = self.state.layout_dirty_ids();
-        let (root, mapped_nodes) = LayoutMapper::new(LayoutLimits::default())
+        let (root, mapped_nodes) = LayoutMapper::new(limits)
             .map_state_with_count(&self.state, &BTreeMap::new())
             .map_err(LayoutError::from)?;
         let request = LayoutRequest { viewport, root, conditions: Vec::new(), overlays };
-        let result = LayoutAdapter::new().solve_incremental_with_cache(
+        let result = LayoutAdapter::with_limits_and_measurement_limits(
+            limits,
+            self.state.intrinsic_measurements.limits(),
+        )
+        .solve_incremental_with_cache(
             &request,
             &mut self.state.layout_cache,
             &dirty_ids,
@@ -503,6 +514,16 @@ impl EngineState {
             last_screen: None,
             last_transaction: None,
             revision: 0,
+        }
+    }
+
+    fn layout_limits(&self) -> LayoutLimits {
+        LayoutLimits {
+            max_nodes: usize::try_from(self.limits.max_records())
+                .unwrap_or(usize::MAX)
+                .min(crate::layout::MAX_LAYOUT_NODE_CAPACITY),
+            max_depth: crate::layout::MAX_LAYOUT_DEPTH,
+            max_dimension: crate::layout::MAX_LAYOUT_DIMENSION,
         }
     }
 

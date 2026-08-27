@@ -74,6 +74,8 @@ export interface NativeCommitContext {
   /** Public frame identity carried into the native applied witness. */
   readonly frame?: string;
   readonly targetBindings?: readonly NativeTargetBinding[];
+  /** Explicit native overlay placements admitted with this frame. */
+  readonly overlays?: readonly NativeOverlay[];
 }
 
 /** A mutation submission with the witness used to produce its frame. */
@@ -87,6 +89,18 @@ export interface NativeTargetBinding {
   readonly publicNode: string;
   readonly nativeNode: string;
   readonly generation: string;
+}
+
+/** A bounded overlay placement solved by the native layout engine. */
+export interface NativeOverlay {
+  readonly id: string;
+  readonly owner: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly zIndex: number;
+  readonly clipToOwner: boolean;
 }
 
 /** Witness emitted only after a native frame was applied and output admitted. */
@@ -567,6 +581,7 @@ function nativeOptionalSessionMethods(
                 context.rows,
                 context.targetBindings,
                 context.frame,
+                context.overlays,
               ),
               artifactPath,
             );

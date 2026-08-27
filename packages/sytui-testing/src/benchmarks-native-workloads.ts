@@ -7,6 +7,7 @@ import {
   type NativeOutputChunk,
   type NativeSessionHandle,
   type NativeTargetBinding,
+  type NativeOverlay,
 } from "@sytui/host-node";
 import {
   encodeSliceMutationBatch,
@@ -18,6 +19,18 @@ import {
 import type { JsonValue } from "@sytui/spec";
 
 import { BenchmarkFailure, type BenchmarkPhase } from "./benchmarks.ts";
+import {
+  nativeInput,
+  nativeInputBytes,
+  nativeInputProof,
+  nativeInputRecord,
+  nativeRectCenter,
+  nativeRectProof,
+  nativeScrollProof,
+  nativeSizeProof,
+  runNativeW07Interaction,
+  waitForNativeReadyCount,
+} from "./benchmarks-native-interaction.ts";
 import type { WorkloadExecution } from "./benchmarks-workloads.ts";
 
 interface MutableCounters {
@@ -30,14 +43,11 @@ interface MutableCounters {
   changedCells: number;
 }
 
-const NATIVE_MAX_READY_CHECKS = 100_000;
-const NATIVE_READY_YIELD_INTERVAL = 128;
 const NATIVE_MAX_OUTPUT_BYTES = 4_194_304;
-const NATIVE_MAX_TREE_NODES = 4_095;
-const NATIVE_MAX_BATCH_MUTATIONS = NATIVE_MAX_TREE_NODES - 1;
+const NATIVE_MAX_TREE_NODES = 8_191;
+const NATIVE_MAX_BATCH_MUTATIONS = 4_095;
 const W02_NODE_COUNT = 5_000;
 const W02_MUTABLE_NODE_COUNT = W02_NODE_COUNT - 2;
-const NATIVE_WAIT_CELL = new Int32Array(new SharedArrayBuffer(4));
 
 function emptyPhases(): Record<BenchmarkPhase, number> {
   return {
@@ -100,7 +110,7 @@ function finish(
   });
 }
 
-interface NativeWorkloadOutputReceipt {
+export interface NativeWorkloadOutputReceipt {
   readonly transaction: string;
   readonly frame: string;
   readonly rootEpoch: string;
@@ -109,7 +119,7 @@ interface NativeWorkloadOutputReceipt {
   readonly chunks: number;
 }
 
-interface NativeWorkloadCommit {
+export interface NativeWorkloadCommit {
   readonly acknowledgement: NativeCommitAcknowledgement;
   readonly applied: NativeAppliedCommit;
   readonly output: NativeWorkloadOutputReceipt | null;
@@ -257,19 +267,32 @@ function nativeFocusBatch(transaction: number): Uint8Array {
     { handle: nativeHandle(2), kind: "create-view", parent: root },
     { handle: nativeHandle(3), kind: "create-view", parent: root },
     { handle: nativeHandle(4), kind: "create-view", parent: root },
-    { handle: nativeHandle(5), kind: "create-text", parent: nativeHandle(2), text: "content" },
-    { handle: nativeHandle(6), kind: "create-text", parent: nativeHandle(4), text: "modal" },
+  ];
+  for (let node = 5; node <= 34; node += 1) {
+    operations.push({
+      handle: nativeHandle(node),
+      kind: "create-text",
+      parent: nativeHandle(2),
+      text: `content-${node - 4}`,
+    });
+  }
+  operations.push(
+    { handle: nativeHandle(35), kind: "create-text", parent: nativeHandle(4), text: "modal" },
     nativeStyle(root, "width", nativeText("cells:80")),
     nativeStyle(root, "height", nativeText("cells:24")),
     nativeStyle(root, "overflow", nativeText("clip")),
     nativeStyle(nativeHandle(2), "width", nativeText("cells:80")),
     nativeStyle(nativeHandle(2), "height", nativeText("cells:20")),
     nativeStyle(nativeHandle(2), "overflow", nativeText("scroll")),
+    nativeStyle(nativeHandle(2), "focusable", nativeText("true")),
+    nativeStyle(nativeHandle(2), "pointerEvents", nativeText("auto")),
     nativeStyle(nativeHandle(3), "width", nativeText("cells:36")),
     nativeStyle(nativeHandle(3), "height", nativeText("cells:12")),
     nativeStyle(nativeHandle(4), "width", nativeText("cells:40")),
     nativeStyle(nativeHandle(4), "height", nativeText("cells:10")),
-  ];
+    nativeStyle(nativeHandle(4), "focusable", nativeText("true")),
+    nativeStyle(nativeHandle(4), "pointerEvents", nativeText("auto")),
+  );
   return nativeBatch(operations, transaction);
 }
 
@@ -283,9 +306,13 @@ function nativeContext(
   columns: number,
   rows: number,
   frame: string,
-  targetNode?: number,
+  targetNodes?: number | readonly number[],
+  overlays?: readonly NativeOverlay[],
 ): NativeCommitContext {
-  const targetBindings = targetNode === undefined ? undefined : [nativeTargetBinding(targetNode)];
+  const targetBindings =
+    targetNodes === undefined
+      ? undefined
+      : (typeof targetNodes === "number" ? [targetNodes] : targetNodes).map(nativeTargetBinding);
   return Object.freeze({
     columns,
     frame,
@@ -294,6 +321,7 @@ function nativeContext(
     sceneRevision,
     sessionGeneration: "1",
     ...(targetBindings === undefined ? {} : { targetBindings: Object.freeze(targetBindings) }),
+    ...(overlays === undefined ? {} : { overlays: Object.freeze(overlays) }),
   });
 }
 
@@ -302,16 +330,7 @@ function nativeReadyCount(session: NativeSessionHandle): number {
 }
 
 function waitForNativeReady(session: NativeSessionHandle, transaction: string): void {
-  for (let attempt = 0; attempt < NATIVE_MAX_READY_CHECKS; attempt += 1) {
-    if (nativeReadyCount(session) > 0) return;
-    if (attempt % NATIVE_READY_YIELD_INTERVAL === 0) {
-      Atomics.wait(NATIVE_WAIT_CELL, 0, 0, 1);
-    }
-  }
-  throw new BenchmarkFailure(
-    "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-    `native benchmark commit ${transaction} did not become ready`,
-  );
+  waitForNativeReadyCount(() => nativeReadyCount(session), transaction);
 }
 
 function drainNativeOutput(
@@ -514,17 +533,7 @@ function recordNativeCounters(target: MutableCounters, commit: NativeWorkloadCom
   target.writeCalls += output?.chunks ?? 0;
 }
 
-function nativeFocusNode(commit: NativeWorkloadCommit, nativeNode: number): string | null {
-  const geometry = nativeGeometry(commit);
-  const placement = geometry.placements.find(
-    (candidate) => candidate.nativeNode === String(nativeNode) && candidate.visible,
-  );
-  return placement?.node ?? null;
-}
-
-function nativeTreeShard(
-  nodeCount: number,
-  nodeOffset: number,
+function nativeTreeSweep(
   mutationCount: number,
   transaction: number,
 ): readonly NativeWorkloadCommit[] {
@@ -532,29 +541,21 @@ function nativeTreeShard(
     const commits: NativeWorkloadCommit[] = [];
     let nextTransaction = transaction;
     const baseBatches = nativeTreeBatches(
-      nodeCount,
+      W02_NODE_COUNT,
       nextTransaction,
-      (node) => `node-${nodeOffset + node - 1}`,
+      (node) => `node-${node - 1}`,
     );
     for (const batch of baseBatches) {
-      commits.push(
-        nativeCommit(session, batch, nativeContext("1", "1", 120, 40, `w02-base-${nodeOffset}`)),
-      );
+      commits.push(nativeCommit(session, batch, nativeContext("1", "1", 120, 40, "w02-base")));
       nextTransaction += 1;
     }
     const updateBatches = nativeUpdateBatches(
       mutationCount,
       nextTransaction,
-      (node) => `changed-${nodeOffset + node - 2}`,
+      (node) => `changed-${node - 2}`,
     );
     for (const batch of updateBatches) {
-      commits.push(
-        nativeCommit(
-          session,
-          batch,
-          nativeContext("2", "1", 120, 40, `w02-mutation-${nodeOffset}`),
-        ),
-      );
+      commits.push(nativeCommit(session, batch, nativeContext("2", "1", 120, 40, "w02-mutation")));
       nextTransaction += 1;
     }
     return Object.freeze(commits);
@@ -592,21 +593,82 @@ export function runNativeW00(nowMicros: () => number): WorkloadExecution {
 export function runNativeW01(nowMicros: () => number): WorkloadExecution {
   const phases = emptyPhases();
   const counters = baseCounters();
-  const commit = withNativeSession((session) =>
-    phase(phases, "admission", nowMicros, () =>
-      nativeCommit(session, nativePanelBatch(1), nativeContext("1", "1", 120, 40, "w01-frame", 2)),
-    ),
-  );
+  const overlay: NativeOverlay = Object.freeze({
+    clipToOwner: true,
+    height: 8,
+    id: "100",
+    owner: "3",
+    width: 30,
+    x: 20,
+    y: 4,
+    zIndex: 10,
+  });
+  const targetNodes = Object.freeze([1, 2, 3, 4, 5, 6, 7]);
+  const interaction = withNativeSession((session) => {
+    const commit = phase(phases, "admission", nowMicros, () =>
+      nativeCommit(
+        session,
+        nativePanelBatch(1),
+        nativeContext("1", "1", 120, 40, "w01-frame", targetNodes, [overlay]),
+      ),
+    );
+    const geometry = nativeGeometry(commit);
+    const overlayPlacement = geometry.placements.find(
+      (placement) => placement.nativeNode === overlay.id && placement.isOverlay,
+    );
+    const clipped = overlayPlacement?.clippedRect;
+    if (overlayPlacement === undefined || clipped === null || clipped === undefined) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+        "native W01 overlay did not publish visible clipped geometry",
+      );
+    }
+    if (overlayPlacement.zIndex <= 0 || clipped.width >= overlayPlacement.rect.width) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+        "native W01 overlay receipt did not prove clipping and paint order",
+      );
+    }
+    const [column, row] = nativeRectCenter(clipped);
+    const input = phase(phases, "interaction", nowMicros, () =>
+      nativeInput(session, nativeInputBytes(column, row), commit.applied.transaction),
+    );
+    const focus = nativeInputRecord(input, "focus");
+    const pointer = nativeInputRecord(input, "mouse");
+    if (
+      focus.event.type !== "focus" ||
+      !focus.event.focused ||
+      pointer.event.type !== "mouse" ||
+      pointer.target === null ||
+      pointer.event.action !== "press"
+    ) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+        "native W01 interaction receipts did not contain focus and pointer evidence",
+      );
+    }
+    return Object.freeze({ column, commit, focus, input, overlayPlacement, pointer, row });
+  });
+  const { commit, focus, input, overlayPlacement, pointer } = interaction;
   recordNativeCounters(counters, commit);
-  const focusedNodeId = phase(phases, "interaction", nowMicros, () => nativeFocusNode(commit, 2));
   const geometry = nativeGeometry(commit);
   return finish(
     "navbar-sidebar-panel-modal-focus-pointer",
     {
       commit: nativeCommitProof(commit),
-      focus: focusedNodeId,
+      focus: {
+        focused: focus.event.type === "focus" && focus.event.focused,
+        target: pointer.target?.node ?? null,
+      },
       frame: commit.applied.frame ?? commit.output?.frame ?? null,
       geometryHash: geometry.geometryHash,
+      input: nativeInputProof(input),
+      overlay: {
+        clippedRect: nativeRectProof(overlayPlacement.clippedRect),
+        nativeNode: overlayPlacement.nativeNode,
+        rect: nativeRectProof(overlayPlacement.rect),
+        zIndex: overlayPlacement.zIndex,
+      },
       placements: geometry.placements.length,
       queue: commit.acknowledgement.queued,
     },
@@ -626,26 +688,7 @@ export function runNativeW02(nowMicros: () => number): WorkloadExecution {
       Math.floor((W02_NODE_COUNT * percentage) / 100),
     );
     const result = phase(phases, "admission", nowMicros, () => {
-      const commits: NativeWorkloadCommit[] = [];
-      let remainingMutations = mutationCount;
-      let nodeOffset = 0;
-      const firstShardSize = Math.min(NATIVE_MAX_TREE_NODES, W02_NODE_COUNT);
-      const shardSizes = [firstShardSize, W02_NODE_COUNT - firstShardSize];
-      for (let shard = 0; shard < shardSizes.length; shard += 1) {
-        const nodeCount = shardSizes[shard];
-        if (nodeCount === undefined || nodeCount === 0) continue;
-        const shardMutations = Math.min(nodeCount - 1, remainingMutations);
-        commits.push(...nativeTreeShard(nodeCount, nodeOffset, shardMutations, 1));
-        remainingMutations -= shardMutations;
-        nodeOffset += nodeCount;
-      }
-      if (remainingMutations !== 0) {
-        throw new BenchmarkFailure(
-          "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-          "native benchmark mutation sweep did not cover all requested nodes",
-        );
-      }
-      return commits;
+      return nativeTreeSweep(mutationCount, 1);
     });
     for (const commit of result) recordNativeCounters(counters, commit);
     const finalCommit = result[result.length - 1];
@@ -657,8 +700,8 @@ export function runNativeW02(nowMicros: () => number): WorkloadExecution {
     }
     const finalGeometry = nativeGeometry(finalCommit);
     outcomes.push({
-      geometryHash: finalGeometry.geometryHash,
       mutationPercent: percentage,
+      finalGeometryHash: finalGeometry.geometryHash,
       receipts: result.map(nativeCommitProof),
       revision: finalCommit.applied.sceneRevision,
     });
@@ -669,24 +712,62 @@ export function runNativeW02(nowMicros: () => number): WorkloadExecution {
 export function runNativeW07(nowMicros: () => number): WorkloadExecution {
   const phases = emptyPhases();
   const counters = baseCounters();
-  const commit = withNativeSession((session) =>
-    phase(phases, "interaction", nowMicros, () =>
-      nativeCommit(session, nativeFocusBatch(1), nativeContext("1", "1", 80, 24, "w07-frame", 2)),
-    ),
+  const targetNodes = Object.freeze([1, 2, 3, 4]);
+  const interaction = runNativeW07Interaction(
+    nowMicros,
+    (name, work) => phase(phases, name, nowMicros, work),
+    (session, overlays) =>
+      nativeCommit(
+        session,
+        nativeFocusBatch(1),
+        nativeContext("1", "1", 80, 24, "w07-frame", targetNodes, overlays),
+      ),
   );
+  const {
+    commit,
+    focus,
+    input,
+    modalPlacement,
+    modalPointer,
+    popoverPlacement,
+    popoverPointer,
+    scrollContainer,
+  } = interaction;
   recordNativeCounters(counters, commit);
   const geometry = nativeGeometry(commit);
-  const focusedNodeId = phase(phases, "interaction", nowMicros, () => nativeFocusNode(commit, 2));
   return finish(
     "overlays-transparency-clipping-scrolling-wide-spans-focus-trap",
     {
       commit: nativeCommitProof(commit),
-      focus: focusedNodeId,
+      focus: {
+        focused: focus.event.type === "focus" && focus.event.focused,
+        target: modalPointer.target?.node ?? null,
+      },
       frame: commit.applied.frame ?? commit.output?.frame ?? null,
       geometryHash: geometry.geometryHash,
       hitRegions: geometry.hitRegions?.length ?? 0,
+      input: input.map(nativeInputProof),
+      modal: {
+        clippedRect: nativeRectProof(modalPlacement.clippedRect),
+        nativeNode: modalPlacement.nativeNode,
+        pointerTarget: modalPointer.target?.node ?? null,
+        rect: nativeRectProof(modalPlacement.rect),
+        zIndex: modalPlacement.zIndex,
+      },
+      popover: {
+        clippedRect: nativeRectProof(popoverPlacement.clippedRect),
+        nativeNode: popoverPlacement.nativeNode,
+        pointerTarget: popoverPointer.target?.node ?? null,
+        rect: nativeRectProof(popoverPlacement.rect),
+        zIndex: popoverPlacement.zIndex,
+      },
       placements: geometry.placements.length,
       queue: commit.acknowledgement.queued,
+      scroll: {
+        content: nativeRectProof(scrollContainer.contentRect),
+        extent: nativeSizeProof(scrollContainer.scrollExtent),
+        offset: nativeScrollProof(scrollContainer.scrollOffset),
+      },
     },
     phases,
     counters,

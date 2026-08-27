@@ -280,6 +280,7 @@ export type {
   NativeFrameSpan,
   NativeCommitContext,
   NativeCommitSubmission,
+  NativeOverlay,
   NativeOutputChunk,
   NativeTargetBinding,
   NativeGeometryHitRegion,

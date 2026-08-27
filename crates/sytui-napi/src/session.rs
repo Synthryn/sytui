@@ -17,11 +17,13 @@ use napi::{
 use napi_derive::napi;
 use sytui_engine::{
     AnsiCapabilities, AnsiColorDepth, Engine, FramePipelineOptions, HitRegion, InteractionRect,
-    LayoutViewport, PointerEvents, ScrollOffset, VisualLayer,
+    LayoutOverlay, LayoutViewport, PointerEvents, ScrollOffset, VisualLayer,
 };
 use sytui_protocol::{
-    CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, MAX_PENDING_COMMITS, Mutation,
-    MutationBatch, NodeGeneration, NodeId, SemanticEvent as ProtocolSemanticEvent, SessionId,
+    CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, Limits, MAX_BATCH_BYTES,
+    MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES, MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_TEXT_BYTES,
+    Mutation, MutationBatch, NodeGeneration, NodeId, SemanticEvent as ProtocolSemanticEvent,
+    SessionId,
 };
 use sytui_terminal::{
     AssembledInput, CompositionPhase, InputControlKind, InputErrorClass, InputErrorCode,
@@ -79,6 +81,7 @@ fn remaining_shutdown_time(deadline: Instant) -> Duration {
 
 const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
 const MAX_TARGET_BINDINGS: usize = 65_536;
+const NATIVE_ENGINE_MAX_RECORDS: u32 = 8_192;
 
 pub(super) enum WakeHandlerInner {
     Native(ThreadsafeFunction<(), (), (), Status>),
@@ -120,6 +123,7 @@ pub(super) struct CommitContext {
     pub(super) rows: u16,
     pub(super) frame: Option<String>,
     pub(super) target_bindings: Vec<TargetBinding>,
+    pub(super) overlays: Vec<LayoutOverlay>,
 }
 
 /// Dimensions captured when a commit is admitted. The native layout and
@@ -147,6 +151,7 @@ impl Default for CommitContext {
             rows: DEFAULT_ROWS,
             frame: None,
             target_bindings: Vec::new(),
+            overlays: Vec::new(),
         }
     }
 }
@@ -207,6 +212,44 @@ impl CommitContext {
                 Ok(TargetBinding { public_node, native_node, generation })
             })
             .collect::<BindingResult<Vec<_>>>()?;
+        let overlays = context.overlays.unwrap_or_default();
+        if overlays.len() > MAX_TARGET_BINDINGS {
+            return Err(BindingError::invalid_input(
+                "commit context overlays exceed the bounded overlay limit",
+            ));
+        }
+        let mut overlay_ids = std::collections::BTreeSet::new();
+        let overlays = overlays
+            .into_iter()
+            .map(|overlay| {
+                let id = parse_binding_id(&overlay.id, "overlay ID", false)?;
+                let owner_id = parse_binding_id(&overlay.owner, "overlay owner", false)?;
+                if !overlay_ids.insert(id) {
+                    return Err(BindingError::invalid_input(
+                        "commit context overlays contain duplicate IDs",
+                    ));
+                }
+                let width = overlay.width;
+                let height = overlay.height;
+                if width > sytui_engine::MAX_LAYOUT_DIMENSION
+                    || height > sytui_engine::MAX_LAYOUT_DIMENSION
+                {
+                    return Err(BindingError::invalid_input(
+                        "commit context overlay dimensions exceed the native layout bound",
+                    ));
+                }
+                Ok(LayoutOverlay {
+                    id,
+                    owner_id,
+                    x: overlay.x,
+                    y: overlay.y,
+                    width,
+                    height,
+                    z_index: overlay.z_index,
+                    clip_to_owner: overlay.clip_to_owner,
+                })
+            })
+            .collect::<BindingResult<Vec<_>>>()?;
         Ok(Self {
             session_generation: parse(
                 context.session_generation,
@@ -218,6 +261,7 @@ impl CommitContext {
             rows,
             frame,
             target_bindings,
+            overlays,
         })
     }
 
@@ -607,8 +651,20 @@ impl WorkerRuntime {
         if let Some(hook) = output_delay_hook {
             terminal.set_output_delay_hook(Arc::clone(hook));
         }
+        let engine_limits = Limits::new(
+            MAX_BATCH_BYTES,
+            NATIVE_ENGINE_MAX_RECORDS,
+            MAX_NESTING_DEPTH,
+            MAX_TEXT_BYTES,
+            MAX_EVENT_BYTES,
+            MAX_DIAGNOSTIC_BYTES,
+            MAX_PENDING_COMMITS,
+        )
+        .map_err(|error| {
+            BindingError::internal(format!("native engine limits are invalid: {error}"))
+        })?;
         Ok(Self {
-            engine: Engine::new(),
+            engine: Engine::with_limits(engine_limits),
             terminal,
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
@@ -1803,6 +1859,7 @@ impl NativeSession {
                 rows: u32::from(viewport.rows),
                 frame: None,
                 target_bindings: None,
+                overlays: None,
             },
         )
     }
@@ -2630,7 +2687,12 @@ fn apply_pending_commit(
     candidate.apply_batch(&pending.batch).map_err(|error| {
         BindingError::invalid_input(format!("mutation batch rejected during execution: {error}"))
     })?;
-    let layout = candidate.layout(pending.viewport.layout()).map_err(|error| {
+    let layout = if pending.context.overlays.is_empty() {
+        candidate.layout(pending.viewport.layout())
+    } else {
+        candidate.layout_with_overlays(pending.viewport.layout(), pending.context.overlays.clone())
+    }
+    .map_err(|error| {
         BindingError::invalid_input(format!("native layout assembly failed: {error}"))
     })?;
     let geometry = NativeInteractionGeometry::from_layout(
@@ -2848,6 +2910,7 @@ mod viewport_tests {
             rows: 4,
             frame: None,
             target_bindings: None,
+            overlays: None,
         }
     }
 
