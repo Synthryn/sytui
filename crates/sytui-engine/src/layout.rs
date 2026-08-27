@@ -345,6 +345,18 @@ pub struct LayoutPlacement {
     pub source_order: usize,
 }
 
+impl LayoutPlacement {
+    /// Return the retained node identity used to paint this placement.
+    ///
+    /// Explicit overlays have a synthetic placement identity, so their owner
+    /// is the source node admitted by the layout contract. Retained node
+    /// placements paint from their own identity.
+    #[must_use]
+    pub const fn paint_source_id(self) -> Option<u64> {
+        if self.is_overlay { self.owner_id } else { Some(self.id) }
+    }
+}
+
 /// Result of one deterministic layout solve.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LayoutResult {
@@ -486,7 +498,9 @@ impl LayoutCache {
         let result = self
             .snapshot
             .as_ref()
-            .filter(|snapshot| snapshot.request.viewport == viewport)
+            .filter(|snapshot| {
+                snapshot.request.viewport == viewport && snapshot.request.overlays.is_empty()
+            })
             .map(|snapshot| snapshot.result.clone())?;
         self.stats.solves = self.stats.solves.saturating_add(1);
         self.stats.no_op_solves = self.stats.no_op_solves.saturating_add(1);

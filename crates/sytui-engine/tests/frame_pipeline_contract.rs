@@ -3,7 +3,9 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-use sytui_engine::{AnsiEncodeOptions, Engine, FramePipelineOptions, LayoutViewport};
+use sytui_engine::{
+    AnsiEncodeOptions, Engine, FramePipelineOptions, LayoutOverlay, LayoutRect, LayoutViewport,
+};
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
     NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
@@ -377,6 +379,82 @@ fn native_pipeline_does_not_materialize_invisible_layout_placements() {
 
     let frame = engine.commit_frame(4).expect("frame");
     assert_eq!(frame.screen().text_at(0, 0), None);
+}
+
+#[test]
+fn native_pipeline_paints_explicit_overlay_source_with_solved_clip_and_order() {
+    let root = handle(1);
+    let owner = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: owner, parent: root },
+            property(owner, "text", PropertyValue::Text(text("OVER"))),
+            style(root, "width", PropertyValue::Integer(8)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(owner, "width", PropertyValue::Integer(4)),
+            style(owner, "height", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+
+    let layout = engine
+        .layout_with_overlays(
+            LayoutViewport { columns: 8, rows: 1 },
+            vec![
+                LayoutOverlay {
+                    id: 90,
+                    owner_id: owner.node().get(),
+                    x: 2,
+                    y: 0,
+                    width: 4,
+                    height: 1,
+                    z_index: 1,
+                    clip_to_owner: false,
+                },
+                LayoutOverlay {
+                    id: 91,
+                    owner_id: owner.node().get(),
+                    x: 3,
+                    y: 0,
+                    width: 4,
+                    height: 1,
+                    z_index: 2,
+                    clip_to_owner: true,
+                },
+            ],
+        )
+        .expect("overlay layout");
+    let first = layout
+        .placements
+        .iter()
+        .find(|placement| placement.id == 90)
+        .copied()
+        .expect("first overlay placement");
+    let second = layout
+        .placements
+        .iter()
+        .find(|placement| placement.id == 91)
+        .copied()
+        .expect("second overlay placement");
+    assert_eq!(first.paint_source_id(), Some(owner.node().get()));
+    assert_eq!(first.clipped_rect, Some(LayoutRect { x: 2, y: 0, width: 4, height: 1 }));
+    assert_eq!(second.clipped_rect, Some(LayoutRect { x: 3, y: 0, width: 1, height: 1 }));
+    assert!(second.source_order > first.source_order);
+    assert_eq!(second.z_index, 2);
+
+    let frame = engine.commit_frame(8).expect("frame");
+    assert_eq!(frame.screen().text_at(0, 0), Some("O"));
+    assert_eq!(frame.screen().text_at(0, 1), Some("V"));
+    assert_eq!(frame.screen().text_at(0, 2), Some("O"));
+    assert_eq!(frame.screen().text_at(0, 3), Some("O"));
+    assert_eq!(frame.screen().text_at(0, 4), Some("E"));
+    assert_eq!(frame.screen().text_at(0, 5), Some("R"));
+    assert_eq!(frame.screen().text_at(0, 6), None);
 }
 
 #[test]

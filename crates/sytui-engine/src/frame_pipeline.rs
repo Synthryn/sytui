@@ -224,30 +224,14 @@ fn build_layout_composite(
             continue;
         }
         let layer = if placement.is_overlay { VisualLayer::Popover } else { VisualLayer::Content };
-        if placement.is_overlay {
-            let node_id = NodeId::new(placement.id).ok();
-            let node = node_id.and_then(|id| state.nodes.get(&id));
-            let Some(node) = node else {
-                // Explicit layout overlays carry geometry only. Admit a transparent surface so
-                // their solved clip/order remains part of composition without inventing content.
-                surfaces.push(empty_surface_for_placement(
-                    placement,
-                    content_clip,
-                    layer,
-                    options.profile,
-                )?);
-                continue;
-            };
-            if let Some(surface) =
-                materialize_surface_for_node(node, placement, content_clip, layer, options.profile)?
-            {
-                surfaces.push(surface);
-            }
-            continue;
-        }
-        let node_id = NodeId::new(placement.id).map_err(|_| {
+        let source_id = placement.paint_source_id().ok_or_else(|| {
             FramePipelineError::Engine(EngineError::internal(
-                "layout placement contains an invalid retained node identity",
+                "layout overlay is missing its retained paint source",
+            ))
+        })?;
+        let node_id = NodeId::new(source_id).map_err(|_| {
+            FramePipelineError::Engine(EngineError::internal(
+                "layout placement contains an invalid retained paint source identity",
             ))
         })?;
         let Some(node) = state.nodes.get(&node_id) else {
@@ -255,7 +239,7 @@ fn build_layout_composite(
                 continue;
             }
             return Err(FramePipelineError::Engine(EngineError::internal(
-                "layout placement retained node disappeared during frame build",
+                "layout placement retained paint source disappeared during frame build",
             )));
         };
         if let Some(surface) =
@@ -294,26 +278,6 @@ fn materialize_surface_for_node(
             .with_origin(placement.content_rect.x, placement.content_rect.y)
             .with_clip(content_clip.into());
     Ok(Some(surface))
-}
-
-fn empty_surface_for_placement(
-    placement: &crate::layout::LayoutPlacement,
-    content_clip: LayoutRect,
-    layer: VisualLayer,
-    profile: UnicodeProfile,
-) -> Result<PaintSurface, FramePipelineError> {
-    let width = usize::try_from(placement.content_rect.width).map_err(|_| {
-        FramePipelineError::Engine(EngineError::invalid_input(
-            "layout placement width cannot be represented by the frame pipeline",
-        ))
-    })?;
-    let run = TextRun::new(String::new(), TextStyle::default())?;
-    let buffer = TextRunBuffer::new(&[run], profile)?;
-    let frame = buffer.layout(width, TextLayoutOptions::default())?;
-    Ok(PaintSurface::new(frame, layer, u64::try_from(placement.source_order).unwrap_or(u64::MAX))
-        .with_z_index(placement.z_index)
-        .with_origin(placement.content_rect.x, placement.content_rect.y)
-        .with_clip(content_clip.into()))
 }
 
 fn intersect_rect(left: LayoutRect, right: LayoutRect) -> Option<LayoutRect> {

@@ -13,8 +13,8 @@ use crate::{
     FramePipelineError, FramePipelineOptions, HandleArena, HitRegion, HitTestIndex, HitTestResult,
     IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
     InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLimits,
-    LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS, NodeKind,
-    NodeSnapshot, RenderCache, RenderCacheKey, RenderCacheStats, ScreenBuffer,
+    LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS,
+    NodeKind, NodeSnapshot, RenderCache, RenderCacheKey, RenderCacheStats, ScreenBuffer,
 };
 
 /// Opaque retained engine state.
@@ -221,6 +221,39 @@ impl Engine {
             .map_err(LayoutError::from)?;
         let request =
             LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() };
+        let result = LayoutAdapter::new().solve_incremental_with_cache(
+            &request,
+            &mut self.state.layout_cache,
+            &dirty_ids,
+            &mut self.state.intrinsic_measurements,
+        )?;
+        self.state.render_cache.clear();
+        self.state.layout_cache.record_mapped_nodes(mapped_nodes);
+        self.state.layout_revision = self.state.revision;
+        Ok(result)
+    }
+
+    /// Solve the retained tree with explicit overlays for the next frame.
+    ///
+    /// Overlay owners are retained nodes and provide both the clipping owner
+    /// and paint source for each admitted overlay. The solved request remains
+    /// in the layout cache so [`Self::commit_frame`] consumes the same
+    /// geometry and paint ordering.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when retained nodes, overlays, or the viewport violate
+    /// layout bounds.
+    pub fn layout_with_overlays(
+        &mut self,
+        viewport: LayoutViewport,
+        overlays: Vec<LayoutOverlay>,
+    ) -> Result<LayoutResult, LayoutError> {
+        let dirty_ids = self.state.layout_dirty_ids();
+        let (root, mapped_nodes) = LayoutMapper::new(LayoutLimits::default())
+            .map_state_with_count(&self.state, &BTreeMap::new())
+            .map_err(LayoutError::from)?;
+        let request = LayoutRequest { viewport, root, conditions: Vec::new(), overlays };
         let result = LayoutAdapter::new().solve_incremental_with_cache(
             &request,
             &mut self.state.layout_cache,
