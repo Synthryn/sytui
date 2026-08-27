@@ -545,6 +545,63 @@ fn repeated_overlay_sources_are_cached_and_row_bounded() {
 }
 
 #[test]
+fn repeated_overlay_max_text_grapheme_does_not_amplify_payload() {
+    let root = handle(1);
+    let owner = handle(2);
+    let mut source = String::with_capacity(usize::try_from(MAX_TEXT_BYTES).expect("text limit"));
+    source.push('a');
+    source.extend(std::iter::repeat_n(
+        '\u{301}',
+        (usize::try_from(MAX_TEXT_BYTES).expect("text limit") - 1) / 2,
+    ));
+    assert_eq!(source.len(), usize::try_from(MAX_TEXT_BYTES).expect("text limit") - 1);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: owner, parent: root, text: text(&source) },
+            style(root, "width", PropertyValue::Integer(20)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(owner, "width", PropertyValue::Integer(1)),
+            style(owner, "height", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let overlays = (0..sytui_engine::MAX_LAYOUT_NODES)
+        .map(|index| LayoutOverlay {
+            id: 20_000 + u64::try_from(index).expect("overlay ID"),
+            owner_id: owner.node().get(),
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+            z_index: i32::try_from(index).expect("overlay z-index"),
+            clip_to_owner: false,
+        })
+        .collect();
+    engine
+        .layout_with_overlays(LayoutViewport { columns: 20, rows: 1 }, overlays)
+        .expect("bounded repeated overlays should solve");
+
+    let frame = engine
+        .commit_frame_with_options(FramePipelineOptions {
+            columns: 20,
+            profile: sytui_engine::default_unicode_profile(),
+            ansi: AnsiEncodeOptions {
+                maximum_bytes: usize::try_from(MAX_TEXT_BYTES)
+                    .expect("text limit")
+                    .saturating_add(1_024),
+                ..AnsiEncodeOptions::default()
+            },
+        })
+        .expect("bounded repeated overlays should paint");
+    assert_eq!(frame.screen().text_at(0, 0).map(str::len), Some(source.len()));
+}
+
+#[test]
 fn unique_overlay_frames_are_bounded_by_resident_bytes() {
     let root = handle(1);
     let owner = handle(2);

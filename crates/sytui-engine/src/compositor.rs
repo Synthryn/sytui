@@ -257,7 +257,7 @@ pub fn compose(
             if surface.clip().is_some_and(|clip| !clip.contains_span(row, column, span.width())) {
                 continue;
             }
-            screen.write_span(&span.translated(row, column))?;
+            screen.write_span_at(span, row, column)?;
         }
         if let Some(surface_cursor) = surface.frame().cursor() {
             if let (Some(row), Some(column)) = (

@@ -5,7 +5,7 @@
 //! cells retain only glyph identities and styles while glyph text is stored
 //! once in the screen table.
 
-use std::{collections::HashMap, fmt, mem::size_of};
+use std::{collections::HashMap, fmt, mem::size_of, sync::Arc};
 
 use crate::{CellRole, CellSpan, GlyphId, TextCell, TextFrame, TextStyle};
 
@@ -84,7 +84,7 @@ impl ScreenCell {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ScreenGlyph {
     id: GlyphId,
-    text: Box<str>,
+    text: Arc<str>,
     width: usize,
     style: TextStyle,
     references: usize,
@@ -324,23 +324,39 @@ impl ScreenBuffer {
     ///
     /// Returns an error when the span is outside the screen or has conflicting glyph data.
     pub fn write_span(&mut self, span: &CellSpan) -> Result<(), ScreenBufferError> {
-        self.validate_span(span.row(), span.column(), span.width())?;
-        self.validate_glyph(span.glyph_id(), span.text(), span.width(), span.style())?;
-        self.clear_span(span.row(), span.column(), span.width());
+        self.write_span_at(span, span.row(), span.column())
+    }
+
+    /// Write one span at a translated destination without cloning its text.
+    ///
+    /// The source span retains immutable text storage shared by the screen's
+    /// glyph table. This keeps positioned overlays from reallocating a large
+    /// grapheme for every surface that paints it.
+    pub(crate) fn write_span_at(
+        &mut self,
+        span: &CellSpan,
+        row: usize,
+        column: usize,
+    ) -> Result<(), ScreenBufferError> {
+        self.validate_span(row, column, span.width())?;
+        self.validate_glyph(
+            span.glyph_id(),
+            span.text(),
+            span.text_storage(),
+            span.width(),
+            span.style(),
+        )?;
+        self.clear_span(row, column, span.width());
         let glyph_index =
-            self.ensure_glyph(span.glyph_id(), span.text(), span.width(), span.style());
+            self.ensure_glyph(span.glyph_id(), span.text_storage(), span.width(), span.style());
         for offset in 0..span.width() {
-            let index = self.index(span.row(), span.column().saturating_add(offset)).ok_or(
-                ScreenBufferError::InvalidSpan {
-                    row: span.row(),
-                    column: span.column(),
-                    width: span.width(),
-                },
-            )?;
+            let index = self
+                .index(row, column.saturating_add(offset))
+                .ok_or(ScreenBufferError::InvalidSpan { row, column, width: span.width() })?;
             let role = if offset == 0 {
                 CellRole::Head
             } else {
-                CellRole::Continuation { head_column: span.column() }
+                CellRole::Continuation { head_column: column }
             };
             self.cells[index] = ScreenCell {
                 glyph: Some(span.glyph_id()),
@@ -385,7 +401,13 @@ impl ScreenBuffer {
             } else {
                 incoming.insert(span.glyph_id(), span_index);
                 if self.glyph_indexes.contains_key(&span.glyph_id()) {
-                    self.validate_glyph(span.glyph_id(), span.text(), span.width(), span.style())?;
+                    self.validate_glyph(
+                        span.glyph_id(),
+                        span.text(),
+                        span.text_storage(),
+                        span.width(),
+                        span.style(),
+                    )?;
                 } else {
                     new_glyphs = new_glyphs.saturating_add(1);
                     new_glyph_bytes = new_glyph_bytes.saturating_add(span.text().len());
@@ -427,6 +449,7 @@ impl ScreenBuffer {
         &self,
         id: GlyphId,
         text: &str,
+        storage: &Arc<str>,
         width: usize,
         style: TextStyle,
     ) -> Result<(), ScreenBufferError> {
@@ -434,7 +457,8 @@ impl ScreenBuffer {
             let Some(glyph) = self.glyphs.get(index).and_then(Option::as_ref) else {
                 return Err(ScreenBufferError::MissingGlyph { id });
             };
-            if glyph.text() != text || glyph.width() != width || glyph.style() != style {
+            let text_conflicts = !Arc::ptr_eq(&glyph.text, storage) && glyph.text() != text;
+            if text_conflicts || glyph.width() != width || glyph.style() != style {
                 return Err(ScreenBufferError::GlyphConflict { id });
             }
             return Ok(());
@@ -456,12 +480,17 @@ impl ScreenBuffer {
         Ok(())
     }
 
-    fn ensure_glyph(&mut self, id: GlyphId, text: &str, width: usize, style: TextStyle) -> usize {
+    fn ensure_glyph(
+        &mut self,
+        id: GlyphId,
+        text: &Arc<str>,
+        width: usize,
+        style: TextStyle,
+    ) -> usize {
         if let Some(index) = self.glyph_indexes.get(&id).copied() {
             return index;
         }
-        let glyph =
-            ScreenGlyph { id, text: text.to_owned().into_boxed_str(), width, style, references: 0 };
+        let glyph = ScreenGlyph { id, text: Arc::clone(text), width, style, references: 0 };
         let index = if let Some(index) = self.free_glyph_indexes.pop() {
             self.glyphs[index] = Some(glyph);
             index

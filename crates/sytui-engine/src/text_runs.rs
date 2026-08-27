@@ -241,7 +241,7 @@ pub struct CellSpan {
     row: usize,
     column: usize,
     width: usize,
-    text: String,
+    text: Arc<str>,
     source_start: usize,
     source_end: usize,
     glyph: GlyphId,
@@ -268,6 +268,10 @@ impl CellSpan {
 
     /// Return display-ready grapheme text.
     pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub(crate) const fn text_storage(&self) -> &Arc<str> {
         &self.text
     }
 
@@ -302,7 +306,7 @@ impl CellSpan {
             return None;
         }
         Some(TextCell {
-            text: (offset == 0).then(|| self.text.clone()),
+            text: (offset == 0).then(|| self.text.to_string()),
             glyph: Some(self.glyph),
             style: self.style,
             role: (if offset == 0 {
@@ -313,21 +317,6 @@ impl CellSpan {
             selected: self.selected,
             cursor: self.cursor,
         })
-    }
-
-    pub(crate) fn translated(&self, row: usize, column: usize) -> Self {
-        Self {
-            row,
-            column,
-            width: self.width,
-            text: self.text.clone(),
-            source_start: self.source_start,
-            source_end: self.source_end,
-            glyph: self.glyph,
-            style: self.style,
-            selected: self.selected,
-            cursor: self.cursor,
-        }
     }
 }
 
@@ -510,7 +499,7 @@ impl TextFrame {
             .capacity()
             .saturating_mul(std::mem::size_of::<CellSpan>())
             .saturating_add(
-                self.spans.iter().map(|span| span.text.capacity()).fold(0, usize::saturating_add),
+                self.spans.iter().map(|span| span.text.len()).fold(0, usize::saturating_add),
             )
             .saturating_add(self.grid.memory_bytes())
             .saturating_add(std::mem::size_of::<usize>().saturating_mul(4))
@@ -792,7 +781,7 @@ impl LayoutState {
             row: self.row,
             column: self.column,
             width,
-            text,
+            text: Arc::from(text),
             source_start: atom.source_start,
             source_end: atom.source_end,
             glyph: atom.glyph,
@@ -1134,6 +1123,8 @@ impl std::error::Error for TextRunError {}
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::{
         CellGrid, CellRole, CellSpan, CursorShape, TextCursor, TextLayoutOptions, TextRun,
         TextRunBuffer, TextSelection, TextStyle,
@@ -1226,7 +1217,7 @@ mod tests {
             row: 0,
             column: 0,
             width: 1,
-            text: String::from("x"),
+            text: Arc::from("x"),
             source_start: 0,
             source_end: 1,
             glyph: frame.spans()[0].glyph_id(),
@@ -1251,7 +1242,7 @@ mod tests {
             row: 0,
             column: 1,
             width: 1,
-            text: String::from("x"),
+            text: Arc::from("x"),
             source_start: 1,
             source_end: 2,
             glyph: frame.spans()[0].glyph_id(),
