@@ -1,10 +1,8 @@
 import type { CatalogueComponent } from "./component-types.ts";
-import { isSafeHyperlinkUri } from "@sytui/core";
 import {
   jsx,
   Text as NativeText,
   View as NativeView,
-  isSafeLinkDisplay,
   type UICommonProps,
   type UIElement,
   type UIStyle,
@@ -15,8 +13,8 @@ import { CodeBlock as CanonicalCodeBlock, type CodeHighlighter } from "./code-bl
 import { Text } from "./controls.ts";
 import { Table } from "./table.ts";
 import { parseMarkdown } from "./markdown-parser.ts";
+import { parseInline, plainInlineText, type InlineToken } from "./markdown-inline.ts";
 import {
-  MAX_MARKDOWN_INLINE_NODES,
   MAX_MARKDOWN_LABEL_LENGTH,
   MAX_MARKDOWN_SOURCE_LENGTH,
   MARKDOWN_TRUNCATION_MARKER,
@@ -165,13 +163,6 @@ function updateController(
   if (chunks !== undefined) return controller.setChunks(chunks);
   return controller.snapshot;
 }
-
-type InlineToken =
-  | Readonly<{ readonly kind: "text"; readonly text: string }>
-  | Readonly<{ readonly kind: "emphasis"; readonly strong: boolean; readonly text: string }>
-  | Readonly<{ readonly kind: "code"; readonly text: string }>
-  | Readonly<{ readonly kind: "strike"; readonly text: string }>
-  | Readonly<{ readonly kind: "link"; readonly href: string; readonly text: string }>;
 
 function parseBlocks(source: string, sourceTruncated = false): readonly MarkdownBlock[] {
   return parseMarkdown(source, sourceTruncated).blocks;
@@ -389,147 +380,6 @@ function renderInline(tokens: readonly InlineToken[], blockIndex: number): reado
   });
 }
 
-function parseInline(source: string): readonly InlineToken[] {
-  const tokens: InlineToken[] = [];
-  let cursor = 0;
-  while (cursor < source.length && tokens.length < MAX_MARKDOWN_INLINE_NODES) {
-    const next = nextToken(source, cursor);
-    if (next === null) {
-      appendText(tokens, source.slice(cursor));
-      break;
-    }
-    if (next.start > cursor) appendText(tokens, source.slice(cursor, next.start));
-    tokens.push(next.token);
-    cursor = next.end;
-  }
-  if (cursor < source.length && tokens.length >= MAX_MARKDOWN_INLINE_NODES) {
-    appendText(tokens, source.slice(cursor));
-  }
-  return Object.freeze(tokens);
-}
-
-function nextToken(
-  source: string,
-  from: number,
-): { readonly end: number; readonly start: number; readonly token: InlineToken } | null {
-  let best: { readonly end: number; readonly start: number; readonly token: InlineToken } | null =
-    null;
-  const link = linkAt(source, from);
-  if (link !== null) best = link;
-  const code = delimitedAt(source, from, "`");
-  if (code !== null && (best === null || code.start < best.start)) best = code;
-  const strike = delimitedAt(source, from, "~~");
-  if (strike !== null && (best === null || strike.start < best.start)) best = strike;
-  for (const marker of ["**", "__", "*", "_"] as const) {
-    const emphasis = emphasisAt(source, from, marker);
-    if (emphasis !== null && (best === null || emphasis.start < best.start)) best = emphasis;
-  }
-  return best;
-}
-
-function linkAt(
-  source: string,
-  from: number,
-): { readonly end: number; readonly start: number; readonly token: InlineToken } | null {
-  let start = source.indexOf("[", from);
-  while (start >= 0) {
-    if (start > 0 && source[start - 1] === "!") {
-      start = source.indexOf("[", start + 1);
-      continue;
-    }
-    const labelEnd = source.indexOf("](", start + 1);
-    if (labelEnd <= start + 1) {
-      start = source.indexOf("[", start + 1);
-      continue;
-    }
-    const end = matchingParen(source, labelEnd + 2);
-    if (end === null || end <= labelEnd + 2) {
-      start = source.indexOf("[", start + 1);
-      continue;
-    }
-    const text = boundedText(
-      source.slice(start + 1, labelEnd).replace(/[*_~`]/gu, ""),
-      MAX_MARKDOWN_LABEL_LENGTH,
-    );
-    const href = source.slice(labelEnd + 2, end).trim();
-    if (safeHref(href) && isSafeLinkDisplay(text)) {
-      return {
-        end: end + 1,
-        start,
-        token: { kind: "link", href, text },
-      };
-    }
-    start = source.indexOf("[", start + 1);
-  }
-  return null;
-}
-
-function delimitedAt(
-  source: string,
-  from: number,
-  marker: "`" | "~~",
-): { readonly end: number; readonly start: number; readonly token: InlineToken } | null {
-  const start = source.indexOf(marker, from);
-  if (start < 0) return null;
-  const end = source.indexOf(marker, start + marker.length);
-  if (end <= start + marker.length) return null;
-  return {
-    start,
-    end: end + marker.length,
-    token: {
-      kind: marker === "`" ? "code" : "strike",
-      text: source.slice(start + marker.length, end),
-    },
-  };
-}
-
-function matchingParen(source: string, start: number): number | null {
-  let depth = 0;
-  for (let index = start; index < source.length; index += 1) {
-    const character = source[index];
-    if (character === "\\") {
-      index += 1;
-      continue;
-    }
-    if (character === "(") depth += 1;
-    if (character === ")") {
-      if (depth === 0) return index;
-      depth -= 1;
-    }
-  }
-  return null;
-}
-
-function emphasisAt(
-  source: string,
-  from: number,
-  marker: "**" | "__" | "*" | "_",
-): { readonly end: number; readonly start: number; readonly token: InlineToken } | null {
-  const start = source.indexOf(marker, from);
-  if (start < 0) return null;
-  const endMarker = source.indexOf(marker, start + marker.length);
-  if (endMarker <= start + marker.length) return null;
-  return {
-    end: endMarker + marker.length,
-    start,
-    token: {
-      kind: "emphasis",
-      strong: marker.length === 2,
-      text: source.slice(start + marker.length, endMarker),
-    },
-  };
-}
-
-function appendText(tokens: InlineToken[], text: string): void {
-  if (text.length === 0) return;
-  const previous = tokens.at(-1);
-  if (previous?.kind === "text") {
-    tokens[tokens.length - 1] = { kind: "text", text: previous.text + text };
-    return;
-  }
-  tokens.push({ kind: "text", text });
-}
-
 interface BoundedSource {
   readonly truncated: boolean;
   readonly truncatedCharacters: number;
@@ -684,14 +534,6 @@ function boundedLabel(value: string): string {
 
 function boundedSemanticValue(value: string): string {
   return boundedText(value, 65_536);
-}
-
-function plainInlineText(tokens: readonly InlineToken[]): string {
-  return boundedSemanticValue(tokens.map((token) => token.text).join(""));
-}
-
-function safeHref(value: string): boolean {
-  return isSafeHyperlinkUri(value);
 }
 
 function linkActionId(

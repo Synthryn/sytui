@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { renderElement, type UIElement, type UIPropValue } from "@sytui/jsx";
 import { Markdown } from "../src/markdown.ts";
+import { parseInline } from "../src/markdown-inline.ts";
 import { parseMarkdown } from "../src/markdown-parser.ts";
-import { MarkdownController } from "../src/markdown-stream.ts";
+import { MAX_MARKDOWN_SOURCE_LENGTH, MarkdownController } from "../src/markdown-stream.ts";
 
 function renderAt(element: UIElement, columns: number) {
   const rendered = renderElement(element, {
@@ -100,5 +101,18 @@ describe("bounded Markdown parser and projector", () => {
     expect(parsed.blocks.length).toBeLessThanOrEqual(4_096);
     expect(parsed.truncated).toBe(true);
     expect(() => renderAt(Markdown({ source: hostile }), 20)).not.toThrow();
+  });
+
+  it("indexes a maximum-size hostile link corpus with linear work", () => {
+    const label = "[".repeat(Math.floor(MAX_MARKDOWN_SOURCE_LENGTH / 2));
+    const delimiter = "](https://example.test/";
+    const source = `${label}${delimiter}${"(".repeat(
+      MAX_MARKDOWN_SOURCE_LENGTH - label.length - delimiter.length,
+    )}`;
+    const metrics = { scanWork: 0 };
+
+    expect(source).toHaveLength(MAX_MARKDOWN_SOURCE_LENGTH);
+    expect(parseInline(source, metrics)).toEqual([{ kind: "text", text: source }]);
+    expect(metrics.scanWork).toBeLessThanOrEqual(source.length * 4);
   });
 });
