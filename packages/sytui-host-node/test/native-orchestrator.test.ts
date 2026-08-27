@@ -95,9 +95,13 @@ function fakeSession(
   const session: NativeSessionHandle = {
     dispose: () => {
       disposed = true;
+      events.length = 0;
+      input.length = 0;
     },
     close: () => {
       disposed = true;
+      events.length = 0;
+      input.length = 0;
     },
     isDisposed: () => disposed,
     commit: (bytes) => {
@@ -356,11 +360,15 @@ describe("native orchestrator", () => {
     });
     const errors: unknown[] = [];
     const acknowledgedTransactions: string[] = [];
+    let outputDrains = 0;
     const reconcile = vi.fn<() => Uint8Array>();
     reconcile.mockImplementation(() => new Uint8Array([reconcile.mock.calls.length]));
     const orchestrator = createNativeOrchestrator({
       source,
       session: fixture.session,
+      beforeSessionDispose: () => {
+        outputDrains += 1;
+      },
       onError: (error) => {
         errors.push(error);
       },
@@ -385,12 +393,47 @@ describe("native orchestrator", () => {
     expect(errors).toHaveLength(1);
     expect(String(errors[0])).toContain("admission transaction collision");
     expect(acknowledgedTransactions).toEqual(["reused"]);
-    expect(fixture.session.pendingEvents()).toBe(1);
 
     releaseAcknowledgement?.();
     await initialFlush;
     expect(acknowledgedTransactions).toEqual(["reused"]);
     await orchestrator.disposeAsync();
+    expect(fixture.session.pendingEvents()).toBe(0);
+    expect(outputDrains).toBe(0);
+  });
+
+  it("fails closed when admission publication throws", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({ appliedCommits: true });
+    const errors: unknown[] = [];
+    let acknowledgements = 0;
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onError: (error) => {
+        errors.push(error);
+      },
+      onCommitAdmitted: () => {
+        throw new Error("admission publication failed");
+      },
+      onCommitAcknowledged: () => {
+        acknowledgements += 1;
+      },
+      reconciler: {
+        reconcile: () => new Uint8Array([1]),
+        dispose: () => undefined,
+      },
+    });
+
+    await orchestrator.flush();
+
+    expect(fixture.commits).toHaveLength(1);
+    expect(orchestrator.closed).toBe(true);
+    expect(fixture.session.isDisposed()).toBe(true);
+    expect(errors).toHaveLength(1);
+    expect(String(errors[0])).toContain("admission observer failed");
+    expect(acknowledgements).toBe(0);
+    expect(fixture.session.pendingEvents()).toBe(0);
   });
 
   it("isolates reconciliation errors and continues on the next source revision", async () => {
