@@ -96,6 +96,7 @@ const SPDX_IDS = Object.freeze([
   "Unicode-3.0",
   "Unlicense",
 ]);
+const CRATES_IO_SOURCE = "registry+https://github.com/rust-lang/crates.io-index";
 
 const REQUIRED_CRATE_NAMES = Object.freeze([
   "memchr",
@@ -392,7 +393,7 @@ function packageLicenseFiles(entry, files) {
 
 function packageRecord(entry, dependencies, checksums) {
   const checksum = checksums.get(`${entry.name}@${entry.version}`);
-  if (entry.source === null || checksum === undefined) {
+  if (entry.source !== CRATES_IO_SOURCE || checksum === undefined) {
     throw new Error(`native provenance package ${entry.name} is not a locked registry package`);
   }
   const directory = dirname(entry.manifest_path);
@@ -535,6 +536,7 @@ function assertInventoryShape(inventory) {
     if (
       typeof entry?.name !== "string" ||
       typeof entry.version !== "string" ||
+      entry.source !== CRATES_IO_SOURCE ||
       typeof entry.checksum !== "string" ||
       typeof entry.license !== "string" ||
       !Array.isArray(entry.authors) ||

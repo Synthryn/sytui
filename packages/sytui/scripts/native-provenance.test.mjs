@@ -399,6 +399,24 @@ test("native notices enumerate the locked closure with exact per-crate files", (
   assert.doesNotThrow(() => assertNativeDependencyInventory());
 });
 
+test("native inventory rejects dependencies outside the crates.io source", () => {
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-provenance-source-inventory-"));
+  const inventoryPath = join(fixture, "native-dependency-inventory.json");
+  try {
+    const inventory = JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
+    const firstPackage = inventory.packages[0];
+    assert.ok(firstPackage);
+    firstPackage.source = "registry+https://example.invalid/index";
+    writeFileSync(inventoryPath, JSON.stringify(inventory));
+    assert.throws(
+      () => assertNativeDependencyInventory({ inventoryPath, verifyLockedMetadata: false }),
+      /malformed package metadata/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
 test("native inventory fetches locked sources in a clean Cargo home without changing the lockfile", () => {
   const lockfilePath = join(REPOSITORY_ROOT, "Cargo.lock");
   const lockfileBefore = readFileSync(lockfilePath);
