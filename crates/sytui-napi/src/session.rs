@@ -37,8 +37,8 @@ use crate::terminal::{
 };
 use crate::{
     BindingError, BindingResult, CommitAck, NativeAppliedCommit, NativeCommitContext, NativeEvent,
-    NativeGeometryHitRegion, NativeGeometryTarget, NativeInputAdmission, NativeInputEvent,
-    NativeInputTarget, NativeInteractionGeometry, NativeResizeAck, TargetBinding,
+    NativeFrameSnapshot, NativeGeometryHitRegion, NativeGeometryTarget, NativeInputAdmission,
+    NativeInputEvent, NativeInputTarget, NativeInteractionGeometry, NativeResizeAck, TargetBinding,
 };
 
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -208,6 +208,7 @@ impl CommitContext {
         self,
         transaction: u64,
         geometry: &NativeInteractionGeometry,
+        native_frame: &NativeFrameSnapshot,
     ) -> BindingResult<NativeAppliedCommit> {
         if !geometry.witness_matches(
             transaction,
@@ -228,8 +229,9 @@ impl CommitContext {
             root_epoch: self.root_epoch.to_string(),
             columns: u32::from(self.columns),
             rows: u32::from(self.rows),
-            frame: self.frame.unwrap_or_else(|| format!("native-{transaction}")),
+            frame: self.frame.unwrap_or_else(|| native_frame.frame_hash.clone()),
             geometry: geometry.bind_targets(&self.target_bindings)?,
+            native_frame: native_frame.clone(),
         })
     }
 }
@@ -288,6 +290,7 @@ struct AppliedCommit {
     transaction: u64,
     context: CommitContext,
     geometry: NativeInteractionGeometry,
+    native_frame: NativeFrameSnapshot,
 }
 
 #[derive(Debug, Clone)]
@@ -503,9 +506,11 @@ fn default_applied_commit() -> AppliedCommit {
                 columns: u32::from(DEFAULT_COLUMNS),
                 rows: u32::from(DEFAULT_ROWS),
             },
+            active_conditions: Vec::new(),
             placements: Vec::new(),
             hit_regions: Vec::new(),
         },
+        native_frame: NativeFrameSnapshot::empty(),
     }
 }
 
@@ -917,7 +922,7 @@ fn execute_commit(
         return;
     };
     let revision = frame.revision();
-    let geometry = event.applied.as_ref().map(|applied| applied.geometry.clone());
+    let applied_witness = event.applied.clone();
     let transaction = match commit_transaction(&pending.batch) {
         Ok(transaction) => transaction,
         Err(error) => {
@@ -927,8 +932,12 @@ fn execute_commit(
     };
 
     let output_len = output.len();
-    let output_frame =
-        pending.context.frame.clone().unwrap_or_else(|| format!("native-{transaction}"));
+    let output_frame = pending.context.frame.clone().unwrap_or_else(|| {
+        applied_witness
+            .as_ref()
+            .map(|applied| applied.native_frame.frame_hash.clone())
+            .unwrap_or_else(|| format!("native-{transaction}"))
+    });
     let output_root_epoch = pending.context.root_epoch;
     let mut output = Some(output);
     loop {
@@ -976,9 +985,13 @@ fn execute_commit(
         }
         guard.completed.push_back(CompletedCommit::Event(Box::new(event)));
         guard.last_frame_revision = Some(revision);
-        if let Some(geometry) = geometry {
-            guard.last_applied_commit =
-                Some(AppliedCommit { transaction, context: pending.context, geometry });
+        if let Some(applied) = applied_witness {
+            guard.last_applied_commit = Some(AppliedCommit {
+                transaction,
+                context: pending.context,
+                geometry: applied.geometry,
+                native_frame: applied.native_frame,
+            });
         }
         runtime.engine = candidate;
         finish_in_flight(&mut guard, true);
@@ -2350,7 +2363,13 @@ impl NativeSession {
         state
             .last_applied_commit
             .as_ref()
-            .map(|applied| applied.context.clone().applied(applied.transaction, &applied.geometry))
+            .map(|applied| {
+                applied.context.clone().applied(
+                    applied.transaction,
+                    &applied.geometry,
+                    &applied.native_frame,
+                )
+            })
             .transpose()
     }
 
@@ -2532,9 +2551,10 @@ fn apply_pending_commit(
         .map_err(|error| {
             BindingError::invalid_input(format!("native frame assembly failed: {error}"))
         })?;
+    let native_frame = NativeFrameSnapshot::from_committed(&frame)?;
     let node_count = candidate.node_count();
     let mut event = NativeEvent::from(SemanticEvent { transaction, node_count });
-    event.applied = Some(pending.context.clone().applied(transaction, &geometry)?);
+    event.applied = Some(pending.context.clone().applied(transaction, &geometry, &native_frame)?);
     Ok((event, frame))
 }
 

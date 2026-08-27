@@ -64,6 +64,8 @@ export interface NativeInteractionGeometry {
   readonly geometryHash: string;
   /** Optional for compatibility with pre-witness native artifacts. */
   readonly witness?: NativeGeometryWitness;
+  /** Responsive conditions selected by the native layout solve. */
+  readonly activeConditions?: readonly string[];
   readonly placements: readonly NativeGeometryPlacement[];
   /** Native hit geometry is present on witness-capable artifacts. */
   readonly hitRegions?: readonly NativeGeometryHitRegion[];
@@ -451,6 +453,14 @@ export function parseNativeGeometry(
   const hitRegions = hitRegionsValue?.map((region: unknown, index: number) =>
     nativeGeometryHitRegion(region, artifactPath, index, fail),
   );
+  const activeConditionsValue = value.active_conditions ?? value.activeConditions;
+  if (
+    activeConditionsValue !== undefined &&
+    (!Array.isArray(activeConditionsValue) ||
+      !activeConditionsValue.every((condition: unknown) => typeof condition === "string"))
+  ) {
+    throw fail("the artifact returned invalid native layout conditions", artifactPath);
+  }
   const nodes = new Set<string>();
   const nativeNodes = new Set<string>();
   for (const placement of placements) {
@@ -472,6 +482,9 @@ export function parseNativeGeometry(
   return Object.freeze({
     geometryHash,
     ...(witness === undefined ? {} : { witness }),
+    ...(activeConditionsValue === undefined
+      ? {}
+      : { activeConditions: Object.freeze([...activeConditionsValue]) }),
     placements: Object.freeze(placements),
     ...(hitRegions === undefined ? {} : { hitRegions: Object.freeze(hitRegions) }),
   });

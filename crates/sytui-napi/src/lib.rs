@@ -11,7 +11,10 @@ mod terminal;
 use napi::bindgen_prelude::{Buffer, Function};
 use napi_derive::napi;
 use std::collections::{BTreeMap, BTreeSet};
-use sytui_engine::{LayoutPlacement, LayoutRect, LayoutResult};
+use sytui_engine::{
+    CellRole, CommittedFrame, CursorLocation, CursorShape, LayoutPlacement, LayoutRect,
+    LayoutResult, ScreenBuffer,
+};
 
 pub use error::{BindingError, BindingErrorKind, BindingResult};
 pub use session::NativeSession;
@@ -149,6 +152,7 @@ pub struct NativeGeometryHitRegion {
 pub struct NativeInteractionGeometry {
     pub geometry_hash: String,
     pub witness: NativeGeometryWitness,
+    pub active_conditions: Vec<String>,
     pub placements: Vec<NativeGeometryPlacement>,
     pub hit_regions: Vec<NativeGeometryHitRegion>,
 }
@@ -176,6 +180,7 @@ impl NativeInteractionGeometry {
                 columns: layout.viewport.columns,
                 rows: layout.viewport.rows,
             },
+            active_conditions: layout.active_conditions.clone(),
             placements,
             hit_regions: Vec::new(),
         })
@@ -193,6 +198,7 @@ impl NativeInteractionGeometry {
         Ok(Self {
             geometry_hash: self.geometry_hash.clone(),
             witness: self.witness.clone(),
+            active_conditions: self.active_conditions.clone(),
             placements,
             hit_regions,
         })
@@ -213,6 +219,218 @@ impl NativeInteractionGeometry {
             && self.witness.root_epoch == root_epoch.to_string()
             && self.witness.columns == u32::from(columns)
             && self.witness.rows == u32::from(rows)
+    }
+}
+
+/// A native materialized grapheme in the composed screen.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeFrameSpan {
+    pub id: String,
+    pub row: u32,
+    pub column: u32,
+    pub width: u32,
+    pub text: String,
+    pub style_id: String,
+}
+
+/// One cell in the native composed screen. The span table carries text and style data.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeFrameCell {
+    pub kind: String,
+    pub span_id: Option<String>,
+    pub head_offset: Option<u32>,
+}
+
+/// The cursor resolved by native composition, if one is visible or requested.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeFrameCursor {
+    pub column: u32,
+    pub row: u32,
+    pub visible: bool,
+    pub shape: String,
+}
+
+/// Content-bound visual evidence captured from one applied native frame.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeFrameSnapshot {
+    pub frame_hash: String,
+    pub columns: u32,
+    pub rows: u32,
+    pub spans: Vec<NativeFrameSpan>,
+    pub cells: Vec<NativeFrameCell>,
+    pub cursor: Option<NativeFrameCursor>,
+}
+
+impl NativeFrameSnapshot {
+    pub(crate) fn from_committed(frame: &CommittedFrame) -> BindingResult<Self> {
+        Self::from_screen(frame.screen(), frame.composite().cursor())
+    }
+
+    pub(crate) fn empty() -> Self {
+        Self {
+            frame_hash: String::from("0"),
+            columns: 0,
+            rows: 0,
+            spans: Vec::new(),
+            cells: Vec::new(),
+            cursor: None,
+        }
+    }
+
+    fn from_screen(screen: &ScreenBuffer, cursor: Option<CursorLocation>) -> BindingResult<Self> {
+        let columns = u32::try_from(screen.columns())
+            .map_err(|_| BindingError::internal("native frame columns exceed Node-API range"))?;
+        let rows = u32::try_from(screen.rows())
+            .map_err(|_| BindingError::internal("native frame rows exceed Node-API range"))?;
+        let mut spans = Vec::new();
+        let mut span_ids: Vec<Option<String>> = vec![None; screen.cell_count()];
+        let mut cells = Vec::with_capacity(screen.cell_count());
+        for (index, cell) in screen.cells().iter().copied().enumerate() {
+            let row = index / screen.columns();
+            let column = index % screen.columns();
+            let cell_value = match cell.role() {
+                CellRole::Empty => NativeFrameCell {
+                    kind: String::from("empty"),
+                    span_id: None,
+                    head_offset: None,
+                },
+                CellRole::Head => {
+                    let glyph_id = cell.glyph_id().ok_or_else(|| {
+                        BindingError::internal("native head cell has no retained glyph")
+                    })?;
+                    let glyph = screen.glyph(glyph_id).ok_or_else(|| {
+                        BindingError::internal("native head cell refers to a missing glyph")
+                    })?;
+                    let id = spans.len().to_string();
+                    let row = u32::try_from(row).map_err(|_| {
+                        BindingError::internal("native frame span row exceeds Node-API range")
+                    })?;
+                    let column = u32::try_from(column).map_err(|_| {
+                        BindingError::internal("native frame span column exceeds Node-API range")
+                    })?;
+                    let width = u32::try_from(glyph.width()).map_err(|_| {
+                        BindingError::internal("native frame span width exceeds Node-API range")
+                    })?;
+                    if width == 0 || glyph.text().is_empty() {
+                        return Err(BindingError::internal(
+                            "native head cell has an empty retained grapheme",
+                        ));
+                    }
+                    span_ids[index] = Some(id.clone());
+                    spans.push(NativeFrameSpan {
+                        id: id.clone(),
+                        row,
+                        column,
+                        width,
+                        text: glyph.text().to_string(),
+                        style_id: cell.style().id().to_string(),
+                    });
+                    NativeFrameCell {
+                        kind: String::from("head"),
+                        span_id: Some(id),
+                        head_offset: None,
+                    }
+                }
+                CellRole::Continuation { head_column } => {
+                    let head_index = row
+                        .checked_mul(screen.columns())
+                        .and_then(|offset| offset.checked_add(head_column))
+                        .ok_or_else(|| {
+                            BindingError::internal("native continuation cell index overflowed")
+                        })?;
+                    let span_id =
+                        span_ids.get(head_index).and_then(Clone::clone).ok_or_else(|| {
+                            BindingError::internal(
+                                "native continuation cell has no preceding head grapheme",
+                            )
+                        })?;
+                    let head_offset =
+                        u32::try_from(column.saturating_sub(head_column)).map_err(|_| {
+                            BindingError::internal(
+                                "native continuation offset exceeds Node-API range",
+                            )
+                        })?;
+                    NativeFrameCell {
+                        kind: String::from("continuation"),
+                        span_id: Some(span_id),
+                        head_offset: Some(head_offset),
+                    }
+                }
+            };
+            cells.push(cell_value);
+        }
+        let cursor = cursor.map(native_frame_cursor).transpose()?;
+        let frame_hash = native_frame_hash(screen, cursor.as_ref());
+        Ok(Self { frame_hash: frame_hash.to_string(), columns, rows, spans, cells, cursor })
+    }
+}
+
+fn native_frame_cursor(cursor: CursorLocation) -> BindingResult<NativeFrameCursor> {
+    Ok(NativeFrameCursor {
+        column: u32::try_from(cursor.column())
+            .map_err(|_| BindingError::internal("native cursor column exceeds Node-API range"))?,
+        row: u32::try_from(cursor.row())
+            .map_err(|_| BindingError::internal("native cursor row exceeds Node-API range"))?,
+        visible: cursor.visible(),
+        shape: match cursor.shape() {
+            CursorShape::Bar => String::from("bar"),
+            CursorShape::Block => String::from("block"),
+            CursorShape::Underline => String::from("underline"),
+        },
+    })
+}
+
+fn native_frame_hash(screen: &ScreenBuffer, cursor: Option<&NativeFrameCursor>) -> u64 {
+    let mut hash = 14_695_981_039_346_656_037_u64;
+    fingerprint_frame_u64(&mut hash, u64::try_from(screen.columns()).unwrap_or(u64::MAX));
+    fingerprint_frame_u64(&mut hash, u64::try_from(screen.rows()).unwrap_or(u64::MAX));
+    for cell in screen.cells() {
+        fingerprint_frame_u64(&mut hash, cell.style().id());
+        match cell.role() {
+            CellRole::Empty => fingerprint_frame_u64(&mut hash, 0),
+            CellRole::Head => fingerprint_frame_u64(&mut hash, 1),
+            CellRole::Continuation { head_column } => {
+                fingerprint_frame_u64(&mut hash, 2);
+                fingerprint_frame_u64(&mut hash, u64::try_from(head_column).unwrap_or(u64::MAX));
+            }
+        }
+        fingerprint_frame_u64(&mut hash, u64::from(cell.selected()));
+        fingerprint_frame_u64(&mut hash, u64::from(cell.cursor()));
+        if let Some(glyph_id) = cell.glyph_id() {
+            fingerprint_frame_u64(&mut hash, glyph_id.value());
+            if let Some(glyph) = screen.glyph(glyph_id) {
+                fingerprint_frame_bytes(&mut hash, glyph.text().as_bytes());
+                fingerprint_frame_u64(&mut hash, u64::try_from(glyph.width()).unwrap_or(u64::MAX));
+            }
+        } else {
+            fingerprint_frame_u64(&mut hash, 0);
+        }
+    }
+    if let Some(cursor) = cursor {
+        fingerprint_frame_u64(&mut hash, u64::from(cursor.column));
+        fingerprint_frame_u64(&mut hash, u64::from(cursor.row));
+        fingerprint_frame_u64(&mut hash, u64::from(cursor.visible));
+        fingerprint_frame_bytes(&mut hash, cursor.shape.as_bytes());
+    }
+    if hash == 0 { 1 } else { hash }
+}
+
+fn fingerprint_frame_u64(hash: &mut u64, value: u64) {
+    for byte in value.to_le_bytes() {
+        *hash ^= u64::from(byte);
+        *hash = hash.wrapping_mul(1_099_511_628_211);
+    }
+}
+
+fn fingerprint_frame_bytes(hash: &mut u64, value: &[u8]) {
+    fingerprint_frame_u64(hash, u64::try_from(value.len()).unwrap_or(u64::MAX));
+    for byte in value {
+        *hash ^= u64::from(*byte);
+        *hash = hash.wrapping_mul(1_099_511_628_211);
     }
 }
 
@@ -410,6 +628,8 @@ pub struct NativeAppliedCommit {
     /// Logical frame identity from the admitted context.
     pub frame: String,
     pub geometry: NativeInteractionGeometry,
+    /// Content-bound screen and cell evidence from the applied native frame.
+    pub native_frame: NativeFrameSnapshot,
 }
 
 /// A bounded byte range from one commit-framed native output record.

@@ -90,6 +90,40 @@ export interface NativeAppliedCommit {
   /** Logical frame identity from the commit context, not a host chunk counter. */
   readonly frame?: string;
   readonly geometry?: NativeInteractionGeometry;
+  /** Content-bound visual evidence captured by the native frame pipeline. */
+  readonly nativeFrame?: NativeFrameSnapshot;
+}
+
+export interface NativeFrameSpan {
+  readonly id: string;
+  readonly row: number;
+  readonly column: number;
+  readonly width: number;
+  readonly text: string;
+  readonly styleId: string;
+}
+
+export interface NativeFrameCell {
+  readonly kind: "empty" | "head" | "continuation";
+  readonly spanId: string | null;
+  readonly headOffset: number | null;
+}
+
+export interface NativeFrameCursor {
+  readonly column: number;
+  readonly row: number;
+  readonly visible: boolean;
+  readonly shape: "bar" | "block" | "underline";
+}
+
+/** Bounded screen/cell data captured after native composition and output admission. */
+export interface NativeFrameSnapshot {
+  readonly frameHash: string;
+  readonly columns: number;
+  readonly rows: number;
+  readonly spans: readonly NativeFrameSpan[];
+  readonly cells: readonly NativeFrameCell[];
+  readonly cursor: NativeFrameCursor | null;
 }
 
 /** One bounded byte range from a commit-framed native output record. */
@@ -392,6 +426,252 @@ function nativeCommitAcknowledgement(
   return Object.freeze({ accepted: value.accepted, transaction, queued, woke });
 }
 
+const MAX_NATIVE_FRAME_DIMENSION = 32_768;
+const MAX_NATIVE_FRAME_CELLS = 1_000_000;
+const MAX_NATIVE_FRAME_SPAN_TEXT = 1_000_000;
+const MAX_NATIVE_UINT64 = (1n << 64n) - 1n;
+
+function nativeFrameUint64(value: unknown, label: string, artifactPath: string): string {
+  if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/u.test(value)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `${label} must be a canonical unsigned 64-bit integer`,
+      artifactPath,
+    );
+  }
+  const parsed = BigInt(value);
+  if (parsed > MAX_NATIVE_UINT64) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `${label} is out of range`,
+      artifactPath,
+    );
+  }
+  return parsed.toString(10);
+}
+
+function nativeFrameDimension(value: unknown, label: string, artifactPath: string): number {
+  if (!isSafeCount(value) || value < 1 || value > MAX_NATIVE_FRAME_DIMENSION) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `${label} is outside the native frame dimension limit`,
+      artifactPath,
+    );
+  }
+  return value;
+}
+
+function nativeFrameSnapshot(value: unknown, artifactPath: string): NativeFrameSnapshot | null {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned an invalid native frame snapshot",
+      artifactPath,
+    );
+  }
+  const frameHash = nativeFrameUint64(
+    value.frame_hash ?? value.frameHash,
+    "native frame hash",
+    artifactPath,
+  );
+  const columns = nativeFrameDimension(value.columns, "native frame columns", artifactPath);
+  const rows = nativeFrameDimension(value.rows, "native frame rows", artifactPath);
+  const spansValue = value.spans;
+  const cellsValue = value.cells;
+  if (!Array.isArray(spansValue) || !Array.isArray(cellsValue)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned incomplete native frame tables",
+      artifactPath,
+    );
+  }
+  const cellCount = columns * rows;
+  if (cellCount > MAX_NATIVE_FRAME_CELLS || cellsValue.length !== cellCount) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned an invalid native frame cell count",
+      artifactPath,
+    );
+  }
+  if (spansValue.length > MAX_NATIVE_FRAME_CELLS) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned too many native frame spans",
+      artifactPath,
+    );
+  }
+  const spanIds = new Set<string>();
+  const spans = spansValue.map((entry: unknown, index: number) => {
+    if (!isRecord(entry)) {
+      throw new NativeLoaderError(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        `native frame span ${index} is not an object`,
+        artifactPath,
+      );
+    }
+    const id = nativeFrameUint64(entry.id, `native frame span ${index} ID`, artifactPath);
+    const row = nativeFrameCoordinate(
+      entry.row,
+      rows,
+      `native frame span ${index} row`,
+      artifactPath,
+    );
+    const column = nativeFrameCoordinate(
+      entry.column,
+      columns,
+      `native frame span ${index} column`,
+      artifactPath,
+    );
+    const width = entry.width;
+    const text = entry.text;
+    const styleId = nativeFrameUint64(
+      entry.style_id ?? entry.styleId ?? "0",
+      `native frame span ${index} style ID`,
+      artifactPath,
+    );
+    if (
+      !isSafeCount(width) ||
+      width < 1 ||
+      width > columns - column ||
+      typeof text !== "string" ||
+      text.length < 1 ||
+      text.length > MAX_NATIVE_FRAME_SPAN_TEXT ||
+      spanIds.has(id)
+    ) {
+      throw new NativeLoaderError(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        `native frame span ${index} has invalid bounded text or identity`,
+        artifactPath,
+      );
+    }
+    spanIds.add(id);
+    return Object.freeze({ id, row, column, width, text, styleId });
+  });
+  const cells = cellsValue.map((entry: unknown, index: number) => {
+    if (!isRecord(entry)) {
+      throw new NativeLoaderError(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        `native frame cell ${index} is not an object`,
+        artifactPath,
+      );
+    }
+    const kind = entry.kind;
+    const spanIdValue = entry.span_id ?? entry.spanId ?? null;
+    const headOffsetValue = entry.head_offset ?? entry.headOffset ?? null;
+    if (kind !== "empty" && kind !== "head" && kind !== "continuation") {
+      throw new NativeLoaderError(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        `native frame cell ${index} has an unsupported kind`,
+        artifactPath,
+      );
+    }
+    const spanId =
+      spanIdValue === null || spanIdValue === undefined
+        ? null
+        : nativeFrameUint64(spanIdValue, `native frame cell ${index} span ID`, artifactPath);
+    const headOffset =
+      headOffsetValue === null || headOffsetValue === undefined
+        ? null
+        : nativeFramePositiveOffset(
+            headOffsetValue,
+            `native frame cell ${index} offset`,
+            artifactPath,
+          );
+    if (
+      (kind === "empty" && (spanId !== null || headOffset !== null)) ||
+      (kind === "head" && (spanId === null || headOffset !== null)) ||
+      (kind === "continuation" &&
+        (spanId === null || headOffset === null || headOffset < 1)) ||
+      (spanId !== null && !spanIds.has(spanId))
+    ) {
+      throw new NativeLoaderError(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        `native frame cell ${index} has inconsistent span metadata`,
+        artifactPath,
+      );
+    }
+    return Object.freeze({ kind, spanId, headOffset });
+  });
+  const cursorValue = value.cursor;
+  let cursor: NativeFrameCursor | null = null;
+  if (cursorValue !== null && cursorValue !== undefined) {
+    if (!isRecord(cursorValue)) {
+      throw new NativeLoaderError(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        "native frame cursor is not an object",
+        artifactPath,
+      );
+    }
+    const shape = cursorValue.shape;
+    if (shape !== "bar" && shape !== "block" && shape !== "underline") {
+      throw new NativeLoaderError(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        "native frame cursor shape is invalid",
+        artifactPath,
+      );
+    }
+    if (typeof cursorValue.visible !== "boolean") {
+      throw new NativeLoaderError(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        "native frame cursor visibility is invalid",
+        artifactPath,
+      );
+    }
+    cursor = Object.freeze({
+      column: nativeFrameCoordinate(
+        cursorValue.column,
+        columns,
+        "native frame cursor column",
+        artifactPath,
+      ),
+      row: nativeFrameCoordinate(
+        cursorValue.row,
+        rows,
+        "native frame cursor row",
+        artifactPath,
+      ),
+      visible: cursorValue.visible,
+      shape,
+    });
+  }
+  return Object.freeze({
+    frameHash,
+    columns,
+    rows,
+    spans: Object.freeze(spans),
+    cells: Object.freeze(cells),
+    cursor,
+  });
+}
+
+function nativeFrameCoordinate(
+  value: unknown,
+  dimension: number,
+  label: string,
+  artifactPath: string,
+): number {
+  if (!isSafeCount(value) || value >= dimension) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `${label} is outside the frame viewport`,
+      artifactPath,
+    );
+  }
+  return value;
+}
+
+function nativeFramePositiveOffset(value: unknown, label: string, artifactPath: string): number {
+  if (!isSafeCount(value) || value < 1 || value > MAX_NATIVE_FRAME_DIMENSION) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `${label} is outside the native frame limit`,
+      artifactPath,
+    );
+  }
+  return value;
+}
+
 function nativeAppliedCommit(value: unknown, artifactPath: string): NativeAppliedCommit | null {
   if (value === null || value === undefined) return null;
   if (!isRecord(value)) {
@@ -427,6 +707,7 @@ function nativeAppliedCommit(value: unknown, artifactPath: string): NativeApplie
   const geometry = parseNativeGeometry(value.geometry, artifactPath, (message, path) => {
     return new NativeLoaderError("SYTUI_NATIVE_ARTIFACT_INVALID", message, path);
   });
+  const nativeFrame = nativeFrameSnapshot(value.native_frame ?? value.nativeFrame, artifactPath);
   return Object.freeze({
     transaction,
     sessionGeneration,
@@ -436,6 +717,7 @@ function nativeAppliedCommit(value: unknown, artifactPath: string): NativeApplie
     rows,
     ...(typeof frame === "string" && frame.length > 0 ? { frame } : {}),
     ...(geometry === null ? {} : { geometry }),
+    ...(nativeFrame === null ? {} : { nativeFrame }),
   });
 }
 

@@ -3,9 +3,21 @@ import {
   type InputInteractionArtifactSnapshot,
   type NativeAppliedCommit,
   type NativeCommitAcknowledgement,
+  type NativeFrameSnapshot,
   type NativeInteractionGeometry,
   type NativeSessionHandle,
 } from "@sytui/host-node";
+import {
+  composeCellFrame,
+  type LayoutPlacement,
+  type LayoutResult,
+} from "@sytui/core";
+import {
+  sha256Text,
+  serializeCanonicalJson,
+  type CellFrame,
+  type JsonObject,
+} from "@sytui/spec";
 import { createComponentReconciler, type RenderedElement } from "@sytui/jsx";
 
 import type {
@@ -88,7 +100,6 @@ export class NativeComponentRenderer {
       rootEpoch: request.artifacts.sceneRevision,
       columns: request.viewport.columns,
       rows: request.viewport.rows,
-      frame: request.rendered.cellFrame.frameId,
       targetBindings: Object.freeze(targetBindings),
     });
     const commitWithContext = this.#session.commitWithContext;
@@ -229,10 +240,201 @@ export function projectNativeComponentRender(
   readonly rendered: RenderedElement;
 }> {
   const geometry = native.geometry;
-  if (geometry === undefined) return Object.freeze({ artifacts, rendered });
+  const nativeFrame = native.applied.nativeFrame;
+  if (geometry === undefined || nativeFrame === undefined) {
+    throw new Error("native component renderer requires applied frame and geometry evidence");
+  }
   const projectedArtifacts = projectNativeArtifacts(artifacts, geometry);
   const projectedRendered = projectNativeAccessibility(rendered, geometry, projectedArtifacts);
-  return Object.freeze({ artifacts: projectedArtifacts, rendered: projectedRendered });
+  const frame = nativeCellFrame(rendered.cellFrame, nativeFrame, native.applied.sceneRevision);
+  const layout = nativeLayout(geometry, native.applied.columns, native.applied.rows);
+  const result = Object.freeze({ ...projectedRendered.result, frame, layout });
+  return Object.freeze({
+    artifacts: projectedArtifacts,
+    rendered: Object.freeze({ ...projectedRendered, cellFrame: frame, result }),
+  });
+}
+
+function nativeCellFrame(
+  source: CellFrame,
+  native: NativeFrameSnapshot,
+  sceneRevision: string,
+): CellFrame {
+  const sourceByPosition = new Map(
+    source.spans.map((span) => [
+      `${span.row}:${span.startColumn}:${span.width}:${span.text}`,
+      span,
+    ] as const),
+  );
+  const styleIds = new Set(native.spans.map((span) => span.styleId));
+  const styles = [...styleIds]
+    .map((styleId) => nativeStyle(styleId))
+    .filter((style): style is NativeStyleInput => style !== null);
+  const spans = native.spans.map((span) => {
+    const sourceSpan = sourceByPosition.get(
+      `${span.row}:${span.column}:${span.width}:${span.text}`,
+    );
+    return Object.freeze({
+      id: span.id,
+      row: span.row,
+      startColumn: span.column,
+      width: span.width,
+      text: span.text,
+      styleId: span.styleId,
+      semanticOwner: sourceSpan?.semanticOwner ?? "0",
+      hitOwner: sourceSpan?.hitOwner ?? null,
+      sourceStart: sourceSpan?.sourceStart ?? null,
+      sourceEnd: sourceSpan?.sourceEnd ?? null,
+    });
+  });
+  const composed = composeCellFrame({
+    frameId: native.frameHash,
+    sceneRevision,
+    columns: native.columns,
+    rows: native.rows,
+    unicodeProfileHash: source.unicodeProfileHash,
+    themeProfileHash: source.themeProfileHash,
+    cursor: native.cursor,
+    styles,
+    spans,
+  });
+  if (!composed.ok) {
+    throw new Error(
+      `native component frame evidence was invalid: ${composed.error.received.join(", ")}`,
+    );
+  }
+  return composed.value;
+}
+
+interface NativeStyleInput {
+  readonly id: string;
+  readonly foreground: string;
+  readonly background: string;
+  readonly attributes: readonly ("bold" | "dim" | "inverse" | "italic" | "underline")[];
+}
+
+function nativeStyle(styleId: string): NativeStyleInput | null {
+  const id = BigInt(styleId);
+  if (id === 0n) return null;
+  const compactMarker = 1n << 63n;
+  if ((id & compactMarker) === 0n) {
+    return {
+      id: styleId,
+      foreground: "default",
+      background: "default",
+      attributes: Object.freeze([]),
+    };
+  }
+  const attributes: NativeStyleInput["attributes"] = [
+    ...(id & 1n ? ["bold" as const] : []),
+    ...(id & (1n << 1n) ? ["dim" as const] : []),
+    ...(id & (1n << 2n) ? ["italic" as const] : []),
+    ...(id & (1n << 3n) ? ["underline" as const] : []),
+    ...(id & (1n << 4n) ? ["inverse" as const] : []),
+  ];
+  return {
+    id: styleId,
+    foreground: compactColor(Number((id >> 8n) & 0xffn)),
+    background: compactColor(Number((id >> 16n) & 0xffn)),
+    attributes: Object.freeze(attributes),
+  };
+}
+
+function compactColor(code: number): string {
+  const colors = [
+    "default",
+    "black",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "magenta",
+    "cyan",
+    "white",
+    "bright-black",
+    "bright-red",
+    "bright-green",
+    "bright-yellow",
+    "bright-blue",
+    "bright-magenta",
+    "bright-cyan",
+    "bright-white",
+  ] as const;
+  return colors[code] ?? "default";
+}
+
+function nativeLayout(
+  geometry: NativeInteractionGeometry,
+  columns: number,
+  rows: number,
+): LayoutResult {
+  const placements: LayoutPlacement[] = geometry.placements.map((placement) =>
+    Object.freeze({
+      id: placement.node,
+      ownerId: placement.owner,
+      rect: nativeRect(placement.rect),
+      contentRect: nativeRect(placement.contentRect),
+      clippedRect: placement.clippedRect === null ? null : nativeRect(placement.clippedRect),
+      visible: placement.visible,
+      isOverlay: placement.isOverlay,
+      zIndex: placement.zIndex,
+      sourceOrder: placement.sourceOrder,
+    }),
+  );
+  const activeConditions = geometry.activeConditions ?? [];
+  const canonicalPlacements: readonly JsonObject[] = placements.map(
+    (placement): JsonObject => ({
+      id: placement.id,
+      ownerId: placement.ownerId,
+      rect: {
+        x: placement.rect.x,
+        y: placement.rect.y,
+        width: placement.rect.width,
+        height: placement.rect.height,
+      },
+      contentRect: {
+        x: placement.contentRect.x,
+        y: placement.contentRect.y,
+        width: placement.contentRect.width,
+        height: placement.contentRect.height,
+      },
+      clippedRect:
+        placement.clippedRect === null
+          ? null
+          : {
+              x: placement.clippedRect.x,
+              y: placement.clippedRect.y,
+              width: placement.clippedRect.width,
+              height: placement.clippedRect.height,
+            },
+      visible: placement.visible,
+      isOverlay: placement.isOverlay,
+      zIndex: placement.zIndex,
+      sourceOrder: placement.sourceOrder,
+    }),
+  );
+  const canonical = serializeCanonicalJson({
+    viewport: { columns, rows },
+    activeConditions,
+    placements: canonicalPlacements,
+  });
+  return Object.freeze({
+    viewport: Object.freeze({ columns, rows }),
+    placements: Object.freeze(placements),
+    activeConditions: Object.freeze([...activeConditions]),
+    diagnostics: Object.freeze([]),
+    canonicalJson: canonical,
+    semanticHash: sha256Text(canonical),
+  });
+}
+
+function nativeRect(rect: NativeInteractionGeometry["placements"][number]["rect"]): {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+} {
+  return Object.freeze({ x: rect.column, y: rect.row, width: rect.width, height: rect.height });
 }
 
 function projectNativeArtifacts(
