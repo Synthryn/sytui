@@ -192,6 +192,7 @@ describe("media surfaces", () => {
       semantics: {
         description: "description\u001b[31m",
         name: "name\u202Ehidden",
+        role: "region",
         value: "value\u2066hidden\u2069",
       },
     });

@@ -594,7 +594,7 @@ describe("SyTUI content surfaces", () => {
 
     expect(replacement.truncated).toBe(true);
     expect(replacement.source).toBe("second\n");
-    expect(replacement.blocks[0]?.source).toBe("second");
+    expect(blockSource(replacement.blocks[0])).toBe("second");
     expect(replacement.blocks.at(-1)).toEqual({
       kind: "notice",
       source: MARKDOWN_TRUNCATION_MARKER,
