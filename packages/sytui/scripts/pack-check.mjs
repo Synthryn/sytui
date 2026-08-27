@@ -1118,7 +1118,7 @@ assert.ok(nextStateFrame.frame.styles.some((style) => style.foreground === "cyan
   writeFileSync(
     join(directory, "verify.mjs"),
     `import assert from "node:assert/strict";
-import { realpathSync } from "node:fs";
+import { readdirSync, realpathSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 

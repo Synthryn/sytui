@@ -19,11 +19,9 @@ import {
   type ComponentHostResult,
   type ComponentRunnerArtifact,
   type ComponentRunner,
-  type ComponentRunnerHandle,
   type ComponentRunnerStartRequest,
   type ComponentRunnerStopRequest,
   type ComponentRunnerTurnRequest,
-  createHostComponentRunnerHandle,
   type ComponentStartReceipt,
   type ComponentCloseReceipt,
   type ComponentRestartReceipt,
@@ -38,6 +36,28 @@ import { COMPONENT_WORKER_SOURCE } from "./worker-source.ts";
 
 const SYSTEM_CLOCK: ComponentHostClock = Object.freeze({ now: (): number => Date.now() });
 
+const COMPONENT_RUNNER_HANDLE_TOKEN: unique symbol = Symbol("ComponentRunnerHandle");
+
+/**
+ * Opaque hand-off from a trusted extension loader to the supervised host.
+ *
+ * The host only accepts handles created inside its loader boundary; raw runner
+ * objects never form a public admission path. The constructor token remains
+ * private to this host module, so callers cannot mint a bound handle or supply
+ * an executable loader closure.
+ */
+export class ComponentRunnerHandle {
+  readonly #brand = true;
+
+  constructor(token: typeof COMPONENT_RUNNER_HANDLE_TOKEN) {
+    if (token !== COMPONENT_RUNNER_HANDLE_TOKEN) {
+      throw new TypeError("Component runner handles are created by the host");
+    }
+    void this.#brand;
+    Object.freeze(this);
+  }
+}
+
 export interface ComponentSupervisor {
   readonly snapshot: ComponentSupervisorSnapshot;
   start(): Promise<ComponentHostResult<ComponentStartReceipt>>;
@@ -49,6 +69,10 @@ export interface ComponentSupervisor {
 }
 
 const RUNNER_LOADERS = new WeakMap<object, RunnerHandleRecord>();
+
+function newRunnerHandle(): ComponentRunnerHandle {
+  return new ComponentRunnerHandle(COMPONENT_RUNNER_HANDLE_TOKEN);
+}
 
 /**
  * Load one verified artifact in a host-owned worker and return its opaque
@@ -64,7 +88,7 @@ export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunn
   ) {
     throw new TypeError("a verified Component artifact is required");
   }
-  const handle = createHostComponentRunnerHandle();
+  const handle = newRunnerHandle();
   RUNNER_LOADERS.set(
     handle,
     Object.freeze({

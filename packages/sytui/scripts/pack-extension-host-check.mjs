@@ -1,4 +1,5 @@
 const FORBIDDEN_EXTENSION_HOST_ENTRYPOINTS = Object.freeze([
+  "createHostComponentRunnerHandle",
   "createComponentRunnerHandleForTest",
   "createComponentSupervisorForTest",
 ]);
@@ -41,20 +42,52 @@ await assert.rejects(
   import("@sytui/extension-host/dist/supervisor.js"),
   (error) => error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED",
 );
+const forbiddenEntrypoints = [
+  "createHostComponentRunnerHandle",
+  "createComponentRunnerHandleForTest",
+  "createComponentSupervisorForTest",
+];
+const emittedModules = [];
+function collectEmittedModules(directory) {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const entryPath = join(directory, entry.name);
+    if (entry.isDirectory()) {
+      collectEmittedModules(entryPath);
+    } else if (entry.isFile() && entry.name.endsWith(".js")) {
+      emittedModules.push(entryPath);
+    }
+  }
+}
+collectEmittedModules(join(extensionHostRoot, "dist"));
+assert.ok(emittedModules.length > 0, "packed extension host has no emitted modules");
+for (const modulePath of emittedModules) {
+  const module = await import(pathToFileURL(modulePath).href);
+  for (const name of forbiddenEntrypoints) {
+    assert.equal(
+      Object.hasOwn(module, name),
+      false,
+      "forbidden extension host entrypoint leaked from " + modulePath,
+    );
+  }
+  assert.equal(
+    Object.keys(module).some((name) => name.endsWith("ForTest")),
+    false,
+    "test-only extension host export leaked from " + modulePath,
+  );
+}
 const supervisorModule = await import(
   pathToFileURL(join(extensionHostRoot, "dist/supervisor.js")).href,
 );
-for (const name of ["createComponentRunnerHandleForTest", "createComponentSupervisorForTest"]) {
-  assert.equal(
-    Object.hasOwn(supervisorModule, name),
-    false,
-    "test-only extension host entrypoint leaked from a packed module",
-  );
-}
+assert.equal(typeof supervisorModule.ComponentRunnerHandle, "function");
 assert.equal(
-  Object.keys(supervisorModule).some((name) => name.endsWith("ForTest")),
-  false,
-  "test-only extension host export leaked from a packed module",
+  extensionHost.ComponentRunnerHandle,
+  supervisorModule.ComponentRunnerHandle,
+  "public and host runner-handle constructors differ",
+);
+assert.throws(
+  () => Reflect.construct(supervisorModule.ComponentRunnerHandle, [Symbol("forged")]),
+  TypeError,
+  "packed callers can mint a runner handle with a forged token",
 );
 process.stdout.write("sytui-pack: extension host production entrypoints verified\n");
 `;

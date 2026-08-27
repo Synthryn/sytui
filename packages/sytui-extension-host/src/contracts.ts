@@ -227,36 +227,6 @@ export interface ComponentRunnerArtifact {
   readonly imports: readonly string[];
 }
 
-const COMPONENT_RUNNER_HANDLE_TOKEN: unique symbol = Symbol("ComponentRunnerHandle");
-
-/** Internal host-only constructor; intentionally omitted from the package API. */
-export function createHostComponentRunnerHandle(): ComponentRunnerHandle {
-  return new ComponentRunnerHandle(COMPONENT_RUNNER_HANDLE_TOKEN);
-}
-
-/**
- * Opaque hand-off from a trusted extension loader to the supervised host.
- *
- * The host only accepts handles created inside its loader boundary; raw runner
- * objects never form a public admission path. The handle's loader is called
- * only after the host has verified its artifact record against the manifest
- * and current platform.
- *
- * Its constructor requires a module-private token, so a public caller can
- * neither mint a bound handle nor supply an executable loader closure.
- */
-export class ComponentRunnerHandle {
-  readonly #brand = true;
-
-  constructor(token: typeof COMPONENT_RUNNER_HANDLE_TOKEN) {
-    if (token !== COMPONENT_RUNNER_HANDLE_TOKEN) {
-      throw new TypeError("Component runner handles are created by the host");
-    }
-    void this.#brand;
-    Object.freeze(this);
-  }
-}
-
 export type ComponentExecutionGateResult =
   | Readonly<{ readonly kind: "completed"; readonly value: unknown }>
   | Readonly<{ readonly kind: "deadline" }>;

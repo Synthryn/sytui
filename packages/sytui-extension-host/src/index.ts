@@ -5,7 +5,6 @@ export {
   MAX_COMPONENT_IMPORTS,
   componentFailure,
   componentSuccess,
-  ComponentRunnerHandle,
 } from "./contracts.ts";
 export type {
   ComponentCapabilityRequest,
@@ -50,7 +49,11 @@ export {
   normalizeComponentJson,
   runnerBudget,
 } from "./policy.ts";
-export { createComponentSupervisor, loadComponentRunnerHandle } from "./supervisor.ts";
+export {
+  ComponentRunnerHandle,
+  createComponentSupervisor,
+  loadComponentRunnerHandle,
+} from "./supervisor.ts";
 export type { ComponentSupervisor } from "./supervisor.ts";
 export { createAppLocalComponentSlotScope, createComponentSlotScope } from "./component-slots.ts";
 export type { ComponentSlotScope } from "./component-slots.ts";
