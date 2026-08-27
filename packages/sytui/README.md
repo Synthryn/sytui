@@ -98,6 +98,11 @@ For a five-minute stateful dashboard using the same public contract, see
 action and a responsive `DataGrid`; the generated starter adds controlled
 input, tabs, resize coverage, and a packed deterministic test.
 
+For an existing terminal application, follow the
+[`docs/migration-guide.md`](./docs/migration-guide.md). It maps former
+framework adapter patterns to first-party TSX, documents Node/Bun and native
+artifact cells, and includes compileable public-import examples.
+
 See [the support and handoff matrix](./STABILITY.md) before choosing a package,
 terminal route, or integration boundary. The matrix is explicit about what is
 supported for controlled use versus what is not yet a release promise.

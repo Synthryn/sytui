@@ -8,6 +8,7 @@ const PACKAGE_ROOT = join(import.meta.dirname, "..");
 const REPOSITORY_ROOT = join(PACKAGE_ROOT, "../..");
 const TYPESCRIPT_CLI = join(REPOSITORY_ROOT, "node_modules/typescript/bin/tsc");
 const PRODUCT_GUIDE_FIXTURE = join(import.meta.dirname, "fixtures/product-guide.ts");
+const MIGRATION_GUIDE_FIXTURE = join(import.meta.dirname, "fixtures/migration-guide.tsx");
 const readDoc = (path) => readFileSync(join(PACKAGE_ROOT, path), "utf8");
 const specManifest = JSON.parse(
   readFileSync(join(PACKAGE_ROOT, "../../spec/sytui/manifest.json"), "utf8"),
@@ -18,12 +19,14 @@ test("keeps public documentation aligned with the facade contracts", () => {
   const api = readDoc("docs/api.md");
   const productGuide = readDoc("docs/product-guide.md");
   const quickstart = readDoc("docs/quickstart.md");
+  const migration = readDoc("docs/migration-guide.md");
   const stability = readDoc("STABILITY.md");
   const repositoryReadme = readFileSync(join(PACKAGE_ROOT, "../../README.md"), "utf8");
   const contributing = readFileSync(join(PACKAGE_ROOT, "../../CONTRIBUTING.md"), "utf8");
 
   assert.match(readme, /source\.setState\(next\).*source\.updateState\(updater\)/su);
   assert.doesNotMatch(readme, /setState\(next\).*updater function/su);
+  assert.match(readme, /docs\/migration-guide\.md/u);
   assert.match(api, /`setState` accepts a replacement state value/u);
   assert.match(api, /`updateState` accepts an updater\s+function/u);
   assert.match(api, /keymapOptions\.timeoutMs/u);
@@ -55,6 +58,46 @@ test("keeps public documentation aligned with the facade contracts", () => {
   }
   assert.match(repositoryReadme, /Cargo\.lock.*--locked/su);
   assert.match(quickstart, /downloads missing crates from its configured\s+registry/su);
+
+  for (const heading of [
+    "## The target boundary",
+    "## Runtime and package support",
+    "## Unsupported runtime and artifact cells",
+    "## Framework adapter removal and first-party mappings",
+    "## Before and after: application state and actions",
+    "## Before and after: commands and focus",
+    "## Before and after: bounded content and data",
+    "## Styling and terminal capabilities",
+    "## Deterministic tests before PTY tests",
+    "## Migration checklist",
+  ]) {
+    assert.equal(migration.includes(heading), true, `missing migration heading: ${heading}`);
+  }
+  assert.match(migration, /React, Vue, and Solid adapter packages were experiments/u);
+  assert.match(migration, /\| `sytui`\s+\|/u);
+  assert.match(migration, /\| `sytui\/ui`\s+\|/u);
+  assert.match(migration, /Node\.js.*`>=22 <25`/su);
+  assert.match(migration, /Bun.*`>=1\.3 <2`/su);
+  for (const errorCode of [
+    "SYTUI_NATIVE_API_UNSUPPORTED",
+    "SYTUI_NATIVE_PLATFORM_UNSUPPORTED",
+    "SYTUI_NATIVE_ARTIFACT_MISSING",
+    "SYTUI_NATIVE_LOAD_FAILED",
+    "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",
+    "SYTUI_NATIVE_ENGINE_MIGRATION_ONLY",
+  ]) {
+    assert.match(migration, new RegExp(errorCode, "u"));
+  }
+  assert.match(migration, /Node `22\.23\.2`/u);
+  assert.match(migration, /Bun `1\.3\.14`/u);
+  for (const link of [
+    "[quickstart](./quickstart.md)",
+    "[API guide](./api.md)",
+    "[support matrix](../STABILITY.md)",
+    "[route matrix](../STABILITY.md#terminal-route-matrix)",
+  ]) {
+    assert.equal(migration.includes(link), true, `missing migration link: ${link}`);
+  }
 
   assert.match(readme, /@jsxImportSource sytui/u);
   assert.match(api, /@jsxImportSource sytui/u);
@@ -170,6 +213,41 @@ test("compiles the public product guide recipes with strict TypeScript", () => {
       "--verbatimModuleSyntax",
       "--isolatedModules",
       PRODUCT_GUIDE_FIXTURE,
+    ],
+    { cwd: PACKAGE_ROOT, encoding: "utf8" },
+  );
+  assert.equal(
+    result.status,
+    0,
+    [result.stdout, result.stderr].filter((output) => output.length > 0).join("\n"),
+  );
+});
+
+test("compiles the public migration guide before and after recipes", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      TYPESCRIPT_CLI,
+      "--ignoreConfig",
+      "--noEmit",
+      "--strict",
+      "--target",
+      "ES2022",
+      "--module",
+      "ESNext",
+      "--moduleResolution",
+      "Bundler",
+      "--jsx",
+      "react-jsx",
+      "--jsxImportSource",
+      "sytui",
+      "--skipLibCheck",
+      "--allowImportingTsExtensions",
+      "--exactOptionalPropertyTypes",
+      "--noUncheckedIndexedAccess",
+      "--verbatimModuleSyntax",
+      "--isolatedModules",
+      MIGRATION_GUIDE_FIXTURE,
     ],
     { cwd: PACKAGE_ROOT, encoding: "utf8" },
   );

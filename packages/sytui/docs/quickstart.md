@@ -285,6 +285,8 @@ input errors instead of being ignored.
 
 ## Next steps
 
+- Migrating an existing app? Follow the [migration guide](./migration-guide.md)
+  for first-party TSX mappings, runtime cells, and unsupported-cell remedies.
 - Read [the public API guide](./api.md) for lifecycle, source, and component
   usage.
 - Read the package [support matrix](../STABILITY.md) before relying on a
