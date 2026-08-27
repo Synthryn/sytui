@@ -3,8 +3,11 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-use sytui_protocol::{PointerPhase, SessionId};
-use sytui_terminal::{EventAssemblyError, Key, TerminalEventAssembler, TerminalSize};
+use sytui_protocol::{KeyPhase, Modifiers, PointerPhase, SessionId};
+use sytui_terminal::{
+    EventAssemblyError, InputEvent, Key, KeyEvent, TerminalEventAssembler, TerminalInputEvent,
+    TerminalSize,
+};
 
 fn assembler() -> TerminalEventAssembler {
     TerminalEventAssembler::new(SessionId::new(1).expect("session")).expect("assembler")
@@ -56,4 +59,37 @@ fn event_batch_codec_round_trips_without_routing_callbacks() {
 fn malformed_terminal_records_are_reported_at_the_boundary() {
     let mut assembler = assembler();
     assert!(matches!(assembler.mouse(b"bad"), Err(EventAssemblyError::Record(_))));
+}
+
+#[test]
+fn key_assembly_preserves_modifiers_and_phase() {
+    let mut assembler = assembler();
+    let event = assembler
+        .key_event(&KeyEvent {
+            key: Key::Up,
+            modifiers: Modifiers::new(Modifiers::SHIFT | Modifiers::CONTROL).expect("modifiers"),
+            phase: KeyPhase::Repeat,
+            shifted_key: None,
+            base_layout_key: None,
+            text: None,
+        })
+        .expect("key");
+    let sytui_protocol::SemanticEvent::Key { modifiers, phase, .. } = event else {
+        panic!("expected key event")
+    };
+    assert_eq!(modifiers.bits(), Modifiers::SHIFT | Modifiers::CONTROL);
+    assert_eq!(phase, KeyPhase::Repeat);
+}
+
+#[test]
+fn terminal_only_records_are_retained_by_assembly() {
+    let mut assembler = assembler();
+    let record = TerminalInputEvent {
+        route_generation: String::from("route-2"),
+        event: InputEvent::Paste(String::from("draft")),
+    };
+    assert!(matches!(
+        assembler.assemble(record).expect("paste record"),
+        sytui_terminal::AssembledInput::Terminal(InputEvent::Paste(text)) if text == "draft"
+    ));
 }

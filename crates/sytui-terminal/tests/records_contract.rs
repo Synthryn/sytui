@@ -1,3 +1,4 @@
+use sytui_protocol::Modifiers;
 use sytui_terminal::{
     MouseAction, MouseButton, RecordParseError, TerminalSize, parse_mouse, parse_resize,
 };
@@ -19,6 +20,14 @@ fn sgr_mouse_decodes_wheel_release_and_motion() {
     let release = parse_mouse(b"\x1b[<35;2;2m").expect("release");
     assert_eq!(release.action, MouseAction::Release);
     assert!(release.motion);
+}
+
+#[test]
+fn sgr_mouse_preserves_report_modifiers() {
+    let event = parse_mouse(b"\x1b[<28;2;2M").expect("modified mouse");
+    assert!(event.modifiers.contains(Modifiers::SHIFT));
+    assert!(event.modifiers.contains(Modifiers::ALT));
+    assert!(event.modifiers.contains(Modifiers::CONTROL));
 }
 
 #[test]

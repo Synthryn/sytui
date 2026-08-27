@@ -2,6 +2,8 @@
 
 use core::fmt;
 
+use sytui_protocol::Modifiers;
+
 use crate::TerminalSize;
 
 /// Mouse button identified by a terminal report.
@@ -43,6 +45,8 @@ pub struct MouseEvent {
     pub row: u16,
     /// Whether the report carries the terminal motion bit.
     pub motion: bool,
+    /// Modifier bits carried by an SGR/X10 report.
+    pub modifiers: Modifiers,
 }
 
 /// Errors returned by bounded mouse/resize decoders.
@@ -153,7 +157,7 @@ fn parse_sgr_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
     } else {
         MouseAction::Press
     };
-    Ok(MouseEvent { button, action, column, row, motion })
+    Ok(MouseEvent { button, action, column, row, motion, modifiers: mouse_modifiers(code) })
 }
 
 fn parse_x10_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
@@ -178,7 +182,28 @@ fn parse_x10_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
     } else {
         MouseAction::Press
     };
-    Ok(MouseEvent { button, action, column: u16::from(column), row: u16::from(row), motion })
+    Ok(MouseEvent {
+        button,
+        action,
+        column: u16::from(column),
+        row: u16::from(row),
+        motion,
+        modifiers: mouse_modifiers(u16::from(code)),
+    })
+}
+
+fn mouse_modifiers(code: u16) -> Modifiers {
+    let mut bits = 0;
+    if code & 4 != 0 {
+        bits |= Modifiers::SHIFT;
+    }
+    if code & 8 != 0 {
+        bits |= Modifiers::ALT;
+    }
+    if code & 16 != 0 {
+        bits |= Modifiers::CONTROL;
+    }
+    Modifiers::new(bits).unwrap_or_else(|_| Modifiers::empty())
 }
 
 fn parse_u16(bytes: &[u8]) -> Result<u16, RecordParseError> {

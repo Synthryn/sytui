@@ -275,18 +275,44 @@ function keyBytes(key: string, modifiers: readonly NativeTestModifier[]): Uint8A
   const base = KEY_SEQUENCES[key];
   if (normalized.length === 0) return checkedInput(base ?? key);
   const arrow = { ArrowUp: "A", ArrowDown: "B", ArrowRight: "C", ArrowLeft: "D" }[key];
-  if (arrow !== undefined) {
-    const code = normalized.reduce(
-      (value, modifier) => Math.max(value, MODIFIER_CODES[modifier]),
-      1,
-    );
-    return checkedInput(`\u001b[1;${code}${arrow}`);
+  const modifierCode =
+    1 + normalized.reduce((value, modifier) => value | (MODIFIER_CODES[modifier] - 1), 0);
+  const csiFinal = arrow ?? { Home: "H", End: "F", Tab: "Z" }[key];
+  if (csiFinal !== undefined) {
+    return checkedInput(`\u001b[1;${modifierCode}${csiFinal}`);
   }
-  if (normalized.includes("ctrl") && key.length === 1) {
+  const tilde = {
+    Insert: "2",
+    Delete: "3",
+    PageUp: "5",
+    PageDown: "6",
+    F1: "11",
+    F2: "12",
+    F3: "13",
+    F4: "14",
+    F5: "15",
+    F6: "17",
+    F7: "18",
+    F8: "19",
+    F9: "20",
+    F10: "21",
+    F11: "23",
+    F12: "24",
+  }[key];
+  if (tilde !== undefined) return checkedInput(`\u001b[${tilde};${modifierCode}~`);
+  if (normalized.includes("ctrl") && normalized.length === 1 && Array.from(key).length === 1) {
     const code = key.toUpperCase().charCodeAt(0);
     if (code >= 0x40 && code <= 0x5f) return checkedInput(new Uint8Array([code - 0x40]));
   }
-  if (normalized.includes("alt")) return checkedInput(`\u001b${base ?? key}`);
+  if (normalized.length === 1 && normalized[0] === "alt")
+    return checkedInput(`\u001b${base ?? key}`);
+  const controlKeyCode = { Enter: 13, Escape: 27, Backspace: 127 }[key];
+  if (controlKeyCode !== undefined)
+    return checkedInput(`\u001b[${controlKeyCode};${modifierCode}u`);
+  if (Array.from(key).length === 1) {
+    const codePoint = key.codePointAt(0);
+    if (codePoint !== undefined) return checkedInput(`\u001b[${codePoint};${modifierCode}u`);
+  }
   return checkedInput(base ?? key);
 }
 
@@ -380,7 +406,8 @@ class NativeTestTerminalImpl implements NativeTestTerminal {
   }
 
   paste(input: string): NativeTestInputReceipt {
-    return this.#injectBytes(checkedInput(input), "paste");
+    const bytes = checkedInput(`\u001b[200~${input}\u001b[201~`);
+    return this.#injectBytes(bytes, "paste");
   }
 
   resize(columns: number, rows: number): NativeTestResizeReceipt {

@@ -20,9 +20,15 @@ pub use capabilities::{
     TerminalSize,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
-pub use events::{EventAssemblyError, TerminalEventAssembler};
+pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
-pub use key::{InputParser, Key, KeyParseError, MAX_INPUT_BUFFER_BYTES, parse_key};
+pub use key::{
+    CompositionPhase, DEFAULT_MAX_EVENTS_PER_FEED, DEFAULT_MAX_INPUT_BYTES,
+    DEFAULT_SEQUENCE_TIMEOUT_MS, InputControlKind, InputErrorClass, InputErrorCode, InputEvent,
+    InputFeedResult, InputParser, InputParserError, InputParserLimits, InputParserState,
+    InputReplyKind, InputStringKind, Key, KeyEvent, KeyParseError, MAX_INPUT_BUFFER_BYTES,
+    TerminalInputEvent, parse_key,
+};
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,
     SessionError, TerminalSession, WritePolicy, WriteReceipt,
