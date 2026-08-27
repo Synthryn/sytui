@@ -18,6 +18,7 @@ interface NativeArtifactCell {
   readonly abi: string;
   readonly target: string;
   readonly artifact: string;
+  readonly attestation: string;
 }
 
 interface NativeArtifactConfig {
@@ -60,7 +61,8 @@ function isArtifactCell(value: unknown): value is NativeArtifactCell {
     typeof value.platformAbi === "string" &&
     typeof value.abi === "string" &&
     typeof value.target === "string" &&
-    typeof value.artifact === "string"
+    typeof value.artifact === "string" &&
+    typeof value.attestation === "string"
   );
 }
 
@@ -157,6 +159,7 @@ describe("native artifact release matrix", () => {
     expect(new Set(config.cells.map(({ target }) => target)).size).toBe(config.cells.length);
     for (const cell of config.cells) {
       expect(cell.artifact).toMatch(/^dist\/native\/sytui-napi(?:-[a-z0-9-]+)?\.node$/u);
+      expect(cell.attestation).toBe(`${cell.artifact}.provenance.json`);
       expect(cell.target.length).toBeGreaterThan(0);
       expect(cell.platformAbi.length).toBeGreaterThan(0);
       expect(cell.abi).toBe("node-api-4");

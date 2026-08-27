@@ -1,88 +1,133 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { basename, join, resolve } from "node:path";
 import test from "node:test";
 import {
   assertNativeArtifactAttestation,
+  assertNativeDependencyInventory,
   createNativeArtifactAttestation,
   targetDescriptor,
 } from "./native-provenance.mjs";
 
-const SCRIPT_ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)));
-const REPOSITORY_ROOT = resolve(SCRIPT_ROOT, "../../..");
-const INVENTORY_PATH = join(
-  REPOSITORY_ROOT,
-  "packages/sytui-host-node/native-dependency-inventory.json",
-);
+const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
+const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui-host-node");
+const INVENTORY_PATH = join(HOST_ROOT, "native-dependency-inventory.json");
 const NOTICE_PATH = join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES");
+const CONFIG = JSON.parse(readFileSync(join(HOST_ROOT, "native-artifacts.json"), "utf8"));
 
-function readJson(path) {
-  return JSON.parse(readFileSync(path, "utf8"));
-}
-
-test("native notices enumerate the locked Rust closure and license texts", () => {
-  const inventory = readJson(INVENTORY_PATH);
+test("native notices enumerate the locked closure with exact per-crate files", () => {
+  const inventory = JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
   const notice = readFileSync(NOTICE_PATH, "utf8");
   assert.equal(inventory.packageName, "@sytui/host-node");
   assert.equal(inventory.crate, "sytui-napi");
   for (const name of ["napi", "vte", "unicode-segmentation", "unicode-width"]) {
-    assert.ok(
-      inventory.packages.some((entry) => entry.name === name),
-      name,
-    );
-    assert.match(notice, new RegExp(`## ${name} `, "u"));
-  }
-  for (const license of ["Apache-2.0", "ISC", "MIT", "Unicode-3.0", "Unlicense"]) {
-    assert.match(notice, new RegExp(`## ${license}`, "u"));
+    const entry = inventory.packages.find((candidate) => candidate.name === name);
+    assert.ok(entry, name);
+    for (const file of entry.licenseFiles) {
+      assert.match(notice, new RegExp(`#### ${file.path}`, "u"));
+      assert.ok(notice.includes(file.text.trimEnd()), `${name}/${file.path}`);
+    }
   }
   assert.doesNotMatch(notice, /\b(?:Pi|PyTUI)\b/u);
+  assert.doesNotThrow(() => assertNativeDependencyInventory());
 });
 
-test("native artifact attestation rejects altered bytes and notice text", () => {
-  const workspace = mkdtempSync(join(tmpdir(), "sytui-native-provenance-"));
+test("native artifact attestation rejects altered bytes and notice text before packing", () => {
+  const workspace = mkdtempSync(join(HOST_ROOT, "dist/native/provenance-test-"));
   try {
-    const inventory = readJson(INVENTORY_PATH);
-    const artifactPath = join(workspace, "sytui-napi.node");
-    const metadataPath = join(workspace, "provenance-attestation.json");
-    const noticePath = join(workspace, "THIRD-PARTY-NOTICES");
-    writeFileSync(artifactPath, Buffer.from("native artifact"));
-    writeFileSync(noticePath, readFileSync(NOTICE_PATH));
+    const inventory = JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
     const target = targetDescriptor();
-    createNativeArtifactAttestation({ artifactPath, metadataPath, inventory, target });
-    assertNativeArtifactAttestation({
+    const configuredCell = CONFIG.cells.find((candidate) => candidate.target === target.triple);
+    assert.ok(configuredCell);
+    const workspaceName = basename(workspace);
+    const cell = {
+      ...configuredCell,
+      artifact: `dist/native/${workspaceName}/sytui-napi.node`,
+      attestation: `dist/native/${workspaceName}/sytui-napi.node.provenance.json`,
+    };
+    const artifactPath = join(workspace, "sytui-napi.node");
+    const metadataPath = join(workspace, "sytui-napi.node.provenance.json");
+    const manifestPath = join(workspace, "manifest.json");
+    const checksumsPath = join(workspace, "checksums.json");
+    const provenancePath = join(workspace, "provenance.json");
+    const noticePath = join(workspace, "THIRD-PARTY-NOTICES");
+    const artifactBytes = Buffer.from("native artifact");
+    const artifactRecord = {
+      path: cell.artifact,
+      sha256: "".padStart(64, "a"),
+      bytes: artifactBytes.byteLength,
+    };
+    writeFileSync(artifactPath, artifactBytes);
+    artifactRecord.sha256 = createHash("sha256").update(artifactBytes).digest("hex");
+    writeFileSync(noticePath, readFileSync(NOTICE_PATH));
+    writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        built: { cell: cell.id, target: cell.target, artifact: artifactRecord },
+        artifacts: [
+          {
+            ...artifactRecord,
+            cell: cell.id,
+            artifact: cell.artifact,
+            target: cell.target,
+            available: true,
+          },
+        ],
+      }),
+    );
+    writeFileSync(
+      checksumsPath,
+      JSON.stringify({
+        artifacts: [artifactRecord],
+        cells: [
+          {
+            ...artifactRecord,
+            cell: cell.id,
+            artifact: cell.artifact,
+            target: cell.target,
+            available: true,
+          },
+        ],
+      }),
+    );
+    writeFileSync(
+      provenancePath,
+      JSON.stringify({
+        cell: cell.id,
+        target: cell.target,
+        artifact: artifactRecord,
+      }),
+    );
+    createNativeArtifactAttestation({
       artifactPath,
       metadataPath,
+      manifestPath,
+      checksumsPath,
+      provenancePath,
       inventory,
+      target,
+      cell,
       noticePath,
-      expectedTarget: target,
     });
+    const options = {
+      artifactPath,
+      artifactRelativePath: cell.artifact,
+      metadataPath,
+      manifestPath,
+      checksumsPath,
+      provenancePath,
+      inventory,
+      expectedTarget: target,
+      expectedCell: cell,
+      noticePath,
+    };
+    assertNativeArtifactAttestation(options);
     writeFileSync(artifactPath, Buffer.from("altered native artifact"));
-    assert.throws(
-      () =>
-        assertNativeArtifactAttestation({
-          artifactPath,
-          metadataPath,
-          inventory,
-          noticePath,
-          expectedTarget: target,
-        }),
-      /artifact bytes do not match attestation/u,
-    );
-    writeFileSync(artifactPath, Buffer.from("native artifact"));
+    assert.throws(() => assertNativeArtifactAttestation(options), /artifact bytes do not match/u);
+    writeFileSync(artifactPath, artifactBytes);
     writeFileSync(noticePath, `${readFileSync(NOTICE_PATH, "utf8")}altered\n`);
-    assert.throws(
-      () =>
-        assertNativeArtifactAttestation({
-          artifactPath,
-          metadataPath,
-          inventory,
-          noticePath,
-          expectedTarget: target,
-        }),
-      /notice binding is stale/u,
-    );
+    assert.throws(() => assertNativeArtifactAttestation(options), /notice binding is stale/u);
   } finally {
     rmSync(workspace, { force: true, recursive: true });
   }

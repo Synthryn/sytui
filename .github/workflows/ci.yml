@@ -168,6 +168,7 @@ jobs:
           test -s packages/sytui-host-node/dist/native/sytui-napi.node
           test "$(find packages/sytui-host-node/dist/native -maxdepth 1 -type f -name '*.sha256' | wc -l)" -ge 1
           grep -q '"cell": "'"$CELL"'"' packages/sytui-host-node/dist/native/manifest.json
+          node packages/sytui/scripts/native-provenance.mjs --verify-cell "$CELL"
       - name: Upload native artifact, checksum and provenance
         uses: actions/upload-artifact@v4
         with:
@@ -301,6 +302,11 @@ jobs:
         with:
           name: sytui-native-${{ matrix.cell }}
           path: packages/sytui-host-node/dist/native
+      - name: Verify downloaded native cell attestation
+        shell: bash
+        env:
+          CELL: ${{ matrix.cell }}
+        run: node packages/sytui/scripts/native-provenance.mjs --verify-cell "$CELL"
       - name: Build TypeScript package closure
         shell: bash
         run: |

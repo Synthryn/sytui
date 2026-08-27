@@ -15,7 +15,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   assertPackedExportTargets,
-  prepareNativeArtifactProvenance,
+  assertNativePackageProvenance,
   publicExportSubpaths,
 } from "./pack-smoke-support.mjs";
 import { assertPackedNativeProvenance } from "./pack-native-extraction.mjs";
@@ -240,7 +240,7 @@ function assertPackedArchive(name, sourceManifest, tarball, environment) {
 
 function packPackage(entry, destination, environment, validateLegalAssets = true) {
   if (validateLegalAssets) assertLegalAssets(entry);
-  if (entry.manifest.name === "@sytui/host-node") prepareNativeArtifactProvenance(entry.directory);
+  if (entry.manifest.name === "@sytui/host-node") assertNativePackageProvenance(entry.directory);
   let records;
   try {
     records = JSON.parse(

@@ -5,7 +5,6 @@ import { join, resolve } from "node:path";
 import {
   assertNativeArtifactAttestation,
   assertNativeDependencyInventory,
-  createNativeArtifactAttestation,
   PACKED_ATTESTATION_RELATIVE_PATH,
 } from "./native-provenance.mjs";
 
@@ -349,17 +348,35 @@ function readPackedBytes(tarball, path, environment) {
 export function assertPackedNativeProvenance(tarball, environment) {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-packed-native-provenance-"));
   try {
-    const artifactPath = join(temporaryDirectory, "sytui-napi.node");
-    const metadataPath = join(temporaryDirectory, "provenance-attestation.json");
+    const manifestPath = join(temporaryDirectory, "manifest.json");
+    const checksumsPath = join(temporaryDirectory, "checksums.json");
     const provenancePath = join(temporaryDirectory, "provenance.json");
     const noticePath = join(temporaryDirectory, "THIRD-PARTY-NOTICES");
     writeFileSync(
-      artifactPath,
-      readPackedBytes(tarball, "package/dist/native/sytui-napi.node", environment),
+      manifestPath,
+      readPackedBytes(tarball, "package/dist/native/manifest.json", environment),
     );
     writeFileSync(
+      checksumsPath,
+      readPackedBytes(tarball, "package/dist/native/checksums.json", environment),
+    );
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    const cellId = manifest.built?.cell;
+    if (typeof cellId !== "string" || cellId.length === 0) {
+      throw new Error("packed native provenance has no built cell");
+    }
+    const config = JSON.parse(
+      readFileSync(join(ROOT, "packages/sytui-host-node/native-artifacts.json"), "utf8"),
+    );
+    const cell = config.cells?.find((candidate) => candidate?.id === cellId);
+    if (cell === undefined)
+      throw new Error(`packed native provenance has no config cell ${cellId}`);
+    const artifactPath = join(temporaryDirectory, "artifact.node");
+    const metadataPath = join(temporaryDirectory, "artifact.provenance.json");
+    writeFileSync(artifactPath, readPackedBytes(tarball, `package/${cell.artifact}`, environment));
+    writeFileSync(
       metadataPath,
-      readPackedBytes(tarball, `package/${PACKED_ATTESTATION_RELATIVE_PATH}`, environment),
+      readPackedBytes(tarball, `package/${cell.attestation}`, environment),
     );
     writeFileSync(
       provenancePath,
@@ -369,20 +386,53 @@ export function assertPackedNativeProvenance(tarball, environment) {
     const inventory = assertNativeDependencyInventory();
     assertNativeArtifactAttestation({
       artifactPath,
+      artifactRelativePath: cell.artifact,
       metadataPath,
+      manifestPath,
+      checksumsPath,
       provenancePath,
       inventory,
       noticePath,
+      expectedCell: cell,
+      expectedTarget: {
+        triple: cell.target,
+        platform: cell.os,
+        arch: cell.arch,
+        libc: cell.libc ?? null,
+      },
     });
   } finally {
     rmSync(temporaryDirectory, { recursive: true, force: true });
   }
 }
 
-export function prepareNativeArtifactProvenance(packageDirectory) {
+export function assertNativePackageProvenance(packageDirectory) {
+  const nativeDirectory = join(packageDirectory, "dist/native");
+  const manifest = JSON.parse(readFileSync(join(nativeDirectory, "manifest.json"), "utf8"));
+  const cellId = manifest.built?.cell;
+  if (typeof cellId !== "string" || cellId.length === 0) {
+    throw new Error("native package provenance has no built cell");
+  }
+  const config = JSON.parse(readFileSync(join(packageDirectory, "native-artifacts.json"), "utf8"));
+  const cell = config.cells?.find((candidate) => candidate?.id === cellId);
+  if (cell === undefined) throw new Error(`native package provenance has no config cell ${cellId}`);
   const inventory = assertNativeDependencyInventory();
-  createNativeArtifactAttestation({
-    artifactPath: join(packageDirectory, "dist/native/sytui-napi.node"),
+  assertNativeArtifactAttestation({
+    artifactPath: join(packageDirectory, cell.artifact),
+    artifactRelativePath: cell.artifact,
+    metadataPath: join(packageDirectory, cell.attestation),
+    manifestPath: join(nativeDirectory, "manifest.json"),
+    checksumsPath: join(nativeDirectory, "checksums.json"),
+    provenancePath: join(nativeDirectory, "provenance.json"),
     inventory,
+    expectedCell: cell,
+    expectedTarget: {
+      triple: cell.target,
+      platform: cell.os,
+      arch: cell.arch,
+      libc: cell.libc ?? null,
+    },
   });
 }
+
+export const prepareNativeArtifactProvenance = assertNativePackageProvenance;

@@ -16,6 +16,12 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  assertNativeDependencyInventory,
+  cellTargetDescriptor,
+  createNativeArtifactAttestation,
+  PACKED_ATTESTATION_RELATIVE_PATH,
+} from "../../sytui/scripts/native-provenance.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
@@ -149,7 +155,7 @@ function resolveCell() {
   return cell;
 }
 
-function cargoTargetRoot(temporaryRoot = undefined) {
+function cargoTargetRoot(temporaryRoot) {
   if (temporaryRoot !== undefined) return resolve(temporaryRoot);
   const configured = process.env.CARGO_TARGET_DIR;
   return configured === undefined || configured === ""
@@ -161,9 +167,7 @@ function buildEnvironment(targetRoot, cell) {
   const existingFlags = process.env.RUSTFLAGS?.trim();
   const remapFlag = `--remap-path-prefix=${REPOSITORY_ROOT}=/sytui`;
   const deterministicLinkerFlags =
-    cell.os === "darwin"
-      ? "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib"
-      : "";
+    cell.os === "darwin" ? "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib" : "";
   const flags = [existingFlags, remapFlag, deterministicLinkerFlags]
     .filter((flag) => flag !== undefined && flag !== "")
     .join(" ");
@@ -313,23 +317,15 @@ function rustVersion() {
   return String(result.stdout).trim();
 }
 
-function builtArtifactRecords(currentCell) {
+function builtArtifactRecords() {
   return cells.map((cell) => {
-    if (cell.artifact === CONFIG.compatibilityArtifact && cell.id !== currentCell.id) {
+    const attestationPath = join(PACKAGE_ROOT, cell.attestation);
+    if (!existsSync(cell.absoluteArtifact) || !existsSync(attestationPath)) {
       return Object.freeze({
         cell: cell.id,
         target: cell.target,
         artifact: cell.artifact,
-        sha256: null,
-        bytes: null,
-        available: false,
-      });
-    }
-    if (!existsSync(cell.absoluteArtifact)) {
-      return Object.freeze({
-        cell: cell.id,
-        target: cell.target,
-        artifact: cell.artifact,
+        attestation: cell.attestation,
         sha256: null,
         bytes: null,
         available: false,
@@ -339,6 +335,7 @@ function builtArtifactRecords(currentCell) {
       cell: cell.id,
       target: cell.target,
       artifact: cell.artifact,
+      attestation: cell.attestation,
       sha256: sha256(cell.absoluteArtifact),
       bytes: statSync(cell.absoluteArtifact).size,
       available: true,
@@ -350,7 +347,7 @@ function writeMetadata(cell, artifactPath, symbol, rebuild, load) {
   const artifactRecord = packageFileRecord(artifactPath);
   const compatibilityPath = join(PACKAGE_ROOT, CONFIG.compatibilityArtifact);
   const compatibilityRecord = packageFileRecord(compatibilityPath);
-  const records = builtArtifactRecords(cell);
+  const records = builtArtifactRecords();
   const notices = noticeRecords();
   const source = Object.freeze({
     config: fileRecord(CONFIG_PATH),
@@ -377,15 +374,18 @@ function writeMetadata(cell, artifactPath, symbol, rebuild, load) {
       load,
     }),
   });
-  writeJson(join(PACKAGE_ROOT, "dist", "native", "manifest.json"), generated);
-  writeJson(join(PACKAGE_ROOT, "dist", "native", "checksums.json"), {
+  const manifestPath = join(PACKAGE_ROOT, "dist", "native", "manifest.json");
+  const checksumsPath = join(PACKAGE_ROOT, "dist", "native", "checksums.json");
+  const provenancePath = join(PACKAGE_ROOT, "dist", "native", "provenance.json");
+  writeJson(manifestPath, generated);
+  writeJson(checksumsPath, {
     schemaVersion: CONFIG.schemaVersion,
     algorithm: "sha256",
     artifacts:
       artifactPath === compatibilityPath ? [artifactRecord] : [artifactRecord, compatibilityRecord],
     cells: records,
   });
-  writeJson(join(PACKAGE_ROOT, "dist", "native", "provenance.json"), {
+  writeJson(provenancePath, {
     schemaVersion: CONFIG.schemaVersion,
     packageName: CONFIG.packageName,
     crate: CONFIG.crate,
@@ -424,6 +424,7 @@ function writeJson(path, value) {
 
 export function runBuild() {
   const cell = resolveCell();
+  const inventory = assertNativeDependencyInventory();
   const targetRoot = cargoTargetRoot();
   const sourcePath = runCargoBuild(cell, targetRoot);
   const symbol = symbolCheck(sourcePath, cell);
@@ -436,6 +437,29 @@ export function runBuild() {
   const rebuild = verifyRebuild(cell);
   const load = loadCheck(destination, cell);
   writeMetadata(cell, destination, symbol, rebuild, load);
+  const attestationPath = join(PACKAGE_ROOT, cell.attestation);
+  createNativeArtifactAttestation({
+    artifactPath: destination,
+    metadataPath: attestationPath,
+    manifestPath: join(PACKAGE_ROOT, "dist", "native", "manifest.json"),
+    checksumsPath: join(PACKAGE_ROOT, "dist", "native", "checksums.json"),
+    provenancePath: join(PACKAGE_ROOT, "dist", "native", "provenance.json"),
+    inventory,
+    target: cellTargetDescriptor(cell),
+    cell,
+    buildInputs: {
+      producer: "packages/sytui-host-node/scripts/build-native.mjs",
+      profile: PROFILE,
+      sourceDateEpoch: process.env.SOURCE_DATE_EPOCH ?? "0",
+      incremental: false,
+      target: cell.target,
+      cargoPackage: CONFIG.crate,
+      cargoArgs: ["build", "--locked", "--package", CONFIG.crate, "--target", cell.target],
+    },
+  });
+  if (destination === join(PACKAGE_ROOT, CONFIG.compatibilityArtifact)) {
+    copyFileSync(attestationPath, join(PACKAGE_ROOT, PACKED_ATTESTATION_RELATIVE_PATH));
+  }
   process.stdout.write(
     `native: ${packagePath(relative(REPOSITORY_ROOT, destination))} (${cell.id}, ${cell.target}, ${sha256(destination)})\n`,
   );
