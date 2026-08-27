@@ -322,13 +322,10 @@ describe("component test renderer", () => {
 
     expect(renderer.screen.text).toBe("");
     expect(renderer.screen.captureText()).toBe("");
-    expect(renderer.screen.queryByText("Activate")).toMatchObject({
-      name: "Activate",
-      nodeId: "1",
-      role: "button",
-      text: "Activate",
-    });
-    expect(renderer.screen.getByText("Activate")).toMatchObject({ nodeId: "1", role: "button" });
+    expect(renderer.screen.queryByText("Activate")).toBeNull();
+    expect(() => renderer.screen.getByText("Activate")).toThrow(
+      'screen: text "Activate" not found',
+    );
     expect(renderer.screen.getByRole("button", { name: "Activate" })).toMatchObject({
       nodeId: "1",
       role: "button",

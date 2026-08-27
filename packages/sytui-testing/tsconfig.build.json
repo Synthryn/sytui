@@ -1,5 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "outDir": "./dist", "rootDir": "./src" },
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "paths": { "@sytui/host-node": ["../sytui-host-node/dist/index.d.ts"] }
+  },
   "include": ["src/**/*.ts"]
 }

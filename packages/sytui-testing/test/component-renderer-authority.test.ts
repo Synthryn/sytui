@@ -45,45 +45,13 @@ describe("component renderer authority", () => {
       { viewport: { columns: 24, rows: 2 } },
     );
     try {
-      const nativeFrame = renderer.native.applied.nativeFrame;
-      const geometry = renderer.native.applied.geometry;
-      if (nativeFrame === undefined || geometry === undefined) {
-        throw new Error("native visual evidence is missing");
-      }
+      const { geometry, nativeFrame } = nativeVisualEvidence(renderer);
       expect(renderer.frame.frameId).toBe(nativeFrame.frameHash);
-      expect(renderer.frame.spans.map(nativeSpanShape)).toEqual(
+      expect(renderer.frame.spans.map(publicSpanShape)).toEqual(
         nativeFrame.spans.map(nativeSpanShape),
       );
       expect(renderer.output.rendered.layout.placements).toEqual(
-        geometry.placements.map((placement) => ({
-          clippedRect:
-            placement.clippedRect === null
-              ? null
-              : {
-                  height: placement.clippedRect.height,
-                  width: placement.clippedRect.width,
-                  x: placement.clippedRect.column,
-                  y: placement.clippedRect.row,
-                },
-          contentRect: {
-            height: placement.contentRect.height,
-            width: placement.contentRect.width,
-            x: placement.contentRect.column,
-            y: placement.contentRect.row,
-          },
-          id: placement.node,
-          isOverlay: placement.isOverlay,
-          ownerId: placement.owner,
-          rect: {
-            height: placement.rect.height,
-            width: placement.rect.width,
-            x: placement.rect.column,
-            y: placement.rect.row,
-          },
-          sourceOrder: placement.sourceOrder,
-          visible: placement.visible,
-          zIndex: placement.zIndex,
-        })),
+        geometry.placements.map(publicPlacementShape),
       );
       const diagnostic = createRenderDiagnostic(renderer.output);
       expect(diagnostic.revisions.frameId).toBe(nativeFrame.frameHash);
@@ -115,7 +83,7 @@ describe("component renderer authority", () => {
       ({ viewport }) =>
         View({
           children: [
-            Text({ text: viewport.columns < 40 ? "narrow" : "wide" }),
+            Text({ text: viewportTextForNative(viewport.columns) }),
             Portal({ target: "main", children: Text({ text: "portal content" }) }),
             Overlay({ layer: "modal", children: Text({ text: "overlay content" }) }),
           ],
@@ -145,16 +113,17 @@ describe("component renderer authority", () => {
 
   it("projects deliberately divergent native content into the public frame", () => {
     const renderedResult = renderElement(Text({ text: "typescript source" }), {
+      baseRevision: null,
       revision: 1n,
       sessionGeneration: 1n,
       viewport: { columns: 24, rows: 2 },
     });
-    if (!renderedResult.ok) throw new Error("fixture render failed");
-    const artifacts = createInputInteractionArtifactSnapshot(renderedResult.value.result);
+    const rendered = requireRendered(renderedResult);
+    const artifacts = createInputInteractionArtifactSnapshot(rendered.result);
     const native = new NativeComponentRenderer(1n);
     try {
       const divergent = Object.freeze({
-        ...renderedResult.value,
+        ...rendered,
         element: Text({ text: "native source" }),
       });
       const commit = native.commit({
@@ -162,7 +131,7 @@ describe("component renderer authority", () => {
         rendered: divergent,
         viewport: { columns: 24, rows: 2 },
       });
-      const projected = projectNativeComponentRender(renderedResult.value, artifacts, commit);
+      const projected = projectNativeComponentRender(rendered, artifacts, commit);
 
       expect(captureCellFrameText(projected.rendered.cellFrame)).toContain("native source");
       expect(captureCellFrameText(projected.rendered.cellFrame)).not.toContain("typescript source");
@@ -171,6 +140,90 @@ describe("component renderer authority", () => {
     }
   });
 });
+
+function nativeVisualEvidence(renderer: ReturnType<typeof testRender>): Readonly<{
+  readonly geometry: NonNullable<ReturnType<typeof testRender>["native"]["geometry"]>;
+  readonly nativeFrame: NonNullable<
+    ReturnType<typeof testRender>["native"]["applied"]["nativeFrame"]
+  >;
+}> {
+  const nativeFrame = renderer.native.applied.nativeFrame;
+  const geometry = renderer.native.applied.geometry;
+  if (nativeFrame === undefined || geometry === undefined) {
+    throw new Error("native visual evidence is missing");
+  }
+  return { geometry, nativeFrame };
+}
+
+function publicPlacementShape(
+  placement: NonNullable<ReturnType<typeof testRender>["native"]["geometry"]>["placements"][number],
+): Readonly<{
+  readonly clippedRect: null | Readonly<{
+    readonly height: number;
+    readonly width: number;
+    readonly x: number;
+    readonly y: number;
+  }>;
+  readonly contentRect: Readonly<{
+    readonly height: number;
+    readonly width: number;
+    readonly x: number;
+    readonly y: number;
+  }>;
+  readonly id: string;
+  readonly isOverlay: boolean;
+  readonly ownerId: string | null;
+  readonly rect: Readonly<{
+    readonly height: number;
+    readonly width: number;
+    readonly x: number;
+    readonly y: number;
+  }>;
+  readonly sourceOrder: number;
+  readonly visible: boolean;
+  readonly zIndex: number;
+}> {
+  return {
+    clippedRect:
+      placement.clippedRect === null
+        ? null
+        : {
+            height: placement.clippedRect.height,
+            width: placement.clippedRect.width,
+            x: placement.clippedRect.column,
+            y: placement.clippedRect.row,
+          },
+    contentRect: {
+      height: placement.contentRect.height,
+      width: placement.contentRect.width,
+      x: placement.contentRect.column,
+      y: placement.contentRect.row,
+    },
+    id: placement.node,
+    isOverlay: placement.isOverlay,
+    ownerId: placement.owner,
+    rect: {
+      height: placement.rect.height,
+      width: placement.rect.width,
+      x: placement.rect.column,
+      y: placement.rect.row,
+    },
+    sourceOrder: placement.sourceOrder,
+    visible: placement.visible,
+    zIndex: placement.zIndex,
+  };
+}
+
+function requireRendered(
+  result: ReturnType<typeof renderElement>,
+): Extract<ReturnType<typeof renderElement>, { readonly ok: true }>["value"] {
+  if (!result.ok) throw new Error("fixture render failed");
+  return result.value;
+}
+
+function viewportTextForNative(columns: number): string {
+  return columns < 40 ? "narrow" : "wide";
+}
 
 function viewportText(columns: number): string {
   return columns >= 40 ? "wide" : "narrow";
@@ -206,6 +259,31 @@ function nativeSpanShape(span: NativeFrameSnapshot["spans"][number]): Readonly<{
 }> {
   return {
     column: span.column,
+    id: span.id,
+    row: span.row,
+    styleId: span.styleId,
+    text: span.text,
+    width: span.width,
+  };
+}
+
+function publicSpanShape(span: {
+  readonly id: string;
+  readonly row: number;
+  readonly startColumn: number;
+  readonly styleId: string;
+  readonly text: string;
+  readonly width: number;
+}): Readonly<{
+  readonly column: number;
+  readonly id: string;
+  readonly row: number;
+  readonly styleId: string;
+  readonly text: string;
+  readonly width: number;
+}> {
+  return {
+    column: span.startColumn,
     id: span.id,
     row: span.row,
     styleId: span.styleId,

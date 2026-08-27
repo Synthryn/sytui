@@ -20,6 +20,9 @@ const MAX_NATIVE_DRAIN = 128;
 const MAX_NATIVE_OUTPUT_BYTES = 4_194_304;
 const MAX_NATIVE_READY_TURNS = 256;
 
+type NativeSynchronousSession = NativeSessionHandle &
+  Required<Pick<NativeSessionHandle, "waitForCommit">>;
+
 export interface NativeComponentCommit extends ComponentTestNativeOutput {
   readonly applied: NativeAppliedCommit;
 }
@@ -32,17 +35,21 @@ export interface NativeComponentRenderRequest {
 
 /** Owns the native session used by one component-test renderer. */
 export class NativeComponentRenderer {
-  readonly #session: NativeSessionHandle;
+  readonly #session: NativeSynchronousSession;
   readonly #reconciler: ReturnType<typeof createComponentReconciler>;
   #lastCommit: NativeComponentCommit | null = null;
   #disposed = false;
 
   constructor(sessionGeneration: bigint) {
-    this.#session = createNativeSession();
+    const session = createNativeSession();
     try {
+      if (!hasNativeSynchronousCommit(session)) {
+        throw new Error("native component renderer requires bounded native commit completion");
+      }
+      this.#session = session;
       this.#reconciler = createComponentReconciler({ session: sessionGeneration });
     } catch (cause: unknown) {
-      this.#session.dispose();
+      session.dispose();
       throw cause;
     }
   }
@@ -191,12 +198,14 @@ function drainApplied(
   return applied;
 }
 
-function waitForNativeCommit(session: NativeSessionHandle, transaction: string): void {
-  const waitForCommit = session.waitForCommit;
-  if (waitForCommit === undefined) {
-    throw new Error("native component renderer requires bounded native commit completion");
-  }
-  if (waitForCommit(transaction)) return;
+function hasNativeSynchronousCommit(
+  session: NativeSessionHandle,
+): session is NativeSynchronousSession {
+  return session.waitForCommit !== undefined;
+}
+
+function waitForNativeCommit(session: NativeSynchronousSession, transaction: string): void {
+  if (session.waitForCommit(transaction)) return;
   throw new Error(
     `native commit ${transaction} did not become ready before the bounded native completion deadline`,
   );
