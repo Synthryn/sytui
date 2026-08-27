@@ -436,6 +436,59 @@ describe("native orchestrator", () => {
     expect(fixture.session.pendingEvents()).toBe(0);
   });
 
+  it("discards output when acknowledgement fails during ordinary disposal", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({ appliedCommits: true });
+    const errors: unknown[] = [];
+    const beforeSessionDispose = vi.fn<() => void>();
+    const reconcilerDispose = vi.fn<() => void>();
+    let acknowledgeStarted: (() => void) | undefined;
+    let failAcknowledgement: (() => void) | undefined;
+    const acknowledgementStarted = new Promise<void>((resolve) => {
+      acknowledgeStarted = resolve;
+    });
+    const acknowledgementBlocked = new Promise<never>((_resolve, reject) => {
+      failAcknowledgement = () => reject(new Error("acknowledgement callback failed"));
+    });
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      beforeSessionDispose,
+      onError: (error) => {
+        errors.push(error);
+      },
+      onCommitAcknowledged: async () => {
+        acknowledgeStarted?.();
+        await acknowledgementBlocked;
+      },
+      reconciler: {
+        reconcile: () => new Uint8Array([1]),
+        dispose: reconcilerDispose,
+      },
+    });
+
+    const flushing = orchestrator.flush();
+    await acknowledgementStarted;
+    orchestrator.dispose();
+    failAcknowledgement?.();
+
+    await flushing;
+    await expect(orchestrator.disposeAsync()).rejects.toThrow(
+      "native commit admission observer failed",
+    );
+
+    expect(beforeSessionDispose).not.toHaveBeenCalled();
+    expect(
+      errors.some((error) => String(error).includes("native commit admission observer failed")),
+    ).toBe(true);
+    expect(orchestrator.closed).toBe(true);
+    expect(source.disposed).toBe(true);
+    expect(reconcilerDispose).toHaveBeenCalledTimes(1);
+    expect(fixture.session.isDisposed()).toBe(true);
+    expect(fixture.session.pendingEvents()).toBe(0);
+    expect(fixture.session.pendingInputEvents()).toBe(0);
+  });
+
   it("isolates reconciliation errors and continues on the next source revision", async () => {
     const source = new FakeSource();
     const fixture = fakeSession();
