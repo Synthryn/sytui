@@ -602,7 +602,7 @@ function noticeRecords() {
 function rustVersion() {
   const result = spawnSync("rustc", ["-Vv"], { cwd: REPOSITORY_ROOT, encoding: "utf8" });
   if (result.error !== undefined || result.status !== 0) return null;
-  return String(result.stdout).trim();
+  return result.stdout.trim();
 }
 
 function builtArtifactRecords(currentCell) {
