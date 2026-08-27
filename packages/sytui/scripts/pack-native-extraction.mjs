@@ -52,6 +52,7 @@ export function assertPackedNativeProvenance(tarball, environment) {
     const manifestPath = join(temporaryDirectory, "manifest.json");
     const checksumsPath = join(temporaryDirectory, "checksums.json");
     const provenancePath = join(temporaryDirectory, "provenance.json");
+    const licensePath = join(temporaryDirectory, "LICENSE");
     const noticePath = join(temporaryDirectory, "THIRD-PARTY-NOTICES");
     extractPackedFile(tarball, "package/dist/native/manifest.json", manifestPath, environment);
     extractPackedFile(tarball, "package/dist/native/checksums.json", checksumsPath, environment);
@@ -60,6 +61,7 @@ export function assertPackedNativeProvenance(tarball, environment) {
       readFileSync(join(REPOSITORY_ROOT, "packages/sytui-host-node/native-artifacts.json"), "utf8"),
     );
     extractPackedFile(tarball, "package/dist/native/provenance.json", provenancePath, environment);
+    extractPackedFile(tarball, "package/LICENSE", licensePath, environment);
     extractPackedFile(tarball, "package/THIRD-PARTY-NOTICES", noticePath, environment);
     if (!Array.isArray(config.cells) || !Array.isArray(manifest.artifacts)) {
       throw new Error("packed native provenance has incomplete cell records");
@@ -110,6 +112,7 @@ export function assertPackedNativeProvenance(tarball, environment) {
         provenancePath,
         inventory,
         noticePath,
+        noticeRoot: temporaryDirectory,
         expectedCell: cell,
         expectedTarget: {
           triple: cell.target,

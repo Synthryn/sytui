@@ -67,6 +67,7 @@ const {
   assertAttestationShape,
   assertNativeBuildProvenanceCell,
   assertNativeBuildProvenanceDocument,
+  canonicalNoticeBinding,
 } = createNativeProvenanceSchema({
   repositoryRoot: REPOSITORY_ROOT,
   nativePackageName: NATIVE_PACKAGE_NAME,
@@ -80,6 +81,7 @@ const {
   assertExactKeys,
   assertSha256,
   assertDigestRecord,
+  digestRecord,
   assertNativeBuildInputRecordsShape,
   configCell,
   cellIdentity,
@@ -641,17 +643,16 @@ export function renderNativeNotice(inventory) {
 
 function gitRevision(root = REPOSITORY_ROOT) {
   const configured = root === REPOSITORY_ROOT ? process.env.SYTUI_SOURCE_REVISION : undefined;
-  if (configured !== undefined) {
-    if (!SOURCE_REVISION_PATTERN.test(configured))
-      throw new Error("SYTUI_SOURCE_REVISION must be a 40-character Git revision");
-    return configured;
-  }
   const revision = execFileSync("git", ["rev-parse", "HEAD"], {
     cwd: root,
     encoding: "utf8",
   }).trim();
   if (!SOURCE_REVISION_PATTERN.test(revision))
     throw new Error("native provenance Git revision is invalid");
+  if (configured !== undefined && !SOURCE_REVISION_PATTERN.test(configured))
+    throw new Error("SYTUI_SOURCE_REVISION must be a 40-character Git revision");
+  if (configured !== undefined && configured !== revision)
+    throw new Error("SYTUI_SOURCE_REVISION does not match repository HEAD");
   return revision;
 }
 
@@ -1077,6 +1078,7 @@ export function assertNativeArtifactAttestation({
   expectedCell = configCellForTarget(expectedTarget),
   noticePath = ROOT_NOTICE_PATH,
   buildInputRoot = REPOSITORY_ROOT,
+  noticeRoot,
   expectedSourceRevision = gitRevision(buildInputRoot),
   expectedSourceTreeSha256 = sourceTreeSha256(buildInputRoot),
 } = {}) {
@@ -1134,7 +1136,8 @@ export function assertNativeArtifactAttestation({
     buildHostRoot,
   );
   const provenance = readMetadata(provenancePath, "native build provenance");
-  const verifiedProvenance = assertNativeBuildProvenanceDocument(provenance);
+  const noticeBinding = canonicalNoticeBinding(noticeRoot ?? buildInputRoot, buildInputRoot);
+  const verifiedProvenance = assertNativeBuildProvenanceDocument(provenance, { noticeBinding });
   const aggregate = verifiedProvenance.aggregate === true;
   const aggregateCellRecords = aggregate
     ? verifiedProvenance.cells.filter((record) => record?.cell === attestation.cell.id)
@@ -1151,6 +1154,7 @@ export function assertNativeArtifactAttestation({
     attestation,
     expectedCell,
     requireInput: aggregate,
+    noticeBinding,
   });
   return attestation;
 }

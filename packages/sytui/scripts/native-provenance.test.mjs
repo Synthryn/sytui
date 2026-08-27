@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   cpSync,
@@ -445,6 +445,27 @@ test("native source provenance covers workspace inputs and rejects an isolated s
   }
 });
 
+test("native provenance rejects a source revision override that differs from Git HEAD", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      'import { sourceTreeSha256 } from "./packages/sytui/scripts/native-provenance.mjs"; sourceTreeSha256();',
+    ],
+    {
+      cwd: REPOSITORY_ROOT,
+      encoding: "utf8",
+      env: { ...process.env, SYTUI_SOURCE_REVISION: "0".repeat(40) },
+    },
+  );
+  assert.equal(result.status, 1);
+  assert.match(
+    `${result.stdout}\n${result.stderr}`,
+    /SYTUI_SOURCE_REVISION does not match repository HEAD/u,
+  );
+});
+
 test("native input status catches deleted tracked files even when pathspecs are absent", () => {
   for (const relativePath of provenanceSchema.paths.requiredNativeBuildInputs) {
     const fixture = createCommittedSourceFixture("sytui-provenance-deleted-input");
@@ -496,6 +517,12 @@ function assertBoundProvenanceMutations({
     {
       mutate: (value) => {
         value.notices.files.at(-1).sha256 = "e".repeat(64);
+      },
+      error: /notice binding is stale/u,
+    },
+    {
+      mutate: (value) => {
+        value.notices.files[0].sha256 = "f".repeat(64);
       },
       error: /notice binding is stale/u,
     },

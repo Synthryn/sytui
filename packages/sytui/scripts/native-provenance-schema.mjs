@@ -1,4 +1,5 @@
 import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
+import { join } from "node:path";
 
 const SCHEMA = provenanceSchema;
 
@@ -207,7 +208,7 @@ function createProvenanceMetadataValidator(context) {
     assertExactKeys,
     nativeArtifactConfig,
   } = context;
-  return function assertProvenanceMetadata(value, label, expectedArtifactPath) {
+  return function assertProvenanceMetadata(value, label, expectedArtifactPath, noticeBinding) {
     const artifact = assertCellDigest(
       context,
       value.artifact,
@@ -272,6 +273,12 @@ function createProvenanceMetadataValidator(context) {
       canonicalJson(noticePaths) !== canonicalJson(SCHEMA.paths.provenanceNoticeFiles)
     )
       throw new Error(`native provenance ${label} notice paths are stale`);
+    if (
+      noticeBinding !== undefined &&
+      canonicalJson(notices.files) !== canonicalJson(noticeBinding)
+    ) {
+      throw new Error(`native provenance ${label} notice binding is stale`);
+    }
 
     const symbol = assertExactKeys(value.symbol, SCHEMA.fields.provenanceSymbol, `${label} symbol`);
     if (
@@ -371,6 +378,7 @@ function createCellValidator(context, assertNativeBuildInputsShape, assertProven
       value,
       "build provenance",
       cell.artifact,
+      Array.isArray(noticeBinding) ? noticeBinding : undefined,
     );
     if (
       artifact.sha256 !== verifiedAttestation.sha256 ||
@@ -426,9 +434,10 @@ function createCellValidator(context, assertNativeBuildInputsShape, assertProven
       }
     }
     if (
-      noticeBinding !== undefined ||
-      verifiedAttestation.noticeFiles !== undefined ||
-      verifiedAttestation.noticeSha256 !== undefined
+      !Array.isArray(noticeBinding) &&
+      (noticeBinding !== undefined ||
+        verifiedAttestation.noticeFiles !== undefined ||
+        verifiedAttestation.noticeSha256 !== undefined)
     ) {
       const attestationNotice =
         noticeBinding ??
@@ -521,7 +530,7 @@ function createDocumentValidator(
     configCell,
     cellIdentity,
   } = context;
-  function assertNativeBuildProvenanceDocument(provenance) {
+  function assertNativeBuildProvenanceDocument(provenance, options = {}) {
     const value = assertRecord(provenance, "native build provenance");
     if (value.aggregate === true) {
       assertExactKeys(
@@ -554,11 +563,13 @@ function createDocumentValidator(
         value,
         "aggregate native build provenance",
         firstConfiguredCell.artifact,
+        options.noticeBinding,
       );
       const firstMetadata = assertProvenanceMetadata(
         firstRecord,
         "aggregate native build provenance first cell",
         firstConfiguredCell.artifact,
+        options.noticeBinding,
       );
       if (
         value.cell !== firstRecord.cell ||
@@ -606,6 +617,7 @@ function createDocumentValidator(
           expectedCell: configuredCell,
           requireInput: true,
           metadataBinding: value,
+          noticeBinding: options.noticeBinding,
         });
         cellIds.add(record.cell);
       }
@@ -618,15 +630,35 @@ function createDocumentValidator(
   return { assertNativeBuildProvenanceDocument };
 }
 
+function createNoticeBindingValidator(context) {
+  const { canonicalJson, assertDigestRecord } = context;
+  return function canonicalNoticeBinding(noticeRoot, canonicalRoot) {
+    const records = (root) =>
+      SCHEMA.paths.provenanceNoticeFiles.map((path) =>
+        assertDigestRecord(
+          context.digestRecord(join(root, path), root),
+          `canonical notice ${path}`,
+        ),
+      );
+    const canonical = records(canonicalRoot);
+    const actual = records(noticeRoot);
+    if (canonicalJson(actual) !== canonicalJson(canonical))
+      throw new Error("native provenance notice bytes differ from canonical attribution");
+    return canonical;
+  };
+}
+
 export function createNativeProvenanceSchema(context) {
   const assertNativeBuildInputsShape = createBuildInputValidator(context);
   const attestation = createAttestationShapeValidator(context, assertNativeBuildInputsShape);
   const metadata = createProvenanceMetadataValidator(context);
   const cell = createCellValidator(context, assertNativeBuildInputsShape, metadata);
   const document = createDocumentValidator(context, cell.assertNativeBuildProvenanceCell, metadata);
+  const noticeBinding = createNoticeBindingValidator(context);
   return {
     ...attestation,
     ...cell,
     ...document,
+    canonicalNoticeBinding: noticeBinding,
   };
 }

@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -380,6 +379,7 @@ export function assertNativePackageProvenance(packageDirectory) {
       checksumsPath: join(nativeDirectory, "checksums.json"),
       provenancePath: join(nativeDirectory, "provenance.json"),
       inventory,
+      noticeRoot: packageDirectory,
       expectedCell: cell,
       expectedTarget: {
         triple: cell.target,
