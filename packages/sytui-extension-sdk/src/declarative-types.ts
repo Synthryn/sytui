@@ -1,7 +1,11 @@
 import type { ExtensionManifest } from "@sytui/spec";
+import type { ExtensionApiRange, ExtensionApiVersion } from "./extension-api.ts";
 
 export type DeclarativeManifest = Omit<ExtensionManifest, "extensionClass"> &
-  Readonly<{ readonly extensionClass: "declarative" }>;
+  Readonly<{
+    readonly extensionApi: ExtensionApiRange;
+    readonly extensionClass: "declarative";
+  }>;
 
 export interface DeclarativeTheme {
   readonly id: string;
@@ -120,6 +124,7 @@ export interface DeclarativePackageLimits {
 export interface DeclarativeLoaderOptions {
   readonly platform: string;
   readonly profile: string;
+  readonly extensionApiVersion?: ExtensionApiVersion;
   readonly contractRange?: string;
   readonly supportedContractRange?: string;
   readonly capabilities?: readonly string[];
@@ -128,7 +133,13 @@ export interface DeclarativeLoaderOptions {
   readonly devMode?: boolean;
 }
 
+export interface DeclarativeCapabilityGrant {
+  readonly capability: string;
+  readonly scope: string;
+}
+
 export interface LoadedDeclarativePackage {
   readonly package: DeclarativePackage;
   readonly grantedCapabilities: readonly string[];
+  readonly grantedCapabilityScopes: readonly DeclarativeCapabilityGrant[];
 }

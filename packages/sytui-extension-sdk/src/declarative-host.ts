@@ -6,6 +6,12 @@ import {
   type JsonValue,
   type ResourceProfile,
 } from "@sytui/spec";
+import {
+  isValidExtensionApiRange,
+  isValidExtensionApiVersion,
+  satisfiesExtensionApi,
+  SYTUI_EXTENSION_API_VERSION,
+} from "./extension-api.ts";
 import type {
   DeclarativeLoaderOptions,
   DeclarativeManifest,
@@ -45,6 +51,8 @@ export function validateHostPolicy(
   if (!isContractIdentifier(options.platform) || !isContractIdentifier(options.profile)) {
     return malformed("bounded host platform and profile identifiers", "invalid host policy");
   }
+  const extensionApiResult = validateExtensionApi(manifest, options);
+  if (!extensionApiResult.ok) return extensionApiResult;
   if (!manifest.platforms.includes("universal") && !manifest.platforms.includes(options.platform)) {
     return failure(
       "SYTUI_PROFILE_UNSUPPORTED",
@@ -99,6 +107,8 @@ export function validateHostPolicy(
   }
   const limitFailure = validateLimits(manifest.resourceProfile, resources, packageBytes, limits);
   if (!limitFailure.ok) return limitFailure;
+  const authorityResult = validateDeclarativeAuthority(manifest.resourceProfile);
+  if (!authorityResult.ok) return authorityResult;
   if (source.kind === "local" && options.devMode !== true) {
     return failure(
       "SYTUI_MANIFEST_MALFORMED",
@@ -108,12 +118,100 @@ export function validateHostPolicy(
       "enable devMode only for local development packages; publish immutable artifacts for normal loading",
     );
   }
-  const capabilities = options.capabilities ?? [];
+  return resolveCapabilities(manifest, options.capabilities ?? []);
+}
+
+function isTerminalCapability(value: string): boolean {
+  return /^(?:filesystem|host|network|process|pty|shell|terminal|tty|wasi)(?:[.:/_-]|$)/iu.test(
+    value,
+  );
+}
+
+function validateExtensionApi(
+  manifest: DeclarativeManifest,
+  options: DeclarativeLoaderOptions,
+): ContractResult<null> {
+  const extensionApi: unknown = manifest.extensionApi;
+  if (extensionApi === undefined) {
+    return failure(
+      "SYTUI_EXTENSION_API_RANGE_MISSING",
+      "contract-mismatch",
+      "a declared extensionApi major.minor range",
+      "missing extensionApi",
+      "publish the declarative package with an extensionApi range before loading it",
+      "never",
+    );
+  }
+  if (!isValidExtensionApiRange(extensionApi)) {
+    return failure(
+      "SYTUI_EXTENSION_API_RANGE_INVALID",
+      "invalid-input",
+      "a string extensionApi major.minor comparator range",
+      safeValue(extensionApi),
+      "set extensionApi to one or more supported major.minor comparators",
+      "never",
+    );
+  }
+  const extensionApiVersion = options.extensionApiVersion ?? SYTUI_EXTENSION_API_VERSION;
+  if (!isValidExtensionApiVersion(extensionApiVersion)) {
+    return malformed(
+      "a valid host extension API major.minor version",
+      safeValue(extensionApiVersion),
+    );
+  }
+  if (!satisfiesExtensionApi(extensionApiVersion, extensionApi)) {
+    return failure(
+      "SYTUI_EXTENSION_API_UNSUPPORTED",
+      "contract-mismatch",
+      `extensionApi ${extensionApiVersion} satisfies the declared range`,
+      "incompatible extensionApi range",
+      "publish the declarative package for this host API range or select a compatible SyTUI host build",
+      "never",
+    );
+  }
+  return contractSuccess(null);
+}
+
+function validateDeclarativeAuthority(profile: ResourceProfile): ContractResult<null> {
+  const authorityBudgets = [
+    ["terminalOperations", profile.terminalOperations],
+    ["writeBoundaries", profile.writeBoundaries],
+    ["persistentStateBytes", profile.persistentStateBytes],
+  ] as const;
+  const nonZeroAuthority = authorityBudgets.find(([, value]) => value !== 0);
+  if (nonZeroAuthority === undefined) return contractSuccess(null);
+  return failure(
+    "SYTUI_EXTENSION_TERMINAL_AUTHORITY_DENIED",
+    "invalid-input",
+    "zero terminalOperations, writeBoundaries, and persistentStateBytes for declarative packages",
+    `${nonZeroAuthority[0]}:${nonZeroAuthority[1]}`,
+    "publish a value-only declarative package with zero terminal and persistent-state budgets",
+    "never",
+  );
+}
+
+function resolveCapabilities(
+  manifest: DeclarativeManifest,
+  capabilities: readonly string[],
+): ContractResult<readonly string[]> {
   if (capabilities.some((capability) => !isContractIdentifier(capability))) {
     return malformed("bounded host capability identifiers", "invalid capabilities");
   }
   const granted: string[] = [];
   for (const request of manifest.capabilityRequests) {
+    if (isTerminalCapability(request.capability)) {
+      if (request.required) {
+        return failure(
+          "SYTUI_EXTENSION_CAPABILITY_DENIED",
+          "unavailable-capability",
+          "capabilities that do not grant terminal, process, or host authority",
+          request.capability,
+          "remove the terminal-authority capability; declarative packages are value-only",
+          "never",
+        );
+      }
+      continue;
+    }
     const available = capabilities.includes(request.capability);
     if (request.required && !available) {
       return failure(
@@ -211,6 +309,7 @@ export function parseLoaderOptions(value: unknown): ContractResult<DeclarativeLo
   const contractRange = optionalText(object["contractRange"]);
   const supportedContractRange = optionalText(object["supportedContractRange"]);
   const expectedSemanticHash = optionalDigest(object["expectedSemanticHash"]);
+  const extensionApiVersion = optionalText(object["extensionApiVersion"]);
   const capabilities = optionalIdentifierArray(object["capabilities"], MAX_CAPABILITIES);
   const resourceLimits = parseResourceLimitOverrides(object["resourceLimits"]);
   const devMode = object["devMode"];
@@ -225,6 +324,8 @@ export function parseLoaderOptions(value: unknown): ContractResult<DeclarativeLo
       supportedContractRange !== undefined &&
       contractRange !== supportedContractRange) ||
     expectedSemanticHash === null ||
+    extensionApiVersion === null ||
+    (extensionApiVersion !== undefined && !isValidExtensionApiVersion(extensionApiVersion)) ||
     capabilities === null ||
     resourceLimits === null ||
     (devMode !== undefined && typeof devMode !== "boolean")
@@ -237,6 +338,7 @@ export function parseLoaderOptions(value: unknown): ContractResult<DeclarativeLo
     ...(contractRange === undefined ? {} : { contractRange }),
     ...(supportedContractRange === undefined ? {} : { supportedContractRange }),
     ...(expectedSemanticHash === undefined ? {} : { expectedSemanticHash }),
+    ...(extensionApiVersion === undefined ? {} : { extensionApiVersion }),
     ...(capabilities === undefined ? {} : { capabilities }),
     ...(resourceLimits === undefined ? {} : { resourceLimits }),
     ...(devMode === undefined ? {} : { devMode }),

@@ -4,9 +4,11 @@ import {
   isSha256Digest,
   validateContractValue,
   type ContractResult,
+  type JsonObject,
   type JsonValue,
   type ResourceProfile,
 } from "@sytui/spec";
+import { isValidExtensionApiRange } from "./extension-api.ts";
 import type {
   DeclarativeIcon,
   DeclarativeIconSet,
@@ -44,7 +46,7 @@ import {
   RESOURCE_FIELDS,
   VERSION_PATTERN,
 } from "./declarative-limits.ts";
-import { malformed } from "./declarative-errors.ts";
+import { failure, malformed } from "./declarative-errors.ts";
 import {
   asObject,
   boundedArray,
@@ -67,35 +69,34 @@ import {
   uniqueById,
 } from "./declarative-values.ts";
 
+const MANIFEST_KEYS = Object.freeze([
+  "artifactDigest",
+  "artifactVersion",
+  "capabilityRequests",
+  "contractId",
+  "contractRevision",
+  "contributionId",
+  "displayName",
+  "extensionApi",
+  "extensionClass",
+  "licenseExpression",
+  "manifestRevision",
+  "packageId",
+  "platforms",
+  "provenanceDigest",
+  "publisher",
+  "resourceProfile",
+  "semanticHash",
+  "stateSchemaRevision",
+] as const);
+
 export function parseManifest(value: JsonValue): ContractResult<DeclarativeManifest> {
-  const schemaResult = validateContractValue("ExtensionManifest", value);
+  const envelope = parseManifestEnvelope(value);
+  if (!envelope.ok) return envelope;
+  const object = envelope.value;
+
+  const schemaResult = validateContractValue("ExtensionManifest", withoutExtensionApi(object));
   if (!schemaResult.ok) return schemaResult;
-  const object = asObject(value);
-  if (
-    object === null ||
-    !hasExactKeys(object, [
-      "artifactDigest",
-      "artifactVersion",
-      "capabilityRequests",
-      "contractId",
-      "contractRevision",
-      "contributionId",
-      "displayName",
-      "extensionClass",
-      "licenseExpression",
-      "manifestRevision",
-      "packageId",
-      "platforms",
-      "provenanceDigest",
-      "publisher",
-      "resourceProfile",
-      "semanticHash",
-      "stateSchemaRevision",
-    ]) ||
-    object["extensionClass"] !== "declarative"
-  ) {
-    return malformed("a declarative extension manifest", safeValue(object?.["extensionClass"]));
-  }
 
   const manifestRevision = readString(object, "manifestRevision");
   const packageId = readString(object, "packageId");
@@ -113,6 +114,9 @@ export function parseManifest(value: JsonValue): ContractResult<DeclarativeManif
   const platforms = parseStringArray(object["platforms"], MAX_PLATFORMS, "platforms");
   const publisher = parsePublisher(object["publisher"]);
   const provenanceDigest = parseNullableDigest(object["provenanceDigest"]);
+  const extensionApiResult = parseExtensionApi(object);
+  if (!extensionApiResult.ok) return extensionApiResult;
+  const extensionApi = extensionApiResult.value;
   if (
     manifestRevision === null ||
     packageId === null ||
@@ -161,6 +165,7 @@ export function parseManifest(value: JsonValue): ContractResult<DeclarativeManif
       contractId,
       contractRevision,
       semanticHash,
+      extensionApi,
       contributionId,
       displayName,
       extensionClass: "declarative",
@@ -173,6 +178,48 @@ export function parseManifest(value: JsonValue): ContractResult<DeclarativeManif
       provenanceDigest,
     }),
   );
+}
+
+function parseExtensionApi(object: JsonObject): ContractResult<string> {
+  const value = object["extensionApi"];
+  if (typeof value !== "string" || !isValidExtensionApiRange(value)) {
+    return failure(
+      "SYTUI_EXTENSION_API_RANGE_INVALID",
+      "invalid-input",
+      "a string extensionApi major.minor comparator range",
+      safeValue(value),
+      "set extensionApi to one or more supported major.minor comparators",
+      "never",
+    );
+  }
+  return contractSuccess(value);
+}
+
+function parseManifestEnvelope(value: JsonValue): ContractResult<JsonObject> {
+  const object = asObject(value);
+  if (object === null) return malformed("a declarative extension manifest", safeValue(value));
+  if (!Object.hasOwn(object, "extensionApi")) {
+    return failure(
+      "SYTUI_EXTENSION_API_RANGE_MISSING",
+      "contract-mismatch",
+      "a declared extensionApi major.minor range",
+      "missing extensionApi",
+      "publish the declarative package with an extensionApi range before loading it",
+      "never",
+    );
+  }
+  if (!hasExactKeys(object, MANIFEST_KEYS) || object["extensionClass"] !== "declarative") {
+    return malformed("a declarative extension manifest", safeValue(object["extensionClass"]));
+  }
+  return contractSuccess(object);
+}
+
+function withoutExtensionApi(object: JsonObject): JsonObject {
+  const output: Record<string, JsonValue> = {};
+  for (const [key, value] of Object.entries(object)) {
+    if (key !== "extensionApi") output[key] = value;
+  }
+  return output;
 }
 
 export function parseResources(value: JsonValue): ContractResult<DeclarativePackageResources> {

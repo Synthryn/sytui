@@ -62,6 +62,7 @@ export const LOADER_OPTION_KEYS = [
   "contractRange",
   "devMode",
   "expectedSemanticHash",
+  "extensionApiVersion",
   "platform",
   "profile",
   "resourceLimits",

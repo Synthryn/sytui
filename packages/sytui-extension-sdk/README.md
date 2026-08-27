@@ -23,6 +23,15 @@ SDK. Hosts should call `isValidExtensionApiRange` and
 `satisfiesExtensionApi` before importing extension code; invalid or missing
 declarations must be refused rather than guessed.
 
+Declarative manifests carry a required `extensionApi` range in addition to the
+core contract revision. A loader may pin its host version with
+`extensionApiVersion`; otherwise it uses the SDK host version. Migration
+decisions use the canonical decimal `stateSchemaRevision` integer, never the
+display-oriented `artifactVersion`. Capability grants preserve each requested
+scope, while required unavailable capabilities and any terminal, process, or
+host authority are refused with a remedy. Declarative resource profiles must
+keep terminal operations, write boundaries, and persistent state at zero.
+
 App-owned component slots are declared as closed value-only records with a
 `componentId`, `slotId`, and JSON `defaultValue`. The SDK parses declarations
 and optional JSON overrides, but does not register components or execute

@@ -97,6 +97,7 @@ function makeManifest(
     contractId: "sytui.core",
     contractRevision: SYTUI_CORE_REVISION,
     semanticHash: SEMANTIC_HASH,
+    extensionApi: ">=0.4 <0.5",
     contributionId: "example.theme",
     displayName: "Example theme",
     extensionClass: "declarative",
@@ -123,6 +124,7 @@ function options(overrides: Partial<DeclarativeLoaderOptions> = {}): Declarative
   return {
     platform: "darwin",
     profile: "default:0.1",
+    extensionApiVersion: "0.4",
     capabilities: ["mouse"],
     ...(overrides.contractRange === undefined && overrides.supportedContractRange === undefined
       ? { supportedContractRange: SYTUI_CORE_REVISION }
@@ -144,6 +146,7 @@ describe("SyTUI declarative package boundary", () => {
 
     const loaded = requireLoaded(result);
     expect(loaded.grantedCapabilities).toEqual(["mouse"]);
+    expect(loaded.grantedCapabilityScopes).toEqual([{ capability: "mouse", scope: "input" }]);
     expect(Object.isFrozen(loaded.package)).toBe(true);
     expect(Object.isFrozen(loaded.package.resources.themes)).toBe(true);
     expect(loaded.package.resources.sceneTemplates[0]?.root.children[0]?.text).toBe("SyTUI");
@@ -205,6 +208,17 @@ describe("SyTUI declarative package boundary", () => {
 
   it("rejects a changed resource digest and accepts canonical JSON text", () => {
     const packageValue = makePackage();
+    const reorderedResources: DeclarativePackageResources = {
+      sceneTemplates: packageValue.resources.sceneTemplates,
+      iconSets: packageValue.resources.iconSets,
+      recipes: packageValue.resources.recipes,
+      keymaps: packageValue.resources.keymaps,
+      tokenSets: packageValue.resources.tokenSets,
+      themes: packageValue.resources.themes,
+    };
+    expect(computeDeclarativePackageDigest(reorderedResources)).toBe(
+      computeDeclarativePackageDigest(packageValue.resources),
+    );
     const changedResources = {
       ...packageValue.resources,
       tokenSets: [{ id: "base", values: { text: "changed" }, aliases: {} }],
@@ -217,6 +231,37 @@ describe("SyTUI declarative package boundary", () => {
 
     const textResult = parseDeclarativePackage(JSON.stringify(packageValue), options());
     expect(textResult).toMatchObject({ ok: true });
+  });
+
+  it("requires a valid extension API range and host version", () => {
+    const packageValue = makePackage();
+    const manifestWithoutApi = Object.fromEntries(
+      Object.entries(packageValue.manifest).filter(([key]) => key !== "extensionApi"),
+    );
+    expect(
+      loadDeclarativePackage({ ...packageValue, manifest: manifestWithoutApi }, options()),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "SYTUI_EXTENSION_API_RANGE_MISSING",
+        remedy: "publish the declarative package with an extensionApi range before loading it",
+      },
+    });
+    expect(
+      loadDeclarativePackage(
+        { ...packageValue, manifest: { ...packageValue.manifest, extensionApi: "~0.4" } },
+        options(),
+      ),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_EXTENSION_API_RANGE_INVALID" } });
+    expect(
+      loadDeclarativePackage(
+        { ...packageValue, manifest: { ...packageValue.manifest, extensionApi: ">=0.5 <0.6" } },
+        options(),
+      ),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_EXTENSION_API_UNSUPPORTED" } });
+    expect(
+      loadDeclarativePackage(packageValue, options({ extensionApiVersion: "0.4.0" })),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_MANIFEST_MALFORMED" } });
   });
 
   it("keeps manifest identity, declarative class, and SPDX license boundaries closed", () => {
@@ -318,6 +363,69 @@ describe("SyTUI declarative package boundary", () => {
       ok: true,
       value: { grantedCapabilities: ["mouse"] },
     });
+  });
+
+  it("denies terminal authority and degrades optional forbidden capabilities", () => {
+    const optionalTerminal = makePackage(
+      RESOURCES,
+      { kind: "bundled" },
+      { capabilityRequests: [{ capability: "terminal.write", required: false, scope: "output" }] },
+    );
+    expect(
+      loadDeclarativePackage(optionalTerminal, options({ capabilities: ["terminal.write"] })),
+    ).toMatchObject({
+      ok: true,
+      value: { grantedCapabilities: [], grantedCapabilityScopes: [] },
+    });
+
+    const requiredTerminal = makePackage(
+      RESOURCES,
+      { kind: "bundled" },
+      { capabilityRequests: [{ capability: "terminal.write", required: true, scope: "output" }] },
+    );
+    expect(
+      loadDeclarativePackage(requiredTerminal, options({ capabilities: ["terminal.write"] })),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_EXTENSION_CAPABILITY_DENIED" },
+    });
+
+    const nonZeroTerminalBudget = makePackage(
+      RESOURCES,
+      { kind: "bundled" },
+      { resourceProfile: { ...RESOURCE_PROFILE, terminalOperations: 1 } },
+    );
+    expect(loadDeclarativePackage(nonZeroTerminalBudget, options())).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_EXTENSION_TERMINAL_AUTHORITY_DENIED" },
+    });
+  });
+
+  it("keeps migration revisions canonical decimal integers", () => {
+    const packageValue = makePackage();
+    for (const stateSchemaRevision of ["01", "1.0", "18446744073709551616"]) {
+      const result = loadDeclarativePackage(
+        {
+          ...packageValue,
+          manifest: { ...packageValue.manifest, stateSchemaRevision },
+        },
+        options(),
+      );
+      expect(result).toMatchObject({ ok: false });
+    }
+    expect(
+      loadDeclarativePackage(
+        {
+          ...packageValue,
+          manifest: {
+            ...packageValue.manifest,
+            artifactVersion: "1.0",
+            stateSchemaRevision: "1",
+          },
+        },
+        options(),
+      ),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_MANIFEST_MALFORMED" } });
   });
 
   it("refuses unsupported contract ranges, platforms, profiles, and required capabilities", () => {

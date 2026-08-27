@@ -3,14 +3,22 @@
  * contract.  A host must check a package's declaration before it imports or
  * starts extension code.
  */
+/** Canonical major.minor version understood by this extension SDK host. */
 export const SYTUI_EXTENSION_API_VERSION = "0.4" as const;
+/** Closed range of extension API revisions understood by this SDK host. */
 export const SYTUI_EXTENSION_API_RANGE = ">=0.4 <0.5" as const;
 export const EXTENSION_API_VERSION = SYTUI_EXTENSION_API_VERSION;
 export const EXTENSION_API_RANGE = SYTUI_EXTENSION_API_RANGE;
 
+/** A space-separated set of major.minor comparators declared by an extension. */
+export type ExtensionApiRange = string;
+
+/** One major.minor extension API version supplied by a host. */
+export type ExtensionApiVersion = string;
+
 const COMPARATOR_PATTERN = /^(>=|<=|>|<|=)?(0|[1-9]\d*)\.(0|[1-9]\d*)$/u;
 const VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)$/u;
-const MAX_EXTENSION_API_RANGE_LENGTH = 256;
+export const MAX_EXTENSION_API_RANGE_LENGTH = 256;
 
 type VersionParts = readonly [major: bigint, minor: bigint];
 

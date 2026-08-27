@@ -3,11 +3,13 @@ export {
   satisfiesExtensionApi,
   isValidExtensionApiRange,
   isValidExtensionApiVersion,
+  MAX_EXTENSION_API_RANGE_LENGTH,
   SYTUI_EXTENSION_API_RANGE,
   SYTUI_EXTENSION_API_VERSION,
   EXTENSION_API_RANGE,
   EXTENSION_API_VERSION,
 } from "./extension-api.ts";
+export type { ExtensionApiRange, ExtensionApiVersion } from "./extension-api.ts";
 export {
   MAX_APP_LOCAL_COMPONENT_SLOTS,
   parseAppLocalComponentSlotOverrides,
@@ -33,6 +35,7 @@ export type {
   DeclarativeIconSet,
   DeclarativeKeyBinding,
   DeclarativeKeymap,
+  DeclarativeCapabilityGrant,
   DeclarativeLoaderOptions,
   DeclarativeManifest,
   DeclarativePackage,
