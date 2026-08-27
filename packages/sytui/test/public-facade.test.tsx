@@ -1,12 +1,10 @@
 /** @jsxImportSource @sytui/jsx */
 
 import { EventEmitter } from "node:events";
-
 import { describe, expect, it } from "vitest";
 import { DEFAULT_THEME, type HitRegion, type StyleTheme } from "@sytui/core";
 import { TextInputController } from "@sytui/controllers";
 import { Button, Input, Text } from "@sytui/ui";
-
 import {
   createApp,
   createAppSource,
@@ -45,7 +43,6 @@ import {
 import type { AppSource, RenderContext, UIActionContext, UIElement } from "@sytui/jsx";
 import { completeOwnedProcessHooks } from "./process-hook-fixtures.ts";
 import { createVirtualScreen } from "../../sytui-host-node/test/virtual-screen.ts";
-
 const resourceProfile = {
   profileId: "facade-test",
   revision: "0.1" as const,
@@ -64,7 +61,6 @@ const resourceProfile = {
   persistentStateBytes: 0,
   restartsPerMinute: 3,
 };
-
 const renderContext: TerminalAppRenderContext = {
   events: [],
   interaction: {
@@ -75,10 +71,8 @@ const renderContext: TerminalAppRenderContext = {
   previousFrame: null,
   reason: "initial",
 };
-
 const ESC = "\u001b";
 const ANSI_CSI = new RegExp(`${ESC}\\[[0-?]*[ -/]*[@-~]`, "gu");
-
 function assertNoInternalFacadeFields<Fields extends never>(fields: Fields | null): Fields | null {
   expect(fields).toBeNull();
   return fields;

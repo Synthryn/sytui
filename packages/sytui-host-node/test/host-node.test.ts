@@ -1715,10 +1715,9 @@ describe("SyTUI native-free Node host", () => {
     const read = harness.host.read();
     for (let index = 0; index < 8; index += 1) await Promise.resolve();
     expect(close).toBeDefined();
-    if (close === undefined) throw new Error("host close was not started by native admission");
 
     expiration.resolve(undefined);
-    const closeReport = await close;
+    const closeReport = await required(close);
     expect(closeReport.outcome).toBe("uncertain");
     expect(closeReport.steps).toEqual([
       { stage: "probes", outcome: "completed" },
