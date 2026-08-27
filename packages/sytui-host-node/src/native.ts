@@ -7,6 +7,7 @@ import {
   nativeOptionalWaitForCommit,
 } from "./native-loaded-session.ts";
 import { nativeOptionalOutputMethods } from "./native-output-session.ts";
+import { markNativeLoaderError } from "./native-loader-error.ts";
 import type {
   InputCompositionPhase,
   InputParserEvent,
@@ -244,6 +245,7 @@ export class NativeLoaderError extends Error {
     this.name = "NativeLoaderError";
     this.code = code;
     this.artifactPath = artifactPath;
+    markNativeLoaderError(this);
   }
 }
 

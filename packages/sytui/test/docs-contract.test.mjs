@@ -76,9 +76,14 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(migration, /React, Vue, and Solid adapter packages were experiments/u);
   assert.match(migration, /\| `sytui`\s+\|/u);
   assert.match(migration, /\| `sytui\/ui`\s+\|/u);
+  assert.match(migration, /dispatchControllerAction\(controller, context\)/u);
+  assert.match(migration, /openedSessionId = session\.id/u);
+  assert.doesNotMatch(migration, /openedNode\s*=\s*context\.nodeId/u);
+  assert.match(migration, /\| `@sytui\/controllers`\s+\|/u);
   assert.match(migration, /Node\.js.*`>=22 <25`/su);
   assert.match(migration, /Bun.*`>=1\.3 <2`/su);
   for (const errorCode of [
+    "SYTUI_NATIVE_ARTIFACT_INVALID",
     "SYTUI_NATIVE_API_UNSUPPORTED",
     "SYTUI_NATIVE_PLATFORM_UNSUPPORTED",
     "SYTUI_NATIVE_ARTIFACT_MISSING",

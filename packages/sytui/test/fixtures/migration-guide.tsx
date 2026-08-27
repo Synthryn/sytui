@@ -20,6 +20,7 @@ import {
   Text,
   Transcript,
   TranscriptController,
+  dispatchControllerAction,
 } from "sytui/ui";
 
 export type LegacyState = { branch: string; dirty: boolean };
@@ -79,10 +80,25 @@ const controller = new ListController({
   items: sessions.map(({ id, label }) => ({ id, label })),
 });
 
-let openedNode: string | undefined;
+const sessionSource = createAppSource<null>({
+  initialState: null,
+  render: () => <SessionList />,
+});
+
+let openedSessionId: string | undefined;
 const sessionActions = {
+  "selection.next": (context: UIActionContext): void => {
+    const result = dispatchControllerAction(controller, context);
+    if (!result.ok) throw new Error(result.error.code);
+    sessionSource.invalidate();
+  },
   "session.open": (context: UIActionContext): void => {
-    openedNode = context.nodeId;
+    const result = dispatchControllerAction(controller, context);
+    if (!result.ok) throw new Error(result.error.code);
+    const session = sessions[result.value.snapshot.activeIndex];
+    if (session === undefined) throw new Error("selected session is missing");
+    openedSessionId = session.id;
+    sessionSource.invalidate();
   },
 };
 
@@ -145,23 +161,21 @@ export const changes = (
 );
 
 export async function testSessionList(): Promise<void> {
-  const renderer = renderComponent(
-    () =>
-      List({
-        items: [
-          { id: "one", label: "one", commandId: "session.open" },
-          { id: "two", label: "two", commandId: "session.open" },
-        ],
-        label: "sessions",
-      }),
-    { viewport: { columns: 20, rows: 8 } },
-  );
-  const sessionsView = renderer.screen.getByRole("list", { name: "sessions" });
-  await renderer.user.keyboard("ArrowDown");
-  await renderer.user.keyboard("Enter");
-  void sessionsView;
-  renderer.dispose();
+  const renderer = renderComponent(sessionSource, {
+    actions: sessionActions,
+    viewport: { columns: 20, rows: 8 },
+  });
+  try {
+    const sessionsView = renderer.screen.getByRole("list", { name: "sessions" });
+    const moved = await renderer.user.keyboard("ArrowDown");
+    const opened = await renderer.user.keyboard("Enter");
+    if (!moved.ok || !opened.ok) throw new Error("session list input was not accepted");
+    if (sessionsView.role !== "list") throw new Error("session list role was not preserved");
+    if (openedSessionId !== "two") throw new Error("the selected session did not open");
+  } finally {
+    renderer.dispose();
+  }
 }
 
 void sessionActions;
-void openedNode;
+void openedSessionId;

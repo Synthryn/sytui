@@ -1,6 +1,12 @@
 import type { SytuiApp } from "./index.ts";
 import { adaptInteractionArtifacts } from "./artifact-boundary.ts";
-import { isOwnedTerminalAppError, type TerminalAppError } from "@sytui/host-node";
+import {
+  isOwnedNativeLoaderError,
+  isOwnedTerminalAppError,
+  type NativeLoaderError,
+  type NativeLoaderErrorCode,
+  type TerminalAppError,
+} from "@sytui/host-node";
 import { isOwnedSytuiAppError, SytuiAppError } from "./errors.ts";
 import {
   adaptAppSnapshot,
@@ -73,6 +79,46 @@ const TERMINAL_ERROR_SUMMARIES: Readonly<Record<string, Omit<InternalTerminalErr
       remedy: "repair terminal output and run it again",
     }),
   });
+
+const NATIVE_LOADER_ERROR_SUMMARIES: Readonly<
+  Record<NativeLoaderErrorCode, Omit<InternalTerminalError, "code">>
+> = Object.freeze({
+  SYTUI_NATIVE_ARTIFACT_INVALID: Object.freeze({
+    expected: "a manifest-conforming native artifact",
+    received: "native artifact metadata or result was invalid",
+    remedy: "rebuild or install the complete native package and run it again",
+  }),
+  SYTUI_NATIVE_ARTIFACT_MISSING: Object.freeze({
+    expected: "a manifest-declared native artifact",
+    received: "the selected native artifact is missing",
+    remedy: "install or rebuild a package containing the selected artifact cell",
+  }),
+  SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED: Object.freeze({
+    expected: "an authenticated native artifact",
+    received: "native artifact integrity verification failed",
+    remedy: "discard the incomplete artifact and install or build a fresh package",
+  }),
+  SYTUI_NATIVE_PLATFORM_UNSUPPORTED: Object.freeze({
+    expected: "a declared native platform cell",
+    received: "the native platform cell is unsupported",
+    remedy: "use a declared artifact cell or build and package that cell",
+  }),
+  SYTUI_NATIVE_API_UNSUPPORTED: Object.freeze({
+    expected: "a supported Node-API runtime",
+    received: "the native runtime API is unsupported",
+    remedy: "use a supported Node or Bun version and rebuild the package",
+  }),
+  SYTUI_NATIVE_ENGINE_MIGRATION_ONLY: Object.freeze({
+    expected: "the native engine",
+    received: "the TypeScript engine is migration-only",
+    remedy: "remove the TypeScript engine option and run through the native facade",
+  }),
+  SYTUI_NATIVE_LOAD_FAILED: Object.freeze({
+    expected: "a loadable native artifact",
+    received: "the native artifact failed to load",
+    remedy: "verify the runtime, platform cell, checksum, and provenance, then rebuild",
+  }),
+});
 
 /** Convert host-only failures before they can enter a public app receipt. */
 export function adaptPublicFailure(value: null): null;
@@ -256,6 +302,8 @@ function adaptFailure(
   const serialized = adaptSerializedPublicError(value);
   if (serialized !== null) return serialized;
   if (isAggregateError(value)) return adaptAggregateError(value, state, depth);
+  const nativeLoader = readNativeLoaderError(value);
+  if (nativeLoader !== null) return adaptInternalTerminalError(nativeLoader);
   const terminal = readInternalTerminalError(value);
   if (terminal !== null) return adaptInternalTerminalError(terminal);
   return adaptUnknownFailure(value);
@@ -388,6 +436,13 @@ function readInternalTerminalError(value: unknown): InternalTerminalError | null
   return { code, ...summary };
 }
 
+function readNativeLoaderError(value: unknown): InternalTerminalError | null {
+  if (!isTrustedNativeLoaderError(value) || !isRecord(value)) return null;
+  const code = readOwnString(value, "code");
+  if (code === null || !isNativeLoaderErrorCode(code)) return null;
+  return { code, ...NATIVE_LOADER_ERROR_SUMMARIES[code] };
+}
+
 function adaptUnknownFailure(_value: unknown): SytuiAppError {
   return unknownPublicFailure();
 }
@@ -409,6 +464,18 @@ function isTrustedTerminalAppError(value: unknown): value is TerminalAppError {
   } catch {
     return false;
   }
+}
+
+function isTrustedNativeLoaderError(value: unknown): value is NativeLoaderError {
+  try {
+    return isOwnedNativeLoaderError(value);
+  } catch {
+    return false;
+  }
+}
+
+function isNativeLoaderErrorCode(value: string): value is NativeLoaderErrorCode {
+  return Object.hasOwn(NATIVE_LOADER_ERROR_SUMMARIES, value);
 }
 
 function isAggregateError(value: unknown): value is AggregateError {

@@ -12,13 +12,16 @@ is consumed from local packed archives rather than a registry. Start with the
 
 ## The target boundary
 
-Application runtime code uses only these SyTUI entrypoints:
+Application runtime code uses the `sytui` and `sytui/ui` entrypoints. Advanced
+headless integrations may use `@sytui/controllers`; development and test code
+may use `@sytui/testing`:
 
-| Import           | Use                                                               |
-| ---------------- | ----------------------------------------------------------------- |
-| `sytui`          | `createApp`, `runApp`, sources, actions, themes, and public types |
-| `sytui/ui`       | TSX components and catalogue controllers                          |
-| `@sytui/testing` | Deterministic tests only; never a runtime dependency              |
+| Import               | Use                                                               |
+| -------------------- | ----------------------------------------------------------------- |
+| `sytui`              | `createApp`, `runApp`, sources, actions, themes, and public types |
+| `sytui/ui`           | TSX components and catalogue controllers                          |
+| `@sytui/controllers` | Headless controllers for advanced integrations                    |
+| `@sytui/testing`     | Deterministic tests only; never a runtime dependency              |
 
 Do not import `@sytui/core`, `@sytui/host-node`, `@sytui/jsx`, or `@sytui/ui`
 from application runtime code. Those packages remain implementation owners
@@ -76,11 +79,14 @@ engine options are not an application compatibility path.
 
 ## Unsupported runtime and artifact cells
 
-Unsupported input fails closed with a typed error. Use the error code and
-remedy rather than guessing from `TERM`, an emulator name, or a runtime brand:
+Unsupported input fails closed with a redacted `SytuiError` summary. The public
+facade preserves each admitted loader code without exposing artifact paths or
+loader diagnostics. Use the error code and remedy rather than guessing from
+`TERM`, an emulator name, or a runtime brand:
 
 | Error                                    | Meaning                                                              | Remedy                                                                                                   |
 | ---------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `SYTUI_NATIVE_ARTIFACT_INVALID`          | The selected artifact metadata or native result is malformed.        | Rebuild or install the complete native package and run it again.                                         |
 | `SYTUI_NATIVE_API_UNSUPPORTED`           | The Node or Bun version is outside the declared native API range.    | Install a supported Node or Bun version, rebuild the package, and rerun the smoke.                       |
 | `SYTUI_NATIVE_PLATFORM_UNSUPPORTED`      | No artifact is declared for the OS, architecture, or Linux libc.     | Use a declared artifact cell or build and package that cell through the native artifact workflow.        |
 | `SYTUI_NATIVE_ARTIFACT_MISSING`          | The selected package does not contain its native binary.             | Build/pack the complete host closure; do not use a workspace link or partial archive.                    |
@@ -129,9 +135,9 @@ move only the view and interaction boundary.
 | Full-string stream or eager table    | `MarkdownController`, `TranscriptController`, `DataGrid` source, or `VirtualizedList`        |
 | Renderer-level test                  | `@sytui/testing` `renderComponent`, semantic queries, and `renderer.user`                    |
 
-Use the public roots in every replacement. `@sytui/controllers` is available
-for headless advanced integrations, but ordinary catalogue use can import its
-re-exported controllers from `sytui/ui`.
+Use the public roots in every replacement. Ordinary catalogue use can import
+re-exported controllers from `sytui/ui`; import `@sytui/controllers` directly
+only for headless advanced integrations.
 
 ## Before and after: application state and actions
 
@@ -227,8 +233,8 @@ function activateLegacySession(): string | undefined {
 ```tsx
 /** @jsxImportSource sytui */
 
-import { createApp, type UIActionContext, type UIElement } from "sytui";
-import { List, ListController } from "sytui/ui";
+import { createApp, createAppSource, type UIActionContext, type UIElement } from "sytui";
+import { dispatchControllerAction, List, ListController } from "sytui/ui";
 
 const sessions = [
   { id: "one", label: "one", commandId: "session.open" },
@@ -238,10 +244,25 @@ const controller = new ListController({
   items: sessions.map(({ id, label }) => ({ id, label })),
 });
 
-let openedNode: string | undefined;
+const source = createAppSource<null>({
+  initialState: null,
+  render: () => <SessionList />,
+});
+
+let openedSessionId: string | undefined;
 const actions = {
+  "selection.next": (context: UIActionContext): void => {
+    const result = dispatchControllerAction(controller, context);
+    if (!result.ok) throw new Error(result.error.code);
+    source.invalidate();
+  },
   "session.open": (context: UIActionContext): void => {
-    openedNode = context.nodeId;
+    const result = dispatchControllerAction(controller, context);
+    if (!result.ok) throw new Error(result.error.code);
+    const session = sessions[result.value.snapshot.activeIndex];
+    if (session === undefined) throw new Error("selected session is missing");
+    openedSessionId = session.id;
+    source.invalidate();
   },
 };
 
@@ -249,14 +270,15 @@ export function SessionList(): UIElement {
   return <List controller={controller} items={sessions} label="sessions" />;
 }
 
-void createApp;
-void actions;
-void openedNode;
+const app = createApp({ source, actions });
+void app;
+void openedSessionId;
 ```
 
-The controller is caller-owned and can be tested without a terminal. Do not
-infer an application item ID from a scene coordinate; keep domain identity in
-the item data and use the action context only for the admitted semantic target.
+The controller is caller-owned and can be tested without a terminal. The
+handler admits the semantic action into the controller, then maps its returned
+active index back to the domain item. Never infer an application item ID from a
+`nodeId` or scene coordinate; keep domain identity in the item data.
 
 ## Before and after: bounded content and data
 
@@ -368,28 +390,26 @@ terminal route:
 5. controller disposal and a rejected action;
 6. a packed consumer import when the workflow crosses a package boundary.
 
-The deterministic test harness is a development-only public package:
+Using `sessionSource`, `sessionActions`, and `openedSessionId` from the
+preceding `SessionList` example, the deterministic test harness is a
+development-only public package:
 
 ```ts
 import { renderComponent } from "@sytui/testing";
-import { List } from "sytui/ui";
-
-const renderer = renderComponent(
-  () =>
-    List({
-      items: [
-        { id: "one", label: "one", commandId: "session.open" },
-        { id: "two", label: "two", commandId: "session.open" },
-      ],
-      label: "sessions",
-    }),
-  { viewport: { columns: 20, rows: 8 } },
-);
-const sessions = renderer.screen.getByRole("list", { name: "sessions" });
-await renderer.user.keyboard("ArrowDown");
-await renderer.user.keyboard("Enter");
-void sessions;
-renderer.dispose();
+const renderer = renderComponent(sessionSource, {
+  actions: sessionActions,
+  viewport: { columns: 20, rows: 8 },
+});
+try {
+  const sessionsView = renderer.screen.getByRole("list", { name: "sessions" });
+  const moved = await renderer.user.keyboard("ArrowDown");
+  const opened = await renderer.user.keyboard("Enter");
+  if (!moved.ok || !opened.ok) throw new Error("session list input was not accepted");
+  if (sessionsView.role !== "list") throw new Error("session list role was not preserved");
+  if (openedSessionId !== "two") throw new Error("the selected session did not open");
+} finally {
+  renderer.dispose();
+}
 ```
 
 The example tests rendering and input routing without owning a terminal. Run

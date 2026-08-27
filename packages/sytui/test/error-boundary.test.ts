@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { adaptPublicApp, adaptPublicFailure, adaptPublicPromise } from "../src/error-boundary.ts";
+import { NativeLoaderError, type NativeLoaderErrorCode } from "@sytui/host-node";
 import type {
   SytuiApp,
   SytuiCloseReport,
@@ -10,7 +11,7 @@ import type {
   SytuiInteractionReceipt,
   SytuiCapabilityInspection,
 } from "../src/index.ts";
-import { isSytuiError } from "../src/errors.ts";
+import { isSytuiError, type SytuiError } from "../src/errors.ts";
 
 const closeReport: SytuiCloseReport = {
   finishedAtMs: null,
@@ -89,6 +90,16 @@ const capabilities: SytuiCapabilityInspection = {
   supports: () => false,
 };
 
+const NATIVE_LOADER_ERROR_CODES = [
+  "SYTUI_NATIVE_ARTIFACT_INVALID",
+  "SYTUI_NATIVE_ARTIFACT_MISSING",
+  "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",
+  "SYTUI_NATIVE_PLATFORM_UNSUPPORTED",
+  "SYTUI_NATIVE_API_UNSUPPORTED",
+  "SYTUI_NATIVE_ENGINE_MIGRATION_ONLY",
+  "SYTUI_NATIVE_LOAD_FAILED",
+] as const satisfies readonly NativeLoaderErrorCode[];
+
 function createApp(): SytuiApp<null> {
   return {
     snapshot: { frameId: null, framesWritten: 0, inputEvents: 0, state: "new" },
@@ -158,6 +169,43 @@ describe("public error boundary", () => {
     expect(isSytuiError(step.input.error)).toBe(true);
     expect(isSytuiError(step.output?.probeError)).toBe(true);
     expect(isSytuiError((await app.invalidate())?.probeError)).toBe(true);
+  });
+
+  it("preserves every admitted native loader code with a static redacted summary", async () => {
+    for (const code of NATIVE_LOADER_ERROR_CODES) {
+      const privateDetail = `private artifact detail for ${code}: password=hunter2`;
+      const source = new NativeLoaderError(code, privateDetail, "/private/native/secret.node");
+      const adapted = adaptPublicFailure(source);
+      const publicError = requirePublicError(adapted);
+
+      expect(publicError.code).toBe(code);
+      expect(publicError.message).not.toContain(privateDetail);
+      expect(publicError.cause).not.toContain(privateDetail);
+      expect(JSON.stringify(publicError)).not.toContain("/private/native/secret.node");
+      expect(JSON.stringify(publicError)).not.toContain("hunter2");
+      expect(publicError.redacted).toBe(true);
+
+      const app = adaptPublicApp({
+        ...createApp(),
+        lastError: source,
+        start: () => Promise.reject(source),
+        run: () => Promise.resolve({ ...runReceipt, error: source }),
+        step: () =>
+          Promise.resolve({
+            ...stepReceipt,
+            input: { ...stepReceipt.input, error: source },
+            output: { ...writeReceipt, probeError: source },
+          }),
+        invalidate: () => Promise.resolve({ ...writeReceipt, probeError: source }),
+      });
+
+      expect(requirePublicError(app.lastError).code).toBe(code);
+      await expect(app.start()).rejects.toMatchObject({ code, redacted: true });
+      expect(requirePublicError((await app.run()).error).code).toBe(code);
+      expect(requirePublicError((await app.step()).input.error).code).toBe(code);
+      expect(requirePublicError((await app.step()).output?.probeError).code).toBe(code);
+      expect(requirePublicError((await app.invalidate())?.probeError).code).toBe(code);
+    }
   });
 
   it("adapts synchronous throws from asynchronous facade methods", async () => {
@@ -428,6 +476,11 @@ describe("public error boundary", () => {
 
 function requireAggregateFailure(value: unknown): AggregateError {
   if (!(value instanceof AggregateError)) throw new Error("expected an aggregate failure");
+  return value;
+}
+
+function requirePublicError(value: unknown): SytuiError {
+  if (!isSytuiError(value)) throw new Error("expected a public SyTUI error");
   return value;
 }
 
