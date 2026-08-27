@@ -44,6 +44,11 @@ const HASH = "a".repeat(64);
 const NEVER = new Promise<void>(() => undefined);
 const ESC = String.fromCharCode(0x1b);
 
+function required<Value>(value: Value | undefined): Value {
+  if (value === undefined) throw new Error("test fixture did not provide a value");
+  return value;
+}
+
 interface HarnessOptions {
   readonly clockNow?: () => number;
   readonly handleClose?: NodeTerminalHandle["close"];
