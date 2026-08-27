@@ -7,6 +7,8 @@ import {
   NativeComponentRenderer,
   projectNativeComponentRender,
 } from "../src/component-renderer-native.ts";
+import { hashJson } from "../src/diagnostics-shared.ts";
+import { outputFor } from "../src/component-renderer-helpers.ts";
 import { createRenderDiagnostic } from "../src/diagnostics-render.ts";
 import { captureFrameText as captureCellFrameText } from "../src/component-renderer-screen.ts";
 
@@ -27,7 +29,11 @@ describe("component renderer authority", () => {
     expect(nativeFrameText(renderer.native.applied.nativeFrame)).toContain("wide");
     expect(renderer.frame.frameId).toBe(renderer.native.applied.nativeFrame?.frameHash);
     expect(renderer.cellFrame.frameId).toBe(renderer.frame.frameId);
+    expect(renderer.frame).toBe(renderer.cellFrame);
+    expect(renderer.output.frame).toBe(renderer.frame);
+    expect(renderer.output.cellFrame).toBe(renderer.cellFrame);
     expect(renderer.output.rendered.frame).toBe(renderer.frame);
+    expect(renderer.frame.frameHash).toMatch(/^[a-f0-9]{64}$/u);
     expect(renderer.dispose().ok).toBe(true);
   });
 
@@ -47,6 +53,10 @@ describe("component renderer authority", () => {
     try {
       const { geometry, nativeFrame } = nativeVisualEvidence(renderer);
       expect(renderer.frame.frameId).toBe(nativeFrame.frameHash);
+      expect(renderer.frame).toBe(renderer.cellFrame);
+      expect(renderer.output.frame).toBe(renderer.frame);
+      expect(renderer.output.cellFrame).toBe(renderer.cellFrame);
+      expect(renderer.output.rendered.frame).toBe(renderer.frame);
       expect(renderer.frame.spans.map(publicSpanShape)).toEqual(
         nativeFrame.spans.map(nativeSpanShape),
       );
@@ -78,14 +88,59 @@ describe("component renderer authority", () => {
     expect(renderer.dispose().ok).toBe(true);
   });
 
-  it("publishes native portal, overlay, and narrow-viewport content", async () => {
+  it("publishes native portal, overlay, and narrow-viewport geometry", async () => {
     const element = createViewportElement(
       ({ viewport }) =>
         View({
+          style: {
+            layout: {
+              height: { kind: "cells", value: 4 },
+              width: { kind: "cells", value: 60 },
+            },
+          },
           children: [
-            Text({ text: viewportTextForNative(viewport.columns) }),
-            Portal({ target: "main", children: Text({ text: "portal content" }) }),
-            Overlay({ layer: "modal", children: Text({ text: "overlay content" }) }),
+            Text({
+              text: viewportTextForNative(viewport.columns),
+              style: {
+                layout: { height: { kind: "cells", value: 1 }, width: { kind: "cells", value: 8 } },
+              },
+            }),
+            Portal({
+              target: "main",
+              style: {
+                layout: {
+                  height: { kind: "cells", value: 1 },
+                  width: { kind: "cells", value: 14 },
+                },
+              },
+              children: Text({
+                text: "portal content",
+                style: {
+                  layout: {
+                    height: { kind: "cells", value: 1 },
+                    width: { kind: "cells", value: 14 },
+                  },
+                },
+              }),
+            }),
+            Overlay({
+              layer: "modal",
+              style: {
+                layout: {
+                  height: { kind: "cells", value: 1 },
+                  width: { kind: "cells", value: 15 },
+                },
+              },
+              children: Text({
+                text: "overlay content",
+                style: {
+                  layout: {
+                    height: { kind: "cells", value: 1 },
+                    width: { kind: "cells", value: 15 },
+                  },
+                },
+              }),
+            }),
           ],
         }),
       undefined,
@@ -98,6 +153,28 @@ describe("component renderer authority", () => {
     expect(renderer.screen.text).toContain("portal content");
     expect(renderer.screen.text).toContain("overlay content");
     expect(nativeFrameText(renderer.native.applied.nativeFrame)).toContain("wide");
+    const wide = nativeVisualEvidence(renderer);
+    expect(wide.geometry.witness).toMatchObject({ columns: 80, rows: 4 });
+    expect(renderer.output.rendered.layout.placements).toEqual(
+      wide.geometry.placements.map(publicPlacementShape),
+    );
+    expect(wide.geometry.placements.map(placementSummary)).toEqual([
+      { isOverlay: false, sourceOrder: 0, width: 80, x: 0, y: 0, zIndex: 0 },
+      { isOverlay: false, sourceOrder: 1, width: 60, x: 0, y: 0, zIndex: 0 },
+      { isOverlay: false, sourceOrder: 2, width: 8, x: 0, y: 0, zIndex: 0 },
+      { isOverlay: false, sourceOrder: 3, width: 14, x: 0, y: 1, zIndex: 0 },
+      { isOverlay: false, sourceOrder: 4, width: 14, x: 0, y: 1, zIndex: 0 },
+      { isOverlay: false, sourceOrder: 5, width: 15, x: 0, y: 2, zIndex: 0 },
+      { isOverlay: false, sourceOrder: 6, width: 15, x: 0, y: 2, zIndex: 0 },
+    ]);
+    expect(nativePlacementForKind(renderer, wide.geometry, "Portal")).toMatchObject({
+      isOverlay: false,
+      sourceOrder: 3,
+    });
+    expect(nativePlacementForKind(renderer, wide.geometry, "Overlay")).toMatchObject({
+      isOverlay: false,
+      sourceOrder: 5,
+    });
 
     await expect(renderer.user.resize({ columns: 20, rows: 3 })).resolves.toMatchObject({
       ok: true,
@@ -108,23 +185,64 @@ describe("component renderer authority", () => {
     expect(nativeFrameText(renderer.native.applied.nativeFrame)).toContain("narrow");
     expect(nativeFrameText(renderer.native.applied.nativeFrame)).toContain("portal content");
     expect(nativeFrameText(renderer.native.applied.nativeFrame)).toContain("overlay content");
+    const narrow = nativeVisualEvidence(renderer);
+    expect(narrow.geometry.witness).toMatchObject({ columns: 20, rows: 3 });
+    expect(narrow.geometry.geometryHash).not.toBe(wide.geometry.geometryHash);
+    expect(renderer.output.rendered.layout.placements).toEqual(
+      narrow.geometry.placements.map(publicPlacementShape),
+    );
+    expect(narrow.geometry.placements.map(placementSummary)).toEqual([
+      { isOverlay: false, sourceOrder: 0, width: 20, x: 0, y: 0, zIndex: 0 },
+      { isOverlay: false, sourceOrder: 1, width: 60, x: 0, y: 0, zIndex: 0 },
+      { isOverlay: false, sourceOrder: 2, width: 8, x: 0, y: 0, zIndex: 0 },
+      { isOverlay: false, sourceOrder: 3, width: 14, x: 0, y: 1, zIndex: 0 },
+      { isOverlay: false, sourceOrder: 4, width: 14, x: 0, y: 1, zIndex: 0 },
+      { isOverlay: false, sourceOrder: 5, width: 15, x: 0, y: 2, zIndex: 0 },
+      { isOverlay: false, sourceOrder: 6, width: 15, x: 0, y: 2, zIndex: 0 },
+    ]);
+    expect(nativePlacementForKind(renderer, narrow.geometry, "Portal")).toMatchObject({
+      isOverlay: false,
+      rect: { column: 0, row: 1, width: 14, height: 1 },
+      sourceOrder: 3,
+    });
+    expect(nativePlacementForKind(renderer, narrow.geometry, "Overlay")).toMatchObject({
+      isOverlay: false,
+      rect: { column: 0, row: 2, width: 15, height: 1 },
+      sourceOrder: 5,
+    });
     expect(renderer.dispose().ok).toBe(true);
   });
 
-  it("projects deliberately divergent native content into the public frame", () => {
-    const renderedResult = renderElement(Text({ text: "typescript source" }), {
-      baseRevision: null,
-      revision: 1n,
-      sessionGeneration: 1n,
-      viewport: { columns: 24, rows: 2 },
-    });
+  it("projects deliberately divergent native text and geometry into public output", () => {
+    const renderedResult = renderElement(
+      View({
+        children: Text({ text: "typescript source" }),
+        style: {
+          layout: { height: { kind: "cells", value: 1 }, width: { kind: "cells", value: 17 } },
+        },
+      }),
+      {
+        baseRevision: null,
+        revision: 1n,
+        sessionGeneration: 1n,
+        viewport: { columns: 24, rows: 2 },
+      },
+    );
     const rendered = requireRendered(renderedResult);
     const artifacts = createInputInteractionArtifactSnapshot(rendered.result);
     const native = new NativeComponentRenderer(1n);
     try {
       const divergent = Object.freeze({
         ...rendered,
-        element: Text({ text: "native source" }),
+        element: View({
+          children: Text({ text: "native source" }),
+          style: {
+            layout: {
+              height: { kind: "cells", value: 1 },
+              width: { kind: "cells", value: 8 },
+            },
+          },
+        }),
       });
       const commit = native.commit({
         artifacts,
@@ -132,9 +250,66 @@ describe("component renderer authority", () => {
         viewport: { columns: 24, rows: 2 },
       });
       const projected = projectNativeComponentRender(rendered, artifacts, commit);
+      const output = outputFor(projected.rendered, [], null, commit);
+      const { geometry, nativeFrame } = nativeVisualEvidenceFromCommit(commit);
 
-      expect(captureCellFrameText(projected.rendered.cellFrame)).toContain("native source");
-      expect(captureCellFrameText(projected.rendered.cellFrame)).not.toContain("typescript source");
+      expect(captureCellFrameText(projected.rendered.cellFrame)).toBe("native s");
+      expect(captureCellFrameText(projected.rendered.cellFrame)).not.toContain("typescript");
+      expect(output.frame).toBe(output.cellFrame);
+      expect(output.rendered.frame).toBe(output.frame);
+      expect(output.frame).toBe(projected.rendered.cellFrame);
+      expect(output.frame.frameId).toBe(nativeFrame.frameHash);
+      expect(output.frame.frameHash).toMatch(/^[a-f0-9]{64}$/u);
+      expect(output.frame.columns).toBe(24);
+      expect(output.frame.rows).toBe(2);
+      expect(output.rendered.layout.placements).toEqual(
+        geometry.placements.map(publicPlacementShape),
+      );
+      expect(geometry.placements.map(placementSummary)).toEqual([
+        { isOverlay: false, sourceOrder: 0, width: 24, x: 0, y: 0, zIndex: 0 },
+        { isOverlay: false, sourceOrder: 1, width: 8, x: 0, y: 0, zIndex: 0 },
+        { isOverlay: false, sourceOrder: 2, width: 8, x: 0, y: 0, zIndex: 0 },
+      ]);
+      expect(rendered.result.layout.placements.map((placement) => placement.rect.width)).toEqual([
+        24, 17, 17,
+      ]);
+
+      const diagnostic = createRenderDiagnostic(output);
+      expect(diagnostic.revisions).toEqual({
+        accessibilityRevision: output.accessibility.revision,
+        frameId: nativeFrame.frameHash,
+        frameRevision: output.frame.sceneRevision,
+        sceneRevision: output.scene.revision,
+        semanticRevision: output.semantic.revision,
+        sessionGeneration: output.scene.sessionGeneration,
+      });
+      expect(diagnostic.hashes.frame).toBe(output.frame.frameHash);
+      expect(diagnostic.hashes).toEqual({
+        accessibility: hashJson(diagnostic.accessibility),
+        frame: output.frame.frameHash,
+        interaction: hashJson(diagnostic.interaction),
+        layout: hashJson(diagnostic.layout),
+        scene: hashJson({
+          nodeCount: output.scene.nodes.length,
+          revision: output.scene.revision,
+          rootCount: output.scene.roots.length,
+          sessionGeneration: output.scene.sessionGeneration,
+          surfaceCount: output.scene.surfaces.length,
+        }),
+        semantic: hashJson(diagnostic.semantic),
+        style: hashJson(diagnostic.style),
+      });
+      expect(diagnostic.layout).toEqual({
+        activeConditionCount: 0,
+        clippedCount: geometry.placements.filter((placement) => placement.clippedRect !== null)
+          .length,
+        diagnosticCounts: { LAYOUT_CLAMPED: 0, LAYOUT_PERCENTAGE_AUTO: 0 },
+        maxColumn: 24,
+        maxRow: 2,
+        overlayCount: geometry.placements.filter((placement) => placement.isOverlay).length,
+        placementCount: geometry.placements.length,
+        visibleCount: geometry.placements.filter((placement) => placement.visible).length,
+      });
     } finally {
       native.dispose();
     }
@@ -153,6 +328,57 @@ function nativeVisualEvidence(renderer: ReturnType<typeof testRender>): Readonly
     throw new Error("native visual evidence is missing");
   }
   return { geometry, nativeFrame };
+}
+
+function nativeVisualEvidenceFromCommit(
+  commit: Readonly<{
+    readonly applied: Readonly<{
+      readonly geometry?: NonNullable<ReturnType<typeof testRender>["native"]["geometry"]>;
+      readonly nativeFrame?: NativeFrameSnapshot;
+    }>;
+  }>,
+): Readonly<{
+  readonly geometry: NonNullable<ReturnType<typeof testRender>["native"]["geometry"]>;
+  readonly nativeFrame: NativeFrameSnapshot;
+}> {
+  const nativeFrame = commit.applied.nativeFrame;
+  const geometry = commit.applied.geometry;
+  if (nativeFrame === undefined || geometry === undefined) {
+    throw new Error("native visual evidence is missing");
+  }
+  return { geometry, nativeFrame };
+}
+
+function nativePlacementForKind(
+  renderer: ReturnType<typeof testRender>,
+  geometry: NonNullable<ReturnType<typeof testRender>["native"]["geometry"]>,
+  kind: "Overlay" | "Portal",
+): NonNullable<ReturnType<typeof testRender>["native"]["geometry"]>["placements"][number] {
+  const nodeId = renderer.scene.nodes.find((node) => node.kind === kind)?.id;
+  if (nodeId === undefined) throw new Error(`native ${kind} fixture node is missing`);
+  const placement = geometry.placements.find((candidate) => candidate.node === nodeId);
+  if (placement === undefined) throw new Error(`native ${kind} fixture placement is missing`);
+  return placement;
+}
+
+function placementSummary(
+  placement: NonNullable<ReturnType<typeof testRender>["native"]["geometry"]>["placements"][number],
+): Readonly<{
+  readonly isOverlay: boolean;
+  readonly sourceOrder: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
+  readonly zIndex: number;
+}> {
+  return {
+    isOverlay: placement.isOverlay,
+    sourceOrder: placement.sourceOrder,
+    width: placement.rect.width,
+    x: placement.rect.column,
+    y: placement.rect.row,
+    zIndex: placement.zIndex,
+  };
 }
 
 function publicPlacementShape(
