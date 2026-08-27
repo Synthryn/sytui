@@ -221,6 +221,42 @@ describe("native input evidence", () => {
     expect(evidence.commit.geometry?.placements.map((item) => item.node)).toEqual(["11", "22"]);
   });
 
+  it("matches native hit geometry by target while retaining its semantic owner", () => {
+    const source = geometry();
+    const region = source.hitRegions[0];
+    const evidence = nativeEvidence(
+      {
+        acknowledged: true,
+        transaction: "5",
+        sessionGeneration: "9",
+        sceneRevision: "4",
+        rootEpoch: "2",
+        viewport: { columns: 80, rows: 24 },
+      },
+      artifacts(),
+      {
+        ...source,
+        placements: [...source.placements, geometryPlacement("99", "13", 1, 3, "99", 6, 2)],
+        hitRegions: [
+          {
+            ...region,
+            owner: { node: "99", generation: "13", nativeNode: "99" },
+          },
+        ],
+      },
+    );
+
+    expect(evidence.commit.geometry?.hitRegions?.[0].owner).toMatchObject({
+      node: "99",
+      generation: "13",
+      nativeNode: "99",
+    });
+    expect(evidence.hitRegions?.[0]).toMatchObject({
+      target: { node: 11n, generation: 3n },
+      owner: { node: 11n, generation: 3n },
+    });
+  });
+
   it("rejects geometry that claims a different applied commit", () => {
     expect(() =>
       nativeEvidence(
