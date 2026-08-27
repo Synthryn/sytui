@@ -77,6 +77,49 @@ describe("DataGrid bounded sources", () => {
     expect(result).toMatchObject({ start: 74_996, activeIndex: 75_000, totalCount: 100_000 });
   });
 
+  it("starts indexed windows at the requested offset and keeps reads bounded", () => {
+    const reads: number[] = [];
+    const source = createDataGridSource({
+      count: 100_000,
+      getRow: (index) => {
+        reads.push(index);
+        return row(index);
+      },
+    });
+
+    const result = source.query({
+      offset: 50_000,
+      limit: 12,
+      signal: new AbortController().signal,
+    });
+
+    expect(reads).toEqual(Array.from({ length: 12 }, (_, index) => 50_000 + index));
+    expect(result).toMatchObject({ start: 50_000, totalCount: 100_000 });
+  });
+
+  it("forwards a bounded query offset without enumerating the source", () => {
+    const requests: Array<{ readonly offset: number; readonly limit: number }> = [];
+    const source = createDataGridSource({
+      count: 100_000,
+      query: (request): DataGridQueryResult => {
+        requests.push({ offset: request.offset, limit: request.limit });
+        return { totalCount: 100_000, start: request.offset, rows: [row(request.offset)] };
+      },
+    });
+
+    const element = DataGrid({
+      id: "offset-grid",
+      columns: [{ id: "value", label: "value" }],
+      source,
+      queryOffset: 50_000,
+      maxMaterializedRows: 12,
+      viewportColumns: 80,
+    });
+
+    expect(requests).toEqual([{ offset: 50_000, limit: 12 }]);
+    expect(element.children[1]?.props.id).toBe("offset-grid:data-grid-row:key-row-50000");
+  });
+
   it("clamps an indexed active window to the end of the source", () => {
     const reads: number[] = [];
     const source = createDataGridSource({

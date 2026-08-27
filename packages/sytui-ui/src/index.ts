@@ -95,6 +95,7 @@ export {
   createDataGridSource,
   MAX_DATA_GRID_QUERY_ROWS,
   MAX_DATA_GRID_SOURCE_ROWS,
+  queryDataGridSource,
 } from "./data-grid-source.ts";
 export type {
   DataGridDataSource,
@@ -424,7 +425,7 @@ export {
   MAX_DATA_GRID_COLUMNS,
   MAX_DATA_GRID_MATERIALIZED_ROWS,
 } from "./data-grid.ts";
-export type { DataGridCell, DataGridColumn, DataGridProps, DataGridRow } from "./data-grid.ts";
+export type * from "./data-grid.ts";
 export {
   DEFAULT_DIFF_MAX_LINES,
   MAX_DIFF_LABEL_LENGTH,

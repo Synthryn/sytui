@@ -1,4 +1,12 @@
-import type { DataGridCell, DataGridColumn, DataGridProps, DataGridRow } from "./data-grid.ts";
+import type {
+  DataGridCell,
+  DataGridCellMap,
+  DataGridColumn,
+  DataGridProps,
+  DataGridRichCell,
+  DataGridRow,
+} from "./data-grid.ts";
+import type { UIElement } from "@sytui/jsx";
 import { tableCell } from "./component-utils.ts";
 
 const MAX_DATA_GRID_SORT_ROWS = 100_000;
@@ -38,15 +46,11 @@ export function sortDataGridRows(
   const collator = new Intl.Collator("en-US", { numeric: true, sensitivity: "base" });
   const indexedRows = boundedRows.map((row, index) => ({ row, index }));
   indexedRows.sort((left, right) => {
-    const compared = compareDataGridCells(
-      left.row.cells[columnIndex],
-      right.row.cells[columnIndex],
-      collator,
-    );
+    const leftCell = dataGridCellAt(left.row.cells, sortColumnId, columnIndex);
+    const rightCell = dataGridCellAt(right.row.cells, sortColumnId, columnIndex);
+    const compared = compareDataGridCells(leftCell, rightCell, collator);
     if (compared !== 0) {
-      const hasEmptyCell =
-        dataGridCellIsEmpty(left.row.cells[columnIndex]) ||
-        dataGridCellIsEmpty(right.row.cells[columnIndex]);
+      const hasEmptyCell = dataGridCellIsEmpty(leftCell) || dataGridCellIsEmpty(rightCell);
       return hasEmptyCell || direction === "ascending" ? compared : -compared;
     }
     return left.index - right.index;
@@ -57,34 +61,56 @@ export function sortDataGridRows(
     : [...sortedRows, ...rows.slice(boundedRows.length)];
 }
 
+/** Read an array- or column-keyed cell without materializing the other cells. */
+export function dataGridCellAt(
+  cells: readonly DataGridCell[] | DataGridCellMap,
+  columnId: string,
+  columnIndex: number,
+): DataGridCell {
+  if (isDataGridCellArray(cells)) return cells.at(columnIndex) ?? undefined;
+  return cells[columnId] ?? undefined;
+}
+
+/** Convert a cell to bounded text for sorting, filtering and accessibility. */
+export function dataGridCellText(value: DataGridCell): string {
+  return boundedDataGridTextValue(value);
+}
+
 function compareDataGridCells(
   left: DataGridCell,
   right: DataGridCell,
   collator: Intl.Collator,
 ): number {
-  const leftText = tableCell(left).slice(0, MAX_DATA_GRID_COMPARE_LENGTH);
-  const rightText = tableCell(right).slice(0, MAX_DATA_GRID_COMPARE_LENGTH);
-  const leftEmpty = dataGridCellIsEmpty(left);
-  const rightEmpty = dataGridCellIsEmpty(right);
+  const leftValue = dataGridCellSortValue(left);
+  const rightValue = dataGridCellSortValue(right);
+  const leftText = dataGridCellText(leftValue).slice(0, MAX_DATA_GRID_COMPARE_LENGTH);
+  const rightText = dataGridCellText(rightValue).slice(0, MAX_DATA_GRID_COMPARE_LENGTH);
+  const leftEmpty = dataGridCellIsEmpty(leftValue);
+  const rightEmpty = dataGridCellIsEmpty(rightValue);
   if (leftEmpty || rightEmpty) {
     if (leftEmpty && rightEmpty) return 0;
     return leftEmpty ? 1 : -1;
   }
-  if (typeof left === "number" && typeof right === "number") {
-    if (Number.isFinite(left) && Number.isFinite(right)) {
-      if (left === right) return 0;
-      return left < right ? -1 : 1;
+  if (typeof leftValue === "number" && typeof rightValue === "number") {
+    if (Number.isFinite(leftValue) && Number.isFinite(rightValue)) {
+      if (leftValue === rightValue) return 0;
+      return leftValue < rightValue ? -1 : 1;
     }
   }
-  if (typeof left === "bigint" && typeof right === "bigint") {
-    if (left === right) return 0;
-    return left < right ? -1 : 1;
+  if (typeof leftValue === "bigint" && typeof rightValue === "bigint") {
+    if (leftValue === rightValue) return 0;
+    return leftValue < rightValue ? -1 : 1;
   }
   return collator.compare(leftText, rightText);
 }
 
 function dataGridCellIsEmpty(value: DataGridCell): boolean {
-  return value === undefined || tableCell(value).length === 0;
+  return value === undefined || dataGridCellText(value).length === 0;
+}
+
+function dataGridCellSortValue(value: DataGridCell): DataGridCell {
+  const rich = dataGridRichCell(value);
+  return rich?.sortValue ?? rich?.value ?? value;
 }
 
 export function boundedColumnWidth(value: number | undefined): number | undefined {
@@ -122,13 +148,104 @@ export function filterDataGridRows(
     const rowLabel = boundedDataGridText(row.label ?? String(row.id));
     if (rowLabel.toLocaleLowerCase("en-US").includes(normalizedQuery)) return true;
     return indices.some((index) =>
-      boundedDataGridText(row.cells[index]).toLocaleLowerCase("en-US").includes(normalizedQuery),
+      boundedDataGridText(dataGridCellAt(row.cells, columns[index]?.id ?? String(index), index))
+        .toLocaleLowerCase("en-US")
+        .includes(normalizedQuery),
     );
   });
 }
 
 function boundedDataGridText(value: DataGridCell | string): string {
-  return tableCell(value).slice(0, MAX_DATA_GRID_COMPARE_LENGTH);
+  return dataGridCellText(value).slice(0, MAX_DATA_GRID_COMPARE_LENGTH);
+}
+
+function boundedDataGridTextValue(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "bigint") {
+    return tableCell(value).slice(0, MAX_DATA_GRID_COMPARE_LENGTH);
+  }
+  if (typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) {
+    return value
+      .slice(0, MAX_DATA_GRID_COLUMNS)
+      .map((child) => boundedDataGridTextValue(child))
+      .join("")
+      .slice(0, MAX_DATA_GRID_COMPARE_LENGTH);
+  }
+  if (isUIElement(value)) return uiElementText(value);
+  const rich = dataGridRichCell(value);
+  if (rich !== undefined) {
+    const explicit = rich.text ?? rich.value;
+    if (explicit !== undefined && explicit !== null) {
+      return boundedDataGridTextValue(explicit);
+    }
+    if (rich.content !== undefined) return boundedDataGridTextValue(rich.content);
+    return "";
+  }
+  return "";
+}
+
+function dataGridRichCell(value: unknown): DataGridRichCell | undefined {
+  if (!isRecord(value) || isUIElement(value)) {
+    return undefined;
+  }
+  if (isDataGridRichCell(value)) return value;
+  return undefined;
+}
+
+function isDataGridRichCell(value: unknown): value is DataGridRichCell {
+  if (!isRecord(value)) return false;
+  if (
+    !(
+      "content" in value ||
+      "text" in value ||
+      "value" in value ||
+      "sortValue" in value ||
+      "label" in value ||
+      "className" in value ||
+      "style" in value ||
+      "tone" in value
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function isDataGridCellArray(
+  value: readonly DataGridCell[] | DataGridCellMap,
+): value is readonly DataGridCell[] {
+  return Array.isArray(value);
+}
+
+function isUIElement(value: unknown): value is UIElement {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.kind === "string" &&
+    "props" in value &&
+    "children" in value &&
+    Array.isArray(value.children)
+  );
+}
+
+function uiElementText(element: UIElement, depth = 0): string {
+  if (depth > 8) return "";
+  const props = element.props;
+  const propertyText =
+    typeof props.text === "string"
+      ? props.text
+      : typeof props.value === "string"
+        ? props.value
+        : "";
+  const childrenText = element.children
+    .slice(0, MAX_DATA_GRID_COLUMNS)
+    .map((child) => boundedDataGridTextValue(child))
+    .join("");
+  return `${propertyText}${childrenText}`.slice(0, MAX_DATA_GRID_COMPARE_LENGTH);
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function dataGridValue(

@@ -7,8 +7,13 @@ import {
   type UIElement,
   type UIKey,
 } from "@sytui/jsx";
-import type { TableController } from "@sytui/controllers";
-import { matchingSelectionSnapshot } from "./controllers.ts";
+import type {
+  DataGridCellRenderer,
+  DataGridColumn,
+  DataGridProps,
+  DataGridRow,
+} from "./data-grid-types.ts";
+import type { matchingSelectionSnapshot } from "./controllers.ts";
 import {
   disableBindings,
   cells,
@@ -21,104 +26,50 @@ import {
 import {
   actionBindings,
   activeCollectionLabel,
-  activeTabIndex,
   cellLayout,
   cleanProps,
   collectionActionId,
-  collectionItemKeys,
   sameKey,
   scopedNodeId,
   scopedView,
   selectionNavigationBindings,
-  tableCell,
 } from "./component-utils.ts";
-import { boundedTableCount, compositeWindowRange } from "./composite-window.ts";
+import { boundedTableCount } from "./composite-window.ts";
 import { responsiveMode, boundedColumns, suffixedId } from "./catalogue/shell-policy.ts";
 import { Text } from "./controls.ts";
 import {
-  boundedColumnWidth,
   boundedDataGridOffset,
   boundedFilterQuery,
   boundedSortDirection,
   dataGridValue,
-  filterDataGridRows,
   MAX_DATA_GRID_COLUMNS,
-  sortDataGridRows,
 } from "./data-grid-helpers.ts";
-import { selectionCell, selectionMarker } from "./selection.ts";
 import {
-  MAX_DATA_GRID_QUERY_ROWS,
-  queryDataGridSource,
-  type DataGridSource,
-} from "./data-grid-source.ts";
+  countEnabledRows,
+  materializeDataGridRows,
+  validateDataGridRowAuthority,
+  type DataGridRowsState,
+} from "./data-grid-query.ts";
+import { cellLayoutForColumn, renderDataGridRowCell } from "./data-grid-cell.ts";
 
 export { MAX_DATA_GRID_COLUMNS } from "./data-grid-helpers.ts";
+export type {
+  DataGridCell,
+  DataGridCellContext,
+  DataGridCellMap,
+  DataGridCellRenderer,
+  DataGridCellValue,
+  DataGridColumn,
+  DataGridProps,
+  DataGridRichCell,
+  DataGridRow,
+} from "./data-grid-types.ts";
 
 /** Keep the grid header and each materialized row below the scene budget. */
 export const MAX_DATA_GRID_MATERIALIZED_ROWS = 512;
 export const DEFAULT_DATA_GRID_MATERIALIZED_ROWS = 16;
 /** Keep comparison work bounded when a caller supplies an unbounded data set. */
 const MIN_WIDE_COLUMN_WIDTH = 10;
-
-export type DataGridCell = string | number | bigint | undefined;
-
-export interface DataGridColumn {
-  readonly id: string;
-  readonly label: string;
-  /** Fixed terminal-cell width for wide layouts; omitted columns share space. */
-  readonly width?: number;
-  /** Disable the header sort route for columns that are not orderable. */
-  readonly sortable?: boolean;
-}
-
-export interface DataGridRow {
-  readonly id: UIKey;
-  readonly cells: readonly DataGridCell[];
-  readonly label?: string;
-  readonly disabled?: boolean;
-  readonly selected?: boolean;
-  readonly active?: boolean;
-  readonly commandId?: string;
-}
-
-export interface DataGridProps extends UICommonProps {
-  readonly label?: string;
-  readonly columns: readonly DataGridColumn[];
-  /** Eager compatibility path for bounded, already materialized rows. */
-  readonly rows?: readonly DataGridRow[];
-  /** Lazy source path; query and identity work remain outside the renderer. */
-  readonly source?: DataGridSource;
-  /** Alias retained for callers that name the source explicitly. */
-  readonly dataSource?: DataGridSource;
-  /** Terminal width used to switch the grid to labeled records. */
-  readonly viewportColumns?: number;
-  /** Case-insensitive bounded text filter applied to row labels and cells. */
-  readonly filterQuery?: string;
-  /** Optional column IDs searched by `filterQuery`; omitted means every column. */
-  readonly filterColumnIds?: readonly string[];
-  /** Column ID used for deterministic, controlled row ordering. */
-  readonly sortColumnId?: string;
-  /** Controlled order; aliases keep keyboard/action integrations ergonomic. */
-  readonly sortDirection?: "ascending" | "descending" | "asc" | "desc";
-  /** Command emitted by sortable headers; the action ID is the column ID. */
-  readonly sortCommandId?: string;
-  /** Horizontal scroll offset for fixed-width wide columns. */
-  readonly offsetColumn?: number;
-  readonly selectedId?: UIKey;
-  /** Focused row identity; selection and focus can be controlled separately. */
-  readonly activeId?: UIKey;
-  /** Alias for callers that name the focused identity explicitly as a row. */
-  readonly activeRowId?: UIKey;
-  /** Maximum body rows materialized around the active row. */
-  readonly maxMaterializedRows?: number;
-  /** Familiar aliases for the materialization bound. */
-  readonly maxVisibleRows?: number;
-  readonly maxVisibleItems?: number;
-  readonly rowCommandId?: string;
-  readonly emptyLabel?: string;
-  readonly navigation?: boolean;
-  readonly controller?: TableController;
-}
 
 export const DataGrid: CatalogueComponent<DataGridProps> = (props: DataGridProps): UIElement =>
   props.viewportColumns === undefined
@@ -143,7 +94,11 @@ function renderDataGrid(props: DataGridProps): UIElement {
     sortColumnId,
     sortDirection: sourceSortDirection,
     sortCommandId = "data-grid.sort",
+    renderCell,
     offsetColumn = 0,
+    queryOffset,
+    sourceOffset,
+    offsetRow,
     selectedId,
     activeId,
     activeRowId,
@@ -182,15 +137,82 @@ function renderDataGrid(props: DataGridProps): UIElement {
     sortDirection,
     source,
     materializedRows,
+    queryOffset: queryOffset ?? sourceOffset ?? offsetRow,
+    renderCell,
   });
+  return renderDataGridContent({
+    children,
+    columns,
+    emptyLabel,
+    filterQuery,
+    label,
+    navigation,
+    offsetColumn,
+    rest,
+    rowCommandId,
+    sortColumnId,
+    sortCommandId,
+    sortDirection,
+    state,
+    bindings,
+    requestedRows,
+    renderCell,
+    selectedId,
+    viewportWidth,
+  });
+}
+
+interface DataGridContentOptions {
+  readonly children: DataGridProps["children"];
+  readonly columns: readonly DataGridColumn[];
+  readonly emptyLabel: string;
+  readonly filterQuery: string | undefined;
+  readonly label: string;
+  readonly navigation: boolean;
+  readonly offsetColumn: number;
+  readonly rest: UICommonProps;
+  readonly rowCommandId: string;
+  readonly sortColumnId: string | undefined;
+  readonly sortCommandId: string;
+  readonly sortDirection: "ascending" | "descending" | undefined;
+  readonly state: DataGridRowsState;
+  readonly bindings: DataGridProps["bindings"];
+  readonly requestedRows: number | undefined;
+  readonly renderCell: DataGridCellRenderer | undefined;
+  readonly selectedId: UIKey | undefined;
+  readonly viewportWidth: number;
+}
+
+function renderDataGridContent(options: DataGridContentOptions): UIElement {
+  const {
+    children,
+    columns,
+    emptyLabel,
+    filterQuery,
+    label,
+    navigation,
+    offsetColumn,
+    rest,
+    rowCommandId,
+    sortColumnId,
+    sortCommandId,
+    sortDirection,
+    state,
+    bindings,
+    requestedRows,
+    renderCell,
+    selectedId,
+    viewportWidth,
+  } = options;
   const enabledCount = countEnabledRows(state.visibleSourceRows);
   const surfaceDisabled = enabledCount === 0 || rest.style?.interaction?.disabled === true;
   const routedBindings = surfaceDisabled ? disableBindings(bindings) : bindings;
   const headerId = suffixedId(rest.id, "header");
+  const compact = dataGridNeedsStacking(viewportWidth, columns.length);
   const header = dataGridHeader(
     label,
     columns,
-    dataGridNeedsStacking(viewportWidth, columns.length),
+    compact,
     headerId,
     sortColumnId,
     sortDirection,
@@ -199,7 +221,7 @@ function renderDataGrid(props: DataGridProps): UIElement {
   );
   const rowChildren = dataGridRows({
     columns,
-    compact: dataGridNeedsStacking(viewportWidth, columns.length),
+    compact,
     enabledCount,
     label,
     navigation,
@@ -214,6 +236,7 @@ function renderDataGrid(props: DataGridProps): UIElement {
     viewportWidth,
     ownerId: rest.id,
     rowKeys: state.visibleRowKeys,
+    renderCell,
   });
   const gridValue = dataGridValue(
     selectedDataGridRowLabel(state.visibleSourceRows, state.selection, selectedId),
@@ -227,7 +250,7 @@ function renderDataGrid(props: DataGridProps): UIElement {
     state.sourceStart,
     state.sourceStart + state.visibleSourceRows.length,
     state.sourceActiveIndex ?? state.activeIndex + state.sourceStart,
-    dataGridNeedsStacking(viewportWidth, columns.length),
+    compact,
     columns.length,
     requestedRows !== undefined,
   );
@@ -248,100 +271,6 @@ function renderDataGrid(props: DataGridProps): UIElement {
     visibleRowKeys: state.visibleRowKeys,
     ownerId: rest.id,
   });
-}
-
-interface DataGridRowsState {
-  readonly visibleSourceRows: readonly DataGridRow[];
-  readonly visibleRowKeys: readonly (UIKey | undefined)[];
-  readonly selection: ReturnType<typeof matchingSelectionSnapshot>;
-  readonly activeIndex: number;
-  readonly sourceActiveIndex: number | undefined;
-  readonly sourceStart: number;
-  readonly totalCount: number;
-  readonly range: Readonly<{ readonly start: number; readonly end: number }>;
-}
-
-interface DataGridRowsInput {
-  readonly columns: readonly DataGridColumn[];
-  readonly controller: TableController | undefined;
-  readonly dataSource: DataGridSource | undefined;
-  readonly filterColumnIds: readonly string[] | undefined;
-  readonly filterQuery: string | undefined;
-  readonly activeId: UIKey | undefined;
-  readonly activeRowId: UIKey | undefined;
-  readonly selectedId: UIKey | undefined;
-  readonly rows: readonly DataGridRow[] | undefined;
-  readonly sortColumnId: string | undefined;
-  readonly sortDirection: "ascending" | "descending" | undefined;
-  readonly source: DataGridSource | undefined;
-  readonly materializedRows: number;
-}
-
-function materializeDataGridRows(options: DataGridRowsInput): DataGridRowsState {
-  const lazySource = options.source ?? options.dataSource;
-  const queryResult =
-    lazySource === undefined
-      ? undefined
-      : queryDataGridSource(lazySource, {
-          filterQuery: options.filterQuery,
-          filterColumnIds: options.filterColumnIds,
-          sortColumnId: options.sortColumnId,
-          sortDirection: options.sortDirection,
-          limit: Math.min(MAX_DATA_GRID_QUERY_ROWS, options.materializedRows),
-          activeId: options.activeId,
-          activeRowId: options.activeRowId,
-          selectedId: options.selectedId,
-        });
-  const rows = options.rows ?? queryResult?.rows ?? [];
-  const filteredRows =
-    queryResult === undefined
-      ? filterDataGridRows(rows, options.columns, options.filterQuery, options.filterColumnIds)
-      : rows;
-  const visibleSourceRows =
-    queryResult === undefined
-      ? sortDataGridRows(filteredRows, options.columns, options.sortColumnId, options.sortDirection)
-      : filteredRows;
-  const visibleRowKeys = collectionItemKeys(visibleSourceRows.map((row) => row.id));
-  const selection = matchingGridSelection(options.controller, visibleSourceRows);
-  const sourceActiveIndex = queryResult?.activeIndex;
-  const activeIndex =
-    sourceActiveIndex === undefined
-      ? dataGridActiveIndex(
-          visibleSourceRows,
-          options.activeId,
-          options.activeRowId,
-          options.selectedId,
-          selection?.activeIndex,
-        )
-      : sourceActiveIndex - (queryResult?.start ?? 0);
-  const range =
-    queryResult === undefined
-      ? compositeWindowRange(visibleSourceRows.length, activeIndex, options.materializedRows)
-      : { start: 0, end: visibleSourceRows.length };
-  return {
-    visibleSourceRows,
-    visibleRowKeys,
-    selection,
-    activeIndex,
-    sourceActiveIndex,
-    sourceStart: queryResult?.start ?? range.start,
-    totalCount: queryResult?.totalCount ?? visibleSourceRows.length,
-    range,
-  };
-}
-
-function countEnabledRows(rows: readonly DataGridRow[]): number {
-  return rows.reduce((count, row) => count + (row.disabled === true ? 0 : 1), 0);
-}
-
-function validateDataGridRowAuthority(
-  rows: readonly DataGridRow[] | undefined,
-  source: DataGridSource | undefined,
-  dataSource: DataGridSource | undefined,
-): void {
-  if (rows !== undefined && (source !== undefined || dataSource !== undefined)) {
-    throw new TypeError("DataGrid rows cannot be combined with source or dataSource");
-  }
 }
 
 interface DataGridSurfaceOptions {
@@ -436,6 +365,7 @@ interface DataGridRowsOptions {
   readonly surfaceDisabled: boolean;
   readonly viewportWidth: number;
   readonly ownerId: UIKey | undefined;
+  readonly renderCell: DataGridCellRenderer | undefined;
 }
 
 function dataGridRows(options: DataGridRowsOptions): readonly UIElement[] {
@@ -456,6 +386,7 @@ function dataGridRows(options: DataGridRowsOptions): readonly UIElement[] {
     surfaceDisabled,
     viewportWidth,
     ownerId,
+    renderCell,
   } = options;
   return rows.slice(range.start, range.end).map((row, offset) => {
     const index = range.start + offset;
@@ -469,17 +400,19 @@ function dataGridRows(options: DataGridRowsOptions): readonly UIElement[] {
     const rowCellIds = columns.map((_, columnIndex) => cellId(ownerId, rowKey, index, columnIndex));
     const rowNodeId = scopedNodeId(ownerId, "data-grid-row", rowKey, index);
     const rowCells = columns.map((column, columnIndex) =>
-      dataGridRowCell(
+      renderDataGridRowCell({
         row,
         column,
         columnIndex,
-        columns.length,
+        columnCount: columns.length,
         compact,
-        viewportWidth,
+        compactWidth: viewportWidth,
         selected,
-        rowCellIds,
+        ids: rowCellIds,
         rowNodeId,
-      ),
+        renderer: renderCell,
+        rowIndex: index,
+      }),
     );
     return scopedView(
       cleanProps({
@@ -524,39 +457,6 @@ function dataGridRows(options: DataGridRowsOptions): readonly UIElement[] {
       index,
     );
   });
-}
-
-function dataGridActiveIndex(
-  rows: readonly DataGridRow[],
-  activeId: UIKey | undefined,
-  activeRowId: UIKey | undefined,
-  selectedId: UIKey | undefined,
-  controllerIndex: number | undefined,
-): number {
-  if (controllerIndex !== undefined) {
-    const controllerRow = rows[controllerIndex];
-    if (controllerRow !== undefined && controllerRow.disabled !== true) return controllerIndex;
-  }
-  for (const candidateId of [activeId, activeRowId]) {
-    if (candidateId === undefined) continue;
-    const index = rows.findIndex((row) => row.disabled !== true && sameKey(row.id, candidateId));
-    if (index >= 0) return index;
-  }
-  const explicitActive = rows.findIndex((row) => row.active === true && row.disabled !== true);
-  if (explicitActive >= 0) return explicitActive;
-  return activeTabIndex(rows, selectedId);
-}
-
-function matchingGridSelection(
-  controller: TableController | undefined,
-  rows: readonly DataGridRow[],
-): ReturnType<typeof matchingSelectionSnapshot> {
-  return controller === undefined
-    ? undefined
-    : matchingSelectionSnapshot(
-        controller.snapshot,
-        rows.map((row) => row.id),
-      );
 }
 
 function dataGridNeedsStacking(viewportColumns: number, columnCount: number): boolean {
@@ -701,89 +601,6 @@ function cellId(
       ? `index-${String(rowIndex)}:${String(columnIndex)}`
       : `${String(rowKey)}:${String(columnIndex)}`;
   return scopedNodeId(ownerId, "data-grid-cell", cellKey, rowIndex);
-}
-
-function dataGridRowCell(
-  row: DataGridRow,
-  column: DataGridColumn,
-  columnIndex: number,
-  columnCount: number,
-  compact: boolean,
-  compactWidth: number,
-  selected: boolean,
-  ids: readonly (UIKey | undefined)[],
-  rowNodeId: UIKey | undefined,
-): UIElement {
-  const text = compact
-    ? `${column.label}: ${tableCell(row.cells[columnIndex])}`
-    : tableCell(row.cells[columnIndex]);
-  const id = ids[columnIndex];
-  const style = cellLayoutForColumn(column, columnCount, compact);
-  if (selected && columnIndex === 0) {
-    return compact
-      ? responsiveSelectionCell(
-          text,
-          column.label,
-          style,
-          compactWidth,
-          id,
-          rowNodeId === undefined ? [] : [rowNodeId],
-        )
-      : selectionCell(text, column.label, style, id, rowNodeId === undefined ? [] : [rowNodeId]);
-  }
-  return Text({
-    ...(id === undefined ? {} : { id }),
-    text,
-    label: column.label,
-    style: mergeLayout(undefined, { ...style, height: cells(1) }),
-    semantics: withRole(
-      withRelationships(undefined, rowNodeId === undefined ? [] : [rowNodeId]),
-      "cell",
-      column.label,
-    ),
-  });
-}
-
-function cellLayoutForColumn(
-  column: DataGridColumn,
-  columnCount: number,
-  compact: boolean,
-): ReturnType<typeof cellLayout> {
-  if (compact) return cellLayout(1);
-  const width = boundedColumnWidth(column.width);
-  return width === undefined ? cellLayout(columnCount) : { width: cells(width), overflow: "clip" };
-}
-
-function responsiveSelectionCell(
-  text: string,
-  label: string,
-  style: ReturnType<typeof cellLayout>,
-  compactWidth: number,
-  id: UIKey | undefined,
-  relationships: readonly UIKey[],
-): UIElement {
-  return NativeView(
-    cleanProps({
-      ...(id === undefined ? {} : { id }),
-      children: [
-        selectionMarker(),
-        Text({
-          text,
-          label,
-          style: mergeLayout(undefined, {
-            ...style,
-            width: { kind: "cells", value: Math.max(1, compactWidth - 1) },
-          }),
-        }),
-      ],
-      style: mergeLayout(undefined, { ...style, direction: "row", height: cells(1) }),
-      semantics: withRole(
-        withRelationships(undefined, id === undefined ? [] : relationships),
-        "cell",
-        label,
-      ),
-    }),
-  );
 }
 
 function dataGridActiveScrollOffset(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DataGrid, type DataGridProps } from "../src/index.ts";
+import { DataGrid, RichText, Text, type DataGridProps } from "../src/index.ts";
 import { renderElement, type UIElement } from "@sytui/jsx";
 import { requireRender } from "./helpers.ts";
 
@@ -326,6 +326,68 @@ describe("@sytui/ui DataGrid", () => {
       style: { interaction: { focusable: true } },
       semantics: { state: { selected: false } },
     });
+  });
+
+  it("renders rich cell content and column-keyed records without widening the scene", () => {
+    const element = grid({
+      columns: [
+        { id: "name", label: "name" },
+        { id: "state", label: "state" },
+      ],
+      rows: [
+        {
+          id: "release",
+          cells: {
+            name: {
+              content: RichText({ runs: [{ text: "release", tone: "accent" }] }),
+              label: "release name",
+            },
+            state: { text: "ready", tone: "success", sortValue: 1 },
+          },
+        },
+      ],
+      selectedId: "release",
+    });
+    const row = childAt(element, 1);
+    const nameCell = row.children[0];
+    const stateCell = row.children[1];
+
+    expect(nameCell?.kind).toBe("view");
+    expect(nameCell?.children[0]?.props.text).toBe("▸");
+    expect(nameCell?.children[1]?.kind).toBe("view");
+    expect(nameCell?.props).toMatchObject({
+      semantics: { role: "cell", name: "release name" },
+    });
+    expect(stateCell?.props).toMatchObject({
+      text: "ready",
+      style: { paint: { foreground: "success" } },
+      semantics: { role: "cell", name: "state" },
+    });
+  });
+
+  it("invokes a cell renderer only for the bounded visible window", () => {
+    const rows = Array.from({ length: 100_000 }, (_, index) => ({
+      id: `row-${String(index)}`,
+      cells: [String(index)],
+    }));
+    const renderedIndices: number[] = [];
+    const element = grid({
+      columns: [
+        {
+          id: "value",
+          label: "value",
+          renderCell: (_value, context) => {
+            renderedIndices.push(context.rowIndex);
+            return Text({ text: String(context.rowIndex), tone: "accent" });
+          },
+        },
+      ],
+      rows,
+      maxMaterializedRows: 8,
+    });
+
+    expect(element.children).toHaveLength(9);
+    expect(renderedIndices).toEqual(Array.from({ length: 8 }, (_, index) => index));
   });
 
   it("keeps descending sort deterministic and does not reorder equal values", () => {

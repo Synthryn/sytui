@@ -1,6 +1,6 @@
 import type { UIKey } from "@sytui/jsx";
 
-import type { DataGridRow } from "./data-grid.ts";
+import type { DataGridRow } from "./data-grid-types.ts";
 
 /** Upper bound for a logical source before it is rejected at the UI boundary. */
 export const MAX_DATA_GRID_SOURCE_ROWS = 1_000_000;
@@ -120,23 +120,27 @@ export const createDataGridDataSource = createDataGridSource;
 
 export function queryDataGridSource(
   source: DataGridSource,
-  options: Omit<DataGridQueryRequest, "offset" | "signal" | "limit"> & { readonly limit: number },
+  options: Omit<DataGridQueryRequest, "offset" | "signal" | "limit"> & {
+    readonly offset?: number;
+    readonly limit: number;
+  },
 ): DataGridQueryResult {
   const requestController = new AbortController();
   const limit = Number.isSafeInteger(options.limit)
     ? Math.max(1, Math.min(MAX_DATA_GRID_QUERY_ROWS, options.limit))
     : MAX_DATA_GRID_QUERY_ROWS;
+  const offset = boundedOffset(options.offset, source.count, limit);
   const result = source.query(
     Object.freeze({
       ...options,
-      offset: 0,
+      offset,
       limit,
       signal: requestController.signal,
     }),
   );
   return normalizeQueryResult(result, {
     ...options,
-    offset: 0,
+    offset,
     limit,
     signal: requestController.signal,
   });
@@ -190,6 +194,11 @@ function normalizeRequest(request: DataGridQueryRequest, count: number): DataGri
     ? Math.max(0, Math.min(Math.max(0, count - limit), request.offset))
     : 0;
   return Object.freeze({ ...request, offset, limit });
+}
+
+function boundedOffset(value: number | undefined, count: number, limit: number): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) return 0;
+  return Math.max(0, Math.min(Math.max(0, count - limit), value));
 }
 
 function normalizeQueryResult(
