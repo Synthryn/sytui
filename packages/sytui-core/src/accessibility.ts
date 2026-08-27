@@ -2,6 +2,7 @@ import {
   contractErrorContext,
   contractFailure,
   contractSuccess,
+  semanticRoleSemantics,
   sha256Text,
   validateContractValue,
   type AccessibilityNode,
@@ -122,6 +123,7 @@ export function createAccessibilitySnapshot(
       const description = source.description ?? null;
       const value = sensitive ? null : (source.value ?? null);
       const text = accessibilityText(name, value, description, source.text, sensitive);
+      const live = source.live ?? semanticRoleSemantics(source.role).defaultLive;
       const actions = uniqueActions(source.actions ?? []);
       const node = Object.freeze({
         id,
@@ -146,8 +148,8 @@ export function createAccessibilitySnapshot(
       });
       nodes.push(node);
       textualProjection.push(Object.freeze({ nodeId: id, order: textualProjection.length, text }));
-      if (source.live !== undefined && source.live !== "off" && text !== "") {
-        candidateLiveUpdates.push(Object.freeze({ nodeId: id, politeness: source.live, text }));
+      if (live !== "off" && text !== "") {
+        candidateLiveUpdates.push(Object.freeze({ nodeId: id, politeness: live, text }));
       }
     }
 

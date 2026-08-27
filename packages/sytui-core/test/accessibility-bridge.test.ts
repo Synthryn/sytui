@@ -238,6 +238,13 @@ describe("AccessibilityBridge", () => {
       ok: false,
       error: { code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE" },
     });
+    expect(bridge.snapshot).toMatchObject({
+      state: "cancelled",
+      projectionEpoch: null,
+      projectionIdentity: null,
+      projectionRevision: null,
+      focusedNodeId: null,
+    });
   });
 
   it("rejects malformed and unknown bridge messages at the boundary", () => {

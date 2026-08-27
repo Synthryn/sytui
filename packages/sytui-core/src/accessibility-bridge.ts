@@ -316,8 +316,11 @@ export class AccessibilityBridge {
   }
 
   cancel(): void {
+    if (this.#cancelled) return;
     this.#cancelled = true;
     this.#projection = null;
+    this.#projectionEpoch = 0n;
+    this.#projectionIdentity = null;
   }
 
   close(): void {

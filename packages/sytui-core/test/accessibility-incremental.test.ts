@@ -65,6 +65,47 @@ function withChild(
 }
 
 describe("incremental accessibility projection", () => {
+  it("uses the shared role live policy when a source omits politeness", () => {
+    const snapshot = requireValue(
+      createAccessibilitySnapshot({
+        focusedNodeId: null,
+        nodes: [
+          {
+            id: 1n,
+            parentId: null,
+            role: "alert",
+            name: "error",
+            state,
+            text: "failed",
+          },
+          {
+            id: 2n,
+            parentId: null,
+            role: "status",
+            name: "progress",
+            state,
+            text: "ready",
+          },
+          {
+            id: 3n,
+            parentId: null,
+            role: "button",
+            name: "save",
+            state,
+            text: "save",
+          },
+        ],
+        revision: 1n,
+        sessionGeneration: 1n,
+      }),
+    );
+
+    expect(snapshot.liveUpdates).toEqual([
+      { nodeId: "1", politeness: "assertive", text: "failed" },
+      { nodeId: "2", politeness: "polite", text: "ready" },
+    ]);
+  });
+
   it("coalesces unchanged live regions without forcing a full resync", () => {
     const initial = requireValue(createAccessibilitySnapshot(projection()));
     const unchanged = requireValue(
