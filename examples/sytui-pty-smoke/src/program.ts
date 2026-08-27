@@ -185,17 +185,20 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
     },
   } satisfies SytuiAppOptions<SmokeState>;
   app = createApp(appOptions);
-  const receipt = await app.run();
-  if (keepAlive !== undefined) clearInterval(keepAlive);
-  const expectedOutcome = mode === "eof" ? "eof" : "closed";
-  if (receipt.outcome !== expectedOutcome) {
-    throw new Error(`PTY smoke expected ${expectedOutcome}, ended with ${receipt.outcome}`);
-  }
-  const runningApp = app;
-  if (runningApp === undefined) throw new Error("PTY smoke app was not created");
-  const [firstClose, secondClose] = await Promise.all([runningApp.close(), runningApp.close()]);
-  if (firstClose.outcome !== "closed" || secondClose.outcome !== "closed") {
-    throw new Error("PTY smoke close was not idempotent");
+  try {
+    const receipt = await app.run();
+    const expectedOutcome = mode === "eof" ? "eof" : "closed";
+    if (receipt.outcome !== expectedOutcome) {
+      throw new Error(`PTY smoke expected ${expectedOutcome}, ended with ${receipt.outcome}`);
+    }
+    const runningApp = app;
+    if (runningApp === undefined) throw new Error("PTY smoke app was not created");
+    const [firstClose, secondClose] = await Promise.all([runningApp.close(), runningApp.close()]);
+    if (firstClose.outcome !== "closed" || secondClose.outcome !== "closed") {
+      throw new Error("PTY smoke close was not idempotent");
+    }
+  } finally {
+    if (keepAlive !== undefined) clearInterval(keepAlive);
   }
 }
 

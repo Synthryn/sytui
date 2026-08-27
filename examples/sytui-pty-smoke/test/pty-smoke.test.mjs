@@ -42,20 +42,17 @@ const MOUSE_EXTENDED_TEARDOWN = "\u001b[?1006l";
 const BRACKETED_PASTE_SETUP = "\u001b[?2004h";
 const BRACKETED_PASTE_TEARDOWN = "\u001b[?2004l";
 
-const supportedNodeRuntime = nodeRuntimeSupported();
-const nodePty = supportedNodeRuntime ? await loadNodePty() : null;
-const primitive = supportedNodeRuntime
-  ? nodePty === null
-    ? detectPtyPrimitive()
-    : "node-pty"
-  : null;
-const skipReason = supportedNodeRuntime
+const runtime = runtimeName();
+const supportedRuntime = runtimeSupported();
+const nodePty = supportedRuntime ? await loadNodePty() : null;
+const primitive = supportedRuntime ? (nodePty === null ? detectPtyPrimitive() : "node-pty") : null;
+const skipReason = supportedRuntime
   ? primitive === null
     ? unsupportedReason()
     : undefined
-  : `skipped: Node ${process.versions.node} is outside the supported 22-24 range`;
+  : `skipped: ${runtime} ${process.versions.node} is outside the supported 22-24 range`;
 const physicalPtyGuardSkipReason =
-  supportedNodeRuntime && POSIX_PLATFORMS.has(process.platform) ? undefined : skipReason;
+  supportedRuntime && POSIX_PLATFORMS.has(process.platform) ? undefined : skipReason;
 const nodePtySkipReason =
   physicalPtyGuardSkipReason ??
   (nodePty === null ? "skipped: node-pty cannot allocate a local PTY" : undefined);
@@ -63,11 +60,17 @@ const nodePtySkipReason =
 void test("keeps the PTY consumer on the supported facade boundary", () => {
   const manifest = JSON.parse(readFileSync(PACKAGE_MANIFEST, "utf8"));
   assert.deepEqual(manifest.peerDependencies, { sytui: "0.0.0" });
+  assert.equal(
+    manifest.scripts["test:node"],
+    "npm run build && node --test test/pty-smoke.test.mjs",
+  );
+  assert.equal(manifest.scripts["test:bun"], "npm run build && bun test test/pty-smoke.test.mjs");
 
   const source = readFileSync(PROGRAM_SOURCE, "utf8");
   assert.match(source, /from "sytui"/u);
   assert.match(source, /from "sytui[/]ui"/u);
   assert.doesNotMatch(source, /@sytui[/]/u);
+  assert.match(source, /createApp\(appOptions\)/u);
 
   for (const configPath of [BUILD_CONFIG, LINT_CONFIG]) {
     const config = JSON.parse(readFileSync(configPath, "utf8"));
@@ -82,7 +85,7 @@ void test("keeps the PTY consumer on the supported facade boundary", () => {
 });
 
 void test(
-  "requires a usable PTY primitive on supported POSIX Node",
+  "requires a usable PTY primitive on supported POSIX runtimes",
   { skip: physicalPtyGuardSkipReason },
   () => {
     assert.notEqual(
@@ -322,7 +325,11 @@ function unsupportedReason() {
   return "skipped: neither node-pty, expect, nor script is installed for the POSIX PTY smoke";
 }
 
-function nodeRuntimeSupported() {
+function runtimeName() {
+  return typeof process.versions.bun === "string" ? "Bun" : "Node";
+}
+
+function runtimeSupported() {
   const major = Number.parseInt(process.versions.node.split(".")[0] ?? "0", 10);
   return Number.isSafeInteger(major) && major >= 22 && major < 25;
 }

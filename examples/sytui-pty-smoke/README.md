@@ -1,8 +1,9 @@
 # SyTUI POSIX PTY smoke
 
-This private example mounts a small application through the public `sytui`
-facade and drives it inside a real POSIX pseudo-terminal. It is intentionally
-separate from any product application and imports only public SyTUI packages.
+This private example mounts a small application through the native-backed
+public `sytui` facade and drives it inside a real POSIX pseudo-terminal. It is
+intentionally separate from any product application and imports only public
+SyTUI packages.
 
 The smoke verifies that terminal frames reach PTY output, keyboard actions and
 resize events reach the public interaction surface, split escape sequences are
@@ -16,12 +17,14 @@ Build the SyTUI package `dist` directories first, then run:
 
 ```sh
 npm run test
+npm run test:bun
 ```
 
-The test prefers `node-pty`; when it is unavailable it tries the system
-`expect` command and then `script` as real-PTY fallbacks. On unsupported hosts,
-or hosts without a usable PTY primitive, it reports a clear skip rather than
-pretending that pipes are a PTY.
+`npm run test` runs the native public-facade smoke under Node; `npm run test:bun`
+runs the same cases under Bun. Both tests prefer `node-pty`; when it is
+unavailable they try the system `expect` command and then `script` as real-PTY
+fallbacks. On unsupported runtimes or hosts without a usable PTY primitive,
+they report a clear skip rather than pretending that pipes are a PTY.
 
 The package is private smoke-test material and is not a public compatibility
 promise.

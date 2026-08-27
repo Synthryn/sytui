@@ -12,7 +12,9 @@
   "sideEffects": false,
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "test": "npm run build && node --test test/pty-smoke.test.mjs",
+    "test": "npm run test:node",
+    "test:node": "npm run build && node --test test/pty-smoke.test.mjs",
+    "test:bun": "npm run build && bun test test/pty-smoke.test.mjs",
     "lint": "oxlint --type-aware --tsconfig tsconfig.oxlint.json --deny-warnings --report-unused-disable-directives src test",
     "format": "oxfmt --write src test",
     "format:check": "oxfmt --check src test",
