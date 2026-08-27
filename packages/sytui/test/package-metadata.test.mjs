@@ -11,6 +11,7 @@ const PACKAGES_ROOT = resolve(PACKAGE_ROOT, "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
 const CI_WORKFLOW = join(REPOSITORY_ROOT, ".github/workflows/ci.yml");
 const SPEC_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/manifest.json");
+const NATIVE_SLICE_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/native-slice-manifest.json");
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const NODE_ENGINE = ">=22 <25";
@@ -113,8 +114,21 @@ test("documents the current incubation-alpha contract", () => {
   assert.deepEqual(metadata.contract, {
     id: specManifest.contractId,
     revision: specManifest.revision,
+    manifest: "spec/sytui/manifest.json",
+    manifestDigest: specManifest.manifestDigest,
     migrationKey: "contract-major-minor",
   });
+  const nativeSliceManifest = readJson(NATIVE_SLICE_MANIFEST);
+  assert.deepEqual(metadata.nativeContract, {
+    id: nativeSliceManifest.contractId,
+    revision: nativeSliceManifest.revision,
+    specRevision: nativeSliceManifest.specRevision,
+    protocolRevision: nativeSliceManifest.protocolRevision,
+    manifest: "spec/sytui/native-slice-manifest.json",
+    manifestDigest: nativeSliceManifest.manifestDigest,
+    migrationKey: "contract-major-minor",
+  });
+  assert.equal(metadata.nativeContract.specRevision, metadata.contract.revision);
   assert.deepEqual(Object.keys(metadata.channels), ["incubation-alpha"]);
   assert.deepEqual(metadata.channels["incubation-alpha"], {
     version: "0.0.0",

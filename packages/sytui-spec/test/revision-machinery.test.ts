@@ -48,6 +48,15 @@ const IMMUTABLE_0_3_MANIFEST_DIGEST =
   "54b3a5d705fa58c3fcaef44e1cfefa41b4f0c28506f6fd3041b3232d7c42bf91";
 const IMMUTABLE_0_4_MANIFEST_BYTES_SHA256 =
   "596013b945e55fa3847253bbea32e1d84919074f249bfdc308a85779a884d69d";
+const IMMUTABLE_HISTORICAL_MANIFEST_BYTES_SHA256 = Object.freeze({
+  "0.1": "1d14e15b42bc70a84646fde593f7b85a718a284ae957f39653ab836b0e585075",
+  "0.2": IMMUTABLE_0_2_MANIFEST_BYTES_SHA256,
+  "0.3": IMMUTABLE_0_3_MANIFEST_BYTES_SHA256,
+  "0.4": IMMUTABLE_0_4_MANIFEST_BYTES_SHA256,
+  "0.5": "caacd90e43e1960d06f8e99e2a46e3d4c68d8f799c8a58302389730bce03d31f",
+  "0.6": "1e076d565bd03f900437d0f081c2fb77738b627ddd3a7af419d40a965aa4969e",
+  "0.7": "5f593ef218b0f857737733538336ea3e532c94aeaa4c40e382ec393393591a7d",
+});
 const IMMUTABLE_0_4_MANIFEST_DIGEST =
   "87741508fa9f2e3ed4c759bafc1366e3afe6e5235ba8f262ef3c1f33c38f8781";
 const MUTATED_0_2_MANIFEST_BYTES_SHA256 =
@@ -645,6 +654,19 @@ describe("SyTUI contract manifest", () => {
     expect(reportPreviousManifestDigest(readJson(closedSchemaReportUrl))).toBe(
       "32159b17ba8efb0337794f9305eb4f83b0c4fa4393b3aa87eb8dc0eab987c7b0",
     );
+  });
+
+  it("preserves every historical manifest byte stream", () => {
+    for (const [revision, expectedDigest] of Object.entries(
+      IMMUTABLE_HISTORICAL_MANIFEST_BYTES_SHA256,
+    )) {
+      const url = new URL(`../../../spec/sytui/manifest-${revision}.json`, import.meta.url);
+      const bytes = readFileSync(url);
+      expect(createHash("sha256").update(bytes).digest("hex")).toBe(expectedDigest);
+      const entry = findLedgerEntry(readJson(ledgerUrl), revision);
+      const manifest = requireUnknownObject(readJson(url), `manifest ${revision} is malformed`);
+      expect(entry.manifestDigest).toBe(manifest.manifestDigest);
+    }
   });
 
   it("preserves and refuses historical 0.1 through immutable 0.4 manifests", () => {

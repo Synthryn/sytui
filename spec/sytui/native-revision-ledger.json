@@ -1,0 +1,16 @@
+{
+  "ledgerRevision": "0.1",
+  "hashAlgorithm": "sha256",
+  "entries": [
+    {
+      "contractId": "sytui.native.slice",
+      "revision": "0.1",
+      "specRevision": "0.8",
+      "protocolRevision": {
+        "major": 0,
+        "minor": 1
+      },
+      "manifestDigest": "8751681cfbd07190a659426a880f5fc7c3094357804525837fdba821e4f87ef7"
+    }
+  ]
+}

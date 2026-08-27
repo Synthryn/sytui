@@ -23,6 +23,20 @@
   "contract": {
     "id": "sytui.core",
     "revision": "0.8",
+    "manifest": "spec/sytui/manifest.json",
+    "manifestDigest": "ce03953d55e5a3e270c256e9cba84a335c4c6f4f43ea8bac6b1b233d7af4ce01",
+    "migrationKey": "contract-major-minor"
+  },
+  "nativeContract": {
+    "id": "sytui.native.slice",
+    "revision": "0.1",
+    "specRevision": "0.8",
+    "protocolRevision": {
+      "major": 0,
+      "minor": 1
+    },
+    "manifest": "spec/sytui/native-slice-manifest.json",
+    "manifestDigest": "8751681cfbd07190a659426a880f5fc7c3094357804525837fdba821e4f87ef7",
     "migrationKey": "contract-major-minor"
   },
   "runtimeEvidence": {

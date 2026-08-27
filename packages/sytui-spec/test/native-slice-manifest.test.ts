@@ -5,6 +5,13 @@ import { describe, expect, it } from "vitest";
 import { parseJsonStrict, serializeCanonicalJson, type JsonValue } from "../src/json.ts";
 import { sha256Text } from "../src/manifest.ts";
 import {
+  SYTUI_NATIVE_SLICE_CONTRACT_ID,
+  SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
+  SYTUI_NATIVE_SLICE_REVISION,
+  SYTUI_NATIVE_SLICE_SPEC_REVISION,
+  TRUSTED_NATIVE_SLICE_REVISION_LEDGER,
+} from "../src/native-ledger.ts";
+import {
   SLICE_MAX_BATCH_BYTES,
   SLICE_MAX_RECORDS,
   SLICE_MAX_TEXT_BYTES,
@@ -29,6 +36,7 @@ import {
 } from "../../sytui-host-node/src/event-decoder.ts";
 
 const manifestUrl = new URL("../../../spec/sytui/native-slice-manifest.json", import.meta.url);
+const ledgerUrl = new URL("../../../spec/sytui/native-revision-ledger.json", import.meta.url);
 
 type JsonObject = Readonly<{ readonly [key: string]: JsonValue }>;
 
@@ -54,10 +62,10 @@ describe("native slice manifest", () => {
     const manifest = readManifest();
     const { manifestDigest, ...payload } = manifest;
 
-    expect(manifest.contractId).toBe("sytui.native.slice");
-    expect(manifest.revision).toBe("0.1");
-    expect(manifest.specRevision).toBe("0.8");
-    expect(manifest.protocolRevision).toEqual({ major: 0, minor: 1 });
+    expect(manifest.contractId).toBe(SYTUI_NATIVE_SLICE_CONTRACT_ID);
+    expect(manifest.revision).toBe(SYTUI_NATIVE_SLICE_REVISION);
+    expect(manifest.specRevision).toBe(SYTUI_NATIVE_SLICE_SPEC_REVISION);
+    expect(manifest.protocolRevision).toEqual(SYTUI_NATIVE_SLICE_PROTOCOL_REVISION);
     expect(manifest.hashAlgorithm).toBe("sha256");
     expect(manifest.mutationMagic).toBe("5359544d");
     expect(manifest.eventMagic).toBe("53595445");
@@ -165,5 +173,47 @@ describe("native slice manifest", () => {
     });
     expect(MAX_EVENT_RECORDS).toBe(limits.maxRecords);
     expect(MAX_EVENT_TEXT_BYTES).toBe(limits.maxTextBytes);
+  });
+});
+
+function readLedger(): {
+  readonly ledgerRevision: string;
+  readonly hashAlgorithm: string;
+  readonly entries: readonly JsonObject[];
+} {
+  const parsed = parseJsonStrict(readFileSync(ledgerUrl, "utf8"));
+  if (!parsed.ok) throw new Error(`native revision ledger is invalid JSON: ${parsed.error.code}`);
+  const value = parsed.value;
+  if (!isJsonObject(value) || !Array.isArray(value.entries)) {
+    throw new Error("native revision ledger must contain entries");
+  }
+  const entries = value.entries;
+  if (!entries.every(isJsonObject)) throw new Error("native revision ledger entries are invalid");
+  return {
+    ledgerRevision: requireStringField(value, "ledgerRevision"),
+    hashAlgorithm: requireStringField(value, "hashAlgorithm"),
+    entries,
+  };
+}
+
+function requireStringField(value: JsonObject, key: string): string {
+  const field = value[key];
+  if (typeof field !== "string") throw new Error(`native revision ledger ${key} is invalid`);
+  return field;
+}
+
+describe("native slice revision ledger", () => {
+  it("matches the checked-in trusted source and current manifest digest", () => {
+    const ledger = readLedger();
+    expect(ledger).toEqual(TRUSTED_NATIVE_SLICE_REVISION_LEDGER);
+    const manifest = readManifest();
+    const entry = ledger.entries.find((candidate) => candidate.contractId === manifest.contractId);
+    expect(entry).toEqual({
+      contractId: manifest.contractId,
+      revision: manifest.revision,
+      specRevision: manifest.specRevision,
+      protocolRevision: manifest.protocolRevision,
+      manifestDigest: manifest.manifestDigest,
+    });
   });
 });

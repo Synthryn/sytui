@@ -38,6 +38,15 @@ export {
   type RevisionLedgerEntry,
 } from "./ledger.ts";
 export {
+  SYTUI_NATIVE_SLICE_CONTRACT_ID,
+  SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
+  SYTUI_NATIVE_SLICE_REVISION,
+  SYTUI_NATIVE_SLICE_SPEC_REVISION,
+  TRUSTED_NATIVE_SLICE_REVISION_LEDGER,
+  type NativeSliceRevisionLedger,
+  type NativeSliceRevisionLedgerEntry,
+} from "./native-ledger.ts";
+export {
   ACCESSIBILITY_REVISION,
   EVENTS_REVISION,
   computeManifestDigest,
