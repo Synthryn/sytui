@@ -169,32 +169,47 @@ export function disposeNativeFacadeSession(
   }
 }
 
-/** Retain callback-owned resources until an uncancellable route callback settles. */
+/**
+ * Dispose native resources independently of an uncancellable route callback.
+ * The settlement observer retains only the callback-owned route state.
+ */
 export function detachNativeFacadeResources(
   resources: DetachedNativeFacadeResources,
 ): Promise<void> {
+  const {
+    routeBridge,
+    disposeOrchestrator,
+    disposeSource,
+    disposeReconciler,
+    disposeSession,
+    onError,
+    release,
+  } = resources;
+  try {
+    // A callback may never settle, but its rejection still needs an observer.
+    // Do not capture the resource bundle in this promise: it is the quarantine
+    // boundary for semantic callback state only.
+    void routeBridge.whenSettled().catch(() => undefined);
+  } catch (error: unknown) {
+    onError(error);
+  }
+  try {
+    release();
+  } catch (error: unknown) {
+    onError(error);
+  }
   return (async (): Promise<void> => {
     try {
-      await resources.routeBridge.whenSettled();
+      await disposeOrchestrator?.();
     } catch (error: unknown) {
-      resources.onError(error);
+      onError(error);
     }
-    try {
-      await resources.disposeOrchestrator?.();
-    } catch (error: unknown) {
-      resources.onError(error);
-    }
-    for (const dispose of [
-      resources.disposeSource,
-      resources.disposeReconciler,
-      resources.disposeSession,
-    ]) {
+    for (const dispose of [disposeSource, disposeReconciler, disposeSession]) {
       try {
         dispose();
       } catch (error: unknown) {
-        resources.onError(error);
+        onError(error);
       }
     }
-    resources.release();
   })();
 }

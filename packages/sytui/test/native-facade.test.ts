@@ -690,14 +690,13 @@ describe("native public facade bridge", () => {
       expect(cause).toBeInstanceOf(Error);
       expect(String(cause)).toMatch(/callback completion is uncertain/u);
       expect(fixture.state()).toBe("closed");
-      expect(session.isDisposed()).toBe(false);
-      expect(bridge.session).toBe(session);
+      expect(session.isDisposed()).toBe(true);
+      expect(bridge.session).toBe(null);
 
       const repeatedClose = attached.close().catch((error: unknown) => error);
       await expect(repeatedClose).resolves.toBe(cause);
 
       release.resolve();
-      await vi.waitFor(() => expect(bridge.session).toBe(null));
       expect(session.isDisposed()).toBe(true);
       expect(bridge.session).toBe(null);
       await interaction.close();

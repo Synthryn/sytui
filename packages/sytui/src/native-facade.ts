@@ -463,7 +463,8 @@ export class NativeFacadeBridge<State> {
       }));
     }
     if (routeUnsettled) {
-      if (nativeRouteBridge !== null) this.#detachDisposeResources(nativeRouteBridge);
+      if (nativeRouteBridge !== null)
+        await this.#observeCleanup(() => this.#detachDisposeResources(nativeRouteBridge), failures);
       this.#started = false;
       if (failures.length === 1) throw nativeError(failures[0]);
       if (failures.length > 1) {
@@ -515,15 +516,16 @@ export class NativeFacadeBridge<State> {
     await observeNativeFacadeCleanup(operation, failures, (error) => this.#recordError(error));
   }
 
-  #detachDisposeResources(nativeRouteBridge: NativeInteractionRouteBridge): void {
-    if (this.#detachedDisposeOperation !== null) return;
+  #detachDisposeResources(nativeRouteBridge: NativeInteractionRouteBridge): Promise<void> {
+    if (this.#detachedDisposeOperation !== null) return this.#detachedDisposeOperation;
     const orchestrator = this.#orchestrator;
     const reconciler = this.#reconciler;
     const session = this.#session;
-    this.#detachedDisposeOperation = detachNativeFacadeResources({
+    const sourceBoundary = this.#sourceBoundary;
+    const operation = detachNativeFacadeResources({
       routeBridge: nativeRouteBridge,
       ...(orchestrator === null ? {} : { disposeOrchestrator: () => orchestrator.disposeAsync() }),
-      disposeSource: () => this.#sourceBoundary.dispose(),
+      disposeSource: () => sourceBoundary.dispose(),
       disposeReconciler: () => reconciler?.dispose(),
       disposeSession: () =>
         disposeNativeFacadeSession(session, (error) => this.#recordError(error)),
@@ -543,7 +545,8 @@ export class NativeFacadeBridge<State> {
         this.#started = false;
       },
     });
-    void this.#detachedDisposeOperation.catch((error: unknown) => this.#recordError(error));
+    this.#detachedDisposeOperation = operation;
+    return operation;
   }
 
   #createRouteBridge(): NativeInteractionRouteBridge | null {

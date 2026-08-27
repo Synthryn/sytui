@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   awaitNativeFacadeRoute,
+  detachNativeFacadeResources,
   type NativeFacadeRouteScheduler,
 } from "../src/native-facade-disposal.ts";
 
@@ -84,5 +85,44 @@ describe("native facade disposal", () => {
     expect(timers.map(({ timeoutMs }) => timeoutMs)).toEqual([11, 11]);
     expect(cancellations()).toBe(2);
     expect(errors).toEqual([]);
+  });
+
+  it("disposes native resources without waiting for an unsettled callback", async () => {
+    const callback = Promise.withResolvers<void>();
+    const disposed: string[] = [];
+    const errors: unknown[] = [];
+    let released = false;
+    const cleanup = detachNativeFacadeResources({
+      routeBridge: {
+        whenClosed: () => Promise.resolve(),
+        whenSettled: () => callback.promise,
+      },
+      disposeOrchestrator: (): Promise<void> =>
+        Promise.resolve().then(() => {
+          disposed.push("orchestrator");
+          return undefined;
+        }),
+      disposeSource: (): void => {
+        disposed.push("source");
+      },
+      disposeReconciler: (): void => {
+        disposed.push("reconciler");
+      },
+      disposeSession: (): void => {
+        disposed.push("session");
+      },
+      onError: (error: unknown): void => {
+        errors.push(error);
+      },
+      release: (): void => {
+        released = true;
+      },
+    });
+
+    expect(released).toBe(true);
+    await expect(cleanup).resolves.toBeUndefined();
+    expect(disposed).toEqual(["orchestrator", "source", "reconciler", "session"]);
+    expect(errors).toEqual([]);
+    callback.resolve();
   });
 });
