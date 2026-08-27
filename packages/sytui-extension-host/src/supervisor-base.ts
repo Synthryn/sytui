@@ -183,12 +183,22 @@ export class SupervisedComponentBase {
   }
 
   async stopRunner(reason: ComponentRunnerStopRequest["reason"]): Promise<boolean> {
-    if (!this.runnerActive) return true;
     const request = Object.freeze({
       instanceId: this.admission.manifest.instanceId,
       generation: this.generation.toString(),
       reason,
     });
+    if (!this.runnerActive) {
+      if (reason !== "close") return true;
+      this.runnerForceDisposed = true;
+      try {
+        await this.runner.forceDispose(request);
+        return true;
+      } catch {
+        this.cleanupFailed = true;
+        return false;
+      }
+    }
     try {
       const result = await this.executionGate.run(
         this.admission.manifest.resourceProfile.hostCallMicros,

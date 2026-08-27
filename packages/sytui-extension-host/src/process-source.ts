@@ -1,0 +1,437 @@
+export const COMPONENT_PROCESS_SOURCE = String.raw`
+import { readFileSync } from "node:fs";
+import { createContext, Script, SourceTextModule } from "node:vm";
+
+const textEncoder = new TextEncoder();
+
+const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+const config = JSON.parse(readFileSync(3, "utf8"));
+if (
+  !isRecord(config) ||
+  Object.keys(config).length !== 6 ||
+  typeof config.artifactBytes !== "string" ||
+  !Array.isArray(config.allowedImports) ||
+  !config.allowedImports.every((value) => typeof value === "string") ||
+  !Number.isSafeInteger(config.memoryBytes) ||
+  !Number.isSafeInteger(config.stackBytes) ||
+  !Number.isSafeInteger(config.messageBytes) ||
+  !Number.isSafeInteger(config.outputBytes)
+) {
+  throw new Error("invalid Component process configuration");
+}
+
+const PROCESS_FRAME_OVERHEAD_BYTES = 4 * 1024;
+const processFrameLimit = Math.max(config.messageBytes, config.outputBytes) * 2 + PROCESS_FRAME_OVERHEAD_BYTES;
+function writeProcessFrame(value) {
+  const frame = JSON.stringify(value);
+  const payload = Buffer.from(frame, "utf8");
+  if (payload.byteLength > processFrameLimit) throw new Error("Component process frame exceeded its limit");
+  const packet = Buffer.allocUnsafe(payload.byteLength + 4);
+  packet.writeUInt32BE(payload.byteLength, 0);
+  payload.copy(packet, 4);
+  process.stdout.write(packet);
+}
+
+const allowedImports = new Set(config.allowedImports);
+const sandbox = Object.create(null);
+// The process RSS watchdog covers native/backing-store memory; the VM also
+// removes allocation APIs that would make guest memory attribution ambiguous.
+Object.assign(sandbox, {
+  ArrayBuffer: undefined,
+  BigInt64Array: undefined,
+  BigUint64Array: undefined,
+  Buffer: undefined,
+  Date: undefined,
+  DataView: undefined,
+  WebAssembly: undefined,
+  SharedArrayBuffer: undefined,
+  Atomics: undefined,
+  Float32Array: undefined,
+  Float64Array: undefined,
+  Int8Array: undefined,
+  Int16Array: undefined,
+  Int32Array: undefined,
+  Uint8Array: undefined,
+  Uint8ClampedArray: undefined,
+  Uint16Array: undefined,
+  Uint32Array: undefined,
+  console: undefined,
+  crypto: undefined,
+  fetch: undefined,
+  global: undefined,
+  module: undefined,
+  parentPort: undefined,
+  process: undefined,
+  performance: undefined,
+  queueMicrotask: undefined,
+  require: undefined,
+  setImmediate: undefined,
+  setInterval: undefined,
+  setTimeout: undefined,
+});
+const context = createContext(sandbox, {
+  codeGeneration: { strings: false, wasm: false },
+  name: "sytui-component",
+});
+new Script("Math.random = () => 0.5; Object.freeze(Math);").runInContext(context);
+const invokeAndSerialize = new Script(
+  "(function () {" +
+    "  const frameChunkLength = 256;" +
+    "  const maxFrameDepth = 256;" +
+    "  const setConstructor = Set;" +
+    "  const promiseConstructor = Promise;" +
+    "  const promiseResolve = Promise.resolve;" +
+    "  const promiseThen = Promise.prototype.then;" +
+    "  const reflectApply = Reflect.apply;" +
+    "  const arrayIsArray = Array.isArray;" +
+    "  const arrayPush = Array.prototype.push;" +
+    "  const arrayJoin = Array.prototype.join;" +
+    "  const objectKeys = Object.keys;" +
+    "  const objectGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;" +
+    "  const objectHasOwn = Object.hasOwn;" +
+    "  const objectIs = Object.is;" +
+    "  const numberIsFinite = Number.isFinite;" +
+    "  const numberIsSafeInteger = Number.isSafeInteger;" +
+    "  const numberToString = Number.prototype.toString;" +
+    "  const stringConstructor = String;" +
+    "  const stringCharAt = String.prototype.charAt;" +
+    "  const stringCharCodeAt = String.prototype.charCodeAt;" +
+    "  const stringPadStart = String.prototype.padStart;" +
+    "  const setHas = Set.prototype.has;" +
+    "  const setAdd = Set.prototype.add;" +
+    "  const setDelete = Set.prototype.delete;" +
+    "  const quote = String.fromCharCode(34);" +
+    "  const backslash = String.fromCharCode(92);" +
+    "  const utf8ByteLength = (value) => {" +
+    "    let bytes = 0;" +
+    "    for (let index = 0; index < value.length; index += 1) {" +
+    "      const code = reflectApply(stringCharCodeAt, value, [index]);" +
+    "      if (code <= 0x7f) bytes += 1;" +
+    "      else if (code <= 0x7ff) bytes += 2;" +
+    "      else if (code >= 0xd800 && code <= 0xdbff) {" +
+    "        const next = reflectApply(stringCharCodeAt, value, [index + 1]);" +
+    "        if (next >= 0xdc00 && next <= 0xdfff) { bytes += 4; index += 1; }" +
+    "        else bytes += 3;" +
+    "      } else bytes += 3;" +
+    "    }" +
+    "    return bytes;" +
+    "  };" +
+    "  const boundedJsonFrame = (value, limit) => {" +
+    "    if (!numberIsSafeInteger(limit) || limit < 2) return null;" +
+    "    const parts = [];" +
+    "    const active = new setConstructor();" +
+    "    let bytes = 0;" +
+    "    const append = (part) => {" +
+    "      const partBytes = utf8ByteLength(part);" +
+    "      if (partBytes > limit - bytes) return false;" +
+    "      bytes += partBytes;" +
+    "      reflectApply(arrayPush, parts, [part]);" +
+    "      return true;" +
+    "    };" +
+    "    const appendString = (value) => {" +
+    "      if (!append(quote)) return false;" +
+    "      let chunk = '';" +
+    "      const flush = () => {" +
+    "        if (chunk.length === 0) return true;" +
+    "        const result = append(chunk);" +
+    "        chunk = '';" +
+    "        return result;" +
+    "      };" +
+    "      for (let index = 0; index < value.length; index += 1) {" +
+    "        const code = reflectApply(stringCharCodeAt, value, [index]);" +
+    "        let escaped = null;" +
+    "        if (code === 0x22) escaped = backslash + quote;" +
+    "        else if (code === 0x5c) escaped = backslash + backslash;" +
+    "        else if (code === 0x08) escaped = backslash + 'b';" +
+    "        else if (code === 0x0c) escaped = backslash + 'f';" +
+    "        else if (code === 0x0a) escaped = backslash + 'n';" +
+    "        else if (code === 0x0d) escaped = backslash + 'r';" +
+    "        else if (code === 0x09) escaped = backslash + 't';" +
+    "        else if (code < 0x20) escaped = backslash + 'u' + reflectApply(stringPadStart, reflectApply(numberToString, code, [16]), [4, '0']);" +
+    "        else if (code >= 0xd800 && code <= 0xdfff) {" +
+    "          const next = reflectApply(stringCharCodeAt, value, [index + 1]);" +
+    "          if (code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {" +
+    "            chunk += reflectApply(stringCharAt, value, [index]) + reflectApply(stringCharAt, value, [index + 1]);" +
+    "            index += 1;" +
+    "          } else escaped = backslash + 'u' + reflectApply(stringPadStart, reflectApply(numberToString, code, [16]), [4, '0']);" +
+    "        } else chunk += reflectApply(stringCharAt, value, [index]);" +
+    "        if (escaped !== null) {" +
+    "          if (!flush() || !append(escaped)) return false;" +
+    "        } else if (chunk.length >= frameChunkLength && !flush()) return false;" +
+    "      }" +
+    "      return flush() && append(quote);" +
+    "    };" +
+    "    const write = (current, depth) => {" +
+    "      if (depth > maxFrameDepth) return false;" +
+    "      if (current === null) return append('null');" +
+    "      if (typeof current === 'boolean') return append(current ? 'true' : 'false');" +
+    "      if (typeof current === 'number') return numberIsFinite(current) && append(objectIs(current, -0) ? '0' : reflectApply(stringConstructor, undefined, [current]));" +
+    "      if (typeof current === 'string') return appendString(current);" +
+    "      if (typeof current !== 'object') return false;" +
+    "      if (reflectApply(setHas, active, [current])) return false;" +
+    "      reflectApply(setAdd, active, [current]);" +
+    "      try {" +
+    "        if (arrayIsArray(current)) {" +
+    "          if (!append('[')) return false;" +
+    "          for (let index = 0; index < current.length; index += 1) {" +
+    "            if (index > 0 && !append(',')) return false;" +
+    "            const descriptor = objectGetOwnPropertyDescriptor(current, reflectApply(stringConstructor, undefined, [index]));" +
+    "            if (descriptor === undefined || !objectHasOwn(descriptor, 'value') || !write(descriptor.value, depth + 1)) return false;" +
+    "          }" +
+    "          return append(']');" +
+    "        }" +
+    "        if (!append('{')) return false;" +
+    "        const keys = objectKeys(current);" +
+    "        for (let index = 0; index < keys.length; index += 1) {" +
+    "          const key = keys[index];" +
+    "          if (key === undefined) return false;" +
+    "          if (index > 0 && !append(',')) return false;" +
+    "          const descriptor = objectGetOwnPropertyDescriptor(current, key);" +
+    "          if (descriptor === undefined || !objectHasOwn(descriptor, 'value') || !appendString(key) || !append(':') || !write(descriptor.value, depth + 1)) return false;" +
+    "        }" +
+    "        return append('}');" +
+    "      } finally {" +
+    "        reflectApply(setDelete, active, [current]);" +
+    "      }" +
+    "    };" +
+    "    try { return write(value, 0) ? reflectApply(arrayJoin, parts, ['']) : null; } catch { return null; }" +
+    "  };" +
+    "  return (runner, operation, request, outputLimit) => {" +
+    "    let settled = false;" +
+    "    const finish = (status, frame) => { if (settled) return; settled = true; globalThis.__sytuiCompletion = { status, frame }; };" +
+    "    let value;" +
+    "    try {" +
+    "      const method = runner[operation];" +
+    "      if (typeof method !== 'function') { finish(0, ''); return; }" +
+    "      value = reflectApply(method, runner, [request]);" +
+    "    } catch { finish(0, ''); return; }" +
+    "    let promise;" +
+    "    try { promise = reflectApply(promiseResolve, promiseConstructor, [value]); } catch { finish(0, ''); return; }" +
+    "    const onFulfilled = (result) => {" +
+    "      try {" +
+    "        if (operation === 'stop') { finish(1, 'null'); return; }" +
+    "        const frame = boundedJsonFrame(result, outputLimit);" +
+    "        finish(frame === null ? 2 : 1, frame === null ? '' : frame);" +
+    "      } catch { finish(0, ''); }" +
+    "    };" +
+    "    const onRejected = () => finish(0, '');" +
+    "    try { reflectApply(promiseThen, promise, [onFulfilled, onRejected]); } catch { finish(0, ''); }" +
+    "  };" +
+  "})()",
+).runInContext(context);
+const beginExecution = new Script(
+  "globalThis.__sytuiCompletion = null;" +
+    "globalThis.__sytuiInvoke(globalThis.__sytuiRunner, globalThis.__sytuiOperation, JSON.parse(globalThis.__sytuiRequestFrame), globalThis.__sytuiOutputBytes);",
+);
+context.__sytuiInvoke = invokeAndSerialize;
+const moduleCache = new Map();
+let runnerPromise;
+let loadedRunner;
+
+function sameStringList(left, right) {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function resolveImport(specifier) {
+  if (!allowedImports.has(specifier)) throw new Error("Component import denied");
+  let module = moduleCache.get(specifier);
+  if (module === undefined) {
+    module = new SourceTextModule("export {};", {
+      context,
+      identifier: "sytui:capability/" + encodeURIComponent(specifier),
+      importModuleDynamically: (childSpecifier) => resolveImport(childSpecifier),
+    });
+    moduleCache.set(specifier, module);
+  }
+  return module;
+}
+
+async function loadRunner() {
+  const source = Buffer.from(config.artifactBytes, "base64").toString("utf8");
+  const artifact = new SourceTextModule(source, {
+    context,
+    identifier: "sytui:artifact",
+    initializeImportMeta: (meta) => {
+      meta.url = "sytui:artifact";
+    },
+    importModuleDynamically: (specifier) => resolveImport(specifier),
+  });
+  await artifact.link((specifier) => resolveImport(specifier));
+  await artifact.evaluate();
+  const factory =
+    typeof artifact.namespace.createComponentRunner === "function"
+      ? artifact.namespace.createComponentRunner
+      : artifact.namespace.default;
+  if (typeof factory !== "function") throw new Error("Component artifact factory missing");
+  context.__sytuiFactory = factory;
+  new Script(
+    "globalThis.__sytuiRunner = globalThis.__sytuiFactory(); delete globalThis.__sytuiFactory;" +
+      "globalThis.__sytuiRunnerValid = globalThis.__sytuiRunner !== null && typeof globalThis.__sytuiRunner === 'object' &&" +
+      "typeof globalThis.__sytuiRunner.start === 'function' && typeof globalThis.__sytuiRunner.turn === 'function' &&" +
+      "typeof globalThis.__sytuiRunner.stop === 'function' && typeof globalThis.__sytuiRunner.forceDispose === 'function';",
+  ).runInContext(context);
+  const valid = context.__sytuiRunnerValid;
+  delete context.__sytuiRunnerValid;
+  if (valid !== true) throw new Error("Component artifact runner malformed");
+  loadedRunner = context.__sytuiRunner;
+}
+
+function getRunner() {
+  if (runnerPromise === undefined) runnerPromise = loadRunner();
+  return runnerPromise;
+}
+
+function executeInVm(operation, requestFrame) {
+  return new Promise((resolve) => {
+    context.__sytuiOperation = operation;
+    context.__sytuiRequestFrame = requestFrame;
+    context.__sytuiOutputBytes = config.outputBytes;
+    try {
+      beginExecution.runInContext(context);
+    } catch {
+      resolve({ kind: 'runner' });
+      return;
+    }
+    const poll = () => {
+      const completion = context.__sytuiCompletion;
+      if (isRecord(completion) && Object.keys(completion).length === 2) {
+        const status = completion.status;
+        const frame = completion.frame;
+        delete context.__sytuiOperation;
+        delete context.__sytuiRequestFrame;
+        delete context.__sytuiOutputBytes;
+        if (status === 1 && typeof frame === 'string') {
+          resolve({ kind: 'ok', frame });
+        } else if (status === 2) {
+          resolve({ kind: 'output-limit' });
+        } else {
+          resolve({ kind: 'runner' });
+        }
+        return;
+      }
+      setImmediate(poll);
+    };
+    poll();
+  });
+}
+
+function validMessage(message) {
+  return (
+    isRecord(message) &&
+    Object.keys(message).length === 3 &&
+    Object.hasOwn(message, "id") &&
+    Object.hasOwn(message, "operation") &&
+    Object.hasOwn(message, "requestFrame") &&
+    Number.isSafeInteger(message.id) &&
+    ["start", "turn", "stop"].includes(message.operation) &&
+    typeof message.requestFrame === "string" &&
+    textEncoder.encode(message.requestFrame).byteLength <= config.messageBytes
+  );
+}
+
+function respond(id, result) {
+  writeProcessFrame({ id, ...result });
+}
+
+async function handle(message) {
+  if (!validMessage(message)) {
+    if (isRecord(message) && Number.isSafeInteger(message.id)) respond(message.id, { ok: false, reason: "protocol" });
+    return;
+  }
+  try {
+    const request = JSON.parse(message.requestFrame);
+    if (
+      message.operation === "start" &&
+      (!isRecord(request) || !Array.isArray(request.imports) || !sameStringList(request.imports, config.allowedImports))
+    ) {
+      respond(message.id, { ok: false, reason: "protocol" });
+      return;
+    }
+    // Loading and factory execution are deliberately part of the first start
+    // request. The ready handshake only proves that the fixed process
+    // bootstrap is alive; it must never execute artifact code.
+    if (message.operation === "start") await getRunner();
+    if (loadedRunner === undefined) throw new Error('Component artifact runner missing');
+    const result = await executeInVm(message.operation, message.requestFrame);
+    if (result.kind === 'runner') {
+      respond(message.id, { ok: false, reason: "runner" });
+      return;
+    }
+    if (result.kind === 'output-limit') {
+      respond(message.id, { ok: false, reason: "output-limit" });
+      return;
+    }
+    respond(message.id, { ok: true, frame: result.frame });
+  } catch {
+    respond(message.id, { ok: false, reason: "runner" });
+  }
+}
+
+let inFlight = false;
+let input = Buffer.alloc(0);
+
+function receiveInput(chunk) {
+  if (input.byteLength + chunk.byteLength > processFrameLimit + 4) {
+    throw new Error("Component process input exceeded its frame limit");
+  }
+  input = Buffer.concat([input, chunk]);
+  while (input.byteLength >= 4) {
+    const payloadBytes = input.readUInt32BE(0);
+    if (payloadBytes > processFrameLimit || input.byteLength < payloadBytes + 4) {
+      if (payloadBytes > processFrameLimit) throw new Error("Component process frame exceeded its limit");
+      return;
+    }
+    const payload = input.subarray(4, payloadBytes + 4).toString("utf8");
+    input = input.subarray(payloadBytes + 4);
+    let message;
+    try {
+      message = JSON.parse(payload);
+    } catch {
+      throw new Error("Component process request is not JSON");
+    }
+    receiveMessage(message);
+  }
+}
+
+function receiveMessage(message) {
+  if (inFlight) {
+    if (validMessage(message) && message.operation === "stop") {
+      respond(message.id, { ok: true, frame: "null" });
+      return;
+    }
+    if (isRecord(message) && Number.isSafeInteger(message.id)) respond(message.id, { ok: false, reason: "protocol" });
+    return;
+  }
+  inFlight = true;
+  void handle(message).finally(() => {
+    inFlight = false;
+  });
+}
+
+function enforceResidentLimit() {
+  if (process.memoryUsage().rss > config.memoryBytes) {
+    writeProcessFrame({ kind: "resource-limit" });
+    process.exitCode = 70;
+    process.stdin.destroy();
+  }
+}
+
+process.on("uncaughtException", () => {
+  process.exitCode = 70;
+  process.stdin.destroy();
+});
+process.on("unhandledRejection", () => {
+  process.exitCode = 70;
+  process.stdin.destroy();
+});
+const residentTimer = setInterval(enforceResidentLimit, 10);
+residentTimer.unref();
+// Do not evaluate the artifact before the host has admitted and deadline-bound
+// the first start call. This handshake is intentionally bootstrap-only.
+writeProcessFrame({ kind: "ready" });
+process.stdin.on("data", receiveInput);
+process.stdin.on("error", () => {
+  process.exitCode = 70;
+});
+`;

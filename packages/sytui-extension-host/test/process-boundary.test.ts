@@ -1,0 +1,379 @@
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { describe, expect, it } from "vitest";
+
+import {
+  cleanupLinuxComponentRoot,
+  createLinuxComponentRoot,
+  createLinuxProcessCgroup,
+  assignLinuxProcessCgroup,
+  darwinProcessEnvironment,
+  darwinSandboxProfile,
+  linuxMountIsolationCommand,
+  linuxRuntimePaths,
+  nodePermissionArguments,
+  processBoundaryAvailability,
+  verifyLinuxProcessCgroupMembership,
+  type LinuxProcessBoundary,
+  type ProcessBoundary,
+  type ProcessBoundaryAvailability,
+} from "../src/process-boundary.ts";
+import { observeProcessClose, ProcessComponentRunner } from "../src/process-runner.ts";
+import {
+  COMPONENT_WORLD_REVISION,
+  type ComponentRunnerBudget,
+  type ComponentRunnerStartRequest,
+} from "../src/contracts.ts";
+
+const linuxAvailability = process.platform === "linux" ? processBoundaryAvailability() : null;
+const linuxBoundaryAvailable =
+  linuxAvailability?.ok === true && linuxAvailability.boundary.kind === "linux-isolated-process";
+const darwinAvailability = process.platform === "darwin" ? processBoundaryAvailability() : null;
+const darwinBoundaryAvailable =
+  darwinAvailability?.ok === true && darwinAvailability.boundary.kind === "darwin-sandbox";
+const nodeMajorVersion = Number.parseInt(process.versions.node, 10);
+const supportedDarwinRuntime =
+  process.platform === "darwin" && nodeMajorVersion >= 22 && nodeMajorVersion < 25;
+const processBoundaryAvailable =
+  (linuxAvailability?.ok === true || darwinAvailability?.ok === true) &&
+  process.platform !== "win32";
+const processBoundaryTestEnabled = processBoundaryAvailable || supportedDarwinRuntime;
+const darwinBoundaryTestEnabled = darwinBoundaryAvailable || supportedDarwinRuntime;
+
+function requireLinuxBoundary(
+  availability: ProcessBoundaryAvailability | null,
+): LinuxProcessBoundary {
+  if (availability?.ok === true && availability.boundary.kind === "linux-isolated-process") {
+    return availability.boundary;
+  }
+  throw new Error("verified Linux process boundary is unavailable");
+}
+
+function requireDarwinBoundary(
+  availability: ProcessBoundaryAvailability | null,
+): Extract<ProcessBoundary, { readonly kind: "darwin-sandbox" }> {
+  if (availability?.ok === true && availability.boundary.kind === "darwin-sandbox") {
+    return availability.boundary;
+  }
+  throw new Error("verified Darwin process boundary is unavailable");
+}
+
+function requireNodePermissionArguments(): readonly string[] {
+  const argumentsList = nodePermissionArguments({
+    allowFsRead: ["/etc/hosts"],
+    allowChildProcess: true,
+  });
+  if (argumentsList === null) throw new Error("Node permission mode is unavailable");
+  return argumentsList;
+}
+
+function requireChildPid(pid: number | undefined): number {
+  if (pid === undefined) throw new Error("test process did not expose a pid");
+  return pid;
+}
+
+function killIfRunning(child: ReturnType<typeof spawn>): void {
+  if (child.exitCode === null) child.kill("SIGKILL");
+}
+
+describe("production process boundary launchers", () => {
+  it.skipIf(process.platform === "win32")(
+    "opens probe operations explicitly while keeping production permissions narrow",
+    () => {
+      const production = nodePermissionArguments();
+      expect(production).not.toBeNull();
+
+      expect(production).toEqual(expect.arrayContaining(["--allow-fs-read=/dev/fd/3"]));
+      expect(production).not.toContain("--allow-net");
+      expect(production).not.toContain("--allow-child-process");
+
+      const probe = nodePermissionArguments({
+        allowFsRead: ["/etc/hosts"],
+        allowChildProcess: true,
+      });
+      expect(probe).not.toBeNull();
+      expect(probe).toEqual(
+        expect.arrayContaining(["--allow-fs-read=/etc/hosts", "--allow-child-process"]),
+      );
+    },
+  );
+
+  it("builds a syntactically valid restricted Linux mount view", () => {
+    const command = linuxMountIsolationCommand("printf contained");
+    const syntax = spawnSync("/bin/sh", ["-n", "-c", command], {
+      encoding: "utf8",
+    });
+
+    expect(syntax.error).toBeUndefined();
+    expect(syntax.status).toBe(0);
+    expect(command).toContain("mount --make-rprivate /");
+    expect(command).toContain("-t tmpfs");
+    expect(command).toContain("mount --bind");
+    expect(command).toContain("mount -o remount,bind,ro");
+    expect(command).toContain("mount -t proc");
+    expect(command).toContain("/dev/fd");
+    expect(command).toContain("pivot_root");
+    expect(command).toContain("umount /.oldroot");
+    expect(command).toContain("trap cleanup 0");
+    expect(command).toContain('/usr/bin/umount -R "$root"');
+    expect(command).not.toContain("/etc /home /root /run /tmp /var /mnt /media /srv");
+  });
+
+  it("never advertises broad Darwin sandbox grants", () => {
+    const profile = darwinSandboxProfile();
+    expect(profile).not.toMatch(/\(allow file-read\*\)/u);
+    expect(profile).toContain("(allow file-read* (literal");
+    expect(profile).not.toContain("(allow mach-lookup)");
+    expect(profile).not.toContain("(subpath");
+    expect(profile).toContain('(literal "/bin/sh")');
+    expect(profile).toMatch(/\(allow file-read\* .*\(literal "\/"\)/u);
+  });
+
+  it("allows the Apple shell dispatcher target without unrelated executables", () => {
+    const profile = darwinSandboxProfile();
+    const processExecRuleStart = profile.indexOf("(allow process-exec ");
+    expect(processExecRuleStart).toBeGreaterThanOrEqual(0);
+    const processExecRule = profile.slice(processExecRuleStart);
+    expect(processExecRule).toContain('(literal "/bin/sh")');
+    expect(processExecRule).toContain('(literal "/bin/bash")');
+    expect(processExecRule).not.toContain('(literal "/bin/zsh")');
+    expect(processExecRule).not.toContain('(literal "/usr/bin/env")');
+  });
+
+  it("pins Darwin probes and runners to a readable null OpenSSL configuration", () => {
+    expect(darwinProcessEnvironment()).toEqual({
+      NODE_NO_WARNINGS: "1",
+      OPENSSL_CONF: "/dev/null",
+      PATH: "/usr/bin:/bin",
+    });
+  });
+
+  it.skipIf(!darwinBoundaryTestEnabled)(
+    "actually launches the production shell from a supported Darwin boundary",
+    () => {
+      const boundary = requireDarwinBoundary(darwinAvailability);
+      const result = spawnSync(
+        boundary.executable,
+        ["-p", boundary.profile, "/bin/sh", "-c", "printf contained"],
+        {
+          cwd: "/",
+          encoding: "utf8",
+          timeout: 5_000,
+          maxBuffer: 1_024,
+          env: darwinProcessEnvironment(),
+        },
+      );
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe("contained");
+    },
+  );
+
+  it.skipIf(!darwinBoundaryTestEnabled)(
+    "keeps filesystem authority denied after the Darwin shell launches",
+    () => {
+      const boundary = requireDarwinBoundary(darwinAvailability);
+      const permissionArguments = requireNodePermissionArguments();
+      const source = [
+        "const fs = require('node:fs');",
+        "try { fs.readFileSync('/etc/hosts', 'utf8'); process.exitCode = 71; }",
+        "catch (error) {",
+        "  if (!['EACCES', 'EPERM', 'ERR_ACCESS_DENIED'].includes(error.code)) process.exitCode = 71;",
+        "  else process.stdout.write('contained');",
+        "}",
+      ].join(" ");
+      const result = spawnSync(
+        boundary.executable,
+        [
+          "-p",
+          boundary.profile,
+          "/bin/sh",
+          "-c",
+          'ulimit -s "$1" || exit 125; shift; exec "$@"',
+          "sytui-authority-probe",
+          "1024",
+          process.execPath,
+          ...permissionArguments,
+          "-e",
+          source,
+        ],
+        {
+          cwd: "/",
+          encoding: "utf8",
+          timeout: 5_000,
+          maxBuffer: 1_024,
+          env: darwinProcessEnvironment(),
+        },
+      );
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe("contained");
+    },
+  );
+
+  it.skipIf(!processBoundaryTestEnabled)(
+    "runs and terminates an artifact through the production process runner",
+    async () => {
+      const artifact = Buffer.from(
+        [
+          "export default function createComponentRunner() {",
+          "  return {",
+          '    start: async () => ({ kind: "ready", memoryBytes: 1, imports: [] }),',
+          '    turn: async () => ({ kind: "trap", trapCode: "unused" }),',
+          "    stop: async () => undefined,",
+          "    forceDispose: () => undefined,",
+          "  };",
+          "}",
+        ].join("\n"),
+      ).toString("base64");
+      const budget: ComponentRunnerBudget = {
+        memoryBytes: 64 * 1_048_576,
+        stackBytes: 1 * 1_048_576,
+        executionMicros: 1_000,
+        hostCallMicros: 500,
+        messageBytes: 4_096,
+        sceneNodes: 8,
+        sceneDepth: 8,
+        pendingTasks: 2,
+        eventsPerSecond: 8,
+        outputBytes: 100_000,
+      };
+      const startRequest: ComponentRunnerStartRequest = {
+        worldRevision: COMPONENT_WORLD_REVISION,
+        packageId: "example.component",
+        installationId: "install.test",
+        instanceId: "instance.test",
+        generation: "1",
+        imports: [],
+        capabilities: [],
+        capabilityScopes: [],
+        budget,
+      };
+      const runner = new ProcessComponentRunner(artifact, {
+        allowedImports: [],
+        memoryBytes: budget.memoryBytes,
+        stackBytes: budget.stackBytes,
+        messageBytes: budget.messageBytes,
+        outputBytes: budget.outputBytes,
+      });
+      await expect(runner.start(startRequest)).resolves.toEqual({
+        kind: "ready",
+        memoryBytes: 1,
+        imports: [],
+      });
+      await expect(
+        runner.stop({ instanceId: "instance.test", generation: "1", reason: "close" }),
+      ).resolves.toBeUndefined();
+    },
+  );
+
+  it("bounds close observation when a child never emits close", async () => {
+    await expect(observeProcessClose(new Promise<void>(() => undefined), 10)).resolves.toBe(false);
+  });
+
+  it("accepts a close observed before the deadline", async () => {
+    await expect(observeProcessClose(Promise.resolve(), 100)).resolves.toBe(true);
+  });
+
+  it.skipIf(!linuxBoundaryAvailable)(
+    "executes the isolated root view when the verified boundary is available",
+    () => {
+      const boundary = requireLinuxBoundary(linuxAvailability);
+      const result = spawnSync(
+        boundary.executable,
+        [
+          "--user",
+          "--map-root-user",
+          "--mount",
+          "--pid",
+          "--fork",
+          "--net",
+          "--ipc",
+          "--cgroup",
+          "--kill-child",
+          "--",
+          "/bin/sh",
+          "-c",
+          linuxMountIsolationCommand(
+            "test ! -e /etc/hosts && test ! -e /sys/fs/cgroup && printf contained",
+            linuxRuntimePaths(),
+          ),
+        ],
+        { encoding: "utf8", timeout: 5_000, maxBuffer: 1_024 },
+      );
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe("contained");
+    },
+  );
+
+  it.skipIf(!linuxBoundaryAvailable)(
+    "rejects writes through read-only runtime binds and removes the outer mountpoint",
+    () => {
+      const boundary = requireLinuxBoundary(linuxAvailability);
+      const fixtureDirectory = mkdtempSync(`${tmpdir()}/sytui-process-boundary-test-`);
+      const fixturePath = `${fixtureDirectory}/runtime`;
+      writeFileSync(fixturePath, "seed", "utf8");
+      const rootPath = createLinuxComponentRoot();
+      try {
+        const command = linuxMountIsolationCommand(
+          `if printf mutated >> '${fixturePath}'; then exit 71; fi; printf contained`,
+          [...linuxRuntimePaths(), fixturePath],
+          rootPath,
+        );
+        const result = spawnSync(
+          boundary.executable,
+          [
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "--pid",
+            "--fork",
+            "--net",
+            "--ipc",
+            "--cgroup",
+            "--kill-child",
+            "--",
+            "/bin/sh",
+            "-c",
+            command,
+          ],
+          { cwd: "/", encoding: "utf8", timeout: 5_000, maxBuffer: 1_024 },
+        );
+        expect(result.error).toBeUndefined();
+        expect(result.status).toBe(0);
+        expect(result.stdout).toBe("contained");
+        expect(readFileSync(fixturePath, "utf8")).toBe("seed");
+      } finally {
+        cleanupLinuxComponentRoot(rootPath);
+        rmSync(fixtureDirectory, { recursive: true, force: true });
+      }
+      expect(existsSync(rootPath)).toBe(false);
+    },
+  );
+
+  it.skipIf(!linuxBoundaryAvailable)(
+    "accounts descendants and kills the entire cgroup before releasing it",
+    async () => {
+      const boundary = requireLinuxBoundary(linuxAvailability);
+      const cgroup = createLinuxProcessCgroup(boundary, 64 * 1_048_576);
+      const child = spawn("/bin/sh", ["-c", "sleep 30"], { stdio: "ignore" });
+      try {
+        const pid = requireChildPid(child.pid);
+        assignLinuxProcessCgroup(cgroup.path, pid);
+        verifyLinuxProcessCgroupMembership(cgroup.path, pid);
+        const closed = new Promise<number | null>((resolve, reject) => {
+          child.once("error", reject);
+          child.once("close", (code) => resolve(code));
+        });
+        cgroup.release();
+        expect(await closed).toBeNull();
+        cgroup.release();
+      } finally {
+        killIfRunning(child);
+        cgroup.release();
+      }
+    },
+  );
+});

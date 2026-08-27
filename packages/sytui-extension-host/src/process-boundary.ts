@@ -1,0 +1,593 @@
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
+import { posix } from "node:path";
+
+import {
+  verifyDarwinProcessBoundary,
+  type DarwinProcessBoundary,
+} from "./darwin-process-boundary.ts";
+import { nodePermissionArguments } from "./process-permission.ts";
+
+const BYTES_PER_MEGABYTE = 1_048_576;
+const MIN_PROCESS_MEMORY_BYTES = 64 * BYTES_PER_MEGABYTE;
+const LINUX_CGROUP_ROOT = "/sys/fs/cgroup" as const;
+const LINUX_CGROUP_PIDS_LIMIT = 64;
+const PROCESS_PROBE_TIMEOUT_MS = 2_000;
+const LINUX_CGROUP_RELEASE_WAIT_MS = 1_000;
+const LINUX_CGROUP_RELEASE_POLL_MS = 10;
+const LINUX_CGROUP_RELEASE_ATTEMPTS = 3;
+const LINUX_CGROUP_RELEASE_RETRY_MS = 20;
+const LINUX_COMPONENT_ROOT = "/tmp/sytui-component-root" as const;
+const LINUX_COMPONENT_ROOT_ATTEMPTS = 16;
+const LINUX_MOUNT_UTILITIES = [
+  "/usr/bin/ln",
+  "/usr/bin/mktemp",
+  "/usr/bin/mount",
+  "/usr/bin/umount",
+  "/usr/bin/rmdir",
+  "/usr/sbin/pivot_root",
+] as const;
+
+export type ResidentMemoryAccounting = "cgroup-memory" | "shared-ps";
+
+export interface LinuxProcessBoundary {
+  readonly kind: "linux-isolated-process";
+  readonly executable: "/usr/bin/unshare";
+  readonly accounting: "cgroup-memory";
+  readonly cgroupRoot: "/sys/fs/cgroup";
+}
+
+export type ProcessBoundary = DarwinProcessBoundary | LinuxProcessBoundary;
+
+export type ProcessBoundaryAvailability =
+  | Readonly<{ readonly ok: true; readonly boundary: ProcessBoundary }>
+  | Readonly<{ readonly ok: false; readonly reason: string }>;
+
+export { darwinProcessEnvironment, darwinSandboxProfile } from "./darwin-process-boundary.ts";
+export { nodePermissionArguments } from "./process-permission.ts";
+export type { NodePermissionOptions } from "./process-permission.ts";
+
+export interface LinuxProcessCgroup {
+  readonly path: string;
+  readonly release: () => void;
+}
+
+let cachedProcessBoundary: ProcessBoundaryAvailability | undefined;
+let cachedProcessBoundaryPlatform: string | undefined;
+let nextLinuxCgroupId = 1;
+let nextLinuxComponentRootId = 1;
+
+export function processBoundaryAvailability(
+  platform: string = process.platform,
+): ProcessBoundaryAvailability {
+  if (
+    platform === process.platform &&
+    cachedProcessBoundaryPlatform === platform &&
+    cachedProcessBoundary !== undefined
+  ) {
+    return cachedProcessBoundary;
+  }
+  const boundary =
+    platform !== process.platform
+      ? null
+      : platform === "darwin"
+        ? verifyDarwinProcessBoundary()
+        : platform === "linux"
+          ? verifyLinuxProcessBoundary()
+          : null;
+  const availability =
+    boundary === null
+      ? Object.freeze({
+          ok: false as const,
+          reason: `verified Component process isolation is unavailable on ${platform}/${process.version}`,
+        })
+      : Object.freeze({ ok: true as const, boundary });
+  if (platform === process.platform) {
+    cachedProcessBoundary = availability;
+    cachedProcessBoundaryPlatform = platform;
+  }
+  return availability;
+}
+
+export function createLinuxProcessCgroup(
+  boundary: LinuxProcessBoundary,
+  memoryBytes: number,
+): LinuxProcessCgroup {
+  let path: string | null = null;
+  for (let attempt = 0; attempt < 16 && path === null; attempt += 1) {
+    const candidate = `${boundary.cgroupRoot}/sytui-component-${String(process.pid)}-${String(nextLinuxCgroupId)}`;
+    nextLinuxCgroupId += 1;
+    try {
+      mkdirSync(candidate);
+      path = candidate;
+    } catch (cause: unknown) {
+      if (!(cause instanceof Error && "code" in cause && cause.code === "EEXIST")) throw cause;
+    }
+  }
+  if (path === null) throw new Error("Component process cgroup name space is exhausted");
+  try {
+    writeFileSync(`${path}/memory.max`, `${String(memoryBytes)}\n`, "utf8");
+    writeOptionalCgroupLimit(path, "memory.swap.max", "0");
+    writeOptionalCgroupLimit(path, "memory.oom.group", "1");
+    writeOptionalCgroupLimit(path, "pids.max", String(LINUX_CGROUP_PIDS_LIMIT));
+    writeOptionalCgroupLimit(path, "cgroup.max.depth", "0");
+    writeOptionalCgroupLimit(path, "cgroup.max.descendants", "0");
+    statSync(`${path}/cgroup.kill`);
+    const configured = readFileSync(`${path}/memory.max`, "utf8").trim();
+    if (configured !== String(memoryBytes)) {
+      throw new Error("Component process cgroup memory limit was not applied");
+    }
+  } catch (cause: unknown) {
+    try {
+      releaseLinuxProcessCgroup(path);
+    } catch (cleanupCause: unknown) {
+      const cleanupError = new AggregateError(
+        [cause, cleanupCause],
+        "Component process cgroup setup cleanup failed",
+      );
+      Object.defineProperty(cleanupError, "cause", { value: cause });
+      throw cleanupError;
+    }
+    throw cause;
+  }
+  let released = false;
+  return {
+    path,
+    release: (): void => {
+      if (released) return;
+      releaseLinuxProcessCgroup(path);
+      released = true;
+    },
+  };
+}
+
+export function assignLinuxProcessCgroup(path: string, pid: number): void {
+  writeFileSync(`${path}/cgroup.procs`, `${String(pid)}\n`, "utf8");
+  const members = readFileSync(`${path}/cgroup.procs`, "utf8")
+    .split(/\r?\n/u)
+    .filter((value) => value !== "");
+  if (!members.includes(String(pid))) {
+    throw new Error("Component artifact process was not admitted to its cgroup");
+  }
+}
+
+/** Reserve a private mountpoint that the parent can remove after a runner dies. */
+export function createLinuxComponentRoot(): string {
+  for (let attempt = 0; attempt < LINUX_COMPONENT_ROOT_ATTEMPTS; attempt += 1) {
+    const path = `${LINUX_COMPONENT_ROOT}-${String(process.pid)}-${String(nextLinuxComponentRootId)}`;
+    nextLinuxComponentRootId += 1;
+    try {
+      mkdirSync(path, { mode: 0o700 });
+      return path;
+    } catch (cause: unknown) {
+      if (!isErrno(cause, "EEXIST")) throw cause;
+    }
+  }
+  throw new Error("Component process mountpoint name space is exhausted");
+}
+
+/** Remove a runner mountpoint after its mount namespace has disappeared. */
+export function cleanupLinuxComponentRoot(path: string): void {
+  let lastError: Error | undefined;
+  for (let attempt = 0; attempt < LINUX_CGROUP_RELEASE_ATTEMPTS; attempt += 1) {
+    try {
+      rmdirSync(path);
+      return;
+    } catch (cause: unknown) {
+      if (isErrno(cause, "ENOENT")) return;
+      lastError =
+        cause instanceof Error
+          ? cause
+          : new Error("Failed to remove the Component process mountpoint", { cause });
+      if (!isErrno(cause, "EBUSY") && !isErrno(cause, "ENOTEMPTY")) throw lastError;
+      if (attempt + 1 < LINUX_CGROUP_RELEASE_ATTEMPTS) {
+        sleepSynchronously(LINUX_CGROUP_RELEASE_RETRY_MS);
+      }
+    }
+  }
+  throw lastError ?? new Error("Failed to remove the Component process mountpoint");
+}
+
+export function verifyLinuxProcessCgroupMembership(
+  path: string,
+  rootPid: number,
+  requireNamespaceDescendant = false,
+): void {
+  const members = readLinuxCgroupMembers(path);
+  if (!members.has(rootPid)) {
+    throw new Error("Component artifact process left its cgroup before startup");
+  }
+  const descendants = new Set<number>([rootPid]);
+  const pending = [rootPid];
+  while (pending.length > 0) {
+    const pid = pending.pop();
+    if (pid === undefined) continue;
+    let children: readonly number[];
+    try {
+      children = readFileSync(`/proc/${String(pid)}/task/${String(pid)}/children`, "utf8")
+        .trim()
+        .split(/\s+/u)
+        .filter((value) => value !== "")
+        .map((value) => Number(value));
+    } catch (cause: unknown) {
+      if (isErrno(cause, "ENOENT")) continue;
+      throw cause;
+    }
+    for (const child of children) {
+      if (!Number.isSafeInteger(child) || child <= 0) {
+        throw new Error("Component process descendant accounting returned an invalid process");
+      }
+      if (!descendants.has(child)) {
+        descendants.add(child);
+        pending.push(child);
+      }
+    }
+  }
+  for (const pid of descendants) {
+    if (!members.has(pid)) {
+      throw new Error("Component artifact process descendant escaped its cgroup");
+    }
+  }
+  if (requireNamespaceDescendant && descendants.size < 2) {
+    throw new Error("Component artifact process namespace descendant was not admitted");
+  }
+  for (const pid of members) {
+    if (!descendants.has(pid)) {
+      throw new Error("Unrelated process was admitted to the Component cgroup");
+    }
+  }
+}
+
+export function linuxMountIsolationCommand(
+  command: string,
+  runtimePaths: readonly string[] = linuxRuntimePaths(),
+  rootPath?: string,
+): string {
+  const paths = [...new Set([...LINUX_MOUNT_UTILITIES, "/bin/sh", ...runtimePaths])];
+  const directories = new Set<string>(["/", "/.oldroot", "/dev", "/proc", "/tmp"]);
+  for (const path of paths) {
+    let parent = posix.dirname(path);
+    while (parent !== "/") {
+      directories.add(parent);
+      parent = posix.dirname(parent);
+    }
+  }
+  const directoryCommands = [...directories]
+    .toSorted((left, right) => left.length - right.length || left.localeCompare(right))
+    .map((directory) => `/bin/mkdir -p "$root"${shellQuote(directory)}`);
+  const fileCommands = paths.flatMap((path) => [
+    `: > "$root"${shellQuote(path)}`,
+    `/usr/bin/mount --bind ${shellQuote(path)} "$root"${shellQuote(path)}`,
+    `/usr/bin/mount -o remount,bind,ro "$root"${shellQuote(path)}`,
+  ]);
+  const rootSetup =
+    rootPath === undefined
+      ? `root=$(/usr/bin/mktemp -d ${shellQuote(`${LINUX_COMPONENT_ROOT}.XXXXXX`)})`
+      : `root=${shellQuote(rootPath)}`;
+  return [
+    "set -eu",
+    rootSetup,
+    "cleanup() {",
+    '  status="$?"',
+    '  /usr/bin/umount -R "$root" >/dev/null 2>&1 || true',
+    '  /usr/bin/rmdir "$root" >/dev/null 2>&1 || true',
+    '  exit "$status"',
+    "}",
+    "trap cleanup 0",
+    "/usr/bin/mount --make-rprivate /",
+    '/usr/bin/mount -t tmpfs -o mode=0755,nosuid,nodev,size=32m sytui-component-root "$root"',
+    ...directoryCommands,
+    ...fileCommands,
+    '/usr/bin/mount -t tmpfs -o mode=0555,nosuid,nodev,noexec,size=1m sytui-component-dev "$root/dev"',
+    '/usr/bin/ln -s /proc/self/fd "$root/dev/fd"',
+    ': > "$root/dev/null"',
+    '/usr/bin/mount --bind /dev/null "$root/dev/null"',
+    ': > "$root/dev/urandom"',
+    '/usr/bin/mount --bind /dev/urandom "$root/dev/urandom"',
+    '/usr/bin/mount -t proc -o nosuid,nodev,noexec,hidepid=2 proc "$root/proc"',
+    "(",
+    '  cd "$root"',
+    '  /usr/sbin/pivot_root "$root" "$root/.oldroot"',
+    "  cd /",
+    "  /usr/bin/umount /.oldroot",
+    "  /usr/bin/rmdir /.oldroot",
+    `  ${command}`,
+    ")",
+    'status="$?"',
+    'exit "$status"',
+  ].join("\n");
+}
+
+export function linuxRuntimePaths(): readonly string[] {
+  if (process.platform !== "linux") return [];
+  const paths = new Set<string>([process.execPath, "/bin/sh"]);
+  for (const path of LINUX_MOUNT_UTILITIES) {
+    paths.add(path);
+  }
+  for (const path of paths) {
+    for (const dependency of linuxDynamicDependencies(path)) paths.add(dependency);
+  }
+  return [...paths];
+}
+
+function linuxDynamicDependencies(path: string): readonly string[] {
+  const result = spawnSync("/usr/bin/ldd", [path], {
+    encoding: "utf8",
+    timeout: PROCESS_PROBE_TIMEOUT_MS,
+    maxBuffer: 64 * 1024,
+  });
+  if (result.error !== undefined || result.status !== 0) return [];
+  const dependencies: string[] = [];
+  for (const line of result.stdout.split(/\r?\n/u)) {
+    const match = /(?:=>\s+)?(\/[^\s(]+)\s+\(/u.exec(line);
+    if (match?.[1] !== undefined) dependencies.push(match[1]);
+  }
+  return dependencies;
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+function writeOptionalCgroupLimit(path: string, file: string, value: string): void {
+  try {
+    statSync(`${path}/${file}`);
+  } catch (cause: unknown) {
+    if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return;
+    throw cause;
+  }
+  writeFileSync(`${path}/${file}`, `${value}\n`, "utf8");
+}
+
+function removeLinuxProcessCgroup(path: string): void {
+  let cleanupError: Error | undefined;
+  try {
+    writeFileSync(`${path}/cgroup.kill`, "1\n", "utf8");
+  } catch (cause: unknown) {
+    if (!isErrno(cause, "ENOENT")) {
+      cleanupError =
+        cause instanceof Error
+          ? cause
+          : new Error("Failed to terminate the process cgroup", { cause });
+    }
+  }
+  if (cleanupError === undefined && !waitForLinuxCgroupEmpty(path)) {
+    cleanupError = new Error("Component process cgroup remained populated during cleanup");
+  }
+  if (cleanupError === undefined) {
+    try {
+      rmSync(path, { recursive: false, force: true });
+    } catch (cause: unknown) {
+      if (!isErrno(cause, "ENOENT")) {
+        cleanupError =
+          cause instanceof Error
+            ? cause
+            : new Error("Failed to remove the process cgroup", { cause });
+      }
+    }
+  }
+  if (cleanupError !== undefined) throw cleanupError;
+}
+
+function releaseLinuxProcessCgroup(path: string): void {
+  let lastError: Error | undefined;
+  for (let attempt = 0; attempt < LINUX_CGROUP_RELEASE_ATTEMPTS; attempt += 1) {
+    try {
+      removeLinuxProcessCgroup(path);
+      return;
+    } catch (cause: unknown) {
+      lastError =
+        cause instanceof Error ? cause : new Error("Failed to release process cgroup", { cause });
+      if (attempt + 1 < LINUX_CGROUP_RELEASE_ATTEMPTS) {
+        sleepSynchronously(LINUX_CGROUP_RELEASE_RETRY_MS);
+      }
+    }
+  }
+  throw lastError ?? new Error("Failed to release process cgroup");
+}
+
+function readLinuxCgroupMembers(path: string): Set<number> {
+  const contents = readFileSync(`${path}/cgroup.procs`, "utf8");
+  const members = new Set<number>();
+  for (const value of contents.split(/\r?\n/u).filter((line) => line !== "")) {
+    const pid = Number(value);
+    if (!Number.isSafeInteger(pid) || pid <= 0) {
+      throw new Error("Component process cgroup membership returned an invalid process");
+    }
+    members.add(pid);
+  }
+  return members;
+}
+
+function waitForLinuxCgroupEmpty(path: string): boolean {
+  const deadline = Date.now() + LINUX_CGROUP_RELEASE_WAIT_MS;
+  while (Date.now() <= deadline) {
+    try {
+      const events = readFileSync(`${path}/cgroup.events`, "utf8");
+      const populated = /^populated\s+(\d+)$/mu.exec(events)?.[1];
+      if (populated === "0") return true;
+      if (populated !== undefined && populated !== "1") {
+        throw new Error("Component process cgroup populated state was invalid");
+      }
+      if (populated === undefined && readLinuxCgroupMembers(path).size === 0) return true;
+    } catch (cause: unknown) {
+      if (isErrno(cause, "ENOENT")) return true;
+      throw cause;
+    }
+    sleepSynchronously(LINUX_CGROUP_RELEASE_POLL_MS);
+  }
+  return false;
+}
+
+function sleepSynchronously(milliseconds: number): void {
+  const signal = new Int32Array(new SharedArrayBuffer(4));
+  Atomics.wait(signal, 0, 0, milliseconds);
+}
+
+function verifyLinuxProcessBoundary(): LinuxProcessBoundary | null {
+  if (process.platform !== "linux") return null;
+  const permissionArguments = nodePermissionArguments({
+    allowFsRead: ["/etc/hosts", "/sys/fs/cgroup"],
+    allowChildProcess: true,
+  });
+  if (permissionArguments === null || !probeLinuxProcessCgroup()) return null;
+  const probe = spawnSync(
+    "/usr/bin/unshare",
+    linuxProbeArguments(permissionArguments, AUTHORITY_PROBE_SOURCE),
+    {
+      encoding: "utf8",
+      timeout: PROCESS_PROBE_TIMEOUT_MS,
+      maxBuffer: 1_024,
+      env: {
+        NODE_NO_WARNINGS: "1",
+        PATH: "/usr/bin:/bin",
+        SYTUI_BOUNDARY_HOST_PID: String(process.pid),
+      },
+    },
+  );
+  if (probe.error !== undefined || probe.status !== 0 || probe.stdout !== "contained") return null;
+  const namespaceProbe = spawnSync(
+    "/usr/bin/unshare",
+    linuxProbeArguments(permissionArguments, NAMESPACE_PROBE_SOURCE),
+    {
+      encoding: "utf8",
+      timeout: PROCESS_PROBE_TIMEOUT_MS,
+      maxBuffer: 1_024,
+      env: {
+        NODE_NO_WARNINGS: "1",
+        PATH: "/usr/bin:/bin",
+        SYTUI_BOUNDARY_HOST_PID: String(process.pid),
+      },
+    },
+  );
+  if (
+    namespaceProbe.error !== undefined ||
+    namespaceProbe.status !== 0 ||
+    namespaceProbe.stdout !== "contained"
+  ) {
+    return null;
+  }
+  return Object.freeze({
+    kind: "linux-isolated-process",
+    executable: "/usr/bin/unshare",
+    accounting: "cgroup-memory",
+    cgroupRoot: LINUX_CGROUP_ROOT,
+  });
+}
+
+function linuxProbeArguments(
+  permissionArguments: readonly string[],
+  source: string,
+): readonly string[] {
+  return [
+    "--user",
+    "--map-root-user",
+    "--mount",
+    "--fork",
+    "--pid",
+    "--net",
+    "--ipc",
+    "--cgroup",
+    "--kill-child",
+    "--",
+    "/bin/sh",
+    "-c",
+    linuxMountIsolationCommand('ulimit -s "$1" || exit 125; shift; exec "$@"'),
+    "sytui-boundary-probe",
+    "1024",
+    process.execPath,
+    ...permissionArguments,
+    "-e",
+    source,
+  ];
+}
+
+function probeLinuxProcessCgroup(): boolean {
+  if (process.platform !== "linux") return false;
+  try {
+    const controllers = readFileSync(`${LINUX_CGROUP_ROOT}/cgroup.controllers`, "utf8")
+      .trim()
+      .split(/\s+/u);
+    if (!controllers.includes("memory")) return false;
+    const cgroup = createLinuxProcessCgroup(
+      {
+        kind: "linux-isolated-process",
+        executable: "/usr/bin/unshare",
+        accounting: "cgroup-memory",
+        cgroupRoot: LINUX_CGROUP_ROOT,
+      },
+      MIN_PROCESS_MEMORY_BYTES,
+    );
+    const current = readFileSync(`${cgroup.path}/memory.current`, "utf8").trim();
+    const max = readFileSync(`${cgroup.path}/memory.max`, "utf8").trim();
+    cgroup.release();
+    return /^\d+$/u.test(current) && max === String(MIN_PROCESS_MEMORY_BYTES);
+  } catch {
+    return false;
+  }
+}
+
+function isErrno(cause: unknown, code: string): boolean {
+  return cause instanceof Error && "code" in cause && cause.code === code;
+}
+
+const AUTHORITY_PROBE_SOURCE = String.raw`
+const fs = require("node:fs");
+const net = require("node:net");
+const osDenied = (error) => error !== null && ["EACCES", "EPERM", "ENOENT", "ENOTDIR", "ERR_ACCESS_DENIED"].includes(error.code);
+let fsDeniedByOs = false;
+try { fs.readFileSync("/etc/hosts", "utf8"); } catch (error) { fsDeniedByOs = osDenied(error); }
+let cgroupDeniedByOs = false;
+try { fs.readFileSync("/sys/fs/cgroup/cgroup.procs", "utf8"); } catch (error) { cgroupDeniedByOs = osDenied(error); }
+let networkDone = false;
+let networkDeniedByOs = false;
+try {
+  const socket = net.createConnection({ host: "192.0.2.1", port: 9 });
+  socket.once("error", (error) => {
+    networkDone = true;
+    networkDeniedByOs = ["EACCES", "EHOSTUNREACH", "ENETUNREACH", "EPERM", "ERR_ACCESS_DENIED"].includes(error.code);
+    socket.destroy();
+  });
+  socket.once("connect", () => { networkDone = true; socket.destroy(); });
+  socket.setTimeout(250, () => { networkDone = true; socket.destroy(); });
+} catch (error) { networkDone = true; networkDeniedByOs = osDenied(error); }
+let unixSocketDone = false;
+let unixSocketDeniedByOs = false;
+try {
+  const socket = net.createConnection({ path: "/run/sytui-component-boundary.sock" });
+  socket.once("error", (error) => {
+    unixSocketDone = true;
+    unixSocketDeniedByOs = osDenied(error);
+    socket.destroy();
+  });
+  socket.once("connect", () => { unixSocketDone = true; socket.destroy(); });
+  socket.setTimeout(250, () => { unixSocketDone = true; socket.destroy(); });
+} catch (error) { unixSocketDone = true; unixSocketDeniedByOs = osDenied(error); }
+let hostProcessDeniedByOs = false;
+const hostPid = Number(process.env.SYTUI_BOUNDARY_HOST_PID);
+try { process.kill(hostPid, 0); } catch (error) { hostProcessDeniedByOs = ["EPERM", "ESRCH"].includes(error.code); }
+setTimeout(() => {
+  if (
+    fsDeniedByOs &&
+    cgroupDeniedByOs &&
+    networkDone &&
+    networkDeniedByOs &&
+    unixSocketDone &&
+    unixSocketDeniedByOs &&
+    hostProcessDeniedByOs
+  ) process.stdout.write("contained");
+  else process.exitCode = 71;
+ }, 350);
+`;
+
+const NAMESPACE_PROBE_SOURCE = String.raw`
+const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const child = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" });
+let hostProcessDenied = false;
+try { process.kill(Number(process.env.SYTUI_BOUNDARY_HOST_PID), 0); } catch (error) { hostProcessDenied = ["EPERM", "ESRCH"].includes(error.code); }
+let cgroupDenied = false;
+try { fs.readFileSync("/sys/fs/cgroup/cgroup.procs", "utf8"); } catch (error) { cgroupDenied = ["EACCES", "EPERM", "ENOENT", "ENOTDIR", "ERR_ACCESS_DENIED"].includes(error.code); }
+if (process.pid === 1 && child.status === 0 && /^[2-9]\d*$/u.test(child.stdout) && hostProcessDenied && cgroupDenied) process.stdout.write("contained");
+else process.exitCode = 71;
+`;
