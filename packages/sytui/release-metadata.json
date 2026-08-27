@@ -5,6 +5,7 @@
     "version": "0.0.0",
     "private": true,
     "nodeEngine": ">=22 <25",
+    "bunEngine": ">=1.3 <2",
     "internalDependencyPins": "exact",
     "packageNames": [
       "sytui",
@@ -45,6 +46,12 @@
       "required": true,
       "workflow": ".github/workflows/ci.yml",
       "job": "check"
+    },
+    "bun": {
+      "versions": ["1.3.x"],
+      "required": true,
+      "workflow": ".github/workflows/ci.yml",
+      "job": "host-runtime"
     }
   },
   "channels": {

@@ -15,6 +15,7 @@ const NATIVE_SLICE_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/native-slice-man
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const NODE_ENGINE = ">=22 <25";
+const BUN_ENGINE = ">=1.3 <2";
 const EXPECTED_PACKAGE_NAMES = Object.freeze([
   "sytui",
   "@sytui/controllers",
@@ -28,6 +29,18 @@ const EXPECTED_PACKAGE_NAMES = Object.freeze([
   "@sytui/testing",
   "@sytui/ui",
 ]);
+const EXPECTED_PACKAGE_ENGINES = Object.freeze(
+  Object.fromEntries(
+    EXPECTED_PACKAGE_NAMES.map((name) => [
+      name,
+      Object.freeze(
+        name === "@sytui/host-node"
+          ? { node: NODE_ENGINE, bun: BUN_ENGINE }
+          : { node: NODE_ENGINE },
+      ),
+    ]),
+  ),
+);
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -61,6 +74,7 @@ test("keeps the private package set on one release metadata contract", () => {
   assert.equal(metadata.packageSet.version, "0.0.0");
   assert.equal(metadata.packageSet.private, true);
   assert.equal(metadata.packageSet.nodeEngine, NODE_ENGINE);
+  assert.equal(metadata.packageSet.bunEngine, BUN_ENGINE);
   assert.equal(metadata.packageSet.internalDependencyPins, "exact");
   assert.deepEqual(
     manifests.map((manifest) => manifest.name),
@@ -70,7 +84,7 @@ test("keeps the private package set on one release metadata contract", () => {
   for (const manifest of manifests) {
     assert.equal(manifest.version, metadata.packageSet.version, manifest.name);
     assert.equal(manifest.private, metadata.packageSet.private, manifest.name);
-    assert.deepEqual(manifest.engines, { node: NODE_ENGINE }, manifest.name);
+    assert.deepEqual(manifest.engines, EXPECTED_PACKAGE_ENGINES[manifest.name], manifest.name);
     for (const [dependency, version] of internalDependencyEntries(manifest)) {
       assert.equal(version, metadata.packageSet.version, `${manifest.name} ${dependency}`);
     }
@@ -109,6 +123,12 @@ test("documents the current incubation-alpha contract", () => {
       required: true,
       workflow: ".github/workflows/ci.yml",
       job: "check",
+    },
+    bun: {
+      versions: ["1.3.x"],
+      required: true,
+      workflow: ".github/workflows/ci.yml",
+      job: "host-runtime",
     },
   });
   assert.deepEqual(metadata.contract, {

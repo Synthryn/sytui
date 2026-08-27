@@ -44,8 +44,10 @@ are semver-stable or ready for an unpinned public install.
   separately tested.
 - **Package policy:** every SyTUI manifest enforces `engines.node` as
   `>=22 <25`.
-- **Runtime shape:** TypeScript/Node only. Rust, Go, Wasm, native acceleration,
-  and a native accessibility library are not requirements for the core path.
+- **Runtime shape:** TypeScript packages target Node; `@sytui/host-node` also
+  supports Bun `>=1.3 <2` through the same native artifact. Rust, Go, Wasm,
+  native acceleration, and a native accessibility library are not requirements
+  for the core path.
 - **Authoring:** TSX uses `jsxImportSource: "sytui"`; the facade resolves the
   native runtime through `sytui/jsx-runtime`. It does not require React,
   Preact, a DOM, or a browser.
@@ -161,8 +163,8 @@ packages are ready to publish.
   change.
 
 The release checks must verify that the package set remains private, all
-internal pins are exact, and the Node engine range remains `>=22 <25` before
-considering promotion.
+internal pins are exact, the Node engine range remains `>=22 <25`, and the
+host's Bun engine range remains `>=1.3 <2` before considering promotion.
 
 ## Build, install, and run
 
