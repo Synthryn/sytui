@@ -33,11 +33,14 @@ describe("@sytui/ui feedback and layout contracts", () => {
   it("uses theme defaults while preserving caller classes", () => {
     expect(
       Alert({ tone: "danger", className: "underline", message: "failed" }).props.className,
-    ).toBe("col gap-1 p-1 bg-surface fg-danger border-danger bold underline");
+    ).toBe(
+      "col gap-1 p-1 bg-surface fg-danger border-danger bold disabled:dim disabled:fg-muted underline",
+    );
     expect(
       Toast({ loading: true, className: "underline", message: "working" }).props,
     ).toMatchObject({
-      className: "col gap-1 p-1 bg-surface fg-accent border-accent dim underline",
+      className:
+        "col gap-1 p-1 bg-surface fg-accent border-accent dim disabled:dim disabled:fg-muted underline",
     });
     expect(ConfirmDialog({ open: true, className: "p-2" }).props.className).toContain(
       "border-accent",
