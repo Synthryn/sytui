@@ -12,8 +12,6 @@ import type {
   SytuiExternalEditorHandoffOptions,
   SytuiExternalEditorReceipt,
   SytuiExternalEditorRequest,
-  SytuiSettingsCodec,
-  SytuiSettingsField,
 } from "./adapters.ts";
 
 export const MAX_ADAPTER_ID_LENGTH = 128;
@@ -22,8 +20,6 @@ export const MAX_EDITOR_CONTENT_BYTES = 4 * 1024 * 1024;
 export const DEFAULT_EDITOR_CONTENT_BYTES = 1024 * 1024;
 export const DEFAULT_EDITOR_TIMEOUT_MS = 120_000;
 export const MAX_EDITOR_TIMEOUT_MS = 300_000;
-export const MAX_SETTINGS_DEPTH = 32;
-export const MAX_SETTINGS_NODES = 8_192;
 export type EditorAbortReason = "cancelled" | "disposed" | "timeout";
 
 export interface ActiveEditorHandoff {
@@ -68,6 +64,25 @@ export function createAuthLifecycle(signal: AbortSignal | undefined): {
     controller,
     detach: () => signal.removeEventListener("abort", abort),
   };
+}
+
+export async function raceWithAbort<Value>(
+  operation: Promise<Value>,
+  signal: AbortSignal | undefined,
+): Promise<Value | "aborted"> {
+  if (signal === undefined) return operation;
+  if (signal.aborted) return "aborted";
+  let detach: (() => void) | undefined;
+  const aborted = new Promise<"aborted">((resolve) => {
+    const abort = (): void => resolve("aborted");
+    signal.addEventListener("abort", abort, { once: true });
+    detach = () => signal.removeEventListener("abort", abort);
+  });
+  try {
+    return await Promise.race([operation, aborted]);
+  } finally {
+    detach?.();
+  }
 }
 
 export async function runAuthDispatch(
@@ -255,90 +270,6 @@ export function samePublicError(left: SytuiError | null, right: SytuiError | nul
   );
 }
 
-export function cloneAndFreezeSettings<Value>(value: Value): SytuiAdapterResult<Value> {
-  try {
-    const clone = structuredClone(value);
-    freezeSettingsValue(clone, { active: new WeakSet<object>(), nodes: 0 }, 0);
-    return success(clone);
-  } catch (cause: unknown) {
-    return adapterFailure(
-      "SYTUI_SETTINGS_VALUE_INVALID",
-      "sytui settings value cannot be isolated safely",
-      "return bounded plain data from the settings codec",
-      cause,
-    );
-  }
-}
-
-interface SettingsCloneState {
-  readonly active: WeakSet<object>;
-  nodes: number;
-}
-
-export function freezeSettingsValue(
-  value: unknown,
-  state: SettingsCloneState,
-  depth: number,
-): void {
-  if (value === null || typeof value !== "object") return;
-  if (depth > MAX_SETTINGS_DEPTH)
-    throw new Error("settings value exceeds the supported data shape");
-  state.nodes += 1;
-  if (state.nodes > MAX_SETTINGS_NODES) throw new Error("settings value is too large");
-  if (state.active.has(value)) throw new Error("settings value contains a cycle");
-  state.active.add(value);
-  try {
-    if (
-      !Array.isArray(value) &&
-      Object.getPrototypeOf(value) !== Object.prototype &&
-      Object.getPrototypeOf(value) !== null
-    ) {
-      throw new Error("settings value must use plain data containers");
-    }
-    for (const key of Reflect.ownKeys(value)) {
-      if (Array.isArray(value) && key === "length") continue;
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      if (descriptor === undefined || !("value" in descriptor)) {
-        throw new Error("settings value contains an accessor");
-      }
-      freezeSettingsValue(descriptor.value, state, depth + 1);
-    }
-    Object.freeze(value);
-  } finally {
-    state.active.delete(value);
-  }
-}
-
-export function sameSettingsValue(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
-  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") {
-    return false;
-  }
-  if (Array.isArray(left) || Array.isArray(right)) {
-    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
-  } else if (Object.getPrototypeOf(left) !== Object.getPrototypeOf(right)) {
-    return false;
-  }
-  const leftKeys = Reflect.ownKeys(left);
-  const rightKeys = Reflect.ownKeys(right);
-  if (leftKeys.length !== rightKeys.length) return false;
-  for (const key of leftKeys) {
-    if (!rightKeys.includes(key)) return false;
-    const leftDescriptor = Object.getOwnPropertyDescriptor(left, key);
-    const rightDescriptor = Object.getOwnPropertyDescriptor(right, key);
-    if (
-      leftDescriptor === undefined ||
-      rightDescriptor === undefined ||
-      !("value" in leftDescriptor) ||
-      !("value" in rightDescriptor) ||
-      !sameSettingsValue(leftDescriptor.value, rightDescriptor.value)
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
 export function readEditorTimeout(value: unknown): SytuiAdapterResult<number> {
   try {
     if (
@@ -453,10 +384,7 @@ export function readAdapterResult<Value>(
   subject: string,
 ): SytuiAdapterResult<Value>;
 export function readAdapterResult(value: unknown, subject: string): SytuiAdapterResult<unknown>;
-export function readAdapterResult(
-  value: unknown,
-  subject: string,
-): SytuiAdapterResult<unknown> {
+export function readAdapterResult(value: unknown, subject: string): SytuiAdapterResult<unknown> {
   try {
     if (!isRecord(value)) return invalidAdapterResult(subject);
     if (value.ok === true && Object.hasOwn(value, "value")) return success(value.value);
@@ -485,56 +413,6 @@ function invalidAdapterResult<Value>(
   );
 }
 
-/** Validate and copy typed settings fields so hostile field objects cannot mutate the form. */
-export function readSettingsFields<Value extends object>(
-  value: unknown,
-  maxFields: number,
-): SytuiAdapterResult<readonly SytuiSettingsField<Value>[]> {
-  try {
-    if (!Array.isArray(value) || value.length === 0 || value.length > maxFields) {
-      return adapterFailure(
-        "SYTUI_SETTINGS_FIELDS_INVALID",
-        "sytui settings form has an invalid field count",
-        `provide between 1 and ${maxFields} bounded fields`,
-      );
-    }
-    const keys = new Set<string>();
-    const fields: SytuiSettingsField<Value>[] = [];
-    for (const candidate of value) {
-      if (!isSettingsField<Value>(candidate, keys)) return malformed("settings field");
-      keys.add(candidate.key);
-      fields.push(Object.freeze({ ...candidate }));
-    }
-    return success(Object.freeze(fields));
-  } catch {
-    return malformed("settings field");
-  }
-}
-
-function isSettingsField<Value extends object>(
-  value: unknown,
-  keys: ReadonlySet<string>,
-): value is SytuiSettingsField<Value> {
-  try {
-    if (!isRecord(value)) return false;
-    const key = value.key;
-    const kind = value.kind;
-    const label = value.label;
-    const parse = value.parse;
-    const disabled = value.disabled;
-    return (
-      isSafeIdentifier(key) &&
-      !keys.has(key) &&
-      (kind === "boolean" || kind === "number" || kind === "select" || kind === "text") &&
-      isBoundedText(label, MAX_ADAPTER_LABEL_LENGTH, true) &&
-      typeof parse === "function" &&
-      (disabled === undefined || typeof disabled === "boolean")
-    );
-  } catch {
-    return false;
-  }
-}
-
 export function readAbortSignalOption(
   value: unknown,
   subject: string,
@@ -546,46 +424,6 @@ export function readAbortSignalOption(
     return success(signal);
   } catch {
     return malformed(subject);
-  }
-}
-
-export function parseSettings<Value>(
-  codec: SytuiSettingsCodec<Value>,
-  value: unknown,
-): SytuiAdapterResult<Value> {
-  try {
-    const parsed = codec.parse(value);
-    if (
-      !isRecord(parsed) ||
-      typeof parsed.ok !== "boolean" ||
-      (!parsed.ok && !isSytuiError(parsed.error))
-    ) {
-      return adapterFailure(
-        "SYTUI_SETTINGS_CODEC_INVALID",
-        "sytui settings codec returned an invalid result",
-        "return a discriminated adapter result from the settings codec",
-      );
-    }
-    if (!parsed.ok) {
-      const error = readPublicError(parsed.error);
-      return error.ok
-        ? Object.freeze({ ok: false as const, error: error.value })
-        : adapterFailure(
-            "SYTUI_SETTINGS_CODEC_INVALID",
-            "sytui settings codec returned an invalid error",
-            "return a complete redacted error from the settings codec",
-          );
-    }
-    const isolated = cloneAndFreezeSettings(parsed.value);
-    if (!isolated.ok) return isolated;
-    return success(isolated.value);
-  } catch (cause: unknown) {
-    return adapterFailure(
-      "SYTUI_SETTINGS_CODEC_FAILED",
-      "sytui settings codec failed",
-      "repair the settings codec and retry",
-      cause,
-    );
   }
 }
 

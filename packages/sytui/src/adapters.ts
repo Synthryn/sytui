@@ -7,25 +7,67 @@ import {
   editorReceipt,
   createAuthLifecycle,
   isAbortSignal,
-  isSafeIdentifier,
-  parseSettings,
-  readAbortSignalOption,
-  readAdapterResult,
   readAuthSnapshot,
   readEditorHandoffOptions,
   readEditorRequest,
   readEditorTimeout,
-  readSettingsFields,
+  raceWithAbort,
   runAuthDispatch,
   sameAuthSnapshot,
-  sameSettingsValue,
   success,
   toPublicError,
   type EditorAbortReason,
   type ActiveEditorHandoff,
 } from "./adapters-internals.ts";
+import { createSytuiSettingsForm, parseSettings } from "./adapters-settings.ts";
+
+export {
+  runSytuiTransaction,
+  type SytuiTransactionContext,
+  type SytuiTransactionOptions,
+  type SytuiTransactionReceipt,
+  type SytuiTransactionRollbackOutcome,
+} from "./adapters-transaction.ts";
 
 type Listener<Value> = (next: Value) => void;
+
+export { createSytuiSettingsForm };
+
+function createListenerRegistry<Value>(subject: string) {
+  let failure: SytuiError | null = null;
+  const listeners = new Set<Listener<Value>>();
+  return {
+    get failure(): SytuiError | null {
+      return failure;
+    },
+    clear: (): void => listeners.clear(),
+    notify: (value: Value): void => {
+      for (const listener of Array.from(listeners)) {
+        try {
+          listener(value);
+        } catch (cause: unknown) {
+          failure ??= toPublicError(
+            "SYTUI_ADAPTER_LISTENER_FAILED",
+            `sytui ${subject} listener failed after state commit`,
+            `repair or remove the ${subject} listener before subscribing again`,
+            cause,
+          );
+          listeners.delete(listener);
+        }
+      }
+    },
+    subscribe: (listener: Listener<Value>, isClosed: () => boolean): (() => void) => {
+      if (isClosed()) return () => undefined;
+      listeners.add(listener);
+      let subscribed = true;
+      return (): void => {
+        if (!subscribed) return;
+        subscribed = false;
+        listeners.delete(listener);
+      };
+    },
+  };
+}
 
 const DEFAULT_AUTH_SNAPSHOT: SytuiAuthSnapshot = Object.freeze({
   status: "signed-out",
@@ -33,7 +75,6 @@ const DEFAULT_AUTH_SNAPSHOT: SytuiAuthSnapshot = Object.freeze({
   revision: 0,
   error: null,
 });
-const MAX_SETTINGS_FIELDS = 128;
 
 /** Result returned by the public, side-effect-free adapter contracts. */
 export type SytuiAdapterResult<Value> =
@@ -122,8 +163,7 @@ export function createSytuiAuthAdapter(options: SytuiAuthAdapterOptions = {}): S
   if (!initial.ok) throw new SytuiAppError(initial.error);
   let snapshot = initial.value;
   let disposed = false;
-  let listenerFailure: SytuiError | null = null;
-  const listeners = new Set<Listener<SytuiAuthSnapshot>>();
+  const registry = createListenerRegistry<SytuiAuthSnapshot>("auth");
   const lifecycle = createAuthLifecycle(options.signal);
   const lifecycleController = lifecycle.controller;
   let detachExternalSignal: (() => void) | undefined = lifecycle.detach;
@@ -132,7 +172,7 @@ export function createSytuiAuthAdapter(options: SytuiAuthAdapterOptions = {}): S
 
   const adapter: SytuiAuthAdapter = {
     get listenerFailure(): SytuiError | null {
-      return listenerFailure;
+      return registry.failure;
     },
     get snapshot(): SytuiAuthSnapshot {
       return snapshot;
@@ -164,20 +204,13 @@ export function createSytuiAuthAdapter(options: SytuiAuthAdapterOptions = {}): S
       lifecycleController.abort();
       detachExternalSignal?.();
       detachExternalSignal = undefined;
-      listeners.clear();
+      registry.clear();
     },
     setSnapshot(next: SytuiAuthSnapshot): SytuiAdapterResult<SytuiAuthSnapshot> {
       return setSnapshot(next);
     },
     subscribe(listener: (next: SytuiAuthSnapshot) => void): () => void {
-      if (disposed) return () => undefined;
-      listeners.add(listener);
-      let subscribed = true;
-      return (): void => {
-        if (!subscribed) return;
-        subscribed = false;
-        listeners.delete(listener);
-      };
+      return registry.subscribe(listener, () => disposed);
     },
   };
 
@@ -212,19 +245,7 @@ export function createSytuiAuthAdapter(options: SytuiAuthAdapterOptions = {}): S
     }
     if (sameAuthSnapshot(checked.value, snapshot)) return success(snapshot);
     snapshot = checked.value;
-    for (const listener of Array.from(listeners)) {
-      try {
-        listener(snapshot);
-      } catch (cause: unknown) {
-        listenerFailure ??= toPublicError(
-          "SYTUI_ADAPTER_LISTENER_FAILED",
-          "sytui auth listener failed after state commit",
-          "repair or remove the auth listener before subscribing again",
-          cause,
-        );
-        listeners.delete(listener);
-      }
-    }
+    registry.notify(snapshot);
     return success(snapshot);
   }
 }
@@ -251,6 +272,59 @@ export interface SytuiSettingsSource<Value> {
 export interface SytuiSettingsSourceOptions<Value> {
   readonly codec: SytuiSettingsCodec<Value>;
   readonly initialValues: Value;
+}
+
+export type SytuiSettingsFieldKind = "boolean" | "number" | "select" | "text";
+
+export interface SytuiSettingsFieldDefinition<
+  Value extends object,
+  Key extends keyof Value & string,
+> {
+  readonly key: Key;
+  readonly kind: SytuiSettingsFieldKind;
+  readonly label: string;
+  readonly parse: (input: string) => SytuiAdapterResult<Value[Key]>;
+  readonly disabled?: boolean;
+}
+
+export type SytuiSettingsField<Value extends object> = {
+  [Key in keyof Value & string]: SytuiSettingsFieldDefinition<Value, Key>;
+}[keyof Value & string];
+
+export interface SytuiSettingsFormSnapshot<Value> {
+  readonly dirty: boolean;
+  readonly revision: number;
+  readonly values: Value;
+}
+
+export interface SytuiSettingsSubmitReceipt {
+  readonly error: SytuiError | null;
+  readonly outcome: "cancelled" | "completed" | "failed";
+  readonly revision: number;
+}
+
+export interface SytuiSettingsSubmitOptions {
+  /** Cancel a pending caller-owned persistence operation. */
+  readonly signal?: AbortSignal;
+}
+
+export interface SytuiSettingsForm<Value extends object> {
+  readonly fields: readonly SytuiSettingsField<Value>[];
+  readonly snapshot: SytuiSettingsFormSnapshot<Value>;
+  reset(): SytuiAdapterResult<SytuiSettingsSnapshot<Value>>;
+  setField(
+    key: keyof Value & string,
+    input: string,
+  ): SytuiAdapterResult<SytuiSettingsSnapshot<Value>>;
+  submit(
+    options?: SytuiSettingsSubmitOptions,
+  ): Promise<SytuiAdapterResult<SytuiSettingsSubmitReceipt>>;
+}
+
+export interface SytuiSettingsFormOptions<Value extends object> {
+  readonly fields: readonly SytuiSettingsField<Value>[];
+  readonly onSubmit?: (values: Value) => void | Promise<void>;
+  readonly source: SytuiSettingsSource<Value>;
 }
 
 /** Create a validated, caller-owned settings source with synchronous updates. */
@@ -339,222 +413,6 @@ export function createSytuiSettingsSource<Value>(
   return Object.freeze(source);
 }
 
-export type SytuiSettingsFieldKind = "boolean" | "number" | "select" | "text";
-
-export interface SytuiSettingsFieldDefinition<
-  Value extends object,
-  Key extends keyof Value & string,
-> {
-  readonly key: Key;
-  readonly kind: SytuiSettingsFieldKind;
-  readonly label: string;
-  readonly parse: (input: string) => SytuiAdapterResult<Value[Key]>;
-  readonly disabled?: boolean;
-}
-
-export type SytuiSettingsField<Value extends object> = {
-  [Key in keyof Value & string]: SytuiSettingsFieldDefinition<Value, Key>;
-}[keyof Value & string];
-
-export interface SytuiSettingsFormSnapshot<Value> {
-  readonly dirty: boolean;
-  readonly revision: number;
-  readonly values: Value;
-}
-
-export interface SytuiSettingsSubmitReceipt {
-  readonly error: SytuiError | null;
-  readonly outcome: "cancelled" | "completed" | "failed";
-  readonly revision: number;
-}
-
-export interface SytuiSettingsSubmitOptions {
-  /** Cancel a pending caller-owned persistence operation. */
-  readonly signal?: AbortSignal;
-}
-
-export interface SytuiSettingsForm<Value extends object> {
-  readonly fields: readonly SytuiSettingsField<Value>[];
-  readonly snapshot: SytuiSettingsFormSnapshot<Value>;
-  reset(): SytuiAdapterResult<SytuiSettingsSnapshot<Value>>;
-  setField(
-    key: keyof Value & string,
-    input: string,
-  ): SytuiAdapterResult<SytuiSettingsSnapshot<Value>>;
-  submit(
-    options?: SytuiSettingsSubmitOptions,
-  ): Promise<SytuiAdapterResult<SytuiSettingsSubmitReceipt>>;
-}
-
-export interface SytuiSettingsFormOptions<Value extends object> {
-  readonly fields: readonly SytuiSettingsField<Value>[];
-  readonly onSubmit?: (values: Value) => void | Promise<void>;
-  readonly source: SytuiSettingsSource<Value>;
-}
-
-/** Compose typed fields over a validated settings source without owning storage. */
-export function createSytuiSettingsForm<Value extends object>(
-  options: SytuiSettingsFormOptions<Value>,
-): SytuiSettingsForm<Value> {
-  const checkedFields = readSettingsFields<Value>(options.fields, MAX_SETTINGS_FIELDS);
-  if (!checkedFields.ok) throw new SytuiAppError(checkedFields.error);
-  const fields = checkedFields.value;
-  let baseline = options.source.snapshot.values;
-  const form: SytuiSettingsForm<Value> = {
-    fields,
-    get snapshot(): SytuiSettingsFormSnapshot<Value> {
-      const current = options.source.snapshot;
-      return Object.freeze({
-        dirty: !sameSettingsValue(current.values, baseline),
-        revision: current.revision,
-        values: current.values,
-      });
-    },
-    reset: (): SytuiAdapterResult<SytuiSettingsSnapshot<Value>> => {
-      const reset = options.source.setValues(baseline);
-      if (reset.ok) baseline = reset.value.values;
-      return reset;
-    },
-    setField: (
-      key: keyof Value & string,
-      input: string,
-    ): SytuiAdapterResult<SytuiSettingsSnapshot<Value>> => {
-      const field = fields.find((candidate) => candidate.key === key);
-      if (field === undefined) {
-        return adapterFailure(
-          "SYTUI_SETTINGS_FIELD_UNKNOWN",
-          "sytui settings field is unknown",
-          "choose a field declared by the settings form",
-        );
-      }
-      if (field.disabled === true) {
-        return adapterFailure(
-          "SYTUI_SETTINGS_FIELD_DISABLED",
-          "sytui settings field is disabled",
-          "enable the field before editing its value",
-        );
-      }
-      let parsed: SytuiAdapterResult<Value[keyof Value & string]>;
-      try {
-        parsed = readAdapterResult<Value[keyof Value & string]>(
-          field.parse(input),
-          "settings field parser",
-        );
-      } catch (cause: unknown) {
-        return adapterFailure(
-          "SYTUI_SETTINGS_FIELD_INVALID",
-          "sytui settings field rejected input",
-          "provide a value accepted by the field parser",
-          cause,
-        );
-      }
-      if (!parsed.ok) return parsed;
-      return options.source.update((current) => {
-        const next = { ...current };
-        Object.defineProperty(next, key, {
-          configurable: true,
-          enumerable: true,
-          value: parsed.value,
-          writable: true,
-        });
-        return next;
-      });
-    },
-    submit: async (
-      submitOptions: SytuiSettingsSubmitOptions = {},
-    ): Promise<SytuiAdapterResult<SytuiSettingsSubmitReceipt>> => {
-      if (options.onSubmit === undefined) {
-        return adapterFailure(
-          "SYTUI_SETTINGS_SUBMIT_UNAVAILABLE",
-          "sytui settings form has no submit handler",
-          "provide onSubmit or persist the source from application code",
-        );
-      }
-      const checkedSignal = readAbortSignalOption(submitOptions, "settings submit options");
-      if (!checkedSignal.ok) return checkedSignal;
-      const submitted = options.source.snapshot;
-      const revision = submitted.revision;
-      const signal = checkedSignal.value;
-      let detachAbort: (() => void) | undefined;
-      const abortPromise =
-        signal === undefined
-          ? null
-          : new Promise<"aborted">((resolve) => {
-              if (signal.aborted) resolve("aborted");
-              else {
-                const abort = (): void => resolve("aborted");
-                signal.addEventListener("abort", abort, { once: true });
-                detachAbort = () => signal.removeEventListener("abort", abort);
-              }
-            });
-      if (abortPromise !== null && signal?.aborted) {
-        return success(Object.freeze({ error: null, outcome: "cancelled" as const, revision }));
-      }
-      const submitPromise = Promise.resolve()
-        .then(() => options.onSubmit?.(submitted.values))
-        .then(
-          () => ({ ok: true as const }),
-          (cause: unknown) => ({ ok: false as const, cause }),
-        );
-      try {
-        const result =
-          abortPromise === null
-            ? await submitPromise
-            : await Promise.race([submitPromise, abortPromise]);
-        if (result === "aborted") {
-          return success(Object.freeze({ error: null, outcome: "cancelled" as const, revision }));
-        }
-        if (!result.ok) {
-          return success(
-            Object.freeze({
-              error: toPublicError(
-                "SYTUI_SETTINGS_SUBMIT_FAILED",
-                "sytui settings submit failed",
-                "repair the application settings handler and retry",
-                result.cause,
-              ),
-              outcome: "failed" as const,
-              revision,
-            }),
-          );
-        }
-      } catch (cause: unknown) {
-        return success(
-          Object.freeze({
-            error: toPublicError(
-              "SYTUI_SETTINGS_SUBMIT_FAILED",
-              "sytui settings submit failed",
-              "repair the application settings handler and retry",
-              cause,
-            ),
-            outcome: "failed" as const,
-            revision,
-          }),
-        );
-      } finally {
-        detachAbort?.();
-      }
-      const current = options.source.snapshot;
-      if (current.revision !== revision || !sameSettingsValue(current.values, submitted.values)) {
-        return success(
-          Object.freeze({
-            error: toPublicError(
-              "SYTUI_SETTINGS_SUBMIT_CONFLICT",
-              "sytui settings changed during submit",
-              "review the latest settings and submit again",
-            ),
-            outcome: "failed" as const,
-            revision: current.revision,
-          }),
-        );
-      }
-      baseline = current.values;
-      return success(Object.freeze({ error: null, outcome: "completed" as const, revision }));
-    },
-  };
-  return Object.freeze(form);
-}
-
 export type SytuiExternalEditorMode = "open" | "save";
 
 export interface SytuiExternalEditorRequest {
@@ -609,6 +467,57 @@ export interface SytuiExternalEditorAdapterOptions {
   readonly timeoutMs?: number;
 }
 
+function linkEditorSignal(
+  signal: AbortSignal,
+  reason: EditorAbortReason,
+  controller: AbortController,
+  abortReason: { value: EditorAbortReason | null },
+  detachSignals: Array<() => void>,
+): void {
+  if (signal.aborted) {
+    abortReason.value ??= reason;
+    controller.abort();
+    return;
+  }
+  const abort = (): void => {
+    abortReason.value ??= reason;
+    controller.abort();
+  };
+  signal.addEventListener("abort", abort, { once: true });
+  detachSignals.push(() => signal.removeEventListener("abort", abort));
+}
+
+function scheduleEditorTimeout(
+  controller: AbortController,
+  abortReason: { value: EditorAbortReason | null },
+  timeoutMs: number,
+): ReturnType<typeof setTimeout> {
+  return setTimeout(() => {
+    abortReason.value ??= "timeout";
+    controller.abort();
+  }, timeoutMs);
+}
+
+function createEditorAbortState(
+  adapterSignal: AbortSignal | undefined,
+  handoffSignal: AbortSignal | undefined,
+): {
+  readonly abortReason: { value: EditorAbortReason | null };
+  readonly controller: AbortController;
+  readonly detachSignals: Array<() => void>;
+} {
+  const controller = new AbortController();
+  const abortReason: { value: EditorAbortReason | null } = { value: null };
+  const detachSignals: Array<() => void> = [];
+  if (adapterSignal !== undefined) {
+    linkEditorSignal(adapterSignal, "cancelled", controller, abortReason, detachSignals);
+  }
+  if (handoffSignal !== undefined) {
+    linkEditorSignal(handoffSignal, "cancelled", controller, abortReason, detachSignals);
+  }
+  return { abortReason, controller, detachSignals };
+}
+
 /**
  * Create a bounded editor handoff. The callback is caller-owned: SyTUI never
  * spawns a process, opens a path, touches the network, or mutates a file.
@@ -635,7 +544,6 @@ export function createSytuiExternalEditorAdapter(
   }
   let disposed = false;
   let active: ActiveEditorHandoff | null = null;
-  let abortPromiseDetach: () => void = () => undefined;
   const adapter: SytuiExternalEditorAdapter = {
     async handoff(
       request: SytuiExternalEditorRequest,
@@ -653,30 +561,15 @@ export function createSytuiExternalEditorAdapter(
       }
       const checkedOptions = readEditorHandoffOptions(handoffOptions, timeout.value);
       if (!checkedOptions.ok) return checkedOptions;
-      const controller = new AbortController();
-      const abortReason: { value: EditorAbortReason | null } = { value: null };
-      const detachSignals: Array<() => void> = [];
-      const linkSignal = (signal: AbortSignal, reason: EditorAbortReason): void => {
-        if (signal.aborted) {
-          abortReason.value ??= reason;
-          controller.abort();
-          return;
-        }
-        const abort = (): void => {
-          abortReason.value ??= reason;
-          controller.abort();
-        };
-        signal.addEventListener("abort", abort, { once: true });
-        detachSignals.push(() => signal.removeEventListener("abort", abort));
-      };
-      if (options.signal !== undefined) linkSignal(options.signal, "cancelled");
-      if (checkedOptions.value.signal !== undefined) {
-        linkSignal(checkedOptions.value.signal, "cancelled");
-      }
-      const timeoutHandle = setTimeout(() => {
-        abortReason.value ??= "timeout";
-        controller.abort();
-      }, checkedOptions.value.timeoutMs);
+      const { abortReason, controller, detachSignals } = createEditorAbortState(
+        options.signal,
+        checkedOptions.value.signal,
+      );
+      const timeoutHandle = scheduleEditorTimeout(
+        controller,
+        abortReason,
+        checkedOptions.value.timeoutMs,
+      );
       const completionPromise = Promise.resolve()
         .then(() => handoff(checked.value, { signal: controller.signal }))
         .then(
@@ -690,16 +583,8 @@ export function createSytuiExternalEditorAdapter(
       };
       active = current;
       void completionPromise.then(() => release(current));
-      const abortPromise = new Promise<"aborted">((resolve) => {
-        if (controller.signal.aborted) resolve("aborted");
-        else {
-          const abort = (): void => resolve("aborted");
-          controller.signal.addEventListener("abort", abort, { once: true });
-          abortPromiseDetach = () => controller.signal.removeEventListener("abort", abort);
-        }
-      });
       try {
-        const result = await Promise.race([completionPromise, abortPromise]);
+        const result = await raceWithAbort(completionPromise, controller.signal);
         if (result === "aborted") {
           if (disposed || abortReason.value === "disposed") return editorAdapterClosed();
           if (abortReason.value === "timeout") {
@@ -733,7 +618,6 @@ export function createSytuiExternalEditorAdapter(
         }
       } finally {
         clearTimeout(timeoutHandle);
-        abortPromiseDetach();
         for (const detach of detachSignals) detach();
       }
     },
@@ -750,262 +634,5 @@ export function createSytuiExternalEditorAdapter(
 
   function release(current: ActiveEditorHandoff): void {
     if (active === current) active = null;
-  }
-}
-
-export interface SytuiTransactionContext {
-  readonly action: string;
-  readonly failure: SytuiError;
-  readonly signal: AbortSignal;
-  readonly transactionId: string;
-}
-
-export type SytuiTransactionRollbackOutcome =
-  | "completed"
-  | "failed"
-  | "not-requested"
-  | "unavailable";
-
-export interface SytuiTransactionReceipt<Value> {
-  readonly action: string;
-  readonly error: SytuiError | null;
-  readonly outcome: "cancelled" | "committed" | "failed" | "rolled-back";
-  readonly rollback: SytuiTransactionRollbackOutcome;
-  readonly rollbackError: SytuiError | null;
-  readonly transactionId: string;
-  readonly value: Value | null;
-}
-
-export interface SytuiTransactionOptions<Value> {
-  readonly action: string;
-  readonly execute: (
-    context: Readonly<{ action: string; signal: AbortSignal; transactionId: string }>,
-  ) => Value | Promise<Value>;
-  readonly rollback?: (context: SytuiTransactionContext) => void | Promise<void>;
-  readonly signal?: AbortSignal;
-  readonly transactionId: string;
-}
-
-/** Run one caller-owned action and always return a bounded rollback receipt. */
-export async function runSytuiTransaction<Value>(
-  options: SytuiTransactionOptions<Value>,
-): Promise<SytuiAdapterResult<SytuiTransactionReceipt<Value>>> {
-  let action: string;
-  let transactionId: string;
-  let execute: SytuiTransactionOptions<Value>["execute"];
-  let rollback: SytuiTransactionOptions<Value>["rollback"];
-  let externalSignal: AbortSignal | undefined;
-  try {
-    action = options.action;
-    transactionId = options.transactionId;
-    execute = options.execute;
-    rollback = options.rollback;
-    externalSignal = options.signal;
-  } catch {
-    return adapterFailure(
-      "SYTUI_TRANSACTION_INPUT_INVALID",
-      "sytui transaction options are unreadable",
-      "provide bounded transaction options and callbacks",
-    );
-  }
-  if (!isSafeIdentifier(transactionId) || !isSafeIdentifier(action)) {
-    return adapterFailure(
-      "SYTUI_TRANSACTION_INPUT_INVALID",
-      "sytui transaction identity is invalid",
-      "use bounded non-control transaction and action identifiers",
-    );
-  }
-  if (typeof execute !== "function" || (rollback !== undefined && typeof rollback !== "function")) {
-    return adapterFailure(
-      "SYTUI_TRANSACTION_INPUT_INVALID",
-      "sytui transaction callback is invalid",
-      "provide an execute function and an optional rollback function",
-    );
-  }
-  const checkedSignal = readAbortSignalOption({ signal: externalSignal }, "transaction options");
-  if (!checkedSignal.ok) return checkedSignal;
-
-  const controller = new AbortController();
-  const detachSignals: Array<() => void> = [];
-  if (checkedSignal.value !== undefined) {
-    const signal = checkedSignal.value;
-    if (signal.aborted) return transactionCancelled(action, transactionId, "not-requested");
-    const abort = (): void => controller.abort();
-    signal.addEventListener("abort", abort, { once: true });
-    detachSignals.push(() => signal.removeEventListener("abort", abort));
-  }
-  const context = Object.freeze({
-    action,
-    signal: controller.signal,
-    transactionId,
-  });
-  let started = false;
-  const skipped = Symbol("transaction execution skipped");
-  const executePromise = Promise.resolve()
-    .then(() => {
-      if (controller.signal.aborted) return skipped;
-      started = true;
-      return execute(context);
-    })
-    .then(
-      (value) => ({ ok: true as const, value }),
-      (cause: unknown) => ({ ok: false as const, cause }),
-    );
-  const abortPromise = new Promise<"aborted">((resolve) => {
-    if (controller.signal.aborted) resolve("aborted");
-    else controller.signal.addEventListener("abort", () => resolve("aborted"), { once: true });
-  });
-  try {
-    const result = await Promise.race([executePromise, abortPromise]);
-    if (result === "aborted" || (result.ok === false && controller.signal.aborted)) {
-      return await transactionCancelledWithRollback(
-        action,
-        transactionId,
-        controller.signal,
-        rollback,
-        started,
-      );
-    }
-    if (result.ok === true && result.value === skipped) {
-      return transactionCancelled(action, transactionId, "not-requested");
-    }
-    if (!result.ok) {
-      return await transactionFailed(
-        action,
-        transactionId,
-        controller.signal,
-        rollback,
-        toPublicError(
-          "SYTUI_TRANSACTION_FAILED",
-          "sytui transaction action failed",
-          "repair the action and retry",
-          result.cause,
-        ),
-      );
-    }
-    if (controller.signal.aborted) {
-      return await transactionCancelledWithRollback(
-        action,
-        transactionId,
-        controller.signal,
-        rollback,
-        true,
-      );
-    }
-    return success<SytuiTransactionReceipt<Value>>(
-      Object.freeze({
-        action,
-        error: null,
-        outcome: "committed",
-        rollback: "not-requested",
-        rollbackError: null,
-        transactionId,
-        value: result.value as Value,
-      }),
-    );
-  } finally {
-    for (const detach of detachSignals) detach();
-  }
-}
-
-function transactionCancelled<Value>(
-  action: string,
-  transactionId: string,
-  rollback: SytuiTransactionRollbackOutcome,
-): SytuiAdapterResult<SytuiTransactionReceipt<Value>> {
-  return success(
-    Object.freeze({
-      action,
-      error: null,
-      outcome: "cancelled" as const,
-      rollback,
-      rollbackError: null,
-      transactionId,
-      value: null,
-    }),
-  );
-}
-
-async function transactionCancelledWithRollback<Value>(
-  action: string,
-  transactionId: string,
-  signal: AbortSignal,
-  rollback: SytuiTransactionOptions<Value>["rollback"],
-  started: boolean,
-): Promise<SytuiAdapterResult<SytuiTransactionReceipt<Value>>> {
-  if (!started || rollback === undefined) {
-    return transactionCancelled(
-      action,
-      transactionId,
-      rollback === undefined ? "not-requested" : "unavailable",
-    );
-  }
-  return transactionFailed(
-    action,
-    transactionId,
-    signal,
-    rollback,
-    toPublicError(
-      "SYTUI_TRANSACTION_CANCELLED",
-      "sytui transaction action was cancelled",
-      "restore application state before retrying the action",
-    ),
-    "cancelled",
-  );
-}
-
-async function transactionFailed<Value>(
-  action: string,
-  transactionId: string,
-  signal: AbortSignal,
-  rollback: SytuiTransactionOptions<Value>["rollback"],
-  error: SytuiError,
-  cancelledOutcome: "cancelled" | undefined = undefined,
-): Promise<SytuiAdapterResult<SytuiTransactionReceipt<Value>>> {
-  if (rollback === undefined) {
-    return success(
-      Object.freeze({
-        action,
-        error,
-        outcome: (cancelledOutcome ?? "failed") as "cancelled" | "failed",
-        rollback: "unavailable" as const,
-        rollbackError: null,
-        transactionId,
-        value: null,
-      }),
-    );
-  }
-  const rollbackContext = Object.freeze({ action, failure: error, signal, transactionId });
-  try {
-    await rollback(rollbackContext);
-    return success(
-      Object.freeze({
-        action,
-        error,
-        outcome: (cancelledOutcome ?? "rolled-back") as "cancelled" | "rolled-back",
-        rollback: "completed" as const,
-        rollbackError: null,
-        transactionId,
-        value: null,
-      }),
-    );
-  } catch (rollbackCause: unknown) {
-    const rollbackError = toPublicError(
-      "SYTUI_TRANSACTION_ROLLBACK_FAILED",
-      "sytui transaction rollback failed",
-      "restore application state before retrying the action",
-      rollbackCause,
-    );
-    return success(
-      Object.freeze({
-        action,
-        error,
-        outcome: "failed" as const,
-        rollback: "failed" as const,
-        rollbackError,
-        transactionId,
-        value: null,
-      }),
-    );
   }
 }

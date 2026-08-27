@@ -641,13 +641,15 @@ describe("public takeover adapters", () => {
       codec: { parse: singleSettingCodec },
       initialValues: { value: "ready" },
     });
+    const malformedResult = { ok: true as const, value: "unused" };
+    Reflect.deleteProperty(malformedResult, "value");
     const malformed = createSytuiSettingsForm({
       fields: [
         {
           key: "value",
           kind: "text",
           label: "value",
-          parse: () => ({ ok: true }) as unknown as SytuiAdapterResult<string>,
+          parse: () => malformedResult,
         },
       ],
       source,
@@ -672,7 +674,7 @@ describe("public takeover adapters", () => {
         ],
         source,
       }),
-    ).toThrow();
+    ).toThrow("sytui settings field is malformed");
   });
 
   it("turns hostile external editor completions into redacted failures", async () => {
