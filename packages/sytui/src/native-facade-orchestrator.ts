@@ -1,0 +1,45 @@
+import {
+  createNativeOrchestrator,
+  type NativeInteractionRouteBridge,
+  type NativeOrchestrator,
+  type NativeOrchestratorOptions,
+  type NativeOrchestratorSource,
+  type NativeSessionHandle,
+} from "@sytui/host-node";
+
+interface NativeFacadeOrchestratorOptions {
+  readonly beforeSessionDispose: NonNullable<NativeOrchestratorOptions["beforeSessionDispose"]>;
+  readonly columns: number;
+  readonly onCommitAcknowledged: NonNullable<NativeOrchestratorOptions["onCommitAcknowledged"]>;
+  readonly onCommitAdmitted: NonNullable<NativeOrchestratorOptions["onCommitAdmitted"]>;
+  readonly onError: NativeOrchestratorOptions["onError"];
+  readonly onInput: NativeOrchestratorOptions["onInput"];
+  readonly onResizeAcknowledged: NativeOrchestratorOptions["onResizeAcknowledged"];
+  readonly reconciler: NativeOrchestratorOptions["reconciler"];
+  readonly routeBridge: NativeInteractionRouteBridge | null;
+  readonly rows: number;
+  readonly session: NativeSessionHandle;
+  readonly source: NativeOrchestratorSource;
+}
+
+export function createNativeFacadeOrchestrator(
+  options: NativeFacadeOrchestratorOptions,
+): NativeOrchestrator {
+  const onInput = options.routeBridge === null ? undefined : options.onInput;
+  const onResizeAcknowledged =
+    options.routeBridge === null ? undefined : options.onResizeAcknowledged;
+  return createNativeOrchestrator({
+    session: options.session,
+    source: options.source,
+    reconciler: options.reconciler,
+    ...(onInput === undefined ? {} : { onInput }),
+    ...(onResizeAcknowledged === undefined ? {} : { onResizeAcknowledged }),
+    onCommitAdmitted: options.onCommitAdmitted,
+    onCommitAcknowledged: options.onCommitAcknowledged,
+    priority: "commit",
+    beforeSessionDispose: options.beforeSessionDispose,
+    columns: options.columns,
+    rows: options.rows,
+    ...(options.onError === undefined ? {} : { onError: options.onError }),
+  });
+}

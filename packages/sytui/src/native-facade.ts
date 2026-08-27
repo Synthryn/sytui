@@ -1,5 +1,4 @@
 import {
-  createNativeOrchestrator,
   createNativeSession,
   createNativeInteractionRouteBridge,
   type InputInteractionHost,
@@ -8,12 +7,12 @@ import {
   type NativeCommitContext,
   type NativeAppliedCommit,
   type NativeInputAdmission,
+  type NativeOrchestrator,
   type NativeOrchestratorSource,
   type NativeOrchestratorSourceCommit,
   type NodeTerminalNativeInputIngress,
   type NodeTerminalNativeInputResult,
   type NativeSessionHandle,
-  type NativeResizeAcknowledgement,
   type NativeInteractionRouteBridge,
   type SemanticEventBatch,
 } from "@sytui/host-node";
@@ -21,7 +20,7 @@ import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "@sytui/co
 import { createComponentReconciler } from "@sytui/jsx";
 import type { SytuiApp } from "./facade-types.ts";
 import type { AppSource, UIElement, UIViewport } from "./public-types.ts";
-import { MAX_NATIVE_INPUT_ADMISSIONS, nativeEvidence } from "./native-input-boundary.ts";
+import { MAX_NATIVE_INPUT_ADMISSIONS } from "./native-input-boundary.ts";
 import { attachNativeFacade } from "./native-facade-lifecycle.ts";
 import {
   feedNativeInput,
@@ -29,7 +28,6 @@ import {
   type PendingNativeInput,
 } from "./native-facade-input.ts";
 import {
-  assertNativeOutputReceipt,
   nativeError,
   nativeTargetBindings,
   type NativeOutputHandler,
@@ -40,8 +38,16 @@ import {
   disposeNativeFacadeSession,
   observeNativeFacadeCleanup,
 } from "./native-facade-disposal.ts";
-import { adaptNativeOutput } from "./native-facade-output.ts";
+import { drainNativeFacadeOutput } from "./native-facade-output.ts";
 import { projectNativeRoot } from "./native-facade-theme.ts";
+import {
+  flushPendingNativePublicationsForEpoch,
+  publishAcknowledgedNativeCommit,
+  type NativeFacadePendingCommit,
+  type NativeFacadePendingPublication,
+} from "./native-facade-commit.ts";
+import { createNativeFacadeOrchestrator } from "./native-facade-orchestrator.ts";
+import { assertNativeFacadeHealthy, recordNativeFacadeError } from "./native-facade-error.ts";
 
 type NativeInputIngressHost = {
   readonly attachNativeInputIngress: (ingress: NodeTerminalNativeInputIngress) => () => void;
@@ -64,24 +70,23 @@ interface NativeFacadeBridgeOptions<State> {
   readonly theme?: StyleTheme;
   readonly styleEnvironment?: StyleEnvironment;
   readonly onOutput?: NativeOutputHandler;
+  /** Called after the initial native output reconciliation has drained. */
+  readonly onNativeOutputReady?: () => void;
+  /** Called for an applied native commit that emitted no output bytes. */
+  readonly onNativeOutputComplete?: () => void;
   readonly onError?: (error: unknown) => void | Promise<void>;
 }
 
 type NativeFacadeSource = NativeOrchestratorSource;
 type NativeComponentReconciler = ReturnType<typeof createComponentReconciler>;
-type NativeOrchestrator = ReturnType<typeof createNativeOrchestrator>;
-
 interface SourceWithIdle<State> extends AppSource<State> {
   readonly whenIdle?: () => Promise<void>;
 }
 
-interface PendingNativeCommit {
-  readonly context: NativeCommitContext;
-  readonly artifacts: InputInteractionArtifactSnapshot;
-}
-
 export interface NativeRootCommit {
+  readonly artifacts?: InputInteractionArtifactSnapshot;
   readonly epoch: bigint;
+  readonly phase: "prepared" | "committed";
   readonly root: UIElement;
   readonly viewport: UIViewport | null;
 }
@@ -115,6 +120,8 @@ export class NativeFacadeBridge<State> {
   readonly #theme: StyleTheme;
   readonly #styleEnvironment: StyleEnvironment;
   readonly #onOutput: NativeOutputHandler | undefined;
+  readonly #onNativeOutputReady: (() => void) | undefined;
+  readonly #onNativeOutputComplete: (() => void) | undefined;
   readonly #onError: ((error: unknown) => void | Promise<void>) | undefined;
   readonly #sourceBoundary: NativeFacadeSource;
   #session: NativeSessionHandle | null = null;
@@ -129,6 +136,7 @@ export class NativeFacadeBridge<State> {
   #backgroundPending = false;
   #backgroundRunning = false;
   #pendingRootCommit: NativeRootCommit | null = null;
+  #preparedRootCommit: NativeRootCommit | null = null;
   #rootCommitScheduled = false;
   #removeRootCommit: (() => void) | null = null;
   #removeInputIngress: (() => void) | null = null;
@@ -141,6 +149,8 @@ export class NativeFacadeBridge<State> {
   #committedViewportEpoch = 0n;
   #nativeViewportEpoch = -1n;
   #rootEpoch = 0n;
+  #committedRootEpoch = 0n;
+  #appliedRootEpoch = 0n;
   #nativeRootEpoch = -1n;
   #lastError: unknown = null;
   #failure: unknown = null;
@@ -151,8 +161,9 @@ export class NativeFacadeBridge<State> {
   #pendingNativeInput: PendingNativeInput | null = null;
   readonly #inputAdmissions: NativeInputAdmission[] = [];
   #lastNativeCommit: NativeCommitEvidence | null = null;
-  readonly #pendingCommitQueue: PendingNativeCommit[] = [];
-  readonly #pendingCommits = new Map<string, PendingNativeCommit>();
+  readonly #pendingCommitQueue: NativeFacadePendingCommit[] = [];
+  readonly #pendingCommits = new Map<string, NativeFacadePendingCommit>();
+  readonly #pendingNativePublications: NativeFacadePendingPublication[] = [];
   readonly #failureSignal: Promise<never>;
   #rejectFailure: ((error: unknown) => void) | null = null;
 
@@ -171,6 +182,8 @@ export class NativeFacadeBridge<State> {
     this.#theme = options.theme ?? DEFAULT_THEME;
     this.#styleEnvironment = options.styleEnvironment ?? {};
     this.#onOutput = options.onOutput;
+    this.#onNativeOutputReady = options.onNativeOutputReady;
+    this.#onNativeOutputComplete = options.onNativeOutputComplete;
     this.#onError = options.onError;
     this.#failureSignal = new Promise<never>((_resolve, reject) => {
       this.#rejectFailure = reject;
@@ -190,8 +203,10 @@ export class NativeFacadeBridge<State> {
         notify = listener;
         const upstreamUnsubscribe = this.#source.subscribe(() => {
           if (this.#disposed) return;
-          notifySourceCommit("public");
-          if (this.#rootCommitSource === undefined) this.#requestBackgroundDrain();
+          if (this.#rootCommitSource === undefined) {
+            notifySourceCommit("public");
+            this.#requestBackgroundDrain();
+          }
         });
         let active = true;
         const unsubscribe = (): void => {
@@ -245,7 +260,7 @@ export class NativeFacadeBridge<State> {
   async start(): Promise<void> {
     if (this.#disposed) throw new Error("native facade bridge is disposed");
     if (this.#started) {
-      this.#assertHealthy();
+      assertNativeFacadeHealthy(this.#failure, this.#orchestrator?.lastError);
       return;
     }
     if (this.#startOperation !== null) return this.#startOperation;
@@ -259,17 +274,17 @@ export class NativeFacadeBridge<State> {
   }
 
   async flush(): Promise<void> {
-    this.#assertHealthy();
+    assertNativeFacadeHealthy(this.#failure, this.#orchestrator?.lastError);
     if (!this.#started || this.#orchestrator === null || this.#session === null) return;
     await this.#rootCommitTail;
     await this.#orchestrator.flush();
     await this.#rootCommitTail;
     await this.#queueOutputDrain();
-    this.#assertHealthy();
+    assertNativeFacadeHealthy(this.#failure, this.#orchestrator?.lastError);
   }
 
   async whenIdle(): Promise<void> {
-    this.#assertHealthy();
+    assertNativeFacadeHealthy(this.#failure, this.#orchestrator?.lastError);
     await this.#rootCommitTail;
     const orchestrator = this.#orchestrator;
     if (orchestrator !== null) {
@@ -277,12 +292,12 @@ export class NativeFacadeBridge<State> {
       await this.#rootCommitTail;
       await this.#queueOutputDrain();
     }
-    this.#assertHealthy();
+    assertNativeFacadeHealthy(this.#failure, this.#orchestrator?.lastError);
   }
 
   resize(columns: number, rows: number): void {
     if (this.#disposed) return;
-    this.#assertHealthy();
+    assertNativeFacadeHealthy(this.#failure, this.#orchestrator?.lastError);
     try {
       this.#viewport.columns = columns;
       this.#viewport.rows = rows;
@@ -313,43 +328,43 @@ export class NativeFacadeBridge<State> {
       this.#reconciler = reconciler;
       const routeBridge = this.#createRouteBridge();
       this.#nativeRouteBridge = routeBridge;
-      const orchestrator = createNativeOrchestrator({
+      const orchestrator = createNativeFacadeOrchestrator({
         session,
         source: this.#sourceBoundary,
-        ...(routeBridge === null ? {} : { onInput: this.#routeNativeInput }),
-        ...(routeBridge === null
-          ? {}
-          : {
-              onResizeAcknowledged: (
-                acknowledgement: NativeResizeAcknowledgement,
-                origin: "control" | "physical",
-              ): void => {
-                if (origin === "control") {
-                  routeBridge.suppressResizeSequence(acknowledgement.sequence);
-                }
-              },
-            }),
+        routeBridge,
+        onInput: this.#routeNativeInput,
+        onResizeAcknowledged: (acknowledgement, origin): void => {
+          if (routeBridge !== null && origin === "control") {
+            routeBridge.suppressResizeSequence(acknowledgement.sequence);
+          }
+        },
         onCommitAdmitted: (acknowledgement): void => {
           this.#registerAdmittedCommit(acknowledgement.transaction);
         },
         onCommitAcknowledged: async (acknowledgement, _reason, applied): Promise<void> => {
+          const outputSequence = this.#nativeOutputSequence;
           await this.#queueOutputDrain();
+          if (this.#nativeOutputSequence === outputSequence) {
+            this.#onNativeOutputComplete?.();
+          }
           this.#publishAcknowledgedCommit(acknowledgement, applied);
         },
-        priority: "commit",
         beforeSessionDispose: () => this.#queueOutputDrain(),
         reconciler: {
           reconcile: () => {
             if (
               this.#rootCommitSource !== undefined &&
-              this.#rootEpoch === this.#nativeRootEpoch &&
+              (this.#preparedRootCommit?.epoch ?? this.#rootEpoch) === this.#nativeRootEpoch &&
               this.#committedViewportEpoch === this.#nativeViewportEpoch
             ) {
               return null;
             }
+            const preparedRoot = this.#preparedRootCommit;
             const viewport =
-              this.#rootCommitSource === undefined ? this.#viewport : this.#committedViewport;
+              preparedRoot?.viewport ??
+              (this.#rootCommitSource === undefined ? this.#viewport : this.#committedViewport);
             const root =
+              preparedRoot?.root ??
               this.#rootProvider?.() ??
               this.#source.render(this.#source.getSnapshot(), {
                 viewport: Object.freeze({ ...viewport }),
@@ -358,7 +373,7 @@ export class NativeFacadeBridge<State> {
               projectNativeRoot(root, this.#theme, this.#styleEnvironment),
               new Map(),
             );
-            const artifacts = this.#interaction?.artifacts;
+            const artifacts = preparedRoot?.artifacts ?? this.#interaction?.artifacts;
             const targetBindings =
               artifacts === undefined || artifacts === null
                 ? undefined
@@ -369,7 +384,7 @@ export class NativeFacadeBridge<State> {
                 : Object.freeze({
                     sessionGeneration: artifacts.sessionGeneration,
                     sceneRevision: artifacts.sceneRevision,
-                    rootEpoch: String(this.#rootEpoch),
+                    rootEpoch: String(preparedRoot?.epoch ?? this.#rootEpoch),
                     columns: viewport.columns,
                     rows: viewport.rows,
                     ...(targetBindings === undefined ? {} : { targetBindings }),
@@ -377,7 +392,7 @@ export class NativeFacadeBridge<State> {
             if (artifacts !== undefined && artifacts !== null && context !== undefined) {
               this.#pendingCommitQueue.push(Object.freeze({ context, artifacts }));
             }
-            this.#nativeRootEpoch = this.#rootEpoch;
+            this.#nativeRootEpoch = preparedRoot?.epoch ?? this.#rootEpoch;
             this.#nativeViewportEpoch = this.#committedViewportEpoch;
             return context === undefined
               ? result.encoded
@@ -403,8 +418,9 @@ export class NativeFacadeBridge<State> {
       await orchestrator.flush();
       if (this.#disposed) throw new Error("native facade bridge was disposed during startup");
       await this.#queueOutputDrain();
+      this.#onNativeOutputReady?.();
       if (this.#disposed) throw new Error("native facade bridge was disposed during startup");
-      this.#assertHealthy();
+      assertNativeFacadeHealthy(this.#failure, this.#orchestrator?.lastError);
       this.#started = true;
     } catch (error: unknown) {
       this.#recordError(error);
@@ -431,6 +447,7 @@ export class NativeFacadeBridge<State> {
     }, failures);
     this.#backgroundPending = false;
     this.#pendingRootCommit = null;
+    this.#preparedRootCommit = null;
     this.#removeRootCommit?.();
     this.#removeRootCommit = null;
     this.#removeInputIngress?.();
@@ -468,6 +485,7 @@ export class NativeFacadeBridge<State> {
     this.#inputAdmissions.length = 0;
     this.#pendingCommitQueue.length = 0;
     this.#pendingCommits.clear();
+    this.#pendingNativePublications.length = 0;
     this.#lastNativeCommit = null;
     const reconciler = this.#reconciler;
     this.#reconciler = null;
@@ -518,6 +536,8 @@ export class NativeFacadeBridge<State> {
         this.#inputAdmissions.length = 0;
         this.#pendingCommitQueue.length = 0;
         this.#pendingCommits.clear();
+        this.#preparedRootCommit = null;
+        this.#pendingNativePublications.length = 0;
         this.#lastNativeCommit = null;
         this.#unsubscribe = null;
         this.#started = false;
@@ -553,53 +573,22 @@ export class NativeFacadeBridge<State> {
     },
     applied?: NativeAppliedCommit,
   ): void {
-    if (!acknowledgement.accepted) throw new Error("native session rejected an admitted commit");
-    const pending = this.#pendingCommits.get(acknowledgement.transaction);
-    this.#pendingCommits.delete(acknowledgement.transaction);
-    const routeBridge = this.#nativeRouteBridge;
-    if (pending === undefined || routeBridge === null) return;
-    const currentArtifacts = this.#interaction?.artifacts;
-    if (
-      currentArtifacts !== undefined &&
-      currentArtifacts !== null &&
-      currentArtifacts.sceneRevision !== pending.artifacts.sceneRevision
-    ) {
-      try {
-        if (BigInt(currentArtifacts.sceneRevision) > BigInt(pending.context.sceneRevision)) return;
-      } catch {
-        throw new Error("native applied commit has a non-numeric scene revision");
-      }
-    }
-    if (applied !== undefined && applied.transaction !== acknowledgement.transaction) {
-      throw new Error("native applied commit witness does not match its acknowledgement");
-    }
-    const witness = applied ?? {
-      transaction: acknowledgement.transaction,
-      ...pending.context,
-    };
-    if (
-      witness.sessionGeneration !== pending.context.sessionGeneration ||
-      witness.sceneRevision !== pending.context.sceneRevision ||
-      witness.rootEpoch !== pending.context.rootEpoch ||
-      witness.columns !== pending.context.columns ||
-      witness.rows !== pending.context.rows
-    ) {
-      throw new Error("native applied commit witness does not match its admitted scene");
-    }
-    const commit: NativeCommitEvidence = Object.freeze({
-      acknowledged: true,
-      transaction: acknowledgement.transaction,
-      sessionGeneration: witness.sessionGeneration,
-      sceneRevision: witness.sceneRevision,
-      rootEpoch: witness.rootEpoch,
-      viewport: Object.freeze({ columns: witness.columns, rows: witness.rows }),
-      ...(witness.geometry === undefined ? {} : { geometry: witness.geometry }),
+    publishAcknowledgedNativeCommit({
+      acknowledgement,
+      ...(applied === undefined ? {} : { applied }),
+      currentArtifacts: this.#interaction?.artifacts,
+      interaction: this.#interaction,
+      onPublished: (commit) => {
+        this.#lastNativeCommit = commit;
+      },
+      pendingPublications: this.#pendingNativePublications,
+      routeBridge: this.#nativeRouteBridge,
+      takePending: (transaction) => {
+        const pending = this.#pendingCommits.get(transaction);
+        this.#pendingCommits.delete(transaction);
+        return pending;
+      },
     });
-    this.#lastNativeCommit = commit;
-    const published = routeBridge.publish(
-      nativeEvidence(commit, pending.artifacts, witness.geometry, pending.context.targetBindings),
-    );
-    if (!published.ok) throw new Error(published.error.remedy);
   }
 
   readonly #routeNativeInput = async (
@@ -685,6 +674,35 @@ export class NativeFacadeBridge<State> {
 
   #queueRootCommit(commit: NativeRootCommit): void {
     if (this.#disposed) return;
+
+    // Prepared roots must become visible to the native reconciler before the
+    // source listener's already-queued scheduler microtask can run. The
+    // corresponding committed phase still updates the public viewport and
+    // retries evidence publication after the renderer releases its lease.
+    if (commit.phase === "prepared") {
+      if (commit.epoch <= this.#rootEpoch) return;
+      this.#rootEpoch = commit.epoch;
+      this.#preparedRootCommit = commit;
+      if (this.#orchestrator !== null) {
+        this.#notifySourceCommit?.("prepared-root");
+        this.#requestBackgroundDrain();
+      }
+      return;
+    }
+
+    if (commit.epoch <= this.#committedRootEpoch) return;
+    this.#committedRootEpoch = commit.epoch;
+    if (commit.epoch > this.#rootEpoch) this.#rootEpoch = commit.epoch;
+    if (this.#preparedRootCommit?.epoch === commit.epoch) this.#preparedRootCommit = null;
+    flushPendingNativePublicationsForEpoch(
+      this.#nativeRouteBridge,
+      this.#interaction,
+      this.#pendingNativePublications,
+      (evidence) => {
+        this.#lastNativeCommit = evidence;
+      },
+      String(commit.epoch),
+    );
     this.#pendingRootCommit = commit;
     if (this.#rootCommitScheduled) return;
     this.#rootCommitScheduled = true;
@@ -705,8 +723,17 @@ export class NativeFacadeBridge<State> {
   }
 
   #applyRootCommit(commit: NativeRootCommit): void {
-    if (commit.epoch <= this.#rootEpoch) return;
-    this.#rootEpoch = commit.epoch;
+    if (commit.phase === "prepared") {
+      if (commit.epoch > this.#rootEpoch) {
+        this.#rootEpoch = commit.epoch;
+        this.#preparedRootCommit = commit;
+      }
+      return;
+    }
+    if (commit.epoch <= this.#appliedRootEpoch) return;
+    this.#appliedRootEpoch = commit.epoch;
+    if (commit.epoch > this.#rootEpoch) this.#rootEpoch = commit.epoch;
+    if (this.#preparedRootCommit?.epoch === commit.epoch) this.#preparedRootCommit = null;
     const viewport = commit.viewport ?? this.#viewport;
     const viewportChanged =
       this.#committedViewport.columns !== viewport.columns ||
@@ -730,7 +757,7 @@ export class NativeFacadeBridge<State> {
       await orchestrator.whenIdle();
       if (this.#disposed) return;
       await this.#queueOutputDrain();
-      this.#assertHealthy();
+      assertNativeFacadeHealthy(this.#failure, this.#orchestrator?.lastError);
     } catch (error: unknown) {
       this.#recordError(error);
     }
@@ -770,44 +797,34 @@ export class NativeFacadeBridge<State> {
   }
 
   async #drainOutput(): Promise<void> {
-    const session = this.#session;
-    if (session === null) return;
-    while (session.pendingOutput() > 0) {
-      const pending = session.pendingOutput();
-      const bytes = session.drainOutput(pending);
-      if (bytes.byteLength === 0) throw new Error("native facade output drain made no progress");
-      const onOutput = this.#onOutput;
-      if (onOutput === undefined) continue;
-      const output = adaptNativeOutput(bytes, this.#styleEnvironment);
-      const receipt = await onOutput(output);
-      const expectedFrameId = `native-${this.#nativeOutputSequence + 1}`;
-      assertNativeOutputReceipt(receipt, output, expectedFrameId);
-      this.#nativeOutputSequence += 1;
-    }
-  }
-
-  #assertHealthy(): void {
-    const failure = this.#failure ?? this.#orchestrator?.lastError ?? null;
-    if (failure === null) return;
-    throw nativeError(failure);
+    await drainNativeFacadeOutput({
+      onOutput: this.#onOutput,
+      outputSequence: this.#nativeOutputSequence,
+      session: this.#session,
+      setOutputSequence: (sequence) => {
+        this.#nativeOutputSequence = sequence;
+      },
+      styleEnvironment: this.#styleEnvironment,
+    });
   }
 
   #recordError(error: unknown): void {
-    this.#rejectPendingNativeInput(error);
-    if (this.#failure === null) {
-      this.#failure = error;
-      this.#rejectFailure?.(nativeError(error));
-      this.#rejectFailure = null;
-    }
-    this.#lastError = error;
-    if (this.#onError === undefined) return;
-    try {
-      const result = this.#onError(error);
-      if (result !== undefined) void this.#observeReporter(result);
-    } catch (cause: unknown) {
-      this.#failure ??= cause;
-      this.#lastError = cause;
-    }
+    recordNativeFacadeError(error, {
+      getFailure: () => this.#failure,
+      onError: this.#onError,
+      rejectPendingInput: (cause) => this.#rejectPendingNativeInput(cause),
+      setFailure: (cause) => {
+        this.#failure = cause;
+      },
+      setLastError: (cause) => {
+        this.#lastError = cause;
+      },
+      takeFailureRejection: () => {
+        const reject = this.#rejectFailure;
+        this.#rejectFailure = null;
+        return reject;
+      },
+    });
   }
 
   #rejectPendingNativeInput(error: unknown): void {
@@ -816,15 +833,6 @@ export class NativeFacadeBridge<State> {
     this.#pendingNativeInput = null;
     pending.reject(error);
   }
-
-  async #observeReporter(result: Promise<void>): Promise<void> {
-    try {
-      await result;
-    } catch (cause: unknown) {
-      this.#failure ??= cause;
-      this.#lastError = cause;
-    }
-  }
 }
 
 export function createNativeFacadeBridge<State>(
@@ -832,6 +840,7 @@ export function createNativeFacadeBridge<State>(
 ): NativeFacadeBridge<State> {
   return new NativeFacadeBridge(options);
 }
+
 export { attachNativeFacade };
 
 export function attachNativeBridge<State>(

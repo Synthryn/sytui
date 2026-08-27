@@ -1,4 +1,6 @@
 import type { StyleEnvironment } from "@sytui/core";
+import type { NativeSessionHandle } from "@sytui/host-node";
+import { assertNativeOutputReceipt, type NativeOutputHandler } from "./native-output-boundary.ts";
 
 const ESC = 0x1b;
 const CSI = 0x5b;
@@ -57,6 +59,31 @@ export function adaptNativeOutput(bytes: Uint8Array, environment: StyleEnvironme
     offset = end + 1;
   }
   return changed ? Uint8Array.from(output) : bytes;
+}
+
+export async function drainNativeFacadeOutput(options: {
+  readonly onOutput: NativeOutputHandler | undefined;
+  readonly outputSequence: number;
+  readonly session: NativeSessionHandle | null;
+  readonly setOutputSequence: (sequence: number) => void;
+  readonly styleEnvironment: StyleEnvironment;
+}): Promise<void> {
+  const session = options.session;
+  if (session === null) return;
+  let sequence = options.outputSequence;
+  while (session.pendingOutput() > 0) {
+    const pending = session.pendingOutput();
+    const bytes = session.drainOutput(pending);
+    if (bytes.byteLength === 0) throw new Error("native facade output drain made no progress");
+    const onOutput = options.onOutput;
+    if (onOutput === undefined) continue;
+    const output = adaptNativeOutput(bytes, options.styleEnvironment);
+    const receipt = await onOutput(output);
+    const expectedFrameId = `native-${sequence + 1}`;
+    assertNativeOutputReceipt(receipt, output, expectedFrameId);
+    sequence += 1;
+    options.setOutputSequence(sequence);
+  }
 }
 
 function csiEnd(bytes: Uint8Array, start: number): number | null {

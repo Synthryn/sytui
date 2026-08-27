@@ -534,6 +534,7 @@ function createPublicNativeBridge<State>(
   styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined,
 ): NativeFacadeBridge<State> {
   assembled.host.enableNativeOutputAuthority();
+  assembled.host.deferNativeOutputBarriers();
   const nativeBridge = createNativeFacadeBridge({
     source,
     viewport: dimensions,
@@ -547,6 +548,8 @@ function createPublicNativeBridge<State>(
     ...(theme === undefined ? {} : { theme }),
     ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
     onOutput: (bytes): Promise<NodeHostWriteReceipt> => assembled.host.writeNativeOutput(bytes),
+    onNativeOutputReady: () => assembled.host.markNativeOutputReady(),
+    onNativeOutputComplete: () => assembled.host.acknowledgeNativeOutput(),
   });
   return (assembled.app.setBeforeHostClose(() => nativeBridge.dispose()), nativeBridge);
 }
@@ -846,10 +849,6 @@ function initialViewport<State>(
 function configuredTTY(configured: unknown, stream: StdioInputStream | StdioOutputStream): boolean {
   if (configured === true) return true;
   if (configured !== undefined) return false;
-  return streamIsTTY(stream);
-}
-
-function streamIsTTY(stream: StdioInputStream | StdioOutputStream): boolean {
   try {
     return stream.isTTY === true;
   } catch {

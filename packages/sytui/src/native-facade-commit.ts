@@ -1,0 +1,166 @@
+import type {
+  InputInteractionArtifactSnapshot,
+  InputInteractionHost,
+  NativeAppliedCommit,
+  NativeCommitContext,
+  NativeCommitEvidence,
+  NativeInteractionEvidence,
+  NativeInteractionRouteBridge,
+} from "@sytui/host-node";
+import { nativeEvidence } from "./native-input-boundary.ts";
+
+export interface NativeFacadePendingCommit {
+  readonly context: NativeCommitContext;
+  readonly artifacts: InputInteractionArtifactSnapshot;
+}
+
+export interface NativeFacadePendingPublication {
+  readonly evidence: NativeInteractionEvidence;
+  readonly rootEpoch: string;
+}
+
+export interface NativeFacadeCommitAcknowledgement {
+  readonly accepted: boolean;
+  readonly transaction: string;
+}
+
+interface NativeEvidencePublisherOptions {
+  readonly interaction: InputInteractionHost | undefined;
+  readonly onPublished: (commit: NativeCommitEvidence) => void;
+  readonly pendingPublications: NativeFacadePendingPublication[];
+  readonly routeBridge: NativeInteractionRouteBridge | null;
+}
+
+const MAX_PENDING_NATIVE_PUBLICATIONS = 256;
+
+export function publishAcknowledgedNativeCommit(options: {
+  readonly acknowledgement: NativeFacadeCommitAcknowledgement;
+  readonly applied?: NativeAppliedCommit;
+  readonly currentArtifacts: InputInteractionArtifactSnapshot | null | undefined;
+  readonly interaction: InputInteractionHost | undefined;
+  readonly onPublished: (commit: NativeCommitEvidence) => void;
+  readonly pendingPublications: NativeFacadePendingPublication[];
+  readonly routeBridge: NativeInteractionRouteBridge | null;
+  readonly takePending: (transaction: string) => NativeFacadePendingCommit | undefined;
+}): void {
+  const { acknowledgement } = options;
+  if (!acknowledgement.accepted) throw new Error("native session rejected an admitted commit");
+  const pending = options.takePending(acknowledgement.transaction);
+  if (pending === undefined || options.routeBridge === null) return;
+  const currentArtifacts = options.currentArtifacts;
+  if (
+    currentArtifacts !== undefined &&
+    currentArtifacts !== null &&
+    currentArtifacts.sceneRevision !== pending.artifacts.sceneRevision
+  ) {
+    try {
+      if (BigInt(currentArtifacts.sceneRevision) > BigInt(pending.context.sceneRevision)) return;
+    } catch {
+      throw new Error("native applied commit has a non-numeric scene revision");
+    }
+  }
+  const applied = options.applied;
+  if (applied !== undefined && applied.transaction !== acknowledgement.transaction) {
+    throw new Error("native applied commit witness does not match its acknowledgement");
+  }
+  const witness = applied ?? {
+    transaction: acknowledgement.transaction,
+    ...pending.context,
+  };
+  if (
+    witness.sessionGeneration !== pending.context.sessionGeneration ||
+    witness.sceneRevision !== pending.context.sceneRevision ||
+    witness.rootEpoch !== pending.context.rootEpoch ||
+    witness.columns !== pending.context.columns ||
+    witness.rows !== pending.context.rows
+  ) {
+    throw new Error("native applied commit witness does not match its admitted scene");
+  }
+  const commit: NativeCommitEvidence = Object.freeze({
+    acknowledged: true,
+    transaction: acknowledgement.transaction,
+    sessionGeneration: witness.sessionGeneration,
+    sceneRevision: witness.sceneRevision,
+    rootEpoch: witness.rootEpoch,
+    viewport: Object.freeze({ columns: witness.columns, rows: witness.rows }),
+    ...(witness.geometry === undefined ? {} : { geometry: witness.geometry }),
+  });
+  const evidence = nativeEvidence(
+    commit,
+    pending.artifacts,
+    witness.geometry,
+    pending.context.targetBindings,
+  );
+  if (publishNativeEvidence({ ...options, evidence })) return;
+  if (options.pendingPublications.length >= MAX_PENDING_NATIVE_PUBLICATIONS) {
+    throw new Error("native interaction publication queue is full");
+  }
+  options.pendingPublications.push(Object.freeze({ evidence, rootEpoch: witness.rootEpoch }));
+}
+
+export function flushPendingNativePublications(
+  options: NativeEvidencePublisherOptions,
+  rootEpoch: string,
+): void {
+  if (options.pendingPublications.length === 0) return;
+  let index = 0;
+  while (index < options.pendingPublications.length) {
+    const pending = options.pendingPublications[index];
+    if (pending === undefined || pending.rootEpoch !== rootEpoch) {
+      index += 1;
+      continue;
+    }
+    if (!publishNativeEvidence({ ...options, evidence: pending.evidence })) {
+      index += 1;
+      continue;
+    }
+    options.pendingPublications.splice(index, 1);
+  }
+}
+
+export function flushPendingNativePublicationsForEpoch(
+  routeBridge: NativeInteractionRouteBridge | null,
+  interaction: InputInteractionHost | undefined,
+  pendingPublications: NativeFacadePendingPublication[],
+  onPublished: (commit: NativeCommitEvidence) => void,
+  rootEpoch: string,
+): void {
+  flushPendingNativePublications(
+    { interaction, onPublished, pendingPublications, routeBridge },
+    rootEpoch,
+  );
+}
+
+function publishNativeEvidence(
+  options: NativeEvidencePublisherOptions & { readonly evidence: NativeInteractionEvidence },
+): boolean {
+  const routeBridge = options.routeBridge;
+  if (routeBridge === null) return true;
+  const artifacts = options.interaction?.artifacts;
+  if (artifacts !== undefined && artifacts !== null) {
+    try {
+      if (BigInt(artifacts.sceneRevision) < BigInt(options.evidence.commit.sceneRevision)) {
+        return false;
+      }
+    } catch {
+      throw new Error("native interaction artifacts have a non-numeric scene revision");
+    }
+  }
+  const published = routeBridge.publish(options.evidence);
+  if (published.ok) {
+    options.onPublished(options.evidence.commit);
+    return true;
+  }
+  if (isRendererPublicationBusy(published.error)) return false;
+  throw new Error(published.error.remedy);
+}
+
+function isRendererPublicationBusy(error: {
+  readonly operation: string;
+  readonly received: readonly string[];
+}): boolean {
+  return (
+    error.operation === "interaction.artifacts.replace" &&
+    error.received.includes("renderer publication is in progress")
+  );
+}
