@@ -156,6 +156,13 @@ tabs render explicit muted labels, while disabled items keep their bindings
 present but non-dispatchable. Component defaults remain terminal-safe: clipped
 content and bounded tracks let the core renderer handle narrow viewports.
 
+## Product recipes
+
+The package test compiles the strict public recipes in
+`test/fixtures/product-recipes.ts` and checks catalogue, component,
+accessibility, and extension usage through package root exports. It also keeps
+the 20-column chart snapshot and package documentation links deterministic.
+
 ## Theme recipes
 
 `withUIThemeGlyphs(theme)` installs the public catalogue recipes and glyph

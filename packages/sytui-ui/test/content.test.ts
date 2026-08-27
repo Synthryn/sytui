@@ -22,6 +22,7 @@ import {
   MAX_MARKDOWN_LABEL_LENGTH,
   MAX_MARKDOWN_SOURCE_LENGTH,
   MarkdownController,
+  type MarkdownBlock,
 } from "../src/markdown.ts";
 import { MAX_TRANSCRIPT_SEMANTIC_PREVIEW_LENGTH } from "../src/transcript.ts";
 import { childAt, semanticRole, semanticValue } from "./helpers.ts";
@@ -30,6 +31,10 @@ function textOf(element: UIElement): string {
   const own = element.props.text;
   const value = typeof own === "string" ? own : "";
   return value + element.children.map(textOf).join("");
+}
+
+function blockSource(block: MarkdownBlock): string {
+  return "source" in block ? block.source : "";
 }
 
 function countedChunkList(length: number): {
@@ -215,7 +220,7 @@ describe("SyTUI content surfaces", () => {
     controller.setSource("first line\n");
     controller.setSource("second line\n");
 
-    expect(controller.snapshot.blocks.map((block) => block.source)).toEqual(["second line"]);
+    expect(controller.snapshot.blocks.map(blockSource)).toEqual(["second line"]);
     expect(controller.snapshot.metrics.parsedCharacters).toBe("first line\nsecond line\n".length);
     expect(controller.snapshot.metrics.resets).toBe(1);
   });
@@ -229,10 +234,7 @@ describe("SyTUI content surfaces", () => {
     }
 
     expect(controller.snapshot.source).toBe(source);
-    expect(controller.snapshot.blocks.map((block) => block.source)).toEqual([
-      "title",
-      "body continues",
-    ]);
+    expect(controller.snapshot.blocks.map(blockSource)).toEqual(["title", "body continues"]);
     expect(controller.snapshot.metrics.parsedCharacters).toBe(source.length);
     expect(controller.snapshot.metrics.resets).toBe(0);
   });
@@ -340,7 +342,7 @@ describe("SyTUI content surfaces", () => {
     chunks.push(" line\n");
     const surface = Markdown({ controller, chunks });
 
-    expect(controller.snapshot.blocks.map((block) => block.source)).toEqual(["first line"]);
+    expect(controller.snapshot.blocks.map(blockSource)).toEqual(["first line"]);
     expect(controller.snapshot.metrics.parsedCharacters).toBe("first line\n".length);
     expect(controller.snapshot.metrics.resets).toBe(0);
     expect(textOf(surface)).toContain("first line");
@@ -355,7 +357,7 @@ describe("SyTUI content surfaces", () => {
     const second = controller.setChunks(chunks);
 
     expect(first).not.toBe(second);
-    expect(second.blocks.map((block) => block.source)).toEqual(["second", "tail"]);
+    expect(second.blocks.map(blockSource)).toEqual(["second", "tail"]);
     expect(second.metrics.resets).toBe(1);
   });
 
@@ -567,7 +569,7 @@ describe("SyTUI content surfaces", () => {
     expect(replacement.truncated).toBe(false);
     expect(replacement.complete).toBe(true);
     expect(replacement.source).toBe("replacement\n");
-    expect(replacement.blocks.map((block) => block.source)).toEqual(["replacement"]);
+    expect(replacement.blocks.map(blockSource)).toEqual(["replacement"]);
     expect(replacement.metrics.resets).toBe(1);
   });
 
@@ -612,7 +614,7 @@ describe("SyTUI content surfaces", () => {
     second[0] = "second";
     controller.setChunks(second);
 
-    expect(controller.snapshot.blocks.map((block) => block.source)).toEqual(["second"]);
+    expect(controller.snapshot.blocks.map(blockSource)).toEqual(["second"]);
     expect(controller.snapshot.metrics.resets).toBe(1);
   });
 
@@ -691,7 +693,7 @@ describe("SyTUI content surfaces", () => {
 
     const snapshot = controller.snapshot;
     expect(snapshot.source).toBe(sourceChunks.join(""));
-    expect(snapshot.blocks.map((block) => block.source)).toEqual(["title", "body continues"]);
+    expect(snapshot.blocks.map(blockSource)).toEqual(["title", "body continues"]);
     expect(snapshot.metrics.parsedCharacters).toBe(snapshot.source.length);
     expect(snapshot.metrics.resets).toBe(0);
   });
@@ -701,7 +703,7 @@ describe("SyTUI content surfaces", () => {
     controller.setChunks(["first\n"]);
     controller.setChunks(["second\n"]);
 
-    expect(controller.snapshot.blocks.map((block) => block.source)).toEqual(["second"]);
+    expect(controller.snapshot.blocks.map(blockSource)).toEqual(["second"]);
     expect(controller.snapshot.metrics.resets).toBe(1);
   });
 
@@ -711,7 +713,7 @@ describe("SyTUI content surfaces", () => {
     controller.setChunks(["fi", "rst\nnext"]);
 
     expect(controller.snapshot.source).toBe("first\nnext");
-    expect(controller.snapshot.blocks.map((block) => block.source)).toEqual(["first", "next"]);
+    expect(controller.snapshot.blocks.map(blockSource)).toEqual(["first", "next"]);
     expect(controller.snapshot.metrics.resets).toBe(0);
   });
 
