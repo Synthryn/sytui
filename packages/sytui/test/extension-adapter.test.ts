@@ -154,28 +154,66 @@ describe("public extension takeover adapter", () => {
     });
   });
 
+  it("passes an opaque handle to host admission before loading its runner", () => {
+    let loaderCalls = 0;
+    const handle = createComponentRunnerHandle(() => {
+      loaderCalls += 1;
+      return {
+        start: () => Promise.resolve({ kind: "ready", memoryBytes: 1, imports: [] }),
+        turn: () => Promise.resolve({ kind: "trap", trapCode: "unused" }),
+        stop: () => Promise.resolve(undefined),
+        forceDispose: () => undefined,
+      };
+    });
+    const result = createSytuiExtensionAdapter({
+      manifest: manifest({ extensionApi: ">=0.5 <0.6" }),
+      policy: policy(),
+      runner: handle,
+      executionGate: runtime().executionGate,
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_COMPONENT_API_UNSUPPORTED", redacted: true },
+    });
+    expect(loaderCalls).toBe(0);
+  });
+
   it("refuses a raw runner object before any extension callback can run", () => {
     const host = runtime();
+    let callbacks = 0;
     const rawRunner = {
-      start: async () => {
-        throw new Error("must not start");
+      start: () => {
+        callbacks += 1;
+        return Promise.reject(new Error("must not start"));
       },
-      turn: () => Promise.resolve({ kind: "trap", trapCode: "unused" }),
-      stop: () => Promise.resolve(undefined),
-      forceDispose: () => undefined,
+      turn: () => {
+        callbacks += 1;
+        return Promise.resolve({ kind: "trap", trapCode: "unused" });
+      },
+      stop: () => {
+        callbacks += 1;
+        return Promise.resolve(undefined);
+      },
+      forceDispose: () => {
+        callbacks += 1;
+      },
     };
     const result = createSytuiExtensionAdapter({
       manifest: manifest(),
       policy: policy(),
+      // Deliberately violate the public type to exercise the runtime trust boundary.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       runner: rawRunner as unknown as SytuiExtensionAdapterOptions["runner"],
       executionGate: host.executionGate,
     });
 
     expect(result).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_COMPONENT_IMPORT_DENIED", redacted: true },
+      error: { code: "SYTUI_EXTENSION_ADAPTER_INPUT_INVALID", redacted: true },
     });
     expect(host.starts).toBe(0);
+    expect(callbacks).toBe(0);
   });
 
   it("serializes lifecycle ownership and refuses calls after close", async () => {

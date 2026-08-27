@@ -1,5 +1,6 @@
 import {
   createComponentSupervisor,
+  ComponentRunnerHandle,
   type ComponentCloseReceipt,
   type ComponentDispatchInput,
   type ComponentExecutionGate,
@@ -8,7 +9,6 @@ import {
   type ComponentManifest,
   type ComponentRestartReceipt,
   type ComponentRunner,
-  type ComponentRunnerHandle,
   type ComponentStartReceipt,
   type ComponentSupervisor,
   type ComponentSupervisorSnapshot,
@@ -192,16 +192,8 @@ function closedFailure<Value = never>(): SytuiAdapterResult<Value> {
 
 function isExtensionOptions(value: unknown): value is SytuiExtensionAdapterOptions {
   if (!isRecord(value)) return false;
-  if (!isRecord(value.runner) || !isRecord(value.executionGate)) return false;
-  if (
-    typeof value.runner.start !== "function" ||
-    typeof value.runner.turn !== "function" ||
-    typeof value.runner.stop !== "function" ||
-    typeof value.runner.forceDispose !== "function" ||
-    typeof value.executionGate.run !== "function"
-  ) {
-    return false;
-  }
+  if (!(value.runner instanceof ComponentRunnerHandle)) return false;
+  if (!isRecord(value.executionGate) || typeof value.executionGate.run !== "function") return false;
   return value.signal === undefined || isAbortSignal(value.signal);
 }
 
