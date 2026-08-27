@@ -79,12 +79,7 @@
     ],
     "attestationBuildRecords": ["manifest", "checksums", "provenance"],
     "provenanceToolchain": ["rustc"],
-    "provenanceReproducibility": [
-      "sourceDateEpoch",
-      "incremental",
-      "pathRemapPrefix",
-      "rebuild"
-    ],
+    "provenanceReproducibility": ["sourceDateEpoch", "incremental", "pathRemapPrefix", "rebuild"],
     "provenanceRebuild": ["checked", "sha256"],
     "provenanceNotices": ["required", "files"],
     "provenanceSymbol": ["tool", "symbol"],
@@ -163,6 +158,7 @@
       "packages/sytui-host-node/scripts/native-aggregate.mjs",
       "packages/sytui/scripts/native-provenance.mjs",
       "packages/sytui/scripts/native-provenance-schema.mjs",
+      "packages/sytui/scripts/native-provenance-format.mjs",
       "packages/sytui-host-node/native-provenance-schema.json"
     ],
     "nativeBuildInputFileRoots": [
@@ -174,6 +170,7 @@
       "packages/sytui-host-node/scripts/native-aggregate.mjs",
       "packages/sytui/scripts/native-provenance.mjs",
       "packages/sytui/scripts/native-provenance-schema.mjs",
+      "packages/sytui/scripts/native-provenance-format.mjs",
       "packages/sytui-host-node/native-provenance-schema.json"
     ],
     "nativeBuildInputDirectoryRoots": [
@@ -182,11 +179,7 @@
       "crates/sytui-terminal",
       "crates/sytui-napi"
     ],
-    "requiredNativeBuildInputs": [
-      "Cargo.toml",
-      "Cargo.lock",
-      "rust-toolchain.toml"
-    ],
+    "requiredNativeBuildInputs": ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"],
     "attestationSource": {
       "config": "packages/sytui-host-node/native-artifacts.json",
       "cargoLock": "Cargo.lock",

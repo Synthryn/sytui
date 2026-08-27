@@ -17,6 +17,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
 import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
+import { formatGeneratedJson, prettyJson } from "./native-provenance-format.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
@@ -46,6 +47,7 @@ const NATIVE_PROVENANCE_INPUT_PATHS = Object.freeze([
   "packages/sytui-host-node/scripts/native-aggregate.mjs",
   "packages/sytui/scripts/native-provenance.mjs",
   "packages/sytui/scripts/native-provenance-schema.mjs",
+  "packages/sytui/scripts/native-provenance-format.mjs",
   "spec/sytui/native-slice-manifest.json",
   "spec/sytui/manifest.json",
   "LICENSE",
@@ -146,10 +148,6 @@ function stableValue(value) {
 
 function canonicalJson(value) {
   return JSON.stringify(stableValue(value));
-}
-
-function prettyJson(value) {
-  return `${JSON.stringify(value, null, 2)}\n`;
 }
 
 function readJson(path, label) {
@@ -1161,6 +1159,7 @@ export function assertNativeArtifactAttestation({
 
 export function writeNativeDependencyInventory(inventory = generateNativeDependencyInventory()) {
   writeFileSync(INVENTORY_PATH, prettyJson(inventory));
+  formatGeneratedJson(INVENTORY_PATH);
   writeFileSync(ROOT_NOTICE_PATH, renderNativeNotice(inventory));
   return inventory;
 }

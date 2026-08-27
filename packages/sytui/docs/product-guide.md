@@ -16,16 +16,16 @@ catalogue with `verifyCatalogueHash()` before using it.
 The catalogue is grouped below. The names are public exports, not import paths
 for implementation modules.
 
-| Group | Components |
-| --- | --- |
-| Layout | `AppShell`, `ResponsiveShell`, `Stack`, `Sidebar`, `Navbar`, `Panel`, `Focusable`, `Box`, `Column`, `Row`, `Overlay`, `ScrollArea`, `SplitPane` |
-| Content | `Text`, `RichText`, `Markdown`, `CodeBlock`, `Diff`, `Transcript`, `LogViewer`, `Inspector`, `Chart`, `KeyboardLegend`, `Media`, `Image`, `ThemePreview` |
-| Forms | `Button`, `Input`, `Editor`, `Composer`, `Form`, `FormField`, `Checkbox`, `Radio`, `RadioGroup`, `Switch`, `SecretInput`, `Select`, `Combobox`, `SegmentedControl` |
-| Navigation | `List`, `Table`, `Tabs`, `Tree`, `Menu`, `ContextMenu`, `CommandPalette` |
+| Group                 | Components                                                                                                                                                                                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Layout                | `AppShell`, `ResponsiveShell`, `Stack`, `Sidebar`, `Navbar`, `Panel`, `Focusable`, `Box`, `Column`, `Row`, `Overlay`, `ScrollArea`, `SplitPane`                                                                                                    |
+| Content               | `Text`, `RichText`, `Markdown`, `CodeBlock`, `Diff`, `Transcript`, `LogViewer`, `Inspector`, `Chart`, `KeyboardLegend`, `Media`, `Image`, `ThemePreview`                                                                                           |
+| Forms                 | `Button`, `Input`, `Editor`, `Composer`, `Form`, `FormField`, `Checkbox`, `Radio`, `RadioGroup`, `Switch`, `SecretInput`, `Select`, `Combobox`, `SegmentedControl`                                                                                 |
+| Navigation            | `List`, `Table`, `Tabs`, `Tree`, `Menu`, `ContextMenu`, `CommandPalette`                                                                                                                                                                           |
 | Overlays and feedback | `Dialog`, `Drawer`, `Popover`, `Alert`, `ConfirmDialog`, `Toast`, `ToastStack`, `Progress`, `StatusBar`, `StatusState`, `EmptyState`, `LoadingState`, `FailureState`, `Badge`, `Divider`, `Spinner`, `Meter`, `Pagination`, `Accordion`, `Tooltip` |
-| Agent workflow | `AgentStream`, `StructuredToolParts`, `ApprovalQueue`, `QuestionQueue`, `PromptCompletion`, `PromptHistory`, `PromptTools`, `WhichKey` |
-| Data and documents | `DataGrid`, `VirtualizedList`, `DocumentEditor` |
-| Theme | `ThemePicker` |
+| Agent workflow        | `AgentStream`, `StructuredToolParts`, `ApprovalQueue`, `QuestionQueue`, `PromptCompletion`, `PromptHistory`, `PromptTools`, `WhichKey`                                                                                                             |
+| Data and documents    | `DataGrid`, `VirtualizedList`, `DocumentEditor`                                                                                                                                                                                                    |
+| Theme                 | `ThemePicker`                                                                                                                                                                                                                                      |
 
 All catalogue components return immutable authoring values. They accept the
 shared style, semantic, binding, and child props where those props make sense.
@@ -62,8 +62,14 @@ const source = createAppSource<State>({
       >
         <Stack direction="column">
           <Panel label="builds">
-            {state.status === "loading" ? <LoadingState label="Builds" /> : <Text text={state.status} />}
-            <Button commandId="build.retry" label="Retry">Retry</Button>
+            {state.status === "loading" ? (
+              <LoadingState label="Builds" />
+            ) : (
+              <Text text={state.status} />
+            )}
+            <Button commandId="build.retry" label="Retry">
+              Retry
+            </Button>
           </Panel>
         </Stack>
       </AppShell>
