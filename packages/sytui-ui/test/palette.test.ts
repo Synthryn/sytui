@@ -11,7 +11,8 @@ import {
   MAX_COMMAND_PALETTE_QUERY_TOKENS,
   MAX_COMMAND_PALETTE_RESULTS,
 } from "../src/catalogue/palette.ts";
-import { childAt, semanticRole } from "./helpers.ts";
+import { createActionRegistry } from "../src/actions.ts";
+import { childAt, nodeForCommand, projectUi, semanticRole } from "./helpers.ts";
 
 const items = [
   { id: "build", label: "Build project", keywords: ["compile", "check"] },
@@ -178,6 +179,41 @@ describe("@sytui/ui command palette", () => {
     expect(results.children[0]?.props).toMatchObject({ semantics: { name: "Run custom build" } });
     expect(results.children[1]?.props).toMatchObject({ semantics: { name: "Local action" } });
     expect(results.children[0]?.props.semantics).toMatchObject({ description: "application · B" });
+  });
+
+  it("routes a local command palette item through the same keyboard and pointer action", async () => {
+    const palette = CommandPalette({
+      id: "palette",
+      open: true,
+      items: [{ id: "project.build", label: "Build project", commandId: "project.build" }],
+    });
+    const scene = projectUi(palette);
+    const actions = createActionRegistry();
+    const routes: string[] = [];
+    expect(
+      actions.register("project.build", ({ inputRoute }) => {
+        routes.push(inputRoute);
+      }),
+    ).toMatchObject({ ok: true });
+    const node = nodeForCommand(scene, "project.build");
+
+    await expect(
+      actions.dispatch(scene, node.id, { kind: "keyboard", key: "Enter" }),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { commandId: "project.build", inputRoute: "keyboard" },
+    });
+    await expect(
+      actions.dispatch(scene, node.id, {
+        kind: "pointer",
+        gesture: "activate",
+        button: "primary",
+      }),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { commandId: "project.build", inputRoute: "pointer" },
+    });
+    expect(routes).toEqual(["keyboard", "pointer"]);
   });
 
   it("keeps controller active selection and arrow navigation visible after filtering", () => {

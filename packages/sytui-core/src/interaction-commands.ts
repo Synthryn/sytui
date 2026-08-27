@@ -278,7 +278,7 @@ export class CommandRegistry {
     });
     const pendingConflicts: CommandConflictDiagnostic[] = [];
     for (const existing of this.#commands.values()) {
-      const sameKeyboard = keyboard.filter((signature) => existing.keyboard.includes(signature));
+      const sameKeyboard = [...new Set(keyboard)].filter((s) => existing.keyboard.includes(s));
       for (const signature of sameKeyboard) {
         if (
           commandsOverlap(existing.definition, definition) &&
@@ -303,7 +303,7 @@ export class CommandRegistry {
       pendingConflicts.push(
         ...this.keyboardPrefixConflicts(existing.definition, definition, keyboard),
       );
-      const samePointer = pointer.filter((signature) => existing.pointer.includes(signature));
+      const samePointer = [...new Set(pointer)].filter((s) => existing.pointer.includes(s));
       for (const signature of samePointer) {
         if (
           commandsOverlap(existing.definition, definition) &&
@@ -703,8 +703,8 @@ export class CommandRegistry {
   ): readonly CommandConflictDiagnostic[] {
     if (!commandsOverlap(existing, incoming)) return [];
     const conflicts: CommandConflictDiagnostic[] = [];
-    for (const existingSignature of this.#commands.get(existing.id)?.keyboard ?? []) {
-      for (const incomingSignature of incomingKeyboard) {
+    for (const existingSignature of new Set(this.#commands.get(existing.id)?.keyboard ?? [])) {
+      for (const incomingSignature of new Set(incomingKeyboard)) {
         if (existingSignature === incomingSignature) continue;
         const shorter = shorterPrefix(existingSignature, incomingSignature);
         if (shorter === null) continue;
@@ -730,7 +730,7 @@ export class CommandRegistry {
       for (let rightIndex = leftIndex + 1; rightIndex < values.length; rightIndex += 1) {
         const right = values[rightIndex];
         if (right === undefined) continue;
-        for (const signature of left.keyboard) {
+        for (const signature of new Set(left.keyboard)) {
           if (
             right.keyboard.includes(signature) &&
             commandsOverlap(left.definition, right.definition)
@@ -741,8 +741,8 @@ export class CommandRegistry {
           }
         }
         if (commandsOverlap(left.definition, right.definition)) {
-          for (const leftSignature of left.keyboard) {
-            for (const rightSignature of right.keyboard) {
+          for (const leftSignature of new Set(left.keyboard)) {
+            for (const rightSignature of new Set(right.keyboard)) {
               if (leftSignature === rightSignature) continue;
               const shorter = shorterPrefix(leftSignature, rightSignature);
               if (shorter === null) continue;
@@ -757,7 +757,7 @@ export class CommandRegistry {
             }
           }
         }
-        for (const signature of left.pointer) {
+        for (const signature of new Set(left.pointer)) {
           if (
             right.pointer.includes(signature) &&
             commandsOverlap(left.definition, right.definition)

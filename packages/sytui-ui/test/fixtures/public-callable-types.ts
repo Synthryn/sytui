@@ -1,8 +1,22 @@
-import { Button, Chart, CommandPalette, Editor, Panel, Text } from "../../dist/index.js";
+import {
+  Button,
+  Chart,
+  CommandPalette,
+  Editor,
+  Panel,
+  Text,
+  createActionRegistry,
+} from "../../dist/index.js";
 
 Button({ label: "Open", commandId: "open" });
 Chart({ points: [], maxValue: 10 });
 CommandPalette({ items: [], query: "" });
+const recipeActions = createActionRegistry();
+recipeActions.register("project.build", () => undefined);
+CommandPalette({
+  open: true,
+  items: [{ id: "project.build", label: "Build project", commandId: "project.build" }],
+});
 Panel({ label: "status", children: Text({ text: "ready" }) });
 Editor({ label: "message", value: "draft" });
 
