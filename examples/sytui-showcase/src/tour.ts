@@ -69,7 +69,10 @@ export async function runInteractionTour(): Promise<ShowcaseTourReport> {
       throw new Error("tour dialog did not close from a public action");
     }
     steps.push("action: close toast");
-    return Object.freeze({ steps: Object.freeze(steps), framesWritten: output.framesWritten });
+    return Object.freeze({
+      steps: Object.freeze(steps),
+      framesWritten: showcase.app.snapshot.framesWritten,
+    });
   } finally {
     await showcase.close();
   }
@@ -148,10 +151,8 @@ class TourOutput extends EventEmitter implements SytuiOutputStream {
   readonly columns = 80;
   readonly isTTY = true;
   readonly rows = 32;
-  framesWritten = 0;
 
   write(_bytes: Uint8Array): boolean {
-    this.framesWritten += 1;
     return true;
   }
 }
