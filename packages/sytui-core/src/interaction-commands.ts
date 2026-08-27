@@ -174,14 +174,8 @@ export class CommandRegistry {
   constructor(
     options: Readonly<{ readonly maxCommands?: number; readonly maxBindings?: number }> = {},
   ) {
-    this.#maxCommands = Math.min(
-      MAX_INTERACTION_COMMANDS,
-      Math.max(1, Math.floor(options.maxCommands ?? MAX_INTERACTION_COMMANDS)),
-    );
-    this.#maxBindings = Math.min(
-      MAX_INTERACTION_BINDINGS,
-      Math.max(1, Math.floor(options.maxBindings ?? MAX_INTERACTION_BINDINGS)),
-    );
+    this.#maxCommands = normalizeLimit(options.maxCommands, MAX_INTERACTION_COMMANDS);
+    this.#maxBindings = normalizeLimit(options.maxBindings, MAX_INTERACTION_BINDINGS);
   }
 
   get limits(): Readonly<{ readonly maxBindings: number; readonly maxCommands: number }> {
@@ -770,6 +764,11 @@ export class CommandRegistry {
       }
     }
   }
+}
+
+function normalizeLimit(value: number | undefined, maximum: number): number {
+  if (value === undefined || !Number.isFinite(value)) return maximum;
+  return Math.min(maximum, Math.max(1, Math.floor(value)));
 }
 
 function commandIncluded(
