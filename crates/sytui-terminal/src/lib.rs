@@ -11,6 +11,7 @@ mod events;
 mod io;
 mod key;
 mod lifecycle;
+mod platform;
 mod records;
 mod signals;
 
@@ -25,6 +26,10 @@ pub use key::{InputParser, Key, KeyParseError, MAX_INPUT_BUFFER_BYTES, parse_key
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,
     SessionError, TerminalSession, WritePolicy, WriteReceipt,
+};
+pub use platform::{
+    PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, TerminalAdapterError,
+    TerminalObservation, TerminalRoute,
 };
 pub use records::{
     MouseAction, MouseButton, MouseEvent, RecordParseError, parse_mouse, parse_resize,

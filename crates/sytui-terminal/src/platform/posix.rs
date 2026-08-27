@@ -1,0 +1,327 @@
+//! POSIX process-stdio adapter.
+
+#![expect(
+    clippy::disallowed_methods,
+    reason = "The POSIX terminal adapter owns process stdio acquisition at the native boundary."
+)]
+
+use std::collections::VecDeque;
+use std::io::{self, Read, Stdin, Stdout, Write};
+use std::sync::{Arc, Mutex};
+
+use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
+use rustix::termios::{OptionalActions, Termios, isatty, tcgetattr, tcgetwinsize, tcsetattr};
+
+use super::{
+    TerminalAdapterError, TerminalObservation, TerminalRoute, capabilities_from_environment,
+};
+use crate::{
+    CapabilityEvidence, PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError,
+    TerminalPlatform, TerminalSize,
+};
+
+#[derive(Debug)]
+struct PosixState {
+    input: Stdin,
+    injected_input: VecDeque<u8>,
+    output: Stdout,
+    capabilities: TerminalCapabilities,
+    original_termios: Termios,
+    original_flags: OFlags,
+    raw_mode: bool,
+    alternate_screen: bool,
+    closed: bool,
+}
+
+/// Byte IO backed by the process's POSIX standard streams.
+#[derive(Clone, Debug)]
+pub struct PhysicalTerminalIo {
+    state: Arc<Mutex<PosixState>>,
+}
+
+/// Raw-mode, alternate-screen and size operations for a POSIX terminal.
+#[derive(Clone, Debug)]
+pub struct PhysicalTerminalPlatform {
+    state: Arc<Mutex<PosixState>>,
+}
+
+/// An observed POSIX process terminal and its split IO/platform handles.
+#[derive(Clone, Debug)]
+pub struct PhysicalTerminal {
+    io: PhysicalTerminalIo,
+    platform: PhysicalTerminalPlatform,
+    observation: TerminalObservation,
+}
+
+impl PhysicalTerminal {
+    /// Open standard input and output after proving that both are terminals.
+    ///
+    /// No terminal mode is changed until the returned platform handle is used
+    /// by [`crate::TerminalSession::open`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TerminalAdapterError::NotTerminal`] when either standard
+    /// stream is not a terminal, or a probe error when mode or size evidence
+    /// cannot be read.
+    pub fn open() -> Result<Self, TerminalAdapterError> {
+        let input = io::stdin();
+        let output = io::stdout();
+        let input_is_terminal = isatty(&input);
+        let output_is_terminal = isatty(&output);
+        if !input_is_terminal || !output_is_terminal {
+            return Err(TerminalAdapterError::NotTerminal);
+        }
+        let original_termios = tcgetattr(&input).map_err(|error| TerminalAdapterError::Io {
+            operation: "read POSIX terminal mode",
+            kind: error.kind(),
+        })?;
+        let original_flags = fcntl_getfl(&input).map_err(|error| TerminalAdapterError::Io {
+            operation: "read POSIX input flags",
+            kind: error.kind(),
+        })?;
+        let size = query_size(&input, &output)?;
+        let capabilities = capabilities_from_environment(
+            input_is_terminal,
+            output_is_terminal,
+            CapabilityEvidence::Supported,
+        );
+        let state = Arc::new(Mutex::new(PosixState {
+            input,
+            injected_input: VecDeque::new(),
+            output,
+            capabilities,
+            original_termios,
+            original_flags,
+            raw_mode: false,
+            alternate_screen: false,
+            closed: false,
+        }));
+        let io = PhysicalTerminalIo { state: Arc::clone(&state) };
+        let platform = PhysicalTerminalPlatform { state };
+        Ok(Self {
+            io,
+            platform,
+            observation: TerminalObservation {
+                route: TerminalRoute::Posix,
+                size,
+                capabilities,
+                input_is_terminal,
+                output_is_terminal,
+            },
+        })
+    }
+
+    /// Return the facts observed during opening.
+    #[must_use]
+    pub const fn observation(&self) -> TerminalObservation {
+        self.observation
+    }
+
+    /// Return independent handles that share one terminal ownership state.
+    #[must_use]
+    pub fn split(&self) -> (PhysicalTerminalIo, PhysicalTerminalPlatform) {
+        (self.io.clone(), self.platform.clone())
+    }
+
+    /// Return a clone of the byte IO handle.
+    #[must_use]
+    pub fn io(&self) -> PhysicalTerminalIo {
+        self.io.clone()
+    }
+
+    /// Return a clone of the platform ownership handle.
+    #[must_use]
+    pub fn platform(&self) -> PhysicalTerminalPlatform {
+        self.platform.clone()
+    }
+}
+
+impl PhysicalTerminalIo {
+    /// Queue bytes for deterministic host or test ingress before physical reads.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TerminalAdapterError::NotTerminal`] when this adapter has
+    /// already been closed.
+    pub fn push_input(&self, bytes: &[u8]) -> Result<(), TerminalAdapterError> {
+        let mut state = self.state.lock().map_err(|_| TerminalAdapterError::CapabilityProbe)?;
+        if state.closed {
+            return Err(TerminalAdapterError::NotTerminal);
+        }
+        state.injected_input.extend(bytes.iter().copied());
+        Ok(())
+    }
+
+    /// Mark the shared stream closed without changing process descriptors.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TerminalAdapterError::CapabilityProbe`] when adapter state
+    /// cannot be locked.
+    pub fn close(&self) -> Result<(), TerminalAdapterError> {
+        let mut state = self.state.lock().map_err(|_| TerminalAdapterError::CapabilityProbe)?;
+        state.closed = true;
+        Ok(())
+    }
+}
+
+impl TerminalIo for PhysicalTerminalIo {
+    fn read(&mut self, bytes: &mut [u8]) -> Result<usize, TerminalIoError> {
+        let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
+        if state.closed {
+            return Err(TerminalIoError::Closed);
+        }
+        if !state.injected_input.is_empty() {
+            let count = bytes.len().min(state.injected_input.len());
+            for slot in bytes.iter_mut().take(count) {
+                if let Some(value) = state.injected_input.pop_front() {
+                    *slot = value;
+                }
+            }
+            return Ok(count);
+        }
+        state.input.read(bytes).map_err(|error| map_io_error(&error))
+    }
+
+    fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
+        let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
+        if state.closed {
+            return Err(TerminalIoError::Closed);
+        }
+        state.output.write(bytes).map_err(|error| map_io_error(&error))
+    }
+
+    fn flush(&mut self) -> Result<(), TerminalIoError> {
+        let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
+        if state.closed {
+            return Err(TerminalIoError::Closed);
+        }
+        state.output.flush().map_err(|error| map_io_error(&error))
+    }
+}
+
+impl TerminalPlatform for PhysicalTerminalPlatform {
+    fn capabilities(&self) -> TerminalCapabilities {
+        self.state
+            .lock()
+            .map_or_else(|_| TerminalCapabilities::unavailable(), |state| state.capabilities)
+    }
+
+    fn size(&self) -> Result<TerminalSize, PlatformError> {
+        let state = self.state.lock().map_err(|_| PlatformError::Failed)?;
+        if state.closed {
+            return Err(PlatformError::Failed);
+        }
+        query_size(&state.input, &state.output).map_err(|_| PlatformError::Failed)
+    }
+
+    fn enable_raw_mode(&mut self) -> Result<(), PlatformError> {
+        let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
+        if state.closed {
+            return Err(PlatformError::Failed);
+        }
+        if state.raw_mode {
+            return Ok(());
+        }
+        let mut raw = state.original_termios.clone();
+        raw.make_raw();
+        tcsetattr(&state.input, OptionalActions::Drain, &raw).map_err(|_| PlatformError::Failed)?;
+        let mut flags = state.original_flags;
+        flags.insert(OFlags::NONBLOCK);
+        if fcntl_setfl(&state.input, flags).is_err() {
+            let _ = tcsetattr(&state.input, OptionalActions::Now, &state.original_termios);
+            return Err(PlatformError::Failed);
+        }
+        state.raw_mode = true;
+        Ok(())
+    }
+
+    fn disable_raw_mode(&mut self) -> Result<(), PlatformError> {
+        let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
+        if !state.raw_mode {
+            return Ok(());
+        }
+        tcsetattr(&state.input, OptionalActions::Flush, &state.original_termios)
+            .map_err(|_| PlatformError::Failed)?;
+        fcntl_setfl(&state.input, state.original_flags).map_err(|_| PlatformError::Failed)?;
+        state.raw_mode = false;
+        Ok(())
+    }
+
+    fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
+        let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
+        if state.closed {
+            return Err(PlatformError::Failed);
+        }
+        if state.alternate_screen {
+            return Ok(());
+        }
+        write_control(&mut state.output, b"\x1b[?1049h")?;
+        state.alternate_screen = true;
+        Ok(())
+    }
+
+    fn leave_alternate_screen(&mut self) -> Result<(), PlatformError> {
+        let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
+        if !state.alternate_screen {
+            return Ok(());
+        }
+        write_control(&mut state.output, b"\x1b[?1049l")?;
+        state.alternate_screen = false;
+        Ok(())
+    }
+}
+
+impl Drop for PhysicalTerminalIo {
+    fn drop(&mut self) {
+        restore_when_last_handle(&self.state);
+    }
+}
+
+impl Drop for PhysicalTerminalPlatform {
+    fn drop(&mut self) {
+        restore_when_last_handle(&self.state);
+    }
+}
+
+fn query_size(input: &Stdin, output: &Stdout) -> Result<TerminalSize, TerminalAdapterError> {
+    let size = tcgetwinsize(output).or_else(|_| tcgetwinsize(input)).map_err(|error| {
+        TerminalAdapterError::Io { operation: "query POSIX terminal size", kind: error.kind() }
+    })?;
+    let size = TerminalSize::new(size.ws_col, size.ws_row);
+    if size.is_valid() { Ok(size) } else { Err(TerminalAdapterError::SizeUnavailable) }
+}
+
+fn write_control(output: &mut Stdout, bytes: &[u8]) -> Result<(), PlatformError> {
+    output.write_all(bytes).map_err(|_| PlatformError::Failed)?;
+    output.flush().map_err(|_| PlatformError::Failed)
+}
+
+fn restore_when_last_handle(state: &Arc<Mutex<PosixState>>) {
+    if Arc::strong_count(state) != 1 {
+        return;
+    }
+    let Ok(mut state) = state.lock() else { return };
+    if state.alternate_screen && write_control(&mut state.output, b"\x1b[?1049l").is_ok() {
+        state.alternate_screen = false;
+    }
+    if state.raw_mode
+        && tcsetattr(&state.input, OptionalActions::Flush, &state.original_termios).is_ok()
+        && fcntl_setfl(&state.input, state.original_flags).is_ok()
+    {
+        state.raw_mode = false;
+    }
+}
+
+fn map_io_error(error: &io::Error) -> TerminalIoError {
+    match error.kind() {
+        io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted => TerminalIoError::WouldBlock,
+        io::ErrorKind::BrokenPipe
+        | io::ErrorKind::UnexpectedEof
+        | io::ErrorKind::NotConnected
+        | io::ErrorKind::ConnectionAborted
+        | io::ErrorKind::ConnectionReset => TerminalIoError::Closed,
+        _ => TerminalIoError::Failed,
+    }
+}

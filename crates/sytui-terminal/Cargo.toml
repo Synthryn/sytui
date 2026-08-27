@@ -15,5 +15,11 @@ fake-io = []
 sytui-protocol = { workspace = true }
 vte = { version = "0.15.0", default-features = false }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.4", default-features = false, features = ["fs", "std", "termios"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", default-features = false, features = ["Win32_Foundation", "Win32_System_Console"] }
+
 [lints]
 workspace = true

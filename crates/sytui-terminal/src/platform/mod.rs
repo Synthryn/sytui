@@ -1,0 +1,197 @@
+//! Operating-system terminal adapters.
+//!
+//! The lifecycle crate keeps terminal operations injectable, while this module
+//! supplies the concrete process-stdio implementation used by native hosts.
+//! The adapter observes the controlling terminal before acquiring any modes;
+//! unknown or unavailable capabilities remain disabled instead of being
+//! inferred from a framework default.
+
+use core::fmt;
+use std::io;
+
+use crate::{CapabilityEvidence, TerminalCapabilities, TerminalColorDepth, TerminalSize};
+
+#[cfg(unix)]
+mod posix;
+#[cfg(not(any(unix, windows)))]
+mod unsupported;
+#[cfg(windows)]
+mod windows;
+
+#[cfg(unix)]
+pub use posix::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};
+#[cfg(not(any(unix, windows)))]
+pub use unsupported::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};
+#[cfg(windows)]
+pub use windows::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};
+
+/// Operating-system route selected by a physical adapter.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TerminalRoute {
+    /// POSIX terminal descriptors and termios state.
+    Posix,
+    /// Windows console handles and console mode state.
+    Windows,
+    /// This target does not provide a supported process terminal adapter.
+    Unsupported,
+}
+
+impl fmt::Display for TerminalRoute {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Posix => "posix",
+            Self::Windows => "windows",
+            Self::Unsupported => "unsupported",
+        })
+    }
+}
+
+/// Reason a physical terminal could not be opened or restored.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TerminalAdapterError {
+    /// Standard input and output are not attached to an interactive terminal.
+    NotTerminal,
+    /// The target has no native adapter implementation.
+    UnsupportedPlatform,
+    /// A required platform capability query failed.
+    CapabilityProbe,
+    /// The terminal reported no usable dimensions.
+    SizeUnavailable,
+    /// A platform operation returned an operating-system error.
+    Io {
+        /// Short operation label suitable for diagnostics.
+        operation: &'static str,
+        /// Stable error category without leaking a platform-specific message.
+        kind: io::ErrorKind,
+    },
+    /// A requested mode cannot be acquired on this terminal.
+    UnsupportedMode,
+}
+
+impl fmt::Display for TerminalAdapterError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotTerminal => formatter.write_str(
+                "native terminal requires interactive standard input and output; provide an explicit injected terminal for headless use",
+            ),
+            Self::UnsupportedPlatform => formatter.write_str("native terminal is unsupported on this platform"),
+            Self::CapabilityProbe => formatter.write_str("native terminal capability probe failed"),
+            Self::SizeUnavailable => formatter.write_str("native terminal size is unavailable"),
+            Self::Io { operation, kind } => write!(formatter, "native terminal {operation} failed: {kind:?}"),
+            Self::UnsupportedMode => formatter.write_str("native terminal mode is unsupported"),
+        }
+    }
+}
+
+impl std::error::Error for TerminalAdapterError {}
+
+/// Immutable facts observed before a physical session acquires terminal modes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TerminalObservation {
+    /// Operating-system route used by the adapter.
+    pub route: TerminalRoute,
+    /// Dimensions read from the controlling terminal.
+    pub size: TerminalSize,
+    /// Capability evidence resolved from platform queries and explicit ambient
+    /// terminal declarations.
+    pub capabilities: TerminalCapabilities,
+    /// Whether standard input was identified as a terminal.
+    pub input_is_terminal: bool,
+    /// Whether standard output was identified as a terminal.
+    pub output_is_terminal: bool,
+}
+
+impl TerminalObservation {
+    /// Returns whether both byte directions are attached to a terminal.
+    #[must_use]
+    pub const fn is_interactive(self) -> bool {
+        self.input_is_terminal && self.output_is_terminal
+    }
+}
+
+/// Resolve capabilities from observations that do not require a probe reply.
+///
+/// The terminal type and color environment are explicit host declarations, so
+/// they are treated as evidence only when the corresponding stream is a TTY.
+/// Features that cannot be proven remain `Unknown` and therefore resolve to
+/// unsupported in [`TerminalCapabilities::from_probe`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The terminal capability boundary is the sole owner of ambient process environment evidence."
+)]
+pub(crate) fn capabilities_from_environment(
+    input_is_terminal: bool,
+    output_is_terminal: bool,
+    raw_mode: CapabilityEvidence,
+) -> TerminalCapabilities {
+    let terminal_type = std::env::var("TERM").ok();
+    let vt_output = output_is_terminal
+        && terminal_type.as_deref().is_some_and(|term| !term.is_empty() && term != "dumb");
+    let no_color = std::env::var_os("NO_COLOR").is_some();
+    let color_depth = if !vt_output || no_color {
+        None
+    } else if std::env::var("COLORTERM").ok().is_some_and(|term| {
+        term.eq_ignore_ascii_case("truecolor") || term.eq_ignore_ascii_case("24bit")
+    }) {
+        Some(TerminalColorDepth::TrueColor)
+    } else if terminal_type.as_deref().is_some_and(|term| term.contains("256color")) {
+        Some(TerminalColorDepth::Ansi256)
+    } else {
+        Some(TerminalColorDepth::Ansi16)
+    };
+    let unicode = output_is_terminal
+        && std::env::var_os("LC_ALL")
+            .or_else(|| std::env::var_os("LC_CTYPE"))
+            .or_else(|| std::env::var_os("LANG"))
+            .is_some_and(|locale| !locale.is_empty());
+    let vt_evidence =
+        if vt_output { CapabilityEvidence::Supported } else { CapabilityEvidence::Unknown };
+    TerminalCapabilities::from_probe(crate::TerminalCapabilityProbe {
+        color_depth,
+        unicode: if unicode { CapabilityEvidence::Supported } else { CapabilityEvidence::Unknown },
+        keyboard: if input_is_terminal {
+            CapabilityEvidence::Supported
+        } else {
+            CapabilityEvidence::Unknown
+        },
+        cursor: vt_evidence,
+        mouse: vt_evidence,
+        bracketed_paste: vt_evidence,
+        synchronized_output: vt_evidence,
+        alternate_screen: vt_evidence,
+        raw_mode: if input_is_terminal { raw_mode } else { CapabilityEvidence::Unknown },
+    })
+}
+
+#[cfg(windows)]
+pub(crate) fn adapter_io_error(operation: &'static str, error: &io::Error) -> TerminalAdapterError {
+    TerminalAdapterError::Io { operation, kind: error.kind() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TerminalObservation, TerminalRoute, capabilities_from_environment};
+    use crate::{CapabilityEvidence, TerminalCapabilities, TerminalSize};
+
+    #[test]
+    fn non_terminal_observations_fail_closed_even_with_raw_evidence() {
+        let capabilities =
+            capabilities_from_environment(false, false, CapabilityEvidence::Supported);
+
+        assert_eq!(capabilities, TerminalCapabilities::unavailable());
+    }
+
+    #[test]
+    fn observation_interactivity_requires_both_streams() {
+        let base = TerminalObservation {
+            route: TerminalRoute::Posix,
+            size: TerminalSize::new(80, 24),
+            capabilities: TerminalCapabilities::unavailable(),
+            input_is_terminal: true,
+            output_is_terminal: true,
+        };
+        assert!(base.is_interactive());
+        assert!(!TerminalObservation { input_is_terminal: false, ..base }.is_interactive());
+        assert!(!TerminalObservation { output_is_terminal: false, ..base }.is_interactive());
+    }
+}

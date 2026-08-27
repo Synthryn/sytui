@@ -278,6 +278,33 @@ where
         Ok(Self { io, platform, capabilities, size, state: LifecycleState::Active, intent })
     }
 
+    /// Opens a session for a headless or already-managed byte boundary.
+    ///
+    /// This path observes dimensions and capabilities but deliberately does
+    /// not acquire raw or alternate-screen modes. It is intended for injected
+    /// adapters such as packed native tests; physical terminals must use
+    /// [`Self::open`] so every acquired mode has a restore owner.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OpenError::Size`] when the platform cannot report dimensions
+    /// or [`OpenError::InvalidSize`] when the reported dimensions are zero.
+    pub fn open_headless(io: IO, platform: PLATFORM) -> Result<Self, OpenError> {
+        let capabilities = platform.capabilities();
+        let size = platform.size().map_err(OpenError::Size)?;
+        if !size.is_valid() {
+            return Err(OpenError::InvalidSize(size));
+        }
+        Ok(Self {
+            io,
+            platform,
+            capabilities,
+            size,
+            state: LifecycleState::Active,
+            intent: RestoreIntent::default(),
+        })
+    }
+
     /// Returns the current lifecycle state.
     #[must_use]
     pub const fn state(&self) -> LifecycleState {
