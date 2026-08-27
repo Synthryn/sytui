@@ -4,7 +4,9 @@ import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 
 const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
-const child = spawn(process.execPath, ["--import", "tsx", "src/main.ts"], {
+const childArguments =
+  process.versions.bun === undefined ? ["--import", "tsx", "src/main.ts"] : ["dist/main.js"];
+const child = spawn(process.execPath, childArguments, {
   cwd: packageDirectory,
   stdio: ["pipe", "pipe", "pipe"],
 });

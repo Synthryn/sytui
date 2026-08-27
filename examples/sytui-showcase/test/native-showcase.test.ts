@@ -1,0 +1,172 @@
+import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
+import { describe, expect, it } from "vitest";
+
+import type { SytuiInputStream, SytuiOutputStream, UIActionContext } from "sytui";
+import {
+  createShowcaseApp,
+  SHOWCASE_LIGHT_THEME,
+  SHOWCASE_NO_COLOR_THEME,
+  SHOWCASE_THEME,
+} from "../src/index.ts";
+
+const NATIVE_START_GOLDEN_SHA256 =
+  "5f0283d0100291adf53a70f41f27ab5585b7e78bb07a5e8b11a9980d46e4d8b3";
+const NATIVE_ENVIRONMENT = Object.freeze({
+  inputIsTTY: true,
+  noColor: false,
+  outputIsTTY: true,
+  platform: "linux" as const,
+  rawModeAvailable: true,
+  term: "xterm-256color",
+});
+
+describe("SyTUI showcase native facade", () => {
+  it("runs the catalogue, Unicode editor, diagnostics, narrow route, and error preview natively", async () => {
+    const output = new CaptureOutput();
+    const showcase = createShowcaseApp({
+      advanced: {
+        environment: NATIVE_ENVIRONMENT,
+        input: new NativeInput(),
+        output,
+      },
+      theme: SHOWCASE_THEME,
+    });
+    try {
+      await expect(showcase.app.start()).resolves.toMatchObject({ state: "active" });
+      expect(showcase.app.snapshot).toMatchObject({
+        frameId: "1",
+        framesWritten: 1,
+        state: "active",
+      });
+      const initialOutput = output.bytes;
+      expect(initialOutput.byteLength).toBeGreaterThan(0);
+      expect(sha256(initialOutput)).toBe(NATIVE_START_GOLDEN_SHA256);
+
+      const accessibility = showcase.app.interaction.artifacts?.accessibility;
+      expect(accessibility?.nodes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: "theme modes", role: "region" }),
+          expect.objectContaining({ name: "failure preview", role: "status" }),
+        ]),
+      );
+      expect(showcase.app.interaction.artifacts?.hitRegions.length).toBeGreaterThan(0);
+
+      await invokeAction(showcase, "showcase.editor.ime.start");
+      await invokeAction(showcase, "showcase.editor.ime.update");
+      await invokeAction(showcase, "showcase.editor.ime.end");
+      await showcase.app.whenIdle();
+      expect(showcase.model.controllers.editor.snapshot.value).toContain("かな文字");
+
+      const resize = await showcase.app.interaction.dispatchAsync({
+        columns: 20,
+        rows: 16,
+        routeGeneration: "1",
+        type: "resize",
+      });
+      expect(resize).toMatchObject({ ok: true });
+      await showcase.app.whenIdle();
+      expect(showcase.app.snapshot.state).toBe("active");
+      expect(showcase.app.snapshot.framesWritten).toBeGreaterThan(1);
+      expect(showcase.app.lastError).toBeNull();
+      expect(output.bytes.byteLength).toBeGreaterThan(initialOutput.byteLength);
+    } finally {
+      await showcase.close();
+    }
+  });
+
+  it("keeps dark, light, and no-color themes on the same native lifecycle", async () => {
+    const captures: string[] = [];
+    const themes = [
+      { theme: SHOWCASE_THEME, styleEnvironment: undefined },
+      { theme: SHOWCASE_LIGHT_THEME, styleEnvironment: undefined },
+      {
+        theme: SHOWCASE_NO_COLOR_THEME,
+        styleEnvironment: { ascii: true, colorDepth: "monochrome" as const, noColor: true },
+      },
+    ];
+    for (const entry of themes) {
+      const output = new CaptureOutput();
+      const showcase = createShowcaseApp({
+        advanced: {
+          environment: NATIVE_ENVIRONMENT,
+          input: new NativeInput(),
+          output,
+        },
+        styleEnvironment: entry.styleEnvironment,
+        theme: entry.theme,
+      });
+      try {
+        await showcase.app.start();
+        expect(showcase.app.snapshot.state).toBe("active");
+        expect(showcase.app.snapshot.frameId).not.toBeNull();
+        captures.push(sha256(output.bytes));
+      } finally {
+        await showcase.close();
+      }
+    }
+    expect(new Set(captures).size).toBe(themes.length);
+  });
+});
+
+async function invokeAction(
+  showcase: ReturnType<typeof createShowcaseApp>,
+  commandId: string,
+): Promise<void> {
+  const action = showcase.model.actions[commandId];
+  if (action === undefined) throw new Error(`missing showcase action ${commandId}`);
+  const context: UIActionContext = {
+    actionId: commandId,
+    commandId,
+    inputRoute: "programmatic",
+    nodeId: "native-showcase-test",
+  };
+  await action(context);
+}
+
+function sha256(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+class NativeInput extends EventEmitter implements SytuiInputStream {
+  readonly columns = 80;
+  readonly isTTY = true;
+  readonly rows = 32;
+  isRaw = false;
+
+  pause(): this {
+    return this;
+  }
+
+  resume(): this {
+    return this;
+  }
+
+  setRawMode(enabled: boolean): this {
+    this.isRaw = enabled;
+    return this;
+  }
+}
+
+class CaptureOutput extends EventEmitter implements SytuiOutputStream {
+  readonly columns = 80;
+  readonly isTTY = true;
+  readonly rows = 32;
+  #chunks: Uint8Array[] = [];
+
+  get bytes(): Uint8Array {
+    const length = this.#chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of this.#chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return bytes;
+  }
+
+  write(bytes: Uint8Array): boolean {
+    this.#chunks.push(new Uint8Array(bytes));
+    return true;
+  }
+}

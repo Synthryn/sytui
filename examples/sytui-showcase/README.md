@@ -29,3 +29,18 @@ count without claiming physical PTY coverage.
 The source imports only `sytui` and `sytui/ui` at runtime; `@sytui/testing` is
 used only by tests. Complete package checks include the packed-consumer probe
 and a PTY smoke when the host can allocate a local PTY.
+
+`createShowcaseApp` uses the public SyTUI facade, whose terminal session and
+frame output are native-backed. The native showcase contract test exercises the
+catalogue at a fixed viewport, Unicode editing, accessibility diagnostics,
+narrow resize, theme variants, and the visible failure preview while checking a
+deterministic ANSI capture. No host internals or engine-selection switches are
+needed by the example.
+
+Run the Node and Bun runtime smoke probes independently when both runtimes are
+available:
+
+```sh
+npm run smoke --workspace=@example/sytui-showcase
+npm run smoke:bun --workspace=@example/sytui-showcase
+```
