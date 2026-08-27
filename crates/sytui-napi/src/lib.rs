@@ -17,7 +17,9 @@ pub use error::{BindingError, BindingErrorKind, BindingResult};
 pub use session::NativeSession;
 use session::SemanticEvent;
 #[cfg(test)]
-pub(crate) use session::WakeDispatchHook;
+pub(crate) use session::{OutputFailureHook, RenderDelayHook, WakeDispatchHook};
+#[cfg(test)]
+pub(crate) use terminal::{OutputDelayHook, RestorationHook};
 
 /// Synchronous acknowledgement returned after a mutation batch is accepted.
 #[derive(Debug)]
@@ -963,6 +965,29 @@ mod tests {
     }
 
     #[test]
+    fn worker_startup_failure_is_recorded_before_work_can_be_admitted() {
+        let startup_error = BindingError::internal("injected native worker startup failure");
+        let session = NativeSession::with_event_limit_and_startup_error(2, startup_error.clone());
+
+        assert_eq!(
+            session.commit_handle(&batch(1)).expect_err("failed worker rejects commit"),
+            startup_error
+        );
+        assert_eq!(session.pending_ready_events_handle().expect("startup failure is ready"), 1);
+        assert_eq!(
+            session.drain_events_handle(2).expect_err("startup failure is reported"),
+            startup_error
+        );
+        assert_eq!(
+            session.pending_ready_events_handle().expect("startup failure consumed once"),
+            0
+        );
+        assert!(
+            session.drain_events_handle(1).expect("empty failed queue is nonblocking").is_empty()
+        );
+    }
+
+    #[test]
     fn disposal_is_explicit_and_repeated_disposal_is_typed() {
         let session = NativeSession::new();
 
@@ -1764,6 +1789,124 @@ mod tests {
     }
 
     #[test]
+    fn input_completion_error_is_consumed_once_before_later_records() {
+        let session = NativeSession::with_event_limit(4);
+        session
+            .enqueue_input_error_for_test(BindingError::invalid_input("input completion failed"));
+        session.feed_input_handle(b"x").expect("later input is admitted");
+        wait_for_ready_input_count(&session, 2);
+
+        let error = session
+            .drain_input_events_with_provenance_handle(2)
+            .expect_err("leading input completion error is reported");
+        assert_eq!(error.message(), "input completion failed");
+        assert_eq!(session.pending_ready_input_events_handle().expect("later input remains"), 1);
+
+        let drain = drain_ready_input(&session, 1);
+        assert_eq!(drain.events[0].kind, "text");
+        assert_eq!(session.pending_ready_input_events_handle().expect("error consumed once"), 0);
+    }
+
+    #[test]
+    fn disposal_returns_while_worker_is_waiting_on_render_and_cancels_the_join() {
+        let hook = super::RenderDelayHook::new();
+        let session =
+            Arc::new(NativeSession::with_event_limit_and_render_hook(2, Arc::clone(&hook)));
+        session.commit_handle(&interactive_root_batch(1)).expect("commit accepted");
+        hook.entered.wait();
+
+        let (finished_sender, finished_receiver) = std::sync::mpsc::sync_channel(1);
+        let dispose_session = Arc::clone(&session);
+        let disposer = std::thread::spawn(move || {
+            dispose_session.dispose_handle().expect("bounded disposal");
+            finished_sender.send(()).expect("disposal completion");
+        });
+        let mut finished = false;
+        for _ in 0..MAX_WORKER_YIELDS {
+            if finished_receiver.try_recv().is_ok() {
+                finished = true;
+                break;
+            }
+            std::thread::yield_now();
+        }
+
+        hook.release.wait();
+        disposer.join().expect("disposal thread does not panic");
+        assert!(finished, "disposal must not wait on the delayed worker");
+        assert!(session.is_disposed_handle().expect("disposed state"));
+    }
+
+    #[test]
+    fn stalled_output_is_disposed_while_an_independent_owner_restores_modes() {
+        let output_hook = super::OutputDelayHook::new();
+        let restoration_hook = super::RestorationHook::new();
+        let session = Arc::new(NativeSession::with_event_limit_and_stalled_output(
+            2,
+            Arc::clone(&output_hook),
+            Arc::clone(&restoration_hook),
+        ));
+        session.commit_handle(&interactive_root_batch(1)).expect("commit accepted");
+        output_hook.entered.wait();
+
+        let (finished_sender, finished_receiver) = std::sync::mpsc::sync_channel(1);
+        let dispose_session = Arc::clone(&session);
+        let disposer = std::thread::spawn(move || {
+            dispose_session.dispose_handle().expect("bounded disposal");
+            finished_sender.send(()).expect("disposal completion");
+        });
+        restoration_hook.entered.wait();
+
+        let mut finished = false;
+        for _ in 0..MAX_WORKER_YIELDS {
+            if finished_receiver.try_recv().is_ok() {
+                finished = true;
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert!(finished, "stalled output must not block disposal");
+        assert!(session.is_disposed_handle().expect("disposed state"));
+
+        restoration_hook.release.wait();
+        for _ in 0..MAX_WORKER_YIELDS {
+            if restoration_hook.completed.load(Ordering::Acquire) {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert!(restoration_hook.completed.load(Ordering::Acquire));
+        let replacement = NativeSession::with_event_limit(2);
+        replacement
+            .commit_handle(&root_batch(2))
+            .expect("terminal ownership hands off after restoration");
+        replacement.dispose_handle().expect("replacement disposal");
+        output_hook.release.wait();
+        disposer.join().expect("disposal thread does not panic");
+    }
+
+    #[test]
+    fn partial_output_failure_marks_the_session_desynchronized_and_fails_closed() {
+        let output_failure_hook =
+            Arc::new(super::OutputFailureHook { armed: AtomicBool::new(true) });
+        let session = NativeSession::with_event_limit_and_output_failure_hook(
+            2,
+            Arc::clone(&output_failure_hook),
+        );
+        session.commit_handle(&interactive_root_batch(1)).expect("commit accepted");
+        wait_for_ready_events(&session);
+
+        let error = session.drain_events_handle(1).expect_err("partial output must be reported");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+        assert!(session.output_desynchronized_for_test());
+        assert_eq!(
+            session.commit_handle(&batch(2)).expect_err("desynchronized session fails closed"),
+            error
+        );
+        assert!(session.drain_output_handle(1).is_err());
+        assert_eq!(session.pending_ready_events_handle().expect("failure consumed once"), 0);
+    }
+
+    #[test]
     fn disposal_cancels_input_output_and_rejects_late_native_work() {
         let session = NativeSession::with_event_limit(3);
         session.commit_handle(&root_batch(1)).expect("commit accepted");
@@ -1821,21 +1964,19 @@ mod tests {
         session.commit_handle(&invalid_after_root_batch(2)).expect("invalid engine batch admitted");
 
         wait_for_ready_events_count(&session, 2);
-        let error = session
+        let events = session
             .drain_events_handle(2)
-            .expect_err("later execution failure rejects the whole multi-event drain");
-        assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
-        assert_eq!(session.pending_events_handle().expect("both completions remain queued"), 2);
-        assert_eq!(session.last_frame_revision_handle().expect("revision query"), Some(1));
-
-        let events = session.drain_events_handle(1).expect("first batch remains available");
+            .expect("successful completion drains before a later error");
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].transaction, "1");
-        assert_eq!(events[0].node_count, 1);
+        assert_eq!(session.pending_events_handle().expect("later error remains queued"), 1);
+        assert_eq!(session.last_frame_revision_handle().expect("revision query"), Some(1));
+
         assert_eq!(
             session.drain_events_handle(1).expect_err("invalid batch still fails").kind(),
             BindingErrorKind::InvalidInput
         );
+        assert_eq!(session.pending_ready_events_handle().expect("error is consumed once"), 0);
     }
 
     #[test]

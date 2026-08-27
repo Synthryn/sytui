@@ -1,11 +1,13 @@
 //! Lifecycle and wake coordination for one native session.
 
 use std::collections::VecDeque;
+use std::sync::mpsc::sync_channel;
 use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use napi::{
     Status,
@@ -27,12 +29,19 @@ use sytui_terminal::{
     TerminalInputEvent, TerminalSignal,
 };
 
-use crate::terminal::{DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES, DEFAULT_ROWS, NativeTerminal};
+#[cfg(test)]
+use crate::terminal::OutputDelayHook;
+use crate::terminal::{
+    DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES, DEFAULT_ROWS, NativeTerminal,
+    NativeTerminalRestorationOwner,
+};
 use crate::{
     BindingError, BindingResult, CommitAck, NativeAppliedCommit, NativeCommitContext, NativeEvent,
     NativeGeometryHitRegion, NativeGeometryTarget, NativeInputAdmission, NativeInputEvent,
     NativeInputTarget, NativeInteractionGeometry, NativeResizeAck, TargetBinding,
 };
+
+const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 
 const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
 const MAX_TARGET_BINDINGS: usize = 65_536;
@@ -285,6 +294,8 @@ pub(super) struct InputFeedAck {
 
 pub(super) struct SessionState {
     disposed: bool,
+    worker_failure: Option<BindingError>,
+    output_desynchronized: bool,
     work: VecDeque<PendingWork>,
     completed: VecDeque<CompletedCommit>,
     completed_input: VecDeque<CompletedInput>,
@@ -316,6 +327,8 @@ impl SessionState {
             SessionId::new(1).ok().and_then(|session| TerminalEventAssembler::new(session).ok());
         Self {
             disposed: false,
+            worker_failure: None,
+            output_desynchronized: false,
             work: VecDeque::new(),
             completed: VecDeque::new(),
             completed_input: VecDeque::new(),
@@ -400,6 +413,10 @@ impl SessionState {
         !self.completed.is_empty() || !self.completed_input.is_empty()
     }
 
+    fn ensure_worker_available(&self) -> BindingResult<()> {
+        self.worker_failure.clone().map_or(Ok(()), Err)
+    }
+
     fn applied_commit(&self) -> AppliedCommit {
         self.last_applied_commit.clone().unwrap_or_else(default_applied_commit)
     }
@@ -434,14 +451,6 @@ struct WakeNotifier {
 }
 
 impl WakeNotifier {
-    fn dispatch(&self) -> BindingResult<()> {
-        let _dispatch = self
-            .dispatch
-            .lock()
-            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
-        self.dispatch_held()
-    }
-
     fn dispatch_held(&self) -> BindingResult<()> {
         #[cfg(test)]
         if let Some(hook) = self.hook.as_ref() {
@@ -476,17 +485,40 @@ struct WorkerRuntime {
     frame_rows: u16,
     #[cfg(test)]
     render_delay_hook: Option<Arc<RenderDelayHook>>,
+    #[cfg(test)]
+    output_failure_hook: Option<Arc<OutputFailureHook>>,
 }
 
 impl WorkerRuntime {
-    fn new(#[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>) -> BindingResult<Self> {
+    fn new(
+        #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
+        #[cfg(test)] output_failure_hook: Option<Arc<OutputFailureHook>>,
+        #[cfg(test)] output_delay_hook: Option<&Arc<OutputDelayHook>>,
+        #[cfg(test)] restoration_hook: Option<Arc<crate::terminal::RestorationHook>>,
+        #[cfg(test)] startup_error: Option<BindingError>,
+    ) -> BindingResult<Self> {
+        #[cfg(test)]
+        if let Some(error) = startup_error {
+            return Err(error);
+        }
+        let terminal = NativeTerminal::new(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES)?;
+        #[cfg(test)]
+        if let Some(hook) = restoration_hook {
+            terminal.set_restoration_hook(hook);
+        }
+        #[cfg(test)]
+        if let Some(hook) = output_delay_hook {
+            terminal.set_output_delay_hook(Arc::clone(hook));
+        }
         Ok(Self {
             engine: Engine::new(),
-            terminal: NativeTerminal::new(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES)?,
+            terminal,
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
             #[cfg(test)]
             render_delay_hook,
+            #[cfg(test)]
+            output_failure_hook,
         })
     }
 
@@ -496,40 +528,136 @@ impl WorkerRuntime {
             hook.wait_if_armed();
         }
     }
+
+    #[cfg(test)]
+    fn should_fail_output(&self) -> bool {
+        self.output_failure_hook
+            .as_ref()
+            .is_some_and(|hook| hook.armed.swap(false, Ordering::AcqRel))
+    }
 }
 
 struct WorkerHandle {
     state: Arc<Mutex<SessionState>>,
     signal: Arc<Condvar>,
+    cancel: Arc<AtomicBool>,
+    restoration_owner: Arc<NativeTerminalRestorationOwner>,
+    restoration_requested: AtomicBool,
     join: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl WorkerHandle {
     fn start(
         state: Arc<Mutex<SessionState>>,
-        notifier: WakeNotifier,
+        notifier: &WakeNotifier,
         #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
+        #[cfg(test)] output_failure_hook: Option<Arc<OutputFailureHook>>,
+        #[cfg(test)] output_delay_hook: Option<Arc<OutputDelayHook>>,
+        #[cfg(test)] restoration_hook: Option<Arc<crate::terminal::RestorationHook>>,
+        #[cfg(test)] startup_error: Option<BindingError>,
     ) -> Self {
         let signal = Arc::new(Condvar::new());
+        let cancel = Arc::new(AtomicBool::new(false));
         let worker_state = Arc::clone(&state);
         let worker_signal = Arc::clone(&signal);
+        let worker_cancel = Arc::clone(&cancel);
+        let worker_notifier = notifier.clone();
+        let (startup_sender, startup_receiver) = sync_channel(1);
         let join = std::thread::spawn(move || {
-            worker_loop(
-                &worker_state,
-                &worker_signal,
-                &notifier,
+            let runtime = WorkerRuntime::new(
                 #[cfg(test)]
                 render_delay_hook,
+                #[cfg(test)]
+                output_failure_hook,
+                #[cfg(test)]
+                output_delay_hook.as_ref(),
+                #[cfg(test)]
+                restoration_hook,
+                #[cfg(test)]
+                startup_error,
             );
+            match runtime {
+                Ok(runtime) => {
+                    let restoration_owner = runtime.terminal.restoration_owner();
+                    let _ = startup_sender.send(Ok(restoration_owner));
+                    worker_loop(
+                        &worker_state,
+                        &worker_signal,
+                        &worker_notifier,
+                        runtime,
+                        &worker_cancel,
+                    );
+                }
+                Err(error) => {
+                    publish_worker_failure(
+                        &worker_state,
+                        &worker_signal,
+                        &worker_notifier,
+                        error.clone(),
+                        false,
+                        None,
+                    );
+                    let _ = startup_sender.send(Err(error));
+                }
+            }
         });
-        Self { state, signal, join: Mutex::new(Some(join)) }
+        let restoration_owner = match startup_receiver.recv_timeout(WORKER_STARTUP_TIMEOUT) {
+            Ok(Ok(restoration_owner)) => restoration_owner,
+            Ok(Err(_)) => NativeTerminalRestorationOwner::noop(),
+            Err(_) => {
+                cancel.store(true, Ordering::Release);
+                signal.notify_all();
+                let error =
+                    BindingError::internal("native session worker startup handshake failed");
+                publish_worker_failure(&state, &signal, notifier, error, false, None);
+                NativeTerminalRestorationOwner::noop()
+            }
+        };
+        Self {
+            state,
+            signal,
+            cancel,
+            restoration_owner,
+            restoration_requested: AtomicBool::new(false),
+            join: Mutex::new(Some(join)),
+        }
     }
 
     fn notify(&self) {
         self.signal.notify_one();
     }
 
+    fn request_restoration(&self) -> BindingResult<()> {
+        // A physical write may never return, so disposal reports whether the
+        // independent owner was started rather than waiting for its result. A
+        // failed restore keeps the platform lease held and therefore fails
+        // later physical sessions fail-closed instead of guessing its state.
+        if self
+            .restoration_requested
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return Ok(());
+        }
+        let owner = Arc::clone(&self.restoration_owner);
+        if std::thread::Builder::new()
+            .name(String::from("sytui-native-terminal-restore"))
+            .spawn(move || {
+                let _ = owner.restore();
+            })
+            .is_err()
+        {
+            self.restoration_requested.store(false, Ordering::Release);
+            return Err(BindingError::internal(
+                "native terminal restoration worker could not start",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Request worker cancellation without waiting on an arbitrary terminal IO call.
     fn stop_and_join(&self) -> BindingResult<()> {
+        self.cancel.store(true, Ordering::Release);
         self.signal.notify_all();
         let join = self
             .join
@@ -540,7 +668,10 @@ impl WorkerHandle {
         if join.thread().id() == std::thread::current().id() {
             return Err(BindingError::internal("native session worker cannot join itself"));
         }
-        join.join().map_err(|_| BindingError::internal("native session worker panicked"))
+        if join.is_finished() {
+            join.join().map_err(|_| BindingError::internal("native session worker panicked"))?;
+        }
+        Ok(())
     }
 }
 
@@ -550,10 +681,12 @@ impl Drop for WorkerHandle {
             state.disposed = true;
             state.work.clear();
         }
+        let _ = self.request_restoration();
+        self.cancel.store(true, Ordering::Release);
         self.signal.notify_all();
         if let Ok(mut join) = self.join.lock() {
             if let Some(join) = join.take() {
-                if join.thread().id() != std::thread::current().id() {
+                if join.thread().id() != std::thread::current().id() && join.is_finished() {
                     let _ = join.join();
                 }
             }
@@ -564,12 +697,20 @@ impl Drop for WorkerHandle {
 #[cfg(test)]
 pub(super) struct RenderDelayHook {
     armed: AtomicBool,
-    entered: Arc<std::sync::Barrier>,
-    release: Arc<std::sync::Barrier>,
+    pub(super) entered: Arc<std::sync::Barrier>,
+    pub(super) release: Arc<std::sync::Barrier>,
 }
 
 #[cfg(test)]
 impl RenderDelayHook {
+    pub(super) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            armed: AtomicBool::new(true),
+            entered: Arc::new(std::sync::Barrier::new(2)),
+            release: Arc::new(std::sync::Barrier::new(2)),
+        })
+    }
+
     fn wait_if_armed(&self) {
         if self.armed.swap(false, Ordering::AcqRel) {
             self.entered.wait();
@@ -578,34 +719,26 @@ impl RenderDelayHook {
     }
 }
 
+#[cfg(test)]
+pub(super) struct OutputFailureHook {
+    pub(super) armed: AtomicBool,
+}
+
 fn worker_loop(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
     notifier: &WakeNotifier,
-    #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
+    mut runtime: WorkerRuntime,
+    cancel: &Arc<AtomicBool>,
 ) {
-    let mut runtime = match WorkerRuntime::new(
-        #[cfg(test)]
-        render_delay_hook,
-    ) {
-        Ok(runtime) => runtime,
-        Err(error) => {
-            if let Ok(mut state) = state.lock() {
-                state.completed.push_back(CompletedCommit::Error(error));
-                state.in_flight = 0;
-                state.in_flight_commits = 0;
-                state.in_flight_input = 0;
-            }
-            let _ = notifier.dispatch();
-            return;
-        }
-    };
-
     loop {
         let work = {
             let Ok(mut guard) = state.lock() else { return };
             loop {
-                if guard.disposed {
+                if guard.disposed
+                    || guard.worker_failure.is_some()
+                    || cancel.load(Ordering::Acquire)
+                {
                     return;
                 }
                 if let Some(work) = guard.work.pop_front() {
@@ -660,18 +793,9 @@ fn execute_commit(
             return;
         }
     };
-    let maximum_writes = frame.ansi().bytes().len().max(1);
-    if let Err(error) = runtime.terminal.write_frame(frame.ansi().bytes(), maximum_writes) {
-        let _ = runtime.terminal.take_output(usize::MAX);
-        publish_commit_error(state, signal, notifier, error);
+    let Ok(output) = write_commit_output(state, signal, notifier, runtime, frame.ansi().bytes())
+    else {
         return;
-    }
-    let output = match runtime.terminal.take_output(usize::MAX) {
-        Ok(output) => output,
-        Err(error) => {
-            publish_commit_error(state, signal, notifier, error);
-            return;
-        }
     };
     let revision = frame.revision();
     let geometry = event.applied.as_ref().map(|applied| applied.geometry.clone());
@@ -734,6 +858,50 @@ fn execute_commit(
             let _ = notifier.dispatch_held();
         }
         return;
+    }
+}
+
+fn write_commit_output(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    bytes: &[u8],
+) -> Result<Vec<u8>, ()> {
+    let maximum_writes = bytes.len().max(1);
+    let write_result = runtime.terminal.write_frame(bytes, maximum_writes);
+    #[cfg(test)]
+    let write_result = if runtime.should_fail_output() {
+        Err(BindingError::invalid_state("native terminal output made partial progress"))
+    } else {
+        write_result
+    };
+    let receipt = match write_result {
+        Ok(receipt) => receipt,
+        Err(error) => {
+            let _ = runtime.terminal.take_output(usize::MAX);
+            publish_worker_failure(state, signal, notifier, error, true, Some(true));
+            return Err(());
+        }
+    };
+    if receipt.bytes != bytes.len() {
+        let _ = runtime.terminal.take_output(usize::MAX);
+        publish_worker_failure(
+            state,
+            signal,
+            notifier,
+            BindingError::invalid_state("native terminal output made partial progress"),
+            true,
+            Some(true),
+        );
+        return Err(());
+    }
+    match runtime.terminal.take_output(usize::MAX) {
+        Ok(output) => Ok(output),
+        Err(error) => {
+            publish_worker_failure(state, signal, notifier, error, true, Some(true));
+            Err(())
+        }
     }
 }
 
@@ -803,6 +971,41 @@ fn publish_commit_error(
         let ready_edge = !guard.has_ready_work();
         guard.completed.push_back(CompletedCommit::Error(error));
         finish_in_flight(&mut guard, true);
+        ready_edge
+    };
+    signal.notify_all();
+    if ready_edge {
+        let _ = notifier.dispatch_held();
+    }
+}
+
+fn publish_worker_failure(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    error: BindingError,
+    output_desynchronized: bool,
+    work_kind: Option<bool>,
+) {
+    let Ok(_dispatch) = notifier.dispatch.lock() else { return };
+    let ready_edge = {
+        let Ok(mut guard) = state.lock() else { return };
+        if let Some(commit) = work_kind {
+            finish_in_flight(&mut guard, commit);
+        }
+        if guard.disposed {
+            signal.notify_all();
+            return;
+        }
+        if guard.worker_failure.is_some() {
+            signal.notify_all();
+            return;
+        }
+        let ready_edge = !guard.has_ready_work();
+        guard.worker_failure = Some(error.clone());
+        guard.output_desynchronized |= output_desynchronized;
+        guard.work.clear();
+        guard.completed.push_back(CompletedCommit::Error(error));
         ready_edge
     };
     signal.notify_all();
@@ -1165,6 +1368,14 @@ impl NativeSession {
             None,
             #[cfg(test)]
             None,
+            #[cfg(test)]
+            None,
+            #[cfg(test)]
+            None,
+            #[cfg(test)]
+            None,
+            #[cfg(test)]
+            None,
         )
     }
 
@@ -1172,6 +1383,10 @@ impl NativeSession {
         event_limit: usize,
         #[cfg(test)] wake_dispatch_hook: Option<Arc<WakeDispatchHook>>,
         #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
+        #[cfg(test)] output_failure_hook: Option<Arc<OutputFailureHook>>,
+        #[cfg(test)] output_delay_hook: Option<Arc<OutputDelayHook>>,
+        #[cfg(test)] restoration_hook: Option<Arc<crate::terminal::RestorationHook>>,
+        #[cfg(test)] startup_error: Option<BindingError>,
     ) -> Self {
         let state = Arc::new(Mutex::new(SessionState::with_event_limit(event_limit)));
         let wake_handler = Arc::new(Mutex::new(None));
@@ -1185,9 +1400,17 @@ impl NativeSession {
         Self {
             worker: WorkerHandle::start(
                 Arc::clone(&state),
-                notifier,
+                &notifier,
                 #[cfg(test)]
                 render_delay_hook,
+                #[cfg(test)]
+                output_failure_hook,
+                #[cfg(test)]
+                output_delay_hook,
+                #[cfg(test)]
+                restoration_hook,
+                #[cfg(test)]
+                startup_error,
             ),
             state,
             wake_count: Arc::new(AtomicU64::new(0)),
@@ -1209,6 +1432,14 @@ impl NativeSession {
             Some(wake_dispatch_hook),
             #[cfg(test)]
             None,
+            #[cfg(test)]
+            None,
+            #[cfg(test)]
+            None,
+            #[cfg(test)]
+            None,
+            #[cfg(test)]
+            None,
         )
     }
 
@@ -1217,7 +1448,64 @@ impl NativeSession {
         event_limit: usize,
         render_delay_hook: Arc<RenderDelayHook>,
     ) -> Self {
-        Self::with_event_limit_and_hook(event_limit, None, Some(render_delay_hook))
+        Self::with_event_limit_and_hook(
+            event_limit,
+            None,
+            Some(render_delay_hook),
+            None,
+            None,
+            None,
+            None,
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_event_limit_and_output_failure_hook(
+        event_limit: usize,
+        output_failure_hook: Arc<OutputFailureHook>,
+    ) -> Self {
+        Self::with_event_limit_and_hook(
+            event_limit,
+            None,
+            None,
+            Some(output_failure_hook),
+            None,
+            None,
+            None,
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_event_limit_and_startup_error(
+        event_limit: usize,
+        startup_error: BindingError,
+    ) -> Self {
+        Self::with_event_limit_and_hook(
+            event_limit,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(startup_error),
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_event_limit_and_stalled_output(
+        event_limit: usize,
+        output_delay_hook: Arc<OutputDelayHook>,
+        restoration_hook: Arc<crate::terminal::RestorationHook>,
+    ) -> Self {
+        Self::with_event_limit_and_hook(
+            event_limit,
+            None,
+            None,
+            None,
+            Some(output_delay_hook),
+            Some(restoration_hook),
+            None,
+        )
     }
 
     fn dispatch_wake_locked(&self) -> BindingResult<()> {
@@ -1254,7 +1542,10 @@ impl NativeSession {
             handler_slot.take()
         };
 
-        self.worker.stop_and_join()?;
+        let restoration_result = self.worker.request_restoration();
+        let stop_result = self.worker.stop_and_join();
+        restoration_result?;
+        stop_result?;
         if let Some(wake_handler) = wake_handler {
             match abort_wake_handler(wake_handler) {
                 Ok(()) => {}
@@ -1290,6 +1581,7 @@ impl NativeSession {
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
+            state.ensure_worker_available()?;
             ViewportSnapshot { columns: state.frame_columns, rows: state.frame_rows }
         };
         self.commit_with_context_handle(
@@ -1335,6 +1627,7 @@ impl NativeSession {
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
+            state.ensure_worker_available()?;
             if state.pending_work_len() >= state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
@@ -1371,20 +1664,19 @@ impl NativeSession {
         if count == 0 {
             return Ok(Vec::new());
         }
-        if let Some(error) = state.completed.iter().take(count).find_map(|result| match result {
-            CompletedCommit::Event(_) => None,
-            CompletedCommit::Error(error) => Some(error.clone()),
-        }) {
-            if count == 1 {
-                let _ = state.completed.pop_front();
-            }
+        if let Some(CompletedCommit::Error(error)) = state.completed.front() {
+            let error = error.clone();
+            let _ = state.completed.pop_front();
             return Err(error);
         }
         let mut events = Vec::with_capacity(count);
-        for _ in 0..count {
+        while events.len() < count {
             match state.completed.pop_front() {
                 Some(CompletedCommit::Event(event)) => events.push(*event),
-                Some(CompletedCommit::Error(error)) => return Err(error),
+                Some(CompletedCommit::Error(error)) => {
+                    state.completed.push_front(CompletedCommit::Error(error));
+                    break;
+                }
                 None => {
                     return Err(BindingError::internal("native commit completion queue changed"));
                 }
@@ -1421,6 +1713,7 @@ impl NativeSession {
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
+            state.ensure_worker_available()?;
             let input_limit = state.input_parser.limits().max_input_bytes;
             if bytes.len() > input_limit {
                 return Err(BindingError::invalid_input(
@@ -1507,6 +1800,7 @@ impl NativeSession {
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
+            state.ensure_worker_available()?;
             if state.pending_work_len() >= state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
@@ -1637,6 +1931,7 @@ impl NativeSession {
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
+            state.ensure_worker_available()?;
             let timestamp = state.next_input_timestamp;
             let next_timestamp = timestamp.checked_add(1).ok_or_else(|| {
                 BindingError::internal("native input timestamp sequence exhausted")
@@ -1733,22 +2028,18 @@ impl NativeSession {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         let count = maximum.min(state.completed_input.len());
-        if let Some(error) =
-            state.completed_input.iter().take(count).find_map(|result| match result {
-                CompletedInput::Event(_) => None,
-                CompletedInput::Error(error) => Some(error.clone()),
-            })
-        {
-            if count == 1 {
+        if count > 0 {
+            if let Some(CompletedInput::Error(error)) = state.completed_input.front() {
+                let error = error.clone();
                 let _ = state.completed_input.pop_front();
+                return Err(error);
             }
-            return Err(error);
         }
         let selected = state
             .completed_input
             .iter()
             .take(count)
-            .filter_map(|result| match result {
+            .map_while(|result| match result {
                 CompletedInput::Event(pending) => Some((**pending).clone()),
                 CompletedInput::Error(_) => None,
             })
@@ -1774,7 +2065,7 @@ impl NativeSession {
             })
             .collect();
         let events = selected.iter().map(native_input_event).collect::<BindingResult<Vec<_>>>()?;
-        state.completed_input.drain(..count);
+        state.completed_input.drain(..selected.len());
         Ok(InputDrain { bytes: encoded, admissions, events })
     }
 
@@ -1798,6 +2089,11 @@ impl NativeSession {
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        if state.output_desynchronized {
+            return Err(BindingError::invalid_state(
+                "native terminal output is desynchronized; full repaint recovery is unavailable",
+            ));
         }
         let count = maximum.min(state.output.len());
         let output = state.output.drain(..count).collect();
@@ -1898,6 +2194,11 @@ impl NativeSession {
                     "cannot install a wake handler on a disposed native session",
                 ));
             }
+            if state.worker_failure.is_some() && wake_handler.is_some() {
+                return Err(BindingError::invalid_state(
+                    "cannot install a wake handler on a failed native session",
+                ));
+            }
             let mut handler = self
                 .wake_handler
                 .lock()
@@ -1943,6 +2244,18 @@ impl NativeSession {
         wake_count: Arc<AtomicU64>,
     ) -> BindingResult<()> {
         self.replace_wake_handler(Some(Arc::new(WakeHandlerInner::Test(wake_count))))
+    }
+
+    #[cfg(test)]
+    pub(super) fn enqueue_input_error_for_test(&self, error: BindingError) {
+        if let Ok(mut state) = self.state.lock() {
+            state.completed_input.push_back(CompletedInput::Error(error));
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn output_desynchronized_for_test(&self) -> bool {
+        self.state.lock().map_or(true, |state| state.output_desynchronized)
     }
 }
 

@@ -549,6 +549,70 @@ describe("native slice scheduler", () => {
     expect(session.pendingEvents()).toBe(0);
   });
 
+  it("does not retry a consumed terminal drain failure", async () => {
+    const failure = new Error("native worker is permanently failed");
+    const scheduled: Array<() => void> = [];
+    let pending = 1;
+    let drainCalls = 0;
+    let disposed = false;
+    const session: NativeSessionHandle = {
+      dispose: () => {
+        disposed = true;
+      },
+      close: () => {
+        disposed = true;
+      },
+      isDisposed: () => disposed,
+      commit: () => ({ accepted: true, transaction: "2", queued: 1, woke: true }),
+      drainEvents: () => {
+        drainCalls += 1;
+        pending = 0;
+        throw failure;
+      },
+      pendingEvents: () => pending,
+      pendingReadyEvents: () => pending,
+      feedInput: () => 0,
+      drainInputEvents: () => new Uint8Array(),
+      pendingInputEvents: () => 0,
+      pendingReadyInputEvents: () => 0,
+      resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
+      drainOutput: () => new Uint8Array(),
+      pendingOutput: () => 0,
+      lastFrameRevision: () => null,
+      diagnostics: () => ({
+        disposed,
+        pendingEvents: pending,
+        pendingInputEvents: 0,
+        pendingOutputBytes: 0,
+        wakeCount: 1,
+        lastFrameRevision: null,
+      }),
+      setWakeHandler: () => undefined,
+      wakeCount: () => 1,
+    };
+    const scheduler = new NativeSliceScheduler({
+      session,
+      scheduleMacrotask: (task) => scheduled.push(task),
+    });
+
+    let observed: unknown;
+    try {
+      await scheduler.wake();
+    } catch (error: unknown) {
+      observed = error;
+    }
+    expect(observed).toBe(failure);
+    expect(drainCalls).toBe(1);
+    expect(scheduled).toHaveLength(0);
+    let disposeFailure: unknown;
+    try {
+      scheduler.dispose();
+    } catch (error: unknown) {
+      disposeFailure = error;
+    }
+    expect(disposeFailure).toBe(failure);
+  });
+
   it("retains callback failures for automatic wake callers", async () => {
     const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
     const failure = new Error("callback failed");
