@@ -556,7 +556,10 @@ function aggregateNativeArtifacts(inputRoot) {
     if (inputDirectory === undefined) {
       fail("SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE", `missing native cell artifact ${cell.id}`);
     }
-    copyFileSync(join(inputDirectory, cell.artifact), destination);
+    copyFileSync(
+      aggregateInputFile(inputDirectory, cell.artifact, `${cell.id} artifact`),
+      destination,
+    );
     const record = packageFileRecord(destination);
     writeFileSync(`${destination}.sha256`, `${record.sha256}  ${packagePath(cell.artifact)}\n`);
     return Object.freeze({
