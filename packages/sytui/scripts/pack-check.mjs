@@ -421,6 +421,18 @@ void keyboard;
   return "";
 }
 
+const PRIVATE_SUBPATH_RESOLUTION_CHECK = String.raw`
+function isConsumerPrivateSubpathResolutionError(error) {
+  if (error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED") return true;
+  if (typeof process.versions.bun !== "string") return false;
+  const message = typeof error?.message === "string" ? error.message : String(error);
+  return (
+    (error?.name === "ResolveMessage" || error?.name === "Error") &&
+    /(?:cannot find module|could not resolve|package subpath|not exported)/iu.test(message)
+  );
+}
+`;
+
 function writeConsumer(directory, tarballs, target) {
   const directNames = [target.manifest.name];
   const dependencies = Object.fromEntries(
@@ -566,6 +578,7 @@ const nodeModulesRoot = realpathSync(join(consumerRoot, "node_modules"));
 const nodeModulesUrl = new URL("node_modules/", import.meta.url).href;
 const publicImports = ${publicImports};
 ${target.manifest.name === "@sytui/extension-host" ? PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT : ""}
+${PRIVATE_SUBPATH_RESOLUTION_CHECK}
 for (const packageName of packageNames) {
   const module = await import(packageName);
   assert.ok(Object.keys(module).length > 0, \`empty public root: \${packageName}\`);
@@ -579,7 +592,7 @@ for (const packageName of packageNames) {
   for (const privatePath of ["src/index.js", "dist/index.js", "private"]) {
     await assert.rejects(
       import(packageName + "/" + privatePath),
-      (error) => error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED",
+      isConsumerPrivateSubpathResolutionError,
     );
   }
 }

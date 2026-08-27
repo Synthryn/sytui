@@ -638,7 +638,7 @@ function spawnDarwinProcess(
         'ulimit -s "$1" || exit 125; shift; exec "$@"',
         "sytui-component-process",
         String(Math.floor(stackBytes / BYTES_PER_KILOBYTE)),
-        process.execPath,
+        boundary.nodeExecutable,
         ...nodeArguments,
       ],
       { ...options, env: darwinProcessEnvironment() },
@@ -755,12 +755,12 @@ function linuxLauncherArguments(
     "-c",
     linuxMountIsolationCommand(
       'ulimit -s "$1" || exit 125; shift; exec "$@"',
-      linuxRuntimePaths(),
+      linuxRuntimePaths(boundary.nodeExecutable),
       rootPath,
     ),
     "sytui-component-process",
     String(Math.floor(stackBytes / BYTES_PER_KILOBYTE)),
-    process.execPath,
+    boundary.nodeExecutable,
     ...nodeArguments,
   ];
 }

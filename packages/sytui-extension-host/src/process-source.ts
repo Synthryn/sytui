@@ -233,18 +233,47 @@ function sameStringList(left, right) {
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
-function resolveImport(specifier) {
+function capabilityModule(specifier) {
   if (!allowedImports.has(specifier)) throw new Error("Component import denied");
-  let module = moduleCache.get(specifier);
-  if (module === undefined) {
-    module = new SourceTextModule("export {};", {
+  let record = moduleCache.get(specifier);
+  if (record === undefined) {
+    const module = new SourceTextModule("export {};", {
       context,
       identifier: "sytui:capability/" + encodeURIComponent(specifier),
-      importModuleDynamically: (childSpecifier) => resolveImport(childSpecifier),
+      importModuleDynamically: (childSpecifier) => loadAdmittedModule(childSpecifier),
     });
-    moduleCache.set(specifier, module);
+    record = { module, linkPromise: undefined, evaluatePromise: undefined };
+    moduleCache.set(specifier, record);
   }
-  return module;
+  return record;
+}
+
+function linkAdmittedModule(record) {
+  if (record.linkPromise === undefined) {
+    record.linkPromise = Promise.resolve()
+      .then(() => {
+        if (record.module.status === "unlinked") {
+          return record.module.link((childSpecifier) => capabilityModule(childSpecifier).module);
+        }
+        return undefined;
+      })
+      .then(() => undefined);
+  }
+  return record.linkPromise;
+}
+
+function loadAdmittedModule(specifier) {
+  const record = capabilityModule(specifier);
+  if (record.evaluatePromise === undefined) {
+    record.evaluatePromise = linkAdmittedModule(record)
+      .then(() => record.module.evaluate())
+      .then(() => record.module);
+  }
+  return record.evaluatePromise;
+}
+
+function resolveImport(specifier) {
+  return capabilityModule(specifier).module;
 }
 
 async function loadRunner() {
@@ -255,7 +284,7 @@ async function loadRunner() {
     initializeImportMeta: (meta) => {
       meta.url = "sytui:artifact";
     },
-    importModuleDynamically: (specifier) => resolveImport(specifier),
+    importModuleDynamically: (specifier) => loadAdmittedModule(specifier),
   });
   await artifact.link((specifier) => resolveImport(specifier));
   await artifact.evaluate();

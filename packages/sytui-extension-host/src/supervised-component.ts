@@ -8,6 +8,10 @@ import {
   ComponentRunnerBoundaryError,
   type ComponentCloseReceipt,
   type ComponentHostResult,
+  type ComponentHostAdmission,
+  type ComponentExecutionGate,
+  type ComponentHostClock,
+  type ComponentRunner,
   type ComponentRestartReceipt,
   type ComponentStartReceipt,
   type ComponentRunnerStartRequest,
@@ -30,11 +34,25 @@ import {
   sameStringSet,
   EMPTY_PRESENTATION,
   SupervisedComponentBase,
+  type ComponentRunnerFactory,
   type LifecycleToken,
 } from "./supervisor-base.ts";
 import { runnerBudget } from "./policy.ts";
 
 export class SupervisedComponent extends SupervisedComponentBase {
+  readonly #runnerFactory: ComponentRunnerFactory | undefined;
+
+  constructor(
+    admission: ComponentHostAdmission,
+    runner: ComponentRunner,
+    executionGate: ComponentExecutionGate,
+    clock: ComponentHostClock,
+    runnerFactory?: ComponentRunnerFactory,
+  ) {
+    super(admission, runner, executionGate, clock);
+    this.#runnerFactory = runnerFactory;
+  }
+
   start(): Promise<ComponentHostResult<ComponentStartReceipt>> {
     return this.enqueueLifecycle((token) => this.startOperation(token));
   }
@@ -298,6 +316,23 @@ export class SupervisedComponent extends SupervisedComponentBase {
         "never",
         "failed",
       );
+    }
+    if (this.#runnerFactory !== undefined) {
+      try {
+        this.runner = this.#runnerFactory();
+      } catch {
+        return componentFailure(
+          "SYTUI_COMPONENT_RUNNER_DIED",
+          "host-failure",
+          "component.restart",
+          ["a fresh runner created from the admitted artifact"],
+          ["runner creation failed"],
+          "create a new supervised Component with a verified artifact",
+          this.context(),
+          "never",
+          "failed",
+        );
+      }
     }
     this.generation += 1n;
     this.semanticHost = createSemanticHost(this.generation);

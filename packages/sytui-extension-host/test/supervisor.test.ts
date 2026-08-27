@@ -1029,6 +1029,47 @@ describe("SyTUI supervised Component test host", () => {
   );
 
   it.skipIf(!PRODUCTION_PROCESS_BOUNDARY_AVAILABLE)(
+    "links concurrent admitted dynamic imports through one cached module",
+    async () => {
+      const source = [
+        "export default () => ({",
+        "  start: async () => {",
+        '    const modules = await Promise.all([import("sytui:diagnostics/write"), import("sytui:diagnostics/write")]);',
+        '    return { kind: "ready", memoryBytes: modules[0] === modules[1] ? 1 : 65 * 1024 * 1024, imports: ["sytui:diagnostics/write"] };',
+        "  },",
+        '  turn: async () => ({ kind: "trap", trapCode: "unused" }),',
+        "  stop: async () => undefined,",
+        "  forceDispose: () => undefined,",
+        "});",
+        "",
+      ].join("\n");
+      const artifact = componentModuleArtifact(source, ["sytui:diagnostics/write"]);
+      const digest = createHash("sha256").update(Buffer.from(source)).digest("hex");
+      const host = requireSuccess(
+        createComponentSupervisor(
+          manifest({
+            artifactDigest: digest,
+            imports: ["sytui:diagnostics/write"],
+            capabilityRequests: [
+              { capability: "diagnostics.structured", required: true, scope: "instance" },
+            ],
+            provenanceDigest: "c".repeat(64),
+          }),
+          policy({ trustedArtifact: artifact }),
+          loadComponentRunnerHandle(artifact),
+          new DeterministicExecutionGate(),
+        ),
+      );
+
+      expect(requireSuccess(await host.start()).imports).toEqual(["sytui:diagnostics/write"]);
+      expect(requireSuccess(await host.close())).toEqual({
+        alreadyClosed: false,
+        cleanupFailed: false,
+      });
+    },
+  );
+
+  it.skipIf(!PRODUCTION_PROCESS_BOUNDARY_AVAILABLE)(
     "keeps Node authority absent from the artifact VM context",
     async () => {
       const source = [
@@ -1299,6 +1340,76 @@ describe("SyTUI supervised Component test host", () => {
 
       const host = requireSuccess(result);
       expect(requireSuccess(await host.start())).toMatchObject({ generation: "1", imports: [] });
+      expect(requireSuccess(await host.close())).toEqual({
+        alreadyClosed: false,
+        cleanupFailed: false,
+      });
+    },
+  );
+
+  it.skipIf(!PRODUCTION_PROCESS_BOUNDARY_AVAILABLE)(
+    "restarts a trapped Component in a fresh process and serves a second turn",
+    async () => {
+      const source = [
+        `const scene = ${JSON.stringify(BASE_SCENE)};`,
+        "export default function createComponentRunner() {",
+        "  return {",
+        '    start: async () => ({ kind: "ready", memoryBytes: 1, imports: [] }),',
+        "    turn: async (request) => {",
+        '      if (request.generation === "1") return { kind: "trap", trapCode: "guest.restart" };',
+        "      return {",
+        '        kind: "completed", instanceId: request.instanceId, generation: request.generation,',
+        "        scene: { ...scene, sessionGeneration: request.generation },",
+        "        tasks: [], diagnostics: [],",
+        "        usage: { memoryBytes: 1, executionMicros: 1, hostCallMicros: 1, events: 0 },",
+        "      };",
+        "    },",
+        "    stop: async () => undefined,",
+        "    forceDispose: () => undefined,",
+        "  };",
+        "}",
+        "",
+      ].join("\n");
+      const artifact = componentModuleArtifact(source);
+      const digest = createHash("sha256").update(Buffer.from(source)).digest("hex");
+      const host = requireSuccess(
+        createComponentSupervisor(
+          manifest({
+            artifactDigest: digest,
+            imports: [],
+            capabilityRequests: [],
+            provenanceDigest: "c".repeat(64),
+          }),
+          policy({ trustedArtifact: artifact }),
+          loadComponentRunnerHandle(artifact),
+          new DeterministicExecutionGate(),
+        ),
+      );
+
+      expect(requireSuccess(await host.start()).generation).toBe("1");
+      expect(
+        requireFailure(
+          await host.dispatch({
+            instanceId: "instance.test",
+            generation: "1",
+            expectedRevision: null,
+            payload: { command: "trap" },
+          }),
+        ),
+      ).toMatchObject({ code: "SYTUI_COMPONENT_TRAP", operation: "component.turn" });
+      expect(host.snapshot.phase).toBe("failed");
+
+      expect(requireSuccess(await host.restart())).toEqual({
+        generation: "2",
+        restartAttempts: 1,
+      });
+      const secondTurn = await host.dispatch({
+        instanceId: "instance.test",
+        generation: "2",
+        expectedRevision: null,
+        payload: { command: "second-turn" },
+      });
+      expect(requireSuccess(secondTurn).generation).toBe("2");
       expect(requireSuccess(await host.close())).toEqual({
         alreadyClosed: false,
         cleanupFailed: false,

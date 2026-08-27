@@ -22,6 +22,8 @@ import { SlidingWindowRateLimit } from "./rate-limit.ts";
 
 export const EMPTY_PRESENTATION: ComponentPresentation = Object.freeze({ kind: "empty" });
 
+export type ComponentRunnerFactory = () => ComponentRunner;
+
 export interface LifecycleToken {
   readonly id: number;
   readonly epoch: number;
@@ -29,7 +31,7 @@ export interface LifecycleToken {
 
 export class SupervisedComponentBase {
   protected readonly admission: ComponentHostAdmission;
-  protected readonly runner: ComponentRunner;
+  protected runner: ComponentRunner;
   protected readonly executionGate: ComponentExecutionGate;
   protected semanticHost: SemanticHost;
   protected phase: ComponentSupervisorPhase = "stopped";

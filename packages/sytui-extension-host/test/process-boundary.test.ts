@@ -193,7 +193,7 @@ describe("production process boundary launchers", () => {
           'ulimit -s "$1" || exit 125; shift; exec "$@"',
           "sytui-authority-probe",
           "1024",
-          process.execPath,
+          boundary.nodeExecutable,
           ...permissionArguments,
           "-e",
           source,
@@ -297,7 +297,7 @@ describe("production process boundary launchers", () => {
           "-c",
           linuxMountIsolationCommand(
             "test ! -e /etc/hosts && test ! -e /sys/fs/cgroup && printf contained",
-            linuxRuntimePaths(),
+            linuxRuntimePaths(boundary.nodeExecutable),
           ),
         ],
         { encoding: "utf8", timeout: 5_000, maxBuffer: 1_024 },
@@ -319,7 +319,7 @@ describe("production process boundary launchers", () => {
       try {
         const command = linuxMountIsolationCommand(
           `if printf mutated >> '${fixturePath}'; then exit 71; fi; printf contained`,
-          [...linuxRuntimePaths(), fixturePath],
+          [...linuxRuntimePaths(boundary.nodeExecutable), fixturePath],
           rootPath,
         );
         const result = spawnSync(

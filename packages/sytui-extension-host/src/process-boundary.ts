@@ -6,7 +6,11 @@ import {
   verifyDarwinProcessBoundary,
   type DarwinProcessBoundary,
 } from "./darwin-process-boundary.ts";
-import { nodePermissionArguments } from "./process-permission.ts";
+import {
+  nodePermissionArgumentsFor,
+  resolveNodeWorkerRuntime,
+  type NodeWorkerRuntime,
+} from "./process-permission.ts";
 
 const BYTES_PER_MEGABYTE = 1_048_576;
 const MIN_PROCESS_MEMORY_BYTES = 64 * BYTES_PER_MEGABYTE;
@@ -33,6 +37,7 @@ export type ResidentMemoryAccounting = "cgroup-memory" | "shared-ps";
 export interface LinuxProcessBoundary {
   readonly kind: "linux-isolated-process";
   readonly executable: "/usr/bin/unshare";
+  readonly nodeExecutable: string;
   readonly accounting: "cgroup-memory";
   readonly cgroupRoot: "/sys/fs/cgroup";
 }
@@ -44,8 +49,12 @@ export type ProcessBoundaryAvailability =
   | Readonly<{ readonly ok: false; readonly reason: string }>;
 
 export { darwinProcessEnvironment, darwinSandboxProfile } from "./darwin-process-boundary.ts";
-export { nodePermissionArguments } from "./process-permission.ts";
-export type { NodePermissionOptions } from "./process-permission.ts";
+export {
+  nodePermissionArguments,
+  nodePermissionArgumentsFor,
+  resolveNodeWorkerRuntime,
+} from "./process-permission.ts";
+export type { NodePermissionOptions, NodeWorkerRuntime } from "./process-permission.ts";
 
 export interface LinuxProcessCgroup {
   readonly path: string;
@@ -67,13 +76,14 @@ export function processBoundaryAvailability(
   ) {
     return cachedProcessBoundary;
   }
+  const nodeWorker = platform === process.platform ? resolveNodeWorkerRuntime() : null;
   const boundary =
-    platform !== process.platform
+    nodeWorker === null
       ? null
       : platform === "darwin"
-        ? verifyDarwinProcessBoundary()
+        ? verifyDarwinProcessBoundary(nodeWorker)
         : platform === "linux"
-          ? verifyLinuxProcessBoundary()
+          ? verifyLinuxProcessBoundary(nodeWorker)
           : null;
   const availability =
     boundary === null
@@ -298,9 +308,11 @@ export function linuxMountIsolationCommand(
   ].join("\n");
 }
 
-export function linuxRuntimePaths(): readonly string[] {
+export function linuxRuntimePaths(
+  nodeExecutable: string = resolveNodeWorkerRuntime()?.executable ?? process.execPath,
+): readonly string[] {
   if (process.platform !== "linux") return [];
-  const paths = new Set<string>([process.execPath, "/bin/sh"]);
+  const paths = new Set<string>([nodeExecutable, "/bin/sh"]);
   for (const path of LINUX_MOUNT_UTILITIES) {
     paths.add(path);
   }
@@ -424,16 +436,16 @@ function sleepSynchronously(milliseconds: number): void {
   Atomics.wait(signal, 0, 0, milliseconds);
 }
 
-function verifyLinuxProcessBoundary(): LinuxProcessBoundary | null {
+function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): LinuxProcessBoundary | null {
   if (process.platform !== "linux") return null;
-  const permissionArguments = nodePermissionArguments({
+  const permissionArguments = nodePermissionArgumentsFor(nodeWorker, {
     allowFsRead: ["/etc/hosts", "/sys/fs/cgroup"],
     allowChildProcess: true,
   });
-  if (permissionArguments === null || !probeLinuxProcessCgroup()) return null;
+  if (!probeLinuxProcessCgroup(nodeWorker)) return null;
   const probe = spawnSync(
     "/usr/bin/unshare",
-    linuxProbeArguments(permissionArguments, AUTHORITY_PROBE_SOURCE),
+    linuxProbeArguments(permissionArguments, AUTHORITY_PROBE_SOURCE, nodeWorker.executable),
     {
       encoding: "utf8",
       timeout: PROCESS_PROBE_TIMEOUT_MS,
@@ -448,7 +460,7 @@ function verifyLinuxProcessBoundary(): LinuxProcessBoundary | null {
   if (probe.error !== undefined || probe.status !== 0 || probe.stdout !== "contained") return null;
   const namespaceProbe = spawnSync(
     "/usr/bin/unshare",
-    linuxProbeArguments(permissionArguments, NAMESPACE_PROBE_SOURCE),
+    linuxProbeArguments(permissionArguments, NAMESPACE_PROBE_SOURCE, nodeWorker.executable),
     {
       encoding: "utf8",
       timeout: PROCESS_PROBE_TIMEOUT_MS,
@@ -470,6 +482,7 @@ function verifyLinuxProcessBoundary(): LinuxProcessBoundary | null {
   return Object.freeze({
     kind: "linux-isolated-process",
     executable: "/usr/bin/unshare",
+    nodeExecutable: nodeWorker.executable,
     accounting: "cgroup-memory",
     cgroupRoot: LINUX_CGROUP_ROOT,
   });
@@ -478,6 +491,7 @@ function verifyLinuxProcessBoundary(): LinuxProcessBoundary | null {
 function linuxProbeArguments(
   permissionArguments: readonly string[],
   source: string,
+  nodeExecutable: string,
 ): readonly string[] {
   return [
     "--user",
@@ -492,17 +506,20 @@ function linuxProbeArguments(
     "--",
     "/bin/sh",
     "-c",
-    linuxMountIsolationCommand('ulimit -s "$1" || exit 125; shift; exec "$@"'),
+    linuxMountIsolationCommand(
+      'ulimit -s "$1" || exit 125; shift; exec "$@"',
+      linuxRuntimePaths(nodeExecutable),
+    ),
     "sytui-boundary-probe",
     "1024",
-    process.execPath,
+    nodeExecutable,
     ...permissionArguments,
     "-e",
     source,
   ];
 }
 
-function probeLinuxProcessCgroup(): boolean {
+function probeLinuxProcessCgroup(nodeWorker: NodeWorkerRuntime): boolean {
   if (process.platform !== "linux") return false;
   try {
     const controllers = readFileSync(`${LINUX_CGROUP_ROOT}/cgroup.controllers`, "utf8")
@@ -513,6 +530,7 @@ function probeLinuxProcessCgroup(): boolean {
       {
         kind: "linux-isolated-process",
         executable: "/usr/bin/unshare",
+        nodeExecutable: nodeWorker.executable,
         accounting: "cgroup-memory",
         cgroupRoot: LINUX_CGROUP_ROOT,
       },

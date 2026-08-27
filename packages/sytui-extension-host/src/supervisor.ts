@@ -97,20 +97,18 @@ export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunn
   ) {
     throw new TypeError("a verified Component artifact is required");
   }
-  return newRunnerHandle(
-    Object.freeze({
-      artifact,
-      instantiate: (
-        trustedArtifact: TrustedArtifact,
-        options: ProcessRunnerOptions,
-      ): ComponentRunner => {
-        if (!sameTrustedArtifact(artifact, trustedArtifact)) {
-          throw new Error("the Component artifact changed before process startup");
-        }
-        return new ProcessComponentRunner(trustedArtifact.artifactBytes, options);
-      },
-    }),
-  );
+  return newRunnerHandle({
+    artifact,
+    instantiate: (
+      trustedArtifact: TrustedArtifact,
+      options: ProcessRunnerOptions,
+    ): ComponentRunner => {
+      if (!sameTrustedArtifact(artifact, trustedArtifact)) {
+        throw new Error("the Component artifact changed before process startup");
+      }
+      return new ProcessComponentRunner(trustedArtifact.artifactBytes, options);
+    },
+  });
 }
 
 const TRUSTED_ARTIFACT_KEYS = Object.freeze([
@@ -224,13 +222,19 @@ function createSupervisor(
     const profile = admission.value.manifest.resourceProfile;
     const profileFailure = productionProfileFailure(profile, admission.value.manifest.instanceId);
     if (profileFailure !== null) return profileFailure;
-    isolatedRunner = runnerHandle.instantiate(trustedArtifact, {
+    const processOptions: ProcessRunnerOptions = Object.freeze({
       allowedImports: admission.value.grant.imports,
       memoryBytes: profile.memoryBytes,
       stackBytes: profile.stackBytes,
       messageBytes: profile.messageBytes,
       outputBytes: profile.outputBytes,
     });
+    isolatedRunner = runnerHandle.instantiate(trustedArtifact, processOptions);
+    return componentSuccess(
+      new SupervisedComponent(admission.value, isolatedRunner, executionGate, clock, () =>
+        runnerHandle.instantiate(trustedArtifact, processOptions),
+      ),
+    );
   } catch {
     return componentFailure(
       "SYTUI_COMPONENT_RUNNER_DIED",
@@ -243,9 +247,6 @@ function createSupervisor(
       "never",
     );
   }
-  return componentSuccess(
-    new SupervisedComponent(admission.value, isolatedRunner, executionGate, clock),
-  );
 }
 
 function processBoundaryAdmissionFailure(
@@ -327,7 +328,7 @@ function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefine
     return null;
   }
   const artifactByteDigest = createHash("sha256").update(artifactData).digest("hex");
-  return Object.freeze({
+  return {
     artifactBytes,
     artifactDigest,
     semanticHash,
@@ -338,7 +339,7 @@ function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefine
     publisher,
     imports,
     artifactByteDigest,
-  });
+  };
 }
 
 function verifyTrustedArtifact(
@@ -424,7 +425,7 @@ function parseImports(value: unknown): readonly string[] | null {
     if (typeof entry !== "string" || !isImport(entry) || imports.includes(entry)) return null;
     imports.push(entry);
   }
-  return Object.freeze(imports);
+  return imports;
 }
 
 function parsePublisher(
@@ -442,7 +443,7 @@ function parsePublisher(
     source.length > 0 &&
     source.length <= 256 &&
     source.startsWith("https://")
-    ? Object.freeze({ name, source })
+    ? { name, source }
     : null;
 }
 

@@ -45,11 +45,12 @@ if (objectFreezeDescriptor === undefined || typeof originalObjectFreeze !== "fun
   throw new Error("Object.freeze is unavailable");
 }
 const capturedFreezeCandidates = new Set();
+const freezeCandidatesBeforeImport = new Set(capturedFreezeCandidates);
 Object.defineProperty(Object, "freeze", {
   ...objectFreezeDescriptor,
   value(value) {
     capturedFreezeCandidates.add(value);
-    return Reflect.apply(originalObjectFreeze, this, [value]);
+    return value;
   },
 });
 const originalSymbol = globalThis.Symbol;
@@ -168,6 +169,19 @@ try {
   // Import only after the intrinsic methods are compromised. A forged handle must still fail the private brand check.
   const extensionHost = await import("@sytui/extension-host");
   const ComponentRunnerHandle = extensionHost.ComponentRunnerHandle;
+  const freezeCandidatesAfterImport = new Set(capturedFreezeCandidates);
+  const capturedRunnerRecords = [...freezeCandidatesBeforeImport, ...freezeCandidatesAfterImport].filter(
+    (value) =>
+      value !== null &&
+      typeof value === "object" &&
+      "instantiate" in value &&
+      typeof value.instantiate === "function",
+  );
+  assert.equal(
+    capturedRunnerRecords.length,
+    0,
+    "a private runner record crossed the caller-observable freeze boundary",
+  );
   assert.equal(
     capturedComponentRunnerToken,
     undefined,
@@ -259,9 +273,18 @@ assert.equal(
 );
 const extensionHostPackageJson = await import.meta.resolve("@sytui/extension-host/package.json");
 const extensionHostRoot = dirname(fileURLToPath(extensionHostPackageJson));
+function isPrivateSubpathResolutionError(error) {
+  if (error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED") return true;
+  if (typeof process.versions.bun !== "string") return false;
+  const message = typeof error?.message === "string" ? error.message : String(error);
+  return (
+    (error?.name === "ResolveMessage" || error?.name === "Error") &&
+    /(?:cannot find module|could not resolve|package subpath|not exported)/iu.test(message)
+  );
+}
 await assert.rejects(
   import("@sytui/extension-host/dist/supervisor.js"),
-  (error) => error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED",
+  isPrivateSubpathResolutionError,
 );
 const forbiddenEntrypoints = [
   "createHostComponentRunnerHandle",
@@ -405,5 +428,96 @@ try {
 } finally {
   WeakMap.prototype.get = originalWeakMapGet;
 }
+const lifecycleSource = [
+  "export default function createComponentRunner() {",
+  "  return {",
+  '    start: async () => ({ kind: "ready", memoryBytes: 1, imports: [] }),',
+  '    turn: async () => ({ kind: "trap", trapCode: "packed.turn" }),',
+  "    stop: async () => undefined,",
+  "    forceDispose: () => undefined,",
+  "  };",
+  "}",
+  "",
+].join("\n");
+const lifecycleBytes = Buffer.from(lifecycleSource);
+const lifecycleDigest = createHash("sha256").update(lifecycleBytes).digest("hex");
+const lifecycleArtifact = {
+  artifactBytes: lifecycleBytes.toString("base64"),
+  artifactDigest: lifecycleDigest,
+  semanticHash: "b".repeat(64),
+  contractId: "sytui.core",
+  contractRevision: "0.8",
+  platform: process.platform === "win32" ? "windows" : process.platform,
+  provenanceDigest: "c".repeat(64),
+  publisher: { name: "Packed", source: "https://example.test" },
+  imports: [],
+};
+const lifecycleProfile = {
+  profileId: "packed.component:0.1",
+  revision: "0.1",
+  memoryBytes: 64 * 1024 * 1024,
+  stackBytes: 1024 * 1024,
+  executionMicros: 1000,
+  hostCallMicros: 500,
+  messageBytes: 4096,
+  sceneNodes: 8,
+  sceneDepth: 8,
+  pendingTasks: 2,
+  eventsPerSecond: 8,
+  outputBytes: 100000,
+  terminalOperations: 0,
+  writeBoundaries: 0,
+  persistentStateBytes: 0,
+  restartsPerMinute: 2,
+};
+const lifecycleManifest = {
+  manifestRevision: "0.1",
+  packageId: "packed.component",
+  artifactVersion: "1.0.0",
+  artifactDigest: lifecycleDigest,
+  contractId: "sytui.core",
+  contractRevision: "0.8",
+  semanticHash: "b".repeat(64),
+  extensionApi: ">=0.4 <0.5",
+  contributionId: "packed.surface",
+  installationId: "packed.install",
+  instanceId: "packed.instance",
+  displayName: "Packed component",
+  extensionClass: "component",
+  imports: [],
+  capabilityRequests: [],
+  resourceProfile: lifecycleProfile,
+  stateSchemaRevision: "0",
+  platforms: ["universal"],
+  licenseExpression: "MIT",
+  publisher: { name: "Packed", source: "https://example.test" },
+  provenanceDigest: "c".repeat(64),
+};
+const lifecyclePolicy = {
+  importAllowlist: [],
+  supportedCapabilities: [],
+  applicationCapabilities: [],
+  userCapabilities: [],
+  resourceLimits: lifecycleProfile,
+  extensionApiVersion: "0.4",
+  trustedArtifact: lifecycleArtifact,
+};
+const lifecycleResult = extensionHost.createComponentSupervisor(
+  lifecycleManifest,
+  lifecyclePolicy,
+  extensionHost.loadComponentRunnerHandle(lifecycleArtifact),
+  { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
+);
+assert.equal(lifecycleResult.ok, true, "packed extension host supervisor admission failed");
+const lifecycleHost = lifecycleResult.value;
+assert.equal((await lifecycleHost.start()).ok, true, "packed extension host start failed");
+const lifecycleTurn = await lifecycleHost.dispatch({
+  instanceId: "packed.instance",
+  generation: "1",
+  expectedRevision: null,
+  payload: { command: "turn" },
+});
+assert.equal(lifecycleTurn.ok, false, "packed extension host turn did not complete");
+assert.equal((await lifecycleHost.close()).ok, true, "packed extension host close failed");
 process.stdout.write("sytui-pack: extension host production entrypoints verified\n");
 `;

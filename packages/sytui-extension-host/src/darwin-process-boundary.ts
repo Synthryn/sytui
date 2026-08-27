@@ -2,7 +2,11 @@ import { spawnSync } from "node:child_process";
 import { realpathSync, statSync } from "node:fs";
 import { posix } from "node:path";
 
-import { nodePermissionArguments } from "./process-permission.ts";
+import {
+  nodePermissionArgumentsFor,
+  resolveNodeWorkerRuntime,
+  type NodeWorkerRuntime,
+} from "./process-permission.ts";
 
 const PROCESS_PROBE_TIMEOUT_MS = 2_000;
 const DARWIN_SHELL_PATHS = ["/bin/sh", "/bin/bash"] as const;
@@ -28,17 +32,21 @@ export function darwinProcessEnvironment(): DarwinProcessEnvironment {
 export interface DarwinProcessBoundary {
   readonly kind: "darwin-sandbox";
   readonly executable: "/usr/bin/sandbox-exec";
+  readonly nodeExecutable: string;
   readonly profile: string;
   readonly accounting: "shared-ps";
 }
 
-export function verifyDarwinProcessBoundary(): DarwinProcessBoundary | null {
-  const permissionArguments = nodePermissionArguments({
+export function verifyDarwinProcessBoundary(
+  nodeWorker: NodeWorkerRuntime | undefined = resolveNodeWorkerRuntime() ?? undefined,
+): DarwinProcessBoundary | null {
+  if (nodeWorker === undefined) return null;
+  const permissionArguments = nodePermissionArgumentsFor(nodeWorker, {
     allowFsRead: ["/etc/hosts", "/sys/fs/cgroup"],
     allowChildProcess: true,
   });
   if (permissionArguments === null) return null;
-  const profile = darwinSandboxProfile();
+  const profile = darwinSandboxProfile(nodeWorker.executable);
   const probe = spawnSync(
     "/usr/bin/sandbox-exec",
     [
@@ -49,7 +57,7 @@ export function verifyDarwinProcessBoundary(): DarwinProcessBoundary | null {
       'ulimit -s "$1" || exit 125; shift; exec "$@"',
       "sytui-boundary-probe",
       "1024",
-      process.execPath,
+      nodeWorker.executable,
       ...permissionArguments,
       "-e",
       AUTHORITY_PROBE_SOURCE,
@@ -76,7 +84,7 @@ export function verifyDarwinProcessBoundary(): DarwinProcessBoundary | null {
       'ulimit -s "$1" || exit 125; shift; exec "$@"',
       "sytui-boundary-probe",
       "1024",
-      process.execPath,
+      nodeWorker.executable,
       ...permissionArguments,
       "-e",
       PROCESS_DENIAL_PROBE_SOURCE,
@@ -116,6 +124,7 @@ export function verifyDarwinProcessBoundary(): DarwinProcessBoundary | null {
   return Object.freeze({
     kind: "darwin-sandbox",
     executable: "/usr/bin/sandbox-exec",
+    nodeExecutable: nodeWorker.executable,
     profile,
     accounting: "shared-ps",
   });
@@ -182,12 +191,14 @@ try {
 }
 `;
 
-export function darwinSandboxProfile(): string {
+export function darwinSandboxProfile(
+  nodeExecutable: string = resolveNodeWorkerRuntime()?.executable ?? process.execPath,
+): string {
   // Apple /bin/sh is a selector/compatibility entry point that can dispatch
   // to Bash. Keep both exact names and their resolved aliases in the launch
   // allowlist; omitting Bash makes sandbox-exec deny the shell before Node
   // starts.
-  const executables = [process.execPath, ...DARWIN_SHELL_PATHS].flatMap(darwinPathAliases);
+  const executables = [nodeExecutable, ...DARWIN_SHELL_PATHS].flatMap(darwinPathAliases);
   const readableFiles = [
     ...executables,
     "/private/var/select/sh",
@@ -196,7 +207,7 @@ export function darwinSandboxProfile(): string {
     "/dev/random",
     "/dev/zero",
     "/dev/fd/3",
-    ...darwinRuntimeLibraries(),
+    ...darwinRuntimeLibraries(nodeExecutable),
   ];
   // The shell needs to read the root directory itself during startup. Keep
   // this as an exact literal; parent metadata grants are not directory reads.
@@ -230,9 +241,9 @@ export function darwinSandboxProfile(): string {
   ].join(" ");
 }
 
-function darwinRuntimeLibraries(): readonly string[] {
+function darwinRuntimeLibraries(nodeExecutable: string): readonly string[] {
   const paths = new Set<string>();
-  const pending = [process.execPath, ...DARWIN_SHELL_PATHS].flatMap(darwinPathAliases);
+  const pending = [nodeExecutable, ...DARWIN_SHELL_PATHS].flatMap(darwinPathAliases);
   const inspected = new Set<string>();
   while (pending.length > 0) {
     const executable = pending.pop();
@@ -278,7 +289,7 @@ function resolveDarwinLibrary(executable: string, path: string): string | undefi
   const candidates = path.startsWith("@loader_path/")
     ? [posix.resolve(posix.dirname(executable), path.slice("@loader_path/".length))]
     : path.startsWith("@executable_path/")
-      ? [posix.resolve(posix.dirname(process.execPath), path.slice("@executable_path/".length))]
+      ? [posix.resolve(posix.dirname(executable), path.slice("@executable_path/".length))]
       : path.startsWith("@rpath/")
         ? darwinRpaths(executable).map((rpath) =>
             resolveDarwinRpath(rpath, executable, path.slice("@rpath/".length)),
@@ -310,14 +321,14 @@ function darwinRpaths(executable: string): readonly string[] {
 function resolveDarwinRpath(rpath: string, executable: string, library: string): string {
   if (rpath === "@loader_path") return posix.resolve(posix.dirname(executable), library);
   if (rpath === "@executable_path") {
-    return posix.resolve(posix.dirname(process.execPath), library);
+    return posix.resolve(posix.dirname(executable), library);
   }
   if (rpath.startsWith("@loader_path/")) {
     return posix.resolve(posix.dirname(executable), rpath.slice("@loader_path/".length), library);
   }
   if (rpath.startsWith("@executable_path/")) {
     return posix.resolve(
-      posix.dirname(process.execPath),
+      posix.dirname(executable),
       rpath.slice("@executable_path/".length),
       library,
     );
