@@ -32,7 +32,7 @@ import { createCapabilityInspection, type SytuiCapabilityInspection } from "./ca
 
 const MAX_INTERRUPT_CLEANUP_FAILURES = 2;
 const MAX_PENDING_INTERACTION_DISPATCHES = 64;
-const MAX_INTERACTION_CALLBACK_JOIN_MS = 50;
+const MAX_INTERACTION_CALLBACK_JOIN_MS = 25;
 const POSIX_PROCESS_SIGNALS: readonly SytuiProcessSignal[] = Object.freeze([
   "SIGINT",
   "SIGTERM",

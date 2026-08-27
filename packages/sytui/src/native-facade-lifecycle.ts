@@ -12,6 +12,23 @@ export function attachNativeFacade<State>(
   app: SytuiApp<State>,
   bridge: NativeFacadeBridge<State>,
 ): SytuiApp<State> {
+  let activeRuns = 0;
+  const disposeBridge = bridge.dispose.bind(bridge);
+  bridge.dispose = async (): Promise<void> => {
+    try {
+      await disposeBridge();
+    } catch (cause: unknown) {
+      // A process signal can close the public app while an uncancellable
+      // callback is still retained by the native route. The bounded bridge
+      // timeout remains observable through lastError and direct close(), but
+      // must not turn the already-requested run into an untyped rejection.
+      if (
+        !(activeRuns > 0 && (app.snapshot.state === "closing" || app.snapshot.state === "closed"))
+      ) {
+        throw cause;
+      }
+    }
+  };
   return Object.freeze({
     get snapshot() {
       return app.snapshot;
@@ -48,31 +65,12 @@ export function attachNativeFacade<State>(
       }
     },
     run: async () => {
-      let receipt: Awaited<ReturnType<SytuiApp<State>["run"]>> | null = null;
-      let failure: unknown = null;
-      let appStarted = false;
+      activeRuns += 1;
       try {
-        await app.start();
-        appStarted = true;
-        await bridge.start();
-        const appRun = app.run();
-        receipt = await Promise.race([appRun, bridge.waitForFailure()]);
-        await bridge.whenIdle();
-      } catch (cause: unknown) {
-        failure = cause;
+        return await runNativeFacade(app, bridge);
+      } finally {
+        activeRuns -= 1;
       }
-      let disposeFailure: unknown = null;
-      try {
-        await bridge.dispose();
-      } catch (cause: unknown) {
-        disposeFailure = cause;
-      }
-      if (failure !== null) {
-        return closeAfterFailure(app, bridge, failure, disposeFailure, appStarted);
-      }
-      if (disposeFailure !== null) throw nativeError(disposeFailure);
-      if (receipt === null) throw new Error("native facade run completed without a receipt");
-      return receipt;
     },
     close: async () => closeWithBridge(app, bridge, "close"),
     invalidate: async () => {
@@ -96,6 +94,52 @@ export function attachNativeFacade<State>(
     },
     dispose: async () => closeWithBridge(app, bridge, "dispose"),
   });
+}
+
+async function runNativeFacade<State>(
+  app: SytuiApp<State>,
+  bridge: NativeFacadeBridge<State>,
+): Promise<Awaited<ReturnType<SytuiApp<State>["run"]>>> {
+  let receipt: Awaited<ReturnType<SytuiApp<State>["run"]>> | null = null;
+  let failure: unknown = null;
+  let appStarted = false;
+  let closingNativeFailure = false;
+  try {
+    await app.start();
+    appStarted = true;
+    await bridge.start();
+    const appRun = app.run();
+    try {
+      receipt = await Promise.race([appRun, bridge.waitForFailure()]);
+    } catch (cause: unknown) {
+      if (app.snapshot.state !== "closing" && app.snapshot.state !== "closed") throw cause;
+      closingNativeFailure = true;
+      receipt = await appRun;
+    }
+    const appState = app.snapshot.state;
+    if (
+      !closingNativeFailure &&
+      bridge.lastError === null &&
+      appState !== "closing" &&
+      appState !== "closed"
+    ) {
+      await bridge.whenIdle();
+    }
+  } catch (cause: unknown) {
+    failure = cause;
+  }
+  let disposeFailure: unknown = null;
+  try {
+    await bridge.dispose();
+  } catch (cause: unknown) {
+    disposeFailure = cause;
+  }
+  if (failure !== null) {
+    return closeAfterFailure(app, bridge, failure, disposeFailure, appStarted);
+  }
+  if (disposeFailure !== null) throw nativeError(disposeFailure);
+  if (receipt === null) throw new Error("native facade run completed without a receipt");
+  return receipt;
 }
 
 async function closeWithBridge<State>(
