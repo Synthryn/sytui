@@ -11,20 +11,16 @@ import {
 } from "@sytui/jsx";
 import { fraction, mergeInteraction, mergeLayout } from "./component-helpers.ts";
 import { actionBindings, cleanProps } from "./component-utils.ts";
-import {
-  CodeBlock as CanonicalCodeBlock,
-  MAX_CODE_BLOCK_LINES,
-  type CodeHighlighter,
-} from "./code-block.ts";
+import { CodeBlock as CanonicalCodeBlock, type CodeHighlighter } from "./code-block.ts";
 import { Text } from "./controls.ts";
+import { Table } from "./table.ts";
+import { parseMarkdown } from "./markdown-parser.ts";
 import {
-  MAX_MARKDOWN_BLOCKS,
   MAX_MARKDOWN_INLINE_NODES,
   MAX_MARKDOWN_LABEL_LENGTH,
   MAX_MARKDOWN_SOURCE_LENGTH,
   MARKDOWN_TRUNCATION_MARKER,
   type MarkdownController,
-  withTruncationNotice,
   type MarkdownBlock,
   type MarkdownControllerSnapshot,
 } from "./markdown-stream.ts";
@@ -41,6 +37,8 @@ export type {
   MarkdownBlock,
   MarkdownControllerMetrics,
   MarkdownControllerSnapshot,
+  MarkdownListItem,
+  MarkdownTableRow,
 } from "./markdown-stream.ts";
 export { CODE_TRUNCATION_MARKER, CodeBlock, MAX_CODE_BLOCK_LINES } from "./code-block.ts";
 
@@ -171,79 +169,12 @@ function updateController(
 type InlineToken =
   | Readonly<{ readonly kind: "text"; readonly text: string }>
   | Readonly<{ readonly kind: "emphasis"; readonly strong: boolean; readonly text: string }>
+  | Readonly<{ readonly kind: "code"; readonly text: string }>
+  | Readonly<{ readonly kind: "strike"; readonly text: string }>
   | Readonly<{ readonly kind: "link"; readonly href: string; readonly text: string }>;
 
 function parseBlocks(source: string, sourceTruncated = false): readonly MarkdownBlock[] {
-  if (source.length === 0) return Object.freeze([]);
-  // Keep pathological newline-heavy input from allocating one array entry per
-  // source byte. The source is already bounded, but the parser's work should
-  // be bounded by the number of blocks and code rows it can expose.
-  const parseLineLimit = MAX_MARKDOWN_BLOCKS + MAX_CODE_BLOCK_LINES + 2;
-  const lineWindow = splitMarkdownLines(source, parseLineLimit);
-  const lines = lineWindow.lines;
-  const linesTruncated = lineWindow.truncated;
-  const blocks: MarkdownBlock[] = [];
-  let index = 0;
-  let truncated = sourceTruncated;
-  while (index < lines.length && blocks.length < MAX_MARKDOWN_BLOCKS) {
-    const line = lines[index] ?? "";
-    const fence = fenceLanguage(line);
-    if (fence !== null) {
-      const codeLines: string[] = [];
-      let codeTruncated = false;
-      index += 1;
-      while (index < lines.length) {
-        const candidate = lines[index] ?? "";
-        if (candidate.trimStart().startsWith("```")) {
-          index += 1;
-          break;
-        }
-        if (codeLines.length < MAX_CODE_BLOCK_LINES) codeLines.push(candidate);
-        else codeTruncated = true;
-        index += 1;
-      }
-      blocks.push(
-        Object.freeze({
-          kind: "code" as const,
-          ...(fence === "" ? {} : { language: fence }),
-          source: codeLines.join("\n"),
-          ...(codeTruncated ? { truncated: true } : {}),
-        }),
-      );
-      continue;
-    }
-    index += 1;
-    if (line.trim().length === 0) continue;
-    const heading = headingSource(line);
-    if (heading !== null) {
-      blocks.push(Object.freeze({ kind: "heading", level: heading.level, source: heading.source }));
-      continue;
-    }
-    blocks.push(Object.freeze({ kind: "paragraph", source: line }));
-  }
-  if (index < lines.length || linesTruncated) truncated = true;
-  return withTruncationNotice(blocks, truncated);
-}
-
-interface MarkdownLineWindow {
-  readonly lines: readonly string[];
-  readonly truncated: boolean;
-}
-
-/** Admit only the rows the bounded block parser can inspect. */
-function splitMarkdownLines(source: string, limit: number): MarkdownLineWindow {
-  const lines: string[] = [];
-  let start = 0;
-  while (lines.length < limit) {
-    const newline = source.indexOf("\n", start);
-    if (newline < 0) {
-      lines.push(source.slice(start));
-      return { lines: Object.freeze(lines), truncated: false };
-    }
-    lines.push(source.slice(start, newline));
-    start = newline + 1;
-  }
-  return { lines: Object.freeze(lines), truncated: true };
+  return parseMarkdown(source, sourceTruncated).blocks;
 }
 
 function renderBlock(
@@ -276,6 +207,58 @@ function renderBlock(
           value: block.source,
           live: "polite",
         },
+      },
+      key,
+    );
+  }
+  if (block.kind === "table") {
+    return jsx(
+      Table,
+      {
+        id: `markdown-table-${String(index)}`,
+        label: "markdown table",
+        columns: block.columns.map((label, columnIndex) => ({
+          id: `markdown-column-${String(columnIndex)}`,
+          label,
+        })),
+        rows: block.rows.map((row, rowIndex) => ({
+          id: `markdown-row-${String(rowIndex)}`,
+          cells: row.cells,
+        })),
+      },
+      key,
+    );
+  }
+  if (block.kind === "list") {
+    return renderList(block, key, index);
+  }
+  if (block.kind === "quote") {
+    const tokens = parseInline(block.source);
+    return jsx(
+      NativeView,
+      {
+        children: renderInline(tokens, index),
+        style: mergeLayout(undefined, {
+          direction: "row",
+          width: fraction(1),
+          overflow: "clip",
+        }),
+        semantics: {
+          role: "region",
+          name: "quote",
+          value: plainInlineText(tokens),
+        },
+      },
+      key,
+    );
+  }
+  if (block.kind === "thematic") {
+    return jsx(
+      NativeText,
+      {
+        text: "---",
+        style: { paint: { foreground: "muted" } },
+        semantics: { role: "separator", name: "separator", value: "---" },
       },
       key,
     );
@@ -314,6 +297,62 @@ function renderBlock(
   );
 }
 
+function renderList(
+  block: Extract<MarkdownBlock, { readonly kind: "list" }>,
+  key: string,
+  blockIndex: number,
+): UIElement {
+  const items = block.items.map((item, itemIndex) => {
+    const listMarker = block.ordered ? `${String(itemIndex + 1)}. ` : "- ";
+    const marker =
+      item.checked === undefined ? listMarker : `${listMarker}[${item.checked ? "x" : " "}] `;
+    const tokens = parseInline(item.source);
+    const text = `${marker}${plainInlineText(tokens)}`;
+    return jsx(
+      NativeView,
+      {
+        children: [
+          NativeText({ text: marker }),
+          ...renderInline(tokens, blockIndex * 4_096 + itemIndex),
+        ],
+        style: mergeLayout(undefined, {
+          direction: "row",
+          width: fraction(1),
+          overflow: "clip",
+        }),
+        semantics: { role: "listitem", name: text, value: text },
+      },
+      `markdown-list-item:${String(itemIndex)}`,
+    );
+  });
+  return jsx(
+    NativeView,
+    {
+      children: items,
+      style: mergeLayout(undefined, {
+        direction: "column",
+        width: fraction(1),
+        overflow: "clip",
+      }),
+      semantics: {
+        role: "list",
+        name: block.ordered ? "ordered list" : "list",
+        value: block.items
+          .map((item, itemIndex) => {
+            const listMarker = block.ordered ? `${String(itemIndex + 1)}. ` : "- ";
+            const marker =
+              item.checked === undefined
+                ? listMarker
+                : `${listMarker}[${item.checked ? "x" : " "}] `;
+            return `${marker}${plainInlineText(parseInline(item.source))}`;
+          })
+          .join(" "),
+      },
+    },
+    key,
+  );
+}
+
 function renderInline(tokens: readonly InlineToken[], blockIndex: number): readonly UIElement[] {
   return tokens.map((token, index) => {
     if (token.kind === "link") {
@@ -339,6 +378,12 @@ function renderInline(tokens: readonly InlineToken[], blockIndex: number): reado
         text: token.text,
         style: emphasisStyle(token.strong),
       });
+    }
+    if (token.kind === "code") {
+      return NativeText({ text: token.text, style: { paint: { emphasis: ["dim"] } } });
+    }
+    if (token.kind === "strike") {
+      return NativeText({ text: token.text, style: { paint: { emphasis: ["dim"] } } });
     }
     return NativeText({ text: token.text });
   });
@@ -371,6 +416,10 @@ function nextToken(
     null;
   const link = linkAt(source, from);
   if (link !== null) best = link;
+  const code = delimitedAt(source, from, "`");
+  if (code !== null && (best === null || code.start < best.start)) best = code;
+  const strike = delimitedAt(source, from, "~~");
+  if (strike !== null && (best === null || strike.start < best.start)) best = strike;
   for (const marker of ["**", "__", "*", "_"] as const) {
     const emphasis = emphasisAt(source, from, marker);
     if (emphasis !== null && (best === null || emphasis.start < best.start)) best = emphasis;
@@ -384,17 +433,24 @@ function linkAt(
 ): { readonly end: number; readonly start: number; readonly token: InlineToken } | null {
   let start = source.indexOf("[", from);
   while (start >= 0) {
+    if (start > 0 && source[start - 1] === "!") {
+      start = source.indexOf("[", start + 1);
+      continue;
+    }
     const labelEnd = source.indexOf("](", start + 1);
     if (labelEnd <= start + 1) {
       start = source.indexOf("[", start + 1);
       continue;
     }
-    const end = source.indexOf(")", labelEnd + 2);
-    if (end <= labelEnd + 2) {
+    const end = matchingParen(source, labelEnd + 2);
+    if (end === null || end <= labelEnd + 2) {
       start = source.indexOf("[", start + 1);
       continue;
     }
-    const text = boundedText(source.slice(start + 1, labelEnd), MAX_MARKDOWN_LABEL_LENGTH);
+    const text = boundedText(
+      source.slice(start + 1, labelEnd).replace(/[*_~`]/gu, ""),
+      MAX_MARKDOWN_LABEL_LENGTH,
+    );
     const href = source.slice(labelEnd + 2, end).trim();
     if (safeHref(href) && isSafeLinkDisplay(text)) {
       return {
@@ -404,6 +460,42 @@ function linkAt(
       };
     }
     start = source.indexOf("[", start + 1);
+  }
+  return null;
+}
+
+function delimitedAt(
+  source: string,
+  from: number,
+  marker: "`" | "~~",
+): { readonly end: number; readonly start: number; readonly token: InlineToken } | null {
+  const start = source.indexOf(marker, from);
+  if (start < 0) return null;
+  const end = source.indexOf(marker, start + marker.length);
+  if (end <= start + marker.length) return null;
+  return {
+    start,
+    end: end + marker.length,
+    token: {
+      kind: marker === "`" ? "code" : "strike",
+      text: source.slice(start + marker.length, end),
+    },
+  };
+}
+
+function matchingParen(source: string, start: number): number | null {
+  let depth = 0;
+  for (let index = start; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === "\\") {
+      index += 1;
+      continue;
+    }
+    if (character === "(") depth += 1;
+    if (character === ")") {
+      if (depth === 0) return index;
+      depth -= 1;
+    }
   }
   return null;
 }
@@ -436,20 +528,6 @@ function appendText(tokens: InlineToken[], text: string): void {
     return;
   }
   tokens.push({ kind: "text", text });
-}
-
-function headingSource(line: string): { readonly level: number; readonly source: string } | null {
-  let level = 0;
-  while (level < line.length && level < 6 && line[level] === "#") level += 1;
-  if (level === 0 || line[level] !== " ") return null;
-  const source = line.slice(level).trim();
-  return source.length === 0 ? null : { level, source };
-}
-
-function fenceLanguage(line: string): string | null {
-  const trimmed = line.trimStart();
-  if (!trimmed.startsWith("```")) return null;
-  return boundedText(trimmed.slice(3).trim(), MAX_MARKDOWN_LABEL_LENGTH);
 }
 
 interface BoundedSource {
@@ -576,6 +654,19 @@ function semanticValueForSnapshot(snapshot: MarkdownControllerSnapshot): string 
   if (first === undefined) return "";
   if (!snapshot.complete && snapshot.blocks.length === 1) return "";
   if (first.kind === "code") return boundedSemanticValue(first.language ?? "code");
+  if (first.kind === "thematic") return "---";
+  if (first.kind === "table") {
+    return boundedSemanticValue(
+      [first.columns.join(" | "), ...first.rows.map((row) => row.cells.join(" | "))].join("\n"),
+    );
+  }
+  if (first.kind === "list") {
+    return boundedSemanticValue(
+      first.items
+        .map((item, index) => `${first.ordered ? `${String(index + 1)}. ` : "- "}${item.source}`)
+        .join("\n"),
+    );
+  }
   return boundedSemanticValue(first.source);
 }
 

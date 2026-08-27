@@ -26,6 +26,11 @@ keyboard and accessibility friendly without colour, mouse, or Unicode glyphs.
 unless explicitly shown, and switches to stacked properties below forty
 columns so values remain visible on narrow terminals.
 
+`Markdown` accepts a bounded source or append-only stream and projects headings,
+paragraphs, links, fenced code, lists, quotes, and tables onto the same native
+surfaces. Links are admitted only after URI and display validation; unsupported
+markup stays text and terminal control sequences never become link authority.
+
 `CATALOGUE_MANIFEST` exposes the versioned, immutable catalogue. Its
 `CATALOGUE_REVISION` and `CATALOGUE_HASH` identify the canonical component
 metadata; each entry includes discoverable props, states, aliases, and an

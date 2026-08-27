@@ -1,21 +1,24 @@
-export const MAX_MARKDOWN_SOURCE_LENGTH = 262_144;
-export const MAX_MARKDOWN_BLOCKS = 4_096;
-export const MAX_MARKDOWN_INLINE_NODES = 256;
-export const MAX_CODE_BLOCK_LINES = 4_096;
-export const MAX_MARKDOWN_LABEL_LENGTH = 4_096;
-export const MARKDOWN_TRUNCATION_MARKER = "markdown: content truncated";
-export const CODE_TRUNCATION_MARKER = "code: content truncated";
+import {
+  MAX_CODE_BLOCK_LINES,
+  MAX_MARKDOWN_BLOCKS,
+  MAX_MARKDOWN_LABEL_LENGTH,
+  MAX_MARKDOWN_SOURCE_LENGTH,
+  MARKDOWN_TRUNCATION_MARKER,
+  parseMarkdown,
+  type MarkdownBlock,
+} from "./markdown-parser.ts";
 
-export type MarkdownBlock =
-  | Readonly<{
-      readonly kind: "code";
-      readonly language?: string;
-      readonly source: string;
-      readonly truncated?: boolean;
-    }>
-  | Readonly<{ readonly kind: "heading"; readonly level: number; readonly source: string }>
-  | Readonly<{ readonly kind: "paragraph"; readonly source: string }>
-  | Readonly<{ readonly kind: "notice"; readonly source: string }>;
+export {
+  MAX_MARKDOWN_SOURCE_LENGTH,
+  MAX_MARKDOWN_BLOCKS,
+  MAX_MARKDOWN_INLINE_NODES,
+  MAX_CODE_BLOCK_LINES,
+  MAX_MARKDOWN_LABEL_LENGTH,
+  MARKDOWN_TRUNCATION_MARKER,
+} from "./markdown-parser.ts";
+export type { MarkdownBlock, MarkdownListItem, MarkdownTableRow } from "./markdown-parser.ts";
+
+export const CODE_TRUNCATION_MARKER = "code: content truncated";
 
 export interface MarkdownControllerMetrics {
   readonly parsedCharacters: number;
@@ -129,9 +132,9 @@ function textNodeParts(node: TextNode | null): string[] {
 }
 
 /**
- * Retains Markdown parsing state for an append-only stream. Complete lines are
- * parsed once; an unfinished line is kept as parser state until its newline
- * arrives. Callers can reuse the controller for each render revision.
+ * Retains bounded source admission state for an append-only stream. The
+ * renderer parses the retained prefix through the wrapped parser on demand,
+ * while this controller keeps source ingestion incremental across revisions.
  */
 export class MarkdownController {
   private sourceNode: TextNode | null = null;
@@ -156,6 +159,7 @@ export class MarkdownController {
   private truncatedValue = false;
   private sourceOverflowValue = false;
   private chunkInputOverflowValue = false;
+  private richBlockSyntaxValue = false;
   private snapshotValue: MarkdownControllerSnapshot | undefined;
   private lastChunkCursor: ChunkCursor | undefined;
   private chunkOverflowWitnessValue: ChunkOverflowWitness | undefined;
@@ -167,6 +171,7 @@ export class MarkdownController {
 
   get snapshot(): MarkdownControllerSnapshot {
     if (this.snapshotValue !== undefined) return this.snapshotValue;
+    const truncated = this.truncatedValue || this.chunkInputOverflowValue;
     const blocksValue = this.blocksValue;
     const blockCount = blocksValue.length;
     const pendingNode = this.pendingNode;
@@ -176,7 +181,9 @@ export class MarkdownController {
     const codeTruncated = this.codeTruncatedValue;
     const codeSourceNode = this.codeSourceNode;
     const codeLineCount = this.codeLineCountValue;
-    const truncated = this.truncatedValue || this.chunkInputOverflowValue;
+    const richBlockSyntax = this.richBlockSyntaxValue;
+    const sourceNode = this.sourceNode;
+    const previousBlocks = this.blocksValue;
     const complete =
       this.pendingLengthValue === 0 && this.activeCodeLanguage === null && !truncated;
     const metrics = Object.freeze({
@@ -185,12 +192,21 @@ export class MarkdownController {
       resets: this.resetsValue,
       truncatedCharacters: this.truncatedCharactersValue,
     });
-    const sourceNode = this.sourceNode;
     let source: string | undefined;
     let blocks: readonly MarkdownBlock[] | undefined;
     this.snapshotValue = Object.freeze({
       get blocks(): readonly MarkdownBlock[] {
         if (blocks !== undefined) return blocks;
+        if (richBlockSyntax) {
+          const parsed = parseMarkdown(materializeTextNode(sourceNode), truncated).blocks;
+          blocks = Object.freeze(
+            parsed.map((block, index) => {
+              const previous = previousBlocks[index];
+              return previous !== undefined && equivalentBlock(previous, block) ? previous : block;
+            }),
+          );
+          return blocks;
+        }
         const pending = pendingBlocksFor(
           blockCount,
           pendingNode,
@@ -201,9 +217,7 @@ export class MarkdownController {
           codeLineCount,
           codeTruncated,
         );
-        const stable = blocksValue.slice(0, blockCount);
-        const combined = pending.length === 0 ? stable : [...stable, ...pending];
-        blocks = withTruncationNotice(combined, truncated);
+        blocks = withTruncationNotice(blocksValue.slice(0, blockCount).concat(pending), truncated);
         return blocks;
       },
       complete,
@@ -423,6 +437,7 @@ export class MarkdownController {
   }
 
   private consumeLine(line: string): void {
+    if (hasRichBlockSyntax(line)) this.richBlockSyntaxValue = true;
     if (this.activeCodeLanguage !== null) {
       if (line.trimStart().startsWith("```")) {
         this.blocksValue.push(this.codeBlock());
@@ -485,6 +500,7 @@ export class MarkdownController {
     this.truncatedValue = false;
     this.sourceOverflowValue = false;
     this.chunkInputOverflowValue = false;
+    this.richBlockSyntaxValue = false;
     this.chunkOverflowWitnessValue = undefined;
     this.revisionValue += 1;
     this.resetsValue += 1;
@@ -682,6 +698,15 @@ export class MarkdownController {
   }
 }
 
+function hasRichBlockSyntax(line: string): boolean {
+  return (
+    /^\s{0,3}(?:[-+*]|\d+[.)])\s+/u.test(line) ||
+    /^\s{0,3}>/u.test(line) ||
+    line.includes("|") ||
+    /^(?:\s*[-*_]){3,}\s*$/u.test(line)
+  );
+}
+
 function pendingBlocksFor(
   blockCount: number,
   pendingNode: TextNode | null,
@@ -721,44 +746,8 @@ function pendingBlocksFor(
     ];
   }
   const headingLevel = headingLevelFromPreview(pendingPreview);
-  if (headingLevel === null) {
-    return [lazyParagraphBlock(pendingNode)];
-  }
+  if (headingLevel === null) return [lazyParagraphBlock(pendingNode)];
   return [lazyHeadingBlock(pendingNode, headingLevel)];
-}
-
-function codeBlockFor(
-  activeCodeLanguage: string | null,
-  source: string | (() => string),
-  truncated = false,
-): MarkdownBlock {
-  let materialized: string | undefined;
-  return Object.freeze({
-    kind: "code" as const,
-    ...(activeCodeLanguage === "" || activeCodeLanguage === null
-      ? {}
-      : { language: activeCodeLanguage }),
-    ...(truncated ? { truncated: true } : {}),
-    get source(): string {
-      if (typeof source === "string") return source;
-      if (materialized === undefined) materialized = source();
-      return materialized;
-    },
-  });
-}
-
-export function withTruncationNotice(
-  blocks: readonly MarkdownBlock[],
-  truncated: boolean,
-): readonly MarkdownBlock[] {
-  if (!truncated) return Object.freeze([...blocks]);
-  const last = blocks.at(-1);
-  if (last?.kind === "code" && last.truncated === true) return Object.freeze([...blocks]);
-  const notice: MarkdownBlock = Object.freeze({
-    kind: "notice",
-    source: MARKDOWN_TRUNCATION_MARKER,
-  });
-  return Object.freeze([...blocks.slice(0, Math.max(0, MAX_MARKDOWN_BLOCKS - 1)), notice]);
 }
 
 function lazyParagraphBlock(pendingNode: TextNode | null): MarkdownBlock {
@@ -794,6 +783,85 @@ function headingLevelFromPreview(preview: string): number | null {
 
 function appendCodeLineText(source: string, line: string): string {
   return source.length === 0 ? line : `${source}\n${line}`;
+}
+
+function equivalentBlock(left: MarkdownBlock, right: MarkdownBlock): boolean {
+  if (left.kind !== right.kind) return false;
+  if (left.kind === "code" && right.kind === "code") {
+    return (
+      left.language === right.language &&
+      left.source === right.source &&
+      left.truncated === right.truncated
+    );
+  }
+  if (left.kind === "heading" && right.kind === "heading") {
+    return left.level === right.level && left.source === right.source;
+  }
+  if (
+    (left.kind === "paragraph" || left.kind === "quote" || left.kind === "notice") &&
+    (right.kind === "paragraph" || right.kind === "quote" || right.kind === "notice")
+  ) {
+    return left.source === right.source;
+  }
+  if (left.kind === "thematic" && right.kind === "thematic") return true;
+  if (left.kind === "list" && right.kind === "list") {
+    return (
+      left.ordered === right.ordered &&
+      left.items.length === right.items.length &&
+      left.items.every(
+        (item, index) =>
+          item.source === right.items[index]?.source &&
+          item.checked === right.items[index]?.checked,
+      )
+    );
+  }
+  if (left.kind === "table" && right.kind === "table") {
+    return (
+      left.columns.length === right.columns.length &&
+      left.columns.every((column, index) => column === right.columns[index]) &&
+      left.rows.length === right.rows.length &&
+      left.rows.every(
+        (row, index) =>
+          row.cells.length === right.rows[index]?.cells.length &&
+          row.cells.every((cell, cellIndex) => cell === right.rows[index]?.cells[cellIndex]),
+      )
+    );
+  }
+  return false;
+}
+
+function codeBlockFor(
+  activeCodeLanguage: string | null,
+  source: string | (() => string),
+  truncated = false,
+): MarkdownBlock {
+  let materialized: string | undefined;
+  return Object.freeze({
+    kind: "code" as const,
+    ...(activeCodeLanguage === "" || activeCodeLanguage === null
+      ? {}
+      : { language: activeCodeLanguage }),
+    ...(truncated ? { truncated: true } : {}),
+    get source(): string {
+      if (typeof source === "string") return source;
+      if (materialized === undefined) materialized = source();
+      return materialized;
+    },
+  });
+}
+
+export function withTruncationNotice(
+  blocks: readonly MarkdownBlock[],
+  truncated: boolean,
+): readonly MarkdownBlock[] {
+  if (!truncated) return Object.freeze([...blocks]);
+  const last = blocks.at(-1);
+  if (last?.kind === "code" && last.truncated === true) return Object.freeze([...blocks]);
+  const notice: MarkdownBlock = Object.freeze({
+    kind: "notice",
+    source: MARKDOWN_TRUNCATION_MARKER,
+  });
+  return Object.freeze([...blocks.slice(0, Math.max(0, MAX_MARKDOWN_BLOCKS - 1)), notice]);
 }
 
 function headingSource(line: string): { readonly level: number; readonly source: string } | null {
