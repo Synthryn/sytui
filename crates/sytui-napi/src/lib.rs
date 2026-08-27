@@ -1839,7 +1839,7 @@ mod tests {
     }
 
     #[test]
-    fn stalled_output_defers_restoration_until_worker_quiesces() {
+    fn stalled_output_orders_restoration_and_replacement_without_late_output() {
         let output_hook = super::OutputDelayHook::new();
         let restoration_hook = super::RestorationHook::new();
         let session = Arc::new(NativeSession::with_event_limit_and_stalled_output(
@@ -1864,6 +1864,14 @@ mod tests {
             "native session worker did not quiesce before the shutdown deadline"
         );
         assert!(!session.is_disposed_handle().expect("incomplete disposal state"));
+        assert!(
+            restoration_hook.armed.load(Ordering::Acquire),
+            "restoration must not begin while the output writer is stalled"
+        );
+        assert!(!restoration_hook.requested.load(Ordering::Acquire));
+        let attempted_output = output_hook.transcript();
+        assert!(!attempted_output.is_empty(), "the stalled frame should have a write attempt");
+        assert!(!attempted_output[0].is_empty(), "the stalled frame should contain bytes");
 
         output_hook.release.wait();
         let (retry_sender, retry_receiver) = std::sync::mpsc::sync_channel(1);
@@ -1872,7 +1880,10 @@ mod tests {
             retry_sender.send(retry_session.dispose_handle()).expect("retry completion");
         });
         restoration_hook.entered.wait();
+        assert!(restoration_hook.requested.load(Ordering::Acquire));
         assert!(!session.is_disposed_handle().expect("restoration is still pending"));
+        let quiesced_output = output_hook.transcript();
+        assert!(quiesced_output.len() >= attempted_output.len());
         let error = retry_receiver
             .recv()
             .expect("restoration timeout result")
@@ -1883,6 +1894,7 @@ mod tests {
         );
         restoration_hook.release.wait();
         retry.join().expect("retry thread does not panic");
+        assert_eq!(output_hook.transcript(), quiesced_output);
 
         session.dispose_handle().expect("retry after restoration completion");
         assert!(session.is_disposed_handle().expect("disposed state"));
@@ -1891,6 +1903,7 @@ mod tests {
             .commit_handle(&root_batch(2))
             .expect("terminal ownership hands off after restoration");
         replacement.dispose_handle().expect("replacement disposal");
+        assert_eq!(output_hook.transcript(), quiesced_output);
         disposer.join().expect("disposal thread does not panic");
     }
 
