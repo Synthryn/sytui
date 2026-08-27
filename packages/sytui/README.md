@@ -102,6 +102,10 @@ See [the support and handoff matrix](./STABILITY.md) before choosing a package,
 terminal route, or integration boundary. The matrix is explicit about what is
 supported for controlled use versus what is not yet a release promise.
 
+The [product guide](./docs/product-guide.md) lists the complete catalogue and
+tested recipes for DataGrid, document editing, Markdown, media, diagnostics,
+accessibility, and extensions.
+
 ```tsx
 /** @jsxImportSource sytui */
 

@@ -6,9 +6,9 @@ support promise yet. Use the local packed workflow below instead of asking npm
 to resolve `sytui@0.0.0` from the public registry.
 
 SyTUI requires Node `>=22 <25`. TypeScript and the Node host are the public
-application path. Rust backs the optional native artifact; it is not required
-for TypeScript-only application authoring. Native contributors should use the
-pinned toolchain and locked workspace gate described below.
+application path, while the host-native Rust renderer is the required runtime
+engine. Native contributors should use the pinned toolchain and locked
+workspace gate described below.
 
 ## Native development
 

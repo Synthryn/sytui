@@ -9,8 +9,8 @@ subpaths are not a consumer integration contract.
 SyTUI is private incubation software. Package versions are `0.0.0`, the
 packages are not published to a registry, and the support matrix is not a
 stable-release promise. The supported development path is Node `>=22 <25` and
-TypeScript. Rust, Go, WebAssembly, and native accelerators are outside the
-current product gate.
+TypeScript at the public boundary, with the host-native Rust renderer behind
+the facade. There is no JavaScript renderer fallback.
 
 ## Entry points
 
@@ -270,21 +270,28 @@ The `sytui/ui` entrypoint is the standard catalogue. Components are grouped
 by the job they perform, but they share the same JSX, focus, action, semantic,
 and responsive contracts:
 
-- Layout and shell: `AppShell`, `ResponsiveShell`, `Sidebar`, `Navbar`,
-  `Panel`, `Box`, `Stack`, `Row`, `Column`, `SplitPane`, and `ScrollArea`.
+- Layout and shell: `AppShell`, `ResponsiveShell`, `Stack`, `Sidebar`, `Navbar`,
+  `Panel`, `Focusable`, `Box`, `Column`, `Row`, `Overlay`, `ScrollArea`, and
+  `SplitPane`.
 - Text and rich content: `Text`, `RichText`, `Markdown`, `CodeBlock`, `Diff`,
-  `Transcript`, `LogViewer`, `Inspector`, `Chart`, and `KeyboardLegend`.
-- Forms and editing: `Input`, `Editor`, `Composer`, `Form`, `FormField`,
-  `Button`, `Checkbox`, `Radio`, `Switch`, `Select`, `Combobox`, and
-  `SegmentedControl`.
+  `Transcript`, `LogViewer`, `Inspector`, `Chart`, `KeyboardLegend`, `Media`,
+  `Image`, and `ThemePreview`.
+- Forms and editing: `Input`, `Editor`, `DocumentEditor`, `Composer`, `Form`,
+  `FormField`, `Button`, `Checkbox`, `Radio`, `RadioGroup`, `Switch`,
+  `SecretInput`, `Select`, `Combobox`, and `SegmentedControl`.
 - Navigation and commands: `Breadcrumb`, `List`, `Table`, `Tabs`, `Tree`, `Menu`,
-  `ContextMenu`, `CommandPalette`, and `Focusable`.
-- Overlays and feedback: `Dialog`, `Drawer`, `Popover`, `ConfirmDialog`,
-  `Toast`, `ToastStack`, `Alert`, `Progress`, `StatusBar`, `EmptyState`, `LoadingState`,
-  `FailureState`, and `StatusState`.
-- Bounded data surfaces: `VirtualizedList` and `createVirtualizedList` for
-  keyed sources whose logical size can be much larger than the rendered
-  viewport.
+  `ContextMenu`, and `CommandPalette`.
+- Overlays and feedback: `Dialog`, `Drawer`, `Popover`, `Alert`, `ConfirmDialog`,
+  `Toast`, `ToastStack`, `Progress`, `StatusBar`, `StatusState`, `EmptyState`,
+  `LoadingState`, `FailureState`, `Badge`, `Divider`, `Spinner`, `Meter`,
+  `Pagination`, `Accordion`, and `Tooltip`.
+- Agent workflow: `AgentStream`, `StructuredToolParts`, `ApprovalQueue`,
+  `QuestionQueue`, `PromptCompletion`, `PromptHistory`, `PromptTools`, and
+  `WhichKey`.
+- Bounded data surfaces: `DataGrid`, `VirtualizedList`, and
+  `createVirtualizedList` for keyed sources whose logical size can be much
+  larger than the rendered viewport. `ThemePicker` is the catalogue theme
+  selection surface.
 
 Every exported catalogue component has a corresponding props type. Controllers
 are optional for static surfaces and provide retained selection, editing,
@@ -344,6 +351,10 @@ deduplicated, keyboard- and pointer-dismissable notifications; queue overflow
 is reported as state instead of retaining unbounded application memory.
 `VirtualizedList` renders a bounded viewport from a keyed data source; use
 `createVirtualizedList` when the list needs retained scroll or resize state.
+
+For feature-specific recipes, limits, accessibility behavior, diagnostics, and
+extension boundaries, see the [product guide](./product-guide.md). That guide
+also lists every catalogue export and keeps the examples on the public roots.
 
 ### Controllers, actions, and tests
 
