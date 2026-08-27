@@ -135,11 +135,15 @@ export interface NativeSessionHandle {
   ) => NativeCommitAcknowledgement;
   drainEvents(maximum: number): readonly NativeSemanticEvent[];
   pendingEvents(): number;
+  /** Number of completed commit records available without waiting on the worker. */
+  readonly pendingReadyEvents?: () => number;
   feedInput(bytes: Uint8Array): number;
   readonly feedInputWithAdmission?: (bytes: Uint8Array) => NativeInputFeedAcknowledgement;
   drainInputEvents(maximum: number): Uint8Array;
   readonly drainInputEventsWithProvenance?: (maximum: number) => NativeInputDrain;
   pendingInputEvents(): number;
+  /** Number of completed input records available without waiting on the worker. */
+  readonly pendingReadyInputEvents?: () => number;
   resize(columns: number, rows: number): NativeResizeAcknowledgement;
   drainOutput(maximum: number): Uint8Array;
   pendingOutput(): number;
@@ -220,6 +224,8 @@ interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly commitWithContext?: (...args: readonly unknown[]) => unknown;
   readonly drainEvents: (...args: readonly unknown[]) => unknown;
   readonly pendingEvents: (...args: readonly unknown[]) => unknown;
+  readonly pending_ready_events?: (...args: readonly unknown[]) => unknown;
+  readonly pendingReadyEvents?: (...args: readonly unknown[]) => unknown;
   readonly feedInput: (...args: readonly unknown[]) => unknown;
   readonly feed_input_with_admission?: (...args: readonly unknown[]) => unknown;
   readonly feedInputWithAdmission?: (...args: readonly unknown[]) => unknown;
@@ -227,6 +233,8 @@ interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly drain_input_events_with_provenance?: (...args: readonly unknown[]) => unknown;
   readonly drainInputEventsWithProvenance?: (...args: readonly unknown[]) => unknown;
   readonly pendingInputEvents: (...args: readonly unknown[]) => unknown;
+  readonly pending_ready_input_events?: (...args: readonly unknown[]) => unknown;
+  readonly pendingReadyInputEvents?: (...args: readonly unknown[]) => unknown;
   readonly resize: (...args: readonly unknown[]) => unknown;
   readonly drainOutput: (...args: readonly unknown[]) => unknown;
   readonly pendingOutput: (...args: readonly unknown[]) => unknown;
@@ -451,6 +459,8 @@ function nativeRevision(value: unknown, artifactPath: string): string | null {
 
 type NativeOptionalSessionMethods = Pick<
   NativeSessionHandle,
+  | "pendingReadyEvents"
+  | "pendingReadyInputEvents"
   | "commitWithContext"
   | "drainInputEventsWithProvenance"
   | "feedInputWithAdmission"
@@ -466,7 +476,27 @@ function nativeOptionalSessionMethods(
     value.drain_input_events_with_provenance ?? value.drainInputEventsWithProvenance;
   const feedInputWithAdmission = value.feed_input_with_admission ?? value.feedInputWithAdmission;
   const lastAppliedCommit = value.last_applied_commit ?? value.lastAppliedCommit;
+  const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
+  const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
   return {
+    ...(isFunction(pendingReadyEvents)
+      ? {
+          pendingReadyEvents(): number {
+            return nativeCount(pendingReadyEvents.call(value), "ready event count", artifactPath);
+          },
+        }
+      : {}),
+    ...(isFunction(pendingReadyInputEvents)
+      ? {
+          pendingReadyInputEvents(): number {
+            return nativeCount(
+              pendingReadyInputEvents.call(value),
+              "ready input count",
+              artifactPath,
+            );
+          },
+        }
+      : {}),
     ...(isFunction(commitWithContext)
       ? {
           commitWithContext(bytes: Uint8Array, context: NativeCommitContext) {
@@ -668,6 +698,16 @@ export function asNativeBinding(value: unknown, artifactPath: string): NativeBin
             value: () => this.#handle.lastAppliedCommit?.() ?? null,
           });
         }
+        if (this.#handle.pendingReadyEvents !== undefined) {
+          Object.defineProperty(this, "pendingReadyEvents", {
+            value: () => this.#handle.pendingReadyEvents?.() ?? 0,
+          });
+        }
+        if (this.#handle.pendingReadyInputEvents !== undefined) {
+          Object.defineProperty(this, "pendingReadyInputEvents", {
+            value: () => this.#handle.pendingReadyInputEvents?.() ?? 0,
+          });
+        }
       }
 
       dispose(): void {
@@ -694,6 +734,10 @@ export function asNativeBinding(value: unknown, artifactPath: string): NativeBin
         return this.#handle.pendingEvents();
       }
 
+      pendingReadyEvents(): number {
+        return this.#handle.pendingReadyEvents?.() ?? this.#handle.pendingEvents();
+      }
+
       feedInput(bytes: Uint8Array): number {
         return this.#handle.feedInput(bytes);
       }
@@ -704,6 +748,10 @@ export function asNativeBinding(value: unknown, artifactPath: string): NativeBin
 
       pendingInputEvents(): number {
         return this.#handle.pendingInputEvents();
+      }
+
+      pendingReadyInputEvents(): number {
+        return this.#handle.pendingReadyInputEvents?.() ?? this.#handle.pendingInputEvents();
       }
 
       resize(columns: number, rows: number): NativeResizeAcknowledgement {
