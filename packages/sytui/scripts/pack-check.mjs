@@ -67,7 +67,12 @@ function readManifest(directory) {
 function packageEntries() {
   return new Map(
     readdirSync(PACKAGES_ROOT, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && /^sytui(?:-|$)/u.test(entry.name))
+      .filter(
+        (entry) =>
+          entry.isDirectory() &&
+          /^sytui(?:-|$)/u.test(entry.name) &&
+          existsSync(join(PACKAGES_ROOT, entry.name, "package.json")),
+      )
       .map((entry) => {
         const packageEntry = readManifest(join(PACKAGES_ROOT, entry.name));
         return [packageEntry.manifest.name, packageEntry];
@@ -910,9 +915,6 @@ function writeConsumer(directory, tarballs, target) {
         private: true,
         type: "module",
         dependencies,
-        ...(target.manifest.name === "@sytui/react"
-          ? { devDependencies: { "@types/react": "19.2.18" } }
-          : {}),
       },
       null,
       2,

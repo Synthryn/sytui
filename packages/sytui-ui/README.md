@@ -65,8 +65,8 @@ if (view.kind !== "view") throw new Error("unexpected UI root");
 Pass the value to `@sytui/jsx` or `sytui` to project and render it. The package
 root is the supported component boundary for the current private incubator;
 importing implementation subpaths is not part of the consumer contract. See
-the [support and handoff matrix](../sytui/STABILITY.md) for component and
-adapter status, route limitations, and SyTUI integration rules.
+the [support and handoff matrix](../sytui/STABILITY.md) for component status,
+route limitations, and SyTUI integration rules.
 
 Wrapper libraries can preserve the same variable-level typo checks with the
 exported `CatalogueComponent<Props>` contract:

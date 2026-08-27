@@ -2,8 +2,8 @@
 
 SyTUI is a TypeScript and TSX framework for terminal user interfaces. The
 extracted baseline provides a semantic, framework-neutral core; a Node terminal
-host; JSX authoring; reusable UI components; deterministic testing; and
-experimental framework adapters.
+host; first-party TSX authoring; reusable UI components; and deterministic
+testing.
 
 The current repository is an extracted TypeScript baseline. Workspace packages
 are kept together so their contracts, tests, and packed-consumer checks can be
@@ -24,9 +24,6 @@ validated as one unit.
 | `@sytui/testing`        | Deterministic headless testing and conformance helpers                     |
 | `@sytui/extension-sdk`  | Versioned extension contract                                               |
 | `@sytui/extension-host` | Supervised extension host for controlled integrations                      |
-| `@sytui/react`          | Experimental React renderer adapter                                        |
-| `@sytui/vue`            | Experimental Vue renderer adapter                                          |
-| `@sytui/solid`          | Experimental Solid renderer adapter                                        |
 
 The `sytui` facade is the preferred application entry point. Applications
 should not depend on private renderer or terminal-host internals unless they
@@ -109,15 +106,14 @@ Keep tests deterministic: do not require credentials, network access, a real
 clock, or a user repository. PTY checks are explicit integration checks and
 are not a substitute for the headless suite.
 
-## Framework adapters
+## Authoring model
 
-The React, Vue, and Solid packages are preserved as experimental adapters. They
-are isolated from the framework-neutral packages and are not required to use
-the `sytui` facade. Adapter behavior and framework-specific peer dependencies
-are tested in their own package lanes.
+SyTUI supports first-party TSX through the `sytui` facade and its JSX runtime.
+It does not require an external UI framework, a DOM, or framework-specific peer
+dependencies. Use `/** @jsxImportSource sytui */` (or configure
+`jsxImportSource: "sytui"`) and import components from `sytui/ui`.
 
 ## License
 
-SyTUI is distributed under MIT terms. The extracted baseline includes inherited
-Pi attribution and SyTUI's separate MIT grant; see [LICENSE](LICENSE) and
+SyTUI is distributed under MIT terms; see [LICENSE](LICENSE) and
 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).

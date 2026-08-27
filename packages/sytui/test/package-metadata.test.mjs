@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,12 +23,9 @@ const EXPECTED_PACKAGE_NAMES = Object.freeze([
   "@sytui/host-node",
   "@sytui/jsx",
   "@sytui/primitives",
-  "@sytui/react",
-  "@sytui/solid",
   "@sytui/spec",
   "@sytui/testing",
   "@sytui/ui",
-  "@sytui/vue",
 ]);
 
 function readJson(path) {
@@ -37,7 +34,12 @@ function readJson(path) {
 
 function packageManifests() {
   return readdirSync(PACKAGES_ROOT, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && /^sytui(?:-|$)/u.test(entry.name))
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        /^sytui(?:-|$)/u.test(entry.name) &&
+        existsSync(join(PACKAGES_ROOT, entry.name, "package.json")),
+    )
     .toSorted((left, right) => left.name.localeCompare(right.name))
     .map((entry) => readJson(join(PACKAGES_ROOT, entry.name, "package.json")));
 }

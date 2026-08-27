@@ -75,7 +75,7 @@ export function createInputAttachment(
   return attachment;
 }
 
-/** Familiar ref spelling for callers that prefer React-style terminology. */
+/** Familiar ref spelling for callers that prefer ref terminology. */
 export const createInputRef = createInputAttachment;
 
 /**

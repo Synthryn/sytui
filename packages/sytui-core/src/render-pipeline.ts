@@ -180,7 +180,7 @@ export interface RenderOptionsSnapshot {
 
 /**
  * Admit a complete scene, solve its cell layout, render Unicode clusters, and
- * compose one immutable frame. Framework adapters call this instead of
+ * compose one immutable frame. Authoring integrations call this instead of
  * maintaining a second renderer-specific scene traversal.
  */
 export function renderScene(

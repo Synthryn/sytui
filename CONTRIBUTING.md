@@ -19,7 +19,7 @@ the change, then run `npm run check` before opening a change for review.
 - Keep public behavior in the package that owns its contract.
 - Keep the facade independent from private terminal-host implementation details.
 - Declare package dependencies in the package that imports them.
-- Keep adapter-specific code inside its adapter package.
+- Keep platform-specific terminal code inside its host package.
 - Add deterministic tests for changed behavior.
 - Do not require credentials, network access, or generated user state in tests.
 - Keep scripts reusable and tied to a package command or CI check.
@@ -40,9 +40,9 @@ The complete gate is the final authority:
 npm run check
 ```
 
-## Examples and adapters
+## Examples and authoring
 
 Examples are independent consumers. When changing a public entry point, run at
-least one packed-consumer check and one representative example. React, Vue, and
-Solid adapters have separate peer dependencies and should be changed only when
-the adapter contract is part of the change.
+least one packed-consumer check and one representative example. Public
+application authoring uses the first-party TSX runtime; no external framework
+peer dependency is required.

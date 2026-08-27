@@ -139,7 +139,7 @@ process.on("SIGTERM", () => server.close(() => process.exit(0)));
 `;
 
 export function startLocalRegistry(directory, tarballs, entries = packageEntries()) {
-  const external = externalPackageDirectories([...tarballs.keys(), "@types/react"], entries);
+  const external = externalPackageDirectories([...tarballs.keys()], entries);
   const allTarballs = new Map(tarballs);
   const allEntries = new Map(entries);
   for (const [name, packageDirectory] of external) {

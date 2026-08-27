@@ -15,12 +15,9 @@
       "@sytui/host-node",
       "@sytui/jsx",
       "@sytui/primitives",
-      "@sytui/react",
-      "@sytui/solid",
       "@sytui/spec",
       "@sytui/testing",
-      "@sytui/ui",
-      "@sytui/vue"
+      "@sytui/ui"
     ]
   },
   "contract": {

@@ -59,11 +59,11 @@ function adapter(
 
 describe("SyTUI author and adapter test kit", () => {
   it("validates closed manifests and rejects stale, private, and malformed boundaries", () => {
-    const valid = manifest("vue");
+    const valid = manifest("tsx");
     expect(validateAdapterManifest(valid)).toMatchObject({
       ok: true,
       value: {
-        adapterId: "vue",
+        adapterId: "tsx",
         manifestRevision: "0.1",
         contractRevision: SYTUI_CORE_REVISION,
       },
@@ -76,7 +76,7 @@ describe("SyTUI author and adapter test kit", () => {
       ok: false,
       error: { code: "SYTUI_HASH_MISMATCH" },
     });
-    const privateImport = manifest("vue", "supported", { publicImports: ["../src/private.ts"] });
+    const privateImport = manifest("tsx", "supported", { publicImports: ["../src/private.ts"] });
     expect(validateAdapterManifest(privateImport)).toMatchObject({
       ok: false,
       error: { code: "SYTUI_MANIFEST_MALFORMED" },
@@ -109,7 +109,7 @@ describe("SyTUI author and adapter test kit", () => {
   });
 
   it("replays paired keyboard/pointer fixtures and reports equal adapter artifacts", () => {
-    const report = runAdapterConformance([adapter("vue"), adapter("solid", "experimental")]);
+    const report = runAdapterConformance([adapter("tsx"), adapter("alternate", "experimental")]);
     expect(report).toMatchObject({
       ok: true,
       value: {
@@ -118,7 +118,7 @@ describe("SyTUI author and adapter test kit", () => {
         adapterCount: 2,
         passedFixtureCount: 1,
         equal: true,
-        supportLabels: { vue: "supported", solid: "experimental" },
+        supportLabels: { tsx: "supported", alternate: "experimental" },
       },
     });
     const fixtureReport = requireReport(report).fixtures[0];
@@ -139,7 +139,7 @@ describe("SyTUI author and adapter test kit", () => {
       manifest: manifest("mismatch"),
       run: (current) => ({ ...output(current), accessibility: { focusedNodeId: "different" } }),
     };
-    const report = runAdapterConformance([adapter("vue"), mismatch]);
+    const report = runAdapterConformance([adapter("tsx"), mismatch]);
     expect(report).toMatchObject({ ok: true, value: { equal: false, passedFixtureCount: 0 } });
     expect(requireReport(report).fixtures[0]?.differences).toEqual([
       expect.objectContaining({ adapterId: "mismatch", field: "accessibility" }),

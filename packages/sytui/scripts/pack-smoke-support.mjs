@@ -34,9 +34,6 @@ export const PUBLIC_PACKAGE_NAMES = Object.freeze([
   "@sytui/extension-host",
   "@sytui/testing",
   "sytui",
-  "@sytui/react",
-  "@sytui/solid",
-  "@sytui/vue",
 ]);
 
 export const CORE_PUBLIC_PACKAGE_NAMES = Object.freeze([
@@ -53,20 +50,12 @@ export const CORE_PUBLIC_PACKAGE_NAMES = Object.freeze([
   "sytui",
 ]);
 
-export const ADAPTER_PACKAGE_NAMES = Object.freeze(["@sytui/react", "@sytui/solid", "@sytui/vue"]);
-
 export const REQUIRED_PUBLIC_IMPORTS = Object.freeze([
   "@sytui/spec",
   "@sytui/core",
   "@sytui/ui",
   "sytui",
 ]);
-
-export const ADAPTER_CONDITIONS = Object.freeze({
-  "@sytui/react": Object.freeze(["node", "import"]),
-  "@sytui/solid": Object.freeze(["node", "import"]),
-  "@sytui/vue": Object.freeze(["node", "import"]),
-});
 
 export function packageEntries() {
   const entries = new Map();

@@ -31,9 +31,6 @@ called a stable public release. Every package currently reports version
 | `@sytui/ui`             | Supported (incubation) | Internal component catalogue used by the facade                | Use `sytui/ui`; direct imports are not a consumer contract.                                   |
 | `@sytui/host-node`      | Supported (incubation) | Node input, terminal routing, writer, and teardown host        | Low-level host; ordinary applications should enter through `sytui`.                           |
 | `@sytui/testing`        | Supported (incubation) | Deterministic component, frame, and user-event tests           | Development/test dependency; it does not replace a physical PTY test.                         |
-| `@sytui/vue`            | Experimental           | Vue custom-renderer evaluation                                 | Vue `3.5.x`; promote only after lifecycle and semantic equality gates.                        |
-| `@sytui/react`          | Experimental           | React custom-renderer evaluation                               | React `19.2.8` with `react-reconciler` `0.33.0`; no DOM shim.                                 |
-| `@sytui/solid`          | Experimental           | Solid universal-renderer evaluation                            | Solid `1.9.x`; use the reactive client condition, not the server condition.                   |
 | `@sytui/extension-sdk`  | Supported (incubation) | Declarative extension manifests and compatibility checks       | Use through `createSytuiExtensionAdapter`; package values remain bounded and value-only.      |
 | `@sytui/extension-host` | Experimental           | Supervised extension lifecycle behind the public facade        | The caller must provide an isolated runner and execution gate; this is not a process sandbox. |
 
@@ -211,9 +208,8 @@ The following are intentionally not hidden by the supported package label:
   consumer result;
 - render metrics and diagnostics exist, but measured workload budgets are not
   yet a stable release gate;
-- React, Solid, and Vue adapters have not established cross-adapter lifecycle
-  and semantic equality; extension registration still requires an application-owned
-  manifest policy and isolated runner.
+- Extension registration still requires an application-owned manifest policy and
+  isolated runner.
 
 Until these gaps are closed and a clean release audit passes, describe SyTUI
 as **private incubation alpha**, not stable production software.
