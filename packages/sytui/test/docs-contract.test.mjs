@@ -78,6 +78,11 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(migration, /\| `sytui\/ui`\s+\|/u);
   assert.match(migration, /dispatchControllerAction\(controller, context\)/u);
   assert.match(migration, /openedSessionId = session\.id/u);
+  assert.match(migration, /renderer\.user\.clickTarget\(selectedSession\)/u);
+  assert.match(migration, /openedRoutes\.includes\("keyboard"\)/u);
+  assert.match(migration, /openedRoutes\.includes\("pointer"\)/u);
+  assert.match(migration, /session \$\{disabledSession\.id\} is disabled/u);
+  assert.match(migration, /disabledView\.node\?\.state\.disabled/u);
   assert.doesNotMatch(migration, /openedNode\s*=\s*context\.nodeId/u);
   assert.match(migration, /\| `@sytui\/controllers`\s+\|/u);
   assert.match(migration, /Node\.js.*`>=22 <25`/su);

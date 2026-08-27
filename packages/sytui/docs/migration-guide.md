@@ -236,12 +236,24 @@ function activateLegacySession(): string | undefined {
 import { createApp, createAppSource, type UIActionContext, type UIElement } from "sytui";
 import { dispatchControllerAction, List, ListController } from "sytui/ui";
 
-const sessions = [
+interface Session {
+  readonly id: string;
+  readonly label: string;
+  readonly commandId: "session.open";
+  readonly disabled?: boolean;
+}
+
+const sessions: readonly Session[] = [
   { id: "one", label: "one", commandId: "session.open" },
   { id: "two", label: "two", commandId: "session.open" },
-] as const;
+  { id: "locked", label: "locked", commandId: "session.open", disabled: true },
+];
 const controller = new ListController({
-  items: sessions.map(({ id, label }) => ({ id, label })),
+  items: sessions.map(({ id, label, disabled }) => ({
+    id,
+    label,
+    ...(disabled === undefined ? {} : { disabled }),
+  })),
 });
 
 const source = createAppSource<null>({
@@ -250,6 +262,19 @@ const source = createAppSource<null>({
 });
 
 let openedSessionId: string | undefined;
+const openedRoutes: string[] = [];
+
+type SessionActivation =
+  { readonly ok: true; readonly id: string } | { readonly ok: false; readonly error: string };
+
+function activateSession(id: string): SessionActivation {
+  const session = sessions.find((candidate) => candidate.id === id);
+  if (session === undefined) return { ok: false, error: `session ${id} is missing` };
+  if (session.disabled === true) return { ok: false, error: `session ${id} is disabled` };
+  openedSessionId = session.id;
+  return { ok: true, id: session.id };
+}
+
 const actions = {
   "selection.next": (context: UIActionContext): void => {
     const result = dispatchControllerAction(controller, context);
@@ -261,7 +286,9 @@ const actions = {
     if (!result.ok) throw new Error(result.error.code);
     const session = sessions[result.value.snapshot.activeIndex];
     if (session === undefined) throw new Error("selected session is missing");
-    openedSessionId = session.id;
+    const activated = activateSession(session.id);
+    if (!activated.ok) throw new Error(activated.error);
+    openedRoutes.push(context.inputRoute);
     source.invalidate();
   },
 };
@@ -390,9 +417,9 @@ terminal route:
 5. controller disposal and a rejected action;
 6. a packed consumer import when the workflow crosses a package boundary.
 
-Using `sessionSource`, `sessionActions`, and `openedSessionId` from the
-preceding `SessionList` example, the deterministic test harness is a
-development-only public package:
+Using `sessionSource`, `sessionActions`, `openedSessionId`, `openedRoutes`,
+`sessions`, and `activateSession` from the preceding `SessionList` example,
+the deterministic test harness is a development-only public package:
 
 ```ts
 import { renderComponent } from "@sytui/testing";
@@ -402,11 +429,28 @@ const renderer = renderComponent(sessionSource, {
 });
 try {
   const sessionsView = renderer.screen.getByRole("list", { name: "sessions" });
-  const moved = await renderer.user.keyboard("ArrowDown");
-  const opened = await renderer.user.keyboard("Enter");
-  if (!moved.ok || !opened.ok) throw new Error("session list input was not accepted");
+  const moved = await renderer.user.keyboard("j");
+  const openedByKeyboard = await renderer.user.keyboard(" ");
+  if (!moved.ok || !openedByKeyboard.ok) throw new Error("session list input was not accepted");
+  const selectedSession = renderer.screen.getByRole("listitem", { name: "two" });
+  const openedByPointer = await renderer.user.clickTarget(selectedSession);
+  if (!openedByPointer.ok) throw new Error("session list pointer input was not accepted");
   if (sessionsView.role !== "list") throw new Error("session list role was not preserved");
   if (openedSessionId !== "two") throw new Error("the selected session did not open");
+  if (!openedRoutes.includes("keyboard") || !openedRoutes.includes("pointer")) {
+    throw new Error("keyboard and pointer did not share the selected domain command");
+  }
+  const disabledSession = sessions.find((session) => session.disabled === true);
+  if (disabledSession === undefined) throw new Error("disabled session fixture is missing");
+  const disabledView = renderer.screen.getByRole("listitem", { name: disabledSession.label });
+  if (disabledView.node?.state.disabled !== true)
+    throw new Error("disabled state was not rendered");
+  const blocked = activateSession(disabledSession.id);
+  if (blocked.ok || blocked.error !== `session ${disabledSession.id} is disabled`) {
+    throw new Error("disabled session action was not rejected with its domain ID");
+  }
+  const ignored = await renderer.user.clickTarget(disabledView);
+  if (!ignored.ok || ignored.value.handled) throw new Error("disabled pointer action was handled");
 } finally {
   renderer.dispose();
 }

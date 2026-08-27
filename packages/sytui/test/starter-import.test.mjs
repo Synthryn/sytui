@@ -313,6 +313,7 @@ test("generated app follows the documented offline packed-package runbook", asyn
       { cwd: destination },
     );
     assert.match(stripTerminalBytes(started.stdout), /sytui starter/u);
+    await assertPackedNativeArtifactFailure(destination, process.execPath, "Node");
     assert.equal(existsSync(join(destination, "dist", "app.js")), true);
     assert.equal(existsSync(join(destination, "dist", "main.js")), true);
   } finally {
@@ -356,15 +357,15 @@ test("generated app runs under Bun from packed archives", bunTestOptions, async 
       cwd: destination,
     });
     assert.match(stripTerminalBytes(started.stdout), /sytui starter/u);
-    await assertPackedNativeArtifactFailure(destination);
+    await assertPackedNativeArtifactFailure(destination, "bun", "Bun");
   } finally {
     await rm(root, { force: true, recursive: true });
   }
 });
 
-async function assertPackedNativeArtifactFailure(destination) {
+async function assertPackedNativeArtifactFailure(destination, runtime, runtimeName) {
   const resolved = await execFileAsync(
-    "bun",
+    runtime,
     [
       "-e",
       'import { resolveNativeArtifactPath } from "@sytui/host-node"; process.stdout.write(resolveNativeArtifactPath());',
@@ -376,47 +377,130 @@ async function assertPackedNativeArtifactFailure(destination) {
   const original = await readFile(artifactPath);
   try {
     await rm(artifactPath);
-    await expectPackedNativeLoaderFailure(
+    await expectPackedNativeFacadeFailure(
       destination,
+      runtime,
+      runtimeName,
       "SYTUI_NATIVE_ARTIFACT_MISSING",
-      "rebuild or install a package containing this cell",
+      "the selected native artifact is missing",
+      "install or rebuild a package containing the selected artifact cell",
     );
 
     const corrupted = Buffer.from(original);
     corrupted[0] = (corrupted[0] ?? 0) ^ 0xff;
     await writeFile(artifactPath, corrupted);
-    await expectPackedNativeLoaderFailure(
+    await expectPackedNativeFacadeFailure(
       destination,
+      runtime,
+      runtimeName,
       "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",
-      "reinstall the package",
+      "native artifact integrity verification failed",
+      "discard the incomplete artifact and install or build a fresh package",
     );
   } finally {
     await writeFile(artifactPath, original);
   }
 }
 
-async function expectPackedNativeLoaderFailure(destination, code, remedy) {
-  let failure;
-  try {
-    await execFileAsync(
-      "bun",
-      ["-e", 'import { createNativeSession } from "@sytui/host-node"; createNativeSession();'],
-      { cwd: destination, maxBuffer: 1_000_000 },
-    );
-  } catch (error) {
-    failure = error;
+async function expectPackedNativeFacadeFailure(
+  destination,
+  runtime,
+  runtimeName,
+  code,
+  message,
+  remedy,
+) {
+  const probePath = join(destination, `native-failure-${runtimeName.toLowerCase()}.mjs`);
+  await writeFile(probePath, packedNativeFailureProbe());
+  const result = await execFileAsync(runtime, [probePath], {
+    cwd: destination,
+    maxBuffer: 1_000_000,
+  });
+  assert.equal(result.stderr, "", `${runtimeName} public failure probe wrote raw diagnostics`);
+  const records = JSON.parse(result.stdout);
+  assert.equal(Array.isArray(records), true, `${runtimeName} failure probe returned no records`);
+  assert.equal(records.length, 2, `${runtimeName} failure probe did not exercise both facades`);
+  for (const [index, record] of records.entries()) {
+    assert.equal(record.facade, index === 0 ? "createApp" : "runApp");
+    const failures = flattenPublicFailures(record.failure);
+    assert.ok(failures.length > 0, `${runtimeName} ${record.facade} returned no public failures`);
+    for (const failure of failures) {
+      assert.deepEqual(failure, {
+        code,
+        message,
+        remedy,
+        redacted: true,
+        cause: `expected ${message === "the selected native artifact is missing" ? "a manifest-declared native artifact" : "an authenticated native artifact"}; received ${message}`,
+      });
+    }
   }
-  if (failure === undefined) {
-    throw new Error(`packed native loader unexpectedly accepted ${code}`);
+  assert.doesNotMatch(
+    JSON.stringify(records),
+    /artifact(?:Path|_path)|(?:file:)?[\\/]((?:private|tmp|node_modules))[\\/]/iu,
+    `${runtimeName} public failure probe exposed an artifact path`,
+  );
+}
+
+function flattenPublicFailures(failure) {
+  if (
+    typeof failure === "object" &&
+    failure !== null &&
+    failure.aggregate === true &&
+    Array.isArray(failure.errors)
+  ) {
+    return failure.errors.flatMap((member) => flattenPublicFailures(member));
   }
-  const details =
-    failure instanceof Error
-      ? `${failure.message}\n${failure.stdout ?? ""}\n${failure.stderr ?? ""}`
-      : typeof failure === "string"
-        ? failure
-        : (JSON.stringify(failure) ?? "unknown native loader failure");
-  assert.match(details, new RegExp(code, "u"));
-  assert.match(details, new RegExp(remedy, "u"));
+  return [failure];
+}
+
+function packedNativeFailureProbe() {
+  return `import { createApp, createAppSource, runApp } from "sytui";
+import { Text } from "sytui/ui";
+
+function options() {
+  const source = createAppSource({
+    initialState: "ready",
+    render: (state) => Text({ text: "sytui public failure " + state }),
+  });
+  return { source };
+}
+
+function publicFailure(error) {
+  if (error instanceof AggregateError) {
+    return { aggregate: true, errors: error.errors.map(publicFailure) };
+  }
+  if (typeof error !== "object" || error === null) throw new Error("facade returned a non-object failure");
+  return {
+    code: error.code,
+    message: error.message,
+    remedy: error.remedy,
+    redacted: error.redacted,
+    ...(Object.hasOwn(error, "cause") ? { cause: error.cause } : {}),
+  };
+}
+
+const failures = [];
+const app = createApp(options());
+let appStarted = false;
+try {
+  await app.start();
+  appStarted = true;
+} catch (error) {
+  failures.push({ facade: "createApp", failure: publicFailure(error) });
+}
+if (appStarted) {
+  await app.close();
+  throw new Error("createApp unexpectedly accepted the native artifact");
+}
+
+try {
+  await runApp(options());
+  throw new Error("runApp unexpectedly accepted the native artifact");
+} catch (error) {
+  failures.push({ facade: "runApp", failure: publicFailure(error) });
+}
+process.stdout.write(JSON.stringify(failures));
+`;
 }
 
 function commandAvailable(command) {

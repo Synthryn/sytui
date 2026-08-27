@@ -75,9 +75,15 @@ void test("keeps the PTY consumer on the supported facade boundary", () => {
 
   const packedSmoke = readFileSync(PACKED_SMOKE, "utf8");
   assert.match(packedSmoke, /installedProgram/u);
-  assert.match(packedSmoke, /runWithEof\(process\.execPath/u);
+  assert.match(packedSmoke, /nodePty\.spawn/u);
+  assert.match(packedSmoke, /runPackedPty/u);
+  assert.doesNotMatch(packedSmoke, /runWithEof\(process\.execPath/u);
+  assert.match(packedSmoke, /SYTUI_PACKED_RAW_RESTORED/u);
+  assert.match(packedSmoke, /viewport 40x8/u);
   assert.match(packedSmoke, /SYTUI_NATIVE_ARTIFACT_MISSING/u);
   assert.match(packedSmoke, /SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED/u);
+  assert.match(packedSmoke, /createApp, createAppSource, runApp/u);
+  assert.doesNotMatch(packedSmoke, /createNativeSession/u);
 
   const source = readFileSync(PROGRAM_SOURCE, "utf8");
   assert.match(source, /from "sytui"/u);

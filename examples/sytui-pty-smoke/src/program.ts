@@ -146,6 +146,13 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
     actions,
     advanced: {
       onRead: (receipt: SytuiInputReadReceipt): void => {
+        if (
+          receipt.events.some(
+            (candidate) => candidate.type === "key" && candidate.key.toLowerCase() === "enter",
+          )
+        ) {
+          source.recordKeyboard("enter");
+        }
         const event = receipt.events.find(
           (candidate) =>
             isQuitEvent(candidate) ||
