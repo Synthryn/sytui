@@ -48,6 +48,7 @@ const GENERATED_FILES = Object.freeze([
   "src/app.tsx",
   "src/main.tsx",
   "test/app.test.mjs",
+  "test/bun-smoke.test.mjs",
 ]);
 
 /**
@@ -331,6 +332,7 @@ function starterFiles(packageName: string): readonly StarterFile[] {
     { path: "src/app.tsx", contents: starterAppSource() },
     { path: "src/main.tsx", contents: starterMainSource() },
     { path: "test/app.test.mjs", contents: starterTestSource() },
+    { path: "test/bun-smoke.test.mjs", contents: starterBunSmokeSource() },
   ];
   if (files.length !== GENERATED_FILES.length) {
     throw new Error("SyTUI starter file inventory drifted");
@@ -350,6 +352,8 @@ function packageManifest(packageName: string): string {
         build: "tsc -p tsconfig.json",
         start: "npm run build && node dist/main.js",
         test: "npm run build && node --test test/app.test.mjs",
+        "start:bun": "npm run build && bun dist/main.js",
+        "test:bun": "npm run build && bun test test/bun-smoke.test.mjs",
         check: "npm test",
       },
       dependencies: {
@@ -360,7 +364,7 @@ function packageManifest(packageName: string): string {
         "@types/node": "^22.0.0",
         typescript: "^5.9.0",
       },
-      engines: { node: ">=22 <25" },
+      engines: { node: ">=22 <25", bun: ">=1.3 <2" },
     },
     null,
     2,
@@ -431,8 +435,9 @@ npm --prefix "$APP_ROOT" run check
 The checkout's normal development dependencies must already be available
 locally for the TypeScript compiler. The install command never contacts a
 registry, runs package install hooks, or publishes an archive. Run the app with
-\`npm --prefix "$APP_ROOT" start\` (it rebuilds before starting), then remove
-\`$PACK_DIR\` when finished.
+\`npm --prefix "$APP_ROOT" start\` (it rebuilds before starting), or use
+\`npm --prefix "$APP_ROOT" run start:bun\` under Bun, then remove \`$PACK_DIR\`
+when finished.
 
 The generated \`src/app.tsx\` is deliberately small but interactive. It has a
 controlled task input, one typed add-task action, keyboard-navigable tabs, and
@@ -441,11 +446,12 @@ catalogue components with your own library when needed, and keep terminal
 ownership at the \`runApp\` boundary in \`src/main.tsx\`. The input is attached
 with the public \`createInputRef\` API, so \`runApp\` discovers its controller
 without a numeric scene ID, manual subscription, or an \`inputBinding\` option.
-Run \`npm test\` to exercise the same source through the deterministic
+Run \`npm test\` under Node to exercise the source through the deterministic
 \`@sytui/testing\` renderer at normal and narrow viewports, including the
-empty-task error path. The generated test finds the input by its accessible
-role, then uses the public user-event API to focus it, fill it, and click the
-action; it does not reproduce the facade's attachment registry or require
+empty-task error path. Run \`npm run test:bun\` under Bun for a clean packed
+consumer compile and public-source render smoke. The generated test finds the
+input by its accessible role, then uses the public user-event API to focus it,
+fill it, and click the action; it does not reproduce the facade's attachment registry or require
 scene coordinates.
 
 The sample also demonstrates Tailwind-like \`className\` utilities. It uses
@@ -815,6 +821,28 @@ test("starter supports tasks, controlled input, responsive layout, and errors", 
   } finally {
     renderer.dispose();
     disposeStarter();
+    disposeStarter();
+  }
+});
+`;
+}
+
+function starterBunSmokeSource(): string {
+  return `import assert from "node:assert/strict";
+import test from "node:test";
+import { createApp } from "sytui";
+import { disposeStarter, source } from "../dist/app.js";
+
+test("starter resolves through the public facade under Bun", async () => {
+  const app = createApp({ source });
+  try {
+    const element = source.render(source.getSnapshot(), {
+      viewport: { columns: 20, rows: 8 },
+    });
+    assert.equal(element.kind, "view");
+    assert.ok(element.children.length > 0);
+  } finally {
+    await app.close();
     disposeStarter();
   }
 });

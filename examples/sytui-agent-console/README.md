@@ -24,6 +24,14 @@ npm run smoke:node
 npm run smoke:bun
 ```
 
+The package check also installs the example and its native runtime closure from
+local archives in a fresh offline consumer. Run that boundary check directly
+when validating a packed application:
+
+```sh
+npm run pack:install
+```
+
 `createSytuiApp` owns the native scheduler path. Stream delivery is batched
 into bounded transcript updates while the controller retains only its
 configured entry and byte limits.

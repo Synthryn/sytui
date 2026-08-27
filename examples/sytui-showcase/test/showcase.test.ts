@@ -10,12 +10,12 @@ import {
 } from "../src/index.ts";
 import type {
   SytuiHitRegion,
+  SytuiAccessibilityNode,
   SytuiInputStream,
   SytuiInteractionArtifacts,
   SytuiOutputStream,
   UIActionContext,
 } from "sytui";
-import type { AccessibilityNode } from "@sytui/spec";
 import manifestFile from "../sytui.manifest.json" with { type: "json" };
 
 const VIEWPORTS = Object.freeze([
@@ -285,7 +285,7 @@ class TestOutput extends EventEmitter implements SytuiOutputStream {
 
 function regionForRole(
   renderer: ReturnType<typeof testRender>,
-  role: AccessibilityNode["role"],
+  role: SytuiAccessibilityNode["role"],
   name: string,
 ): { readonly column: number; readonly row: number } {
   const node = renderer.screen.getByRole(role, { name });

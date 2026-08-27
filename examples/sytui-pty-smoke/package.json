@@ -6,7 +6,8 @@
   "license": "MIT",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "sytui.manifest.json"
   ],
   "type": "module",
   "sideEffects": false,
@@ -15,10 +16,11 @@
     "test": "npm run test:node",
     "test:node": "npm run build && node --test test/pty-smoke.test.mjs",
     "test:bun": "npm run build && bun test test/pty-smoke.test.mjs",
+    "pack:install": "node test/packed-install-smoke.mjs",
     "lint": "oxlint --type-aware --tsconfig tsconfig.oxlint.json --deny-warnings --report-unused-disable-directives src test",
     "format": "oxfmt --write src test",
     "format:check": "oxfmt --check src test",
-    "check": "npm run build && npm run test && npm run lint && npm run format:check"
+    "check": "npm run build && npm run test && npm run lint && npm run format:check && npm run pack:install"
   },
   "devDependencies": {
     "@types/node": "^26.1.1",

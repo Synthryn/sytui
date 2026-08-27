@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile, spawn } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import {
   chmod,
@@ -38,6 +38,10 @@ const localToolPackages = Object.freeze([
   "node_modules/undici-types",
   `node_modules/@typescript/typescript-${process.platform}-${process.arch}`,
 ]);
+const bunAvailable = commandAvailable("bun");
+const bunTestOptions = bunAvailable
+  ? Object.freeze({})
+  : Object.freeze({ skip: "Bun is not installed in this runtime cell" });
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 
 async function runWithEof(command, arguments_, options) {
@@ -315,6 +319,48 @@ test("generated app follows the documented offline packed-package runbook", asyn
     await rm(root, { force: true, recursive: true });
   }
 });
+
+test("generated app runs under Bun from packed archives", bunTestOptions, async () => {
+  const root = await mkdtemp(join(tmpdir(), "sytui-starter-bun-"));
+  const packDirectory = join(root, "packs");
+  const cacheDirectory = join(root, "npm-cache");
+  await mkdir(packDirectory);
+  await mkdir(cacheDirectory);
+  try {
+    const destination = join(root, "packed-bun-app");
+    const starter = await import("sytui/starter");
+    starter.generateSytuiStarter({ directory: destination, name: "packed-bun-app" });
+    await buildLocalRuntimePackages();
+    const archives = await packLocalPackages(packDirectory, cacheDirectory);
+    await execFileAsync(
+      "npm",
+      [
+        "install",
+        "--offline",
+        "--cache",
+        cacheDirectory,
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--package-lock=false",
+        "--no-save",
+        ...archives,
+      ],
+      { cwd: destination, maxBuffer: 1_000_000 },
+    );
+    await execFileAsync("bun", ["run", "test:bun", "--silent"], {
+      cwd: destination,
+      maxBuffer: 1_000_000,
+    });
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+function commandAvailable(command) {
+  const result = spawnSync(command, ["--version"], { stdio: "ignore" });
+  return result.error === undefined && result.status === 0;
+}
 
 async function buildLocalRuntimePackages() {
   for (const packageDirectory of localRuntimePackages) {

@@ -12,6 +12,7 @@ const PROGRAM_SOURCE = join(EXAMPLE_ROOT, "src", "program.ts");
 const BUILD_CONFIG = join(EXAMPLE_ROOT, "tsconfig.build.json");
 const LINT_CONFIG = join(EXAMPLE_ROOT, "tsconfig.oxlint.json");
 const PACKAGE_MANIFEST = join(EXAMPLE_ROOT, "package.json");
+const SYTUI_MANIFEST = join(EXAMPLE_ROOT, "sytui.manifest.json");
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
@@ -59,7 +60,12 @@ const nodePtySkipReason =
 
 void test("keeps the PTY consumer on the supported facade boundary", () => {
   const manifest = JSON.parse(readFileSync(PACKAGE_MANIFEST, "utf8"));
+  const sytuiManifest = JSON.parse(readFileSync(SYTUI_MANIFEST, "utf8"));
+  assert.deepEqual(sytuiManifest.publicImports, ["sytui", "sytui/ui"]);
+  assert.equal(Object.hasOwn(sytuiManifest, "artifactDigest"), false);
   assert.deepEqual(manifest.peerDependencies, { sytui: "0.0.0" });
+  assert.deepEqual(manifest.files, ["dist", "README.md", "sytui.manifest.json"]);
+  assert.equal(manifest.scripts["pack:install"], "node test/packed-install-smoke.mjs");
   assert.equal(
     manifest.scripts["test:node"],
     "npm run build && node --test test/pty-smoke.test.mjs",

@@ -13,7 +13,7 @@ routes at several viewport sizes.
 Build and run the example from the repository root:
 
 ```sh
-npm run showcase
+npm --prefix examples/sytui-showcase run run
 ```
 
 Run the deterministic interaction tour without a physical terminal:
@@ -29,6 +29,14 @@ count without claiming physical PTY coverage.
 The source imports only `sytui` and `sytui/ui` at runtime; `@sytui/testing` is
 used only by tests. Complete package checks include the packed-consumer probe
 and a PTY smoke when the host can allocate a local PTY.
+
+The packed-consumer probe installs the `sytui` archive and its native runtime
+closure into a fresh offline directory. Run it directly when checking the
+published shape rather than relying on workspace links:
+
+```sh
+npm --prefix examples/sytui-showcase run pack:install
+```
 
 `createShowcaseApp` uses the public SyTUI facade, whose terminal session and
 frame output are native-backed. The native showcase contract test exercises the

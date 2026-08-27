@@ -13,11 +13,13 @@ teardown.
 
 ## Run
 
-Build the SyTUI package `dist` directories first, then run:
+From the repository root, build the native-backed package closure and run the
+Node and Bun PTY suites:
 
 ```sh
-npm run test
-npm run test:bun
+npm run build
+npm --prefix examples/sytui-pty-smoke run test:node
+npm --prefix examples/sytui-pty-smoke run test:bun
 ```
 
 `npm run test` runs the native public-facade smoke under Node; `npm run test:bun`
@@ -25,6 +27,14 @@ runs the same cases under Bun. Both tests prefer `node-pty`; when it is
 unavailable they try the system `expect` command and then `script` as real-PTY
 fallbacks. On unsupported runtimes or hosts without a usable PTY primitive,
 they report a clear skip rather than pretending that pipes are a PTY.
+
+The packed boundary check installs the public `sytui` facade and its native
+runtime closure from local archives, then verifies the PTY consumer has no
+private package import:
+
+```sh
+npm --prefix examples/sytui-pty-smoke run pack:install
+```
 
 The package is private smoke-test material and is not a public compatibility
 promise.

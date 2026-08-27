@@ -96,6 +96,7 @@ describe("sytui starter", () => {
         "src/app.tsx",
         "src/main.tsx",
         "test/app.test.mjs",
+        "test/bun-smoke.test.mjs",
       ]);
       expect(secondResult.files).toEqual(firstResult.files);
       expect(readGeneratedFiles(first, firstResult.files)).toEqual(
@@ -109,8 +110,11 @@ describe("sytui starter", () => {
         build: "tsc -p tsconfig.json",
         start: "npm run build && node dist/main.js",
         test: "npm run build && node --test test/app.test.mjs",
+        "start:bun": "npm run build && bun dist/main.js",
+        "test:bun": "npm run build && bun test test/bun-smoke.test.mjs",
         check: "npm test",
       });
+      expect(manifest.engines).toEqual({ node: ">=22 <25", bun: ">=1.3 <2" });
       const tsconfig = readRecord(join(first, "tsconfig.json"));
       expect(tsconfig.compilerOptions).toMatchObject({
         strict: true,
@@ -172,6 +176,11 @@ describe("sytui starter", () => {
       expect(generatedTest).toContain("renderer.user.clickTarget(addTaskRegion)");
       expect(generatedTest).not.toContain("inputController.setValue");
       expect(generatedTest).not.toContain("source.updateState");
+      const bunSmoke = fs.readFileSync(join(first, "test/bun-smoke.test.mjs"), "utf8");
+      expect(bunSmoke).toContain("source.render");
+      expect(bunSmoke).toContain('from "sytui"');
+      expect(bunSmoke).toContain('from "../dist/app.js"');
+      expect(bunSmoke).not.toMatch(/@sytui\//u);
 
       const readme = fs.readFileSync(join(first, "README.md"), "utf8");
       expect(readme).toContain('npm --prefix "$APP_ROOT" install --offline --ignore-scripts');
@@ -180,6 +189,8 @@ describe("sytui starter", () => {
       expect(readme).toContain('(cd "$SYTUI_ROOT/packages/$package" && npm pack');
       expect(readme).not.toContain('npm --prefix "$SYTUI_ROOT/packages/$package" pack');
       expect(readme).toContain('npm --prefix "$APP_ROOT" run check');
+      expect(readme).toContain('npm --prefix "$APP_ROOT" run start:bun');
+      expect(readme).toContain("npm run test:bun");
       expect(readme).toContain("sytui starter");
       expect(readme).toContain("private incubation software");
       expect(readme).toContain("`sytui/ui`");
@@ -221,7 +232,7 @@ describe("sytui starter", () => {
       const occupied = join(root, "occupied");
       const occupiedFile = join(occupied, "keep.txt");
       const result = generateSytuiStarter({ directory: occupied, name: "occupied" });
-      expect(result.files).toHaveLength(7);
+      expect(result.files).toHaveLength(8);
       fs.writeFileSync(occupiedFile, "keep\n");
       expect(() => generateSytuiStarter({ directory: occupied, name: "occupied" })).toThrowError(
         expect.objectContaining({ code: "starter-directory-not-empty" }),
@@ -303,7 +314,7 @@ describe("sytui starter", () => {
 
     try {
       const result = generateSytuiStarter({ directory: destination, name: "fallback" });
-      expect(result.files).toHaveLength(7);
+      expect(result.files).toHaveLength(8);
       expect(fs.existsSync(join(destination, "package.json"))).toBe(true);
     } finally {
       clearRenameHook();
