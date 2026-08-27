@@ -8,6 +8,7 @@ import type {
   InputPasteEvent,
   InputResizeEvent,
   InputTextEvent,
+  NativeFrameSnapshot,
   NativeInteractionGeometry,
   NativeSessionDiagnostics,
 } from "@sytui/host-node";
@@ -107,6 +108,7 @@ export type ComponentTestNativeOutput = Readonly<{
     readonly rows: number;
     readonly frame?: string;
     readonly geometry?: NativeInteractionGeometry;
+    readonly nativeFrame?: NativeFrameSnapshot;
   }>;
   readonly geometry?: NativeInteractionGeometry;
   readonly output: Uint8Array;

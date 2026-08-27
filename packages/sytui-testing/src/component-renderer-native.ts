@@ -7,17 +7,8 @@ import {
   type NativeInteractionGeometry,
   type NativeSessionHandle,
 } from "@sytui/host-node";
-import {
-  composeCellFrame,
-  type LayoutPlacement,
-  type LayoutResult,
-} from "@sytui/core";
-import {
-  sha256Text,
-  serializeCanonicalJson,
-  type CellFrame,
-  type JsonObject,
-} from "@sytui/spec";
+import { composeCellFrame, type LayoutPlacement, type LayoutResult } from "@sytui/core";
+import { sha256Text, serializeCanonicalJson, type CellFrame, type JsonObject } from "@sytui/spec";
 import { createComponentReconciler, type RenderedElement } from "@sytui/jsx";
 
 import type {
@@ -261,10 +252,9 @@ function nativeCellFrame(
   sceneRevision: string,
 ): CellFrame {
   const sourceByPosition = new Map(
-    source.spans.map((span) => [
-      `${span.row}:${span.startColumn}:${span.width}:${span.text}`,
-      span,
-    ] as const),
+    source.spans.map(
+      (span) => [`${span.row}:${span.startColumn}:${span.width}:${span.text}`, span] as const,
+    ),
   );
   const styleIds = new Set(native.spans.map((span) => span.styleId));
   const styles = [...styleIds]
