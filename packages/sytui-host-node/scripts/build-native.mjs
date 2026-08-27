@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   assertNativeDependencyInventory,
@@ -471,6 +471,25 @@ function aggregateInputDirectories(inputRoot) {
   return byCell;
 }
 
+function aggregateInputFile(inputDirectory, relativePath, label) {
+  const candidates = [
+    join(inputDirectory, relativePath),
+    join(inputDirectory, basename(relativePath)),
+  ];
+  const existing = candidates.filter((path) => existsSync(path));
+  if (existing.length !== 1) {
+    fail(
+      "SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE",
+      `${label} must have exactly one packed path in ${inputDirectory}`,
+    );
+  }
+  const path = existing[0];
+  if (path === undefined || !statSync(path).isFile()) {
+    fail("SYTUI_NATIVE_AGGREGATE_INPUT_INVALID", `${label} is not a regular file`);
+  }
+  return path;
+}
+
 function aggregateNativeArtifacts(inputRoot) {
   assertNativeBuildInputsClean();
   const inventory = assertNativeDependencyInventory({ verifyLockedMetadata: false });
@@ -492,14 +511,12 @@ function aggregateNativeArtifacts(inputRoot) {
     if (inputDirectory === undefined) {
       fail("SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE", `missing native cell artifact ${cell.id}`);
     }
-    const inputArtifact = join(inputDirectory, cell.artifact);
-    const inputMetadata = join(inputDirectory, cell.attestation);
-    if (!existsSync(inputArtifact) || !existsSync(inputMetadata)) {
-      fail(
-        "SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE",
-        `cell ${cell.id} is missing its artifact or attestation`,
-      );
-    }
+    const inputArtifact = aggregateInputFile(inputDirectory, cell.artifact, `${cell.id} artifact`);
+    const inputMetadata = aggregateInputFile(
+      inputDirectory,
+      cell.attestation,
+      `${cell.id} attestation`,
+    );
     const attestation = assertNativeArtifactAttestationEnvelope({
       artifactPath: inputArtifact,
       metadataPath: inputMetadata,
@@ -515,7 +532,7 @@ function aggregateNativeArtifacts(inputRoot) {
       );
     }
     const provenance = readObject(
-      join(inputDirectory, "dist/native/provenance.json"),
+      aggregateInputFile(inputDirectory, "dist/native/provenance.json", `${cell.id} provenance`),
       `${cell.id} native build provenance`,
     );
     if (
@@ -591,7 +608,7 @@ function aggregateNativeArtifacts(inputRoot) {
       sha256: firstRecord.sha256,
       bytes: firstRecord.bytes,
     }),
-    compatibilityArtifact,
+    compatibilityArtifact: packageFileRecord(compatibilityPath),
     symbol: firstProvenance.symbol,
     reproducibility:
       firstProvenance.reproducibility ?? Object.freeze({ checked: false, sha256: null }),
