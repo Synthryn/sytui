@@ -285,6 +285,7 @@ assert.deepEqual(resizeSeen, [[101, 31]]);
 const committedRevision = session.lastFrameRevision();
 orchestrator.dispose();
 assert.equal(orchestrator.closed, true);
+await orchestrator.disposeAsync();
 assert.equal(session.isDisposed(), true);
 assert.equal(reconcilerDisposed, true);
 source.emit();
