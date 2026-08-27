@@ -31,6 +31,7 @@ const RESOURCE_PROFILE = Object.freeze({
 
 const TRUSTED_ARTIFACT_BYTES = Buffer.from("trusted extension fixture");
 const TRUSTED_ARTIFACT_DIGEST = createHash("sha256").update(TRUSTED_ARTIFACT_BYTES).digest("hex");
+const CURRENT_PLATFORM = process.platform === "win32" ? "windows" : process.platform;
 
 function manifest(overrides: Readonly<Record<string, unknown>> = {}): unknown {
   return {
@@ -67,25 +68,32 @@ function policy(overrides: Readonly<Record<string, unknown>> = {}): unknown {
     userCapabilities: [],
     resourceLimits: RESOURCE_PROFILE,
     extensionApiVersion: "0.4",
-    trustedArtifact: {
-      artifactBytes: TRUSTED_ARTIFACT_BYTES.toString("base64"),
-      artifactDigest: TRUSTED_ARTIFACT_DIGEST,
-      semanticHash: "b".repeat(64),
-      contractId: "sytui.core",
-      contractRevision: SYTUI_CORE_REVISION,
-      platform: "darwin",
-      provenanceDigest: "c".repeat(64),
-      publisher: { name: "SyTUI test", source: "https://example.test/sytui" },
-      imports: [],
-    },
+    trustedArtifact: trustedArtifact(),
+    ...overrides,
+  };
+}
+
+function trustedArtifact(overrides: Readonly<Record<string, unknown>> = {}): unknown {
+  return {
+    artifactBytes: TRUSTED_ARTIFACT_BYTES.toString("base64"),
+    artifactDigest: TRUSTED_ARTIFACT_DIGEST,
+    semanticHash: "b".repeat(64),
+    contractId: "sytui.core",
+    contractRevision: SYTUI_CORE_REVISION,
+    platform: CURRENT_PLATFORM,
+    provenanceDigest: "c".repeat(64),
+    publisher: { name: "SyTUI test", source: "https://example.test/sytui" },
+    imports: [],
     ...overrides,
   };
 }
 
 function runtime(): Pick<SytuiExtensionAdapterOptions, "runner" | "executionGate"> & {
   readonly starts: number;
+  readonly loadedArtifacts: unknown[];
 } {
   let starts = 0;
+  const loadedArtifacts: unknown[] = [];
   const runner = {
     start: async () => {
       starts += 1;
@@ -99,7 +107,11 @@ function runtime(): Pick<SytuiExtensionAdapterOptions, "runner" | "executionGate
     get starts(): number {
       return starts;
     },
-    runner: createComponentRunnerHandle(() => runner),
+    loadedArtifacts,
+    runner: createComponentRunnerHandle(trustedArtifact(), (artifact) => {
+      loadedArtifacts.push(artifact);
+      return runner;
+    }),
     executionGate: {
       run: async (_limitMicros, operation) => ({
         kind: "completed" as const,
@@ -156,7 +168,7 @@ describe("public extension takeover adapter", () => {
 
   it("passes an opaque handle to host admission before loading its runner", () => {
     let loaderCalls = 0;
-    const handle = createComponentRunnerHandle(() => {
+    const handle = createComponentRunnerHandle(trustedArtifact(), () => {
       loaderCalls += 1;
       return {
         start: () => Promise.resolve({ kind: "ready", memoryBytes: 1, imports: [] }),
@@ -227,6 +239,7 @@ describe("public extension takeover adapter", () => {
 
     expect((await adapter.start()).ok).toBe(true);
     expect(host.starts).toBe(1);
+    expect(host.loadedArtifacts).toEqual([trustedArtifact()]);
     expect((await adapter.close()).ok).toBe(true);
     expect(adapter.snapshot.phase).toBe("closed");
     const afterClose = await adapter.dispatch({
