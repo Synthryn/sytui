@@ -1,5 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { describeCause, isTerminalAppRenderOutput } from "./app-support.ts";
+import {
+  createDeferredInputRender,
+  publishTerminalRender,
+  renderOperation,
+  type DeferredInputRender,
+} from "./app-render-publication.ts";
 import { encodeTerminalTransaction, type EncoderProfile } from "./encoder.ts";
 import type {
   NodeHostCloseReport,
@@ -39,6 +45,10 @@ export interface TerminalAppRenderOutput {
   readonly frame: CellFrame;
   /** Permit a frame-only update only when the published artifact identity is unchanged. */
   readonly reuseArtifacts?: true;
+  /** Stage a render after artifact preparation and before its host write. */
+  readonly onPrepare?: () => void;
+  /** Discard a staged render when its host write or publication fails. */
+  readonly onAbort?: () => void;
   /** Runs only after the frame write and interaction publication both succeed. */
   readonly onCommit?: () => void;
 }
@@ -87,24 +97,6 @@ export interface TerminalAppRunReceipt {
   readonly inputEvents: number;
   readonly outcome: "closed" | "eof" | "unavailable";
   readonly steps: number;
-}
-
-interface DeferredInputRender {
-  readonly promise: Promise<NodeHostWriteReceipt>;
-  readonly resolve: (receipt: NodeHostWriteReceipt | PromiseLike<NodeHostWriteReceipt>) => void;
-  readonly reject: (cause?: unknown) => void;
-}
-
-const NOOP_INPUT_RENDER: (value?: unknown) => void = () => undefined;
-
-function createDeferredInputRender(): DeferredInputRender {
-  let resolveInput: DeferredInputRender["resolve"] = NOOP_INPUT_RENDER;
-  let rejectInput: DeferredInputRender["reject"] = NOOP_INPUT_RENDER;
-  const promise = new Promise<NodeHostWriteReceipt>((resolve, reject) => {
-    resolveInput = resolve;
-    rejectInput = reject;
-  });
-  return { promise, resolve: resolveInput, reject: rejectInput };
 }
 
 const APP_ERROR_CAUSES = new WeakMap<TerminalAppError, unknown>();
@@ -305,8 +297,8 @@ export class TerminalApp {
       async (cause: unknown) => {
         this.#requestRenderRerun = false;
         const wasActive = this.#state === "active";
-        const requestedClose = this.#closeReason === "requested";
-        if (!requestedClose) {
+        const closing = this.#state === "closing";
+        if (!closing) {
           this.#failure ??= toAppError("refresh terminal app", cause);
           if (wasActive) this.#state = "failed";
         }
@@ -559,7 +551,7 @@ export class TerminalApp {
     events: readonly InputInteractionReceipt[],
     lifecycleGeneration = this.#lifecycleGeneration,
   ): Promise<NodeHostWriteReceipt> {
-    this.assertLifecycle(lifecycleGeneration, this.renderOperation(reason));
+    this.assertLifecycle(lifecycleGeneration, renderOperation(reason));
     const lease = this.#interaction.acquirePublicationLease();
     if (!lease.ok) {
       throw new TerminalAppError(
@@ -592,7 +584,7 @@ export class TerminalApp {
     lease: InputInteractionPublicationLease,
     lifecycleGeneration: number,
   ): Promise<NodeHostWriteReceipt> {
-    const operation = this.renderOperation(reason);
+    const operation = renderOperation(reason);
     const context: TerminalAppRenderContext = {
       events,
       interaction: this.#interaction.snapshot,
@@ -701,43 +693,58 @@ export class TerminalApp {
       );
     }
     this.assertLifecycle(lifecycleGeneration, operation);
-    const output = await this.writeFrame(encoded.value);
-    this.assertLifecycle(lifecycleGeneration, operation);
-    if (output.session.outcome !== "completed") {
+    const renderOutput = isTerminalAppRenderOutput(rendered) ? rendered : null;
+    try {
+      return await publishTerminalRender({
+        acceptFrame: () => {
+          this.#frame = frame;
+          this.#framesWritten += 1;
+        },
+        assertLifecycle: () => this.assertLifecycle(lifecycleGeneration, operation),
+        commitArtifacts: (candidate) => this.commitPreparedArtifacts(candidate),
+        commitCallbackFailure: (cause) =>
+          new TerminalAppError(
+            "SYTUI_APP_RENDER_FAILURE",
+            "a render commit callback that completes after publication",
+            describeCause(cause),
+            "repair the render commit callback before running the terminal app again",
+          ),
+        preparation: preparation,
+        preparationFailure: (cause) =>
+          new TerminalAppError(
+            "SYTUI_APP_RENDER_FAILURE",
+            "a render preparation callback that stages before publication",
+            describeCause(cause),
+            "repair the render preparation callback before writing the frame",
+          ),
+        renderOutput,
+        write: () => this.writeFrame(encoded.value),
+        writeFailure: (outcome) =>
+          new TerminalAppError(
+            "SYTUI_APP_WRITE_FAILURE",
+            "a completed terminal frame write",
+            outcome,
+            "restore terminal output and submit a complete frame",
+          ),
+      });
+    } catch (cause: unknown) {
+      const cancellation = this.renderCancellation(cause, reason, lifecycleGeneration);
+      if (cancellation !== null) throw cancellation;
+      throw cause;
+    }
+  }
+
+  private commitPreparedArtifacts(preparation: InputInteractionArtifactPreparation): void {
+    const committed = this.#interaction.commitArtifacts(preparation);
+    if (!committed.ok) {
       throw new TerminalAppError(
-        "SYTUI_APP_WRITE_FAILURE",
-        "a completed terminal frame write",
-        output.session.outcome,
-        "restore terminal output and submit a complete frame",
+        "SYTUI_APP_ARTIFACT_FAILURE",
+        "a complete interaction artifact snapshot accepted by the host",
+        committed.error.received[0] ?? committed.error.code,
+        committed.error.remedy,
       );
     }
-    if (preparation !== null) {
-      const committed = this.#interaction.commitArtifacts(preparation);
-      if (!committed.ok) {
-        throw new TerminalAppError(
-          "SYTUI_APP_ARTIFACT_FAILURE",
-          "a complete interaction artifact snapshot accepted by the host",
-          committed.error.received[0] ?? committed.error.code,
-          committed.error.remedy,
-        );
-      }
-      this.#sessionGeneration = preparation.artifacts.sessionGeneration;
-    }
-    this.#frame = frame;
-    this.#framesWritten += 1;
-    if (isTerminalAppRenderOutput(rendered)) {
-      try {
-        rendered.onCommit?.();
-      } catch (cause: unknown) {
-        throw new TerminalAppError(
-          "SYTUI_APP_RENDER_FAILURE",
-          "a render commit callback that completes after publication",
-          describeCause(cause),
-          "repair the render commit callback before running the terminal app again",
-        );
-      }
-    }
-    return output;
+    this.#sessionGeneration = preparation.artifacts.sessionGeneration;
   }
 
   private renderWithLifecycleCancellation(
@@ -748,7 +755,7 @@ export class TerminalApp {
     return rejectInteractionOnAbort(
       Promise.resolve(this.#render(context)),
       this.#lifecycleAbort.signal,
-      () => this.lifecycleCancellation(this.renderOperation(reason), lifecycleGeneration),
+      () => this.lifecycleCancellation(renderOperation(reason), lifecycleGeneration),
     );
   }
 
@@ -758,14 +765,10 @@ export class TerminalApp {
     lifecycleGeneration: number,
   ): TerminalAppError | null {
     if (isLifecycleCancellation(cause)) return cause;
-    if (
-      this.#closeReason !== "requested" ||
-      this.#state !== "closing" ||
-      lifecycleGeneration === this.#lifecycleGeneration
-    ) {
+    if (this.#state !== "closing" || lifecycleGeneration === this.#lifecycleGeneration) {
       return null;
     }
-    return this.lifecycleCancellation(this.renderOperation(reason), lifecycleGeneration);
+    return this.lifecycleCancellation(renderOperation(reason), lifecycleGeneration);
   }
 
   private async writeFrame(transaction: TerminalTransaction): Promise<NodeHostWriteReceipt> {
@@ -837,10 +840,6 @@ export class TerminalApp {
       return;
     }
     throw this.lifecycleCancellation(operation);
-  }
-
-  private renderOperation(reason: TerminalAppRenderReason): "requestRender" | "start" {
-    return reason === "initial" ? "start" : "requestRender";
   }
 }
 
