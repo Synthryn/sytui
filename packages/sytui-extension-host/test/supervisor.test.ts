@@ -532,7 +532,38 @@ describe("SyTUI supervised Component test host", () => {
       { capability: "diagnostics.structured", scope: "instance" },
       { capability: "task.timer", scope: "instance" },
     ]);
+    expect(Object.isFrozen(receipt.grantedCapabilityScopes)).toBe(true);
+    expect(Object.isFrozen(runner.starts[0])).toBe(true);
     expect(gate.limits).toEqual([500]);
+  });
+
+  it("keeps name-only compatibility fields aligned with their scoped grants", async () => {
+    const runner = new HostileComponentRunner();
+    const host = createHost(
+      runner,
+      new DeterministicExecutionGate(),
+      manifest({
+        capabilityRequests: [
+          { capability: "task.timer", required: true, scope: "instance" },
+          { capability: "diagnostics.structured", required: true, scope: "instance" },
+        ],
+      }),
+    );
+
+    const receipt = requireSuccess(await host.start());
+
+    expect(
+      receipt.grantedCapabilities.map((capability, index) => ({
+        capability,
+        scope: receipt.grantedCapabilityScopes[index]?.scope,
+      })),
+    ).toEqual(receipt.grantedCapabilityScopes);
+    expect(
+      runner.starts[0]?.capabilities.map((capability, index) => ({
+        capability,
+        scope: runner.starts[0]?.capabilityScopes[index]?.scope,
+      })),
+    ).toEqual(runner.starts[0]?.capabilityScopes);
   });
 
   it("denies broad WASI imports before runner startup", () => {
@@ -584,6 +615,25 @@ describe("SyTUI supervised Component test host", () => {
       code: "SYTUI_COMPONENT_CAPABILITY_DENIED",
       class: "security-refusal",
     });
+  });
+
+  it("rejects forged capability scopes before runner startup", () => {
+    const runner = new HostileComponentRunner();
+    const result = createComponentSupervisorForTest(
+      manifest({
+        imports: [],
+        capabilityRequests: [{ capability: "task.timer", required: true, scope: "tenant" }],
+      }),
+      policy(),
+      runner,
+      new DeterministicExecutionGate(),
+    );
+
+    expect(requireFailure(result)).toMatchObject({
+      code: "SYTUI_COMPONENT_INVALID_INPUT",
+      operation: "component.manifest",
+    });
+    expect(runner.starts).toHaveLength(0);
   });
 
   it("refuses missing, malformed, and incompatible extension API declarations", () => {

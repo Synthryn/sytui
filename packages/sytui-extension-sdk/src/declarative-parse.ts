@@ -539,12 +539,19 @@ export function parseCapabilities(
       capability === null ||
       typeof required !== "boolean" ||
       scope === null ||
+      !isDeclarativeCapabilityRequestScope(scope) ||
       output.some((item) => item.capability === capability && item.scope === scope)
     )
       return null;
     output.push(Object.freeze({ capability, required, scope }));
   }
   return Object.freeze(output);
+}
+
+function isDeclarativeCapabilityRequestScope(
+  value: string,
+): value is DeclarativeManifest["capabilityRequests"][number]["scope"] {
+  return value === "global" || value === "hover" || value === "input" || value === "output";
 }
 
 export function parseResourceProfile(value: JsonValue): ResourceProfile | null {

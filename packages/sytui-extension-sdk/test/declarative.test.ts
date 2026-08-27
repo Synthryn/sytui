@@ -368,6 +368,21 @@ describe("SyTUI declarative package boundary", () => {
     });
   });
 
+  it("rejects an unknown declarative capability scope before grants are resolved", () => {
+    const packageValue = makePackage(
+      RESOURCES,
+      { kind: "bundled" },
+      {
+        capabilityRequests: [{ capability: "mouse", required: true, scope: "forged" }],
+      },
+    );
+
+    expect(loadDeclarativePackage(packageValue, options())).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_MANIFEST_MALFORMED" },
+    });
+  });
+
   it("rejects a required declarative capability that escalates beyond its host scope", () => {
     const packageValue = makePackage(
       RESOURCES,
@@ -427,6 +442,34 @@ describe("SyTUI declarative package boundary", () => {
         registryPackage,
         options({
           expectedProvenance: { ...expectedRecord, packageId: "forged.package" },
+        }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_HASH_MISMATCH" } });
+    expect(
+      loadDeclarativePackage(
+        registryPackage,
+        options({
+          expectedProvenance: {
+            ...expectedRecord,
+            artifactDigest: "e".repeat(64),
+          },
+        }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_HASH_MISMATCH" } });
+    expect(
+      loadDeclarativePackage(
+        registryPackage,
+        options({
+          expectedProvenance: { ...expectedRecord, reference: "other.registry" },
+        }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_HASH_MISMATCH" } });
+    expect(
+      loadDeclarativePackage(
+        registryPackage,
+        options({
+          expectedProvenanceDigest: "d".repeat(64),
+          expectedProvenance: expectedRecord,
         }),
       ),
     ).toMatchObject({ ok: false, error: { code: "SYTUI_HASH_MISMATCH" } });

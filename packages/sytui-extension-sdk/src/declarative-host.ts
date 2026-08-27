@@ -18,6 +18,8 @@ import type {
   DeclarativePackageSource,
   DeclarativePackageLimits,
   DeclarativePackageResources,
+  DeclarativeCapabilityGrant,
+  DeclarativeCapabilityResolution,
   DeclarativeProvenanceRecord,
 } from "./declarative-types.ts";
 import {
@@ -49,7 +51,7 @@ export function validateHostPolicy(
   resources: DeclarativePackageResources,
   packageBytes: number,
   options: DeclarativeLoaderOptions,
-): ContractResult<readonly string[]> {
+): ContractResult<DeclarativeCapabilityResolution> {
   if (!isContractIdentifier(options.platform) || !isContractIdentifier(options.profile)) {
     return malformed("bounded host platform and profile identifiers", "invalid host policy");
   }
@@ -153,6 +155,13 @@ function validateRegistryProvenance(
       "never",
     );
   }
+  if (
+    expectedDigest !== undefined &&
+    expectedRecord !== undefined &&
+    expectedDigest !== expectedRecord.provenanceDigest
+  ) {
+    return provenanceMismatch();
+  }
   if (expectedDigest !== undefined && manifest.provenanceDigest !== expectedDigest) {
     return provenanceMismatch();
   }
@@ -251,11 +260,12 @@ function validateDeclarativeAuthority(profile: ResourceProfile): ContractResult<
 function resolveCapabilities(
   manifest: DeclarativeManifest,
   capabilities: readonly string[],
-): ContractResult<readonly string[]> {
+): ContractResult<DeclarativeCapabilityResolution> {
   if (capabilities.some((capability) => !isContractIdentifier(capability))) {
     return malformed("bounded host capability identifiers", "invalid capabilities");
   }
-  const granted: string[] = [];
+  const grantedCapabilityScopes: DeclarativeCapabilityGrant[] = [];
+  const grantedCapabilities: string[] = [];
   for (const request of manifest.capabilityRequests) {
     if (isTerminalCapability(request.capability)) {
       if (request.required) {
@@ -270,8 +280,8 @@ function resolveCapabilities(
       }
       continue;
     }
-    // Declarative host options are name-only input grants. Keep their scope
-    // exact rather than letting a package choose a broader scope at load time.
+    // Host policy names are usable only for the exact input scope admitted by
+    // this value-only loader; package requests cannot widen that scope.
     const available = request.scope === "input" && capabilities.includes(request.capability);
     if (request.required && !available) {
       return failure(
@@ -282,9 +292,21 @@ function resolveCapabilities(
         "enable the required capability or select a package with optional capability use",
       );
     }
-    if (available && !granted.includes(request.capability)) granted.push(request.capability);
+    if (available) {
+      grantedCapabilityScopes.push(
+        Object.freeze({ capability: request.capability, scope: "input" }),
+      );
+      if (!grantedCapabilities.includes(request.capability)) {
+        grantedCapabilities.push(request.capability);
+      }
+    }
   }
-  return contractSuccess(Object.freeze(granted));
+  return contractSuccess(
+    Object.freeze({
+      grantedCapabilities: Object.freeze(grantedCapabilities),
+      grantedCapabilityScopes: Object.freeze(grantedCapabilityScopes),
+    }),
+  );
 }
 
 export function validateLimits(

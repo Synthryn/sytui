@@ -464,12 +464,11 @@ function parseCapabilityRequests(
     const object = asObject(entry);
     if (object === null || !hasExactKeys(object, ["capability", "required", "scope"])) return null;
     const capability = readString(object, "capability");
-    const scope = readString(object, "scope");
+    const scope = parseCapabilityRequestScope(readString(object, "scope"));
     if (
       capability === null ||
       !isContractIdentifier(capability) ||
       scope === null ||
-      !isContractIdentifier(scope) ||
       typeof object["required"] !== "boolean"
     ) {
       return null;
@@ -583,10 +582,13 @@ function resolveGrant(
       policy.userCapabilities.includes(capability),
   );
   const declared = manifest.capabilityRequests.map((request) => request.capability);
-  const grantedRequests = manifest.capabilityRequests.filter(
-    (request) => intersection.includes(request.capability) && capabilityScopeAllowed(request),
+  const grantedRequests = manifest.capabilityRequests
+    .filter((request) => intersection.includes(request.capability))
+    .filter(capabilityScopeAllowed);
+  const orderedGrantedRequests = grantedRequests.toSorted((left, right) =>
+    left.capability < right.capability ? -1 : left.capability > right.capability ? 1 : 0,
   );
-  const granted = sortedUnique(grantedRequests.map((request) => request.capability));
+  const granted = orderedGrantedRequests.map((request) => request.capability);
   const incompatibleImport = manifest.imports.find((importId) => {
     const rule = policy.importAllowlist.find((candidate) => candidate.importId === importId);
     return (
@@ -664,7 +666,7 @@ function resolveGrant(
     Object.freeze({
       capabilities: Object.freeze(granted),
       capabilityScopes: Object.freeze(
-        grantedRequests.map(
+        orderedGrantedRequests.map(
           (request): ComponentCapabilityGrant =>
             Object.freeze({ capability: request.capability, scope: request.scope }),
         ),
@@ -704,10 +706,18 @@ function isComponentCapability(value: string): boolean {
   );
 }
 
-function capabilityScopeAllowed(request: ComponentCapabilityRequest): boolean {
+function capabilityScopeAllowed(
+  request: ComponentCapabilityRequest,
+): request is ComponentCapabilityRequest & { readonly scope: "instance" } {
   // This host grants only instance-scoped authority; a package cannot widen a
   // name-only policy grant by selecting a broader scope.
   return request.scope === "instance";
+}
+
+function parseCapabilityRequestScope(
+  value: string | null,
+): ComponentCapabilityRequest["scope"] | null {
+  return value === "global" || value === "instance" ? value : null;
 }
 
 function isImportIdentifier(value: string): boolean {
@@ -779,17 +789,6 @@ function hasExactKeys(
     expected.every((key) => Object.hasOwn(object, key)) &&
     keys.every((key) => expected.includes(key) || optional.includes(key))
   );
-}
-
-function sortedUnique(values: readonly string[]): string[] {
-  const output: string[] = [];
-  for (const value of values) {
-    if (output.includes(value)) continue;
-    let index = 0;
-    while (index < output.length && (output[index] ?? "") < value) index += 1;
-    output.splice(index, 0, value);
-  }
-  return output;
 }
 
 function requiredNumber(value: number | undefined): number {

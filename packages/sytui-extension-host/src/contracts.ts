@@ -58,10 +58,16 @@ export type ComponentHostResult<Value> =
   | Readonly<{ readonly ok: true; readonly value: Value }>
   | Readonly<{ readonly ok: false; readonly error: ComponentHostError }>;
 
+/** Scopes a Component may request from the host policy. */
+export type ComponentCapabilityRequestScope = "global" | "instance";
+
+/** Scope carried by a host grant; host authority is always instance-local. */
+export type ComponentCapabilityGrantScope = "instance";
+
 export interface ComponentCapabilityRequest {
   readonly capability: string;
   readonly required: boolean;
-  readonly scope: string;
+  readonly scope: ComponentCapabilityRequestScope;
 }
 
 export interface ComponentManifest {
@@ -138,7 +144,7 @@ export interface ComponentGrant {
 /** One host-admitted capability together with its exact scope. */
 export interface ComponentCapabilityGrant {
   readonly capability: string;
-  readonly scope: string;
+  readonly scope: ComponentCapabilityGrantScope;
 }
 
 export interface ComponentRunnerBudget {

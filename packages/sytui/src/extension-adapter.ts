@@ -2,6 +2,10 @@ import {
   createComponentSupervisor,
   loadComponentRunnerHandle,
   ComponentRunnerHandle,
+  type ComponentCapabilityGrant,
+  type ComponentCapabilityGrantScope,
+  type ComponentCapabilityRequest,
+  type ComponentCapabilityRequestScope,
   type ComponentCloseReceipt,
   type ComponentDispatchInput,
   type ComponentExecutionGate,
@@ -203,6 +207,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export type {
+  ComponentCapabilityGrant,
+  ComponentCapabilityGrantScope,
+  ComponentCapabilityRequest,
+  ComponentCapabilityRequestScope,
   ComponentCloseReceipt,
   ComponentDispatchInput,
   ComponentExecutionGate,

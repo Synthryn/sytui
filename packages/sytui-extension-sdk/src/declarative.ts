@@ -81,16 +81,11 @@ export function loadDeclarativePackage(
     source: sourceResult.value,
     resources: resourcesResult.value,
   });
-  const grantedCapabilityScopes = Object.freeze(
-    manifestResult.value.capabilityRequests
-      .filter((request) => request.scope === "input" && policy.value.includes(request.capability))
-      .map((request) => Object.freeze({ capability: request.capability, scope: request.scope })),
-  );
   return contractSuccess(
     Object.freeze({
       package: packageValue,
-      grantedCapabilities: policy.value,
-      grantedCapabilityScopes,
+      grantedCapabilities: policy.value.grantedCapabilities,
+      grantedCapabilityScopes: policy.value.grantedCapabilityScopes,
     }),
   );
 }

@@ -4,11 +4,13 @@ import {
   COMPONENT_WORLD_REVISION,
   componentFailure,
   componentSuccess,
+  type ComponentCapabilityGrantScope,
   ComponentRunnerBoundaryError,
   type ComponentCloseReceipt,
   type ComponentHostResult,
   type ComponentRestartReceipt,
   type ComponentStartReceipt,
+  type ComponentRunnerStartRequest,
   type ComponentTaskReceipt,
   type ComponentTaskRequest,
   type ComponentTurnReceipt,
@@ -362,7 +364,7 @@ export class SupervisedComponent extends SupervisedComponentBase {
   async startRunner(token: LifecycleToken): Promise<ComponentHostResult<ComponentStartReceipt>> {
     const profile = this.admission.manifest.resourceProfile;
     this.runnerActive = true;
-    const startRequest = {
+    const startRequest: ComponentRunnerStartRequest = Object.freeze({
       worldRevision: COMPONENT_WORLD_REVISION,
       packageId: this.admission.manifest.packageId,
       installationId: this.admission.manifest.installationId,
@@ -372,7 +374,7 @@ export class SupervisedComponent extends SupervisedComponentBase {
       capabilities: this.admission.grant.capabilities,
       capabilityScopes: this.admission.grant.capabilityScopes,
       budget: runnerBudget(profile),
-    };
+    });
     const gated = await this.runGate(profile.hostCallMicros, () => this.runner.start(startRequest));
     if (!this.isCurrentLifecycle(token)) return this.cancelled("component.start");
     if (!gated.ok) return await this.fail(gated.error, token);
@@ -553,12 +555,12 @@ export class SupervisedComponent extends SupervisedComponentBase {
     diagnosticEvents: number,
   ): ComponentHostResult<null> {
     const required: ReadonlyArray<
-      Readonly<{ readonly capability: string; readonly scope: string }>
+      Readonly<{ readonly capability: string; readonly scope: ComponentCapabilityGrantScope }>
     > = [
-      ...(tasks.length === 0 ? [] : [{ capability: "task.timer", scope: "instance" }]),
+      ...(tasks.length === 0 ? [] : [{ capability: "task.timer", scope: "instance" as const }]),
       ...(diagnosticEvents === 0
         ? []
-        : [{ capability: "diagnostics.structured", scope: "instance" }]),
+        : [{ capability: "diagnostics.structured", scope: "instance" as const }]),
     ];
     const denied = required.find(
       (requiredScope) =>

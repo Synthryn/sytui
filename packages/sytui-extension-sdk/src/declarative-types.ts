@@ -1,10 +1,23 @@
 import type { ExtensionManifest } from "@sytui/spec";
 import type { ExtensionApiRange, ExtensionApiVersion } from "./extension-api.ts";
 
-export type DeclarativeManifest = Omit<ExtensionManifest, "extensionClass"> &
+/** Scopes that may appear in a declarative capability request. */
+export type DeclarativeCapabilityRequestScope = "global" | "hover" | "input" | "output";
+
+/** Scope carried by an admitted declarative capability grant. */
+export type DeclarativeCapabilityGrantScope = "input";
+
+export interface DeclarativeCapabilityRequest {
+  readonly capability: string;
+  readonly required: boolean;
+  readonly scope: DeclarativeCapabilityRequestScope;
+}
+
+export type DeclarativeManifest = Omit<ExtensionManifest, "capabilityRequests" | "extensionClass"> &
   Readonly<{
     readonly extensionApi: ExtensionApiRange;
     readonly extensionClass: "declarative";
+    readonly capabilityRequests: readonly DeclarativeCapabilityRequest[];
   }>;
 
 export interface DeclarativeTheme {
@@ -147,7 +160,12 @@ export interface DeclarativeProvenanceRecord {
 
 export interface DeclarativeCapabilityGrant {
   readonly capability: string;
-  readonly scope: string;
+  readonly scope: DeclarativeCapabilityGrantScope;
+}
+
+export interface DeclarativeCapabilityResolution {
+  readonly grantedCapabilities: readonly string[];
+  readonly grantedCapabilityScopes: readonly DeclarativeCapabilityGrant[];
 }
 
 export interface LoadedDeclarativePackage {

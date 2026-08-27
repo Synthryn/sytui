@@ -9,6 +9,8 @@ export {
 export type {
   ComponentCapabilityRequest,
   ComponentCapabilityGrant,
+  ComponentCapabilityGrantScope,
+  ComponentCapabilityRequestScope,
   ComponentHostAdmissionOptions,
   ComponentCloseReceipt,
   ComponentDiagnostic,
