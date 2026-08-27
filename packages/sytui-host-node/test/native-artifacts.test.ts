@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
+const PROVENANCE_SCHEMA_PATH = join(PACKAGE_ROOT, "native-provenance-schema.json");
 const BUILD_SCRIPT = join(PACKAGE_ROOT, "scripts", "build-native.mjs");
 
 interface NativeArtifactCell {
@@ -34,6 +35,19 @@ interface NativeArtifactConfig {
   }>;
   readonly noticeFiles: readonly string[];
   readonly cells: readonly NativeArtifactCell[];
+}
+
+interface NativeProvenanceSchema {
+  readonly build: Readonly<{
+    readonly cargo: Readonly<{ readonly offline: boolean; readonly source: string }>;
+    readonly cargoArgs: readonly string[];
+  }>;
+  readonly paths: Readonly<{
+    readonly nativeBuildInputRoots: readonly string[];
+    readonly nativeBuildInputFileRoots: readonly string[];
+    readonly nativeBuildInputDirectoryRoots: readonly string[];
+    readonly requiredNativeBuildInputs: readonly string[];
+  }>;
 }
 
 interface NativeBuildManifest {
@@ -104,9 +118,39 @@ function isNativeBuildManifest(value: unknown): value is NativeBuildManifest {
   );
 }
 
+function isNativeProvenanceSchema(value: unknown): value is NativeProvenanceSchema {
+  if (!isRecord(value) || !isRecord(value.build) || !isRecord(value.paths)) return false;
+  const cargo = value.build.cargo;
+  const cargoArgs = value.build.cargoArgs;
+  const paths = value.paths;
+  return (
+    isRecord(cargo) &&
+    typeof cargo.offline === "boolean" &&
+    typeof cargo.source === "string" &&
+    Array.isArray(cargoArgs) &&
+    cargoArgs.every((argument): argument is string => typeof argument === "string") &&
+    Array.isArray(paths.nativeBuildInputRoots) &&
+    paths.nativeBuildInputRoots.every((path): path is string => typeof path === "string") &&
+    Array.isArray(paths.nativeBuildInputFileRoots) &&
+    paths.nativeBuildInputFileRoots.every((path): path is string => typeof path === "string") &&
+    Array.isArray(paths.nativeBuildInputDirectoryRoots) &&
+    paths.nativeBuildInputDirectoryRoots.every(
+      (path): path is string => typeof path === "string",
+    ) &&
+    Array.isArray(paths.requiredNativeBuildInputs) &&
+    paths.requiredNativeBuildInputs.every((path): path is string => typeof path === "string")
+  );
+}
+
 function readConfig(): NativeArtifactConfig {
   const value: unknown = JSON.parse(readFileSync(CONFIG_PATH, "utf8")) as unknown;
   if (!isNativeArtifactConfig(value)) throw new Error("native artifact config is malformed");
+  return value;
+}
+
+function readProvenanceSchema(): NativeProvenanceSchema {
+  const value: unknown = JSON.parse(readFileSync(PROVENANCE_SCHEMA_PATH, "utf8")) as unknown;
+  if (!isNativeProvenanceSchema(value)) throw new Error("native provenance schema is malformed");
   return value;
 }
 
@@ -135,6 +179,30 @@ function builtArtifact(manifest: NativeBuildManifest): {
 }
 
 describe("native artifact release matrix", () => {
+  it("uses locked online crates.io resolution without repository vendoring", () => {
+    const schema = readProvenanceSchema();
+    expect(schema.build.cargo).toEqual({ offline: false, source: "crates.io" });
+    expect(schema.build.cargoArgs).toEqual([
+      "build",
+      "--locked",
+      "--package",
+      "sytui-napi",
+      "--target",
+    ]);
+    expect(schema.paths.nativeBuildInputRoots).not.toContain("vendor");
+    expect(schema.paths.nativeBuildInputDirectoryRoots).not.toContain("vendor");
+    expect(schema.paths.nativeBuildInputFileRoots).not.toContain(".cargo/config");
+    expect(schema.paths.nativeBuildInputFileRoots).not.toContain(".cargo/config.toml");
+    expect(schema.paths.requiredNativeBuildInputs).toEqual([
+      "Cargo.toml",
+      "Cargo.lock",
+      "rust-toolchain.toml",
+    ]);
+    const buildScript = readFileSync(BUILD_SCRIPT, "utf8");
+    expect(buildScript).not.toContain("--offline");
+    expect(buildScript).not.toContain("vendored-sources");
+  });
+
   it("declares every supported ABI cell without an install-time fallback", () => {
     const config = readConfig();
     expect(config).toMatchObject({

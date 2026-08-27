@@ -15,12 +15,10 @@
     "producer": "packages/sytui-host-node/scripts/build-native.mjs",
     "profiles": ["debug", "release"],
     "cargo": {
-      "offline": true,
-      "source": "vendored-sources",
-      "config": ".cargo/config.toml",
-      "directory": "vendor"
+      "offline": false,
+      "source": "crates.io"
     },
-    "cargoArgs": ["build", "--locked", "--offline", "--package", "sytui-napi", "--target"]
+    "cargoArgs": ["build", "--locked", "--package", "sytui-napi", "--target"]
   },
   "fields": {
     "digestRecord": ["path", "sha256", "bytes"],
@@ -155,11 +153,8 @@
     "nativeBuildInputRoots": [
       "Cargo.toml",
       "Cargo.lock",
-      ".cargo/config",
-      ".cargo/config.toml",
       "rust-toolchain",
       "rust-toolchain.toml",
-      "vendor",
       "crates/sytui-protocol",
       "crates/sytui-engine",
       "crates/sytui-terminal",
@@ -173,8 +168,6 @@
     "nativeBuildInputFileRoots": [
       "Cargo.toml",
       "Cargo.lock",
-      ".cargo/config",
-      ".cargo/config.toml",
       "rust-toolchain",
       "rust-toolchain.toml",
       "packages/sytui-host-node/scripts/build-native.mjs",
@@ -184,7 +177,6 @@
       "packages/sytui-host-node/native-provenance-schema.json"
     ],
     "nativeBuildInputDirectoryRoots": [
-      "vendor",
       "crates/sytui-protocol",
       "crates/sytui-engine",
       "crates/sytui-terminal",
@@ -193,7 +185,6 @@
     "requiredNativeBuildInputs": [
       "Cargo.toml",
       "Cargo.lock",
-      ".cargo/config.toml",
       "rust-toolchain.toml"
     ],
     "attestationSource": {

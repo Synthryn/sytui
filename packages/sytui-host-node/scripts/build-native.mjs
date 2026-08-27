@@ -181,7 +181,7 @@ function cargoTargetRoot(temporaryRoot) {
     : resolve(REPOSITORY_ROOT, configured);
 }
 
-function buildEnvironment(targetRoot, cell, cargoHome) {
+function buildEnvironment(targetRoot, cell) {
   assertHermeticBuildEnvironment();
   const remapFlag = `--remap-path-prefix=${REPOSITORY_ROOT}=/sytui`;
   const deterministicLinkerFlags =
@@ -192,17 +192,10 @@ function buildEnvironment(targetRoot, cell, cargoHome) {
     const value = process.env[name];
     if (value !== undefined) environment[name] = value;
   }
-  if (typeof cargoHome !== "string" || cargoHome.length === 0) {
-    fail("SYTUI_NATIVE_BUILD_INPUT_INVALID", "native build requires an isolated Cargo home");
-  }
-  environment.CARGO_HOME = cargoHome;
-  const home = homeDirectory(process.env);
-  if (home !== null && environment.RUSTUP_HOME === undefined) {
-    environment.RUSTUP_HOME = join(home, ".rustup");
-  }
   return {
     ...environment,
     CARGO_INCREMENTAL: "0",
+    CARGO_NET_OFFLINE: "false",
     CARGO_TARGET_DIR: targetRoot,
     SOURCE_DATE_EPOCH: process.env.SOURCE_DATE_EPOCH ?? "0",
     RUSTFLAGS: flags,
@@ -225,15 +218,42 @@ const BUILD_ENVIRONMENT_ALLOWLIST = Object.freeze([
   "WINDIR",
   "COMSPEC",
   "PATHEXT",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "ALL_PROXY",
+  "NO_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "all_proxy",
+  "no_proxy",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
+  "CURL_CA_BUNDLE",
+  "CARGO_HTTP_PROXY",
+  "CARGO_HTTP_CAINFO",
+  "CARGO_HTTP_TIMEOUT",
+  "CARGO_HTTP_LOW_SPEED_LIMIT",
+  "CARGO_HTTP_MULTIPLEXING",
+  "CARGO_HTTP_CHECK_REVOKE",
+  "CARGO_NET_RETRY",
+  "CARGO_NET_GIT_FETCH_WITH_CLI",
+  "CARGO_REGISTRIES_CRATES_IO_PROTOCOL",
 ]);
 
 const CARGO_ENVIRONMENT_ALLOWLIST = Object.freeze([
   "CARGO_BUILD_TARGET",
   "CARGO_TARGET_DIR",
   "CARGO_HOME",
+  "CARGO_HTTP_PROXY",
+  "CARGO_HTTP_CAINFO",
+  "CARGO_HTTP_TIMEOUT",
+  "CARGO_HTTP_LOW_SPEED_LIMIT",
+  "CARGO_HTTP_MULTIPLEXING",
+  "CARGO_HTTP_CHECK_REVOKE",
+  "CARGO_NET_RETRY",
+  "CARGO_NET_GIT_FETCH_WITH_CLI",
+  "CARGO_REGISTRIES_CRATES_IO_PROTOCOL",
 ]);
-
-const CARGO_CONFIG_NAMES = Object.freeze(["config", "config.toml"]);
 
 const ARTIFACT_AFFECTING_ENVIRONMENT = Object.freeze([
   "AS",
@@ -370,7 +390,6 @@ export function assertHermeticBuildEnvironment(environment = process.env) {
       );
     }
   }
-  assertCargoConfigurationIsHermetic(environment);
 }
 
 function homeDirectory(environment) {
@@ -389,95 +408,35 @@ function homeDirectory(environment) {
   return null;
 }
 
-function cargoHomeDirectory(environment) {
-  const configured = environment.CARGO_HOME;
-  if (typeof configured === "string" && configured.trim() !== "") return resolve(configured);
-  const home = homeDirectory(environment);
-  return home === null ? null : join(home, ".cargo");
-}
+function runCargoBuild(cell, targetRoot) {
+  const args = ["build", "--locked", "--package", CONFIG.crate, "--target", cell.target];
+  if (PROFILE === "release") args.push("--release");
+  const result = spawnSync("cargo", args, {
+    cwd: REPOSITORY_ROOT,
+    env: buildEnvironment(targetRoot, cell),
+    stdio: "inherit",
+    windowsHide: true,
+  });
+  if (result.error !== undefined) throw result.error;
+  if (result.status !== 0) {
+    fail("SYTUI_NATIVE_BUILD_FAILED", `cargo exited with ${String(result.status)}`);
+  }
 
-function cargoConfigCandidates(environment) {
-  const candidates = [];
-  const cargoHome = cargoHomeDirectory(environment);
-  if (cargoHome !== null) {
-    for (const name of CARGO_CONFIG_NAMES) candidates.push(join(cargoHome, name));
-  }
-  let ancestor = REPOSITORY_ROOT;
-  while (true) {
-    for (const name of CARGO_CONFIG_NAMES) candidates.push(join(ancestor, ".cargo", name));
-    const parent = dirname(ancestor);
-    if (parent === ancestor) break;
-    ancestor = parent;
-  }
-  const globalCargoRoot =
-    process.platform === "win32"
-      ? typeof environment.ProgramData === "string" && environment.ProgramData.length > 0
-        ? join(environment.ProgramData, "cargo")
-        : null
-      : "/etc/cargo";
-  if (globalCargoRoot !== null) {
-    for (const name of CARGO_CONFIG_NAMES) candidates.push(join(globalCargoRoot, name));
-  }
-  return [...new Set(candidates)];
-}
-
-function assertCargoConfigurationIsHermetic(environment) {
-  const repositoryConfigs = new Set(
-    CARGO_CONFIG_NAMES.map((name) => join(REPOSITORY_ROOT, ".cargo", name)),
-  );
-  const external = cargoConfigCandidates(environment).find(
-    (path) => existsSync(path) && !repositoryConfigs.has(path),
-  );
-  if (external !== undefined) {
+  const buildRoot = join(targetRoot, cell.target, PROFILE);
+  const names =
+    cell.os === "darwin"
+      ? ["libsytui_napi.dylib", "sytui_napi.dylib"]
+      : cell.os === "win32"
+        ? ["sytui_napi.dll", "libsytui_napi.dll"]
+        : ["libsytui_napi.so", "sytui_napi.so"];
+  const sourcePath = names.map((name) => join(buildRoot, name)).find((path) => existsSync(path));
+  if (sourcePath === undefined) {
     fail(
-      "SYTUI_NATIVE_BUILD_INPUT_INVALID",
-      `Cargo configuration must be repository-owned; remove ${external} or use the declared configuration`,
+      "SYTUI_NATIVE_ARTIFACT_MISSING",
+      `cargo produced no ${CONFIG.crate} library in ${buildRoot}`,
     );
   }
-}
-
-function runCargoBuild(cell, targetRoot) {
-  const cargoHome = mkdtempSync(join(tmpdir(), "sytui-native-cargo-home-"));
-  const args = [
-    "build",
-    "--locked",
-    "--offline",
-    "--package",
-    CONFIG.crate,
-    "--target",
-    cell.target,
-  ];
-  if (PROFILE === "release") args.push("--release");
-  try {
-    const result = spawnSync("cargo", args, {
-      cwd: REPOSITORY_ROOT,
-      env: buildEnvironment(targetRoot, cell, cargoHome),
-      stdio: "inherit",
-      windowsHide: true,
-    });
-    if (result.error !== undefined) throw result.error;
-    if (result.status !== 0) {
-      fail("SYTUI_NATIVE_BUILD_FAILED", `cargo exited with ${String(result.status)}`);
-    }
-
-    const buildRoot = join(targetRoot, cell.target, PROFILE);
-    const names =
-      cell.os === "darwin"
-        ? ["libsytui_napi.dylib", "sytui_napi.dylib"]
-        : cell.os === "win32"
-          ? ["sytui_napi.dll", "libsytui_napi.dll"]
-          : ["libsytui_napi.so", "sytui_napi.so"];
-    const sourcePath = names.map((name) => join(buildRoot, name)).find((path) => existsSync(path));
-    if (sourcePath === undefined) {
-      fail(
-        "SYTUI_NATIVE_ARTIFACT_MISSING",
-        `cargo produced no ${CONFIG.crate} library in ${buildRoot}`,
-      );
-    }
-    return sourcePath;
-  } finally {
-    rmSync(cargoHome, { recursive: true, force: true });
-  }
+  return sourcePath;
 }
 
 function nativeBuildInputs(cell) {
