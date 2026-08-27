@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "0.1",
+  "packageName": "@sytui/host-node",
+  "crate": "sytui-napi",
+  "artifactExtension": ".node",
+  "runtimeAbi": "node-api-4",
+  "artifactDirectory": "dist/native",
+  "compatibilityArtifact": "dist/native/sytui-napi.node",
+  "install": {
+    "downloads": false,
+    "fallback": false,
+    "mode": "packaged-artifact"
+  },
+  "noticeFiles": ["LICENSE", "THIRD-PARTY-NOTICES"],
+  "cells": [
+    {
+      "id": "darwin-arm64",
+      "os": "darwin",
+      "arch": "arm64",
+      "libc": null,
+      "platformAbi": "darwin",
+      "abi": "node-api-4",
+      "target": "aarch64-apple-darwin",
+      "artifact": "dist/native/sytui-napi.node"
+    },
+    {
+      "id": "darwin-x64",
+      "os": "darwin",
+      "arch": "x64",
+      "libc": null,
+      "platformAbi": "darwin",
+      "abi": "node-api-4",
+      "target": "x86_64-apple-darwin",
+      "artifact": "dist/native/sytui-napi-darwin-x64.node"
+    },
+    {
+      "id": "linux-arm64-gnu",
+      "os": "linux",
+      "arch": "arm64",
+      "libc": "gnu",
+      "libcFamily": "glibc",
+      "platformAbi": "gnu",
+      "abi": "node-api-4",
+      "target": "aarch64-unknown-linux-gnu",
+      "artifact": "dist/native/sytui-napi-linux-arm64-gnu.node"
+    },
+    {
+      "id": "linux-x64-gnu",
+      "os": "linux",
+      "arch": "x64",
+      "libc": "gnu",
+      "libcFamily": "glibc",
+      "platformAbi": "gnu",
+      "abi": "node-api-4",
+      "target": "x86_64-unknown-linux-gnu",
+      "artifact": "dist/native/sytui-napi-linux-x64-gnu.node"
+    },
+    {
+      "id": "linux-arm64-musl",
+      "os": "linux",
+      "arch": "arm64",
+      "libc": "musl",
+      "platformAbi": "musl",
+      "abi": "node-api-4",
+      "target": "aarch64-unknown-linux-musl",
+      "artifact": "dist/native/sytui-napi-linux-arm64-musl.node"
+    },
+    {
+      "id": "linux-x64-musl",
+      "os": "linux",
+      "arch": "x64",
+      "libc": "musl",
+      "platformAbi": "musl",
+      "abi": "node-api-4",
+      "target": "x86_64-unknown-linux-musl",
+      "artifact": "dist/native/sytui-napi-linux-x64-musl.node"
+    },
+    {
+      "id": "win32-arm64",
+      "os": "win32",
+      "arch": "arm64",
+      "libc": null,
+      "platformAbi": "msvc",
+      "abi": "node-api-4",
+      "target": "aarch64-pc-windows-msvc",
+      "artifact": "dist/native/sytui-napi-win32-arm64.node"
+    },
+    {
+      "id": "win32-x64",
+      "os": "win32",
+      "arch": "x64",
+      "libc": null,
+      "platformAbi": "msvc",
+      "abi": "node-api-4",
+      "target": "x86_64-pc-windows-msvc",
+      "artifact": "dist/native/sytui-napi-win32-x64.node"
+    }
+  ]
+}
