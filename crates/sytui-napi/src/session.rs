@@ -644,6 +644,13 @@ struct WorkerHandle {
 }
 
 impl WorkerHandle {
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::too_many_arguments,
+            reason = "The worker boundary carries terminal mode and test-only lifecycle hooks."
+        )
+    )]
     fn start(
         state: Arc<Mutex<SessionState>>,
         notifier: &WakeNotifier,
@@ -959,12 +966,15 @@ fn execute_commit(
     };
 
     let output_len = output.len();
-    let output_frame = pending.context.frame.clone().unwrap_or_else(|| {
-        applied_witness
-            .as_ref()
-            .map(|applied| applied.native_frame.frame_hash.clone())
-            .unwrap_or_else(|| format!("native-{transaction}"))
-    });
+    let output_frame = pending.context.frame.clone().map_or_else(
+        || {
+            applied_witness.as_ref().map_or_else(
+                || format!("native-{transaction}"),
+                |applied| applied.native_frame.frame_hash.clone(),
+            )
+        },
+        |frame| frame,
+    );
     let output_root_epoch = pending.context.root_epoch;
     let mut output = Some(output);
     loop {
@@ -1559,6 +1569,13 @@ impl NativeSession {
         )
     }
 
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::too_many_arguments,
+            reason = "The test seam carries terminal mode and independent worker fault hooks."
+        )
+    )]
     fn with_event_limit_and_hook(
         terminal_mode: NativeTerminalMode,
         event_limit: usize,
