@@ -104,6 +104,28 @@ const REQUIRED_CRATE_NAMES = Object.freeze([
   "unicode-width",
   "vte",
 ]);
+const CARGO_NETWORK_ENVIRONMENT = Object.freeze([
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "ALL_PROXY",
+  "NO_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "all_proxy",
+  "no_proxy",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
+  "CURL_CA_BUNDLE",
+  "CARGO_HTTP_PROXY",
+  "CARGO_HTTP_CAINFO",
+  "CARGO_HTTP_TIMEOUT",
+  "CARGO_HTTP_LOW_SPEED_LIMIT",
+  "CARGO_HTTP_MULTIPLEXING",
+  "CARGO_HTTP_CHECK_REVOKE",
+  "CARGO_NET_RETRY",
+  "CARGO_NET_GIT_FETCH_WITH_CLI",
+  "CARGO_REGISTRIES_CRATES_IO_PROTOCOL",
+]);
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -156,23 +178,32 @@ function assertExactKeys(value, keys, label) {
   return record;
 }
 
-function cargoMetadata() {
+function cargoMetadata(callback) {
   const cargoHome = mkdtempSync(join(tmpdir(), "sytui-native-metadata-cargo-home-"));
   const environment = Object.fromEntries(
-    ["PATH", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"].flatMap((name) => {
-      const value = process.env[name];
-      return value === undefined ? [] : [[name, value]];
-    }),
+    ["PATH", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", ...CARGO_NETWORK_ENVIRONMENT].flatMap(
+      (name) => {
+        const value = process.env[name];
+        return value === undefined ? [] : [[name, value]];
+      },
+    ),
   );
   environment.CARGO_HOME = cargoHome;
+  environment.CARGO_NET_OFFLINE = "false";
   try {
+    execFileSync("cargo", ["fetch", "--locked"], {
+      cwd: REPOSITORY_ROOT,
+      env: environment,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     const output = execFileSync("cargo", ["metadata", "--locked", "--format-version", "1"], {
       cwd: REPOSITORY_ROOT,
       env: environment,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
-    return JSON.parse(output);
+    return callback(JSON.parse(output));
   } finally {
     rmSync(cargoHome, { recursive: true, force: true });
   }
@@ -380,7 +411,7 @@ function packageRecord(entry, dependencies, checksums) {
   };
 }
 
-export function generateNativeDependencyInventory(metadata = cargoMetadata()) {
+function generateNativeDependencyInventoryFromMetadata(metadata) {
   const closure = packageDependencyEdges(metadata);
   const checksums = lockedChecksums();
   const records = [...closure.packages.values()]
@@ -408,6 +439,12 @@ export function generateNativeDependencyInventory(metadata = cargoMetadata()) {
     ...withoutDigest,
     inventorySha256: sha256(Buffer.from(canonicalJson(withoutDigest))),
   };
+}
+
+export function generateNativeDependencyInventory(metadata) {
+  return metadata === undefined
+    ? cargoMetadata(generateNativeDependencyInventoryFromMetadata)
+    : generateNativeDependencyInventoryFromMetadata(metadata);
 }
 
 function assertSha256(value, label) {

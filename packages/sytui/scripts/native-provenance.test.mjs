@@ -29,6 +29,7 @@ import {
   assertNativeDependencyInventory,
   assertNativeBuildProvenanceDocument,
   createNativeArtifactAttestation,
+  generateNativeDependencyInventory,
   nativeBuildInputPaths,
   sourceTreeSha256,
   targetDescriptor,
@@ -357,6 +358,15 @@ test("native notices enumerate the locked closure with exact per-crate files", (
   }
   assert.doesNotMatch(notice, /\b(?:Pi|PyTUI)\b/u);
   assert.doesNotThrow(() => assertNativeDependencyInventory());
+});
+
+test("native inventory fetches locked sources in a clean Cargo home without changing the lockfile", () => {
+  const lockfilePath = join(REPOSITORY_ROOT, "Cargo.lock");
+  const lockfileBefore = readFileSync(lockfilePath);
+  const expected = JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
+  const generated = generateNativeDependencyInventory();
+  assert.deepEqual(generated, expected);
+  assert.deepEqual(readFileSync(lockfilePath), lockfileBefore);
 });
 
 test("native source provenance covers workspace inputs and rejects an isolated source tamper", () => {
