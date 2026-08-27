@@ -344,9 +344,11 @@ export class NativeFacadeBridge<State> {
         onCommitAcknowledged: async (acknowledgement, _reason, applied): Promise<void> => {
           const outputSequence = this.#nativeOutputSequence;
           await this.#queueOutputDrain();
+          if (this.#disposed || this.#failure !== null) return;
           if (this.#nativeOutputSequence === outputSequence) {
             this.#onNativeOutputComplete?.();
           }
+          if (this.#disposed || this.#failure !== null) return;
           this.#publishAcknowledgedCommit(acknowledgement, applied);
         },
         beforeSessionDispose: () => this.#queueOutputDrain(),

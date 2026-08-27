@@ -68,6 +68,7 @@ class FakeNativeSession implements NativeSessionHandle {
   readonly output: Uint8Array[] = [];
   throwOnCommit = false;
   emitAppliedCommit = true;
+  reuseCommitTransactions = false;
   disposeError: Error | null = null;
   feedAdmission: { readonly count: number; readonly admissionId: string | null } | null = null;
   #events: NativeSemanticEvent[] = [];
@@ -103,7 +104,7 @@ class FakeNativeSession implements NativeSessionHandle {
     if (this.throwOnCommit) throw new Error("native commit failed");
     this.commits.push(new Uint8Array(bytes));
     this.#revision += 1;
-    const transaction = String(this.#revision);
+    const transaction = this.reuseCommitTransactions ? "1" : String(this.#revision);
     const applied = this.emitAppliedCommit
       ? this.#appliedCommit(
           transaction,
@@ -751,6 +752,55 @@ describe("native public facade bridge", () => {
     expect(replaceArtifacts).not.toHaveBeenCalled();
     expect(commandsSeen).toEqual([]);
     expect(replaceArtifacts).not.toHaveBeenCalled();
+  });
+
+  it("does not publish a delayed acknowledgement after native failure", async () => {
+    const listener = { current: null as (() => void) | null };
+    const outputStarted = Promise.withResolvers<void>();
+    const releaseOutput = Promise.withResolvers<void>();
+    const interaction = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+    });
+    expect(interaction.replaceArtifacts(nativeInteractionArtifacts())).toEqual({
+      ok: true,
+      value: true,
+    });
+    const replaceArtifacts = vi.spyOn(interaction, "replaceArtifacts");
+    const session = new FakeNativeSession();
+    session.reuseCommitTransactions = true;
+    let outputSequence = 0;
+    let outputCompletions = 0;
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture(listener),
+      viewport: { columns: 80, rows: 24 },
+      interaction,
+      routeGeneration: "native-1",
+      sessionFactory: () => session,
+      onOutput: async (bytes): Promise<NodeHostWriteReceipt> => {
+        outputStarted.resolve();
+        await releaseOutput.promise;
+        outputSequence += 1;
+        return nativeOutputReceipt(bytes, outputSequence);
+      },
+      onNativeOutputComplete: () => {
+        outputCompletions += 1;
+      },
+    });
+
+    const starting = bridge.start();
+    await outputStarted.promise;
+    listener.current?.();
+    await expect(bridge.waitForFailure()).rejects.toThrow("admission transaction collision");
+
+    releaseOutput.resolve();
+    await expect(starting).rejects.toThrow("admission transaction collision");
+    expect(outputCompletions).toBe(0);
+    expect(replaceArtifacts).not.toHaveBeenCalled();
+    expect(session.isDisposed()).toBe(true);
+    expect(bridge.started).toBe(false);
   });
 
   it("bounds facade close when a native route callback never settles", async () => {
