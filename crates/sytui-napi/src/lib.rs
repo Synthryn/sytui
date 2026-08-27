@@ -784,7 +784,6 @@ mod tests {
             Arc, Barrier,
             atomic::{AtomicBool, AtomicU64, Ordering},
         },
-        time::{Duration, Instant},
     };
 
     use super::{BindingError, BindingErrorKind, NativeSession};
@@ -850,6 +849,8 @@ mod tests {
         .expect("encoded batch")
     }
 
+    const MAX_WORKER_YIELDS: usize = 100_000;
+
     fn drain_ready_events(session: &NativeSession, maximum: u32) -> Vec<super::NativeEvent> {
         wait_for_ready_events(session);
         session.drain_events_handle(maximum).expect("ready event drain")
@@ -860,13 +861,11 @@ mod tests {
     }
 
     fn wait_for_ready_events_count(session: &NativeSession, count: usize) {
-        let deadline = Instant::now() + Duration::from_secs(1);
-        while Instant::now() < deadline {
+        for _ in 0..MAX_WORKER_YIELDS {
             if session.pending_ready_events_handle().expect("ready event query") >= count {
                 return;
             }
             std::thread::yield_now();
-            std::thread::sleep(Duration::from_millis(1));
         }
         panic!("native worker did not publish commit completion");
     }
@@ -880,13 +879,11 @@ mod tests {
     }
 
     fn wait_for_ready_input_count(session: &NativeSession, count: usize) {
-        let deadline = Instant::now() + Duration::from_secs(1);
-        while Instant::now() < deadline {
+        for _ in 0..MAX_WORKER_YIELDS {
             if session.pending_ready_input_events_handle().expect("ready input query") >= count {
                 return;
             }
             std::thread::yield_now();
-            std::thread::sleep(Duration::from_millis(1));
         }
         panic!(
             "native worker did not publish input completion (ready={}, pending={})",
@@ -896,13 +893,11 @@ mod tests {
     }
 
     fn wait_for_wake_count(wake_count: &AtomicU64, count: u64) {
-        let deadline = Instant::now() + Duration::from_secs(1);
-        while Instant::now() < deadline {
+        for _ in 0..MAX_WORKER_YIELDS {
             if wake_count.load(Ordering::Acquire) >= count {
                 return;
             }
             std::thread::yield_now();
-            std::thread::sleep(Duration::from_millis(1));
         }
         panic!(
             "native worker did not dispatch wake (actual={}, expected={count})",
