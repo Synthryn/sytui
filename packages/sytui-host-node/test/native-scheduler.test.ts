@@ -108,6 +108,25 @@ function requireAggregateError(value: unknown): AggregateError {
   throw new Error("expected aggregate disposal error");
 }
 
+type WakeHandlerRef = { current: (() => void) | null };
+
+function wrapWakeHandler(
+  handler: (() => void) | null,
+  beforeWake: () => void,
+): (() => void) | null {
+  if (handler === null) return null;
+  return () => {
+    beforeWake();
+    handler();
+  };
+}
+
+function invokeWakeHandler(reference: WakeHandlerRef): void {
+  const handler = reference.current;
+  if (handler === null) throw new Error("wake handler was not registered");
+  handler();
+}
+
 function oneResizeBatch(sequence: number): Uint8Array {
   const bytes = new Uint8Array(23);
   bytes.set([0x53, 0x59, 0x54, 0x45]);
@@ -290,7 +309,7 @@ describe("native slice scheduler", () => {
 
   it("stays responsive while a native worker render is delayed", async () => {
     let ready = 0;
-    let wakeHandler: (() => void) | null = null;
+    const wakeHandler: { current: (() => void) | null } = { current: null };
     let drainCalls = 0;
     let disposed = false;
     const session: NativeSessionHandle = {
@@ -325,10 +344,9 @@ describe("native slice scheduler", () => {
         lastFrameRevision: null,
       }),
       setWakeHandler: (handler) => {
-        wakeHandler = () => {
+        wakeHandler.current = wrapWakeHandler(handler, () => {
           ready = 1;
-          handler();
-        };
+        });
       },
       wakeCount: () => 1,
     };
@@ -345,7 +363,7 @@ describe("native slice scheduler", () => {
     expect(drainCalls).toBe(0);
     expect(routed).toEqual([]);
 
-    wakeHandler?.();
+    invokeWakeHandler(wakeHandler);
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(routed).toEqual(["1"]);
     scheduler.dispose();
