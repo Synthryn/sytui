@@ -75,24 +75,24 @@ function childBatch(transaction: number): Uint8Array {
   ]);
 }
 
-function withHarness(run: (harness: NativeTestHarness) => void): void {
+async function withHarness(run: (harness: NativeTestHarness) => Promise<void>): Promise<void> {
   const harness = createNativeTestHarness();
   try {
-    run(harness);
+    await run(harness);
   } finally {
     harness.dispose();
   }
 }
 
 describe("SyTUI native testing harness", () => {
-  it("drives Rust with deterministic commits, events, output, and clocks", () => {
-    withHarness((harness) => {
+  it("drives Rust with deterministic commits, events, output, and clocks", async () => {
+    await withHarness(async (harness) => {
       expect(harness.clock.nowMicros).toBe("0");
       expect(harness.clock.advanceTo("25")).toMatchObject({ ok: true, value: "25" });
       const acknowledgement = harness.commit(rootBatch(1));
       expect(acknowledgement).toMatchObject({ accepted: true, transaction: "1" });
 
-      const drain = harness.flush();
+      const drain = await harness.flush();
       expect(drain.commits).toHaveLength(1);
       expect(drain.commits[0]).toMatchObject({ kind: "commit", transaction: "1" });
       expect(drain.output.byteLength).toBe(0);
@@ -100,33 +100,34 @@ describe("SyTUI native testing harness", () => {
       expect(drain.diagnostics.pendingOutputBytes).toBe(0);
 
       harness.commit(childBatch(2));
-      const childDrain = harness.flush();
+      const childDrain = await harness.flush();
       expect(childDrain.commits[0]).toMatchObject({ kind: "commit", transaction: "2" });
       expect(childDrain.output.byteLength).toBeGreaterThan(0);
 
-      const capture = harness.capture();
+      const capture = await harness.capture();
       expect(capture.schema).toBe(NATIVE_TEST_CAPTURE_SCHEMA);
       expect(capture.atMicros).toBe("25");
       expect(capture.commits).toHaveLength(2);
       expect(capture.outputBase64.length).toBeGreaterThan(0);
       expect(capture.canonicalJson).toContain('"outputBase64"');
       expect(capture.sha256).toMatch(/^[a-f0-9]{64}$/u);
-      expect(harness.capture().canonicalJson).toBe(capture.canonicalJson);
+      const repeated = await harness.capture();
+      expect(repeated.canonicalJson).toBe(capture.canonicalJson);
     });
   });
 
-  it("flushes every queued native completion before returning", () => {
+  it("flushes every queued native completion before returning", async () => {
     const harness = createNativeTestHarness({ maxDrain: 1 });
     try {
       expect(harness.commit(rootBatch(4))).toMatchObject({ accepted: true, transaction: "4" });
       expect(harness.commit(childBatch(5))).toMatchObject({ accepted: true, transaction: "5" });
 
-      const drain = harness.flush();
+      const drain = await harness.flush();
       expect(drain.diagnostics.pendingEvents).toBe(0);
       expect(drain.diagnostics.pendingInputEvents).toBe(0);
       expect(drain.diagnostics.pendingOutputBytes).toBe(0);
 
-      const capture = harness.capture();
+      const capture = await harness.capture();
       expect(capture.commits.map((event) => event.transaction)).toEqual(["4", "5"]);
       expect(capture.output.byteLength).toBeGreaterThan(0);
     } finally {
@@ -134,8 +135,8 @@ describe("SyTUI native testing harness", () => {
     }
   });
 
-  it("injects terminal text, keys, paste, and resize through native event decoding", () => {
-    withHarness((harness) => {
+  it("injects terminal text, keys, paste, and resize through native event decoding", async () => {
+    await withHarness(async (harness) => {
       expect(harness.terminal.text("hello")).toMatchObject({ kind: "text", count: 5 });
       expect(harness.terminal.key("ArrowUp")).toMatchObject({ kind: "key", count: 1 });
       expect(harness.terminal.paste("draft")).toMatchObject({ kind: "paste", count: 5 });
@@ -144,7 +145,7 @@ describe("SyTUI native testing harness", () => {
         viewport: { columns: 40, rows: 8 },
       });
 
-      const capture = harness.capture();
+      const capture = await harness.capture();
       expect(capture.inputEvents.map((event) => event.kind)).toEqual([
         "key",
         "key",
@@ -161,24 +162,25 @@ describe("SyTUI native testing harness", () => {
       ]);
       expect(capture.inputAdmissions).toHaveLength(12);
       expect(harness.terminal.dimensions).toEqual({ columns: 40, rows: 8 });
-      expect(capture.canonicalJson).toBe(harness.capture().canonicalJson);
+      const repeated = await harness.capture();
+      expect(repeated.canonicalJson).toBe(capture.canonicalJson);
     });
   });
 
-  it("keeps input and capture boundaries bounded and refuses use after disposal", () => {
+  it("keeps input and capture boundaries bounded and refuses use after disposal", async () => {
     const harness = createNativeTestHarness({ maxCaptureBytes: 4, maxDrain: 1 });
     try {
       expect(() => harness.terminal.text("x".repeat(262_145))).toThrowError(NativeTestHarnessError);
       expect(() => harness.terminal.resize(0, 4)).toThrowError(NativeTestHarnessError);
       harness.commit(rootBatch(2));
-      harness.flush();
+      await harness.flush();
       harness.commit(childBatch(3));
-      expect(() => harness.capture()).toThrowError(/SYTUI_NATIVE_TEST_CAPTURE_LIMIT/u);
+      await expect(harness.capture()).rejects.toThrow(/SYTUI_NATIVE_TEST_CAPTURE_LIMIT/u);
     } finally {
       harness.dispose();
     }
     expect(harness.disposed).toBe(true);
     expect(() => harness.terminal.text("late")).toThrowError(/SYTUI_NATIVE_TEST_CLOSED/u);
-    expect(() => harness.capture()).toThrowError(/SYTUI_NATIVE_TEST_CLOSED/u);
+    await expect(harness.capture()).rejects.toThrow(/SYTUI_NATIVE_TEST_CLOSED/u);
   });
 });

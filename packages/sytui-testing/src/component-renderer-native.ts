@@ -15,7 +15,8 @@ import type {
 
 const MAX_NATIVE_DRAIN = 128;
 const MAX_NATIVE_OUTPUT_BYTES = 4_194_304;
-const MAX_NATIVE_READY_CHECKS = 1_000_000;
+const MAX_NATIVE_SYNC_READY_CHECKS = 4_096;
+const MAX_NATIVE_READY_TURNS = 256;
 
 export interface NativeComponentCommit extends ComponentTestNativeOutput {
   readonly applied: NativeAppliedCommit;
@@ -46,6 +47,23 @@ export class NativeComponentRenderer {
   }
 
   commit(request: NativeComponentRenderRequest): NativeComponentCommit {
+    const acknowledgement = this.#admitCommit(request);
+    waitForNativeCommit(this.#session, acknowledgement.transaction);
+    return this.#publishCommit(acknowledgement);
+  }
+
+  /**
+   * Await a native completion without monopolizing the JavaScript event loop.
+   * The synchronous commit boundary remains for compatibility with the
+   * renderer constructor; callers that can yield should prefer this method.
+   */
+  async commitAsync(request: NativeComponentRenderRequest): Promise<NativeComponentCommit> {
+    const acknowledgement = this.#admitCommit(request);
+    await waitForNativeCommitAsync(this.#session, acknowledgement.transaction);
+    return this.#publishCommit(acknowledgement);
+  }
+
+  #admitCommit(request: NativeComponentRenderRequest): NativeCommitAcknowledgement {
     if (this.#disposed) throw new Error("native component renderer is disposed");
     const reconciled = this.#reconciler.reconcile(request.element);
     const handles = [...reconciled.handles.values()];
@@ -77,8 +95,11 @@ export class NativeComponentRenderer {
     if (commitWithContext === undefined) {
       throw new Error("native component renderer requires contextual native commits");
     }
-    const acknowledgement = commitWithContext.call(this.#session, reconciled.encoded, context);
-    const applied = this.#drainApplied(acknowledgement);
+    return commitWithContext.call(this.#session, reconciled.encoded, context);
+  }
+
+  #publishCommit(acknowledgement: NativeCommitAcknowledgement): NativeComponentCommit {
+    const applied = drainApplied(this.#session, acknowledgement);
     const output = this.#drainOutput();
     const result: NativeComponentCommit = Object.freeze({
       acknowledgement,
@@ -103,8 +124,8 @@ export class NativeComponentRenderer {
       const disposal = this.#reconciler.dispose();
       if (!this.#session.isDisposed()) {
         const acknowledgement = this.#session.commit(disposal.encoded);
-        this.#drainApplied(acknowledgement);
-        this.#drainOutput();
+        waitForNativeCommit(this.#session, acknowledgement.transaction);
+        this.#publishCommit(acknowledgement);
       }
     } catch (cause: unknown) {
       failures.push(cause);
@@ -118,17 +139,27 @@ export class NativeComponentRenderer {
     if (failures.length > 1) throw new AggregateError(failures, "native component disposal failed");
   }
 
-  #drainApplied(acknowledgement: NativeCommitAcknowledgement): NativeAppliedCommit {
-    waitForNativeCommit(this.#session, acknowledgement.transaction);
-    const events = this.#session.drainEvents(MAX_NATIVE_DRAIN);
-    const event = events.find((candidate) => candidate.transaction === acknowledgement.transaction);
-    const applied = event?.applied;
-    if (applied === undefined) {
-      throw new Error(
-        `native commit ${acknowledgement.transaction} did not produce an applied witness`,
-      );
+  async disposeAsync(): Promise<void> {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    const failures: unknown[] = [];
+    try {
+      const disposal = this.#reconciler.dispose();
+      if (!this.#session.isDisposed()) {
+        const acknowledgement = this.#session.commit(disposal.encoded);
+        await waitForNativeCommitAsync(this.#session, acknowledgement.transaction);
+        this.#publishCommit(acknowledgement);
+      }
+    } catch (cause: unknown) {
+      failures.push(cause);
     }
-    return applied;
+    try {
+      this.#session.dispose();
+    } catch (cause: unknown) {
+      failures.push(cause);
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, "native component disposal failed");
   }
 
   #drainOutput(): Uint8Array {
@@ -144,15 +175,49 @@ export class NativeComponentRenderer {
   }
 }
 
+function drainApplied(
+  session: NativeSessionHandle,
+  acknowledgement: NativeCommitAcknowledgement,
+): NativeAppliedCommit {
+  const events = session.drainEvents(MAX_NATIVE_DRAIN);
+  const event = events.find((candidate) => candidate.transaction === acknowledgement.transaction);
+  const applied = event?.applied;
+  if (applied === undefined) {
+    throw new Error(
+      `native commit ${acknowledgement.transaction} did not produce an applied witness`,
+    );
+  }
+  return applied;
+}
+
 function waitForNativeCommit(session: NativeSessionHandle, transaction: string): void {
   const pendingReady = session.pendingReadyEvents;
-  for (let attempt = 0; attempt < MAX_NATIVE_READY_CHECKS; attempt += 1) {
+  for (let attempt = 0; attempt < MAX_NATIVE_SYNC_READY_CHECKS; attempt += 1) {
     const ready = pendingReady === undefined ? session.pendingEvents() : pendingReady();
     if (ready > 0) return;
   }
   throw new Error(
-    `native commit ${transaction} did not become ready within ${MAX_NATIVE_READY_CHECKS} checks`,
+    `native commit ${transaction} did not become ready within ${MAX_NATIVE_SYNC_READY_CHECKS} synchronous checks`,
   );
+}
+
+async function waitForNativeCommitAsync(
+  session: NativeSessionHandle,
+  transaction: string,
+): Promise<void> {
+  const pendingReady = session.pendingReadyEvents;
+  for (let turn = 0; turn < MAX_NATIVE_READY_TURNS; turn += 1) {
+    const ready = pendingReady === undefined ? session.pendingEvents() : pendingReady();
+    if (ready > 0) return;
+    await nextNativeTurn();
+  }
+  throw new Error(
+    `native commit ${transaction} did not become ready within ${MAX_NATIVE_READY_TURNS} event-loop turns`,
+  );
+}
+
+function nextNativeTurn(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
 }
 
 export function projectNativeComponentRender(

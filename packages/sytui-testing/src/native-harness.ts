@@ -23,7 +23,7 @@ export const DEFAULT_NATIVE_TEST_VIEWPORT = Object.freeze({ columns: 80, rows: 2
 export const DEFAULT_NATIVE_TEST_MAX_DRAIN = 128;
 export const DEFAULT_NATIVE_TEST_MAX_CAPTURE_BYTES = 4_194_304;
 export const MAX_NATIVE_TEST_INPUT_BYTES = 262_144;
-const MAX_NATIVE_READY_CHECKS = 1_000_000;
+const MAX_NATIVE_READY_TURNS = 256;
 
 export type NativeTestModifier = "shift" | "alt" | "ctrl" | "meta";
 
@@ -136,8 +136,8 @@ export interface NativeTestHarness {
   readonly disposed: boolean;
   commit(submission: NativeTestCommit): NativeCommitAcknowledgement;
   drain(): NativeTestDrain;
-  flush(): NativeTestDrain;
-  capture(): NativeTestCapture;
+  flush(): Promise<NativeTestDrain>;
+  capture(): Promise<NativeTestCapture>;
   dispose(): void;
 }
 
@@ -513,24 +513,19 @@ class NativeTestHarnessImpl implements NativeTestHarness {
     });
   }
 
-  flush(): NativeTestDrain {
+  async flush(): Promise<NativeTestDrain> {
     ensureActive(this.session);
     let latest = this.drain();
-    for (let attempt = 0; attempt < MAX_NATIVE_READY_CHECKS; attempt += 1) {
-      if (
-        this.session.pendingEvents() === 0 &&
-        this.session.pendingInputEvents() === 0 &&
-        this.session.pendingOutput() === 0
-      ) {
-        return latest;
-      }
+    for (let turn = 0; turn < MAX_NATIVE_READY_TURNS; turn += 1) {
+      if (!this.hasPendingWork()) return latest;
+      await nextNativeTurn();
       latest = this.drain();
     }
     throw nativeReadinessTimeout(this.session);
   }
 
-  capture(): NativeTestCapture {
-    this.flush();
+  async capture(): Promise<NativeTestCapture> {
+    await this.flush();
     const output = Uint8Array.from(this.#output);
     const outputBase64 = toBase64(output);
     const canonicalJson = serializeCanonicalJson({
@@ -610,6 +605,14 @@ class NativeTestHarnessImpl implements NativeTestHarness {
     return this.session.pendingReadyInputEvents?.() ?? this.session.pendingInputEvents();
   }
 
+  private hasPendingWork(): boolean {
+    return (
+      this.session.pendingEvents() > 0 ||
+      this.session.pendingInputEvents() > 0 ||
+      this.session.pendingOutput() > 0
+    );
+  }
+
   private drainOutput(): Uint8Array {
     const pending = this.session.pendingOutput();
     const remaining = this.#maxCaptureBytes - this.#output.length;
@@ -629,10 +632,14 @@ class NativeTestHarnessImpl implements NativeTestHarness {
 function nativeReadinessTimeout(session: NativeSessionHandle): NativeTestHarnessError {
   return new NativeTestHarnessError(
     "SYTUI_NATIVE_TEST_READINESS_TIMEOUT",
-    "native worker completion within a bounded readiness budget",
+    "native worker completion within a bounded event-loop readiness budget",
     `commits=${session.pendingEvents()}, input=${session.pendingInputEvents()}, output=${session.pendingOutput()}`,
-    "inspect native diagnostics and resolve the worker failure before retrying",
+    `inspect native diagnostics and resolve the worker failure before retrying (${MAX_NATIVE_READY_TURNS} event-loop turns)`,
   );
+}
+
+function nextNativeTurn(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
 }
 
 function freezeCommit(event: NativeSemanticEvent): NativeSemanticEvent {
