@@ -43,6 +43,7 @@ import {
 import type { AppSource, RenderContext, UIActionContext, UIElement } from "@sytui/jsx";
 import { completeOwnedProcessHooks } from "./process-hook-fixtures.ts";
 import { createVirtualScreen } from "../../sytui-host-node/test/virtual-screen.ts";
+import { renderSwitchInput } from "./public-facade-switch-fixture.tsx";
 const resourceProfile = {
   profileId: "facade-test",
   revision: "0.1" as const,
@@ -318,23 +319,6 @@ function renderModalInput(
           <Input id={602n} controller={controller} />
         </overlay>
       ) : null}
-    </view>
-  );
-}
-
-function renderSwitchInput(
-  state: "first" | "second",
-  first: TextInputController,
-  second: TextInputController,
-): UIElement {
-  return (
-    <view>
-      <Text>{state}</Text>
-      {state === "first" ? (
-        <Input id={701n} controller={first} />
-      ) : (
-        <Input id={702n} controller={second} />
-      )}
     </view>
   );
 }
