@@ -32,3 +32,25 @@ export type {
   InspectorSensitiveValuePolicy,
   InspectorValue,
 } from "./catalogue/inspector.ts";
+
+export {
+  buildCatalogue,
+  CATALOGUE,
+  CATALOGUE_HASH,
+  CATALOGUE_MANIFEST,
+  CATALOGUE_REVISION,
+  COMPONENT_CATALOGUE,
+  COMPONENT_CATALOGUE_HASH,
+  COMPONENT_CATALOGUE_REVISION,
+  catalogueCanonicalJson,
+  catalogueHash,
+  getCatalogueComponent,
+  verifyCatalogueHash,
+} from "./catalogue/registry.ts";
+export type {
+  CatalogueComponentEntry,
+  CatalogueDefinition,
+  CatalogueExample,
+  CatalogueGroup,
+  CatalogueManifest,
+} from "./catalogue/registry.ts";

@@ -89,6 +89,7 @@ import {
   drawerStyle,
   shellStyle,
 } from "./shell-render-helpers.ts";
+import { registerCatalogueComponents } from "./catalogue/registry.ts";
 export {
   createDataGridDataSource,
   createDataGridSource,
@@ -291,6 +292,7 @@ export {
   Image,
   Media,
 };
+export * from "./catalogue/manifest.ts";
 export type {
   AppShellProps,
   BreadcrumbItem,
@@ -642,7 +644,6 @@ export const Drawer: CatalogueComponent<DrawerProps> = (props: DrawerProps): UIE
   } = props;
   const label = props.label ?? "drawer";
   const closeCommandId = props.closeCommandId ?? "popover.close";
-  const backdropLabel = sourceBackdropLabel ?? `close ${label}`;
   const backdropCommandId = sourceBackdropCommandId ?? closeCommandId;
   const bindings =
     props.bindings ??
@@ -661,7 +662,7 @@ export const Drawer: CatalogueComponent<DrawerProps> = (props: DrawerProps): UIE
   );
   const backdrop = NativeView(
     cleanProps({
-      label: backdropLabel,
+      label: sourceBackdropLabel ?? `close ${label}`,
       style: {
         layout: {
           direction: "column",
@@ -670,7 +671,7 @@ export const Drawer: CatalogueComponent<DrawerProps> = (props: DrawerProps): UIE
         },
         interaction: { pointerEvents: "auto", focusable: false, disabled: false },
       },
-      semantics: { role: "region", name: backdropLabel },
+      semantics: { role: "region", name: sourceBackdropLabel ?? `close ${label}` },
       bindings:
         props.dismissible === false
           ? undefined
@@ -837,3 +838,4 @@ function closedOverlayStyle(): UIStyle {
     interaction: { disabled: true, focusable: false, pointerEvents: "none" },
   };
 }
+registerCatalogueComponents({ Dialog, Drawer, ResponsiveShell });

@@ -105,6 +105,21 @@ test("compiled ui entrypoint exposes operational widgets and controllers", () =>
   assert.equal(ui.MAX_CLIPBOARD_TIMEOUT_MS, 30_000);
 });
 
+test("compiled ui entrypoint exposes a complete executable component catalogue", () => {
+  assert.equal(typeof ui.CATALOGUE_REVISION, "string");
+  assert.equal(typeof ui.CATALOGUE_HASH, "string");
+  assert.equal(ui.verifyCatalogueHash(), true);
+  assert.ok(ui.CATALOGUE.length >= 79);
+  for (const entry of ui.CATALOGUE) {
+    assert.equal(typeof entry.component, "function", `missing component: ${entry.name}`);
+    assert.ok(entry.props.length > 0, `missing props: ${entry.name}`);
+    assert.ok(entry.states.length > 0, `missing states: ${entry.name}`);
+    for (const example of entry.examples) {
+      assert.equal(typeof example.render().kind, "string", `example did not render: ${entry.name}`);
+    }
+  }
+});
+
 test("compiled ui entrypoint does not expose implementation helpers", () => {
   for (const name of ["NativeOverlay", "NativeView", "cleanProps", "drawerCells"]) {
     assert.equal(name in ui, false, `private implementation leaked from @sytui/ui: ${name}`);

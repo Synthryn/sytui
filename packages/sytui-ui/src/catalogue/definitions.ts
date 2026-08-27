@@ -1,0 +1,509 @@
+import { DocumentEditorController } from "@sytui/controllers";
+import type { UIElement } from "@sytui/jsx";
+
+import { AgentStream } from "../agent-stream.ts";
+import { ApprovalQueue } from "../approval-queue.ts";
+import { Alert, ConfirmDialog, Toast } from "../feedback.ts";
+import { Form, FormField } from "../forms.ts";
+import { Checkbox } from "../checkbox.ts";
+import { CodeBlock } from "../code-block.ts";
+import { Combobox } from "../combobox.ts";
+import { ContextMenu } from "../context-menu.ts";
+import { DataGrid } from "../data-grid.ts";
+import { Diff } from "../diff.ts";
+import { DocumentEditor } from "../document-editor-view.ts";
+import { Composer } from "../composer.ts";
+import { Inspector } from "./inspector.ts";
+import { AppShell } from "./shell.ts";
+import { Chart } from "./chart.ts";
+import { CommandPalette } from "./palette.ts";
+import { StatusBar } from "./status.ts";
+import { Tree } from "./tree.ts";
+import { Input, Button, Radio, Switch, Text } from "../controls.ts";
+import { Editor, Popover } from "../overlays.ts";
+import { EmptyState, FailureState, LoadingState, StatusState } from "../states.ts";
+import { KeyboardLegend } from "../legend.ts";
+import { List } from "../list.ts";
+import { LogViewer } from "../log-viewer.ts";
+import { Markdown } from "../markdown.ts";
+import { Media, Image, type MediaBounds, type MediaProps } from "../media.ts";
+import { Menu } from "../menu.ts";
+import { Progress } from "../progress.ts";
+import { PromptCompletion, PromptHistory, PromptTools } from "../prompt-tools.ts";
+import { QuestionQueue } from "../question-queue.ts";
+import { RadioGroup } from "../radio-group.ts";
+import { RichText } from "../rich-text.ts";
+import { ScrollArea } from "../scroll-area.ts";
+import { SecretInput } from "../secret-input.ts";
+import { SegmentedControl } from "../segmented-control.ts";
+import { Select } from "../select.ts";
+import { SplitPane } from "../split-pane.ts";
+import { Stack, Sidebar, Navbar, Panel, Focusable } from "../layout.ts";
+import { Box, Column, Overlay, Row } from "../layout-primitives.ts";
+import { StructuredToolParts } from "../structured-tool-parts.ts";
+import { Table } from "../table.ts";
+import { Tabs } from "../tabs.ts";
+import { ThemePicker, ThemePreview } from "../theme-picker.ts";
+import { ToastStack } from "../toast-stack.ts";
+import { Transcript } from "../transcript.ts";
+import { VirtualizedList, type VirtualizedListOptions } from "../virtualized-list.ts";
+import { WhichKey } from "../which-key.ts";
+import {
+  Accordion,
+  Badge,
+  Divider,
+  Meter,
+  Pagination,
+  Spinner,
+  Tooltip,
+} from "../catalogue-phase2.ts";
+import { component, deferredComponent } from "./registry-support.ts";
+import type { CatalogueDefinition } from "./registry-types.ts";
+
+const sampleText = Text({ text: "Example" });
+const inspection = Object.freeze({ legend: [], layers: [], truncated: false });
+const theme = Object.freeze({
+  id: "example",
+  mode: "dark" as const,
+  colorDepth: "ansi16" as const,
+  tokens: Object.freeze({}),
+  glyphs: Object.freeze({}),
+});
+const virtualSource = Object.freeze({
+  count: 1,
+  getKey: (): string => "one",
+  getItem: (): string => "one",
+});
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isVirtualizedListOptions(value: unknown): value is VirtualizedListOptions<string> {
+  if (!isRecord(value) || !isRecord(value.source) || !isRecord(value.viewport)) return false;
+  return (
+    typeof value.source.count === "number" &&
+    typeof value.source.getKey === "function" &&
+    typeof value.source.getItem === "function" &&
+    typeof value.viewport.columns === "number" &&
+    typeof value.viewport.rows === "number" &&
+    typeof value.renderItem === "function"
+  );
+}
+
+function isMediaBounds(value: unknown): value is MediaBounds {
+  return isRecord(value) && typeof value.columns === "number" && typeof value.rows === "number";
+}
+
+function isMediaProps(value: unknown): value is MediaProps {
+  return isRecord(value) && typeof value.alt === "string" && isMediaBounds(value.bounds);
+}
+
+const virtualizedListImplementation = (props: unknown): UIElement => {
+  if (!isVirtualizedListOptions(props)) throw new Error("invalid virtualized list example");
+  return VirtualizedList(props);
+};
+const mediaImplementation = (props: unknown): UIElement => {
+  if (!isMediaProps(props)) throw new Error("invalid media example");
+  return Media(props);
+};
+const imageImplementation = (props: unknown): UIElement => {
+  if (!isMediaProps(props)) throw new Error("invalid image example");
+  return Image(props);
+};
+const documentEditorExample = (): unknown => ({
+  controller: new DocumentEditorController("Example document"),
+});
+
+const layoutStates = ["default", "focused", "narrow"];
+const contentStates = ["default", "empty", "truncated"];
+const interactiveStates = ["default", "focused", "disabled"];
+const collectionStates = ["default", "selected", "empty"];
+const feedbackStates = ["default", "loading", "failure"];
+
+export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
+  component(
+    AppShell,
+    "AppShell",
+    "layout",
+    ["columns", "rows", "navbar", "sidebar", "children"],
+    layoutStates,
+    { columns: 80, rows: 24, children: sampleText },
+  ),
+  component(
+    deferredComponent("ResponsiveShell"),
+    "ResponsiveShell",
+    "layout",
+    ["columns", "sidebar", "children", "narrowMode"],
+    layoutStates,
+    { columns: 80, sidebar: sampleText, children: sampleText },
+  ),
+  component(Stack, "Stack", "layout", ["children", "direction", "gap"], layoutStates, {
+    children: sampleText,
+    direction: "column",
+  }),
+  component(Sidebar, "Sidebar", "layout", ["children", "width", "expanded"], layoutStates, {
+    children: sampleText,
+  }),
+  component(Navbar, "Navbar", "layout", ["children", "columns", "label"], layoutStates, {
+    columns: 80,
+    children: sampleText,
+  }),
+  component(Panel, "Panel", "layout", ["children", "label"], layoutStates, {
+    children: sampleText,
+  }),
+  component(Focusable, "Focusable", "layout", ["children", "role", "disabled"], interactiveStates, {
+    children: sampleText,
+  }),
+  component(Box, "Box", "layout", ["children", "label"], layoutStates, { children: sampleText }),
+  component(Column, "Column", "layout", ["children", "gap"], layoutStates, {
+    children: sampleText,
+  }),
+  component(Row, "Row", "layout", ["children", "gap"], layoutStates, { children: sampleText }),
+  component(Overlay, "Overlay", "layout", ["children", "layer"], layoutStates, {
+    children: sampleText,
+  }),
+  component(
+    ScrollArea,
+    "ScrollArea",
+    "layout",
+    ["children", "offsetRow", "offsetColumn"],
+    layoutStates,
+    { children: sampleText },
+  ),
+  component(SplitPane, "SplitPane", "layout", ["panes", "orientation", "split"], layoutStates, {
+    columns: 80,
+    panes: [sampleText, sampleText],
+  }),
+  component(Text, "Text", "content", ["text", "tone", "style"], contentStates, { text: "Example" }),
+  component(RichText, "RichText", "content", ["runs", "label", "children"], contentStates, {
+    runs: [{ text: "Example" }],
+  }),
+  component(Markdown, "Markdown", "content", ["source", "chunks", "streaming"], contentStates, {
+    source: "# Example",
+  }),
+  component(CodeBlock, "CodeBlock", "content", ["code", "language", "truncated"], contentStates, {
+    code: "const value = 1;",
+  }),
+  component(Diff, "Diff", "content", ["source", "label", "maxLines"], contentStates, {
+    source: "",
+  }),
+  component(
+    Transcript,
+    "Transcript",
+    "content",
+    ["entries", "status", "followTail"],
+    contentStates,
+    { entries: [] },
+  ),
+  component(LogViewer, "LogViewer", "content", ["entries", "status", "followTail"], contentStates, {
+    entries: [],
+    columns: 80,
+  }),
+  component(Inspector, "Inspector", "content", ["items", "sections", "columns"], contentStates, {
+    items: [],
+    columns: 80,
+  }),
+  component(Chart, "Chart", "content", ["points", "columns", "maxValue"], contentStates, {
+    points: [],
+    columns: 80,
+  }),
+  component(
+    KeyboardLegend,
+    "KeyboardLegend",
+    "content",
+    ["items", "inspection", "columns"],
+    contentStates,
+    { inspection, columns: 80 },
+  ),
+  component(mediaImplementation, "Media", "content", ["source", "alt", "bounds"], contentStates, {
+    alt: "Preview",
+    bounds: { columns: 4, rows: 2 },
+  }),
+  component(imageImplementation, "Image", "content", ["source", "alt", "bounds"], contentStates, {
+    alt: "Preview",
+    bounds: { columns: 4, rows: 2 },
+  }),
+  component(ThemePreview, "ThemePreview", "content", ["theme", "environment"], contentStates, {
+    theme,
+  }),
+  component(Button, "Button", "forms", ["children", "label", "disabled"], interactiveStates, {
+    label: "Run",
+    children: sampleText,
+  }),
+  component(Input, "Input", "forms", ["value", "placeholder", "disabled"], interactiveStates, {
+    value: "Example",
+  }),
+  component(Editor, "Editor", "forms", ["value", "columns", "height"], interactiveStates, {
+    value: "Example",
+    columns: 80,
+  }),
+  component(Composer, "Composer", "forms", ["value", "status", "loading"], interactiveStates, {
+    columns: 80,
+  }),
+  component(Form, "Form", "forms", ["children", "label"], interactiveStates, {
+    children: sampleText,
+  }),
+  component(
+    FormField,
+    "FormField",
+    "forms",
+    ["children", "label", "description"],
+    interactiveStates,
+    { label: "Name", children: sampleText },
+  ),
+  component(Checkbox, "Checkbox", "forms", ["label", "checked", "disabled"], interactiveStates, {
+    label: "Enabled",
+  }),
+  component(Radio, "Radio", "forms", ["label", "checked", "disabled"], interactiveStates, {
+    label: "Option",
+    columns: 80,
+  }),
+  component(RadioGroup, "RadioGroup", "forms", ["items", "selectedId", "label"], collectionStates, {
+    items: [],
+  }),
+  component(Switch, "Switch", "forms", ["label", "checked", "disabled"], interactiveStates, {
+    label: "Enabled",
+  }),
+  component(SecretInput, "SecretInput", "forms", ["label", "value", "reveal"], interactiveStates, {
+    label: "Token",
+  }),
+  component(Select, "Select", "forms", ["items", "selectedId", "open"], collectionStates, {
+    items: [],
+  }),
+  component(Combobox, "Combobox", "forms", ["items", "query", "open"], collectionStates, {
+    items: [],
+    columns: 80,
+  }),
+  component(
+    SegmentedControl,
+    "SegmentedControl",
+    "forms",
+    ["items", "activeId", "orientation"],
+    collectionStates,
+    { items: [] },
+  ),
+  component(List, "List", "navigation", ["items", "selectedId", "navigation"], collectionStates, {
+    items: [],
+  }),
+  component(Table, "Table", "navigation", ["columns", "rows", "selectedId"], collectionStates, {
+    columns: [],
+    rows: [],
+    viewportColumns: 80,
+  }),
+  component(Tabs, "Tabs", "navigation", ["items", "activeId", "controller"], collectionStates, {
+    items: [],
+  }),
+  component(
+    Tree,
+    "Tree",
+    "navigation",
+    ["items", "selectedId", "maxVisibleItems"],
+    collectionStates,
+    { items: [] },
+  ),
+  component(Menu, "Menu", "navigation", ["items", "selectedId", "role"], collectionStates, {
+    items: [],
+  }),
+  component(
+    ContextMenu,
+    "ContextMenu",
+    "navigation",
+    ["items", "selectedId", "open"],
+    collectionStates,
+    { items: [] },
+  ),
+  component(
+    CommandPalette,
+    "CommandPalette",
+    "navigation",
+    ["items", "query", "open"],
+    collectionStates,
+    { items: [], open: true, columns: 80 },
+  ),
+  component(
+    deferredComponent("Dialog"),
+    "Dialog",
+    "overlays",
+    ["children", "open", "dismissible"],
+    interactiveStates,
+    { open: true, columns: 80, children: sampleText },
+  ),
+  component(
+    deferredComponent("Drawer"),
+    "Drawer",
+    "overlays",
+    ["children", "open", "panelWidth"],
+    interactiveStates,
+    { open: true, columns: 80, children: sampleText },
+  ),
+  component(Popover, "Popover", "overlays", ["children", "open", "role"], interactiveStates, {
+    open: true,
+    children: sampleText,
+  }),
+  component(Alert, "Alert", "feedback", ["message", "tone", "label"], feedbackStates, {
+    message: "Ready",
+  }),
+  component(
+    ConfirmDialog,
+    "ConfirmDialog",
+    "feedback",
+    ["message", "open", "severity"],
+    feedbackStates,
+    { message: "Continue?", open: true },
+  ),
+  component(Toast, "Toast", "feedback", ["message", "tone", "label"], feedbackStates, {
+    message: "Saved",
+  }),
+  component(
+    ToastStack,
+    "ToastStack",
+    "feedback",
+    ["items", "columns", "emptyLabel"],
+    feedbackStates,
+    { items: [], columns: 80 },
+  ),
+  component(Progress, "Progress", "feedback", ["value", "max", "columns"], feedbackStates, {
+    value: 50,
+    columns: 80,
+  }),
+  component(StatusBar, "StatusBar", "feedback", ["items", "compact", "separator"], feedbackStates, {
+    items: [],
+  }),
+  component(
+    StatusState,
+    "StatusState",
+    "feedback",
+    ["kind", "message", "description"],
+    feedbackStates,
+    { kind: "loading" },
+  ),
+  component(EmptyState, "EmptyState", "feedback", ["message", "label"], feedbackStates, {
+    message: "Nothing here",
+  }),
+  component(LoadingState, "LoadingState", "feedback", ["message", "label"], feedbackStates, {
+    message: "Loading",
+  }),
+  component(FailureState, "FailureState", "feedback", ["message", "description"], feedbackStates, {
+    message: "Unavailable",
+  }),
+  component(Badge, "Badge", "feedback", ["children", "label", "tone"], feedbackStates, {
+    label: "New",
+  }),
+  component(Divider, "Divider", "feedback", ["orientation", "length", "columns"], feedbackStates, {
+    columns: 80,
+  }),
+  component(Spinner, "Spinner", "feedback", ["label", "columns"], feedbackStates, { columns: 80 }),
+  component(Meter, "Meter", "feedback", ["value", "max", "columns"], feedbackStates, {
+    value: 0.5,
+    columns: 80,
+  }),
+  component(
+    Pagination,
+    "Pagination",
+    "feedback",
+    ["page", "pageCount", "columns"],
+    collectionStates,
+    { page: 1, pageCount: 1, columns: 80 },
+  ),
+  component(Accordion, "Accordion", "feedback", ["items", "expandedIds"], collectionStates, {
+    items: [],
+  }),
+  component(Tooltip, "Tooltip", "feedback", ["content", "open", "children"], interactiveStates, {
+    content: "Help",
+    open: true,
+    children: sampleText,
+  }),
+  component(
+    AgentStream,
+    "AgentStream",
+    "agent",
+    ["entries", "status", "followTail"],
+    feedbackStates,
+    { entries: [] },
+  ),
+  component(
+    StructuredToolParts,
+    "StructuredToolParts",
+    "agent",
+    ["parts", "entries", "followTail"],
+    feedbackStates,
+    { parts: [] },
+  ),
+  component(
+    ApprovalQueue,
+    "ApprovalQueue",
+    "agent",
+    ["requests", "maxVisible", "emptyLabel"],
+    feedbackStates,
+    { requests: [] },
+  ),
+  component(
+    QuestionQueue,
+    "QuestionQueue",
+    "agent",
+    ["pending", "history", "columns"],
+    feedbackStates,
+    { pending: [], history: [], columns: 80 },
+  ),
+  component(
+    DataGrid,
+    "DataGrid",
+    "data",
+    ["columns", "rows", "viewportColumns"],
+    collectionStates,
+    { columns: [], rows: [], viewportColumns: 80 },
+  ),
+  component(
+    virtualizedListImplementation,
+    "VirtualizedList",
+    "data",
+    ["source", "viewport", "renderItem"],
+    collectionStates,
+    {
+      source: virtualSource,
+      viewport: { columns: 80, rows: 8 },
+      renderItem: (value: string): string => value,
+    },
+    { source: "virtual source", viewport: { columns: 80, rows: 8 } },
+  ),
+  component(
+    DocumentEditor,
+    "DocumentEditor",
+    "data",
+    ["controller", "viewport", "selection"],
+    interactiveStates,
+    {},
+    { controller: "DocumentEditorController" },
+    ["DocumentEditorView"],
+    documentEditorExample,
+  ),
+  component(
+    PromptCompletion,
+    "PromptCompletion",
+    "agent",
+    ["items", "open", "columns"],
+    collectionStates,
+    { items: [], columns: 80 },
+  ),
+  component(
+    PromptHistory,
+    "PromptHistory",
+    "agent",
+    ["entries", "open", "columns"],
+    collectionStates,
+    { entries: [], columns: 80 },
+  ),
+  component(PromptTools, "PromptTools", "agent", ["completion", "history"], feedbackStates, {}),
+  component(
+    ThemePicker,
+    "ThemePicker",
+    "content",
+    ["themes", "selectedId", "columns"],
+    collectionStates,
+    { themes: [], columns: 80 },
+  ),
+  component(WhichKey, "WhichKey", "agent", ["inspection", "prefix", "columns"], collectionStates, {
+    inspection,
+    columns: 80,
+  }),
+]);

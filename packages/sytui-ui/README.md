@@ -26,6 +26,12 @@ keyboard and accessibility friendly without colour, mouse, or Unicode glyphs.
 unless explicitly shown, and switches to stacked properties below forty
 columns so values remain visible on narrow terminals.
 
+`CATALOGUE_MANIFEST` exposes the versioned, immutable catalogue. Its
+`CATALOGUE_REVISION` and `CATALOGUE_HASH` identify the canonical component
+metadata; each entry includes discoverable props, states, aliases, and an
+executable example. Use `verifyCatalogueHash()` before consuming a persisted
+manifest.
+
 `LogViewer` keeps a bounded tail and exposes a focusable scroll surface by
 default. Its `ArrowUp`/`ArrowDown`, `k`/`j`, PageUp/PageDown, Home/End, and
 wheel routes dispatch `log.previous`, `log.next`, `log.page-previous`,
