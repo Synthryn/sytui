@@ -69,6 +69,7 @@ describe("development visual diagnostics", () => {
     expect(ansi).not.toBe(inspector.captureText());
     expect(ansi.charCodeAt(0)).toBe(27);
     expect(ansi).toContain("c");
+    expect(ansi).toBe(new TextDecoder().decode(renderer.native.output));
 
     const first = requireSuccess(inspector.capturePng());
     const second = requireSuccess(inspector.capturePng());

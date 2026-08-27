@@ -12,7 +12,6 @@ import {
   type NodeTerminalHandle,
   type NodeTerminalHostOptions,
 } from "./host-node.ts";
-import type { EncoderProfile } from "./encoder.ts";
 import { InputParser } from "./input-parser.ts";
 import type { InputParserLimits } from "./input-parser-types.ts";
 import type { TerminalMode } from "./mode-lease.ts";
@@ -54,6 +53,7 @@ import {
   validateAdvancedAssembly,
   resolveProfile,
 } from "./terminal-assembly-validation.ts";
+import type { PlatformEncoderProfile } from "./platform-profile.ts";
 
 /** Public source/facade options retain one explicit session witness. */
 export interface TerminalAppFactoryOptions<State, Root> extends TerminalAppFacadeOptions<
@@ -91,7 +91,7 @@ export interface NodeTerminalAppAdvancedAssembly {
   readonly clock: NodeHostClock;
   readonly handle: NodeTerminalHandle;
   readonly probes: ProbeBroker;
-  readonly profile: EncoderProfile;
+  readonly profile: PlatformEncoderProfile;
   readonly routeConfiguration: PlatformRouteConfiguration;
   readonly selection: PlatformProfileSelection;
   readonly session: TerminalSession;
@@ -148,7 +148,7 @@ export interface NodeTerminalAppFactoryOptions<State, Root> extends Omit<
   readonly parserLimits?: Readonly<Partial<InputParserLimits>>;
   /** @deprecated use `advanced` for low-level assembly overrides. */
   readonly platformSelection?: PlatformProfileSelection;
-  readonly profile?: EncoderProfile;
+  readonly profile?: PlatformEncoderProfile;
   /** Optional controlling-terminal resize source for non-TTY stdout routes. */
   readonly resizeSource?: StdioResizeSource;
   /** @deprecated use `advanced` for low-level assembly overrides. */

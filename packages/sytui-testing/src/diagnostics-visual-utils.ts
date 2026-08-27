@@ -21,10 +21,12 @@ export function isInspectableOutput(value: unknown): value is ComponentTestOutpu
     const scene = value.scene;
     const rendered = value.rendered;
     const interaction = value.interaction;
+    const native = value.native;
     return (
       isRecord(frame) &&
       Array.isArray(frame.spans) &&
       Array.isArray(frame.styles) &&
+      Array.isArray(frame.links) &&
       isRecord(scene) &&
       Array.isArray(scene.nodes) &&
       Array.isArray(scene.roots) &&
@@ -39,7 +41,9 @@ export function isInspectableOutput(value: unknown): value is ComponentTestOutpu
       Array.isArray(interaction.hitRegions) &&
       Array.isArray(interaction.parents) &&
       Array.isArray(interaction.targets) &&
-      isRecord(value.semantic)
+      isRecord(value.semantic) &&
+      isRecord(native) &&
+      native.output instanceof Uint8Array
     );
   } catch {
     return false;

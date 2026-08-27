@@ -1,12 +1,13 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { describeCause, isTerminalAppRenderOutput } from "./app-support.ts";
+import { createNativeFrameTransaction } from "./native-frame-transaction.ts";
 import {
   createDeferredInputRender,
   publishTerminalRender,
   renderOperation,
   type DeferredInputRender,
 } from "./app-render-publication.ts";
-import { encodeTerminalTransaction, type EncoderProfile } from "./encoder.ts";
+import type { EncoderProfile } from "./platform-profile.ts";
 import type {
   NodeHostCloseReport,
   NodeHostReadReceipt,
@@ -137,7 +138,6 @@ export function isOwnedTerminalAppError(value: unknown): value is TerminalAppErr
 export class TerminalApp {
   readonly #host: NodeTerminalHost;
   readonly #interaction: InputInteractionHost;
-  readonly #profile: EncoderProfile;
   readonly #render: TerminalAppOptions["render"];
   readonly #resourceProfile: ResourceProfile;
   #beforeHostClose: TerminalAppOptions["beforeHostClose"];
@@ -166,7 +166,6 @@ export class TerminalApp {
   constructor(options: TerminalAppOptions) {
     this.#host = options.host;
     this.#interaction = options.interaction;
-    this.#profile = options.profile;
     this.#render = options.render;
     this.#resourceProfile = normalizeTerminalResourceProfile(options.resourceProfile);
     this.#beforeHostClose = options.beforeHostClose;
@@ -674,22 +673,22 @@ export class TerminalApp {
         "open the terminal app before rendering a frame",
       );
     }
-    const encoded = encodeTerminalTransaction({
-      transactionId: String(++this.#transactionNumber),
-      targetFrame: frame,
-      baselineFrame: this.#frame,
-      routeEvidence: accepted.route,
-      capabilitySnapshot: host.capabilities.capabilities,
-      resourceProfile: this.#resourceProfile,
-      modeEpoch: host.session.mode.epoch,
-      profile: this.#profile,
-    });
-    if (!encoded.ok) {
+    let transaction: TerminalTransaction;
+    try {
+      transaction = createNativeFrameTransaction({
+        transactionId: String(++this.#transactionNumber),
+        frame,
+        routeEvidence: accepted.route,
+        capabilitySnapshot: host.capabilities.capabilities,
+        resourceProfile: this.#resourceProfile,
+        modeEpoch: host.session.mode.epoch,
+      });
+    } catch (cause: unknown) {
       throw new TerminalAppError(
-        "SYTUI_APP_ENCODE_FAILURE",
-        "a frame accepted by the terminal encoder",
-        encoded.error.received[0] ?? encoded.error.code,
-        encoded.error.remedy,
+        "SYTUI_APP_WRITE_FAILURE",
+        "a frame accepted by the native terminal renderer",
+        describeCause(cause),
+        "repair the native render boundary before writing the frame again",
       );
     }
     this.assertLifecycle(lifecycleGeneration, operation);
@@ -718,7 +717,7 @@ export class TerminalApp {
             "repair the render preparation callback before writing the frame",
           ),
         renderOutput,
-        write: () => this.writeFrame(encoded.value),
+        write: () => this.writeFrame(transaction),
         writeFailure: (outcome) =>
           new TerminalAppError(
             "SYTUI_APP_WRITE_FAILURE",

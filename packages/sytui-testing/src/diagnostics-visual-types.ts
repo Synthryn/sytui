@@ -10,7 +10,7 @@ export interface VisualInspectorOptions {
   readonly maxEntries?: number;
   /** Keep sensitive semantic owners out of text and pixel captures. */
   readonly redactSensitive?: boolean;
-  /** Override the rendered no-color environment for an ANSI preview. */
+  /** Retained for shared capture options; native output is already negotiated. */
   readonly noColor?: boolean;
   /** Optional native queue snapshot; diagnostics never read or control the queue. */
   readonly queue?: VisualInspectorQueueInput | null;
@@ -18,7 +18,7 @@ export interface VisualInspectorOptions {
   readonly cellWidth?: number;
   /** Pixel height used for one terminal cell in PNG captures. */
   readonly cellHeight?: number;
-  /** ANSI capture color depth. Defaults to the rendered frame environment. */
+  /** Retained for shared capture options; native output is already negotiated. */
   readonly colorDepth?: VisualInspectorColorDepth;
 }
 

@@ -1,6 +1,5 @@
 import type { RouteEvidence } from "@sytui/spec";
 
-import type { EncoderProfile } from "./encoder.ts";
 import type {
   ConptyBuildConfiguration,
   PlatformModeCapabilities,
@@ -11,6 +10,7 @@ import type {
   PlatformRouteHint,
   PlatformRouteConfiguration,
 } from "./platform-adapter.ts";
+import type { EncoderProfile } from "./platform-profile.ts";
 import {
   isPlatformIdentifier,
   isRecord,
@@ -244,7 +244,7 @@ export function isEncoderProfileCompatibleWithSelection(
   selection: PlatformProfileSelection,
 ): boolean {
   if (selection.kind === "plain") return profile.kind === "plain";
-  if (selection.profile.noColor === true && profile.kind !== "plain" && profile.noColor !== true) {
+  if (noColorValue(selection.profile) && profile.kind !== "plain" && profile.noColor !== true) {
     return false;
   }
   return (

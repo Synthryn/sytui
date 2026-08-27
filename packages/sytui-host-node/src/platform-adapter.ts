@@ -1,5 +1,4 @@
 import type { RouteEvidence } from "@sytui/spec";
-import type { EncoderProfile } from "./encoder.ts";
 import {
   formatBuild,
   hasExactOwnDataProperties,
@@ -17,6 +16,7 @@ import {
   isPosixProfileSelectionConsistentFromAdapters,
   selectPlatformProfileFromAdapters,
 } from "./platform-selection.ts";
+import type { PlatformEncoderProfile } from "./platform-profile.ts";
 
 const ADAPTER_VERSION = "0.1";
 const CONFIGURATION_REVISION = "0.1";
@@ -116,8 +116,6 @@ export interface PlatformProfileSelection {
  * renderer can remove color/SGR styling while the host keeps the input and
  * raw-mode capabilities proven by the terminal route.
  */
-export type PlatformEncoderProfile = EncoderProfile & Readonly<{ readonly noColor?: boolean }>;
-
 export interface PosixTtyProfile {
   readonly kind: "posix-tty";
   readonly revision: PlatformConfigurationRevision;
@@ -400,6 +398,11 @@ export {
   createPlatformRouteEvidence,
   isEncoderProfileCompatibleWithSelection,
 };
+export type {
+  EncoderProfile,
+  PlatformEncoderColorDepth,
+  PlatformEncoderProfile,
+} from "./platform-profile.ts";
 
 function validatePlainRoute(configuration: unknown): PlatformAdapterValidation {
   const parsed = parsePlainRoute(configuration);

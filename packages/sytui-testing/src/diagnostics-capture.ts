@@ -6,11 +6,13 @@ import { redactText } from "./privacy.ts";
 import type { ScenarioRunnerResult } from "./types.ts";
 import type { VisualInspectorColorDepth, VisualPngCapture } from "./diagnostics-visual-types.ts";
 
-const ESC = "\u001b";
 const MAX_CAPTURE_COLUMNS = 512;
 const MAX_CAPTURE_ROWS = 512;
 const MAX_CAPTURE_SPANS = 16_384;
 const MAX_CAPTURE_CHARACTERS = 1_000_000;
+const MAX_CAPTURE_ANSI_BYTES = 4 * 1024 * 1024;
+const MAX_CAPTURE_REDACTION_CHARACTERS = 1_000_000;
+const MAX_CAPTURE_REDACTION_WORK = 32 * MAX_CAPTURE_CHARACTERS;
 const MAX_PNG_PIXELS = 1_000_000;
 const MAX_PNG_DIMENSION = 2_048;
 const DEFAULT_CELL_WIDTH = 8;
@@ -63,6 +65,12 @@ export interface DiagnosticFrameCaptureOptions {
   readonly cellHeight?: number;
 }
 
+/** Native output evidence used for an ANSI diagnostic capture. */
+export interface DiagnosticNativeAnsiEvidence {
+  readonly output: Uint8Array;
+  readonly redactedText?: readonly string[];
+}
+
 interface CaptureSpan {
   readonly id: string;
   readonly row: number;
@@ -96,13 +104,21 @@ export function captureDiagnosticText(
   }
 }
 
-/** Capture a bounded ANSI projection for local visual debugging. */
+/** Capture bounded UTF-8 output produced by the native renderer. */
 export function captureDiagnosticAnsi(
-  frame: CellFrame,
+  evidence: Uint8Array | DiagnosticNativeAnsiEvidence,
   options: DiagnosticFrameCaptureOptions = {},
 ): string {
   try {
-    return captureAnsiInternal(frame, options);
+    // Native output already carries the negotiated terminal profile; these
+    // options remain accepted so callers can share one capture configuration.
+    void options;
+    const native = nativeAnsiEvidence(evidence);
+    if (native.output.byteLength > MAX_CAPTURE_ANSI_BYTES) return "capture unavailable";
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(native.output);
+    if (text.length > MAX_CAPTURE_CHARACTERS) return "capture unavailable";
+    const redacted = redactNativeAnsi(text, native.redactedText);
+    return redacted.length > MAX_CAPTURE_CHARACTERS ? "capture unavailable" : redacted;
   } catch {
     return "capture unavailable";
   }
@@ -149,32 +165,62 @@ function captureTextInternal(frame: CellFrame, options: DiagnosticFrameCaptureOp
   return trimCaptureLines(lines);
 }
 
-function captureAnsiInternal(frame: CellFrame, options: DiagnosticFrameCaptureOptions): string {
-  const dimensions = captureDimensions(frame);
-  const lines = Array.from({ length: dimensions.rows }, () => "");
-  const columns = Array.from({ length: dimensions.rows }, () => 0);
-  const styles = styleMap(frame);
-  const depth = options.colorDepth ?? "ansi16";
-  const noColor = options.noColor === true || depth === "monochrome";
-  let usedStyle = false;
-  for (const span of captureSpans(frame)) {
-    const line = lines[span.row];
-    const column = columns[span.row];
-    if (line === undefined || column === undefined) continue;
-    const startColumn = Math.max(0, Math.min(dimensions.columns, span.startColumn));
-    const width = Math.max(0, Math.min(dimensions.columns - startColumn, span.width));
-    if (width === 0) continue;
-    const gap = startColumn - column;
-    const style = styles.get(span.styleId);
-    const prefix = noColor || style === undefined ? "" : styleEscape(style, depth);
-    const suffix = prefix === "" ? "" : `${ESC}[0m`;
-    if (prefix !== "") usedStyle = true;
-    const next = `${line}${gap > 0 ? spaces(gap) : ""}${prefix}${captureSpanText(span, options)}${suffix}`;
-    lines[span.row] = next.slice(0, MAX_CAPTURE_CHARACTERS);
-    columns[span.row] = Math.max(column, startColumn + width);
+function nativeAnsiEvidence(
+  evidence: Uint8Array | DiagnosticNativeAnsiEvidence,
+): DiagnosticNativeAnsiEvidence {
+  let output: Uint8Array;
+  let redactedText: readonly string[] | undefined;
+  if (evidence instanceof Uint8Array) {
+    output = evidence;
+  } else {
+    if (
+      evidence === null ||
+      typeof evidence !== "object" ||
+      !(evidence.output instanceof Uint8Array)
+    ) {
+      throw new TypeError("native ANSI evidence is malformed");
+    }
+    output = evidence.output;
+    redactedText = evidence.redactedText;
   }
-  const text = trimCaptureLines(lines);
-  return usedStyle ? `${text}${ESC}[0m` : text;
+  if (output.byteLength > MAX_CAPTURE_ANSI_BYTES) {
+    throw new RangeError("native ANSI output is outside its bounded range");
+  }
+  if (redactedText !== undefined) {
+    if (!Array.isArray(redactedText) || redactedText.length > MAX_CAPTURE_SPANS) {
+      throw new RangeError("native ANSI redaction evidence is outside its bounded range");
+    }
+    let redactionCharacters = 0;
+    for (const value of redactedText) {
+      if (typeof value !== "string" || value.length > MAX_CAPTURE_CHARACTERS) {
+        throw new TypeError("native ANSI redaction evidence is malformed");
+      }
+      redactionCharacters += value.length;
+      if (redactionCharacters > MAX_CAPTURE_REDACTION_CHARACTERS) {
+        throw new RangeError("native ANSI redaction evidence is outside its bounded range");
+      }
+    }
+  }
+  if (redactedText === undefined) return Object.freeze({ output: new Uint8Array(output) });
+  return Object.freeze({
+    output: new Uint8Array(output),
+    redactedText: Object.freeze(Array.from(redactedText)),
+  });
+}
+
+function redactNativeAnsi(text: string, redactedText: readonly string[] | undefined): string {
+  if (redactedText === undefined || redactedText.length === 0) return text;
+  let result = text;
+  let work = 0;
+  for (const value of new Set(redactedText)) {
+    if (value.length === 0) continue;
+    work += result.length;
+    if (work > MAX_CAPTURE_REDACTION_WORK) {
+      throw new RangeError("native ANSI redaction work is outside its bounded range");
+    }
+    result = result.replaceAll(value, "<redacted>");
+  }
+  return result;
 }
 
 function captureDimensions(frame: CellFrame): CaptureDimensions {
@@ -248,47 +294,6 @@ function styleMap(frame: CellFrame): ReadonlyMap<string, CellStyleRecord> {
   return styles;
 }
 
-function styleEscape(
-  style: CellStyleRecord,
-  depth: Exclude<VisualInspectorColorDepth, "monochrome">,
-): string {
-  const codes: string[] = [];
-  for (const attribute of style.attributes) {
-    if (attribute === "bold") codes.push("1");
-    else if (attribute === "dim") codes.push("2");
-    else if (attribute === "italic") codes.push("3");
-    else if (attribute === "underline") codes.push("4");
-    else if (attribute === "inverse") codes.push("7");
-  }
-  const foreground = ansiColorCode(style.foreground, true, depth);
-  const background = ansiColorCode(style.background, false, depth);
-  if (foreground !== null) codes.push(foreground);
-  if (background !== null) codes.push(background);
-  return codes.length === 0 ? "" : `${ESC}[${codes.join(";")}m`;
-}
-
-function ansiColorCode(
-  value: string,
-  foreground: boolean,
-  depth: Exclude<VisualInspectorColorDepth, "monochrome">,
-): string | null {
-  const parsed = parseColor(value);
-  if (parsed === null || parsed.kind === "default") return null;
-  if (parsed.kind === "ansi16") {
-    const base = parsed.code >= 60 ? 90 : 30;
-    return String((foreground ? base : base + 10) + (parsed.code % 10));
-  }
-  if (parsed.kind === "ansi256") {
-    if (depth === "ansi16") return String((foreground ? 30 : 40) + nearestAnsi16(parsed.index));
-    return `${foreground ? 38 : 48};5;${parsed.index}`;
-  }
-  if (depth !== "truecolor") {
-    const index = nearestAnsi256(parsed.red, parsed.green, parsed.blue);
-    return `${foreground ? 38 : 48};5;${index}`;
-  }
-  return `${foreground ? 38 : 48};2;${parsed.red};${parsed.green};${parsed.blue}`;
-}
-
 type ParsedColor =
   | Readonly<{ readonly kind: "default" }>
   | Readonly<{ readonly kind: "ansi16"; readonly code: number }>
@@ -332,24 +337,6 @@ function parseColor(value: string): ParsedColor | null {
   return null;
 }
 
-function nearestAnsi16(index: number): number {
-  return index < 8 ? index : 7;
-}
-
-function nearestAnsi256(red: number, green: number, blue: number): number {
-  let nearest = 0;
-  let distance = Number.POSITIVE_INFINITY;
-  for (let index = 0; index < 256; index += 1) {
-    const color = ansi256Rgb(index);
-    const current = colorDistance(red, green, blue, color);
-    if (current < distance) {
-      distance = current;
-      nearest = index;
-    }
-  }
-  return nearest;
-}
-
 function ansi256Rgb(index: number): PixelColor {
   if (index < 16) {
     const color = ANSI16_RGB[index] ?? ANSI16_RGB[0];
@@ -372,14 +359,6 @@ function ansi256Rgb(index: number): PixelColor {
 
 function ansi256Level(value: number): number {
   return value === 0 ? 0 : 55 + value * 40;
-}
-
-function colorDistance(red: number, green: number, blue: number, color: PixelColor): number {
-  return (
-    (red - color.red) * (red - color.red) +
-    (green - color.green) * (green - color.green) +
-    (blue - color.blue) * (blue - color.blue)
-  );
 }
 
 function encodePng(frame: CellFrame, options: DiagnosticFrameCaptureOptions): VisualPngCapture {

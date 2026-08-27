@@ -57,7 +57,10 @@ export {
   captureDiagnosticText,
 } from "./diagnostics-capture.ts";
 export { VISUAL_CAPTURE_SCHEMA, VISUAL_INSPECTOR_SCHEMA } from "./diagnostics-visual-types.ts";
-export type { DiagnosticFrameCaptureOptions } from "./diagnostics-capture.ts";
+export type {
+  DiagnosticFrameCaptureOptions,
+  DiagnosticNativeAnsiEvidence,
+} from "./diagnostics-capture.ts";
 export type {
   ReadOnlyVisualInspector,
   VisualInspectorColorDepth,

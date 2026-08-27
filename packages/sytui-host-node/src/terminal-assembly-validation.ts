@@ -5,7 +5,6 @@ import { CapabilityLedger } from "./capability.ts";
 import { InputInteractionHost } from "./interaction-host.ts";
 import { ModeLeaseManager } from "./mode-lease.ts";
 import { NodeTerminalHost } from "./host-node.ts";
-import type { EncoderProfile } from "./encoder.ts";
 import {
   isEncoderProfileCompatibleWithSelection,
   isPosixProfileSelectionConsistent,
@@ -24,6 +23,7 @@ import type {
   NodeTerminalAppFactoryOptions,
   TerminalAppFactoryOptions,
 } from "./terminal-assembly.ts";
+import type { PlatformEncoderProfile } from "./platform-profile.ts";
 
 const STANDALONE_ASSEMBLY_OPTION_KEYS = Object.freeze([
   "adapter",
@@ -306,7 +306,7 @@ function routeEvidenceMatchesSelection(
 }
 
 export function validateProfileForSelection(
-  profile: EncoderProfile,
+  profile: PlatformEncoderProfile,
   selection: PlatformProfileSelection,
 ): void {
   validateEncoderProfile(profile);
@@ -319,9 +319,9 @@ export function validateProfileForSelection(
 }
 
 export function resolveProfile(
-  profile: EncoderProfile | undefined,
+  profile: PlatformEncoderProfile | undefined,
   selection: PlatformProfileSelection,
-): EncoderProfile {
+): PlatformEncoderProfile {
   const resolved = profile ?? selection.profile;
   validateProfileForSelection(resolved, selection);
   return resolved;
@@ -380,7 +380,7 @@ export function validateFactoryOptions<State, Root>(
   return options;
 }
 
-export function validateEncoderProfile(profile: EncoderProfile): void {
+export function validateEncoderProfile(profile: PlatformEncoderProfile): void {
   if (!isRecord(profile) || typeof profile.kind !== "string") {
     throw factoryError("a plain, ANSI, or terminfo encoder profile", "an invalid profile");
   }

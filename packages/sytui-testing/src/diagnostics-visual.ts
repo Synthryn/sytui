@@ -13,6 +13,7 @@ import {
   captureDiagnosticPng,
   captureDiagnosticText,
   type DiagnosticFrameCaptureOptions,
+  type DiagnosticNativeAnsiEvidence,
 } from "./diagnostics-capture.ts";
 import type { ScenarioRunnerResult } from "./types.ts";
 import {
@@ -101,14 +102,19 @@ export function createVisualInspector(
     // Visual diagnostics are a redaction boundary. Keep accepting the legacy
     // option, but never let an opt-out turn a sensitive capture into a
     // payload that still claims to be redacted.
+    const redactedNodeIds = sensitiveNodeIds(input);
     const capture = Object.freeze({
       ...baseCapture,
       redactSensitive: true,
-      redactedNodeIds: sensitiveNodeIds(input),
+      redactedNodeIds,
+    });
+    const ansiEvidence: DiagnosticNativeAnsiEvidence = Object.freeze({
+      output: input.native.output,
+      redactedText: sensitiveCaptureTexts(input.frame, redactedNodeIds),
     });
     const snapshot = buildVisualSnapshot(input, maxEntries, true, queue);
     const visualInspector: ReadOnlyVisualInspector = Object.freeze({
-      captureAnsi: () => captureDiagnosticAnsi(input.frame, capture),
+      captureAnsi: () => captureDiagnosticAnsi(ansiEvidence, capture),
       capturePng: () => captureDiagnosticPng(input.frame, capture),
       captureText: () => captureDiagnosticText(input.frame, capture),
       snapshot: () => snapshot,
@@ -657,6 +663,26 @@ function sensitiveNodeIds(output: ComponentTestOutput): ReadonlySet<string> {
     if (!matched) ids.add(node.id);
   }
   return ids;
+}
+
+function sensitiveCaptureTexts(frame: CellFrame, redactedNodeIds: ReadonlySet<string>) {
+  const linkUris = new Map<string, string>();
+  for (const link of frame.links) {
+    linkUris.set(link.id, link.uri);
+  }
+  return Object.freeze([
+    ...new Set(
+      frame.spans.flatMap((span) => {
+        if (!redactedNodeIds.has(span.semanticOwner)) return [];
+        const values = [span.text];
+        if (span.linkId !== null) {
+          const uri = linkUris.get(span.linkId);
+          if (uri !== undefined) values.push(uri);
+        }
+        return values;
+      }),
+    ),
+  ]);
 }
 
 function warning(

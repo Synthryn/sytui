@@ -1,0 +1,52 @@
+import {
+  validateContractValue,
+  type CellFrame,
+  type ResourceProfile,
+  type TerminalTransaction,
+} from "@sytui/spec";
+
+interface NativeFrameTransactionInput {
+  readonly transactionId: string;
+  readonly frame: CellFrame;
+  readonly routeEvidence: TerminalTransaction["routeEvidence"];
+  readonly capabilitySnapshot: TerminalTransaction["capabilitySnapshot"];
+  readonly resourceProfile: ResourceProfile;
+  readonly modeEpoch: string;
+}
+
+/**
+ * Build the zero-byte host transaction used to correlate a public frame with
+ * the native renderer. Native output is admitted separately by the native
+ * facade; this record must never manufacture terminal bytes in TypeScript.
+ */
+export function createNativeFrameTransaction(
+  input: NativeFrameTransactionInput,
+): TerminalTransaction {
+  const frameValidation = validateContractValue("CellFrame", input.frame);
+  if (!frameValidation.ok) {
+    throw new TypeError(`native frame contract is invalid: ${frameValidation.error.code}`);
+  }
+  const transaction = Object.freeze({
+    spec: Object.freeze({ contractId: "TerminalTransaction" as const, revision: "0.2" as const }),
+    transactionId: input.transactionId,
+    baselineFrameId: null,
+    targetFrameId: input.frame.frameId,
+    routeEvidence: input.routeEvidence,
+    capabilitySnapshot: input.capabilitySnapshot,
+    resourceProfile: input.resourceProfile,
+    modeEpoch: input.modeEpoch,
+    operations: Object.freeze([]),
+    encodedBase64: "",
+    writeBoundaries: Object.freeze([]),
+    acceptedByteOffset: 0,
+    writerState: "idle" as const,
+    recoveryState: "none" as const,
+    modeLeases: Object.freeze([]),
+    outcome: "pending" as const,
+  });
+  const validation = validateContractValue("TerminalTransaction", transaction);
+  if (!validation.ok) {
+    throw new TypeError(`native frame transaction is invalid: ${validation.error.code}`);
+  }
+  return transaction;
+}

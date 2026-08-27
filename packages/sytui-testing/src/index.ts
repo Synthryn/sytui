@@ -159,6 +159,7 @@ export {
 } from "./types.ts";
 export type {
   DiagnosticFrameCaptureOptions,
+  DiagnosticNativeAnsiEvidence,
   DoctorArea,
   DiagnosticPhase,
   DoctorFinding,
