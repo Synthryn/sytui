@@ -17,7 +17,7 @@ describe("TASK-124 editor view contract", () => {
       controller,
       label: "Release notes",
       error,
-      semantics: { description: "compose notes" },
+      semantics: { description: "compose notes", role: "region" },
     });
 
     expect(inputControllerMetadataFor(editor)).toMatchObject({ controller, multiline: true });
