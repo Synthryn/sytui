@@ -25,6 +25,10 @@ fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
     Mutation::SetStyle { handle, name: text(name), value }
 }
 
+fn property(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
+    Mutation::SetProperty { handle, name: text(name), value }
+}
+
 fn first_frame(value: &str) -> MutationBatch {
     let root = handle(1);
     let view = handle(2);
@@ -261,6 +265,118 @@ fn native_pipeline_updates_nested_text_after_layout() {
     let second = engine.commit_frame(20).expect("second frame");
     assert_eq!(second.screen().text_at(0, 0), Some("a"));
     assert_eq!(second.screen().text_at(0, 4), Some("r"));
+}
+
+#[test]
+fn native_pipeline_materializes_view_text_in_its_solved_content_rect() {
+    let root = handle(1);
+    let view = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: view, parent: root },
+            property(view, "text", PropertyValue::Text(text("ready"))),
+            style(root, "width", PropertyValue::Integer(8)),
+            style(root, "height", PropertyValue::Integer(3)),
+            style(view, "width", PropertyValue::Integer(8)),
+            style(view, "height", PropertyValue::Integer(3)),
+            style(view, "padding", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+
+    let layout = engine.layout(LayoutViewport { columns: 8, rows: 3 }).expect("layout");
+    let placement = layout
+        .placements
+        .iter()
+        .find(|placement| placement.id == view.node().get())
+        .copied()
+        .expect("view placement");
+    assert_eq!(
+        placement.content_rect,
+        sytui_engine::LayoutRect { x: 1, y: 1, width: 6, height: 1 }
+    );
+
+    let frame = engine.commit_frame(8).expect("frame");
+    assert_eq!(frame.screen().text_at(1, 1), Some("r"));
+    assert_eq!(frame.screen().text_at(1, 0), None);
+}
+
+#[test]
+fn native_pipeline_intersects_text_with_an_ancestor_clip() {
+    let root = handle(1);
+    let child = handle(2);
+    let text_node = handle(3);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: child, parent: root },
+            Mutation::CreateText { handle: text_node, parent: child, text: text("abcdefgh") },
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(root, "overflow", PropertyValue::Text(text("clip"))),
+            style(child, "width", PropertyValue::Integer(8)),
+            style(child, "height", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+    let text_placement = layout
+        .placements
+        .iter()
+        .find(|placement| placement.id == text_node.node().get())
+        .copied()
+        .expect("text placement");
+    assert_eq!(
+        text_placement.clipped_rect,
+        Some(sytui_engine::LayoutRect { x: 0, y: 0, width: 4, height: 1 })
+    );
+
+    let frame = engine.commit_frame(4).expect("frame");
+    assert_eq!(frame.screen().text_at(0, 0), Some("a"));
+    assert_eq!(frame.screen().text_at(0, 3), Some("d"));
+    assert_eq!(frame.screen().text_at(0, 4), None);
+}
+
+#[test]
+fn native_pipeline_does_not_materialize_invisible_layout_placements() {
+    let root = handle(1);
+    let view = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: view, parent: root },
+            property(view, "text", PropertyValue::Text(text("hidden"))),
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(view, "width", PropertyValue::Integer(0)),
+            style(view, "height", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+    let placement = layout
+        .placements
+        .iter()
+        .find(|placement| placement.id == view.node().get())
+        .copied()
+        .expect("invisible view placement");
+    assert!(!placement.visible);
+
+    let frame = engine.commit_frame(4).expect("frame");
+    assert_eq!(frame.screen().text_at(0, 0), None);
 }
 
 #[test]

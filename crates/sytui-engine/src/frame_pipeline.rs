@@ -6,9 +6,9 @@ use sytui_protocol::{NodeId, PropertyValue};
 
 use crate::{
     AnsiEncodeError, AnsiEncodeOptions, AnsiFrame, CompositeFrame, CompositorError, EngineError,
-    EngineState, FrameDiff, FrameDiffError, LayoutResult, NodeKind, PaintSurface, ScreenBuffer,
-    TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextStyle, UnicodeProfile,
-    VisualLayer, compose, diff_frames,
+    EngineState, FrameDiff, FrameDiffError, LayoutRect, LayoutResult, NodeKind, PaintSurface,
+    ScreenBuffer, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextStyle,
+    UnicodeProfile, VisualLayer, compose, diff_frames,
 };
 
 /// Inputs selected for one coherent retained frame build.
@@ -210,7 +210,39 @@ fn build_layout_composite(
 
     let mut surfaces = Vec::new();
     for placement in &layout.placements {
-        if placement.is_overlay || !placement.visible || placement.rect.width == 0 {
+        if !placement.visible {
+            continue;
+        }
+        let Some(content_clip) = placement
+            .clipped_rect
+            .and_then(|clipped| intersect_rect(clipped, placement.content_rect))
+        else {
+            continue;
+        };
+        if content_clip.width == 0 || content_clip.height == 0 || placement.content_rect.width == 0
+        {
+            continue;
+        }
+        let layer = if placement.is_overlay { VisualLayer::Popover } else { VisualLayer::Content };
+        if placement.is_overlay {
+            let node_id = NodeId::new(placement.id).ok();
+            let node = node_id.and_then(|id| state.nodes.get(&id));
+            let Some(node) = node else {
+                // Explicit layout overlays carry geometry only. Admit a transparent surface so
+                // their solved clip/order remains part of composition without inventing content.
+                surfaces.push(empty_surface_for_placement(
+                    placement,
+                    content_clip,
+                    layer,
+                    options.profile,
+                )?);
+                continue;
+            };
+            if let Some(surface) =
+                materialize_surface_for_node(node, placement, content_clip, layer, options.profile)?
+            {
+                surfaces.push(surface);
+            }
             continue;
         }
         let node_id = NodeId::new(placement.id).map_err(|_| {
@@ -226,33 +258,82 @@ fn build_layout_composite(
                 "layout placement retained node disappeared during frame build",
             )));
         };
-        let Some(text) = text_for_node(node) else {
-            continue;
-        };
-        if text.is_empty() {
-            continue;
+        if let Some(surface) =
+            materialize_surface_for_node(node, placement, content_clip, layer, options.profile)?
+        {
+            surfaces.push(surface);
         }
-        let width = usize::try_from(placement.rect.width).map_err(|_| {
-            FramePipelineError::Engine(EngineError::invalid_input(
-                "layout placement width cannot be represented by the frame pipeline",
-            ))
-        })?;
-        let run = TextRun::new(text, crate::render::compact_style_for_node(node))?;
-        let buffer = TextRunBuffer::new(&[run], options.profile)?;
-        let frame = buffer.layout(width, TextLayoutOptions::default())?;
-        let surface = PaintSurface::new(
-            frame,
-            VisualLayer::Content,
-            u64::try_from(placement.source_order).unwrap_or(u64::MAX),
-        )
-        .with_origin(placement.rect.x, placement.rect.y);
-        let surface = match placement.clipped_rect {
-            Some(clip) => surface.with_clip(clip.into()),
-            None => surface,
-        };
-        surfaces.push(surface);
     }
     Ok(compose(columns, rows, &surfaces)?)
+}
+
+fn materialize_surface_for_node(
+    node: &crate::node::RetainedNode,
+    placement: &crate::layout::LayoutPlacement,
+    content_clip: LayoutRect,
+    layer: VisualLayer,
+    profile: UnicodeProfile,
+) -> Result<Option<PaintSurface>, FramePipelineError> {
+    let Some(text) = text_for_node(node) else {
+        return Ok(None);
+    };
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let width = usize::try_from(placement.content_rect.width).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "layout placement width cannot be represented by the frame pipeline",
+        ))
+    })?;
+    let run = TextRun::new(text, crate::render::compact_style_for_node(node))?;
+    let buffer = TextRunBuffer::new(&[run], profile)?;
+    let frame = buffer.layout(width, TextLayoutOptions::default())?;
+    let surface =
+        PaintSurface::new(frame, layer, u64::try_from(placement.source_order).unwrap_or(u64::MAX))
+            .with_z_index(placement.z_index)
+            .with_origin(placement.content_rect.x, placement.content_rect.y)
+            .with_clip(content_clip.into());
+    Ok(Some(surface))
+}
+
+fn empty_surface_for_placement(
+    placement: &crate::layout::LayoutPlacement,
+    content_clip: LayoutRect,
+    layer: VisualLayer,
+    profile: UnicodeProfile,
+) -> Result<PaintSurface, FramePipelineError> {
+    let width = usize::try_from(placement.content_rect.width).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "layout placement width cannot be represented by the frame pipeline",
+        ))
+    })?;
+    let run = TextRun::new(String::new(), TextStyle::default())?;
+    let buffer = TextRunBuffer::new(&[run], profile)?;
+    let frame = buffer.layout(width, TextLayoutOptions::default())?;
+    Ok(PaintSurface::new(frame, layer, u64::try_from(placement.source_order).unwrap_or(u64::MAX))
+        .with_z_index(placement.z_index)
+        .with_origin(placement.content_rect.x, placement.content_rect.y)
+        .with_clip(content_clip.into()))
+}
+
+fn intersect_rect(left: LayoutRect, right: LayoutRect) -> Option<LayoutRect> {
+    let left_right = i64::from(left.x).checked_add(i64::from(left.width))?;
+    let right_right = i64::from(right.x).checked_add(i64::from(right.width))?;
+    let left_bottom = i64::from(left.y).checked_add(i64::from(left.height))?;
+    let right_bottom = i64::from(right.y).checked_add(i64::from(right.height))?;
+    let x = i64::from(left.x).max(i64::from(right.x));
+    let y = i64::from(left.y).max(i64::from(right.y));
+    let end_x = left_right.min(right_right);
+    let end_y = left_bottom.min(right_bottom);
+    if end_x <= x || end_y <= y {
+        return None;
+    }
+    Some(LayoutRect {
+        x: i32::try_from(x).ok()?,
+        y: i32::try_from(y).ok()?,
+        width: u32::try_from(end_x.checked_sub(x)?).ok()?,
+        height: u32::try_from(end_y.checked_sub(y)?).ok()?,
+    })
 }
 
 fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {

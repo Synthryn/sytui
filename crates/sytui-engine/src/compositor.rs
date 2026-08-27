@@ -64,6 +64,7 @@ pub struct PaintSurface {
     frame: TextFrame,
     clip: Option<CompositeClip>,
     layer: VisualLayer,
+    z_index: i32,
     paint_order: u64,
     origin_x: i32,
     origin_y: i32,
@@ -73,7 +74,16 @@ pub struct PaintSurface {
 impl PaintSurface {
     /// Create a surface with no additional clip.
     pub fn new(frame: TextFrame, layer: VisualLayer, paint_order: u64) -> Self {
-        Self { frame, clip: None, layer, paint_order, origin_x: 0, origin_y: 0, positioned: false }
+        Self {
+            frame,
+            clip: None,
+            layer,
+            z_index: 0,
+            paint_order,
+            origin_x: 0,
+            origin_y: 0,
+            positioned: false,
+        }
     }
 
     /// Attach a retained clip to this surface.
@@ -101,6 +111,18 @@ impl PaintSurface {
     /// Return the surface's visual layer.
     pub const fn layer(&self) -> VisualLayer {
         self.layer
+    }
+
+    /// Replace the surface's intra-layer z-index.
+    #[must_use]
+    pub const fn with_z_index(mut self, z_index: i32) -> Self {
+        self.z_index = z_index;
+        self
+    }
+
+    /// Return the surface's intra-layer z-index.
+    pub const fn z_index(&self) -> i32 {
+        self.z_index
     }
 
     /// Return the stable intra-layer paint order.
@@ -197,7 +219,7 @@ pub fn compose(
     let mut order = (0..surfaces.len()).collect::<Vec<_>>();
     order.sort_by_key(|index| {
         let surface = &surfaces[*index];
-        (surface.layer().rank(), surface.paint_order(), *index)
+        (surface.layer().rank(), surface.z_index(), surface.paint_order(), *index)
     });
 
     let mut cursor = None;

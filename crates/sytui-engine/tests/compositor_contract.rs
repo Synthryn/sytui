@@ -99,3 +99,37 @@ fn positioned_surface_translates_local_spans_into_the_viewport() {
     assert_eq!(composed.screen().text_at(1, 2), Some("X"));
     assert_eq!(composed.screen().text_at(0, 2), None);
 }
+
+#[test]
+fn z_index_orders_surfaces_within_a_visual_layer() {
+    let lower = frame("L", 1, 1, None);
+    let upper = frame("U", 1, 2, None);
+    let composed = compose(
+        1,
+        1,
+        &[
+            PaintSurface::new(upper, VisualLayer::Popover, 0).with_z_index(1),
+            PaintSurface::new(lower, VisualLayer::Popover, 99).with_z_index(0),
+        ],
+    )
+    .expect("z-index ordering");
+
+    assert_eq!(composed.screen().text_at(0, 0), Some("U"));
+}
+
+#[test]
+fn equal_z_index_uses_source_order_as_a_stable_tie_breaker() {
+    let first = frame("F", 1, 1, None);
+    let second = frame("S", 1, 2, None);
+    let composed = compose(
+        1,
+        1,
+        &[
+            PaintSurface::new(first, VisualLayer::Popover, 7).with_z_index(3),
+            PaintSurface::new(second, VisualLayer::Popover, 7).with_z_index(3),
+        ],
+    )
+    .expect("equal z-index ordering");
+
+    assert_eq!(composed.screen().text_at(0, 0), Some("S"));
+}
