@@ -15,8 +15,10 @@ import {
   type ComponentTaskReceipt,
   type ComponentTaskRequest,
   type ComponentExecutionGate,
+  type ComponentHostClock,
 } from "./contracts.ts";
 import { parseTaskSettlement } from "./protocol.ts";
+import { SlidingWindowRateLimit } from "./rate-limit.ts";
 
 export const EMPTY_PRESENTATION: ComponentPresentation = Object.freeze({ kind: "empty" });
 
@@ -40,6 +42,9 @@ export class SupervisedComponentBase {
   protected restartAttempts = 0;
   protected runnerActive = false;
   protected cleanupFailed = false;
+  protected runnerForceDisposed = false;
+  protected readonly eventRateLimit: SlidingWindowRateLimit;
+  protected readonly restartRateLimit: SlidingWindowRateLimit;
   protected lifecycleTail: Promise<void> = Promise.resolve();
   protected nextLifecycleId = 0;
   protected lifecycleEpoch = 0;
@@ -51,11 +56,20 @@ export class SupervisedComponentBase {
     admission: ComponentHostAdmission,
     runner: ComponentRunner,
     executionGate: ComponentExecutionGate,
+    clock: ComponentHostClock,
   ) {
     this.admission = admission;
     this.runner = runner;
     this.executionGate = executionGate;
     this.semanticHost = createSemanticHost(this.generation);
+    this.eventRateLimit = SlidingWindowRateLimit.perSecond(
+      clock,
+      admission.manifest.resourceProfile.eventsPerSecond,
+    );
+    this.restartRateLimit = SlidingWindowRateLimit.perMinute(
+      clock,
+      admission.manifest.resourceProfile.restartsPerMinute,
+    );
   }
 
   get snapshot(): ComponentSupervisorSnapshot {
@@ -156,8 +170,7 @@ export class SupervisedComponentBase {
     this.clearTasks(true);
     await this.stopRunner("failure");
     if (!this.isCurrentLifecycle(token)) return this.cancelled("component.execute");
-    const restartLimit = this.admission.manifest.resourceProfile.restartsPerMinute;
-    const breakerOpen = this.restartAttempts >= restartLimit;
+    const breakerOpen = !this.restartRateLimit.hasCapacity();
     this.phase = breakerOpen ? "breaker-open" : "failed";
     this.presentation = failurePlaceholder(
       this.admission.manifest.instanceId,
@@ -194,6 +207,7 @@ export class SupervisedComponentBase {
   }
 
   bestEffortForceDispose(request: ComponentRunnerStopRequest): boolean {
+    this.runnerForceDisposed = true;
     try {
       this.runner.forceDispose(request);
       return true;
@@ -204,6 +218,7 @@ export class SupervisedComponentBase {
 
   forceDispose(request: ComponentRunnerStopRequest): boolean {
     this.cleanupFailed = true;
+    this.runnerForceDisposed = true;
     try {
       this.runner.forceDispose(request);
       this.runnerActive = false;

@@ -14,6 +14,7 @@ import {
 import {
   DeterministicExecutionGate,
   DeferredComponentRunner,
+  FakeComponentClock,
   HostileComponentRunner,
   StopDeadlineExecutionGate,
 } from "./fixtures/hostile-component.ts";
@@ -1017,5 +1018,121 @@ describe("SyTUI supervised Component test host", () => {
       value: { alreadyClosed: false, cleanupFailed: true },
     });
     expect(host.snapshot.phase).toBe("closed");
+  });
+
+  it("enforces the event budget across a rolling second and expires old usage", async () => {
+    const clock = new FakeComponentClock();
+    const runner = new HostileComponentRunner();
+    const admission = createComponentSupervisor(
+      manifest({ resourceProfile: resourceProfile({ eventsPerSecond: 2 }) }),
+      policy(),
+      runner,
+      new DeterministicExecutionGate(),
+      { clock },
+    );
+    const rateLimitedHost = requireSuccess(admission);
+
+    runner.queueTurn(completedTurn(scene({ revision: "1" }), { diagnostics: [] }));
+    runner.queueTurn(
+      completedTurn(scene({ baseRevision: "1", revision: "2" }), { diagnostics: [] }),
+    );
+    runner.queueTurn(
+      completedTurn(scene({ baseRevision: "2", revision: "3" }), { diagnostics: [] }),
+    );
+    runner.queueTurn(
+      completedTurn(scene({ baseRevision: "3", revision: "4" }), { diagnostics: [] }),
+    );
+    requireSuccess(await rateLimitedHost.start());
+    requireSuccess(await rateLimitedHost.dispatch(dispatchInput(rateLimitedHost)));
+    clock.advance(999);
+    requireSuccess(await rateLimitedHost.dispatch(dispatchInput(rateLimitedHost)));
+    clock.advance(1);
+    requireSuccess(await rateLimitedHost.dispatch(dispatchInput(rateLimitedHost)));
+
+    const rejected = requireFailure(await rateLimitedHost.dispatch(dispatchInput(rateLimitedHost)));
+    expect(rejected).toMatchObject({
+      code: "SYTUI_COMPONENT_RESOURCE_LIMIT",
+      operation: "component.turn",
+      expected: ["eventsPerSecond no greater than 2 in a rolling 1 second window"],
+    });
+    expect(rateLimitedHost.snapshot.phase).toBe("failed");
+  });
+
+  it("allows restart after the restart window expires", async () => {
+    const clock = new FakeComponentClock();
+    const runner = new HostileComponentRunner();
+    const withClock = createComponentSupervisor(
+      manifest({ resourceProfile: resourceProfile({ restartsPerMinute: 1 }) }),
+      policy(),
+      runner,
+      new DeterministicExecutionGate(),
+      { clock },
+    );
+    const rateLimitedHost = requireSuccess(withClock);
+
+    runner.queueTurn({ kind: "trap", trapCode: "guest.first" });
+    requireSuccess(await rateLimitedHost.start());
+    expect(
+      requireFailure(await rateLimitedHost.dispatch(dispatchInput(rateLimitedHost))).code,
+    ).toBe("SYTUI_COMPONENT_TRAP");
+    expect(requireSuccess(await rateLimitedHost.restart())).toMatchObject({
+      generation: "2",
+      restartAttempts: 1,
+    });
+
+    runner.queueTurn({ kind: "trap", trapCode: "guest.second" });
+    expect(
+      requireFailure(await rateLimitedHost.dispatch(dispatchInput(rateLimitedHost))).code,
+    ).toBe("SYTUI_COMPONENT_TRAP");
+    expect(requireFailure(await rateLimitedHost.restart()).code).toBe(
+      "SYTUI_COMPONENT_BREAKER_OPEN",
+    );
+
+    clock.advance(60_000);
+    expect(requireSuccess(await rateLimitedHost.restart())).toMatchObject({
+      generation: "3",
+      restartAttempts: 2,
+    });
+  });
+
+  it("does not restart a runner after forced disposal", async () => {
+    const runner = new HostileComponentRunner();
+    const host = createHost(runner, new DeterministicExecutionGate([false, false, true]));
+    runner.queueTurn({ kind: "trap", trapCode: "guest.force-dispose" });
+    requireSuccess(await host.start());
+
+    expect(requireFailure(await host.dispatch(dispatchInput(host))).code).toBe(
+      "SYTUI_COMPONENT_TRAP",
+    );
+    expect(runner.forcedDisposals).toHaveLength(1);
+    expect(runner.forceDisposed).toBe(true);
+    const restart = requireFailure(await host.restart());
+
+    expect(restart).toMatchObject({
+      code: "SYTUI_COMPONENT_RUNNER_DIED",
+      operation: "component.restart",
+      received: ["runner force-disposed"],
+      retryability: "never",
+    });
+    expect(runner.starts).toHaveLength(1);
+    expect(host.snapshot.generation).toBe("1");
+  });
+
+  it("keeps a throwing forced disposal isolated from later restart", async () => {
+    const runner = new HostileComponentRunner();
+    runner.forceDisposeThrows = true;
+    const host = createHost(runner, new DeterministicExecutionGate([false, false, true]));
+    runner.queueTurn({ kind: "trap", trapCode: "guest.force-dispose-throws" });
+    requireSuccess(await host.start());
+
+    expect(requireFailure(await host.dispatch(dispatchInput(host))).code).toBe(
+      "SYTUI_COMPONENT_TRAP",
+    );
+    expect(requireFailure(await host.restart())).toMatchObject({
+      code: "SYTUI_COMPONENT_RUNNER_DIED",
+      operation: "component.restart",
+      received: ["runner force-disposed"],
+    });
+    expect(runner.starts).toHaveLength(1);
   });
 });

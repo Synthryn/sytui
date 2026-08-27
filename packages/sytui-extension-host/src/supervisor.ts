@@ -2,6 +2,7 @@ import {
   componentSuccess,
   type ComponentExecutionGate,
   type ComponentHostAdmissionOptions,
+  type ComponentHostClock,
   type ComponentHostResult,
   type ComponentRunner,
   type ComponentStartReceipt,
@@ -13,6 +14,8 @@ import {
 } from "./contracts.ts";
 import { admitComponentHost } from "./policy.ts";
 import { SupervisedComponent } from "./supervised-component.ts";
+
+const SYSTEM_CLOCK: ComponentHostClock = Object.freeze({ now: (): number => Date.now() });
 
 export interface ComponentSupervisor {
   readonly snapshot: ComponentSupervisorSnapshot;
@@ -33,5 +36,8 @@ export function createComponentSupervisor(
 ): ComponentHostResult<ComponentSupervisor> {
   const admission = admitComponentHost(manifest, policy, options);
   if (!admission.ok) return admission;
-  return componentSuccess(new SupervisedComponent(admission.value, runner, executionGate));
+  const clock = options.clock ?? {
+    now: (): number => options.nowEpochMs ?? SYSTEM_CLOCK.now(),
+  };
+  return componentSuccess(new SupervisedComponent(admission.value, runner, executionGate, clock));
 }

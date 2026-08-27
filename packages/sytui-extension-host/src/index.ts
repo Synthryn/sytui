@@ -16,6 +16,7 @@ export type {
   ComponentFailurePlaceholder,
   ComponentGrant,
   ComponentHostAdmission,
+  ComponentHostClock,
   ComponentHostError,
   ComponentHostErrorClass,
   ComponentHostErrorCode,

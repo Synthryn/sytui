@@ -347,7 +347,7 @@ function validateExtensionApi(
         "after-correction",
       );
     }
-    const nowEpochMs = options.nowEpochMs ?? Date.now();
+    const nowEpochMs = options.nowEpochMs ?? options.clock?.now() ?? Date.now();
     if (!isLegacyCompatibilityActive(legacy, nowEpochMs)) {
       return componentFailure(
         "SYTUI_COMPONENT_API_RANGE_MISSING",

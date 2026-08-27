@@ -245,10 +245,25 @@ export class SupervisedComponent extends SupervisedComponentBase {
     if (!this.isCurrentLifecycle(token)) return this.cancelled("component.restart");
     if (this.phase === "closed") return this.closedFailure("component.restart");
     if (this.closeRequested) return this.closePendingFailure("component.restart");
-    if (this.phase === "breaker-open") return this.breakerFailure("component.restart");
+    if (this.phase === "breaker-open") {
+      if (!this.restartRateLimit.hasCapacity()) return this.breakerFailure("component.restart");
+      this.phase = "failed";
+    }
     if (this.phase !== "failed") return this.stateFailure("component.restart", "failed");
-    const limit = this.admission.manifest.resourceProfile.restartsPerMinute;
-    if (this.restartAttempts >= limit) {
+    if (this.runnerForceDisposed) {
+      return componentFailure(
+        "SYTUI_COMPONENT_RUNNER_DIED",
+        "host-failure",
+        "component.restart",
+        ["a runner that was stopped or acknowledged for restart"],
+        ["runner force-disposed"],
+        "create a new supervised Component with a fresh isolated runner",
+        this.context(),
+        "never",
+        "failed",
+      );
+    }
+    if (!this.restartRateLimit.tryConsume(1)) {
       this.openBreaker();
       return this.breakerFailure("component.restart");
     }
@@ -263,6 +278,19 @@ export class SupervisedComponent extends SupervisedComponentBase {
         ["runner cleanup acknowledgment"],
         ["cleanup failed"],
         "discard the isolated runner process and preserve the failed host state",
+        this.context(),
+        "never",
+        "failed",
+      );
+    }
+    if (this.runnerForceDisposed) {
+      return componentFailure(
+        "SYTUI_COMPONENT_RUNNER_DIED",
+        "host-failure",
+        "component.restart",
+        ["a runner that was stopped or acknowledged for restart"],
+        ["runner force-disposed"],
+        "create a new supervised Component with a fresh isolated runner",
         this.context(),
         "never",
         "failed",
@@ -464,14 +492,30 @@ export class SupervisedComponent extends SupervisedComponentBase {
       ["outputBytes", outputBytes, profile.outputBytes],
     ];
     const exceeded = checks.find(([, actual, limit]) => actual > limit);
-    if (exceeded === undefined) return componentSuccess(null);
+    if (exceeded !== undefined) {
+      return componentFailure(
+        "SYTUI_COMPONENT_RESOURCE_LIMIT",
+        "resource-limit",
+        "component.turn",
+        [`${exceeded[0]} no greater than ${exceeded[2]}`],
+        [`${exceeded[0]}:${exceeded[1]}`],
+        "terminate the turn and reduce the Component resource use",
+        this.context(),
+        "bounded",
+        "failed",
+      );
+    }
+    const eventCount = Math.max(usage.events, diagnosticEvents);
+    if (this.eventRateLimit.tryConsume(eventCount)) return componentSuccess(null);
     return componentFailure(
       "SYTUI_COMPONENT_RESOURCE_LIMIT",
       "resource-limit",
       "component.turn",
-      [`${exceeded[0]} no greater than ${exceeded[2]}`],
-      [`${exceeded[0]}:${exceeded[1]}`],
-      "terminate the turn and reduce the Component resource use",
+      [
+        `eventsPerSecond no greater than ${this.admission.manifest.resourceProfile.eventsPerSecond} in a rolling 1 second window`,
+      ],
+      [`eventsPerSecond:${this.eventRateLimit.total + eventCount}`],
+      "wait for the event budget window or reduce Component output events",
       this.context(),
       "bounded",
       "failed",

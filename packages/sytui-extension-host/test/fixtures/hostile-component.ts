@@ -5,7 +5,27 @@ import type {
   ComponentRunnerStartRequest,
   ComponentRunnerStopRequest,
   ComponentRunnerTurnRequest,
+  ComponentHostClock,
 } from "../../src/index.ts";
+
+export class FakeComponentClock implements ComponentHostClock {
+  #nowMs: number;
+
+  constructor(nowMs = 0) {
+    this.#nowMs = nowMs;
+  }
+
+  now(): number {
+    return this.#nowMs;
+  }
+
+  advance(milliseconds: number): void {
+    if (!Number.isFinite(milliseconds) || milliseconds < 0) {
+      throw new Error("fake clock advance must be a finite non-negative number");
+    }
+    this.#nowMs += milliseconds;
+  }
+}
 
 export class DeterministicExecutionGate implements ComponentExecutionGate {
   readonly limits: number[] = [];
@@ -52,6 +72,8 @@ export class HostileComponentRunner implements ComponentRunner {
   failTurn = false;
   failStop = false;
   neverStop = false;
+  forceDisposeThrows = false;
+  forceDisposed = false;
 
   queueStart(result: unknown): void {
     this.#startResults.push(result);
@@ -89,6 +111,8 @@ export class HostileComponentRunner implements ComponentRunner {
 
   forceDispose(request: ComponentRunnerStopRequest): void {
     this.forcedDisposals.push(request);
+    if (this.forceDisposeThrows) throw new Error("hostile force disposal failure");
+    this.forceDisposed = true;
   }
 }
 

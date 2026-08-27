@@ -8,7 +8,9 @@ The first world denies imports by default and has no filesystem, network,
 process, environment, clock, randomness, clipboard, terminal, raw-control, or
 broad WASI authority. It enforces immutable numeric resource limits, current
 instance/generation/revision identity, terminal task outcomes, host-owned
-failure placeholders, and a finite restart breaker.
+failure placeholders, rolling event and restart windows, and a finite restart
+breaker. Hosts can inject a monotonic millisecond clock for deterministic quota
+tests; the default clock is the host wall clock.
 
 This package is a deterministic test host, not a production Wasm sandbox or a
 terminal backend. A future process runner must implement the same injected
@@ -28,7 +30,9 @@ policies must omit this field; it is not a compatibility promise.
 Runner failures never cross the boundary as thrown guest errors. Lifecycle
 calls are serialized, failures produce a host-owned placeholder, and a
 rejected cleanup attempts `forceDispose` while remaining pending until a
-later stop is acknowledged. Deadline disposal is terminal and idempotent.
+later stop is acknowledged. Deadline disposal is terminal and idempotent; a
+force-disposed runner is never reused for restart, so callers must create a
+new supervisor with a fresh isolated runner.
 
 The host also exposes an app-local component-slot scope. A scope is created
 from SDK declarations and optional JSON overrides, resolves defaults without

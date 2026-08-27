@@ -118,6 +118,13 @@ export interface ComponentHostPolicy {
 export interface ComponentHostAdmissionOptions {
   /** Injected epoch milliseconds for deterministic legacy-window checks. */
   readonly nowEpochMs?: number;
+  /** Injected monotonic milliseconds for extension quotas and rate windows. */
+  readonly clock?: ComponentHostClock;
+}
+
+export interface ComponentHostClock {
+  /** Return a non-decreasing timestamp in milliseconds. */
+  now(): number;
 }
 
 export interface ComponentGrant {
