@@ -34,6 +34,17 @@ const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui-host-node");
 const INVENTORY_PATH = join(HOST_ROOT, "native-dependency-inventory.json");
 const NOTICE_PATH = join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES");
 const CONFIG = JSON.parse(readFileSync(join(HOST_ROOT, "native-artifacts.json"), "utf8"));
+const TEST_PATH = process.env.PATH ?? "";
+
+function testEnvironment(home, overrides = {}) {
+  return {
+    PATH: TEST_PATH,
+    HOME: home,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    ...overrides,
+  };
+}
 
 function digestFileRecord(path, logicalPath) {
   const bytes = readFileSync(path);
@@ -44,6 +55,72 @@ function digestFileRecord(path, logicalPath) {
   };
 }
 
+function createCommittedSourceFixture(prefix) {
+  const fixture = mkdtempSync(join(tmpdir(), `${prefix}-`));
+  const fixedInputs = [
+    "packages/sytui-host-node/native-artifacts.json",
+    "packages/sytui-host-node/native-dependency-inventory.json",
+    "packages/sytui-host-node/native-license-sources.json",
+    "packages/sytui-host-node/THIRD-PARTY-NOTICES",
+    "packages/sytui-host-node/scripts/build-native.mjs",
+    "packages/sytui/scripts/native-provenance.mjs",
+    "spec/sytui/native-slice-manifest.json",
+    "spec/sytui/manifest.json",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES",
+  ];
+  const inputPaths = [
+    ...nativeBuildInputPaths().map((path) => relative(REPOSITORY_ROOT, path)),
+    ...fixedInputs,
+  ];
+  const fixtureEnvironment = testEnvironment(fixture);
+  try {
+    for (const inputPath of new Set(inputPaths)) {
+      const sourcePath = join(REPOSITORY_ROOT, inputPath);
+      assert.ok(existsSync(sourcePath), inputPath);
+      const fixturePath = join(fixture, inputPath);
+      mkdirSync(dirname(fixturePath), { recursive: true });
+      cpSync(sourcePath, fixturePath, { recursive: true });
+    }
+    execFileSync("git", ["init", "--quiet"], {
+      cwd: fixture,
+      env: fixtureEnvironment,
+      stdio: "ignore",
+    });
+    execFileSync("git", ["add", "--all"], {
+      cwd: fixture,
+      env: fixtureEnvironment,
+      stdio: "ignore",
+    });
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.email=sytui-test@example.invalid",
+        "-c",
+        "user.name=SyTUI test fixture",
+        "commit",
+        "--quiet",
+        "-m",
+        "fixture",
+      ],
+      {
+        cwd: fixture,
+        env: {
+          ...fixtureEnvironment,
+          GIT_AUTHOR_DATE: "2000-01-01T00:00:00Z",
+          GIT_COMMITTER_DATE: "2000-01-01T00:00:00Z",
+        },
+        stdio: "ignore",
+      },
+    );
+    return fixture;
+  } catch (error) {
+    rmSync(fixture, { force: true, recursive: true });
+    throw error;
+  }
+}
+
 test("native builds reject artifact-affecting environment overrides", () => {
   const hermeticHome = mkdtempSync(join(tmpdir(), "sytui-provenance-hermetic-home-"));
   const cargoHome = join(hermeticHome, ".cargo");
@@ -51,56 +128,58 @@ test("native builds reject artifact-affecting environment overrides", () => {
   try {
     assert.doesNotThrow(() =>
       assertHermeticBuildEnvironment({
-        ...process.env,
-        CARGO_HOME: cargoHome,
-        HOME: hermeticHome,
-        CARGO_BUILD_TARGET: "x86_64-unknown-linux-gnu",
+        ...testEnvironment(hermeticHome, {
+          CARGO_HOME: cargoHome,
+          CARGO_BUILD_TARGET: "x86_64-unknown-linux-gnu",
+        }),
       }),
     );
     writeFileSync(join(cargoHome, "config.toml"), "[net]\noffline = true\n");
     assert.throws(
       () =>
-        assertHermeticBuildEnvironment({
-          ...process.env,
-          CARGO_HOME: cargoHome,
-          HOME: hermeticHome,
-        }),
+        assertHermeticBuildEnvironment(testEnvironment(hermeticHome, { CARGO_HOME: cargoHome })),
       /Cargo configuration must be repository-owned/u,
     );
     assert.throws(
       () =>
-        assertHermeticBuildEnvironment({
-          ...process.env,
-          HOME: hermeticHome,
-          CARGO_HOME: hermeticHome,
-        }),
+        assertHermeticBuildEnvironment(testEnvironment(hermeticHome, { CARGO_HOME: hermeticHome })),
       /CARGO_HOME must be the default home/u,
     );
   } finally {
     rmSync(hermeticHome, { force: true, recursive: true });
   }
   assert.doesNotThrow(() =>
-    assertHermeticBuildEnvironment({ ...process.env, CARGO_TARGET_DIR: "/tmp/sytui-target" }),
+    assertHermeticBuildEnvironment(
+      testEnvironment(hermeticHome, { CARGO_TARGET_DIR: "/tmp/sytui-target" }),
+    ),
   );
   assert.throws(
-    () => assertHermeticBuildEnvironment({ ...process.env, RUSTFLAGS: "-C opt-level=0" }),
+    () =>
+      assertHermeticBuildEnvironment(
+        testEnvironment(hermeticHome, { RUSTFLAGS: "-C opt-level=0" }),
+      ),
     /RUSTFLAGS must be unset/u,
   );
   assert.throws(
     () =>
       assertHermeticBuildEnvironment({
-        ...process.env,
-        CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: "cc",
+        ...testEnvironment(hermeticHome, {
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: "cc",
+        }),
       }),
     /CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER must be unset/u,
   );
   assert.throws(
-    () => assertHermeticBuildEnvironment({ ...process.env, CARGO_NET_OFFLINE: "true" }),
+    () =>
+      assertHermeticBuildEnvironment(testEnvironment(hermeticHome, { CARGO_NET_OFFLINE: "true" })),
     /CARGO_NET_OFFLINE is not allowed/u,
   );
   for (const name of ["SDKROOT", "LDFLAGS", "CPPFLAGS", "LD_LIBRARY_PATH"]) {
     assert.throws(
-      () => assertHermeticBuildEnvironment({ ...process.env, [name]: "/tmp/undeclared" }),
+      () =>
+        assertHermeticBuildEnvironment(
+          testEnvironment(hermeticHome, { [name]: "/tmp/undeclared" }),
+        ),
       new RegExp(`${name} must be unset`, "u"),
     );
   }
@@ -148,7 +227,15 @@ test("native single-cell builds leave no stale compatibility or metadata residue
     join(fixture, "provenance.json"),
     join(fixture, "provenance-attestation.json"),
   ];
+  const unexpected = join(fixture, "obsolete-native-output.bin");
   try {
+    for (const path of residue) writeFileSync(path, "stale native output");
+    writeFileSync(unexpected, "unexpected native output");
+    assert.throws(
+      () => cleanSingleCellNativeOutputs(destination, compatibilityPath),
+      /unexpected output/u,
+    );
+    rmSync(unexpected);
     for (const path of residue) writeFileSync(path, "stale native output");
     cleanSingleCellNativeOutputs(destination, compatibilityPath);
     for (const path of residue) assert.equal(existsSync(path), false, path);
@@ -175,51 +262,12 @@ test("native notices enumerate the locked closure with exact per-crate files", (
 });
 
 test("native source provenance covers workspace inputs and rejects an isolated source tamper", () => {
-  const fixture = mkdtempSync(join(tmpdir(), "sytui-provenance-source-fixture-"));
+  const fixture = createCommittedSourceFixture("sytui-provenance-source-fixture");
   try {
-    const fixedInputs = [
-      "packages/sytui-host-node/native-artifacts.json",
-      "packages/sytui-host-node/native-dependency-inventory.json",
-      "packages/sytui-host-node/native-license-sources.json",
-      "packages/sytui-host-node/THIRD-PARTY-NOTICES",
-      "packages/sytui-host-node/scripts/build-native.mjs",
-      "packages/sytui/scripts/native-provenance.mjs",
-      "spec/sytui/native-slice-manifest.json",
-      "spec/sytui/manifest.json",
-      "LICENSE",
-      "THIRD-PARTY-NOTICES",
-    ];
-    const inputPaths = [
-      ...nativeBuildInputPaths().map((path) => relative(REPOSITORY_ROOT, path)),
-      ...fixedInputs,
-    ];
-    for (const inputPath of new Set(inputPaths)) {
-      const sourcePath = join(REPOSITORY_ROOT, inputPath);
-      assert.ok(existsSync(sourcePath), inputPath);
-      const fixturePath = join(fixture, inputPath);
-      mkdirSync(dirname(fixturePath), { recursive: true });
-      cpSync(sourcePath, fixturePath, { recursive: true });
-    }
     const sourcePath = join(fixture, "crates/sytui-napi/src/lib.rs");
     const original = readFileSync(sourcePath);
     const paths = nativeBuildInputPaths(fixture);
     assert.ok(paths.includes(sourcePath));
-    execFileSync("git", ["init", "--quiet"], { cwd: fixture, stdio: "ignore" });
-    execFileSync("git", ["add", "--all"], { cwd: fixture, stdio: "ignore" });
-    execFileSync(
-      "git",
-      [
-        "-c",
-        "user.email=sytui-test@example.invalid",
-        "-c",
-        "user.name=SyTUI test fixture",
-        "commit",
-        "--quiet",
-        "-m",
-        "fixture",
-      ],
-      { cwd: fixture, stdio: "ignore" },
-    );
     const originalDigest = sourceTreeSha256(fixture);
     assert.doesNotThrow(() => assertNativeBuildInputsClean({ root: fixture }));
     writeFileSync(sourcePath, Buffer.concat([original, Buffer.from("\n")]));
@@ -233,7 +281,9 @@ test("native source provenance covers workspace inputs and rejects an isolated s
 });
 
 test("native artifact attestation rejects altered bytes and notice text before packing", () => {
-  const nativeDistRoot = join(HOST_ROOT, "dist/native");
+  const fixture = createCommittedSourceFixture("sytui-provenance-attestation-fixture");
+  const fixtureHostRoot = join(fixture, "packages/sytui-host-node");
+  const nativeDistRoot = join(fixtureHostRoot, "dist/native");
   mkdirSync(nativeDistRoot, { recursive: true });
   const workspace = mkdtempSync(join(nativeDistRoot, "provenance-test-"));
   try {
@@ -269,7 +319,21 @@ test("native artifact attestation rejects altered bytes and notice text before p
       incremental: false,
       target: target.triple,
       cargoPackage: "sytui-napi",
-      cargoArgs: ["build", "--locked", "--package", "sytui-napi", "--target", target.triple],
+      cargoArgs: [
+        "build",
+        "--locked",
+        "--offline",
+        "--package",
+        "sytui-napi",
+        "--target",
+        target.triple,
+      ],
+      cargo: {
+        offline: true,
+        source: "vendored-sources",
+        config: ".cargo/config.toml",
+        directory: "vendor",
+      },
     };
     writeFileSync(
       manifestPath,
@@ -350,6 +414,7 @@ test("native artifact attestation rejects altered bytes and notice text before p
       target,
       cell,
       noticePath,
+      buildInputRoot: fixture,
       buildInputs: provenanceBuild,
     });
     const options = {
@@ -363,6 +428,7 @@ test("native artifact attestation rejects altered bytes and notice text before p
       expectedTarget: target,
       expectedCell: cell,
       noticePath,
+      buildInputRoot: fixture,
     };
     assertNativeArtifactAttestation(options);
     const validMetadata = readFileSync(metadataPath, "utf8");
@@ -396,6 +462,6 @@ test("native artifact attestation rejects altered bytes and notice text before p
     writeFileSync(noticePath, `${readFileSync(NOTICE_PATH, "utf8")}altered\n`);
     assert.throws(() => assertNativeArtifactAttestation(options), /notice binding is stale/u);
   } finally {
-    rmSync(workspace, { force: true, recursive: true });
+    rmSync(fixture, { force: true, recursive: true });
   }
 });

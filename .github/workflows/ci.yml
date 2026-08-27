@@ -202,7 +202,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sytui-native-${{ matrix.cell }}
-          path: packages/sytui-host-node/dist/native
+          path: |
+            packages/sytui-host-node/dist/native/sytui-napi*.node
+            packages/sytui-host-node/dist/native/sytui-napi*.node.provenance.json
+            packages/sytui-host-node/dist/native/manifest.json
+            packages/sytui-host-node/dist/native/checksums.json
+            packages/sytui-host-node/dist/native/provenance.json
           if-no-files-found: error
           retention-days: 7
 

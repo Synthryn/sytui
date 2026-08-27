@@ -3,9 +3,19 @@
 import { execFileSync } from "node:child_process";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
@@ -24,6 +34,10 @@ const NATIVE_WORKSPACE_DIRECTORIES = Object.freeze([
   "crates/sytui-engine",
   "crates/sytui-terminal",
   "crates/sytui-napi",
+  "packages/sytui-host-node/scripts/build-native.mjs",
+  "packages/sytui-host-node/scripts/native-aggregate.mjs",
+  "packages/sytui/scripts/native-provenance.mjs",
+  "packages/sytui/scripts/native-provenance-schema.mjs",
 ]);
 const NATIVE_BUILD_INPUT_ROOTS = Object.freeze([
   "Cargo.toml",
@@ -32,6 +46,7 @@ const NATIVE_BUILD_INPUT_ROOTS = Object.freeze([
   ".cargo/config.toml",
   "rust-toolchain",
   "rust-toolchain.toml",
+  "vendor",
   ...NATIVE_WORKSPACE_DIRECTORIES,
 ]);
 const NATIVE_PROVENANCE_INPUT_PATHS = Object.freeze([
@@ -41,7 +56,9 @@ const NATIVE_PROVENANCE_INPUT_PATHS = Object.freeze([
   "packages/sytui-host-node/native-license-sources.json",
   "packages/sytui-host-node/THIRD-PARTY-NOTICES",
   "packages/sytui-host-node/scripts/build-native.mjs",
+  "packages/sytui-host-node/scripts/native-aggregate.mjs",
   "packages/sytui/scripts/native-provenance.mjs",
+  "packages/sytui/scripts/native-provenance-schema.mjs",
   "spec/sytui/native-slice-manifest.json",
   "spec/sytui/manifest.json",
   "LICENSE",
@@ -57,6 +74,29 @@ const LOCKED_DEPENDENCY_ROOT = "sytui-napi";
 const NATIVE_BUILD_PROVENANCE_SCHEMA_VERSION = "0.1";
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
+
+const {
+  assertAttestationShape,
+  assertNativeBuildProvenanceCell,
+  assertNativeBuildProvenanceDocument,
+} = createNativeProvenanceSchema({
+  repositoryRoot: REPOSITORY_ROOT,
+  nativePackageName: NATIVE_PACKAGE_NAME,
+  nativeCrateName: NATIVE_CRATE_NAME,
+  nativeApiVersion: NATIVE_API_VERSION,
+  nativeBuildProvenanceSchemaVersion: NATIVE_BUILD_PROVENANCE_SCHEMA_VERSION,
+  sha256Pattern: SHA256_PATTERN,
+  canonicalJson,
+  assertRecord,
+  assertExactKeys,
+  assertSha256,
+  assertDigestRecord,
+  assertNativeBuildInputRecords,
+  configCell,
+  cellIdentity,
+  nativeArtifactConfig,
+});
+export { assertNativeBuildProvenanceCell };
 
 const SPDX_IDS = Object.freeze([
   "Apache-2.0 WITH LLVM-exception",
@@ -116,13 +156,40 @@ function assertRecord(value, label) {
   return value;
 }
 
+function assertExactKeys(value, keys, label) {
+  const record = assertRecord(value, label);
+  const actual = Object.keys(record).toSorted((left, right) => left.localeCompare(right));
+  const expected = [...keys].toSorted((left, right) => left.localeCompare(right));
+  if (canonicalJson(actual) !== canonicalJson(expected)) {
+    throw new Error(`native provenance ${label} has unexpected fields`);
+  }
+  return record;
+}
+
 function cargoMetadata() {
-  const output = execFileSync("cargo", ["metadata", "--locked", "--format-version", "1"], {
-    cwd: REPOSITORY_ROOT,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  return JSON.parse(output);
+  const cargoHome = mkdtempSync(join(tmpdir(), "sytui-native-metadata-cargo-home-"));
+  const environment = Object.fromEntries(
+    ["PATH", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"].flatMap((name) => {
+      const value = process.env[name];
+      return value === undefined ? [] : [[name, value]];
+    }),
+  );
+  environment.CARGO_HOME = cargoHome;
+  try {
+    const output = execFileSync(
+      "cargo",
+      ["metadata", "--locked", "--offline", "--format-version", "1"],
+      {
+        cwd: REPOSITORY_ROOT,
+        env: environment,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    return JSON.parse(output);
+  } finally {
+    rmSync(cargoHome, { recursive: true, force: true });
+  }
 }
 
 function lockedChecksums() {
@@ -377,7 +444,7 @@ function assertFileRecord(record, label, expectedPath) {
 }
 
 function assertDigestRecord(record, label) {
-  assertRecord(record, label);
+  assertExactKeys(record, ["path", "sha256", "bytes"], label);
   if (typeof record.path !== "string" || record.path.length === 0) {
     throw new Error(`native provenance ${label} path is invalid`);
   }
@@ -570,9 +637,12 @@ function targetDescriptor() {
   return Object.freeze({ triple: target, platform: process.platform, arch: process.arch, libc });
 }
 
-function expectedSpecIdentity() {
-  const nativeManifest = readJson(NATIVE_SLICE_MANIFEST_PATH, "native slice manifest");
-  const specManifest = readJson(SPEC_MANIFEST_PATH, "spec manifest");
+function expectedSpecIdentity(root = REPOSITORY_ROOT) {
+  const nativeManifest = readJson(
+    join(root, "spec/sytui/native-slice-manifest.json"),
+    "native slice manifest",
+  );
+  const specManifest = readJson(join(root, "spec/sytui/manifest.json"), "spec manifest");
   const spec = Object.freeze({
     contractId: nativeManifest.contractId,
     contractRevision: nativeManifest.revision,
@@ -585,9 +655,12 @@ function expectedSpecIdentity() {
   return spec;
 }
 
-function nativeArtifactConfig() {
+function nativeArtifactConfig(root = REPOSITORY_ROOT) {
   const config = assertRecord(
-    readJson(NATIVE_ARTIFACT_CONFIG_PATH, "native artifact config"),
+    readJson(
+      join(root, "packages/sytui-host-node/native-artifacts.json"),
+      "native artifact config",
+    ),
     "native artifact config",
   );
   if (!Array.isArray(config.cells))
@@ -595,8 +668,8 @@ function nativeArtifactConfig() {
   return config;
 }
 
-function configCell(cellId) {
-  const config = nativeArtifactConfig();
+function configCell(cellId, root = REPOSITORY_ROOT) {
+  const config = nativeArtifactConfig(root);
   const cell = config.cells.find((candidate) => candidate?.id === cellId);
   if (cell === undefined) throw new Error(`native provenance has no config cell ${cellId}`);
   return assertRecord(cell, `native artifact cell ${cellId}`);
@@ -617,8 +690,8 @@ function cellIdentity(cell) {
   );
 }
 
-function relativePackagePath(path) {
-  const value = relative(HOST_ROOT, path).replaceAll("\\", "/");
+function relativePackagePath(path, packageRoot = HOST_ROOT) {
+  const value = relative(packageRoot, path).replaceAll("\\", "/");
   if (value === "" || value === ".." || value.startsWith("../")) {
     throw new Error(`native provenance path is outside the host package: ${path}`);
   }
@@ -694,19 +767,19 @@ export function assertNativeBuildInputsClean({ root = REPOSITORY_ROOT } = {}) {
   }
 }
 
-function assertNativeBuildInputRecords(records) {
+function assertNativeBuildInputRecords(records, root = REPOSITORY_ROOT) {
   if (!Array.isArray(records) || records.length === 0) {
     throw new Error("native provenance native build input records are incomplete");
   }
-  const expected = nativeBuildInputRecords();
+  const expected = nativeBuildInputRecords(root);
   if (canonicalJson(records) !== canonicalJson(expected)) {
     throw new Error("native provenance native build input records are stale");
   }
-  for (const record of records) verifyDigestRecord(record, "attested native build input");
+  for (const record of records) verifyDigestRecord(record, "attested native build input", root);
 }
 
 function verifyDigestRecord(record, label, root = REPOSITORY_ROOT) {
-  assertRecord(record, label);
+  assertExactKeys(record, ["path", "sha256", "bytes"], label);
   if (typeof record.path !== "string" || record.path.length === 0) {
     throw new Error(`native provenance ${label} path is invalid`);
   }
@@ -726,174 +799,6 @@ function verifyDigestRecord(record, label, root = REPOSITORY_ROOT) {
   }
 }
 
-function assertAttestationShape(attestation) {
-  if (
-    attestation?.schemaVersion !== "0.2" ||
-    attestation.packageName !== NATIVE_PACKAGE_NAME ||
-    attestation.crate !== NATIVE_CRATE_NAME ||
-    typeof attestation.artifact !== "string"
-  ) {
-    throw new Error("native provenance artifact identity is invalid");
-  }
-  for (const field of [
-    "sha256",
-    "dependencyInventorySha256",
-    "noticeSha256",
-    "manifestSha256",
-    "checksumsSha256",
-    "nativeBuildProvenanceSha256",
-    "sourceTreeSha256",
-  ])
-    assertSha256(attestation[field], `${field} digest`);
-  assertRecord(attestation.build, "build inputs");
-  if (!Number.isSafeInteger(attestation.size) || attestation.size < 1)
-    throw new Error("native provenance artifact size is invalid");
-  if (
-    attestation.nodeApi?.abi !== `node-api-${String(NATIVE_API_VERSION)}` ||
-    attestation.nodeApi.version !== NATIVE_API_VERSION
-  )
-    throw new Error("native provenance Node-API ABI is invalid");
-  const cell = assertRecord(attestation.cell, "artifact cell");
-  if (
-    !["id", "os", "arch", "target", "abi", "artifact", "attestation"].every(
-      (field) => typeof cell[field] === "string" && cell[field].length > 0,
-    )
-  )
-    throw new Error("native provenance artifact cell is invalid");
-  if (cell.abi !== `node-api-${String(NATIVE_API_VERSION)}`)
-    throw new Error("native provenance artifact cell ABI is invalid");
-  assertNativeBuildInputRecords(attestation.nativeBuildInputs);
-  const buildRecords = assertRecord(attestation.buildRecords, "native provenance build records");
-  for (const field of ["manifest", "checksums", "provenance"])
-    assertDigestRecord(buildRecords[field], `native provenance build record ${field}`);
-  if (
-    attestation.manifestSha256 !== buildRecords.manifest.sha256 ||
-    attestation.checksumsSha256 !== buildRecords.checksums.sha256 ||
-    attestation.nativeBuildProvenanceSha256 !== buildRecords.provenance.sha256
-  ) {
-    throw new Error("native provenance build record digests are stale");
-  }
-}
-
-function assertCellDigest(record, label, expectedPath) {
-  assertDigestRecord(record, label);
-  if (expectedPath !== undefined && record.path !== expectedPath)
-    throw new Error(`native provenance ${label} path is stale`);
-  return record;
-}
-
-export function assertNativeBuildProvenanceCell({
-  provenance,
-  attestation,
-  expectedCell = attestation?.cell,
-  requireInput = false,
-} = {}) {
-  const value = assertRecord(provenance, "native build provenance cell");
-  const verifiedAttestation = assertRecord(attestation, "artifact attestation");
-  const cell = assertRecord(expectedCell, "native artifact cell");
-  const hasInput = value.input !== undefined;
-  if (Object.keys(value).length !== (hasInput ? 18 : 17))
-    throw new Error("native provenance build metadata cell has unexpected fields");
-  if (
-    value.schemaVersion !== NATIVE_BUILD_PROVENANCE_SCHEMA_VERSION ||
-    value.packageName !== NATIVE_PACKAGE_NAME ||
-    value.crate !== NATIVE_CRATE_NAME ||
-    value.runtimeAbi !== `node-api-${String(NATIVE_API_VERSION)}` ||
-    value.aggregate === true ||
-    value.cell !== cell.id ||
-    value.target !== cell.target ||
-    value.profile !== verifiedAttestation.build?.profile ||
-    value.attestation !== cell.attestation ||
-    hasInput !== requireInput
-  ) {
-    throw new Error("native provenance build metadata cell identity is invalid");
-  }
-  const artifact = assertCellDigest(value.artifact, "build provenance artifact", cell.artifact);
-  if (artifact.sha256 !== verifiedAttestation.sha256 || artifact.bytes !== verifiedAttestation.size)
-    throw new Error("native provenance build metadata artifact is stale");
-
-  const source = assertRecord(value.source, "build provenance source");
-  assertCellDigest(
-    source.config,
-    "build provenance source config",
-    "packages/sytui-host-node/native-artifacts.json",
-  );
-  assertCellDigest(source.cargoLock, "build provenance source Cargo.lock", "Cargo.lock");
-
-  const toolchain = assertRecord(value.toolchain, "build provenance toolchain");
-  if (toolchain.rustc !== null && (typeof toolchain.rustc !== "string" || toolchain.rustc === ""))
-    throw new Error("native provenance build metadata toolchain is invalid");
-
-  const reproducibility = assertRecord(value.reproducibility, "build provenance reproducibility");
-  const rebuild = assertRecord(reproducibility.rebuild, "build provenance rebuild");
-  if (
-    typeof reproducibility.sourceDateEpoch !== "string" ||
-    reproducibility.sourceDateEpoch === "" ||
-    reproducibility.incremental !== false ||
-    reproducibility.pathRemapPrefix !== "/sytui" ||
-    typeof rebuild.checked !== "boolean" ||
-    (rebuild.checked ? !SHA256_PATTERN.test(rebuild.sha256) : rebuild.sha256 !== null)
-  )
-    throw new Error("native provenance build metadata reproducibility is invalid");
-
-  const notices = assertRecord(value.notices, "build provenance notices");
-  if (notices.required !== true || !Array.isArray(notices.files) || notices.files.length === 0)
-    throw new Error("native provenance build metadata notices are incomplete");
-  const noticePaths = notices.files.map(
-    (record) => assertCellDigest(record, "build provenance notice").path,
-  );
-  const config = nativeArtifactConfig();
-  if (canonicalJson(noticePaths) !== canonicalJson(config.noticeFiles))
-    throw new Error("native provenance build metadata notice paths are stale");
-
-  const symbol = assertRecord(value.symbol, "build provenance symbol");
-  if (
-    symbol.symbol !== "napi_register_module_v1" ||
-    typeof symbol.tool !== "string" ||
-    symbol.tool === ""
-  )
-    throw new Error("native provenance build metadata symbol is invalid");
-  const load = assertRecord(value.load, "build provenance load");
-  if (typeof load.performed !== "boolean" || typeof load.reason !== "string" || load.reason === "")
-    throw new Error("native provenance build metadata load is invalid");
-  if (canonicalJson(value.install) !== canonicalJson(config.install))
-    throw new Error("native provenance build metadata install policy is stale");
-
-  const build = assertRecord(value.build, "build provenance build inputs");
-  if (
-    build.producer !== "packages/sytui-host-node/scripts/build-native.mjs" ||
-    (build.profile !== "debug" && build.profile !== "release") ||
-    typeof build.sourceDateEpoch !== "string" ||
-    build.sourceDateEpoch === "" ||
-    build.incremental !== false ||
-    build.target !== cell.target ||
-    build.cargoPackage !== NATIVE_CRATE_NAME ||
-    !Array.isArray(build.cargoArgs) ||
-    build.cargoArgs.length === 0 ||
-    build.cargoArgs.some((argument) => typeof argument !== "string" || argument === "") ||
-    canonicalJson(build) !== canonicalJson(verifiedAttestation.build)
-  )
-    throw new Error("native provenance build metadata build inputs are invalid");
-
-  if (hasInput) {
-    const input = assertRecord(value.input, "build provenance input records");
-    const inputArtifact = assertCellDigest(
-      input.artifact,
-      "build provenance input artifact",
-      cell.artifact,
-    );
-    if (inputArtifact.sha256 !== artifact.sha256 || inputArtifact.bytes !== artifact.bytes)
-      throw new Error("native provenance build metadata input artifact is stale");
-    assertCellDigest(input.attestation, "build provenance input attestation", cell.attestation);
-    for (const field of ["manifest", "checksums", "provenance"])
-      assertCellDigest(
-        input[field],
-        `build provenance input ${field}`,
-        `dist/native/${field}.json`,
-      );
-  }
-}
-
 function readMetadata(path, label) {
   return assertRecord(readJson(path, label), label);
 }
@@ -908,7 +813,13 @@ function matchesAttestedCell(record, attestation) {
   );
 }
 
-function assertManifestBinding(attestation, manifestPath, checksumsPath, artifactPath) {
+function assertManifestBinding(
+  attestation,
+  manifestPath,
+  checksumsPath,
+  artifactPath,
+  packageRoot = HOST_ROOT,
+) {
   for (const [path, digest, label] of [
     [manifestPath, attestation.manifestSha256, "manifest"],
     [checksumsPath, attestation.checksumsSha256, "checksums"],
@@ -932,7 +843,8 @@ function assertManifestBinding(attestation, manifestPath, checksumsPath, artifac
     !Array.isArray(checksums.artifacts) ||
     !checksums.artifacts.some(
       (record) =>
-        record?.path === relativePackagePath(artifactPath) && record.sha256 === attestation.sha256,
+        record?.path === relativePackagePath(artifactPath, packageRoot) &&
+        record.sha256 === attestation.sha256,
     )
   )
     throw new Error("native provenance checksum artifact record does not match attestation");
@@ -948,6 +860,7 @@ export function createNativeArtifactAttestation({
   target = targetDescriptor(),
   cell = configCellForTarget(target),
   noticePath = ROOT_NOTICE_PATH,
+  buildInputRoot = REPOSITORY_ROOT,
   buildInputs = Object.freeze({
     producer: "packages/sytui-host-node/scripts/build-native.mjs",
     profile: process.env.SYTUI_NATIVE_PROFILE === "debug" ? "debug" : "release",
@@ -955,25 +868,58 @@ export function createNativeArtifactAttestation({
     incremental: false,
     target: target.triple,
     cargoPackage: NATIVE_CRATE_NAME,
-    cargoArgs: ["build", "--locked", "--package", NATIVE_CRATE_NAME, "--target", target.triple],
+    cargoArgs: [
+      "build",
+      "--locked",
+      "--offline",
+      "--package",
+      NATIVE_CRATE_NAME,
+      "--target",
+      target.triple,
+    ],
+    cargo: {
+      offline: true,
+      source: "vendored-sources",
+      config: ".cargo/config.toml",
+      directory: "vendor",
+    },
   }),
 }) {
-  assertNativeBuildInputsClean();
+  assertNativeBuildInputsClean({ root: buildInputRoot });
+  const buildHostRoot = join(buildInputRoot, "packages/sytui-host-node");
   const artifactBytes = readFileSync(artifactPath);
-  const artifact = relativePackagePath(artifactPath);
-  const manifest = digestRecord(manifestPath, HOST_ROOT);
-  const checksums = digestRecord(checksumsPath, HOST_ROOT);
-  const provenance = digestRecord(provenancePath, HOST_ROOT);
+  const artifact = relativePackagePath(artifactPath, buildHostRoot);
+  const manifest = digestRecord(manifestPath, buildHostRoot);
+  const checksums = digestRecord(checksumsPath, buildHostRoot);
+  const provenance = digestRecord(provenancePath, buildHostRoot);
   const source = Object.freeze({
-    config: digestRecord(NATIVE_ARTIFACT_CONFIG_PATH),
-    cargoLock: digestRecord(CARGO_LOCK),
-    buildScript: digestRecord(BUILD_SCRIPT_PATH),
-    provenanceScript: digestRecord(PROVENANCE_SCRIPT_PATH),
-    nativeSliceManifest: digestRecord(NATIVE_SLICE_MANIFEST_PATH),
-    specManifest: digestRecord(SPEC_MANIFEST_PATH),
-    dependencyInventory: digestRecord(INVENTORY_PATH),
-    licenseSourceManifest: digestRecord(LICENSE_SOURCE_PATH),
-    notice: digestRecord(noticePath),
+    config: digestRecord(
+      join(buildInputRoot, "packages/sytui-host-node/native-artifacts.json"),
+      buildInputRoot,
+    ),
+    cargoLock: digestRecord(join(buildInputRoot, "Cargo.lock"), buildInputRoot),
+    buildScript: digestRecord(
+      join(buildInputRoot, "packages/sytui-host-node/scripts/build-native.mjs"),
+      buildInputRoot,
+    ),
+    provenanceScript: digestRecord(
+      join(buildInputRoot, "packages/sytui/scripts/native-provenance.mjs"),
+      buildInputRoot,
+    ),
+    nativeSliceManifest: digestRecord(
+      join(buildInputRoot, "spec/sytui/native-slice-manifest.json"),
+      buildInputRoot,
+    ),
+    specManifest: digestRecord(join(buildInputRoot, "spec/sytui/manifest.json"), buildInputRoot),
+    dependencyInventory: digestRecord(
+      join(buildInputRoot, "packages/sytui-host-node/native-dependency-inventory.json"),
+      buildInputRoot,
+    ),
+    licenseSourceManifest: digestRecord(
+      join(buildInputRoot, "packages/sytui-host-node/native-license-sources.json"),
+      buildInputRoot,
+    ),
+    notice: digestRecord(noticePath, buildInputRoot),
   });
   const payload = {
     schemaVersion: "0.2",
@@ -985,21 +931,21 @@ export function createNativeArtifactAttestation({
     cell: cellIdentity(cell),
     target,
     nodeApi: { abi: `node-api-${String(NATIVE_API_VERSION)}`, version: NATIVE_API_VERSION },
-    sourceRevision: gitRevision(),
-    sourceTreeSha256: sourceTreeSha256(),
-    nativeBuildInputs: nativeBuildInputRecords(),
+    sourceRevision: gitRevision(buildInputRoot),
+    sourceTreeSha256: sourceTreeSha256(buildInputRoot),
+    nativeBuildInputs: nativeBuildInputRecords(buildInputRoot),
     source,
-    spec: expectedSpecIdentity(),
+    spec: expectedSpecIdentity(buildInputRoot),
     dependencyInventorySha256: inventory.inventorySha256,
     noticeSha256: sha256(readFileSync(noticePath)),
-    noticeFiles: [digestRecord(noticePath)],
+    noticeFiles: [digestRecord(noticePath, buildInputRoot)],
     manifestSha256: sha256(readFileSync(manifestPath)),
     checksumsSha256: sha256(readFileSync(checksumsPath)),
     nativeBuildProvenanceSha256: sha256(readFileSync(provenancePath)),
     build: buildInputs,
     buildRecords: Object.freeze({ manifest, checksums, provenance }),
   };
-  assertAttestationShape(payload);
+  assertAttestationShape(payload, buildInputRoot);
   writeFileSync(metadataPath, prettyJson(payload));
   return Object.freeze(payload);
 }
@@ -1008,15 +954,16 @@ export function assertNativeArtifactAttestationEnvelope({
   artifactPath,
   metadataPath,
   inventory = assertNativeDependencyInventory({ verifyLockedMetadata: false }),
-  expectedSourceRevision = gitRevision(),
-  expectedSourceTreeSha256 = sourceTreeSha256(),
   expectedTarget,
   expectedCell,
   noticePath = ROOT_NOTICE_PATH,
+  buildInputRoot = REPOSITORY_ROOT,
+  expectedSourceRevision = gitRevision(buildInputRoot),
+  expectedSourceTreeSha256 = sourceTreeSha256(buildInputRoot),
 } = {}) {
-  assertNativeBuildInputsClean();
+  assertNativeBuildInputsClean({ root: buildInputRoot });
   const attestation = readMetadata(metadataPath, "artifact attestation");
-  assertAttestationShape(attestation);
+  assertAttestationShape(attestation, buildInputRoot);
   const artifactBytes = readFileSync(artifactPath);
   if (
     attestation.artifact !== expectedCell.artifact ||
@@ -1046,18 +993,19 @@ export function assertNativeArtifactAttestationEnvelope({
   if (!Array.isArray(attestation.noticeFiles) || attestation.noticeFiles.length === 0) {
     throw new Error("native provenance artifact envelope notices are incomplete");
   }
-  for (const record of attestation.noticeFiles) verifyDigestRecord(record, "attested notice");
+  for (const record of attestation.noticeFiles)
+    verifyDigestRecord(record, "attested notice", buildInputRoot);
   for (const record of Object.values(attestation.source))
-    verifyDigestRecord(record, "attested source");
-  assertNativeBuildInputRecords(attestation.nativeBuildInputs);
-  if (canonicalJson(attestation.spec) !== canonicalJson(expectedSpecIdentity())) {
+    verifyDigestRecord(record, "attested source", buildInputRoot);
+  assertNativeBuildInputRecords(attestation.nativeBuildInputs, buildInputRoot);
+  if (canonicalJson(attestation.spec) !== canonicalJson(expectedSpecIdentity(buildInputRoot))) {
     throw new Error("native provenance artifact envelope spec binding is stale");
   }
   return attestation;
 }
 
-function configCellForTarget(target) {
-  const cell = nativeArtifactConfig().cells.find(
+function configCellForTarget(target, root = REPOSITORY_ROOT) {
+  const cell = nativeArtifactConfig(root).cells.find(
     (candidate) =>
       candidate?.target === target.triple &&
       candidate?.os === target.platform &&
@@ -1078,19 +1026,21 @@ export function assertNativeArtifactAttestation({
   manifestPath = join(dirname(artifactPath), "manifest.json"),
   checksumsPath = join(dirname(artifactPath), "checksums.json"),
   inventory = assertNativeDependencyInventory(),
-  expectedSourceRevision = gitRevision(),
-  expectedSourceTreeSha256 = sourceTreeSha256(),
   expectedTarget = targetDescriptor(),
   expectedCell = configCellForTarget(expectedTarget),
   noticePath = ROOT_NOTICE_PATH,
+  buildInputRoot = REPOSITORY_ROOT,
+  expectedSourceRevision = gitRevision(buildInputRoot),
+  expectedSourceTreeSha256 = sourceTreeSha256(buildInputRoot),
 } = {}) {
-  assertNativeBuildInputsClean();
+  assertNativeBuildInputsClean({ root: buildInputRoot });
+  const buildHostRoot = join(buildInputRoot, "packages/sytui-host-node");
   if (!existsSync(artifactPath))
     throw new Error(
       `native provenance artifact is missing: ${relative(REPOSITORY_ROOT, artifactPath)}`,
     );
   const attestation = readMetadata(metadataPath, "artifact attestation");
-  assertAttestationShape(attestation);
+  assertAttestationShape(attestation, buildInputRoot);
   const artifactBytes = readFileSync(artifactPath);
   const selectedArtifactPath = artifactRelativePath ?? relativePackagePath(artifactPath);
   if (
@@ -1114,38 +1064,33 @@ export function assertNativeArtifactAttestation({
     throw new Error("native provenance artifact notice binding is stale");
   if (!Array.isArray(attestation.noticeFiles) || attestation.noticeFiles.length === 0)
     throw new Error("native provenance artifact notices are incomplete");
-  for (const record of attestation.noticeFiles) verifyDigestRecord(record, "attested notice");
+  for (const record of attestation.noticeFiles)
+    verifyDigestRecord(record, "attested notice", buildInputRoot);
   for (const record of Object.values(attestation.source))
-    verifyDigestRecord(record, "attested source");
-  if (canonicalJson(attestation.spec) !== canonicalJson(expectedSpecIdentity()))
+    verifyDigestRecord(record, "attested source", buildInputRoot);
+  if (canonicalJson(attestation.spec) !== canonicalJson(expectedSpecIdentity(buildInputRoot)))
     throw new Error("native provenance artifact spec binding is stale");
-  verifyDigestRecord(attestation.buildRecords.manifest, "attested manifest", HOST_ROOT);
-  verifyDigestRecord(attestation.buildRecords.checksums, "attested checksums", HOST_ROOT);
-  verifyDigestRecord(attestation.buildRecords.provenance, "attested build provenance", HOST_ROOT);
+  verifyDigestRecord(attestation.buildRecords.manifest, "attested manifest", buildHostRoot);
+  verifyDigestRecord(attestation.buildRecords.checksums, "attested checksums", buildHostRoot);
+  verifyDigestRecord(
+    attestation.buildRecords.provenance,
+    "attested build provenance",
+    buildHostRoot,
+  );
   if (attestation.nativeBuildProvenanceSha256 !== sha256(readFileSync(provenancePath)))
     throw new Error("native provenance build metadata binding is stale");
   assertManifestBinding(
     attestation,
     manifestPath,
     checksumsPath,
-    artifactRelativePath === undefined ? artifactPath : join(HOST_ROOT, artifactRelativePath),
+    artifactRelativePath === undefined ? artifactPath : join(buildHostRoot, artifactRelativePath),
+    buildHostRoot,
   );
   const provenance = readMetadata(provenancePath, "native build provenance");
-  const aggregate = provenance.aggregate === true;
-  if (
-    aggregate &&
-    (provenance.schemaVersion !== NATIVE_BUILD_PROVENANCE_SCHEMA_VERSION ||
-      provenance.packageName !== NATIVE_PACKAGE_NAME ||
-      provenance.crate !== NATIVE_CRATE_NAME ||
-      provenance.runtimeAbi !== `node-api-${String(NATIVE_API_VERSION)}` ||
-      typeof provenance.cell !== "string" ||
-      typeof provenance.target !== "string" ||
-      typeof provenance.profile !== "string" ||
-      !Array.isArray(provenance.cells))
-  )
-    throw new Error("native provenance aggregate build metadata identity is invalid");
+  const verifiedProvenance = assertNativeBuildProvenanceDocument(provenance);
+  const aggregate = verifiedProvenance.aggregate === true;
   const aggregateCellRecords = aggregate
-    ? provenance.cells.filter((record) => record?.cell === attestation.cell.id)
+    ? verifiedProvenance.cells.filter((record) => record?.cell === attestation.cell.id)
     : [];
   const provenanceCell = aggregate
     ? aggregateCellRecords.length === 1
