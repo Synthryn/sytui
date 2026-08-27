@@ -714,6 +714,8 @@ export class HostIdentityReconciler {
         "reconciliation requires a UIElement root",
       );
     }
+    if (element.kind === "text" && element.children.length > 0)
+      throw new HostIdentityError("host-identity-invalid", "text elements cannot contain children");
   }
 
   #finish(

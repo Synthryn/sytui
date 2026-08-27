@@ -224,6 +224,9 @@ function walkElement(
   parentScope = "root",
 ): string {
   const element = resolveViewportElement(sourceElement, state.renderContext);
+  if (element.kind === "text" && element.children.length > 0) {
+    throw new SceneInputError("text elements cannot contain children");
+  }
   const id = nodeId(element, path, parentScope, state.usedNodeIds);
   const props = primitiveProps(element, state.options.viewport.columns);
   const semantics = semanticInput(element);

@@ -145,6 +145,31 @@ function normalizeChildren(value: unknown, depth = 0): readonly UIElement[] {
   throw new UIInputError("children must be text, UIElements, or bounded child arrays");
 }
 
+function normalizeTextChild(value: unknown, depth = 0): string | null {
+  if (depth > MAX_PROP_DEPTH) throw new UIInputError("child nesting exceeds the supported limit");
+  if (value === null || value === undefined || typeof value === "boolean") return null;
+  if (typeof value === "string" || typeof value === "number" || typeof value === "bigint") {
+    return String(value);
+  }
+  if (isUIElement(value)) {
+    throw new UIInputError("text elements cannot contain UIElement children");
+  }
+  if (Array.isArray(value)) {
+    if (value.length > MAX_CHILDREN)
+      throw new UIInputError("child count exceeds the supported limit");
+    let text = "";
+    let hasText = false;
+    for (const child of value) {
+      const normalized = normalizeTextChild(child, depth + 1);
+      if (normalized === null) continue;
+      text += normalized;
+      hasText = true;
+    }
+    return hasText ? text : null;
+  }
+  throw new UIInputError("children must be text, UIElements, or bounded child arrays");
+}
+
 function isUIPropValue(value: unknown, depth = 0): value is UIPropValue {
   if (
     value === null ||
@@ -190,10 +215,25 @@ export function createElement(
   children: UIChild | undefined = readChildren(props),
   key?: UIKey | null,
 ): UIElement {
+  const normalizedProps = normalizeProps(props);
+  if (kind === "text") {
+    const childText = normalizeTextChild(children);
+    const textProps =
+      childText === null ||
+      (typeof normalizedProps.text === "string" && normalizedProps.text !== "")
+        ? normalizedProps
+        : Object.freeze({ ...normalizedProps, text: childText });
+    return Object.freeze({
+      kind,
+      key: keyValue(key),
+      props: textProps,
+      children: Object.freeze([]),
+    });
+  }
   return Object.freeze({
     kind,
     key: keyValue(key),
-    props: normalizeProps(props),
+    props: normalizedProps,
     children: normalizeChildren(children),
   });
 }

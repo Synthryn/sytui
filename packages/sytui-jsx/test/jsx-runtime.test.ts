@@ -107,6 +107,29 @@ function firstSceneNodeId(scene: { readonly nodes: readonly SceneNode[] }): bigi
 }
 
 describe("SyTUI native JSX runtime", () => {
+  it("lowers intrinsic and component text children to childless text nodes", () => {
+    const intrinsic = jsx("text", { children: "intrinsic" });
+    const component = jsx(Text, { children: "component" });
+
+    expect(intrinsic).toMatchObject({ kind: "text", props: { text: "intrinsic" }, children: [] });
+    expect(component).toMatchObject({ kind: "text", props: { text: "component" }, children: [] });
+
+    const rendered = requireResult(
+      renderElement(jsxs("view", { children: [intrinsic, component] }), {
+        baseRevision: null,
+        revision: 1n,
+        sessionGeneration: 1n,
+        viewport: { columns: 20, rows: 2 },
+      }),
+    );
+    const frameText = rendered.cellFrame.spans.map((span) => span.text).join("");
+    expect(frameText).toContain("intrinsic");
+    expect(frameText).toContain("component");
+    expect(
+      rendered.scene.nodes.filter(isTextNode).every((node) => node.children.length === 0),
+    ).toBe(true);
+  });
+
   it("reuses projection identity and invalidates auto-parent layout on content changes", () => {
     const cache = createSceneRenderCache();
     const fixedStyle = {

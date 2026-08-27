@@ -27,6 +27,42 @@ function errorMessage(error: unknown): string {
 }
 
 describe("host identity reconciliation", () => {
+  it("normalizes public text children before native append", () => {
+    const reconciler = new HostIdentityReconciler({ session: 13n });
+    const first = reconciler.reconcile(
+      jsx("view", { children: [jsx("text", { children: "run" }, "status")] }),
+    );
+    const textCreation = first.batch.operations.find(
+      (operation) => operation.kind === "create-text",
+    );
+    const appends = first.batch.operations.filter((operation) => operation.kind === "append");
+    const textHandle = first.handles.get("root/key:status");
+
+    expect(textCreation).toMatchObject({ kind: "create-text", text: "run" });
+    expect(appends).toHaveLength(1);
+    expect(appends[0]).toMatchObject({ child: textHandle, parent: first.handles.get("root") });
+
+    const updated = reconciler.reconcile(
+      jsx("view", { children: [jsx("text", { children: "stop" }, "status")] }),
+    );
+    expect(updated.handles.get("root/key:status")).toEqual(textHandle);
+    expect(updated.batch.operations).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "set-text", text: "stop" })]),
+    );
+    expect(updated.batch.operations.some((operation) => operation.kind === "create-text")).toBe(
+      false,
+    );
+    expect(updated.batch.operations.some((operation) => operation.kind === "append")).toBe(false);
+
+    const replacement = reconciler.reconcile(
+      jsx("view", { children: [jsx("view", { children: "replacement" }, "status")] }),
+    );
+    expect(replacement.handles.get("root/key:status")).not.toEqual(textHandle);
+    expect(replacement.batch.operations).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "create-view" })]),
+    );
+  });
+
   it("keeps keyed handles through reorder while leaving keys out of bytes", () => {
     const reconciler = new HostIdentityReconciler({ session: 7n });
     const first = reconciler.reconcile(
