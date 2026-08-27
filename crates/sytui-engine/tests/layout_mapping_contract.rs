@@ -65,6 +65,35 @@ fn maps_typed_styles_to_native_layout_values_and_synthetic_root() {
 }
 
 #[test]
+fn maps_scroll_offsets_from_retained_properties() {
+    let root = handle(1);
+    let child = handle(2);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: child, parent: root },
+            Mutation::SetProperty {
+                handle: root,
+                name: text("offsetColumn"),
+                value: PropertyValue::Integer(3),
+            },
+            Mutation::SetProperty {
+                handle: root,
+                name: text("offsetRow"),
+                value: PropertyValue::Integer(5),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("scroll properties apply");
+
+    let request = engine
+        .layout_request(LayoutViewport { columns: 20, rows: 8 })
+        .expect("scroll properties map");
+    assert_eq!(request.root.children[0].scroll, sytui_engine::LayoutScroll { columns: 3, rows: 5 });
+}
+
+#[test]
 fn synthetic_row_root_lowers_top_level_fraction_axes() {
     let first = handle(1);
     let second = handle(2);

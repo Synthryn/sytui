@@ -31,6 +31,9 @@ const STYLE_JUSTIFY: &str = "justify";
 const STYLE_ALIGN: &str = "align";
 const STYLE_REVERSE: &str = "reverse";
 
+const PROPERTY_OFFSET_COLUMN: &str = "offsetColumn";
+const PROPERTY_OFFSET_ROW: &str = "offsetRow";
+
 const MEASURE_WIDTH: [&str; 2] = ["measureWidth", "intrinsicWidth"];
 const MEASURE_HEIGHT: [&str; 2] = ["measureHeight", "intrinsicHeight"];
 
@@ -177,6 +180,13 @@ impl LayoutMapper {
         node.content_revision =
             retained.dirty.layout_revision().max(retained.dirty.text_revision());
         self.map_styles_for_parent(&retained.styles, &mut node, parent_axis)?;
+        node.scroll.columns = self.property_dimension(
+            &retained.properties,
+            PROPERTY_OFFSET_COLUMN,
+            node.scroll.columns,
+        )?;
+        node.scroll.rows =
+            self.property_dimension(&retained.properties, PROPERTY_OFFSET_ROW, node.scroll.rows)?;
         node.intrinsic = match measurements.get(&id).copied() {
             Some(measurement) => Some(measurement),
             None => self.measurement(retained)?,
@@ -301,6 +311,15 @@ impl LayoutMapper {
                 "style {key:?} expects a non-negative integer"
             ))),
         }
+    }
+
+    fn property_dimension(
+        &self,
+        properties: &BTreeMap<String, PropertyValue>,
+        key: &str,
+        fallback: u32,
+    ) -> Result<u32, LayoutMappingError> {
+        properties.get(key).map_or(Ok(fallback), |value| self.dimension(value, key))
     }
 
     fn integer(&self, value: i64, key: &str) -> Result<u32, LayoutMappingError> {
