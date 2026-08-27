@@ -639,22 +639,37 @@ fn execute_commit(
 
     let mut output = Some(output);
     loop {
+        let output_len = output.as_ref().map_or(0, Vec::len);
+        let output_available = {
+            let Ok(mut guard) = state.lock() else { return };
+            if guard.disposed {
+                finish_in_flight(&mut guard, true);
+                signal.notify_all();
+                return;
+            }
+            if output_len > guard.maximum_output.saturating_sub(guard.output.len()) {
+                let Ok(guard) = signal.wait(guard) else { return };
+                drop(guard);
+                false
+            } else {
+                true
+            }
+        };
+        if !output_available {
+            continue;
+        }
+
+        // Serialize publication of the ready edge with handler replacement.
+        // The capacity check above may release the state lock while waiting;
+        // reacquiring both locks in this order prevents a replacement from
+        // rearming the same completion just before its worker wake.
+        let Ok(_dispatch) = notifier.dispatch.lock() else { return };
         let Ok(mut guard) = state.lock() else { return };
         if guard.disposed {
             finish_in_flight(&mut guard, true);
             signal.notify_all();
             return;
         }
-        let output_len = output.as_ref().map_or(0, Vec::len);
-        if output_len > guard.maximum_output.saturating_sub(guard.output.len()) {
-            guard = match signal.wait(guard) {
-                Ok(guard) => guard,
-                Err(_) => return,
-            };
-            drop(guard);
-            continue;
-        }
-
         let ready_edge = !guard.has_ready_work();
         if let Some(output) = output.take() {
             guard.output.extend(output);
@@ -670,7 +685,7 @@ fn execute_commit(
         drop(guard);
         signal.notify_all();
         if ready_edge {
-            let _ = notifier.dispatch();
+            let _ = notifier.dispatch_held();
         }
         return;
     }
@@ -723,6 +738,10 @@ fn publish_commit_error(
     notifier: &WakeNotifier,
     error: BindingError,
 ) {
+    // Serialize the ready-edge observation with handler replacement.  The
+    // worker must not observe an empty ready queue, release the state lock,
+    // and then dispatch after a replacement has already rearmed that edge.
+    let Ok(_dispatch) = notifier.dispatch.lock() else { return };
     let ready_edge = {
         let Ok(mut guard) = state.lock() else { return };
         if guard.disposed {
@@ -737,7 +756,7 @@ fn publish_commit_error(
     };
     signal.notify_all();
     if ready_edge {
-        let _ = notifier.dispatch();
+        let _ = notifier.dispatch_held();
     }
 }
 
@@ -747,6 +766,7 @@ fn publish_input_event(
     notifier: &WakeNotifier,
     pending: PendingInput,
 ) {
+    let Ok(_dispatch) = notifier.dispatch.lock() else { return };
     let ready_edge = {
         let Ok(mut guard) = state.lock() else { return };
         if guard.disposed {
@@ -761,7 +781,7 @@ fn publish_input_event(
     };
     signal.notify_all();
     if ready_edge {
-        let _ = notifier.dispatch();
+        let _ = notifier.dispatch_held();
     }
 }
 
@@ -771,6 +791,7 @@ fn publish_input_error(
     notifier: &WakeNotifier,
     error: BindingError,
 ) {
+    let Ok(_dispatch) = notifier.dispatch.lock() else { return };
     let ready_edge = {
         let Ok(mut guard) = state.lock() else { return };
         if guard.disposed {
@@ -785,7 +806,7 @@ fn publish_input_error(
     };
     signal.notify_all();
     if ready_edge {
-        let _ = notifier.dispatch();
+        let _ = notifier.dispatch_held();
     }
 }
 
