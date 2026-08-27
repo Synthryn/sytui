@@ -33,6 +33,7 @@ export function createPublicNativeBridge<State>(
     nativeOutputAuthority: true,
     onOutput: (bytes, watermark) => assembled.host.writeNativeOutput(bytes, watermark),
     onNativeRootPrepared: assembled.host.stageNativeOutputCorrelation,
+    onNativeRootAborted: assembled.host.cancelNativeOutputCorrelation,
     onNativeOutputReady: () => assembled.host.markNativeOutputReady(),
     onNativeOutputCorrelation: assembled.host.bindNativeOutputCorrelation,
     onNativeOutputComplete: (watermark) => assembled.host.acknowledgeNativeOutput(watermark),

@@ -28,7 +28,12 @@ export function nativeSuppressedWrite(
       "stage the public frame/root witness before submitting its terminal transaction",
     );
   }
-  barriers.registerPending(transaction.transactionId, transaction.targetFrameId, rootEpoch);
+  try {
+    barriers.registerPending(transaction.transactionId, transaction.targetFrameId, rootEpoch);
+  } catch (cause: unknown) {
+    correlations.cancel({ frame: transaction.targetFrameId, rootEpoch });
+    throw cause;
+  }
   const consumedRootEpoch = correlations.consume(transaction.targetFrameId);
   if (consumedRootEpoch !== rootEpoch) {
     throw new NodeTerminalHostError(

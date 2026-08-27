@@ -7,7 +7,7 @@ const MAX_NATIVE_OUTPUT_CORRELATIONS = 256;
 export class NativeOutputCorrelationRegistry {
   readonly #values = new Map<string, string>();
 
-  stage(correlation: NativeOutputCorrelation): void {
+  stage = (correlation: NativeOutputCorrelation): void => {
     if (
       typeof correlation.frame !== "string" ||
       correlation.frame.length === 0 ||
@@ -42,7 +42,7 @@ export class NativeOutputCorrelationRegistry {
       );
     }
     this.#values.set(correlation.frame, correlation.rootEpoch);
-  }
+  };
 
   /** Read a staged witness before reserving the matching barrier. */
   peek(frame: string): string | undefined {
@@ -56,4 +56,19 @@ export class NativeOutputCorrelationRegistry {
     this.#values.delete(frame);
     return rootEpoch;
   }
+
+  /** Cancel a prepared witness when its render never reaches host admission. */
+  cancel = (correlation: NativeOutputCorrelation): boolean => {
+    if (
+      typeof correlation.frame !== "string" ||
+      correlation.frame.length === 0 ||
+      typeof correlation.rootEpoch !== "string" ||
+      correlation.rootEpoch.length === 0
+    ) {
+      return false;
+    }
+    if (this.#values.get(correlation.frame) !== correlation.rootEpoch) return false;
+    this.#values.delete(correlation.frame);
+    return true;
+  };
 }

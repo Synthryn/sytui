@@ -5,7 +5,7 @@ export interface NativeRootCommit {
   readonly artifacts?: InputInteractionArtifactSnapshot;
   readonly epoch: bigint;
   readonly frameId?: string;
-  readonly phase: "prepared" | "committed";
+  readonly phase: "prepared" | "committed" | "aborted";
   readonly root: UIElement;
   readonly viewport: UIViewport | null;
 }

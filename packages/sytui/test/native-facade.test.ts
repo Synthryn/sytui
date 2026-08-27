@@ -1678,4 +1678,90 @@ describe("native public facade bridge", () => {
     expect(() => tracked.renderRoot(second, renderContext)).toThrow("render failed");
     expect(tracked.rootProvider()).toBe(first);
   });
+
+  it("cancels prepared correlations before a retry and does not restage on commit", () => {
+    const first = element;
+    const second: UIElement = Object.freeze({ ...element, key: "retry" });
+    const frame: SytuiCellFrame = {
+      spec: { contractId: "CellFrame", revision: "0.2" },
+      frameId: "retry-frame",
+      sceneRevision: "1",
+      columns: 1,
+      rows: 1,
+      unicodeProfileHash: "1",
+      themeProfileHash: "1",
+      cursor: null,
+      styles: [],
+      links: [],
+      spans: [],
+      cells: [],
+      frameHash: "1",
+    };
+    const tracked = trackNativeRoot(() => ({ frame }));
+    const commits: Array<{ readonly phase: string; readonly epoch: bigint }> = [];
+    tracked.subscribe((commit) => {
+      commits.push({ phase: commit.phase, epoch: commit.epoch });
+    });
+
+    const firstOutput = tracked.renderRoot(first, renderContext);
+    firstOutput.onPrepare?.();
+    firstOutput.onPrepare?.();
+    firstOutput.onAbort?.();
+    firstOutput.onAbort?.();
+    const retryOutput = tracked.renderRoot(second, renderContext);
+    retryOutput.onPrepare?.();
+    retryOutput.onCommit?.();
+
+    expect(commits).toEqual([
+      { phase: "prepared", epoch: 1n },
+      { phase: "aborted", epoch: 1n },
+      { phase: "prepared", epoch: 2n },
+      { phase: "committed", epoch: 2n },
+    ]);
+    expect(tracked.rootProvider()).toBe(second);
+  });
+
+  it("stages a prepared root once and cancels it when publication aborts", async () => {
+    const frame: SytuiCellFrame = {
+      spec: { contractId: "CellFrame", revision: "0.2" },
+      frameId: "bridge-frame",
+      sceneRevision: "1",
+      columns: 1,
+      rows: 1,
+      unicodeProfileHash: "1",
+      themeProfileHash: "1",
+      cursor: null,
+      styles: [],
+      links: [],
+      spans: [],
+      cells: [],
+      frameHash: "1",
+    };
+    const tracked = trackNativeRoot(() => ({ frame }));
+    const staged: Array<{ readonly frame: string; readonly rootEpoch: string }> = [];
+    const canceled: Array<{ readonly frame: string; readonly rootEpoch: string }> = [];
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      rootCommitSource: tracked,
+      onNativeRootPrepared: (correlation) => staged.push(correlation),
+      onNativeRootAborted: (correlation) => canceled.push(correlation),
+    });
+    const output = tracked.renderRoot(element, renderContext);
+
+    output.onPrepare?.();
+    output.onCommit?.();
+    expect(staged).toEqual([{ frame: "bridge-frame", rootEpoch: "1" }]);
+    expect(canceled).toEqual([]);
+
+    const abortedOutput = tracked.renderRoot(element, renderContext);
+    abortedOutput.onPrepare?.();
+    abortedOutput.onAbort?.();
+    expect(staged).toEqual([
+      { frame: "bridge-frame", rootEpoch: "1" },
+      { frame: "bridge-frame", rootEpoch: "2" },
+    ]);
+    expect(canceled).toEqual([{ frame: "bridge-frame", rootEpoch: "2" }]);
+    await bridge.dispose();
+  });
 });

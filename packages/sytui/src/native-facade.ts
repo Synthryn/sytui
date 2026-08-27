@@ -79,6 +79,11 @@ interface NativeFacadeBridgeOptions<State> {
     readonly frame: string;
     readonly rootEpoch: string;
   }) => void;
+  /** Cancels a prepared witness when publication aborts before host admission. */
+  readonly onNativeRootAborted?: (correlation: {
+    readonly frame: string;
+    readonly rootEpoch: string;
+  }) => void;
   /** Called after the initial native output reconciliation has drained. */
   readonly onNativeOutputReady?: () => void;
   /** Binds an applied native witness before its bytes reach the host writer. */
@@ -121,6 +126,9 @@ export class NativeFacadeBridge<State> {
   readonly #nativeOutputAuthority: boolean;
   readonly #onOutput: NativeOutputHandler | undefined;
   readonly #onNativeRootPrepared:
+    | ((correlation: { readonly frame: string; readonly rootEpoch: string }) => void)
+    | undefined;
+  readonly #onNativeRootAborted:
     | ((correlation: { readonly frame: string; readonly rootEpoch: string }) => void)
     | undefined;
   readonly #onNativeOutputReady: (() => void) | undefined;
@@ -190,6 +198,7 @@ export class NativeFacadeBridge<State> {
     this.#nativeOutputAuthority = options.nativeOutputAuthority === true;
     this.#onOutput = options.onOutput;
     this.#onNativeRootPrepared = options.onNativeRootPrepared;
+    this.#onNativeRootAborted = options.onNativeRootAborted;
     this.#onNativeOutputReady = options.onNativeOutputReady;
     this.#onNativeOutputCorrelation = options.onNativeOutputCorrelation;
     this.#onNativeOutputComplete = options.onNativeOutputComplete;
@@ -684,6 +693,18 @@ export class NativeFacadeBridge<State> {
   #queueRootCommit(commit: NativeRootCommit): void {
     if (this.#disposed) return;
 
+    if (commit.phase === "aborted") {
+      this.#cancelNativeRootCorrelation(commit);
+      if (this.#preparedRootCommit?.epoch === commit.epoch) {
+        this.#preparedRootCommit = null;
+        if (this.#orchestrator !== null) {
+          this.#notifySourceCommit?.("aborted-root");
+          this.#requestBackgroundDrain();
+        }
+      }
+      return;
+    }
+
     // Prepared roots must become visible to the native reconciler before the
     // source listener's already-queued scheduler microtask can run. The
     // corresponding committed phase still updates the public viewport and
@@ -704,7 +725,6 @@ export class NativeFacadeBridge<State> {
     this.#committedRootEpoch = commit.epoch;
     if (commit.epoch > this.#rootEpoch) this.#rootEpoch = commit.epoch;
     this.#committedRootCommit = commit;
-    this.#stageNativeRootCorrelation(commit);
     if (this.#preparedRootCommit?.epoch === commit.epoch) this.#preparedRootCommit = null;
     flushPendingNativePublicationsForEpoch(
       this.#nativeRouteBridge,
@@ -852,6 +872,12 @@ export class NativeFacadeBridge<State> {
     const frame = commit.frameId;
     if (frame === undefined || frame.length === 0) return;
     this.#onNativeRootPrepared?.({ frame, rootEpoch: String(commit.epoch) });
+  }
+
+  #cancelNativeRootCorrelation(commit: NativeRootCommit): void {
+    const frame = commit.frameId;
+    if (frame === undefined || frame.length === 0) return;
+    this.#onNativeRootAborted?.({ frame, rootEpoch: String(commit.epoch) });
   }
 }
 

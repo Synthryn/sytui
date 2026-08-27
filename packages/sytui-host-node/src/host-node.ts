@@ -64,7 +64,6 @@ import {
 import { SYNCHRONIZED_OUTPUT_DISABLE_BYTES } from "./writer.ts";
 import {
   NativeOutputBarrierQueue,
-  type NativeOutputCorrelation,
   type NativeOutputWatermarkInput,
   nativeOutputCloseError,
 } from "./native-output.ts";
@@ -258,9 +257,9 @@ export class NodeTerminalHost {
   deferNativeOutputBarriers = (): void => this.#nativeOutputBarriers.deferUntilReady();
 
   /** Stage the public frame/root witness before its native transaction is admitted. */
-  stageNativeOutputCorrelation = (correlation: NativeOutputCorrelation): void => {
-    this.#nativeOutputCorrelations.stage(correlation);
-  };
+  stageNativeOutputCorrelation = this.#nativeOutputCorrelations.stage;
+
+  cancelNativeOutputCorrelation = this.#nativeOutputCorrelations.cancel;
 
   /** Bind the applied native witness to a staged public output barrier. */
   bindNativeOutputCorrelation = (watermark: NativeOutputWatermarkInput): void => {
