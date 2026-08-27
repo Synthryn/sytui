@@ -367,8 +367,8 @@ const accessibilityShortcut = accessibility.openView;
 const resourceProfile: ResourceProfile = {
   profileId: "product:0.1",
   revision: "0.1",
-  memoryBytes: 4096,
-  stackBytes: 1024,
+  memoryBytes: 64 * 1024 * 1024,
+  stackBytes: 1024 * 1024,
   executionMicros: 1000,
   hostCallMicros: 500,
   messageBytes: 4096,
