@@ -167,6 +167,16 @@ test("requires the declared Node evidence cell in standalone CI", () => {
   assert.match(workflow, /run: npm run check/u);
 });
 
+test("requires the aggregate gate to consume packed Node and Bun candidates", () => {
+  const workflow = readFileSync(CI_WORKFLOW, "utf8");
+  assert.match(workflow, /\n  native-artifact-aggregate:\n/u);
+  assert.match(workflow, /run: npm run pack:aggregate-candidate/u);
+  assert.match(
+    workflow,
+    /run: bun packages\/sytui\/scripts\/pack-check\.mjs --aggregate-candidate/u,
+  );
+});
+
 test("preserves release metadata in the packed manifest without publishing it", () => {
   const workspace = mkdtempSync(join(tmpdir(), "sytui-metadata-pack-"));
   const cache = mkdtempSync(join(tmpdir(), "sytui-metadata-cache-"));
