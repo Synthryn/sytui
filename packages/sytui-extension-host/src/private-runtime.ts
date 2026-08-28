@@ -25,8 +25,6 @@ import {
   PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES,
   PRIVATE_RUNTIME_SCAVENGE_MAX_MS,
   PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
-  PRIVATE_RUNTIME_SIGNAL_MAX_MS,
-  PRIVATE_RUNTIME_SIGNAL_MAX_WORK,
   capturePrivateRuntimeDirectoryOwnership,
   closePrivateRuntimeDescriptor,
   closePrivateRuntimeQuarantine,
@@ -48,6 +46,8 @@ import { copyBytes, decodeProcessOutput, decodeUtf8, encodeUtf8 } from "./truste
 
 export type { PrivateRuntimeLease, PrivateRuntimeOwnership } from "./private-runtime-cleanup.ts";
 
+const REFLECT_APPLY = Reflect.apply;
+const PROCESS_ONCE = process.once.bind(process);
 const PRIVATE_RUNTIME_DIRECTORY_PATTERN = /^sytui-node-worker-(\d+)-[A-Za-z0-9]+$/u;
 const PRIVATE_RUNTIME_OWNER_PATTERN =
   /^sytui-node-worker-owner-v1\npid=(\d+)\nstart=([A-Za-z0-9_-]+)\n$/u;
@@ -66,10 +66,10 @@ const PRIVATE_RUNTIME_SCAVENGE_DIRECTORY_MAX_MS = Math.floor(PRIVATE_RUNTIME_SCA
 const privateRuntimeLeases = new Map<string, PrivateRuntimeLease>();
 const privateRuntimeQuarantines = new Map<string, PrivateRuntimeQuarantine>();
 let privateRuntimeCleanupRegistered = false;
-let privateRuntimeSignalHandled = false;
-
-const HOST_PROCESS_START_TOKEN = processStartToken(process.pid);
-scavengePrivateRuntimeDirectories();
+let privateRuntimeInitialization: "uninitialized" | "initializing" | "initialized" =
+  "uninitialized";
+let hostProcessId: number | null = null;
+let hostProcessStartToken: string | null = null;
 
 interface PrivateRuntimeOwner {
   readonly pid: number;
@@ -81,13 +81,33 @@ interface PrivateRuntimeOwnershipRecord extends PrivateRuntimeOwnership {
   readonly ownerBytes: Uint8Array;
 }
 
+/** Initialize process identity and reclaim abandoned private runtimes on first host use. */
+export function initializePrivateRuntime(): void {
+  if (privateRuntimeInitialization !== "uninitialized") return;
+  privateRuntimeInitialization = "initializing";
+  try {
+    hostProcessId = process.pid;
+    hostProcessStartToken = processStartToken(hostProcessId);
+    scavengePrivateRuntimeDirectories();
+  } finally {
+    privateRuntimeInitialization = "initialized";
+  }
+}
+
+function hostProcessIdValue(): number {
+  if (hostProcessId !== null) return hostProcessId;
+  initializePrivateRuntime();
+  return hostProcessId ?? process.pid;
+}
+
 export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
   let directory: string | null = null;
   let directoryOwnership: PrivateRuntimeDirectoryOwnership | null = null;
   let lockDescriptor: number | null = null;
   try {
+    initializePrivateRuntime();
     directory = mkdtempSync(
-      join(PRIVATE_RUNTIME_ROOT, `${PRIVATE_RUNTIME_PREFIX}${String(process.pid)}-`),
+      join(PRIVATE_RUNTIME_ROOT, `${PRIVATE_RUNTIME_PREFIX}${String(hostProcessIdValue())}-`),
     );
     lockDescriptor = openSync(
       join(directory, PRIVATE_RUNTIME_OWNER_FILE),
@@ -96,7 +116,10 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
     );
     writePrivateRuntimeBytes(
       lockDescriptor,
-      ownerRecord(process.pid, HOST_PROCESS_START_TOKEN ?? `pid-${String(process.pid)}`),
+      ownerRecord(
+        hostProcessIdValue(),
+        hostProcessStartToken ?? `pid-${String(hostProcessIdValue())}`,
+      ),
     );
     const lockStats = fstatSync(lockDescriptor, { bigint: false });
     if (!isPrivateRuntimeLockStats(lockStats)) throw new Error("private owner record is invalid");
@@ -131,7 +154,10 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
         null,
         createCleanupBudget(PRIVATE_RUNTIME_CLEANUP_MAX_WORK, PRIVATE_RUNTIME_CLEANUP_MAX_MS),
         null,
-        ownerRecord(process.pid, HOST_PROCESS_START_TOKEN ?? `pid-${String(process.pid)}`),
+        ownerRecord(
+          hostProcessIdValue(),
+          hostProcessStartToken ?? `pid-${String(hostProcessIdValue())}`,
+        ),
       );
       if (result.quarantine !== null) closePrivateRuntimeQuarantine(result.quarantine);
     }
@@ -158,7 +184,10 @@ function releaseTrackedPrivateRuntimeLease(
     lease.lockDescriptor,
     budget,
     privateRuntimeQuarantines.get(lease.directory) ?? null,
-    ownerRecord(process.pid, HOST_PROCESS_START_TOKEN ?? `pid-${String(process.pid)}`),
+    ownerRecord(
+      hostProcessIdValue(),
+      hostProcessStartToken ?? `pid-${String(hostProcessIdValue())}`,
+    ),
   );
   if (result.quarantine !== null) privateRuntimeQuarantines.set(lease.directory, result.quarantine);
   if (!result.removed) return;
@@ -172,21 +201,23 @@ function releaseTrackedPrivateRuntimeLease(
 function registerPrivateRuntimeCleanup(): void {
   if (privateRuntimeCleanupRegistered) return;
   privateRuntimeCleanupRegistered = true;
-  process.once("exit", () => {
-    if (privateRuntimeSignalHandled) return;
-    cleanupPrivateRuntimeDirectories(
-      PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
-      PRIVATE_RUNTIME_CLEANUP_MAX_MS,
-    );
-  });
-  process.once("SIGTERM", () => {
-    privateRuntimeSignalHandled = true;
-    cleanupPrivateRuntimeDirectories(
-      PRIVATE_RUNTIME_SIGNAL_MAX_WORK,
-      PRIVATE_RUNTIME_SIGNAL_MAX_MS,
-    );
-    process.exit(128 + 15);
-  });
+  REFLECT_APPLY(PROCESS_ONCE, process, [
+    "exit",
+    () => {
+      cleanupPrivateRuntimeDirectories(
+        PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
+        PRIVATE_RUNTIME_CLEANUP_MAX_MS,
+      );
+    },
+  ]);
+}
+
+/** Release active private runtime leases without changing the host process policy. */
+export function cleanupPrivateRuntime(): void {
+  cleanupPrivateRuntimeDirectories(
+    PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
+    PRIVATE_RUNTIME_CLEANUP_MAX_MS,
+  );
 }
 
 function cleanupPrivateRuntimeDirectories(maxWork: number, maxMilliseconds: number): void {

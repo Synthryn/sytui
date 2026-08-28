@@ -81,8 +81,6 @@ export {
   PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES,
   PRIVATE_RUNTIME_SCAVENGE_MAX_MS,
   PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
-  PRIVATE_RUNTIME_SIGNAL_MAX_MS,
-  PRIVATE_RUNTIME_SIGNAL_MAX_WORK,
   capturePrivateRuntimeDirectoryOwnership,
   closePrivateRuntimeDescriptor,
   closePrivateRuntimeQuarantine,

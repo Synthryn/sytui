@@ -190,6 +190,17 @@ interface OversizedReclaimResult {
   readonly laterRemovedWithPayloadRemaining: boolean;
 }
 
+interface LazyScavengingSnapshot {
+  readonly untouchedAfterImport: boolean;
+  readonly signalListenersBefore: number;
+  readonly signalListenersAfterImport: number;
+  readonly processPidReadsAfterImport: number;
+  readonly processPidReadsAfterFirstUse: number;
+  readonly processPidReadsAfterRepeatedUse: number;
+  readonly removedAfterFirstUse: boolean;
+  readonly preservedAfterRepeatedUse: boolean;
+}
+
 function runConcurrentWorkerProbe(
   source: string,
   environment: NodeJS.ProcessEnv = process.env,
@@ -390,6 +401,45 @@ function parseBoundedScavengingResult(value: string): BoundedScavengingResult {
     throw new Error("bounded scavenging probe returned an invalid result");
   }
   return { remaining: parsed.remaining };
+}
+
+function parseLazyScavengingSnapshot(value: string): LazyScavengingSnapshot {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch (cause: unknown) {
+    throw new Error("lazy scavenger probe returned malformed JSON", { cause });
+  }
+  if (!isLazyScavengingSnapshot(parsed))
+    throw new Error("lazy scavenger probe returned an invalid result");
+  return parsed;
+}
+
+function isLazyScavengingSnapshot(value: unknown): value is LazyScavengingSnapshot {
+  if (typeof value !== "object" || value === null) return false;
+  return (
+    "untouchedAfterImport" in value &&
+    typeof value.untouchedAfterImport === "boolean" &&
+    "signalListenersBefore" in value &&
+    typeof value.signalListenersBefore === "number" &&
+    Number.isSafeInteger(value.signalListenersBefore) &&
+    "signalListenersAfterImport" in value &&
+    typeof value.signalListenersAfterImport === "number" &&
+    Number.isSafeInteger(value.signalListenersAfterImport) &&
+    "processPidReadsAfterImport" in value &&
+    typeof value.processPidReadsAfterImport === "number" &&
+    Number.isSafeInteger(value.processPidReadsAfterImport) &&
+    "processPidReadsAfterFirstUse" in value &&
+    typeof value.processPidReadsAfterFirstUse === "number" &&
+    Number.isSafeInteger(value.processPidReadsAfterFirstUse) &&
+    "processPidReadsAfterRepeatedUse" in value &&
+    typeof value.processPidReadsAfterRepeatedUse === "number" &&
+    Number.isSafeInteger(value.processPidReadsAfterRepeatedUse) &&
+    "removedAfterFirstUse" in value &&
+    typeof value.removedAfterFirstUse === "boolean" &&
+    "preservedAfterRepeatedUse" in value &&
+    typeof value.preservedAfterRepeatedUse === "boolean"
+  );
 }
 
 function setDetachedField(target: object, property: PropertyKey, value: unknown): void {
@@ -805,7 +855,8 @@ describe("production process boundary launchers", () => {
       "const foreign = mkdtempSync(`/tmp/sytui-node-worker-${foreignPid}-`);",
       "writeFileSync(`${foreign}/.sytui-owner`, `sytui-node-worker-owner-v1\\npid=${String(process.pid)}\\nstart=foreign\\n`);",
       "chmodSync(`${foreign}/.sytui-owner`, 0o600);",
-      `await import(${JSON.stringify(privateRuntimeUrl)});`,
+      `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+      "initializePrivateRuntime();",
       "const preserved = existsSync(foreign);",
       "rmSync(foreign, { recursive: true, force: true });",
       "process.stdout.write(JSON.stringify({ preserved }));",
@@ -827,7 +878,8 @@ describe("production process boundary launchers", () => {
         "const directory = mkdtempSync(`/tmp/sytui-node-worker-${String(process.pid)}-`);",
         "writeFileSync(`${directory}/.sytui-owner`, `sytui-node-worker-owner-v1\\npid=${String(process.pid)}\\nstart=reused-pid-token\\n`);",
         "chmodSync(`${directory}/.sytui-owner`, 0o600);",
-        `await import(${JSON.stringify(privateRuntimeUrl)});`,
+        `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "initializePrivateRuntime();",
         "const preserved = existsSync(directory);",
         "rmSync(directory, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify({ preserved }));",
@@ -842,78 +894,140 @@ describe("production process boundary launchers", () => {
   it.skipIf(process.platform === "win32")(
     "bounds global runtime scavenging to a finite directory scan",
     async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-bounded-scavenger-"));
+      const probeEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+        TMPDIR: runtimeRoot,
+      };
       const privateRuntimeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
       const source = [
         'import { existsSync, mkdtempSync, rmSync } from "node:fs";',
-        "const directories = Array.from({ length: 5000 }, () => mkdtempSync('/tmp/sytui-node-worker-31337-'));",
-        `await import(${JSON.stringify(privateRuntimeUrl)});`,
+        'import { join } from "node:path";',
+        `const runtimeRoot = ${JSON.stringify(runtimeRoot)};`,
+        "const directories = Array.from({ length: 5000 }, () => mkdtempSync(join(runtimeRoot, 'sytui-node-worker-31337-')));",
+        `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "initializePrivateRuntime();",
         "const remaining = directories.filter((directory) => existsSync(directory)).length;",
         "for (const directory of directories) rmSync(directory, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify({ remaining }));",
       ].join("\n");
-      const result = await runConcurrentWorkerProbe(source);
-      expect(result.status).toBe(0);
-      expect(result.stderr).toBe("");
-      const value = parseBoundedScavengingResult(result.stdout);
-      expect(value.remaining).toBeGreaterThan(0);
+      try {
+        const result = await runConcurrentWorkerProbe(source, probeEnvironment);
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        const value = parseBoundedScavengingResult(result.stdout);
+        expect(value.remaining).toBeGreaterThan(0);
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
     },
   );
 
   it.skipIf(!supportedNodeWorkerRuntime)(
-    "cleans the private runtime before honoring SIGTERM",
-    async () => {
-      const processPermissionUrl = pathToFileURL(
-        fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
-      ).href;
-      const source = [
-        `const { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});`,
-        "const runtime = resolveTrustedNodeWorkerRuntime();",
-        "if (runtime === null) process.exit(71);",
-        "process.stdout.write(`${runtime.executable}\\n`);",
-        "setInterval(() => undefined, 1_000);",
-        'setTimeout(() => process.kill(process.pid, "SIGTERM"), 10);',
-      ].join("\n");
-      const result = await runConcurrentWorkerProbe(source);
-      const executable = result.stdout.trim();
-      expect(result.status).toBe(143);
-      expect(executable).toMatch(/^\/tmp\/sytui-node-worker-\d+-[A-Za-z0-9]+\//u);
-      expect(existsSync(executable)).toBe(false);
-    },
-  );
-
-  it.skipIf(process.platform === "win32")(
-    "does not run an unbounded exit cleanup pass after bounded SIGTERM cleanup",
+    "keeps SIGTERM host-controlled and exposes explicit runtime cleanup",
     async () => {
       const privateRuntimeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
       const source = [
-        'import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";',
-        `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        'import { existsSync } from "node:fs";',
+        "let applicationSignalCalls = 0; const applicationSignalListener = () => { applicationSignalCalls += 1; }; process.on('SIGTERM', applicationSignalListener);",
+        'const signalListenersBefore = process.listenerCount("SIGTERM");',
+        `const { cleanupPrivateRuntime, createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const signalListenersAfterImport = process.listenerCount('SIGTERM');",
         "const lease = createPrivateRuntimeLease();",
         "if (lease === null) process.exit(71);",
-        "for (let index = 0; index < 1000; index += 1) writeFileSync(`${lease.directory}/entry-${String(index)}`, 'x');",
-        "const originalExit = process.exit;",
-        "process.exit = () => process;",
-        "const snapshot = () => { const name = readdirSync('/tmp').find((entry) => entry.startsWith(`sytui-node-worker-quarantine-${String(process.pid)}-`)); if (name === undefined) return { source: existsSync(lease.directory), quarantine: false, payload: null, trash: null }; return { source: existsSync(lease.directory), quarantine: true, payload: readdirSync(`/tmp/${name}/payload`).length, trash: readdirSync(`/tmp/${name}/.sytui-trash`).length }; };",
-        "process.emit('SIGTERM');",
-        "const afterSignal = snapshot();",
-        "process.emit('exit', 143);",
-        "const afterExit = snapshot();",
-        "process.exit = originalExit;",
-        "for (const name of readdirSync('/tmp')) if (name.startsWith(`sytui-node-worker-quarantine-${String(process.pid)}-`)) rmSync(`/tmp/${name}`, { recursive: true, force: true });",
-        "rmSync(lease.directory, { recursive: true, force: true });",
-        "const unchanged = JSON.stringify(afterSignal) === JSON.stringify(afterExit);",
-        "const bounded = afterSignal.source === false && afterSignal.quarantine === true && afterSignal.payload !== null;",
-        "if (!unchanged || !bounded) process.exitCode = 72;",
-        "process.stdout.write(JSON.stringify({ unchanged, bounded }));",
+        "const signalListenersAfterUse = process.listenerCount('SIGTERM');",
+        "const emitted = process.emit('SIGTERM');",
+        "const remainsAfterSignal = existsSync(lease.directory);",
+        "cleanupPrivateRuntime();",
+        "const removedAfterCleanup = !existsSync(lease.directory);",
+        "cleanupPrivateRuntime();",
+        "const remainsAfterRepeatedCleanup = existsSync(lease.directory);",
+        "process.removeListener('SIGTERM', applicationSignalListener);",
+        "process.stdout.write(JSON.stringify({ signalListenersBefore, signalListenersAfterImport, signalListenersAfterUse, applicationSignalCalls, emitted, remainsAfterSignal, removedAfterCleanup, remainsAfterRepeatedCleanup }));",
       ].join("\n");
       const result = await runConcurrentWorkerProbe(source);
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
-      expect(result.stdout).toBe(JSON.stringify({ unchanged: true, bounded: true }));
+      expect(result.stdout).toBe(
+        JSON.stringify({
+          signalListenersBefore: 1,
+          signalListenersAfterImport: 1,
+          signalListenersAfterUse: 1,
+          applicationSignalCalls: 1,
+          emitted: true,
+          remainsAfterSignal: true,
+          removedAfterCleanup: true,
+          remainsAfterRepeatedCleanup: false,
+        }),
+      );
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "defers private runtime scavenging and runs it once across concurrent initialization",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-lazy-scavenger-"));
+      const probeEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+        TMPDIR: runtimeRoot,
+      };
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { createRequire } from "node:module";',
+        "const require = createRequire(import.meta.url);",
+        "const fs = require('node:fs');",
+        "const path = require('node:path');",
+        `const runtimeRoot = ${JSON.stringify(runtimeRoot)};`,
+        "const makeOrphan = () => { const directory = fs.mkdtempSync(path.join(runtimeRoot, 'sytui-node-worker-2000000000-')); fs.writeFileSync(path.join(directory, '.sytui-owner'), 'sytui-node-worker-owner-v1\\npid=2000000000\\nstart=orphan\\n'); fs.chmodSync(path.join(directory, '.sytui-owner'), 0o600); return directory; };",
+        "const first = makeOrphan();",
+        "const processPid = process.pid; let processPidReads = 0; Object.defineProperty(process, 'pid', { configurable: true, get: () => { processPidReads += 1; return processPid; } });",
+        "const signalListenersBefore = process.listenerCount('SIGTERM');",
+        `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const untouchedAfterImport = fs.existsSync(first);",
+        "const signalListenersAfterImport = process.listenerCount('SIGTERM');",
+        "const processPidReadsAfterImport = processPidReads;",
+        "await Promise.all(Array.from({ length: 16 }, async () => initializePrivateRuntime()));",
+        "const removedAfterFirstUse = !fs.existsSync(first);",
+        "const processPidReadsAfterFirstUse = processPidReads;",
+        "const second = makeOrphan();",
+        "await Promise.all(Array.from({ length: 16 }, async () => initializePrivateRuntime()));",
+        "const preservedAfterRepeatedUse = fs.existsSync(second);",
+        "const processPidReadsAfterRepeatedUse = processPidReads;",
+        "fs.rmSync(first, { recursive: true, force: true });",
+        "fs.rmSync(second, { recursive: true, force: true });",
+        "Object.defineProperty(process, 'pid', { configurable: true, value: processPid, writable: false });",
+        "process.stdout.write(JSON.stringify({ untouchedAfterImport, signalListenersBefore, signalListenersAfterImport, processPidReadsAfterImport, processPidReadsAfterFirstUse, processPidReadsAfterRepeatedUse, removedAfterFirstUse, preservedAfterRepeatedUse }));",
+      ].join("\n");
+      try {
+        const result = await runConcurrentWorkerProbe(source, probeEnvironment);
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        const snapshot = parseLazyScavengingSnapshot(result.stdout);
+        expect(snapshot).toMatchObject({
+          untouchedAfterImport: true,
+          signalListenersBefore: 0,
+          signalListenersAfterImport: 0,
+          processPidReadsAfterImport: 0,
+          removedAfterFirstUse: true,
+          preservedAfterRepeatedUse: true,
+        });
+        expect(snapshot.processPidReadsAfterFirstUse).toBeGreaterThan(0);
+        expect(snapshot.processPidReadsAfterRepeatedUse).toBe(
+          snapshot.processPidReadsAfterFirstUse,
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
     },
   );
 
@@ -967,7 +1081,8 @@ describe("production process boundary launchers", () => {
         try {
           const scavengerSource = [
             'import { existsSync } from "node:fs";',
-            `await import(${JSON.stringify(privateRuntimeUrl)});`,
+            `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+            "initializePrivateRuntime();",
             `process.stdout.write(JSON.stringify({ orphan: existsSync(${JSON.stringify(orphanDirectory)}), live: existsSync(${JSON.stringify(liveDirectory)}), foreign: existsSync(${JSON.stringify(foreignDirectory)}) }));`,
           ].join("\n");
           const result = await runConcurrentWorkerProbe(scavengerSource, probeEnvironment);
@@ -1077,7 +1192,8 @@ describe("production process boundary launchers", () => {
         const firstSource = [
           'import { existsSync, readdirSync } from "node:fs";',
           'import { join } from "node:path";',
-          `await import(${JSON.stringify(privateRuntimeUrl)});`,
+          `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+          "initializePrivateRuntime();",
           `const runtimeRoot = ${JSON.stringify(runtimeRoot)};`,
           `const names = readdirSync(runtimeRoot); const quarantineName = names.find((name) => name.startsWith(${JSON.stringify(quarantinePrefix)}));`,
           "const payloadPath = quarantineName === undefined ? null : join(runtimeRoot, quarantineName, 'payload');",
@@ -1133,7 +1249,8 @@ describe("production process boundary launchers", () => {
         "chmodSync(`${quarantine}/.sytui-owner`, 0o600);",
         "mkdirSync(`${quarantine}/.sytui-trash`, 0o700);",
         "symlinkSync(target, `${quarantine}/.sytui-trash/entry-0`);",
-        `await import(${JSON.stringify(privateRuntimeUrl)});`,
+        `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "initializePrivateRuntime();",
         "const recovered = !existsSync(quarantine);",
         "const targetPreserved = existsSync(`${target}/marker`);",
         "rmSync(quarantine, { recursive: true, force: true });",

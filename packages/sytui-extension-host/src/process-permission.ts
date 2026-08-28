@@ -18,6 +18,7 @@ import {
 import { basename, dirname, isAbsolute, join } from "node:path";
 import {
   createPrivateRuntimeLease,
+  initializePrivateRuntime,
   releasePrivateRuntimeLease,
   type PrivateRuntimeLease,
 } from "./private-runtime.ts";
@@ -148,6 +149,7 @@ export function resolveNodeWorkerRuntime(): NodeWorkerRuntime | null {
 /** Resolve the private runtime record used by process-boundary verification and launch. */
 export function resolveTrustedNodeWorkerRuntime(): NodeWorkerRuntime | null {
   if (process.platform !== "darwin" && process.platform !== "linux") return null;
+  initializePrivateRuntime();
   if (cachedNodeWorkerRuntime !== undefined) {
     return cachedNodeWorkerRuntime === null
       ? null
