@@ -284,6 +284,55 @@ function htmlTagEnd(value, start) {
   return -1;
 }
 
+function maskPayloadDelimiters(value, separator) {
+  let output = "";
+  for (let index = 0; index < value.length; index += 1) {
+    if (value.startsWith("<!--", index)) {
+      output += separator;
+      index += 3;
+      continue;
+    }
+    if (value.startsWith("-->", index)) {
+      output += separator;
+      index += 2;
+      continue;
+    }
+    if (value.startsWith("<![CDATA[", index)) {
+      output += separator;
+      index += 8;
+      continue;
+    }
+    if (value.startsWith("]]>", index)) {
+      output += separator;
+      index += 2;
+      continue;
+    }
+    if (value.startsWith("<?", index)) {
+      output += separator;
+      index += 1;
+      while (index + 1 < value.length && /[A-Za-z0-9_.:-]/u.test(value[index + 1])) {
+        index += 1;
+      }
+      continue;
+    }
+    if (value.startsWith("?>", index)) {
+      output += separator;
+      index += 1;
+      continue;
+    }
+    if (value[index] === "<") {
+      const end = htmlTagEnd(value, index + 1);
+      if (end >= 0) {
+        output += separator;
+        index = end;
+        continue;
+      }
+    }
+    output += value[index];
+  }
+  return output;
+}
+
 function htmlTagText(tag) {
   const name = tag.match(/^<\/?(?<name>[A-Za-z][A-Za-z0-9:-]*)\b/u)?.groups?.name;
   if (name?.toLowerCase() !== "img") return "";
@@ -507,6 +556,34 @@ function structuralMarkerCounts(line) {
   });
 }
 
+function addPayloadSliceCandidates(candidates, value) {
+  const variants = new Set([
+    value,
+    maskPayloadDelimiters(value, " "),
+    maskPayloadDelimiters(value, "\n"),
+  ]);
+  for (const variant of variants) {
+    candidates.add(variant);
+    for (const line of variant.split(/\r?\n/gu)) {
+      for (const match of line.matchAll(/(?:^|[ \t])(### \[TASK-[^\]\r\n]+\][^\r\n]*)/gu)) {
+        candidates.add(match[1]);
+      }
+      for (const match of line.matchAll(
+        /(?:^|[ \t])([-*][ \t]+\*{2}(?:Status|Depends on):\*{2}[ \t]*[^\r\n]*)/giu,
+      )) {
+        candidates.add(match[1]);
+      }
+      const pipeIndexes = [];
+      for (let index = 0; index < line.length; index += 1) {
+        if (line[index] === "|") pipeIndexes.push(index);
+      }
+      for (let start = 0; start + 3 < pipeIndexes.length; start += 1) {
+        candidates.add(line.slice(pipeIndexes[start], pipeIndexes[start + 3] + 1));
+      }
+    }
+  }
+}
+
 function declarationLineCandidates(line) {
   const candidates = new Set(structuralLineCandidates(line));
   const pending = Array.from(candidates);
@@ -531,6 +608,7 @@ function declarationLineCandidates(line) {
       }
     }
   }
+  for (const candidate of Array.from(candidates)) addPayloadSliceCandidates(candidates, candidate);
   return [...candidates];
 }
 

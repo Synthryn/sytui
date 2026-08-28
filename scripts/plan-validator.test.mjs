@@ -629,6 +629,40 @@ This prose mentions - **Status:** Unknown as an example.
   assert.doesNotThrow(() => validatePlan(ordinaryExample, { mode: "release" }));
 });
 
+void test("rejects canonical declarations anywhere in hidden container payloads", () => {
+  const source = releasePlan();
+  const field = "- **Status:** Complete";
+  const row = `| ${CANONICAL_FINDING_ROWS[0].join(" | ")} |`;
+  const duplicates = [
+    `<?sytui-plan note ${field}?>`,
+    `<?sytui-plan note ${row}?>`,
+    `<!--\nordinary\n${field} -->`,
+    `<!--\nordinary\n${row} -->`,
+    `<?sytui-plan\nordinary\n${field} ?>`,
+    `<?sytui-plan\nordinary\n${row} ?>`,
+    `<![CDATA[\nordinary\n${field}]]>`,
+    `<![CDATA[\nordinary\n${row}]]>`,
+    `<div>\nordinary\n${field}</div>`,
+    `<div>\nordinary\n${row}</div>`,
+  ];
+  for (const duplicate of duplicates) {
+    assert.throws(
+      () => validatePlan(`${source}\n${duplicate}`, { mode: "release" }),
+      /structural census|hidden|masked/u,
+    );
+  }
+
+  const ordinary = [
+    "<!--\nordinary\n- **Status:** Pending -->",
+    "<?sytui-plan ordinary - **Status:** Pending?>",
+    "<![CDATA[\nordinary\n- **Depends on:** TASK-999]]>",
+    "<div>\nordinary\n| AUDIT-001 | Accepted | TASK-001 |</div>",
+  ];
+  for (const example of ordinary) {
+    assert.doesNotThrow(() => validatePlan(`${source}\n${example}`, { mode: "release" }));
+  }
+});
+
 void test("normalizes more than eight nested inline wrappers in every finding table width", () => {
   const source = releasePlan();
   const wrappers = [
