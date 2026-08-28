@@ -95,8 +95,7 @@ const RETIRED_IDENTIFIERS = Object.freeze([
 const RETIRED_IDENTIFIER_SET = new Set(RETIRED_IDENTIFIERS);
 const RETIRED_MODULE_SET = new Set(RETIRED_MODULE_NAMES);
 
-const SOURCE_WORKSPACE_ROOTS = Object.freeze(["examples", "packages"]);
-const SOURCE_DIRECTORY_NAMES = Object.freeze(["src", "test", "scripts"]);
+const SOURCE_ROOTS = Object.freeze(["benchmarks", "examples", "packages"]);
 const ARTIFACT_ROOTS = Object.freeze(["benchmarks", "examples", "packages"]);
 const SOURCE_FILE_PATTERN = /\.(?:c?js|mjs|ts|tsx)$/u;
 const REGULAR_EXPRESSION_PREFIXES = new Set([
@@ -169,18 +168,9 @@ function artifactDirectories(root) {
 
 function sourceFiles(root) {
   const files = [];
-  const benchmarkRoot = join(root, "benchmarks");
-  if (existsSync(benchmarkRoot)) collectCodeFiles(benchmarkRoot, files, true);
-  for (const workspaceRootName of SOURCE_WORKSPACE_ROOTS) {
-    const workspaceRoot = join(root, workspaceRootName);
-    if (!existsSync(workspaceRoot)) continue;
-    for (const entry of sortedEntries(workspaceRoot)) {
-      if (!entry.isDirectory() || entry.name === "node_modules") continue;
-      for (const sourceDirectoryName of SOURCE_DIRECTORY_NAMES) {
-        const sourceDirectory = join(workspaceRoot, entry.name, sourceDirectoryName);
-        if (existsSync(sourceDirectory)) collectCodeFiles(sourceDirectory, files, true);
-      }
-    }
+  for (const sourceRoot of SOURCE_ROOTS) {
+    const directory = join(root, sourceRoot);
+    if (existsSync(directory)) collectCodeFiles(directory, files, true);
   }
   for (const directory of artifactDirectories(root)) collectCodeFiles(directory, files, false);
   return files.toSorted(compareStrings);
