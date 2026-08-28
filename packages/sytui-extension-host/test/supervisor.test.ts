@@ -4,6 +4,7 @@ import { SYTUI_CORE_REVISION } from "@sytui/spec";
 import { describe, expect, it } from "vitest";
 
 import {
+  admitComponentHost,
   componentFailure,
   createComponentSupervisor,
   ComponentRunnerHandle,
@@ -786,6 +787,34 @@ describe("SyTUI supervised Component test host", () => {
       code: "SYTUI_COMPONENT_INVALID_INPUT",
       operation: "component.policy",
     });
+  });
+
+  it("keeps policy admission independent of caller-controlled Object.freeze", () => {
+    const freezeDescriptor = requireDefined(
+      Object.getOwnPropertyDescriptor(Object, "freeze"),
+      "Object.freeze is unavailable",
+    );
+    const manifestValue = manifestWithoutExtensionApi();
+    const policyValue = policy({
+      legacyExtensionApiCompatibility: { expiresAt: "2099-01-01T00:00:00.000Z" },
+    });
+    Object.defineProperty(Object, "freeze", {
+      ...freezeDescriptor,
+      value: (): never => {
+        throw new Error("caller-controlled Object.freeze was called");
+      },
+    });
+    try {
+      const result = admitComponentHost(manifestValue, policyValue, {
+        nowEpochMs: Date.parse("2025-01-01T00:00:00.000Z"),
+      });
+      const admission = requireSuccess(result);
+      expect(admission.policy.legacyExtensionApiCompatibility).toEqual({
+        expiresAt: "2099-01-01T00:00:00.000Z",
+      });
+    } finally {
+      Object.defineProperty(Object, "freeze", freezeDescriptor);
+    }
   });
 
   it("admits a Component only when its API range includes the host version", async () => {

@@ -1,8 +1,9 @@
 import type { JsonObject, JsonValue } from "@sytui/spec";
 
 import type { LegacyExtensionApiCompatibility } from "./contracts.ts";
+import { immutableRecord } from "./detached-record.ts";
 
-const LEGACY_COMPATIBILITY_KEYS = Object.freeze(["expiresAt"]);
+const LEGACY_COMPATIBILITY_KEYS = ["expiresAt"] as const;
 const LEGACY_EXPIRY_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
 
 export function parseLegacyExtensionApiCompatibility(
@@ -13,7 +14,7 @@ export function parseLegacyExtensionApiCompatibility(
   if (object === null || !hasExactKeys(object)) return null;
   const expiresAt = object["expiresAt"];
   if (typeof expiresAt !== "string" || !isLegacyCompatibilityExpiry(expiresAt)) return null;
-  return Object.freeze({ expiresAt });
+  return immutableRecord<LegacyExtensionApiCompatibility>([["expiresAt", expiresAt]]);
 }
 
 export function isLegacyCompatibilityActive(

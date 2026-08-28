@@ -19,6 +19,9 @@ import {
 
 const OBJECT_DEFINE_PROPERTY = Object.defineProperty;
 const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
+const HASH_PROBE = createHash("sha256");
+const HASH_PROTOTYPE = Reflect.getPrototypeOf(HASH_PROBE);
+if (HASH_PROTOTYPE === null) throw new Error("hash prototype is unavailable");
 
 function replaceIntrinsic(target: object, property: PropertyKey, replacement: unknown): () => void {
   const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(target, property);
@@ -85,6 +88,12 @@ describe("trusted Component byte boundaries", () => {
       }),
       replaceIntrinsic(TextDecoder.prototype, "decode", (): never => {
         throw new Error("tampered TextDecoder.prototype.decode was called");
+      }),
+      replaceIntrinsic(HASH_PROTOTYPE, "update", (): never => {
+        throw new Error("tampered hash update was called");
+      }),
+      replaceIntrinsic(HASH_PROTOTYPE, "digest", (): never => {
+        throw new Error("tampered hash digest was called");
       }),
     ];
     try {
