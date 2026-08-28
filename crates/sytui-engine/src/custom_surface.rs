@@ -20,9 +20,31 @@ pub const MAX_CUSTOM_SURFACE_RUNS: usize = 4_096;
 pub const MAX_CUSTOM_SURFACE_TEXT_BYTES: usize = 4_194_304;
 /// Maximum UTF-16 units admitted across one custom surface render.
 pub const MAX_CUSTOM_SURFACE_TEXT_UNITS: usize = 1_000_000;
+/// Maximum UTF-8 bytes retained by custom-surface style and ownership metadata.
+pub const MAX_CUSTOM_SURFACE_METADATA_BYTES: usize = 1_048_576;
 /// Maximum number of style attributes carried by one visual span.
 pub const MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES: usize = 5;
 const MAX_OWNER_LENGTH: usize = 128;
+const ANSI16_COLOR_NAMES: [&str; 16] = [
+    "black",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "magenta",
+    "cyan",
+    "white",
+    "bright-black",
+    "bright-red",
+    "bright-green",
+    "bright-yellow",
+    "bright-blue",
+    "bright-magenta",
+    "bright-cyan",
+    "bright-white",
+];
+const COLOR_LITERAL_PREFIXES: [&str; 8] =
+    ["ansi16:", "ansi16-", "ansi256:", "ansi256-", "truecolor:", "truecolor-", "rgb:", "rgb-"];
 
 /// A bounded rectangle in surface coordinates.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -237,18 +259,20 @@ struct NativeState {
     output_spans: usize,
     text_bytes: usize,
     text_units: usize,
+    retained_metadata_bytes: usize,
     malformed_text_clusters: usize,
     clipped: bool,
     spans: Vec<CustomSurfaceSpan>,
 }
 
 impl NativeState {
-    fn new() -> Self {
+    fn new(profile: &str) -> Self {
         Self {
             occupied: BTreeMap::new(),
             output_spans: 0,
             text_bytes: 0,
             text_units: 0,
+            retained_metadata_bytes: profile.len(),
             malformed_text_clusters: 0,
             clipped: false,
             spans: Vec::new(),
@@ -260,14 +284,19 @@ impl NativeState {
         text: &str,
         limits: CustomSurfaceLimits,
     ) -> Result<(), CustomSurfaceError> {
-        self.text_units = self.text_units.saturating_add(text.encode_utf16().count());
+        self.text_units =
+            self.text_units.checked_add(text.encode_utf16().count()).ok_or_else(|| {
+                CustomSurfaceError::LimitExceeded(String::from("text unit budget overflowed"))
+            })?;
         if self.text_units > limits.max_text_units {
             return Err(CustomSurfaceError::LimitExceeded(format!(
                 "text units {} > {}",
                 self.text_units, limits.max_text_units
             )));
         }
-        self.text_bytes = self.text_bytes.saturating_add(text.len());
+        self.text_bytes = self.text_bytes.checked_add(text.len()).ok_or_else(|| {
+            CustomSurfaceError::LimitExceeded(String::from("text byte budget overflowed"))
+        })?;
         if self.text_bytes > limits.max_text_bytes {
             return Err(CustomSurfaceError::LimitExceeded(format!(
                 "text bytes {} > {}",
@@ -307,7 +336,9 @@ impl NativeState {
         span: CustomSurfaceSpan,
         limits: CustomSurfaceLimits,
     ) -> Result<(), CustomSurfaceError> {
-        self.output_spans = self.output_spans.saturating_add(1);
+        self.output_spans = self.output_spans.checked_add(1).ok_or_else(|| {
+            CustomSurfaceError::LimitExceeded(String::from("output span count overflowed"))
+        })?;
         if self.output_spans > limits.max_output_spans {
             return Err(CustomSurfaceError::LimitExceeded(format!(
                 "output spans {} > {}",
@@ -318,6 +349,31 @@ impl NativeState {
         // a tab is one semantic unit but expands to several visual spaces.
         self.add_text(&span.text, limits)?;
         self.spans.push(span);
+        Ok(())
+    }
+
+    fn add_retained_metadata(
+        &mut self,
+        style: Option<&CustomSurfaceStyle>,
+        semantic_owner: Option<&String>,
+        hit_owner: Option<&String>,
+    ) -> Result<(), CustomSurfaceError> {
+        for owner in [semantic_owner, hit_owner].into_iter().flatten() {
+            self.retained_metadata_bytes =
+                checked_metadata_add(self.retained_metadata_bytes, owner.len())?;
+        }
+        if let Some(style) = style {
+            for color in
+                [style.foreground.as_ref(), style.background.as_ref()].into_iter().flatten()
+            {
+                self.retained_metadata_bytes =
+                    checked_metadata_add(self.retained_metadata_bytes, color.len())?;
+            }
+            for attribute in &style.attributes {
+                self.retained_metadata_bytes =
+                    checked_metadata_add(self.retained_metadata_bytes, attribute.len())?;
+            }
+        }
         Ok(())
     }
 }
@@ -337,22 +393,8 @@ pub fn render_custom_surface(
     let profile = unicode_profile(&input.profile).ok_or_else(|| {
         CustomSurfaceError::InvalidInput(String::from("unsupported Unicode profile"))
     })?;
-    if input.cells.len() > input.limits.max_cells {
-        return Err(CustomSurfaceError::LimitExceeded(format!(
-            "cells {} > {}",
-            input.cells.len(),
-            input.limits.max_cells
-        )));
-    }
-    if input.runs.len() > input.limits.max_runs {
-        return Err(CustomSurfaceError::LimitExceeded(format!(
-            "runs {} > {}",
-            input.runs.len(),
-            input.limits.max_runs
-        )));
-    }
 
-    let mut state = NativeState::new();
+    let mut state = NativeState::new(&input.profile);
     state.add_text(&input.profile, input.limits)?;
     let mut cells = Vec::new();
     let mut runs = Vec::new();
@@ -410,7 +452,154 @@ fn validate_request(input: &CustomSurfaceRenderInput) -> Result<(), CustomSurfac
         MAX_CUSTOM_SURFACE_TEXT_UNITS,
         "custom surface text unit limit",
     )?;
+    validate_semantic_content(input)?;
     Ok(())
+}
+
+fn validate_semantic_content(input: &CustomSurfaceRenderInput) -> Result<(), CustomSurfaceError> {
+    if input.cells.len() > input.limits.max_cells {
+        return Err(CustomSurfaceError::LimitExceeded(format!(
+            "cells {} > {}",
+            input.cells.len(),
+            input.limits.max_cells
+        )));
+    }
+    if input.runs.len() > input.limits.max_runs {
+        return Err(CustomSurfaceError::LimitExceeded(format!(
+            "runs {} > {}",
+            input.runs.len(),
+            input.limits.max_runs
+        )));
+    }
+    let semantic_entries = input.cells.len().checked_add(input.runs.len()).ok_or_else(|| {
+        CustomSurfaceError::LimitExceeded(String::from("semantic entry count overflowed"))
+    })?;
+    if semantic_entries > input.limits.max_output_spans {
+        return Err(CustomSurfaceError::LimitExceeded(format!(
+            "semantic entries {} > {}",
+            semantic_entries, input.limits.max_output_spans
+        )));
+    }
+
+    let mut text_units = input.profile.encode_utf16().count();
+    let mut text_bytes = input.profile.len();
+    let mut metadata_bytes = input.profile.len();
+    if text_units > input.limits.max_text_units || text_bytes > input.limits.max_text_bytes {
+        return Err(CustomSurfaceError::LimitExceeded(String::from(
+            "profile exceeds the native text limit",
+        )));
+    }
+    if metadata_bytes > MAX_CUSTOM_SURFACE_METADATA_BYTES {
+        return Err(CustomSurfaceError::LimitExceeded(String::from(
+            "profile exceeds the native metadata limit",
+        )));
+    }
+    for cell in &input.cells {
+        validate_coordinate(cell.column, "cell column")?;
+        validate_coordinate(cell.row, "cell row")?;
+        validate_text_budget(
+            &cell.text,
+            &cell.text_utf16,
+            &mut text_units,
+            &mut text_bytes,
+            input.limits,
+        )?;
+        validate_metadata(
+            cell.style.as_ref(),
+            cell.semantic_owner.as_ref(),
+            cell.hit_owner.as_ref(),
+        )?;
+        add_metadata_budget(
+            &mut metadata_bytes,
+            cell.style.as_ref(),
+            cell.semantic_owner.as_ref(),
+            cell.hit_owner.as_ref(),
+        )?;
+    }
+    for run in &input.runs {
+        validate_coordinate(run.column, "run column")?;
+        validate_coordinate(run.row, "run row")?;
+        validate_text_budget(
+            &run.text,
+            &run.text_utf16,
+            &mut text_units,
+            &mut text_bytes,
+            input.limits,
+        )?;
+        validate_metadata(run.style.as_ref(), run.semantic_owner.as_ref(), run.hit_owner.as_ref())?;
+        add_metadata_budget(
+            &mut metadata_bytes,
+            run.style.as_ref(),
+            run.semantic_owner.as_ref(),
+            run.hit_owner.as_ref(),
+        )?;
+    }
+    Ok(())
+}
+
+fn validate_text_budget(
+    text: &str,
+    raw_utf16: &[u16],
+    text_units: &mut usize,
+    text_bytes: &mut usize,
+    limits: CustomSurfaceLimits,
+) -> Result<(), CustomSurfaceError> {
+    *text_units = text_units.checked_add(raw_utf16.len()).ok_or_else(|| {
+        CustomSurfaceError::LimitExceeded(String::from("text unit budget overflowed"))
+    })?;
+    if *text_units > limits.max_text_units {
+        return Err(CustomSurfaceError::LimitExceeded(format!(
+            "text units {} > {}",
+            *text_units, limits.max_text_units
+        )));
+    }
+    *text_bytes = text_bytes.checked_add(text.len()).ok_or_else(|| {
+        CustomSurfaceError::LimitExceeded(String::from("text byte budget overflowed"))
+    })?;
+    if *text_bytes > limits.max_text_bytes {
+        return Err(CustomSurfaceError::LimitExceeded(format!(
+            "text bytes {} > {}",
+            *text_bytes, limits.max_text_bytes
+        )));
+    }
+    if !matches_canonical_utf16(text, raw_utf16) {
+        return Err(CustomSurfaceError::InvalidInput(String::from(
+            "semantic text does not match its raw UTF-16 encoding",
+        )));
+    }
+    Ok(())
+}
+
+fn add_metadata_budget(
+    total: &mut usize,
+    style: Option<&CustomSurfaceStyle>,
+    semantic_owner: Option<&String>,
+    hit_owner: Option<&String>,
+) -> Result<(), CustomSurfaceError> {
+    for owner in [semantic_owner, hit_owner].into_iter().flatten() {
+        *total = checked_metadata_add(*total, owner.len())?;
+    }
+    if let Some(style) = style {
+        for color in [style.foreground.as_ref(), style.background.as_ref()].into_iter().flatten() {
+            *total = checked_metadata_add(*total, color.len())?;
+        }
+        for attribute in &style.attributes {
+            *total = checked_metadata_add(*total, attribute.len())?;
+        }
+    }
+    Ok(())
+}
+
+fn checked_metadata_add(total: usize, amount: usize) -> Result<usize, CustomSurfaceError> {
+    let total = total.checked_add(amount).ok_or_else(|| {
+        CustomSurfaceError::LimitExceeded(String::from("metadata budget overflowed"))
+    })?;
+    if total > MAX_CUSTOM_SURFACE_METADATA_BYTES {
+        return Err(CustomSurfaceError::LimitExceeded(String::from(
+            "metadata exceeds the native limit",
+        )));
+    }
+    Ok(total)
 }
 
 fn validate_limit(value: usize, maximum: usize, label: &str) -> Result<(), CustomSurfaceError> {
@@ -551,6 +740,11 @@ fn render_cell(
         CustomSurfaceSpan { column, row, text: cluster.text.clone(), width },
         input.limits,
     )?;
+    state.add_retained_metadata(
+        cell.style.as_ref(),
+        cell.semantic_owner.as_ref(),
+        cell.hit_owner.as_ref(),
+    )?;
     output.push(CustomSurfaceCellOutput {
         column,
         row,
@@ -628,6 +822,11 @@ fn render_run(
                 }
             } else {
                 flush_run(&mut current, state, output, input.limits)?;
+                state.add_retained_metadata(
+                    run.style.as_ref(),
+                    run.semantic_owner.as_ref(),
+                    run.hit_owner.as_ref(),
+                )?;
                 current = Some(PendingRun {
                     column,
                     row,
@@ -656,9 +855,9 @@ fn decode_surface_text(
     fallback: &str,
     utf16: &[u16],
 ) -> Result<DecodedSurfaceText, CustomSurfaceError> {
-    if utf16.is_empty() && !fallback.is_empty() {
+    if !matches_canonical_utf16(fallback, utf16) {
         return Err(CustomSurfaceError::InvalidInput(String::from(
-            "raw UTF-16 text cannot be empty for non-empty semantic text",
+            "semantic text does not match its raw UTF-16 encoding",
         )));
     }
     let mut text = String::new();
@@ -700,6 +899,41 @@ fn decode_surface_text(
         index += 1;
     }
     Ok(DecodedSurfaceText { text, malformed_count })
+}
+
+fn matches_canonical_utf16(text: &str, utf16: &[u16]) -> bool {
+    let mut characters = text.chars();
+    let mut index = 0;
+    while let Some(&unit) = utf16.get(index) {
+        let (character, consumed) = if (0xd800..=0xdbff).contains(&unit) {
+            if let Some(&low) = utf16.get(index + 1) {
+                if (0xdc00..=0xdfff).contains(&low) {
+                    let code_point =
+                        0x1_0000 + ((u32::from(unit) - 0xd800) << 10) + (u32::from(low) - 0xdc00);
+                    let Some(character) = char::from_u32(code_point) else {
+                        return false;
+                    };
+                    (character, 2)
+                } else {
+                    ('\u{fffd}', 1)
+                }
+            } else {
+                ('\u{fffd}', 1)
+            }
+        } else if (0xdc00..=0xdfff).contains(&unit) {
+            ('\u{fffd}', 1)
+        } else {
+            let Some(character) = char::from_u32(u32::from(unit)) else {
+                return false;
+            };
+            (character, 1)
+        };
+        if characters.next() != Some(character) {
+            return false;
+        }
+        index += consumed;
+    }
+    characters.next().is_none()
 }
 
 #[derive(Clone, Debug)]
@@ -809,23 +1043,132 @@ fn validate_metadata(
                 "style attributes exceed the native bound",
             )));
         }
-        let mut unique = style.attributes.clone();
-        unique.sort_unstable();
-        unique.dedup();
-        if unique.len() != style.attributes.len() {
-            return Err(CustomSurfaceError::InvalidInput(String::from(
-                "style attributes must be unique",
-            )));
+        let mut seen = [false; MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES];
+        for attribute in &style.attributes {
+            let Some(index) = style_attribute_index(attribute) else {
+                return Err(CustomSurfaceError::InvalidInput(String::from(
+                    "style attributes contain an unsupported name",
+                )));
+            };
+            if seen[index] {
+                return Err(CustomSurfaceError::InvalidInput(String::from(
+                    "style attributes must be unique",
+                )));
+            }
+            seen[index] = true;
         }
-        if style.attributes.iter().any(|attribute| {
-            !matches!(attribute.as_str(), "bold" | "dim" | "inverse" | "italic" | "underline")
-        }) {
-            return Err(CustomSurfaceError::InvalidInput(String::from(
-                "style attributes contain an unsupported name",
-            )));
+        for (color, label) in [
+            (style.foreground.as_deref(), "foreground"),
+            (style.background.as_deref(), "background"),
+        ] {
+            if let Some(color) = color {
+                validate_color_reference(color, label)?;
+            }
         }
     }
     Ok(())
+}
+
+fn style_attribute_index(attribute: &str) -> Option<usize> {
+    match attribute {
+        "bold" => Some(0),
+        "dim" => Some(1),
+        "inverse" => Some(2),
+        "italic" => Some(3),
+        "underline" => Some(4),
+        _ => None,
+    }
+}
+
+fn validate_color_reference(value: &str, label: &str) -> Result<(), CustomSurfaceError> {
+    if value.is_empty() || value.len() > MAX_OWNER_LENGTH {
+        return Err(CustomSurfaceError::InvalidInput(format!(
+            "{label} is not a bounded color reference"
+        )));
+    }
+    let normalized = value.to_ascii_lowercase();
+    if normalized == "default"
+        || ANSI16_COLOR_NAMES.iter().any(|name| normalized == *name)
+        || supported_color_literal(&normalized)
+    {
+        return Ok(());
+    }
+    if !looks_like_color_literal(&normalized) {
+        return validate_identifier(value, label);
+    }
+    Err(CustomSurfaceError::InvalidInput(format!("{label} is not a supported color reference")))
+}
+
+fn validate_identifier(value: &str, label: &str) -> Result<(), CustomSurfaceError> {
+    if value.is_empty() || value.len() > MAX_OWNER_LENGTH {
+        return Err(CustomSurfaceError::InvalidInput(format!("{label} is out of range")));
+    }
+    for (index, byte) in value.bytes().enumerate() {
+        let valid = if index == 0 {
+            byte.is_ascii_alphanumeric() || byte == b'@'
+        } else {
+            byte.is_ascii_alphanumeric()
+                || matches!(byte, b'@' | b'.' | b'_' | b':' | b'+' | b'/' | b'-')
+        };
+        if !valid {
+            return Err(CustomSurfaceError::InvalidInput(format!("{label} is not an identifier")));
+        }
+    }
+    Ok(())
+}
+
+fn supported_color_literal(value: &str) -> bool {
+    let ansi16 = color_literal_payload(value, "ansi16");
+    if ansi16.is_some_and(|payload| ANSI16_COLOR_NAMES.contains(&payload)) {
+        return true;
+    }
+    let ansi256 = color_literal_payload(value, "ansi256");
+    if ansi256.is_some_and(|payload| {
+        payload.len() <= 3
+            && !payload.is_empty()
+            && payload.bytes().all(|byte| byte.is_ascii_digit())
+            && payload.parse::<u16>().is_ok_and(|index| index <= 255)
+    }) {
+        return true;
+    }
+    let truecolor =
+        color_literal_payload(value, "truecolor").or_else(|| color_literal_payload(value, "rgb"));
+    if truecolor.is_some_and(|payload| {
+        payload.len() == 6 && payload.bytes().all(|byte| byte.is_ascii_hexdigit())
+    }) {
+        return true;
+    }
+    value.len() == 7
+        && value.starts_with('#')
+        && value[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn color_literal_payload<'a>(value: &'a str, kind: &str) -> Option<&'a str> {
+    COLOR_LITERAL_PREFIXES
+        .iter()
+        .find_map(|prefix| {
+            prefix.strip_suffix(':').and_then(|prefix_kind| {
+                if prefix_kind == kind && value.starts_with(prefix) {
+                    Some(&value[prefix.len()..])
+                } else {
+                    None
+                }
+            })
+        })
+        .or_else(|| {
+            COLOR_LITERAL_PREFIXES.iter().find_map(|prefix| {
+                let prefix_kind = prefix.strip_suffix('-')?;
+                if prefix_kind == kind && value.starts_with(prefix) {
+                    Some(&value[prefix.len()..])
+                } else {
+                    None
+                }
+            })
+        })
+}
+
+fn looks_like_color_literal(value: &str) -> bool {
+    value.starts_with('#') || COLOR_LITERAL_PREFIXES.iter().any(|prefix| value.starts_with(prefix))
 }
 
 fn fingerprint_output(input: &CustomSurfaceRenderInput, spans: &[CustomSurfaceSpan]) -> u64 {
@@ -960,6 +1303,66 @@ mod tests {
         });
         let error = render_custom_surface(request).expect_err("multi-grapheme cell");
         assert!(matches!(error, CustomSurfaceError::InvalidInput(_)));
+    }
+
+    #[test]
+    fn native_renderer_rejects_noncanonical_utf16_and_unsupported_colors() {
+        let mut request = input(DEFAULT_UNICODE_PROFILE.id, 20, 1);
+        request.runs.push(CustomSurfaceRunInput {
+            column: 0,
+            row: 0,
+            text: String::from("x"),
+            text_utf16: utf16("y"),
+            wrap: false,
+            style: None,
+            semantic_owner: None,
+            hit_owner: None,
+        });
+        let error = render_custom_surface(request).expect_err("contradictory UTF-16");
+        assert!(matches!(error, CustomSurfaceError::InvalidInput(_)));
+
+        let mut request = input(DEFAULT_UNICODE_PROFILE.id, 20, 1);
+        request.runs.push(CustomSurfaceRunInput {
+            column: 0,
+            row: 0,
+            text: String::from("x"),
+            text_utf16: utf16("x"),
+            wrap: false,
+            style: Some(CustomSurfaceStyle {
+                foreground: Some(String::from("ansi256:256")),
+                background: None,
+                attributes: Vec::new(),
+            }),
+            semantic_owner: None,
+            hit_owner: None,
+        });
+        let error = render_custom_surface(request).expect_err("unsupported color");
+        assert!(matches!(error, CustomSurfaceError::InvalidInput(_)));
+    }
+
+    #[test]
+    fn native_renderer_bounds_repeated_retained_metadata() {
+        let rows = 8_200;
+        let text = "x\n".repeat(usize::try_from(rows).unwrap_or(usize::MAX));
+        let mut request = input(DEFAULT_UNICODE_PROFILE.id, 1, rows);
+        request.limits.max_cells = 1;
+        request.limits.max_runs = 1;
+        request.limits.max_output_spans = 65_536;
+        request.limits.max_text_bytes = 100_000;
+        request.limits.max_text_units = 100_000;
+        request.runs.push(CustomSurfaceRunInput {
+            column: 0,
+            row: 0,
+            text: text.clone(),
+            text_utf16: utf16(&text),
+            wrap: false,
+            style: None,
+            semantic_owner: Some("a".repeat(MAX_OWNER_LENGTH)),
+            hit_owner: None,
+        });
+
+        let error = render_custom_surface(request).expect_err("retained metadata bound");
+        assert!(matches!(error, CustomSurfaceError::LimitExceeded(_)));
     }
 
     #[test]
