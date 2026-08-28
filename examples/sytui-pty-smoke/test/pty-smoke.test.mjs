@@ -184,9 +184,6 @@ function runSelectedPrimitive(scenario) {
 
 function scenarioSkipReason(scenario) {
   if (skipReason !== undefined) return skipReason;
-  if (primitive === "expect" && scenario.mode === "split") {
-    return "skipped: expect cannot deliver split-byte arrow input reliably";
-  }
   if (scenario.mode === "job-control" && primitive !== "node-pty") {
     return "skipped: job-control PTY coverage requires node-pty";
   }
@@ -605,12 +602,21 @@ function expectScript(scenario) {
 }
 
 function expectInput(input) {
-  if (input === "\u0003") return "\\003";
-  if (input === "\u0004") return "\\004";
-  if (input === "\u0007") return "\\007";
-  if (input === "\u001a") return "\\032";
-  if (input === "\u001b") return "\\033";
-  return input;
+  return [...input]
+    .map((character) => {
+      if (character === "\u0003") return "\\003";
+      if (character === "\u0004") return "\\004";
+      if (character === "\u0007") return "\\007";
+      if (character === "\u001a") return "\\032";
+      if (character === "\u001b") return "\\033";
+      if (character === "\\") return "\\\\";
+      if (character === '"') return '\\"';
+      if (character === "$") return "\\$";
+      if (character === "[") return "\\[";
+      if (character === "]") return "\\]";
+      return character;
+    })
+    .join("");
 }
 
 function ptyShellCommand(mode) {
