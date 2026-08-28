@@ -157,12 +157,10 @@ export {
 } from "./link-policy.ts";
 export type { HyperlinkUriRejection, HyperlinkUriSafety } from "./link-policy.ts";
 export {
-  createSceneRenderCache,
   renderScene,
   renderSceneFrame,
   renderSceneSnapshot,
 } from "./render-pipeline.ts";
-export type { InputCursorSelection } from "./render-composition.ts";
 export {
   createCustomSurface,
   createCustomSurfaceExtension,

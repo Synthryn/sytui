@@ -1,8 +1,8 @@
 # @sytui/host-node
 
-Owns the first Node terminal host, parser, encoder, writer, capabilities, mode
-leases, and restoration boundary. Only this package may own terminal handles or
-create terminal bytes.
+Owns the first Node terminal host, parser, writer, capabilities, mode leases,
+and restoration boundary. Only this package may own terminal handles or create
+terminal bytes.
 
 `InputParser` is the incremental, native-free input boundary exposed by this
 package. It accepts bounded byte chunks, preserves state across reads, and
@@ -19,9 +19,9 @@ Every CSI, OSC, DCS, APC, UTF-8, paste, text, and event stream has an explicit
 limit. Incomplete sequences can be advanced by an injected monotonic timestamp;
 route generations quarantine delayed bytes from a previous terminal owner.
 Unsupported controls are consumed as controls and never become application
-text. `encodeTerminalTransaction` is the pure frame-to-transaction boundary:
-plain output is control-free, ANSI is conservative, and named terminfo profiles
-fall back to a native-free ANSI profile.
+text. Native frame admission is the frame-to-transaction boundary: plain output
+is control-free, ANSI is conservative, and named terminfo profiles are resolved
+by the owning native session.
 
 OSC 8 is an opt-in presentation feature, not a general URI transport. The
 encoder emits hyperlinks only for control-free `http:`, `https:`, and `mailto:`
