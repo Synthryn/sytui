@@ -299,6 +299,13 @@ impl NativeState {
 }
 
 /// Measure, wrap and clip one custom surface in the native Unicode engine.
+///
+/// # Errors
+///
+/// Returns [`CustomSurfaceError::InvalidInput`] when the request or semantic
+/// content violates a native admission invariant, and
+/// [`CustomSurfaceError::LimitExceeded`] when a configured resource bound is
+/// exceeded.
 pub fn render_custom_surface(
     input: CustomSurfaceRenderInput,
 ) -> Result<CustomSurfaceRenderOutput, CustomSurfaceError> {
@@ -716,8 +723,8 @@ fn fingerprint_output(input: &CustomSurfaceRenderInput, spans: &[CustomSurfaceSp
     fingerprint_u64(&mut hash, u64::from(input.rows));
     fingerprint_bytes(&mut hash, input.profile.as_bytes());
     for span in spans {
-        fingerprint_u64(&mut hash, span.row as i64 as u64);
-        fingerprint_u64(&mut hash, span.column as i64 as u64);
+        fingerprint_u64(&mut hash, u64::from_le_bytes(i64::from(span.row).to_le_bytes()));
+        fingerprint_u64(&mut hash, u64::from_le_bytes(i64::from(span.column).to_le_bytes()));
         fingerprint_u64(&mut hash, u64::from(span.width));
         fingerprint_bytes(&mut hash, span.text.as_bytes());
     }
@@ -771,9 +778,23 @@ mod tests {
     fn native_renderer_measures_cjk_and_clips_at_twenty_columns() {
         let mut request = input(DEFAULT_UNICODE_PROFILE.id, 20, 1);
         request.runs.push(CustomSurfaceRunInput {
-            column: 18,
+            column: 19,
             row: 0,
-            text: String::from("界"),
+            text: String::from("·"),
+            wrap: false,
+            style: None,
+            semantic_owner: None,
+            hit_owner: None,
+        });
+        let output = render_custom_surface(request).expect("native render");
+        assert!(!output.clipped);
+        assert_eq!(output.runs[0].width, 1);
+
+        let mut request = input(CJK_WIDE_UNICODE_PROFILE.id, 20, 1);
+        request.runs.push(CustomSurfaceRunInput {
+            column: 19,
+            row: 0,
+            text: String::from("·"),
             wrap: false,
             style: None,
             semantic_owner: None,
@@ -782,26 +803,11 @@ mod tests {
         let output = render_custom_surface(request).expect("native render");
         assert!(output.clipped);
         assert!(output.runs.is_empty());
-
-        let mut request = input(CJK_WIDE_UNICODE_PROFILE.id, 20, 1);
-        request.runs.push(CustomSurfaceRunInput {
-            column: 18,
-            row: 0,
-            text: String::from("界"),
-            wrap: false,
-            style: None,
-            semantic_owner: None,
-            hit_owner: None,
-        });
-        let output = render_custom_surface(request).expect("native render");
-        assert_eq!(output.runs[0].width, 2);
-        assert_eq!(output.runs[0].column, 18);
-        assert_eq!(output.runs[0].text, "界");
     }
 
     #[test]
     fn native_renderer_wraps_without_splitting_graphemes() {
-        let mut request = input(DEFAULT_UNICODE_PROFILE.id, 3, 2);
+        let mut request = input(DEFAULT_UNICODE_PROFILE.id, 2, 3);
         request.runs.push(CustomSurfaceRunInput {
             column: 0,
             row: 0,
@@ -818,7 +824,7 @@ mod tests {
                 .iter()
                 .map(|run| (run.row, run.text.as_str(), run.width))
                 .collect::<Vec<_>>(),
-            vec![(0, "a", 1), (1, "界", 2), (1, "b", 1)]
+            vec![(0, "a", 1), (1, "界", 2), (2, "b", 1)]
         );
     }
 

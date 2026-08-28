@@ -260,13 +260,7 @@ export function createCustomSurface<Slot>(
           });
           const content = options.render(slot, context);
           return contractSuccess(
-            normalizeRenderDescriptor(
-              protocol,
-              options.alt,
-              content,
-              context,
-              limits,
-            ),
+            normalizeRenderDescriptor(protocol, options.alt, content, context, limits),
           );
         } catch (cause: unknown) {
           return customSurfaceFailure(cause);

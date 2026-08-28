@@ -43,10 +43,7 @@ export function admitNativeCustomSurfaceReceipt(
   descriptor: CustomSurfaceRenderDescriptor,
   receipt: Parameters<typeof nativeCustomSurfaceReceiptValue>[0],
 ): ContractResult<CustomSurfaceSnapshot> {
-  return admitCustomSurfaceNativeReceipt(
-    descriptor,
-    nativeCustomSurfaceReceiptValue(receipt),
-  );
+  return admitCustomSurfaceNativeReceipt(descriptor, nativeCustomSurfaceReceiptValue(receipt));
 }
 
 /** Render and admit one custom surface through the loaded native session. */
@@ -61,7 +58,10 @@ export function renderNativeCustomSurface(
       "the loaded native session does not support custom surfaces",
     );
   }
-  return admitNativeCustomSurfaceReceipt(descriptor, render(nativeCustomSurfaceRequest(descriptor)));
+  return admitNativeCustomSurfaceReceipt(
+    descriptor,
+    render(nativeCustomSurfaceRequest(descriptor)),
+  );
 }
 
 function nativeCell(
