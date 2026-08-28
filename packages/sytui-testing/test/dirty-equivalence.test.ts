@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   DIRTY_EQUIVALENCE_CORPUS,
-  DIRTY_TRANSITION_COUNT,
   dirtyRuntimeDiagnostics,
   renderCleanFrame,
   renderDirtyFrame,
@@ -10,6 +9,8 @@ import {
   runDirtyValueGate,
   type DirtyPerformanceEvidence,
 } from "../src/index.ts";
+
+const DIRTY_SMOKE_TRANSITION_COUNT = 10_000;
 
 const TEST_IMPLEMENTATION = Object.freeze({
   artifactHash: "b".repeat(64),
@@ -39,13 +40,13 @@ function boundEvidence(
 }
 
 describe("dirty equivalence and value gate", () => {
-  it("matches the clean renderer for the fixed corpus and one million transitions", () => {
-    const first = runDirtyEquivalence();
-    const second = runDirtyEquivalence();
+  it("matches the clean renderer for the fixed corpus and a generated smoke sequence", () => {
+    const first = runDirtyEquivalence({ transitions: DIRTY_SMOKE_TRANSITION_COUNT });
+    const second = runDirtyEquivalence({ transitions: DIRTY_SMOKE_TRANSITION_COUNT });
 
     expect(first.status).toBe("passed");
     expect(first.corpus.transitions).toBe(DIRTY_EQUIVALENCE_CORPUS.length);
-    expect(first.generated.transitions).toBe(DIRTY_TRANSITION_COUNT);
+    expect(first.generated.transitions).toBe(DIRTY_SMOKE_TRANSITION_COUNT);
     expect(first.generated.mismatches).toBe(0);
     expect(first.generated.cleanHash).toBe(first.generated.dirtyHash);
     expect(first.generated.cleanHash).toBe(second.generated.cleanHash);

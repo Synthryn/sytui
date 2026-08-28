@@ -9,9 +9,14 @@ const maxWorkers = (() => {
   return Math.min(Number(raw), 8);
 })();
 
+const stress = process.env.SYTUI_TEST_STRESS === "1";
+
 export default defineConfig({
   test: {
-    include: ["test/**/*.test.ts", "test/**/*.test.mjs"],
+    include: stress
+      ? ["test/**/*.stress.test.ts"]
+      : ["test/**/*.test.ts", "test/**/*.test.mjs"],
+    exclude: stress ? [] : ["test/**/*.stress.test.ts"],
     maxWorkers,
     testTimeout: 30_000,
   },

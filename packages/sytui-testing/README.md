@@ -83,3 +83,11 @@ npm run benchmark
 The benchmark covers initial render, small and large updates, input-to-visible
 updates, Unicode-heavy layout, and bounded long-session memory behavior. Its
 measurements are diagnostic; they are not release claims.
+
+The normal package test command runs a fast correctness smoke suite. Run the
+larger Tier A and dirty-equivalence workloads explicitly, or run both lanes:
+
+```sh
+npm run test:stress
+npm run test:all
+```

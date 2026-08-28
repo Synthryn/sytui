@@ -7,9 +7,24 @@ import {
   serializeLocalizationEvidence,
 } from "../src/localization.ts";
 
+type LocalizationRun = ReturnType<typeof runLocalizationSuite>;
+
+let cachedRun: LocalizationRun | null = null;
+let cachedBaseline: ReturnType<typeof createLocalizationBaseline> | null = null;
+
+function fullRun(): LocalizationRun {
+  if (cachedRun === null) cachedRun = runLocalizationSuite(localizationCases);
+  return cachedRun;
+}
+
+function standaloneBaseline(): ReturnType<typeof createLocalizationBaseline> {
+  if (cachedBaseline === null) cachedBaseline = createLocalizationBaseline();
+  return cachedBaseline;
+}
+
 describe("SyTUI evidence localization", () => {
   it("localizes at least 28 of 30 isolated defects", () => {
-    const result = runLocalizationSuite(localizationCases);
+    const result = fullRun();
 
     expect(result.pass).toBe(true);
     expect(result.total).toBe(30);
@@ -37,8 +52,8 @@ describe("SyTUI evidence localization", () => {
   });
 
   it("keeps the baseline deterministic and rejects an incomplete fixture", () => {
-    const first = serializeLocalizationEvidence(createLocalizationBaseline());
-    const second = serializeLocalizationEvidence(createLocalizationBaseline());
+    const first = serializeLocalizationEvidence(standaloneBaseline());
+    const second = serializeLocalizationEvidence(fullRun().baseline);
     const result = runLocalizationSuite(localizationCases.slice(0, 29));
 
     expect(first).toBe(second);
@@ -47,7 +62,7 @@ describe("SyTUI evidence localization", () => {
   });
 
   it("executes authored JSX through scene, CellFrame, transaction, and writer stages", () => {
-    const result = runLocalizationSuite(localizationCases);
+    const result = fullRun();
     const staleScene = result.observations.find((observation) => observation.id === "semantic-01");
     const wrongClip = result.observations.find(
       (observation) => observation.id === "cell-layout-06",

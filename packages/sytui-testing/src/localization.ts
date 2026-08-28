@@ -49,16 +49,31 @@ export function runLocalizationSuite(
   options: LocalizationPipelineOptions = {},
 ): LocalizationRun {
   const parsed = parseCases(input);
+  if (!parsed.ok) {
+    return Object.freeze({
+      fixtureValid: false,
+      fixtureErrors: Object.freeze(parsed.errors),
+      total: 0,
+      passed: 0,
+      threshold: 28,
+      baseline: emptyEvidence(),
+      pipeline: null,
+      observations: Object.freeze([]),
+      counts: EMPTY_COUNTS,
+      supported: 0,
+      unsupported: 0,
+      verified: false,
+      pass: false,
+    });
+  }
+
   const baselineResult = executePipeline(options);
   const baseline = baselineResult.ok ? baselineResult.value.evidence : emptyEvidence();
   const summary = baselineResult.ok ? baselineResult.value.summary : null;
-  if (!parsed.ok || !baselineResult.ok) {
+  if (!baselineResult.ok) {
     return Object.freeze({
       fixtureValid: false,
-      fixtureErrors: Object.freeze([
-        ...(parsed.ok ? [] : parsed.errors),
-        ...(baselineResult.ok ? [] : [baselineResult.error]),
-      ]),
+      fixtureErrors: Object.freeze([baselineResult.error]),
       total: 0,
       passed: 0,
       threshold: 28,
