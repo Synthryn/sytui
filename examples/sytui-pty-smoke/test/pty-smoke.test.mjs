@@ -14,6 +14,7 @@ const LINT_CONFIG = join(EXAMPLE_ROOT, "tsconfig.oxlint.json");
 const PACKAGE_MANIFEST = join(EXAMPLE_ROOT, "package.json");
 const SYTUI_MANIFEST = join(EXAMPLE_ROOT, "sytui.manifest.json");
 const PACKED_SMOKE = join(EXAMPLE_ROOT, "test", "packed-install-smoke.mjs");
+const PACKED_CONPTY_SMOKE = join(EXAMPLE_ROOT, "test", "packed-conpty-smoke.mjs");
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
@@ -71,6 +72,8 @@ void test("keeps the PTY consumer on the supported facade boundary", () => {
   assert.equal(manifest.scripts["pack:install"], "node test/packed-install-smoke.mjs");
   assert.equal(manifest.scripts["pack:install:node"], "node test/packed-install-smoke.mjs node");
   assert.equal(manifest.scripts["pack:install:bun"], "bun test/packed-install-smoke.mjs bun");
+  assert.equal(manifest.scripts["pack:conpty:node"], "node test/packed-conpty-smoke.mjs node");
+  assert.equal(manifest.scripts["pack:conpty:bun"], "bun test/packed-conpty-smoke.mjs bun");
   assert.equal(
     manifest.scripts["test:node"],
     "npm run build && node --test test/pty-smoke.test.mjs",
@@ -91,6 +94,14 @@ void test("keeps the PTY consumer on the supported facade boundary", () => {
   assert.match(packedSmoke, /SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED/u);
   assert.match(packedSmoke, /createApp, createAppSource, runApp/u);
   assert.doesNotMatch(packedSmoke, /createNativeSession/u);
+
+  const conptySmoke = readFileSync(PACKED_CONPTY_SMOKE, "utf8");
+  assert.match(conptySmoke, /nodePty\.spawn/u);
+  assert.match(conptySmoke, /useConpty: true/u);
+  assert.match(conptySmoke, /ComSpec/u);
+  assert.match(conptySmoke, /viewport 80x24/u);
+  assert.match(conptySmoke, /viewport 40x8/u);
+  assert.match(conptySmoke, /SYTUI_CONPTY_CLEANUP:yes/u);
 
   const source = readFileSync(PROGRAM_SOURCE, "utf8");
   assert.match(source, /from "sytui"/u);

@@ -19,6 +19,8 @@
     "pack:install": "node test/packed-install-smoke.mjs",
     "pack:install:node": "node test/packed-install-smoke.mjs node",
     "pack:install:bun": "bun test/packed-install-smoke.mjs bun",
+    "pack:conpty:node": "node test/packed-conpty-smoke.mjs node",
+    "pack:conpty:bun": "bun test/packed-conpty-smoke.mjs bun",
     "lint": "oxlint --type-aware --tsconfig tsconfig.oxlint.json --deny-warnings --report-unused-disable-directives src test",
     "format": "oxfmt --write src test",
     "format:check": "oxfmt --check src test",

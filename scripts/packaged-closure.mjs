@@ -1,0 +1,459 @@
+#!/usr/bin/env node
+
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
+const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
+const CLOSURE_SCHEMA_VERSION = "0.1";
+const MANIFEST_NAME = "manifest.json";
+const MANIFEST_DIGEST_NAME = `${MANIFEST_NAME}.sha256`;
+const PACKAGE_DIRECTORY = "packages";
+const EXAMPLE_DIRECTORY = "examples";
+const RECORD_FIELDS = ["name", "version", "archive", "sha256", "bytes", "packageJsonSha256"];
+const MANIFEST_FIELDS = ["schemaVersion", "sourceRevision", "packages", "examples"];
+const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
+const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
+
+const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function canonicalJson(value) {
+  if (Array.isArray(value)) return value.map(canonicalJson);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .toSorted(([left], [right]) => left.localeCompare(right))
+      .map(([key, entry]) => [key, canonicalJson(entry)]),
+  );
+}
+
+function sha256(bytes) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+function run(command, args, options) {
+  const result = execFileSync(command, args, {
+    cwd: options.cwd,
+    env: options.env,
+    encoding: "utf8",
+    maxBuffer: 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  return result;
+}
+
+function sourceRevision(root) {
+  const revision = run("git", ["rev-parse", "HEAD"], { cwd: root }).trim();
+  if (!SOURCE_REVISION_PATTERN.test(revision)) {
+    throw new Error("packaged closure source revision is invalid");
+  }
+  return revision;
+}
+
+function packageManifest(directory) {
+  const path = join(directory, "package.json");
+  if (!existsSync(path) || !statSync(path).isFile()) {
+    throw new Error(`packaged closure package manifest is missing: ${path}`);
+  }
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw new Error(`packaged closure package manifest is invalid: ${path}`, { cause: error });
+  }
+  if (!isRecord(manifest) || typeof manifest.name !== "string" || manifest.name.length === 0) {
+    throw new Error(`packaged closure package manifest has no name: ${path}`);
+  }
+  if (typeof manifest.version !== "string" || manifest.version.length === 0) {
+    throw new Error(`packaged closure package manifest has no version: ${path}`);
+  }
+  return Object.freeze({ path, directory, manifest });
+}
+
+function entries(root, directoryName) {
+  const rootDirectory = join(root, directoryName);
+  if (!existsSync(rootDirectory) || !statSync(rootDirectory).isDirectory()) {
+    throw new Error(`packaged closure ${directoryName} directory is missing`);
+  }
+  const result = readdirSync(rootDirectory, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => packageManifest(join(rootDirectory, entry.name)));
+  if (result.length === 0) throw new Error(`packaged closure has no ${directoryName}`);
+  const names = new Set();
+  for (const entry of result) {
+    if (names.has(entry.manifest.name)) {
+      throw new Error(`packaged closure has duplicate package name ${entry.manifest.name}`);
+    }
+    names.add(entry.manifest.name);
+  }
+  return result.toSorted((left, right) => left.manifest.name.localeCompare(right.manifest.name));
+}
+
+function archiveMetadata(archive, environment) {
+  const output = run(TAR_COMMAND, ["-xOf", archive, "package/package.json"], {
+    cwd: DEFAULT_ROOT,
+    env: environment,
+  });
+  try {
+    return JSON.parse(output);
+  } catch (error) {
+    throw new Error(`packaged closure archive metadata is invalid: ${archive}`, { cause: error });
+  }
+}
+
+function archiveFile(archive, archivePath, environment) {
+  return Buffer.from(
+    run(TAR_COMMAND, ["-xOf", archive, archivePath], {
+      cwd: DEFAULT_ROOT,
+      env: environment,
+    }),
+  );
+}
+
+function archiveRecords(archive, environment) {
+  const output = run(TAR_COMMAND, ["-tf", archive], { cwd: DEFAULT_ROOT, env: environment });
+  return new Set(output.split(/\r?\n/u).filter(Boolean));
+}
+
+function archiveRecord(entry, archive, environment, closureRoot) {
+  const bytes = readFileSync(archive);
+  const metadata = archiveMetadata(archive, environment);
+  if (!isRecord(metadata) || metadata.name !== entry.manifest.name) {
+    throw new Error(`packaged closure archive name differs for ${entry.manifest.name}`);
+  }
+  if (metadata.version !== entry.manifest.version) {
+    throw new Error(`packaged closure archive version differs for ${entry.manifest.name}`);
+  }
+  const files = archiveRecords(archive, environment);
+  if (!files.has("package/package.json")) {
+    throw new Error(`packaged closure archive has no package manifest for ${entry.manifest.name}`);
+  }
+  if (
+    sha256(archiveFile(archive, "package/package.json", environment)) !==
+    sha256(readFileSync(entry.path))
+  ) {
+    throw new Error(`packaged closure archive manifest digest differs for ${entry.manifest.name}`);
+  }
+  if ([...files].some((file) => /(?:^|\/)src(?:\/|$)/u.test(file))) {
+    throw new Error(`packaged closure archive includes source files for ${entry.manifest.name}`);
+  }
+  return Object.freeze({
+    name: entry.manifest.name,
+    version: entry.manifest.version,
+    archive: relative(closureRoot, archive).replaceAll("\\", "/"),
+    sha256: sha256(bytes),
+    bytes: bytes.byteLength,
+    packageJsonSha256: sha256(readFileSync(entry.path)),
+  });
+}
+
+function parseNpmPackOutput(output, entry) {
+  let records;
+  try {
+    records = JSON.parse(output);
+  } catch (error) {
+    throw new Error(`packaged closure npm pack output is invalid for ${entry.manifest.name}`, {
+      cause: error,
+    });
+  }
+  const filename = records?.[0]?.filename;
+  if (records?.length !== 1 || typeof filename !== "string" || filename.length === 0) {
+    throw new Error(`packaged closure npm pack returned no archive for ${entry.manifest.name}`);
+  }
+  return filename;
+}
+
+function packEntry(entry, destination, environment) {
+  const output = run(
+    NPM_COMMAND,
+    ["pack", "--ignore-scripts", "--pack-destination", destination, "--json", "--loglevel=error"],
+    { cwd: entry.directory, env: environment },
+  );
+  const filename = parseNpmPackOutput(output, entry);
+  const archive = resolve(destination, filename);
+  const archiveRelativePath = relative(destination, archive);
+  if (
+    archiveRelativePath === "" ||
+    archiveRelativePath === ".." ||
+    archiveRelativePath.startsWith("../") ||
+    archiveRelativePath.startsWith("..\\") ||
+    isAbsolute(archiveRelativePath)
+  ) {
+    throw new Error(`packaged closure npm pack escaped its destination for ${entry.manifest.name}`);
+  }
+  if (!existsSync(archive) || !statSync(archive).isFile()) {
+    throw new Error(`packaged closure archive is missing for ${entry.manifest.name}`);
+  }
+  return archive;
+}
+
+function assertDigestRecord(record, label) {
+  if (
+    !isRecord(record) ||
+    JSON.stringify(Object.keys(record).toSorted()) !== JSON.stringify(RECORD_FIELDS.toSorted())
+  ) {
+    throw new Error(`packaged closure ${label} has unexpected fields`);
+  }
+  if (
+    typeof record.name !== "string" ||
+    record.name.length === 0 ||
+    typeof record.version !== "string" ||
+    record.version.length === 0 ||
+    typeof record.archive !== "string" ||
+    record.archive.length === 0 ||
+    !SHA256_PATTERN.test(record.sha256) ||
+    !Number.isSafeInteger(record.bytes) ||
+    record.bytes < 1 ||
+    !SHA256_PATTERN.test(record.packageJsonSha256)
+  ) {
+    throw new Error(`packaged closure ${label} is malformed`);
+  }
+  if (
+    isAbsolute(record.archive) ||
+    record.archive.startsWith("/") ||
+    record.archive.includes("\\")
+  ) {
+    throw new Error(`packaged closure ${label} archive path is not relative`);
+  }
+}
+
+function readManifestFile(directory) {
+  const path = join(directory, MANIFEST_NAME);
+  if (!existsSync(path) || !statSync(path).isFile()) {
+    throw new Error(`packaged closure manifest is missing: ${path}`);
+  }
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw new Error(`packaged closure manifest is invalid: ${path}`, { cause: error });
+  }
+  if (
+    !isRecord(manifest) ||
+    JSON.stringify(Object.keys(manifest).toSorted()) !==
+      JSON.stringify(MANIFEST_FIELDS.toSorted()) ||
+    manifest.schemaVersion !== CLOSURE_SCHEMA_VERSION ||
+    !SOURCE_REVISION_PATTERN.test(manifest.sourceRevision) ||
+    !Array.isArray(manifest.packages) ||
+    !Array.isArray(manifest.examples)
+  ) {
+    throw new Error("packaged closure manifest identity is invalid");
+  }
+  return manifest;
+}
+
+function expectedArchivePath(directory, record) {
+  const closureRoot = resolve(directory);
+  const path = resolve(closureRoot, record.archive);
+  const archiveRelative = relative(closureRoot, path);
+  if (
+    archiveRelative === ".." ||
+    archiveRelative.startsWith(`..${sep}`) ||
+    archiveRelative.startsWith("../") ||
+    isAbsolute(archiveRelative)
+  ) {
+    throw new Error(`packaged closure archive path escapes its root: ${record.name}`);
+  }
+  return path;
+}
+
+function assertRecords(directory, records, kind, environment) {
+  const names = new Set();
+  const archives = new Set();
+  for (const record of records) {
+    assertDigestRecord(record, `${kind} record`);
+    if (names.has(record.name))
+      throw new Error(`packaged closure duplicates ${kind} ${record.name}`);
+    names.add(record.name);
+    const archive = expectedArchivePath(directory, record);
+    if (archives.has(archive))
+      throw new Error(`packaged closure duplicates archive ${record.archive}`);
+    archives.add(archive);
+    if (!existsSync(archive) || !statSync(archive).isFile()) {
+      throw new Error(`packaged closure is missing ${kind} archive ${record.name}`);
+    }
+    const bytes = readFileSync(archive);
+    if (bytes.byteLength !== record.bytes || sha256(bytes) !== record.sha256) {
+      throw new Error(`packaged closure ${kind} archive digest is stale for ${record.name}`);
+    }
+    const metadata = archiveMetadata(archive, environment);
+    if (metadata?.name !== record.name || metadata?.version !== record.version) {
+      throw new Error(`packaged closure ${kind} archive metadata is stale for ${record.name}`);
+    }
+    if (
+      sha256(archiveFile(archive, "package/package.json", environment)) !== record.packageJsonSha256
+    ) {
+      throw new Error(`packaged closure ${kind} manifest digest is stale for ${record.name}`);
+    }
+  }
+  return archives;
+}
+
+export function readPackagedClosure(directory) {
+  const resolved = resolve(DEFAULT_ROOT, directory);
+  const manifest = readManifestFile(resolved);
+  const environment = {
+    ...process.env,
+    npm_config_loglevel: "error",
+  };
+  assertRecords(resolved, manifest.packages, "package", environment);
+  assertRecords(resolved, manifest.examples, "example", environment);
+  return Object.freeze({ directory: resolved, manifest });
+}
+
+export function assertPackagedClosure(
+  directory,
+  { expectedSourceRevision, repositoryRoot = DEFAULT_ROOT } = {},
+) {
+  const closure = readPackagedClosure(directory);
+  const currentRevision = sourceRevision(resolve(repositoryRoot));
+  if (closure.manifest.sourceRevision !== currentRevision) {
+    throw new Error("packaged closure source revision is stale");
+  }
+  if (
+    expectedSourceRevision !== undefined &&
+    closure.manifest.sourceRevision !== expectedSourceRevision
+  ) {
+    throw new Error("packaged closure source revision is stale");
+  }
+  const archiveNames = new Set([
+    ...closure.manifest.packages.map((record) => record.archive),
+    ...closure.manifest.examples.map((record) => record.archive),
+  ]);
+  for (const [directoryName, expected] of [
+    [PACKAGE_DIRECTORY, closure.manifest.packages],
+    [EXAMPLE_DIRECTORY, closure.manifest.examples],
+  ]) {
+    const sourceNames = entries(resolve(repositoryRoot), directoryName)
+      .map((entry) => entry.manifest.name)
+      .toSorted();
+    const expectedNames = expected.map((record) => record.name).toSorted();
+    if (JSON.stringify(sourceNames) !== JSON.stringify(expectedNames)) {
+      throw new Error(`packaged closure ${directoryName} records are not a complete source set`);
+    }
+    const path = join(closure.directory, directoryName);
+    if (!existsSync(path) || !statSync(path).isDirectory()) {
+      throw new Error(`packaged closure ${directoryName} archive directory is missing`);
+    }
+    const directoryEntries = readdirSync(path, { withFileTypes: true });
+    if (directoryEntries.some((entry) => !entry.isFile())) {
+      throw new Error(`packaged closure ${directoryName} archive directory has non-files`);
+    }
+    const actual = directoryEntries.map((entry) => `${directoryName}/${entry.name}`);
+    const expectedPaths = expected.map((record) => record.archive).toSorted();
+    if (JSON.stringify(actual.toSorted()) !== JSON.stringify(expectedPaths)) {
+      throw new Error(`packaged closure ${directoryName} archives are not an exact set`);
+    }
+  }
+  if (archiveNames.size !== closure.manifest.packages.length + closure.manifest.examples.length) {
+    throw new Error("packaged closure archive names are not unique");
+  }
+  for (const [directoryName, records] of [
+    [PACKAGE_DIRECTORY, closure.manifest.packages],
+    [EXAMPLE_DIRECTORY, closure.manifest.examples],
+  ]) {
+    const sourceEntries = new Map(
+      entries(resolve(repositoryRoot), directoryName).map((entry) => [entry.manifest.name, entry]),
+    );
+    for (const record of records) {
+      const source = sourceEntries.get(record.name);
+      if (source === undefined || sha256(readFileSync(source.path)) !== record.packageJsonSha256) {
+        throw new Error(`packaged closure source manifest digest is stale for ${record.name}`);
+      }
+    }
+  }
+  const digestPath = join(closure.directory, MANIFEST_DIGEST_NAME);
+  if (
+    !existsSync(digestPath) ||
+    readFileSync(digestPath, "utf8") !==
+      `${sha256(readFileSync(join(closure.directory, MANIFEST_NAME)))}  ${MANIFEST_NAME}\n`
+  ) {
+    throw new Error("packaged closure manifest digest is stale");
+  }
+  return closure;
+}
+
+export function packagedClosureArchives(directory, names) {
+  const closure = assertPackagedClosure(directory);
+  const requested = names === undefined ? null : new Set(names);
+  const records = [...closure.manifest.packages, ...closure.manifest.examples];
+  const result = new Map();
+  for (const record of records) {
+    if (requested !== null && !requested.has(record.name)) continue;
+    result.set(record.name, expectedArchivePath(closure.directory, record));
+  }
+  if (requested !== null) {
+    for (const name of requested) {
+      if (!result.has(name)) throw new Error(`packaged closure has no archive for ${name}`);
+    }
+  }
+  return result;
+}
+
+export function createPackagedClosure({
+  repositoryRoot = DEFAULT_ROOT,
+  outputDirectory = join(repositoryRoot, "dist/packaged-closure"),
+} = {}) {
+  const root = resolve(repositoryRoot);
+  const output = resolve(outputDirectory);
+  if (existsSync(output)) {
+    const existing = readdirSync(output);
+    if (existing.length > 0) throw new Error(`packaged closure output is not empty: ${output}`);
+  } else {
+    mkdirSync(output, { recursive: true });
+  }
+  const packageOutput = join(output, PACKAGE_DIRECTORY);
+  const exampleOutput = join(output, EXAMPLE_DIRECTORY);
+  mkdirSync(packageOutput, { recursive: true });
+  mkdirSync(exampleOutput, { recursive: true });
+  const environment = {
+    ...process.env,
+    npm_config_audit: "false",
+    npm_config_fund: "false",
+    npm_config_loglevel: "error",
+    npm_config_progress: "false",
+    npm_config_update_notifier: "false",
+  };
+  const packageEntries = entries(root, PACKAGE_DIRECTORY);
+  const exampleEntries = entries(root, EXAMPLE_DIRECTORY);
+  const packageRecords = packageEntries.map((entry) =>
+    archiveRecord(entry, packEntry(entry, packageOutput, environment), environment, output),
+  );
+  const exampleRecords = exampleEntries.map((entry) =>
+    archiveRecord(entry, packEntry(entry, exampleOutput, environment), environment, output),
+  );
+  const manifest = {
+    schemaVersion: CLOSURE_SCHEMA_VERSION,
+    sourceRevision: sourceRevision(root),
+    packages: packageRecords,
+    examples: exampleRecords,
+  };
+  const manifestBytes = Buffer.from(`${JSON.stringify(canonicalJson(manifest), null, 2)}\n`);
+  writeFileSync(join(output, MANIFEST_NAME), manifestBytes);
+  writeFileSync(join(output, MANIFEST_DIGEST_NAME), `${sha256(manifestBytes)}  ${MANIFEST_NAME}\n`);
+  assertPackagedClosure(output, { expectedSourceRevision: manifest.sourceRevision });
+  return Object.freeze({ directory: output, manifest: Object.freeze(manifest) });
+}
+
+const invokedPath =
+  process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
+if (invokedPath === import.meta.url) {
+  try {
+    const outputDirectory = process.argv[2] === undefined ? undefined : resolve(process.argv[2]);
+    const closure = createPackagedClosure({ outputDirectory });
+    process.stdout.write(
+      `sytui-packaged-closure: ${String(closure.manifest.packages.length)} packages, ${String(closure.manifest.examples.length)} examples\n`,
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`sytui-packaged-closure: ${message}\n`);
+    process.exitCode = 1;
+  }
+}

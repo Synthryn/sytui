@@ -19,6 +19,7 @@ import {
   publicExportSubpaths,
 } from "./pack-smoke-support.mjs";
 import { assertPackedNativeProvenance } from "./pack-native-extraction.mjs";
+import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
 import {
   addPackedExternalPackage,
   assertInstalledRuntimeGraph,
@@ -179,7 +180,11 @@ function packedNativeAvailableFiles(tarball, environment) {
       throw new Error("packed native manifest has a malformed artifact record");
     }
     if (record.available) {
-      required.push(`package/${record.artifact}`, `package/${record.attestation}`);
+      required.push(
+        `package/${record.artifact}`,
+        `package/${record.attestation}`,
+        `package/${record.artifact}.sha256`,
+      );
     }
   }
   return required;
@@ -719,12 +724,24 @@ export function runPackCheck(
   };
   const tarballs = new Map();
   const packedManifests = new Map();
+  const packagedClosureDirectory = process.env.SYTUI_PACKAGED_CLOSURE_DIR;
+  const closureTarballs =
+    packagedClosureDirectory === undefined
+      ? undefined
+      : packagedClosureArchives(packagedClosureDirectory, buildOrder);
   let registryServer;
   try {
     for (const name of buildOrder) {
       const entry = entries.get(name);
       if (entry === undefined) throw new Error(`missing package metadata for ${name}`);
-      const tarball = packPackage(entry, packsDirectory, environment, true, { requireAggregate });
+      const tarball =
+        closureTarballs?.get(name) ??
+        packPackage(entry, packsDirectory, environment, true, { requireAggregate });
+      if (closureTarballs !== undefined) {
+        assertPackedArchive(entry.manifest.name, entry.manifest, tarball, environment, {
+          requireAggregate,
+        });
+      }
       tarballs.set(name, tarball);
       packedManifests.set(name, packedMetadata(tarball, name, environment));
     }

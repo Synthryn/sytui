@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
 
 const execFileAsync = promisify(execFile);
 const exampleDirectory = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -69,11 +70,18 @@ async function main() {
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "sytui-pty-pack-"));
   try {
     const archives = new Map();
+    const closureArchives =
+      process.env.SYTUI_PACKAGED_CLOSURE_DIR === undefined
+        ? undefined
+        : packagedClosureArchives(process.env.SYTUI_PACKAGED_CLOSURE_DIR);
     for (const directory of packageDirectories) {
       const packageFile = JSON.parse(
         await readFile(join(repositoryDirectory, directory, "package.json"), "utf8"),
       );
-      archives.set(packageFile.name, await pack(directory, temporaryDirectory));
+      archives.set(
+        packageFile.name,
+        closureArchives?.get(packageFile.name) ?? (await pack(directory, temporaryDirectory)),
+      );
     }
 
     const dependencies = Object.fromEntries(

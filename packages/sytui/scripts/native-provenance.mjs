@@ -73,6 +73,7 @@ const {
   assertNativeBuildProvenanceDocument,
   canonicalNoticeBinding,
 } = createNativeProvenanceSchema({
+  provenanceSchema,
   repositoryRoot: REPOSITORY_ROOT,
   nativePackageName: NATIVE_PACKAGE_NAME,
   nativeCrateName: NATIVE_CRATE_NAME,

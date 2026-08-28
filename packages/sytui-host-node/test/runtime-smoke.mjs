@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
@@ -17,7 +18,7 @@ const PACKED_HOST_SEGMENT = JSON.stringify(`${sep}node_modules${sep}@sytui${sep}
 
 const VERIFY_SOURCE = String.raw`
 import assert from "node:assert/strict";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,6 +27,7 @@ const core = await import("@sytui/core");
 const resolvedEntry = fileURLToPath(await import.meta.resolve("@sytui/host-node"));
 const packageRoot = realpathSync(dirname(dirname(resolvedEntry)));
 const artifactPath = fileURLToPath(host.nativeArtifactUrl());
+const expectedCell = process.env.SYTUI_NATIVE_EXPECTED_CELL;
 
 assert.ok(
   realpathSync(resolvedEntry).includes(${PACKED_HOST_SEGMENT}),
@@ -34,7 +36,14 @@ assert.ok(
 assert.equal(host.NATIVE_BUILD_CONFIGURATION.artifact, "dist/native/sytui-napi.node");
 assert.equal(host.NATIVE_BUILD_CONFIGURATION.crate, "sytui-napi");
 assert.equal(host.NATIVE_BUILD_CONFIGURATION.packageName, "@sytui/host-node");
-assert.equal(artifactPath, join(packageRoot, "dist/native/sytui-napi.node"));
+if (expectedCell !== undefined) {
+  const config = JSON.parse(readFileSync(join(packageRoot, "native-artifacts.json"), "utf8"));
+  const cell = config.cells.find((candidate) => candidate.id === expectedCell);
+  if (cell === undefined) throw new Error("packed consumer has no expected native cell");
+  assert.equal(artifactPath, join(packageRoot, cell.artifact));
+} else {
+  assert.equal(artifactPath, join(packageRoot, "dist/native/sytui-napi.node"));
+}
 assert.equal(existsSync(artifactPath), true, "packed consumer omitted the Node-API artifact");
 
 const binding = host.loadNativeBinding();
@@ -371,8 +380,15 @@ try {
   mkdirSync(packsDirectory);
   mkdirSync(consumerDirectory);
   const tarballs = new Map();
+  const closureTarballs =
+    process.env.SYTUI_PACKAGED_CLOSURE_DIR === undefined
+      ? undefined
+      : packagedClosureArchives(
+          process.env.SYTUI_PACKAGED_CLOSURE_DIR,
+          PACKAGES.map(([name]) => name),
+        );
   for (const [name, directory] of PACKAGES) {
-    tarballs.set(name, packageTarball(directory, packsDirectory));
+    tarballs.set(name, closureTarballs?.get(name) ?? packageTarball(directory, packsDirectory));
   }
 
   writeFileSync(

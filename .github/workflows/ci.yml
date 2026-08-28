@@ -97,6 +97,8 @@ jobs:
     name: Host runtime (${{ matrix.runtime }})
     runs-on: ubuntu-latest
     needs: native-artifact-aggregate
+    env:
+      SYTUI_PACKAGED_CLOSURE_DIR: dist/packaged-closure
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -133,17 +135,19 @@ jobs:
         with:
           name: sytui-native-aggregate
           path: packages/sytui-host-node/dist/native
+      - name: Download verified package closure
+        uses: actions/download-artifact@v4
+        with:
+          name: sytui-packaged-closure
+          path: dist/packaged-closure
       - name: Verify aggregate candidate
         run: node packages/sytui/scripts/native-provenance.mjs --verify-aggregate
-      - name: Build packed host closure
-        run: |
-          npm --prefix packages/sytui-spec run build
-          npm --prefix packages/sytui-core run build
-          npm --prefix packages/sytui-host-node run build:typescript
+      - name: Verify package closure
+        run: node --input-type=module -e 'import { assertPackagedClosure } from "./scripts/packaged-closure.mjs"; assertPackagedClosure("dist/packaged-closure");'
       - name: Run packed Node-API smoke
         run: npm --prefix packages/sytui-host-node run runtime:smoke:${{ matrix.runtime }}
       - name: Run native slice wake smoke
-        run: npm --prefix packages/sytui-host-node run runtime:smoke:slice:${{ matrix.runtime }}
+        run: npm --prefix packages/sytui-host-node run runtime:smoke:packed-slice:${{ matrix.runtime }}
 
   native-artifacts:
     name: Native artifact (${{ matrix.cell }})
@@ -317,9 +321,18 @@ jobs:
           npm --prefix packages/sytui-extension-host run build
           npm --prefix packages/sytui-testing run build
           npm --prefix packages/sytui run build
+          npm --prefix examples/sytui-showcase run build
+          npm --prefix examples/sytui-agent-console run build
+          npm --prefix examples/sytui-pty-smoke run build
+      - name: Pack and attest complete package closure
+        run: npm run pack:closure -- dist/packaged-closure
       - name: Pack and consume aggregate candidate with Node
+        env:
+          SYTUI_PACKAGED_CLOSURE_DIR: dist/packaged-closure
         run: npm run pack:aggregate-candidate
       - name: Pack and consume aggregate candidate with Bun
+        env:
+          SYTUI_PACKAGED_CLOSURE_DIR: dist/packaged-closure
         run: bun packages/sytui/scripts/pack-check.mjs --aggregate-candidate
       - name: Upload aggregate native package
         uses: actions/upload-artifact@v4
@@ -328,11 +341,21 @@ jobs:
           path: packages/sytui-host-node/dist/native
           if-no-files-found: error
           retention-days: 7
+      - name: Upload complete package closure
+        uses: actions/upload-artifact@v4
+        with:
+          name: sytui-packaged-closure
+          path: dist/packaged-closure
+          if-no-files-found: error
+          retention-days: 7
 
   cross-platform-runtime:
     name: Runtime (${{ matrix.cell }}, ${{ matrix.runtime }})
     runs-on: ${{ matrix.runner }}
     needs: native-artifact-aggregate
+    env:
+      SYTUI_PACKAGED_CLOSURE_DIR: dist/packaged-closure
+      SYTUI_NATIVE_EXPECTED_CELL: ${{ matrix.cell }}
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -386,30 +409,6 @@ jobs:
             showcase-smoke: smoke:bun
             console-smoke: smoke:bun
             pty-smoke: test:bun
-          - cell: linux-arm64-musl
-            runner: ubuntu-24.04-arm
-            runtime: node
-            showcase-smoke: smoke
-            console-smoke: smoke:node
-            pty-smoke: test:node
-          - cell: linux-arm64-musl
-            runner: ubuntu-24.04-arm
-            runtime: bun
-            showcase-smoke: smoke:bun
-            console-smoke: smoke:bun
-            pty-smoke: test:bun
-          - cell: linux-x64-musl
-            runner: ubuntu-24.04
-            runtime: node
-            showcase-smoke: smoke
-            console-smoke: smoke:node
-            pty-smoke: test:node
-          - cell: linux-x64-musl
-            runner: ubuntu-24.04
-            runtime: bun
-            showcase-smoke: smoke:bun
-            console-smoke: smoke:bun
-            pty-smoke: test:bun
           - cell: win32-arm64
             runner: windows-11-arm
             runtime: node
@@ -454,40 +453,87 @@ jobs:
         with:
           name: sytui-native-aggregate
           path: packages/sytui-host-node/dist/native
+      - name: Download verified package closure
+        uses: actions/download-artifact@v4
+        with:
+          name: sytui-packaged-closure
+          path: dist/packaged-closure
       - name: Verify downloaded aggregate candidate
         shell: bash
         run: node packages/sytui/scripts/native-provenance.mjs --verify-aggregate
-      - name: Build TypeScript package closure
-        shell: bash
-        run: |
-          npm --prefix packages/sytui-spec run build
-          npm --prefix packages/sytui-core run build
-          npm --prefix packages/sytui-controllers run build
-          npm --prefix packages/sytui-extension-sdk run build
-          npm --prefix packages/sytui-host-node run build:typescript
-          npm --prefix packages/sytui-jsx run build
-          npm --prefix packages/sytui-primitives run build
-          npm --prefix packages/sytui-ui run build
-          npm --prefix packages/sytui-extension-host run build
-          npm --prefix packages/sytui-testing run build
-          npm --prefix packages/sytui run build
-          npm --prefix examples/sytui-showcase run build
-          npm --prefix examples/sytui-agent-console run build
-          npm --prefix examples/sytui-pty-smoke run build
+      - name: Verify package closure
+        run: node --input-type=module -e 'import { assertPackagedClosure } from "./scripts/packaged-closure.mjs"; assertPackagedClosure("dist/packaged-closure");'
       - name: Run packed host runtime smoke
         run: npm --prefix packages/sytui-host-node run runtime:smoke:${{ matrix.runtime }}
       - name: Run native slice wake smoke
-        run: npm --prefix packages/sytui-host-node run runtime:smoke:slice:${{ matrix.runtime }}
-      - name: Run showcase runtime smoke
-        run: npm --prefix examples/sytui-showcase run ${{ matrix.showcase-smoke }}
-      - name: Run agent console runtime smoke
-        run: npm --prefix examples/sytui-agent-console run ${{ matrix.console-smoke }}
-      - name: Run PTY and console fixture smoke
-        run: npm --prefix examples/sytui-pty-smoke run ${{ matrix.pty-smoke }}
+        run: npm --prefix packages/sytui-host-node run runtime:smoke:packed-slice:${{ matrix.runtime }}
       - name: Run packed showcase consumer smoke
         run: npm --prefix examples/sytui-showcase run pack:install:${{ matrix.runtime }}
       - name: Run packed agent console consumer smoke
         run: npm --prefix examples/sytui-agent-console run pack:install:${{ matrix.runtime }}
       - name: Run packed PTY consumer smoke
         if: runner.os != 'Windows'
+        run: npm --prefix examples/sytui-pty-smoke run pack:install:${{ matrix.runtime }}
+      - name: Run packed Windows ConPTY consumer smoke
+        if: runner.os == 'Windows'
+        run: npm --prefix examples/sytui-pty-smoke run pack:conpty:${{ matrix.runtime }}
+
+  musl-runtime:
+    name: Musl runtime (${{ matrix.cell }}, ${{ matrix.runtime }})
+    runs-on: ${{ matrix.runner }}
+    container: node:22-alpine
+    needs: native-artifact-aggregate
+    env:
+      SYTUI_PACKAGED_CLOSURE_DIR: dist/packaged-closure
+      SYTUI_NATIVE_EXPECTED_CELL: ${{ matrix.cell }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cell: linux-x64-musl
+            runner: ubuntu-24.04
+            runtime: node
+          - cell: linux-x64-musl
+            runner: ubuntu-24.04
+            runtime: bun
+          - cell: linux-arm64-musl
+            runner: ubuntu-24.04-arm
+            runtime: node
+          - cell: linux-arm64-musl
+            runner: ubuntu-24.04-arm
+            runtime: bun
+    steps:
+      - name: Install musl build tools
+        run: apk add --no-cache bash git python3 make g++
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        if: matrix.runtime == 'bun'
+        run: npm install --global bun@1.3.14
+      - name: Install dependencies
+        run: npm ci
+      - name: Download native artifact, checksum and provenance
+        uses: actions/download-artifact@v4
+        with:
+          name: sytui-native-aggregate
+          path: packages/sytui-host-node/dist/native
+      - name: Download verified package closure
+        uses: actions/download-artifact@v4
+        with:
+          name: sytui-packaged-closure
+          path: dist/packaged-closure
+      - name: Verify downloaded candidates
+        run: |
+          node packages/sytui/scripts/native-provenance.mjs --verify-aggregate
+          node --input-type=module -e 'import { assertPackagedClosure } from "./scripts/packaged-closure.mjs"; assertPackagedClosure("dist/packaged-closure");'
+      - name: Run packed host runtime smoke
+        run: npm --prefix packages/sytui-host-node run runtime:smoke:${{ matrix.runtime }}
+      - name: Run packed native slice smoke
+        run: npm --prefix packages/sytui-host-node run runtime:smoke:packed-slice:${{ matrix.runtime }}
+      - name: Run packed showcase consumer smoke
+        run: npm --prefix examples/sytui-showcase run pack:install:${{ matrix.runtime }}
+      - name: Run packed agent console consumer smoke
+        run: npm --prefix examples/sytui-agent-console run pack:install:${{ matrix.runtime }}
+      - name: Run packed PTY consumer smoke
         run: npm --prefix examples/sytui-pty-smoke run pack:install:${{ matrix.runtime }}
