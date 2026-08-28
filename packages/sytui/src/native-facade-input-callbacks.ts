@@ -82,7 +82,7 @@ export function createNativeFacadeInputCallbacks(
     const session = state.session();
     const eof = session?.eof;
     if (eof === undefined) throw new Error("native session does not expose EOF input ownership");
-    return admitNativeInput(nativeInputFeedState(state), () => eof());
+    return admitNativeInput(nativeInputFeedState(state), () => eof.call(session));
   };
   const signalNativeInput = (
     signal: InputParserSignal,
@@ -91,7 +91,7 @@ export function createNativeFacadeInputCallbacks(
     const nativeSignal = session?.signal;
     if (nativeSignal === undefined)
       throw new Error("native session does not expose signal input ownership");
-    return admitNativeInput(nativeInputFeedState(state), () => nativeSignal(signal));
+    return admitNativeInput(nativeInputFeedState(state), () => nativeSignal.call(session, signal));
   };
   const compositionNativeInput = (
     phase: InputCompositionPhase,
@@ -102,7 +102,9 @@ export function createNativeFacadeInputCallbacks(
     const composition = session?.composition;
     if (composition === undefined)
       throw new Error("native session does not expose composition input ownership");
-    return admitNativeInput(nativeInputFeedState(state), () => composition(phase, preedit, cursor));
+    return admitNativeInput(nativeInputFeedState(state), () =>
+      composition.call(session, phase, preedit, cursor),
+    );
   };
   return Object.freeze({
     routeNativeInput,

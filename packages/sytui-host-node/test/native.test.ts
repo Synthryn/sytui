@@ -54,7 +54,9 @@ type TestCallable = (this: unknown, ...args: readonly unknown[]) => unknown;
 
 function requireTestCallable(value: unknown, label: string): TestCallable {
   if (typeof value !== "function") throw new Error(`value is missing ${label}`);
-  return value;
+  return function (this: unknown, ...args: readonly unknown[]): unknown {
+    return Reflect.apply(value, this, args);
+  };
 }
 
 function artifactIdentityGetter(value: object): TestCallable {
@@ -508,7 +510,7 @@ describe("host native loader", () => {
         ] as const) {
           const method = requireTestCallable(owner[methodCase.name], methodCase.name);
           expect(() => method.call(peer, ...methodCase.args)).toThrowError(/invalid receiver/u);
-          expect(() => method.apply(peer, methodCase.args)).toThrowError(/invalid receiver/u);
+          expect(() => method.apply(peer, [...methodCase.args])).toThrowError(/invalid receiver/u);
         }
       }
 
