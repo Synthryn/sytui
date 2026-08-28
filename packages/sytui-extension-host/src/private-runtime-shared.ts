@@ -8,6 +8,7 @@ import {
   type Stats,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { decodeUtf8 } from "./trusted-bytes.ts";
 
 const TEST_PRIVATE_RUNTIME_ROOT = process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT;
 
@@ -228,10 +229,14 @@ export function isErrno(cause: unknown, code: string): boolean {
 }
 
 export function privateRuntimeOwnerPid(bytes: Uint8Array): number | null {
-  const match = PRIVATE_RUNTIME_OWNER_RECORD_PATTERN.exec(Buffer.from(bytes).toString("utf8"));
-  if (match?.[1] === undefined) return null;
-  const pid = Number(match[1]);
-  return Number.isSafeInteger(pid) && pid > 0 ? pid : null;
+  try {
+    const match = PRIVATE_RUNTIME_OWNER_RECORD_PATTERN.exec(decodeUtf8(bytes));
+    if (match?.[1] === undefined) return null;
+    const pid = Number(match[1]);
+    return Number.isSafeInteger(pid) && pid > 0 ? pid : null;
+  } catch {
+    return null;
+  }
 }
 
 export function matchesPrivateRuntimeLock(

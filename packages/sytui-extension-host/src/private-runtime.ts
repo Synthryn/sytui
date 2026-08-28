@@ -44,7 +44,7 @@ import {
   type PrivateRuntimeOwnership,
   type PrivateRuntimeQuarantine,
 } from "./private-runtime-cleanup.ts";
-import { decodeProcessOutput } from "./trusted-bytes.ts";
+import { copyBytes, decodeProcessOutput, decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
 
 export type { PrivateRuntimeLease, PrivateRuntimeOwnership } from "./private-runtime-cleanup.ts";
 
@@ -198,10 +198,7 @@ function cleanupPrivateRuntimeDirectories(maxWork: number, maxMilliseconds: numb
 }
 
 function ownerRecord(pid: number, startToken: string): Uint8Array {
-  return Buffer.from(
-    `${PRIVATE_RUNTIME_OWNER_HEADER}\npid=${String(pid)}\nstart=${startToken}\n`,
-    "utf8",
-  );
+  return encodeUtf8(`${PRIVATE_RUNTIME_OWNER_HEADER}\npid=${String(pid)}\nstart=${startToken}\n`);
 }
 
 function scavengePrivateRuntimeDirectories(): void {
@@ -347,7 +344,7 @@ function readPrivateRuntimeOwner(
   descriptor: number,
   budget: CleanupBudget,
 ): { readonly owner: PrivateRuntimeOwner; readonly bytes: Uint8Array } | null {
-  const bytes = Buffer.alloc(PRIVATE_RUNTIME_OWNER_READ_BYTES);
+  const bytes = new Uint8Array(PRIVATE_RUNTIME_OWNER_READ_BYTES);
   let length = 0;
   while (length < bytes.byteLength && hasCleanupBudget(budget)) {
     const count = readSync(descriptor, bytes, length, bytes.byteLength - length, length);
@@ -356,14 +353,14 @@ function readPrivateRuntimeOwner(
     budget.work += 1;
   }
   if (length > PRIVATE_RUNTIME_OWNER_BYTES) return null;
-  const value = bytes.subarray(0, length).toString("utf8");
+  const value = decodeUtf8(bytes.subarray(0, length));
   const match = PRIVATE_RUNTIME_OWNER_PATTERN.exec(value);
   if (match?.[1] === undefined || match[2] === undefined) return null;
   const pid = Number(match[1]);
   if (!Number.isSafeInteger(pid) || pid <= 0) return null;
   return {
     owner: { pid, startToken: match[2] },
-    bytes: bytes.slice(0, length),
+    bytes: copyBytes(bytes, 0, length),
   };
 }
 
@@ -425,9 +422,9 @@ function readLinuxProcessStat(pid: number): string {
     constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW,
   );
   try {
-    const bytes = Buffer.alloc(4_096);
+    const bytes = new Uint8Array(4_096);
     const count = readSync(descriptor, bytes, 0, bytes.byteLength, 0);
-    return bytes.subarray(0, count).toString("utf8");
+    return decodeUtf8(bytes.subarray(0, count));
   } finally {
     closePrivateRuntimeDescriptor(descriptor);
   }
