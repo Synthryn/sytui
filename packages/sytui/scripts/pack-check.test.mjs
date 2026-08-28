@@ -77,6 +77,38 @@ test(
   },
 );
 
+test(
+  "does not follow a symbolic-link extraction destination",
+  { skip: process.platform === "win32" },
+  () => {
+    const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pack-check-destination-test-"));
+    try {
+      const sourceDirectory = join(temporaryDirectory, "source");
+      const packageDirectory = join(sourceDirectory, "package");
+      const tarball = join(temporaryDirectory, "package.tgz");
+      const targetPath = join(temporaryDirectory, "outside.json");
+      const extractedPath = join(temporaryDirectory, "extracted.json");
+      mkdirSync(packageDirectory, { recursive: true });
+      writeFileSync(join(packageDirectory, "manifest.json"), "{}");
+      const packed = spawnSync(TAR_COMMAND, ["-czf", tarball, "-C", sourceDirectory, "package"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      assert.equal(packed.error, undefined, packed.error?.message);
+      assert.equal(packed.status, 0, packed.stderr);
+      writeFileSync(targetPath, "outside");
+      symlinkSync(targetPath, extractedPath);
+      assert.throws(
+        () => extractPackedFile(tarball, "package/manifest.json", extractedPath, process.env),
+        /destination is not a regular file/u,
+      );
+      assert.equal(readFileSync(targetPath, "utf8"), "outside");
+    } finally {
+      rmSync(temporaryDirectory, { recursive: true, force: true });
+    }
+  },
+);
+
 test("rejects duplicate packed member headers", { skip: process.platform === "win32" }, () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pack-check-duplicate-test-"));
   try {

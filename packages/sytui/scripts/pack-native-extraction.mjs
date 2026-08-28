@@ -1,6 +1,15 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  closeSync,
+  constants as fsConstants,
+  lstatSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
@@ -412,7 +421,23 @@ export function extractPackedFile(tarball, archivePath, destinationPath, environ
   if (!entries.has(archivePath)) {
     throw new Error(`reading packed ${archivePath} failed: archive member is missing`);
   }
-  const output = openSync(destinationPath, "w");
+  let existing;
+  try {
+    existing = lstatSync(destinationPath);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+  if (existing !== undefined && !existing.isFile()) {
+    throw new Error(`reading packed ${archivePath} failed: destination is not a regular file`);
+  }
+  const output = openSync(
+    destinationPath,
+    fsConstants.O_WRONLY |
+      fsConstants.O_CREAT |
+      fsConstants.O_TRUNC |
+      (fsConstants.O_NOFOLLOW ?? 0),
+    0o600,
+  );
   let result;
   try {
     result = spawnSync(TAR_COMMAND, ["-xOf", tarball, archivePath], {
