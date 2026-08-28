@@ -710,7 +710,6 @@ export class NativeInteractionRouteBridge {
       );
     const sequence = validateEventSequence(event, this.#lastEventSequence);
     if (!sequence.ok) return sequence;
-    this.#lastEventSequence = sequence.value;
     if (admission !== undefined) {
       const admitted = validateInputAdmission(admission, evidence, event);
       if (!admitted.ok) return admitted;
@@ -720,6 +719,7 @@ export class NativeInteractionRouteBridge {
     const suppressed =
       event.kind === "resize" &&
       this.#suppressedResizeSequences.delete(event.sequence.toString(10));
+    this.#lastEventSequence = sequence.value;
     return success({ artifacts, evidence, target: identity.value, suppressed });
   }
 
