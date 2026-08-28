@@ -99,6 +99,7 @@ jobs:
     needs: native-artifact-aggregate
     env:
       SYTUI_PACKAGED_CLOSURE_DIR: dist/packaged-closure
+      SYTUI_NATIVE_EXPECTED_CELL: linux-x64-gnu
     timeout-minutes: 20
     strategy:
       fail-fast: false
