@@ -11,7 +11,7 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertSupportedReleaseHost, createReleaseEnvironment } from "./release-environment.mjs";
 
@@ -141,6 +141,13 @@ const CANONICAL_NATIVE_CELLS = Object.freeze([
   }),
 ]);
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
+const TRUSTED_GIT_DIRECTORIES = Object.freeze([
+  "/usr/local/bin",
+  "/usr/bin",
+  "/bin",
+  "/opt/homebrew/bin",
+  "/opt/local/bin",
+]);
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -785,8 +792,53 @@ function releaseGitEnvironment() {
   return environment;
 }
 
-function readGit(args, root, label, { allowMissing = false } = {}) {
-  const result = spawnSync("git", ["--no-replace-objects", ...args], {
+function trustedGitExecutable() {
+  const suffix = process.platform === "win32" ? ".exe" : "";
+  const candidates = TRUSTED_GIT_DIRECTORIES.map((directory) => join(directory, `git${suffix}`));
+  if (process.platform === "win32") {
+    const systemRoot = process.env.SystemRoot;
+    if (typeof systemRoot === "string" && systemRoot.length > 0) {
+      candidates.push(join(systemRoot, "System32", `git${suffix}`));
+    }
+  }
+  for (const candidate of candidates) {
+    const absoluteCandidate = resolve(candidate);
+    let metadata;
+    try {
+      metadata = lstatSync(absoluteCandidate);
+    } catch (error) {
+      if (error?.code === "ENOENT") continue;
+      throw new Error(`release trusted Git executable cannot be inspected: ${absoluteCandidate}`, {
+        cause: error,
+      });
+    }
+    let executable = absoluteCandidate;
+    if (metadata.isSymbolicLink()) {
+      try {
+        executable = realpathSync(absoluteCandidate);
+        metadata = lstatSync(executable);
+      } catch (error) {
+        throw new Error(
+          `release trusted Git executable cannot be inspected: ${absoluteCandidate}`,
+          {
+            cause: error,
+          },
+        );
+      }
+    }
+    if (!metadata.isFile()) continue;
+    if (process.platform !== "win32" && (metadata.mode & 0o111) === 0) continue;
+    return executable;
+  }
+  throw new Error("release trusted Git executable is missing");
+}
+
+function readGit(args, root, label, { allowMissing = false, executable } = {}) {
+  const git = executable ?? trustedGitExecutable();
+  if (!isAbsolute(git)) {
+    throw new Error(`release ${label} requires an absolute Git executable`);
+  }
+  const result = spawnSync(git, ["--no-replace-objects", ...args], {
     cwd: root,
     encoding: "utf8",
     env: releaseGitEnvironment(),
@@ -855,11 +907,12 @@ function gitBlobDigest(contents, objectFormat) {
   return hash.digest("hex");
 }
 
-function trackedWorktreeMismatches(root, revision, entries) {
+function trackedWorktreeMismatches(root, revision, entries, executable) {
   const objectFormat = readGit(
     ["rev-parse", "--show-object-format"],
     root,
     "source object format",
+    { executable },
   ).trim();
   if (objectFormat !== "sha1" && objectFormat !== "sha256") {
     throw new Error("release source object format is unsupported");
@@ -867,7 +920,9 @@ function trackedWorktreeMismatches(root, revision, entries) {
   const tree =
     entries ??
     releaseTreeEntries(
-      readGit(["ls-tree", "--full-tree", "-r", "-z", revision], root, "source tree entries"),
+      readGit(["ls-tree", "--full-tree", "-r", "-z", revision], root, "source tree entries", {
+        executable,
+      }),
     );
   const repositoryRoot = resolve(root);
   const mismatches = [];
@@ -925,16 +980,33 @@ function trackedWorktreeMismatches(root, revision, entries) {
   return mismatches;
 }
 
-function assertReleaseGitConfiguration(root) {
+function assertReleaseGitConfiguration(root, executable) {
   const output = readGit(
-    ["config", "--local", "--null", "--name-only", "--get-regexp", "credential|extraheader"],
+    [
+      "config",
+      "--includes",
+      "--null",
+      "--name-only",
+      "--show-scope",
+      "--get-regexp",
+      "credential|extraheader",
+    ],
     root,
     "repository Git configuration",
-    { allowMissing: true },
+    { allowMissing: true, executable },
   );
-  const unsafeKeys = output
-    .split("\0")
-    .filter((key) => key.length > 0 && RELEASE_GIT_CONFIG_KEY_PATTERN.test(key));
+  const fields = output.split("\0");
+  if (fields.at(-1) === "") fields.pop();
+  if (fields.length % 2 !== 0) {
+    throw new Error("release repository Git configuration is malformed");
+  }
+  const unsafeKeys = [];
+  for (let index = 0; index < fields.length; index += 2) {
+    const scope = fields[index];
+    const key = fields[index + 1];
+    if (scope !== "local" && scope !== "worktree") continue;
+    if (RELEASE_GIT_CONFIG_KEY_PATTERN.test(key)) unsafeKeys.push(key);
+  }
   if (unsafeKeys.length > 0) {
     throw new Error(
       "release repository Git configuration contains credential helpers or authorization extraheaders",
@@ -968,24 +1040,23 @@ function releaseStatusEntries(output) {
 }
 
 export function assertCleanReleaseSource(root = ROOT, expected) {
-  const repositoryRoot = readGit(
-    ["rev-parse", "--show-toplevel"],
-    root,
-    "source repository",
-  ).trim();
+  const executable = trustedGitExecutable();
+  const repositoryRoot = readGit(["rev-parse", "--show-toplevel"], root, "source repository", {
+    executable,
+  }).trim();
   if (realpathSync(repositoryRoot) !== realpathSync(root)) {
     throw new Error("release source/worktree is not the repository root");
   }
-  assertReleaseGitConfiguration(root);
-  const revision = readGit(
-    ["rev-parse", "--verify", "HEAD^{commit}"],
-    root,
-    "source revision",
-  ).trim();
+  assertReleaseGitConfiguration(root, executable);
+  const revision = readGit(["rev-parse", "--verify", "HEAD^{commit}"], root, "source revision", {
+    executable,
+  }).trim();
   if (!SOURCE_REVISION_PATTERN.test(revision)) {
     throw new Error("release source/worktree candidate revision is invalid");
   }
-  const tree = readGit(["rev-parse", "--verify", `${revision}^{tree}`], root, "source tree").trim();
+  const tree = readGit(["rev-parse", "--verify", `${revision}^{tree}`], root, "source tree", {
+    executable,
+  }).trim();
   if (!SOURCE_REVISION_PATTERN.test(tree)) {
     throw new Error("release source/worktree candidate tree is invalid");
   }
@@ -998,9 +1069,12 @@ export function assertCleanReleaseSource(root = ROOT, expected) {
     ["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching", "-z"],
     root,
     "source/worktree status",
+    { executable },
   );
   const treeEntries = releaseTreeEntries(
-    readGit(["ls-tree", "--full-tree", "-r", "-z", revision], root, "source tree entries"),
+    readGit(["ls-tree", "--full-tree", "-r", "-z", revision], root, "source tree entries", {
+      executable,
+    }),
   );
   const trackedPaths = new Set(treeEntries.map(({ path }) => path));
   const dirty = releaseStatusEntries(output).filter(
@@ -1011,7 +1085,7 @@ export function assertCleanReleaseSource(root = ROOT, expected) {
         (status === "??" || status === "!!")
       ),
   );
-  for (const path of trackedWorktreeMismatches(root, revision, treeEntries)) {
+  for (const path of trackedWorktreeMismatches(root, revision, treeEntries, executable)) {
     if (!dirty.some((entry) => entry.path === path)) dirty.push({ path, status: " M" });
   }
   if (dirty.length > 0) {

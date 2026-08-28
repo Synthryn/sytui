@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -110,15 +110,89 @@ function runPackageBuild({ npm, root, directory, script }) {
 
 function cleanTypeScriptOutput({ directory, name }) {
   const outputDirectory = join(directory, "dist");
+  let outputMetadata;
+  try {
+    outputMetadata = lstatSync(outputDirectory);
+  } catch (error) {
+    if (error?.code === "ENOENT") return;
+    throw new Error(`package output directory cannot be inspected: ${outputDirectory}`, {
+      cause: error,
+    });
+  }
+  if (outputMetadata.isSymbolicLink() || !outputMetadata.isDirectory()) {
+    throw new Error(`package output directory must be a real directory: ${outputDirectory}`);
+  }
+
+  let packageRoot;
+  let realOutputDirectory;
+  try {
+    packageRoot = realpathSync(directory);
+    realOutputDirectory = realpathSync(outputDirectory);
+  } catch (error) {
+    throw new Error(`package output directory cannot be resolved: ${outputDirectory}`, {
+      cause: error,
+    });
+  }
+  if (
+    realOutputDirectory !== packageRoot &&
+    !realOutputDirectory.startsWith(`${packageRoot}${sep}`)
+  ) {
+    throw new Error(`package output directory is outside its package: ${outputDirectory}`);
+  }
+
   if (name !== "@sytui/host-node") {
-    rmSync(outputDirectory, { force: true, recursive: true });
+    rmSync(realOutputDirectory, { force: true, recursive: true });
     return;
   }
-  if (!existsSync(outputDirectory)) return;
-  for (const entry of readdirSync(outputDirectory, { withFileTypes: true })) {
-    if (entry.name !== "native") {
-      rmSync(join(outputDirectory, entry.name), { force: true, recursive: true });
+
+  const removals = [];
+  for (const entry of readdirSync(realOutputDirectory, { withFileTypes: true })) {
+    const entryPath = join(realOutputDirectory, entry.name);
+    if (entry.name === "native") {
+      if (entry.isSymbolicLink() || !entry.isDirectory()) {
+        throw new Error(`package native output must be a real directory: ${entryPath}`);
+      }
+      let realNativeDirectory;
+      try {
+        realNativeDirectory = realpathSync(entryPath);
+      } catch (error) {
+        throw new Error(`package native output cannot be resolved: ${entryPath}`, {
+          cause: error,
+        });
+      }
+      if (
+        realNativeDirectory !== packageRoot &&
+        !realNativeDirectory.startsWith(`${packageRoot}${sep}`)
+      ) {
+        throw new Error(`package native output is outside its package: ${entryPath}`);
+      }
+      continue;
     }
+    if (entry.isSymbolicLink()) {
+      throw new Error(`package output entry must not be a symlink: ${entryPath}`);
+    }
+    if (!entry.isDirectory() && !entry.isFile()) {
+      throw new Error(`package output entry is not a file or directory: ${entryPath}`);
+    }
+    if (entry.isDirectory()) {
+      let realEntryPath;
+      try {
+        realEntryPath = realpathSync(entryPath);
+      } catch (error) {
+        throw new Error(`package output entry cannot be resolved: ${entryPath}`, {
+          cause: error,
+        });
+      }
+      if (realEntryPath !== packageRoot && !realEntryPath.startsWith(`${packageRoot}${sep}`)) {
+        throw new Error(`package output entry is outside its package: ${entryPath}`);
+      }
+      removals.push({ path: realEntryPath, recursive: true });
+      continue;
+    }
+    removals.push({ path: entryPath, recursive: false });
+  }
+  for (const { path, recursive } of removals) {
+    rmSync(path, recursive ? { force: true, recursive: true } : { force: true });
   }
 }
 

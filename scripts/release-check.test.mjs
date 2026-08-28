@@ -11,11 +11,13 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import { buildPackages, packageBuildOrder } from "./build-packages.mjs";
 import {
   assertReleaseContract,
@@ -603,6 +605,7 @@ void test("rejects repository-local Git credentials before child gates", () => {
   try {
     for (const unsafeConfig of [
       "[credential]\n\thelper = store\n",
+      "[http]\n\textraheader = Authorization: Bearer fixture-secret\n",
       '[http "https://github.invalid"]\n\textraheader = Authorization: Bearer fixture-secret\n',
     ]) {
       writeFileSync(configPath, `${cleanConfig}\n${unsafeConfig}`);
@@ -624,6 +627,88 @@ void test("rejects repository-local Git credentials before child gates", () => {
     rmSync(fixture, { force: true, recursive: true });
   }
 });
+
+void test("rejects included and worktree Git credentials before child gates", () => {
+  const fixture = writeMinimalReleaseFixture();
+  const configPath = join(fixture, ".git/config");
+  const includePath = join(fixture, ".git/release-unsafe.config");
+  const worktreePath = join(fixture, ".git/config.worktree");
+  const cleanConfig = readFileSync(configPath, "utf8");
+  try {
+    writeFileSync(
+      includePath,
+      '[http "https://github.invalid"]\n\textraheader = Authorization: Bearer included\n',
+    );
+    writeFileSync(configPath, `${cleanConfig}\n[include]\n\tpath = release-unsafe.config\n`);
+    let childCalls = 0;
+    assert.throws(
+      () =>
+        runReleaseCheck({
+          root: fixture,
+          execute() {
+            childCalls += 1;
+          },
+        }),
+      /repository Git configuration contains credential helpers or authorization extraheaders/u,
+    );
+    assert.equal(childCalls, 0);
+
+    writeFileSync(configPath, `${cleanConfig}\n[extensions]\n\tworktreeConfig = true\n`);
+    writeFileSync(worktreePath, '[credential "https://github.invalid"]\n\thelper = store\n');
+    childCalls = 0;
+    assert.throws(
+      () =>
+        runReleaseCheck({
+          root: fixture,
+          execute() {
+            childCalls += 1;
+          },
+        }),
+      /repository Git configuration contains credential helpers or authorization extraheaders/u,
+    );
+    assert.equal(childCalls, 0);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test(
+  "does not let a PATH Git executable forge source identity",
+  { skip: process.platform === "win32" },
+  () => {
+    const fixture = writeMinimalReleaseFixture();
+    const fakeBin = mkdtempSync(join(tmpdir(), "sytui-fake-git-"));
+    const marker = join(fakeBin, "invoked");
+    try {
+      const fakeGit = join(fakeBin, "git");
+      writeFileSync(
+        fakeGit,
+        `#!/bin/sh\nprintf 'invoked\\n' > ${JSON.stringify(marker)}\nprintf 'git version 99.99.99\\n'\n`,
+      );
+      chmodSync(fakeGit, 0o755);
+      const moduleUrl = pathToFileURL(join(ROOT, "scripts/release-check.mjs")).href;
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `import { assertCleanReleaseSource } from ${JSON.stringify(moduleUrl)}; assertCleanReleaseSource(${JSON.stringify(fixture)});`,
+        ],
+        {
+          cwd: ROOT,
+          env: { ...process.env, PATH: fakeBin },
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(existsSync(marker), false);
+    } finally {
+      rmSync(fixture, { force: true, recursive: true });
+      rmSync(fakeBin, { force: true, recursive: true });
+    }
+  },
+);
 
 void test("dry-run executes validation gates and never a publish command", () => {
   const fixture = writeMinimalReleaseFixture();
@@ -672,6 +757,13 @@ void test("dry-run executes validation gates and never a publish command", () =>
     assert.equal(environment?.GIT_CONFIG_VALUE_0, "");
     assert.equal(environment?.GIT_CONFIG_KEY_1, "http.extraheader");
     assert.equal(environment?.GIT_CONFIG_VALUE_1, "");
+    const urlMatch = spawnSync(
+      "git",
+      ["config", "--get-urlmatch", "http.extraheader", "https://github.invalid"],
+      { cwd: fixture, env: environment, encoding: "utf8" },
+    );
+    assert.equal(urlMatch.status, 0, urlMatch.stderr);
+    assert.equal(urlMatch.stdout.trim(), "");
     assert.deepEqual(aggregateSnapshot(fixture), before);
     assert.equal(calls.at(-1)?.label, "native provenance (final)");
   } finally {
@@ -838,6 +930,29 @@ void test("builds a clean dependency-driven TypeScript package closure", () => {
     rmSync(fixture, { force: true, recursive: true });
   }
 });
+
+void test(
+  "fails closed on external TypeScript output symlinks without deleting their targets",
+  { skip: process.platform === "win32" },
+  () => {
+    const fixture = writeMinimalReleaseFixture();
+    const packageDirectory = join(fixture, "packages/sytui");
+    const externalDirectory = mkdtempSync(join(tmpdir(), "sytui-release-external-output-"));
+    const externalMarker = join(externalDirectory, "keep.txt");
+    try {
+      writeFileSync(externalMarker, "keep\n");
+      symlinkSync(externalDirectory, join(packageDirectory, "dist"), "dir");
+      assert.throws(
+        () => buildPackages({ root: fixture, script: "build:typescript", execute() {} }),
+        /package output directory must be a real directory/u,
+      );
+      assert.equal(existsSync(externalMarker), true);
+    } finally {
+      rmSync(fixture, { force: true, recursive: true });
+      rmSync(externalDirectory, { force: true, recursive: true });
+    }
+  },
+);
 
 void test("validates package identity and local dependency edges", () => {
   const fixture = writeMinimalReleaseFixture();
