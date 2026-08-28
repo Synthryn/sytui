@@ -5,6 +5,7 @@ import {
   existsSync,
   fstatSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   readSync,
   rmSync,
@@ -193,6 +194,32 @@ async function terminateProbe(child: ReturnType<typeof spawn>): Promise<void> {
   if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
   if (child.exitCode !== null || child.signalCode !== null) return;
   await new Promise<void>((resolve) => child.once("close", () => resolve()));
+}
+
+function requirePrivateRuntimeOwnerPid(directory: string): string {
+  const match = /^\/tmp\/sytui-node-worker-(\d+)-[A-Za-z0-9]+$/u.exec(directory);
+  if (match?.[1] === undefined) throw new Error("private runtime path was invalid");
+  return match[1];
+}
+
+async function reclaimAcrossStartupScavengers(source: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const result = await runConcurrentWorkerProbe(source);
+    if (result.status !== 0) throw new Error(`startup scavenger failed: ${result.stderr}`);
+    if (result.stderr !== "") throw new Error(`startup scavenger wrote stderr: ${result.stderr}`);
+    if (result.stdout === JSON.stringify({ source: false, quarantine: false })) return true;
+  }
+  return false;
+}
+
+function cleanupOversizedOrphan(directory: string | null): void {
+  if (directory === null) return;
+  rmSync(directory, { recursive: true, force: true });
+  const ownerPid = requirePrivateRuntimeOwnerPid(directory);
+  for (const name of readdirSync("/tmp")) {
+    if (name.startsWith(`sytui-node-worker-quarantine-${ownerPid}-`))
+      rmSync(`/tmp/${name}`, { recursive: true, force: true });
+  }
 }
 
 function parseConcurrentWorkerSnapshot(result: ChildResult): ConcurrentWorkerSnapshot {
@@ -563,6 +590,50 @@ describe("production process boundary launchers", () => {
     },
   );
 
+  it.skipIf(process.platform === "win32")(
+    "continues source cleanup after a pre-rename budget cutoff",
+    async () => {
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";',
+        `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        `const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(${JSON.stringify(cleanupUrl)});`,
+        "const lease = createPrivateRuntimeLease();",
+        "if (lease === null) process.exit(71);",
+        "const ownerBytes = readFileSync(`${lease.directory}/.sytui-owner`);",
+        "const first = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(19, 60_000), null, ownerBytes);",
+        "const sourceAfterFirst = existsSync(lease.directory);",
+        "const firstQuarantine = first.quarantine;",
+        "const second = firstQuarantine === null ? { removed: false, quarantine: null } : removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), firstQuarantine, ownerBytes);",
+        "const result = { firstRemoved: first.removed, firstQuarantine: firstQuarantine !== null, firstMoved: firstQuarantine?.payloadMoved ?? false, sourceAfterFirst, secondRemoved: second.removed, secondQuarantine: second.quarantine !== null, sourceAfterSecond: existsSync(lease.directory) };",
+        "if (second.quarantine !== null) closePrivateRuntimeQuarantine(second.quarantine);",
+        "for (const name of readdirSync('/tmp')) if (name.startsWith(`sytui-node-worker-quarantine-${String(process.pid)}-`)) rmSync(`/tmp/${name}`, { recursive: true, force: true });",
+        "rmSync(lease.directory, { recursive: true, force: true });",
+        "if (!result.firstQuarantine || result.firstRemoved || result.firstMoved || !result.sourceAfterFirst || !result.secondRemoved || result.secondQuarantine || result.sourceAfterSecond) process.exitCode = 72;",
+        "process.stdout.write(JSON.stringify(result));",
+      ].join("\n");
+      const result = await runConcurrentWorkerProbe(source);
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe(
+        JSON.stringify({
+          firstRemoved: false,
+          firstQuarantine: true,
+          firstMoved: false,
+          sourceAfterFirst: true,
+          secondRemoved: true,
+          secondQuarantine: false,
+          sourceAfterSecond: false,
+        }),
+      );
+    },
+  );
+
   it.skipIf(process.platform === "win32")("preserves a numeric foreign runtime entry", async () => {
     const privateRuntimeUrl = pathToFileURL(
       fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
@@ -652,6 +723,40 @@ describe("production process boundary launchers", () => {
   );
 
   it.skipIf(process.platform === "win32")(
+    "does not run an unbounded exit cleanup pass after bounded SIGTERM cleanup",
+    async () => {
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";',
+        `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const lease = createPrivateRuntimeLease();",
+        "if (lease === null) process.exit(71);",
+        "for (let index = 0; index < 1000; index += 1) writeFileSync(`${lease.directory}/entry-${String(index)}`, 'x');",
+        "const originalExit = process.exit;",
+        "process.exit = () => process;",
+        "const snapshot = () => { const name = readdirSync('/tmp').find((entry) => entry.startsWith(`sytui-node-worker-quarantine-${String(process.pid)}-`)); if (name === undefined) return { source: existsSync(lease.directory), quarantine: false, payload: null, trash: null }; return { source: existsSync(lease.directory), quarantine: true, payload: readdirSync(`/tmp/${name}/payload`).length, trash: readdirSync(`/tmp/${name}/.sytui-trash`).length }; };",
+        "process.emit('SIGTERM');",
+        "const afterSignal = snapshot();",
+        "process.emit('exit', 143);",
+        "const afterExit = snapshot();",
+        "process.exit = originalExit;",
+        "for (const name of readdirSync('/tmp')) if (name.startsWith(`sytui-node-worker-quarantine-${String(process.pid)}-`)) rmSync(`/tmp/${name}`, { recursive: true, force: true });",
+        "rmSync(lease.directory, { recursive: true, force: true });",
+        "const unchanged = JSON.stringify(afterSignal) === JSON.stringify(afterExit);",
+        "const bounded = afterSignal.source === false && afterSignal.quarantine === true && afterSignal.payload !== null;",
+        "if (!unchanged || !bounded) process.exitCode = 72;",
+        "process.stdout.write(JSON.stringify({ unchanged, bounded }));",
+      ].join("\n");
+      const result = await runConcurrentWorkerProbe(source);
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe(JSON.stringify({ unchanged: true, bounded: true }));
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
     "reclaims an orphaned runtime without deleting a live or foreign path",
     async () => {
       const privateRuntimeUrl = pathToFileURL(
@@ -709,6 +814,101 @@ describe("production process boundary launchers", () => {
       } finally {
         await terminateProbe(orphan);
       }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "reclaims an oversized orphaned runtime across startup scavengers",
+    async () => {
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const orphanSource = [
+        `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        'import { writeFileSync } from "node:fs";',
+        "const lease = createPrivateRuntimeLease();",
+        "if (lease === null) process.exit(71);",
+        "for (let index = 0; index < 6000; index += 1) writeFileSync(`${lease.directory}/entry-${String(index)}`, 'x');",
+        "process.stdout.write(lease.directory);",
+        "setInterval(() => undefined, 1_000);",
+      ].join("\n");
+      const orphan = spawn(
+        process.execPath,
+        ["--import", "tsx", "--input-type=module", "-e", orphanSource],
+        {
+          cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+          env: { ...process.env, NODE_OPTIONS: "" },
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      let orphanDirectory: string | null = null;
+      try {
+        orphanDirectory = await new Promise<string>((resolve, reject) => {
+          const timeout = setTimeout(
+            () => reject(new Error("oversized orphan probe timed out")),
+            30_000,
+          );
+          orphan.stdout?.setEncoding("utf8");
+          orphan.stdout?.once("data", (chunk: string) => {
+            clearTimeout(timeout);
+            resolve(chunk.trim());
+          });
+          orphan.once("error", (cause) => {
+            clearTimeout(timeout);
+            reject(cause);
+          });
+        });
+        const ownerPid = requirePrivateRuntimeOwnerPid(orphanDirectory);
+        const quarantinePrefix = `sytui-node-worker-quarantine-${ownerPid}-`;
+        orphan.kill("SIGKILL");
+        await terminateProbe(orphan);
+
+        const firstSource = [
+          'import { existsSync, readdirSync } from "node:fs";',
+          `await import(${JSON.stringify(privateRuntimeUrl)});`,
+          `const names = readdirSync('/tmp'); const quarantine = names.some((name) => name.startsWith(${JSON.stringify(quarantinePrefix)}));`,
+          `process.stdout.write(JSON.stringify({ source: existsSync(${JSON.stringify(orphanDirectory)}), quarantine }));`,
+        ].join("\n");
+        const first = await runConcurrentWorkerProbe(firstSource);
+        expect(first.status).toBe(0);
+        expect(first.stderr).toBe("");
+        expect(first.stdout).toBe(JSON.stringify({ source: false, quarantine: true }));
+
+        expect(await reclaimAcrossStartupScavengers(firstSource)).toBe(true);
+      } finally {
+        await terminateProbe(orphan);
+        cleanupOversizedOrphan(orphanDirectory);
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "reconstructs and removes a symlink left in quarantine by an interrupted restart",
+    async () => {
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";',
+        "const ownerPid = 2_000_000_000;",
+        "const quarantine = mkdtempSync(`/tmp/sytui-node-worker-quarantine-${String(ownerPid)}-`);",
+        "const target = mkdtempSync(`/tmp/sytui-runtime-symlink-target-${String(process.pid)}-`);",
+        "writeFileSync(`${target}/marker`, 'preserved');",
+        "writeFileSync(`${quarantine}/.sytui-owner`, `sytui-node-worker-owner-v1\\npid=${String(ownerPid)}\\nstart=interrupted\\n`);",
+        "chmodSync(`${quarantine}/.sytui-owner`, 0o600);",
+        "mkdirSync(`${quarantine}/.sytui-trash`, 0o700);",
+        "symlinkSync(target, `${quarantine}/.sytui-trash/entry-0`);",
+        `await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const recovered = !existsSync(quarantine);",
+        "const targetPreserved = existsSync(`${target}/marker`);",
+        "rmSync(quarantine, { recursive: true, force: true });",
+        "rmSync(target, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify({ recovered, targetPreserved }));",
+      ].join("\n");
+      const result = await runConcurrentWorkerProbe(source);
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe(JSON.stringify({ recovered: true, targetPreserved: true }));
     },
   );
 

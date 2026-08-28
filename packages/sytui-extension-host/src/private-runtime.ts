@@ -29,6 +29,7 @@ import {
   PRIVATE_RUNTIME_SIGNAL_MAX_WORK,
   capturePrivateRuntimeDirectoryOwnership,
   closePrivateRuntimeDescriptor,
+  closePrivateRuntimeQuarantine,
   createCleanupBudget,
   hasCleanupBudget,
   isPrivateRuntimeDirectoryStats,
@@ -61,6 +62,7 @@ const NODE_WORKER_ENV = {
 const privateRuntimeLeases = new Map<string, PrivateRuntimeLease>();
 const privateRuntimeQuarantines = new Map<string, PrivateRuntimeQuarantine>();
 let privateRuntimeCleanupRegistered = false;
+let privateRuntimeSignalHandled = false;
 
 const HOST_PROCESS_START_TOKEN = processStartToken(process.pid);
 scavengePrivateRuntimeDirectories();
@@ -119,7 +121,7 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
   } catch {
     if (lockDescriptor !== null) closePrivateRuntimeDescriptor(lockDescriptor);
     if (directory !== null && directoryOwnership !== null) {
-      removePrivateRuntimeDirectory(
+      const result = removePrivateRuntimeDirectory(
         directory,
         directoryOwnership,
         null,
@@ -127,6 +129,7 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
         null,
         ownerRecord(process.pid, HOST_PROCESS_START_TOKEN ?? `pid-${String(process.pid)}`),
       );
+      if (result.quarantine !== null) closePrivateRuntimeQuarantine(result.quarantine);
     }
     return null;
   }
@@ -166,12 +169,14 @@ function registerPrivateRuntimeCleanup(): void {
   if (privateRuntimeCleanupRegistered) return;
   privateRuntimeCleanupRegistered = true;
   process.once("exit", () => {
+    if (privateRuntimeSignalHandled) return;
     cleanupPrivateRuntimeDirectories(
       PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
       PRIVATE_RUNTIME_CLEANUP_MAX_MS,
     );
   });
   process.once("SIGTERM", () => {
+    privateRuntimeSignalHandled = true;
     cleanupPrivateRuntimeDirectories(
       PRIVATE_RUNTIME_SIGNAL_MAX_WORK,
       PRIVATE_RUNTIME_SIGNAL_MAX_MS,
@@ -240,7 +245,15 @@ function scavengeRuntimeDirectory(
 ): void {
   const ownership = readPrivateRuntimeOwnership(directory, directoryPid, budget);
   if (ownership === null || ownerProcessStatus(ownership.owner, processCache) !== "dead") return;
-  removePrivateRuntimeDirectory(directory, ownership, null, budget, null, ownership.ownerBytes);
+  const result = removePrivateRuntimeDirectory(
+    directory,
+    ownership,
+    null,
+    budget,
+    null,
+    ownership.ownerBytes,
+  );
+  if (result.quarantine !== null) closePrivateRuntimeQuarantine(result.quarantine);
 }
 
 function scavengeRuntimeQuarantine(

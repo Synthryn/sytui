@@ -25,6 +25,7 @@ import {
   PRIVATE_RUNTIME_TRASH_DIRECTORY,
   capturePrivateRuntimeDirectoryOwnership,
   closePrivateRuntimeDescriptor,
+  closePrivateRuntimeQuarantine,
   createCleanupBudget,
   consumeCleanupBudget,
   isPrivateRuntimeDirectoryStats,
@@ -37,6 +38,7 @@ import {
   matchesPrivateRuntimeQuarantineOwner,
   matchesPrivateRuntimeQuarantineParent,
   privateRuntimePathExists as pathExists,
+  privateRuntimeOwnerPid,
   requirePrivateRuntimeDirectory,
   samePrivateRuntimeIdentity,
   type CleanupBudget,
@@ -82,6 +84,7 @@ export {
   PRIVATE_RUNTIME_SIGNAL_MAX_WORK,
   capturePrivateRuntimeDirectoryOwnership,
   closePrivateRuntimeDescriptor,
+  closePrivateRuntimeQuarantine,
   createCleanupBudget,
   hasCleanupBudget,
   isPrivateRuntimeDirectoryStats,
@@ -99,24 +102,25 @@ export function removePrivateRuntimeDirectory(
   quarantineOwnerBytes: Uint8Array,
 ): CleanupResult {
   if (existingQuarantine !== null) {
+    const payloadMoved = existingQuarantine.payloadMoved;
     const resumed = removeQuarantinedPrivateRuntime(
       ownership,
       ownerDescriptor,
       budget,
       existingQuarantine,
     );
-    if (resumed.quarantine !== null || resumed.removed) return resumed;
+    if (resumed.quarantine !== null || (resumed.removed && payloadMoved)) return resumed;
   }
 
   const sourceState = inspectPrivateRuntimeDirectory(directory, ownership, ownerDescriptor, budget);
   if (sourceState === "missing") return { removed: true, quarantine: null };
-  if (sourceState === "invalid") return { removed: false, quarantine: existingQuarantine };
+  if (sourceState === "invalid") return { removed: false, quarantine: null };
 
   const quarantine = createPrivateRuntimeQuarantine(
     quarantineOwnerBytes,
     isPrivateRuntimeOwnership(ownership),
   );
-  if (quarantine === null) return { removed: false, quarantine: existingQuarantine };
+  if (quarantine === null) return { removed: false, quarantine: null };
   try {
     movePrivateRuntimeToQuarantine(directory, ownership, ownerDescriptor, quarantine, budget);
   } catch {
@@ -160,7 +164,7 @@ export function reclaimPrivateRuntimeQuarantine(
       };
     }
     const result = removeQuarantinedPrivateRuntime(ownership, ownerDescriptor, budget, quarantine);
-    return result;
+    return result.removed ? result : { removed: false, quarantine: null };
   } finally {
     if (ownerDescriptor !== null) closePrivateRuntimeDescriptor(ownerDescriptor);
     closePrivateRuntimeDescriptor(quarantine.parentLockDescriptor);
@@ -209,8 +213,10 @@ function createPrivateRuntimeQuarantine(
   let trash: string | null = null;
   let trashOwnership: PrivateRuntimeDirectoryOwnership | null = null;
   try {
+    const quarantinePid = privateRuntimeOwnerPid(ownerBytes);
+    if (quarantinePid === null) throw new Error("private runtime quarantine owner is invalid");
     parent = mkdtempSync(
-      join(PRIVATE_RUNTIME_ROOT, `${PRIVATE_RUNTIME_QUARANTINE_PREFIX}${String(process.pid)}-`),
+      join(PRIVATE_RUNTIME_ROOT, `${PRIVATE_RUNTIME_QUARANTINE_PREFIX}${String(quarantinePid)}-`),
     );
     parentOwnership = capturePrivateRuntimeDirectoryOwnership(parent);
     if (parentOwnership === null) throw new Error("private runtime quarantine is invalid");
@@ -390,8 +396,6 @@ function openPrivateRuntimeQuarantine(
     for (const name of readPrivateRuntimeDirectory(trash, budget)) {
       const path = join(trash, name);
       const stats = lstatSync(path);
-      if (!stats.isFile() && !stats.isDirectory())
-        throw new Error("private runtime trash entry is invalid");
       trashEntries.set(path, {
         device: stats.dev,
         inode: stats.ino,
@@ -567,8 +571,7 @@ function cleanupUnmovedQuarantine(
 ): CleanupResult {
   const result = removeQuarantinedPrivateRuntime(ownership, ownerDescriptor, budget, quarantine);
   if (result.removed) {
-    closePrivateRuntimeDescriptor(quarantine.parentLockDescriptor);
-    closePrivateRuntimeDescriptor(quarantine.parentDirectoryDescriptor);
+    closePrivateRuntimeQuarantine(quarantine);
     return { removed: false, quarantine: null };
   }
   return result;
@@ -616,11 +619,6 @@ function removeQuarantinedPrivateRuntime(
   } catch {
     return { removed: false, quarantine };
   }
-}
-
-function closePrivateRuntimeQuarantine(quarantine: PrivateRuntimeQuarantine): void {
-  closePrivateRuntimeDescriptor(quarantine.parentLockDescriptor);
-  closePrivateRuntimeDescriptor(quarantine.parentDirectoryDescriptor);
 }
 
 function removeQuarantinedPayload(

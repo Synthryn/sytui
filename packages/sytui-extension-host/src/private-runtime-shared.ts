@@ -31,6 +31,11 @@ export const PRIVATE_RUNTIME_SCAVENGE_MAX_MS = 250;
 export const PRIVATE_RUNTIME_SIGNAL_MAX_WORK = 256;
 export const PRIVATE_RUNTIME_SIGNAL_MAX_MS = 25;
 
+const PRIVATE_RUNTIME_OWNER_RECORD_PATTERN = new RegExp(
+  `^${PRIVATE_RUNTIME_OWNER_HEADER}\\npid=(\\d+)\\nstart=[A-Za-z0-9_-]+\\n$`,
+  "u",
+);
+
 export interface PrivateRuntimeOwnership {
   readonly directoryDevice: number;
   readonly directoryInode: number;
@@ -125,6 +130,11 @@ export function closePrivateRuntimeDescriptor(descriptor: number): void {
   }
 }
 
+export function closePrivateRuntimeQuarantine(quarantine: PrivateRuntimeQuarantine): void {
+  closePrivateRuntimeDescriptor(quarantine.parentLockDescriptor);
+  closePrivateRuntimeDescriptor(quarantine.parentDirectoryDescriptor);
+}
+
 export function capturePrivateRuntimeDirectoryOwnership(
   path: string,
 ): PrivateRuntimeDirectoryOwnership | null {
@@ -210,6 +220,13 @@ export function currentUserId(): number | null {
 
 export function isErrno(cause: unknown, code: string): boolean {
   return cause instanceof Error && "code" in cause && cause.code === code;
+}
+
+export function privateRuntimeOwnerPid(bytes: Uint8Array): number | null {
+  const match = PRIVATE_RUNTIME_OWNER_RECORD_PATTERN.exec(Buffer.from(bytes).toString("utf8"));
+  if (match?.[1] === undefined) return null;
+  const pid = Number(match[1]);
+  return Number.isSafeInteger(pid) && pid > 0 ? pid : null;
 }
 
 export function matchesPrivateRuntimeLock(
