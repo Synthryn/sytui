@@ -8,11 +8,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PLAN_FILE = "PLAN.md";
 const TASK_ID_PATTERN = /^TASK-\d{3}[A-Z]*$/u;
-const TASK_HEADING_PATTERN = /^### \[(TASK-[^\]\r\n]+)\][^\r\n]*$/u;
+const TASK_HEADING_PATTERN = /^ {0,3}### \[(TASK-[^\]\r\n]+)\][^\r\n]*$/u;
 const FENCE_OPENER_PATTERN = /^( {0,3})(`{3,}|~{3,})(.*)$/u;
 const FENCE_CLOSER_PATTERN = /^( {0,3})(`{3,}|~{3,})[ \t]*$/u;
-const STATUS_PATTERN = /^[ \t]*[-*][ \t]+\*\*Status:\*\*[ \t]*([^\r\n]*)$/gmu;
-const DEPENDS_PATTERN = /^[ \t]*[-*][ \t]+\*\*Depends on:\*\*[ \t]*([^\r\n]*)$/gmu;
+const TASK_FIELD_PATTERN = /^ {0,3}[-*][ \t]+\*\*(Status|Depends on):\*\*[ \t]*([^\r\n]*)$/u;
+const SECTION_HEADING_PATTERN = /^ {0,3}#{1,3}(?:[ \t]+|$)/u;
 const VALID_STATUSES = Object.freeze(["Pending", "In Progress", "Blocked", "Complete"]);
 const VALID_STATUS_SET = new Set(VALID_STATUSES);
 const CANONICAL_TASK_IDS = Object.freeze([
@@ -298,36 +298,105 @@ function taskSection(source, heading, nextHeading) {
   return source.slice(start, end);
 }
 
+function isSectionHeading(line) {
+  return SECTION_HEADING_PATTERN.test(line);
+}
+
 function maskLine(line) {
   return line.replace(/[^\r]/g, " ");
 }
 
-function fenceOpener(line) {
-  const match = line.match(FENCE_OPENER_PATTERN);
+function indentationWidth(line) {
+  let width = 0;
+  for (const character of line) {
+    if (character === " ") width += 1;
+    else if (character === "\t") width += 4 - (width % 4);
+    else break;
+  }
+  return width;
+}
+
+function containerView(line) {
+  let rest = line;
+  const tokens = [];
+  let prefixWidth = 0;
+  while (true) {
+    const blockQuote = rest.match(/^ {0,3}>[ \t]?/u);
+    if (blockQuote !== null) {
+      tokens.push("quote");
+      rest = rest.slice(blockQuote[0].length);
+      prefixWidth += blockQuote[0].length;
+      continue;
+    }
+    const list = rest.match(/^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]/u);
+    if (list !== null) {
+      tokens.push("list");
+      rest = rest.slice(list[0].length);
+      prefixWidth += list[0].length;
+      continue;
+    }
+    break;
+  }
+  const indent = indentationWidth(rest);
+  return Object.freeze({ indent, prefixWidth, rest, tokens: Object.freeze(tokens) });
+}
+
+function sameContainer(left, right) {
+  return (
+    left.tokens.length === right.tokens.length &&
+    left.tokens.every((token, index) => token === right.tokens[index])
+  );
+}
+
+function fenceOpener(view) {
+  const match = view.rest.match(FENCE_OPENER_PATTERN);
   if (match === null) return undefined;
   const character = match[2][0];
   if (character === "`" && match[3].includes("`")) return undefined;
-  return Object.freeze({ character, length: match[2].length });
+  return Object.freeze({
+    character,
+    container: view,
+    length: match[2].length,
+    prefixWidth: view.prefixWidth,
+  });
 }
 
-function fenceCloser(line, opener) {
-  const match = line.match(FENCE_CLOSER_PATTERN);
+function fenceCloser(view, opener) {
+  const match = view.rest.match(FENCE_CLOSER_PATTERN);
   if (match === null || match[2][0] !== opener.character) return false;
-  return match[2].length >= opener.length;
+  if (match[2].length < opener.length) return false;
+  if (sameContainer(view, opener.container)) {
+    return (
+      view.indent <= 3 &&
+      (view.prefixWidth === opener.prefixWidth ||
+        opener.container.tokens.every((token) => token === "quote"))
+    );
+  }
+  if (
+    opener.container.tokens.length > 0 &&
+    opener.container.tokens.at(-1) === "list" &&
+    view.tokens.length < opener.container.tokens.length &&
+    view.tokens.every((token, index) => token === opener.container.tokens[index]) &&
+    view.tokens.every((token) => token !== "list")
+  ) {
+    return view.prefixWidth + view.indent === opener.prefixWidth + opener.container.indent;
+  }
+  return false;
 }
 
-function maskFencedContent(source) {
+function maskMarkdownCode(source) {
   const maskedLines = [];
   let opener;
   for (const rawLine of source.split("\n")) {
     const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    const view = containerView(line);
     if (opener !== undefined) {
-      if (fenceCloser(line, opener)) opener = undefined;
+      if (fenceCloser(view, opener)) opener = undefined;
       maskedLines.push(maskLine(rawLine));
       continue;
     }
-    opener = fenceOpener(line);
-    maskedLines.push(opener === undefined ? rawLine : maskLine(rawLine));
+    opener = fenceOpener(view);
+    maskedLines.push(opener === undefined && view.indent < 4 ? rawLine : maskLine(rawLine));
   }
   if (opener !== undefined) throw new Error("plan contains an unclosed code fence");
   return maskedLines.join("\n");
@@ -357,14 +426,29 @@ function parseTask(source, heading, nextHeading, seen) {
   if (seen.has(id)) throw new Error(`plan task ${id} is duplicated`);
   seen.add(id);
   const section = taskSection(source, heading, nextHeading);
-  const statusMatches = [...section.matchAll(STATUS_PATTERN)];
+  const statusMatches = [];
+  const dependencyMatches = [];
+  let sectionOffset = 0;
+  for (const rawLine of section.split("\n")) {
+    const currentLine = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    if (isSectionHeading(currentLine)) break;
+    const field = currentLine.match(TASK_FIELD_PATTERN);
+    if (field !== null) {
+      const match = Object.freeze({
+        index: sectionOffset,
+        value: field[2],
+      });
+      if (field[1] === "Status") statusMatches.push(match);
+      else dependencyMatches.push(match);
+    }
+    sectionOffset += rawLine.length + 1;
+  }
   if (statusMatches.length === 0) throw new Error(`plan task ${id} has no status`);
   if (statusMatches.length > 1) throw new Error(`plan task ${id} has duplicate statuses`);
-  const status = statusMatches[0][1].trim();
+  const status = statusMatches[0].value.trim();
   if (!VALID_STATUS_SET.has(status)) {
     throw new Error(`plan task ${id} has invalid status: ${status || "<empty>"}`);
   }
-  const dependencyMatches = [...section.matchAll(DEPENDS_PATTERN)];
   if (dependencyMatches.length === 0) {
     throw new Error(`plan task ${id} has no dependency declaration`);
   }
@@ -372,7 +456,7 @@ function parseTask(source, heading, nextHeading, seen) {
     throw new Error(`plan task ${id} has duplicate dependency declarations`);
   }
   const dependencies = parseDependencies(
-    dependencyMatches[0][1],
+    dependencyMatches[0].value,
     id,
     line + lineNumber(section, dependencyMatches[0].index) - 1,
   );
@@ -386,7 +470,7 @@ function parseTask(source, heading, nextHeading, seen) {
 
 export function parsePlan(source) {
   if (typeof source !== "string") throw new TypeError("plan source must be text");
-  const maskedSource = maskFencedContent(source);
+  const maskedSource = maskMarkdownCode(source);
   const headings = [];
   let index = 0;
   for (const rawLine of maskedSource.split("\n")) {
@@ -471,14 +555,12 @@ function assertFindingDisposition(finding, disposition) {
 }
 
 function assertDispositionTables(source) {
-  const lines = maskFencedContent(source).split(/\r?\n/u);
+  const lines = maskMarkdownCode(source).split(/\r?\n/u);
   for (let index = 0; index < lines.length; index += 1) {
     const header = dispositionCells(lines[index]);
     if (header.length === 0) continue;
-    const findingIndex = header.findIndex((cell) => /^(?:finding|findings|id)$/iu.test(cell));
-    const dispositionIndex = header.findIndex((cell) =>
-      /(?:disposition|resolution|status)/iu.test(cell),
-    );
+    const findingIndex = header.findIndex(isFindingHeaderCell);
+    const dispositionIndex = header.findIndex(isDispositionHeaderCell);
     if (findingIndex < 0 || dispositionIndex < 0) continue;
     const separator = dispositionCells(lines[index + 1] ?? "");
     if (!isTableSeparator(separator)) continue;
@@ -506,6 +588,14 @@ function strictTableCells(line) {
     .map((cell) => cell.trim());
 }
 
+function isFindingHeaderCell(cell) {
+  return /^(?:accepted )?findings?(?:\s+ids?)?$|^issues?$|^id$/iu.test(cell);
+}
+
+function isDispositionHeaderCell(cell) {
+  return /^(?:(?:final|finding) )?(?:disposition|resolution|status|result|outcome)$/iu.test(cell);
+}
+
 function looksLikeFindingIdentifier(value) {
   return (
     /^(?:[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)?(?:[,/ ]|$))+/u.test(value) ||
@@ -513,15 +603,23 @@ function looksLikeFindingIdentifier(value) {
   );
 }
 
+function looksLikeFindingDispositionRow(cells) {
+  if (cells.length < 2 || cells.filter((cell) => cell.length > 0).length < 2) return false;
+  return (
+    cells.some((cell) => TERMINAL_DISPOSITION_SET.has(cell)) ||
+    cells.some((cell) => looksLikeFindingIdentifier(cell))
+  );
+}
+
 function assertCanonicalDispositionTable(source) {
-  const lines = maskFencedContent(source).split(/\r?\n/u);
+  const lines = maskMarkdownCode(source).split(/\r?\n/u);
   const candidates = [];
   for (let index = 0; index < lines.length; index += 1) {
     const cells = strictTableCells(lines[index]);
     if (
       cells !== undefined &&
-      cells.some((cell) => /^(?:finding|findings)$/iu.test(cell)) &&
-      cells.some((cell) => /disposition/iu.test(cell))
+      cells.some(isFindingHeaderCell) &&
+      cells.some(isDispositionHeaderCell)
     ) {
       candidates.push(index);
     }
@@ -587,22 +685,16 @@ function assertCanonicalDispositionTable(source) {
       throw new Error(`plan canonical finding disposition row ${String(index + 1)} is invalid`);
     }
   }
-  for (let index = 0; index < lines.length; index += 1) {
-    if (index >= headerIndex && index < tableEnd) continue;
-    const cells = strictTableCells(lines[index]);
-    if (cells?.length === 3 && (cells[0].length === 0 || looksLikeFindingIdentifier(cells[0]))) {
-      throw new Error(`plan finding table contains an extra row at line ${String(index + 1)}`);
-    }
-  }
+  return Object.freeze({ end: tableEnd, start: headerIndex });
 }
 
 const FINDING_START_PATTERN =
-  /^\s*(?:[-*]\s*)?\*{0,2}(?:ID|Finding|Accepted finding)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
+  /^ {0,3}(?:[-*][ \t]+)?\*{0,2}(?:ID|Finding|Accepted finding)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
 const FINDING_FIELD_PATTERN =
-  /^\s*(?:[-*]\s*)?\*{0,2}(?:Final disposition|Disposition|Resolution|Finding status|Status)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
+  /^ {0,3}(?:[-*][ \t]+)?\*{0,2}(?:Final disposition|Disposition|Resolution|Finding status|Status)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
 
 function assertFindingBlocks(source) {
-  const lines = maskFencedContent(source).split(/\r?\n/u);
+  const lines = maskMarkdownCode(source).split(/\r?\n/u);
   for (let index = 0; index < lines.length; index += 1) {
     const findingMatch = lines[index].match(FINDING_START_PATTERN);
     if (findingMatch === null) continue;
@@ -624,12 +716,37 @@ function assertFindingBlocks(source) {
   }
 }
 
-function assertNoFindingBlocks(source) {
-  const lines = maskFencedContent(source).split(/\r?\n/u);
-  for (const line of lines) {
+function assertNoFindingBlocks(source, canonicalTable) {
+  const lines = maskMarkdownCode(source).split(/\r?\n/u);
+  let activeTask = false;
+  for (let index = 0; index < lines.length; index += 1) {
+    if (index >= canonicalTable.start && index < canonicalTable.end) continue;
+    const line = lines[index];
+    if (TASK_HEADING_PATTERN.test(line)) activeTask = true;
+    else if (isSectionHeading(line)) activeTask = false;
     const finding = line.match(FINDING_START_PATTERN)?.[1]?.trim();
     if (finding !== undefined) {
       throw new Error(`plan finding block is not allowed in the canonical table: ${finding}`);
+    }
+    const field = line.match(FINDING_FIELD_PATTERN);
+    if (field !== null) {
+      const label = line.match(
+        /(?:Final disposition|Disposition|Resolution|Finding status|Status)/iu,
+      )?.[0];
+      if (label === "Status" && activeTask && TASK_FIELD_PATTERN.test(line)) continue;
+      throw new Error(`plan finding field is not allowed outside the canonical table: ${label}`);
+    }
+    const cells = strictTableCells(line);
+    const looseCells = dispositionCells(line);
+    const tableCells = cells ?? looseCells;
+    if (
+      (tableCells.length > 0 &&
+        (tableCells.some(isFindingHeaderCell) || tableCells.some(isDispositionHeaderCell))) ||
+      looksLikeFindingDispositionRow(looseCells)
+    ) {
+      throw new Error(
+        `plan finding table contains an extra declaration at line ${String(index + 1)}`,
+      );
     }
   }
 }
@@ -692,8 +809,8 @@ export function validatePlan(
     assertTaskInventory(tasks);
     assertReleaseCompletion(tasks);
     assertDependencies(tasks, CANONICAL_TASK_IDS);
-    assertCanonicalDispositionTable(source);
-    assertNoFindingBlocks(source);
+    const canonicalTable = assertCanonicalDispositionTable(source);
+    assertNoFindingBlocks(source, canonicalTable);
   } else {
     assertDependencies(tasks, requiredTaskIds);
     assertDispositionTables(source);
@@ -704,29 +821,37 @@ export function validatePlan(
 }
 
 function planIdentity(stats) {
+  const fields = ["birthtimeNs", "ctimeNs", "dev", "ino", "mode", "mtimeNs", "size"];
+  if (fields.some((field) => typeof stats[field] !== "bigint")) {
+    throw new Error("plan file identity evidence is unavailable");
+  }
   return Object.freeze({
-    birthtimeNs: stats.birthtimeNs?.toString(),
-    ctimeNs: stats.ctimeNs?.toString(),
-    dev: stats.dev.toString(),
-    ino: stats.ino.toString(),
+    birthtimeNs: stats.birthtimeNs,
+    ctimeNs: stats.ctimeNs,
+    dev: stats.dev,
+    ino: stats.ino,
     mode: stats.mode,
+    mtimeNs: stats.mtimeNs,
+    size: stats.size,
   });
 }
 
 function samePlanIdentity(left, right) {
   return (
-    left.birthtimeNs === right.birthtimeNs &&
-    left.ctimeNs === right.ctimeNs &&
-    left.dev === right.dev &&
-    left.ino === right.ino &&
-    left.mode === right.mode
+    left !== null &&
+    right !== null &&
+    typeof left === "object" &&
+    typeof right === "object" &&
+    ["birthtimeNs", "ctimeNs", "dev", "ino", "mode", "mtimeNs", "size"].every(
+      (field) => typeof left[field] === "bigint" && left[field] === right[field],
+    )
   );
 }
 
 function planFileBytes(planPath) {
   let pathStats;
   try {
-    pathStats = lstatSync(planPath);
+    pathStats = lstatSync(planPath, { bigint: true });
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
       throw new Error(`plan file is missing: ${PLAN_FILE}`, { cause: error });
@@ -746,24 +871,28 @@ function planFileBytes(planPath) {
     });
   }
   try {
-    const beforeRead = fstatSync(descriptor);
+    const originalIdentity = planIdentity(pathStats);
+    const beforeRead = fstatSync(descriptor, { bigint: true });
     if (!beforeRead.isFile() || beforeRead.isSymbolicLink()) {
       throw new Error(`plan file is not a regular file: ${PLAN_FILE}`);
     }
-    if (!samePlanIdentity(planIdentity(pathStats), planIdentity(beforeRead))) {
+    const beforeIdentity = planIdentity(beforeRead);
+    if (!samePlanIdentity(originalIdentity, beforeIdentity)) {
       throw new Error(`plan file changed while it was being opened: ${PLAN_FILE}`);
     }
     const bytes = readFileSync(descriptor);
-    const afterRead = fstatSync(descriptor);
+    const afterRead = fstatSync(descriptor, { bigint: true });
+    const afterIdentity = planIdentity(afterRead);
     if (
       !afterRead.isFile() ||
       afterRead.isSymbolicLink() ||
-      !samePlanIdentity(planIdentity(beforeRead), planIdentity(afterRead)) ||
-      afterRead.size !== bytes.byteLength
+      !samePlanIdentity(originalIdentity, afterIdentity) ||
+      !samePlanIdentity(beforeIdentity, afterIdentity) ||
+      afterIdentity.size !== BigInt(bytes.byteLength)
     ) {
       throw new Error(`plan file changed while it was being read: ${PLAN_FILE}`);
     }
-    return Object.freeze({ bytes, identity: planIdentity(afterRead) });
+    return Object.freeze({ bytes, identity: afterIdentity });
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("plan file ")) throw error;
     throw new Error(`plan file cannot be read: ${PLAN_FILE}`, { cause: error });

@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -140,6 +141,12 @@ void test("accepts the complete canonical release plan and rejects missing or ex
     () => validatePlan(extra, { mode: "release" }),
     /plan task TASK-170 is not in the canonical inventory/u,
   );
+
+  const indentedExtra = `${releasePlan()}\n   ### [TASK-170] Indented extra\n\n   - **Status:** Complete\n   - **Depends on:** None\n`;
+  assert.throws(
+    () => validatePlan(indentedExtra, { mode: "release" }),
+    /plan task TASK-170 is not in the canonical inventory/u,
+  );
 });
 
 void test("requires every canonical release task, including TASK-169, to be Complete", () => {
@@ -174,6 +181,27 @@ void test("hashes an opened plan and detects mutation or replacement on revalida
     );
     const restored = assertPlan(fixture, { mode: "release" });
     assert.equal(restored.digest, initial.digest);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("rejects a same-inode mutation restored to the original bytes", () => {
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-plan-validator-restore-"));
+  try {
+    const planPath = join(fixture, "PLAN.md");
+    const source = releasePlan();
+    writeFileSync(planPath, source);
+    const initial = assertPlan(fixture, { mode: "release" });
+    const originalInode = statSync(planPath).ino;
+    const mutated = source.replace("Fixture task", "Mutated task");
+    writeFileSync(planPath, mutated);
+    writeFileSync(planPath, source);
+    assert.equal(statSync(planPath).ino, originalInode);
+    assert.throws(
+      () => assertPlan(fixture, { mode: "release", expected: initial }),
+      /plan file changed while the release gate was running/u,
+    );
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
@@ -363,6 +391,50 @@ void test("parses task headings without treating ordinary headings as tasks", ()
   assert.equal(parsePlan(source).length, 1);
 });
 
+void test("recognizes up to three heading spaces but excludes four-space code", () => {
+  const source = [
+    "    ### [TASK-999] Indented code",
+    "    - **Status:** Unknown",
+    "    - **Depends on:** TASK-404",
+    "   ### [TASK-001] Three-space task",
+    "   - **Status:** Pending",
+    "   - **Depends on:** None",
+  ].join("\n");
+  assert.deepEqual(
+    parsePlan(source).map(({ id }) => id),
+    ["TASK-001"],
+  );
+});
+
+void test("masks nested container fences and their indented code", () => {
+  const source = [
+    "> - ```markdown",
+    ">   ### [TASK-999] Nested fenced task",
+    ">   - **Status:** Unknown",
+    ">   - **Depends on:** TASK-404",
+    ">   ```",
+    "    ### [TASK-998] Indented task",
+    "    - **Status:** Unknown",
+    "    - **Depends on:** TASK-404",
+    task("TASK-001"),
+  ].join("\n");
+  assert.deepEqual(
+    parsePlan(source).map(({ id }) => id),
+    ["TASK-001"],
+  );
+});
+
+void test("requires task fields to remain in the active task block", () => {
+  const source = [
+    "### [TASK-001] Task without fields",
+    "",
+    "## Notes",
+    "- **Status:** Complete",
+    "- **Depends on:** None",
+  ].join("\n");
+  assert.throws(() => parsePlan(source), /plan task TASK-001 has no status/u);
+});
+
 void test("ignores fenced task fields and rejects an unclosed fence", () => {
   const source = `${task("TASK-001")}\n\`\`\`text\n- **Status:** Unknown\n- **Depends on:** TASK-404\nemoji: 🧪\n\`\`\`\n`;
   assert.doesNotThrow(() => validatePlan(source));
@@ -399,5 +471,32 @@ void test("requires every task to be complete once the final task closes the pla
         ]),
       ),
     /plan TASK-169 is Complete while TASK-170 is Pending/u,
+  );
+});
+
+void test("rejects finding declarations in extra-width tables and aliased tables", () => {
+  const source = releasePlan();
+  const twoColumn = `${source}\n\n| EXTRA-001 | Implemented |\n| --- | --- |\n`;
+  assert.throws(
+    () => validatePlan(twoColumn, { mode: "release" }),
+    /finding table contains an extra declaration|canonical finding disposition table/u,
+  );
+
+  const fourColumn = `${source}\n\n| Notes | EXTRA-002 | Implemented | evidence |\n| --- | --- | --- | --- |\n`;
+  assert.throws(
+    () => validatePlan(fourColumn, { mode: "release" }),
+    /finding table contains an extra declaration|canonical finding disposition table/u,
+  );
+
+  const aliased = `${source}\n\n| ID | Resolution | Owner |\n| --- | --- | --- |\n| EXTRA-003 | Implemented | release |\n`;
+  assert.throws(
+    () => validatePlan(aliased, { mode: "release" }),
+    /canonical finding disposition table/u,
+  );
+
+  const standalone = `${source}\n\n## Audit\n- **ID:** EXTRA-004\n- **Disposition:** Implemented\n`;
+  assert.throws(
+    () => validatePlan(standalone, { mode: "release" }),
+    /finding (?:block|field) is not allowed/u,
   );
 });
