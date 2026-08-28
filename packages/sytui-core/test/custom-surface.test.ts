@@ -2,11 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   createCustomSurface,
-  renderScene,
   type CustomSurface,
   type CustomSurfaceSnapshot,
-  type SceneRenderResult,
-} from "../src/index.ts";
+} from "../src/custom-surface.ts";
+import { renderScene, type SceneRenderResult } from "../src/render-pipeline.ts";
 import { SYTUI_CORE_REVISION, type SceneSnapshot } from "@sytui/spec";
 
 function requireSurface<Slot>(

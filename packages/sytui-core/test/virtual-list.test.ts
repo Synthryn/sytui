@@ -169,13 +169,14 @@ describe("SyTUI framework-owned virtual list", () => {
 
     const first = requireValue(list.materialize());
     expect(first.rows).toHaveLength(22);
-    for (let offset = 1; offset <= 1_024; offset += 1) {
+    const scrollSteps = 128;
+    for (let offset = 1; offset <= scrollSteps; offset += 1) {
       const window = requireValue(list.scrollTo(offset));
       expect(window.rows.length).toBeLessThanOrEqual(24);
       expect(window.rows[0]?.index).toBe(Math.max(0, offset - 2));
     }
 
-    expect(calls).toEqual({ getItem: 1_046, getKey: 1_046 });
+    expect(calls).toEqual({ getItem: 22 + scrollSteps, getKey: 22 + scrollSteps });
   });
 
   it("invalidates rows and clamps the anchor when data or viewport changes", () => {

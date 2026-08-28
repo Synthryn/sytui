@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cellWidth, truncateGraphemes, truncateToCells, wrapToCells } from "../src/index.ts";
+import { cellWidth, truncateGraphemes, truncateToCells, wrapToCells } from "../src/cell-text.ts";
 
 const SAMPLES = ["界", "a\u0301", "👩‍💻", "क्ष", "กำ", "ภาษาไทย"] as const;
 

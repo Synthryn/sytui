@@ -5,11 +5,10 @@ import {
   DEFAULT_THEME,
   DEFAULT_THEME_PROFILE_HASH,
   LIGHT_THEME,
-  renderScene,
   resolveTheme,
-  type SceneRenderResult,
   type StyleTheme,
-} from "../src/index.ts";
+} from "../src/style.ts";
+import { renderScene, type SceneRenderResult } from "../src/render-pipeline.ts";
 import {
   createStyleColorLoweringCache,
   resolveThemeColor,

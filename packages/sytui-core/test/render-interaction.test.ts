@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { SceneNode } from "@sytui/spec";
 
-import { FocusManager, HitTester } from "../src/index.ts";
+import { FocusManager } from "../src/interaction-focus.ts";
+import { HitTester } from "../src/interaction-pointer.ts";
 import { type LayoutResult } from "../src/layout.ts";
 import { buildInteractionArtifacts } from "../src/render-interaction.ts";
 

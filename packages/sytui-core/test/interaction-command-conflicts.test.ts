@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CommandRegistry } from "../src/index.ts";
+import { CommandRegistry } from "../src/interaction-commands.ts";
 
 function stroke(key: string): { readonly key: string } {
   return { key };

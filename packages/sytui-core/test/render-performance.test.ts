@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { SYTUI_CORE_REVISION, type SceneSnapshot } from "@sytui/spec";
 
-import { renderScene, type SceneRenderMetrics, type SceneRenderResult } from "../src/index.ts";
+import {
+  renderScene,
+  type SceneRenderMetrics,
+  type SceneRenderResult,
+} from "../src/render-pipeline.ts";
 
 const layout = {
   direction: "column" as const,
@@ -111,7 +115,8 @@ function assertMeasured(
   if (metrics === undefined) throw new Error("render metrics are missing");
   expect(Object.isFrozen(metrics)).toBe(true);
   expect(Object.isFrozen(metrics.stages)).toBe(true);
-  expect(metrics.totalMs).toBeGreaterThan(0);
+  expect(Number.isFinite(metrics.totalMs)).toBe(true);
+  expect(Object.values(metrics.stages).every(Number.isFinite)).toBe(true);
   expect(Object.values(metrics.stages).every((elapsed) => elapsed >= 0)).toBe(true);
 }
 

@@ -9,7 +9,7 @@ import {
   type MemoryHostError,
   type MemoryHostResult,
   type WriterFault,
-} from "../src/index.ts";
+} from "../src/memory-host.ts";
 
 const sceneCase = canonicalValues.cases.find((entry) => entry.schemaId === "SceneSnapshot");
 if (sceneCase === undefined) throw new Error("canonical SceneSnapshot fixture is missing");

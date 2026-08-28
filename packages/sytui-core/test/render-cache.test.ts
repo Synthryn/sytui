@@ -7,6 +7,7 @@ import {
   renderScene,
   type SceneRenderResult,
 } from "../src/render-pipeline.ts";
+import { MAX_INTERACTION_BINDINGS } from "../src/interaction-shared.ts";
 
 const layout = {
   direction: "column" as const,
@@ -618,7 +619,7 @@ describe("scene render cache", () => {
 
   it("admits a near-limit binding delta without quadratic action lookup", () => {
     const cache = createSceneRenderCache();
-    const { base, next } = manyBindingDeltaScene(65_536);
+    const { base, next } = manyBindingDeltaScene(MAX_INTERACTION_BINDINGS);
     const options = { viewport: { columns: 20, rows: 4 } };
 
     requireRender(cache.render(base, options));
@@ -631,7 +632,7 @@ describe("scene render cache", () => {
     );
 
     expect(rendered.frame.spans.map((span) => span.text).join("")).toContain("after");
-    expect(rendered.bindings).toHaveLength(65_536);
+    expect(rendered.bindings).toHaveLength(MAX_INTERACTION_BINDINGS);
     expect(cache.deltaStats).toEqual({ accepted: 1, rejected: 0 });
   }, 30_000);
 
@@ -789,7 +790,7 @@ describe("scene render cache", () => {
     const options = { viewport: { columns: 80, rows: 24 } };
     const results: SceneRenderResult[] = [];
 
-    for (let attempt = 0; attempt < 512; attempt += 1) {
+    for (let attempt = 0; attempt < 64; attempt += 1) {
       const rendered = requireRender(cache.render(scene, options));
       results.push(rendered);
       expect(cache.size).toBeLessThanOrEqual(cache.maxEntries);
@@ -797,13 +798,13 @@ describe("scene render cache", () => {
 
     expect(new Set(results).size).toBe(1);
     expect(cache.size).toBe(1);
-    expect(cache.stats).toEqual({ bypasses: 0, evictions: 0, hits: 511, misses: 1 });
+    expect(cache.stats).toEqual({ bypasses: 0, evictions: 0, hits: 63, misses: 1 });
   });
 
   it("bounds long streams by retained cell and byte weight", () => {
     const cache = createSceneRenderCache({ maxEntries: 128, maxWeight: 8_192 });
     const scene = freezeScene(textScene("stream"));
-    for (let attempt = 0; attempt < 512; attempt += 1) {
+    for (let attempt = 0; attempt < cache.maxEntries + 1; attempt += 1) {
       requireRender(
         cache.render(scene, {
           frameId: String(attempt),

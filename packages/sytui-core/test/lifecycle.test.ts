@@ -7,7 +7,7 @@ import {
   type RetainedHostError,
   type RetainedHostResult,
   type RetainedHostState,
-} from "../src/index.ts";
+} from "../src/lifecycle.ts";
 
 const sceneCase = canonicalValues.cases.find((entry) => entry.schemaId === "SceneSnapshot");
 if (sceneCase === undefined) throw new Error("canonical SceneSnapshot fixture is missing");

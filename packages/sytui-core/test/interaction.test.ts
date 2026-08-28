@@ -1,23 +1,19 @@
 import { describe, expect, it } from "vitest";
 
+import { CommandRegistry, normalizeKeyStroke } from "../src/interaction-commands.ts";
+import { EventDispatcher, type InteractionInput } from "../src/interaction-events.ts";
+import { FocusManager } from "../src/interaction-focus.ts";
+import { CompositeKeyRouter, KeyboardRouter } from "../src/interaction-keyboard.ts";
+import { inspectKeymap } from "../src/interaction-keymap.ts";
+import { HitTester, PointerRouter } from "../src/interaction-pointer.ts";
 import {
-  CommandRegistry,
-  CompositeKeyRouter,
   DEFAULT_COMPOSITE_TIMEOUT_MS,
-  EventDispatcher,
-  FocusManager,
-  HitTester,
-  KeyboardRouter,
   MAX_COMPOSITE_TIMEOUT_MS,
   MAX_INTERACTION_COMMANDS,
-  PointerRouter,
-  normalizeKeyStroke,
   type CommandContext,
   type CommandInvocation,
-  type InteractionInput,
-} from "../src/index.ts";
-import { inspectKeymap } from "../src/interaction-keymap.ts";
-import type { StoredCommand } from "../src/interaction-shared.ts";
+  type StoredCommand,
+} from "../src/interaction-shared.ts";
 
 const context: CommandContext = {
   focusedNodeId: 2n,

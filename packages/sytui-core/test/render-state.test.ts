@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { createStyleStateSnapshot, HoverOwnerTracker, styleStateForNode } from "../src/index.ts";
+import {
+  createStyleStateSnapshot,
+  HoverOwnerTracker,
+  styleStateForNode,
+} from "../src/render-state.ts";
 
 const interaction = {
   parents: [

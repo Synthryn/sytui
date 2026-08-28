@@ -2,18 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import {
   composeCellFrame,
-  classifyHyperlinkUri,
   frameFromUnicode,
-  MAX_HYPERLINK_ENTRIES,
-  isSafeHyperlinkUri,
-  MAX_HYPERLINK_URI_LENGTH,
-  renderUnicode,
   resolveContinuationHead,
   resolveFrameCell,
   type CellFrameInput,
   type CellFrameSpanInput,
-  type UnicodeRenderResult,
-} from "../src/index.ts";
+} from "../src/frame.ts";
+import {
+  classifyHyperlinkUri,
+  isSafeHyperlinkUri,
+  MAX_HYPERLINK_ENTRIES,
+  MAX_HYPERLINK_URI_LENGTH,
+} from "../src/link-policy.ts";
+import { renderUnicode, type UnicodeRenderResult } from "../src/unicode.ts";
 import type { CellFrame } from "@sytui/spec";
 
 const PROFILE_HASH = "a".repeat(64);
@@ -323,7 +324,7 @@ describe("SyTUI immutable CellFrame composition", () => {
   });
 
   it("rejects aggregate span text before hashing a large frame", () => {
-    const text = "x".repeat(1_000_000);
+    const text = "x".repeat(838_861);
     const spans = Array.from({ length: 5 }, (_, index) => ({
       ...baseSpan,
       id: `span-${index}`,

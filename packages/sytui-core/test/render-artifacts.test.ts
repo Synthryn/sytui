@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { CommandRegistry, renderScene, type CommandContext } from "../src/index.ts";
+import { CommandRegistry } from "../src/interaction-commands.ts";
+import type { CommandContext } from "../src/interaction-shared.ts";
+import { renderScene } from "../src/render-pipeline.ts";
 import { SYTUI_CORE_REVISION, type SceneSnapshot } from "@sytui/spec";
 
 function requireRender(result: ReturnType<typeof renderScene>) {

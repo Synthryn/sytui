@@ -5,8 +5,8 @@ import {
   AccessibilityBridge,
   createAccessibilityBridge,
   decodeAccessibilityBridgeMessage,
-  type AccessibilityProjectionInput,
-} from "../src/index.ts";
+} from "../src/accessibility-bridge.ts";
+import type { AccessibilityProjectionInput } from "../src/accessibility.ts";
 import type { BridgeAction, ContractResult } from "@sytui/spec";
 
 const state = Object.freeze({ checked: null, disabled: false, expanded: null, selected: false });

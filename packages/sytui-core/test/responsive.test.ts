@@ -3,10 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   accessibility,
   createAccessibilitySnapshot,
-  fixed,
-  solveLayout,
   type AccessibilityProjectionInput,
-} from "../src/index.ts";
+} from "../src/accessibility.ts";
+import { fixed, solveLayout } from "../src/layout.ts";
 import type { ContractResult } from "@sytui/spec";
 
 function requireValue<T>(result: ContractResult<T>): T {

@@ -6,7 +6,8 @@ import {
   type SceneSnapshot,
   type SemanticInput,
 } from "@sytui/spec";
-import { HitTester, renderScene, type SceneRenderResult } from "../src/index.ts";
+import { HitTester } from "../src/interaction-pointer.ts";
+import { renderScene, type SceneRenderResult } from "../src/render-pipeline.ts";
 
 const basePaint = { background: "default", emphasis: [] as const, foreground: "default" };
 const baseInteraction = { disabled: false, focusable: false, pointerEvents: "auto" as const };

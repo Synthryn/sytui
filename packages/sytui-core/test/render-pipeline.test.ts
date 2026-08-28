@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { EventDispatcher } from "../src/interaction-events.ts";
+import { HitTester, PointerRouter } from "../src/interaction-pointer.ts";
 import {
-  EventDispatcher,
-  HitTester,
-  PointerRouter,
   renderScene,
   type SceneRenderOptions,
   type SceneRenderResult,
-} from "../src/index.ts";
+} from "../src/render-pipeline.ts";
 import { SYTUI_CORE_REVISION, type SceneSnapshot } from "@sytui/spec";
 
 const baseLayout = {

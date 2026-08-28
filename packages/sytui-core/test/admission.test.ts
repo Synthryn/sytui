@@ -7,7 +7,7 @@ import {
 } from "@sytui/spec";
 import { describe, expect, it } from "vitest";
 
-import { createSemanticHost } from "../src/index.ts";
+import { createSemanticHost } from "../src/semantic-host.ts";
 import { collectSceneIdScopes } from "../src/scene-admission.ts";
 
 const sceneCase = canonicalValues.cases.find((entry) => entry.schemaId === "SceneSnapshot");

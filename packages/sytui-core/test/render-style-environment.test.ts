@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SYTUI_CORE_REVISION, type SceneSnapshot } from "@sytui/spec";
 
-import { renderScene, type SceneRenderResult } from "../src/index.ts";
+import { renderScene, type SceneRenderResult } from "../src/render-pipeline.ts";
 
 const scene: SceneSnapshot = {
   baseRevision: null,

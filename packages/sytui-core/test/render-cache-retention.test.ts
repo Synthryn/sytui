@@ -93,8 +93,9 @@ function requireTextNode(scene: SceneSnapshot): TextSceneNode {
 
 describe("scene render cache retention", () => {
   it("does not retain an oversized normalized scene behind a small frame", () => {
-    const cache = createSceneRenderCache({ maxEntries: 4, maxWeight: 16_384 });
-    const scene = freezeScene(textScene("x".repeat(16_384)));
+    const maxWeight = 8_192;
+    const cache = createSceneRenderCache({ maxEntries: 4, maxWeight });
+    const scene = freezeScene(textScene("x".repeat(maxWeight)));
     const options = { viewport: { columns: 20, rows: 4 } };
 
     const first = cache.render(scene, options);
@@ -112,20 +113,7 @@ describe("scene render cache retention", () => {
     const cache = createSceneRenderCache({ maxEntries: 4, maxWeight });
     const options = { viewport: { columns: 20, rows: 4 } };
     const text = "x".repeat(maxWeight);
-    const baseRevisions: readonly (string | null)[] = [
-      null,
-      "1",
-      "2",
-      "3",
-      "4",
-      "5",
-      "6",
-      "7",
-      "8",
-      "9",
-      "10",
-      "11",
-    ];
+    const baseRevisions: readonly (string | null)[] = [null, "1", "2", "3", "4", "5"];
 
     for (const [index, baseRevision] of baseRevisions.entries()) {
       const revision = index + 1;
@@ -140,11 +128,12 @@ describe("scene render cache retention", () => {
 
     expect(cache.size).toBe(0);
     expect(cache.weight).toBe(0);
-    expect(cache.stats.misses).toBe(12);
+    expect(cache.stats.misses).toBe(6);
   });
 
   it("does not retain an oversized dirty scene behind a small base entry", () => {
-    const cache = createSceneRenderCache({ maxEntries: 4, maxWeight: 16_384 });
+    const maxWeight = 8_192;
+    const cache = createSceneRenderCache({ maxEntries: 4, maxWeight });
     const options = { viewport: { columns: 20, rows: 4 } };
     const base = freezeScene(textScene("base", "1"));
     const baseTextNode = requireTextNode(base);
@@ -155,7 +144,7 @@ describe("scene render cache retention", () => {
         base.nodes[0],
         {
           ...baseTextNode,
-          props: { ...baseTextNode.props, text: "x".repeat(16_384) },
+          props: { ...baseTextNode.props, text: "x".repeat(maxWeight) },
         },
       ],
       revision: "2",

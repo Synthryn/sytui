@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { SYTUI_CORE_REVISION, type SceneSnapshot } from "@sytui/spec";
 
-import {
-  DEFAULT_THEME,
-  renderScene,
-  type SceneRenderResult,
-  type StyleTheme,
-} from "../src/index.ts";
+import { renderScene, type SceneRenderResult } from "../src/render-pipeline.ts";
+import { DEFAULT_THEME, type StyleTheme } from "../src/style.ts";
 
 const baseStyle = {
   interaction: { disabled: false, focusable: false, pointerEvents: "auto" as const },

@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  CommandRegistry,
-  EventDispatcher,
-  KeyboardRouter,
-  type CommandContext,
-} from "../src/index.ts";
+import { CommandRegistry } from "../src/interaction-commands.ts";
+import { EventDispatcher } from "../src/interaction-events.ts";
+import { KeyboardRouter } from "../src/interaction-keyboard.ts";
+import type { CommandContext } from "../src/interaction-shared.ts";
 
 const context: CommandContext = {
   focusedNodeId: null,

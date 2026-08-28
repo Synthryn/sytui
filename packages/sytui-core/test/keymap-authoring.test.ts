@@ -2,13 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   compileKeymap,
-  formatCommandConflict,
-  formatKeySignature,
   formatKeySequence,
   MAX_KEYMAP_LAYERS,
   parseKeySequence,
-  type InteractionResult,
-} from "../src/index.ts";
+} from "../src/interaction-keymap-authoring.ts";
+import { formatCommandConflict, formatKeySignature } from "../src/interaction-keymap.ts";
+import type { InteractionResult } from "../src/interaction-shared.ts";
 
 function valueOf<T>(result: InteractionResult<T>): T {
   if (!result.ok) throw new Error(result.error.code);

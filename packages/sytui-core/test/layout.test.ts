@@ -9,7 +9,7 @@ import {
   type LayoutNode,
   type LayoutPlacement,
   type LayoutResult,
-} from "../src/index.ts";
+} from "../src/layout.ts";
 
 function requireLayout(result: ReturnType<typeof solveLayout>): LayoutResult {
   if (!result.ok) throw new Error(`unexpected layout failure: ${result.error.code}`);

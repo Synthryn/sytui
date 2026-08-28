@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { renderScene, type SceneRenderResult } from "../src/index.ts";
+import { renderScene, type SceneRenderResult } from "../src/render-pipeline.ts";
 import { SYTUI_CORE_REVISION, type SceneSnapshot } from "@sytui/spec";
 import { buildAccessibility } from "../src/render-interaction.ts";
 import { type LayoutResult } from "../src/layout.ts";

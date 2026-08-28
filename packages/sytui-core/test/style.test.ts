@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { CellFrame } from "@sytui/spec";
 
 import {
-  composeCellFrame,
   compileStyle,
   DARK_THEME,
   DEFAULT_THEME,
@@ -17,7 +16,8 @@ import {
   type StyleCompilation,
   type StyleTheme,
   type StyleUtility,
-} from "../src/index.ts";
+} from "../src/style.ts";
+import { composeCellFrame } from "../src/frame.ts";
 
 function requireCompilation(result: ReturnType<typeof compileStyle>): StyleCompilation {
   if (!result.ok) throw new Error(result.error.code);

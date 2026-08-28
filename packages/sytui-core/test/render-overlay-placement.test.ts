@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { HitTester, renderScene, type SceneRenderResult } from "../src/index.ts";
+import { HitTester } from "../src/interaction-pointer.ts";
+import { renderScene, type SceneRenderResult } from "../src/render-pipeline.ts";
 import { SYTUI_CORE_REVISION, type SceneSnapshot } from "@sytui/spec";
 
 const baseLayout = {
