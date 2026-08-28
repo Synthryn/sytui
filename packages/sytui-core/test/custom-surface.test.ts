@@ -632,13 +632,12 @@ describe("SyTUI app-local custom surfaces", () => {
         render: () => ({ runs: [{ column: 1, row: 0, text: "X" }] }),
       }),
     );
-    const snapshot = structuredClone(
-      requireSnapshot(
-        renderWithNative(surface, "slot", { columns: 6, rows: 1 }, (context) =>
-          nativeOutput(context, [], [{ column: 1, row: 0, text: "X", width: 1 }]),
-        ),
+    const admittedSnapshot = requireSnapshot(
+      renderWithNative(surface, "slot", { columns: 6, rows: 1 }, (context) =>
+        nativeOutput(context, [], [{ column: 1, row: 0, text: "X", width: 1 }]),
       ),
     );
+    const snapshot = structuredClone(admittedSnapshot);
 
     expect(
       renderScene(customScene, {
@@ -661,6 +660,31 @@ describe("SyTUI app-local custom surfaces", () => {
     expect(
       renderScene(customScene, {
         customSurfaces: { "7": { ...snapshot, columns: 5 } },
+        viewport: { columns: 6, rows: 1 },
+      }),
+    ).toMatchObject({
+      error: { code: "SYTUI_SCHEMA_VALIDATION_FAILED" },
+      ok: false,
+    });
+
+    const crossBoundScene: SceneSnapshot = {
+      ...customScene,
+      nodes: [
+        ...customScene.nodes,
+        {
+          ...customScene.nodes[0],
+          id: "8",
+          props: {
+            ...customScene.nodes[0].props,
+            alt: "other fallback",
+            protocol: "other.surface",
+          },
+        },
+      ],
+    };
+    expect(
+      renderScene(crossBoundScene, {
+        customSurfaces: { "8": admittedSnapshot },
         viewport: { columns: 6, rows: 1 },
       }),
     ).toMatchObject({
