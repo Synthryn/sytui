@@ -1,9 +1,5 @@
 import type { InputCompositionPhase, InputParserSignal } from "./input-parser-types.ts";
-import type {
-  NativeCommitContext,
-  NativeSessionHandle,
-} from "./native.ts";
-import type { NativeCustomSurfaceRequest } from "./native-custom-surface-private.ts";
+import type { NativeCommitContext, NativeSessionHandle } from "./native.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 export type NativeSessionReceiverGuard = (receiver: unknown) => void;
@@ -55,18 +51,6 @@ export function installNativeLoadedSessionMethods(
   handle: NativeSessionHandle,
   receiverGuard: NativeSessionReceiverGuard,
 ): void {
-  const renderCustomSurface = handle.renderCustomSurface;
-  if (renderCustomSurface !== undefined) {
-    defineProperty(target, "renderCustomSurface", {
-      value: function (
-        this: unknown,
-        request: NativeCustomSurfaceRequest,
-      ): unknown {
-        receiverGuard(this);
-        return renderCustomSurface.call(handle, request);
-      },
-    });
-  }
   if (handle.commitWithContext !== undefined) {
     defineProperty(target, "commitWithContext", {
       value: function (this: unknown, bytes: Uint8Array, context: NativeCommitContext) {

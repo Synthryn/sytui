@@ -1,21 +1,23 @@
 import { afterEach, describe, expect, it } from "vitest";
 import * as nativeInternals from "../src/native.ts";
+import {
+  admitNativeCustomSurfaceReceipt,
+  nativeCustomSurfaceRequest,
+  renderNativeCustomSurface,
+} from "../src/custom-surface.ts";
+import {
+  nativeCustomSurfaceSession,
+  type NativeCustomSurfaceRenderRequest,
+} from "../src/native-custom-surface-private.ts";
 
 import {
   createCustomSurface,
   type CustomSurfaceRenderDescriptor,
   type CustomSurfaceSnapshot,
 } from "@sytui/core";
-import {
-  admitNativeCustomSurfaceReceipt,
-  createNativeSession,
-  nativeCustomSurfaceRequest,
-  renderNativeCustomSurface,
-  type NativeSessionHandle,
-} from "../src/index.ts";
+import { createNativeSession, type NativeSessionHandle } from "../src/index.ts";
 import { validateNativeCustomSurfaceOutput } from "../src/native-custom-surface-output-validation.ts";
 import { validateNativeCustomSurfaceRequest } from "../src/native-custom-surface-validation.ts";
-import type { NativeCustomSurfaceRenderRequest } from "../src/native-custom-surface-private.ts";
 
 const sessions: NativeSessionHandle[] = [];
 
@@ -58,9 +60,9 @@ function requireSnapshot(
 }
 
 function nativeRenderer(sessionValue: NativeSessionHandle) {
-  const render = sessionValue.renderCustomSurface;
-  if (render === undefined) throw new Error("native custom surface renderer is unavailable");
-  return render;
+  const adapter = nativeCustomSurfaceSession(sessionValue);
+  if (adapter === undefined) throw new Error("native custom surface renderer is unavailable");
+  return adapter.render;
 }
 
 function nativeValidationRequest(
@@ -127,9 +129,8 @@ describe("native custom surface receipts", () => {
   });
 
   it("requires an authenticated native session for public surface helpers", () => {
-    const fakeSession: Pick<NativeSessionHandle, "isDisposed" | "renderCustomSurface"> = {
+    const fakeSession: Pick<NativeSessionHandle, "isDisposed"> = {
       isDisposed: () => false,
-      renderCustomSurface: () => undefined,
     };
     const firstDescriptor = descriptor("demo.native-fake", "x");
 
@@ -142,11 +143,33 @@ describe("native custom surface receipts", () => {
     ).toThrowError(/loaded native binding/u);
   });
 
+  it("keeps native custom-surface helpers and raw rendering out of the host entrypoint", async () => {
+    const host = await import("../src/index.ts");
+
+    expect("admitNativeCustomSurfaceReceipt" in host).toBe(false);
+    expect("nativeCustomSurfaceRequest" in host).toBe(false);
+    expect("renderNativeCustomSurface" in host).toBe(false);
+    expect("renderCustomSurface" in host).toBe(false);
+  });
+
   it("authenticates handles issued by the native loader", () => {
     const nativeSession = createSession();
 
     expect(nativeInternals.isLoadedNativeSession(nativeSession)).toBe(true);
     expect(nativeInternals.isLoadedNativeSession({ ...nativeSession })).toBe(false);
+    expect("renderCustomSurface" in nativeSession).toBe(false);
+  });
+
+  it("requires a core-issued descriptor identity before crossing the native seam", () => {
+    const forged = {
+      ...descriptor("demo.native-forged", "x"),
+      [Symbol("sytui.nativeCustomSurfaceAdmission")]: {
+        admit: () => undefined,
+        prepare: () => ({}),
+      },
+    };
+
+    expect(() => nativeCustomSurfaceRequest(forged)).toThrowError(/loaded core adapter/u);
   });
 
   it("validates SyTUI color references at request and output boundaries", () => {

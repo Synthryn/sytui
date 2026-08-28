@@ -60,30 +60,87 @@ export interface NativeCustomSurfaceRenderRequest {
   readonly limits: NativeCustomSurfaceLimits;
 }
 
-/** A session-local operation used to consume a native receipt exactly once. */
-export interface NativeCustomSurfaceReceiptOperation {
-  readonly kind: "native-custom-surface-receipt";
-  readonly receipt: unknown;
-  readonly request: NativeCustomSurfaceRenderRequest;
-}
+/** Opaque session-local operation used to consume a native receipt exactly once. */
+export type NativeCustomSurfaceReceiptOperation = object;
 
 export type NativeCustomSurfaceRequest =
   | NativeCustomSurfaceRenderRequest
   | NativeCustomSurfaceReceiptOperation;
 
-const NATIVE_CUSTOM_SURFACE_REQUEST_TOKENS = new WeakMap<object, object>();
-
-/** Bind a core-owned admission token to one semantic request identity. */
-export function bindNativeCustomSurfaceRequestToken(
-  request: NativeCustomSurfaceRenderRequest,
-  token: object,
-): void {
-  NATIVE_CUSTOM_SURFACE_REQUEST_TOKENS.set(request, token);
+export interface NativeCustomSurfaceSessionAdapter {
+  readonly sessionIdentity: object;
+  readonly render: (request: NativeCustomSurfaceRequest) => unknown;
 }
 
-/** Read the core admission token before a request is detached for native code. */
-export function nativeCustomSurfaceRequestToken(
+const SAFE_OBJECT_FREEZE = Object.freeze;
+const SAFE_WEAK_MAP = WeakMap;
+const NATIVE_CUSTOM_SURFACE_REQUEST_DESCRIPTORS = new SAFE_WEAK_MAP<object, object>();
+const NATIVE_CUSTOM_SURFACE_SESSION_ADAPTERS = new SAFE_WEAK_MAP<
+  object,
+  NativeCustomSurfaceSessionAdapter
+>();
+const NATIVE_CUSTOM_SURFACE_RECEIPT_OPERATIONS = new SAFE_WEAK_MAP<
+  object,
+  Readonly<{ readonly receipt: unknown; readonly request: NativeCustomSurfaceRenderRequest }>
+>();
+
+/** Bind a semantic request to the exact core descriptor that created it. */
+export function bindNativeCustomSurfaceRequestDescriptor(
   request: NativeCustomSurfaceRenderRequest,
-): object | undefined {
-  return NATIVE_CUSTOM_SURFACE_REQUEST_TOKENS.get(request);
+  descriptor: object,
+): void {
+  NATIVE_CUSTOM_SURFACE_REQUEST_DESCRIPTORS.set(request, descriptor);
+}
+
+/** Read the descriptor only through the private request identity map. */
+export function nativeCustomSurfaceRequestDescriptor(request: unknown): object | undefined {
+  if (!isObjectLike(request)) return undefined;
+  return NATIVE_CUSTOM_SURFACE_REQUEST_DESCRIPTORS.get(request);
+}
+
+/** Return true only for semantic requests issued by this host adapter. */
+export function isNativeCustomSurfaceRenderRequest(
+  value: NativeCustomSurfaceRequest,
+): value is NativeCustomSurfaceRenderRequest {
+  return nativeCustomSurfaceRequestDescriptor(value) !== undefined;
+}
+
+/** Bind a loaded native session adapter without adding a method to its handle. */
+export function bindNativeCustomSurfaceSession(
+  session: object,
+  adapter: NativeCustomSurfaceSessionAdapter,
+): void {
+  NATIVE_CUSTOM_SURFACE_SESSION_ADAPTERS.set(session, adapter);
+}
+
+/** Read a loaded native session adapter by exact handle identity. */
+export function nativeCustomSurfaceSession(
+  session: unknown,
+): NativeCustomSurfaceSessionAdapter | undefined {
+  if (!isObjectLike(session)) return undefined;
+  return NATIVE_CUSTOM_SURFACE_SESSION_ADAPTERS.get(session);
+}
+
+/** Create an operation that can only be recognized through this module's map. */
+export function createNativeCustomSurfaceReceiptOperation(
+  receipt: unknown,
+  request: NativeCustomSurfaceRenderRequest,
+): NativeCustomSurfaceReceiptOperation {
+  const operation = SAFE_OBJECT_FREEZE({});
+  NATIVE_CUSTOM_SURFACE_RECEIPT_OPERATIONS.set(operation, { receipt, request });
+  return operation;
+}
+
+/** Resolve an internal receipt operation without trusting public fields. */
+export function nativeCustomSurfaceReceiptOperation(
+  value: unknown,
+):
+  | Readonly<{ readonly receipt: unknown; readonly request: NativeCustomSurfaceRenderRequest }>
+  | undefined {
+  if (!isObjectLike(value)) return undefined;
+  return NATIVE_CUSTOM_SURFACE_RECEIPT_OPERATIONS.get(value);
+}
+
+function isObjectLike(value: unknown): value is object {
+  return value !== null && (typeof value === "object" || typeof value === "function");
 }

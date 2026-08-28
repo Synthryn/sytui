@@ -1,6 +1,6 @@
 import {
-  bindNativeCustomSurfaceRequestToken,
-  nativeCustomSurfaceRequestToken,
+  bindNativeCustomSurfaceRequestDescriptor,
+  nativeCustomSurfaceRequestDescriptor,
   type NativeCustomSurfaceCell,
   type NativeCustomSurfaceRenderRequest,
   type NativeCustomSurfaceRun,
@@ -34,8 +34,8 @@ export function freezeNativeCustomSurfaceRequest(
     rows: request.rows,
     runs: Object.freeze(request.runs.map(freezeNativeCustomSurfaceRun)),
   });
-  const token = nativeCustomSurfaceRequestToken(request);
-  if (token !== undefined) bindNativeCustomSurfaceRequestToken(frozen, token);
+  const descriptor = nativeCustomSurfaceRequestDescriptor(request);
+  if (descriptor !== undefined) bindNativeCustomSurfaceRequestDescriptor(frozen, descriptor);
   return frozen;
 }
 

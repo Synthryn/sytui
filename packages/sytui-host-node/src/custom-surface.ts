@@ -1,4 +1,9 @@
 import {
+  admitNativeCustomSurfaceSnapshot,
+  customSurfaceDescriptorData,
+  type CustomSurfaceDescriptorData,
+} from "@sytui/core/_private/custom-surface";
+import {
   type CustomSurfaceRenderDescriptor,
   type CustomSurfaceSnapshot,
   type CustomSurfaceStyle,
@@ -11,85 +16,86 @@ import {
   type ContractResult,
 } from "@sytui/spec";
 
+import { NativeLoaderError, isLoadedNativeSession, type NativeSessionHandle } from "./native.ts";
 import {
-  NativeLoaderError,
-  isLoadedNativeSession,
+  bindNativeCustomSurfaceRequestDescriptor,
+  createNativeCustomSurfaceReceiptOperation,
+  nativeCustomSurfaceSession,
+  type NativeCustomSurfaceSessionAdapter,
+  type NativeCustomSurfaceReceiptOperation,
   type NativeCustomSurfaceCell,
   type NativeCustomSurfaceRenderRequest,
   type NativeCustomSurfaceRun,
   type NativeCustomSurfaceStyle,
-  type NativeSessionHandle,
-} from "./native.ts";
-import {
-  bindNativeCustomSurfaceRequestToken,
-  type NativeCustomSurfaceReceiptOperation,
 } from "./native-custom-surface-private.ts";
 
-const NATIVE_SURFACE_ADMISSION_DESCRIPTION = "sytui.nativeCustomSurfaceAdmission";
-
-interface NativeSurfaceAdmission {
-  readonly admit: (input: unknown, receipt: unknown) => CustomSurfaceSnapshot;
-  readonly prepare: () => object;
-}
+const SAFE_ARRAY_IS_ARRAY = Array.isArray;
+const SAFE_ARRAY_TO_SORTED: {
+  <Value>(this: readonly Value[], compare: (left: Value, right: Value) => number): Value[];
+} = Array.prototype.toSorted;
+const SAFE_NUMBER_IS_SAFE_INTEGER = Number.isSafeInteger;
+const SAFE_OBJECT_FREEZE = Object.freeze;
+const SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
+const SAFE_OBJECT_PROTOTYPE = Object.prototype;
+const SAFE_REFLECT_GET_PROTOTYPE_OF = Reflect.getPrototypeOf;
+const SAFE_TEXT_ENCODER = TextEncoder;
 
 /** Convert a core render descriptor into the native session request shape. */
 export function nativeCustomSurfaceRequest(
   descriptor: CustomSurfaceRenderDescriptor,
 ): NativeCustomSurfaceRenderRequest {
-  const request = Object.freeze({
-    alt: descriptor.alt,
-    cells: Object.freeze(descriptor.content.cells.map(nativeCell)),
-    clip: Object.freeze({ ...descriptor.context.clip }),
-    columns: descriptor.context.viewport.columns,
-    limits: Object.freeze({
-      maxCells: descriptor.limits.maxCells,
-      maxOutputSpans: descriptor.limits.maxOutputSpans,
-      maxRuns: descriptor.limits.maxRuns,
-      maxTextBytes: descriptor.limits.maxTextBytes,
-      maxTextUnits: descriptor.limits.maxTextUnits,
+  const data = descriptorData(descriptor);
+  const request = SAFE_OBJECT_FREEZE({
+    alt: data.alt,
+    cells: SAFE_OBJECT_FREEZE(mapArray(data.content.cells, nativeCell)),
+    clip: SAFE_OBJECT_FREEZE({
+      column: data.context.clip.column,
+      height: data.context.clip.height,
+      row: data.context.clip.row,
+      width: data.context.clip.width,
     }),
-    origin: Object.freeze({ ...descriptor.context.origin }),
-    profile: descriptor.context.profile,
-    protocol: descriptor.protocol,
-    rows: descriptor.context.viewport.rows,
-    runs: Object.freeze(descriptor.content.runs.map(nativeRun)),
+    columns: data.context.viewport.columns,
+    limits: SAFE_OBJECT_FREEZE({
+      maxCells: data.limits.maxCells,
+      maxOutputSpans: data.limits.maxOutputSpans,
+      maxRuns: data.limits.maxRuns,
+      maxTextBytes: data.limits.maxTextBytes,
+      maxTextUnits: data.limits.maxTextUnits,
+    }),
+    origin: SAFE_OBJECT_FREEZE({
+      column: data.context.origin.column,
+      row: data.context.origin.row,
+    }),
+    profile: data.context.profile,
+    protocol: data.protocol,
+    rows: data.context.viewport.rows,
+    runs: SAFE_OBJECT_FREEZE(mapArray(data.content.runs, nativeRun)),
   });
-  bindNativeCustomSurfaceRequestToken(request, nativeSurfaceAdmission(descriptor).prepare());
+  bindNativeCustomSurfaceRequestDescriptor(request, descriptor);
   return request;
 }
 
 /** Admit a receipt issued by a loaded native session into a core snapshot. */
 export function admitNativeCustomSurfaceReceipt(
-  session: Pick<NativeSessionHandle, "isDisposed" | "renderCustomSurface">,
+  session: Pick<NativeSessionHandle, "isDisposed">,
   descriptor: CustomSurfaceRenderDescriptor,
   receipt: unknown,
 ): ContractResult<CustomSurfaceSnapshot> {
   assertLoadedNativeSession(session);
+  const adapter = nativeSessionAdapter(session);
   const request = nativeCustomSurfaceRequest(descriptor);
-  const render = session.renderCustomSurface;
-  if (render === undefined) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_API_UNSUPPORTED",
-      "the loaded native session does not support custom surfaces",
-    );
-  }
-  if (session.isDisposed()) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_API_UNSUPPORTED",
-      "the native session is already disposed",
-    );
-  }
-  const operation: NativeCustomSurfaceReceiptOperation = Object.freeze({
-    kind: "native-custom-surface-receipt",
+  const operation: NativeCustomSurfaceReceiptOperation = createNativeCustomSurfaceReceiptOperation(
     receipt,
     request,
-  });
-  const output = render(operation);
+  );
+  const output = adapter.render(operation);
   try {
     return contractSuccess(
-      nativeSurfaceAdmission(descriptor).admit(
+      admitNativeCustomSurfaceSnapshot(
+        descriptor,
         nativeCustomSurfaceSnapshot(descriptor, output),
         receipt,
+        adapter.sessionIdentity,
       ),
     );
   } catch (cause: unknown) {
@@ -97,53 +103,18 @@ export function admitNativeCustomSurfaceReceipt(
   }
 }
 
-function nativeSurfaceAdmission(descriptor: CustomSurfaceRenderDescriptor): NativeSurfaceAdmission {
-  for (const symbol of Object.getOwnPropertySymbols(descriptor)) {
-    if (symbol.description !== NATIVE_SURFACE_ADMISSION_DESCRIPTION) continue;
-    const value = nativeSurfaceOwnValue(descriptor, symbol);
-    if (isNativeSurfaceAdmission(value)) return value;
-  }
-  throw new NativeLoaderError(
-    "SYTUI_NATIVE_API_UNSUPPORTED",
-    "custom surface descriptor has no native admission capability",
-  );
-}
-
-function isNativeSurfaceAdmission(value: unknown): value is NativeSurfaceAdmission {
-  if (value === null || typeof value !== "object") return false;
-  const admit = nativeSurfaceOwnValue(value, "admit");
-  const prepare = nativeSurfaceOwnValue(value, "prepare");
-  return typeof admit === "function" && typeof prepare === "function";
-}
-
-function nativeSurfaceOwnValue(value: object, key: PropertyKey): unknown {
-  const descriptor = Object.getOwnPropertyDescriptor(value, key);
-  return descriptor === undefined || !("value" in descriptor) ? undefined : descriptor.value;
-}
-
 /** Render and admit one custom surface through the loaded native session. */
 export function renderNativeCustomSurface(
-  session: Pick<NativeSessionHandle, "isDisposed" | "renderCustomSurface">,
+  session: Pick<NativeSessionHandle, "isDisposed">,
   descriptor: CustomSurfaceRenderDescriptor,
 ): ContractResult<CustomSurfaceSnapshot> {
   assertLoadedNativeSession(session);
-  const render = session.renderCustomSurface;
-  if (render === undefined) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_API_UNSUPPORTED",
-      "the loaded native session does not support custom surfaces",
-    );
-  }
-  return admitNativeCustomSurfaceReceipt(
-    session,
-    descriptor,
-    render(nativeCustomSurfaceRequest(descriptor)),
-  );
+  const adapter = nativeSessionAdapter(session);
+  const request = nativeCustomSurfaceRequest(descriptor);
+  return admitNativeCustomSurfaceReceipt(session, descriptor, adapter.render(request));
 }
 
-function assertLoadedNativeSession(
-  session: Pick<NativeSessionHandle, "isDisposed" | "renderCustomSurface">,
-): asserts session is NativeSessionHandle {
+function assertLoadedNativeSession(session: Pick<NativeSessionHandle, "isDisposed">): void {
   if (!isLoadedNativeSession(session)) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_API_UNSUPPORTED",
@@ -152,14 +123,38 @@ function assertLoadedNativeSession(
   }
 }
 
+function nativeSessionAdapter(
+  session: Pick<NativeSessionHandle, "isDisposed">,
+): NativeCustomSurfaceSessionAdapter {
+  const adapter = nativeCustomSurfaceSession(session);
+  if (adapter === undefined) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "the loaded native session does not support custom surfaces",
+    );
+  }
+  return adapter;
+}
+
+function descriptorData(descriptor: CustomSurfaceRenderDescriptor): CustomSurfaceDescriptorData {
+  const data = customSurfaceDescriptorData(descriptor);
+  if (data === undefined) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "custom surface descriptor was not created by the loaded core adapter",
+    );
+  }
+  return data;
+}
+
 function nativeCell(
-  cell: CustomSurfaceRenderDescriptor["content"]["cells"][number],
+  cell: CustomSurfaceDescriptorData["content"]["cells"][number],
 ): NativeCustomSurfaceCell {
-  return Object.freeze({
+  return SAFE_OBJECT_FREEZE({
     column: cell.column,
     row: cell.row,
     text: cell.text,
-    textUtf16: Object.freeze(encodeUtf16(cell.text)),
+    textUtf16: SAFE_OBJECT_FREEZE(encodeUtf16(cell.text)),
     ...(cell.hitOwner === undefined ? {} : { hitOwner: cell.hitOwner }),
     ...(cell.semanticOwner === undefined ? {} : { semanticOwner: cell.semanticOwner }),
     ...(cell.style === undefined ? {} : { style: nativeStyle(cell.style) }),
@@ -167,13 +162,13 @@ function nativeCell(
 }
 
 function nativeRun(
-  run: CustomSurfaceRenderDescriptor["content"]["runs"][number],
+  run: CustomSurfaceDescriptorData["content"]["runs"][number],
 ): NativeCustomSurfaceRun {
-  return Object.freeze({
+  return SAFE_OBJECT_FREEZE({
     column: run.column,
     row: run.row,
     text: run.text,
-    textUtf16: Object.freeze(encodeUtf16(run.text)),
+    textUtf16: SAFE_OBJECT_FREEZE(encodeUtf16(run.text)),
     wrap: run.wrap ?? false,
     ...(run.hitOwner === undefined ? {} : { hitOwner: run.hitOwner }),
     ...(run.semanticOwner === undefined ? {} : { semanticOwner: run.semanticOwner }),
@@ -190,8 +185,8 @@ function encodeUtf16(value: string): number[] {
 }
 
 function nativeStyle(style: CustomSurfaceStyle): NativeCustomSurfaceStyle {
-  return Object.freeze({
-    attributes: Object.freeze(style.attributes === undefined ? [] : [...style.attributes]),
+  return SAFE_OBJECT_FREEZE({
+    attributes: SAFE_OBJECT_FREEZE(style.attributes === undefined ? [] : [...style.attributes]),
     ...(style.background === undefined ? {} : { background: style.background }),
     ...(style.foreground === undefined ? {} : { foreground: style.foreground }),
   });
@@ -201,87 +196,99 @@ interface NativeRecord {
   readonly [key: string]: unknown;
 }
 
-const TEXT_ENCODER = new TextEncoder();
+const TEXT_ENCODER = new SAFE_TEXT_ENCODER();
 
 /** Convert one verified host receipt into the core's generic snapshot input. */
 function nativeCustomSurfaceSnapshot(
   descriptor: CustomSurfaceRenderDescriptor,
   value: unknown,
 ): Readonly<Record<string, unknown>> {
+  const data = descriptorData(descriptor);
   const output = nativeRecord(value, "native custom surface output");
   const cells = nativeVisualEntries(
     nativeProperty(output, "cells"),
     "native custom surface cells",
-    descriptor.limits.maxOutputSpans,
+    data.limits.maxOutputSpans,
   );
   const runs = nativeVisualEntries(
     nativeProperty(output, "runs"),
     "native custom surface runs",
-    descriptor.limits.maxOutputSpans,
+    data.limits.maxOutputSpans,
   );
-  if (cells.length + runs.length > descriptor.limits.maxOutputSpans) {
+  if (cells.length + runs.length > data.limits.maxOutputSpans) {
     nativeLimit("custom surface output spans", cells.length + runs.length);
   }
-  validateNativeTextBudget([...cells, ...runs], descriptor.limits);
-  validateNativeMalformedTextClusters(output, descriptor.limits.maxTextUnits);
+  validateNativeTextBudget([...cells, ...runs], data.limits);
+  validateNativeMalformedTextClusters(output, data.limits.maxTextUnits);
   const evidence = nativeRecord(
     nativeProperty(output, "evidence"),
     "native custom surface evidence",
   );
-  const normalizedCells = cells.map((entry) => nativeSnapshotEntry(entry));
-  const normalizedRuns = runs.map((entry) => nativeSnapshotEntry(entry));
+  const normalizedCells = mapArray(cells, nativeSnapshotEntry);
+  const normalizedRuns = mapArray(runs, nativeSnapshotEntry);
   const allEntries = [...normalizedCells, ...normalizedRuns];
-  const accessibleText = allEntries
-    .toSorted(
+  const accessibleText = mapArray(
+    safeToSorted(
+      allEntries,
       (left, right) =>
         nativeNumber(left, "row") - nativeNumber(right, "row") ||
         nativeNumber(left, "column") - nativeNumber(right, "column"),
-    )
-    .map((entry) => (typeof entry.text === "string" ? entry.text : ""))
-    .join("");
+    ),
+    (entry) => (typeof entry.text === "string" ? entry.text : ""),
+  ).join("");
   return {
-    accessibleText: accessibleText.length > 0 ? accessibleText : descriptor.context.fallbackText,
-    alt: descriptor.alt,
+    accessibleText: accessibleText.length > 0 ? accessibleText : data.context.fallbackText,
+    alt: data.alt,
     cells: normalizedCells,
     clipped: nativeProperty(output, "clipped"),
-    clip: descriptor.context.clip,
-    columns: descriptor.context.viewport.columns,
+    clip: data.context.clip,
+    columns: data.context.viewport.columns,
     fallbackReason: null,
     kind: "custom-surface",
     malformedTextClusters: nativeProperty(output, "malformedTextClusters"),
-    nativeEvidence: nativeSnapshotEvidence(evidence, descriptor.limits.maxOutputSpans),
-    origin: descriptor.context.origin,
-    profile: descriptor.context.profile,
-    protocol: descriptor.protocol,
-    rows: descriptor.context.viewport.rows,
+    nativeEvidence: nativeSnapshotEvidence(evidence, data.limits.maxOutputSpans),
+    origin: data.context.origin,
+    profile: data.context.profile,
+    protocol: data.protocol,
+    rows: data.context.viewport.rows,
     runs: normalizedRuns,
     status: "rendered",
   };
+}
+
+function safeToSorted<Value>(
+  values: readonly Value[],
+  compare: (left: Value, right: Value) => number,
+): Value[] {
+  return SAFE_ARRAY_TO_SORTED.call<readonly Value[], [typeof compare], Value[]>(values, compare);
 }
 
 function nativeSnapshotEvidence(
   evidence: NativeRecord,
   maximumSpans: number,
 ): Readonly<Record<string, unknown>> {
-  return Object.freeze({
+  return SAFE_OBJECT_FREEZE({
     columns: nativeProperty(evidence, "columns"),
     frameHash: nativeProperty(evidence, "frameHash"),
     profile: nativeProperty(evidence, "profile"),
     rows: nativeProperty(evidence, "rows"),
-    spans: Object.freeze(
-      nativeRequiredArray(
-        nativeProperty(evidence, "spans"),
-        "native custom surface spans",
-        maximumSpans,
-      ).map((value) => {
-        const span = nativeRecord(value, "native custom surface span");
-        return Object.freeze({
-          column: nativeProperty(span, "column"),
-          row: nativeProperty(span, "row"),
-          text: nativeProperty(span, "text"),
-          width: nativeProperty(span, "width"),
-        });
-      }),
+    spans: SAFE_OBJECT_FREEZE(
+      mapArray(
+        nativeRequiredArray(
+          nativeProperty(evidence, "spans"),
+          "native custom surface spans",
+          maximumSpans,
+        ),
+        (value) => {
+          const span = nativeRecord(value, "native custom surface span");
+          return SAFE_OBJECT_FREEZE({
+            column: nativeProperty(span, "column"),
+            row: nativeProperty(span, "row"),
+            text: nativeProperty(span, "text"),
+            width: nativeProperty(span, "width"),
+          });
+        },
+      ),
     ),
   });
 }
@@ -291,7 +298,24 @@ function nativeVisualEntries(
   label: string,
   maximum: number,
 ): readonly NativeRecord[] {
-  return nativeRequiredArray(value, label, maximum).map((entry) => nativeRecord(entry, label));
+  return mapArray(nativeRequiredArray(value, label, maximum), (entry) =>
+    nativeRecord(entry, label),
+  );
+}
+
+function mapArray<Value, Result>(
+  values: readonly Value[],
+  callback: (value: Value, index: number) => Result,
+): readonly Result[] {
+  const mapped: Result[] = [];
+  for (let index = 0; index < values.length; index += 1) {
+    const value = values[index];
+    if (value === undefined) {
+      throw new Error("the native custom surface array was sparse");
+    }
+    mapped.push(callback(value, index));
+  }
+  return mapped;
 }
 
 function nativeRequiredArray(value: unknown, label: string, maximum: number): readonly unknown[] {
@@ -324,7 +348,12 @@ function validateNativeTextBudget(
 
 function validateNativeMalformedTextClusters(output: NativeRecord, maximum: number): void {
   const value = nativeProperty(output, "malformedTextClusters");
-  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value > maximum) {
+  if (
+    typeof value === "number" &&
+    SAFE_NUMBER_IS_SAFE_INTEGER(value) &&
+    value >= 0 &&
+    value > maximum
+  ) {
     nativeLimit("native custom surface malformed text count", value);
   }
 }
@@ -333,7 +362,7 @@ function nativeSnapshotEntry(entry: NativeRecord): Readonly<Record<string, unkno
   const style = nativeProperty(entry, "style");
   const semanticOwner = nativeAlias(entry, "semanticOwner", "semantic_owner");
   const hitOwner = nativeAlias(entry, "hitOwner", "hit_owner");
-  return Object.freeze({
+  return SAFE_OBJECT_FREEZE({
     column: nativeProperty(entry, "column"),
     ...(hitOwner === undefined ? {} : { hitOwner }),
     row: nativeProperty(entry, "row"),
@@ -347,11 +376,11 @@ function nativeSnapshotEntry(entry: NativeRecord): Readonly<Record<string, unkno
 function nativeSnapshotStyle(value: unknown): Readonly<Record<string, unknown>> {
   const style = nativeRecord(value, "native custom surface style");
   const attributes = nativeProperty(style, "attributes");
-  return Object.freeze({
+  return SAFE_OBJECT_FREEZE({
     ...(attributes === undefined
       ? {}
       : {
-          attributes: Object.freeze(
+          attributes: SAFE_OBJECT_FREEZE(
             nativeArray(attributes, "native custom surface style attributes", 5),
           ),
         }),
@@ -380,13 +409,14 @@ function isNativeRecord(value: unknown): value is NativeRecord {
   return (
     value !== null &&
     typeof value === "object" &&
-    !Array.isArray(value) &&
-    (Reflect.getPrototypeOf(value) === Object.prototype || Reflect.getPrototypeOf(value) === null)
+    !SAFE_ARRAY_IS_ARRAY(value) &&
+    (SAFE_REFLECT_GET_PROTOTYPE_OF(value) === SAFE_OBJECT_PROTOTYPE ||
+      SAFE_REFLECT_GET_PROTOTYPE_OF(value) === null)
   );
 }
 
 function nativeProperty(record: NativeRecord, key: string): unknown {
-  const descriptor = Object.getOwnPropertyDescriptor(record, key);
+  const descriptor = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(record, key);
   if (descriptor === undefined) return undefined;
   if (!("value" in descriptor)) {
     throw new Error(`the native custom surface ${key} was an accessor`);
@@ -395,18 +425,19 @@ function nativeProperty(record: NativeRecord, key: string): unknown {
 }
 
 function nativeArray(value: unknown, label: string, maximum: number): readonly unknown[] {
-  if (!Array.isArray(value)) throw new Error(`the native custom surface ${label} was not an array`);
-  const length = Object.getOwnPropertyDescriptor(value, "length");
+  if (!SAFE_ARRAY_IS_ARRAY(value))
+    throw new Error(`the native custom surface ${label} was not an array`);
+  const length = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, "length");
   if (length === undefined || !("value" in length) || typeof length.value !== "number") {
     throw new Error(`the native custom surface ${label} length was not data`);
   }
-  if (!Number.isSafeInteger(length.value) || length.value < 0) {
+  if (!SAFE_NUMBER_IS_SAFE_INTEGER(length.value) || length.value < 0) {
     throw new Error(`the native custom surface ${label} length was unsafe`);
   }
   if (length.value > maximum) nativeLimit(label, length.value);
   const entries: unknown[] = [];
   for (let index = 0; index < length.value; index += 1) {
-    const entry = Object.getOwnPropertyDescriptor(value, String(index));
+    const entry = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, String(index));
     if (entry === undefined || !("value" in entry)) {
       throw new Error(`the native custom surface ${label} was sparse`);
     }
@@ -504,6 +535,6 @@ function nativeOwnValue(value: unknown, key: string): unknown {
   if (value === null || (typeof value !== "object" && typeof value !== "function")) {
     return undefined;
   }
-  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  const descriptor = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
   return descriptor !== undefined && "value" in descriptor ? descriptor.value : undefined;
 }

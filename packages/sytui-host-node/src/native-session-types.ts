@@ -101,7 +101,6 @@ export interface NativeBinding {
 
 export type NativeOptionalSessionMethods = Pick<
   NativeSessionHandle,
-  | "renderCustomSurface"
   | "pendingReadyEvents"
   | "waitForCommit"
   | "pendingReadyInputEvents"

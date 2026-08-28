@@ -1,5 +1,9 @@
 import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
 import {
+  bindNativeCustomSurfaceSession,
+  nativeCustomSurfaceSession,
+} from "./native-custom-surface-private.ts";
+import {
   installNativeLoadedSessionMethods,
   type NativeSessionReceiverGuard,
 } from "./native-loaded-session.ts";
@@ -112,6 +116,10 @@ export function loadedNativeSession(
       };
 
       const handle = this.#handle;
+      const customSurfaceAdapter = nativeCustomSurfaceSession(handle);
+      if (customSurfaceAdapter !== undefined) {
+        bindNativeCustomSurfaceSession(this, customSurfaceAdapter);
+      }
       defineProperty(this, "artifactIdentity", {
         configurable: false,
         enumerable: false,

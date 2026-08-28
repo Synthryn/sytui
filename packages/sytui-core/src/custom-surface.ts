@@ -1,6 +1,6 @@
 import type { ContractResult } from "@sytui/spec";
 
-import { admitCustomSurfaceSnapshot } from "./custom-surface-admission.ts";
+import { registerCustomSurfaceDescriptor } from "./custom-surface-authority.ts";
 import { customSurfaceFailure, invalid, limit, unsafe } from "./custom-surface-errors.ts";
 import { customSurfaceFallbackText } from "./custom-surface-fallback.ts";
 import { normalizeCustomSurfaceContent } from "./custom-surface-native.ts";
@@ -11,7 +11,6 @@ import {
   type UnicodeProfileId,
 } from "./unicode-profile.ts";
 
-const SAFE_OBJECT_DEFINE_PROPERTY = Object.defineProperty;
 const SAFE_OBJECT_FREEZE = Object.freeze;
 const SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
 const SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTORS = Object.getOwnPropertyDescriptors;
@@ -214,13 +213,6 @@ export interface CustomSurfaceOptions<Slot> {
   readonly render: (slot: Slot, context: CustomSurfaceRenderContext) => CustomSurfaceContent;
   readonly limits?: CustomSurfaceLimits;
   readonly onDispose?: () => void;
-}
-
-const NATIVE_SURFACE_ADMISSION = Symbol("sytui.nativeCustomSurfaceAdmission");
-
-interface NativeSurfaceAdmission {
-  readonly admit: (input: unknown, receipt: unknown) => CustomSurfaceSnapshot;
-  readonly prepare: () => object;
 }
 
 interface CapturedCustomSurfaceOptions<Slot> {
@@ -510,27 +502,22 @@ function normalizeRenderDescriptor(
   limits: Required<CustomSurfaceLimits>,
 ): CustomSurfaceRenderDescriptor {
   const normalizedContent = normalizeCustomSurfaceContent(content, limits);
-  const nativeToken = SAFE_OBJECT_FREEZE({});
-  const admission: NativeSurfaceAdmission = SAFE_OBJECT_FREEZE({
-    admit: (input: unknown, receipt: unknown): CustomSurfaceSnapshot =>
-      admitCustomSurfaceSnapshot(input, { alt, protocol }, receipt, nativeToken),
-    prepare: (): object => nativeToken,
-  });
-  const descriptor: CustomSurfaceRenderDescriptor = {
+  const descriptor: CustomSurfaceRenderDescriptor = SAFE_OBJECT_FREEZE({
     alt,
     content: normalizedContent,
     context,
     kind: "custom-surface-render",
     limits: SAFE_OBJECT_FREEZE(limits),
     protocol,
-  };
-  SAFE_OBJECT_DEFINE_PROPERTY(descriptor, NATIVE_SURFACE_ADMISSION, {
-    configurable: false,
-    enumerable: false,
-    value: admission,
-    writable: false,
   });
-  return SAFE_OBJECT_FREEZE(descriptor);
+  registerCustomSurfaceDescriptor(descriptor, {
+    alt,
+    content: normalizedContent,
+    context,
+    limits: descriptor.limits,
+    protocol,
+  });
+  return descriptor;
 }
 
 function normalizeProfile(value: UnicodeProfileId | undefined): UnicodeProfileId {
