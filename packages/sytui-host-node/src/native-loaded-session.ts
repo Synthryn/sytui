@@ -1,8 +1,5 @@
 import type { InputCompositionPhase, InputParserSignal } from "./input-parser-types.ts";
-import {
-  bindNativeSessionIdentity,
-  nativeSessionIdentity,
-} from "./native-custom-surface-receipt.ts";
+import { bindNativeSessionAlias } from "./native-custom-surface-private.ts";
 import type {
   NativeCommitContext,
   NativeCustomSurfaceReceipt,
@@ -60,7 +57,7 @@ export function installNativeLoadedSessionMethods(
   handle: NativeSessionHandle,
   receiverGuard: NativeSessionReceiverGuard,
 ): void {
-  bindNativeSessionIdentity(target, nativeSessionIdentity(handle));
+  bindNativeSessionAlias(target, handle);
   const renderCustomSurface = handle.renderCustomSurface;
   if (renderCustomSurface !== undefined) {
     defineProperty(target, "renderCustomSurface", {

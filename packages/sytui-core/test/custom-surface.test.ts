@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  admitCustomSurfaceNativeReceipt,
+  admitCustomSurfaceSnapshot,
   createCustomSurface,
   renderScene,
   type CustomSurface,
@@ -11,7 +11,7 @@ import {
   type SceneRenderResult,
   type UnicodeProfileId,
 } from "../src/index.ts";
-import { createCustomSurfaceNativeReceipt } from "../src/internal.ts";
+import { customSurfaceFailure } from "../src/custom-surface-errors.ts";
 import { SYTUI_CORE_REVISION, type ContractResult, type SceneSnapshot } from "@sytui/spec";
 
 function requireSurface<Slot>(
@@ -21,18 +21,24 @@ function requireSurface<Slot>(
   return result.value;
 }
 
-function requireDescriptor<Slot>(
-  result: ReturnType<CustomSurface<Slot>["render"]>,
+function requireDescriptor(
+  result: ContractResult<CustomSurfaceRenderDescriptor | CustomSurfaceSnapshot>,
 ): CustomSurfaceRenderDescriptor {
   if (!result.ok) throw new Error(result.error.code);
   if (result.value.kind !== "custom-surface-render") throw new Error("expected render descriptor");
   return result.value;
 }
 
-function requireSnapshot(
-  result: ReturnType<typeof admitCustomSurfaceNativeReceipt>,
+function requireSnapshot(result: ContractResult<CustomSurfaceSnapshot>): CustomSurfaceSnapshot {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
+function requireRenderedSnapshot(
+  result: ContractResult<CustomSurfaceRenderDescriptor | CustomSurfaceSnapshot>,
 ): CustomSurfaceSnapshot {
   if (!result.ok) throw new Error(result.error.code);
+  if (result.value.kind !== "custom-surface") throw new Error("expected custom surface snapshot");
   return result.value;
 }
 
@@ -67,7 +73,7 @@ function nativeOutput(
     readonly frameHash?: string;
     readonly profile?: UnicodeProfileId;
   }> = {},
-): Readonly<Record<string, unknown>> {
+): NativeSurfaceOutput {
   const spans = [...cells, ...runs].map(({ column, row, text, width }) => ({
     column,
     row,
@@ -90,21 +96,72 @@ function nativeOutput(
   };
 }
 
+type NativeSurfaceOutput = Readonly<{
+  readonly cells: readonly NativeSurfaceEntry[];
+  readonly clipped: boolean;
+  readonly evidence: Readonly<{
+    readonly authority: "native";
+    readonly columns: number;
+    readonly frameHash: string;
+    readonly profile: UnicodeProfileId;
+    readonly rows: number;
+    readonly spans: readonly {
+      readonly column: number;
+      readonly row: number;
+      readonly text: string;
+      readonly width: number;
+    }[];
+  }>;
+  readonly malformedTextClusters: number;
+  readonly runs: readonly NativeSurfaceEntry[];
+}>;
+
 function renderWithNative<Slot>(
   surface: CustomSurface<Slot>,
   slot: Slot,
   options: Parameters<CustomSurface<Slot>["render"]>[1],
-  output: (context: CustomSurfaceRenderContext) => unknown,
+  output: (context: CustomSurfaceRenderContext) => NativeSurfaceOutput,
 ): ContractResult<CustomSurfaceSnapshot> {
   const descriptorResult = surface.render(slot, options);
   if (!descriptorResult.ok) return descriptorResult;
   if (descriptorResult.value.kind !== "custom-surface-render") {
     throw new Error("expected render descriptor");
   }
-  return admitCustomSurfaceNativeReceipt(
-    descriptorResult.value,
-    createCustomSurfaceNativeReceipt(() => output(descriptorResult.value.context)),
+  const native = output(descriptorResult.value.context);
+  const entries = [...native.cells, ...native.runs].toSorted(
+    (left, right) => left.row - right.row || left.column - right.column,
   );
+  try {
+    return {
+      ok: true,
+      value: admitCustomSurfaceSnapshot(
+        {
+          accessibleText:
+            entries.length === 0
+              ? descriptorResult.value.context.fallbackText
+              : entries.map((entry) => entry.text).join(""),
+          alt: descriptorResult.value.alt,
+          cells: native.cells,
+          clipped: native.clipped,
+          clip: descriptorResult.value.context.clip,
+          columns: descriptorResult.value.context.viewport.columns,
+          fallbackReason: null,
+          kind: "custom-surface",
+          malformedTextClusters: native.malformedTextClusters,
+          nativeEvidence: native.evidence,
+          origin: descriptorResult.value.context.origin,
+          profile: descriptorResult.value.context.profile,
+          protocol: descriptorResult.value.protocol,
+          rows: descriptorResult.value.context.viewport.rows,
+          runs: native.runs,
+          status: "rendered",
+        },
+        { alt: descriptorResult.value.alt, protocol: descriptorResult.value.protocol },
+      ),
+    };
+  } catch (cause: unknown) {
+    return customSurfaceFailure(cause);
+  }
 }
 
 const customScene: SceneSnapshot = {
@@ -168,31 +225,26 @@ describe("SyTUI app-local custom surfaces", () => {
     expect(Object.isFrozen(descriptor.content.runs)).toBe(true);
   });
 
-  it("admits only an issued native receipt and consumes it once", () => {
-    const surface = requireSurface(
-      createCustomSurface({
-        alt: "receipt fallback",
-        protocol: "demo.receipt",
+  it("keeps caller-supplied native callbacks outside the semantic descriptor", () => {
+    let callbackInvoked = false;
+    const options = Object.assign(
+      {
+        alt: "descriptor-only fallback",
+        protocol: "demo.descriptor-only",
         render: () => ({ runs: [{ column: 0, row: 0, text: "A" }] }),
-      }),
+      },
+      {
+        nativeAdmission: () => {
+          callbackInvoked = true;
+          return {};
+        },
+      },
     );
-    const descriptor = requireDescriptor(surface.render("slot", { columns: 2, rows: 1 }));
-    const output = nativeOutput(
-      descriptor.context,
-      [],
-      [{ column: 0, row: 0, text: "A", width: 1 }],
-    );
-    const receipt = createCustomSurfaceNativeReceipt(() => output);
+    const surface = requireSurface(createCustomSurface(options));
 
-    expect(admitCustomSurfaceNativeReceipt(descriptor, receipt)).toMatchObject({ ok: true });
-    expect(admitCustomSurfaceNativeReceipt(descriptor, receipt)).toMatchObject({
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
-      ok: false,
-    });
-    expect(admitCustomSurfaceNativeReceipt(descriptor, output as never)).toMatchObject({
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
-      ok: false,
-    });
+    const result = surface.render("slot", { columns: 2, rows: 1 });
+    expect(result).toMatchObject({ ok: true, value: { kind: "custom-surface-render" } });
+    expect(callbackInvoked).toBe(false);
   });
 
   it("renders typed rich runs through a clipped immutable snapshot", () => {
@@ -443,7 +495,7 @@ describe("SyTUI app-local custom surfaces", () => {
     const surface = requireSurface(
       createCustomSurface({
         alt: "bounded",
-        limits: { maxOutputSpans: 1, maxRuns: 2 },
+        limits: { maxOutputSpans: 2, maxRuns: 1 },
         protocol: "demo.limit",
         render: () => ({
           runs: [
@@ -488,9 +540,7 @@ describe("SyTUI app-local custom surfaces", () => {
     expect(surface.disposed).toBe(true);
 
     const fallbackResult = surface.render("slot", { columns: 4, rows: 1 });
-    expect(fallbackResult).toMatchObject({ ok: true });
-    if (!fallbackResult.ok) throw new Error(fallbackResult.error.code);
-    const fallback = fallbackResult.value;
+    const fallback = requireRenderedSnapshot(fallbackResult);
     expect(fallback).toMatchObject({
       accessibleText: "fallback description",
       fallbackReason: "disposed",

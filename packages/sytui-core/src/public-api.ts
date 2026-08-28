@@ -176,7 +176,8 @@ export type { HyperlinkUriRejection, HyperlinkUriSafety } from "./link-policy.ts
 export { renderScene, renderSceneFrame, renderSceneSnapshot } from "./render-pipeline.ts";
 export type { InputCursorSelection } from "./render-composition.ts";
 export {
-  admitCustomSurfaceNativeReceipt,
+  admitCustomSurfaceSnapshot,
+  bindCustomSurfaceSnapshotDimensions,
   createCustomSurface,
   createCustomSurfaceExtension,
   CUSTOM_SURFACE_DEFAULT_LIMITS,
@@ -187,7 +188,6 @@ export type {
   CustomSurfaceContent,
   CustomSurfaceDisposalReceipt,
   CustomSurfaceLimits,
-  CustomSurfaceNativeReceipt,
   CustomSurfaceNativeEvidence,
   CustomSurfaceNativeSpan,
   CustomSurfaceOptions,
@@ -204,6 +204,7 @@ export type {
   CustomSurfaceRun,
   CustomSurfaceSnapshotMap,
   CustomSurfaceSnapshot,
+  CustomSurfaceSnapshotBinding,
   CustomSurfaceStyle,
 } from "./custom-surface.ts";
 export type {

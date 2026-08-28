@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import * as nativeReceiptInternals from "../src/native-custom-surface-receipt.ts";
 
 import {
   createCustomSurface,
@@ -10,7 +11,6 @@ import {
   createNativeSession,
   nativeCustomSurfaceRequest,
   renderNativeCustomSurface,
-  type NativeCustomSurfaceReceipt,
   type NativeSessionHandle,
 } from "../src/index.ts";
 
@@ -59,6 +59,10 @@ describe("native custom surface receipts", () => {
     for (const value of sessions.splice(0)) value.dispose();
   });
 
+  it("does not expose a receipt issuer from the direct correlation module", () => {
+    expect("issueNativeCustomSurfaceReceipt" in nativeReceiptInternals).toBe(false);
+  });
+
   it("uses native Unicode measurement at the edge of a 20-column viewport", () => {
     const nativeSession = createSession();
     const snapshot = requireSnapshot(
@@ -83,11 +87,11 @@ describe("native custom surface receipts", () => {
     const secondDescriptor = descriptor("demo.native-second", "界");
     const renderFirst = nativeRenderer(firstSession);
 
-    const forged: NativeCustomSurfaceReceipt = { kind: "native-custom-surface-receipt" };
+    const forged = { kind: "native-custom-surface-receipt" };
     expect("authority" in forged).toBe(false);
     expect(() =>
       admitNativeCustomSurfaceReceipt(firstSession, firstDescriptor, forged),
-    ).toThrowError(/not issued by the loaded native session/u);
+    ).toThrowError(/invalid shape/u);
 
     const swapped = renderFirst(nativeCustomSurfaceRequest(firstDescriptor));
     expect(() =>

@@ -3,14 +3,7 @@ import { contractSuccess, type ContractResult } from "@sytui/spec";
 import { customSurfaceFailure, invalid, limit, unsafe } from "./custom-surface-errors.ts";
 import { brandCustomSurfaceSnapshot } from "./custom-surface-admission.ts";
 import { customSurfaceFallbackText } from "./custom-surface-fallback.ts";
-import {
-  normalizeCustomSurfaceNativeOutput,
-  normalizeCustomSurfaceContent,
-} from "./custom-surface-native.ts";
-import {
-  consumeCustomSurfaceNativeReceipt,
-  type CustomSurfaceNativeReceipt,
-} from "./custom-surface-receipt.ts";
+import { normalizeCustomSurfaceContent } from "./custom-surface-native.ts";
 import type { StyleAttribute } from "./style.ts";
 import {
   DEFAULT_UNICODE_PROFILE,
@@ -183,8 +176,6 @@ export interface CustomSurfaceSnapshot {
   readonly nativeEvidence: CustomSurfaceNativeEvidence | null;
 }
 
-export type { CustomSurfaceNativeReceipt } from "./custom-surface-receipt.ts";
-
 export interface CustomSurfaceSnapshotBinding {
   readonly alt: string;
   readonly protocol: string;
@@ -302,37 +293,6 @@ export function createCustomSurface<Slot>(
 }
 
 export const createCustomSurfaceExtension = createCustomSurface;
-
-/**
- * Admit one receipt returned by a host-owned native custom-surface renderer.
- * The core never invokes a caller-provided renderer for visual output; this
- * boundary is used after the host has correlated the receipt to its native
- * session and render descriptor.
- */
-export function admitCustomSurfaceNativeReceipt(
-  descriptor: CustomSurfaceRenderDescriptor,
-  receipt: CustomSurfaceNativeReceipt,
-): ContractResult<CustomSurfaceSnapshot> {
-  try {
-    return contractSuccess(
-      normalizeCustomSurfaceNativeOutput(
-        descriptor.protocol,
-        descriptor.alt,
-        {
-          clip: descriptor.context.clip,
-          columns: descriptor.context.viewport.columns,
-          origin: descriptor.context.origin,
-          profile: descriptor.context.profile,
-          rows: descriptor.context.viewport.rows,
-        },
-        consumeCustomSurfaceNativeReceipt(receipt),
-        descriptor.limits,
-      ),
-    );
-  } catch (cause: unknown) {
-    return customSurfaceFailure(cause);
-  }
-}
 
 function validateOptions<Slot>(options: CustomSurfaceOptions<Slot>): void {
   if (options === null || typeof options !== "object") {

@@ -89,3 +89,14 @@ test("compiled core entrypoint exposes bounded keymap authoring", () => {
   assert.equal(defined.ok, true);
   assert.equal(core.formatCanonicalKeySequence("g g").value.signature, "g>g");
 });
+
+test("compiled core entrypoint keeps native receipt issuance private", async () => {
+  assert.equal("admitCustomSurfaceNativeReceipt" in core, false);
+  assert.equal("createCustomSurfaceNativeReceipt" in core, false);
+  await assert.rejects(import("@sytui/core/internal"), /not exported|subpath/u);
+
+  const emittedReceiptPath = new URL("../dist/custom-surface-receipt.js", import.meta.url);
+  const emittedInternalPath = new URL("../dist/internal.js", import.meta.url);
+  await assert.rejects(import(emittedReceiptPath), /Cannot find module|ERR_MODULE_NOT_FOUND/u);
+  await assert.rejects(import(emittedInternalPath), /Cannot find module|ERR_MODULE_NOT_FOUND/u);
+});

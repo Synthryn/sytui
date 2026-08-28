@@ -4,10 +4,11 @@ import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
 import {
   bindNativeSessionIdentity,
-  issueNativeCustomSurfaceReceipt,
-  nativeCustomSurfaceRequestFingerprint,
+  nativeOptionalCustomSurfaceMethod,
   takeNativeCustomSurfaceReceipt,
-} from "./native-custom-surface-receipt.ts";
+  type NativeCustomSurfaceReceipt,
+  type NativeCustomSurfaceRenderRequest,
+} from "./native-custom-surface-private.ts";
 import {
   nativeOptionalWaitForCommit,
   type NativeRequiredSessionMethods,
@@ -26,66 +27,16 @@ import type {
   InputParserSignal,
 } from "./input-parser-types.ts";
 
-export interface NativeCustomSurfacePoint {
-  readonly column: number;
-  readonly row: number;
-}
-
-export interface NativeCustomSurfaceRect {
-  readonly column: number;
-  readonly row: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-export interface NativeCustomSurfaceStyle {
-  readonly foreground?: string;
-  readonly background?: string;
-  readonly attributes: readonly string[];
-}
-
-export interface NativeCustomSurfaceCell {
-  readonly column: number;
-  readonly row: number;
-  readonly text: string;
-  readonly style?: NativeCustomSurfaceStyle;
-  readonly semantic_owner?: string;
-  readonly hit_owner?: string | null;
-}
-
-export interface NativeCustomSurfaceRun {
-  readonly column: number;
-  readonly row: number;
-  readonly text: string;
-  readonly wrap: boolean;
-  readonly style?: NativeCustomSurfaceStyle;
-  readonly semantic_owner?: string;
-  readonly hit_owner?: string | null;
-}
-
-export interface NativeCustomSurfaceLimits {
-  readonly max_cells: number;
-  readonly max_output_spans: number;
-  readonly max_runs: number;
-  readonly max_text_bytes: number;
-  readonly max_text_units: number;
-}
-
-export interface NativeCustomSurfaceRenderRequest {
-  readonly columns: number;
-  readonly rows: number;
-  readonly clip: NativeCustomSurfaceRect;
-  readonly origin: NativeCustomSurfacePoint;
-  readonly profile: string;
-  readonly cells: readonly NativeCustomSurfaceCell[];
-  readonly runs: readonly NativeCustomSurfaceRun[];
-  readonly limits: NativeCustomSurfaceLimits;
-}
-
-/** An opaque receipt retained by the host after a native custom-surface call. */
-export interface NativeCustomSurfaceReceipt {
-  readonly kind: "native-custom-surface-receipt";
-}
+export type {
+  NativeCustomSurfaceCell,
+  NativeCustomSurfaceLimits,
+  NativeCustomSurfacePoint,
+  NativeCustomSurfaceReceipt,
+  NativeCustomSurfaceRect,
+  NativeCustomSurfaceRenderRequest,
+  NativeCustomSurfaceRun,
+  NativeCustomSurfaceStyle,
+} from "./native-custom-surface-private.ts";
 
 export function consumeNativeCustomSurfaceReceipt(
   receipt: NativeCustomSurfaceReceipt,
@@ -368,56 +319,6 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 
 function invalidNativeArtifact(message: string, artifactPath: string): NativeLoaderError {
   return new NativeLoaderError("SYTUI_NATIVE_ARTIFACT_INVALID", message, artifactPath);
-}
-
-function nativeDataProperty(
-  value: Readonly<Record<string, unknown>>,
-  key: string,
-  artifactPath: string,
-): unknown {
-  const descriptor = Object.getOwnPropertyDescriptor(value, key);
-  if (descriptor === undefined) return undefined;
-  if (!("value" in descriptor)) {
-    throw invalidNativeArtifact(
-      `the artifact returned an accessor custom surface field (${key})`,
-      artifactPath,
-    );
-  }
-  return descriptor.value;
-}
-
-function nativeCustomSurfaceOutputValue(
-  value: Readonly<Record<string, unknown>>,
-  artifactPath: string,
-): unknown {
-  const cells = nativeDataProperty(value, "cells", artifactPath);
-  const runs = nativeDataProperty(value, "runs", artifactPath);
-  const clipped = nativeDataProperty(value, "clipped", artifactPath);
-  const malformedTextClusters =
-    nativeDataProperty(value, "malformedTextClusters", artifactPath) ??
-    nativeDataProperty(value, "malformed_text_clusters", artifactPath);
-  const frameHash =
-    nativeDataProperty(value, "frameHash", artifactPath) ??
-    nativeDataProperty(value, "frame_hash", artifactPath);
-  const spans = nativeDataProperty(value, "spans", artifactPath);
-  const profile = nativeDataProperty(value, "profile", artifactPath);
-  const columns = nativeDataProperty(value, "columns", artifactPath);
-  const rows = nativeDataProperty(value, "rows", artifactPath);
-  const evidence = {
-    authority: "native" as const,
-    ...(columns === undefined ? {} : { columns }),
-    ...(frameHash === undefined ? {} : { frameHash }),
-    ...(profile === undefined ? {} : { profile }),
-    ...(rows === undefined ? {} : { rows }),
-    ...(spans === undefined ? {} : { spans }),
-  };
-  return {
-    ...(cells === undefined ? {} : { cells }),
-    ...(clipped === undefined ? {} : { clipped }),
-    ...(malformedTextClusters === undefined ? {} : { malformedTextClusters }),
-    evidence,
-    ...(runs === undefined ? {} : { runs }),
-  };
 }
 
 function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {
@@ -721,34 +622,24 @@ function nativeOptionalInputMethods(
   const eof = value.eof;
   const signal = value.signal;
   const composition = value.composition;
+  const customSurface = nativeOptionalCustomSurfaceMethod(
+    renderCustomSurface,
+    value,
+    artifactPath,
+    sessionIdentity,
+    invalidNativeArtifact,
+  );
+  const nativeRenderCustomSurface =
+    "renderCustomSurface" in customSurface ? customSurface.renderCustomSurface : undefined;
   return {
-    ...(isFunction(renderCustomSurface)
-      ? {
+    ...(nativeRenderCustomSurface === undefined
+      ? {}
+      : {
           renderCustomSurface: guardedNativeMethod<
             [NativeCustomSurfaceRenderRequest],
             NativeCustomSurfaceReceipt
-          >(receiverGuard, (request) => {
-            const requestFingerprint = nativeCustomSurfaceRequestFingerprint(request);
-            const output = renderCustomSurface.call(value, request);
-            if (
-              !isRecord(output) ||
-              Array.isArray(output) ||
-              (Reflect.getPrototypeOf(output) !== Object.prototype &&
-                Reflect.getPrototypeOf(output) !== null)
-            ) {
-              throw invalidNativeArtifact(
-                "the artifact returned an invalid custom surface receipt",
-                artifactPath,
-              );
-            }
-            return issueNativeCustomSurfaceReceipt(
-              nativeCustomSurfaceOutputValue(output, artifactPath),
-              requestFingerprint,
-              sessionIdentity,
-            );
-          }),
-        }
-      : {}),
+          >(receiverGuard, (request) => nativeRenderCustomSurface(request)),
+        }),
     ...(isFunction(commitWithContext)
       ? {
           commitWithContext: guardedNativeMethod<
