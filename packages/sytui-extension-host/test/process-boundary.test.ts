@@ -1389,7 +1389,11 @@ describe("production process boundary launchers", () => {
     expect(profile).not.toMatch(/\(allow file-read\*\)/u);
     expect(profile).toContain("(allow file-read* (literal");
     expect(profile).not.toContain("(allow mach-lookup)");
+    const fileReadRuleEnd = profile.indexOf("(allow file-read-metadata");
+    expect(fileReadRuleEnd).toBeGreaterThan(0);
+    expect(profile.slice(0, fileReadRuleEnd)).not.toContain("(regex");
     expect(profile).not.toContain("(subpath");
+    expect(profile.slice(fileReadRuleEnd)).toContain("(regex");
     expect(profile).toContain('(literal "/bin/sh")');
     expect(profile).toMatch(/\(allow file-read\* .*\(literal "\/"\)/u);
   });

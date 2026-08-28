@@ -223,6 +223,7 @@ export function darwinSandboxProfile(
   // allowlist; omitting Bash makes sandbox-exec deny the shell before Node
   // starts.
   const executables = [nodeExecutable, ...DARWIN_SHELL_PATHS].flatMap(darwinPathAliases);
+  const runtimeLibraries = darwinRuntimeLibraries(nodeExecutable);
   const readableFiles = [
     ...executables,
     "/private/var/select/sh",
@@ -231,7 +232,7 @@ export function darwinSandboxProfile(
     "/dev/random",
     "/dev/zero",
     "/dev/fd/3",
-    ...darwinRuntimeLibraries(nodeExecutable),
+    ...runtimeLibraries,
   ];
   // The shell needs to read the root directory itself during startup. Keep
   // this as an exact literal; parent metadata grants are not directory reads.
@@ -252,11 +253,19 @@ export function darwinSandboxProfile(
     .toSorted((left, right) => left.length - right.length || left.localeCompare(right))
     .map((path) => `(literal ${JSON.stringify(path)})`)
     .join(" ");
+  // dyld resolves symlinked libraries through descendant metadata; data stays exact-file.
+  const runtimeMetadataRules = [...new Set(runtimeLibraries.map((path) => posix.dirname(path)))]
+    .toSorted((left, right) => left.length - right.length || left.localeCompare(right))
+    .map(
+      (path) =>
+        `(allow file-read-metadata (regex ${JSON.stringify(`^${escapePathForRegex(path)}/.*$`)}))`,
+    );
   return [
     "(version 1)",
     "(deny default)",
     `(allow file-read* ${fileReadRules})`,
     `(allow file-read-metadata ${metadataReadRules})`,
+    ...runtimeMetadataRules,
     "(allow sysctl-read)",
     "(deny network*)",
     "(deny process-fork)",
@@ -291,6 +300,10 @@ function darwinPathAliases(path: string): readonly string[] {
   } catch {
     return [path];
   }
+}
+
+function escapePathForRegex(path: string): string {
+  return path.replaceAll(/[\\^$.*+?()[\]{}|]/gu, "\\$&");
 }
 
 function darwinDynamicLibraries(executable: string): readonly string[] {
