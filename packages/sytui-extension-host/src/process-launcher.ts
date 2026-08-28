@@ -133,6 +133,9 @@ export function spawnProcess(
   if (nodeExecutableFd === null) {
     throw new Error("Component process runtime changed after boundary admission");
   }
+  // Node's spawn API does not expose fexecve. The attested runtime is a
+  // private non-writable image, so keeping this descriptor open through the
+  // spawn pins the verified object while the immutable path is launched.
   const nodeArguments = [
     `--max-old-space-size=${String(limits.maxOldGenerationMb)}`,
     `--max-semi-space-size=${String(limits.maxYoungGenerationMb)}`,

@@ -12,6 +12,7 @@ import {
   writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -53,6 +54,11 @@ const darwinBoundaryAvailable =
 const nodeMajorVersion = Number.parseInt(process.versions.node, 10);
 const supportedDarwinRuntime =
   process.platform === "darwin" && nodeMajorVersion >= 22 && nodeMajorVersion < 25;
+const supportedNodeWorkerRuntime =
+  typeof process.versions.bun !== "string" &&
+  (process.platform === "darwin" || process.platform === "linux") &&
+  nodeMajorVersion >= 22 &&
+  nodeMajorVersion < 25;
 const processBoundaryAvailable =
   (linuxAvailability?.ok === true || darwinAvailability?.ok === true) &&
   process.platform !== "win32";
@@ -107,6 +113,92 @@ function closeWithInjectedFailure(state: { calls: number }, fd: number, failure:
     throw failure;
   }
   closeSync(fd);
+}
+
+interface ConcurrentWorkerSnapshot {
+  readonly executable: string;
+  readonly sourceInode: number;
+  readonly sourceDevice: number;
+  readonly privateInode: number;
+  readonly privateDevice: number;
+  readonly privateMode: number;
+  readonly digest: string;
+}
+
+interface ChildResult {
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+function runConcurrentWorkerProbe(source: string): Promise<ChildResult> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      process.execPath,
+      ["--import", "tsx", "--input-type=module", "-e", source],
+      {
+        cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+        env: { ...process.env, NODE_OPTIONS: "" },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      child.kill("SIGKILL");
+      reject(new Error("concurrent worker probe timed out"));
+    }, 30_000);
+    child.stdout?.setEncoding("utf8");
+    child.stderr?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr?.on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    child.once("error", (cause) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      reject(cause);
+    });
+    child.once("close", (status) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      resolve({ status, stdout, stderr });
+    });
+  });
+}
+
+function parseConcurrentWorkerSnapshot(result: ChildResult): ConcurrentWorkerSnapshot {
+  if (result.status !== 0) {
+    throw new Error(`concurrent worker probe failed: ${result.stderr}`);
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(result.stdout);
+  } catch (cause: unknown) {
+    throw new Error("concurrent worker probe returned malformed JSON", { cause });
+  }
+  if (!isConcurrentWorkerSnapshot(value)) {
+    throw new Error("concurrent worker probe returned an invalid snapshot");
+  }
+  return value;
+}
+
+function isConcurrentWorkerSnapshot(value: unknown): value is ConcurrentWorkerSnapshot {
+  if (typeof value !== "object" || value === null) return false;
+  if (!("executable" in value) || typeof value.executable !== "string") return false;
+  if (!("sourceInode" in value) || !Number.isSafeInteger(value.sourceInode)) return false;
+  if (!("sourceDevice" in value) || !Number.isSafeInteger(value.sourceDevice)) return false;
+  if (!("privateInode" in value) || !Number.isSafeInteger(value.privateInode)) return false;
+  if (!("privateDevice" in value) || !Number.isSafeInteger(value.privateDevice)) return false;
+  if (!("privateMode" in value) || !Number.isSafeInteger(value.privateMode)) return false;
+  return "digest" in value && typeof value.digest === "string";
 }
 
 function setDetachedField(target: object, property: PropertyKey, value: unknown): void {
@@ -270,6 +362,54 @@ describe("production process boundary launchers", () => {
   it("detaches trusted process records before crossing module boundaries", () => {
     expect(assertTrustedRecordsDetached()).toBeUndefined();
   });
+
+  it.skipIf(!supportedNodeWorkerRuntime)(
+    "materializes independent non-writable worker images for concurrent hosts",
+    async () => {
+      const processPermissionUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { statSync } from "node:fs";',
+        `import { resolveTrustedNodeWorkerRuntime } from ${JSON.stringify(processPermissionUrl)};`,
+        "const runtime = resolveTrustedNodeWorkerRuntime();",
+        "if (runtime === null) { process.exitCode = 71; } else {",
+        "  const source = statSync(process.execPath);",
+        "  const privateImage = statSync(runtime.executable);",
+        "  if (",
+        "    !privateImage.isFile() ||",
+        "    (privateImage.mode & 0o222) !== 0 ||",
+        "    privateImage.dev !== runtime.identity.device ||",
+        "    privateImage.ino !== runtime.identity.inode ||",
+        "    (privateImage.dev === source.dev && privateImage.ino === source.ino)",
+        "  ) process.exitCode = 71;",
+        "  else process.stdout.write(JSON.stringify({",
+        "    executable: runtime.executable,",
+        "    sourceInode: source.ino,",
+        "    sourceDevice: source.dev,",
+        "    privateInode: privateImage.ino,",
+        "    privateDevice: privateImage.dev,",
+        "    privateMode: privateImage.mode,",
+        "    digest: runtime.identity.sha256,",
+        "  }));",
+        "}",
+      ].join("\n");
+      const results = await Promise.all(
+        Array.from({ length: 4 }, () => runConcurrentWorkerProbe(source)),
+      );
+      const snapshots = results.map(parseConcurrentWorkerSnapshot);
+      expect(new Set(snapshots.map((snapshot) => snapshot.executable)).size).toBe(snapshots.length);
+      expect(
+        new Set(snapshots.map((snapshot) => `${snapshot.privateDevice}:${snapshot.privateInode}`))
+          .size,
+      ).toBe(snapshots.length);
+      for (const snapshot of snapshots) {
+        expect(snapshot.privateMode & 0o222).toBe(0);
+        expect(snapshot.privateInode).not.toBe(snapshot.sourceInode);
+        expect(snapshot.digest).toMatch(/^[a-f0-9]{64}$/u);
+      }
+    },
+  );
 
   it("builds a syntactically valid restricted Linux mount view", () => {
     const command = linuxMountIsolationCommand("printf contained");

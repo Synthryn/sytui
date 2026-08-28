@@ -6,7 +6,6 @@ import {
   closeSync,
   constants,
   fstatSync,
-  linkSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -16,6 +15,7 @@ import {
   statSync,
   symlinkSync,
   type Stats,
+  writeSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { decodeProcessOutput } from "./trusted-bytes.ts";
@@ -363,6 +363,8 @@ function isSha256Digest(value: string | undefined): value is string {
 
 function privateNodeWorkerImage(executable: string): string | null {
   let directory: string | null = null;
+  let sourceDescriptor: number | null = null;
+  let privateDescriptor: number | null = null;
   try {
     directory = mkdtempSync("/tmp/sytui-node-worker-");
     const privateExecutable =
@@ -373,20 +375,138 @@ function privateNodeWorkerImage(executable: string): string | null {
       mkdirSync(join(directory, "bin"));
       symlinkSync(join(dirname(executable), "..", "lib"), join(directory, "lib"), "dir");
     }
-    linkSync(executable, privateExecutable);
+    sourceDescriptor = openSync(executable, constants.O_RDONLY);
+    const sourceStats = fstatSync(sourceDescriptor, { bigint: false });
+    if (!isExecutableStats(sourceStats)) throw new Error("Node worker image is not a file");
+    privateDescriptor = openSync(
+      privateExecutable,
+      constants.O_RDWR | constants.O_CREAT | constants.O_EXCL,
+      0o600,
+    );
+    const sourceHash = copyExecutableBytes(sourceDescriptor, privateDescriptor, sourceStats.size);
+    const finalSourceStats = fstatSync(sourceDescriptor, { bigint: false });
+    if (!sameNodeWorkerMetadata(sourceStats, finalSourceStats)) {
+      throw new Error("Node worker image changed while it was copied");
+    }
+    const privateStats = fstatSync(privateDescriptor, { bigint: false });
+    if (
+      !isExecutableStats(privateStats) ||
+      privateStats.size !== sourceStats.size ||
+      (privateStats.dev === sourceStats.dev && privateStats.ino === sourceStats.ino)
+    ) {
+      throw new Error("private Node worker image metadata is invalid");
+    }
+    if (hashExecutableDescriptor(privateDescriptor, privateStats.size) !== sourceHash) {
+      throw new Error("private Node worker image bytes changed while it was copied");
+    }
+    chmodSync(privateExecutable, privateExecutableMode(sourceStats.mode));
+    const finalPrivateStats = fstatSync(privateDescriptor, { bigint: false });
+    if (
+      !isExecutableStats(finalPrivateStats) ||
+      finalPrivateStats.size !== sourceStats.size ||
+      (finalPrivateStats.mode & 0o222) !== 0
+    ) {
+      throw new Error("private Node worker image is writable");
+    }
     chmodPrivateDirectory(directory);
+    const lockedIdentity = readExecutableIdentity(privateExecutable);
+    if (
+      lockedIdentity === null ||
+      lockedIdentity.sha256 !== sourceHash ||
+      !sameNodeWorkerMetadata(lockedIdentity, finalPrivateStats)
+    ) {
+      throw new Error("private Node worker image failed final verification");
+    }
     privateRuntimeDirectories.add(directory);
     registerPrivateRuntimeCleanup();
     return privateExecutable;
   } catch {
     if (directory !== null) removePrivateRuntimeDirectory(directory);
     return null;
+  } finally {
+    if (sourceDescriptor !== null) {
+      try {
+        closeSync(sourceDescriptor);
+      } catch {
+        // The source descriptor is private to this materialization attempt.
+      }
+    }
+    if (privateDescriptor !== null) {
+      try {
+        closeSync(privateDescriptor);
+      } catch {
+        // The private descriptor is private to this materialization attempt.
+      }
+    }
   }
+}
+
+function copyExecutableBytes(
+  sourceDescriptor: number,
+  privateDescriptor: number,
+  size: number,
+): string {
+  const hash = HASH_FACTORY("sha256");
+  const chunk = new Uint8Array(NODE_WORKER_HASH_CHUNK_BYTES);
+  let position = 0;
+  while (position < size) {
+    const bytesRead = readSync(
+      sourceDescriptor,
+      chunk,
+      0,
+      Math.min(chunk.byteLength, size - position),
+      position,
+    );
+    if (bytesRead <= 0) throw new Error("Node worker image ended while it was copied");
+    writeExecutableBytes(privateDescriptor, chunk, bytesRead);
+    REFLECT_APPLY(HASH_UPDATE, hash, [chunk.subarray(0, bytesRead)]);
+    position += bytesRead;
+  }
+  if (position !== size) throw new Error("Node worker image size changed while it was copied");
+  return REFLECT_APPLY(HASH_DIGEST, hash, ["hex"]);
+}
+
+function writeExecutableBytes(descriptor: number, bytes: Uint8Array, length: number): void {
+  let offset = 0;
+  while (offset < length) {
+    const written = writeSync(descriptor, bytes, offset, length - offset);
+    if (!Number.isSafeInteger(written) || written <= 0) {
+      throw new Error("Node worker image write made no progress");
+    }
+    offset += written;
+  }
+}
+
+function hashExecutableDescriptor(descriptor: number, size: number): string {
+  const hash = HASH_FACTORY("sha256");
+  const chunk = new Uint8Array(NODE_WORKER_HASH_CHUNK_BYTES);
+  let position = 0;
+  while (position < size) {
+    const bytesRead = readSync(
+      descriptor,
+      chunk,
+      0,
+      Math.min(chunk.byteLength, size - position),
+      position,
+    );
+    if (bytesRead <= 0) throw new Error("private Node worker image ended while it was verified");
+    REFLECT_APPLY(HASH_UPDATE, hash, [chunk.subarray(0, bytesRead)]);
+    position += bytesRead;
+  }
+  if (position !== size)
+    throw new Error("private Node worker image size changed while it was verified");
+  return REFLECT_APPLY(HASH_DIGEST, hash, ["hex"]);
+}
+
+function privateExecutableMode(sourceMode: number): number {
+  const mode = sourceMode & 0o7777;
+  const nonWritableMode = mode & ~0o222;
+  return nonWritableMode === 0 ? 0o500 : nonWritableMode;
 }
 
 function chmodPrivateDirectory(directory: string): void {
   // The directory remains readable but cannot be replaced by the extension
-  // worker after the host has attested its hard-linked image.
+  // worker after the host has attested its private image.
   if (process.platform === "darwin") chmodSync(join(directory, "bin"), 0o500);
   chmodSync(directory, 0o500);
 }
