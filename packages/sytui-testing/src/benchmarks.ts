@@ -26,6 +26,8 @@ import {
 } from "./benchmarks-workloads.ts";
 
 export const BENCHMARK_REVISION = "0.1" as const;
+/** Phase names distinguish native end-to-end timings from TS pipeline phases. */
+export const BENCHMARK_PHASE_REVISION = "0.2" as const;
 
 export type TierAWorkload = "W00" | "W01" | "W02" | "W03" | "W04" | "W07" | "W08" | "W09";
 
@@ -46,7 +48,10 @@ export type BenchmarkPhase =
   | "unicode"
   | "composition"
   | "interaction"
-  | "adapter";
+  | "adapter"
+  | "native-completion"
+  | "native-input"
+  | "native-output";
 
 export interface BenchmarkCounters {
   readonly nodesVisited: number;
@@ -59,6 +64,7 @@ export interface BenchmarkCounters {
 }
 
 export interface BenchmarkMeasurement {
+  readonly phaseRevision: typeof BENCHMARK_PHASE_REVISION;
   readonly workloadId: TierAWorkload;
   readonly variant: string;
   readonly result: BenchmarkResult;
@@ -71,6 +77,7 @@ export type BenchmarkRecord = BenchmarkResult;
 
 export interface TierABenchmarkReport {
   readonly benchmarkRevision: typeof BENCHMARK_REVISION;
+  readonly phaseRevision: typeof BENCHMARK_PHASE_REVISION;
   readonly tier: "A";
   readonly environment: BenchmarkEnvironment;
   readonly dedicatedHost: false;
@@ -140,6 +147,9 @@ const PHASES: readonly BenchmarkPhase[] = Object.freeze([
   "composition",
   "interaction",
   "adapter",
+  "native-completion",
+  "native-input",
+  "native-output",
 ]);
 
 const ZERO_HASH = "0".repeat(64);
@@ -269,6 +279,7 @@ export function runTierABenchmarks(options: BenchmarkRunOptions = {}): TierABenc
   const correctnessHash = sha256Text(serializeCanonicalJson(correctnessPayload));
   return Object.freeze({
     benchmarkRevision: BENCHMARK_REVISION,
+    phaseRevision: BENCHMARK_PHASE_REVISION,
     tier: "A",
     environment,
     dedicatedHost: false,
@@ -365,6 +376,7 @@ function measureWorkload(
     );
   }
   return Object.freeze({
+    phaseRevision: BENCHMARK_PHASE_REVISION,
     counters: averageCounters(counterTotals, samples),
     phases: averagePhases(phaseTotals, samples),
     result,

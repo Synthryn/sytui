@@ -78,6 +78,7 @@ export type {
   LocalizationRun,
 } from "./localization.ts";
 export {
+  BENCHMARK_PHASE_REVISION,
   BENCHMARK_REVISION,
   BenchmarkFailure,
   TIER_A_WORKLOADS,

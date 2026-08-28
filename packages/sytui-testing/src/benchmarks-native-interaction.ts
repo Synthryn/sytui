@@ -1,5 +1,6 @@
 import {
   createNativeSession,
+  type InputInteractionReceipt,
   type NativeAppliedCommit,
   type NativeFrameSnapshot,
   type NativeInputDrain,
@@ -11,7 +12,29 @@ import {
 import type { JsonValue } from "@sytui/spec";
 
 import { BenchmarkFailure, type BenchmarkPhase } from "./benchmarks.ts";
-import type { NativeWorkloadCommit } from "./benchmarks-native-workloads.ts";
+import {
+  createNativeBenchmarkInteractionBridge,
+  dispatchNativeInputRecord,
+  nativeFrameEvidence,
+  nativeOverlayFrameEvidence,
+  nativeRectCenter,
+  nativeRectIntersection,
+  type NativeBridgeFixture,
+  type NativeOverlayFrameEvidence,
+  type NativeRect,
+} from "./benchmarks-native-evidence.ts";
+import type { NativeWorkloadCommit } from "./benchmarks-native-support.ts";
+
+export {
+  nativeFrameCellProof,
+  nativeFrameProof,
+  nativeFrameSpanProof,
+  nativeRectCenter,
+  nativeRectProof,
+  nativeScrollProof,
+  nativeSizeProof,
+  nativeW01FrameEvidence,
+} from "./benchmarks-native-evidence.ts";
 
 type NativePhase = <Value>(name: BenchmarkPhase, work: () => Value) => Value;
 type NativeW07Commit = (
@@ -28,14 +51,37 @@ type NativeW07GeometryEvidence = Readonly<{
   readonly scrollContainer: NativePlacement;
 }>;
 
+interface NativeW07FrameEvidence {
+  readonly frame: NativeFrameSnapshot;
+  readonly modal: NativeOverlayFrameEvidence;
+  readonly popover: NativeOverlayFrameEvidence;
+}
+
 export interface NativeW07Interaction {
   readonly commit: NativeWorkloadCommit;
+  readonly escape: NativeInputRecord;
+  readonly escapeReceipt: InputInteractionReceipt;
   readonly focus: NativeInputRecord;
+  readonly focusReceipt: InputInteractionReceipt;
+  readonly frame: NativeFrameSnapshot;
+  readonly frameEvidence: Readonly<{
+    readonly modal: NativeOverlayFrameEvidence;
+    readonly popover: NativeOverlayFrameEvidence;
+  }>;
   readonly input: readonly NativeInputDrain[];
   readonly modalPlacement: NativeInteractionGeometry["placements"][number];
   readonly modalPointer: NativeInputRecord;
+  readonly modalPointerReceipt: InputInteractionReceipt;
+  readonly navigation: Readonly<{
+    readonly activeScopeId: string;
+    readonly after: bigint | null;
+    readonly before: bigint | null;
+    readonly contained: boolean;
+    readonly restored: bigint | null;
+  }>;
   readonly popoverPlacement: NativeInteractionGeometry["placements"][number];
   readonly popoverPointer: NativeInputRecord;
+  readonly popoverPointerReceipt: InputInteractionReceipt;
   readonly scrollContainer: NativeInteractionGeometry["placements"][number];
 }
 
@@ -58,6 +104,25 @@ export function nativeInputBytes(column: number, row: number): Uint8Array {
   return new TextEncoder().encode(`\u001b[I${nativePointerBytes(column, row)}`);
 }
 
+/** Build one native input admission that completes a primary pointer press. */
+export function nativeInputBytesWithRelease(column: number, row: number): Uint8Array {
+  return new TextEncoder().encode(
+    `\u001b[I${nativePointerBytes(column, row)}${nativePointerReleaseBytes(column, row)}`,
+  );
+}
+
+/** Build a pointer press/release pair without adding a terminal focus event. */
+export function nativePointerBytesWithRelease(column: number, row: number): Uint8Array {
+  return new TextEncoder().encode(
+    `${nativePointerBytes(column, row)}${nativePointerReleaseBytes(column, row)}`,
+  );
+}
+
+/** Build the terminal Escape key sequence without a pointer event. */
+export function nativeEscapeBytes(): Uint8Array {
+  return new TextEncoder().encode("\u001b[27u");
+}
+
 export function nativePointerBytes(column: number, row: number): string {
   if (!Number.isSafeInteger(column) || !Number.isSafeInteger(row) || column < 0 || row < 0) {
     throw new BenchmarkFailure(
@@ -66,6 +131,10 @@ export function nativePointerBytes(column: number, row: number): string {
     );
   }
   return `\u001b[<0;${column + 1};${row + 1}M`;
+}
+
+function nativePointerReleaseBytes(column: number, row: number): string {
+  return `${nativePointerBytes(column, row).slice(0, -1)}m`;
 }
 
 export function nativeInput(
@@ -130,6 +199,12 @@ export function nativeInputProof(drain: NativeInputDrain): JsonValue {
       sequence: record.sequence,
       target,
       ...(record.event.type === "focus" ? { focused: record.event.focused } : {}),
+      ...(record.event.type === "key"
+        ? {
+            key: record.event.key,
+            phase: record.event.eventType ?? "press",
+          }
+        : {}),
       ...(record.event.type === "mouse"
         ? {
             action: record.event.action,
@@ -146,8 +221,14 @@ export function nativeInputProof(drain: NativeInputDrain): JsonValue {
 export function nativeInputRecord(
   drain: NativeInputDrain,
   kind: NativeInputRecord["event"]["type"],
+  action?: Extract<NativeInputRecord["event"], { readonly type: "mouse" }>["action"],
 ): NativeInputRecord {
-  const record = (drain.events ?? []).find((candidate) => candidate.event.type === kind);
+  const record = (drain.events ?? []).find(
+    (candidate) =>
+      candidate.event.type === kind &&
+      (action === undefined ||
+        (candidate.event.type === "mouse" && candidate.event.action === action)),
+  );
   if (record === undefined) {
     throw new BenchmarkFailure(
       "SYTUI_BENCHMARK_WORKLOAD_FAILED",
@@ -156,143 +237,6 @@ export function nativeInputRecord(
   }
   return record;
 }
-
-type NativeRect = Readonly<{
-  readonly column: number;
-  readonly row: number;
-  readonly width: number;
-  readonly height: number;
-}>;
-
-export function nativeRectCenter(rect: NativeRect): readonly [number, number] {
-  if (rect.width === 0 || rect.height === 0) {
-    throw new BenchmarkFailure(
-      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-      "native benchmark interaction rectangle is empty",
-    );
-  }
-  return [rect.column + Math.floor(rect.width / 2), rect.row + Math.floor(rect.height / 2)];
-}
-
-export function nativeRectProof(rect: NativeRect | null): JsonValue {
-  return rect === null
-    ? null
-    : { column: rect.column, height: rect.height, row: rect.row, width: rect.width };
-}
-
-export function nativeSizeProof(
-  size: Readonly<{ readonly width: number; readonly height: number }>,
-): JsonValue {
-  return { height: size.height, width: size.width };
-}
-
-export function nativeScrollProof(
-  scroll: Readonly<{ readonly columns: number; readonly rows: number }>,
-): JsonValue {
-  return { columns: scroll.columns, rows: scroll.rows };
-}
-
-export function nativeRectIntersection(left: NativeRect, right: NativeRect): NativeRect | null {
-  const column = Math.max(left.column, right.column);
-  const row = Math.max(left.row, right.row);
-  const rightColumn = Math.min(left.column + left.width, right.column + right.width);
-  const bottomRow = Math.min(left.row + left.height, right.row + right.height);
-  if (rightColumn <= column || bottomRow <= row) return null;
-  return { column, row, width: rightColumn - column, height: bottomRow - row };
-}
-
-export interface NativeW01FrameEvidence {
-  readonly frame: NativeFrameSnapshot;
-  readonly overlaySpan: NativeFrameSnapshot["spans"][number];
-}
-
-export function nativeFrameEvidence(applied: NativeAppliedCommit): NativeFrameSnapshot {
-  const frame = applied.nativeFrame;
-  if (frame === undefined) {
-    throw new BenchmarkFailure(
-      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-      `native benchmark commit ${applied.transaction} did not publish frame evidence`,
-    );
-  }
-  if (frame.columns !== applied.columns || frame.rows !== applied.rows) {
-    throw new BenchmarkFailure(
-      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-      `native benchmark commit ${applied.transaction} published mismatched frame dimensions`,
-    );
-  }
-  return frame;
-}
-
-function frameSpanIntersects(
-  span: NativeFrameSnapshot["spans"][number],
-  rect: NativeRect,
-): boolean {
-  return (
-    span.column < rect.column + rect.width &&
-    span.column + span.width > rect.column &&
-    span.row < rect.row + rect.height &&
-    span.row + 1 > rect.row
-  );
-}
-
-function frameHasEmptyCell(frame: NativeFrameSnapshot, rect: NativeRect): boolean {
-  const startColumn = Math.max(0, rect.column);
-  const endColumn = Math.min(frame.columns, rect.column + rect.width);
-  const startRow = Math.max(0, rect.row);
-  const endRow = Math.min(frame.rows, rect.row + rect.height);
-  for (let row = startRow; row < endRow; row += 1) {
-    for (let column = startColumn; column < endColumn; column += 1) {
-      const cell = frame.cells[row * frame.columns + column];
-      if (cell?.kind === "empty") return true;
-    }
-  }
-  return false;
-}
-
-export function nativeW01FrameEvidence(
-  applied: NativeAppliedCommit,
-  clipped: NativeRect,
-): NativeW01FrameEvidence {
-  const frame = nativeFrameEvidence(applied);
-  const overlaySpan = frame.spans.find(
-    (span) => span.text === "界" && span.width === 2 && frameSpanIntersects(span, clipped),
-  );
-  if (overlaySpan === undefined || !frameHasEmptyCell(frame, clipped)) {
-    throw new BenchmarkFailure(
-      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-      "native W01 frame did not prove a wide overlay span and transparent cells",
-    );
-  }
-  const overlayCell = frame.cells[overlaySpan.row * frame.columns + overlaySpan.column];
-  if (overlayCell?.kind !== "head" || overlayCell.spanId !== overlaySpan.id) {
-    throw new BenchmarkFailure(
-      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-      "native W01 frame span and cell witnesses were inconsistent",
-    );
-  }
-  return Object.freeze({ frame, overlaySpan });
-}
-
-export function nativeFrameProof(frame: NativeFrameSnapshot, texts: readonly string[]): JsonValue {
-  const spans = frame.spans
-    .filter((span) => texts.includes(span.text))
-    .map((span) => ({
-      column: span.column,
-      id: span.id,
-      row: span.row,
-      text: span.text,
-      width: span.width,
-    }));
-  return {
-    cellCount: frame.cells.length,
-    columns: frame.columns,
-    frameHash: frame.frameHash,
-    rows: frame.rows,
-    spanCount: frame.spans.length,
-    spans,
-  };
-}
-
 function nativeInteractionGeometry(commit: NativeWorkloadCommit): NativeInteractionGeometry {
   const geometry = commit.applied.geometry;
   if (geometry === undefined) {
@@ -302,6 +246,20 @@ function nativeInteractionGeometry(commit: NativeWorkloadCommit): NativeInteract
     );
   }
   return geometry;
+}
+
+function sameNativeRect(left: NativeRect, right: NativeRect): boolean {
+  return (
+    left.column === right.column &&
+    left.row === right.row &&
+    left.width === right.width &&
+    left.height === right.height
+  );
+}
+
+function closeNativeBenchmarkInteraction(fixture: NativeBridgeFixture): void {
+  fixture.bridge.close();
+  void fixture.host.close();
 }
 
 function nativeW07GeometryEvidence(
@@ -362,6 +320,216 @@ function nativeW07GeometryEvidence(
   };
 }
 
+function nativeW07FrameEvidence(
+  applied: NativeAppliedCommit,
+  geometry: NativeW07GeometryEvidence,
+): NativeW07FrameEvidence {
+  const frame = nativeFrameEvidence(applied);
+  const hitRegions = applied.geometry?.hitRegions;
+  if (hitRegions === undefined) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native W07 frame did not publish hit geometry witnesses",
+    );
+  }
+  const popoverRegion = hitRegions.find(
+    (region) =>
+      region.target.node === "1" &&
+      region.owner.node === "1" &&
+      region.clipRect !== undefined &&
+      region.clipRect !== null &&
+      sameNativeRect(region.clipRect, geometry.popoverClipped) &&
+      sameNativeRect(region.rect, geometry.popoverPlacement.rect),
+  );
+  const modalRegion = hitRegions.find(
+    (region) =>
+      region.target.node === "4" &&
+      region.owner.node === "4" &&
+      region.clipRect !== undefined &&
+      region.clipRect !== null &&
+      sameNativeRect(region.clipRect, geometry.modalClipped) &&
+      sameNativeRect(region.rect, geometry.modalPlacement.rect),
+  );
+  return Object.freeze({
+    frame,
+    modal: nativeOverlayFrameEvidence(frame, geometry.modalClipped, modalRegion, "👨"),
+    popover: nativeOverlayFrameEvidence(frame, geometry.popoverClipped, popoverRegion, "界"),
+  });
+}
+
+type NativeW07ModalRoute = Readonly<{
+  readonly escape: NativeInputRecord;
+  readonly escapeReceipt: InputInteractionReceipt;
+  readonly focusReceipt: InputInteractionReceipt;
+  readonly modalPointerReceipt: InputInteractionReceipt;
+  readonly navigation: NativeW07Interaction["navigation"];
+}>;
+
+function nativeW07ModalRoute(
+  fixture: NativeBridgeFixture,
+  focus: NativeInputRecord,
+  modalPointer: NativeInputRecord,
+  modalRelease: NativeInputRecord,
+  escape: NativeInputRecord,
+): NativeW07ModalRoute {
+  const closedInitialModal = fixture.focus.popModal();
+  if (!closedInitialModal.ok) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native W07 initial modal focus pop failed: ${closedInitialModal.error.remedy}`,
+    );
+  }
+  const before = fixture.focus.state.focusedNodeId;
+  const focusReceipt = dispatchNativeInputRecord(fixture.bridge, focus);
+  if (focusReceipt.targetId !== before) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native W07 focus receipt did not come from the shared focus manager",
+    );
+  }
+  const pushed = fixture.focus.pushModal("modal", before);
+  if (!pushed.ok) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native W07 modal focus push failed: ${pushed.error.remedy}`,
+    );
+  }
+  const moved = fixture.focus.move("next");
+  if (!moved.ok) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native W07 modal focus navigation failed: ${moved.error.remedy}`,
+    );
+  }
+  const after = fixture.focus.state.focusedNodeId;
+  const activeScopeId = fixture.focus.state.activeScopeId;
+  const contained = fixture.focus.allowsNode(4n) && !fixture.focus.allowsNode(1n);
+  if (activeScopeId !== "modal" || after !== 4n || !contained) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native W07 modal focus navigation did not enter the modal scope",
+    );
+  }
+  const modalPointerReceipt = dispatchNativeInputRecord(fixture.bridge, modalPointer);
+  if (modalPointerReceipt.targetId !== 4n) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native W07 modal pointer receipt escaped the active modal scope",
+    );
+  }
+  dispatchNativeInputRecord(fixture.bridge, modalRelease);
+  const escapeReceipt = dispatchNativeInputRecord(fixture.bridge, escape);
+  if (
+    escape.event.type !== "key" ||
+    escape.event.key.toLowerCase() !== "escape" ||
+    escapeReceipt.targetId !== 4n ||
+    !escapeReceipt.handled ||
+    fixture.focus.state.activeScopeId !== "root"
+  ) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native W07 Escape did not dismiss the active modal scope",
+    );
+  }
+  const restored = fixture.focus.state.focusedNodeId;
+  return Object.freeze({
+    escape,
+    escapeReceipt,
+    focusReceipt,
+    modalPointerReceipt,
+    navigation: Object.freeze({ activeScopeId, after, before, contained, restored }),
+  });
+}
+
+function nativeW07InputEvidence(
+  session: NativeSessionHandle,
+  fixture: NativeBridgeFixture,
+  applied: NativeWorkloadCommit,
+  evidence: NativeW07GeometryEvidence,
+  measure: NativePhase,
+): {
+  readonly focus: NativeInputRecord;
+  readonly focusReceipt: InputInteractionReceipt;
+  readonly input: readonly NativeInputDrain[];
+  readonly escape: NativeInputRecord;
+  readonly escapeReceipt: InputInteractionReceipt;
+  readonly modalPointer: NativeInputRecord;
+  readonly modalPointerReceipt: InputInteractionReceipt;
+  readonly navigation: Readonly<{
+    readonly activeScopeId: string;
+    readonly after: bigint | null;
+    readonly before: bigint | null;
+    readonly contained: boolean;
+    readonly restored: bigint | null;
+  }>;
+  readonly popoverPointer: NativeInputRecord;
+  readonly popoverPointerReceipt: InputInteractionReceipt;
+} {
+  const [overlapColumn, overlapRow] = nativeRectCenter(evidence.overlap);
+  const firstInput = measure("native-input", () =>
+    nativeInput(
+      session,
+      nativeInputBytesWithRelease(overlapColumn, overlapRow),
+      applied.applied.transaction,
+    ),
+  );
+  const focus = nativeInputRecord(firstInput, "focus");
+  const modalPointer = nativeInputRecord(firstInput, "mouse");
+  const modalRelease = nativeInputRecord(firstInput, "mouse", "release");
+  if (
+    focus.event.type !== "focus" ||
+    !focus.event.focused ||
+    modalPointer.event.type !== "mouse" ||
+    modalPointer.target?.node !== "4"
+  ) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native W07 modal receipt did not win the overlapping pointer route",
+    );
+  }
+  const escapeInput = measure("native-input", () =>
+    nativeInput(session, nativeEscapeBytes(), applied.applied.transaction),
+  );
+  const escape = nativeInputRecord(escapeInput, "key");
+  const modalRoute = nativeW07ModalRoute(fixture, focus, modalPointer, modalRelease, escape);
+  const [popoverColumn, popoverRow] = nativeRectCenter(evidence.popoverClipped);
+  const secondInput = measure("native-input", () =>
+    nativeInput(
+      session,
+      nativePointerBytesWithRelease(popoverColumn, popoverRow),
+      applied.applied.transaction,
+    ),
+  );
+  const popoverPointer = nativeInputRecord(secondInput, "mouse");
+  const popoverRelease = nativeInputRecord(secondInput, "mouse", "release");
+  if (popoverPointer.target?.node !== "1") {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native W07 clipped popover receipt did not route to its owner",
+    );
+  }
+  const popoverPointerReceipt = dispatchNativeInputRecord(fixture.bridge, popoverPointer);
+  if (popoverPointerReceipt.targetId !== 1n) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native W07 popover pointer receipt did not route through the shared host",
+    );
+  }
+  dispatchNativeInputRecord(fixture.bridge, popoverRelease);
+  return Object.freeze({
+    focus,
+    focusReceipt: modalRoute.focusReceipt,
+    escape: modalRoute.escape,
+    escapeReceipt: modalRoute.escapeReceipt,
+    input: Object.freeze([firstInput, escapeInput, secondInput]),
+    modalPointer,
+    modalPointerReceipt: modalRoute.modalPointerReceipt,
+    navigation: modalRoute.navigation,
+    popoverPointer,
+    popoverPointerReceipt,
+  });
+}
+
 export function runNativeW07Interaction(
   nowMicros: () => number,
   measure: NativePhase,
@@ -381,7 +549,7 @@ export function runNativeW07Interaction(
     clipToOwner: false,
     height: 10,
     id: "101",
-    owner: "2",
+    owner: "4",
     width: 40,
     x: 30,
     y: 8,
@@ -392,52 +560,37 @@ export function runNativeW07Interaction(
     const applied = commit(session, [modal, popover]);
     const geometry = nativeInteractionGeometry(applied);
     const evidence = nativeW07GeometryEvidence(geometry, popover, modal);
-    const [overlapColumn, overlapRow] = nativeRectCenter(evidence.overlap);
-    const firstInput = measure("interaction", () =>
-      nativeInput(
-        session,
-        nativeInputBytes(overlapColumn, overlapRow),
-        applied.applied.transaction,
-      ),
+    const frameEvidence = nativeW07FrameEvidence(applied.applied, evidence);
+    const fixture = createNativeBenchmarkInteractionBridge(
+      applied.applied,
+      [1, 2, 3, 4],
+      [1, 2],
+      4,
+      [4],
     );
-    const focus = nativeInputRecord(firstInput, "focus");
-    const modalPointer = nativeInputRecord(firstInput, "mouse");
-    if (
-      focus.event.type !== "focus" ||
-      !focus.event.focused ||
-      modalPointer.event.type !== "mouse" ||
-      modalPointer.target?.node !== "2"
-    ) {
-      throw new BenchmarkFailure(
-        "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-        "native W07 modal receipt did not win the overlapping pointer route",
-      );
+    try {
+      const routed = nativeW07InputEvidence(session, fixture, applied, evidence, measure);
+      return Object.freeze({
+        commit: applied,
+        escape: routed.escape,
+        escapeReceipt: routed.escapeReceipt,
+        focus: routed.focus,
+        focusReceipt: routed.focusReceipt,
+        frame: frameEvidence.frame,
+        frameEvidence,
+        input: routed.input,
+        modalPlacement: evidence.modalPlacement,
+        modalPointer: routed.modalPointer,
+        modalPointerReceipt: routed.modalPointerReceipt,
+        navigation: routed.navigation,
+        popoverPlacement: evidence.popoverPlacement,
+        popoverPointer: routed.popoverPointer,
+        popoverPointerReceipt: routed.popoverPointerReceipt,
+        scrollContainer: evidence.scrollContainer,
+      });
+    } finally {
+      closeNativeBenchmarkInteraction(fixture);
     }
-    const [popoverColumn, popoverRow] = nativeRectCenter(evidence.popoverClipped);
-    const secondInput = measure("interaction", () =>
-      nativeInput(
-        session,
-        new TextEncoder().encode(nativePointerBytes(popoverColumn, popoverRow)),
-        applied.applied.transaction,
-      ),
-    );
-    const popoverPointer = nativeInputRecord(secondInput, "mouse");
-    if (popoverPointer.target?.node !== "1") {
-      throw new BenchmarkFailure(
-        "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-        "native W07 clipped popover receipt did not route to its owner",
-      );
-    }
-    return Object.freeze({
-      commit: applied,
-      focus,
-      input: Object.freeze([firstInput, secondInput]),
-      modalPlacement: evidence.modalPlacement,
-      modalPointer,
-      popoverPlacement: evidence.popoverPlacement,
-      popoverPointer,
-      scrollContainer: evidence.scrollContainer,
-    });
   } finally {
     session.dispose();
   }

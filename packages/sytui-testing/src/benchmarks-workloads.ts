@@ -48,6 +48,9 @@ const PHASES: readonly BenchmarkPhase[] = Object.freeze([
   "composition",
   "interaction",
   "adapter",
+  "native-completion",
+  "native-input",
+  "native-output",
 ]);
 const MIXED_TEXT = "ASCII cafe\u0301 界🙂 family: 👨‍👩‍👧‍👦 नमस्ते\tend\nnext";
 
@@ -83,6 +86,9 @@ export function emptyPhases(): Record<BenchmarkPhase, number> {
     composition: 0,
     interaction: 0,
     layout: 0,
+    "native-completion": 0,
+    "native-input": 0,
+    "native-output": 0,
     unicode: 0,
   };
 }
