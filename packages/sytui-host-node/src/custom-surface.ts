@@ -94,6 +94,7 @@ function nativeCell(
     column: cell.column,
     row: cell.row,
     text: cell.text,
+    textUtf16: encodeUtf16(cell.text),
     ...(cell.hitOwner === undefined ? {} : { hitOwner: cell.hitOwner }),
     ...(cell.semanticOwner === undefined ? {} : { semanticOwner: cell.semanticOwner }),
     ...(cell.style === undefined ? {} : { style: nativeStyle(cell.style) }),
@@ -107,11 +108,20 @@ function nativeRun(
     column: run.column,
     row: run.row,
     text: run.text,
+    textUtf16: encodeUtf16(run.text),
     wrap: run.wrap ?? false,
     ...(run.hitOwner === undefined ? {} : { hitOwner: run.hitOwner }),
     ...(run.semanticOwner === undefined ? {} : { semanticOwner: run.semanticOwner }),
     ...(run.style === undefined ? {} : { style: nativeStyle(run.style) }),
   };
+}
+
+function encodeUtf16(value: string): readonly number[] {
+  const units = Array.from<number>({ length: value.length });
+  for (let index = 0; index < value.length; index += 1) {
+    units[index] = value.charCodeAt(index);
+  }
+  return units;
 }
 
 function nativeStyle(style: CustomSurfaceStyle): NativeCustomSurfaceStyle {

@@ -1,4 +1,12 @@
 import { nativeCustomSurfaceRequestFingerprint } from "./native-custom-surface-receipt.ts";
+import {
+  validateNativeCustomSurfaceOutput,
+  validateNativeCustomSurfaceRequest,
+} from "./native-custom-surface-validation.ts";
+
+interface NativeCustomSurfaceRecord {
+  readonly [key: string]: unknown;
+}
 
 export interface NativeCustomSurfacePoint {
   readonly column: number;
@@ -22,6 +30,8 @@ export interface NativeCustomSurfaceCell {
   readonly column: number;
   readonly row: number;
   readonly text: string;
+  /** Raw UTF-16 code units used to preserve lone surrogates across N-API. */
+  readonly textUtf16?: readonly number[];
   readonly style?: NativeCustomSurfaceStyle;
   readonly semanticOwner?: string;
   readonly hitOwner?: string | null;
@@ -31,6 +41,8 @@ export interface NativeCustomSurfaceRun {
   readonly column: number;
   readonly row: number;
   readonly text: string;
+  /** Raw UTF-16 code units used to preserve lone surrogates across N-API. */
+  readonly textUtf16?: readonly number[];
   readonly wrap: boolean;
   readonly style?: NativeCustomSurfaceStyle;
   readonly semanticOwner?: string;
@@ -69,10 +81,6 @@ interface NativeCustomSurfaceReceiptRecord {
   readonly output: unknown;
   readonly requestFingerprint: string;
   readonly sessionIdentity: object;
-}
-
-interface NativeCustomSurfaceRecord {
-  readonly [key: string]: unknown;
 }
 
 const NATIVE_CUSTOM_SURFACE_RECEIPTS = new WeakMap<object, NativeCustomSurfaceReceiptRecord>();
@@ -149,9 +157,11 @@ function isReceiptObject(value: unknown): value is NativeCustomSurfaceReceipt {
 
 function nativeCustomSurfaceOutputValue(
   value: Readonly<Record<string, unknown>>,
+  request: NativeCustomSurfaceRenderRequest,
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
 ): unknown {
+  validateNativeCustomSurfaceOutput(value, request, artifactPath, invalidArtifact);
   const cells = nativeDataProperty(value, "cells", artifactPath, invalidArtifact);
   const runs = nativeDataProperty(value, "runs", artifactPath, invalidArtifact);
   const clipped = nativeDataProperty(value, "clipped", artifactPath, invalidArtifact);
@@ -198,21 +208,17 @@ export function nativeOptionalCustomSurfaceMethod(
   if (!isFunction(renderCustomSurface)) return {};
   return {
     renderCustomSurface(request: NativeCustomSurfaceRenderRequest): NativeCustomSurfaceReceipt {
+      validateNativeCustomSurfaceRequest(request, artifactPath, invalidArtifact);
       const requestFingerprint = nativeCustomSurfaceRequestFingerprint(request);
       const output = renderCustomSurface.call(value, request);
-      if (
-        !isRecord(output) ||
-        Array.isArray(output) ||
-        (Reflect.getPrototypeOf(output) !== Object.prototype &&
-          Reflect.getPrototypeOf(output) !== null)
-      ) {
+      if (!isPlainRecord(output)) {
         throw invalidArtifact(
           "the artifact returned an invalid custom surface receipt",
           artifactPath,
         );
       }
       return issueNativeCustomSurfaceReceipt(
-        nativeCustomSurfaceOutputValue(output, artifactPath, invalidArtifact),
+        nativeCustomSurfaceOutputValue(output, request, artifactPath, invalidArtifact),
         requestFingerprint,
         sessionIdentity,
       );
@@ -241,6 +247,11 @@ function isFunction(value: unknown): value is (...args: readonly unknown[]) => u
   return typeof value === "function";
 }
 
-function isRecord(value: unknown): value is NativeCustomSurfaceRecord {
-  return value !== null && typeof value === "object";
+function isPlainRecord(value: unknown): value is NativeCustomSurfaceRecord {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    (Reflect.getPrototypeOf(value) === Object.prototype || Reflect.getPrototypeOf(value) === null)
+  );
 }

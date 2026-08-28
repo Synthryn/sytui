@@ -4,7 +4,7 @@
 //! surface API.  Native code owns grapheme segmentation, widths, wrapping and
 //! the visual evidence returned to the host.
 
-use std::fmt;
+use std::{collections::BTreeMap, fmt};
 
 use crate::{UnicodeClusterKind, UnicodeProfile, unicode_profile};
 
@@ -12,6 +12,14 @@ use crate::{UnicodeClusterKind, UnicodeProfile, unicode_profile};
 pub const MAX_CUSTOM_SURFACE_DIMENSION: i32 = 32_768;
 /// Maximum number of visual spans admitted for one custom surface render.
 pub const MAX_CUSTOM_SURFACE_OUTPUT_SPANS: usize = 65_536;
+/// Maximum number of semantic cells admitted for one custom surface render.
+pub const MAX_CUSTOM_SURFACE_CELLS: usize = 65_536;
+/// Maximum number of semantic runs admitted for one custom surface render.
+pub const MAX_CUSTOM_SURFACE_RUNS: usize = 4_096;
+/// Maximum UTF-8 bytes admitted across one custom surface render.
+pub const MAX_CUSTOM_SURFACE_TEXT_BYTES: usize = 4_194_304;
+/// Maximum UTF-16 units admitted across one custom surface render.
+pub const MAX_CUSTOM_SURFACE_TEXT_UNITS: usize = 1_000_000;
 /// Maximum number of style attributes carried by one visual span.
 pub const MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES: usize = 5;
 const MAX_OWNER_LENGTH: usize = 128;
@@ -58,6 +66,9 @@ pub struct CustomSurfaceCellInput {
     pub row: i32,
     /// Text expected to contain one non-breaking grapheme cluster.
     pub text: String,
+    /// Original UTF-16 code units when the request crossed a JavaScript
+    /// boundary. This preserves lone-surrogate diagnostics before decoding.
+    pub text_utf16: Option<Vec<u16>>,
     /// Optional style metadata.
     pub style: Option<CustomSurfaceStyle>,
     /// Optional semantic owner.
@@ -75,6 +86,9 @@ pub struct CustomSurfaceRunInput {
     pub row: i32,
     /// Text to measure and optionally wrap.
     pub text: String,
+    /// Original UTF-16 code units when the request crossed a JavaScript
+    /// boundary. This preserves lone-surrogate diagnostics before decoding.
+    pub text_utf16: Option<Vec<u16>>,
     /// Whether the run continues on the next viewport line.
     pub wrap: bool,
     /// Optional style metadata.
@@ -181,7 +195,7 @@ pub struct CustomSurfaceRenderOutput {
     pub runs: Vec<CustomSurfaceRunOutput>,
     /// Whether semantic content was omitted by clipping or viewport bounds.
     pub clipped: bool,
-    /// Malformed UTF-8 units replaced by the native decoder.
+    /// Malformed text units replaced by the native decoder.
     pub malformed_text_clusters: usize,
     /// Stable native fingerprint of the measured visual output.
     pub frame_hash: u64,
@@ -219,7 +233,7 @@ impl std::error::Error for CustomSurfaceError {}
 
 #[derive(Clone, Debug)]
 struct NativeState {
-    occupied: Vec<(i32, i32, i32)>,
+    occupied: BTreeMap<i32, BTreeMap<i32, i32>>,
     output_spans: usize,
     text_bytes: usize,
     text_units: usize,
@@ -231,7 +245,7 @@ struct NativeState {
 impl NativeState {
     fn new() -> Self {
         Self {
-            occupied: Vec::new(),
+            occupied: BTreeMap::new(),
             output_spans: 0,
             text_bytes: 0,
             text_units: 0,
@@ -270,14 +284,21 @@ impl NativeState {
         let end = column.checked_add(width).ok_or_else(|| {
             CustomSurfaceError::InvalidInput(String::from("visual span coordinate overflowed"))
         })?;
-        if self.occupied.iter().any(|(occupied_row, start, occupied_end)| {
-            *occupied_row == row && column < *occupied_end && end > *start
-        }) {
+        let intervals = self.occupied.entry(row).or_default();
+        let overlaps_previous = intervals
+            .range(..=column)
+            .next_back()
+            .is_some_and(|(_, occupied_end)| *occupied_end > column);
+        let overlaps_next = intervals
+            .range(column..)
+            .next()
+            .is_some_and(|(occupied_start, _)| *occupied_start < end);
+        if overlaps_previous || overlaps_next {
             return Err(CustomSurfaceError::InvalidInput(format!(
                 "overlapping visual span at {column},{row}"
             )));
         }
-        self.occupied.push((row, column, end));
+        intervals.insert(column, end);
         Ok(())
     }
 
@@ -366,6 +387,30 @@ fn validate_request(input: &CustomSurfaceRenderInput) -> Result<(), CustomSurfac
         return Err(CustomSurfaceError::InvalidInput(String::from(
             "custom surface limits must be non-zero",
         )));
+    }
+    validate_limit(input.limits.max_cells, MAX_CUSTOM_SURFACE_CELLS, "custom surface cell limit")?;
+    validate_limit(input.limits.max_runs, MAX_CUSTOM_SURFACE_RUNS, "custom surface run limit")?;
+    validate_limit(
+        input.limits.max_output_spans,
+        MAX_CUSTOM_SURFACE_OUTPUT_SPANS,
+        "custom surface output span limit",
+    )?;
+    validate_limit(
+        input.limits.max_text_bytes,
+        MAX_CUSTOM_SURFACE_TEXT_BYTES,
+        "custom surface text byte limit",
+    )?;
+    validate_limit(
+        input.limits.max_text_units,
+        MAX_CUSTOM_SURFACE_TEXT_UNITS,
+        "custom surface text unit limit",
+    )?;
+    Ok(())
+}
+
+fn validate_limit(value: usize, maximum: usize, label: &str) -> Result<(), CustomSurfaceError> {
+    if value > maximum {
+        return Err(CustomSurfaceError::LimitExceeded(format!("{label} {value} > {maximum}")));
     }
     Ok(())
 }
@@ -467,8 +512,11 @@ fn render_cell(
     validate_coordinate(cell.column, "cell column")?;
     validate_coordinate(cell.row, "cell row")?;
     validate_metadata(cell.style.as_ref(), cell.semantic_owner.as_ref(), cell.hit_owner.as_ref())?;
-    state.add_text(&cell.text, input.limits)?;
-    let segmented = crate::try_segment_utf8(cell.text.as_bytes(), profile).map_err(|_| {
+    let decoded = decode_surface_text(&cell.text, cell.text_utf16.as_deref())?;
+    state.add_text(&decoded.text, input.limits)?;
+    state.malformed_text_clusters =
+        state.malformed_text_clusters.saturating_add(decoded.malformed_count);
+    let segmented = crate::try_segment_utf8(decoded.text.as_bytes(), profile).map_err(|_| {
         CustomSurfaceError::InvalidInput(String::from("cell text exceeds native Unicode limits"))
     })?;
     state.malformed_text_clusters =
@@ -520,8 +568,11 @@ fn render_run(
     validate_coordinate(run.column, "run column")?;
     validate_coordinate(run.row, "run row")?;
     validate_metadata(run.style.as_ref(), run.semantic_owner.as_ref(), run.hit_owner.as_ref())?;
-    state.add_text(&run.text, input.limits)?;
-    let segmented = crate::try_segment_utf8(run.text.as_bytes(), profile).map_err(|_| {
+    let decoded = decode_surface_text(&run.text, run.text_utf16.as_deref())?;
+    state.add_text(&decoded.text, input.limits)?;
+    state.malformed_text_clusters =
+        state.malformed_text_clusters.saturating_add(decoded.malformed_count);
+    let segmented = crate::try_segment_utf8(decoded.text.as_bytes(), profile).map_err(|_| {
         CustomSurfaceError::InvalidInput(String::from("run text exceeds native Unicode limits"))
     })?;
     state.malformed_text_clusters =
@@ -589,6 +640,59 @@ fn render_run(
         column = column.saturating_add(i32::try_from(width).unwrap_or(i32::MAX));
     }
     flush_run(&mut current, state, output, input.limits)
+}
+
+struct DecodedSurfaceText {
+    text: String,
+    malformed_count: usize,
+}
+
+fn decode_surface_text(
+    fallback: &str,
+    utf16: Option<&[u16]>,
+) -> Result<DecodedSurfaceText, CustomSurfaceError> {
+    let Some(utf16) = utf16 else {
+        return Ok(DecodedSurfaceText { text: fallback.to_owned(), malformed_count: 0 });
+    };
+    let mut text = String::new();
+    let mut malformed_count: usize = 0;
+    let mut index = 0;
+    while let Some(&unit) = utf16.get(index) {
+        if (0xd800..=0xdbff).contains(&unit) {
+            if let Some(&low) = utf16.get(index + 1) {
+                if (0xdc00..=0xdfff).contains(&low) {
+                    let code_point =
+                        0x1_0000 + ((u32::from(unit) - 0xd800) << 10) + (u32::from(low) - 0xdc00);
+                    let character = char::from_u32(code_point).ok_or_else(|| {
+                        CustomSurfaceError::InvalidInput(String::from(
+                            "UTF-16 surrogate pair is outside the Unicode scalar range",
+                        ))
+                    })?;
+                    text.push(character);
+                    index += 2;
+                    continue;
+                }
+            }
+            text.push('\u{fffd}');
+            malformed_count = malformed_count.saturating_add(1);
+            index += 1;
+            continue;
+        }
+        if (0xdc00..=0xdfff).contains(&unit) {
+            text.push('\u{fffd}');
+            malformed_count = malformed_count.saturating_add(1);
+            index += 1;
+            continue;
+        }
+        let character = char::from_u32(u32::from(unit)).ok_or_else(|| {
+            CustomSurfaceError::InvalidInput(String::from(
+                "UTF-16 unit is outside the Unicode range",
+            ))
+        })?;
+        text.push(character);
+        index += 1;
+    }
+    Ok(DecodedSurfaceText { text, malformed_count })
 }
 
 #[derive(Clone, Debug)]
@@ -781,6 +885,7 @@ mod tests {
             column: 19,
             row: 0,
             text: String::from("·"),
+            text_utf16: None,
             wrap: false,
             style: None,
             semantic_owner: None,
@@ -795,6 +900,7 @@ mod tests {
             column: 19,
             row: 0,
             text: String::from("·"),
+            text_utf16: None,
             wrap: false,
             style: None,
             semantic_owner: None,
@@ -812,6 +918,7 @@ mod tests {
             column: 0,
             row: 0,
             text: String::from("a界b"),
+            text_utf16: None,
             wrap: true,
             style: None,
             semantic_owner: None,
@@ -835,6 +942,7 @@ mod tests {
             column: 0,
             row: 0,
             text: String::from("ab"),
+            text_utf16: None,
             style: None,
             semantic_owner: None,
             hit_owner: None,
@@ -851,6 +959,7 @@ mod tests {
                 column: 0,
                 row: 0,
                 text: String::from("ab"),
+                text_utf16: None,
                 wrap: false,
                 style: None,
                 semantic_owner: None,
@@ -860,6 +969,7 @@ mod tests {
                 column: 1,
                 row: 0,
                 text: String::from("x"),
+                text_utf16: None,
                 wrap: false,
                 style: None,
                 semantic_owner: None,

@@ -39,6 +39,9 @@ pub struct NativeCustomSurfaceCell {
     pub column: i32,
     pub row: i32,
     pub text: String,
+    /// Raw UTF-16 code units from JavaScript, retained for lone-surrogate
+    /// diagnostics that a napi `String` conversion cannot preserve.
+    pub text_utf16: Option<Vec<u16>>,
     pub style: Option<NativeCustomSurfaceStyle>,
     pub semantic_owner: Option<String>,
     pub hit_owner: Option<String>,
@@ -50,6 +53,9 @@ pub struct NativeCustomSurfaceRun {
     pub column: i32,
     pub row: i32,
     pub text: String,
+    /// Raw UTF-16 code units from JavaScript, retained for lone-surrogate
+    /// diagnostics that a napi `String` conversion cannot preserve.
+    pub text_utf16: Option<Vec<u16>>,
     pub wrap: bool,
     pub style: Option<NativeCustomSurfaceStyle>,
     pub semantic_owner: Option<String>,
@@ -203,6 +209,7 @@ fn native_cell_input(cell: NativeCustomSurfaceCell) -> CustomSurfaceCellInput {
         column: cell.column,
         row: cell.row,
         text: cell.text,
+        text_utf16: cell.text_utf16,
         style: cell.style.map(engine_style),
         semantic_owner: cell.semantic_owner,
         hit_owner: cell.hit_owner,
@@ -214,6 +221,7 @@ fn native_run_input(run: NativeCustomSurfaceRun) -> CustomSurfaceRunInput {
         column: run.column,
         row: run.row,
         text: run.text,
+        text_utf16: run.text_utf16,
         wrap: run.wrap,
         style: run.style.map(engine_style),
         semantic_owner: run.semantic_owner,
