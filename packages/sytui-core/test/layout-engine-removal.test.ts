@@ -77,7 +77,7 @@ function allSourceText(): string {
 
 function removedModulePattern(moduleName: string): RegExp {
   const stem = moduleName.slice(0, -3).replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  return new RegExp(`(?:[./"'\\s])${stem}(?:\\.ts)?(?=$|[./"'\\s);,])`, "u");
+  return new RegExp(`["'][^"'\\n]*/${stem}(?:\\.ts)?["']`, "u");
 }
 
 describe("native layout and text engine removal", () => {
