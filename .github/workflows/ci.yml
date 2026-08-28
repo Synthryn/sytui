@@ -500,18 +500,30 @@ jobs:
             runner: ubuntu-24.04
             runtime: node
             docker_platform: linux/amd64
+            docker_image: node:22.23.2-alpine3.24@sha256:76789712cd1ae89a1225eac9077010d68987a423588042dac30446f502f1858c
+            bun_asset: bun-linux-x64-baseline.zip
+            bun_sha256: a063908ae08b7852ca10939bbdc6ceed3ddabce8fb9402dce83d65d73b36e6c7
           - cell: linux-x64-musl
             runner: ubuntu-24.04
             runtime: bun
             docker_platform: linux/amd64
+            docker_image: node:22.23.2-alpine3.24@sha256:76789712cd1ae89a1225eac9077010d68987a423588042dac30446f502f1858c
+            bun_asset: bun-linux-x64-baseline.zip
+            bun_sha256: a063908ae08b7852ca10939bbdc6ceed3ddabce8fb9402dce83d65d73b36e6c7
           - cell: linux-arm64-musl
             runner: ubuntu-24.04-arm
             runtime: node
             docker_platform: linux/arm64
+            docker_image: node:22.23.2-alpine3.24@sha256:1ef15d33d74602021f35ec64a4e72f4a21e2cfa68ebecd125fbe0c44af8f604a
+            bun_asset: bun-linux-aarch64.zip
+            bun_sha256: a27ffb63a8310375836e0d6f668ae17fa8d8d18b88c37c821c65331973a19a3b
           - cell: linux-arm64-musl
             runner: ubuntu-24.04-arm
             runtime: bun
             docker_platform: linux/arm64
+            docker_image: node:22.23.2-alpine3.24@sha256:1ef15d33d74602021f35ec64a4e72f4a21e2cfa68ebecd125fbe0c44af8f604a
+            bun_asset: bun-linux-aarch64.zip
+            bun_sha256: a27ffb63a8310375836e0d6f668ae17fa8d8d18b88c37c821c65331973a19a3b
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -536,15 +548,19 @@ jobs:
       - name: Run musl packed runtime matrix
         env:
           SYTUI_MUSL_RUNTIME: ${{ matrix.runtime }}
+          SYTUI_BUN_ASSET: ${{ matrix.bun_asset }}
+          SYTUI_BUN_SHA256: ${{ matrix.bun_sha256 }}
         run: |
           docker run --rm \
             --platform "${{ matrix.docker_platform }}" \
             -e SYTUI_MUSL_RUNTIME \
+            -e SYTUI_BUN_ASSET \
+            -e SYTUI_BUN_SHA256 \
             -e SYTUI_PACKAGED_CLOSURE_DIR=/workspace/dist/packaged-closure \
             -e SYTUI_NATIVE_EXPECTED_CELL=${{ matrix.cell }} \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace \
-            node:22-alpine \
+            "${{ matrix.docker_image }}" \
             sh -euxc '
               case "$SYTUI_NATIVE_EXPECTED_CELL" in
                 linux-x64-musl) test "$(uname -m)" = x86_64 ;;
@@ -553,6 +569,7 @@ jobs:
               esac
               ldd --version 2>&1 | grep -qi musl
               node --input-type=module -e "
+                if (process.versions.node !== \"22.23.2\") throw new Error(\"unexpected Node.js version: \" + process.versions.node);
                 if (process.platform !== \"linux\") throw new Error(\"musl smoke did not run on Linux\");
                 if (process.report?.getReport?.().header?.glibcVersionRuntime !== undefined) {
                   throw new Error(\"musl smoke unexpectedly reported a glibc runtime\");
@@ -561,9 +578,17 @@ jobs:
                 const expectedArch = expected === \"linux-x64-musl\" ? \"x64\" : \"arm64\";
                 if (process.arch !== expectedArch) throw new Error(\"musl architecture mismatch: \" + process.arch);
               "
-              apk add --no-cache bash git python3 make g++
-              if [ "$SYTUI_MUSL_RUNTIME" = bun ]; then npm install --global bun@1.3.14; fi
-              npm ci
+              if [ "$SYTUI_MUSL_RUNTIME" = bun ]; then
+                BUN_ARCHIVE="/tmp/$SYTUI_BUN_ASSET"
+                wget -q -O "$BUN_ARCHIVE" "https://github.com/oven-sh/bun/releases/download/bun-v1.3.14/$SYTUI_BUN_ASSET"
+                printf "%s  %s\\n" "$SYTUI_BUN_SHA256" "$BUN_ARCHIVE" | sha256sum -c -
+                BUN_DIRECTORY="${SYTUI_BUN_ASSET%.zip}"
+                unzip -q "$BUN_ARCHIVE" -d /tmp/bun
+                cp "/tmp/bun/$BUN_DIRECTORY/bun" /usr/local/bin/bun
+                chmod 0755 /usr/local/bin/bun
+                test "$(bun --version)" = 1.3.14
+              fi
+              npm ci --ignore-scripts
               npm --prefix packages/sytui-host-node run runtime:smoke:$SYTUI_MUSL_RUNTIME
               npm --prefix packages/sytui-host-node run runtime:smoke:packed-slice:$SYTUI_MUSL_RUNTIME
               npm --prefix examples/sytui-showcase run pack:install:$SYTUI_MUSL_RUNTIME

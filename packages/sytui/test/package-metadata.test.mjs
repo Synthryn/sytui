@@ -16,6 +16,48 @@ const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const NODE_ENGINE = ">=22 <25";
 const BUN_ENGINE = ">=1.3 <2";
+const EXPECTED_BUN_ASSETS = Object.freeze({
+  "linux/amd64": "bun-linux-x64-baseline.zip",
+  "linux/arm64": "bun-linux-aarch64.zip",
+});
+const EXPECTED_MUSL_MATRIX = Object.freeze([
+  Object.freeze({
+    cell: "linux-x64-musl",
+    runtime: "node",
+    dockerPlatform: "linux/amd64",
+    dockerImage:
+      "node:22.23.2-alpine3.24@sha256:76789712cd1ae89a1225eac9077010d68987a423588042dac30446f502f1858c",
+    bunAsset: "bun-linux-x64-baseline.zip",
+    bunSha256: "a063908ae08b7852ca10939bbdc6ceed3ddabce8fb9402dce83d65d73b36e6c7",
+  }),
+  Object.freeze({
+    cell: "linux-x64-musl",
+    runtime: "bun",
+    dockerPlatform: "linux/amd64",
+    dockerImage:
+      "node:22.23.2-alpine3.24@sha256:76789712cd1ae89a1225eac9077010d68987a423588042dac30446f502f1858c",
+    bunAsset: "bun-linux-x64-baseline.zip",
+    bunSha256: "a063908ae08b7852ca10939bbdc6ceed3ddabce8fb9402dce83d65d73b36e6c7",
+  }),
+  Object.freeze({
+    cell: "linux-arm64-musl",
+    runtime: "node",
+    dockerPlatform: "linux/arm64",
+    dockerImage:
+      "node:22.23.2-alpine3.24@sha256:1ef15d33d74602021f35ec64a4e72f4a21e2cfa68ebecd125fbe0c44af8f604a",
+    bunAsset: "bun-linux-aarch64.zip",
+    bunSha256: "a27ffb63a8310375836e0d6f668ae17fa8d8d18b88c37c821c65331973a19a3b",
+  }),
+  Object.freeze({
+    cell: "linux-arm64-musl",
+    runtime: "bun",
+    dockerPlatform: "linux/arm64",
+    dockerImage:
+      "node:22.23.2-alpine3.24@sha256:1ef15d33d74602021f35ec64a4e72f4a21e2cfa68ebecd125fbe0c44af8f604a",
+    bunAsset: "bun-linux-aarch64.zip",
+    bunSha256: "a27ffb63a8310375836e0d6f668ae17fa8d8d18b88c37c821c65331973a19a3b",
+  }),
+]);
 const EXPECTED_PACKAGE_NAMES = Object.freeze([
   "sytui",
   "@sytui/controllers",
@@ -177,6 +219,60 @@ test("requires the aggregate gate to consume packed Node and Bun candidates", ()
   );
 });
 
+test("pins every musl runtime cell to immutable architecture-specific inputs", () => {
+  const workflow = readFileSync(CI_WORKFLOW, "utf8");
+  const muslJob = workflow.match(/\n  musl-runtime:\n[\s\S]*$/u)?.[0];
+  assert.ok(muslJob, "musl runtime job is missing");
+  const matrix = muslJob.match(/      matrix:\n        include:\n([\s\S]*?)    steps:/u)?.[1];
+  assert.ok(matrix, "musl runtime matrix is missing");
+  const entries = matrix
+    .split(/(?=^          - cell:)/mu)
+    .filter((entry) => entry.trim().length > 0);
+  assert.deepEqual(
+    entries.map((entry) => ({
+      cell: workflowMatrixField(entry, "cell"),
+      runtime: workflowMatrixField(entry, "runtime"),
+      dockerPlatform: workflowMatrixField(entry, "docker_platform"),
+      dockerImage: workflowMatrixField(entry, "docker_image"),
+      bunAsset: workflowMatrixField(entry, "bun_asset"),
+      bunSha256: workflowMatrixField(entry, "bun_sha256"),
+    })),
+    EXPECTED_MUSL_MATRIX,
+  );
+
+  for (const entry of EXPECTED_MUSL_MATRIX) {
+    assert.match(entry.dockerImage, /^node:\d+\.\d+\.\d+-alpine\d+\.\d+@sha256:[0-9a-f]{64}$/u);
+    assert.match(entry.bunSha256, /^[0-9a-f]{64}$/u);
+    assert.equal(entry.bunAsset, EXPECTED_BUN_ASSETS[entry.dockerPlatform]);
+  }
+  assert.match(muslJob, /--platform "\$\{\{ matrix\.docker_platform \}\}"/u);
+  assert.match(muslJob, /"\$\{\{ matrix\.docker_image \}\}"/u);
+  assert.match(muslJob, /sha256sum -c -/u);
+  assert.match(
+    muslJob,
+    /https:\/\/github\.com\/oven-sh\/bun\/releases\/download\/bun-v1\.3\.14\//u,
+  );
+  assert.match(muslJob, /test "\$\(bun --version\)" = 1\.3\.14/u);
+  assert.doesNotMatch(muslJob, /\bapk\s+(?:add|update|upgrade)\b/u);
+  assert.doesNotMatch(muslJob, /\bnpm\s+(?:install\s+--global|i\s+-g)\b/u);
+});
+
+test("keeps musl architecture, libc, and packed provenance controls", () => {
+  const workflow = readFileSync(CI_WORKFLOW, "utf8");
+  const muslJob = workflow.match(/\n  musl-runtime:\n[\s\S]*$/u)?.[0];
+  assert.ok(muslJob, "musl runtime job is missing");
+  assert.match(muslJob, /test "\$\(uname -m\)" = x86_64/u);
+  assert.match(muslJob, /test "\$\(uname -m\)" = aarch64/u);
+  assert.match(muslJob, /ldd --version 2>&1 \| grep -qi musl/u);
+  assert.match(muslJob, /SYTUI_NATIVE_EXPECTED_CELL=\$\{\{ matrix\.cell \}\}/u);
+  assert.match(muslJob, /--verify-aggregate/u);
+  assert.match(muslJob, /assertPackagedClosure\("dist\/packaged-closure"\)/u);
+  assert.match(muslJob, /runtime:smoke:\$SYTUI_MUSL_RUNTIME/u);
+  assert.match(muslJob, /runtime:smoke:packed-slice:\$SYTUI_MUSL_RUNTIME/u);
+  assert.match(muslJob, /pack:install:\$SYTUI_MUSL_RUNTIME/u);
+  assert.match(muslJob, /SYTUI_PACKAGED_CLOSURE_DIR=\/workspace\/dist\/packaged-closure/u);
+});
+
 test("preserves release metadata in the packed manifest without publishing it", () => {
   const workspace = mkdtempSync(join(tmpdir(), "sytui-metadata-pack-"));
   const cache = mkdtempSync(join(tmpdir(), "sytui-metadata-cache-"));
@@ -243,4 +339,10 @@ function listTar(tarball) {
   return execFileSync(TAR_COMMAND, ["-tf", tarball], { encoding: "utf8" })
     .split(/\r?\n/u)
     .filter(Boolean);
+}
+
+function workflowMatrixField(entry, field) {
+  const value = entry.match(new RegExp(`^\\s+(?:-\\s+)?${field}: (.+)$`, "mu"))?.[1];
+  assert.equal(typeof value, "string", `musl matrix field is missing: ${field}`);
+  return value;
 }
