@@ -39,9 +39,14 @@ const localToolPackages = Object.freeze([
   `node_modules/@typescript/typescript-${process.platform}-${process.arch}`,
 ]);
 const bunAvailable = commandAvailable("bun");
+const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+const packedTestOptions = Object.freeze({ concurrency: true, timeout: 60_000 });
 const bunTestOptions = bunAvailable
-  ? Object.freeze({ concurrency: true })
-  : Object.freeze({ concurrency: true, skip: "Bun is not installed in this runtime cell" });
+  ? packedTestOptions
+  : Object.freeze({
+      ...packedTestOptions,
+      skip: "Bun is not installed in this runtime cell",
+    });
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 let localRuntimePackagesReady;
 let packedArtifactsPromise;
@@ -50,7 +55,8 @@ let packedArtifactsRoot;
 after(async () => {
   const root = packedArtifactsRoot;
   packedArtifactsRoot = undefined;
-  if (root !== undefined) await rm(root, { force: true, recursive: true });
+  if (root === undefined) return;
+  await rm(root, { force: true, recursive: true });
 });
 
 async function runWithEof(command, arguments_, options) {
@@ -269,7 +275,7 @@ test("generated app builds and imports in a clean temporary directory", async ()
 
 test(
   "generated app follows the documented offline packed-package runbook",
-  { concurrency: true },
+  packedTestOptions,
   async () => {
     const root = await mkdtemp(join(tmpdir(), "sytui-starter-packed-"));
     const cacheDirectory = join(root, "npm-cache");
@@ -290,7 +296,7 @@ test(
 
       const { archives } = await getPackedArtifacts();
       await execFileAsync(
-        "npm",
+        npmCommand,
         [
           "install",
           "--offline",
@@ -309,7 +315,7 @@ test(
         },
       );
       await execFileAsync(
-        "npm",
+        npmCommand,
         ["--offline", "--cache", cacheDirectory, "run", "check", "--silent"],
         {
           cwd: destination,
@@ -317,7 +323,7 @@ test(
         },
       );
       const started = await runWithEof(
-        "npm",
+        npmCommand,
         ["--offline", "--cache", cacheDirectory, "run", "start", "--silent"],
         { cwd: destination },
       );
@@ -341,7 +347,7 @@ test("generated app runs under Bun from packed archives", bunTestOptions, async 
     starter.generateSytuiStarter({ directory: destination, name: "packed-bun-app" });
     const { archives } = await getPackedArtifacts();
     await execFileAsync(
-      "npm",
+      npmCommand,
       [
         "install",
         "--offline",
@@ -518,7 +524,7 @@ function commandAvailable(command) {
 async function buildLocalRuntimePackages() {
   for (const packageDirectory of localRuntimePackages) {
     await execFileAsync(
-      "npm",
+      npmCommand,
       ["--prefix", join(repositoryRoot, "packages", packageDirectory), "run", "build", "--silent"],
       {
         cwd: repositoryRoot,
@@ -574,7 +580,7 @@ async function packLocalPackages(destination, cacheDirectory) {
       throw new Error(`missing local package for starter smoke: ${directory}`);
     }
     const result = await execFileAsync(
-      "npm",
+      npmCommand,
       [
         "pack",
         "--offline",

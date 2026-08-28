@@ -10,6 +10,7 @@ import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
 const execFileAsync = promisify(execFile);
 const exampleDirectory = dirname(dirname(fileURLToPath(import.meta.url)));
 const repositoryDirectory = resolve(exampleDirectory, "../..");
+const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
@@ -45,7 +46,7 @@ const ptyPrimitive = nodePty === null ? detectPtyPrimitive() : "node-pty";
 
 async function pack(directory, destination) {
   const result = await execFileAsync(
-    "npm",
+    npmCommand,
     ["pack", "--ignore-scripts", "--pack-destination", destination, "--json"],
     {
       cwd: join(repositoryDirectory, directory),
@@ -93,7 +94,7 @@ async function main() {
       `${JSON.stringify({ private: true, type: "module", dependencies }, null, 2)}\n`,
     );
     await execFileAsync(
-      "npm",
+      npmCommand,
       [
         "install",
         "--ignore-scripts",

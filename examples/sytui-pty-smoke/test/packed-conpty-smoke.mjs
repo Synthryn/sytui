@@ -8,6 +8,7 @@ import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 
 const execFileAsync = promisify(execFile);
+const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const packageNames = Object.freeze([
   "@sytui/spec",
   "@sytui/core",
@@ -107,7 +108,7 @@ async function installClosure(temporaryDirectory) {
     `${JSON.stringify({ name: "sytui-packed-conpty-consumer", private: true, type: "module", dependencies }, null, 2)}\n`,
   );
   await execFileAsync(
-    process.env.ComSpec === undefined ? "npm.cmd" : "npm.cmd",
+    npmCommand,
     ["install", "--ignore-scripts", "--offline", "--no-audit", "--no-fund", "--package-lock=false"],
     {
       cwd: temporaryDirectory,

@@ -9,6 +9,7 @@ import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
 const execFileAsync = promisify(execFile);
 const exampleDirectory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const repositoryDirectory = path.resolve(exampleDirectory, "../..");
+const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const packageDirectories = [
   "packages/sytui-spec",
   "packages/sytui-core",
@@ -27,7 +28,7 @@ const runtime = readRuntime();
 
 async function pack(directory, destination) {
   const result = await execFileAsync(
-    "npm",
+    npmCommand,
     ["pack", "--ignore-scripts", "--pack-destination", destination, "--json"],
     {
       cwd: path.join(repositoryDirectory, directory),
@@ -151,7 +152,7 @@ async function main() {
       `${JSON.stringify({ private: true, type: "module", dependencies }, null, 2)}\n`,
     );
     await execFileAsync(
-      "npm",
+      npmCommand,
       [
         "install",
         "--ignore-scripts",
