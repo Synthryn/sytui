@@ -142,6 +142,10 @@ interface ChildResult {
   readonly stderr: string;
 }
 
+interface BoundedScavengingResult {
+  readonly remaining: number;
+}
+
 function runConcurrentWorkerProbe(source: string): Promise<ChildResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -216,6 +220,26 @@ function isConcurrentWorkerSnapshot(value: unknown): value is ConcurrentWorkerSn
   if (!("privateDevice" in value) || !Number.isSafeInteger(value.privateDevice)) return false;
   if (!("privateMode" in value) || !Number.isSafeInteger(value.privateMode)) return false;
   return "digest" in value && typeof value.digest === "string";
+}
+
+function parseBoundedScavengingResult(value: string): BoundedScavengingResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch (cause: unknown) {
+    throw new Error("bounded scavenging probe returned malformed JSON", { cause });
+  }
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !("remaining" in parsed) ||
+    typeof parsed.remaining !== "number" ||
+    !Number.isSafeInteger(parsed.remaining) ||
+    parsed.remaining < 0
+  ) {
+    throw new Error("bounded scavenging probe returned an invalid result");
+  }
+  return { remaining: parsed.remaining };
 }
 
 function setDetachedField(target: object, property: PropertyKey, value: unknown): void {
@@ -477,6 +501,131 @@ describe("production process boundary launchers", () => {
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
       expect(result.stdout).toBe(JSON.stringify({ exists: false }));
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "does not remove a replacement reached through a runtime symlink",
+    async () => {
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync, lstatSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";',
+        `const { createPrivateRuntimeLease, releasePrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const lease = createPrivateRuntimeLease();",
+        "if (lease === null) process.exit(71);",
+        "const replacement = mkdtempSync(`/tmp/sytui-runtime-replacement-${String(process.pid)}-`);",
+        "writeFileSync(`${replacement}/marker`, 'foreign');",
+        "const original = lease.directory;",
+        "const retained = `${original}-retained`;",
+        "renameSync(original, retained);",
+        "symlinkSync(replacement, original);",
+        "releasePrivateRuntimeLease(lease);",
+        "const preserved = lstatSync(original).isSymbolicLink() && existsSync(`${replacement}/marker`);",
+        "rmSync(original, { force: true });",
+        "rmSync(retained, { recursive: true, force: true });",
+        "rmSync(replacement, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify({ preserved }));",
+      ].join("\n");
+      const result = await runConcurrentWorkerProbe(source);
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe(JSON.stringify({ preserved: true }));
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "retains ownership across a bounded mid-removal failure and retries it",
+    async () => {
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";',
+        `const { createPrivateRuntimeLease, releasePrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const lease = createPrivateRuntimeLease();",
+        "if (lease === null) process.exit(71);",
+        "for (let index = 0; index < 3000; index += 1) writeFileSync(`${lease.directory}/entry-${String(index)}`, 'x');",
+        "const prefix = `sytui-node-worker-quarantine-${String(process.pid)}-`;",
+        "releasePrivateRuntimeLease(lease);",
+        "const failed = readdirSync('/tmp').some((name) => name.startsWith(prefix));",
+        "for (let attempt = 0; attempt < 8 && readdirSync('/tmp').some((name) => name.startsWith(prefix)); attempt += 1) releasePrivateRuntimeLease(lease);",
+        "const retried = readdirSync('/tmp').some((name) => name.startsWith(prefix));",
+        "const result = { failed, retried, source: existsSync(lease.directory) };",
+        "for (const name of readdirSync('/tmp')) if (name.startsWith(prefix)) rmSync(`/tmp/${name}`, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify(result));",
+      ].join("\n");
+      const result = await runConcurrentWorkerProbe(source);
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe(JSON.stringify({ failed: true, retried: false, source: false }));
+    },
+  );
+
+  it.skipIf(process.platform === "win32")("preserves a numeric foreign runtime entry", async () => {
+    const privateRuntimeUrl = pathToFileURL(
+      fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+    ).href;
+    const source = [
+      'import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";',
+      "const foreignPid = String(process.pid + 1);",
+      "const foreign = mkdtempSync(`/tmp/sytui-node-worker-${foreignPid}-`);",
+      "writeFileSync(`${foreign}/.sytui-owner`, `sytui-node-worker-owner-v1\\npid=${String(process.pid)}\\nstart=foreign\\n`);",
+      "chmodSync(`${foreign}/.sytui-owner`, 0o600);",
+      `await import(${JSON.stringify(privateRuntimeUrl)});`,
+      "const preserved = existsSync(foreign);",
+      "rmSync(foreign, { recursive: true, force: true });",
+      "process.stdout.write(JSON.stringify({ preserved }));",
+    ].join("\n");
+    const result = await runConcurrentWorkerProbe(source);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toBe(JSON.stringify({ preserved: true }));
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "preserves a live PID whose ownership token no longer matches",
+    async () => {
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";',
+        "const directory = mkdtempSync(`/tmp/sytui-node-worker-${String(process.pid)}-`);",
+        "writeFileSync(`${directory}/.sytui-owner`, `sytui-node-worker-owner-v1\\npid=${String(process.pid)}\\nstart=reused-pid-token\\n`);",
+        "chmodSync(`${directory}/.sytui-owner`, 0o600);",
+        `await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const preserved = existsSync(directory);",
+        "rmSync(directory, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify({ preserved }));",
+      ].join("\n");
+      const result = await runConcurrentWorkerProbe(source);
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe(JSON.stringify({ preserved: true }));
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "bounds global runtime scavenging to a finite directory scan",
+    async () => {
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync, mkdtempSync, rmSync } from "node:fs";',
+        "const directories = Array.from({ length: 5000 }, () => mkdtempSync('/tmp/sytui-node-worker-31337-'));",
+        `await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const remaining = directories.filter((directory) => existsSync(directory)).length;",
+        "for (const directory of directories) rmSync(directory, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify({ remaining }));",
+      ].join("\n");
+      const result = await runConcurrentWorkerProbe(source);
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      const value = parseBoundedScavengingResult(result.stdout);
+      expect(value.remaining).toBeGreaterThan(0);
     },
   );
 

@@ -1,33 +1,55 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync,
-  closeSync,
   constants,
   fstatSync,
-  fsyncSync,
   lstatSync,
   mkdtempSync,
   openSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  type Dirent,
-  type Stats,
-  writeSync,
+  opendirSync,
+  readSync,
 } from "node:fs";
 import { join } from "node:path";
+import {
+  PRIVATE_RUNTIME_CLEANUP_MAX_MS,
+  PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
+  PRIVATE_RUNTIME_LOCK_MODE,
+  PRIVATE_RUNTIME_NOFOLLOW,
+  PRIVATE_RUNTIME_OWNER_BYTES,
+  PRIVATE_RUNTIME_OWNER_FILE,
+  PRIVATE_RUNTIME_OWNER_HEADER,
+  PRIVATE_RUNTIME_OWNER_READ_BYTES,
+  PRIVATE_RUNTIME_PREFIX,
+  PRIVATE_RUNTIME_QUARANTINE_PATTERN,
+  PRIVATE_RUNTIME_ROOT,
+  PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES,
+  PRIVATE_RUNTIME_SCAVENGE_MAX_MS,
+  PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
+  PRIVATE_RUNTIME_SIGNAL_MAX_MS,
+  PRIVATE_RUNTIME_SIGNAL_MAX_WORK,
+  capturePrivateRuntimeDirectoryOwnership,
+  closePrivateRuntimeDescriptor,
+  createCleanupBudget,
+  hasCleanupBudget,
+  isPrivateRuntimeDirectoryStats,
+  isPrivateRuntimeLockStats,
+  removePrivateRuntimeDirectory,
+  reclaimPrivateRuntimeQuarantine,
+  samePrivateRuntimeDirectoryOwnership,
+  writePrivateRuntimeBytes,
+  type CleanupBudget,
+  type PrivateRuntimeDirectoryOwnership,
+  type PrivateRuntimeLease,
+  type PrivateRuntimeOwnership,
+  type PrivateRuntimeQuarantine,
+} from "./private-runtime-cleanup.ts";
 import { decodeProcessOutput } from "./trusted-bytes.ts";
 
-const PRIVATE_RUNTIME_ROOT = "/tmp" as const;
-const PRIVATE_RUNTIME_PREFIX = "sytui-node-worker-" as const;
-const PRIVATE_RUNTIME_OWNER_FILE = ".sytui-owner" as const;
-const PRIVATE_RUNTIME_OWNER_HEADER = "sytui-node-worker-owner-v1" as const;
-const PRIVATE_RUNTIME_OWNER_BYTES = 256;
+export type { PrivateRuntimeLease, PrivateRuntimeOwnership } from "./private-runtime-cleanup.ts";
+
 const PRIVATE_RUNTIME_DIRECTORY_PATTERN = /^sytui-node-worker-(\d+)-[A-Za-z0-9]+$/u;
 const PRIVATE_RUNTIME_OWNER_PATTERN =
   /^sytui-node-worker-owner-v1\npid=(\d+)\nstart=([A-Za-z0-9_-]+)\n$/u;
-const PRIVATE_RUNTIME_NOFOLLOW = constants.O_NOFOLLOW;
 const NODE_WORKER_PROBE_TIMEOUT_MS = 2_000;
 const NODE_WORKER_PROBE_MAX_BUFFER = 64 * 1024;
 const NODE_WORKER_ENV = {
@@ -37,54 +59,57 @@ const NODE_WORKER_ENV = {
 };
 
 const privateRuntimeLeases = new Map<string, PrivateRuntimeLease>();
+const privateRuntimeQuarantines = new Map<string, PrivateRuntimeQuarantine>();
 let privateRuntimeCleanupRegistered = false;
 
 const HOST_PROCESS_START_TOKEN = processStartToken(process.pid);
 scavengePrivateRuntimeDirectories();
 
-export interface PrivateRuntimeOwnership {
-  readonly directoryDevice: number;
-  readonly directoryInode: number;
-  readonly lockDevice: number;
-  readonly lockInode: number;
+interface PrivateRuntimeOwner {
+  readonly pid: number;
+  readonly startToken: string;
 }
 
-export interface PrivateRuntimeLease extends PrivateRuntimeOwnership {
-  readonly directory: string;
-  readonly lockDescriptor: number;
+interface PrivateRuntimeOwnershipRecord extends PrivateRuntimeOwnership {
+  readonly owner: PrivateRuntimeOwner;
+  readonly ownerBytes: Uint8Array;
 }
 
 export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
   let directory: string | null = null;
+  let directoryOwnership: PrivateRuntimeDirectoryOwnership | null = null;
   let lockDescriptor: number | null = null;
   try {
     directory = mkdtempSync(
       join(PRIVATE_RUNTIME_ROOT, `${PRIVATE_RUNTIME_PREFIX}${String(process.pid)}-`),
     );
-    const lockPath = join(directory, PRIVATE_RUNTIME_OWNER_FILE);
     lockDescriptor = openSync(
-      lockPath,
+      join(directory, PRIVATE_RUNTIME_OWNER_FILE),
       constants.O_RDWR | constants.O_CREAT | constants.O_EXCL | PRIVATE_RUNTIME_NOFOLLOW,
-      0o600,
+      PRIVATE_RUNTIME_LOCK_MODE,
     );
-    const owner = `${PRIVATE_RUNTIME_OWNER_HEADER}\npid=${String(process.pid)}\nstart=${
-      HOST_PROCESS_START_TOKEN ?? `pid-${String(process.pid)}`
-    }\n`;
-    const bytes = Buffer.from(owner, "utf8");
-    writeBytes(lockDescriptor, bytes);
-    fsyncSync(lockDescriptor);
-    const directoryStats = lstatSync(directory);
+    writePrivateRuntimeBytes(
+      lockDescriptor,
+      ownerRecord(process.pid, HOST_PROCESS_START_TOKEN ?? `pid-${String(process.pid)}`),
+    );
     const lockStats = fstatSync(lockDescriptor, { bigint: false });
-    if (!isPrivateRuntimeDirectoryStats(directoryStats) || !isPrivateRuntimeLockStats(lockStats)) {
-      throw new Error("private Node worker ownership record is invalid");
+    if (!isPrivateRuntimeLockStats(lockStats)) throw new Error("private owner record is invalid");
+    directoryOwnership = capturePrivateRuntimeDirectoryOwnership(directory);
+    if (directoryOwnership === null) throw new Error("private Node worker directory is invalid");
+    const finalDirectory = capturePrivateRuntimeDirectoryOwnership(directory);
+    if (
+      finalDirectory === null ||
+      !samePrivateRuntimeDirectoryOwnership(directoryOwnership, finalDirectory)
+    ) {
+      throw new Error("private Node worker directory changed while it was created");
     }
     const retainedDescriptor = lockDescriptor;
     lockDescriptor = null;
     const lease = {
       directory,
       lockDescriptor: retainedDescriptor,
-      directoryDevice: directoryStats.dev,
-      directoryInode: directoryStats.ino,
+      directoryDevice: directoryOwnership.directoryDevice,
+      directoryInode: directoryOwnership.directoryInode,
       lockDevice: lockStats.dev,
       lockInode: lockStats.ino,
     };
@@ -92,137 +117,161 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
     registerPrivateRuntimeCleanup();
     return lease;
   } catch {
-    if (lockDescriptor !== null) {
-      try {
-        closeSync(lockDescriptor);
-      } catch {
-        // The ownership descriptor is private to this materialization attempt.
-      }
+    if (lockDescriptor !== null) closePrivateRuntimeDescriptor(lockDescriptor);
+    if (directory !== null && directoryOwnership !== null) {
+      removePrivateRuntimeDirectory(
+        directory,
+        directoryOwnership,
+        null,
+        createCleanupBudget(PRIVATE_RUNTIME_CLEANUP_MAX_WORK, PRIVATE_RUNTIME_CLEANUP_MAX_MS),
+        null,
+        ownerRecord(process.pid, HOST_PROCESS_START_TOKEN ?? `pid-${String(process.pid)}`),
+      );
     }
-    if (directory !== null) removePrivateRuntimeDirectory(directory);
     return null;
   }
 }
 
 export function releasePrivateRuntimeLease(lease: PrivateRuntimeLease): void {
-  privateRuntimeLeases.delete(lease.directory);
-  try {
-    closeSync(lease.lockDescriptor);
-  } catch {
-    // The ownership descriptor is private to this runtime and cannot be reused.
-  }
-  removePrivateRuntimeDirectory(lease.directory, lease, false);
+  const tracked = privateRuntimeLeases.get(lease.directory);
+  if (tracked === undefined || tracked.lockDescriptor !== lease.lockDescriptor) return;
+  releaseTrackedPrivateRuntimeLease(
+    tracked,
+    createCleanupBudget(PRIVATE_RUNTIME_CLEANUP_MAX_WORK, PRIVATE_RUNTIME_CLEANUP_MAX_MS),
+  );
 }
 
-function writeBytes(descriptor: number, bytes: Uint8Array): void {
-  let offset = 0;
-  while (offset < bytes.byteLength) {
-    const written = writeSync(descriptor, bytes, offset, bytes.byteLength - offset);
-    if (!Number.isSafeInteger(written) || written <= 0) {
-      throw new Error("private Node worker ownership record write made no progress");
-    }
-    offset += written;
-  }
+function releaseTrackedPrivateRuntimeLease(
+  lease: PrivateRuntimeLease,
+  budget: CleanupBudget,
+): void {
+  const result = removePrivateRuntimeDirectory(
+    lease.directory,
+    lease,
+    lease.lockDescriptor,
+    budget,
+    privateRuntimeQuarantines.get(lease.directory) ?? null,
+    ownerRecord(process.pid, HOST_PROCESS_START_TOKEN ?? `pid-${String(process.pid)}`),
+  );
+  if (result.quarantine !== null) privateRuntimeQuarantines.set(lease.directory, result.quarantine);
+  if (!result.removed) return;
+  const quarantine = privateRuntimeQuarantines.get(lease.directory);
+  privateRuntimeQuarantines.delete(lease.directory);
+  privateRuntimeLeases.delete(lease.directory);
+  if (quarantine !== undefined) closePrivateRuntimeDescriptor(quarantine.parentLockDescriptor);
+  closePrivateRuntimeDescriptor(lease.lockDescriptor);
 }
 
 function registerPrivateRuntimeCleanup(): void {
   if (privateRuntimeCleanupRegistered) return;
   privateRuntimeCleanupRegistered = true;
-  process.once("exit", cleanupPrivateRuntimeDirectories);
+  process.once("exit", () => {
+    cleanupPrivateRuntimeDirectories(
+      PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
+      PRIVATE_RUNTIME_CLEANUP_MAX_MS,
+    );
+  });
   process.once("SIGTERM", () => {
-    cleanupPrivateRuntimeDirectories();
+    cleanupPrivateRuntimeDirectories(
+      PRIVATE_RUNTIME_SIGNAL_MAX_WORK,
+      PRIVATE_RUNTIME_SIGNAL_MAX_MS,
+    );
     process.exit(128 + 15);
   });
 }
 
-function cleanupPrivateRuntimeDirectories(): void {
-  for (const lease of privateRuntimeLeases.values()) releasePrivateRuntimeLease(lease);
-}
-
-function removePrivateRuntimeDirectory(
-  directory: string,
-  ownership?: PrivateRuntimeOwnership,
-  requireLock = true,
-): void {
-  try {
-    if (
-      ownership !== undefined &&
-      (requireLock
-        ? !matchesPrivateRuntimeOwnership(directory, ownership)
-        : !matchesPrivateRuntimeDirectory(directory, ownership))
-    ) {
-      return;
-    }
-    chmodPrivateRuntimeDirectory(directory);
-    if (
-      ownership !== undefined &&
-      (requireLock
-        ? !matchesPrivateRuntimeOwnership(directory, ownership)
-        : !matchesPrivateRuntimeDirectory(directory, ownership))
-    ) {
-      return;
-    }
-    rmSync(directory, { recursive: true, force: true });
-  } catch {
-    // Cleanup is best effort after the private runtime has been abandoned.
+function cleanupPrivateRuntimeDirectories(maxWork: number, maxMilliseconds: number): void {
+  const budget = createCleanupBudget(maxWork, maxMilliseconds);
+  for (const lease of privateRuntimeLeases.values()) {
+    if (!hasCleanupBudget(budget)) break;
+    releaseTrackedPrivateRuntimeLease(lease, budget);
   }
 }
 
-function chmodPrivateRuntimeDirectory(directory: string): void {
-  if (process.platform === "darwin") chmodPrivateRuntimePath(join(directory, "bin"));
-  chmodPrivateRuntimePath(directory);
-}
-
-function chmodPrivateRuntimePath(path: string): void {
-  try {
-    const stats = lstatSync(path);
-    if (stats.isDirectory()) chmodSync(path, 0o700);
-  } catch (cause: unknown) {
-    if (!isErrno(cause, "ENOENT")) throw cause;
-  }
+function ownerRecord(pid: number, startToken: string): Uint8Array {
+  return Buffer.from(
+    `${PRIVATE_RUNTIME_OWNER_HEADER}\npid=${String(pid)}\nstart=${startToken}\n`,
+    "utf8",
+  );
 }
 
 function scavengePrivateRuntimeDirectories(): void {
-  let entries: readonly Dirent[];
+  const budget = createCleanupBudget(
+    PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
+    PRIVATE_RUNTIME_SCAVENGE_MAX_MS,
+  );
+  const processCache = new Map<number, ProcessStartTokenStatus>();
+  let root;
   try {
-    entries = readdirSync(PRIVATE_RUNTIME_ROOT, { withFileTypes: true });
+    root = opendirSync(PRIVATE_RUNTIME_ROOT, { bufferSize: 16 });
   } catch {
     return;
   }
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const match = PRIVATE_RUNTIME_DIRECTORY_PATTERN.exec(entry.name);
-    if (match?.[1] === undefined) continue;
-    const directory = join(PRIVATE_RUNTIME_ROOT, entry.name);
-    const ownership = readPrivateRuntimeOwnership(directory, Number(match[1]));
-    if (ownership === null || ownerProcessStatus(ownership.owner) !== "dead") continue;
-    removePrivateRuntimeDirectory(directory, ownership);
+  let entries = 0;
+  try {
+    while (entries < PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES && hasCleanupBudget(budget)) {
+      const entry = root.readSync();
+      if (entry === null) break;
+      entries += 1;
+      if (!entry.isDirectory()) continue;
+      const directory = join(PRIVATE_RUNTIME_ROOT, entry.name);
+      const match = PRIVATE_RUNTIME_DIRECTORY_PATTERN.exec(entry.name);
+      if (match?.[1] !== undefined) {
+        scavengeRuntimeDirectory(directory, Number(match[1]), processCache, budget);
+        continue;
+      }
+      const quarantineMatch = PRIVATE_RUNTIME_QUARANTINE_PATTERN.exec(entry.name);
+      if (quarantineMatch?.[1] !== undefined) {
+        scavengeRuntimeQuarantine(directory, Number(quarantineMatch[1]), processCache, budget);
+      }
+    }
+  } catch {
+    // A bounded scavenger leaves unresolved entries for the next process.
+  } finally {
+    root.closeSync();
   }
 }
 
-interface PrivateRuntimeOwnershipRecord extends PrivateRuntimeOwnership {
-  readonly owner: PrivateRuntimeOwner;
+function scavengeRuntimeDirectory(
+  directory: string,
+  directoryPid: number,
+  processCache: Map<number, ProcessStartTokenStatus>,
+  budget: CleanupBudget,
+): void {
+  const ownership = readPrivateRuntimeOwnership(directory, directoryPid, budget);
+  if (ownership === null || ownerProcessStatus(ownership.owner, processCache) !== "dead") return;
+  removePrivateRuntimeDirectory(directory, ownership, null, budget, null, ownership.ownerBytes);
 }
 
-interface PrivateRuntimeOwner {
-  readonly pid: number;
-  readonly startToken: string;
+function scavengeRuntimeQuarantine(
+  directory: string,
+  directoryPid: number,
+  processCache: Map<number, ProcessStartTokenStatus>,
+  budget: CleanupBudget,
+): void {
+  const ownership = readPrivateRuntimeOwnership(directory, directoryPid, budget);
+  if (ownership === null || ownerProcessStatus(ownership.owner, processCache) !== "dead") return;
+  reclaimPrivateRuntimeQuarantine(directory, ownership, ownership.ownerBytes, budget);
 }
 
 function readPrivateRuntimeOwnership(
   directory: string,
   directoryPid: number,
+  budget: CleanupBudget,
 ): PrivateRuntimeOwnershipRecord | null {
   let lockDescriptor: number | null = null;
   try {
+    if (!hasCleanupBudget(budget)) return null;
     const directoryStats = lstatSync(directory);
     if (!isPrivateRuntimeDirectoryStats(directoryStats)) return null;
-    const lockPath = join(directory, PRIVATE_RUNTIME_OWNER_FILE);
-    lockDescriptor = openSync(lockPath, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
+    lockDescriptor = openSync(
+      join(directory, PRIVATE_RUNTIME_OWNER_FILE),
+      constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW,
+    );
     const lockStats = fstatSync(lockDescriptor, { bigint: false });
     if (!isPrivateRuntimeLockStats(lockStats)) return null;
-    const owner = parsePrivateRuntimeOwner(readFileSync(lockDescriptor, "utf8"));
-    if (owner === null || owner.pid !== directoryPid) return null;
+    const ownerData = readPrivateRuntimeOwner(lockDescriptor, budget);
+    if (ownerData === null || ownerData.owner.pid !== directoryPid) return null;
     const finalDirectoryStats = lstatSync(directory);
     const finalLockStats = fstatSync(lockDescriptor, { bigint: false });
     if (
@@ -232,11 +281,11 @@ function readPrivateRuntimeOwnership(
       finalDirectoryStats.ino !== directoryStats.ino ||
       finalLockStats.dev !== lockStats.dev ||
       finalLockStats.ino !== lockStats.ino
-    ) {
+    )
       return null;
-    }
     return {
-      owner,
+      owner: ownerData.owner,
+      ownerBytes: ownerData.bytes,
       directoryDevice: directoryStats.dev,
       directoryInode: directoryStats.ino,
       lockDevice: lockStats.dev,
@@ -245,27 +294,43 @@ function readPrivateRuntimeOwnership(
   } catch {
     return null;
   } finally {
-    if (lockDescriptor !== null) {
-      try {
-        closeSync(lockDescriptor);
-      } catch {
-        // The scavenger descriptor is private to this inspection.
-      }
-    }
+    if (lockDescriptor !== null) closePrivateRuntimeDescriptor(lockDescriptor);
   }
 }
 
-function parsePrivateRuntimeOwner(value: string): PrivateRuntimeOwner | null {
-  if (value.length > PRIVATE_RUNTIME_OWNER_BYTES) return null;
+function readPrivateRuntimeOwner(
+  descriptor: number,
+  budget: CleanupBudget,
+): { readonly owner: PrivateRuntimeOwner; readonly bytes: Uint8Array } | null {
+  const bytes = Buffer.alloc(PRIVATE_RUNTIME_OWNER_READ_BYTES);
+  let length = 0;
+  while (length < bytes.byteLength && hasCleanupBudget(budget)) {
+    const count = readSync(descriptor, bytes, length, bytes.byteLength - length, length);
+    if (count <= 0) break;
+    length += count;
+    budget.work += 1;
+  }
+  if (length > PRIVATE_RUNTIME_OWNER_BYTES) return null;
+  const value = bytes.subarray(0, length).toString("utf8");
   const match = PRIVATE_RUNTIME_OWNER_PATTERN.exec(value);
   if (match?.[1] === undefined || match[2] === undefined) return null;
   const pid = Number(match[1]);
   if (!Number.isSafeInteger(pid) || pid <= 0) return null;
-  return { pid, startToken: match[2] };
+  return {
+    owner: { pid, startToken: match[2] },
+    bytes: bytes.slice(0, length),
+  };
 }
 
-function ownerProcessStatus(owner: PrivateRuntimeOwner): OwnerProcessStatus {
-  const observed = processStartTokenStatus(owner.pid);
+function ownerProcessStatus(
+  owner: PrivateRuntimeOwner,
+  processCache: Map<number, ProcessStartTokenStatus>,
+): OwnerProcessStatus {
+  let observed = processCache.get(owner.pid);
+  if (observed === undefined) {
+    observed = processStartTokenStatus(owner.pid);
+    processCache.set(owner.pid, observed);
+  }
   if (observed.kind === "unknown") return "unknown";
   if (observed.kind === "dead") return "dead";
   return observed.token === owner.startToken ? "live" : "unknown";
@@ -280,7 +345,7 @@ type ProcessStartTokenStatus =
 function processStartTokenStatus(pid: number): ProcessStartTokenStatus {
   if (process.platform === "linux") {
     try {
-      const token = linuxProcessStartToken(readFileSync(`/proc/${String(pid)}/stat`, "utf8"));
+      const token = linuxProcessStartToken(readLinuxProcessStat(pid));
       return token === null ? { kind: "unknown" as const } : { kind: "live" as const, token };
     } catch (cause: unknown) {
       return isErrno(cause, "ENOENT") ? { kind: "dead" as const } : { kind: "unknown" as const };
@@ -309,6 +374,20 @@ function processStartTokenStatus(pid: number): ProcessStartTokenStatus {
   return { kind: "unknown" };
 }
 
+function readLinuxProcessStat(pid: number): string {
+  const descriptor = openSync(
+    `/proc/${String(pid)}/stat`,
+    constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW,
+  );
+  try {
+    const bytes = Buffer.alloc(4_096);
+    const count = readSync(descriptor, bytes, 0, bytes.byteLength, 0);
+    return bytes.subarray(0, count).toString("utf8");
+  } finally {
+    closePrivateRuntimeDescriptor(descriptor);
+  }
+}
+
 function processStartToken(pid: number): string | null {
   const status = processStartTokenStatus(pid);
   return status.kind === "live" ? status.token : null;
@@ -323,74 +402,6 @@ function linuxProcessStartToken(value: string): string | null {
     .split(/\s+/u);
   const startTime = fields[19];
   return startTime !== undefined && /^\d+$/u.test(startTime) ? startTime : null;
-}
-
-function isPrivateRuntimeDirectoryStats(stats: Stats): boolean {
-  const uid = currentUserId();
-  return (
-    stats.isDirectory() &&
-    uid !== null &&
-    stats.uid === uid &&
-    (stats.mode & 0o077) === 0 &&
-    Number.isSafeInteger(stats.dev) &&
-    Number.isSafeInteger(stats.ino)
-  );
-}
-
-function isPrivateRuntimeLockStats(stats: Stats): boolean {
-  const uid = currentUserId();
-  return (
-    stats.isFile() &&
-    uid !== null &&
-    stats.uid === uid &&
-    (stats.mode & 0o077) === 0 &&
-    Number.isSafeInteger(stats.dev) &&
-    Number.isSafeInteger(stats.ino)
-  );
-}
-
-function currentUserId(): number | null {
-  return typeof process.getuid === "function" ? process.getuid() : null;
-}
-
-function matchesPrivateRuntimeOwnership(
-  directory: string,
-  ownership: PrivateRuntimeOwnership,
-): boolean {
-  try {
-    const directoryStats = lstatSync(directory);
-    const lockStats = lstatSync(join(directory, PRIVATE_RUNTIME_OWNER_FILE));
-    return (
-      matchesPrivateRuntimeDirectoryStats(directoryStats, ownership) &&
-      isPrivateRuntimeLockStats(lockStats) &&
-      lockStats.dev === ownership.lockDevice &&
-      lockStats.ino === ownership.lockInode
-    );
-  } catch {
-    return false;
-  }
-}
-
-function matchesPrivateRuntimeDirectory(
-  directory: string,
-  ownership: PrivateRuntimeOwnership,
-): boolean {
-  try {
-    return matchesPrivateRuntimeDirectoryStats(lstatSync(directory), ownership);
-  } catch {
-    return false;
-  }
-}
-
-function matchesPrivateRuntimeDirectoryStats(
-  stats: Stats,
-  ownership: PrivateRuntimeOwnership,
-): boolean {
-  return (
-    isPrivateRuntimeDirectoryStats(stats) &&
-    stats.dev === ownership.directoryDevice &&
-    stats.ino === ownership.directoryInode
-  );
 }
 
 function isErrno(cause: unknown, code: string): boolean {
