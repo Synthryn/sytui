@@ -529,13 +529,15 @@ async function buildLocalRuntimePackages() {
 }
 
 async function ensureLocalRuntimePackages() {
-  localRuntimePackagesReady ??= (async () => {
-    const missing = localRuntimePackages.some(
-      (packageDirectory) =>
-        !existsSync(join(repositoryRoot, "packages", packageDirectory, "dist", "index.js")),
-    );
-    if (missing) await buildLocalRuntimePackages();
-  })();
+  const missing = localRuntimePackages.some(
+    (packageDirectory) =>
+      !existsSync(join(repositoryRoot, "packages", packageDirectory, "dist", "index.js")),
+  );
+  if (missing) await buildLocalRuntimePackagesOnce();
+}
+
+async function buildLocalRuntimePackagesOnce() {
+  localRuntimePackagesReady ??= buildLocalRuntimePackages();
   await localRuntimePackagesReady;
 }
 
@@ -548,7 +550,7 @@ async function getPackedArtifacts() {
     await mkdir(packDirectory);
     await mkdir(cacheDirectory);
     try {
-      await ensureLocalRuntimePackages();
+      await buildLocalRuntimePackagesOnce();
       const archives = await packLocalPackages(packDirectory, cacheDirectory);
       return { archives };
     } catch (error) {
