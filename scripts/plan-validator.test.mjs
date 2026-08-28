@@ -121,6 +121,18 @@ void test("rejects unresolved finding dispositions and accepts final disposition
     "| Finding | Final disposition |\n| --- | --- |\n| AUDIT-1 | Rejected with evidence |\n",
   );
   assert.doesNotThrow(() => validatePlan(resolved));
+
+  const negated = fixturePlan(
+    [task("TASK-001")],
+    "| Finding | Final disposition |\n| --- | --- |\n| AUDIT-1 | Not implemented |\n",
+  );
+  assert.throws(() => validatePlan(negated), /plan finding AUDIT-1 has unresolved disposition/u);
+
+  const notApplicable = fixturePlan(
+    [task("TASK-001")],
+    "| Finding | Final disposition |\n| --- | --- |\n| AUDIT-1 | Not applicable |\n",
+  );
+  assert.doesNotThrow(() => validatePlan(notApplicable));
 });
 
 void test("rejects unresolved structured finding records", () => {
@@ -148,6 +160,37 @@ void test("CLI reports one-line validation errors without a stack", () => {
 });
 
 void test("parses task headings without treating ordinary headings as tasks", () => {
-  const source = `## Notes\n\n\`\`\`markdown\n### [TASK-999] Not a task\n\`\`\`\n\n${task("TASK-001")}\n## End\n`;
+  const source = `## Notes\n\n\`\`\`markdown\n### [TASK-999] Not a task\n- **Status:** Unknown\n\`\`\`\n\n${task("TASK-001")}\n## End\n`;
   assert.equal(parsePlan(source).length, 1);
+});
+
+void test("ignores fenced task fields and rejects an unclosed fence", () => {
+  const source = `${task("TASK-001")}\n\`\`\`text\n- **Status:** Unknown\n- **Depends on:** TASK-404\nemoji: 🧪\n\`\`\`\n`;
+  assert.doesNotThrow(() => validatePlan(source));
+  assert.throws(
+    () => parsePlan(`${task("TASK-001")}\n\`\`\`text\n`),
+    /plan contains an unclosed code fence/u,
+  );
+});
+
+void test("ignores reviewer format examples inside fenced blocks", () => {
+  const source = fixturePlan(
+    [task("TASK-001")],
+    "```text\nID:\nDisposition: Pending\n\n| Finding | Final disposition |\n| --- | --- |\n| AUDIT-1 | Accepted |\n```\n",
+  );
+  assert.doesNotThrow(() => validatePlan(source));
+});
+
+void test("requires every task to be complete once the final task closes the plan", () => {
+  assert.throws(
+    () =>
+      validatePlan(
+        fixturePlan([
+          task("TASK-001", "Complete"),
+          task("TASK-169", "Complete", ["TASK-001"]),
+          task("TASK-170", "Pending"),
+        ]),
+      ),
+    /plan TASK-169 is Complete while TASK-170 is Pending/u,
+  );
 });

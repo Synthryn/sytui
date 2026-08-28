@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -8,17 +8,18 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PLAN_FILE = "PLAN.md";
 const TASK_ID_PATTERN = /^TASK-\d{3}[A-Z]*$/u;
 const TASK_HEADING_PATTERN = /^### \[(TASK-[^\]\r\n]+)\][^\r\n]*$/u;
-const STATUS_PATTERN = /^- \*\*Status:\*\*([^\r\n]*)$/gmu;
-const DEPENDS_PATTERN = /^- \*\*Depends on:\*\*([^\r\n]*)$/gmu;
+const FENCE_PATTERN = /^\s*(`{3,}|~{3,})/u;
+const STATUS_PATTERN = /^[ \t]*[-*][ \t]+\*\*Status:\*\*[ \t]*([^\r\n]*)$/gmu;
+const DEPENDS_PATTERN = /^[ \t]*[-*][ \t]+\*\*Depends on:\*\*[ \t]*([^\r\n]*)$/gmu;
 const VALID_STATUSES = Object.freeze(["Pending", "In Progress", "Blocked", "Complete"]);
 const VALID_STATUS_SET = new Set(VALID_STATUSES);
 const RELEASE_TASK_IDS = Object.freeze(
   Array.from({ length: 169 }, (_, index) => `TASK-${String(index + 1).padStart(3, "0")}`),
 );
 const FINAL_DISPOSITION_PATTERN =
-  /\b(?:implemented|removed|fixed|resolved|closed|complete|pass(?:ed)?|rejected\s+with\s+evidence|explicitly\s+unsupported|not\s+applicable)\b/iu;
+  /^(?:implemented|removed|fixed|resolved|closed|complete|pass(?:ed)?|rejected\s+with\s+evidence|explicitly\s+unsupported|not\s+applicable)\b/iu;
 const UNRESOLVED_DISPOSITION_PATTERN =
-  /^(?:accepted|open|pending|blocked|unresolved|in\s+progress|outstanding|todo)\b/iu;
+  /^(?:accepted|open|pending|blocked|unresolved|in\s+progress|outstanding|todo|not\s+(?:implemented|removed|fixed|resolved|closed|complete)|partially\s+(?:implemented|fixed|resolved|complete)|will\s+(?:be\s+)?(?:implemented|removed|fixed|resolved|closed|complete))\b/iu;
 
 function lineNumber(source, offset) {
   return source.slice(0, offset).split("\n").length;
@@ -28,6 +29,35 @@ function taskSection(source, heading, nextHeading) {
   const start = heading.index + heading.length;
   const end = nextHeading?.index ?? source.length;
   return source.slice(start, end);
+}
+
+function maskLine(line) {
+  return line.replace(/[^\r]/g, " ");
+}
+
+function maskFencedContent(source) {
+  const maskedLines = [];
+  let fenceCharacter;
+  let fenceLength = 0;
+  for (const rawLine of source.split("\n")) {
+    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    const fence = line.match(FENCE_PATTERN)?.[1];
+    if (fence !== undefined) {
+      const character = fence[0];
+      if (fenceCharacter === undefined) {
+        fenceCharacter = character;
+        fenceLength = fence.length;
+      } else if (character === fenceCharacter && fence.length >= fenceLength) {
+        fenceCharacter = undefined;
+        fenceLength = 0;
+      }
+      maskedLines.push(maskLine(rawLine));
+    } else {
+      maskedLines.push(fenceCharacter === undefined ? rawLine : maskLine(rawLine));
+    }
+  }
+  if (fenceCharacter !== undefined) throw new Error("plan contains an unclosed code fence");
+  return maskedLines.join("\n");
 }
 
 function taskIdError(id, line) {
@@ -83,35 +113,21 @@ function parseTask(source, heading, nextHeading, seen) {
 
 export function parsePlan(source) {
   if (typeof source !== "string") throw new TypeError("plan source must be text");
+  const maskedSource = maskFencedContent(source);
   const headings = [];
-  let fenced = false;
-  let fenceCharacter = "";
-  let fenceLength = 0;
   let index = 0;
-  for (const rawLine of source.split("\n")) {
+  for (const rawLine of maskedSource.split("\n")) {
     const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-    const fence = line.match(/^\s*(`{3,}|~{3,})/u)?.[1];
-    if (fence !== undefined) {
-      const character = fence[0];
-      if (!fenced) {
-        fenced = true;
-        fenceCharacter = character;
-        fenceLength = fence.length;
-      } else if (character === fenceCharacter && fence.length >= fenceLength) {
-        fenced = false;
-      }
-    } else if (!fenced) {
-      const heading = line.match(TASK_HEADING_PATTERN);
-      if (heading !== null) {
-        headings.push({ id: heading[1], index, length: line.length });
-      }
+    const heading = line.match(TASK_HEADING_PATTERN);
+    if (heading !== null) {
+      headings.push({ id: heading[1], index, length: line.length });
     }
     index += rawLine.length + 1;
   }
   if (headings.length === 0) throw new Error("plan has no task headings");
   const seen = new Set();
   const tasks = headings.map((heading, headingIndex) =>
-    parseTask(source, heading, headings[headingIndex + 1], seen),
+    parseTask(maskedSource, heading, headings[headingIndex + 1], seen),
   );
   return Object.freeze(tasks);
 }
@@ -131,8 +147,9 @@ function assertDependencies(tasks, requiredTaskIds) {
       }
     }
   }
+  const visited = new Set();
   for (const task of tasks) {
-    visitDependencies(task.id, byId, new Set(), []);
+    visitDependencies(task.id, byId, new Set(), visited, []);
   }
   for (const taskId of requiredTaskIds) {
     if (!byId.has(taskId)) throw new Error(`plan task ${taskId} is missing`);
@@ -140,7 +157,8 @@ function assertDependencies(tasks, requiredTaskIds) {
   return byId;
 }
 
-function visitDependencies(taskId, byId, visiting, path) {
+function visitDependencies(taskId, byId, visiting, visited, path) {
+  if (visited.has(taskId)) return;
   if (visiting.has(taskId)) {
     const cycleStart = path.indexOf(taskId);
     const cycle = [...path.slice(cycleStart), taskId];
@@ -151,15 +169,16 @@ function visitDependencies(taskId, byId, visiting, path) {
   visiting.add(taskId);
   const nextPath = [...path, taskId];
   for (const dependencyId of task.dependencies) {
-    visitDependencies(dependencyId, byId, visiting, nextPath);
+    visitDependencies(dependencyId, byId, visiting, visited, nextPath);
   }
   visiting.delete(taskId);
+  visited.add(taskId);
 }
 
 function dispositionCells(line) {
-  if (!line.trim().startsWith("|")) return [];
-  return line
-    .trim()
+  const trimmed = line.trim();
+  if (!trimmed.includes("|")) return [];
+  return trimmed
     .replace(/^\||\|$/gu, "")
     .split("|")
     .map((cell) => cell.trim());
@@ -183,7 +202,7 @@ function assertFindingDisposition(finding, disposition) {
 }
 
 function assertDispositionTables(source) {
-  const lines = source.split(/\r?\n/u);
+  const lines = maskFencedContent(source).split(/\r?\n/u);
   for (let index = 0; index < lines.length; index += 1) {
     const header = dispositionCells(lines[index]);
     if (header.length === 0) continue;
@@ -212,10 +231,10 @@ function assertDispositionTables(source) {
 const FINDING_START_PATTERN =
   /^\s*(?:[-*]\s*)?\*{0,2}(?:ID|Finding|Accepted finding)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
 const FINDING_FIELD_PATTERN =
-  /^\s*(?:[-*]\s*)?\*{0,2}(?:Disposition|Resolution|Finding status|Status)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
+  /^\s*(?:[-*]\s*)?\*{0,2}(?:Final disposition|Disposition|Resolution|Finding status|Status)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
 
 function assertFindingBlocks(source) {
-  const lines = source.split(/\r?\n/u);
+  const lines = maskFencedContent(source).split(/\r?\n/u);
   for (let index = 0; index < lines.length; index += 1) {
     const finding = lines[index].match(FINDING_START_PATTERN)?.[1]?.trim();
     if (finding === undefined || finding.length === 0) continue;
@@ -239,9 +258,11 @@ function assertFinalClosure(tasks, finalTaskId) {
   const finalNumber = Number(finalTaskId.match(/^TASK-(\d{3})/u)?.[1]);
   for (const task of tasks) {
     const taskNumber = Number(task.id.match(/^TASK-(\d{3})/u)?.[1]);
-    if (Number.isFinite(taskNumber) && taskNumber < finalNumber && task.status !== "Complete") {
+    if (task.id === finalTaskId || task.status === "Complete") continue;
+    if (Number.isFinite(taskNumber) && taskNumber < finalNumber) {
       throw new Error(`plan ${finalTaskId} is Complete before ${task.id} is Complete`);
     }
+    throw new Error(`plan ${finalTaskId} is Complete while ${task.id} is ${task.status}`);
   }
 }
 
@@ -256,8 +277,17 @@ export function validatePlan(source, { requiredTaskIds = [], finalTaskId = "TASK
 
 export function assertPlan(root = ROOT, options = {}) {
   const planPath = join(resolve(root), PLAN_FILE);
-  if (!existsSync(planPath) || !statSync(planPath).isFile()) {
-    throw new Error(`plan file is missing: ${PLAN_FILE}`);
+  let stats;
+  try {
+    stats = lstatSync(planPath);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      throw new Error(`plan file is missing: ${PLAN_FILE}`, { cause: error });
+    }
+    throw new Error(`plan file cannot be inspected: ${PLAN_FILE}`, { cause: error });
+  }
+  if (!stats.isFile() || stats.isSymbolicLink()) {
+    throw new Error(`plan file is not a regular file: ${PLAN_FILE}`);
   }
   let source;
   try {
