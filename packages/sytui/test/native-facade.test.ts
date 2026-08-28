@@ -97,11 +97,14 @@ class FakeNativeSession implements NativeSessionHandle {
   throwOnCommit = false;
   emitAppliedCommit = true;
   reuseCommitTransactions = false;
+  delayNextCommit = false;
   disposeError: Error | null = null;
   feedAdmission: { readonly count: number; readonly admissionId: string | null } | null = null;
   #events: NativeSemanticEvent[] = [];
   #wake: (() => void) | null = null;
   #input: Uint8Array[] = [];
+  #delayedCommit: { readonly event: NativeSemanticEvent; readonly output: Uint8Array } | null =
+    null;
   #disposed = false;
   #revision = 0;
   #lastApplied: NativeAppliedCommit | null = null;
@@ -109,6 +112,7 @@ class FakeNativeSession implements NativeSessionHandle {
   dispose(): void {
     this.#disposed = true;
     this.#wake = null;
+    this.#delayedCommit = null;
     if (this.disposeError !== null) throw this.disposeError;
   }
 
@@ -146,14 +150,21 @@ class FakeNativeSession implements NativeSessionHandle {
         )
       : undefined;
     if (applied !== undefined) this.#lastApplied = applied;
-    this.#events.push({
+    const event: NativeSemanticEvent = {
       kind: "commit",
       transaction,
       nodeCount: 1,
       ...(applied === undefined ? {} : { applied }),
-    });
-    this.output.push(Uint8Array.from([this.#revision]));
-    this.#wake?.();
+    };
+    const output = Uint8Array.from([this.#revision]);
+    if (this.delayNextCommit) {
+      this.delayNextCommit = false;
+      this.#delayedCommit = { event, output };
+    } else {
+      this.#events.push(event);
+      this.output.push(output);
+      this.#wake?.();
+    }
     return { accepted: true, transaction, queued: 1, woke: true };
   }
 
@@ -196,6 +207,10 @@ class FakeNativeSession implements NativeSessionHandle {
   }
 
   pendingEvents(): number {
+    return this.#events.length + (this.#delayedCommit === null ? 0 : 1);
+  }
+
+  pendingReadyEvents(): number {
     return this.#events.length;
   }
 
@@ -263,7 +278,7 @@ class FakeNativeSession implements NativeSessionHandle {
   diagnostics() {
     return {
       disposed: this.#disposed,
-      pendingEvents: this.#events.length,
+      pendingEvents: this.pendingEvents(),
       pendingInputEvents: this.#input.length,
       pendingOutputBytes: this.output.length,
       wakeCount: this.#revision,
@@ -281,6 +296,15 @@ class FakeNativeSession implements NativeSessionHandle {
 
   enqueueInput(bytes: Uint8Array): void {
     this.#input.push(new Uint8Array(bytes));
+    this.#wake?.();
+  }
+
+  releaseDelayedCommit(): void {
+    const delayed = this.#delayedCommit;
+    if (delayed === null) return;
+    this.#delayedCommit = null;
+    this.#events.push(delayed.event);
+    this.output.push(delayed.output);
     this.#wake?.();
   }
 }
@@ -917,6 +941,48 @@ describe("native public facade bridge", () => {
       { transaction: "2", frame: "native-2", rootEpoch: "0" },
     ]);
     expect(session.pendingOutput()).toBe(0);
+  });
+
+  it("does not resolve public idle before a delayed native commit completes", async () => {
+    const listener = { current: null as (() => void) | null };
+    const output: number[] = [];
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture(listener),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+      onOutput: (bytes, _watermark): NodeHostWriteReceipt => {
+        output.push(...bytes.subarray(0, 1));
+        return nativeOutputReceipt(bytes, output.length);
+      },
+    });
+
+    await bridge.start();
+    session.delayNextCommit = true;
+    listener.current?.();
+    const idle = bridge.whenIdle();
+    let settled = false;
+    void idle.then(
+      () => {
+        settled = true;
+        return undefined;
+      },
+      () => {
+        settled = true;
+        return undefined;
+      },
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(session.commits).toHaveLength(2);
+    expect(session.pendingEvents()).toBe(1);
+    expect(settled).toBe(false);
+
+    session.releaseDelayedCommit();
+    await idle;
+    expect(output).toEqual([1, 2]);
+    expect(session.pendingEvents()).toBe(0);
+    await bridge.dispose();
   });
 
   it("refuses a legacy session when native output owns the physical writer", async () => {

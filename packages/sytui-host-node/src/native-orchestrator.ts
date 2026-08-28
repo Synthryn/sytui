@@ -325,13 +325,18 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     await this.#slice.waitForIdle();
   }
 
-  whenIdle(): Promise<void> {
-    if (!this.pending) return Promise.resolve();
-    if (this.#idle !== null) return this.#idle;
-    this.#idle = new Promise<void>((resolve) => {
-      this.#resolveIdle = resolve;
-    });
-    return this.#idle;
+  /** Waits for reconciliation and every admitted native worker operation. */
+  async whenIdle(): Promise<void> {
+    while (true) {
+      await this.#whenReconciliationIdle();
+      if (this.#closed) return;
+      // A reconciliation can admit work while an earlier native wake is
+      // retiring. Drive that edge before waiting so idle does not depend on
+      // a queued fairness timer (or leave ready completions undrained).
+      await this.#slice.wake();
+      await this.#slice.waitForIdle();
+      if (!this.pending) return;
+    }
   }
 
   dispose(): void {
@@ -637,6 +642,15 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#resolveIdle?.();
     this.#resolveIdle = null;
     this.#idle = null;
+  }
+
+  #whenReconciliationIdle(): Promise<void> {
+    if (!this.pending) return Promise.resolve();
+    if (this.#idle !== null) return this.#idle;
+    this.#idle = new Promise<void>((resolve) => {
+      this.#resolveIdle = resolve;
+    });
+    return this.#idle;
   }
 }
 

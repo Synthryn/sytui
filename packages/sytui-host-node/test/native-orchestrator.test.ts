@@ -77,6 +77,7 @@ class FakeSource implements NativeOrchestratorSource {
 function fakeSession(
   options: {
     readonly appliedCommits?: boolean;
+    readonly delayCommits?: boolean;
     readonly transactionForCommit?: (commitNumber: number) => string;
   } = {},
 ): {
@@ -85,10 +86,12 @@ function fakeSession(
   readonly resizes: Array<readonly [number, number]>;
   enqueue(event: NativeSemanticEvent): void;
   enqueueInput(bytes: Uint8Array): void;
+  releaseDelayedCommits(): void;
 } {
   let disposed = false;
   let wakeHandler: (() => void) | null = null;
   const events: NativeSemanticEvent[] = [];
+  const delayedEvents: NativeSemanticEvent[] = [];
   const input: Uint8Array[] = [];
   const commits: Uint8Array[] = [];
   const resizes: Array<readonly [number, number]> = [];
@@ -96,18 +99,20 @@ function fakeSession(
     dispose: () => {
       disposed = true;
       events.length = 0;
+      delayedEvents.length = 0;
       input.length = 0;
     },
     close: () => {
       disposed = true;
       events.length = 0;
+      delayedEvents.length = 0;
       input.length = 0;
     },
     isDisposed: () => disposed,
     commit: (bytes) => {
       commits.push(new Uint8Array(bytes));
       const transaction = options.transactionForCommit?.(commits.length) ?? String(commits.length);
-      events.push({
+      const event: NativeSemanticEvent = {
         kind: "commit",
         transaction,
         nodeCount: 0,
@@ -123,12 +128,17 @@ function fakeSession(
               },
             }
           : {}),
-      });
-      wakeHandler?.();
+      };
+      if (options.delayCommits === true) delayedEvents.push(event);
+      else {
+        events.push(event);
+        wakeHandler?.();
+      }
       return { accepted: true, transaction, queued: 1, woke: true };
     },
     drainEvents: (maximum) => events.splice(0, maximum),
-    pendingEvents: () => events.length,
+    pendingEvents: () => events.length + delayedEvents.length,
+    pendingReadyEvents: () => events.length,
     feedInput: () => 0,
     drainInputEvents: (maximum) => input.splice(0, maximum)[0] ?? new Uint8Array(),
     pendingInputEvents: () => input.length,
@@ -141,7 +151,7 @@ function fakeSession(
     lastFrameRevision: () => null,
     diagnostics: () => ({
       disposed,
-      pendingEvents: events.length,
+      pendingEvents: events.length + delayedEvents.length,
       pendingInputEvents: input.length,
       pendingOutputBytes: 0,
       wakeCount: 1,
@@ -163,6 +173,10 @@ function fakeSession(
     enqueueInput: (bytes) => {
       input.push(bytes);
       wakeHandler?.();
+    },
+    releaseDelayedCommits: () => {
+      events.push(...delayedEvents.splice(0));
+      if (events.length > 0) wakeHandler?.();
     },
   };
 }
@@ -293,6 +307,39 @@ describe("native orchestrator", () => {
     await orchestrator.flush();
 
     expect(session.pendingEvents()).toBe(0);
+    orchestrator.dispose();
+  });
+
+  it("waits for native worker completions before whenIdle resolves", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({ delayCommits: true });
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      reconciler: {
+        reconcile: () => new Uint8Array([1]),
+        dispose: () => undefined,
+      },
+    });
+
+    const idle = orchestrator.whenIdle();
+    let settled = false;
+    void idle.then(
+      () => {
+        settled = true;
+        return undefined;
+      },
+      () => {
+        settled = true;
+        return undefined;
+      },
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(settled).toBe(false);
+
+    fixture.releaseDelayedCommits();
+    await idle;
+    expect(fixture.session.pendingEvents()).toBe(0);
     orchestrator.dispose();
   });
 
