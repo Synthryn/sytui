@@ -77,6 +77,9 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(migration, /\| `sytui`\s+\|/u);
   assert.match(migration, /\| `sytui\/ui`\s+\|/u);
   assert.match(migration, /dispatchControllerAction\(controller, context\)/u);
+  assert.match(migration, /const sessionSource = createAppSource<null>/u);
+  assert.match(migration, /const sessionActions = \{/u);
+  assert.match(migration, /createApp\(\{ source: sessionSource, actions: sessionActions \}\)/u);
   assert.match(migration, /openedSessionId = session\.id/u);
   assert.match(migration, /renderer\.user\.clickTarget\(selectedSession\)/u);
   assert.match(migration, /openedRoutes\.includes\("keyboard"\)/u);
