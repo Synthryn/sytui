@@ -17,8 +17,12 @@ const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const NODE_ENGINE = ">=22 <25";
 const BUN_ENGINE = ">=1.3 <2";
 const EXPECTED_BUN_ASSETS = Object.freeze({
-  "linux/amd64": "bun-linux-x64-baseline.zip",
-  "linux/arm64": "bun-linux-aarch64.zip",
+  "linux/amd64": "bun-linux-x64-musl-baseline.zip",
+  "linux/arm64": "bun-linux-aarch64-musl.zip",
+});
+const EXPECTED_BUN_SHA256 = Object.freeze({
+  "linux/amd64": "56a7d6806cf155536c0178f0ea5fbd098e684fa509ebdb4fc0a7e19fb65382dc",
+  "linux/arm64": "b98e0ad3625c5c00d1d5b5ff55605c7adddbfae151861e68ade57b2d3b8703bb",
 });
 const EXPECTED_MUSL_MATRIX = Object.freeze([
   Object.freeze({
@@ -27,8 +31,8 @@ const EXPECTED_MUSL_MATRIX = Object.freeze([
     dockerPlatform: "linux/amd64",
     dockerImage:
       "node:22.23.2-alpine3.24@sha256:76789712cd1ae89a1225eac9077010d68987a423588042dac30446f502f1858c",
-    bunAsset: "bun-linux-x64-baseline.zip",
-    bunSha256: "a063908ae08b7852ca10939bbdc6ceed3ddabce8fb9402dce83d65d73b36e6c7",
+    bunAsset: "bun-linux-x64-musl-baseline.zip",
+    bunSha256: "56a7d6806cf155536c0178f0ea5fbd098e684fa509ebdb4fc0a7e19fb65382dc",
   }),
   Object.freeze({
     cell: "linux-x64-musl",
@@ -36,8 +40,8 @@ const EXPECTED_MUSL_MATRIX = Object.freeze([
     dockerPlatform: "linux/amd64",
     dockerImage:
       "node:22.23.2-alpine3.24@sha256:76789712cd1ae89a1225eac9077010d68987a423588042dac30446f502f1858c",
-    bunAsset: "bun-linux-x64-baseline.zip",
-    bunSha256: "a063908ae08b7852ca10939bbdc6ceed3ddabce8fb9402dce83d65d73b36e6c7",
+    bunAsset: "bun-linux-x64-musl-baseline.zip",
+    bunSha256: "56a7d6806cf155536c0178f0ea5fbd098e684fa509ebdb4fc0a7e19fb65382dc",
   }),
   Object.freeze({
     cell: "linux-arm64-musl",
@@ -45,8 +49,8 @@ const EXPECTED_MUSL_MATRIX = Object.freeze([
     dockerPlatform: "linux/arm64",
     dockerImage:
       "node:22.23.2-alpine3.24@sha256:1ef15d33d74602021f35ec64a4e72f4a21e2cfa68ebecd125fbe0c44af8f604a",
-    bunAsset: "bun-linux-aarch64.zip",
-    bunSha256: "a27ffb63a8310375836e0d6f668ae17fa8d8d18b88c37c821c65331973a19a3b",
+    bunAsset: "bun-linux-aarch64-musl.zip",
+    bunSha256: "b98e0ad3625c5c00d1d5b5ff55605c7adddbfae151861e68ade57b2d3b8703bb",
   }),
   Object.freeze({
     cell: "linux-arm64-musl",
@@ -54,8 +58,8 @@ const EXPECTED_MUSL_MATRIX = Object.freeze([
     dockerPlatform: "linux/arm64",
     dockerImage:
       "node:22.23.2-alpine3.24@sha256:1ef15d33d74602021f35ec64a4e72f4a21e2cfa68ebecd125fbe0c44af8f604a",
-    bunAsset: "bun-linux-aarch64.zip",
-    bunSha256: "a27ffb63a8310375836e0d6f668ae17fa8d8d18b88c37c821c65331973a19a3b",
+    bunAsset: "bun-linux-aarch64-musl.zip",
+    bunSha256: "b98e0ad3625c5c00d1d5b5ff55605c7adddbfae151861e68ade57b2d3b8703bb",
   }),
 ]);
 const EXPECTED_PACKAGE_NAMES = Object.freeze([
@@ -244,6 +248,9 @@ test("pins every musl runtime cell to immutable architecture-specific inputs", (
     assert.match(entry.dockerImage, /^node:\d+\.\d+\.\d+-alpine\d+\.\d+@sha256:[0-9a-f]{64}$/u);
     assert.match(entry.bunSha256, /^[0-9a-f]{64}$/u);
     assert.equal(entry.bunAsset, EXPECTED_BUN_ASSETS[entry.dockerPlatform]);
+    assert.equal(entry.bunSha256, EXPECTED_BUN_SHA256[entry.dockerPlatform]);
+    assert.match(entry.bunAsset, /-musl(?:-baseline)?\.zip$/u);
+    assert.doesNotMatch(entry.bunAsset, /^bun-linux-(?:x64-baseline|aarch64)\.zip$/u);
   }
   assert.match(muslJob, /--platform "\$\{\{ matrix\.docker_platform \}\}"/u);
   assert.match(muslJob, /"\$\{\{ matrix\.docker_image \}\}"/u);

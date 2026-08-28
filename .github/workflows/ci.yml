@@ -501,29 +501,29 @@ jobs:
             runtime: node
             docker_platform: linux/amd64
             docker_image: node:22.23.2-alpine3.24@sha256:76789712cd1ae89a1225eac9077010d68987a423588042dac30446f502f1858c
-            bun_asset: bun-linux-x64-baseline.zip
-            bun_sha256: a063908ae08b7852ca10939bbdc6ceed3ddabce8fb9402dce83d65d73b36e6c7
+            bun_asset: bun-linux-x64-musl-baseline.zip
+            bun_sha256: 56a7d6806cf155536c0178f0ea5fbd098e684fa509ebdb4fc0a7e19fb65382dc
           - cell: linux-x64-musl
             runner: ubuntu-24.04
             runtime: bun
             docker_platform: linux/amd64
             docker_image: node:22.23.2-alpine3.24@sha256:76789712cd1ae89a1225eac9077010d68987a423588042dac30446f502f1858c
-            bun_asset: bun-linux-x64-baseline.zip
-            bun_sha256: a063908ae08b7852ca10939bbdc6ceed3ddabce8fb9402dce83d65d73b36e6c7
+            bun_asset: bun-linux-x64-musl-baseline.zip
+            bun_sha256: 56a7d6806cf155536c0178f0ea5fbd098e684fa509ebdb4fc0a7e19fb65382dc
           - cell: linux-arm64-musl
             runner: ubuntu-24.04-arm
             runtime: node
             docker_platform: linux/arm64
             docker_image: node:22.23.2-alpine3.24@sha256:1ef15d33d74602021f35ec64a4e72f4a21e2cfa68ebecd125fbe0c44af8f604a
-            bun_asset: bun-linux-aarch64.zip
-            bun_sha256: a27ffb63a8310375836e0d6f668ae17fa8d8d18b88c37c821c65331973a19a3b
+            bun_asset: bun-linux-aarch64-musl.zip
+            bun_sha256: b98e0ad3625c5c00d1d5b5ff55605c7adddbfae151861e68ade57b2d3b8703bb
           - cell: linux-arm64-musl
             runner: ubuntu-24.04-arm
             runtime: bun
             docker_platform: linux/arm64
             docker_image: node:22.23.2-alpine3.24@sha256:1ef15d33d74602021f35ec64a4e72f4a21e2cfa68ebecd125fbe0c44af8f604a
-            bun_asset: bun-linux-aarch64.zip
-            bun_sha256: a27ffb63a8310375836e0d6f668ae17fa8d8d18b88c37c821c65331973a19a3b
+            bun_asset: bun-linux-aarch64-musl.zip
+            bun_sha256: b98e0ad3625c5c00d1d5b5ff55605c7adddbfae151861e68ade57b2d3b8703bb
     steps:
       - name: Check out source
         uses: actions/checkout@v4
