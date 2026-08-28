@@ -2,14 +2,22 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
   accessSync,
+  chmodSync,
   closeSync,
   constants,
+  fstatSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
   openSync,
   readSync,
   realpathSync,
+  rmSync,
   statSync,
+  symlinkSync,
+  type Stats,
 } from "node:fs";
-import { isAbsolute } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { decodeProcessOutput } from "./trusted-bytes.ts";
 
 const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
@@ -84,6 +92,36 @@ export interface NodeWorkerIdentity {
   readonly sha256: string;
 }
 
+/** Open the already-attested image and retain its descriptor for one launch. */
+export function openNodeWorkerExecutable(
+  executable: string,
+  expected: NodeWorkerIdentity,
+): number | null {
+  let descriptor: number | null = null;
+  try {
+    descriptor = openSync(executable, constants.O_RDONLY);
+    const initial = fstatSync(descriptor, { bigint: false });
+    if (!sameNodeWorkerMetadata(initial, expected)) return null;
+    const final = fstatSync(descriptor, { bigint: false });
+    if (!sameNodeWorkerMetadata(initial, final) || !sameNodeWorkerMetadata(final, expected)) {
+      return null;
+    }
+    const retained = descriptor;
+    descriptor = null;
+    return retained;
+  } catch {
+    return null;
+  } finally {
+    if (descriptor !== null) {
+      try {
+        closeSync(descriptor);
+      } catch {
+        // The descriptor is already unusable when closing it fails.
+      }
+    }
+  }
+}
+
 type CachedNodeWorkerRuntime = Readonly<{
   executable: string;
   version: string;
@@ -92,6 +130,8 @@ type CachedNodeWorkerRuntime = Readonly<{
 }>;
 
 let cachedNodeWorkerRuntime: CachedNodeWorkerRuntime | null | undefined;
+const privateRuntimeDirectories = new Set<string>();
+let privateRuntimeCleanupRegistered = false;
 
 /** Resolve and attest the Node executable used for isolated Component workers. */
 export function resolveNodeWorkerRuntime(): NodeWorkerRuntime | null {
@@ -151,19 +191,71 @@ export function verifyNodeWorkerIdentity(
   return current !== null && sameNodeWorkerIdentity(current, expected);
 }
 
+/** Verify an already-attested executable without rereading its full image. */
+export function verifyNodeWorkerMetadata(
+  executable: string,
+  expected: NodeWorkerIdentity,
+): boolean {
+  const descriptor = openNodeWorkerExecutable(executable, expected);
+  if (descriptor === null) return false;
+  try {
+    return true;
+  } finally {
+    try {
+      closeSync(descriptor);
+    } catch {
+      // Verification already failed if the descriptor cannot be closed.
+    }
+  }
+}
+
 /** Verify the executable image backing a running worker process on Linux. */
 export function verifyNodeWorkerProcessIdentity(
   pid: number,
   expected: NodeWorkerIdentity,
 ): boolean {
   if (process.platform !== "linux" || !Number.isSafeInteger(pid) || pid <= 0) return false;
+  let descriptor: number | null = null;
   try {
-    const executable = realpathSync(`/proc/${String(pid)}/exe`);
-    const current = readExecutableIdentity(executable);
-    return current !== null && sameNodeWorkerIdentity(current, expected);
+    descriptor = openSync(`/proc/${String(pid)}/exe`, constants.O_RDONLY);
+    const current = fstatSync(descriptor, { bigint: false });
+    const final = fstatSync(descriptor, { bigint: false });
+    return sameNodeWorkerMetadata(current, expected) && sameNodeWorkerMetadata(current, final);
   } catch {
     return false;
+  } finally {
+    if (descriptor !== null) {
+      try {
+        closeSync(descriptor);
+      } catch {
+        // Verification already failed if the descriptor cannot be closed.
+      }
+    }
   }
+}
+
+/** Verify the text image of a running worker on Darwin without trusting argv. */
+export function verifyDarwinNodeWorkerProcessIdentity(
+  pid: number,
+  expected: NodeWorkerIdentity,
+): boolean {
+  if (process.platform !== "darwin" || !Number.isSafeInteger(pid) || pid <= 0) return false;
+  const result = spawnSync("/usr/sbin/lsof", ["-n", "-a", "-p", String(pid), "-d", "txt", "-Fn"], {
+    cwd: "/",
+    env: NODE_WORKER_ENV,
+    timeout: NODE_WORKER_PROBE_TIMEOUT_MS,
+    maxBuffer: NODE_WORKER_PROBE_MAX_BUFFER,
+    windowsHide: true,
+  });
+  if (result.error !== undefined || result.status !== 0) return false;
+  const output = decodeProcessOutput(result.stdout);
+  if (output === undefined) return false;
+  for (const line of output.split(/\r?\n/u)) {
+    if (!line.startsWith("n")) continue;
+    const executable = line.slice(1).trim();
+    if (isAbsolute(executable) && verifyNodeWorkerMetadata(executable, expected)) return true;
+  }
+  return false;
 }
 
 function buildNodePermissionArguments(
@@ -212,19 +304,21 @@ function candidateFromHost(candidate: string | undefined): string | null {
 }
 
 function attestNodeWorker(executable: string): CachedNodeWorkerRuntime | null {
-  const initialIdentity = readExecutableIdentity(executable);
-  if (initialIdentity === null) return null;
   const expectedDigest = HOST_IS_BUN ? HOST_NODE_WORKER_DIGEST : undefined;
   if (HOST_IS_BUN && !isSha256Digest(expectedDigest)) return null;
-  if (expectedDigest !== undefined && expectedDigest !== initialIdentity.sha256) return null;
-  const versionResult = spawnNode(executable, ["--version"], initialIdentity);
+  const privateExecutable = privateNodeWorkerImage(executable);
+  if (privateExecutable === null) return null;
+  const privateIdentity = readExecutableIdentity(privateExecutable);
+  if (privateIdentity === null) return null;
+  if (expectedDigest !== undefined && expectedDigest !== privateIdentity.sha256) return null;
+  const versionResult = spawnNode(privateExecutable, ["--version"], privateIdentity);
   if (versionResult.status !== 0 || versionResult.stdout === undefined) return null;
   const version = versionResult.stdout.trim().replace(/^v/u, "");
   const major = parseNodeMajor(version);
   if (major === null || major < NODE_WORKER_MIN_MAJOR || major >= NODE_WORKER_MAX_MAJOR) {
     return null;
   }
-  const helpResult = spawnNode(executable, ["--help"], initialIdentity);
+  const helpResult = spawnNode(privateExecutable, ["--help"], privateIdentity);
   if (helpResult.status !== 0) return null;
   const help = `${helpResult.stdout ?? ""}\n${helpResult.stderr ?? ""}`;
   const permissionFlag = hasNodeFlag(help, "--permission")
@@ -241,7 +335,7 @@ function attestNodeWorker(executable: string): CachedNodeWorkerRuntime | null {
     return null;
   }
   const attestation = spawnNode(
-    executable,
+    privateExecutable,
     [
       permissionFlag,
       "--allow-fs-read=/dev/null",
@@ -251,20 +345,68 @@ function attestNodeWorker(executable: string): CachedNodeWorkerRuntime | null {
       "-e",
       NODE_WORKER_ATTESTATION_SOURCE,
     ],
-    initialIdentity,
+    privateIdentity,
   );
   if (attestation.status !== 0 || attestation.stdout?.trim() !== "sytui-node-worker") {
     return null;
   }
-  const finalIdentity = readExecutableIdentity(executable);
-  if (finalIdentity === null || !sameNodeWorkerIdentity(initialIdentity, finalIdentity)) {
+  const finalIdentity = readExecutableIdentity(privateExecutable);
+  if (finalIdentity === null || !sameNodeWorkerIdentity(privateIdentity, finalIdentity)) {
     return null;
   }
-  return { executable, version, permissionFlag, identity: initialIdentity };
+  return { executable: privateExecutable, version, permissionFlag, identity: privateIdentity };
 }
 
 function isSha256Digest(value: string | undefined): value is string {
   return value !== undefined && /^[a-f0-9]{64}$/u.test(value);
+}
+
+function privateNodeWorkerImage(executable: string): string | null {
+  let directory: string | null = null;
+  try {
+    directory = mkdtempSync("/tmp/sytui-node-worker-");
+    const privateExecutable =
+      process.platform === "darwin"
+        ? join(directory, "bin", basename(executable))
+        : join(directory, basename(executable));
+    if (process.platform === "darwin") {
+      mkdirSync(join(directory, "bin"));
+      symlinkSync(join(dirname(executable), "..", "lib"), join(directory, "lib"), "dir");
+    }
+    linkSync(executable, privateExecutable);
+    chmodPrivateDirectory(directory);
+    privateRuntimeDirectories.add(directory);
+    registerPrivateRuntimeCleanup();
+    return privateExecutable;
+  } catch {
+    if (directory !== null) removePrivateRuntimeDirectory(directory);
+    return null;
+  }
+}
+
+function chmodPrivateDirectory(directory: string): void {
+  // The directory remains readable but cannot be replaced by the extension
+  // worker after the host has attested its hard-linked image.
+  if (process.platform === "darwin") chmodSync(join(directory, "bin"), 0o500);
+  chmodSync(directory, 0o500);
+}
+
+function registerPrivateRuntimeCleanup(): void {
+  if (privateRuntimeCleanupRegistered) return;
+  privateRuntimeCleanupRegistered = true;
+  process.once("exit", () => {
+    for (const directory of privateRuntimeDirectories) removePrivateRuntimeDirectory(directory);
+  });
+}
+
+function removePrivateRuntimeDirectory(directory: string): void {
+  try {
+    chmodSync(directory, 0o700);
+    if (process.platform === "darwin") chmodSync(join(directory, "bin"), 0o700);
+    rmSync(directory, { recursive: true, force: true });
+  } catch {
+    // Cleanup is best effort after the private runtime has been abandoned.
+  }
 }
 
 function detachNodeWorkerRuntime(runtime: CachedNodeWorkerRuntime): NodeWorkerRuntime {
@@ -290,31 +432,39 @@ function spawnNode(
   argumentsList: readonly string[],
   expectedIdentity: NodeWorkerIdentity,
 ): { readonly status: number | null; readonly stdout?: string; readonly stderr?: string } {
-  if (!verifyNodeWorkerIdentity(executable, expectedIdentity)) return { status: null };
-  const result = spawnSync(executable, argumentsList, {
-    cwd: "/",
-    env: NODE_WORKER_ENV,
-    timeout: NODE_WORKER_PROBE_TIMEOUT_MS,
-    maxBuffer: NODE_WORKER_PROBE_MAX_BUFFER,
-    windowsHide: true,
-  });
-  if (!verifyNodeWorkerIdentity(executable, expectedIdentity)) return { status: null };
-  return {
-    status: result.status,
-    stdout: decodeProcessOutput(result.stdout),
-    stderr: decodeProcessOutput(result.stderr),
-  };
+  const descriptor = openNodeWorkerExecutable(executable, expectedIdentity);
+  if (descriptor === null) return { status: null };
+  try {
+    const result = spawnSync(executable, argumentsList, {
+      cwd: "/",
+      env: NODE_WORKER_ENV,
+      timeout: NODE_WORKER_PROBE_TIMEOUT_MS,
+      maxBuffer: NODE_WORKER_PROBE_MAX_BUFFER,
+      windowsHide: true,
+    });
+    return {
+      status: result.status,
+      stdout: decodeProcessOutput(result.stdout),
+      stderr: decodeProcessOutput(result.stderr),
+    };
+  } catch {
+    return { status: null };
+  } finally {
+    try {
+      closeSync(descriptor);
+    } catch {
+      // The descriptor is private to this probe and cannot be reused.
+    }
+  }
 }
 
 function readExecutableIdentity(executable: string): NodeWorkerIdentity | null {
   let descriptor: number | null = null;
   let identity: NodeWorkerIdentity | null = null;
   try {
-    const stats = statSync(executable);
-    if (!stats.isFile() || !Number.isSafeInteger(stats.dev) || !Number.isSafeInteger(stats.ino)) {
-      return null;
-    }
     descriptor = openSync(executable, constants.O_RDONLY);
+    const stats = fstatSync(descriptor, { bigint: false });
+    if (!isExecutableStats(stats)) return null;
     const hash = createHash("sha256");
     const chunk = new Uint8Array(NODE_WORKER_HASH_CHUNK_BYTES);
     while (true) {
@@ -322,17 +472,9 @@ function readExecutableIdentity(executable: string): NodeWorkerIdentity | null {
       if (bytesRead === 0) break;
       REFLECT_APPLY(HASH_UPDATE, hash, [chunk.subarray(0, bytesRead)]);
     }
-    identity = {
-      device: stats.dev,
-      inode: stats.ino,
-      size: stats.size,
-      mode: stats.mode,
-      uid: stats.uid,
-      gid: stats.gid,
-      modifiedMs: stats.mtimeMs,
-      changedMs: stats.ctimeMs,
-      sha256: REFLECT_APPLY(HASH_DIGEST, hash, ["hex"]),
-    };
+    const finalStats = fstatSync(descriptor, { bigint: false });
+    if (!sameNodeWorkerMetadata(stats, finalStats)) return null;
+    identity = identityFromStats(stats, REFLECT_APPLY(HASH_DIGEST, hash, ["hex"]));
   } catch {
     identity = null;
   }
@@ -347,17 +489,78 @@ function readExecutableIdentity(executable: string): NodeWorkerIdentity | null {
 }
 
 function sameNodeWorkerIdentity(left: NodeWorkerIdentity, right: NodeWorkerIdentity): boolean {
+  return sameNodeWorkerMetadata(left, right) && left.sha256 === right.sha256;
+}
+
+function isExecutableStats(stats: Stats): boolean {
   return (
-    left.device === right.device &&
-    left.inode === right.inode &&
-    left.size === right.size &&
-    left.mode === right.mode &&
-    left.uid === right.uid &&
-    left.gid === right.gid &&
-    left.modifiedMs === right.modifiedMs &&
-    left.changedMs === right.changedMs &&
-    left.sha256 === right.sha256
+    stats.isFile() &&
+    Number.isSafeInteger(stats.dev) &&
+    Number.isSafeInteger(stats.ino) &&
+    Number.isSafeInteger(stats.size) &&
+    Number.isSafeInteger(stats.mode) &&
+    Number.isSafeInteger(stats.uid) &&
+    Number.isSafeInteger(stats.gid) &&
+    Number.isFinite(stats.mtimeMs) &&
+    Number.isFinite(stats.ctimeMs)
   );
+}
+
+function identityFromStats(stats: Stats, sha256: string): NodeWorkerIdentity {
+  return {
+    device: stats.dev,
+    inode: stats.ino,
+    size: stats.size,
+    mode: stats.mode,
+    uid: stats.uid,
+    gid: stats.gid,
+    modifiedMs: stats.mtimeMs,
+    changedMs: stats.ctimeMs,
+    sha256,
+  };
+}
+
+function sameNodeWorkerMetadata(
+  left: NodeWorkerIdentity | Stats,
+  right: NodeWorkerIdentity | Stats,
+): boolean {
+  const leftMetadata = nodeWorkerMetadata(left);
+  const rightMetadata = nodeWorkerMetadata(right);
+  return (
+    leftMetadata.device === rightMetadata.device &&
+    leftMetadata.inode === rightMetadata.inode &&
+    leftMetadata.size === rightMetadata.size &&
+    leftMetadata.mode === rightMetadata.mode &&
+    leftMetadata.uid === rightMetadata.uid &&
+    leftMetadata.gid === rightMetadata.gid &&
+    leftMetadata.modifiedMs === rightMetadata.modifiedMs &&
+    leftMetadata.changedMs === rightMetadata.changedMs
+  );
+}
+
+function nodeWorkerMetadata(value: NodeWorkerIdentity | Stats): Omit<NodeWorkerIdentity, "sha256"> {
+  if ("device" in value) {
+    return {
+      device: value.device,
+      inode: value.inode,
+      size: value.size,
+      mode: value.mode,
+      uid: value.uid,
+      gid: value.gid,
+      modifiedMs: value.modifiedMs,
+      changedMs: value.changedMs,
+    };
+  }
+  return {
+    device: value.dev,
+    inode: value.ino,
+    size: value.size,
+    mode: value.mode,
+    uid: value.uid,
+    gid: value.gid,
+    modifiedMs: value.mtimeMs,
+    changedMs: value.ctimeMs,
+  };
 }
 
 type CapturedMethod<Receiver, Arguments extends readonly unknown[], Result> = (

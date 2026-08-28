@@ -17,7 +17,8 @@ import {
 } from "./process-boundary.ts";
 import { killLinuxProcessGroup, spawnProcess } from "./process-launcher.ts";
 import {
-  verifyNodeWorkerIdentity,
+  verifyDarwinNodeWorkerProcessIdentity,
+  verifyNodeWorkerMetadata,
   verifyNodeWorkerProcessIdentity,
   type NodeWorkerIdentity,
 } from "./process-permission.ts";
@@ -125,6 +126,7 @@ export class ProcessComponentRunner implements ComponentRunner {
   #cleanupFailure: Error | null = null;
   #startupFailure: Error | null = null;
   #startupCleanup: Promise<void> | null = null;
+  #startupCleanupError: Error | null = null;
   #clearTermination = (attempt: Promise<void>): void => {
     if (this.#terminationPromise === attempt) {
       this.#terminationPromise = null;
@@ -281,7 +283,9 @@ export class ProcessComponentRunner implements ComponentRunner {
     return this.#terminate();
   }
 
-  #ownStartupFailure(failure: Error): void {
+  #ownStartupFailure(cause: unknown): void {
+    if (this.#startupFailure !== null) return;
+    const failure = toError(cause, "Component artifact process failed during startup");
     this.#startupFailure = failure;
     this.#terminated = true;
     this.#releaseMemoryMonitor?.();
@@ -289,16 +293,17 @@ export class ProcessComponentRunner implements ComponentRunner {
     this.#monitorReservation?.release();
     this.#monitorReservation = null;
     this.#stopReadyTimer();
-    const closed = new Error("Component artifact process startup failed");
-    this.#rejectReady?.(closed);
-    this.#resolveReady = null;
-    this.#rejectReady = null;
     const pending = [...this.#pending.values()];
     this.#pending.clear();
-    for (const call of pending) call.reject(closed);
     const cleanup = this.#terminateProcess();
     this.#startupCleanup = cleanup;
-    void cleanup.catch(this.#recordCleanupFailure);
+    void cleanup.then(
+      () => this.#settleStartupFailure(failure, pending),
+      (cleanupCause: unknown) => {
+        const cleanupError = this.#startupCleanupErrorFor(failure, cleanupCause);
+        this.#settleStartupFailure(cleanupError, pending);
+      },
+    );
   }
 
   async #awaitStartupFailure(): Promise<never> {
@@ -306,17 +311,38 @@ export class ProcessComponentRunner implements ComponentRunner {
     if (failure === null) {
       throw new Error("Component artifact process is closed", { cause: this.#cleanupFailure });
     }
-    try {
-      await this.#startupCleanup;
-    } catch (cause: unknown) {
-      const cleanupError = new AggregateError(
-        [failure, toError(cause, "Failed to clean up Component artifact process")],
-        "Component process startup and cleanup failed",
-      );
-      Object.defineProperty(cleanupError, "cause", { value: failure });
-      throw cleanupError;
+    const cleanup = this.#startupCleanup;
+    if (cleanup !== null) {
+      try {
+        await cleanup;
+      } catch (cause: unknown) {
+        throw this.#startupCleanupErrorFor(failure, cause);
+      }
+    }
+    if (this.#startupCleanupError !== null) {
+      throw this.#startupCleanupError;
     }
     throw failure;
+  }
+
+  #settleStartupFailure(failure: Error, pending: readonly PendingProcessCall[]): void {
+    this.#rejectReady?.(failure);
+    this.#resolveReady = null;
+    this.#rejectReady = null;
+    for (const call of pending) call.reject(failure);
+  }
+
+  #startupCleanupErrorFor(failure: Error, cause: unknown): Error {
+    if (this.#startupCleanupError !== null) return this.#startupCleanupError;
+    const cleanupCause = toError(cause, "Failed to clean up Component artifact process");
+    const cleanupErrors =
+      cleanupCause instanceof AggregateError ? aggregateErrorCauses(cleanupCause) : [cleanupCause];
+    this.#startupCleanupError = new AggregateError(
+      [failure, ...cleanupErrors],
+      "Component process startup and cleanup failed",
+      { cause: failure },
+    );
+    return this.#startupCleanupError;
   }
 
   async #call(request: ProcessRequest): Promise<unknown> {
@@ -462,15 +488,19 @@ export class ProcessComponentRunner implements ComponentRunner {
     if (value.reason === "protocol") this.#protocolFailure();
   }
 
-  #fail(_cause: Error): void {
+  #fail(cause: unknown): void {
     if (this.#terminated) return;
+    if (!this.#readyObserved) {
+      this.#ownStartupFailure(cause);
+      return;
+    }
     this.#terminated = true;
     this.#releaseMemoryMonitor?.();
     this.#releaseMemoryMonitor = null;
     this.#monitorReservation?.release();
     this.#monitorReservation = null;
     this.#stopReadyTimer();
-    const failure = new Error("Component artifact process failed");
+    const failure = toError(cause, "Component artifact process failed");
     this.#rejectReady?.(failure);
     this.#resolveReady = null;
     this.#rejectReady = null;
@@ -481,6 +511,18 @@ export class ProcessComponentRunner implements ComponentRunner {
   }
 
   async #terminate(): Promise<void> {
+    if (this.#startupFailure !== null) {
+      const cleanup = this.#startupCleanup;
+      if (cleanup !== null) {
+        try {
+          await cleanup;
+        } catch (cause: unknown) {
+          throw this.#startupCleanupErrorFor(this.#startupFailure, cause);
+        }
+      }
+      if (this.#startupCleanupError !== null) throw this.#startupCleanupError;
+      return;
+    }
     this.#terminated = true;
     this.#releaseMemoryMonitor?.();
     this.#releaseMemoryMonitor = null;
@@ -511,8 +553,11 @@ export class ProcessComponentRunner implements ComponentRunner {
     if (pid === undefined) return false;
     if (this.#cgroupPath === null) {
       return (
-        verifyNodeWorkerIdentity(this.#nodeExecutable, this.#nodeIdentity) &&
-        (process.platform !== "linux" || verifyNodeWorkerProcessIdentity(pid, this.#nodeIdentity))
+        verifyNodeWorkerMetadata(this.#nodeExecutable, this.#nodeIdentity) &&
+        (process.platform === "darwin"
+          ? verifyDarwinNodeWorkerProcessIdentity(pid, this.#nodeIdentity)
+          : process.platform !== "linux" ||
+            verifyNodeWorkerProcessIdentity(pid, this.#nodeIdentity))
       );
     }
     try {
@@ -578,11 +623,10 @@ export class ProcessComponentRunner implements ComponentRunner {
       this.#process.stderr,
       this.#process.stdio[3],
       this.#process.stdio[4],
+      ...(this.#process.stdio as readonly unknown[]).slice(5, 6),
     ];
     for (const stream of streams) {
-      if (stream === undefined || stream === null || typeof stream === "string") {
-        continue;
-      }
+      if (!isDestroyable(stream)) continue;
       try {
         stream.destroy();
       } catch (cause: unknown) {
@@ -683,6 +727,16 @@ function toError(cause: unknown, fallback: string): Error {
   return cause instanceof Error ? cause : new Error(fallback, { cause });
 }
 
+function aggregateErrorCauses(cause: AggregateError): readonly Error[] {
+  const errors: unknown = cause.errors;
+  if (!isUnknownArray(errors)) return [toError(errors, "Component cleanup failed")];
+  return errors.map((error) => toError(error, "Component cleanup failed"));
+}
+
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
 interface ErrorEventEmitter {
   on(event: "error", listener: (cause: Error) => void): unknown;
 }
@@ -700,6 +754,19 @@ function isErrorEventEmitter(value: unknown): value is ErrorEventEmitter {
 function isWritable(value: unknown): value is NodeJS.WritableStream {
   return (
     typeof value === "object" && value !== null && "end" in value && typeof value.end === "function"
+  );
+}
+
+interface Destroyable {
+  destroy(): unknown;
+}
+
+function isDestroyable(value: unknown): value is Destroyable {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "destroy" in value &&
+    typeof value.destroy === "function"
   );
 }
 

@@ -76,6 +76,16 @@ interface TraversalBudget {
   remainingWork: number;
 }
 
+interface DataPropertySnapshot {
+  readonly key: string;
+  readonly descriptor: PropertyDescriptor;
+}
+
+interface DataPropertySnapshots {
+  readonly entries: readonly DataPropertySnapshot[];
+  readonly byKey: Readonly<Record<string, DataPropertySnapshot>>;
+}
+
 /**
  * Copy a boundary value without invoking caller getters, iterators, or
  * Object.freeze. The returned records use non-writable own descriptors.
@@ -84,17 +94,23 @@ export function detachJsonValue(
   value: unknown,
   limits: JsonPreflightLimits = DEFAULT_JSON_PREFLIGHT_LIMITS,
 ): DetachedJsonResult {
+  if (!validLimits(limits)) return { ok: false };
   try {
-    if (!preflightJsonValue(value, limits)) return { ok: false };
     return {
       ok: true,
-      value: normalizeValue(value, new WEAK_SET_CONSTRUCTOR(), 0, {
-        remainingNodes: limits.maxNodes,
-        remainingKeys: limits.maxKeys,
-        remainingStringCodeUnits: limits.maxStringCodeUnits,
-        remainingStringBytes: limits.maxStringBytes,
-        remainingWork: limits.maxWork,
-      }),
+      value: normalizeValue(
+        value,
+        new WEAK_SET_CONSTRUCTOR(),
+        0,
+        {
+          remainingNodes: limits.maxNodes,
+          remainingKeys: limits.maxKeys,
+          remainingStringCodeUnits: limits.maxStringCodeUnits,
+          remainingStringBytes: limits.maxStringBytes,
+          remainingWork: limits.maxWork,
+        },
+        limits,
+      ),
     };
   } catch {
     return { ok: false };
@@ -209,8 +225,9 @@ function normalizeValue(
   active: WeakSet<object>,
   depth: number,
   budget: TraversalBudget,
+  limits: JsonPreflightLimits,
 ): JsonValue {
-  consumeNode(budget, depth, MAX_JSON_DEPTH);
+  consumeNode(budget, depth, limits.maxDepth);
   if (value === null || typeof value === "boolean" || typeof value === "string") {
     if (typeof value === "string") consumeString(value, budget);
     return value;
@@ -232,8 +249,8 @@ function normalizeValue(
   REFLECT_APPLY(WEAK_SET_ADD, active, [value]);
   try {
     return arrayValue
-      ? normalizeArray(value, active, depth, budget)
-      : normalizeObject(value, active, depth, budget);
+      ? normalizeArray(value, active, depth, budget, limits)
+      : normalizeObject(value, active, depth, budget, limits);
   } finally {
     REFLECT_APPLY(WEAK_SET_DELETE, active, [value]);
   }
@@ -425,23 +442,25 @@ function normalizeArray(
   active: WeakSet<object>,
   depth: number,
   budget: TraversalBudget,
+  limits: JsonPreflightLimits,
 ): readonly JsonValue[] {
-  const lengthDescriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, "length");
+  const snapshots = snapshotDataProperties(value, budget, limits);
+  const properties = snapshots.entries;
+  const lengthDescriptor = findDataProperty(snapshots, "length")?.descriptor;
   if (
     lengthDescriptor === undefined ||
     !hasOwn(lengthDescriptor, "value") ||
     typeof lengthDescriptor.value !== "number" ||
     !NUMBER_IS_SAFE_INTEGER(lengthDescriptor.value) ||
     lengthDescriptor.value < 0 ||
-    lengthDescriptor.value > MAX_JSON_CONTAINER_ENTRIES
+    lengthDescriptor.value > limits.maxContainerEntries
   ) {
     throw new Error("JSON array length");
   }
   const length = lengthDescriptor.value;
-  const keys = REFLECT_OWN_KEYS(value);
-  if (keys.length !== length + 1) throw new Error("JSON array slots");
-  for (let index = 0; index < keys.length; index += 1) {
-    const key = keys[index];
+  if (properties.length !== length + 1) throw new Error("JSON array slots");
+  for (let index = 0; index < properties.length; index += 1) {
+    const key = properties[index]?.key;
     if (key === undefined) throw new Error("JSON object key");
     if (key === "length") continue;
     if (typeof key !== "string" || !isCanonicalArrayIndex(key, length)) {
@@ -450,12 +469,12 @@ function normalizeArray(
   }
   const output = new ARRAY_CONSTRUCTOR<JsonValue>();
   for (let index = 0; index < length; index += 1) {
-    const child = readDataProperty(value, STRING(index));
-    if (child === MISSING_DATA_PROPERTY) throw new Error("JSON array accessor");
+    const property = findDataProperty(snapshots, STRING(index));
+    if (property === undefined) throw new Error("JSON array accessor");
     defineImmutableProperty(
       output,
       STRING(index),
-      normalizeValue(child, active, depth + 1, budget),
+      normalizeValue(property.descriptor.value, active, depth + 1, budget, limits),
       true,
     );
   }
@@ -469,25 +488,67 @@ function normalizeObject(
   active: WeakSet<object>,
   depth: number,
   budget: TraversalBudget,
+  limits: JsonPreflightLimits,
 ): JsonObject {
-  const keys = REFLECT_OWN_KEYS(value);
-  if (keys.length > MAX_JSON_CONTAINER_ENTRIES) throw new Error("JSON object size");
+  const properties = snapshotDataProperties(value, budget, limits).entries;
   const output: Record<string, JsonValue> = {};
   OBJECT_SET_PROTOTYPE_OF(output, null);
-  for (let index = 0; index < keys.length; index += 1) {
-    const key = keys[index];
+  for (let index = 0; index < properties.length; index += 1) {
+    const property = properties[index];
+    const key = property?.key;
     if (key === undefined) throw new Error("JSON object key");
     if (typeof key !== "string") throw new Error("JSON symbol key");
-    const child = readDataProperty(value, key);
-    const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
-    if (descriptor === undefined || !descriptor.enumerable || child === MISSING_DATA_PROPERTY) {
+    if (property === undefined || !property.descriptor.enumerable) {
       throw new Error("JSON object accessor");
     }
     assertUnicode(key);
-    defineImmutableProperty(output, key, normalizeValue(child, active, depth + 1, budget), true);
+    defineImmutableProperty(
+      output,
+      key,
+      normalizeValue(property.descriptor.value, active, depth + 1, budget, limits),
+      true,
+    );
   }
   OBJECT_PREVENT_EXTENSIONS(output);
   return output;
+}
+
+function snapshotDataProperties(
+  value: object,
+  budget: TraversalBudget,
+  limits: JsonPreflightLimits,
+): DataPropertySnapshots {
+  const keys = REFLECT_OWN_KEYS(value);
+  if (keys.length > limits.maxContainerEntries) throw new Error("JSON container size");
+  consumeKeys(keys, budget);
+  const properties: DataPropertySnapshot[] = [];
+  const byKey: Record<string, DataPropertySnapshot> = {};
+  OBJECT_SET_PROTOTYPE_OF(byKey, null);
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index];
+    if (key === undefined || typeof key !== "string") throw new Error("JSON object key");
+    consumeWork(budget, 1);
+    const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
+    if (
+      descriptor === undefined ||
+      !hasOwn(descriptor, "value") ||
+      descriptor.get !== undefined ||
+      descriptor.set !== undefined
+    ) {
+      throw new Error("JSON object accessor");
+    }
+    const property = { key, descriptor };
+    properties[properties.length] = property;
+    byKey[key] = property;
+  }
+  return { entries: properties, byKey };
+}
+
+function findDataProperty(
+  snapshots: DataPropertySnapshots,
+  key: string,
+): DataPropertySnapshot | undefined {
+  return snapshots.byKey[key];
 }
 
 function defineImmutableProperty(

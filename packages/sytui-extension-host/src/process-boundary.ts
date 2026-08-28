@@ -10,7 +10,7 @@ import {
   nodePermissionArgumentsForTrusted,
   resolveNodeWorkerRuntime,
   resolveTrustedNodeWorkerRuntime,
-  verifyNodeWorkerIdentity,
+  verifyNodeWorkerMetadata,
   verifyNodeWorkerProcessIdentity,
   type NodeWorkerIdentity,
   type NodeWorkerRuntime,
@@ -571,7 +571,7 @@ function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): LinuxProcess
   ) {
     return null;
   }
-  if (!verifyNodeWorkerIdentity(nodeWorker.executable, nodeWorker.identity)) return null;
+  if (!verifyNodeWorkerMetadata(nodeWorker.executable, nodeWorker.identity)) return null;
   return {
     kind: "linux-isolated-process",
     executable: "/usr/bin/unshare",

@@ -6,7 +6,7 @@ import {
   nodePermissionArgumentsFor,
   resolveNodeWorkerRuntime,
   resolveTrustedNodeWorkerRuntime,
-  verifyNodeWorkerIdentity,
+  verifyNodeWorkerMetadata,
   type NodeWorkerIdentity,
   type NodeWorkerRuntime,
 } from "./process-permission.ts";
@@ -143,7 +143,7 @@ export function verifyDarwinProcessBoundary(
   } catch {
     return null;
   }
-  if (!verifyNodeWorkerIdentity(nodeWorker.executable, nodeWorker.identity)) return null;
+  if (!verifyNodeWorkerMetadata(nodeWorker.executable, nodeWorker.identity)) return null;
   return {
     kind: "darwin-sandbox",
     executable: "/usr/bin/sandbox-exec",

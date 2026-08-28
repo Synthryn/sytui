@@ -35,7 +35,6 @@ import {
 } from "./contracts.ts";
 import {
   detachJsonValue,
-  preflightJsonValue,
   hasExactDataKeys,
   immutableArray,
   immutableRecord,
@@ -231,16 +230,6 @@ function normalizeAdmissionJson(
   operation: string,
   limits: JsonPreflightLimits,
 ): ComponentHostResult<JsonValue> {
-  if (!preflightJsonValue(value, limits)) {
-    return componentFailure(
-      "SYTUI_COMPONENT_INVALID_INPUT",
-      "invalid-input",
-      operation,
-      ["a closed Component value within cumulative admission budgets"],
-      ["admission preflight limit exceeded"],
-      "reduce the Component manifest or policy before admission",
-    );
-  }
   const normalized = detachJsonValue(value, limits);
   if (normalized.ok) return componentSuccess(normalized.value);
   return componentFailure(

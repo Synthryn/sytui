@@ -14,8 +14,8 @@ import {
 } from "./process-boundary.ts";
 import { trustedDarwinProcessEnvironment } from "./darwin-process-boundary.ts";
 import {
+  openNodeWorkerExecutable,
   nodePermissionArgumentsForTrusted,
-  verifyNodeWorkerIdentity,
   type NodeWorkerIdentity,
 } from "./process-permission.ts";
 import { COMPONENT_PROCESS_SOURCE } from "./process-source.ts";
@@ -125,12 +125,13 @@ export function spawnProcess(
   configuration: string,
   hooks: ProcessLaunchHooks = DEFAULT_PROCESS_LAUNCH_HOOKS,
 ): SpawnedProcess {
-  if (!verifyNodeWorkerIdentity(boundary.nodeExecutable, boundary.nodeIdentity)) {
-    throw new Error("Component process runtime changed after boundary admission");
-  }
   const permissionArguments = nodePermissionArgumentsForTrusted();
   if (permissionArguments === null) {
     throw new Error("Component process requires Node permission mode");
+  }
+  const nodeExecutableFd = openNodeWorkerExecutable(boundary.nodeExecutable, boundary.nodeIdentity);
+  if (nodeExecutableFd === null) {
+    throw new Error("Component process runtime changed after boundary admission");
   }
   const nodeArguments = [
     `--max-old-space-size=${String(limits.maxOldGenerationMb)}`,
@@ -150,18 +151,26 @@ export function spawnProcess(
     detached: boundary.kind === "linux-isolated-process",
     windowsHide: true,
   };
-  if (boundary.kind === "darwin-sandbox") {
-    return spawnDarwinProcess(boundary, nodeArguments, options, stackBytes, configuration, hooks);
+  try {
+    if (boundary.kind === "darwin-sandbox") {
+      return spawnDarwinProcess(boundary, nodeArguments, options, stackBytes, configuration, hooks);
+    }
+    return spawnLinuxProcess(
+      boundary,
+      nodeArguments,
+      options,
+      stackBytes,
+      memoryBytes,
+      configuration,
+      hooks,
+    );
+  } finally {
+    try {
+      closeSync(nodeExecutableFd);
+    } catch {
+      // The descriptor is private to this launch and cannot be reused.
+    }
   }
-  return spawnLinuxProcess(
-    boundary,
-    nodeArguments,
-    options,
-    stackBytes,
-    memoryBytes,
-    configuration,
-    hooks,
-  );
 }
 
 function spawnDarwinProcess(
@@ -235,7 +244,11 @@ function spawnDarwinProcess(
       boundary.nodeExecutable,
       ...nodeArguments,
     ],
-    { ...options, env: { ...trustedDarwinProcessEnvironment() } },
+    {
+      ...options,
+      env: { ...trustedDarwinProcessEnvironment() },
+      stdio: ["pipe", "pipe", "ignore", "pipe"],
+    },
   );
   containProcessErrors(childProcess);
   const configurationStream = childProcess.stdio[3];
@@ -401,6 +414,8 @@ function destroyProcessStreams(
   destroyStream(childProcess.stderr, cleanupErrors);
   destroyStream(childProcess.stdio[3], cleanupErrors);
   destroyAdmissionStream(childProcess.stdio[4], cleanupErrors, hooks);
+  const stdio = childProcess.stdio as readonly unknown[];
+  destroyStream(stdio[5], cleanupErrors);
 }
 
 function destroyAdmissionStream(
