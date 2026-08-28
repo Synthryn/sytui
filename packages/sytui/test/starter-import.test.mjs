@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import test from "node:test";
+import test, { after } from "node:test";
 
 const execFileAsync = promisify(execFile);
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -40,9 +40,18 @@ const localToolPackages = Object.freeze([
 ]);
 const bunAvailable = commandAvailable("bun");
 const bunTestOptions = bunAvailable
-  ? Object.freeze({})
-  : Object.freeze({ skip: "Bun is not installed in this runtime cell" });
+  ? Object.freeze({ concurrency: true })
+  : Object.freeze({ concurrency: true, skip: "Bun is not installed in this runtime cell" });
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
+let localRuntimePackagesReady;
+let packedArtifactsPromise;
+let packedArtifactsRoot;
+
+after(async () => {
+  const root = packedArtifactsRoot;
+  packedArtifactsRoot = undefined;
+  if (root !== undefined) await rm(root, { force: true, recursive: true });
+});
 
 async function runWithEof(command, arguments_, options) {
   const child = spawn(command, arguments_, {
@@ -258,81 +267,79 @@ test("generated app builds and imports in a clean temporary directory", async ()
   }
 });
 
-test("generated app follows the documented offline packed-package runbook", async () => {
-  const root = await mkdtemp(join(tmpdir(), "sytui-starter-packed-"));
-  const packDirectory = join(root, "packs");
-  const cacheDirectory = join(root, "npm-cache");
-  await mkdir(packDirectory);
-  await mkdir(cacheDirectory);
-  try {
-    const destination = join(root, "packed-app");
-    const starter = await import("sytui/starter");
-    starter.generateSytuiStarter({ directory: destination, name: "packed-app" });
-    const readme = await readFile(join(destination, "README.md"), "utf8");
-    assert.match(readme, /npm --prefix "\$APP_ROOT" install --offline --ignore-scripts/u);
-    assert.match(readme, /--package-lock=false --no-save "\$PACK_DIR"\/sytui-\*\.tgz/u);
-    assert.match(readme, /npm --prefix "\$SYTUI_ROOT\/packages\/\$package" run build --silent/u);
-    assert.match(readme, /\(cd "\$SYTUI_ROOT\/packages\/\$package" && npm pack/u);
-    assert.doesNotMatch(readme, /npm --prefix "\$SYTUI_ROOT\/packages\/\$package" pack/u);
-    assert.match(readme, /npm --prefix "\$APP_ROOT" run check/u);
-    assert.match(readme, /sytui starter/u);
-    assert.doesNotMatch(readme, /^npm install$/mu);
+test(
+  "generated app follows the documented offline packed-package runbook",
+  { concurrency: true },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "sytui-starter-packed-"));
+    const cacheDirectory = join(root, "npm-cache");
+    await mkdir(cacheDirectory);
+    try {
+      const destination = join(root, "packed-app");
+      const starter = await import("sytui/starter");
+      starter.generateSytuiStarter({ directory: destination, name: "packed-app" });
+      const readme = await readFile(join(destination, "README.md"), "utf8");
+      assert.match(readme, /npm --prefix "\$APP_ROOT" install --offline --ignore-scripts/u);
+      assert.match(readme, /--package-lock=false --no-save "\$PACK_DIR"\/sytui-\*\.tgz/u);
+      assert.match(readme, /npm --prefix "\$SYTUI_ROOT\/packages\/\$package" run build --silent/u);
+      assert.match(readme, /\(cd "\$SYTUI_ROOT\/packages\/\$package" && npm pack/u);
+      assert.doesNotMatch(readme, /npm --prefix "\$SYTUI_ROOT\/packages\/\$package" pack/u);
+      assert.match(readme, /npm --prefix "\$APP_ROOT" run check/u);
+      assert.match(readme, /sytui starter/u);
+      assert.doesNotMatch(readme, /^npm install$/mu);
 
-    await buildLocalRuntimePackages();
-    const archives = await packLocalPackages(packDirectory, cacheDirectory);
-    await execFileAsync(
-      "npm",
-      [
-        "install",
-        "--offline",
-        "--cache",
-        cacheDirectory,
-        "--ignore-scripts",
-        "--no-audit",
-        "--no-fund",
-        "--package-lock=false",
-        "--no-save",
-        ...archives,
-      ],
-      {
-        cwd: destination,
-        maxBuffer: 1_000_000,
-      },
-    );
-    await execFileAsync(
-      "npm",
-      ["--offline", "--cache", cacheDirectory, "run", "check", "--silent"],
-      {
-        cwd: destination,
-        maxBuffer: 1_000_000,
-      },
-    );
-    const started = await runWithEof(
-      "npm",
-      ["--offline", "--cache", cacheDirectory, "run", "start", "--silent"],
-      { cwd: destination },
-    );
-    assert.match(stripTerminalBytes(started.stdout), /sytui starter/u);
-    await assertPackedNativeArtifactFailure(destination, process.execPath, "Node");
-    assert.equal(existsSync(join(destination, "dist", "app.js")), true);
-    assert.equal(existsSync(join(destination, "dist", "main.js")), true);
-  } finally {
-    await rm(root, { force: true, recursive: true });
-  }
-});
+      const { archives } = await getPackedArtifacts();
+      await execFileAsync(
+        "npm",
+        [
+          "install",
+          "--offline",
+          "--cache",
+          cacheDirectory,
+          "--ignore-scripts",
+          "--no-audit",
+          "--no-fund",
+          "--package-lock=false",
+          "--no-save",
+          ...archives,
+        ],
+        {
+          cwd: destination,
+          maxBuffer: 1_000_000,
+        },
+      );
+      await execFileAsync(
+        "npm",
+        ["--offline", "--cache", cacheDirectory, "run", "check", "--silent"],
+        {
+          cwd: destination,
+          maxBuffer: 1_000_000,
+        },
+      );
+      const started = await runWithEof(
+        "npm",
+        ["--offline", "--cache", cacheDirectory, "run", "start", "--silent"],
+        { cwd: destination },
+      );
+      assert.match(stripTerminalBytes(started.stdout), /sytui starter/u);
+      await assertPackedNativeArtifactFailure(destination, process.execPath, "Node");
+      assert.equal(existsSync(join(destination, "dist", "app.js")), true);
+      assert.equal(existsSync(join(destination, "dist", "main.js")), true);
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  },
+);
 
 test("generated app runs under Bun from packed archives", bunTestOptions, async () => {
   const root = await mkdtemp(join(tmpdir(), "sytui-starter-bun-"));
-  const packDirectory = join(root, "packs");
   const cacheDirectory = join(root, "npm-cache");
-  await mkdir(packDirectory);
   await mkdir(cacheDirectory);
   try {
     const destination = join(root, "packed-bun-app");
     const starter = await import("sytui/starter");
     starter.generateSytuiStarter({ directory: destination, name: "packed-bun-app" });
-    await buildLocalRuntimePackages();
-    const archives = await packLocalPackages(packDirectory, cacheDirectory);
+    const { archives } = await getPackedArtifacts();
     await execFileAsync(
       "npm",
       [
@@ -522,11 +529,35 @@ async function buildLocalRuntimePackages() {
 }
 
 async function ensureLocalRuntimePackages() {
-  const missing = localRuntimePackages.some(
-    (packageDirectory) =>
-      !existsSync(join(repositoryRoot, "packages", packageDirectory, "dist", "index.js")),
-  );
-  if (missing) await buildLocalRuntimePackages();
+  localRuntimePackagesReady ??= (async () => {
+    const missing = localRuntimePackages.some(
+      (packageDirectory) =>
+        !existsSync(join(repositoryRoot, "packages", packageDirectory, "dist", "index.js")),
+    );
+    if (missing) await buildLocalRuntimePackages();
+  })();
+  await localRuntimePackagesReady;
+}
+
+async function getPackedArtifacts() {
+  packedArtifactsPromise ??= (async () => {
+    const root = await mkdtemp(join(tmpdir(), "sytui-starter-packed-shared-"));
+    packedArtifactsRoot = root;
+    const packDirectory = join(root, "packs");
+    const cacheDirectory = join(root, "npm-cache");
+    await mkdir(packDirectory);
+    await mkdir(cacheDirectory);
+    try {
+      await ensureLocalRuntimePackages();
+      const archives = await packLocalPackages(packDirectory, cacheDirectory);
+      return { archives };
+    } catch (error) {
+      await rm(root, { force: true, recursive: true });
+      packedArtifactsRoot = undefined;
+      throw error;
+    }
+  })();
+  return packedArtifactsPromise;
 }
 
 async function packLocalPackages(destination, cacheDirectory) {
