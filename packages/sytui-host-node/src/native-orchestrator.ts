@@ -76,6 +76,12 @@ export interface NativeOrchestratorOptions {
   readonly priority?: NativeSlicePriority;
   /** Records an accepted mutation before its native commit event is drained. */
   readonly onCommitAdmitted?: (acknowledgement: NativeCommitAcknowledgement) => void;
+  /** Settles an admitted mutation when native output fails before its event. */
+  readonly onCommitFailure?: (
+    transaction: string | null,
+    recoveryRequired?: boolean,
+    error?: unknown,
+  ) => void;
   /** Rejects a reconciled submission invalidated before native admission. */
   readonly shouldAdmitCommit?: (submission: NativeCommitSubmission | Uint8Array) => boolean;
   /** Observes a mutation only after native frame application and output admission. */
@@ -101,6 +107,7 @@ export interface NativeOrchestratorOptions {
 }
 
 const DEFAULT_MAX_PENDING = 64;
+const MAX_QUARANTINED_COMMITS = 256;
 const INITIAL_REASON: NativeOrchestratorReconcileReason = Object.freeze({ kind: "initial" });
 
 class NativeCommitAdmissionError extends Error {
@@ -173,6 +180,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   readonly #onError: NativeOrchestratorOptions["onError"];
   readonly #onCommitAcknowledged: NativeOrchestratorOptions["onCommitAcknowledged"];
   readonly #onCommitAdmitted: NativeOrchestratorOptions["onCommitAdmitted"];
+  readonly #onCommitFailure: NativeOrchestratorOptions["onCommitFailure"];
   readonly #shouldAdmitCommit: NativeOrchestratorOptions["shouldAdmitCommit"];
   readonly #onResizeAcknowledged: NativeOrchestratorOptions["onResizeAcknowledged"];
   readonly #unsubscribe: () => void;
@@ -211,6 +219,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#onError = options.onError;
     this.#onCommitAcknowledged = options.onCommitAcknowledged;
     this.#onCommitAdmitted = options.onCommitAdmitted;
+    this.#onCommitFailure = options.onCommitFailure;
     this.#shouldAdmitCommit = options.shouldAdmitCommit;
     this.#deferredSessionDispose = options.beforeSessionDispose !== undefined;
     this.#onResizeAcknowledged = options.onResizeAcknowledged;
@@ -233,6 +242,16 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       onInput: options.onInput,
       onInputRecords: options.onInputRecords,
       onCommitAdmitted: (acknowledgement) => this.#recordCommitAdmission(acknowledgement),
+      onCommitFailure: (transaction, recoveryRequired, error) => {
+        this.#settleFailedCommit(transaction);
+        if (this.#onCommitFailure !== undefined) {
+          this.#onCommitFailure(transaction, recoveryRequired, error);
+        } else if (error !== undefined) {
+          // Generic orchestrator users still receive the failure through the
+          // ordinary error observer when they do not own admission settlement.
+          this.#recordError(error);
+        }
+      },
       beforeSessionDispose: () => {
         if (this.#discardOutputOnDispose) return;
         return options.beforeSessionDispose?.();
@@ -571,8 +590,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     const existing = this.#admittedCommits.get(transaction);
     const quarantined = this.#quarantinedCommits.get(transaction);
     if (existing !== undefined || quarantined !== undefined) {
-      const prior = quarantined ?? (existing === undefined ? [] : [existing.acknowledgement]);
-      this.#quarantinedCommits.set(transaction, Object.freeze([...prior, acknowledgement]));
+      this.#quarantineCommit(
+        transaction,
+        existing === undefined ? [acknowledgement] : [existing.acknowledgement, acknowledgement],
+      );
       const error = new NativeCommitAdmissionCollisionError(transaction);
       this.#scheduleFatalDisposal();
       throw error;
@@ -585,6 +606,35 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       this.#scheduleFatalDisposal();
       throw failure;
     }
+  }
+
+  #settleFailedCommit(transaction: string | null): void {
+    if (transaction === null) return;
+    const admitted = this.#admittedCommits.get(transaction);
+    if (admitted === undefined) return;
+    this.#admittedCommits.delete(transaction);
+    this.#quarantineCommit(transaction, [admitted.acknowledgement]);
+  }
+
+  #quarantineCommit(
+    transaction: string,
+    acknowledgements: readonly NativeCommitAcknowledgement[],
+  ): void {
+    const existing = this.#quarantinedCommits.get(transaction);
+    if (existing !== undefined) {
+      const merged = [...existing, ...acknowledgements];
+      if (merged.length > MAX_QUARANTINED_COMMITS) {
+        this.#scheduleFatalDisposal();
+        return;
+      }
+      this.#quarantinedCommits.set(transaction, Object.freeze(merged));
+      return;
+    }
+    if (this.#quarantinedCommits.size >= MAX_QUARANTINED_COMMITS) {
+      this.#scheduleFatalDisposal();
+      return;
+    }
+    this.#quarantinedCommits.set(transaction, Object.freeze([...acknowledgements]));
   }
 
   async #onAppliedEvents(events: readonly NativeSemanticEvent[]): Promise<void> {
@@ -618,7 +668,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         await this.#onCommitAcknowledged?.(admitted.acknowledgement, admitted.reason, applied);
       } catch (error: unknown) {
         if (error instanceof NativeCommitAdmissionError) throw error;
-        this.#quarantinedCommits.set(event.transaction, Object.freeze([admitted.acknowledgement]));
+        this.#quarantineCommit(event.transaction, [admitted.acknowledgement]);
         const failure = new NativeCommitAdmissionObserverError(error);
         this.#scheduleFatalDisposal();
         throw failure;

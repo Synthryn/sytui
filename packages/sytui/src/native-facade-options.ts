@@ -1,0 +1,53 @@
+import type {
+  InputInteractionHost,
+  NativeOutputWatermark,
+  NativeSessionHandle,
+  NodeTerminalNativeInputIngress,
+} from "@sytui/host-node";
+import type { StyleEnvironment, StyleTheme } from "@sytui/core";
+import type { NativeRootCommitSource } from "./native-root.ts";
+import type { AppSource, UIElement, UIViewport } from "./public-types.ts";
+import type { NativeOutputHandler } from "./native-output-boundary.ts";
+import type { NativeFacadeOutputContext } from "./native-facade-context.ts";
+
+export type NativeInputIngressHost = {
+  readonly attachNativeInputIngress: (ingress: NodeTerminalNativeInputIngress) => () => void;
+  readonly stopNativeInputAdmissions?: () => Promise<void>;
+};
+
+export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputContext {
+  readonly source: AppSource<State>;
+  readonly viewport: UIViewport;
+  readonly rootProvider?: () => UIElement | null;
+  readonly rootCommitSource?: NativeRootCommitSource;
+  readonly interaction?: InputInteractionHost;
+  readonly routeGeneration?: string;
+  /** Consume terminal interrupt keys at the physical read boundary. */
+  readonly consumeInterrupts?: boolean;
+  readonly sessionFactory?: () => NativeSessionHandle;
+  readonly inputIngressHost?: NativeInputIngressHost;
+  readonly suppressNativeResize?: (operation: () => Promise<void>) => Promise<void>;
+  /** Theme and terminal preferences used by the native retained projection. */
+  readonly theme?: StyleTheme;
+  readonly styleEnvironment?: StyleEnvironment;
+  /** Require the framed output and applied-witness API used by the sole writer. */
+  readonly nativeOutputAuthority?: boolean;
+  readonly onOutput?: NativeOutputHandler;
+  /** Stages the public frame/root witness before native admission. */
+  readonly onNativeRootPrepared?: (correlation: {
+    readonly frame: string;
+    readonly rootEpoch: string;
+  }) => void;
+  /** Cancels a prepared witness when publication aborts before host admission. */
+  readonly onNativeRootAborted?: (correlation: {
+    readonly frame: string;
+    readonly rootEpoch: string;
+  }) => void;
+  /** Called after the initial native output reconciliation has drained. */
+  readonly onNativeOutputReady?: () => void;
+  /** Binds an applied native witness before its bytes reach the host writer. */
+  readonly onNativeOutputCorrelation?: (watermark: NativeOutputWatermark) => void;
+  /** Called for an applied native commit that emitted no output bytes. */
+  readonly onNativeOutputComplete?: (watermark: NativeOutputWatermark) => void;
+  readonly onError?: (error: unknown) => void | Promise<void>;
+}

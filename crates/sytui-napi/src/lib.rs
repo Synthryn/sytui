@@ -1027,6 +1027,36 @@ impl NativeSession {
         self.drain_events_handle(maximum).map_err(Into::into)
     }
 
+    /// Returns the transaction for the most recently drained commit failure.
+    ///
+    /// The host uses this one-shot witness to settle the admission that
+    /// failed before it could produce a semantic event while preserving later
+    /// queued work for recovery.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read or
+    /// the session is closed.
+    #[napi]
+    pub fn failed_commit_transaction(&self) -> napi::Result<Option<String>> {
+        self.failed_commit_transaction_handle().map_err(Into::into)
+    }
+
+    /// Reports whether the most recently drained commit failure requires a
+    /// full-frame recovery before native output can resume.
+    ///
+    /// The transaction witness returned by `failed_commit_transaction` also
+    /// consumes this failure record.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read or
+    /// the session is closed.
+    #[napi]
+    pub fn failed_commit_requires_recovery(&self) -> napi::Result<bool> {
+        self.failed_commit_requires_recovery_handle().map_err(Into::into)
+    }
+
     /// Admits bounded terminal input without invoking JavaScript callbacks.
     ///
     /// # Errors
@@ -2452,6 +2482,16 @@ mod tests {
 
         let error = session.drain_events_handle(1).expect_err("partial output must be reported");
         assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+        assert_eq!(
+            session.failed_commit_transaction_handle().expect("failed transaction witness"),
+            Some(String::from("2"))
+        );
+        assert_eq!(
+            session
+                .failed_commit_transaction_handle()
+                .expect("failed transaction witness is one-shot"),
+            None
+        );
         assert!(session.output_desynchronized_for_test());
         assert_eq!(
             session.commit_handle(&batch(2)).expect_err("desynchronized session fails closed"),
@@ -2505,6 +2545,121 @@ mod tests {
 
         session.commit_handle(&update_child_batch(4)).expect("incremental work resumes");
         assert_eq!(drain_ready_events(&session, 1)[0].transaction, "4");
+    }
+
+    #[test]
+    fn output_failure_keeps_queued_controls_behind_the_recovery_barrier() {
+        let render_delay_hook = super::RenderDelayHook::new();
+        let output_failure_hook =
+            Arc::new(super::OutputFailureHook { armed: AtomicBool::new(false) });
+        let session = NativeSession::with_event_limit_and_render_and_output_failure_hooks(
+            8,
+            Arc::clone(&render_delay_hook),
+            Arc::clone(&output_failure_hook),
+        );
+        session.commit_handle(&root_batch(1)).expect("root commit accepted");
+        render_delay_hook.entered.wait();
+        render_delay_hook.release.wait();
+        drain_ready_events(&session, 1);
+        session.drain_output_handle(u32::MAX).expect("root output");
+
+        render_delay_hook.armed.store(true, Ordering::Release);
+        output_failure_hook.armed.store(true, Ordering::Release);
+        session.commit_handle(&child_batch(2)).expect("failing commit accepted");
+        render_delay_hook.entered.wait();
+
+        session.feed_input_handle(b"x").expect("queued input accepted");
+        session.resize_handle(40, 10).expect("queued resize accepted");
+        session.commit_handle(&batch(3)).expect("queued commit accepted");
+        render_delay_hook.release.wait();
+
+        wait_for_ready_events(&session);
+        assert_eq!(
+            session.drain_events_handle(1).expect_err("output failure remains observable").kind(),
+            BindingErrorKind::InvalidState
+        );
+        assert_eq!(session.pending_events_handle().expect("queued commit count"), 1);
+        assert_eq!(session.pending_input_events_handle().expect("queued input count"), 2);
+        assert_eq!(
+            session.pending_ready_input_events_handle().expect("recovery hides input completions"),
+            0
+        );
+
+        let expected_recovery_error = BindingError::invalid_state(
+            "native terminal output is desynchronized; submit a full-frame recovery commit",
+        );
+        assert_eq!(
+            session.feed_input_handle(b"control").expect_err("input is blocked during recovery"),
+            expected_recovery_error
+        );
+        assert_eq!(
+            session.eof_handle().expect_err("EOF is blocked during recovery"),
+            expected_recovery_error
+        );
+        assert_eq!(
+            session.signal_handle("interrupt").expect_err("signals are blocked during recovery"),
+            expected_recovery_error
+        );
+        assert_eq!(
+            session
+                .composition_handle("start", String::from("draft"), 0)
+                .expect_err("composition is blocked during recovery"),
+            expected_recovery_error
+        );
+        assert_eq!(
+            session
+                .drain_input_events_with_provenance_handle(2)
+                .expect_err("input drain is blocked during recovery"),
+            expected_recovery_error
+        );
+        assert_eq!(
+            session.resize_handle(60, 20).expect_err("resize is blocked during recovery"),
+            expected_recovery_error
+        );
+
+        session
+            .commit_with_context_handle(
+                &child_batch(4),
+                super::NativeCommitContext {
+                    session_generation: String::from("1"),
+                    scene_revision: String::from("4"),
+                    root_epoch: String::from("1"),
+                    columns: 40,
+                    rows: 10,
+                    frame: None,
+                    target_bindings: None,
+                    color_depth: None,
+                    no_color: None,
+                    full_frame: Some(true),
+                },
+            )
+            .expect("full-frame recovery accepted");
+        let recovery = drain_ready_events(&session, 1);
+        assert_eq!(recovery[0].transaction, "4");
+        assert_eq!(
+            recovery[0].applied.as_ref().map(|applied| (
+                applied.transaction.as_str(),
+                applied.columns,
+                applied.rows
+            )),
+            Some(("4", 40, 10))
+        );
+        assert!(!session.output_desynchronized_for_test());
+        session.drain_output_handle(u32::MAX).expect("recovery output");
+
+        let queued_commit = drain_ready_events(&session, 1);
+        assert_eq!(queued_commit[0].transaction, "3");
+        let input = drain_ready_input(&session, 2);
+        assert_eq!(
+            input.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
+            ["text", "resize"]
+        );
+        assert!(input.admissions.iter().all(|admission| {
+            admission.transaction == "4"
+                && admission.scene_revision == "4"
+                && admission.root_epoch == "1"
+        }));
+        assert_eq!(session.feed_input_handle(b"y").expect("input resumes after recovery"), 1);
     }
 
     #[test]
@@ -2597,6 +2752,73 @@ mod tests {
                 .expect_err("failed recovery must fail closed"),
             recovery_error
         );
+    }
+
+    #[test]
+    fn successful_recovery_allows_a_later_recovery_after_another_output_failure() {
+        let output_failure_hook =
+            Arc::new(super::OutputFailureHook { armed: AtomicBool::new(false) });
+        let session = NativeSession::with_event_limit_and_output_failure_hook(
+            2,
+            Arc::clone(&output_failure_hook),
+        );
+        session.commit_handle(&root_batch(1)).expect("root commit accepted");
+        drain_ready_events(&session, 1);
+        session.drain_output_handle(u32::MAX).expect("root output");
+
+        output_failure_hook.armed.store(true, Ordering::Release);
+        session.commit_handle(&child_batch(2)).expect("first incremental commit accepted");
+        wait_for_ready_events(&session);
+        session.drain_events_handle(1).expect_err("first output failure");
+        assert!(session.output_desynchronized_for_test());
+
+        session
+            .commit_with_context_handle(
+                &child_batch(3),
+                super::NativeCommitContext {
+                    session_generation: String::from("1"),
+                    scene_revision: String::from("3"),
+                    root_epoch: String::from("0"),
+                    columns: 80,
+                    rows: 24,
+                    frame: None,
+                    target_bindings: None,
+                    color_depth: None,
+                    no_color: None,
+                    full_frame: Some(true),
+                },
+            )
+            .expect("first recovery accepted");
+        drain_ready_events(&session, 1);
+        session.drain_output_handle(u32::MAX).expect("first recovery output");
+        assert!(!session.output_desynchronized_for_test());
+
+        output_failure_hook.armed.store(true, Ordering::Release);
+        session.commit_handle(&update_child_batch(4)).expect("second incremental commit accepted");
+        wait_for_ready_events(&session);
+        session.drain_events_handle(1).expect_err("second output failure");
+        assert!(session.output_desynchronized_for_test());
+
+        session
+            .commit_with_context_handle(
+                &update_child_batch(5),
+                super::NativeCommitContext {
+                    session_generation: String::from("1"),
+                    scene_revision: String::from("5"),
+                    root_epoch: String::from("0"),
+                    columns: 80,
+                    rows: 24,
+                    frame: None,
+                    target_bindings: None,
+                    color_depth: None,
+                    no_color: None,
+                    full_frame: Some(true),
+                },
+            )
+            .expect("second recovery accepted");
+        drain_ready_events(&session, 1);
+        session.drain_output_handle(u32::MAX).expect("second recovery output");
+        assert!(!session.output_desynchronized_for_test());
     }
 
     #[test]
@@ -2696,6 +2918,17 @@ mod tests {
         let error =
             session.drain_events_handle(1).expect_err("invalid batch fails during execution");
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+        assert!(
+            !session
+                .failed_commit_requires_recovery_handle()
+                .expect("execution failure does not require output recovery")
+        );
+        assert_eq!(
+            session
+                .failed_commit_transaction_handle()
+                .expect("failed execution transaction witness"),
+            Some(String::from("1"))
+        );
         assert_eq!(session.pending_events_handle().expect("remaining queue"), 1);
 
         let events = drain_ready_events(&session, 1);

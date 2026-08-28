@@ -64,6 +64,10 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly renderCustomSurface?: (...args: readonly unknown[]) => unknown;
   readonly drainEvents: (...args: readonly unknown[]) => unknown;
   readonly pendingEvents: (...args: readonly unknown[]) => unknown;
+  readonly failed_commit_transaction?: (...args: readonly unknown[]) => unknown;
+  readonly failedCommitTransaction?: (...args: readonly unknown[]) => unknown;
+  readonly failed_commit_requires_recovery?: (...args: readonly unknown[]) => unknown;
+  readonly failedCommitRequiresRecovery?: (...args: readonly unknown[]) => unknown;
   readonly pending_ready_events?: (...args: readonly unknown[]) => unknown;
   readonly pendingReadyEvents?: (...args: readonly unknown[]) => unknown;
   readonly wait_for_commit?: (...args: readonly unknown[]) => unknown;
@@ -101,6 +105,8 @@ export interface NativeBinding {
 
 export type NativeOptionalSessionMethods = Pick<
   NativeSessionHandle,
+  | "failedCommitTransaction"
+  | "failedCommitRequiresRecovery"
   | "pendingReadyEvents"
   | "waitForCommit"
   | "pendingReadyInputEvents"

@@ -13,6 +13,7 @@ interface NativeFacadeOrchestratorOptions {
   readonly columns: number;
   readonly onCommitAcknowledged: NonNullable<NativeOrchestratorOptions["onCommitAcknowledged"]>;
   readonly onCommitAdmitted: NonNullable<NativeOrchestratorOptions["onCommitAdmitted"]>;
+  readonly onCommitFailure: NonNullable<NativeOrchestratorOptions["onCommitFailure"]>;
   readonly onError: NativeOrchestratorOptions["onError"];
   readonly onInput: NativeOrchestratorOptions["onInput"];
   readonly onInputRecords: NativeSliceInputRecordHandler | undefined;
@@ -40,6 +41,7 @@ export function createNativeFacadeOrchestrator(
     ...(onInputRecords === undefined ? {} : { onInputRecords }),
     ...(onResizeAcknowledged === undefined ? {} : { onResizeAcknowledged }),
     onCommitAdmitted: options.onCommitAdmitted,
+    onCommitFailure: options.onCommitFailure,
     ...(options.shouldAdmitCommit === undefined
       ? {}
       : { shouldAdmitCommit: options.shouldAdmitCommit }),

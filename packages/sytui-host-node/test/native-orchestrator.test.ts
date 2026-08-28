@@ -79,6 +79,7 @@ function fakeSession(
     readonly appliedCommits?: boolean;
     readonly delayCommits?: boolean;
     readonly transactionForCommit?: (commitNumber: number) => string;
+    readonly drainErrorTransaction?: string;
   } = {},
 ): {
   readonly session: NativeSessionHandle;
@@ -95,6 +96,9 @@ function fakeSession(
   const input: Uint8Array[] = [];
   const commits: Uint8Array[] = [];
   const resizes: Array<readonly [number, number]> = [];
+  let failedCommitTransaction: string | null = null;
+  let failedCommitRequiresRecovery = false;
+  let drainErrorTransaction = options.drainErrorTransaction ?? null;
   const session: NativeSessionHandle = {
     dispose: () => {
       disposed = true;
@@ -136,7 +140,23 @@ function fakeSession(
       }
       return { accepted: true, transaction, queued: 1, woke: true };
     },
-    drainEvents: (maximum) => events.splice(0, maximum),
+    drainEvents: (maximum) => {
+      if (drainErrorTransaction !== null) {
+        failedCommitTransaction = drainErrorTransaction;
+        failedCommitRequiresRecovery = true;
+        drainErrorTransaction = null;
+        events.length = 0;
+        throw new Error("native output failed");
+      }
+      return events.splice(0, maximum);
+    },
+    failedCommitTransaction: () => {
+      const transaction = failedCommitTransaction;
+      failedCommitTransaction = null;
+      failedCommitRequiresRecovery = false;
+      return transaction;
+    },
+    failedCommitRequiresRecovery: () => failedCommitRequiresRecovery,
     pendingEvents: () => events.length + delayedEvents.length,
     pendingReadyEvents: () => events.length,
     feedInput: () => 0,
@@ -502,6 +522,38 @@ describe("native orchestrator", () => {
     releaseAcknowledgement?.();
     await initialFlush;
     expect(acknowledgements).toBe(1);
+    await orchestrator.disposeAsync();
+  });
+
+  it("settles a failed native admission before admitting later work", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({ appliedCommits: true, drainErrorTransaction: "1" });
+    const errors: unknown[] = [];
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      maxPending: 1,
+      onError: (error) => {
+        errors.push(error);
+      },
+      onCommitAcknowledged: () => undefined,
+      reconciler: {
+        reconcile: () => new Uint8Array([1]),
+        dispose: () => undefined,
+      },
+    });
+
+    await expect(orchestrator.flush()).rejects.toThrow("native output failed");
+    expect(fixture.commits).toHaveLength(1);
+    expect(orchestrator.closed).toBe(false);
+
+    source.emit(2n);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await expect(orchestrator.flush()).rejects.toThrow("native output failed");
+
+    expect(fixture.commits).toHaveLength(2);
+    expect(orchestrator.closed).toBe(false);
+    expect(errors).toHaveLength(2);
     await orchestrator.disposeAsync();
   });
 

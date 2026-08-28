@@ -42,6 +42,12 @@ export interface NativeSliceSchedulerOptions {
   readonly onInputRecords?: NativeSliceInputRecordHandler;
   /** Records queue admission; frame acknowledgement is delivered by the orchestrator. */
   readonly onCommitAdmitted?: (acknowledgement: NativeCommitAcknowledgement) => void;
+  /** Settles the admission when a native commit fails before producing an event. */
+  readonly onCommitFailure?: (
+    transaction: string | null,
+    recoveryRequired?: boolean,
+    error?: unknown,
+  ) => void;
   /** Routes token-bearing input to callbacks owned by the host registry. */
   readonly callbackRegistry?: NativeCallbackRegistry;
   /** Initial source preference when both native queues have work. */
@@ -123,6 +129,7 @@ export class NativeSliceScheduler {
   readonly #onInput: NativeSliceSchedulerOptions["onInput"];
   readonly #onInputRecords: NativeSliceSchedulerOptions["onInputRecords"];
   readonly #onCommitAdmitted: NativeSliceSchedulerOptions["onCommitAdmitted"];
+  readonly #onCommitFailure: NativeSliceSchedulerOptions["onCommitFailure"];
   readonly #callbackRegistry: NativeSliceSchedulerOptions["callbackRegistry"];
   readonly #onError: NativeSliceSchedulerOptions["onError"];
   readonly #onDrainError: NativeSliceSchedulerOptions["onDrainError"];
@@ -149,6 +156,10 @@ export class NativeSliceScheduler {
   #rejectIdle: ((reason?: unknown) => void) | null = null;
   #idleFailure: unknown = null;
   #idleFailed = false;
+  // A commit output failure is reported to the caller, but the native session
+  // remains usable after a complete recovery frame. Keep that rejection from
+  // poisoning the scheduler's future idle barriers.
+  #recoverableDrainError: unknown = null;
   #followupScheduled: object | null = null;
   #nextPriority: "input" | "commit";
 
@@ -162,6 +173,7 @@ export class NativeSliceScheduler {
     this.#onInput = options.onInput;
     this.#onInputRecords = options.onInputRecords;
     this.#onCommitAdmitted = options.onCommitAdmitted;
+    this.#onCommitFailure = options.onCommitFailure;
     this.#callbackRegistry = options.callbackRegistry;
     const initialPriority = options.priority ?? "fair";
     if (!isPriority(initialPriority)) {
@@ -214,7 +226,11 @@ export class NativeSliceScheduler {
         return report;
       })
       .catch((error: unknown) => {
-        void this.#recordDetachedError(error);
+        if (this.#recoverableDrainError === error) {
+          this.#recoverableDrainError = null;
+        } else {
+          void this.#recordDetachedError(error);
+        }
         if (!this.#closed && !(this.#signal?.aborted ?? false)) {
           try {
             const pending = this.#pendingCounts();
@@ -565,7 +581,7 @@ export class NativeSliceScheduler {
   }> {
     if (source === "input") return this.#drainInputSource();
 
-    const events = this.#session.drainEvents(this.#maxDrain);
+    const events = this.#drainCommitEvents();
     if (events.length === 0) {
       return {
         source: null,
@@ -687,6 +703,19 @@ export class NativeSliceScheduler {
       failures,
       acknowledgement: null,
     };
+  }
+
+  #drainCommitEvents(): readonly NativeSemanticEvent[] {
+    try {
+      return this.#session.drainEvents(this.#maxDrain);
+    } catch (error: unknown) {
+      const recoveryState = this.#session.failedCommitRequiresRecovery?.();
+      const transaction = this.#session.failedCommitTransaction?.() ?? null;
+      const recoveryRequired = recoveryState ?? transaction !== null;
+      this.#onCommitFailure?.(transaction, recoveryRequired, error);
+      if (recoveryRequired && transaction !== null) this.#recoverableDrainError = error;
+      throw error;
+    }
   }
 
   #report(

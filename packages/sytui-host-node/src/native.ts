@@ -19,6 +19,10 @@ import {
   nativeResizeAcknowledgement,
   nativeSemanticEvents,
 } from "./native-session-witness.ts";
+import {
+  nativeOptionalFailedCommitRecovery,
+  nativeOptionalFailedCommitTransaction,
+} from "./native-recovery.ts";
 import { markNativeLoaderError } from "./native-loader-error.ts";
 import {
   freezeNativeArtifactValue,
@@ -314,6 +318,10 @@ export interface NativeSessionHandle {
   pendingEvents(): number;
   /** Number of completed commit records available without waiting on the worker. */
   readonly pendingReadyEvents?: () => number;
+  /** One-shot transaction witness for the most recently drained commit failure. */
+  readonly failedCommitTransaction?: () => string | null;
+  /** Whether the most recently drained commit failure needs a full frame. */
+  readonly failedCommitRequiresRecovery?: () => boolean;
   /** Wait for one exact commit completion at the synchronous compatibility boundary. */
   readonly waitForCommit?: (transaction: string) => boolean;
   feedInput(bytes: Uint8Array): number;
@@ -594,6 +602,7 @@ function nativeOptionalSessionMethods(
   const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
   const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
   return {
+    ...nativeOptionalFailedCommitMethods(value, artifactPath, receiverGuard),
     ...(isFunction(pendingReadyEvents)
       ? {
           pendingReadyEvents: guardedNativeMethod<[], number>(receiverGuard, () =>
@@ -615,6 +624,41 @@ function nativeOptionalSessionMethods(
   };
 }
 
+function nativeOptionalFailedCommitMethods(
+  value: NativeSessionValue,
+  artifactPath: string,
+  receiverGuard: NativeSessionReceiverGuard,
+): Pick<NativeSessionHandle, "failedCommitTransaction" | "failedCommitRequiresRecovery"> {
+  const failedCommitTransaction = nativeOptionalFailedCommitTransaction(
+    value,
+    artifactPath,
+    invalidNativeArtifact,
+  ).failedCommitTransaction;
+  const failedCommitRequiresRecovery = nativeOptionalFailedCommitRecovery(
+    value,
+    artifactPath,
+    invalidNativeArtifact,
+  ).failedCommitRequiresRecovery;
+  return {
+    ...(failedCommitTransaction === undefined
+      ? {}
+      : {
+          failedCommitTransaction: guardedNativeMethod<[], string | null>(
+            receiverGuard,
+            () => failedCommitTransaction(),
+          ),
+        }),
+    ...(failedCommitRequiresRecovery === undefined
+      ? {}
+      : {
+          failedCommitRequiresRecovery: guardedNativeMethod<[], boolean>(
+            receiverGuard,
+            () => failedCommitRequiresRecovery(),
+          ),
+        }),
+  };
+}
+
 function nativeSurfaceAdapter(
   value: NativeSessionValue,
   artifactPath: string,
@@ -633,7 +677,6 @@ function nativeSurfaceAdapter(
   registerCustomSurfaceNativeSession(sessionIdentity);
   return adapter;
 }
-
 function nativeOptionalAppliedCommit(
   value: unknown,
   session: NativeSessionValue,

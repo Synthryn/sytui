@@ -136,6 +136,16 @@ export function installNativeLoadedSessionMethods(
       },
     });
   }
+  if (handle.failedCommitTransaction !== undefined) {
+    Object.defineProperty(target, "failedCommitTransaction", {
+      value: () => handle.failedCommitTransaction?.() ?? null,
+    });
+  }
+  if (handle.failedCommitRequiresRecovery !== undefined) {
+    Object.defineProperty(target, "failedCommitRequiresRecovery", {
+      value: () => handle.failedCommitRequiresRecovery?.() ?? false,
+    });
+  }
   if (handle.waitForCommit !== undefined) {
     defineProperty(target, "waitForCommit", {
       value: function (this: unknown, transaction: string) {

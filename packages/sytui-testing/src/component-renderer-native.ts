@@ -3,7 +3,10 @@ import {
   type InputInteractionArtifactSnapshot,
   type NativeAppliedCommit,
   type NativeCommitAcknowledgement,
+  type NativeCommitContext,
+  type NativeFrameSnapshot,
   type NativeInteractionGeometry,
+  type NativeSemanticEvent,
   type NativeSessionHandle,
 } from "@sytui/host-node";
 import {
@@ -36,6 +39,28 @@ const MAX_NATIVE_READY_TURNS = 256;
 
 type NativeSynchronousSession = NativeSessionHandle &
   Required<Pick<NativeSessionHandle, "waitForCommit">>;
+
+interface NativeAdmittedComponentCommit {
+  readonly acknowledgement: NativeCommitAcknowledgement;
+  readonly bytes: Uint8Array;
+  readonly context: NativeCommitContext;
+}
+
+class NativeCommitDrainError extends Error {
+  readonly transaction: string | null;
+  readonly recoveryRequired: boolean;
+  readonly original: unknown;
+
+  constructor(original: unknown, transaction: string | null, recoveryRequired: boolean) {
+    super(original instanceof Error ? original.message : "native commit drain failed", {
+      cause: original,
+    });
+    this.name = "NativeCommitDrainError";
+    this.original = original;
+    this.transaction = transaction;
+    this.recoveryRequired = recoveryRequired;
+  }
+}
 
 export interface NativeComponentCommit extends ComponentTestNativeOutput {
   readonly applied: NativeAppliedCommit;
@@ -90,9 +115,9 @@ export class NativeComponentRenderer {
   }
 
   commit(request: NativeComponentRenderRequest): NativeComponentCommit {
-    const acknowledgement = this.#admitCommit(request);
-    waitForNativeCommit(this.#session, acknowledgement.transaction);
-    return this.#publishCommit(acknowledgement);
+    const admitted = this.#admitCommit(request);
+    waitForNativeCommit(this.#session, admitted.acknowledgement.transaction);
+    return this.#publishCommitWithRecovery(admitted);
   }
 
   /**
@@ -101,12 +126,15 @@ export class NativeComponentRenderer {
    * renderer constructor; callers that can yield should prefer this method.
    */
   async commitAsync(request: NativeComponentRenderRequest): Promise<NativeComponentCommit> {
-    const acknowledgement = this.#admitCommit(request);
-    await waitForNativeCommitAsync(this.#session, acknowledgement.transaction);
-    return this.#publishCommit(acknowledgement);
+    const admitted = this.#admitCommit(request);
+    await waitForNativeCommitAsync(this.#session, admitted.acknowledgement.transaction);
+    return this.#publishCommitWithRecoveryAsync(admitted);
   }
 
-  #admitCommit(request: NativeComponentRenderRequest): NativeCommitAcknowledgement {
+  #admitCommit(
+    request: NativeComponentRenderRequest,
+    fullFrame = false,
+  ): NativeAdmittedComponentCommit {
     if (this.#disposed) throw new Error("native component renderer is disposed");
     const element = request.element ?? request.rendered?.element;
     const scene = request.scene ?? request.rendered?.scene;
@@ -137,7 +165,7 @@ export class NativeComponentRenderer {
             }),
           ];
     });
-    const context = Object.freeze({
+    const context: NativeCommitContext = Object.freeze({
       sessionGeneration: request.artifacts.sessionGeneration,
       sceneRevision: request.artifacts.sceneRevision,
       rootEpoch: request.artifacts.sceneRevision,
@@ -146,12 +174,64 @@ export class NativeComponentRenderer {
       colorDepth: environmentResult.value.colorDepth,
       noColor: environmentResult.value.noColor,
       targetBindings: Object.freeze(targetBindings),
+      ...(fullFrame ? { fullFrame: true } : {}),
     });
+    return this.#admitEncodedCommit(reconciled.encoded, context);
+  }
+
+  #admitEncodedCommit(
+    encoded: Uint8Array,
+    context: NativeCommitContext,
+  ): NativeAdmittedComponentCommit {
     const commitWithContext = this.#session.commitWithContext;
     if (commitWithContext === undefined) {
       throw new Error("native component renderer requires contextual native commits");
     }
-    return commitWithContext.call(this.#session, reconciled.encoded, context);
+    const bytes = new Uint8Array(encoded);
+    const acknowledgement = commitWithContext.call(this.#session, bytes, context);
+    return Object.freeze({ acknowledgement, bytes, context });
+  }
+
+  #publishCommitWithRecovery(admitted: NativeAdmittedComponentCommit): NativeComponentCommit {
+    try {
+      return this.#publishCommit(admitted.acknowledgement);
+    } catch (error: unknown) {
+      if (!canRecoverNativeCommit(error, admitted.acknowledgement, admitted.context)) {
+        throw unwrapNativeCommitError(error);
+      }
+      const recovery = this.#admitEncodedCommit(admitted.bytes, {
+        ...admitted.context,
+        fullFrame: true,
+      });
+      waitForNativeCommit(this.#session, recovery.acknowledgement.transaction);
+      try {
+        return this.#publishCommit(recovery.acknowledgement);
+      } catch (recoveryError: unknown) {
+        throw unwrapNativeCommitError(recoveryError);
+      }
+    }
+  }
+
+  async #publishCommitWithRecoveryAsync(
+    admitted: NativeAdmittedComponentCommit,
+  ): Promise<NativeComponentCommit> {
+    try {
+      return this.#publishCommit(admitted.acknowledgement);
+    } catch (error: unknown) {
+      if (!canRecoverNativeCommit(error, admitted.acknowledgement, admitted.context)) {
+        throw unwrapNativeCommitError(error);
+      }
+      const recovery = this.#admitEncodedCommit(admitted.bytes, {
+        ...admitted.context,
+        fullFrame: true,
+      });
+      await waitForNativeCommitAsync(this.#session, recovery.acknowledgement.transaction);
+      try {
+        return this.#publishCommit(recovery.acknowledgement);
+      } catch (recoveryError: unknown) {
+        throw unwrapNativeCommitError(recoveryError);
+      }
+    }
   }
 
   #publishCommit(acknowledgement: NativeCommitAcknowledgement): NativeComponentCommit {
@@ -235,7 +315,18 @@ function drainApplied(
   session: NativeSessionHandle,
   acknowledgement: NativeCommitAcknowledgement,
 ): NativeAppliedCommit {
-  const events = session.drainEvents(MAX_NATIVE_DRAIN);
+  let events: readonly NativeSemanticEvent[];
+  try {
+    events = session.drainEvents(MAX_NATIVE_DRAIN);
+  } catch (error: unknown) {
+    const recoveryState = session.failedCommitRequiresRecovery?.();
+    const transaction = session.failedCommitTransaction?.() ?? null;
+    throw new NativeCommitDrainError(
+      error,
+      transaction,
+      recoveryState ?? transaction === acknowledgement.transaction,
+    );
+  }
   const event = events.find((candidate) => candidate.transaction === acknowledgement.transaction);
   const applied = event?.applied;
   if (applied === undefined) {
@@ -244,6 +335,23 @@ function drainApplied(
     );
   }
   return applied;
+}
+
+function canRecoverNativeCommit(
+  error: unknown,
+  acknowledgement: NativeCommitAcknowledgement,
+  context: NativeCommitContext,
+): error is NativeCommitDrainError {
+  return (
+    error instanceof NativeCommitDrainError &&
+    error.recoveryRequired &&
+    error.transaction === acknowledgement.transaction &&
+    context.fullFrame !== true
+  );
+}
+
+function unwrapNativeCommitError(error: unknown): unknown {
+  return error instanceof NativeCommitDrainError ? error.original : error;
 }
 
 function hasNativeSynchronousCommit(

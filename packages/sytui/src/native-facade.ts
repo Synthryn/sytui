@@ -9,7 +9,6 @@ import {
   type NativeOrchestratorReconcileReason,
   type NativeOrchestratorSource,
   type NativeOrchestratorSourceCommit,
-  type NodeTerminalNativeInputIngress,
   type NodeTerminalNativeInputResult,
   type NativeSessionHandle,
   type NativeInteractionRouteBridge,
@@ -19,6 +18,7 @@ import { createComponentReconciler } from "@sytui/jsx";
 import type { SytuiApp } from "./facade-types.ts";
 import type { AppSource, UIElement, UIViewport } from "./public-types.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
+import type { NativeFacadeBridgeOptions, NativeInputIngressHost } from "./native-facade-options.ts";
 import { MAX_NATIVE_INPUT_ADMISSIONS } from "./native-input-boundary.ts";
 import { attachNativeFacade } from "./native-facade-lifecycle.ts";
 import type { PendingNativeInput } from "./native-facade-input.ts";
@@ -45,7 +45,12 @@ import {
 import { createNativeFacadeOrchestrator } from "./native-facade-orchestrator.ts";
 import { createNativeFacadeResizeHandler } from "./native-facade-resize.ts";
 import { createNativeFacadeRouteBridge } from "./native-facade-routing.ts";
-import { assertNativeFacadeHealthy, recordNativeFacadeError } from "./native-facade-error.ts";
+import {
+  assertNativeFacadeHealthy,
+  recordNativeFacadeError,
+  reportRecoverableNativeFacadeError,
+  takeNativeFacadeFailureRejection,
+} from "./native-facade-error.ts";
 import { assertNativeOutputAuthority } from "./native-output-authority.ts";
 import { applyNativeFacadeRootCommit } from "./native-facade-root-apply.ts";
 import {
@@ -56,48 +61,6 @@ import {
   shouldAdmitNativeCommit,
   stageNativeRootCorrelation,
 } from "./native-facade-root-support.ts";
-
-type NativeInputIngressHost = {
-  readonly attachNativeInputIngress: (ingress: NodeTerminalNativeInputIngress) => () => void;
-  readonly stopNativeInputAdmissions?: () => Promise<void>;
-};
-
-interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputContext {
-  readonly source: AppSource<State>;
-  readonly viewport: UIViewport;
-  readonly rootProvider?: () => UIElement | null;
-  readonly rootCommitSource?: NativeRootCommitSource;
-  readonly interaction?: InputInteractionHost;
-  readonly routeGeneration?: string;
-  /** Consume terminal interrupt keys at the physical read boundary. */
-  readonly consumeInterrupts?: boolean;
-  readonly sessionFactory?: () => NativeSessionHandle;
-  readonly inputIngressHost?: NativeInputIngressHost;
-  readonly suppressNativeResize?: (operation: () => Promise<void>) => Promise<void>;
-  /** Theme and terminal preferences used by the native retained projection. */
-  readonly theme?: StyleTheme;
-  readonly styleEnvironment?: StyleEnvironment;
-  /** Require the framed output and applied-witness API used by the sole writer. */
-  readonly nativeOutputAuthority?: boolean;
-  readonly onOutput?: NativeOutputHandler;
-  /** Stages the public frame/root witness before native admission. */
-  readonly onNativeRootPrepared?: (correlation: {
-    readonly frame: string;
-    readonly rootEpoch: string;
-  }) => void;
-  /** Cancels a prepared witness when publication aborts before host admission. */
-  readonly onNativeRootAborted?: (correlation: {
-    readonly frame: string;
-    readonly rootEpoch: string;
-  }) => void;
-  /** Called after the initial native output reconciliation has drained. */
-  readonly onNativeOutputReady?: () => void;
-  /** Binds an applied native witness before its bytes reach the host writer. */
-  readonly onNativeOutputCorrelation?: (watermark: NativeOutputWatermark) => void;
-  /** Called for an applied native commit that emitted no output bytes. */
-  readonly onNativeOutputComplete?: (watermark: NativeOutputWatermark) => void;
-  readonly onError?: (error: unknown) => void | Promise<void>;
-}
 
 type NativeFacadeSource = NativeOrchestratorSource;
 interface SourceWithIdle<State> extends AppSource<State> {
@@ -452,6 +415,12 @@ export class NativeFacadeBridge<State> {
             this.#pendingCommitQueue,
             this.#pendingCommits,
           );
+        },
+        onCommitFailure: (transaction, recoveryRequired, error): void => {
+          if (transaction !== null) this.#pendingCommits.delete(transaction);
+          if (recoveryRequired === true && error !== undefined) {
+            this.#recordRecoverableOutputError(error);
+          }
         },
         shouldAdmitCommit: (submission) =>
           shouldAdmitNativeCommit(submission, this.#abortedRootEpochs, this.#pendingCommitQueue),
@@ -812,18 +781,19 @@ export class NativeFacadeBridge<State> {
       getFailure: () => this.#failure,
       onError: this.#onError,
       rejectPendingInput: (cause) => this.#rejectPendingNativeInput(cause),
-      setFailure: (cause) => {
-        this.#failure = cause;
-      },
-      setLastError: (cause) => {
-        this.#lastError = cause;
-      },
-      takeFailureRejection: () => {
-        const reject = this.#rejectFailure;
-        this.#rejectFailure = null;
-        return reject;
-      },
+      setFailure: (cause) => (this.#failure = cause),
+      setLastError: (cause) => (this.#lastError = cause),
+      takeFailureRejection: () =>
+        takeNativeFacadeFailureRejection(
+          () => this.#rejectFailure,
+          () => (this.#rejectFailure = null),
+        ),
     });
+  }
+
+  #recordRecoverableOutputError(error: unknown): void {
+    this.#lastError = error;
+    reportRecoverableNativeFacadeError(error, this.#onError, (cause) => this.#recordError(cause));
   }
 
   #rejectPendingNativeInput(error: unknown): void {

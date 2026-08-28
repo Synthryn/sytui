@@ -9,6 +9,29 @@ interface NativeFacadeErrorState {
   readonly takeFailureRejection: () => ((error: unknown) => void) | null;
 }
 
+export function reportRecoverableNativeFacadeError(
+  error: unknown,
+  onError: ((error: unknown) => void | Promise<void>) | undefined,
+  onReporterError: (error: unknown) => void,
+): void {
+  if (onError === undefined) return;
+  try {
+    const result = onError(error);
+    if (result !== undefined) void observeRecoverableNativeFacadeReporter(result, onReporterError);
+  } catch (cause: unknown) {
+    onReporterError(cause);
+  }
+}
+
+export function takeNativeFacadeFailureRejection(
+  getRejection: () => ((error: unknown) => void) | null,
+  clearRejection: () => void,
+): ((error: unknown) => void) | null {
+  const rejection = getRejection();
+  clearRejection();
+  return rejection;
+}
+
 export function assertNativeFacadeHealthy(failure: unknown, orchestratorFailure: unknown): void {
   const error = failure ?? orchestratorFailure ?? null;
   if (error === null) return;
@@ -41,5 +64,16 @@ async function observeNativeFacadeReporter(
   } catch (cause: unknown) {
     if (state.getFailure() === null) state.setFailure(cause);
     state.setLastError(cause);
+  }
+}
+
+async function observeRecoverableNativeFacadeReporter(
+  result: Promise<void>,
+  onReporterError: (error: unknown) => void,
+): Promise<void> {
+  try {
+    await result;
+  } catch (cause: unknown) {
+    onReporterError(cause);
   }
 }
