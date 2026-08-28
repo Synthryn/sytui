@@ -24,10 +24,9 @@ import { attachNativeFacade } from "./native-facade-lifecycle.ts";
 import type { PendingNativeInput } from "./native-facade-input.ts";
 import { nativeError, type NativeOutputHandler } from "./native-output-boundary.ts";
 import {
-  awaitNativeFacadeRoute,
   detachNativeFacadeResources,
+  disposeNativeFacadeResources,
   disposeNativeFacadeSession,
-  observeNativeFacadeCleanup,
 } from "./native-facade-disposal.ts";
 import { drainNativeFacadeOutput, nativeOutputWatermark } from "./native-facade-output.ts";
 import {
@@ -148,6 +147,8 @@ export class NativeFacadeBridge<State> {
   #unsubscribe: (() => void) | null = null;
   #startOperation: Promise<void> | null = null;
   #disposeOperation: Promise<void> | null = null;
+  #disposeResourcesOperation: Promise<void> | null = null;
+  #disposeRequested = false;
   #outputTail: Promise<void> = Promise.resolve();
   #backgroundTail: Promise<void> = Promise.resolve();
   #rootCommitTail: Promise<void> = Promise.resolve();
@@ -373,9 +374,24 @@ export class NativeFacadeBridge<State> {
 
   async dispose(): Promise<void> {
     if (this.#disposeOperation !== null) return this.#disposeOperation;
+    this.#disposeRequested = true;
+    const startOperation = this.#startOperation;
+    const operation =
+      startOperation === null
+        ? this.#disposeNow()
+        : startOperation.then(
+            () => this.#disposeNow(),
+            () => this.#disposeNow(),
+          );
+    this.#disposeOperation = operation;
+    return operation;
+  }
+
+  #disposeNow(): Promise<void> {
+    if (this.#disposeResourcesOperation !== null) return this.#disposeResourcesOperation;
     this.#disposed = true;
     const operation = this.#disposeResources();
-    this.#disposeOperation = operation;
+    this.#disposeResourcesOperation = operation;
     return operation;
   }
 
@@ -465,7 +481,7 @@ export class NativeFacadeBridge<State> {
     } catch (error: unknown) {
       this.#recordError(error);
       try {
-        await this.dispose();
+        if (!this.#disposeRequested) await this.#disposeNow();
       } catch (cleanupError: unknown) {
         throw new AggregateError([error, cleanupError], "native facade startup failed", {
           cause: cleanupError,
@@ -475,97 +491,77 @@ export class NativeFacadeBridge<State> {
     }
   }
 
-  async #disposeResources(): Promise<void> {
-    const failures: unknown[] = [];
+  #disposeResources(): Promise<void> {
     this.#disposing = true;
-    this.#rejectPendingNativeInput(new Error("native facade bridge is disposing"));
-    // Stop semantic ingress before joining the native scheduler.
     const nativeRouteBridge = this.#nativeRouteBridge;
-    nativeRouteBridge?.close();
-    await this.#observeCleanup(async () => {
-      await this.#inputIngressHost?.stopNativeInputAdmissions?.();
-    }, failures);
     const preparedRoot = this.#preparedRootCommit;
-    if (preparedRoot !== null) {
-      rememberAbortedRootEpoch(this.#abortedRootEpochs, preparedRoot.epoch);
-      await this.#observeCleanup(
-        () =>
-          Promise.resolve().then(() =>
-            cancelNativeRootCorrelation(this.#onNativeRootAborted, preparedRoot),
-          ),
-        failures,
-      );
-    }
-    this.#backgroundPending = false;
-    this.#pendingRootCommit = null;
-    this.#preparedRootCommit = null;
-    this.#committedRootCommit = null;
-    this.#removeRootCommit?.();
-    this.#removeRootCommit = null;
-    this.#removeInputIngress?.();
-    this.#removeInputIngress = null;
-    await this.#observeCleanup(() => this.#rootCommitTail, failures);
-    await this.#observeCleanup(() => this.#backgroundTail, failures);
-    await this.#observeCleanup(() => this.#outputTail, failures);
-    let routeUnsettled = false;
-    if (nativeRouteBridge !== null) {
-      routeUnsettled = !(await awaitNativeFacadeRoute(nativeRouteBridge, (error: unknown) => {
-        failures.push(error);
-        this.#recordError(error);
-      }));
-    }
-    if (routeUnsettled) {
-      if (nativeRouteBridge !== null)
-        await this.#observeCleanup(() => this.#detachDisposeResources(nativeRouteBridge), failures);
-      this.#started = false;
-      if (failures.length === 1) throw nativeError(failures[0]);
-      if (failures.length > 1) {
-        throw new AggregateError(failures, "native facade disposal failed");
-      }
-      return;
-    }
     const orchestrator = this.#orchestrator;
-    this.#orchestrator = null;
-    await this.#observeCleanup(async () => {
-      if (orchestrator !== null) await orchestrator.disposeAsync();
-      else this.#sourceBoundary.dispose();
-    }, failures);
-    await this.#observeCleanup(() => this.#outputTail, failures);
-    if (this.#outputFailure !== null && !failures.includes(this.#outputFailure)) {
-      failures.push(this.#outputFailure);
-    }
-    this.#nativeRouteBridge = null;
-    this.#inputAdmissions.length = 0;
-    this.#pendingCommitQueue.length = 0;
-    this.#pendingCommits.clear();
-    this.#pendingNativePublications.length = 0;
-    this.#lastNativeCommit = null;
-    const reconciler = this.#reconciler;
-    this.#reconciler = null;
-    if (orchestrator === null && reconciler !== null) {
-      try {
-        reconciler.dispose();
-      } catch (error: unknown) {
-        failures.push(error);
-        this.#recordError(error);
-      }
-    }
-    const session = this.#session;
-    this.#session = null;
-    disposeNativeFacadeSession(session, (error: unknown) => {
-      failures.push(error);
-      this.#recordError(error);
+    return disposeNativeFacadeResources({
+      abortPreparedRoot:
+        preparedRoot === null
+          ? undefined
+          : () => {
+              rememberAbortedRootEpoch(this.#abortedRootEpochs, preparedRoot.epoch);
+              return Promise.resolve().then(() =>
+                cancelNativeRootCorrelation(this.#onNativeRootAborted, preparedRoot),
+              );
+            },
+      clearPendingState: () => {
+        this.#backgroundPending = false;
+        this.#pendingRootCommit = null;
+        this.#preparedRootCommit = null;
+        this.#committedRootCommit = null;
+        this.#removeRootCommit?.();
+        this.#removeRootCommit = null;
+        this.#removeInputIngress?.();
+        this.#removeInputIngress = null;
+      },
+      detachDisposeResources: () =>
+        nativeRouteBridge === null
+          ? Promise.resolve()
+          : this.#detachDisposeResources(nativeRouteBridge),
+      disposeFinalResources: (failures) => {
+        this.#nativeRouteBridge = null;
+        this.#inputAdmissions.length = 0;
+        this.#pendingCommitQueue.length = 0;
+        this.#pendingCommits.clear();
+        this.#pendingNativePublications.length = 0;
+        this.#lastNativeCommit = null;
+        const reconciler = this.#reconciler;
+        this.#reconciler = null;
+        if (orchestrator === null && reconciler !== null) {
+          try {
+            reconciler.dispose();
+          } catch (error: unknown) {
+            failures.push(error);
+            this.#recordError(error);
+          }
+        }
+        const session = this.#session;
+        this.#session = null;
+        disposeNativeFacadeSession(session, (error: unknown) => {
+          failures.push(error);
+          this.#recordError(error);
+        });
+        this.#unsubscribe = null;
+      },
+      disposeOrchestrator: async () => {
+        this.#orchestrator = null;
+        if (orchestrator !== null) await orchestrator.disposeAsync();
+        else this.#sourceBoundary.dispose();
+      },
+      inputIngressHost: this.#inputIngressHost,
+      onError: (error: unknown) => this.#recordError(error),
+      outputFailure: () => this.#outputFailure,
+      outputTail: () => this.#outputTail,
+      rejectPendingNativeInput: () =>
+        this.#rejectPendingNativeInput(new Error("native facade bridge is disposing")),
+      routeBridge: nativeRouteBridge,
+      setStarted: (started) => {
+        this.#started = started;
+      },
+      tails: [() => this.#rootCommitTail, () => this.#backgroundTail, () => this.#outputTail],
     });
-    this.#unsubscribe = null;
-    this.#started = false;
-    if (failures.length === 1) throw nativeError(failures[0]);
-    if (failures.length > 1) {
-      throw new AggregateError(failures, "native facade disposal failed");
-    }
-  }
-
-  async #observeCleanup(operation: () => Promise<void>, failures: unknown[]): Promise<void> {
-    await observeNativeFacadeCleanup(operation, failures, (error) => this.#recordError(error));
   }
 
   #detachDisposeResources(nativeRouteBridge: NativeInteractionRouteBridge): Promise<void> {

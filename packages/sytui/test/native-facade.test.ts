@@ -897,6 +897,32 @@ describe("native public facade bridge", () => {
     expect(bridge.disposed).toBe(true);
   });
 
+  it("waits for native startup before disposing a pre-close bridge", async () => {
+    const outputStarted = Promise.withResolvers<void>();
+    const releaseOutput = Promise.withResolvers<void>();
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+      onOutput: async (bytes) => {
+        outputStarted.resolve();
+        await releaseOutput.promise;
+        return nativeOutputReceipt(bytes, 1);
+      },
+    });
+
+    const starting = bridge.start();
+    await outputStarted.promise;
+    const disposing = bridge.dispose();
+    expect(session.isDisposed()).toBe(false);
+    releaseOutput.resolve();
+
+    await expect(starting).resolves.toBeUndefined();
+    await expect(disposing).resolves.toBeUndefined();
+    expect(session.isDisposed()).toBe(true);
+  });
+
   it("rolls back every native resource when source subscription fails", async () => {
     const session = new FakeNativeSession();
     const failure = new Error("source subscription failed");
