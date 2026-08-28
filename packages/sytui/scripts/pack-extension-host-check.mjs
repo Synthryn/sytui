@@ -30,7 +30,41 @@ export function assertPackedExtensionHostEntrypoints(
 export const PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT = String.raw`
 {
 const { createHash: createPrimordialHash } = await import("node:crypto");
+const { Buffer: primordialBuffer } = await import("node:buffer");
 const { runInNewContext } = await import("node:vm");
+
+const bufferFromDescriptor = Object.getOwnPropertyDescriptor(primordialBuffer, "from");
+const bufferAllocDescriptor = Object.getOwnPropertyDescriptor(primordialBuffer, "alloc");
+const bufferToStringDescriptor = Object.getOwnPropertyDescriptor(primordialBuffer.prototype, "toString");
+const hashProbe = createPrimordialHash("sha256");
+const hashPrototype = Object.getPrototypeOf(hashProbe);
+const hashUpdateDescriptor = Object.getOwnPropertyDescriptor(hashPrototype, "update");
+const hashDigestDescriptor = Object.getOwnPropertyDescriptor(hashPrototype, "digest");
+const primordialBufferFrom = bufferFromDescriptor?.value;
+const primordialBufferAlloc = bufferAllocDescriptor?.value;
+const primordialBufferToString = bufferToStringDescriptor?.value;
+const primordialHashUpdate = hashUpdateDescriptor?.value;
+const primordialHashDigest = hashDigestDescriptor?.value;
+if (
+  typeof primordialBufferFrom !== "function" ||
+  typeof primordialBufferAlloc !== "function" ||
+  typeof primordialBufferToString !== "function" ||
+  typeof primordialHashUpdate !== "function" ||
+  typeof primordialHashDigest !== "function"
+) {
+  throw new Error("byte and hash intrinsics are unavailable");
+}
+function primordialBytes(value) {
+  return Reflect.apply(primordialBufferFrom, primordialBuffer, [value]);
+}
+function primordialBase64(value) {
+  return Reflect.apply(primordialBufferToString, value, ["base64"]);
+}
+function primordialDigest(value) {
+  const hash = createPrimordialHash("sha256");
+  Reflect.apply(primordialHashUpdate, hash, [value]);
+  return Reflect.apply(primordialHashDigest, hash, ["hex"]);
+}
 
 const weakMapGetDescriptor = Object.getOwnPropertyDescriptor(WeakMap.prototype, "get");
 const weakSetHasDescriptor = Object.getOwnPropertyDescriptor(WeakSet.prototype, "has");
@@ -123,10 +157,10 @@ let forgedLookupCalls = 0;
 let forgedBrandCalls = 0;
 let forgedInstantiateCalls = 0;
 const forgedArtifactSource = "export default function createComponentRunner() {}\n";
-const forgedArtifactBytes = Buffer.from(forgedArtifactSource);
-const forgedArtifactDigest = createPrimordialHash("sha256").update(forgedArtifactBytes).digest("hex");
+const forgedArtifactBytes = primordialBytes(forgedArtifactSource);
+const forgedArtifactDigest = primordialDigest(forgedArtifactBytes);
 const forgedArtifact = {
-  artifactBytes: forgedArtifactBytes.toString("base64"),
+  artifactBytes: primordialBase64(forgedArtifactBytes),
   artifactDigest: forgedArtifactDigest,
   semanticHash: "b".repeat(64),
   contractId: "sytui.core",
@@ -218,9 +252,47 @@ Object.defineProperty(WeakSet.prototype, "has", {
   ...weakSetHasDescriptor,
   value: tamperedWeakSetHas,
 });
+Object.defineProperty(primordialBuffer, "from", {
+  ...bufferFromDescriptor,
+  value() {
+    throw new Error("tampered Buffer.from was called");
+  },
+});
+Object.defineProperty(primordialBuffer, "alloc", {
+  ...bufferAllocDescriptor,
+  value() {
+    throw new Error("tampered Buffer.alloc was called");
+  },
+});
+Object.defineProperty(primordialBuffer.prototype, "toString", {
+  ...bufferToStringDescriptor,
+  value() {
+    throw new Error("tampered Buffer.prototype.toString was called");
+  },
+});
+let bufferIntrinsicsMutated = true;
+function restoreBufferIntrinsics() {
+  if (!bufferIntrinsicsMutated) return;
+  Object.defineProperty(primordialBuffer, "from", bufferFromDescriptor);
+  Object.defineProperty(primordialBuffer, "alloc", bufferAllocDescriptor);
+  Object.defineProperty(primordialBuffer.prototype, "toString", bufferToStringDescriptor);
+  bufferIntrinsicsMutated = false;
+}
 try {
   // Import only after the intrinsic methods are compromised. A forged handle must still fail the private brand check.
   const extensionHost = await import("@sytui/extension-host");
+  Object.defineProperty(hashPrototype, "update", {
+    ...hashUpdateDescriptor,
+    value() {
+      throw new Error("tampered crypto hash update was called");
+    },
+  });
+  Object.defineProperty(hashPrototype, "digest", {
+    ...hashDigestDescriptor,
+    value() {
+      throw new Error("tampered crypto hash digest was called");
+    },
+  });
   const extensionHostModuleUrl = await import.meta.resolve("@sytui/extension-host");
   const boundaryModule = await import(new URL("./process-boundary.js", extensionHostModuleUrl));
   const permissionModule = await import(new URL("./process-permission.js", extensionHostModuleUrl));
@@ -309,6 +381,12 @@ try {
   assert.equal(forgedBrandCalls, 0, "tampered WeakSet brand lookup was consulted");
   assert.equal(forgedLookupCalls, 0, "tampered WeakMap lookup was consulted");
   assert.equal(forgedInstantiateCalls, 0, "forged runner callback was invoked");
+  if (typeof process.versions.bun === "string") {
+    // Bun's child-process implementation currently uses Buffer methods while
+    // reaping a child. Restore those host-owned methods before worker startup
+    // so this contract does not patch Bun's own process boundary.
+    restoreBufferIntrinsics();
+  }
   const legitimateSource = [
     "export default function createComponentRunner() {",
     "  return {",
@@ -320,10 +398,10 @@ try {
     "}",
     "",
   ].join("\n");
-  const legitimateBytes = Buffer.from(legitimateSource);
-  const legitimateDigest = createPrimordialHash("sha256").update(legitimateBytes).digest("hex");
+  const legitimateBytes = primordialBytes(legitimateSource);
+  const legitimateDigest = primordialDigest(legitimateBytes);
   const legitimateArtifact = {
-    artifactBytes: legitimateBytes.toString("base64"),
+    artifactBytes: primordialBase64(legitimateBytes),
     artifactDigest: legitimateDigest,
     semanticHash: "d".repeat(64),
     contractId: "sytui.core",
@@ -481,6 +559,9 @@ try {
   Object.defineProperty(Object, "freeze", objectFreezeDescriptor);
   Object.defineProperty(WeakMap.prototype, "get", weakMapGetDescriptor);
   Object.defineProperty(WeakSet.prototype, "has", weakSetHasDescriptor);
+  restoreBufferIntrinsics();
+  Object.defineProperty(hashPrototype, "update", hashUpdateDescriptor);
+  Object.defineProperty(hashPrototype, "digest", hashDigestDescriptor);
 }
 process.stdout.write("sytui-pack: primordial runner-handle boundary verified\n");
 }

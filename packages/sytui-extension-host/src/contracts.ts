@@ -1,4 +1,5 @@
 import type { JsonValue, ResourceProfile, SYTUI_CORE_REVISION } from "@sytui/spec";
+import { immutableArray, immutableRecord } from "./detached-record.ts";
 
 export const COMPONENT_WORLD_REVISION = "0.1" as const;
 export const MAX_COMPONENT_IMPORTS = 32;
@@ -342,7 +343,10 @@ export interface ComponentHostAdmission {
 }
 
 export function componentSuccess<Value>(value: Value): ComponentHostResult<Value> {
-  return Object.freeze({ ok: true as const, value });
+  return immutableRecord<ComponentHostResult<Value>>([
+    ["ok", true as const],
+    ["value", value],
+  ]);
 }
 
 export function componentFailure(
@@ -356,22 +360,33 @@ export function componentFailure(
   retryability: ComponentHostError["retryability"] = "after-correction",
   terminalOutcome: ComponentHostError["terminalOutcome"] = "rejected",
 ): ComponentHostResult<never> {
-  return Object.freeze({
-    ok: false as const,
-    error: Object.freeze({
-      code,
-      class: errorClass,
-      operation,
-      instanceId: context.instanceId ?? null,
-      generation: context.generation ?? null,
-      expected: Object.freeze(expected.map(sanitizeErrorText)),
-      received: Object.freeze(received.map(sanitizeErrorText)),
-      remedy: sanitizeErrorText(remedy),
-      retryability,
-      terminalOutcome,
-      redacted: true as const,
-    }),
-  });
+  const expectedValues: string[] = [];
+  const receivedValues: string[] = [];
+  for (let index = 0; index < expected.length; index += 1) {
+    expectedValues[index] = sanitizeErrorText(expected[index] ?? "");
+  }
+  for (let index = 0; index < received.length; index += 1) {
+    receivedValues[index] = sanitizeErrorText(received[index] ?? "");
+  }
+  return immutableRecord<ComponentHostResult<never>>([
+    ["ok", false as const],
+    [
+      "error",
+      immutableRecord<ComponentHostError>([
+        ["code", code],
+        ["class", errorClass],
+        ["operation", operation],
+        ["instanceId", context.instanceId ?? null],
+        ["generation", context.generation ?? null],
+        ["expected", immutableArray(expectedValues)],
+        ["received", immutableArray(receivedValues)],
+        ["remedy", sanitizeErrorText(remedy)],
+        ["retryability", retryability],
+        ["terminalOutcome", terminalOutcome],
+        ["redacted", true as const],
+      ]),
+    ],
+  ]);
 }
 
 function sanitizeErrorText(value: string): string {

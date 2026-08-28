@@ -3,6 +3,120 @@ import { readFileSync } from "node:fs";
 import { createContext, Script, SourceTextModule } from "node:vm";
 
 const textEncoder = new TextEncoder();
+const textEncoderEncode = TextEncoder.prototype.encode;
+const textDecoder = new TextDecoder("utf-8", { fatal: true });
+const textDecoderDecode = TextDecoder.prototype.decode;
+const reflectApply = Reflect.apply;
+const uint8ArrayConstructor = Uint8Array;
+const stringCharCodeAt = String.prototype.charCodeAt;
+const stringCharAt = String.prototype.charAt;
+
+function encodeUtf8(value) {
+  return reflectApply(textEncoderEncode, textEncoder, [value]);
+}
+
+function decodeUtf8(value) {
+  return reflectApply(textDecoderDecode, textDecoder, [value]);
+}
+
+function writeUint32Be(value, length, offset) {
+  value[offset] = Math.floor(length / 0x1000000) & 0xff;
+  value[offset + 1] = Math.floor(length / 0x10000) & 0xff;
+  value[offset + 2] = Math.floor(length / 0x100) & 0xff;
+  value[offset + 3] = length & 0xff;
+}
+
+function readUint32Be(value, offset) {
+  return (
+    ((value[offset] ?? 0) << 24) |
+    ((value[offset + 1] ?? 0) << 16) |
+    ((value[offset + 2] ?? 0) << 8) |
+    (value[offset + 3] ?? 0)
+  ) >>> 0;
+}
+
+function concatBytes(left, right) {
+  const output = new uint8ArrayConstructor(left.byteLength + right.byteLength);
+  for (let index = 0; index < left.byteLength; index += 1) output[index] = left[index] ?? 0;
+  for (let index = 0; index < right.byteLength; index += 1) {
+    output[left.byteLength + index] = right[index] ?? 0;
+  }
+  return output;
+}
+
+function copyBytes(value, start, end) {
+  const output = new uint8ArrayConstructor(end - start);
+  for (let index = start; index < end; index += 1) output[index - start] = value[index] ?? 0;
+  return output;
+}
+
+const base64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+function base64Value(value, offset) {
+  const code = reflectApply(stringCharCodeAt, value, [offset]);
+  if (code === 61) return -2;
+  if (code >= 65 && code <= 90) return code - 65;
+  if (code >= 97 && code <= 122) return code - 97 + 26;
+  if (code >= 48 && code <= 57) return code - 48 + 52;
+  if (code === 43) return 62;
+  if (code === 47) return 63;
+  return -1;
+}
+
+function encodeBase64(value) {
+  let output = "";
+  for (let offset = 0; offset < value.byteLength; offset += 3) {
+    const first = value[offset] ?? 0;
+    const hasSecond = offset + 1 < value.byteLength;
+    const hasThird = offset + 2 < value.byteLength;
+    const second = hasSecond ? value[offset + 1] ?? 0 : 0;
+    const third = hasThird ? value[offset + 2] ?? 0 : 0;
+    output += reflectApply(stringCharAt, base64Alphabet, [first >> 2]);
+    output += reflectApply(stringCharAt, base64Alphabet, [((first & 3) << 4) | (second >> 4)]);
+    output += hasSecond
+      ? reflectApply(stringCharAt, base64Alphabet, [((second & 15) << 2) | (third >> 6)])
+      : "=";
+    output += hasThird ? reflectApply(stringCharAt, base64Alphabet, [third & 63]) : "=";
+  }
+  return output;
+}
+
+function decodeBase64(value) {
+  if (value.length === 0 || value.length % 4 !== 0) throw new Error("invalid artifact bytes");
+  let padding = 0;
+  if (reflectApply(stringCharCodeAt, value, [value.length - 1]) === 61) padding += 1;
+  if (reflectApply(stringCharCodeAt, value, [value.length - 2]) === 61) padding += 1;
+  if (padding > 2) throw new Error("invalid artifact bytes");
+  const byteLength = (value.length / 4) * 3 - padding;
+  if (byteLength <= 0) throw new Error("invalid artifact bytes");
+  const output = new uint8ArrayConstructor(byteLength);
+  let outputOffset = 0;
+  for (let offset = 0; offset < value.length; offset += 4) {
+    const finalGroup = offset + 4 === value.length;
+    const first = base64Value(value, offset);
+    const second = base64Value(value, offset + 1);
+    const third = base64Value(value, offset + 2);
+    const fourth = base64Value(value, offset + 3);
+    if (first < 0 || second < 0 || third < -2 || fourth < -2) throw new Error("invalid artifact bytes");
+    if (!finalGroup && (third < 0 || fourth < 0)) throw new Error("invalid artifact bytes");
+    if (third === -2 && (!finalGroup || fourth !== -2 || (second & 15) !== 0)) {
+      throw new Error("invalid artifact bytes");
+    }
+    if (fourth === -2 && (third === -1 || (third >= 0 && (third & 3) !== 0))) throw new Error("invalid artifact bytes");
+    output[outputOffset] = (first << 2) | (second >> 4);
+    outputOffset += 1;
+    if (outputOffset < byteLength && third >= 0) {
+      output[outputOffset] = ((second & 15) << 4) | (third >> 2);
+      outputOffset += 1;
+    }
+    if (outputOffset < byteLength && fourth >= 0) {
+      output[outputOffset] = ((third & 3) << 6) | fourth;
+      outputOffset += 1;
+    }
+  }
+  if (encodeBase64(output) !== value) throw new Error("invalid artifact bytes");
+  return output;
+}
 
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -25,11 +139,11 @@ const PROCESS_FRAME_OVERHEAD_BYTES = 4 * 1024;
 const processFrameLimit = Math.max(config.messageBytes, config.outputBytes) * 2 + PROCESS_FRAME_OVERHEAD_BYTES;
 function writeProcessFrame(value) {
   const frame = JSON.stringify(value);
-  const payload = Buffer.from(frame, "utf8");
+  const payload = encodeUtf8(frame);
   if (payload.byteLength > processFrameLimit) throw new Error("Component process frame exceeded its limit");
-  const packet = Buffer.allocUnsafe(payload.byteLength + 4);
-  packet.writeUInt32BE(payload.byteLength, 0);
-  payload.copy(packet, 4);
+  const packet = new uint8ArrayConstructor(payload.byteLength + 4);
+  writeUint32Be(packet, payload.byteLength, 0);
+  for (let index = 0; index < payload.byteLength; index += 1) packet[index + 4] = payload[index] ?? 0;
   process.stdout.write(packet);
 }
 
@@ -277,7 +391,7 @@ function resolveImport(specifier) {
 }
 
 async function loadRunner() {
-  const source = Buffer.from(config.artifactBytes, "base64").toString("utf8");
+  const source = decodeUtf8(decodeBase64(config.artifactBytes));
   const artifact = new SourceTextModule(source, {
     context,
     identifier: "sytui:artifact",
@@ -355,7 +469,7 @@ function validMessage(message) {
     Number.isSafeInteger(message.id) &&
     ["start", "turn", "stop"].includes(message.operation) &&
     typeof message.requestFrame === "string" &&
-    textEncoder.encode(message.requestFrame).byteLength <= config.messageBytes
+    encodeUtf8(message.requestFrame).byteLength <= config.messageBytes
   );
 }
 
@@ -398,21 +512,21 @@ async function handle(message) {
 }
 
 let inFlight = false;
-let input = Buffer.alloc(0);
+let input = new uint8ArrayConstructor(0);
 
 function receiveInput(chunk) {
   if (input.byteLength + chunk.byteLength > processFrameLimit + 4) {
     throw new Error("Component process input exceeded its frame limit");
   }
-  input = Buffer.concat([input, chunk]);
+  input = concatBytes(input, chunk);
   while (input.byteLength >= 4) {
-    const payloadBytes = input.readUInt32BE(0);
+    const payloadBytes = readUint32Be(input, 0);
     if (payloadBytes > processFrameLimit || input.byteLength < payloadBytes + 4) {
       if (payloadBytes > processFrameLimit) throw new Error("Component process frame exceeded its limit");
       return;
     }
-    const payload = input.subarray(4, payloadBytes + 4).toString("utf8");
-    input = input.subarray(payloadBytes + 4);
+    const payload = decodeUtf8(copyBytes(input, 4, payloadBytes + 4));
+    input = copyBytes(input, payloadBytes + 4, input.byteLength);
     let message;
     try {
       message = JSON.parse(payload);

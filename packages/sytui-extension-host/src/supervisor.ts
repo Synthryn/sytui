@@ -1,11 +1,4 @@
-import { createHash } from "node:crypto";
-
-import {
-  SYTUI_CORE_REVISION,
-  isContractIdentifier,
-  isSha256Digest,
-  normalizeJsonValue,
-} from "@sytui/spec";
+import { SYTUI_CORE_REVISION, isContractIdentifier, isSha256Digest } from "@sytui/spec";
 import {
   componentFailure,
   componentSuccess,
@@ -33,8 +26,20 @@ import {
 } from "./process-runner.ts";
 import { trustedProcessBoundaryAvailability } from "./process-boundary.ts";
 import { copyRunnerStringList } from "./runner-input.ts";
+import {
+  detachJsonValue,
+  hasExactDataKeys,
+  immutableArray,
+  immutableRecord,
+  isDetachedArray,
+  readDataProperty,
+  MISSING_DATA_PROPERTY,
+} from "./detached-record.ts";
+import { decodeCanonicalBase64, sha256Hex } from "./trusted-bytes.ts";
 
-const SYSTEM_CLOCK: ComponentHostClock = Object.freeze({ now: (): number => Date.now() });
+const SYSTEM_CLOCK: ComponentHostClock = { now: (): number => Date.now() };
+const REFLECT_APPLY = Reflect.apply;
+const STRING_CHAR_CODE_AT = String.prototype["charCodeAt"];
 
 const COMPONENT_RUNNER_HANDLE_TOKEN = {};
 let readRunnerHandleBinding: (candidate: ComponentRunnerHandle) => RunnerHandleRecord | null = () =>
@@ -56,7 +61,6 @@ export class ComponentRunnerHandle {
       throw new TypeError("Component runner handles are created by the host");
     }
     this.#binding = binding;
-    Object.freeze(this);
   }
 
   static {
@@ -115,7 +119,7 @@ export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunn
   });
 }
 
-const TRUSTED_ARTIFACT_KEYS = Object.freeze([
+const TRUSTED_ARTIFACT_KEYS = [
   "artifactBytes",
   "artifactDigest",
   "semanticHash",
@@ -125,8 +129,8 @@ const TRUSTED_ARTIFACT_KEYS = Object.freeze([
   "provenanceDigest",
   "publisher",
   "imports",
-]);
-const PUBLISHER_KEYS = Object.freeze(["name", "source"]);
+];
+const PUBLISHER_KEYS = ["name", "source"];
 const MAX_TRUSTED_IMPORTS = 32;
 const MAX_TRUSTED_ARTIFACT_BASE64_LENGTH = 4 * Math.ceil(MAX_COMPONENT_ARTIFACT_BYTES / 3);
 
@@ -175,13 +179,13 @@ function createSupervisor(
   }
   const currentPlatform = currentPlatformIdentifier();
   if (
-    !admission.value.manifest.platforms.includes("universal") &&
-    !admission.value.manifest.platforms.includes(currentPlatform)
+    !containsString(admission.value.manifest.platforms, "universal") &&
+    !containsString(admission.value.manifest.platforms, currentPlatform)
   ) {
     return trustFailure(
       admission.value.manifest,
       `a Component published for current platform ${currentPlatform} or universal`,
-      admission.value.manifest.platforms.join(","),
+      joinStrings(admission.value.manifest.platforms, ","),
     );
   }
   const trustedArtifact = parseTrustedArtifact(trustedArtifactValue(admission.value.policy));
@@ -302,7 +306,7 @@ function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefine
   if (value === undefined) return undefined;
   const preflight = preflightTrustedArtifact(value);
   if (preflight === null) return null;
-  const normalized = normalizeJsonValue(value);
+  const normalized = detachJsonValue(value);
   if (!normalized.ok || !isObject(normalized.value)) return null;
   const object = normalized.value;
   if (!hasExactKeys(object, TRUSTED_ARTIFACT_KEYS)) return null;
@@ -336,19 +340,19 @@ function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefine
   ) {
     return null;
   }
-  const artifactByteDigest = createHash("sha256").update(artifactData).digest("hex");
-  return {
-    artifactBytes,
-    artifactDigest,
-    semanticHash,
-    contractId: "sytui.core",
-    contractRevision,
-    platform,
-    provenanceDigest,
-    publisher,
-    imports,
-    artifactByteDigest,
-  };
+  const artifactByteDigest = sha256Hex(artifactData);
+  return immutableRecord<TrustedArtifact>([
+    ["artifactBytes", artifactBytes],
+    ["artifactDigest", artifactDigest],
+    ["semanticHash", semanticHash],
+    ["contractId", "sytui.core"],
+    ["contractRevision", contractRevision],
+    ["platform", platform],
+    ["provenanceDigest", provenanceDigest],
+    ["publisher", publisher],
+    ["imports", imports],
+    ["artifactByteDigest", artifactByteDigest],
+  ]);
 }
 
 function preflightTrustedArtifact(
@@ -356,23 +360,17 @@ function preflightTrustedArtifact(
 ): Readonly<{ readonly artifactBytes: string }> | null {
   if (!isObject(value)) return null;
   try {
-    const prototype = Reflect.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) return null;
-    const descriptor = Object.getOwnPropertyDescriptor(value, "artifactBytes");
+    const artifactBytes = readDataProperty(value, "artifactBytes");
     if (
-      descriptor === undefined ||
-      !descriptor.enumerable ||
-      !Object.hasOwn(descriptor, "value") ||
-      descriptor.get !== undefined ||
-      descriptor.set !== undefined ||
-      typeof descriptor.value !== "string" ||
-      descriptor.value.length === 0 ||
-      descriptor.value.length > MAX_TRUSTED_ARTIFACT_BASE64_LENGTH ||
-      descriptor.value.length % 4 !== 0
+      artifactBytes === MISSING_DATA_PROPERTY ||
+      typeof artifactBytes !== "string" ||
+      artifactBytes.length === 0 ||
+      artifactBytes.length > MAX_TRUSTED_ARTIFACT_BASE64_LENGTH ||
+      artifactBytes.length % 4 !== 0
     ) {
       return null;
     }
-    return { artifactBytes: descriptor.value };
+    return { artifactBytes };
   } catch {
     return null;
   }
@@ -439,7 +437,11 @@ function sameTrustedArtifact(left: TrustedArtifact, right: TrustedArtifact): boo
 }
 
 function sameStringList(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((value, index) => value === right[index]);
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
 }
 
 function currentPlatformIdentifier(): string {
@@ -465,13 +467,16 @@ function trustFailure(
 }
 
 function parseImports(value: unknown): readonly string[] | null {
-  if (!Array.isArray(value) || value.length > MAX_TRUSTED_IMPORTS) return null;
+  if (typeof value !== "object" || value === null || !isDetachedArray(value)) return null;
+  if (value.length > MAX_TRUSTED_IMPORTS) return null;
   const imports: string[] = [];
-  for (const entry of value) {
-    if (typeof entry !== "string" || !isImport(entry) || imports.includes(entry)) return null;
-    imports.push(entry);
+  for (let index = 0; index < value.length; index += 1) {
+    const entry = value[index];
+    if (typeof entry !== "string" || !isImport(entry) || containsString(imports, entry))
+      return null;
+    imports[index] = entry;
   }
-  return imports;
+  return immutableArray(imports);
 }
 
 function parsePublisher(
@@ -488,8 +493,11 @@ function parsePublisher(
     name.length <= 256 &&
     source.length > 0 &&
     source.length <= 256 &&
-    source.startsWith("https://")
-    ? { name, source }
+    hasHttpsPrefix(source)
+    ? immutableRecord([
+        ["name", name],
+        ["source", source],
+      ])
     : null;
 }
 
@@ -501,29 +509,26 @@ function isImport(value: string): boolean {
   );
 }
 
-function decodeArtifactBytes(value: string): Buffer | null {
-  if (
-    value.length === 0 ||
-    value.length > MAX_TRUSTED_ARTIFACT_BASE64_LENGTH ||
-    value.length % 4 !== 0 ||
-    !/^[A-Za-z0-9+/]+={0,2}$/u.test(value)
-  ) {
-    return null;
+function hasHttpsPrefix(value: string): boolean {
+  const prefix = "https://";
+  if (value.length < prefix.length) return false;
+  for (let index = 0; index < prefix.length; index += 1) {
+    if (
+      REFLECT_APPLY(STRING_CHAR_CODE_AT, value, [index]) !==
+      REFLECT_APPLY(STRING_CHAR_CODE_AT, prefix, [index])
+    ) {
+      return false;
+    }
   }
-  try {
-    const bytes = Buffer.from(value, "base64");
-    return bytes.length > 0 &&
-      bytes.length <= MAX_COMPONENT_ARTIFACT_BYTES &&
-      bytes.toString("base64") === value
-      ? bytes
-      : null;
-  } catch {
-    return null;
-  }
+  return true;
+}
+
+function decodeArtifactBytes(value: string): Uint8Array | null {
+  return decodeCanonicalBase64(value, MAX_COMPONENT_ARTIFACT_BYTES);
 }
 
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return typeof value === "object" && value !== null && !isDetachedArray(value);
 }
 
 function asObject(value: unknown): Readonly<Record<string, unknown>> | null {
@@ -538,11 +543,39 @@ function readString(object: Readonly<Record<string, unknown>>, key: string): str
 function hasExactKeys(
   object: Readonly<Record<string, unknown>>,
   expected: readonly string[],
+  optional: readonly string[] = [],
 ): boolean {
-  const keys = Object.keys(object);
-  return keys.length === expected.length && expected.every((key) => Object.hasOwn(object, key));
+  return hasExactDataKeys(object, expected, optional);
 }
 
 function sameStringSet(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((value) => right.includes(value));
+  if (left.length !== right.length) return false;
+  for (let leftIndex = 0; leftIndex < left.length; leftIndex += 1) {
+    const leftValue = left[leftIndex];
+    let found = false;
+    for (let rightIndex = 0; rightIndex < right.length; rightIndex += 1) {
+      if (leftValue === right[rightIndex]) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) return false;
+  }
+  return true;
+}
+
+function containsString(values: readonly string[], candidate: string): boolean {
+  for (let index = 0; index < values.length; index += 1) {
+    if (values[index] === candidate) return true;
+  }
+  return false;
+}
+
+function joinStrings(values: readonly string[], separator: string): string {
+  let output = "";
+  for (let index = 0; index < values.length; index += 1) {
+    if (index > 0) output += separator;
+    output += values[index] ?? "";
+  }
+  return output;
 }

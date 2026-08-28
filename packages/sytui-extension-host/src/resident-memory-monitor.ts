@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 
 import type { ResidentMemoryAccounting } from "./process-boundary.ts";
+import { decodeProcessOutput } from "./trusted-bytes.ts";
 
 const BYTES_PER_KILOBYTE = 1_024;
 const PROCESS_MEMORY_POLL_MS = 25;
@@ -89,11 +90,13 @@ async function residentMemorySnapshot(
   if (accounting === "cgroup-memory") return await readCgroupMemorySnapshot(entries);
   const pids = entries.map(([pid]) => pid);
   const result = await execFileAsync("/bin/ps", ["-o", "pid=,rss=", "-p", pids.join(",")], {
-    encoding: "utf8",
+    encoding: "buffer",
     maxBuffer: 16 * 1024,
     env: { LC_ALL: "C", LANG: "C", PATH: "/usr/bin:/bin" },
   });
-  return parseResidentMemoryRows(result.stdout, pids);
+  const output = decodeProcessOutput(result.stdout);
+  if (output === undefined) throw new Error("Component process RSS accounting returned no output");
+  return parseResidentMemoryRows(output, pids);
 }
 
 async function readCgroupMemorySnapshot(

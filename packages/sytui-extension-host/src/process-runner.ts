@@ -16,6 +16,15 @@ import {
 } from "./process-boundary.ts";
 import { killLinuxProcessGroup, spawnProcess } from "./process-launcher.ts";
 import { SHARED_RESIDENT_MEMORY_MONITOR } from "./resident-memory-monitor.ts";
+import {
+  concatBytes,
+  copyBytes,
+  decodeUtf8,
+  emptyBytes,
+  encodeUtf8,
+  lengthPrefixedUtf8,
+  readUint32Be,
+} from "./trusted-bytes.ts";
 
 export { processBoundaryAvailability } from "./process-boundary.ts";
 export type { ProcessBoundaryAvailability } from "./process-boundary.ts";
@@ -96,7 +105,7 @@ export class ProcessComponentRunner implements ComponentRunner {
   #cleanupRoot: (() => void) | null = null;
   #resolveReady: (() => void) | null = null;
   #rejectReady: ((cause: Error) => void) | null = null;
-  #input = Buffer.alloc(0);
+  #input = emptyBytes();
   #nextRequestId = 1;
   #terminated = false;
   #readyObserved = false;
@@ -165,7 +174,7 @@ export class ProcessComponentRunner implements ComponentRunner {
     attachErrorHandler(this.#process.stdout, (cause) => this.#fail(cause));
     attachErrorHandler(this.#process.stdio[3], (cause) => this.#fail(cause));
     attachErrorHandler(this.#process.stdio[4], (cause) => this.#fail(cause));
-    this.#process.stdout?.on("data", (chunk: Buffer) => this.#receiveChunk(chunk));
+    this.#process.stdout?.on("data", (chunk: Uint8Array) => this.#receiveChunk(chunk));
     this.#process.on("error", (cause: Error) => this.#fail(cause));
     this.#process.on("close", (code, signal) => {
       this.#releaseMemoryMonitor?.();
@@ -187,7 +196,7 @@ export class ProcessComponentRunner implements ComponentRunner {
         throw new Error("Component artifact process configuration channel is unavailable");
       }
       try {
-        configStream.end(Buffer.from(config, "utf8"));
+        configStream.end(encodeUtf8(config));
       } catch (cause: unknown) {
         this.#terminated = true;
         void this.#terminateProcess().catch(this.#recordCleanupFailure);
@@ -271,10 +280,10 @@ export class ProcessComponentRunner implements ComponentRunner {
   #writeFrame(value: unknown): void {
     const frame = boundedJsonFrame(value, this.#ipcLimit());
     if (frame === null) throw new Error("Component artifact process frame exceeded its limit");
-    const payload = Buffer.from(frame, "utf8");
-    const packet = Buffer.allocUnsafe(payload.byteLength + 4);
-    packet.writeUInt32BE(payload.byteLength, 0);
-    payload.copy(packet, 4);
+    const packet = lengthPrefixedUtf8(frame, this.#ipcLimit());
+    if (packet === null) {
+      throw new Error("Component artifact process frame exceeded its limit");
+    }
     const input = this.#process.stdin;
     if (input === null || input.destroyed || !input.writable) {
       throw new Error("Component artifact process input is closed");
@@ -284,22 +293,22 @@ export class ProcessComponentRunner implements ComponentRunner {
     }
   }
 
-  #receiveChunk(chunk: Buffer): void {
+  #receiveChunk(chunk: Uint8Array): void {
     if (this.#terminated) return;
     if (this.#input.byteLength + chunk.byteLength > this.#ipcLimit() + 4) {
       this.#protocolFailure();
       return;
     }
-    this.#input = Buffer.concat([this.#input, chunk]);
+    this.#input = concatBytes(this.#input, chunk);
     while (this.#input.byteLength >= 4) {
-      const payloadBytes = this.#input.readUInt32BE(0);
+      const payloadBytes = readUint32Be(this.#input, 0);
       if (payloadBytes > this.#ipcLimit()) {
         this.#protocolFailure();
         return;
       }
       if (this.#input.byteLength < payloadBytes + 4) return;
-      const payload = this.#input.subarray(4, payloadBytes + 4).toString("utf8");
-      this.#input = this.#input.subarray(payloadBytes + 4);
+      const payload = decodeUtf8(copyBytes(this.#input, 4, payloadBytes + 4));
+      this.#input = copyBytes(this.#input, payloadBytes + 4);
       try {
         this.#receive(JSON.parse(payload) as unknown);
       } catch {

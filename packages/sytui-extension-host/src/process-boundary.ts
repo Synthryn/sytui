@@ -12,6 +12,7 @@ import {
   resolveTrustedNodeWorkerRuntime,
   type NodeWorkerRuntime,
 } from "./process-permission.ts";
+import { decodeProcessOutput } from "./trusted-bytes.ts";
 
 const BYTES_PER_MEGABYTE = 1_048_576;
 const MIN_PROCESS_MEMORY_BYTES = 64 * BYTES_PER_MEGABYTE;
@@ -398,13 +399,14 @@ export function linuxRuntimePaths(
 
 function linuxDynamicDependencies(path: string): readonly string[] {
   const result = spawnSync("/usr/bin/ldd", [path], {
-    encoding: "utf8",
     timeout: PROCESS_PROBE_TIMEOUT_MS,
     maxBuffer: 64 * 1024,
   });
   if (result.error !== undefined || result.status !== 0) return [];
+  const output = decodeProcessOutput(result.stdout);
+  if (output === undefined) return [];
   const dependencies: string[] = [];
-  for (const line of result.stdout.split(/\r?\n/u)) {
+  for (const line of output.split(/\r?\n/u)) {
     const match = /(?:=>\s+)?(\/[^\s(]+)\s+\(/u.exec(line);
     if (match?.[1] !== undefined) dependencies.push(match[1]);
   }
@@ -522,7 +524,6 @@ function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): LinuxProcess
     "/usr/bin/unshare",
     linuxProbeArguments(permissionArguments, AUTHORITY_PROBE_SOURCE, nodeWorker.executable),
     {
-      encoding: "utf8",
       timeout: PROCESS_PROBE_TIMEOUT_MS,
       maxBuffer: 1_024,
       env: {
@@ -532,12 +533,16 @@ function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): LinuxProcess
       },
     },
   );
-  if (probe.error !== undefined || probe.status !== 0 || probe.stdout !== "contained") return null;
+  if (
+    probe.error !== undefined ||
+    probe.status !== 0 ||
+    decodeProcessOutput(probe.stdout) !== "contained"
+  )
+    return null;
   const namespaceProbe = spawnSync(
     "/usr/bin/unshare",
     linuxProbeArguments(permissionArguments, NAMESPACE_PROBE_SOURCE, nodeWorker.executable),
     {
-      encoding: "utf8",
       timeout: PROCESS_PROBE_TIMEOUT_MS,
       maxBuffer: 1_024,
       env: {
@@ -550,7 +555,7 @@ function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): LinuxProcess
   if (
     namespaceProbe.error !== undefined ||
     namespaceProbe.status !== 0 ||
-    namespaceProbe.stdout !== "contained"
+    decodeProcessOutput(namespaceProbe.stdout) !== "contained"
   ) {
     return null;
   }

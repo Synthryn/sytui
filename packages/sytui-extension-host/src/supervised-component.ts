@@ -39,6 +39,7 @@ import {
 } from "./supervisor-base.ts";
 import { runnerBudget } from "./policy.ts";
 import { copyRunnerCapabilityScopes, copyRunnerStringList } from "./runner-input.ts";
+import { immutableArray, immutableRecord } from "./detached-record.ts";
 
 export class SupervisedComponent extends SupervisedComponentBase {
   readonly #runnerFactory: ComponentRunnerFactory | undefined;
@@ -474,12 +475,18 @@ export class SupervisedComponent extends SupervisedComponentBase {
     this.phase = "running";
     this.presentation = EMPTY_PRESENTATION;
     return componentSuccess(
-      Object.freeze({
-        generation: this.generation.toString(),
-        grantedCapabilities: this.admission.grant.capabilities,
-        grantedCapabilityScopes: this.admission.grant.capabilityScopes,
-        imports: this.admission.grant.imports,
-      }),
+      immutableRecord<ComponentStartReceipt>([
+        ["generation", this.generation.toString()],
+        [
+          "grantedCapabilities",
+          immutableArray(copyRunnerStringList(this.admission.grant.capabilities)),
+        ],
+        [
+          "grantedCapabilityScopes",
+          immutableArray(copyRunnerCapabilityScopes(this.admission.grant.capabilityScopes)),
+        ],
+        ["imports", immutableArray(copyRunnerStringList(this.admission.grant.imports))],
+      ]),
     );
   }
 

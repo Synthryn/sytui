@@ -15,6 +15,7 @@ import {
 import { trustedDarwinProcessEnvironment } from "./darwin-process-boundary.ts";
 import { nodePermissionArgumentsForTrusted } from "./process-permission.ts";
 import { COMPONENT_PROCESS_SOURCE } from "./process-source.ts";
+import { encodeUtf8 } from "./trusted-bytes.ts";
 
 const BYTES_PER_KILOBYTE = 1_024;
 const IGNORE_PROCESS_ERROR = (): void => undefined;
@@ -27,7 +28,7 @@ interface ProcessLaunchHooks {
   readonly useExtraConfigurationFd?: boolean;
   readonly writeConfiguration?: (
     fd: number,
-    buffer: Buffer,
+    buffer: Uint8Array,
     offset: number,
     length: number,
     position: number,
@@ -63,7 +64,7 @@ export function openConfigurationFile(
   let unlinked = false;
   try {
     fd = openSync(path, "wx+", 0o600);
-    const bytes = Buffer.from(configuration, "utf8");
+    const bytes = encodeUtf8(configuration);
     const write = hooks.writeConfiguration ?? writeSync;
     let offset = 0;
     while (offset < bytes.byteLength) {

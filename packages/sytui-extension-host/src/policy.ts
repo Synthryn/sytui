@@ -24,10 +24,8 @@ import {
   componentSuccess,
   MAX_COMPONENT_CAPABILITIES,
   MAX_COMPONENT_IMPORTS,
-  type ComponentCapabilityGrant,
   type ComponentCapabilityRequest,
   type ComponentHostAdmissionOptions,
-  type ComponentGrant,
   type ComponentHostAdmission,
   type ComponentHostPolicy,
   type ComponentHostResult,
@@ -35,8 +33,19 @@ import {
   type ComponentManifest,
   type ComponentRunnerBudget,
 } from "./contracts.ts";
+import {
+  detachJsonValue,
+  hasExactDataKeys,
+  immutableArray,
+  immutableRecord,
+  isDetachedArray,
+  readDataProperty,
+  MISSING_DATA_PROPERTY,
+} from "./detached-record.ts";
+import { containsString, resolveGrant } from "./grant-policy.ts";
+import { encodeUtf8 } from "./trusted-bytes.ts";
 
-const MANIFEST_KEYS = Object.freeze([
+const MANIFEST_KEYS = [
   "artifactDigest",
   "artifactVersion",
   "capabilityRequests",
@@ -57,16 +66,16 @@ const MANIFEST_KEYS = Object.freeze([
   "resourceProfile",
   "semanticHash",
   "stateSchemaRevision",
-]);
-const POLICY_KEYS = Object.freeze([
+];
+const POLICY_KEYS = [
   "applicationCapabilities",
   "importAllowlist",
   "resourceLimits",
   "supportedCapabilities",
   "userCapabilities",
-]);
-const POLICY_OPTIONAL_KEYS = Object.freeze(["trustedArtifact"]);
-const RESOURCE_KEYS = Object.freeze([
+];
+const POLICY_OPTIONAL_KEYS = ["trustedArtifact"];
+const RESOURCE_KEYS = [
   "eventsPerSecond",
   "executionMicros",
   "hostCallMicros",
@@ -83,8 +92,8 @@ const RESOURCE_KEYS = Object.freeze([
   "stackBytes",
   "terminalOperations",
   "writeBoundaries",
-]);
-const NUMERIC_RESOURCE_KEYS = Object.freeze([
+];
+const NUMERIC_RESOURCE_KEYS = [
   "memoryBytes",
   "stackBytes",
   "executionMicros",
@@ -99,8 +108,8 @@ const NUMERIC_RESOURCE_KEYS = Object.freeze([
   "writeBoundaries",
   "persistentStateBytes",
   "restartsPerMinute",
-] as const);
-const REQUIRED_POSITIVE_RESOURCE_KEYS = Object.freeze([
+] as const;
+const REQUIRED_POSITIVE_RESOURCE_KEYS = [
   "memoryBytes",
   "stackBytes",
   "executionMicros",
@@ -110,11 +119,25 @@ const REQUIRED_POSITIVE_RESOURCE_KEYS = Object.freeze([
   "sceneDepth",
   "eventsPerSecond",
   "outputBytes",
-] as const);
+] as const;
 const MAX_IDENTIFIER_LENGTH = 128;
-const TEXT_ENCODER = new TextEncoder();
 
+const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
+const OBJECT_HAS_OWN = Object.hasOwn;
+const REFLECT_APPLY = Reflect.apply;
+const NUMBER_IS_SAFE_INTEGER = Number.isSafeInteger;
+const STRING_CHAR_CODE_AT = String.prototype["charCodeAt"];
 const POLICY_DETAILS = new WeakMap<object, JsonValue | undefined>();
+const WEAK_MAP_GET = captureMethod<
+  WeakMap<object, JsonValue | undefined>,
+  [object],
+  JsonValue | undefined
+>(WeakMap.prototype, "get");
+const WEAK_MAP_SET = captureMethod<
+  WeakMap<object, JsonValue | undefined>,
+  [object, JsonValue | undefined],
+  WeakMap<object, JsonValue | undefined>
+>(WeakMap.prototype, "set");
 
 export function admitComponentHost(
   manifestValue: unknown,
@@ -135,12 +158,16 @@ export function admitComponentHost(
   const grant = resolveGrant(manifest.value, policy.value);
   if (!grant.ok) return grant;
   return componentSuccess(
-    Object.freeze({ manifest: manifest.value, policy: policy.value, grant: grant.value }),
+    immutableRecord<ComponentHostAdmission>([
+      ["manifest", manifest.value],
+      ["policy", policy.value],
+      ["grant", grant.value],
+    ]),
   );
 }
 
 export function trustedArtifactValue(policy: ComponentHostPolicy): JsonValue | undefined {
-  return POLICY_DETAILS.get(policy);
+  return REFLECT_APPLY(WEAK_MAP_GET, POLICY_DETAILS, [policy]);
 }
 
 export function normalizeComponentJson(
@@ -160,7 +187,7 @@ export function normalizeComponentJson(
 }
 
 export function canonicalByteLength(value: JsonValue): number {
-  return TEXT_ENCODER.encode(serializeCanonicalJson(value)).byteLength;
+  return encodeUtf8(serializeCanonicalJson(value)).byteLength;
 }
 
 export function runnerBudget(profile: ResourceProfile): ComponentRunnerBudget {
@@ -178,8 +205,21 @@ export function runnerBudget(profile: ResourceProfile): ComponentRunnerBudget {
   };
 }
 
+function normalizeAdmissionJson(value: unknown, operation: string): ComponentHostResult<JsonValue> {
+  const normalized = detachJsonValue(value);
+  if (normalized.ok) return componentSuccess(normalized.value);
+  return componentFailure(
+    "SYTUI_COMPONENT_INVALID_INPUT",
+    "invalid-input",
+    operation,
+    ["one acyclic closed JSON value"],
+    ["malformed boundary value"],
+    "send bounded value-only Component data without accessors or executable values",
+  );
+}
+
 function parseManifest(value: unknown): ComponentHostResult<ComponentManifest> {
-  const normalized = normalizeComponentJson(value, "component.manifest");
+  const normalized = normalizeAdmissionJson(value, "component.manifest");
   if (!normalized.ok) return normalized;
   const object = asObject(normalized.value);
   if (object === null || !hasExactKeys(object, MANIFEST_KEYS, ["extensionApi"])) {
@@ -211,7 +251,7 @@ function parseManifest(value: unknown): ComponentHostResult<ComponentManifest> {
       : typeof object["provenanceDigest"] === "string" && isSha256Digest(object["provenanceDigest"])
         ? object["provenanceDigest"]
         : undefined;
-  const invalidManifestFields = [
+  const invalidManifestFields = hasTrue([
     manifestRevision !== "0.1",
     packageId === null,
     artifactVersion === null || !isArtifactVersion(artifactVersion),
@@ -235,7 +275,7 @@ function parseManifest(value: unknown): ComponentHostResult<ComponentManifest> {
     licenseExpression === null || !isLicenseExpression(licenseExpression),
     publisher === null,
     provenanceDigest === undefined,
-  ].some(Boolean);
+  ]);
   if (invalidManifestFields) {
     return invalidManifest(
       "strict Component identity, contract, stateless lifecycle, imports, license, and profile",
@@ -246,34 +286,34 @@ function parseManifest(value: unknown): ComponentHostResult<ComponentManifest> {
     return invalidExtensionApi("invalid extensionApi value");
   }
   return componentSuccess(
-    Object.freeze({
-      manifestRevision: "0.1" as const,
-      packageId: requiredString(packageId),
-      artifactVersion: requiredString(artifactVersion),
-      artifactDigest: requiredString(artifactDigest),
-      contractId: "sytui.core" as const,
-      contractRevision: SYTUI_CORE_REVISION,
-      semanticHash: requiredString(semanticHash),
-      ...(extensionApi === undefined ? {} : { extensionApi }),
-      contributionId: requiredString(contributionId),
-      installationId: requiredString(installationId),
-      instanceId: requiredString(instanceId),
-      displayName: requiredString(displayName),
-      extensionClass: "component" as const,
-      imports: requiredValue(imports),
-      capabilityRequests: requiredValue(capabilityRequests),
-      resourceProfile: requiredValue(resourceProfile),
-      stateSchemaRevision: "0" as const,
-      platforms: requiredValue(platforms),
-      licenseExpression: requiredString(licenseExpression),
-      publisher: requiredValue(publisher),
-      provenanceDigest: requiredDefined(provenanceDigest),
-    }),
+    immutableRecord<ComponentManifest>([
+      ["manifestRevision", "0.1" as const],
+      ["packageId", requiredString(packageId)],
+      ["artifactVersion", requiredString(artifactVersion)],
+      ["artifactDigest", requiredString(artifactDigest)],
+      ["contractId", "sytui.core" as const],
+      ["contractRevision", SYTUI_CORE_REVISION],
+      ["semanticHash", requiredString(semanticHash)],
+      ...(extensionApi === undefined ? [] : [["extensionApi", extensionApi] as const]),
+      ["contributionId", requiredString(contributionId)],
+      ["installationId", requiredString(installationId)],
+      ["instanceId", requiredString(instanceId)],
+      ["displayName", requiredString(displayName)],
+      ["extensionClass", "component" as const],
+      ["imports", requiredValue(imports)],
+      ["capabilityRequests", requiredValue(capabilityRequests)],
+      ["resourceProfile", requiredValue(resourceProfile)],
+      ["stateSchemaRevision", "0" as const],
+      ["platforms", requiredValue(platforms)],
+      ["licenseExpression", requiredString(licenseExpression)],
+      ["publisher", requiredValue(publisher)],
+      ["provenanceDigest", requiredDefined(provenanceDigest)],
+    ]),
   );
 }
 
 function parsePolicy(value: unknown): ComponentHostResult<ComponentHostPolicy> {
-  const normalized = normalizeComponentJson(value, "component.policy");
+  const normalized = normalizeAdmissionJson(value, "component.policy");
   if (!normalized.ok) return normalized;
   const object = asObject(normalized.value);
   if (
@@ -323,17 +363,23 @@ function parsePolicy(value: unknown): ComponentHostResult<ComponentHostPolicy> {
   ) {
     return invalidPolicy("bounded imports, capabilities, and resources", "invalid policy value");
   }
-  const policy = Object.freeze({
-    importAllowlist,
-    supportedCapabilities,
-    applicationCapabilities,
-    userCapabilities,
-    resourceLimits,
-    ...(extensionApiVersion === undefined ? {} : { extensionApiVersion }),
-    ...(requireExtensionApi === undefined ? {} : { requireExtensionApi }),
-    ...(legacyExtensionApiCompatibility === undefined ? {} : { legacyExtensionApiCompatibility }),
-  });
-  POLICY_DETAILS.set(policy, trustedArtifact);
+  const policy = immutableRecord<ComponentHostPolicy>([
+    ["importAllowlist", importAllowlist],
+    ["supportedCapabilities", supportedCapabilities],
+    ["applicationCapabilities", applicationCapabilities],
+    ["userCapabilities", userCapabilities],
+    ["resourceLimits", resourceLimits],
+    ...(extensionApiVersion === undefined
+      ? []
+      : [["extensionApiVersion", extensionApiVersion] as const]),
+    ...(requireExtensionApi === undefined
+      ? []
+      : [["requireExtensionApi", requireExtensionApi] as const]),
+    ...(legacyExtensionApiCompatibility === undefined
+      ? []
+      : [["legacyExtensionApiCompatibility", legacyExtensionApiCompatibility] as const]),
+  ]);
+  REFLECT_APPLY(WEAK_MAP_SET, POLICY_DETAILS, [policy, trustedArtifact]);
   return componentSuccess(policy);
 }
 
@@ -419,12 +465,14 @@ function parseResourceProfile(value: JsonValue | undefined): ResourceProfile | n
     return null;
   }
   const values: Partial<Record<(typeof NUMERIC_RESOURCE_KEYS)[number], number>> = {};
-  for (const key of NUMERIC_RESOURCE_KEYS) {
+  for (let index = 0; index < NUMERIC_RESOURCE_KEYS.length; index += 1) {
+    const key = NUMERIC_RESOURCE_KEYS[index];
     const field = object[key];
-    if (typeof field !== "number" || !Number.isSafeInteger(field) || field < 0) return null;
+    if (typeof field !== "number" || !NUMBER_IS_SAFE_INTEGER(field) || field < 0) return null;
     values[key] = field;
   }
-  for (const key of REQUIRED_POSITIVE_RESOURCE_KEYS) {
+  for (let index = 0; index < REQUIRED_POSITIVE_RESOURCE_KEYS.length; index += 1) {
+    const key = REQUIRED_POSITIVE_RESOURCE_KEYS[index];
     if ((values[key] ?? 0) === 0) return null;
   }
   if (
@@ -434,24 +482,24 @@ function parseResourceProfile(value: JsonValue | undefined): ResourceProfile | n
   ) {
     return null;
   }
-  return Object.freeze({
-    profileId,
-    revision: "0.1",
-    memoryBytes: requiredNumber(values.memoryBytes),
-    stackBytes: requiredNumber(values.stackBytes),
-    executionMicros: requiredNumber(values.executionMicros),
-    hostCallMicros: requiredNumber(values.hostCallMicros),
-    messageBytes: requiredNumber(values.messageBytes),
-    sceneNodes: requiredNumber(values.sceneNodes),
-    sceneDepth: requiredNumber(values.sceneDepth),
-    pendingTasks: requiredNumber(values.pendingTasks),
-    eventsPerSecond: requiredNumber(values.eventsPerSecond),
-    outputBytes: requiredNumber(values.outputBytes),
-    terminalOperations: 0,
-    writeBoundaries: 0,
-    persistentStateBytes: 0,
-    restartsPerMinute: requiredNumber(values.restartsPerMinute),
-  });
+  return immutableRecord<ResourceProfile>([
+    ["profileId", profileId],
+    ["revision", "0.1"],
+    ["memoryBytes", requiredNumber(values.memoryBytes)],
+    ["stackBytes", requiredNumber(values.stackBytes)],
+    ["executionMicros", requiredNumber(values.executionMicros)],
+    ["hostCallMicros", requiredNumber(values.hostCallMicros)],
+    ["messageBytes", requiredNumber(values.messageBytes)],
+    ["sceneNodes", requiredNumber(values.sceneNodes)],
+    ["sceneDepth", requiredNumber(values.sceneDepth)],
+    ["pendingTasks", requiredNumber(values.pendingTasks)],
+    ["eventsPerSecond", requiredNumber(values.eventsPerSecond)],
+    ["outputBytes", requiredNumber(values.outputBytes)],
+    ["terminalOperations", 0],
+    ["writeBoundaries", 0],
+    ["persistentStateBytes", 0],
+    ["restartsPerMinute", requiredNumber(values.restartsPerMinute)],
+  ]);
 }
 
 function parseCapabilityRequests(
@@ -460,7 +508,8 @@ function parseCapabilityRequests(
   if (!isJsonArray(value) || value.length > MAX_COMPONENT_CAPABILITIES) return null;
   const requests: ComponentCapabilityRequest[] = [];
   const identities: string[] = [];
-  for (const entry of value) {
+  for (let index = 0; index < value.length; index += 1) {
+    const entry = value[index];
     const object = asObject(entry);
     if (object === null || !hasExactKeys(object, ["capability", "required", "scope"])) return null;
     const capability = readString(object, "capability");
@@ -474,18 +523,23 @@ function parseCapabilityRequests(
       return null;
     }
     const identity = `${capability}\u0000${scope}`;
-    if (identities.includes(identity)) return null;
-    identities.push(identity);
-    requests.push(Object.freeze({ capability, required: object["required"], scope }));
+    if (containsString(identities, identity)) return null;
+    identities[identities.length] = identity;
+    requests[requests.length] = immutableRecord([
+      ["capability", capability],
+      ["required", object["required"]],
+      ["scope", scope],
+    ]);
   }
-  return Object.freeze(requests);
+  return immutableArray(requests);
 }
 
 function parseImportRules(value: JsonValue | undefined): readonly ComponentImportRule[] | null {
   if (!isJsonArray(value) || value.length > MAX_COMPONENT_IMPORTS) return null;
   const rules: ComponentImportRule[] = [];
   const imports: string[] = [];
-  for (const entry of value) {
+  for (let index = 0; index < value.length; index += 1) {
+    const entry = value[index];
     const object = asObject(entry);
     if (object === null || !hasExactKeys(object, ["capability", "importId"])) return null;
     const importId = readString(object, "importId");
@@ -496,14 +550,17 @@ function parseImportRules(value: JsonValue | undefined): readonly ComponentImpor
       capability === null ||
       !isContractIdentifier(capability) ||
       !importMatchesCapability(importId, capability) ||
-      imports.includes(importId)
+      containsString(imports, importId)
     ) {
       return null;
     }
-    imports.push(importId);
-    rules.push(Object.freeze({ importId, capability }));
+    imports[imports.length] = importId;
+    rules[rules.length] = immutableRecord([
+      ["importId", importId],
+      ["capability", capability],
+    ]);
   }
-  return Object.freeze(rules);
+  return immutableArray(rules);
 }
 
 function parsePublisher(
@@ -525,7 +582,10 @@ function parsePublisher(
   ) {
     return null;
   }
-  return Object.freeze({ name, source });
+  return immutableRecord([
+    ["name", name],
+    ["source", source],
+  ]);
 }
 
 function validateResourceGrant(
@@ -542,7 +602,8 @@ function validateResourceGrant(
       "select the exact bounded host profile",
     );
   }
-  for (const key of NUMERIC_RESOURCE_KEYS) {
+  for (let index = 0; index < NUMERIC_RESOURCE_KEYS.length; index += 1) {
+    const key = NUMERIC_RESOURCE_KEYS[index];
     if (requested[key] > limits[key]) {
       return componentFailure(
         "SYTUI_COMPONENT_RESOURCE_LIMIT",
@@ -557,125 +618,6 @@ function validateResourceGrant(
   return componentSuccess(null);
 }
 
-function resolveGrant(
-  manifest: ComponentManifest,
-  policy: ComponentHostPolicy,
-): ComponentHostResult<ComponentGrant> {
-  const unknownRequest = manifest.capabilityRequests.find(
-    (request) => !isComponentCapability(request.capability),
-  );
-  if (unknownRequest !== undefined) {
-    return componentFailure(
-      "SYTUI_COMPONENT_CAPABILITY_DENIED",
-      "security-refusal",
-      "component.admit",
-      ["task.timer, diagnostics.structured, or an exact host-defined application capability"],
-      [unknownRequest.capability],
-      "remove the unknown capability from the Component manifest",
-      { instanceId: manifest.instanceId },
-      "never",
-    );
-  }
-  const intersection = policy.supportedCapabilities.filter(
-    (capability) =>
-      policy.applicationCapabilities.includes(capability) &&
-      policy.userCapabilities.includes(capability),
-  );
-  const declared = manifest.capabilityRequests.map((request) => request.capability);
-  const grantedRequests = manifest.capabilityRequests
-    .filter((request) => intersection.includes(request.capability))
-    .filter(capabilityScopeAllowed);
-  const orderedGrantedRequests = grantedRequests.toSorted((left, right) =>
-    left.capability < right.capability ? -1 : left.capability > right.capability ? 1 : 0,
-  );
-  const granted = orderedGrantedRequests.map((request) => request.capability);
-  const incompatibleImport = manifest.imports.find((importId) => {
-    const rule = policy.importAllowlist.find((candidate) => candidate.importId === importId);
-    return (
-      rule !== undefined &&
-      !manifest.capabilityRequests.some(
-        (request) => request.capability === rule.capability && capabilityScopeAllowed(request),
-      )
-    );
-  });
-  if (incompatibleImport !== undefined) {
-    return componentFailure(
-      "SYTUI_COMPONENT_CAPABILITY_DENIED",
-      "security-refusal",
-      "component.admit",
-      ["the imported capability at its supported scope"],
-      [incompatibleImport],
-      "request the import at the supported instance scope or remove it",
-      { instanceId: manifest.instanceId },
-      "never",
-    );
-  }
-  const missingRequired = manifest.capabilityRequests.find(
-    (request) =>
-      request.required &&
-      !grantedRequests.some(
-        (grantedRequest) =>
-          grantedRequest.capability === request.capability &&
-          grantedRequest.scope === request.scope,
-      ),
-  );
-  if (missingRequired !== undefined) {
-    return componentFailure(
-      "SYTUI_COMPONENT_CAPABILITY_DENIED",
-      "unavailable-capability",
-      "component.admit",
-      [missingRequired.capability],
-      ["unavailable"],
-      "grant the required capability at every policy layer or remove the requirement",
-      { instanceId: manifest.instanceId },
-      "after-correction",
-      "unavailable",
-    );
-  }
-  for (const importId of manifest.imports) {
-    const rule = policy.importAllowlist.find((candidate) => candidate.importId === importId);
-    if (rule === undefined) {
-      return componentFailure(
-        "SYTUI_COMPONENT_IMPORT_DENIED",
-        "security-refusal",
-        "component.admit",
-        ["an exact value-only import on the host allowlist"],
-        [importId],
-        "remove the denied import; broad WASI and host authority are unavailable",
-        { instanceId: manifest.instanceId },
-        "never",
-      );
-    }
-    if (
-      !declared.includes(rule.capability) ||
-      !grantedRequests.some((request) => request.capability === rule.capability)
-    ) {
-      return componentFailure(
-        "SYTUI_COMPONENT_CAPABILITY_DENIED",
-        "security-refusal",
-        "component.admit",
-        [`declared and effective capability ${rule.capability}`],
-        [importId],
-        "declare the import capability and grant it at every policy layer",
-        { instanceId: manifest.instanceId },
-        "never",
-      );
-    }
-  }
-  return componentSuccess(
-    Object.freeze({
-      capabilities: Object.freeze(granted),
-      capabilityScopes: Object.freeze(
-        orderedGrantedRequests.map(
-          (request): ComponentCapabilityGrant =>
-            Object.freeze({ capability: request.capability, scope: request.scope }),
-        ),
-      ),
-      imports: manifest.imports,
-    }),
-  );
-}
-
 function parseStringList(
   value: JsonValue | undefined,
   limit: number,
@@ -683,11 +625,13 @@ function parseStringList(
 ): readonly string[] | null {
   if (!isJsonArray(value) || value.length > limit) return null;
   const output: string[] = [];
-  for (const entry of value) {
-    if (typeof entry !== "string" || !predicate(entry) || output.includes(entry)) return null;
-    output.push(entry);
+  for (let index = 0; index < value.length; index += 1) {
+    const entry = value[index];
+    if (typeof entry !== "string" || !predicate(entry) || containsString(output, entry))
+      return null;
+    output[output.length] = entry;
   }
-  return Object.freeze(output);
+  return immutableArray(output);
 }
 
 function isComponentImport(value: string): boolean {
@@ -704,14 +648,6 @@ function isComponentCapability(value: string): boolean {
     value === "task.timer" ||
     /^application\.[a-z][a-z0-9.-]{0,63}\.(?:command|snapshot)$/u.test(value)
   );
-}
-
-function capabilityScopeAllowed(
-  request: ComponentCapabilityRequest,
-): request is ComponentCapabilityRequest & { readonly scope: "instance" } {
-  // This host grants only instance-scoped authority; a package cannot widen a
-  // name-only policy grant by selecting a broader scope.
-  return request.scope === "instance";
 }
 
 function parseCapabilityRequestScope(
@@ -747,7 +683,7 @@ function isLicenseExpression(value: string): boolean {
 
 function isSafeText(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
-    const codeUnit = value.charCodeAt(index);
+    const codeUnit = REFLECT_APPLY(STRING_CHAR_CODE_AT, value, [index]);
     if (codeUnit <= 0x1f || (codeUnit >= 0x7f && codeUnit <= 0x9f)) return false;
   }
   return true;
@@ -766,7 +702,8 @@ function readString(object: JsonObject, key: string): string | null {
 }
 
 function optionalString(object: JsonObject, key: string): string | null | undefined {
-  return Object.hasOwn(object, key) ? readString(object, key) : undefined;
+  const value = readDataProperty(object, key);
+  return value === MISSING_DATA_PROPERTY ? undefined : typeof value === "string" ? value : null;
 }
 
 function asObject(value: JsonValue | undefined): JsonObject | null {
@@ -774,7 +711,7 @@ function asObject(value: JsonValue | undefined): JsonObject | null {
 }
 
 function isJsonArray(value: JsonValue | undefined): value is readonly JsonValue[] {
-  return Array.isArray(value);
+  return typeof value === "object" && value !== null && isDetachedArray(value);
 }
 
 function hasExactKeys(
@@ -782,13 +719,14 @@ function hasExactKeys(
   expected: readonly string[],
   optional: readonly string[] = [],
 ): boolean {
-  const keys = Object.keys(object);
-  return (
-    keys.length >= expected.length &&
-    keys.length <= expected.length + optional.length &&
-    expected.every((key) => Object.hasOwn(object, key)) &&
-    keys.every((key) => expected.includes(key) || optional.includes(key))
-  );
+  return hasExactDataKeys(object, expected, optional);
+}
+
+function hasTrue(values: readonly boolean[]): boolean {
+  for (let index = 0; index < values.length; index += 1) {
+    if (values[index]) return true;
+  }
+  return false;
 }
 
 function requiredNumber(value: number | undefined): number {
@@ -831,4 +769,30 @@ function invalidPolicy(expected: string, received: string): ComponentHostResult<
     [received],
     "repair the host-owned policy before startup",
   );
+}
+
+type CapturedMethod<Receiver, Arguments extends readonly unknown[], Result> = (
+  this: Receiver,
+  ...arguments_: Arguments
+) => Result;
+
+function captureMethod<Receiver, Arguments extends readonly unknown[], Result>(
+  prototype: object,
+  key: PropertyKey,
+): CapturedMethod<Receiver, Arguments, Result> {
+  const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(prototype, key);
+  if (descriptor === undefined || !OBJECT_HAS_OWN(descriptor, "value")) {
+    throw new TypeError("required intrinsic method is unavailable");
+  }
+  const candidate: unknown = descriptor.value;
+  if (!isCapturedMethod<Receiver, Arguments, Result>(candidate)) {
+    throw new TypeError("required intrinsic method is unavailable");
+  }
+  return candidate;
+}
+
+function isCapturedMethod<Receiver, Arguments extends readonly unknown[], Result>(
+  value: unknown,
+): value is CapturedMethod<Receiver, Arguments, Result> {
+  return typeof value === "function";
 }

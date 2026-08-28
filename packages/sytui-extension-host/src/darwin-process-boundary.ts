@@ -8,6 +8,7 @@ import {
   resolveTrustedNodeWorkerRuntime,
   type NodeWorkerRuntime,
 } from "./process-permission.ts";
+import { decodeProcessOutput } from "./trusted-bytes.ts";
 
 const PROCESS_PROBE_TIMEOUT_MS = 2_000;
 const DARWIN_SHELL_PATHS = ["/bin/sh", "/bin/bash"] as const;
@@ -78,7 +79,6 @@ export function verifyDarwinProcessBoundary(
     ],
     {
       cwd: "/",
-      encoding: "utf8",
       timeout: PROCESS_PROBE_TIMEOUT_MS,
       maxBuffer: 1_024,
       env: {
@@ -87,7 +87,12 @@ export function verifyDarwinProcessBoundary(
       },
     },
   );
-  if (probe.error !== undefined || probe.status !== 0 || probe.stdout !== "contained") return null;
+  if (
+    probe.error !== undefined ||
+    probe.status !== 0 ||
+    decodeProcessOutput(probe.stdout) !== "contained"
+  )
+    return null;
   const processProbe = spawnSync(
     "/usr/bin/sandbox-exec",
     [
@@ -105,7 +110,6 @@ export function verifyDarwinProcessBoundary(
     ],
     {
       cwd: "/",
-      encoding: "utf8",
       timeout: PROCESS_PROBE_TIMEOUT_MS,
       maxBuffer: 1_024,
       env: {
@@ -117,19 +121,20 @@ export function verifyDarwinProcessBoundary(
   if (
     processProbe.error !== undefined ||
     processProbe.status !== 0 ||
-    processProbe.stdout !== "contained"
+    decodeProcessOutput(processProbe.stdout) !== "contained"
   ) {
     return null;
   }
   const accounting = spawnSync("/bin/ps", ["-o", "pid=,rss=", "-p", String(process.pid)], {
-    encoding: "utf8",
     timeout: PROCESS_PROBE_TIMEOUT_MS,
     maxBuffer: 1_024,
     env: { LC_ALL: "C", LANG: "C", PATH: "/usr/bin:/bin" },
   });
   if (accounting.error !== undefined || accounting.status !== 0) return null;
   try {
-    const readings = parseResidentMemoryRows(accounting.stdout, [process.pid]);
+    const output = decodeProcessOutput(accounting.stdout);
+    if (output === undefined) return null;
+    const readings = parseResidentMemoryRows(output, [process.pid]);
     const residentBytes = readings.get(process.pid);
     if (residentBytes === undefined || residentBytes === null) return null;
   } catch {
@@ -285,12 +290,13 @@ function darwinPathAliases(path: string): readonly string[] {
 
 function darwinDynamicLibraries(executable: string): readonly string[] {
   const result = spawnSync("/usr/bin/otool", ["-L", executable], {
-    encoding: "utf8",
     timeout: PROCESS_PROBE_TIMEOUT_MS,
     maxBuffer: 16 * 1024,
   });
   if (result.error !== undefined || result.status !== 0) return [];
-  return result.stdout
+  const output = decodeProcessOutput(result.stdout);
+  if (output === undefined) return [];
+  return output
     .split(/\r?\n/u)
     .slice(1)
     .map((line) => /^\s+([^\s(]+)\s+\(/u.exec(line)?.[1])
@@ -321,12 +327,13 @@ function resolveDarwinLibrary(executable: string, path: string): string | undefi
 
 function darwinRpaths(executable: string): readonly string[] {
   const result = spawnSync("/usr/bin/otool", ["-l", executable], {
-    encoding: "utf8",
     timeout: PROCESS_PROBE_TIMEOUT_MS,
     maxBuffer: 32 * 1024,
   });
   if (result.error !== undefined || result.status !== 0) return [];
-  return result.stdout
+  const output = decodeProcessOutput(result.stdout);
+  if (output === undefined) return [];
+  return output
     .split(/\r?\n/u)
     .map((line) => /^\s+path\s+([^\s(]+)\s+\(/u.exec(line)?.[1])
     .filter((path): path is string => path !== undefined);

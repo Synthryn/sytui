@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
+import { decodeProcessOutput } from "./trusted-bytes.ts";
 
 const NODE_WORKER_MIN_MAJOR = 22;
 const NODE_WORKER_MAX_MAJOR = 25;
@@ -193,7 +194,6 @@ function spawnNode(
 ): { readonly status: number | null; readonly stdout?: string; readonly stderr?: string } {
   const result = spawnSync(executable, argumentsList, {
     cwd: "/",
-    encoding: "utf8",
     env: NODE_WORKER_ENV,
     timeout: NODE_WORKER_PROBE_TIMEOUT_MS,
     maxBuffer: NODE_WORKER_PROBE_MAX_BUFFER,
@@ -201,8 +201,8 @@ function spawnNode(
   });
   return {
     status: result.status,
-    stdout: result.stdout,
-    stderr: result.stderr,
+    stdout: decodeProcessOutput(result.stdout),
+    stderr: decodeProcessOutput(result.stderr),
   };
 }
 
