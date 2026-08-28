@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { SYTUI_CORE_REVISION } from "@sytui/spec";
+import {
+  normalizeJsonValue,
+  serializeCanonicalJson,
+  sha256Text,
+  SYTUI_CORE_REVISION,
+} from "@sytui/spec";
 
 import {
   createSytuiExtensionAdapter,
@@ -88,6 +93,7 @@ function trustedArtifact(overrides: Readonly<Record<string, unknown>> = {}): unk
   return {
     artifactBytes: COMPONENT_MODULE_BYTES.toString("base64"),
     artifactDigest: COMPONENT_MODULE_DIGEST,
+    manifestDigest: canonicalManifestDigest(manifest()),
     semanticHash: "b".repeat(64),
     contractId: "sytui.core",
     contractRevision: SYTUI_CORE_REVISION,
@@ -97,6 +103,12 @@ function trustedArtifact(overrides: Readonly<Record<string, unknown>> = {}): unk
     imports: [],
     ...overrides,
   };
+}
+
+function canonicalManifestDigest(value: unknown): string {
+  const normalized = normalizeJsonValue(value);
+  if (!normalized.ok) throw new Error("component manifest fixture is not canonical JSON");
+  return sha256Text(serializeCanonicalJson(normalized.value));
 }
 
 function componentModuleArtifact(): unknown {

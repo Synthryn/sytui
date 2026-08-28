@@ -1,6 +1,11 @@
 import canonicalValues from "../../../spec/sytui/canonical-values.json" with { type: "json" };
 import { createHash } from "node:crypto";
-import { SYTUI_CORE_REVISION } from "@sytui/spec";
+import {
+  normalizeJsonValue,
+  serializeCanonicalJson,
+  sha256Text,
+  SYTUI_CORE_REVISION,
+} from "@sytui/spec";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -126,6 +131,7 @@ function trustedArtifact(overrides: Readonly<Record<string, unknown>> = {}): unk
   return {
     artifactBytes: artifactBytes.toString("base64"),
     artifactDigest: createHash("sha256").update(artifactBytes).digest("hex"),
+    manifestDigest: canonicalManifestDigest(manifest()),
     semanticHash: "b".repeat(64),
     contractId: "sytui.core",
     contractRevision: SYTUI_CORE_REVISION,
@@ -134,6 +140,22 @@ function trustedArtifact(overrides: Readonly<Record<string, unknown>> = {}): unk
     publisher: { name: "Example", source: "https://example.test/sytui" },
     imports: ["sytui:diagnostics/write", "sytui:task/timer"],
     ...overrides,
+  };
+}
+
+function canonicalManifestDigest(value: unknown): string {
+  const normalized = normalizeJsonValue(value);
+  if (!normalized.ok) throw new Error("component manifest fixture is not canonical JSON");
+  return sha256Text(serializeCanonicalJson(normalized.value));
+}
+
+function artifactForManifest(
+  artifact: unknown,
+  manifestOverrides: Readonly<Record<string, unknown>> = {},
+): unknown {
+  return {
+    ...artifactRecord(artifact),
+    manifestDigest: canonicalManifestDigest(manifest(manifestOverrides)),
   };
 }
 
@@ -993,16 +1015,18 @@ describe("SyTUI supervised Component test host", () => {
     "loads exact artifact bytes in a host-owned process without a callback closure",
     async () => {
       const artifact = componentModuleArtifact();
+      const manifestOverrides = {
+        artifactDigest: COMPONENT_MODULE_DIGEST,
+        imports: [],
+        capabilityRequests: [],
+        provenanceDigest: "c".repeat(64),
+      };
+      const boundArtifact = artifactForManifest(artifact, manifestOverrides);
       const host = requireSuccess(
         createComponentSupervisor(
-          manifest({
-            artifactDigest: COMPONENT_MODULE_DIGEST,
-            imports: [],
-            capabilityRequests: [],
-            provenanceDigest: "c".repeat(64),
-          }),
-          policy({ trustedArtifact: artifact }),
-          loadComponentRunnerHandle(artifact),
+          manifest(manifestOverrides),
+          policy({ trustedArtifact: boundArtifact }),
+          loadComponentRunnerHandle(boundArtifact),
           new DeterministicExecutionGate(),
         ),
       );
@@ -1039,16 +1063,18 @@ describe("SyTUI supervised Component test host", () => {
       ].join("\n");
       const artifact = componentModuleArtifact(source);
       const digest = createHash("sha256").update(Buffer.from(source)).digest("hex");
+      const manifestOverrides = {
+        artifactDigest: digest,
+        imports: [],
+        capabilityRequests: [],
+        provenanceDigest: "c".repeat(64),
+      };
+      const boundArtifact = artifactForManifest(artifact, manifestOverrides);
       const host = requireSuccess(
         createComponentSupervisor(
-          manifest({
-            artifactDigest: digest,
-            imports: [],
-            capabilityRequests: [],
-            provenanceDigest: "c".repeat(64),
-          }),
-          policy({ trustedArtifact: artifact }),
-          loadComponentRunnerHandle(artifact),
+          manifest(manifestOverrides),
+          policy({ trustedArtifact: boundArtifact }),
+          loadComponentRunnerHandle(boundArtifact),
           new DeterministicExecutionGate(),
         ),
       );
@@ -1071,18 +1097,20 @@ describe("SyTUI supervised Component test host", () => {
       ].join("\n");
       const artifact = componentModuleArtifact(source, ["sytui:diagnostics/write"]);
       const digest = createHash("sha256").update(Buffer.from(source)).digest("hex");
+      const manifestOverrides = {
+        artifactDigest: digest,
+        imports: ["sytui:diagnostics/write"],
+        capabilityRequests: [
+          { capability: "diagnostics.structured", required: true, scope: "instance" },
+        ],
+        provenanceDigest: "c".repeat(64),
+      };
+      const boundArtifact = artifactForManifest(artifact, manifestOverrides);
       const host = requireSuccess(
         createComponentSupervisor(
-          manifest({
-            artifactDigest: digest,
-            imports: ["sytui:diagnostics/write"],
-            capabilityRequests: [
-              { capability: "diagnostics.structured", required: true, scope: "instance" },
-            ],
-            provenanceDigest: "c".repeat(64),
-          }),
-          policy({ trustedArtifact: artifact }),
-          loadComponentRunnerHandle(artifact),
+          manifest(manifestOverrides),
+          policy({ trustedArtifact: boundArtifact }),
+          loadComponentRunnerHandle(boundArtifact),
           new DeterministicExecutionGate(),
         ),
       );
@@ -1115,18 +1143,20 @@ describe("SyTUI supervised Component test host", () => {
       ].join("\n");
       const artifact = componentModuleArtifact(source, ["sytui:diagnostics/write"]);
       const digest = createHash("sha256").update(Buffer.from(source)).digest("hex");
+      const manifestOverrides = {
+        artifactDigest: digest,
+        imports: ["sytui:diagnostics/write"],
+        capabilityRequests: [
+          { capability: "diagnostics.structured", required: true, scope: "instance" },
+        ],
+        provenanceDigest: "c".repeat(64),
+      };
+      const boundArtifact = artifactForManifest(artifact, manifestOverrides);
       const host = requireSuccess(
         createComponentSupervisor(
-          manifest({
-            artifactDigest: digest,
-            imports: ["sytui:diagnostics/write"],
-            capabilityRequests: [
-              { capability: "diagnostics.structured", required: true, scope: "instance" },
-            ],
-            provenanceDigest: "c".repeat(64),
-          }),
-          policy({ trustedArtifact: artifact }),
-          loadComponentRunnerHandle(artifact),
+          manifest(manifestOverrides),
+          policy({ trustedArtifact: boundArtifact }),
+          loadComponentRunnerHandle(boundArtifact),
           new DeterministicExecutionGate(),
         ),
       );
@@ -1149,16 +1179,18 @@ describe("SyTUI supervised Component test host", () => {
       ].join("\n");
       const artifact = componentModuleArtifact(source);
       const digest = createHash("sha256").update(Buffer.from(source)).digest("hex");
+      const manifestOverrides = {
+        artifactDigest: digest,
+        imports: [],
+        capabilityRequests: [],
+        provenanceDigest: "c".repeat(64),
+      };
+      const boundArtifact = artifactForManifest(artifact, manifestOverrides);
       const host = requireSuccess(
         createComponentSupervisor(
-          manifest({
-            artifactDigest: digest,
-            imports: [],
-            capabilityRequests: [],
-            provenanceDigest: "c".repeat(64),
-          }),
-          policy({ trustedArtifact: artifact }),
-          loadComponentRunnerHandle(artifact),
+          manifest(manifestOverrides),
+          policy({ trustedArtifact: boundArtifact }),
+          loadComponentRunnerHandle(boundArtifact),
           new DeterministicExecutionGate(),
         ),
       );
@@ -1178,15 +1210,17 @@ describe("SyTUI supervised Component test host", () => {
       const digest = createHash("sha256")
         .update(Buffer.from("export default () => ({});"))
         .digest("hex");
+      const manifestOverrides = {
+        artifactDigest: digest,
+        imports: [],
+        capabilityRequests: [],
+        provenanceDigest: "c".repeat(64),
+      };
+      const boundArtifact = artifactForManifest(artifact, manifestOverrides);
       const result = createComponentSupervisor(
-        manifest({
-          artifactDigest: digest,
-          imports: [],
-          capabilityRequests: [],
-          provenanceDigest: "c".repeat(64),
-        }),
-        policy({ trustedArtifact: artifact }),
-        loadComponentRunnerHandle(artifact),
+        manifest(manifestOverrides),
+        policy({ trustedArtifact: boundArtifact }),
+        loadComponentRunnerHandle(boundArtifact),
         new DeterministicExecutionGate(),
       );
       const host = requireSuccess(result);
@@ -1218,17 +1252,19 @@ describe("SyTUI supervised Component test host", () => {
       ].join("\n");
       const artifact = componentModuleArtifact(source);
       const digest = createHash("sha256").update(Buffer.from(source)).digest("hex");
+      const manifestOverrides = {
+        artifactDigest: digest,
+        imports: [],
+        capabilityRequests: [],
+        provenanceDigest: "c".repeat(64),
+      };
+      const boundArtifact = artifactForManifest(artifact, manifestOverrides);
       const deadlineGate = new DeadlineThenCompletionExecutionGate();
       const host = requireSuccess(
         createComponentSupervisor(
-          manifest({
-            artifactDigest: digest,
-            imports: [],
-            capabilityRequests: [],
-            provenanceDigest: "c".repeat(64),
-          }),
-          policy({ trustedArtifact: artifact }),
-          loadComponentRunnerHandle(artifact),
+          manifest(manifestOverrides),
+          policy({ trustedArtifact: boundArtifact }),
+          loadComponentRunnerHandle(boundArtifact),
           deadlineGate,
         ),
       );
@@ -1258,17 +1294,19 @@ describe("SyTUI supervised Component test host", () => {
       ].join("\n");
       const artifact = componentModuleArtifact(source);
       const digest = createHash("sha256").update(Buffer.from(source)).digest("hex");
+      const manifestOverrides = {
+        artifactDigest: digest,
+        imports: [],
+        capabilityRequests: [],
+        provenanceDigest: "c".repeat(64),
+        resourceProfile: resourceProfile({ outputBytes: 128 }),
+      };
+      const boundArtifact = artifactForManifest(artifact, manifestOverrides);
       const host = requireSuccess(
         createComponentSupervisor(
-          manifest({
-            artifactDigest: digest,
-            imports: [],
-            capabilityRequests: [],
-            provenanceDigest: "c".repeat(64),
-            resourceProfile: resourceProfile({ outputBytes: 128 }),
-          }),
-          policy({ trustedArtifact: artifact }),
-          loadComponentRunnerHandle(artifact),
+          manifest(manifestOverrides),
+          policy({ trustedArtifact: boundArtifact }),
+          loadComponentRunnerHandle(boundArtifact),
           new DeterministicExecutionGate(),
         ),
       );
@@ -1296,17 +1334,19 @@ describe("SyTUI supervised Component test host", () => {
       ].join("\n");
       const artifact = componentModuleArtifact(source);
       const digest = createHash("sha256").update(Buffer.from(source)).digest("hex");
+      const manifestOverrides = {
+        artifactDigest: digest,
+        imports: [],
+        capabilityRequests: [],
+        provenanceDigest: "c".repeat(64),
+      };
+      const boundArtifact = artifactForManifest(artifact, manifestOverrides);
       const gate = new AlwaysDeadlineExecutionGate();
       const host = requireSuccess(
         createComponentSupervisor(
-          manifest({
-            artifactDigest: digest,
-            imports: [],
-            capabilityRequests: [],
-            provenanceDigest: "c".repeat(64),
-          }),
-          policy({ trustedArtifact: artifact }),
-          loadComponentRunnerHandle(artifact),
+          manifest(manifestOverrides),
+          policy({ trustedArtifact: boundArtifact }),
+          loadComponentRunnerHandle(boundArtifact),
           gate,
         ),
       );
@@ -1336,16 +1376,18 @@ describe("SyTUI supervised Component test host", () => {
   ])("does not let blocking %s escape the start deadline", async (_label, source) => {
     const artifact = componentModuleArtifact(source);
     const digest = createHash("sha256").update(Buffer.from(source)).digest("hex");
+    const manifestOverrides = {
+      artifactDigest: digest,
+      imports: [],
+      capabilityRequests: [],
+      provenanceDigest: "c".repeat(64),
+    };
+    const boundArtifact = artifactForManifest(artifact, manifestOverrides);
     const host = requireSuccess(
       createComponentSupervisor(
-        manifest({
-          artifactDigest: digest,
-          imports: [],
-          capabilityRequests: [],
-          provenanceDigest: "c".repeat(64),
-        }),
-        policy({ trustedArtifact: artifact }),
-        loadComponentRunnerHandle(artifact),
+        manifest(manifestOverrides),
+        policy({ trustedArtifact: boundArtifact }),
+        loadComponentRunnerHandle(boundArtifact),
         new AlwaysDeadlineExecutionGate(),
       ),
     );
@@ -1373,6 +1415,63 @@ describe("SyTUI supervised Component test host", () => {
     });
   });
 
+  it("rejects replayed artifact bytes when any admitted manifest identity changes", () => {
+    const artifact = trustedArtifact();
+    const baseOverrides = {
+      artifactDigest: artifactDigest(artifact),
+      provenanceDigest: "c".repeat(64),
+    };
+    const boundArtifact = artifactForManifest(artifact, baseOverrides);
+    const handle = loadComponentRunnerHandle(boundArtifact);
+    const mutations: readonly Readonly<{
+      readonly field: string;
+      readonly values: Readonly<Record<string, unknown>>;
+    }>[] = [
+      { field: "packageId", values: { packageId: "replayed.component" } },
+      { field: "contributionId", values: { contributionId: "replayed.surface" } },
+      { field: "installationId", values: { installationId: "replayed.install" } },
+      { field: "displayName", values: { displayName: "Replayed component" } },
+      { field: "extensionApi", values: { extensionApi: ">=0.4 <0.6" } },
+      {
+        field: "capabilityRequests",
+        values: {
+          capabilityRequests: [
+            { capability: "diagnostics.structured", required: false, scope: "instance" },
+            { capability: "task.timer", required: true, scope: "instance" },
+          ],
+        },
+      },
+      {
+        field: "resourceProfile",
+        values: { resourceProfile: resourceProfile({ messageBytes: 2048 }) },
+      },
+      { field: "platforms", values: { platforms: [CURRENT_PLATFORM] } },
+      { field: "licenseExpression", values: { licenseExpression: "Apache-2.0" } },
+      {
+        field: "publisher",
+        values: { publisher: { name: "Replayed", source: "https://replayed.example" } },
+      },
+      {
+        field: "imports",
+        values: { imports: ["sytui:task/timer", "sytui:diagnostics/write"] },
+      },
+    ];
+
+    for (const mutation of mutations) {
+      const result = createComponentSupervisor(
+        manifest({ ...baseOverrides, ...mutation.values }),
+        policy({ trustedArtifact: boundArtifact }),
+        handle,
+        new DeterministicExecutionGate(),
+      );
+      expect(requireFailure(result), mutation.field).toMatchObject({
+        code: "SYTUI_COMPONENT_IMPORT_DENIED",
+        class: "security-refusal",
+        operation: "component.admit",
+      });
+    }
+  });
+
   it("refuses a runner handle bound to a different artifact before loading", () => {
     const admittedArtifact = trustedArtifact();
     const result = createComponentSupervisor(
@@ -1396,15 +1495,17 @@ describe("SyTUI supervised Component test host", () => {
     "loads the exact admitted artifact bytes in the production process",
     async () => {
       const artifact = componentModuleArtifact();
+      const manifestOverrides = {
+        artifactDigest: COMPONENT_MODULE_DIGEST,
+        imports: [],
+        capabilityRequests: [],
+        provenanceDigest: "c".repeat(64),
+      };
+      const boundArtifact = artifactForManifest(artifact, manifestOverrides);
       const result = createComponentSupervisor(
-        manifest({
-          artifactDigest: COMPONENT_MODULE_DIGEST,
-          imports: [],
-          capabilityRequests: [],
-          provenanceDigest: "c".repeat(64),
-        }),
-        policy({ trustedArtifact: artifact }),
-        loadComponentRunnerHandle(artifact),
+        manifest(manifestOverrides),
+        policy({ trustedArtifact: boundArtifact }),
+        loadComponentRunnerHandle(boundArtifact),
         new DeterministicExecutionGate(),
       );
 
@@ -1442,16 +1543,18 @@ describe("SyTUI supervised Component test host", () => {
       ].join("\n");
       const artifact = componentModuleArtifact(source);
       const digest = createHash("sha256").update(Buffer.from(source)).digest("hex");
+      const manifestOverrides = {
+        artifactDigest: digest,
+        imports: [],
+        capabilityRequests: [],
+        provenanceDigest: "c".repeat(64),
+      };
+      const boundArtifact = artifactForManifest(artifact, manifestOverrides);
       const host = requireSuccess(
         createComponentSupervisor(
-          manifest({
-            artifactDigest: digest,
-            imports: [],
-            capabilityRequests: [],
-            provenanceDigest: "c".repeat(64),
-          }),
-          policy({ trustedArtifact: artifact }),
-          loadComponentRunnerHandle(artifact),
+          manifest(manifestOverrides),
+          policy({ trustedArtifact: boundArtifact }),
+          loadComponentRunnerHandle(boundArtifact),
           new DeterministicExecutionGate(),
         ),
       );
@@ -1597,15 +1700,17 @@ describe("SyTUI supervised Component test host", () => {
     "does not use self-reported artifact identity as an admission proof",
     async () => {
       const artifact = componentModuleArtifact();
+      const manifestOverrides = {
+        artifactDigest: COMPONENT_MODULE_DIGEST,
+        imports: [],
+        capabilityRequests: [],
+        provenanceDigest: "c".repeat(64),
+      };
+      const boundArtifact = artifactForManifest(artifact, manifestOverrides);
       const result = createComponentSupervisor(
-        manifest({
-          artifactDigest: COMPONENT_MODULE_DIGEST,
-          imports: [],
-          capabilityRequests: [],
-          provenanceDigest: "c".repeat(64),
-        }),
-        policy({ trustedArtifact: artifact }),
-        loadComponentRunnerHandle(artifact),
+        manifest(manifestOverrides),
+        policy({ trustedArtifact: boundArtifact }),
+        loadComponentRunnerHandle(boundArtifact),
         new DeterministicExecutionGate(),
       );
 
@@ -1660,35 +1765,39 @@ describe("SyTUI supervised Component test host", () => {
   it("rejects production profiles below representable process resource limits", () => {
     const artifact = componentModuleArtifact();
     const memoryProfile = resourceProfile({ memoryBytes: 16 * 1024 * 1024 });
+    const memoryManifestOverrides = {
+      artifactDigest: COMPONENT_MODULE_DIGEST,
+      imports: [],
+      capabilityRequests: [],
+      resourceProfile: memoryProfile,
+      provenanceDigest: "c".repeat(64),
+    };
+    const memoryArtifact = artifactForManifest(artifact, memoryManifestOverrides);
     const memoryResult = createComponentSupervisor(
-      manifest({
-        artifactDigest: COMPONENT_MODULE_DIGEST,
-        imports: [],
-        capabilityRequests: [],
-        resourceProfile: memoryProfile,
-        provenanceDigest: "c".repeat(64),
-      }),
+      manifest(memoryManifestOverrides),
       policy({
-        trustedArtifact: artifact,
+        trustedArtifact: memoryArtifact,
         resourceLimits: resourceProfile({ memoryBytes: 16 * 1024 * 1024 }),
       }),
-      loadComponentRunnerHandle(artifact),
+      loadComponentRunnerHandle(memoryArtifact),
       new DeterministicExecutionGate(),
     );
     const stackProfile = resourceProfile({ stackBytes: PROCESS_STACK_BYTES - 1 });
+    const stackManifestOverrides = {
+      artifactDigest: COMPONENT_MODULE_DIGEST,
+      imports: [],
+      capabilityRequests: [],
+      resourceProfile: stackProfile,
+      provenanceDigest: "c".repeat(64),
+    };
+    const stackArtifact = artifactForManifest(artifact, stackManifestOverrides);
     const stackResult = createComponentSupervisor(
-      manifest({
-        artifactDigest: COMPONENT_MODULE_DIGEST,
-        imports: [],
-        capabilityRequests: [],
-        resourceProfile: stackProfile,
-        provenanceDigest: "c".repeat(64),
-      }),
+      manifest(stackManifestOverrides),
       policy({
-        trustedArtifact: artifact,
+        trustedArtifact: stackArtifact,
         resourceLimits: resourceProfile({ stackBytes: PROCESS_STACK_BYTES - 1 }),
       }),
-      loadComponentRunnerHandle(artifact),
+      loadComponentRunnerHandle(stackArtifact),
       new DeterministicExecutionGate(),
     );
 

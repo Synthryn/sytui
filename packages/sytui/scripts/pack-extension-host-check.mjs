@@ -32,6 +32,7 @@ export const PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT = String.raw`
 const { createHash: createPrimordialHash } = await import("node:crypto");
 const { Buffer: primordialBuffer } = await import("node:buffer");
 const { runInNewContext } = await import("node:vm");
+const { serializeCanonicalJson } = await import("@sytui/spec");
 
 const bufferFromDescriptor = Object.getOwnPropertyDescriptor(primordialBuffer, "from");
 const bufferAllocDescriptor = Object.getOwnPropertyDescriptor(primordialBuffer, "alloc");
@@ -64,6 +65,9 @@ function primordialDigest(value) {
   const hash = createPrimordialHash("sha256");
   Reflect.apply(primordialHashUpdate, hash, [value]);
   return Reflect.apply(primordialHashDigest, hash, ["hex"]);
+}
+function canonicalManifestDigest(value) {
+  return primordialDigest(primordialBytes(serializeCanonicalJson(value)));
 }
 
 const weakMapGetDescriptor = Object.getOwnPropertyDescriptor(WeakMap.prototype, "get");
@@ -211,6 +215,7 @@ const forgedManifest = {
   publisher: { name: "Packed", source: "https://example.test" },
   provenanceDigest: "c".repeat(64),
 };
+forgedArtifact.manifestDigest = canonicalManifestDigest(forgedManifest);
 const forgedPolicy = {
   importAllowlist: [],
   supportedCapabilities: [],
@@ -452,6 +457,7 @@ try {
     publisher: { name: "Packed legitimate", source: "https://example.test" },
     provenanceDigest: "e".repeat(64),
   };
+  legitimateArtifact.manifestDigest = canonicalManifestDigest(legitimateManifest);
   const legitimatePolicy = {
     importAllowlist: [],
     supportedCapabilities: [],
@@ -569,6 +575,7 @@ process.stdout.write("sytui-pack: primordial runner-handle boundary verified\n")
 
 export const PACKED_EXTENSION_HOST_CONTRACT = String.raw`
 import { createHash } from "node:crypto";
+import { serializeCanonicalJson, sha256Text } from "@sytui/spec";
 
 const extensionHost = await import("@sytui/extension-host");
 assert.equal(typeof extensionHost.createComponentSupervisor, "function", "missing supervisor export");
@@ -704,6 +711,7 @@ const forgedManifest = {
   publisher: { name: "Packed", source: "https://example.test" },
   provenanceDigest: "c".repeat(64),
 };
+forgedArtifact.manifestDigest = sha256Text(serializeCanonicalJson(forgedManifest));
 const forgedPolicy = {
   importAllowlist: [],
   supportedCapabilities: [],
@@ -833,6 +841,7 @@ const lifecycleManifest = {
   publisher: { name: "Packed", source: "https://example.test" },
   provenanceDigest: "c".repeat(64),
 };
+lifecycleArtifact.manifestDigest = sha256Text(serializeCanonicalJson(lifecycleManifest));
 const lifecyclePolicy = {
   importAllowlist: [{ importId: "sytui:diagnostics/write", capability: "diagnostics.structured" }],
   supportedCapabilities: ["diagnostics.structured"],

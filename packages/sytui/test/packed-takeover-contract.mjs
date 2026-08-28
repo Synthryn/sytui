@@ -1,5 +1,6 @@
 export const PACKED_TAKEOVER_CONTRACT = String.raw`
 import { createHash } from "node:crypto";
+import { serializeCanonicalJson, sha256Text } from "@sytui/spec";
 
 const takeoverFacade = await import(packageNames[0]);
 const takeoverUi = await import([packageNames[0], "ui"].join("/"));
@@ -123,6 +124,7 @@ const extensionManifest = {
   publisher: { name: "Packed", source: "https://example.test" },
   provenanceDigest: "c".repeat(64),
 };
+extensionArtifact.manifestDigest = sha256Text(serializeCanonicalJson(extensionManifest));
 const extensionPolicy = {
   importAllowlist: [],
   supportedCapabilities: [],

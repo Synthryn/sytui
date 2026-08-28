@@ -225,6 +225,8 @@ export class ComponentRunnerBoundaryError extends Error {
 export interface ComponentRunnerArtifact {
   readonly artifactBytes: string;
   readonly artifactDigest: string;
+  /** SHA-256 of the complete canonical manifest admitted with this artifact. */
+  readonly manifestDigest: string;
   readonly semanticHash: string;
   readonly contractId: "sytui.core";
   readonly contractRevision: typeof SYTUI_CORE_REVISION;

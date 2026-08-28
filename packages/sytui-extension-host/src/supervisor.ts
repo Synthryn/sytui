@@ -1,4 +1,10 @@
-import { SYTUI_CORE_REVISION, isContractIdentifier, isSha256Digest } from "@sytui/spec";
+import {
+  SYTUI_CORE_REVISION,
+  isContractIdentifier,
+  isSha256Digest,
+  normalizeJsonValue,
+  serializeCanonicalJson,
+} from "@sytui/spec";
 import {
   componentFailure,
   componentSuccess,
@@ -34,7 +40,7 @@ import {
   isDetachedArray,
   type JsonPreflightLimits,
 } from "./detached-record.ts";
-import { decodeCanonicalBase64, sha256Hex } from "./trusted-bytes.ts";
+import { decodeCanonicalBase64, encodeUtf8, sha256Hex } from "./trusted-bytes.ts";
 
 const SYSTEM_CLOCK: ComponentHostClock = { now: (): number => Date.now() };
 const REFLECT_APPLY = Reflect.apply;
@@ -121,6 +127,7 @@ export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunn
 const TRUSTED_ARTIFACT_KEYS = [
   "artifactBytes",
   "artifactDigest",
+  "manifestDigest",
   "semanticHash",
   "contractId",
   "contractRevision",
@@ -251,7 +258,13 @@ function createSupervisor(
     isolatedRunner = runnerHandle.instantiate(trustedArtifact, processOptions);
     return componentSuccess(
       new SupervisedComponent(admission.value, isolatedRunner, executionGate, clock, () =>
-        runnerHandle.instantiate(trustedArtifact, createProcessOptions()),
+        instantiateRestartRunner(
+          runnerHandle,
+          admission.value.manifest,
+          trustedArtifact,
+          currentPlatform,
+          createProcessOptions,
+        ),
       ),
     );
   } catch {
@@ -319,6 +332,7 @@ function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefine
   if (!hasExactKeys(object, TRUSTED_ARTIFACT_KEYS)) return null;
   const artifactBytes = readString(object, "artifactBytes");
   const artifactDigest = readString(object, "artifactDigest");
+  const manifestDigest = readString(object, "manifestDigest");
   const semanticHash = readString(object, "semanticHash");
   const contractId = readString(object, "contractId");
   const contractRevision = readString(object, "contractRevision");
@@ -335,6 +349,8 @@ function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefine
     artifactData === null ||
     artifactDigest === null ||
     !isSha256Digest(artifactDigest) ||
+    manifestDigest === null ||
+    !isSha256Digest(manifestDigest) ||
     semanticHash === null ||
     !isSha256Digest(semanticHash) ||
     contractId !== "sytui.core" ||
@@ -353,6 +369,7 @@ function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefine
   return immutableRecord<TrustedArtifact>([
     ["artifactBytes", artifactBytes],
     ["artifactDigest", artifactDigest],
+    ["manifestDigest", manifestDigest],
     ["semanticHash", semanticHash],
     ["contractId", "sytui.core"],
     ["contractRevision", contractRevision],
@@ -374,6 +391,27 @@ function copyProcessRunnerOptions(options: ProcessRunnerOptions): ProcessRunnerO
   };
 }
 
+function instantiateRestartRunner(
+  runnerHandle: RunnerHandleRecord,
+  manifest: ComponentHostAdmission["manifest"],
+  trustedArtifact: TrustedArtifact,
+  currentPlatform: string,
+  createProcessOptions: () => ProcessRunnerOptions,
+): ComponentRunner {
+  const trust = verifyTrustedArtifact(manifest, trustedArtifact, currentPlatform);
+  if (!trust.ok) throw new Error("the Component manifest changed before restart");
+  if (!sameTrustedArtifact(runnerHandle.artifact, trustedArtifact)) {
+    throw new Error("the Component artifact changed before restart");
+  }
+  return runnerHandle.instantiate(trustedArtifact, createProcessOptions());
+}
+
+function canonicalManifestDigest(manifest: ComponentHostAdmission["manifest"]): string {
+  const normalized = normalizeJsonValue(manifest);
+  if (!normalized.ok) throw new TypeError("admitted Component manifest is not canonical JSON");
+  return sha256Hex(encodeUtf8(serializeCanonicalJson(normalized.value)));
+}
+
 function verifyTrustedArtifact(
   manifest: ComponentHostAdmission["manifest"],
   artifact: TrustedArtifact,
@@ -387,6 +425,14 @@ function verifyTrustedArtifact(
       manifest,
       "manifest, trusted artifact, and artifact bytes with one SHA-256 digest",
       "artifact digest mismatch",
+    );
+  }
+  const canonicalManifest = canonicalManifestDigest(manifest);
+  if (artifact.manifestDigest !== canonicalManifest) {
+    return trustFailure(
+      manifest,
+      "the trusted artifact manifestDigest to match the complete canonical admitted manifest",
+      "trusted artifact manifest binding mismatch",
     );
   }
   if (
@@ -412,6 +458,7 @@ function sameTrustedArtifact(left: TrustedArtifact, right: TrustedArtifact): boo
   return (
     left.artifactBytes === right.artifactBytes &&
     left.artifactDigest === right.artifactDigest &&
+    left.manifestDigest === right.manifestDigest &&
     left.artifactByteDigest === right.artifactByteDigest &&
     left.semanticHash === right.semanticHash &&
     left.contractId === right.contractId &&
