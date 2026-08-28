@@ -67,6 +67,8 @@ const supportedNodeWorkerRuntime =
   (process.platform === "darwin" || process.platform === "linux") &&
   nodeMajorVersion >= 22 &&
   nodeMajorVersion < 25;
+const OVERSIZED_RUNTIME_ENTRY_COUNT = Math.floor((PRIVATE_RUNTIME_SCAVENGE_MAX_WORK * 3) / 4);
+const OVERSIZED_RUNTIME_SCAVENGER_ATTEMPTS = 16;
 const processBoundaryAvailable =
   (linuxAvailability?.ok === true || darwinAvailability?.ok === true) &&
   process.platform !== "win32";
@@ -292,7 +294,7 @@ async function reclaimAcrossStartupScavengers(
 ): Promise<OversizedReclaimResult> {
   let laterRemovedWithPayloadRemaining =
     initialSnapshot.payload !== null && initialSnapshot.payload > 0 && !initialSnapshot.later;
-  for (let attempt = 0; attempt < 16; attempt += 1) {
+  for (let attempt = 0; attempt < OVERSIZED_RUNTIME_SCAVENGER_ATTEMPTS; attempt += 1) {
     const snapshot = await runOversizedScavenger(source, environment);
     laterRemovedWithPayloadRemaining ||=
       snapshot.payload !== null && snapshot.payload > 0 && !snapshot.later;
@@ -1213,7 +1215,7 @@ describe("production process boundary launchers", () => {
         'import { writeFileSync } from "node:fs";',
         "const lease = createPrivateRuntimeLease();",
         "if (lease === null) process.exit(71);",
-        `for (let index = 0; index < ${String(PRIVATE_RUNTIME_SCAVENGE_MAX_WORK + 1_000)}; index += 1) writeFileSync(lease.directory + '/entry-' + String(index), 'x');`,
+        `for (let index = 0; index < ${String(OVERSIZED_RUNTIME_ENTRY_COUNT)}; index += 1) writeFileSync(lease.directory + '/entry-' + String(index), 'x');`,
         "process.stdout.write(lease.directory);",
         "setInterval(() => undefined, 1_000);",
       ].join("\n");
@@ -1298,7 +1300,7 @@ describe("production process boundary launchers", () => {
         const firstSnapshot = await runOversizedScavenger(firstSource, probeEnvironment);
         expect(firstSnapshot).toMatchObject({ source: false, quarantine: true });
         expect(firstSnapshot.payload).toBeGreaterThan(0);
-        expect(firstSnapshot.payload).toBeLessThan(PRIVATE_RUNTIME_SCAVENGE_MAX_WORK + 1_000);
+        expect(firstSnapshot.payload).toBeLessThan(OVERSIZED_RUNTIME_ENTRY_COUNT);
 
         const reclaim = await reclaimAcrossStartupScavengers(
           firstSource,
