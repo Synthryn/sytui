@@ -8,8 +8,9 @@ import {
   captureDiagnosticText,
   type DiagnosticNativeAnsiRange,
 } from "../src/diagnostics-capture.ts";
+import { createVisualInspector } from "../src/diagnostics-visual.ts";
 import { redactText } from "../src/privacy.ts";
-import { sensitiveCaptureRanges } from "../src/diagnostics-sensitive.ts";
+import { sensitiveCaptureRanges, sensitiveNodeIds } from "../src/diagnostics-sensitive.ts";
 
 describe("native diagnostic capture", () => {
   it("returns native output without re-encoding it and redacts native byte spans", () => {
@@ -253,7 +254,130 @@ describe("bounded frame diagnostic capture", () => {
       sensitiveCaptureRanges(frameWithSpans([]), ansiSpans, new Set(["secret"]), count),
     ).toEqual([{ start: 0, end: count }]);
   });
+
+  it("redacts every owner when a sensitive node has no unique span owner", () => {
+    const frame = frameWithSpans(
+      [span("secret", 0, 0), span("alternate", 0, 0), span("secret", 1, 0)],
+      4,
+      2,
+    );
+    const output = sensitiveOutput(frame, { row: 0, column: 0, width: 1, height: 1 });
+
+    expect(sensitiveNodeIds(output)).toEqual(new Set(["secret", "alternate"]));
+  });
+
+  it("fails closed for malformed dense sensitive preprocessing inputs", () => {
+    const { elementReads, spans } = malformedOwnerSpans();
+    const frame = frameWithSpans(spans, 4, 2);
+    const output = sensitiveOutput(frame, { row: 0, column: 0, width: 1, height: 1 });
+
+    expect(() => sensitiveNodeIds(output)).toThrow(
+      "sensitive record list is outside its bounded range",
+    );
+    expect(elementReads()).toBe(0);
+    const ansiSpans = malformedAnsiSpans();
+    expect(sensitiveCaptureRanges(frame, ansiSpans, new Set(["secret"]), 4)).toEqual([
+      { start: 0, end: 4 },
+    ]);
+  });
+
+  it("rejects a coherent visual inspector when revisions select alternate snapshots", () => {
+    const frame = { ...frameWithSpans([], 1, 1), sceneRevision: "2" };
+    const semantic = { revision: "1", sessionGeneration: "1" };
+    const accessibility = { revision: "1", sessionGeneration: "1" };
+    const output = {
+      accessibility,
+      cellFrame: frame,
+      frame,
+      interaction: {
+        focusOrder: [],
+        focusScopes: [],
+        hitRegions: [],
+        parents: [],
+        targets: [],
+      },
+      native: {
+        applied: { columns: 1, rows: 1, sceneRevision: "1", sessionGeneration: "1" },
+        output: new Uint8Array(),
+      },
+      rendered: {
+        accessibility,
+        frame,
+        layout: { viewport: { columns: 1, rows: 1 } },
+        styleEnvironment: { colorDepth: "ansi16", noColor: false },
+        theme: {},
+      },
+      scene: { nodes: [], roots: [], sessionGeneration: "1", surfaces: [], revision: "1" },
+      semantic,
+      semanticSnapshot: semantic,
+    };
+
+    expect(createVisualInspector(output)).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_DIAGNOSTIC_INVALID" },
+    });
+  });
 });
+
+function span(semanticOwner: string, row: number, startColumn: number) {
+  return {
+    id: `${semanticOwner}-${row}-${startColumn}`,
+    row,
+    startColumn,
+    width: 1,
+    text: "x",
+    styleId: "0",
+    semanticOwner,
+    linkId: null,
+    hitOwner: null,
+    sourceStart: null,
+    sourceEnd: null,
+  } as const;
+}
+
+function sensitiveOutput(
+  frame: CellFrame,
+  bounds: Readonly<{
+    readonly row: number;
+    readonly column: number;
+    readonly width: number;
+    readonly height: number;
+  }>,
+) {
+  return {
+    scene: {
+      nodes: [{ id: "secret", semantics: { sensitive: true } }],
+    },
+    accessibility: {
+      nodes: [{ id: "secret", bounds: { ...bounds, coordinateSpace: "surface-cells" } }],
+    },
+    frame,
+  };
+}
+
+function malformedOwnerSpans(): {
+  readonly elementReads: () => number;
+  readonly spans: CellFrame["spans"];
+} {
+  let reads = 0;
+  const spans = new Proxy([] as CellFrame["spans"], {
+    get(target, property, receiver) {
+      if (property === "length") return Number.MAX_SAFE_INTEGER + 1;
+      if (typeof property === "string" && /^[0-9]+$/u.test(property)) reads += 1;
+      return Reflect.get(target, property, receiver) as unknown;
+    },
+  });
+  return { elementReads: () => reads, spans };
+}
+
+function malformedAnsiSpans(): readonly NativeAnsiSpan[] {
+  return new Proxy([] as NativeAnsiSpan[], {
+    get(target, property, receiver) {
+      if (property === "length") return Number.MAX_SAFE_INTEGER + 1;
+      return Reflect.get(target, property, receiver) as unknown;
+    },
+  });
+}
 
 function frameWithSpans(spans: CellFrame["spans"], columns = 512, rows = 512): CellFrame {
   return {

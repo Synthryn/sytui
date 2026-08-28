@@ -15,7 +15,11 @@ import {
   type DiagnosticFrameCaptureOptions,
   type DiagnosticNativeAnsiEvidence,
 } from "./diagnostics-capture.ts";
-import { sensitiveCaptureRanges, sensitiveNodeIds } from "./diagnostics-sensitive.ts";
+import {
+  sensitiveCaptureRanges,
+  sensitiveNodeIds,
+  validateVisualSnapshotCoherence,
+} from "./diagnostics-sensitive.ts";
 import type { ScenarioRunnerResult } from "./types.ts";
 import {
   VISUAL_INSPECTOR_SCHEMA,
@@ -45,6 +49,7 @@ import {
   type VisualInspectorWarning,
   type VisualPngCapture,
 } from "./diagnostics-visual-types.ts";
+import { createCaptureBudget } from "./diagnostic-capture-bounds.ts";
 import {
   MAX_VISUAL_COORDINATE,
   boundedArrayLength,
@@ -100,10 +105,12 @@ export function createVisualInspector(
     const normalized = normalizeVisualOptions(options, input);
     if (!normalized.ok) return normalized;
     const { capture: baseCapture, maxEntries, queue } = normalized.value;
+    const sensitiveBudget = createCaptureBudget();
+    validateVisualSnapshotCoherence(input, sensitiveBudget);
     // Visual diagnostics are a redaction boundary. Keep accepting the legacy
     // option, but never let an opt-out turn a sensitive capture into a
     // payload that still claims to be redacted.
-    const redactedNodeIds = sensitiveNodeIds(input);
+    const redactedNodeIds = sensitiveNodeIds(input, sensitiveBudget);
     const capture = Object.freeze({
       ...baseCapture,
       redactSensitive: true,
@@ -114,6 +121,7 @@ export function createVisualInspector(
       input.native.applied.ansiSpans,
       redactedNodeIds,
       input.native.output.byteLength,
+      sensitiveBudget,
     );
     const ansiEvidence: DiagnosticNativeAnsiEvidence = Object.freeze({
       output: input.native.output,
