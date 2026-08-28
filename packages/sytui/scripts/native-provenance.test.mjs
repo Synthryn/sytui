@@ -26,6 +26,7 @@ import {
 } from "../../sytui-host-node/scripts/build-native.mjs";
 import {
   assertNativeArtifactAttestation,
+  assertNativeAggregateRecords,
   assertNativeBuildInputsClean,
   assertNativeDependencyInventory,
   assertNativeBuildProvenanceDocument,
@@ -349,6 +350,95 @@ test("native aggregate requires the complete flat sidecar set", () => {
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
+});
+
+test("native aggregate verifier requires every cell and reproducibility evidence", () => {
+  const reproducibility = {
+    sourceDateEpoch: "0",
+    incremental: false,
+    pathRemapPrefix: "/sytui",
+    rebuild: { checked: true, sha256: "a".repeat(64) },
+  };
+  const artifacts = CONFIG.cells.map((cell) => ({
+    cell: cell.id,
+    target: cell.target,
+    artifact: cell.artifact,
+    attestation: cell.attestation,
+    sha256: "b".repeat(64),
+    bytes: 1,
+    available: true,
+  }));
+  const manifest = {
+    schemaVersion: CONFIG.schemaVersion,
+    packageName: CONFIG.packageName,
+    crate: CONFIG.crate,
+    runtimeAbi: CONFIG.runtimeAbi,
+    aggregate: true,
+    cells: CONFIG.cells,
+    artifacts,
+  };
+  const checksums = {
+    schemaVersion: CONFIG.schemaVersion,
+    algorithm: "sha256",
+    cells: artifacts.map(({ attestation: _attestation, ...record }) => record),
+    artifacts: artifacts.map(({ artifact, sha256, bytes }) => ({ path: artifact, sha256, bytes })),
+  };
+  const provenance = {
+    schemaVersion: "0.1",
+    packageName: CONFIG.packageName,
+    crate: CONFIG.crate,
+    runtimeAbi: CONFIG.runtimeAbi,
+    aggregate: true,
+    reproducibility,
+    cells: artifacts.map((record) => ({
+      cell: record.cell,
+      target: record.target,
+      attestation: record.attestation,
+      artifact: { path: record.artifact, sha256: record.sha256, bytes: record.bytes },
+      reproducibility,
+    })),
+  };
+
+  assert.equal(
+    assertNativeAggregateRecords({ config: CONFIG, manifest, checksums, provenance }).length,
+    CONFIG.cells.length,
+  );
+  assert.throws(
+    () =>
+      assertNativeAggregateRecords({
+        config: CONFIG,
+        manifest: { ...manifest, aggregate: false },
+        checksums,
+        provenance,
+      }),
+    /aggregate manifest is required/u,
+  );
+  assert.throws(
+    () =>
+      assertNativeAggregateRecords({
+        config: CONFIG,
+        manifest: { ...manifest, artifacts: artifacts.slice(0, -1) },
+        checksums,
+        provenance,
+      }),
+    /manifest records do not describe every declared cell/u,
+  );
+  assert.throws(
+    () =>
+      assertNativeAggregateRecords({
+        config: CONFIG,
+        manifest,
+        checksums,
+        provenance: {
+          ...provenance,
+          reproducibility: {
+            ...reproducibility,
+            rebuild: { checked: false, sha256: null },
+          },
+        },
+      }),
+    /reproducibility is incomplete/u,
+  );
 });
 
 test("native single-cell builds leave no stale compatibility or metadata residue", () => {

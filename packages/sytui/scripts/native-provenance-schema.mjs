@@ -630,6 +630,116 @@ function createDocumentValidator(
   return { assertNativeBuildProvenanceDocument };
 }
 
+function createAggregateCandidateValidator(context) {
+  const { canonicalJson, assertRecord, sha256Pattern: SHA256_PATTERN } = context;
+  function recordsByCell(records, cells, label) {
+    if (!Array.isArray(records)) {
+      throw new Error(`native provenance aggregate ${label} are missing`);
+    }
+    const byCell = new Map();
+    for (const record of records) {
+      if (!isRecord(record) || typeof record.cell !== "string" || byCell.has(record.cell)) {
+        throw new Error(`native provenance aggregate ${label} are malformed or duplicated`);
+      }
+      byCell.set(record.cell, record);
+    }
+    if (byCell.size !== cells.length || cells.some((cell) => !byCell.has(cell.id))) {
+      throw new Error(`native provenance aggregate ${label} do not describe every declared cell`);
+    }
+    return byCell;
+  }
+
+  function assertReproducibility(value, label) {
+    const reproducibility = isRecord(value) ? value.reproducibility : undefined;
+    const rebuild = isRecord(reproducibility) ? reproducibility.rebuild : undefined;
+    if (
+      !isRecord(reproducibility) ||
+      reproducibility.sourceDateEpoch !== "0" ||
+      reproducibility.incremental !== false ||
+      reproducibility.pathRemapPrefix !== "/sytui" ||
+      !isRecord(rebuild) ||
+      rebuild.checked !== true ||
+      typeof rebuild.sha256 !== "string" ||
+      !SHA256_PATTERN.test(rebuild.sha256)
+    ) {
+      throw new Error(`native provenance aggregate ${label} reproducibility is incomplete`);
+    }
+  }
+
+  function assertNativeAggregateRecords({ config, manifest, checksums, provenance } = {}) {
+    if (!isRecord(config) || !Array.isArray(config.cells) || config.cells.length === 0) {
+      throw new Error("native provenance aggregate configuration is incomplete");
+    }
+    if (!isRecord(manifest) || manifest.aggregate !== true) {
+      throw new Error("native provenance aggregate manifest is required");
+    }
+    if (!isRecord(provenance) || provenance.aggregate !== true) {
+      throw new Error("native provenance aggregate build metadata is required");
+    }
+    const cells = config.cells.map((cell) => assertRecord(cell, "native artifact cell"));
+    if (
+      manifest.schemaVersion !== config.schemaVersion ||
+      manifest.packageName !== config.packageName ||
+      manifest.crate !== config.crate ||
+      manifest.runtimeAbi !== config.runtimeAbi ||
+      canonicalJson(manifest.cells) !== canonicalJson(config.cells)
+    ) {
+      throw new Error("native provenance aggregate manifest identity is stale");
+    }
+    if (
+      !isRecord(checksums) ||
+      checksums.schemaVersion !== config.schemaVersion ||
+      checksums.algorithm !== "sha256" ||
+      provenance.schemaVersion !== config.schemaVersion ||
+      provenance.packageName !== config.packageName ||
+      provenance.crate !== config.crate ||
+      provenance.runtimeAbi !== config.runtimeAbi
+    ) {
+      throw new Error("native provenance aggregate identity is stale");
+    }
+    assertReproducibility(provenance, "build metadata");
+    const manifestRecords = recordsByCell(manifest.artifacts, cells, "manifest records");
+    const checksumRecords = recordsByCell(checksums.cells, cells, "checksum records");
+    const provenanceRecords = recordsByCell(provenance.cells, cells, "build metadata cells");
+    if (!Array.isArray(checksums.artifacts)) {
+      throw new Error("native provenance aggregate artifact checksums are missing");
+    }
+    for (const cell of cells) {
+      const manifestRecord = manifestRecords.get(cell.id);
+      const checksumRecord = checksumRecords.get(cell.id);
+      const provenanceRecord = provenanceRecords.get(cell.id);
+      if (
+        manifestRecord?.available !== true ||
+        manifestRecord.target !== cell.target ||
+        manifestRecord.artifact !== cell.artifact ||
+        manifestRecord.attestation !== cell.attestation ||
+        checksumRecord?.available !== true ||
+        checksumRecord.target !== cell.target ||
+        checksumRecord.artifact !== cell.artifact ||
+        checksumRecord.sha256 !== manifestRecord.sha256 ||
+        checksumRecord.bytes !== manifestRecord.bytes ||
+        provenanceRecord.target !== cell.target ||
+        provenanceRecord.attestation !== cell.attestation ||
+        provenanceRecord.artifact?.path !== cell.artifact ||
+        provenanceRecord.artifact.sha256 !== manifestRecord.sha256 ||
+        provenanceRecord.artifact.bytes !== manifestRecord.bytes ||
+        !checksums.artifacts.some(
+          (record) =>
+            record?.path === cell.artifact &&
+            record.sha256 === manifestRecord.sha256 &&
+            record.bytes === manifestRecord.bytes,
+        )
+      ) {
+        throw new Error(`native provenance aggregate cell ${cell.id} is incomplete`);
+      }
+      assertReproducibility(provenanceRecord, `${cell.id} build metadata`);
+    }
+    return Object.freeze(cells);
+  }
+
+  return { assertNativeAggregateRecords };
+}
+
 function createNoticeBindingValidator(context) {
   const { canonicalJson, assertDigestRecord } = context;
   return function canonicalNoticeBinding(noticeRoot, canonicalRoot) {
@@ -654,11 +764,13 @@ export function createNativeProvenanceSchema(context) {
   const metadata = createProvenanceMetadataValidator(context);
   const cell = createCellValidator(context, assertNativeBuildInputsShape, metadata);
   const document = createDocumentValidator(context, cell.assertNativeBuildProvenanceCell, metadata);
+  const aggregate = createAggregateCandidateValidator(context);
   const noticeBinding = createNoticeBindingValidator(context);
   return {
     ...attestation,
     ...cell,
     ...document,
+    ...aggregate,
     canonicalNoticeBinding: noticeBinding,
   };
 }

@@ -67,6 +67,7 @@ const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
 
 const {
   assertAttestationShape,
+  assertNativeAggregateRecords,
   assertNativeBuildProvenanceCell,
   assertNativeBuildProvenanceDocument,
   canonicalNoticeBinding,
@@ -91,6 +92,7 @@ const {
 });
 export { assertNativeBuildProvenanceCell };
 export { assertNativeBuildProvenanceDocument };
+export { assertNativeAggregateRecords };
 
 const SPDX_IDS = Object.freeze([
   "Apache-2.0 WITH LLVM-exception",
@@ -1179,29 +1181,26 @@ function verifyCell(cellId) {
   });
 }
 
-function verifyAllCells() {
+function verifyAggregateCells() {
   const config = assertRecord(
     readJson(NATIVE_ARTIFACT_CONFIG_PATH, "native artifact config"),
     "native artifact config",
   );
-  if (!Array.isArray(config.cells)) {
-    throw new Error("native provenance artifact config cells are missing");
-  }
   const manifest = readJson(
     join(HOST_ROOT, BUILD_RECORD_PATHS.manifest),
     "native artifact manifest",
   );
-  if (!Array.isArray(manifest.artifacts)) {
-    throw new Error("native provenance artifact manifest cells are missing");
-  }
-  const records = new Map(manifest.artifacts.map((record) => [record?.cell, record]));
-  const available = config.cells.filter((cell) => records.get(cell.id)?.available === true);
-  if (available.length === 0) throw new Error("native provenance has no available cells");
-  if (manifest.aggregate === true && available.length !== config.cells.length) {
-    throw new Error("native provenance aggregate does not contain every declared cell");
-  }
-  for (const cell of available) verifyCell(cell.id);
-  return available.length;
+  const checksums = readJson(
+    join(HOST_ROOT, BUILD_RECORD_PATHS.checksums),
+    "native artifact checksums",
+  );
+  const provenance = readJson(
+    join(HOST_ROOT, BUILD_RECORD_PATHS.provenance),
+    "native build provenance",
+  );
+  const cells = assertNativeAggregateRecords({ config, manifest, checksums, provenance });
+  for (const cell of cells) verifyCell(cell.id);
+  return cells.length;
 }
 
 function main() {
@@ -1219,8 +1218,8 @@ function main() {
     process.stdout.write(`native provenance: ${attestation.cell.id} verified\n`);
     return;
   }
-  if (process.argv.includes("--verify-all")) {
-    const count = verifyAllCells();
+  if (process.argv.includes("--verify-aggregate") || process.argv.includes("--verify-all")) {
+    const count = verifyAggregateCells();
     process.stdout.write(`native provenance: ${String(count)} cells verified\n`);
     return;
   }

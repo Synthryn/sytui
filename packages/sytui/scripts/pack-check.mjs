@@ -207,7 +207,13 @@ function assertLegalAssets(entry) {
   }
 }
 
-function assertPackedArchive(name, sourceManifest, tarball, environment) {
+function assertPackedArchive(
+  name,
+  sourceManifest,
+  tarball,
+  environment,
+  { requireAggregate = false } = {},
+) {
   const archive = runCommand(TAR_COMMAND, ["-tf", tarball], {
     cwd: REPOSITORY_ROOT,
     env: environment,
@@ -232,6 +238,9 @@ function assertPackedArchive(name, sourceManifest, tarball, environment) {
     "package/dist/index.js",
     "package/dist/index.d.ts",
     ...LEGAL_ASSETS.map((asset) => `package/${asset.path}`),
+    ...(name === "@sytui/host-node"
+      ? ["package/native-artifacts.json", "package/native-provenance-schema.json"]
+      : []),
     ...nativeFiles,
   ]) {
     if (!files.has(required)) throw new Error(`packed ${name} is missing ${required}`);
@@ -278,12 +287,22 @@ function assertPackedArchive(name, sourceManifest, tarball, environment) {
       throw new Error(`packed ${name} ${asset.path} differs from canonical attribution`);
     }
   }
-  if (name === "@sytui/host-node") assertPackedNativeProvenance(tarball, environment);
+  if (name === "@sytui/host-node") {
+    assertPackedNativeProvenance(tarball, environment, { requireAggregate });
+  }
 }
 
-function packPackage(entry, destination, environment, validateLegalAssets = true) {
+function packPackage(
+  entry,
+  destination,
+  environment,
+  validateLegalAssets = true,
+  { requireAggregate = false } = {},
+) {
   if (validateLegalAssets) assertLegalAssets(entry);
-  if (entry.manifest.name === "@sytui/host-node") assertNativePackageProvenance(entry.directory);
+  if (entry.manifest.name === "@sytui/host-node") {
+    assertNativePackageProvenance(entry.directory, { requireAggregate });
+  }
   let records;
   try {
     records = JSON.parse(
@@ -321,7 +340,9 @@ function packPackage(entry, destination, environment, validateLegalAssets = true
     );
   }
   if (validateLegalAssets) {
-    assertPackedArchive(entry.manifest.name, entry.manifest, tarball, environment);
+    assertPackedArchive(entry.manifest.name, entry.manifest, tarball, environment, {
+      requireAggregate,
+    });
   }
   return tarball;
 }
@@ -433,8 +454,8 @@ function isConsumerPrivateSubpathResolutionError(error) {
 }
 `;
 
-function writeConsumer(directory, tarballs, target) {
-  const directNames = [target.manifest.name];
+function writeConsumer(directory, tarballs, target, { allPackages = false } = {}) {
+  const directNames = allPackages ? [...tarballs.keys()] : [target.manifest.name];
   const dependencies = Object.fromEntries(
     directNames.map((name) => {
       const tarball = tarballs.get(name);
@@ -668,7 +689,10 @@ function resolveTargetDirectory(packageDirectory) {
   return basename(resolved) === "package.json" ? dirname(resolved) : resolved;
 }
 
-export function runPackCheck(packageDirectory) {
+export function runPackCheck(
+  packageDirectory,
+  { requireAggregate = false, offlineInstall = false } = {},
+) {
   const targetDirectory = resolveTargetDirectory(packageDirectory);
   const entries = packageEntries();
   const target = [...entries.values()].find(
@@ -700,40 +724,48 @@ export function runPackCheck(packageDirectory) {
     for (const name of buildOrder) {
       const entry = entries.get(name);
       if (entry === undefined) throw new Error(`missing package metadata for ${name}`);
-      const tarball = packPackage(entry, packsDirectory, environment);
+      const tarball = packPackage(entry, packsDirectory, environment, true, { requireAggregate });
       tarballs.set(name, tarball);
       packedManifests.set(name, packedMetadata(tarball, name, environment));
     }
-    const registry = startLocalRegistry(temporaryDirectory, tarballs, entries);
-    for (const [name, directory] of registry.externalPacks) {
-      const externalEntry = readManifest(directory);
-      const tarball = packPackage(externalEntry, packsDirectory, environment, false);
-      addPackedExternalPackage(registry, name, tarball, externalEntry.manifest);
+    let installEnvironment = environment;
+    let installArgs = [
+      "install",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+      "--no-package-lock",
+      "--loglevel=error",
+    ];
+    if (offlineInstall) {
+      installArgs = ["install", "--offline", ...installArgs.slice(1)];
+      installEnvironment = {
+        ...environment,
+        npm_config_offline: "true",
+        npm_config_registry: "http://127.0.0.1:9/",
+      };
+      writeConsumer(consumerDirectory, tarballs, target, { allPackages: true });
+    } else {
+      const registry = startLocalRegistry(temporaryDirectory, tarballs, entries);
+      for (const [name, directory] of registry.externalPacks) {
+        const externalEntry = readManifest(directory);
+        const tarball = packPackage(externalEntry, packsDirectory, environment, false);
+        addPackedExternalPackage(registry, name, tarball, externalEntry.manifest);
+      }
+      registryServer = launchLocalRegistry(registry);
+      installEnvironment = {
+        ...environment,
+        npm_config_offline: "false",
+        npm_config_registry: registryServer.url,
+      };
+      installArgs = [...installArgs, `--registry=${registryServer.url}`];
+      writeConsumer(consumerDirectory, tarballs, target);
     }
-    registryServer = launchLocalRegistry(registry);
-    const installEnvironment = {
-      ...environment,
-      npm_config_offline: "false",
-      npm_config_registry: registryServer.url,
-    };
-    writeConsumer(consumerDirectory, tarballs, target);
-    runCommand(
-      NPM_COMMAND,
-      [
-        "install",
-        "--ignore-scripts",
-        "--no-audit",
-        "--no-fund",
-        "--no-package-lock",
-        `--registry=${registryServer.url}`,
-        "--loglevel=error",
-      ],
-      {
-        cwd: consumerDirectory,
-        env: installEnvironment,
-        label: `installing ${target.manifest.name} consumer`,
-      },
-    );
+    runCommand(NPM_COMMAND, installArgs, {
+      cwd: consumerDirectory,
+      env: installEnvironment,
+      label: `installing ${target.manifest.name} consumer`,
+    });
     assertInstalledRuntimeGraph(
       consumerDirectory,
       target.manifest.name,
@@ -753,11 +785,22 @@ export function runPackCheck(packageDirectory) {
   }
 }
 
+export function runAggregateCandidateCheck() {
+  return runPackCheck(join(REPOSITORY_ROOT, "packages/sytui"), {
+    requireAggregate: true,
+    offlineInstall: true,
+  });
+}
+
 const invokedPath =
   process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
 if (invokedPath === import.meta.url) {
   try {
-    runPackCheck(process.argv[2]);
+    if (process.argv.includes("--aggregate-candidate")) {
+      runAggregateCandidateCheck();
+    } else {
+      runPackCheck(process.argv[2]);
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     process.stderr.write(`sytui-pack: ${message}\n`);

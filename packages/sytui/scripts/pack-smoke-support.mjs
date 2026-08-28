@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
+  assertNativeAggregateRecords,
   assertNativeArtifactAttestation,
   assertNativeDependencyInventory,
   PACKED_ATTESTATION_RELATIVE_PATH,
@@ -327,11 +328,11 @@ export function assertPackedEntryMetadata(name, sourceManifest, packedManifest) 
   }
 }
 
-export function assertPackedNativeProvenance(tarball, environment) {
-  return assertPackedNativeProvenanceFromExtraction(tarball, environment);
+export function assertPackedNativeProvenance(tarball, environment, options) {
+  return assertPackedNativeProvenanceFromExtraction(tarball, environment, options);
 }
 
-export function assertNativePackageProvenance(packageDirectory) {
+export function assertNativePackageProvenance(packageDirectory, { requireAggregate = false } = {}) {
   const nativeDirectory = join(packageDirectory, "dist/native");
   const manifest = JSON.parse(readFileSync(join(nativeDirectory, "manifest.json"), "utf8"));
   const config = JSON.parse(readFileSync(join(packageDirectory, "native-artifacts.json"), "utf8"));
@@ -347,6 +348,11 @@ export function assertNativePackageProvenance(packageDirectory) {
   }
   if (records.size !== config.cells.length) {
     throw new Error("native package provenance does not describe every declared cell");
+  }
+  if (requireAggregate) {
+    const checksums = JSON.parse(readFileSync(join(nativeDirectory, "checksums.json"), "utf8"));
+    const provenance = JSON.parse(readFileSync(join(nativeDirectory, "provenance.json"), "utf8"));
+    assertNativeAggregateRecords({ config, manifest, checksums, provenance });
   }
   const inventory = assertNativeDependencyInventory({ verifyLockedMetadata: false });
   let available = 0;
