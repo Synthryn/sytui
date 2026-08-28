@@ -63,6 +63,12 @@ async function pack(directory, destination) {
 }
 
 async function main() {
+  if (ptyPrimitive === null) {
+    process.stdout.write(
+      `sytui: PTY packed public consumer skipped (${runtime.name}; no real POSIX PTY primitive)\n`,
+    );
+    return;
+  }
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "sytui-pty-pack-"));
   try {
     const archives = new Map();
