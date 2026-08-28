@@ -11,7 +11,7 @@ import {
   type UISemantics,
   type UIStyle,
 } from "@sytui/jsx";
-import { inputLineRanges, segmentUnicode, truncateGraphemes } from "@sytui/core";
+import { boundedGraphemePrefix, graphemeMetrics, lineRanges } from "@sytui/controllers";
 import {
   cells,
   closedOverlayStyle,
@@ -331,7 +331,7 @@ function defaultEditorStatusMessage(status: EditorStatus): string | undefined {
 
 function boundedEditorFeedback(value: string | undefined): string | undefined {
   if (typeof value !== "string" || value.trim().length === 0) return undefined;
-  const bounded = truncateGraphemes(value, MAX_EDITOR_FEEDBACK_LENGTH);
+  const bounded = boundedGraphemePrefix(value, MAX_EDITOR_FEEDBACK_LENGTH);
   return bounded.length === 0 ? undefined : bounded;
 }
 
@@ -366,7 +366,7 @@ function projectEditorViewport(
   const maxTopLine =
     value === undefined
       ? Number.MAX_SAFE_INTEGER
-      : Math.max(0, inputLineRanges(value).length - nextHeight);
+      : Math.max(0, lineRanges(value).length - nextHeight);
   let topLine = Math.min(Math.max(0, viewport.topLine), maxTopLine);
   if (caretLine !== undefined) {
     topLine =
@@ -405,26 +405,31 @@ function revealEditorColumn(
   lineIndex: number,
   caret: number,
 ): number {
-  const lines = inputLineRanges(value);
+  const lines = lineRanges(value);
   const line = lines[lineIndex];
   if (line === undefined || width < 1) {
     return revealGraphemeColumn(current, width, caret);
   }
-  const segmented = segmentUnicode({ text: value.slice(line.start, line.end) });
-  if (!segmented.ok) return revealGraphemeColumn(current, width, caret);
-  const clusters = segmented.value.clusters;
-  const offsets = [0];
-  for (const cluster of clusters) {
-    offsets.push((offsets.at(-1) ?? 0) + cluster.width);
+  let metrics;
+  try {
+    metrics = graphemeMetrics(value.slice(line.start, line.end));
+  } catch (error: unknown) {
+    if (error instanceof Error) return revealGraphemeColumn(current, width, caret);
+    throw error;
   }
-  const currentIndex = Math.min(Math.max(0, current), clusters.length);
-  const caretIndex = Math.min(Math.max(0, caret), clusters.length);
+  const clusterCount = metrics.widths.length;
+  const offsets = [0];
+  for (const clusterWidth of metrics.widths) {
+    offsets.push((offsets.at(-1) ?? 0) + clusterWidth);
+  }
+  const currentIndex = Math.min(Math.max(0, current), clusterCount);
+  const caretIndex = Math.min(Math.max(0, caret), clusterCount);
   const currentCell = offsets[currentIndex] ?? 0;
   const caretCell = offsets[caretIndex] ?? currentCell;
   if (caretCell < currentCell) return caretIndex;
   if (caretCell < currentCell + width) return currentIndex;
   const targetCell = caretCell - width + 1;
-  return Math.min(clusters.length, Math.max(0, lowerBound(offsets, targetCell)));
+  return Math.min(clusterCount, Math.max(0, lowerBound(offsets, targetCell)));
 }
 
 function revealGraphemeColumn(current: number, width: number, caret: number): number {

@@ -10,8 +10,8 @@ import {
   type UISemantics,
   type UIStyle,
 } from "@sytui/jsx";
-import { truncateGraphemes, truncateToCells, type UnicodeProfileId } from "@sytui/core";
-import type { TextInputController } from "@sytui/controllers";
+import type { UnicodeProfileId } from "@sytui/core";
+import { boundedGraphemePrefix, type TextInputController } from "@sytui/controllers";
 import { createActionBinding } from "./actions.ts";
 import {
   cells,
@@ -500,11 +500,13 @@ function boundedText(value: string | undefined, maximum: number, fallback: strin
   const source = value === undefined ? fallback : value.replace(/[\r\n]+/gu, " ").trim();
   if (source.length === 0) return fallback;
   if (source.length <= maximum) return source;
-  return truncateGraphemes(source, maximum);
+  return boundedGraphemePrefix(source, maximum);
 }
 
 function fitColumns(value: string, columns: number, profile: UnicodeProfileId | undefined): string {
-  return truncateToCells(value, columns, "...", { profile });
+  void columns;
+  void profile;
+  return value;
 }
 
 function toolMarker(status: ComposerToolStatus): string {

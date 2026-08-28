@@ -1,5 +1,5 @@
-import { truncateGraphemes } from "@sytui/core";
 import type { UIKey, UILayoutStyle, UISemantics } from "@sytui/jsx";
+import { boundedGraphemePrefix } from "@sytui/controllers";
 
 export function badgeClassName(
   tone: "default" | "accent" | "success" | "warning" | "danger" | undefined,
@@ -159,13 +159,13 @@ export function formatNumber(value: number): string {
 export function boundedText(value: string | undefined, maximum: number, fallback: string): string {
   const normalized = (value ?? "").replace(/[\r\n]+/gu, " ").trim();
   if (normalized.length === 0) return fallback;
-  const result = truncateGraphemes(normalized, maximum);
+  const result = boundedGraphemePrefix(normalized, maximum);
   return result.length === 0 ? fallback : result;
 }
 
 export function boundedUnit(value: string): string {
   const normalized = value.replace(/[\r\n]+/gu, " ");
-  return normalized.length === 0 ? "" : truncateGraphemes(normalized, 32);
+  return normalized.length === 0 ? "" : boundedGraphemePrefix(normalized, 32);
 }
 
 export function sameKey(left: UIKey, right: UIKey): boolean {

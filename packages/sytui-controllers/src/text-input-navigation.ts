@@ -1,5 +1,3 @@
-import { inputLineBreakLength } from "@sytui/core";
-
 export interface TextLineRange {
   readonly start: number;
   readonly end: number;
@@ -68,7 +66,7 @@ export function lineRanges(value: string): readonly TextLineRange[] {
   const lines: TextLineRange[] = [];
   let start = 0;
   for (let index = 0; index < value.length; index += 1) {
-    const breakLength = inputLineBreakLength(value, index);
+    const breakLength = lineBreakLength(value, index);
     if (breakLength === 0) continue;
     lines.push(Object.freeze({ start, end: index }));
     index += breakLength - 1;
@@ -76,6 +74,20 @@ export function lineRanges(value: string): readonly TextLineRange[] {
   }
   lines.push(Object.freeze({ start, end: value.length }));
   return Object.freeze(lines);
+}
+
+function lineBreakLength(value: string, index: number): number {
+  const codePoint = value.codePointAt(index);
+  if (codePoint === undefined) return 0;
+  if (codePoint === 0x0d) return value.codePointAt(index + 1) === 0x0a ? 2 : 1;
+  return codePoint === 0x0a ||
+    codePoint === 0x0b ||
+    codePoint === 0x0c ||
+    codePoint === 0x85 ||
+    codePoint === 0x2028 ||
+    codePoint === 0x2029
+    ? 1
+    : 0;
 }
 
 /** Segment a value once so repeated word motions do not re-scan its prefix. */

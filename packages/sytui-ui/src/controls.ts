@@ -6,7 +6,8 @@ import {
   type UICommonProps,
   type UIElement,
 } from "@sytui/jsx";
-import { truncateGraphemes, truncateToCells, type UnicodeProfileId } from "@sytui/core";
+import type { UnicodeProfileId } from "@sytui/core";
+import { boundedGraphemePrefix } from "@sytui/controllers";
 import {
   appendEmphasis,
   disableBindings,
@@ -143,9 +144,9 @@ export interface RadioProps extends UICommonProps {
   readonly loading?: boolean;
   /** Bounded validation text included in the control's accessible description. */
   readonly error?: string;
-  /** Terminal columns used to keep the text-first representation bounded. */
+  /** Terminal columns supplied to the native text layout boundary. */
   readonly columns?: number;
-  /** Unicode width profile used for the text-first representation. */
+  /** Unicode width profile supplied to the native text layout boundary. */
   readonly unicodeProfile?: UnicodeProfileId;
   readonly commandId?: string;
   readonly value?: string;
@@ -236,9 +237,9 @@ export interface SwitchProps extends UICommonProps {
   readonly loading?: boolean;
   /** Bounded validation text included in the control's accessible description. */
   readonly error?: string;
-  /** Terminal columns used to keep the text-first representation bounded. */
+  /** Terminal columns supplied to the native text layout boundary. */
   readonly columns?: number;
-  /** Unicode width profile used for the text-first representation. */
+  /** Unicode width profile supplied to the native text layout boundary. */
   readonly unicodeProfile?: UnicodeProfileId;
   readonly commandId?: string;
 }
@@ -320,7 +321,7 @@ function boundedText(value: string, maximum: number, fallback: string): string {
   const normalized = value.replace(/[\r\n]+/gu, " ").trim();
   if (normalized.length === 0) return fallback;
   if (normalized.length <= maximum) return normalized;
-  return truncateGraphemes(normalized, maximum);
+  return boundedGraphemePrefix(normalized, maximum);
 }
 
 function normalizeMessage(value: string | undefined, maximum: number): string | undefined {
@@ -330,7 +331,9 @@ function normalizeMessage(value: string | undefined, maximum: number): string | 
 }
 
 function fitColumns(value: string, columns: number, profile: UnicodeProfileId | undefined): string {
-  return truncateToCells(value, columns, "...", { profile });
+  void columns;
+  void profile;
+  return value;
 }
 
 function descriptionFor(

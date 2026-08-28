@@ -30,6 +30,13 @@ export {
   type TextInputSnapshot,
 } from "./text-input.ts";
 export {
+  boundedGraphemePrefix,
+  graphemeSegments,
+  graphemeMetrics,
+  type GraphemeMetrics,
+  type GraphemeSegment,
+} from "./text-input-graphemes.ts";
+export {
   DEFAULT_TEXT_INPUT_WORD_POLICY,
   findWordBackward,
   findWordForward,

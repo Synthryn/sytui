@@ -19,8 +19,6 @@ import {
   type UIElement,
   type UIKey,
 } from "@sytui/jsx";
-import { truncateToCells } from "@sytui/core";
-
 import { createActionBinding } from "./actions.ts";
 import {
   fraction,
@@ -91,6 +89,7 @@ export const QuestionQueue: CatalogueComponent<QuestionQueueProps> = (
     semantics,
     ...rest
   } = props;
+  void columns;
   const snapshot = controller?.snapshot;
   const pending = snapshot?.pending ?? suppliedPending;
   const history = snapshot?.history ?? suppliedHistory;
@@ -98,11 +97,9 @@ export const QuestionQueue: CatalogueComponent<QuestionQueueProps> = (
   const historyVisible = history.slice(
     -boundedMaximum(maxHistoryVisible, MAX_QUESTION_QUEUE_HISTORY),
   );
-  const safeColumns = boundedColumns(columns);
   const safeLabel = boundedText(sourceLabel, "questions");
   const body = queueBody({
     cancelCommandId,
-    columns: safeColumns,
     controller,
     customCommandId,
     emptyLabel,
@@ -149,7 +146,6 @@ export const QuestionQueue: CatalogueComponent<QuestionQueueProps> = (
 
 interface QueueBodyOptions {
   readonly cancelCommandId: string;
-  readonly columns: number;
   readonly controller: QuestionQueueController | undefined;
   readonly customCommandId: string;
   readonly emptyLabel: string;
@@ -189,7 +185,6 @@ function queueBody(options: QueueBodyOptions): UIElement[] {
     content.push(
       requestRow({
         cancelCommandId: options.cancelCommandId,
-        columns: options.columns,
         customCommandId: options.customCommandId,
         expireCommandId: options.expireCommandId,
         index,
@@ -215,7 +210,7 @@ function queueBody(options: QueueBodyOptions): UIElement[] {
   if (options.showHistory && options.history.length > 0) {
     content.push(Text({ text: "recent question history", tone: "muted" }));
     for (const [index, entry] of options.history.entries()) {
-      content.push(historyRow(entry, index, options.columns, options.ownerId));
+      content.push(historyRow(entry, index, options.ownerId));
     }
     if (options.maxHistory > options.history.length) {
       content.push(
@@ -231,7 +226,6 @@ function queueBody(options: QueueBodyOptions): UIElement[] {
 
 interface RequestRowOptions {
   readonly cancelCommandId: string;
-  readonly columns: number;
   readonly customCommandId: string;
   readonly expireCommandId: string;
   readonly index: number;
@@ -249,13 +243,10 @@ function requestRow(options: RequestRowOptions): UIElement {
     request.title ?? request.questions[0]?.header ?? request.id,
     "question",
   );
-  const children: UIElement[] = [
-    Text({ text: truncateToCells(title, options.columns), tone: "accent" }),
-  ];
+  const children: UIElement[] = [Text({ text: title, tone: "accent" })];
   for (const [questionIndex, prompt] of request.questions.entries()) {
     children.push(
       promptView({
-        columns: options.columns,
         customCommandId: options.customCommandId,
         ownerId: options.ownerId,
         prompt,
@@ -323,7 +314,6 @@ function requestRow(options: RequestRowOptions): UIElement {
 }
 
 interface PromptViewOptions {
-  readonly columns: number;
   readonly customCommandId: string;
   readonly ownerId: UIKey | undefined;
   readonly prompt: QuestionPromptSnapshot;
@@ -337,7 +327,7 @@ interface PromptViewOptions {
 function promptView(options: PromptViewOptions): UIElement {
   const { prompt } = options;
   const heading = `${prompt.header}: ${prompt.question}${prompt.multiple ? " (select all that apply)" : ""}`;
-  const children: UIElement[] = [Text({ text: truncateToCells(heading, options.columns) })];
+  const children: UIElement[] = [Text({ text: heading })];
   for (const [optionIndex, option] of prompt.options.entries()) {
     const label = boundedText(option.label, "option");
     const recommended = option.recommended === true ? " (recommended)" : "";
@@ -362,10 +352,7 @@ function promptView(options: PromptViewOptions): UIElement {
           "activate",
         ),
         children: Text({
-          text: truncateToCells(
-            `${prompt.multiple ? (options.selectedAnswers.includes(label) ? "[x] " : "[ ] ") : ""}${label}${recommended}${description}`,
-            options.columns,
-          ),
+          text: `${prompt.multiple ? (options.selectedAnswers.includes(label) ? "[x] " : "[ ] ") : ""}${label}${recommended}${description}`,
         }),
       }),
     );
@@ -459,7 +446,6 @@ function customInputBindings(
 function historyRow(
   entry: QuestionHistoryEntry,
   index: number,
-  columns: number,
   ownerId: UIKey | undefined,
 ): UIElement {
   const title = boundedText(entry.title ?? entry.questions[0]?.header ?? entry.id, "question");
@@ -467,7 +453,7 @@ function historyRow(
   return scopedView(
     {
       children: Text({
-        text: truncateToCells(`${title} · ${entry.resolution}: ${answers}`, columns),
+        text: `${title} · ${entry.resolution}: ${answers}`,
         tone: entry.resolution === "replied" ? "muted" : "danger",
       }),
       label: title,
@@ -537,11 +523,6 @@ function snapshotRequest(
 function boundedMaximum(value: number | undefined, maximum: number): number {
   if (value === undefined || !Number.isSafeInteger(value)) return maximum;
   return Math.max(1, Math.min(maximum, value));
-}
-
-function boundedColumns(value: number | undefined): number {
-  if (value === undefined || !Number.isSafeInteger(value)) return DEFAULT_QUESTION_QUEUE_COLUMNS;
-  return Math.max(1, Math.min(MAX_QUESTION_QUEUE_COLUMNS, value));
 }
 
 function boundedText(value: string, fallback: string): string {

@@ -1,4 +1,5 @@
-import { truncateGraphemes, wrapToCells, type CommandKeymapInspection } from "@sytui/core";
+import type { CommandKeymapInspection } from "@sytui/core";
+import { boundedGraphemePrefix } from "@sytui/controllers";
 import { View as NativeView, type UICommonProps, type UIElement } from "@sytui/jsx";
 
 import { createActionBinding } from "./actions.ts";
@@ -68,9 +69,9 @@ export const WhichKey: CatalogueComponent<WhichKeyProps> = (props: WhichKeyProps
     className: sourceClassName,
     ...rest
   } = props;
+  void columns;
   const prefix = boundedText(sourcePrefix, MAX_WHICH_KEY_PREFIX_LENGTH, "");
   const label = boundedText(sourceLabel, MAX_WHICH_KEY_LABEL_LENGTH, "which-key shortcuts");
-  const safeColumns = boundedColumns(columns);
   const routes = collectRoutes(inspection, prefix);
   const itemLimit = boundedCount(maxItems, MAX_WHICH_KEY_ITEMS);
   const visible = routes.slice(0, itemLimit);
@@ -82,7 +83,6 @@ export const WhichKey: CatalogueComponent<WhichKeyProps> = (props: WhichKeyProps
       route,
       index,
       index === activeIndex,
-      safeColumns,
       selectCommandId,
       label,
       showLayers,
@@ -194,7 +194,6 @@ function shortcutRow(
   route: WhichKeyRoute,
   index: number,
   active: boolean,
-  columns: number,
   selectCommandId: string,
   parentLabel: string,
   showLayers: boolean,
@@ -211,7 +210,7 @@ function shortcutRow(
     keyboardRoutes: [{ keys: ["Enter"] }],
     pointerRoutes: [{ gesture: "activate", button: "primary" }],
   });
-  const visual = wrapToCells(`${route.key}  ${route.label}`, columns);
+  const visual = `${route.key}  ${route.label}`;
   return scopedView(
     cleanProps({
       children: [...(active ? [selectionMarker()] : [Text({ text: " " })]), Text({ text: visual })],
@@ -267,12 +266,7 @@ function boundedCount(value: number | undefined, maximum: number): number {
   return Math.max(1, Math.min(maximum, value));
 }
 
-function boundedColumns(value: number | undefined): number {
-  if (value === undefined || !Number.isSafeInteger(value)) return DEFAULT_WHICH_KEY_COLUMNS;
-  return Math.max(20, Math.min(MAX_WHICH_KEY_COLUMNS, value));
-}
-
 function boundedText(value: string | undefined, maximum: number, fallback: string): string {
   const source = value === undefined || value.trim().length === 0 ? fallback : value;
-  return truncateGraphemes(source, maximum);
+  return boundedGraphemePrefix(source, maximum);
 }

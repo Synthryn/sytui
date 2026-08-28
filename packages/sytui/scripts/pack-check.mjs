@@ -22,6 +22,7 @@ import {
 } from "./pack-smoke-support.mjs";
 import { assertPackedNativeProvenance } from "./pack-native-extraction.mjs";
 import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
+import { assertPackedRemoval } from "../../../scripts/check-removal.mjs";
 import {
   addPackedExternalPackage,
   assertInstalledRuntimeGraph,
@@ -192,6 +193,22 @@ function packedNativeAvailableFiles(tarball, environment) {
   return required;
 }
 
+function packedTextContents(name, tarball, files, environment) {
+  const contents = new Map();
+  for (const path of files) {
+    if (!/\.(?:cjs|css|d\.ts|js|json|mjs|md|mdx|map|toml|ts|tsx|ya?ml)$/u.test(path)) continue;
+    contents.set(
+      path,
+      runCommand(TAR_COMMAND, ["-xOf", tarball, path], {
+        cwd: REPOSITORY_ROOT,
+        env: environment,
+        label: `reading packed ${name} removal inventory`,
+      }),
+    );
+  }
+  return contents;
+}
+
 function assertLegalAssets(entry) {
   const declaredFiles = entry.manifest.files;
   if (!Array.isArray(declaredFiles)) {
@@ -227,6 +244,7 @@ function assertPackedArchive(
     label: `listing packed ${name}`,
   });
   const files = new Set(archive.split(/\r?\n/u).filter(Boolean));
+  assertPackedRemoval(name, files, packedTextContents(name, tarball, files, environment));
   if (name === "@sytui/extension-host") {
     assertPackedExtensionHostEntrypoints(
       tarball,

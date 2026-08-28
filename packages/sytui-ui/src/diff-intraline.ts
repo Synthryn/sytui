@@ -1,5 +1,5 @@
-import { segmentUnicode } from "@sytui/core";
 import type { UIKey } from "@sytui/jsx";
+import { graphemeSegments } from "@sytui/controllers";
 
 import type { DiffSpan, DiffSpanKind } from "./diff.ts";
 import { MAX_DIFF_LINE_LENGTH, MAX_DIFF_SPANS_PER_LINE, normalizeSpans } from "./diff-spans.ts";
@@ -210,20 +210,39 @@ function graphemeParts(
     if (segmentation.longSegmentationsRemaining <= 0) return null;
     segmentation.longSegmentationsRemaining -= 1;
   }
-  const result = segmentUnicode({ text: value });
-  if (!result.ok) {
+  let parts: readonly string[];
+  try {
+    parts = graphemeSegments(value).map((cluster) => cluster.text);
+  } catch (error: unknown) {
+    if (!(error instanceof RangeError)) throw error;
     cacheGraphemeParts(segmentation, value, null);
     return null;
   }
-  const clusters = result.value.clusters;
-  if (clusters.some((cluster) => cluster.kind === "hard-break" || cluster.text.length === 0)) {
+  if (parts.some((part) => part.length === 0 || containsHardBreak(part))) {
     cacheGraphemeParts(segmentation, value, null);
     return null;
   }
-  const parts = clusters.map((cluster) => cluster.text);
   const valid = parts.join("") === value ? parts : null;
   cacheGraphemeParts(segmentation, value, valid);
   return valid;
+}
+
+function containsHardBreak(value: string): boolean {
+  for (const character of value) {
+    const codePoint = character.codePointAt(0);
+    if (
+      codePoint === 0x0a ||
+      codePoint === 0x0b ||
+      codePoint === 0x0c ||
+      codePoint === 0x0d ||
+      codePoint === 0x85 ||
+      codePoint === 0x2028 ||
+      codePoint === 0x2029
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function cacheGraphemeParts(

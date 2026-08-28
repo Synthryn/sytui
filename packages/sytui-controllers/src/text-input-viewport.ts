@@ -4,9 +4,8 @@ import {
   lineRanges,
   type TextLineRange,
 } from "./text-input-navigation.ts";
-import { segmentUnicode } from "@sytui/core";
-import { isFiniteInteger } from "./shared.ts";
-import { isIndependentAscii } from "./text-input-graphemes.ts";
+import { ControllerInputError, isFiniteInteger } from "./shared.ts";
+import { graphemeMetrics, isIndependentAscii } from "./text-input-graphemes.ts";
 
 /** Safe upper bound for editor viewport dimensions. */
 export const MAX_TEXT_INPUT_VIEWPORT_DIMENSION = 65_536;
@@ -145,16 +144,21 @@ function visualLineMetrics(
   metrics: TextInputVisualMetrics | undefined,
 ): VisualLineMetrics | undefined {
   if (metrics === undefined || metrics.boundaries.length !== metrics.widths.length + 1) {
-    const segmented = segmentUnicode({ text: value.slice(line.start, line.end) });
-    if (!segmented.ok) return undefined;
-    const offsets = Array.from<number>({ length: segmented.value.clusters.length + 1 });
+    let segmented;
+    try {
+      segmented = graphemeMetrics(value.slice(line.start, line.end));
+    } catch (error: unknown) {
+      if (error instanceof ControllerInputError) return undefined;
+      throw error;
+    }
+    const offsets = Array.from<number>({ length: segmented.widths.length + 1 });
     offsets[0] = 0;
-    for (let index = 0; index < segmented.value.clusters.length; index += 1) {
-      offsets[index + 1] = (offsets[index] ?? 0) + (segmented.value.clusters[index]?.width ?? 0);
+    for (let index = 0; index < segmented.widths.length; index += 1) {
+      offsets[index + 1] = (offsets[index] ?? 0) + (segmented.widths[index] ?? 0);
     }
     return {
       startIndex: 0,
-      endIndex: segmented.value.clusters.length,
+      endIndex: segmented.widths.length,
       cellOffsets: offsets,
       baseCell: 0,
     };

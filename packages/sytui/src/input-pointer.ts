@@ -1,4 +1,4 @@
-import { inputLineRanges, segmentUnicode } from "@sytui/core";
+import { graphemeMetrics, lineRanges } from "@sytui/controllers";
 
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiInputBinding, SytuiTextInputController } from "./input-binding.ts";
@@ -344,28 +344,33 @@ function pointerOffset(
   const bounds = pointerBounds(region);
   const relativeRow = clamp(event.row - bounds.row, 0, Math.max(0, bounds.height - 1));
   const relativeColumn = clamp(event.column - bounds.column, 0, Math.max(0, bounds.width - 1));
-  const lines = inputLineRanges(value);
+  const lines = lineRanges(value);
   const topLine = binding.multiline === true ? (viewport?.topLine ?? 0) : 0;
   const lineIndex = Math.min(lines.length - 1, topLine + relativeRow);
   const line = lines[Math.max(0, lineIndex)];
   if (line === undefined) return value.length;
   const leftColumn = viewport?.leftColumn ?? 0;
   const text = value.slice(line.start, line.end);
-  const segmented = segmentUnicode({ text });
-  if (!segmented.ok) return undefined;
-  const clusters = segmented.value.clusters;
-  const startIndex = Math.min(Math.max(0, leftColumn), clusters.length);
+  let metrics;
+  try {
+    metrics = graphemeMetrics(text);
+  } catch (error: unknown) {
+    if (error instanceof Error) return undefined;
+    throw error;
+  }
+  const startIndex = Math.min(Math.max(0, leftColumn), metrics.widths.length);
   const targetCell = relativeColumn;
   let cell = 0;
-  for (let index = startIndex; index < clusters.length; index += 1) {
-    const cluster = clusters[index];
-    if (cluster === undefined) break;
-    const width = Math.max(1, cluster.width);
+  for (let index = startIndex; index < metrics.widths.length; index += 1) {
+    const start = metrics.boundaries[index];
+    const end = metrics.boundaries[index + 1];
+    if (start === undefined || end === undefined) break;
+    const width = Math.max(1, metrics.widths[index] ?? 1);
     if (targetCell < cell + Math.ceil(width / 2)) {
-      return line.start + cluster.sourceStart;
+      return line.start + start;
     }
     cell += width;
-    if (targetCell < cell) return line.start + cluster.sourceEnd;
+    if (targetCell < cell) return line.start + end;
   }
   return line.start + text.length;
 }

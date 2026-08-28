@@ -4,7 +4,6 @@ import type {
   PromptHistoryController,
   PromptHistoryEntry,
 } from "@sytui/controllers";
-import { truncateToCells } from "@sytui/core";
 import {
   View as NativeView,
   type UIActionBinding,
@@ -93,6 +92,7 @@ export const PromptCompletion: CatalogueComponent<PromptCompletionProps> = (
     semantics,
     ...rest
   } = props;
+  void columns;
   const snapshot = controller?.snapshot;
   const items = boundedItems(snapshot?.items ?? sourceItems);
   const open = sourceOpen ?? snapshot?.open ?? items.length > 0;
@@ -102,7 +102,6 @@ export const PromptCompletion: CatalogueComponent<PromptCompletionProps> = (
   const visibleItems = items.slice(0, boundedVisibleItems(maxVisibleItems));
   const disabled = style?.interaction?.disabled === true;
   const safeLabel = boundedText(sourceLabel, "prompt completions");
-  const safeColumns = boundedColumns(columns);
   if (!open) {
     return NativeView(
       cleanProps({
@@ -120,7 +119,6 @@ export const PromptCompletion: CatalogueComponent<PromptCompletionProps> = (
   const body = completionBody({
     activeIndex,
     acceptCommandId,
-    columns: safeColumns,
     emptyLabel,
     error,
     items: visibleItems,
@@ -182,6 +180,7 @@ export const PromptHistory: CatalogueComponent<PromptHistoryProps> = (
     semantics,
     ...rest
   } = props;
+  void columns;
   const snapshot = controller?.snapshot;
   const entries = boundedEntries(snapshot?.entries ?? sourceEntries);
   const open = sourceOpen ?? snapshot?.open ?? entries.length > 0;
@@ -189,7 +188,6 @@ export const PromptHistory: CatalogueComponent<PromptHistoryProps> = (
   const visibleEntries = entries.slice(0, boundedVisibleItems(maxVisibleItems));
   const disabled = style?.interaction?.disabled === true;
   const safeLabel = boundedText(sourceLabel, "prompt history");
-  const safeColumns = boundedColumns(columns);
   if (!open) {
     return NativeView(
       cleanProps({
@@ -210,7 +208,6 @@ export const PromptHistory: CatalogueComponent<PromptHistoryProps> = (
       : visibleEntries.map((entry, index) =>
           historyItem({
             active: index === activeIndex,
-            columns: safeColumns,
             entry,
             index,
             ownerId: props.id,
@@ -269,7 +266,6 @@ export const PromptTools: CatalogueComponent<PromptToolsProps> = (
 
 interface CompletionItemOptions {
   readonly active: boolean;
-  readonly columns: number;
   readonly id: string;
   readonly index: number;
   readonly item: PromptCompletionItem;
@@ -282,7 +278,7 @@ function completionItem(options: CompletionItemOptions): UIElement {
   const label = boundedText(options.item.label, "completion");
   const detail =
     options.item.detail === undefined ? "" : ` ${boundedText(options.item.detail, "")}`;
-  const text = truncateToCells(`${options.active ? ">" : " "} ${label}${detail}`, options.columns);
+  const text = `${options.active ? ">" : " "} ${label}${detail}`;
   const disabled = options.item.disabled === true;
   const bindings = itemBindings(
     options.id,
@@ -320,7 +316,6 @@ function completionItem(options: CompletionItemOptions): UIElement {
 
 interface HistoryItemOptions {
   readonly active: boolean;
-  readonly columns: number;
   readonly entry: PromptHistoryEntry;
   readonly index: number;
   readonly ownerId: UIKey | undefined;
@@ -330,7 +325,7 @@ interface HistoryItemOptions {
 
 function historyItem(options: HistoryItemOptions): UIElement {
   const label = boundedText(options.entry.value, "history entry");
-  const text = truncateToCells(`${options.active ? ">" : " "} ${label}`, options.columns);
+  const text = `${options.active ? ">" : " "} ${label}`;
   const bindings = itemBindings(
     options.entry.id,
     label,
@@ -436,7 +431,6 @@ function completionSurfaceBindings(
 interface CompletionBodyOptions {
   readonly activeIndex: number;
   readonly acceptCommandId: string;
-  readonly columns: number;
   readonly emptyLabel: string;
   readonly error: string | undefined;
   readonly items: readonly PromptCompletionItem[];
@@ -456,7 +450,6 @@ function completionBody(options: CompletionBodyOptions): readonly UIElement[] {
   return options.items.map((item, index) =>
     completionItem({
       active: index === options.activeIndex,
-      columns: options.columns,
       id: item.id,
       index,
       item,
@@ -478,11 +471,6 @@ function boundedEntries(entries: readonly PromptHistoryEntry[]): readonly Prompt
 function boundedVisibleItems(value: number | undefined): number {
   if (value === undefined || !Number.isSafeInteger(value)) return MAX_PROMPT_TOOLS_ITEMS;
   return Math.max(1, Math.min(MAX_PROMPT_TOOLS_ITEMS, value));
-}
-
-function boundedColumns(value: number | undefined): number {
-  if (value === undefined || !Number.isSafeInteger(value)) return DEFAULT_PROMPT_TOOLS_COLUMNS;
-  return Math.max(1, Math.min(MAX_PROMPT_TOOLS_COLUMNS, value));
 }
 
 function boundedText(value: string, fallback: string): string {

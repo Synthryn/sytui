@@ -1,10 +1,6 @@
 import type { CatalogueComponent } from "./component-types.ts";
-import {
-  truncateGraphemes,
-  wrapToCells,
-  type CommandKeymapInspection,
-  type UnicodeProfileId,
-} from "@sytui/core";
+import { boundedGraphemePrefix } from "@sytui/controllers";
+import { type CommandKeymapInspection, type UnicodeProfileId } from "@sytui/core";
 import {
   Text as NativeText,
   View as NativeView,
@@ -47,9 +43,9 @@ export interface KeyboardLegendProps extends UICommonProps {
   /** A keymap snapshot from `inspectKeymap` or a command registry observer. */
   readonly inspection?: KeyboardLegendInspection;
   readonly label?: string;
-  /** Terminal width used for deterministic text wrapping. */
+  /** Terminal width supplied to the native text layout boundary. */
   readonly columns?: number;
-  /** Unicode width profile used for deterministic text wrapping. */
+  /** Unicode width profile supplied to the native text layout boundary. */
   readonly unicodeProfile?: UnicodeProfileId;
   /** Maximum entries materialized from either input source. */
   readonly maxItems?: number;
@@ -238,7 +234,7 @@ function layerHeading(
   profile: UnicodeProfileId | undefined,
 ): UIElement {
   const label = boundedText(layer, MAX_KEYBOARD_LEGEND_LABEL_LENGTH, "default");
-  const text = wrapToCells(`${label} (${String(count)})`, columns, { profile });
+  const text = nativeText(`${label} (${String(count)})`, columns, profile);
   return NativeText({
     text,
     style: { paint: { emphasis: ["bold"] } },
@@ -258,9 +254,7 @@ function legendItem(
 ): UIElement {
   const keys = item.keys.length === 0 ? "unbound" : item.keys.join(" / ");
   const label = boundedText(item.label, MAX_KEYBOARD_LEGEND_LABEL_LENGTH, "shortcut");
-  const visual = wrapToCells(expanded ? `${keys}  ${label}` : `${keys} ${label}`, columns, {
-    profile,
-  });
+  const visual = nativeText(expanded ? `${keys}  ${label}` : `${keys} ${label}`, columns, profile);
   const disabled = item.disabled === true;
   const active = item.active === true;
   const state = {
@@ -337,5 +331,11 @@ function boundedText(value: string, maximum: number, fallback: string): string {
   const normalized = value.replace(/[\r\n]+/gu, " ").trim();
   if (normalized.length === 0) return fallback;
   if (normalized.length <= maximum) return normalized;
-  return truncateGraphemes(normalized, maximum);
+  return boundedGraphemePrefix(normalized, maximum);
+}
+
+function nativeText(value: string, columns: number, profile: UnicodeProfileId | undefined): string {
+  void columns;
+  void profile;
+  return value;
 }

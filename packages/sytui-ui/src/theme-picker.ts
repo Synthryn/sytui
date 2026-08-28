@@ -1,9 +1,5 @@
-import {
-  truncateGraphemes,
-  truncateToCells,
-  type StyleEnvironment,
-  type StyleTheme,
-} from "@sytui/core";
+import { type StyleEnvironment, type StyleTheme } from "@sytui/core";
+import { boundedGraphemePrefix } from "@sytui/controllers";
 import { View as NativeView, type UICommonProps, type UIElement } from "@sytui/jsx";
 
 import { createActionBinding } from "./actions.ts";
@@ -293,8 +289,8 @@ function tokenClass(name: string) {
 }
 
 function fitColumns(value: string, columns: number): string {
-  const bounded = Math.max(20, Math.min(MAX_THEME_PICKER_COLUMNS, columns));
-  return truncateToCells(value, bounded, "…");
+  void columns;
+  return value;
 }
 
 function boundedCount(value: number | undefined, maximum: number): number {
@@ -310,6 +306,6 @@ function boundedColumns(value: number | undefined): number {
 function boundedText(value: string | undefined, maximum: number, fallback: string): string {
   const source = value === undefined || value.trim().length === 0 ? fallback : value;
   if (source.length <= maximum) return source;
-  const prefix = truncateGraphemes(source, Math.max(1, maximum - 1));
+  const prefix = boundedGraphemePrefix(source, Math.max(1, maximum - 1));
   return `${prefix}…`;
 }

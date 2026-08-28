@@ -1,5 +1,5 @@
 import type { CatalogueComponent } from "./component-types.ts";
-import { segmentUnicode } from "@sytui/core";
+import { graphemeSegments } from "@sytui/controllers";
 import {
   Text as NativeText,
   View as NativeView,
@@ -446,11 +446,7 @@ function appendToken(tokens: CodeToken[], token: CodeToken, maximum: number): vo
 }
 
 function graphemeClusters(line: string): readonly GraphemeCluster[] {
-  const result = segmentUnicode({ text: line });
-  if (!result.ok) throw new RangeError("code source could not be segmented into graphemes");
-  return result.value.clusters
-    .filter((cluster) => cluster.kind !== "hard-break")
-    .map((cluster) => ({ start: cluster.sourceStart, end: cluster.sourceEnd, text: cluster.text }));
+  return graphemeSegments(line);
 }
 
 function validateTokenText(text: string): void {

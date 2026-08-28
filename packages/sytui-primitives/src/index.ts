@@ -1,14 +1,16 @@
+import { boundedGraphemePrefix } from "@sytui/controllers";
 import {
   accessibility,
   createAccessibilitySnapshot,
-  fixed,
-  segmentUnicode,
-  solveLayout,
   type AccessibilitySourceNode,
   type AccessibilityView,
-  type LayoutRect,
 } from "@sytui/core";
-import type { AccessibilitySnapshot, ContractResult, SemanticState } from "@sytui/spec";
+import {
+  sha256Text,
+  type AccessibilitySnapshot,
+  type ContractResult,
+  type SemanticState,
+} from "@sytui/spec";
 
 const MAX_PRIMITIVES = 256;
 const MAX_ITEMS = 1024;
@@ -104,9 +106,17 @@ export interface ResponsivePrimitiveResult {
   readonly id: string;
   readonly kind: ResponsivePrimitiveKind;
   readonly variant: ResponsivePrimitiveVariant;
-  readonly rect: LayoutRect;
+  readonly rect: ResponsiveRect;
   readonly lines: readonly string[];
   readonly records: readonly ResponsiveTextRecord[];
+}
+
+/** Bounded native-sized placement projected by the conformance prototype. */
+export interface ResponsiveRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 export interface ResponsiveSurfaceResult {
@@ -131,14 +141,12 @@ export function renderResponsiveSurface(
     const rendered = input.primitives.map((primitive) =>
       renderPrimitive(primitive, input.viewport.columns, profile),
     );
-    const layout = solveResponsiveLayout(input, rendered);
-    if (!layout.ok) return layout;
+    const placements = stackResponsiveLayout(input, rendered);
     const records: ResponsiveTextRecord[] = [];
     const results = rendered.map((entry) => {
       const id = uint64(entry.primitive.id, "primitive ID");
       const rect =
-        layout.value.placements.find((placement) => placement.id === layoutId(id))?.rect ??
-        emptyRect();
+        placements.find((placement) => placement.id === layoutId(id))?.rect ?? emptyRect();
       const start = records.length;
       records.push(...entry.records.map((record) => ({ ...record, order: start + record.order })));
       return Object.freeze({
@@ -176,7 +184,7 @@ export function renderResponsiveSurface(
       textualProjection: Object.freeze(records),
       accessibility: accessibilityResult.value,
       accessibilityView: accessibilityViewResult.value,
-      semanticHash: layout.value.semanticHash,
+      semanticHash: sha256Text(JSON.stringify({ placements, viewport: input.viewport })),
     });
     return { ok: true, value: result };
   } catch (cause: unknown) {
@@ -454,30 +462,26 @@ function roleFor(kind: ResponsivePrimitiveKind): AccessibilitySourceNode["role"]
   }
 }
 
-function solveResponsiveLayout(
+interface ResponsivePlacement {
+  readonly id: string;
+  readonly rect: ResponsiveRect;
+}
+
+function stackResponsiveLayout(
   input: ResponsiveSurfaceInput,
   rendered: readonly RenderedPrimitive[],
-) {
-  const rootChildren = rendered.map((entry) => {
+): readonly ResponsivePlacement[] {
+  let y = 0;
+  const placements: ResponsivePlacement[] = [];
+  for (const entry of rendered) {
     const height = Math.max(1, Math.min(input.viewport.rows, entry.lines.length));
-    return {
+    placements.push({
       id: layoutId(uint64(entry.primitive.id, "primitive ID")),
-      width: fixed(input.viewport.columns),
-      height: fixed(height),
-      intrinsic: { width: input.viewport.columns, height },
-    };
-  });
-  return solveLayout({
-    viewport: input.viewport,
-    root: {
-      id: "responsive-root",
-      direction: "column",
-      width: fixed(input.viewport.columns),
-      height: fixed(input.viewport.rows),
-      overflow: "clip",
-      children: rootChildren,
-    },
-  });
+      rect: Object.freeze({ x: 0, y, width: input.viewport.columns, height }),
+    });
+    y += height;
+  }
+  return Object.freeze(placements);
 }
 
 function normalizeProfile(profile: ResponsiveProfile | undefined): Required<ResponsiveProfile> {
@@ -552,23 +556,14 @@ function borderLine(label: string, context: RenderContext): string {
 
 function fitLine(line: string, columns: number): string {
   if (columns <= 0) return "";
-  const segmented = segmentUnicode({ text: line });
-  if (!segmented.ok || segmented.value.maxLineWidth <= columns) return line;
-  let width = 0;
-  let output = "";
-  for (const cluster of segmented.value.clusters) {
-    if (cluster.kind === "hard-break" || width + cluster.width > columns) break;
-    output += cluster.text;
-    width += cluster.width;
-  }
-  return output;
+  return boundedGraphemePrefix(line, columns);
 }
 
 function layoutId(id: string): string {
   return `responsive-${id}`;
 }
 
-function emptyRect(): LayoutRect {
+function emptyRect(): ResponsiveRect {
   return { x: 0, y: 0, width: 0, height: 0 };
 }
 

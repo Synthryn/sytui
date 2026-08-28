@@ -1,5 +1,5 @@
-import type { TextInputController } from "@sytui/controllers";
-import { truncateGraphemes, truncateToCells, type UnicodeProfileId } from "@sytui/core";
+import { boundedGraphemePrefix, type TextInputController } from "@sytui/controllers";
+import type { UnicodeProfileId } from "@sytui/core";
 import {
   Input as NativeInput,
   View as NativeView,
@@ -424,7 +424,7 @@ function childrenToElement(value: UICommonProps["children"]): UIElement {
 
 function boundedSecretValue(value: string, limit: number): string {
   if (value.length <= limit) return value;
-  return truncateGraphemes(value, limit);
+  return boundedGraphemePrefix(value, limit);
 }
 
 function boundedLength(value: number | undefined): number {
@@ -446,7 +446,7 @@ function boundedText(value: string, maximum: number, fallback: string): string {
     .join("")
     .trim();
   if (normalized.length === 0) return fallback;
-  return normalized.length <= maximum ? normalized : truncateGraphemes(normalized, maximum);
+  return normalized.length <= maximum ? normalized : boundedGraphemePrefix(normalized, maximum);
 }
 
 function isControlCharacter(value: string): boolean {
@@ -467,5 +467,7 @@ function maskCharacter(value: string): string {
 }
 
 function fitColumns(value: string, columns: number, profile: UnicodeProfileId | undefined): string {
-  return truncateToCells(value, columns, "...", { profile });
+  void columns;
+  void profile;
+  return value;
 }
