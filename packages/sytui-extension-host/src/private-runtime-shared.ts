@@ -9,7 +9,12 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-export const PRIVATE_RUNTIME_ROOT = "/tmp" as const;
+const TEST_PRIVATE_RUNTIME_ROOT = process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT;
+
+export const PRIVATE_RUNTIME_ROOT =
+  process.env.NODE_ENV === "test" && TEST_PRIVATE_RUNTIME_ROOT !== undefined
+    ? TEST_PRIVATE_RUNTIME_ROOT
+    : ("/tmp" as const);
 export const PRIVATE_RUNTIME_PREFIX = "sytui-node-worker-" as const;
 export const PRIVATE_RUNTIME_QUARANTINE_PREFIX = "sytui-node-worker-quarantine-" as const;
 export const PRIVATE_RUNTIME_QUARANTINE_PATTERN =

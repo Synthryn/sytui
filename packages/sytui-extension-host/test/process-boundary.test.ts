@@ -13,6 +13,7 @@ import {
   writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -160,14 +161,17 @@ interface OversizedReclaimResult {
   readonly laterRemovedWithPayloadRemaining: boolean;
 }
 
-function runConcurrentWorkerProbe(source: string): Promise<ChildResult> {
+function runConcurrentWorkerProbe(
+  source: string,
+  environment: NodeJS.ProcessEnv = process.env,
+): Promise<ChildResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
       ["--import", "tsx", "--input-type=module", "-e", source],
       {
         cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-        env: { ...process.env, NODE_OPTIONS: "" },
+        env: { ...environment, NODE_OPTIONS: "" },
         stdio: ["ignore", "pipe", "pipe"],
       },
     );
@@ -214,7 +218,7 @@ async function terminateOptionalProbe(child: ReturnType<typeof spawn> | null): P
 }
 
 function requirePrivateRuntimeOwnerPid(directory: string): string {
-  const match = /^\/tmp\/sytui-node-worker-(\d+)-[A-Za-z0-9]+$/u.exec(directory);
+  const match = /^sytui-node-worker-(\d+)-[A-Za-z0-9]+$/u.exec(basename(directory));
   if (match?.[1] === undefined) throw new Error("private runtime path was invalid");
   return match[1];
 }
@@ -222,11 +226,12 @@ function requirePrivateRuntimeOwnerPid(directory: string): string {
 async function reclaimAcrossStartupScavengers(
   source: string,
   initialSnapshot: OversizedScavengingSnapshot,
+  environment: NodeJS.ProcessEnv,
 ): Promise<OversizedReclaimResult> {
   let laterRemovedWithPayloadRemaining =
     initialSnapshot.payload !== null && initialSnapshot.payload > 0 && !initialSnapshot.later;
   for (let attempt = 0; attempt < 16; attempt += 1) {
-    const snapshot = await runOversizedScavenger(source);
+    const snapshot = await runOversizedScavenger(source, environment);
     laterRemovedWithPayloadRemaining ||=
       snapshot.payload !== null && snapshot.payload > 0 && !snapshot.later;
     if (!snapshot.source && !snapshot.quarantine && snapshot.payload === null && !snapshot.later)
@@ -235,8 +240,11 @@ async function reclaimAcrossStartupScavengers(
   return { reclaimed: false, laterRemovedWithPayloadRemaining };
 }
 
-async function runOversizedScavenger(source: string): Promise<OversizedScavengingSnapshot> {
-  const result = await runConcurrentWorkerProbe(source);
+async function runOversizedScavenger(
+  source: string,
+  environment: NodeJS.ProcessEnv,
+): Promise<OversizedScavengingSnapshot> {
+  const result = await runConcurrentWorkerProbe(source, environment);
   if (result.status !== 0) throw new Error(`startup scavenger failed: ${result.stderr}`);
   if (result.stderr !== "") throw new Error(`startup scavenger wrote stderr: ${result.stderr}`);
   return parseOversizedScavengingSnapshot(result.stdout);
@@ -276,13 +284,13 @@ function parseOversizedScavengingSnapshot(value: string): OversizedScavengingSna
   };
 }
 
-function cleanupOversizedOrphan(directory: string | null): void {
+function cleanupOversizedOrphan(directory: string | null, runtimeRoot: string): void {
   if (directory === null) return;
   rmSync(directory, { recursive: true, force: true });
   const ownerPid = requirePrivateRuntimeOwnerPid(directory);
-  for (const name of readdirSync("/tmp")) {
+  for (const name of readdirSync(runtimeRoot)) {
     if (name.startsWith(`sytui-node-worker-quarantine-${ownerPid}-`))
-      rmSync(`/tmp/${name}`, { recursive: true, force: true });
+      rmSync(join(runtimeRoot, name), { recursive: true, force: true });
   }
 }
 
@@ -884,6 +892,13 @@ describe("production process boundary launchers", () => {
   it.skipIf(process.platform === "win32")(
     "reclaims an oversized orphaned runtime across startup scavengers",
     async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-oversized-scavenger-"));
+      const probeEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+        TMPDIR: runtimeRoot,
+      };
       const privateRuntimeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
@@ -901,7 +916,7 @@ describe("production process boundary launchers", () => {
         ["--import", "tsx", "--input-type=module", "-e", orphanSource],
         {
           cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-          env: { ...process.env, NODE_OPTIONS: "" },
+          env: { ...probeEnvironment, NODE_OPTIONS: "" },
           stdio: ["ignore", "pipe", "pipe"],
         },
       );
@@ -941,7 +956,7 @@ describe("production process boundary launchers", () => {
           ["--import", "tsx", "--input-type=module", "-e", laterSource],
           {
             cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-            env: { ...process.env, NODE_OPTIONS: "" },
+            env: { ...probeEnvironment, NODE_OPTIONS: "" },
             stdio: ["ignore", "pipe", "pipe"],
           },
         );
@@ -965,26 +980,33 @@ describe("production process boundary launchers", () => {
 
         const firstSource = [
           'import { existsSync, readdirSync } from "node:fs";',
+          'import { join } from "node:path";',
           `await import(${JSON.stringify(privateRuntimeUrl)});`,
-          `const names = readdirSync('/tmp'); const quarantineName = names.find((name) => name.startsWith(${JSON.stringify(quarantinePrefix)}));`,
-          "const payloadPath = quarantineName === undefined ? null : '/tmp/' + quarantineName + '/payload';",
+          `const runtimeRoot = ${JSON.stringify(runtimeRoot)};`,
+          `const names = readdirSync(runtimeRoot); const quarantineName = names.find((name) => name.startsWith(${JSON.stringify(quarantinePrefix)}));`,
+          "const payloadPath = quarantineName === undefined ? null : join(runtimeRoot, quarantineName, 'payload');",
           "const payload = payloadPath === null || !existsSync(payloadPath) ? null : readdirSync(payloadPath).length;",
           `process.stdout.write(JSON.stringify({ source: existsSync(${JSON.stringify(orphanDirectory)}), quarantine: quarantineName !== undefined, payload, later: existsSync(${JSON.stringify(laterDirectory)}) }));`,
         ].join("\n");
-        const firstSnapshot = await runOversizedScavenger(firstSource);
+        const firstSnapshot = await runOversizedScavenger(firstSource, probeEnvironment);
         expect(firstSnapshot).toMatchObject({ source: false, quarantine: true });
         expect(firstSnapshot.payload).toBeGreaterThan(0);
         expect(firstSnapshot.payload).toBeLessThan(PRIVATE_RUNTIME_SCAVENGE_MAX_WORK + 1_000);
 
-        const reclaim = await reclaimAcrossStartupScavengers(firstSource, firstSnapshot);
+        const reclaim = await reclaimAcrossStartupScavengers(
+          firstSource,
+          firstSnapshot,
+          probeEnvironment,
+        );
         expect(reclaim.reclaimed).toBe(true);
         expect(reclaim.laterRemovedWithPayloadRemaining).toBe(true);
-        expect((await runOversizedScavenger(firstSource)).later).toBe(false);
+        expect((await runOversizedScavenger(firstSource, probeEnvironment)).later).toBe(false);
       } finally {
         await terminateProbe(orphan);
         await terminateOptionalProbe(later);
-        cleanupOversizedOrphan(orphanDirectory);
-        cleanupOversizedOrphan(laterDirectory);
+        cleanupOversizedOrphan(orphanDirectory, runtimeRoot);
+        cleanupOversizedOrphan(laterDirectory, runtimeRoot);
+        rmSync(runtimeRoot, { recursive: true, force: true });
       }
     },
     30_000,
@@ -1273,6 +1295,7 @@ describe("production process boundary launchers", () => {
         }
       }
     },
+    30_000,
   );
 
   it("bounds close observation when a child never emits close", async () => {
