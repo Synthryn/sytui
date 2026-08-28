@@ -323,7 +323,6 @@ export type {
   NativeSessionDiagnostics,
   NativeSessionHandle,
 } from "./native.ts";
-export { nativeCustomSurfaceReceiptValue } from "./native.ts";
 export {
   decodeEventBatch,
   decodeSemanticEventBatch,

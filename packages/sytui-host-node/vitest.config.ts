@@ -10,6 +10,10 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: /^@sytui\/core\/internal$/u,
+        replacement: fileURLToPath(new URL("../sytui-core/src/internal.ts", import.meta.url)),
+      },
+      {
         find: /^@sytui\/core$/u,
         replacement: fileURLToPath(new URL("../sytui-core/src/index.ts", import.meta.url)),
       },

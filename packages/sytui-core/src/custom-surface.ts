@@ -7,6 +7,10 @@ import {
   normalizeCustomSurfaceNativeOutput,
   normalizeCustomSurfaceContent,
 } from "./custom-surface-native.ts";
+import {
+  consumeCustomSurfaceNativeReceipt,
+  type CustomSurfaceNativeReceipt,
+} from "./custom-surface-receipt.ts";
 import type { StyleAttribute } from "./style.ts";
 import {
   DEFAULT_UNICODE_PROFILE,
@@ -179,6 +183,8 @@ export interface CustomSurfaceSnapshot {
   readonly nativeEvidence: CustomSurfaceNativeEvidence | null;
 }
 
+export type { CustomSurfaceNativeReceipt } from "./custom-surface-receipt.ts";
+
 export interface CustomSurfaceSnapshotBinding {
   readonly alt: string;
   readonly protocol: string;
@@ -305,7 +311,7 @@ export const createCustomSurfaceExtension = createCustomSurface;
  */
 export function admitCustomSurfaceNativeReceipt(
   descriptor: CustomSurfaceRenderDescriptor,
-  receipt: unknown,
+  receipt: CustomSurfaceNativeReceipt,
 ): ContractResult<CustomSurfaceSnapshot> {
   try {
     return contractSuccess(
@@ -319,7 +325,7 @@ export function admitCustomSurfaceNativeReceipt(
           profile: descriptor.context.profile,
           rows: descriptor.context.viewport.rows,
         },
-        receipt,
+        consumeCustomSurfaceNativeReceipt(receipt),
         descriptor.limits,
       ),
     );

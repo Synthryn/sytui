@@ -3,6 +3,12 @@ import { nativeFrameSnapshot, type NativeFrameSnapshot } from "./native-frame.ts
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
 import {
+  bindNativeSessionIdentity,
+  issueNativeCustomSurfaceReceipt,
+  nativeCustomSurfaceRequestFingerprint,
+  takeNativeCustomSurfaceReceipt,
+} from "./native-custom-surface-receipt.ts";
+import {
   nativeOptionalWaitForCommit,
   type NativeRequiredSessionMethods,
   type NativeSessionReceiverGuard,
@@ -81,28 +87,23 @@ export interface NativeCustomSurfaceReceipt {
   readonly kind: "native-custom-surface-receipt";
 }
 
-const NATIVE_CUSTOM_SURFACE_RECEIPTS = new WeakMap<object, unknown>();
-
-export function nativeCustomSurfaceReceiptValue(receipt: NativeCustomSurfaceReceipt): unknown {
-  if (
-    receipt === null ||
-    typeof receipt !== "object" ||
-    Array.isArray(receipt) ||
-    receipt.kind !== "native-custom-surface-receipt"
-  ) {
+export function consumeNativeCustomSurfaceReceipt(
+  receipt: NativeCustomSurfaceReceipt,
+  request: NativeCustomSurfaceRenderRequest,
+  session: Pick<NativeSessionHandle, "isDisposed">,
+): unknown {
+  if (session.isDisposed()) {
     throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "the custom surface receipt has an invalid shape",
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "the native session is already disposed",
     );
   }
-  const value = NATIVE_CUSTOM_SURFACE_RECEIPTS.get(receipt);
-  if (value === undefined) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "the custom surface receipt was not issued by the loaded native session",
-    );
-  }
-  return value;
+  return takeNativeCustomSurfaceReceipt(
+    receipt,
+    request,
+    session,
+    (message) => new NativeLoaderError("SYTUI_NATIVE_ARTIFACT_INVALID", message),
+  );
 }
 
 export type {
@@ -710,6 +711,7 @@ function nativeOptionalInputMethods(
   value: NativeSessionValue,
   artifactPath: string,
   receiverGuard: NativeSessionReceiverGuard,
+  sessionIdentity: object,
 ): NativeOptionalSessionMethods {
   const commitWithContext = value.commit_with_context ?? value.commitWithContext;
   const renderCustomSurface = value.render_custom_surface ?? value.renderCustomSurface;
@@ -726,6 +728,7 @@ function nativeOptionalInputMethods(
             [NativeCustomSurfaceRenderRequest],
             NativeCustomSurfaceReceipt
           >(receiverGuard, (request) => {
+            const requestFingerprint = nativeCustomSurfaceRequestFingerprint(request);
             const output = renderCustomSurface.call(value, request);
             if (
               !isRecord(output) ||
@@ -738,12 +741,11 @@ function nativeOptionalInputMethods(
                 artifactPath,
               );
             }
-            const receipt = Object.freeze({ kind: "native-custom-surface-receipt" as const });
-            NATIVE_CUSTOM_SURFACE_RECEIPTS.set(
-              receipt,
+            return issueNativeCustomSurfaceReceipt(
               nativeCustomSurfaceOutputValue(output, artifactPath),
+              requestFingerprint,
+              sessionIdentity,
             );
-            return receipt;
           }),
         }
       : {}),
@@ -838,6 +840,7 @@ function nativeOptionalSessionMethods(
   value: NativeSessionValue,
   artifactPath: string,
   receiverGuard: NativeSessionReceiverGuard,
+  sessionIdentity: object,
 ): NativeOptionalSessionMethods {
   const lastAppliedCommit = value.last_applied_commit ?? value.lastAppliedCommit;
   const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
@@ -857,7 +860,7 @@ function nativeOptionalSessionMethods(
           ),
         }
       : {}),
-    ...nativeOptionalInputMethods(value, artifactPath, receiverGuard),
+    ...nativeOptionalInputMethods(value, artifactPath, receiverGuard, sessionIdentity),
     ...nativeOptionalWaitForCommit(value, artifactPath, invalidNativeArtifact, receiverGuard),
     ...nativeOptionalAppliedCommit(lastAppliedCommit, value, artifactPath, receiverGuard),
     ...nativeOptionalOutputMethods(value, artifactPath, invalidNativeArtifact, receiverGuard),
@@ -985,6 +988,7 @@ export function nativeSessionHandle(
   const setWakeHandler = value.setWakeHandler;
   const wakeCount = value.wakeCount;
   const state: NativeSessionState = { disposed: false, wakeHandler: null };
+  const sessionIdentity = Object.freeze({});
   let handle: NativeSessionHandle | undefined;
   const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
     if (receiver !== handle) {
@@ -995,7 +999,7 @@ export function nativeSessionHandle(
     if (!state.disposed) state.wakeHandler?.();
   };
   const createdHandle: NativeSessionHandle = {
-    ...nativeOptionalSessionMethods(value, artifactPath, receiverGuard),
+    ...nativeOptionalSessionMethods(value, artifactPath, receiverGuard, sessionIdentity),
     ...nativeRequiredSessionMethods(value, artifactPath, receiverGuard, state),
     diagnostics(this: NativeSessionHandle): NativeSessionDiagnostics {
       receiverGuard(this);
@@ -1029,6 +1033,7 @@ export function nativeSessionHandle(
     },
   };
   handle = createdHandle;
+  bindNativeSessionIdentity(createdHandle, sessionIdentity);
   return freezeNativeArtifactValue(createdHandle, artifactIdentity, receiverGuard);
 }
 

@@ -4,12 +4,15 @@ import {
   type CustomSurfaceSnapshot,
   type CustomSurfaceStyle,
 } from "@sytui/core";
+import { createCustomSurfaceNativeReceipt } from "@sytui/core/internal";
 import type { ContractResult } from "@sytui/spec";
 
+import { bindNativeCustomSurfaceRequest } from "./native-custom-surface-receipt.ts";
 import {
-  nativeCustomSurfaceReceiptValue,
+  consumeNativeCustomSurfaceReceipt,
   NativeLoaderError,
   type NativeCustomSurfaceCell,
+  type NativeCustomSurfaceReceipt,
   type NativeCustomSurfaceRenderRequest,
   type NativeCustomSurfaceRun,
   type NativeCustomSurfaceStyle,
@@ -20,35 +23,44 @@ import {
 export function nativeCustomSurfaceRequest(
   descriptor: CustomSurfaceRenderDescriptor,
 ): NativeCustomSurfaceRenderRequest {
-  return {
-    cells: descriptor.content.cells.map(nativeCell),
-    clip: descriptor.context.clip,
-    columns: descriptor.context.viewport.columns,
-    limits: {
-      max_cells: descriptor.limits.maxCells,
-      max_output_spans: descriptor.limits.maxOutputSpans,
-      max_runs: descriptor.limits.maxRuns,
-      max_text_bytes: descriptor.limits.maxTextBytes,
-      max_text_units: descriptor.limits.maxTextUnits,
+  return bindNativeCustomSurfaceRequest(
+    {
+      cells: descriptor.content.cells.map(nativeCell),
+      clip: descriptor.context.clip,
+      columns: descriptor.context.viewport.columns,
+      limits: {
+        max_cells: descriptor.limits.maxCells,
+        max_output_spans: descriptor.limits.maxOutputSpans,
+        max_runs: descriptor.limits.maxRuns,
+        max_text_bytes: descriptor.limits.maxTextBytes,
+        max_text_units: descriptor.limits.maxTextUnits,
+      },
+      origin: descriptor.context.origin,
+      profile: descriptor.context.profile,
+      rows: descriptor.context.viewport.rows,
+      runs: descriptor.content.runs.map(nativeRun),
     },
-    origin: descriptor.context.origin,
-    profile: descriptor.context.profile,
-    rows: descriptor.context.viewport.rows,
-    runs: descriptor.content.runs.map(nativeRun),
-  };
+    { alt: descriptor.alt, protocol: descriptor.protocol },
+  );
 }
 
 /** Admit a receipt issued by a loaded native session into a core snapshot. */
 export function admitNativeCustomSurfaceReceipt(
+  session: Pick<NativeSessionHandle, "isDisposed" | "renderCustomSurface">,
   descriptor: CustomSurfaceRenderDescriptor,
-  receipt: Parameters<typeof nativeCustomSurfaceReceiptValue>[0],
+  receipt: NativeCustomSurfaceReceipt,
 ): ContractResult<CustomSurfaceSnapshot> {
-  return admitCustomSurfaceNativeReceipt(descriptor, nativeCustomSurfaceReceiptValue(receipt));
+  const request = nativeCustomSurfaceRequest(descriptor);
+  const output = consumeNativeCustomSurfaceReceipt(receipt, request, session);
+  return admitCustomSurfaceNativeReceipt(
+    descriptor,
+    createCustomSurfaceNativeReceipt(() => output),
+  );
 }
 
 /** Render and admit one custom surface through the loaded native session. */
 export function renderNativeCustomSurface(
-  session: Pick<NativeSessionHandle, "renderCustomSurface">,
+  session: Pick<NativeSessionHandle, "isDisposed" | "renderCustomSurface">,
   descriptor: CustomSurfaceRenderDescriptor,
 ): ContractResult<CustomSurfaceSnapshot> {
   const render = session.renderCustomSurface;
@@ -59,6 +71,7 @@ export function renderNativeCustomSurface(
     );
   }
   return admitNativeCustomSurfaceReceipt(
+    session,
     descriptor,
     render(nativeCustomSurfaceRequest(descriptor)),
   );

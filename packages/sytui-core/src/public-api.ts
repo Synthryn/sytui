@@ -187,6 +187,7 @@ export type {
   CustomSurfaceContent,
   CustomSurfaceDisposalReceipt,
   CustomSurfaceLimits,
+  CustomSurfaceNativeReceipt,
   CustomSurfaceNativeEvidence,
   CustomSurfaceNativeSpan,
   CustomSurfaceOptions,

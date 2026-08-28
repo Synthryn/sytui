@@ -11,6 +11,7 @@ import {
   type SceneRenderResult,
   type UnicodeProfileId,
 } from "../src/index.ts";
+import { createCustomSurfaceNativeReceipt } from "../src/internal.ts";
 import { SYTUI_CORE_REVISION, type ContractResult, type SceneSnapshot } from "@sytui/spec";
 
 function requireSurface<Slot>(
@@ -102,7 +103,7 @@ function renderWithNative<Slot>(
   }
   return admitCustomSurfaceNativeReceipt(
     descriptorResult.value,
-    output(descriptorResult.value.context),
+    createCustomSurfaceNativeReceipt(() => output(descriptorResult.value.context)),
   );
 }
 
@@ -165,6 +166,33 @@ describe("SyTUI app-local custom surfaces", () => {
     expect(Object.isFrozen(descriptor.content)).toBe(true);
     expect(Object.isFrozen(descriptor.content.cells)).toBe(true);
     expect(Object.isFrozen(descriptor.content.runs)).toBe(true);
+  });
+
+  it("admits only an issued native receipt and consumes it once", () => {
+    const surface = requireSurface(
+      createCustomSurface({
+        alt: "receipt fallback",
+        protocol: "demo.receipt",
+        render: () => ({ runs: [{ column: 0, row: 0, text: "A" }] }),
+      }),
+    );
+    const descriptor = requireDescriptor(surface.render("slot", { columns: 2, rows: 1 }));
+    const output = nativeOutput(
+      descriptor.context,
+      [],
+      [{ column: 0, row: 0, text: "A", width: 1 }],
+    );
+    const receipt = createCustomSurfaceNativeReceipt(() => output);
+
+    expect(admitCustomSurfaceNativeReceipt(descriptor, receipt)).toMatchObject({ ok: true });
+    expect(admitCustomSurfaceNativeReceipt(descriptor, receipt)).toMatchObject({
+      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      ok: false,
+    });
+    expect(admitCustomSurfaceNativeReceipt(descriptor, output as never)).toMatchObject({
+      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      ok: false,
+    });
   });
 
   it("renders typed rich runs through a clipped immutable snapshot", () => {
@@ -265,14 +293,10 @@ describe("SyTUI app-local custom surfaces", () => {
       }),
     );
     expect(
-      renderWithNative(
-        mismatchedEvidence,
-        "slot",
-        { columns: 20, rows: 1 },
-        (context) =>
-          nativeOutput(context, [], [{ column: 0, row: 0, text: "界", width: 2 }], false, 0, {
-            profile: "sytui-unicode-17-cjk-wide-v1",
-          }),
+      renderWithNative(mismatchedEvidence, "slot", { columns: 20, rows: 1 }, (context) =>
+        nativeOutput(context, [], [{ column: 0, row: 0, text: "界", width: 2 }], false, 0, {
+          profile: "sytui-unicode-17-cjk-wide-v1",
+        }),
       ),
     ).toMatchObject({ error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }, ok: false });
   });
@@ -306,14 +330,10 @@ describe("SyTUI app-local custom surfaces", () => {
       }),
     );
     expect(
-      renderWithNative(
-        invalidWitness,
-        "slot",
-        { columns: 2, rows: 1 },
-        (context) =>
-          nativeOutput(context, [], [{ column: 0, row: 0, text: "x", width: 1 }], false, 0, {
-            frameHash: "01",
-          }),
+      renderWithNative(invalidWitness, "slot", { columns: 2, rows: 1 }, (context) =>
+        nativeOutput(context, [], [{ column: 0, row: 0, text: "x", width: 1 }], false, 0, {
+          frameHash: "01",
+        }),
       ),
     ).toMatchObject({ error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }, ok: false });
   });
@@ -328,11 +348,8 @@ describe("SyTUI app-local custom surfaces", () => {
     );
 
     const snapshot = requireSnapshot(
-      renderWithNative(
-        surface,
-        "slot",
-        { columns: 20, rows: 1 },
-        (context) => nativeOutput(context, [], [{ column: 18, row: 0, text: "界", width: 2 }]),
+      renderWithNative(surface, "slot", { columns: 20, rows: 1 }, (context) =>
+        nativeOutput(context, [], [{ column: 18, row: 0, text: "界", width: 2 }]),
       ),
     );
     expect(snapshot.runs).toEqual([
@@ -351,21 +368,17 @@ describe("SyTUI app-local custom surfaces", () => {
     );
 
     const snapshot = requireSnapshot(
-      renderWithNative(
-        surface,
-        "slot",
-        { columns: 2, rows: 3 },
-        (context) =>
-          nativeOutput(
-            context,
-            [],
-            [
-              { column: 0, row: 0, text: "ab", width: 2 },
-              { column: 0, row: 1, text: "�c", width: 2 },
-            ],
-            false,
-            1,
-          ),
+      renderWithNative(surface, "slot", { columns: 2, rows: 3 }, (context) =>
+        nativeOutput(
+          context,
+          [],
+          [
+            { column: 0, row: 0, text: "ab", width: 2 },
+            { column: 0, row: 1, text: "�c", width: 2 },
+          ],
+          false,
+          1,
+        ),
       ),
     );
 
@@ -384,11 +397,8 @@ describe("SyTUI app-local custom surfaces", () => {
         render: () => ({ cells: [{ column: 0, row: 0, text: "界" }] }),
       }),
     );
-    const widthResult = renderWithNative(
-      invalidWidth,
-      "slot",
-      { columns: 4, rows: 1 },
-      (context) => nativeOutput(context, [{ column: 0, row: 0, text: "界", width: 3 }]),
+    const widthResult = renderWithNative(invalidWidth, "slot", { columns: 4, rows: 1 }, (context) =>
+      nativeOutput(context, [{ column: 0, row: 0, text: "界", width: 3 }]),
     );
     expect(widthResult).toMatchObject({
       error: { code: "SYTUI_BOUNDARY_UNSAFE_NUMBER" },
@@ -406,16 +416,12 @@ describe("SyTUI app-local custom surfaces", () => {
       }),
     );
     expect(
-      renderWithNative(
-        overlap,
-        "slot",
-        { columns: 4, rows: 1 },
-        (context) =>
-          nativeOutput(
-            context,
-            [{ column: 0, row: 0, text: "界", width: 2 }],
-            [{ column: 1, row: 0, text: "x", width: 1 }],
-          ),
+      renderWithNative(overlap, "slot", { columns: 4, rows: 1 }, (context) =>
+        nativeOutput(
+          context,
+          [{ column: 0, row: 0, text: "界", width: 2 }],
+          [{ column: 1, row: 0, text: "x", width: 1 }],
+        ),
       ),
     ).toMatchObject({ error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }, ok: false });
 
@@ -427,11 +433,8 @@ describe("SyTUI app-local custom surfaces", () => {
       }),
     );
     expect(
-      renderWithNative(
-        zeroWidth,
-        "slot",
-        { columns: 4, rows: 1 },
-        (context) => nativeOutput(context, [], [{ column: 0, row: 0, text: "x", width: 0 }]),
+      renderWithNative(zeroWidth, "slot", { columns: 4, rows: 1 }, (context) =>
+        nativeOutput(context, [], [{ column: 0, row: 0, text: "x", width: 0 }]),
       ),
     ).toMatchObject({ error: { code: "SYTUI_BOUNDARY_UNSAFE_NUMBER" }, ok: false });
   });
@@ -452,15 +455,15 @@ describe("SyTUI app-local custom surfaces", () => {
     );
 
     expect(
-      renderWithNative(
-        surface,
-        "slot",
-        { columns: 2, rows: 2 },
-        (context) =>
-          nativeOutput(context, [], [
+      renderWithNative(surface, "slot", { columns: 2, rows: 2 }, (context) =>
+        nativeOutput(
+          context,
+          [],
+          [
             { column: 0, row: 0, text: "a", width: 1 },
             { column: 0, row: 1, text: "b", width: 1 },
-          ]),
+          ],
+        ),
       ),
     ).toMatchObject({ error: { code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" }, ok: false });
   });
@@ -547,11 +550,8 @@ describe("SyTUI app-local custom surfaces", () => {
       }),
     );
     const snapshot = requireSnapshot(
-      renderWithNative(
-        surface,
-        "slot",
-        { columns: 6, rows: 1 },
-        (context) => nativeOutput(context, [], [{ column: 1, row: 0, text: "X界", width: 3 }]),
+      renderWithNative(surface, "slot", { columns: 6, rows: 1 }, (context) =>
+        nativeOutput(context, [], [{ column: 1, row: 0, text: "X界", width: 3 }]),
       ),
     );
     const rendered = requireRender(
@@ -582,11 +582,8 @@ describe("SyTUI app-local custom surfaces", () => {
     );
     const snapshot = structuredClone(
       requireSnapshot(
-        renderWithNative(
-          surface,
-          "slot",
-          { columns: 6, rows: 1 },
-          (context) => nativeOutput(context, [], [{ column: 1, row: 0, text: "X", width: 1 }]),
+        renderWithNative(surface, "slot", { columns: 6, rows: 1 }, (context) =>
+          nativeOutput(context, [], [{ column: 1, row: 0, text: "X", width: 1 }]),
         ),
       ),
     );
@@ -628,11 +625,8 @@ describe("SyTUI app-local custom surfaces", () => {
       }),
     );
     const snapshot = requireSnapshot(
-      renderWithNative(
-        surface,
-        "slot",
-        { columns: 6, rows: 1 },
-        (context) => nativeOutput(context, [], [{ column: 0, row: 0, text: "safe", width: 4 }]),
+      renderWithNative(surface, "slot", { columns: 6, rows: 1 }, (context) =>
+        nativeOutput(context, [], [{ column: 0, row: 0, text: "safe", width: 4 }]),
       ),
     );
     const hostile = { ...snapshot };
