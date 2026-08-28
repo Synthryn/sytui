@@ -33,6 +33,8 @@ const packageDirectories = Object.freeze([
   "packages/sytui-extension-host",
   "packages/sytui-host-node",
   "packages/sytui-jsx",
+  "packages/sytui-primitives",
+  "packages/sytui-testing",
   "packages/sytui-ui",
   "packages/sytui",
   "examples/sytui-pty-smoke",

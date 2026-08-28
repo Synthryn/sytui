@@ -478,6 +478,9 @@ jobs:
       - name: Run packed Windows ConPTY consumer smoke
         if: runner.os == 'Windows'
         run: npm --prefix examples/sytui-pty-smoke run pack:conpty:${{ matrix.runtime }}
+      - name: Run packed native failure controls
+        if: runner.os == 'Windows'
+        run: npm --prefix examples/sytui-pty-smoke run pack:install:${{ matrix.runtime }}
 
   musl-runtime:
     name: Musl runtime (${{ matrix.cell }}, ${{ matrix.runtime }})
@@ -494,15 +497,19 @@ jobs:
           - cell: linux-x64-musl
             runner: ubuntu-24.04
             runtime: node
+            docker_platform: linux/amd64
           - cell: linux-x64-musl
             runner: ubuntu-24.04
             runtime: bun
+            docker_platform: linux/amd64
           - cell: linux-arm64-musl
             runner: ubuntu-24.04-arm
             runtime: node
+            docker_platform: linux/arm64
           - cell: linux-arm64-musl
             runner: ubuntu-24.04-arm
             runtime: bun
+            docker_platform: linux/arm64
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -529,6 +536,7 @@ jobs:
           SYTUI_MUSL_RUNTIME: ${{ matrix.runtime }}
         run: |
           docker run --rm \
+            --platform "${{ matrix.docker_platform }}" \
             -e SYTUI_MUSL_RUNTIME \
             -e SYTUI_PACKAGED_CLOSURE_DIR=/workspace/dist/packaged-closure \
             -e SYTUI_NATIVE_EXPECTED_CELL=${{ matrix.cell }} \
