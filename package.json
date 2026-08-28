@@ -10,7 +10,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build-packages.mjs",
-    "test": "vitest run --passWithNoTests --config vitest.config.ts && npm run test --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "oxlint --type-aware --deny-warnings .",
     "format": "oxfmt --write .",

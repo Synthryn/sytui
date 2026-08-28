@@ -3,10 +3,11 @@ import { defineConfig } from "vitest/config";
 
 export const SYTUI_VITEST_MAX_WORKERS_ENV = "SYTUI_VITEST_MAX_WORKERS";
 export const SYTUI_VITEST_MAX_WORKERS = 8;
+export const SYTUI_VITEST_DEFAULT_WORKERS = 4;
 
 function configuredWorkerBudget(): number {
   const raw = process.env[SYTUI_VITEST_MAX_WORKERS_ENV];
-  if (raw === undefined) return 1;
+  if (raw === undefined) return SYTUI_VITEST_DEFAULT_WORKERS;
   if (!/^[1-9]\d*$/u.test(raw)) {
     throw new Error(`vitest: ${SYTUI_VITEST_MAX_WORKERS_ENV} must be a positive integer`);
   }
@@ -20,10 +21,16 @@ function configuredWorkerBudget(): number {
 export function sytuiVitestTestDefaults(include = ["test/**/*.test.ts", "test/**/*.test.tsx"]): {
   include: string[];
   maxWorkers: number;
+  restoreMocks: boolean;
+  unstubEnvs: boolean;
+  unstubGlobals: boolean;
 } {
   return {
     include,
     maxWorkers: configuredWorkerBudget(),
+    restoreMocks: true,
+    unstubEnvs: true,
+    unstubGlobals: true,
   };
 }
 
@@ -68,6 +75,9 @@ export default defineConfig({
     environment: "node",
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    restoreMocks: true,
+    unstubEnvs: true,
+    unstubGlobals: true,
   },
   resolve: {
     alias: workspaceSourceAliases(),
