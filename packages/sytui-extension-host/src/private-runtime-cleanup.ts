@@ -447,100 +447,65 @@ function movePrivateRuntimeToQuarantine(
   quarantine: PrivateRuntimeQuarantine,
   budget: CleanupBudget,
 ): void {
-  let sourceDevice: number | null = null;
-  let sourceInode: number | null = null;
-  let moved = false;
-  try {
-    consumeCleanupBudget(budget);
-    if (!matchesPrivateRuntimeQuarantineParent(quarantine))
-      throw new Error("private runtime quarantine parent changed");
-    consumeCleanupBudget(budget);
-    const sourceStats = lstatSync(directory);
-    if (!matchesPrivateRuntimeDirectoryStats(sourceStats, ownership))
-      throw new Error("private runtime directory changed before quarantine");
-    if (
-      isPrivateRuntimeOwnership(ownership) &&
-      !matchesPrivateRuntimeLock(directory, ownership, ownerDescriptor, budget)
-    )
-      throw new Error("private runtime ownership changed before quarantine");
-    sourceDevice = sourceStats.dev;
-    sourceInode = sourceStats.ino;
-    if (pathExists(quarantine.payload, budget))
-      throw new Error("private runtime quarantine is occupied");
-    // macOS requires the source directory to be writable for rename. Change
-    // it through an identity-checked descriptor before the path can be moved;
-    // the subsequent rename itself is safe even if a caller swaps the path.
-    chmodPrivateRuntimePath(
-      directory,
-      PRIVATE_RUNTIME_DIRECTORY_MODE,
-      budget,
-      sourceStats.dev,
-      sourceStats.ino,
-    );
-    consumeCleanupBudget(budget);
-    const writableSource = lstatSync(directory);
-    if (!samePrivateRuntimeIdentity(writableSource, sourceStats.dev, sourceStats.ino))
-      throw new Error("private runtime directory changed while preparing quarantine");
-    consumeCleanupBudget(budget);
-    renameSync(directory, quarantine.payload);
-    quarantine.payloadMoved = true;
-    moved = true;
-    consumeCleanupBudget(budget);
-    const payloadStats = lstatSync(quarantine.payload);
-    if (
-      !payloadStats.isDirectory() ||
-      !samePrivateRuntimeIdentity(payloadStats, sourceStats.dev, sourceStats.ino)
-    )
-      throw new Error("private runtime directory changed while entering quarantine");
-    // The entry is now below a host-owned quarantine directory, so changing
-    // its mode cannot follow a caller-controlled replacement path.
-    chmodPrivateRuntimePath(
-      quarantine.payload,
-      PRIVATE_RUNTIME_DIRECTORY_MODE,
-      budget,
-      payloadStats.dev,
-      payloadStats.ino,
-    );
-    consumeCleanupBudget(budget);
-    const writableStats = lstatSync(quarantine.payload);
-    if (!samePrivateRuntimeIdentity(writableStats, sourceStats.dev, sourceStats.ino))
-      throw new Error("private runtime quarantine payload changed while preparing removal");
-    consumeCleanupBudget(budget);
-    if (!matchesPrivateRuntimeQuarantineParent(quarantine))
-      throw new Error("private runtime quarantine parent changed while moving");
-    if (
-      inspectPrivateRuntimeDirectory(quarantine.payload, ownership, ownerDescriptor, budget) !==
-      "valid"
-    )
-      throw new Error("private runtime quarantine payload changed");
-  } catch (cause: unknown) {
-    if (moved && quarantine.payloadMoved && sourceDevice !== null && sourceInode !== null) {
-      restoreMismatchedQuarantinePayload(directory, quarantine, sourceDevice, sourceInode);
-    }
-    throw cause;
-  }
-}
-
-function restoreMismatchedQuarantinePayload(
-  source: string,
-  quarantine: PrivateRuntimeQuarantine,
-  device: number,
-  inode: number,
-): void {
-  try {
-    const payloadStats = lstatSync(quarantine.payload);
-    if (!samePrivateRuntimeIdentity(payloadStats, device, inode)) return;
-    try {
-      lstatSync(source);
-      return;
-    } catch (cause: unknown) {
-      if (!isErrno(cause, "ENOENT")) return;
-    }
-    renameSync(quarantine.payload, source);
-    quarantine.payloadMoved = false;
-  } catch {
-    // Keep the attested payload quarantined when it cannot be restored safely.
-  }
+  consumeCleanupBudget(budget);
+  if (!matchesPrivateRuntimeQuarantineParent(quarantine))
+    throw new Error("private runtime quarantine parent changed");
+  consumeCleanupBudget(budget);
+  const sourceStats = lstatSync(directory);
+  if (!matchesPrivateRuntimeDirectoryStats(sourceStats, ownership))
+    throw new Error("private runtime directory changed before quarantine");
+  if (
+    isPrivateRuntimeOwnership(ownership) &&
+    !matchesPrivateRuntimeLock(directory, ownership, ownerDescriptor, budget)
+  )
+    throw new Error("private runtime ownership changed before quarantine");
+  if (pathExists(quarantine.payload, budget))
+    throw new Error("private runtime quarantine is occupied");
+  // macOS requires the source directory to be writable for rename. Change
+  // it through an identity-checked descriptor before the path can be moved;
+  // the subsequent rename itself is safe even if a caller swaps the path.
+  chmodPrivateRuntimePath(
+    directory,
+    PRIVATE_RUNTIME_DIRECTORY_MODE,
+    budget,
+    sourceStats.dev,
+    sourceStats.ino,
+  );
+  consumeCleanupBudget(budget);
+  const writableSource = lstatSync(directory);
+  if (!samePrivateRuntimeIdentity(writableSource, sourceStats.dev, sourceStats.ino))
+    throw new Error("private runtime directory changed while preparing quarantine");
+  consumeCleanupBudget(budget);
+  renameSync(directory, quarantine.payload);
+  quarantine.payloadMoved = true;
+  consumeCleanupBudget(budget);
+  const payloadStats = lstatSync(quarantine.payload);
+  if (
+    !payloadStats.isDirectory() ||
+    !samePrivateRuntimeIdentity(payloadStats, sourceStats.dev, sourceStats.ino)
+  )
+    throw new Error("private runtime directory changed while entering quarantine");
+  // The entry is now below a host-owned quarantine directory, so changing
+  // its mode cannot follow a caller-controlled replacement path.
+  chmodPrivateRuntimePath(
+    quarantine.payload,
+    PRIVATE_RUNTIME_DIRECTORY_MODE,
+    budget,
+    payloadStats.dev,
+    payloadStats.ino,
+  );
+  consumeCleanupBudget(budget);
+  const writableStats = lstatSync(quarantine.payload);
+  if (!samePrivateRuntimeIdentity(writableStats, sourceStats.dev, sourceStats.ino))
+    throw new Error("private runtime quarantine payload changed while preparing removal");
+  consumeCleanupBudget(budget);
+  if (!matchesPrivateRuntimeQuarantineParent(quarantine))
+    throw new Error("private runtime quarantine parent changed while moving");
+  if (
+    inspectPrivateRuntimeDirectory(quarantine.payload, ownership, ownerDescriptor, budget) !==
+    "valid"
+  )
+    throw new Error("private runtime quarantine payload changed");
 }
 
 function cleanupUnmovedQuarantine(

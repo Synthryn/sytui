@@ -192,6 +192,17 @@ interface OversizedReclaimResult {
   readonly laterRemovedWithPayloadRemaining: boolean;
 }
 
+interface ForcedCleanupSnapshot {
+  readonly moved: boolean;
+  readonly removed: boolean;
+  readonly quarantine: boolean;
+}
+
+interface ScavengerSnapshot {
+  readonly rootEntries: number;
+  readonly runtimeEntries: number;
+}
+
 interface LazyScavengingSnapshot {
   readonly untouchedAfterImport: boolean;
   readonly signalListenersBefore: number;
@@ -403,6 +414,64 @@ function parseBoundedScavengingResult(value: string): BoundedScavengingResult {
     throw new Error("bounded scavenging probe returned an invalid result");
   }
   return { remaining: parsed.remaining };
+}
+
+function parseForcedCleanupSnapshots(value: string): readonly ForcedCleanupSnapshot[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch (cause: unknown) {
+    throw new Error("forced cleanup probe returned malformed JSON", { cause });
+  }
+  if (!isUnknownArray(parsed)) throw new Error("forced cleanup probe returned an invalid result");
+  const snapshots: ForcedCleanupSnapshot[] = [];
+  for (const item of parsed) {
+    if (
+      !isRecordValue(item) ||
+      !("moved" in item) ||
+      typeof item.moved !== "boolean" ||
+      !("removed" in item) ||
+      typeof item.removed !== "boolean" ||
+      !("quarantine" in item) ||
+      typeof item.quarantine !== "boolean"
+    ) {
+      throw new Error("forced cleanup probe returned an invalid snapshot");
+    }
+    snapshots.push({ moved: item.moved, removed: item.removed, quarantine: item.quarantine });
+  }
+  return snapshots;
+}
+
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
+function isRecordValue(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function parseScavengerSnapshot(value: string): ScavengerSnapshot {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch (cause: unknown) {
+    throw new Error("fair scavenger probe returned malformed JSON", { cause });
+  }
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !("rootEntries" in parsed) ||
+    typeof parsed.rootEntries !== "number" ||
+    !Number.isSafeInteger(parsed.rootEntries) ||
+    parsed.rootEntries < 0 ||
+    !("runtimeEntries" in parsed) ||
+    typeof parsed.runtimeEntries !== "number" ||
+    !Number.isSafeInteger(parsed.runtimeEntries) ||
+    parsed.runtimeEntries < 0
+  ) {
+    throw new Error("fair scavenger probe returned an invalid snapshot");
+  }
+  return { rootEntries: parsed.rootEntries, runtimeEntries: parsed.runtimeEntries };
 }
 
 function parseLazyScavengingSnapshot(value: string): LazyScavengingSnapshot {
@@ -819,7 +888,7 @@ describe("production process boundary launchers", () => {
         "const lease = createPrivateRuntimeLease();",
         "if (lease === null) process.exit(71);",
         "const ownerBytes = readFileSync(`${lease.directory}/.sytui-owner`);",
-        "const first = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(19, 60_000), null, ownerBytes);",
+        "const first = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(11, 60_000), null, ownerBytes);",
         "const sourceAfterFirst = existsSync(lease.directory);",
         "const firstQuarantine = first.quarantine;",
         "const second = firstQuarantine === null ? { removed: false, quarantine: null } : removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), firstQuarantine, ownerBytes);",
@@ -968,6 +1037,37 @@ describe("production process boundary launchers", () => {
           remainsAfterRepeatedCleanup: false,
         }),
       );
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "releases a host-owned runtime during natural process shutdown",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-before-exit-runtime-"));
+      const probeEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+        TMPDIR: runtimeRoot,
+      };
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync } from "node:fs";',
+        `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const lease = createPrivateRuntimeLease();",
+        "if (lease === null) process.exit(71);",
+        "process.once('beforeExit', () => process.stdout.write(JSON.stringify({ removed: !existsSync(lease.directory) })));",
+      ].join("\n");
+      try {
+        const result = await runConcurrentWorkerProbe(source, probeEnvironment);
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(JSON.stringify({ removed: true }));
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
     },
   );
 
@@ -1316,6 +1416,98 @@ describe("production process boundary launchers", () => {
         cleanupOversizedOrphan(orphanDirectory, runtimeRoot);
         cleanupOversizedOrphan(laterDirectory, runtimeRoot);
         rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "fairly recovers post-move budget cutoffs across isolated host launches",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-fair-scavenger-"));
+      const tempRoot = mkdtempSync(join(tmpdir(), "sytui-fair-scavenger-tsx-"));
+      const probeEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+        TMPDIR: tempRoot,
+      };
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { readFileSync, writeFileSync } from "node:fs";',
+        `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        `const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(${JSON.stringify(cleanupUrl)});`,
+        "const leases = [createPrivateRuntimeLease(), createPrivateRuntimeLease(), createPrivateRuntimeLease()];",
+        "if (leases.some((lease) => lease === null)) process.exit(71);",
+        "const snapshots = [];",
+        "for (const lease of leases) {",
+        "  if (lease === null) process.exit(71);",
+        `  for (let index = 0; index < ${String(PRIVATE_RUNTIME_SCAVENGE_MAX_WORK)}; index += 1) writeFileSync(lease.directory + '/entry-' + String(index), 'x');`,
+        "  const ownerBytes = readFileSync(lease.directory + '/.sytui-owner');",
+        "  const result = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(20, 60_000), null, ownerBytes);",
+        "  if (result.quarantine !== null) closePrivateRuntimeQuarantine(result.quarantine);",
+        "  snapshots.push({ moved: result.quarantine?.payloadMoved ?? false, removed: result.removed, quarantine: result.quarantine !== null });",
+        "}",
+        "process.stdout.write(JSON.stringify(snapshots));",
+        "setInterval(() => undefined, 1_000);",
+      ].join("\n");
+      const host = spawn(
+        process.execPath,
+        ["--import", "tsx", "--input-type=module", "-e", source],
+        {
+          cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+          env: { ...probeEnvironment, NODE_OPTIONS: "" },
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      try {
+        const forced = parseForcedCleanupSnapshots(
+          await readProbePath(host, "forced cleanup probe"),
+        );
+        expect(forced).toHaveLength(3);
+        expect(forced).toEqual([
+          { moved: true, removed: false, quarantine: true },
+          { moved: true, removed: false, quarantine: true },
+          { moved: true, removed: false, quarantine: true },
+        ]);
+        await terminateProbe(host);
+
+        const initialEntries = readdirSync(runtimeRoot).filter((name) =>
+          name.startsWith("sytui-node-worker-quarantine-"),
+        ).length;
+        expect(initialEntries).toBe(3);
+        let maximumEntries = initialEntries;
+        let remaining = initialEntries;
+        const scannerSource = [
+          'import { readdirSync } from "node:fs";',
+          `const root = ${JSON.stringify(runtimeRoot)};`,
+          `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+          "initializePrivateRuntime();",
+          "const names = readdirSync(root);",
+          "const runtimeEntries = names.filter((name) => name.startsWith('sytui-node-worker-')).length;",
+          "process.stdout.write(JSON.stringify({ rootEntries: names.length, runtimeEntries }));",
+        ].join("\n");
+        for (let attempt = 0; attempt < 24; attempt += 1) {
+          const result = await runConcurrentWorkerProbe(scannerSource, probeEnvironment);
+          expect(result.status).toBe(0);
+          expect(result.stderr).toBe("");
+          const snapshot = parseScavengerSnapshot(result.stdout);
+          expect(snapshot.rootEntries).toBeLessThanOrEqual(initialEntries + 1);
+          maximumEntries = Math.max(maximumEntries, snapshot.runtimeEntries);
+          remaining = snapshot.runtimeEntries;
+        }
+        expect(remaining).toBe(0);
+        expect(maximumEntries).toBeLessThanOrEqual(initialEntries);
+        expect(readdirSync(runtimeRoot)).toEqual([]);
+      } finally {
+        await terminateProbe(host);
+        rmSync(runtimeRoot, { recursive: true, force: true });
+        rmSync(tempRoot, { recursive: true, force: true });
       }
     },
     30_000,

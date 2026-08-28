@@ -3,11 +3,13 @@ import { spawnSync } from "node:child_process";
 import {
   constants,
   fstatSync,
+  ftruncateSync,
   lstatSync,
   mkdtempSync,
   openSync,
   opendirSync,
   readSync,
+  unlinkSync,
 } from "node:fs";
 import { join } from "node:path";
 import {
@@ -71,6 +73,8 @@ const PRIVATE_RUNTIME_SCAVENGE_DIRECTORY_MAX_WORK = Math.floor(
   PRIVATE_RUNTIME_SCAVENGE_MAX_WORK / 2,
 );
 const PRIVATE_RUNTIME_SCAVENGE_DIRECTORY_MAX_MS = Math.floor(PRIVATE_RUNTIME_SCAVENGE_MAX_MS / 2);
+const PRIVATE_RUNTIME_SCAVENGE_CURSOR_FILE = ".sytui-scavenge-cursor";
+const PRIVATE_RUNTIME_SCAVENGE_CURSOR_BYTES = 512;
 
 const privateRuntimeLeases = new Map<string, PrivateRuntimeLease>();
 const privateRuntimeQuarantines = new Map<string, PrivateRuntimeQuarantine>();
@@ -217,6 +221,15 @@ function registerPrivateRuntimeCleanup(): void {
   if (privateRuntimeCleanupRegistered) return;
   privateRuntimeCleanupRegistered = true;
   REFLECT_APPLY(PROCESS_ONCE, process, [
+    "beforeExit",
+    () => {
+      cleanupPrivateRuntimeDirectories(
+        PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
+        PRIVATE_RUNTIME_CLEANUP_MAX_MS,
+      );
+    },
+  ]);
+  REFLECT_APPLY(PROCESS_ONCE, process, [
     "exit",
     () => {
       cleanupPrivateRuntimeDirectories(
@@ -259,6 +272,7 @@ function scavengePrivateRuntimeDirectories(): void {
   } catch {
     return;
   }
+  const candidates: ScavengeCandidate[] = [];
   let entries = 0;
   try {
     while (entries < PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES && hasCleanupBudget(budget)) {
@@ -266,28 +280,140 @@ function scavengePrivateRuntimeDirectories(): void {
       if (entry === null) break;
       entries += 1;
       if (!entry.isDirectory()) continue;
-      const directory = join(PRIVATE_RUNTIME_ROOT, entry.name);
-      const match = PRIVATE_RUNTIME_DIRECTORY_PATTERN.exec(entry.name);
-      if (match?.[1] !== undefined) {
-        runScavengeDirectory(budget, (directoryBudget) =>
-          scavengeRuntimeDirectory(directory, Number(match[1]), processCache, directoryBudget),
-        );
-        continue;
-      }
-      const quarantineMatch = PRIVATE_RUNTIME_QUARANTINE_PATTERN.exec(entry.name);
-      if (quarantineMatch?.[1] !== undefined) {
-        runScavengeDirectory(budget, (directoryBudget) =>
-          scavengeRuntimeQuarantine(
-            directory,
-            Number(quarantineMatch[1]),
-            processCache,
-            directoryBudget,
-          ),
-        );
-      }
+      const candidate = scavengeCandidate(entry.name);
+      if (candidate !== null) candidates.push(candidate);
     }
   } catch {
     // A bounded scavenger leaves unresolved entries for the next process.
+  } finally {
+    root.closeSync();
+  }
+  if (candidates.length === 0) {
+    removeScavengeCursor();
+    return;
+  }
+  const cursor = readScavengeCursor();
+  const cursorIndex = cursor === null ? -1 : candidates.findIndex((entry) => entry.name === cursor);
+  const start = cursorIndex < 0 ? 0 : cursorIndex;
+  for (let offset = 0; offset < candidates.length && hasCleanupBudget(budget); offset += 1) {
+    const index = (start + offset) % candidates.length;
+    const candidate = candidates[index];
+    const next = candidates[(index + 1) % candidates.length];
+    if (candidate === undefined || next === undefined) continue;
+    // Persist the next candidate before touching this one so a killed host
+    // cannot repeatedly retry one slow quarantine on every startup.
+    writeScavengeCursor(next.name);
+    const directory = join(PRIVATE_RUNTIME_ROOT, candidate.name);
+    if (candidate.kind === "runtime") {
+      try {
+        runScavengeDirectory(budget, (directoryBudget) =>
+          scavengeRuntimeDirectory(directory, candidate.pid, processCache, directoryBudget),
+        );
+      } catch {
+        // A malformed candidate must not prevent later quarantines from running.
+      }
+    } else {
+      try {
+        runScavengeDirectory(budget, (directoryBudget) =>
+          scavengeRuntimeQuarantine(directory, candidate.pid, processCache, directoryBudget),
+        );
+      } catch {
+        // A malformed candidate must not prevent later quarantines from running.
+      }
+    }
+  }
+  if (!hasScavengeCandidates()) removeScavengeCursor();
+}
+
+interface ScavengeCandidate {
+  readonly name: string;
+  readonly kind: "runtime" | "quarantine";
+  readonly pid: number;
+}
+
+function scavengeCandidate(name: string): ScavengeCandidate | null {
+  const runtimeMatch = PRIVATE_RUNTIME_DIRECTORY_PATTERN.exec(name);
+  if (runtimeMatch?.[1] !== undefined) {
+    const pid = Number(runtimeMatch[1]);
+    return Number.isSafeInteger(pid) && pid > 0 ? { name, kind: "runtime", pid } : null;
+  }
+  const quarantineMatch = PRIVATE_RUNTIME_QUARANTINE_PATTERN.exec(name);
+  if (quarantineMatch?.[1] === undefined) return null;
+  const pid = Number(quarantineMatch[1]);
+  return Number.isSafeInteger(pid) && pid > 0 ? { name, kind: "quarantine", pid } : null;
+}
+
+function readScavengeCursor(): string | null {
+  const path = join(PRIVATE_RUNTIME_ROOT, PRIVATE_RUNTIME_SCAVENGE_CURSOR_FILE);
+  let descriptor: number | null = null;
+  try {
+    descriptor = openSync(path, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
+    const stats = fstatSync(descriptor, { bigint: false });
+    if (!isPrivateRuntimeLockStats(stats)) return null;
+    const bytes = new Uint8Array(PRIVATE_RUNTIME_SCAVENGE_CURSOR_BYTES);
+    const length = readSync(descriptor, bytes, 0, bytes.byteLength, 0);
+    if (length <= 0 || length >= bytes.byteLength) return null;
+    const value = decodeUtf8(bytes.subarray(0, length));
+    return scavengeCandidate(value) === null ? null : value;
+  } catch {
+    return null;
+  } finally {
+    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
+  }
+}
+
+function writeScavengeCursor(name: string): void {
+  const path = join(PRIVATE_RUNTIME_ROOT, PRIVATE_RUNTIME_SCAVENGE_CURSOR_FILE);
+  let descriptor: number | null = null;
+  try {
+    descriptor = openSync(
+      path,
+      constants.O_RDWR | constants.O_CREAT | PRIVATE_RUNTIME_NOFOLLOW,
+      PRIVATE_RUNTIME_LOCK_MODE,
+    );
+    const stats = fstatSync(descriptor, { bigint: false });
+    if (!isPrivateRuntimeLockStats(stats) || scavengeCandidate(name) === null) return;
+    ftruncateSync(descriptor, 0);
+    writePrivateRuntimeBytes(descriptor, encodeUtf8(name));
+  } catch {
+    // Cursor state is an optimization; cleanup remains safe without it.
+  } finally {
+    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
+  }
+}
+
+function removeScavengeCursor(): void {
+  const path = join(PRIVATE_RUNTIME_ROOT, PRIVATE_RUNTIME_SCAVENGE_CURSOR_FILE);
+  let descriptor: number | null = null;
+  try {
+    descriptor = openSync(path, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
+    const stats = fstatSync(descriptor, { bigint: false });
+    if (!isPrivateRuntimeLockStats(stats)) return;
+    const pathStats = lstatSync(path);
+    if (pathStats.dev !== stats.dev || pathStats.ino !== stats.ino) return;
+    unlinkSync(path);
+  } catch {
+    // A missing or replaced cursor must never affect runtime cleanup.
+  } finally {
+    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
+  }
+}
+
+function hasScavengeCandidates(): boolean {
+  let root;
+  try {
+    root = opendirSync(PRIVATE_RUNTIME_ROOT, { bufferSize: 16 });
+  } catch {
+    return true;
+  }
+  try {
+    while (true) {
+      const entry = root.readSync();
+      if (entry === null) return false;
+      if (entry.isDirectory() && scavengeCandidate(entry.name) !== null) return true;
+    }
+  } catch {
+    return true;
   } finally {
     root.closeSync();
   }
