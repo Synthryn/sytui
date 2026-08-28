@@ -37,6 +37,7 @@ import {
   nodePermissionArgumentsForTrusted,
   resolveTrustedNodeWorkerRuntime,
 } from "../src/process-permission.ts";
+import { PRIVATE_RUNTIME_SCAVENGE_MAX_WORK } from "../src/private-runtime-cleanup.ts";
 import {
   createPrivateRuntimeLease,
   releasePrivateRuntimeLease,
@@ -147,6 +148,13 @@ interface BoundedScavengingResult {
   readonly remaining: number;
 }
 
+interface OversizedScavengingSnapshot {
+  readonly source: boolean;
+  readonly quarantine: boolean;
+  readonly payload: number | null;
+  readonly later: boolean;
+}
+
 function runConcurrentWorkerProbe(source: string): Promise<ChildResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -196,6 +204,10 @@ async function terminateProbe(child: ReturnType<typeof spawn>): Promise<void> {
   await new Promise<void>((resolve) => child.once("close", () => resolve()));
 }
 
+async function terminateOptionalProbe(child: ReturnType<typeof spawn> | null): Promise<void> {
+  if (child !== null) await terminateProbe(child);
+}
+
 function requirePrivateRuntimeOwnerPid(directory: string): string {
   const match = /^\/tmp\/sytui-node-worker-(\d+)-[A-Za-z0-9]+$/u.exec(directory);
   if (match?.[1] === undefined) throw new Error("private runtime path was invalid");
@@ -203,13 +215,48 @@ function requirePrivateRuntimeOwnerPid(directory: string): string {
 }
 
 async function reclaimAcrossStartupScavengers(source: string): Promise<boolean> {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const result = await runConcurrentWorkerProbe(source);
-    if (result.status !== 0) throw new Error(`startup scavenger failed: ${result.stderr}`);
-    if (result.stderr !== "") throw new Error(`startup scavenger wrote stderr: ${result.stderr}`);
-    if (result.stdout === JSON.stringify({ source: false, quarantine: false })) return true;
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    const snapshot = await runOversizedScavenger(source);
+    if (!snapshot.source && !snapshot.quarantine && snapshot.payload === null && !snapshot.later)
+      return true;
   }
   return false;
+}
+
+async function runOversizedScavenger(source: string): Promise<OversizedScavengingSnapshot> {
+  const result = await runConcurrentWorkerProbe(source);
+  if (result.status !== 0) throw new Error(`startup scavenger failed: ${result.stderr}`);
+  if (result.stderr !== "") throw new Error(`startup scavenger wrote stderr: ${result.stderr}`);
+  return parseOversizedScavengingSnapshot(result.stdout);
+}
+
+function parseOversizedScavengingSnapshot(value: string): OversizedScavengingSnapshot {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch (cause: unknown) {
+    throw new Error("oversized scavenging probe returned malformed JSON", { cause });
+  }
+  if (typeof parsed !== "object" || parsed === null) {
+    throw new Error("oversized scavenging probe returned an invalid result");
+  }
+  if (!("source" in parsed) || typeof parsed.source !== "boolean") {
+    throw new Error("oversized scavenging probe returned an invalid source state");
+  }
+  if (!("quarantine" in parsed) || typeof parsed.quarantine !== "boolean") {
+    throw new Error("oversized scavenging probe returned an invalid quarantine state");
+  }
+  if (
+    !("payload" in parsed) ||
+    (parsed.payload !== null &&
+      (typeof parsed.payload !== "number" || !Number.isSafeInteger(parsed.payload)))
+  ) {
+    throw new Error("oversized scavenging probe returned an invalid payload state");
+  }
+  if (!("later" in parsed) || typeof parsed.later !== "boolean") {
+    throw new Error("oversized scavenging probe returned an invalid later state");
+  }
+  return parsed;
 }
 
 function cleanupOversizedOrphan(directory: string | null): void {
@@ -828,7 +875,7 @@ describe("production process boundary launchers", () => {
         'import { writeFileSync } from "node:fs";',
         "const lease = createPrivateRuntimeLease();",
         "if (lease === null) process.exit(71);",
-        "for (let index = 0; index < 6000; index += 1) writeFileSync(`${lease.directory}/entry-${String(index)}`, 'x');",
+        `for (let index = 0; index < ${String(PRIVATE_RUNTIME_SCAVENGE_MAX_WORK + 1_000)}; index += 1) writeFileSync(lease.directory + '/entry-' + String(index), 'x');`,
         "process.stdout.write(lease.directory);",
         "setInterval(() => undefined, 1_000);",
       ].join("\n");
@@ -842,6 +889,8 @@ describe("production process boundary launchers", () => {
         },
       );
       let orphanDirectory: string | null = null;
+      let laterDirectory: string | null = null;
+      let later: ReturnType<typeof spawn> | null = null;
       try {
         orphanDirectory = await new Promise<string>((resolve, reject) => {
           const timeout = setTimeout(
@@ -863,23 +912,63 @@ describe("production process boundary launchers", () => {
         orphan.kill("SIGKILL");
         await terminateProbe(orphan);
 
+        const laterSource = [
+          `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+          "const lease = createPrivateRuntimeLease();",
+          "if (lease === null) process.exit(71);",
+          "process.stdout.write(lease.directory);",
+          "setInterval(() => undefined, 1_000);",
+        ].join("\n");
+        later = spawn(
+          process.execPath,
+          ["--import", "tsx", "--input-type=module", "-e", laterSource],
+          {
+            cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+            env: { ...process.env, NODE_OPTIONS: "" },
+            stdio: ["ignore", "pipe", "pipe"],
+          },
+        );
+        laterDirectory = await new Promise<string>((resolve, reject) => {
+          const timeout = setTimeout(
+            () => reject(new Error("later orphan probe timed out")),
+            30_000,
+          );
+          later?.stdout?.setEncoding("utf8");
+          later?.stdout?.once("data", (chunk: string) => {
+            clearTimeout(timeout);
+            resolve(chunk.trim());
+          });
+          later?.once("error", (cause) => {
+            clearTimeout(timeout);
+            reject(cause);
+          });
+        });
+        later.kill("SIGKILL");
+        await terminateProbe(later);
+
         const firstSource = [
           'import { existsSync, readdirSync } from "node:fs";',
           `await import(${JSON.stringify(privateRuntimeUrl)});`,
-          `const names = readdirSync('/tmp'); const quarantine = names.some((name) => name.startsWith(${JSON.stringify(quarantinePrefix)}));`,
-          `process.stdout.write(JSON.stringify({ source: existsSync(${JSON.stringify(orphanDirectory)}), quarantine }));`,
+          `const names = readdirSync('/tmp'); const quarantineName = names.find((name) => name.startsWith(${JSON.stringify(quarantinePrefix)}));`,
+          "const payloadPath = quarantineName === undefined ? null : '/tmp/' + quarantineName + '/payload';",
+          "const payload = payloadPath === null || !existsSync(payloadPath) ? null : readdirSync(payloadPath).length;",
+          `process.stdout.write(JSON.stringify({ source: existsSync(${JSON.stringify(orphanDirectory)}), quarantine: quarantineName !== undefined, payload, later: existsSync(${JSON.stringify(laterDirectory)}) }));`,
         ].join("\n");
-        const first = await runConcurrentWorkerProbe(firstSource);
-        expect(first.status).toBe(0);
-        expect(first.stderr).toBe("");
-        expect(first.stdout).toBe(JSON.stringify({ source: false, quarantine: true }));
+        const firstSnapshot = await runOversizedScavenger(firstSource);
+        expect(firstSnapshot).toMatchObject({ source: false, quarantine: true });
+        expect(firstSnapshot.payload).toBeGreaterThan(0);
+        expect(firstSnapshot.payload).toBeLessThan(PRIVATE_RUNTIME_SCAVENGE_MAX_WORK + 1_000);
 
         expect(await reclaimAcrossStartupScavengers(firstSource)).toBe(true);
+        expect((await runOversizedScavenger(firstSource)).later).toBe(false);
       } finally {
         await terminateProbe(orphan);
+        await terminateOptionalProbe(later);
         cleanupOversizedOrphan(orphanDirectory);
+        cleanupOversizedOrphan(laterDirectory);
       }
     },
+    30_000,
   );
 
   it.skipIf(process.platform === "win32")(

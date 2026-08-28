@@ -58,6 +58,10 @@ const NODE_WORKER_ENV = {
   NODE_OPTIONS: "",
   PATH: "/usr/bin:/bin",
 };
+const PRIVATE_RUNTIME_SCAVENGE_DIRECTORY_MAX_WORK = Math.floor(
+  PRIVATE_RUNTIME_SCAVENGE_MAX_WORK / 2,
+);
+const PRIVATE_RUNTIME_SCAVENGE_DIRECTORY_MAX_MS = Math.floor(PRIVATE_RUNTIME_SCAVENGE_MAX_MS / 2);
 
 const privateRuntimeLeases = new Map<string, PrivateRuntimeLease>();
 const privateRuntimeQuarantines = new Map<string, PrivateRuntimeQuarantine>();
@@ -222,18 +226,46 @@ function scavengePrivateRuntimeDirectories(): void {
       const directory = join(PRIVATE_RUNTIME_ROOT, entry.name);
       const match = PRIVATE_RUNTIME_DIRECTORY_PATTERN.exec(entry.name);
       if (match?.[1] !== undefined) {
-        scavengeRuntimeDirectory(directory, Number(match[1]), processCache, budget);
+        runScavengeDirectory(budget, (directoryBudget) =>
+          scavengeRuntimeDirectory(directory, Number(match[1]), processCache, directoryBudget),
+        );
         continue;
       }
       const quarantineMatch = PRIVATE_RUNTIME_QUARANTINE_PATTERN.exec(entry.name);
       if (quarantineMatch?.[1] !== undefined) {
-        scavengeRuntimeQuarantine(directory, Number(quarantineMatch[1]), processCache, budget);
+        runScavengeDirectory(budget, (directoryBudget) =>
+          scavengeRuntimeQuarantine(
+            directory,
+            Number(quarantineMatch[1]),
+            processCache,
+            directoryBudget,
+          ),
+        );
       }
     }
   } catch {
     // A bounded scavenger leaves unresolved entries for the next process.
   } finally {
     root.closeSync();
+  }
+}
+
+function runScavengeDirectory(
+  parent: CleanupBudget,
+  action: (budget: CleanupBudget) => void,
+): void {
+  const remainingWork = Math.max(0, parent.maxWork - parent.work);
+  const directoryDeadline =
+    process.hrtime.bigint() + BigInt(PRIVATE_RUNTIME_SCAVENGE_DIRECTORY_MAX_MS) * 1_000_000n;
+  const budget: CleanupBudget = {
+    deadline: directoryDeadline < parent.deadline ? directoryDeadline : parent.deadline,
+    maxWork: Math.min(PRIVATE_RUNTIME_SCAVENGE_DIRECTORY_MAX_WORK, remainingWork),
+    work: 0,
+  };
+  try {
+    action(budget);
+  } finally {
+    parent.work += budget.work;
   }
 }
 

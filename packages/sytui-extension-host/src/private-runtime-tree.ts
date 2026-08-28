@@ -10,6 +10,7 @@ import {
   renameSync,
   rmdirSync,
   unlinkSync,
+  type Dir,
   type Stats,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -33,7 +34,7 @@ interface DirectoryFrame {
   readonly inode: number;
   readonly mode: number;
   readonly isRoot: boolean;
-  readonly expanded: boolean;
+  directory: Dir | null;
 }
 
 export function removeKnownTrashEntries(
@@ -45,6 +46,7 @@ export function removeKnownTrashEntries(
     if (entry.isDirectory) removePrivateRuntimeTree(path, entry, quarantine, changedModes, budget);
     else removePrivateRuntimeTrashFile(path, entry, quarantine, budget);
   }
+  removeUntrackedTrashEntries(quarantine, changedModes, budget);
 }
 
 export function removePrivateRuntimeTree(
@@ -65,38 +67,104 @@ export function removePrivateRuntimeTree(
       inode: rootInode,
       mode: rootMode,
       isRoot: rootIsPayload,
-      expanded: false,
+      directory: null,
     },
   ];
-  while (stack.length > 0) {
-    const frame = stack.pop();
-    if (frame === undefined) continue;
-    const current = requireDirectoryIdentity(frame.path, frame.device, frame.inode, budget);
-    if (!frame.expanded) {
-      rememberDirectoryMode(changedModes, frame.path, current, frame.mode);
-      chmodPrivateRuntimePath(
-        frame.path,
-        PRIVATE_RUNTIME_DIRECTORY_MODE,
-        budget,
-        frame.device,
-        frame.inode,
-      );
-      const entries = readPrivateRuntimeDirectory(frame.path, budget);
-      if (!frame.isRoot) stack.push({ ...frame, expanded: true });
-      for (const entry of entries) {
-        if (frame.isRoot && quarantine.requireOwner && entry === PRIVATE_RUNTIME_OWNER_FILE)
-          continue;
-        movePrivateRuntimeEntryToTrash(frame.path, entry, quarantine, changedModes, budget, stack);
+  try {
+    while (stack.length > 0) {
+      const frame = stack.at(-1);
+      if (frame === undefined) continue;
+      if (frame.directory === null) {
+        const current = requireDirectoryIdentity(frame.path, frame.device, frame.inode, budget);
+        rememberDirectoryMode(changedModes, frame.path, current, frame.mode);
+        chmodPrivateRuntimePath(
+          frame.path,
+          PRIVATE_RUNTIME_DIRECTORY_MODE,
+          budget,
+          frame.device,
+          frame.inode,
+        );
+        frame.directory = opendirSync(frame.path, { bufferSize: 16 });
       }
-    } else {
+      consumeCleanupBudget(budget);
+      const entry = frame.directory.readSync();
+      if (entry !== null) {
+        if (frame.isRoot && quarantine.requireOwner && entry.name === PRIVATE_RUNTIME_OWNER_FILE)
+          continue;
+        movePrivateRuntimeEntryToTrash(
+          frame.path,
+          entry.name,
+          quarantine,
+          changedModes,
+          budget,
+          stack,
+        );
+        continue;
+      }
+      frame.directory.closeSync();
+      frame.directory = null;
+      if (frame.isRoot) return;
       consumeCleanupBudget(budget);
       const finalStats = lstatSync(frame.path);
       if (!samePrivateRuntimeIdentity(finalStats, frame.device, frame.inode))
         throw new Error("private runtime trash directory identity changed");
       rmdirSync(frame.path);
       quarantine.trashEntries.delete(frame.path);
+      stack.pop();
+    }
+  } finally {
+    for (const frame of stack) {
+      if (frame.directory !== null) {
+        try {
+          frame.directory.closeSync();
+        } catch {
+          // The directory may already have been closed while unwinding cleanup.
+        }
+        frame.directory = null;
+      }
     }
   }
+}
+
+function removeUntrackedTrashEntries(
+  quarantine: PrivateRuntimeQuarantine,
+  changedModes: Map<string, PrivateRuntimeTrashEntry>,
+  budget: CleanupBudget,
+): void {
+  if (!matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, quarantine.trashOwnership))
+    throw new Error("private runtime quarantine trash changed");
+  const directory = opendirSync(quarantine.trash, { bufferSize: 16 });
+  try {
+    while (true) {
+      consumeCleanupBudget(budget);
+      const entry = directory.readSync();
+      if (entry === null) return;
+      const path = join(quarantine.trash, entry.name);
+      if (quarantine.trashEntries.has(path)) continue;
+      const stats = lstatSync(path);
+      const expected = {
+        device: stats.dev,
+        inode: stats.ino,
+        isDirectory: stats.isDirectory(),
+        mode: stats.mode & 0o7777,
+      };
+      rememberTrashEntryNumber(quarantine, entry.name);
+      quarantine.trashEntries.set(path, expected);
+      if (expected.isDirectory)
+        removePrivateRuntimeTree(path, expected, quarantine, changedModes, budget);
+      else removePrivateRuntimeTrashFile(path, expected, quarantine, budget);
+    }
+  } finally {
+    directory.closeSync();
+  }
+}
+
+function rememberTrashEntryNumber(quarantine: PrivateRuntimeQuarantine, name: string): void {
+  const match = /^entry-(\d+)$/u.exec(name);
+  if (match?.[1] === undefined) return;
+  const value = Number(match[1]);
+  if (Number.isSafeInteger(value))
+    quarantine.nextTrashEntry = Math.max(quarantine.nextTrashEntry, value + 1);
 }
 
 function movePrivateRuntimeEntryToTrash(
@@ -150,7 +218,7 @@ function movePrivateRuntimeEntryToTrash(
       inode: entry.inode,
       mode: entry.mode,
       isRoot: false,
-      expanded: false,
+      directory: null,
     });
   } else {
     removePrivateRuntimeTrashFile(destination, entry, quarantine, budget);
@@ -193,6 +261,16 @@ export function readPrivateRuntimeDirectory(
   }
   if (!complete) throw CLEANUP_LIMIT;
   return entries;
+}
+
+export function isPrivateRuntimeDirectoryEmpty(path: string, budget: CleanupBudget): boolean {
+  const directory = opendirSync(path, { bufferSize: 16 });
+  try {
+    consumeCleanupBudget(budget);
+    return directory.readSync() === null;
+  } finally {
+    directory.closeSync();
+  }
 }
 
 function requireDirectoryIdentity(

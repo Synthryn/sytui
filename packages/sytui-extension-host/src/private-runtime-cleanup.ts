@@ -50,6 +50,7 @@ import {
 } from "./private-runtime-shared.ts";
 import {
   chmodPrivateRuntimePath,
+  isPrivateRuntimeDirectoryEmpty,
   readPrivateRuntimeDirectory,
   rememberPrivateRuntimeDirectoryMode,
   removeKnownTrashEntries,
@@ -330,12 +331,10 @@ function cleanupFailedPrivateRuntimeQuarantine(
     }
     if (trash !== null && trashOwnership !== null) {
       if (matchesPrivateRuntimeDirectoryOwnership(trash, trashOwnership)) {
-        const entries = readPrivateRuntimeDirectory(trash, budget);
-        if (entries.length === 0) rmdirSync(trash);
+        if (isPrivateRuntimeDirectoryEmpty(trash, budget)) rmdirSync(trash);
       }
     }
-    const entries = readPrivateRuntimeDirectory(parent, budget);
-    if (entries.length === 0) {
+    if (isPrivateRuntimeDirectoryEmpty(parent, budget)) {
       const finalParentStats = lstatSync(parent);
       if (samePrivateRuntimeIdentity(finalParentStats, parentStats.dev, parentStats.ino))
         rmdirSync(parent);
@@ -391,23 +390,6 @@ function openPrivateRuntimeQuarantine(
     const trash = join(protectedParent, PRIVATE_RUNTIME_TRASH_DIRECTORY);
     const trashOwnership = capturePrivateRuntimeDirectoryOwnership(trash);
     if (trashOwnership === null) throw new Error("private runtime quarantine trash is invalid");
-    const trashEntries = new Map<string, PrivateRuntimeTrashEntry>();
-    let nextTrashEntry = 0;
-    for (const name of readPrivateRuntimeDirectory(trash, budget)) {
-      const path = join(trash, name);
-      const stats = lstatSync(path);
-      trashEntries.set(path, {
-        device: stats.dev,
-        inode: stats.ino,
-        isDirectory: stats.isDirectory(),
-        mode: stats.mode & 0o7777,
-      });
-      const match = /^entry-(\d+)$/u.exec(name);
-      if (match?.[1] !== undefined) {
-        const value = Number(match[1]);
-        if (Number.isSafeInteger(value)) nextTrashEntry = Math.max(nextTrashEntry, value + 1);
-      }
-    }
     const payload = join(protectedParent, "payload");
     const payloadMoved = pathExists(payload, budget);
     const retainedDirectoryDescriptor = parentDirectoryDescriptor;
@@ -431,9 +413,9 @@ function openPrivateRuntimeQuarantine(
       trash,
       trashOwnership,
       ownerBackup: join(protectedParent, PRIVATE_RUNTIME_OWNER_BACKUP),
-      trashEntries,
+      trashEntries: new Map(),
       requireOwner: true,
-      nextTrashEntry,
+      nextTrashEntry: 0,
       payloadMoved,
       payloadRemoved: !payloadMoved,
     };
@@ -585,33 +567,32 @@ function removeQuarantinedPrivateRuntime(
 ): CleanupResult {
   try {
     if (!matchesPrivateRuntimeQuarantineParent(quarantine)) return { removed: false, quarantine };
-    if (!quarantine.payloadRemoved) {
-      if (!quarantine.payloadMoved) {
-        if (pathExists(quarantine.payload, budget)) return { removed: false, quarantine };
-        quarantine.payloadRemoved = true;
+    const changedModes = new Map<string, PrivateRuntimeTrashEntry>();
+    try {
+      if (!quarantine.payloadRemoved) {
+        if (!quarantine.payloadMoved) {
+          if (pathExists(quarantine.payload, budget)) return { removed: false, quarantine };
+          quarantine.payloadRemoved = true;
+        }
       }
-    }
-    if (!quarantine.payloadRemoved) {
-      const payloadState = inspectPrivateRuntimeDirectory(
-        quarantine.payload,
-        ownership,
-        ownerDescriptor,
-        budget,
-      );
-      if (payloadState === "missing") quarantine.payloadRemoved = true;
-      else if (payloadState !== "valid") return { removed: false, quarantine };
-    }
-    if (!quarantine.payloadRemoved) {
-      removeQuarantinedPayload(ownership, ownerDescriptor, quarantine, budget);
-    }
-    if (quarantine.payloadRemoved && quarantine.trashEntries.size > 0) {
-      const changedModes = new Map<string, PrivateRuntimeTrashEntry>();
-      try {
+      if (!quarantine.payloadRemoved) {
+        const payloadState = inspectPrivateRuntimeDirectory(
+          quarantine.payload,
+          ownership,
+          ownerDescriptor,
+          budget,
+        );
+        if (payloadState === "missing") quarantine.payloadRemoved = true;
+        else if (payloadState !== "valid") return { removed: false, quarantine };
+      }
+      if (!quarantine.payloadRemoved) {
         removeKnownTrashEntries(quarantine, changedModes, budget);
-      } catch (cause: unknown) {
-        restorePrivateRuntimeModes(changedModes);
-        throw cause;
+        removeQuarantinedPayload(ownership, ownerDescriptor, quarantine, budget);
       }
+      if (quarantine.payloadRemoved) removeKnownTrashEntries(quarantine, changedModes, budget);
+    } catch (cause: unknown) {
+      restorePrivateRuntimeModes(changedModes);
+      throw cause;
     }
     if (!finishPrivateRuntimeQuarantine(quarantine, budget)) return { removed: false, quarantine };
     closePrivateRuntimeQuarantine(quarantine);
@@ -643,7 +624,6 @@ function removeQuarantinedPayload(
       payload.dev,
       payload.ino,
     );
-    removeKnownTrashEntries(quarantine, changedModes, budget);
     removePrivateRuntimeTree(quarantine.payload, payload, quarantine, changedModes, budget);
     if (quarantine.requireOwner) {
       ensurePayloadOwnerIsOnlyEntry(quarantine, ownership, ownerDescriptor, budget);
@@ -753,8 +733,7 @@ function finishPrivateRuntimeQuarantine(
       pathExists(quarantine.payload, budget)
     )
       return false;
-    const entries = readPrivateRuntimeDirectory(quarantine.trash, budget);
-    if (entries.length !== 0) return false;
+    if (!isPrivateRuntimeDirectoryEmpty(quarantine.trash, budget)) return false;
     consumeCleanupBudget(budget);
     rmdirSync(quarantine.trash);
     if (quarantine.requireOwner && pathExists(quarantine.ownerBackup, budget)) {
