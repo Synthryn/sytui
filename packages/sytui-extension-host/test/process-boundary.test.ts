@@ -155,6 +155,11 @@ interface OversizedScavengingSnapshot {
   readonly later: boolean;
 }
 
+interface OversizedReclaimResult {
+  readonly reclaimed: boolean;
+  readonly laterRemovedWithPayloadRemaining: boolean;
+}
+
 function runConcurrentWorkerProbe(source: string): Promise<ChildResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -214,13 +219,20 @@ function requirePrivateRuntimeOwnerPid(directory: string): string {
   return match[1];
 }
 
-async function reclaimAcrossStartupScavengers(source: string): Promise<boolean> {
+async function reclaimAcrossStartupScavengers(
+  source: string,
+  initialSnapshot: OversizedScavengingSnapshot,
+): Promise<OversizedReclaimResult> {
+  let laterRemovedWithPayloadRemaining =
+    initialSnapshot.payload !== null && initialSnapshot.payload > 0 && !initialSnapshot.later;
   for (let attempt = 0; attempt < 16; attempt += 1) {
     const snapshot = await runOversizedScavenger(source);
+    laterRemovedWithPayloadRemaining ||=
+      snapshot.payload !== null && snapshot.payload > 0 && !snapshot.later;
     if (!snapshot.source && !snapshot.quarantine && snapshot.payload === null && !snapshot.later)
-      return true;
+      return { reclaimed: true, laterRemovedWithPayloadRemaining };
   }
-  return false;
+  return { reclaimed: false, laterRemovedWithPayloadRemaining };
 }
 
 async function runOversizedScavenger(source: string): Promise<OversizedScavengingSnapshot> {
@@ -256,7 +268,12 @@ function parseOversizedScavengingSnapshot(value: string): OversizedScavengingSna
   if (!("later" in parsed) || typeof parsed.later !== "boolean") {
     throw new Error("oversized scavenging probe returned an invalid later state");
   }
-  return parsed;
+  return {
+    source: parsed.source,
+    quarantine: parsed.quarantine,
+    payload: parsed.payload,
+    later: parsed.later,
+  };
 }
 
 function cleanupOversizedOrphan(directory: string | null): void {
@@ -959,7 +976,9 @@ describe("production process boundary launchers", () => {
         expect(firstSnapshot.payload).toBeGreaterThan(0);
         expect(firstSnapshot.payload).toBeLessThan(PRIVATE_RUNTIME_SCAVENGE_MAX_WORK + 1_000);
 
-        expect(await reclaimAcrossStartupScavengers(firstSource)).toBe(true);
+        const reclaim = await reclaimAcrossStartupScavengers(firstSource, firstSnapshot);
+        expect(reclaim.reclaimed).toBe(true);
+        expect(reclaim.laterRemovedWithPayloadRemaining).toBe(true);
         expect((await runOversizedScavenger(firstSource)).later).toBe(false);
       } finally {
         await terminateProbe(orphan);
