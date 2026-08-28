@@ -586,7 +586,7 @@ void test("builds a clean dependency-driven TypeScript package closure", () => {
     assert.equal(existsSync(staleOutput), false);
     assert.deepEqual(aggregateSnapshot(fixture), nativeBefore);
 
-    const newPackageDirectory = join(fixture, "packages/sytui-new");
+    const newPackageDirectory = join(fixture, "packages/new-widget");
     mkdirSync(newPackageDirectory, { recursive: true });
     writeFileSync(
       join(newPackageDirectory, "package.json"),
@@ -610,6 +610,24 @@ void test("builds a clean dependency-driven TypeScript package closure", () => {
     const coreIndex = newCalls.findIndex(({ name }) => name === "@sytui/core");
     assert.notEqual(newIndex, -1);
     assert.ok(coreIndex < newIndex);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("validates package identity and local dependency edges", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const manifestPath = join(fixture, "packages/sytui/package.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.name = "@example/not-sytui";
+    writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
+    assert.throws(() => packageBuildOrder(fixture), /invalid name/u);
+
+    manifest.name = "sytui";
+    manifest.dependencies["@sytui/missing"] = "0.0.0";
+    writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
+    assert.throws(() => packageBuildOrder(fixture), /missing local package @sytui\/missing/u);
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }

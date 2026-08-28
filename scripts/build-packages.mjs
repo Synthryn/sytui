@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const PACKAGE_NAME = /^sytui(?:-|$)/u;
+const SYTUI_PACKAGE_NAME = /^@sytui\/[a-z0-9][a-z0-9._-]*$/u;
 const PACKAGE_DEPENDENCY_FIELDS = Object.freeze([
   "dependencies",
   "optionalDependencies",
@@ -20,23 +20,39 @@ function readPackages(root) {
   for (const entry of readdirSync(packagesRoot, { withFileTypes: true }).toSorted((left, right) =>
     left.name.localeCompare(right.name),
   )) {
-    if (!entry.isDirectory() || !PACKAGE_NAME.test(entry.name)) continue;
+    if (!entry.isDirectory()) continue;
     const directory = join(packagesRoot, entry.name);
     const packageJsonPath = join(directory, "package.json");
-    if (!existsSync(packageJsonPath)) continue;
+    if (!existsSync(packageJsonPath)) {
+      throw new Error(`package directory is missing a manifest: ${packageJsonPath}`);
+    }
     const manifest = JSON.parse(readFileSync(packageJsonPath, "utf8"));
-    if (typeof manifest.name !== "string" || manifest.name.length === 0) {
-      throw new Error(`package manifest has no name: ${packageJsonPath}`);
+    if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) {
+      throw new Error(`package manifest is invalid: ${packageJsonPath}`);
     }
-    if (packages.has(manifest.name)) {
-      throw new Error(`package manifest name is duplicated: ${manifest.name}`);
+    const name = manifest.name;
+    if (
+      typeof name !== "string" ||
+      name.length === 0 ||
+      (name !== "sytui" && !SYTUI_PACKAGE_NAME.test(name))
+    ) {
+      throw new Error(`package manifest has an invalid name: ${packageJsonPath}`);
     }
-    packages.set(manifest.name, {
-      name: manifest.name,
+    if (packages.has(name)) {
+      throw new Error(`package manifest name is duplicated: ${name}`);
+    }
+    const dependencies = PACKAGE_DEPENDENCY_FIELDS.flatMap((field) => {
+      const value = manifest[field];
+      if (value === undefined) return [];
+      if (value === null || typeof value !== "object" || Array.isArray(value)) {
+        throw new Error(`package manifest ${field} is invalid: ${packageJsonPath}`);
+      }
+      return Object.keys(value);
+    });
+    packages.set(name, {
+      name,
       directory,
-      dependencies: PACKAGE_DEPENDENCY_FIELDS.flatMap((field) =>
-        Object.keys(manifest[field] ?? {}),
-      ),
+      dependencies,
       scripts: manifest.scripts ?? {},
     });
   }
@@ -55,7 +71,13 @@ function buildOrder(packages) {
     if (packageInfo === undefined) throw new Error(`missing local package ${name}`);
     visiting.add(name);
     for (const dependency of packageInfo.dependencies) {
-      if (packages.has(dependency)) visit(dependency);
+      if (!packages.has(dependency)) {
+        if (dependency === "sytui" || SYTUI_PACKAGE_NAME.test(dependency)) {
+          throw new Error(`missing local package ${dependency}`);
+        }
+        continue;
+      }
+      visit(dependency);
     }
     visiting.delete(name);
     visited.add(name);
