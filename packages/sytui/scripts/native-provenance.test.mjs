@@ -63,6 +63,14 @@ function digestFileRecord(path, logicalPath) {
   };
 }
 
+function rebindBuildRecord(metadata, field, path) {
+  const bytes = readFileSync(path);
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  metadata.buildRecords[field].sha256 = digest;
+  metadata.buildRecords[field].bytes = bytes.byteLength;
+  metadata[`${field}Sha256`] = digest;
+}
+
 function createCommittedSourceFixture(prefix) {
   const fixture = mkdtempSync(join(tmpdir(), `${prefix}-`));
   const fixedInputs = [
@@ -380,7 +388,7 @@ test("native aggregate verifier requires every cell and reproducibility evidence
   const checksums = {
     schemaVersion: CONFIG.schemaVersion,
     algorithm: "sha256",
-    cells: artifacts.map(({ attestation: _attestation, ...record }) => record),
+    cells: artifacts,
     artifacts: artifacts.map(({ artifact, sha256, bytes }) => ({ path: artifact, sha256, bytes })),
   };
   const provenance = {
@@ -469,6 +477,12 @@ test("native aggregate verifier requires every cell and reproducibility evidence
   assertAggregateMutation((_manifest, mutatedChecksums) => {
     mutatedChecksums.artifacts[0].path = "dist/native/unknown.node";
   }, /exact one-to-one set/u);
+  assertAggregateMutation((mutatedManifest) => {
+    mutatedManifest.artifacts[0].attestation = "dist/native/unknown.provenance.json";
+  }, /aggregate cell darwin-arm64 is incomplete/u);
+  assertAggregateMutation((_manifest, mutatedChecksums) => {
+    mutatedChecksums.cells[0].attestation = "dist/native/unknown.provenance.json";
+  }, /aggregate cell darwin-arm64 is incomplete/u);
   assertAggregateMutation((_manifest, mutatedChecksums) => {
     mutatedChecksums.cells[0].extra = true;
   }, /unexpected fields/u);
@@ -845,10 +859,12 @@ test("native artifact attestation rejects altered bytes and notice text before p
         built: { cell: cell.id, target: cell.target, artifact: artifactRecord },
         artifacts: [
           {
-            ...artifactRecord,
             cell: cell.id,
-            artifact: cell.artifact,
             target: cell.target,
+            artifact: cell.artifact,
+            attestation: cell.attestation,
+            sha256: artifactRecord.sha256,
+            bytes: artifactRecord.bytes,
             available: true,
           },
         ],
@@ -860,10 +876,12 @@ test("native artifact attestation rejects altered bytes and notice text before p
         artifacts: [artifactRecord],
         cells: [
           {
-            ...artifactRecord,
             cell: cell.id,
-            artifact: cell.artifact,
             target: cell.target,
+            artifact: cell.artifact,
+            attestation: cell.attestation,
+            sha256: artifactRecord.sha256,
+            bytes: artifactRecord.bytes,
             available: true,
           },
         ],
@@ -936,6 +954,34 @@ test("native artifact attestation rejects altered bytes and notice text before p
     };
     assertNativeArtifactAttestation(options);
     const validMetadata = readFileSync(metadataPath, "utf8");
+    const validManifest = readFileSync(manifestPath, "utf8");
+    const validChecksums = readFileSync(checksumsPath, "utf8");
+    const mutatedManifest = JSON.parse(validManifest);
+    mutatedManifest.artifacts[0].attestation = "dist/native/other.node.provenance.json";
+    writeFileSync(manifestPath, JSON.stringify(mutatedManifest));
+    const manifestBoundMetadata = JSON.parse(validMetadata);
+    rebindBuildRecord(manifestBoundMetadata, "manifest", manifestPath);
+    writeFileSync(metadataPath, JSON.stringify(manifestBoundMetadata));
+    assert.throws(
+      () => assertNativeArtifactAttestation(options),
+      /manifest cell record does not match attestation/u,
+    );
+    writeFileSync(manifestPath, validManifest);
+    writeFileSync(metadataPath, validMetadata);
+
+    const mutatedChecksums = JSON.parse(validChecksums);
+    mutatedChecksums.cells[0].attestation = "dist/native/other.node.provenance.json";
+    writeFileSync(checksumsPath, JSON.stringify(mutatedChecksums));
+    const checksumsBoundMetadata = JSON.parse(validMetadata);
+    rebindBuildRecord(checksumsBoundMetadata, "checksums", checksumsPath);
+    writeFileSync(metadataPath, JSON.stringify(checksumsBoundMetadata));
+    assert.throws(
+      () => assertNativeArtifactAttestation(options),
+      /checksums cell record does not match attestation/u,
+    );
+    writeFileSync(checksumsPath, validChecksums);
+    writeFileSync(metadataPath, validMetadata);
+
     const corruptedMetadata = JSON.parse(validMetadata);
     corruptedMetadata.buildRecords.provenance.sha256 = "b".repeat(64);
     writeFileSync(metadataPath, JSON.stringify(corruptedMetadata));

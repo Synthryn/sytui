@@ -26,7 +26,58 @@ const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
 const CURSOR_HIDE = "\u001b[?25l";
 const CURSOR_SHOW = "\u001b[?25h";
-const CONPTY_CLEANUP = "SYTUI_CONPTY_CLEANUP:yes";
+const CONPTY_CLEANUP = "SYTUI_CONPTY_CLEANUP:observed";
+const CONPTY_MODE_PATTERN =
+  /SYTUI_CONPTY_MODE:(BEFORE|AFTER):INPUT=([0-9A-F]{8}):OUTPUT=([0-9A-F]{8})/gu;
+const CONPTY_MODE_PROBE_SCRIPT = String.raw`param(
+  [Parameter(Mandatory = $true)]
+  [ValidateSet("before", "after")]
+  [string] $Label
+)
+$ErrorActionPreference = "Stop"
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
+public static class SytuiConptyModeProbe
+{
+    private const int StdInputHandle = -10;
+    private const int StdOutputHandle = -11;
+    private const uint InputRelevantMask = 0x0000028f;
+    private const uint OutputRelevantMask = 0x00000004;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GetStdHandle(int standardHandle);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetConsoleMode(IntPtr handle, out uint mode);
+
+    private static uint ReadMode(int standardHandle)
+    {
+        var handle = GetStdHandle(standardHandle);
+        if (handle == IntPtr.Zero || handle == new IntPtr(-1))
+        {
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "GetStdHandle failed");
+        }
+        if (!GetConsoleMode(handle, out var mode))
+        {
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "GetConsoleMode failed");
+        }
+        return mode;
+    }
+
+    public static void Write(string label)
+    {
+        var input = ReadMode(StdInputHandle) & InputRelevantMask;
+        var output = ReadMode(StdOutputHandle) & OutputRelevantMask;
+        Console.WriteLine("SYTUI_CONPTY_MODE:{0}:INPUT={1:X8}:OUTPUT={2:X8}", label.ToUpperInvariant(), input, output);
+    }
+}
+'@
+[SytuiConptyModeProbe]::Write($Label)
+`;
 const TIMEOUT_MS = 15_000;
 
 function runtimeCommand() {
@@ -73,11 +124,21 @@ async function installClosure(temporaryDirectory) {
 async function runConpty(installedProgram, temporaryDirectory) {
   const nodePty = await import("node-pty");
   const command = runtimeCommand();
+  const probePath = join(temporaryDirectory, "conpty-mode-probe.ps1");
+  await writeFile(probePath, CONPTY_MODE_PROBE_SCRIPT);
+  const probe = (label) =>
+    `${cmdWord("powershell.exe")} -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ${cmdWord(probePath)} ${label}`;
   const commandLine = [
     "setlocal EnableDelayedExpansion",
+    probe("before"),
+    'set "sytuiBeforeProbeStatus=!ERRORLEVEL!"',
+    'if not "!sytuiBeforeProbeStatus!"=="0" exit /b !sytuiBeforeProbeStatus!',
     `call ${cmdWord(command)} ${cmdWord(installedProgram)}`,
     'set "sytuiStatus=!ERRORLEVEL!"',
-    'if "!sytuiStatus!"=="0" (echo SYTUI_CONPTY_CLEANUP:yes) else (echo SYTUI_CONPTY_CLEANUP:no)',
+    probe("after"),
+    'set "sytuiAfterProbeStatus=!ERRORLEVEL!"',
+    'if not "!sytuiAfterProbeStatus!"=="0" exit /b !sytuiAfterProbeStatus!',
+    `echo ${CONPTY_CLEANUP}`,
     "exit /b !sytuiStatus!",
   ].join(" & ");
   return new Promise((resolvePromise, reject) => {
@@ -169,6 +230,24 @@ function stripTerminalBytes(value) {
   return value.replaceAll(ANSI_CSI, "").replaceAll("\r", "");
 }
 
+function parseConptyModeEvidence(output) {
+  const evidence = new Map();
+  for (const match of output.matchAll(CONPTY_MODE_PATTERN)) {
+    const label = match[1];
+    const input = match[2];
+    const outputMode = match[3];
+    if (label === undefined || input === undefined || outputMode === undefined) continue;
+    if (evidence.has(label)) throw new Error(`ConPTY emitted duplicate ${label} mode evidence`);
+    evidence.set(label, Object.freeze({ input, output: outputMode }));
+  }
+  const before = evidence.get("BEFORE");
+  const after = evidence.get("AFTER");
+  if (before === undefined || after === undefined) {
+    throw new Error("ConPTY did not emit before-and-after console mode evidence");
+  }
+  return Object.freeze({ before, after });
+}
+
 async function main() {
   if (process.platform !== "win32") {
     throw new Error("packed ConPTY smoke requires a Windows runner");
@@ -178,6 +257,7 @@ async function main() {
     const installedProgram = await installClosure(temporaryDirectory);
     const output = await runConpty(installedProgram, temporaryDirectory);
     const visible = stripTerminalBytes(output);
+    const modeEvidence = parseConptyModeEvidence(output);
     assert.match(visible, /sytui pty smoke/u, "ConPTY app did not render");
     assert.match(visible, /viewport 80x24/u, "ConPTY app missed its first frame");
     assert.match(visible, /viewport 40x8/u, "ConPTY app missed its resize");
@@ -187,6 +267,11 @@ async function main() {
     assert.ok(output.includes(CURSOR_HIDE), "ConPTY app missed cursor setup");
     assert.ok(output.includes(CURSOR_SHOW), "ConPTY app missed cursor teardown");
     assert.match(visible, new RegExp(CONPTY_CLEANUP, "u"), "ConPTY child cleanup failed");
+    assert.deepEqual(
+      modeEvidence.before,
+      modeEvidence.after,
+      "ConPTY console mode bits were not restored after the app exited",
+    );
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
   }

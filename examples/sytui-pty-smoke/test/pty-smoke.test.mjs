@@ -101,7 +101,9 @@ void test("keeps the PTY consumer on the supported facade boundary", () => {
   assert.match(conptySmoke, /ComSpec/u);
   assert.match(conptySmoke, /viewport 80x24/u);
   assert.match(conptySmoke, /viewport 40x8/u);
-  assert.match(conptySmoke, /SYTUI_CONPTY_CLEANUP:yes/u);
+  assert.match(conptySmoke, /GetConsoleMode/u);
+  assert.match(conptySmoke, /SYTUI_CONPTY_MODE:/u);
+  assert.match(conptySmoke, /SYTUI_CONPTY_CLEANUP:observed/u);
 
   const source = readFileSync(PROGRAM_SOURCE, "utf8");
   assert.match(source, /from "sytui"/u);

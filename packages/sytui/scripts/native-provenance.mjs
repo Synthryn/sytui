@@ -62,6 +62,15 @@ const NATIVE_API_VERSION = provenanceSchema.nativeApiVersion;
 const LOCKED_DEPENDENCY_ROOT = "sytui-napi";
 const NATIVE_BUILD_PROVENANCE_SCHEMA_VERSION = provenanceSchema.buildProvenanceSchemaVersion;
 const BUILD_RECORD_PATHS = provenanceSchema.paths.buildRecords;
+const AGGREGATE_CELL_RECORD_FIELDS = [
+  "cell",
+  "target",
+  "artifact",
+  "attestation",
+  "sha256",
+  "bytes",
+  "available",
+];
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
 
@@ -869,6 +878,7 @@ function readMetadata(path, label) {
 function matchesAttestedCell(record, attestation) {
   return (
     record?.target === attestation.cell.target &&
+    record.attestation === attestation.cell.attestation &&
     record.artifact === attestation.artifact &&
     record.sha256 === attestation.sha256 &&
     record.bytes === attestation.size &&
@@ -894,7 +904,15 @@ function assertManifestBinding(attestation, manifestPath, checksumsPath) {
     [checksums.cells, "checksums"],
   ]) {
     const matches = records.filter((record) => record?.cell === attestation.cell.id);
-    if (matches.length !== 1 || !matchesAttestedCell(matches[0], attestation))
+    if (matches.length !== 1) {
+      throw new Error(`native provenance ${label} cell record does not match attestation`);
+    }
+    const record = assertExactKeys(
+      matches[0],
+      AGGREGATE_CELL_RECORD_FIELDS,
+      `native provenance ${label} cell record`,
+    );
+    if (!matchesAttestedCell(record, attestation))
       throw new Error(`native provenance ${label} cell record does not match attestation`);
   }
 }

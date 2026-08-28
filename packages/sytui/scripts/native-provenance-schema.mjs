@@ -6,6 +6,15 @@ const DEFAULT_SCHEMA = provenanceSchema;
 const AGGREGATE_INVARIANT_FIELDS = ["source", "notices", "install"];
 const REPRODUCIBILITY_SEMANTIC_FIELDS = ["sourceDateEpoch", "incremental", "pathRemapPrefix"];
 const AGGREGATE_FIRST_CELL_FIELDS = ["toolchain", "reproducibility", "symbol", "load"];
+const AGGREGATE_CELL_RECORD_FIELDS = [
+  "cell",
+  "target",
+  "artifact",
+  "attestation",
+  "sha256",
+  "bytes",
+  "available",
+];
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -673,7 +682,11 @@ function createAggregateCandidateValidator(context) {
     }
     const expected = new Map();
     for (const value of manifestRecords) {
-      const manifestRecord = assertRecord(value, "aggregate manifest artifact record");
+      const manifestRecord = assertExactKeys(
+        value,
+        AGGREGATE_CELL_RECORD_FIELDS,
+        "aggregate manifest artifact record",
+      );
       if (manifestRecord.available !== true) continue;
       if (typeof manifestRecord.artifact !== "string" || expected.has(manifestRecord.artifact)) {
         throw new Error("native provenance aggregate artifact paths are duplicated");
@@ -794,23 +807,18 @@ function createAggregateCandidateValidator(context) {
       throw new Error("native provenance aggregate identity is stale");
     }
     assertReproducibility(provenance, "build metadata");
-    const manifestRecords = recordsByCell(manifest.artifacts, cells, "manifest records", [
-      "cell",
-      "target",
-      "artifact",
-      "attestation",
-      "sha256",
-      "bytes",
-      "available",
-    ]);
-    const checksumRecords = recordsByCell(checksums.cells, cells, "checksum records", [
-      "cell",
-      "target",
-      "artifact",
-      "sha256",
-      "bytes",
-      "available",
-    ]);
+    const manifestRecords = recordsByCell(
+      manifest.artifacts,
+      cells,
+      "manifest records",
+      AGGREGATE_CELL_RECORD_FIELDS,
+    );
+    const checksumRecords = recordsByCell(
+      checksums.cells,
+      cells,
+      "checksum records",
+      AGGREGATE_CELL_RECORD_FIELDS,
+    );
     const provenanceRecords = recordsByCell(provenance.cells, cells, "build metadata cells");
     assertExactArtifactChecksums(manifest, checksums);
     for (const cell of cells) {
@@ -825,6 +833,7 @@ function createAggregateCandidateValidator(context) {
         checksumRecord?.available !== true ||
         checksumRecord.target !== cell.target ||
         checksumRecord.artifact !== cell.artifact ||
+        checksumRecord.attestation !== cell.attestation ||
         checksumRecord.sha256 !== manifestRecord.sha256 ||
         checksumRecord.bytes !== manifestRecord.bytes ||
         provenanceRecord.target !== cell.target ||
