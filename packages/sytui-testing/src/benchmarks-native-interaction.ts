@@ -89,9 +89,13 @@ const NATIVE_MAX_READY_CHECKS = 1_000_000;
 const NATIVE_READY_YIELD_INTERVAL = 128;
 const NATIVE_WAIT_CELL = new Int32Array(new SharedArrayBuffer(4));
 
-export function waitForNativeReadyCount(ready: () => number, transaction: string): void {
+export function waitForNativeReadyCount(
+  ready: () => number,
+  transaction: string,
+  minimum = 1,
+): void {
   for (let attempt = 0; attempt < NATIVE_MAX_READY_CHECKS; attempt += 1) {
-    if (ready() > 0) return;
+    if (ready() >= minimum) return;
     if (attempt % NATIVE_READY_YIELD_INTERVAL === 0) Atomics.wait(NATIVE_WAIT_CELL, 0, 0, 1);
   }
   throw new BenchmarkFailure(
@@ -158,7 +162,11 @@ export function nativeInput(
       "native benchmark input was not admitted",
     );
   }
-  waitForNativeReadyCount(() => ready.call(session), `input ${acknowledgement.admissionId}`);
+  waitForNativeReadyCount(
+    () => ready.call(session),
+    `input ${acknowledgement.admissionId}`,
+    acknowledgement.count,
+  );
   const result = drain.call(session, acknowledgement.count);
   if (result.events === undefined || result.events.length !== acknowledgement.count) {
     throw new BenchmarkFailure(

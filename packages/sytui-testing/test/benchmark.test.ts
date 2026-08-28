@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { loadNativeBinding } from "@sytui/host-node";
 
+import { waitForNativeReadyCount } from "../src/benchmarks-native-interaction.ts";
 import { runNativeW02, runNativeW07 } from "../src/benchmarks-native-workloads.ts";
 import { runTierABenchmarks, type BenchmarkAdapterResult } from "../src/index.ts";
 import { adapterProbe } from "./fixtures/benchmark-adapter.ts";
@@ -79,6 +80,19 @@ describe("SyTUI Tier A headless benchmarks", () => {
     expect(() => runTierABenchmarks({ workloads: ["W09"], samples: 1, warmup: 0 })).toThrow(
       "native JSX adapter probe",
     );
+  });
+
+  it("waits for every native record admitted by one input feed", () => {
+    let readinessChecks = 0;
+    waitForNativeReadyCount(
+      () => {
+        readinessChecks += 1;
+        return readinessChecks;
+      },
+      "input admission",
+      3,
+    );
+    expect(readinessChecks).toBe(3);
   });
 
   it("reports the maximum queue peak across samples without averaging it", () => {
