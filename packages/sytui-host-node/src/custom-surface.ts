@@ -14,6 +14,7 @@ import {
 
 import {
   NativeLoaderError,
+  isLoadedNativeSession,
   type NativeCustomSurfaceCell,
   type NativeCustomSurfaceRenderRequest,
   type NativeCustomSurfaceRun,
@@ -52,6 +53,7 @@ export function admitNativeCustomSurfaceReceipt(
   descriptor: CustomSurfaceRenderDescriptor,
   receipt: unknown,
 ): ContractResult<CustomSurfaceSnapshot> {
+  assertLoadedNativeSession(session);
   const request = nativeCustomSurfaceRequest(descriptor);
   const render = session.renderCustomSurface;
   if (render === undefined) {
@@ -89,6 +91,7 @@ export function renderNativeCustomSurface(
   session: Pick<NativeSessionHandle, "isDisposed" | "renderCustomSurface">,
   descriptor: CustomSurfaceRenderDescriptor,
 ): ContractResult<CustomSurfaceSnapshot> {
+  assertLoadedNativeSession(session);
   const render = session.renderCustomSurface;
   if (render === undefined) {
     throw new NativeLoaderError(
@@ -101,6 +104,17 @@ export function renderNativeCustomSurface(
     descriptor,
     render(nativeCustomSurfaceRequest(descriptor)),
   );
+}
+
+function assertLoadedNativeSession(
+  session: Pick<NativeSessionHandle, "isDisposed" | "renderCustomSurface">,
+): asserts session is NativeSessionHandle {
+  if (!isLoadedNativeSession(session)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "custom surface helpers require a session created by the loaded native binding",
+    );
+  }
 }
 
 function nativeCell(

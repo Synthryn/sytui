@@ -55,6 +55,16 @@ export type {
   NativeCustomSurfaceStyle,
 } from "./native-custom-surface-private.ts";
 
+const LOADED_NATIVE_SESSION_IDENTITIES = new WeakSet<object>();
+
+/** Return true only for handles created by this loaded native adapter. */
+export const isLoadedNativeSession = (value: unknown): value is NativeSessionHandle =>
+  typeof value === "object" && value !== null && LOADED_NATIVE_SESSION_IDENTITIES.has(value);
+
+export function registerLoadedNativeSession(value: object): void {
+  LOADED_NATIVE_SESSION_IDENTITIES.add(value);
+}
+
 interface NativeCustomSurfaceReceiptRecord {
   readonly output: unknown;
   readonly requestFingerprint: string;
@@ -880,6 +890,7 @@ export function nativeSessionHandle(
     },
   };
   handle = createdHandle;
+  LOADED_NATIVE_SESSION_IDENTITIES.add(createdHandle);
   return freezeNativeArtifactValue(createdHandle, artifactIdentity, receiverGuard);
 }
 

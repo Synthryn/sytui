@@ -9,6 +9,7 @@ import {
   createNativeSession,
   loadNativeBinding,
   NATIVE_BUILD_CONFIGURATION,
+  isLoadedNativeSession,
   resolveNativeArtifactPath,
 } from "../src/index.ts";
 import type { NativeArtifactIdentity, NativeBinding, NativeSessionHandle } from "../src/native.ts";
@@ -343,6 +344,8 @@ describe("host native loader", () => {
     const session = createNativeSession();
     const constructed = new binding.NativeSession();
     expect(typeof binding.create).toBe("function");
+    expect(isLoadedNativeSession(session)).toBe(true);
+    expect(isLoadedNativeSession(constructed)).toBe(true);
     const identity = requiredNativeIdentity(binding.artifactIdentity);
     expect(identity.artifact).toBe(NATIVE_BUILD_CONFIGURATION.artifact);
     expect(identity.bytes).toBe(fs.readFileSync(artifactPath).byteLength);

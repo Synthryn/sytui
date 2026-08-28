@@ -13,6 +13,9 @@ import {
   renderNativeCustomSurface,
   type NativeSessionHandle,
 } from "../src/index.ts";
+import { validateNativeCustomSurfaceOutput } from "../src/native-custom-surface-output-validation.ts";
+import { validateNativeCustomSurfaceRequest } from "../src/native-custom-surface-validation.ts";
+import type { NativeCustomSurfaceRenderRequest } from "../src/native-custom-surface-private.ts";
 
 const sessions: NativeSessionHandle[] = [];
 
@@ -54,6 +57,59 @@ function nativeRenderer(sessionValue: NativeSessionHandle) {
   return render;
 }
 
+function nativeValidationRequest(
+  style: Readonly<{ readonly foreground?: string; readonly background?: string }>,
+): NativeCustomSurfaceRenderRequest {
+  return {
+    alt: "native validation",
+    cells: [
+      {
+        column: 0,
+        row: 0,
+        style: { ...style, attributes: [] },
+        text: "x",
+        textUtf16: [120],
+      },
+    ],
+    clip: { column: 0, height: 1, row: 0, width: 20 },
+    columns: 20,
+    limits: {
+      maxCells: 65_536,
+      maxOutputSpans: 65_536,
+      maxRuns: 4_096,
+      maxTextBytes: 4_194_304,
+      maxTextUnits: 1_000_000,
+    },
+    origin: { column: 0, row: 0 },
+    profile: "sytui-unicode-17-narrow-v1",
+    protocol: "demo.native-validation",
+    rows: 1,
+    runs: [],
+  };
+}
+
+function nativeValidationOutput(
+  request: NativeCustomSurfaceRenderRequest,
+  style: Readonly<{ readonly foreground?: string; readonly background?: string }>,
+): Readonly<Record<string, unknown>> {
+  const entry = { column: 0, row: 0, style: { ...style, attributes: [] }, text: "x", width: 1 };
+  return {
+    cells: [entry],
+    clipped: false,
+    columns: request.columns,
+    frameHash: "0",
+    malformedTextClusters: 0,
+    profile: request.profile,
+    rows: request.rows,
+    runs: [],
+    spans: [{ column: 0, row: 0, text: "x", width: 1 }],
+  };
+}
+
+function invalidNativeValidationArtifact(message: string, artifactPath: string): Error {
+  return new Error(`invalid native validation artifact: ${message} (${artifactPath})`);
+}
+
 describe("native custom surface receipts", () => {
   afterEach(() => {
     for (const value of sessions.splice(0)) value.dispose();
@@ -62,6 +118,105 @@ describe("native custom surface receipts", () => {
   it("keeps receipt authority inside the loaded session adapter", () => {
     expect("issueNativeCustomSurfaceReceipt" in nativeInternals).toBe(false);
     expect("takeNativeCustomSurfaceReceipt" in nativeInternals).toBe(false);
+  });
+
+  it("requires an authenticated native session for public surface helpers", () => {
+    const fakeSession: Pick<NativeSessionHandle, "isDisposed" | "renderCustomSurface"> = {
+      isDisposed: () => false,
+      renderCustomSurface: () => undefined,
+    };
+    const firstDescriptor = descriptor("demo.native-fake", "x");
+
+    expect(nativeInternals.isLoadedNativeSession(fakeSession)).toBe(false);
+    expect(() => renderNativeCustomSurface(fakeSession, firstDescriptor)).toThrowError(
+      /loaded native binding/u,
+    );
+    expect(() =>
+      admitNativeCustomSurfaceReceipt(fakeSession, firstDescriptor, () => undefined),
+    ).toThrowError(/loaded native binding/u);
+  });
+
+  it("authenticates handles issued by the native loader", () => {
+    const nativeSession = createSession();
+
+    expect(nativeInternals.isLoadedNativeSession(nativeSession)).toBe(true);
+    expect(nativeInternals.isLoadedNativeSession({ ...nativeSession })).toBe(false);
+  });
+
+  it("validates SyTUI color references at request and output boundaries", () => {
+    const request = nativeValidationRequest({ foreground: "truecolor:12abef" });
+    expect(() =>
+      validateNativeCustomSurfaceRequest(request, "native-test", invalidNativeValidationArtifact),
+    ).not.toThrow();
+    expect(() =>
+      validateNativeCustomSurfaceOutput(
+        nativeValidationOutput(request, { background: "#123456" }),
+        request,
+        "native-test",
+        invalidNativeValidationArtifact,
+      ),
+    ).not.toThrow();
+
+    const invalidRequest = nativeValidationRequest({ foreground: "ansi256:256" });
+    expect(() =>
+      validateNativeCustomSurfaceRequest(
+        invalidRequest,
+        "native-test",
+        invalidNativeValidationArtifact,
+      ),
+    ).toThrowError(/supported color reference/u);
+    expect(() =>
+      validateNativeCustomSurfaceOutput(
+        nativeValidationOutput(request, { background: "truecolor:not-hex" }),
+        request,
+        "native-test",
+        invalidNativeValidationArtifact,
+      ),
+    ).toThrowError(/supported color reference/u);
+  });
+
+  it("bounds aggregate retained native custom surface metadata", () => {
+    const rows = 8_193;
+    const request: NativeCustomSurfaceRenderRequest = {
+      ...nativeValidationRequest({}),
+      clip: { column: 0, height: rows, row: 0, width: 1 },
+      limits: {
+        maxCells: rows,
+        maxOutputSpans: rows,
+        maxRuns: 1,
+        maxTextBytes: 100_000,
+        maxTextUnits: 100_000,
+      },
+      rows,
+    };
+    const color = "a".repeat(128);
+    const cells = Array.from({ length: rows }, (_, row) => ({
+      column: 0,
+      row,
+      style: { attributes: [], foreground: color },
+      text: "x",
+      width: 1,
+    }));
+    const spans = cells.map(({ column, row, text, width }) => ({ column, row, text, width }));
+
+    expect(() =>
+      validateNativeCustomSurfaceOutput(
+        {
+          cells,
+          clipped: false,
+          columns: request.columns,
+          frameHash: "0",
+          malformedTextClusters: 0,
+          profile: request.profile,
+          rows,
+          runs: [],
+          spans,
+        },
+        request,
+        "native-test",
+        invalidNativeValidationArtifact,
+      ),
+    ).toThrowError(/retained metadata/u);
   });
 
   it("uses native Unicode measurement at the edge of a 20-column viewport", () => {

@@ -9,11 +9,41 @@ const MAX_CUSTOM_SURFACE_TEXT_UNITS = 1_000_000;
 const MAX_CUSTOM_SURFACE_ALT_LENGTH = 16_384;
 const MAX_CUSTOM_SURFACE_OWNER_LENGTH = 128;
 const MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES = 5;
+export const MAX_CUSTOM_SURFACE_METADATA_BYTES = 1_048_576;
 const CUSTOM_SURFACE_PROFILES = new Set([
   "sytui-unicode-17-narrow-v1",
   "sytui-unicode-17-cjk-wide-v1",
 ]);
 const CUSTOM_SURFACE_OWNER = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
+const ANSI16_COLOR_NAMES = [
+  "black",
+  "red",
+  "green",
+  "yellow",
+  "blue",
+  "magenta",
+  "cyan",
+  "white",
+  "bright-black",
+  "bright-red",
+  "bright-green",
+  "bright-yellow",
+  "bright-blue",
+  "bright-magenta",
+  "bright-cyan",
+  "bright-white",
+] as const;
+const ANSI16_COLOR_NAME_SET = new Set<string>(ANSI16_COLOR_NAMES);
+const COLOR_LITERAL_PREFIXES = [
+  "ansi16:",
+  "ansi16-",
+  "ansi256:",
+  "ansi256-",
+  "truecolor:",
+  "truecolor-",
+  "rgb:",
+  "rgb-",
+] as const;
 const CUSTOM_SURFACE_STYLE_ATTRIBUTES = new Set(["bold", "dim", "inverse", "italic", "underline"]);
 const TEXT_ENCODER = new TextEncoder();
 
@@ -22,6 +52,7 @@ export interface NativeCustomSurfaceRecord {
 }
 
 interface TextBudget {
+  metadataBytes: number;
   textBytes: number;
   textUnits: number;
 }
@@ -172,11 +203,17 @@ export function validateNativeCustomSurfaceRequest(
   if (typeof profile !== "string" || !CUSTOM_SURFACE_PROFILES.has(profile)) {
     throw invalidArtifact("the custom surface profile is unsupported", artifactPath);
   }
-  validateNativeCustomSurfaceRequestContent(source, artifactPath, invalidArtifact);
+  validateNativeCustomSurfaceRequestContent(
+    source,
+    [protocol, alt, profile],
+    artifactPath,
+    invalidArtifact,
+  );
 }
 
 function validateNativeCustomSurfaceRequestContent(
   source: NativeCustomSurfaceRecord,
+  metadata: readonly string[],
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
 ): void {
@@ -235,7 +272,8 @@ function validateNativeCustomSurfaceRequestContent(
     artifactPath,
     invalidArtifact,
   );
-  const budget: TextBudget = { textBytes: 0, textUnits: 0 };
+  const budget: TextBudget = { metadataBytes: 0, textBytes: 0, textUnits: 0 };
+  for (const value of metadata) addNativeMetadataBudget(budget, value);
   validateNativeInputEntries(
     cells,
     false,
@@ -254,6 +292,12 @@ function validateNativeCustomSurfaceRequestContent(
     artifactPath,
     invalidArtifact,
   );
+  if (budget.metadataBytes > MAX_CUSTOM_SURFACE_METADATA_BYTES) {
+    throw invalidArtifact(
+      "custom surface semantic metadata exceeds its resource limit",
+      artifactPath,
+    );
+  }
 }
 
 function validateNativeInputEntries(
@@ -272,12 +316,25 @@ function validateNativeInputEntries(
       artifactPath,
       invalidArtifact,
     );
-    validateNativeInputEntry(entry, isRun, artifactPath, invalidArtifact, (units, bytes) => {
-      addTextBudgetValues(budget, units, bytes);
-    });
+    validateNativeInputEntry(
+      entry,
+      isRun,
+      artifactPath,
+      invalidArtifact,
+      (units, bytes) => {
+        addTextBudgetValues(budget, units, bytes);
+      },
+      (value) => addNativeMetadataBudget(budget, value),
+    );
     if (budget.textUnits > maxTextUnits || budget.textBytes > maxTextBytes) {
       throw invalidArtifact(
         "custom surface semantic text exceeds its resource limit",
+        artifactPath,
+      );
+    }
+    if (budget.metadataBytes > MAX_CUSTOM_SURFACE_METADATA_BYTES) {
+      throw invalidArtifact(
+        "custom surface semantic metadata exceeds its resource limit",
         artifactPath,
       );
     }
@@ -295,12 +352,21 @@ function addTextBudgetValues(budget: TextBudget, units: number, bytes: number): 
       : budget.textBytes + bytes;
 }
 
+function addNativeMetadataBudget(budget: TextBudget, value: string): void {
+  const bytes = TEXT_ENCODER.encode(value).byteLength;
+  budget.metadataBytes =
+    budget.metadataBytes > Number.MAX_SAFE_INTEGER - bytes
+      ? Number.MAX_SAFE_INTEGER
+      : budget.metadataBytes + bytes;
+}
+
 function validateNativeInputEntry(
   entry: NativeCustomSurfaceRecord,
   isRun: boolean,
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
   addText: (units: number, bytes: number) => void,
+  addMetadata: (value: string) => void,
 ): void {
   requiredCoordinate(
     nativeDataProperty(entry, "column", artifactPath, invalidArtifact),
@@ -349,18 +415,21 @@ function validateNativeInputEntry(
       throw invalidArtifact("custom surface run wrap must be boolean", artifactPath);
     }
   }
-  validateNativeMetadata(entry, artifactPath, invalidArtifact);
+  validateNativeMetadata(entry, artifactPath, invalidArtifact, addMetadata);
 }
 
 export function validateNativeMetadata(
   entry: NativeCustomSurfaceRecord,
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
+  addMetadata?: (value: string) => void,
 ): void {
   for (const key of ["semanticOwner", "semantic_owner", "hitOwner", "hit_owner"] as const) {
     const owner = nativeDataProperty(entry, key, artifactPath, invalidArtifact);
-    if (owner !== undefined && owner !== null)
+    if (owner !== undefined && owner !== null) {
       validateOwner(owner, key, artifactPath, invalidArtifact);
+      if (typeof owner === "string") addMetadata?.(owner);
+    }
   }
   const style = nativeDataProperty(entry, "style", artifactPath, invalidArtifact);
   if (style === undefined) return;
@@ -369,6 +438,10 @@ export function validateNativeMetadata(
     const color = nativeDataProperty(source, key, artifactPath, invalidArtifact);
     if (color !== undefined && typeof color !== "string") {
       throw invalidArtifact(`custom surface ${key} must be a string`, artifactPath);
+    }
+    if (color !== undefined) {
+      validateColorReference(color, key, artifactPath, invalidArtifact);
+      addMetadata?.(color);
     }
   }
   const attributes = nativeDataProperty(source, "attributes", artifactPath, invalidArtifact);
@@ -388,6 +461,7 @@ export function validateNativeMetadata(
       throw invalidArtifact("custom surface style attributes must be unique", artifactPath);
     }
     seen.add(attribute);
+    addMetadata?.(attribute);
   }
 }
 
@@ -405,6 +479,60 @@ function validateOwner(
   ) {
     throw invalidArtifact(`custom surface ${label} is not a bounded identifier`, artifactPath);
   }
+}
+
+function validateColorReference(
+  value: unknown,
+  label: string,
+  artifactPath: string,
+  invalidArtifact: (message: string, artifactPath: string) => Error,
+): void {
+  if (typeof value !== "string") {
+    throw invalidArtifact(`custom surface ${label} must be a string`, artifactPath);
+  }
+  if (value.length < 1 || value.length > MAX_CUSTOM_SURFACE_OWNER_LENGTH) {
+    throw invalidArtifact(`custom surface ${label} is not a bounded color reference`, artifactPath);
+  }
+  if (
+    isSupportedColorLiteral(value) ||
+    (!looksLikeColorLiteral(value) && CUSTOM_SURFACE_OWNER.test(value))
+  ) {
+    return;
+  }
+  throw invalidArtifact(`custom surface ${label} is not a supported color reference`, artifactPath);
+}
+
+function isSupportedColorLiteral(value: string): boolean {
+  if (value === "default") return true;
+  const normalized = value.toLowerCase();
+  if (ANSI16_COLOR_NAME_SET.has(normalized)) return true;
+  const ansi16 = colorLiteralPayload(normalized, "ansi16");
+  if (ansi16 !== null && ANSI16_COLOR_NAME_SET.has(ansi16)) return true;
+  const ansi256 = colorLiteralPayload(normalized, "ansi256");
+  if (ansi256 !== null && /^\d{1,3}$/u.test(ansi256) && Number(ansi256) <= 255) return true;
+  const truecolor =
+    colorLiteralPayload(normalized, "truecolor") ?? colorLiteralPayload(normalized, "rgb");
+  if (truecolor !== null && /^[0-9a-f]{6}$/u.test(truecolor)) return true;
+  return /^#[0-9a-f]{6}$/u.test(normalized);
+}
+
+function colorLiteralPayload(
+  value: string,
+  kind: "ansi16" | "ansi256" | "truecolor" | "rgb",
+): string | null {
+  for (const separator of [":", "-"] as const) {
+    const prefix = `${kind}${separator}`;
+    if (value.startsWith(prefix)) return value.slice(prefix.length);
+  }
+  return null;
+}
+
+function looksLikeColorLiteral(value: string): boolean {
+  const normalized = value.toLowerCase();
+  return (
+    normalized.startsWith("#") ||
+    COLOR_LITERAL_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+  );
 }
 
 export function nativeArray(

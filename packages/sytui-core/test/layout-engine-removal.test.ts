@@ -1,5 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+
+const SOURCE_ROOT = new URL("../src/", import.meta.url);
 
 const REMOVED_MODULES = Object.freeze([
   "cell-text.ts",
@@ -54,13 +56,41 @@ const NATIVE_SURFACE_MODULES = Object.freeze([
 ] as const);
 
 function sourceText(fileName: string): string {
-  return readFileSync(new URL(fileName, new URL("../src/", import.meta.url)), "utf8");
+  return readFileSync(new URL(fileName, SOURCE_ROOT), "utf8");
+}
+
+function sourceFiles(directory: URL): readonly URL[] {
+  return readdirSync(directory, { withFileTypes: true })
+    .toSorted((left, right) => left.name.localeCompare(right.name))
+    .flatMap((entry) => {
+      const entryUrl = new URL(entry.name, directory);
+      if (entry.isDirectory()) return sourceFiles(new URL(`${entry.name}/`, directory));
+      return entry.isFile() && entry.name.endsWith(".ts") ? [entryUrl] : [];
+    });
+}
+
+function allSourceText(): string {
+  return sourceFiles(SOURCE_ROOT)
+    .map((file) => readFileSync(file, "utf8"))
+    .join("\n");
+}
+
+function removedModulePattern(moduleName: string): RegExp {
+  const stem = moduleName.slice(0, -3).replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  return new RegExp(`(?:[./"'\\s])${stem}(?:\\.ts)?(?=$|[./"'\\s);,])`, "u");
 }
 
 describe("native layout and text engine removal", () => {
   it("leaves no deleted TypeScript engine modules in core", () => {
     for (const moduleName of REMOVED_MODULES) {
       expect(existsSync(new URL(`../src/${moduleName}`, import.meta.url))).toBe(false);
+    }
+  });
+
+  it("leaves no imports or references to deleted modules in core source", () => {
+    const coreSource = allSourceText();
+    for (const moduleName of REMOVED_MODULES) {
+      expect(removedModulePattern(moduleName).test(coreSource)).toBe(false);
     }
   });
 

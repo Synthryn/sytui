@@ -1,5 +1,6 @@
 import type { NativeCustomSurfaceRenderRequest } from "./native-custom-surface-private.ts";
 import {
+  MAX_CUSTOM_SURFACE_METADATA_BYTES,
   nativeArray,
   nativeDataAlias,
   nativeDataProperty,
@@ -14,6 +15,7 @@ const MAX_CUSTOM_SURFACE_DIMENSION = 32_768;
 const TEXT_ENCODER = new TextEncoder();
 
 interface TextBudget {
+  metadataBytes: number;
   textBytes: number;
   textUnits: number;
 }
@@ -73,6 +75,7 @@ export function validateNativeCustomSurfaceOutput(
     source,
     request,
     limits.maxTextUnits,
+    validatedOutput.budget,
     artifactPath,
     invalidArtifact,
   );
@@ -95,6 +98,7 @@ function validateNativeOutputMetadata(
   source: NativeCustomSurfaceRecord,
   request: NativeCustomSurfaceRenderRequest,
   maximumTextUnits: number,
+  budget: TextBudget,
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
 ): NativeOutputMetadata {
@@ -145,6 +149,8 @@ function validateNativeOutputMetadata(
   }
   if (typeof profile !== "string")
     throw invalidArtifact("native custom surface profile is not a string", artifactPath);
+  addMetadataBudget(budget, profile);
+  addMetadataBudget(budget, frameHash);
   return { frameHash, profile };
 }
 
@@ -252,6 +258,12 @@ function validateNativeOutputEvidence(
       artifactPath,
     );
   }
+  if (validatedOutput.budget.metadataBytes > MAX_CUSTOM_SURFACE_METADATA_BYTES) {
+    throw invalidArtifact(
+      "native custom surface retained metadata exceeds its resource limit",
+      artifactPath,
+    );
+  }
 }
 
 function validateNativeOutputEntries(
@@ -261,8 +273,9 @@ function validateNativeOutputEntries(
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
 ): ValidatedNativeOutput {
-  const budget: TextBudget = { textBytes: 0, textUnits: 0 };
+  const budget: TextBudget = { metadataBytes: 0, textBytes: 0, textUnits: 0 };
   addRequestTextBudget(request, budget);
+  addRequestMetadataBudget(request, budget, artifactPath, invalidArtifact);
   const visual: NativeVisualSpan[] = [];
   validateNativeOutputEntryList(
     cells,
@@ -312,6 +325,7 @@ function validateNativeOutputEntryList(
       (units, bytes) => {
         addTextBudgetValues(budget, units, bytes);
       },
+      (value) => addMetadataBudget(budget, value),
     );
     output.push(visual);
   }
@@ -324,6 +338,7 @@ function validateNativeOutputEntry(
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
   addText: (units: number, bytes: number) => void,
+  addMetadata: (value: string) => void,
 ): NativeVisualSpan {
   const text = requiredNonEmptyString(
     nativeDataProperty(entry, "text", artifactPath, invalidArtifact),
@@ -359,7 +374,7 @@ function validateNativeOutputEntry(
     invalidArtifact,
   );
   addText(text.length, TEXT_ENCODER.encode(text).byteLength);
-  validateNativeMetadata(entry, artifactPath, invalidArtifact);
+  validateNativeMetadata(entry, artifactPath, invalidArtifact, addMetadata);
   return { column, row, text, width };
 }
 
@@ -369,6 +384,25 @@ function addRequestTextBudget(request: NativeCustomSurfaceRenderRequest, budget:
   }
   for (const run of request.runs) {
     addTextBudget(budget, run.text, TEXT_ENCODER.encode(run.text).byteLength);
+  }
+}
+
+function addRequestMetadataBudget(
+  request: NativeCustomSurfaceRenderRequest,
+  budget: TextBudget,
+  artifactPath: string,
+  invalidArtifact: (message: string, artifactPath: string) => Error,
+): void {
+  for (const value of [request.alt, request.protocol, request.profile]) {
+    addMetadataBudget(budget, value);
+  }
+  for (const entry of [...request.cells, ...request.runs]) {
+    validateNativeMetadata(
+      nativeRecord(entry, "native custom surface request metadata", artifactPath, invalidArtifact),
+      artifactPath,
+      invalidArtifact,
+      (value) => addMetadataBudget(budget, value),
+    );
   }
 }
 
@@ -385,6 +419,14 @@ function addTextBudgetValues(budget: TextBudget, units: number, bytes: number): 
     budget.textBytes > Number.MAX_SAFE_INTEGER - bytes
       ? Number.MAX_SAFE_INTEGER
       : budget.textBytes + bytes;
+}
+
+function addMetadataBudget(budget: TextBudget, value: string): void {
+  const bytes = TEXT_ENCODER.encode(value).byteLength;
+  budget.metadataBytes =
+    budget.metadataBytes > Number.MAX_SAFE_INTEGER - bytes
+      ? Number.MAX_SAFE_INTEGER
+      : budget.metadataBytes + bytes;
 }
 
 function validateVisualSpans(

@@ -271,6 +271,7 @@ export {
   nativeArtifactUrl,
   NativeLoaderError,
   NATIVE_BUILD_CONFIGURATION,
+  isLoadedNativeSession,
   resolveNativeArtifactPath,
 } from "./native.ts";
 export { isOwnedNativeLoaderError } from "./native-loader-error.ts";

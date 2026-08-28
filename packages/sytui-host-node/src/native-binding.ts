@@ -5,6 +5,7 @@ import {
 } from "./native-loaded-session.ts";
 import {
   nativeSessionHandle,
+  registerLoadedNativeSession,
   type NativeCommitAcknowledgement,
   type NativeResizeAcknowledgement,
   type NativeSemanticEvent,
@@ -122,6 +123,7 @@ export function loadedNativeSession(
       });
       installLoadedSessionDelegates(this, handle, receiverGuard);
       installNativeLoadedSessionMethods(this, this.#handle, receiverGuard);
+      registerLoadedNativeSession(this);
       freeze(this);
     }
 
