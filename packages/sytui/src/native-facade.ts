@@ -798,7 +798,6 @@ export class NativeFacadeBridge<State> {
       setOutputSequence: (sequence) => {
         this.#nativeOutputSequence = sequence;
       },
-      styleEnvironment: this.#styleEnvironment,
       requireFramedOutput: this.#nativeOutputAuthority,
       ...(watermark === undefined ? {} : { watermark }),
     });

@@ -97,6 +97,8 @@ export class NativeComponentRenderer {
       rootEpoch: request.artifacts.sceneRevision,
       columns: request.viewport.columns,
       rows: request.viewport.rows,
+      colorDepth: request.rendered.result.styleEnvironment.colorDepth,
+      noColor: request.rendered.result.styleEnvironment.noColor,
       targetBindings: Object.freeze(targetBindings),
     });
     const commitWithContext = this.#session.commitWithContext;

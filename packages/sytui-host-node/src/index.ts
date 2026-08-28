@@ -274,6 +274,7 @@ export type {
   NativeBuildConfiguration,
   NativeAnsiSpan,
   NativeCommitAcknowledgement,
+  NativeColorDepth,
   NativeAppliedCommit,
   NativeFrameCell,
   NativeFrameCursor,

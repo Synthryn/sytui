@@ -63,6 +63,10 @@ pub struct NativeCommitContext {
     pub frame: Option<String>,
     pub target_bindings: Option<Vec<NativeTargetBinding>>,
     pub overlays: Option<Vec<NativeOverlay>>,
+    /// Color depth selected by the owning host for this native frame.
+    pub color_depth: Option<String>,
+    /// Suppress foreground and background colors for this native frame.
+    pub no_color: Option<bool>,
 }
 
 /// Binds a public scene target to the opaque native retained-node handle used
@@ -908,6 +912,8 @@ impl NativeSession {
         target_bindings: Option<Vec<NativeTargetBinding>>,
         frame: Option<String>,
         overlays: Option<Vec<NativeOverlay>>,
+        color_depth: Option<String>,
+        no_color: Option<bool>,
     ) -> napi::Result<CommitAck> {
         self.commit_with_context_handle(
             bytes.as_ref(),
@@ -920,6 +926,8 @@ impl NativeSession {
                 frame,
                 target_bindings,
                 overlays,
+                color_depth,
+                no_color,
             },
         )
         .map_err(Into::into)
@@ -1875,6 +1883,8 @@ mod tests {
                         generation: String::from("1"),
                     }]),
                     overlays: None,
+                    color_depth: None,
+                    no_color: None,
                 },
             )
             .expect("contextual root accepted");
@@ -1932,6 +1942,8 @@ mod tests {
                         },
                     ]),
                     overlays: None,
+                    color_depth: None,
+                    no_color: None,
                 },
             )
             .expect("interactive root accepted");
@@ -1972,6 +1984,8 @@ mod tests {
                 generation: String::from(generation),
             }]),
             overlays: None,
+            color_depth: None,
+            no_color: None,
         };
         session
             .commit_with_context_handle(&root_batch(1), context("1"))
@@ -2027,6 +2041,8 @@ mod tests {
                     frame: None,
                     target_bindings: None,
                     overlays: None,
+                    color_depth: None,
+                    no_color: None,
                 },
             )
             .expect("contextual root accepted");

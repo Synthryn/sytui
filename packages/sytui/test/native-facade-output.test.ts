@@ -1,32 +1,84 @@
 import { describe, expect, it } from "vitest";
 
-import { adaptNativeOutput } from "../src/native-facade-output.ts";
+import type { NativeSessionHandle } from "@sytui/host-node";
+import { drainNativeFacadeOutput } from "../src/native-facade-output.ts";
 
-const encoder = new TextEncoder();
-
-function adapt(value: string, environment: Parameters<typeof adaptNativeOutput>[1]): string {
-  return new TextDecoder().decode(adaptNativeOutput(encoder.encode(value), environment));
-}
+const NATIVE_ANSI = Uint8Array.from([
+  0x1b, 0x5b, 0x30, 0x3b, 0x33, 0x38, 0x3b, 0x32, 0x3b, 0x31, 0x32, 0x38, 0x3b, 0x30, 0x3b, 0x30,
+  0x6d, 0x72, 0x65, 0x64,
+]);
 
 describe("native facade output", () => {
-  it("lowers native truecolor for the host ANSI16 profile", () => {
-    expect(adapt("\u001b[0;38;2;128;0;0;48;2;0;0;128mred", { colorDepth: "ansi16" })).toBe(
-      "\u001b[0;31;44mred",
-    );
-  });
+  it("forwards native ANSI bytes without TypeScript rewriting", async () => {
+    const session = nativeSession(() => NATIVE_ANSI);
+    const writes: Uint8Array[] = [];
 
-  it("preserves standard colors while lowering custom colors for ANSI256", () => {
-    expect(adapt("\u001b[0;38;2;128;0;0;48;2;18;52;86mred", { colorDepth: "ansi256" })).toBe(
-      "\u001b[0;31;48;5;23mred",
-    );
-  });
+    await drainNativeFacadeOutput({
+      onOutput: (bytes) => {
+        writes.push(bytes);
+        return nativeReceipt(bytes);
+      },
+      outputSequence: 0,
+      session,
+      setOutputSequence: () => undefined,
+    });
 
-  it("removes native color parameters without removing emphasis", () => {
-    expect(
-      adapt("\u001b[0;1;38;2;128;0;0;48;2;0;0;128mstyled", {
-        colorDepth: "monochrome",
-        noColor: true,
-      }),
-    ).toBe("\u001b[0;1mstyled");
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toBe(NATIVE_ANSI);
   });
 });
+
+function nativeSession(drain: () => Uint8Array): NativeSessionHandle {
+  let pending = true;
+  return {
+    close: () => undefined,
+    commit: () => ({ accepted: true, queued: 0, transaction: "1", woke: false }),
+    diagnostics: () => ({
+      disposed: false,
+      lastFrameRevision: null,
+      pendingEvents: 0,
+      pendingInputEvents: 0,
+      pendingOutputBytes: 0,
+      wakeCount: 0,
+    }),
+    dispose: () => undefined,
+    drainEvents: () => [],
+    drainInputEvents: () => new Uint8Array(),
+    drainOutput: () => {
+      pending = false;
+      return drain();
+    },
+    feedInput: () => 0,
+    isDisposed: () => false,
+    lastFrameRevision: () => null,
+    pendingEvents: () => 0,
+    pendingInputEvents: () => 0,
+    pendingOutput: () => (pending ? 1 : 0),
+    resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
+    setWakeHandler: () => undefined,
+    wakeCount: () => 0,
+  };
+}
+
+function nativeReceipt(bytes: Uint8Array) {
+  return {
+    probeError: null,
+    probeReadiness: "not-requested" as const,
+    session: {
+      transactionId: "native-1",
+      targetFrameId: "native-1",
+      outcome: "completed" as const,
+      acceptedByteOffset: bytes.byteLength,
+      baselineFrameId: "native-1",
+      recoveryState: "none" as const,
+      state: "active" as const,
+      writer: {
+        transactionId: "native-1",
+        outcome: "completed" as const,
+        acceptedByteOffset: bytes.byteLength,
+        writerState: "idle" as const,
+        error: null,
+      },
+    },
+  };
+}

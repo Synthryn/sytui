@@ -76,6 +76,7 @@ function reconcileNativeFacade<State>(
     options.rootEpoch(),
     viewport,
     targetBindings,
+    options.styleEnvironment,
   );
   if (artifacts !== undefined && artifacts !== null && context !== undefined) {
     options.pendingCommitQueue.push(Object.freeze({ context, artifacts }));

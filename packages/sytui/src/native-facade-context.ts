@@ -1,3 +1,4 @@
+import type { StyleEnvironment } from "@sytui/core";
 import type {
   InputInteractionArtifactSnapshot,
   NativeCommitContext,
@@ -12,6 +13,7 @@ export function nativeCommitContext(
   rootEpoch: bigint,
   viewport: UIViewport,
   targetBindings: readonly NativeTargetBinding[] | undefined,
+  styleEnvironment: StyleEnvironment,
 ): NativeCommitContext | undefined {
   if (artifacts === undefined || artifacts === null) return undefined;
   return Object.freeze({
@@ -22,5 +24,9 @@ export function nativeCommitContext(
     rows: viewport.rows,
     ...(preparedRoot?.frameId === undefined ? {} : { frame: preparedRoot.frameId }),
     ...(targetBindings === undefined ? {} : { targetBindings }),
+    ...(styleEnvironment.colorDepth === undefined
+      ? {}
+      : { colorDepth: styleEnvironment.colorDepth }),
+    ...(styleEnvironment.noColor === undefined ? {} : { noColor: styleEnvironment.noColor }),
   });
 }

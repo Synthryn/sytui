@@ -126,6 +126,8 @@ pub(super) struct CommitContext {
     pub(super) frame: Option<String>,
     pub(super) target_bindings: Vec<TargetBinding>,
     pub(super) overlays: Vec<LayoutOverlay>,
+    pub(super) color_depth: Option<AnsiColorDepth>,
+    pub(super) no_color: bool,
 }
 
 /// Dimensions captured when a commit is admitted. The native layout and
@@ -154,6 +156,8 @@ impl Default for CommitContext {
             frame: None,
             target_bindings: Vec::new(),
             overlays: Vec::new(),
+            color_depth: None,
+            no_color: false,
         }
     }
 }
@@ -252,6 +256,8 @@ impl CommitContext {
                 })
             })
             .collect::<BindingResult<Vec<_>>>()?;
+        let color_depth = context.color_depth.map(|value| parse_color_depth(&value)).transpose()?;
+        let no_color = context.no_color.unwrap_or(false);
         Ok(Self {
             session_generation: parse(
                 context.session_generation,
@@ -264,6 +270,8 @@ impl CommitContext {
             frame,
             target_bindings,
             overlays,
+            color_depth,
+            no_color,
         })
     }
 
@@ -301,6 +309,18 @@ impl CommitContext {
                 .map(native_ansi_span)
                 .collect::<BindingResult<Vec<_>>>()?,
         })
+    }
+}
+
+fn parse_color_depth(value: &str) -> BindingResult<AnsiColorDepth> {
+    match value {
+        "monochrome" => Ok(AnsiColorDepth::Monochrome),
+        "ansi16" => Ok(AnsiColorDepth::Ansi16),
+        "ansi256" => Ok(AnsiColorDepth::Ansi256),
+        "truecolor" => Ok(AnsiColorDepth::TrueColor),
+        _ => Err(BindingError::invalid_input(
+            "commit context color depth must be monochrome, ansi16, ansi256, or truecolor",
+        )),
     }
 }
 
@@ -1887,6 +1907,8 @@ impl NativeSession {
                 frame: None,
                 target_bindings: None,
                 overlays: None,
+                color_depth: None,
+                no_color: None,
             },
         )
     }
@@ -2705,13 +2727,23 @@ fn commit_transaction(batch: &MutationBatch) -> BindingResult<u64> {
         .ok_or_else(|| BindingError::internal("admitted mutation batch has no commit"))
 }
 
-fn frame_options(terminal: &NativeTerminal, columns: u16) -> BindingResult<FramePipelineOptions> {
+fn frame_options(
+    terminal: &NativeTerminal,
+    columns: u16,
+    context: &CommitContext,
+) -> BindingResult<FramePipelineOptions> {
     let capabilities = terminal.capabilities();
-    let color_depth = match capabilities.color_depth {
+    let terminal_color_depth = match capabilities.color_depth {
         sytui_terminal::TerminalColorDepth::Monochrome => AnsiColorDepth::Monochrome,
         sytui_terminal::TerminalColorDepth::Ansi16 => AnsiColorDepth::Ansi16,
         sytui_terminal::TerminalColorDepth::Ansi256 => AnsiColorDepth::Ansi256,
         sytui_terminal::TerminalColorDepth::TrueColor => AnsiColorDepth::TrueColor,
+    };
+    let requested_color_depth = context.color_depth.unwrap_or(terminal_color_depth);
+    let color_depth = if context.no_color {
+        AnsiColorDepth::Monochrome
+    } else {
+        lower_color_depth(requested_color_depth, terminal_color_depth)
     };
     let mut options = FramePipelineOptions::new(columns);
     options.ansi.capabilities = AnsiCapabilities {
@@ -2721,6 +2753,19 @@ fn frame_options(terminal: &NativeTerminal, columns: u16) -> BindingResult<Frame
     };
     options.ansi.maximum_bytes = terminal.maximum_output()?;
     Ok(options)
+}
+
+fn lower_color_depth(requested: AnsiColorDepth, available: AnsiColorDepth) -> AnsiColorDepth {
+    if color_depth_rank(requested) <= color_depth_rank(available) { requested } else { available }
+}
+
+const fn color_depth_rank(depth: AnsiColorDepth) -> u8 {
+    match depth {
+        AnsiColorDepth::Monochrome => 0,
+        AnsiColorDepth::Ansi16 => 1,
+        AnsiColorDepth::Ansi256 => 2,
+        AnsiColorDepth::TrueColor => 3,
+    }
 }
 
 fn apply_pending_commit(
@@ -2753,7 +2798,11 @@ fn apply_pending_commit(
         BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
     })?;
     let frame = candidate
-        .commit_frame_with_options(frame_options(terminal, pending.viewport.columns)?)
+        .commit_frame_with_options(frame_options(
+            terminal,
+            pending.viewport.columns,
+            &pending.context,
+        )?)
         .map_err(|error| {
             BindingError::invalid_input(format!("native frame assembly failed: {error}"))
         })?;
@@ -2880,7 +2929,7 @@ mod viewport_tests {
     use crate::NativeCommitContext;
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
-        NodeGeneration, NodeId, SessionId, TransactionId,
+        NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
     };
 
     fn handle(node: u64) -> HostHandle {
@@ -2930,6 +2979,37 @@ mod viewport_tests {
         .expect("encoded child batch")
     }
 
+    fn styled_root_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::CreateText {
+                    handle: handle(2),
+                    parent: handle(1),
+                    text: BoundedText::try_from_str("styled", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("text"),
+                },
+                Mutation::SetStyle {
+                    handle: handle(2),
+                    name: BoundedText::try_from_str("foreground", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("foreground style"),
+                    value: PropertyValue::Text(
+                        BoundedText::try_from_str("red", sytui_protocol::MAX_TEXT_BYTES)
+                            .expect("foreground value"),
+                    ),
+                },
+                Mutation::Append { parent: handle(1), child: handle(2) },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("styled root batch")
+        .encode()
+        .expect("encoded styled root batch")
+    }
+
     fn update_child_batch(transaction: u64) -> Vec<u8> {
         MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
@@ -2962,6 +3042,8 @@ mod viewport_tests {
             frame: None,
             target_bindings: None,
             overlays: None,
+            color_depth: None,
+            no_color: None,
         }
     }
 
@@ -2973,6 +3055,41 @@ mod viewport_tests {
             std::thread::yield_now();
         }
         panic!("native worker did not publish commit completion");
+    }
+
+    fn styled_output(color_depth: Option<&str>, no_color: Option<bool>) -> Vec<u8> {
+        let session = NativeSession::with_event_limit(2);
+        let mut context = context(1);
+        context.color_depth = color_depth.map(String::from);
+        context.no_color = no_color;
+        session
+            .commit_with_context_handle(&styled_root_batch(1), context)
+            .expect("styled commit accepted");
+        drain_ready_events(&session, 1);
+        session.drain_output_handle(u32::MAX).expect("styled output")
+    }
+
+    #[test]
+    fn contextual_color_profile_is_applied_by_the_native_encoder() {
+        let ansi16 = String::from_utf8(styled_output(Some("ansi16"), Some(false)))
+            .expect("native ANSI16 output");
+        assert!(ansi16.contains("\x1b[0;31;49m"));
+
+        let monochrome = String::from_utf8(styled_output(Some("ansi16"), Some(true)))
+            .expect("native monochrome output");
+        assert!(monochrome.contains("\x1b[0m"));
+        assert!(!monochrome.contains(";31;"));
+    }
+
+    #[test]
+    fn contextual_color_profile_rejects_unknown_depth_before_admission() {
+        let session = NativeSession::with_event_limit(2);
+        let mut context = context(1);
+        context.color_depth = Some(String::from("indexed"));
+        let error = session
+            .commit_with_context_handle(&root_batch(1), context)
+            .expect_err("unknown color depth must be rejected");
+        assert_eq!(error.kind(), crate::BindingErrorKind::InvalidInput);
     }
 
     #[test]

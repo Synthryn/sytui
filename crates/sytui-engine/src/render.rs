@@ -484,6 +484,10 @@ pub fn encode_frame_diff_with_options(
     Ok(AnsiFrame { ansi: output, columns: columns_u16, rows: rows_u16, spans })
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The bounded ANSI replacement carries output, span, patch, and viewport state together."
+)]
 fn encode_replacement(
     output: &mut String,
     spans: &mut Vec<AnsiFrameSpan>,

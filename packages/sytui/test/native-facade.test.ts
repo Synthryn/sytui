@@ -1077,7 +1077,6 @@ describe("native public facade bridge", () => {
       outputSequence: 0,
       session,
       setOutputSequence: () => undefined,
-      styleEnvironment: {},
     });
 
     expect(writes).toEqual([Uint8Array.from([0x41, 0x42, 0x43])]);
@@ -1122,7 +1121,6 @@ describe("native public facade bridge", () => {
           outputSequence: 0,
           session,
           setOutputSequence: () => undefined,
-          styleEnvironment: {},
         }),
       ).rejects.toThrow(/framed output (?:chunk|record)/u);
       expect(writes).toEqual([]);
@@ -1147,7 +1145,6 @@ describe("native public facade bridge", () => {
         setOutputSequence: (next) => {
           sequence = next;
         },
-        styleEnvironment: {},
         watermark,
       });
 

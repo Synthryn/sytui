@@ -1,5 +1,6 @@
 import type { NativeInteractionGeometry } from "./native-geometry.ts";
 import type { NativeFrameSnapshot } from "./native-frame.ts";
+import { nativeAppliedCommit } from "./native-commit.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { registerCustomSurfaceNativeSession } from "@sytui/core/_private/custom-surface";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
@@ -12,7 +13,6 @@ import {
 import { nativeCustomSurfaceSessionAdapter } from "./native-custom-surface-session.ts";
 import { nativeOptionalOutputMethods } from "./native-output-session.ts";
 import {
-  nativeAppliedCommit,
   nativeResizeAcknowledgement,
   nativeSemanticEvents,
 } from "./native-session-witness.ts";
@@ -95,6 +95,9 @@ export interface NativeCommitAcknowledgement {
   readonly woke: boolean;
 }
 
+/** Native ANSI color depth negotiated by the owning terminal host. */
+export type NativeColorDepth = "monochrome" | "ansi16" | "ansi256" | "truecolor";
+
 /** One native display-text range in an applied ANSI frame. */
 export interface NativeAnsiSpan {
   readonly row: number;
@@ -116,6 +119,10 @@ export interface NativeCommitContext {
   readonly targetBindings?: readonly NativeTargetBinding[];
   /** Explicit native overlay placements admitted with this frame. */
   readonly overlays?: readonly NativeOverlay[];
+  /** Color depth selected by the owning host for this native frame. */
+  readonly colorDepth?: NativeColorDepth;
+  /** Suppress foreground and background colors for this native frame. */
+  readonly noColor?: boolean;
 }
 
 /** A mutation submission with the witness used to produce its frame. */
@@ -468,6 +475,8 @@ function nativeOptionalInputMethods(
                 context.targetBindings,
                 context.frame,
                 context.overlays,
+                context.colorDepth,
+                context.noColor,
               ),
               artifactPath,
             ),
