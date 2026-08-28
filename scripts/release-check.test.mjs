@@ -218,8 +218,10 @@ function readPackageDirectories() {
   );
 }
 
-function releaseEnvironmentDirectories() {
-  return new Set(readdirSync(tmpdir()).filter((name) => name.startsWith("sytui-release-check-")));
+function releaseEnvironmentDirectories(temporaryRoot) {
+  return new Set(
+    readdirSync(temporaryRoot).filter((name) => name.startsWith("sytui-release-check-")),
+  );
 }
 
 function hostTarget() {
@@ -712,12 +714,15 @@ void test(
 
 void test("dry-run executes validation gates and never a publish command", () => {
   const fixture = writeMinimalReleaseFixture();
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-environment-"));
   try {
+    const temporaryBefore = releaseEnvironmentDirectories(temporaryRoot);
     const before = aggregateSnapshot(fixture);
     const calls = [];
     runReleaseCheck({
       root: fixture,
       publishDryRun: true,
+      temporaryRoot,
       execute(command, args, root, label, environment) {
         calls.push({ command, args, root, label, environment });
       },
@@ -748,6 +753,7 @@ void test("dry-run executes validation gates and never a publish command", () =>
     assert.equal(environment?.npm_config_registry, "http://127.0.0.1:9/");
     assert.equal(environment?.SYTUI_RELEASE_TEST_SECRET, undefined);
     assert.notEqual(environment?.HOME, process.env.HOME);
+    assert.equal(environment?.HOME.startsWith(temporaryRoot), true);
     assert.equal(environment?.USERPROFILE, environment?.HOME);
     assert.equal(environment?.GIT_CONFIG_NOSYSTEM, "1");
     assert.equal(environment?.GIT_NO_REPLACE_OBJECTS, "1");
@@ -765,9 +771,11 @@ void test("dry-run executes validation gates and never a publish command", () =>
     assert.equal(urlMatch.status, 0, urlMatch.stderr);
     assert.equal(urlMatch.stdout.trim(), "");
     assert.deepEqual(aggregateSnapshot(fixture), before);
+    assert.deepEqual(releaseEnvironmentDirectories(temporaryRoot), temporaryBefore);
     assert.equal(calls.at(-1)?.label, "native provenance (final)");
   } finally {
     rmSync(fixture, { force: true, recursive: true });
+    rmSync(temporaryRoot, { force: true, recursive: true });
   }
 });
 
@@ -784,6 +792,7 @@ void test(
   { skip: process.platform === "win32" },
   () => {
     const fixture = mkdtempSync(join(tmpdir(), "sytui-release-rustup-"));
+    const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-environment-"));
     const callerCargoHome = join(fixture, "caller-cargo");
     const cargoBin = join(fixture, "bin");
     const cargoPath = join(cargoBin, "cargo");
@@ -809,6 +818,7 @@ void test(
           SSL_CERT_FILE: "/etc/ssl/cert.pem",
         },
         fixture,
+        { temporaryRoot },
       );
       try {
         assert.equal(execution.environment.RUSTUP_HOME, rustupHome);
@@ -834,6 +844,7 @@ void test(
       }
     } finally {
       rmSync(fixture, { force: true, recursive: true });
+      rmSync(temporaryRoot, { force: true, recursive: true });
     }
   },
 );
@@ -843,8 +854,9 @@ void test(
   { skip: process.platform === "win32" },
   () => {
     const fixture = mkdtempSync(join(tmpdir(), "sytui-release-cargo-config-"));
+    const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-environment-"));
     const repository = join(fixture, "repository");
-    const before = releaseEnvironmentDirectories();
+    const before = releaseEnvironmentDirectories(temporaryRoot);
     mkdirSync(repository, { recursive: true });
     try {
       cpSync(join(ROOT, "rust-toolchain.toml"), join(repository, "rust-toolchain.toml"));
@@ -866,15 +878,17 @@ void test(
             createReleaseEnvironment(
               { HOME: join(fixture, "home"), PATH: join(fixture, "bin") },
               repository,
+              { temporaryRoot },
             ),
           /Cargo configuration must be absent for a reproducible native build/u,
           label,
         );
         rmSync(path);
       }
-      assert.deepEqual(releaseEnvironmentDirectories(), before);
+      assert.deepEqual(releaseEnvironmentDirectories(temporaryRoot), before);
     } finally {
       rmSync(fixture, { force: true, recursive: true });
+      rmSync(temporaryRoot, { force: true, recursive: true });
     }
   },
 );
@@ -981,7 +995,8 @@ void test(
       ["no-op", ""],
     ]) {
       const fixture = mkdtempSync(join(tmpdir(), `sytui-release-rust-${label}-`));
-      const before = releaseEnvironmentDirectories();
+      const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-environment-"));
+      const before = releaseEnvironmentDirectories(temporaryRoot);
       try {
         writeFileSync(
           join(fixture, "rust-toolchain.toml"),
@@ -1000,13 +1015,15 @@ void test(
                 RUSTUP_TOOLCHAIN: "global-default",
               },
               fixture,
+              { temporaryRoot },
             ),
           /pinned cargo (?:executable digest is not trusted|is off the repository toolchain|did not report its identity)/u,
           label,
         );
-        assert.deepEqual(releaseEnvironmentDirectories(), before, label);
+        assert.deepEqual(releaseEnvironmentDirectories(temporaryRoot), before, label);
       } finally {
         rmSync(fixture, { force: true, recursive: true });
+        rmSync(temporaryRoot, { force: true, recursive: true });
       }
     }
   },
@@ -1027,7 +1044,8 @@ void test(
     ];
     for (const label of labels) {
       const fixture = mkdtempSync(join(tmpdir(), `sytui-release-rust-component-${label}-`));
-      const before = releaseEnvironmentDirectories();
+      const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-environment-"));
+      const before = releaseEnvironmentDirectories(temporaryRoot);
       try {
         writeFileSync(
           join(fixture, "rust-toolchain.toml"),
@@ -1045,13 +1063,15 @@ void test(
                 RUSTUP_HOME: join(fixture, "untrusted-rustup"),
               },
               fixture,
+              { temporaryRoot },
             ),
           /Rust toolchain tree digest is not trusted/u,
           label,
         );
-        assert.deepEqual(releaseEnvironmentDirectories(), before, label);
+        assert.deepEqual(releaseEnvironmentDirectories(temporaryRoot), before, label);
       } finally {
         rmSync(fixture, { force: true, recursive: true });
+        rmSync(temporaryRoot, { force: true, recursive: true });
       }
     }
   },

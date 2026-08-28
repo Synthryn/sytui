@@ -1122,12 +1122,17 @@ const GATE_STEPS = Object.freeze([
   Object.freeze({ label: "rust", args: ["run", "check:rust"] }),
 ]);
 
-export function runReleaseCheck({ root = ROOT, publishDryRun = false, execute = runCommand } = {}) {
+export function runReleaseCheck({
+  root = ROOT,
+  publishDryRun = false,
+  execute = runCommand,
+  temporaryRoot,
+} = {}) {
   const source = assertCleanReleaseSource(root);
   const contract = assertReleaseContract(root);
   const aggregate = assertNativeAggregateCandidate(root);
   const candidateSnapshot = aggregateFileSnapshot(aggregate.directory, root);
-  const execution = createReleaseEnvironment(process.env, root);
+  const execution = createReleaseEnvironment(process.env, root, { temporaryRoot });
   try {
     assertCleanReleaseSource(root, source);
     process.stdout.write(

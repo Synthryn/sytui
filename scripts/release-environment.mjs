@@ -489,10 +489,14 @@ function releaseNoProxy(inherited) {
   return [...entries].join(",");
 }
 
-export function createReleaseEnvironment(inherited = process.env, root = ROOT) {
+export function createReleaseEnvironment(
+  inherited = process.env,
+  root = ROOT,
+  { temporaryRoot = tmpdir() } = {},
+) {
   assertSupportedReleaseHost();
   const { channel: toolchainChannel, provenance } = repositoryToolchain(root);
-  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-release-check-"));
+  const temporaryDirectory = mkdtempSync(join(temporaryRoot, "sytui-release-check-"));
   const homeDirectory = join(temporaryDirectory, "home");
   const cargoHomeDirectory = join(temporaryDirectory, "cargo-home");
   const emptyGlobalNpmrc = join(temporaryDirectory, "empty-global.npmrc");
