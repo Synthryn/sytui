@@ -2,7 +2,15 @@
 
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertSupportedReleaseHost, createReleaseEnvironment } from "./release-environment.mjs";
@@ -38,6 +46,8 @@ const GENERATED_OUTPUT_PATHS = Object.freeze([
   "examples/*/coverage/",
   "benchmarks/*/results/",
 ]);
+const RELEASE_GIT_CONFIG_KEY_PATTERN =
+  /^(?:credential(?:\..*)?\.helper|http(?:\..*)?\.extraheader)$/iu;
 const CANONICAL_NATIVE_CELLS = Object.freeze([
   Object.freeze({
     id: "darwin-arm64",
@@ -745,6 +755,7 @@ export function releaseHelp() {
     "The gate resolves and verifies cargo/rustc from the repository toolchain file.",
     "Release checks support Linux and macOS; Windows fails closed until its MSVC/SDK environment is validated.",
     "The source worktree must be clean; only declared build output directories may differ.",
+    "Repository-local Git credential helpers and authorization extraheaders are rejected.",
     "Child processes are not an operating-system network sandbox.",
   ].join("\n");
 }
@@ -753,6 +764,7 @@ function releaseGitEnvironment() {
   const environment = Object.fromEntries(
     Object.entries(process.env).filter(
       ([name]) =>
+        !name.startsWith("GIT_CONFIG_") &&
         ![
           "GIT_DIR",
           "GIT_WORK_TREE",
@@ -764,6 +776,7 @@ function releaseGitEnvironment() {
     ),
   );
   Object.assign(environment, {
+    GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_OPTIONAL_LOCKS: "0",
     GIT_TERMINAL_PROMPT: "0",
@@ -771,7 +784,7 @@ function releaseGitEnvironment() {
   return environment;
 }
 
-function readGit(args, root, label) {
+function readGit(args, root, label, { allowMissing = false } = {}) {
   const result = spawnSync("git", args, {
     cwd: root,
     encoding: "utf8",
@@ -784,7 +797,7 @@ function readGit(args, root, label) {
       cause: result.error,
     });
   }
-  if (result.status !== 0) {
+  if (result.status !== 0 && !(allowMissing && result.status === 1)) {
     const detail = [result.stdout, result.stderr]
       .filter((value) => typeof value === "string" && value.length > 0)
       .join("\n")
@@ -809,6 +822,123 @@ function generatedOutputPath(path) {
       (segment, index) => segment === "*" || segment === pathSegments[index],
     );
   });
+}
+
+function releaseTreeEntries(output) {
+  const entries = [];
+  for (const record of output.split("\0")) {
+    if (record.length === 0) continue;
+    const separator = record.indexOf("\t");
+    if (separator <= 0 || separator === record.length - 1) {
+      throw new Error("release source tree is malformed");
+    }
+    const metadata = record.slice(0, separator).split(" ");
+    if (metadata.length !== 3 || metadata.some((value) => value.length === 0)) {
+      throw new Error("release source tree is malformed");
+    }
+    entries.push({
+      mode: metadata[0],
+      object: metadata[2],
+      path: record.slice(separator + 1),
+      type: metadata[1],
+    });
+  }
+  return entries;
+}
+
+function gitBlobDigest(contents, objectFormat) {
+  const algorithm = objectFormat === "sha256" ? "sha256" : "sha1";
+  const hash = createHash(algorithm);
+  hash.update(`blob ${String(contents.byteLength)}\0`);
+  hash.update(contents);
+  return hash.digest("hex");
+}
+
+function trackedWorktreeMismatches(root, revision, entries) {
+  const objectFormat = readGit(
+    ["rev-parse", "--show-object-format"],
+    root,
+    "source object format",
+  ).trim();
+  if (objectFormat !== "sha1" && objectFormat !== "sha256") {
+    throw new Error("release source object format is unsupported");
+  }
+  const tree =
+    entries ??
+    releaseTreeEntries(
+      readGit(["ls-tree", "--full-tree", "-r", "-z", revision], root, "source tree entries"),
+    );
+  const repositoryRoot = resolve(root);
+  const mismatches = [];
+  for (const entry of tree) {
+    const path = resolve(repositoryRoot, entry.path);
+    if (path !== repositoryRoot && !path.startsWith(`${repositoryRoot}${sep}`)) {
+      mismatches.push(entry.path);
+      continue;
+    }
+    let metadata;
+    try {
+      metadata = lstatSync(path);
+    } catch (error) {
+      if (error?.code === "ENOENT") {
+        mismatches.push(entry.path);
+        continue;
+      }
+      throw new Error(`release source/worktree path cannot be inspected: ${entry.path}`, {
+        cause: error,
+      });
+    }
+    if (entry.type !== "blob") {
+      mismatches.push(entry.path);
+      continue;
+    }
+    const isSymlink = entry.mode === "120000";
+    if (isSymlink !== metadata.isSymbolicLink()) {
+      mismatches.push(entry.path);
+      continue;
+    }
+    if (!isSymlink && (!entry.mode.startsWith("100") || !metadata.isFile())) {
+      mismatches.push(entry.path);
+      continue;
+    }
+    let contents;
+    try {
+      contents = isSymlink ? Buffer.from(readlinkSync(path)) : readFileSync(path);
+    } catch (error) {
+      throw new Error(`release source/worktree path cannot be read: ${entry.path}`, {
+        cause: error,
+      });
+    }
+    if (gitBlobDigest(contents, objectFormat) !== entry.object) {
+      mismatches.push(entry.path);
+      continue;
+    }
+    if (
+      !isSymlink &&
+      process.platform !== "win32" &&
+      ((metadata.mode & 0o111) !== 0) !== (entry.mode === "100755")
+    ) {
+      mismatches.push(entry.path);
+    }
+  }
+  return mismatches;
+}
+
+function assertReleaseGitConfiguration(root) {
+  const output = readGit(
+    ["config", "--local", "--null", "--name-only", "--get-regexp", "credential|extraheader"],
+    root,
+    "repository Git configuration",
+    { allowMissing: true },
+  );
+  const unsafeKeys = output
+    .split("\0")
+    .filter((key) => key.length > 0 && RELEASE_GIT_CONFIG_KEY_PATTERN.test(key));
+  if (unsafeKeys.length > 0) {
+    throw new Error(
+      "release repository Git configuration contains credential helpers or authorization extraheaders",
+    );
+  }
 }
 
 function releaseStatusEntries(output) {
@@ -845,6 +975,7 @@ export function assertCleanReleaseSource(root = ROOT, expected) {
   if (realpathSync(repositoryRoot) !== realpathSync(root)) {
     throw new Error("release source/worktree is not the repository root");
   }
+  assertReleaseGitConfiguration(root);
   const revision = readGit(
     ["rev-parse", "--verify", "HEAD^{commit}"],
     root,
@@ -867,7 +998,21 @@ export function assertCleanReleaseSource(root = ROOT, expected) {
     root,
     "source/worktree status",
   );
-  const dirty = releaseStatusEntries(output).filter(({ path }) => !generatedOutputPath(path));
+  const treeEntries = releaseTreeEntries(
+    readGit(["ls-tree", "--full-tree", "-r", "-z", revision], root, "source tree entries"),
+  );
+  const trackedPaths = new Set(treeEntries.map(({ path }) => path));
+  const dirty = releaseStatusEntries(output).filter(
+    ({ status, path }) =>
+      !(
+        generatedOutputPath(path) &&
+        !trackedPaths.has(path) &&
+        (status === "??" || status === "!!")
+      ),
+  );
+  for (const path of trackedWorktreeMismatches(root, revision, treeEntries)) {
+    if (!dirty.some((entry) => entry.path === path)) dirty.push({ path, status: " M" });
+  }
   if (dirty.length > 0) {
     throw new Error(
       `release source/worktree is dirty or untracked at ${revision}:\n${dirty

@@ -79,13 +79,18 @@ function initializeGitFixture(fixture) {
       "fixture",
     ],
   ]) {
-    const result = spawnSync("git", args, {
-      cwd: fixture,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    assert.equal(result.status, 0, result.stderr);
+    runFixtureGit(fixture, args);
   }
+}
+
+function runFixtureGit(fixture, args) {
+  const result = spawnSync("git", args, {
+    cwd: fixture,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
 }
 
 function writeAggregateCandidate(fixture) {
@@ -474,6 +479,86 @@ void test("requires a clean source worktree and permits only declared generated 
   }
 });
 
+void test("compares tracked generated files with HEAD despite index visibility flags", () => {
+  const fixture = writeMinimalReleaseFixture();
+  const trackedPath = "packages/sytui/dist/tracked.js";
+  const trackedFile = join(fixture, trackedPath);
+  try {
+    mkdirSync(join(trackedFile, ".."), { recursive: true });
+    writeFileSync(trackedFile, "committed\n");
+    runFixtureGit(fixture, ["add", "--force", trackedPath]);
+    runFixtureGit(fixture, [
+      "-c",
+      "user.name=SyTUI release fixture",
+      "-c",
+      "user.email=release-fixture@example.invalid",
+      "commit",
+      "--quiet",
+      "-m",
+      "tracked generated output",
+    ]);
+    const candidate = assertCleanReleaseSource(fixture);
+
+    writeFileSync(trackedFile, "modified\n");
+    assert.throws(
+      () => assertCleanReleaseSource(fixture, candidate),
+      /release source\/worktree is dirty or untracked/u,
+    );
+
+    for (const [flag, marker] of [
+      ["--assume-unchanged", "h"],
+      ["--skip-worktree", "S"],
+    ]) {
+      runFixtureGit(fixture, [
+        "update-index",
+        "--no-assume-unchanged",
+        "--no-skip-worktree",
+        trackedPath,
+      ]);
+      runFixtureGit(fixture, ["update-index", flag, trackedPath]);
+      assert.equal(
+        runFixtureGit(fixture, ["ls-files", "-v", "--", trackedPath]).slice(0, 1),
+        marker,
+      );
+      assert.throws(
+        () => assertCleanReleaseSource(fixture, candidate),
+        /release source\/worktree is dirty or untracked/u,
+      );
+    }
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("rejects repository-local Git credentials before child gates", () => {
+  const fixture = writeMinimalReleaseFixture();
+  const configPath = join(fixture, ".git/config");
+  const cleanConfig = readFileSync(configPath, "utf8");
+  try {
+    for (const unsafeConfig of [
+      "[credential]\n\thelper = store\n",
+      '[http "https://github.invalid"]\n\textraheader = Authorization: Bearer fixture-secret\n',
+    ]) {
+      writeFileSync(configPath, `${cleanConfig}\n${unsafeConfig}`);
+      let childCalls = 0;
+      assert.throws(
+        () =>
+          runReleaseCheck({
+            root: fixture,
+            execute() {
+              childCalls += 1;
+            },
+          }),
+        /repository Git configuration contains credential helpers or authorization extraheaders/u,
+      );
+      assert.equal(childCalls, 0);
+      writeFileSync(configPath, cleanConfig);
+    }
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
 void test("dry-run executes validation gates and never a publish command", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
@@ -515,6 +600,11 @@ void test("dry-run executes validation gates and never a publish command", () =>
     assert.equal(environment?.USERPROFILE, environment?.HOME);
     assert.equal(environment?.GIT_CONFIG_NOSYSTEM, "1");
     assert.equal(environment?.GIT_TERMINAL_PROMPT, "0");
+    assert.equal(environment?.GIT_CONFIG_COUNT, "2");
+    assert.equal(environment?.GIT_CONFIG_KEY_0, "credential.helper");
+    assert.equal(environment?.GIT_CONFIG_VALUE_0, "");
+    assert.equal(environment?.GIT_CONFIG_KEY_1, "http.extraheader");
+    assert.equal(environment?.GIT_CONFIG_VALUE_1, "");
     assert.deepEqual(aggregateSnapshot(fixture), before);
     assert.equal(calls.at(-1)?.label, "native provenance (final)");
   } finally {

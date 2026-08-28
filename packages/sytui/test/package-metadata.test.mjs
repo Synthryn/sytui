@@ -280,6 +280,18 @@ test("keeps musl architecture, libc, and packed provenance controls", () => {
   assert.match(muslJob, /SYTUI_PACKAGED_CLOSURE_DIR=\/workspace\/dist\/packaged-closure/u);
 });
 
+test("disables persisted checkout credentials for the aggregate release gate", () => {
+  const workflow = readFileSync(CI_WORKFLOW, "utf8");
+  const start = workflow.indexOf("\n  native-artifact-aggregate:\n");
+  const end = workflow.indexOf("\n  cross-platform-runtime:\n", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const aggregateJob = workflow.slice(start, end);
+  assert.match(
+    aggregateJob,
+    /- name: Check out source\s+uses: actions\/checkout@v4\s+with:\s+persist-credentials: false/u,
+  );
+});
 test("preserves release metadata in the packed manifest without publishing it", () => {
   const workspace = mkdtempSync(join(tmpdir(), "sytui-metadata-pack-"));
   const cache = mkdtempSync(join(tmpdir(), "sytui-metadata-cache-"));

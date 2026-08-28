@@ -133,8 +133,12 @@ uses an unreachable npm registry for its package checks.
 
 The release gate records the candidate Git revision before validating package,
 release, and TypeScript inputs and requires a clean source worktree before and
-after every child gate. Only the declared build output directories are
-excluded from that check.
+after every child gate. It compares every tracked worktree blob with the
+candidate revision, including tracked files under build output directories;
+declared output directories are exempt only for untracked or ignored outputs.
+Repository-local Git credential helpers and authorization extraheaders are
+rejected before child gates, and child Git configuration clears generic helper
+and extraheader values.
 
 The release gate isolates HOME, Cargo, npm, and Git configuration while
 preserving proxy and certificate settings needed to reach crates.io. It
