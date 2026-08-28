@@ -14,6 +14,37 @@ import provenanceSchema from "../native-provenance-schema.json" with { type: "js
 
 const BUILD_RECORD_PATHS = provenanceSchema.paths.buildRecords;
 
+function hasExactArtifactChecksums(manifest, checksums, isRecord) {
+  if (!Array.isArray(manifest.artifacts) || !Array.isArray(checksums.artifacts)) return false;
+  const expected = new Map();
+  for (const value of manifest.artifacts) {
+    if (!isRecord(value) || value.available !== true || typeof value.artifact !== "string") {
+      if (value?.available === true) return false;
+      continue;
+    }
+    if (expected.has(value.artifact)) return false;
+    expected.set(value.artifact, value);
+  }
+  if (checksums.artifacts.length !== expected.size) return false;
+  const seen = new Set();
+  for (const value of checksums.artifacts) {
+    if (!isRecord(value)) return false;
+    const keys = Object.keys(value).toSorted();
+    if (JSON.stringify(keys) !== JSON.stringify(["bytes", "path", "sha256"])) return false;
+    if (typeof value.path !== "string" || seen.has(value.path)) return false;
+    const expectedRecord = expected.get(value.path);
+    if (
+      expectedRecord === undefined ||
+      value.sha256 !== expectedRecord.sha256 ||
+      value.bytes !== expectedRecord.bytes
+    ) {
+      return false;
+    }
+    seen.add(value.path);
+  }
+  return seen.size === expected.size;
+}
+
 function createAggregateRecordHelpers(context) {
   const {
     config: CONFIG,
@@ -100,6 +131,7 @@ function createAggregateRecordHelpers(context) {
     const checksumRecord = Array.isArray(checksums.cells)
       ? checksums.cells.filter((record) => record?.cell === cell.id)
       : [];
+    const exactArtifactChecksums = hasExactArtifactChecksums(manifest, checksums, isRecord);
     if (
       manifest.aggregate === true ||
       manifest.schemaVersion !== CONFIG.schemaVersion ||
@@ -129,9 +161,7 @@ function createAggregateRecordHelpers(context) {
       checksumRecord[0].bytes !== attestation.size ||
       checksumRecord[0].available !== true ||
       !Array.isArray(checksums.artifacts) ||
-      !checksums.artifacts.some(
-        (record) => record?.path === cell.artifact && record.sha256 === attestation.sha256,
-      )
+      !exactArtifactChecksums
     ) {
       fail("SYTUI_NATIVE_AGGREGATE_INPUT_INVALID", `${cell.id} manifest/checksums are stale`);
     }

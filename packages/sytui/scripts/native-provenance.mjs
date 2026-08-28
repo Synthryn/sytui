@@ -68,6 +68,7 @@ const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
 const {
   assertAttestationShape,
   assertNativeAggregateRecords,
+  assertExactArtifactChecksums,
   assertNativeBuildProvenanceCell,
   assertNativeBuildProvenanceDocument,
   canonicalNoticeBinding,
@@ -874,13 +875,7 @@ function matchesAttestedCell(record, attestation) {
   );
 }
 
-function assertManifestBinding(
-  attestation,
-  manifestPath,
-  checksumsPath,
-  artifactPath,
-  packageRoot = HOST_ROOT,
-) {
+function assertManifestBinding(attestation, manifestPath, checksumsPath) {
   for (const [path, digest, label] of [
     [manifestPath, attestation.manifestSha256, "manifest"],
     [checksumsPath, attestation.checksumsSha256, "checksums"],
@@ -892,6 +887,7 @@ function assertManifestBinding(
   const checksums = readMetadata(checksumsPath, "native artifact checksums");
   if (!Array.isArray(manifest.artifacts) || !Array.isArray(checksums.cells))
     throw new Error("native provenance manifest/checksums records are incomplete");
+  assertExactArtifactChecksums(manifest, checksums);
   for (const [records, label] of [
     [manifest.artifacts, "manifest"],
     [checksums.cells, "checksums"],
@@ -900,15 +896,6 @@ function assertManifestBinding(
     if (matches.length !== 1 || !matchesAttestedCell(matches[0], attestation))
       throw new Error(`native provenance ${label} cell record does not match attestation`);
   }
-  if (
-    !Array.isArray(checksums.artifacts) ||
-    !checksums.artifacts.some(
-      (record) =>
-        record?.path === relativePackagePath(artifactPath, packageRoot) &&
-        record.sha256 === attestation.sha256,
-    )
-  )
-    throw new Error("native provenance checksum artifact record does not match attestation");
 }
 
 export function createNativeArtifactAttestation({
@@ -1128,13 +1115,7 @@ export function assertNativeArtifactAttestation({
   );
   if (attestation.nativeBuildProvenanceSha256 !== sha256(readFileSync(provenancePath)))
     throw new Error("native provenance build metadata binding is stale");
-  assertManifestBinding(
-    attestation,
-    manifestPath,
-    checksumsPath,
-    artifactRelativePath === undefined ? artifactPath : join(buildHostRoot, artifactRelativePath),
-    buildHostRoot,
-  );
+  assertManifestBinding(attestation, manifestPath, checksumsPath);
   const provenance = readMetadata(provenancePath, "native build provenance");
   const noticeBinding = canonicalNoticeBinding(noticeRoot ?? buildInputRoot, buildInputRoot);
   const verifiedProvenance = assertNativeBuildProvenanceDocument(provenance, { noticeBinding });

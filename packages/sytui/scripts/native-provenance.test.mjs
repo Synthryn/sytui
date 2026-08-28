@@ -357,7 +357,7 @@ test("native aggregate verifier requires every cell and reproducibility evidence
     sourceDateEpoch: "0",
     incremental: false,
     pathRemapPrefix: "/sytui",
-    rebuild: { checked: true, sha256: "a".repeat(64) },
+    rebuild: { checked: true, sha256: "b".repeat(64) },
   };
   const artifacts = CONFIG.cells.map((cell) => ({
     cell: cell.id,
@@ -389,6 +389,11 @@ test("native aggregate verifier requires every cell and reproducibility evidence
     crate: CONFIG.crate,
     runtimeAbi: CONFIG.runtimeAbi,
     aggregate: true,
+    artifact: {
+      path: CONFIG.cells[0].artifact,
+      sha256: "b".repeat(64),
+      bytes: 1,
+    },
     reproducibility,
     cells: artifacts.map((record) => ({
       cell: record.cell,
@@ -439,6 +444,37 @@ test("native aggregate verifier requires every cell and reproducibility evidence
       }),
     /reproducibility is incomplete/u,
   );
+  const assertAggregateMutation = (mutate, expected) => {
+    const mutatedChecksums = JSON.parse(JSON.stringify(checksums));
+    const mutatedManifest = JSON.parse(JSON.stringify(manifest));
+    const mutatedProvenance = JSON.parse(JSON.stringify(provenance));
+    mutate(mutatedManifest, mutatedChecksums, mutatedProvenance);
+    assert.throws(
+      () =>
+        assertNativeAggregateRecords({
+          config: CONFIG,
+          manifest: mutatedManifest,
+          checksums: mutatedChecksums,
+          provenance: mutatedProvenance,
+        }),
+      expected,
+    );
+  };
+  assertAggregateMutation((_manifest, mutatedChecksums) => {
+    mutatedChecksums.artifacts.push({ ...mutatedChecksums.artifacts[0] });
+  }, /exact one-to-one set/u);
+  assertAggregateMutation((_manifest, mutatedChecksums) => {
+    mutatedChecksums.artifacts = mutatedChecksums.artifacts.slice(0, -1);
+  }, /exact one-to-one set/u);
+  assertAggregateMutation((_manifest, mutatedChecksums) => {
+    mutatedChecksums.artifacts[0].path = "dist/native/unknown.node";
+  }, /exact one-to-one set/u);
+  assertAggregateMutation((_manifest, mutatedChecksums) => {
+    mutatedChecksums.cells[0].extra = true;
+  }, /unexpected fields/u);
+  assertAggregateMutation((_manifest, _checksums, mutatedProvenance) => {
+    mutatedProvenance.cells[0].reproducibility.rebuild.sha256 = "c".repeat(64);
+  }, /does not match artifact/u);
 });
 
 test("native single-cell builds leave no stale compatibility or metadata residue", () => {
@@ -670,7 +706,7 @@ function assertAggregateProvenanceMutations({
   alternateCell.artifact.sha256 = "b".repeat(64);
   alternateCell.artifact.bytes = 2;
   alternateCell.toolchain.rustc = "rustc fixture linux";
-  alternateCell.reproducibility.rebuild = { checked: true, sha256: "c".repeat(64) };
+  alternateCell.reproducibility.rebuild = { checked: true, sha256: "b".repeat(64) };
   alternateCell.symbol.tool = "objdump";
   alternateCell.load = { performed: true, reason: "fixture-loaded" };
   alternateCell.build.target = alternateConfigCell.target;
@@ -728,6 +764,12 @@ function assertAggregateProvenanceMutations({
         value.reproducibility.sourceDateEpoch = "1";
       },
       error: /aggregate build metadata is stale/u,
+    },
+    {
+      mutate: (value) => {
+        value.cells[0].reproducibility.rebuild = { checked: true, sha256: "c".repeat(64) };
+      },
+      error: /does not match artifact/u,
     },
     {
       mutate: (value) => {

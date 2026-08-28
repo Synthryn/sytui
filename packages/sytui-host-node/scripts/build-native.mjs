@@ -569,7 +569,7 @@ function loadCheck(artifactPath, cell) {
   return Object.freeze({ performed: true, reason: "host-cell" });
 }
 
-function verifyRebuild(cell) {
+function verifyRebuild(cell, artifactPath) {
   if (!VERIFY_REPRODUCIBLE) return Object.freeze({ checked: false, sha256: null });
   const firstRoot = mkdtempSync(join(tmpdir(), "sytui-native-rebuild-a-"));
   const secondRoot = mkdtempSync(join(tmpdir(), "sytui-native-rebuild-b-"));
@@ -582,6 +582,13 @@ function verifyRebuild(cell) {
       fail(
         "SYTUI_NATIVE_REPRODUCIBILITY_FAILED",
         `rebuilds for ${cell.id} differ (${firstDigest} != ${secondDigest})`,
+      );
+    }
+    const artifactDigest = sha256(artifactPath);
+    if (artifactDigest !== firstDigest) {
+      fail(
+        "SYTUI_NATIVE_REPRODUCIBILITY_FAILED",
+        `packaged artifact for ${cell.id} differs from its clean rebuild (${artifactDigest} != ${firstDigest})`,
       );
     }
     return Object.freeze({ checked: true, sha256: firstDigest });
@@ -779,7 +786,7 @@ export function runBuild() {
   const symbol = symbolCheck(sourcePath, cell);
   mkdirSync(dirname(destination), { recursive: true });
   copyFileSync(sourcePath, destination);
-  const rebuild = verifyRebuild(cell);
+  const rebuild = verifyRebuild(cell, destination);
   const load = loadCheck(destination, cell);
   const buildInputs = nativeBuildInputs(cell);
   writeMetadata(cell, destination, symbol, rebuild, load, buildInputs);

@@ -256,6 +256,8 @@ function createProvenanceMetadataValidator(context) {
       (rebuild.checked ? !SHA256_PATTERN.test(rebuild.sha256) : rebuild.sha256 !== null)
     )
       throw new Error(`native provenance ${label} reproducibility is invalid`);
+    if (rebuild.checked && rebuild.sha256 !== artifact.sha256)
+      throw new Error(`native provenance ${label} reproducibility does not match artifact`);
 
     const notices = assertExactKeys(
       value.notices,
@@ -631,22 +633,88 @@ function createDocumentValidator(
 }
 
 function createAggregateCandidateValidator(context) {
-  const { canonicalJson, assertRecord, sha256Pattern: SHA256_PATTERN } = context;
-  function recordsByCell(records, cells, label) {
+  const { canonicalJson, assertRecord, assertExactKeys, sha256Pattern: SHA256_PATTERN } = context;
+  function recordsByCell(records, cells, label, fields) {
     if (!Array.isArray(records)) {
       throw new Error(`native provenance aggregate ${label} are missing`);
     }
     const byCell = new Map();
     for (const record of records) {
-      if (!isRecord(record) || typeof record.cell !== "string" || byCell.has(record.cell)) {
+      if (!isRecord(record)) {
         throw new Error(`native provenance aggregate ${label} are malformed or duplicated`);
       }
-      byCell.set(record.cell, record);
+      const verified =
+        fields === undefined
+          ? record
+          : assertExactKeys(record, fields, `aggregate ${label} record`);
+      if (typeof verified.cell !== "string" || byCell.has(verified.cell)) {
+        throw new Error(`native provenance aggregate ${label} are malformed or duplicated`);
+      }
+      byCell.set(verified.cell, verified);
     }
     if (byCell.size !== cells.length || cells.some((cell) => !byCell.has(cell.id))) {
       throw new Error(`native provenance aggregate ${label} do not describe every declared cell`);
     }
     return byCell;
+  }
+
+  function assertExactArtifactChecksums(manifest, checksums) {
+    const manifestRecords = manifest.artifacts;
+    if (!Array.isArray(checksums.artifacts)) {
+      throw new Error("native provenance aggregate artifact checksums are missing");
+    }
+    if (!Array.isArray(manifestRecords)) {
+      throw new Error("native provenance aggregate manifest artifacts are missing");
+    }
+    const expected = new Map();
+    for (const value of manifestRecords) {
+      const manifestRecord = assertRecord(value, "aggregate manifest artifact record");
+      if (manifestRecord.available !== true) continue;
+      if (typeof manifestRecord.artifact !== "string" || expected.has(manifestRecord.artifact)) {
+        throw new Error("native provenance aggregate artifact paths are duplicated");
+      }
+      expected.set(manifestRecord.artifact, manifestRecord);
+    }
+    if (checksums.artifacts.length !== expected.size) {
+      throw new Error(
+        "native provenance aggregate artifact checksums are not an exact one-to-one set",
+      );
+    }
+    const seen = new Set();
+    for (const value of checksums.artifacts) {
+      const record = assertExactKeys(
+        value,
+        ["path", "sha256", "bytes"],
+        "aggregate artifact checksum record",
+      );
+      if (
+        typeof record.path !== "string" ||
+        seen.has(record.path) ||
+        !SHA256_PATTERN.test(record.sha256) ||
+        !Number.isSafeInteger(record.bytes) ||
+        record.bytes < 1
+      ) {
+        throw new Error(
+          "native provenance aggregate artifact checksums are malformed or duplicated",
+        );
+      }
+      const expectedRecord = expected.get(record.path);
+      if (
+        expectedRecord === undefined ||
+        record.sha256 !== expectedRecord.sha256 ||
+        record.bytes !== expectedRecord.bytes
+      ) {
+        throw new Error(
+          "native provenance aggregate artifact checksums are not an exact one-to-one set",
+        );
+      }
+      seen.add(record.path);
+    }
+    if (seen.size !== expected.size) {
+      throw new Error(
+        "native provenance aggregate artifact checksums are not an exact one-to-one set",
+      );
+    }
   }
 
   function assertReproducibility(value, label) {
@@ -664,6 +732,11 @@ function createAggregateCandidateValidator(context) {
     ) {
       throw new Error(`native provenance aggregate ${label} reproducibility is incomplete`);
     }
+    if (rebuild.sha256 !== value.artifact?.sha256) {
+      throw new Error(
+        `native provenance aggregate ${label} reproducibility does not match artifact`,
+      );
+    }
   }
 
   function assertNativeAggregateRecords({ config, manifest, checksums, provenance } = {}) {
@@ -677,6 +750,24 @@ function createAggregateCandidateValidator(context) {
       throw new Error("native provenance aggregate build metadata is required");
     }
     const cells = config.cells.map((cell) => assertRecord(cell, "native artifact cell"));
+    const cellIds = new Set();
+    const artifactPaths = new Set();
+    for (const cell of cells) {
+      if (
+        typeof cell.id !== "string" ||
+        cell.id.length === 0 ||
+        cellIds.has(cell.id) ||
+        typeof cell.artifact !== "string" ||
+        cell.artifact.length === 0 ||
+        artifactPaths.has(cell.artifact)
+      ) {
+        throw new Error(
+          "native provenance aggregate configuration cells are duplicated or malformed",
+        );
+      }
+      cellIds.add(cell.id);
+      artifactPaths.add(cell.artifact);
+    }
     if (
       manifest.schemaVersion !== config.schemaVersion ||
       manifest.packageName !== config.packageName ||
@@ -698,12 +789,25 @@ function createAggregateCandidateValidator(context) {
       throw new Error("native provenance aggregate identity is stale");
     }
     assertReproducibility(provenance, "build metadata");
-    const manifestRecords = recordsByCell(manifest.artifacts, cells, "manifest records");
-    const checksumRecords = recordsByCell(checksums.cells, cells, "checksum records");
+    const manifestRecords = recordsByCell(manifest.artifacts, cells, "manifest records", [
+      "cell",
+      "target",
+      "artifact",
+      "attestation",
+      "sha256",
+      "bytes",
+      "available",
+    ]);
+    const checksumRecords = recordsByCell(checksums.cells, cells, "checksum records", [
+      "cell",
+      "target",
+      "artifact",
+      "sha256",
+      "bytes",
+      "available",
+    ]);
     const provenanceRecords = recordsByCell(provenance.cells, cells, "build metadata cells");
-    if (!Array.isArray(checksums.artifacts)) {
-      throw new Error("native provenance aggregate artifact checksums are missing");
-    }
+    assertExactArtifactChecksums(manifest, checksums);
     for (const cell of cells) {
       const manifestRecord = manifestRecords.get(cell.id);
       const checksumRecord = checksumRecords.get(cell.id);
@@ -722,13 +826,7 @@ function createAggregateCandidateValidator(context) {
         provenanceRecord.attestation !== cell.attestation ||
         provenanceRecord.artifact?.path !== cell.artifact ||
         provenanceRecord.artifact.sha256 !== manifestRecord.sha256 ||
-        provenanceRecord.artifact.bytes !== manifestRecord.bytes ||
-        !checksums.artifacts.some(
-          (record) =>
-            record?.path === cell.artifact &&
-            record.sha256 === manifestRecord.sha256 &&
-            record.bytes === manifestRecord.bytes,
-        )
+        provenanceRecord.artifact.bytes !== manifestRecord.bytes
       ) {
         throw new Error(`native provenance aggregate cell ${cell.id} is incomplete`);
       }
@@ -737,7 +835,7 @@ function createAggregateCandidateValidator(context) {
     return Object.freeze(cells);
   }
 
-  return { assertNativeAggregateRecords };
+  return { assertNativeAggregateRecords, assertExactArtifactChecksums };
 }
 
 function createNoticeBindingValidator(context) {
