@@ -39,6 +39,18 @@ describe("SyTUI Tier A headless benchmarks", () => {
     );
   });
 
+  it("preserves queue peaks when aggregating multiple samples", () => {
+    const report = runTierABenchmarks({
+      workloads: ["W00"],
+      sampleResources: false,
+      samples: 3,
+      warmup: 0,
+    });
+    const measurement = report.measurements.at(0);
+    expect(measurement?.counters.queuePeak).toBe(1);
+    expect(measurement?.result.queuePeak).toBe(1);
+  });
+
   it("rejects a Tier A run without the W09 adapter proof", () => {
     expect(() => runTierABenchmarks({ workloads: ["W09"], samples: 1, warmup: 0 })).toThrow(
       "native JSX adapter probe",

@@ -325,7 +325,7 @@ function measureWorkload(
     p50Micros: percentile(timings, 0.5),
     p95Micros: percentile(timings, 0.95),
     p99Micros: percentile(timings, 0.99),
-    queuePeak: Math.max(0, Math.round(counterTotals.queuePeak / samples)),
+    queuePeak: counterTotals.queuePeak,
     rssBytes: peakRss,
     samples,
     status: "available",
