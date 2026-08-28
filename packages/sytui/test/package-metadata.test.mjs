@@ -2,9 +2,18 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import {
+  assertPackageInventory,
+  assertRuntimeDependencyGraph,
+  packageBuildOrder,
+  packageEntries,
+  publicExportSubpaths,
+  publicExportTargets,
+  readPackedArchiveEntries,
+} from "../scripts/pack-smoke-support.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGES_ROOT = resolve(PACKAGE_ROOT, "..");
@@ -174,10 +183,176 @@ function packageManifests() {
     .map((entry) => readJson(join(PACKAGES_ROOT, entry.name, "package.json")));
 }
 
+function workspaceManifests() {
+  return ["packages", "examples"]
+    .flatMap((root) =>
+      readdirSync(join(REPOSITORY_ROOT, root), { withFileTypes: true })
+        .filter(
+          (entry) =>
+            entry.isDirectory() &&
+            existsSync(join(REPOSITORY_ROOT, root, entry.name, "package.json")),
+        )
+        .map((entry) => {
+          const directory = join(REPOSITORY_ROOT, root, entry.name);
+          return Object.freeze({
+            directory,
+            manifest: readJson(join(directory, "package.json")),
+          });
+        }),
+    )
+    .toSorted((left, right) => left.directory.localeCompare(right.directory));
+}
+
+function sourceFiles(directory) {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return /\.(?:js|mjs|ts|tsx)$/u.test(entry.name) ? [path] : [];
+  });
+}
+
+function sourcePackageImports(directory, packageNames, ignoredName) {
+  const imports = new Set();
+  const names = packageNames.toSorted((left, right) => right.length - left.length);
+  const patterns = [
+    /\bfrom\s*["']([^"']+)["']/gu,
+    /\bimport\s*["']([^"']+)["']/gu,
+    /\bimport\s*\(\s*["']([^"']+)["']/gu,
+  ];
+  for (const path of sourceFiles(join(directory, "src"))) {
+    const source = readFileSync(path, "utf8");
+    for (const pattern of patterns) {
+      for (const match of source.matchAll(pattern)) {
+        const specifier = match[1];
+        const packageName = names.find(
+          (name) => specifier === name || specifier.startsWith(`${name}/`),
+        );
+        if (packageName !== undefined && packageName !== ignoredName) imports.add(packageName);
+      }
+    }
+  }
+  return imports;
+}
+
 function internalDependencyEntries(manifest) {
   return ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]
     .flatMap((field) => Object.entries(manifest[field] ?? {}))
     .filter(([dependency]) => EXPECTED_PACKAGE_NAMES.includes(dependency));
+}
+
+const LOCKFILE_WORKSPACE_FIELDS = Object.freeze([
+  "name",
+  "version",
+  "license",
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+  "peerDependenciesMeta",
+  "engines",
+]);
+
+function assertRuntimeDependencyDeclarations(entries) {
+  const packageNames = [...entries.keys()];
+  for (const [name, entry] of entries) {
+    const imports = sourcePackageImports(entry.directory, packageNames, name);
+    const declared = new Set(Object.keys(entry.manifest.dependencies || {}));
+    for (const imported of imports) {
+      assert.equal(
+        declared.has(imported),
+        true,
+        `${name} imports ${imported} without a runtime dependency`,
+      );
+    }
+    for (const dependency of declared) {
+      assert.equal(
+        imports.has(dependency),
+        true,
+        `${name} declares an unused runtime dependency ${dependency}`,
+      );
+    }
+  }
+}
+
+function assertWorkspaceLockEntry(lockEntry, manifest, workspacePath) {
+  for (const field of LOCKFILE_WORKSPACE_FIELDS) {
+    if (field === "name" && lockEntry[field] === undefined) continue;
+    assert.deepEqual(lockEntry[field] || {}, manifest[field] || {}, `${workspacePath} ${field}`);
+  }
+}
+
+function assertWorkspaceManifestLockfile() {
+  const rootManifest = readJson(ROOT_MANIFEST);
+  const lockfile = readJson(join(REPOSITORY_ROOT, "package-lock.json"));
+  assert.equal(lockfile.lockfileVersion, 3);
+  assert.deepEqual(lockfile.packages[""].workspaces, rootManifest.workspaces);
+  assert.deepEqual(lockfile.packages[""].devDependencies, rootManifest.devDependencies);
+
+  const manifests = workspaceManifests();
+  const names = manifests.map(({ manifest }) => manifest.name);
+  assert.equal(new Set(names).size, names.length, "workspace package names must be unique");
+  for (const { directory, manifest } of manifests) {
+    const workspacePath = relative(REPOSITORY_ROOT, directory).split(sep).join("/");
+    const lockEntry = lockfile.packages[workspacePath];
+    assert.ok(lockEntry, `lockfile is missing ${workspacePath}`);
+    assertWorkspaceLockEntry(lockEntry, manifest, workspacePath);
+    const link = lockfile.packages[`node_modules/${manifest.name}`];
+    assert.deepEqual(link, { resolved: workspacePath, link: true }, `${manifest.name} link`);
+  }
+
+  const packageNames = new Set(EXPECTED_PACKAGE_NAMES);
+  for (const path of Object.keys(lockfile.packages)) {
+    if (!path.startsWith("node_modules/@sytui/")) continue;
+    const name = path.slice("node_modules/".length);
+    assert.equal(packageNames.has(name), true, `stale internal package link: ${name}`);
+  }
+}
+
+function assertExportAndArchivePaths() {
+  for (const manifest of packageManifests()) {
+    const subpaths = publicExportSubpaths(manifest.exports);
+    assert.equal(new Set(subpaths).size, subpaths.length, `${manifest.name} export subpaths`);
+    const targets = publicExportTargets(manifest.exports);
+    const targetPaths = targets.map(({ target }) => target);
+    assert.equal(new Set(targetPaths).size, targetPaths.length, `${manifest.name} export targets`);
+    for (const target of targetPaths) {
+      assert.match(target, /^\.\//u, `${manifest.name} export target`);
+      assert.doesNotMatch(target, /(?:^|\/)\.\.(?:\/|$)/u, `${manifest.name} export target`);
+      assert.doesNotMatch(target, /\\/u, `${manifest.name} export target`);
+    }
+    assert.equal(
+      new Set(manifest.files).size,
+      manifest.files.length,
+      `${manifest.name} files allowlist contains duplicate paths`,
+    );
+  }
+}
+
+function duplicateArchiveListing() {
+  return readPackedArchiveEntries("unused.tgz", "@sytui/core", {}, (_command, args) =>
+    args[0] === "-tf"
+      ? "package/dist/index.js\npackage/dist/index.js\n"
+      : "-rw-r--r-- user/group 1 2026-01-01 package/dist/index.js\n-rw-r--r-- user/group 1 2026-01-01 package/dist/index.js\n",
+  );
+}
+
+function assertPackedGraph() {
+  const entries = packageEntries();
+  assertPackageInventory(EXPECTED_PACKAGE_NAMES, entries);
+  assertRuntimeDependencyGraph(EXPECTED_PACKAGE_NAMES, entries);
+  const buildOrder = packageBuildOrder(EXPECTED_PACKAGE_NAMES, entries);
+  assert.equal(new Set(buildOrder).size, buildOrder.length, "package build order is duplicated");
+  const positions = new Map(buildOrder.map((name, index) => [name, index]));
+  for (const name of EXPECTED_PACKAGE_NAMES) {
+    const position = positions.get(name);
+    assert.notEqual(position, undefined);
+    for (const dependency of Object.keys(entries.get(name)?.manifest.dependencies || {})) {
+      const dependencyPosition = positions.get(dependency);
+      assert.notEqual(dependencyPosition, undefined);
+      assert.ok(dependencyPosition < position, `${dependency} must build before ${name}`);
+    }
+  }
+  assert.throws(duplicateArchiveListing, /duplicate entry/u);
 }
 
 test("keeps the private package set on one release metadata contract", () => {
@@ -495,6 +670,17 @@ test("disables persisted checkout credentials for the aggregate release gate", (
     /- name: Check out source\s+uses: actions\/checkout@v4\s+with:\s+persist-credentials: false/u,
   );
 });
+test("keeps runtime dependency declarations aligned with package source", () =>
+  assertRuntimeDependencyDeclarations(packageEntries()));
+
+test("keeps workspace manifests, lockfile entries, and package links synchronized", () =>
+  assertWorkspaceManifestLockfile());
+
+test("keeps public export and declared archive paths unique and safe", () =>
+  assertExportAndArchivePaths());
+
+test("runs the packed graph and rejects duplicate archive paths", () => assertPackedGraph());
+
 test("preserves release metadata in the packed manifest without publishing it", () => {
   const workspace = mkdtempSync(join(tmpdir(), "sytui-metadata-pack-"));
   const cache = mkdtempSync(join(tmpdir(), "sytui-metadata-cache-"));

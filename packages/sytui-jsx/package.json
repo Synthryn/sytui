@@ -38,7 +38,6 @@
     "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@sytui/controllers": "0.0.0",
     "@sytui/core": "0.0.0",
     "@sytui/spec": "0.0.0"
   },
