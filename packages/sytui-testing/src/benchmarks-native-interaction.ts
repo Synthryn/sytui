@@ -37,7 +37,7 @@ export interface NativeW07Interaction {
   readonly scrollContainer: NativeInteractionGeometry["placements"][number];
 }
 
-const NATIVE_MAX_READY_CHECKS = 100_000;
+const NATIVE_MAX_READY_CHECKS = 1_000_000;
 const NATIVE_READY_YIELD_INTERVAL = 128;
 const NATIVE_WAIT_CELL = new Int32Array(new SharedArrayBuffer(4));
 
