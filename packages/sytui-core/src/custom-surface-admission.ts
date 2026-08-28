@@ -264,12 +264,6 @@ function readNativeEvidence(
   }
 
   const source = snapshotRecordValue(value, "native custom surface evidence");
-  if (snapshotProperty(source, "authority") !== "native") {
-    invalid(
-      "native custom surface evidence authority",
-      String(snapshotProperty(source, "authority")),
-    );
-  }
   const evidenceProfile = snapshotProperty(source, "profile");
   if (!isUnicodeProfileId(evidenceProfile) || evidenceProfile !== profile) {
     invalid("native evidence for the selected Unicode profile", String(evidenceProfile));
@@ -299,7 +293,6 @@ function readNativeEvidence(
   );
   const spans = rawSpans.map((entry, index) => normalizeNativeSpan(entry, index));
   return Object.freeze({
-    authority: "native",
     columns,
     frameHash,
     profile,

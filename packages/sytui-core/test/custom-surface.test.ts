@@ -84,7 +84,6 @@ function nativeOutput(
     cells,
     clipped,
     evidence: {
-      authority: "native",
       columns: context.viewport.columns,
       frameHash: evidenceOptions.frameHash ?? "1",
       profile: evidenceOptions.profile ?? context.profile,
@@ -100,7 +99,6 @@ type NativeSurfaceOutput = Readonly<{
   readonly cells: readonly NativeSurfaceEntry[];
   readonly clipped: boolean;
   readonly evidence: Readonly<{
-    readonly authority: "native";
     readonly columns: number;
     readonly frameHash: string;
     readonly profile: UnicodeProfileId;

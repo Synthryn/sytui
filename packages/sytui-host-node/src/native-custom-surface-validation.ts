@@ -6,6 +6,7 @@ const MAX_CUSTOM_SURFACE_RUNS = 4_096;
 const MAX_CUSTOM_SURFACE_OUTPUT_SPANS = 65_536;
 const MAX_CUSTOM_SURFACE_TEXT_BYTES = 4_194_304;
 const MAX_CUSTOM_SURFACE_TEXT_UNITS = 1_000_000;
+const MAX_CUSTOM_SURFACE_ALT_LENGTH = 16_384;
 const MAX_CUSTOM_SURFACE_OWNER_LENGTH = 128;
 const MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES = 5;
 const CUSTOM_SURFACE_PROFILES = new Set([
@@ -73,6 +74,24 @@ export function validateNativeCustomSurfaceRequest(
     artifactPath,
     invalidArtifact,
   );
+  const protocol = requiredString(
+    nativeDataProperty(source, "protocol", artifactPath, invalidArtifact),
+    "custom surface protocol",
+    artifactPath,
+    invalidArtifact,
+  );
+  if (!CUSTOM_SURFACE_OWNER.test(protocol)) {
+    throw invalidArtifact("the custom surface protocol is not a bounded identifier", artifactPath);
+  }
+  const alt = requiredString(
+    nativeDataProperty(source, "alt", artifactPath, invalidArtifact),
+    "custom surface alt text",
+    artifactPath,
+    invalidArtifact,
+  );
+  if (alt.length < 1 || alt.length > MAX_CUSTOM_SURFACE_ALT_LENGTH) {
+    throw invalidArtifact("the custom surface alt text is out of range", artifactPath);
+  }
   const columns = requiredSafeNumber(
     nativeDataProperty(source, "columns", artifactPath, invalidArtifact),
     "custom surface columns",
@@ -302,33 +321,26 @@ function validateNativeInputEntry(
     invalidArtifact,
   );
   const rawUtf16 = nativeDataProperty(entry, "textUtf16", artifactPath, invalidArtifact);
-  if (rawUtf16 !== undefined) {
-    const units = nativeArray(
-      rawUtf16,
-      "custom surface raw UTF-16 text",
-      text.length,
-      artifactPath,
-      invalidArtifact,
-    );
-    if (units.length !== text.length) {
+  if (rawUtf16 === undefined) {
+    throw invalidArtifact("custom surface raw UTF-16 text is required", artifactPath);
+  }
+  const units = nativeArray(
+    rawUtf16,
+    "custom surface raw UTF-16 text",
+    text.length,
+    artifactPath,
+    invalidArtifact,
+  );
+  if (units.length !== text.length) {
+    throw invalidArtifact("custom surface raw UTF-16 text does not match text", artifactPath);
+  }
+  for (const [index, value] of units.entries()) {
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > 0xffff) {
+      throw invalidArtifact("custom surface raw UTF-16 text is malformed", artifactPath);
+    }
+    if (value !== text.charCodeAt(index)) {
       throw invalidArtifact("custom surface raw UTF-16 text does not match text", artifactPath);
     }
-    for (const [index, value] of units.entries()) {
-      if (
-        typeof value !== "number" ||
-        !Number.isSafeInteger(value) ||
-        value < 0 ||
-        value > 0xffff
-      ) {
-        throw invalidArtifact("custom surface raw UTF-16 text is malformed", artifactPath);
-      }
-      const unit = value;
-      if (unit !== text.charCodeAt(index)) {
-        throw invalidArtifact("custom surface raw UTF-16 text does not match text", artifactPath);
-      }
-    }
-  } else {
-    validateWellFormedText(text, "custom surface semantic text", artifactPath, invalidArtifact);
   }
   addText(text.length, TEXT_ENCODER.encode(text).byteLength);
   if (isRun) {
@@ -338,28 +350,6 @@ function validateNativeInputEntry(
     }
   }
   validateNativeMetadata(entry, artifactPath, invalidArtifact);
-}
-
-function validateWellFormedText(
-  text: string,
-  label: string,
-  artifactPath: string,
-  invalidArtifact: (message: string, artifactPath: string) => Error,
-): void {
-  for (let index = 0; index < text.length; index += 1) {
-    const unit = text.charCodeAt(index);
-    if (unit >= 0xd800 && unit <= 0xdbff) {
-      const next = text.charCodeAt(index + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        index += 1;
-        continue;
-      }
-      throw invalidArtifact(label + " contained a lone UTF-16 surrogate", artifactPath);
-    }
-    if (unit >= 0xdc00 && unit <= 0xdfff) {
-      throw invalidArtifact(label + " contained a lone UTF-16 surrogate", artifactPath);
-    }
-  }
 }
 
 export function validateNativeMetadata(

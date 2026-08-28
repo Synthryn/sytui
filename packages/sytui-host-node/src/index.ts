@@ -289,7 +289,6 @@ export type {
   NativeCustomSurfaceCell,
   NativeCustomSurfaceLimits,
   NativeCustomSurfacePoint,
-  NativeCustomSurfaceReceipt,
   NativeCustomSurfaceRect,
   NativeCustomSurfaceRenderRequest,
   NativeCustomSurfaceRun,

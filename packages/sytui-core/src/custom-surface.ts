@@ -60,9 +60,8 @@ export interface CustomSurfaceRun {
   readonly hitOwner?: string | null;
 }
 
-/** Native identity and viewport witness for one custom-surface render. */
+/** Native viewport and visual witness for one custom-surface render. */
 export interface CustomSurfaceNativeEvidence {
-  readonly authority: "native";
   readonly frameHash: string;
   readonly profile: UnicodeProfileId;
   readonly columns: number;

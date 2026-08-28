@@ -66,9 +66,9 @@ pub struct CustomSurfaceCellInput {
     pub row: i32,
     /// Text expected to contain one non-breaking grapheme cluster.
     pub text: String,
-    /// Original UTF-16 code units when the request crossed a JavaScript
-    /// boundary. This preserves lone-surrogate diagnostics before decoding.
-    pub text_utf16: Option<Vec<u16>>,
+    /// Original UTF-16 code units from the JavaScript boundary. This preserves
+    /// lone-surrogate diagnostics before decoding.
+    pub text_utf16: Vec<u16>,
     /// Optional style metadata.
     pub style: Option<CustomSurfaceStyle>,
     /// Optional semantic owner.
@@ -86,9 +86,9 @@ pub struct CustomSurfaceRunInput {
     pub row: i32,
     /// Text to measure and optionally wrap.
     pub text: String,
-    /// Original UTF-16 code units when the request crossed a JavaScript
-    /// boundary. This preserves lone-surrogate diagnostics before decoding.
-    pub text_utf16: Option<Vec<u16>>,
+    /// Original UTF-16 code units from the JavaScript boundary. This preserves
+    /// lone-surrogate diagnostics before decoding.
+    pub text_utf16: Vec<u16>,
     /// Whether the run continues on the next viewport line.
     pub wrap: bool,
     /// Optional style metadata.
@@ -517,7 +517,7 @@ fn render_cell(
     validate_coordinate(cell.column, "cell column")?;
     validate_coordinate(cell.row, "cell row")?;
     validate_metadata(cell.style.as_ref(), cell.semantic_owner.as_ref(), cell.hit_owner.as_ref())?;
-    let decoded = decode_surface_text(&cell.text, cell.text_utf16.as_deref())?;
+    let decoded = decode_surface_text(&cell.text, &cell.text_utf16)?;
     state.add_text(&decoded.text, input.limits)?;
     state.malformed_text_clusters =
         state.malformed_text_clusters.saturating_add(decoded.malformed_count);
@@ -573,7 +573,7 @@ fn render_run(
     validate_coordinate(run.column, "run column")?;
     validate_coordinate(run.row, "run row")?;
     validate_metadata(run.style.as_ref(), run.semantic_owner.as_ref(), run.hit_owner.as_ref())?;
-    let decoded = decode_surface_text(&run.text, run.text_utf16.as_deref())?;
+    let decoded = decode_surface_text(&run.text, &run.text_utf16)?;
     state.add_text(&decoded.text, input.limits)?;
     state.malformed_text_clusters =
         state.malformed_text_clusters.saturating_add(decoded.malformed_count);
@@ -654,11 +654,13 @@ struct DecodedSurfaceText {
 
 fn decode_surface_text(
     fallback: &str,
-    utf16: Option<&[u16]>,
+    utf16: &[u16],
 ) -> Result<DecodedSurfaceText, CustomSurfaceError> {
-    let Some(utf16) = utf16 else {
-        return Ok(DecodedSurfaceText { text: fallback.to_owned(), malformed_count: 0 });
-    };
+    if utf16.is_empty() && !fallback.is_empty() {
+        return Err(CustomSurfaceError::InvalidInput(String::from(
+            "raw UTF-16 text cannot be empty for non-empty semantic text",
+        )));
+    }
     let mut text = String::new();
     let mut malformed_count: usize = 0;
     let mut index = 0;
@@ -870,6 +872,10 @@ mod tests {
         }
     }
 
+    fn utf16(text: &str) -> Vec<u16> {
+        text.encode_utf16().collect()
+    }
+
     fn input(profile: &str, columns: u32, rows: u32) -> CustomSurfaceRenderInput {
         CustomSurfaceRenderInput {
             columns,
@@ -890,7 +896,7 @@ mod tests {
             column: 19,
             row: 0,
             text: String::from("·"),
-            text_utf16: None,
+            text_utf16: utf16("·"),
             wrap: false,
             style: None,
             semantic_owner: None,
@@ -905,7 +911,7 @@ mod tests {
             column: 19,
             row: 0,
             text: String::from("·"),
-            text_utf16: None,
+            text_utf16: utf16("·"),
             wrap: false,
             style: None,
             semantic_owner: None,
@@ -923,7 +929,7 @@ mod tests {
             column: 0,
             row: 0,
             text: String::from("a界b"),
-            text_utf16: None,
+            text_utf16: utf16("a界b"),
             wrap: true,
             style: None,
             semantic_owner: None,
@@ -947,7 +953,7 @@ mod tests {
             column: 0,
             row: 0,
             text: String::from("ab"),
-            text_utf16: None,
+            text_utf16: utf16("ab"),
             style: None,
             semantic_owner: None,
             hit_owner: None,
@@ -964,7 +970,7 @@ mod tests {
                 column: 0,
                 row: 0,
                 text: String::from("ab"),
-                text_utf16: None,
+                text_utf16: utf16("ab"),
                 wrap: false,
                 style: None,
                 semantic_owner: None,
@@ -974,7 +980,7 @@ mod tests {
                 column: 1,
                 row: 0,
                 text: String::from("x"),
-                text_utf16: None,
+                text_utf16: utf16("x"),
                 wrap: false,
                 style: None,
                 semantic_owner: None,

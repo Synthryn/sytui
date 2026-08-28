@@ -12,9 +12,7 @@ import {
   type ContractResult,
 } from "@sytui/spec";
 
-import { bindNativeCustomSurfaceRequest } from "./native-custom-surface-receipt.ts";
 import {
-  consumeNativeCustomSurfaceReceipt,
   NativeLoaderError,
   type NativeCustomSurfaceCell,
   type NativeCustomSurfaceRenderRequest,
@@ -22,30 +20,30 @@ import {
   type NativeCustomSurfaceStyle,
   type NativeSessionHandle,
 } from "./native.ts";
+import type { NativeCustomSurfaceReceiptOperation } from "./native-custom-surface-private.ts";
 
 /** Convert a core render descriptor into the native session request shape. */
 export function nativeCustomSurfaceRequest(
   descriptor: CustomSurfaceRenderDescriptor,
 ): NativeCustomSurfaceRenderRequest {
-  return bindNativeCustomSurfaceRequest(
-    {
-      cells: descriptor.content.cells.map(nativeCell),
-      clip: descriptor.context.clip,
-      columns: descriptor.context.viewport.columns,
-      limits: {
-        maxCells: descriptor.limits.maxCells,
-        maxOutputSpans: descriptor.limits.maxOutputSpans,
-        maxRuns: descriptor.limits.maxRuns,
-        maxTextBytes: descriptor.limits.maxTextBytes,
-        maxTextUnits: descriptor.limits.maxTextUnits,
-      },
-      origin: descriptor.context.origin,
-      profile: descriptor.context.profile,
-      rows: descriptor.context.viewport.rows,
-      runs: descriptor.content.runs.map(nativeRun),
-    },
-    { alt: descriptor.alt, protocol: descriptor.protocol },
-  );
+  return Object.freeze({
+    alt: descriptor.alt,
+    cells: Object.freeze(descriptor.content.cells.map(nativeCell)),
+    clip: Object.freeze({ ...descriptor.context.clip }),
+    columns: descriptor.context.viewport.columns,
+    limits: Object.freeze({
+      maxCells: descriptor.limits.maxCells,
+      maxOutputSpans: descriptor.limits.maxOutputSpans,
+      maxRuns: descriptor.limits.maxRuns,
+      maxTextBytes: descriptor.limits.maxTextBytes,
+      maxTextUnits: descriptor.limits.maxTextUnits,
+    }),
+    origin: Object.freeze({ ...descriptor.context.origin }),
+    profile: descriptor.context.profile,
+    protocol: descriptor.protocol,
+    rows: descriptor.context.viewport.rows,
+    runs: Object.freeze(descriptor.content.runs.map(nativeRun)),
+  });
 }
 
 /** Admit a receipt issued by a loaded native session into a core snapshot. */
@@ -55,7 +53,25 @@ export function admitNativeCustomSurfaceReceipt(
   receipt: unknown,
 ): ContractResult<CustomSurfaceSnapshot> {
   const request = nativeCustomSurfaceRequest(descriptor);
-  const output = consumeNativeCustomSurfaceReceipt(receipt, request, session);
+  const render = session.renderCustomSurface;
+  if (render === undefined) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "the loaded native session does not support custom surfaces",
+    );
+  }
+  if (session.isDisposed()) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "the native session is already disposed",
+    );
+  }
+  const operation: NativeCustomSurfaceReceiptOperation = Object.freeze({
+    kind: "native-custom-surface-receipt",
+    receipt,
+    request,
+  });
+  const output = render(operation);
   try {
     return contractSuccess(
       admitCustomSurfaceSnapshot(nativeCustomSurfaceSnapshot(descriptor, output), {
@@ -90,33 +106,33 @@ export function renderNativeCustomSurface(
 function nativeCell(
   cell: CustomSurfaceRenderDescriptor["content"]["cells"][number],
 ): NativeCustomSurfaceCell {
-  return {
+  return Object.freeze({
     column: cell.column,
     row: cell.row,
     text: cell.text,
-    textUtf16: encodeUtf16(cell.text),
+    textUtf16: Object.freeze(encodeUtf16(cell.text)),
     ...(cell.hitOwner === undefined ? {} : { hitOwner: cell.hitOwner }),
     ...(cell.semanticOwner === undefined ? {} : { semanticOwner: cell.semanticOwner }),
     ...(cell.style === undefined ? {} : { style: nativeStyle(cell.style) }),
-  };
+  });
 }
 
 function nativeRun(
   run: CustomSurfaceRenderDescriptor["content"]["runs"][number],
 ): NativeCustomSurfaceRun {
-  return {
+  return Object.freeze({
     column: run.column,
     row: run.row,
     text: run.text,
-    textUtf16: encodeUtf16(run.text),
+    textUtf16: Object.freeze(encodeUtf16(run.text)),
     wrap: run.wrap ?? false,
     ...(run.hitOwner === undefined ? {} : { hitOwner: run.hitOwner }),
     ...(run.semanticOwner === undefined ? {} : { semanticOwner: run.semanticOwner }),
     ...(run.style === undefined ? {} : { style: nativeStyle(run.style) }),
-  };
+  });
 }
 
-function encodeUtf16(value: string): readonly number[] {
+function encodeUtf16(value: string): number[] {
   const units = Array.from<number>({ length: value.length });
   for (let index = 0; index < value.length; index += 1) {
     units[index] = value.charCodeAt(index);
@@ -125,11 +141,11 @@ function encodeUtf16(value: string): readonly number[] {
 }
 
 function nativeStyle(style: CustomSurfaceStyle): NativeCustomSurfaceStyle {
-  return {
-    attributes: style.attributes === undefined ? [] : [...style.attributes],
+  return Object.freeze({
+    attributes: Object.freeze(style.attributes === undefined ? [] : [...style.attributes]),
     ...(style.background === undefined ? {} : { background: style.background }),
     ...(style.foreground === undefined ? {} : { foreground: style.foreground }),
-  };
+  });
 }
 
 interface NativeRecord {
@@ -147,12 +163,12 @@ function nativeCustomSurfaceSnapshot(
   const cells = nativeVisualEntries(
     nativeProperty(output, "cells"),
     "native custom surface cells",
-    descriptor.limits.maxCells,
+    descriptor.limits.maxOutputSpans,
   );
   const runs = nativeVisualEntries(
     nativeProperty(output, "runs"),
     "native custom surface runs",
-    descriptor.limits.maxRuns,
+    descriptor.limits.maxOutputSpans,
   );
   if (cells.length + runs.length > descriptor.limits.maxOutputSpans) {
     nativeLimit("custom surface output spans", cells.length + runs.length);
@@ -198,26 +214,27 @@ function nativeSnapshotEvidence(
   evidence: NativeRecord,
   maximumSpans: number,
 ): Readonly<Record<string, unknown>> {
-  return {
-    authority: "native",
+  return Object.freeze({
     columns: nativeProperty(evidence, "columns"),
     frameHash: nativeProperty(evidence, "frameHash"),
     profile: nativeProperty(evidence, "profile"),
     rows: nativeProperty(evidence, "rows"),
-    spans: nativeRequiredArray(
-      nativeProperty(evidence, "spans"),
-      "native custom surface spans",
-      maximumSpans,
-    ).map((value) => {
-      const span = nativeRecord(value, "native custom surface span");
-      return {
-        column: nativeProperty(span, "column"),
-        row: nativeProperty(span, "row"),
-        text: nativeProperty(span, "text"),
-        width: nativeProperty(span, "width"),
-      };
-    }),
-  };
+    spans: Object.freeze(
+      nativeRequiredArray(
+        nativeProperty(evidence, "spans"),
+        "native custom surface spans",
+        maximumSpans,
+      ).map((value) => {
+        const span = nativeRecord(value, "native custom surface span");
+        return Object.freeze({
+          column: nativeProperty(span, "column"),
+          row: nativeProperty(span, "row"),
+          text: nativeProperty(span, "text"),
+          width: nativeProperty(span, "width"),
+        });
+      }),
+    ),
+  });
 }
 
 function nativeVisualEntries(
@@ -267,7 +284,7 @@ function nativeSnapshotEntry(entry: NativeRecord): Readonly<Record<string, unkno
   const style = nativeProperty(entry, "style");
   const semanticOwner = nativeAlias(entry, "semanticOwner", "semantic_owner");
   const hitOwner = nativeAlias(entry, "hitOwner", "hit_owner");
-  return {
+  return Object.freeze({
     column: nativeProperty(entry, "column"),
     ...(hitOwner === undefined ? {} : { hitOwner }),
     row: nativeProperty(entry, "row"),
@@ -275,21 +292,27 @@ function nativeSnapshotEntry(entry: NativeRecord): Readonly<Record<string, unkno
     ...(style === undefined ? {} : { style: nativeSnapshotStyle(style) }),
     text: nativeProperty(entry, "text"),
     width: nativeProperty(entry, "width"),
-  };
+  });
 }
 
 function nativeSnapshotStyle(value: unknown): Readonly<Record<string, unknown>> {
   const style = nativeRecord(value, "native custom surface style");
   const attributes = nativeProperty(style, "attributes");
-  return {
-    ...(attributes === undefined ? {} : { attributes }),
+  return Object.freeze({
+    ...(attributes === undefined
+      ? {}
+      : {
+          attributes: Object.freeze(
+            nativeArray(attributes, "native custom surface style attributes", 5),
+          ),
+        }),
     ...(nativeProperty(style, "background") === undefined
       ? {}
       : { background: nativeProperty(style, "background") }),
     ...(nativeProperty(style, "foreground") === undefined
       ? {}
       : { foreground: nativeProperty(style, "foreground") }),
-  };
+  });
 }
 
 function nativeAlias(record: NativeRecord, preferred: string, alternate: string): unknown {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import * as nativeReceiptInternals from "../src/native-custom-surface-receipt.ts";
+import * as nativeInternals from "../src/native.ts";
 
 import {
   createCustomSurface,
@@ -59,8 +59,9 @@ describe("native custom surface receipts", () => {
     for (const value of sessions.splice(0)) value.dispose();
   });
 
-  it("does not expose a receipt issuer from the direct correlation module", () => {
-    expect("issueNativeCustomSurfaceReceipt" in nativeReceiptInternals).toBe(false);
+  it("keeps receipt authority inside the loaded session adapter", () => {
+    expect("issueNativeCustomSurfaceReceipt" in nativeInternals).toBe(false);
+    expect("takeNativeCustomSurfaceReceipt" in nativeInternals).toBe(false);
   });
 
   it("uses native Unicode measurement at the edge of a 20-column viewport", () => {
@@ -73,12 +74,33 @@ describe("native custom surface receipts", () => {
       expect.objectContaining({ column: 18, row: 0, text: "·", width: 2 }),
     ]);
     expect(snapshot.nativeEvidence).toMatchObject({
-      authority: "native",
       columns: 20,
       profile: "sytui-unicode-17-cjk-wide-v1",
       rows: 1,
     });
+    expect(snapshot.nativeEvidence).not.toHaveProperty("authority");
   });
+
+  it.each([
+    ["lone high surrogate", "\ud800", "�", 1],
+    ["lone low surrogate", "\udc00", "�", 1],
+    ["valid surrogate pair", "\ud83d\ude00", "😀", 0],
+    ["mixed malformed text", "A\ud800B", "A�B", 1],
+  ] as const)(
+    "preserves %s diagnostics across the native session",
+    (_case, input, output, malformed) => {
+      const nativeSession = createSession();
+      const snapshot = requireSnapshot(
+        renderNativeCustomSurface(
+          nativeSession,
+          descriptor(`demo.native-${_case.replaceAll(" ", "-")}`, input),
+        ),
+      );
+
+      expect(snapshot.runs.map((run) => run.text).join("")).toBe(output);
+      expect(snapshot.malformedTextClusters).toBe(malformed);
+    },
+  );
 
   it("rejects forged, swapped, replayed, and cross-session receipts", () => {
     const firstSession = createSession();
@@ -94,6 +116,9 @@ describe("native custom surface receipts", () => {
     ).toThrowError(/invalid shape/u);
 
     const swapped = renderFirst(nativeCustomSurfaceRequest(firstDescriptor));
+    expect(typeof swapped).toBe("function");
+    expect(JSON.stringify(swapped)).toBeUndefined();
+    expect(() => structuredClone(swapped)).toThrowError(/could not be cloned/u);
     expect(() =>
       admitNativeCustomSurfaceReceipt(firstSession, secondDescriptor, swapped),
     ).toThrowError(/different render descriptor/u);

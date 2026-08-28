@@ -1,20 +1,32 @@
-import { parseNativeGeometry, type NativeInteractionGeometry } from "./native-geometry.ts";
-import { nativeFrameSnapshot, type NativeFrameSnapshot } from "./native-frame.ts";
+import type { NativeInteractionGeometry } from "./native-geometry.ts";
+import type { NativeFrameSnapshot } from "./native-frame.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
 import {
-  bindNativeSessionIdentity,
-  nativeOptionalCustomSurfaceMethod,
-  takeNativeCustomSurfaceReceipt,
-  type NativeCustomSurfaceReceipt,
+  type NativeCustomSurfaceReceiptOperation,
   type NativeCustomSurfaceRenderRequest,
+  type NativeCustomSurfaceRequest,
 } from "./native-custom-surface-private.ts";
+import { nativeCustomSurfaceOutputValue } from "./native-custom-surface-output.ts";
+import {
+  freezeNativeCustomSurfaceRequest,
+  nativeCustomSurfaceRequestFingerprint,
+} from "./native-custom-surface-request.ts";
+import {
+  nativeRecord,
+  validateNativeCustomSurfaceRequest,
+} from "./native-custom-surface-validation.ts";
 import {
   nativeOptionalWaitForCommit,
   type NativeRequiredSessionMethods,
   type NativeSessionReceiverGuard,
 } from "./native-loaded-session.ts";
 import { nativeOptionalOutputMethods } from "./native-output-session.ts";
+import {
+  nativeAppliedCommit,
+  nativeResizeAcknowledgement,
+  nativeSemanticEvents,
+} from "./native-session-witness.ts";
 import { markNativeLoaderError } from "./native-loader-error.ts";
 import {
   freezeNativeArtifactValue,
@@ -37,29 +49,128 @@ export type {
   NativeCustomSurfaceCell,
   NativeCustomSurfaceLimits,
   NativeCustomSurfacePoint,
-  NativeCustomSurfaceReceipt,
   NativeCustomSurfaceRect,
   NativeCustomSurfaceRenderRequest,
   NativeCustomSurfaceRun,
   NativeCustomSurfaceStyle,
 } from "./native-custom-surface-private.ts";
 
-export function consumeNativeCustomSurfaceReceipt(
-  receipt: NativeCustomSurfaceReceipt,
+interface NativeCustomSurfaceReceiptRecord {
+  readonly output: unknown;
+  readonly requestFingerprint: string;
+  readonly sessionIdentity: object;
+}
+
+type NativeCustomSurfaceReceipt = () => unknown;
+
+const NATIVE_CUSTOM_SURFACE_RECEIPTS = new WeakMap<object, NativeCustomSurfaceReceiptRecord>();
+
+function issueNativeCustomSurfaceReceipt(
+  output: unknown,
+  requestFingerprint: string,
+  sessionIdentity: object,
+): NativeCustomSurfaceReceipt {
+  const receipt = (() => undefined) as NativeCustomSurfaceReceipt;
+  Object.freeze(receipt);
+  NATIVE_CUSTOM_SURFACE_RECEIPTS.set(receipt, {
+    output,
+    requestFingerprint,
+    sessionIdentity,
+  });
+  return receipt;
+}
+
+function takeNativeCustomSurfaceReceipt(
+  receipt: unknown,
   request: NativeCustomSurfaceRenderRequest,
-  session: Pick<NativeSessionHandle, "isDisposed">,
+  sessionIdentity: object,
+  artifactPath: string,
+  invalid: (message: string) => Error,
 ): unknown {
-  if (session.isDisposed()) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_API_UNSUPPORTED",
-      "the native session is already disposed",
-    );
+  if (!isReceiptFunction(receipt)) {
+    throw invalid("the custom surface receipt has an invalid shape");
   }
-  return takeNativeCustomSurfaceReceipt(
-    receipt,
-    request,
-    session,
-    (message) => new NativeLoaderError("SYTUI_NATIVE_ARTIFACT_INVALID", message),
+  const record = NATIVE_CUSTOM_SURFACE_RECEIPTS.get(receipt);
+  if (record === undefined) {
+    throw invalid("the custom surface receipt was not issued by the loaded native session");
+  }
+  if (record.sessionIdentity !== sessionIdentity) {
+    throw invalid("the custom surface receipt belongs to a different native session");
+  }
+  validateNativeCustomSurfaceRequest(request, artifactPath, (message, _path) => invalid(message));
+  const canonicalRequest = freezeNativeCustomSurfaceRequest(request);
+  if (record.requestFingerprint !== nativeCustomSurfaceRequestFingerprint(canonicalRequest)) {
+    throw invalid("the custom surface receipt belongs to a different render descriptor");
+  }
+  NATIVE_CUSTOM_SURFACE_RECEIPTS.delete(receipt);
+  return record.output;
+}
+
+function isReceiptFunction(value: unknown): value is NativeCustomSurfaceReceipt {
+  return typeof value === "function";
+}
+
+function nativeOptionalCustomSurfaceMethod(
+  renderCustomSurface: unknown,
+  value: NativeSessionValue,
+  artifactPath: string,
+  sessionIdentity: object,
+  isDisposed: () => boolean,
+): Pick<NativeOptionalSessionMethods, "renderCustomSurface"> | Record<string, never> {
+  if (!isFunction(renderCustomSurface)) return {};
+  const invalidArtifact = (message: string): Error => invalidNativeArtifact(message, artifactPath);
+  return {
+    renderCustomSurface(request: NativeCustomSurfaceRequest): unknown {
+      if (isDisposed()) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_API_UNSUPPORTED",
+          "the native session is already disposed",
+        );
+      }
+      if (isNativeCustomSurfaceReceiptOperation(request)) {
+        return takeNativeCustomSurfaceReceipt(
+          request.receipt,
+          request.request,
+          sessionIdentity,
+          artifactPath,
+          invalidArtifact,
+        );
+      }
+
+      validateNativeCustomSurfaceRequest(request, artifactPath, invalidNativeArtifact);
+      const canonicalRequest = freezeNativeCustomSurfaceRequest(request);
+      const requestFingerprint = nativeCustomSurfaceRequestFingerprint(canonicalRequest);
+      const output = nativeRecord(
+        renderCustomSurface.call(value, canonicalRequest),
+        "native custom surface output",
+        artifactPath,
+        invalidNativeArtifact,
+      );
+      return issueNativeCustomSurfaceReceipt(
+        nativeCustomSurfaceOutputValue(output, canonicalRequest, artifactPath, invalidArtifact),
+        requestFingerprint,
+        sessionIdentity,
+      );
+    },
+  };
+}
+
+function isNativeCustomSurfaceReceiptOperation(
+  value: unknown,
+): value is NativeCustomSurfaceReceiptOperation {
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    (Reflect.getPrototypeOf(value) !== Object.prototype && Reflect.getPrototypeOf(value) !== null)
+  ) {
+    return false;
+  }
+  const descriptor = Object.getOwnPropertyDescriptor(value, "kind");
+  return (
+    descriptor !== undefined &&
+    "value" in descriptor &&
+    descriptor.value === "native-custom-surface-receipt"
   );
 }
 
@@ -250,9 +361,7 @@ export interface NativeSessionHandle {
     context: NativeCommitContext,
   ) => NativeCommitAcknowledgement;
   /** Render a semantic custom-surface request in the native Unicode engine. */
-  readonly renderCustomSurface?: (
-    request: NativeCustomSurfaceRenderRequest,
-  ) => NativeCustomSurfaceReceipt;
+  readonly renderCustomSurface?: (request: NativeCustomSurfaceRequest) => unknown;
   drainEvents(maximum: number): readonly NativeSemanticEvent[];
   pendingEvents(): number;
   /** Number of completed commit records available without waiting on the worker. */
@@ -344,10 +453,14 @@ function nativeBytes(value: unknown, operation: string, artifactPath: string): U
   return new Uint8Array(value);
 }
 
+function isNativeSessionConstructor(value: unknown): value is NativeSessionConstructor {
+  return typeof value === "function";
+}
+
 function isNativeBindingCandidate(
   value: Readonly<Record<string, unknown>>,
 ): value is NativeBindingCandidate {
-  return isFunction(value.create) && isFunction(value.NativeSession);
+  return isFunction(value.create) && isNativeSessionConstructor(value.NativeSession);
 }
 
 function bindingCandidate(value: unknown): NativeBindingCandidate | null {
@@ -428,116 +541,6 @@ function nativeCommitAcknowledgement(
   return Object.freeze({ accepted: value.accepted, transaction, queued, woke });
 }
 
-function nativeAppliedCommit(value: unknown, artifactPath: string): NativeAppliedCommit | null {
-  if (value === null || value === undefined) return null;
-  if (!isRecord(value)) {
-    throw invalidNativeArtifact(
-      "the artifact returned an invalid applied commit witness",
-      artifactPath,
-    );
-  }
-  const transaction = value.transaction;
-  const sessionGeneration = value.session_generation ?? value.sessionGeneration;
-  const sceneRevision = value.scene_revision ?? value.sceneRevision;
-  const rootEpoch = value.root_epoch ?? value.rootEpoch;
-  const columns = value.columns;
-  const rows = value.rows;
-  if (
-    typeof transaction !== "string" ||
-    typeof sessionGeneration !== "string" ||
-    typeof sceneRevision !== "string" ||
-    typeof rootEpoch !== "string" ||
-    !isSafeCount(columns) ||
-    !isSafeCount(rows) ||
-    columns === 0 ||
-    rows === 0
-  ) {
-    throw invalidNativeArtifact(
-      "the artifact returned malformed applied commit witness fields",
-      artifactPath,
-    );
-  }
-  const geometry = parseNativeGeometry(value.geometry, artifactPath, (message, path) => {
-    return new NativeLoaderError("SYTUI_NATIVE_ARTIFACT_INVALID", message, path);
-  });
-  const nativeFrame = nativeFrameSnapshot(value.native_frame ?? value.nativeFrame, artifactPath);
-  return Object.freeze({
-    transaction,
-    sessionGeneration,
-    sceneRevision,
-    rootEpoch,
-    columns,
-    rows,
-    ...(typeof value.frame === "string" && value.frame.length > 0 ? { frame: value.frame } : {}),
-    ...(geometry === null ? {} : { geometry }),
-    ...(nativeFrame === null ? {} : { nativeFrame }),
-  });
-}
-
-function nativeSemanticEvents(
-  value: unknown,
-  artifactPath: string,
-): readonly NativeSemanticEvent[] {
-  if (!Array.isArray(value)) {
-    throw invalidNativeArtifact(
-      "the artifact returned a non-array event drain result",
-      artifactPath,
-    );
-  }
-  return Object.freeze(
-    value.map((event: unknown) => {
-      const nodeCount = isRecord(event) ? (event.node_count ?? event.nodeCount) : undefined;
-      if (
-        !isRecord(event) ||
-        event.kind !== "commit" ||
-        typeof event.transaction !== "string" ||
-        typeof nodeCount !== "number" ||
-        !Number.isSafeInteger(nodeCount) ||
-        nodeCount < 0
-      ) {
-        throw invalidNativeArtifact(
-          "the artifact returned a malformed semantic event",
-          artifactPath,
-        );
-      }
-      const applied = nativeAppliedCommit(event.applied, artifactPath);
-      return Object.freeze({
-        kind: "commit" as const,
-        transaction: event.transaction,
-        nodeCount,
-        ...(applied === null ? {} : { applied }),
-      });
-    }),
-  );
-}
-
-function nativeResizeAcknowledgement(
-  value: unknown,
-  artifactPath: string,
-): NativeResizeAcknowledgement {
-  if (!isRecord(value)) {
-    throw invalidNativeArtifact(
-      "the artifact returned an invalid resize acknowledgement",
-      artifactPath,
-    );
-  }
-  const { columns, rows, sequence, woke } = value;
-  if (
-    !isSafeCount(columns) ||
-    !isSafeCount(rows) ||
-    columns === 0 ||
-    rows === 0 ||
-    typeof sequence !== "string" ||
-    typeof woke !== "boolean"
-  ) {
-    throw invalidNativeArtifact(
-      "the artifact returned malformed resize acknowledgement fields",
-      artifactPath,
-    );
-  }
-  return Object.freeze({ columns, rows, sequence, woke });
-}
-
 function nativeRevision(value: unknown, artifactPath: string): string | null {
   if (value !== null && typeof value !== "string") {
     throw invalidNativeArtifact(
@@ -553,6 +556,7 @@ function nativeOptionalInputMethods(
   artifactPath: string,
   receiverGuard: NativeSessionReceiverGuard,
   sessionIdentity: object,
+  isDisposed: () => boolean,
 ): NativeOptionalSessionMethods {
   const commitWithContext = value.commit_with_context ?? value.commitWithContext;
   const renderCustomSurface = value.render_custom_surface ?? value.renderCustomSurface;
@@ -567,7 +571,7 @@ function nativeOptionalInputMethods(
     value,
     artifactPath,
     sessionIdentity,
-    invalidNativeArtifact,
+    isDisposed,
   );
   const nativeRenderCustomSurface =
     "renderCustomSurface" in customSurface ? customSurface.renderCustomSurface : undefined;
@@ -575,10 +579,10 @@ function nativeOptionalInputMethods(
     ...(nativeRenderCustomSurface === undefined
       ? {}
       : {
-          renderCustomSurface: guardedNativeMethod<
-            [NativeCustomSurfaceRenderRequest],
-            NativeCustomSurfaceReceipt
-          >(receiverGuard, (request) => nativeRenderCustomSurface(request)),
+          renderCustomSurface: guardedNativeMethod<[NativeCustomSurfaceRequest], unknown>(
+            receiverGuard,
+            (request) => nativeRenderCustomSurface(request),
+          ),
         }),
     ...(isFunction(commitWithContext)
       ? {
@@ -672,6 +676,7 @@ function nativeOptionalSessionMethods(
   artifactPath: string,
   receiverGuard: NativeSessionReceiverGuard,
   sessionIdentity: object,
+  isDisposed: () => boolean,
 ): NativeOptionalSessionMethods {
   const lastAppliedCommit = value.last_applied_commit ?? value.lastAppliedCommit;
   const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
@@ -691,7 +696,7 @@ function nativeOptionalSessionMethods(
           ),
         }
       : {}),
-    ...nativeOptionalInputMethods(value, artifactPath, receiverGuard, sessionIdentity),
+    ...nativeOptionalInputMethods(value, artifactPath, receiverGuard, sessionIdentity, isDisposed),
     ...nativeOptionalWaitForCommit(value, artifactPath, invalidNativeArtifact, receiverGuard),
     ...nativeOptionalAppliedCommit(lastAppliedCommit, value, artifactPath, receiverGuard),
     ...nativeOptionalOutputMethods(value, artifactPath, invalidNativeArtifact, receiverGuard),
@@ -708,7 +713,7 @@ function nativeOptionalAppliedCommit(
   return {
     lastAppliedCommit(this: unknown): NativeAppliedCommit | null {
       receiverGuard(this);
-      return nativeAppliedCommit(value.call(session), artifactPath);
+      return nativeAppliedCommit(value.call(session), artifactPath, invalidNativeArtifact);
     },
   };
 }
@@ -771,7 +776,8 @@ function nativeRequiredSessionMethods(
     ),
     drainEvents: guardedNativeMethod<[number], readonly NativeSemanticEvent[]>(
       receiverGuard,
-      (maximum) => nativeSemanticEvents(drainEvents.call(value, maximum), artifactPath),
+      (maximum) =>
+        nativeSemanticEvents(drainEvents.call(value, maximum), artifactPath, invalidNativeArtifact),
     ),
     pendingEvents: guardedNativeMethod<[], number>(receiverGuard, () =>
       nativeCount(pendingEvents.call(value), "pending event count", artifactPath),
@@ -796,7 +802,11 @@ function nativeRequiredSessionMethods(
     resize: guardedNativeMethod<[number, number], NativeResizeAcknowledgement>(
       receiverGuard,
       (columns, rows) =>
-        nativeResizeAcknowledgement(resize.call(value, columns, rows), artifactPath),
+        nativeResizeAcknowledgement(
+          resize.call(value, columns, rows),
+          artifactPath,
+          invalidNativeArtifact,
+        ),
     ),
     drainOutput: guardedNativeMethod<[number], Uint8Array>(receiverGuard, (maximum) =>
       nativeBytes(drainOutput.call(value, maximum), "terminal output drain", artifactPath),
@@ -830,7 +840,13 @@ export function nativeSessionHandle(
     if (!state.disposed) state.wakeHandler?.();
   };
   const createdHandle: NativeSessionHandle = {
-    ...nativeOptionalSessionMethods(value, artifactPath, receiverGuard, sessionIdentity),
+    ...nativeOptionalSessionMethods(
+      value,
+      artifactPath,
+      receiverGuard,
+      sessionIdentity,
+      () => state.disposed,
+    ),
     ...nativeRequiredSessionMethods(value, artifactPath, receiverGuard, state),
     diagnostics(this: NativeSessionHandle): NativeSessionDiagnostics {
       receiverGuard(this);
@@ -864,7 +880,6 @@ export function nativeSessionHandle(
     },
   };
   handle = createdHandle;
-  bindNativeSessionIdentity(createdHandle, sessionIdentity);
   return freezeNativeArtifactValue(createdHandle, artifactIdentity, receiverGuard);
 }
 

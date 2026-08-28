@@ -76,8 +76,15 @@ describe("native layout and text engine removal", () => {
 
   it("keeps custom-surface admission on the semantic/native boundary", () => {
     const seam = NATIVE_SURFACE_MODULES.map(sourceText).join("\n");
-    expect(seam).toContain("CustomSurfaceNativeAdmission");
-    expect(seam).toContain("nativeAdmission");
+    const hostSeam = readFileSync(
+      new URL("../../sytui-host-node/src/custom-surface.ts", import.meta.url),
+      "utf8",
+    );
+    expect(seam).toContain("CustomSurfaceRenderDescriptor");
+    expect(seam).not.toContain("CustomSurfaceNativeAdmission");
+    expect(seam).not.toContain("nativeAdmission");
+    expect(hostSeam).toContain("admitNativeCustomSurfaceReceipt");
+    expect(hostSeam).toContain("renderNativeCustomSurface");
     expect(seam).not.toMatch(/from ["']\.\/(?:unicode|line-break|cell-text|layout)\.ts/u);
     expect(seam).not.toMatch(
       /(?:segmentUnicode|renderUnicode|cellWidth|wrapToCells|truncateToCells)/u,

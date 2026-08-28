@@ -41,7 +41,7 @@ pub struct NativeCustomSurfaceCell {
     pub text: String,
     /// Raw UTF-16 code units from JavaScript, retained for lone-surrogate
     /// diagnostics that a napi `String` conversion cannot preserve.
-    pub text_utf16: Option<Vec<u16>>,
+    pub text_utf16: Vec<u16>,
     pub style: Option<NativeCustomSurfaceStyle>,
     pub semantic_owner: Option<String>,
     pub hit_owner: Option<String>,
@@ -55,7 +55,7 @@ pub struct NativeCustomSurfaceRun {
     pub text: String,
     /// Raw UTF-16 code units from JavaScript, retained for lone-surrogate
     /// diagnostics that a napi `String` conversion cannot preserve.
-    pub text_utf16: Option<Vec<u16>>,
+    pub text_utf16: Vec<u16>,
     pub wrap: bool,
     pub style: Option<NativeCustomSurfaceStyle>,
     pub semantic_owner: Option<String>,
