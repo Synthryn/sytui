@@ -18,10 +18,66 @@ interface ResidentMemoryMonitorEntry {
   readonly onUnavailable: (cause: Error) => void;
 }
 
+export interface ResidentMemoryMonitorReservation {
+  attach(
+    pid: number,
+    accounting: ResidentMemoryAccounting,
+    limitBytes: number,
+    cgroupPath: string | null,
+    onViolation: () => void,
+    onUnavailable: (cause: Error) => void,
+  ): (() => void) | null;
+  release(): void;
+}
+
 class SharedResidentMemoryMonitor {
   readonly #entries = new Map<number, ResidentMemoryMonitorEntry>();
+  #reservations = 0;
   #timer: ReturnType<typeof setInterval> | null = null;
   #checkInFlight = false;
+
+  reserve(): ResidentMemoryMonitorReservation | null {
+    if (this.#entries.size + this.#reservations >= MAX_MONITORED_PROCESSES) return null;
+    this.#reservations += 1;
+    let released = false;
+    return {
+      attach: (
+        pid,
+        accounting,
+        limitBytes,
+        cgroupPath,
+        onViolation,
+        onUnavailable,
+      ): (() => void) | null => {
+        if (released || this.#entries.has(pid)) return null;
+        this.#entries.set(pid, {
+          accounting,
+          limitBytes,
+          cgroupPath,
+          onViolation,
+          onUnavailable,
+        });
+        this.#reservations -= 1;
+        released = true;
+        if (this.#timer === null) {
+          this.#timer = setInterval(() => void this.#check(), PROCESS_MEMORY_POLL_MS);
+          this.#timer.unref();
+        }
+        return () => {
+          this.#entries.delete(pid);
+          if (this.#entries.size === 0 && this.#timer !== null) {
+            clearInterval(this.#timer);
+            this.#timer = null;
+          }
+        };
+      },
+      release: (): void => {
+        if (released) return;
+        released = true;
+        this.#reservations -= 1;
+      },
+    };
+  }
 
   register(
     accounting: ResidentMemoryAccounting,
@@ -31,19 +87,18 @@ class SharedResidentMemoryMonitor {
     onViolation: () => void,
     onUnavailable: (cause: Error) => void,
   ): (() => void) | null {
-    if (this.#entries.size >= MAX_MONITORED_PROCESSES || this.#entries.has(pid)) return null;
-    this.#entries.set(pid, { accounting, limitBytes, cgroupPath, onViolation, onUnavailable });
-    if (this.#timer === null) {
-      this.#timer = setInterval(() => void this.#check(), PROCESS_MEMORY_POLL_MS);
-      this.#timer.unref();
-    }
-    return () => {
-      this.#entries.delete(pid);
-      if (this.#entries.size === 0 && this.#timer !== null) {
-        clearInterval(this.#timer);
-        this.#timer = null;
-      }
-    };
+    const reservation = this.reserve();
+    if (reservation === null) return null;
+    const release = reservation.attach(
+      pid,
+      accounting,
+      limitBytes,
+      cgroupPath,
+      onViolation,
+      onUnavailable,
+    );
+    if (release === null) reservation.release();
+    return release;
   }
 
   async #check(): Promise<void> {

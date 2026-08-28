@@ -31,37 +31,99 @@ const WEAK_SET_DELETE = captureMethod<WeakSet<object>, object, boolean>(
 );
 const WEAK_SET_HAS = captureMethod<WeakSet<object>, object, boolean>(WeakSet.prototype, "has");
 
-const MAX_JSON_DEPTH = 512;
-const MAX_JSON_CONTAINER_ENTRIES = 1_048_576;
-const MAX_JSON_TRAVERSAL_NODES = 1_048_576;
-const MAX_JSON_STRING_CODE_UNITS = 16_777_216;
+const MAX_JSON_DEPTH = 64;
+const MAX_JSON_CONTAINER_ENTRIES = 65_536;
+const MAX_JSON_TRAVERSAL_NODES = 65_536;
+const MAX_JSON_KEYS = 131_072;
+const MAX_JSON_STRING_CODE_UNITS = 4_194_304;
+const MAX_JSON_STRING_BYTES = 16 * 1_048_576;
+const MAX_JSON_WORK = 32 * 1_048_576;
 
 /** A value copied with only own data descriptors and host-owned records. */
 export type DetachedJsonResult =
   | { readonly ok: true; readonly value: JsonValue }
   | { readonly ok: false };
 
+/** Cumulative limits used while inspecting an untrusted JSON-shaped value. */
+export interface JsonPreflightLimits {
+  readonly maxDepth: number;
+  readonly maxContainerEntries: number;
+  readonly maxNodes: number;
+  readonly maxKeys: number;
+  readonly maxStringCodeUnits: number;
+  readonly maxStringBytes: number;
+  readonly maxWork: number;
+}
+
+export const DEFAULT_JSON_PREFLIGHT_LIMITS: JsonPreflightLimits = Object.freeze({
+  maxDepth: MAX_JSON_DEPTH,
+  maxContainerEntries: MAX_JSON_CONTAINER_ENTRIES,
+  maxNodes: MAX_JSON_TRAVERSAL_NODES,
+  maxKeys: MAX_JSON_KEYS,
+  maxStringCodeUnits: MAX_JSON_STRING_CODE_UNITS,
+  maxStringBytes: MAX_JSON_STRING_BYTES,
+  maxWork: MAX_JSON_WORK,
+});
+
 /** Sentinel returned when a property is absent or is not a data descriptor. */
 export const MISSING_DATA_PROPERTY = Symbol("sytui.missing-data-property");
 
 interface TraversalBudget {
   remainingNodes: number;
+  remainingKeys: number;
+  remainingStringCodeUnits: number;
+  remainingStringBytes: number;
+  remainingWork: number;
 }
 
 /**
  * Copy a boundary value without invoking caller getters, iterators, or
  * Object.freeze. The returned records use non-writable own descriptors.
  */
-export function detachJsonValue(value: unknown): DetachedJsonResult {
+export function detachJsonValue(
+  value: unknown,
+  limits: JsonPreflightLimits = DEFAULT_JSON_PREFLIGHT_LIMITS,
+): DetachedJsonResult {
   try {
+    if (!preflightJsonValue(value, limits)) return { ok: false };
     return {
       ok: true,
       value: normalizeValue(value, new WEAK_SET_CONSTRUCTOR(), 0, {
-        remainingNodes: MAX_JSON_TRAVERSAL_NODES,
+        remainingNodes: limits.maxNodes,
+        remainingKeys: limits.maxKeys,
+        remainingStringCodeUnits: limits.maxStringCodeUnits,
+        remainingStringBytes: limits.maxStringBytes,
+        remainingWork: limits.maxWork,
       }),
     };
   } catch {
     return { ok: false };
+  }
+}
+
+/** Inspect an untrusted value without allocating its detached clone. */
+export function preflightJsonValue(
+  value: unknown,
+  limits: JsonPreflightLimits = DEFAULT_JSON_PREFLIGHT_LIMITS,
+): boolean {
+  if (!validLimits(limits)) return false;
+  try {
+    inspectValue(
+      value,
+      new WEAK_SET_CONSTRUCTOR(),
+      0,
+      {
+        remainingNodes: limits.maxNodes,
+        remainingKeys: limits.maxKeys,
+        remainingStringCodeUnits: limits.maxStringCodeUnits,
+        remainingStringBytes: limits.maxStringBytes,
+        remainingWork: limits.maxWork,
+      },
+      limits,
+    );
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -148,10 +210,9 @@ function normalizeValue(
   depth: number,
   budget: TraversalBudget,
 ): JsonValue {
-  if (budget.remainingNodes <= 0 || depth > MAX_JSON_DEPTH) throw new Error("JSON limit");
-  budget.remainingNodes -= 1;
+  consumeNode(budget, depth, MAX_JSON_DEPTH);
   if (value === null || typeof value === "boolean" || typeof value === "string") {
-    if (typeof value === "string") assertUnicode(value);
+    if (typeof value === "string") consumeString(value, budget);
     return value;
   }
   if (typeof value === "number") {
@@ -176,6 +237,187 @@ function normalizeValue(
   } finally {
     REFLECT_APPLY(WEAK_SET_DELETE, active, [value]);
   }
+}
+
+function inspectValue(
+  value: unknown,
+  active: WeakSet<object>,
+  depth: number,
+  budget: TraversalBudget,
+  limits: JsonPreflightLimits,
+): void {
+  consumeNode(budget, depth, limits.maxDepth);
+  if (value === null || typeof value === "boolean") return;
+  if (typeof value === "string") {
+    consumeString(value, budget);
+    return;
+  }
+  if (typeof value === "number") {
+    if (!NUMBER_IS_FINITE(value) || (NUMBER_IS_INTEGER(value) && !NUMBER_IS_SAFE_INTEGER(value))) {
+      throw new Error("JSON number");
+    }
+    return;
+  }
+  if (typeof value !== "object") throw new Error("JSON value");
+  if (REFLECT_APPLY(WEAK_SET_HAS, active, [value])) throw new Error("JSON cycle");
+  const arrayValue = ARRAY_IS_ARRAY(value);
+  if (!arrayValue) {
+    const prototype = OBJECT_GET_PROTOTYPE_OF(value);
+    if (prototype !== OBJECT_PROTOTYPE && prototype !== null) throw new Error("JSON object");
+  }
+  inspectContainer(value, active, depth, budget, limits, arrayValue);
+}
+
+function inspectContainer(
+  value: object,
+  active: WeakSet<object>,
+  depth: number,
+  budget: TraversalBudget,
+  limits: JsonPreflightLimits,
+  arrayValue: boolean,
+): void {
+  REFLECT_APPLY(WEAK_SET_ADD, active, [value]);
+  try {
+    const keys = REFLECT_OWN_KEYS(value);
+    if (keys.length > limits.maxContainerEntries) throw new Error("JSON container size");
+    consumeKeys(keys, budget);
+    if (arrayValue) inspectArrayContainer(value, keys, active, depth, budget, limits);
+    else inspectObjectContainer(value, keys, active, depth, budget, limits);
+  } finally {
+    REFLECT_APPLY(WEAK_SET_DELETE, active, [value]);
+  }
+}
+
+function inspectArrayContainer(
+  value: object,
+  keys: readonly PropertyKey[],
+  active: WeakSet<object>,
+  depth: number,
+  budget: TraversalBudget,
+  limits: JsonPreflightLimits,
+): void {
+  const lengthDescriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, "length");
+  if (
+    lengthDescriptor === undefined ||
+    !hasOwn(lengthDescriptor, "value") ||
+    typeof lengthDescriptor.value !== "number" ||
+    !NUMBER_IS_SAFE_INTEGER(lengthDescriptor.value) ||
+    lengthDescriptor.value < 0 ||
+    lengthDescriptor.value > limits.maxContainerEntries
+  ) {
+    throw new Error("JSON array length");
+  }
+  const length = lengthDescriptor.value;
+  if (keys.length !== length + 1) throw new Error("JSON array slots");
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index];
+    if (key === undefined) throw new Error("JSON object key");
+    if (key === "length") continue;
+    if (typeof key !== "string" || !isCanonicalArrayIndex(key, length)) {
+      throw new Error("JSON array key");
+    }
+  }
+  for (let index = 0; index < length; index += 1) {
+    const child = readDataProperty(value, STRING(index));
+    if (child === MISSING_DATA_PROPERTY) throw new Error("JSON array accessor");
+    inspectValue(child, active, depth + 1, budget, limits);
+  }
+}
+
+function inspectObjectContainer(
+  value: object,
+  keys: readonly PropertyKey[],
+  active: WeakSet<object>,
+  depth: number,
+  budget: TraversalBudget,
+  limits: JsonPreflightLimits,
+): void {
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index];
+    if (key === undefined || typeof key !== "string") throw new Error("JSON object key");
+    const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
+    const child = readDataProperty(value, key);
+    if (descriptor === undefined || !descriptor.enumerable || child === MISSING_DATA_PROPERTY) {
+      throw new Error("JSON object accessor");
+    }
+    inspectValue(child, active, depth + 1, budget, limits);
+  }
+}
+
+function consumeNode(budget: TraversalBudget, depth: number, maxDepth: number): void {
+  if (
+    depth > maxDepth ||
+    budget.remainingNodes <= 0 ||
+    !Number.isSafeInteger(budget.remainingNodes)
+  ) {
+    throw new Error("JSON limit");
+  }
+  budget.remainingNodes -= 1;
+  consumeWork(budget, 1);
+}
+
+function consumeKeys(keys: readonly PropertyKey[], budget: TraversalBudget): void {
+  if (keys.length > budget.remainingKeys) throw new Error("JSON key limit");
+  budget.remainingKeys -= keys.length;
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index];
+    if (key === undefined || typeof key !== "string") throw new Error("JSON object key");
+    consumeString(key, budget);
+    consumeWork(budget, 1);
+  }
+}
+
+function consumeString(value: string, budget: TraversalBudget): void {
+  if (value.length > budget.remainingStringCodeUnits) throw new Error("JSON string length");
+  budget.remainingStringCodeUnits -= value.length;
+  let bytes = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = REFLECT_APPLY(STRING_CHAR_CODE_AT, value, [index]);
+    if (code <= 0x7f) bytes += 1;
+    else if (code <= 0x7ff) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = REFLECT_APPLY(STRING_CHAR_CODE_AT, value, [index + 1]);
+      if (next < 0xdc00 || next > 0xdfff) throw new Error("JSON unicode");
+      bytes += 4;
+      index += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      throw new Error("JSON unicode");
+    } else bytes += 3;
+  }
+  if (bytes > budget.remainingStringBytes) throw new Error("JSON string bytes");
+  budget.remainingStringBytes -= bytes;
+  consumeWork(budget, value.length);
+}
+
+function consumeWork(budget: TraversalBudget, amount: number): void {
+  if (
+    !Number.isSafeInteger(amount) ||
+    amount < 0 ||
+    amount > budget.remainingWork ||
+    !Number.isSafeInteger(budget.remainingWork)
+  ) {
+    throw new Error("JSON work limit");
+  }
+  budget.remainingWork -= amount;
+}
+
+function validLimits(limits: JsonPreflightLimits): boolean {
+  return (
+    Number.isSafeInteger(limits.maxDepth) &&
+    limits.maxDepth >= 0 &&
+    Number.isSafeInteger(limits.maxContainerEntries) &&
+    limits.maxContainerEntries >= 0 &&
+    Number.isSafeInteger(limits.maxNodes) &&
+    limits.maxNodes > 0 &&
+    Number.isSafeInteger(limits.maxKeys) &&
+    limits.maxKeys >= 0 &&
+    Number.isSafeInteger(limits.maxStringCodeUnits) &&
+    limits.maxStringCodeUnits >= 0 &&
+    Number.isSafeInteger(limits.maxStringBytes) &&
+    limits.maxStringBytes >= 0 &&
+    Number.isSafeInteger(limits.maxWork) &&
+    limits.maxWork > 0
+  );
 }
 
 function normalizeArray(

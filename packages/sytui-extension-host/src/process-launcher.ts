@@ -13,7 +13,11 @@ import {
   type ProcessBoundary,
 } from "./process-boundary.ts";
 import { trustedDarwinProcessEnvironment } from "./darwin-process-boundary.ts";
-import { nodePermissionArgumentsForTrusted } from "./process-permission.ts";
+import {
+  nodePermissionArgumentsForTrusted,
+  verifyNodeWorkerIdentity,
+  type NodeWorkerIdentity,
+} from "./process-permission.ts";
 import { COMPONENT_PROCESS_SOURCE } from "./process-source.ts";
 import { encodeUtf8 } from "./trusted-bytes.ts";
 
@@ -41,6 +45,8 @@ const DEFAULT_PROCESS_LAUNCH_HOOKS: ProcessLaunchHooks = {};
 
 export interface SpawnedProcess {
   readonly process: ChildProcess;
+  readonly nodeExecutable: string;
+  readonly nodeIdentity: NodeWorkerIdentity;
   readonly cgroupPath: string | null;
   readonly releaseCgroup: (() => void) | null;
   readonly cleanupRoot: (() => void) | null;
@@ -119,6 +125,9 @@ export function spawnProcess(
   configuration: string,
   hooks: ProcessLaunchHooks = DEFAULT_PROCESS_LAUNCH_HOOKS,
 ): SpawnedProcess {
+  if (!verifyNodeWorkerIdentity(boundary.nodeExecutable, boundary.nodeIdentity)) {
+    throw new Error("Component process runtime changed after boundary admission");
+  }
   const permissionArguments = nodePermissionArgumentsForTrusted();
   if (permissionArguments === null) {
     throw new Error("Component process requires Node permission mode");
@@ -200,6 +209,8 @@ function spawnDarwinProcess(
       configurationFd = null;
       return {
         process: childProcess,
+        nodeExecutable: boundary.nodeExecutable,
+        nodeIdentity: boundary.nodeIdentity,
         cgroupPath: null,
         releaseCgroup: null,
         cleanupRoot: null,
@@ -230,6 +241,8 @@ function spawnDarwinProcess(
   const configurationStream = childProcess.stdio[3];
   return {
     process: childProcess,
+    nodeExecutable: boundary.nodeExecutable,
+    nodeIdentity: boundary.nodeIdentity,
     cgroupPath: null,
     releaseCgroup: null,
     cleanupRoot: null,
@@ -295,6 +308,8 @@ function spawnLinuxProcess(
     }
     return {
       process: childProcess,
+      nodeExecutable: boundary.nodeExecutable,
+      nodeIdentity: boundary.nodeIdentity,
       cgroupPath: cgroup.path,
       releaseCgroup: cgroup.release,
       cleanupRoot,

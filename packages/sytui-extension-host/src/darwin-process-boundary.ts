@@ -6,6 +6,8 @@ import {
   nodePermissionArgumentsFor,
   resolveNodeWorkerRuntime,
   resolveTrustedNodeWorkerRuntime,
+  verifyNodeWorkerIdentity,
+  type NodeWorkerIdentity,
   type NodeWorkerRuntime,
 } from "./process-permission.ts";
 import { decodeProcessOutput } from "./trusted-bytes.ts";
@@ -48,6 +50,7 @@ export interface DarwinProcessBoundary {
   readonly kind: "darwin-sandbox";
   readonly executable: "/usr/bin/sandbox-exec";
   readonly nodeExecutable: string;
+  readonly nodeIdentity: NodeWorkerIdentity;
   readonly profile: string;
   readonly accounting: "shared-ps";
 }
@@ -140,10 +143,12 @@ export function verifyDarwinProcessBoundary(
   } catch {
     return null;
   }
+  if (!verifyNodeWorkerIdentity(nodeWorker.executable, nodeWorker.identity)) return null;
   return {
     kind: "darwin-sandbox",
     executable: "/usr/bin/sandbox-exec",
     nodeExecutable: nodeWorker.executable,
+    nodeIdentity: nodeWorker.identity,
     profile,
     accounting: "shared-ps",
   };

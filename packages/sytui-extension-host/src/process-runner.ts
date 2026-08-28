@@ -11,11 +11,20 @@ import {
 import { boundedJsonFrame, encodedByteLength } from "./bounded-json.ts";
 import {
   trustedProcessBoundaryAvailability,
+  verifyLinuxProcessNodeWorkerIdentity,
   verifyLinuxProcessCgroupMembership,
   type ResidentMemoryAccounting,
 } from "./process-boundary.ts";
 import { killLinuxProcessGroup, spawnProcess } from "./process-launcher.ts";
-import { SHARED_RESIDENT_MEMORY_MONITOR } from "./resident-memory-monitor.ts";
+import {
+  verifyNodeWorkerIdentity,
+  verifyNodeWorkerProcessIdentity,
+  type NodeWorkerIdentity,
+} from "./process-permission.ts";
+import {
+  SHARED_RESIDENT_MEMORY_MONITOR,
+  type ResidentMemoryMonitorReservation,
+} from "./resident-memory-monitor.ts";
 import {
   concatBytes,
   copyBytes,
@@ -100,6 +109,8 @@ export class ProcessComponentRunner implements ComponentRunner {
   readonly #closePromise: Promise<void>;
   readonly #ready: Promise<void>;
   readonly #accounting: ResidentMemoryAccounting;
+  readonly #nodeExecutable: string;
+  readonly #nodeIdentity: NodeWorkerIdentity;
   readonly #killProcessGroup: boolean;
   readonly #cgroupPath: string | null;
   #cleanupRoot: (() => void) | null = null;
@@ -112,6 +123,8 @@ export class ProcessComponentRunner implements ComponentRunner {
   #terminationPromise: Promise<void> | null = null;
   #cleanupComplete = false;
   #cleanupFailure: Error | null = null;
+  #startupFailure: Error | null = null;
+  #startupCleanup: Promise<void> | null = null;
   #clearTermination = (attempt: Promise<void>): void => {
     if (this.#terminationPromise === attempt) {
       this.#terminationPromise = null;
@@ -126,6 +139,7 @@ export class ProcessComponentRunner implements ComponentRunner {
   };
   #readyTimer: ReturnType<typeof setTimeout> | null = null;
   #releaseMemoryMonitor: (() => void) | null = null;
+  #monitorReservation: ResidentMemoryMonitorReservation | null = null;
   #releaseCgroup: (() => void) | null = null;
 
   constructor(artifactBytes: string, options: ProcessRunnerOptions) {
@@ -156,14 +170,27 @@ export class ProcessComponentRunner implements ComponentRunner {
     if (config === null) {
       throw new RangeError("Component artifact process configuration exceeded its frame limit");
     }
-    const spawned = spawnProcess(
-      boundary.boundary,
-      limits,
-      options.stackBytes,
-      options.memoryBytes,
-      config,
-    );
+    const monitorReservation = SHARED_RESIDENT_MEMORY_MONITOR.reserve();
+    if (monitorReservation === null) {
+      throw new Error("Component process memory monitor capacity is exhausted");
+    }
+    let spawned: ReturnType<typeof spawnProcess>;
+    try {
+      spawned = spawnProcess(
+        boundary.boundary,
+        limits,
+        options.stackBytes,
+        options.memoryBytes,
+        config,
+      );
+    } catch (cause: unknown) {
+      monitorReservation.release();
+      throw cause;
+    }
+    this.#monitorReservation = monitorReservation;
     this.#process = spawned.process;
+    this.#nodeExecutable = spawned.nodeExecutable;
+    this.#nodeIdentity = spawned.nodeIdentity;
     this.#cgroupPath = spawned.cgroupPath;
     this.#releaseCgroup = spawned.releaseCgroup;
     this.#cleanupRoot = spawned.cleanupRoot;
@@ -179,6 +206,8 @@ export class ProcessComponentRunner implements ComponentRunner {
     this.#process.on("close", (code, signal) => {
       this.#releaseMemoryMonitor?.();
       this.#releaseMemoryMonitor = null;
+      this.#monitorReservation?.release();
+      this.#monitorReservation = null;
       this.#stopReadyTimer();
       if (!this.#terminated) {
         this.#fail(
@@ -191,35 +220,36 @@ export class ProcessComponentRunner implements ComponentRunner {
     if (!spawned.configurationReady) {
       const configStream = spawned.configurationStream;
       if (configStream === null || !isWritable(configStream)) {
-        this.#terminated = true;
-        void this.#terminateProcess().catch(this.#recordCleanupFailure);
-        throw new Error("Component artifact process configuration channel is unavailable");
+        this.#ownStartupFailure(
+          new Error("Component artifact process configuration channel is unavailable"),
+        );
+        return;
       }
       try {
         configStream.end(encodeUtf8(config));
       } catch (cause: unknown) {
-        this.#terminated = true;
-        void this.#terminateProcess().catch(this.#recordCleanupFailure);
-        throw cause;
+        this.#ownStartupFailure(toError(cause, "Component artifact process configuration failed"));
+        return;
       }
     }
     const pid = this.#process.pid;
     if (pid === undefined) {
-      this.#fail(new Error("Component artifact process has no process identifier"));
-      throw new Error("Component artifact process has no process identifier");
+      this.#ownStartupFailure(new Error("Component artifact process has no process identifier"));
+      return;
     }
-    this.#releaseMemoryMonitor = SHARED_RESIDENT_MEMORY_MONITOR.register(
-      this.#accounting,
+    this.#releaseMemoryMonitor = monitorReservation.attach(
       pid,
+      this.#accounting,
       this.#memoryBytes,
       this.#cgroupPath,
       () => this.#fail(new Error("Component artifact process exceeded its memory limit")),
       (cause) => this.#fail(cause),
     );
     if (this.#releaseMemoryMonitor === null) {
-      this.#fail(new Error("Component process memory monitor capacity is exhausted"));
-      throw new Error("Component process memory monitor capacity is exhausted");
+      this.#ownStartupFailure(new Error("Component process memory monitor capacity is exhausted"));
+      return;
     }
+    this.#monitorReservation = null;
     this.#readyTimer = setTimeout(() => {
       if (!this.#readyObserved) {
         this.#fail(new Error("Component artifact process did not reach its ready boundary"));
@@ -251,8 +281,49 @@ export class ProcessComponentRunner implements ComponentRunner {
     return this.#terminate();
   }
 
+  #ownStartupFailure(failure: Error): void {
+    this.#startupFailure = failure;
+    this.#terminated = true;
+    this.#releaseMemoryMonitor?.();
+    this.#releaseMemoryMonitor = null;
+    this.#monitorReservation?.release();
+    this.#monitorReservation = null;
+    this.#stopReadyTimer();
+    const closed = new Error("Component artifact process startup failed");
+    this.#rejectReady?.(closed);
+    this.#resolveReady = null;
+    this.#rejectReady = null;
+    const pending = [...this.#pending.values()];
+    this.#pending.clear();
+    for (const call of pending) call.reject(closed);
+    const cleanup = this.#terminateProcess();
+    this.#startupCleanup = cleanup;
+    void cleanup.catch(this.#recordCleanupFailure);
+  }
+
+  async #awaitStartupFailure(): Promise<never> {
+    const failure = this.#startupFailure;
+    if (failure === null) {
+      throw new Error("Component artifact process is closed", { cause: this.#cleanupFailure });
+    }
+    try {
+      await this.#startupCleanup;
+    } catch (cause: unknown) {
+      const cleanupError = new AggregateError(
+        [failure, toError(cause, "Failed to clean up Component artifact process")],
+        "Component process startup and cleanup failed",
+      );
+      Object.defineProperty(cleanupError, "cause", { value: failure });
+      throw cleanupError;
+    }
+    throw failure;
+  }
+
   async #call(request: ProcessRequest): Promise<unknown> {
-    if (this.#terminated) throw new Error("Component artifact process is closed");
+    if (this.#terminated) {
+      await this.#awaitStartupFailure();
+      throw new Error("Component artifact process is closed", { cause: this.#startupFailure });
+    }
     const frame = boundedJsonFrame(request.request, this.#messageBytes);
     if (frame === null) {
       throw new ComponentRunnerBoundaryError("input-limit", request.operation, this.#messageBytes);
@@ -396,6 +467,8 @@ export class ProcessComponentRunner implements ComponentRunner {
     this.#terminated = true;
     this.#releaseMemoryMonitor?.();
     this.#releaseMemoryMonitor = null;
+    this.#monitorReservation?.release();
+    this.#monitorReservation = null;
     this.#stopReadyTimer();
     const failure = new Error("Component artifact process failed");
     this.#rejectReady?.(failure);
@@ -411,6 +484,8 @@ export class ProcessComponentRunner implements ComponentRunner {
     this.#terminated = true;
     this.#releaseMemoryMonitor?.();
     this.#releaseMemoryMonitor = null;
+    this.#monitorReservation?.release();
+    this.#monitorReservation = null;
     this.#stopReadyTimer();
     const closed = new Error("Component artifact process is closed");
     this.#rejectReady?.(closed);
@@ -432,12 +507,17 @@ export class ProcessComponentRunner implements ComponentRunner {
   }
 
   #readyBoundaryIsContained(): boolean {
-    if (this.#cgroupPath === null) return true;
     const pid = this.#process.pid;
     if (pid === undefined) return false;
+    if (this.#cgroupPath === null) {
+      return (
+        verifyNodeWorkerIdentity(this.#nodeExecutable, this.#nodeIdentity) &&
+        (process.platform !== "linux" || verifyNodeWorkerProcessIdentity(pid, this.#nodeIdentity))
+      );
+    }
     try {
       verifyLinuxProcessCgroupMembership(this.#cgroupPath, pid, true);
-      return true;
+      return verifyLinuxProcessNodeWorkerIdentity(this.#cgroupPath, this.#nodeIdentity);
     } catch {
       return false;
     }

@@ -10,6 +10,9 @@ import {
   nodePermissionArgumentsForTrusted,
   resolveNodeWorkerRuntime,
   resolveTrustedNodeWorkerRuntime,
+  verifyNodeWorkerIdentity,
+  verifyNodeWorkerProcessIdentity,
+  type NodeWorkerIdentity,
   type NodeWorkerRuntime,
 } from "./process-permission.ts";
 import { decodeProcessOutput } from "./trusted-bytes.ts";
@@ -40,6 +43,7 @@ export interface LinuxProcessBoundary {
   readonly kind: "linux-isolated-process";
   readonly executable: "/usr/bin/unshare";
   readonly nodeExecutable: string;
+  readonly nodeIdentity: NodeWorkerIdentity;
   readonly accounting: "cgroup-memory";
   readonly cgroupRoot: "/sys/fs/cgroup";
 }
@@ -56,7 +60,11 @@ export {
   nodePermissionArgumentsFor,
   resolveNodeWorkerRuntime,
 } from "./process-permission.ts";
-export type { NodePermissionOptions, NodeWorkerRuntime } from "./process-permission.ts";
+export type {
+  NodePermissionOptions,
+  NodeWorkerIdentity,
+  NodeWorkerRuntime,
+} from "./process-permission.ts";
 
 export interface LinuxProcessCgroup {
   readonly path: string;
@@ -142,6 +150,7 @@ function detachProcessBoundary(boundary: ProcessBoundary): ProcessBoundary {
       kind: "darwin-sandbox" as const,
       executable: boundary.executable,
       nodeExecutable: boundary.nodeExecutable,
+      nodeIdentity: detachNodeWorkerIdentity(boundary.nodeIdentity),
       profile: boundary.profile,
       accounting: "shared-ps" as const,
     };
@@ -150,6 +159,7 @@ function detachProcessBoundary(boundary: ProcessBoundary): ProcessBoundary {
     kind: "linux-isolated-process" as const,
     executable: boundary.executable,
     nodeExecutable: boundary.nodeExecutable,
+    nodeIdentity: detachNodeWorkerIdentity(boundary.nodeIdentity),
     accounting: "cgroup-memory" as const,
     cgroupRoot: boundary.cgroupRoot,
   };
@@ -161,6 +171,7 @@ function freezeProcessBoundary(boundary: ProcessBoundary): ProcessBoundary {
       kind: "darwin-sandbox" as const,
       executable: boundary.executable,
       nodeExecutable: boundary.nodeExecutable,
+      nodeIdentity: Object.freeze(detachNodeWorkerIdentity(boundary.nodeIdentity)),
       profile: boundary.profile,
       accounting: "shared-ps" as const,
     });
@@ -169,6 +180,7 @@ function freezeProcessBoundary(boundary: ProcessBoundary): ProcessBoundary {
     kind: "linux-isolated-process" as const,
     executable: boundary.executable,
     nodeExecutable: boundary.nodeExecutable,
+    nodeIdentity: Object.freeze(detachNodeWorkerIdentity(boundary.nodeIdentity)),
     accounting: "cgroup-memory" as const,
     cgroupRoot: boundary.cgroupRoot,
   });
@@ -559,12 +571,45 @@ function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): LinuxProcess
   ) {
     return null;
   }
+  if (!verifyNodeWorkerIdentity(nodeWorker.executable, nodeWorker.identity)) return null;
   return {
     kind: "linux-isolated-process",
     executable: "/usr/bin/unshare",
     nodeExecutable: nodeWorker.executable,
+    nodeIdentity: nodeWorker.identity,
     accounting: "cgroup-memory",
     cgroupRoot: LINUX_CGROUP_ROOT,
+  };
+}
+
+/** Verify that a Linux cgroup contains the exact attested Node image. */
+export function verifyLinuxProcessNodeWorkerIdentity(
+  path: string,
+  identity: NodeWorkerIdentity,
+): boolean {
+  try {
+    const members = readLinuxCgroupMembers(path);
+    let matches = 0;
+    for (const pid of members) {
+      if (verifyNodeWorkerProcessIdentity(pid, identity)) matches += 1;
+    }
+    return matches === 1;
+  } catch {
+    return false;
+  }
+}
+
+function detachNodeWorkerIdentity(identity: NodeWorkerIdentity): NodeWorkerIdentity {
+  return {
+    device: identity.device,
+    inode: identity.inode,
+    size: identity.size,
+    mode: identity.mode,
+    uid: identity.uid,
+    gid: identity.gid,
+    modifiedMs: identity.modifiedMs,
+    changedMs: identity.changedMs,
+    sha256: identity.sha256,
   };
 }
 
@@ -611,6 +656,7 @@ function probeLinuxProcessCgroup(nodeWorker: NodeWorkerRuntime): boolean {
         kind: "linux-isolated-process",
         executable: "/usr/bin/unshare",
         nodeExecutable: nodeWorker.executable,
+        nodeIdentity: nodeWorker.identity,
         accounting: "cgroup-memory",
         cgroupRoot: LINUX_CGROUP_ROOT,
       },

@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -694,6 +696,22 @@ function resolveTargetDirectory(packageDirectory) {
   return basename(resolved) === "package.json" ? dirname(resolved) : resolved;
 }
 
+function addBunWorkerProvenance(environment) {
+  if (typeof process.versions.bun !== "string") return environment;
+  const configuredExecutable = environment.npm_node_execpath;
+  const executable =
+    typeof configuredExecutable === "string" ? realpathSync(configuredExecutable) : undefined;
+  if (typeof executable !== "string" || !executable.startsWith("/")) {
+    throw new Error("Bun packed checks require the host-provided npm_node_execpath");
+  }
+  const digest = createHash("sha256").update(readFileSync(executable)).digest("hex");
+  return {
+    ...environment,
+    SYTUI_NODE_WORKER_EXECUTABLE: executable,
+    SYTUI_NODE_WORKER_SHA256: digest,
+  };
+}
+
 export function runPackCheck(
   packageDirectory,
   { requireAggregate = false, offlineInstall = false } = {},
@@ -712,7 +730,7 @@ export function runPackCheck(
   mkdirSync(cacheDirectory, { recursive: true });
   mkdirSync(packsDirectory, { recursive: true });
   mkdirSync(consumerDirectory, { recursive: true });
-  const environment = {
+  const environment = addBunWorkerProvenance({
     ...process.env,
     npm_config_audit: "false",
     npm_config_cache: cacheDirectory,
@@ -721,7 +739,7 @@ export function runPackCheck(
     npm_config_offline: "true",
     npm_config_progress: "false",
     npm_config_update_notifier: "false",
-  };
+  });
   const tarballs = new Map();
   const packedManifests = new Map();
   const packagedClosureDirectory = process.env.SYTUI_PACKAGED_CLOSURE_DIR;

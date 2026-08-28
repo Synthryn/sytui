@@ -35,12 +35,14 @@ import {
 } from "./contracts.ts";
 import {
   detachJsonValue,
+  preflightJsonValue,
   hasExactDataKeys,
   immutableArray,
   immutableRecord,
   isDetachedArray,
   readDataProperty,
   MISSING_DATA_PROPERTY,
+  type JsonPreflightLimits,
 } from "./detached-record.ts";
 import { containsString, resolveGrant } from "./grant-policy.ts";
 import { encodeUtf8 } from "./trusted-bytes.ts";
@@ -121,6 +123,25 @@ const REQUIRED_POSITIVE_RESOURCE_KEYS = [
   "outputBytes",
 ] as const;
 const MAX_IDENTIFIER_LENGTH = 128;
+
+const MANIFEST_PREFLIGHT_LIMITS: JsonPreflightLimits = Object.freeze({
+  maxDepth: 16,
+  maxContainerEntries: 256,
+  maxNodes: 1_024,
+  maxKeys: 512,
+  maxStringCodeUnits: 128 * 1_024,
+  maxStringBytes: 256 * 1_024,
+  maxWork: 1_024 * 1_024,
+});
+const POLICY_PREFLIGHT_LIMITS: JsonPreflightLimits = Object.freeze({
+  maxDepth: 16,
+  maxContainerEntries: 1_024,
+  maxNodes: 4_096,
+  maxKeys: 2_048,
+  maxStringCodeUnits: 2 * 1_024 * 1_024,
+  maxStringBytes: 2 * 1_024 * 1_024,
+  maxWork: 8 * 1_024 * 1_024,
+});
 
 const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
 const OBJECT_HAS_OWN = Object.hasOwn;
@@ -205,8 +226,22 @@ export function runnerBudget(profile: ResourceProfile): ComponentRunnerBudget {
   };
 }
 
-function normalizeAdmissionJson(value: unknown, operation: string): ComponentHostResult<JsonValue> {
-  const normalized = detachJsonValue(value);
+function normalizeAdmissionJson(
+  value: unknown,
+  operation: string,
+  limits: JsonPreflightLimits,
+): ComponentHostResult<JsonValue> {
+  if (!preflightJsonValue(value, limits)) {
+    return componentFailure(
+      "SYTUI_COMPONENT_INVALID_INPUT",
+      "invalid-input",
+      operation,
+      ["a closed Component value within cumulative admission budgets"],
+      ["admission preflight limit exceeded"],
+      "reduce the Component manifest or policy before admission",
+    );
+  }
+  const normalized = detachJsonValue(value, limits);
   if (normalized.ok) return componentSuccess(normalized.value);
   return componentFailure(
     "SYTUI_COMPONENT_INVALID_INPUT",
@@ -219,7 +254,7 @@ function normalizeAdmissionJson(value: unknown, operation: string): ComponentHos
 }
 
 function parseManifest(value: unknown): ComponentHostResult<ComponentManifest> {
-  const normalized = normalizeAdmissionJson(value, "component.manifest");
+  const normalized = normalizeAdmissionJson(value, "component.manifest", MANIFEST_PREFLIGHT_LIMITS);
   if (!normalized.ok) return normalized;
   const object = asObject(normalized.value);
   if (object === null || !hasExactKeys(object, MANIFEST_KEYS, ["extensionApi"])) {
@@ -313,7 +348,7 @@ function parseManifest(value: unknown): ComponentHostResult<ComponentManifest> {
 }
 
 function parsePolicy(value: unknown): ComponentHostResult<ComponentHostPolicy> {
-  const normalized = normalizeAdmissionJson(value, "component.policy");
+  const normalized = normalizeAdmissionJson(value, "component.policy", POLICY_PREFLIGHT_LIMITS);
   if (!normalized.ok) return normalized;
   const object = asObject(normalized.value);
   if (
