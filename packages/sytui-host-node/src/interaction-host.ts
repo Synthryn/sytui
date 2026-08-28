@@ -86,8 +86,10 @@ import { repeatWheelReceipt, repeatWheelReceiptAsync } from "./interaction-wheel
 export type {
   InputInteractionArtifactLimits,
   InputInteractionArtifactPreparation,
+  InputInteractionArtifactSource,
   InputInteractionArtifactSnapshot,
   InputInteractionArtifacts,
+  InputInteractionCommandTarget,
   InputInteractionParent,
 } from "./interaction-artifacts.ts";
 export type { InputInteractionPublicationLease } from "./interaction-lease.ts";

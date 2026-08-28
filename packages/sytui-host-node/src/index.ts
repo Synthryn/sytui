@@ -184,6 +184,7 @@ export { InputInteractionHost } from "./interaction-host.ts";
 export { createInputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 export type {
   InputInteractionArtifactPreparation,
+  InputInteractionArtifactSource,
   InputInteractionArtifactLimits,
   InputInteractionArtifactSnapshot,
   InputInteractionAsyncCommandHandler,
@@ -194,6 +195,7 @@ export type {
   InputInteractionAsyncPasteHandler,
   InputInteractionAsyncTextHandler,
   InputInteractionCommandHandler,
+  InputInteractionCommandTarget,
   InputInteractionCompositionHandler,
   InputInteractionArtifacts,
   InputInteractionHandlerResult,

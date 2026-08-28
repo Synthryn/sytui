@@ -3,8 +3,6 @@ import {
   EventDispatcher,
   FocusManager,
   HitTester,
-  type SceneRenderCommandTarget,
-  type SceneRenderResult,
   type CommandDefinition,
   type FocusScopeDefinition,
   type HitRegion,
@@ -13,6 +11,34 @@ import {
   type InteractionTarget,
 } from "@sytui/core";
 import type { AccessibilitySnapshot, Uint64String } from "@sytui/spec";
+
+/**
+ * Host-neutral interaction metadata supplied with one native commit.
+ *
+ * Keeping this boundary structural is intentional: the host validates and
+ * publishes semantic metadata, but it must not depend on a framework's scene
+ * or visual-rendering representation.
+ */
+export interface InputInteractionArtifactSource {
+  readonly accessibility: AccessibilitySnapshot;
+  readonly bindings: readonly CommandDefinition[];
+  readonly commandTargets?: readonly InputInteractionCommandTarget[];
+  readonly focusOrder: readonly bigint[];
+  readonly focusScopes: readonly FocusScopeDefinition[];
+  readonly hitRegions: readonly HitRegion[];
+  readonly parents: readonly InputInteractionParent[];
+  readonly sceneRevision: Uint64String;
+  readonly sessionGeneration: Uint64String;
+  readonly targets: readonly InteractionTarget[];
+}
+
+/** Maps a registered command back to the authored semantic action. */
+export interface InputInteractionCommandTarget {
+  readonly commandId: string;
+  readonly semanticCommandId: string;
+  readonly actionId: bigint;
+  readonly nodeId: bigint;
+}
 
 export interface InputInteractionArtifacts {
   readonly hitRegions: readonly HitRegion[];
@@ -35,8 +61,8 @@ export interface InputInteractionArtifactLimits {
 export interface InputInteractionArtifactSnapshot extends InputInteractionArtifacts {
   readonly accessibility: AccessibilitySnapshot;
   readonly bindings: readonly CommandDefinition[];
-  /** Maps registry IDs back to the authored scene action when IDs are scoped. */
-  readonly commandTargets?: readonly SceneRenderCommandTarget[];
+  /** Maps registry IDs back to the authored action when IDs are scoped. */
+  readonly commandTargets?: readonly InputInteractionCommandTarget[];
   readonly focusOrder: readonly bigint[];
   readonly focusScopes: readonly FocusScopeDefinition[];
   readonly parents: readonly InputInteractionParent[];
@@ -63,24 +89,21 @@ export interface InputInteractionParent {
   readonly parentId: bigint | null;
 }
 
-/**
- * Adapt one core render publication without rebuilding its interaction graph
- * in a host or framework adapter.
- */
+/** Adapt one semantic publication without rebuilding its interaction graph. */
 export function createInputInteractionArtifactSnapshot(
-  rendered: SceneRenderResult,
+  source: InputInteractionArtifactSource,
 ): InputInteractionArtifactSnapshot {
   return Object.freeze({
-    accessibility: rendered.accessibility,
-    bindings: rendered.bindings,
-    commandTargets: rendered.commandTargets,
-    focusOrder: rendered.focusOrder,
-    focusScopes: rendered.focusScopes,
-    hitRegions: rendered.hitRegions,
-    parents: rendered.parents,
-    sceneRevision: rendered.frame.sceneRevision,
-    sessionGeneration: rendered.accessibility.sessionGeneration,
-    targets: rendered.targets,
+    accessibility: source.accessibility,
+    bindings: source.bindings,
+    commandTargets: source.commandTargets,
+    focusOrder: source.focusOrder,
+    focusScopes: source.focusScopes,
+    hitRegions: source.hitRegions,
+    parents: source.parents,
+    sceneRevision: source.sceneRevision,
+    sessionGeneration: source.sessionGeneration,
+    targets: source.targets,
   });
 }
 
