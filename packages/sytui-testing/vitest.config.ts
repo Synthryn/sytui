@@ -5,9 +5,7 @@ type TestProfile = "all" | "fast" | "stress";
 
 const profile = readProfile();
 const include =
-  profile === "stress"
-    ? ["test/**/*.stress.test.ts"]
-    : ["test/**/*.test.ts", "test/**/*.test.mjs"];
+  profile === "stress" ? ["test/**/*.stress.test.ts"] : ["test/**/*.test.ts", "test/**/*.test.mjs"];
 
 export default defineConfig({
   test: {
