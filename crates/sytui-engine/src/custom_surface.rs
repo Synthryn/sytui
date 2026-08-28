@@ -314,6 +314,9 @@ impl NativeState {
                 self.output_spans, limits.max_output_spans
             )));
         }
+        // Output text is a separate bounded representation. In particular,
+        // a tab is one semantic unit but expands to several visual spaces.
+        self.add_text(&span.text, limits)?;
         self.spans.push(span);
         Ok(())
     }
@@ -350,6 +353,7 @@ pub fn render_custom_surface(
     }
 
     let mut state = NativeState::new();
+    state.add_text(&input.profile, input.limits)?;
     let mut cells = Vec::new();
     let mut runs = Vec::new();
     for cell in &input.cells {
@@ -359,6 +363,7 @@ pub fn render_custom_surface(
         render_run(run, &input, profile, &mut state, &mut runs)?;
     }
     let frame_hash = fingerprint_output(&input, &state.spans);
+    state.add_text(&frame_hash.to_string(), input.limits)?;
     Ok(CustomSurfaceRenderOutput {
         cells,
         runs,
