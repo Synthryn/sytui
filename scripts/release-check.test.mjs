@@ -19,6 +19,7 @@ import test from "node:test";
 import { buildPackages, packageBuildOrder } from "./build-packages.mjs";
 import {
   assertReleaseContract,
+  assertCleanReleaseSource,
   assertNativeAggregateCandidate,
   assertSupportedReleaseHost,
   createReleaseEnvironment,
@@ -33,6 +34,7 @@ function writeMinimalReleaseFixture() {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-release-check-"));
   mkdirSync(join(fixture, "packages"), { recursive: true });
   cpSync(join(ROOT, "package.json"), join(fixture, "package.json"));
+  cpSync(join(ROOT, ".gitignore"), join(fixture, ".gitignore"));
   for (const file of ["LICENSE", "THIRD-PARTY-NOTICES"]) {
     cpSync(join(ROOT, file), join(fixture, file));
   }
@@ -58,7 +60,32 @@ function writeMinimalReleaseFixture() {
     );
   }
   writeAggregateCandidate(fixture);
+  initializeGitFixture(fixture);
   return fixture;
+}
+
+function initializeGitFixture(fixture) {
+  for (const args of [
+    ["init", "--quiet"],
+    ["add", "--all"],
+    [
+      "-c",
+      "user.name=SyTUI release fixture",
+      "-c",
+      "user.email=release-fixture@example.invalid",
+      "commit",
+      "--quiet",
+      "-m",
+      "fixture",
+    ],
+  ]) {
+    const result = spawnSync("git", args, {
+      cwd: fixture,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    assert.equal(result.status, 0, result.stderr);
+  }
 }
 
 function writeAggregateCandidate(fixture) {
@@ -405,6 +432,46 @@ void test("parses only the documented command modes", () => {
   });
   assert.throws(() => parseArguments(["--network"]), /unknown release option/u);
   assert.match(releaseHelp(), /never publishes and forces npm registry requests offline/u);
+});
+
+void test("requires a clean source worktree and permits only declared generated output", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const candidate = assertCleanReleaseSource(fixture);
+    assert.match(candidate.revision, /^[0-9a-f]{40}$/u);
+    assert.match(candidate.tree, /^[0-9a-f]{40}$/u);
+
+    const generatedOutput = join(fixture, "packages/sytui/dist/generated.js");
+    mkdirSync(join(generatedOutput, ".."), { recursive: true });
+    writeFileSync(generatedOutput, "generated\n");
+    assert.doesNotThrow(() => assertCleanReleaseSource(fixture, candidate));
+
+    const packagePath = join(fixture, "package.json");
+    const packageBytes = readFileSync(packagePath);
+    writeFileSync(packagePath, Buffer.concat([packageBytes, Buffer.from("\n")]));
+    let childCalls = 0;
+    assert.throws(
+      () =>
+        runReleaseCheck({
+          root: fixture,
+          execute() {
+            childCalls += 1;
+          },
+        }),
+      /release source\/worktree is dirty or untracked/u,
+    );
+    assert.equal(childCalls, 0);
+    writeFileSync(packagePath, packageBytes);
+
+    const ignoredNonOutput = join(fixture, "unexpected.log");
+    writeFileSync(ignoredNonOutput, "not generated release output\n");
+    assert.throws(
+      () => assertCleanReleaseSource(fixture, candidate),
+      /release source\/worktree is dirty or untracked/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
 });
 
 void test("dry-run executes validation gates and never a publish command", () => {

@@ -131,6 +131,11 @@ always resolves dependencies online from crates.io using `Cargo.lock` and
 `npm run publish:dry-run` runs the same read-only gate without publishing and
 uses an unreachable npm registry for its package checks.
 
+The release gate records the candidate Git revision before validating package,
+release, and TypeScript inputs and requires a clean source worktree before and
+after every child gate. Only the declared build output directories are
+excluded from that check.
+
 The release gate isolates HOME, Cargo, npm, and Git configuration while
 preserving proxy and certificate settings needed to reach crates.io. It
 validates the pinned Rust toolchain and its recorded provenance before running

@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertSupportedReleaseHost, createReleaseEnvironment } from "./release-environment.mjs";
@@ -21,6 +21,23 @@ const NATIVE_REPRODUCIBILITY = Object.freeze({
   SOURCE_DATE_EPOCH: "0",
   SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1",
 });
+const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
+const GENERATED_OUTPUT_PATHS = Object.freeze([
+  "node_modules/",
+  "target/",
+  "dist/",
+  "coverage/",
+  ".cache/",
+  "debug/",
+  "packages/*/node_modules/",
+  "packages/*/dist/",
+  "packages/*/coverage/",
+  "packages/sytui-host-node/.native-cells/",
+  "examples/*/node_modules/",
+  "examples/*/dist/",
+  "examples/*/coverage/",
+  "benchmarks/*/results/",
+]);
 const CANONICAL_NATIVE_CELLS = Object.freeze([
   Object.freeze({
     id: "darwin-arm64",
@@ -727,8 +744,138 @@ export function releaseHelp() {
     "and allows pack checks to use only their ephemeral loopback registry.",
     "The gate resolves and verifies cargo/rustc from the repository toolchain file.",
     "Release checks support Linux and macOS; Windows fails closed until its MSVC/SDK environment is validated.",
+    "The source worktree must be clean; only declared build output directories may differ.",
     "Child processes are not an operating-system network sandbox.",
   ].join("\n");
+}
+
+function releaseGitEnvironment() {
+  const environment = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) =>
+        ![
+          "GIT_DIR",
+          "GIT_WORK_TREE",
+          "GIT_INDEX_FILE",
+          "GIT_COMMON_DIR",
+          "GIT_OBJECT_DIRECTORY",
+          "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        ].includes(name),
+    ),
+  );
+  Object.assign(environment, {
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_OPTIONAL_LOCKS: "0",
+    GIT_TERMINAL_PROMPT: "0",
+  });
+  return environment;
+}
+
+function readGit(args, root, label) {
+  const result = spawnSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    env: releaseGitEnvironment(),
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  if (result.error !== undefined) {
+    throw new Error(`release ${label} cannot be inspected: ${result.error.message}`, {
+      cause: result.error,
+    });
+  }
+  if (result.status !== 0) {
+    const detail = [result.stdout, result.stderr]
+      .filter((value) => typeof value === "string" && value.length > 0)
+      .join("\n")
+      .trim();
+    throw new Error(
+      `release ${label} cannot be inspected${detail.length > 0 ? `: ${detail}` : ""}`,
+    );
+  }
+  return result.stdout;
+}
+
+function generatedOutputPath(path) {
+  const normalized = path.replaceAll("\\", "/").replace(/\/+$/u, "");
+  if (normalized.length === 0) return false;
+  const pathSegments = normalized.split("/");
+  return GENERATED_OUTPUT_PATHS.some((pattern) => {
+    const directoryPattern = pattern.endsWith("/");
+    const patternSegments = pattern.replace(/\/$/u, "").split("/");
+    if (!directoryPattern && pathSegments.length !== patternSegments.length) return false;
+    if (directoryPattern && pathSegments.length < patternSegments.length) return false;
+    return patternSegments.every(
+      (segment, index) => segment === "*" || segment === pathSegments[index],
+    );
+  });
+}
+
+function releaseStatusEntries(output) {
+  const records = output.split("\0");
+  const entries = [];
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index];
+    if (record.length === 0) continue;
+    if (record.length < 4 || record[2] !== " ") {
+      throw new Error("release source/worktree status is malformed");
+    }
+    const status = record.slice(0, 2);
+    const path = record.slice(3);
+    if (path.length === 0) throw new Error("release source/worktree status has no path");
+    entries.push({ status, path });
+    if (status[0] === "R" || status[0] === "C") {
+      const previousPath = records[index + 1];
+      if (previousPath === undefined || previousPath.length === 0) {
+        throw new Error("release source/worktree rename status has no source path");
+      }
+      entries.push({ status, path: previousPath });
+      index += 1;
+    }
+  }
+  return entries;
+}
+
+export function assertCleanReleaseSource(root = ROOT, expected) {
+  const repositoryRoot = readGit(
+    ["rev-parse", "--show-toplevel"],
+    root,
+    "source repository",
+  ).trim();
+  if (realpathSync(repositoryRoot) !== realpathSync(root)) {
+    throw new Error("release source/worktree is not the repository root");
+  }
+  const revision = readGit(
+    ["rev-parse", "--verify", "HEAD^{commit}"],
+    root,
+    "source revision",
+  ).trim();
+  if (!SOURCE_REVISION_PATTERN.test(revision)) {
+    throw new Error("release source/worktree candidate revision is invalid");
+  }
+  const tree = readGit(["rev-parse", "--verify", `${revision}^{tree}`], root, "source tree").trim();
+  if (!SOURCE_REVISION_PATTERN.test(tree)) {
+    throw new Error("release source/worktree candidate tree is invalid");
+  }
+  if (expected !== undefined && (expected.revision !== revision || expected.tree !== tree)) {
+    throw new Error(
+      "release source/worktree candidate revision changed while the gate was running",
+    );
+  }
+  const output = readGit(
+    ["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching", "-z"],
+    root,
+    "source/worktree status",
+  );
+  const dirty = releaseStatusEntries(output).filter(({ path }) => !generatedOutputPath(path));
+  if (dirty.length > 0) {
+    throw new Error(
+      `release source/worktree is dirty or untracked at ${revision}:\n${dirty
+        .map(({ status, path }) => `${status} ${path}`)
+        .join("\n")}`,
+    );
+  }
+  return Object.freeze({ revision, tree });
 }
 
 function runCommand(command, args, root, label, environment) {
@@ -756,11 +903,13 @@ const GATE_STEPS = Object.freeze([
 ]);
 
 export function runReleaseCheck({ root = ROOT, publishDryRun = false, execute = runCommand } = {}) {
+  const source = assertCleanReleaseSource(root);
   const contract = assertReleaseContract(root);
   const aggregate = assertNativeAggregateCandidate(root);
   const candidateSnapshot = aggregateFileSnapshot(aggregate.directory, root);
   const execution = createReleaseEnvironment(process.env, root);
   try {
+    assertCleanReleaseSource(root, source);
     process.stdout.write(
       `release: ${String(contract.packageNames.length)} private packages, ${String(aggregate.cells)} native cells\n`,
     );
@@ -772,10 +921,12 @@ export function runReleaseCheck({ root = ROOT, publishDryRun = false, execute = 
       "native provenance",
       execution.environment,
     );
+    assertCleanReleaseSource(root, source);
     assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
     for (const step of GATE_STEPS) {
       process.stdout.write(`release: ${step.label}\n`);
       execute(NPM_COMMAND, step.args, root, step.label, execution.environment);
+      assertCleanReleaseSource(root, source);
       assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
     }
     assertNativeAggregateCandidate(root);
@@ -787,6 +938,7 @@ export function runReleaseCheck({ root = ROOT, publishDryRun = false, execute = 
       "native provenance (final)",
       execution.environment,
     );
+    assertCleanReleaseSource(root, source);
     assertNativeAggregateCandidate(root);
     assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
     if (publishDryRun) {
