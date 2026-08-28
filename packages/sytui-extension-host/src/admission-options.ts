@@ -5,15 +5,19 @@ import type {
 } from "./contracts.ts";
 import { immutableRecord, MISSING_DATA_PROPERTY } from "./detached-record.ts";
 
+const OBJECT_DEFINE_PROPERTY = Object.defineProperty;
 const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
 const OBJECT_GET_PROTOTYPE_OF: (value: object) => object | null = Object.getPrototypeOf;
 const OBJECT_HAS_OWN = Object.hasOwn;
+const OBJECT_SET_PROTOTYPE_OF = Object.setPrototypeOf;
 const REFLECT_OWN_KEYS = Reflect.ownKeys;
 const REFLECT_APPLY = Reflect.apply;
+const ARRAY_CONSTRUCTOR = Array;
 const ARRAY_IS_ARRAY = Array.isArray;
 const NUMBER_IS_FINITE = Number.isFinite;
 const WEAK_MAP_CONSTRUCTOR = WeakMap;
 
+const MAX_ADMISSION_OPTION_KEYS = 2;
 const WEAK_MAP_GET = captureMethod<
   WeakMap<object, ComponentHostAdmissionOptions>,
   [object],
@@ -35,11 +39,41 @@ const ADMISSION_OPTIONS = new WEAK_MAP_CONSTRUCTOR<
 /** Copy the host options once before admission consults any stateful input. */
 export function snapshotAdmissionOptions(value: unknown): ComponentHostAdmissionOptions | null {
   try {
-    if (!isRecord(value) || !hasOnlyKnownKeys(value)) return null;
-    const hasNowEpochMs = REFLECT_APPLY(OBJECT_HAS_OWN, undefined, [value, "nowEpochMs"]);
-    const nowEpochMs = readDataProperty(value, "nowEpochMs");
-    if (hasNowEpochMs && nowEpochMs === MISSING_DATA_PROPERTY) return null;
-    const capturedNowEpochMs = hasNowEpochMs ? nowEpochMs : undefined;
+    if (!isRecord(value)) return null;
+    const keys = REFLECT_APPLY(REFLECT_OWN_KEYS, undefined, [value]);
+    if (keys.length > MAX_ADMISSION_OPTION_KEYS) return null;
+
+    const values: Partial<Record<AdmissionOptionKey, unknown>> = {};
+    OBJECT_SET_PROTOTYPE_OF(values, null);
+    let hasNowEpochMs = false;
+    let hasClock = false;
+    for (let index = 0; index < keys.length; index += 1) {
+      const key = keys[index];
+      if (key === "nowEpochMs") {
+        if (hasNowEpochMs) return null;
+        hasNowEpochMs = true;
+      } else if (key === "clock") {
+        if (hasClock) return null;
+        hasClock = true;
+      } else {
+        return null;
+      }
+    }
+
+    for (let index = 0; index < keys.length; index += 1) {
+      const key = keys[index];
+      if (key === "nowEpochMs") {
+        const nowEpochMs = readDataProperty(value, key);
+        if (nowEpochMs === MISSING_DATA_PROPERTY) return null;
+        values.nowEpochMs = nowEpochMs;
+      } else {
+        const clock = readDataProperty(value, key);
+        if (clock === MISSING_DATA_PROPERTY) return null;
+        values.clock = clock;
+      }
+    }
+
+    const capturedNowEpochMs = values.nowEpochMs;
     if (
       capturedNowEpochMs !== undefined &&
       (typeof capturedNowEpochMs !== "number" ||
@@ -47,17 +81,19 @@ export function snapshotAdmissionOptions(value: unknown): ComponentHostAdmission
     ) {
       return null;
     }
-    const hasClock = REFLECT_APPLY(OBJECT_HAS_OWN, undefined, [value, "clock"]);
-    const clockValue = readDataProperty(value, "clock");
-    if (hasClock && clockValue === MISSING_DATA_PROPERTY) return null;
-    const entries: Array<readonly [string, unknown]> = [];
-    if (capturedNowEpochMs !== undefined) entries.push(["nowEpochMs", capturedNowEpochMs]);
+    const clockValue = values.clock;
+    const entries = new ARRAY_CONSTRUCTOR<readonly [string, unknown]>();
+    let entryCount = 0;
+    if (capturedNowEpochMs !== undefined) {
+      defineEntry(entries, entryCount, ["nowEpochMs", capturedNowEpochMs]);
+      entryCount += 1;
+    }
     if (!hasClock || clockValue === undefined) {
       return immutableRecord<ComponentHostAdmissionOptions>(entries);
     }
     const clock = snapshotClock(clockValue);
     if (clock === null) return null;
-    entries.push(["clock", clock]);
+    defineEntry(entries, entryCount, ["clock", clock]);
     return immutableRecord<ComponentHostAdmissionOptions>(entries);
   } catch {
     return null;
@@ -101,8 +137,6 @@ function findDataMethod(value: object, key: PropertyKey): ((this: object) => unk
     if (descriptor !== undefined) {
       if (
         !REFLECT_APPLY(OBJECT_HAS_OWN, undefined, [descriptor, "value"]) ||
-        descriptor.get !== undefined ||
-        descriptor.set !== undefined ||
         typeof descriptor.value !== "function"
       ) {
         return null;
@@ -114,25 +148,28 @@ function findDataMethod(value: object, key: PropertyKey): ((this: object) => unk
   return null;
 }
 
-function hasOnlyKnownKeys(value: object): boolean {
-  const keys = REFLECT_APPLY(REFLECT_OWN_KEYS, undefined, [value]);
-  for (const key of keys) {
-    if (key !== "nowEpochMs" && key !== "clock") return false;
-  }
-  return true;
-}
-
 function readDataProperty(value: object, key: PropertyKey): unknown {
   const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
-  if (
-    descriptor === undefined ||
-    !REFLECT_APPLY(OBJECT_HAS_OWN, undefined, [descriptor, "value"]) ||
-    descriptor.get !== undefined ||
-    descriptor.set !== undefined
-  ) {
+  if (descriptor === undefined) return MISSING_DATA_PROPERTY;
+  if (!REFLECT_APPLY(OBJECT_HAS_OWN, undefined, [descriptor, "value"])) {
     return MISSING_DATA_PROPERTY;
   }
   return descriptor.value;
+}
+
+type AdmissionOptionKey = "nowEpochMs" | "clock";
+
+function defineEntry(
+  entries: Array<readonly [string, unknown]>,
+  index: number,
+  entry: readonly [string, unknown],
+): void {
+  OBJECT_DEFINE_PROPERTY(entries, index, {
+    configurable: true,
+    enumerable: true,
+    value: entry,
+    writable: true,
+  });
 }
 
 function isRecord(value: unknown): value is object {
