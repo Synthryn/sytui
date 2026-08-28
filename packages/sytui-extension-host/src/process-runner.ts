@@ -15,7 +15,12 @@ import {
   verifyLinuxProcessCgroupMembership,
   type ResidentMemoryAccounting,
 } from "./process-boundary.ts";
-import { ProcessLaunchError, killLinuxProcessGroup, spawnProcess } from "./process-launcher.ts";
+import {
+  ProcessLaunchError,
+  killLinuxProcessGroup,
+  spawnProcess,
+  type ConfigurationFdOwner,
+} from "./process-launcher.ts";
 import {
   verifyDarwinNodeWorkerProcessIdentity,
   verifyNodeWorkerProcessIdentity,
@@ -113,6 +118,7 @@ export class ProcessComponentRunner implements ComponentRunner {
   readonly #killProcessGroup: boolean;
   readonly #cgroupPath: string | null;
   #cleanupRoot: (() => void) | null = null;
+  #configurationFdOwner: ConfigurationFdOwner | null = null;
   #resolveReady: (() => void) | null = null;
   #rejectReady: ((cause: Error) => void) | null = null;
   #input = emptyBytes();
@@ -199,6 +205,7 @@ export class ProcessComponentRunner implements ComponentRunner {
     this.#cgroupPath = spawned.cgroupPath;
     this.#releaseCgroup = spawned.releaseCgroup;
     this.#cleanupRoot = spawned.cleanupRoot;
+    this.#configurationFdOwner = spawned.configurationFdOwner;
     this.#closePromise = new Promise<void>((resolve) => {
       this.#process.once("close", () => resolve());
     });
@@ -256,12 +263,7 @@ export class ProcessComponentRunner implements ComponentRunner {
       return;
     }
     this.#monitorReservation = null;
-    this.#readyTimer = setTimeout(() => {
-      if (!this.#readyObserved) {
-        this.#fail(new Error("Component artifact process did not reach its ready boundary"));
-      }
-    }, PROCESS_READY_TIMEOUT_MS);
-    this.#readyTimer.unref();
+    this.#armReadyTimer();
   }
 
   start(request: ComponentRunnerStartRequest): Promise<unknown> {
@@ -581,6 +583,7 @@ export class ProcessComponentRunner implements ComponentRunner {
     if (this.#terminationPromise !== null) return this.#terminationPromise;
     const attempt = (async () => {
       const cleanupErrors: Error[] = [];
+      this.#closeConfigurationFd(cleanupErrors);
       this.#destroyProcessStreams(cleanupErrors);
       this.#signalProcess(cleanupErrors);
 
@@ -621,6 +624,26 @@ export class ProcessComponentRunner implements ComponentRunner {
     })();
     this.#trackTermination(attempt);
     return attempt;
+  }
+
+  #closeConfigurationFd(cleanupErrors: Error[]): void {
+    const owner = this.#configurationFdOwner;
+    if (owner === null) return;
+    try {
+      owner.close();
+      this.#configurationFdOwner = null;
+    } catch (cause: unknown) {
+      cleanupErrors.push(toError(cause, "Component process configuration close failed"));
+    }
+  }
+
+  #armReadyTimer(): void {
+    this.#readyTimer = setTimeout(() => {
+      if (!this.#readyObserved) {
+        this.#fail(new Error("Component artifact process did not reach its ready boundary"));
+      }
+    }, PROCESS_READY_TIMEOUT_MS);
+    this.#readyTimer.unref();
   }
 
   #trackTermination(attempt: Promise<void>): void {

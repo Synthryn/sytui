@@ -40,7 +40,12 @@ import {
 } from "../src/process-permission.ts";
 import { PRIVATE_RUNTIME_SCAVENGE_MAX_WORK } from "../src/private-runtime-cleanup.ts";
 import { trustedDarwinProcessEnvironment } from "../src/darwin-process-boundary.ts";
-import { openConfigurationFile, spawnProcess } from "../src/process-launcher.ts";
+import {
+  type ConfigurationFdOwner,
+  openConfigurationFile,
+  ProcessLaunchError,
+  spawnProcess,
+} from "../src/process-launcher.ts";
 import { observeProcessClose, ProcessComponentRunner } from "../src/process-runner.ts";
 import {
   COMPONENT_WORLD_REVISION,
@@ -116,6 +121,41 @@ function closeWithInjectedFailure(state: { calls: number }, fd: number, failure:
     throw failure;
   }
   closeSync(fd);
+}
+
+function closeBeforeInjectedFailure(
+  state: { calls: number; failures: number },
+  fd: number,
+  failure: Error,
+): void {
+  state.calls += 1;
+  if (state.calls <= state.failures) throw failure;
+  closeSync(fd);
+}
+
+function requireProcessBoundary(): ProcessBoundary {
+  if (process.platform === "linux") return requireLinuxBoundary(linuxAvailability);
+  if (process.platform === "darwin") return requireDarwinBoundary(darwinAvailability);
+  throw new Error("verified process boundary is unavailable");
+}
+
+function requireProcessLaunchError(cause: unknown): ProcessLaunchError {
+  if (cause instanceof ProcessLaunchError) return cause;
+  throw cause;
+}
+
+function captureProcessLaunchFailure(operation: () => unknown): ProcessLaunchError {
+  try {
+    operation();
+  } catch (cause: unknown) {
+    return requireProcessLaunchError(cause);
+  }
+  throw new Error("process launch unexpectedly succeeded");
+}
+
+function requireConfigurationFdOwner(owner: ConfigurationFdOwner | null): ConfigurationFdOwner {
+  if (owner !== null) return owner;
+  throw new Error("configuration descriptor owner was not retained");
 }
 
 interface ConcurrentWorkerSnapshot {
@@ -486,6 +526,44 @@ describe("production process boundary launchers", () => {
       ).toThrow(AggregateError);
       expect(closeState.calls).toBeGreaterThanOrEqual(1);
       expect(destroyCalls).toBe(1);
+    },
+  );
+
+  it.skipIf(!processBoundaryTestEnabled)(
+    "retains and retries a configuration descriptor after a close-before-close failure",
+    async () => {
+      const boundary = requireProcessBoundary();
+      const closeFailure = new Error("injected configuration close-before-close failure");
+      const closeState = { calls: 0, failures: 2 };
+      let capturedFd: number | undefined;
+      const launchFailure = captureProcessLaunchFailure(() =>
+        spawnProcess(
+          boundary,
+          { maxOldGenerationMb: 48, maxYoungGenerationMb: 5, stackKilobytes: 1024 },
+          1 * 1_048_576,
+          64 * 1_048_576,
+          "{}",
+          {
+            useExtraConfigurationFd: true,
+            closeConfiguration(fd) {
+              capturedFd = fd;
+              closeBeforeInjectedFailure(closeState, fd, closeFailure);
+            },
+          },
+        ),
+      );
+      expect(closeState.calls).toBe(2);
+      const owner = requireConfigurationFdOwner(launchFailure.spawned.configurationFdOwner);
+      const descriptor = requireTestFileDescriptor(capturedFd);
+      expect(() => fstatSync(descriptor)).not.toThrow();
+      await expect(launchFailure.cleanup).rejects.toThrow(
+        "Component process startup cleanup failed",
+      );
+      owner.close();
+      expect(closeState.calls).toBe(3);
+      expect(() => fstatSync(descriptor)).toThrow("bad file descriptor");
+      owner.close();
+      expect(closeState.calls).toBe(3);
     },
   );
 

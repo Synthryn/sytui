@@ -44,6 +44,22 @@ interface ProcessLaunchHooks {
 
 const DEFAULT_PROCESS_LAUNCH_HOOKS: ProcessLaunchHooks = {};
 
+export interface ConfigurationFdOwner {
+  close(): void;
+}
+
+function ownConfigurationFd(fd: number, hooks: ProcessLaunchHooks): ConfigurationFdOwner {
+  let descriptor: number | null = fd;
+  const close = hooks.closeConfiguration ?? closeSync;
+  return {
+    close(): void {
+      if (descriptor === null) return;
+      close(descriptor);
+      descriptor = null;
+    },
+  };
+}
+
 export interface SpawnedProcess {
   readonly process: ChildProcess;
   readonly nodeExecutable: string;
@@ -53,6 +69,7 @@ export interface SpawnedProcess {
   readonly cleanupRoot: (() => void) | null;
   readonly configurationStream: NodeJS.WritableStream | null;
   readonly configurationReady: boolean;
+  readonly configurationFdOwner: ConfigurationFdOwner | null;
 }
 
 /** A post-spawn launch failure whose process remains owned by its caller. */
@@ -211,6 +228,7 @@ function spawnDarwinProcess(
 ): SpawnedProcess {
   if (usesExtraConfigurationFd(hooks)) {
     let configurationFd: number | null = null;
+    let configurationFdOwner: ConfigurationFdOwner | null = null;
     let childProcess: ChildProcess | null = null;
     try {
       // Bun lazily connects extra-fd pipes; forced teardown can race that
@@ -236,8 +254,10 @@ function spawnDarwinProcess(
         },
       );
       containProcessErrors(childProcess);
-      closeConfigurationFd(configurationFd, hooks);
+      configurationFdOwner = ownConfigurationFd(configurationFd, hooks);
       configurationFd = null;
+      configurationFdOwner.close();
+      configurationFdOwner = null;
       return {
         process: childProcess,
         nodeExecutable: boundary.nodeExecutable,
@@ -247,6 +267,7 @@ function spawnDarwinProcess(
         cleanupRoot: null,
         configurationStream: null,
         configurationReady: true,
+        configurationFdOwner: null,
       };
     } catch (cause: unknown) {
       if (childProcess === null) {
@@ -258,10 +279,9 @@ function spawnDarwinProcess(
         false,
         null,
         null,
-        configurationFd,
+        configurationFdOwner,
         hooks,
       );
-      configurationFd = null;
       throw new ProcessLaunchError(
         cause,
         cleanupStart.errors,
@@ -274,6 +294,7 @@ function spawnDarwinProcess(
           cleanupRoot: null,
           configurationStream: isWritable(childProcess.stdio[3]) ? childProcess.stdio[3] : null,
           configurationReady: true,
+          configurationFdOwner,
         },
         cleanupStart.cleanup,
       );
@@ -309,6 +330,7 @@ function spawnDarwinProcess(
     cleanupRoot: null,
     configurationStream: isWritable(configurationStream) ? configurationStream : null,
     configurationReady: false,
+    configurationFdOwner: null,
   };
 }
 
@@ -331,6 +353,7 @@ function spawnLinuxProcess(
   let cleanupRoot: (() => void) | null = null;
   let childProcess: ChildProcess | null = null;
   let configurationFd: number | null = null;
+  let configurationFdOwner: ConfigurationFdOwner | null = null;
   try {
     const rootPath = createLinuxComponentRoot();
     cleanupRoot = (): void => cleanupLinuxComponentRoot(rootPath);
@@ -352,6 +375,10 @@ function spawnLinuxProcess(
       },
     );
     containProcessErrors(childProcess);
+    if (configurationFd !== null) {
+      configurationFdOwner = ownConfigurationFd(configurationFd, hooks);
+      configurationFd = null;
+    }
     const pid = childProcess.pid;
     if (pid === undefined) throw new Error("Component artifact process has no process identifier");
     assignLinuxProcessCgroup(cgroup.path, pid);
@@ -361,12 +388,10 @@ function spawnLinuxProcess(
       throw new Error("Component artifact process admission channel is unavailable");
     }
     admission.end("sytui-admit\n");
-    const configurationReady = configurationFd !== null;
+    const configurationReady = configurationFdOwner !== null;
     const configurationStream = childProcess.stdio[3];
-    if (configurationFd !== null) {
-      closeConfigurationFd(configurationFd, hooks);
-      configurationFd = null;
-    }
+    configurationFdOwner?.close();
+    configurationFdOwner = null;
     return {
       process: childProcess,
       nodeExecutable: boundary.nodeExecutable,
@@ -376,6 +401,7 @@ function spawnLinuxProcess(
       cleanupRoot,
       configurationStream: isWritable(configurationStream) ? configurationStream : null,
       configurationReady,
+      configurationFdOwner: null,
     };
   } catch (cause: unknown) {
     if (childProcess === null) {
@@ -393,10 +419,9 @@ function spawnLinuxProcess(
       true,
       cgroup.release,
       cleanupRoot,
-      configurationFd,
+      configurationFdOwner,
       hooks,
     );
-    configurationFd = null;
     throw new ProcessLaunchError(
       cause,
       cleanupStart.errors,
@@ -409,6 +434,7 @@ function spawnLinuxProcess(
         cleanupRoot,
         configurationStream: isWritable(childProcess.stdio[3]) ? childProcess.stdio[3] : null,
         configurationReady: true,
+        configurationFdOwner,
       },
       cleanupStart.cleanup,
     );
@@ -428,16 +454,28 @@ function beginSpawnFailureCleanup(
   linuxProcessGroup: boolean,
   releaseCgroup: (() => void) | null,
   cleanupRoot: (() => void) | null,
-  configurationFd: number | null,
+  configurationFdOwner: ConfigurationFdOwner | null,
   hooks: ProcessLaunchHooks,
 ): { readonly errors: Error[]; readonly cleanup: Promise<void> } {
   const errors: Error[] = [];
-  closeConfigurationFdSafely(configurationFd, hooks, errors);
+  closeConfigurationFdOwnerSafely(configurationFdOwner, errors);
   destroyProcessStreams(childProcess, errors, hooks);
   signalStartupProcess(childProcess, linuxProcessGroup, errors);
   const cleanup = finishSpawnFailureCleanup(childProcess, releaseCgroup, cleanupRoot, errors);
   void cleanup.catch(IGNORE_PROCESS_ERROR);
   return { errors, cleanup };
+}
+
+function closeConfigurationFdOwnerSafely(
+  configurationFdOwner: ConfigurationFdOwner | null,
+  cleanupErrors: Error[],
+): void {
+  if (configurationFdOwner === null) return;
+  try {
+    configurationFdOwner.close();
+  } catch (cause: unknown) {
+    cleanupErrors.push(toError(cause, "Component process configuration close failed"));
+  }
 }
 
 async function finishSpawnFailureCleanup(
