@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  admitCustomSurfaceSnapshot,
   createCustomSurface,
   renderScene,
   type CustomSurface,
@@ -11,6 +10,7 @@ import {
   type SceneRenderResult,
   type UnicodeProfileId,
 } from "../src/index.ts";
+import { admitCustomSurfaceSnapshot } from "../src/custom-surface-admission.ts";
 import { customSurfaceFailure } from "../src/custom-surface-errors.ts";
 import { SYTUI_CORE_REVISION, type ContractResult, type SceneSnapshot } from "@sytui/spec";
 
@@ -129,6 +129,8 @@ function renderWithNative<Slot>(
   const entries = [...native.cells, ...native.runs].toSorted(
     (left, right) => left.row - right.row || left.column - right.column,
   );
+  const token = Object.freeze({});
+  const receipt = Object.freeze((candidate?: unknown) => candidate === token);
   try {
     return {
       ok: true,
@@ -155,6 +157,8 @@ function renderWithNative<Slot>(
           status: "rendered",
         },
         { alt: descriptorResult.value.alt, protocol: descriptorResult.value.protocol },
+        receipt,
+        token,
       ),
     };
   } catch (cause: unknown) {
@@ -620,7 +624,7 @@ describe("SyTUI app-local custom surfaces", () => {
     ]);
   });
 
-  it("re-admits unbranded snapshots and binds their node identity", () => {
+  it("rejects serialized rendered snapshots without a native capability", () => {
     const surface = requireSurface(
       createCustomSurface({
         alt: "fallback",
@@ -642,7 +646,8 @@ describe("SyTUI app-local custom surfaces", () => {
         viewport: { columns: 6, rows: 1 },
       }),
     ).toMatchObject({
-      ok: true,
+      error: { code: "SYTUI_SCHEMA_VALIDATION_FAILED" },
+      ok: false,
     });
     expect(
       renderScene(customScene, {

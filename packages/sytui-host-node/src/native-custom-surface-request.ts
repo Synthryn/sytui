@@ -1,15 +1,17 @@
-import type {
-  NativeCustomSurfaceCell,
-  NativeCustomSurfaceRenderRequest,
-  NativeCustomSurfaceRun,
-  NativeCustomSurfaceStyle,
+import {
+  bindNativeCustomSurfaceRequestToken,
+  nativeCustomSurfaceRequestToken,
+  type NativeCustomSurfaceCell,
+  type NativeCustomSurfaceRenderRequest,
+  type NativeCustomSurfaceRun,
+  type NativeCustomSurfaceStyle,
 } from "./native-custom-surface-private.ts";
 
 /** Freeze a semantic request before it crosses into a loaded native binding. */
 export function freezeNativeCustomSurfaceRequest(
   request: NativeCustomSurfaceRenderRequest,
 ): NativeCustomSurfaceRenderRequest {
-  return Object.freeze({
+  const frozen = Object.freeze({
     alt: request.alt,
     cells: Object.freeze(request.cells.map(freezeNativeCustomSurfaceCell)),
     clip: Object.freeze({
@@ -32,6 +34,9 @@ export function freezeNativeCustomSurfaceRequest(
     rows: request.rows,
     runs: Object.freeze(request.runs.map(freezeNativeCustomSurfaceRun)),
   });
+  const token = nativeCustomSurfaceRequestToken(request);
+  if (token !== undefined) bindNativeCustomSurfaceRequestToken(frozen, token);
+  return frozen;
 }
 
 /** Canonical request identity used to bind a receipt to one descriptor. */

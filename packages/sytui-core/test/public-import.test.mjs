@@ -91,6 +91,9 @@ test("compiled core entrypoint exposes bounded keymap authoring", () => {
 });
 
 test("compiled core entrypoint keeps native receipt issuance private", async () => {
+  assert.equal("admitCustomSurfaceSnapshot" in core, false);
+  assert.equal("bindCustomSurfaceSnapshotDimensions" in core, false);
+  assert.equal("isAdmittedCustomSurfaceSnapshot" in core, false);
   assert.equal("admitCustomSurfaceNativeReceipt" in core, false);
   assert.equal("createCustomSurfaceNativeReceipt" in core, false);
   await assert.rejects(import("@sytui/core/internal"), /not exported|subpath/u);

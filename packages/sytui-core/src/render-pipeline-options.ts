@@ -4,9 +4,9 @@ import type { LayoutResult } from "./layout.ts";
 import {
   admitCustomSurfaceSnapshot,
   bindCustomSurfaceSnapshotDimensions,
-  type CustomSurfaceSnapshot,
-  type CustomSurfaceSnapshotMap,
-} from "./custom-surface.ts";
+  isAdmittedCustomSurfaceSnapshot,
+} from "./custom-surface-admission.ts";
+import type { CustomSurfaceSnapshot, CustomSurfaceSnapshotMap } from "./custom-surface.ts";
 import type { RenderOptionsSnapshot, SceneRenderOptions } from "./render-pipeline.ts";
 import {
   normalizeDirtyBaseRevision,
@@ -129,10 +129,12 @@ function snapshotCustomSurfaces(
     }
     snapshots.set(
       nodeId,
-      admitCustomSurfaceSnapshot(snapshot, {
-        alt: node.props.alt,
-        protocol: node.props.protocol,
-      }),
+      isAdmittedCustomSurfaceSnapshot(snapshot)
+        ? snapshot
+        : admitCustomSurfaceSnapshot(snapshot, {
+            alt: node.props.alt,
+            protocol: node.props.protocol,
+          }),
     );
   }
   return snapshots;

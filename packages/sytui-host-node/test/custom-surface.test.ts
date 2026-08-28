@@ -25,15 +25,21 @@ function createSession(): NativeSessionHandle {
   return value;
 }
 
-function descriptor(protocol: string, text: string): CustomSurfaceRenderDescriptor {
+function descriptor(
+  protocol: string,
+  text: string,
+  options: Readonly<{ readonly column?: number; readonly columns?: number }> = {},
+): CustomSurfaceRenderDescriptor {
+  const column = options.column ?? 18;
+  const columns = options.columns ?? 20;
   const created = createCustomSurface({
     alt: `${protocol} fallback`,
     protocol,
-    render: () => ({ runs: [{ column: 18, row: 0, text }] }),
+    render: () => ({ runs: [{ column, row: 0, text }] }),
   });
   if (!created.ok) throw new Error(created.error.code);
   const rendered = created.value.render("slot", {
-    columns: 20,
+    columns,
     profile: "sytui-unicode-17-cjk-wide-v1",
     rows: 1,
   });
@@ -248,7 +254,9 @@ describe("native custom surface receipts", () => {
       const snapshot = requireSnapshot(
         renderNativeCustomSurface(
           nativeSession,
-          descriptor(`demo.native-${_case.replaceAll(" ", "-")}`, input),
+          descriptor(`demo.native-${_case.replaceAll(" ", "-")}`, input, {
+            column: 0,
+          }),
         ),
       );
 

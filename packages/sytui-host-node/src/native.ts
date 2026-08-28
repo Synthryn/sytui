@@ -3,6 +3,7 @@ import type { NativeFrameSnapshot } from "./native-frame.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
 import {
+  nativeCustomSurfaceRequestToken,
   type NativeCustomSurfaceReceiptOperation,
   type NativeCustomSurfaceRenderRequest,
   type NativeCustomSurfaceRequest,
@@ -71,7 +72,7 @@ interface NativeCustomSurfaceReceiptRecord {
   readonly sessionIdentity: object;
 }
 
-type NativeCustomSurfaceReceipt = () => unknown;
+type NativeCustomSurfaceReceipt = (token?: unknown) => boolean;
 
 const NATIVE_CUSTOM_SURFACE_RECEIPTS = new WeakMap<object, NativeCustomSurfaceReceiptRecord>();
 
@@ -79,8 +80,9 @@ function issueNativeCustomSurfaceReceipt(
   output: unknown,
   requestFingerprint: string,
   sessionIdentity: object,
+  token: object | undefined,
 ): NativeCustomSurfaceReceipt {
-  const receipt = (() => undefined) as NativeCustomSurfaceReceipt;
+  const receipt = (candidate?: unknown): boolean => candidate === token;
   Object.freeze(receipt);
   NATIVE_CUSTOM_SURFACE_RECEIPTS.set(receipt, {
     output,
@@ -97,7 +99,7 @@ function takeNativeCustomSurfaceReceipt(
   artifactPath: string,
   invalid: (message: string) => Error,
 ): unknown {
-  if (!isReceiptFunction(receipt)) {
+  if (typeof receipt !== "function") {
     throw invalid("the custom surface receipt has an invalid shape");
   }
   const record = NATIVE_CUSTOM_SURFACE_RECEIPTS.get(receipt);
@@ -114,10 +116,6 @@ function takeNativeCustomSurfaceReceipt(
   }
   NATIVE_CUSTOM_SURFACE_RECEIPTS.delete(receipt);
   return record.output;
-}
-
-function isReceiptFunction(value: unknown): value is NativeCustomSurfaceReceipt {
-  return typeof value === "function";
 }
 
 function nativeOptionalCustomSurfaceMethod(
@@ -160,6 +158,7 @@ function nativeOptionalCustomSurfaceMethod(
         nativeCustomSurfaceOutputValue(output, canonicalRequest, artifactPath, invalidArtifact),
         requestFingerprint,
         sessionIdentity,
+        nativeCustomSurfaceRequestToken(canonicalRequest),
       );
     },
   };

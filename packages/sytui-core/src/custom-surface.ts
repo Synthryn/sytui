@@ -1,5 +1,6 @@
 import { contractSuccess, type ContractResult } from "@sytui/spec";
 
+import { admitCustomSurfaceSnapshot } from "./custom-surface-admission.ts";
 import { customSurfaceFailure, invalid, limit, unsafe } from "./custom-surface-errors.ts";
 import { customSurfaceFallbackText } from "./custom-surface-fallback.ts";
 import { normalizeCustomSurfaceContent } from "./custom-surface-native.ts";
@@ -174,20 +175,10 @@ export interface CustomSurfaceSnapshot {
   readonly nativeEvidence: CustomSurfaceNativeEvidence | null;
 }
 
-export interface CustomSurfaceSnapshotBinding {
-  readonly alt: string;
-  readonly protocol: string;
-}
-
 /** Scene-node IDs are the only lookup key; registration remains app-local. */
 export type CustomSurfaceSnapshotMap =
   | ReadonlyMap<string, CustomSurfaceSnapshot>
   | Readonly<Record<string, CustomSurfaceSnapshot>>;
-
-export {
-  admitCustomSurfaceSnapshot,
-  bindCustomSurfaceSnapshotDimensions,
-} from "./custom-surface-admission.ts";
 
 export interface CustomSurface<Slot> {
   readonly protocol: string;
@@ -214,6 +205,13 @@ export interface CustomSurfaceOptions<Slot> {
   readonly render: (slot: Slot, context: CustomSurfaceRenderContext) => CustomSurfaceContent;
   readonly limits?: CustomSurfaceLimits;
   readonly onDispose?: () => void;
+}
+
+const NATIVE_SURFACE_ADMISSION = Symbol("sytui.nativeCustomSurfaceAdmission");
+
+interface NativeSurfaceAdmission {
+  readonly admit: (input: unknown, receipt: unknown) => CustomSurfaceSnapshot;
+  readonly prepare: () => object;
 }
 
 export function createCustomSurface<Slot>(
@@ -386,14 +384,27 @@ function normalizeRenderDescriptor(
   limits: Required<CustomSurfaceLimits>,
 ): CustomSurfaceRenderDescriptor {
   const normalizedContent = normalizeCustomSurfaceContent(content, limits);
-  return Object.freeze({
+  const nativeToken = Object.freeze({});
+  const admission: NativeSurfaceAdmission = Object.freeze({
+    admit: (input: unknown, receipt: unknown): CustomSurfaceSnapshot =>
+      admitCustomSurfaceSnapshot(input, { alt, protocol }, receipt, nativeToken),
+    prepare: (): object => nativeToken,
+  });
+  const descriptor: CustomSurfaceRenderDescriptor = {
     alt,
     content: normalizedContent,
     context,
     kind: "custom-surface-render",
     limits: Object.freeze(limits),
     protocol,
+  };
+  Object.defineProperty(descriptor, NATIVE_SURFACE_ADMISSION, {
+    configurable: false,
+    enumerable: false,
+    value: admission,
+    writable: false,
   });
+  return Object.freeze(descriptor);
 }
 
 function normalizeProfile(value: UnicodeProfileId | undefined): UnicodeProfileId {

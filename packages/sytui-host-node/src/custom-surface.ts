@@ -1,5 +1,4 @@
 import {
-  admitCustomSurfaceSnapshot,
   type CustomSurfaceRenderDescriptor,
   type CustomSurfaceSnapshot,
   type CustomSurfaceStyle,
@@ -21,13 +20,23 @@ import {
   type NativeCustomSurfaceStyle,
   type NativeSessionHandle,
 } from "./native.ts";
-import type { NativeCustomSurfaceReceiptOperation } from "./native-custom-surface-private.ts";
+import {
+  bindNativeCustomSurfaceRequestToken,
+  type NativeCustomSurfaceReceiptOperation,
+} from "./native-custom-surface-private.ts";
+
+const NATIVE_SURFACE_ADMISSION_DESCRIPTION = "sytui.nativeCustomSurfaceAdmission";
+
+interface NativeSurfaceAdmission {
+  readonly admit: (input: unknown, receipt: unknown) => CustomSurfaceSnapshot;
+  readonly prepare: () => object;
+}
 
 /** Convert a core render descriptor into the native session request shape. */
 export function nativeCustomSurfaceRequest(
   descriptor: CustomSurfaceRenderDescriptor,
 ): NativeCustomSurfaceRenderRequest {
-  return Object.freeze({
+  const request = Object.freeze({
     alt: descriptor.alt,
     cells: Object.freeze(descriptor.content.cells.map(nativeCell)),
     clip: Object.freeze({ ...descriptor.context.clip }),
@@ -45,6 +54,8 @@ export function nativeCustomSurfaceRequest(
     rows: descriptor.context.viewport.rows,
     runs: Object.freeze(descriptor.content.runs.map(nativeRun)),
   });
+  bindNativeCustomSurfaceRequestToken(request, nativeSurfaceAdmission(descriptor).prepare());
+  return request;
 }
 
 /** Admit a receipt issued by a loaded native session into a core snapshot. */
@@ -76,14 +87,38 @@ export function admitNativeCustomSurfaceReceipt(
   const output = render(operation);
   try {
     return contractSuccess(
-      admitCustomSurfaceSnapshot(nativeCustomSurfaceSnapshot(descriptor, output), {
-        alt: descriptor.alt,
-        protocol: descriptor.protocol,
-      }),
+      nativeSurfaceAdmission(descriptor).admit(
+        nativeCustomSurfaceSnapshot(descriptor, output),
+        receipt,
+      ),
     );
   } catch (cause: unknown) {
     return nativeCustomSurfaceFailure(cause);
   }
+}
+
+function nativeSurfaceAdmission(descriptor: CustomSurfaceRenderDescriptor): NativeSurfaceAdmission {
+  for (const symbol of Object.getOwnPropertySymbols(descriptor)) {
+    if (symbol.description !== NATIVE_SURFACE_ADMISSION_DESCRIPTION) continue;
+    const value = nativeSurfaceOwnValue(descriptor, symbol);
+    if (isNativeSurfaceAdmission(value)) return value;
+  }
+  throw new NativeLoaderError(
+    "SYTUI_NATIVE_API_UNSUPPORTED",
+    "custom surface descriptor has no native admission capability",
+  );
+}
+
+function isNativeSurfaceAdmission(value: unknown): value is NativeSurfaceAdmission {
+  if (value === null || typeof value !== "object") return false;
+  const admit = nativeSurfaceOwnValue(value, "admit");
+  const prepare = nativeSurfaceOwnValue(value, "prepare");
+  return typeof admit === "function" && typeof prepare === "function";
+}
+
+function nativeSurfaceOwnValue(value: object, key: PropertyKey): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  return descriptor === undefined || !("value" in descriptor) ? undefined : descriptor.value;
 }
 
 /** Render and admit one custom surface through the loaded native session. */

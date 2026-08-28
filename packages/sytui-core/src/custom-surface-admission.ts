@@ -6,7 +6,6 @@ import type {
   CustomSurfaceRenderedRun,
   CustomSurfaceResolvedStyle,
   CustomSurfaceSnapshot,
-  CustomSurfaceSnapshotBinding,
 } from "./custom-surface.ts";
 import { customSurfaceFallbackText } from "./custom-surface-fallback.ts";
 import { invalid, limit, unsafe } from "./custom-surface-errors.ts";
@@ -32,6 +31,11 @@ const STYLE_ATTRIBUTE_SET = new Set<string>(STYLE_ATTRIBUTES);
 const TEXT_ENCODER = new TextEncoder();
 interface SnapshotRecord {
   readonly [key: string]: unknown;
+}
+
+interface CustomSurfaceSnapshotBinding {
+  readonly alt: string;
+  readonly protocol: string;
 }
 
 interface SnapshotAdmissionMetadata {
@@ -65,12 +69,20 @@ interface AdmissionState {
   textUnits: number;
 }
 
+const USED_NATIVE_CAPABILITIES = new WeakSet<object>();
+const ADMITTED_SNAPSHOTS = new WeakSet<object>();
+
 export function admitCustomSurfaceSnapshot(
   input: unknown,
   binding: CustomSurfaceSnapshotBinding,
+  nativeCapability?: unknown,
+  expectedNativeToken?: object,
 ): CustomSurfaceSnapshot {
   const source = snapshotRecordValue(input, "custom surface snapshot");
   const metadata = readSnapshotMetadata(source, binding);
+  if (metadata.status === "rendered") {
+    consumeNativeCapability(nativeCapability, expectedNativeToken);
+  }
   const rawCells = readSnapshotArray(
     snapshotProperty(source, "cells"),
     "custom surface cells",
@@ -137,7 +149,15 @@ export function admitCustomSurfaceSnapshot(
     runs: Object.freeze(runs),
     status: metadata.status,
   });
+  ADMITTED_SNAPSHOTS.add(admitted);
   return admitted;
+}
+
+/** Return true only for snapshots admitted by this core instance. */
+export function isAdmittedCustomSurfaceSnapshot(value: unknown): value is CustomSurfaceSnapshot {
+  return value !== null && (typeof value === "object" || typeof value === "function")
+    ? ADMITTED_SNAPSHOTS.has(value)
+    : false;
 }
 
 export function bindCustomSurfaceSnapshotDimensions(
@@ -232,6 +252,32 @@ function readSnapshotMetadata(
     rows,
     status,
   };
+}
+
+function consumeNativeCapability(value: unknown, expectedToken: object | undefined): void {
+  if (!isNativeCapability(value)) {
+    invalid("a frozen, host-issued native custom surface capability", "missing or mutable");
+  }
+  if (expectedToken === undefined) {
+    invalid("a host-issued native custom surface capability", "missing core token");
+  }
+  let verified = false;
+  try {
+    verified = value(expectedToken) === true;
+  } catch {
+    invalid("a host-issued native custom surface capability", "verification failed");
+  }
+  if (!verified) {
+    invalid("a host-issued native custom surface capability", "verification failed");
+  }
+  if (USED_NATIVE_CAPABILITIES.has(value)) {
+    invalid("a single-use native custom surface capability", "already consumed");
+  }
+  USED_NATIVE_CAPABILITIES.add(value);
+}
+
+function isNativeCapability(value: unknown): value is (token: object) => unknown {
+  return typeof value === "function" && Object.isFrozen(value);
 }
 
 function readFallbackReason(

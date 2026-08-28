@@ -70,3 +70,20 @@ export interface NativeCustomSurfaceReceiptOperation {
 export type NativeCustomSurfaceRequest =
   | NativeCustomSurfaceRenderRequest
   | NativeCustomSurfaceReceiptOperation;
+
+const NATIVE_CUSTOM_SURFACE_REQUEST_TOKENS = new WeakMap<object, object>();
+
+/** Bind a core-owned admission token to one semantic request identity. */
+export function bindNativeCustomSurfaceRequestToken(
+  request: NativeCustomSurfaceRenderRequest,
+  token: object,
+): void {
+  NATIVE_CUSTOM_SURFACE_REQUEST_TOKENS.set(request, token);
+}
+
+/** Read the core admission token before a request is detached for native code. */
+export function nativeCustomSurfaceRequestToken(
+  request: NativeCustomSurfaceRenderRequest,
+): object | undefined {
+  return NATIVE_CUSTOM_SURFACE_REQUEST_TOKENS.get(request);
+}
