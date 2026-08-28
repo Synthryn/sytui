@@ -108,9 +108,23 @@ test("retained host guard parses module forms and generated declarations without
         "// require('./memory-host');",
         "const template = `RetainedHost`;",
         "const expression = `${'RetainedHost'}`;",
-        "const pattern = /RetainedHost/;\n",
+        "const pattern = /RetainedHost/;",
+        "if (true) /RetainedHost/.test('');",
+        "const property = object.require('./memory-host');\n",
       ].join("\n"),
     );
+    const staticImports = [
+      'import named from "./memory-host";',
+      'import { named } from "./memory-host";',
+      'import * as named from "./memory-host";',
+      'import type { named } from "./memory-host";',
+    ];
+    for (const [index, statement] of staticImports.entries()) {
+      const path = join(sourceDirectory, `static-${index}.ts`);
+      writeFileSync(path, `${statement}\n`);
+      assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
+      rmSync(path);
+    }
     writeFileSync(join(sourceDirectory, "side-effect.ts"), 'import "./memory-host";\n');
     assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
     rmSync(join(sourceDirectory, "side-effect.ts"));
@@ -123,9 +137,18 @@ test("retained host guard parses module forms and generated declarations without
     writeFileSync(join(sourceDirectory, "require.ts"), 'const value = require("./memory-host");\n');
     assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
     rmSync(join(sourceDirectory, "require.ts"));
+    writeFileSync(
+      join(sourceDirectory, "module-require.ts"),
+      'const value = module.require("./memory-host");\n',
+    );
+    assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
+    rmSync(join(sourceDirectory, "module-require.ts"));
     writeFileSync(join(artifactDirectory, "live.js"), "export const RetainedHost = true;\n");
     assert.throws(() => assertRetainedHostRemoval(root), /identifier remains/u);
     rmSync(join(artifactDirectory, "live.js"));
+    writeFileSync(join(artifactDirectory, "live-import.js"), 'import "./memory-host";\n');
+    assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
+    rmSync(join(artifactDirectory, "live-import.js"));
     writeFileSync(
       join(artifactDirectory, "live.d.ts"),
       "export declare const RetainedHost: string;\n",

@@ -115,12 +115,24 @@ const REGULAR_EXPRESSION_PREFIXES = new Set([
   "void",
   "yield",
 ]);
+const REGULAR_EXPRESSION_CONTROL_PARENS = new Set([
+  "catch",
+  "for",
+  "if",
+  "switch",
+  "while",
+  "with",
+]);
+
+function compareStrings(left, right) {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
 
 function sortedEntries(directory) {
-  return readdirSync(directory, { withFileTypes: true }).sort((left, right) => {
-    if (left.name < right.name) return -1;
-    if (left.name > right.name) return 1;
-    return 0;
+  return readdirSync(directory, { withFileTypes: true }).toSorted((left, right) => {
+    return compareStrings(left.name, right.name);
   });
 }
 
@@ -171,7 +183,7 @@ function sourceFiles(root) {
     }
   }
   for (const directory of artifactDirectories(root)) collectCodeFiles(directory, files, false);
-  return files.sort();
+  return files.toSorted(compareStrings);
 }
 
 function isIdentifierStart(character) {
@@ -274,12 +286,13 @@ function decodeStringLiteral(text, start, end) {
   return value;
 }
 
-function token(kind, value) {
-  return { kind, value };
+function token(kind, value, metadata = {}) {
+  return { kind, value, ...metadata };
 }
 
 function canStartRegularExpression(previous) {
   if (previous === undefined) return true;
+  if (previous.closesControlParen === true) return true;
   if (previous.kind === "identifier") {
     return REGULAR_EXPRESSION_PREFIXES.has(previous.value);
   }
@@ -291,6 +304,7 @@ function canStartRegularExpression(previous) {
 
 function tokenize(text) {
   const tokens = [];
+  const parenthesisKinds = [];
 
   function scanTemplate(start) {
     let index = start + 1;
@@ -302,6 +316,7 @@ function tokenize(text) {
       } else if (character === "`") {
         return index + 1;
       } else if (character === "$" && text[index + 1] === "{") {
+        tokens.push(token("punctuation", "${"));
         index = scanCode(index + 2, true);
       } else {
         index += 1;
@@ -345,12 +360,31 @@ function tokenize(text) {
           tokens.push(token("punctuation", character));
           index += 1;
         }
+      } else if (character === "(") {
+        const previous = tokens.at(-1);
+        parenthesisKinds.push(
+          previous?.kind === "identifier" && REGULAR_EXPRESSION_CONTROL_PARENS.has(previous.value)
+            ? "control"
+            : "normal",
+        );
+        tokens.push(token("punctuation", character));
+        index += 1;
+      } else if (character === ")") {
+        tokens.push(
+          token("punctuation", character, {
+            closesControlParen: parenthesisKinds.pop() === "control",
+          }),
+        );
+        index += 1;
       } else if (character === "{") {
         tokens.push(token("punctuation", character));
         braces += 1;
         index += 1;
       } else if (character === "}") {
-        if (interpolation && braces === 1) return index + 1;
+        if (interpolation && braces === 1) {
+          tokens.push(token("punctuation", character));
+          return index + 1;
+        }
         tokens.push(token("punctuation", character));
         braces = Math.max(0, braces - 1);
         index += 1;
@@ -426,15 +460,17 @@ function findRetiredModule(tokens) {
   for (let index = 0; index < tokens.length; index += 1) {
     const current = tokens[index];
     if (current?.kind !== "identifier") continue;
+    const previous = tokens[index - 1];
     let specifier = null;
-    if (current.value === "import") {
+    if (current.value === "import" && !isToken(previous, ".")) {
       specifier = importModule(tokens, index) ?? declarationModule(tokens, index, "import");
-    } else if (current.value === "export") {
+    } else if (current.value === "export" && !isToken(previous, ".")) {
       specifier = declarationModule(tokens, index, "export");
-    } else if (current.value === "require") {
+    } else if (current.value === "require" && !isToken(previous, ".")) {
       specifier = requireModule(tokens, index);
     } else if (
       current.value === "module" &&
+      !isToken(previous, ".") &&
       isToken(tokens[index + 1], ".") &&
       isToken(tokens[index + 2], "require")
     ) {

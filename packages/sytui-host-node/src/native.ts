@@ -545,21 +545,11 @@ type NativeOptionalSessionMethods = Pick<
   | "drainOutputWithProvenance"
 >;
 
-type NativeOptionalInputMethods = Pick<
-  NativeSessionHandle,
-  | "commitWithContext"
-  | "drainInputEventsWithProvenance"
-  | "feedInputWithAdmission"
-  | "eof"
-  | "signal"
-  | "composition"
->;
-
 function nativeOptionalInputMethods(
   value: NativeSessionValue,
   artifactPath: string,
   receiverGuard: NativeSessionReceiverGuard,
-): NativeOptionalInputMethods {
+): NativeOptionalSessionMethods {
   const commitWithContext = value.commit_with_context ?? value.commitWithContext;
   const drainInputEventsWithProvenance =
     value.drain_input_events_with_provenance ?? value.drainInputEventsWithProvenance;
