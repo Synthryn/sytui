@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { loadNativeBinding } from "@sytui/host-node";
 
+import { runNativeW07 } from "../src/benchmarks-native-workloads.ts";
 import { runTierABenchmarks } from "../src/index.ts";
 import { adapterProbe } from "./fixtures/benchmark-adapter.ts";
 
@@ -79,4 +80,18 @@ describe("SyTUI Tier A headless benchmarks", () => {
       "native JSX adapter probe",
     );
   });
+
+  it("binds W07 wide spans and underlay evidence to the native overlay destination", () => {
+    const execution = runNativeW07(() => 0);
+    expect(execution.correctness).toMatchObject({
+      frameEvidence: {
+        popover: {
+          sourceSpan: { column: 30, row: 2, text: "界", width: 2 },
+          span: { column: 26, row: 4, text: "界", width: 2 },
+          underlay: { column: 0, row: 3 },
+          underlaySpan: { column: 0, row: 3, text: "c", width: 1 },
+        },
+      },
+    });
+  }, 120_000);
 });
