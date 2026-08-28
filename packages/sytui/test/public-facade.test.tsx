@@ -1959,6 +1959,7 @@ describe("sytui public facade", () => {
     label = "after";
     for (const listener of listeners) listener();
     await waitForFrames(app, 2);
+    await app.whenIdle();
 
     const screen = createVirtualScreen(output.columns, output.rows);
     screen.apply(Uint8Array.from(output.bytes));
@@ -1987,6 +1988,7 @@ describe("sytui public facade", () => {
     const running = app.run();
 
     await waitForInput(input);
+    await app.whenIdle();
     await waitForFrames(app, 1);
     failed = true;
     for (const listener of listeners) listener();
