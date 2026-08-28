@@ -1,4 +1,4 @@
-import { contractSuccess, type ContractResult } from "@sytui/spec";
+import type { ContractResult } from "@sytui/spec";
 
 import { admitCustomSurfaceSnapshot } from "./custom-surface-admission.ts";
 import { customSurfaceFailure, invalid, limit, unsafe } from "./custom-surface-errors.ts";
@@ -11,6 +11,15 @@ import {
   type UnicodeProfileId,
 } from "./unicode-profile.ts";
 
+const SAFE_OBJECT_DEFINE_PROPERTY = Object.defineProperty;
+const SAFE_OBJECT_FREEZE = Object.freeze;
+const SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
+const SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTORS = Object.getOwnPropertyDescriptors;
+const SAFE_OBJECT_PROTOTYPE = Object.prototype;
+const SAFE_NUMBER_IS_SAFE_INTEGER = Number.isSafeInteger;
+const SAFE_REFLECT_GET_PROTOTYPE_OF = Reflect.getPrototypeOf;
+const SAFE_REFLECT_OWN_KEYS = Reflect.ownKeys;
+
 const MAX_DIMENSION = 32_768;
 const MAX_ALT_LENGTH = 16_384;
 const MAX_DEFAULT_RUNS = 4_096;
@@ -20,7 +29,7 @@ const MAX_DEFAULT_TEXT_BYTES = 4_194_304;
 const MAX_DEFAULT_OUTPUT_SPANS = 65_536;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 
-export const CUSTOM_SURFACE_DEFAULT_LIMITS = Object.freeze({
+export const CUSTOM_SURFACE_DEFAULT_LIMITS = SAFE_OBJECT_FREEZE({
   maxCells: MAX_DEFAULT_CELLS,
   maxOutputSpans: MAX_DEFAULT_OUTPUT_SPANS,
   maxRuns: MAX_DEFAULT_RUNS,
@@ -214,14 +223,24 @@ interface NativeSurfaceAdmission {
   readonly prepare: () => object;
 }
 
+interface CapturedCustomSurfaceOptions<Slot> {
+  readonly alt: string;
+  readonly limits: Readonly<Required<CustomSurfaceLimits>>;
+  readonly onDispose: (() => void) | undefined;
+  readonly protocol: string;
+  readonly render: (slot: Slot, context: CustomSurfaceRenderContext) => CustomSurfaceContent;
+}
+
+type DataDescriptorRecord = Readonly<Record<PropertyKey, PropertyDescriptor>>;
+type DataPropertyDescriptor = Omit<PropertyDescriptor, "value"> & { readonly value: unknown };
+
 export function createCustomSurface<Slot>(
   options: CustomSurfaceOptions<Slot>,
 ): ContractResult<CustomSurface<Slot>> {
   try {
-    validateOptions(options);
-    const limits = normalizeLimits(options.limits);
-    const protocol = options.protocol;
-    const fallbackText = customSurfaceFallbackText(protocol, options.alt);
+    const capturedOptions = captureOptions(options);
+    const { alt, limits, protocol } = capturedOptions;
+    const fallbackText = customSurfaceFallbackText(protocol, alt);
     let disposed = false;
     let callbackInvoked = false;
     let disposalResult: ContractResult<CustomSurfaceDisposalReceipt> | null = null;
@@ -237,23 +256,23 @@ export function createCustomSurface<Slot>(
         renderOptions,
       ): ContractResult<CustomSurfaceRenderDescriptor | CustomSurfaceSnapshot> {
         if (disposed) {
-          return fallbackSnapshot(protocol, options.alt, renderOptions, limits, "disposed");
+          return fallbackSnapshot(protocol, alt, renderOptions, limits, "disposed");
         }
         try {
           const normalizedOptions = normalizeRenderOptions(renderOptions, limits);
-          const context = Object.freeze({
+          const context = SAFE_OBJECT_FREEZE({
             clip: normalizedOptions.clip,
             fallbackText,
             origin: normalizedOptions.origin,
             profile: normalizedOptions.profile,
-            viewport: Object.freeze({
+            viewport: SAFE_OBJECT_FREEZE({
               columns: normalizedOptions.columns,
               rows: normalizedOptions.rows,
             }),
           });
-          const content = options.render(slot, context);
-          return contractSuccess(
-            normalizeRenderDescriptor(protocol, options.alt, content, context, limits),
+          const content = capturedOptions.render(slot, context);
+          return customSurfaceSuccess(
+            normalizeRenderDescriptor(protocol, alt, content, context, limits),
           );
         } catch (cause: unknown) {
           return customSurfaceFailure(cause);
@@ -262,7 +281,7 @@ export function createCustomSurface<Slot>(
       fallback(renderOptions): ContractResult<CustomSurfaceSnapshot> {
         try {
           const normalizedOptions = normalizeRenderOptions(renderOptions, limits);
-          return fallbackSnapshot(protocol, options.alt, normalizedOptions, limits, "explicit");
+          return fallbackSnapshot(protocol, alt, normalizedOptions, limits, "explicit");
         } catch (cause: unknown) {
           return customSurfaceFailure(cause);
         }
@@ -270,11 +289,11 @@ export function createCustomSurface<Slot>(
       dispose(): ContractResult<CustomSurfaceDisposalReceipt> {
         if (disposalResult !== null) return disposalResult;
         disposed = true;
-        callbackInvoked = options.onDispose !== undefined;
         try {
-          options.onDispose?.();
-          disposalResult = contractSuccess(
-            Object.freeze({ disposed: true, callbackInvoked }) as CustomSurfaceDisposalReceipt,
+          callbackInvoked = capturedOptions.onDispose !== undefined;
+          capturedOptions.onDispose?.();
+          disposalResult = customSurfaceSuccess(
+            SAFE_OBJECT_FREEZE({ disposed: true, callbackInvoked }) as CustomSurfaceDisposalReceipt,
           );
         } catch (cause: unknown) {
           disposalResult = customSurfaceFailure(cause);
@@ -282,7 +301,7 @@ export function createCustomSurface<Slot>(
         return disposalResult;
       },
     };
-    return contractSuccess(Object.freeze(surface));
+    return customSurfaceSuccess(SAFE_OBJECT_FREEZE(surface));
   } catch (cause: unknown) {
     return customSurfaceFailure(cause);
   }
@@ -290,37 +309,114 @@ export function createCustomSurface<Slot>(
 
 export const createCustomSurfaceExtension = createCustomSurface;
 
-function validateOptions<Slot>(options: CustomSurfaceOptions<Slot>): void {
-  if (options === null || typeof options !== "object") {
-    invalid("a custom surface options object", "non-object");
+function captureOptions<Slot>(
+  options: CustomSurfaceOptions<Slot>,
+): CapturedCustomSurfaceOptions<Slot> {
+  const descriptors = captureDataDescriptors(options, "custom surface options");
+  const protocol = requiredCapturedString(descriptors, "protocol", "custom surface protocol");
+  const alt = requiredCapturedString(descriptors, "alt", "custom surface alt text");
+  validateIdentifier(protocol, "custom surface protocol");
+  if (alt.length < 1 || alt.length > MAX_ALT_LENGTH) {
+    invalid(`alt text between 1 and ${MAX_ALT_LENGTH} characters`, alt);
   }
-  if (typeof options.protocol !== "string") {
-    invalid("a string custom surface protocol", typeof options.protocol);
-  }
-  if (typeof options.alt !== "string") {
-    invalid("a string custom surface alt text", typeof options.alt);
-  }
-  validateIdentifier(options.protocol, "custom surface protocol");
-  if (options.alt.length < 1 || options.alt.length > MAX_ALT_LENGTH) {
-    invalid(`alt text between 1 and ${MAX_ALT_LENGTH} characters`, options.alt);
-  }
-  if (typeof options.render !== "function")
+  const renderValue = requiredCapturedValue(
+    descriptors,
+    "render",
+    "custom surface render callback",
+  );
+  if (!isRenderCallback<Slot>(renderValue)) {
     invalid("a custom surface render callback", "non-function");
-  if (options.onDispose !== undefined && typeof options.onDispose !== "function") {
+  }
+  const onDisposeValue = optionalCapturedValue(descriptors, "onDispose");
+  if (onDisposeValue !== undefined && !isDisposeCallback(onDisposeValue)) {
     invalid("a custom surface disposal callback", "non-function");
   }
+  const limits = normalizeLimits(optionalCapturedValue(descriptors, "limits"));
+  return SAFE_OBJECT_FREEZE({
+    alt,
+    limits,
+    onDispose: onDisposeValue,
+    protocol,
+    render: renderValue,
+  });
 }
 
-function normalizeLimits(input: CustomSurfaceLimits | undefined): Required<CustomSurfaceLimits> {
+function captureDataDescriptors(value: unknown, label: string): DataDescriptorRecord {
+  if (value === null || typeof value !== "object") {
+    invalid(`a plain object for ${label}`, value === null ? "null" : typeof value);
+  }
+
+  const prototype = SAFE_REFLECT_GET_PROTOTYPE_OF(value);
+  if (prototype !== SAFE_OBJECT_PROTOTYPE && prototype !== null) {
+    invalid(`a plain object for ${label}`, "non-plain object");
+  }
+
+  const descriptors = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTORS(value);
+  for (const key of SAFE_REFLECT_OWN_KEYS(descriptors)) {
+    const descriptor = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(descriptors, key);
+    if (!isDataPropertyDescriptor(descriptor)) {
+      invalid(`data properties for ${label}`, "accessor");
+    }
+    const sourceDescriptor = descriptor.value;
+    if (
+      !isDataPropertyDescriptor(sourceDescriptor) ||
+      sourceDescriptor.get !== undefined ||
+      sourceDescriptor.set !== undefined
+    ) {
+      invalid(`data properties for ${label}`, "accessor");
+    }
+  }
+  return descriptors;
+}
+
+function requiredCapturedString(
+  descriptors: DataDescriptorRecord,
+  key: string,
+  label: string,
+): string {
+  const value = requiredCapturedValue(descriptors, key, label);
+  if (typeof value !== "string") invalid(`a string ${label}`, typeof value);
+  return value;
+}
+
+function requiredCapturedValue(
+  descriptors: DataDescriptorRecord,
+  key: string,
+  label: string,
+): unknown {
+  const value = optionalCapturedValue(descriptors, key);
+  if (value === undefined) invalid(`a ${label}`, "missing");
+  return value;
+}
+
+function optionalCapturedValue(descriptors: DataDescriptorRecord, key: string): unknown {
+  const descriptor = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(descriptors, key);
+  if (!isDataPropertyDescriptor(descriptor)) return undefined;
+  const sourceDescriptor = descriptor.value;
+  return isDataPropertyDescriptor(sourceDescriptor) ? sourceDescriptor.value : undefined;
+}
+
+function normalizeLimits(input: unknown): Readonly<Required<CustomSurfaceLimits>> {
+  const descriptors =
+    input === undefined || input === null
+      ? null
+      : captureDataDescriptors(input, "custom surface limits");
   const limits = {
-    maxCells: input?.maxCells ?? MAX_DEFAULT_CELLS,
-    maxOutputSpans: input?.maxOutputSpans ?? MAX_DEFAULT_OUTPUT_SPANS,
-    maxRuns: input?.maxRuns ?? MAX_DEFAULT_RUNS,
-    maxTextBytes: input?.maxTextBytes ?? MAX_DEFAULT_TEXT_BYTES,
-    maxTextUnits: input?.maxTextUnits ?? MAX_DEFAULT_TEXT_UNITS,
+    maxCells: capturedLimit(descriptors, "maxCells", MAX_DEFAULT_CELLS),
+    maxOutputSpans: capturedLimit(descriptors, "maxOutputSpans", MAX_DEFAULT_OUTPUT_SPANS),
+    maxRuns: capturedLimit(descriptors, "maxRuns", MAX_DEFAULT_RUNS),
+    maxTextBytes: capturedLimit(descriptors, "maxTextBytes", MAX_DEFAULT_TEXT_BYTES),
+    maxTextUnits: capturedLimit(descriptors, "maxTextUnits", MAX_DEFAULT_TEXT_UNITS),
   };
-  for (const [label, value] of Object.entries(limits)) {
-    if (!Number.isSafeInteger(value) || value < 1) unsafe(label, value);
+  for (const label of [
+    "maxCells",
+    "maxOutputSpans",
+    "maxRuns",
+    "maxTextBytes",
+    "maxTextUnits",
+  ] as const) {
+    const value = limits[label];
+    if (!SAFE_NUMBER_IS_SAFE_INTEGER(value) || value < 1) unsafe(label, value);
   }
   if (limits.maxCells > MAX_DEFAULT_CELLS) limit("custom surface cells", limits.maxCells);
   if (limits.maxRuns > MAX_DEFAULT_RUNS) limit("custom surface runs", limits.maxRuns);
@@ -333,7 +429,37 @@ function normalizeLimits(input: CustomSurfaceLimits | undefined): Required<Custo
   if (limits.maxTextBytes > MAX_DEFAULT_TEXT_BYTES) {
     limit("custom surface text bytes", limits.maxTextBytes);
   }
-  return limits;
+  return SAFE_OBJECT_FREEZE(limits);
+}
+
+function capturedLimit(
+  descriptors: DataDescriptorRecord | null,
+  key: string,
+  defaultValue: number,
+): number {
+  const value = descriptors === null ? undefined : optionalCapturedValue(descriptors, key);
+  if (value === undefined || value === null) return defaultValue;
+  if (typeof value !== "number") unsafe(key, Number.NaN);
+  return value;
+}
+
+function customSurfaceSuccess<Value>(value: Value): ContractResult<Value> {
+  return SAFE_OBJECT_FREEZE({ ok: true, value });
+}
+
+function isDataPropertyDescriptor(value: unknown): value is DataPropertyDescriptor {
+  return value !== null && typeof value === "object" && "value" in value;
+}
+
+function isDisposeCallback(value: unknown): value is () => void {
+  return typeof value === "function";
+}
+
+function isRenderCallback<Slot>(
+  value: unknown,
+): value is ((slot: Slot, context: CustomSurfaceRenderContext) => CustomSurfaceContent) &
+  ((slot: Slot) => CustomSurfaceContent) {
+  return typeof value === "function";
 }
 
 function normalizeRenderOptions(
@@ -359,7 +485,7 @@ function normalizeRenderOptions(
     width: options.columns,
     height: options.rows,
   });
-  return Object.freeze({
+  return SAFE_OBJECT_FREEZE({
     clip: intersected,
     columns: options.columns,
     origin,
@@ -384,8 +510,8 @@ function normalizeRenderDescriptor(
   limits: Required<CustomSurfaceLimits>,
 ): CustomSurfaceRenderDescriptor {
   const normalizedContent = normalizeCustomSurfaceContent(content, limits);
-  const nativeToken = Object.freeze({});
-  const admission: NativeSurfaceAdmission = Object.freeze({
+  const nativeToken = SAFE_OBJECT_FREEZE({});
+  const admission: NativeSurfaceAdmission = SAFE_OBJECT_FREEZE({
     admit: (input: unknown, receipt: unknown): CustomSurfaceSnapshot =>
       admitCustomSurfaceSnapshot(input, { alt, protocol }, receipt, nativeToken),
     prepare: (): object => nativeToken,
@@ -395,16 +521,16 @@ function normalizeRenderDescriptor(
     content: normalizedContent,
     context,
     kind: "custom-surface-render",
-    limits: Object.freeze(limits),
+    limits: SAFE_OBJECT_FREEZE(limits),
     protocol,
   };
-  Object.defineProperty(descriptor, NATIVE_SURFACE_ADMISSION, {
+  SAFE_OBJECT_DEFINE_PROPERTY(descriptor, NATIVE_SURFACE_ADMISSION, {
     configurable: false,
     enumerable: false,
     value: admission,
     writable: false,
   });
-  return Object.freeze(descriptor);
+  return SAFE_OBJECT_FREEZE(descriptor);
 }
 
 function normalizeProfile(value: UnicodeProfileId | undefined): UnicodeProfileId {
@@ -420,13 +546,13 @@ function validateIdentifier(value: string, label: string): void {
 }
 
 function validateDimension(value: number, label: string, cellLimit: number): void {
-  if (!Number.isSafeInteger(value) || value < 0) unsafe(label, value);
+  if (!SAFE_NUMBER_IS_SAFE_INTEGER(value) || value < 0) unsafe(label, value);
   if (value > MAX_DIMENSION) limit(label, value);
   if (value > cellLimit) limit(label, value);
 }
 
 function validateCoordinate(value: number, label: string): void {
-  if (!Number.isSafeInteger(value)) unsafe(label, value);
+  if (!SAFE_NUMBER_IS_SAFE_INTEGER(value)) unsafe(label, value);
   if (Math.abs(value) > MAX_DIMENSION) limit(label, value);
 }
 
@@ -434,19 +560,20 @@ function normalizePoint(value: CustomSurfacePoint, label: string): CustomSurface
   if (value === null || typeof value !== "object") invalid(`a ${label} point`, "non-object");
   validateCoordinate(value.column, `${label} column`);
   validateCoordinate(value.row, `${label} row`);
-  return Object.freeze({ column: value.column, row: value.row });
+  return SAFE_OBJECT_FREEZE({ column: value.column, row: value.row });
 }
 
 function normalizeRect(value: CustomSurfaceRect, label: string): CustomSurfaceRect {
   if (value === null || typeof value !== "object") invalid(`a ${label} rectangle`, "non-object");
   validateCoordinate(value.column, `${label} column`);
   validateCoordinate(value.row, `${label} row`);
-  if (!Number.isSafeInteger(value.width) || value.width < 0) unsafe(`${label} width`, value.width);
-  if (!Number.isSafeInteger(value.height) || value.height < 0)
+  if (!SAFE_NUMBER_IS_SAFE_INTEGER(value.width) || value.width < 0)
+    unsafe(`${label} width`, value.width);
+  if (!SAFE_NUMBER_IS_SAFE_INTEGER(value.height) || value.height < 0)
     unsafe(`${label} height`, value.height);
   if (value.width > MAX_DIMENSION) limit(`${label} width`, value.width);
   if (value.height > MAX_DIMENSION) limit(`${label} height`, value.height);
-  return Object.freeze({
+  return SAFE_OBJECT_FREEZE({
     column: value.column,
     height: value.height,
     row: value.row,
@@ -461,7 +588,7 @@ function intersectRect(left: CustomSurfaceRect, right: CustomSurfaceRect): Custo
   const endRow = Math.min(left.row + left.height, right.row + right.height);
   const width = Math.max(0, endColumn - startColumn);
   const height = Math.max(0, endRow - startRow);
-  return Object.freeze({
+  return SAFE_OBJECT_FREEZE({
     column: width === 0 ? Math.min(startColumn, right.column + right.width) : startColumn,
     height,
     row: height === 0 ? Math.min(startRow, right.row + right.height) : startRow,
@@ -488,10 +615,10 @@ function fallbackSnapshot(
     const normalized: NormalizedRenderOptions = isNormalizedRenderOptions(options)
       ? options
       : normalizeRenderOptions(options, limits);
-    const snapshot = Object.freeze({
+    const snapshot = SAFE_OBJECT_FREEZE({
       accessibleText: customSurfaceFallbackText(protocol, alt),
       alt,
-      cells: Object.freeze([]),
+      cells: SAFE_OBJECT_FREEZE([]),
       clipped: false,
       clip: normalized.clip,
       columns: normalized.columns,
@@ -503,10 +630,10 @@ function fallbackSnapshot(
       profile: normalized.profile,
       protocol,
       rows: normalized.rows,
-      runs: Object.freeze([]),
+      runs: SAFE_OBJECT_FREEZE([]),
       status: "fallback",
     });
-    return contractSuccess(snapshot);
+    return customSurfaceSuccess(snapshot);
   } catch (cause: unknown) {
     return customSurfaceFailure(cause);
   }

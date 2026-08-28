@@ -198,6 +198,8 @@ const customScene: SceneSnapshot = {
   surfaces: [{ columns: 6, id: "1", kind: "fullscreen", ownership: "entire-viewport", rows: 1 }],
 };
 
+const emptyCustomSurfaceRender = () => ({ runs: [] });
+
 describe("SyTUI app-local custom surfaces", () => {
   it("returns an immutable semantic descriptor before native admission", () => {
     const surface = requireSurface(
@@ -563,6 +565,163 @@ describe("SyTUI app-local custom surfaces", () => {
       error: { code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" },
       ok: false,
     });
+  });
+
+  it("captures data options once and ignores later option and callback mutations", () => {
+    let firstRenderCalls = 0;
+    let secondRenderCalls = 0;
+    let firstDisposeCalls = 0;
+    let secondDisposeCalls = 0;
+    const firstRender = () => {
+      firstRenderCalls += 1;
+      return { runs: [{ column: 0, row: 0, text: "first" }] };
+    };
+    const secondRender = () => {
+      secondRenderCalls += 1;
+      return { runs: [{ column: 0, row: 0, text: "second" }] };
+    };
+    const firstDispose = () => {
+      firstDisposeCalls += 1;
+    };
+    const secondDispose = () => {
+      secondDisposeCalls += 1;
+    };
+    const options = {
+      alt: "captured fallback",
+      limits: { maxCells: 1 },
+      onDispose: firstDispose,
+      protocol: "demo.captured",
+      render: firstRender,
+    };
+    const surface = requireSurface(createCustomSurface(options));
+
+    options.alt = "mutated fallback";
+    options.limits.maxCells = 2;
+    options.onDispose = secondDispose;
+    options.protocol = "demo.mutated";
+    options.render = secondRender;
+
+    const descriptor = requireDescriptor(surface.render("slot", { columns: 1, rows: 1 }));
+    expect(descriptor).toMatchObject({
+      alt: "captured fallback",
+      content: { runs: [{ text: "first" }] },
+      limits: { maxCells: 1 },
+      protocol: "demo.captured",
+    });
+    expect(firstRenderCalls).toBe(1);
+    expect(secondRenderCalls).toBe(0);
+
+    expect(surface.dispose()).toMatchObject({ ok: true, value: { callbackInvoked: true } });
+    expect(firstDisposeCalls).toBe(1);
+    expect(secondDisposeCalls).toBe(0);
+    expect(surface.fallback({ columns: 1, rows: 1 })).toMatchObject({
+      ok: true,
+      value: { alt: "captured fallback" },
+    });
+  });
+
+  it("rejects accessor options without invoking a getter", () => {
+    let reads = 0;
+    const render = emptyCustomSurfaceRender;
+    const getterResults = [
+      () => render,
+      () => {
+        throw new Error("second getter read");
+      },
+    ];
+    const options = {
+      alt: "accessor fallback",
+      protocol: "demo.accessor",
+      render,
+    };
+    Object.defineProperty(options, "render", {
+      configurable: true,
+      enumerable: true,
+      get: () => {
+        reads += 1;
+        return getterResults.shift()?.();
+      },
+    });
+
+    expect(createCustomSurface(options)).toMatchObject({
+      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      ok: false,
+    });
+    expect(reads).toBe(0);
+  });
+
+  it("uses captured primordials while admitting and disposing a surface", () => {
+    const freeze = Object.freeze;
+    const defineProperty = Object.defineProperty;
+    const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+    const getOwnPropertyDescriptors = Object.getOwnPropertyDescriptors;
+    const isSafeInteger = Number.isSafeInteger;
+    const getPrototypeOf = Reflect.getPrototypeOf;
+    let surfaceFrozen = false;
+    let disposalResult: ReturnType<CustomSurface<"slot">["dispose"]> | undefined;
+    try {
+      Object.freeze = () => {
+        throw new Error("poisoned freeze");
+      };
+      Object.defineProperty = () => {
+        throw new Error("poisoned defineProperty");
+      };
+      Object.getOwnPropertyDescriptor = () => {
+        throw new Error("poisoned getOwnPropertyDescriptor");
+      };
+      Object.getOwnPropertyDescriptors = () => {
+        throw new Error("poisoned getOwnPropertyDescriptors");
+      };
+      Number.isSafeInteger = () => false;
+      Reflect.getPrototypeOf = () => {
+        throw new Error("poisoned getPrototypeOf");
+      };
+
+      const surface = requireSurface(
+        createCustomSurface({
+          alt: "poison-safe fallback",
+          limits: { maxCells: 1 },
+          protocol: "demo.poison-safe",
+          render: () => ({ runs: [] }),
+        }),
+      );
+      surfaceFrozen = Object.isFrozen(surface);
+      disposalResult = surface.dispose();
+    } finally {
+      Object.freeze = freeze;
+      Object.defineProperty = defineProperty;
+      Object.getOwnPropertyDescriptor = getOwnPropertyDescriptor;
+      Object.getOwnPropertyDescriptors = getOwnPropertyDescriptors;
+      Number.isSafeInteger = isSafeInteger;
+      Reflect.getPrototypeOf = getPrototypeOf;
+    }
+    expect(surfaceFrozen).toBe(true);
+    expect(disposalResult).toMatchObject({ ok: true });
+  });
+
+  it("caches a disposal failure without invoking a throwing callback again", () => {
+    let calls = 0;
+    const surface = requireSurface(
+      createCustomSurface({
+        alt: "throwing disposal",
+        onDispose: () => {
+          calls += 1;
+          throw new Error("dispose failed");
+        },
+        protocol: "demo.throwing-disposal",
+        render: () => ({ runs: [] }),
+      }),
+    );
+
+    const first = surface.dispose();
+    const second = surface.dispose();
+    expect(first).toBe(second);
+    expect(first).toMatchObject({
+      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      ok: false,
+    });
+    expect(calls).toBe(1);
+    expect(surface.disposed).toBe(true);
   });
 
   it("uses an explicit fallback without creating a render descriptor", () => {
