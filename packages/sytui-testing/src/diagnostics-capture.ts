@@ -254,15 +254,21 @@ function redactNativeAnsi(
   if (redactedLength > MAX_CAPTURE_ANSI_BYTES + MAX_CAPTURE_SPANS * REDACTED_TEXT.byteLength) {
     throw new RangeError("native ANSI redaction output is outside its bounded range");
   }
-  const bytes: number[] = [];
+  const removedLength = merged.reduce((total, range) => total + range.end - range.start, 0);
+  const replacementLength = redactedLength - removedLength;
+  const bytes = new Uint8Array(replacementLength);
   let offset = 0;
+  let destination = 0;
   for (const range of merged) {
-    bytes.push(...output.subarray(offset, range.start));
-    bytes.push(...REDACTED_TEXT);
+    const unchanged = output.subarray(offset, range.start);
+    bytes.set(unchanged, destination);
+    destination += unchanged.byteLength;
+    bytes.set(REDACTED_TEXT, destination);
+    destination += REDACTED_TEXT.byteLength;
     offset = range.end;
   }
-  bytes.push(...output.subarray(offset));
-  return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bytes));
+  bytes.set(output.subarray(offset), destination);
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
 function captureDimensions(frame: CellFrame): CaptureDimensions {

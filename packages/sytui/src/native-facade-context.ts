@@ -14,12 +14,15 @@ export function nativeCommitContext(
   viewport: UIViewport,
   targetBindings: readonly NativeTargetBinding[] | undefined,
   styleEnvironment: StyleEnvironment,
-): NativeCommitContext | undefined {
-  if (artifacts === undefined || artifacts === null) return undefined;
+): NativeCommitContext {
+  const fallbackRootEpoch = String(preparedRoot?.epoch ?? rootEpoch);
   return Object.freeze({
-    sessionGeneration: artifacts.sessionGeneration,
-    sceneRevision: artifacts.sceneRevision,
-    rootEpoch: String(preparedRoot?.epoch ?? rootEpoch),
+    // Native output must receive the negotiated profile even when interaction
+    // artifacts are unavailable. The fallback witness remains diagnostic-only
+    // because no pending publication is queued without artifacts.
+    sessionGeneration: artifacts?.sessionGeneration ?? "1",
+    sceneRevision: artifacts?.sceneRevision ?? fallbackRootEpoch,
+    rootEpoch: fallbackRootEpoch,
     columns: viewport.columns,
     rows: viewport.rows,
     ...(preparedRoot?.frameId === undefined ? {} : { frame: preparedRoot.frameId }),

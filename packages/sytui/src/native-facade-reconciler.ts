@@ -78,10 +78,10 @@ function reconcileNativeFacade<State>(
     targetBindings,
     options.styleEnvironment,
   );
-  if (artifacts !== undefined && artifacts !== null && context !== undefined) {
+  if (artifacts !== undefined && artifacts !== null) {
     options.pendingCommitQueue.push(Object.freeze({ context, artifacts }));
   }
   options.setNativeRootEpoch(preparedRoot?.epoch ?? options.rootEpoch());
   options.setNativeViewportEpoch(options.committedViewportEpoch());
-  return context === undefined ? result.encoded : Object.freeze({ bytes: result.encoded, context });
+  return Object.freeze({ bytes: result.encoded, context });
 }

@@ -6,6 +6,8 @@ import {
   NATIVE_TEST_CAPTURE_SCHEMA,
   type NativeTestHarness,
 } from "../src/index.ts";
+import { captureDiagnosticAnsi } from "../src/diagnostics-capture.ts";
+import type { NativeAppliedCommit } from "@sytui/host-node";
 
 function u64(value: number): number[] {
   const bytes: number[] = [];
@@ -15,6 +17,23 @@ function u64(value: number): number[] {
     remaining >>= 8n;
   }
   return bytes;
+}
+
+function u32(value: number): number[] {
+  return [value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, (value >>> 24) & 0xff];
+}
+
+function requireAppliedCommit(value: NativeAppliedCommit | undefined): NativeAppliedCommit {
+  if (value === undefined) throw new Error("dense native commit did not return evidence");
+  return value;
+}
+
+function requireAnsiSpans(
+  value: NativeAppliedCommit,
+): NonNullable<NativeAppliedCommit["ansiSpans"]> {
+  const spans = value.ansiSpans;
+  if (spans === undefined) throw new Error("dense native commit omitted ANSI evidence");
+  return spans;
 }
 
 function rootBatch(transaction: number): Uint8Array {
@@ -75,6 +94,42 @@ function childBatch(transaction: number): Uint8Array {
   ]);
 }
 
+function denseChildBatch(transaction: number, rows: number): Uint8Array {
+  const text = new TextEncoder().encode(
+    Array.from({ length: rows }, (_, index) => (index === 0 ? "secret" : "x")).join("\n"),
+  );
+  return Uint8Array.from([
+    0x53,
+    0x59,
+    0x54,
+    0x4d,
+    0,
+    0,
+    1,
+    0,
+    3,
+    0,
+    3,
+    ...u64(1),
+    ...u64(2),
+    ...u64(1),
+    ...u64(1),
+    ...u64(1),
+    ...u64(1),
+    ...u32(text.byteLength),
+    ...text,
+    5,
+    ...u64(1),
+    ...u64(1),
+    ...u64(1),
+    ...u64(1),
+    ...u64(2),
+    ...u64(1),
+    7,
+    ...u64(transaction),
+  ]);
+}
+
 async function withHarness(run: (harness: NativeTestHarness) => Promise<void>): Promise<void> {
   const harness = createNativeTestHarness();
   try {
@@ -114,6 +169,43 @@ describe("SyTUI native testing harness", () => {
       const repeated = await harness.capture();
       expect(repeated.canonicalJson).toBe(capture.canonicalJson);
     });
+  });
+
+  it("keeps dense native ANSI evidence and redaction bounded", async () => {
+    const rows = 16_385;
+    const harness = createNativeTestHarness({ viewport: { columns: 20, rows } });
+    try {
+      harness.commit(rootBatch(1));
+      await harness.flush();
+      harness.commit(denseChildBatch(2, rows));
+      const drain = await harness.flush();
+      const applied = requireAppliedCommit(drain.commits[0]?.applied);
+      expect(applied).toMatchObject({ transaction: "2", columns: 20, rows });
+      const ansiSpans = requireAnsiSpans(applied);
+      expect(ansiSpans.length).toBeGreaterThan(16_384);
+      expect(drain.output.byteLength).toBeGreaterThan(0);
+
+      const firstRowSpans = ansiSpans.filter((span) => span.row === 0);
+      expect(firstRowSpans.length).toBe(6);
+      const outputText = new TextDecoder().decode(drain.output);
+      expect(firstRowSpans.map((span) => outputText.slice(span.start, span.end)).join("")).toBe(
+        "secret",
+      );
+      const redacted = captureDiagnosticAnsi({
+        output: drain.output,
+        redactedRanges: firstRowSpans.map((span) => ({ start: span.start, end: span.end })),
+      });
+      expect(redacted).not.toContain("secret");
+      expect(redacted).toContain("<redacted>");
+      expect(
+        captureDiagnosticAnsi({
+          output: drain.output,
+          redactedRanges: ansiSpans.map((span) => ({ start: span.start, end: span.end })),
+        }),
+      ).toBe("capture unavailable");
+    } finally {
+      harness.dispose();
+    }
   });
 
   it("flushes every queued native completion before returning", async () => {

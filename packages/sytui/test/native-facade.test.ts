@@ -91,6 +91,7 @@ function requireNativeOutputWatermark(
 
 class FakeNativeSession implements NativeSessionHandle {
   readonly commits: Uint8Array[] = [];
+  readonly contexts: NativeCommitContext[] = [];
   readonly fedInput: Uint8Array[] = [];
   readonly resizes: Array<readonly [number, number]> = [];
   readonly output: Uint8Array[] = [];
@@ -135,6 +136,7 @@ class FakeNativeSession implements NativeSessionHandle {
   #commit(bytes: Uint8Array, context?: NativeCommitContext) {
     if (this.throwOnCommit) throw new Error("native commit failed");
     this.commits.push(new Uint8Array(bytes));
+    if (context !== undefined) this.contexts.push(context);
     this.#revision += 1;
     const transaction = this.reuseCommitTransactions ? "1" : String(this.#revision);
     const applied = this.emitAppliedCommit
@@ -917,6 +919,30 @@ describe("native public facade bridge", () => {
     await bridge.dispose();
     expect(session.isDisposed()).toBe(true);
     expect(bridge.disposed).toBe(true);
+  });
+
+  it("passes the negotiated native color profile without interaction artifacts", async () => {
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+      styleEnvironment: { colorDepth: "ansi16", noColor: true },
+    });
+
+    await bridge.start();
+
+    expect(session.contexts).toHaveLength(1);
+    expect(session.contexts[0]).toMatchObject({
+      sessionGeneration: "1",
+      sceneRevision: "0",
+      rootEpoch: "0",
+      columns: 80,
+      rows: 24,
+      colorDepth: "ansi16",
+      noColor: true,
+    });
+    await bridge.dispose();
   });
 
   it("waits for native startup before disposing a pre-close bridge", async () => {
