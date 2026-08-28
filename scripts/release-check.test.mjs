@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import test from "node:test";
+import { buildPackages, packageBuildOrder } from "./build-packages.mjs";
 import {
   assertReleaseContract,
   assertNativeAggregateCandidate,
@@ -418,11 +419,12 @@ void test("dry-run executes validation gates and never a publish command", () =>
         calls.push({ command, args, root, label, environment });
       },
     });
-    assert.equal(calls.length, 8);
+    assert.equal(calls.length, 9);
     assert.deepEqual(calls[0]?.args, [
       join(fixture, "packages/sytui/scripts/native-provenance.mjs"),
       "--verify-all",
     ]);
+    assert.deepEqual(calls[1]?.args, ["run", "build:typescript"]);
     assert.equal(
       calls.some(({ args }) => args.includes("build")),
       false,
@@ -519,6 +521,99 @@ void test(
     }
   },
 );
+
+void test(
+  "rejects repository and ancestor Cargo source replacement configuration",
+  { skip: process.platform === "win32" },
+  () => {
+    const fixture = mkdtempSync(join(tmpdir(), "sytui-release-cargo-config-"));
+    const repository = join(fixture, "repository");
+    const before = releaseEnvironmentDirectories();
+    mkdirSync(repository, { recursive: true });
+    try {
+      cpSync(join(ROOT, "rust-toolchain.toml"), join(repository, "rust-toolchain.toml"));
+      cpSync(join(ROOT, "release-toolchain.json"), join(repository, "release-toolchain.json"));
+      writeTrustedRustupFixture(repository);
+      for (const [label, path] of [
+        ["repository config.toml", join(repository, ".cargo", "config.toml")],
+        ["repository config", join(repository, ".cargo", "config")],
+        ["ancestor config.toml", join(fixture, ".cargo", "config.toml")],
+        ["ancestor config", join(fixture, ".cargo", "config")],
+      ]) {
+        mkdirSync(join(path, ".."), { recursive: true });
+        writeFileSync(
+          path,
+          '[source.crates-io]\nreplace-with = "fixture-mirror"\n[source.fixture-mirror]\nregistry = "https://mirror.example.test/index"\n',
+        );
+        assert.throws(
+          () =>
+            createReleaseEnvironment(
+              { HOME: join(fixture, "home"), PATH: join(fixture, "bin") },
+              repository,
+            ),
+          /Cargo configuration must be absent for a reproducible native build/u,
+          label,
+        );
+        rmSync(path);
+      }
+      assert.deepEqual(releaseEnvironmentDirectories(), before);
+    } finally {
+      rmSync(fixture, { force: true, recursive: true });
+    }
+  },
+);
+
+void test("builds a clean dependency-driven TypeScript package closure", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const nativeBefore = aggregateSnapshot(fixture);
+    const staleOutput = join(fixture, "packages/sytui/dist/stale.js");
+    mkdirSync(join(staleOutput, ".."), { recursive: true });
+    writeFileSync(staleOutput, "stale\n");
+    const calls = [];
+    buildPackages({
+      root: fixture,
+      script: "build:typescript",
+      execute(details) {
+        calls.push(details);
+      },
+    });
+    assert.deepEqual(
+      calls.map(({ name }) => name),
+      packageBuildOrder(fixture),
+    );
+    assert.equal(calls.find(({ name }) => name === "@sytui/host-node")?.script, "build:typescript");
+    assert.equal(existsSync(staleOutput), false);
+    assert.deepEqual(aggregateSnapshot(fixture), nativeBefore);
+
+    const newPackageDirectory = join(fixture, "packages/sytui-new");
+    mkdirSync(newPackageDirectory, { recursive: true });
+    writeFileSync(
+      join(newPackageDirectory, "package.json"),
+      `${JSON.stringify({
+        name: "@sytui/new",
+        version: "0.0.0",
+        private: true,
+        scripts: { build: "tsc", "build:typescript": "tsc" },
+        dependencies: { "@sytui/core": "0.0.0" },
+      })}\n`,
+    );
+    const newCalls = [];
+    buildPackages({
+      root: fixture,
+      script: "build:typescript",
+      execute(details) {
+        newCalls.push(details);
+      },
+    });
+    const newIndex = newCalls.findIndex(({ name }) => name === "@sytui/new");
+    const coreIndex = newCalls.findIndex(({ name }) => name === "@sytui/core");
+    assert.notEqual(newIndex, -1);
+    assert.ok(coreIndex < newIndex);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
 
 void test(
   "rejects an off-pin or no-op Rust executable",

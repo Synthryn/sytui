@@ -20,6 +20,7 @@ import {
 import { tmpdir, userInfo } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertCargoConfigurationIsHermetic } from "../packages/sytui-host-node/scripts/build-native.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const NPM_RELEASE_REGISTRY = "http://127.0.0.1:9/";
@@ -547,6 +548,7 @@ export function createReleaseEnvironment(inherited = process.env, root = ROOT) {
       TMP: childTempDirectory,
       TMPDIR: childTempDirectory,
     });
+    assertCargoConfigurationIsHermetic(environment, root);
     verifyRustToolchain(toolchain, toolchainChannel, environment);
     return Object.freeze({
       environment: Object.freeze(environment),

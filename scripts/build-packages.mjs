@@ -1,29 +1,43 @@
 #!/usr/bin/env node
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const PACKAGES_ROOT = join(ROOT, "packages");
 const PACKAGE_NAME = /^sytui(?:-|$)/u;
+const PACKAGE_DEPENDENCY_FIELDS = Object.freeze([
+  "dependencies",
+  "optionalDependencies",
+  "peerDependencies",
+]);
 
-function readPackages() {
+function readPackages(root) {
+  const packagesRoot = join(root, "packages");
   const packages = new Map();
-  if (!existsSync(PACKAGES_ROOT)) return packages;
-  for (const entry of readdirSync(PACKAGES_ROOT, { withFileTypes: true })) {
+  if (!existsSync(packagesRoot)) return packages;
+  for (const entry of readdirSync(packagesRoot, { withFileTypes: true }).toSorted((left, right) =>
+    left.name.localeCompare(right.name),
+  )) {
     if (!entry.isDirectory() || !PACKAGE_NAME.test(entry.name)) continue;
-    const directory = join(PACKAGES_ROOT, entry.name);
+    const directory = join(packagesRoot, entry.name);
     const packageJsonPath = join(directory, "package.json");
     if (!existsSync(packageJsonPath)) continue;
     const manifest = JSON.parse(readFileSync(packageJsonPath, "utf8"));
-    if (typeof manifest.name !== "string") {
+    if (typeof manifest.name !== "string" || manifest.name.length === 0) {
       throw new Error(`package manifest has no name: ${packageJsonPath}`);
     }
+    if (packages.has(manifest.name)) {
+      throw new Error(`package manifest name is duplicated: ${manifest.name}`);
+    }
     packages.set(manifest.name, {
+      name: manifest.name,
       directory,
-      dependencies: Object.keys(manifest.dependencies ?? {}),
+      dependencies: PACKAGE_DEPENDENCY_FIELDS.flatMap((field) =>
+        Object.keys(manifest[field] ?? {}),
+      ),
+      scripts: manifest.scripts ?? {},
     });
   }
   return packages;
@@ -52,16 +66,19 @@ function buildOrder(packages) {
   return order;
 }
 
-const packages = readPackages();
-const order = buildOrder(packages);
-const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+function packageBuildScript(packageInfo, requestedScript) {
+  if (
+    requestedScript === "build:typescript" &&
+    packageInfo.scripts?.[requestedScript] === undefined
+  ) {
+    return "build";
+  }
+  return requestedScript;
+}
 
-for (const name of order) {
-  const packageInfo = packages.get(name);
-  if (packageInfo === undefined) throw new Error(`missing local package ${name}`);
-  process.stdout.write(`build: ${name}\n`);
-  const result = spawnSync(npm, ["--prefix", packageInfo.directory, "run", "build"], {
-    cwd: ROOT,
+function runPackageBuild({ npm, root, directory, script }) {
+  const result = spawnSync(npm, ["--prefix", directory, "run", script], {
+    cwd: root,
     stdio: "inherit",
     shell: process.platform === "win32",
   });
@@ -69,4 +86,53 @@ for (const name of order) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-process.stdout.write("build: all packages complete\n");
+function cleanTypeScriptOutput({ directory, name }) {
+  const outputDirectory = join(directory, "dist");
+  if (name !== "@sytui/host-node") {
+    rmSync(outputDirectory, { force: true, recursive: true });
+    return;
+  }
+  if (!existsSync(outputDirectory)) return;
+  for (const entry of readdirSync(outputDirectory, { withFileTypes: true })) {
+    if (entry.name !== "native") {
+      rmSync(join(outputDirectory, entry.name), { force: true, recursive: true });
+    }
+  }
+}
+
+export function packageBuildOrder(root = ROOT) {
+  return Object.freeze(buildOrder(readPackages(root)));
+}
+
+export function buildPackages({ root = ROOT, script = "build", execute = runPackageBuild } = {}) {
+  if (typeof script !== "string" || script.length === 0) {
+    throw new Error("package build script is missing");
+  }
+  const packages = readPackages(root);
+  const order = buildOrder(packages);
+  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+
+  for (const name of order) {
+    const packageInfo = packages.get(name);
+    if (packageInfo === undefined) throw new Error(`missing local package ${name}`);
+    const packageScript = packageBuildScript(packageInfo, script);
+    if (script === "build:typescript") cleanTypeScriptOutput(packageInfo);
+    process.stdout.write(`build: ${name}\n`);
+    execute({ npm, root, directory: packageInfo.directory, name, script: packageScript });
+  }
+
+  process.stdout.write("build: all packages complete\n");
+}
+
+const invokedPath =
+  process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
+if (invokedPath === import.meta.url) {
+  try {
+    if (process.argv.length > 2) throw new Error("package build script does not accept options");
+    buildPackages();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`build: ${message}\n`);
+    process.exitCode = 1;
+  }
+}

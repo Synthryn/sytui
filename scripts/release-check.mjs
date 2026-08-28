@@ -746,6 +746,7 @@ function runCommand(command, args, root, label, environment) {
 }
 
 const GATE_STEPS = Object.freeze([
+  Object.freeze({ label: "build:typescript", args: ["run", "build:typescript"] }),
   Object.freeze({ label: "typecheck", args: ["run", "typecheck"] }),
   Object.freeze({ label: "lint", args: ["run", "lint"] }),
   Object.freeze({ label: "format", args: ["run", "format:check"] }),

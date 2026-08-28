@@ -332,18 +332,10 @@ jobs:
         run: node packages/sytui/scripts/native-provenance.mjs --verify-aggregate
       - name: Build TypeScript package closure for aggregate candidate
         shell: bash
+        run: npm run build:typescript
+      - name: Build TypeScript examples for aggregate candidate
+        shell: bash
         run: |
-          npm --prefix packages/sytui-spec run build
-          npm --prefix packages/sytui-core run build
-          npm --prefix packages/sytui-controllers run build
-          npm --prefix packages/sytui-extension-sdk run build
-          npm --prefix packages/sytui-host-node run build:typescript
-          npm --prefix packages/sytui-jsx run build
-          npm --prefix packages/sytui-primitives run build
-          npm --prefix packages/sytui-ui run build
-          npm --prefix packages/sytui-extension-host run build
-          npm --prefix packages/sytui-testing run build
-          npm --prefix packages/sytui run build
           npm --prefix examples/sytui-showcase run build
           npm --prefix examples/sytui-agent-console run build
           npm --prefix examples/sytui-pty-smoke run build
