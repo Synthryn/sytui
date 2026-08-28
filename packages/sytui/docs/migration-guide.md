@@ -93,7 +93,6 @@ loader diagnostics. Use the error code and remedy rather than guessing from
 | `SYTUI_NATIVE_ARTIFACT_MISSING`          | The selected package does not contain its native binary.             | Build/pack the complete host closure; do not use a workspace link or partial archive.                    |
 | `SYTUI_NATIVE_LOAD_FAILED`               | The binary, Node-API contract, or platform loader could not load it. | Verify the runtime, platform cell, checksum, and provenance, then rebuild or install a complete archive. |
 | `SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED` | The selected binary does not match its authenticated checksum.       | Discard the incomplete archive and create a fresh packed artifact.                                       |
-| `SYTUI_NATIVE_ENGINE_MIGRATION_ONLY`     | An application explicitly requested the removed TypeScript engine.   | Remove that option and run through the native facade.                                                    |
 
 For a non-interactive pipe, `TERM=dumb`, or a route without proved optional
 capabilities, SyTUI deliberately uses a control-free degraded profile. That is

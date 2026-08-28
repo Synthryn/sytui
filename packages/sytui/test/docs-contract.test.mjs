@@ -118,7 +118,6 @@ test("keeps public documentation aligned with the facade contracts", () => {
     "SYTUI_NATIVE_ARTIFACT_MISSING",
     "SYTUI_NATIVE_LOAD_FAILED",
     "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",
-    "SYTUI_NATIVE_ENGINE_MIGRATION_ONLY",
   ]) {
     assert.match(migration, new RegExp(errorCode, "u"));
   }

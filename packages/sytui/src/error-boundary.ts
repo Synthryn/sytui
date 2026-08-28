@@ -108,11 +108,6 @@ const NATIVE_LOADER_ERROR_SUMMARIES: Readonly<
     received: "the native runtime API is unsupported",
     remedy: "use a supported Node or Bun version and rebuild the package",
   }),
-  SYTUI_NATIVE_ENGINE_MIGRATION_ONLY: Object.freeze({
-    expected: "the native engine",
-    received: "the TypeScript engine is migration-only",
-    remedy: "remove the TypeScript engine option and run through the native facade",
-  }),
   SYTUI_NATIVE_LOAD_FAILED: Object.freeze({
     expected: "a loadable native artifact",
     received: "the native artifact failed to load",
