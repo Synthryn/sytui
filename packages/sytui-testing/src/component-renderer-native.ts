@@ -7,8 +7,19 @@ import {
   type NativeInteractionGeometry,
   type NativeSessionHandle,
 } from "@sytui/host-node";
-import { composeCellFrame, type LayoutPlacement, type LayoutResult } from "@sytui/core";
-import { sha256Text, serializeCanonicalJson, type CellFrame, type JsonObject } from "@sytui/spec";
+import { type LayoutPlacement, type LayoutResult } from "@sytui/core";
+import {
+  normalizeJsonValue,
+  serializeCanonicalJson,
+  sha256Text,
+  validateContractValue,
+  type CellFrame,
+  type CellLinkRecord,
+  type CellStyleRecord,
+  type FrameCell,
+  type JsonObject,
+  type OwnerSpan,
+} from "@sytui/spec";
 import { createComponentReconciler, type RenderedElement } from "@sytui/jsx";
 
 import type {
@@ -267,13 +278,28 @@ function nativeCellFrame(
     ),
   );
   const styleIds = new Set(native.spans.map((span) => span.styleId));
-  const styles = [...styleIds]
-    .map((styleId) => nativeStyle(styleId))
-    .filter((style): style is NativeStyleInput => style !== null);
-  const spans = native.spans.map((span) => {
+  const styles: CellStyleRecord[] = [
+    Object.freeze({
+      id: "0",
+      foreground: "default",
+      background: "default",
+      attributes: Object.freeze([]),
+    }),
+  ];
+  for (const styleId of styleIds) {
+    const style = nativeStyle(styleId);
+    if (style !== null) styles.push(Object.freeze(style));
+  }
+  const sourceLinks = new Map(source.links.map((link) => [link.id, link] as const));
+  const links = new Map<string, CellLinkRecord>();
+  const spans: OwnerSpan[] = native.spans.map((span) => {
     const sourceSpan = sourceByPosition.get(
       `${span.row}:${span.column}:${span.width}:${span.text}`,
     );
+    if (sourceSpan?.linkId !== null && sourceSpan?.linkId !== undefined) {
+      const link = sourceLinks.get(sourceSpan.linkId);
+      if (link !== undefined) links.set(link.id, link);
+    }
     return Object.freeze({
       id: span.id,
       row: span.row,
@@ -281,29 +307,66 @@ function nativeCellFrame(
       width: span.width,
       text: span.text,
       styleId: span.styleId,
+      linkId: sourceSpan?.linkId ?? null,
       semanticOwner: sourceSpan?.semanticOwner ?? "0",
       hitOwner: sourceSpan?.hitOwner ?? null,
       sourceStart: sourceSpan?.sourceStart ?? null,
       sourceEnd: sourceSpan?.sourceEnd ?? null,
     });
   });
-  const composed = composeCellFrame({
+  const cells: FrameCell[] = native.cells.map((cell) => {
+    switch (cell.kind) {
+      case "empty":
+        return Object.freeze({ kind: "empty" as const, styleId: "0", linkId: null });
+      case "head":
+        if (cell.spanId === null) throw new Error("native head cell has no span ID");
+        return Object.freeze({ kind: "head" as const, spanId: cell.spanId });
+      case "continuation":
+        if (cell.spanId === null || cell.headOffset === null) {
+          throw new Error("native continuation cell has incomplete span metadata");
+        }
+        return Object.freeze({
+          kind: "continuation" as const,
+          spanId: cell.spanId,
+          headOffset: cell.headOffset,
+        });
+    }
+  });
+  const payload = Object.freeze({
+    spec: Object.freeze({ contractId: "CellFrame" as const, revision: "0.2" as const }),
     frameId: native.frameHash,
     sceneRevision,
     columns: native.columns,
     rows: native.rows,
     unicodeProfileHash: source.unicodeProfileHash,
     themeProfileHash: source.themeProfileHash,
-    cursor: native.cursor,
-    styles,
-    spans,
+    cursor: native.cursor === null ? null : Object.freeze({ ...native.cursor }),
+    styles: Object.freeze(styles),
+    links: Object.freeze([...links.values()]),
+    spans: Object.freeze(spans),
+    cells: Object.freeze(cells),
   });
-  if (!composed.ok) {
+  const frame = Object.freeze({
+    ...payload,
+    frameHash: sha256Text(canonicalJson(payload)),
+  });
+  const validation = validateContractValue("CellFrame", frame);
+  if (!validation.ok) {
     throw new Error(
-      `native component frame evidence was invalid: ${composed.error.received.join(", ")}`,
+      `native component frame evidence was invalid: ${validation.error.received.join(", ")}`,
     );
   }
-  return composed.value;
+  return frame;
+}
+
+function canonicalJson(value: unknown): string {
+  const normalized = normalizeJsonValue(value);
+  if (!normalized.ok) {
+    throw new Error(
+      `native component frame evidence could not be canonicalized: ${normalized.error.code}`,
+    );
+  }
+  return serializeCanonicalJson(normalized.value);
 }
 
 interface NativeStyleInput {
