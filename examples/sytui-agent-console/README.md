@@ -29,7 +29,8 @@ local archives in a fresh offline consumer. Run that boundary check directly
 when validating a packed application:
 
 ```sh
-npm run pack:install
+npm run pack:install:node
+npm run pack:install:bun
 ```
 
 `createSytuiApp` owns the native scheduler path. Stream delivery is batched

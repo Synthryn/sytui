@@ -256,7 +256,7 @@ const controller = new ListController({
   })),
 });
 
-const source = createAppSource<null>({
+const sessionSource = createAppSource<null>({
   initialState: null,
   render: () => <SessionList />,
 });
@@ -275,11 +275,11 @@ function activateSession(id: string): SessionActivation {
   return { ok: true, id: session.id };
 }
 
-const actions = {
+const sessionActions = {
   "selection.next": (context: UIActionContext): void => {
     const result = dispatchControllerAction(controller, context);
     if (!result.ok) throw new Error(result.error.code);
-    source.invalidate();
+    sessionSource.invalidate();
   },
   "session.open": (context: UIActionContext): void => {
     const result = dispatchControllerAction(controller, context);
@@ -289,7 +289,7 @@ const actions = {
     const activated = activateSession(session.id);
     if (!activated.ok) throw new Error(activated.error);
     openedRoutes.push(context.inputRoute);
-    source.invalidate();
+    sessionSource.invalidate();
   },
 };
 
@@ -297,7 +297,7 @@ export function SessionList(): UIElement {
   return <List controller={controller} items={sessions} label="sessions" />;
 }
 
-const app = createApp({ source, actions });
+const app = createApp({ source: sessionSource, actions: sessionActions });
 void app;
 void openedSessionId;
 ```

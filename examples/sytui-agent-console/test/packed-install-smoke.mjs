@@ -22,6 +22,7 @@ const packageDirectories = [
   "examples/sytui-agent-console",
 ];
 const TYPESCRIPT_CLI = path.resolve(repositoryDirectory, "node_modules/typescript/bin/tsc");
+const runtime = readRuntime();
 
 async function pack(directory, destination) {
   const result = await execFileAsync(
@@ -99,7 +100,7 @@ async function assertTypoPropRejected(temporaryDirectory) {
   );
   try {
     await execFileAsync(
-      process.execPath,
+      runtime.command,
       [TYPESCRIPT_CLI, "--project", configPath, "--pretty", "false"],
       {
         cwd: temporaryDirectory,
@@ -267,7 +268,10 @@ async function main() {
     `;
     const probePath = path.join(temporaryDirectory, "probe.mjs");
     await writeFile(probePath, probe);
-    await execFileAsync("node", [probePath], { cwd: temporaryDirectory, maxBuffer: 1_000_000 });
+    await execFileAsync(runtime.command, [probePath], {
+      cwd: temporaryDirectory,
+      maxBuffer: 1_000_000,
+    });
     await assertTypoPropRejected(temporaryDirectory);
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
@@ -276,6 +280,18 @@ async function main() {
   process.stdout.write(
     `sytui: packed public consumer gate passed (${String(elapsedMs)}ms; timing informational)\n`,
   );
+}
+
+function readRuntime() {
+  const requestedRuntime = process.argv[2] ?? "node";
+  if (requestedRuntime === "node") {
+    return { command: process.execPath, name: "Node" };
+  }
+  if (requestedRuntime === "bun") {
+    const command = typeof process.versions.bun === "string" ? process.execPath : "bun";
+    return { command, name: "Bun" };
+  }
+  throw new Error(`unsupported packed runtime: ${requestedRuntime}`);
 }
 
 await main();

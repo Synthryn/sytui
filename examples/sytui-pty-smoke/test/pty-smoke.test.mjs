@@ -69,6 +69,8 @@ void test("keeps the PTY consumer on the supported facade boundary", () => {
   assert.deepEqual(manifest.peerDependencies, { sytui: "0.0.0" });
   assert.deepEqual(manifest.files, ["dist", "README.md", "sytui.manifest.json"]);
   assert.equal(manifest.scripts["pack:install"], "node test/packed-install-smoke.mjs");
+  assert.equal(manifest.scripts["pack:install:node"], "node test/packed-install-smoke.mjs node");
+  assert.equal(manifest.scripts["pack:install:bun"], "bun test/packed-install-smoke.mjs bun");
   assert.equal(
     manifest.scripts["test:node"],
     "npm run build && node --test test/pty-smoke.test.mjs",
@@ -79,6 +81,9 @@ void test("keeps the PTY consumer on the supported facade boundary", () => {
   assert.match(packedSmoke, /installedProgram/u);
   assert.match(packedSmoke, /nodePty\.spawn/u);
   assert.match(packedSmoke, /runPackedPty/u);
+  assert.match(packedSmoke, /readRuntime/u);
+  assert.match(packedSmoke, /runtime\.command/u);
+  assert.match(packedSmoke, /requestedRuntime === "bun"/u);
   assert.doesNotMatch(packedSmoke, /runWithEof\(process\.execPath/u);
   assert.match(packedSmoke, /SYTUI_PACKED_RAW_RESTORED/u);
   assert.match(packedSmoke, /viewport 40x8/u);

@@ -27,6 +27,8 @@
     "smoke:bun": "bun test/runtime-smoke.mjs",
     "pty": "node --test --test-concurrency=1 --test-timeout=15000 test/pty-smoke.test.mjs",
     "pack:install": "node test/packed-install-smoke.mjs",
+    "pack:install:node": "node test/packed-install-smoke.mjs node",
+    "pack:install:bun": "bun test/packed-install-smoke.mjs bun",
     "test": "vitest run --config vitest.config.ts",
     "lint": "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test",
     "format": "oxfmt --write src test",

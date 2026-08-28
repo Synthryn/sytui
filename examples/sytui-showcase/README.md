@@ -35,7 +35,8 @@ closure into a fresh offline directory. Run it directly when checking the
 published shape rather than relying on workspace links:
 
 ```sh
-npm --prefix examples/sytui-showcase run pack:install
+npm --prefix examples/sytui-showcase run pack:install:node
+npm --prefix examples/sytui-showcase run pack:install:bun
 ```
 
 `createShowcaseApp` uses the public SyTUI facade, whose terminal session and

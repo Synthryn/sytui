@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -21,6 +21,9 @@ const MOUSE_EXTENDED_TEARDOWN = "\u001b[?1006l";
 const BRACKETED_PASTE_SETUP = "\u001b[?2004h";
 const BRACKETED_PASTE_TEARDOWN = "\u001b[?2004l";
 const TIMEOUT_MS = 8_000;
+const NODE_PTY_PROBE_TIMEOUT_MS = 1_000;
+const NODE_PTY_PROBE_OUTPUT = "sytui-pty-probe";
+const POSIX_PLATFORMS = new Set(["aix", "darwin", "freebsd", "linux", "openbsd", "sunos"]);
 const packageDirectories = Object.freeze([
   "packages/sytui-spec",
   "packages/sytui-core",
@@ -33,7 +36,9 @@ const packageDirectories = Object.freeze([
   "packages/sytui",
   "examples/sytui-pty-smoke",
 ]);
+const runtime = readRuntime();
 const nodePty = await loadNodePty();
+const ptyPrimitive = nodePty === null ? detectPtyPrimitive() : "node-pty";
 
 async function pack(directory, destination) {
   const result = await execFileAsync(
@@ -55,6 +60,12 @@ async function pack(directory, destination) {
 }
 
 async function main() {
+  if (ptyPrimitive === null) {
+    process.stdout.write(
+      `sytui: PTY packed public consumer skipped (${runtime.name}; no real POSIX PTY primitive)\n`,
+    );
+    return;
+  }
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "sytui-pty-pack-"));
   try {
     const archives = new Map();
@@ -93,8 +104,12 @@ async function main() {
       temporaryDirectory,
       "node_modules/@example/sytui-pty-smoke/dist/program.js",
     );
-    if (nodePty === null) throw new Error("packed PTY smoke requires node-pty");
-    await assertPackedPtyConsumer(temporaryDirectory, installedProgram, process.execPath, "Node");
+    await assertPackedPtyConsumer(
+      temporaryDirectory,
+      installedProgram,
+      runtime.command,
+      runtime.name,
+    );
 
     const program = await readFile(
       join(temporaryDirectory, "node_modules/@example/sytui-pty-smoke/dist/program.js"),
@@ -120,22 +135,36 @@ async function main() {
     `;
     const probePath = join(temporaryDirectory, "probe.mjs");
     await writeFile(probePath, probe);
-    await execFileAsync(process.execPath, [probePath], {
+    await execFileAsync(runtime.command, [probePath], {
       cwd: temporaryDirectory,
       maxBuffer: 1_000_000,
     });
-    await assertPackedNativeArtifactFailure(temporaryDirectory, process.execPath, "Node");
-    if (commandAvailable("bun")) {
-      await assertPackedNativeArtifactFailure(temporaryDirectory, "bun", "Bun");
-    }
+    await assertPackedNativeArtifactFailure(temporaryDirectory, runtime.command, runtime.name);
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
   process.stdout.write("sytui: PTY packed public consumer passed\n");
 }
 
-async function assertPackedPtyConsumer(temporaryDirectory, installedProgram, runtime, runtimeName) {
-  const output = await runPackedPty(temporaryDirectory, installedProgram, runtime);
+function readRuntime() {
+  const requestedRuntime = process.argv[2] ?? "node";
+  if (requestedRuntime === "node") {
+    return { command: process.execPath, name: "Node" };
+  }
+  if (requestedRuntime === "bun") {
+    const command = typeof process.versions.bun === "string" ? process.execPath : "bun";
+    return { command, name: "Bun" };
+  }
+  throw new Error(`unsupported packed runtime: ${requestedRuntime}`);
+}
+
+async function assertPackedPtyConsumer(
+  temporaryDirectory,
+  installedProgram,
+  runtimeCommand,
+  runtimeName,
+) {
+  const output = await runPackedPty(temporaryDirectory, installedProgram, runtimeCommand);
   const visible = stripTerminalBytes(output);
   assert.match(visible, /sytui pty smoke/u, `${runtimeName} packed app did not render`);
   assert.match(visible, /viewport 80x24/u, `${runtimeName} packed app missed its first frame`);
@@ -166,15 +195,18 @@ async function assertPackedPtyConsumer(temporaryDirectory, installedProgram, run
   }
 }
 
-async function runPackedPty(temporaryDirectory, installedProgram, runtime) {
-  const command = [
-    `before=$(stty -g)`,
-    `${shellWord(runtime)} ${shellWord(installedProgram)}`,
-    `status=$?`,
-    `after=$(stty -g)`,
-    `if [ "$before" = "$after" ]; then printf 'SYTUI_PACKED_RAW_RESTORED:yes\\n'; else printf 'SYTUI_PACKED_RAW_RESTORED:no\\n'; fi`,
-    `exit "$status"`,
-  ].join("; ");
+async function runPackedPty(temporaryDirectory, installedProgram, runtimeCommand) {
+  if (ptyPrimitive === "node-pty") {
+    return runPackedNodePty(temporaryDirectory, installedProgram, runtimeCommand);
+  }
+  if (ptyPrimitive === "expect") {
+    return runPackedExpect(temporaryDirectory, installedProgram, runtimeCommand);
+  }
+  return runPackedScript(temporaryDirectory, installedProgram, runtimeCommand);
+}
+
+function runPackedNodePty(temporaryDirectory, installedProgram, runtimeCommand) {
+  const command = packedNodePtyCommand(runtimeCommand, installedProgram);
   return new Promise((resolvePromise, reject) => {
     const terminal = nodePty.spawn("sh", ["-c", command], {
       cols: 80,
@@ -230,14 +262,16 @@ async function runPackedPty(temporaryDirectory, installedProgram, runtime) {
         if (exitCode !== 0 || signal !== 0) {
           settle(
             new Error(
-              `packed ${runtime} PTY exited with code ${String(exitCode)} signal ${String(signal)}: ${stripTerminalBytes(output)}`,
+              `packed ${runtimeCommand} PTY exited with code ${String(exitCode)} signal ${String(signal)}: ${stripTerminalBytes(output)}`,
             ),
           );
           return;
         }
         if (phase !== "exit") {
           settle(
-            new Error(`packed ${runtime} PTY did not complete first-frame, resize, and input`),
+            new Error(
+              `packed ${runtimeCommand} PTY did not complete first-frame, resize, and input`,
+            ),
           );
           return;
         }
@@ -245,6 +279,142 @@ async function runPackedPty(temporaryDirectory, installedProgram, runtime) {
       }, 10);
     });
   });
+}
+
+function runPackedExpect(temporaryDirectory, installedProgram, runtimeCommand) {
+  const result = spawnSync("expect", ["-c", packedExpectScript(installedProgram, runtimeCommand)], {
+    cwd: temporaryDirectory,
+    encoding: "utf8",
+    env: { ...process.env, TERM: "xterm-256color" },
+    maxBuffer: 256 * 1024,
+    timeout: TIMEOUT_MS,
+    killSignal: "SIGKILL",
+  });
+  if (result.error !== undefined) throw result.error;
+  if (result.status !== 0 || result.signal !== null) {
+    throw new Error(
+      `packed ${runtimeCommand} expect PTY exited with code ${String(result.status)} signal ${String(result.signal)}: ${result.stderr ?? ""}`,
+    );
+  }
+  return `${result.stdout ?? ""}${result.stderr ?? ""}`;
+}
+
+function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
+  const command = packedScriptCommand(runtimeCommand, installedProgram);
+  const argumentsForScript =
+    process.platform === "linux"
+      ? ["-qefc", command, "/dev/null"]
+      : ["-q", "/dev/null", "sh", "-c", command];
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn("script", argumentsForScript, {
+      cwd: temporaryDirectory,
+      env: { ...process.env, TERM: "xterm-256color" },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    let output = "";
+    let phase = "first-frame";
+    let settled = false;
+    let inputTimer;
+    let exitTimer;
+    const timeout = setTimeout(() => {
+      child.kill("SIGKILL");
+      settle(
+        new Error(
+          `packed PTY consumer exceeded ${TIMEOUT_MS}ms during ${phase}: ${stripTerminalBytes(output)}`,
+        ),
+      );
+    }, TIMEOUT_MS);
+    const settle = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (inputTimer !== undefined) clearTimeout(inputTimer);
+      if (exitTimer !== undefined) clearTimeout(exitTimer);
+      if (error !== null) reject(error);
+      else resolvePromise(value);
+    };
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      output += chunk;
+      const visible = stripTerminalBytes(output);
+      if (phase === "first-frame" && visible.includes("viewport 80x24")) {
+        phase = "resized";
+      } else if (phase === "resized" && visible.includes("viewport 40x8")) {
+        phase = "input";
+        inputTimer = setTimeout(() => {
+          inputTimer = undefined;
+          if (!settled && phase === "input" && !child.stdin.destroyed) child.stdin.write("\r");
+        }, 25);
+      } else if (phase === "input" && (visible.match(/enter/gu)?.length ?? 0) >= 2) {
+        phase = "exit";
+        exitTimer = setTimeout(() => {
+          exitTimer = undefined;
+          if (!settled && phase === "exit" && !child.stdin.destroyed) child.stdin.write("q");
+        }, 25);
+      }
+    });
+    child.stderr.on("data", (chunk) => {
+      output += chunk;
+    });
+    child.once("error", (error) => settle(error));
+    child.once("close", (status, signal) => {
+      if (status !== 0 || signal !== null) {
+        settle(
+          new Error(
+            `packed ${runtimeCommand} script PTY exited with code ${String(status)} signal ${String(signal)}: ${stripTerminalBytes(output)}`,
+          ),
+        );
+        return;
+      }
+      if (phase !== "exit") {
+        settle(
+          new Error(
+            `packed ${runtimeCommand} script PTY did not complete first-frame, resize, and input`,
+          ),
+        );
+        return;
+      }
+      settle(null, output);
+    });
+  });
+}
+
+function packedNodePtyCommand(runtimeCommand, installedProgram) {
+  return [
+    `before=$(stty -g)`,
+    `${shellWord(runtimeCommand)} ${shellWord(installedProgram)}`,
+    `status=$?`,
+    `after=$(stty -g)`,
+    `if [ "$before" = "$after" ]; then printf 'SYTUI_PACKED_RAW_RESTORED:yes\\n'; else printf 'SYTUI_PACKED_RAW_RESTORED:no\\n'; fi`,
+    `exit "$status"`,
+  ].join("; ");
+}
+
+function packedScriptCommand(runtimeCommand, installedProgram) {
+  const program = `${shellWord(runtimeCommand)} ${shellWord(installedProgram)}`;
+  return [
+    `before=$(stty -g)`,
+    `(sleep 1; stty rows 8 columns 40 </dev/tty; kill -WINCH $$) & ${program}`,
+    `status=$?`,
+    `after=$(stty -g)`,
+    `if [ "$before" = "$after" ]; then printf 'SYTUI_PACKED_RAW_RESTORED:yes\\n'; else printf 'SYTUI_PACKED_RAW_RESTORED:no\\n'; fi`,
+    `exit "$status"`,
+  ].join("; ");
+}
+
+function packedExpectScript(installedProgram, runtimeCommand) {
+  const command = packedScriptCommand(runtimeCommand, installedProgram);
+  return [
+    "set timeout 7",
+    "log_user 1",
+    `spawn sh -c ${tclWord(command)}`,
+    'after 1400 {send -- "\\r"}',
+    'after 1800 {send -- "q"}',
+    "expect eof",
+    "set status [wait]",
+    "exit [lindex $status 3]",
+  ].join("\n");
 }
 
 function assertRawModesRestored(output, runtimeName) {
@@ -255,9 +425,9 @@ function assertRawModesRestored(output, runtimeName) {
   );
 }
 
-async function assertPackedNativeArtifactFailure(temporaryDirectory, runtime, runtimeName) {
+async function assertPackedNativeArtifactFailure(temporaryDirectory, runtimeCommand, runtimeName) {
   const resolved = await execFileAsync(
-    runtime,
+    runtimeCommand,
     [
       "--input-type=module",
       "-e",
@@ -274,7 +444,7 @@ async function assertPackedNativeArtifactFailure(temporaryDirectory, runtime, ru
     await rm(artifactPath);
     await expectPackedNativeFacadeFailure(
       temporaryDirectory,
-      runtime,
+      runtimeCommand,
       runtimeName,
       "SYTUI_NATIVE_ARTIFACT_MISSING",
       "the selected native artifact is missing",
@@ -286,7 +456,7 @@ async function assertPackedNativeArtifactFailure(temporaryDirectory, runtime, ru
     await writeFile(artifactPath, corrupted);
     await expectPackedNativeFacadeFailure(
       temporaryDirectory,
-      runtime,
+      runtimeCommand,
       runtimeName,
       "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",
       "native artifact integrity verification failed",
@@ -299,7 +469,7 @@ async function assertPackedNativeArtifactFailure(temporaryDirectory, runtime, ru
 
 async function expectPackedNativeFacadeFailure(
   temporaryDirectory,
-  runtime,
+  runtimeCommand,
   runtimeName,
   code,
   message,
@@ -307,7 +477,7 @@ async function expectPackedNativeFacadeFailure(
 ) {
   const probePath = join(temporaryDirectory, `native-failure-${runtimeName.toLowerCase()}.mjs`);
   await writeFile(probePath, packedNativeFailureProbe());
-  const result = await execFileAsync(runtime, [probePath], {
+  const result = await execFileAsync(runtimeCommand, [probePath], {
     cwd: temporaryDirectory,
     maxBuffer: 1_000_000,
   });
@@ -398,11 +568,6 @@ process.stdout.write(JSON.stringify(failures));
 `;
 }
 
-function commandAvailable(command) {
-  const result = spawnSync(command, ["--version"], { stdio: "ignore" });
-  return result.error === undefined && result.status === 0;
-}
-
 function stripTerminalBytes(value) {
   return value.replaceAll(ANSI_CSI, "").replaceAll("\r", "");
 }
@@ -416,12 +581,64 @@ function ambientRoute() {
 }
 
 async function loadNodePty() {
-  if (process.platform === "win32") return null;
+  if (!POSIX_PLATFORMS.has(process.platform)) return null;
   try {
-    return await import("node-pty");
+    const module = await import("node-pty");
+    const probe = module.spawn(
+      process.execPath,
+      ["-e", `process.stdout.write(${JSON.stringify(NODE_PTY_PROBE_OUTPUT)})`],
+      {
+        cols: 1,
+        env: { ...process.env, TERM: "xterm-256color" },
+        name: "xterm-256color",
+        rows: 1,
+      },
+    );
+    const usable = await new Promise((resolveProbe) => {
+      let output = "";
+      let exited = false;
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        if (!value && !exited) probe.kill();
+        resolveProbe(value);
+      };
+      const timeout = setTimeout(() => finish(false), NODE_PTY_PROBE_TIMEOUT_MS);
+      probe.onData((chunk) => {
+        output += chunk;
+        if (exited && output.includes(NODE_PTY_PROBE_OUTPUT)) finish(true);
+      });
+      probe.onExit(() => {
+        exited = true;
+        if (output.includes(NODE_PTY_PROBE_OUTPUT)) finish(true);
+      });
+    });
+    return usable ? module : null;
   } catch {
     return null;
   }
+}
+
+function detectPtyPrimitive() {
+  if (!POSIX_PLATFORMS.has(process.platform)) return null;
+  const expect = spawnSync("expect", ["-v"], { encoding: "utf8" });
+  if (expect.error === undefined && expect.status === 0) return "expect";
+  const probeArguments =
+    process.platform === "linux" ? ["-q", "-c", "true", "/dev/null"] : ["-q", "/dev/null", "true"];
+  const script = spawnSync("script", probeArguments, { encoding: "utf8" });
+  if (script.error === undefined && script.status === 0) return "script";
+  return null;
+}
+
+function tclWord(value) {
+  return `"${value
+    .replaceAll("\\", "\\\\")
+    .replaceAll('"', '\\"')
+    .replaceAll("$", "\\$")
+    .replaceAll("[", "\\[")
+    .replaceAll("]", "\\]")}"`;
 }
 
 function shellWord(value) {

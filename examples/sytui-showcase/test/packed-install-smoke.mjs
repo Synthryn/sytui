@@ -22,6 +22,7 @@ const packageDirectories = [
   "packages/sytui",
   "examples/sytui-showcase",
 ];
+const runtime = readRuntime();
 
 async function pack(directory, destination) {
   const result = await execFileAsync(
@@ -114,7 +115,7 @@ async function main() {
     `;
     const probePath = path.join(temporaryDirectory, "probe.mjs");
     await writeFile(probePath, probe);
-    await execFileAsync("node", [probePath], {
+    await execFileAsync(runtime.command, [probePath], {
       cwd: temporaryDirectory,
       maxBuffer: 1_000_000,
     });
@@ -122,6 +123,18 @@ async function main() {
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
   process.stdout.write("sytui: showcase packed consumer passed\n");
+}
+
+function readRuntime() {
+  const requestedRuntime = process.argv[2] ?? "node";
+  if (requestedRuntime === "node") {
+    return { command: process.execPath, name: "Node" };
+  }
+  if (requestedRuntime === "bun") {
+    const command = typeof process.versions.bun === "string" ? process.execPath : "bun";
+    return { command, name: "Bun" };
+  }
+  throw new Error(`unsupported packed runtime: ${requestedRuntime}`);
 }
 
 await main();

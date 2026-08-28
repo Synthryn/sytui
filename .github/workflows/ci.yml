@@ -479,6 +479,9 @@ jobs:
       - name: Run PTY and console fixture smoke
         run: npm --prefix examples/sytui-pty-smoke run ${{ matrix.pty-smoke }}
       - name: Run packed showcase consumer smoke
-        run: npm --prefix examples/sytui-showcase run pack:install
+        run: npm --prefix examples/sytui-showcase run pack:install:${{ matrix.runtime }}
       - name: Run packed agent console consumer smoke
-        run: npm --prefix examples/sytui-agent-console run pack:install
+        run: npm --prefix examples/sytui-agent-console run pack:install:${{ matrix.runtime }}
+      - name: Run packed PTY consumer smoke
+        if: runner.os != 'Windows'
+        run: npm --prefix examples/sytui-pty-smoke run pack:install:${{ matrix.runtime }}

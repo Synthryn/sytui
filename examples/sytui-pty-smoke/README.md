@@ -33,7 +33,8 @@ runtime closure from local archives, then verifies the PTY consumer has no
 private package import:
 
 ```sh
-npm --prefix examples/sytui-pty-smoke run pack:install
+npm --prefix examples/sytui-pty-smoke run pack:install:node
+npm --prefix examples/sytui-pty-smoke run pack:install:bun
 ```
 
 The package is private smoke-test material and is not a public compatibility
