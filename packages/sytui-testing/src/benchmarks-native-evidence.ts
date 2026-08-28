@@ -6,6 +6,7 @@ import {
   type NativeAppliedCommit,
   type NativeFrameSnapshot,
   type NativeGeometryHitRegion,
+  type NativeGeometryPlacement,
   type NativeInteractionEvidence,
   type NativeInteractionHitRegion,
   type NativeInteractionRouteBridge,
@@ -24,6 +25,12 @@ import {
 import type { JsonValue } from "@sytui/spec";
 
 import { BenchmarkFailure } from "./benchmarks.ts";
+
+export {
+  nativeFrameCellProof,
+  nativeFrameProof,
+  nativeFrameSpanProof,
+} from "./benchmarks-native-frame.ts";
 
 export type NativeRect = Readonly<{
   readonly column: number;
@@ -44,7 +51,10 @@ export interface NativeOverlayFrameEvidence {
   readonly markerSpan: NativeFrameSnapshot["spans"][number];
   readonly sourceOwner: string;
   readonly sourceRect: NativeRect;
-  readonly transparentCell: Readonly<{ readonly column: number; readonly row: number }>;
+  readonly sourceSpan: NativeFrameSnapshot["spans"][number];
+  readonly underlay: Readonly<{ readonly column: number; readonly row: number }>;
+  readonly underlayCell: NativeFrameSnapshot["cells"][number];
+  readonly underlaySpan: NativeFrameSnapshot["spans"][number];
 }
 
 function nativeInputTarget(target: NativeInputRecord["target"]): SemanticEventTarget | null {
@@ -416,7 +426,10 @@ export interface NativeW01FrameEvidence {
   readonly overlaySpan: NativeFrameSnapshot["spans"][number];
   readonly sourceOwner: string;
   readonly sourceRect: NativeRect;
-  readonly transparentCell: Readonly<{ readonly column: number; readonly row: number }>;
+  readonly sourceSpan: NativeFrameSnapshot["spans"][number];
+  readonly underlay: Readonly<{ readonly column: number; readonly row: number }>;
+  readonly underlayCell: NativeFrameSnapshot["cells"][number];
+  readonly underlaySpan: NativeFrameSnapshot["spans"][number];
 }
 
 export function nativeFrameEvidence(applied: NativeAppliedCommit): NativeFrameSnapshot {
@@ -448,29 +461,26 @@ function frameSpanIntersects(
   );
 }
 
-function frameEmptyCell(
-  frame: NativeFrameSnapshot,
-  rect: NativeRect,
-): Readonly<{ readonly column: number; readonly row: number }> | null {
-  const startColumn = Math.max(0, rect.column);
-  const endColumn = Math.min(frame.columns, rect.column + rect.width);
-  const startRow = Math.max(0, rect.row);
-  const endRow = Math.min(frame.rows, rect.row + rect.height);
-  for (let row = startRow; row < endRow; row += 1) {
-    for (let column = startColumn; column < endColumn; column += 1) {
-      const cell = frame.cells[row * frame.columns + column];
-      if (cell?.kind === "empty") return { column, row };
-    }
-  }
-  return null;
-}
-
 function sameNativeRect(left: NativeRect, right: NativeRect): boolean {
   return (
     left.column === right.column &&
     left.row === right.row &&
     left.width === right.width &&
     left.height === right.height
+  );
+}
+
+function nativeRectContainsSpan(
+  rect: NativeRect,
+  column: number,
+  row: number,
+  width: number,
+): boolean {
+  return (
+    column >= rect.column &&
+    row >= rect.row &&
+    column + width <= rect.column + rect.width &&
+    row + 1 <= rect.row + rect.height
   );
 }
 
@@ -483,9 +493,145 @@ function nativeFrameCell(
   return frame.cells[row * frame.columns + column];
 }
 
+function nativeFrameSpanAt(
+  frame: NativeFrameSnapshot,
+  column: number,
+  row: number,
+): NativeFrameSnapshot["spans"][number] | undefined {
+  const cell = nativeFrameCell(frame, column, row);
+  if (cell?.spanId === null || cell === undefined) return undefined;
+  return frame.spans.find((span) => span.id === cell.spanId);
+}
+
+type NativeWideSpanEvidence = Readonly<{
+  readonly continuationCell: NativeFrameSnapshot["cells"][number];
+  readonly headCell: NativeFrameSnapshot["cells"][number];
+  readonly span: NativeFrameSnapshot["spans"][number];
+}>;
+
+function nativeFrameWideSpan(
+  frame: NativeFrameSnapshot,
+  marker: string,
+  column: number,
+  row: number,
+  label: string,
+): NativeWideSpanEvidence {
+  const span = frame.spans.find(
+    (candidate) =>
+      candidate.text === marker &&
+      candidate.width === 2 &&
+      candidate.column === column &&
+      candidate.row === row,
+  );
+  if (span === undefined) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native ${label} frame did not publish the translated wide ${marker} span`,
+    );
+  }
+  const headCell = nativeFrameCell(frame, span.column, span.row);
+  const continuationCell = nativeFrameCell(frame, span.column + 1, span.row);
+  if (
+    headCell === undefined ||
+    continuationCell === undefined ||
+    headCell.kind !== "head" ||
+    headCell.spanId !== span.id ||
+    continuationCell.kind !== "continuation" ||
+    continuationCell.spanId !== span.id ||
+    continuationCell.headOffset !== 1
+  ) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native ${label} ${marker} span and cell witnesses were inconsistent`,
+    );
+  }
+  return Object.freeze({ continuationCell, headCell, span });
+}
+
+function nativeUnderlayLocationIsValid(
+  clipped: NativeRect,
+  underlay: Readonly<{ readonly column: number; readonly row: number; readonly text: string }>,
+): boolean {
+  return (
+    underlay.text.length > 0 &&
+    underlay.column >= clipped.column &&
+    underlay.row >= clipped.row &&
+    underlay.column + underlay.text.length <= clipped.column + clipped.width &&
+    underlay.row < clipped.row + clipped.height
+  );
+}
+
+function nativeUnderlayCellMatches(
+  frame: NativeFrameSnapshot,
+  baseline: NativeFrameSnapshot,
+  column: number,
+  row: number,
+  expected: string | undefined,
+): boolean {
+  const baselineCell = nativeFrameCell(baseline, column, row);
+  const cell = nativeFrameCell(frame, column, row);
+  const baselineSpan = nativeFrameSpanAt(baseline, column, row);
+  const span = nativeFrameSpanAt(frame, column, row);
+  return (
+    baselineCell?.kind !== "empty" &&
+    cell?.kind !== "empty" &&
+    baselineSpan?.text === expected &&
+    span?.text === expected &&
+    baselineSpan?.width === 1 &&
+    span?.width === 1 &&
+    baselineSpan?.styleId === span?.styleId &&
+    baselineCell?.kind === cell?.kind &&
+    baselineCell?.headOffset === cell?.headOffset
+  );
+}
+
+function nativeUnderlayWitness(
+  frame: NativeFrameSnapshot,
+  baseline: NativeFrameSnapshot,
+  clipped: NativeRect,
+  underlay: Readonly<{ readonly column: number; readonly row: number; readonly text: string }>,
+  label: string,
+): Readonly<{
+  readonly cell: NativeFrameSnapshot["cells"][number];
+  readonly span: NativeFrameSnapshot["spans"][number];
+}> {
+  if (!nativeUnderlayLocationIsValid(clipped, underlay)) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native ${label} underlay witness is outside the transparent overlay location`,
+    );
+  }
+  let firstCell: NativeFrameSnapshot["cells"][number] | undefined;
+  let firstSpan: NativeFrameSnapshot["spans"][number] | undefined;
+  for (let offset = 0; offset < underlay.text.length; offset += 1) {
+    const column = underlay.column + offset;
+    const expected = underlay.text[offset];
+    if (!nativeUnderlayCellMatches(frame, baseline, column, underlay.row, expected)) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+        `native ${label} underlay content was cleared or replaced at (${column},${underlay.row})`,
+      );
+    }
+    const cell = nativeFrameCell(frame, column, underlay.row);
+    const span = nativeFrameSpanAt(frame, column, underlay.row);
+    firstCell ??= cell;
+    firstSpan ??= span;
+  }
+  if (firstCell === undefined || firstSpan === undefined) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native ${label} underlay witness did not publish a nonempty cell`,
+    );
+  }
+  return Object.freeze({ cell: firstCell, span: firstSpan });
+}
+
 export function nativeW01FrameEvidence(
   applied: NativeAppliedCommit,
+  baseline: NativeFrameSnapshot,
+  placement: NativeGeometryPlacement,
   clipped: NativeRect,
+  underlay: Readonly<{ readonly column: number; readonly row: number; readonly text: string }>,
 ): NativeW01FrameEvidence {
   const frame = nativeFrameEvidence(applied);
   const sourceRegion = applied.geometry?.hitRegions?.find(
@@ -497,143 +643,138 @@ export function nativeW01FrameEvidence(
       sameNativeRect(region.clipRect, clipped),
   );
   const sourceRect = sourceRegion?.ownerSpan ?? null;
-  if (sourceRegion === undefined || sourceRect === null) {
+  if (
+    sourceRegion === undefined ||
+    sourceRect === null ||
+    !placement.isOverlay ||
+    placement.owner !== sourceRegion.owner.node ||
+    placement.clippedRect === null ||
+    !sameNativeRect(nativeRectFromGeometry(placement.clippedRect), clipped)
+  ) {
     throw new BenchmarkFailure(
       "SYTUI_BENCHMARK_WORKLOAD_FAILED",
       "native W01 frame did not publish an overlay source geometry witness",
     );
   }
-  const overlaySpan = frame.spans.find(
-    (span) =>
-      span.text === "界" &&
-      span.width === 2 &&
-      frameSpanIntersects(span, clipped) &&
-      frameSpanIntersects(span, sourceRect),
+  const sourceSpans = baseline.spans.filter(
+    (span) => span.text === "界" && span.width === 2 && frameSpanIntersects(span, sourceRect),
   );
-  const transparentCell = frameEmptyCell(frame, clipped);
-  if (overlaySpan === undefined || transparentCell === null) {
+  const sourceSpan = sourceSpans.length === 1 ? sourceSpans[0] : undefined;
+  if (sourceSpan === undefined) {
     throw new BenchmarkFailure(
       "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-      "native W01 frame did not prove a source-bound wide overlay span and transparent cells",
+      "native W01 baseline did not publish a source-bound wide span",
     );
   }
-  const headCell = nativeFrameCell(frame, overlaySpan.column, overlaySpan.row);
-  const continuationCell = nativeFrameCell(frame, overlaySpan.column + 1, overlaySpan.row);
+  if (!nativeRectContainsSpan(sourceRect, sourceSpan.column, sourceSpan.row, sourceSpan.width)) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native W01 baseline source span was not contained by its owner geometry",
+    );
+  }
+  const overlayColumn = placement.contentRect.column + sourceSpan.column - sourceRect.column;
+  const overlayRow = placement.contentRect.row + sourceSpan.row - sourceRect.row;
+  if (!nativeRectContainsSpan(clipped, overlayColumn, overlayRow, sourceSpan.width)) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native W01 translated wide span was outside the overlay destination",
+    );
+  }
+  const wide = nativeFrameWideSpan(frame, "界", overlayColumn, overlayRow, "W01");
+  const overlaySpan = wide.span;
   if (
-    headCell?.kind !== "head" ||
-    headCell.spanId !== overlaySpan.id ||
-    continuationCell?.kind !== "continuation" ||
-    continuationCell.spanId !== overlaySpan.id ||
-    continuationCell.headOffset !== 1
+    overlaySpan.id === sourceSpan.id &&
+    (overlayColumn !== sourceSpan.column || overlayRow !== sourceSpan.row)
   ) {
     throw new BenchmarkFailure(
       "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-      "native W01 frame span and cell witnesses were inconsistent",
+      "native W01 frame selected the base owner span instead of the translated overlay span",
     );
   }
+  const underlayWitness = nativeUnderlayWitness(frame, baseline, clipped, underlay, "W01");
   return Object.freeze({
-    continuationCell,
+    continuationCell: wide.continuationCell,
     frame,
-    headCell,
+    headCell: wide.headCell,
     overlaySpan,
     sourceOwner: sourceRegion.owner.node,
     sourceRect,
-    transparentCell,
+    sourceSpan,
+    underlay: Object.freeze({ column: underlay.column, row: underlay.row }),
+    underlayCell: underlayWitness.cell,
+    underlaySpan: underlayWitness.span,
   });
 }
 
-export function nativeFrameProof(frame: NativeFrameSnapshot, texts: readonly string[]): JsonValue {
-  const spans = frame.spans
-    .filter((span) => texts.length === 0 || texts.includes(span.text))
-    .map((span) => ({
-      column: span.column,
-      id: span.id,
-      row: span.row,
-      text: span.text,
-      width: span.width,
-    }));
-  const cells = frame.cells.map((cell) => nativeFrameCellProof(cell));
-  return {
-    cells,
-    cellCount: frame.cells.length,
-    columns: frame.columns,
-    cursor:
-      frame.cursor === null
-        ? null
-        : {
-            column: frame.cursor.column,
-            row: frame.cursor.row,
-            shape: frame.cursor.shape,
-            visible: frame.cursor.visible,
-          },
-    frameHash: frame.frameHash,
-    rows: frame.rows,
-    spanCount: frame.spans.length,
-    spans,
-  };
-}
-
-export function nativeFrameCellProof(cell: NativeFrameSnapshot["cells"][number]): JsonValue {
-  return { headOffset: cell.headOffset, kind: cell.kind, spanId: cell.spanId };
-}
-
-export function nativeFrameSpanProof(span: NativeFrameSnapshot["spans"][number]): JsonValue {
-  return {
-    column: span.column,
-    id: span.id,
-    row: span.row,
-    styleId: span.styleId,
-    text: span.text,
-    width: span.width,
-  };
-}
 export function nativeOverlayFrameEvidence(
   frame: NativeFrameSnapshot,
+  baseline: NativeFrameSnapshot,
+  placement: NativeGeometryPlacement,
   clipped: NativeRect,
   region: NativeGeometryHitRegion | undefined,
   marker: string,
+  underlay: Readonly<{ readonly column: number; readonly row: number; readonly text: string }>,
 ): NativeOverlayFrameEvidence {
   const sourceRect = region?.ownerSpan ?? null;
-  if (region === undefined || sourceRect === null) {
+  if (
+    region === undefined ||
+    sourceRect === null ||
+    !placement.isOverlay ||
+    placement.owner !== region.owner.node ||
+    placement.clippedRect === null ||
+    !sameNativeRect(nativeRectFromGeometry(placement.clippedRect), clipped) ||
+    !sameNativeRect(nativeRectFromGeometry(placement.rect), nativeRectFromGeometry(region.rect))
+  ) {
     throw new BenchmarkFailure(
       "SYTUI_BENCHMARK_WORKLOAD_FAILED",
       `native W07 ${marker} overlay did not publish a source geometry witness`,
     );
   }
-  const markerSpan = frame.spans.find(
-    (span) =>
-      span.text === marker &&
-      span.width === 2 &&
-      frameSpanIntersects(span, clipped) &&
-      frameSpanIntersects(span, sourceRect),
+  const sourceSpans = baseline.spans.filter(
+    (span) => span.text === marker && span.width === 2 && frameSpanIntersects(span, sourceRect),
   );
-  const transparentCell = frameEmptyCell(frame, clipped);
-  if (markerSpan === undefined || transparentCell === null) {
+  const sourceSpan = sourceSpans.length === 1 ? sourceSpans[0] : undefined;
+  if (sourceSpan === undefined) {
     throw new BenchmarkFailure(
       "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-      `native W07 frame did not prove a source-bound ${marker} overlay span and transparent cells`,
+      `native W07 baseline did not publish a source-bound wide ${marker} span`,
     );
   }
-  const headCell = nativeFrameCell(frame, markerSpan.column, markerSpan.row);
-  const continuationCell = nativeFrameCell(frame, markerSpan.column + 1, markerSpan.row);
+  if (!nativeRectContainsSpan(sourceRect, sourceSpan.column, sourceSpan.row, sourceSpan.width)) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native W07 baseline ${marker} span was not contained by its owner geometry`,
+    );
+  }
+  const markerColumn = placement.contentRect.column + sourceSpan.column - sourceRect.column;
+  const markerRow = placement.contentRect.row + sourceSpan.row - sourceRect.row;
+  if (!nativeRectContainsSpan(clipped, markerColumn, markerRow, sourceSpan.width)) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native W07 translated ${marker} span was outside the overlay destination`,
+    );
+  }
+  const wide = nativeFrameWideSpan(frame, marker, markerColumn, markerRow, "W07");
+  const markerSpan = wide.span;
   if (
-    headCell?.kind !== "head" ||
-    headCell.spanId !== markerSpan.id ||
-    continuationCell?.kind !== "continuation" ||
-    continuationCell.spanId !== markerSpan.id ||
-    continuationCell.headOffset !== 1
+    markerSpan.id === sourceSpan.id &&
+    (markerColumn !== sourceSpan.column || markerRow !== sourceSpan.row)
   ) {
     throw new BenchmarkFailure(
       "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-      `native W07 ${marker} span and cell witnesses were inconsistent`,
+      `native W07 frame selected the base ${marker} span instead of the translated overlay span`,
     );
   }
+  const underlayWitness = nativeUnderlayWitness(frame, baseline, clipped, underlay, "W07");
   return Object.freeze({
-    continuationCell,
-    headCell,
+    continuationCell: wide.continuationCell,
+    headCell: wide.headCell,
     markerSpan,
     sourceOwner: region.owner.node,
     sourceRect,
-    transparentCell,
+    sourceSpan,
+    underlay: Object.freeze({ column: underlay.column, row: underlay.row }),
+    underlayCell: underlayWitness.cell,
+    underlaySpan: underlayWitness.span,
   });
 }

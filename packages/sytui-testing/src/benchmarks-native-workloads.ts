@@ -71,6 +71,7 @@ export function runNativeW00(nowMicros: () => number): WorkloadExecution {
 
 function runNativeW01Session(
   session: NativeSessionHandle,
+  baseline: ReturnType<typeof nativeCommit>,
   overlay: NativeOverlay,
   targetNodes: readonly number[],
   phases: Record<BenchmarkPhase, number>,
@@ -110,7 +111,20 @@ function runNativeW01Session(
       "native W01 overlay receipt did not prove clipping and paint order",
     );
   }
-  const frameEvidence = nativeW01FrameEvidence(commit.applied, clipped);
+  const baselineFrame = baseline.applied.nativeFrame;
+  if (baselineFrame === undefined) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native W01 baseline did not publish frame evidence",
+    );
+  }
+  const frameEvidence = nativeW01FrameEvidence(
+    commit.applied,
+    baselineFrame,
+    overlayPlacement,
+    clipped,
+    { column: 22, row: 4, text: "underlay" },
+  );
   const fixture = createNativeBenchmarkInteractionBridge(commit.applied, targetNodes, [3]);
   try {
     const [column, row] = nativeRectCenter(clipped);
@@ -178,8 +192,17 @@ export function runNativeW01(nowMicros: () => number): WorkloadExecution {
     zIndex: 10,
   });
   const targetNodes = Object.freeze([1, 2, 3, 4, 5, 6, 7]);
+  const baseline = withNativeSession((session) =>
+    nativeCommit(
+      session,
+      nativePanelBatch(1),
+      nativeContext("1", "1", 120, 40, "w01-frame", targetNodes),
+      phases,
+      nowMicros,
+    ),
+  );
   const interaction = withNativeSession((session) =>
-    runNativeW01Session(session, overlay, targetNodes, phases, nowMicros),
+    runNativeW01Session(session, baseline, overlay, targetNodes, phases, nowMicros),
   );
   const { commit, focus, focusReceipt, frameEvidence, input, overlayPlacement, pointerReceipt } =
     interaction;
@@ -204,12 +227,15 @@ export function runNativeW01(nowMicros: () => number): WorkloadExecution {
         rect: nativeRectProof(overlayPlacement.rect),
         sourceOwner: frameEvidence.sourceOwner,
         sourceRect: nativeRectProof(frameEvidence.sourceRect),
+        sourceSpan: nativeFrameSpanProof(frameEvidence.sourceSpan),
         span: nativeFrameSpanProof(frameEvidence.overlaySpan),
         cells: {
           continuation: nativeFrameCellProof(frameEvidence.continuationCell),
           head: nativeFrameCellProof(frameEvidence.headCell),
         },
-        transparentCell: frameEvidence.transparentCell,
+        underlay: frameEvidence.underlay,
+        underlayCell: nativeFrameCellProof(frameEvidence.underlayCell),
+        underlaySpan: nativeFrameSpanProof(frameEvidence.underlaySpan),
         zIndex: overlayPlacement.zIndex,
       },
       pointerReceiptTarget: pointerReceipt.targetId?.toString(10) ?? null,
@@ -337,8 +363,11 @@ export function runNativeW07(nowMicros: () => number): WorkloadExecution {
           },
           sourceOwner: frameEvidence.modal.sourceOwner,
           sourceRect: nativeRectProof(frameEvidence.modal.sourceRect),
+          sourceSpan: nativeFrameSpanProof(frameEvidence.modal.sourceSpan),
           span: nativeFrameSpanProof(frameEvidence.modal.markerSpan),
-          transparentCell: frameEvidence.modal.transparentCell,
+          underlay: frameEvidence.modal.underlay,
+          underlayCell: nativeFrameCellProof(frameEvidence.modal.underlayCell),
+          underlaySpan: nativeFrameSpanProof(frameEvidence.modal.underlaySpan),
         },
         popover: {
           cells: {
@@ -347,8 +376,11 @@ export function runNativeW07(nowMicros: () => number): WorkloadExecution {
           },
           sourceOwner: frameEvidence.popover.sourceOwner,
           sourceRect: nativeRectProof(frameEvidence.popover.sourceRect),
+          sourceSpan: nativeFrameSpanProof(frameEvidence.popover.sourceSpan),
           span: nativeFrameSpanProof(frameEvidence.popover.markerSpan),
-          transparentCell: frameEvidence.popover.transparentCell,
+          underlay: frameEvidence.popover.underlay,
+          underlayCell: nativeFrameCellProof(frameEvidence.popover.underlayCell),
+          underlaySpan: nativeFrameSpanProof(frameEvidence.popover.underlaySpan),
         },
       },
       geometryHash: geometry.geometryHash,

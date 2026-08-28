@@ -322,6 +322,7 @@ function nativeW07GeometryEvidence(
 
 function nativeW07FrameEvidence(
   applied: NativeAppliedCommit,
+  baseline: NativeFrameSnapshot,
   geometry: NativeW07GeometryEvidence,
 ): NativeW07FrameEvidence {
   const frame = nativeFrameEvidence(applied);
@@ -352,8 +353,24 @@ function nativeW07FrameEvidence(
   );
   return Object.freeze({
     frame,
-    modal: nativeOverlayFrameEvidence(frame, geometry.modalClipped, modalRegion, "👨"),
-    popover: nativeOverlayFrameEvidence(frame, geometry.popoverClipped, popoverRegion, "界"),
+    modal: nativeOverlayFrameEvidence(
+      frame,
+      baseline,
+      geometry.modalPlacement,
+      geometry.modalClipped,
+      modalRegion,
+      "👨",
+      { column: 30, row: 9, text: "underlay" },
+    ),
+    popover: nativeOverlayFrameEvidence(
+      frame,
+      baseline,
+      geometry.popoverPlacement,
+      geometry.popoverClipped,
+      popoverRegion,
+      "界",
+      { column: 0, row: 3, text: "content-4" },
+    ),
   });
 }
 
@@ -555,12 +572,20 @@ export function runNativeW07Interaction(
     y: 8,
     zIndex: 8,
   });
+  const baselineSession = createNativeSession();
+  let baseline: NativeWorkloadCommit;
+  try {
+    baseline = commit(baselineSession, []);
+  } finally {
+    baselineSession.dispose();
+  }
+  const baselineFrame = nativeFrameEvidence(baseline.applied);
   const session = createNativeSession();
   try {
     const applied = commit(session, [modal, popover]);
     const geometry = nativeInteractionGeometry(applied);
     const evidence = nativeW07GeometryEvidence(geometry, popover, modal);
-    const frameEvidence = nativeW07FrameEvidence(applied.applied, evidence);
+    const frameEvidence = nativeW07FrameEvidence(applied.applied, baselineFrame, evidence);
     const fixture = createNativeBenchmarkInteractionBridge(
       applied.applied,
       [1, 2, 3, 4],

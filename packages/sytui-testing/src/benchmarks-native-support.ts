@@ -156,6 +156,14 @@ function nativeStyle(handle: SliceHandle, name: string, value: SlicePropertyValu
   return { handle, kind: "set-style", name, value };
 }
 
+function nativeProperty(
+  handle: SliceHandle,
+  name: string,
+  value: SlicePropertyValue,
+): SliceMutation {
+  return { handle, kind: "set-property", name, value };
+}
+
 function nativeBatch(operations: readonly SliceMutation[], transaction: number): Uint8Array {
   return encodeSliceMutationBatch({
     operations: Object.freeze([
@@ -267,7 +275,8 @@ export function nativePanelBatch(transaction: number): Uint8Array {
     });
   }
   operations.push(
-    { handle: nativeHandle(27), kind: "set-text", text: "overlay source 界" },
+    nativeProperty(nativeHandle(3), "text", nativeText("overlay source 界")),
+    { handle: nativeHandle(27), kind: "set-text", text: "underlay" },
     nativeStyle(root, "direction", nativeText("row")),
     nativeStyle(root, "width", nativeText("cells:120")),
     nativeStyle(root, "height", nativeText("cells:40")),
@@ -304,12 +313,12 @@ export function nativeFocusBatch(transaction: number): Uint8Array {
   operations.push(
     { handle: root, kind: "set-text", text: `${"\n".repeat(2)}${" ".repeat(15)}popover source 界` },
     { handle: nativeHandle(2), kind: "set-text", text: "scroll owner 界" },
-    { handle: nativeHandle(4), kind: "set-text", text: "" },
+    nativeProperty(nativeHandle(4), "text", nativeText("modal source 👨")),
     {
       handle: nativeHandle(35),
       kind: "create-text",
       parent: nativeHandle(4),
-      text: "modal source 👨",
+      text: "\nunderlay",
     },
     nativeStyle(root, "direction", nativeText("column")),
     nativeStyle(root, "width", nativeText("cells:80")),
