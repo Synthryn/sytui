@@ -2,7 +2,6 @@ import {
   createSceneRenderCache,
   renderScene as renderCoreScene,
   type SceneRenderCache,
-  type InputCursorSelection,
   type SceneRenderInteraction,
   type SceneRenderResult,
   type StyleEnvironment,
@@ -23,6 +22,7 @@ import {
   type ProjectedElement,
   type SceneProjectionOptions,
 } from "./scene.ts";
+import type { InputSelection } from "./input-selection.ts";
 
 const DEFAULT_ELEMENT_RENDER_CACHES = new WeakMap<UIElement, SceneRenderCache>();
 const projectionCache = new WeakMap<UIElement, ProjectionCacheEntry>();
@@ -40,7 +40,7 @@ export interface SceneRenderOptions extends SceneProjectionOptions {
   readonly theme?: StyleTheme;
   readonly focusedNodeId?: bigint | null;
   /** Logical caret/selection offsets; the frame renders the active endpoint as a caret. */
-  readonly inputSelection?: InputCursorSelection | null;
+  readonly inputSelection?: InputSelection | null;
   /** Optional immutable-scene delta hint forwarded to the core render cache. */
   readonly dirtyNodeIds?: readonly (string | bigint)[];
   /** Base revision for the dirty-node hint; defaults to the projected scene base. */
@@ -316,7 +316,7 @@ function renderSceneWithCache(
   element: UIElement,
   scene: SceneSnapshot,
   options: SceneRenderOptions,
-  inputSelection: InputCursorSelection | null | undefined,
+  inputSelection: InputSelection | null | undefined,
 ): ContractResult<SceneRenderResult> {
   const coreOptions = {
     viewport: options.viewport,

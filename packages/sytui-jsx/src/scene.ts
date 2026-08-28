@@ -19,13 +19,14 @@ import {
 } from "@sytui/spec";
 import {
   createStyleCompiler,
-  type InputCursorSelection,
   type StyleCompiler,
   type StyleEnvironment,
   type StyleState,
   type StyleStateSnapshot,
   type StyleTheme,
 } from "@sytui/core";
+
+import type { InputSelection } from "./input-selection.ts";
 
 import { resolveViewportElement } from "./elements.ts";
 import {
@@ -60,7 +61,7 @@ export interface SceneProjectionOptions {
 
 export interface ProjectedElement {
   readonly scene: SceneSnapshot;
-  readonly inputSelections: ReadonlyMap<string, InputCursorSelection>;
+  readonly inputSelections: ReadonlyMap<string, InputSelection>;
 }
 
 interface NodeDraft {
@@ -79,7 +80,7 @@ interface ProjectionState {
   readonly portalGroups: Map<string, string[]>;
   readonly portalSurfaceIds: Map<string, string>;
   readonly usedSurfaceIds: Set<string>;
-  readonly inputSelections: Map<string, InputCursorSelection>;
+  readonly inputSelections: Map<string, InputSelection>;
   readonly focusedSubtrees: Map<string, boolean>;
   readonly focusedNodeId: string | null;
   readonly styleState: StyleStateSnapshot | undefined;
@@ -132,7 +133,7 @@ export function projectElementWithMetadata(
       portalGroups: new Map<string, string[]>(),
       portalSurfaceIds: new Map<string, string>(),
       usedSurfaceIds: new Set<string>(["1"]),
-      inputSelections: new Map<string, InputCursorSelection>(),
+      inputSelections: new Map<string, InputSelection>(),
       focusedSubtrees: new Map<string, boolean>(),
       focusedNodeId: focusedNodeKey(options.focusedNodeId),
       styleState: options.styleState,
@@ -408,7 +409,7 @@ function overlayAnchorId(element: UIElement): string | undefined {
   return identifierValue(value, "anchor ID");
 }
 
-function inputSelectionForElement(element: UIElement, value: string): InputCursorSelection | null {
+function inputSelectionForElement(element: UIElement, value: string): InputSelection | null {
   const props = element.props;
   const cursor = inputOffset(props.cursor, "cursor", value.length);
   const selectionStart = inputOffset(props.selectionStart, "selectionStart", value.length);
@@ -441,7 +442,7 @@ function inputSelectionForElement(element: UIElement, value: string): InputCurso
   });
 }
 
-function inputViewportForElement(element: UIElement): InputCursorSelection["viewport"] {
+function inputViewportForElement(element: UIElement): InputSelection["viewport"] {
   const raw = element.props.viewport;
   if (raw === undefined) return undefined;
   const viewport = recordValue(raw);

@@ -29,6 +29,7 @@ export {
 export type { ViewportElementFactory } from "./elements.ts";
 export { projectElement } from "./scene.ts";
 export type { SceneProjectionOptions } from "./scene.ts";
+export type { InputSelection, InputSelectionViewport } from "./input-selection.ts";
 export { renderElement, renderScene } from "./render.ts";
 export type { RenderedElement, SceneRenderOptions } from "./render.ts";
 export { inputControllerMetadataFor, retainInputController } from "./input-controller.ts";

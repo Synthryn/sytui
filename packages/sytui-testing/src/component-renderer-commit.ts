@@ -2,13 +2,13 @@ import {
   createInputInteractionArtifactSnapshot,
   type InputInteractionArtifactSnapshot,
 } from "@sytui/host-node";
-import type {
-  InputCursorSelection,
-  StyleEnvironment,
-  StyleTheme,
-  UnicodeProfileId,
-} from "@sytui/core";
-import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
+import type { StyleEnvironment, StyleTheme, UnicodeProfileId } from "@sytui/core";
+import {
+  renderElement,
+  type InputSelection,
+  type RenderedElement,
+  type UIElement,
+} from "@sytui/jsx";
 import type { ContractResult } from "@sytui/spec";
 
 import type { ComponentTestViewport } from "./component-renderer-types.ts";
@@ -17,7 +17,7 @@ export interface ComponentRenderRequest {
   readonly element: UIElement;
   readonly baseRevision: bigint | null;
   readonly focusedNodeId: bigint | null | undefined;
-  readonly inputSelection: InputCursorSelection | null | undefined;
+  readonly inputSelection: InputSelection | null | undefined;
   readonly revision: bigint;
   readonly sessionGeneration: bigint;
   readonly styleEnvironment: StyleEnvironment | undefined;

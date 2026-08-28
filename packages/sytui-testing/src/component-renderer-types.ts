@@ -15,7 +15,6 @@ import type {
 } from "@sytui/host-node";
 import type {
   CommandInvocation,
-  InputCursorSelection,
   SceneRenderInteraction,
   SceneRenderResult,
   StyleEnvironment,
@@ -35,6 +34,7 @@ import type {
   UIActionRegistry,
   UIComponent,
   UIElement,
+  InputSelection,
 } from "@sytui/jsx";
 import type { TextInputController } from "@sytui/controllers";
 
@@ -64,7 +64,7 @@ export interface ComponentTestRendererOptions {
   readonly themeProfileHash?: string;
   readonly theme?: StyleTheme;
   readonly styleEnvironment?: StyleEnvironment;
-  readonly inputSelection?: InputCursorSelection | null;
+  readonly inputSelection?: InputSelection | null;
   readonly focusedNodeId?: bigint | null;
   readonly props?: Readonly<Record<string, unknown>>;
   readonly actions?: Readonly<Record<string, UIActionHandler>>;
