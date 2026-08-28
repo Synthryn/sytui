@@ -255,7 +255,7 @@ export function runNativeW02(nowMicros: () => number): WorkloadExecution {
   for (const percentage of mutationPercentages) {
     const mutationCount = Math.min(
       W02_MUTABLE_NODE_COUNT,
-      Math.floor((W02_MUTABLE_NODE_COUNT * percentage) / 100),
+      Math.floor((W02_NODE_COUNT * percentage) / 100),
     );
     const result = nativeTreeSweep(mutationCount, 1, phases, nowMicros);
     for (const commit of result.commits) recordNativeCounters(counters, commit);

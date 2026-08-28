@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { loadNativeBinding } from "@sytui/host-node";
 
-import { runNativeW07 } from "../src/benchmarks-native-workloads.ts";
-import { runTierABenchmarks } from "../src/index.ts";
+import { runNativeW02, runNativeW07 } from "../src/benchmarks-native-workloads.ts";
+import { runTierABenchmarks, type BenchmarkAdapterResult } from "../src/index.ts";
 import { adapterProbe } from "./fixtures/benchmark-adapter.ts";
 
 describe("SyTUI Tier A headless benchmarks", () => {
@@ -80,6 +80,47 @@ describe("SyTUI Tier A headless benchmarks", () => {
       "native JSX adapter probe",
     );
   });
+
+  it("reports the maximum queue peak across samples without averaging it", () => {
+    let calls = 0;
+    const adapterWithChangingQueue = (nodeCount: number): BenchmarkAdapterResult => {
+      const queuePeak = 7 - Math.min(4, Math.floor(calls / 3) * 4);
+      calls += 1;
+      return {
+        correctness: { nodeCount },
+        counters: {
+          allocations: 1,
+          bytes: 1,
+          cellsScanned: 1,
+          changedCells: 1,
+          nodesVisited: 1,
+          queuePeak,
+          writeCalls: 1,
+        },
+      };
+    };
+    const measurement = runTierABenchmarks({
+      adapterProbe: adapterWithChangingQueue,
+      workloads: ["W09"],
+      samples: 2,
+      warmup: 0,
+    }).measurements[0];
+
+    expect(measurement?.result.queuePeak).toBe(7);
+    expect(measurement?.counters.queuePeak).toBe(7);
+  });
+
+  it("keeps W02 mutation checkpoints at 50, 500, and the capped 5000 target", () => {
+    const execution = runNativeW02(() => 0);
+    expect(execution.correctness).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ mutationPercent: 0, requestedMutations: 0 }),
+        expect.objectContaining({ mutationPercent: 1, requestedMutations: 50 }),
+        expect.objectContaining({ mutationPercent: 10, requestedMutations: 500 }),
+        expect.objectContaining({ mutationPercent: 100, requestedMutations: 4_999 }),
+      ]),
+    );
+  }, 120_000);
 
   it("binds W07 wide spans and underlay evidence to the native overlay destination", () => {
     const execution = runNativeW07(() => 0);

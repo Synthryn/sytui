@@ -4,7 +4,7 @@ import { TIER_A_WORKLOADS, runTierABenchmarks, validateBenchmarkRecord } from ".
 import { adapterProbe } from "./fixtures/benchmark-adapter.ts";
 
 const CHECKPOINT_3_CORRECTNESS_HASH =
-  "c850b6a05b2532965f80cd29288e92538b6a4abfd526b033edf02a8f0c26fb84";
+  "86eaa225c2bbd0b56d62fc3942899a9c930af053c50be7598a9f7baa95cf16ca";
 
 describe("SyTUI Tier A headless benchmark stress coverage", () => {
   it("emits every Tier A workload with schema-valid records", () => {

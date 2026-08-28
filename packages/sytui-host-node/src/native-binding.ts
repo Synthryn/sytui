@@ -1,4 +1,7 @@
-import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
+import {
+  freezeNativeArtifactValue,
+  type NativeArtifactIdentity,
+} from "./native-artifact-identity.ts";
 import { installNativeLoadedSessionMethods } from "./native-loaded-session.ts";
 import {
   nativeSessionHandle,
@@ -26,6 +29,7 @@ export function loadedNativeSession(
         artifactIdentity,
       );
       installNativeLoadedSessionMethods(this, this.#handle);
+      freezeNativeArtifactValue(this, artifactIdentity);
     }
 
     get artifactIdentity(): NativeArtifactIdentity | undefined {

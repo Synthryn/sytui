@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+
+import { assertRetainedHostRemoval } from "../../../scripts/check-retained-host-removal.mjs";
 
 const PACKAGE_ROOT = new URL("..", import.meta.url);
 const RETIRED_MODULES = Object.freeze([
@@ -69,5 +73,20 @@ test("compiled core entrypoint keeps retired host exports private", async () => 
   const core = await import("../dist/index.js");
   for (const name of RETIRED_EXPORTS) {
     assert.equal(name in core, false, `retired @sytui/core export is still public: ${name}`);
+  }
+});
+
+test("retained host guard scans live identifiers inside template interpolations", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-retained-host-"));
+  try {
+    const sourceDirectory = join(root, "packages", "sytui-core", "src");
+    mkdirSync(sourceDirectory, { recursive: true });
+    writeFileSync(
+      join(sourceDirectory, "template-interpolation.ts"),
+      ["const removed = `${", "RetainedHost", "}`;\n"].join(""),
+    );
+    assert.throws(() => assertRetainedHostRemoval(root), new RegExp(["Retained", "Host"].join("")));
+  } finally {
+    rmSync(root, { force: true, recursive: true });
   }
 });

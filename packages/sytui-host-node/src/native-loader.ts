@@ -70,10 +70,10 @@ function requiredString(value: JsonRecord, field: string): string | null {
   return typeof fieldValue === "string" && fieldValue.length > 0 ? fieldValue : null;
 }
 
-function readAttestation(path: string): JsonRecord {
+function readAttestation(path: string, contents?: string): JsonRecord {
   let value: unknown;
   try {
-    value = JSON.parse(readFileSync(path, "utf8")) as unknown;
+    value = JSON.parse(contents ?? readFileSync(path, "utf8")) as unknown;
   } catch (cause: unknown) {
     throw nativeArtifactFailure(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -101,6 +101,11 @@ function fileDigest(path: string): string {
       path,
     );
   }
+}
+
+interface VerifiedAttestedFile {
+  readonly contents: Uint8Array;
+  readonly digest: string;
 }
 
 function assertAttestationDigest(attestation: JsonRecord, field: string, path: string): string {
@@ -133,7 +138,7 @@ function verifyAttestedFile(
   packageRoot: string,
   label: string,
   attestationPath: string,
-): string {
+): VerifiedAttestedFile {
   const recordPath = requiredString(record, "path");
   const digest = record.sha256;
   const bytes = record.bytes;
@@ -161,14 +166,15 @@ function verifyAttestedFile(
       absolutePath,
     );
   }
-  if (actualBytes.byteLength !== bytes || fileDigest(absolutePath) !== digest) {
+  const actualDigest = createHash("sha256").update(actualBytes).digest("hex");
+  if (actualBytes.byteLength !== bytes || actualDigest !== digest) {
     throw nativeArtifactFailure(
       "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",
       `native artifact attestation ${label} does not match its file`,
       absolutePath,
     );
   }
-  return digest;
+  return { contents: actualBytes, digest };
 }
 
 interface AttestationHeader {
@@ -177,6 +183,10 @@ interface AttestationHeader {
   readonly cell: JsonRecord;
   readonly artifactDigest: string;
   readonly artifactSize: number;
+}
+
+interface VerifiedAttestationHeader extends AttestationHeader {
+  readonly provenance: JsonRecord;
 }
 
 const PROVENANCE_BUILD_RECORD_PATHS = NATIVE_PROVENANCE_SCHEMA.paths.buildRecords;
@@ -380,7 +390,7 @@ function verifyAttestationNoticeFiles(header: AttestationHeader): void {
       PACKAGE_ROOT,
       "notice",
       header.path,
-    );
+    ).digest;
   });
   if (digests.length !== 1 || digests[0] !== header.value.noticeSha256) {
     throw nativeArtifactFailure(
@@ -607,7 +617,7 @@ function verifyAttestationMetadata(
   header: AttestationHeader,
   descriptor: NativeArtifactManifest["artifacts"][string],
   artifactManifest: NativeArtifactManifest,
-): void {
+): JsonRecord {
   const manifestPath = resolve(PACKAGE_ROOT, PROVENANCE_BUILD_RECORD_PATHS.manifest);
   const checksumsPath = resolve(PACKAGE_ROOT, PROVENANCE_BUILD_RECORD_PATHS.checksums);
   const provenancePath = resolve(PACKAGE_ROOT, PROVENANCE_BUILD_RECORD_PATHS.provenance);
@@ -625,21 +635,22 @@ function verifyAttestationMetadata(
     PACKAGE_ROOT,
     "manifest",
     header.path,
-  );
+  ).digest;
   const actualChecksumsDigest = verifyAttestedFile(
     assertAttestationRecord(buildRecords, "checksums", header.path),
     PROVENANCE_BUILD_RECORD_PATHS.checksums,
     PACKAGE_ROOT,
     "checksums",
     header.path,
-  );
-  const actualProvenanceDigest = verifyAttestedFile(
+  ).digest;
+  const verifiedProvenance = verifyAttestedFile(
     assertAttestationRecord(buildRecords, "provenance", header.path),
     PROVENANCE_BUILD_RECORD_PATHS.provenance,
     PACKAGE_ROOT,
     "build provenance",
     header.path,
   );
+  const actualProvenanceDigest = verifiedProvenance.digest;
   if (
     actualManifestDigest !== manifestDigest ||
     actualChecksumsDigest !== checksumsDigest ||
@@ -655,7 +666,10 @@ function verifyAttestationMetadata(
   const checksums = readAttestation(checksumsPath);
   verifyAttestationChecksumRecords(header, descriptor, manifest, checksums);
   verifyAttestationNoticeFiles(header);
-  const provenance = readAttestation(provenancePath);
+  const provenance = readAttestation(
+    provenancePath,
+    Buffer.from(verifiedProvenance.contents).toString("utf8"),
+  );
   assertNativeBuildProvenanceIdentity(
     provenance,
     provenancePath,
@@ -664,13 +678,14 @@ function verifyAttestationMetadata(
     artifactManifest.cells,
   );
   verifySelectedProvenance(header, descriptor, provenance);
+  return provenance;
 }
 
 function verifyNativeArtifactAttestation(
   descriptor: NativeArtifactManifest["artifacts"][string],
   selection: ReturnType<typeof currentPlatformSelection>,
   artifactManifest: NativeArtifactManifest,
-): AttestationHeader {
+): VerifiedAttestationHeader {
   if (descriptor.attestation === undefined) {
     throw nativeArtifactFailure(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -680,14 +695,14 @@ function verifyNativeArtifactAttestation(
   }
   const attestationPath = resolve(PACKAGE_ROOT, descriptor.attestation);
   const header = verifyAttestationHeader(descriptor, selection, attestationPath);
-  verifyAttestationMetadata(header, descriptor, artifactManifest);
+  const provenance = verifyAttestationMetadata(header, descriptor, artifactManifest);
   verifyCompatibilityAttestationFile(
     PACKAGE_ROOT,
     descriptor,
     attestationPath,
     nativeArtifactFailure,
   );
-  return header;
+  return { ...header, provenance };
 }
 
 function nativeArtifactManifest(): NativeArtifactManifest {
@@ -789,7 +804,6 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
       artifactPath,
     );
   }
-  const provenancePath = resolve(PACKAGE_ROOT, PROVENANCE_BUILD_RECORD_PATHS.provenance);
   const artifactIdentity = verifiedNativeArtifactIdentity(
     {
       artifactPath,
@@ -799,7 +813,7 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
       attestationPath: attestation.path,
       cell: attestation.cell,
       descriptor: selected,
-      provenance: readAttestation(provenancePath),
+      provenance: attestation.provenance,
     },
     (message, path) => nativeArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, path),
   );

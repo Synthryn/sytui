@@ -118,10 +118,133 @@ function sourceFiles(root) {
 }
 
 function stripNonCode(text) {
-  return text.replace(
-    /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/gu,
-    (value) => value.replace(/[^\r\n]/gu, " "),
-  );
+  const output = text
+    .split("")
+    .map((character) => (character === "\r" || character === "\n" ? character : " "));
+
+  const mask = (start, end) => {
+    for (let index = start; index < end; index += 1) {
+      const character = text[index];
+      if (character !== "\r" && character !== "\n") output[index] = " ";
+    }
+  };
+
+  const skipQuoted = (start, quote) => {
+    let index = start + 1;
+    while (index < text.length) {
+      if (text[index] === "\\") {
+        index += 2;
+        continue;
+      }
+      if (text[index] === quote) return index + 1;
+      index += 1;
+    }
+    return text.length;
+  };
+
+  const skipLineComment = (start) => {
+    let index = start + 2;
+    while (index < text.length && text[index] !== "\r" && text[index] !== "\n") {
+      index += 1;
+    }
+    return index;
+  };
+
+  const skipBlockComment = (start) => {
+    const end = text.indexOf("*/", start + 2);
+    return end < 0 ? text.length : end + 2;
+  };
+
+  let scanCode;
+  let scanTemplate;
+  let scanInterpolation;
+
+  scanTemplate = (start) => {
+    let index = start + 1;
+    while (index < text.length) {
+      const character = text[index];
+      if (character === "\\") {
+        mask(index, Math.min(index + 2, text.length));
+        index += 2;
+      } else if (character === "`") {
+        mask(index, index + 1);
+        return index + 1;
+      } else if (character === "$" && text[index + 1] === "{") {
+        mask(index, index + 2);
+        index = scanInterpolation(index + 2);
+      } else {
+        mask(index, index + 1);
+        index += 1;
+      }
+    }
+    return text.length;
+  };
+
+  scanInterpolation = (start) => {
+    let index = start;
+    let braces = 1;
+    while (index < text.length) {
+      const character = text[index];
+      const next = text[index + 1];
+      if (character === "/" && next === "/") {
+        const end = skipLineComment(index);
+        mask(index, end);
+        index = end;
+      } else if (character === "/" && next === "*") {
+        const end = skipBlockComment(index);
+        mask(index, end);
+        index = end;
+      } else if (character === '"' || character === "'") {
+        const end = skipQuoted(index, character);
+        mask(index, end);
+        index = end;
+      } else if (character === "`") {
+        index = scanTemplate(index);
+      } else if (character === "{") {
+        output[index] = character;
+        braces += 1;
+        index += 1;
+      } else if (character === "}") {
+        mask(index, index + 1);
+        braces -= 1;
+        index += 1;
+        if (braces === 0) return index;
+      } else {
+        output[index] = character;
+        index += 1;
+      }
+    }
+    return text.length;
+  };
+
+  scanCode = (start) => {
+    let index = start;
+    while (index < text.length) {
+      const character = text[index];
+      const next = text[index + 1];
+      if (character === "/" && next === "/") {
+        const end = skipLineComment(index);
+        mask(index, end);
+        index = end;
+      } else if (character === "/" && next === "*") {
+        const end = skipBlockComment(index);
+        mask(index, end);
+        index = end;
+      } else if (character === '"' || character === "'") {
+        const end = skipQuoted(index, character);
+        mask(index, end);
+        index = end;
+      } else if (character === "`") {
+        index = scanTemplate(index);
+      } else {
+        output[index] = character;
+        index += 1;
+      }
+    }
+  };
+
+  scanCode(0);
+  return output.join("");
 }
 
 function assertRetiredPathsAbsent(root) {

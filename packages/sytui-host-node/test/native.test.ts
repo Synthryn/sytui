@@ -1,8 +1,9 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import * as fs from "node:fs";
 import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   createNativeSession,
@@ -23,6 +24,11 @@ import {
   NATIVE_PROVENANCE_SCHEMA,
 } from "../src/native-provenance.ts";
 
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof fs>();
+  return { ...actual, readFileSync: vi.fn<typeof fs.readFileSync>(actual.readFileSync) };
+});
+
 function testArtifactFailure(code: string, message: string, path?: string): Error {
   const location = path === undefined ? "" : ` (${path})`;
   return new Error(`${code}: ${message}${location}`);
@@ -33,6 +39,31 @@ function requiredNativeIdentity(
 ): NativeArtifactIdentity {
   if (identity === undefined) throw new Error("native binding did not expose artifact identity");
   return identity;
+}
+
+function tamperProvenanceAfterFirstRead(
+  provenancePath: string,
+  original: string,
+): Readonly<{ readonly reads: () => number; readonly restore: () => void }> {
+  const readSpy = vi.mocked(fs.readFileSync);
+  const originalRead = readSpy.getMockImplementation();
+  if (originalRead === undefined) throw new Error("native loader read mock has no implementation");
+  let provenanceReads = 0;
+  readSpy.mockImplementation((...args) => {
+    const result = originalRead(...args);
+    if (String(args[0]) === provenancePath) {
+      provenanceReads += 1;
+      if (provenanceReads === 1) fs.writeFileSync(provenancePath, "{}");
+    }
+    return result;
+  });
+  return Object.freeze({
+    reads: () => provenanceReads,
+    restore: () => {
+      readSpy.mockImplementation(originalRead);
+      fs.writeFileSync(provenancePath, original);
+    },
+  });
 }
 
 function provenanceDigest(path: string): Record<string, unknown> {
@@ -280,8 +311,8 @@ describe("host native loader", () => {
 
   it("loads the built Node-API artifact and disposes an opaque handle", () => {
     const artifactPath = resolveNativeArtifactPath();
-    expect(existsSync(artifactPath)).toBe(true);
-    expect(readFileSync(artifactPath).byteLength).toBeGreaterThan(0);
+    expect(fs.existsSync(artifactPath)).toBe(true);
+    expect(fs.readFileSync(artifactPath).byteLength).toBeGreaterThan(0);
 
     const binding = loadNativeBinding();
     const session = createNativeSession();
@@ -289,7 +320,7 @@ describe("host native loader", () => {
     expect(typeof binding.create).toBe("function");
     const identity = requiredNativeIdentity(binding.artifactIdentity);
     expect(identity.artifact).toBe(NATIVE_BUILD_CONFIGURATION.artifact);
-    expect(identity.bytes).toBe(readFileSync(artifactPath).byteLength);
+    expect(identity.bytes).toBe(fs.readFileSync(artifactPath).byteLength);
     expect(identity.cell.length).toBeGreaterThan(0);
     expect(identity.compiler.length).toBeGreaterThan(0);
     expect(identity.profile.length).toBeGreaterThan(0);
@@ -301,6 +332,11 @@ describe("host native loader", () => {
     expect(identity.target.length).toBeGreaterThan(0);
     expect(session.artifactIdentity).toEqual(identity);
     expect(constructed.artifactIdentity).toEqual(identity);
+    expect(Object.isExtensible(constructed)).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(constructed, "artifactIdentity")).toBe(true);
+    expect(() =>
+      Object.defineProperty(constructed, "artifactIdentity", { value: null }),
+    ).toThrowError(/Cannot redefine property|not extensible/u);
     expect(session.isDisposed()).toBe(false);
     expect(constructed.isDisposed()).toBe(false);
     session.dispose();
@@ -317,10 +353,10 @@ describe("host native loader", () => {
   });
 
   it("rejects a tampered artifact and descriptors without an authenticated checksum", () => {
-    const directory = mkdtempSync(join(tmpdir(), "sytui-native-loader-"));
+    const directory = fs.mkdtempSync(join(tmpdir(), "sytui-native-loader-"));
     const artifactPath = join(directory, "native.node");
     try {
-      writeFileSync(artifactPath, "native bytes");
+      fs.writeFileSync(artifactPath, "native bytes");
       expect(() =>
         verifyArtifactIntegrity(
           artifactPath,
@@ -336,31 +372,45 @@ describe("host native loader", () => {
         ),
       ).toThrowError(/authenticated checksum/u);
     } finally {
-      rmSync(directory, { force: true, recursive: true });
+      fs.rmSync(directory, { force: true, recursive: true });
     }
   });
 
   it("rejects tampered and missing native attestation metadata", () => {
     const artifactPath = resolveNativeArtifactPath();
     const attestationPath = `${artifactPath}.provenance.json`;
-    const original = readFileSync(attestationPath, "utf8");
+    const original = fs.readFileSync(attestationPath, "utf8");
     try {
-      writeFileSync(
+      fs.writeFileSync(
         attestationPath,
         original.replace(/"sha256": "[a-f0-9]{64}"/u, `"sha256": "${"0".repeat(64)}"`),
       );
       expect(() => loadNativeBinding()).toThrowError(/attestation/u);
-      rmSync(attestationPath);
+      fs.rmSync(attestationPath);
       expect(() => loadNativeBinding()).toThrowError(/attestation/u);
     } finally {
-      writeFileSync(attestationPath, original);
+      fs.writeFileSync(attestationPath, original);
+    }
+  });
+
+  it("binds identity to the provenance snapshot verified before loading", () => {
+    const provenancePath = fileURLToPath(
+      new URL(`../${NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.provenance}`, import.meta.url),
+    );
+    const original = fs.readFileSync(provenancePath, "utf8");
+    const tamper = tamperProvenanceAfterFirstRead(provenancePath, original);
+    try {
+      expect(() => loadNativeBinding()).not.toThrow();
+      expect(tamper.reads()).toBe(1);
+    } finally {
+      tamper.restore();
     }
   });
 
   it("rejects pack-side provenance shape mutations before loading", () => {
     const artifactPath = resolveNativeArtifactPath();
     const attestationPath = `${artifactPath}.provenance.json`;
-    const original = readFileSync(attestationPath, "utf8");
+    const original = fs.readFileSync(attestationPath, "utf8");
     const valid = parseRecord(original);
     const mutations: Array<(value: Record<string, unknown>) => void> = [
       (value) => {
@@ -383,20 +433,20 @@ describe("host native loader", () => {
       for (const mutate of mutations) {
         const mutated = cloneRecord(valid);
         mutate(mutated);
-        writeFileSync(attestationPath, JSON.stringify(mutated));
+        fs.writeFileSync(attestationPath, JSON.stringify(mutated));
         expect(() => loadNativeBinding()).toThrowError(/attestation/u);
       }
     } finally {
-      writeFileSync(attestationPath, original);
+      fs.writeFileSync(attestationPath, original);
     }
   });
 
   it("fails closed when the generated checksum manifest is missing", () => {
-    const directory = mkdtempSync(join(tmpdir(), "sytui-native-loader-"));
+    const directory = fs.mkdtempSync(join(tmpdir(), "sytui-native-loader-"));
     const configPath = join(directory, "native-artifacts.json");
     const packageManifestPath = join(directory, "package.json");
     try {
-      writeFileSync(
+      fs.writeFileSync(
         configPath,
         JSON.stringify({
           packageName: "@sytui/host-node",
@@ -420,7 +470,7 @@ describe("host native loader", () => {
           ],
         }),
       );
-      writeFileSync(
+      fs.writeFileSync(
         packageManifestPath,
         JSON.stringify({
           name: "@sytui/host-node",
@@ -437,7 +487,7 @@ describe("host native loader", () => {
         ),
       ).toThrowError(/generated native artifact manifest/u);
     } finally {
-      rmSync(directory, { force: true, recursive: true });
+      fs.rmSync(directory, { force: true, recursive: true });
     }
   });
 
