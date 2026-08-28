@@ -53,6 +53,10 @@ const LEGAL_ASSETS = Object.freeze([
     canonicalPath: join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"),
   }),
 ]);
+const PACKAGE_NOTICE_ASSET = Object.freeze({
+  path: "THIRD-PARTY-NOTICES",
+  canonicalPath: join(PACKAGE_ROOT, "THIRD-PARTY-NOTICES"),
+});
 const DOCUMENTATION_ASSETS = Object.freeze([
   "docs/api.md",
   "docs/migration-guide.md",
@@ -209,13 +213,12 @@ function packedTextContents(name, tarball, files, environment) {
   return contents;
 }
 
-function assertLegalAssets(entry) {
+export function assertLegalAssets(entry) {
   const declaredFiles = entry.manifest.files;
   if (!Array.isArray(declaredFiles)) {
     throw new Error(`${entry.manifest.name} must declare a files allowlist`);
   }
   for (const asset of LEGAL_ASSETS) {
-    if (asset.path.startsWith("THIRD") && entry.manifest.name !== "@sytui/host-node") continue;
     if (!declaredFiles.includes(asset.path)) {
       throw new Error(`${entry.manifest.name} files allowlist omits ${asset.path}`);
     }
@@ -224,14 +227,20 @@ function assertLegalAssets(entry) {
       throw new Error(`${entry.manifest.name} is missing ${asset.path}`);
     }
     const packageBytes = readFileSync(packagePath);
-    const canonicalBytes = readFileSync(asset.canonicalPath);
+    const canonicalBytes = readFileSync(canonicalAssetPath(entry.manifest.name, asset));
     if (!packageBytes.equals(canonicalBytes)) {
       throw new Error(`${entry.manifest.name} ${asset.path} differs from canonical attribution`);
     }
   }
 }
 
-function assertPackedArchive(
+function canonicalAssetPath(name, asset) {
+  return asset.path === PACKAGE_NOTICE_ASSET.path && name !== "@sytui/host-node"
+    ? PACKAGE_NOTICE_ASSET.canonicalPath
+    : asset.canonicalPath;
+}
+
+export function assertPackedArchive(
   name,
   sourceManifest,
   tarball,
@@ -301,13 +310,12 @@ function assertPackedArchive(
   }
   assertPackedExportTargets(name, manifest, files);
   for (const asset of LEGAL_ASSETS) {
-    if (asset.path === "THIRD-PARTY-NOTICES" && name !== "@sytui/host-node") continue;
     const packed = runCommand(TAR_COMMAND, ["-xOf", tarball, `package/${asset.path}`], {
       cwd: REPOSITORY_ROOT,
       env: environment,
       label: `reading packed ${asset.path} for ${name}`,
     });
-    const canonical = readFileSync(asset.canonicalPath, "utf8");
+    const canonical = readFileSync(canonicalAssetPath(name, asset), "utf8");
     if (packed !== canonical) {
       throw new Error(`packed ${name} ${asset.path} differs from canonical attribution`);
     }

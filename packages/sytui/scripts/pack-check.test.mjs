@@ -7,9 +7,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { extractPackedFile } from "./pack-native-extraction.mjs";
+import { assertLegalAssets } from "./pack-check.mjs";
 import { PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT } from "./pack-extension-host-check.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
+
+test("checks source and native package notices against their canonical files", () => {
+  const sourceDirectory = join(import.meta.dirname, "..");
+  const nativeDirectory = join(sourceDirectory, "..", "sytui-host-node");
+  for (const directory of [sourceDirectory, nativeDirectory]) {
+    const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
+    assert.doesNotThrow(() => assertLegalAssets({ directory, manifest }));
+  }
+});
 
 test("extracts a large packed member without buffering its bytes", () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pack-check-test-"));
