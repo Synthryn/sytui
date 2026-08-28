@@ -1,4 +1,49 @@
 import type { NativeSessionHandle } from "./native.ts";
+import type { NativeSelectionOptions } from "./native-artifact.ts";
+
+export type HostEngineKind = "native" | "typescript";
+
+export interface HostEngineSelectionOptions {
+  readonly engine?: HostEngineKind;
+  readonly allowTypeScriptEngine?: boolean;
+}
+
+export interface NativeSessionOptions {
+  readonly headless?: boolean;
+}
+
+export interface NativeLoaderOptions extends NativeSelectionOptions {
+  readonly artifactPath?: string | URL;
+  readonly headless?: boolean;
+}
+
+export interface NativeCommitAcknowledgement {
+  readonly accepted: boolean;
+  readonly transaction: string;
+  readonly queued: number;
+  readonly woke: boolean;
+}
+
+export interface NativeCommitContext {
+  readonly sessionGeneration: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+  readonly columns: number;
+  readonly rows: number;
+  readonly frame?: string;
+  readonly targetBindings?: readonly NativeTargetBinding[];
+}
+
+export interface NativeCommitSubmission {
+  readonly bytes: Uint8Array;
+  readonly context?: NativeCommitContext;
+}
+
+export interface NativeTargetBinding {
+  readonly publicNode: string;
+  readonly nativeNode: string;
+  readonly generation: string;
+}
 
 export interface NativeSessionConstructor {
   new (): unknown;
@@ -47,6 +92,11 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly drainOutputWithProvenance?: (...args: readonly unknown[]) => unknown;
   readonly setWakeHandler: (...args: readonly unknown[]) => unknown;
   readonly wakeCount: (...args: readonly unknown[]) => unknown;
+}
+
+export interface NativeBinding {
+  readonly NativeSession: new () => NativeSessionHandle;
+  readonly create: (options?: NativeSessionOptions) => NativeSessionHandle;
 }
 
 export type NativeOptionalSessionMethods = Pick<

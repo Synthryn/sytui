@@ -22,6 +22,12 @@ import {
 } from "./native-artifact-identity.ts";
 import { loadedNativeSession } from "./native-binding.ts";
 import type {
+  NativeBindingCandidate,
+  NativeOptionalSessionMethods,
+  NativeSessionConstructor,
+  NativeSessionValue,
+} from "./native-session-types.ts";
+import type {
   InputCompositionPhase,
   InputParserEvent,
   InputParserSignal,
@@ -146,7 +152,6 @@ export interface NativeOverlay {
   readonly zIndex: number;
   readonly clipToOwner: boolean;
 }
-
 /** Witness emitted only after a native frame was applied and output admitted. */
 export interface NativeAppliedCommit {
   readonly transaction: string;
@@ -291,7 +296,6 @@ export interface NativeBinding {
   readonly NativeSession: new () => NativeSessionHandle;
   readonly create: (options?: NativeSessionOptions) => NativeSessionHandle;
 }
-
 export type NativeLoaderErrorCode =
   | "SYTUI_NATIVE_ARTIFACT_INVALID"
   | "SYTUI_NATIVE_ARTIFACT_MISSING"
@@ -338,53 +342,6 @@ function nativeBytes(value: unknown, operation: string, artifactPath: string): U
     );
   }
   return new Uint8Array(value);
-}
-
-interface NativeSessionConstructor {
-  new (): unknown;
-}
-
-interface NativeBindingCandidate extends Readonly<Record<string, unknown>> {
-  readonly NativeSession: NativeSessionConstructor;
-  readonly create: (...args: readonly unknown[]) => unknown;
-}
-
-interface NativeSessionValue extends Readonly<Record<string, unknown>> {
-  readonly dispose: (...args: readonly unknown[]) => unknown;
-  readonly isDisposed: (...args: readonly unknown[]) => unknown;
-  readonly commit: (...args: readonly unknown[]) => unknown;
-  readonly commit_with_context?: (...args: readonly unknown[]) => unknown;
-  readonly commitWithContext?: (...args: readonly unknown[]) => unknown;
-  readonly render_custom_surface?: (...args: readonly unknown[]) => unknown;
-  readonly renderCustomSurface?: (...args: readonly unknown[]) => unknown;
-  readonly drainEvents: (...args: readonly unknown[]) => unknown;
-  readonly pendingEvents: (...args: readonly unknown[]) => unknown;
-  readonly pending_ready_events?: (...args: readonly unknown[]) => unknown;
-  readonly pendingReadyEvents?: (...args: readonly unknown[]) => unknown;
-  readonly feedInput: (...args: readonly unknown[]) => unknown;
-  readonly feed_input_with_admission?: (...args: readonly unknown[]) => unknown;
-  readonly feedInputWithAdmission?: (...args: readonly unknown[]) => unknown;
-  readonly eof?: (...args: readonly unknown[]) => unknown;
-  readonly signal?: (...args: readonly unknown[]) => unknown;
-  readonly composition?: (...args: readonly unknown[]) => unknown;
-  readonly drainInputEvents: (...args: readonly unknown[]) => unknown;
-  readonly drain_input_events_with_provenance?: (...args: readonly unknown[]) => unknown;
-  readonly drainInputEventsWithProvenance?: (...args: readonly unknown[]) => unknown;
-  readonly pendingInputEvents: (...args: readonly unknown[]) => unknown;
-  readonly pending_ready_input_events?: (...args: readonly unknown[]) => unknown;
-  readonly pendingReadyInputEvents?: (...args: readonly unknown[]) => unknown;
-  readonly resize: (...args: readonly unknown[]) => unknown;
-  readonly drainOutput: (...args: readonly unknown[]) => unknown;
-  readonly last_applied_commit?: (...args: readonly unknown[]) => unknown;
-  readonly lastAppliedCommit?: (...args: readonly unknown[]) => unknown;
-  readonly peek_output_with_provenance?: (...args: readonly unknown[]) => unknown;
-  readonly peekOutputWithProvenance?: (...args: readonly unknown[]) => unknown;
-  readonly drain_output_with_provenance?: (...args: readonly unknown[]) => unknown;
-  readonly drainOutputWithProvenance?: (...args: readonly unknown[]) => unknown;
-  readonly pendingOutput: (...args: readonly unknown[]) => unknown;
-  readonly lastFrameRevision: (...args: readonly unknown[]) => unknown;
-  readonly setWakeHandler: (...args: readonly unknown[]) => unknown;
-  readonly wakeCount: (...args: readonly unknown[]) => unknown;
 }
 
 function isNativeBindingCandidate(
@@ -590,23 +547,6 @@ function nativeRevision(value: unknown, artifactPath: string): string | null {
   }
   return value;
 }
-
-type NativeOptionalSessionMethods = Pick<
-  NativeSessionHandle,
-  | "renderCustomSurface"
-  | "pendingReadyEvents"
-  | "waitForCommit"
-  | "pendingReadyInputEvents"
-  | "commitWithContext"
-  | "drainInputEventsWithProvenance"
-  | "feedInputWithAdmission"
-  | "eof"
-  | "signal"
-  | "composition"
-  | "lastAppliedCommit"
-  | "peekOutputWithProvenance"
-  | "drainOutputWithProvenance"
->;
 
 function nativeOptionalInputMethods(
   value: NativeSessionValue,
