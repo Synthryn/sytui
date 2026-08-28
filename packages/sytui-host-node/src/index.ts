@@ -183,6 +183,11 @@ export type {
   NativeOutputCorrelation,
 } from "./host-node.ts";
 export { InputInteractionHost } from "./interaction-host.ts";
+export {
+  admitNativeCustomSurfaceReceipt,
+  nativeCustomSurfaceRequest,
+  renderNativeCustomSurface,
+} from "./custom-surface.ts";
 export { createInputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 export type {
   InputInteractionArtifactPreparation,
@@ -281,6 +286,14 @@ export type {
   NativeFrameSpan,
   NativeCommitContext,
   NativeCommitSubmission,
+  NativeCustomSurfaceCell,
+  NativeCustomSurfaceLimits,
+  NativeCustomSurfacePoint,
+  NativeCustomSurfaceReceipt,
+  NativeCustomSurfaceRect,
+  NativeCustomSurfaceRenderRequest,
+  NativeCustomSurfaceRun,
+  NativeCustomSurfaceStyle,
   NativeOverlay,
   NativeOutputChunk,
   NativeTargetBinding,
@@ -310,6 +323,7 @@ export type {
   NativeSessionDiagnostics,
   NativeSessionHandle,
 } from "./native.ts";
+export { nativeCustomSurfaceReceiptValue } from "./native.ts";
 export {
   decodeEventBatch,
   decodeSemanticEventBatch,

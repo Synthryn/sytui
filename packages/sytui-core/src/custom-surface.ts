@@ -5,7 +5,7 @@ import { brandCustomSurfaceSnapshot } from "./custom-surface-admission.ts";
 import { customSurfaceFallbackText } from "./custom-surface-fallback.ts";
 import {
   normalizeCustomSurfaceNativeOutput,
-  validateCustomSurfaceContent,
+  normalizeCustomSurfaceContent,
 } from "./custom-surface-native.ts";
 import type { StyleAttribute } from "./style.ts";
 import {
@@ -49,7 +49,6 @@ export interface CustomSurfaceCell {
   readonly column: number;
   readonly row: number;
   readonly text: string;
-  readonly width?: number;
   readonly style?: CustomSurfaceStyle;
   readonly semanticOwner?: string;
   readonly hitOwner?: string | null;
@@ -65,28 +64,6 @@ export interface CustomSurfaceRun {
   readonly hitOwner?: string | null;
 }
 
-/** A span already measured and clipped by the native text pipeline. */
-export interface CustomSurfaceNativeSpan {
-  readonly column: number;
-  readonly row: number;
-  readonly text: string;
-  readonly width: number;
-}
-
-/** Native-measured cell metadata returned by a host adapter. */
-export interface CustomSurfaceNativeCell extends CustomSurfaceNativeSpan {
-  readonly style?: CustomSurfaceStyle;
-  readonly semanticOwner?: string;
-  readonly hitOwner?: string | null;
-}
-
-/** Native-measured run metadata returned by a host adapter. */
-export interface CustomSurfaceNativeRun extends CustomSurfaceNativeSpan {
-  readonly style?: CustomSurfaceStyle;
-  readonly semanticOwner?: string;
-  readonly hitOwner?: string | null;
-}
-
 /** Native identity and viewport witness for one custom-surface render. */
 export interface CustomSurfaceNativeEvidence {
   readonly authority: "native";
@@ -97,32 +74,23 @@ export interface CustomSurfaceNativeEvidence {
   readonly spans: readonly CustomSurfaceNativeSpan[];
 }
 
-/**
- * Native output supplied by a higher native session consumer. Coordinates are
- * surface-local and already account for the render context's origin and clip;
- * core does not measure, wrap, or synthesize visual cells.
- */
-export interface CustomSurfaceNativeOutput {
-  readonly evidence: CustomSurfaceNativeEvidence;
-  readonly cells: readonly CustomSurfaceNativeCell[];
-  readonly runs: readonly CustomSurfaceNativeRun[];
-  readonly clipped: boolean;
-  readonly malformedTextClusters: number;
+/** A visual span measured and clipped by the native text pipeline. */
+export interface CustomSurfaceNativeSpan {
+  readonly column: number;
+  readonly row: number;
+  readonly text: string;
+  readonly width: number;
 }
-
-/**
- * Higher-layer native seam for custom-surface visual admission. The callback
- * consumes the semantic descriptor and returns one bounded native witness.
- */
-export type CustomSurfaceNativeAdmission = (
-  content: CustomSurfaceContent,
-  context: CustomSurfaceRenderContext,
-) => CustomSurfaceNativeOutput;
 
 export interface CustomSurfaceContent {
   readonly cells?: readonly CustomSurfaceCell[];
   readonly runs?: readonly CustomSurfaceRun[];
 }
+
+export type CustomSurfaceSemanticContent = Readonly<{
+  readonly cells: readonly CustomSurfaceCell[];
+  readonly runs: readonly CustomSurfaceRun[];
+}>;
 
 export interface CustomSurfaceRect {
   readonly column: number;
@@ -150,6 +118,20 @@ export interface CustomSurfaceRenderContext {
   readonly origin: CustomSurfacePoint;
   readonly profile: UnicodeProfileId;
   readonly fallbackText: string;
+}
+
+/**
+ * Immutable semantic work item handed to a host-owned native renderer.
+ * Coordinates, text, style, and ownership remain semantic input; native code
+ * is responsible for measurement, wrapping, clipping, and visual spans.
+ */
+export interface CustomSurfaceRenderDescriptor {
+  readonly kind: "custom-surface-render";
+  readonly protocol: string;
+  readonly alt: string;
+  readonly content: CustomSurfaceSemanticContent;
+  readonly context: CustomSurfaceRenderContext;
+  readonly limits: Readonly<Required<CustomSurfaceLimits>>;
 }
 
 export interface CustomSurfaceRenderedCell {
@@ -216,7 +198,10 @@ export interface CustomSurface<Slot> {
   readonly protocol: string;
   readonly fallbackText: string;
   readonly disposed: boolean;
-  render(slot: Slot, options: CustomSurfaceRenderOptions): ContractResult<CustomSurfaceSnapshot>;
+  render(
+    slot: Slot,
+    options: CustomSurfaceRenderOptions,
+  ): ContractResult<CustomSurfaceRenderDescriptor | CustomSurfaceSnapshot>;
   fallback(options: CustomSurfaceRenderOptions): ContractResult<CustomSurfaceSnapshot>;
   dispose(): ContractResult<CustomSurfaceDisposalReceipt>;
 }
@@ -226,12 +211,12 @@ export interface CustomSurfaceDisposalReceipt {
   readonly callbackInvoked: boolean;
 }
 
+export type CustomSurfaceRenderResult = CustomSurfaceRenderDescriptor | CustomSurfaceSnapshot;
+
 export interface CustomSurfaceOptions<Slot> {
   readonly protocol: string;
   readonly alt: string;
   readonly render: (slot: Slot, context: CustomSurfaceRenderContext) => CustomSurfaceContent;
-  /** Converts extension content into native-measured output before admission. */
-  readonly nativeAdmission?: CustomSurfaceNativeAdmission;
   readonly limits?: CustomSurfaceLimits;
   readonly onDispose?: () => void;
 }
@@ -254,7 +239,10 @@ export function createCustomSurface<Slot>(
       },
       fallbackText,
       protocol,
-      render(slot, renderOptions): ContractResult<CustomSurfaceSnapshot> {
+      render(
+        slot,
+        renderOptions,
+      ): ContractResult<CustomSurfaceRenderDescriptor | CustomSurfaceSnapshot> {
         if (disposed) {
           return fallbackSnapshot(protocol, options.alt, renderOptions, limits, "disposed");
         }
@@ -272,13 +260,11 @@ export function createCustomSurface<Slot>(
           });
           const content = options.render(slot, context);
           return contractSuccess(
-            normalizeSnapshot(
+            normalizeRenderDescriptor(
               protocol,
               options.alt,
-              normalizedOptions,
               content,
               context,
-              options.nativeAdmission,
               limits,
             ),
           );
@@ -317,6 +303,37 @@ export function createCustomSurface<Slot>(
 
 export const createCustomSurfaceExtension = createCustomSurface;
 
+/**
+ * Admit one receipt returned by a host-owned native custom-surface renderer.
+ * The core never invokes a caller-provided renderer for visual output; this
+ * boundary is used after the host has correlated the receipt to its native
+ * session and render descriptor.
+ */
+export function admitCustomSurfaceNativeReceipt(
+  descriptor: CustomSurfaceRenderDescriptor,
+  receipt: unknown,
+): ContractResult<CustomSurfaceSnapshot> {
+  try {
+    return contractSuccess(
+      normalizeCustomSurfaceNativeOutput(
+        descriptor.protocol,
+        descriptor.alt,
+        {
+          clip: descriptor.context.clip,
+          columns: descriptor.context.viewport.columns,
+          origin: descriptor.context.origin,
+          profile: descriptor.context.profile,
+          rows: descriptor.context.viewport.rows,
+        },
+        receipt,
+        descriptor.limits,
+      ),
+    );
+  } catch (cause: unknown) {
+    return customSurfaceFailure(cause);
+  }
+}
+
 function validateOptions<Slot>(options: CustomSurfaceOptions<Slot>): void {
   if (options === null || typeof options !== "object") {
     invalid("a custom surface options object", "non-object");
@@ -335,9 +352,6 @@ function validateOptions<Slot>(options: CustomSurfaceOptions<Slot>): void {
     invalid("a custom surface render callback", "non-function");
   if (options.onDispose !== undefined && typeof options.onDispose !== "function") {
     invalid("a custom surface disposal callback", "non-function");
-  }
-  if (options.nativeAdmission !== undefined && typeof options.nativeAdmission !== "function") {
-    invalid("a native custom surface admission callback", "non-function");
   }
 }
 
@@ -406,27 +420,22 @@ interface NormalizedRenderOptions {
   readonly rows: number;
 }
 
-function normalizeSnapshot(
+function normalizeRenderDescriptor(
   protocol: string,
   alt: string,
-  options: Readonly<{
-    readonly clip: CustomSurfaceRect;
-    readonly columns: number;
-    readonly origin: CustomSurfacePoint;
-    readonly profile: UnicodeProfileId;
-    readonly rows: number;
-  }>,
   content: CustomSurfaceContent,
   context: CustomSurfaceRenderContext,
-  nativeAdmission: CustomSurfaceNativeAdmission | undefined,
   limits: Required<CustomSurfaceLimits>,
-): CustomSurfaceSnapshot {
-  validateCustomSurfaceContent(content, limits);
-  if (nativeAdmission === undefined) {
-    invalid("a native custom surface admission callback", "missing");
-  }
-  const native = nativeAdmission(content, context);
-  return normalizeCustomSurfaceNativeOutput(protocol, alt, options, native, limits);
+): CustomSurfaceRenderDescriptor {
+  const normalizedContent = normalizeCustomSurfaceContent(content, limits);
+  return Object.freeze({
+    alt,
+    content: normalizedContent,
+    context,
+    kind: "custom-surface-render",
+    limits: Object.freeze(limits),
+    protocol,
+  });
 }
 
 function normalizeProfile(value: UnicodeProfileId | undefined): UnicodeProfileId {
@@ -481,11 +490,13 @@ function intersectRect(left: CustomSurfaceRect, right: CustomSurfaceRect): Custo
   const startRow = Math.max(left.row, right.row);
   const endColumn = Math.min(left.column + left.width, right.column + right.width);
   const endRow = Math.min(left.row + left.height, right.row + right.height);
+  const width = Math.max(0, endColumn - startColumn);
+  const height = Math.max(0, endRow - startRow);
   return Object.freeze({
-    column: startColumn,
-    height: Math.max(0, endRow - startRow),
-    row: startRow,
-    width: Math.max(0, endColumn - startColumn),
+    column: width === 0 ? Math.min(startColumn, right.column + right.width) : startColumn,
+    height,
+    row: height === 0 ? Math.min(startRow, right.row + right.height) : startRow,
+    width,
   });
 }
 

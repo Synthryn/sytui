@@ -16,8 +16,9 @@ use napi::{
 };
 use napi_derive::napi;
 use sytui_engine::{
-    AnsiCapabilities, AnsiColorDepth, Engine, FramePipelineOptions, HitRegion, InteractionRect,
-    LayoutOverlay, LayoutViewport, PointerEvents, ScrollOffset, VisualLayer,
+    AnsiCapabilities, AnsiColorDepth, CustomSurfaceRenderInput, CustomSurfaceRenderOutput, Engine,
+    FramePipelineOptions, HitRegion, InteractionRect, LayoutOverlay, LayoutViewport, PointerEvents,
+    ScrollOffset, VisualLayer, render_custom_surface,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, Limits, MAX_BATCH_BYTES,
@@ -1915,6 +1916,23 @@ impl NativeSession {
             queued: u32::try_from(queued).unwrap_or(u32::MAX),
             woke: should_wake,
         })
+    }
+
+    pub(super) fn render_custom_surface_handle(
+        &self,
+        input: CustomSurfaceRenderInput,
+    ) -> BindingResult<CustomSurfaceRenderOutput> {
+        {
+            let state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            state.ensure_worker_available()?;
+        }
+        render_custom_surface(input).map_err(|error| BindingError::invalid_input(error.to_string()))
     }
 
     pub(super) fn drain_events_handle(&self, maximum: u32) -> BindingResult<Vec<NativeEvent>> {

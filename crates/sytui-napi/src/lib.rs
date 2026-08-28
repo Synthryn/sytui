@@ -4,6 +4,7 @@
 //! engine and terminal state remain behind that handle; protocol bytes are not
 //! exposed here.
 
+mod custom_surface;
 mod error;
 mod session;
 mod terminal;
@@ -16,6 +17,13 @@ use sytui_engine::{
     LayoutResult, ScreenBuffer,
 };
 
+use custom_surface::native_custom_surface_output;
+pub use custom_surface::{
+    NativeCustomSurfaceCell, NativeCustomSurfaceCellOutput, NativeCustomSurfaceLimits,
+    NativeCustomSurfacePoint, NativeCustomSurfaceRect, NativeCustomSurfaceRenderOutput,
+    NativeCustomSurfaceRenderRequest, NativeCustomSurfaceRun, NativeCustomSurfaceRunOutput,
+    NativeCustomSurfaceSpan, NativeCustomSurfaceStyle,
+};
 pub use error::{BindingError, BindingErrorKind, BindingResult};
 pub use session::NativeSession;
 use session::{NativeOutputChunkData, SemanticEvent};
@@ -897,6 +905,28 @@ impl NativeSession {
             },
         )
         .map_err(Into::into)
+    }
+
+    /// Measures, wraps, clips, and admits one custom surface through the
+    /// native Unicode engine.
+    ///
+    /// The request contains semantic content only. The returned record is a
+    /// native receipt and is intentionally separate from the public scene
+    /// snapshot assembled by the host.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the request is malformed, over budget, or
+    /// the session is closed.
+    #[napi]
+    pub fn render_custom_surface(
+        &self,
+        request: NativeCustomSurfaceRenderRequest,
+    ) -> napi::Result<NativeCustomSurfaceRenderOutput> {
+        let input = request.into_engine().map_err(napi::Error::from)?;
+        self.render_custom_surface_handle(input)
+            .map_err(napi::Error::from)
+            .and_then(|output| native_custom_surface_output(output).map_err(napi::Error::from))
     }
 
     /// Drains at most the requested number of completed semantic events.

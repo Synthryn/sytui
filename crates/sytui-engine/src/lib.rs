@@ -1,6 +1,7 @@
 //! Framework-neutral retained UI engine entry surface.
 
 mod compositor;
+mod custom_surface;
 mod error;
 mod focus;
 mod frame_diff;
@@ -23,6 +24,13 @@ mod tree;
 mod unicode;
 
 pub use compositor::{CompositeClip, CompositeFrame, CompositorError, PaintSurface, compose};
+pub use custom_surface::{
+    CustomSurfaceCellInput, CustomSurfaceCellOutput, CustomSurfaceError, CustomSurfaceLimits,
+    CustomSurfacePoint, CustomSurfaceRect, CustomSurfaceRenderInput, CustomSurfaceRenderOutput,
+    CustomSurfaceRunInput, CustomSurfaceRunOutput, CustomSurfaceSpan, CustomSurfaceStyle,
+    MAX_CUSTOM_SURFACE_DIMENSION, MAX_CUSTOM_SURFACE_OUTPUT_SPANS,
+    MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES, render_custom_surface,
+};
 pub use error::{EngineError, EngineErrorKind};
 pub use focus::{
     FocusCandidate, FocusDirection, FocusGeometry, FocusGeometryError, FocusGeometryErrorKind,

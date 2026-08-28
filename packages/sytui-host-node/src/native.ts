@@ -20,6 +20,91 @@ import type {
   InputParserSignal,
 } from "./input-parser-types.ts";
 
+export interface NativeCustomSurfacePoint {
+  readonly column: number;
+  readonly row: number;
+}
+
+export interface NativeCustomSurfaceRect {
+  readonly column: number;
+  readonly row: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface NativeCustomSurfaceStyle {
+  readonly foreground?: string;
+  readonly background?: string;
+  readonly attributes: readonly string[];
+}
+
+export interface NativeCustomSurfaceCell {
+  readonly column: number;
+  readonly row: number;
+  readonly text: string;
+  readonly style?: NativeCustomSurfaceStyle;
+  readonly semantic_owner?: string;
+  readonly hit_owner?: string | null;
+}
+
+export interface NativeCustomSurfaceRun {
+  readonly column: number;
+  readonly row: number;
+  readonly text: string;
+  readonly wrap: boolean;
+  readonly style?: NativeCustomSurfaceStyle;
+  readonly semantic_owner?: string;
+  readonly hit_owner?: string | null;
+}
+
+export interface NativeCustomSurfaceLimits {
+  readonly max_cells: number;
+  readonly max_output_spans: number;
+  readonly max_runs: number;
+  readonly max_text_bytes: number;
+  readonly max_text_units: number;
+}
+
+export interface NativeCustomSurfaceRenderRequest {
+  readonly columns: number;
+  readonly rows: number;
+  readonly clip: NativeCustomSurfaceRect;
+  readonly origin: NativeCustomSurfacePoint;
+  readonly profile: string;
+  readonly cells: readonly NativeCustomSurfaceCell[];
+  readonly runs: readonly NativeCustomSurfaceRun[];
+  readonly limits: NativeCustomSurfaceLimits;
+}
+
+/** An opaque receipt retained by the host after a native custom-surface call. */
+export interface NativeCustomSurfaceReceipt {
+  readonly kind: "native-custom-surface-receipt";
+}
+
+const NATIVE_CUSTOM_SURFACE_RECEIPTS = new WeakMap<object, unknown>();
+
+export function nativeCustomSurfaceReceiptValue(receipt: NativeCustomSurfaceReceipt): unknown {
+  if (
+    receipt === null ||
+    typeof receipt !== "object" ||
+    Array.isArray(receipt) ||
+    receipt.kind !== "native-custom-surface-receipt"
+  ) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the custom surface receipt has an invalid shape",
+    );
+  }
+  const value = NATIVE_CUSTOM_SURFACE_RECEIPTS.get(receipt);
+  if (value === undefined) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the custom surface receipt was not issued by the loaded native session",
+    );
+  }
+  return value;
+}
+
 export type {
   NativeGeometryHitRegion,
   NativeGeometryPlacement,
@@ -207,6 +292,10 @@ export interface NativeSessionHandle {
     bytes: Uint8Array,
     context: NativeCommitContext,
   ) => NativeCommitAcknowledgement;
+  /** Render a semantic custom-surface request in the native Unicode engine. */
+  readonly renderCustomSurface?: (
+    request: NativeCustomSurfaceRenderRequest,
+  ) => NativeCustomSurfaceReceipt;
   drainEvents(maximum: number): readonly NativeSemanticEvent[];
   pendingEvents(): number;
   /** Number of completed commit records available without waiting on the worker. */
@@ -280,6 +369,56 @@ function invalidNativeArtifact(message: string, artifactPath: string): NativeLoa
   return new NativeLoaderError("SYTUI_NATIVE_ARTIFACT_INVALID", message, artifactPath);
 }
 
+function nativeDataProperty(
+  value: Readonly<Record<string, unknown>>,
+  key: string,
+  artifactPath: string,
+): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  if (descriptor === undefined) return undefined;
+  if (!("value" in descriptor)) {
+    throw invalidNativeArtifact(
+      `the artifact returned an accessor custom surface field (${key})`,
+      artifactPath,
+    );
+  }
+  return descriptor.value;
+}
+
+function nativeCustomSurfaceOutputValue(
+  value: Readonly<Record<string, unknown>>,
+  artifactPath: string,
+): unknown {
+  const cells = nativeDataProperty(value, "cells", artifactPath);
+  const runs = nativeDataProperty(value, "runs", artifactPath);
+  const clipped = nativeDataProperty(value, "clipped", artifactPath);
+  const malformedTextClusters =
+    nativeDataProperty(value, "malformedTextClusters", artifactPath) ??
+    nativeDataProperty(value, "malformed_text_clusters", artifactPath);
+  const frameHash =
+    nativeDataProperty(value, "frameHash", artifactPath) ??
+    nativeDataProperty(value, "frame_hash", artifactPath);
+  const spans = nativeDataProperty(value, "spans", artifactPath);
+  const profile = nativeDataProperty(value, "profile", artifactPath);
+  const columns = nativeDataProperty(value, "columns", artifactPath);
+  const rows = nativeDataProperty(value, "rows", artifactPath);
+  const evidence = {
+    authority: "native" as const,
+    ...(columns === undefined ? {} : { columns }),
+    ...(frameHash === undefined ? {} : { frameHash }),
+    ...(profile === undefined ? {} : { profile }),
+    ...(rows === undefined ? {} : { rows }),
+    ...(spans === undefined ? {} : { spans }),
+  };
+  return {
+    ...(cells === undefined ? {} : { cells }),
+    ...(clipped === undefined ? {} : { clipped }),
+    ...(malformedTextClusters === undefined ? {} : { malformedTextClusters }),
+    evidence,
+    ...(runs === undefined ? {} : { runs }),
+  };
+}
+
 function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {
   return typeof value === "function";
 }
@@ -312,13 +451,34 @@ interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly dispose: (...args: readonly unknown[]) => unknown;
   readonly isDisposed: (...args: readonly unknown[]) => unknown;
   readonly commit: (...args: readonly unknown[]) => unknown;
+  readonly commit_with_context?: (...args: readonly unknown[]) => unknown;
+  readonly commitWithContext?: (...args: readonly unknown[]) => unknown;
+  readonly render_custom_surface?: (...args: readonly unknown[]) => unknown;
+  readonly renderCustomSurface?: (...args: readonly unknown[]) => unknown;
   readonly drainEvents: (...args: readonly unknown[]) => unknown;
   readonly pendingEvents: (...args: readonly unknown[]) => unknown;
+  readonly pending_ready_events?: (...args: readonly unknown[]) => unknown;
+  readonly pendingReadyEvents?: (...args: readonly unknown[]) => unknown;
   readonly feedInput: (...args: readonly unknown[]) => unknown;
+  readonly feed_input_with_admission?: (...args: readonly unknown[]) => unknown;
+  readonly feedInputWithAdmission?: (...args: readonly unknown[]) => unknown;
+  readonly eof?: (...args: readonly unknown[]) => unknown;
+  readonly signal?: (...args: readonly unknown[]) => unknown;
+  readonly composition?: (...args: readonly unknown[]) => unknown;
   readonly drainInputEvents: (...args: readonly unknown[]) => unknown;
+  readonly drain_input_events_with_provenance?: (...args: readonly unknown[]) => unknown;
+  readonly drainInputEventsWithProvenance?: (...args: readonly unknown[]) => unknown;
   readonly pendingInputEvents: (...args: readonly unknown[]) => unknown;
+  readonly pending_ready_input_events?: (...args: readonly unknown[]) => unknown;
+  readonly pendingReadyInputEvents?: (...args: readonly unknown[]) => unknown;
   readonly resize: (...args: readonly unknown[]) => unknown;
   readonly drainOutput: (...args: readonly unknown[]) => unknown;
+  readonly last_applied_commit?: (...args: readonly unknown[]) => unknown;
+  readonly lastAppliedCommit?: (...args: readonly unknown[]) => unknown;
+  readonly peek_output_with_provenance?: (...args: readonly unknown[]) => unknown;
+  readonly peekOutputWithProvenance?: (...args: readonly unknown[]) => unknown;
+  readonly drain_output_with_provenance?: (...args: readonly unknown[]) => unknown;
+  readonly drainOutputWithProvenance?: (...args: readonly unknown[]) => unknown;
   readonly pendingOutput: (...args: readonly unknown[]) => unknown;
   readonly lastFrameRevision: (...args: readonly unknown[]) => unknown;
   readonly setWakeHandler: (...args: readonly unknown[]) => unknown;
@@ -531,6 +691,7 @@ function nativeRevision(value: unknown, artifactPath: string): string | null {
 
 type NativeOptionalSessionMethods = Pick<
   NativeSessionHandle,
+  | "renderCustomSurface"
   | "pendingReadyEvents"
   | "waitForCommit"
   | "pendingReadyInputEvents"
@@ -551,6 +712,7 @@ function nativeOptionalInputMethods(
   receiverGuard: NativeSessionReceiverGuard,
 ): NativeOptionalSessionMethods {
   const commitWithContext = value.commit_with_context ?? value.commitWithContext;
+  const renderCustomSurface = value.render_custom_surface ?? value.renderCustomSurface;
   const drainInputEventsWithProvenance =
     value.drain_input_events_with_provenance ?? value.drainInputEventsWithProvenance;
   const feedInputWithAdmission = value.feed_input_with_admission ?? value.feedInputWithAdmission;
@@ -558,6 +720,33 @@ function nativeOptionalInputMethods(
   const signal = value.signal;
   const composition = value.composition;
   return {
+    ...(isFunction(renderCustomSurface)
+      ? {
+          renderCustomSurface: guardedNativeMethod<
+            [NativeCustomSurfaceRenderRequest],
+            NativeCustomSurfaceReceipt
+          >(receiverGuard, (request) => {
+            const output = renderCustomSurface.call(value, request);
+            if (
+              !isRecord(output) ||
+              Array.isArray(output) ||
+              (Reflect.getPrototypeOf(output) !== Object.prototype &&
+                Reflect.getPrototypeOf(output) !== null)
+            ) {
+              throw invalidNativeArtifact(
+                "the artifact returned an invalid custom surface receipt",
+                artifactPath,
+              );
+            }
+            const receipt = Object.freeze({ kind: "native-custom-surface-receipt" as const });
+            NATIVE_CUSTOM_SURFACE_RECEIPTS.set(
+              receipt,
+              nativeCustomSurfaceOutputValue(output, artifactPath),
+            );
+            return receipt;
+          }),
+        }
+      : {}),
     ...(isFunction(commitWithContext)
       ? {
           commitWithContext: guardedNativeMethod<

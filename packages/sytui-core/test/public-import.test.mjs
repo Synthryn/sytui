@@ -23,6 +23,7 @@ const REMOVED_RETAINED_HOST_EXPORTS = Object.freeze([
   "createFaultingWriter",
   "createMemoryHost",
   "createMemoryTerminal",
+]);
 const REMOVED_ENGINE_EXPORTS = Object.freeze([
   "analyzeLineBreaks",
   "auto",

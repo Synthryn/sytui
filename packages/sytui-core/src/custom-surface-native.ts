@@ -2,6 +2,7 @@ import { brandCustomSurfaceSnapshot } from "./custom-surface-admission.ts";
 import { customSurfaceFallbackText } from "./custom-surface-fallback.ts";
 import { invalid, limit, unsafe } from "./custom-surface-errors.ts";
 import type {
+  CustomSurfaceCell,
   CustomSurfaceContent,
   CustomSurfaceLimits,
   CustomSurfaceNativeEvidence,
@@ -11,6 +12,8 @@ import type {
   CustomSurfaceStyle,
   CustomSurfaceRenderedCell,
   CustomSurfaceRenderedRun,
+  CustomSurfaceRun,
+  CustomSurfaceSemanticContent,
   CustomSurfaceSnapshot,
 } from "./custom-surface.ts";
 import { validateColorReference } from "./style-validation.ts";
@@ -53,10 +56,10 @@ interface NativeRenderState {
  * Validate only the semantic descriptor before handing it to the native
  * admission callback. Text measurement and visual expansion stay native.
  */
-export function validateCustomSurfaceContent(
+export function normalizeCustomSurfaceContent(
   content: CustomSurfaceContent,
   limits: Required<CustomSurfaceLimits>,
-): void {
+): CustomSurfaceSemanticContent {
   const source = nativeRecord(content, "custom surface content");
   const cells = readNativeArray(
     nativeProperty(source, "cells"),
@@ -72,20 +75,130 @@ export function validateCustomSurfaceContent(
   if (runs.length > limits.maxRuns) limit("custom surface run count", runs.length);
   let textUnits = 0;
   let textBytes = 0;
-  for (const [entries, label] of [
-    [cells, "cell"],
-    [runs, "run"],
-  ] as const) {
-    for (const entryValue of entries) {
-      const entry = nativeRecord(entryValue, `custom surface ${label}`);
-      const text = nativeProperty(entry, "text");
-      if (typeof text !== "string") invalid(`a string ${label} text`, typeof text);
-      textUnits += text.length;
-      if (textUnits > limits.maxTextUnits) limit("custom surface text units", textUnits);
-      textBytes += TEXT_ENCODER.encode(text).byteLength;
-      if (textBytes > limits.maxTextBytes) limit("custom surface text bytes", textBytes);
-    }
+  const normalizedCells: CustomSurfaceCell[] = [];
+  const normalizedRuns: CustomSurfaceRun[] = [];
+  for (const entryValue of cells) {
+    const normalized = normalizeSemanticCell(entryValue);
+    textUnits += normalized.text.length;
+    textBytes += TEXT_ENCODER.encode(normalized.text).byteLength;
+    if (textUnits > limits.maxTextUnits) limit("custom surface text units", textUnits);
+    if (textBytes > limits.maxTextBytes) limit("custom surface text bytes", textBytes);
+    normalizedCells.push(normalized);
   }
+  for (const entryValue of runs) {
+    const normalized = normalizeSemanticRun(entryValue);
+    textUnits += normalized.text.length;
+    textBytes += TEXT_ENCODER.encode(normalized.text).byteLength;
+    if (textUnits > limits.maxTextUnits) limit("custom surface text units", textUnits);
+    if (textBytes > limits.maxTextBytes) limit("custom surface text bytes", textBytes);
+    normalizedRuns.push(normalized);
+  }
+  return Object.freeze({
+    cells: Object.freeze(normalizedCells),
+    runs: Object.freeze(normalizedRuns),
+  });
+}
+
+function normalizeSemanticCell(value: unknown): CustomSurfaceCell {
+  const cell = nativeRecord(value, "custom surface cell");
+  const column = nativeCoordinate(nativeProperty(cell, "column"), "custom surface cell column");
+  const row = nativeCoordinate(nativeProperty(cell, "row"), "custom surface cell row");
+  const text = semanticString(nativeProperty(cell, "text"), "custom surface cell text");
+  const style = normalizeSemanticStyle(nativeProperty(cell, "style"));
+  const semanticOwner = normalizeSemanticOwner(
+    nativeProperty(cell, "semanticOwner"),
+    "cell semantic owner",
+  );
+  const hitOwner = normalizeSemanticHitOwner(nativeProperty(cell, "hitOwner"));
+  return Object.freeze({
+    column,
+    ...(hitOwner === undefined ? {} : { hitOwner }),
+    row,
+    ...(semanticOwner === undefined ? {} : { semanticOwner }),
+    ...(style === undefined ? {} : { style }),
+    text,
+  });
+}
+
+function normalizeSemanticRun(value: unknown): CustomSurfaceRun {
+  const run = nativeRecord(value, "custom surface run");
+  const column = nativeCoordinate(nativeProperty(run, "column"), "custom surface run column");
+  const row = nativeCoordinate(nativeProperty(run, "row"), "custom surface run row");
+  const text = semanticString(nativeProperty(run, "text"), "custom surface run text");
+  const wrap = nativeProperty(run, "wrap");
+  if (wrap !== undefined && typeof wrap !== "boolean") {
+    invalid("a boolean custom surface run wrap flag", typeof wrap);
+  }
+  const style = normalizeSemanticStyle(nativeProperty(run, "style"));
+  const semanticOwner = normalizeSemanticOwner(
+    nativeProperty(run, "semanticOwner"),
+    "run semantic owner",
+  );
+  const hitOwner = normalizeSemanticHitOwner(nativeProperty(run, "hitOwner"));
+  return Object.freeze({
+    column,
+    ...(hitOwner === undefined ? {} : { hitOwner }),
+    row,
+    ...(semanticOwner === undefined ? {} : { semanticOwner }),
+    ...(style === undefined ? {} : { style }),
+    text,
+    ...(wrap === undefined ? {} : { wrap }),
+  });
+}
+
+function semanticString(value: unknown, label: string): string {
+  if (typeof value !== "string") invalid(`a string ${label}`, typeof value);
+  return value;
+}
+
+function normalizeSemanticStyle(value: unknown): CustomSurfaceStyle | undefined {
+  if (value === undefined) return undefined;
+  const style = nativeRecord(value, "custom surface style");
+  const foreground = nativeProperty(style, "foreground");
+  const background = nativeProperty(style, "background");
+  if (foreground !== undefined && typeof foreground !== "string") {
+    invalid("a string style foreground", typeof foreground);
+  }
+  if (background !== undefined && typeof background !== "string") {
+    invalid("a string style background", typeof background);
+  }
+  if (foreground !== undefined) validateColorReference(foreground, "custom surface foreground");
+  if (background !== undefined) validateColorReference(background, "custom surface background");
+  const attributesValue = nativeProperty(style, "attributes");
+  const attributes =
+    attributesValue === undefined ? undefined : normalizeSemanticAttributes(attributesValue);
+  return Object.freeze({
+    ...(attributes === undefined ? {} : { attributes: Object.freeze(attributes) }),
+    ...(background === undefined ? {} : { background }),
+    ...(foreground === undefined ? {} : { foreground }),
+  });
+}
+
+function normalizeSemanticAttributes(value: unknown): StyleAttribute[] {
+  const values = readNativeArray(value, "style attributes", MAX_STYLE_ATTRIBUTES);
+  const attributes: StyleAttribute[] = [];
+  for (const attribute of values) {
+    if (!isStyleAttribute(attribute)) {
+      invalid("bold, dim, inverse, italic, or underline style attributes", typeof attribute);
+    }
+    if (attributes.includes(attribute)) invalid("unique style attributes", attribute);
+    attributes.push(attribute);
+  }
+  return attributes;
+}
+
+function normalizeSemanticOwner(value: unknown, label: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || value.length < 1 || value.length > MAX_OWNER_LENGTH) {
+    invalid(`a bounded ${label}`, typeof value);
+  }
+  if (!IDENTIFIER_PATTERN.test(value)) invalid(`a safe ${label}`, value);
+  return value;
+}
+
+function normalizeSemanticHitOwner(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return value;
+  return normalizeSemanticOwner(value, "hit owner");
 }
 
 export function normalizeCustomSurfaceNativeOutput(
@@ -189,10 +302,10 @@ function normalizeNativeCell(
   output.push(
     Object.freeze({
       column,
-      hitOwner: normalizeNativeHitOwner(nativeProperty(cell, "hitOwner")),
+      hitOwner: normalizeNativeHitOwner(nativeAlias(cell, "hitOwner", "hit_owner")),
       row,
       semanticOwner: normalizeNativeOwner(
-        nativeProperty(cell, "semanticOwner"),
+        nativeAlias(cell, "semanticOwner", "semantic_owner"),
         "cell semantic owner",
       ),
       style: normalizeNativeStyle(nativeProperty(cell, "style")),
@@ -230,10 +343,10 @@ function normalizeNativeRun(
   output.push(
     Object.freeze({
       column,
-      hitOwner: normalizeNativeHitOwner(nativeProperty(run, "hitOwner")),
+      hitOwner: normalizeNativeHitOwner(nativeAlias(run, "hitOwner", "hit_owner")),
       row,
       semanticOwner: normalizeNativeOwner(
-        nativeProperty(run, "semanticOwner"),
+        nativeAlias(run, "semanticOwner", "semantic_owner"),
         "run semantic owner",
       ),
       style: normalizeNativeStyle(nativeProperty(run, "style")),
@@ -266,6 +379,11 @@ function nativeProperty(record: NativeRecord, key: string): unknown {
     invalid(`a data property for native custom surface ${key}`, "accessor");
   }
   return descriptor.value;
+}
+
+function nativeAlias(record: NativeRecord, preferred: string, alternate: string): unknown {
+  const preferredValue = nativeProperty(record, preferred);
+  return preferredValue === undefined ? nativeProperty(record, alternate) : preferredValue;
 }
 
 function readNativeArray(value: unknown, label: string, maximum: number): readonly unknown[] {

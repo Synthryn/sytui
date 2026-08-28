@@ -1,0 +1,869 @@
+//! Native measurement and clipping for extension-owned custom surfaces.
+//!
+//! The semantic descriptor is deliberately independent from the JavaScript
+//! surface API.  Native code owns grapheme segmentation, widths, wrapping and
+//! the visual evidence returned to the host.
+
+use std::fmt;
+
+use crate::{UnicodeClusterKind, UnicodeProfile, unicode_profile};
+
+/// Maximum coordinate and viewport dimension accepted by this seam.
+pub const MAX_CUSTOM_SURFACE_DIMENSION: i32 = 32_768;
+/// Maximum number of visual spans admitted for one custom surface render.
+pub const MAX_CUSTOM_SURFACE_OUTPUT_SPANS: usize = 65_536;
+/// Maximum number of style attributes carried by one visual span.
+pub const MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES: usize = 5;
+const MAX_OWNER_LENGTH: usize = 128;
+
+/// A bounded rectangle in surface coordinates.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CustomSurfaceRect {
+    /// Left edge in viewport coordinates.
+    pub column: i32,
+    /// Top edge in viewport coordinates.
+    pub row: i32,
+    /// Horizontal extent in cells.
+    pub width: u32,
+    /// Vertical extent in cells.
+    pub height: u32,
+}
+
+/// A surface-local point translated by the native renderer before clipping.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CustomSurfacePoint {
+    /// Horizontal origin.
+    pub column: i32,
+    /// Vertical origin.
+    pub row: i32,
+}
+
+/// Optional style metadata passed through native visual admission.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CustomSurfaceStyle {
+    /// Terminal foreground reference, if supplied by the semantic surface.
+    pub foreground: Option<String>,
+    /// Terminal background reference, if supplied by the semantic surface.
+    pub background: Option<String>,
+    /// Style attribute names, already validated by the semantic boundary.
+    pub attributes: Vec<String>,
+}
+
+/// One semantic cell supplied to the native renderer.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CustomSurfaceCellInput {
+    /// Surface-local column.
+    pub column: i32,
+    /// Surface-local row.
+    pub row: i32,
+    /// Text expected to contain one non-breaking grapheme cluster.
+    pub text: String,
+    /// Optional style metadata.
+    pub style: Option<CustomSurfaceStyle>,
+    /// Optional semantic owner.
+    pub semantic_owner: Option<String>,
+    /// Optional pointer hit owner.
+    pub hit_owner: Option<String>,
+}
+
+/// One semantic run supplied to the native renderer.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CustomSurfaceRunInput {
+    /// Surface-local column.
+    pub column: i32,
+    /// Surface-local row.
+    pub row: i32,
+    /// Text to measure and optionally wrap.
+    pub text: String,
+    /// Whether the run continues on the next viewport line.
+    pub wrap: bool,
+    /// Optional style metadata.
+    pub style: Option<CustomSurfaceStyle>,
+    /// Optional semantic owner.
+    pub semantic_owner: Option<String>,
+    /// Optional pointer hit owner.
+    pub hit_owner: Option<String>,
+}
+
+/// Resource limits copied from the semantic descriptor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CustomSurfaceLimits {
+    /// Maximum semantic cells.
+    pub max_cells: usize,
+    /// Maximum visual spans across cells and runs.
+    pub max_output_spans: usize,
+    /// Maximum semantic runs.
+    pub max_runs: usize,
+    /// Maximum UTF-8 bytes across semantic and visual text.
+    pub max_text_bytes: usize,
+    /// Maximum UTF-16 code units across semantic and visual text.
+    pub max_text_units: usize,
+}
+
+/// A native custom-surface render request.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CustomSurfaceRenderInput {
+    /// Viewport width.
+    pub columns: u32,
+    /// Viewport height.
+    pub rows: u32,
+    /// Effective clip after viewport intersection.
+    pub clip: CustomSurfaceRect,
+    /// Surface-local origin in the retained scene.
+    pub origin: CustomSurfacePoint,
+    /// Stable Unicode profile identifier.
+    pub profile: String,
+    /// Semantic cells.
+    pub cells: Vec<CustomSurfaceCellInput>,
+    /// Semantic runs.
+    pub runs: Vec<CustomSurfaceRunInput>,
+    /// Resource limits.
+    pub limits: CustomSurfaceLimits,
+}
+
+/// One native visual span in the output evidence.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CustomSurfaceSpan {
+    /// Viewport column.
+    pub column: i32,
+    /// Viewport row.
+    pub row: i32,
+    /// Display-ready grapheme text.
+    pub text: String,
+    /// Occupied terminal cells.
+    pub width: u32,
+}
+
+/// Native-measured cell output.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CustomSurfaceCellOutput {
+    /// Viewport column.
+    pub column: i32,
+    /// Viewport row.
+    pub row: i32,
+    /// Display-ready grapheme text.
+    pub text: String,
+    /// Occupied terminal cells.
+    pub width: u32,
+    /// Style metadata.
+    pub style: Option<CustomSurfaceStyle>,
+    /// Semantic owner.
+    pub semantic_owner: Option<String>,
+    /// Pointer hit owner.
+    pub hit_owner: Option<String>,
+}
+
+/// Native-measured run output.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CustomSurfaceRunOutput {
+    /// Viewport column.
+    pub column: i32,
+    /// Viewport row.
+    pub row: i32,
+    /// Display-ready grapheme text.
+    pub text: String,
+    /// Occupied terminal cells.
+    pub width: u32,
+    /// Style metadata.
+    pub style: Option<CustomSurfaceStyle>,
+    /// Semantic owner.
+    pub semantic_owner: Option<String>,
+    /// Pointer hit owner.
+    pub hit_owner: Option<String>,
+}
+
+/// Native custom-surface output and its host-facing evidence.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CustomSurfaceRenderOutput {
+    /// Measured visible cells.
+    pub cells: Vec<CustomSurfaceCellOutput>,
+    /// Measured visible runs.
+    pub runs: Vec<CustomSurfaceRunOutput>,
+    /// Whether semantic content was omitted by clipping or viewport bounds.
+    pub clipped: bool,
+    /// Malformed UTF-8 units replaced by the native decoder.
+    pub malformed_text_clusters: usize,
+    /// Stable native fingerprint of the measured visual output.
+    pub frame_hash: u64,
+    /// Span evidence in output order.
+    pub spans: Vec<CustomSurfaceSpan>,
+    /// Canonical profile identifier.
+    pub profile: String,
+    /// Request viewport width.
+    pub columns: u32,
+    /// Request viewport height.
+    pub rows: u32,
+}
+
+/// Native custom-surface admission failure.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CustomSurfaceError {
+    /// The request or semantic content violates a boundary invariant.
+    InvalidInput(String),
+    /// The request exceeds a configured resource bound.
+    LimitExceeded(String),
+}
+
+impl fmt::Display for CustomSurfaceError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidInput(message) => write!(formatter, "invalid custom surface: {message}"),
+            Self::LimitExceeded(message) => {
+                write!(formatter, "custom surface limit exceeded: {message}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for CustomSurfaceError {}
+
+#[derive(Clone, Debug)]
+struct NativeState {
+    occupied: Vec<(i32, i32, i32)>,
+    output_spans: usize,
+    text_bytes: usize,
+    text_units: usize,
+    malformed_text_clusters: usize,
+    clipped: bool,
+    spans: Vec<CustomSurfaceSpan>,
+}
+
+impl NativeState {
+    fn new() -> Self {
+        Self {
+            occupied: Vec::new(),
+            output_spans: 0,
+            text_bytes: 0,
+            text_units: 0,
+            malformed_text_clusters: 0,
+            clipped: false,
+            spans: Vec::new(),
+        }
+    }
+
+    fn add_text(
+        &mut self,
+        text: &str,
+        limits: CustomSurfaceLimits,
+    ) -> Result<(), CustomSurfaceError> {
+        self.text_units = self.text_units.saturating_add(text.encode_utf16().count());
+        if self.text_units > limits.max_text_units {
+            return Err(CustomSurfaceError::LimitExceeded(format!(
+                "text units {} > {}",
+                self.text_units, limits.max_text_units
+            )));
+        }
+        self.text_bytes = self.text_bytes.saturating_add(text.len());
+        if self.text_bytes > limits.max_text_bytes {
+            return Err(CustomSurfaceError::LimitExceeded(format!(
+                "text bytes {} > {}",
+                self.text_bytes, limits.max_text_bytes
+            )));
+        }
+        Ok(())
+    }
+
+    fn reserve(&mut self, row: i32, column: i32, width: u32) -> Result<(), CustomSurfaceError> {
+        let width = i32::try_from(width).map_err(|_| {
+            CustomSurfaceError::InvalidInput(String::from("visual width exceeds coordinate range"))
+        })?;
+        let end = column.checked_add(width).ok_or_else(|| {
+            CustomSurfaceError::InvalidInput(String::from("visual span coordinate overflowed"))
+        })?;
+        if self.occupied.iter().any(|(occupied_row, start, occupied_end)| {
+            *occupied_row == row && column < *occupied_end && end > *start
+        }) {
+            return Err(CustomSurfaceError::InvalidInput(format!(
+                "overlapping visual span at {column},{row}"
+            )));
+        }
+        self.occupied.push((row, column, end));
+        Ok(())
+    }
+
+    fn push_span(
+        &mut self,
+        span: CustomSurfaceSpan,
+        limits: CustomSurfaceLimits,
+    ) -> Result<(), CustomSurfaceError> {
+        self.output_spans = self.output_spans.saturating_add(1);
+        if self.output_spans > limits.max_output_spans {
+            return Err(CustomSurfaceError::LimitExceeded(format!(
+                "output spans {} > {}",
+                self.output_spans, limits.max_output_spans
+            )));
+        }
+        self.spans.push(span);
+        Ok(())
+    }
+}
+
+/// Measure, wrap and clip one custom surface in the native Unicode engine.
+pub fn render_custom_surface(
+    input: CustomSurfaceRenderInput,
+) -> Result<CustomSurfaceRenderOutput, CustomSurfaceError> {
+    validate_request(&input)?;
+    let profile = unicode_profile(&input.profile).ok_or_else(|| {
+        CustomSurfaceError::InvalidInput(String::from("unsupported Unicode profile"))
+    })?;
+    if input.cells.len() > input.limits.max_cells {
+        return Err(CustomSurfaceError::LimitExceeded(format!(
+            "cells {} > {}",
+            input.cells.len(),
+            input.limits.max_cells
+        )));
+    }
+    if input.runs.len() > input.limits.max_runs {
+        return Err(CustomSurfaceError::LimitExceeded(format!(
+            "runs {} > {}",
+            input.runs.len(),
+            input.limits.max_runs
+        )));
+    }
+
+    let mut state = NativeState::new();
+    let mut cells = Vec::new();
+    let mut runs = Vec::new();
+    for cell in &input.cells {
+        render_cell(cell, &input, profile, &mut state, &mut cells)?;
+    }
+    for run in &input.runs {
+        render_run(run, &input, profile, &mut state, &mut runs)?;
+    }
+    let frame_hash = fingerprint_output(&input, &state.spans);
+    Ok(CustomSurfaceRenderOutput {
+        cells,
+        runs,
+        clipped: state.clipped,
+        malformed_text_clusters: state.malformed_text_clusters,
+        frame_hash,
+        spans: state.spans,
+        profile: input.profile,
+        columns: input.columns,
+        rows: input.rows,
+    })
+}
+
+fn validate_request(input: &CustomSurfaceRenderInput) -> Result<(), CustomSurfaceError> {
+    validate_dimension(input.columns, "columns")?;
+    validate_dimension(input.rows, "rows")?;
+    validate_coordinate(input.origin.column, "origin column")?;
+    validate_coordinate(input.origin.row, "origin row")?;
+    validate_rect(input.clip, input.columns, input.rows)?;
+    if input.limits.max_cells == 0
+        || input.limits.max_output_spans == 0
+        || input.limits.max_runs == 0
+        || input.limits.max_text_bytes == 0
+        || input.limits.max_text_units == 0
+    {
+        return Err(CustomSurfaceError::InvalidInput(String::from(
+            "custom surface limits must be non-zero",
+        )));
+    }
+    Ok(())
+}
+
+fn validate_dimension(value: u32, label: &str) -> Result<(), CustomSurfaceError> {
+    if value > MAX_CUSTOM_SURFACE_DIMENSION as u32 {
+        return Err(CustomSurfaceError::InvalidInput(format!(
+            "{label} must be in 1..={MAX_CUSTOM_SURFACE_DIMENSION}"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_coordinate(value: i32, label: &str) -> Result<(), CustomSurfaceError> {
+    if value.unsigned_abs() > MAX_CUSTOM_SURFACE_DIMENSION as u32 {
+        return Err(CustomSurfaceError::InvalidInput(format!(
+            "{label} is outside the native coordinate bound"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_rect(
+    rect: CustomSurfaceRect,
+    columns: u32,
+    rows: u32,
+) -> Result<(), CustomSurfaceError> {
+    validate_coordinate(rect.column, "clip column")?;
+    validate_coordinate(rect.row, "clip row")?;
+    if rect.column < 0 || rect.row < 0 {
+        return Err(CustomSurfaceError::InvalidInput(String::from(
+            "clip origin must be inside the viewport",
+        )));
+    }
+    if rect.width > MAX_CUSTOM_SURFACE_DIMENSION as u32
+        || rect.height > MAX_CUSTOM_SURFACE_DIMENSION as u32
+    {
+        return Err(CustomSurfaceError::InvalidInput(String::from(
+            "clip dimensions exceed the native bound",
+        )));
+    }
+    let clip_end_column = rect.column.checked_add(i32::try_from(rect.width).map_err(|_| {
+        CustomSurfaceError::InvalidInput(String::from("clip width exceeds coordinate range"))
+    })?);
+    let clip_end_row = rect.row.checked_add(i32::try_from(rect.height).map_err(|_| {
+        CustomSurfaceError::InvalidInput(String::from("clip height exceeds coordinate range"))
+    })?);
+    let columns = i32::try_from(columns).map_err(|_| {
+        CustomSurfaceError::InvalidInput(String::from("viewport columns exceed coordinate range"))
+    })?;
+    let rows = i32::try_from(rows).map_err(|_| {
+        CustomSurfaceError::InvalidInput(String::from("viewport rows exceed coordinate range"))
+    })?;
+    if clip_end_column.is_none_or(|end| end > columns) || clip_end_row.is_none_or(|end| end > rows)
+    {
+        return Err(CustomSurfaceError::InvalidInput(String::from(
+            "clip must remain inside the viewport",
+        )));
+    }
+    Ok(())
+}
+
+fn absolute_coordinate(
+    origin: CustomSurfacePoint,
+    column: i32,
+    row: i32,
+) -> Result<(i32, i32), CustomSurfaceError> {
+    let column = origin.column.checked_add(column).ok_or_else(|| {
+        CustomSurfaceError::InvalidInput(String::from("surface column overflowed"))
+    })?;
+    let row = origin
+        .row
+        .checked_add(row)
+        .ok_or_else(|| CustomSurfaceError::InvalidInput(String::from("surface row overflowed")))?;
+    validate_coordinate(column, "surface column")?;
+    validate_coordinate(row, "surface row")?;
+    Ok((column, row))
+}
+
+fn visible(clip: CustomSurfaceRect, column: i32, row: i32, width: u32) -> bool {
+    let Some(end_column) = column.checked_add(i32::try_from(width).unwrap_or(i32::MAX)) else {
+        return false;
+    };
+    let clip_end_column = clip.column.checked_add(i32::try_from(clip.width).unwrap_or(i32::MAX));
+    let clip_end_row = clip.row.checked_add(i32::try_from(clip.height).unwrap_or(i32::MAX));
+    row >= clip.row
+        && clip_end_row.is_some_and(|end| row < end)
+        && column >= clip.column
+        && clip_end_column.is_some_and(|end| end_column <= end)
+}
+
+fn render_cell(
+    cell: &CustomSurfaceCellInput,
+    input: &CustomSurfaceRenderInput,
+    profile: UnicodeProfile,
+    state: &mut NativeState,
+    output: &mut Vec<CustomSurfaceCellOutput>,
+) -> Result<(), CustomSurfaceError> {
+    validate_coordinate(cell.column, "cell column")?;
+    validate_coordinate(cell.row, "cell row")?;
+    validate_metadata(cell.style.as_ref(), cell.semantic_owner.as_ref(), cell.hit_owner.as_ref())?;
+    state.add_text(&cell.text, input.limits)?;
+    let segmented = crate::try_segment_utf8(cell.text.as_bytes(), profile).map_err(|_| {
+        CustomSurfaceError::InvalidInput(String::from("cell text exceeds native Unicode limits"))
+    })?;
+    state.malformed_text_clusters =
+        state.malformed_text_clusters.saturating_add(segmented.malformed_count());
+    let cluster = segmented.clusters().first().ok_or_else(|| {
+        CustomSurfaceError::InvalidInput(String::from("cell text must contain one grapheme"))
+    })?;
+    if segmented.clusters().len() != 1
+        || cluster.kind == UnicodeClusterKind::HardBreak
+        || cluster.width == 0
+        || cluster.width > 2
+    {
+        return Err(CustomSurfaceError::InvalidInput(String::from(
+            "cell text must contain one bounded non-breaking grapheme",
+        )));
+    }
+    let width = u32::try_from(cluster.width).map_err(|_| {
+        CustomSurfaceError::InvalidInput(String::from("cell width exceeds native range"))
+    })?;
+    let (column, row) = absolute_coordinate(input.origin, cell.column, cell.row)?;
+    if !visible(input.clip, column, row, width) {
+        state.clipped = true;
+        return Ok(());
+    }
+    state.reserve(row, column, width)?;
+    state.push_span(
+        CustomSurfaceSpan { column, row, text: cluster.text.clone(), width },
+        input.limits,
+    )?;
+    output.push(CustomSurfaceCellOutput {
+        column,
+        row,
+        text: cluster.text.clone(),
+        width,
+        style: cell.style.clone(),
+        semantic_owner: cell.semantic_owner.clone(),
+        hit_owner: cell.hit_owner.clone(),
+    });
+    Ok(())
+}
+
+fn render_run(
+    run: &CustomSurfaceRunInput,
+    input: &CustomSurfaceRenderInput,
+    profile: UnicodeProfile,
+    state: &mut NativeState,
+    output: &mut Vec<CustomSurfaceRunOutput>,
+) -> Result<(), CustomSurfaceError> {
+    validate_coordinate(run.column, "run column")?;
+    validate_coordinate(run.row, "run row")?;
+    validate_metadata(run.style.as_ref(), run.semantic_owner.as_ref(), run.hit_owner.as_ref())?;
+    state.add_text(&run.text, input.limits)?;
+    let segmented = crate::try_segment_utf8(run.text.as_bytes(), profile).map_err(|_| {
+        CustomSurfaceError::InvalidInput(String::from("run text exceeds native Unicode limits"))
+    })?;
+    state.malformed_text_clusters =
+        state.malformed_text_clusters.saturating_add(segmented.malformed_count());
+    let (base_column, base_row) = absolute_coordinate(input.origin, run.column, run.row)?;
+    let initial_column = usize::try_from(base_column.max(0)).unwrap_or(0);
+    let mut column = base_column;
+    let mut row = base_row;
+    let wrap_column = wrap_start(base_column, input.columns);
+    let mut current: Option<PendingRun> = None;
+    for cluster in segmented.clusters() {
+        if cluster.kind == UnicodeClusterKind::HardBreak {
+            flush_run(&mut current, state, output, input.limits)?;
+            row = row.saturating_add(1);
+            column = wrap_column;
+            let clip_end_row =
+                input.clip.row.checked_add(i32::try_from(input.clip.height).unwrap_or(i32::MAX));
+            if row < input.clip.row || clip_end_row.is_none_or(|end| row >= end) {
+                state.clipped = true;
+            }
+            continue;
+        }
+        let width = cluster_width(cluster, column, profile, initial_column);
+        if width == 0 {
+            continue;
+        }
+        if run.wrap && (column < 0 || exceeds_columns(column, width, input.columns)) {
+            flush_run(&mut current, state, output, input.limits)?;
+            row = row.saturating_add(1);
+            column = wrap_column;
+        }
+        let width = u32::try_from(width).map_err(|_| {
+            CustomSurfaceError::InvalidInput(String::from("run width exceeds native range"))
+        })?;
+        if visible(input.clip, column, row, width) {
+            state.reserve(row, column, width)?;
+            let adjacent = current.as_ref().is_some_and(|pending| {
+                pending.row == row
+                    && pending
+                        .column
+                        .saturating_add(i32::try_from(pending.width).unwrap_or(i32::MAX))
+                        == column
+            });
+            if adjacent {
+                if let Some(pending) = current.as_mut() {
+                    pending.text.push_str(&cluster_text(cluster, width, column, profile));
+                    pending.width = pending.width.saturating_add(width);
+                }
+            } else {
+                flush_run(&mut current, state, output, input.limits)?;
+                current = Some(PendingRun {
+                    column,
+                    row,
+                    text: cluster_text(cluster, width, column, profile),
+                    width,
+                    style: run.style.clone(),
+                    semantic_owner: run.semantic_owner.clone(),
+                    hit_owner: run.hit_owner.clone(),
+                });
+            }
+        } else {
+            flush_run(&mut current, state, output, input.limits)?;
+            state.clipped = true;
+        }
+        column = column.saturating_add(i32::try_from(width).unwrap_or(i32::MAX));
+    }
+    flush_run(&mut current, state, output, input.limits)
+}
+
+#[derive(Clone, Debug)]
+struct PendingRun {
+    column: i32,
+    row: i32,
+    text: String,
+    width: u32,
+    style: Option<CustomSurfaceStyle>,
+    semantic_owner: Option<String>,
+    hit_owner: Option<String>,
+}
+
+fn flush_run(
+    current: &mut Option<PendingRun>,
+    state: &mut NativeState,
+    output: &mut Vec<CustomSurfaceRunOutput>,
+    limits: CustomSurfaceLimits,
+) -> Result<(), CustomSurfaceError> {
+    let Some(pending) = current.take() else {
+        return Ok(());
+    };
+    state.push_span(
+        CustomSurfaceSpan {
+            column: pending.column,
+            row: pending.row,
+            text: pending.text.clone(),
+            width: pending.width,
+        },
+        limits,
+    )?;
+    output.push(CustomSurfaceRunOutput {
+        column: pending.column,
+        row: pending.row,
+        text: pending.text,
+        width: pending.width,
+        style: pending.style,
+        semantic_owner: pending.semantic_owner,
+        hit_owner: pending.hit_owner,
+    });
+    Ok(())
+}
+
+fn cluster_width(
+    cluster: &crate::UnicodeCluster,
+    column: i32,
+    profile: UnicodeProfile,
+    initial_column: usize,
+) -> usize {
+    if cluster.kind == UnicodeClusterKind::Tab {
+        let current = usize::try_from(column.max(0)).unwrap_or(initial_column);
+        let tab_size = profile.tab_size.max(1);
+        tab_size - (current % tab_size)
+    } else {
+        cluster.width
+    }
+}
+
+fn cluster_text(
+    cluster: &crate::UnicodeCluster,
+    width: u32,
+    _column: i32,
+    _profile: UnicodeProfile,
+) -> String {
+    if cluster.kind == UnicodeClusterKind::Tab {
+        " ".repeat(usize::try_from(width).unwrap_or(0))
+    } else {
+        cluster.text.clone()
+    }
+}
+
+fn wrap_start(base_column: i32, columns: u32) -> i32 {
+    let columns = i32::try_from(columns).unwrap_or(i32::MAX);
+    if base_column >= 0 && base_column < columns { base_column } else { 0 }
+}
+
+fn exceeds_columns(column: i32, width: usize, columns: u32) -> bool {
+    let Some(end) = column.checked_add(i32::try_from(width).unwrap_or(i32::MAX)) else {
+        return true;
+    };
+    end > i32::try_from(columns).unwrap_or(i32::MAX)
+}
+
+fn validate_metadata(
+    style: Option<&CustomSurfaceStyle>,
+    semantic_owner: Option<&String>,
+    hit_owner: Option<&String>,
+) -> Result<(), CustomSurfaceError> {
+    for owner in [semantic_owner, hit_owner].into_iter().flatten() {
+        if owner.is_empty() || owner.len() > MAX_OWNER_LENGTH {
+            return Err(CustomSurfaceError::InvalidInput(String::from("owner is out of range")));
+        }
+        if !owner.bytes().enumerate().all(|(index, byte)| {
+            (index == 0 && (byte.is_ascii_alphanumeric() || byte == b'@'))
+                || (index > 0
+                    && (byte.is_ascii_alphanumeric()
+                        || matches!(byte, b'@' | b'.' | b'_' | b':' | b'+' | b'/' | b'-')))
+        }) {
+            return Err(CustomSurfaceError::InvalidInput(String::from(
+                "owner is not an identifier",
+            )));
+        }
+    }
+    if let Some(style) = style {
+        if style.attributes.len() > MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES {
+            return Err(CustomSurfaceError::LimitExceeded(String::from(
+                "style attributes exceed the native bound",
+            )));
+        }
+        let mut unique = style.attributes.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        if unique.len() != style.attributes.len() {
+            return Err(CustomSurfaceError::InvalidInput(String::from(
+                "style attributes must be unique",
+            )));
+        }
+        if style.attributes.iter().any(|attribute| {
+            !matches!(attribute.as_str(), "bold" | "dim" | "inverse" | "italic" | "underline")
+        }) {
+            return Err(CustomSurfaceError::InvalidInput(String::from(
+                "style attributes contain an unsupported name",
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn fingerprint_output(input: &CustomSurfaceRenderInput, spans: &[CustomSurfaceSpan]) -> u64 {
+    let mut hash = 14_695_981_039_346_656_037_u64;
+    fingerprint_u64(&mut hash, u64::from(input.columns));
+    fingerprint_u64(&mut hash, u64::from(input.rows));
+    fingerprint_bytes(&mut hash, input.profile.as_bytes());
+    for span in spans {
+        fingerprint_u64(&mut hash, span.row as i64 as u64);
+        fingerprint_u64(&mut hash, span.column as i64 as u64);
+        fingerprint_u64(&mut hash, u64::from(span.width));
+        fingerprint_bytes(&mut hash, span.text.as_bytes());
+    }
+    if hash == 0 { 1 } else { hash }
+}
+
+fn fingerprint_u64(hash: &mut u64, value: u64) {
+    for byte in value.to_le_bytes() {
+        *hash ^= u64::from(byte);
+        *hash = hash.wrapping_mul(1_099_511_628_211);
+    }
+}
+
+fn fingerprint_bytes(hash: &mut u64, bytes: &[u8]) {
+    fingerprint_u64(hash, u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+    for byte in bytes {
+        *hash ^= u64::from(*byte);
+        *hash = hash.wrapping_mul(1_099_511_628_211);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE};
+
+    fn limits() -> CustomSurfaceLimits {
+        CustomSurfaceLimits {
+            max_cells: 32,
+            max_output_spans: 64,
+            max_runs: 32,
+            max_text_bytes: 1024,
+            max_text_units: 1024,
+        }
+    }
+
+    fn input(profile: &str, columns: u32, rows: u32) -> CustomSurfaceRenderInput {
+        CustomSurfaceRenderInput {
+            columns,
+            rows,
+            clip: CustomSurfaceRect { column: 0, row: 0, width: columns, height: rows },
+            origin: CustomSurfacePoint { column: 0, row: 0 },
+            profile: profile.to_owned(),
+            cells: Vec::new(),
+            runs: Vec::new(),
+            limits: limits(),
+        }
+    }
+
+    #[test]
+    fn native_renderer_measures_cjk_and_clips_at_twenty_columns() {
+        let mut request = input(DEFAULT_UNICODE_PROFILE.id, 20, 1);
+        request.runs.push(CustomSurfaceRunInput {
+            column: 18,
+            row: 0,
+            text: String::from("界"),
+            wrap: false,
+            style: None,
+            semantic_owner: None,
+            hit_owner: None,
+        });
+        let output = render_custom_surface(request).expect("native render");
+        assert!(output.clipped);
+        assert!(output.runs.is_empty());
+
+        let mut request = input(CJK_WIDE_UNICODE_PROFILE.id, 20, 1);
+        request.runs.push(CustomSurfaceRunInput {
+            column: 18,
+            row: 0,
+            text: String::from("界"),
+            wrap: false,
+            style: None,
+            semantic_owner: None,
+            hit_owner: None,
+        });
+        let output = render_custom_surface(request).expect("native render");
+        assert_eq!(output.runs[0].width, 2);
+        assert_eq!(output.runs[0].column, 18);
+        assert_eq!(output.runs[0].text, "界");
+    }
+
+    #[test]
+    fn native_renderer_wraps_without_splitting_graphemes() {
+        let mut request = input(DEFAULT_UNICODE_PROFILE.id, 3, 2);
+        request.runs.push(CustomSurfaceRunInput {
+            column: 0,
+            row: 0,
+            text: String::from("a界b"),
+            wrap: true,
+            style: None,
+            semantic_owner: None,
+            hit_owner: None,
+        });
+        let output = render_custom_surface(request).expect("native render");
+        assert_eq!(
+            output
+                .runs
+                .iter()
+                .map(|run| (run.row, run.text.as_str(), run.width))
+                .collect::<Vec<_>>(),
+            vec![(0, "a", 1), (1, "界", 2), (1, "b", 1)]
+        );
+    }
+
+    #[test]
+    fn native_renderer_rejects_cell_with_multiple_graphemes() {
+        let mut request = input(DEFAULT_UNICODE_PROFILE.id, 20, 1);
+        request.cells.push(CustomSurfaceCellInput {
+            column: 0,
+            row: 0,
+            text: String::from("ab"),
+            style: None,
+            semantic_owner: None,
+            hit_owner: None,
+        });
+        let error = render_custom_surface(request).expect_err("multi-grapheme cell");
+        assert!(matches!(error, CustomSurfaceError::InvalidInput(_)));
+    }
+
+    #[test]
+    fn native_renderer_rejects_overlap_and_reports_malformed_utf8() {
+        let mut request = input(DEFAULT_UNICODE_PROFILE.id, 20, 1);
+        request.runs.extend([
+            CustomSurfaceRunInput {
+                column: 0,
+                row: 0,
+                text: String::from("ab"),
+                wrap: false,
+                style: None,
+                semantic_owner: None,
+                hit_owner: None,
+            },
+            CustomSurfaceRunInput {
+                column: 1,
+                row: 0,
+                text: String::from("x"),
+                wrap: false,
+                style: None,
+                semantic_owner: None,
+                hit_owner: None,
+            },
+        ]);
+        let error = render_custom_surface(request).expect_err("overlap");
+        assert!(matches!(error, CustomSurfaceError::InvalidInput(_)));
+
+        let malformed = crate::segment_utf8(&[0xc3, 0x28], DEFAULT_UNICODE_PROFILE);
+        assert_eq!(malformed.malformed_count(), 1);
+    }
+}
