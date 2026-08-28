@@ -70,6 +70,9 @@ export function redactJsonValue(value: JsonValue, mode: PrivacyMode = "redacted"
 }
 
 export function redactText(value: string, mode: PrivacyMode = "redacted"): string {
+  if (value.length > PRIVACY_LIMITS.maxStringLength) {
+    return SECRET_VALUE_PATTERN.test(value) ? "<redacted>" : `<text:length=${value.length}>`;
+  }
   const sanitized = sanitizeText(value);
   if (SECRET_VALUE_PATTERN.test(sanitized)) return "<redacted>";
   if (coercePrivacyMode(mode) === "redacted") return `<text:length=${sanitized.length}>`;
@@ -94,6 +97,9 @@ function redactValue(
 }
 
 function redactString(value: string, mode: PrivacyMode, key: string | null): string {
+  if (value.length > PRIVACY_LIMITS.maxStringLength) {
+    return SECRET_VALUE_PATTERN.test(value) ? "<redacted>" : `<text:length=${value.length}>`;
+  }
   const sanitized = sanitizeText(value);
   if (SECRET_VALUE_PATTERN.test(sanitized)) return "<redacted>";
   if (mode === "redacted" && !isSafeRedactedText(key, sanitized)) {
@@ -177,29 +183,21 @@ function isJsonArray(value: JsonValue): value is readonly JsonValue[] {
 }
 
 function sortKeys(keys: string[]): void {
-  for (let index = 1; index < keys.length; index += 1) {
-    const current = keys[index];
-    if (current === undefined) continue;
-    let insertion = index - 1;
-    while (insertion >= 0 && (keys[insertion] ?? "") > current) {
-      keys[insertion + 1] = keys[insertion] ?? "";
-      insertion -= 1;
-    }
-    keys[insertion + 1] = current;
-  }
+  keys.sort();
 }
 
 function sanitizeText(value: string): string {
-  let sanitized = "";
+  const sanitized: string[] = [];
   for (const character of value) {
     const codePoint = character.codePointAt(0) ?? 0;
-    sanitized +=
+    sanitized.push(
       codePoint <= 0x1f ||
-      (codePoint >= 0x7f && codePoint <= 0x9f) ||
-      (codePoint >= 0x202a && codePoint <= 0x202e) ||
-      (codePoint >= 0x2066 && codePoint <= 0x2069)
+        (codePoint >= 0x7f && codePoint <= 0x9f) ||
+        (codePoint >= 0x202a && codePoint <= 0x202e) ||
+        (codePoint >= 0x2066 && codePoint <= 0x2069)
         ? "\uFFFD"
-        : character;
+        : character,
+    );
   }
-  return sanitized;
+  return sanitized.join("");
 }

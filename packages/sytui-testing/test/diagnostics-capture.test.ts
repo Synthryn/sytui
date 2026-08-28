@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
+import type { NativeAnsiSpan } from "@sytui/host-node";
+import type { CellFrame } from "@sytui/spec";
 
-import { captureDiagnosticAnsi } from "../src/diagnostics-capture.ts";
+import {
+  captureDiagnosticAnsi,
+  captureDiagnosticPng,
+  captureDiagnosticText,
+  type DiagnosticNativeAnsiRange,
+} from "../src/diagnostics-capture.ts";
+import { redactText } from "../src/privacy.ts";
+import { sensitiveCaptureRanges } from "../src/diagnostics-sensitive.ts";
 
 describe("native diagnostic capture", () => {
   it("returns native output without re-encoding it and redacts native byte spans", () => {
@@ -61,4 +70,205 @@ describe("native diagnostic capture", () => {
       }),
     ).toBe("capture unavailable");
   });
+
+  it("rejects a forged byte-length view before cloning native output", () => {
+    const output = new Uint8Array([115, 97, 102, 101]);
+    Object.defineProperty(output, "byteLength", { value: 0 });
+
+    expect(captureDiagnosticAnsi(output)).toBe("capture unavailable");
+  });
+
+  it("reads redaction records once before sorting or cloning them", () => {
+    const output = new TextEncoder().encode("secret");
+    let outputReads = 0;
+    let startReads = 0;
+    let endReads = 0;
+    const range: DiagnosticNativeAnsiRange = {
+      get end() {
+        endReads += 1;
+        return output.byteLength;
+      },
+      get start() {
+        startReads += 1;
+        return 0;
+      },
+    };
+
+    const evidence = {
+      get output() {
+        outputReads += 1;
+        return output;
+      },
+      redactedRanges: [range],
+    };
+
+    expect(captureDiagnosticAnsi(evidence)).toBe("<redacted>");
+    expect(outputReads).toBe(1);
+    expect(startReads).toBe(1);
+    expect(endReads).toBe(1);
+  });
+
+  it("produces the same redaction for overlapping ranges in any input order", () => {
+    const output = new TextEncoder().encode("abcdefghij");
+    const ranges = [
+      { start: 4, end: 8 },
+      { start: 2, end: 6 },
+      { start: 0, end: 1 },
+      { start: 8, end: 10 },
+    ];
+
+    expect(captureDiagnosticAnsi({ output, redactedRanges: ranges })).toBe(
+      captureDiagnosticAnsi({ output, redactedRanges: ranges.toReversed() }),
+    );
+    expect(captureDiagnosticAnsi({ output, redactedRanges: ranges })).toBe("<redacted>b<redacted>");
+  });
 });
+
+describe("bounded frame diagnostic capture", () => {
+  it("rejects oversized span text before privacy scanning", () => {
+    const frame = frameWithSpans([
+      {
+        id: "1",
+        row: 0,
+        startColumn: 0,
+        width: 1,
+        text: "password=hunter2".padEnd(1_000_001, "x"),
+        styleId: "0",
+        semanticOwner: "1",
+        linkId: null,
+        hitOwner: null,
+        sourceStart: null,
+        sourceEnd: null,
+      },
+    ]);
+
+    expect(captureDiagnosticText(frame)).toBe("capture unavailable");
+  });
+
+  it("caps total rendered text instead of repeatedly growing one line", () => {
+    const text = "x".repeat(256);
+    const spans: CellFrame["spans"] = Array.from({ length: 4_096 }, (_, index) => ({
+      id: String(index + 1),
+      row: 0,
+      startColumn: 0,
+      width: 1,
+      text,
+      styleId: "0",
+      semanticOwner: "1",
+      linkId: null,
+      hitOwner: null,
+      sourceStart: null,
+      sourceEnd: null,
+    }));
+
+    expect(captureDiagnosticText(frameWithSpans(spans))).toBe("capture unavailable");
+  });
+
+  it("fails closed before painting attacker-sized overlapping spans", () => {
+    const spans: CellFrame["spans"] = Array.from({ length: 512 }, (_, index) => ({
+      id: String(index + 1),
+      row: 0,
+      startColumn: 0,
+      width: 512,
+      text: "x",
+      styleId: "0",
+      semanticOwner: "1",
+      linkId: null,
+      hitOwner: null,
+      sourceStart: null,
+      sourceEnd: null,
+    }));
+
+    const result = captureDiagnosticPng({ ...frameWithSpans(spans), rows: 1 });
+    expect(result.ok).toBe(false);
+  });
+
+  it("rejects malformed span arrays before walking attacker-sized lengths", () => {
+    let lengthReads = 0;
+    const target: CellFrame["spans"] = [];
+    const spans = new Proxy(target, {
+      get: () => {
+        lengthReads += 1;
+        return Number.MAX_SAFE_INTEGER + 1;
+      },
+    });
+    const frame = frameWithSpans(spans);
+
+    expect(captureDiagnosticText(frame)).toBe("capture unavailable");
+    expect(lengthReads).toBe(1);
+  });
+
+  it("bounds long redaction strings before sanitizing their full contents", () => {
+    const longText = "x".repeat(1_000_001);
+
+    expect(redactText(longText, "full")).toBe("<text:length=1000001>");
+    expect(redactText(`${longText} sk_secretvalue`, "full")).toBe("<redacted>");
+  });
+
+  it("indexes dense native spans instead of comparing every pair", () => {
+    const count = 16_384;
+    const frame = frameWithSpans(
+      Array.from({ length: count }, (_, row) => ({
+        id: String(row),
+        row,
+        startColumn: 0,
+        width: 1,
+        text: "x",
+        styleId: "0",
+        semanticOwner: "secret",
+        linkId: null,
+        hitOwner: null,
+        sourceStart: null,
+        sourceEnd: null,
+      })),
+      1,
+      count,
+    );
+    const ansiSpans: NativeAnsiSpan[] = Array.from({ length: count }, (_, row) => ({
+      row,
+      column: 0,
+      width: 1,
+      start: row,
+      end: row + 1,
+    }));
+
+    const ranges = sensitiveCaptureRanges(frame, ansiSpans, new Set(["secret"]), count);
+
+    expect(ranges).toHaveLength(count);
+    expect(ranges?.[0]).toEqual({ start: 0, end: 1 });
+    expect(ranges?.at(-1)).toEqual({ start: count - 1, end: count });
+  });
+
+  it("redacts the complete native output when evidence exceeds the range budget", () => {
+    const count = 16_385;
+    const ansiSpans: NativeAnsiSpan[] = Array.from({ length: count }, (_, index) => ({
+      row: 0,
+      column: index,
+      width: 1,
+      start: index,
+      end: index + 1,
+    }));
+
+    expect(
+      sensitiveCaptureRanges(frameWithSpans([]), ansiSpans, new Set(["secret"]), count),
+    ).toEqual([{ start: 0, end: count }]);
+  });
+});
+
+function frameWithSpans(spans: CellFrame["spans"], columns = 512, rows = 512): CellFrame {
+  return {
+    cells: [],
+    columns,
+    frameHash: "0".repeat(64),
+    frameId: "0",
+    links: [],
+    rows,
+    spans,
+    styles: [],
+    sceneRevision: "0",
+    spec: { contractId: "CellFrame", revision: "0.2" },
+    themeProfileHash: "0".repeat(64),
+    unicodeProfileHash: "0".repeat(64),
+    cursor: null,
+  };
+}

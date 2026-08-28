@@ -1,8 +1,19 @@
-import { sha256Text, type CellFrame, type CellStyleRecord } from "@sytui/spec";
+import { sha256Text, type CellFrame } from "@sytui/spec";
 
 import { scenarioFailure, scenarioSuccess } from "./errors.ts";
 import { diagnosticContext } from "./diagnostics-shared.ts";
 import { redactText } from "./privacy.ts";
+import {
+  boundedCaptureString,
+  compareCaptureSpans,
+  compareRanges,
+  createCaptureBudget,
+  spendCaptureWork,
+  stableCaptureSort,
+  type CaptureBudget,
+  type CaptureSpan,
+  type CaptureStyle,
+} from "./diagnostic-capture-bounds.ts";
 import type { ScenarioRunnerResult } from "./types.ts";
 import type { VisualInspectorColorDepth, VisualPngCapture } from "./diagnostics-visual-types.ts";
 
@@ -11,6 +22,7 @@ const MAX_CAPTURE_ROWS = 512;
 const MAX_CAPTURE_SPANS = 16_384;
 const MAX_CAPTURE_CHARACTERS = 1_000_000;
 const MAX_CAPTURE_ANSI_BYTES = 4 * 1024 * 1024;
+const MAX_CAPTURE_METADATA_CHARACTERS = 64;
 const REDACTED_TEXT = new TextEncoder().encode("<redacted>");
 const MAX_PNG_PIXELS = 1_000_000;
 const MAX_PNG_DIMENSION = 2_048;
@@ -77,19 +89,14 @@ export interface DiagnosticNativeAnsiRange {
   readonly end: number;
 }
 
-interface CaptureSpan {
-  readonly id: string;
-  readonly row: number;
-  readonly startColumn: number;
-  readonly width: number;
-  readonly text: string;
-  readonly styleId: string;
-  readonly semanticOwner: string;
-}
-
 interface CaptureDimensions {
   readonly columns: number;
   readonly rows: number;
+}
+
+interface CaptureLine {
+  readonly segments: string[];
+  column: number;
 }
 
 interface PixelColor {
@@ -119,12 +126,11 @@ export function captureDiagnosticAnsi(
     // Native output already carries the negotiated terminal profile; these
     // options remain accepted so callers can share one capture configuration.
     void options;
-    const native = nativeAnsiEvidence(evidence);
-    if (native.output.byteLength > MAX_CAPTURE_ANSI_BYTES) return "capture unavailable";
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(native.output);
-    if (text.length > MAX_CAPTURE_CHARACTERS) return "capture unavailable";
-    const redacted = redactNativeAnsi(native.output, native.redactedRanges);
-    return redacted.length > MAX_CAPTURE_CHARACTERS ? "capture unavailable" : redacted;
+    const budget = createCaptureBudget();
+    const native = nativeAnsiEvidence(evidence, budget);
+    const bytes = redactNativeAnsi(native.output, native.redactedRanges, budget);
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return text.length > MAX_CAPTURE_CHARACTERS ? "capture unavailable" : text;
   } catch {
     return "capture unavailable";
   }
@@ -152,75 +158,96 @@ export function captureDiagnosticPng(
 }
 
 function captureTextInternal(frame: CellFrame, options: DiagnosticFrameCaptureOptions): string {
+  const budget = createCaptureBudget();
   const dimensions = captureDimensions(frame);
-  const lines = Array.from({ length: dimensions.rows }, () => "");
-  const columns = Array.from({ length: dimensions.rows }, () => 0);
-  for (const span of captureSpans(frame)) {
+  spendCaptureWork(budget, dimensions.rows);
+  const lines: CaptureLine[] = Array.from({ length: dimensions.rows }, () => ({
+    column: 0,
+    segments: [],
+  }));
+  let characters = 0;
+  for (const span of captureSpans(frame, budget)) {
     const line = lines[span.row];
-    const column = columns[span.row];
-    if (line === undefined || column === undefined) continue;
+    if (line === undefined) continue;
     const startColumn = Math.max(0, Math.min(dimensions.columns, span.startColumn));
     const width = Math.max(0, Math.min(dimensions.columns - startColumn, span.width));
     if (width === 0) continue;
     const text = captureSpanText(span, options);
-    const gap = startColumn - column;
-    const next = `${line}${gap > 0 ? spaces(gap) : ""}${text}`;
-    lines[span.row] = next.slice(0, MAX_CAPTURE_CHARACTERS);
-    columns[span.row] = Math.max(column, startColumn + width);
+    const gap = Math.max(0, startColumn - line.column);
+    const addition = gap + text.length;
+    if (addition > MAX_CAPTURE_CHARACTERS - characters) {
+      throw new RangeError("diagnostic capture output is outside its bounded range");
+    }
+    spendCaptureWork(budget, addition);
+    if (gap > 0) line.segments.push(spaces(gap));
+    line.segments.push(text);
+    line.column = Math.max(line.column, startColumn + width);
+    characters += addition;
   }
-  return trimCaptureLines(lines);
+  const result = trimCaptureLines(lines.map((line) => line.segments.join("")));
+  if (result.length > MAX_CAPTURE_CHARACTERS) {
+    throw new RangeError("diagnostic capture output is outside its bounded range");
+  }
+  return result;
 }
 
 function nativeAnsiEvidence(
   evidence: Uint8Array | DiagnosticNativeAnsiEvidence,
+  budget: CaptureBudget,
 ): DiagnosticNativeAnsiEvidence {
-  let output: Uint8Array;
+  let sourceOutput: Uint8Array;
   let redactedRanges: readonly DiagnosticNativeAnsiRange[] | undefined;
-  if (evidence instanceof Uint8Array) {
-    output = evidence;
+  if (isNativeAnsiOutput(evidence)) {
+    sourceOutput = evidence;
   } else {
-    if (
-      evidence === null ||
-      typeof evidence !== "object" ||
-      !(evidence.output instanceof Uint8Array)
-    ) {
+    const candidateOutput: unknown = evidence?.output;
+    if (evidence === null || typeof evidence !== "object" || !isNativeAnsiOutput(candidateOutput)) {
       throw new TypeError("native ANSI evidence is malformed");
     }
-    output = evidence.output;
+    sourceOutput = candidateOutput;
+  }
+  const outputLength = sourceOutput.byteLength;
+  if (!isSafeInteger(outputLength) || outputLength < 0 || outputLength > MAX_CAPTURE_ANSI_BYTES) {
+    throw new RangeError("native ANSI output is outside its bounded range");
+  }
+  const output = new Uint8Array(sourceOutput);
+  if (!isNativeAnsiOutput(evidence)) {
     const candidateRanges: unknown = evidence.redactedRanges;
     if (candidateRanges !== undefined) {
       if (!isReadonlyArray(candidateRanges)) {
         throw new RangeError("native ANSI redaction evidence is outside its bounded range");
       }
       const rangeCount = candidateRanges.length;
-      if (rangeCount > MAX_CAPTURE_SPANS) {
+      if (!isSafeInteger(rangeCount) || rangeCount < 0 || rangeCount > MAX_CAPTURE_SPANS) {
         throw new RangeError("native ANSI redaction evidence is outside its bounded range");
       }
       const normalizedRanges: DiagnosticNativeAnsiRange[] = [];
       for (let index = 0; index < rangeCount; index += 1) {
+        spendCaptureWork(budget);
         const value = candidateRanges[index];
+        if (!isRecord(value)) {
+          throw new TypeError("native ANSI redaction evidence is malformed");
+        }
+        const start = value.start;
+        const end = value.end;
         if (
-          !isNativeAnsiRange(value) ||
-          value.start < 0 ||
-          value.start >= value.end ||
-          value.end > output.byteLength
+          !isSafeInteger(start) ||
+          !isSafeInteger(end) ||
+          start < 0 ||
+          start >= end ||
+          end > outputLength
         ) {
           throw new TypeError("native ANSI redaction evidence is malformed");
         }
-        normalizedRanges.push(value);
+        normalizedRanges.push(Object.freeze({ start, end }));
       }
-      redactedRanges = normalizedRanges;
+      redactedRanges = Object.freeze(normalizedRanges);
     }
   }
-  if (output.byteLength > MAX_CAPTURE_ANSI_BYTES) {
-    throw new RangeError("native ANSI output is outside its bounded range");
-  }
-  if (redactedRanges === undefined) return Object.freeze({ output: new Uint8Array(output) });
+  if (redactedRanges === undefined) return Object.freeze({ output });
   return Object.freeze({
-    output: new Uint8Array(output),
-    redactedRanges: Object.freeze(
-      redactedRanges.map((range) => Object.freeze({ start: range.start, end: range.end })),
-    ),
+    output,
+    redactedRanges,
   });
 }
 
@@ -228,8 +255,24 @@ function isReadonlyArray(value: unknown): value is readonly unknown[] {
   return Array.isArray(value);
 }
 
-function isNativeAnsiRange(value: unknown): value is DiagnosticNativeAnsiRange {
-  return isRecord(value) && Number.isSafeInteger(value.start) && Number.isSafeInteger(value.end);
+function isNativeAnsiOutput(value: unknown): value is Uint8Array {
+  try {
+    return (
+      value instanceof Uint8Array &&
+      Object.getPrototypeOf(value) === Uint8Array.prototype &&
+      Object.getOwnPropertyDescriptor(value, "byteLength") === undefined
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isSafeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value);
+}
+
+function unknownValue(value: unknown): unknown {
+  return value;
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -239,15 +282,15 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 function redactNativeAnsi(
   output: Uint8Array,
   redactedRanges: readonly DiagnosticNativeAnsiRange[] | undefined,
-): string {
+  budget: CaptureBudget,
+): Uint8Array {
   if (redactedRanges === undefined || redactedRanges.length === 0) {
-    return new TextDecoder("utf-8", { fatal: true }).decode(output);
+    return output;
   }
-  const ranges = redactedRanges.toSorted(
-    (left, right) => left.start - right.start || left.end - right.end,
-  );
+  const ranges = stableCaptureSort(redactedRanges, compareRanges, budget);
   const merged: Array<{ start: number; end: number }> = [];
   for (const range of ranges) {
+    spendCaptureWork(budget);
     const previous = merged.at(-1);
     if (previous !== undefined && range.start <= previous.end) {
       previous.end = Math.max(previous.end, range.end);
@@ -255,16 +298,21 @@ function redactNativeAnsi(
       merged.push({ start: range.start, end: range.end });
     }
   }
-  const redactedLength = output.byteLength + merged.length * REDACTED_TEXT.byteLength;
-  if (redactedLength > MAX_CAPTURE_ANSI_BYTES + MAX_CAPTURE_SPANS * REDACTED_TEXT.byteLength) {
+  let removedLength = 0;
+  for (const range of merged) {
+    spendCaptureWork(budget);
+    removedLength += range.end - range.start;
+  }
+  const replacementLength =
+    output.byteLength + merged.length * REDACTED_TEXT.byteLength - removedLength;
+  if (replacementLength > MAX_CAPTURE_ANSI_BYTES) {
     throw new RangeError("native ANSI redaction output is outside its bounded range");
   }
-  const removedLength = merged.reduce((total, range) => total + range.end - range.start, 0);
-  const replacementLength = redactedLength - removedLength;
   const bytes = new Uint8Array(replacementLength);
   let offset = 0;
   let destination = 0;
   for (const range of merged) {
+    spendCaptureWork(budget);
     const unchanged = output.subarray(offset, range.start);
     bytes.set(unchanged, destination);
     destination += unchanged.byteLength;
@@ -273,7 +321,7 @@ function redactNativeAnsi(
     offset = range.end;
   }
   bytes.set(output.subarray(offset), destination);
-  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  return bytes;
 }
 
 function captureDimensions(frame: CellFrame): CaptureDimensions {
@@ -283,41 +331,48 @@ function captureDimensions(frame: CellFrame): CaptureDimensions {
   return { columns, rows };
 }
 
-function captureSpans(frame: CellFrame): readonly CaptureSpan[] {
+function captureSpans(frame: CellFrame, budget: CaptureBudget): readonly CaptureSpan[] {
   const spans: CaptureSpan[] = [];
-  const limit = Math.min(frame.spans.length, MAX_CAPTURE_SPANS);
+  const sourceSpans = frame.spans;
+  if (!Array.isArray(sourceSpans) || !isSafeInteger(sourceSpans.length) || sourceSpans.length < 0) {
+    throw new TypeError("frame spans are malformed");
+  }
+  const limit = Math.min(sourceSpans.length, MAX_CAPTURE_SPANS);
   for (let index = 0; index < limit; index += 1) {
-    const span = frame.spans[index];
-    if (span === undefined) continue;
-    if (
-      typeof span.id !== "string" ||
-      typeof span.row !== "number" ||
-      typeof span.startColumn !== "number" ||
-      typeof span.width !== "number" ||
-      typeof span.text !== "string" ||
-      typeof span.semanticOwner !== "string"
-    ) {
-      continue;
-    }
-    if (!Number.isSafeInteger(span.row) || !Number.isSafeInteger(span.startColumn)) continue;
-    if (!Number.isSafeInteger(span.width) || span.width < 1) continue;
+    spendCaptureWork(budget);
+    const span = unknownValue(sourceSpans[index]);
+    if (!isRecord(span)) continue;
+    const id = boundedCaptureString(span.id, MAX_CAPTURE_METADATA_CHARACTERS, budget);
+    const text = boundedCaptureString(span.text, MAX_CAPTURE_CHARACTERS, budget);
+    const semanticOwner = boundedCaptureString(
+      span.semanticOwner,
+      MAX_CAPTURE_METADATA_CHARACTERS,
+      budget,
+    );
+    if (id === null || text === null || semanticOwner === null) continue;
+    const row = span.row;
+    const startColumn = span.startColumn;
+    const width = span.width;
+    if (!isSafeInteger(row) || !isSafeInteger(startColumn)) continue;
+    if (!isSafeInteger(width) || width < 1) continue;
+    const styleIdValue = span.styleId;
+    const styleId =
+      styleIdValue === undefined
+        ? "0"
+        : boundedCaptureString(styleIdValue, MAX_CAPTURE_METADATA_CHARACTERS, budget);
+    if (styleId === null) continue;
     spans.push({
-      id: span.id,
-      row: span.row,
-      startColumn: span.startColumn,
-      styleId: typeof span.styleId === "string" ? span.styleId : "0",
-      text: span.text,
-      width: span.width,
-      semanticOwner: span.semanticOwner,
+      id,
+      order: index,
+      row,
+      startColumn,
+      styleId,
+      text,
+      width,
+      semanticOwner,
     });
   }
-  spans.sort(
-    (left, right) =>
-      left.row - right.row ||
-      left.startColumn - right.startColumn ||
-      left.id.localeCompare(right.id),
-  );
-  return spans;
+  return stableCaptureSort(spans, compareCaptureSpans, budget);
 }
 
 function captureSpanText(span: CaptureSpan, options: DiagnosticFrameCaptureOptions): string {
@@ -337,12 +392,38 @@ function spaces(count: number): string {
   return count <= 0 ? "" : " ".repeat(Math.min(count, MAX_CAPTURE_COLUMNS));
 }
 
-function styleMap(frame: CellFrame): ReadonlyMap<string, CellStyleRecord> {
-  const styles = new Map<string, CellStyleRecord>();
-  const limit = Math.min(frame.styles.length, MAX_CAPTURE_SPANS);
+function styleMap(frame: CellFrame, budget: CaptureBudget): ReadonlyMap<string, CaptureStyle> {
+  const styles = new Map<string, CaptureStyle>();
+  const sourceStyles = frame.styles;
+  if (
+    !Array.isArray(sourceStyles) ||
+    !isSafeInteger(sourceStyles.length) ||
+    sourceStyles.length < 0
+  ) {
+    throw new TypeError("frame styles are malformed");
+  }
+  const limit = Math.min(sourceStyles.length, MAX_CAPTURE_SPANS);
   for (let index = 0; index < limit; index += 1) {
-    const style = frame.styles[index];
-    if (style !== undefined && typeof style.id === "string") styles.set(style.id, style);
+    spendCaptureWork(budget);
+    const style = unknownValue(sourceStyles[index]);
+    if (!isRecord(style)) continue;
+    const id = boundedCaptureString(style.id, MAX_CAPTURE_METADATA_CHARACTERS, budget);
+    if (id === null) continue;
+    const foreground = boundedCaptureString(
+      style.foreground,
+      MAX_CAPTURE_METADATA_CHARACTERS,
+      budget,
+    );
+    const background = boundedCaptureString(
+      style.background,
+      MAX_CAPTURE_METADATA_CHARACTERS,
+      budget,
+    );
+    styles.set(id, {
+      ...(foreground === null ? {} : { foreground }),
+      ...(background === null ? {} : { background }),
+      id,
+    });
   }
   return styles;
 }
@@ -415,6 +496,7 @@ function ansi256Level(value: number): number {
 }
 
 function encodePng(frame: CellFrame, options: DiagnosticFrameCaptureOptions): VisualPngCapture {
+  const budget = createCaptureBudget();
   const dimensions = captureDimensions(frame);
   const requestedCellWidth = checkedCellSize(options.cellWidth ?? DEFAULT_CELL_WIDTH);
   const requestedCellHeight = checkedCellSize(options.cellHeight ?? DEFAULT_CELL_HEIGHT);
@@ -427,7 +509,16 @@ function encodePng(frame: CellFrame, options: DiagnosticFrameCaptureOptions): Vi
   const boundedWidth = Math.min(width, Math.max(1, Math.floor(MAX_PNG_PIXELS / height)));
   const pixels = new Uint8Array(boundedWidth * height * 4);
   fillPixels(pixels, boundedWidth, height, DEFAULT_BACKGROUND);
-  paintSpans(frame, options, pixels, boundedWidth, height, requestedCellWidth, requestedCellHeight);
+  paintSpans(
+    frame,
+    options,
+    pixels,
+    boundedWidth,
+    height,
+    requestedCellWidth,
+    requestedCellHeight,
+    budget,
+  );
   const bytes = pngBytes(pixels, boundedWidth, height);
   const base64 = Buffer.from(bytes).toString("base64");
   return Object.freeze({
@@ -469,16 +560,20 @@ function paintSpans(
   pixelHeight: number,
   cellWidth: number,
   cellHeight: number,
+  budget: CaptureBudget,
 ): void {
   const dimensions = captureDimensions(frame);
-  const styles = styleMap(frame);
-  for (const span of captureSpans(frame)) {
-    if (span.row >= dimensions.rows || span.startColumn >= dimensions.columns) continue;
+  const styles = styleMap(frame, budget);
+  for (const span of captureSpans(frame, budget)) {
+    if (span.row < 0 || span.row >= dimensions.rows || span.startColumn >= dimensions.columns)
+      continue;
     const style = styles.get(span.styleId);
     const background = colorFor(style?.background, DEFAULT_BACKGROUND);
     const foreground = colorFor(style?.foreground, DEFAULT_FOREGROUND);
     const startColumn = Math.max(0, span.startColumn);
     const endColumn = Math.min(dimensions.columns, startColumn + span.width);
+    const cellCount = endColumn - startColumn;
+    spendCaptureWork(budget, cellCount * cellWidth * cellHeight);
     for (let cell = startColumn; cell < endColumn; cell += 1) {
       const x = cell * cellWidth;
       const y = span.row * cellHeight;
@@ -486,6 +581,7 @@ function paintSpans(
     }
     const redacted = options.redactedNodeIds?.has(span.semanticOwner) === true;
     const text = redacted ? "<redacted>" : redactText(span.text, "full");
+    spendCaptureWork(budget, Math.min(text.length, cellCount) * cellWidth * cellHeight);
     let cellOffset = 0;
     for (const character of text) {
       if (cellOffset >= endColumn - startColumn) break;

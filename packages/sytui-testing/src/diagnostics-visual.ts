@@ -1,11 +1,5 @@
-import type { NativeAnsiSpan } from "@sytui/host-node";
 import type { LayoutPlacement, SceneRenderInteraction } from "@sytui/core";
-import {
-  normalizeJsonValue,
-  type CellFrame,
-  type SceneNode,
-  type SceneSnapshot,
-} from "@sytui/spec";
+import { normalizeJsonValue, type SceneNode, type SceneSnapshot } from "@sytui/spec";
 import type { ComponentTestOutput } from "./component-renderer-types.ts";
 import { scenarioFailure, scenarioSuccess } from "./errors.ts";
 import { diagnosticContext, hashJson, copyClosedDataRecord } from "./diagnostics-shared.ts";
@@ -14,9 +8,9 @@ import {
   captureDiagnosticPng,
   captureDiagnosticText,
   type DiagnosticFrameCaptureOptions,
-  type DiagnosticNativeAnsiRange,
   type DiagnosticNativeAnsiEvidence,
 } from "./diagnostics-capture.ts";
+import { sensitiveCaptureRanges, sensitiveNodeIds } from "./diagnostics-sensitive.ts";
 import type { ScenarioRunnerResult } from "./types.ts";
 import {
   VISUAL_INSPECTOR_SCHEMA,
@@ -645,61 +639,6 @@ function visualWarnings(
     );
   }
   return Object.freeze(warnings);
-}
-
-function sensitiveNodeIds(output: ComponentTestOutput): ReadonlySet<string> {
-  const ids = new Set<string>();
-  for (const node of output.scene.nodes) {
-    if (node.semantics?.sensitive !== true) continue;
-    const bounds = output.accessibility.nodes.find((candidate) => candidate.id === node.id)?.bounds;
-    if (bounds === null || bounds === undefined) {
-      for (const span of output.frame.spans) ids.add(span.semanticOwner);
-      continue;
-    }
-    let matched = false;
-    for (const span of output.frame.spans) {
-      if (
-        span.row >= bounds.row &&
-        span.row < bounds.row + bounds.height &&
-        span.startColumn < bounds.column + bounds.width &&
-        span.startColumn + span.width > bounds.column
-      ) {
-        ids.add(span.semanticOwner);
-        matched = true;
-      }
-    }
-    if (!matched) ids.add(node.id);
-  }
-  return ids;
-}
-
-function sensitiveCaptureRanges(
-  frame: CellFrame,
-  ansiSpans: readonly NativeAnsiSpan[] | undefined,
-  redactedNodeIds: ReadonlySet<string>,
-  outputLength: number,
-): readonly DiagnosticNativeAnsiRange[] | undefined {
-  if (redactedNodeIds.size === 0) return undefined;
-  if (ansiSpans === undefined || ansiSpans.length === 0) {
-    return outputLength === 0
-      ? Object.freeze([])
-      : Object.freeze([{ start: 0, end: outputLength }]);
-  }
-  const ranges = ansiSpans.flatMap((ansiSpan) => {
-    const ansiEnd = ansiSpan.column + ansiSpan.width;
-    const sensitive = frame.spans.some(
-      (span) =>
-        redactedNodeIds.has(span.semanticOwner) &&
-        span.row === ansiSpan.row &&
-        span.startColumn < ansiEnd &&
-        span.startColumn + span.width > ansiSpan.column,
-    );
-    return sensitive ? [{ start: ansiSpan.start, end: ansiSpan.end }] : [];
-  });
-  if (ranges.length === 0 && outputLength > 0) {
-    return Object.freeze([{ start: 0, end: outputLength }]);
-  }
-  return Object.freeze(ranges);
 }
 
 function warning(
