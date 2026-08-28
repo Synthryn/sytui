@@ -41,6 +41,14 @@ function requiredNativeIdentity(
   return identity;
 }
 
+function objectPrototype(value: object): object {
+  const prototype: unknown = Reflect.getPrototypeOf(value);
+  if (prototype === null || typeof prototype !== "object") {
+    throw new Error("value has no object prototype");
+  }
+  return prototype;
+}
+
 const patchedDefineProperty: typeof Object.defineProperty = (target) => target;
 const patchedFreeze: typeof Object.freeze = <Value extends object>(value: Value): Readonly<Value> =>
   value;
@@ -377,6 +385,38 @@ describe("host native loader", () => {
         );
         expect(Reflect.defineProperty(session, "artifactIdentity", { value: null })).toBe(false);
         expect(Reflect.set(session, "artifactIdentity", null)).toBe(false);
+      }
+      expect(Object.isFrozen(binding.NativeSession)).toBe(true);
+      const constructorPrototype = objectPrototype(constructed);
+      expect(Object.isFrozen(constructorPrototype)).toBe(true);
+      expect(
+        Reflect.defineProperty(constructorPrototype, "isDisposed", {
+          value: () => true,
+        }),
+      ).toBe(false);
+      expect(Reflect.set(constructorPrototype, "isDisposed", () => true)).toBe(false);
+      expect(Reflect.set(binding.NativeSession, "prototype", Object.prototype)).toBe(false);
+      for (const method of [
+        "dispose",
+        "close",
+        "isDisposed",
+        "commit",
+        "drainEvents",
+        "pendingEvents",
+        "feedInput",
+        "drainInputEvents",
+        "pendingInputEvents",
+        "resize",
+        "drainOutput",
+        "pendingOutput",
+        "lastFrameRevision",
+        "diagnostics",
+        "setWakeHandler",
+        "wakeCount",
+      ]) {
+        const descriptor = Object.getOwnPropertyDescriptor(constructed, method);
+        expect(descriptor?.configurable, method).toBe(false);
+        expect(descriptor?.writable, method).toBe(false);
       }
 
       // Object.create has an untyped return in the Node lib, so this models a forged binding.

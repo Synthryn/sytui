@@ -138,6 +138,12 @@ test("retained host guard parses module forms and generated declarations without
     assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
     rmSync(join(sourceDirectory, "require.ts"));
     writeFileSync(
+      join(sourceDirectory, "require-resolve.ts"),
+      'const value = require.resolve("./memory-host");\n',
+    );
+    assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
+    rmSync(join(sourceDirectory, "require-resolve.ts"));
+    writeFileSync(
       join(sourceDirectory, "module-require.ts"),
       'const value = module.require("./memory-host");\n',
     );
@@ -202,6 +208,48 @@ test("retained host guard preserves template imports and postfix division tokens
 
     writeFileSync(livePath, "const value = x++ / RetainedHost / 2;\n");
     assert.throws(() => assertRetainedHostRemoval(root), /identifier remains/u);
+
+    writeFileSync(livePath, "const value = 1 as const / RetainedHost / 2;\n");
+    assert.throws(() => assertRetainedHostRemoval(root), /identifier remains/u);
+
+    writeFileSync(livePath, "if (true) { const value = 1; }\n/RetainedHost/.test('');\n");
+    assert.doesNotThrow(() => assertRetainedHostRemoval(root));
+
+    const jsxPath = join(sourceDirectory, "live.tsx");
+    writeFileSync(jsxPath, "const element = <RetainedHost />;\n");
+    assert.throws(() => assertRetainedHostRemoval(root), /identifier remains/u);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test("retained host guard scans every packed artifact code file", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-retained-host-"));
+  try {
+    const packageDirectory = join(root, "packages", "fixture");
+    mkdirSync(join(packageDirectory, "dist"), { recursive: true });
+    writeFileSync(
+      join(packageDirectory, "package.json"),
+      JSON.stringify({
+        name: "fixture",
+        version: "0.0.0",
+        private: true,
+        files: ["dist"],
+        type: "module",
+      }),
+    );
+    for (const [directoryName, fileName] of [
+      [".cache", "cached.js"],
+      ["coverage", "covered.d.ts"],
+      ["results", "result.tsx"],
+    ]) {
+      const directory = join(packageDirectory, "dist", directoryName);
+      mkdirSync(directory, { recursive: true });
+      const path = join(directory, fileName);
+      writeFileSync(path, "export const RetainedHost = true;\n");
+      assert.throws(() => assertRetainedHostRemoval(root), /identifier remains/u);
+      rmSync(path);
+    }
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
