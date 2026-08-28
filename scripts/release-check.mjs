@@ -46,6 +46,7 @@ const GENERATED_OUTPUT_PATHS = Object.freeze([
   "examples/*/coverage/",
   "benchmarks/*/results/",
 ]);
+const PRIVATE_LOCAL_PATHS = Object.freeze(["AGENTS.md", "PLAN.md"]);
 const RELEASE_GIT_CONFIG_KEY_PATTERN =
   /^(?:credential(?:\..*)?\.helper|http(?:\..*)?\.extraheader)$/iu;
 const CANONICAL_NATIVE_CELLS = Object.freeze([
@@ -877,6 +878,10 @@ function generatedOutputPath(path) {
   });
 }
 
+function privateLocalPath(path) {
+  return PRIVATE_LOCAL_PATHS.includes(path);
+}
+
 function releaseTreeEntries(output) {
   const entries = [];
   for (const record of output.split("\0")) {
@@ -1080,7 +1085,7 @@ export function assertCleanReleaseSource(root = ROOT, expected) {
   const dirty = releaseStatusEntries(output).filter(
     ({ status, path }) =>
       !(
-        generatedOutputPath(path) &&
+        (generatedOutputPath(path) || privateLocalPath(path)) &&
         !trackedPaths.has(path) &&
         (status === "??" || status === "!!")
       ),

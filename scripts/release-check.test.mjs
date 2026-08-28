@@ -456,6 +456,11 @@ void test("requires a clean source worktree and permits only declared generated 
     writeFileSync(generatedOutput, "generated\n");
     assert.doesNotThrow(() => assertCleanReleaseSource(fixture, candidate));
 
+    for (const file of ["AGENTS.md", "PLAN.md"]) {
+      writeFileSync(join(fixture, file), `private ${file}\n`);
+      assert.doesNotThrow(() => assertCleanReleaseSource(fixture, candidate));
+    }
+
     const packagePath = join(fixture, "package.json");
     const packageBytes = readFileSync(packagePath);
     writeFileSync(packagePath, Buffer.concat([packageBytes, Buffer.from("\n")]));
