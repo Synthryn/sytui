@@ -19,14 +19,18 @@ export interface DarwinProcessEnvironment {
   readonly PATH: "/usr/bin:/bin";
 }
 
-const DARWIN_PROCESS_ENVIRONMENT: DarwinProcessEnvironment = Object.freeze({
+const DARWIN_PROCESS_ENVIRONMENT: DarwinProcessEnvironment = {
   NODE_NO_WARNINGS: "1",
   OPENSSL_CONF: "/dev/null",
   PATH: "/usr/bin:/bin",
-});
+};
 
 export function darwinProcessEnvironment(): DarwinProcessEnvironment {
-  return DARWIN_PROCESS_ENVIRONMENT;
+  return Object.freeze({
+    NODE_NO_WARNINGS: DARWIN_PROCESS_ENVIRONMENT.NODE_NO_WARNINGS,
+    OPENSSL_CONF: DARWIN_PROCESS_ENVIRONMENT.OPENSSL_CONF,
+    PATH: DARWIN_PROCESS_ENVIRONMENT.PATH,
+  });
 }
 
 export interface DarwinProcessBoundary {
@@ -121,13 +125,13 @@ export function verifyDarwinProcessBoundary(
   } catch {
     return null;
   }
-  return Object.freeze({
+  return {
     kind: "darwin-sandbox",
     executable: "/usr/bin/sandbox-exec",
     nodeExecutable: nodeWorker.executable,
     profile,
     accounting: "shared-ps",
-  });
+  };
 }
 
 const AUTHORITY_PROBE_SOURCE = String.raw`

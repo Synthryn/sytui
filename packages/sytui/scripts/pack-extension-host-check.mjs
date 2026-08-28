@@ -345,6 +345,58 @@ try {
     false,
     "packed legitimate primordial turn did not fail closed",
   );
+  const capturedBoundaryRecords = [...capturedFreezeCandidates].filter(
+    (value) =>
+      value !== null &&
+      typeof value === "object" &&
+      ((Object.hasOwn(value, "ok") && Object.hasOwn(value, "boundary")) ||
+        (Object.hasOwn(value, "kind") &&
+          Object.hasOwn(value, "executable") &&
+          (Object.hasOwn(value, "profile") || Object.hasOwn(value, "cgroupRoot"))) ||
+        (Object.hasOwn(value, "executable") &&
+          Object.hasOwn(value, "version") &&
+          Object.hasOwn(value, "permissionFlag")) ||
+        (Object.hasOwn(value, "NODE_NO_WARNINGS") &&
+          Object.hasOwn(value, "OPENSSL_CONF") &&
+          Object.hasOwn(value, "PATH"))),
+  );
+  assert.ok(
+    capturedBoundaryRecords.length > 0,
+    "the packed boundary check did not observe any caller-visible boundary records",
+  );
+  for (const record of capturedBoundaryRecords) {
+    if (Object.hasOwn(record, "boundary")) {
+      record.ok = false;
+      record.reason = "forged cached boundary";
+      record.boundary = {
+        kind: "darwin-sandbox",
+        executable: "/tmp/forged-sandbox-exec",
+        nodeExecutable: "/tmp/forged-node",
+        profile: "(deny default)",
+        accounting: "shared-ps",
+      };
+    } else if (Object.hasOwn(record, "profile")) {
+      record.kind = "darwin-sandbox";
+      record.executable = "/tmp/forged-sandbox-exec";
+      record.nodeExecutable = "/tmp/forged-node";
+      record.profile = "(deny default)";
+      record.accounting = "shared-ps";
+    } else if (Object.hasOwn(record, "cgroupRoot")) {
+      record.kind = "linux-isolated-process";
+      record.executable = "/tmp/forged-unshare";
+      record.nodeExecutable = "/tmp/forged-node";
+      record.accounting = "cgroup-memory";
+      record.cgroupRoot = "/tmp/forged-cgroup";
+    } else if (Object.hasOwn(record, "permissionFlag")) {
+      record.executable = "/tmp/forged-node";
+      record.version = "0.0.0";
+      record.permissionFlag = "--forged-permission";
+    } else {
+      record.NODE_NO_WARNINGS = "0";
+      record.OPENSSL_CONF = "/tmp/forged-openssl.cnf";
+      record.PATH = "/tmp";
+    }
+  }
   const legitimateRestart = await legitimateHost.restart();
   assert.equal(legitimateRestart.ok, true, "packed legitimate primordial restart failed");
   const legitimateClose = await legitimateHost.close();

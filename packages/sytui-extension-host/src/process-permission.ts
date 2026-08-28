@@ -7,11 +7,11 @@ const NODE_WORKER_MAX_MAJOR = 25;
 const NODE_WORKER_PROBE_TIMEOUT_MS = 2_000;
 const NODE_WORKER_PROBE_MAX_BUFFER = 64 * 1024;
 const NODE_WORKER_PATH = "node";
-const NODE_WORKER_ENV = Object.freeze({
+const NODE_WORKER_ENV = {
   NODE_NO_WARNINGS: "1",
   NODE_OPTIONS: "",
   PATH: "/usr/bin:/bin",
-});
+};
 const NODE_WORKER_ATTESTATION_SOURCE = String.raw`
 if (
   process.release?.name !== "node" ||
@@ -35,19 +35,27 @@ export interface NodeWorkerRuntime {
   readonly permissionFlag: "--permission" | "--experimental-permission";
 }
 
-let cachedNodeWorkerRuntime: NodeWorkerRuntime | null | undefined;
+type CachedNodeWorkerRuntime = {
+  executable: string;
+  version: string;
+  permissionFlag: "--permission" | "--experimental-permission";
+};
+
+let cachedNodeWorkerRuntime: CachedNodeWorkerRuntime | null | undefined;
 
 /** Resolve and attest the Node executable used for isolated Component workers. */
 export function resolveNodeWorkerRuntime(): NodeWorkerRuntime | null {
   if (process.platform !== "darwin" && process.platform !== "linux") return null;
-  if (cachedNodeWorkerRuntime !== undefined) return cachedNodeWorkerRuntime;
-  let runtime: NodeWorkerRuntime | null = null;
+  if (cachedNodeWorkerRuntime !== undefined) {
+    return cachedNodeWorkerRuntime === null ? null : copyNodeWorkerRuntime(cachedNodeWorkerRuntime);
+  }
+  let runtime: CachedNodeWorkerRuntime | null = null;
   for (const candidate of resolveNodeWorkerCandidates()) {
     runtime = attestNodeWorker(candidate);
     if (runtime !== null) break;
   }
   cachedNodeWorkerRuntime = runtime;
-  return runtime;
+  return runtime === null ? null : copyNodeWorkerRuntime(runtime);
 }
 
 export function nodePermissionArguments(
@@ -108,7 +116,7 @@ function normalizeExecutable(candidate: string): string | null {
   }
 }
 
-function attestNodeWorker(executable: string): NodeWorkerRuntime | null {
+function attestNodeWorker(executable: string): CachedNodeWorkerRuntime | null {
   const versionResult = spawnNode(executable, ["--version"]);
   if (versionResult.status !== 0 || versionResult.stdout === undefined) return null;
   const version = versionResult.stdout.trim().replace(/^v/u, "");
@@ -144,7 +152,15 @@ function attestNodeWorker(executable: string): NodeWorkerRuntime | null {
   if (attestation.status !== 0 || attestation.stdout?.trim() !== "sytui-node-worker") {
     return null;
   }
-  return Object.freeze({ executable, version, permissionFlag });
+  return { executable, version, permissionFlag };
+}
+
+function copyNodeWorkerRuntime(runtime: CachedNodeWorkerRuntime): NodeWorkerRuntime {
+  return Object.freeze({
+    executable: runtime.executable,
+    version: runtime.version,
+    permissionFlag: runtime.permissionFlag,
+  });
 }
 
 function spawnNode(

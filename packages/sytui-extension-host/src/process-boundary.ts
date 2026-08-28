@@ -61,7 +61,11 @@ export interface LinuxProcessCgroup {
   readonly release: () => void;
 }
 
-let cachedProcessBoundary: ProcessBoundaryAvailability | undefined;
+type CachedProcessBoundaryAvailability =
+  | { ok: true; boundary: ProcessBoundary }
+  | { ok: false; reason: string };
+
+let cachedProcessBoundary: CachedProcessBoundaryAvailability | undefined;
 let cachedProcessBoundaryPlatform: string | undefined;
 let nextLinuxCgroupId = 1;
 let nextLinuxComponentRootId = 1;
@@ -74,7 +78,7 @@ export function processBoundaryAvailability(
     cachedProcessBoundaryPlatform === platform &&
     cachedProcessBoundary !== undefined
   ) {
-    return cachedProcessBoundary;
+    return copyProcessBoundaryAvailability(cachedProcessBoundary);
   }
   const nodeWorker = platform === process.platform ? resolveNodeWorkerRuntime() : null;
   const boundary =
@@ -85,18 +89,49 @@ export function processBoundaryAvailability(
         : platform === "linux"
           ? verifyLinuxProcessBoundary(nodeWorker)
           : null;
-  const availability =
+  const availability: CachedProcessBoundaryAvailability =
     boundary === null
-      ? Object.freeze({
-          ok: false as const,
+      ? {
+          ok: false,
           reason: `verified Component process isolation is unavailable on ${platform}/${process.version}`,
-        })
-      : Object.freeze({ ok: true as const, boundary });
+        }
+      : { ok: true, boundary };
   if (platform === process.platform) {
     cachedProcessBoundary = availability;
     cachedProcessBoundaryPlatform = platform;
   }
-  return availability;
+  return copyProcessBoundaryAvailability(availability);
+}
+
+function copyProcessBoundaryAvailability(
+  availability: CachedProcessBoundaryAvailability,
+): ProcessBoundaryAvailability {
+  if (!availability.ok) {
+    return Object.freeze({ ok: false as const, reason: availability.reason });
+  }
+  return Object.freeze({
+    ok: true as const,
+    boundary: copyProcessBoundary(availability.boundary),
+  });
+}
+
+function copyProcessBoundary(boundary: ProcessBoundary): ProcessBoundary {
+  if (boundary.kind === "darwin-sandbox") {
+    return Object.freeze({
+      kind: "darwin-sandbox" as const,
+      executable: boundary.executable,
+      nodeExecutable: boundary.nodeExecutable,
+      profile: boundary.profile,
+      accounting: "shared-ps" as const,
+    });
+  }
+  return Object.freeze({
+    kind: "linux-isolated-process" as const,
+    executable: boundary.executable,
+    nodeExecutable: boundary.nodeExecutable,
+    accounting: "cgroup-memory" as const,
+    cgroupRoot: boundary.cgroupRoot,
+  });
 }
 
 export function createLinuxProcessCgroup(
@@ -479,13 +514,13 @@ function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): LinuxProcess
   ) {
     return null;
   }
-  return Object.freeze({
+  return {
     kind: "linux-isolated-process",
     executable: "/usr/bin/unshare",
     nodeExecutable: nodeWorker.executable,
     accounting: "cgroup-memory",
     cgroupRoot: LINUX_CGROUP_ROOT,
-  });
+  };
 }
 
 function linuxProbeArguments(
