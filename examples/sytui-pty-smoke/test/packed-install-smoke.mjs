@@ -63,16 +63,10 @@ async function pack(directory, destination) {
 }
 
 async function main() {
-  if (ptyPrimitive === null) {
-    if (POSIX_PLATFORMS.has(process.platform)) {
-      throw new Error(
-        `sytui: PTY packed public consumer requires a real POSIX PTY primitive (${runtime.name}; install node-pty, expect, or script)`,
-      );
-    }
-    process.stdout.write(
-      `sytui: PTY packed public consumer skipped (${runtime.name}; no real POSIX PTY primitive)\n`,
+  if (ptyPrimitive === null && POSIX_PLATFORMS.has(process.platform)) {
+    throw new Error(
+      `sytui: PTY packed public consumer requires a real POSIX PTY primitive (${runtime.name}; install node-pty, expect, or script)`,
     );
-    return;
   }
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "sytui-pty-pack-"));
   try {
