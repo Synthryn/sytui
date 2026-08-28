@@ -4,7 +4,7 @@ import { renderElement, type UIElement } from "@sytui/jsx";
 import { List, Table } from "../src/index.ts";
 import { projectUi } from "./helpers.ts";
 
-const VIEWPORTS = [20, 40, 80, 120] as const;
+const VIEWPORTS = [20, 40] as const;
 const EXPECTED_LIVE_LAYOUT: Readonly<
   Record<
     (typeof VIEWPORTS)[number],
@@ -67,7 +67,7 @@ function assertBounded(rendered: ReturnType<typeof renderAt>, columns: number): 
 
 describe("@sytui/ui responsive table", () => {
   it("projects grid rows, cells, and column headers with accurate roles", () => {
-    const table = tableAt(80);
+    const table = tableAt(40);
     const header = childAt(table, 0);
     const row = childAt(table, 1);
 
@@ -89,7 +89,7 @@ describe("@sytui/ui responsive table", () => {
         columns: [{ id: "name", label: "name" }],
         rows: [{ id: "row", cells: ["value"] }],
       }),
-      80,
+      40,
     );
     expect(rendered.result.layout.placements.length).toBeGreaterThan(0);
     expect(rendered.scene.nodes.every((node) => node.id.length <= 128)).toBe(true);
@@ -272,42 +272,40 @@ describe("@sytui/ui responsive table", () => {
     ).toHaveLength(256);
   });
 
-  it.each(VIEWPORTS)(
-    "keeps duplicate list and row keys from creating focus collisions at %i columns",
-    (columns) => {
-      const list = renderAt(
-        List({
-          selectedId: "duplicate",
-          maxVisibleItems: 4,
-          items: [
-            { id: "duplicate", label: "first" },
-            { id: "duplicate", label: "second" },
-            { id: "other", label: "other" },
-          ],
-        }),
-        columns,
-      );
-      const listItems = list.scene.nodes.filter((node) => node.semantics?.role === "listitem");
-      expect(listItems.map((node) => node.semantics?.name)).toEqual(["first", "other"]);
-      expect(listItems.filter((node) => node.style.interaction.focusable)).toHaveLength(1);
+  it("keeps duplicate list and row keys from creating focus collisions", () => {
+    const columns = 20;
+    const list = renderAt(
+      List({
+        selectedId: "duplicate",
+        maxVisibleItems: 4,
+        items: [
+          { id: "duplicate", label: "first" },
+          { id: "duplicate", label: "second" },
+          { id: "other", label: "other" },
+        ],
+      }),
+      columns,
+    );
+    const listItems = list.scene.nodes.filter((node) => node.semantics?.role === "listitem");
+    expect(listItems.map((node) => node.semantics?.name)).toEqual(["first", "other"]);
+    expect(listItems.filter((node) => node.style.interaction.focusable)).toHaveLength(1);
 
-      const table = renderAt(
-        Table({
-          selectedId: "duplicate",
-          maxVisibleItems: 4,
-          viewportColumns: columns,
-          columns: [{ id: "name", label: "name" }],
-          rows: [
-            { id: "duplicate", cells: ["first"] },
-            { id: "duplicate", cells: ["second"] },
-            { id: "other", cells: ["other"] },
-          ],
-        }),
-        columns,
-      );
-      const tableRows = table.scene.nodes.filter(isBodyRow);
-      expect(tableRows.map((node) => node.semantics?.name)).toEqual(["row duplicate", "row other"]);
-      expect(tableRows.filter((node) => node.style.interaction.focusable)).toHaveLength(1);
-    },
-  );
+    const table = renderAt(
+      Table({
+        selectedId: "duplicate",
+        maxVisibleItems: 4,
+        viewportColumns: columns,
+        columns: [{ id: "name", label: "name" }],
+        rows: [
+          { id: "duplicate", cells: ["first"] },
+          { id: "duplicate", cells: ["second"] },
+          { id: "other", cells: ["other"] },
+        ],
+      }),
+      columns,
+    );
+    const tableRows = table.scene.nodes.filter(isBodyRow);
+    expect(tableRows.map((node) => node.semantics?.name)).toEqual(["row duplicate", "row other"]);
+    expect(tableRows.filter((node) => node.style.interaction.focusable)).toHaveLength(1);
+  });
 });

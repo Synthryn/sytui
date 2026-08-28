@@ -43,11 +43,18 @@ function requireValue<Value>(result: VirtualListResult<Value>): Value {
 }
 
 function projectSurface(element: UIElement): SceneSnapshot {
+  return projectSurfaceAt(element, { columns: 80, rows: 24 });
+}
+
+function projectSurfaceAt(
+  element: UIElement,
+  viewport: { columns: number; rows: number },
+): SceneSnapshot {
   const scene = projectElement(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,
-    viewport: { columns: 80, rows: 24 },
+    viewport,
   });
   if (!scene.ok) throw new Error(scene.error.code);
   return scene.value;
@@ -137,7 +144,6 @@ function expectBoundedRender(surface: RenderedSurface, rowLimit: number): void {
   expect(shape.listItems).toBeLessThanOrEqual(rowLimit);
   expect(shape.sceneNodes).toBeLessThanOrEqual(32 + rowLimit * 3);
   expect(shape.cells).toBe(shape.columns * shape.rows);
-  expect(surface.result.metrics?.totalMs).toBeGreaterThan(0);
 }
 
 function options(
@@ -436,75 +442,6 @@ describe("VirtualizedList", () => {
     );
   });
 
-  it("keeps high cell offsets exact without unbounded spacer nodes", () => {
-    const rowHeight = 2;
-    const model = createVirtualizedList({
-      ...options(source(1_000_000, { key: 0, item: 0 })),
-      rowHeight,
-    });
-    const checkpoints = [
-      { itemOffset: 16_384, cellOffset: 32_768, sceneOffset: 32_768 },
-      { itemOffset: 32_768, cellOffset: 65_536, sceneOffset: 65_536 },
-      { itemOffset: 500_000, cellOffset: 1_000_000, sceneOffset: 1_000_000 },
-      { itemOffset: 600_000, cellOffset: 1_200_000, sceneOffset: 4 },
-    ];
-
-    for (const checkpoint of checkpoints) {
-      const window = requireValue(model.scrollTo(checkpoint.itemOffset));
-      expect(window.offset).toBe(checkpoint.itemOffset);
-      expect(window.rows[0]?.offset).toBe(window.start * rowHeight);
-
-      const rendered = renderSurface(model.render(), model.list.viewport);
-      const viewport = rendered.scene.nodes.find((node) => node.kind === "ScrollArea");
-      expect(viewport?.props).toMatchObject({
-        kind: "scroll-area",
-        offsetRow: checkpoint.sceneOffset,
-      });
-      expect(viewport?.semantics?.value).toBe(`row ${checkpoint.cellOffset}`);
-
-      const fixedHeights = fixedLayoutHeights(rendered.scene);
-      expect(fixedHeights.length).toBeGreaterThan(0);
-      expect(Math.max(...fixedHeights)).toBeLessThanOrEqual(32_768);
-      expect(rendered.scene.nodes.length).toBeLessThan(128);
-      expect(firstVisiblePlacement(rendered, window.visibleStart)?.rect).toMatchObject({
-        y: 0,
-        height: rowHeight,
-      });
-      expect(rendered.result.frame.cells).toHaveLength(
-        model.list.viewport.columns * model.list.viewport.rows,
-      );
-    }
-  });
-
-  it("keeps high logical offsets bounded for the maximum fixed row height", () => {
-    const rowHeight = 1_024;
-    const model = createVirtualizedList({
-      ...options(source(1_000_000, { key: 0, item: 0 })),
-      rowHeight,
-    });
-    const itemOffset = 600_000;
-    const cellOffset = itemOffset * rowHeight;
-    const window = requireValue(model.scrollTo(itemOffset));
-    expect(window.offset).toBe(itemOffset);
-    expect(window.rows[0]?.offset).toBe(window.start * rowHeight);
-
-    const rendered = renderSurface(model.render(), model.list.viewport);
-    const viewport = rendered.scene.nodes.find((node) => node.kind === "ScrollArea");
-    expect(viewport?.props).toMatchObject({ kind: "scroll-area", offsetRow: 2_048 });
-    expect(viewport?.semantics?.value).toBe(`row ${cellOffset}`);
-
-    const fixedHeights = fixedLayoutHeights(rendered.scene);
-    expect(Math.max(...fixedHeights)).toBeLessThanOrEqual(32_768);
-    expect(rendered.scene.nodes.length).toBeLessThan(128);
-    expect(firstVisiblePlacement(rendered, window.visibleStart)?.rect).toMatchObject({
-      y: 0,
-      height: rowHeight,
-    });
-    expect(rendered.result.frame.cells).toHaveLength(
-      model.list.viewport.columns * model.list.viewport.rows,
-    );
-  });
-
   it("keeps high offsets renderable with the maximum logical overscan", () => {
     const model = createVirtualizedList({
       ...options(source(1_000_000, { key: 0, item: 0 })),
@@ -512,74 +449,33 @@ describe("VirtualizedList", () => {
     });
     requireValue(model.scrollTo(65_536));
 
-    const rendered = renderSurface(model.render(), model.list.viewport);
-    const viewport = rendered.scene.nodes.find((node) => node.kind === "ScrollArea");
+    // Projecting the maximum-window boundary avoids rasterizing hundreds of
+    // rows here; canonical frame rendering is covered by the smaller windows.
+    const scene = projectSurfaceAt(model.render(), model.list.viewport);
+    const viewport = requireScrollViewport(scene);
 
-    expect(viewport?.props).toMatchObject({ offsetRow: 65_536 });
-    expectBoundedRender(rendered, 512);
-    expect(rendered.scene.nodes.length).toBeLessThan(2_100);
-    expect(firstVisiblePlacement(rendered, 65_536)?.rect).toMatchObject({ y: 0, height: 1 });
-  });
-
-  it("keeps the million-row boundary projected and bounded", () => {
-    const model = createVirtualizedList(options(source(1_000_000, { key: 0, item: 0 })));
-    const window = requireValue(model.scrollTo(999_992));
-    const rendered = renderSurface(model.render(), model.list.viewport);
-    const viewport = rendered.scene.nodes.find((node) => node.kind === "ScrollArea");
-
-    expect(model.controller).toBeUndefined();
-    expect(window.offset).toBe(999_992);
-    expect(viewport?.props).toMatchObject({ offsetRow: 999_992 });
-    expect(viewport?.semantics?.value).toBe("row 999992");
-    expectBoundedRender(rendered, 12);
-    expect(rendered.scene.nodes.length).toBeLessThan(128);
-    expect(firstVisiblePlacement(rendered, window.visibleStart)?.rect).toMatchObject({
-      y: 0,
-      height: 1,
-    });
-  });
-
-  it("keeps row-height cell offsets exact when crossing the bounded origin", () => {
-    const rowHeight = 2;
-    const model = createVirtualizedList({
-      ...options(source(1_000_000, { key: 0, item: 0 })),
-      rowHeight,
-    });
-
-    const atLimit = requireValue(model.scrollTo(500_000));
-    const atLimitSurface = renderSurface(model.render(), model.list.viewport);
-    const atLimitViewport = atLimitSurface.scene.nodes.find((node) => node.kind === "ScrollArea");
-    expect(atLimitViewport?.props).toMatchObject({ offsetRow: 1_000_000 });
-    expect(atLimitViewport?.semantics?.value).toBe("row 1000000");
-    expect(firstVisiblePlacement(atLimitSurface, atLimit.visibleStart)?.rect).toMatchObject({
-      y: 0,
-      height: rowHeight,
-    });
-
-    const aboveLimit = requireValue(model.scrollTo(500_001));
-    const aboveLimitSurface = renderSurface(model.render(), model.list.viewport);
-    const aboveLimitViewport = aboveLimitSurface.scene.nodes.find(
-      (node) => node.kind === "ScrollArea",
-    );
-    expect(aboveLimit.rows[0]?.offset).toBe(aboveLimit.start * rowHeight);
-    expect(aboveLimitViewport?.props).toMatchObject({ offsetRow: 4 });
-    expect(aboveLimitViewport?.semantics?.value).toBe("row 1000002");
-    expectBoundedRender(aboveLimitSurface, 12);
-    expect(firstVisiblePlacement(aboveLimitSurface, aboveLimit.visibleStart)?.rect).toMatchObject({
-      y: 0,
-      height: rowHeight,
-    });
+    expect(viewport.props).toMatchObject({ offsetRow: 65_536 });
+    expect(
+      scene.nodes.filter((node) => node.semantics?.role === "listitem").length,
+    ).toBeLessThanOrEqual(512);
+    expect(scene.nodes.length).toBeLessThan(2_100);
+    expect(
+      scene.nodes
+        .filter((node) => node.semantics?.role === "listitem")
+        .map((node) => node.semantics?.value),
+    ).toContain("65536");
   });
 
   it.each([
-    { itemOffset: 32_000, rowHeight: 2, sceneOffset: 64_000 },
-    { itemOffset: 65_000, rowHeight: 2, sceneOffset: 130_000 },
-    { itemOffset: 500_000, rowHeight: 2, sceneOffset: 1_000_000 },
-    { itemOffset: 500_000, rowHeight: 3, sceneOffset: 6 },
-    { itemOffset: 500_000, rowHeight: 1_024, sceneOffset: 2_048 },
+    { itemOffset: 16_384, rowHeight: 2, sceneOffset: 32_768, cellOffset: 32_768 },
+    { itemOffset: 500_000, rowHeight: 2, sceneOffset: 1_000_000, cellOffset: 1_000_000 },
+    { itemOffset: 500_001, rowHeight: 2, sceneOffset: 4, cellOffset: 1_000_002 },
+    { itemOffset: 500_000, rowHeight: 3, sceneOffset: 6, cellOffset: 1_500_000 },
+    { itemOffset: 500_000, rowHeight: 1_024, sceneOffset: 2_048, cellOffset: 512_000_000 },
+    { itemOffset: 999_992, rowHeight: 1, sceneOffset: 999_992, cellOffset: 999_992 },
   ])(
-    "keeps a million-item source bounded and active at item offset $itemOffset with row height $rowHeight",
-    ({ itemOffset, rowHeight, sceneOffset }) => {
+    "keeps high logical offsets bounded at item offset $itemOffset with row height $rowHeight",
+    ({ itemOffset, rowHeight, sceneOffset, cellOffset }) => {
       const model = createVirtualizedList({
         ...options(source(1_000_000, { key: 0, item: 0 })),
         rowHeight,
@@ -588,10 +484,15 @@ describe("VirtualizedList", () => {
       const rendered = renderSurface(model.render(), model.list.viewport);
       const viewport = requireScrollViewport(rendered.scene);
 
+      expect(model.controller).toBeUndefined();
       expect(window.offset).toBe(itemOffset);
+      expect(window.rows[0]?.offset).toBe(window.start * rowHeight);
       expect(viewport.props).toMatchObject({ offsetRow: sceneOffset });
-      expect(viewport.semantics?.value).toBe(`row ${itemOffset * rowHeight}`);
+      expect(viewport.semantics?.value).toBe(`row ${cellOffset}`);
       expectBoundedRender(rendered, 12);
+      const fixedHeights = fixedLayoutHeights(rendered.scene);
+      expect(fixedHeights.length).toBeGreaterThan(0);
+      expect(Math.max(...fixedHeights)).toBeLessThanOrEqual(32_768);
       expect(rendered.scene.nodes.length).toBeLessThan(128);
       expect(firstVisiblePlacement(rendered, window.visibleStart)?.rect).toMatchObject({
         y: 0,

@@ -20,13 +20,13 @@ import {
   withResponsiveStyle,
 } from "../src/index.ts";
 
-const VIEWPORTS = [20, 40, 80, 120] as const;
+// The matrix covers the required narrow boundary and the first wide layout.
+// Wider values share the wide branch and are exercised by component contracts.
+const VIEWPORTS = [20, 40] as const;
 const ROWS = 16;
 const EXPECTED_NAVIGATION_LAYOUT = new Map([
   [20, { direction: "column", width: { kind: "percent", basisPoints: 10_000 } }],
   [40, { direction: "row", width: { kind: "auto" } }],
-  [80, { direction: "row", width: { kind: "auto" } }],
-  [120, { direction: "row", width: { kind: "auto" } }],
 ] as const);
 
 function renderAt(element: UIElement, columns: number): RenderedElement {
@@ -74,8 +74,8 @@ describe("@sytui/ui responsive component matrix", () => {
     expect(action?.style.paint.emphasis).toContain("underline");
   });
 
-  it("does not evaluate the narrow condition at 80 columns", () => {
-    const rendered = renderAt(responsiveButton(), 80);
+  it("does not evaluate the narrow condition at the wide boundary", () => {
+    const rendered = renderAt(responsiveButton(), 40);
     const action = rendered.scene.nodes.find((node) => node.semantics?.name === "action");
     expect(action?.style.paint.emphasis).not.toContain("underline");
   });

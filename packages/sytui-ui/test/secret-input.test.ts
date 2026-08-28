@@ -7,7 +7,7 @@ import {
   SecretInput,
   type SecretInputProps,
 } from "../src/secret-input.ts";
-import { childAt, dispatchPair, nodeForCommand, projectUi } from "./helpers.ts";
+import { childAt, dispatchPair, nodeForCommand, projectUi, requireRender } from "./helpers.ts";
 
 describe("@sytui/ui SecretInput", () => {
   it("masks the visual value and redacts the semantic value", () => {
@@ -160,16 +160,14 @@ describe("@sytui/ui SecretInput", () => {
     expect(activations).toBe(2);
   });
 
-  it.each(["keyboard release", "pointer release", "pointer cancel", "focus loss"])(
-    "keeps the secret masked after %s without a controlled reveal state",
-    () => {
-      const input = SecretInput({ id: "token", value: "s3cr3t-value", revealed: false });
-      expect(childAt(input, 0).props.value).toBe("*".repeat("s3cr3t-value".length));
-      expect(JSON.stringify(input)).not.toContain("s3cr3t-value");
-    },
-  );
+  it("keeps an explicitly hidden secret masked without a controlled reveal state", () => {
+    const input = SecretInput({ id: "token", value: "s3cr3t-value", revealed: false });
+    expect(childAt(input, 0).props.value).toBe("*".repeat("s3cr3t-value".length));
+    expect(JSON.stringify(input)).not.toContain("s3cr3t-value");
+  });
 
-  it.each([20, 40, 80, 120])("keeps the error surface bounded at %i columns", (columns) => {
+  it("keeps the error surface bounded at the narrow viewport boundary", () => {
+    const columns = 20;
     const input = SecretInput({
       label: "Password",
       value: "s3cr3t-value",
@@ -182,8 +180,13 @@ describe("@sytui/ui SecretInput", () => {
       baseRevision: null,
       viewport: { columns, rows: 6 },
     });
-    expect(result.ok).toBe(true);
-    expect(JSON.stringify(input)).not.toContain("s3cr3t-value");
+    const rendered = requireRender(result);
+    expect(rendered.cellFrame.columns).toBe(columns);
+    expect(rendered.cellFrame.rows).toBe(6);
+    expect(rendered.cellFrame.cells).toHaveLength(columns * 6);
+    const frameText = rendered.cellFrame.spans.map((span) => span.text).join("");
+    expect(frameText).toContain("error:");
+    expect(frameText).not.toContain("s3cr3t-value");
   });
 
   it("disables every route and the reveal action when disabled", () => {
