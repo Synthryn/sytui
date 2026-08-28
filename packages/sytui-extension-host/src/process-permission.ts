@@ -35,31 +35,35 @@ export interface NodeWorkerRuntime {
   readonly permissionFlag: "--permission" | "--experimental-permission";
 }
 
-type CachedNodeWorkerRuntime = {
+type CachedNodeWorkerRuntime = Readonly<{
   executable: string;
   version: string;
   permissionFlag: "--permission" | "--experimental-permission";
-};
+}>;
 
 let cachedNodeWorkerRuntime: CachedNodeWorkerRuntime | null | undefined;
 
 /** Resolve and attest the Node executable used for isolated Component workers. */
 export function resolveNodeWorkerRuntime(): NodeWorkerRuntime | null {
   const runtime = resolveTrustedNodeWorkerRuntime();
-  return runtime === null ? null : copyNodeWorkerRuntime(runtime);
+  return runtime === null ? null : freezeNodeWorkerRuntime(runtime);
 }
 
 /** Resolve the private runtime record used by process-boundary verification and launch. */
-export function resolveTrustedNodeWorkerRuntime(): CachedNodeWorkerRuntime | null {
+export function resolveTrustedNodeWorkerRuntime(): NodeWorkerRuntime | null {
   if (process.platform !== "darwin" && process.platform !== "linux") return null;
-  if (cachedNodeWorkerRuntime !== undefined) return cachedNodeWorkerRuntime;
+  if (cachedNodeWorkerRuntime !== undefined) {
+    return cachedNodeWorkerRuntime === null
+      ? null
+      : detachNodeWorkerRuntime(cachedNodeWorkerRuntime);
+  }
   let runtime: CachedNodeWorkerRuntime | null = null;
   for (const candidate of resolveNodeWorkerCandidates()) {
     runtime = attestNodeWorker(candidate);
     if (runtime !== null) break;
   }
   cachedNodeWorkerRuntime = runtime;
-  return runtime;
+  return runtime === null ? null : detachNodeWorkerRuntime(runtime);
 }
 
 export function nodePermissionArguments(
@@ -167,7 +171,15 @@ function attestNodeWorker(executable: string): CachedNodeWorkerRuntime | null {
   return { executable, version, permissionFlag };
 }
 
-function copyNodeWorkerRuntime(runtime: CachedNodeWorkerRuntime): NodeWorkerRuntime {
+function detachNodeWorkerRuntime(runtime: CachedNodeWorkerRuntime): NodeWorkerRuntime {
+  return {
+    executable: runtime.executable,
+    version: runtime.version,
+    permissionFlag: runtime.permissionFlag,
+  };
+}
+
+function freezeNodeWorkerRuntime(runtime: NodeWorkerRuntime): NodeWorkerRuntime {
   return Object.freeze({
     executable: runtime.executable,
     version: runtime.version,

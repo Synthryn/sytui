@@ -1,3 +1,4 @@
+import { deepStrictEqual, notStrictEqual } from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
   closeSync,
@@ -24,11 +25,17 @@ import {
   linuxRuntimePaths,
   nodePermissionArguments,
   processBoundaryAvailability,
+  trustedProcessBoundaryAvailability,
   verifyLinuxProcessCgroupMembership,
   type LinuxProcessBoundary,
   type ProcessBoundary,
   type ProcessBoundaryAvailability,
 } from "../src/process-boundary.ts";
+import {
+  nodePermissionArgumentsForTrusted,
+  resolveTrustedNodeWorkerRuntime,
+} from "../src/process-permission.ts";
+import { trustedDarwinProcessEnvironment } from "../src/darwin-process-boundary.ts";
 import { openConfigurationFile, spawnProcess } from "../src/process-launcher.ts";
 import { observeProcessClose, ProcessComponentRunner } from "../src/process-runner.ts";
 import {
@@ -100,6 +107,60 @@ function closeWithInjectedFailure(state: { calls: number }, fd: number, failure:
     throw failure;
   }
   closeSync(fd);
+}
+
+function setDetachedField(target: object, property: PropertyKey, value: unknown): void {
+  if (!Reflect.set(target, property, value)) {
+    throw new Error(`trusted process record field ${String(property)} was not mutable`);
+  }
+}
+
+function assertTrustedRecordsDetached(): void {
+  const boundary = trustedProcessBoundaryAvailability();
+  const boundarySnapshot = boundary.ok
+    ? { ok: true as const, boundary: { ...boundary.boundary } }
+    : { ok: false as const, reason: boundary.reason };
+  const runtime = resolveTrustedNodeWorkerRuntime();
+  const runtimeSnapshot = runtime === null ? null : { ...runtime };
+  const permissionArguments = nodePermissionArgumentsForTrusted({
+    allowFsRead: ["/etc/hosts"],
+    allowChildProcess: true,
+  });
+  const permissionSnapshot = permissionArguments === null ? null : [...permissionArguments];
+  const environment = trustedDarwinProcessEnvironment();
+  const environmentSnapshot = { ...environment };
+
+  if (boundary.ok) {
+    setDetachedField(boundary.boundary, "nodeExecutable", "/tmp/forged-node");
+  } else {
+    setDetachedField(boundary, "reason", "forged cached boundary");
+  }
+  if (runtime !== null) {
+    setDetachedField(runtime, "permissionFlag", "--forged-permission");
+  }
+  if (permissionArguments !== null) {
+    setDetachedField(permissionArguments, 0, "--forged-permission");
+  }
+  setDetachedField(environment, "PATH", "/tmp");
+
+  const freshBoundary = trustedProcessBoundaryAvailability();
+  const freshRuntime = resolveTrustedNodeWorkerRuntime();
+  const freshPermissionArguments = nodePermissionArgumentsForTrusted({
+    allowFsRead: ["/etc/hosts"],
+    allowChildProcess: true,
+  });
+  const freshEnvironment = trustedDarwinProcessEnvironment();
+  notStrictEqual(freshBoundary, boundary);
+  deepStrictEqual(
+    freshBoundary.ok ? { ok: true, boundary: { ...freshBoundary.boundary } } : freshBoundary,
+    boundarySnapshot,
+  );
+  if (runtime !== null) notStrictEqual(freshRuntime, runtime);
+  deepStrictEqual(freshRuntime, runtimeSnapshot);
+  if (permissionArguments !== null) notStrictEqual(freshPermissionArguments, permissionArguments);
+  deepStrictEqual(freshPermissionArguments, permissionSnapshot);
+  notStrictEqual(freshEnvironment, environment);
+  deepStrictEqual(freshEnvironment, environmentSnapshot);
 }
 
 describe("production process boundary launchers", () => {
@@ -205,6 +266,10 @@ describe("production process boundary launchers", () => {
       );
     },
   );
+
+  it("detaches trusted process records before crossing module boundaries", () => {
+    expect(assertTrustedRecordsDetached()).toBeUndefined();
+  });
 
   it("builds a syntactically valid restricted Linux mount view", () => {
     const command = linuxMountIsolationCommand("printf contained");

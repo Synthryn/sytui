@@ -548,6 +548,15 @@ for (const modulePath of emittedModules) {
 const supervisorModule = await import(
   pathToFileURL(join(extensionHostRoot, "dist/supervisor.js")).href,
 );
+const boundaryModule = await import(
+  pathToFileURL(join(extensionHostRoot, "dist/process-boundary.js")).href,
+);
+const permissionModule = await import(
+  pathToFileURL(join(extensionHostRoot, "dist/process-permission.js")).href,
+);
+const darwinBoundaryModule = await import(
+  pathToFileURL(join(extensionHostRoot, "dist/darwin-process-boundary.js")).href,
+);
 assert.equal(typeof supervisorModule.ComponentRunnerHandle, "function");
 assert.equal(
   extensionHost.ComponentRunnerHandle,
@@ -760,6 +769,7 @@ const lifecycleResult = extensionHost.createComponentSupervisor(
 );
 assert.equal(lifecycleResult.ok, true, "packed extension host supervisor admission failed");
 const lifecycleHost = lifecycleResult.value;
+mutateTrustedBoundaryAccessors();
 const lifecycleStart = await lifecycleHost.start();
 assert.equal(lifecycleStart.ok, true, "packed extension host start failed");
 assert.equal(lifecycleStart.value.generation, "1", "packed extension host started at the wrong generation");
@@ -771,6 +781,7 @@ const lifecycleTurn = await lifecycleHost.dispatch({
 });
 assert.equal(lifecycleTurn.ok, false, "packed extension host turn did not complete");
 assert.equal(lifecycleTurn.error.code, "SYTUI_COMPONENT_TRAP", "packed turn did not trap");
+mutateTrustedBoundaryAccessors();
 const lifecycleRestart = await lifecycleHost.restart();
 assert.equal(lifecycleRestart.ok, true, "packed extension host restart failed");
 assert.equal(lifecycleRestart.value.generation, "2", "packed extension host restart used the wrong generation");
@@ -786,4 +797,112 @@ const lifecycleClose = await lifecycleHost.close();
 assert.equal(lifecycleClose.ok, true, "packed extension host close failed");
 assert.equal(lifecycleClose.value.alreadyClosed, false, "packed extension host close was not terminal");
 process.stdout.write("sytui-pack: extension host production entrypoints verified\n");
+
+function mutateTrustedBoundaryAccessors() {
+  const boundary = boundaryModule.trustedProcessBoundaryAvailability();
+  const boundarySnapshot = boundary === null
+    ? null
+    : boundary.ok
+      ? { ok: true, boundary: { ...boundary.boundary } }
+      : { ok: false, reason: boundary.reason };
+  const runtime = permissionModule.resolveTrustedNodeWorkerRuntime();
+  const runtimeSnapshot = runtime === null ? null : { ...runtime };
+  const permissionArguments = permissionModule.nodePermissionArgumentsForTrusted({
+    allowFsRead: ["/etc/hosts"],
+    allowChildProcess: true,
+  });
+  const permissionSnapshot = permissionArguments === null ? null : [...permissionArguments];
+  const environment = darwinBoundaryModule.trustedDarwinProcessEnvironment();
+  const environmentSnapshot = { ...environment };
+  mutateTrustedRecord(boundary);
+  mutateTrustedRecord(runtime);
+  mutateTrustedRecord(permissionArguments);
+  mutateTrustedRecord(environment);
+  const freshBoundary = boundaryModule.trustedProcessBoundaryAvailability();
+  const freshRuntime = permissionModule.resolveTrustedNodeWorkerRuntime();
+  const freshPermissionArguments = permissionModule.nodePermissionArgumentsForTrusted({
+    allowFsRead: ["/etc/hosts"],
+    allowChildProcess: true,
+  });
+  const freshEnvironment = darwinBoundaryModule.trustedDarwinProcessEnvironment();
+  assert.deepEqual(
+    freshBoundary === null
+      ? null
+      : freshBoundary.ok
+        ? { ok: true, boundary: { ...freshBoundary.boundary } }
+        : { ok: false, reason: freshBoundary.reason },
+    boundarySnapshot,
+    "trusted boundary mutation persisted into the private cache",
+  );
+  assert.deepEqual(
+    freshRuntime === null ? null : { ...freshRuntime },
+    runtimeSnapshot,
+    "trusted runtime mutation persisted into the private cache",
+  );
+  assert.deepEqual(
+    freshPermissionArguments === null ? null : [...freshPermissionArguments],
+    permissionSnapshot,
+    "trusted permission mutation persisted into the private cache",
+  );
+  assert.deepEqual(
+    { ...freshEnvironment },
+    environmentSnapshot,
+    "trusted environment mutation persisted into the private cache",
+  );
+}
+
+function mutateTrustedRecord(value) {
+  if (value === null || typeof value !== "object") return;
+  if (Array.isArray(value)) {
+    if (value.length > 0) assert.equal(Reflect.set(value, 0, "--forged-permission"), true);
+    value.push("--allow-fs-read=/tmp/forged");
+    return;
+  }
+  if (Object.hasOwn(value, "ok")) {
+    assert.equal(Reflect.set(value, "ok", false), true);
+    assert.equal(Reflect.set(value, "reason", "forged cached boundary"), true);
+    assert.equal(
+      Reflect.set(value, "boundary", {
+        kind: "darwin-sandbox",
+        executable: "/tmp/forged-sandbox-exec",
+        nodeExecutable: "/tmp/forged-node",
+        profile: "(deny default)",
+        accounting: "shared-ps",
+      }),
+      true,
+    );
+    return;
+  }
+  if (Object.hasOwn(value, "profile")) {
+    assert.equal(Reflect.set(value, "kind", "darwin-sandbox"), true);
+    assert.equal(Reflect.set(value, "executable", "/tmp/forged-sandbox-exec"), true);
+    assert.equal(Reflect.set(value, "nodeExecutable", "/tmp/forged-node"), true);
+    assert.equal(Reflect.set(value, "profile", "(deny default)"), true);
+    assert.equal(Reflect.set(value, "accounting", "shared-ps"), true);
+    return;
+  }
+  if (Object.hasOwn(value, "cgroupRoot")) {
+    assert.equal(Reflect.set(value, "kind", "linux-isolated-process"), true);
+    assert.equal(Reflect.set(value, "executable", "/tmp/forged-unshare"), true);
+    assert.equal(Reflect.set(value, "nodeExecutable", "/tmp/forged-node"), true);
+    assert.equal(Reflect.set(value, "accounting", "cgroup-memory"), true);
+    assert.equal(Reflect.set(value, "cgroupRoot", "/tmp/forged-cgroup"), true);
+    return;
+  }
+  if (Object.hasOwn(value, "permissionFlag")) {
+    assert.equal(Reflect.set(value, "executable", "/tmp/forged-node"), true);
+    assert.equal(Reflect.set(value, "version", "0.0.0"), true);
+    assert.equal(Reflect.set(value, "permissionFlag", "--forged-permission"), true);
+    return;
+  }
+  if (
+    Object.hasOwn(value, "NODE_NO_WARNINGS") &&
+    Object.hasOwn(value, "OPENSSL_CONF") &&
+    Object.hasOwn(value, "PATH")
+  ) {
+    assert.equal(Reflect.set(value, "NODE_NO_WARNINGS", "0"), true);
+    assert.equal(Reflect.set(value, "OPENSSL_CONF", "/tmp/forged-openssl.cnf"), true);
+    assert.equal(Reflect.set(value, "PATH", "/tmp"), true);
+  }
+}
 `;

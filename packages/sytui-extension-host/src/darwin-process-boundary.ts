@@ -27,16 +27,20 @@ const DARWIN_PROCESS_ENVIRONMENT: DarwinProcessEnvironment = {
 };
 
 export function darwinProcessEnvironment(): DarwinProcessEnvironment {
-  return Object.freeze({
+  return Object.freeze(detachDarwinProcessEnvironment());
+}
+
+/** Return a detached environment record for probes and process launch. */
+export function trustedDarwinProcessEnvironment(): DarwinProcessEnvironment {
+  return detachDarwinProcessEnvironment();
+}
+
+function detachDarwinProcessEnvironment(): DarwinProcessEnvironment {
+  return {
     NODE_NO_WARNINGS: DARWIN_PROCESS_ENVIRONMENT.NODE_NO_WARNINGS,
     OPENSSL_CONF: DARWIN_PROCESS_ENVIRONMENT.OPENSSL_CONF,
     PATH: DARWIN_PROCESS_ENVIRONMENT.PATH,
-  });
-}
-
-/** Return the private environment record used by probes and process launch. */
-export function trustedDarwinProcessEnvironment(): DarwinProcessEnvironment {
-  return DARWIN_PROCESS_ENVIRONMENT;
+  };
 }
 
 export interface DarwinProcessBoundary {

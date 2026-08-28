@@ -63,8 +63,8 @@ export interface LinuxProcessCgroup {
 }
 
 type CachedProcessBoundaryAvailability =
-  | { ok: true; boundary: ProcessBoundary }
-  | { ok: false; reason: string };
+  | Readonly<{ ok: true; boundary: ProcessBoundary }>
+  | Readonly<{ ok: false; reason: string }>;
 
 let cachedProcessBoundary: CachedProcessBoundaryAvailability | undefined;
 let cachedProcessBoundaryPlatform: string | undefined;
@@ -74,10 +74,10 @@ let nextLinuxComponentRootId = 1;
 export function processBoundaryAvailability(
   platform: string = process.platform,
 ): ProcessBoundaryAvailability {
-  return copyProcessBoundaryAvailability(trustedProcessBoundaryAvailability(platform));
+  return freezeProcessBoundaryAvailability(trustedProcessBoundaryAvailability(platform));
 }
 
-/** Return the private boundary record used by admission and process launch. */
+/** Return a detached boundary record for admission and process launch. */
 export function trustedProcessBoundaryAvailability(
   platform: string = process.platform,
 ): ProcessBoundaryAvailability {
@@ -86,7 +86,7 @@ export function trustedProcessBoundaryAvailability(
     cachedProcessBoundaryPlatform === platform &&
     cachedProcessBoundary !== undefined
   ) {
-    return cachedProcessBoundary;
+    return detachProcessBoundaryAvailability(cachedProcessBoundary);
   }
   const nodeWorker = platform === process.platform ? resolveTrustedNodeWorkerRuntime() : null;
   const boundary =
@@ -108,10 +108,22 @@ export function trustedProcessBoundaryAvailability(
     cachedProcessBoundary = availability;
     cachedProcessBoundaryPlatform = platform;
   }
-  return availability;
+  return detachProcessBoundaryAvailability(availability);
 }
 
-function copyProcessBoundaryAvailability(
+function detachProcessBoundaryAvailability(
+  availability: CachedProcessBoundaryAvailability,
+): ProcessBoundaryAvailability {
+  if (!availability.ok) {
+    return { ok: false as const, reason: availability.reason };
+  }
+  return {
+    ok: true as const,
+    boundary: detachProcessBoundary(availability.boundary),
+  };
+}
+
+function freezeProcessBoundaryAvailability(
   availability: CachedProcessBoundaryAvailability,
 ): ProcessBoundaryAvailability {
   if (!availability.ok) {
@@ -119,11 +131,30 @@ function copyProcessBoundaryAvailability(
   }
   return Object.freeze({
     ok: true as const,
-    boundary: copyProcessBoundary(availability.boundary),
+    boundary: freezeProcessBoundary(availability.boundary),
   });
 }
 
-function copyProcessBoundary(boundary: ProcessBoundary): ProcessBoundary {
+function detachProcessBoundary(boundary: ProcessBoundary): ProcessBoundary {
+  if (boundary.kind === "darwin-sandbox") {
+    return {
+      kind: "darwin-sandbox" as const,
+      executable: boundary.executable,
+      nodeExecutable: boundary.nodeExecutable,
+      profile: boundary.profile,
+      accounting: "shared-ps" as const,
+    };
+  }
+  return {
+    kind: "linux-isolated-process" as const,
+    executable: boundary.executable,
+    nodeExecutable: boundary.nodeExecutable,
+    accounting: "cgroup-memory" as const,
+    cgroupRoot: boundary.cgroupRoot,
+  };
+}
+
+function freezeProcessBoundary(boundary: ProcessBoundary): ProcessBoundary {
   if (boundary.kind === "darwin-sandbox") {
     return Object.freeze({
       kind: "darwin-sandbox" as const,
