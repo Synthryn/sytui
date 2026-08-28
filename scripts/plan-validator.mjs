@@ -3,14 +3,17 @@
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import {
+  assertStructuralCensus,
+  markdownLineRecords,
+  normalizeMarkdownInline,
+} from "./plan-validator-markdown.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PLAN_FILE = "PLAN.md";
 const TASK_ID_PATTERN = /^TASK-\d{3}[A-Z]*$/u;
 const TASK_HEADING_PATTERN = /^ {0,3}### \[(TASK-[^\]\r\n]+)\][^\r\n]*$/u;
-const FENCE_OPENER_PATTERN = /^( {0,3})(`{3,}|~{3,})(.*)$/u;
-const FENCE_CLOSER_PATTERN = /^( {0,3})(`{3,}|~{3,})[ \t]*$/u;
 const TASK_FIELD_PATTERN = /^ {0,3}[-*][ \t]+\*\*(Status|Depends on):\*\*[ \t]*([^\r\n]*)$/u;
 const TASK_FIELD_CONTENT_PATTERN = /^ {0,3}\*{0,2}(Status|Depends on):\*{0,2}[ \t]*([^\r\n]*)$/u;
 const SECTION_HEADING_PATTERN = /^ {0,3}#{1,3}(?:[ \t]+|$)/u;
@@ -293,178 +296,6 @@ function isSectionHeading(line) {
   return SECTION_HEADING_PATTERN.test(line);
 }
 
-function maskLine(line) {
-  return line.replace(/[^\r]/g, " ");
-}
-
-function indentationWidth(line) {
-  let width = 0;
-  for (const character of line) {
-    if (character === " ") width += 1;
-    else if (character === "\t") width += 4 - (width % 4);
-    else break;
-  }
-  return width;
-}
-
-function containerView(line) {
-  let rest = line;
-  const tokens = [];
-  let prefixWidth = 0;
-  while (true) {
-    const blockQuote = rest.match(/^ {0,3}>[ \t]?/u);
-    if (blockQuote !== null) {
-      tokens.push("quote");
-      rest = rest.slice(blockQuote[0].length);
-      prefixWidth += blockQuote[0].length;
-      continue;
-    }
-    const list = rest.match(/^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]/u);
-    if (list !== null) {
-      tokens.push("list");
-      rest = rest.slice(list[0].length);
-      prefixWidth += list[0].length;
-      continue;
-    }
-    break;
-  }
-  const indent = indentationWidth(rest);
-  return Object.freeze({ indent, prefixWidth, rest, tokens: Object.freeze(tokens) });
-}
-
-function sameContainer(left, right) {
-  return (
-    left.tokens.length === right.tokens.length &&
-    left.tokens.every((token, index) => token === right.tokens[index])
-  );
-}
-
-function fenceOpener(view) {
-  const match = view.rest.match(FENCE_OPENER_PATTERN);
-  if (match === null) return undefined;
-  const character = match[2][0];
-  if (character === "`" && match[3].includes("`")) return undefined;
-  return Object.freeze({
-    character,
-    container: view,
-    length: match[2].length,
-    prefixWidth: view.prefixWidth,
-  });
-}
-
-function fenceCloser(view, opener) {
-  const match = view.rest.match(FENCE_CLOSER_PATTERN);
-  if (match === null || match[2][0] !== opener.character) return false;
-  if (match[2].length < opener.length) return false;
-  if (sameContainer(view, opener.container)) {
-    return (
-      view.indent <= 3 &&
-      (view.prefixWidth === opener.prefixWidth ||
-        opener.container.tokens.every((token) => token === "quote"))
-    );
-  }
-  if (
-    opener.container.tokens.length > 0 &&
-    opener.container.tokens.at(-1) === "list" &&
-    view.tokens.length < opener.container.tokens.length &&
-    view.tokens.every((token, index) => token === opener.container.tokens[index]) &&
-    view.tokens.every((token) => token !== "list")
-  ) {
-    return view.prefixWidth + view.indent === opener.prefixWidth + opener.container.indent;
-  }
-  return false;
-}
-
-function listMarker(line) {
-  const match = line.match(/^( {0,3})(?:[-+*]|\d{1,9}[.)])[ \t]/u);
-  if (match === null) return undefined;
-  return Object.freeze({
-    indent: match[1].length,
-    contentIndent: match[0].length,
-  });
-}
-
-function markdownLineRecords(source) {
-  const records = [];
-  let opener;
-  let listStack = [];
-  let quoteActive = false;
-  let offset = 0;
-  for (const rawLine of source.split("\n")) {
-    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-    const view = containerView(line);
-    const currentIndent = indentationWidth(line);
-    const marker = listMarker(line);
-    const inFence = opener !== undefined;
-    const quoteContinuation =
-      !inFence && !view.tokens.includes("quote") && quoteActive && currentIndent > 0;
-    const continuationParentIndex =
-      !inFence && !view.tokens.includes("quote")
-        ? listStack.findLastIndex((item) => item.contentIndent <= currentIndent)
-        : -1;
-    const listContinuation = continuationParentIndex >= 0;
-    const inContainerContinuation = listContinuation || quoteContinuation;
-    let maskedLine;
-    let code = inFence || view.indent >= 4;
-    if (opener !== undefined) {
-      if (fenceCloser(view, opener)) opener = undefined;
-      maskedLine = maskLine(rawLine);
-    } else {
-      const nextOpener = fenceOpener(view);
-      if (nextOpener !== undefined) {
-        opener = nextOpener;
-        if (nextOpener.container.tokens.length === 0 && !listContinuation) listStack = [];
-        code = true;
-      }
-      maskedLine = code ? maskLine(rawLine) : rawLine;
-    }
-    const rootBlock =
-      !code &&
-      !view.tokens.includes("quote") &&
-      view.tokens.length === 0 &&
-      !inContainerContinuation &&
-      view.indent <= 3;
-    const rootListItem =
-      !code &&
-      !view.tokens.includes("quote") &&
-      marker !== undefined &&
-      view.tokens.length === 1 &&
-      view.tokens[0] === "list" &&
-      !inContainerContinuation;
-    records.push(
-      Object.freeze({
-        code,
-        container: view,
-        content: view.tokens.length > 0 ? view.rest : line.trimStart(),
-        indent: currentIndent,
-        index: offset,
-        lineNumber: records.length + 1,
-        line,
-        maskedLine,
-        rootBlock,
-        rootListItem,
-      }),
-    );
-    if (!code) {
-      if (marker !== undefined) {
-        if (listContinuation) {
-          listStack = listStack.slice(0, continuationParentIndex + 1);
-        } else {
-          listStack = [];
-        }
-        listStack.push(marker);
-      } else if (line.trim() !== "" && !listContinuation && !quoteContinuation) {
-        listStack = [];
-      }
-      if (view.tokens.includes("quote")) quoteActive = true;
-      else if (line.trim() !== "" && currentIndent === 0) quoteActive = false;
-    }
-    offset += rawLine.length + 1;
-  }
-  if (opener !== undefined) throw new Error("plan contains an unclosed code fence");
-  return Object.freeze(records);
-}
-
 function taskIdError(id, line) {
   return new Error(`plan task id is invalid at line ${String(line)}: ${id}`);
 }
@@ -493,9 +324,9 @@ function parseTask(records, heading, nextHeading, seen) {
   const end = nextHeading?.index ?? Number.POSITIVE_INFINITY;
   for (const record of records) {
     if (record.index < index + heading.length || record.index >= end) continue;
-    if (record.rootBlock && isSectionHeading(record.line)) break;
+    if (record.rootBlock && isSectionHeading(record.visibleLine)) break;
     if (!record.rootListItem || record.indent !== heading.indent) continue;
-    const field = record.line.match(TASK_FIELD_PATTERN);
+    const field = record.visibleLine.match(TASK_FIELD_PATTERN);
     if (field !== null) {
       const match = Object.freeze({
         index: record.index,
@@ -530,10 +361,11 @@ function parseTask(records, heading, nextHeading, seen) {
 export function parsePlan(source) {
   if (typeof source !== "string") throw new TypeError("plan source must be text");
   const records = markdownLineRecords(source);
+  assertStructuralCensus(records);
   const headings = [];
   for (const record of records) {
     if (record.code) continue;
-    const heading = record.line.match(TASK_HEADING_PATTERN);
+    const heading = record.visibleLine.match(TASK_HEADING_PATTERN);
     if (heading !== null) {
       if (!record.rootBlock) {
         throw new Error(
@@ -557,7 +389,7 @@ export function parsePlan(source) {
       );
     }
     if (
-      (!record.rootListItem && TASK_FIELD_PATTERN.test(record.line)) ||
+      (!record.rootListItem && TASK_FIELD_PATTERN.test(record.visibleLine)) ||
       (!record.rootBlock && !record.rootListItem && TASK_FIELD_CONTENT_PATTERN.test(record.content))
     ) {
       throw new Error(
@@ -623,20 +455,6 @@ function dispositionCells(line) {
     .replace(/^\||\|$/gu, "")
     .split("|")
     .map((cell) => cell.trim());
-}
-
-function normalizeMarkdownInline(value) {
-  let normalized = value.trim();
-  let previous;
-  do {
-    previous = normalized;
-    normalized = normalized
-      .replace(/`([^`\r\n]*)`/gu, "$1")
-      .replace(/\[([^\]\r\n]+)\]\([^)\r\n]*\)/gu, "$1")
-      .replace(/\[([^\]\r\n]+)\]\s*\[[^\]\r\n]*\]/gu, "$1")
-      .replace(/(\*{1,2}|_{1,2}|~{2})([^*_~\r\n]+)\1/gu, "$2");
-  } while (normalized !== previous);
-  return normalized.replace(/[*_~]/gu, "").replace(/\s+/gu, " ").trim();
 }
 
 function isTableSeparator(cells) {

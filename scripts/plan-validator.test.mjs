@@ -545,3 +545,42 @@ void test("normalizes Markdown in extra finding declarations before rejecting th
     );
   }
 });
+
+void test("rejects release evidence hidden in HTML comments", () => {
+  const source = releasePlan();
+  assert.throws(
+    () =>
+      validatePlan(
+        `<!--
+${source}
+-->`,
+        { mode: "release" },
+      ),
+    /hidden or masked|no task headings|unsupported HTML/u,
+  );
+});
+
+void test("rejects a second release inventory nested in a list continuation", () => {
+  const source = releasePlan();
+  const nested = ["- wrapper", ...source.split("\n").map((line) => `    ${line}`)].join("\n");
+  assert.throws(
+    () => validatePlan(`${source}\n\n${nested}`, { mode: "release" }),
+    /document root|hidden or masked|canonical finding disposition table/u,
+  );
+});
+
+void test("normalizes HTML character references and inline images in extra finding rows", () => {
+  const source = releasePlan();
+  const declarations = [
+    "| Notes | Values |\n| --- | --- |\n| EXTRA&#45;001 | &#73;mplemented |",
+    "| Notes | Values | Owner |\n| --- | --- | --- |\n| EXTRA&hyphen;002 | Removed | release |",
+    "| Notes | Values | Owner | Extra |\n| --- | --- | --- | --- |\n| EXTRA&#x2d;003 | &#82;emoved | release | x |",
+    "| Notes | Values |\n| --- | --- |\n| ![EXTRA&#45;004](https://example.test) | ![Implemented](https://example.test) |",
+  ];
+  for (const declaration of declarations) {
+    assert.throws(
+      () => validatePlan(`${source}\n\n${declaration}`, { mode: "release" }),
+      /finding table contains an extra declaration|canonical finding disposition table/u,
+    );
+  }
+});
