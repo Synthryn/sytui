@@ -12,6 +12,7 @@ const TASK_HEADING_PATTERN = /^ {0,3}### \[(TASK-[^\]\r\n]+)\][^\r\n]*$/u;
 const FENCE_OPENER_PATTERN = /^( {0,3})(`{3,}|~{3,})(.*)$/u;
 const FENCE_CLOSER_PATTERN = /^( {0,3})(`{3,}|~{3,})[ \t]*$/u;
 const TASK_FIELD_PATTERN = /^ {0,3}[-*][ \t]+\*\*(Status|Depends on):\*\*[ \t]*([^\r\n]*)$/u;
+const TASK_FIELD_CONTENT_PATTERN = /^ {0,3}\*{0,2}(Status|Depends on):\*{0,2}[ \t]*([^\r\n]*)$/u;
 const SECTION_HEADING_PATTERN = /^ {0,3}#{1,3}(?:[ \t]+|$)/u;
 const VALID_STATUSES = Object.freeze(["Pending", "In Progress", "Blocked", "Complete"]);
 const VALID_STATUS_SET = new Set(VALID_STATUSES);
@@ -288,16 +289,6 @@ const CANONICAL_FINDING_ROWS = Object.freeze([
   Object.freeze(["React, Vue, Solid adapter strategy", "Removed", "TASK-114-TASK-118"]),
 ]);
 
-function lineNumber(source, offset) {
-  return source.slice(0, offset).split("\n").length;
-}
-
-function taskSection(source, heading, nextHeading) {
-  const start = heading.index + heading.length;
-  const end = nextHeading?.index ?? source.length;
-  return source.slice(start, end);
-}
-
 function isSectionHeading(line) {
   return SECTION_HEADING_PATTERN.test(line);
 }
@@ -384,22 +375,94 @@ function fenceCloser(view, opener) {
   return false;
 }
 
-function maskMarkdownCode(source) {
-  const maskedLines = [];
+function listMarker(line) {
+  const match = line.match(/^( {0,3})(?:[-+*]|\d{1,9}[.)])[ \t]/u);
+  if (match === null) return undefined;
+  return Object.freeze({
+    indent: match[1].length,
+    contentIndent: match[0].length,
+  });
+}
+
+function markdownLineRecords(source) {
+  const records = [];
   let opener;
+  let listStack = [];
+  let quoteActive = false;
+  let offset = 0;
   for (const rawLine of source.split("\n")) {
     const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
     const view = containerView(line);
+    const currentIndent = indentationWidth(line);
+    const marker = listMarker(line);
+    const inFence = opener !== undefined;
+    const quoteContinuation =
+      !inFence && !view.tokens.includes("quote") && quoteActive && currentIndent > 0;
+    const continuationParentIndex =
+      !inFence && !view.tokens.includes("quote")
+        ? listStack.findLastIndex((item) => item.contentIndent <= currentIndent)
+        : -1;
+    const listContinuation = continuationParentIndex >= 0;
+    const inContainerContinuation = listContinuation || quoteContinuation;
+    let maskedLine;
+    let code = inFence || view.indent >= 4;
     if (opener !== undefined) {
       if (fenceCloser(view, opener)) opener = undefined;
-      maskedLines.push(maskLine(rawLine));
-      continue;
+      maskedLine = maskLine(rawLine);
+    } else {
+      const nextOpener = fenceOpener(view);
+      if (nextOpener !== undefined) {
+        opener = nextOpener;
+        if (nextOpener.container.tokens.length === 0 && !listContinuation) listStack = [];
+        code = true;
+      }
+      maskedLine = code ? maskLine(rawLine) : rawLine;
     }
-    opener = fenceOpener(view);
-    maskedLines.push(opener === undefined && view.indent < 4 ? rawLine : maskLine(rawLine));
+    const rootBlock =
+      !code &&
+      !view.tokens.includes("quote") &&
+      view.tokens.length === 0 &&
+      !inContainerContinuation &&
+      view.indent <= 3;
+    const rootListItem =
+      !code &&
+      !view.tokens.includes("quote") &&
+      marker !== undefined &&
+      view.tokens.length === 1 &&
+      view.tokens[0] === "list" &&
+      !inContainerContinuation;
+    records.push(
+      Object.freeze({
+        code,
+        container: view,
+        content: view.tokens.length > 0 ? view.rest : line.trimStart(),
+        indent: currentIndent,
+        index: offset,
+        lineNumber: records.length + 1,
+        line,
+        maskedLine,
+        rootBlock,
+        rootListItem,
+      }),
+    );
+    if (!code) {
+      if (marker !== undefined) {
+        if (listContinuation) {
+          listStack = listStack.slice(0, continuationParentIndex + 1);
+        } else {
+          listStack = [];
+        }
+        listStack.push(marker);
+      } else if (line.trim() !== "" && !listContinuation && !quoteContinuation) {
+        listStack = [];
+      }
+      if (view.tokens.includes("quote")) quoteActive = true;
+      else if (line.trim() !== "" && currentIndent === 0) quoteActive = false;
+    }
+    offset += rawLine.length + 1;
   }
   if (opener !== undefined) throw new Error("plan contains an unclosed code fence");
-  return maskedLines.join("\n");
+  return Object.freeze(records);
 }
 
 function taskIdError(id, line) {
@@ -419,29 +482,29 @@ function parseDependencies(raw, taskId, line) {
   return parts;
 }
 
-function parseTask(source, heading, nextHeading, seen) {
+function parseTask(records, heading, nextHeading, seen) {
   const { id, index } = heading;
-  const line = lineNumber(source, index);
+  const line = heading.lineNumber;
   if (!TASK_ID_PATTERN.test(id)) throw taskIdError(id, line);
   if (seen.has(id)) throw new Error(`plan task ${id} is duplicated`);
   seen.add(id);
-  const section = taskSection(source, heading, nextHeading);
   const statusMatches = [];
   const dependencyMatches = [];
-  let sectionOffset = 0;
-  for (const rawLine of section.split("\n")) {
-    const currentLine = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-    if (isSectionHeading(currentLine)) break;
-    const field = currentLine.match(TASK_FIELD_PATTERN);
+  const end = nextHeading?.index ?? Number.POSITIVE_INFINITY;
+  for (const record of records) {
+    if (record.index < index + heading.length || record.index >= end) continue;
+    if (record.rootBlock && isSectionHeading(record.line)) break;
+    if (!record.rootListItem || record.indent !== heading.indent) continue;
+    const field = record.line.match(TASK_FIELD_PATTERN);
     if (field !== null) {
       const match = Object.freeze({
-        index: sectionOffset,
+        index: record.index,
+        line: record.lineNumber,
         value: field[2],
       });
       if (field[1] === "Status") statusMatches.push(match);
       else dependencyMatches.push(match);
     }
-    sectionOffset += rawLine.length + 1;
   }
   if (statusMatches.length === 0) throw new Error(`plan task ${id} has no status`);
   if (statusMatches.length > 1) throw new Error(`plan task ${id} has duplicate statuses`);
@@ -455,11 +518,7 @@ function parseTask(source, heading, nextHeading, seen) {
   if (dependencyMatches.length > 1) {
     throw new Error(`plan task ${id} has duplicate dependency declarations`);
   }
-  const dependencies = parseDependencies(
-    dependencyMatches[0].value,
-    id,
-    line + lineNumber(section, dependencyMatches[0].index) - 1,
-  );
+  const dependencies = parseDependencies(dependencyMatches[0].value, id, dependencyMatches[0].line);
   return Object.freeze({
     id,
     line,
@@ -470,21 +529,46 @@ function parseTask(source, heading, nextHeading, seen) {
 
 export function parsePlan(source) {
   if (typeof source !== "string") throw new TypeError("plan source must be text");
-  const maskedSource = maskMarkdownCode(source);
+  const records = markdownLineRecords(source);
   const headings = [];
-  let index = 0;
-  for (const rawLine of maskedSource.split("\n")) {
-    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-    const heading = line.match(TASK_HEADING_PATTERN);
+  for (const record of records) {
+    if (record.code) continue;
+    const heading = record.line.match(TASK_HEADING_PATTERN);
     if (heading !== null) {
-      headings.push({ id: heading[1], index, length: line.length });
+      if (!record.rootBlock) {
+        throw new Error(
+          `plan task heading is not at document root at line ${String(record.lineNumber)}`,
+        );
+      }
+      headings.push({
+        id: heading[1],
+        indent: record.indent,
+        index: record.index,
+        length: record.line.length,
+        lineNumber: record.lineNumber,
+      });
     }
-    index += rawLine.length + 1;
+    const nestedHeading = !record.rootBlock
+      ? record.content.match(/^ {0,3}### \[(TASK-[^\]\r\n]+)\][^\r\n]*$/u)
+      : null;
+    if (nestedHeading !== null) {
+      throw new Error(
+        `plan task heading is not at document root at line ${String(record.lineNumber)}`,
+      );
+    }
+    if (
+      (!record.rootListItem && TASK_FIELD_PATTERN.test(record.line)) ||
+      (!record.rootBlock && !record.rootListItem && TASK_FIELD_CONTENT_PATTERN.test(record.content))
+    ) {
+      throw new Error(
+        `plan task field is not at document root at line ${String(record.lineNumber)}`,
+      );
+    }
   }
   if (headings.length === 0) throw new Error("plan has no task headings");
   const seen = new Set();
   const tasks = headings.map((heading, headingIndex) =>
-    parseTask(maskedSource, heading, headings[headingIndex + 1], seen),
+    parseTask(records, heading, headings[headingIndex + 1], seen),
   );
   return Object.freeze(tasks);
 }
@@ -541,31 +625,47 @@ function dispositionCells(line) {
     .map((cell) => cell.trim());
 }
 
+function normalizeMarkdownInline(value) {
+  let normalized = value.trim();
+  let previous;
+  do {
+    previous = normalized;
+    normalized = normalized
+      .replace(/`([^`\r\n]*)`/gu, "$1")
+      .replace(/\[([^\]\r\n]+)\]\([^)\r\n]*\)/gu, "$1")
+      .replace(/\[([^\]\r\n]+)\]\s*\[[^\]\r\n]*\]/gu, "$1")
+      .replace(/(\*{1,2}|_{1,2}|~{2})([^*_~\r\n]+)\1/gu, "$2");
+  } while (normalized !== previous);
+  return normalized.replace(/[*_~]/gu, "").replace(/\s+/gu, " ").trim();
+}
+
 function isTableSeparator(cells) {
   return cells.length > 0 && cells.every((cell) => /^:?-{2,}:?$/u.test(cell));
 }
 
 function assertFindingDisposition(finding, disposition) {
-  const value = disposition.trim();
+  const name = normalizeMarkdownInline(finding);
+  const value = normalizeMarkdownInline(disposition);
   if (!TERMINAL_DISPOSITION_SET.has(value)) {
     throw new Error(
-      `plan finding ${finding || "<unnamed>"} has unresolved disposition: ${value || "<empty>"}`,
+      `plan finding ${name || "<unnamed>"} has unresolved disposition: ${value || "<empty>"}`,
     );
   }
 }
 
 function assertDispositionTables(source) {
-  const lines = maskMarkdownCode(source).split(/\r?\n/u);
-  for (let index = 0; index < lines.length; index += 1) {
-    const header = dispositionCells(lines[index]);
+  const records = markdownLineRecords(source);
+  for (let index = 0; index < records.length; index += 1) {
+    const header = dispositionCells(records[index].maskedLine);
     if (header.length === 0) continue;
+    if (!records[index].rootBlock) continue;
     const findingIndex = header.findIndex(isFindingHeaderCell);
     const dispositionIndex = header.findIndex(isDispositionHeaderCell);
     if (findingIndex < 0 || dispositionIndex < 0) continue;
-    const separator = dispositionCells(lines[index + 1] ?? "");
+    const separator = dispositionCells(records[index + 1]?.maskedLine ?? "");
     if (!isTableSeparator(separator)) continue;
-    for (index += 2; index < lines.length; index += 1) {
-      const cells = dispositionCells(lines[index]);
+    for (index += 2; index < records.length; index += 1) {
+      const cells = dispositionCells(records[index].maskedLine);
       if (cells.length === 0) {
         index -= 1;
         break;
@@ -589,35 +689,49 @@ function strictTableCells(line) {
 }
 
 function isFindingHeaderCell(cell) {
-  return /^(?:accepted )?findings?(?:\s+ids?)?$|^issues?$|^id$/iu.test(cell);
+  return /^(?:accepted )?findings?(?:\s+ids?)?$|^issues?$|^id$/iu.test(
+    normalizeMarkdownInline(cell),
+  );
 }
 
 function isDispositionHeaderCell(cell) {
-  return /^(?:(?:final|finding) )?(?:disposition|resolution|status|result|outcome)$/iu.test(cell);
+  return /^(?:(?:final|finding) )?(?:disposition|resolution|status|result|outcome)$/iu.test(
+    normalizeMarkdownInline(cell),
+  );
 }
 
 function looksLikeFindingIdentifier(value) {
+  const normalized = normalizeMarkdownInline(value);
+  const uppercase = normalized.toUpperCase();
   return (
-    /^(?:[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)?(?:[,/ ]|$))+/u.test(value) ||
-    value === "React, Vue, Solid adapter strategy"
+    /^(?=[A-Z0-9]+(?:-[A-Z0-9]+)+(?:[,/ ]|$))(?:[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)?(?:[,/ ]|$))+/u.test(
+      uppercase,
+    ) || normalized === "React, Vue, Solid adapter strategy"
   );
 }
 
 function looksLikeFindingDispositionRow(cells) {
   if (cells.length < 2 || cells.filter((cell) => cell.length > 0).length < 2) return false;
   return (
-    cells.some((cell) => TERMINAL_DISPOSITION_SET.has(cell)) ||
+    cells.some((cell) => TERMINAL_DISPOSITION_SET.has(normalizeMarkdownInline(cell))) ||
     cells.some((cell) => looksLikeFindingIdentifier(cell))
   );
 }
 
+function findingTableCells(line) {
+  const strict = strictTableCells(line);
+  return strict ?? dispositionCells(line);
+}
+
 function assertCanonicalDispositionTable(source) {
-  const lines = maskMarkdownCode(source).split(/\r?\n/u);
+  const records = markdownLineRecords(source);
   const candidates = [];
-  for (let index = 0; index < lines.length; index += 1) {
-    const cells = strictTableCells(lines[index]);
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index];
+    const cells = strictTableCells(record.maskedLine);
     if (
       cells !== undefined &&
+      record.rootBlock &&
       cells.some(isFindingHeaderCell) &&
       cells.some(isDispositionHeaderCell)
     ) {
@@ -631,31 +745,37 @@ function assertCanonicalDispositionTable(source) {
     throw new Error("plan canonical finding disposition table is duplicated");
   }
   const headerIndex = candidates[0];
-  const header = strictTableCells(lines[headerIndex]);
+  const header = strictTableCells(records[headerIndex].maskedLine);
   if (
     JSON.stringify(header) !== JSON.stringify(["Findings", "Final disposition", "Owning tasks"])
   ) {
     throw new Error("plan canonical finding disposition table header is invalid");
   }
-  const separator = strictTableCells(lines[headerIndex + 1] ?? "");
+  const separator = strictTableCells(records[headerIndex + 1]?.maskedLine ?? "");
   if (separator === undefined || separator.length !== 3 || !isTableSeparator(separator)) {
     throw new Error("plan canonical finding disposition table separator is invalid");
   }
   const rows = [];
   let tableEnd = headerIndex + 2;
-  for (let index = headerIndex + 2; index < lines.length; index += 1) {
-    const trimmed = lines[index].trim();
+  for (let index = headerIndex + 2; index < records.length; index += 1) {
+    const record = records[index];
+    const trimmed = record.maskedLine.trim();
     if (trimmed.length === 0) {
       tableEnd = index;
       break;
     }
-    const cells = strictTableCells(lines[index]);
+    const cells = strictTableCells(record.maskedLine);
     if (cells === undefined) {
       if (trimmed.includes("|")) {
         throw new Error(`plan finding table row is malformed at line ${String(index + 1)}`);
       }
       tableEnd = index;
       break;
+    }
+    if (!record.rootBlock) {
+      throw new Error(
+        `plan finding table row is not at document root at line ${String(index + 1)}`,
+      );
     }
     if (cells.length !== 3) {
       throw new Error(`plan finding table row is malformed at line ${String(index + 1)}`);
@@ -692,22 +812,43 @@ const FINDING_START_PATTERN =
   /^ {0,3}(?:[-*][ \t]+)?\*{0,2}(?:ID|Finding|Accepted finding)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
 const FINDING_FIELD_PATTERN =
   /^ {0,3}(?:[-*][ \t]+)?\*{0,2}(?:Final disposition|Disposition|Resolution|Finding status|Status)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
+const FINDING_START_CONTENT_PATTERN =
+  /^ {0,3}\*{0,2}(?:ID|Finding|Accepted finding)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
+const FINDING_FIELD_CONTENT_PATTERN =
+  /^ {0,3}\*{0,2}(?:Final disposition|Disposition|Resolution|Finding status|Status)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
 
 function assertFindingBlocks(source) {
-  const lines = maskMarkdownCode(source).split(/\r?\n/u);
-  for (let index = 0; index < lines.length; index += 1) {
-    const findingMatch = lines[index].match(FINDING_START_PATTERN);
+  const records = markdownLineRecords(source);
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index];
+    if (record.code) continue;
+    const findingMatch =
+      record.maskedLine.match(FINDING_START_PATTERN) ??
+      record.content.match(FINDING_START_CONTENT_PATTERN);
     if (findingMatch === null) continue;
-    const finding = findingMatch[1].trim();
+    if (!record.rootBlock && !record.rootListItem) {
+      throw new Error(
+        `plan finding declaration is not at document root at line ${String(record.lineNumber)}`,
+      );
+    }
+    const finding = normalizeMarkdownInline(findingMatch[1]);
     if (finding.length === 0) {
       throw new Error("plan finding <unnamed> has unresolved disposition: <empty>");
     }
     let disposition;
-    for (let next = index + 1; next < lines.length; next += 1) {
-      const line = lines[next];
+    for (let next = index + 1; next < records.length; next += 1) {
+      const nextRecord = records[next];
+      const line = nextRecord.maskedLine;
       if (line.trim() === "" || /^#{1,3}\s/u.test(line)) break;
-      const field = line.match(FINDING_FIELD_PATTERN)?.[1]?.trim();
+      const field =
+        line.match(FINDING_FIELD_PATTERN)?.[1]?.trim() ??
+        nextRecord.content.match(FINDING_FIELD_CONTENT_PATTERN)?.[1]?.trim();
       if (field !== undefined) {
+        if (!nextRecord.rootBlock && !nextRecord.rootListItem) {
+          throw new Error(
+            `plan finding declaration is not at document root at line ${String(nextRecord.lineNumber)}`,
+          );
+        }
         disposition = field;
         break;
       }
@@ -716,33 +857,69 @@ function assertFindingBlocks(source) {
   }
 }
 
+function assertNoNestedFindingDeclarations(source) {
+  const records = markdownLineRecords(source);
+  for (const record of records) {
+    if (record.code || record.rootBlock || record.rootListItem) continue;
+    const finding =
+      record.maskedLine.match(FINDING_START_PATTERN) ??
+      record.content.match(FINDING_START_CONTENT_PATTERN);
+    const field =
+      record.maskedLine.match(FINDING_FIELD_PATTERN) ??
+      record.content.match(FINDING_FIELD_CONTENT_PATTERN);
+    const cells = findingTableCells(record.maskedLine);
+    if (
+      finding !== null ||
+      field !== null ||
+      (cells.length > 0 &&
+        (cells.some(isFindingHeaderCell) ||
+          cells.some(isDispositionHeaderCell) ||
+          looksLikeFindingDispositionRow(cells)))
+    ) {
+      throw new Error(
+        `plan finding declaration is not at document root at line ${String(record.lineNumber)}`,
+      );
+    }
+  }
+}
+
 function assertNoFindingBlocks(source, canonicalTable) {
-  const lines = maskMarkdownCode(source).split(/\r?\n/u);
+  const records = markdownLineRecords(source);
   let activeTask = false;
-  for (let index = 0; index < lines.length; index += 1) {
+  for (let index = 0; index < records.length; index += 1) {
     if (index >= canonicalTable.start && index < canonicalTable.end) continue;
-    const line = lines[index];
-    if (TASK_HEADING_PATTERN.test(line)) activeTask = true;
-    else if (isSectionHeading(line)) activeTask = false;
-    const finding = line.match(FINDING_START_PATTERN)?.[1]?.trim();
+    const record = records[index];
+    if (record.code) continue;
+    const line = record.maskedLine;
+    if (record.rootBlock && TASK_HEADING_PATTERN.test(line)) activeTask = true;
+    else if (record.rootBlock && isSectionHeading(line)) activeTask = false;
+    const finding =
+      line.match(FINDING_START_PATTERN)?.[1]?.trim() ??
+      record.content.match(FINDING_START_CONTENT_PATTERN)?.[1]?.trim();
     if (finding !== undefined) {
       throw new Error(`plan finding block is not allowed in the canonical table: ${finding}`);
     }
-    const field = line.match(FINDING_FIELD_PATTERN);
+    const field =
+      line.match(FINDING_FIELD_PATTERN) ?? record.content.match(FINDING_FIELD_CONTENT_PATTERN);
     if (field !== null) {
       const label = line.match(
         /(?:Final disposition|Disposition|Resolution|Finding status|Status)/iu,
       )?.[0];
-      if (label === "Status" && activeTask && TASK_FIELD_PATTERN.test(line)) continue;
+      if (
+        label === "Status" &&
+        activeTask &&
+        record.rootListItem &&
+        TASK_FIELD_PATTERN.test(line)
+      ) {
+        continue;
+      }
       throw new Error(`plan finding field is not allowed outside the canonical table: ${label}`);
     }
-    const cells = strictTableCells(line);
-    const looseCells = dispositionCells(line);
-    const tableCells = cells ?? looseCells;
+    const tableCells = findingTableCells(line);
     if (
       (tableCells.length > 0 &&
         (tableCells.some(isFindingHeaderCell) || tableCells.some(isDispositionHeaderCell))) ||
-      looksLikeFindingDispositionRow(looseCells)
+      looksLikeFindingDispositionRow(tableCells)
     ) {
       throw new Error(
         `plan finding table contains an extra declaration at line ${String(index + 1)}`,
@@ -815,6 +992,7 @@ export function validatePlan(
     assertDependencies(tasks, requiredTaskIds);
     assertDispositionTables(source);
     assertFindingBlocks(source);
+    assertNoNestedFindingDeclarations(source);
     assertFinalClosure(tasks, finalTaskId);
   }
   return Object.freeze({ tasks, taskIds: Object.freeze(tasks.map(({ id }) => id)) });

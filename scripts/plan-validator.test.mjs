@@ -500,3 +500,48 @@ void test("rejects finding declarations in extra-width tables and aliased tables
     /finding (?:block|field) is not allowed/u,
   );
 });
+
+void test("rejects task and finding declarations hidden by Markdown containers", () => {
+  const source = releasePlan();
+  const nestedInventory = source
+    .split("\n")
+    .map((line, index) => (index === 0 ? `- ${line}` : `  ${line}`))
+    .join("\n");
+  assert.throws(
+    () => validatePlan(nestedInventory, { mode: "release" }),
+    /plan has no task headings|document root/u,
+  );
+
+  const nestedFields = source.replace(
+    "- **Status:** Complete\n- **Depends on:** None",
+    "- wrapper\n  - **Status:** Complete\n  - **Depends on:** None",
+  );
+  assert.throws(
+    () => validatePlan(nestedFields, { mode: "release" }),
+    /plan task TASK-001 has no status|document root/u,
+  );
+
+  const nestedTable = source.replace(
+    /\| Findings \| Final disposition \| Owning tasks \|[\s\S]*$/u,
+    (table) => table.replace(/^/gmu, "  "),
+  );
+  assert.throws(
+    () => validatePlan(nestedTable, { mode: "release" }),
+    /canonical finding disposition table|document root/u,
+  );
+});
+
+void test("normalizes Markdown in extra finding declarations before rejecting them", () => {
+  const source = releasePlan();
+  const declarations = [
+    "| *extra-001* | **Implemented** | TASK-001 |",
+    "| [extra-002](https://example.test) | _Removed_ | TASK-001 |",
+    "| `EXTRA-003` | **Rejected with evidence** | TASK-001 |",
+  ];
+  for (const declaration of declarations) {
+    assert.throws(
+      () => validatePlan(`${source}\n${declaration}`, { mode: "release" }),
+      /finding table contains an extra declaration|canonical finding disposition table/u,
+    );
+  }
+});
