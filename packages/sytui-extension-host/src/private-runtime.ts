@@ -48,6 +48,15 @@ export type { PrivateRuntimeLease, PrivateRuntimeOwnership } from "./private-run
 
 const REFLECT_APPLY = Reflect.apply;
 const PROCESS_ONCE = process.once.bind(process);
+const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
+const OBJECT_HAS_OWN = Object.hasOwn;
+const OBJECT_GET_PROTOTYPE_OF: (value: object) => object = Object.getPrototypeOf;
+const HASH_FACTORY = createHash;
+const HASH_PROBE = HASH_FACTORY("sha256");
+const HASH_PROTOTYPE: object = OBJECT_GET_PROTOTYPE_OF(HASH_PROBE);
+type Hash = ReturnType<typeof createHash>;
+const HASH_UPDATE = captureMethod<Hash, [Uint8Array], Hash>(HASH_PROTOTYPE, "update");
+const HASH_DIGEST = captureMethod<Hash, ["hex"], string>(HASH_PROTOTYPE, "digest");
 const PRIVATE_RUNTIME_DIRECTORY_PATTERN = /^sytui-node-worker-(\d+)-[A-Za-z0-9]+$/u;
 const PRIVATE_RUNTIME_OWNER_PATTERN =
   /^sytui-node-worker-owner-v1\npid=(\d+)\nstart=([A-Za-z0-9_-]+)\n$/u;
@@ -86,11 +95,17 @@ export function initializePrivateRuntime(): void {
   if (privateRuntimeInitialization !== "uninitialized") return;
   privateRuntimeInitialization = "initializing";
   try {
-    hostProcessId = process.pid;
-    hostProcessStartToken = processStartToken(hostProcessId);
+    const processId = process.pid;
+    const processStart = processStartToken(processId);
     scavengePrivateRuntimeDirectories();
-  } finally {
+    hostProcessId = processId;
+    hostProcessStartToken = processStart;
     privateRuntimeInitialization = "initialized";
+  } catch (cause: unknown) {
+    hostProcessId = null;
+    hostProcessStartToken = null;
+    privateRuntimeInitialization = "uninitialized";
+    throw cause;
   }
 }
 
@@ -442,7 +457,9 @@ function processStartTokenStatus(pid: number): ProcessStartTokenStatus {
     if (result.status !== 0) return { kind: "unknown" };
     const output = decodeProcessOutput(result.stdout)?.trim();
     if (output === undefined || output.length === 0) return { kind: "unknown" };
-    return { kind: "live", token: createHash("sha256").update(output).digest("hex") };
+    const hash = HASH_FACTORY("sha256");
+    REFLECT_APPLY(HASH_UPDATE, hash, [encodeUtf8(output)]);
+    return { kind: "live", token: REFLECT_APPLY(HASH_DIGEST, hash, ["hex"]) };
   }
   return { kind: "unknown" };
 }
@@ -479,4 +496,30 @@ function linuxProcessStartToken(value: string): string | null {
 
 function isErrno(cause: unknown, code: string): boolean {
   return cause instanceof Error && "code" in cause && cause.code === code;
+}
+
+type CapturedMethod<Receiver, Arguments extends readonly unknown[], Result> = (
+  this: Receiver,
+  ...arguments_: Arguments
+) => Result;
+
+function captureMethod<Receiver, Arguments extends readonly unknown[], Result>(
+  prototype: object,
+  key: PropertyKey,
+): CapturedMethod<Receiver, Arguments, Result> {
+  const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(prototype, key);
+  if (descriptor === undefined || !OBJECT_HAS_OWN(descriptor, "value")) {
+    throw new TypeError("required intrinsic method is unavailable");
+  }
+  const candidate: unknown = descriptor.value;
+  if (!isCapturedMethod<Receiver, Arguments, Result>(candidate)) {
+    throw new TypeError("required intrinsic method is unavailable");
+  }
+  return candidate;
+}
+
+function isCapturedMethod<Receiver, Arguments extends readonly unknown[], Result>(
+  value: unknown,
+): value is CapturedMethod<Receiver, Arguments, Result> {
+  return typeof value === "function";
 }

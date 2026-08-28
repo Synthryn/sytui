@@ -286,6 +286,8 @@ function restoreBufferIntrinsics() {
 try {
   // Import only after the intrinsic methods are compromised. A forged handle must still fail the private brand check.
   const extensionHost = await import("@sytui/extension-host");
+  const extensionHostModuleUrl = await import.meta.resolve("@sytui/extension-host");
+  const privateRuntimeModule = await import(new URL("./private-runtime.js", extensionHostModuleUrl));
   Object.defineProperty(hashPrototype, "update", {
     ...hashUpdateDescriptor,
     value() {
@@ -298,12 +300,23 @@ try {
       throw new Error("tampered crypto hash digest was called");
     },
   });
-  const extensionHostModuleUrl = await import.meta.resolve("@sytui/extension-host");
   const boundaryModule = await import(new URL("./process-boundary.js", extensionHostModuleUrl));
   const permissionModule = await import(new URL("./process-permission.js", extensionHostModuleUrl));
   const darwinBoundaryModule = await import(
     new URL("./darwin-process-boundary.js", extensionHostModuleUrl),
   );
+  const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
+  if (platformDescriptor === undefined) throw new Error("process platform descriptor is unavailable");
+  // Bun's child-process implementation uses Buffer methods while reaping a child.
+  // Restore those host-owned methods before the Darwin process probe, but keep the
+  // hash methods poisoned so the private runtime must use its captured methods.
+  restoreBufferIntrinsics();
+  Object.defineProperty(process, "platform", { ...platformDescriptor, value: "darwin" });
+  privateRuntimeModule.initializePrivateRuntime();
+  const hostileLease = privateRuntimeModule.createPrivateRuntimeLease();
+  if (hostileLease === null) throw new Error("packed private runtime initialization failed");
+  privateRuntimeModule.releasePrivateRuntimeLease(hostileLease);
+  Object.defineProperty(process, "platform", platformDescriptor);
   const ComponentRunnerHandle = extensionHost.ComponentRunnerHandle;
   const freezeCandidatesAfterImport = new Set(capturedFreezeCandidates);
   const capturedRunnerRecords = [...freezeCandidatesBeforeImport, ...freezeCandidatesAfterImport].filter(
@@ -473,7 +486,11 @@ try {
     extensionHost.loadComponentRunnerHandle(legitimateArtifact),
     { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
   );
-  assert.equal(legitimateResult.ok, true, "packed legitimate primordial admission failed");
+  assert.equal(
+    legitimateResult.ok,
+    true,
+    "packed legitimate primordial admission failed: " + JSON.stringify(legitimateResult),
+  );
   const legitimateHost = legitimateResult.value;
   observeForgedBoundaryCopies();
   const legitimateStart = await legitimateHost.start();
