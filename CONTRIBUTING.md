@@ -14,12 +14,21 @@ npm run check
 During iteration, run the narrowest package or example check that exercises
 the change, then run `npm run check` before opening a change for review.
 
-## What to change
+## Ownership before implementation
+
+Read the [architecture guide](docs/architecture.md) before choosing a write
+scope. TypeScript owns components, TSX reconciliation, source state, and
+application actions. The Rust native crates own the retained tree, layout,
+text/cells, frame rendering, terminal lifecycle, and input parsing. The
+protocol crate is the only wire-value contract between those planes; the
+Node host adapts process streams and writes physical output.
 
 - Keep public behavior in the package that owns its contract.
-- Keep the facade independent from private terminal-host implementation details.
+- Keep the facade independent from private native and terminal-host details.
+- Keep native retained, layout, text, and frame-rendering behavior in the
+  owning Rust crate.
 - Declare package dependencies in the package that imports them.
-- Keep platform-specific terminal code inside its host package.
+- Keep native terminal operations inside `sytui-terminal` and Node process-stream integration in its host package.
 - Add deterministic tests for changed behavior.
 - Do not require credentials, network access, or generated user state in tests.
 - Keep scripts reusable and tied to a package command or CI check.
@@ -31,7 +40,8 @@ Use the package-local scripts for focused validation:
 ```sh
 npm --workspace=@sytui/core run test
 npm --workspace=sytui run pack:check
-npm --workspace=@sytui/ui run typecheck
+npm --workspace=@sytui/ui run build
+npm --workspace=@sytui/host-node run runtime:smoke:node
 ```
 
 For Rust or native-host changes, Cargo uses the pinned toolchain from
@@ -59,3 +69,26 @@ Examples are independent consumers. When changing a public entry point, run at
 least one packed-consumer check and one representative example. Public
 application authoring uses the first-party TSX runtime; no external framework
 peer dependency is required.
+
+## Worktree and handoff flow
+
+Use a real worktree for an implementation branch. Do not reset, clean, or
+overwrite a checkout that contains another contributor's work.
+
+```sh
+git status --short --branch
+git worktree add -b work/<topic> ../sytui-<topic> dev
+cd ../sytui-<topic>
+```
+
+Keep one ticket and one write scope per branch. Make a focused change, add
+deterministic tests, run the owner check, then run both repository gates.
+Commit only owned files with a Conventional Commit and leave the worktree
+clean. The coordinator rebases onto current `dev` and reruns the same checks
+before integration; do not push or publish from a task worktree.
+
+For a release-bound handoff, use this aggregate command after rebasing:
+
+```sh
+git rebase dev && npm run check && npm run check:rust && npm run bench && npm run pack:check --workspaces --if-present
+```

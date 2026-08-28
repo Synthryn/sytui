@@ -1,0 +1,160 @@
+# SyTUI architecture
+
+SyTUI has a TypeScript authoring and control plane and a Rust native execution
+plane. The public facade keeps those planes separate: applications describe a
+component tree and handle actions in TypeScript, while a native session owns
+the retained terminal scene and produces terminal output.
+
+This page records the ownership boundaries that contributors should preserve.
+The [package map](../README.md#package-map) is the short application-facing
+overview; this page includes the native crates and the event handoff.
+
+## Boundary at a glance
+
+```text
+Application
+    |
+    v
+TypeScript authoring and control plane
+  sytui facade -> TSX components -> reconciliation -> source state/actions
+    |
+    | bounded, revisioned mutations and semantic input records
+    v
+Native session boundary
+  sytui-napi + @sytui/host-node (binding, loader, Node streams, writer)
+    |
+    +--> sytui-protocol  (validated wire values and revisions)
+    +--> sytui-engine    (retained tree -> layout -> text/cells -> render)
+    +--> sytui-terminal  (terminal lifecycle, input parsing, capabilities, IO)
+    |
+    v
+Physical terminal output
+```
+
+The TypeScript side does not become a second native renderer. It owns the
+application-facing representation and interaction policy, and it adapts those
+values to the native protocol. The Rust side does not evaluate components or
+invoke application callbacks. `@sytui/host-node` supplies the Node process
+adapter and the single physical output writer; native terminal behavior and
+native frame production remain Rust responsibilities.
+
+## Ownership map
+
+The path in each row is the first place to inspect when changing that
+responsibility. Keep a change in the owning layer unless a contract explicitly
+requires a boundary change.
+
+| Responsibility                                                                                                           | Owner                   | Source and focused validation                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Public facade, source state, lifecycle, native bridge, input/action routing                                              | `sytui`                 | [`packages/sytui/src/`](../packages/sytui/src/); `npm --workspace=sytui run test`                                               |
+| Application components and widgets                                                                                       | `@sytui/ui`             | [`packages/sytui-ui/src/`](../packages/sytui-ui/src/); `npm --workspace=@sytui/ui run test`                                     |
+| TSX element evaluation, reconciliation, and action registry                                                              | `@sytui/jsx`            | [`packages/sytui-jsx/src/`](../packages/sytui-jsx/src/); `npm --workspace=@sytui/jsx run test`                                  |
+| Stateful keyboard, pointer, focus, and domain controllers                                                                | `@sytui/controllers`    | [`packages/sytui-controllers/src/`](../packages/sytui-controllers/src/); `npm --workspace=@sytui/controllers run test`          |
+| Responsive layout primitives                                                                                             | `@sytui/primitives`     | [`packages/sytui-primitives/src/`](../packages/sytui-primitives/src/); `npm --workspace=@sytui/primitives run test`             |
+| Framework-neutral semantic and lifecycle primitives                                                                      | `@sytui/core`           | [`packages/sytui-core/src/`](../packages/sytui-core/src/); `npm --workspace=@sytui/core run test`                               |
+| Versioned semantic contract and generated contract artifacts                                                             | `@sytui/spec`           | [`packages/sytui-spec/src/`](../packages/sytui-spec/src/); `npm --workspace=@sytui/spec run test`                               |
+| Deterministic headless conformance and benchmark harness                                                                 | `@sytui/testing`        | [`packages/sytui-testing/src/`](../packages/sytui-testing/src/); `npm --workspace=@sytui/testing run test`                      |
+| Node loader, process-stream adapter, and physical output boundary                                                        | `@sytui/host-node`      | [`packages/sytui-host-node/src/`](../packages/sytui-host-node/src/); `npm --workspace=@sytui/host-node run test`                |
+| Bounded wire values, mutation batches, event records, and revisions                                                      | `sytui-protocol`        | [`crates/sytui-protocol/`](../crates/sytui-protocol/); `npm run check:rust`                                                     |
+| Native retained tree, layout geometry, Unicode/text cells, composition, frame rendering, frame diff, and render encoding | `sytui-engine`          | [`crates/sytui-engine/`](../crates/sytui-engine/); `npm run check:rust`                                                         |
+| Native terminal lifecycle, platform operations, input parsing, capabilities, and terminal IO                             | `sytui-terminal`        | [`crates/sytui-terminal/`](../crates/sytui-terminal/); `npm run check:rust`                                                     |
+| Private Node-API translation between TypeScript and native crates                                                        | `sytui-napi`            | [`crates/sytui-napi/`](../crates/sytui-napi/); `npm run check:rust`                                                             |
+| Extension contract and versioned admission types                                                                         | `@sytui/extension-sdk`  | [`packages/sytui-extension-sdk/src/`](../packages/sytui-extension-sdk/src/); `npm --workspace=@sytui/extension-sdk run test`    |
+| Extension supervision and controlled integration policy                                                                  | `@sytui/extension-host` | [`packages/sytui-extension-host/src/`](../packages/sytui-extension-host/src/); `npm --workspace=@sytui/extension-host run test` |
+
+The extension packages (`@sytui/extension-sdk` and
+`@sytui/extension-host`) own extension contracts and supervision policy. They
+consume the public semantic boundary; they must not reach into retained
+engine or terminal implementation details. Their focused check is
+`npm --workspace=@sytui/extension-host run test` or
+`npm --workspace=@sytui/extension-sdk run test` as appropriate.
+
+## Commit, wake, and drain flow
+
+One native frame follows this sequence:
+
+1. A component or controller changes source state or requests an action. The
+   TypeScript source scheduler coalesces invalidation and the TSX reconciler
+   evaluates components and emits a bounded, revisioned mutation batch.
+2. The facade admits that batch to a `NativeSession` with its scene and
+   viewport witness. Admission is synchronous and bounded; it does not wait
+   for native rendering.
+3. The native worker applies the batch to the retained tree, solves layout,
+   materializes Unicode-safe text cells, composes the frame, and queues framed
+   output. Completion evidence is kept in a bounded native queue.
+4. A transition from an empty ready queue to a non-empty ready queue invokes
+   the payload-free wake handler. The wake is a scheduling hint, not the event
+   payload and not proof that a particular event is still available.
+5. The TypeScript host schedules a bounded drain, reads completed commit
+   evidence and framed output, and sends bytes through the host's serialized
+   physical writer. Draining is ordered and may be repeated until the ready
+   queue is empty.
+6. Terminal input, resize, signals, and composition are admitted through the
+   native session. The host drains revisioned semantic records in order and
+   routes them to the TypeScript interaction host and action handlers. A
+   resulting state change starts the next cycle.
+
+The native API exposes separate pending and ready counts so a host can avoid a
+busy loop and can distinguish admitted work from completed work. Disposal
+stops admission, drains or discards only according to the session contract,
+restores terminal state, removes the wake handler, and releases the worker
+before the public app is considered closed.
+
+## Adding a change
+
+Start from a clean checkout and inspect the owner row before editing. For work
+that will be integrated by a coordinator, use a real worktree and keep one
+ticket and one write scope per branch:
+
+```sh
+git status --short --branch
+git worktree add -b work/<topic> ../sytui-<topic> dev
+cd ../sytui-<topic>
+```
+
+Make the smallest change in the owning package or crate, add a deterministic
+focused test, and run the narrowest owner check. Before handoff, run the
+repository gates, commit only the intended files, and leave the worktree
+clean:
+
+```sh
+npm run check
+npm run check:rust
+git diff --check
+git status --short --branch
+git add <owned-files>
+git commit -m "<type>(<scope>): <imperative summary>"
+```
+
+The coordinator rebases a prepared branch onto the current integrated `dev`,
+runs the gates again on that exact snapshot, and merges in dependency order.
+Do not stage another worker's files, rewrite an unowned change, push, publish,
+or treat a green isolated check as permission to bypass a declared gate.
+
+## Canonical validation
+
+Run `npm ci` once for a clean dependency installation. The commands below are
+the canonical checks; package-local checks are for iteration and do not replace
+the full gate.
+
+| Command                                                   | Covers                                                                                           |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `npm run check`                                           | TypeScript build, strict typecheck, denied-warning lint, format check, tests, and package checks |
+| `npm run check:rust`                                      | Rust formatting, locked workspace check, Clippy, tests, and locked metadata                      |
+| `npm run pack`                                            | Package metadata and packed-consumer checks exposed by each workspace                            |
+| `npm run bench`                                           | The retained representative benchmark harness when present                                       |
+| `npm --workspace=@sytui/host-node run runtime:smoke:node` | Packed native host smoke under Node                                                              |
+| `npm --workspace=@sytui/host-node run runtime:smoke:bun`  | Packed native host smoke under Bun                                                               |
+| `npm --workspace=@example/sytui-showcase run check`       | Showcase build, tests, lint, format, and packed install                                          |
+| `npm --workspace=@example/sytui-agent-console run check`  | Agent Console consumer and packed install checks                                                 |
+| `npm --workspace=@example/sytui-pty-smoke run check`      | POSIX PTY example and packed install checks                                                      |
+
+For a release-bound branch, rebase first and rerun the complete aggregate
+command before handoff:
+
+```sh
+git rebase dev && npm run check && npm run check:rust && npm run bench && npm run pack:check --workspaces --if-present
+```
+
+See [Contributing](../CONTRIBUTING.md) for the short checklist and
+[CI](../.github/workflows/ci.yml) for the machine-run gate definitions.

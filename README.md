@@ -1,33 +1,35 @@
 # SyTUI
 
 SyTUI is a TypeScript and TSX framework for terminal user interfaces. The
-extracted baseline provides a semantic, framework-neutral core; a Node terminal
-host; first-party TSX authoring; reusable UI components; and deterministic
-testing.
+workspace provides a semantic, framework-neutral core; first-party TSX
+authoring; reusable UI components; a native Rust execution path; and
+deterministic testing.
 
-The current repository is an extracted TypeScript baseline. Workspace packages
-are kept together so their contracts, tests, and packed-consumer checks can be
-validated as one unit.
+The TypeScript authoring and control plane is kept beside the native Rust
+workspace so their contracts, tests, and packed-consumer checks can be
+validated as one unit. See the [architecture guide](docs/architecture.md) for
+the ownership boundary and contributor workflow.
 
 ## Package map
 
-| Package                 | Role                                                                       |
-| ----------------------- | -------------------------------------------------------------------------- |
-| `sytui`                 | Public convenience facade and `sytui/ui` entry points                      |
-| `@sytui/spec`           | Versioned framework-neutral semantic contracts                             |
-| `@sytui/core`           | Headless semantic host, lifecycle, recovery, themes, and rendering helpers |
-| `@sytui/host-node`      | Node terminal lifecycle, input parsing, capabilities, and output boundary  |
-| `@sytui/jsx`            | Native JSX runtime and semantic authoring model                            |
-| `@sytui/controllers`    | Keyboard, pointer, focus, and interaction controllers                      |
-| `@sytui/primitives`     | Lower-level responsive layout primitives                                   |
-| `@sytui/ui`             | Application-facing terminal components and widgets                         |
-| `@sytui/testing`        | Deterministic headless testing and conformance helpers                     |
-| `@sytui/extension-sdk`  | Versioned extension contract                                               |
-| `@sytui/extension-host` | Supervised extension host for controlled integrations                      |
+| Package                 | Role                                                              |
+| ----------------------- | ----------------------------------------------------------------- |
+| `sytui`                 | Public convenience facade and `sytui/ui` entry points             |
+| `@sytui/spec`           | Versioned framework-neutral semantic contracts                    |
+| `@sytui/core`           | Headless semantic host, lifecycle, recovery, and themes           |
+| `@sytui/host-node`      | Node process adapter, native loader, and physical output boundary |
+| `@sytui/jsx`            | Native JSX runtime and semantic authoring model                   |
+| `@sytui/controllers`    | Keyboard, pointer, focus, and interaction controllers             |
+| `@sytui/primitives`     | Lower-level responsive layout primitives                          |
+| `@sytui/ui`             | Application-facing terminal components and widgets                |
+| `@sytui/testing`        | Deterministic headless testing and conformance helpers            |
+| `@sytui/extension-sdk`  | Versioned extension contract                                      |
+| `@sytui/extension-host` | Supervised extension host for controlled integrations             |
 
 The `sytui` facade is the preferred application entry point. Applications
-should not depend on private renderer or terminal-host internals unless they
-are building a controlled integration.
+should not depend on private native renderer or terminal-host internals unless
+they are building a controlled integration. Native crate ownership is listed in
+the [architecture guide](docs/architecture.md#ownership-map).
 
 ## Requirements
 
@@ -145,6 +147,9 @@ preserving proxy and certificate settings needed to reach crates.io. It
 validates the pinned Rust toolchain and its recorded provenance before running
 child gates. Release checks support Linux and macOS; Windows fails closed until
 its MSVC and SDK environment can be validated.
+The [architecture guide](docs/architecture.md) describes the source owners,
+native event wake/drain handoff, real-worktree contribution flow, and the
+release-bound validation command.
 
 Keep tests deterministic: do not require credentials, network access, a real
 clock, or a user repository. PTY checks are explicit integration checks and

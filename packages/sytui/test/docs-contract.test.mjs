@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 
 const PACKAGE_ROOT = join(import.meta.dirname, "..");
@@ -15,6 +15,7 @@ const NATIVE_ARTIFACT_MANIFEST = join(
   REPOSITORY_ROOT,
   "packages/sytui-host-node/native-artifacts.json",
 );
+const ARCHITECTURE_DOCUMENT = join(REPOSITORY_ROOT, "docs/architecture.md");
 const readDoc = (path) => readFileSync(join(PACKAGE_ROOT, path), "utf8");
 const specManifest = JSON.parse(
   readFileSync(join(PACKAGE_ROOT, "../../spec/sytui/manifest.json"), "utf8"),
@@ -257,6 +258,120 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(api, /className=\{cx\("card"\)\}/u);
   for (const name of ["defineTheme", "createThemeProvider", "token", "glyph"]) {
     assert.equal(readme.includes(`\x60${name}\x60`), true, `missing theme helper: ${name}`);
+  }
+});
+
+test("keeps architecture ownership links and validation commands executable", () => {
+  const architecture = readFileSync(ARCHITECTURE_DOCUMENT, "utf8");
+  const repositoryReadme = readFileSync(join(REPOSITORY_ROOT, "README.md"), "utf8");
+  const contributing = readFileSync(join(REPOSITORY_ROOT, "CONTRIBUTING.md"), "utf8");
+
+  assert.equal(repositoryReadme.includes("[architecture guide](docs/architecture.md)"), true);
+  assert.equal(contributing.includes("[architecture guide](docs/architecture.md)"), true);
+  assert.equal(contributing.includes("npm --workspace=@sytui/ui run typecheck"), false);
+  assert.match(architecture, /Physical terminal output/u);
+  assert.match(
+    architecture,
+    /```text[\s\S]*TypeScript authoring and control plane[\s\S]*sytui-engine[\s\S]*Physical terminal output[\s\S]*```/u,
+  );
+
+  for (const responsibility of [
+    "components",
+    "reconciliation",
+    "source state",
+    "actions",
+    "retained tree",
+    "layout",
+    "text/cells",
+    "frame rendering",
+    "terminal lifecycle",
+    "wake handler",
+    "bounded drain",
+  ]) {
+    assert.equal(
+      architecture.includes(responsibility),
+      true,
+      `missing ownership term: ${responsibility}`,
+    );
+  }
+
+  const links = architecture
+    .split("](")
+    .slice(1)
+    .map((suffix) => suffix.split(")", 1)[0].split("#", 1)[0]);
+  for (const target of links) {
+    assert.equal(
+      existsSync(join(dirname(ARCHITECTURE_DOCUMENT), target)),
+      true,
+      `architecture link target is missing: ${target}`,
+    );
+  }
+
+  const rootManifest = JSON.parse(readFileSync(join(REPOSITORY_ROOT, "package.json"), "utf8"));
+  for (const script of ["check", "check:rust", "pack", "bench"]) {
+    assert.equal(typeof rootManifest.scripts?.[script], "string", `missing root script: ${script}`);
+    assert.equal(
+      architecture.includes(`npm run ${script}`),
+      true,
+      `command not documented: npm run ${script}`,
+    );
+  }
+
+  const workspaceCommands = [
+    ["npm --workspace=sytui run test", "packages/sytui/package.json", "test"],
+    [
+      "npm --workspace=@sytui/controllers run test",
+      "packages/sytui-controllers/package.json",
+      "test",
+    ],
+    ["npm --workspace=@sytui/core run test", "packages/sytui-core/package.json", "test"],
+    ["npm --workspace=@sytui/spec run test", "packages/sytui-spec/package.json", "test"],
+    ["npm --workspace=@sytui/testing run test", "packages/sytui-testing/package.json", "test"],
+    ["npm --workspace=@sytui/ui run test", "packages/sytui-ui/package.json", "test"],
+    [
+      "npm --workspace=@sytui/primitives run test",
+      "packages/sytui-primitives/package.json",
+      "test",
+    ],
+    [
+      "npm --workspace=@sytui/extension-sdk run test",
+      "packages/sytui-extension-sdk/package.json",
+      "test",
+    ],
+    [
+      "npm --workspace=@sytui/extension-host run test",
+      "packages/sytui-extension-host/package.json",
+      "test",
+    ],
+    [
+      "npm --workspace=@sytui/host-node run runtime:smoke:node",
+      "packages/sytui-host-node/package.json",
+      "runtime:smoke:node",
+    ],
+    [
+      "npm --workspace=@example/sytui-showcase run check",
+      "examples/sytui-showcase/package.json",
+      "check",
+    ],
+    [
+      "npm --workspace=@example/sytui-agent-console run check",
+      "examples/sytui-agent-console/package.json",
+      "check",
+    ],
+    [
+      "npm --workspace=@example/sytui-pty-smoke run check",
+      "examples/sytui-pty-smoke/package.json",
+      "check",
+    ],
+  ];
+  for (const [command, manifestPath, script] of workspaceCommands) {
+    assert.equal(architecture.includes(command), true, `command not documented: ${command}`);
+    const manifest = JSON.parse(readFileSync(join(REPOSITORY_ROOT, manifestPath), "utf8"));
+    assert.equal(
+      typeof manifest.scripts?.[script],
+      "string",
+      `missing workspace script: ${manifest.name} ${script}`,
+    );
   }
 });
 
