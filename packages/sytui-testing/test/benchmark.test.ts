@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { loadNativeBinding } from "@sytui/host-node";
+
 import { runTierABenchmarks } from "../src/index.ts";
 import { adapterProbe } from "./fixtures/benchmark-adapter.ts";
 
@@ -49,6 +51,27 @@ describe("SyTUI Tier A headless benchmarks", () => {
     const measurement = report.measurements.at(0);
     expect(measurement?.counters.queuePeak).toBe(1);
     expect(measurement?.result.queuePeak).toBe(1);
+  });
+
+  it("binds report identity to the verified native artifact", () => {
+    const identity = loadNativeBinding().artifactIdentity;
+    expect(identity).toBeDefined();
+    const report = runTierABenchmarks({ workloads: ["W00"], samples: 1, warmup: 0 });
+
+    expect(report.artifactHash).toBe(identity?.sha256);
+    expect(report.environment.compiler).toBe(identity?.compiler);
+    expect(report.environment.routeHash).toBe(identity?.routeHash);
+  });
+
+  it("rejects benchmark identity overrides that do not match the native artifact", () => {
+    expect(() =>
+      runTierABenchmarks({
+        environment: { artifactHash: "0".repeat(64) },
+        workloads: ["W00"],
+        samples: 1,
+        warmup: 0,
+      }),
+    ).toThrow("benchmark artifactHash must match the verified native artifact");
   });
 
   it("rejects a Tier A run without the W09 adapter proof", () => {

@@ -10,6 +10,7 @@ import {
   NATIVE_BUILD_CONFIGURATION,
   resolveNativeArtifactPath,
 } from "../src/index.ts";
+import type { NativeArtifactIdentity } from "../src/native.ts";
 import {
   readNativeArtifactManifest,
   type NativeArtifactCell,
@@ -25,6 +26,13 @@ import {
 function testArtifactFailure(code: string, message: string, path?: string): Error {
   const location = path === undefined ? "" : ` (${path})`;
   return new Error(`${code}: ${message}${location}`);
+}
+
+function requiredNativeIdentity(
+  identity: NativeArtifactIdentity | undefined,
+): NativeArtifactIdentity {
+  if (identity === undefined) throw new Error("native binding did not expose artifact identity");
+  return identity;
 }
 
 function provenanceDigest(path: string): Record<string, unknown> {
@@ -279,6 +287,20 @@ describe("host native loader", () => {
     const session = createNativeSession();
     const constructed = new binding.NativeSession();
     expect(typeof binding.create).toBe("function");
+    const identity = requiredNativeIdentity(binding.artifactIdentity);
+    expect(identity.artifact).toBe(NATIVE_BUILD_CONFIGURATION.artifact);
+    expect(identity.bytes).toBe(readFileSync(artifactPath).byteLength);
+    expect(identity.cell.length).toBeGreaterThan(0);
+    expect(identity.compiler.length).toBeGreaterThan(0);
+    expect(identity.profile.length).toBeGreaterThan(0);
+    expect(identity.routeHash).toMatch(/^[a-f0-9]{64}$/u);
+    expect(identity.runtimeAbi).toBe(NATIVE_PROVENANCE_SCHEMA.runtimeAbi);
+    expect(identity.sha256).toMatch(/^[a-f0-9]{64}$/u);
+    expect(identity.sourceRevision).toMatch(/^[a-f0-9]{40}$/u);
+    expect(identity.sourceTreeSha256).toMatch(/^[a-f0-9]{64}$/u);
+    expect(identity.target.length).toBeGreaterThan(0);
+    expect(session.artifactIdentity).toEqual(identity);
+    expect(constructed.artifactIdentity).toEqual(identity);
     expect(session.isDisposed()).toBe(false);
     expect(constructed.isDisposed()).toBe(false);
     session.dispose();

@@ -22,12 +22,14 @@ import { BenchmarkFailure, type BenchmarkPhase } from "./benchmarks.ts";
 import {
   nativeInput,
   nativeInputBytes,
+  nativeFrameProof,
   nativeInputProof,
   nativeInputRecord,
   nativeRectCenter,
   nativeRectProof,
   nativeScrollProof,
   nativeSizeProof,
+  nativeW01FrameEvidence,
   runNativeW07Interaction,
   waitForNativeReadyCount,
 } from "./benchmarks-native-interaction.ts";
@@ -122,6 +124,7 @@ export interface NativeWorkloadOutputReceipt {
 export interface NativeWorkloadCommit {
   readonly acknowledgement: NativeCommitAcknowledgement;
   readonly applied: NativeAppliedCommit;
+  readonly nodeCount: number;
   readonly output: NativeWorkloadOutputReceipt | null;
 }
 
@@ -244,6 +247,7 @@ function nativePanelBatch(transaction: number): Uint8Array {
     });
   }
   operations.push(
+    { handle: nativeHandle(27), kind: "set-text", text: "owner 界" },
     nativeStyle(root, "direction", nativeText("row")),
     nativeStyle(root, "width", nativeText("cells:120")),
     nativeStyle(root, "height", nativeText("cells:40")),
@@ -277,6 +281,9 @@ function nativeFocusBatch(transaction: number): Uint8Array {
     });
   }
   operations.push(
+    { handle: root, kind: "set-text", text: "background" },
+    { handle: nativeHandle(2), kind: "set-text", text: "scroll owner 界" },
+    { handle: nativeHandle(4), kind: "set-text", text: "modal owner 👨" },
     { handle: nativeHandle(35), kind: "create-text", parent: nativeHandle(4), text: "modal" },
     nativeStyle(root, "width", nativeText("cells:80")),
     nativeStyle(root, "height", nativeText("cells:24")),
@@ -404,6 +411,8 @@ function nativeCommit(
   session: NativeSessionHandle,
   bytes: Uint8Array,
   context: NativeCommitContext,
+  phases?: Record<BenchmarkPhase, number>,
+  nowMicros?: () => number,
 ): NativeWorkloadCommit {
   const commitWithContext = session.commitWithContext;
   if (commitWithContext === undefined) {
@@ -412,19 +421,25 @@ function nativeCommit(
       "native benchmark artifact does not expose commit context",
     );
   }
-  const acknowledgement = commitWithContext.call(session, bytes, context);
+  const measure = <Value>(name: BenchmarkPhase, work: () => Value): Value =>
+    phases === undefined || nowMicros === undefined ? work() : phase(phases, name, nowMicros, work);
+  const acknowledgement = measure("admission", () =>
+    commitWithContext.call(session, bytes, context),
+  );
   if (!acknowledgement.accepted) {
     throw new BenchmarkFailure(
       "SYTUI_BENCHMARK_WORKLOAD_FAILED",
       `native benchmark commit ${acknowledgement.transaction} was not accepted`,
     );
   }
-  waitForNativeReady(session, acknowledgement.transaction);
-  const event = session
-    .drainEvents(128)
-    .find((candidate) => candidate.transaction === acknowledgement.transaction);
+  measure("layout", () => waitForNativeReady(session, acknowledgement.transaction));
+  const event = measure("composition", () =>
+    session
+      .drainEvents(128)
+      .find((candidate) => candidate.transaction === acknowledgement.transaction),
+  );
   const applied = event?.applied;
-  if (applied === undefined) {
+  if (event === undefined || applied === undefined) {
     throw new BenchmarkFailure(
       "SYTUI_BENCHMARK_WORKLOAD_FAILED",
       `native benchmark commit ${acknowledgement.transaction} did not publish applied evidence`,
@@ -443,7 +458,7 @@ function nativeCommit(
       `native benchmark commit ${acknowledgement.transaction} published mismatched evidence`,
     );
   }
-  const output = drainNativeOutput(session, applied.transaction);
+  const output = measure("adapter", () => drainNativeOutput(session, applied.transaction));
   if (
     output !== null &&
     ((applied.frame !== undefined && output.frame !== applied.frame) ||
@@ -457,6 +472,7 @@ function nativeCommit(
   return Object.freeze({
     acknowledgement,
     applied,
+    nodeCount: event.nodeCount,
     output,
   });
 }
@@ -482,6 +498,7 @@ function nativeCommitProof(commit: NativeWorkloadCommit): JsonValue {
       sceneRevision: applied.sceneRevision,
       transaction: applied.transaction,
     },
+    nodeCount: commit.nodeCount,
     output:
       output === null
         ? null
@@ -536,6 +553,8 @@ function recordNativeCounters(target: MutableCounters, commit: NativeWorkloadCom
 function nativeTreeSweep(
   mutationCount: number,
   transaction: number,
+  phases: Record<BenchmarkPhase, number>,
+  nowMicros: () => number,
 ): readonly NativeWorkloadCommit[] {
   return withNativeSession((session) => {
     const commits: NativeWorkloadCommit[] = [];
@@ -546,7 +565,15 @@ function nativeTreeSweep(
       (node) => `node-${node - 1}`,
     );
     for (const batch of baseBatches) {
-      commits.push(nativeCommit(session, batch, nativeContext("1", "1", 120, 40, "w02-base")));
+      commits.push(
+        nativeCommit(
+          session,
+          batch,
+          nativeContext("1", "1", 120, 40, "w02-base"),
+          phases,
+          nowMicros,
+        ),
+      );
       nextTransaction += 1;
     }
     const updateBatches = nativeUpdateBatches(
@@ -555,7 +582,15 @@ function nativeTreeSweep(
       (node) => `changed-${node - 2}`,
     );
     for (const batch of updateBatches) {
-      commits.push(nativeCommit(session, batch, nativeContext("2", "1", 120, 40, "w02-mutation")));
+      commits.push(
+        nativeCommit(
+          session,
+          batch,
+          nativeContext("2", "1", 120, 40, "w02-mutation"),
+          phases,
+          nowMicros,
+        ),
+      );
       nextTransaction += 1;
     }
     return Object.freeze(commits);
@@ -566,12 +601,12 @@ export function runNativeW00(nowMicros: () => number): WorkloadExecution {
   const phases = emptyPhases();
   const counters = baseCounters();
   const commit = withNativeSession((session) =>
-    phase(phases, "admission", nowMicros, () =>
-      nativeCommit(
-        session,
-        nativeRootBatch(1, "empty-shell"),
-        nativeContext("1", "1", 80, 24, "w00-frame"),
-      ),
+    nativeCommit(
+      session,
+      nativeRootBatch(1, "empty-shell"),
+      nativeContext("1", "1", 80, 24, "w00-frame"),
+      phases,
+      nowMicros,
     ),
   );
   recordNativeCounters(counters, commit);
@@ -605,12 +640,12 @@ export function runNativeW01(nowMicros: () => number): WorkloadExecution {
   });
   const targetNodes = Object.freeze([1, 2, 3, 4, 5, 6, 7]);
   const interaction = withNativeSession((session) => {
-    const commit = phase(phases, "admission", nowMicros, () =>
-      nativeCommit(
-        session,
-        nativePanelBatch(1),
-        nativeContext("1", "1", 120, 40, "w01-frame", targetNodes, [overlay]),
-      ),
+    const commit = nativeCommit(
+      session,
+      nativePanelBatch(1),
+      nativeContext("1", "1", 120, 40, "w01-frame", targetNodes, [overlay]),
+      phases,
+      nowMicros,
     );
     const geometry = nativeGeometry(commit);
     const overlayPlacement = geometry.placements.find(
@@ -629,6 +664,7 @@ export function runNativeW01(nowMicros: () => number): WorkloadExecution {
         "native W01 overlay receipt did not prove clipping and paint order",
       );
     }
+    const { frame, overlaySpan } = nativeW01FrameEvidence(commit.applied, clipped);
     const [column, row] = nativeRectCenter(clipped);
     const input = phase(phases, "interaction", nowMicros, () =>
       nativeInput(session, nativeInputBytes(column, row), commit.applied.transaction),
@@ -647,9 +683,19 @@ export function runNativeW01(nowMicros: () => number): WorkloadExecution {
         "native W01 interaction receipts did not contain focus and pointer evidence",
       );
     }
-    return Object.freeze({ column, commit, focus, input, overlayPlacement, pointer, row });
+    return Object.freeze({
+      column,
+      commit,
+      focus,
+      frame,
+      input,
+      overlayPlacement,
+      overlaySpan,
+      pointer,
+      row,
+    });
   });
-  const { commit, focus, input, overlayPlacement, pointer } = interaction;
+  const { commit, focus, frame, input, overlayPlacement, overlaySpan, pointer } = interaction;
   recordNativeCounters(counters, commit);
   const geometry = nativeGeometry(commit);
   return finish(
@@ -661,12 +707,20 @@ export function runNativeW01(nowMicros: () => number): WorkloadExecution {
         target: pointer.target?.node ?? null,
       },
       frame: commit.applied.frame ?? commit.output?.frame ?? null,
+      nativeFrame: nativeFrameProof(frame, ["界"]),
       geometryHash: geometry.geometryHash,
       input: nativeInputProof(input),
       overlay: {
         clippedRect: nativeRectProof(overlayPlacement.clippedRect),
         nativeNode: overlayPlacement.nativeNode,
         rect: nativeRectProof(overlayPlacement.rect),
+        span: {
+          column: overlaySpan.column,
+          id: overlaySpan.id,
+          row: overlaySpan.row,
+          text: overlaySpan.text,
+          width: overlaySpan.width,
+        },
         zIndex: overlayPlacement.zIndex,
       },
       placements: geometry.placements.length,
@@ -687,9 +741,7 @@ export function runNativeW02(nowMicros: () => number): WorkloadExecution {
       W02_MUTABLE_NODE_COUNT,
       Math.floor((W02_NODE_COUNT * percentage) / 100),
     );
-    const result = phase(phases, "admission", nowMicros, () => {
-      return nativeTreeSweep(mutationCount, 1);
-    });
+    const result = nativeTreeSweep(mutationCount, 1, phases, nowMicros);
     for (const commit of result) recordNativeCounters(counters, commit);
     const finalCommit = result[result.length - 1];
     if (finalCommit === undefined) {
@@ -721,6 +773,8 @@ export function runNativeW07(nowMicros: () => number): WorkloadExecution {
         session,
         nativeFocusBatch(1),
         nativeContext("1", "1", 80, 24, "w07-frame", targetNodes, overlays),
+        phases,
+        nowMicros,
       ),
   );
   const {

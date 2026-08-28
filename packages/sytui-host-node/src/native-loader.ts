@@ -13,6 +13,10 @@ import {
   type NativeSessionHandle,
 } from "./native.ts";
 import {
+  selectAttestedProvenanceCell as selectProvenanceCell,
+  verifiedNativeArtifactIdentity,
+} from "./native-artifact-identity.ts";
+import {
   assertRuntimeSupported,
   currentPlatformSelection,
   nativeCell,
@@ -38,6 +42,7 @@ import {
   verifyArtifactChecksumSidecar,
   verifyCompatibilityAttestationFile,
 } from "./native-loader-integrity.ts";
+export { selectAttestedProvenanceCell } from "./native-artifact-identity.ts";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PACKAGE_MANIFEST_PATH = join(PACKAGE_ROOT, "package.json");
@@ -386,20 +391,6 @@ function verifyAttestationNoticeFiles(header: AttestationHeader): void {
   }
 }
 
-export function selectAttestedProvenanceCell(
-  provenance: JsonRecord,
-  cellId: string,
-): JsonRecord | null {
-  if (provenance.aggregate === true) {
-    if (!Array.isArray(provenance.cells)) return null;
-    const matches = provenance.cells.filter(
-      (value): value is JsonRecord => isRecord(value) && value.cell === cellId,
-    );
-    return matches.length === 1 ? (matches[0] ?? null) : null;
-  }
-  return provenance.cell === cellId ? provenance : null;
-}
-
 function isSelectedProvenanceValid(
   header: AttestationHeader,
   descriptor: NativeArtifactManifest["artifacts"][string],
@@ -597,7 +588,7 @@ function verifySelectedProvenance(
       header.path,
     );
   }
-  const provenanceCell = selectAttestedProvenanceCell(provenance, cellId);
+  const provenanceCell = selectProvenanceCell(provenance, cellId);
   const build = assertAttestationRecord(header.value, "build", header.path);
   if (provenanceCell !== null) verifyProvenanceNoticeFiles(provenanceCell, header.path);
   if (
@@ -679,7 +670,7 @@ function verifyNativeArtifactAttestation(
   descriptor: NativeArtifactManifest["artifacts"][string],
   selection: ReturnType<typeof currentPlatformSelection>,
   artifactManifest: NativeArtifactManifest,
-): void {
+): AttestationHeader {
   if (descriptor.attestation === undefined) {
     throw nativeArtifactFailure(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -696,6 +687,7 @@ function verifyNativeArtifactAttestation(
     attestationPath,
     nativeArtifactFailure,
   );
+  return header;
 }
 
 function nativeArtifactManifest(): NativeArtifactManifest {
@@ -786,7 +778,7 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
   }
   verifyArtifactIntegrity(artifactPath, selected, nativeArtifactFailure);
   verifyArtifactChecksumSidecar(PACKAGE_ROOT, selected, nativeArtifactFailure);
-  verifyNativeArtifactAttestation(selected, selection, manifest);
+  const attestation = verifyNativeArtifactAttestation(selected, selection, manifest);
   let loaded: unknown;
   try {
     loaded = requireNative(artifactPath);
@@ -797,7 +789,21 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
       artifactPath,
     );
   }
-  return asNativeBinding(loaded, artifactPath);
+  const provenancePath = resolve(PACKAGE_ROOT, PROVENANCE_BUILD_RECORD_PATHS.provenance);
+  const artifactIdentity = verifiedNativeArtifactIdentity(
+    {
+      artifactPath,
+      artifactSize: attestation.artifactSize,
+      artifactDigest: attestation.artifactDigest,
+      attestation: attestation.value,
+      attestationPath: attestation.path,
+      cell: attestation.cell,
+      descriptor: selected,
+      provenance: readAttestation(provenancePath),
+    },
+    (message, path) => nativeArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, path),
+  );
+  return asNativeBinding(loaded, artifactPath, artifactIdentity);
 }
 
 export function createNativeSession(options: NativeLoaderOptions = {}): NativeSessionHandle {

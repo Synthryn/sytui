@@ -271,6 +271,7 @@ export {
 export { isOwnedNativeLoaderError } from "./native-loader-error.ts";
 export type {
   NativeBinding,
+  NativeArtifactIdentity,
   NativeBuildConfiguration,
   NativeCommitAcknowledgement,
   NativeAppliedCommit,

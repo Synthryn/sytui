@@ -1,5 +1,7 @@
 import {
   createNativeSession,
+  type NativeAppliedCommit,
+  type NativeFrameSnapshot,
   type NativeInputDrain,
   type NativeInputRecord,
   type NativeInteractionGeometry,
@@ -199,6 +201,98 @@ export function nativeRectIntersection(left: NativeRect, right: NativeRect): Nat
   return { column, row, width: rightColumn - column, height: bottomRow - row };
 }
 
+export interface NativeW01FrameEvidence {
+  readonly frame: NativeFrameSnapshot;
+  readonly overlaySpan: NativeFrameSnapshot["spans"][number];
+}
+
+export function nativeFrameEvidence(applied: NativeAppliedCommit): NativeFrameSnapshot {
+  const frame = applied.nativeFrame;
+  if (frame === undefined) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native benchmark commit ${applied.transaction} did not publish frame evidence`,
+    );
+  }
+  if (frame.columns !== applied.columns || frame.rows !== applied.rows) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native benchmark commit ${applied.transaction} published mismatched frame dimensions`,
+    );
+  }
+  return frame;
+}
+
+function frameSpanIntersects(
+  span: NativeFrameSnapshot["spans"][number],
+  rect: NativeRect,
+): boolean {
+  return (
+    span.column < rect.column + rect.width &&
+    span.column + span.width > rect.column &&
+    span.row < rect.row + rect.height &&
+    span.row + 1 > rect.row
+  );
+}
+
+function frameHasEmptyCell(frame: NativeFrameSnapshot, rect: NativeRect): boolean {
+  const startColumn = Math.max(0, rect.column);
+  const endColumn = Math.min(frame.columns, rect.column + rect.width);
+  const startRow = Math.max(0, rect.row);
+  const endRow = Math.min(frame.rows, rect.row + rect.height);
+  for (let row = startRow; row < endRow; row += 1) {
+    for (let column = startColumn; column < endColumn; column += 1) {
+      const cell = frame.cells[row * frame.columns + column];
+      if (cell?.kind === "empty") return true;
+    }
+  }
+  return false;
+}
+
+export function nativeW01FrameEvidence(
+  applied: NativeAppliedCommit,
+  clipped: NativeRect,
+): NativeW01FrameEvidence {
+  const frame = nativeFrameEvidence(applied);
+  const overlaySpan = frame.spans.find(
+    (span) => span.text === "界" && span.width === 2 && frameSpanIntersects(span, clipped),
+  );
+  if (overlaySpan === undefined || !frameHasEmptyCell(frame, clipped)) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native W01 frame did not prove a wide overlay span and transparent cells",
+    );
+  }
+  const overlayCell = frame.cells[overlaySpan.row * frame.columns + overlaySpan.column];
+  if (overlayCell?.kind !== "head" || overlayCell.spanId !== overlaySpan.id) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native W01 frame span and cell witnesses were inconsistent",
+    );
+  }
+  return Object.freeze({ frame, overlaySpan });
+}
+
+export function nativeFrameProof(frame: NativeFrameSnapshot, texts: readonly string[]): JsonValue {
+  const spans = frame.spans
+    .filter((span) => texts.includes(span.text))
+    .map((span) => ({
+      column: span.column,
+      id: span.id,
+      row: span.row,
+      text: span.text,
+      width: span.width,
+    }));
+  return {
+    cellCount: frame.cells.length,
+    columns: frame.columns,
+    frameHash: frame.frameHash,
+    rows: frame.rows,
+    spanCount: frame.spans.length,
+    spans,
+  };
+}
+
 function nativeInteractionGeometry(commit: NativeWorkloadCommit): NativeInteractionGeometry {
   const geometry = commit.applied.geometry;
   if (geometry === undefined) {
@@ -295,7 +389,7 @@ export function runNativeW07Interaction(
   });
   const session = createNativeSession();
   try {
-    const applied = measure("admission", () => commit(session, [modal, popover]));
+    const applied = commit(session, [modal, popover]);
     const geometry = nativeInteractionGeometry(applied);
     const evidence = nativeW07GeometryEvidence(geometry, popover, modal);
     const [overlapColumn, overlapRow] = nativeRectCenter(evidence.overlap);

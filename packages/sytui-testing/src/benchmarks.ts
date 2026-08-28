@@ -10,6 +10,7 @@ import {
   type ContractResult,
   type JsonValue,
 } from "@sytui/spec";
+import { loadNativeBinding, type NativeArtifactIdentity } from "@sytui/host-node";
 
 import {
   addCounters,
@@ -143,6 +144,17 @@ const PHASES: readonly BenchmarkPhase[] = Object.freeze([
 
 const ZERO_HASH = "0".repeat(64);
 
+function verifiedNativeBenchmarkIdentity(): NativeArtifactIdentity {
+  const identity = loadNativeBinding().artifactIdentity;
+  if (identity === undefined) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native benchmark binding did not expose verified artifact identity",
+    );
+  }
+  return identity;
+}
+
 function wallClockMicros(): number {
   return Math.max(0, Math.round(performance.now() * 1000));
 }
@@ -150,9 +162,27 @@ function wallClockMicros(): number {
 export function createBenchmarkEnvironment(
   options: BenchmarkEnvironmentOptions = {},
 ): BenchmarkEnvironment {
+  const identity = verifiedNativeBenchmarkIdentity();
   const cpu = cpus()[0]?.model ?? "unknown cpu";
   const nodeVersion = process.versions.node;
-  const artifactHash = options.artifactHash ?? sha256Text("sytui-benchmark:0.1");
+  if (options.artifactHash !== undefined && options.artifactHash !== identity.sha256) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+      "benchmark artifactHash must match the verified native artifact",
+    );
+  }
+  if (options.compiler !== undefined && options.compiler !== identity.compiler) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+      "benchmark compiler must match the verified native toolchain",
+    );
+  }
+  if (options.routeHash !== undefined && options.routeHash !== identity.routeHash) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+      "benchmark routeHash must match the verified native session route",
+    );
+  }
   return Object.freeze({
     environmentId: options.environmentId ?? "local-undedicated",
     os: options.os ?? `${process.platform} ${process.release.name}`,
@@ -160,10 +190,10 @@ export function createBenchmarkEnvironment(
     cpu: options.cpu ?? cpu,
     memoryBytes: options.memoryBytes ?? totalmem(),
     runtime: options.runtime ?? `Node ${nodeVersion}`,
-    compiler: options.compiler ?? "TypeScript native-free reference",
+    compiler: identity.compiler,
     powerPolicy: options.powerPolicy ?? "undetermined",
-    routeHash: options.routeHash ?? sha256Text("headless-memory-route"),
-    artifactHash,
+    routeHash: identity.routeHash,
+    artifactHash: identity.sha256,
     clock: options.clock ?? "performance.now monotonic; no wall-time gate",
   });
 }
@@ -224,6 +254,7 @@ export function runTierABenchmarks(options: BenchmarkRunOptions = {}): TierABenc
         warmup,
         options.adapterProbe,
         environment.environmentId,
+        environment.artifactHash,
         nowMicros,
         sampleResources,
       ),
@@ -236,20 +267,13 @@ export function runTierABenchmarks(options: BenchmarkRunOptions = {}): TierABenc
     variant: measurement.variant,
   }));
   const correctnessHash = sha256Text(serializeCanonicalJson(correctnessPayload));
-  const artifactHash = sha256Text(
-    serializeCanonicalJson({
-      benchmarkRevision: BENCHMARK_REVISION,
-      environment: { ...environment },
-      workloads: workloads as readonly string[],
-    }),
-  );
   return Object.freeze({
     benchmarkRevision: BENCHMARK_REVISION,
     tier: "A",
     environment,
     dedicatedHost: false,
     wallTimeBudgetsEnforced: false,
-    artifactHash,
+    artifactHash: environment.artifactHash,
     correctnessHash,
     measurements: Object.freeze(measurements),
   });
@@ -261,6 +285,7 @@ function measureWorkload(
   warmup: number,
   adapterProbe: BenchmarkAdapterProbe | undefined,
   environmentId: string,
+  artifactHash: string,
   nowMicros: () => number,
   sampleResources: boolean,
 ): BenchmarkMeasurement {
@@ -314,7 +339,7 @@ function measureWorkload(
 
   const result: BenchmarkResult = {
     allocations: Math.max(0, Math.round(counterTotals.allocations / samples)),
-    artifactHash: sha256Text(`${BENCHMARK_REVISION}:${workloadId}:${variant}`),
+    artifactHash,
     benchmarkRevision: BENCHMARK_REVISION,
     bytes: Math.max(0, Math.round(counterTotals.bytes / samples)),
     changedCells: Math.max(0, Math.round(counterTotals.changedCells / samples)),

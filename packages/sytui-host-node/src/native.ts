@@ -2,12 +2,14 @@ import { parseNativeGeometry, type NativeInteractionGeometry } from "./native-ge
 import { nativeFrameSnapshot, type NativeFrameSnapshot } from "./native-frame.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
-import {
-  installNativeLoadedSessionMethods,
-  nativeOptionalWaitForCommit,
-} from "./native-loaded-session.ts";
+import { nativeOptionalWaitForCommit } from "./native-loaded-session.ts";
 import { nativeOptionalOutputMethods } from "./native-output-session.ts";
 import { markNativeLoaderError } from "./native-loader-error.ts";
+import {
+  freezeNativeArtifactValue,
+  type NativeArtifactIdentity,
+} from "./native-artifact-identity.ts";
+import { loadedNativeSession } from "./native-binding.ts";
 import type {
   InputCompositionPhase,
   InputParserEvent,
@@ -39,6 +41,7 @@ export type {
   NativePlatformSelection,
   NativeRuntime,
 } from "./native-artifact.ts";
+export type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
 export { NATIVE_BUILD_CONFIGURATION } from "./native-artifact.ts";
 export {
   createNativeSession,
@@ -190,6 +193,8 @@ export interface NativeSessionDiagnostics {
 }
 
 export interface NativeSessionHandle {
+  /** Verified identity of the artifact that created this session. */
+  readonly artifactIdentity?: NativeArtifactIdentity;
   dispose(): void;
   close(): void;
   isDisposed(): boolean;
@@ -236,6 +241,8 @@ export interface NativeSessionHandle {
 }
 
 export interface NativeBinding {
+  /** Verified identity of the artifact that backs this binding. */
+  readonly artifactIdentity?: NativeArtifactIdentity;
   readonly NativeSession: new () => NativeSessionHandle;
   readonly create: (options?: NativeSessionOptions) => NativeSessionHandle;
 }
@@ -666,7 +673,11 @@ function nativeOptionalAppliedCommit(
   };
 }
 
-function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessionHandle {
+export function nativeSessionHandle(
+  value: unknown,
+  artifactPath: string,
+  artifactIdentity?: NativeArtifactIdentity,
+): NativeSessionHandle {
   assertNativeSessionValue(value, artifactPath);
   const dispose = value.dispose;
   const isDisposed = value.isDisposed;
@@ -687,7 +698,7 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
   const guardedWakeHandler = (): void => {
     if (!disposed) wakeHandler?.();
   };
-  return Object.freeze({
+  const handle: NativeSessionHandle = {
     ...nativeOptionalSessionMethods(value, artifactPath),
     dispose() {
       dispose.call(value);
@@ -775,10 +786,15 @@ function nativeSessionHandle(value: unknown, artifactPath: string): NativeSessio
     wakeCount(): number {
       return nativeCount(wakeCount.call(value), "wake count", artifactPath);
     },
-  });
+  };
+  return freezeNativeArtifactValue(handle, artifactIdentity);
 }
 
-export function asNativeBinding(value: unknown, artifactPath: string): NativeBinding {
+export function asNativeBinding(
+  value: unknown,
+  artifactPath: string,
+  artifactIdentity?: NativeArtifactIdentity,
+): NativeBinding {
   const candidate = bindingCandidate(value);
   if (candidate === null) {
     throw new NativeLoaderError(
@@ -789,88 +805,10 @@ export function asNativeBinding(value: unknown, artifactPath: string): NativeBin
   }
   const create = candidate.create;
   const nativeSessionConstructor = candidate.NativeSession;
-  return Object.freeze({
-    NativeSession: class LoadedNativeSession implements NativeSessionHandle {
-      readonly #handle: NativeSessionHandle;
-
-      constructor() {
-        this.#handle = nativeSessionHandle(new nativeSessionConstructor(), artifactPath);
-        installNativeLoadedSessionMethods(this, this.#handle);
-      }
-
-      dispose(): void {
-        this.#handle.dispose();
-      }
-
-      close(): void {
-        this.#handle.close();
-      }
-
-      isDisposed(): boolean {
-        return this.#handle.isDisposed();
-      }
-
-      commit(bytes: Uint8Array): NativeCommitAcknowledgement {
-        return this.#handle.commit(bytes);
-      }
-
-      drainEvents(maximum: number): readonly NativeSemanticEvent[] {
-        return this.#handle.drainEvents(maximum);
-      }
-
-      pendingEvents(): number {
-        return this.#handle.pendingEvents();
-      }
-
-      pendingReadyEvents(): number {
-        return this.#handle.pendingReadyEvents?.() ?? this.#handle.pendingEvents();
-      }
-
-      feedInput(bytes: Uint8Array): number {
-        return this.#handle.feedInput(bytes);
-      }
-
-      drainInputEvents(maximum: number): Uint8Array {
-        return this.#handle.drainInputEvents(maximum);
-      }
-
-      pendingInputEvents(): number {
-        return this.#handle.pendingInputEvents();
-      }
-
-      pendingReadyInputEvents(): number {
-        return this.#handle.pendingReadyInputEvents?.() ?? this.#handle.pendingInputEvents();
-      }
-
-      resize(columns: number, rows: number): NativeResizeAcknowledgement {
-        return this.#handle.resize(columns, rows);
-      }
-
-      drainOutput(maximum: number): Uint8Array {
-        return this.#handle.drainOutput(maximum);
-      }
-
-      pendingOutput(): number {
-        return this.#handle.pendingOutput();
-      }
-
-      lastFrameRevision(): string | null {
-        return this.#handle.lastFrameRevision();
-      }
-
-      diagnostics(): NativeSessionDiagnostics {
-        return this.#handle.diagnostics();
-      }
-
-      setWakeHandler(handler: (() => void) | null): void {
-        this.#handle.setWakeHandler(handler);
-      }
-
-      wakeCount(): number {
-        return this.#handle.wakeCount();
-      }
-    },
+  const binding: NativeBinding = {
+    NativeSession: loadedNativeSession(nativeSessionConstructor, artifactPath, artifactIdentity),
     create: (options?: NativeSessionOptions) =>
-      nativeSessionHandle(create.call(null, options), artifactPath),
-  });
+      nativeSessionHandle(create.call(null, options), artifactPath, artifactIdentity),
+  };
+  return freezeNativeArtifactValue(binding, artifactIdentity);
 }
