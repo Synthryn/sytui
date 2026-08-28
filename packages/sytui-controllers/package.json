@@ -27,7 +27,8 @@
     "format": "oxfmt --config ../../.oxfmtrc.json --write src test",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
     "pack:check": "node ../sytui/scripts/pack-check.mjs",
-    "test": "vitest run --config vitest.config.ts",
+    "test": "SYTUI_VITEST_SUITE=all vitest run --config vitest.config.ts",
+    "test:fast": "vitest run --config vitest.config.ts",
     "test:stress": "SYTUI_VITEST_STRESS=1 vitest run --config vitest.config.ts"
   },
   "dependencies": {
