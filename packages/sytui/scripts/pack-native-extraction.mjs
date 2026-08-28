@@ -101,7 +101,7 @@ function assertSafeRelativePathValue(value, label) {
       value.length === 0 ||
       value.startsWith("/") ||
       value.includes("\\") ||
-      segments.some((segment) => segment === "" || segment === "..")
+      segments.some((segment) => segment === "" || segment === "." || segment === "..")
     ) {
       throw new Error(`packed native provenance ${label} contains an unsafe path`);
     }
