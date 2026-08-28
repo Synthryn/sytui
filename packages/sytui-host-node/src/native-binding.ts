@@ -14,35 +14,8 @@ import {
 type NativeSessionConstructor = new () => unknown;
 
 const defineProperty = Object.defineProperty;
-const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 const freeze = Object.freeze;
-const NativeWeakSet = WeakSet;
 const apply = Reflect.apply;
-
-type WeakSetAdd = (this: WeakSet<object>, value: object) => WeakSet<object>;
-type WeakSetHas = (this: WeakSet<object>, value: object) => boolean;
-
-function isWeakSetAdd(value: unknown): value is WeakSetAdd {
-  return typeof value === "function";
-}
-
-function isWeakSetHas(value: unknown): value is WeakSetHas {
-  return typeof value === "function";
-}
-
-const weakSetAddCandidate: unknown = getOwnPropertyDescriptor(
-  NativeWeakSet.prototype,
-  "add",
-)?.value;
-const weakSetHasCandidate: unknown = getOwnPropertyDescriptor(
-  NativeWeakSet.prototype,
-  "has",
-)?.value;
-if (!isWeakSetAdd(weakSetAddCandidate) || !isWeakSetHas(weakSetHasCandidate)) {
-  throw new Error("native session receiver brand intrinsics are unavailable");
-}
-const weakSetAdd = weakSetAddCandidate;
-const weakSetHas = weakSetHasCandidate;
 
 type LoadedSessionOperation = (...args: readonly never[]) => unknown;
 
@@ -122,7 +95,6 @@ export function loadedNativeSession(
   artifactPath: string,
   artifactIdentity: NativeArtifactIdentity | undefined,
 ): new () => NativeSessionHandle {
-  const receivers = new NativeWeakSet<object>();
   const LoadedNativeSession = class LoadedNativeSession implements NativeSessionHandle {
     readonly #handle: NativeSessionHandle;
 
@@ -132,13 +104,8 @@ export function loadedNativeSession(
         artifactPath,
         artifactIdentity,
       );
-      apply(weakSetAdd, receivers, [this]);
       const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
-        if (
-          (typeof receiver !== "object" && typeof receiver !== "function") ||
-          receiver === null ||
-          !apply(weakSetHas, receivers, [receiver])
-        ) {
+        if (receiver !== this) {
           throw new TypeError("native session method called with an invalid receiver");
         }
       };

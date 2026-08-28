@@ -11,7 +11,7 @@ import {
   NATIVE_BUILD_CONFIGURATION,
   resolveNativeArtifactPath,
 } from "../src/index.ts";
-import type { NativeArtifactIdentity, NativeBinding } from "../src/native.ts";
+import type { NativeArtifactIdentity, NativeBinding, NativeSessionHandle } from "../src/native.ts";
 import {
   readNativeArtifactManifest,
   type NativeArtifactCell,
@@ -47,6 +47,19 @@ function objectPrototype(value: object): object {
     throw new Error("value has no object prototype");
   }
   return prototype;
+}
+
+type TestCallable = (this: unknown, ...args: readonly unknown[]) => unknown;
+
+function requireTestCallable(value: unknown, label: string): TestCallable {
+  if (typeof value !== "function") throw new Error(`value is missing ${label}`);
+  return value;
+}
+
+function artifactIdentityGetter(value: object): TestCallable {
+  const descriptor = Object.getOwnPropertyDescriptor(value, "artifactIdentity");
+  const getter: unknown = descriptor === undefined ? undefined : Reflect.get(descriptor, "get");
+  return requireTestCallable(getter, "artifact identity getter");
 }
 
 const patchedDefineProperty: typeof Object.defineProperty = (target) => target;
@@ -453,6 +466,68 @@ describe("host native loader", () => {
       Object.defineProperty = originalDefineProperty;
       Object.freeze = originalFreeze;
       for (const session of sessions) session.dispose();
+    }
+  });
+
+  it("binds every constructed session operation to its own receiver", () => {
+    const binding = loadNativeBinding();
+    const first = new binding.NativeSession();
+    const second = new binding.NativeSession();
+    const methodCases: ReadonlyArray<{
+      readonly args: readonly unknown[];
+      readonly name: keyof NativeSessionHandle;
+    }> = [
+      { name: "dispose", args: [] },
+      { name: "close", args: [] },
+      { name: "isDisposed", args: [] },
+      { name: "commit", args: [new Uint8Array()] },
+      { name: "drainEvents", args: [1] },
+      { name: "pendingEvents", args: [] },
+      { name: "feedInput", args: [new Uint8Array()] },
+      { name: "drainInputEvents", args: [1] },
+      { name: "pendingInputEvents", args: [] },
+      { name: "resize", args: [20, 1] },
+      { name: "drainOutput", args: [1] },
+      { name: "pendingOutput", args: [] },
+      { name: "lastFrameRevision", args: [] },
+      { name: "diagnostics", args: [] },
+      { name: "setWakeHandler", args: [null] },
+      { name: "wakeCount", args: [] },
+    ];
+    const beforeFirst = first.diagnostics();
+    const beforeSecond = second.diagnostics();
+
+    try {
+      for (const methodCase of methodCases) {
+        for (const [owner, peer] of [
+          [first, second],
+          [second, first],
+        ] as const) {
+          const method = requireTestCallable(owner[methodCase.name], methodCase.name);
+          expect(() => method.call(peer, ...methodCase.args)).toThrowError(/invalid receiver/u);
+          expect(() => method.apply(peer, methodCase.args)).toThrowError(/invalid receiver/u);
+        }
+      }
+
+      for (const [owner, peer] of [
+        [first, second],
+        [second, first],
+      ] as const) {
+        const getter = artifactIdentityGetter(owner);
+        expect(() => getter.call(peer)).toThrowError(/invalid receiver/u);
+        expect(() => getter.apply(peer, [])).toThrowError(/invalid receiver/u);
+        expect(() => Reflect.get(owner, "artifactIdentity", peer)).toThrowError(
+          /invalid receiver/u,
+        );
+      }
+
+      expect(first.diagnostics()).toEqual(beforeFirst);
+      expect(second.diagnostics()).toEqual(beforeSecond);
+      expect(first.isDisposed()).toBe(false);
+      expect(second.isDisposed()).toBe(false);
+    } finally {
+      first.dispose();
+      second.dispose();
     }
   });
 
