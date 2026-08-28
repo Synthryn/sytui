@@ -326,6 +326,8 @@ jobs:
           npm --prefix examples/sytui-agent-console run build
           npm --prefix examples/sytui-pty-smoke run build
       - name: Pack and attest complete package closure
+        env:
+          SOURCE_DATE_EPOCH: 0
         run: npm run pack:closure -- dist/packaged-closure
       - name: Pack and consume aggregate candidate with Node
         env:
