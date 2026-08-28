@@ -41,6 +41,22 @@ if (expectedCell !== undefined) {
   const config = JSON.parse(readFileSync(join(packageRoot, "native-artifacts.json"), "utf8"));
   const cell = config.cells.find((candidate) => candidate.id === expectedCell);
   if (cell === undefined) throw new Error("packed consumer has no expected native cell");
+  assert.equal(process.platform, cell.os, "packed consumer platform differs from its native cell");
+  assert.equal(process.arch, cell.arch, "packed consumer architecture differs from its native cell");
+  const runtimeReport = process.report?.getReport?.();
+  if (cell.libc === "musl") {
+    assert.equal(
+      runtimeReport?.header?.glibcVersionRuntime,
+      undefined,
+      "packed consumer selected a musl cell from a glibc runtime",
+    );
+  } else if (cell.libc === "gnu") {
+    assert.equal(
+      typeof runtimeReport?.header?.glibcVersionRuntime,
+      "string",
+      "packed consumer selected a GNU cell without a glibc runtime",
+    );
+  }
   assert.equal(artifactPath, join(packageRoot, cell.artifact));
   const attestation = JSON.parse(readFileSync(join(packageRoot, cell.attestation), "utf8"));
   assert.deepEqual(attestation.cell, cell);

@@ -475,12 +475,12 @@ jobs:
       - name: Run packed PTY consumer smoke
         if: runner.os != 'Windows'
         run: npm --prefix examples/sytui-pty-smoke run pack:install:${{ matrix.runtime }}
-      - name: Run packed Windows ConPTY consumer smoke
-        if: runner.os == 'Windows'
-        run: npm --prefix examples/sytui-pty-smoke run pack:conpty:${{ matrix.runtime }}
       - name: Run packed native failure controls
         if: runner.os == 'Windows'
         run: npm --prefix examples/sytui-pty-smoke run pack:install:${{ matrix.runtime }}
+      - name: Run packed Windows ConPTY consumer smoke
+        if: runner.os == 'Windows'
+        run: npm --prefix examples/sytui-pty-smoke run pack:conpty:${{ matrix.runtime }}
 
   musl-runtime:
     name: Musl runtime (${{ matrix.cell }}, ${{ matrix.runtime }})
