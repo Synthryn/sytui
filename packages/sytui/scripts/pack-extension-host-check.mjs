@@ -761,6 +761,7 @@ const lifecyclePolicy = {
   extensionApiVersion: "0.4",
   trustedArtifact: lifecycleArtifact,
 };
+mutateTrustedBoundaryAccessors();
 const lifecycleResult = extensionHost.createComponentSupervisor(
   lifecycleManifest,
   lifecyclePolicy,
@@ -769,7 +770,6 @@ const lifecycleResult = extensionHost.createComponentSupervisor(
 );
 assert.equal(lifecycleResult.ok, true, "packed extension host supervisor admission failed");
 const lifecycleHost = lifecycleResult.value;
-mutateTrustedBoundaryAccessors();
 const lifecycleStart = await lifecycleHost.start();
 assert.equal(lifecycleStart.ok, true, "packed extension host start failed");
 assert.equal(lifecycleStart.value.generation, "1", "packed extension host started at the wrong generation");

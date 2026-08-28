@@ -148,6 +148,15 @@ jobs:
         run: node packages/sytui/scripts/native-provenance.mjs --verify-aggregate
       - name: Verify package closure
         run: node --input-type=module -e 'import { assertPackagedClosure } from "./scripts/packaged-closure.mjs"; assertPackagedClosure("dist/packaged-closure");'
+      - name: Build packed host closure
+        run: |
+          npm --prefix packages/sytui-spec run build
+          npm --prefix packages/sytui-core run build
+          npm --prefix packages/sytui-extension-sdk run build
+          npm --prefix packages/sytui-extension-host run build
+          npm --prefix packages/sytui-host-node run build
+      - name: Run packed extension-host consumer contract
+        run: npm --prefix packages/sytui-extension-host run pack:check:${{ matrix.runtime }}
       - name: Run packed Node-API smoke
         run: npm --prefix packages/sytui-host-node run runtime:smoke:${{ matrix.runtime }}
       - name: Run native slice wake smoke

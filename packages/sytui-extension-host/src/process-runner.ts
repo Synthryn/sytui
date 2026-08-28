@@ -578,10 +578,10 @@ export function processResourceProfileViolation(
   options: Pick<ProcessRunnerOptions, "memoryBytes" | "stackBytes">,
 ): ProcessResourceProfileViolation | null {
   if (options.memoryBytes < MIN_PROCESS_MEMORY_BYTES) {
-    return Object.freeze({ field: "memoryBytes", minimumBytes: MIN_PROCESS_MEMORY_BYTES });
+    return { field: "memoryBytes", minimumBytes: MIN_PROCESS_MEMORY_BYTES };
   }
   if (options.stackBytes < MIN_PROCESS_STACK_BYTES) {
-    return Object.freeze({ field: "stackBytes", minimumBytes: MIN_PROCESS_STACK_BYTES });
+    return { field: "stackBytes", minimumBytes: MIN_PROCESS_STACK_BYTES };
   }
   return null;
 }
