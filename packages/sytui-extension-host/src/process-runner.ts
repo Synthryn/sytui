@@ -15,7 +15,7 @@ import {
   verifyLinuxProcessCgroupMembership,
   type ResidentMemoryAccounting,
 } from "./process-boundary.ts";
-import { killLinuxProcessGroup, spawnProcess } from "./process-launcher.ts";
+import { ProcessLaunchError, killLinuxProcessGroup, spawnProcess } from "./process-launcher.ts";
 import {
   verifyDarwinNodeWorkerProcessIdentity,
   verifyNodeWorkerProcessIdentity,
@@ -130,6 +130,7 @@ export class ProcessComponentRunner implements ComponentRunner {
       this.#terminationPromise = null;
       this.#cleanupComplete = true;
       this.#cleanupFailure = null;
+      this.#releaseProcessResources();
     }
   };
   #recordCleanupFailure = (cause: unknown): void => {
@@ -175,6 +176,7 @@ export class ProcessComponentRunner implements ComponentRunner {
       throw new Error("Component process memory monitor capacity is exhausted");
     }
     let spawned: ReturnType<typeof spawnProcess>;
+    let launchFailure: ProcessLaunchError | null = null;
     try {
       spawned = spawnProcess(
         boundary.boundary,
@@ -184,8 +186,12 @@ export class ProcessComponentRunner implements ComponentRunner {
         config,
       );
     } catch (cause: unknown) {
-      monitorReservation.release();
-      throw cause;
+      if (!(cause instanceof ProcessLaunchError)) {
+        monitorReservation.release();
+        throw cause;
+      }
+      launchFailure = cause;
+      spawned = cause.spawned;
     }
     this.#monitorReservation = monitorReservation;
     this.#process = spawned.process;
@@ -196,6 +202,7 @@ export class ProcessComponentRunner implements ComponentRunner {
     this.#closePromise = new Promise<void>((resolve) => {
       this.#process.once("close", () => resolve());
     });
+    if (launchFailure !== null) this.#trackTermination(launchFailure.cleanup);
     attachErrorHandler(this.#process.stdin, (cause) => this.#fail(cause));
     attachErrorHandler(this.#process.stdout, (cause) => this.#fail(cause));
     attachErrorHandler(this.#process.stdio[3], (cause) => this.#fail(cause));
@@ -203,10 +210,6 @@ export class ProcessComponentRunner implements ComponentRunner {
     this.#process.stdout?.on("data", (chunk: Uint8Array) => this.#receiveChunk(chunk));
     this.#process.on("error", (cause: Error) => this.#fail(cause));
     this.#process.on("close", (code, signal) => {
-      this.#releaseMemoryMonitor?.();
-      this.#releaseMemoryMonitor = null;
-      this.#monitorReservation?.release();
-      this.#monitorReservation = null;
       this.#stopReadyTimer();
       if (!this.#terminated) {
         this.#fail(
@@ -216,6 +219,10 @@ export class ProcessComponentRunner implements ComponentRunner {
         );
       }
     });
+    if (launchFailure !== null) {
+      this.#ownStartupFailure(launchFailure);
+      return;
+    }
     if (!spawned.configurationReady) {
       const configStream = spawned.configurationStream;
       if (configStream === null || !isWritable(configStream)) {
@@ -285,20 +292,23 @@ export class ProcessComponentRunner implements ComponentRunner {
     const failure = toError(cause, "Component artifact process failed during startup");
     this.#startupFailure = failure;
     this.#terminated = true;
-    this.#releaseMemoryMonitor?.();
-    this.#releaseMemoryMonitor = null;
-    this.#monitorReservation?.release();
-    this.#monitorReservation = null;
     this.#stopReadyTimer();
     const pending = [...this.#pending.values()];
     this.#pending.clear();
     const cleanup = this.#terminateProcess();
     this.#startupCleanup = cleanup;
     void cleanup.then(
-      () => this.#settleStartupFailure(failure, pending),
+      () => {
+        if (this.#startupCleanup === cleanup) this.#startupCleanup = null;
+        this.#startupCleanupError = null;
+        this.#settleStartupFailure(failure, pending);
+        return undefined;
+      },
       (cleanupCause: unknown) => {
+        if (this.#startupCleanup === cleanup) this.#startupCleanup = null;
         const cleanupError = this.#startupCleanupErrorFor(failure, cleanupCause);
         this.#settleStartupFailure(cleanupError, pending);
+        return undefined;
       },
     );
   }
@@ -330,7 +340,6 @@ export class ProcessComponentRunner implements ComponentRunner {
   }
 
   #startupCleanupErrorFor(failure: Error, cause: unknown): Error {
-    if (this.#startupCleanupError !== null) return this.#startupCleanupError;
     const cleanupCause = toError(cause, "Failed to clean up Component artifact process");
     const cleanupErrors =
       cleanupCause instanceof AggregateError ? aggregateErrorCauses(cleanupCause) : [cleanupCause];
@@ -517,14 +526,20 @@ export class ProcessComponentRunner implements ComponentRunner {
           throw this.#startupCleanupErrorFor(this.#startupFailure, cause);
         }
       }
-      if (this.#startupCleanupError !== null) throw this.#startupCleanupError;
+      if (this.#cleanupComplete) return;
+      const retry = this.#terminateProcess();
+      this.#startupCleanup = retry;
+      try {
+        await retry;
+      } catch (cause: unknown) {
+        if (this.#startupCleanup === retry) this.#startupCleanup = null;
+        throw this.#startupCleanupErrorFor(this.#startupFailure, cause);
+      }
+      this.#startupCleanup = null;
+      this.#startupCleanupError = null;
       return;
     }
     this.#terminated = true;
-    this.#releaseMemoryMonitor?.();
-    this.#releaseMemoryMonitor = null;
-    this.#monitorReservation?.release();
-    this.#monitorReservation = null;
     this.#stopReadyTimer();
     const closed = new Error("Component artifact process is closed");
     this.#rejectReady?.(closed);
@@ -604,9 +619,13 @@ export class ProcessComponentRunner implements ComponentRunner {
         throw new AggregateError(cleanupErrors, "Component artifact process cleanup failed");
       }
     })();
+    this.#trackTermination(attempt);
+    return attempt;
+  }
+
+  #trackTermination(attempt: Promise<void>): void {
     this.#terminationPromise = attempt;
     void attempt.then(() => this.#clearTermination(attempt), this.#recordCleanupFailure);
-    return attempt;
   }
 
   #destroyProcessStreams(cleanupErrors: Error[]): void {
@@ -657,6 +676,13 @@ export class ProcessComponentRunner implements ComponentRunner {
     } catch (cause: unknown) {
       cleanupErrors.push(toError(cause, "Failed to release Component process cgroup"));
     }
+  }
+
+  #releaseProcessResources(): void {
+    this.#releaseMemoryMonitor?.();
+    this.#releaseMemoryMonitor = null;
+    this.#monitorReservation?.release();
+    this.#monitorReservation = null;
   }
 
   #ipcLimit(): number {

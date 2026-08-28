@@ -45,6 +45,9 @@ import {
 } from "./detached-record.ts";
 import { containsString, resolveGrant } from "./grant-policy.ts";
 import { encodeUtf8 } from "./trusted-bytes.ts";
+import { rememberAdmissionOptions, snapshotAdmissionOptions } from "./admission-options.ts";
+
+export { admissionOptionsValue } from "./admission-options.ts";
 
 const MANIFEST_KEYS = [
   "artifactDigest",
@@ -164,11 +167,13 @@ export function admitComponentHost(
   policyValue: unknown,
   options: ComponentHostAdmissionOptions = {},
 ): ComponentHostResult<ComponentHostAdmission> {
+  const optionsSnapshot = snapshotAdmissionOptions(options);
+  if (optionsSnapshot === null) return invalidOptions();
   const manifest = parseManifest(manifestValue);
   if (!manifest.ok) return manifest;
   const policy = parsePolicy(policyValue);
   if (!policy.ok) return policy;
-  const compatibility = validateExtensionApi(manifest.value, policy.value, options);
+  const compatibility = validateExtensionApi(manifest.value, policy.value, optionsSnapshot);
   if (!compatibility.ok) return compatibility;
   const resources = validateResourceGrant(
     manifest.value.resourceProfile,
@@ -177,13 +182,13 @@ export function admitComponentHost(
   if (!resources.ok) return resources;
   const grant = resolveGrant(manifest.value, policy.value);
   if (!grant.ok) return grant;
-  return componentSuccess(
-    immutableRecord<ComponentHostAdmission>([
-      ["manifest", manifest.value],
-      ["policy", policy.value],
-      ["grant", grant.value],
-    ]),
-  );
+  const admission = immutableRecord<ComponentHostAdmission>([
+    ["manifest", manifest.value],
+    ["policy", policy.value],
+    ["grant", grant.value],
+  ]);
+  rememberAdmissionOptions(admission, optionsSnapshot);
+  return componentSuccess(admission);
 }
 
 export function trustedArtifactValue(policy: ComponentHostPolicy): JsonValue | undefined {
@@ -792,6 +797,17 @@ function invalidPolicy(expected: string, received: string): ComponentHostResult<
     [expected],
     [received],
     "repair the host-owned policy before startup",
+  );
+}
+
+function invalidOptions(): ComponentHostResult<never> {
+  return componentFailure(
+    "SYTUI_COMPONENT_INVALID_INPUT",
+    "invalid-input",
+    "component.options",
+    ["a closed host options record with a finite nowEpochMs or data-backed clock"],
+    ["malformed host options"],
+    "provide value-only admission options without accessors or executable state",
   );
 }
 

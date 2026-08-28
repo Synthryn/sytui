@@ -22,6 +22,7 @@ import { COMPONENT_PROCESS_SOURCE } from "./process-source.ts";
 import { encodeUtf8 } from "./trusted-bytes.ts";
 
 const BYTES_PER_KILOBYTE = 1_024;
+const PROCESS_STARTUP_CLOSE_OBSERVATION_MS = 500;
 const IGNORE_PROCESS_ERROR = (): void => undefined;
 
 interface Destroyable {
@@ -52,6 +53,24 @@ export interface SpawnedProcess {
   readonly cleanupRoot: (() => void) | null;
   readonly configurationStream: NodeJS.WritableStream | null;
   readonly configurationReady: boolean;
+}
+
+/** A post-spawn launch failure whose process remains owned by its caller. */
+export class ProcessLaunchError extends AggregateError {
+  readonly spawned: SpawnedProcess;
+  readonly cleanup: Promise<void>;
+
+  constructor(
+    cause: unknown,
+    cleanupErrors: readonly Error[],
+    spawned: SpawnedProcess,
+    cleanup: Promise<void>,
+  ) {
+    super([cause, ...cleanupErrors], "Component process startup cleanup failed", { cause });
+    this.name = "ProcessLaunchError";
+    this.spawned = spawned;
+    this.cleanup = cleanup;
+  }
 }
 
 interface ProcessResourceLimits {
@@ -230,8 +249,34 @@ function spawnDarwinProcess(
         configurationReady: true,
       };
     } catch (cause: unknown) {
-      const cleanupErrors = cleanupDarwinStartup(childProcess, configurationFd, hooks);
-      throwWithCleanup(cause, cleanupErrors, "Component process startup cleanup failed");
+      if (childProcess === null) {
+        const cleanupErrors = cleanupDarwinStartup(null, configurationFd, hooks);
+        throwWithCleanup(cause, cleanupErrors, "Component process startup cleanup failed");
+      }
+      const cleanupStart = beginSpawnFailureCleanup(
+        childProcess,
+        false,
+        null,
+        null,
+        configurationFd,
+        hooks,
+      );
+      configurationFd = null;
+      throw new ProcessLaunchError(
+        cause,
+        cleanupStart.errors,
+        {
+          process: childProcess,
+          nodeExecutable: boundary.nodeExecutable,
+          nodeIdentity: boundary.nodeIdentity,
+          cgroupPath: null,
+          releaseCgroup: null,
+          cleanupRoot: null,
+          configurationStream: isWritable(childProcess.stdio[3]) ? childProcess.stdio[3] : null,
+          configurationReady: true,
+        },
+        cleanupStart.cleanup,
+      );
     }
   }
   const childProcess = spawn(
@@ -333,14 +378,40 @@ function spawnLinuxProcess(
       configurationReady,
     };
   } catch (cause: unknown) {
-    const cleanupErrors = cleanupLinuxStartup(
+    if (childProcess === null) {
+      const cleanupErrors = cleanupLinuxStartup(
+        null,
+        configurationFd,
+        cgroup.release,
+        cleanupRoot,
+        hooks,
+      );
+      throwWithCleanup(cause, cleanupErrors, "Component process startup cleanup failed");
+    }
+    const cleanupStart = beginSpawnFailureCleanup(
       childProcess,
-      configurationFd,
+      true,
       cgroup.release,
       cleanupRoot,
+      configurationFd,
       hooks,
     );
-    throwWithCleanup(cause, cleanupErrors, "Component process startup cleanup failed");
+    configurationFd = null;
+    throw new ProcessLaunchError(
+      cause,
+      cleanupStart.errors,
+      {
+        process: childProcess,
+        nodeExecutable: boundary.nodeExecutable,
+        nodeIdentity: boundary.nodeIdentity,
+        cgroupPath: cgroup.path,
+        releaseCgroup: cgroup.release,
+        cleanupRoot,
+        configurationStream: isWritable(childProcess.stdio[3]) ? childProcess.stdio[3] : null,
+        configurationReady: true,
+      },
+      cleanupStart.cleanup,
+    );
   }
 }
 
@@ -350,6 +421,85 @@ function closeConfigurationFd(fd: number, hooks: ProcessLaunchHooks): void {
 
 function usesExtraConfigurationFd(hooks: ProcessLaunchHooks): boolean {
   return hooks.useExtraConfigurationFd === true || typeof process.versions.bun === "string";
+}
+
+function beginSpawnFailureCleanup(
+  childProcess: ChildProcess,
+  linuxProcessGroup: boolean,
+  releaseCgroup: (() => void) | null,
+  cleanupRoot: (() => void) | null,
+  configurationFd: number | null,
+  hooks: ProcessLaunchHooks,
+): { readonly errors: Error[]; readonly cleanup: Promise<void> } {
+  const errors: Error[] = [];
+  closeConfigurationFdSafely(configurationFd, hooks, errors);
+  destroyProcessStreams(childProcess, errors, hooks);
+  signalStartupProcess(childProcess, linuxProcessGroup, errors);
+  const cleanup = finishSpawnFailureCleanup(childProcess, releaseCgroup, cleanupRoot, errors);
+  void cleanup.catch(IGNORE_PROCESS_ERROR);
+  return { errors, cleanup };
+}
+
+async function finishSpawnFailureCleanup(
+  childProcess: ChildProcess,
+  releaseCgroup: (() => void) | null,
+  cleanupRoot: (() => void) | null,
+  cleanupErrors: Error[],
+): Promise<void> {
+  let closeObserved = await observeChildClose(childProcess, PROCESS_STARTUP_CLOSE_OBSERVATION_MS);
+  if (!closeObserved) {
+    releaseStartupCgroup(releaseCgroup, cleanupErrors);
+    signalStartupProcess(childProcess, releaseCgroup !== null, cleanupErrors);
+    closeObserved = await observeChildClose(childProcess, PROCESS_STARTUP_CLOSE_OBSERVATION_MS);
+  } else {
+    releaseStartupCgroup(releaseCgroup, cleanupErrors);
+  }
+  if (!closeObserved) {
+    signalStartupProcess(childProcess, releaseCgroup !== null, cleanupErrors);
+    closeObserved = await observeChildClose(childProcess, PROCESS_STARTUP_CLOSE_OBSERVATION_MS);
+  }
+  if (!closeObserved) {
+    cleanupErrors.push(
+      new Error("Component process close was not observed during startup cleanup"),
+    );
+  }
+  releaseStartupCgroup(releaseCgroup, cleanupErrors);
+  if (cleanupRoot !== null) {
+    try {
+      cleanupRoot();
+    } catch (cause: unknown) {
+      cleanupErrors.push(toError(cause, "Failed to remove Component process mountpoint"));
+    }
+  }
+  if (cleanupErrors.length > 0) {
+    throw new AggregateError(cleanupErrors, "Component process startup cleanup failed");
+  }
+}
+
+function releaseStartupCgroup(releaseCgroup: (() => void) | null, cleanupErrors: Error[]): void {
+  if (releaseCgroup === null) return;
+  try {
+    releaseCgroup();
+  } catch (cause: unknown) {
+    cleanupErrors.push(toError(cause, "Failed to release Component process cgroup"));
+  }
+}
+
+function observeChildClose(childProcess: ChildProcess, timeoutMs: number): Promise<boolean> {
+  if (childProcess.exitCode !== null || childProcess.signalCode !== null) {
+    return Promise.resolve(true);
+  }
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    const settle = (observed: boolean): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(observed);
+    };
+    childProcess.once("close", () => settle(true));
+    const timer = setTimeout(() => settle(false), timeoutMs);
+  });
 }
 
 function cleanupDarwinStartup(

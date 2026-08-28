@@ -17,7 +17,7 @@ import {
   type ComponentTurnReceipt,
   type ComponentSupervisorSnapshot,
 } from "./contracts.ts";
-import { admitComponentHost, trustedArtifactValue } from "./policy.ts";
+import { admitComponentHost, admissionOptionsValue, trustedArtifactValue } from "./policy.ts";
 import { SupervisedComponent } from "./supervised-component.ts";
 import {
   ProcessComponentRunner,
@@ -223,8 +223,9 @@ function createSupervisor(
   }
   const trust = verifyTrustedArtifact(admission.value.manifest, trustedArtifact, currentPlatform);
   if (!trust.ok) return trust;
-  const clock = options.clock ?? {
-    now: (): number => options.nowEpochMs ?? SYSTEM_CLOCK.now(),
+  const admissionOptions = admissionOptionsValue(admission.value);
+  const clock = admissionOptions.clock ?? {
+    now: (): number => admissionOptions.nowEpochMs ?? SYSTEM_CLOCK.now(),
   };
   if (!sameTrustedArtifact(runnerHandle.artifact, trustedArtifact)) {
     return trustFailure(

@@ -385,7 +385,9 @@ function attestNodeWorker(executable: string): CachedNodeWorkerRuntime | null {
     if (attestation.status !== 0 || attestation.stdout?.trim() !== "sytui-node-worker") {
       return null;
     }
-    if (!verifyNodeWorkerMetadata(privateImage.executable, privateIdentity)) return null;
+    if (!verifyNodeWorkerMetadata(privateImage.executable, privateIdentity)) {
+      return null;
+    }
     admitted = true;
     return {
       executable: privateImage.executable,
