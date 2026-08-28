@@ -39,11 +39,6 @@ import {
   resolveTrustedNodeWorkerRuntime,
 } from "../src/process-permission.ts";
 import { PRIVATE_RUNTIME_SCAVENGE_MAX_WORK } from "../src/private-runtime-cleanup.ts";
-import {
-  createPrivateRuntimeLease,
-  releasePrivateRuntimeLease,
-  type PrivateRuntimeLease,
-} from "../src/private-runtime.ts";
 import { trustedDarwinProcessEnvironment } from "../src/darwin-process-boundary.ts";
 import { openConfigurationFile, spawnProcess } from "../src/process-launcher.ts";
 import { observeProcessClose, ProcessComponentRunner } from "../src/process-runner.ts";
@@ -103,12 +98,6 @@ function requireNodePermissionArguments(): readonly string[] {
 function requireChildPid(pid: number | undefined): number {
   if (pid === undefined) throw new Error("test process did not expose a pid");
   return pid;
-}
-
-function requirePrivateRuntimeLease(): PrivateRuntimeLease {
-  const lease = createPrivateRuntimeLease();
-  if (lease === null) throw new Error("private runtime lease could not be created");
-  return lease;
 }
 
 function killIfRunning(child: ReturnType<typeof spawn>): void {
@@ -215,6 +204,28 @@ async function terminateProbe(child: ReturnType<typeof spawn>): Promise<void> {
 
 async function terminateOptionalProbe(child: ReturnType<typeof spawn> | null): Promise<void> {
   if (child !== null) await terminateProbe(child);
+}
+
+function readProbePath(child: ReturnType<typeof spawn>, timeoutMessage: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (callback: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      callback();
+    };
+    const timeout = setTimeout(
+      () => finish(() => reject(new Error(`${timeoutMessage} timed out`))),
+      30_000,
+    );
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.once("data", (chunk: string) => finish(() => resolve(chunk.trim())));
+    child.once("error", (cause) => finish(() => reject(cause)));
+    child.once("close", () =>
+      finish(() => reject(new Error(`${timeoutMessage} exited before publishing a path`))),
+    );
+  });
 }
 
 function requirePrivateRuntimeOwnerPid(directory: string): string {
@@ -831,6 +842,13 @@ describe("production process boundary launchers", () => {
   it.skipIf(process.platform === "win32")(
     "reclaims an orphaned runtime without deleting a live or foreign path",
     async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-orphan-scavenger-"));
+      const probeEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+        TMPDIR: runtimeRoot,
+      };
       const privateRuntimeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
@@ -846,45 +864,45 @@ describe("production process boundary launchers", () => {
         ["--import", "tsx", "--input-type=module", "-e", orphanSource],
         {
           cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-          env: { ...process.env, NODE_OPTIONS: "" },
+          env: { ...probeEnvironment, NODE_OPTIONS: "" },
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      const live = spawn(
+        process.execPath,
+        ["--import", "tsx", "--input-type=module", "-e", orphanSource],
+        {
+          cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+          env: { ...probeEnvironment, NODE_OPTIONS: "" },
           stdio: ["ignore", "pipe", "pipe"],
         },
       );
       try {
-        const orphanDirectory = await new Promise<string>((resolve, reject) => {
-          const timeout = setTimeout(() => reject(new Error("orphan probe timed out")), 30_000);
-          orphan.stdout?.setEncoding("utf8");
-          orphan.stdout?.once("data", (chunk: string) => {
-            clearTimeout(timeout);
-            resolve(chunk.trim());
-          });
-          orphan.once("error", (cause) => {
-            clearTimeout(timeout);
-            reject(cause);
-          });
-        });
+        const orphanDirectory = await readProbePath(orphan, "orphan probe");
+        const liveDirectory = await readProbePath(live, "live probe");
         expect(existsSync(orphanDirectory)).toBe(true);
+        expect(existsSync(liveDirectory)).toBe(true);
         orphan.kill("SIGKILL");
         await terminateProbe(orphan);
 
-        const liveLease = requirePrivateRuntimeLease();
-        const foreignDirectory = mkdtempSync("/tmp/sytui-node-worker-foreign-");
+        const foreignDirectory = mkdtempSync(join(runtimeRoot, "sytui-node-worker-foreign-"));
         try {
           const scavengerSource = [
             'import { existsSync } from "node:fs";',
             `await import(${JSON.stringify(privateRuntimeUrl)});`,
-            `process.stdout.write(JSON.stringify({ orphan: existsSync(${JSON.stringify(orphanDirectory)}), live: existsSync(${JSON.stringify(liveLease.directory)}), foreign: existsSync(${JSON.stringify(foreignDirectory)}) }));`,
+            `process.stdout.write(JSON.stringify({ orphan: existsSync(${JSON.stringify(orphanDirectory)}), live: existsSync(${JSON.stringify(liveDirectory)}), foreign: existsSync(${JSON.stringify(foreignDirectory)}) }));`,
           ].join("\n");
-          const result = await runConcurrentWorkerProbe(scavengerSource);
+          const result = await runConcurrentWorkerProbe(scavengerSource, probeEnvironment);
           expect(result.status).toBe(0);
           expect(result.stderr).toBe("");
           expect(result.stdout).toBe(JSON.stringify({ orphan: false, live: true, foreign: true }));
         } finally {
           rmSync(foreignDirectory, { recursive: true, force: true });
-          releasePrivateRuntimeLease(liveLease);
         }
       } finally {
         await terminateProbe(orphan);
+        await terminateProbe(live);
+        rmSync(runtimeRoot, { recursive: true, force: true });
       }
     },
   );
@@ -1015,14 +1033,23 @@ describe("production process boundary launchers", () => {
   it.skipIf(process.platform === "win32")(
     "reconstructs and removes a symlink left in quarantine by an interrupted restart",
     async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-quarantine-scavenger-"));
+      const probeEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+        TMPDIR: runtimeRoot,
+      };
       const privateRuntimeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
       const source = [
         'import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
         "const ownerPid = 2_000_000_000;",
-        "const quarantine = mkdtempSync(`/tmp/sytui-node-worker-quarantine-${String(ownerPid)}-`);",
-        "const target = mkdtempSync(`/tmp/sytui-runtime-symlink-target-${String(process.pid)}-`);",
+        `const runtimeRoot = ${JSON.stringify(runtimeRoot)};`,
+        "const quarantine = mkdtempSync(join(runtimeRoot, `sytui-node-worker-quarantine-${String(ownerPid)}-`));",
+        "const target = mkdtempSync(join(runtimeRoot, `sytui-runtime-symlink-target-${String(process.pid)}-`));",
         "writeFileSync(`${target}/marker`, 'preserved');",
         "writeFileSync(`${quarantine}/.sytui-owner`, `sytui-node-worker-owner-v1\\npid=${String(ownerPid)}\\nstart=interrupted\\n`);",
         "chmodSync(`${quarantine}/.sytui-owner`, 0o600);",
@@ -1035,10 +1062,14 @@ describe("production process boundary launchers", () => {
         "rmSync(target, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify({ recovered, targetPreserved }));",
       ].join("\n");
-      const result = await runConcurrentWorkerProbe(source);
-      expect(result.status).toBe(0);
-      expect(result.stderr).toBe("");
-      expect(result.stdout).toBe(JSON.stringify({ recovered: true, targetPreserved: true }));
+      try {
+        const result = await runConcurrentWorkerProbe(source, probeEnvironment);
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(JSON.stringify({ recovered: true, targetPreserved: true }));
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
     },
   );
 
