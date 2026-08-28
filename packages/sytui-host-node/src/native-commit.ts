@@ -67,8 +67,12 @@ function nativeAnsiSpans(
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
 ): readonly NativeAnsiSpan[] {
-  const frameSpanLimit = Math.min(MAX_NATIVE_ANSI_SPANS, boundedFrameCells(columns, rows));
-  if (!Array.isArray(value) || value.length > frameSpanLimit) {
+  // A display range is not necessarily one cell: native output may carry many
+  // ranges for a large viewport or for a frame with dense style transitions.
+  // The output byte budget is the authoritative bound; deriving a smaller
+  // limit from the viewport rejects valid native evidence before diagnostics
+  // can consume the applied witness.
+  if (!Array.isArray(value) || value.length > MAX_NATIVE_ANSI_SPANS) {
     throw invalidArtifact("the artifact returned an invalid native ANSI span list", artifactPath);
   }
   return Object.freeze(
@@ -102,12 +106,6 @@ function nativeAnsiSpans(
       return Object.freeze({ row, column, width, start, end });
     }),
   );
-}
-
-function boundedFrameCells(columns: number, rows: number): number {
-  return columns > Math.floor(MAX_NATIVE_ANSI_SPANS / rows)
-    ? MAX_NATIVE_ANSI_SPANS
-    : columns * rows;
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
