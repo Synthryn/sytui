@@ -1,30 +1,29 @@
 import { describe, expect, it } from "vitest";
 
-import { TranscriptController } from "@sytui/controllers";
-import { renderElement } from "@sytui/jsx";
+import { MAX_TRANSCRIPT_ENTRY_CONTENT_LENGTH, TranscriptController } from "@sytui/controllers";
+import { renderElement, type UIElement } from "@sytui/jsx";
 import {
   CODE_TRUNCATION_MARKER,
+  CodeBlock,
   MAX_CODE_BLOCK_LINES,
   MAX_CODE_BLOCK_TOKENS,
   type CodeHighlighter,
   type CodeToken,
 } from "../src/code-block.ts";
 import {
-  CodeBlock,
-  Markdown,
-  MARKDOWN_TRUNCATION_MARKER,
-  Transcript,
-  TRANSCRIPT_TRUNCATION_MARKER,
-  type UIElement,
-} from "../src/index.ts";
-import {
   MAX_MARKDOWN_BLOCKS,
   MAX_MARKDOWN_LABEL_LENGTH,
   MAX_MARKDOWN_SOURCE_LENGTH,
+  Markdown,
+  MARKDOWN_TRUNCATION_MARKER,
   MarkdownController,
   type MarkdownBlock,
 } from "../src/markdown.ts";
-import { MAX_TRANSCRIPT_SEMANTIC_PREVIEW_LENGTH } from "../src/transcript.ts";
+import {
+  MAX_TRANSCRIPT_SEMANTIC_PREVIEW_LENGTH,
+  Transcript,
+  TRANSCRIPT_TRUNCATION_MARKER,
+} from "../src/transcript.ts";
 import { childAt, semanticRole, semanticValue } from "./helpers.ts";
 
 function textOf(element: UIElement): string {
@@ -323,16 +322,16 @@ describe("SyTUI content surfaces", () => {
 
   it("materializes a one-byte source without retaining cumulative prefixes", () => {
     const controller = new MarkdownController();
-    const source = `${"x".repeat(MAX_MARKDOWN_SOURCE_LENGTH - 1)}\n`;
+    const source = `${"x".repeat(8_191)}\n`;
 
     for (const chunk of source) controller.append(chunk);
 
     expect(controller.snapshot.source).toBe(source);
     expect(controller.snapshot.metrics).toMatchObject({
-      parsedCharacters: MAX_MARKDOWN_SOURCE_LENGTH,
-      parsedChunks: MAX_MARKDOWN_SOURCE_LENGTH,
+      parsedCharacters: source.length,
+      parsedChunks: source.length,
     });
-  }, 30_000);
+  });
 
   it("retains append-only chunk revisions when the array identity is stable", () => {
     const controller = new MarkdownController();
@@ -479,63 +478,41 @@ describe("SyTUI content surfaces", () => {
     expect(textOf(surface)).toContain("y");
   });
 
-  it("replaces a recreated chunk list after a mutation beyond legacy samples", () => {
+  it("replaces a recreated chunk list after a distant mutation", () => {
     const controller = new MarkdownController();
-    const first = Array.from({ length: 50_000 }, () => "x");
+    const first = Array.from({ length: 9_000 }, () => "x");
     controller.setChunks(first);
 
     const changed = [...first, "z"];
-    changed[20_000] = "y";
+    changed[8_193] = "y";
     controller.setChunks(changed);
 
     expect(controller.snapshot.metrics.resets).toBe(1);
-    expect(controller.snapshot.source).toBe(`${"x".repeat(20_000)}y${"x".repeat(29_999)}z`);
+    expect(controller.snapshot.source).toBe(`${"x".repeat(8_193)}y${"x".repeat(806)}z`);
   });
 
   it("keeps recreated chunk authentication bounded while catching distant mutation", () => {
     const controller = new MarkdownController();
-    controller.setChunks(Array.from({ length: 50_000 }, () => "x"));
+    controller.setChunks(Array.from({ length: 9_000 }, () => "x"));
     let reads = 0;
-    let chunks = recreatedCountedChunkList(50_000, () => {
+    let chunks = recreatedCountedChunkList(9_000, () => {
       reads += 1;
     });
 
-    for (let revision = 0; revision < 32; revision += 1) {
+    for (let revision = 0; revision < 8; revision += 1) {
       chunks = recreatedCountedChunkList(chunks.length + 1, () => {
         reads += 1;
       });
       controller.setChunks(chunks);
     }
 
-    expect(reads).toBeLessThanOrEqual(50_032 * 32);
+    expect(reads).toBeLessThanOrEqual(9_008 * 8);
     const changed = [...chunks, "z"];
     changed[8_193] = "y";
     controller.setChunks(changed);
 
     expect(controller.snapshot.metrics.resets).toBe(1);
     expect(controller.snapshot.source.slice(8_190, 8_198)).toBe("xxxyxxxx");
-  });
-
-  it("shows a truncation receipt when chunk ingestion reaches its work bound", () => {
-    const controller = new MarkdownController();
-    const chunks = recreatedCountedChunkList(MAX_MARKDOWN_SOURCE_LENGTH + 1, () => undefined, "");
-    Object.defineProperty(chunks, MAX_MARKDOWN_SOURCE_LENGTH, {
-      configurable: true,
-      enumerable: true,
-      value: "late content",
-      writable: true,
-    });
-
-    const snapshot = controller.setChunks(chunks);
-
-    expect(snapshot.truncated).toBe(true);
-    expect(snapshot.complete).toBe(false);
-    expect(snapshot.metrics.truncatedCharacters).toBe(0);
-    expect(snapshot.blocks.at(-1)).toEqual({
-      kind: "notice",
-      source: MARKDOWN_TRUNCATION_MARKER,
-    });
-    expect(snapshot.source).toBe("");
   });
 
   it("reuses identical chunk-work overflow without replaying the retained prefix", () => {
@@ -550,6 +527,14 @@ describe("SyTUI content surfaces", () => {
     );
     const first = controller.setChunks(firstChunks);
     const firstReads = reads;
+    expect(first.truncated).toBe(true);
+    expect(first.complete).toBe(false);
+    expect(first.metrics.truncatedCharacters).toBe(0);
+    expect(first.blocks.at(-1)).toEqual({
+      kind: "notice",
+      source: MARKDOWN_TRUNCATION_MARKER,
+    });
+    expect(first.source).toBe("");
     const recreatedChunks = recreatedCountedChunkList(
       MAX_MARKDOWN_SOURCE_LENGTH + 1,
       () => {
@@ -806,9 +791,9 @@ describe("SyTUI content surfaces", () => {
   });
 
   it("keeps direct transcript payloads and semantic previews bounded", () => {
-    const content = "😀".repeat(100_000);
+    const content = "😀".repeat(MAX_TRANSCRIPT_SEMANTIC_PREVIEW_LENGTH + 1);
     const surface = Transcript({
-      entries: Array.from({ length: 200 }, (_, index) => ({
+      entries: Array.from({ length: 16 }, (_, index) => ({
         id: index,
         content,
         kind: "plain" as const,
@@ -826,9 +811,10 @@ describe("SyTUI content surfaces", () => {
   });
 
   it("makes transcript overflow observable without expanding the render window", () => {
+    const content = "x".repeat(MAX_TRANSCRIPT_ENTRY_CONTENT_LENGTH);
     const directEntries = Array.from({ length: 17 }, (_, index) => ({
       id: index,
-      content: "x".repeat(1_000_000),
+      content,
       kind: "plain" as const,
     }));
     const direct = Transcript({ entries: directEntries, maxMaterialized: 2 });

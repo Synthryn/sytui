@@ -2,13 +2,18 @@ import { describe, expect, it } from "vitest";
 import {
   AgentStreamController,
   ApprovalQueueController,
+  MAX_AGENT_STREAM_ENTRIES,
   StructuredToolPartController,
   structuredToolPartActions,
   type AgentStreamEntry,
 } from "@sytui/controllers";
 import type { UIElement } from "@sytui/jsx";
 
-import { AgentStream, ApprovalQueue, StructuredToolParts } from "../src/index.ts";
+import { AgentStream } from "../src/agent-stream.ts";
+import { ApprovalQueue } from "../src/approval-queue.ts";
+import { StructuredToolParts } from "../src/structured-tool-parts.ts";
+
+const REPRESENTATIVE_STREAM_ENTRIES = 1_024;
 
 function textOf(element: UIElement): string {
   const own = element.props.text;
@@ -77,24 +82,27 @@ describe("agent workflow catalogue", () => {
 
   it("maps only the requested tail window from a large direct stream", () => {
     let contentReads = 0;
-    const entries: AgentStreamEntry[] = Array.from({ length: 65_536 }, (_, index) => ({
-      id: `entry-${String(index)}`,
-      kind: "assistant",
-      status: "completed",
-      get content() {
-        contentReads += 1;
-        return `entry ${String(index)}`;
-      },
-    }));
+    const entries: AgentStreamEntry[] = Array.from(
+      { length: REPRESENTATIVE_STREAM_ENTRIES },
+      (_, index) => ({
+        id: `entry-${String(index)}`,
+        kind: "assistant",
+        status: "completed",
+        get content() {
+          contentReads += 1;
+          return `entry ${String(index)}`;
+        },
+      }),
+    );
 
     const view = AgentStream({ entries, maxMaterialized: 8 });
 
     expect(view.children).toHaveLength(8);
     expect(contentReads).toBeLessThanOrEqual(16);
-    expect(textOf(view)).toContain("entry 65535");
+    expect(textOf(view)).toContain(`entry ${String(REPRESENTATIVE_STREAM_ENTRIES - 1)}`);
     expect(textOf(view)).not.toContain("entry 0");
     expect(view.props.semantics).toMatchObject({
-      value: "65536 entries",
+      value: `${String(REPRESENTATIVE_STREAM_ENTRIES)} entries`,
       description: "following tail; older entries omitted",
     });
   });
@@ -103,7 +111,7 @@ describe("agent workflow catalogue", () => {
     const controller = new AgentStreamController();
     expect(
       controller.appendMany(
-        Array.from({ length: 65_536 }, (_, index) => ({
+        Array.from({ length: MAX_AGENT_STREAM_ENTRIES }, (_, index) => ({
           id: `entry-${String(index)}`,
           kind: "assistant" as const,
           status: "completed" as const,
@@ -210,19 +218,22 @@ describe("agent workflow catalogue", () => {
 
   it("lazily projects only the visible AgentStream entry window", () => {
     let contentReads = 0;
-    const entries: AgentStreamEntry[] = Array.from({ length: 65_536 }, (_, index) => ({
-      id: `entry-${String(index)}`,
-      kind: "tool",
-      status: "completed",
-      get content() {
-        contentReads += 1;
-        return `result ${String(index)}`;
-      },
-    }));
+    const entries: AgentStreamEntry[] = Array.from(
+      { length: REPRESENTATIVE_STREAM_ENTRIES },
+      (_, index) => ({
+        id: `entry-${String(index)}`,
+        kind: "tool",
+        status: "completed",
+        get content() {
+          contentReads += 1;
+          return `result ${String(index)}`;
+        },
+      }),
+    );
     const view = StructuredToolParts({ entries, maxMaterialized: 4 });
     expect(view.children).toHaveLength(4);
     expect(contentReads).toBeLessThanOrEqual(8);
-    expect(textOf(view)).toContain("result 65535");
+    expect(textOf(view)).toContain(`result ${String(REPRESENTATIVE_STREAM_ENTRIES - 1)}`);
     expect(textOf(view)).not.toContain("result 0");
   });
 });

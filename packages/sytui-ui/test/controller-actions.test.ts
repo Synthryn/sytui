@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { View, type UIActionContext } from "@sytui/jsx";
 import {
   MAX_QUESTION_TEXT_LENGTH,
+  ListController,
   QuestionQueueController,
   type Controller,
   type ControllerSetMap,
@@ -10,18 +11,27 @@ import {
 } from "@sytui/controllers";
 import type { SceneSnapshot } from "@sytui/spec";
 
+import { createActionRegistry } from "../src/actions.ts";
 import {
   ControllerSet,
-  ListController,
-  QuestionQueue,
-  createActionRegistry,
   createControllerSetActionHandler,
   dispatchControllerSetAction,
   type ControllerActionMap,
-} from "../src/index.ts";
+} from "../src/controller-actions.ts";
+import { QuestionQueue } from "../src/question-queue.ts";
 import { nodeForCommand, projectUi } from "./helpers.ts";
 
 type ControllerSetMapForTest = { readonly files: ListController };
+
+const controllerSets: ControllerSet[] = [];
+
+function createControllerSet<Controllers extends ControllerSetMap>(
+  controllers: Controllers,
+): ControllerSet<Controllers> {
+  const set = new ControllerSet(controllers);
+  controllerSets.push(set);
+  return set;
+}
 
 function actionContext(
   inputRoute: UIActionContext["inputRoute"],
@@ -69,6 +79,13 @@ function nodeForActionTitle(
 }
 
 describe("@sytui/ui controller action helpers", () => {
+  afterEach(() => {
+    for (const set of controllerSets.splice(0)) {
+      const result = set.dispose();
+      if (!result.ok) throw new Error(`controller set cleanup failed: ${result.error.code}`);
+    }
+  });
+
   it("uses one command map for equivalent keyboard and pointer actions", () => {
     const keyboardController = new ListController({
       items: [
@@ -82,8 +99,8 @@ describe("@sytui/ui controller action helpers", () => {
         { id: "plan", label: "PLAN" },
       ],
     });
-    const keyboardSet = new ControllerSet({ files: keyboardController });
-    const pointerSet = new ControllerSet({ files: pointerController });
+    const keyboardSet = createControllerSet({ files: keyboardController });
+    const pointerSet = createControllerSet({ files: pointerController });
     const actions = { "files.open": "files" } as const;
 
     const keyboard = dispatchControllerSetAction(keyboardSet, actions, actionContext("keyboard"));
@@ -101,7 +118,7 @@ describe("@sytui/ui controller action helpers", () => {
   });
 
   it("returns typed failures for an unmapped public command", () => {
-    const set = new ControllerSet({
+    const set = createControllerSet({
       files: new ListController({ items: [{ id: "readme", label: "README" }] }),
     });
     const result = dispatchControllerSetAction(set, {}, actionContext("programmatic"));
@@ -117,7 +134,7 @@ describe("@sytui/ui controller action helpers", () => {
   });
 
   it("returns a typed failure for a forged controller name", () => {
-    const set: ControllerSet = new ControllerSet({
+    const set: ControllerSet = createControllerSet({
       files: new ListController({ items: [{ id: "readme", label: "README" }] }),
     });
     const actions = { "files.open": "missing" };
@@ -136,7 +153,7 @@ describe("@sytui/ui controller action helpers", () => {
   it.each(["__proto__", "constructor", "toString"])(
     "rejects reserved controller names in action maps: %s",
     (name) => {
-      const set = new ControllerSet<ControllerSetMap>({
+      const set = createControllerSet<ControllerSetMap>({
         files: new ListController({ items: [{ id: "readme", label: "README" }] }),
       });
       const actions: ControllerActionMap<ControllerSetMap> = { "files.open": name };
@@ -156,7 +173,7 @@ describe("@sytui/ui controller action helpers", () => {
   );
 
   it("does not accept inherited action-map entries", () => {
-    const set = new ControllerSet({
+    const set = createControllerSet({
       files: new ListController({ items: [{ id: "readme", label: "README" }] }),
     });
     const inherited: ControllerActionMap<ControllerSetMapForTest> = {};
@@ -187,7 +204,7 @@ describe("@sytui/ui controller action helpers", () => {
       enumerable: true,
       value: controller,
     });
-    const set = new ControllerSet(controllers);
+    const set = createControllerSet(controllers);
     const actions: ControllerActionMap<ControllerSetMap> = {};
     Object.defineProperty(actions, "__proto__", {
       enumerable: true,
@@ -210,7 +227,7 @@ describe("@sytui/ui controller action helpers", () => {
 
   it("keeps malformed action-map descriptors inside the typed failure boundary", () => {
     const controller = new ListController({ items: [{ id: "readme", label: "README" }] });
-    const set = new ControllerSet({ files: controller });
+    const set = createControllerSet({ files: controller });
     const target = { "files.open": "files" } as const;
     const actions: ControllerActionMap<ControllerSetMapForTest> = new Proxy(target, {
       getOwnPropertyDescriptor() {
@@ -242,7 +259,7 @@ describe("@sytui/ui controller action helpers", () => {
       },
       dispose: () => ({ ok: true, value: null }),
     };
-    const set = new ControllerSet({ files: controller });
+    const set = createControllerSet({ files: controller });
 
     const result = dispatchControllerSetAction(
       set,
@@ -268,7 +285,7 @@ describe("@sytui/ui controller action helpers", () => {
         { id: "plan", label: "PLAN" },
       ],
     });
-    const set = new ControllerSet({ files: controller });
+    const set = createControllerSet({ files: controller });
     const handler = createControllerSetActionHandler(set, { "files.open": "files" });
     const registry = createActionRegistry();
     const scene = projectUi(
@@ -308,7 +325,7 @@ describe("@sytui/ui controller action helpers", () => {
       ],
       instanceTokenFactory: () => "question-token",
     });
-    const set = new ControllerSet({ questions: controller });
+    const set = createControllerSet({ questions: controller });
     const registry = createActionRegistry();
     const scene = projectUi(QuestionQueue({ id: "questions", controller, columns: 80 }));
     const node = nodeForAction(scene, "question.select");
@@ -381,7 +398,7 @@ describe("@sytui/ui controller action helpers", () => {
       ],
       instanceTokenFactory: () => "question-token",
     });
-    const set = new ControllerSet({ questions: controller });
+    const set = createControllerSet({ questions: controller });
     const registry = createActionRegistry();
     const scene = projectUi(QuestionQueue({ id: "questions", controller, columns: 80 }));
     const node = nodeForAction(scene, "question.select");
@@ -435,7 +452,7 @@ describe("@sytui/ui controller action helpers", () => {
       ],
       instanceTokenFactory: () => "question-token",
     });
-    const set = new ControllerSet({ questions: controller });
+    const set = createControllerSet({ questions: controller });
     const registry = createActionRegistry();
     const scene = projectUi(QuestionQueue({ id: "questions", controller, columns: 80 }));
     const node = nodeForAction(scene, "question.select");
@@ -476,7 +493,7 @@ describe("@sytui/ui controller action helpers", () => {
       ],
       instanceTokenFactory: () => "question-token",
     });
-    const set = new ControllerSet({ questions: controller });
+    const set = createControllerSet({ questions: controller });
     const registry = createActionRegistry();
     const scene = projectUi(QuestionQueue({ id: "questions", controller, columns: 80 }));
     const node = nodeForAction(scene, "question.select");
@@ -520,7 +537,7 @@ describe("@sytui/ui controller action helpers", () => {
       ],
       instanceTokenFactory: () => "question-token",
     });
-    const set = new ControllerSet({ questions: controller });
+    const set = createControllerSet({ questions: controller });
     const registry = createActionRegistry();
     const scene = projectUi(QuestionQueue({ id: "questions", controller, columns: 80 }));
     const fast = nodeForActionTitle(scene, "question.select", "select fast");
@@ -578,7 +595,7 @@ describe("@sytui/ui controller action helpers", () => {
       ],
       instanceTokenFactory: () => "question-token",
     });
-    const set = new ControllerSet({ questions: controller });
+    const set = createControllerSet({ questions: controller });
     const registry = createActionRegistry();
     const scene = projectUi(QuestionQueue({ id: "questions", controller, columns: 80 }));
     const fast = nodeForActionTitle(scene, "question.select", "select fast");
@@ -640,7 +657,7 @@ describe("@sytui/ui controller action helpers", () => {
       ],
       instanceTokenFactory: () => "question-token",
     });
-    const set = new ControllerSet({ questions: controller });
+    const set = createControllerSet({ questions: controller });
     const registry = createActionRegistry();
     const scene = projectUi(QuestionQueue({ id: "questions", controller, columns: 80 }));
     const fast = nodeForActionTitle(scene, "question.select", "select fast");
@@ -692,7 +709,7 @@ describe("@sytui/ui controller action helpers", () => {
       ],
       instanceTokenFactory: () => "question-token",
     });
-    const set = new ControllerSet({ questions: controller });
+    const set = createControllerSet({ questions: controller });
     const registry = createActionRegistry();
     const scene = projectUi(QuestionQueue({ id: "questions", controller, columns: 80 }));
     const node = nodeForAction(scene, "question.custom");
@@ -764,7 +781,7 @@ describe("@sytui/ui controller action helpers", () => {
         { id: "plan", label: "PLAN" },
       ],
     });
-    const set = new ControllerSet({ files: controller });
+    const set = createControllerSet({ files: controller });
     const actions = { "files.open": "files" } as const;
 
     expect(set.dispose()).toMatchObject({ ok: true });
@@ -783,7 +800,7 @@ describe("@sytui/ui controller action helpers", () => {
     const controller = new ListController({
       items: [{ id: "readme", label: "README" }],
     });
-    const set = new ControllerSet({ files: controller });
+    const set = createControllerSet({ files: controller });
     const registry = createActionRegistry();
     const scene = projectUi(
       View({
@@ -808,7 +825,7 @@ describe("@sytui/ui controller action helpers", () => {
   });
 
   it("reports an invalid command map through the action registry", async () => {
-    const set = new ControllerSet({
+    const set = createControllerSet({
       files: new ListController({ items: [{ id: "readme", label: "README" }] }),
     });
     const registry = createActionRegistry();

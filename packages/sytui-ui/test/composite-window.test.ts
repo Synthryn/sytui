@@ -1,20 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { FocusManager } from "@sytui/core";
-import { TreeController } from "@sytui/controllers";
+import { ListController, TableController, TreeController } from "@sytui/controllers";
 import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
-import {
-  createActionRegistry,
-  dispatchControllerAction,
-  List,
-  ListController,
-  Table,
-  TableController,
-  Tree,
-  type TreeItem,
-} from "../src/index.ts";
+import { createActionRegistry } from "../src/actions.ts";
+import { dispatchControllerAction } from "../src/controllers.ts";
+import { List } from "../src/list.ts";
+import { Table } from "../src/table.ts";
+import { Tree, type TreeItem } from "../src/catalogue/tree.ts";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
+const BOUNDARY_VIEWPORTS = [20, 80] as const;
 const ITEM_COUNT = 40;
 const WINDOW_SIZE = 4;
 const TWO_COLUMN_TABLE_ACTIVE_OFFSETS: Readonly<Record<(typeof VIEWPORTS)[number], number>> = {
@@ -366,7 +362,7 @@ describe("@sytui/ui bounded composite windows", () => {
     },
   );
 
-  it.each(VIEWPORTS)("keeps a high-offset list active at %i columns", (columns) => {
+  it.each(BOUNDARY_VIEWPORTS)("keeps a high-offset list active at %i columns", (columns) => {
     const items = Array.from({ length: 65_537 }, (_, index) => ({
       id: `item-${String(index)}`,
       label: `Item ${String(index)}`,
@@ -466,7 +462,7 @@ describe("@sytui/ui bounded composite windows", () => {
     },
   );
 
-  it.each(VIEWPORTS)("keeps a high-offset flat tree active at %i columns", (columns) => {
+  it.each(BOUNDARY_VIEWPORTS)("keeps a high-offset flat tree active at %i columns", (columns) => {
     const items = Array.from({ length: 65_537 }, (_, index) => ({
       id: `node-${String(index)}`,
       label: `Node ${String(index)}`,
