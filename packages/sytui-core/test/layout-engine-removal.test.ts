@@ -1,8 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const SOURCE_ROOT = fileURLToPath(new URL("../src/", import.meta.url));
 const REMOVED_MODULES = Object.freeze([
   "cell-text.ts",
   "input-line-break.ts",
