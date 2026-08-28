@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { extractPackedFile } from "./pack-native-extraction.mjs";
+import { PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT } from "./pack-extension-host-check.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 
@@ -140,4 +141,19 @@ test("rejects duplicate packed member headers", { skip: process.platform === "wi
   } finally {
     rmSync(temporaryDirectory, { recursive: true, force: true });
   }
+});
+
+test("packed primordial admission does not serialize a successful supervisor", () => {
+  assert.doesNotMatch(
+    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
+    /JSON\.stringify\(legitimateResult\)/u,
+  );
+  assert.match(
+    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
+    /if \(!legitimateResult\.ok\) \{\s*assert\.fail\(/u,
+  );
+  assert.match(
+    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
+    /serializeCanonicalJson\(\{\s*code: legitimateResult\.error\.code,/u,
+  );
 });

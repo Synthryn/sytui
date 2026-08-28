@@ -486,11 +486,18 @@ try {
     extensionHost.loadComponentRunnerHandle(legitimateArtifact),
     { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
   );
-  assert.equal(
-    legitimateResult.ok,
-    true,
-    "packed legitimate primordial admission failed: " + JSON.stringify(legitimateResult),
-  );
+  if (!legitimateResult.ok) {
+    assert.fail(
+      "packed legitimate primordial admission failed: " +
+        serializeCanonicalJson({
+          code: legitimateResult.error.code,
+          operation: legitimateResult.error.operation,
+          expected: legitimateResult.error.expected,
+          received: legitimateResult.error.received,
+          remedy: legitimateResult.error.remedy,
+        }),
+    );
+  }
   const legitimateHost = legitimateResult.value;
   observeForgedBoundaryCopies();
   const legitimateStart = await legitimateHost.start();
