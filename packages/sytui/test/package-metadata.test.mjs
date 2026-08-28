@@ -223,6 +223,22 @@ test("requires the aggregate gate to consume packed Node and Bun candidates", ()
   );
 });
 
+test("requires host runtime contracts to consume the verified packaged closure", () => {
+  const workflow = readFileSync(CI_WORKFLOW, "utf8");
+  const hostRuntime = workflow.match(/\n  host-runtime:\n[\s\S]*?(?=\n  native-artifacts:)/u)?.[0];
+  assert.ok(hostRuntime, "host runtime job is missing");
+  assert.match(hostRuntime, /SYTUI_PACKAGED_CLOSURE_DIR: dist\/packaged-closure/u);
+  assert.match(hostRuntime, /name: sytui-native-aggregate/u);
+  assert.match(hostRuntime, /name: sytui-packaged-closure/u);
+  assert.match(hostRuntime, /assertPackagedClosure\("dist\/packaged-closure"\)/u);
+  assert.match(
+    hostRuntime,
+    /npm --prefix packages\/sytui-extension-host run pack:check:\$\{\{ matrix\.runtime \}\}/u,
+  );
+  assert.doesNotMatch(hostRuntime, /Build packed host closure/u);
+  assert.doesNotMatch(hostRuntime, /npm --prefix packages\/sytui-host-node run build/u);
+});
+
 test("pins every musl runtime cell to immutable architecture-specific inputs", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
   const muslJob = workflow.match(/\n  musl-runtime:\n[\s\S]*$/u)?.[0];
