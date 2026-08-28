@@ -229,7 +229,18 @@ describe("component renderer authority", () => {
       },
     );
     const rendered = requireRendered(renderedResult);
-    const artifacts = createInputInteractionArtifactSnapshot(rendered.result);
+    const artifacts = createInputInteractionArtifactSnapshot({
+      accessibility: rendered.result.accessibility,
+      bindings: rendered.result.bindings,
+      commandTargets: rendered.result.commandTargets,
+      focusOrder: rendered.result.focusOrder,
+      focusScopes: rendered.result.focusScopes,
+      hitRegions: rendered.result.hitRegions,
+      parents: rendered.result.parents,
+      sceneRevision: rendered.result.frame.sceneRevision,
+      sessionGeneration: rendered.result.accessibility.sessionGeneration,
+      targets: rendered.result.targets,
+    });
     const native = new NativeComponentRenderer(1n);
     try {
       const divergent = Object.freeze({

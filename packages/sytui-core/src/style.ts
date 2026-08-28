@@ -40,6 +40,7 @@ export {
   resolveStyleEnvironment,
   resolveThemeGlyphText,
   resolveTheme,
+  resolvedThemeProfileHash,
 } from "./style-theme.ts";
 export { DEFAULT_THEME } from "./style-theme.ts";
 export type { ResolvedStyleEnvironment } from "./style-theme.ts";

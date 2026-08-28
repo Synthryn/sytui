@@ -26,7 +26,18 @@ function artifactsFor(element: UIElement): InputInteractionArtifactSnapshot {
     viewport: { columns: 20, rows: 4 },
   });
   if (!rendered.ok) throw new Error(`render failed: ${rendered.error.code}`);
-  return createInputInteractionArtifactSnapshot(rendered.value.result);
+  return createInputInteractionArtifactSnapshot({
+    accessibility: rendered.value.result.accessibility,
+    bindings: rendered.value.result.bindings,
+    commandTargets: rendered.value.result.commandTargets,
+    focusOrder: rendered.value.result.focusOrder,
+    focusScopes: rendered.value.result.focusScopes,
+    hitRegions: rendered.value.result.hitRegions,
+    parents: rendered.value.result.parents,
+    sceneRevision: rendered.value.result.frame.sceneRevision,
+    sessionGeneration: rendered.value.result.accessibility.sessionGeneration,
+    targets: rendered.value.result.targets,
+  });
 }
 
 function key(

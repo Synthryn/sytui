@@ -1,0 +1,357 @@
+import {
+  classifyHyperlinkUri,
+  type LayoutPlacement,
+  type LayoutResult,
+  MAX_HYPERLINK_ENTRIES,
+  MAX_HYPERLINK_METADATA_BYTES,
+} from "@sytui/core";
+import {
+  normalizeJsonValue,
+  serializeCanonicalJson,
+  sha256Text,
+  validateContractValue,
+  type CellFrame,
+  type CellLinkRecord,
+  type CellStyleRecord,
+  type FrameCell,
+  type JsonObject,
+  type OwnerSpan,
+  type SceneNode,
+  type SceneSnapshot,
+} from "@sytui/spec";
+import type { NativeFrameSnapshot, NativeInteractionGeometry } from "@sytui/host-node";
+
+import type { ComponentSemanticRender } from "./component-renderer-commit.ts";
+
+export function nativeCellFrame(
+  semantic: ComponentSemanticRender,
+  native: NativeFrameSnapshot,
+  sceneRevision: string,
+  unicodeProfileHash: string,
+  themeProfileHash: string,
+  geometry: NativeInteractionGeometry,
+): CellFrame {
+  const styleIds = new Set(native.spans.map((span) => span.styleId));
+  const styles: CellStyleRecord[] = [
+    Object.freeze({
+      id: "0",
+      foreground: "default",
+      background: "default",
+      attributes: Object.freeze([]),
+    }),
+  ];
+  for (const styleId of styleIds) {
+    const style = nativeStyle(styleId);
+    if (style !== null) styles.push(Object.freeze(style));
+  }
+  const linkProjection = nativeLinks(semantic.scene);
+  const spans: OwnerSpan[] = native.spans.map((span) => {
+    const semanticOwner = semanticOwnerForSpan(span, semantic.scene, geometry);
+    const linkId = linkProjection.ids.get(semanticOwner) ?? null;
+    return Object.freeze({
+      id: span.id,
+      row: span.row,
+      startColumn: span.column,
+      width: span.width,
+      text: span.text,
+      styleId: span.styleId,
+      linkId,
+      semanticOwner,
+      hitOwner: hitOwnerForSpan(span, geometry),
+      sourceStart: null,
+      sourceEnd: null,
+    });
+  });
+  const cells: FrameCell[] = native.cells.map((cell) => {
+    switch (cell.kind) {
+      case "empty":
+        return Object.freeze({ kind: "empty" as const, styleId: "0", linkId: null });
+      case "head":
+        if (cell.spanId === null) throw new Error("native head cell has no span ID");
+        return Object.freeze({ kind: "head" as const, spanId: cell.spanId });
+      case "continuation":
+        if (cell.spanId === null || cell.headOffset === null) {
+          throw new Error("native continuation cell has incomplete span metadata");
+        }
+        return Object.freeze({
+          kind: "continuation" as const,
+          spanId: cell.spanId,
+          headOffset: cell.headOffset,
+        });
+    }
+  });
+  const payload = Object.freeze({
+    spec: Object.freeze({ contractId: "CellFrame" as const, revision: "0.2" as const }),
+    frameId: native.frameHash,
+    sceneRevision,
+    columns: native.columns,
+    rows: native.rows,
+    unicodeProfileHash,
+    themeProfileHash,
+    cursor: native.cursor === null ? null : Object.freeze({ ...native.cursor }),
+    styles: Object.freeze(styles),
+    links: linkProjection.links,
+    spans: Object.freeze(spans),
+    cells: Object.freeze(cells),
+  });
+  const frame = Object.freeze({
+    ...payload,
+    frameHash: canonicalJsonHash(payload),
+  });
+  const validation = validateContractValue("CellFrame", frame);
+  if (!validation.ok) {
+    throw new Error(
+      `native component frame evidence was invalid: ${validation.error.received.join(", ")}`,
+    );
+  }
+  return frame;
+}
+
+interface NativeLinkProjection {
+  readonly ids: ReadonlyMap<string, string>;
+  readonly links: readonly CellLinkRecord[];
+}
+
+function nativeLinks(scene: SceneSnapshot): NativeLinkProjection {
+  const ids = new Map<string, string>();
+  const links: CellLinkRecord[] = [];
+  const idsByUri = new Map<string, string>();
+  const encoder = new TextEncoder();
+  let metadataBytes = 0;
+  for (const node of scene.nodes) {
+    const uri = node.semantics?.role === "link" ? node.semantics.value : null;
+    if (uri === null || !classifyHyperlinkUri(uri).ok) continue;
+    const existing = idsByUri.get(uri);
+    if (existing !== undefined) {
+      ids.set(node.id, existing);
+      continue;
+    }
+    if (links.length >= MAX_HYPERLINK_ENTRIES) continue;
+    const bytes = encoder.encode(uri).byteLength;
+    if (bytes > MAX_HYPERLINK_METADATA_BYTES - metadataBytes) continue;
+    const id = `link:${String(links.length)}`;
+    idsByUri.set(uri, id);
+    ids.set(node.id, id);
+    links.push(Object.freeze({ id, uri }));
+    metadataBytes += bytes;
+  }
+  return Object.freeze({ ids, links: Object.freeze(links) });
+}
+
+function semanticOwnerForSpan(
+  span: NativeFrameSnapshot["spans"][number],
+  scene: SceneSnapshot,
+  geometry: NativeInteractionGeometry,
+): string {
+  const nodes = new Map(scene.nodes.map((node) => [node.id, node] as const));
+  const parents = new Map<string, string>();
+  for (const node of scene.nodes) {
+    for (const child of node.children) if (!parents.has(child)) parents.set(child, node.id);
+  }
+  const candidates = geometry.placements.filter((placement) => {
+    if (!placement.visible) return false;
+    const rect = placement.clippedRect ?? placement.rect;
+    return containsNativeRect(rect, span.column, span.row);
+  });
+  const ranked = candidates.toSorted((left, right) => {
+    const leftNode = nodes.get(left.node);
+    const rightNode = nodes.get(right.node);
+    const semantic =
+      Number(rightNode !== undefined && rightNode.semantics !== null) -
+      Number(leftNode !== undefined && leftNode.semantics !== null);
+    if (semantic !== 0) return semantic;
+    const content = Number(isContentNode(rightNode)) - Number(isContentNode(leftNode));
+    if (content !== 0) return content;
+    const depth = nodeDepth(right.node, parents) - nodeDepth(left.node, parents);
+    if (depth !== 0) return depth;
+    const area = rectArea(left.rect) - rectArea(right.rect);
+    if (area !== 0) return area;
+    return right.sourceOrder - left.sourceOrder;
+  });
+  return ranked[0]?.node ?? "0";
+}
+
+function isContentNode(node: SceneNode | undefined): boolean {
+  const kind = node?.props.kind;
+  return kind === "text" || kind === "input" || kind === "custom-surface";
+}
+
+function nodeDepth(nodeId: string, parents: ReadonlyMap<string, string>): number {
+  const seen = new Set<string>();
+  let current: string | undefined = nodeId;
+  let depth = 0;
+  while (current !== undefined && !seen.has(current)) {
+    seen.add(current);
+    current = parents.get(current);
+    depth += 1;
+  }
+  return depth;
+}
+
+function rectArea(rect: NativeInteractionGeometry["placements"][number]["rect"]): number {
+  return rect.width * rect.height;
+}
+
+function containsNativeRect(
+  rect: NativeInteractionGeometry["placements"][number]["rect"],
+  column: number,
+  row: number,
+): boolean {
+  return (
+    column >= rect.column &&
+    row >= rect.row &&
+    column < rect.column + rect.width &&
+    row < rect.row + rect.height
+  );
+}
+
+function hitOwnerForSpan(
+  span: NativeFrameSnapshot["spans"][number],
+  geometry: NativeInteractionGeometry,
+): string | null {
+  const regions = geometry.hitRegions
+    ?.filter((region) => containsNativeRect(region.rect, span.column, span.row))
+    .toSorted((left, right) => right.paintOrder - left.paintOrder);
+  return regions?.[0]?.owner.node ?? null;
+}
+
+function canonicalJsonHash(value: unknown): string {
+  const normalized = normalizeJsonValue(value);
+  if (!normalized.ok) {
+    throw new Error(
+      `native component frame evidence could not be canonicalized: ${normalized.error.code}`,
+    );
+  }
+  return sha256Text(serializeCanonicalJson(normalized.value));
+}
+
+interface NativeStyleInput {
+  readonly id: string;
+  readonly foreground: string;
+  readonly background: string;
+  readonly attributes: readonly ("bold" | "dim" | "inverse" | "italic" | "underline")[];
+}
+
+function nativeStyle(styleId: string): NativeStyleInput | null {
+  const id = BigInt(styleId);
+  if (id === 0n) return null;
+  const compactMarker = 1n << 63n;
+  if ((id & compactMarker) === 0n) {
+    return {
+      id: styleId,
+      foreground: "default",
+      background: "default",
+      attributes: Object.freeze([]),
+    };
+  }
+  const attributes: NativeStyleInput["attributes"] = [
+    ...(id & 1n ? ["bold" as const] : []),
+    ...(id & (1n << 1n) ? ["dim" as const] : []),
+    ...(id & (1n << 2n) ? ["italic" as const] : []),
+    ...(id & (1n << 3n) ? ["underline" as const] : []),
+    ...(id & (1n << 4n) ? ["inverse" as const] : []),
+  ];
+  return {
+    id: styleId,
+    foreground: compactColor(Number((id >> 8n) & 0xffn)),
+    background: compactColor(Number((id >> 16n) & 0xffn)),
+    attributes: Object.freeze(attributes),
+  };
+}
+
+function compactColor(code: number): string {
+  const colors = [
+    "default",
+    "black",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "magenta",
+    "cyan",
+    "white",
+    "bright-black",
+    "bright-red",
+    "bright-green",
+    "bright-yellow",
+    "bright-blue",
+    "bright-magenta",
+    "bright-cyan",
+    "bright-white",
+  ] as const;
+  return colors[code] ?? "default";
+}
+
+export function nativeLayout(
+  geometry: NativeInteractionGeometry,
+  columns: number,
+  rows: number,
+): LayoutResult {
+  const placements: LayoutPlacement[] = geometry.placements.map((placement) =>
+    Object.freeze({
+      id: placement.node,
+      ownerId: placement.owner,
+      rect: nativeRect(placement.rect),
+      contentRect: nativeRect(placement.contentRect),
+      clippedRect: placement.clippedRect === null ? null : nativeRect(placement.clippedRect),
+      visible: placement.visible,
+      isOverlay: placement.isOverlay,
+      zIndex: placement.zIndex,
+      sourceOrder: placement.sourceOrder,
+    }),
+  );
+  const activeConditions = geometry.activeConditions ?? [];
+  const canonicalPlacements: readonly JsonObject[] = placements.map(
+    (placement): JsonObject => ({
+      id: placement.id,
+      ownerId: placement.ownerId,
+      rect: {
+        x: placement.rect.x,
+        y: placement.rect.y,
+        width: placement.rect.width,
+        height: placement.rect.height,
+      },
+      contentRect: {
+        x: placement.contentRect.x,
+        y: placement.contentRect.y,
+        width: placement.contentRect.width,
+        height: placement.contentRect.height,
+      },
+      clippedRect:
+        placement.clippedRect === null
+          ? null
+          : {
+              x: placement.clippedRect.x,
+              y: placement.clippedRect.y,
+              width: placement.clippedRect.width,
+              height: placement.clippedRect.height,
+            },
+      visible: placement.visible,
+      isOverlay: placement.isOverlay,
+      zIndex: placement.zIndex,
+      sourceOrder: placement.sourceOrder,
+    }),
+  );
+  const canonical = serializeCanonicalJson({
+    viewport: { columns, rows },
+    activeConditions,
+    placements: canonicalPlacements,
+  });
+  return Object.freeze({
+    viewport: Object.freeze({ columns, rows }),
+    placements: Object.freeze(placements),
+    activeConditions: Object.freeze([...activeConditions]),
+    diagnostics: Object.freeze([]),
+    canonicalJson: canonical,
+    semanticHash: sha256Text(canonical),
+  });
+}
+
+function nativeRect(rect: NativeInteractionGeometry["placements"][number]["rect"]): {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+} {
+  return Object.freeze({ x: rect.column, y: rect.row, width: rect.width, height: rect.height });
+}

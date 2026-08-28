@@ -3,29 +3,32 @@ import {
   type InputInteractionArtifactSnapshot,
   type NativeAppliedCommit,
   type NativeCommitAcknowledgement,
-  type NativeFrameSnapshot,
   type NativeInteractionGeometry,
   type NativeSessionHandle,
 } from "@sytui/host-node";
-import { type LayoutPlacement, type LayoutResult } from "@sytui/core";
 import {
-  normalizeJsonValue,
-  serializeCanonicalJson,
-  sha256Text,
-  validateContractValue,
-  type CellFrame,
-  type CellLinkRecord,
-  type CellStyleRecord,
-  type FrameCell,
-  type JsonObject,
-  type OwnerSpan,
-} from "@sytui/spec";
-import { createComponentReconciler, type RenderedElement } from "@sytui/jsx";
+  getUnicodeProfile,
+  resolveStyleEnvironment,
+  resolveTheme,
+  resolvedThemeProfileHash,
+  type HitRegion,
+  type ResolvedStyleEnvironment,
+  type ResolvedTheme,
+  type SceneRenderInteraction,
+  type SceneRenderResult,
+  type StyleEnvironment,
+  type StyleTheme,
+  type UnicodeProfileId,
+} from "@sytui/core";
+import { type CellFrame, type AccessibilitySnapshot, type SceneSnapshot } from "@sytui/spec";
+import { createComponentReconciler, type UIElement } from "@sytui/jsx";
 
 import type {
   ComponentTestNativeOutput,
   ComponentTestViewport,
 } from "./component-renderer-types.ts";
+import type { ComponentSemanticRender } from "./component-renderer-commit.ts";
+import { nativeCellFrame, nativeLayout } from "./component-renderer-native-frame.ts";
 
 const MAX_NATIVE_DRAIN = 128;
 const MAX_NATIVE_OUTPUT_BYTES = 4_194_304;
@@ -40,8 +43,29 @@ export interface NativeComponentCommit extends ComponentTestNativeOutput {
 
 export interface NativeComponentRenderRequest {
   readonly artifacts: InputInteractionArtifactSnapshot;
-  readonly rendered: RenderedElement;
+  readonly element?: UIElement;
+  readonly scene?: SceneSnapshot;
+  readonly unicodeProfile?: UnicodeProfileId;
+  readonly themeProfileHash?: string;
+  readonly theme?: StyleTheme;
+  readonly styleEnvironment?: StyleEnvironment;
   readonly viewport: ComponentTestViewport;
+  /** Compatibility input for callers compiled against the pre-native shape. */
+  readonly rendered?: LegacyRenderedComponent;
+}
+
+interface LegacyRenderedComponent {
+  readonly element: UIElement;
+  readonly scene: SceneSnapshot;
+  readonly result?: SceneRenderResult;
+}
+
+interface NativeRenderedComponent {
+  readonly element: UIElement;
+  readonly scene: SceneSnapshot;
+  readonly result: SceneRenderResult;
+  readonly cellFrame: CellFrame;
+  readonly interaction: SceneRenderInteraction;
 }
 
 /** Owns the native session used by one component-test renderer. */
@@ -84,11 +108,22 @@ export class NativeComponentRenderer {
 
   #admitCommit(request: NativeComponentRenderRequest): NativeCommitAcknowledgement {
     if (this.#disposed) throw new Error("native component renderer is disposed");
-    const reconciled = this.#reconciler.reconcile(request.rendered.element);
+    const element = request.element ?? request.rendered?.element;
+    const scene = request.scene ?? request.rendered?.scene;
+    if (element === undefined || scene === undefined) {
+      throw new Error("native component renderer requires a semantic element and scene");
+    }
+    const styleEnvironment = request.styleEnvironment ?? request.rendered?.result?.styleEnvironment;
+    const theme = request.theme ?? request.rendered?.result?.theme;
+    const environmentResult = resolveStyleEnvironment(styleEnvironment, theme?.colorDepth);
+    if (!environmentResult.ok) {
+      throw new Error(
+        `native component style environment was invalid: ${environmentResult.error.received.join(", ")}`,
+      );
+    }
+    const reconciled = this.#reconciler.reconcile(element);
     const handles = [...reconciled.handles.values()];
-    const sceneNodeIndexes = new Map(
-      request.rendered.scene.nodes.map((node, index) => [node.id, index] as const),
-    );
+    const sceneNodeIndexes = new Map(scene.nodes.map((node, index) => [node.id, index] as const));
     const targetBindings = request.artifacts.targets.flatMap((target) => {
       const index = sceneNodeIndexes.get(target.nodeId.toString(10));
       const handle = index === undefined ? undefined : handles[index];
@@ -108,8 +143,8 @@ export class NativeComponentRenderer {
       rootEpoch: request.artifacts.sceneRevision,
       columns: request.viewport.columns,
       rows: request.viewport.rows,
-      colorDepth: request.rendered.result.styleEnvironment.colorDepth,
-      noColor: request.rendered.result.styleEnvironment.noColor,
+      colorDepth: environmentResult.value.colorDepth,
+      noColor: environmentResult.value.noColor,
       targetBindings: Object.freeze(targetBindings),
     });
     const commitWithContext = this.#session.commitWithContext;
@@ -243,274 +278,177 @@ function nextNativeTurn(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
+interface NativePresentation {
+  readonly unicodeProfileHash: string;
+  readonly themeProfileHash: string;
+  readonly styleEnvironment: ResolvedStyleEnvironment;
+  readonly theme: ResolvedTheme;
+}
+
+function semanticSource(
+  source: ComponentSemanticRender | LegacyRenderedComponent,
+): ComponentSemanticRender {
+  if ("accessibility" in source) return source;
+  if ("result" in source && source.result !== undefined) {
+    return Object.freeze({
+      accessibility: source.result.accessibility,
+      element: source.element,
+      inputSelections: new Map(),
+      interaction: source.result,
+      scene: source.scene,
+      styleEnvironment: source.result.styleEnvironment,
+      theme: source.result.theme,
+      themeProfileHash: source.result.frame.themeProfileHash,
+      unicodeProfile: undefined,
+    });
+  }
+  throw new Error("native component renderer requires complete semantic render metadata");
+}
+
+function resolvePresentation(source: ComponentSemanticRender): NativePresentation {
+  const environmentResult = resolveStyleEnvironment(
+    source.styleEnvironment,
+    source.theme?.colorDepth,
+  );
+  if (!environmentResult.ok) {
+    throw new Error(
+      `native component style environment was invalid: ${environmentResult.error.received.join(", ")}`,
+    );
+  }
+  const themeResult = resolveTheme(source.theme, source.styleEnvironment);
+  if (!themeResult.ok) {
+    throw new Error(`native component theme was invalid: ${themeResult.error.received.join(", ")}`);
+  }
+  return Object.freeze({
+    styleEnvironment: environmentResult.value,
+    theme: themeResult.value,
+    themeProfileHash:
+      source.themeProfileHash ??
+      resolvedThemeProfileHash(themeResult.value, environmentResult.value),
+    unicodeProfileHash: getUnicodeProfile(source.unicodeProfile).hash,
+  });
+}
+
 export function projectNativeComponentRender(
-  rendered: RenderedElement,
+  source: ComponentSemanticRender | LegacyRenderedComponent,
   artifacts: InputInteractionArtifactSnapshot,
   native: NativeComponentCommit,
 ): Readonly<{
   readonly artifacts: InputInteractionArtifactSnapshot;
-  readonly rendered: RenderedElement;
+  readonly rendered: NativeRenderedComponent;
 }> {
   const geometry = native.geometry;
   const nativeFrame = native.applied.nativeFrame;
   if (geometry === undefined || nativeFrame === undefined) {
     throw new Error("native component renderer requires applied frame and geometry evidence");
   }
-  const projectedArtifacts = projectNativeArtifacts(artifacts, geometry);
-  const projectedRendered = projectNativeAccessibility(rendered, geometry, projectedArtifacts);
-  const frame = nativeCellFrame(rendered.cellFrame, nativeFrame, native.applied.sceneRevision);
+  const semantic = semanticSource(source);
+  const presentation = resolvePresentation(semantic);
+  const frame = nativeCellFrame(
+    semantic,
+    nativeFrame,
+    native.applied.sceneRevision,
+    presentation.unicodeProfileHash,
+    presentation.themeProfileHash,
+    geometry,
+  );
+  const projectedAccessibility = projectNativeAccessibility(semantic.accessibility, geometry);
+  const projectedArtifacts = projectNativeArtifacts(artifacts, semantic, geometry);
   const layout = nativeLayout(geometry, native.applied.columns, native.applied.rows);
-  const result = Object.freeze({ ...projectedRendered.result, frame, layout });
+  const interaction = Object.freeze({
+    ...semantic.interaction,
+    hitRegions: projectedArtifacts.hitRegions,
+  });
+  const result: SceneRenderResult = Object.freeze({
+    accessibility: projectedAccessibility,
+    bindings: interaction.bindings,
+    commandTargets: interaction.commandTargets,
+    frame,
+    focusOrder: interaction.focusOrder,
+    focusScopes: interaction.focusScopes,
+    hitRegions: interaction.hitRegions,
+    layout,
+    parents: interaction.parents,
+    styleEnvironment: presentation.styleEnvironment,
+    targets: interaction.targets,
+    theme: presentation.theme,
+  });
+  const rendered: NativeRenderedComponent = Object.freeze({
+    cellFrame: frame,
+    element: semantic.element,
+    interaction,
+    result,
+    scene: semantic.scene,
+  });
   return Object.freeze({
     artifacts: projectedArtifacts,
-    rendered: Object.freeze({ ...projectedRendered, cellFrame: frame, result }),
+    rendered,
   });
 }
 
-function nativeCellFrame(
-  source: CellFrame,
-  native: NativeFrameSnapshot,
-  sceneRevision: string,
-): CellFrame {
-  const sourceByPosition = new Map(
-    source.spans.map(
-      (span) => [`${span.row}:${span.startColumn}:${span.width}:${span.text}`, span] as const,
-    ),
-  );
-  const styleIds = new Set(native.spans.map((span) => span.styleId));
-  const styles: CellStyleRecord[] = [
-    Object.freeze({
-      id: "0",
-      foreground: "default",
-      background: "default",
-      attributes: Object.freeze([]),
-    }),
-  ];
-  for (const styleId of styleIds) {
-    const style = nativeStyle(styleId);
-    if (style !== null) styles.push(Object.freeze(style));
-  }
-  const sourceLinks = new Map(source.links.map((link) => [link.id, link] as const));
-  const links = new Map<string, CellLinkRecord>();
-  const spans: OwnerSpan[] = native.spans.map((span) => {
-    const sourceSpan = sourceByPosition.get(
-      `${span.row}:${span.column}:${span.width}:${span.text}`,
-    );
-    if (sourceSpan?.linkId !== null && sourceSpan?.linkId !== undefined) {
-      const link = sourceLinks.get(sourceSpan.linkId);
-      if (link !== undefined) links.set(link.id, link);
-    }
-    return Object.freeze({
-      id: span.id,
-      row: span.row,
-      startColumn: span.column,
-      width: span.width,
-      text: span.text,
-      styleId: span.styleId,
-      linkId: sourceSpan?.linkId ?? null,
-      semanticOwner: sourceSpan?.semanticOwner ?? "0",
-      hitOwner: sourceSpan?.hitOwner ?? null,
-      sourceStart: sourceSpan?.sourceStart ?? null,
-      sourceEnd: sourceSpan?.sourceEnd ?? null,
-    });
-  });
-  const cells: FrameCell[] = native.cells.map((cell) => {
-    switch (cell.kind) {
-      case "empty":
-        return Object.freeze({ kind: "empty" as const, styleId: "0", linkId: null });
-      case "head":
-        if (cell.spanId === null) throw new Error("native head cell has no span ID");
-        return Object.freeze({ kind: "head" as const, spanId: cell.spanId });
-      case "continuation":
-        if (cell.spanId === null || cell.headOffset === null) {
-          throw new Error("native continuation cell has incomplete span metadata");
-        }
-        return Object.freeze({
-          kind: "continuation" as const,
-          spanId: cell.spanId,
-          headOffset: cell.headOffset,
-        });
-    }
-  });
-  const payload = Object.freeze({
-    spec: Object.freeze({ contractId: "CellFrame" as const, revision: "0.2" as const }),
-    frameId: native.frameHash,
-    sceneRevision,
-    columns: native.columns,
-    rows: native.rows,
-    unicodeProfileHash: source.unicodeProfileHash,
-    themeProfileHash: source.themeProfileHash,
-    cursor: native.cursor === null ? null : Object.freeze({ ...native.cursor }),
-    styles: Object.freeze(styles),
-    links: Object.freeze([...links.values()]),
-    spans: Object.freeze(spans),
-    cells: Object.freeze(cells),
-  });
-  const frame = Object.freeze({
-    ...payload,
-    frameHash: sha256Text(canonicalJson(payload)),
-  });
-  const validation = validateContractValue("CellFrame", frame);
-  if (!validation.ok) {
-    throw new Error(
-      `native component frame evidence was invalid: ${validation.error.received.join(", ")}`,
-    );
-  }
-  return frame;
-}
-
-function canonicalJson(value: unknown): string {
-  const normalized = normalizeJsonValue(value);
-  if (!normalized.ok) {
-    throw new Error(
-      `native component frame evidence could not be canonicalized: ${normalized.error.code}`,
-    );
-  }
-  return serializeCanonicalJson(normalized.value);
-}
-
-interface NativeStyleInput {
-  readonly id: string;
-  readonly foreground: string;
-  readonly background: string;
-  readonly attributes: readonly ("bold" | "dim" | "inverse" | "italic" | "underline")[];
-}
-
-function nativeStyle(styleId: string): NativeStyleInput | null {
-  const id = BigInt(styleId);
-  if (id === 0n) return null;
-  const compactMarker = 1n << 63n;
-  if ((id & compactMarker) === 0n) {
-    return {
-      id: styleId,
-      foreground: "default",
-      background: "default",
-      attributes: Object.freeze([]),
-    };
-  }
-  const attributes: NativeStyleInput["attributes"] = [
-    ...(id & 1n ? ["bold" as const] : []),
-    ...(id & (1n << 1n) ? ["dim" as const] : []),
-    ...(id & (1n << 2n) ? ["italic" as const] : []),
-    ...(id & (1n << 3n) ? ["underline" as const] : []),
-    ...(id & (1n << 4n) ? ["inverse" as const] : []),
-  ];
-  return {
-    id: styleId,
-    foreground: compactColor(Number((id >> 8n) & 0xffn)),
-    background: compactColor(Number((id >> 16n) & 0xffn)),
-    attributes: Object.freeze(attributes),
-  };
-}
-
-function compactColor(code: number): string {
-  const colors = [
-    "default",
-    "black",
-    "red",
-    "green",
-    "yellow",
-    "blue",
-    "magenta",
-    "cyan",
-    "white",
-    "bright-black",
-    "bright-red",
-    "bright-green",
-    "bright-yellow",
-    "bright-blue",
-    "bright-magenta",
-    "bright-cyan",
-    "bright-white",
-  ] as const;
-  return colors[code] ?? "default";
-}
-
-function nativeLayout(
+function fallbackHitRegions(
+  targets: readonly ComponentSemanticRender["interaction"]["targets"][number][],
   geometry: NativeInteractionGeometry,
-  columns: number,
-  rows: number,
-): LayoutResult {
-  const placements: LayoutPlacement[] = geometry.placements.map((placement) =>
-    Object.freeze({
-      id: placement.node,
-      ownerId: placement.owner,
-      rect: nativeRect(placement.rect),
-      contentRect: nativeRect(placement.contentRect),
-      clippedRect: placement.clippedRect === null ? null : nativeRect(placement.clippedRect),
-      visible: placement.visible,
-      isOverlay: placement.isOverlay,
-      zIndex: placement.zIndex,
-      sourceOrder: placement.sourceOrder,
+): readonly HitRegion[] {
+  const placements = new Map(geometry.placements.map((placement) => [placement.node, placement]));
+  return Object.freeze(
+    targets.flatMap((target, index) => {
+      const placement = placements.get(target.nodeId.toString(10));
+      if (placement === undefined) return [];
+      const clippedRect = placement.clippedRect;
+      return [
+        Object.freeze({
+          clipRect: clippedRect === null ? null : interactionRect(clippedRect),
+          disabled: target.disabled,
+          layer: target.layer,
+          ownerId: target.nodeId,
+          ownerSpan: clippedRect === null ? null : interactionRect(clippedRect),
+          paintOrder: placement.sourceOrder || index,
+          pointerEvents: target.pointerEvents,
+          rect: interactionRect(placement.rect),
+          scrollOffset: Object.freeze({
+            column: placement.scrollOffset.columns,
+            row: placement.scrollOffset.rows,
+          }),
+          targetId: target.nodeId,
+          visible: placement.visible,
+        }),
+      ];
     }),
   );
-  const activeConditions = geometry.activeConditions ?? [];
-  const canonicalPlacements: readonly JsonObject[] = placements.map(
-    (placement): JsonObject => ({
-      id: placement.id,
-      ownerId: placement.ownerId,
-      rect: {
-        x: placement.rect.x,
-        y: placement.rect.y,
-        width: placement.rect.width,
-        height: placement.rect.height,
-      },
-      contentRect: {
-        x: placement.contentRect.x,
-        y: placement.contentRect.y,
-        width: placement.contentRect.width,
-        height: placement.contentRect.height,
-      },
-      clippedRect:
-        placement.clippedRect === null
-          ? null
-          : {
-              x: placement.clippedRect.x,
-              y: placement.clippedRect.y,
-              width: placement.clippedRect.width,
-              height: placement.clippedRect.height,
-            },
-      visible: placement.visible,
-      isOverlay: placement.isOverlay,
-      zIndex: placement.zIndex,
-      sourceOrder: placement.sourceOrder,
-    }),
-  );
-  const canonical = serializeCanonicalJson({
-    viewport: { columns, rows },
-    activeConditions,
-    placements: canonicalPlacements,
-  });
-  return Object.freeze({
-    viewport: Object.freeze({ columns, rows }),
-    placements: Object.freeze(placements),
-    activeConditions: Object.freeze([...activeConditions]),
-    diagnostics: Object.freeze([]),
-    canonicalJson: canonical,
-    semanticHash: sha256Text(canonical),
-  });
 }
 
-function nativeRect(rect: NativeInteractionGeometry["placements"][number]["rect"]): {
-  readonly x: number;
-  readonly y: number;
+function interactionRect(rect: NativeInteractionGeometry["placements"][number]["rect"]): {
+  readonly column: number;
+  readonly row: number;
   readonly width: number;
   readonly height: number;
 } {
-  return Object.freeze({ x: rect.column, y: rect.row, width: rect.width, height: rect.height });
+  return Object.freeze({
+    column: rect.column,
+    row: rect.row,
+    width: rect.width,
+    height: rect.height,
+  });
 }
 
 function projectNativeArtifacts(
   artifacts: InputInteractionArtifactSnapshot,
+  semantic: ComponentSemanticRender,
   geometry: NativeInteractionGeometry,
 ): InputInteractionArtifactSnapshot {
   const placements = new Map(geometry.placements.map((placement) => [placement.node, placement]));
-  const hitRegions = artifacts.hitRegions.map((region) => {
+  const nativeRegions = new Map(
+    (geometry.hitRegions ?? []).map((region) => [region.target.node, region] as const),
+  );
+  const sourceRegions =
+    artifacts.hitRegions.length > 0
+      ? artifacts.hitRegions
+      : fallbackHitRegions(semantic.interaction.targets, geometry);
+  const hitRegions = sourceRegions.map((region) => {
     const targetId = region.targetId.toString(10);
     const placement = placements.get(targetId);
-    const nativeRegion = geometry.hitRegions?.find(
-      (candidate) => candidate.target.node === targetId,
-    );
+    const nativeRegion = nativeRegions.get(targetId);
     if (placement === undefined && nativeRegion === undefined) return region;
     const rect = nativeRegion?.rect ?? placement?.rect ?? region.rect;
     const clipRect =
@@ -543,36 +481,33 @@ function projectNativeArtifacts(
 }
 
 function projectNativeAccessibility(
-  rendered: RenderedElement,
+  source: AccessibilitySnapshot,
   geometry: NativeInteractionGeometry,
-  artifacts: InputInteractionArtifactSnapshot,
-): RenderedElement {
+): AccessibilitySnapshot {
   const placements = new Map(geometry.placements.map((placement) => [placement.node, placement]));
   const accessibility = Object.freeze({
-    ...rendered.result.accessibility,
+    ...source,
     nodes: Object.freeze(
-      rendered.result.accessibility.nodes.map((node) => {
+      source.nodes.map((node) => {
         const placement = placements.get(node.id);
-        return placement === undefined
+        if (placement === undefined || !placement.visible || placement.clippedRect === null) {
+          return node;
+        }
+        const bounds = placement.clippedRect;
+        return bounds === null
           ? node
           : Object.freeze({
               ...node,
               bounds: Object.freeze({
-                ...placement.rect,
+                column: bounds.column,
+                row: bounds.row,
+                width: bounds.width,
+                height: bounds.height,
                 coordinateSpace: "surface-cells" as const,
               }),
             });
       }),
     ),
   });
-  const result = Object.freeze({
-    ...rendered.result,
-    accessibility,
-    hitRegions: artifacts.hitRegions,
-  });
-  return Object.freeze({
-    ...rendered,
-    interaction: Object.freeze({ ...rendered.interaction, hitRegions: artifacts.hitRegions }),
-    result,
-  });
+  return accessibility;
 }

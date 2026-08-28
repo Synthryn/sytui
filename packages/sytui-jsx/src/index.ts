@@ -27,24 +27,13 @@ export {
   resolveViewportElement,
 } from "./elements.ts";
 export type { ViewportElementFactory } from "./elements.ts";
-export { projectElement } from "./scene.ts";
-export type { SceneProjectionOptions } from "./scene.ts";
+export { projectElement, projectElementWithMetadata } from "./scene.ts";
 export type { InputSelection, InputSelectionViewport } from "./input-selection.ts";
+export type { ProjectedElement, SceneProjectionOptions } from "./scene.ts";
 export { renderElement, renderScene } from "./render.ts";
 export type { RenderedElement, SceneRenderOptions } from "./render.ts";
 export { inputControllerMetadataFor, retainInputController } from "./input-controller.ts";
 export type { UIInputControllerMetadata } from "./input-controller.ts";
-export { HostIdentityError, HostIdentityReconciler } from "./host-identity.ts";
-export type {
-  HostIdentityErrorCode,
-  HostIdentityErrorEvent,
-  HostIdentityLifecycle,
-  HostIdentityLifecycleEvent,
-  HostIdentityLifecyclePhase,
-  HostIdentityOptions,
-  HostIdentityResult,
-  HostIdentityStats,
-} from "./host-identity.ts";
 export {
   decodeSliceMutationBatch,
   encodeSliceMutationBatch,
@@ -66,6 +55,17 @@ export type {
   SlicePropertyValue,
   SliceRevision,
 } from "./mutation-slice.ts";
+export { HostIdentityError, HostIdentityReconciler } from "./host-identity.ts";
+export type {
+  HostIdentityErrorCode,
+  HostIdentityErrorEvent,
+  HostIdentityLifecycle,
+  HostIdentityLifecycleEvent,
+  HostIdentityLifecyclePhase,
+  HostIdentityOptions,
+  HostIdentityResult,
+  HostIdentityStats,
+} from "./host-identity.ts";
 export { createComponentReconciler, IncrementalComponentReconciler } from "./reconciler.ts";
 export type {
   ComponentErrorBoundary,

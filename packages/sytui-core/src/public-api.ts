@@ -156,11 +156,7 @@ export {
   MAX_HYPERLINK_URI_LENGTH,
 } from "./link-policy.ts";
 export type { HyperlinkUriRejection, HyperlinkUriSafety } from "./link-policy.ts";
-export {
-  renderScene,
-  renderSceneFrame,
-  renderSceneSnapshot,
-} from "./render-pipeline.ts";
+export { renderScene, renderSceneFrame, renderSceneSnapshot } from "./render-pipeline.ts";
 export {
   createCustomSurface,
   createCustomSurfaceExtension,
@@ -223,6 +219,7 @@ export {
   resolveGlyph,
   resolveStyleEnvironment,
   resolveTheme,
+  resolvedThemeProfileHash,
   styleContrastRatio,
   StyleCompiler,
   toDeclaredStyle,

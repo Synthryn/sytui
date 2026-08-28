@@ -234,7 +234,18 @@ describe("canonical render output interaction parity", () => {
         viewport: { columns: 20, rows: 4 },
       }),
     );
-    const canonical = createInputInteractionArtifactSnapshot(rendered);
+    const canonical = createInputInteractionArtifactSnapshot({
+      accessibility: rendered.accessibility,
+      bindings: rendered.bindings,
+      commandTargets: rendered.commandTargets,
+      focusOrder: rendered.focusOrder,
+      focusScopes: rendered.focusScopes,
+      hitRegions: rendered.hitRegions,
+      parents: rendered.parents,
+      sceneRevision: rendered.frame.sceneRevision,
+      sessionGeneration: rendered.accessibility.sessionGeneration,
+      targets: rendered.targets,
+    });
 
     expect(rendered.focusOrder).toEqual([10n, 21n]);
     expect(rendered.focusScopes).toEqual([
