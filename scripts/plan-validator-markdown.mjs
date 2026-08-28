@@ -1,13 +1,26 @@
 const FENCE_OPENER_PATTERN = /^( {0,3})(\x60{3,}|~{3,})(.*)$/u;
 const FENCE_CLOSER_PATTERN = /^( {0,3})(\x60{3,}|~{3,})[ \t]*$/u;
-const STRUCTURAL_TASK_HEADING_PATTERN = /### \[(TASK-[^\]\r\n]+)\]/gu;
+const STRUCTURAL_TASK_HEADING_PATTERN = /(?:^|[ \t>])### \[(TASK-[^\]\r\n]+)\]/gu;
 const STRUCTURAL_TASK_FIELD_PATTERN =
-  /(?:^|[ \t])(?:[-+*]|\d{1,9}[.)])?[ \t]*\*{0,2}(Status|Depends on):\*{0,2}(?=[ \t]|$)/giu;
+  /(?:^|[ \t>])(?:[-*])[ \t]+\*{2}(Status|Depends on):\*{2}(?=[ \t]|$)/giu;
 const HTML_BLOCK_TAG_PATTERN =
-  /^ {0,3}<(?<closing>\/)?(?<tag>address|article|aside|base|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|nav|ol|p|pre|script|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t/>]|$)/iu;
-const HTML_VOID_TAGS = new Set(["base", "col", "hr", "link", "meta", "track"]);
-const RELEASE_EVIDENCE_TOKEN_PATTERN =
-  /\b(?:TASK-\d{3}[A-Z]*|(?:EXTRA|AUDIT|PERF|INP|DGF|INT|VIS|LC|CAT|F)-[A-Z0-9/-]+|ID|Status|Depends on|Findings?|Final disposition|Disposition|Resolution|Owning tasks|Implemented|Removed|Rejected with evidence|Explicitly unsupported)\b/iu;
+  /^ {0,3}<(?<closing>\/)?(?<tag>address|article|aside|base|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|math|menu|meta|nav|ol|p|pre|script|section|style|summary|svg|table|tbody|td|textarea|tfoot|th|thead|template|title|tr|track|ul|xmp)(?:[ \t/>]|$)/iu;
+const HTML_VOID_TAGS = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr",
+]);
 const NAMED_HTML_CHARACTER_REFERENCES = Object.freeze({
   amp: "&",
   apos: "'",
@@ -48,6 +61,15 @@ const NAMED_HTML_CHARACTER_REFERENCES = Object.freeze({
   vert: "|",
   verbar: "|",
 });
+
+const TERMINAL_DISPOSITION_TEXT = Object.freeze([
+  "Implemented",
+  "Removed",
+  "Rejected with evidence",
+  "Explicitly unsupported",
+]);
+const TERMINAL_DISPOSITION_SET = new Set(TERMINAL_DISPOSITION_TEXT);
+const ESCAPABLE_MARKDOWN_CHARACTERS = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
 
 function maskLine(line) {
   return line.replace(/[^\r]/g, " ");
@@ -230,23 +252,127 @@ function decodeHtmlCharacterReferences(value) {
   });
 }
 
+function closingBracket(value, start, open, close) {
+  let depth = 0;
+  for (let index = start; index < value.length; index += 1) {
+    const character = value[index];
+    if (character === "\\") {
+      index += 1;
+      continue;
+    }
+    if (character === open) depth += 1;
+    else if (character === close) {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+function htmlTagEnd(value, start) {
+  let quote;
+  for (let index = start; index < value.length; index += 1) {
+    const character = value[index];
+    if (quote !== undefined) {
+      if (character === quote) quote = undefined;
+    } else if (character === '"' || character === "'") {
+      quote = character;
+    } else if (character === ">") {
+      return index;
+    }
+  }
+  return -1;
+}
+
+function htmlTagText(tag) {
+  const name = tag.match(/^<\/?(?<name>[A-Za-z][A-Za-z0-9:-]*)\b/u)?.groups?.name;
+  if (name?.toLowerCase() !== "img") return "";
+  const quoted = tag.match(/\balt\s*=\s*(?<quote>["'])(?<value>.*?)\k<quote>/iu)?.groups?.value;
+  if (quoted !== undefined) return quoted;
+  return tag.match(/\balt\s*=\s*(?<value>[^\s"'=<>`]+)/iu)?.groups?.value ?? "";
+}
+
+function inlineRenderedText(value) {
+  let output = "";
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index];
+    if (character === "\\") {
+      const next = value[index + 1];
+      if (next !== undefined && ESCAPABLE_MARKDOWN_CHARACTERS.includes(next)) {
+        output += next;
+        index += 1;
+      } else if (next === "\n") {
+        index += 1;
+      } else {
+        output += character;
+      }
+      continue;
+    }
+    if (value.startsWith("<!--", index)) {
+      const close = value.indexOf("-->", index + 4);
+      index = close < 0 ? value.length : close + 2;
+      continue;
+    }
+    if (character === "<") {
+      const end = htmlTagEnd(value, index + 1);
+      if (end >= 0) {
+        const tag = value.slice(index, end + 1);
+        if (/^<\/?(?:https?:\/\/|mailto:)/iu.test(tag)) {
+          output += tag.slice(1, -1);
+        } else {
+          output += htmlTagText(tag);
+        }
+        index = end;
+        continue;
+      }
+    }
+    if (character === "`") {
+      let run = 1;
+      while (value[index + run] === "`") run += 1;
+      const close = value.indexOf("`".repeat(run), index + run);
+      if (close >= 0) {
+        output += value.slice(index + run, close).replace(/[\r\n]+/gu, " ");
+        index = close + run - 1;
+        continue;
+      }
+    }
+    const image = character === "!" && value[index + 1] === "[";
+    if (image || character === "[") {
+      const open = image ? index + 1 : index;
+      const close = closingBracket(value, open, "[", "]");
+      if (close >= 0) {
+        const label = value.slice(open + 1, close);
+        const next = value[close + 1];
+        let end = close;
+        if (next === "(") {
+          const destinationEnd = closingBracket(value, close + 1, "(", ")");
+          if (destinationEnd >= 0) end = destinationEnd;
+        } else if (next === "[") {
+          const referenceEnd = closingBracket(value, close + 1, "[", "]");
+          if (referenceEnd >= 0) end = referenceEnd;
+        } else if (image) {
+          end = close;
+        }
+        if (end !== close || image) {
+          output += label;
+          index = end;
+          continue;
+        }
+      }
+    }
+    output += character;
+  }
+  return output;
+}
+
 export function normalizeMarkdownInline(value) {
-  let normalized = value.trim();
-  let previous;
-  do {
-    previous = normalized;
-    normalized = normalized
-      .replace(/!\[([^\]\r\n]*)\]\([^)\r\n]*\)/gu, "$1")
-      .replace(/!\[([^\]\r\n]*)\]\s*\[[^\]\r\n]*\]/gu, "$1")
-      .replace(/\x60([^\x60\r\n]*)\x60/gu, "$1")
-      .replace(/\[([^\]\r\n]+)\]\([^)\r\n]*\)/gu, "$1")
-      .replace(/\[([^\]\r\n]+)\]\s*\[[^\]\r\n]*\]/gu, "$1")
-      .replace(/<((?:https?:\/\/|mailto:)[^>\r\n]+)>/giu, "$1")
-      .replace(/<img\b[^>]*\balt\s*=\s*(["'])([^"']*)\1[^>]*>/giu, "$2")
-      .replace(/<[^>\r\n]+>/gu, "")
-      .replace(/(\*{1,2}|_{1,2}|~{2})([^*_~\r\n]+)\1/gu, "$2");
-    normalized = decodeHtmlCharacterReferences(normalized);
-  } while (normalized !== previous);
+  let normalized = String(value).trim();
+  for (let pass = 0; pass < 8; pass += 1) {
+    const rendered = inlineRenderedText(normalized);
+    const decoded = decodeHtmlCharacterReferences(rendered);
+    if (decoded === normalized) break;
+    normalized = decoded;
+  }
   return normalized
     .replace(/[\u2010-\u2015\u2212]/gu, "-")
     .replace(/[*_~]/gu, "")
@@ -254,16 +380,53 @@ export function normalizeMarkdownInline(value) {
     .trim();
 }
 
-function isFindingHeaderCell(cell) {
-  return /^(?:accepted )?findings?(?:\s+ids?)?$|^issues?$|^id$/iu.test(
-    normalizeMarkdownInline(cell),
-  );
-}
-
 function isDispositionHeaderCell(cell) {
   return /^(?:(?:final|finding) )?(?:disposition|resolution|status|result|outcome)$/iu.test(
     normalizeMarkdownInline(cell),
   );
+}
+
+function isFindingTableHeaderCell(cell) {
+  return /^(?:accepted )?findings?(?:\s+ids?)?$|^issues?$/iu.test(normalizeMarkdownInline(cell));
+}
+
+const NON_FINDING_ID_PREFIXES = new Set(["ID", "LANE", "ROLLING", "STATUS", "TASK"]);
+
+export function isFindingSpecificIdentifier(value) {
+  const normalized = normalizeMarkdownInline(value);
+  if (normalized === "React, Vue, Solid adapter strategy") return true;
+  const segments = normalized.toUpperCase().split(/\s*,\s*/u);
+  if (segments.length === 0 || segments.some((segment) => segment.length === 0)) return false;
+  return segments.every((segment) =>
+    segment.split(/\s+/u).every((part) => {
+      const match = part.match(
+        /^(?<prefix>[A-Z][A-Z0-9]*)-(?:[A-Z0-9]+(?:-[A-Z0-9]+)*)(?:\/(?:[A-Z][A-Z0-9]*-)?[A-Z0-9]+)*$/u,
+      );
+      return match !== null && match.groups?.prefix !== undefined
+        ? !NON_FINDING_ID_PREFIXES.has(match.groups.prefix)
+        : false;
+    }),
+  );
+}
+
+export function looksLikeFindingDispositionRow(cells) {
+  if (
+    cells.length < 2 ||
+    cells.filter((cell) => normalizeMarkdownInline(cell).length > 0).length < 2
+  ) {
+    return false;
+  }
+  const hasFinding = cells.some(isFindingSpecificIdentifier);
+  const hasDisposition = cells.some((cell) =>
+    TERMINAL_DISPOSITION_SET.has(normalizeMarkdownInline(cell)),
+  );
+  return hasFinding && hasDisposition;
+}
+
+function tableLineCandidates(line) {
+  const candidates = new Set([line, containerView(line).rest]);
+  for (const match of line.matchAll(/\|[^\r\n]*\|/gu)) candidates.add(match[0]);
+  return [...candidates];
 }
 
 function structuralFieldCounts(line) {
@@ -277,27 +440,35 @@ function structuralFieldCounts(line) {
 
 function canonicalTableMarkerCount(line) {
   let count = 0;
-  for (const segment of line.split(/<!--|-->/u)) {
-    const candidates = [segment, containerView(segment).rest];
-    for (const candidate of candidates) {
-      const cells = strictTableCells(candidate);
-      if (
-        cells !== undefined &&
-        cells.some(isFindingHeaderCell) &&
-        cells.some(isDispositionHeaderCell)
-      ) {
-        count += 1;
-        break;
-      }
+  for (const candidate of tableLineCandidates(line)) {
+    const cells = strictTableCells(candidate);
+    if (
+      cells !== undefined &&
+      cells.length === 3 &&
+      cells.some(isFindingTableHeaderCell) &&
+      cells.some(isDispositionHeaderCell)
+    ) {
+      count += 1;
+      break;
     }
   }
   return count;
+}
+
+function canonicalEvidenceRowCount(line) {
+  return tableLineCandidates(line).some((candidate) => {
+    const cells = strictTableCells(candidate);
+    return cells !== undefined && looksLikeFindingDispositionRow(cells);
+  })
+    ? 1
+    : 0;
 }
 
 function structuralMarkerCounts(line) {
   const fields = structuralFieldCounts(line);
   return Object.freeze({
     canonicalTables: canonicalTableMarkerCount(line),
+    evidenceRows: canonicalEvidenceRowCount(line),
     dependencies: fields.dependencies,
     statuses: fields.statuses,
     taskHeadings: [...line.matchAll(STRUCTURAL_TASK_HEADING_PATTERN)].length,
@@ -320,6 +491,7 @@ export function markdownLineRecords(source) {
   let quoteActive = false;
   let htmlCommentOpen = false;
   let htmlBlock;
+  let rawTextBlock;
   let offset = 0;
   for (const rawLine of source.split("\n")) {
     const inFence = opener !== undefined;
@@ -331,14 +503,27 @@ export function markdownLineRecords(source) {
     htmlCommentOpen = comment.open;
     let visibleLine = comment.line;
     let unsupportedText = comment.hidden;
-    if (!inFence && htmlBlock !== undefined) {
+    if (!inFence && rawTextBlock !== undefined) {
+      unsupportedText = line;
+      const close =
+        (rawTextBlock === "processing-instruction" && line.includes("?>")) ||
+        (rawTextBlock === "cdata" && line.includes("]]>"));
+      visibleLine = maskLine(visibleLine);
+      if (close) rawTextBlock = undefined;
+    } else if (!inFence && htmlBlock !== undefined) {
       unsupportedText = line;
       const close = hasHtmlClosingTag(line, htmlBlock);
       visibleLine = maskLine(visibleLine);
       if (close) htmlBlock = undefined;
     } else if (!inFence) {
+      const processingInstruction = /^ {0,3}<\?(?!.*\?>)/u.test(visibleLine);
+      const cdata = /^ {0,3}<!\[CDATA\[(?!.*\]\]>)/u.test(visibleLine);
       const tag = htmlBlockTag(visibleLine);
-      if (tag !== undefined) {
+      if (processingInstruction || cdata) {
+        unsupportedText = line;
+        visibleLine = maskLine(visibleLine);
+        rawTextBlock = processingInstruction ? "processing-instruction" : "cdata";
+      } else if (tag !== undefined) {
         unsupportedText = line;
         visibleLine = maskLine(visibleLine);
         if (!tag.closing && !tag.selfClosing && !hasHtmlClosingTag(line, tag.tag)) {
@@ -427,15 +612,38 @@ export function markdownLineRecords(source) {
 }
 
 export function assertStructuralCensus(records) {
+  const rawTotals = {
+    canonicalTables: 0,
+    dependencies: 0,
+    evidenceRows: 0,
+    statuses: 0,
+    taskHeadings: 0,
+  };
+  const acceptedTotals = {
+    canonicalTables: 0,
+    dependencies: 0,
+    evidenceRows: 0,
+    statuses: 0,
+    taskHeadings: 0,
+  };
+  let codeCanonicalTables = 0;
+  let codeEvidenceRows = 0;
   for (const record of records) {
-    if (record.code) continue;
     const raw = record.rawMarkers;
     const visible = structuralMarkerCounts(record.visibleLine);
+    const accepted = {
+      canonicalTables: record.rootBlock ? visible.canonicalTables : 0,
+      dependencies: record.rootListItem ? visible.dependencies : 0,
+      evidenceRows: record.rootBlock ? visible.evidenceRows : 0,
+      statuses: record.rootListItem ? visible.statuses : 0,
+      taskHeadings: record.rootBlock ? visible.taskHeadings : 0,
+    };
     const markerKinds = [
       ["task heading", raw.taskHeadings, visible.taskHeadings],
       ["status", raw.statuses, visible.statuses],
       ["dependency", raw.dependencies, visible.dependencies],
       ["canonical table", raw.canonicalTables, visible.canonicalTables],
+      ["evidence row", raw.evidenceRows, visible.evidenceRows],
     ];
     for (const [kind, rawCount, visibleCount] of markerKinds) {
       if (rawCount !== visibleCount) {
@@ -444,37 +652,61 @@ export function assertStructuralCensus(records) {
         );
       }
     }
-    if (raw.taskHeadings > 0 && !record.rootBlock) {
+    if (!record.code) {
+      for (const kind of Object.keys(rawTotals)) {
+        rawTotals[kind] += raw[kind];
+        acceptedTotals[kind] += accepted[kind];
+      }
+    }
+    if (!record.code && raw.taskHeadings > 0 && accepted.taskHeadings !== raw.taskHeadings) {
       throw new Error(
         "plan task heading is not at document root at line " + String(record.lineNumber),
       );
     }
-    if (raw.statuses > 0 && !record.rootListItem) {
+    if (!record.code && raw.statuses > 0 && accepted.statuses !== raw.statuses) {
       throw new Error(
         "plan task status is not at document root at line " + String(record.lineNumber),
       );
     }
-    if (raw.dependencies > 0 && !record.rootListItem) {
+    if (!record.code && raw.dependencies > 0 && accepted.dependencies !== raw.dependencies) {
       throw new Error(
         "plan task dependency is not at document root at line " + String(record.lineNumber),
       );
     }
-    if (raw.canonicalTables > 0 && !record.rootBlock) {
+    if (
+      !record.code &&
+      raw.canonicalTables > 0 &&
+      accepted.canonicalTables !== raw.canonicalTables
+    ) {
       throw new Error(
         "plan canonical finding disposition table is not at document root at line " +
           String(record.lineNumber),
       );
     }
-    const unsupportedEvidence = normalizeMarkdownInline(record.unsupportedText);
-    if (
-      record.unsupportedText.length > 0 &&
-      (RELEASE_EVIDENCE_TOKEN_PATTERN.test(record.unsupportedText) ||
-        RELEASE_EVIDENCE_TOKEN_PATTERN.test(unsupportedEvidence))
-    ) {
+    if (!record.code && raw.evidenceRows > 0 && accepted.evidenceRows !== raw.evidenceRows) {
       throw new Error(
-        "plan release evidence is in an unsupported HTML context at line " +
-          String(record.lineNumber),
+        "plan finding evidence row is not at document root at line " + String(record.lineNumber),
       );
     }
+    if (record.code) {
+      codeCanonicalTables += raw.canonicalTables;
+      codeEvidenceRows += raw.evidenceRows;
+    }
+  }
+  for (const kind of Object.keys(rawTotals)) {
+    if (rawTotals[kind] !== acceptedTotals[kind]) {
+      throw new Error("plan structural census does not match document-root declarations");
+    }
+  }
+  const codeTaskIds = records
+    .filter((record) => record.code)
+    .flatMap((record) =>
+      [...record.line.matchAll(STRUCTURAL_TASK_HEADING_PATTERN)].map((match) => match[1]),
+    );
+  const hasNonExampleCodeTask = codeTaskIds.some(
+    (id) => /^TASK-\d{3}[A-Z]*$/u.test(id) && id !== "TASK-998" && id !== "TASK-999",
+  );
+  if (hasNonExampleCodeTask || codeCanonicalTables > 0 || codeEvidenceRows >= 2) {
+    throw new Error("plan structural census does not match document-root declarations");
   }
 }

@@ -22,6 +22,7 @@ import {
   validatePlan,
   VALID_STATUSES,
 } from "./plan-validator.mjs";
+import { normalizeMarkdownInline } from "./plan-validator-markdown.mjs";
 
 const MODULE_PATH = resolve(import.meta.dirname, "plan-validator.mjs");
 
@@ -583,4 +584,66 @@ void test("normalizes HTML character references and inline images in extra findi
       /finding table contains an extra declaration|canonical finding disposition table/u,
     );
   }
+});
+
+void test("rejects a complete release plan in every unsupported Markdown or HTML container", () => {
+  const source = releasePlan();
+  const wrappers = [
+    (value) => `<style>\n${value}\n</style>`,
+    (value) => `<textarea>\n${value}\n</textarea>`,
+    (value) => `<?sytui-plan\n${value}\n?>`,
+    (value) => `<![CDATA[\n${value}\n]]>`,
+    (value) => `<div>\n${value}\n</div>`,
+    (value) =>
+      `- wrapper\n${value
+        .split("\n")
+        .map((line) => `  ${line}`)
+        .join("\n")}`,
+    (value) => `\x60\x60\x60markdown\n${value}\n\x60\x60\x60`,
+  ];
+  for (const wrap of wrappers) {
+    assert.throws(
+      () => validatePlan(wrap(source), { mode: "release" }),
+      /hidden|masked|document root|structural census/u,
+    );
+  }
+});
+
+void test("allows ordinary task references in comments and rolling task lanes", () => {
+  const source = `${releasePlan()}\n<!-- TASK-999 is only a historical reference. -->\n`;
+  assert.doesNotThrow(() =>
+    validatePlan(
+      `${source}\n| ID | Status | Owner |\n| --- | --- | --- |\n| TASK-001 | Complete | release |\n`,
+      { mode: "release" },
+    ),
+  );
+});
+
+void test("renders entities, comments, tags, links, images, escapes, emphasis, and code", () => {
+  const cases = [
+    ["EXTRA&#45;001", "EXTRA-001"],
+    ["EXTRA&hyphen;002", "EXTRA-002"],
+    ["EXTRA&#x2d;003", "EXTRA-003"],
+    ["EXTRA<!-- ignored -->-004", "EXTRA-004"],
+    ["<span>EXTRA-005</span>", "EXTRA-005"],
+    ["[EXTRA-006](https://example.test)", "EXTRA-006"],
+    ["[EXTRA-007][reference]", "EXTRA-007"],
+    ["![EXTRA-008][]", "EXTRA-008"],
+    ["\\*EXTRA\\-009\\*", "EXTRA-009"],
+    ["`EXTRA-010`", "EXTRA-010"],
+  ];
+  for (const [value, expected] of cases) {
+    assert.equal(normalizeMarkdownInline(value), expected);
+  }
+});
+
+void test("progress validation reaches dependency graph errors after structural parsing", () => {
+  const source = fixturePlan([
+    task("TASK-001", "Pending", ["TASK-404"]),
+    task("TASK-002", "Pending"),
+  ]);
+  assert.throws(
+    () => validatePlan(source, { mode: "progress" }),
+    /plan task TASK-001 depends on missing task TASK-404/u,
+  );
 });

@@ -5,6 +5,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } fr
 import { dirname, join, resolve } from "node:path";
 import {
   assertStructuralCensus,
+  isFindingSpecificIdentifier,
   markdownLineRecords,
   normalizeMarkdownInline,
 } from "./plan-validator-markdown.mjs";
@@ -477,7 +478,7 @@ function assertDispositionTables(source) {
     const header = dispositionCells(records[index].maskedLine);
     if (header.length === 0) continue;
     if (!records[index].rootBlock) continue;
-    const findingIndex = header.findIndex(isFindingHeaderCell);
+    const findingIndex = header.findIndex(isFindingEvidenceHeaderCell);
     const dispositionIndex = header.findIndex(isDispositionHeaderCell);
     if (findingIndex < 0 || dispositionIndex < 0) continue;
     const separator = dispositionCells(records[index + 1]?.maskedLine ?? "");
@@ -506,39 +507,46 @@ function strictTableCells(line) {
     .map((cell) => cell.trim());
 }
 
-function isFindingHeaderCell(cell) {
-  return /^(?:accepted )?findings?(?:\s+ids?)?$|^issues?$|^id$/iu.test(
-    normalizeMarkdownInline(cell),
-  );
-}
-
 function isDispositionHeaderCell(cell) {
   return /^(?:(?:final|finding) )?(?:disposition|resolution|status|result|outcome)$/iu.test(
     normalizeMarkdownInline(cell),
   );
 }
 
-function looksLikeFindingIdentifier(value) {
-  const normalized = normalizeMarkdownInline(value);
-  const uppercase = normalized.toUpperCase();
-  return (
-    /^(?=[A-Z0-9]+(?:-[A-Z0-9]+)+(?:[,/ ]|$))(?:[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)?(?:[,/ ]|$))+/u.test(
-      uppercase,
-    ) || normalized === "React, Vue, Solid adapter strategy"
+function isFindingHeaderCell(cell) {
+  return /^(?:accepted )?findings?(?:\s+ids?)?$|^issues?$|^id$/iu.test(
+    normalizeMarkdownInline(cell),
   );
 }
 
-function looksLikeFindingDispositionRow(cells) {
-  if (cells.length < 2 || cells.filter((cell) => cell.length > 0).length < 2) return false;
-  return (
-    cells.some((cell) => TERMINAL_DISPOSITION_SET.has(normalizeMarkdownInline(cell))) ||
-    cells.some((cell) => looksLikeFindingIdentifier(cell))
-  );
+function isFindingEvidenceHeaderCell(cell) {
+  return /^(?:accepted )?findings?(?:\s+ids?)?$|^issues?$/iu.test(normalizeMarkdownInline(cell));
+}
+
+function looksLikeFindingIdentifier(value) {
+  return isFindingSpecificIdentifier(value);
+}
+
+function looksLikeFindingRow(cells) {
+  return cells.some(looksLikeFindingIdentifier);
 }
 
 function findingTableCells(line) {
   const strict = strictTableCells(line);
   return strict ?? dispositionCells(line);
+}
+
+function hasFindingRowAfterHeader(records, headerIndex) {
+  const separator = strictTableCells(records[headerIndex + 1]?.maskedLine ?? "");
+  if (separator === undefined || !isTableSeparator(separator)) return false;
+  for (let index = headerIndex + 2; index < records.length; index += 1) {
+    const line = records[index].maskedLine.trim();
+    if (line.length === 0) return false;
+    const cells = strictTableCells(records[index].maskedLine);
+    if (cells === undefined) return false;
+    if (looksLikeFindingRow(cells)) return true;
+  }
+  return false;
 }
 
 function assertCanonicalDispositionTable(source) {
@@ -551,7 +559,8 @@ function assertCanonicalDispositionTable(source) {
       cells !== undefined &&
       record.rootBlock &&
       cells.some(isFindingHeaderCell) &&
-      cells.some(isDispositionHeaderCell)
+      cells.some(isDispositionHeaderCell) &&
+      (cells.some(isFindingEvidenceHeaderCell) || hasFindingRowAfterHeader(records, index))
     ) {
       candidates.push(index);
     }
@@ -690,9 +699,8 @@ function assertNoNestedFindingDeclarations(source) {
       finding !== null ||
       field !== null ||
       (cells.length > 0 &&
-        (cells.some(isFindingHeaderCell) ||
-          cells.some(isDispositionHeaderCell) ||
-          looksLikeFindingDispositionRow(cells)))
+        ((cells.some(isFindingEvidenceHeaderCell) && cells.some(isDispositionHeaderCell)) ||
+          looksLikeFindingRow(cells)))
     ) {
       throw new Error(
         `plan finding declaration is not at document root at line ${String(record.lineNumber)}`,
@@ -735,9 +743,8 @@ function assertNoFindingBlocks(source, canonicalTable) {
     }
     const tableCells = findingTableCells(line);
     if (
-      (tableCells.length > 0 &&
-        (tableCells.some(isFindingHeaderCell) || tableCells.some(isDispositionHeaderCell))) ||
-      looksLikeFindingDispositionRow(tableCells)
+      (tableCells.some(isFindingEvidenceHeaderCell) && tableCells.some(isDispositionHeaderCell)) ||
+      looksLikeFindingRow(tableCells)
     ) {
       throw new Error(
         `plan finding table contains an extra declaration at line ${String(index + 1)}`,
