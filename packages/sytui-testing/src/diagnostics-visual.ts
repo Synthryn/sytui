@@ -1,5 +1,10 @@
 import type { LayoutPlacement, SceneRenderInteraction } from "@sytui/core";
-import { normalizeJsonValue, type SceneNode, type SceneSnapshot } from "@sytui/spec";
+import {
+  normalizeJsonValue,
+  type CellFrame,
+  type SceneNode,
+  type SceneSnapshot,
+} from "@sytui/spec";
 import type { ComponentTestOutput } from "./component-renderer-types.ts";
 import { scenarioFailure, scenarioSuccess } from "./errors.ts";
 import { diagnosticContext, hashJson, copyClosedDataRecord } from "./diagnostics-shared.ts";
