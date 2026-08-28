@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { LanguageVariant, SyntaxKind } from "typescript/unstable/ast";
+import { createScanner } from "typescript/unstable/ast/scanner";
 
 const RETIRED_MODULE_PATHS = Object.freeze([
   "packages/sytui-core/src/faulting-writer.ts",
@@ -93,11 +95,13 @@ const RETIRED_IDENTIFIERS = Object.freeze([
 ]);
 
 const RETIRED_IDENTIFIER_SET = new Set(RETIRED_IDENTIFIERS);
-const RETIRED_MODULE_SET = new Set(RETIRED_MODULE_NAMES);
+const RETIRED_PACKAGE_SPECIFIERS = new Map(
+  RETIRED_MODULE_NAMES.map((name) => [`@sytui/core/${name}`, name]),
+);
 
-const SOURCE_ROOTS = Object.freeze(["benchmarks", "examples", "packages"]);
+const SOURCE_ROOTS = Object.freeze(["benchmarks", "examples", "packages", "scripts"]);
 const ARTIFACT_ROOTS = Object.freeze(["benchmarks", "examples", "packages"]);
-const SOURCE_FILE_PATTERN = /\.(?:c?js|mjs|ts|tsx)$/u;
+const SOURCE_FILE_PATTERN = /\.(?:[cm]?(?:js|ts|jsx|tsx))$/u;
 const REGULAR_EXPRESSION_PREFIXES = new Set([
   "await",
   "case",
@@ -122,6 +126,7 @@ const REGULAR_EXPRESSION_CONTROL_PARENS = new Set([
   "while",
   "with",
 ]);
+const IGNORED_DIRECTORY_NAMES = new Set([".cache", "coverage", "node_modules", "results"]);
 
 function compareStrings(left, right) {
   if (left < right) return -1;
@@ -139,10 +144,18 @@ function collectCodeFiles(directory, files, skipDist) {
   for (const entry of sortedEntries(directory)) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === "node_modules" || (skipDist && entry.name === "dist")) continue;
+      if (IGNORED_DIRECTORY_NAMES.has(entry.name) || (skipDist && entry.name === "dist")) continue;
       collectCodeFiles(path, files, skipDist);
     } else if (SOURCE_FILE_PATTERN.test(entry.name)) {
       files.push(path);
+    }
+  }
+}
+
+function collectRootCodeFiles(root, files) {
+  for (const entry of sortedEntries(root)) {
+    if (entry.isFile() && SOURCE_FILE_PATTERN.test(entry.name)) {
+      files.push(join(root, entry.name));
     }
   }
 }
@@ -168,6 +181,7 @@ function artifactDirectories(root) {
 
 function sourceFiles(root) {
   const files = [];
+  collectRootCodeFiles(root, files);
   for (const sourceRoot of SOURCE_ROOTS) {
     const directory = join(root, sourceRoot);
     if (existsSync(directory)) collectCodeFiles(directory, files, true);
@@ -176,243 +190,135 @@ function sourceFiles(root) {
   return files.toSorted(compareStrings);
 }
 
-function isIdentifierStart(character) {
-  return (
-    typeof character === "string" &&
-    (character === "$" || character === "_" || /[A-Za-z]/u.test(character))
+function moduleStem(path) {
+  return path.replace(/(?:\.js\.map|\.d\.ts|\.(?:[cm]?(?:js|ts|jsx|tsx)))$/u, "");
+}
+
+function retiredRelativeModules(root) {
+  return new Map(
+    [...RETIRED_MODULE_PATHS, ...RETIRED_ARTIFACT_PATHS].map((path) => {
+      const stem = moduleStem(resolve(root, path));
+      return [stem, basename(stem)];
+    }),
   );
 }
 
-function isIdentifierPart(character) {
-  return (
-    typeof character === "string" && (isIdentifierStart(character) || /[0-9]/u.test(character))
-  );
+function retiredModuleSpecifier(value, filePath, relativeModules) {
+  const packageName = RETIRED_PACKAGE_SPECIFIERS.get(value);
+  if (packageName !== undefined) return packageName;
+  const normalized = value.replaceAll("\\", "/").split(/[?#]/u, 1)[0] ?? "";
+  if (!normalized.startsWith(".")) return null;
+  const resolvedPath = resolve(dirname(filePath), normalized);
+  return relativeModules.get(moduleStem(resolvedPath)) ?? null;
 }
 
-function skipQuoted(text, start, quote) {
-  let index = start + 1;
-  while (index < text.length) {
-    if (text[index] === "\\") {
-      index += 2;
-      continue;
-    }
-    if (text[index] === quote) return index + 1;
-    index += 1;
-  }
-  return text.length;
-}
-
-function skipLineComment(text, start) {
-  let index = start + 2;
-  while (index < text.length && text[index] !== "\r" && text[index] !== "\n") index += 1;
-  return index;
-}
-
-function skipBlockComment(text, start) {
-  const end = text.indexOf("*/", start + 2);
-  return end < 0 ? text.length : end + 2;
-}
-
-function skipRegularExpression(text, start) {
-  let index = start + 1;
-  let characterClass = false;
-  while (index < text.length) {
-    const character = text[index];
-    if (character === "\\") {
-      index += 2;
-      continue;
-    }
-    if (character === "\r" || character === "\n") return null;
-    if (character === "[") {
-      characterClass = true;
-      index += 1;
-      continue;
-    }
-    if (character === "]") {
-      characterClass = false;
-      index += 1;
-      continue;
-    }
-    if (character === "/" && !characterClass) {
-      index += 1;
-      while (index < text.length && /[A-Za-z]/u.test(text[index])) index += 1;
-      return index;
-    }
-    index += 1;
-  }
-  return null;
-}
-
-function decodeStringLiteral(text, start, end) {
-  let value = "";
-  for (let index = start + 1; index < end - 1; index += 1) {
-    const character = text[index];
-    if (character !== "\\") {
-      value += character;
-      continue;
-    }
-    const escaped = text[index + 1];
-    if (escaped === undefined) break;
-    const replacements = {
-      b: "\b",
-      f: "\f",
-      n: "\n",
-      r: "\r",
-      t: "\t",
-      v: "\v",
-    };
-    if (escaped === "x" || escaped === "u") {
-      const digits = escaped === "x" ? 2 : 4;
-      const hexadecimal = text.slice(index + 2, index + 2 + digits);
-      if (/^[0-9A-Fa-f]+$/u.test(hexadecimal)) {
-        value += String.fromCodePoint(Number.parseInt(hexadecimal, 16));
-        index += 1 + digits;
-        continue;
-      }
-    }
-    value += replacements[escaped] ?? escaped;
-    index += 1;
-  }
-  return value;
-}
-
-function token(kind, value, metadata = {}) {
-  return { kind, value, ...metadata };
+function token(kind, text, value, identifier = false) {
+  return { kind, text, value, identifier };
 }
 
 function canStartRegularExpression(previous) {
   if (previous === undefined) return true;
   if (previous.closesControlParen === true) return true;
-  if (previous.kind === "identifier") {
-    return REGULAR_EXPRESSION_PREFIXES.has(previous.value);
-  }
-  if (previous.kind === "string" || previous.kind === "number" || previous.kind === "template") {
+  if (previous.identifier) return REGULAR_EXPRESSION_PREFIXES.has(previous.text);
+  if (
+    previous.kind === SyntaxKind.NumericLiteral ||
+    previous.kind === SyntaxKind.BigIntLiteral ||
+    previous.kind === SyntaxKind.StringLiteral ||
+    previous.kind === SyntaxKind.NoSubstitutionTemplateLiteral ||
+    previous.kind === SyntaxKind.RegularExpressionLiteral ||
+    previous.kind === SyntaxKind.ThisKeyword ||
+    previous.kind === SyntaxKind.SuperKeyword ||
+    previous.kind === SyntaxKind.TrueKeyword ||
+    previous.kind === SyntaxKind.FalseKeyword ||
+    previous.kind === SyntaxKind.NullKeyword ||
+    previous.kind === SyntaxKind.CloseParenToken ||
+    previous.kind === SyntaxKind.CloseBracketToken ||
+    previous.kind === SyntaxKind.CloseBraceToken ||
+    previous.kind === SyntaxKind.PlusPlusToken ||
+    previous.kind === SyntaxKind.MinusMinusToken ||
+    previous.kind === SyntaxKind.LastTemplateToken
+  ) {
     return false;
   }
-  return previous.value !== ")" && previous.value !== "]" && previous.value !== "}";
+  return true;
 }
 
 function tokenize(text) {
+  const scanner = createScanner(true, LanguageVariant.Standard, text);
   const tokens = [];
   const parenthesisKinds = [];
-
-  function scanTemplate(start) {
-    let index = start + 1;
-    tokens.push(token("template", ""));
-    while (index < text.length) {
-      const character = text[index];
-      if (character === "\\") {
-        index += 2;
-      } else if (character === "`") {
-        return index + 1;
-      } else if (character === "$" && text[index + 1] === "{") {
-        tokens.push(token("punctuation", "${"));
-        index = scanCode(index + 2, true);
-      } else {
-        index += 1;
+  const templateFrames = [];
+  let previous;
+  while (true) {
+    let kind = scanner.scan();
+    if (kind === SyntaxKind.SlashToken && canStartRegularExpression(previous)) {
+      kind = scanner.reScanSlashToken();
+    }
+    const current = token(
+      kind,
+      scanner.getTokenText(),
+      scanner.getTokenValue(),
+      scanner.isIdentifier(),
+    );
+    if (kind === SyntaxKind.OpenParenToken) {
+      parenthesisKinds.push(
+        previous !== undefined && REGULAR_EXPRESSION_CONTROL_PARENS.has(previous.text)
+          ? "control"
+          : "normal",
+      );
+    } else if (kind === SyntaxKind.CloseParenToken) {
+      current.closesControlParen = parenthesisKinds.pop() === "control";
+    }
+    tokens.push(current);
+    if (kind === SyntaxKind.TemplateHead) {
+      templateFrames.push({ depth: 1 });
+    } else if (kind === SyntaxKind.OpenBraceToken && templateFrames.length > 0) {
+      const frame = templateFrames.at(-1);
+      if (frame !== undefined) frame.depth += 1;
+    } else if (kind === SyntaxKind.CloseBraceToken && templateFrames.length > 0) {
+      const frame = templateFrames.at(-1);
+      if (frame !== undefined) {
+        frame.depth -= 1;
+        if (frame.depth === 0) {
+          const templateKind = scanner.reScanTemplateToken(false);
+          const template = token(
+            templateKind,
+            scanner.getTokenText(),
+            scanner.getTokenValue(),
+            scanner.isIdentifier(),
+          );
+          tokens.push(template);
+          if (templateKind === SyntaxKind.TemplateMiddle) frame.depth = 1;
+          else if (templateKind === SyntaxKind.LastTemplateToken) templateFrames.pop();
+          previous = template;
+          continue;
+        }
       }
     }
-    return text.length;
+    previous = current;
+    if (kind === SyntaxKind.EndOfFile) break;
   }
-
-  function scanCode(start, interpolation) {
-    let index = start;
-    let braces = interpolation ? 1 : 0;
-    while (index < text.length) {
-      const character = text[index];
-      const next = text[index + 1];
-      if (character === " " || character === "\t" || character === "\r" || character === "\n") {
-        index += 1;
-      } else if (character === "/" && next === "/") {
-        index = skipLineComment(text, index);
-      } else if (character === "/" && next === "*") {
-        index = skipBlockComment(text, index);
-      } else if (character === '"' || character === "'") {
-        const end = skipQuoted(text, index, character);
-        tokens.push(token("string", decodeStringLiteral(text, index, end)));
-        index = end;
-      } else if (character === "`") {
-        index = scanTemplate(index);
-      } else if (isIdentifierStart(character)) {
-        const begin = index;
-        index += 1;
-        while (index < text.length && isIdentifierPart(text[index])) index += 1;
-        tokens.push(token("identifier", text.slice(begin, index)));
-      } else if (/[0-9]/u.test(character)) {
-        index += 1;
-        while (index < text.length && /[0-9A-Za-z_.]/u.test(text[index])) index += 1;
-        tokens.push(token("number", ""));
-      } else if (character === "/" && canStartRegularExpression(tokens.at(-1))) {
-        const end = skipRegularExpression(text, index);
-        if (end !== null) {
-          index = end;
-        } else {
-          tokens.push(token("punctuation", character));
-          index += 1;
-        }
-      } else if (character === "(") {
-        const previous = tokens.at(-1);
-        parenthesisKinds.push(
-          previous?.kind === "identifier" && REGULAR_EXPRESSION_CONTROL_PARENS.has(previous.value)
-            ? "control"
-            : "normal",
-        );
-        tokens.push(token("punctuation", character));
-        index += 1;
-      } else if (character === ")") {
-        tokens.push(
-          token("punctuation", character, {
-            closesControlParen: parenthesisKinds.pop() === "control",
-          }),
-        );
-        index += 1;
-      } else if (character === "{") {
-        tokens.push(token("punctuation", character));
-        braces += 1;
-        index += 1;
-      } else if (character === "}") {
-        if (interpolation && braces === 1) {
-          tokens.push(token("punctuation", character));
-          return index + 1;
-        }
-        tokens.push(token("punctuation", character));
-        braces = Math.max(0, braces - 1);
-        index += 1;
-      } else {
-        tokens.push(token("punctuation", character));
-        index += 1;
-      }
-    }
-    return text.length;
-  }
-
-  scanCode(0, false);
   return tokens;
 }
 
 function isToken(tokenValue, value) {
-  return tokenValue?.value === value;
-}
-
-function moduleName(value) {
-  const normalized = value.replaceAll("\\", "/").split(/[?#]/u, 1)[0] ?? "";
-  const last = normalized.split("/").at(-1) ?? "";
-  return last.replace(/(?:\.d)?\.(?:[cm]?js|[cm]?ts|jsx|tsx)$/u, "");
-}
-
-function retiredModuleSpecifier(value) {
-  const name = moduleName(value);
-  return RETIRED_MODULE_SET.has(name) ? name : null;
+  return typeof value === "number" ? tokenValue?.kind === value : tokenValue?.text === value;
 }
 
 function nextString(tokens, index) {
   const value = tokens[index];
-  return value?.kind === "string" ? value : null;
+  if (
+    value?.kind === SyntaxKind.StringLiteral ||
+    value?.kind === SyntaxKind.NoSubstitutionTemplateLiteral
+  ) {
+    return value.value;
+  }
+  return null;
 }
 
 function importModule(tokens, index) {
   const next = tokens[index + 1];
-  if (next?.kind === "string") return next;
+  if (next?.kind === SyntaxKind.StringLiteral) return next.value;
   if (isToken(next, "(")) return nextString(tokens, index + 2);
   return null;
 }
@@ -439,6 +345,17 @@ function declarationModule(tokens, index, keyword) {
   return null;
 }
 
+function importEqualsModule(tokens, index) {
+  let cursor = index + 1;
+  while (cursor < tokens.length && !isToken(tokens[cursor], ";")) {
+    if (isToken(tokens[cursor], "=") && isToken(tokens[cursor + 1], "require")) {
+      return nextString(tokens, cursor + 3);
+    }
+    cursor += 1;
+  }
+  return null;
+}
+
 function requireModule(tokens, index) {
   let cursor = index + 1;
   if (isToken(tokens[cursor], ".") && isToken(tokens[cursor + 1], "resolve")) cursor += 2;
@@ -446,28 +363,39 @@ function requireModule(tokens, index) {
   return nextString(tokens, cursor + 1);
 }
 
-function findRetiredModule(tokens) {
+function findRetiredModule(tokens, filePath, relativeModules) {
   for (let index = 0; index < tokens.length; index += 1) {
     const current = tokens[index];
-    if (current?.kind !== "identifier") continue;
+    if (current === undefined) continue;
     const previous = tokens[index - 1];
     let specifier = null;
-    if (current.value === "import" && !isToken(previous, ".")) {
-      specifier = importModule(tokens, index) ?? declarationModule(tokens, index, "import");
-    } else if (current.value === "export" && !isToken(previous, ".")) {
+    if (current.text === "import" && !isToken(previous, ".")) {
+      specifier =
+        importModule(tokens, index) ??
+        importEqualsModule(tokens, index) ??
+        declarationModule(tokens, index, "import");
+    } else if (current.text === "export" && !isToken(previous, ".")) {
       specifier = declarationModule(tokens, index, "export");
-    } else if (current.value === "require" && !isToken(previous, ".")) {
+    } else if (current.text === "require" && !isToken(previous, ".")) {
       specifier = requireModule(tokens, index);
     } else if (
-      current.value === "module" &&
+      current.text === "module" &&
       !isToken(previous, ".") &&
       isToken(tokens[index + 1], ".") &&
       isToken(tokens[index + 2], "require")
     ) {
       specifier = requireModule(tokens, index + 2);
     }
-    const retired = specifier === null ? null : retiredModuleSpecifier(specifier.value);
+    const retired =
+      specifier === null ? null : retiredModuleSpecifier(specifier, filePath, relativeModules);
     if (retired !== null) return retired;
+  }
+  return null;
+}
+
+function findRetiredIdentifier(tokens) {
+  for (const current of tokens) {
+    if (current.identifier && RETIRED_IDENTIFIER_SET.has(current.value)) return current.value;
   }
   return null;
 }
@@ -480,22 +408,22 @@ function assertRetiredPathsAbsent(root) {
 }
 
 function assertNoRetiredImportsOrIdentifiers(root) {
+  const relativeModules = retiredRelativeModules(root);
   for (const path of sourceFiles(root)) {
     const relativePath = relative(root, path).split(sep).join("/");
     const text = readFileSync(path, "utf8");
     const tokens = tokenize(text);
-    const retiredModule = findRetiredModule(tokens);
+    const retiredModule = findRetiredModule(tokens, path, relativeModules);
     if (retiredModule !== null) {
       throw new Error(
         `retired retained-host module import remains in ${relativePath}: ${retiredModule}`,
       );
     }
-    for (const current of tokens) {
-      if (current.kind === "identifier" && RETIRED_IDENTIFIER_SET.has(current.value)) {
-        throw new Error(
-          `retired retained-host identifier remains in ${relativePath}: ${current.value}`,
-        );
-      }
+    const retiredIdentifier = findRetiredIdentifier(tokens);
+    if (retiredIdentifier !== null) {
+      throw new Error(
+        `retired retained-host identifier remains in ${relativePath}: ${retiredIdentifier}`,
+      );
     }
   }
 }

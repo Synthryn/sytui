@@ -150,10 +150,74 @@ test("retained host guard parses module forms and generated declarations without
     assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
     rmSync(join(artifactDirectory, "live-import.js"));
     writeFileSync(
+      join(artifactDirectory, "live-import-type.d.ts"),
+      'export type Host = import("./memory-host").MemoryHost;\n',
+    );
+    assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
+    rmSync(join(artifactDirectory, "live-import-type.d.ts"));
+    writeFileSync(
       join(artifactDirectory, "live.d.ts"),
       "export declare const RetainedHost: string;\n",
     );
     assert.throws(() => assertRetainedHostRemoval(root), /identifier remains/u);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test("retained host guard scans root scripts and configuration source", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-retained-host-"));
+  try {
+    const scriptsDirectory = join(root, "scripts");
+    mkdirSync(scriptsDirectory, { recursive: true });
+    writeFileSync(join(scriptsDirectory, "live.mjs"), 'import "@sytui/core/memory-host";\n');
+    assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
+    rmSync(join(scriptsDirectory, "live.mjs"));
+
+    writeFileSync(
+      join(scriptsDirectory, "live-relative.mjs"),
+      'import "../packages/sytui-core/src/memory-host";\n',
+    );
+    assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
+    rmSync(join(scriptsDirectory, "live-relative.mjs"));
+
+    writeFileSync(
+      join(root, "vitest.config.ts"),
+      'void import("./packages/sytui-core/src/memory-host");\n',
+    );
+    assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test("retained host guard preserves template imports and postfix division tokens", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-retained-host-"));
+  try {
+    const sourceDirectory = join(root, "packages", "sytui-core", "src");
+    mkdirSync(sourceDirectory, { recursive: true });
+    const livePath = join(sourceDirectory, "live.ts");
+    writeFileSync(livePath, "void import(`./memory-host`);\n");
+    assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
+
+    writeFileSync(livePath, "const value = x++ / RetainedHost / 2;\n");
+    assert.throws(() => assertRetainedHostRemoval(root), /identifier remains/u);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test("retained host guard ignores unrelated package and local same-name modules", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-retained-host-"));
+  try {
+    const sourceDirectory = join(root, "packages", "other", "src");
+    mkdirSync(sourceDirectory, { recursive: true });
+    writeFileSync(join(sourceDirectory, "lifecycle.ts"), 'export const lifecycle = "other";\n');
+    writeFileSync(
+      join(sourceDirectory, "use.ts"),
+      ['import "./lifecycle";', 'import "@other/lifecycle";\n'].join("\n"),
+    );
+    assert.doesNotThrow(() => assertRetainedHostRemoval(root));
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
