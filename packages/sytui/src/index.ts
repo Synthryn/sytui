@@ -279,7 +279,19 @@ function createSytuiRenderRootWithProvider(
         });
       }
       revision = nextRevision;
-      const artifacts = createInputInteractionArtifactSnapshot(rendered.value.result);
+      const result = rendered.value.result;
+      const artifacts = createInputInteractionArtifactSnapshot({
+        accessibility: result.accessibility,
+        bindings: result.bindings,
+        commandTargets: result.commandTargets,
+        focusOrder: result.focusOrder,
+        focusScopes: result.focusScopes,
+        hitRegions: result.hitRegions,
+        parents: result.parents,
+        sceneRevision: result.frame.sceneRevision,
+        sessionGeneration: result.accessibility.sessionGeneration,
+        targets: result.targets,
+      });
       return Object.freeze({
         artifacts,
         frame: rendered.value.cellFrame,
