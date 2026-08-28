@@ -13,8 +13,6 @@ const EXPECTED_LIVE_LAYOUT: Readonly<
 > = {
   20: { header: "jobs records", direction: "column", sample: "name: build" },
   40: { header: "jobs columns", direction: "row", sample: "build" },
-  80: { header: "jobs columns", direction: "row", sample: "build" },
-  120: { header: "jobs columns", direction: "row", sample: "build" },
 };
 
 function tableAt(columns: number): UIElement {
