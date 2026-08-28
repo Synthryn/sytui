@@ -5,6 +5,7 @@ import { posix } from "node:path";
 import {
   nodePermissionArgumentsFor,
   resolveNodeWorkerRuntime,
+  resolveTrustedNodeWorkerRuntime,
   type NodeWorkerRuntime,
 } from "./process-permission.ts";
 
@@ -33,6 +34,11 @@ export function darwinProcessEnvironment(): DarwinProcessEnvironment {
   });
 }
 
+/** Return the private environment record used by probes and process launch. */
+export function trustedDarwinProcessEnvironment(): DarwinProcessEnvironment {
+  return DARWIN_PROCESS_ENVIRONMENT;
+}
+
 export interface DarwinProcessBoundary {
   readonly kind: "darwin-sandbox";
   readonly executable: "/usr/bin/sandbox-exec";
@@ -42,7 +48,7 @@ export interface DarwinProcessBoundary {
 }
 
 export function verifyDarwinProcessBoundary(
-  nodeWorker: NodeWorkerRuntime | undefined = resolveNodeWorkerRuntime() ?? undefined,
+  nodeWorker: NodeWorkerRuntime | undefined = resolveTrustedNodeWorkerRuntime() ?? undefined,
 ): DarwinProcessBoundary | null {
   if (nodeWorker === undefined) return null;
   const permissionArguments = nodePermissionArgumentsFor(nodeWorker, {
@@ -72,7 +78,7 @@ export function verifyDarwinProcessBoundary(
       timeout: PROCESS_PROBE_TIMEOUT_MS,
       maxBuffer: 1_024,
       env: {
-        ...darwinProcessEnvironment(),
+        ...trustedDarwinProcessEnvironment(),
         SYTUI_BOUNDARY_HOST_PID: String(process.pid),
       },
     },
@@ -99,7 +105,7 @@ export function verifyDarwinProcessBoundary(
       timeout: PROCESS_PROBE_TIMEOUT_MS,
       maxBuffer: 1_024,
       env: {
-        ...darwinProcessEnvironment(),
+        ...trustedDarwinProcessEnvironment(),
         SYTUI_BOUNDARY_HOST_PID: String(process.pid),
       },
     },

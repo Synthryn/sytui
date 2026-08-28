@@ -45,17 +45,21 @@ let cachedNodeWorkerRuntime: CachedNodeWorkerRuntime | null | undefined;
 
 /** Resolve and attest the Node executable used for isolated Component workers. */
 export function resolveNodeWorkerRuntime(): NodeWorkerRuntime | null {
+  const runtime = resolveTrustedNodeWorkerRuntime();
+  return runtime === null ? null : copyNodeWorkerRuntime(runtime);
+}
+
+/** Resolve the private runtime record used by process-boundary verification and launch. */
+export function resolveTrustedNodeWorkerRuntime(): CachedNodeWorkerRuntime | null {
   if (process.platform !== "darwin" && process.platform !== "linux") return null;
-  if (cachedNodeWorkerRuntime !== undefined) {
-    return cachedNodeWorkerRuntime === null ? null : copyNodeWorkerRuntime(cachedNodeWorkerRuntime);
-  }
+  if (cachedNodeWorkerRuntime !== undefined) return cachedNodeWorkerRuntime;
   let runtime: CachedNodeWorkerRuntime | null = null;
   for (const candidate of resolveNodeWorkerCandidates()) {
     runtime = attestNodeWorker(candidate);
     if (runtime !== null) break;
   }
   cachedNodeWorkerRuntime = runtime;
-  return runtime === null ? null : copyNodeWorkerRuntime(runtime);
+  return runtime;
 }
 
 export function nodePermissionArguments(
@@ -67,6 +71,14 @@ export function nodePermissionArguments(
   if (typeof process.versions.bun === "string") return null;
   const permissionFlag = hostNodePermissionFlag();
   return permissionFlag === null ? null : buildNodePermissionArguments(permissionFlag, options);
+}
+
+/** Build permission arguments from the privately attested runtime used for process launch. */
+export function nodePermissionArgumentsForTrusted(
+  options: NodePermissionOptions = {},
+): readonly string[] | null {
+  const worker = resolveTrustedNodeWorkerRuntime();
+  return worker === null ? null : buildNodePermissionArguments(worker.permissionFlag, options);
 }
 
 export function nodePermissionArgumentsFor(

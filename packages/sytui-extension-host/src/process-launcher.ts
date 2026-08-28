@@ -7,13 +7,13 @@ import {
   cleanupLinuxComponentRoot,
   createLinuxComponentRoot,
   createLinuxProcessCgroup,
-  darwinProcessEnvironment,
   linuxMountIsolationCommand,
   linuxRuntimePaths,
-  nodePermissionArguments,
   verifyLinuxProcessCgroupMembership,
   type ProcessBoundary,
 } from "./process-boundary.ts";
+import { trustedDarwinProcessEnvironment } from "./darwin-process-boundary.ts";
+import { nodePermissionArgumentsForTrusted } from "./process-permission.ts";
 import { COMPONENT_PROCESS_SOURCE } from "./process-source.ts";
 
 const BYTES_PER_KILOBYTE = 1_024;
@@ -118,7 +118,7 @@ export function spawnProcess(
   configuration: string,
   hooks: ProcessLaunchHooks = DEFAULT_PROCESS_LAUNCH_HOOKS,
 ): SpawnedProcess {
-  const permissionArguments = nodePermissionArguments();
+  const permissionArguments = nodePermissionArgumentsForTrusted();
   if (permissionArguments === null) {
     throw new Error("Component process requires Node permission mode");
   }
@@ -190,7 +190,7 @@ function spawnDarwinProcess(
         ],
         {
           ...options,
-          env: darwinProcessEnvironment(),
+          env: { ...trustedDarwinProcessEnvironment() },
           stdio: ["pipe", "pipe", "ignore", configurationFd],
         },
       );
@@ -223,7 +223,7 @@ function spawnDarwinProcess(
       boundary.nodeExecutable,
       ...nodeArguments,
     ],
-    { ...options, env: darwinProcessEnvironment() },
+    { ...options, env: { ...trustedDarwinProcessEnvironment() } },
   );
   containProcessErrors(childProcess);
   const configurationStream = childProcess.stdio[3];

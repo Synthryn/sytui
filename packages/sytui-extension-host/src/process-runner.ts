@@ -10,7 +10,7 @@ import {
 } from "./contracts.ts";
 import { boundedJsonFrame, encodedByteLength } from "./bounded-json.ts";
 import {
-  processBoundaryAvailability,
+  trustedProcessBoundaryAvailability,
   verifyLinuxProcessCgroupMembership,
   type ResidentMemoryAccounting,
 } from "./process-boundary.ts";
@@ -120,7 +120,7 @@ export class ProcessComponentRunner implements ComponentRunner {
   #releaseCgroup: (() => void) | null = null;
 
   constructor(artifactBytes: string, options: ProcessRunnerOptions) {
-    const boundary = processBoundaryAvailability();
+    const boundary = trustedProcessBoundaryAvailability();
     if (!boundary.ok) throw new Error(boundary.reason);
     this.#accounting = boundary.boundary.accounting;
     this.#killProcessGroup = boundary.boundary.kind === "linux-isolated-process";

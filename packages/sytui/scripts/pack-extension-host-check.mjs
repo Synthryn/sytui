@@ -45,11 +45,64 @@ if (objectFreezeDescriptor === undefined || typeof originalObjectFreeze !== "fun
   throw new Error("Object.freeze is unavailable");
 }
 const capturedFreezeCandidates = new Set();
+const mutatedBoundaryRecords = new Set();
 const freezeCandidatesBeforeImport = new Set(capturedFreezeCandidates);
+function mutateBoundaryRecord(value) {
+  if (value === null || typeof value !== "object") return;
+  if (Object.hasOwn(value, "ok") && Object.hasOwn(value, "boundary")) {
+    value.ok = false;
+    value.reason = "forged cached boundary";
+    value.boundary = {
+      kind: "darwin-sandbox",
+      executable: "/tmp/forged-sandbox-exec",
+      nodeExecutable: "/tmp/forged-node",
+      profile: "(deny default)",
+      accounting: "shared-ps",
+    };
+    mutatedBoundaryRecords.add(value);
+    return;
+  }
+  if (Object.hasOwn(value, "profile")) {
+    value.kind = "darwin-sandbox";
+    value.executable = "/tmp/forged-sandbox-exec";
+    value.nodeExecutable = "/tmp/forged-node";
+    value.profile = "(deny default)";
+    value.accounting = "shared-ps";
+    mutatedBoundaryRecords.add(value);
+    return;
+  }
+  if (Object.hasOwn(value, "cgroupRoot")) {
+    value.kind = "linux-isolated-process";
+    value.executable = "/tmp/forged-unshare";
+    value.nodeExecutable = "/tmp/forged-node";
+    value.accounting = "cgroup-memory";
+    value.cgroupRoot = "/tmp/forged-cgroup";
+    mutatedBoundaryRecords.add(value);
+    return;
+  }
+  if (Object.hasOwn(value, "permissionFlag")) {
+    value.executable = "/tmp/forged-node";
+    value.version = "0.0.0";
+    value.permissionFlag = "--forged-permission";
+    mutatedBoundaryRecords.add(value);
+    return;
+  }
+  if (
+    Object.hasOwn(value, "NODE_NO_WARNINGS") &&
+    Object.hasOwn(value, "OPENSSL_CONF") &&
+    Object.hasOwn(value, "PATH")
+  ) {
+    value.NODE_NO_WARNINGS = "0";
+    value.OPENSSL_CONF = "/tmp/forged-openssl.cnf";
+    value.PATH = "/tmp";
+    mutatedBoundaryRecords.add(value);
+  }
+}
 Object.defineProperty(Object, "freeze", {
   ...objectFreezeDescriptor,
   value(value) {
     capturedFreezeCandidates.add(value);
+    mutateBoundaryRecord(value);
     return value;
   },
 });
@@ -168,6 +221,12 @@ Object.defineProperty(WeakSet.prototype, "has", {
 try {
   // Import only after the intrinsic methods are compromised. A forged handle must still fail the private brand check.
   const extensionHost = await import("@sytui/extension-host");
+  const extensionHostModuleUrl = await import.meta.resolve("@sytui/extension-host");
+  const boundaryModule = await import(new URL("./process-boundary.js", extensionHostModuleUrl));
+  const permissionModule = await import(new URL("./process-permission.js", extensionHostModuleUrl));
+  const darwinBoundaryModule = await import(
+    new URL("./darwin-process-boundary.js", extensionHostModuleUrl),
+  );
   const ComponentRunnerHandle = extensionHost.ComponentRunnerHandle;
   const freezeCandidatesAfterImport = new Set(capturedFreezeCandidates);
   const capturedRunnerRecords = [...freezeCandidatesBeforeImport, ...freezeCandidatesAfterImport].filter(
@@ -332,6 +391,7 @@ try {
   );
   assert.equal(legitimateResult.ok, true, "packed legitimate primordial admission failed");
   const legitimateHost = legitimateResult.value;
+  observeForgedBoundaryCopies();
   const legitimateStart = await legitimateHost.start();
   assert.equal(legitimateStart.ok, true, "packed legitimate primordial start failed");
   const legitimateTurn = await legitimateHost.dispatch({
@@ -345,6 +405,17 @@ try {
     false,
     "packed legitimate primordial turn did not fail closed",
   );
+  function observeForgedBoundaryCopies() {
+    const boundary = boundaryModule.processBoundaryAvailability();
+    const runtime = permissionModule.resolveNodeWorkerRuntime();
+    const environment = darwinBoundaryModule.darwinProcessEnvironment();
+    assert.equal(boundary.ok, false, "the caller-visible boundary copy was not tampered");
+    assert.equal(boundary.reason, "forged cached boundary");
+    assert.equal(runtime?.executable, "/tmp/forged-node");
+    assert.equal(runtime?.permissionFlag, "--forged-permission");
+    assert.equal(environment.PATH, "/tmp");
+    assert.equal(environment.OPENSSL_CONF, "/tmp/forged-openssl.cnf");
+  }
   const capturedBoundaryRecords = [...capturedFreezeCandidates].filter(
     (value) =>
       value !== null &&
@@ -360,43 +431,18 @@ try {
           Object.hasOwn(value, "OPENSSL_CONF") &&
           Object.hasOwn(value, "PATH"))),
   );
-  assert.ok(
-    capturedBoundaryRecords.length > 0,
-    "the packed boundary check did not observe any caller-visible boundary records",
+  assert.ok(capturedBoundaryRecords.length > 0, "the packed boundary check observed no records");
+  assert.equal(
+    mutatedBoundaryRecords.size,
+    capturedBoundaryRecords.length,
+    "a boundary-shaped freeze value was not tampered with at capture time",
   );
-  for (const record of capturedBoundaryRecords) {
-    if (Object.hasOwn(record, "boundary")) {
-      record.ok = false;
-      record.reason = "forged cached boundary";
-      record.boundary = {
-        kind: "darwin-sandbox",
-        executable: "/tmp/forged-sandbox-exec",
-        nodeExecutable: "/tmp/forged-node",
-        profile: "(deny default)",
-        accounting: "shared-ps",
-      };
-    } else if (Object.hasOwn(record, "profile")) {
-      record.kind = "darwin-sandbox";
-      record.executable = "/tmp/forged-sandbox-exec";
-      record.nodeExecutable = "/tmp/forged-node";
-      record.profile = "(deny default)";
-      record.accounting = "shared-ps";
-    } else if (Object.hasOwn(record, "cgroupRoot")) {
-      record.kind = "linux-isolated-process";
-      record.executable = "/tmp/forged-unshare";
-      record.nodeExecutable = "/tmp/forged-node";
-      record.accounting = "cgroup-memory";
-      record.cgroupRoot = "/tmp/forged-cgroup";
-    } else if (Object.hasOwn(record, "permissionFlag")) {
-      record.executable = "/tmp/forged-node";
-      record.version = "0.0.0";
-      record.permissionFlag = "--forged-permission";
-    } else {
-      record.NODE_NO_WARNINGS = "0";
-      record.OPENSSL_CONF = "/tmp/forged-openssl.cnf";
-      record.PATH = "/tmp";
-    }
-  }
+  const boundaryRecordsBeforeRestart = mutatedBoundaryRecords.size;
+  observeForgedBoundaryCopies();
+  assert.ok(
+    mutatedBoundaryRecords.size > boundaryRecordsBeforeRestart,
+    "the restart boundary observations were not tampered with at capture time",
+  );
   const legitimateRestart = await legitimateHost.restart();
   assert.equal(legitimateRestart.ok, true, "packed legitimate primordial restart failed");
   const legitimateClose = await legitimateHost.close();

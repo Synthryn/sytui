@@ -28,10 +28,10 @@ import { admitComponentHost, trustedArtifactValue } from "./policy.ts";
 import { SupervisedComponent } from "./supervised-component.ts";
 import {
   ProcessComponentRunner,
-  processBoundaryAvailability,
   processResourceProfileViolation,
   type ProcessRunnerOptions,
 } from "./process-runner.ts";
+import { trustedProcessBoundaryAvailability } from "./process-boundary.ts";
 import { copyRunnerStringList } from "./runner-input.ts";
 
 const SYSTEM_CLOCK: ComponentHostClock = Object.freeze({ now: (): number => Date.now() });
@@ -288,7 +288,7 @@ function productionProfileFailure(
       "after-correction",
     );
   }
-  const processBoundary = processBoundaryAvailability();
+  const processBoundary = trustedProcessBoundaryAvailability();
   return processBoundary.ok
     ? null
     : processBoundaryAdmissionFailure(instanceId, processBoundary.reason);

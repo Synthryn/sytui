@@ -7,8 +7,9 @@ import {
   type DarwinProcessBoundary,
 } from "./darwin-process-boundary.ts";
 import {
-  nodePermissionArgumentsFor,
+  nodePermissionArgumentsForTrusted,
   resolveNodeWorkerRuntime,
+  resolveTrustedNodeWorkerRuntime,
   type NodeWorkerRuntime,
 } from "./process-permission.ts";
 
@@ -73,14 +74,21 @@ let nextLinuxComponentRootId = 1;
 export function processBoundaryAvailability(
   platform: string = process.platform,
 ): ProcessBoundaryAvailability {
+  return copyProcessBoundaryAvailability(trustedProcessBoundaryAvailability(platform));
+}
+
+/** Return the private boundary record used by admission and process launch. */
+export function trustedProcessBoundaryAvailability(
+  platform: string = process.platform,
+): ProcessBoundaryAvailability {
   if (
     platform === process.platform &&
     cachedProcessBoundaryPlatform === platform &&
     cachedProcessBoundary !== undefined
   ) {
-    return copyProcessBoundaryAvailability(cachedProcessBoundary);
+    return cachedProcessBoundary;
   }
-  const nodeWorker = platform === process.platform ? resolveNodeWorkerRuntime() : null;
+  const nodeWorker = platform === process.platform ? resolveTrustedNodeWorkerRuntime() : null;
   const boundary =
     nodeWorker === null
       ? null
@@ -100,7 +108,7 @@ export function processBoundaryAvailability(
     cachedProcessBoundary = availability;
     cachedProcessBoundaryPlatform = platform;
   }
-  return copyProcessBoundaryAvailability(availability);
+  return availability;
 }
 
 function copyProcessBoundaryAvailability(
@@ -473,10 +481,11 @@ function sleepSynchronously(milliseconds: number): void {
 
 function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): LinuxProcessBoundary | null {
   if (process.platform !== "linux") return null;
-  const permissionArguments = nodePermissionArgumentsFor(nodeWorker, {
+  const permissionArguments = nodePermissionArgumentsForTrusted({
     allowFsRead: ["/etc/hosts", "/sys/fs/cgroup"],
     allowChildProcess: true,
   });
+  if (permissionArguments === null) return null;
   if (!probeLinuxProcessCgroup(nodeWorker)) return null;
   const probe = spawnSync(
     "/usr/bin/unshare",
