@@ -187,28 +187,28 @@ function nativeAnsiEvidence(
       throw new TypeError("native ANSI evidence is malformed");
     }
     output = evidence.output;
-    redactedRanges = evidence.redactedRanges;
+    const candidateRanges: unknown = evidence.redactedRanges;
+    if (candidateRanges !== undefined) {
+      if (!isReadonlyArray(candidateRanges) || candidateRanges.length > MAX_CAPTURE_SPANS) {
+        throw new RangeError("native ANSI redaction evidence is outside its bounded range");
+      }
+      const normalizedRanges: DiagnosticNativeAnsiRange[] = [];
+      for (const value of candidateRanges) {
+        if (
+          !isNativeAnsiRange(value) ||
+          value.start < 0 ||
+          value.start >= value.end ||
+          value.end > output.byteLength
+        ) {
+          throw new TypeError("native ANSI redaction evidence is malformed");
+        }
+        normalizedRanges.push(value);
+      }
+      redactedRanges = normalizedRanges;
+    }
   }
   if (output.byteLength > MAX_CAPTURE_ANSI_BYTES) {
     throw new RangeError("native ANSI output is outside its bounded range");
-  }
-  if (redactedRanges !== undefined) {
-    if (!Array.isArray(redactedRanges) || redactedRanges.length > MAX_CAPTURE_SPANS) {
-      throw new RangeError("native ANSI redaction evidence is outside its bounded range");
-    }
-    for (const value of redactedRanges) {
-      if (
-        value === null ||
-        typeof value !== "object" ||
-        !Number.isSafeInteger(value.start) ||
-        !Number.isSafeInteger(value.end) ||
-        value.start < 0 ||
-        value.start >= value.end ||
-        value.end > output.byteLength
-      ) {
-        throw new TypeError("native ANSI redaction evidence is malformed");
-      }
-    }
   }
   if (redactedRanges === undefined) return Object.freeze({ output: new Uint8Array(output) });
   return Object.freeze({
@@ -219,6 +219,18 @@ function nativeAnsiEvidence(
   });
 }
 
+function isReadonlyArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
+function isNativeAnsiRange(value: unknown): value is DiagnosticNativeAnsiRange {
+  return isRecord(value) && Number.isSafeInteger(value.start) && Number.isSafeInteger(value.end);
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object";
+}
+
 function redactNativeAnsi(
   output: Uint8Array,
   redactedRanges: readonly DiagnosticNativeAnsiRange[] | undefined,
@@ -226,7 +238,7 @@ function redactNativeAnsi(
   if (redactedRanges === undefined || redactedRanges.length === 0) {
     return new TextDecoder("utf-8", { fatal: true }).decode(output);
   }
-  const ranges = [...redactedRanges].sort(
+  const ranges = redactedRanges.toSorted(
     (left, right) => left.start - right.start || left.end - right.end,
   );
   const merged: Array<{ start: number; end: number }> = [];

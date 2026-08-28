@@ -26,6 +26,12 @@ describe("native diagnostic capture", () => {
     expect(captureDiagnosticAnsi({ output, redactedRanges: [{ start: 1, end: 99 }] })).toBe(
       "capture unavailable",
     );
+    expect(
+      captureDiagnosticAnsi({
+        output,
+        redactedRanges: [{ start: Number.NaN, end: 2 }],
+      }),
+    ).toBe("capture unavailable");
   });
 
   it("fails closed for invalid UTF-8 and unbounded redaction evidence", () => {
