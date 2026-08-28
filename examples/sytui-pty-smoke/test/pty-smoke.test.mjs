@@ -18,6 +18,8 @@ const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`,
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
 const TIMEOUT_MS = 8_000;
+const NODE_PTY_PROBE_TIMEOUT_MS = 1_000;
+const NODE_PTY_PROBE_OUTPUT = "sytui-pty-probe";
 const POSIX_PLATFORMS = new Set(["aix", "darwin", "freebsd", "linux", "openbsd", "sunos"]);
 const SCENARIOS = Object.freeze([
   Object.freeze({ name: "q", input: "q", mode: "q" }),
@@ -311,14 +313,38 @@ async function loadNodePty() {
   if (!POSIX_PLATFORMS.has(process.platform)) return null;
   try {
     const module = await import("node-pty");
-    const probe = module.spawn(process.execPath, ["-e", "process.exit(0)"], {
-      cols: 1,
-      env: { ...process.env, TERM: "xterm-256color" },
-      name: "xterm-256color",
-      rows: 1,
+    const probe = module.spawn(
+      process.execPath,
+      ["-e", `process.stdout.write(${JSON.stringify(NODE_PTY_PROBE_OUTPUT)})`],
+      {
+        cols: 1,
+        env: { ...process.env, TERM: "xterm-256color" },
+        name: "xterm-256color",
+        rows: 1,
+      },
+    );
+    const usable = await new Promise((resolve) => {
+      let output = "";
+      let exited = false;
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        if (!value && !exited) probe.kill();
+        resolve(value);
+      };
+      const timeout = setTimeout(() => finish(false), NODE_PTY_PROBE_TIMEOUT_MS);
+      probe.onData((chunk) => {
+        output += chunk;
+        if (exited && output.includes(NODE_PTY_PROBE_OUTPUT)) finish(true);
+      });
+      probe.onExit(() => {
+        exited = true;
+        if (output.includes(NODE_PTY_PROBE_OUTPUT)) finish(true);
+      });
     });
-    probe.kill();
-    return module;
+    return usable ? module : null;
   } catch {
     return null;
   }
