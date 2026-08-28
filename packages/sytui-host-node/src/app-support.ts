@@ -1,4 +1,8 @@
-import type { TerminalAppRenderOutput, TerminalAppRenderResult } from "./app.ts";
+import type {
+  TerminalAppNativeOnlyRenderOutput,
+  TerminalAppRenderOutput,
+  TerminalAppRenderResult,
+} from "./app.ts";
 
 export function describeCause(cause: unknown): string {
   if (cause instanceof Error) {
@@ -23,3 +27,11 @@ export const isTerminalAppRenderOutput = (
   rendered: TerminalAppRenderResult,
 ): rendered is TerminalAppRenderOutput =>
   typeof rendered === "object" && rendered !== null && "frame" in rendered;
+
+export const isTerminalAppNativeOnlyRenderOutput = (
+  rendered: TerminalAppRenderResult,
+): rendered is TerminalAppNativeOnlyRenderOutput =>
+  typeof rendered === "object" &&
+  rendered !== null &&
+  "nativeOnly" in rendered &&
+  rendered.nativeOnly === true;

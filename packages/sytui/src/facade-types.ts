@@ -404,10 +404,9 @@ export interface SytuiRenderContext {
   readonly reason: SytuiRenderReason;
 }
 
-/** Frame output accepted from a high-level render root. */
-export interface SytuiRenderOutput {
+/** Common lifecycle callbacks shared by framed and native-only output. */
+interface SytuiRenderOutputLifecycle {
   readonly artifacts?: SytuiInteractionArtifacts;
-  readonly frame: PublicTypes.SytuiCellFrame;
   readonly reuseArtifacts?: true;
   /** Stage the rendered root after interaction validation and before its write. */
   readonly onPrepare?: () => void;
@@ -415,6 +414,22 @@ export interface SytuiRenderOutput {
   readonly onAbort?: () => void;
   readonly onCommit?: () => void;
 }
+
+/** Output accepted from a high-level render root when a frame is available. */
+export type SytuiFramedRenderOutput = SytuiRenderOutputLifecycle &
+  Readonly<{
+    readonly frame: PublicTypes.SytuiCellFrame;
+    readonly nativeOnly?: false;
+  }>;
+
+/** Semantic output whose visual frame is produced by the native bridge. */
+export type SytuiNativeOnlyRenderOutput = SytuiRenderOutputLifecycle &
+  Readonly<{
+    readonly frame?: never;
+    readonly nativeOnly: true;
+  }>;
+
+export type SytuiRenderOutput = SytuiFramedRenderOutput | SytuiNativeOnlyRenderOutput;
 
 /** Explicit high-level options for the standard SyTUI application facade. */
 export interface SytuiAppOptions<State> {

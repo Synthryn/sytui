@@ -8,12 +8,13 @@ Use `jsxImportSource: "@sytui/jsx"` or import the runtime subpaths directly:
 - `@sytui/jsx/jsx-runtime` for production TSX
 - `@sytui/jsx/jsx-dev-runtime` for development TSX
 
-`UIElement` values are immutable, bounded semantic descriptions. `projectElement`
-turns a tree into a validated `SceneSnapshot`; `renderElement` then invokes the
-public core Unicode and `CellFrame` renderer without exposing a TTY or ANSI
-writer. `mount` subscribes to an `AppSource`, renders complete revisions, and
-exposes only semantic `NodeHandle` requests for focus, scroll, measurement, and
-commands. No DOM, framework object, or terminal handle crosses this package.
+`UIElement` values are immutable, bounded semantic descriptions.
+`lowerSemanticTree` turns a tree into a validated `SceneSnapshot` for the native
+component reconciler; the native bridge owns layout, frame construction, and
+terminal output. `mount` subscribes to an `AppSource`, tracks complete
+revisions, and exposes only semantic `NodeHandle` requests for focus, scroll,
+measurement, and commands. No DOM, framework object, or terminal handle
+crosses this package.
 
 Interactive props use explicit semantic `bindings`: every action carries both
 keyboard routes and pointer routes. Callback functions are not serialized into
@@ -152,8 +153,8 @@ of silently disappearing during normalization. Low-level `createElement`
 remains intentionally open for bounded extension records, so integrations can
 preserve namespaced metadata without widening catalogue component props.
 
-Pass `theme` and `styleEnvironment` to `renderElement` when the scene needs a
-non-default theme, ASCII glyphs, or `NO_COLOR` behavior.
+Pass `theme` and `styleEnvironment` to `lowerSemanticTree` when semantic
+lowering needs a non-default theme, ASCII glyphs, or `NO_COLOR` behavior.
 
 ## Packed consumer check
 

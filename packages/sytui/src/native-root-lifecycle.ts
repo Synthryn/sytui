@@ -31,7 +31,7 @@ export function createNativeRootLifecycleOutput(
       artifacts: output.artifacts,
       epoch,
       phase,
-      frameId: output.frame.frameId,
+      ...(output.frame === undefined ? {} : { frameId: output.frame.frameId }),
       root,
       viewport: context.interaction.viewport,
     });

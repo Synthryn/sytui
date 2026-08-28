@@ -27,11 +27,11 @@ export {
   resolveViewportElement,
 } from "./elements.ts";
 export type { ViewportElementFactory } from "./elements.ts";
-export { projectElement, projectElementWithMetadata } from "./scene.ts";
+export { lowerSemanticTree, lowerSemanticTreeWithMetadata } from "./semantic.ts";
 export type { InputSelection, InputSelectionViewport } from "./input-selection.ts";
-export type { ProjectedElement, SceneProjectionOptions } from "./scene.ts";
-export { renderElement, renderScene } from "./render.ts";
-export type { RenderedElement, SceneRenderOptions } from "./render.ts";
+export type { SemanticProjection, SemanticProjectionOptions } from "./semantic.ts";
+export { semanticArtifactsForScene } from "./semantic-artifacts.ts";
+export type { SemanticArtifacts } from "./semantic-artifacts.ts";
 export { inputControllerMetadataFor, retainInputController } from "./input-controller.ts";
 export type { UIInputControllerMetadata } from "./input-controller.ts";
 export {

@@ -26,8 +26,8 @@ import {
 } from "@sytui/host-node";
 import {
   cx as composeClassName,
-  renderElement,
-  type SceneRenderOptions as InternalSceneRenderOptions,
+  lowerSemanticTreeWithMetadata,
+  semanticArtifactsForScene,
 } from "@sytui/jsx";
 import type * as PublicTypes from "./public-types.ts";
 import { compileKeymap, transportParserLimits } from "./keymap.ts";
@@ -224,9 +224,8 @@ export function staticSource(element: SytuiStaticSource): SytuiAppSource<null> {
 /**
  * Create the canonical renderer bridge for one terminal app instance.
  *
- * Each root is projected and rendered through `@sytui/jsx`; interaction
- * artifacts are adapted by the host package so this facade owns no duplicate
- * scene traversal or terminal encoding logic.
+ * Each root is lowered to semantic metadata through `@sytui/jsx`; native
+ * reconciliation owns layout, visual frame construction, and terminal bytes.
  */
 export function createSytuiRenderRoot(options: SytuiRenderOptions = {}): SytuiRenderRoot {
   return createSytuiRenderRootWithProvider(options, () => options.styleEnvironment);
@@ -235,8 +234,6 @@ export function createSytuiRenderRoot(options: SytuiRenderOptions = {}): SytuiRe
 type SytuiRenderOptionsInternal = SytuiRenderOptions &
   Readonly<{
     readonly sessionGeneration?: bigint;
-    readonly themeProfileHash?: string;
-    readonly unicodeProfile?: InternalSceneRenderOptions["unicodeProfile"];
   }>;
 
 function createSytuiRenderRootWithProvider(
@@ -255,46 +252,53 @@ function createSytuiRenderRootWithProvider(
       const viewport = context.interaction.viewport ?? defaultViewport;
       const hoveredNodeId = projectedHoverOwner(hoverOwners.ownerId, committedArtifacts, context);
       const styleState = committedStyleState(committedArtifacts, context, hoveredNodeId);
-      // Keep theme data on the canonical JSX options; the facade owns no
-      // duplicate glyph or scene-rendering pipeline.
-      const renderOptions: InternalSceneRenderOptions = {
+      const semanticOptions = {
         baseRevision: revision === 0n ? null : revision,
         focusedNodeId: context.interaction.focusedNodeId,
         revision: nextRevision,
         sessionGeneration,
         theme: options.theme,
-        themeProfileHash: options.themeProfileHash,
         styleEnvironment: styleEnvironment(),
-        unicodeProfile: options.unicodeProfile,
         viewport,
         ...(styleState === undefined ? {} : { styleState }),
       };
-      const rendered = renderElement(root, renderOptions);
-      if (!rendered.ok) {
+      const projected = lowerSemanticTreeWithMetadata(root, semanticOptions);
+      if (!projected.ok) {
         throw new SytuiAppError({
           code: "SYTUI_APP_RENDER_FAILURE",
-          message: rendered.error.code,
-          remedy: rendered.error.remedy,
-          cause: rendered.error.received.join(", "),
+          message: projected.error.code,
+          remedy: projected.error.remedy,
+          cause: projected.error.received.join(", "),
+        });
+      }
+      const semantic = semanticArtifactsForScene(
+        projected.value.scene,
+        context.interaction.focusedNodeId,
+      );
+      if (!semantic.ok) {
+        throw new SytuiAppError({
+          code: "SYTUI_APP_RENDER_FAILURE",
+          message: semantic.error.code,
+          remedy: semantic.error.remedy,
+          cause: semantic.error.received.join(", "),
         });
       }
       revision = nextRevision;
-      const result = rendered.value.result;
       const artifacts = createInputInteractionArtifactSnapshot({
-        accessibility: result.accessibility,
-        bindings: result.bindings,
-        commandTargets: result.commandTargets,
-        focusOrder: result.focusOrder,
-        focusScopes: result.focusScopes,
-        hitRegions: result.hitRegions,
-        parents: result.parents,
-        sceneRevision: result.frame.sceneRevision,
-        sessionGeneration: result.accessibility.sessionGeneration,
-        targets: result.targets,
+        accessibility: semantic.value.accessibility,
+        bindings: semantic.value.interaction.bindings,
+        commandTargets: semantic.value.interaction.commandTargets,
+        focusOrder: semantic.value.interaction.focusOrder,
+        focusScopes: semantic.value.interaction.focusScopes,
+        hitRegions: semantic.value.interaction.hitRegions,
+        parents: semantic.value.interaction.parents,
+        sceneRevision: projected.value.scene.revision,
+        sessionGeneration: projected.value.scene.sessionGeneration,
+        targets: semantic.value.interaction.targets,
       });
       return Object.freeze({
         artifacts,
-        frame: rendered.value.cellFrame,
+        nativeOnly: true as const,
         onCommit: (): void => {
           if (nextRevision < committedRevision) return;
           committedRevision = nextRevision;
@@ -310,8 +314,8 @@ function createSytuiRenderRootWithProvider(
 
 /**
  * Reuse only the last artifact publication when lowering stateful styles.
- * Rendering never publishes into this closure; the commit callback runs after
- * the host has written and accepted the matching frame.
+ * Lowering never publishes into this closure; the commit callback runs after
+ * the host accepts the semantic publication and native output can reconcile it.
  */
 function committedStyleState(
   artifacts: InputInteractionArtifactSnapshot | null,

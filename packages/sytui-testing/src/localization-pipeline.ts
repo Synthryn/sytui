@@ -1,4 +1,4 @@
-import { createElement, projectElement, type UIElement } from "@sytui/jsx";
+import { createElement, lowerSemanticTree, type UIElement } from "@sytui/jsx";
 import { renderScene } from "@sytui/core";
 
 import {
@@ -19,7 +19,7 @@ import {
 
 export function executePipeline(options: LocalizationPipelineOptions): LocalizationPipelineResult {
   const authored = createAuthoredScene();
-  const projected = projectElement(authored, {
+  const projected = lowerSemanticTree(authored, {
     sessionGeneration: SESSION_GENERATION,
     revision: SCENE_REVISION,
     baseRevision: null,

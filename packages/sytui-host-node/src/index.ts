@@ -233,6 +233,7 @@ export type {
 export { isOwnedTerminalAppError, TerminalApp, TerminalAppError } from "./app.ts";
 export type {
   TerminalAppErrorCode,
+  TerminalAppNativeOnlyRenderOutput,
   TerminalAppOptions,
   TerminalAppRenderOutput,
   TerminalAppRenderContext,

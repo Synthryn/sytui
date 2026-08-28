@@ -45,7 +45,7 @@ const UINT64_MAX = 18_446_744_073_709_551_615n;
 const DECIMAL_PATTERN = /^(?:0|[1-9][0-9]*)$/u;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 
-export interface SceneProjectionOptions {
+export interface SemanticProjectionOptions {
   readonly sessionGeneration: bigint;
   readonly revision: bigint;
   readonly baseRevision: bigint | null;
@@ -59,7 +59,7 @@ export interface SceneProjectionOptions {
   readonly styleState?: StyleStateSnapshot;
 }
 
-export interface ProjectedElement {
+export interface SemanticProjection {
   readonly scene: SceneSnapshot;
   readonly inputSelections: ReadonlyMap<string, InputSelection>;
 }
@@ -71,7 +71,7 @@ interface NodeDraft {
 }
 
 interface ProjectionState {
-  readonly options: SceneProjectionOptions;
+  readonly options: SemanticProjectionOptions;
   readonly renderContext: RenderContext;
   readonly styleCompiler: StyleCompiler;
   readonly drafts: NodeDraft[];
@@ -104,20 +104,20 @@ const DEFAULT_STYLE: DeclaredStyle = Object.freeze({
 });
 
 /** Projects a framework-neutral UIElement tree into the public scene contract. */
-export function projectElement(
+export function lowerSemanticTree(
   element: UIElement,
-  options: SceneProjectionOptions,
+  options: SemanticProjectionOptions,
 ): ContractResult<SceneSnapshot> {
-  const projected = projectElementWithMetadata(element, options);
+  const projected = lowerSemanticTreeWithMetadata(element, options);
   if (!projected.ok) return projected;
   return contractSuccess(projected.value.scene);
 }
 
 /** Projects once while retaining renderer-only input metadata keyed by node ID. */
-export function projectElementWithMetadata(
+export function lowerSemanticTreeWithMetadata(
   element: UIElement,
-  options: SceneProjectionOptions,
-): ContractResult<ProjectedElement> {
+  options: SemanticProjectionOptions,
+): ContractResult<SemanticProjection> {
   try {
     validateOptions(options);
     const state: ProjectionState = {
@@ -170,7 +170,7 @@ export function projectElementWithMetadata(
       roots.push(Object.freeze({ surfaceId, nodeId: wrapper }));
     }
     if (state.drafts.length > MAX_NODES) {
-      return sceneFailure("at most 65536 scene nodes", String(state.drafts.length));
+      return semanticFailure("at most 65536 scene nodes", String(state.drafts.length));
     }
     const scene: SceneSnapshot = Object.freeze({
       spec: Object.freeze({
@@ -193,11 +193,11 @@ export function projectElementWithMetadata(
       }),
     );
   } catch (cause: unknown) {
-    return sceneFailure("a bounded terminal primitive tree", describeCause(cause));
+    return semanticFailure("a bounded terminal primitive tree", describeCause(cause));
   }
 }
 
-function validateOptions(options: SceneProjectionOptions): void {
+function validateOptions(options: SemanticProjectionOptions): void {
   if (
     options.sessionGeneration < 0n ||
     options.sessionGeneration > UINT64_MAX ||
@@ -206,7 +206,7 @@ function validateOptions(options: SceneProjectionOptions): void {
     (options.baseRevision !== null &&
       (options.baseRevision < 0n || options.baseRevision > UINT64_MAX))
   ) {
-    throw new SceneInputError("scene revisions must be unsigned 64-bit values");
+    throw new SemanticInputError("scene revisions must be unsigned 64-bit values");
   }
   validateDimension(options.viewport.columns, "viewport columns");
   validateDimension(options.viewport.rows, "viewport rows");
@@ -214,7 +214,7 @@ function validateOptions(options: SceneProjectionOptions): void {
 
 function validateDimension(value: number, label: string): void {
   if (!Number.isSafeInteger(value) || value < 0 || value > MAX_DIMENSION) {
-    throw new SceneInputError(`${label} is outside the supported cell range`);
+    throw new SemanticInputError(`${label} is outside the supported cell range`);
   }
 }
 
@@ -226,7 +226,7 @@ function walkElement(
 ): string {
   const element = resolveViewportElement(sourceElement, state.renderContext);
   if (element.kind === "text" && element.children.length > 0) {
-    throw new SceneInputError("text elements cannot contain children");
+    throw new SemanticInputError("text elements cannot contain children");
   }
   const id = nodeId(element, path, parentScope, state.usedNodeIds);
   const props = primitiveProps(element, state.options.viewport.columns);
@@ -417,22 +417,22 @@ function inputSelectionForElement(element: UIElement, value: string): InputSelec
   const viewport = inputViewportForElement(element);
   const nested = recordValue(props.selection);
   if (props.selection !== undefined && nested === null) {
-    throw new SceneInputError("input selection must be a bounded object");
+    throw new SemanticInputError("input selection must be a bounded object");
   }
   const nestedStart = inputOffset(nested?.start, "selection.start", value.length);
   const nestedEnd = inputOffset(nested?.end, "selection.end", value.length);
   const start = selectionStart ?? nestedStart;
   const end = selectionEnd ?? nestedEnd;
   if (start !== undefined && end !== undefined && start > end) {
-    throw new SceneInputError("input selection start must not exceed selection end");
+    throw new SemanticInputError("input selection start must not exceed selection end");
   }
   if (cursor === undefined && start === undefined && end === undefined && viewport === undefined)
     return null;
   if (cursor !== undefined && start !== undefined && cursor < start) {
-    throw new SceneInputError("input cursor must be inside its selection range");
+    throw new SemanticInputError("input cursor must be inside its selection range");
   }
   if (cursor !== undefined && end !== undefined && cursor > end) {
-    throw new SceneInputError("input cursor must be inside its selection range");
+    throw new SemanticInputError("input cursor must be inside its selection range");
   }
   return Object.freeze({
     ...(cursor === undefined ? {} : { cursor }),
@@ -446,11 +446,11 @@ function inputViewportForElement(element: UIElement): InputSelection["viewport"]
   const raw = element.props.viewport;
   if (raw === undefined) return undefined;
   const viewport = recordValue(raw);
-  if (viewport === null) throw new SceneInputError("input viewport must be a bounded object");
+  if (viewport === null) throw new SemanticInputError("input viewport must be a bounded object");
   const topLine = nonNegativeInteger(viewport.topLine);
   const leftColumn = nonNegativeInteger(viewport.leftColumn);
   if (topLine === null || leftColumn === null) {
-    throw new SceneInputError("input viewport offsets must be non-negative safe integers");
+    throw new SemanticInputError("input viewport offsets must be non-negative safe integers");
   }
   return Object.freeze({ leftColumn, topLine });
 }
@@ -462,10 +462,10 @@ function inputOffset(
 ): number | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-    throw new SceneInputError(`${label} must be a non-negative safe integer`);
+    throw new SemanticInputError(`${label} must be a non-negative safe integer`);
   }
   if (value > valueLength) {
-    throw new SceneInputError(`${label} must not exceed the input value length`);
+    throw new SemanticInputError(`${label} must not exceed the input value length`);
   }
   return value;
 }
@@ -476,7 +476,7 @@ function textProps(
 ): PrimitiveProps {
   const glyph = stringValue(props.glyph);
   if (glyph !== null && !IDENTIFIER_PATTERN.test(glyph)) {
-    throw new SceneInputError("text glyph names require a stable identifier");
+    throw new SemanticInputError("text glyph names require a stable identifier");
   }
   return Object.freeze({
     kind: "text",
@@ -559,7 +559,7 @@ function semanticInput(element: UIElement): SemanticInput | null {
   const source = recordValue(element.props.semantics);
   if (source === null) return null;
   const role = semanticRole(stringValue(source.role));
-  if (role === null) throw new SceneInputError("semantics require a supported role");
+  if (role === null) throw new SemanticInputError("semantics require a supported role");
   const state = recordValue(source.state);
   const policy = semanticRoleSemantics(role);
   return Object.freeze({
@@ -616,14 +616,14 @@ function actionBindings(
 ): readonly ActionBinding[] {
   const values = arrayValue(element.props.bindings);
   if (values === null) return Object.freeze([]);
-  if (values.length > MAX_BINDINGS) throw new SceneInputError("too many action bindings");
+  if (values.length > MAX_BINDINGS) throw new SemanticInputError("too many action bindings");
   const result: ActionBinding[] = [];
   for (let index = 0; index < values.length; index += 1) {
     const source = recordValue(values[index]);
-    if (source === null) throw new SceneInputError("bindings must be bounded objects");
+    if (source === null) throw new SemanticInputError("bindings must be bounded objects");
     const commandId = stringValue(source.commandId);
     if (commandId === null || !IDENTIFIER_PATTERN.test(commandId)) {
-      throw new SceneInputError("bindings require a stable command ID");
+      throw new SemanticInputError("bindings require a stable command ID");
     }
     const actionId = identifierValue(
       source.actionId ?? `action:${nodeIdentifier}:${commandId}:${index}`,
@@ -659,7 +659,7 @@ function routeKeys(
       const source = recordValue(route);
       const keys = arrayValue(source?.keys);
       if (keys === null || keys.length === 0)
-        throw new SceneInputError("keyboard routes require keys");
+        throw new SemanticInputError("keyboard routes require keys");
       return Object.freeze({
         keys: Object.freeze(keys.map((key) => boundedString(key, "keyboard key"))),
       });
@@ -688,7 +688,7 @@ function pointerRoutesValue(value: UIPropValue | undefined): readonly {
         gesture !== "drag" &&
         gesture !== "scroll"
       ) {
-        throw new SceneInputError("pointer routes require a supported gesture");
+        throw new SemanticInputError("pointer routes require a supported gesture");
       }
       const button = stringValue(source?.button);
       return Object.freeze({
@@ -728,12 +728,12 @@ function identifierValue(value: UIPropValue, label: string, used?: Set<string>):
         ? String(value)
         : stringValue(value);
   if (raw === null || raw.length === 0 || raw.length > 128)
-    throw new SceneInputError(`${label} must be bounded`);
+    throw new SemanticInputError(`${label} must be bounded`);
   const normalized = DECIMAL_PATTERN.test(raw) ? String(BigInt(raw)) : hashIdentifier(raw);
   if (BigInt(normalized) > UINT64_MAX)
-    throw new SceneInputError(`${label} exceeds unsigned 64-bit range`);
+    throw new SemanticInputError(`${label} exceeds unsigned 64-bit range`);
   if (used !== undefined) {
-    if (used.has(normalized)) throw new SceneInputError(`duplicate ${label} ${normalized}`);
+    if (used.has(normalized)) throw new SemanticInputError(`duplicate ${label} ${normalized}`);
     used.add(normalized);
   }
   return normalized;
@@ -748,7 +748,7 @@ function nodeIdFromSeed(seed: string, used: Set<string>): string {
     }
     value = String(BigInt(value) === UINT64_MAX ? 2n : BigInt(value) + 1n);
   }
-  throw new SceneInputError("stable node ID collision exceeds the retry bound");
+  throw new SemanticInputError("stable node ID collision exceeds the retry bound");
 }
 
 function hashIdentifier(value: string): string {
@@ -800,7 +800,7 @@ function nonNegativeInteger(value: UIPropValue | undefined): number | null {
 function boundedString(value: UIPropValue, label: string): string {
   const text = stringValue(value);
   if (text === null || text.length === 0 || text.length > MAX_TEXT)
-    throw new SceneInputError(`${label} must be bounded text`);
+    throw new SemanticInputError(`${label} must be bounded text`);
   return text;
 }
 
@@ -826,14 +826,14 @@ function liveValue(
   return fallback;
 }
 
-function sceneFailure(expected: string, received: string): ContractResult<never> {
+function semanticFailure(expected: string, received: string): ContractResult<never> {
   return contractFailure({
     code: "SYTUI_SCHEMA_VALIDATION_FAILED",
     class: "invalid-input",
     operation: "schema.validate",
     expected: [expected],
     received: [received],
-    remedy: "repair the JSX primitive tree and retry the complete scene",
+    remedy: "repair the JSX primitive tree and retry the complete semantic tree",
     context: contractErrorContext({
       contractId: SYTUI_CORE_CONTRACT_ID,
       contractRevision: SYTUI_CORE_REVISION,
@@ -843,13 +843,13 @@ function sceneFailure(expected: string, received: string): ContractResult<never>
 
 function describeCause(cause: unknown): string {
   if (cause instanceof UIStyleInputError) return cause.message;
-  if (cause instanceof SceneInputError) return cause.message;
+  if (cause instanceof SemanticInputError) return cause.message;
   return cause instanceof Error ? `<${cause.name}>` : `<${typeof cause}>`;
 }
 
-class SceneInputError extends Error {
+class SemanticInputError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = "SceneInputError";
+    this.name = "SemanticInputError";
   }
 }
