@@ -21,6 +21,7 @@ import { pathToFileURL } from "node:url";
 import { buildPackages, packageBuildOrder } from "./build-packages.mjs";
 import {
   assertReleaseContract,
+  assertPlan,
   assertCleanReleaseSource,
   assertNativeAggregateCandidate,
   assertSupportedReleaseHost,
@@ -31,6 +32,14 @@ import {
 } from "./release-check.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
+
+function writeMinimalPlan(fixture) {
+  const tasks = Array.from({ length: 169 }, (_, index) => {
+    const id = `TASK-${String(index + 1).padStart(3, "0")}`;
+    return `### [${id}] Fixture task ${String(index + 1)}\n\n- **Status:** Complete\n- **Depends on:** None\n`;
+  });
+  writeFileSync(join(fixture, "PLAN.md"), `${tasks.join("\n")}\n`);
+}
 
 function writeMinimalReleaseFixture() {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-release-check-"));
@@ -51,6 +60,7 @@ function writeMinimalReleaseFixture() {
     join(ROOT, "packages/sytui-host-node/native-artifacts.json"),
     join(fixture, "packages/sytui-host-node/native-artifacts.json"),
   );
+  writeMinimalPlan(fixture);
   for (const entry of Object.values(readPackageDirectories())) {
     const target = join(fixture, "packages", entry.directoryName);
     mkdirSync(target, { recursive: true });
@@ -781,6 +791,41 @@ void test("dry-run executes validation gates and never a publish command", () =>
   } finally {
     rmSync(fixture, { force: true, recursive: true });
     rmSync(temporaryRoot, { force: true, recursive: true });
+  }
+});
+
+void test("rejects an invalid plan before starting release child gates", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const planPath = join(fixture, "PLAN.md");
+    const plan = readFileSync(planPath, "utf8")
+      .replace(
+        "### [TASK-001] Fixture task 1\n\n- **Status:** Complete",
+        "### [TASK-001] Fixture task 1\n\n- **Status:** Pending",
+      )
+      .replace(
+        "### [TASK-002] Fixture task 2\n\n- **Status:** Complete\n- **Depends on:** None",
+        "### [TASK-002] Fixture task 2\n\n- **Status:** Complete\n- **Depends on:** TASK-001",
+      );
+    writeFileSync(planPath, plan);
+    assert.throws(
+      () => assertPlan(fixture),
+      /plan task TASK-002 is Complete but dependency TASK-001 is Pending/u,
+    );
+    let childCalls = 0;
+    assert.throws(
+      () =>
+        runReleaseCheck({
+          root: fixture,
+          execute() {
+            childCalls += 1;
+          },
+        }),
+      /plan task TASK-002 is Complete but dependency TASK-001 is Pending/u,
+    );
+    assert.equal(childCalls, 0);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
   }
 });
 

@@ -14,8 +14,9 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertSupportedReleaseHost, createReleaseEnvironment } from "./release-environment.mjs";
+import { assertPlan } from "./plan-validator.mjs";
 
-export { assertSupportedReleaseHost, createReleaseEnvironment };
+export { assertPlan, assertSupportedReleaseHost, createReleaseEnvironment };
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const NATIVE_PACKAGE_NAME = "@sytui/host-node";
 const LEGAL_FILES = Object.freeze(["LICENSE", "THIRD-PARTY-NOTICES"]);
@@ -751,6 +752,7 @@ export function parseArguments(argumentsList) {
 export function releaseHelp() {
   return [
     "Usage:",
+    "  npm run plan:check         Validate PLAN task dependencies and statuses",
     "  npm run release:check       Validate an existing aggregate release candidate",
     "  npm run publish:dry-run     Run the same gate without publishing",
     "  npm run release:check -- --help",
@@ -1134,6 +1136,7 @@ export function runReleaseCheck({
   temporaryRoot,
 } = {}) {
   const source = assertCleanReleaseSource(root);
+  const plan = assertPlan(root);
   const contract = assertReleaseContract(root);
   const aggregate = assertNativeAggregateCandidate(root);
   const candidateSnapshot = aggregateFileSnapshot(aggregate.directory, root);
@@ -1141,7 +1144,7 @@ export function runReleaseCheck({
   try {
     assertCleanReleaseSource(root, source);
     process.stdout.write(
-      `release: ${String(contract.packageNames.length)} private packages, ${String(aggregate.cells)} native cells\n`,
+      `release: ${String(plan.tasks.length)} plan tasks, ${String(contract.packageNames.length)} private packages, ${String(aggregate.cells)} native cells\n`,
     );
     process.stdout.write("release: native provenance\n");
     execute(
