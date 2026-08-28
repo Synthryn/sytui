@@ -575,7 +575,7 @@ function ptyShellCommand(mode) {
   const commandArguments = [process.execPath, DEMO];
   if (mode !== "q") commandArguments.push(`--${mode}`);
   const command = commandArguments.map(shellWord).join(" ");
-  return `(sleep 0.25; stty rows 8 columns 40 </dev/tty; kill -WINCH $$) & exec ${command}`;
+  return `(sleep 0.75; stty rows 8 columns 40 </dev/tty; kill -WINCH $$) & exec ${command}`;
 }
 
 function stripTerminalBytes(value) {
