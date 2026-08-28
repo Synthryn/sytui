@@ -526,6 +526,7 @@ export function createReleaseEnvironment(inherited = process.env, root = ROOT) {
       GIT_CONFIG_KEY_0: "credential.helper",
       GIT_CONFIG_KEY_1: "http.extraheader",
       GIT_CONFIG_NOSYSTEM: "1",
+      GIT_NO_REPLACE_OBJECTS: "1",
       GIT_TERMINAL_PROMPT: "0",
       GIT_CONFIG_VALUE_0: "",
       GIT_CONFIG_VALUE_1: "",

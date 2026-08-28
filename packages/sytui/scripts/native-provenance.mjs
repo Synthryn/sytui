@@ -654,7 +654,7 @@ export function renderNativeNotice(inventory) {
 
 function gitRevision(root = REPOSITORY_ROOT) {
   const configured = root === REPOSITORY_ROOT ? process.env.SYTUI_SOURCE_REVISION : undefined;
-  const revision = execFileSync("git", ["rev-parse", "HEAD"], {
+  const revision = execFileSync("git", ["--no-replace-objects", "rev-parse", "HEAD"], {
     cwd: root,
     encoding: "utf8",
   }).trim();

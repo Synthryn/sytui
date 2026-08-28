@@ -83,9 +83,10 @@ function initializeGitFixture(fixture) {
   }
 }
 
-function runFixtureGit(fixture, args) {
+function runFixtureGit(fixture, args, environment = process.env) {
   const result = spawnSync("git", args, {
     cwd: fixture,
+    env: environment,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -530,6 +531,71 @@ void test("compares tracked generated files with HEAD despite index visibility f
   }
 });
 
+void test("binds source identity to the unreplaced HEAD revision and tree", () => {
+  const fixture = writeMinimalReleaseFixture();
+  const replacementIndex = join(fixture, ".git", "replacement-index");
+  const replacementMarker = join(fixture, "replacement-marker.txt");
+  const defaultEnvironment = { ...process.env };
+  delete defaultEnvironment.GIT_NO_REPLACE_OBJECTS;
+  try {
+    const originalRevision = runFixtureGit(
+      fixture,
+      ["--no-replace-objects", "rev-parse", "HEAD"],
+      defaultEnvironment,
+    ).trim();
+    const originalTree = runFixtureGit(
+      fixture,
+      ["--no-replace-objects", "rev-parse", "HEAD^{tree}"],
+      defaultEnvironment,
+    ).trim();
+    writeFileSync(replacementMarker, "replacement tree\n");
+    const replacementEnvironment = { ...defaultEnvironment, GIT_INDEX_FILE: replacementIndex };
+    runFixtureGit(fixture, ["read-tree", "HEAD"], replacementEnvironment);
+    runFixtureGit(fixture, ["add", "--", "replacement-marker.txt"], replacementEnvironment);
+    const replacementTree = runFixtureGit(fixture, ["write-tree"], replacementEnvironment).trim();
+    const replacementRevision = runFixtureGit(
+      fixture,
+      [
+        "-c",
+        "user.name=SyTUI release fixture",
+        "-c",
+        "user.email=release-fixture@example.invalid",
+        "commit-tree",
+        replacementTree,
+        "-p",
+        originalRevision,
+      ],
+      {
+        ...replacementEnvironment,
+        GIT_AUTHOR_DATE: "2000-01-01T00:00:00Z",
+        GIT_AUTHOR_EMAIL: "release-fixture@example.invalid",
+        GIT_AUTHOR_NAME: "SyTUI release fixture",
+        GIT_COMMITTER_DATE: "2000-01-01T00:00:00Z",
+        GIT_COMMITTER_EMAIL: "release-fixture@example.invalid",
+        GIT_COMMITTER_NAME: "SyTUI release fixture",
+      },
+    ).trim();
+    runFixtureGit(fixture, ["replace", originalRevision, replacementRevision], defaultEnvironment);
+    rmSync(replacementMarker);
+    rmSync(replacementIndex, { force: true });
+
+    const replacedTree = runFixtureGit(
+      fixture,
+      ["rev-parse", "HEAD^{tree}"],
+      defaultEnvironment,
+    ).trim();
+    assert.notEqual(replacedTree, originalTree);
+    assert.equal(replacedTree, replacementTree);
+
+    assert.deepEqual(assertCleanReleaseSource(fixture), {
+      revision: originalRevision,
+      tree: originalTree,
+    });
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
 void test("rejects repository-local Git credentials before child gates", () => {
   const fixture = writeMinimalReleaseFixture();
   const configPath = join(fixture, ".git/config");
@@ -599,6 +665,7 @@ void test("dry-run executes validation gates and never a publish command", () =>
     assert.notEqual(environment?.HOME, process.env.HOME);
     assert.equal(environment?.USERPROFILE, environment?.HOME);
     assert.equal(environment?.GIT_CONFIG_NOSYSTEM, "1");
+    assert.equal(environment?.GIT_NO_REPLACE_OBJECTS, "1");
     assert.equal(environment?.GIT_TERMINAL_PROMPT, "0");
     assert.equal(environment?.GIT_CONFIG_COUNT, "2");
     assert.equal(environment?.GIT_CONFIG_KEY_0, "credential.helper");

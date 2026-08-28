@@ -777,6 +777,7 @@ function releaseGitEnvironment() {
   );
   Object.assign(environment, {
     GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null",
+    GIT_NO_REPLACE_OBJECTS: "1",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_OPTIONAL_LOCKS: "0",
     GIT_TERMINAL_PROMPT: "0",
@@ -785,7 +786,7 @@ function releaseGitEnvironment() {
 }
 
 function readGit(args, root, label, { allowMissing = false } = {}) {
-  const result = spawnSync("git", args, {
+  const result = spawnSync("git", ["--no-replace-objects", ...args], {
     cwd: root,
     encoding: "utf8",
     env: releaseGitEnvironment(),
