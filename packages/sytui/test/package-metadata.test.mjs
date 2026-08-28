@@ -11,6 +11,11 @@ const PACKAGES_ROOT = resolve(PACKAGE_ROOT, "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
 const CI_WORKFLOW = join(REPOSITORY_ROOT, ".github/workflows/ci.yml");
 const ROOT_MANIFEST = join(REPOSITORY_ROOT, "package.json");
+const NATIVE_CONFIG = join(REPOSITORY_ROOT, "packages/sytui-host-node/native-artifacts.json");
+const PACKED_NATIVE_EXTRACTION = join(
+  REPOSITORY_ROOT,
+  "packages/sytui/scripts/pack-native-extraction.mjs",
+);
 const SPEC_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/manifest.json");
 const NATIVE_SLICE_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/native-slice-manifest.json");
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -62,6 +67,70 @@ const EXPECTED_MUSL_MATRIX = Object.freeze([
     bunAsset: "bun-linux-aarch64-musl.zip",
     bunSha256: "b98e0ad3625c5c00d1d5b5ff55605c7adddbfae151861e68ade57b2d3b8703bb",
   }),
+]);
+const EXPECTED_NATIVE_MATRIX = Object.freeze([
+  Object.freeze({
+    cell: "darwin-arm64",
+    runner: "macos-14",
+    target: "aarch64-apple-darwin",
+    libc: null,
+  }),
+  Object.freeze({
+    cell: "darwin-x64",
+    runner: "macos-15-intel",
+    target: "x86_64-apple-darwin",
+    libc: null,
+  }),
+  Object.freeze({
+    cell: "linux-arm64-gnu",
+    runner: "ubuntu-24.04-arm",
+    target: "aarch64-unknown-linux-gnu",
+    libc: null,
+  }),
+  Object.freeze({
+    cell: "linux-x64-gnu",
+    runner: "ubuntu-24.04",
+    target: "x86_64-unknown-linux-gnu",
+    libc: null,
+  }),
+  Object.freeze({
+    cell: "linux-arm64-musl",
+    runner: "ubuntu-24.04-arm",
+    target: "aarch64-unknown-linux-musl",
+    libc: "musl",
+  }),
+  Object.freeze({
+    cell: "linux-x64-musl",
+    runner: "ubuntu-24.04",
+    target: "x86_64-unknown-linux-musl",
+    libc: "musl",
+  }),
+  Object.freeze({
+    cell: "win32-arm64",
+    runner: "windows-11-arm",
+    target: "aarch64-pc-windows-msvc",
+    libc: null,
+  }),
+  Object.freeze({
+    cell: "win32-x64",
+    runner: "windows-2025",
+    target: "x86_64-pc-windows-msvc",
+    libc: null,
+  }),
+]);
+const EXPECTED_CROSS_PLATFORM_MATRIX = Object.freeze([
+  Object.freeze({ cell: "darwin-arm64", runner: "macos-14", runtime: "node" }),
+  Object.freeze({ cell: "darwin-arm64", runner: "macos-14", runtime: "bun" }),
+  Object.freeze({ cell: "darwin-x64", runner: "macos-15-intel", runtime: "node" }),
+  Object.freeze({ cell: "darwin-x64", runner: "macos-15-intel", runtime: "bun" }),
+  Object.freeze({ cell: "linux-arm64-gnu", runner: "ubuntu-24.04-arm", runtime: "node" }),
+  Object.freeze({ cell: "linux-arm64-gnu", runner: "ubuntu-24.04-arm", runtime: "bun" }),
+  Object.freeze({ cell: "linux-x64-gnu", runner: "ubuntu-24.04", runtime: "node" }),
+  Object.freeze({ cell: "linux-x64-gnu", runner: "ubuntu-24.04", runtime: "bun" }),
+  Object.freeze({ cell: "win32-arm64", runner: "windows-11-arm", runtime: "node" }),
+  Object.freeze({ cell: "win32-arm64", runner: "windows-11-arm", runtime: "bun" }),
+  Object.freeze({ cell: "win32-x64", runner: "windows-2025", runtime: "node" }),
+  Object.freeze({ cell: "win32-x64", runner: "windows-2025", runtime: "bun" }),
 ]);
 const EXPECTED_PACKAGE_NAMES = Object.freeze([
   "sytui",
@@ -227,6 +296,118 @@ test("requires the aggregate gate to consume packed Node and Bun candidates", ()
   assert.doesNotMatch(workflow, /run: bun packages\/sytui\/scripts\/pack-check\.mjs/u);
 });
 
+test("covers every configured native cell with the immutable runtime matrix", () => {
+  const workflow = readFileSync(CI_WORKFLOW, "utf8");
+  const config = readJson(NATIVE_CONFIG);
+  const nativeJob = workflowSection(workflow, "native-artifacts", "native-artifact-aggregate");
+  const nativeEntries = workflowMatrixEntries(nativeJob);
+  assert.deepEqual(nativeEntries.map(workflowNativeMatrixEntry), EXPECTED_NATIVE_MATRIX);
+  assert.deepEqual(
+    nativeEntries.map((entry) => workflowMatrixField(entry, "cell")),
+    config.cells.map((cell) => cell.id),
+  );
+  assert.deepEqual(
+    nativeEntries.map((entry) => workflowMatrixField(entry, "target")),
+    config.cells.map((cell) => cell.target),
+  );
+  assert.match(nativeJob, /CARGO_BUILD_TARGET: \$\{\{ matrix\.target \}\}/u);
+  assert.match(nativeJob, /SYTUI_NATIVE_CELL: \$\{\{ matrix\.cell \}\}/u);
+  assert.match(nativeJob, /SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"/u);
+  assert.match(nativeJob, /run: npm run build/u);
+  assert.doesNotMatch(nativeJob, /run: npm run pack:closure/u);
+});
+
+test("runs Node and Bun against the same aggregate closure on every non-musl cell", () => {
+  const workflow = readFileSync(CI_WORKFLOW, "utf8");
+  const runtimeJob = workflowSection(workflow, "cross-platform-runtime", "musl-runtime");
+  const entries = workflowMatrixEntries(runtimeJob);
+  assert.deepEqual(
+    entries.map((entry) => ({
+      cell: workflowMatrixField(entry, "cell"),
+      runner: workflowMatrixField(entry, "runner"),
+      runtime: workflowMatrixField(entry, "runtime"),
+    })),
+    EXPECTED_CROSS_PLATFORM_MATRIX,
+  );
+  assert.deepEqual(
+    entries.map((entry) => workflowMatrixField(entry, "cell")),
+    EXPECTED_NATIVE_MATRIX.filter(({ cell }) => !cell.endsWith("-musl")).flatMap(({ cell }) => [
+      cell,
+      cell,
+    ]),
+  );
+  assert.match(runtimeJob, /needs: native-artifact-aggregate/u);
+  assert.match(runtimeJob, /name: sytui-native-aggregate/u);
+  assert.match(runtimeJob, /name: sytui-packaged-closure/u);
+  assert.match(runtimeJob, /assertPackagedClosure\("dist\/packaged-closure"\)/u);
+  assert.match(runtimeJob, /SYTUI_NATIVE_EXPECTED_CELL: \$\{\{ matrix\.cell \}\}/u);
+  assert.match(runtimeJob, /if: matrix\.runtime == 'bun'/u);
+  assert.match(runtimeJob, /bun-version: 1\.3\.14/u);
+  assert.doesNotMatch(runtimeJob, /linux-(?:x64|arm64)-musl/u);
+  assert.doesNotMatch(runtimeJob, /\b(?:npm|bun)\s+(?:pack|run\s+pack:closure)/u);
+  assert.doesNotMatch(runtimeJob, /^\s+run:\s+.*\brun\s+build(?:\s|$)/mu);
+});
+
+test("does not rebuild or repack the downloaded closure in runtime jobs", () => {
+  const workflow = readFileSync(CI_WORKFLOW, "utf8");
+  for (const [job, nextJob] of [
+    ["host-runtime", "native-artifacts"],
+    ["cross-platform-runtime", "musl-runtime"],
+    ["musl-runtime", undefined],
+  ]) {
+    const section = workflowSection(workflow, job, nextJob);
+    assert.match(section, /needs: native-artifact-aggregate/u, job);
+    assert.match(section, /name: sytui-native-aggregate/u, job);
+    assert.match(section, /name: sytui-packaged-closure/u, job);
+    assert.match(section, /assertPackagedClosure\("dist\/packaged-closure"\)/u, job);
+    assert.doesNotMatch(
+      section,
+      /^\s+run:\s+(?:npm(?:\s+--prefix\s+\S+)?\s+run\s+(?:build\S*|pack:closure)|npm\s+pack\b)/mu,
+      job,
+    );
+  }
+});
+
+test("executes Windows packed controls and ConPTY for both runtimes", () => {
+  const workflow = readFileSync(CI_WORKFLOW, "utf8");
+  const runtimeJob = workflowSection(workflow, "cross-platform-runtime", "musl-runtime");
+  assert.match(
+    runtimeJob,
+    /- name: Run packed native failure controls\s+if: runner\.os == 'Windows'\s+run: npm --prefix examples\/sytui-pty-smoke run pack:install:\$\{\{ matrix\.runtime \}\}/u,
+  );
+  assert.match(
+    runtimeJob,
+    /- name: Run packed Windows ConPTY consumer smoke\s+if: runner\.os == 'Windows'\s+run: npm --prefix examples\/sytui-pty-smoke run pack:conpty:\$\{\{ matrix\.runtime \}\}/u,
+  );
+  assert.doesNotMatch(
+    runtimeJob,
+    /Run packed Windows ConPTY consumer smoke[\s\S]*?if: runner\.os != 'Windows'/u,
+  );
+  assert.match(runtimeJob, /SYTUI_PACKAGED_CLOSURE_DIR: dist\/packaged-closure/u);
+  assert.match(runtimeJob, /Run packed showcase consumer smoke/u);
+  assert.match(runtimeJob, /Run packed agent console consumer smoke/u);
+});
+
+test("binds packed native config and schema checks to archive-local copies", () => {
+  const source = readFileSync(PACKED_NATIVE_EXTRACTION, "utf8");
+  assert.match(
+    source,
+    /extractPackedFile\(tarball, "package\/native-artifacts\.json", configPath, environment\)/u,
+  );
+  assert.match(
+    source,
+    /extractPackedFile\(tarball, "package\/native-provenance-schema\.json", schemaPath, environment\)/u,
+  );
+  assert.match(source, /parseJson\(configPath, "native artifact config"\)/u);
+  assert.match(source, /parseJson\(schemaPath, "native provenance schema"\)/u);
+  assert.match(source, /assertPackagedSchema\(schema\)/u);
+  assert.match(source, /assertPackagedConfig\(config, schema\)/u);
+  assert.doesNotMatch(
+    source,
+    /readFileSync\(join\(REPOSITORY_ROOT, "packages\/sytui-host-node\/native-(?:artifacts|provenance-schema)\.json"/u,
+  );
+});
+
 test("requires host runtime contracts to consume the verified packaged closure", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
   const hostRuntime = workflow.match(/\n  host-runtime:\n[\s\S]*?(?=\n  native-artifacts:)/u)?.[0];
@@ -291,6 +472,8 @@ test("keeps musl architecture, libc, and packed provenance controls", () => {
   assert.match(muslJob, /test "\$\(uname -m\)" = x86_64/u);
   assert.match(muslJob, /test "\$\(uname -m\)" = aarch64/u);
   assert.match(muslJob, /ldd --version 2>&1 \| grep -qi musl/u);
+  assert.match(muslJob, /glibcVersionRuntime !== undefined/u);
+  assert.match(muslJob, /musl smoke unexpectedly reported a glibc runtime/u);
   assert.match(muslJob, /SYTUI_NATIVE_EXPECTED_CELL=\$\{\{ matrix\.cell \}\}/u);
   assert.match(muslJob, /--verify-aggregate/u);
   assert.match(muslJob, /assertPackagedClosure\("dist\/packaged-closure"\)/u);
@@ -380,8 +563,36 @@ function listTar(tarball) {
     .filter(Boolean);
 }
 
+function workflowSection(workflow, job, nextJob) {
+  const start = workflow.indexOf(`\n  ${job}:\n`);
+  assert.notEqual(start, -1, `${job} job is missing`);
+  const end =
+    nextJob === undefined ? workflow.length : workflow.indexOf(`\n  ${nextJob}:\n`, start);
+  assert.notEqual(end, -1, `${nextJob} job is missing after ${job}`);
+  return workflow.slice(start, end);
+}
+
+function workflowMatrixEntries(section) {
+  const matrix = section.match(/      matrix:\n        include:\n([\s\S]*?)    steps:/u)?.[1];
+  assert.ok(matrix, "workflow matrix is missing");
+  return matrix.split(/(?=^          - cell:)/mu).filter((entry) => entry.trim().length > 0);
+}
+
 function workflowMatrixField(entry, field) {
   const value = entry.match(new RegExp(`^\\s+(?:-\\s+)?${field}: (.+)$`, "mu"))?.[1];
   assert.equal(typeof value, "string", `musl matrix field is missing: ${field}`);
   return value;
+}
+
+function workflowOptionalMatrixField(entry, field) {
+  return entry.match(new RegExp(`^\\s+(?:-\\s+)?${field}: (.+)$`, "mu"))?.[1];
+}
+
+function workflowNativeMatrixEntry(entry) {
+  return {
+    cell: workflowMatrixField(entry, "cell"),
+    runner: workflowMatrixField(entry, "runner"),
+    target: workflowMatrixField(entry, "target"),
+    libc: workflowOptionalMatrixField(entry, "libc") ?? null,
+  };
 }
