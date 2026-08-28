@@ -109,9 +109,12 @@ void test("keeps the PTY consumer on the supported facade boundary", () => {
   assert.match(packedSmoke, /requestedRuntime === "bun"/u);
   assert.doesNotMatch(packedSmoke, /runWithEof\(process\.execPath/u);
   assert.match(packedSmoke, /SYTUI_PACKED_RAW_RESTORED/u);
+  assert.match(packedSmoke, /requires a real POSIX PTY primitive/u);
   assert.match(packedSmoke, /viewport 40x8/u);
   assert.match(packedSmoke, /SYTUI_NATIVE_ARTIFACT_MISSING/u);
   assert.match(packedSmoke, /SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED/u);
+  assert.match(packedSmoke, /SYTUI_NATIVE_API_UNSUPPORTED/u);
+  assert.match(packedSmoke, /SYTUI_NATIVE_PLATFORM_UNSUPPORTED/u);
   assert.match(packedSmoke, /createApp, createAppSource, runApp/u);
   assert.doesNotMatch(packedSmoke, /createNativeSession/u);
 

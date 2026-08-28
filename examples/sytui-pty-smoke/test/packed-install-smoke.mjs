@@ -64,6 +64,11 @@ async function pack(directory, destination) {
 
 async function main() {
   if (ptyPrimitive === null) {
+    if (POSIX_PLATFORMS.has(process.platform)) {
+      throw new Error(
+        `sytui: PTY packed public consumer requires a real POSIX PTY primitive (${runtime.name}; install node-pty, expect, or script)`,
+      );
+    }
     process.stdout.write(
       `sytui: PTY packed public consumer skipped (${runtime.name}; no real POSIX PTY primitive)\n`,
     );
@@ -481,6 +486,26 @@ async function assertPackedNativeArtifactFailure(temporaryDirectory, runtimeComm
       "native artifact integrity verification failed",
       "discard the incomplete artifact and install or build a fresh package",
     );
+
+    await writeFile(artifactPath, original);
+    await expectPackedNativeFacadeFailure(
+      temporaryDirectory,
+      runtimeCommand,
+      runtimeName,
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "the native runtime API is unsupported",
+      "use a supported Node or Bun version and rebuild the package",
+      "runtime",
+    );
+    await expectPackedNativeFacadeFailure(
+      temporaryDirectory,
+      runtimeCommand,
+      runtimeName,
+      "SYTUI_NATIVE_PLATFORM_UNSUPPORTED",
+      "the native platform cell is unsupported",
+      "use a declared artifact cell or build and package that cell",
+      "platform",
+    );
   } finally {
     await writeFile(artifactPath, original);
   }
@@ -512,9 +537,14 @@ async function expectPackedNativeFacadeFailure(
   code,
   message,
   remedy,
+  failureMode = "artifact",
+  expected = expectedFailureDescription(message),
 ) {
-  const probePath = join(temporaryDirectory, `native-failure-${runtimeName.toLowerCase()}.mjs`);
-  await writeFile(probePath, packedNativeFailureProbe());
+  const probePath = join(
+    temporaryDirectory,
+    `native-failure-${runtimeName.toLowerCase()}-${failureMode}.mjs`,
+  );
+  await writeFile(probePath, packedNativeFailureProbe(failureMode));
   const result = await execFileAsync(runtimeCommand, [probePath], {
     cwd: temporaryDirectory,
     maxBuffer: 1_000_000,
@@ -533,7 +563,7 @@ async function expectPackedNativeFacadeFailure(
         message,
         remedy,
         redacted: true,
-        cause: `expected ${message === "the selected native artifact is missing" ? "a manifest-declared native artifact" : "an authenticated native artifact"}; received ${message}`,
+        cause: `expected ${expected}; received ${message}`,
       });
     }
   }
@@ -542,6 +572,17 @@ async function expectPackedNativeFacadeFailure(
     /artifact(?:Path|_path)|(?:file:)?[\\/]((?:private|tmp|node_modules))[\\/]/iu,
     `${runtimeName} public failure probe exposed an artifact path`,
   );
+}
+
+function expectedFailureDescription(message) {
+  if (message === "the selected native artifact is missing") {
+    return "a manifest-declared native artifact";
+  }
+  if (message === "the native runtime API is unsupported") return "a supported Node-API runtime";
+  if (message === "the native platform cell is unsupported") {
+    return "a declared native platform cell";
+  }
+  return "an authenticated native artifact";
 }
 
 function flattenPublicFailures(failure) {
@@ -556,8 +597,22 @@ function flattenPublicFailures(failure) {
   return [failure];
 }
 
-function packedNativeFailureProbe() {
-  return `import { createApp, createAppSource, runApp } from "sytui";
+function packedNativeFailureProbe(failureMode) {
+  const mutation =
+    failureMode === "runtime"
+      ? `const runtimeKey = typeof process.versions.bun === "string" ? "bun" : "node";
+Object.defineProperty(process.versions, runtimeKey, {
+  configurable: true,
+  value: runtimeKey === "bun" ? "1.2.0" : "21.0.0",
+});`
+      : failureMode === "platform"
+        ? `Object.defineProperty(process, "platform", {
+  configurable: true,
+  value: "solaris",
+});`
+        : "";
+  return `${mutation}
+import { createApp, createAppSource, runApp } from "sytui";
 import { Text } from "sytui/ui";
 
 function options() {
