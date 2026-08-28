@@ -398,7 +398,11 @@ export function parsePlan(source) {
       );
     }
   }
-  if (headings.length === 0) throw new Error("plan has no task headings");
+  if (headings.length === 0) {
+    throw new Error(
+      "plan has no task headings; structural census found no document-root declarations",
+    );
+  }
   const seen = new Set();
   const tasks = headings.map((heading, headingIndex) =>
     parseTask(records, heading, headings[headingIndex + 1], seen),

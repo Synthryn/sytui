@@ -51,6 +51,12 @@ function releasePlan(overrides = new Map()) {
   return fixturePlan(tasks, canonicalDispositionTable());
 }
 
+function nestedInline(value, wrapper, depth = 12) {
+  let nested = value;
+  for (let index = 0; index < depth; index += 1) nested = wrapper(nested);
+  return nested;
+}
+
 void test("validates a dependency graph and exposes immutable task records", () => {
   const source = fixturePlan([
     task("TASK-001", "Complete"),
@@ -583,6 +589,74 @@ void test("normalizes HTML character references and inline images in extra findi
       () => validatePlan(`${source}\n\n${declaration}`, { mode: "release" }),
       /finding table contains an extra declaration|canonical finding disposition table/u,
     );
+  }
+});
+
+void test("rejects exact declarations appended in code and raw-text containers", () => {
+  const source = releasePlan();
+  const findingRow = `| ${CANONICAL_FINDING_ROWS[0].join(" | ")} |`;
+  const duplicates = [
+    "```markdown\n### [TASK-001] duplicate\n```",
+    "```markdown\n- **Status:** Complete\n```",
+    "    - **Depends on:** None",
+    `    ${findingRow}`,
+    "<?sytui-plan?> - **Status:** Complete",
+    "<![CDATA[- **Depends on:** None]]>",
+    `<?sytui-plan?> ${findingRow}`,
+    `<![CDATA[${findingRow}]]>`,
+    "<?sytui-plan\n- **Status:** Complete\n?>",
+    "<?sytui-plan\n- **Status:** Complete\n?>",
+    "<![CDATA[\n- **Depends on:** None\n]]>",
+  ];
+  for (const duplicate of duplicates) {
+    assert.throws(
+      () => validatePlan(`${source}\n${duplicate}`, { mode: "release" }),
+      /structural census|hidden|masked/u,
+    );
+  }
+
+  const ordinaryExample = `${source}
+\x60\x60\x60markdown
+### [TASK-999] Example only
+- **Status:** Unknown
+- **Depends on:** TASK-404
+| Finding | Final disposition |
+| --- | --- |
+| AUDIT-001 | Accepted |
+\x60\x60\x60
+This prose mentions - **Status:** Unknown as an example.
+`;
+  assert.doesNotThrow(() => validatePlan(ordinaryExample, { mode: "release" }));
+});
+
+void test("normalizes more than eight nested inline wrappers in every finding table width", () => {
+  const source = releasePlan();
+  const wrappers = [
+    (value) => `![${value}](https://example.test)`,
+    (value) => `![${value}][reference]`,
+    (value) => `[${value}]()`,
+  ];
+  for (const wrapper of wrappers) {
+    assert.equal(normalizeMarkdownInline(nestedInline("EXTRA-001", wrapper)), "EXTRA-001");
+    assert.equal(normalizeMarkdownInline(nestedInline("Implemented", wrapper)), "Implemented");
+  }
+  for (const columnCount of [2, 3, 4]) {
+    for (const [index, wrapper] of wrappers.entries()) {
+      const cells = Array.from({ length: columnCount }, (_, cellIndex) => {
+        if (cellIndex === 0) return nestedInline(`EXTRA-00${index + 1}`, wrapper);
+        if (cellIndex === 1) return nestedInline("Implemented", wrapper);
+        return "release";
+      });
+      const table = [
+        `| ${Array.from({ length: columnCount }, (_, cellIndex) => `Column ${String(cellIndex + 1)}`).join(" | ")} |`,
+        `| ${Array.from({ length: columnCount }, () => "---").join(" | ")} |`,
+        `| ${cells.join(" | ")} |`,
+      ].join("\n");
+      assert.throws(
+        () => validatePlan(`${source}\n\n${table}`, { mode: "release" }),
+        /finding table contains an extra declaration|canonical finding disposition table/u,
+      );
+    }
   }
 });
 
