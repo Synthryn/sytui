@@ -7,6 +7,8 @@ export interface NativeRootCommit {
   readonly frameId?: string;
   readonly phase: "prepared" | "committed" | "aborted";
   readonly root: UIElement;
+  readonly nativeRoot?: UIElement;
+  readonly targetIdentities?: ReadonlyMap<string, string>;
   readonly viewport: UIViewport | null;
 }
 

@@ -29,6 +29,21 @@ describe("native root projection", () => {
 
     expect(projected.children[0]?.props.text).toBe("nested-narrow");
   });
+
+  it("resolves responsive primitive props before native reconciliation", () => {
+    const root = View({
+      responsive: { narrowLabel: "narrow label", wideLabel: "wide label" },
+      children: Text({
+        responsive: { narrowText: "narrow text", wideText: "wide text" },
+        text: "fallback text",
+      }),
+    });
+
+    const projected = projectNativeRoot(root, DEFAULT_THEME, {}, NARROW_VIEWPORT);
+
+    expect(projected.props.label).toBe("narrow label");
+    expect(projected.children[0]?.props.text).toBe("narrow text");
+  });
 });
 
 function responsiveLabel(columns: number): string {

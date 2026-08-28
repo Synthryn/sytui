@@ -31,8 +31,16 @@ export function createNativeRootLifecycleOutput(
       artifacts: output.artifacts,
       epoch,
       phase,
-      ...(output.frame === undefined ? {} : { frameId: output.frame.frameId }),
+      ...(output.frame === undefined
+        ? output.nativeFrameId === undefined
+          ? {}
+          : { frameId: output.nativeFrameId }
+        : { frameId: output.frame.frameId }),
+      ...(output.nativeRoot === undefined ? {} : { nativeRoot: output.nativeRoot }),
       root,
+      ...(output.targetIdentities === undefined
+        ? {}
+        : { targetIdentities: output.targetIdentities }),
       viewport: context.interaction.viewport,
     });
   return Object.freeze({

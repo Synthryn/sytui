@@ -408,6 +408,12 @@ export interface SytuiRenderContext {
 interface SytuiRenderOutputLifecycle {
   readonly artifacts?: SytuiInteractionArtifacts;
   readonly reuseArtifacts?: true;
+  /** Internal semantic projection consumed by the native retained reconciler. */
+  readonly nativeRoot?: PublicTypes.UIElement;
+  /** Internal semantic node ID to retained host identity mapping. */
+  readonly targetIdentities?: ReadonlyMap<string, string>;
+  /** Internal identity carried through native output correlation. */
+  readonly nativeFrameId?: string;
   /** Stage the rendered root after interaction validation and before its write. */
   readonly onPrepare?: () => void;
   /** Discard a staged root when its terminal write or publication fails. */

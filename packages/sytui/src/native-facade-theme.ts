@@ -42,8 +42,10 @@ function projectNativeGlyphsWithRegistry(
 ): UIElement {
   const resolved = resolveViewportElement(element, context);
   let props = resolved.props;
-  const glyph = resolved.kind === "text" ? resolved.props.glyph : undefined;
-  const text = resolved.kind === "text" ? resolved.props.text : undefined;
+  const responsive = responsiveProps(resolved, context.viewport.columns < 40);
+  if (responsive !== resolved.props) props = responsive;
+  const glyph = resolved.kind === "text" ? props.glyph : undefined;
+  const text = resolved.kind === "text" ? props.text : undefined;
   if (typeof glyph === "string" && typeof text === "string") {
     const resolvedText = nativeThemeGlyphText(text, ascii, glyph, glyphs);
     if (resolvedText !== text) props = Object.freeze({ ...props, text: resolvedText });
@@ -57,6 +59,52 @@ function projectNativeGlyphsWithRegistry(
   }
   if (props === resolved.props && children === resolved.children) return resolved;
   return Object.freeze({ ...resolved, props, children });
+}
+
+function responsiveProps(element: UIElement, narrow: boolean): UIElement["props"] {
+  const responsive = recordValue(element.props.responsive);
+  if (responsive === null) return element.props;
+  const name = (key: string): string | null => {
+    const responsiveName = narrow ? `narrow${capitalize(key)}` : `wide${capitalize(key)}`;
+    return stringValue(responsive?.[responsiveName]) ?? stringValue(element.props[key]);
+  };
+  const values: { [key: string]: UIElement["props"][string] } = { ...element.props };
+  switch (element.kind) {
+    case "input":
+      if (name("value") !== null) values.value = name("value");
+      break;
+    case "text":
+      if (name("text") !== null) values.text = name("text");
+      break;
+    case "view":
+      if (name("label") !== null) values.label = name("label");
+      break;
+    case "custom-surface":
+    case "fragment":
+    case "overlay":
+    case "portal":
+    case "scroll-area":
+      break;
+    default:
+      break;
+  }
+  return Object.freeze(values);
+}
+
+function recordValue(
+  value: UIElement["props"][string] | undefined,
+): Readonly<Record<string, UIElement["props"][string]>> | null {
+  return value !== undefined && typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value
+    : null;
+}
+
+function stringValue(value: UIElement["props"][string] | undefined): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function capitalize(value: string): string {
+  return `${value.slice(0, 1).toUpperCase()}${value.slice(1)}`;
 }
 
 function nativeThemeGlyphText(

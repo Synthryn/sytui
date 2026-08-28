@@ -1,6 +1,4 @@
 import {
-  contractErrorContext,
-  contractFailure,
   contractSuccess,
   semanticRoleSemantics,
   SYTUI_CORE_CONTRACT_ID,
@@ -29,13 +27,16 @@ import {
 import type { InputSelection } from "./input-selection.ts";
 
 import { resolveViewportElement } from "./elements.ts";
+import { compileUIStyle, type UIElement, type UIPropValue, type RenderContext } from "./types.ts";
+import { nativeElementForDraft, nativeElementForHostIdentity } from "./semantic-native.ts";
 import {
-  compileUIStyle,
-  UIStyleInputError,
-  type UIElement,
-  type UIPropValue,
-  type RenderContext,
-} from "./types.ts";
+  arrayValue,
+  booleanValue,
+  nonNegativeInteger,
+  recordValue,
+  stringValue,
+} from "./semantic-values.ts";
+import { describeCause, SemanticInputError, semanticFailure } from "./semantic-errors.ts";
 
 const MAX_DIMENSION = 32_768;
 const MAX_NODES = 65_536;
@@ -62,11 +63,19 @@ export interface SemanticProjectionOptions {
 export interface SemanticProjection {
   readonly scene: SceneSnapshot;
   readonly inputSelections: ReadonlyMap<string, InputSelection>;
+  /** Native reconciliation consumes the same viewport/state-resolved tree. */
+  readonly nativeRoot: UIElement;
+  /** Scene node ID to deterministic retained host identity. */
+  readonly targetIdentities: ReadonlyMap<string, string>;
+  /** Synthetic surface roots have no retained host identity by design. */
+  readonly syntheticNodeIds: ReadonlySet<string>;
 }
 
 interface NodeDraft {
   readonly element: UIElement;
   readonly id: string;
+  readonly hostIdentity: string;
+  nativeElement: UIElement;
   node: SceneNode;
 }
 
@@ -75,6 +84,7 @@ interface ProjectionState {
   readonly renderContext: RenderContext;
   readonly styleCompiler: StyleCompiler;
   readonly drafts: NodeDraft[];
+  readonly draftsByHostIdentity: Map<string, NodeDraft>;
   readonly usedNodeIds: Set<string>;
   readonly usedActionIds: Set<string>;
   readonly portalGroups: Map<string, string[]>;
@@ -84,6 +94,8 @@ interface ProjectionState {
   readonly focusedSubtrees: Map<string, boolean>;
   readonly focusedNodeId: string | null;
   readonly styleState: StyleStateSnapshot | undefined;
+  readonly targetIdentities: Map<string, string>;
+  readonly syntheticNodeIds: Set<string>;
 }
 
 const DEFAULT_STYLE: DeclaredStyle = Object.freeze({
@@ -128,6 +140,7 @@ export function lowerSemanticTreeWithMetadata(
           ? createStyleCompiler()
           : createStyleCompiler({ theme: options.theme }),
       drafts: [],
+      draftsByHostIdentity: new Map<string, NodeDraft>(),
       usedNodeIds: new Set<string>(),
       usedActionIds: new Set<string>(),
       portalGroups: new Map<string, string[]>(),
@@ -137,6 +150,8 @@ export function lowerSemanticTreeWithMetadata(
       focusedSubtrees: new Map<string, boolean>(),
       focusedNodeId: focusedNodeKey(options.focusedNodeId),
       styleState: options.styleState,
+      targetIdentities: new Map<string, string>(),
+      syntheticNodeIds: new Set<string>(),
     };
     const rootElement = resolveViewportElement(element, state.renderContext);
     const rootId = walkElement(rootElement, "0", state);
@@ -189,7 +204,10 @@ export function lowerSemanticTreeWithMetadata(
     return contractSuccess(
       Object.freeze({
         inputSelections: state.inputSelections,
+        nativeRoot: nativeElementForHostIdentity("root", state.draftsByHostIdentity),
         scene,
+        syntheticNodeIds: state.syntheticNodeIds,
+        targetIdentities: state.targetIdentities,
       }),
     );
   } catch (cause: unknown) {
@@ -223,12 +241,18 @@ function walkElement(
   path: string,
   state: ProjectionState,
   parentScope = "root",
+  parentHostIdentity: string | null = null,
+  childIndex = 0,
 ): string {
   const element = resolveViewportElement(sourceElement, state.renderContext);
   if (element.kind === "text" && element.children.length > 0) {
     throw new SemanticInputError("text elements cannot contain children");
   }
   const id = nodeId(element, path, parentScope, state.usedNodeIds);
+  const hostIdentity =
+    parentHostIdentity === null
+      ? "root"
+      : childHostIdentity(parentHostIdentity, element, childIndex);
   const props = primitiveProps(element, state.options.viewport.columns);
   const semantics = semanticInput(element);
   const anchorId = overlayAnchorId(element);
@@ -236,6 +260,8 @@ function walkElement(
   const draft: NodeDraft = {
     element,
     id,
+    hostIdentity,
+    nativeElement: element,
     node: Object.freeze({
       id,
       kind: primitiveKind(element),
@@ -252,6 +278,8 @@ function walkElement(
     }),
   };
   state.drafts.push(draft);
+  state.draftsByHostIdentity.set(hostIdentity, draft);
+  state.targetIdentities.set(id, hostIdentity);
   if (props.kind === "input") {
     const selection = inputSelectionForElement(element, props.value);
     if (selection !== null) state.inputSelections.set(id, selection);
@@ -265,6 +293,8 @@ function walkElement(
       `${path}.${index}`,
       state,
       nodeScope(element, id, path, parentScope),
+      hostIdentity,
+      index,
     );
     const childDraft = state.drafts.find((candidate) => candidate.id === childId);
     if (childDraft?.element.kind === "portal") {
@@ -289,6 +319,13 @@ function walkElement(
       element,
     ),
   });
+  draft.nativeElement = nativeElementForDraft(
+    element,
+    props,
+    draft.node.style,
+    state.draftsByHostIdentity,
+    hostIdentity,
+  );
   return id;
 }
 
@@ -301,9 +338,12 @@ function registerPortal(element: UIElement, id: string, state: ProjectionState):
 
 function addSyntheticRoot(state: ProjectionState, seed: string): string {
   const id = nodeIdFromSeed(`synthetic:${seed}`, state.usedNodeIds);
+  state.syntheticNodeIds.add(id);
   state.drafts.unshift({
     element: emptyElement("view"),
     id,
+    hostIdentity: "",
+    nativeElement: emptyElement("view"),
     node: Object.freeze({
       id,
       kind: "View",
@@ -325,9 +365,12 @@ function addPortalRoot(
   portalIds: readonly string[],
 ): string {
   const id = nodeIdFromSeed(`portal-root:${target}:${surfaceId}`, state.usedNodeIds);
+  state.syntheticNodeIds.add(id);
   state.drafts.push({
     element: emptyElement("view"),
     id,
+    hostIdentity: "",
+    nativeElement: emptyElement("view"),
     node: Object.freeze({
       id,
       kind: "View",
@@ -344,6 +387,10 @@ function addPortalRoot(
 
 function emptyElement(kind: "view"): UIElement {
   return Object.freeze({ kind, key: null, props: Object.freeze({}), children: Object.freeze([]) });
+}
+
+function childHostIdentity(parentIdentity: string, child: UIElement, index: number): string {
+  return `${parentIdentity}/${child.key === null ? `index:${index}` : `key:${encodeURIComponent(child.key)}`}`;
 }
 
 function primitiveKind(element: UIElement): SceneNode["kind"] {
@@ -530,24 +577,32 @@ function declaredStyle(
     hover: committed?.hover ?? false,
     selected: semanticSelected ?? committed?.selected ?? false,
   });
-  if (
-    !styleState.focus &&
-    !styleState.focusWithin &&
-    !styleState.hover &&
-    !styleState.selected &&
-    !styleState.active &&
-    !styleState.disabled
-  ) {
+  if (!hasStatefulStyle(styleState)) {
     return baseline ?? DEFAULT_STYLE;
   }
-  return (
+  const resolved =
     compileUIStyle(
       value,
       state.styleCompiler,
       state.options.styleEnvironment,
       styleState,
       className,
-    ) ?? DEFAULT_STYLE
+    ) ?? DEFAULT_STYLE;
+  if (!styleState.disabled) return resolved;
+  return Object.freeze({
+    ...resolved,
+    interaction: Object.freeze({ ...resolved.interaction, disabled: true }),
+  });
+}
+
+function hasStatefulStyle(state: StyleState): boolean {
+  return (
+    state.focus ||
+    state.focusWithin ||
+    state.hover ||
+    state.selected ||
+    state.active ||
+    state.disabled
   );
 }
 
@@ -773,30 +828,6 @@ function labelForElement(element: UIElement): string {
   return stringValue(element.props.label) ?? stringValue(element.props.text) ?? element.kind;
 }
 
-function recordValue(value: UIPropValue | undefined): Readonly<Record<string, UIPropValue>> | null {
-  return value !== undefined && isRecord(value) ? value : null;
-}
-
-function isRecord(value: UIPropValue): value is Readonly<Record<string, UIPropValue>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function arrayValue(value: UIPropValue | undefined): readonly UIPropValue[] | null {
-  return Array.isArray(value) ? value : null;
-}
-
-function stringValue(value: UIPropValue | undefined): string | null {
-  return typeof value === "string" ? value : null;
-}
-
-function booleanValue(value: UIPropValue | undefined): boolean | null {
-  return typeof value === "boolean" ? value : null;
-}
-
-function nonNegativeInteger(value: UIPropValue | undefined): number | null {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
-
 function boundedString(value: UIPropValue, label: string): string {
   const text = stringValue(value);
   if (text === null || text.length === 0 || text.length > MAX_TEXT)
@@ -824,32 +855,4 @@ function liveValue(
 ): "assertive" | "off" | "polite" {
   if (value === "assertive" || value === "polite" || value === "off") return value;
   return fallback;
-}
-
-function semanticFailure(expected: string, received: string): ContractResult<never> {
-  return contractFailure({
-    code: "SYTUI_SCHEMA_VALIDATION_FAILED",
-    class: "invalid-input",
-    operation: "schema.validate",
-    expected: [expected],
-    received: [received],
-    remedy: "repair the JSX primitive tree and retry the complete semantic tree",
-    context: contractErrorContext({
-      contractId: SYTUI_CORE_CONTRACT_ID,
-      contractRevision: SYTUI_CORE_REVISION,
-    }),
-  });
-}
-
-function describeCause(cause: unknown): string {
-  if (cause instanceof UIStyleInputError) return cause.message;
-  if (cause instanceof SemanticInputError) return cause.message;
-  return cause instanceof Error ? `<${cause.name}>` : `<${typeof cause}>`;
-}
-
-class SemanticInputError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "SemanticInputError";
-  }
 }

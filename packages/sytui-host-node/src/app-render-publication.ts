@@ -22,8 +22,10 @@ import type { NodeHostWriteReceipt, NodeTerminalHost } from "./host-node.ts";
 import type { ResourceProfile, TerminalTransaction, CellFrame } from "@sytui/spec";
 
 export interface DeferredInputRender {
-  readonly promise: Promise<NodeHostWriteReceipt>;
-  readonly resolve: (receipt: NodeHostWriteReceipt | PromiseLike<NodeHostWriteReceipt>) => void;
+  readonly promise: Promise<NodeHostWriteReceipt | null>;
+  readonly resolve: (
+    receipt: NodeHostWriteReceipt | null | PromiseLike<NodeHostWriteReceipt | null>,
+  ) => void;
   readonly reject: (cause?: unknown) => void;
 }
 
@@ -32,7 +34,7 @@ const NOOP_INPUT_RENDER: (value?: unknown) => void = () => undefined;
 export function createDeferredInputRender(): DeferredInputRender {
   let resolveInput: DeferredInputRender["resolve"] = NOOP_INPUT_RENDER;
   let rejectInput: DeferredInputRender["reject"] = NOOP_INPUT_RENDER;
-  const promise = new Promise<NodeHostWriteReceipt>((resolve, reject) => {
+  const promise = new Promise<NodeHostWriteReceipt | null>((resolve, reject) => {
     resolveInput = resolve;
     rejectInput = reject;
   });
@@ -43,7 +45,7 @@ export interface TerminalRenderPublicationOptions {
   readonly renderOutput: (TerminalAppRenderOutput | TerminalAppNativeOnlyRenderOutput) | null;
   readonly preparation: InputInteractionArtifactPreparation | null;
   readonly assertLifecycle: () => void;
-  readonly write: () => Promise<NodeHostWriteReceipt>;
+  readonly write: () => Promise<NodeHostWriteReceipt | null>;
   readonly commitArtifacts: (preparation: InputInteractionArtifactPreparation) => void;
   readonly acceptFrame: () => void;
   readonly preparationFailure: (cause: unknown) => Error;
@@ -69,7 +71,6 @@ export interface TerminalRenderExecutionOptions {
   readonly interaction: InputInteractionHost;
   readonly lease: InputInteractionPublicationLease;
   readonly lifecycleGeneration: number;
-  readonly nativeOnlyWriteReceipt: () => NodeHostWriteReceipt;
   readonly nextTransactionId: () => string;
   readonly onAcceptFrame: (frame: CellFrame | null) => void;
   readonly reason: TerminalAppRenderReason;
@@ -91,7 +92,7 @@ export interface TerminalRenderExecutionOptions {
 /** Execute one render without coupling the app lifecycle to a visual frame. */
 export async function executeTerminalRender(
   options: TerminalRenderExecutionOptions,
-): Promise<NodeHostWriteReceipt> {
+): Promise<NodeHostWriteReceipt | null> {
   const rendered = await renderWithCancellation(options);
   options.assertLifecycle();
   const renderOutput = renderOutputValue(rendered);
@@ -284,8 +285,8 @@ function createRenderWriter(
   options: TerminalRenderExecutionOptions,
   frame: CellFrame | null,
   transaction: TerminalTransaction | null,
-): () => Promise<NodeHostWriteReceipt> {
-  if (frame === null) return () => Promise.resolve(options.nativeOnlyWriteReceipt());
+): () => Promise<NodeHostWriteReceipt | null> {
+  if (frame === null) return () => Promise.resolve(null);
   return (): Promise<NodeHostWriteReceipt> => {
     if (transaction === null) throw new Error("framed render transaction was not created");
     return options.writeFrame(transaction);
@@ -295,7 +296,7 @@ function createRenderWriter(
 /** Stage, write, publish, and finally commit one render in order. */
 export async function publishTerminalRender(
   options: TerminalRenderPublicationOptions,
-): Promise<NodeHostWriteReceipt> {
+): Promise<NodeHostWriteReceipt | null> {
   const { renderOutput } = options;
   let prepared = false;
   let committed = false;
@@ -311,7 +312,7 @@ export async function publishTerminalRender(
     options.assertLifecycle();
     const output = await options.write();
     options.assertLifecycle();
-    if (output.session.outcome !== "completed") {
+    if (output !== null && output.session.outcome !== "completed") {
       throw options.writeFailure(output.session.outcome);
     }
     if (options.preparation !== null) options.commitArtifacts(options.preparation);

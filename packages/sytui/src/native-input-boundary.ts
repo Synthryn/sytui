@@ -187,10 +187,68 @@ export function nativeEvidence(
     }
   }
   const targets = Object.freeze(
-    artifacts.targets.map((entry) => target(commit, entry.nodeId, nativeGeometry)),
+    artifacts.targets
+      .filter((entry) => hasNativePlacement(nativeGeometry, entry.nodeId))
+      .map((entry) => target(commit, entry.nodeId, nativeGeometry)),
   );
   const hitRegions: readonly NativeInteractionHitRegion[] = Object.freeze(
-    artifacts.hitRegions.map((region) => {
+    nativeHitRegions(commit, artifacts, nativeGeometry),
+  );
+  const focusCandidates: NativeInteractionFocusCandidate[] = [];
+  for (const scope of artifacts.focusScopes) {
+    for (const [key, targetNode] of Object.entries(scope.directional ?? {})) {
+      const separator = key.lastIndexOf(":");
+      if (separator <= 0) continue;
+      const sourceNode = BigInt(key.slice(0, separator));
+      const direction = key.slice(separator + 1);
+      if (
+        direction !== "up" &&
+        direction !== "down" &&
+        direction !== "left" &&
+        direction !== "right"
+      )
+        continue;
+      if (
+        !hasNativePlacement(nativeGeometry, sourceNode) ||
+        !hasNativePlacement(nativeGeometry, targetNode)
+      )
+        continue;
+      focusCandidates.push(
+        Object.freeze({
+          source: target(commit, sourceNode, nativeGeometry),
+          direction,
+          target: target(commit, targetNode, nativeGeometry),
+        }),
+      );
+    }
+  }
+  return Object.freeze({
+    sessionGeneration: commit.sessionGeneration,
+    sceneRevision: commit.sceneRevision,
+    targets,
+    commit: Object.freeze({
+      ...commit,
+      ...(nativeGeometry === undefined ? {} : { geometry: nativeGeometry }),
+    }),
+    ...(nativeGeometry?.hitRegions !== undefined || artifacts.hitRegions.length > 0
+      ? { hitRegions }
+      : {}),
+    focusCandidates: Object.freeze(focusCandidates),
+  });
+}
+
+function nativeHitRegions(
+  commit: NativeCommitEvidence,
+  artifacts: InputInteractionArtifactSnapshot,
+  nativeGeometry: NativeInteractionGeometry | undefined,
+): readonly NativeInteractionHitRegion[] {
+  if (nativeGeometry?.hitRegions === undefined || artifacts.hitRegions.length > 0) {
+    return artifacts.hitRegions.flatMap((region) => {
+      if (
+        !hasNativePlacement(nativeGeometry, region.targetId) ||
+        !hasNativePlacement(nativeGeometry, region.ownerId)
+      )
+        return [];
       const nativeTarget = target(commit, region.targetId, nativeGeometry);
       const nativeOwner = target(commit, region.ownerId, nativeGeometry);
       const targetPlacement = placementFor(nativeGeometry, region.targetId);
@@ -230,52 +288,53 @@ export function nativeEvidence(
                 column: targetPlacement.scrollOffset.columns,
                 row: targetPlacement.scrollOffset.rows,
               });
-      return Object.freeze({
-        target: nativeTarget,
-        owner: nativeOwner,
-        rect: Object.freeze({ ...nativeRect }),
-        ...(nativeClipRect === undefined ? {} : { clipRect: nativeClipRect }),
-        ...(nativeOwnerSpan === undefined ? {} : { ownerSpan: nativeOwnerSpan }),
-        ...(nativeScrollOffset === undefined ? {} : { scrollOffset: nativeScrollOffset }),
-        layer: region.layer,
-        paintOrder:
-          nativeHitRegion?.paintOrder ?? targetPlacement?.sourceOrder ?? region.paintOrder,
-        visible: nativeHitRegion?.visible ?? targetPlacement?.visible ?? region.visible,
-      });
-    }),
-  );
-  const focusCandidates: NativeInteractionFocusCandidate[] = [];
-  for (const scope of artifacts.focusScopes) {
-    for (const [key, targetNode] of Object.entries(scope.directional ?? {})) {
-      const separator = key.lastIndexOf(":");
-      if (separator <= 0) continue;
-      const sourceNode = BigInt(key.slice(0, separator));
-      const direction = key.slice(separator + 1);
-      if (
-        direction !== "up" &&
-        direction !== "down" &&
-        direction !== "left" &&
-        direction !== "right"
-      )
-        continue;
-      focusCandidates.push(
+      return [
         Object.freeze({
-          source: target(commit, sourceNode, nativeGeometry),
-          direction,
-          target: target(commit, targetNode, nativeGeometry),
+          target: nativeTarget,
+          owner: nativeOwner,
+          rect: Object.freeze({ ...nativeRect }),
+          ...(nativeClipRect === undefined ? {} : { clipRect: nativeClipRect }),
+          ...(nativeOwnerSpan === undefined ? {} : { ownerSpan: nativeOwnerSpan }),
+          ...(nativeScrollOffset === undefined ? {} : { scrollOffset: nativeScrollOffset }),
+          layer: region.layer,
+          paintOrder:
+            nativeHitRegion?.paintOrder ?? targetPlacement?.sourceOrder ?? region.paintOrder,
+          visible: nativeHitRegion?.visible ?? targetPlacement?.visible ?? region.visible,
         }),
-      );
-    }
+      ];
+    });
   }
-  return Object.freeze({
-    sessionGeneration: commit.sessionGeneration,
-    sceneRevision: commit.sceneRevision,
-    targets,
-    commit: Object.freeze({
-      ...commit,
-      ...(nativeGeometry === undefined ? {} : { geometry: nativeGeometry }),
-    }),
-    hitRegions,
-    focusCandidates: Object.freeze(focusCandidates),
+  return nativeGeometry.hitRegions.map((region) => {
+    const targetId = BigInt(region.target.node);
+    const ownerId = BigInt(region.owner.node);
+    const nativeTarget = target(commit, targetId, nativeGeometry);
+    const nativeOwner = target(commit, ownerId, nativeGeometry);
+    const targetArtifact = artifacts.targets.find((entry) => entry.nodeId === targetId);
+    const owner = artifacts.targets.find((entry) => entry.nodeId === ownerId);
+    if (targetArtifact === undefined || owner === undefined) {
+      throw new Error("native geometry references a target absent from semantic artifacts");
+    }
+    return Object.freeze({
+      target: nativeTarget,
+      owner: nativeOwner,
+      rect: Object.freeze({ ...region.rect }),
+      ...(region.clipRect === undefined ? {} : { clipRect: region.clipRect }),
+      ...(region.ownerSpan === undefined ? {} : { ownerSpan: region.ownerSpan }),
+      scrollOffset: region.scrollOffset,
+      layer: targetArtifact.layer,
+      paintOrder: region.paintOrder,
+      visible: region.visible,
+      pointerEvents: targetArtifact.pointerEvents,
+      disabled: targetArtifact.disabled,
+    });
   });
+}
+
+function hasNativePlacement(
+  geometry: NativeInteractionGeometry | undefined,
+  node: bigint,
+): boolean {
+  return geometry === undefined
+    ? true
+    : geometry.placements.some((placement) => placement.node === node.toString(10));
 }

@@ -25,6 +25,7 @@ export interface SemanticArtifacts {
 export function semanticArtifactsForScene(
   scene: SceneSnapshot,
   focusedNodeId: bigint | null | undefined,
+  syntheticNodeIds: ReadonlySet<string> = new Set<string>(),
 ): ContractResult<SemanticArtifacts> {
   const accessibility = semanticAccessibility(scene, focusedNodeId);
   if (!accessibility.ok) return accessibility;
@@ -32,17 +33,22 @@ export function semanticArtifactsForScene(
     ok: true,
     value: Object.freeze({
       accessibility: accessibility.value,
-      interaction: semanticInteraction(scene),
+      interaction: semanticInteraction(scene, syntheticNodeIds),
     }),
   };
 }
 
-function semanticInteraction(scene: SceneSnapshot): SceneRenderInteraction {
-  const parents = parentRecords(scene);
+function semanticInteraction(
+  scene: SceneSnapshot,
+  syntheticNodeIds: ReadonlySet<string>,
+): SceneRenderInteraction {
+  const parents = parentRecords(scene, syntheticNodeIds);
   const parentMap = new Map(
     parents.map((parent) => [parent.childId.toString(10), parent.parentId]),
   );
-  const targets = scene.nodes.map((node) => targetForNode(node, parentMap));
+  const targets = scene.nodes
+    .filter((node) => !syntheticNodeIds.has(node.id))
+    .map((node) => targetForNode(node, parentMap));
   const focusOrder = targets.filter((target) => target.focusable).map((target) => target.nodeId);
   const focusScopes = focusScopesFor(scene, focusOrder, parentMap);
   const commands = commandDefinitions(scene);
@@ -72,7 +78,20 @@ function targetForNode(
   });
 }
 
-function parentRecords(scene: SceneSnapshot): readonly {
+function parentRecords(
+  scene: SceneSnapshot,
+  syntheticNodeIds: ReadonlySet<string> = new Set<string>(),
+): readonly {
+  readonly childId: bigint;
+  readonly parentId: bigint | null;
+}[] {
+  return parentRecordsFor(scene, syntheticNodeIds);
+}
+
+function parentRecordsFor(
+  scene: SceneSnapshot,
+  syntheticNodeIds: ReadonlySet<string>,
+): readonly {
   readonly childId: bigint;
   readonly parentId: bigint | null;
 }[] {
@@ -81,12 +100,17 @@ function parentRecords(scene: SceneSnapshot): readonly {
     for (const child of node.children) if (!parents.has(child)) parents.set(child, node.id);
   }
   return Object.freeze(
-    scene.nodes.map((node) =>
-      Object.freeze({
-        childId: BigInt(node.id),
-        parentId: parents.has(node.id) ? BigInt(parents.get(node.id) ?? "0") : null,
-      }),
-    ),
+    scene.nodes
+      .filter((node) => !syntheticNodeIds.has(node.id))
+      .map((node) =>
+        Object.freeze({
+          childId: BigInt(node.id),
+          parentId:
+            parents.has(node.id) && !syntheticNodeIds.has(parents.get(node.id) ?? "")
+              ? BigInt(parents.get(node.id) ?? "0")
+              : null,
+        }),
+      ),
   );
 }
 

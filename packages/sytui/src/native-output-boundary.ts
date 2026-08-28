@@ -22,26 +22,31 @@ export function nativeError(value: unknown): Error {
 export function nativeTargetBindings(
   handles: ReadonlyMap<string, { readonly node: bigint; readonly generation: bigint }>,
   artifacts: InputInteractionArtifactSnapshot,
+  targetIdentities?: ReadonlyMap<string, string>,
 ): readonly NativeTargetBinding[] {
-  const orderedHandles = [...handles.values()];
   if (
-    orderedHandles.length > MAX_NATIVE_TARGET_BINDINGS ||
+    handles.size > MAX_NATIVE_TARGET_BINDINGS ||
     artifacts.targets.length > MAX_NATIVE_TARGET_BINDINGS
   ) {
     throw new Error("native target binding map exceeds its bounded limit");
   }
+  if (targetIdentities === undefined || targetIdentities.size === 0) return Object.freeze([]);
   return Object.freeze(
-    artifacts.targets.flatMap((target, index) => {
-      const handle = orderedHandles[index];
-      return handle === undefined
-        ? []
-        : [
-            Object.freeze({
-              publicNode: target.nodeId.toString(10),
-              nativeNode: handle.node.toString(10),
-              generation: handle.generation.toString(10),
-            }),
-          ];
+    artifacts.targets.map((target) => {
+      const semanticId = target.nodeId.toString(10);
+      const hostIdentity = targetIdentities.get(semanticId);
+      if (hostIdentity === undefined) {
+        throw new Error(`native target identity ${semanticId} is missing from semantic projection`);
+      }
+      const handle = handles.get(hostIdentity);
+      if (handle === undefined) {
+        throw new Error(`native target identity ${semanticId} has no retained host handle`);
+      }
+      return Object.freeze({
+        publicNode: semanticId,
+        nativeNode: handle.node.toString(10),
+        generation: handle.generation.toString(10),
+      });
     }),
   );
 }

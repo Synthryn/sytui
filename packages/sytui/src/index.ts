@@ -274,6 +274,7 @@ function createSytuiRenderRootWithProvider(
       const semantic = semanticArtifactsForScene(
         projected.value.scene,
         context.interaction.focusedNodeId,
+        projected.value.syntheticNodeIds,
       );
       if (!semantic.ok) {
         throw new SytuiAppError({
@@ -298,6 +299,8 @@ function createSytuiRenderRootWithProvider(
       });
       return Object.freeze({
         artifacts,
+        nativeRoot: projected.value.nativeRoot,
+        nativeFrameId: `native-frame-${nextRevision.toString(10)}`,
         nativeOnly: true as const,
         onCommit: (): void => {
           if (nextRevision < committedRevision) return;
@@ -305,6 +308,7 @@ function createSytuiRenderRootWithProvider(
           committedArtifacts = artifacts;
           hoverOwners.commit(hoveredNodeId);
         },
+        targetIdentities: projected.value.targetIdentities,
       });
     } catch (cause: unknown) {
       throw adaptPublicFailure(cause);

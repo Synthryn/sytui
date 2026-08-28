@@ -70,15 +70,16 @@ function reconcileNativeFacade<State>(
     options.source.render(options.source.getSnapshot(), {
       viewport: Object.freeze({ ...viewport }),
     });
+  const nativeRoot = preparedRoot?.nativeRoot ?? root;
   const result = options.componentReconciler.reconcile(
-    projectNativeRoot(root, options.theme, options.styleEnvironment, viewport),
+    projectNativeRoot(nativeRoot, options.theme, options.styleEnvironment, viewport),
     new Map(),
   );
   const artifacts = preparedRoot?.artifacts ?? options.interaction?.artifacts;
   const targetBindings =
     artifacts === undefined || artifacts === null
       ? undefined
-      : nativeTargetBindings(result.handles, artifacts);
+      : nativeTargetBindings(result.handles, artifacts, preparedRoot?.targetIdentities);
   const context = nativeCommitContext(
     artifacts,
     preparedRoot,

@@ -243,6 +243,26 @@ function matchingArtifactRegion(
   );
 }
 
+function artifactOwnerMatches(
+  artifacts: InputInteractionArtifactSnapshot,
+  targetId: bigint,
+  ownerId: bigint,
+): boolean {
+  const parents = new Map(
+    artifacts.targets.map((target) => [target.nodeId.toString(10), target.parentId]),
+  );
+  const seen = new Set<string>();
+  let current: bigint | null = targetId;
+  while (current !== null) {
+    if (current === ownerId) return true;
+    const key = current.toString(10);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    current = parents.get(key) ?? null;
+  }
+  return false;
+}
+
 function targetError(
   operation: string,
   expected: string,
@@ -371,7 +391,11 @@ function validateHitRegion(
         "generation-checked target and owner identities",
         "missing target or owner",
       );
-    if (matchingArtifactRegion(artifacts, target.value, owner.value) === undefined) {
+    if (
+      matchingArtifactRegion(artifacts, target.value, owner.value) === undefined &&
+      (artifacts.hitRegions.length > 0 ||
+        !artifactOwnerMatches(artifacts, target.value.node, owner.value.node))
+    ) {
       return failure(
         routeError(
           "interaction-hit-test-invalid",
@@ -581,6 +605,8 @@ export function projectNativeEvidence(
   index: NativeIdentityIndex,
 ): InputInteractionArtifactSnapshot {
   const nativeRegions = evidence.hitRegions;
+  const projectedTargets = projectNativeTargets(artifacts, evidence);
+  const { enabledTargetIds, targets } = projectedTargets;
   const hitRegions =
     nativeRegions === undefined
       ? artifacts.hitRegions
@@ -590,9 +616,26 @@ export function projectNativeEvidence(
           if (targetWitness === undefined || ownerWitness === undefined)
             throw new Error("native hit region references an unregistered target");
           const original = matchingArtifactRegion(artifacts, targetWitness, ownerWitness);
-          if (original === undefined) throw new Error("native hit region is not in the TS hit map");
+          const targetArtifact = artifacts.targets.find(
+            (target) => target.nodeId === targetWitness.node,
+          );
+          if (targetArtifact === undefined) {
+            throw new Error("native hit region target is not in the semantic target map");
+          }
+          const derived =
+            original ??
+            Object.freeze({
+              targetId: targetWitness.node,
+              ownerId: ownerWitness.node,
+              rect: nativeRect(region.rect, "evidence.hit-region.rect"),
+              layer: targetArtifact.layer,
+              paintOrder: region.paintOrder ?? 0,
+              visible: region.visible ?? targetArtifact.visible,
+              pointerEvents: targetArtifact.pointerEvents,
+              disabled: targetArtifact.disabled,
+            });
           return Object.freeze({
-            ...original,
+            ...derived,
             rect: nativeRect(region.rect, "evidence.hit-region.rect"),
             ...(region.clipRect === undefined
               ? {}
@@ -624,25 +667,69 @@ export function projectNativeEvidence(
       candidate.target.node,
     );
   }
-  const focusScopes =
-    directional.size === 0
-      ? artifacts.focusScopes
-      : artifacts.focusScopes.map((scope) => {
-          const values: Record<string, bigint> = { ...scope.directional };
-          for (const [key, target] of directional) {
-            const source = key.slice(0, key.lastIndexOf(":"));
-            if (scope.nodeIds.some((nodeId) => nodeId.toString(10) === source))
-              values[key] = target;
-          }
-          return Object.freeze({
-            ...scope,
-            ...(Object.keys(values).length === 0 ? {} : { directional: Object.freeze(values) }),
-          });
-        });
+  const focusScopes = artifacts.focusScopes.map((scope) => {
+    const values: Record<string, bigint> = {};
+    for (const [key, target] of Object.entries(scope.directional ?? {})) {
+      const source = key.slice(0, key.lastIndexOf(":"));
+      if (enabledTargetIds.has(source) && enabledTargetIds.has(target.toString(10))) {
+        values[key] = target;
+      }
+    }
+    for (const [key, target] of directional) {
+      const source = key.slice(0, key.lastIndexOf(":"));
+      if (enabledTargetIds.has(source) && enabledTargetIds.has(target.toString(10))) {
+        values[key] = target;
+      }
+    }
+    return Object.freeze({
+      ...scope,
+      nodeIds: Object.freeze(
+        scope.nodeIds.filter((nodeId) => enabledTargetIds.has(nodeId.toString(10))),
+      ),
+      ...(Object.keys(values).length === 0 ? {} : { directional: Object.freeze(values) }),
+    });
+  });
   return Object.freeze({
     ...artifacts,
+    targets,
+    focusOrder: Object.freeze(
+      artifacts.focusOrder.filter((nodeId) => enabledTargetIds.has(nodeId.toString(10))),
+    ),
     hitRegions: Object.freeze(hitRegions),
     focusScopes: Object.freeze(focusScopes),
     sessionGeneration: expectedSession,
   });
+}
+
+function projectNativeTargets(
+  artifacts: InputInteractionArtifactSnapshot,
+  evidence: NativeInteractionEvidence,
+): {
+  readonly enabledTargetIds: ReadonlySet<string>;
+  readonly targets: readonly InputInteractionArtifactSnapshot["targets"][number][];
+} {
+  const placements = new Map(
+    evidence.commit.geometry?.placements.map((placement) => [placement.node, placement]) ?? [],
+  );
+  const targets = Object.freeze(
+    artifacts.targets.map((target) => {
+      const placement = placements.get(target.nodeId.toString(10));
+      if (placement === undefined) {
+        return placements.size > 0
+          ? Object.freeze({ ...target, focusable: false, visible: false })
+          : target;
+      }
+      return Object.freeze({
+        ...target,
+        focusable: target.focusable && placement.visible,
+        visible: placement.visible,
+      });
+    }),
+  );
+  const enabledTargetIds = new Set(
+    targets
+      .filter((target) => target.focusable && !target.disabled && target.visible)
+      .map((target) => target.nodeId.toString(10)),
+  );
+  return Object.freeze({ enabledTargetIds, targets });
 }

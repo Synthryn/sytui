@@ -160,7 +160,7 @@ export class TerminalApp {
   #sessionGeneration: string | null = null;
   #framesWritten = 0;
   #inputEvents = 0;
-  #requestRenderOperation: Promise<NodeHostWriteReceipt> | null = null;
+  #requestRenderOperation: Promise<NodeHostWriteReceipt | null> | null = null;
   #requestRenderRerun = false;
   #renderTail: Promise<void> = Promise.resolve();
   #runOperation: Promise<TerminalAppRunReceipt> | null = null;
@@ -280,7 +280,7 @@ export class TerminalApp {
     return operation;
   }
 
-  requestRender(): Promise<NodeHostWriteReceipt>;
+  requestRender(): Promise<NodeHostWriteReceipt | null>;
   requestRender(options: TerminalAppRequestRenderOptions): Promise<NodeHostWriteReceipt | null>;
   requestRender(options?: TerminalAppRequestRenderOptions): Promise<NodeHostWriteReceipt | null> {
     if (this.#state !== "active") {
@@ -299,7 +299,7 @@ export class TerminalApp {
       return this.#requestRenderOperation;
     }
     const operation = this.requestRenderSeries();
-    let tracked: Promise<NodeHostWriteReceipt>;
+    let tracked: Promise<NodeHostWriteReceipt | null>;
     tracked = operation.then(
       (output) => {
         this.#requestRenderRerun = false;
@@ -507,12 +507,12 @@ export class TerminalApp {
     });
   }
 
-  private async requestRenderOnce(): Promise<NodeHostWriteReceipt> {
+  private async requestRenderOnce(): Promise<NodeHostWriteReceipt | null> {
     if (this.#state !== "active") throw this.lifecycleCancellation("requestRender");
     return this.renderFrame("refresh", []);
   }
 
-  private async requestRenderSeries(): Promise<NodeHostWriteReceipt> {
+  private async requestRenderSeries(): Promise<NodeHostWriteReceipt | null> {
     let output = await this.enqueueRender(() => this.requestRenderOnce());
     while (this.#requestRenderRerun) {
       this.#requestRenderRerun = false;
@@ -562,7 +562,7 @@ export class TerminalApp {
     reason: TerminalAppRenderReason,
     events: readonly InputInteractionReceipt[],
     lifecycleGeneration = this.#lifecycleGeneration,
-  ): Promise<NodeHostWriteReceipt> {
+  ): Promise<NodeHostWriteReceipt | null> {
     this.assertLifecycle(lifecycleGeneration, renderOperation(reason));
     const lease = this.#interaction.acquirePublicationLease();
     if (!lease.ok) {
@@ -595,7 +595,7 @@ export class TerminalApp {
     events: readonly InputInteractionReceipt[],
     lease: InputInteractionPublicationLease,
     lifecycleGeneration: number,
-  ): Promise<NodeHostWriteReceipt> {
+  ): Promise<NodeHostWriteReceipt | null> {
     const context: TerminalAppRenderContext = {
       events,
       interaction: this.#interaction.snapshot,
@@ -616,11 +616,10 @@ export class TerminalApp {
         interaction: this.#interaction,
         lease,
         lifecycleGeneration,
-        nativeOnlyWriteReceipt: () => this.nativeOnlyWriteReceipt(),
         nextTransactionId: () => String(++this.#transactionNumber),
         onAcceptFrame: (frame) => {
           if (frame !== null) this.#frame = frame;
-          this.#framesWritten += 1;
+          if (frame !== null) this.#framesWritten += 1;
         },
         reason,
         render: this.#render,
@@ -677,39 +676,14 @@ export class TerminalApp {
     }
   }
 
-  private nativeOnlyWriteReceipt(): NodeHostWriteReceipt {
-    const snapshot = this.#host.snapshot.session;
-    const transactionId = `native-only-${++this.#transactionNumber}`;
-    return Object.freeze({
-      probeError: null,
-      probeReadiness: "not-requested" as const,
-      session: Object.freeze({
-        transactionId,
-        targetFrameId: transactionId,
-        outcome: "completed" as const,
-        acceptedByteOffset: 0,
-        baselineFrameId: snapshot.baselineFrameId,
-        recoveryState: snapshot.recoveryState,
-        state: snapshot.state,
-        writer: Object.freeze({
-          transactionId,
-          outcome: "completed" as const,
-          acceptedByteOffset: 0,
-          writerState: snapshot.writer.state,
-          error: null,
-        }),
-      }),
-    });
-  }
-
-  private deferInputRender(): Promise<NodeHostWriteReceipt> {
+  private deferInputRender(): Promise<NodeHostWriteReceipt | null> {
     if (this.#deferredInputRender !== null) return this.#deferredInputRender.promise;
     const deferred = createDeferredInputRender();
     this.#deferredInputRender = deferred;
     return deferred.promise;
   }
 
-  private resolveDeferredInputRender(receipt: NodeHostWriteReceipt): void {
+  private resolveDeferredInputRender(receipt: NodeHostWriteReceipt | null): void {
     const deferred = this.#deferredInputRender;
     if (deferred === null) return;
     this.#deferredInputRender = null;
