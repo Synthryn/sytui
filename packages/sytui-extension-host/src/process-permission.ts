@@ -7,17 +7,20 @@ import {
   constants,
   fstatSync,
   mkdirSync,
-  mkdtempSync,
   openSync,
   readSync,
   realpathSync,
-  rmSync,
   statSync,
   symlinkSync,
   type Stats,
   writeSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
+import {
+  createPrivateRuntimeLease,
+  releasePrivateRuntimeLease,
+  type PrivateRuntimeLease,
+} from "./private-runtime.ts";
 import { decodeProcessOutput } from "./trusted-bytes.ts";
 
 const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
@@ -130,8 +133,10 @@ type CachedNodeWorkerRuntime = Readonly<{
 }>;
 
 let cachedNodeWorkerRuntime: CachedNodeWorkerRuntime | null | undefined;
-const privateRuntimeDirectories = new Set<string>();
-let privateRuntimeCleanupRegistered = false;
+interface PrivateNodeWorkerImage {
+  readonly executable: string;
+  readonly lease: PrivateRuntimeLease;
+}
 
 /** Resolve and attest the Node executable used for isolated Component workers. */
 export function resolveNodeWorkerRuntime(): NodeWorkerRuntime | null {
@@ -306,67 +311,80 @@ function candidateFromHost(candidate: string | undefined): string | null {
 function attestNodeWorker(executable: string): CachedNodeWorkerRuntime | null {
   const expectedDigest = HOST_IS_BUN ? HOST_NODE_WORKER_DIGEST : undefined;
   if (HOST_IS_BUN && !isSha256Digest(expectedDigest)) return null;
-  const privateExecutable = privateNodeWorkerImage(executable);
-  if (privateExecutable === null) return null;
-  const privateIdentity = readExecutableIdentity(privateExecutable);
-  if (privateIdentity === null) return null;
-  if (expectedDigest !== undefined && expectedDigest !== privateIdentity.sha256) return null;
-  const versionResult = spawnNode(privateExecutable, ["--version"], privateIdentity);
-  if (versionResult.status !== 0 || versionResult.stdout === undefined) return null;
-  const version = versionResult.stdout.trim().replace(/^v/u, "");
-  const major = parseNodeMajor(version);
-  if (major === null || major < NODE_WORKER_MIN_MAJOR || major >= NODE_WORKER_MAX_MAJOR) {
-    return null;
-  }
-  const helpResult = spawnNode(privateExecutable, ["--help"], privateIdentity);
-  if (helpResult.status !== 0) return null;
-  const help = `${helpResult.stdout ?? ""}\n${helpResult.stderr ?? ""}`;
-  const permissionFlag = hasNodeFlag(help, "--permission")
-    ? "--permission"
-    : hasNodeFlag(help, "--experimental-permission")
-      ? "--experimental-permission"
-      : null;
-  if (
-    permissionFlag === null ||
-    !hasNodeFlag(help, "--allow-fs-read") ||
-    !hasNodeFlag(help, "--allow-child-process") ||
-    !hasNodeFlag(help, "--experimental-vm-modules")
-  ) {
-    return null;
-  }
-  const attestation = spawnNode(
-    privateExecutable,
-    [
+  const privateImage = privateNodeWorkerImage(executable);
+  if (privateImage === null) return null;
+  let admitted = false;
+  try {
+    const privateIdentity = readExecutableIdentity(privateImage.executable);
+    if (privateIdentity === null) return null;
+    if (expectedDigest !== undefined && expectedDigest !== privateIdentity.sha256) return null;
+    const versionResult = spawnNode(privateImage.executable, ["--version"], privateIdentity);
+    if (versionResult.status !== 0 || versionResult.stdout === undefined) return null;
+    const version = versionResult.stdout.trim().replace(/^v/u, "");
+    const major = parseNodeMajor(version);
+    if (major === null || major < NODE_WORKER_MIN_MAJOR || major >= NODE_WORKER_MAX_MAJOR) {
+      return null;
+    }
+    const helpResult = spawnNode(privateImage.executable, ["--help"], privateIdentity);
+    if (helpResult.status !== 0) return null;
+    const help = `${helpResult.stdout ?? ""}\n${helpResult.stderr ?? ""}`;
+    const permissionFlag = hasNodeFlag(help, "--permission")
+      ? "--permission"
+      : hasNodeFlag(help, "--experimental-permission")
+        ? "--experimental-permission"
+        : null;
+    if (
+      permissionFlag === null ||
+      !hasNodeFlag(help, "--allow-fs-read") ||
+      !hasNodeFlag(help, "--allow-child-process") ||
+      !hasNodeFlag(help, "--experimental-vm-modules")
+    ) {
+      return null;
+    }
+    const attestation = spawnNode(
+      privateImage.executable,
+      [
+        permissionFlag,
+        "--allow-fs-read=/dev/null",
+        "--allow-child-process",
+        "--experimental-vm-modules",
+        "--no-warnings",
+        "-e",
+        NODE_WORKER_ATTESTATION_SOURCE,
+      ],
+      privateIdentity,
+    );
+    if (attestation.status !== 0 || attestation.stdout?.trim() !== "sytui-node-worker") {
+      return null;
+    }
+    const finalIdentity = readExecutableIdentity(privateImage.executable);
+    if (finalIdentity === null || !sameNodeWorkerIdentity(privateIdentity, finalIdentity)) {
+      return null;
+    }
+    admitted = true;
+    return {
+      executable: privateImage.executable,
+      version,
       permissionFlag,
-      "--allow-fs-read=/dev/null",
-      "--allow-child-process",
-      "--experimental-vm-modules",
-      "--no-warnings",
-      "-e",
-      NODE_WORKER_ATTESTATION_SOURCE,
-    ],
-    privateIdentity,
-  );
-  if (attestation.status !== 0 || attestation.stdout?.trim() !== "sytui-node-worker") {
-    return null;
+      identity: privateIdentity,
+    };
+  } finally {
+    if (!admitted) releasePrivateRuntimeLease(privateImage.lease);
   }
-  const finalIdentity = readExecutableIdentity(privateExecutable);
-  if (finalIdentity === null || !sameNodeWorkerIdentity(privateIdentity, finalIdentity)) {
-    return null;
-  }
-  return { executable: privateExecutable, version, permissionFlag, identity: privateIdentity };
 }
 
 function isSha256Digest(value: string | undefined): value is string {
   return value !== undefined && /^[a-f0-9]{64}$/u.test(value);
 }
 
-function privateNodeWorkerImage(executable: string): string | null {
-  let directory: string | null = null;
+function privateNodeWorkerImage(executable: string): PrivateNodeWorkerImage | null {
+  const lease = createPrivateRuntimeLease();
+  if (lease === null) return null;
+  let retained = false;
   let sourceDescriptor: number | null = null;
   let privateDescriptor: number | null = null;
   try {
-    directory = mkdtempSync("/tmp/sytui-node-worker-");
+    const { directory } = lease;
     const privateExecutable =
       process.platform === "darwin"
         ? join(directory, "bin", basename(executable))
@@ -417,11 +435,9 @@ function privateNodeWorkerImage(executable: string): string | null {
     ) {
       throw new Error("private Node worker image failed final verification");
     }
-    privateRuntimeDirectories.add(directory);
-    registerPrivateRuntimeCleanup();
-    return privateExecutable;
+    retained = true;
+    return { executable: privateExecutable, lease };
   } catch {
-    if (directory !== null) removePrivateRuntimeDirectory(directory);
     return null;
   } finally {
     if (sourceDescriptor !== null) {
@@ -438,6 +454,7 @@ function privateNodeWorkerImage(executable: string): string | null {
         // The private descriptor is private to this materialization attempt.
       }
     }
+    if (!retained) releasePrivateRuntimeLease(lease);
   }
 }
 
@@ -509,24 +526,6 @@ function chmodPrivateDirectory(directory: string): void {
   // worker after the host has attested its private image.
   if (process.platform === "darwin") chmodSync(join(directory, "bin"), 0o500);
   chmodSync(directory, 0o500);
-}
-
-function registerPrivateRuntimeCleanup(): void {
-  if (privateRuntimeCleanupRegistered) return;
-  privateRuntimeCleanupRegistered = true;
-  process.once("exit", () => {
-    for (const directory of privateRuntimeDirectories) removePrivateRuntimeDirectory(directory);
-  });
-}
-
-function removePrivateRuntimeDirectory(directory: string): void {
-  try {
-    chmodSync(directory, 0o700);
-    if (process.platform === "darwin") chmodSync(join(directory, "bin"), 0o700);
-    rmSync(directory, { recursive: true, force: true });
-  } catch {
-    // Cleanup is best effort after the private runtime has been abandoned.
-  }
 }
 
 function detachNodeWorkerRuntime(runtime: CachedNodeWorkerRuntime): NodeWorkerRuntime {

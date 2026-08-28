@@ -36,6 +36,11 @@ import {
   nodePermissionArgumentsForTrusted,
   resolveTrustedNodeWorkerRuntime,
 } from "../src/process-permission.ts";
+import {
+  createPrivateRuntimeLease,
+  releasePrivateRuntimeLease,
+  type PrivateRuntimeLease,
+} from "../src/private-runtime.ts";
 import { trustedDarwinProcessEnvironment } from "../src/darwin-process-boundary.ts";
 import { openConfigurationFile, spawnProcess } from "../src/process-launcher.ts";
 import { observeProcessClose, ProcessComponentRunner } from "../src/process-runner.ts";
@@ -95,6 +100,12 @@ function requireNodePermissionArguments(): readonly string[] {
 function requireChildPid(pid: number | undefined): number {
   if (pid === undefined) throw new Error("test process did not expose a pid");
   return pid;
+}
+
+function requirePrivateRuntimeLease(): PrivateRuntimeLease {
+  const lease = createPrivateRuntimeLease();
+  if (lease === null) throw new Error("private runtime lease could not be created");
+  return lease;
 }
 
 function killIfRunning(child: ReturnType<typeof spawn>): void {
@@ -172,6 +183,12 @@ function runConcurrentWorkerProbe(source: string): Promise<ChildResult> {
       resolve({ status, stdout, stderr });
     });
   });
+}
+
+async function terminateProbe(child: ReturnType<typeof spawn>): Promise<void> {
+  if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  await new Promise<void>((resolve) => child.once("close", () => resolve()));
 }
 
 function parseConcurrentWorkerSnapshot(result: ChildResult): ConcurrentWorkerSnapshot {
@@ -407,6 +424,141 @@ describe("production process boundary launchers", () => {
         expect(snapshot.privateMode & 0o222).toBe(0);
         expect(snapshot.privateInode).not.toBe(snapshot.sourceInode);
         expect(snapshot.digest).toMatch(/^[a-f0-9]{64}$/u);
+      }
+    },
+  );
+
+  it.skipIf(!supportedNodeWorkerRuntime)(
+    "eagerly removes a private image when runtime attestation fails",
+    async () => {
+      const processPermissionUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";',
+        'import { tmpdir } from "node:os";',
+        `const fixture = mkdtempSync(${JSON.stringify(`${tmpdir()}/sytui-attestation-test-`)});`,
+        "const executable = `${fixture}/node`;",
+        'writeFileSync(executable, "#!/bin/sh\\nexit 1\\n");',
+        "chmodSync(executable, 0o755);",
+        'Object.defineProperty(process, "execPath", { value: executable });',
+        `const { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});`,
+        "const runtime = resolveTrustedNodeWorkerRuntime();",
+        "const prefix = `sytui-node-worker-${String(process.pid)}-`;",
+        'const directories = readdirSync("/tmp").filter((name) => name.startsWith(prefix));',
+        "rmSync(fixture, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify({ runtime: runtime === null, directories }));",
+      ].join("\n");
+      const result = await runConcurrentWorkerProbe(source);
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe(JSON.stringify({ runtime: true, directories: [] }));
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "removes a partially-created private runtime despite missing layout entries",
+    async () => {
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";',
+        `const { createPrivateRuntimeLease, releasePrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const lease = createPrivateRuntimeLease();",
+        "if (lease === null) process.exit(71);",
+        "mkdirSync(`${lease.directory}/bin`);",
+        "rmSync(`${lease.directory}/bin`, { recursive: true, force: true });",
+        "chmodSync(lease.directory, 0o500);",
+        "releasePrivateRuntimeLease(lease);",
+        "process.stdout.write(JSON.stringify({ exists: existsSync(lease.directory) }));",
+      ].join("\n");
+      const result = await runConcurrentWorkerProbe(source);
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe(JSON.stringify({ exists: false }));
+    },
+  );
+
+  it.skipIf(!supportedNodeWorkerRuntime)(
+    "cleans the private runtime before honoring SIGTERM",
+    async () => {
+      const processPermissionUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
+      ).href;
+      const source = [
+        `const { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});`,
+        "const runtime = resolveTrustedNodeWorkerRuntime();",
+        "if (runtime === null) process.exit(71);",
+        "process.stdout.write(`${runtime.executable}\\n`);",
+        "setInterval(() => undefined, 1_000);",
+        'setTimeout(() => process.kill(process.pid, "SIGTERM"), 10);',
+      ].join("\n");
+      const result = await runConcurrentWorkerProbe(source);
+      const executable = result.stdout.trim();
+      expect(result.status).toBe(143);
+      expect(executable).toMatch(/^\/tmp\/sytui-node-worker-\d+-[A-Za-z0-9]+\//u);
+      expect(existsSync(executable)).toBe(false);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "reclaims an orphaned runtime without deleting a live or foreign path",
+    async () => {
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const orphanSource = [
+        `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const lease = createPrivateRuntimeLease();",
+        "if (lease === null) process.exit(71);",
+        "process.stdout.write(`${lease.directory}\\n`);",
+        "setInterval(() => undefined, 1_000);",
+      ].join("\n");
+      const orphan = spawn(
+        process.execPath,
+        ["--import", "tsx", "--input-type=module", "-e", orphanSource],
+        {
+          cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+          env: { ...process.env, NODE_OPTIONS: "" },
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      try {
+        const orphanDirectory = await new Promise<string>((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error("orphan probe timed out")), 30_000);
+          orphan.stdout?.setEncoding("utf8");
+          orphan.stdout?.once("data", (chunk: string) => {
+            clearTimeout(timeout);
+            resolve(chunk.trim());
+          });
+          orphan.once("error", (cause) => {
+            clearTimeout(timeout);
+            reject(cause);
+          });
+        });
+        expect(existsSync(orphanDirectory)).toBe(true);
+        orphan.kill("SIGKILL");
+        await terminateProbe(orphan);
+
+        const liveLease = requirePrivateRuntimeLease();
+        const foreignDirectory = mkdtempSync("/tmp/sytui-node-worker-foreign-");
+        try {
+          const scavengerSource = [
+            'import { existsSync } from "node:fs";',
+            `await import(${JSON.stringify(privateRuntimeUrl)});`,
+            `process.stdout.write(JSON.stringify({ orphan: existsSync(${JSON.stringify(orphanDirectory)}), live: existsSync(${JSON.stringify(liveLease.directory)}), foreign: existsSync(${JSON.stringify(foreignDirectory)}) }));`,
+          ].join("\n");
+          const result = await runConcurrentWorkerProbe(scavengerSource);
+          expect(result.status).toBe(0);
+          expect(result.stderr).toBe("");
+          expect(result.stdout).toBe(JSON.stringify({ orphan: false, live: true, foreign: true }));
+        } finally {
+          rmSync(foreignDirectory, { recursive: true, force: true });
+          releasePrivateRuntimeLease(liveLease);
+        }
+      } finally {
+        await terminateProbe(orphan);
       }
     },
   );
