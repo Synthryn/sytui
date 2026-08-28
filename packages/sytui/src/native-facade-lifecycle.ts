@@ -72,7 +72,7 @@ export function attachNativeFacade<State>(
         activeRuns -= 1;
       }
     },
-    close: async () => closeWithBridge(app, bridge, "close"),
+    close: async () => closeWithBridge(app, bridge, "close", activeRuns > 0),
     invalidate: async () => {
       let appStarted = false;
       try {
@@ -92,7 +92,7 @@ export function attachNativeFacade<State>(
         return closeAfterFailure(app, bridge, cause, undefined, true);
       }
     },
-    dispose: async () => closeWithBridge(app, bridge, "dispose"),
+    dispose: async () => closeWithBridge(app, bridge, "dispose", activeRuns > 0),
   });
 }
 
@@ -146,30 +146,42 @@ async function closeWithBridge<State>(
   app: SytuiApp<State>,
   bridge: NativeFacadeBridge<State>,
   operationName: "close" | "dispose",
+  startPublicClose: boolean,
 ): Promise<Awaited<ReturnType<SytuiApp<State>["close"]>>> {
   const failures: unknown[] = [];
-  // Native disposal must run first: its final output drain uses the public
-  // host, which must remain active until the native scheduler has joined.
+  // Begin native disposal before public cleanup so the pre-close hook keeps
+  // the host active until the native scheduler and its final output drain join.
   let bridgeOperation: Promise<void> | undefined;
   try {
     bridgeOperation = bridge.dispose();
   } catch (cause: unknown) {
     failures.push(cause);
   }
-  if (bridgeOperation !== undefined) {
+  let appOperation: Promise<Awaited<ReturnType<SytuiApp<State>["close"]>>> | undefined;
+  const startAppClose = (): void => {
+    try {
+      appOperation = operationName === "close" ? app.close() : app.dispose();
+    } catch (cause: unknown) {
+      failures.push(cause);
+    }
+  };
+  if (startPublicClose) startAppClose();
+  if (!startPublicClose && bridgeOperation !== undefined) {
     try {
       await bridgeOperation;
     } catch (cause: unknown) {
       failures.push(cause);
     }
   }
-  let appOperation: Promise<Awaited<ReturnType<SytuiApp<State>["close"]>>> | undefined;
-  try {
-    appOperation = operationName === "close" ? app.close() : app.dispose();
-  } catch (cause: unknown) {
-    failures.push(cause);
-  }
+  if (!startPublicClose) startAppClose();
   let report: Awaited<ReturnType<SytuiApp<State>["close"]>> | undefined;
+  if (startPublicClose && bridgeOperation !== undefined) {
+    try {
+      await bridgeOperation;
+    } catch (cause: unknown) {
+      failures.push(cause);
+    }
+  }
   if (appOperation !== undefined) {
     try {
       report = await appOperation;
