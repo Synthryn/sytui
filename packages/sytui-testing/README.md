@@ -84,10 +84,11 @@ The benchmark covers initial render, small and large updates, input-to-visible
 updates, Unicode-heavy layout, and bounded long-session memory behavior. Its
 measurements are diagnostic; they are not release claims.
 
-The normal package test command runs a fast correctness smoke suite. Run the
-larger Tier A and dirty-equivalence workloads explicitly, or run both lanes:
+The `test:fast` command runs a correctness smoke suite for quick feedback. The
+full `test` command runs both the smoke and larger stress lanes:
 
 ```sh
+npm run test:fast
 npm run test:stress
-npm run test:all
+npm test
 ```
