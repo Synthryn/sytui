@@ -3,6 +3,7 @@ import { fail } from "node:assert/strict";
 import { expect } from "vitest";
 
 import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
+import type { AccessibilityNode, SceneNode } from "@sytui/spec";
 import {
   Button,
   CATALOGUE,
@@ -16,6 +17,7 @@ import {
 import { requireRender } from "./helpers.ts";
 
 export function assertCatalogueViewport(columns: number, rows: number): number {
+  let accessibilityCoverage = 0;
   for (const entry of CATALOGUE) {
     const example = entry.examples[0] ?? fail(`missing example for ${entry.name}`);
     const rendered = renderExample(example.render(), columns, rows);
@@ -39,30 +41,46 @@ export function assertCatalogueViewport(columns: number, rows: number): number {
     }
 
     const focusOrder = new Set(rendered.interaction.focusOrder.map((nodeId) => nodeId.toString()));
-    for (const node of rendered.result.accessibility.nodes) {
+    const expectedNodes = rendered.scene.nodes.filter(hasSemantics);
+    const accessibilityNodes = rendered.result.accessibility.nodes;
+    expect(accessibilityNodes.length, `${entry.name} accessibility coverage`).toBe(
+      expectedNodes.length,
+    );
+    expect(
+      new Set(accessibilityNodes.map((node) => node.id)),
+      `${entry.name} accessibility node IDs`,
+    ).toEqual(new Set(expectedNodes.map((node) => node.id)));
+    accessibilityCoverage += expectedNodes.length;
+
+    for (const source of expectedNodes) {
+      const node =
+        accessibilityNodes.find((candidate) => candidate.id === source.id) ??
+        fail(`${entry.name} accessibility node for ${source.id}`);
+      const semantics = source.semantics;
       expect(node.name.trim().length, `${entry.name} accessibility name`).toBeGreaterThan(0);
-      const source =
-        rendered.scene.nodes.find((candidate) => candidate.id === node.id) ??
-        fail(`${entry.name} source for ${node.id}`);
+      expect(node.role, `${entry.name} accessibility role for ${source.id}`).toBe(semantics.role);
+      expect(node.name, `${entry.name} accessibility name for ${source.id}`).toBe(semantics.name);
+      expect(node.state, `${entry.name} accessibility state for ${source.id}`).toEqual({
+        checked: semantics.state.checked,
+        disabled: semantics.state.disabled || source.style.interaction.disabled,
+        expanded: semantics.state.expanded,
+        selected: semantics.state.selected,
+      });
       const placement = rendered.result.layout.placements.find(
-        (candidate) => candidate.id === node.id,
+        (candidate) => candidate.id === source.id,
       );
-      expect(
-        node.state.disabled || !source.style.interaction.disabled,
-        `${entry.name} disabled state`,
-      ).toBe(true);
-      expect(node.actions.includes("focus"), `${entry.name} focusable action`).toBe(
-        source.style.interaction.focusable && !node.state.disabled,
+      expect(node.actions, `${entry.name} accessibility actions for ${source.id}`).toEqual(
+        expectedAccessibilityActions(source),
       );
-      expect(node.bounds === null, `${entry.name} accessibility bounds`).toBe(
-        placement?.visible !== true,
+      expect(node.bounds, `${entry.name} accessibility bounds for ${source.id}`).toEqual(
+        accessibilityBounds(placement),
       );
-      expect(focusOrder.has(node.id), `${entry.name} focus order`).toBe(
+      expect(focusOrder.has(node.id), `${entry.name} focus order for ${source.id}`).toBe(
         node.actions.includes("focus") && placement?.visible === true,
       );
     }
   }
-  return CATALOGUE.length;
+  return accessibilityCoverage;
 }
 
 export function assertControlStateMatrix(): number {
@@ -160,4 +178,44 @@ function renderExample(element: UIElement, columns: number, rows: number): Rende
       viewport: { columns, rows },
     }),
   );
+}
+
+type SemanticSceneNode = SceneNode & {
+  readonly semantics: NonNullable<SceneNode["semantics"]>;
+};
+
+function hasSemantics(node: SceneNode): node is SemanticSceneNode {
+  return node.semantics !== null;
+}
+
+function expectedAccessibilityActions(node: SemanticSceneNode): AccessibilityNode["actions"] {
+  if (node.semantics.state.disabled || node.style.interaction.disabled) return [];
+
+  const actions: AccessibilityNode["actions"][number][] = [];
+  if (
+    node.bindings.some(
+      (binding) =>
+        !binding.disabled &&
+        (binding.keyboardRoutes.length > 0 || binding.pointerRoutes.length > 0),
+    )
+  ) {
+    actions.push("activate");
+  }
+  if (node.style.interaction.focusable) actions.push("focus");
+  if (node.props.kind === "input") actions.push("set-value");
+  return actions;
+}
+
+function accessibilityBounds(
+  placement: RenderedElement["result"]["layout"]["placements"][number] | undefined,
+): AccessibilityNode["bounds"] {
+  const clippedRect = placement?.clippedRect;
+  if (clippedRect === null || clippedRect === undefined) return null;
+  return {
+    column: clippedRect.x,
+    coordinateSpace: "surface-cells",
+    height: clippedRect.height,
+    row: clippedRect.y,
+    width: clippedRect.width,
+  };
 }
