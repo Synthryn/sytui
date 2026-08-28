@@ -41,6 +41,10 @@ function requiredNativeIdentity(
   return identity;
 }
 
+const patchedDefineProperty: typeof Object.defineProperty = (target) => target;
+const patchedFreeze: typeof Object.freeze = <Value extends object>(value: Value): Readonly<Value> =>
+  value;
+
 function tamperProvenanceAfterFirstRead(
   provenancePath: string,
   original: string,
@@ -344,6 +348,64 @@ describe("host native loader", () => {
     expect(session.isDisposed()).toBe(true);
     expect(constructed.isDisposed()).toBe(true);
     expect(() => session.dispose()).toThrowError(/SYTUI_NAPI_INVALID_STATE/u);
+  });
+
+  it("keeps both session creation routes hardened after primordials are patched", () => {
+    const options = {
+      platform: "darwin" as const,
+      arch: "arm64" as const,
+      runtime: "node" as const,
+      runtimeVersion: "22.23.2",
+    };
+    const originalDefineProperty = Object.defineProperty;
+    const originalFreeze = Object.freeze;
+    const sessions: Array<ReturnType<typeof createNativeSession>> = [];
+    try {
+      Object.defineProperty = patchedDefineProperty;
+      Object.freeze = patchedFreeze;
+      const binding = loadNativeBinding(options);
+      const created = binding.create();
+      const constructed = new binding.NativeSession();
+      sessions.push(created, constructed);
+
+      for (const session of sessions) {
+        expect(Object.isExtensible(session)).toBe(false);
+        expect(requiredNativeIdentity(session.artifactIdentity)).toEqual(
+          requiredNativeIdentity(binding.artifactIdentity),
+        );
+        expect(Reflect.defineProperty(session, "artifactIdentity", { value: null })).toBe(false);
+        expect(Reflect.set(session, "artifactIdentity", null)).toBe(false);
+      }
+
+      // Object.create has an untyped return in the Node lib, so this models a forged session.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const forgedCreated = Object.create(created) as ReturnType<typeof createNativeSession>;
+      expect(() => forgedCreated.isDisposed()).toThrowError(/invalid receiver/u);
+      expect(() => created.isDisposed.call(forgedCreated)).toThrowError(/invalid receiver/u);
+      expect(() => created.isDisposed.apply(forgedCreated, [])).toThrowError(/invalid receiver/u);
+
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const forgedConstructed = Object.create(constructed) as ReturnType<
+        typeof createNativeSession
+      >;
+      expect(() => forgedConstructed.isDisposed()).toThrowError(/private member|invalid receiver/u);
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const derivedConstructed = Object.create(Reflect.getPrototypeOf(constructed)) as ReturnType<
+        typeof createNativeSession
+      >;
+      expect(() => derivedConstructed.isDisposed()).toThrowError(
+        /private member|invalid receiver/u,
+      );
+      expect(() => forgedConstructed.artifactIdentity).toThrowError(
+        /private member|invalid receiver/u,
+      );
+      expect(created.isDisposed()).toBe(false);
+      expect(constructed.isDisposed()).toBe(false);
+    } finally {
+      Object.defineProperty = originalDefineProperty;
+      Object.freeze = originalFreeze;
+      for (const session of sessions) session.dispose();
+    }
   });
 
   it("rejects an undeclared artifact path before loading", () => {
@@ -755,7 +817,7 @@ async function waitForReadyInputEvents(
     throw new Error("native artifact does not expose pending ready input events");
   }
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (pendingReadyInputEvents() >= expected) return;
+    if (pendingReadyInputEvents.call(session) >= expected) return;
     await new Promise<void>((resolve) => setImmediate(resolve));
   }
   throw new Error(`native input events did not become ready: expected ${expected}`);

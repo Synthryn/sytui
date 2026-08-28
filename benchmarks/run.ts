@@ -72,7 +72,7 @@ function exerciseNativeAdapter(nodeCount: number): void {
     if (commitWithContext === undefined) {
       throw new Error("native benchmark artifact does not expose commit context");
     }
-    const acknowledgement = commitWithContext(nativeCommit(nodeCount), {
+    const acknowledgement = commitWithContext.call(session, nativeCommit(nodeCount), {
       sessionGeneration: "1",
       sceneRevision: String(nodeCount),
       rootEpoch: "1",
@@ -105,12 +105,12 @@ function exerciseNativeAdapter(nodeCount: number): void {
     ) {
       throw new Error("native benchmark artifact does not expose input provenance");
     }
-    const input = feedInputWithAdmission(new TextEncoder().encode("a"));
+    const input = feedInputWithAdmission.call(session, new TextEncoder().encode("a"));
     if (input.count !== 1) {
       throw new Error(`native benchmark admitted ${String(input.count)} input events`);
     }
-    waitForNativeReady(pendingReadyInputEvents, "input completion");
-    const drainedInput = drainInputEventsWithProvenance(input.count);
+    waitForNativeReady(() => pendingReadyInputEvents.call(session), "input completion");
+    const drainedInput = drainInputEventsWithProvenance.call(session, input.count);
     if (drainedInput.events?.length !== input.count) {
       throw new Error("native benchmark dropped a public input record");
     }

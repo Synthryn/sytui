@@ -158,7 +158,7 @@ export function nativeInput(
       "native benchmark input was not admitted",
     );
   }
-  waitForNativeReadyCount(ready, `input ${acknowledgement.admissionId}`);
+  waitForNativeReadyCount(() => ready.call(session), `input ${acknowledgement.admissionId}`);
   const result = drain.call(session, acknowledgement.count);
   if (result.events === undefined || result.events.length !== acknowledgement.count) {
     throw new BenchmarkFailure(

@@ -8,6 +8,8 @@ import {
 } from "./native-provenance.ts";
 
 const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
+const defineProperty = Object.defineProperty;
+const freeze = Object.freeze;
 
 export type NativeArtifactIdentityFailure = (message: string, path: string) => Error;
 
@@ -30,16 +32,28 @@ export interface NativeArtifactIdentity {
 export function freezeNativeArtifactValue<Value extends object>(
   value: Value,
   identity: NativeArtifactIdentity | undefined,
+  receiverGuard?: (receiver: unknown) => void,
 ): Readonly<Value> {
   if (identity !== undefined) {
-    Object.defineProperty(value, "artifactIdentity", {
-      configurable: false,
-      enumerable: false,
-      value: identity,
-      writable: false,
-    });
+    if (receiverGuard === undefined) {
+      defineProperty(value, "artifactIdentity", {
+        configurable: false,
+        enumerable: false,
+        value: identity,
+        writable: false,
+      });
+    } else {
+      defineProperty(value, "artifactIdentity", {
+        configurable: false,
+        enumerable: false,
+        get(this: unknown): NativeArtifactIdentity {
+          receiverGuard(this);
+          return identity;
+        },
+      });
+    }
   }
-  return Object.freeze(value);
+  return freeze(value);
 }
 
 export interface VerifiedNativeArtifactInput {
@@ -119,7 +133,7 @@ export function verifiedNativeArtifactIdentity(
   }
   const route = `native-node-api:${cell}:${target}:${NATIVE_PROVENANCE_SCHEMA.runtimeAbi}`;
   const routeHash = createHash("sha256").update(route).digest("hex");
-  return Object.freeze({
+  return freeze({
     artifact: input.descriptor.path,
     artifactPath: input.artifactPath,
     bytes: input.artifactSize,

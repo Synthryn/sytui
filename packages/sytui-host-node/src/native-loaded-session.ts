@@ -1,21 +1,38 @@
 import type { InputCompositionPhase, InputParserSignal } from "./input-parser-types.ts";
-import type {
-  NativeCommitContext,
-  NativeInputFeedAcknowledgement,
-  NativeSessionHandle,
-} from "./native.ts";
+import type { NativeCommitContext, NativeSessionHandle } from "./native.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
+export type NativeSessionReceiverGuard = (receiver: unknown) => void;
+export type NativeRequiredSessionMethods = Pick<
+  NativeSessionHandle,
+  | "dispose"
+  | "close"
+  | "isDisposed"
+  | "commit"
+  | "drainEvents"
+  | "pendingEvents"
+  | "feedInput"
+  | "drainInputEvents"
+  | "pendingInputEvents"
+  | "resize"
+  | "drainOutput"
+  | "pendingOutput"
+  | "lastFrameRevision"
+>;
+
+const defineProperty = Object.defineProperty;
 
 export function nativeOptionalWaitForCommit(
   value: Readonly<Record<string, unknown>>,
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
+  receiverGuard: NativeSessionReceiverGuard,
 ): Pick<NativeSessionHandle, "waitForCommit"> {
   const waitForCommit = value.wait_for_commit ?? value.waitForCommit;
   if (typeof waitForCommit !== "function") return {};
   return {
-    waitForCommit(transaction: string): boolean {
+    waitForCommit(this: unknown, transaction: string): boolean {
+      receiverGuard(this);
       const result: unknown = waitForCommit.call(value, transaction);
       if (typeof result !== "boolean") {
         throw invalidArtifact(
@@ -32,69 +49,107 @@ export function nativeOptionalWaitForCommit(
 export function installNativeLoadedSessionMethods(
   target: NativeSessionHandle,
   handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
 ): void {
   if (handle.commitWithContext !== undefined) {
-    Object.defineProperty(target, "commitWithContext", {
-      value: (bytes: Uint8Array, context: NativeCommitContext) =>
-        handle.commitWithContext?.(bytes, context),
+    defineProperty(target, "commitWithContext", {
+      value: function (this: unknown, bytes: Uint8Array, context: NativeCommitContext) {
+        receiverGuard(this);
+        return handle.commitWithContext?.(bytes, context);
+      },
     });
   }
   if (handle.drainInputEventsWithProvenance !== undefined) {
-    Object.defineProperty(target, "drainInputEventsWithProvenance", {
-      value: (maximum: number) => handle.drainInputEventsWithProvenance?.(maximum),
+    defineProperty(target, "drainInputEventsWithProvenance", {
+      value: function (this: unknown, maximum: number) {
+        receiverGuard(this);
+        return handle.drainInputEventsWithProvenance?.(maximum);
+      },
     });
   }
   if (handle.feedInputWithAdmission !== undefined) {
-    Object.defineProperty(target, "feedInputWithAdmission", {
-      value: (bytes: Uint8Array) => handle.feedInputWithAdmission?.(bytes),
+    defineProperty(target, "feedInputWithAdmission", {
+      value: function (this: unknown, bytes: Uint8Array) {
+        receiverGuard(this);
+        return handle.feedInputWithAdmission?.(bytes);
+      },
     });
   }
   if (handle.eof !== undefined) {
-    Object.defineProperty(target, "eof", { value: () => handle.eof?.() });
+    defineProperty(target, "eof", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.eof?.();
+      },
+    });
   }
   if (handle.signal !== undefined) {
-    Object.defineProperty(target, "signal", {
-      value: (signal: InputParserSignal): NativeInputFeedAcknowledgement | undefined =>
-        handle.signal?.(signal),
+    defineProperty(target, "signal", {
+      value: function (this: unknown, signal: InputParserSignal) {
+        receiverGuard(this);
+        return handle.signal?.(signal);
+      },
     });
   }
   if (handle.composition !== undefined) {
-    Object.defineProperty(target, "composition", {
-      value: (
+    defineProperty(target, "composition", {
+      value: function (
+        this: unknown,
         phase: InputCompositionPhase,
         preedit: string,
         cursor: number,
-      ): NativeInputFeedAcknowledgement | undefined => handle.composition?.(phase, preedit, cursor),
+      ) {
+        receiverGuard(this);
+        return handle.composition?.(phase, preedit, cursor);
+      },
     });
   }
   if (handle.lastAppliedCommit !== undefined) {
-    Object.defineProperty(target, "lastAppliedCommit", {
-      value: () => handle.lastAppliedCommit?.() ?? null,
+    defineProperty(target, "lastAppliedCommit", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.lastAppliedCommit?.() ?? null;
+      },
     });
   }
   if (handle.peekOutputWithProvenance !== undefined) {
-    Object.defineProperty(target, "peekOutputWithProvenance", {
-      value: () => handle.peekOutputWithProvenance?.() ?? null,
+    defineProperty(target, "peekOutputWithProvenance", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.peekOutputWithProvenance?.() ?? null;
+      },
     });
   }
   if (handle.drainOutputWithProvenance !== undefined) {
-    Object.defineProperty(target, "drainOutputWithProvenance", {
-      value: (maximum: number) => handle.drainOutputWithProvenance?.(maximum) ?? null,
+    defineProperty(target, "drainOutputWithProvenance", {
+      value: function (this: unknown, maximum: number) {
+        receiverGuard(this);
+        return handle.drainOutputWithProvenance?.(maximum) ?? null;
+      },
     });
   }
   if (handle.pendingReadyEvents !== undefined) {
-    Object.defineProperty(target, "pendingReadyEvents", {
-      value: () => handle.pendingReadyEvents?.() ?? 0,
+    defineProperty(target, "pendingReadyEvents", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.pendingReadyEvents?.() ?? 0;
+      },
     });
   }
   if (handle.waitForCommit !== undefined) {
-    Object.defineProperty(target, "waitForCommit", {
-      value: (transaction: string) => handle.waitForCommit?.(transaction) ?? false,
+    defineProperty(target, "waitForCommit", {
+      value: function (this: unknown, transaction: string) {
+        receiverGuard(this);
+        return handle.waitForCommit?.(transaction) ?? false;
+      },
     });
   }
   if (handle.pendingReadyInputEvents !== undefined) {
-    Object.defineProperty(target, "pendingReadyInputEvents", {
-      value: () => handle.pendingReadyInputEvents?.() ?? 0,
+    defineProperty(target, "pendingReadyInputEvents", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.pendingReadyInputEvents?.() ?? 0;
+      },
     });
   }
 }

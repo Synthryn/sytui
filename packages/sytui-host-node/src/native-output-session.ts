@@ -1,4 +1,5 @@
 import type { NativeOutputChunk, NativeSessionHandle } from "./native.ts";
+import type { NativeSessionReceiverGuard } from "./native-loaded-session.ts";
 
 type NativeArtifactError = (message: string, artifactPath: string) => Error;
 
@@ -46,20 +47,23 @@ export function nativeOptionalOutputMethods(
   value: Readonly<Record<string, unknown>>,
   artifactPath: string,
   invalidArtifact: NativeArtifactError,
+  receiverGuard: NativeSessionReceiverGuard,
 ): NativeOutputMethods {
   const peek = value.peek_output_with_provenance ?? value.peekOutputWithProvenance;
   const drain = value.drain_output_with_provenance ?? value.drainOutputWithProvenance;
   return {
     ...(isFunction(peek)
       ? {
-          peekOutputWithProvenance(): NativeOutputChunk | null {
+          peekOutputWithProvenance(this: unknown): NativeOutputChunk | null {
+            receiverGuard(this);
             return nativeOutputChunk(peek.call(value), artifactPath, invalidArtifact);
           },
         }
       : {}),
     ...(isFunction(drain)
       ? {
-          drainOutputWithProvenance(maximum: number): NativeOutputChunk | null {
+          drainOutputWithProvenance(this: unknown, maximum: number): NativeOutputChunk | null {
+            receiverGuard(this);
             return nativeOutputChunk(drain.call(value, maximum), artifactPath, invalidArtifact);
           },
         }

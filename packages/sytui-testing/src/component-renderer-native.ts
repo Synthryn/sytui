@@ -217,7 +217,7 @@ async function waitForNativeCommitAsync(
 ): Promise<void> {
   const pendingReady = session.pendingReadyEvents;
   for (let turn = 0; turn < MAX_NATIVE_READY_TURNS; turn += 1) {
-    const ready = pendingReady === undefined ? session.pendingEvents() : pendingReady();
+    const ready = pendingReady === undefined ? session.pendingEvents() : pendingReady.call(session);
     if (ready > 0) return;
     await nextNativeTurn();
   }

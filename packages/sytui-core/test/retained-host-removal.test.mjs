@@ -90,3 +90,48 @@ test("retained host guard scans live identifiers inside template interpolations"
     rmSync(root, { force: true, recursive: true });
   }
 });
+
+test("retained host guard parses module forms and generated declarations without string false positives", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-retained-host-"));
+  try {
+    const sourceDirectory = join(root, "packages", "sytui-core", "src");
+    const artifactDirectory = join(root, "packages", "sytui-core", "dist");
+    mkdirSync(sourceDirectory, { recursive: true });
+    mkdirSync(artifactDirectory, { recursive: true });
+    writeFileSync(
+      join(sourceDirectory, "negative.ts"),
+      [
+        "/* RetainedHost */",
+        "const text = 'RetainedHost';",
+        "const importText = \"import './memory-host';\";",
+        "const moduleRecord = { from: './memory-host' };",
+        "// require('./memory-host');",
+        "const template = `RetainedHost`;",
+        "const expression = `${'RetainedHost'}`;",
+        "const pattern = /RetainedHost/;\n",
+      ].join("\n"),
+    );
+    writeFileSync(join(sourceDirectory, "side-effect.ts"), 'import "./memory-host";\n');
+    assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
+    rmSync(join(sourceDirectory, "side-effect.ts"));
+    writeFileSync(join(sourceDirectory, "dynamic.ts"), 'void import("./memory-host");\n');
+    assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
+    rmSync(join(sourceDirectory, "dynamic.ts"));
+    writeFileSync(join(sourceDirectory, "exports.ts"), 'export * from "./memory-host";\n');
+    assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
+    rmSync(join(sourceDirectory, "exports.ts"));
+    writeFileSync(join(sourceDirectory, "require.ts"), 'const value = require("./memory-host");\n');
+    assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
+    rmSync(join(sourceDirectory, "require.ts"));
+    writeFileSync(join(artifactDirectory, "live.js"), "export const RetainedHost = true;\n");
+    assert.throws(() => assertRetainedHostRemoval(root), /identifier remains/u);
+    rmSync(join(artifactDirectory, "live.js"));
+    writeFileSync(
+      join(artifactDirectory, "live.d.ts"),
+      "export declare const RetainedHost: string;\n",
+    );
+    assert.throws(() => assertRetainedHostRemoval(root), /identifier remains/u);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});

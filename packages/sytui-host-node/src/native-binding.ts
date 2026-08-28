@@ -2,7 +2,10 @@ import {
   freezeNativeArtifactValue,
   type NativeArtifactIdentity,
 } from "./native-artifact-identity.ts";
-import { installNativeLoadedSessionMethods } from "./native-loaded-session.ts";
+import {
+  installNativeLoadedSessionMethods,
+  type NativeSessionReceiverGuard,
+} from "./native-loaded-session.ts";
 import {
   nativeSessionHandle,
   type NativeCommitAcknowledgement,
@@ -11,7 +14,6 @@ import {
   type NativeSessionDiagnostics,
   type NativeSessionHandle,
 } from "./native.ts";
-
 type NativeSessionConstructor = new () => unknown;
 
 export function loadedNativeSession(
@@ -28,11 +30,17 @@ export function loadedNativeSession(
         artifactPath,
         artifactIdentity,
       );
-      installNativeLoadedSessionMethods(this, this.#handle);
-      freezeNativeArtifactValue(this, artifactIdentity);
+      const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
+        if (receiver !== this) {
+          throw new TypeError("native session method called with an invalid receiver");
+        }
+      };
+      installNativeLoadedSessionMethods(this, this.#handle, receiverGuard);
+      freezeNativeArtifactValue(this, artifactIdentity, receiverGuard);
     }
 
     get artifactIdentity(): NativeArtifactIdentity | undefined {
+      void this.#handle;
       return artifactIdentity;
     }
 

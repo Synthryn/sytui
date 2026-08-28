@@ -2,7 +2,11 @@ import { parseNativeGeometry, type NativeInteractionGeometry } from "./native-ge
 import { nativeFrameSnapshot, type NativeFrameSnapshot } from "./native-frame.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
-import { nativeOptionalWaitForCommit } from "./native-loaded-session.ts";
+import {
+  nativeOptionalWaitForCommit,
+  type NativeRequiredSessionMethods,
+  type NativeSessionReceiverGuard,
+} from "./native-loaded-session.ts";
 import { nativeOptionalOutputMethods } from "./native-output-session.ts";
 import { markNativeLoaderError } from "./native-loader-error.ts";
 import {
@@ -541,10 +545,21 @@ type NativeOptionalSessionMethods = Pick<
   | "drainOutputWithProvenance"
 >;
 
-function nativeOptionalSessionMethods(
+type NativeOptionalInputMethods = Pick<
+  NativeSessionHandle,
+  | "commitWithContext"
+  | "drainInputEventsWithProvenance"
+  | "feedInputWithAdmission"
+  | "eof"
+  | "signal"
+  | "composition"
+>;
+
+function nativeOptionalInputMethods(
   value: NativeSessionValue,
   artifactPath: string,
-): NativeOptionalSessionMethods {
+  receiverGuard: NativeSessionReceiverGuard,
+): NativeOptionalInputMethods {
   const commitWithContext = value.commit_with_context ?? value.commitWithContext;
   const drainInputEventsWithProvenance =
     value.drain_input_events_with_provenance ?? value.drainInputEventsWithProvenance;
@@ -552,32 +567,14 @@ function nativeOptionalSessionMethods(
   const eof = value.eof;
   const signal = value.signal;
   const composition = value.composition;
-  const lastAppliedCommit = value.last_applied_commit ?? value.lastAppliedCommit;
-  const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
-  const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
   return {
-    ...(isFunction(pendingReadyEvents)
-      ? {
-          pendingReadyEvents(): number {
-            return nativeCount(pendingReadyEvents.call(value), "ready event count", artifactPath);
-          },
-        }
-      : {}),
-    ...(isFunction(pendingReadyInputEvents)
-      ? {
-          pendingReadyInputEvents(): number {
-            return nativeCount(
-              pendingReadyInputEvents.call(value),
-              "ready input count",
-              artifactPath,
-            );
-          },
-        }
-      : {}),
     ...(isFunction(commitWithContext)
       ? {
-          commitWithContext(bytes: Uint8Array, context: NativeCommitContext) {
-            return nativeCommitAcknowledgement(
+          commitWithContext: guardedNativeMethod<
+            [Uint8Array, NativeCommitContext],
+            NativeCommitAcknowledgement
+          >(receiverGuard, (bytes, context) =>
+            nativeCommitAcknowledgement(
               commitWithContext.call(
                 value,
                 bytes,
@@ -591,72 +588,100 @@ function nativeOptionalSessionMethods(
                 context.overlays,
               ),
               artifactPath,
-            );
-          },
+            ),
+          ),
         }
       : {}),
     ...(isFunction(drainInputEventsWithProvenance)
       ? {
-          drainInputEventsWithProvenance(maximum: number): NativeInputDrain {
-            return nativeInputDrain(
-              drainInputEventsWithProvenance.call(value, maximum),
-              artifactPath,
-              invalidNativeArtifact,
-            );
-          },
+          drainInputEventsWithProvenance: guardedNativeMethod<[number], NativeInputDrain>(
+            receiverGuard,
+            (maximum) =>
+              nativeInputDrain(
+                drainInputEventsWithProvenance.call(value, maximum),
+                artifactPath,
+                invalidNativeArtifact,
+              ),
+          ),
         }
       : {}),
     ...(isFunction(feedInputWithAdmission)
       ? {
-          feedInputWithAdmission(bytes: Uint8Array): NativeInputFeedAcknowledgement {
-            return nativeInputFeedAcknowledgement(
-              feedInputWithAdmission.call(value, bytes),
-              artifactPath,
-              invalidNativeArtifact,
-            );
-          },
+          feedInputWithAdmission: guardedNativeMethod<[Uint8Array], NativeInputFeedAcknowledgement>(
+            receiverGuard,
+            (bytes) =>
+              nativeInputFeedAcknowledgement(
+                feedInputWithAdmission.call(value, bytes),
+                artifactPath,
+                invalidNativeArtifact,
+              ),
+          ),
         }
       : {}),
     ...(isFunction(eof)
       ? {
-          eof(): NativeInputFeedAcknowledgement {
-            return nativeInputFeedAcknowledgement(
-              eof.call(value),
-              artifactPath,
-              invalidNativeArtifact,
-            );
-          },
+          eof: guardedNativeMethod<[], NativeInputFeedAcknowledgement>(receiverGuard, () =>
+            nativeInputFeedAcknowledgement(eof.call(value), artifactPath, invalidNativeArtifact),
+          ),
         }
       : {}),
     ...(isFunction(signal)
       ? {
-          signal(signalName: InputParserSignal): NativeInputFeedAcknowledgement {
-            return nativeInputFeedAcknowledgement(
-              signal.call(value, signalName),
-              artifactPath,
-              invalidNativeArtifact,
-            );
-          },
+          signal: guardedNativeMethod<[InputParserSignal], NativeInputFeedAcknowledgement>(
+            receiverGuard,
+            (signalName) =>
+              nativeInputFeedAcknowledgement(
+                signal.call(value, signalName),
+                artifactPath,
+                invalidNativeArtifact,
+              ),
+          ),
         }
       : {}),
     ...(isFunction(composition)
       ? {
-          composition(
-            phase: InputCompositionPhase,
-            preedit: string,
-            cursor: number,
-          ): NativeInputFeedAcknowledgement {
-            return nativeInputFeedAcknowledgement(
+          composition: guardedNativeMethod<
+            [InputCompositionPhase, string, number],
+            NativeInputFeedAcknowledgement
+          >(receiverGuard, (phase, preedit, cursor) =>
+            nativeInputFeedAcknowledgement(
               composition.call(value, phase, preedit, cursor),
               artifactPath,
               invalidNativeArtifact,
-            );
-          },
+            ),
+          ),
         }
       : {}),
-    ...nativeOptionalWaitForCommit(value, artifactPath, invalidNativeArtifact),
-    ...nativeOptionalAppliedCommit(lastAppliedCommit, value, artifactPath),
-    ...nativeOptionalOutputMethods(value, artifactPath, invalidNativeArtifact),
+  };
+}
+
+function nativeOptionalSessionMethods(
+  value: NativeSessionValue,
+  artifactPath: string,
+  receiverGuard: NativeSessionReceiverGuard,
+): NativeOptionalSessionMethods {
+  const lastAppliedCommit = value.last_applied_commit ?? value.lastAppliedCommit;
+  const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
+  const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
+  return {
+    ...(isFunction(pendingReadyEvents)
+      ? {
+          pendingReadyEvents: guardedNativeMethod<[], number>(receiverGuard, () =>
+            nativeCount(pendingReadyEvents.call(value), "ready event count", artifactPath),
+          ),
+        }
+      : {}),
+    ...(isFunction(pendingReadyInputEvents)
+      ? {
+          pendingReadyInputEvents: guardedNativeMethod<[], number>(receiverGuard, () =>
+            nativeCount(pendingReadyInputEvents.call(value), "ready input count", artifactPath),
+          ),
+        }
+      : {}),
+    ...nativeOptionalInputMethods(value, artifactPath, receiverGuard),
+    ...nativeOptionalWaitForCommit(value, artifactPath, invalidNativeArtifact, receiverGuard),
+    ...nativeOptionalAppliedCommit(lastAppliedCommit, value, artifactPath, receiverGuard),
+    ...nativeOptionalOutputMethods(value, artifactPath, invalidNativeArtifact, receiverGuard),
   };
 }
 
@@ -664,21 +689,38 @@ function nativeOptionalAppliedCommit(
   value: unknown,
   session: NativeSessionValue,
   artifactPath: string,
+  receiverGuard: NativeSessionReceiverGuard,
 ): Pick<NativeSessionHandle, "lastAppliedCommit"> {
   if (!isFunction(value)) return {};
   return {
-    lastAppliedCommit(): NativeAppliedCommit | null {
+    lastAppliedCommit(this: unknown): NativeAppliedCommit | null {
+      receiverGuard(this);
       return nativeAppliedCommit(value.call(session), artifactPath);
     },
   };
 }
 
-export function nativeSessionHandle(
-  value: unknown,
+interface NativeSessionState {
+  disposed: boolean;
+  wakeHandler: (() => void) | null;
+}
+
+function guardedNativeMethod<Arguments extends readonly unknown[], Result>(
+  receiverGuard: NativeSessionReceiverGuard,
+  operation: (...args: Arguments) => Result,
+): (this: unknown, ...args: Arguments) => Result {
+  return function (this: unknown, ...args: Arguments): Result {
+    receiverGuard(this);
+    return operation(...args);
+  };
+}
+
+function nativeRequiredSessionMethods(
+  value: NativeSessionValue,
   artifactPath: string,
-  artifactIdentity?: NativeArtifactIdentity,
-): NativeSessionHandle {
-  assertNativeSessionValue(value, artifactPath);
+  receiverGuard: NativeSessionReceiverGuard,
+  state: NativeSessionState,
+): NativeRequiredSessionMethods {
   const dispose = value.dispose;
   const isDisposed = value.isDisposed;
   const commit = value.commit;
@@ -691,24 +733,16 @@ export function nativeSessionHandle(
   const drainOutput = value.drainOutput;
   const pendingOutput = value.pendingOutput;
   const lastFrameRevision = value.lastFrameRevision;
-  const setWakeHandler = value.setWakeHandler;
-  const wakeCount = value.wakeCount;
-  let disposed = false;
-  let wakeHandler: (() => void) | null = null;
-  const guardedWakeHandler = (): void => {
-    if (!disposed) wakeHandler?.();
-  };
-  const handle: NativeSessionHandle = {
-    ...nativeOptionalSessionMethods(value, artifactPath),
-    dispose() {
+  return {
+    dispose: guardedNativeMethod<[], void>(receiverGuard, () => {
       dispose.call(value);
-      disposed = true;
-    },
-    close() {
+      state.disposed = true;
+    }),
+    close: guardedNativeMethod<[], void>(receiverGuard, () => {
       dispose.call(value);
-      disposed = true;
-    },
-    isDisposed() {
+      state.disposed = true;
+    }),
+    isDisposed: guardedNativeMethod<[], boolean>(receiverGuard, () => {
       const result: unknown = isDisposed.call(value);
       if (typeof result !== "boolean") {
         throw new NativeLoaderError(
@@ -718,17 +752,18 @@ export function nativeSessionHandle(
         );
       }
       return result;
-    },
-    commit(bytes: Uint8Array): NativeCommitAcknowledgement {
-      return nativeCommitAcknowledgement(commit.call(value, bytes), artifactPath);
-    },
-    drainEvents(maximum: number): readonly NativeSemanticEvent[] {
-      return nativeSemanticEvents(drainEvents.call(value, maximum), artifactPath);
-    },
-    pendingEvents(): number {
-      return nativeCount(pendingEvents.call(value), "pending event count", artifactPath);
-    },
-    feedInput(bytes: Uint8Array): number {
+    }),
+    commit: guardedNativeMethod<[Uint8Array], NativeCommitAcknowledgement>(receiverGuard, (bytes) =>
+      nativeCommitAcknowledgement(commit.call(value, bytes), artifactPath),
+    ),
+    drainEvents: guardedNativeMethod<[number], readonly NativeSemanticEvent[]>(
+      receiverGuard,
+      (maximum) => nativeSemanticEvents(drainEvents.call(value, maximum), artifactPath),
+    ),
+    pendingEvents: guardedNativeMethod<[], number>(receiverGuard, () =>
+      nativeCount(pendingEvents.call(value), "pending event count", artifactPath),
+    ),
+    feedInput: guardedNativeMethod<[Uint8Array], number>(receiverGuard, (bytes) => {
       const result: unknown = feedInput.call(value, bytes);
       if (!isSafeCount(result)) {
         throw new NativeLoaderError(
@@ -738,29 +773,54 @@ export function nativeSessionHandle(
         );
       }
       return result;
-    },
-    drainInputEvents(maximum: number): Uint8Array {
-      const result: unknown = drainInputEvents.call(value, maximum);
-      return nativeBytes(result, "input event drain", artifactPath);
-    },
-    pendingInputEvents(): number {
-      return nativeCount(pendingInputEvents.call(value), "pending input count", artifactPath);
-    },
-    resize(columns: number, rows: number): NativeResizeAcknowledgement {
-      return nativeResizeAcknowledgement(resize.call(value, columns, rows), artifactPath);
-    },
-    drainOutput(maximum: number): Uint8Array {
-      const result: unknown = drainOutput.call(value, maximum);
-      return nativeBytes(result, "terminal output drain", artifactPath);
-    },
-    pendingOutput(): number {
-      return nativeCount(pendingOutput.call(value), "pending output count", artifactPath);
-    },
-    lastFrameRevision(): string | null {
-      return nativeRevision(lastFrameRevision.call(value), artifactPath);
-    },
-    diagnostics(): NativeSessionDiagnostics {
-      if (disposed || isDisposed.call(value) === true) {
+    }),
+    drainInputEvents: guardedNativeMethod<[number], Uint8Array>(receiverGuard, (maximum) =>
+      nativeBytes(drainInputEvents.call(value, maximum), "input event drain", artifactPath),
+    ),
+    pendingInputEvents: guardedNativeMethod<[], number>(receiverGuard, () =>
+      nativeCount(pendingInputEvents.call(value), "pending input count", artifactPath),
+    ),
+    resize: guardedNativeMethod<[number, number], NativeResizeAcknowledgement>(
+      receiverGuard,
+      (columns, rows) =>
+        nativeResizeAcknowledgement(resize.call(value, columns, rows), artifactPath),
+    ),
+    drainOutput: guardedNativeMethod<[number], Uint8Array>(receiverGuard, (maximum) =>
+      nativeBytes(drainOutput.call(value, maximum), "terminal output drain", artifactPath),
+    ),
+    pendingOutput: guardedNativeMethod<[], number>(receiverGuard, () =>
+      nativeCount(pendingOutput.call(value), "pending output count", artifactPath),
+    ),
+    lastFrameRevision: guardedNativeMethod<[], string | null>(receiverGuard, () =>
+      nativeRevision(lastFrameRevision.call(value), artifactPath),
+    ),
+  };
+}
+
+export function nativeSessionHandle(
+  value: unknown,
+  artifactPath: string,
+  artifactIdentity?: NativeArtifactIdentity,
+): NativeSessionHandle {
+  assertNativeSessionValue(value, artifactPath);
+  const setWakeHandler = value.setWakeHandler;
+  const wakeCount = value.wakeCount;
+  const state: NativeSessionState = { disposed: false, wakeHandler: null };
+  let handle: NativeSessionHandle | undefined;
+  const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
+    if (receiver !== handle) {
+      throw new TypeError("native session method called with an invalid receiver");
+    }
+  };
+  const guardedWakeHandler = (): void => {
+    if (!state.disposed) state.wakeHandler?.();
+  };
+  const createdHandle: NativeSessionHandle = {
+    ...nativeOptionalSessionMethods(value, artifactPath, receiverGuard),
+    ...nativeRequiredSessionMethods(value, artifactPath, receiverGuard, state),
+    diagnostics(this: NativeSessionHandle): NativeSessionDiagnostics {
+      receiverGuard(this);
+      if (state.disposed || this.isDisposed()) {
         return Object.freeze({
           disposed: true,
           pendingEvents: 0,
@@ -779,15 +839,18 @@ export function nativeSessionHandle(
         lastFrameRevision: this.lastFrameRevision(),
       });
     },
-    setWakeHandler(handler: (() => void) | null): void {
+    setWakeHandler(this: unknown, handler: (() => void) | null): void {
+      receiverGuard(this);
       setWakeHandler.call(value, handler === null ? null : guardedWakeHandler);
-      wakeHandler = handler;
+      state.wakeHandler = handler;
     },
-    wakeCount(): number {
+    wakeCount(this: unknown): number {
+      receiverGuard(this);
       return nativeCount(wakeCount.call(value), "wake count", artifactPath);
     },
   };
-  return freezeNativeArtifactValue(handle, artifactIdentity);
+  handle = createdHandle;
+  return freezeNativeArtifactValue(createdHandle, artifactIdentity, receiverGuard);
 }
 
 export function asNativeBinding(
