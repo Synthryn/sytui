@@ -38,7 +38,10 @@ import {
   nodePermissionArgumentsForTrusted,
   resolveTrustedNodeWorkerRuntime,
 } from "../src/process-permission.ts";
-import { PRIVATE_RUNTIME_SCAVENGE_MAX_WORK } from "../src/private-runtime-cleanup.ts";
+import {
+  PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
+  PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
+} from "../src/private-runtime-cleanup.ts";
 import { trustedDarwinProcessEnvironment } from "../src/darwin-process-boundary.ts";
 import {
   type ConfigurationFdOwner,
@@ -201,6 +204,7 @@ interface ForcedCleanupSnapshot {
 interface ScavengerSnapshot {
   readonly rootEntries: number;
   readonly runtimeEntries: number;
+  readonly remainingEntries: number;
 }
 
 interface LazyScavengingSnapshot {
@@ -467,11 +471,42 @@ function parseScavengerSnapshot(value: string): ScavengerSnapshot {
     !("runtimeEntries" in parsed) ||
     typeof parsed.runtimeEntries !== "number" ||
     !Number.isSafeInteger(parsed.runtimeEntries) ||
-    parsed.runtimeEntries < 0
+    parsed.runtimeEntries < 0 ||
+    !("remainingEntries" in parsed) ||
+    typeof parsed.remainingEntries !== "number" ||
+    !Number.isSafeInteger(parsed.remainingEntries) ||
+    parsed.remainingEntries < 0
   ) {
     throw new Error("fair scavenger probe returned an invalid snapshot");
   }
-  return { rootEntries: parsed.rootEntries, runtimeEntries: parsed.runtimeEntries };
+  return {
+    rootEntries: parsed.rootEntries,
+    runtimeEntries: parsed.runtimeEntries,
+    remainingEntries: parsed.remainingEntries,
+  };
+}
+
+async function runFairScavengerLaunches(
+  source: string,
+  environment: NodeJS.ProcessEnv,
+  initialEntries: number,
+  maximumAttempts: number,
+): Promise<readonly ScavengerSnapshot[]> {
+  const snapshots: ScavengerSnapshot[] = [];
+  let rootEntries = initialEntries;
+  let remainingEntries = initialEntries;
+  for (let attempt = 0; attempt < maximumAttempts; attempt += 1) {
+    const result = await runConcurrentWorkerProbe(source, environment);
+    if (result.status !== 0) throw new Error(`fair scavenger probe failed: ${result.stderr}`);
+    if (result.stderr !== "")
+      throw new Error(`fair scavenger probe wrote stderr: ${result.stderr}`);
+    const snapshot = parseScavengerSnapshot(result.stdout);
+    snapshots.push(snapshot);
+    rootEntries = snapshot.rootEntries;
+    remainingEntries = snapshot.remainingEntries;
+    if (remainingEntries === 0 && rootEntries === 0) break;
+  }
+  return snapshots;
 }
 
 function parseLazyScavengingSnapshot(value: string): LazyScavengingSnapshot {
@@ -845,6 +880,57 @@ describe("production process boundary launchers", () => {
   );
 
   it.skipIf(process.platform === "win32")(
+    "does not rewrite a same-uid hardlinked scavenger cursor victim",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-cursor-hardlink-"));
+      const probeEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+        TMPDIR: runtimeRoot,
+      };
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { chmodSync, existsSync, linkSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        "const victim = join(root, 'cursor-victim');",
+        "const cursor = join(root, '.sytui-scavenge-cursor');",
+        "writeFileSync(victim, 'cursor-victim-data');",
+        "chmodSync(victim, 0o600);",
+        "linkSync(victim, cursor);",
+        "const orphan = mkdtempSync(join(root, 'sytui-node-worker-2000000000-'));",
+        "writeFileSync(join(orphan, '.sytui-owner'), 'sytui-node-worker-owner-v1\\npid=2000000000\\nstart=dead\\n');",
+        "chmodSync(join(orphan, '.sytui-owner'), 0o600);",
+        `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "initializePrivateRuntime();",
+        "const temporary = readdirSync(root).some((name) => name.startsWith('.sytui-scavenge-cursor-'));",
+        "const result = { orphan: existsSync(orphan), victim: readFileSync(victim, 'utf8'), cursor: readFileSync(cursor, 'utf8'), links: statSync(victim).nlink, temporary };",
+        "rmSync(root, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify(result));",
+      ].join("\n");
+      try {
+        const result = await runConcurrentWorkerProbe(source, probeEnvironment);
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            orphan: false,
+            victim: "cursor-victim-data",
+            cursor: "cursor-victim-data",
+            links: 2,
+            temporary: false,
+          }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
     "retains ownership across a bounded mid-removal failure and retries it",
     async () => {
       const privateRuntimeUrl = pathToFileURL(
@@ -998,6 +1084,42 @@ describe("production process boundary launchers", () => {
     },
   );
 
+  it.skipIf(process.platform === "win32")(
+    "reaches an orphaned runtime beyond the legacy directory-entry cutoff",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-deep-scavenger-"));
+      const probeEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+        TMPDIR: runtimeRoot,
+      };
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        `const runtimeRoot = ${JSON.stringify(runtimeRoot)};`,
+        "for (let index = 0; index < 5_000; index += 1) writeFileSync(join(runtimeRoot, 'noise-' + String(index)), 'x');",
+        "const orphan = mkdtempSync(join(runtimeRoot, 'sytui-node-worker-2000000000-'));",
+        "writeFileSync(join(orphan, '.sytui-owner'), 'sytui-node-worker-owner-v1\\npid=2000000000\\nstart=dead\\n');",
+        "chmodSync(join(orphan, '.sytui-owner'), 0o600);",
+        `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "initializePrivateRuntime();",
+        "process.stdout.write(JSON.stringify({ removed: !existsSync(orphan) }));",
+      ].join("\n");
+      try {
+        const result = await runConcurrentWorkerProbe(source, probeEnvironment);
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(JSON.stringify({ removed: true }));
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.skipIf(!supportedNodeWorkerRuntime)(
     "keeps SIGTERM host-controlled and exposes explicit runtime cleanup",
     async () => {
@@ -1065,6 +1187,43 @@ describe("production process boundary launchers", () => {
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toBe(JSON.stringify({ removed: true }));
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "rotates shutdown cleanup when an earlier runtime exceeds its budget",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-before-exit-fair-runtime-"));
+      const probeEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+        TMPDIR: runtimeRoot,
+      };
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync, readdirSync, writeFileSync } from "node:fs";',
+        `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const first = createPrivateRuntimeLease();",
+        "const second = createPrivateRuntimeLease();",
+        "if (first === null || second === null) process.exit(71);",
+        `for (let index = 0; index < ${String(PRIVATE_RUNTIME_CLEANUP_MAX_WORK * 2)}; index += 1) writeFileSync(first.directory + '/entry-' + String(index), 'x');`,
+        "process.once('exit', () => {",
+        "  const names = readdirSync(process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '');",
+        "  const quarantines = names.filter((name) => name.startsWith('sytui-node-worker-quarantine-')).length;",
+        "  process.stdout.write(JSON.stringify({ first: existsSync(first.directory), second: existsSync(second.directory), quarantines }));",
+        "});",
+      ].join("\n");
+      try {
+        const result = await runConcurrentWorkerProbe(source, probeEnvironment);
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(JSON.stringify({ first: false, second: false, quarantines: 1 }));
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });
       }
@@ -1490,19 +1649,25 @@ describe("production process boundary launchers", () => {
           "initializePrivateRuntime();",
           "const names = readdirSync(root);",
           "const runtimeEntries = names.filter((name) => name.startsWith('sytui-node-worker-')).length;",
-          "process.stdout.write(JSON.stringify({ rootEntries: names.length, runtimeEntries }));",
+          "const remainingEntries = names.filter((name) => name.startsWith('sytui-node-worker-quarantine-')).length;",
+          "process.stdout.write(JSON.stringify({ rootEntries: names.length, runtimeEntries, remainingEntries }));",
         ].join("\n");
-        for (let attempt = 0; attempt < 24; attempt += 1) {
-          const result = await runConcurrentWorkerProbe(scannerSource, probeEnvironment);
-          expect(result.status).toBe(0);
-          expect(result.stderr).toBe("");
-          const snapshot = parseScavengerSnapshot(result.stdout);
+        const maximumAttempts = Math.max(48, initialEntries * 16);
+        const snapshots = await runFairScavengerLaunches(
+          scannerSource,
+          probeEnvironment,
+          initialEntries,
+          maximumAttempts,
+        );
+        for (const snapshot of snapshots) {
           expect(snapshot.rootEntries).toBeLessThanOrEqual(initialEntries + 1);
           maximumEntries = Math.max(maximumEntries, snapshot.runtimeEntries);
-          remaining = snapshot.runtimeEntries;
+          expect(snapshot.remainingEntries).toBeLessThanOrEqual(remaining);
+          remaining = snapshot.remainingEntries;
         }
         expect(remaining).toBe(0);
         expect(maximumEntries).toBeLessThanOrEqual(initialEntries);
+        expect(snapshots.at(-1)?.rootEntries).toBe(0);
         expect(readdirSync(runtimeRoot)).toEqual([]);
       } finally {
         await terminateProbe(host);

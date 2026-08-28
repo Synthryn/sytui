@@ -31,8 +31,8 @@ export const PRIVATE_RUNTIME_LOCK_MODE = 0o600;
 export const PRIVATE_RUNTIME_NOFOLLOW = constants.O_NOFOLLOW;
 export const PRIVATE_RUNTIME_CLEANUP_MAX_WORK = 4_096;
 export const PRIVATE_RUNTIME_CLEANUP_MAX_MS = 250;
-export const PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES = 4_096;
 export const PRIVATE_RUNTIME_SCAVENGE_MAX_WORK = 8_192;
+export const PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES = PRIVATE_RUNTIME_SCAVENGE_MAX_WORK;
 export const PRIVATE_RUNTIME_SCAVENGE_MAX_MS = 250;
 
 const PRIVATE_RUNTIME_OWNER_RECORD_PATTERN = new RegExp(
@@ -171,6 +171,7 @@ export function isPrivateRuntimeLockStats(stats: Stats): boolean {
     uid !== null &&
     stats.uid === uid &&
     (stats.mode & 0o077) === 0 &&
+    stats.nlink === 1 &&
     Number.isSafeInteger(stats.dev) &&
     Number.isSafeInteger(stats.ino)
   );
