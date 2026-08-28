@@ -73,9 +73,10 @@ The native package currently declares these artifact cells:
 - Windows: `win32-arm64`, `win32-x64`.
 
 The runtime chooses exactly one artifact for the current OS, architecture, and
-Linux libc. A missing or incompatible cell is not repaired by selecting an
-older engine. The final runtime is Rust-backed; migration-only TypeScript
-engine options are not an application compatibility path.
+Linux libc. A missing or corrupted artifact, or an incompatible cell, is not
+repaired by selecting an older engine. The final runtime is Rust-backed;
+migration-only TypeScript engine options are not an application compatibility
+path.
 
 ## Unsupported runtime and artifact cells
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -9,10 +9,19 @@ const REPOSITORY_ROOT = join(PACKAGE_ROOT, "../..");
 const TYPESCRIPT_CLI = join(REPOSITORY_ROOT, "node_modules/typescript/bin/tsc");
 const PRODUCT_GUIDE_FIXTURE = join(import.meta.dirname, "fixtures/product-guide.ts");
 const MIGRATION_GUIDE_FIXTURE = join(import.meta.dirname, "fixtures/migration-guide.tsx");
+const FACADE_MANIFEST = join(REPOSITORY_ROOT, "packages/sytui/package.json");
+const HOST_MANIFEST = join(REPOSITORY_ROOT, "packages/sytui-host-node/package.json");
+const NATIVE_ARTIFACT_MANIFEST = join(
+  REPOSITORY_ROOT,
+  "packages/sytui-host-node/native-artifacts.json",
+);
 const readDoc = (path) => readFileSync(join(PACKAGE_ROOT, path), "utf8");
 const specManifest = JSON.parse(
   readFileSync(join(PACKAGE_ROOT, "../../spec/sytui/manifest.json"), "utf8"),
 );
+const facadeManifest = JSON.parse(readFileSync(FACADE_MANIFEST, "utf8"));
+const hostManifest = JSON.parse(readFileSync(HOST_MANIFEST, "utf8"));
+const nativeArtifactManifest = JSON.parse(readFileSync(NATIVE_ARTIFACT_MANIFEST, "utf8"));
 
 test("keeps public documentation aligned with the facade contracts", () => {
   const readme = readDoc("README.md");
@@ -90,6 +99,17 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(migration, /\| `@sytui\/controllers`\s+\|/u);
   assert.match(migration, /Node\.js.*`>=22 <25`/su);
   assert.match(migration, /Bun.*`>=1\.3 <2`/su);
+  assert.match(migration, /missing or corrupted artifact.*incompatible cell/su);
+  assert.match(migration, new RegExp(`Node\\.js.*${facadeManifest.engines.node}`, "su"));
+  assert.match(migration, new RegExp(`Bun.*${hostManifest.engines.bun}`, "su"));
+  assert.deepEqual(
+    [...migration.matchAll(/`((?:darwin|linux|win32)-[^`]+)`/gu)]
+      .map((match) => match[1])
+      .toSorted((left, right) => left.localeCompare(right)),
+    nativeArtifactManifest.cells
+      .map((cell) => cell.id)
+      .toSorted((left, right) => left.localeCompare(right)),
+  );
   for (const errorCode of [
     "SYTUI_NATIVE_ARTIFACT_INVALID",
     "SYTUI_NATIVE_API_UNSUPPORTED",
@@ -101,6 +121,20 @@ test("keeps public documentation aligned with the facade contracts", () => {
   ]) {
     assert.match(migration, new RegExp(errorCode, "u"));
   }
+  const remedyByErrorCode = {
+    SYTUI_NATIVE_ARTIFACT_INVALID: "Rebuild or install the complete native package",
+    SYTUI_NATIVE_API_UNSUPPORTED: "Install a supported Node or Bun version",
+    SYTUI_NATIVE_PLATFORM_UNSUPPORTED: "Use a declared artifact cell",
+    SYTUI_NATIVE_ARTIFACT_MISSING: "Build/pack the complete host closure",
+    SYTUI_NATIVE_LOAD_FAILED: "Verify the runtime, platform cell, checksum, and provenance",
+    SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED: "Discard the incomplete archive",
+    SYTUI_NATIVE_ENGINE_MIGRATION_ONLY: "Remove that option and run through the native facade",
+  };
+  for (const [errorCode, remedy] of Object.entries(remedyByErrorCode)) {
+    const row = migration.split("\n").find((line) => line.includes("`" + errorCode + "`"));
+    assert.ok(row, `missing migration remedy row: ${errorCode}`);
+    assert.match(row, new RegExp(remedy, "u"));
+  }
   assert.match(migration, /Node `22\.23\.2`/u);
   assert.match(migration, /Bun `1\.3\.14`/u);
   for (const link of [
@@ -110,6 +144,27 @@ test("keeps public documentation aligned with the facade contracts", () => {
     "[route matrix](../STABILITY.md#terminal-route-matrix)",
   ]) {
     assert.equal(migration.includes(link), true, `missing migration link: ${link}`);
+  }
+  for (const target of ["./quickstart.md", "./api.md", "../STABILITY.md"]) {
+    assert.equal(
+      existsSync(join(PACKAGE_ROOT, "docs", target)),
+      true,
+      `missing link target: ${target}`,
+    );
+  }
+  const migrationFixture = readFileSync(MIGRATION_GUIDE_FIXTURE, "utf8");
+  for (const [label, source] of [
+    ["guide", migration],
+    ["strict fixture", migrationFixture],
+  ]) {
+    const imports = new Set(
+      [...source.matchAll(/\bfrom\s+["']([^"']+)["']/gu)].map((match) => match[1]),
+    );
+    assert.deepEqual(
+      [...imports].toSorted((left, right) => left.localeCompare(right)),
+      ["@sytui/testing", "sytui", "sytui/ui"].toSorted((left, right) => left.localeCompare(right)),
+      `${label} must use only public runtime and test roots`,
+    );
   }
 
   assert.match(readme, /@jsxImportSource sytui/u);
