@@ -1,5 +1,4 @@
-import { segmentUnicode } from "@sytui/core";
-import { TextInputController } from "../src/index.ts";
+import { graphemeSegments, TextInputController } from "../src/index.ts";
 
 function dispatch(controller: TextInputController, key: string): void {
   const result = controller.dispatch({ kind: "keyboard", key });
@@ -12,9 +11,7 @@ function insert(controller: TextInputController, text: string): void {
 }
 
 export function fullBoundaries(value: string): readonly number[] {
-  const result = segmentUnicode({ text: value });
-  if (!result.ok) throw new Error(result.error.code);
-  return [0, ...result.value.clusters.map((cluster) => cluster.sourceEnd)];
+  return [0, ...graphemeSegments(value).map((cluster) => cluster.end)];
 }
 
 function cursorPath(controller: TextInputController): readonly number[] {

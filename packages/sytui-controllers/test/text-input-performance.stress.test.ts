@@ -1,33 +1,21 @@
-import { describe, expect, it, vi } from "vitest";
-import type { UnicodeSegmentRequest, UnicodeSegmentation } from "@sytui/core";
-import type { ContractResult } from "@sytui/spec";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TextInputController } from "../src/index.ts";
-
-type CoreSegmenter = (request: UnicodeSegmentRequest) => ContractResult<UnicodeSegmentation>;
-
-type CoreModule = Record<string, unknown> & { readonly segmentUnicode: CoreSegmenter };
 
 const segmentation = vi.hoisted(() => ({
   calls: 0,
   maximumInputLength: 0,
 }));
 
-vi.mock("@sytui/core", async () => {
-  const actual = await vi.importActual<CoreModule>("@sytui/core");
-  return {
-    ...actual,
-    segmentUnicode: (request: Parameters<typeof actual.segmentUnicode>[0]) => {
-      segmentation.calls += 1;
-      if (typeof request.text === "string") {
-        segmentation.maximumInputLength = Math.max(
-          segmentation.maximumInputLength,
-          request.text.length,
-        );
-      }
-      return actual.segmentUnicode(request);
-    },
-  };
-});
+type SegmentMethod = (this: Intl.Segmenter, text: string) => Intl.Segments;
+const nativeSegment: unknown = Object.getOwnPropertyDescriptor(
+  Intl.Segmenter.prototype,
+  "segment",
+)?.value;
+if (!isSegmentMethod(nativeSegment)) throw new Error("Intl.Segmenter.segment is unavailable");
+
+function isSegmentMethod(value: unknown): value is SegmentMethod {
+  return typeof value === "function";
+}
 
 function dispatch(
   controller: TextInputController,
@@ -43,6 +31,17 @@ function insert(controller: TextInputController, text: string): void {
 }
 
 describe("TextInputController long-value editing budget", () => {
+  beforeEach(() => {
+    vi.spyOn(Intl.Segmenter.prototype, "segment").mockImplementation(function (
+      this: Intl.Segmenter,
+      text: string,
+    ) {
+      segmentation.calls += 1;
+      segmentation.maximumInputLength = Math.max(segmentation.maximumInputLength, text.length);
+      return Reflect.apply(nativeSegment, this, [text]);
+    });
+  });
+
   it("skips Unicode segmentation for an independent ASCII value", () => {
     segmentation.calls = 0;
     const value = "x".repeat(65_000);
