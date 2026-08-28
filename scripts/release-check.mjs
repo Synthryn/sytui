@@ -1136,7 +1136,7 @@ export function runReleaseCheck({
   temporaryRoot,
 } = {}) {
   const source = assertCleanReleaseSource(root);
-  const plan = assertPlan(root);
+  const plan = assertPlan(root, { mode: "release" });
   const contract = assertReleaseContract(root);
   const aggregate = assertNativeAggregateCandidate(root);
   const candidateSnapshot = aggregateFileSnapshot(aggregate.directory, root);
@@ -1146,6 +1146,7 @@ export function runReleaseCheck({
     process.stdout.write(
       `release: ${String(plan.tasks.length)} plan tasks, ${String(contract.packageNames.length)} private packages, ${String(aggregate.cells)} native cells\n`,
     );
+    process.stdout.write(`release: plan sha256 ${plan.digest}\n`);
     process.stdout.write("release: native provenance\n");
     execute(
       process.execPath,
@@ -1155,11 +1156,13 @@ export function runReleaseCheck({
       execution.environment,
     );
     assertCleanReleaseSource(root, source);
+    assertPlan(root, { mode: "release", expected: plan });
     assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
     for (const step of GATE_STEPS) {
       process.stdout.write(`release: ${step.label}\n`);
       execute(NPM_COMMAND, step.args, root, step.label, execution.environment);
       assertCleanReleaseSource(root, source);
+      assertPlan(root, { mode: "release", expected: plan });
       assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
     }
     assertNativeAggregateCandidate(root);
@@ -1172,6 +1175,7 @@ export function runReleaseCheck({
       execution.environment,
     );
     assertCleanReleaseSource(root, source);
+    assertPlan(root, { mode: "release", expected: plan });
     assertNativeAggregateCandidate(root);
     assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
     if (publishDryRun) {

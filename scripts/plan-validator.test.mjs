@@ -1,13 +1,23 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import {
   assertPlan,
+  CANONICAL_FINDING_ROWS,
+  CANONICAL_TASK_IDS,
   parsePlan,
   RELEASE_TASK_IDS,
+  TERMINAL_DISPOSITIONS,
   validatePlan,
   VALID_STATUSES,
 } from "./plan-validator.mjs";
@@ -21,6 +31,22 @@ function task(id, status = "Pending", dependencies = []) {
 
 function fixturePlan(tasks, suffix = "") {
   return `${tasks.join("\n")}\n${suffix}`;
+}
+
+function canonicalDispositionTable() {
+  return [
+    "| Findings | Final disposition | Owning tasks |",
+    "| --- | --- | --- |",
+    ...CANONICAL_FINDING_ROWS.map((row) => `| ${row.join(" | ")} |`),
+  ].join("\n");
+}
+
+function releasePlan(overrides = new Map()) {
+  const tasks = CANONICAL_TASK_IDS.map((id) => {
+    const taskStatus = overrides.get(id) ?? "Complete";
+    return task(id, taskStatus);
+  });
+  return fixturePlan(tasks, canonicalDispositionTable());
 }
 
 void test("validates a dependency graph and exposes immutable task records", () => {
@@ -82,17 +108,169 @@ void test("rejects dependency cycles with a terse path", () => {
   );
 });
 
-void test("requires the release task set only for the release-file entry point", () => {
+void test("requires the canonical task set only in explicit release mode", () => {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-plan-validator-"));
   try {
     writeFileSync(join(fixture, "PLAN.md"), fixturePlan([task("TASK-001", "Complete")]));
-    assert.throws(() => assertPlan(fixture), /plan task TASK-002 is missing/u);
-    assert.equal(RELEASE_TASK_IDS.length, 169);
-    const result = assertPlan(fixture, { requiredTaskIds: ["TASK-001"] });
+    assert.throws(() => assertPlan(fixture, { mode: "release" }), /plan task TASK-002 is missing/u);
+    assert.equal(RELEASE_TASK_IDS.length, 188);
+    assert.equal(RELEASE_TASK_IDS.at(-1), "TASK-169");
+    assert.equal(RELEASE_TASK_IDS.includes("TASK-059A"), true);
+    assert.equal(RELEASE_TASK_IDS.includes("TASK-143G"), true);
+    assert.equal(RELEASE_TASK_IDS.includes("TASK-150F"), true);
+    assert.equal(RELEASE_TASK_IDS.includes("TASK-158B"), true);
+    const result = assertPlan(fixture, { mode: "progress", requiredTaskIds: ["TASK-001"] });
     assert.equal(result.tasks.length, 1);
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
+});
+
+void test("accepts the complete canonical release plan and rejects missing or extra task ids", () => {
+  assert.doesNotThrow(() => validatePlan(releasePlan(), { mode: "release" }));
+
+  const missing = releasePlan().replace(/### \[TASK-059A\][\s\S]*?(?=### \[TASK-059B\])/u, "");
+  assert.throws(
+    () => validatePlan(missing, { mode: "release" }),
+    /plan task TASK-059A is missing/u,
+  );
+
+  const extra = `${releasePlan()}\n### [TASK-170] Extra task\n\n- **Status:** Complete\n- **Depends on:** None\n`;
+  assert.throws(
+    () => validatePlan(extra, { mode: "release" }),
+    /plan task TASK-170 is not in the canonical inventory/u,
+  );
+});
+
+void test("requires every canonical release task, including TASK-169, to be Complete", () => {
+  const incomplete = releasePlan(new Map([["TASK-169", "Pending"]]));
+  assert.throws(
+    () => validatePlan(incomplete, { mode: "release" }),
+    /plan release task TASK-169 must be Complete/u,
+  );
+});
+
+void test("hashes an opened plan and detects mutation or replacement on revalidation", () => {
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-plan-validator-identity-"));
+  try {
+    const planPath = join(fixture, "PLAN.md");
+    const source = releasePlan();
+    writeFileSync(planPath, source);
+    const initial = assertPlan(fixture, { mode: "release" });
+    assert.match(initial.digest, /^[a-f0-9]{64}$/u);
+
+    appendFileSync(planPath, "\n");
+    assert.throws(
+      () => assertPlan(fixture, { mode: "release", expected: initial }),
+      /plan file changed while the release gate was running/u,
+    );
+
+    const previousPath = join(fixture, "PLAN.previous");
+    renameSync(planPath, previousPath);
+    writeFileSync(planPath, source);
+    assert.throws(
+      () => assertPlan(fixture, { mode: "release", expected: initial }),
+      /plan file changed while the release gate was running/u,
+    );
+    const restored = assertPlan(fixture, { mode: "release" });
+    assert.equal(restored.digest, initial.digest);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test(
+  "opens only a regular non-symlink plan file",
+  { skip: process.platform === "win32" },
+  () => {
+    const fixture = mkdtempSync(join(tmpdir(), "sytui-plan-validator-symlink-"));
+    const target = join(fixture, "target.md");
+    try {
+      writeFileSync(target, releasePlan());
+      symlinkSync(target, join(fixture, "PLAN.md"));
+      assert.throws(
+        () => assertPlan(fixture, { mode: "release" }),
+        /plan file is not a regular file/u,
+      );
+    } finally {
+      rmSync(fixture, { force: true, recursive: true });
+    }
+  },
+);
+
+void test("requires exactly one dependency declaration for every task", () => {
+  const dependencyLine = "- **Depends on:** None\n";
+  const missing = releasePlan().replace(dependencyLine, "");
+  assert.throws(
+    () => validatePlan(missing, { mode: "release" }),
+    /plan task TASK-001 has no dependency declaration/u,
+  );
+
+  const duplicate = releasePlan().replace(dependencyLine, `${dependencyLine}${dependencyLine}`);
+  assert.throws(
+    () => validatePlan(duplicate, { mode: "release" }),
+    /plan task TASK-001 has duplicate dependency declarations/u,
+  );
+});
+
+void test("requires the canonical finding table and exact terminal dispositions in release mode", () => {
+  const source = releasePlan();
+  assert.doesNotThrow(() => validatePlan(source, { mode: "release" }));
+  const firstRow = `| ${CANONICAL_FINDING_ROWS[0].join(" | ")} |`;
+  const table = canonicalDispositionTable();
+
+  assert.throws(
+    () => validatePlan(source.replace(table, ""), { mode: "release" }),
+    /canonical finding disposition table is missing/u,
+  );
+  assert.throws(
+    () => validatePlan(`${source}\n${table}`, { mode: "release" }),
+    /canonical finding disposition table is duplicated/u,
+  );
+
+  const prefix = source.replace(
+    firstRow,
+    "| PERF-01, PERF-03 | Implemented eventually maybe | TASK-076-TASK-083 |",
+  );
+  assert.throws(() => validatePlan(prefix, { mode: "release" }), /unresolved disposition/u);
+
+  const omitted = source.replace(`${firstRow}\n`, "");
+  assert.throws(
+    () => validatePlan(omitted, { mode: "release" }),
+    /canonical finding disposition table has 55 rows/u,
+  );
+
+  const extra = source.replace(
+    `${firstRow}\n`,
+    `${firstRow}\n| EXTRA-001 | Implemented | TASK-001 |\n`,
+  );
+  assert.throws(
+    () => validatePlan(extra, { mode: "release" }),
+    /canonical finding disposition table has 57 rows/u,
+  );
+  const detachedExtra = `${source}\n| EXTRA-001 | Implemented eventually maybe | TASK-001 |`;
+  assert.throws(
+    () => validatePlan(detachedExtra, { mode: "release" }),
+    /unresolved disposition|finding table contains an extra row/u,
+  );
+
+  const duplicate = source.replace(firstRow, `| ${CANONICAL_FINDING_ROWS[1].join(" | ")} |`);
+  assert.throws(
+    () => validatePlan(duplicate, { mode: "release" }),
+    /finding table row is duplicated/u,
+  );
+
+  const blank = source.replace(firstRow, "|  | Implemented | TASK-076-TASK-083 |");
+  assert.throws(() => validatePlan(blank, { mode: "release" }), /blank finding/u);
+
+  const omittedColumn = source.replace(
+    "| Findings | Final disposition | Owning tasks |",
+    "| Findings | Final disposition |",
+  );
+  assert.throws(
+    () => validatePlan(omittedColumn, { mode: "release" }),
+    /canonical finding disposition table header is invalid/u,
+  );
 });
 
 void test("rejects final closure before every earlier parsed task is complete", () => {
@@ -128,11 +306,17 @@ void test("rejects unresolved finding dispositions and accepts final disposition
   );
   assert.throws(() => validatePlan(negated), /plan finding AUDIT-1 has unresolved disposition/u);
 
-  const notApplicable = fixturePlan(
+  const unsupported = fixturePlan(
     [task("TASK-001")],
-    "| Finding | Final disposition |\n| --- | --- |\n| AUDIT-1 | Not applicable |\n",
+    "| Finding | Final disposition |\n| --- | --- |\n| AUDIT-1 | Explicitly unsupported |\n",
   );
-  assert.doesNotThrow(() => validatePlan(notApplicable));
+  assert.doesNotThrow(() => validatePlan(unsupported));
+  assert.deepEqual(TERMINAL_DISPOSITIONS, [
+    "Implemented",
+    "Removed",
+    "Rejected with evidence",
+    "Explicitly unsupported",
+  ]);
 });
 
 void test("rejects unresolved structured finding records", () => {
@@ -159,6 +343,21 @@ void test("CLI reports one-line validation errors without a stack", () => {
   }
 });
 
+void test("CLI only applies the strict inventory and completion gate in release mode", () => {
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-plan-validator-release-cli-"));
+  try {
+    writeFileSync(join(fixture, "PLAN.md"), releasePlan());
+    const result = spawnSync(process.execPath, [MODULE_PATH, "--release", fixture], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /plan: valid \(188 tasks, sha256 [a-f0-9]{64}\)\n/u);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
 void test("parses task headings without treating ordinary headings as tasks", () => {
   const source = `## Notes\n\n\`\`\`markdown\n### [TASK-999] Not a task\n- **Status:** Unknown\n\`\`\`\n\n${task("TASK-001")}\n## End\n`;
   assert.equal(parsePlan(source).length, 1);
@@ -171,6 +370,14 @@ void test("ignores fenced task fields and rejects an unclosed fence", () => {
     () => parsePlan(`${task("TASK-001")}\n\`\`\`text\n`),
     /plan contains an unclosed code fence/u,
   );
+});
+
+void test("uses CommonMark fence closers and keeps pseudo-closers fenced", () => {
+  const pseudoCloser = `${task("TASK-001")}\n\`\`\`text\n${task("TASK-999", "Unknown")}\n\`\`\` trailing text\n`;
+  assert.throws(() => parsePlan(pseudoCloser), /plan contains an unclosed code fence/u);
+
+  const validCloser = `${task("TASK-001")}\n\`\`\`text\n- **Status:** Unknown\n\`\`\`   \n`;
+  assert.doesNotThrow(() => validatePlan(validCloser));
 });
 
 void test("ignores reviewer format examples inside fenced blocks", () => {

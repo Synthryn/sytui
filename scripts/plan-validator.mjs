@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import { lstatSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -8,18 +9,284 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PLAN_FILE = "PLAN.md";
 const TASK_ID_PATTERN = /^TASK-\d{3}[A-Z]*$/u;
 const TASK_HEADING_PATTERN = /^### \[(TASK-[^\]\r\n]+)\][^\r\n]*$/u;
-const FENCE_PATTERN = /^\s*(`{3,}|~{3,})/u;
+const FENCE_OPENER_PATTERN = /^( {0,3})(`{3,}|~{3,})(.*)$/u;
+const FENCE_CLOSER_PATTERN = /^( {0,3})(`{3,}|~{3,})[ \t]*$/u;
 const STATUS_PATTERN = /^[ \t]*[-*][ \t]+\*\*Status:\*\*[ \t]*([^\r\n]*)$/gmu;
 const DEPENDS_PATTERN = /^[ \t]*[-*][ \t]+\*\*Depends on:\*\*[ \t]*([^\r\n]*)$/gmu;
 const VALID_STATUSES = Object.freeze(["Pending", "In Progress", "Blocked", "Complete"]);
 const VALID_STATUS_SET = new Set(VALID_STATUSES);
-const RELEASE_TASK_IDS = Object.freeze(
-  Array.from({ length: 169 }, (_, index) => `TASK-${String(index + 1).padStart(3, "0")}`),
-);
-const FINAL_DISPOSITION_PATTERN =
-  /^(?:implemented|removed|fixed|resolved|closed|complete|pass(?:ed)?|rejected\s+with\s+evidence|explicitly\s+unsupported|not\s+applicable)\b/iu;
-const UNRESOLVED_DISPOSITION_PATTERN =
-  /^(?:accepted|open|pending|blocked|unresolved|in\s+progress|outstanding|todo|not\s+(?:implemented|removed|fixed|resolved|closed|complete)|partially\s+(?:implemented|fixed|resolved|complete)|will\s+(?:be\s+)?(?:implemented|removed|fixed|resolved|closed|complete))\b/iu;
+const CANONICAL_TASK_IDS = Object.freeze([
+  "TASK-001",
+  "TASK-002",
+  "TASK-003",
+  "TASK-004",
+  "TASK-005",
+  "TASK-006",
+  "TASK-007",
+  "TASK-008",
+  "TASK-009",
+  "TASK-010",
+  "TASK-011",
+  "TASK-012",
+  "TASK-013",
+  "TASK-014",
+  "TASK-015",
+  "TASK-016",
+  "TASK-017",
+  "TASK-018",
+  "TASK-019",
+  "TASK-020",
+  "TASK-021",
+  "TASK-022",
+  "TASK-023",
+  "TASK-024",
+  "TASK-025",
+  "TASK-026",
+  "TASK-027",
+  "TASK-028",
+  "TASK-029",
+  "TASK-030",
+  "TASK-031",
+  "TASK-032",
+  "TASK-033",
+  "TASK-034",
+  "TASK-035",
+  "TASK-036",
+  "TASK-037",
+  "TASK-038",
+  "TASK-039",
+  "TASK-040",
+  "TASK-041",
+  "TASK-042",
+  "TASK-043",
+  "TASK-044",
+  "TASK-045",
+  "TASK-046",
+  "TASK-047",
+  "TASK-048",
+  "TASK-049",
+  "TASK-050",
+  "TASK-051",
+  "TASK-052",
+  "TASK-053",
+  "TASK-054",
+  "TASK-055",
+  "TASK-056",
+  "TASK-057",
+  "TASK-058",
+  "TASK-059",
+  "TASK-059A",
+  "TASK-059B",
+  "TASK-060",
+  "TASK-061",
+  "TASK-062",
+  "TASK-063",
+  "TASK-064",
+  "TASK-065",
+  "TASK-066",
+  "TASK-067",
+  "TASK-068",
+  "TASK-069",
+  "TASK-070",
+  "TASK-071",
+  "TASK-072",
+  "TASK-073",
+  "TASK-074",
+  "TASK-075",
+  "TASK-076",
+  "TASK-077",
+  "TASK-078",
+  "TASK-079",
+  "TASK-080",
+  "TASK-081",
+  "TASK-082",
+  "TASK-083",
+  "TASK-084",
+  "TASK-085",
+  "TASK-086",
+  "TASK-087",
+  "TASK-088",
+  "TASK-089",
+  "TASK-090",
+  "TASK-091",
+  "TASK-092",
+  "TASK-093",
+  "TASK-094",
+  "TASK-095",
+  "TASK-096",
+  "TASK-097",
+  "TASK-098",
+  "TASK-099",
+  "TASK-100",
+  "TASK-101",
+  "TASK-102",
+  "TASK-103",
+  "TASK-104",
+  "TASK-105",
+  "TASK-106",
+  "TASK-107",
+  "TASK-108",
+  "TASK-109",
+  "TASK-110",
+  "TASK-111",
+  "TASK-112",
+  "TASK-113",
+  "TASK-114",
+  "TASK-115",
+  "TASK-116",
+  "TASK-117",
+  "TASK-118",
+  "TASK-119",
+  "TASK-120",
+  "TASK-121",
+  "TASK-122",
+  "TASK-123",
+  "TASK-124",
+  "TASK-125",
+  "TASK-126",
+  "TASK-127",
+  "TASK-128",
+  "TASK-129",
+  "TASK-130",
+  "TASK-131",
+  "TASK-132",
+  "TASK-133",
+  "TASK-134",
+  "TASK-135",
+  "TASK-136",
+  "TASK-137",
+  "TASK-138",
+  "TASK-139",
+  "TASK-140",
+  "TASK-141",
+  "TASK-142",
+  "TASK-143A",
+  "TASK-143B",
+  "TASK-143C",
+  "TASK-143D",
+  "TASK-143E",
+  "TASK-143F",
+  "TASK-143G",
+  "TASK-143",
+  "TASK-144",
+  "TASK-145",
+  "TASK-146",
+  "TASK-147",
+  "TASK-148",
+  "TASK-149",
+  "TASK-149A",
+  "TASK-149B",
+  "TASK-150",
+  "TASK-150A",
+  "TASK-150B",
+  "TASK-150D",
+  "TASK-150E",
+  "TASK-150F",
+  "TASK-150C",
+  "TASK-151",
+  "TASK-152",
+  "TASK-153",
+  "TASK-154",
+  "TASK-155",
+  "TASK-156",
+  "TASK-157",
+  "TASK-158",
+  "TASK-158A",
+  "TASK-158B",
+  "TASK-159",
+  "TASK-160",
+  "TASK-161",
+  "TASK-162",
+  "TASK-163",
+  "TASK-164",
+  "TASK-165",
+  "TASK-166",
+  "TASK-167",
+  "TASK-168",
+  "TASK-169",
+]);
+const RELEASE_TASK_IDS = CANONICAL_TASK_IDS;
+const TERMINAL_DISPOSITIONS = Object.freeze([
+  "Implemented",
+  "Removed",
+  "Rejected with evidence",
+  "Explicitly unsupported",
+]);
+const TERMINAL_DISPOSITION_SET = new Set(TERMINAL_DISPOSITIONS);
+const CANONICAL_FINDING_ROWS = Object.freeze([
+  Object.freeze(["PERF-01, PERF-03", "Implemented", "TASK-076-TASK-083"]),
+  Object.freeze(["PERF-02", "Implemented", "TASK-089, TASK-090, TASK-093, TASK-101"]),
+  Object.freeze(["PERF-04", "Implemented", "TASK-097-TASK-100"]),
+  Object.freeze(["PERF-05", "Implemented", "TASK-069-TASK-075"]),
+  Object.freeze(["PERF-06", "Implemented", "TASK-061-TASK-068"]),
+  Object.freeze(["PERF-07", "Implemented", "TASK-054, TASK-058, TASK-081"]),
+  Object.freeze(["PERF-08/09", "Implemented", "TASK-064, TASK-077, TASK-080"]),
+  Object.freeze(["PERF-10", "Implemented", "TASK-074, TASK-100, TASK-113"]),
+  Object.freeze(["PERF-11/12", "Implemented", "TASK-022, TASK-083, TASK-144, TASK-167"]),
+  Object.freeze(["INP-CRASH, DGF-001", "Implemented", "TASK-008, TASK-087-TASK-095, TASK-106"]),
+  Object.freeze([
+    "INT-01, INT-04, INT-05",
+    "Implemented",
+    "TASK-059, TASK-088, TASK-092, TASK-110",
+  ]),
+  Object.freeze(["INT-02", "Implemented", "TASK-101-TASK-103"]),
+  Object.freeze(["INT-03, INT-09, INT-12", "Implemented", "TASK-066, TASK-110, TASK-130"]),
+  Object.freeze(["INT-06", "Implemented", "TASK-107"]),
+  Object.freeze(["INT-07/08", "Implemented", "TASK-093, TASK-108"]),
+  Object.freeze(["INT-10/11", "Implemented", "TASK-124"]),
+  Object.freeze(["VIS-01", "Implemented", "TASK-065, TASK-077, TASK-080"]),
+  Object.freeze(["VIS-02, VIS-10", "Implemented", "TASK-111, TASK-127, TASK-128"]),
+  Object.freeze(["VIS-03/06", "Implemented", "TASK-065, TASK-111, TASK-129"]),
+  Object.freeze(["VIS-04, VIS-09, VIS-11", "Implemented", "TASK-111, TASK-128"]),
+  Object.freeze(["VIS-05, VIS-08, VIS-12", "Implemented", "TASK-112, TASK-127"]),
+  Object.freeze(["VIS-07", "Implemented", "TASK-098, TASK-111, TASK-128"]),
+  Object.freeze(["VIS-13", "Implemented", "TASK-121"]),
+  Object.freeze(["VIS-14", "Implemented", "TASK-070-TASK-072, TASK-128"]),
+  Object.freeze([
+    "LC-01, LC-02, LC-04, LC-05, LC-06",
+    "Implemented",
+    "TASK-084, TASK-085, TASK-090, TASK-091, TASK-095",
+  ]),
+  Object.freeze(["LC-03, LC-08", "Implemented", "TASK-131, TASK-132"]),
+  Object.freeze(["LC-07", "Implemented", "TASK-085, TASK-105"]),
+  Object.freeze(["LC-09/10", "Implemented", "TASK-125, TASK-126"]),
+  Object.freeze(["LC-11", "Implemented", "TASK-131, TASK-145, TASK-149"]),
+  Object.freeze(["A-01, A-11", "Implemented", "TASK-098, TASK-111, TASK-128, TASK-145"]),
+  Object.freeze(["A-02/A-03, A-04", "Implemented", "TASK-036, TASK-057, TASK-097-TASK-100"]),
+  Object.freeze(["A-06, A-18/A-19/A-20", "Implemented", "TASK-100, TASK-103, TASK-105"]),
+  Object.freeze(["A-07", "Implemented", "TASK-113, TASK-123"]),
+  Object.freeze(["A-08/A-17, A-09", "Implemented", "TASK-110, TASK-123, TASK-127"]),
+  Object.freeze(["A-10", "Implemented", "TASK-131, TASK-132"]),
+  Object.freeze(["A-13", "Implemented", "TASK-003, TASK-145, TASK-147"]),
+  Object.freeze(["A-14/A-15/A-16", "Implemented", "TASK-099, TASK-111, TASK-112"]),
+  Object.freeze(["A-21/22/23/24", "Implemented", "TASK-036, TASK-045, TASK-098, TASK-147"]),
+  Object.freeze(["CAT-P1-001", "Implemented", "TASK-109"]),
+  Object.freeze(["CAT-P1-002", "Implemented", "TASK-112"]),
+  Object.freeze(["CAT-P1-003", "Implemented", "TASK-123, TASK-127"]),
+  Object.freeze(["CAT-P1-004", "Implemented", "TASK-125, TASK-126"]),
+  Object.freeze(["CAT-P1-005", "Implemented", "TASK-123"]),
+  Object.freeze(["CAT-P1-006", "Implemented", "TASK-128"]),
+  Object.freeze(["CAT-P2-001/002/004/005", "Implemented", "TASK-120-TASK-124, TASK-127-TASK-130"]),
+  Object.freeze([
+    "F-01, F-03/F-04, F-09/F-10/F-12",
+    "Rejected with evidence",
+    "TASK-114, TASK-164",
+  ]),
+  Object.freeze(["F-02/F-08", "Implemented", "TASK-084, TASK-085, TASK-091, TASK-105"]),
+  Object.freeze(["F-05", "Implemented", "TASK-100, TASK-103, TASK-113"]),
+  Object.freeze(["F-06/F-07", "Implemented", "TASK-145-TASK-152"]),
+  Object.freeze(["DGF-002", "Implemented", "TASK-009, TASK-110, TASK-119"]),
+  Object.freeze(["DGF-003/DGF-004", "Implemented", "TASK-004, TASK-111, TASK-112, TASK-138"]),
+  Object.freeze(["DGF-005", "Implemented", "TASK-022, TASK-083, TASK-144, TASK-167"]),
+  Object.freeze(["DGF-006", "Implemented", "TASK-006, TASK-070-TASK-075, TASK-138"]),
+  Object.freeze(["DGF-007/DGF-008", "Implemented", "TASK-022, TASK-083, TASK-149, TASK-167"]),
+  Object.freeze([
+    "DGF-009/010/011/012",
+    "Implemented",
+    "TASK-095, TASK-110, TASK-120, TASK-122, TASK-140",
+  ]),
+  Object.freeze(["React, Vue, Solid adapter strategy", "Removed", "TASK-114-TASK-118"]),
+]);
 
 function lineNumber(source, offset) {
   return source.slice(0, offset).split("\n").length;
@@ -35,28 +302,34 @@ function maskLine(line) {
   return line.replace(/[^\r]/g, " ");
 }
 
+function fenceOpener(line) {
+  const match = line.match(FENCE_OPENER_PATTERN);
+  if (match === null) return undefined;
+  const character = match[2][0];
+  if (character === "`" && match[3].includes("`")) return undefined;
+  return Object.freeze({ character, length: match[2].length });
+}
+
+function fenceCloser(line, opener) {
+  const match = line.match(FENCE_CLOSER_PATTERN);
+  if (match === null || match[2][0] !== opener.character) return false;
+  return match[2].length >= opener.length;
+}
+
 function maskFencedContent(source) {
   const maskedLines = [];
-  let fenceCharacter;
-  let fenceLength = 0;
+  let opener;
   for (const rawLine of source.split("\n")) {
     const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-    const fence = line.match(FENCE_PATTERN)?.[1];
-    if (fence !== undefined) {
-      const character = fence[0];
-      if (fenceCharacter === undefined) {
-        fenceCharacter = character;
-        fenceLength = fence.length;
-      } else if (character === fenceCharacter && fence.length >= fenceLength) {
-        fenceCharacter = undefined;
-        fenceLength = 0;
-      }
+    if (opener !== undefined) {
+      if (fenceCloser(line, opener)) opener = undefined;
       maskedLines.push(maskLine(rawLine));
-    } else {
-      maskedLines.push(fenceCharacter === undefined ? rawLine : maskLine(rawLine));
+      continue;
     }
+    opener = fenceOpener(line);
+    maskedLines.push(opener === undefined ? rawLine : maskLine(rawLine));
   }
-  if (fenceCharacter !== undefined) throw new Error("plan contains an unclosed code fence");
+  if (opener !== undefined) throw new Error("plan contains an unclosed code fence");
   return maskedLines.join("\n");
 }
 
@@ -92,17 +365,17 @@ function parseTask(source, heading, nextHeading, seen) {
     throw new Error(`plan task ${id} has invalid status: ${status || "<empty>"}`);
   }
   const dependencyMatches = [...section.matchAll(DEPENDS_PATTERN)];
+  if (dependencyMatches.length === 0) {
+    throw new Error(`plan task ${id} has no dependency declaration`);
+  }
   if (dependencyMatches.length > 1) {
     throw new Error(`plan task ${id} has duplicate dependency declarations`);
   }
-  const dependencies =
-    dependencyMatches.length === 0
-      ? []
-      : parseDependencies(
-          dependencyMatches[0][1],
-          id,
-          line + lineNumber(section, dependencyMatches[0].index) - 1,
-        );
+  const dependencies = parseDependencies(
+    dependencyMatches[0][1],
+    id,
+    line + lineNumber(section, dependencyMatches[0].index) - 1,
+  );
   return Object.freeze({
     id,
     line,
@@ -190,11 +463,7 @@ function isTableSeparator(cells) {
 
 function assertFindingDisposition(finding, disposition) {
   const value = disposition.trim();
-  if (
-    value.length === 0 ||
-    !FINAL_DISPOSITION_PATTERN.test(value) ||
-    UNRESOLVED_DISPOSITION_PATTERN.test(value)
-  ) {
+  if (!TERMINAL_DISPOSITION_SET.has(value)) {
     throw new Error(
       `plan finding ${finding || "<unnamed>"} has unresolved disposition: ${value || "<empty>"}`,
     );
@@ -228,6 +497,105 @@ function assertDispositionTables(source) {
   }
 }
 
+function strictTableCells(line) {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) return undefined;
+  return trimmed
+    .slice(1, -1)
+    .split("|")
+    .map((cell) => cell.trim());
+}
+
+function looksLikeFindingIdentifier(value) {
+  return (
+    /^(?:[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)?(?:[,/ ]|$))+/u.test(value) ||
+    value === "React, Vue, Solid adapter strategy"
+  );
+}
+
+function assertCanonicalDispositionTable(source) {
+  const lines = maskFencedContent(source).split(/\r?\n/u);
+  const candidates = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const cells = strictTableCells(lines[index]);
+    if (
+      cells !== undefined &&
+      cells.some((cell) => /^(?:finding|findings)$/iu.test(cell)) &&
+      cells.some((cell) => /disposition/iu.test(cell))
+    ) {
+      candidates.push(index);
+    }
+  }
+  if (candidates.length === 0) {
+    throw new Error("plan canonical finding disposition table is missing");
+  }
+  if (candidates.length > 1) {
+    throw new Error("plan canonical finding disposition table is duplicated");
+  }
+  const headerIndex = candidates[0];
+  const header = strictTableCells(lines[headerIndex]);
+  if (
+    JSON.stringify(header) !== JSON.stringify(["Findings", "Final disposition", "Owning tasks"])
+  ) {
+    throw new Error("plan canonical finding disposition table header is invalid");
+  }
+  const separator = strictTableCells(lines[headerIndex + 1] ?? "");
+  if (separator === undefined || separator.length !== 3 || !isTableSeparator(separator)) {
+    throw new Error("plan canonical finding disposition table separator is invalid");
+  }
+  const rows = [];
+  let tableEnd = headerIndex + 2;
+  for (let index = headerIndex + 2; index < lines.length; index += 1) {
+    const trimmed = lines[index].trim();
+    if (trimmed.length === 0) {
+      tableEnd = index;
+      break;
+    }
+    const cells = strictTableCells(lines[index]);
+    if (cells === undefined) {
+      if (trimmed.includes("|")) {
+        throw new Error(`plan finding table row is malformed at line ${String(index + 1)}`);
+      }
+      tableEnd = index;
+      break;
+    }
+    if (cells.length !== 3) {
+      throw new Error(`plan finding table row is malformed at line ${String(index + 1)}`);
+    }
+    if (cells[0].length === 0) {
+      throw new Error(`plan finding table row has a blank finding at line ${String(index + 1)}`);
+    }
+    assertFindingDisposition(cells[0], cells[1]);
+    rows.push(cells);
+    tableEnd = index + 1;
+  }
+  const seen = new Set();
+  for (const row of rows) {
+    const key = row.join("\u0000");
+    if (seen.has(key)) {
+      throw new Error(`plan finding table row is duplicated: ${row[0]}`);
+    }
+    seen.add(key);
+  }
+  if (rows.length !== CANONICAL_FINDING_ROWS.length) {
+    throw new Error(
+      `plan canonical finding disposition table has ${String(rows.length)} rows; expected ${String(CANONICAL_FINDING_ROWS.length)}`,
+    );
+  }
+  for (let index = 0; index < CANONICAL_FINDING_ROWS.length; index += 1) {
+    if (JSON.stringify(rows[index]) !== JSON.stringify(CANONICAL_FINDING_ROWS[index])) {
+      throw new Error(`plan canonical finding disposition row ${String(index + 1)} is invalid`);
+    }
+  }
+  for (let index = 0; index < lines.length; index += 1) {
+    if (index >= headerIndex && index < tableEnd) continue;
+    const cells = strictTableCells(lines[index]);
+    if (cells?.length === 3 && (cells[0].length === 0 || looksLikeFindingIdentifier(cells[0]))) {
+      throw new Error(`plan finding table contains an extra row at line ${String(index + 1)}`);
+    }
+  }
+}
+
 const FINDING_START_PATTERN =
   /^\s*(?:[-*]\s*)?\*{0,2}(?:ID|Finding|Accepted finding)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
 const FINDING_FIELD_PATTERN =
@@ -236,8 +604,12 @@ const FINDING_FIELD_PATTERN =
 function assertFindingBlocks(source) {
   const lines = maskFencedContent(source).split(/\r?\n/u);
   for (let index = 0; index < lines.length; index += 1) {
-    const finding = lines[index].match(FINDING_START_PATTERN)?.[1]?.trim();
-    if (finding === undefined || finding.length === 0) continue;
+    const findingMatch = lines[index].match(FINDING_START_PATTERN);
+    if (findingMatch === null) continue;
+    const finding = findingMatch[1].trim();
+    if (finding.length === 0) {
+      throw new Error("plan finding <unnamed> has unresolved disposition: <empty>");
+    }
     let disposition;
     for (let next = index + 1; next < lines.length; next += 1) {
       const line = lines[next];
@@ -249,6 +621,44 @@ function assertFindingBlocks(source) {
       }
     }
     assertFindingDisposition(finding, disposition ?? "");
+  }
+}
+
+function assertNoFindingBlocks(source) {
+  const lines = maskFencedContent(source).split(/\r?\n/u);
+  for (const line of lines) {
+    const finding = line.match(FINDING_START_PATTERN)?.[1]?.trim();
+    if (finding !== undefined) {
+      throw new Error(`plan finding block is not allowed in the canonical table: ${finding}`);
+    }
+  }
+}
+
+function assertTaskInventory(tasks) {
+  const actualIds = tasks.map(({ id }) => id);
+  const actualSet = new Set(actualIds);
+  const canonicalSet = new Set(CANONICAL_TASK_IDS);
+  const missing = CANONICAL_TASK_IDS.find((id) => !actualSet.has(id));
+  if (missing !== undefined) throw new Error(`plan task ${missing} is missing`);
+  const extra = actualIds.find((id) => !canonicalSet.has(id));
+  if (extra !== undefined) throw new Error(`plan task ${extra} is not in the canonical inventory`);
+  if (actualIds.length !== CANONICAL_TASK_IDS.length) {
+    throw new Error("plan task inventory has an unexpected number of tasks");
+  }
+  for (let index = 0; index < CANONICAL_TASK_IDS.length; index += 1) {
+    if (actualIds[index] !== CANONICAL_TASK_IDS[index]) {
+      throw new Error(
+        `plan task inventory order differs at position ${String(index + 1)}: expected ${CANONICAL_TASK_IDS[index]}, found ${actualIds[index]}`,
+      );
+    }
+  }
+}
+
+function assertReleaseCompletion(tasks) {
+  for (const task of tasks) {
+    if (task.status !== "Complete") {
+      throw new Error(`plan release task ${task.id} must be Complete (found ${task.status})`);
+    }
   }
 }
 
@@ -266,60 +676,165 @@ function assertFinalClosure(tasks, finalTaskId) {
   }
 }
 
-export function validatePlan(source, { requiredTaskIds = [], finalTaskId = "TASK-169" } = {}) {
+function assertPlanMode(mode) {
+  if (mode !== "progress" && mode !== "release") {
+    throw new Error(`plan validation mode is invalid: ${String(mode)}`);
+  }
+}
+
+export function validatePlan(
+  source,
+  { mode = "progress", requiredTaskIds = [], finalTaskId = "TASK-169" } = {},
+) {
+  assertPlanMode(mode);
   const tasks = parsePlan(source);
-  assertDependencies(tasks, requiredTaskIds);
-  assertDispositionTables(source);
-  assertFindingBlocks(source);
-  assertFinalClosure(tasks, finalTaskId);
+  if (mode === "release") {
+    assertTaskInventory(tasks);
+    assertReleaseCompletion(tasks);
+    assertDependencies(tasks, CANONICAL_TASK_IDS);
+    assertCanonicalDispositionTable(source);
+    assertNoFindingBlocks(source);
+  } else {
+    assertDependencies(tasks, requiredTaskIds);
+    assertDispositionTables(source);
+    assertFindingBlocks(source);
+    assertFinalClosure(tasks, finalTaskId);
+  }
   return Object.freeze({ tasks, taskIds: Object.freeze(tasks.map(({ id }) => id)) });
 }
 
-export function assertPlan(root = ROOT, options = {}) {
-  const planPath = join(resolve(root), PLAN_FILE);
-  let stats;
+function planIdentity(stats) {
+  return Object.freeze({
+    birthtimeNs: stats.birthtimeNs?.toString(),
+    ctimeNs: stats.ctimeNs?.toString(),
+    dev: stats.dev.toString(),
+    ino: stats.ino.toString(),
+    mode: stats.mode,
+  });
+}
+
+function samePlanIdentity(left, right) {
+  return (
+    left.birthtimeNs === right.birthtimeNs &&
+    left.ctimeNs === right.ctimeNs &&
+    left.dev === right.dev &&
+    left.ino === right.ino &&
+    left.mode === right.mode
+  );
+}
+
+function planFileBytes(planPath) {
+  let pathStats;
   try {
-    stats = lstatSync(planPath);
+    pathStats = lstatSync(planPath);
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
       throw new Error(`plan file is missing: ${PLAN_FILE}`, { cause: error });
     }
     throw new Error(`plan file cannot be inspected: ${PLAN_FILE}`, { cause: error });
   }
-  if (!stats.isFile() || stats.isSymbolicLink()) {
+  if (!pathStats.isFile() || pathStats.isSymbolicLink()) {
     throw new Error(`plan file is not a regular file: ${PLAN_FILE}`);
   }
-  let source;
+  const noFollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
+  let descriptor;
   try {
-    source = readFileSync(planPath, "utf8");
+    descriptor = openSync(planPath, constants.O_RDONLY | noFollow);
   } catch (error) {
-    throw new Error(`plan file cannot be read: ${PLAN_FILE}`, { cause: error });
+    throw new Error(`plan file cannot be opened without following symlinks: ${PLAN_FILE}`, {
+      cause: error,
+    });
   }
-  const requiredTaskIds = options.requiredTaskIds ?? RELEASE_TASK_IDS;
-  const result = validatePlan(source, { ...options, requiredTaskIds });
-  return Object.freeze({ ...result, path: planPath });
+  try {
+    const beforeRead = fstatSync(descriptor);
+    if (!beforeRead.isFile() || beforeRead.isSymbolicLink()) {
+      throw new Error(`plan file is not a regular file: ${PLAN_FILE}`);
+    }
+    if (!samePlanIdentity(planIdentity(pathStats), planIdentity(beforeRead))) {
+      throw new Error(`plan file changed while it was being opened: ${PLAN_FILE}`);
+    }
+    const bytes = readFileSync(descriptor);
+    const afterRead = fstatSync(descriptor);
+    if (
+      !afterRead.isFile() ||
+      afterRead.isSymbolicLink() ||
+      !samePlanIdentity(planIdentity(beforeRead), planIdentity(afterRead)) ||
+      afterRead.size !== bytes.byteLength
+    ) {
+      throw new Error(`plan file changed while it was being read: ${PLAN_FILE}`);
+    }
+    return Object.freeze({ bytes, identity: planIdentity(afterRead) });
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("plan file ")) throw error;
+    throw new Error(`plan file cannot be read: ${PLAN_FILE}`, { cause: error });
+  } finally {
+    closeSync(descriptor);
+  }
 }
 
-export { RELEASE_TASK_IDS, VALID_STATUSES };
+export function assertPlan(root = ROOT, options = {}) {
+  const planPath = join(resolve(root), PLAN_FILE);
+  const { bytes, identity } = planFileBytes(planPath);
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  const { mode = "progress", requiredTaskIds = [], finalTaskId = "TASK-169" } = options;
+  const result = validatePlan(bytes.toString("utf8"), {
+    mode,
+    requiredTaskIds,
+    finalTaskId,
+  });
+  if (
+    options.expected !== undefined &&
+    (options.expected.digest !== digest ||
+      options.expected.identity === undefined ||
+      !samePlanIdentity(identity, options.expected.identity))
+  ) {
+    throw new Error("plan file changed while the release gate was running");
+  }
+  return Object.freeze({ ...result, digest, identity, path: planPath });
+}
+
+export {
+  CANONICAL_FINDING_ROWS,
+  CANONICAL_TASK_IDS,
+  RELEASE_TASK_IDS,
+  TERMINAL_DISPOSITIONS,
+  VALID_STATUSES,
+};
 
 const invokedPath =
   process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
 if (invokedPath === import.meta.url) {
   try {
     const argumentsList = process.argv.slice(2);
-    if (argumentsList.length > 1 || argumentsList[0] === "--help" || argumentsList[0] === "-h") {
+    if (argumentsList.includes("--help") || argumentsList.includes("-h")) {
       if (
-        argumentsList.length === 1 &&
-        (argumentsList[0] === "--help" || argumentsList[0] === "-h")
+        argumentsList.length !== 1 ||
+        (argumentsList[0] !== "--help" && argumentsList[0] !== "-h")
       ) {
-        process.stdout.write("Usage: npm run plan:check [-- <repository-root>]\n");
-      } else {
+        throw new Error("usage: plan-validator accepts one mode or repository root");
+      }
+      process.stdout.write(
+        "Usage: npm run plan:check [-- <repository-root>]\n" +
+          "       npm run plan:check -- --progress [<repository-root>]\n" +
+          "       npm run plan:check -- --release [<repository-root>]\n",
+      );
+    } else {
+      const modeArguments = argumentsList.filter(
+        (argument) => argument === "--release" || argument === "--progress",
+      );
+      if (modeArguments.length > 1) {
+        throw new Error("usage: plan-validator accepts one validation mode");
+      }
+      const mode = modeArguments[0] === "--release" ? "release" : "progress";
+      const positional = argumentsList.filter((argument) => !modeArguments.includes(argument));
+      if (positional.length > 1) {
         throw new Error("usage: plan-validator accepts at most one repository root");
       }
-    } else {
-      const root = argumentsList[0] === undefined ? ROOT : resolve(argumentsList[0]);
-      const result = assertPlan(root);
-      process.stdout.write(`plan: valid (${String(result.tasks.length)} tasks)\n`);
+      const root = positional[0] === undefined ? ROOT : resolve(positional[0]);
+      const result = assertPlan(root, { mode });
+      process.stdout.write(
+        `plan: valid (${String(result.tasks.length)} tasks, sha256 ${result.digest})\n`,
+      );
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

@@ -8,6 +8,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  renameSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -30,15 +31,20 @@ import {
   releaseHelp,
   runReleaseCheck,
 } from "./release-check.mjs";
+import { CANONICAL_FINDING_ROWS, RELEASE_TASK_IDS } from "./plan-validator.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
 function writeMinimalPlan(fixture) {
-  const tasks = Array.from({ length: 169 }, (_, index) => {
-    const id = `TASK-${String(index + 1).padStart(3, "0")}`;
+  const tasks = RELEASE_TASK_IDS.map((id, index) => {
     return `### [${id}] Fixture task ${String(index + 1)}\n\n- **Status:** Complete\n- **Depends on:** None\n`;
   });
-  writeFileSync(join(fixture, "PLAN.md"), `${tasks.join("\n")}\n`);
+  const findings = [
+    "| Findings | Final disposition | Owning tasks |",
+    "| --- | --- | --- |",
+    ...CANONICAL_FINDING_ROWS.map((row) => `| ${row.join(" | ")} |`),
+  ];
+  writeFileSync(join(fixture, "PLAN.md"), `${tasks.join("\n")}\n${findings.join("\n")}\n`);
 }
 
 function writeMinimalReleaseFixture() {
@@ -794,6 +800,31 @@ void test("dry-run executes validation gates and never a publish command", () =>
   }
 });
 
+void test("revalidates PLAN after child gates", { skip: process.platform === "win32" }, (t) => {
+  for (const targetLabel of ["tests", "typecheck", "native provenance (final)"]) {
+    const fixture = writeMinimalReleaseFixture();
+    t.after(() => rmSync(fixture, { force: true, recursive: true }));
+    const planPath = join(fixture, "PLAN.md");
+    const previousPath = join(tmpdir(), `sytui-plan-previous-${process.pid}-${targetLabel}`);
+    t.after(() => rmSync(previousPath, { force: true }));
+    assert.throws(
+      () =>
+        runReleaseCheck({
+          root: fixture,
+          execute: (...args) =>
+            args[3] === targetLabel &&
+            (targetLabel === "tests"
+              ? appendFileSync(planPath, "\n")
+              : (renameSync(planPath, previousPath),
+                targetLabel.includes("final")
+                  ? symlinkSync(previousPath, planPath)
+                  : writeFileSync(planPath, readFileSync(previousPath)))),
+        }),
+      /plan file/u,
+    );
+  }
+});
+
 void test("rejects an invalid plan before starting release child gates", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
@@ -809,7 +840,7 @@ void test("rejects an invalid plan before starting release child gates", () => {
       );
     writeFileSync(planPath, plan);
     assert.throws(
-      () => assertPlan(fixture),
+      () => assertPlan(fixture, { mode: "progress" }),
       /plan task TASK-002 is Complete but dependency TASK-001 is Pending/u,
     );
     let childCalls = 0;
@@ -821,7 +852,7 @@ void test("rejects an invalid plan before starting release child gates", () => {
             childCalls += 1;
           },
         }),
-      /plan task TASK-002 is Complete but dependency TASK-001 is Pending/u,
+      /plan release task TASK-001 must be Complete/u,
     );
     assert.equal(childCalls, 0);
   } finally {
