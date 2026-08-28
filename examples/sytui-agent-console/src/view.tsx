@@ -87,7 +87,13 @@ function renderOutputPanel(
   return Panel({
     id: 10n,
     label: "agent output",
-    style: { layout: { width: { kind: "percent", basisPoints: 10_000 }, overflow: "clip" } },
+    style: {
+      layout: {
+        width: { kind: "percent", basisPoints: 10_000 },
+        height: { kind: "fraction", weight: 1 },
+        overflow: "clip",
+      },
+    },
     children: [
       Markdown({
         id: 11n,

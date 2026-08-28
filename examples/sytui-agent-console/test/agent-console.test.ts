@@ -512,7 +512,28 @@ describe("agent console consumer", () => {
     );
     await renderer.user.idle();
     expect(model.source.getSnapshot().paletteOpen).toBe(true);
-    expect((await renderer.user.click(1, 3)).ok).toBe(true);
+    const saveItem = renderer.screen.getByRole("listitem", { name: "save note" });
+    const saveItemNodeId = BigInt(
+      requireValue(saveItem.nodeId, "save note palette item was not identified"),
+    );
+    const saveItemRegion = requireValue(
+      renderer.output.interaction.hitRegions.find((region) =>
+        matchesNodeId(region.ownerId, region.targetId, saveItemNodeId),
+      ),
+      "save note palette item was not hit-testable",
+    );
+    expect(saveItemRegion.rect.column).toBeGreaterThanOrEqual(0);
+    expect(saveItemRegion.rect.row).toBeGreaterThanOrEqual(0);
+    expect(saveItemRegion.rect.column + saveItemRegion.rect.width).toBeLessThanOrEqual(80);
+    expect(saveItemRegion.rect.row + saveItemRegion.rect.height).toBeLessThanOrEqual(32);
+    expect(
+      (
+        await renderer.user.click(
+          saveItemRegion.rect.column + Math.floor(saveItemRegion.rect.width / 2),
+          saveItemRegion.rect.row + Math.floor(saveItemRegion.rect.height / 2),
+        )
+      ).ok,
+    ).toBe(true);
     await renderer.user.idle();
     expect(model.source.getSnapshot()).toMatchObject({ paletteOpen: false, status: "saved" });
 
