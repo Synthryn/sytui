@@ -183,6 +183,8 @@ export interface NativeCommitContext {
   readonly capabilitySnapshot?: NativeCapabilitySnapshot;
   /** Terminal mode evidence selected by the owning host. */
   readonly modes?: NativeTerminalModes;
+  /** Require a complete repaint after uncertain native output progress. */
+  readonly fullFrame?: boolean;
 }
 
 /** A mutation submission with the witness used to produce its frame. */
@@ -512,6 +514,7 @@ function nativeOptionalInputMethods(
                 context.profile,
                 context.capabilitySnapshot,
                 context.modes,
+                context.fullFrame,
               ),
               artifactPath,
               invalidNativeArtifact,

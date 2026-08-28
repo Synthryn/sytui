@@ -396,6 +396,12 @@ impl Engine {
         self.state.render_cache.clear();
     }
 
+    /// Forget the previously emitted screen so the next frame is encoded as a
+    /// complete repaint.
+    pub fn reset_frame_baseline(&mut self) {
+        self.state.last_screen = None;
+    }
+
     /// Atomically replaces the retained pointer hit map.
     ///
     /// # Errors

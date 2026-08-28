@@ -135,6 +135,7 @@ pub(super) struct CommitContext {
     profile: Option<ParsedOutputProfile>,
     capability_snapshot: Option<ParsedCapabilitySnapshot>,
     modes: Option<ParsedTerminalModes>,
+    pub(super) full_frame: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,6 +195,7 @@ impl Default for CommitContext {
             profile: None,
             capability_snapshot: None,
             modes: None,
+            full_frame: false,
         }
     }
 }
@@ -299,6 +301,7 @@ impl CommitContext {
         let capability_snapshot =
             context.capability_snapshot.map(parse_capability_snapshot).transpose()?;
         let modes = context.modes.as_ref().map(parse_terminal_modes);
+        let full_frame = context.full_frame.unwrap_or(false);
         Ok(Self {
             session_generation: parse(
                 context.session_generation,
@@ -316,6 +319,7 @@ impl CommitContext {
             profile,
             capability_snapshot,
             modes,
+            full_frame,
         })
     }
 
@@ -1198,6 +1202,10 @@ fn worker_loop(
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "Commit execution keeps candidate rendering and bounded output publication atomic."
+)]
 fn execute_commit(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -1209,7 +1217,11 @@ fn execute_commit(
     #[cfg(test)]
     runtime.wait_for_render_release();
 
+    let full_frame = pending.context.full_frame;
     let mut candidate = runtime.engine.clone();
+    if full_frame {
+        candidate.reset_frame_baseline();
+    }
     let applied = apply_pending_commit(&mut candidate, &pending, &runtime.terminal);
     let (event, frame) = match applied {
         Ok(applied) => applied,
@@ -1219,9 +1231,15 @@ fn execute_commit(
         }
     };
     let ansi_spans = frame.ansi().spans().to_vec();
-    let Ok(output) =
-        write_commit_output(state, signal, notifier, runtime, frame.ansi().bytes(), cancel)
-    else {
+    let Ok(output) = write_commit_output(
+        state,
+        signal,
+        notifier,
+        runtime,
+        frame.ansi().bytes(),
+        cancel,
+        full_frame,
+    ) else {
         return;
     };
     let revision = frame.revision();
@@ -1300,6 +1318,9 @@ fn execute_commit(
                 ansi_spans,
             });
         }
+        if full_frame {
+            guard.output_desynchronized = false;
+        }
         runtime.engine = candidate;
         finish_in_flight(&mut guard, true);
         drop(guard);
@@ -1318,6 +1339,7 @@ fn write_commit_output(
     runtime: &mut WorkerRuntime,
     bytes: &[u8],
     cancel: &Arc<AtomicBool>,
+    full_frame: bool,
 ) -> Result<Vec<u8>, ()> {
     let maximum_writes = bytes.len().max(1);
     let write_result = runtime.terminal.write_frame(bytes, maximum_writes, cancel);
@@ -1331,26 +1353,26 @@ fn write_commit_output(
         Ok(receipt) => receipt,
         Err(error) => {
             let _ = runtime.terminal.take_output(usize::MAX);
-            publish_worker_failure(state, signal, notifier, error, true, Some(true));
+            publish_output_failure(state, signal, notifier, error, Some(true), full_frame);
             return Err(());
         }
     };
     if receipt.bytes != bytes.len() {
         let _ = runtime.terminal.take_output(usize::MAX);
-        publish_worker_failure(
+        publish_output_failure(
             state,
             signal,
             notifier,
             BindingError::invalid_state("native terminal output made partial progress"),
-            true,
             Some(true),
+            full_frame,
         );
         return Err(());
     }
     match runtime.terminal.take_output(usize::MAX) {
         Ok(output) => Ok(output),
         Err(error) => {
-            publish_worker_failure(state, signal, notifier, error, true, Some(true));
+            publish_output_failure(state, signal, notifier, error, Some(true), full_frame);
             Err(())
         }
     }
@@ -1438,6 +1460,29 @@ fn publish_worker_failure(
     output_desynchronized: bool,
     work_kind: Option<bool>,
 ) {
+    publish_worker_outcome(state, signal, notifier, error, output_desynchronized, work_kind, true);
+}
+
+fn publish_output_failure(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    error: BindingError,
+    work_kind: Option<bool>,
+    fail_closed: bool,
+) {
+    publish_worker_outcome(state, signal, notifier, error, true, work_kind, fail_closed);
+}
+
+fn publish_worker_outcome(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    error: BindingError,
+    output_desynchronized: bool,
+    work_kind: Option<bool>,
+    fail_closed: bool,
+) {
     let Ok(_dispatch) = notifier.dispatch.lock() else { return };
     let ready_edge = {
         let Ok(mut guard) = state.lock() else { return };
@@ -1453,9 +1498,12 @@ fn publish_worker_failure(
             return;
         }
         let ready_edge = !guard.has_ready_work();
-        guard.worker_failure = Some(error.clone());
+        if fail_closed {
+            guard.worker_failure = Some(error.clone());
+        }
         guard.output_desynchronized |= output_desynchronized;
         guard.work.clear();
+        guard.output.clear();
         guard.completed.push_back(CompletedCommit::Error(error));
         ready_edge
     };
@@ -2079,6 +2127,7 @@ impl NativeSession {
                 profile: None,
                 capability_snapshot: None,
                 modes: None,
+                full_frame: None,
             },
         )
     }
@@ -2114,6 +2163,11 @@ impl NativeSession {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
             state.ensure_worker_available()?;
+            if state.output_desynchronized && !context.full_frame {
+                return Err(BindingError::invalid_state(
+                    "native terminal output is desynchronized; submit a full-frame recovery commit",
+                ));
+            }
             if state.pending_work_len() >= state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
@@ -2595,7 +2649,7 @@ impl NativeSession {
         }
         if state.output_desynchronized {
             return Err(BindingError::invalid_state(
-                "native terminal output is desynchronized; full repaint recovery is unavailable",
+                "native terminal output is desynchronized; full repaint recovery is required",
             ));
         }
         let output = if maximum == 0 {
@@ -2629,7 +2683,7 @@ impl NativeSession {
         }
         if state.output_desynchronized {
             return Err(BindingError::invalid_state(
-                "native terminal output is desynchronized; full repaint recovery is unavailable",
+                "native terminal output is desynchronized; full repaint recovery is required",
             ));
         }
         state.output.front().map(output_chunk_metadata).transpose()
@@ -2650,7 +2704,7 @@ impl NativeSession {
         }
         if state.output_desynchronized {
             return Err(BindingError::invalid_state(
-                "native terminal output is desynchronized; full repaint recovery is unavailable",
+                "native terminal output is desynchronized; full repaint recovery is required",
             ));
         }
         if maximum == 0 {
@@ -2952,6 +3006,7 @@ fn frame_options(
     let snapshot_osc8 = capability_value(context.capability_snapshot.as_ref(), &["osc-8", "osc8"]);
     let osc8 = profile.is_some_and(|value| value.osc8) && snapshot_osc8.unwrap_or(false);
     let mut options = FramePipelineOptions::new(columns);
+    options.ansi.full_frame = context.full_frame;
     options.ansi.capabilities = AnsiCapabilities { color_depth, synchronized_output, cursor, osc8 };
     options.ansi.plain_output = plain_output;
     options.ansi.maximum_bytes = terminal.maximum_output()?;
@@ -3271,6 +3326,7 @@ mod viewport_tests {
             profile: None,
             capability_snapshot: None,
             modes: None,
+            full_frame: None,
         }
     }
 

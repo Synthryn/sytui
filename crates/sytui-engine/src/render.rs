@@ -476,7 +476,7 @@ pub fn encode_frame_diff_with_options(
         .first()
         .is_some_and(|operation| matches!(operation, DiffOperation::Resize { .. }));
     let full_frame = options.full_frame || resized;
-    if !diff.is_noop() {
+    if !diff.is_noop() || options.full_frame {
         if full_frame && !options.plain_output && options.capabilities.cursor {
             replacement_context.output.output.push_str(CLEAR_AND_HOME);
         }

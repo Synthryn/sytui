@@ -673,7 +673,7 @@ pub(crate) fn finish_frame(
         diff_frames(previous, composite.screen())?
     };
     let mut ansi_options = options.ansi.clone();
-    if previous.is_none() {
+    if previous.is_none() && !diff.is_noop() {
         ansi_options.full_frame = true;
     }
     let ansi = crate::encode_frame_diff_with_options(&diff, &ansi_options)?;

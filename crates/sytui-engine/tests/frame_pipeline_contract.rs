@@ -77,6 +77,33 @@ fn repeated_commit_without_new_revision_is_a_noop() {
 }
 
 #[test]
+fn resetting_the_frame_baseline_forces_a_complete_repaint() {
+    let mut engine = Engine::new();
+    engine.apply_batch(&first_frame("ready")).expect("batch");
+    engine.commit_frame(8).expect("first frame");
+
+    engine.reset_frame_baseline();
+    let repaint = engine.commit_frame(8).expect("complete repaint");
+
+    assert!(!repaint.is_noop());
+    assert!(repaint.ansi().as_str().starts_with("\x1b[2J\x1b[H"));
+}
+
+#[test]
+fn complete_repaint_clears_an_empty_screen() {
+    let mut engine = Engine::new();
+    engine.commit_frame(8).expect("initial empty frame");
+    engine.reset_frame_baseline();
+    let mut options = FramePipelineOptions::new(8);
+    options.ansi.full_frame = true;
+
+    let repaint = engine.commit_frame_with_options(options).expect("empty repaint");
+
+    assert!(repaint.is_noop());
+    assert!(repaint.ansi().as_str().starts_with("\x1b[2J\x1b[H"));
+}
+
+#[test]
 fn accepted_update_is_ordered_after_the_previous_committed_screen() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("ready")).expect("batch");

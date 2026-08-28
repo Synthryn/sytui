@@ -118,6 +118,9 @@ pub struct NativeCommitContext {
     pub capability_snapshot: Option<NativeCapabilitySnapshot>,
     /// Mode evidence selected by the owning host.
     pub modes: Option<NativeTerminalModes>,
+    /// Require this commit to repaint the complete native screen after an
+    /// uncertain output write.
+    pub full_frame: Option<bool>,
 }
 
 /// Binds a public scene target to the opaque native retained-node handle used
@@ -968,6 +971,7 @@ impl NativeSession {
         profile: Option<NativeOutputProfile>,
         capability_snapshot: Option<NativeCapabilitySnapshot>,
         modes: Option<NativeTerminalModes>,
+        full_frame: Option<bool>,
     ) -> napi::Result<CommitAck> {
         self.commit_with_context_handle(
             bytes.as_ref(),
@@ -985,6 +989,7 @@ impl NativeSession {
                 profile,
                 capability_snapshot,
                 modes,
+                full_frame,
             },
         )
         .map_err(Into::into)
@@ -1632,6 +1637,25 @@ mod tests {
         .expect("encoded child batch")
     }
 
+    fn update_child_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::SetText {
+                    handle: handle(2),
+                    text: BoundedText::try_from_str("updated", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("updated text"),
+                },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("valid update batch")
+        .encode()
+        .expect("encoded update batch")
+    }
+
     fn interactive_root_batch(transaction: u64) -> Vec<u8> {
         MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
@@ -1942,9 +1966,21 @@ mod tests {
                     overlays: None,
                     color_depth: None,
                     no_color: None,
-                    profile: None,
+                    profile: Some(super::NativeOutputProfile {
+                        kind: String::from("ansi"),
+                        name: None,
+                        color_depth: None,
+                        no_color: None,
+                        osc8: None,
+                    }),
                     capability_snapshot: None,
-                    modes: None,
+                    modes: Some(super::NativeTerminalModes {
+                        alternate_screen: false,
+                        bracketed_paste: false,
+                        cursor: true,
+                        mouse: false,
+                    }),
+                    full_frame: None,
                 },
             )
             .expect("contextual root accepted");
@@ -2004,9 +2040,21 @@ mod tests {
                     overlays: None,
                     color_depth: None,
                     no_color: None,
-                    profile: None,
+                    profile: Some(super::NativeOutputProfile {
+                        kind: String::from("ansi"),
+                        name: None,
+                        color_depth: None,
+                        no_color: None,
+                        osc8: None,
+                    }),
                     capability_snapshot: None,
-                    modes: None,
+                    modes: Some(super::NativeTerminalModes {
+                        alternate_screen: false,
+                        bracketed_paste: false,
+                        cursor: true,
+                        mouse: false,
+                    }),
+                    full_frame: None,
                 },
             )
             .expect("interactive root accepted");
@@ -2052,6 +2100,7 @@ mod tests {
             profile: None,
             capability_snapshot: None,
             modes: None,
+            full_frame: None,
         };
         session
             .commit_with_context_handle(&root_batch(1), context("1"))
@@ -2112,6 +2161,7 @@ mod tests {
                     profile: None,
                     capability_snapshot: None,
                     modes: None,
+                    full_frame: None,
                 },
             )
             .expect("contextual root accepted");
@@ -2385,14 +2435,19 @@ mod tests {
     }
 
     #[test]
-    fn partial_output_failure_marks_the_session_desynchronized_and_fails_closed() {
+    fn partial_output_failure_requires_a_full_repaint_before_incremental_work() {
         let output_failure_hook =
-            Arc::new(super::OutputFailureHook { armed: AtomicBool::new(true) });
+            Arc::new(super::OutputFailureHook { armed: AtomicBool::new(false) });
         let session = NativeSession::with_event_limit_and_output_failure_hook(
             2,
             Arc::clone(&output_failure_hook),
         );
-        session.commit_handle(&interactive_root_batch(1)).expect("commit accepted");
+        session.commit_handle(&root_batch(1)).expect("root commit accepted");
+        drain_ready_events(&session, 1);
+        session.drain_output_handle(u32::MAX).expect("root output");
+
+        output_failure_hook.armed.store(true, Ordering::Release);
+        session.commit_handle(&child_batch(2)).expect("incremental commit accepted");
         wait_for_ready_events(&session);
 
         let error = session.drain_events_handle(1).expect_err("partial output must be reported");
@@ -2400,10 +2455,204 @@ mod tests {
         assert!(session.output_desynchronized_for_test());
         assert_eq!(
             session.commit_handle(&batch(2)).expect_err("desynchronized session fails closed"),
-            error
+            BindingError::invalid_state(
+                "native terminal output is desynchronized; submit a full-frame recovery commit",
+            )
         );
         assert!(session.drain_output_handle(1).is_err());
-        assert_eq!(session.pending_ready_events_handle().expect("failure consumed once"), 0);
+
+        session
+            .commit_with_context_handle(
+                &child_batch(3),
+                super::NativeCommitContext {
+                    session_generation: String::from("1"),
+                    scene_revision: String::from("3"),
+                    root_epoch: String::from("0"),
+                    columns: 80,
+                    rows: 24,
+                    frame: None,
+                    target_bindings: None,
+                    overlays: None,
+                    color_depth: None,
+                    no_color: None,
+                    profile: Some(super::NativeOutputProfile {
+                        kind: String::from("ansi"),
+                        name: None,
+                        color_depth: None,
+                        no_color: None,
+                        osc8: None,
+                    }),
+                    capability_snapshot: None,
+                    modes: Some(super::NativeTerminalModes {
+                        alternate_screen: false,
+                        bracketed_paste: false,
+                        cursor: true,
+                        mouse: false,
+                    }),
+                    full_frame: Some(true),
+                },
+            )
+            .expect("full-frame recovery commit accepted");
+        let recovered = drain_ready_events(&session, 1);
+        assert_eq!(recovered[0].transaction, "3");
+        assert!(!session.output_desynchronized_for_test());
+        assert!(
+            session
+                .drain_output_handle(u32::MAX)
+                .expect("recovery output")
+                .starts_with(b"\x1b[2J\x1b[H")
+        );
+
+        session.commit_handle(&update_child_batch(4)).expect("incremental work resumes");
+        assert_eq!(drain_ready_events(&session, 1)[0].transaction, "4");
+    }
+
+    #[test]
+    fn failed_full_repaint_keeps_the_native_session_failed_closed() {
+        let output_failure_hook =
+            Arc::new(super::OutputFailureHook { armed: AtomicBool::new(false) });
+        let session = NativeSession::with_event_limit_and_output_failure_hook(
+            2,
+            Arc::clone(&output_failure_hook),
+        );
+        session.commit_handle(&root_batch(1)).expect("root commit accepted");
+        drain_ready_events(&session, 1);
+        session.drain_output_handle(u32::MAX).expect("root output");
+
+        output_failure_hook.armed.store(true, Ordering::Release);
+        session.commit_handle(&child_batch(2)).expect("incremental commit accepted");
+        wait_for_ready_events(&session);
+        session.drain_events_handle(1).expect_err("initial output failure");
+
+        output_failure_hook.armed.store(true, Ordering::Release);
+        session
+            .commit_with_context_handle(
+                &child_batch(3),
+                super::NativeCommitContext {
+                    session_generation: String::from("1"),
+                    scene_revision: String::from("3"),
+                    root_epoch: String::from("0"),
+                    columns: 80,
+                    rows: 24,
+                    frame: None,
+                    target_bindings: None,
+                    overlays: None,
+                    color_depth: None,
+                    no_color: None,
+                    profile: Some(super::NativeOutputProfile {
+                        kind: String::from("ansi"),
+                        name: None,
+                        color_depth: None,
+                        no_color: None,
+                        osc8: None,
+                    }),
+                    capability_snapshot: None,
+                    modes: Some(super::NativeTerminalModes {
+                        alternate_screen: false,
+                        bracketed_paste: false,
+                        cursor: true,
+                        mouse: false,
+                    }),
+                    full_frame: Some(true),
+                },
+            )
+            .expect("full-frame recovery commit accepted");
+        wait_for_ready_events(&session);
+        let recovery_error =
+            session.drain_events_handle(1).expect_err("failed recovery remains observable");
+        assert_eq!(recovery_error.kind(), BindingErrorKind::InvalidState);
+        assert!(session.output_desynchronized_for_test());
+        assert_eq!(
+            session
+                .commit_with_context_handle(
+                    &child_batch(4),
+                    super::NativeCommitContext {
+                        session_generation: String::from("1"),
+                        scene_revision: String::from("4"),
+                        root_epoch: String::from("0"),
+                        columns: 80,
+                        rows: 24,
+                        frame: None,
+                        target_bindings: None,
+                        overlays: None,
+                        color_depth: None,
+                        no_color: None,
+                        profile: Some(super::NativeOutputProfile {
+                            kind: String::from("ansi"),
+                            name: None,
+                            color_depth: None,
+                            no_color: None,
+                            osc8: None,
+                        }),
+                        capability_snapshot: None,
+                        modes: Some(super::NativeTerminalModes {
+                            alternate_screen: false,
+                            bracketed_paste: false,
+                            cursor: true,
+                            mouse: false,
+                        }),
+                        full_frame: Some(true),
+                    },
+                )
+                .expect_err("failed recovery must fail closed"),
+            recovery_error
+        );
+    }
+
+    #[test]
+    fn full_frame_recovery_repaints_an_empty_native_screen() {
+        let output_failure_hook =
+            Arc::new(super::OutputFailureHook { armed: AtomicBool::new(true) });
+        let session = NativeSession::with_event_limit_and_output_failure_hook(
+            2,
+            Arc::clone(&output_failure_hook),
+        );
+        session.commit_handle(&root_batch(1)).expect("empty root commit accepted");
+        wait_for_ready_events(&session);
+        session.drain_events_handle(1).expect_err("initial output failure");
+        assert!(session.output_desynchronized_for_test());
+
+        session
+            .commit_with_context_handle(
+                &root_batch(2),
+                super::NativeCommitContext {
+                    session_generation: String::from("1"),
+                    scene_revision: String::from("2"),
+                    root_epoch: String::from("0"),
+                    columns: 80,
+                    rows: 24,
+                    frame: None,
+                    target_bindings: None,
+                    overlays: None,
+                    color_depth: None,
+                    no_color: None,
+                    profile: Some(super::NativeOutputProfile {
+                        kind: String::from("ansi"),
+                        name: None,
+                        color_depth: None,
+                        no_color: None,
+                        osc8: None,
+                    }),
+                    capability_snapshot: None,
+                    modes: Some(super::NativeTerminalModes {
+                        alternate_screen: false,
+                        bracketed_paste: false,
+                        cursor: true,
+                        mouse: false,
+                    }),
+                    full_frame: Some(true),
+                },
+            )
+            .expect("empty full-frame recovery accepted");
+        let recovered = drain_ready_events(&session, 1);
+        assert_eq!(recovered[0].transaction, "2");
+        assert!(!session.output_desynchronized_for_test());
+        assert!(
+            session
+                .drain_output_handle(u32::MAX)
+                .expect("empty recovery output")
+                .starts_with(b"\x1b[2J\x1b[H")
+        );
     }
 
     #[test]
