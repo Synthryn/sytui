@@ -18,7 +18,6 @@ import {
 import { killLinuxProcessGroup, spawnProcess } from "./process-launcher.ts";
 import {
   verifyDarwinNodeWorkerProcessIdentity,
-  verifyNodeWorkerMetadata,
   verifyNodeWorkerProcessIdentity,
   type NodeWorkerIdentity,
 } from "./process-permission.ts";
@@ -110,7 +109,6 @@ export class ProcessComponentRunner implements ComponentRunner {
   readonly #closePromise: Promise<void>;
   readonly #ready: Promise<void>;
   readonly #accounting: ResidentMemoryAccounting;
-  readonly #nodeExecutable: string;
   readonly #nodeIdentity: NodeWorkerIdentity;
   readonly #killProcessGroup: boolean;
   readonly #cgroupPath: string | null;
@@ -191,7 +189,6 @@ export class ProcessComponentRunner implements ComponentRunner {
     }
     this.#monitorReservation = monitorReservation;
     this.#process = spawned.process;
-    this.#nodeExecutable = spawned.nodeExecutable;
     this.#nodeIdentity = spawned.nodeIdentity;
     this.#cgroupPath = spawned.cgroupPath;
     this.#releaseCgroup = spawned.releaseCgroup;
@@ -552,13 +549,9 @@ export class ProcessComponentRunner implements ComponentRunner {
     const pid = this.#process.pid;
     if (pid === undefined) return false;
     if (this.#cgroupPath === null) {
-      return (
-        verifyNodeWorkerMetadata(this.#nodeExecutable, this.#nodeIdentity) &&
-        (process.platform === "darwin"
-          ? verifyDarwinNodeWorkerProcessIdentity(pid, this.#nodeIdentity)
-          : process.platform !== "linux" ||
-            verifyNodeWorkerProcessIdentity(pid, this.#nodeIdentity))
-      );
+      return process.platform === "darwin"
+        ? verifyDarwinNodeWorkerProcessIdentity(pid, this.#nodeIdentity)
+        : process.platform !== "linux" || verifyNodeWorkerProcessIdentity(pid, this.#nodeIdentity);
     }
     try {
       verifyLinuxProcessCgroupMembership(this.#cgroupPath, pid, true);

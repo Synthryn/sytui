@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
   accessSync,
-  chmodSync,
   closeSync,
   constants,
+  fchmodSync,
   fstatSync,
   mkdirSync,
   openSync,
@@ -135,6 +135,7 @@ type CachedNodeWorkerRuntime = Readonly<{
 let cachedNodeWorkerRuntime: CachedNodeWorkerRuntime | null | undefined;
 interface PrivateNodeWorkerImage {
   readonly executable: string;
+  readonly identity: NodeWorkerIdentity;
   readonly lease: PrivateRuntimeLease;
 }
 
@@ -245,22 +246,50 @@ export function verifyDarwinNodeWorkerProcessIdentity(
   expected: NodeWorkerIdentity,
 ): boolean {
   if (process.platform !== "darwin" || !Number.isSafeInteger(pid) || pid <= 0) return false;
-  const result = spawnSync("/usr/sbin/lsof", ["-n", "-a", "-p", String(pid), "-d", "txt", "-Fn"], {
-    cwd: "/",
-    env: NODE_WORKER_ENV,
-    timeout: NODE_WORKER_PROBE_TIMEOUT_MS,
-    maxBuffer: NODE_WORKER_PROBE_MAX_BUFFER,
-    windowsHide: true,
-  });
+  const result = spawnSync(
+    "/usr/sbin/lsof",
+    ["-n", "-a", "-p", String(pid), "-d", "txt", "-FniD"],
+    {
+      cwd: "/",
+      env: NODE_WORKER_ENV,
+      timeout: NODE_WORKER_PROBE_TIMEOUT_MS,
+      maxBuffer: NODE_WORKER_PROBE_MAX_BUFFER,
+      windowsHide: true,
+    },
+  );
   if (result.error !== undefined || result.status !== 0) return false;
   const output = decodeProcessOutput(result.stdout);
   if (output === undefined) return false;
+  let device: number | null = null;
+  let inode: number | null = null;
   for (const line of output.split(/\r?\n/u)) {
-    if (!line.startsWith("n")) continue;
-    const executable = line.slice(1).trim();
-    if (isAbsolute(executable) && verifyNodeWorkerMetadata(executable, expected)) return true;
+    if (line.startsWith("f")) {
+      device = null;
+      inode = null;
+      continue;
+    }
+    if (line.startsWith("D")) {
+      device = parseLsofNumber(line.slice(1));
+      continue;
+    }
+    if (line.startsWith("i")) {
+      inode = parseLsofNumber(line.slice(1));
+      continue;
+    }
+    if (line.startsWith("n") && device === expected.device && inode === expected.inode) {
+      return true;
+    }
   }
   return false;
+}
+
+function parseLsofNumber(value: string): number | null {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  const parsed = /^0x[0-9a-f]+$/iu.test(trimmed)
+    ? Number.parseInt(trimmed.slice(2), 16)
+    : Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
 }
 
 function buildNodePermissionArguments(
@@ -315,8 +344,7 @@ function attestNodeWorker(executable: string): CachedNodeWorkerRuntime | null {
   if (privateImage === null) return null;
   let admitted = false;
   try {
-    const privateIdentity = readExecutableIdentity(privateImage.executable);
-    if (privateIdentity === null) return null;
+    const privateIdentity = privateImage.identity;
     if (expectedDigest !== undefined && expectedDigest !== privateIdentity.sha256) return null;
     const versionResult = spawnNode(privateImage.executable, ["--version"], privateIdentity);
     if (versionResult.status !== 0 || versionResult.stdout === undefined) return null;
@@ -357,10 +385,7 @@ function attestNodeWorker(executable: string): CachedNodeWorkerRuntime | null {
     if (attestation.status !== 0 || attestation.stdout?.trim() !== "sytui-node-worker") {
       return null;
     }
-    const finalIdentity = readExecutableIdentity(privateImage.executable);
-    if (finalIdentity === null || !sameNodeWorkerIdentity(privateIdentity, finalIdentity)) {
-      return null;
-    }
+    if (!verifyNodeWorkerMetadata(privateImage.executable, privateIdentity)) return null;
     admitted = true;
     return {
       executable: privateImage.executable,
@@ -417,7 +442,7 @@ function privateNodeWorkerImage(executable: string): PrivateNodeWorkerImage | nu
     if (hashExecutableDescriptor(privateDescriptor, privateStats.size) !== sourceHash) {
       throw new Error("private Node worker image bytes changed while it was copied");
     }
-    chmodSync(privateExecutable, privateExecutableMode(sourceStats.mode));
+    fchmodSync(privateDescriptor, privateExecutableMode(sourceStats.mode));
     const finalPrivateStats = fstatSync(privateDescriptor, { bigint: false });
     if (
       !isExecutableStats(finalPrivateStats) ||
@@ -427,16 +452,12 @@ function privateNodeWorkerImage(executable: string): PrivateNodeWorkerImage | nu
       throw new Error("private Node worker image is writable");
     }
     chmodPrivateDirectory(directory);
-    const lockedIdentity = readExecutableIdentity(privateExecutable);
-    if (
-      lockedIdentity === null ||
-      lockedIdentity.sha256 !== sourceHash ||
-      !sameNodeWorkerMetadata(lockedIdentity, finalPrivateStats)
-    ) {
+    const lockedIdentity = identityFromStats(finalPrivateStats, sourceHash);
+    if (!sameNodeWorkerMetadata(lockedIdentity, finalPrivateStats)) {
       throw new Error("private Node worker image failed final verification");
     }
     retained = true;
-    return { executable: privateExecutable, lease };
+    return { executable: privateExecutable, identity: lockedIdentity, lease };
   } catch {
     return null;
   } finally {
@@ -524,8 +545,24 @@ function privateExecutableMode(sourceMode: number): number {
 function chmodPrivateDirectory(directory: string): void {
   // The directory remains readable but cannot be replaced by the extension
   // worker after the host has attested its private image.
-  if (process.platform === "darwin") chmodSync(join(directory, "bin"), 0o500);
-  chmodSync(directory, 0o500);
+  const descriptors: number[] = [];
+  try {
+    if (process.platform === "darwin") {
+      descriptors.push(
+        openSync(join(directory, "bin"), constants.O_RDONLY | (constants.O_DIRECTORY ?? 0)),
+      );
+    }
+    descriptors.push(openSync(directory, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0)));
+    for (const descriptor of descriptors) fchmodSync(descriptor, 0o500);
+  } finally {
+    for (const descriptor of descriptors) {
+      try {
+        closeSync(descriptor);
+      } catch {
+        // The private directory descriptor is unusable when closing fails.
+      }
+    }
+  }
 }
 
 function detachNodeWorkerRuntime(runtime: CachedNodeWorkerRuntime): NodeWorkerRuntime {

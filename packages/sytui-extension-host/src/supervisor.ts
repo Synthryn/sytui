@@ -32,8 +32,7 @@ import {
   immutableArray,
   immutableRecord,
   isDetachedArray,
-  readDataProperty,
-  MISSING_DATA_PROPERTY,
+  type JsonPreflightLimits,
 } from "./detached-record.ts";
 import { decodeCanonicalBase64, sha256Hex } from "./trusted-bytes.ts";
 
@@ -133,6 +132,15 @@ const TRUSTED_ARTIFACT_KEYS = [
 const PUBLISHER_KEYS = ["name", "source"];
 const MAX_TRUSTED_IMPORTS = 32;
 const MAX_TRUSTED_ARTIFACT_BASE64_LENGTH = 4 * Math.ceil(MAX_COMPONENT_ARTIFACT_BYTES / 3);
+const TRUSTED_ARTIFACT_LIMITS: JsonPreflightLimits = Object.freeze({
+  maxDepth: 8,
+  maxContainerEntries: MAX_TRUSTED_IMPORTS + 32,
+  maxNodes: MAX_TRUSTED_IMPORTS + 64,
+  maxKeys: MAX_TRUSTED_IMPORTS + 96,
+  maxStringCodeUnits: MAX_TRUSTED_ARTIFACT_BASE64_LENGTH + 16 * 1_024,
+  maxStringBytes: MAX_TRUSTED_ARTIFACT_BASE64_LENGTH + 24 * 1_024,
+  maxWork: 2 * MAX_TRUSTED_ARTIFACT_BASE64_LENGTH + 128 * 1_024,
+});
 
 interface TrustedArtifact extends ComponentRunnerArtifact {
   readonly artifactByteDigest: string;
@@ -304,9 +312,7 @@ function resolveRunnerHandle(runner: ComponentRunnerHandle): RunnerHandleRecord 
 
 function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefined {
   if (value === undefined) return undefined;
-  const preflight = preflightTrustedArtifact(value);
-  if (preflight === null) return null;
-  const normalized = detachJsonValue(value);
+  const normalized = detachJsonValue(value, TRUSTED_ARTIFACT_LIMITS);
   if (!normalized.ok || !isObject(normalized.value)) return null;
   const object = normalized.value;
   if (!hasExactKeys(object, TRUSTED_ARTIFACT_KEYS)) return null;
@@ -321,8 +327,10 @@ function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefine
   const imports = parseImports(object["imports"]);
   const artifactData = artifactBytes === null ? null : decodeArtifactBytes(artifactBytes);
   if (
-    artifactBytes !== preflight.artifactBytes ||
     artifactBytes === null ||
+    artifactBytes.length === 0 ||
+    artifactBytes.length > MAX_TRUSTED_ARTIFACT_BASE64_LENGTH ||
+    artifactBytes.length % 4 !== 0 ||
     artifactData === null ||
     artifactDigest === null ||
     !isSha256Digest(artifactDigest) ||
@@ -353,27 +361,6 @@ function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefine
     ["imports", imports],
     ["artifactByteDigest", artifactByteDigest],
   ]);
-}
-
-function preflightTrustedArtifact(
-  value: unknown,
-): Readonly<{ readonly artifactBytes: string }> | null {
-  if (!isObject(value)) return null;
-  try {
-    const artifactBytes = readDataProperty(value, "artifactBytes");
-    if (
-      artifactBytes === MISSING_DATA_PROPERTY ||
-      typeof artifactBytes !== "string" ||
-      artifactBytes.length === 0 ||
-      artifactBytes.length > MAX_TRUSTED_ARTIFACT_BASE64_LENGTH ||
-      artifactBytes.length % 4 !== 0
-    ) {
-      return null;
-    }
-    return { artifactBytes };
-  } catch {
-    return null;
-  }
 }
 
 function copyProcessRunnerOptions(options: ProcessRunnerOptions): ProcessRunnerOptions {
