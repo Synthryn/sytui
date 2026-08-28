@@ -18,6 +18,7 @@ const PACKED_HOST_SEGMENT = JSON.stringify(`${sep}node_modules${sep}@sytui${sep}
 
 const VERIFY_SOURCE = String.raw`
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,6 +42,31 @@ if (expectedCell !== undefined) {
   const cell = config.cells.find((candidate) => candidate.id === expectedCell);
   if (cell === undefined) throw new Error("packed consumer has no expected native cell");
   assert.equal(artifactPath, join(packageRoot, cell.artifact));
+  const attestation = JSON.parse(readFileSync(join(packageRoot, cell.attestation), "utf8"));
+  assert.deepEqual(attestation.cell, cell);
+  assert.deepEqual(attestation.target, {
+    triple: cell.target,
+    platform: cell.os,
+    arch: cell.arch,
+    libc: cell.libc,
+  });
+  assert.equal(attestation.artifact, cell.artifact);
+  const artifactBytes = readFileSync(artifactPath);
+  assert.equal(attestation.size, artifactBytes.byteLength);
+  assert.equal(attestation.sha256, createHash("sha256").update(artifactBytes).digest("hex"));
+  const provenance = JSON.parse(
+    readFileSync(join(packageRoot, "dist/native/provenance.json"), "utf8"),
+  );
+  const provenanceCell = provenance.aggregate === true
+    ? provenance.cells.find((candidate) => candidate.cell === expectedCell)
+    : provenance;
+  if (provenanceCell === undefined) throw new Error("packed consumer has no expected provenance cell");
+  assert.equal(provenanceCell.cell, expectedCell);
+  assert.equal(provenanceCell.target, cell.target);
+  assert.equal(provenanceCell.attestation, cell.attestation);
+  assert.equal(provenanceCell.artifact.path, cell.artifact);
+  assert.equal(provenanceCell.artifact.sha256, attestation.sha256);
+  assert.equal(provenanceCell.artifact.bytes, attestation.size);
 } else {
   assert.equal(artifactPath, join(packageRoot, "dist/native/sytui-napi.node"));
 }

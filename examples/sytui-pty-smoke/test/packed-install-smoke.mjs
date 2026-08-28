@@ -61,12 +61,6 @@ async function pack(directory, destination) {
 }
 
 async function main() {
-  if (ptyPrimitive === null) {
-    process.stdout.write(
-      `sytui: PTY packed public consumer skipped (${runtime.name}; no real POSIX PTY primitive)\n`,
-    );
-    return;
-  }
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "sytui-pty-pack-"));
   try {
     const archives = new Map();
@@ -112,12 +106,14 @@ async function main() {
       temporaryDirectory,
       "node_modules/@example/sytui-pty-smoke/dist/program.js",
     );
-    await assertPackedPtyConsumer(
-      temporaryDirectory,
-      installedProgram,
-      runtime.command,
-      runtime.name,
-    );
+    if (ptyPrimitive !== null) {
+      await assertPackedPtyConsumer(
+        temporaryDirectory,
+        installedProgram,
+        runtime.command,
+        runtime.name,
+      );
+    }
 
     const program = await readFile(
       join(temporaryDirectory, "node_modules/@example/sytui-pty-smoke/dist/program.js"),
@@ -148,10 +144,17 @@ async function main() {
       maxBuffer: 1_000_000,
     });
     await assertPackedNativeArtifactFailure(temporaryDirectory, runtime.command, runtime.name);
+    await assertPackedNativeSelectionFailures(temporaryDirectory, runtime.command, runtime.name);
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
-  process.stdout.write("sytui: PTY packed public consumer passed\n");
+  if (ptyPrimitive === null) {
+    process.stdout.write(
+      `sytui: packed public consumer passed (${runtime.name}; PTY unavailable, artifact probes ran)\n`,
+    );
+  } else {
+    process.stdout.write("sytui: PTY packed public consumer passed\n");
+  }
 }
 
 function readRuntime() {
@@ -475,6 +478,25 @@ async function assertPackedNativeArtifactFailure(temporaryDirectory, runtimeComm
   }
 }
 
+async function assertPackedNativeSelectionFailures(
+  temporaryDirectory,
+  runtimeCommand,
+  runtimeName,
+) {
+  const probePath = join(temporaryDirectory, `native-selection-${runtimeName.toLowerCase()}.mjs`);
+  await writeFile(probePath, packedNativeSelectionFailureProbe());
+  const result = await execFileAsync(runtimeCommand, [probePath], {
+    cwd: temporaryDirectory,
+    maxBuffer: 1_000_000,
+  });
+  assert.equal(result.stderr, "", `${runtimeName} selection probe wrote raw diagnostics`);
+  const records = JSON.parse(result.stdout);
+  assert.deepEqual(records, [
+    { kind: "platform", code: "SYTUI_NATIVE_PLATFORM_UNSUPPORTED" },
+    { kind: "api", code: "SYTUI_NATIVE_API_UNSUPPORTED" },
+  ]);
+}
+
 async function expectPackedNativeFacadeFailure(
   temporaryDirectory,
   runtimeCommand,
@@ -573,6 +595,25 @@ try {
   failures.push({ facade: "runApp", failure: publicFailure(error) });
 }
 process.stdout.write(JSON.stringify(failures));
+`;
+}
+
+function packedNativeSelectionFailureProbe() {
+  return `import { resolveNativeArtifactPath } from "@sytui/host-node";
+
+const cases = [
+  ["platform", { platform: "sunos", arch: "x64", runtime: "node", runtimeVersion: "22.0.0" }],
+  ["api", { platform: process.platform, arch: process.arch, runtime: "node", runtimeVersion: "99.0.0" }],
+];
+const records = [];
+for (const [kind, options] of cases) {
+  try {
+    resolveNativeArtifactPath(undefined, options);
+  } catch (error) {
+    records.push({ kind, code: error?.code });
+  }
+}
+process.stdout.write(JSON.stringify(records));
 `;
 }
 

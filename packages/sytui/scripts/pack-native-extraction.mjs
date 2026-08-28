@@ -3,8 +3,6 @@ import { spawnSync } from "node:child_process";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
-import canonicalNativeArtifactConfig from "../../sytui-host-node/native-artifacts.json" with { type: "json" };
-import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
 import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
@@ -12,6 +10,10 @@ const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 const MAX_TAR_DIAGNOSTIC_BYTES = 64 * 1024;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
+const PACKAGED_CONFIG_SOURCE_PATH = "packages/sytui-host-node/native-artifacts.json";
+const PACKAGED_SCHEMA_SOURCE_PATH = "packages/sytui-host-node/native-provenance-schema.json";
+const PACKED_ARCHIVE_PATH_PATTERN =
+  /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*[\\])(?!.*\/\/)package(?:\/|$)/u;
 const SCHEMA_FIELDS = Object.freeze([
   "digestRecord",
   "attestationCell",
@@ -92,6 +94,34 @@ function assertSha256(value, label) {
   }
 }
 
+function assertSafeRelativePathValue(value, label) {
+  if (typeof value === "string") {
+    const segments = value.split("/");
+    if (
+      value.length === 0 ||
+      value.startsWith("/") ||
+      value.includes("\\") ||
+      segments.some((segment) => segment === "" || segment === "..")
+    ) {
+      throw new Error(`packed native provenance ${label} contains an unsafe path`);
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((entry, index) =>
+      assertSafeRelativePathValue(entry, `${label}[${String(index)}]`),
+    );
+    return;
+  }
+  if (isRecord(value)) {
+    Object.entries(value).forEach(([key, entry]) =>
+      assertSafeRelativePathValue(entry, `${label}.${key}`),
+    );
+    return;
+  }
+  throw new Error(`packed native provenance ${label} is not a path value`);
+}
+
 function parseJson(path, label) {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
@@ -150,9 +180,6 @@ function assertPackagedSchema(schema) {
   ) {
     throw new Error("packed native provenance schema identity is invalid");
   }
-  if (canonicalJson(verified) !== canonicalJson(provenanceSchema)) {
-    throw new Error("packed native provenance schema differs from the checked-in contract");
-  }
   assertExactKeys(verified.install, ["downloads", "fallback", "mode"], "schema install policy");
   if (
     verified.install.downloads !== false ||
@@ -189,6 +216,22 @@ function assertPackagedSchema(schema) {
     if (typeof value !== "string" && !Array.isArray(value) && !isRecord(value)) {
       throw new Error(`packed native provenance schema path ${path} is invalid`);
     }
+    assertSafeRelativePathValue(value, `schema path ${path}`);
+  }
+  if (
+    paths.attestationSource.config !== PACKAGED_CONFIG_SOURCE_PATH ||
+    paths.provenanceSource.config !== PACKAGED_CONFIG_SOURCE_PATH ||
+    paths.buildRecords.manifest !== "dist/native/manifest.json" ||
+    paths.buildRecords.checksums !== "dist/native/checksums.json" ||
+    paths.buildRecords.provenance !== "dist/native/provenance.json" ||
+    paths.compatibilityAttestation !== "dist/native/provenance-attestation.json" ||
+    paths.artifactChecksumSuffix !== ".sha256" ||
+    canonicalJson(paths.provenanceNoticeFiles) !==
+      canonicalJson(["LICENSE", "THIRD-PARTY-NOTICES"]) ||
+    canonicalJson(paths.attestationNoticeFiles) !== canonicalJson(["THIRD-PARTY-NOTICES"]) ||
+    !paths.nativeBuildInputFileRoots.includes(PACKAGED_SCHEMA_SOURCE_PATH)
+  ) {
+    throw new Error("packed native provenance schema paths are not canonical");
   }
   return verified;
 }
@@ -211,6 +254,7 @@ function assertPackagedConfig(config, schema) {
     "native artifact config",
   );
   if (
+    verified.schemaVersion !== "0.1" ||
     verified.packageName !== schema.packageName ||
     verified.crate !== schema.crate ||
     verified.runtimeAbi !== schema.runtimeAbi ||
@@ -225,11 +269,9 @@ function assertPackagedConfig(config, schema) {
   ) {
     throw new Error("packed native provenance config identity is invalid");
   }
-  if (canonicalJson(verified) !== canonicalJson(canonicalNativeArtifactConfig)) {
-    throw new Error("packed native provenance config differs from the checked-in contract");
-  }
   const cellIds = new Set();
   const artifactPaths = new Set();
+  const attestationPaths = new Set();
   for (const value of verified.cells) {
     const fields = [
       "id",
@@ -272,6 +314,7 @@ function assertPackagedConfig(config, schema) {
       !cell.attestation.startsWith(`${verified.artifactDirectory}/`) ||
       !cell.attestation.endsWith(`${verified.artifactExtension}.provenance.json`) ||
       cell.attestation.includes("\\") ||
+      attestationPaths.has(cell.attestation) ||
       attestationSegments.some((segment) => segment === "" || segment === "." || segment === "..")
     ) {
       throw new Error("packed native provenance config cells are malformed or duplicated");
@@ -281,6 +324,7 @@ function assertPackagedConfig(config, schema) {
     }
     cellIds.add(cell.id);
     artifactPaths.add(cell.artifact);
+    attestationPaths.add(cell.attestation);
   }
   if (!artifactPaths.has(verified.compatibilityArtifact)) {
     throw new Error("packed native provenance compatibility artifact is not declared");
@@ -361,6 +405,13 @@ function createPackagedSchemaValidators(schema, config, temporaryDirectory) {
 }
 
 export function extractPackedFile(tarball, archivePath, destinationPath, environment) {
+  if (!PACKED_ARCHIVE_PATH_PATTERN.test(archivePath)) {
+    throw new Error(`reading packed archive path is unsafe: ${archivePath}`);
+  }
+  const entries = packedArchiveEntries(tarball, environment);
+  if (!entries.has(archivePath)) {
+    throw new Error(`reading packed ${archivePath} failed: archive member is missing`);
+  }
   const output = openSync(destinationPath, "w");
   let result;
   try {
@@ -413,6 +464,8 @@ function verifyPackedAttestation(
   cell,
   manifest,
   checksums,
+  configPath,
+  schemaPath,
   manifestPath,
   checksumsPath,
   provenancePath,
@@ -444,6 +497,26 @@ function verifyPackedAttestation(
   if (attestation.cell.id !== cell.id || canonicalJson(attestation.cell) !== canonicalJson(cell)) {
     throw new Error(`packed native provenance cell ${cell.id} identity is stale`);
   }
+  verifyPackagedFile(
+    attestation.source.config,
+    configPath,
+    `cell ${cell.id} source config`,
+    schema,
+    PACKAGED_CONFIG_SOURCE_PATH,
+  );
+  const schemaInput = attestation.nativeBuildInputs.find(
+    (record) => record?.path === PACKAGED_SCHEMA_SOURCE_PATH,
+  );
+  if (schemaInput === undefined) {
+    throw new Error(`packed native provenance cell ${cell.id} source schema is missing`);
+  }
+  verifyPackagedFile(
+    schemaInput,
+    schemaPath,
+    `cell ${cell.id} source schema`,
+    schema,
+    PACKAGED_SCHEMA_SOURCE_PATH,
+  );
   if (attestation.noticeSha256 !== sha256(readFileSync(noticePath))) {
     throw new Error(`packed native provenance notice digest is stale for ${cell.id}`);
   }
@@ -524,17 +597,51 @@ function verifyPackedAttestation(
 }
 
 function packedArchiveEntries(tarball, environment) {
-  const result = spawnSync(TAR_COMMAND, ["-tf", tarball], {
+  const listing = spawnSync(TAR_COMMAND, ["-tf", tarball], {
     cwd: REPOSITORY_ROOT,
     env: environment,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
-  if (result.error !== undefined || result.status !== 0) {
-    throw new Error("packed native provenance archive listing failed", { cause: result.error });
+  if (listing.error !== undefined || listing.status !== 0) {
+    throw new Error("packed native provenance archive listing failed", { cause: listing.error });
   }
-  return new Set(result.stdout.split(/\r?\n/u).filter(Boolean));
+  const entries = listing.stdout.split(/\r?\n/u).filter(Boolean);
+  const headers = spawnSync(TAR_COMMAND, ["-tvf", tarball], {
+    cwd: REPOSITORY_ROOT,
+    env: environment,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  if (headers.error !== undefined || headers.status !== 0) {
+    throw new Error("packed native provenance archive header listing failed", {
+      cause: headers.error,
+    });
+  }
+  const headerLines = headers.stdout.split(/\r?\n/u).filter(Boolean);
+  if (entries.length !== headerLines.length) {
+    throw new Error("packed native provenance archive listing and headers differ");
+  }
+  const archiveEntries = new Set();
+  entries.forEach((entry, index) => {
+    if (!PACKED_ARCHIVE_PATH_PATTERN.test(entry)) {
+      throw new Error(`packed native provenance archive entry is unsafe: ${entry}`);
+    }
+    if (archiveEntries.has(entry)) {
+      throw new Error(`packed native provenance archive contains duplicate entry: ${entry}`);
+    }
+    const mode = headerLines[index]?.trimStart().split(/\s+/u, 1)[0] ?? "";
+    if (!/^[dlh-][rwxstST-]{9}\+?$/u.test(mode)) {
+      throw new Error(`packed native provenance archive entry has an unsupported header: ${entry}`);
+    }
+    if (mode.startsWith("l") || mode.startsWith("h")) {
+      throw new Error(`packed native provenance archive entry is a link: ${entry}`);
+    }
+    archiveEntries.add(entry);
+  });
+  return archiveEntries;
 }
 
 function assertPackedAggregateArchive(entries, config) {
@@ -788,6 +895,8 @@ function verifyPackedNativeCells({
   records,
   manifest,
   checksums,
+  configPath,
+  schemaPath,
   manifestPath,
   checksumsPath,
   provenancePath,
@@ -849,6 +958,8 @@ function verifyPackedNativeCells({
       cell,
       manifest,
       checksums,
+      configPath,
+      schemaPath,
       manifestPath,
       checksumsPath,
       provenancePath,
@@ -942,6 +1053,8 @@ export function assertPackedNativeProvenance(
       records,
       manifest,
       checksums,
+      configPath,
+      schemaPath,
       manifestPath,
       checksumsPath,
       provenancePath,

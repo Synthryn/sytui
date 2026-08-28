@@ -5,6 +5,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { test } from "node:test";
+import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 
 const EXAMPLE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DEMO = join(EXAMPLE_ROOT, "dist", "program.js");
@@ -46,6 +47,25 @@ const MOUSE_TEARDOWN = "\u001b[?1002l";
 const MOUSE_EXTENDED_TEARDOWN = "\u001b[?1006l";
 const BRACKETED_PASTE_SETUP = "\u001b[?2004h";
 const BRACKETED_PASTE_TEARDOWN = "\u001b[?2004l";
+
+const CONPTY_EXIT_FIXTURES = Object.freeze([
+  Object.freeze({ name: "absent signal", exitCode: 0, expected: true }),
+  Object.freeze({ name: "zero signal", exitCode: 0, signal: 0, expected: true }),
+  Object.freeze({ name: "nonzero signal", exitCode: 0, signal: 1, expected: false }),
+  Object.freeze({ name: "nonzero exit code", exitCode: 1, expected: false }),
+  Object.freeze({
+    name: "nonzero exit code and zero signal",
+    exitCode: 1,
+    signal: 0,
+    expected: false,
+  }),
+]);
+
+for (const fixture of CONPTY_EXIT_FIXTURES) {
+  void test(`packed ConPTY exit predicate handles ${fixture.name}`, () => {
+    assert.equal(isSuccessfulConptyExit(fixture.exitCode, fixture.signal), fixture.expected);
+  });
+}
 
 const runtime = runtimeName();
 const supportedRuntime = runtimeSupported();
@@ -99,6 +119,7 @@ void test("keeps the PTY consumer on the supported facade boundary", () => {
   assert.match(conptySmoke, /nodePty\.spawn/u);
   assert.match(conptySmoke, /useConpty: true/u);
   assert.match(conptySmoke, /ComSpec/u);
+  assert.match(conptySmoke, /isSuccessfulConptyExit/u);
   assert.match(conptySmoke, /viewport 80x24/u);
   assert.match(conptySmoke, /viewport 40x8/u);
   assert.match(conptySmoke, /GetConsoleMode/u);

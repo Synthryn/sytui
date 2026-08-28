@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
+import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 
 const execFileAsync = promisify(execFile);
 const packageNames = Object.freeze([
@@ -202,7 +203,7 @@ async function runConpty(installedProgram, temporaryDirectory) {
     });
     terminal.onExit(({ exitCode, signal }) => {
       setTimeout(() => {
-        if (exitCode !== 0 || signal !== 0) {
+        if (!isSuccessfulConptyExit(exitCode, signal)) {
           settle(
             new Error(
               `packed ${command} ConPTY exited with code ${String(exitCode)} signal ${String(signal)}: ${stripTerminalBytes(output)}`,
