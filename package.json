@@ -23,6 +23,7 @@
     "pack": "npm run pack:check --workspaces --if-present",
     "pack:closure": "node scripts/packaged-closure.mjs",
     "pack:aggregate-candidate": "node packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
+    "pack:aggregate-candidate:bun": "bun packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
     "bench": "npm run benchmark --workspace=@sytui/testing --if-present",
     "test:release": "node --test scripts/release-check.test.mjs",
     "release:check": "node scripts/release-check.mjs",

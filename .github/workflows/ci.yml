@@ -353,7 +353,7 @@ jobs:
       - name: Pack and consume aggregate candidate with Bun
         env:
           SYTUI_PACKAGED_CLOSURE_DIR: dist/packaged-closure
-        run: bun packages/sytui/scripts/pack-check.mjs --aggregate-candidate
+        run: npm run pack:aggregate-candidate:bun
       - name: Exercise release gate help
         run: npm run release:check -- --help
       - name: Run consolidated publish dry-run gate

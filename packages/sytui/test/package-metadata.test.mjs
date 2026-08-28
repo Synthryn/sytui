@@ -10,6 +10,7 @@ const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGES_ROOT = resolve(PACKAGE_ROOT, "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
 const CI_WORKFLOW = join(REPOSITORY_ROOT, ".github/workflows/ci.yml");
+const ROOT_MANIFEST = join(REPOSITORY_ROOT, "package.json");
 const SPEC_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/manifest.json");
 const NATIVE_SLICE_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/native-slice-manifest.json");
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -215,12 +216,15 @@ test("requires the declared Node evidence cell in standalone CI", () => {
 
 test("requires the aggregate gate to consume packed Node and Bun candidates", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
+  const rootManifest = readJson(ROOT_MANIFEST);
   assert.match(workflow, /\n  native-artifact-aggregate:\n/u);
   assert.match(workflow, /run: npm run pack:aggregate-candidate/u);
-  assert.match(
-    workflow,
-    /run: bun packages\/sytui\/scripts\/pack-check\.mjs --aggregate-candidate/u,
+  assert.match(workflow, /run: npm run pack:aggregate-candidate:bun/u);
+  assert.equal(
+    rootManifest.scripts?.["pack:aggregate-candidate:bun"],
+    "bun packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
   );
+  assert.doesNotMatch(workflow, /run: bun packages\/sytui\/scripts\/pack-check\.mjs/u);
 });
 
 test("requires host runtime contracts to consume the verified packaged closure", () => {
