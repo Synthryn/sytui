@@ -19,9 +19,12 @@ the change, then run `npm run check` before opening a change for review.
 Read the [architecture guide](docs/architecture.md) before choosing a write
 scope. TypeScript owns components, TSX reconciliation, source state, and
 application actions. The Rust native crates own the retained tree, layout,
-text/cells, frame rendering, terminal lifecycle, and input parsing. The
-protocol crate is the only wire-value contract between those planes; the
-Node host adapts process streams and writes physical output.
+text/cells, frame rendering, terminal lifecycle, and input parsing.
+`sytui-protocol` owns encoded mutation and event values and spec revisions. The
+private Node-API/session ABI and its TypeScript adaptation, including commit
+witnesses, input provenance, framed output, queue counts, and wake/drain
+coordination, are jointly owned by `sytui-napi` and `@sytui/host-node`; the Node
+host adapts process streams and writes physical output.
 
 - Keep public behavior in the package that owns its contract.
 - Keep the facade independent from private native and terminal-host details.

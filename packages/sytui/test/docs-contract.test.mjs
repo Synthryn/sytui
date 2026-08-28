@@ -269,7 +269,46 @@ test("keeps architecture ownership links and validation commands executable", ()
   assert.equal(repositoryReadme.includes("[architecture guide](docs/architecture.md)"), true);
   assert.equal(contributing.includes("[architecture guide](docs/architecture.md)"), true);
   assert.equal(contributing.includes("npm --workspace=@sytui/ui run typecheck"), false);
+  assert.match(
+    contributing,
+    /`sytui-protocol` owns encoded mutation and event values and spec revisions\./u,
+  );
+  assert.match(
+    contributing,
+    /private Node-API\/session ABI and its TypeScript adaptation,[\s\S]*are jointly owned by `sytui-napi` and `@sytui\/host-node`/u,
+  );
+  assert.doesNotMatch(contributing, /protocol crate is the only wire-value contract/u);
   assert.match(architecture, /Physical terminal output/u);
+  assert.match(
+    architecture,
+    /`sytui-protocol` owns encoded mutation and event\s+values and spec revisions\./u,
+  );
+  assert.match(
+    architecture,
+    /private Node-API\/session ABI and its TypeScript\s+adaptation are jointly owned by `sytui-napi` and `@sytui\/host-node`/u,
+  );
+  assert.match(
+    architecture,
+    /^\| Encoded mutation and event values, plus spec revisions\s+\|\s+`sytui-protocol`\s+\|/mu,
+  );
+  assert.match(
+    architecture,
+    /^\| Private Node-API\/session ABI and TypeScript adaptation \([^\n]+\)\s+\|\s+`sytui-napi` \+ `@sytui\/host-node`\s+\|/mu,
+  );
+  for (const boundaryTerm of [
+    "commit witnesses",
+    "input provenance",
+    "framed output",
+    "queue counts",
+    "wake/drain coordination",
+  ]) {
+    assert.equal(
+      architecture.includes(boundaryTerm),
+      true,
+      `missing native boundary term: ${boundaryTerm}`,
+    );
+  }
+  assert.doesNotMatch(architecture, /only wire-value contract/u);
   assert.match(
     architecture,
     /```text[\s\S]*TypeScript authoring and control plane[\s\S]*sytui-engine[\s\S]*Physical terminal output[\s\S]*```/u,
