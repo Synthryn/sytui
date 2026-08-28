@@ -4,7 +4,7 @@ use sytui_protocol::PropertyValue;
 
 use crate::{
     DiffOperation, EngineError, EngineErrorKind, EngineResult, EngineState, FrameDiff, NodeKind,
-    SpanPatch, TextStyle, UnicodeClusterKind, UnicodeProfile,
+    SpanPatch, SpanReplacement, TextStyle, UnicodeClusterKind, UnicodeProfile,
 };
 
 const CLEAR_AND_HOME: &str = "\x1b[2J\x1b[H";
@@ -233,19 +233,31 @@ pub struct AnsiCapabilities {
     pub synchronized_output: bool,
     /// Whether cursor visibility and positioning are supported.
     pub cursor: bool,
+    /// Whether OSC 8 hyperlinks are supported.
+    pub osc8: bool,
 }
 
 impl AnsiCapabilities {
     /// Return a fully featured ANSI capability set.
     #[must_use]
     pub const fn supported() -> Self {
-        Self { color_depth: AnsiColorDepth::TrueColor, synchronized_output: true, cursor: true }
+        Self {
+            color_depth: AnsiColorDepth::TrueColor,
+            synchronized_output: true,
+            cursor: true,
+            osc8: true,
+        }
     }
 
     /// Return a capability set that emits plain text and no optional controls.
     #[must_use]
     pub const fn monochrome() -> Self {
-        Self { color_depth: AnsiColorDepth::Monochrome, synchronized_output: false, cursor: false }
+        Self {
+            color_depth: AnsiColorDepth::Monochrome,
+            synchronized_output: false,
+            cursor: false,
+            osc8: false,
+        }
     }
 }
 
@@ -260,6 +272,8 @@ impl Default for AnsiCapabilities {
 pub struct AnsiEncodeOptions {
     /// Terminal capabilities to honor.
     pub capabilities: AnsiCapabilities,
+    /// Emit display text without any terminal control or style bytes.
+    pub plain_output: bool,
     /// Resolve retained style identities through this table.
     pub styles: AnsiStyleTable,
     /// Force a clear/home prefix even when the diff has no resize operation.
@@ -272,6 +286,7 @@ impl Default for AnsiEncodeOptions {
     fn default() -> Self {
         Self {
             capabilities: AnsiCapabilities::default(),
+            plain_output: false,
             styles: AnsiStyleTable::default(),
             full_frame: false,
             maximum_bytes: crate::MAX_TEXT_BUFFER_BYTES,
@@ -445,96 +460,243 @@ pub fn encode_frame_diff_with_options(
 
     let mut output = String::new();
     let mut spans = Vec::new();
+    let mut plain_cursor = PlainCursor::default();
+    let mut replacement_context = ReplacementContext {
+        output: ReplacementOutput {
+            output: &mut output,
+            spans: &mut spans,
+            plain_cursor: &mut plain_cursor,
+        },
+        options,
+        columns,
+        rows,
+    };
     let resized = diff
         .operations()
         .first()
         .is_some_and(|operation| matches!(operation, DiffOperation::Resize { .. }));
     let full_frame = options.full_frame || resized;
     if !diff.is_noop() {
-        if full_frame {
-            output.push_str(CLEAR_AND_HOME);
+        if full_frame && !options.plain_output && options.capabilities.cursor {
+            replacement_context.output.output.push_str(CLEAR_AND_HOME);
         }
-        if options.capabilities.synchronized_output {
-            output.push_str(BEGIN_SYNCHRONIZED_OUTPUT);
+        if options.capabilities.synchronized_output && !options.plain_output {
+            replacement_context.output.output.push_str(BEGIN_SYNCHRONIZED_OUTPUT);
         }
         for operation in diff.operations() {
             match operation {
                 DiffOperation::Resize { .. } => {}
                 DiffOperation::ReplaceSpan(replacement) => {
-                    encode_replacement(
-                        &mut output,
-                        &mut spans,
-                        replacement.row,
-                        replacement.column,
-                        replacement.old_width,
-                        replacement.new.as_ref(),
-                        options,
-                        (columns, rows),
-                    )?;
+                    encode_replacement(&mut replacement_context, replacement)?;
                 }
             }
-            check_output_limit(output.len(), options.maximum_bytes)?;
+            check_output_limit(replacement_context.output.output.len(), options.maximum_bytes)?;
         }
-        output.push_str(RESET_STYLE);
-        if options.capabilities.synchronized_output {
-            output.push_str(END_SYNCHRONIZED_OUTPUT);
+        if !options.plain_output {
+            replacement_context.output.output.push_str(RESET_STYLE);
         }
-        check_output_limit(output.len(), options.maximum_bytes)?;
+        if options.capabilities.synchronized_output && !options.plain_output {
+            replacement_context.output.output.push_str(END_SYNCHRONIZED_OUTPUT);
+        }
+        check_output_limit(replacement_context.output.output.len(), options.maximum_bytes)?;
     }
     Ok(AnsiFrame { ansi: output, columns: columns_u16, rows: rows_u16, spans })
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "The bounded ANSI replacement carries output, span, patch, and viewport state together."
-)]
+struct ReplacementOutput<'a> {
+    output: &'a mut String,
+    spans: &'a mut Vec<AnsiFrameSpan>,
+    plain_cursor: &'a mut PlainCursor,
+}
+
+struct ReplacementContext<'a> {
+    output: ReplacementOutput<'a>,
+    options: &'a AnsiEncodeOptions,
+    columns: usize,
+    rows: usize,
+}
+
 fn encode_replacement(
-    output: &mut String,
-    spans: &mut Vec<AnsiFrameSpan>,
+    context: &mut ReplacementContext<'_>,
+    replacement: &SpanReplacement,
+) -> Result<(), AnsiEncodeError> {
+    let row = replacement.row;
+    let column = replacement.column;
+    let old_width = replacement.old_width;
+    let new = replacement.new.as_ref();
+    let options = context.options;
+    let columns = context.columns;
+    let rows = context.rows;
+    if row >= rows || column >= columns {
+        return Err(AnsiEncodeError::InvalidOperation { row, column });
+    }
+    if options.plain_output {
+        return encode_plain_replacement(&mut context.output, row, column, old_width, new, columns);
+    }
+    if options.capabilities.cursor {
+        context.output.output.push_str(&cursor_position(row, column));
+    } else {
+        return encode_non_positioned_replacement(
+            &mut context.output,
+            row,
+            column,
+            old_width,
+            new,
+            options,
+            columns,
+        );
+    }
+    if let Some(patch) = new {
+        if patch.width == 0 || column.saturating_add(patch.width) > columns {
+            return Err(AnsiEncodeError::InvalidOperation { row, column });
+        }
+        context.output.output.push_str(&style_sequence(
+            options.styles.get(patch.style),
+            options.capabilities.color_depth,
+        ));
+        let byte_start = context.output.output.len();
+        context.output.output.push_str(&patch.text);
+        let byte_end = context.output.output.len();
+        if byte_start < byte_end {
+            context.output.spans.push(AnsiFrameSpan {
+                row,
+                column,
+                width: patch.width,
+                byte_start,
+                byte_end,
+            });
+        }
+        if options.capabilities.cursor && patch.cursor {
+            context.output.output.push_str(&cursor_position(row, column));
+            context.output.output.push_str(SHOW_CURSOR);
+        }
+        context.output.output.push_str(RESET_STYLE);
+    } else {
+        if old_width > columns.saturating_sub(column) {
+            return Err(AnsiEncodeError::InvalidOperation { row, column });
+        }
+        context.output.output.push_str(RESET_STYLE);
+        for _ in 0..old_width {
+            context.output.output.push(' ');
+        }
+        if options.capabilities.cursor {
+            context.output.output.push_str(HIDE_CURSOR);
+        }
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+struct PlainCursor {
+    row: usize,
+    column: usize,
+    initialized: bool,
+}
+
+fn encode_plain_replacement(
+    context: &mut ReplacementOutput<'_>,
+    row: usize,
+    column: usize,
+    old_width: usize,
+    new: Option<&SpanPatch>,
+    columns: usize,
+) -> Result<(), AnsiEncodeError> {
+    let width = new.map_or(old_width, |patch| patch.width);
+    if width == 0 || column.saturating_add(width) > columns {
+        return Err(AnsiEncodeError::InvalidOperation { row, column });
+    }
+    plain_position(context.output, context.plain_cursor, row, column);
+    if let Some(patch) = new {
+        let byte_start = context.output.len();
+        context.output.push_str(&patch.text);
+        let byte_end = context.output.len();
+        context.plain_cursor.column = column.saturating_add(patch.width);
+        if byte_start < byte_end {
+            context.spans.push(AnsiFrameSpan {
+                row,
+                column,
+                width: patch.width,
+                byte_start,
+                byte_end,
+            });
+        }
+    } else {
+        for _ in 0..old_width {
+            context.output.push(' ');
+        }
+        context.plain_cursor.column = column.saturating_add(old_width);
+    }
+    Ok(())
+}
+
+fn encode_non_positioned_replacement(
+    context: &mut ReplacementOutput<'_>,
     row: usize,
     column: usize,
     old_width: usize,
     new: Option<&SpanPatch>,
     options: &AnsiEncodeOptions,
-    dimensions: (usize, usize),
+    columns: usize,
 ) -> Result<(), AnsiEncodeError> {
-    let (columns, rows) = dimensions;
-    if row >= rows || column >= columns {
+    let width = new.map_or(old_width, |patch| patch.width);
+    if width == 0 || column.saturating_add(width) > columns {
         return Err(AnsiEncodeError::InvalidOperation { row, column });
     }
-    output.push_str(&cursor_position(row, column));
+    plain_position(context.output, context.plain_cursor, row, column);
     if let Some(patch) = new {
-        if patch.width == 0 || column.saturating_add(patch.width) > columns {
-            return Err(AnsiEncodeError::InvalidOperation { row, column });
-        }
-        output.push_str(&style_sequence(
+        context.output.push_str(&style_sequence(
             options.styles.get(patch.style),
             options.capabilities.color_depth,
         ));
-        let byte_start = output.len();
-        output.push_str(&patch.text);
-        let byte_end = output.len();
+        let byte_start = context.output.len();
+        context.output.push_str(&patch.text);
+        let byte_end = context.output.len();
+        context.plain_cursor.column = column.saturating_add(patch.width);
         if byte_start < byte_end {
-            spans.push(AnsiFrameSpan { row, column, width: patch.width, byte_start, byte_end });
+            context.spans.push(AnsiFrameSpan {
+                row,
+                column,
+                width: patch.width,
+                byte_start,
+                byte_end,
+            });
         }
-        if options.capabilities.cursor && patch.cursor {
-            output.push_str(&cursor_position(row, column));
-            output.push_str(SHOW_CURSOR);
-        }
-        output.push_str(RESET_STYLE);
+        context.output.push_str(RESET_STYLE);
     } else {
-        if old_width > columns.saturating_sub(column) {
-            return Err(AnsiEncodeError::InvalidOperation { row, column });
-        }
-        output.push_str(RESET_STYLE);
+        context.output.push_str(RESET_STYLE);
         for _ in 0..old_width {
-            output.push(' ');
+            context.output.push(' ');
         }
-        if options.capabilities.cursor {
-            output.push_str(HIDE_CURSOR);
-        }
+        context.plain_cursor.column = column.saturating_add(old_width);
     }
     Ok(())
+}
+
+fn plain_position(output: &mut String, cursor: &mut PlainCursor, row: usize, column: usize) {
+    if !cursor.initialized {
+        for _ in 0..row {
+            output.push('\n');
+        }
+        for _ in 0..column {
+            output.push(' ');
+        }
+        cursor.initialized = true;
+        cursor.row = row;
+        cursor.column = column;
+        return;
+    }
+    if row > cursor.row {
+        for _ in 0..row.saturating_sub(cursor.row) {
+            output.push('\n');
+        }
+        cursor.row = row;
+        cursor.column = 0;
+    }
+    if row == cursor.row && column > cursor.column {
+        for _ in 0..column.saturating_sub(cursor.column) {
+            output.push(' ');
+        }
+    }
 }
 
 fn check_output_limit(actual: usize, maximum: usize) -> Result<(), AnsiEncodeError> {

@@ -1,6 +1,9 @@
 import type { NativeInteractionGeometry } from "./native-geometry.ts";
 import type { NativeFrameSnapshot } from "./native-frame.ts";
-import { nativeAppliedCommit } from "./native-commit.ts";
+import {
+  nativeAppliedCommit,
+  nativeCommitAcknowledgement,
+} from "./native-commit.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { registerCustomSurfaceNativeSession } from "@sytui/core/_private/custom-surface";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
@@ -98,6 +101,57 @@ export interface NativeCommitAcknowledgement {
 /** Native ANSI color depth negotiated by the owning terminal host. */
 export type NativeColorDepth = "monochrome" | "ansi16" | "ansi256" | "truecolor";
 
+/** Output profile selected by the owning terminal host. */
+export type NativeOutputProfileKind = "plain" | "ansi" | "terminfo";
+
+export type NativeOutputProfile =
+  | Readonly<{ readonly kind: "plain" }>
+  | Readonly<{
+      readonly kind: "ansi";
+      readonly colorDepth?: NativeColorDepth;
+      readonly noColor?: boolean;
+      readonly osc8?: boolean;
+    }>
+  | Readonly<{
+      readonly kind: "terminfo";
+      readonly name: string;
+      readonly colorDepth?: NativeColorDepth;
+      readonly noColor?: boolean;
+      readonly osc8?: boolean;
+    }>;
+
+/** Route-scoped capability evidence carried into native frame encoding. */
+export type NativeCapabilityState = "disabled" | "observed" | "unknown" | "unsupported";
+export type NativeCapabilitySource =
+  | "configuration"
+  | "environment"
+  | "probe"
+  | "route-observation"
+  | "user";
+export type NativeCapabilityRecognition = "confirmed" | "unknown";
+
+export interface NativeCapabilityEvidence {
+  readonly feature: string;
+  readonly state: NativeCapabilityState;
+  readonly source: NativeCapabilitySource;
+  readonly routeGeneration: string;
+  readonly recognition: NativeCapabilityRecognition;
+  readonly conflict: boolean;
+}
+
+export interface NativeCapabilitySnapshot {
+  readonly routeGeneration: string;
+  readonly evidence: readonly NativeCapabilityEvidence[];
+}
+
+/** Mode evidence selected by the owning terminal host. */
+export interface NativeTerminalModes {
+  readonly alternateScreen: boolean;
+  readonly bracketedPaste: boolean;
+  readonly cursor: boolean;
+  readonly mouse: boolean;
+}
+
 /** One native display-text range in an applied ANSI frame. */
 export interface NativeAnsiSpan {
   readonly row: number;
@@ -123,6 +177,12 @@ export interface NativeCommitContext {
   readonly colorDepth?: NativeColorDepth;
   /** Suppress foreground and background colors for this native frame. */
   readonly noColor?: boolean;
+  /** Output profile selected by the owning host for this native frame. */
+  readonly profile?: NativeOutputProfile;
+  /** Route-scoped capability evidence selected by the owning host. */
+  readonly capabilitySnapshot?: NativeCapabilitySnapshot;
+  /** Terminal mode evidence selected by the owning host. */
+  readonly modes?: NativeTerminalModes;
 }
 
 /** A mutation submission with the witness used to produce its frame. */
@@ -406,34 +466,6 @@ function nativeCount(value: unknown, operation: string, artifactPath: string): n
   return value;
 }
 
-function nativeCommitAcknowledgement(
-  value: unknown,
-  artifactPath: string,
-): NativeCommitAcknowledgement {
-  if (!isRecord(value) || typeof value.accepted !== "boolean") {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "the artifact returned an invalid commit acknowledgement",
-      artifactPath,
-    );
-  }
-  const { transaction, queued, woke } = value;
-  if (
-    typeof transaction !== "string" ||
-    typeof queued !== "number" ||
-    !Number.isSafeInteger(queued) ||
-    queued < 0 ||
-    typeof woke !== "boolean"
-  ) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "the artifact returned malformed commit acknowledgement fields",
-      artifactPath,
-    );
-  }
-  return Object.freeze({ accepted: value.accepted, transaction, queued, woke });
-}
-
 function nativeRevision(value: unknown, artifactPath: string): string | null {
   if (value !== null && typeof value !== "string") {
     throw invalidNativeArtifact(
@@ -477,8 +509,12 @@ function nativeOptionalInputMethods(
                 context.overlays,
                 context.colorDepth,
                 context.noColor,
+                context.profile,
+                context.capabilitySnapshot,
+                context.modes,
               ),
               artifactPath,
+              invalidNativeArtifact,
             ),
           ),
         }
@@ -664,7 +700,7 @@ function nativeRequiredSessionMethods(
       return result;
     }),
     commit: guardedNativeMethod<[Uint8Array], NativeCommitAcknowledgement>(receiverGuard, (bytes) =>
-      nativeCommitAcknowledgement(commit.call(value, bytes), artifactPath),
+      nativeCommitAcknowledgement(commit.call(value, bytes), artifactPath, invalidNativeArtifact),
     ),
     drainEvents: guardedNativeMethod<[number], readonly NativeSemanticEvent[]>(
       receiverGuard,

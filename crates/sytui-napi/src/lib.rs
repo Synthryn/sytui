@@ -50,6 +50,51 @@ pub struct NativeSessionOptions {
     pub headless: Option<bool>,
 }
 
+/// Bounded output profile selected by the owning host for one native frame.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeOutputProfile {
+    pub kind: String,
+    pub name: Option<String>,
+    pub color_depth: Option<String>,
+    pub no_color: Option<bool>,
+    pub osc8: Option<bool>,
+}
+
+/// One route-scoped capability observation carried across the native boundary.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeCapabilityEvidence {
+    pub feature: String,
+    pub state: String,
+    pub source: String,
+    pub route_generation: String,
+    pub recognition: String,
+    pub conflict: bool,
+}
+
+/// Immutable capability evidence snapshot for one route generation.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeCapabilitySnapshot {
+    pub route_generation: String,
+    pub evidence: Vec<NativeCapabilityEvidence>,
+}
+
+/// Mode evidence selected by the owning host for one native frame.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "The host reports independent terminal modes, so an enum would lose evidence."
+)]
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeTerminalModes {
+    pub alternate_screen: bool,
+    pub bracketed_paste: bool,
+    pub cursor: bool,
+    pub mouse: bool,
+}
+
 /// Metadata binding an admitted mutation to the public scene that produced it.
 #[derive(Debug, Clone)]
 #[napi(object)]
@@ -67,6 +112,12 @@ pub struct NativeCommitContext {
     pub color_depth: Option<String>,
     /// Suppress foreground and background colors for this native frame.
     pub no_color: Option<bool>,
+    /// Output profile selected by the owning host for this native frame.
+    pub profile: Option<NativeOutputProfile>,
+    /// Route-scoped capability evidence selected by the owning host.
+    pub capability_snapshot: Option<NativeCapabilitySnapshot>,
+    /// Mode evidence selected by the owning host.
+    pub modes: Option<NativeTerminalModes>,
 }
 
 /// Binds a public scene target to the opaque native retained-node handle used
@@ -914,6 +965,9 @@ impl NativeSession {
         overlays: Option<Vec<NativeOverlay>>,
         color_depth: Option<String>,
         no_color: Option<bool>,
+        profile: Option<NativeOutputProfile>,
+        capability_snapshot: Option<NativeCapabilitySnapshot>,
+        modes: Option<NativeTerminalModes>,
     ) -> napi::Result<CommitAck> {
         self.commit_with_context_handle(
             bytes.as_ref(),
@@ -928,6 +982,9 @@ impl NativeSession {
                 overlays,
                 color_depth,
                 no_color,
+                profile,
+                capability_snapshot,
+                modes,
             },
         )
         .map_err(Into::into)
@@ -1885,6 +1942,9 @@ mod tests {
                     overlays: None,
                     color_depth: None,
                     no_color: None,
+                    profile: None,
+                    capability_snapshot: None,
+                    modes: None,
                 },
             )
             .expect("contextual root accepted");
@@ -1944,6 +2004,9 @@ mod tests {
                     overlays: None,
                     color_depth: None,
                     no_color: None,
+                    profile: None,
+                    capability_snapshot: None,
+                    modes: None,
                 },
             )
             .expect("interactive root accepted");
@@ -1986,6 +2049,9 @@ mod tests {
             overlays: None,
             color_depth: None,
             no_color: None,
+            profile: None,
+            capability_snapshot: None,
+            modes: None,
         };
         session
             .commit_with_context_handle(&root_batch(1), context("1"))
@@ -2043,6 +2109,9 @@ mod tests {
                     overlays: None,
                     color_depth: None,
                     no_color: None,
+                    profile: None,
+                    capability_snapshot: None,
+                    modes: None,
                 },
             )
             .expect("contextual root accepted");

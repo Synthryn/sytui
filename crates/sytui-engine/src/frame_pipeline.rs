@@ -664,7 +664,14 @@ pub(crate) fn finish_frame(
     composite: CompositeFrame,
     options: &FramePipelineOptions,
 ) -> Result<CommittedFrame, FramePipelineError> {
-    let diff = diff_frames(previous, composite.screen())?;
+    // Control-free output cannot seek back to a changed cell. Rebuild the
+    // complete screen for plain or cursor-less routes so the stream remains a
+    // usable snapshot instead of a sparse patch.
+    let diff = if options.ansi.plain_output || !options.ansi.capabilities.cursor {
+        diff_frames(None, composite.screen())?
+    } else {
+        diff_frames(previous, composite.screen())?
+    };
     let mut ansi_options = options.ansi.clone();
     if previous.is_none() {
         ansi_options.full_frame = true;

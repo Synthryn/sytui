@@ -1,4 +1,10 @@
-import type { NativeAnsiSpan, NativeAppliedCommit } from "./native.ts";
+import type {
+  NativeAnsiSpan,
+  NativeAppliedCommit,
+  NativeCommitAcknowledgement,
+  NativeCommitContext,
+  NativeSessionHandle,
+} from "./native.ts";
 import { parseNativeGeometry } from "./native-geometry.ts";
 import { nativeFrameSnapshot } from "./native-frame.ts";
 
@@ -7,6 +13,64 @@ type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 // Native output and its display ranges share the same bounded byte budget.
 const MAX_NATIVE_ANSI_BYTES = 4 * 1024 * 1024;
 const MAX_NATIVE_ANSI_SPANS = MAX_NATIVE_ANSI_BYTES;
+
+export function nativeCommitAcknowledgement(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+): NativeCommitAcknowledgement {
+  if (!isRecord(value) || typeof value.accepted !== "boolean") {
+    throw invalidArtifact("the artifact returned an invalid commit acknowledgement", artifactPath);
+  }
+  const { transaction, queued, woke } = value;
+  if (
+    typeof transaction !== "string" ||
+    typeof queued !== "number" ||
+    !Number.isSafeInteger(queued) ||
+    queued < 0 ||
+    typeof woke !== "boolean"
+  ) {
+    throw invalidArtifact(
+      "the artifact returned malformed commit acknowledgement fields",
+      artifactPath,
+    );
+  }
+  return Object.freeze({ accepted: value.accepted, transaction, queued, woke });
+}
+
+export function nativeOptionalCommitWithContext(
+  value: Readonly<Record<string, unknown>>,
+  commitWithContext: unknown,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+): Pick<NativeSessionHandle, "commitWithContext"> {
+  if (typeof commitWithContext !== "function") return {};
+  return {
+    commitWithContext(bytes: Uint8Array, context: NativeCommitContext) {
+      return nativeCommitAcknowledgement(
+        commitWithContext.call(
+          value,
+          bytes,
+          context.sessionGeneration,
+          context.sceneRevision,
+          context.rootEpoch,
+          context.columns,
+          context.rows,
+          context.targetBindings,
+          context.frame,
+          context.overlays,
+          context.colorDepth,
+          context.noColor,
+          context.profile,
+          context.capabilitySnapshot,
+          context.modes,
+        ),
+        artifactPath,
+        invalidArtifact,
+      );
+    },
+  };
+}
 
 export function nativeAppliedCommit(
   value: unknown,

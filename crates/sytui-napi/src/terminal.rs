@@ -155,7 +155,10 @@ impl InjectedTerminalPlatform {
     fn new(columns: u16, rows: u16) -> Self {
         Self {
             state: Arc::new(Mutex::new(InjectedTerminalPlatformState {
-                capabilities: TerminalCapabilities::supported(),
+                // The injected stream has no terminal probe. A host may
+                // explicitly supply output evidence per commit, but this
+                // boundary must never claim physical terminal support.
+                capabilities: TerminalCapabilities::unavailable(),
                 size: TerminalSize::new(columns, rows),
                 closed: false,
             })),
@@ -828,6 +831,10 @@ impl NativeTerminal {
             NativeTerminalBackend::Physical { session, .. } => session.capabilities(),
             NativeTerminalBackend::Injected { session, .. } => session.capabilities(),
         }
+    }
+
+    pub(super) fn is_headless(&self) -> bool {
+        matches!(&self.backend, NativeTerminalBackend::Injected { .. })
     }
 
     pub(super) fn write_frame(

@@ -1,5 +1,8 @@
 import {
   createNativeSession,
+  type NativeCapabilitySnapshot,
+  type NativeOutputProfile,
+  type NativeTerminalModes,
   type NodeTerminalApp,
   type TerminalDimensions,
 } from "@sytui/host-node";
@@ -30,6 +33,10 @@ export function createPublicNativeBridge<State>(
     interaction: assembled.interaction,
     routeGeneration: assembled.session.snapshot.routeGeneration,
     sessionFactory: () => createNativeSession({ headless: true }),
+    profile: assembled.selection.profile satisfies NativeOutputProfile,
+    capabilitySnapshot: () =>
+      assembled.capabilities.snapshot.capabilities satisfies NativeCapabilitySnapshot,
+    modes: assembled.selection.modes satisfies NativeTerminalModes,
     consumeInterrupts,
     inputIngressHost: assembled.host,
     suppressNativeResize,

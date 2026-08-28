@@ -1,4 +1,10 @@
-import type { InputInteractionHost, NativeOrchestratorReconciler } from "@sytui/host-node";
+import type {
+  InputInteractionHost,
+  NativeCapabilitySnapshot,
+  NativeOrchestratorReconciler,
+  NativeOutputProfile,
+  NativeTerminalModes,
+} from "@sytui/host-node";
 import { type IncrementalComponentReconciler } from "@sytui/jsx";
 import type { StyleEnvironment, StyleTheme } from "@sytui/core";
 
@@ -18,6 +24,9 @@ export interface NativeFacadeReconcilerOptions<State> {
   readonly nativeRootEpoch: () => bigint;
   readonly nativeViewportEpoch: () => bigint;
   readonly pendingCommitQueue: NativeFacadePendingCommit[];
+  readonly profile: NativeOutputProfile | undefined;
+  readonly capabilitySnapshot: (() => NativeCapabilitySnapshot) | undefined;
+  readonly modes: NativeTerminalModes | undefined;
   readonly preparedRootCommit: () => NativeRootCommit | null;
   readonly rootCommitSource: NativeRootCommitSource | undefined;
   readonly rootEpoch: () => bigint;
@@ -77,6 +86,9 @@ function reconcileNativeFacade<State>(
     viewport,
     targetBindings,
     options.styleEnvironment,
+    options.profile,
+    options.capabilitySnapshot?.(),
+    options.modes,
   );
   if (artifacts !== undefined && artifacts !== null) {
     options.pendingCommitQueue.push(Object.freeze({ context, artifacts }));

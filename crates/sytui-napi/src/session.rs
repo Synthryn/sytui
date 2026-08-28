@@ -40,9 +40,10 @@ use crate::terminal::{
 };
 use crate::{
     BindingError, BindingResult, CommitAck, NativeAnsiSpan, NativeAppliedCommit,
-    NativeCommitContext, NativeEvent, NativeFrameSnapshot, NativeGeometryHitRegion,
-    NativeGeometryTarget, NativeInputAdmission, NativeInputEvent, NativeInputTarget,
-    NativeInteractionGeometry, NativeResizeAck, TargetBinding,
+    NativeCapabilitySnapshot, NativeCommitContext, NativeEvent, NativeFrameSnapshot,
+    NativeGeometryHitRegion, NativeGeometryTarget, NativeInputAdmission, NativeInputEvent,
+    NativeInputTarget, NativeInteractionGeometry, NativeOutputProfile, NativeResizeAck,
+    NativeTerminalModes, TargetBinding,
 };
 
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -84,6 +85,9 @@ fn remaining_shutdown_time(deadline: Instant) -> Duration {
 const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
 const MAX_TARGET_BINDINGS: usize = 65_536;
 const NATIVE_ENGINE_MAX_RECORDS: u32 = 8_192;
+const MAX_CAPABILITY_EVIDENCE: usize = 256;
+const MAX_CAPABILITY_FIELD_BYTES: usize = 128;
+const MAX_PROFILE_NAME_BYTES: usize = 128;
 
 pub(super) enum WakeHandlerInner {
     Native(ThreadsafeFunction<(), (), (), Status>),
@@ -128,6 +132,35 @@ pub(super) struct CommitContext {
     pub(super) overlays: Vec<LayoutOverlay>,
     pub(super) color_depth: Option<AnsiColorDepth>,
     pub(super) no_color: bool,
+    profile: Option<ParsedOutputProfile>,
+    capability_snapshot: Option<ParsedCapabilitySnapshot>,
+    modes: Option<ParsedTerminalModes>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OutputProfileKind {
+    Plain,
+    Ansi,
+    Terminfo,
+}
+
+#[derive(Debug, Clone)]
+struct ParsedOutputProfile {
+    kind: OutputProfileKind,
+    name: Option<String>,
+    color_depth: Option<AnsiColorDepth>,
+    no_color: bool,
+    osc8: bool,
+}
+
+#[derive(Debug, Clone)]
+struct ParsedCapabilitySnapshot {
+    features: std::collections::BTreeMap<String, bool>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ParsedTerminalModes {
+    cursor: bool,
 }
 
 /// Dimensions captured when a commit is admitted. The native layout and
@@ -158,6 +191,9 @@ impl Default for CommitContext {
             overlays: Vec::new(),
             color_depth: None,
             no_color: false,
+            profile: None,
+            capability_snapshot: None,
+            modes: None,
         }
     }
 }
@@ -257,7 +293,12 @@ impl CommitContext {
             })
             .collect::<BindingResult<Vec<_>>>()?;
         let color_depth = context.color_depth.map(|value| parse_color_depth(&value)).transpose()?;
-        let no_color = context.no_color.unwrap_or(false);
+        let no_color = context.no_color.unwrap_or(false)
+            || color_depth.is_some_and(|depth| depth == AnsiColorDepth::Monochrome);
+        let profile = context.profile.as_ref().map(parse_output_profile).transpose()?;
+        let capability_snapshot =
+            context.capability_snapshot.map(parse_capability_snapshot).transpose()?;
+        let modes = context.modes.as_ref().map(parse_terminal_modes);
         Ok(Self {
             session_generation: parse(
                 context.session_generation,
@@ -272,6 +313,9 @@ impl CommitContext {
             overlays,
             color_depth,
             no_color,
+            profile,
+            capability_snapshot,
+            modes,
         })
     }
 
@@ -322,6 +366,129 @@ fn parse_color_depth(value: &str) -> BindingResult<AnsiColorDepth> {
             "commit context color depth must be monochrome, ansi16, ansi256, or truecolor",
         )),
     }
+}
+
+fn parse_output_profile(profile: &NativeOutputProfile) -> BindingResult<ParsedOutputProfile> {
+    let kind = match profile.kind.as_str() {
+        "plain" => OutputProfileKind::Plain,
+        "ansi" => OutputProfileKind::Ansi,
+        "terminfo" => OutputProfileKind::Terminfo,
+        _ => {
+            return Err(BindingError::invalid_input(
+                "commit context output profile kind must be plain, ansi, or terminfo",
+            ));
+        }
+    };
+    if let Some(name) = profile.name.as_ref() {
+        if name.is_empty()
+            || name.len() > MAX_PROFILE_NAME_BYTES
+            || name.chars().any(char::is_control)
+        {
+            return Err(BindingError::invalid_input(
+                "commit context output profile name must be a bounded non-control string",
+            ));
+        }
+    }
+    if kind == OutputProfileKind::Terminfo && profile.name.is_none() {
+        return Err(BindingError::invalid_input(
+            "terminfo output profiles must include a profile name",
+        ));
+    }
+    if matches!(kind, OutputProfileKind::Plain | OutputProfileKind::Ansi) && profile.name.is_some()
+    {
+        return Err(BindingError::invalid_input(
+            "plain and ansi output profiles must not include a profile name",
+        ));
+    }
+    if kind == OutputProfileKind::Plain
+        && (profile.color_depth.is_some() || profile.no_color.is_some() || profile.osc8.is_some())
+    {
+        return Err(BindingError::invalid_input(
+            "plain output profiles must not include ANSI options",
+        ));
+    }
+    let color_depth = profile.color_depth.as_deref().map(parse_color_depth).transpose()?;
+    let no_color = profile.no_color.unwrap_or(false)
+        || color_depth.is_some_and(|depth| depth == AnsiColorDepth::Monochrome);
+    let osc8 = profile.osc8.unwrap_or(false);
+    Ok(ParsedOutputProfile { kind, name: profile.name.clone(), color_depth, no_color, osc8 })
+}
+
+fn parse_capability_snapshot(
+    snapshot: NativeCapabilitySnapshot,
+) -> BindingResult<ParsedCapabilitySnapshot> {
+    if parse_binding_id(&snapshot.route_generation, "capability route generation", true).is_err() {
+        return Err(BindingError::invalid_input(
+            "capability snapshot route generation must be a canonical unsigned 64-bit integer",
+        ));
+    }
+    if snapshot.evidence.len() > MAX_CAPABILITY_EVIDENCE {
+        return Err(BindingError::invalid_input(
+            "commit context capability evidence exceeds the bounded evidence limit",
+        ));
+    }
+    let mut features = std::collections::BTreeMap::new();
+    for evidence in snapshot.evidence {
+        if evidence.feature.is_empty()
+            || evidence.feature.len() > MAX_CAPABILITY_FIELD_BYTES
+            || evidence.feature.chars().any(char::is_control)
+        {
+            return Err(BindingError::invalid_input(
+                "capability evidence feature must be a bounded non-control string",
+            ));
+        }
+        if evidence.route_generation != snapshot.route_generation {
+            return Err(BindingError::invalid_input(
+                "capability evidence must use the snapshot route generation",
+            ));
+        }
+        if evidence.route_generation.len() > MAX_CAPABILITY_FIELD_BYTES {
+            return Err(BindingError::invalid_input(
+                "capability evidence route generation is too long",
+            ));
+        }
+        if evidence.state.len() > MAX_CAPABILITY_FIELD_BYTES
+            || evidence.source.len() > MAX_CAPABILITY_FIELD_BYTES
+            || evidence.recognition.len() > MAX_CAPABILITY_FIELD_BYTES
+        {
+            return Err(BindingError::invalid_input(
+                "capability evidence fields must be bounded strings",
+            ));
+        }
+        if !matches!(evidence.state.as_str(), "disabled" | "observed" | "unknown" | "unsupported") {
+            return Err(BindingError::invalid_input("capability evidence state is not recognized"));
+        }
+        if !matches!(
+            evidence.source.as_str(),
+            "configuration" | "environment" | "probe" | "route-observation" | "user"
+        ) {
+            return Err(BindingError::invalid_input(
+                "capability evidence source is not recognized",
+            ));
+        }
+        if !matches!(evidence.recognition.as_str(), "confirmed" | "unknown") {
+            return Err(BindingError::invalid_input(
+                "capability evidence recognition is not recognized",
+            ));
+        }
+        let supported = evidence.state == "observed"
+            && evidence.recognition == "confirmed"
+            && !evidence.conflict;
+        if features.insert(evidence.feature, supported).is_some() {
+            return Err(BindingError::invalid_input(
+                "capability snapshot contains duplicate feature evidence",
+            ));
+        }
+    }
+    Ok(ParsedCapabilitySnapshot { features })
+}
+
+fn parse_terminal_modes(modes: &NativeTerminalModes) -> ParsedTerminalModes {
+    ParsedTerminalModes { cursor: modes.cursor }
+}
+
+fn capability_value(snapshot: Option<&ParsedCapabilitySnapshot>, names: &[&str]) -> Option<bool> {
+    names.iter().find_map(|name| snapshot.and_then(|value| value.features.get(*name)).copied())
 }
 
 fn native_ansi_span(span: &sytui_engine::AnsiFrameSpan) -> BindingResult<NativeAnsiSpan> {
@@ -1909,6 +2076,9 @@ impl NativeSession {
                 overlays: None,
                 color_depth: None,
                 no_color: None,
+                profile: None,
+                capability_snapshot: None,
+                modes: None,
             },
         )
     }
@@ -2732,27 +2902,77 @@ fn frame_options(
     columns: u16,
     context: &CommitContext,
 ) -> BindingResult<FramePipelineOptions> {
-    let capabilities = terminal.capabilities();
-    let terminal_color_depth = match capabilities.color_depth {
+    let terminal_capabilities = terminal.capabilities();
+    let terminal_color_depth = match terminal_capabilities.color_depth {
         sytui_terminal::TerminalColorDepth::Monochrome => AnsiColorDepth::Monochrome,
         sytui_terminal::TerminalColorDepth::Ansi16 => AnsiColorDepth::Ansi16,
         sytui_terminal::TerminalColorDepth::Ansi256 => AnsiColorDepth::Ansi256,
         sytui_terminal::TerminalColorDepth::TrueColor => AnsiColorDepth::TrueColor,
     };
-    let requested_color_depth = context.color_depth.unwrap_or(terminal_color_depth);
-    let color_depth = if context.no_color {
+    let profile = context.profile.as_ref();
+    let requested_color_depth =
+        match (context.color_depth, profile.and_then(|value| value.color_depth)) {
+            (Some(context_depth), Some(profile_depth)) => {
+                lower_color_depth(context_depth, profile_depth)
+            }
+            (Some(depth), None) | (None, Some(depth)) => depth,
+            (None, None) => profile.map_or(terminal_color_depth, profile_default_color_depth),
+        };
+    let headless = terminal.is_headless();
+    let color_depth = if context.no_color || profile.is_some_and(|value| value.no_color) {
         AnsiColorDepth::Monochrome
     } else {
-        lower_color_depth(requested_color_depth, terminal_color_depth)
+        let available_color_depth =
+            if headless { requested_color_depth } else { terminal_color_depth };
+        lower_color_depth(requested_color_depth, available_color_depth)
     };
+    // A headless session has no terminal probe. Keep its implicit fallback
+    // control-free; an explicit profile or color request is the host's proof
+    // that ANSI bytes are wanted on the owned output route.
+    let plain_output = profile.is_some_and(|value| value.kind == OutputProfileKind::Plain)
+        || (headless && profile.is_none() && context.color_depth.is_none() && !context.no_color);
+    let snapshot_sync = capability_value(
+        context.capability_snapshot.as_ref(),
+        &["synchronized-output", "sync-output", "synchronized_output"],
+    );
+    let synchronized_output = if headless {
+        snapshot_sync.unwrap_or(false)
+    } else {
+        terminal_capabilities.synchronized_output && snapshot_sync.unwrap_or(true)
+    };
+    let snapshot_cursor = capability_value(context.capability_snapshot.as_ref(), &["cursor"]);
+    let mode_cursor = context.modes.as_ref().map(|modes| modes.cursor);
+    let cursor = if headless {
+        mode_cursor.unwrap_or(false) && snapshot_cursor.unwrap_or(true)
+    } else {
+        terminal_capabilities.cursor
+            && mode_cursor.unwrap_or(true)
+            && snapshot_cursor.unwrap_or(true)
+    };
+    let snapshot_osc8 = capability_value(context.capability_snapshot.as_ref(), &["osc-8", "osc8"]);
+    let osc8 = profile.is_some_and(|value| value.osc8) && snapshot_osc8.unwrap_or(false);
     let mut options = FramePipelineOptions::new(columns);
-    options.ansi.capabilities = AnsiCapabilities {
-        color_depth,
-        synchronized_output: capabilities.synchronized_output,
-        cursor: capabilities.cursor,
-    };
+    options.ansi.capabilities = AnsiCapabilities { color_depth, synchronized_output, cursor, osc8 };
+    options.ansi.plain_output = plain_output;
     options.ansi.maximum_bytes = terminal.maximum_output()?;
     Ok(options)
+}
+
+fn profile_default_color_depth(profile: &ParsedOutputProfile) -> AnsiColorDepth {
+    match profile.kind {
+        OutputProfileKind::Plain => AnsiColorDepth::Monochrome,
+        OutputProfileKind::Ansi => AnsiColorDepth::Ansi16,
+        OutputProfileKind::Terminfo => {
+            let name = profile.name.as_deref().unwrap_or_default().to_ascii_lowercase();
+            if name.contains("truecolor") || name.contains("24bit") {
+                AnsiColorDepth::TrueColor
+            } else if name.contains("256color") {
+                AnsiColorDepth::Ansi256
+            } else {
+                AnsiColorDepth::Ansi16
+            }
+        }
+    }
 }
 
 fn lower_color_depth(requested: AnsiColorDepth, available: AnsiColorDepth) -> AnsiColorDepth {
@@ -2926,7 +3146,11 @@ mod viewport_tests {
     use std::sync::{Arc, Barrier, atomic::AtomicBool};
 
     use super::{NativeSession, RenderDelayHook};
-    use crate::NativeCommitContext;
+    use crate::terminal::NativeTerminalMode;
+    use crate::{
+        NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
+        NativeOutputProfile, NativeTerminalModes,
+    };
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
         NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
@@ -3044,6 +3268,9 @@ mod viewport_tests {
             overlays: None,
             color_depth: None,
             no_color: None,
+            profile: None,
+            capability_snapshot: None,
+            modes: None,
         }
     }
 
@@ -3069,6 +3296,15 @@ mod viewport_tests {
         session.drain_output_handle(u32::MAX).expect("styled output")
     }
 
+    fn headless_output(context: NativeCommitContext) -> Vec<u8> {
+        let session = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
+        session
+            .commit_with_context_handle(&styled_root_batch(1), context)
+            .expect("headless styled commit accepted");
+        drain_ready_events(&session, 1);
+        session.drain_output_handle(u32::MAX).expect("headless styled output")
+    }
+
     #[test]
     fn contextual_color_profile_is_applied_by_the_native_encoder() {
         let ansi16 = String::from_utf8(styled_output(Some("ansi16"), Some(false)))
@@ -3090,6 +3326,109 @@ mod viewport_tests {
             .commit_with_context_handle(&root_batch(1), context)
             .expect_err("unknown color depth must be rejected");
         assert_eq!(error.kind(), crate::BindingErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn headless_plain_profile_emits_text_without_terminal_controls() {
+        let mut commit = context(1);
+        commit.profile = Some(NativeOutputProfile {
+            kind: String::from("plain"),
+            name: None,
+            color_depth: None,
+            no_color: None,
+            osc8: None,
+        });
+        commit.modes = Some(NativeTerminalModes {
+            alternate_screen: false,
+            bracketed_paste: false,
+            cursor: false,
+            mouse: false,
+        });
+        let output = String::from_utf8(headless_output(commit)).expect("plain UTF-8 output");
+
+        assert_eq!(output, "styled");
+        assert!(!output.contains('\x1b'));
+    }
+
+    #[test]
+    fn headless_without_output_context_defaults_to_plain_text() {
+        let output = String::from_utf8(headless_output(context(1))).expect("plain UTF-8 output");
+
+        assert_eq!(output, "styled");
+        assert!(!output.contains('\x1b'));
+    }
+
+    #[test]
+    fn headless_ansi_profile_defaults_to_a_conservative_color_depth() {
+        let mut commit = context(1);
+        commit.profile = Some(NativeOutputProfile {
+            kind: String::from("ansi"),
+            name: None,
+            color_depth: None,
+            no_color: None,
+            osc8: None,
+        });
+        commit.modes = Some(NativeTerminalModes {
+            alternate_screen: false,
+            bracketed_paste: false,
+            cursor: false,
+            mouse: false,
+        });
+        let output = String::from_utf8(headless_output(commit)).expect("ANSI UTF-8 output");
+
+        assert!(output.contains("\x1b[0;31;49m"));
+        assert!(!output.contains("\x1b[2J"));
+    }
+
+    #[test]
+    fn plain_profile_rejects_ansi_options_before_admission() {
+        let session = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
+        let mut commit = context(1);
+        commit.profile = Some(NativeOutputProfile {
+            kind: String::from("plain"),
+            name: None,
+            color_depth: Some(String::from("ansi16")),
+            no_color: None,
+            osc8: None,
+        });
+        let error = session
+            .commit_with_context_handle(&root_batch(1), commit)
+            .expect_err("plain profile with ANSI options must be rejected");
+
+        assert_eq!(error.kind(), crate::BindingErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn headless_context_uses_capability_snapshot_for_synchronized_output() {
+        let mut commit = context(1);
+        commit.profile = Some(NativeOutputProfile {
+            kind: String::from("ansi"),
+            name: None,
+            color_depth: Some(String::from("ansi16")),
+            no_color: Some(false),
+            osc8: Some(false),
+        });
+        commit.capability_snapshot = Some(NativeCapabilitySnapshot {
+            route_generation: String::from("1"),
+            evidence: vec![NativeCapabilityEvidence {
+                feature: String::from("sync-output"),
+                state: String::from("observed"),
+                source: String::from("probe"),
+                route_generation: String::from("1"),
+                recognition: String::from("confirmed"),
+                conflict: false,
+            }],
+        });
+        commit.modes = Some(NativeTerminalModes {
+            alternate_screen: false,
+            bracketed_paste: false,
+            cursor: false,
+            mouse: false,
+        });
+        let output = String::from_utf8(headless_output(commit)).expect("ANSI UTF-8 output");
+
+        assert!(output.contains("\x1b[?2026h"));
+        assert!(output.ends_with("\x1b[?2026l"));
     }
 
     #[test]

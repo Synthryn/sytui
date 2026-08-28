@@ -25,12 +25,15 @@ import {
   type NativeSessionHandle,
   createNativeInteractionRouteBridge,
   type NativeCommitEvidence,
+  type NativeCapabilitySnapshot,
   type NativeInteractionEvidence,
   type NativeInputAdmission,
   type SemanticEvent,
   type NodeTerminalHandle,
   type PlainRouteConfiguration,
   type WriterSink,
+  type NativeOutputProfile,
+  type NativeTerminalModes,
 } from "@sytui/host-node";
 import type { RouteEvidence } from "@sytui/spec";
 import {
@@ -923,11 +926,40 @@ describe("native public facade bridge", () => {
 
   it("passes the negotiated native color profile without interaction artifacts", async () => {
     const session = new FakeNativeSession();
+    const profile: NativeOutputProfile = {
+      kind: "terminfo",
+      name: "xterm-256color",
+      colorDepth: "ansi256",
+      noColor: false,
+      osc8: true,
+    };
+    const capabilities: NativeCapabilitySnapshot = {
+      routeGeneration: "1",
+      evidence: [
+        {
+          feature: "sync-output",
+          state: "observed",
+          source: "probe",
+          routeGeneration: "1",
+          recognition: "confirmed",
+          conflict: false,
+        },
+      ],
+    };
+    const modes: NativeTerminalModes = {
+      alternateScreen: true,
+      bracketedPaste: false,
+      cursor: true,
+      mouse: false,
+    };
     const bridge = createNativeFacadeBridge({
       source: sourceFixture({ current: null }),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
       styleEnvironment: { colorDepth: "ansi16", noColor: true },
+      profile,
+      capabilitySnapshot: () => capabilities,
+      modes,
     });
 
     await bridge.start();
@@ -941,6 +973,9 @@ describe("native public facade bridge", () => {
       rows: 24,
       colorDepth: "ansi16",
       noColor: true,
+      profile,
+      capabilitySnapshot: capabilities,
+      modes,
     });
     await bridge.dispose();
   });

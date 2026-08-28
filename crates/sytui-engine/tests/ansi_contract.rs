@@ -86,6 +86,46 @@ fn monochrome_encoding_keeps_attributes_but_never_emits_colors() {
 }
 
 #[test]
+fn plain_output_suppresses_every_terminal_control() {
+    let after = screen("a\nb", 2, 7, TextLayoutOptions::default());
+    let diff = diff_frames(None, &after).expect("diff");
+    let options = AnsiEncodeOptions {
+        capabilities: AnsiCapabilities::supported(),
+        full_frame: true,
+        plain_output: true,
+        ..AnsiEncodeOptions::default()
+    };
+    let frame = encode_frame_diff_with_options(&diff, &options).expect("plain output");
+
+    assert_eq!(frame.as_str(), "a\nb");
+    assert!(!frame.as_str().contains('\x1b'));
+}
+
+#[test]
+fn cursorless_ansi_output_uses_text_positions_without_cursor_controls() {
+    let after = screen("a\nb", 2, 2, TextLayoutOptions::default());
+    let diff = diff_frames(None, &after).expect("diff");
+    let options = AnsiEncodeOptions {
+        capabilities: AnsiCapabilities {
+            color_depth: AnsiColorDepth::Ansi16,
+            synchronized_output: false,
+            cursor: false,
+            osc8: false,
+        },
+        full_frame: true,
+        ..AnsiEncodeOptions::default()
+    };
+    let frame = encode_frame_diff_with_options(&diff, &options).expect("cursorless ANSI");
+
+    assert!(frame.as_str().contains('\n'));
+    assert_eq!(frame.as_str().matches('a').count(), 1);
+    assert_eq!(frame.as_str().matches('b').count(), 1);
+    assert!(!frame.as_str().contains("\x1b[2J"));
+    assert!(!frame.as_str().contains("\x1b[1;1H"));
+    assert!(!frame.as_str().contains("\x1b[?25"));
+}
+
+#[test]
 fn color_depth_and_cursor_capabilities_are_honored() {
     let before = screen("a", 2, 8, TextLayoutOptions::default());
     let after = screen(
@@ -112,6 +152,7 @@ fn color_depth_and_cursor_capabilities_are_honored() {
             color_depth: AnsiColorDepth::Ansi256,
             synchronized_output: false,
             cursor: true,
+            osc8: false,
         },
         styles,
         ..AnsiEncodeOptions::default()

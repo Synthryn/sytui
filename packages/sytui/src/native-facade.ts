@@ -33,6 +33,7 @@ import {
   createNativeFacadeInputCallbacks,
   type NativeFacadeInputCallbacks,
 } from "./native-facade-input-callbacks.ts";
+import { nativeOutputContext, type NativeFacadeOutputContext } from "./native-facade-context.ts";
 import { createNativeFacadeReconciler } from "./native-facade-reconciler.ts";
 import {
   flushPendingNativePublicationsForEpoch,
@@ -61,7 +62,7 @@ type NativeInputIngressHost = {
   readonly stopNativeInputAdmissions?: () => Promise<void>;
 };
 
-interface NativeFacadeBridgeOptions<State> {
+interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputContext {
   readonly source: AppSource<State>;
   readonly viewport: UIViewport;
   readonly rootProvider?: () => UIElement | null;
@@ -123,6 +124,7 @@ export class NativeFacadeBridge<State> {
   readonly #routeGeneration: string | undefined;
   readonly #consumeInterrupts: boolean;
   readonly #sessionFactory: () => NativeSessionHandle;
+  readonly #outputContext: ReturnType<typeof nativeOutputContext>;
   readonly #inputIngressHost: NativeInputIngressHost | undefined;
   readonly #suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
   readonly #theme: StyleTheme;
@@ -202,6 +204,7 @@ export class NativeFacadeBridge<State> {
     this.#routeGeneration = options.routeGeneration;
     this.#consumeInterrupts = options.consumeInterrupts === true;
     this.#sessionFactory = options.sessionFactory ?? createNativeSession;
+    this.#outputContext = nativeOutputContext(options);
     this.#inputIngressHost = options.inputIngressHost;
     this.#suppressNativeResize = options.suppressNativeResize;
     this.#theme = options.theme ?? DEFAULT_THEME;
@@ -416,6 +419,7 @@ export class NativeFacadeBridge<State> {
         nativeRootEpoch: () => this.#nativeRootEpoch,
         nativeViewportEpoch: () => this.#nativeViewportEpoch,
         pendingCommitQueue: this.#pendingCommitQueue,
+        ...this.#outputContext,
         preparedRootCommit: () => this.#preparedRootCommit,
         rootCommitSource: this.#rootCommitSource,
         rootEpoch: () => this.#rootEpoch,

@@ -1,11 +1,36 @@
 import type { StyleEnvironment } from "@sytui/core";
 import type {
   InputInteractionArtifactSnapshot,
+  NativeCapabilitySnapshot,
   NativeCommitContext,
+  NativeOutputProfile,
+  NativeTerminalModes,
   NativeTargetBinding,
 } from "@sytui/host-node";
 import type { NativeRootCommit } from "./native-root.ts";
 import type { UIViewport } from "./public-types.ts";
+
+export interface NativeFacadeOutputContext {
+  readonly profile?: NativeOutputProfile;
+  readonly capabilitySnapshot?: () => NativeCapabilitySnapshot;
+  readonly modes?: NativeTerminalModes;
+}
+
+export interface NativeFacadeOutputContextSnapshot {
+  readonly profile: NativeOutputProfile | undefined;
+  readonly capabilitySnapshot: (() => NativeCapabilitySnapshot) | undefined;
+  readonly modes: NativeTerminalModes | undefined;
+}
+
+export function nativeOutputContext(
+  value: NativeFacadeOutputContext,
+): NativeFacadeOutputContextSnapshot {
+  return Object.freeze({
+    profile: value.profile,
+    capabilitySnapshot: value.capabilitySnapshot,
+    modes: value.modes,
+  });
+}
 
 export function nativeCommitContext(
   artifacts: InputInteractionArtifactSnapshot | null | undefined,
@@ -14,6 +39,9 @@ export function nativeCommitContext(
   viewport: UIViewport,
   targetBindings: readonly NativeTargetBinding[] | undefined,
   styleEnvironment: StyleEnvironment,
+  profile: NativeOutputProfile | undefined,
+  capabilitySnapshot: NativeCapabilitySnapshot | undefined,
+  modes: NativeTerminalModes | undefined,
 ): NativeCommitContext {
   const fallbackRootEpoch = String(preparedRoot?.epoch ?? rootEpoch);
   return Object.freeze({
@@ -31,5 +59,8 @@ export function nativeCommitContext(
       ? {}
       : { colorDepth: styleEnvironment.colorDepth }),
     ...(styleEnvironment.noColor === undefined ? {} : { noColor: styleEnvironment.noColor }),
+    ...(profile === undefined ? {} : { profile }),
+    ...(capabilitySnapshot === undefined ? {} : { capabilitySnapshot }),
+    ...(modes === undefined ? {} : { modes }),
   });
 }
