@@ -16,6 +16,7 @@ import {
 class TestInput extends EventEmitter {
   readonly columns = 20;
   readonly isTTY = true;
+  readonly rawCalls: boolean[] = [];
   readonly rows = 4;
   isRaw = false;
 
@@ -28,17 +29,20 @@ class TestInput extends EventEmitter {
   }
 
   setRawMode(enabled: boolean): this {
+    this.rawCalls.push(enabled);
     this.isRaw = enabled;
     return this;
   }
 }
 
 class TestOutput extends EventEmitter {
+  readonly bytes: number[] = [];
   readonly columns = 20;
   readonly isTTY = true;
   readonly rows = 4;
 
-  write(_bytes: Uint8Array): boolean {
+  write(bytes: Uint8Array): boolean {
+    this.bytes.push(...bytes);
     return true;
   }
 }
@@ -95,6 +99,48 @@ async function withTimeout<Value>(operation: Promise<Value>): Promise<Value> {
 }
 
 describe("sytui run lifecycle cancellation", () => {
+  it.each([
+    {
+      label: "an uppercase primary key",
+      sequence: "\u001b[67;5u",
+    },
+    {
+      label: "an uppercase base-layout key",
+      sequence: "\u001b[97:65:67;5u",
+    },
+  ])("closes and restores terminal modes for Kitty Ctrl-C from $label", async ({ sequence }) => {
+    const input = new TestInput();
+    const output = new TestOutput();
+    let keyCalls = 0;
+    const running = runApp({
+      advanced: {
+        environment: {
+          inputIsTTY: true,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          term: "xterm-256color",
+        },
+        input,
+        output,
+      },
+      interactionOptions: {
+        onKey: () => {
+          keyCalls += 1;
+        },
+      },
+      source: staticSource(<text>ready</text>),
+    });
+
+    await vi.waitFor(() => expect(input.listenerCount("data")).toBe(1), { timeout: 100 });
+    input.emit("data", new TextEncoder().encode(sequence));
+
+    await expect(running).resolves.toMatchObject({ outcome: "closed", inputEvents: 1 });
+    expect(input.rawCalls).toEqual([true, false]);
+    expect(keyCalls).toBe(0);
+    expect(new TextDecoder().decode(Uint8Array.from(output.bytes))).toContain("\u001b[?1049l");
+  });
+
   it("closes runApp when an async key handler never settles", async () => {
     const input = new TestInput();
     const processHooks = new TestProcessHooks();

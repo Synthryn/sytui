@@ -12,6 +12,7 @@ import type {
   SemanticEvent,
 } from "@sytui/host-node";
 import type { UIElement } from "./public-types.ts";
+import { isCtrlCInterruptKey } from "./interrupt-key.ts";
 
 export interface NativeInputAdmissionContext {
   readonly transaction: string;
@@ -238,11 +239,7 @@ function consumeNativeRecord(
 
 function isNativeInputRecordInterrupt(record: NativeInputRecord): boolean {
   const event = record.event;
-  if (event.type !== "key" || event.eventType === "release") return false;
-  const controlPrefix = "Control-";
-  const hasControlPrefix = event.key.startsWith(controlPrefix);
-  const key = (hasControlPrefix ? event.key.slice(controlPrefix.length) : event.key).toLowerCase();
-  return key === "c" && (hasControlPrefix || event.modifiers.includes("ctrl"));
+  return event.type === "key" && isCtrlCInterruptKey(event);
 }
 
 function collectNativeInputRouteWork(
@@ -608,11 +605,7 @@ export function nativeReadEvent(
 }
 
 export function isNativeInterrupt(event: SemanticEvent): boolean {
-  if (event.kind !== "key" || event.phase === "release") return false;
-  const controlPrefix = "Control-";
-  const hasControlPrefix = event.key.startsWith(controlPrefix);
-  const key = (hasControlPrefix ? event.key.slice(controlPrefix.length) : event.key).toLowerCase();
-  return key === "c" && (hasControlPrefix || event.modifiers.includes("control"));
+  return event.kind === "key" && isCtrlCInterruptKey(event);
 }
 
 export function nativeInputBelongsToRead(

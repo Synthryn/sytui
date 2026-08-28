@@ -75,6 +75,33 @@ describe("SyTUI showcase native facade", () => {
     }
   });
 
+  it("closes on an alternate-layout Ctrl-C without invoking onKey", async () => {
+    const input = new NativeInput();
+    const output = new CaptureOutput();
+    let keyCalls = 0;
+    const showcase = createShowcaseApp({
+      advanced: {
+        environment: NATIVE_ENVIRONMENT,
+        input,
+        output,
+      },
+      interactionOptions: {
+        onKey: () => {
+          keyCalls += 1;
+        },
+      },
+    });
+    try {
+      const running = showcase.app.run();
+      await waitForDataListener(input);
+      input.emit("data", Buffer.from("\u001b[1103::99;5u"));
+      await expect(running).resolves.toMatchObject({ outcome: "closed" });
+      expect(keyCalls).toBe(0);
+    } finally {
+      await showcase.close();
+    }
+  });
+
   it("keeps dark, light, and no-color themes on the same native lifecycle", async () => {
     const captures: string[] = [];
     const themes = [
@@ -122,6 +149,14 @@ async function invokeAction(
     nodeId: "native-showcase-test",
   };
   await action(context);
+}
+
+async function waitForDataListener(input: NativeInput): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (input.listenerCount("data") > 0) return;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  throw new Error("native showcase input listener was not attached");
 }
 
 function sha256(bytes: Uint8Array): string {

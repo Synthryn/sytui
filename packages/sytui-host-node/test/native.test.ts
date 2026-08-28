@@ -662,7 +662,7 @@ describe("host native loader", () => {
     ).toThrowError(/SYTUI_NATIVE_PLATFORM_UNSUPPORTED/u);
   });
 
-  it("exposes bounded input, resize, output, close, and diagnostics through the facade", () => {
+  it("exposes bounded input, resize, output, close, and diagnostics through the facade", async () => {
     const session = createNativeSession();
 
     expect(session.diagnostics()).toEqual({
@@ -676,6 +676,7 @@ describe("host native loader", () => {
     expect(session.resize(40, 8)).toMatchObject({ columns: 40, rows: 8, woke: true });
     expect(session.feedInput(new Uint8Array([0x1b, 0x5b, 0x41]))).toBe(1);
     expect(session.pendingInputEvents()).toBe(2);
+    await waitForReadyInputEvents(session, 2);
     expect(session.drainInputEvents(2).byteLength).toBeGreaterThan(0);
     expect(session.pendingInputEvents()).toBe(0);
 
@@ -685,3 +686,18 @@ describe("host native loader", () => {
     expect(() => session.close()).toThrowError(/SYTUI_NAPI_INVALID_STATE/u);
   });
 });
+
+async function waitForReadyInputEvents(
+  session: ReturnType<typeof createNativeSession>,
+  expected: number,
+): Promise<void> {
+  const pendingReadyInputEvents = session.pendingReadyInputEvents;
+  if (pendingReadyInputEvents === undefined) {
+    throw new Error("native artifact does not expose pending ready input events");
+  }
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (pendingReadyInputEvents() >= expected) return;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  throw new Error(`native input events did not become ready: expected ${expected}`);
+}

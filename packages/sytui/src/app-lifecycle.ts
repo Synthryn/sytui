@@ -29,6 +29,7 @@ import type {
 import { bindInputBindingLifecycle } from "./input-binding-lifecycle.ts";
 import { isTerminatingRunSignal } from "./run-signal-boundary.ts";
 import { createCapabilityInspection, type SytuiCapabilityInspection } from "./capabilities.ts";
+import { isCtrlCInterruptKey } from "./interrupt-key.ts";
 
 const MAX_INTERRUPT_CLEANUP_FAILURES = 2;
 const MAX_PENDING_INTERACTION_DISPATCHES = 64;
@@ -308,12 +309,7 @@ export function interruptSignal(
   events: readonly InternalInputParserEvent[],
 ): SytuiRunSignal | null {
   for (const event of events) {
-    if (
-      event.type === "key" &&
-      event.eventType !== "release" &&
-      (event.key === "c" || event.baseLayoutKey === "c") &&
-      event.modifiers.includes("ctrl")
-    ) {
+    if (event.type === "key" && isCtrlCInterruptKey(event)) {
       return "interrupt";
     }
     if (event.type === "signal" && (event.signal === "interrupt" || event.signal === "terminate")) {

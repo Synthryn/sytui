@@ -669,6 +669,28 @@ function nativeInputKey(sequence: bigint): Extract<SemanticEvent, { readonly kin
   };
 }
 
+type NativeInputKeyRecordEvent = Extract<NativeInputRecord["event"], { readonly type: "key" }>;
+
+function nativeInputKeyRecord(
+  sequence: string,
+  overrides: Partial<NativeInputKeyRecordEvent> = {},
+): NativeInputRecord {
+  return {
+    sequence,
+    routeGeneration: "native-source",
+    event: {
+      type: "key",
+      key: "a",
+      modifiers: ["ctrl"],
+      eventType: "press",
+      baseLayoutKey: "C",
+      routeGeneration: "native-source",
+      ...overrides,
+    },
+    target: null,
+  };
+}
+
 function encodedNativeKey(): Uint8Array {
   const text = new TextEncoder().encode("Enter");
   const bytes = new Uint8Array(10 + 1 + 8 + 1 + 1 + 8 + 4 + text.length + 1 + 2 + 1);
@@ -1708,6 +1730,59 @@ describe("native public facade bridge", () => {
     await expect(feed).resolves.toMatchObject({ events: [{ type: "signal" }] });
     expect(signals).toEqual(["interrupt"]);
     expect(pending).toBe(null);
+  });
+
+  it("consumes alternate-layout Ctrl-C records before the key handler", async () => {
+    const keys: string[] = [];
+    const interaction = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onKey: (event) => {
+        keys.push(event.key);
+      },
+    });
+    expect(interaction.replaceArtifacts(nativeInteractionArtifacts())).toEqual({
+      ok: true,
+      value: true,
+    });
+    const routeBridge = createNativeInteractionRouteBridge({
+      interaction,
+      sessionGeneration: "1",
+      routeGeneration: "native-1",
+    });
+    expect(routeBridge.publish(nativeInputEvidence())).toEqual({ ok: true, value: true });
+    const records = [
+      nativeInputKeyRecord("1"),
+      nativeInputKeyRecord("2", { key: "C", baseLayoutKey: undefined }),
+      nativeInputKeyRecord("3", { key: "Control-c", modifiers: [] }),
+      nativeInputKeyRecord("4", { modifiers: [] }),
+      nativeInputKeyRecord("5", { eventType: "release" }),
+      nativeInputKeyRecord("6", { baseLayoutKey: "d" }),
+    ] as const;
+    const admissions = records.map((record) => ({
+      sequence: record.sequence,
+      admissionId: `admission-${record.sequence}`,
+      transaction: "1",
+      sceneRevision: "1",
+      rootEpoch: "1",
+    }));
+
+    await routeNativeInputRecords(
+      {
+        routeBridge,
+        pending: null,
+        inputAdmissions: [],
+        consumeInterrupts: true,
+        suppressNativeResize: undefined,
+        setPending: () => undefined,
+      },
+      records,
+      admissions,
+    );
+
+    expect(keys).toEqual(["a", "a"]);
   });
 
   it("attaches production host reads to native input admission", async () => {
