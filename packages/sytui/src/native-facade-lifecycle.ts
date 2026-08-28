@@ -13,6 +13,21 @@ export function attachNativeFacade<State>(
   bridge: NativeFacadeBridge<State>,
 ): SytuiApp<State> {
   let activeRuns = 0;
+  let runStartBarrier: Promise<void> | null = null;
+  let resolveRunStart: (() => void) | null = null;
+  const beginRun = (): void => {
+    if (activeRuns === 0) {
+      runStartBarrier = new Promise<void>((resolve) => {
+        resolveRunStart = resolve;
+      });
+    }
+    activeRuns += 1;
+  };
+  const completeRunStart = (): void => {
+    const resolve = resolveRunStart;
+    resolveRunStart = null;
+    resolve?.();
+  };
   const disposeBridge = bridge.dispose.bind(bridge);
   bridge.dispose = async (): Promise<void> => {
     try {
@@ -65,14 +80,18 @@ export function attachNativeFacade<State>(
       }
     },
     run: async () => {
-      activeRuns += 1;
+      beginRun();
       try {
-        return await runNativeFacade(app, bridge);
+        return await runNativeFacade(app, bridge, completeRunStart);
       } finally {
         activeRuns -= 1;
+        if (activeRuns === 0) {
+          runStartBarrier = null;
+          resolveRunStart = null;
+        }
       }
     },
-    close: async () => closeWithBridge(app, bridge, "close", activeRuns > 0),
+    close: async () => closeWithBridge(app, bridge, "close", activeRuns > 0, runStartBarrier),
     invalidate: async () => {
       let appStarted = false;
       try {
@@ -92,23 +111,30 @@ export function attachNativeFacade<State>(
         return closeAfterFailure(app, bridge, cause, undefined, true);
       }
     },
-    dispose: async () => closeWithBridge(app, bridge, "dispose", activeRuns > 0),
+    dispose: async () => closeWithBridge(app, bridge, "dispose", activeRuns > 0, runStartBarrier),
   });
 }
 
 async function runNativeFacade<State>(
   app: SytuiApp<State>,
   bridge: NativeFacadeBridge<State>,
+  onRunStart: () => void,
 ): Promise<Awaited<ReturnType<SytuiApp<State>["run"]>>> {
   let receipt: Awaited<ReturnType<SytuiApp<State>["run"]>> | null = null;
   let failure: unknown = null;
   let appStarted = false;
   let closingNativeFailure = false;
+  let runStarted = false;
   try {
     await app.start();
     appStarted = true;
     await bridge.start();
     const appRun = app.run();
+    // Let the delegated run consume its active start before a close waiting on
+    // this barrier begins public teardown.
+    await Promise.resolve();
+    runStarted = true;
+    onRunStart();
     try {
       receipt = await Promise.race([appRun, bridge.waitForFailure()]);
     } catch (cause: unknown) {
@@ -126,6 +152,7 @@ async function runNativeFacade<State>(
       await bridge.whenIdle();
     }
   } catch (cause: unknown) {
+    if (!runStarted) onRunStart();
     failure = cause;
   }
   let disposeFailure: unknown = null;
@@ -147,6 +174,7 @@ async function closeWithBridge<State>(
   bridge: NativeFacadeBridge<State>,
   operationName: "close" | "dispose",
   startPublicClose: boolean,
+  runStart: Promise<void> | null,
 ): Promise<Awaited<ReturnType<SytuiApp<State>["close"]>>> {
   const failures: unknown[] = [];
   // Begin native disposal before public cleanup so the pre-close hook keeps
@@ -165,7 +193,10 @@ async function closeWithBridge<State>(
       failures.push(cause);
     }
   };
-  if (startPublicClose) startAppClose();
+  if (startPublicClose) {
+    if (runStart !== null) await runStart;
+    startAppClose();
+  }
   if (!startPublicClose && bridgeOperation !== undefined) {
     try {
       await bridgeOperation;
