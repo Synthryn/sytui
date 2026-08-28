@@ -90,11 +90,13 @@ function reconcileNativeFacade<State>(
     options.capabilitySnapshot?.(),
     options.modes,
   );
-  if (artifacts !== undefined && artifacts !== null) {
-    options.pendingCommitQueue.push(
-      Object.freeze({ bytes: new Uint8Array(result.encoded), context, artifacts }),
-    );
-  }
+  options.pendingCommitQueue.push(
+    Object.freeze({
+      bytes: new Uint8Array(result.encoded),
+      context,
+      ...(artifacts === undefined || artifacts === null ? {} : { artifacts }),
+    }),
+  );
   options.setNativeRootEpoch(preparedRoot?.epoch ?? options.rootEpoch());
   options.setNativeViewportEpoch(options.committedViewportEpoch());
   return Object.freeze({ bytes: result.encoded, context });

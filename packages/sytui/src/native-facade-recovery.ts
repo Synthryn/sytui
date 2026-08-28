@@ -21,6 +21,7 @@ export function handleNativeFacadeCommitFailure(options: {
   if (
     options.recoveryRequired === true &&
     options.error !== undefined &&
+    transaction !== null &&
     pending !== undefined &&
     pending.context.fullFrame !== true &&
     !recoveryReplay
@@ -32,16 +33,18 @@ export function handleNativeFacadeCommitFailure(options: {
       context: Object.freeze({ ...pending.context, fullFrame: true }),
     });
   }
-  if (pending?.context.fullFrame === true || recoveryReplay) {
+  if (options.recoveryRequired === true) {
+    options.pendingCommitQueue.length = 0;
+    options.pendingCommits.clear();
+    options.pendingPublications.length = 0;
+    options.recoveryTransactions.clear();
+  } else if (pending?.context.fullFrame === true || recoveryReplay) {
     if (transaction !== null) options.recoveryTransactions.delete(transaction);
     options.pendingCommitQueue.length = 0;
     options.pendingCommits.clear();
     options.pendingPublications.length = 0;
   } else if (transaction !== null) {
     options.pendingCommits.delete(transaction);
-  }
-  if (options.recoveryRequired === true && options.error !== undefined) {
-    options.onRecoverableError(options.error);
   }
   return undefined;
 }

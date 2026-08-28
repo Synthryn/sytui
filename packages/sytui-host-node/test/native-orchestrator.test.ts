@@ -536,6 +536,7 @@ describe("native orchestrator", () => {
       onError: (error) => {
         errors.push(error);
       },
+      onCommitFailure: () => Uint8Array.of(9),
       onCommitAcknowledged: () => undefined,
       reconciler: {
         reconcile: () => new Uint8Array([1]),
@@ -543,18 +544,44 @@ describe("native orchestrator", () => {
       },
     });
 
-    await expect(orchestrator.flush()).rejects.toThrow("native output failed");
-    expect(fixture.commits).toHaveLength(1);
+    await orchestrator.flush();
+    expect(fixture.commits).toEqual([Uint8Array.of(1), Uint8Array.of(9)]);
     expect(orchestrator.closed).toBe(false);
 
     source.emit(2n);
     await new Promise<void>((resolve) => setImmediate(resolve));
-    await expect(orchestrator.flush()).rejects.toThrow("native output failed");
+    await orchestrator.flush();
 
-    expect(fixture.commits).toHaveLength(2);
+    expect(fixture.commits).toHaveLength(3);
     expect(orchestrator.closed).toBe(false);
-    expect(errors).toHaveLength(2);
+    expect(errors).toHaveLength(0);
     await orchestrator.disposeAsync();
+  });
+
+  it("fails closed when recovery-required output has no admitted recovery submission", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({ appliedCommits: true, drainErrorTransaction: "1" });
+    const errors: unknown[] = [];
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onCommitFailure: () => undefined,
+      onCommitAcknowledged: () => undefined,
+      onError: (error) => {
+        errors.push(error);
+      },
+      reconciler: {
+        reconcile: () => new Uint8Array([1]),
+        dispose: () => undefined,
+      },
+    });
+
+    await expect(orchestrator.flush()).rejects.toThrow("native output failed");
+    await expect(orchestrator.whenIdle()).rejects.toThrow("native output failed");
+    await expect(orchestrator.disposeAsync()).rejects.toThrow("native output failed");
+    expect(orchestrator.closed).toBe(true);
+    expect(fixture.session.isDisposed()).toBe(true);
+    expect(errors.length).toBeGreaterThan(0);
   });
 
   it("fails closed when a pending admission transaction is reused", async () => {

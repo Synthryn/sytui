@@ -47,7 +47,7 @@ export function nativeCommitContext(
   return Object.freeze({
     // Native output must receive the negotiated profile even when interaction
     // artifacts are unavailable. The fallback witness remains diagnostic-only
-    // because no pending publication is queued without artifacts.
+    // because no interaction evidence can be published without artifacts.
     sessionGeneration: artifacts?.sessionGeneration ?? "1",
     sceneRevision: artifacts?.sceneRevision ?? fallbackRootEpoch,
     rootEpoch: fallbackRootEpoch,

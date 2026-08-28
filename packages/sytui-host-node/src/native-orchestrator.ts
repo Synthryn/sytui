@@ -80,7 +80,11 @@ export interface NativeOrchestratorOptions {
     acknowledgement: NativeCommitAcknowledgement,
     submission?: NativeCommitSubmission | Uint8Array,
   ) => void;
-  /** Settles an admitted mutation when native output fails before its event. */
+  /**
+   * Settles an admitted mutation when native output fails before its event.
+   * A recovery-required failure is terminal unless this returns an admitted
+   * recovery submission.
+   */
   readonly onCommitFailure?: (
     transaction: string | null,
     recoveryRequired?: boolean,
@@ -157,6 +161,10 @@ function bounded(value: number | undefined, fallback: number, name: string): num
   return candidate;
 }
 
+function nativeOrchestratorError(error: unknown): Error {
+  return error instanceof Error ? error : new Error("native orchestrator failed", { cause: error });
+}
+
 function reportError(
   onError: NativeOrchestratorOptions["onError"],
   error: unknown,
@@ -206,6 +214,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   #removeAbortListener: (() => void) | null = null;
   #disposeOperation: Promise<void> | null = null;
   #runOperation: Promise<void> | null = null;
+  #terminalFailure: unknown = null;
   readonly #admittedCommits = new Map<
     string,
     Readonly<{
@@ -321,22 +330,26 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   async flush(): Promise<void> {
     if (this.#closed) {
       await this.disposeAsync();
+      this.#throwTerminalFailure();
       return;
     }
     await this.#slice.wake();
     if (this.#closed) {
       await this.disposeAsync();
+      this.#throwTerminalFailure();
       return;
     }
     await this.#source.whenIdle();
     if (this.#closed) {
       await this.disposeAsync();
+      this.#throwTerminalFailure();
       return;
     }
     this.#schedule();
     await this.whenIdle();
     if (this.#closed) {
       await this.disposeAsync();
+      this.#throwTerminalFailure();
       return;
     }
     // Reconciliation can admit a commit after the initial wake. Drain that
@@ -352,12 +365,19 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   async whenIdle(): Promise<void> {
     while (true) {
       await this.#whenReconciliationIdle();
-      if (this.#closed) return;
+      if (this.#closed) {
+        this.#throwTerminalFailure();
+        return;
+      }
       // A reconciliation can admit work while an earlier native wake is
       // retiring. Drive that edge before waiting so idle does not depend on
       // a queued fairness timer (or leave ready completions undrained).
       await this.#slice.wake();
       await this.#slice.waitForIdle();
+      if (this.#closed) {
+        this.#throwTerminalFailure();
+        return;
+      }
       if (!this.pending) return;
     }
   }
@@ -533,8 +553,11 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     if (error instanceof NativeCommitAdmissionError) this.#scheduleFatalDisposal();
   }
 
-  #scheduleFatalDisposal(): void {
+  #scheduleFatalDisposal(error?: unknown): void {
     this.#discardOutputOnDispose = true;
+    if (error !== undefined) this.#lastError = error;
+    this.#terminalFailure =
+      error ?? this.#lastError ?? new Error("native orchestrator entered a terminal failure");
     if (this.#closed || this.#fatalDisposalScheduled) return;
     this.#closed = true;
     this.#pending = 0;
@@ -561,6 +584,12 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       this.dispose();
     } catch (error: unknown) {
       this.#recordError(error);
+    }
+  }
+
+  #throwTerminalFailure(): void {
+    if (this.#terminalFailure !== null) {
+      throw nativeOrchestratorError(this.#terminalFailure);
     }
   }
 
@@ -648,6 +677,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     const recovery = this.#onCommitFailure?.(transaction, recoveryRequired, error);
     if (recovery !== undefined && recovery !== null) {
       if (transaction === null || admitted === undefined) {
+        this.#settleAllCommits();
         throw new NativeCommitAdmissionError(
           "native recovery commit has no retained admission",
           "NativeCommitAdmissionProtocolError",
@@ -655,6 +685,11 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       }
       this.#recoveringCommits.add(transaction);
       return recovery;
+    }
+    if (recoveryRequired === true) {
+      this.#settleAllCommits();
+      this.#scheduleFatalDisposal(error);
+      return undefined;
     }
     if (admitted?.submission !== undefined && isFullFrameSubmission(admitted.submission)) {
       this.#settleAllCommits();

@@ -102,6 +102,7 @@ class FakeNativeSession implements NativeSessionHandle {
   emitAppliedCommit = true;
   reuseCommitTransactions = false;
   delayNextCommit = false;
+  failNextDrainWithRecovery = false;
   disposeError: Error | null = null;
   feedAdmission: { readonly count: number; readonly admissionId: string | null } | null = null;
   #events: NativeSemanticEvent[] = [];
@@ -112,6 +113,8 @@ class FakeNativeSession implements NativeSessionHandle {
   #disposed = false;
   #revision = 0;
   #lastApplied: NativeAppliedCommit | null = null;
+  #failedCommitTransaction: string | null = null;
+  #failedCommitRequiresRecovery = false;
 
   dispose(): void {
     this.#disposed = true;
@@ -208,7 +211,26 @@ class FakeNativeSession implements NativeSessionHandle {
   }
 
   drainEvents(maximum: number) {
+    if (this.failNextDrainWithRecovery) {
+      this.failNextDrainWithRecovery = false;
+      this.#failedCommitTransaction = this.#events[0]?.transaction ?? null;
+      this.#failedCommitRequiresRecovery = this.#failedCommitTransaction !== null;
+      this.#events.length = 0;
+      this.output.length = 0;
+      throw new Error("native output failed");
+    }
     return this.#events.splice(0, maximum);
+  }
+
+  failedCommitTransaction(): string | null {
+    const transaction = this.#failedCommitTransaction;
+    this.#failedCommitTransaction = null;
+    this.#failedCommitRequiresRecovery = false;
+    return transaction;
+  }
+
+  failedCommitRequiresRecovery(): boolean {
+    return this.#failedCommitRequiresRecovery;
   }
 
   pendingEvents(): number {
@@ -977,6 +999,33 @@ describe("native public facade bridge", () => {
       capabilitySnapshot: capabilities,
       modes,
     });
+    await bridge.dispose();
+  });
+
+  it("replays an artifact-less commit after uncertain native output", async () => {
+    const listener = { current: null as (() => void) | null };
+    const errors: unknown[] = [];
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture(listener),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+      onError: (error) => {
+        errors.push(error);
+      },
+    });
+
+    await bridge.start();
+    session.failNextDrainWithRecovery = true;
+    listener.current?.();
+    await bridge.whenIdle();
+
+    expect(session.commits).toHaveLength(3);
+    expect(session.commits[2]).toEqual(session.commits[1]);
+    expect(session.contexts[2]).toMatchObject({ fullFrame: true });
+    expect(errors).toHaveLength(1);
+    expect(bridge.lastError).toBe(null);
+    expect(session.isDisposed()).toBe(false);
     await bridge.dispose();
   });
 

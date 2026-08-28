@@ -12,7 +12,7 @@ import { nativeEvidence } from "./native-input-boundary.ts";
 export interface NativeFacadePendingCommit {
   readonly bytes: Uint8Array;
   readonly context: NativeCommitContext;
-  readonly artifacts: InputInteractionArtifactSnapshot;
+  readonly artifacts?: InputInteractionArtifactSnapshot;
 }
 
 export interface NativeFacadePendingPublication {
@@ -58,7 +58,8 @@ export function publishAcknowledgedNativeCommit(options: {
   if (!acknowledgement.accepted) throw new Error("native session rejected an admitted commit");
   const pending = options.pendingCommits.get(acknowledgement.transaction);
   options.pendingCommits.delete(acknowledgement.transaction);
-  if (pending === undefined || options.routeBridge === null) return;
+  if (pending === undefined || options.routeBridge === null || pending.artifacts === undefined)
+    return;
   // Interaction evidence is valid only after the native engine reports the
   // applied frame. Never synthesize that receipt from the admitted context:
   // doing so could route input against a frame Rust did not apply.

@@ -103,6 +103,63 @@ function failingDisposalSession(
   };
 }
 
+function recoveryFailureSession(failure: Error): {
+  readonly session: NativeSessionHandle;
+  readonly disposed: () => boolean;
+} {
+  let disposed = false;
+  let pendingFailure = true;
+  let failedTransaction: string | null = null;
+  let recoveryRequired = false;
+  const session: NativeSessionHandle = {
+    dispose: () => {
+      disposed = true;
+    },
+    close: () => {
+      disposed = true;
+    },
+    isDisposed: () => disposed,
+    commit: () => ({ accepted: true, transaction: "2", queued: 1, woke: true }),
+    drainEvents: () => {
+      if (pendingFailure) {
+        pendingFailure = false;
+        failedTransaction = "1";
+        recoveryRequired = true;
+        throw failure;
+      }
+      return [];
+    },
+    pendingEvents: () => (pendingFailure ? 1 : 0),
+    pendingReadyEvents: () => (pendingFailure ? 1 : 0),
+    failedCommitTransaction: () => {
+      const transaction = failedTransaction;
+      failedTransaction = null;
+      recoveryRequired = false;
+      return transaction;
+    },
+    failedCommitRequiresRecovery: () => recoveryRequired,
+    feedInput: () => 0,
+    drainInputEvents: () => new Uint8Array(),
+    pendingInputEvents: () => 0,
+    pendingReadyInputEvents: () => 0,
+    resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
+    drainOutput: () => new Uint8Array(),
+    pendingOutput: () => 0,
+    lastFrameRevision: () => null,
+    diagnostics: () => ({
+      disposed,
+      pendingEvents: pendingFailure ? 1 : 0,
+      pendingInputEvents: 0,
+      pendingOutputBytes: 0,
+      wakeCount: 1,
+      lastFrameRevision: null,
+    }),
+    setWakeHandler: () => undefined,
+    wakeCount: () => 1,
+  };
+  return { disposed: () => disposed, session };
+}
+
 function requireAggregateError(value: unknown): AggregateError {
   if (value instanceof AggregateError) return value;
   throw new Error("expected aggregate disposal error");
@@ -430,6 +487,20 @@ describe("native slice scheduler", () => {
       }),
     );
     await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+  });
+
+  it("fails closed when recovery-required output has no recovery submission", async () => {
+    const failure = new Error("native output recovery submission missing");
+    const fixture = recoveryFailureSession(failure);
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onCommitFailure: () => undefined,
+    });
+
+    await expect(scheduler.wake()).rejects.toBe(failure);
+    await expect(scheduler.waitForIdle()).rejects.toBe(failure);
+    await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+    expect(fixture.disposed()).toBe(true);
   });
 
   it("rejects current and future idle barriers when follow-up scheduling fails", async () => {

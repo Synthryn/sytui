@@ -48,7 +48,11 @@ export interface NativeSliceSchedulerOptions {
     acknowledgement: NativeCommitAcknowledgement,
     submission?: NativeSliceCommitRecovery,
   ) => void;
-  /** Settles the admission when a native commit fails before producing an event. */
+  /**
+   * Settles an admission after a native commit fails before producing an event.
+   * A recovery-required failure is terminal unless this returns an admitted
+   * recovery submission.
+   */
   readonly onCommitFailure?: (
     transaction: string | null,
     recoveryRequired?: boolean,
@@ -162,12 +166,9 @@ export class NativeSliceScheduler {
   #rejectIdle: ((reason?: unknown) => void) | null = null;
   #idleFailure: unknown = null;
   #idleFailed = false;
-  // A commit output failure is reported to the caller, but the native session
-  // remains usable after a complete recovery frame. Keep that rejection from
-  // poisoning the scheduler's future idle barriers.
-  #recoverableDrainError: unknown = null;
   #followupScheduled: object | null = null;
   #nextPriority: "input" | "commit";
+  #terminalDisposalScheduled = false;
 
   constructor(options: NativeSliceSchedulerOptions) {
     this.#session = options.session;
@@ -232,11 +233,7 @@ export class NativeSliceScheduler {
         return report;
       })
       .catch((error: unknown) => {
-        if (this.#recoverableDrainError === error) {
-          this.#recoverableDrainError = null;
-        } else {
-          void this.#recordDetachedError(error);
-        }
+        void this.#recordDetachedError(error);
         if (!this.#closed && !(this.#signal?.aborted ?? false)) {
           try {
             const pending = this.#pendingCounts();
@@ -267,8 +264,8 @@ export class NativeSliceScheduler {
 
   /** Wait for admitted native work, including completions still on the worker. */
   waitForIdle(): Promise<void> {
-    if (this.#disposeOperation !== null) return this.#disposeOperation;
     if (this.#idleFailed) return Promise.reject(this.#idleFailure);
+    if (this.#disposeOperation !== null) return this.#disposeOperation;
     let idle = false;
     try {
       idle = this.#closed || this.#isNativeIdle();
@@ -718,14 +715,56 @@ export class NativeSliceScheduler {
       const recoveryState = this.#session.failedCommitRequiresRecovery?.();
       const transaction = this.#session.failedCommitTransaction?.() ?? null;
       const recoveryRequired = recoveryState ?? transaction !== null;
-      const recovery = this.#onCommitFailure?.(transaction, recoveryRequired, error);
+      let recovery: NativeSliceCommitRecovery | null | undefined | void;
+      try {
+        recovery = this.#onCommitFailure?.(transaction, recoveryRequired, error);
+      } catch (failure: unknown) {
+        if (recoveryRequired) this.#failTerminal(failure);
+        throw failure;
+      }
       if (recovery !== undefined && recovery !== null) {
-        const acknowledgement = this.#commit(recovery);
-        this.#onCommitAdmitted?.(acknowledgement, recovery);
+        try {
+          const acknowledgement = this.#commit(recovery);
+          this.#onCommitAdmitted?.(acknowledgement, recovery);
+        } catch (failure: unknown) {
+          if (recoveryRequired) this.#failTerminal(failure);
+          throw failure;
+        }
         return [];
       }
-      if (recoveryRequired && transaction !== null) this.#recoverableDrainError = error;
+      if (recoveryRequired) this.#failTerminal(error);
       throw error;
+    }
+  }
+
+  #failTerminal(error: unknown): void {
+    this.#failIdle(error);
+    if (this.#closed || this.#terminalDisposalScheduled) return;
+    this.#closed = true;
+    this.#wakePending = false;
+    this.#terminalDisposalScheduled = true;
+    queueMicrotask(() => this.#disposeAfterTerminalFailure());
+  }
+
+  #disposeAfterTerminalFailure(): void {
+    if (this.#disposeOperation !== null) {
+      this.#terminalDisposalScheduled = false;
+      return;
+    }
+    const active = this.#active;
+    if (active !== null) {
+      void active.then(
+        () => queueMicrotask(() => this.#disposeAfterTerminalFailure()),
+        () => queueMicrotask(() => this.#disposeAfterTerminalFailure()),
+      );
+      return;
+    }
+    this.#terminalDisposalScheduled = false;
+    try {
+      this.dispose();
+    } catch (failure: unknown) {
+      this.#lastError = failure;
+      this.#failIdle(failure);
     }
   }
 
