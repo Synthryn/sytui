@@ -868,10 +868,19 @@ export function asNativeBinding(
   }
   const create = candidate.create;
   const nativeSessionConstructor = candidate.NativeSession;
-  const binding: NativeBinding = {
-    NativeSession: loadedNativeSession(nativeSessionConstructor, artifactPath, artifactIdentity),
-    create: (options?: NativeSessionOptions) =>
-      nativeSessionHandle(create.call(null, options), artifactPath, artifactIdentity),
+  let binding: NativeBinding | undefined;
+  const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
+    if (receiver !== binding) {
+      throw new TypeError("native binding method called with an invalid receiver");
+    }
   };
-  return freezeNativeArtifactValue(binding, artifactIdentity);
+  const createdBinding: NativeBinding = {
+    NativeSession: loadedNativeSession(nativeSessionConstructor, artifactPath, artifactIdentity),
+    create(this: unknown, options?: NativeSessionOptions): NativeSessionHandle {
+      receiverGuard(this);
+      return nativeSessionHandle(create.call(null, options), artifactPath, artifactIdentity);
+    },
+  };
+  binding = freezeNativeArtifactValue(createdBinding, artifactIdentity, receiverGuard);
+  return binding;
 }

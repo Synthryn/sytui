@@ -11,7 +11,7 @@ import {
   NATIVE_BUILD_CONFIGURATION,
   resolveNativeArtifactPath,
 } from "../src/index.ts";
-import type { NativeArtifactIdentity } from "../src/native.ts";
+import type { NativeArtifactIdentity, NativeBinding } from "../src/native.ts";
 import {
   readNativeArtifactManifest,
   type NativeArtifactCell,
@@ -368,6 +368,8 @@ describe("host native loader", () => {
       const constructed = new binding.NativeSession();
       sessions.push(created, constructed);
 
+      expect(Object.isExtensible(binding)).toBe(false);
+      expect(Reflect.defineProperty(binding, "create", { value: null })).toBe(false);
       for (const session of sessions) {
         expect(Object.isExtensible(session)).toBe(false);
         expect(requiredNativeIdentity(session.artifactIdentity)).toEqual(
@@ -376,6 +378,12 @@ describe("host native loader", () => {
         expect(Reflect.defineProperty(session, "artifactIdentity", { value: null })).toBe(false);
         expect(Reflect.set(session, "artifactIdentity", null)).toBe(false);
       }
+
+      // Object.create has an untyped return in the Node lib, so this models a forged binding.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const forgedBinding = Object.create(binding) as NativeBinding;
+      expect(() => forgedBinding.create()).toThrowError(/invalid receiver/u);
+      expect(() => binding.create.call(forgedBinding)).toThrowError(/invalid receiver/u);
 
       // Object.create has an untyped return in the Node lib, so this models a forged session.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
