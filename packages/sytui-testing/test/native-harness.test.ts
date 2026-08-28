@@ -7,7 +7,7 @@ import {
   type NativeTestHarness,
 } from "../src/index.ts";
 import { captureDiagnosticAnsi } from "../src/diagnostics-capture.ts";
-import type { NativeAppliedCommit } from "@sytui/host-node";
+import type { NativeAppliedCommit, NativeCommitContext } from "@sytui/host-node";
 
 function u64(value: number): number[] {
   const bytes: number[] = [];
@@ -34,6 +34,39 @@ function requireAnsiSpans(
   const spans = value.ansiSpans;
   if (spans === undefined) throw new Error("dense native commit omitted ANSI evidence");
   return spans;
+}
+
+function denseContext(sceneRevision: string, rows: number): NativeCommitContext {
+  return {
+    sessionGeneration: "7",
+    sceneRevision,
+    rootEpoch: "5",
+    columns: 20,
+    rows,
+    frame: `dense-${sceneRevision}`,
+    colorDepth: "ansi16",
+    noColor: true,
+  };
+}
+
+const MAX_DENSE_READY_TURNS = 16_384;
+
+async function flushDense(
+  harness: NativeTestHarness,
+): Promise<ReturnType<NativeTestHarness["drain"]>> {
+  let latest = harness.drain();
+  for (let turn = 0; turn < MAX_DENSE_READY_TURNS; turn += 1) {
+    if (
+      latest.diagnostics.pendingEvents === 0 &&
+      latest.diagnostics.pendingInputEvents === 0 &&
+      latest.diagnostics.pendingOutputBytes === 0
+    ) {
+      return latest;
+    }
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    latest = harness.drain();
+  }
+  throw new Error("dense native commit did not become ready within the bounded test budget");
 }
 
 function rootBatch(transaction: number): Uint8Array {
@@ -173,14 +206,32 @@ describe("SyTUI native testing harness", () => {
 
   it("keeps dense native ANSI evidence and redaction bounded", async () => {
     const rows = 16_385;
-    const harness = createNativeTestHarness({ viewport: { columns: 20, rows } });
+    const harness = createNativeTestHarness();
     try {
-      harness.commit(rootBatch(1));
-      await harness.flush();
-      harness.commit(denseChildBatch(2, rows));
-      const drain = await harness.flush();
+      harness.commit({ bytes: rootBatch(1), context: denseContext("1", 24) });
+      await flushDense(harness);
+      harness.commit({ bytes: denseChildBatch(2, rows), context: denseContext("2", rows) });
+      const drain = await flushDense(harness);
       const applied = requireAppliedCommit(drain.commits[0]?.applied);
-      expect(applied).toMatchObject({ transaction: "2", columns: 20, rows });
+      expect(applied).toMatchObject({
+        transaction: "2",
+        sessionGeneration: "7",
+        sceneRevision: "2",
+        rootEpoch: "5",
+        columns: 20,
+        rows,
+        frame: "dense-2",
+        geometry: {
+          witness: {
+            transaction: "2",
+            sessionGeneration: "7",
+            sceneRevision: "2",
+            rootEpoch: "5",
+            columns: 20,
+            rows,
+          },
+        },
+      });
       const ansiSpans = requireAnsiSpans(applied);
       expect(ansiSpans.length).toBeGreaterThan(16_384);
       expect(drain.output.byteLength).toBeGreaterThan(0);
