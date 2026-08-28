@@ -6,11 +6,65 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { assertLegalAssets, assertPackedArchive } from "./pack-check.mjs";
 import { extractPackedFile } from "./pack-native-extraction.mjs";
-import { assertLegalAssets } from "./pack-check.mjs";
 import { PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT } from "./pack-extension-host-check.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
+const SOURCE_PACKAGE_ROOT = join(import.meta.dirname, "..");
+const REPOSITORY_ROOT = join(SOURCE_PACKAGE_ROOT, "..", "..");
+
+function legalFixtureManifest(name, files = ["LICENSE", "THIRD-PARTY-NOTICES"]) {
+  return { name, files };
+}
+
+function writeLegalFixture(directory, notice, files = ["LICENSE", "THIRD-PARTY-NOTICES"]) {
+  writeFileSync(join(directory, "LICENSE"), readFileSync(join(REPOSITORY_ROOT, "LICENSE")));
+  if (notice !== null) writeFileSync(join(directory, "THIRD-PARTY-NOTICES"), notice);
+  return legalFixtureManifest("sytui", files);
+}
+
+function packedSourceManifest() {
+  return {
+    name: "sytui",
+    version: "0.0.0",
+    private: true,
+    license: "MIT",
+    type: "module",
+    main: "./dist/index.js",
+    types: "./dist/index.d.ts",
+    exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } },
+    dependencies: {},
+    peerDependencies: {},
+    files: ["LICENSE", "THIRD-PARTY-NOTICES"],
+    engines: { node: ">=22 <25" },
+  };
+}
+
+function writePackedSourceFixture(directory, notice) {
+  const packageDirectory = join(directory, "package");
+  mkdirSync(join(packageDirectory, "dist"), { recursive: true });
+  writeFileSync(
+    join(packageDirectory, "package.json"),
+    `${JSON.stringify(packedSourceManifest())}\n`,
+  );
+  writeFileSync(join(packageDirectory, "README.md"), "# sytui\n");
+  writeFileSync(join(packageDirectory, "dist", "index.js"), "export {};\n");
+  writeFileSync(join(packageDirectory, "dist", "index.d.ts"), "export {};\n");
+  writeFileSync(join(packageDirectory, "LICENSE"), readFileSync(join(REPOSITORY_ROOT, "LICENSE")));
+  writeFileSync(join(packageDirectory, "THIRD-PARTY-NOTICES"), notice);
+}
+
+function packFixture(directory) {
+  const tarball = join(directory, "package.tgz");
+  const result = spawnSync(TAR_COMMAND, ["-czf", tarball, "-C", directory, "package"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  assert.equal(result.error, undefined, result.error?.message);
+  assert.equal(result.status, 0, result.stderr);
+  return tarball;
+}
 
 test("checks source and native package notices against their canonical files", () => {
   const sourceDirectory = join(import.meta.dirname, "..");
@@ -18,6 +72,78 @@ test("checks source and native package notices against their canonical files", (
   for (const directory of [sourceDirectory, nativeDirectory]) {
     const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
     assert.doesNotThrow(() => assertLegalAssets({ directory, manifest }));
+  }
+});
+
+test("rejects missing, altered, swapped, and omitted package notices", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pack-legal-fixture-"));
+  const sourceNotice = readFileSync(join(SOURCE_PACKAGE_ROOT, "THIRD-PARTY-NOTICES"));
+  const nativeNotice = readFileSync(join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"));
+  try {
+    const missingDirectory = join(temporaryDirectory, "missing");
+    mkdirSync(missingDirectory);
+    const missingManifest = writeLegalFixture(missingDirectory, null);
+    assert.throws(
+      () => assertLegalAssets({ directory: missingDirectory, manifest: missingManifest }),
+      /sytui is missing THIRD-PARTY-NOTICES/u,
+    );
+
+    const alteredDirectory = join(temporaryDirectory, "altered");
+    mkdirSync(alteredDirectory);
+    const alteredManifest = writeLegalFixture(
+      alteredDirectory,
+      Buffer.concat([sourceNotice, Buffer.from("tampered\n")]),
+    );
+    assert.throws(
+      () => assertLegalAssets({ directory: alteredDirectory, manifest: alteredManifest }),
+      /sytui THIRD-PARTY-NOTICES differs from canonical attribution/u,
+    );
+
+    for (const [name, notice, expected] of [
+      ["sytui", nativeNotice, /sytui THIRD-PARTY-NOTICES differs from canonical attribution/u],
+      [
+        "@sytui/host-node",
+        sourceNotice,
+        /@sytui\/host-node THIRD-PARTY-NOTICES differs from canonical attribution/u,
+      ],
+    ]) {
+      const swappedDirectory = join(temporaryDirectory, `swapped-${name.replaceAll("/", "-")}`);
+      mkdirSync(swappedDirectory);
+      const swappedManifest = writeLegalFixture(swappedDirectory, notice);
+      swappedManifest.name = name;
+      assert.throws(
+        () => assertLegalAssets({ directory: swappedDirectory, manifest: swappedManifest }),
+        expected,
+      );
+    }
+
+    const omittedDirectory = join(temporaryDirectory, "omitted");
+    mkdirSync(omittedDirectory);
+    const omittedManifest = writeLegalFixture(omittedDirectory, sourceNotice, ["LICENSE"]);
+    assert.throws(
+      () => assertLegalAssets({ directory: omittedDirectory, manifest: omittedManifest }),
+      /sytui files allowlist omits THIRD-PARTY-NOTICES/u,
+    );
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
+test("rejects altered packed source notices", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-packed-legal-fixture-"));
+  const sourceNotice = readFileSync(join(SOURCE_PACKAGE_ROOT, "THIRD-PARTY-NOTICES"));
+  try {
+    writePackedSourceFixture(
+      temporaryDirectory,
+      Buffer.concat([sourceNotice, Buffer.from("tampered\n")]),
+    );
+    const tarball = packFixture(temporaryDirectory);
+    assert.throws(
+      () => assertPackedArchive("sytui", packedSourceManifest(), tarball, process.env),
+      /packed sytui THIRD-PARTY-NOTICES differs from canonical attribution/u,
+    );
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
   }
 });
 
