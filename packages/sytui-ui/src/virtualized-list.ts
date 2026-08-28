@@ -317,6 +317,13 @@ function renderWindow<Item>(
       `${label} viewport`,
     ),
     style: {
+      layout: {
+        // Keep the scroll viewport at the authored logical window size.  The
+        // materialized overscan rows belong to the content, not the viewport;
+        // allowing them to determine auto-height makes small scrolls clamp to
+        // zero because the viewport grows to fit the retained rows.
+        height: cells(window.visibleEnd - window.visibleStart),
+      },
       interaction: {
         disabled: options.style?.interaction?.disabled === true,
         focusable: options.style?.interaction?.disabled !== true,
