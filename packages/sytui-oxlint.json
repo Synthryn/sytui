@@ -184,14 +184,6 @@
       }
     },
     {
-      "files": ["**/src/unicode-grapheme.ts"],
-      "rules": { "complexity": ["error", { "max": 41 }] }
-    },
-    {
-      "files": ["**/src/line-break-rules.ts"],
-      "rules": { "complexity": ["error", { "max": 66 }] }
-    },
-    {
       "files": ["**/src/interaction-focus.ts"],
       "rules": { "complexity": ["error", { "max": 31 }] }
     },
@@ -202,16 +194,6 @@
           "error",
           { "max": 130, "skipBlankLines": true, "skipComments": true }
         ]
-      }
-    },
-    {
-      "files": ["**/src/layout-solver.ts"],
-      "rules": {
-        "max-lines-per-function": [
-          "error",
-          { "max": 130, "skipBlankLines": true, "skipComments": true }
-        ],
-        "complexity": ["error", { "max": 46 }]
       }
     },
     {

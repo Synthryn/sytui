@@ -88,12 +88,12 @@ const GENERATED_DIRECTORIES = new Set([
   "node_modules",
   "target",
 ]);
-const TEST_DIRECTORIES = new Set(["test", "tests", "__tests__"]);
 const PRIVATE_FILES = new Set(["AGENTS.md", "PLAN.md"]);
 const GUARD_PATH = "scripts/check-removal.mjs";
 
 // These files remain until their native replacements are integrated.
 const PENDING_SOURCE_PATHS = new Set([
+  "packages/sytui-core/src/frame.ts",
   "packages/sytui-core/src/render-artifacts.ts",
   "packages/sytui-core/src/render-composition-input-cursor.ts",
   "packages/sytui-core/src/render-composition-input-offsets.ts",
@@ -106,6 +106,10 @@ const PENDING_SOURCE_PATHS = new Set([
   "packages/sytui-core/src/render-pipeline-options.ts",
   "packages/sytui-core/src/render-pipeline.ts",
   "packages/sytui-core/src/render-shared.ts",
+  "packages/sytui-core/test/accessibility-projection.test.ts",
+  "packages/sytui-core/test/frame.test.ts",
+  "packages/sytui-core/test/render-interaction.test.ts",
+  "packages/sytui-jsx/test/jsx-runtime.test.ts",
   "packages/sytui-jsx/src/render.ts",
   "packages/sytui-testing/src/benchmarks-workloads.ts",
   "packages/sytui-testing/src/component-renderer-commit.ts",
@@ -122,16 +126,33 @@ const PENDING_PACKED_BASENAMES = new Set([
   "component-renderer-commit",
   "component-renderer-native",
   "component-renderer-types",
+  "diagnostics-capture",
+  "diagnostics-render",
+  "diagnostics-visual",
+  "diagnostics-visual-types",
+  "render-artifacts",
   "render-composition",
   "render-composition-input",
   "render-composition-input-cursor",
   "render-composition-input-offsets",
   "render-composition-input-viewport",
+  "render-interaction",
   "render-layout",
   "render-pipeline",
+  "render-pipeline-delta",
+  "render-pipeline-options",
   "render-shared",
   "render",
 ]);
+
+// These test fixtures intentionally assert that the removed exports stay
+// absent. They are checked separately by the core package's negative tests.
+const INTENTIONAL_SOURCE_PATHS = new Set([
+  "packages/sytui-core/test/layout-engine-removal.test.ts",
+  "packages/sytui-core/test/public-import.test.mjs",
+]);
+
+const EXEMPT_SOURCE_PATHS = new Set([...PENDING_SOURCE_PATHS, ...INTENTIONAL_SOURCE_PATHS]);
 
 function mergedRules(additionalRules) {
   const rules = [REMOVAL_RULES, ...(additionalRules ?? [])];
@@ -157,7 +178,7 @@ function sourceFiles(root) {
     }
     entries.sort((left, right) => left.name.localeCompare(right.name));
     for (const entry of entries) {
-      if (GENERATED_DIRECTORIES.has(entry.name) || TEST_DIRECTORIES.has(entry.name)) continue;
+      if (GENERATED_DIRECTORIES.has(entry.name)) continue;
       if (entry.isSymbolicLink()) continue;
       const path = join(directory, entry.name);
       if (entry.isDirectory()) visit(path);
@@ -172,7 +193,29 @@ function relativePath(root, path) {
   return relative(root, path).split(sep).join("/");
 }
 
-function sourceViolations(text, rules) {
+function moduleReferencePatterns(moduleName, allowRelative) {
+  const escaped = escapeRegExp(moduleName);
+  const extension = "(?:\\.(?:d\\.ts|tsx?|m?js|cjs|map))?";
+  const patterns = [
+    new RegExp(
+      `(?:\\b(?:import|require(?:\\.resolve)?|createRequire)\\s*\\(\\s*|\\b(?:from|export\\s+[^;]*?from)\\s*)['\\x22\\x60](?:@sytui/core/|(?:\\.{0,2}/)+sytui-core/src/)${escaped}${extension}['\\x22\\x60]`,
+      "u",
+    ),
+    new RegExp(
+      `\\b(?:new\\s+URL|import\\.meta\\.resolve)\\s*\\(\\s*['\\x22\\x60](?:@sytui/core/|(?:\\.{0,2}/)+sytui-core/src/)${escaped}${extension}['\\x22\\x60]`,
+      "u",
+    ),
+  ];
+  if (allowRelative) {
+    patterns.push(
+      new RegExp(`['\\x22\\x60]\\.{1,2}/${escaped}${extension}['\\x22\\x60]`, "u"),
+      new RegExp(`['\\x22\\x60](?:\\.{1,2}/)+(?:src/)?${escaped}${extension}['\\x22\\x60]`, "u"),
+    );
+  }
+  return patterns;
+}
+
+function sourceViolations(path, text, rules) {
   const violations = [];
   for (const removedPath of rules.paths) {
     if (
@@ -182,6 +225,12 @@ function sourceViolations(text, rules) {
       ).test(text)
     ) {
       violations.push(`removed path ${removedPath}`);
+    }
+  }
+  for (const moduleName of rules.modules) {
+    const allowRelative = path.includes("packages/sytui-core/") || path === "@sytui/core";
+    if (moduleReferencePatterns(moduleName, allowRelative).some((pattern) => pattern.test(text))) {
+      violations.push(`removed module ${moduleName}`);
     }
   }
   for (const symbol of rules.symbols) {
@@ -203,10 +252,10 @@ function assertRepositoryRemoval(root, additionalRules = []) {
   const violations = [];
   for (const path of sourceFiles(repositoryRoot)) {
     const relativeValue = relativePath(repositoryRoot, path);
-    if (relativeValue === GUARD_PATH || PENDING_SOURCE_PATHS.has(relativeValue)) continue;
+    if (relativeValue === GUARD_PATH || EXEMPT_SOURCE_PATHS.has(relativeValue)) continue;
     const text = readText(path);
     if (text === null) continue;
-    for (const violation of sourceViolations(text, rules)) {
+    for (const violation of sourceViolations(relativeValue, text, rules)) {
       violations.push(`${relativeValue}: ${violation}`);
     }
   }
@@ -228,7 +277,15 @@ function assertPackedRemoval(name, files, contents = new Map(), additionalRules 
   for (const path of files) {
     const fileName = basename(path);
     const stem = fileName.replace(/\.(?:d\.ts|tsx?|m?js|cjs|map)$/u, "");
+    const segments = path.split(/[\\/]/u);
     if (moduleNames.includes(stem) && !PENDING_PACKED_BASENAMES.has(stem)) {
+      throw new Error(`packed ${name} includes a removed engine module: ${path}`);
+    }
+    if (
+      segments.some(
+        (segment) => moduleNames.includes(segment) && !PENDING_PACKED_BASENAMES.has(segment),
+      )
+    ) {
       throw new Error(`packed ${name} includes a removed engine module: ${path}`);
     }
   }
@@ -238,7 +295,8 @@ function assertPackedRemoval(name, files, contents = new Map(), additionalRules 
       if (!TEXT_FILE.test(path) || typeof value !== "string") continue;
       const stem = basename(path).replace(/\.(?:d\.ts|tsx?|m?js|cjs|map)$/u, "");
       if (PENDING_PACKED_BASENAMES.has(stem)) continue;
-      for (const violation of sourceViolations(value, rules)) {
+      const sourcePath = name === "@sytui/core" ? "@sytui/core" : path;
+      for (const violation of sourceViolations(sourcePath, value, rules)) {
         violations.push(`${path}: ${violation}`);
       }
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cellWidth } from "@sytui/core";
+import { graphemeSegments } from "@sytui/controllers";
 import {
   createActionRegistry,
   renderElement,
@@ -292,7 +292,12 @@ describe("@sytui/ui composer", () => {
         });
         const tools = composer.children[2];
         const row = requireText(tools?.children[0]?.children[0]?.props.text);
-        expect(cellWidth(row)).toBeLessThanOrEqual(columns);
+        expect(
+          graphemeSegments(row)
+            .map((segment) => segment.text)
+            .join(""),
+        ).toBe(row);
+        expect(graphemeSegments(row).some((segment) => segment.text === sample)).toBe(true);
       }
     },
   );

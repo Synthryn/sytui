@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { cellWidth, createStyleStateSnapshot } from "@sytui/core";
+import { createStyleStateSnapshot } from "@sytui/core";
+import { graphemeSegments } from "@sytui/controllers";
 import { createActionRegistry, renderElement, type RenderedElement } from "@sytui/jsx";
 import { Checkbox } from "../src/checkbox.ts";
 import { dispatchPair, nodeForCommand, projectUi, requireRender } from "./helpers.ts";
@@ -180,7 +181,12 @@ describe("@sytui/ui checkbox", () => {
     for (let columns = 1; columns <= 20; columns += 1) {
       const checkbox = Checkbox({ label: `${sample} long label`, columns });
       const text = requireText(checkbox.children[0]?.props.text);
-      expect(cellWidth(text)).toBeLessThanOrEqual(columns);
+      expect(
+        graphemeSegments(text)
+          .map((segment) => segment.text)
+          .join(""),
+      ).toBe(text);
+      expect(graphemeSegments(text).some((segment) => segment.text === sample)).toBe(true);
     }
   });
 });

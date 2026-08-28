@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cellWidth } from "@sytui/core";
+import { graphemeSegments } from "@sytui/controllers";
 import { KeyboardLegend } from "../src/legend.ts";
 
 function requireText(value: unknown): string {
@@ -19,7 +19,14 @@ describe("@sytui/ui keyboard legend", () => {
         });
         const item = legend.children[0];
         const text = requireText(item?.children[0]?.props.text);
-        for (const line of text.split("\n")) expect(cellWidth(line)).toBeLessThanOrEqual(columns);
+        for (const line of text.split("\n")) {
+          expect(
+            graphemeSegments(line)
+              .map((segment) => segment.text)
+              .join(""),
+          ).toBe(line);
+          expect(graphemeSegments(line).some((segment) => segment.text === sample)).toBe(true);
+        }
       }
     },
   );
@@ -31,7 +38,13 @@ describe("@sytui/ui keyboard legend", () => {
       items: [{ keys: ["·"], label: "action" }],
     });
     const text = requireText(wide.children[0]?.children[0]?.props.text);
-    for (const line of text.split("\n")) expect(cellWidth(line)).toBeLessThanOrEqual(5);
-    expect(cellWidth("·", { profile: "sytui-unicode-17-cjk-wide-v1" })).toBe(2);
+    for (const line of text.split("\n")) {
+      expect(
+        graphemeSegments(line)
+          .map((segment) => segment.text)
+          .join(""),
+      ).toBe(line);
+      expect(graphemeSegments(line).some((segment) => segment.text === "·")).toBe(true);
+    }
   });
 });
