@@ -1,7 +1,6 @@
 import { contractSuccess, type ContractResult } from "@sytui/spec";
 
 import { customSurfaceFailure, invalid, limit, unsafe } from "./custom-surface-errors.ts";
-import { brandCustomSurfaceSnapshot } from "./custom-surface-admission.ts";
 import { customSurfaceFallbackText } from "./custom-surface-fallback.ts";
 import { normalizeCustomSurfaceContent } from "./custom-surface-native.ts";
 import type { StyleAttribute } from "./style.ts";
@@ -497,7 +496,7 @@ function fallbackSnapshot(
       runs: Object.freeze([]),
       status: "fallback",
     });
-    return contractSuccess(brandCustomSurfaceSnapshot(snapshot));
+    return contractSuccess(snapshot);
   } catch (cause: unknown) {
     return customSurfaceFailure(cause);
   }

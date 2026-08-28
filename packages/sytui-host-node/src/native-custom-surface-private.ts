@@ -1,8 +1,6 @@
 import { nativeCustomSurfaceRequestFingerprint } from "./native-custom-surface-receipt.ts";
-import {
-  validateNativeCustomSurfaceOutput,
-  validateNativeCustomSurfaceRequest,
-} from "./native-custom-surface-validation.ts";
+import { validateNativeCustomSurfaceOutput } from "./native-custom-surface-output-validation.ts";
+import { validateNativeCustomSurfaceRequest } from "./native-custom-surface-validation.ts";
 
 interface NativeCustomSurfaceRecord {
   readonly [key: string]: unknown;
@@ -162,8 +160,18 @@ function nativeCustomSurfaceOutputValue(
   invalidArtifact: (message: string, artifactPath: string) => Error,
 ): unknown {
   validateNativeCustomSurfaceOutput(value, request, artifactPath, invalidArtifact);
-  const cells = nativeDataProperty(value, "cells", artifactPath, invalidArtifact);
-  const runs = nativeDataProperty(value, "runs", artifactPath, invalidArtifact);
+  const cells = detachNativeEntries(
+    nativeDataProperty(value, "cells", artifactPath, invalidArtifact),
+    false,
+    artifactPath,
+    invalidArtifact,
+  );
+  const runs = detachNativeEntries(
+    nativeDataProperty(value, "runs", artifactPath, invalidArtifact),
+    true,
+    artifactPath,
+    invalidArtifact,
+  );
   const clipped = nativeDataProperty(value, "clipped", artifactPath, invalidArtifact);
   const malformedTextClusters =
     nativeDataProperty(value, "malformedTextClusters", artifactPath, invalidArtifact) ??
@@ -171,25 +179,145 @@ function nativeCustomSurfaceOutputValue(
   const frameHash =
     nativeDataProperty(value, "frameHash", artifactPath, invalidArtifact) ??
     nativeDataProperty(value, "frame_hash", artifactPath, invalidArtifact);
-  const spans = nativeDataProperty(value, "spans", artifactPath, invalidArtifact);
+  const spans = detachNativeSpans(
+    nativeDataProperty(value, "spans", artifactPath, invalidArtifact),
+    artifactPath,
+    invalidArtifact,
+  );
   const profile = nativeDataProperty(value, "profile", artifactPath, invalidArtifact);
   const columns = nativeDataProperty(value, "columns", artifactPath, invalidArtifact);
   const rows = nativeDataProperty(value, "rows", artifactPath, invalidArtifact);
-  const evidence = {
+  const evidence = Object.freeze({
     authority: "native" as const,
     ...(columns === undefined ? {} : { columns }),
     ...(frameHash === undefined ? {} : { frameHash }),
     ...(profile === undefined ? {} : { profile }),
     ...(rows === undefined ? {} : { rows }),
-    ...(spans === undefined ? {} : { spans }),
-  };
-  return {
-    ...(cells === undefined ? {} : { cells }),
-    ...(clipped === undefined ? {} : { clipped }),
-    ...(malformedTextClusters === undefined ? {} : { malformedTextClusters }),
+    spans,
+  });
+  return Object.freeze({
+    cells,
+    clipped,
+    malformedTextClusters,
     evidence,
-    ...(runs === undefined ? {} : { runs }),
+    runs,
+  });
+}
+
+function detachNativeEntries(
+  value: unknown,
+  isRun: boolean,
+  artifactPath: string,
+  invalidArtifact: (message: string, artifactPath: string) => Error,
+): readonly Readonly<Record<string, unknown>>[] {
+  const entries = detachedArray(value, artifactPath, invalidArtifact);
+  return Object.freeze(
+    entries.map((entry, index) =>
+      Object.freeze(
+        detachNativeEntry(
+          entry,
+          "native custom surface " + (isRun ? "run " : "cell ") + index,
+          artifactPath,
+          invalidArtifact,
+        ),
+      ),
+    ),
+  );
+}
+
+function detachNativeEntry(
+  value: unknown,
+  label: string,
+  artifactPath: string,
+  invalidArtifact: (message: string, artifactPath: string) => Error,
+): Readonly<Record<string, unknown>> {
+  const entry = nativeRecord(value, label, artifactPath, invalidArtifact);
+  const style = nativeDataProperty(entry, "style", artifactPath, invalidArtifact);
+  const semanticOwner =
+    nativeDataProperty(entry, "semanticOwner", artifactPath, invalidArtifact) ??
+    nativeDataProperty(entry, "semantic_owner", artifactPath, invalidArtifact);
+  const hitOwner =
+    nativeDataProperty(entry, "hitOwner", artifactPath, invalidArtifact) ??
+    nativeDataProperty(entry, "hit_owner", artifactPath, invalidArtifact);
+  return {
+    column: nativeDataProperty(entry, "column", artifactPath, invalidArtifact),
+    ...(hitOwner === undefined ? {} : { hitOwner }),
+    row: nativeDataProperty(entry, "row", artifactPath, invalidArtifact),
+    ...(semanticOwner === undefined ? {} : { semanticOwner }),
+    ...(style === undefined
+      ? {}
+      : { style: detachNativeStyle(style, artifactPath, invalidArtifact) }),
+    text: nativeDataProperty(entry, "text", artifactPath, invalidArtifact),
+    width: nativeDataProperty(entry, "width", artifactPath, invalidArtifact),
   };
+}
+
+function detachNativeStyle(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: (message: string, artifactPath: string) => Error,
+): Readonly<Record<string, unknown>> {
+  const style = nativeRecord(value, "native custom surface style", artifactPath, invalidArtifact);
+  const rawAttributes = nativeDataProperty(style, "attributes", artifactPath, invalidArtifact);
+  const attributes =
+    rawAttributes === undefined ? [] : detachedArray(rawAttributes, artifactPath, invalidArtifact);
+  const background = nativeDataProperty(style, "background", artifactPath, invalidArtifact);
+  const foreground = nativeDataProperty(style, "foreground", artifactPath, invalidArtifact);
+  return Object.freeze({
+    ...(attributes.length === 0 ? {} : { attributes: Object.freeze([...attributes]) }),
+    ...(background === undefined ? {} : { background }),
+    ...(foreground === undefined ? {} : { foreground }),
+  });
+}
+
+function detachNativeSpans(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: (message: string, artifactPath: string) => Error,
+): readonly Readonly<Record<string, unknown>>[] {
+  const spans = detachedArray(value, artifactPath, invalidArtifact);
+  return Object.freeze(
+    spans.map((spanValue, index) => {
+      const span = nativeRecord(
+        spanValue,
+        "native custom surface span " + index,
+        artifactPath,
+        invalidArtifact,
+      );
+      return Object.freeze({
+        column: nativeDataProperty(span, "column", artifactPath, invalidArtifact),
+        row: nativeDataProperty(span, "row", artifactPath, invalidArtifact),
+        text: nativeDataProperty(span, "text", artifactPath, invalidArtifact),
+        width: nativeDataProperty(span, "width", artifactPath, invalidArtifact),
+      });
+    }),
+  );
+}
+
+function detachedArray(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: (message: string, artifactPath: string) => Error,
+): readonly unknown[] {
+  if (!Array.isArray(value)) {
+    throw invalidArtifact("the native custom surface output was not an array", artifactPath);
+  }
+  const length = Object.getOwnPropertyDescriptor(value, "length");
+  if (length === undefined || !("value" in length) || typeof length.value !== "number") {
+    throw invalidArtifact(
+      "the native custom surface output array length was not data",
+      artifactPath,
+    );
+  }
+  const entries: unknown[] = [];
+  for (let index = 0; index < length.value; index += 1) {
+    const entry = Object.getOwnPropertyDescriptor(value, String(index));
+    if (entry === undefined || !("value" in entry)) {
+      throw invalidArtifact("the native custom surface output array was sparse", artifactPath);
+    }
+    entries.push(entry.value);
+  }
+  return entries;
 }
 
 export function nativeOptionalCustomSurfaceMethod(
@@ -254,4 +382,16 @@ function isPlainRecord(value: unknown): value is NativeCustomSurfaceRecord {
     !Array.isArray(value) &&
     (Reflect.getPrototypeOf(value) === Object.prototype || Reflect.getPrototypeOf(value) === null)
   );
+}
+
+function nativeRecord(
+  value: unknown,
+  label: string,
+  artifactPath: string,
+  invalidArtifact: (message: string, artifactPath: string) => Error,
+): NativeCustomSurfaceRecord {
+  if (!isPlainRecord(value)) {
+    throw invalidArtifact("the " + label + " was not a plain object", artifactPath);
+  }
+  return value;
 }

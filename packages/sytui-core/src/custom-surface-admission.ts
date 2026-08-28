@@ -23,7 +23,6 @@ const MAX_ALT_LENGTH = 16_384;
 const MAX_OWNER_LENGTH = 128;
 const MAX_STYLE_ATTRIBUTES = 5;
 const MAX_CELLS = 65_536;
-const MAX_RUNS = 4_096;
 const MAX_OUTPUT_SPANS = 65_536;
 const MAX_TEXT_UNITS = 1_000_000;
 const MAX_TEXT_BYTES = 4_194_304;
@@ -31,8 +30,6 @@ const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 const STYLE_ATTRIBUTES = ["bold", "dim", "inverse", "italic", "underline"] as const;
 const STYLE_ATTRIBUTE_SET = new Set<string>(STYLE_ATTRIBUTES);
 const TEXT_ENCODER = new TextEncoder();
-const BRANDED_SNAPSHOTS = new WeakSet<object>();
-
 interface SnapshotRecord {
   readonly [key: string]: unknown;
 }
@@ -68,31 +65,21 @@ interface AdmissionState {
   textUnits: number;
 }
 
-export function brandCustomSurfaceSnapshot(snapshot: CustomSurfaceSnapshot): CustomSurfaceSnapshot {
-  BRANDED_SNAPSHOTS.add(snapshot);
-  return snapshot;
-}
-
 export function admitCustomSurfaceSnapshot(
   input: unknown,
   binding: CustomSurfaceSnapshotBinding,
 ): CustomSurfaceSnapshot {
-  if (isBrandedSnapshot(input)) {
-    validateSnapshotBinding(input, binding);
-    return input;
-  }
-
   const source = snapshotRecordValue(input, "custom surface snapshot");
   const metadata = readSnapshotMetadata(source, binding);
   const rawCells = readSnapshotArray(
     snapshotProperty(source, "cells"),
     "custom surface cells",
-    MAX_CELLS,
+    MAX_OUTPUT_SPANS,
   );
   const rawRuns = readSnapshotArray(
     snapshotProperty(source, "runs"),
     "custom surface runs",
-    MAX_RUNS,
+    MAX_OUTPUT_SPANS,
   );
   if (rawCells.length + rawRuns.length > MAX_OUTPUT_SPANS) {
     limit("custom surface output spans", rawCells.length + rawRuns.length);
@@ -112,8 +99,9 @@ export function admitCustomSurfaceSnapshot(
   for (const rawRun of rawRuns) {
     admitSnapshotRun(rawRun, metadata, state, runs);
   }
+  validateNoOverlaps(state);
   if (metadata.nativeEvidence !== null) {
-    validateNativeEvidence(metadata.nativeEvidence, [...cells, ...runs]);
+    validateNativeEvidence(metadata.nativeEvidence, [...cells, ...runs], state);
   }
 
   const accessibleText = requiredSnapshotString(
@@ -149,7 +137,7 @@ export function admitCustomSurfaceSnapshot(
     runs: Object.freeze(runs),
     status: metadata.status,
   });
-  return brandCustomSurfaceSnapshot(admitted);
+  return admitted;
 }
 
 export function bindCustomSurfaceSnapshotDimensions(
@@ -166,22 +154,6 @@ export function bindCustomSurfaceSnapshotDimensions(
     );
   }
   return snapshot;
-}
-
-function isBrandedSnapshot(value: unknown): value is CustomSurfaceSnapshot {
-  return typeof value === "object" && value !== null && BRANDED_SNAPSHOTS.has(value);
-}
-
-function validateSnapshotBinding(
-  snapshot: CustomSurfaceSnapshot,
-  binding: CustomSurfaceSnapshotBinding,
-): void {
-  if (snapshot.protocol !== binding.protocol) {
-    invalid("a custom surface protocol matching the scene node", snapshot.protocol);
-  }
-  if (snapshot.alt !== binding.alt) {
-    invalid("custom surface alt text matching the scene node", snapshot.alt);
-  }
 }
 
 function readSnapshotMetadata(
@@ -679,14 +651,22 @@ function validateVisible(
 }
 
 function reserve(state: AdmissionState, row: number, column: number, width: number): void {
-  const start = column;
-  const end = column + width;
   const intervals = state.occupied.get(row) ?? [];
-  if (intervals.some((interval) => start < interval.end && end > interval.start)) {
-    invalid("non-overlapping custom surface paints", `${row}:${column}`);
-  }
-  intervals.push({ end, start });
+  intervals.push({ end: column + width, start: column });
   state.occupied.set(row, intervals);
+}
+
+function validateNoOverlaps(state: AdmissionState): void {
+  for (const [row, intervals] of state.occupied) {
+    intervals.sort((left, right) => left.start - right.start || left.end - right.end);
+    for (let index = 1; index < intervals.length; index += 1) {
+      const previous = intervals[index - 1];
+      const current = intervals[index];
+      if (previous !== undefined && current !== undefined && current.start < previous.end) {
+        invalid("non-overlapping custom surface paints", String(row) + ":" + String(current.start));
+      }
+    }
+  }
 }
 
 function pushOutput(state: AdmissionState, next: number): void {
@@ -697,25 +677,32 @@ function pushOutput(state: AdmissionState, next: number): void {
 function validateNativeEvidence(
   evidence: CustomSurfaceNativeEvidence,
   entries: readonly (CustomSurfaceRenderedCell | CustomSurfaceRenderedRun)[],
+  state: AdmissionState,
 ): void {
-  const expected = new Map<string, number>();
-  for (const span of evidence.spans) {
-    const key = nativeSpanKey(span);
-    expected.set(key, (expected.get(key) ?? 0) + 1);
-  }
-  for (const entry of entries) {
-    const key = nativeSpanKey(entry);
-    const count = expected.get(key) ?? 0;
-    if (count === 0) invalid("native evidence matching custom surface output", key);
-    if (count === 1) expected.delete(key);
-    else expected.set(key, count - 1);
-  }
-  if (expected.size > 0) {
+  if (evidence.spans.length !== entries.length) {
     invalid(
       "native evidence matching every custom surface output span",
-      [...expected.keys()][0] ?? "missing span",
+      String(evidence.spans.length) + " != " + String(entries.length),
     );
   }
+  for (const [index, entry] of entries.entries()) {
+    const span = evidence.spans[index];
+    if (
+      span === undefined ||
+      span.column !== entry.column ||
+      span.row !== entry.row ||
+      span.width !== entry.width ||
+      span.text !== entry.text
+    ) {
+      invalid(
+        "native evidence matching custom surface output in order",
+        span === undefined ? "missing span " + String(index) : nativeSpanKey(span),
+      );
+    }
+    addTextBudget(state, span.text);
+  }
+  addTextBudget(state, evidence.profile);
+  addTextBudget(state, evidence.frameHash);
 }
 
 function nativeSpanKey(
