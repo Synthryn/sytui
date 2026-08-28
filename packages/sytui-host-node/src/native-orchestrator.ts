@@ -4,6 +4,7 @@ import {
   type NativeSliceDrainReport,
   type NativeSliceInputHandler,
   type NativeSliceInputRecordHandler,
+  type NativeSliceCommitRecovery,
   type NativeSlicePriority,
 } from "./native-scheduler.ts";
 import type {
@@ -75,13 +76,16 @@ export interface NativeOrchestratorOptions {
   /** Initial queue preference; the public facade drains applied commits first. */
   readonly priority?: NativeSlicePriority;
   /** Records an accepted mutation before its native commit event is drained. */
-  readonly onCommitAdmitted?: (acknowledgement: NativeCommitAcknowledgement) => void;
+  readonly onCommitAdmitted?: (
+    acknowledgement: NativeCommitAcknowledgement,
+    submission?: NativeCommitSubmission | Uint8Array,
+  ) => void;
   /** Settles an admitted mutation when native output fails before its event. */
   readonly onCommitFailure?: (
     transaction: string | null,
     recoveryRequired?: boolean,
     error?: unknown,
-  ) => void;
+  ) => NativeSliceCommitRecovery | null | undefined | void;
   /** Rejects a reconciled submission invalidated before native admission. */
   readonly shouldAdmitCommit?: (submission: NativeCommitSubmission | Uint8Array) => boolean;
   /** Observes a mutation only after native frame application and output admission. */
@@ -167,6 +171,10 @@ function reportError(
   }
 }
 
+function isFullFrameSubmission(submission: NativeCommitSubmission | Uint8Array): boolean {
+  return !(submission instanceof Uint8Array) && submission.context?.fullFrame === true;
+}
+
 /**
  * Owns the one source-to-native commit loop. This is intentionally structural
  * so host-node can be used without depending on the JSX package.
@@ -203,8 +211,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     Readonly<{
       readonly acknowledgement: NativeCommitAcknowledgement;
       readonly reason: NativeOrchestratorReconcileReason;
+      readonly submission?: NativeCommitSubmission | Uint8Array;
     }>
   >();
+  readonly #recoveringCommits = new Set<string>();
   readonly #quarantinedCommits = new Map<string, readonly NativeCommitAcknowledgement[]>();
   #discardOutputOnDispose = false;
   #fatalDisposalScheduled = false;
@@ -241,16 +251,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       // injected source scheduler after this native drain returns.
       onInput: options.onInput,
       onInputRecords: options.onInputRecords,
-      onCommitAdmitted: (acknowledgement) => this.#recordCommitAdmission(acknowledgement),
+      onCommitAdmitted: (acknowledgement, submission) =>
+        this.#recordCommitAdmission(acknowledgement, this.#latestReason, submission),
       onCommitFailure: (transaction, recoveryRequired, error) => {
-        this.#settleFailedCommit(transaction);
-        if (this.#onCommitFailure !== undefined) {
-          this.#onCommitFailure(transaction, recoveryRequired, error);
-        } else if (error !== undefined) {
-          // Generic orchestrator users still receive the failure through the
-          // ordinary error observer when they do not own admission settlement.
-          this.#recordError(error);
-        }
+        return this.#handleCommitFailure(transaction, recoveryRequired, error);
       },
       beforeSessionDispose: () => {
         if (this.#discardOutputOnDispose) return;
@@ -444,6 +448,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         dispose();
       } catch (error: unknown) {
         failures.push(error);
+        // Generic orchestrator users still receive the failure through the
+        // ordinary error observer when they do not own admission settlement.
         this.#recordError(error);
       }
     }
@@ -452,6 +458,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#idle = null;
     this.#admittedCommits.clear();
     this.#quarantinedCommits.clear();
+    this.#recoveringCommits.clear();
     return failures;
   }
 
@@ -499,7 +506,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
           if (this.#shouldAdmitCommit?.(bytes) === false) continue;
           this.#assertCommitAdmissionCapacity();
           const acknowledgement = this.#commit(bytes);
-          this.#recordCommitAdmission(acknowledgement, reason);
+          this.#recordCommitAdmission(acknowledgement, reason, bytes);
         }
       } catch (error: unknown) {
         if (error instanceof NativeCommitAdmissionError) throw error;
@@ -572,13 +579,14 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   #recordCommitAdmission(
     acknowledgement: NativeCommitAcknowledgement,
     reason: NativeOrchestratorReconcileReason = this.#latestReason,
+    submission?: NativeCommitSubmission | Uint8Array,
   ): void {
     if (!acknowledgement.accepted) throw new Error("native session rejected an admitted commit");
     // Without an acknowledgement observer there is no publication barrier to
     // track. Generic scheduler users may submit legacy byte-only commits.
     if (this.#onCommitAcknowledged === undefined) {
       try {
-        this.#onCommitAdmitted?.(acknowledgement);
+        this.#onCommitAdmitted?.(acknowledgement, submission);
       } catch (error: unknown) {
         const failure = new NativeCommitAdmissionObserverError(error);
         this.#scheduleFatalDisposal();
@@ -589,6 +597,22 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     const transaction = acknowledgement.transaction;
     const existing = this.#admittedCommits.get(transaction);
     const quarantined = this.#quarantinedCommits.get(transaction);
+    if (this.#recoveringCommits.delete(transaction)) {
+      if (existing === undefined || quarantined !== undefined) {
+        const error = new NativeCommitAdmissionCollisionError(transaction);
+        this.#scheduleFatalDisposal();
+        throw error;
+      }
+      this.#admittedCommits.set(
+        transaction,
+        Object.freeze({
+          acknowledgement,
+          reason: existing.reason,
+          ...(submission === undefined ? {} : { submission }),
+        }),
+      );
+      return;
+    }
     if (existing !== undefined || quarantined !== undefined) {
       this.#quarantineCommit(
         transaction,
@@ -598,14 +622,53 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       this.#scheduleFatalDisposal();
       throw error;
     }
-    this.#admittedCommits.set(transaction, Object.freeze({ acknowledgement, reason }));
+    this.#admittedCommits.set(
+      transaction,
+      Object.freeze({
+        acknowledgement,
+        reason,
+        ...(submission === undefined ? {} : { submission }),
+      }),
+    );
     try {
-      this.#onCommitAdmitted?.(acknowledgement);
+      this.#onCommitAdmitted?.(acknowledgement, submission);
     } catch (error: unknown) {
       const failure = new NativeCommitAdmissionObserverError(error);
       this.#scheduleFatalDisposal();
       throw failure;
     }
+  }
+
+  #handleCommitFailure(
+    transaction: string | null,
+    recoveryRequired: boolean | undefined,
+    error: unknown,
+  ): NativeSliceCommitRecovery | null | undefined {
+    const admitted = transaction === null ? undefined : this.#admittedCommits.get(transaction);
+    const recovery = this.#onCommitFailure?.(transaction, recoveryRequired, error);
+    if (recovery !== undefined && recovery !== null) {
+      if (transaction === null || admitted === undefined) {
+        throw new NativeCommitAdmissionError(
+          "native recovery commit has no retained admission",
+          "NativeCommitAdmissionProtocolError",
+        );
+      }
+      this.#recoveringCommits.add(transaction);
+      return recovery;
+    }
+    if (admitted?.submission !== undefined && isFullFrameSubmission(admitted.submission)) {
+      this.#settleAllCommits();
+    } else {
+      this.#settleFailedCommit(transaction);
+    }
+    if (this.#onCommitFailure === undefined && error !== undefined) this.#recordError(error);
+    return undefined;
+  }
+
+  #settleAllCommits(): void {
+    this.#admittedCommits.clear();
+    this.#quarantinedCommits.clear();
+    this.#recoveringCommits.clear();
   }
 
   #settleFailedCommit(transaction: string | null): void {

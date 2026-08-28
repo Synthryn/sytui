@@ -45,6 +45,7 @@ import {
 import { createNativeFacadeOrchestrator } from "./native-facade-orchestrator.ts";
 import { createNativeFacadeResizeHandler } from "./native-facade-resize.ts";
 import { createNativeFacadeRouteBridge } from "./native-facade-routing.ts";
+import { handleNativeFacadeCommitFailure } from "./native-facade-recovery.ts";
 import {
   assertNativeFacadeHealthy,
   recordNativeFacadeError,
@@ -140,6 +141,7 @@ export class NativeFacadeBridge<State> {
   #lastError: unknown = null;
   #failure: unknown = null;
   #outputFailure: unknown = null;
+  #recoverableOutputFailure: unknown = null;
   #nativeOutputSequence = 0;
   #nativeRouteBridge: NativeInteractionRouteBridge | null = null;
   #detachedDisposeOperation: Promise<void> | null = null;
@@ -148,6 +150,7 @@ export class NativeFacadeBridge<State> {
   #lastNativeCommit: NativeCommitEvidence | null = null;
   readonly #pendingCommitQueue: NativeFacadePendingCommit[] = [];
   readonly #pendingCommits = new Map<string, NativeFacadePendingCommit>();
+  readonly #nativeRecoveryTransactions = new Set<string>();
   readonly #pendingNativePublications: NativeFacadePendingPublication[] = [];
   readonly #abortedRootEpochs = new Set<string>();
   readonly #resizeNativeInput: (
@@ -416,12 +419,17 @@ export class NativeFacadeBridge<State> {
             this.#pendingCommits,
           );
         },
-        onCommitFailure: (transaction, recoveryRequired, error): void => {
-          if (transaction !== null) this.#pendingCommits.delete(transaction);
-          if (recoveryRequired === true && error !== undefined) {
-            this.#recordRecoverableOutputError(error);
-          }
-        },
+        onCommitFailure: (transaction, recoveryRequired, error) =>
+          handleNativeFacadeCommitFailure({
+            transaction,
+            recoveryRequired,
+            error,
+            pendingCommits: this.#pendingCommits,
+            pendingCommitQueue: this.#pendingCommitQueue,
+            pendingPublications: this.#pendingNativePublications,
+            recoveryTransactions: this.#nativeRecoveryTransactions,
+            onRecoverableError: (cause) => this.#recordRecoverableOutputError(cause),
+          }),
         shouldAdmitCommit: (submission) =>
           shouldAdmitNativeCommit(submission, this.#abortedRootEpochs, this.#pendingCommitQueue),
         onCommitAcknowledged: (acknowledgement, reason, applied) =>
@@ -498,6 +506,7 @@ export class NativeFacadeBridge<State> {
         this.#inputAdmissions.length = 0;
         this.#pendingCommitQueue.length = 0;
         this.#pendingCommits.clear();
+        this.#nativeRecoveryTransactions.clear();
         this.#pendingNativePublications.length = 0;
         this.#lastNativeCommit = null;
         const reconciler = this.#reconciler;
@@ -559,6 +568,7 @@ export class NativeFacadeBridge<State> {
         this.#inputAdmissions.length = 0;
         this.#pendingCommitQueue.length = 0;
         this.#pendingCommits.clear();
+        this.#nativeRecoveryTransactions.clear();
         const preparedRoot = this.#preparedRootCommit;
         if (preparedRoot !== null) {
           rememberAbortedRootEpoch(this.#abortedRootEpochs, preparedRoot.epoch);
@@ -610,6 +620,11 @@ export class NativeFacadeBridge<State> {
       pendingPublications: this.#pendingNativePublications,
       routeBridge: this.#nativeRouteBridge,
     });
+    this.#nativeRecoveryTransactions.delete(acknowledgement.transaction);
+    if (this.#recoverableOutputFailure !== null) {
+      if (this.#lastError === this.#recoverableOutputFailure) this.#lastError = null;
+      this.#recoverableOutputFailure = null;
+    }
   }
 
   #queueRootCommit(commit: NativeRootCommit): void {
@@ -793,6 +808,7 @@ export class NativeFacadeBridge<State> {
 
   #recordRecoverableOutputError(error: unknown): void {
     this.#lastError = error;
+    this.#recoverableOutputFailure = error;
     reportRecoverableNativeFacadeError(error, this.#onError, (cause) => this.#recordError(cause));
   }
 

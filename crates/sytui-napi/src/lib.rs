@@ -1686,6 +1686,57 @@ mod tests {
         .expect("encoded update batch")
     }
 
+    fn full_frame_context(
+        scene_revision: &str,
+        root_epoch: &str,
+        columns: u32,
+        rows: u32,
+    ) -> super::NativeCommitContext {
+        super::NativeCommitContext {
+            session_generation: String::from("1"),
+            scene_revision: String::from(scene_revision),
+            root_epoch: String::from(root_epoch),
+            columns,
+            rows,
+            frame: None,
+            target_bindings: None,
+            color_depth: None,
+            no_color: None,
+            full_frame: Some(true),
+        }
+    }
+
+    fn assert_recovery_blocks_input(session: &NativeSession) {
+        let expected = BindingError::invalid_state(
+            "native terminal output is desynchronized; submit a full-frame recovery commit",
+        );
+        assert_eq!(
+            session.feed_input_handle(b"control").expect_err("input is blocked during recovery"),
+            expected
+        );
+        assert_eq!(session.eof_handle().expect_err("EOF is blocked during recovery"), expected);
+        assert_eq!(
+            session.signal_handle("interrupt").expect_err("signals are blocked during recovery"),
+            expected
+        );
+        assert_eq!(
+            session
+                .composition_handle("start", String::from("draft"), 0)
+                .expect_err("composition is blocked during recovery"),
+            expected
+        );
+        assert_eq!(
+            session
+                .drain_input_events_with_provenance_handle(2)
+                .expect_err("input drain is blocked during recovery"),
+            expected
+        );
+        assert_eq!(
+            session.resize_handle(60, 20).expect_err("resize is blocked during recovery"),
+            expected
+        );
+    }
+
     fn interactive_root_batch(transaction: u64) -> Vec<u8> {
         MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
@@ -2585,54 +2636,10 @@ mod tests {
             0
         );
 
-        let expected_recovery_error = BindingError::invalid_state(
-            "native terminal output is desynchronized; submit a full-frame recovery commit",
-        );
-        assert_eq!(
-            session.feed_input_handle(b"control").expect_err("input is blocked during recovery"),
-            expected_recovery_error
-        );
-        assert_eq!(
-            session.eof_handle().expect_err("EOF is blocked during recovery"),
-            expected_recovery_error
-        );
-        assert_eq!(
-            session.signal_handle("interrupt").expect_err("signals are blocked during recovery"),
-            expected_recovery_error
-        );
-        assert_eq!(
-            session
-                .composition_handle("start", String::from("draft"), 0)
-                .expect_err("composition is blocked during recovery"),
-            expected_recovery_error
-        );
-        assert_eq!(
-            session
-                .drain_input_events_with_provenance_handle(2)
-                .expect_err("input drain is blocked during recovery"),
-            expected_recovery_error
-        );
-        assert_eq!(
-            session.resize_handle(60, 20).expect_err("resize is blocked during recovery"),
-            expected_recovery_error
-        );
+        assert_recovery_blocks_input(&session);
 
         session
-            .commit_with_context_handle(
-                &child_batch(4),
-                super::NativeCommitContext {
-                    session_generation: String::from("1"),
-                    scene_revision: String::from("4"),
-                    root_epoch: String::from("1"),
-                    columns: 40,
-                    rows: 10,
-                    frame: None,
-                    target_bindings: None,
-                    color_depth: None,
-                    no_color: None,
-                    full_frame: Some(true),
-                },
-            )
+            .commit_with_context_handle(&child_batch(4), full_frame_context("4", "1", 40, 10))
             .expect("full-frame recovery accepted");
         let recovery = drain_ready_events(&session, 1);
         assert_eq!(recovery[0].transaction, "4");
@@ -2716,7 +2723,13 @@ mod tests {
         let recovery_error =
             session.drain_events_handle(1).expect_err("failed recovery remains observable");
         assert_eq!(recovery_error.kind(), BindingErrorKind::InvalidState);
+        assert!(
+            !session
+                .failed_commit_requires_recovery_handle()
+                .expect("failed full-frame recovery state")
+        );
         assert!(session.output_desynchronized_for_test());
+        assert_eq!(session.pending_events_handle().expect("failed recovery clears queued work"), 0);
         assert_eq!(
             session
                 .commit_with_context_handle(
@@ -2752,6 +2765,39 @@ mod tests {
                 .expect_err("failed recovery must fail closed"),
             recovery_error
         );
+    }
+
+    #[test]
+    fn failed_full_repaint_clears_completed_input_before_failure_wake() {
+        let output_failure_hook =
+            Arc::new(super::OutputFailureHook { armed: AtomicBool::new(false) });
+        let session = NativeSession::with_event_limit_and_output_failure_hook(
+            4,
+            Arc::clone(&output_failure_hook),
+        );
+        let wake_count = Arc::new(AtomicU64::new(0));
+        session.replace_test_wake_handler(Arc::clone(&wake_count)).expect("wake handler installs");
+        session.commit_handle(&root_batch(1)).expect("root commit accepted");
+        drain_ready_events(&session, 1);
+        session.drain_output_handle(u32::MAX).expect("root output");
+        session.feed_input_handle(b"x").expect("input accepted");
+        wait_for_ready_input_count(&session, 1);
+        assert_eq!(session.pending_ready_input_events_handle().expect("input ready"), 1);
+
+        output_failure_hook.armed.store(true, Ordering::Release);
+        session.commit_handle(&child_batch(2)).expect("incremental commit accepted");
+        wait_for_ready_events(&session);
+        session.drain_events_handle(1).expect_err("incremental output failure");
+
+        output_failure_hook.armed.store(true, Ordering::Release);
+        session
+            .commit_with_context_handle(&child_batch(3), full_frame_context("3", "0", 80, 24))
+            .expect("full-frame recovery accepted");
+        wait_for_ready_events(&session);
+        session.drain_events_handle(1).expect_err("full-frame output failure");
+        assert_eq!(session.pending_ready_input_events_handle().expect("input is cleared"), 0);
+        assert_eq!(session.pending_events_handle().expect("commit failure is consumed"), 0);
+        assert!(wake_count.load(Ordering::Acquire) >= 3);
     }
 
     #[test]

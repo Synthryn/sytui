@@ -10,6 +10,7 @@ import type {
 import { nativeEvidence } from "./native-input-boundary.ts";
 
 export interface NativeFacadePendingCommit {
+  readonly bytes: Uint8Array;
   readonly context: NativeCommitContext;
   readonly artifacts: InputInteractionArtifactSnapshot;
 }

@@ -27,6 +27,9 @@ export type NativeSliceInputRecordHandler = (
   admissions?: readonly NativeInputAdmission[],
 ) => void | Promise<void>;
 
+/** A commit to submit after recovering from an uncertain output write. */
+export type NativeSliceCommitRecovery = NativeCommitSubmission | Uint8Array;
+
 export interface NativeSliceSchedulerOptions {
   readonly session: NativeSessionHandle;
   readonly maxDrain?: number;
@@ -41,13 +44,16 @@ export interface NativeSliceSchedulerOptions {
   /** Delivers lossless parser records per bounded JavaScript turn. */
   readonly onInputRecords?: NativeSliceInputRecordHandler;
   /** Records queue admission; frame acknowledgement is delivered by the orchestrator. */
-  readonly onCommitAdmitted?: (acknowledgement: NativeCommitAcknowledgement) => void;
+  readonly onCommitAdmitted?: (
+    acknowledgement: NativeCommitAcknowledgement,
+    submission?: NativeSliceCommitRecovery,
+  ) => void;
   /** Settles the admission when a native commit fails before producing an event. */
   readonly onCommitFailure?: (
     transaction: string | null,
     recoveryRequired?: boolean,
     error?: unknown,
-  ) => void;
+  ) => NativeSliceCommitRecovery | null | undefined | void;
   /** Routes token-bearing input to callbacks owned by the host registry. */
   readonly callbackRegistry?: NativeCallbackRegistry;
   /** Initial source preference when both native queues have work. */
@@ -623,7 +629,7 @@ export class NativeSliceScheduler {
           const nextBatch = await this.#reconcile(reconciliation);
           if (!this.#closed && !(this.#signal?.aborted ?? false) && nextBatch !== null) {
             acknowledgement = this.#commit(nextBatch);
-            this.#onCommitAdmitted?.(acknowledgement);
+            this.#onCommitAdmitted?.(acknowledgement, nextBatch);
           }
         } catch (error: unknown) {
           failures += 1;
@@ -712,7 +718,12 @@ export class NativeSliceScheduler {
       const recoveryState = this.#session.failedCommitRequiresRecovery?.();
       const transaction = this.#session.failedCommitTransaction?.() ?? null;
       const recoveryRequired = recoveryState ?? transaction !== null;
-      this.#onCommitFailure?.(transaction, recoveryRequired, error);
+      const recovery = this.#onCommitFailure?.(transaction, recoveryRequired, error);
+      if (recovery !== undefined && recovery !== null) {
+        const acknowledgement = this.#commit(recovery);
+        this.#onCommitAdmitted?.(acknowledgement, recovery);
+        return [];
+      }
       if (recoveryRequired && transaction !== null) this.#recoverableDrainError = error;
       throw error;
     }

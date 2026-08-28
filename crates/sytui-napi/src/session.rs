@@ -1555,10 +1555,10 @@ fn publish_worker_outcome(
     ) = match outcome {
         WorkerOutcome::Startup { error } => (error, false, None, true, false, None, false),
         WorkerOutcome::Commit { error, transaction, full_frame } => {
-            (error, false, Some(true), false, true, Some(transaction), full_frame)
+            (error, false, Some(true), full_frame, !full_frame, Some(transaction), full_frame)
         }
         WorkerOutcome::Output { error, transaction, full_frame } => {
-            (error, true, Some(true), full_frame, true, Some(transaction), full_frame)
+            (error, true, Some(true), full_frame, !full_frame, Some(transaction), full_frame)
         }
     };
     let Ok(_dispatch) = notifier.dispatch.lock() else { return };
@@ -1575,22 +1575,23 @@ fn publish_worker_outcome(
             signal.notify_all();
             return;
         }
-        let ready_edge = !guard.has_ready_work();
         if fail_closed {
             guard.worker_failure = Some(error.clone());
         }
         guard.output_desynchronized |= output_desynchronized;
         if !preserve_work {
             guard.work.clear();
+            guard.completed_input.clear();
         }
         if full_frame {
             guard.full_frame_pending = false;
         }
         guard.output.clear();
+        let ready_edge = !guard.has_ready_work();
         guard.completed.push_back(CompletedCommit::Error(CommitFailure {
             error,
             transaction,
-            recovery_required: output_desynchronized,
+            recovery_required: output_desynchronized && !full_frame,
         }));
         ready_edge
     };
@@ -2294,7 +2295,7 @@ impl NativeSession {
             if recovery && state.full_frame_pending {
                 return Err(output_recovery_error());
             }
-            if state.pending_work_len() >= state.event_limit && !recovery {
+            if state.pending_work_len() >= state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
             let was_empty = !state.has_pending_work();
