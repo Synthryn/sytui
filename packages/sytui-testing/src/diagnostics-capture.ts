@@ -189,11 +189,16 @@ function nativeAnsiEvidence(
     output = evidence.output;
     const candidateRanges: unknown = evidence.redactedRanges;
     if (candidateRanges !== undefined) {
-      if (!isReadonlyArray(candidateRanges) || candidateRanges.length > MAX_CAPTURE_SPANS) {
+      if (!isReadonlyArray(candidateRanges)) {
+        throw new RangeError("native ANSI redaction evidence is outside its bounded range");
+      }
+      const rangeCount = candidateRanges.length;
+      if (rangeCount > MAX_CAPTURE_SPANS) {
         throw new RangeError("native ANSI redaction evidence is outside its bounded range");
       }
       const normalizedRanges: DiagnosticNativeAnsiRange[] = [];
-      for (const value of candidateRanges) {
+      for (let index = 0; index < rangeCount; index += 1) {
+        const value = candidateRanges[index];
         if (
           !isNativeAnsiRange(value) ||
           value.start < 0 ||

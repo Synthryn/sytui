@@ -34,6 +34,24 @@ describe("native diagnostic capture", () => {
     ).toBe("capture unavailable");
   });
 
+  it("bounds redaction evidence without invoking an overridden iterator", () => {
+    const output = new TextEncoder().encode("secret");
+    const redactedRanges = [{ start: 0, end: output.byteLength }];
+    let iteratorCalls = 0;
+    Object.defineProperty(redactedRanges, Symbol.iterator, {
+      configurable: true,
+      value: function* (): Generator<{ start: number; end: number }> {
+        iteratorCalls += 1;
+        for (let index = 0; index <= 16_384; index += 1) {
+          yield { start: 0, end: output.byteLength };
+        }
+      },
+    });
+
+    expect(captureDiagnosticAnsi({ output, redactedRanges })).toBe("<redacted>");
+    expect(iteratorCalls).toBe(0);
+  });
+
   it("fails closed for invalid UTF-8 and unbounded redaction evidence", () => {
     expect(captureDiagnosticAnsi(Uint8Array.from([0xff]))).toBe("capture unavailable");
     expect(
