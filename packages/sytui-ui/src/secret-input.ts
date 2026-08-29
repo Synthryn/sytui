@@ -361,6 +361,7 @@ function renderRevealButton(options: RevealButtonOptions): UIElement {
     label: actionLabel,
     disabled: options.disabled,
     bindings,
+    style: { layout: { padding: 0 } },
     semantics: { role: "button", value: options.revealed ? "shown" : "hidden" },
     children: Text({ text: fitColumns(actionLabel, options.columns, options.unicodeProfile) }),
   });

@@ -196,6 +196,41 @@ describe("@sytui/ui SecretInput", () => {
     expect(frameText).not.toContain("s3cr3t-value");
   });
 
+  it.each([20, 80] as const)(
+    "keeps the wide Unicode error boundary visible at %i columns",
+    (columns) => {
+      const secret = "s3cr3t-value";
+      const width = 2;
+      const error = `${"x".repeat(columns - 7 - width)}界`;
+      const rendered = requireRender(
+        renderNative(
+          SecretInput({
+            label: "Password",
+            value: secret,
+            error,
+            columns,
+          }),
+          {
+            sessionGeneration: 1n,
+            revision: 1n,
+            baseRevision: null,
+            viewport: { columns, rows: 6 },
+          },
+        ),
+      );
+      const frameText = rendered.cellFrame.spans.map((span) => span.text).join("");
+      const sample = rendered.cellFrame.spans.find((span) => span.text === "界");
+
+      expect(rendered.cellFrame.cells).toHaveLength(columns * 6);
+      expect(frameText).toContain("error:");
+      expect(frameText).toContain("show secret");
+      expect(frameText).toContain("界");
+      expect(sample?.width).toBe(width);
+      expect(sample?.startColumn).toBe(columns - width);
+      expect(frameText).not.toContain(secret);
+    },
+  );
+
   it("disables every route and the reveal action when disabled", () => {
     const customBindings: SecretInputProps["bindings"] = [
       {
