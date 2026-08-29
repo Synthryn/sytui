@@ -136,16 +136,7 @@ export function installNativeLoadedSessionMethods(
       },
     });
   }
-  if (handle.failedCommitTransaction !== undefined) {
-    Object.defineProperty(target, "failedCommitTransaction", {
-      value: () => handle.failedCommitTransaction?.() ?? null,
-    });
-  }
-  if (handle.failedCommitRequiresRecovery !== undefined) {
-    Object.defineProperty(target, "failedCommitRequiresRecovery", {
-      value: () => handle.failedCommitRequiresRecovery?.() ?? false,
-    });
-  }
+  installNativeLoadedSessionRecoveryMethods(target, handle, receiverGuard);
   if (handle.waitForCommit !== undefined) {
     defineProperty(target, "waitForCommit", {
       value: function (this: unknown, transaction: string) {
@@ -159,6 +150,29 @@ export function installNativeLoadedSessionMethods(
       value: function (this: unknown) {
         receiverGuard(this);
         return handle.pendingReadyInputEvents?.() ?? 0;
+      },
+    });
+  }
+}
+
+function installNativeLoadedSessionRecoveryMethods(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  if (handle.failedCommitTransaction !== undefined) {
+    Object.defineProperty(target, "failedCommitTransaction", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.failedCommitTransaction?.() ?? null;
+      },
+    });
+  }
+  if (handle.failedCommitRequiresRecovery !== undefined) {
+    Object.defineProperty(target, "failedCommitRequiresRecovery", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.failedCommitRequiresRecovery?.() ?? false;
       },
     });
   }
