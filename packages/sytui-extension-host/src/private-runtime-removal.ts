@@ -5,6 +5,7 @@ import {
   lstatSync,
   mkdtempSync,
   openSync,
+  opendirSync,
   renameSync,
   rmdirSync,
   unlinkSync,
@@ -30,22 +31,27 @@ import {
   type PrivateRuntimeDirectoryOwnership,
   type PrivateRuntimeOwnership,
 } from "./private-runtime-shared.ts";
+import { privateRuntimeProcessStartToken } from "./private-runtime-process.ts";
 import { privateRuntimePathMissing } from "./private-runtime-tree.ts";
 import { encodeUtf8 } from "./trusted-bytes.ts";
 
 export const PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX = ".sytui-remove-" as const;
 export const PRIVATE_RUNTIME_REMOVE_STAGE_RECORD = ".sytui-remove-record" as const;
+export const PRIVATE_RUNTIME_REMOVE_STAGE_RECORD_TEMP_PREFIX = ".sytui-remove-record-" as const;
 export const PRIVATE_RUNTIME_REMOVE_STAGE_HEADER = "sytui-private-runtime-remove-v1" as const;
 export const PRIVATE_RUNTIME_REMOVE_STAGE_RECORD_BYTES = 1_024;
 const PRIVATE_RUNTIME_REMOVE_STAGE_NAME_PATTERN = /^[A-Za-z0-9._-]+$/u;
+const PRIVATE_RUNTIME_REMOVE_STAGE_RECORD_TEMP_PATTERN = /^\.sytui-remove-record-[0-9]+-[0-9]+$/u;
 const PRIVATE_RUNTIME_REMOVE_ROLLBACK_WORK = 16;
 const PRIVATE_RUNTIME_REMOVE_ROLLBACK_NS = 25_000_000n;
+let nextRemovalStageRecordGeneration = 0;
 
 export type RemovalStageState = "moved" | "prepared" | "removed";
 export type RemovalOwnership = PrivateRuntimeDirectoryOwnership | PrivateRuntimeOwnership;
 
 export interface RemovalStageRecord {
   readonly ownerPid: number;
+  readonly ownerStartToken: string;
   readonly state: RemovalStageState;
   readonly parent: PrivateRuntimeDirectoryOwnership;
   readonly sourceName: string;
@@ -59,9 +65,11 @@ export interface RemovalStage {
   readonly parentPath: string;
   readonly directory: string;
   descriptor: number | null;
+  entryDescriptor: number | null;
   readonly path: string;
   readonly recordPath: string;
   readonly identity: PrivateRuntimeDirectoryOwnership;
+  readonly ownerStartToken: string;
 }
 
 export const activeRemovalStages = new Set<string>();
@@ -124,6 +132,8 @@ export function removePrivateRuntimeDirectoryEntry(
   );
   if (descriptor === null) return false;
   try {
+    if (process.platform !== "linux")
+      return removePrivateRuntimeDirectoryEntryDirect(childPath, descriptor, ownership, budget);
     return removePrivateRuntimeDirectoryEntryStaged(
       parentDescriptor,
       parentPath,
@@ -286,6 +296,7 @@ function removePrivateRuntimeDirectoryEntryStagedWithBudget(
     activeRemovalStages.delete(stage.directory);
     if (!state.removed && state.moved) {
       const record = stageRecordFor(
+        stage,
         ownership,
         sourceStats,
         parentStats,
@@ -316,6 +327,7 @@ function removePrivateRuntimeDirectoryEntryStagedPayload(
 ): boolean {
   const stageDescriptor = stage.descriptor;
   if (stageDescriptor === null) return false;
+  stage.entryDescriptor = descriptor;
   syncPrivateRuntimeDirectory(parentDescriptor, budget);
   consumeCleanupBudget(budget);
   renameSync(childPath, stage.path);
@@ -323,6 +335,7 @@ function removePrivateRuntimeDirectoryEntryStagedPayload(
   syncPrivateRuntimeDirectory(parentDescriptor, budget);
   syncPrivateRuntimeDirectory(stageDescriptor, budget);
   const movedRecord = stageRecordFor(
+    stage,
     ownership,
     sourceStats,
     parentStats,
@@ -331,76 +344,92 @@ function removePrivateRuntimeDirectoryEntryStagedPayload(
     "moved",
   );
   writeRemovalStageRecord(stage, movedRecord, budget);
-  if (!matchesRemovalStageEntry(stage.path, movedRecord, budget)) return false;
+  if (!matchesRemovalStageEntry(stage.path, movedRecord, budget, descriptor)) return false;
+  const entryPath = stageEntryPath(stage);
+  if (entryPath === null) return false;
   consumeCleanupBudget(budget);
-  if (
-    process.platform !== "linux" &&
-    !matchesPrivateRuntimeDirectoryPath(
-      stage.path,
-      { directoryDevice: sourceStats.dev, directoryInode: sourceStats.ino },
-      budget,
-    )
-  )
-    return false;
-  rmdirSync(stage.path);
-  state.removed = true;
+  if (process.platform !== "linux") return false;
+  rmdirSync(entryPath);
   const removedStats = fstatSync(descriptor, { bigint: false });
-  if (!matchesPrivateRuntimeDirectoryStats(removedStats, ownership)) return false;
-  if (!privateRuntimePathMissing(stage.path, budget)) return false;
-  syncPrivateRuntimeDirectory(stageDescriptor, budget);
-  const removedRecord = stageRecordFor(
-    ownership,
-    sourceStats,
-    parentStats,
-    name,
-    ownerDescriptor,
-    "removed",
-  );
-  writeRemovalStageRecord(stage, removedRecord, budget);
-  unlinkRemovalStageRecord(stage, budget);
-  if (!removeRemovalStageContainer(stage, budget)) {
-    try {
-      writeRemovalStageRecord(stage, removedRecord, rollbackBudget);
-    } catch {
-      // Leave the empty stage only when its durable record cannot be restored.
-    }
+  if (!matchesPrivateRuntimeDirectoryStats(removedStats, ownership) || removedStats.nlink !== 0)
     return false;
+  state.removed = true;
+
+  // The source is gone once rmdir succeeds and its retained descriptor still
+  // names the attested directory (Linux also confirms that it has no links).
+  // Stage finalization is best effort: keep the durable `moved` record when a
+  // transient filesystem failure or budget cutoff prevents stage removal, so
+  // startup can reclaim the residue without trying to restore an unlinked
+  // owner.
+  try {
+    if (!privateRuntimePathMissing(entryPath, budget)) return true;
+    syncPrivateRuntimeDirectory(stageDescriptor, budget);
+    if (!removeRemovalStageTemporaryRecords(stage, budget)) return true;
+    unlinkRemovalStageRecord(stage, budget);
+    if (!removeRemovalStageContainer(stage, budget)) {
+      try {
+        writeRemovalStageRecord(
+          stage,
+          stageRecordFor(
+            stage,
+            ownership,
+            sourceStats,
+            parentStats,
+            name,
+            ownerDescriptor,
+            "moved",
+          ),
+          rollbackBudget,
+        );
+      } catch {
+        // The source is already removed; retain any stage residue for startup cleanup.
+      }
+      return true;
+    }
+    closePrivateRuntimeDescriptor(stageDescriptor);
+    stage.descriptor = null;
+    syncPrivateRuntimeDirectory(parentDescriptor, budget);
+  } catch {
+    // The durable moved record remains when the failure occurred before unlink.
   }
-  closePrivateRuntimeDescriptor(stageDescriptor);
-  stage.descriptor = null;
-  syncPrivateRuntimeDirectory(parentDescriptor, budget);
   return true;
 }
 
-export function matchesPrivateRuntimeDirectoryPath(
-  path: string,
-  ownership: PrivateRuntimeDirectoryOwnership,
-  budget: CleanupBudget,
-): boolean {
-  try {
-    consumeCleanupBudget(budget);
-    return matchesPrivateRuntimeDirectoryStats(lstatSync(path), ownership);
-  } catch {
-    return false;
-  }
+function descriptorRelativePath(descriptor: number, name: string): string | null {
+  if (process.platform !== "linux" || !isPrivateRuntimeRemovalName(name)) return null;
+  return `/proc/self/fd/${String(descriptor)}/${name}`;
+}
+
+function stageEntryPath(stage: RemovalStage): string | null {
+  return stage.descriptor === null ? null : descriptorRelativePath(stage.descriptor, "entry");
+}
+
+function stageRecordPath(stage: RemovalStage): string | null {
+  return stage.descriptor === null
+    ? null
+    : descriptorRelativePath(stage.descriptor, PRIVATE_RUNTIME_REMOVE_STAGE_RECORD);
 }
 
 export function removeRemovalStageContainer(stage: RemovalStage, budget: CleanupBudget): boolean {
   const stageDescriptor = stage.descriptor;
   try {
-    if (stageDescriptor !== null) {
-      consumeCleanupBudget(budget);
-      const descriptorStats = fstatSync(stageDescriptor, { bigint: false });
-      if (!matchesPrivateRuntimeDirectoryStats(descriptorStats, stage.identity)) return false;
-    }
+    if (process.platform !== "linux" || stageDescriptor === null) return false;
     const stagePath = removalStagePath(stage);
     if (stagePath === null) return false;
     consumeCleanupBudget(budget);
-    const pathStats = lstatSync(stagePath);
-    if (!matchesPrivateRuntimeDirectoryStats(pathStats, stage.identity)) return false;
+    const parentStats = fstatSync(stage.parentDescriptor, { bigint: false });
+    if (!isPrivateRuntimeRootStats(parentStats) && !isPrivateRuntimeDirectoryStats(parentStats))
+      return false;
+    const stageStats = fstatSync(stageDescriptor, { bigint: false });
+    if (!matchesPrivateRuntimeDirectoryStats(stageStats, stage.identity)) return false;
     consumeCleanupBudget(budget);
     rmdirSync(stagePath);
-    return privateRuntimePathMissing(stagePath, budget);
+    const removed = fstatSync(stageDescriptor, { bigint: false });
+    return (
+      matchesPrivateRuntimeDirectoryStats(removed, stage.identity) &&
+      removed.nlink === 0 &&
+      privateRuntimePathMissing(stagePath, budget)
+    );
   } catch {
     return false;
   }
@@ -408,18 +437,9 @@ export function removeRemovalStageContainer(stage: RemovalStage, budget: Cleanup
 
 function removalStagePath(stage: RemovalStage): string | null {
   const name = stage.directory.slice(stage.directory.lastIndexOf("/") + 1);
-  if (!isPrivateRuntimeRemovalName(name)) return null;
-  if (process.platform === "linux")
-    return `/proc/self/fd/${String(stage.parentDescriptor)}/${name}`;
-  try {
-    const parentStats = fstatSync(stage.parentDescriptor, { bigint: false });
-    const pathParentStats = lstatSync(dirname(stage.directory));
-    return samePrivateRuntimeIdentity(parentStats, pathParentStats.dev, pathParentStats.ino)
-      ? stage.directory
-      : null;
-  } catch {
-    return null;
-  }
+  return isPrivateRuntimeRemovalName(name)
+    ? descriptorRelativePath(stage.parentDescriptor, name)
+    : null;
 }
 
 function createRemovalStage(
@@ -450,22 +470,31 @@ function createRemovalStage(
     );
     const stageStats = fstatSync(descriptor, { bigint: false });
     if (!isPrivateRuntimeDirectoryStats(stageStats)) throw new Error("removal stage is invalid");
+    const ownerStartToken = privateRuntimeProcessStartToken(process.pid, budget);
+    if (ownerStartToken === null) throw new Error("private runtime removal owner is unknown");
+    const entryPath = descriptorRelativePath(descriptor, "entry");
+    const recordPath = descriptorRelativePath(descriptor, PRIVATE_RUNTIME_REMOVE_STAGE_RECORD);
+    if (entryPath === null || recordPath === null)
+      throw new Error("private runtime removal descriptor authority is unavailable");
     const stage: RemovalStage = {
       directory,
       parentDescriptor,
       parentPath,
       descriptor,
-      path: join(directory, "entry"),
-      recordPath: join(directory, PRIVATE_RUNTIME_REMOVE_STAGE_RECORD),
+      entryDescriptor: null,
+      path: entryPath,
+      recordPath,
       identity: {
         directoryDevice: stageStats.dev,
         directoryInode: stageStats.ino,
       },
+      ownerStartToken,
     };
     writeRemovalStageRecord(
       stage,
       {
         ownerPid: process.pid,
+        ownerStartToken,
         state: "prepared",
         parent: {
           directoryDevice: parentStats.dev,
@@ -504,6 +533,7 @@ function removalLockIdentity(
 }
 
 function stageRecordFor(
+  stage: RemovalStage,
   ownership: RemovalOwnership,
   sourceStats: Stats,
   parentStats: Stats,
@@ -513,6 +543,7 @@ function stageRecordFor(
 ): RemovalStageRecord {
   return {
     ownerPid: process.pid,
+    ownerStartToken: stage.ownerStartToken,
     state,
     parent: {
       directoryDevice: parentStats.dev,
@@ -532,15 +563,29 @@ export function matchesRemovalStageEntry(
   path: string,
   record: RemovalStageRecord,
   budget: CleanupBudget,
+  entryDescriptor: number | null = null,
 ): boolean {
+  let lockDescriptor: number | null = null;
   try {
     consumeCleanupBudget(budget);
-    const stats = lstatSync(path);
+    const stats =
+      entryDescriptor === null
+        ? process.platform === "linux"
+          ? null
+          : lstatSync(path)
+        : fstatSync(entryDescriptor, { bigint: false });
+    if (stats === null) return false;
     if (!matchesPrivateRuntimeDirectoryStats(stats, record.source)) return false;
     if (record.lock === null) return true;
     try {
       consumeCleanupBudget(budget);
-      const lockStats = lstatSync(join(path, PRIVATE_RUNTIME_OWNER_FILE));
+      const lockPath =
+        entryDescriptor === null
+          ? join(path, PRIVATE_RUNTIME_OWNER_FILE)
+          : descriptorRelativePath(entryDescriptor, PRIVATE_RUNTIME_OWNER_FILE);
+      if (lockPath === null) return false;
+      lockDescriptor = openSync(lockPath, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
+      const lockStats = fstatSync(lockDescriptor, { bigint: false });
       return (
         isPrivateRuntimeLockStats(lockStats) &&
         lockStats.dev === record.lock.device &&
@@ -549,6 +594,26 @@ export function matchesRemovalStageEntry(
     } catch (cause: unknown) {
       return !record.ownerRequired && isErrno(cause, "ENOENT");
     }
+  } catch {
+    return false;
+  } finally {
+    if (lockDescriptor !== null) closePrivateRuntimeDescriptor(lockDescriptor);
+  }
+}
+
+function removePrivateRuntimeDirectoryEntryDirect(
+  childPath: string,
+  descriptor: number,
+  ownership: RemovalOwnership,
+  budget: CleanupBudget,
+): boolean {
+  try {
+    consumeCleanupBudget(budget);
+    rmdirSync(childPath);
+    const removed = fstatSync(descriptor, { bigint: false });
+    if (!matchesPrivateRuntimeDirectoryStats(removed, ownership)) return false;
+    if (process.platform === "linux" && removed.nlink !== 0) return false;
+    return privateRuntimePathMissing(childPath, budget);
   } catch {
     return false;
   }
@@ -593,32 +658,102 @@ export function writeRemovalStageRecord(
   budget: CleanupBudget,
 ): void {
   if (stage.descriptor === null) throw new Error("removal stage descriptor is closed");
-  consumeCleanupBudget(budget);
-  const descriptor = openSync(
-    stage.recordPath,
-    constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | PRIVATE_RUNTIME_NOFOLLOW,
-    PRIVATE_RUNTIME_LOCK_MODE,
-  );
+  if (process.platform !== "linux")
+    throw new Error("removal stage descriptor authority unavailable");
+  const recordPath = stageRecordPath(stage);
+  if (recordPath === null) throw new Error("removal stage record authority unavailable");
+  let descriptor: number | null = null;
   try {
+    let temporaryPath: string | null = null;
+    while (temporaryPath === null) {
+      consumeCleanupBudget(budget);
+      const temporaryName = `${PRIVATE_RUNTIME_REMOVE_STAGE_RECORD_TEMP_PREFIX}${String(
+        process.pid,
+      )}-${String(nextRemovalStageRecordGeneration)}`;
+      nextRemovalStageRecordGeneration += 1;
+      const candidate = descriptorRelativePath(stage.descriptor, temporaryName);
+      if (candidate === null) throw new Error("removal stage record temp authority unavailable");
+      try {
+        descriptor = openSync(
+          candidate,
+          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | PRIVATE_RUNTIME_NOFOLLOW,
+          PRIVATE_RUNTIME_LOCK_MODE,
+        );
+        temporaryPath = candidate;
+      } catch (cause: unknown) {
+        if (!isErrno(cause, "EEXIST")) throw cause;
+      }
+    }
+    if (descriptor === null || temporaryPath === null)
+      throw new Error("removal stage record temp descriptor unavailable");
     writePrivateRuntimeBytes(descriptor, encodeRemovalStageRecord(record));
-  } finally {
     closePrivateRuntimeDescriptor(descriptor);
+    descriptor = null;
+    consumeCleanupBudget(budget);
+    renameSync(temporaryPath, recordPath);
+    syncPrivateRuntimeDirectory(stage.descriptor, budget);
+  } finally {
+    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
   }
-  syncPrivateRuntimeDirectory(stage.descriptor, budget);
 }
 
 function encodeRemovalStageRecord(record: RemovalStageRecord): Uint8Array {
   const lock =
     record.lock === null ? "none" : `${String(record.lock.device)},${String(record.lock.inode)}`;
   return encodeUtf8(
-    `${PRIVATE_RUNTIME_REMOVE_STAGE_HEADER}\nstate=${record.state}\nowner-pid=${String(record.ownerPid)}\nparent-dev=${String(record.parent.directoryDevice)}\nparent-ino=${String(record.parent.directoryInode)}\nsource-name=${record.sourceName}\nsource-dev=${String(record.source.directoryDevice)}\nsource-ino=${String(record.source.directoryInode)}\nsource-owner=${record.ownerRequired ? "required" : "detached"}\nsource-lock=${lock}\n`,
+    `${PRIVATE_RUNTIME_REMOVE_STAGE_HEADER}\nstate=${record.state}\nowner-pid=${String(record.ownerPid)}\nowner-start=${record.ownerStartToken}\nparent-dev=${String(record.parent.directoryDevice)}\nparent-ino=${String(record.parent.directoryInode)}\nsource-name=${record.sourceName}\nsource-dev=${String(record.source.directoryDevice)}\nsource-ino=${String(record.source.directoryInode)}\nsource-owner=${record.ownerRequired ? "required" : "detached"}\nsource-lock=${lock}\n`,
   );
 }
 
-function unlinkRemovalStageRecord(stage: RemovalStage, budget: CleanupBudget): void {
+export function unlinkRemovalStageRecord(stage: RemovalStage, budget: CleanupBudget): void {
+  if (stage.descriptor === null) throw new Error("removal stage descriptor is closed");
+  const recordPath = stageRecordPath(stage);
+  if (recordPath === null) throw new Error("removal stage record authority unavailable");
   consumeCleanupBudget(budget);
-  unlinkSync(stage.recordPath);
-  if (stage.descriptor !== null) syncPrivateRuntimeDirectory(stage.descriptor, budget);
+  unlinkSync(recordPath);
+  syncPrivateRuntimeDirectory(stage.descriptor, budget);
+}
+
+export function removeRemovalStageTemporaryRecords(
+  stage: RemovalStage,
+  budget: CleanupBudget,
+): boolean {
+  if (stage.descriptor === null) return false;
+  const stagePath = descriptorRelativePath(stage.descriptor, ".");
+  if (stagePath === null) return false;
+  let directory: ReturnType<typeof opendirSync> | null = null;
+  try {
+    directory = opendirSync(stagePath, { bufferSize: 8 });
+    while (true) {
+      consumeCleanupBudget(budget);
+      const entry = directory.readSync();
+      if (entry === null) return true;
+      if (!PRIVATE_RUNTIME_REMOVE_STAGE_RECORD_TEMP_PATTERN.test(entry.name)) continue;
+      const path = descriptorRelativePath(stage.descriptor, entry.name);
+      if (path === null) return false;
+      consumeCleanupBudget(budget);
+      const descriptor = openSync(path, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
+      try {
+        const stats = fstatSync(descriptor, { bigint: false });
+        if (!isPrivateRuntimeLockStats(stats) || stats.nlink !== 1) return false;
+      } finally {
+        closePrivateRuntimeDescriptor(descriptor);
+      }
+      consumeCleanupBudget(budget);
+      unlinkSync(path);
+      syncPrivateRuntimeDirectory(stage.descriptor, budget);
+    }
+  } catch {
+    return false;
+  } finally {
+    if (directory !== null) {
+      try {
+        directory.closeSync();
+      } catch {
+        // The descriptor may already have been closed after a read failure.
+      }
+    }
+  }
 }
 
 function removeEmptyRemovalStage(stage: RemovalStage, budget: CleanupBudget): void {
@@ -640,24 +775,15 @@ export function restorePrivateRuntimeDirectoryEntry(
   record: RemovalStageRecord,
   budget: CleanupBudget,
 ): void {
-  // Darwin has no descriptor-relative rename/unlink primitive in Node. Never
-  // move a staged directory back through a pathname that can be swapped.
+  // Node has no no-replace directory rename primitive. Leaving the entry in
+  // its descriptor-anchored stage is safer than replacing a raced destination.
   if (process.platform !== "linux") return;
-  try {
-    if (!matchesRemovalStageEntry(stage.path, record, budget)) return;
-    consumeCleanupBudget(budget);
-    lstatSync(childPath);
+  if (
+    stage.entryDescriptor === null ||
+    !matchesRemovalStageEntry(stage.path, record, budget, stage.entryDescriptor)
+  )
     return;
-  } catch (cause: unknown) {
-    if (!isErrno(cause, "ENOENT")) return;
-  }
-  // rename() replaces an occupied destination.  The destination is checked
-  // immediately before the move and the stage remains recoverable if a
-  // concurrent replacement wins the race.
-  try {
-    consumeCleanupBudget(budget);
-    renameSync(stage.path, childPath);
-  } catch {
-    // Preserve the staged entry when its original name is occupied or changed.
-  }
+  // A descriptor-relative no-replace native seam can be added when the host
+  // exposes one. Node's renameSync replaces an existing destination.
+  void childPath;
 }

@@ -1092,6 +1092,7 @@ describe("production process boundary launchers", () => {
         parentLockDescriptor: lockDescriptor,
         parentOwnerBytes: new Uint8Array(),
         payload: join(directory, "payload"),
+        payloadDescriptor: null,
         trash: join(directory, ".sytui-trash"),
         trashOwnership: directoryOwnership,
         ownerBackup: join(directory, ".sytui-owner-backup"),

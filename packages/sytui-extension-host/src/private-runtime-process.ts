@@ -53,15 +53,11 @@ export function privateRuntimeProcessStatus(
   budget: CleanupBudget,
 ): PrivateRuntimeProcessStatus {
   const first = processStartTokenStatus(owner.pid, budget);
-  if (first.kind === "dead") return "dead";
-  if (first.kind !== "live") return "unknown";
-  if (first.token === owner.startToken) return "live";
-
   const second = processStartTokenStatus(owner.pid, budget);
-  if (second.kind === "dead") return "dead";
-  if (second.kind !== "live" || second.token === owner.startToken || second.token !== first.token)
+  if (first.kind === "dead" && second.kind === "dead") return "dead";
+  if (first.kind !== "live" || second.kind !== "live" || first.token !== second.token)
     return "unknown";
-  return "reused";
+  return first.token === owner.startToken ? "live" : "reused";
 }
 
 function processStartTokenStatus(

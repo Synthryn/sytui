@@ -266,6 +266,7 @@ function scavengeCandidateEntry(
           parent.descriptor,
           join(parent.path, candidate.name),
           directoryBudget,
+          identity,
         );
     });
   } catch {

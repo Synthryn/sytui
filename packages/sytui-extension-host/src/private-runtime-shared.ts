@@ -88,6 +88,7 @@ export interface PrivateRuntimeQuarantine {
   parentLockDescriptor: number | null;
   readonly parentOwnerBytes: Uint8Array;
   readonly payload: string;
+  payloadDescriptor: number | null;
   readonly trash: string;
   readonly trashOwnership: PrivateRuntimeDirectoryOwnership;
   readonly ownerBackup: string;
@@ -160,10 +161,13 @@ export function closePrivateRuntimeDescriptor(descriptor: number): void {
 export function closePrivateRuntimeQuarantine(quarantine: PrivateRuntimeQuarantine): void {
   const lockDescriptor = quarantine.parentLockDescriptor;
   const directoryDescriptor = quarantine.parentDirectoryDescriptor;
+  const payloadDescriptor = quarantine.payloadDescriptor;
   quarantine.parentLockDescriptor = null;
   quarantine.parentDirectoryDescriptor = null;
+  quarantine.payloadDescriptor = null;
   if (lockDescriptor !== null) closePrivateRuntimeDescriptor(lockDescriptor);
   if (directoryDescriptor !== null) closePrivateRuntimeDescriptor(directoryDescriptor);
+  if (payloadDescriptor !== null) closePrivateRuntimeDescriptor(payloadDescriptor);
 }
 
 /** Open the canonical runtime root while retaining its attested identity. */
@@ -452,7 +456,11 @@ export function matchesPrivateRuntimeQuarantineParent(
       return false;
     const parentStats = fstatSync(quarantine.parentDirectoryDescriptor, { bigint: false });
     const lockStats = fstatSync(quarantine.parentLockDescriptor, { bigint: false });
-    const lockPathStats = lstatSync(join(dirname(quarantine.payload), PRIVATE_RUNTIME_OWNER_FILE));
+    const lockPath =
+      process.platform === "linux"
+        ? `/proc/self/fd/${String(quarantine.parentDirectoryDescriptor)}/${PRIVATE_RUNTIME_OWNER_FILE}`
+        : join(dirname(quarantine.payload), PRIVATE_RUNTIME_OWNER_FILE);
+    const lockPathStats = lstatSync(lockPath);
     return (
       isPrivateRuntimeDirectoryStats(parentStats) &&
       parentStats.dev === quarantine.parentOwnership.directoryDevice &&
@@ -477,16 +485,17 @@ export function matchesPrivateRuntimeQuarantineDescriptors(
       return false;
     const parentStats = fstatSync(quarantine.parentDirectoryDescriptor, { bigint: false });
     const lockStats = fstatSync(quarantine.parentLockDescriptor, { bigint: false });
-    const parentPathStats = lstatSync(quarantine.parent);
+    const parentPathStats = process.platform === "linux" ? null : lstatSync(quarantine.parent);
     return (
       isPrivateRuntimeDirectoryStats(parentStats) &&
       parentStats.dev === quarantine.parentOwnership.directoryDevice &&
       parentStats.ino === quarantine.parentOwnership.directoryInode &&
-      samePrivateRuntimeIdentity(
-        parentPathStats,
-        quarantine.parentOwnership.directoryDevice,
-        quarantine.parentOwnership.directoryInode,
-      ) &&
+      (parentPathStats === null ||
+        samePrivateRuntimeIdentity(
+          parentPathStats,
+          quarantine.parentOwnership.directoryDevice,
+          quarantine.parentOwnership.directoryInode,
+        )) &&
       isPrivateRuntimeLockStats(lockStats, true) &&
       lockStats.dev === quarantine.parentOwnership.lockDevice &&
       lockStats.ino === quarantine.parentOwnership.lockInode
@@ -500,7 +509,14 @@ export function matchesPrivateRuntimeQuarantineOwner(
   quarantine: PrivateRuntimeQuarantine,
 ): boolean {
   try {
-    const ownerStats = lstatSync(join(dirname(quarantine.payload), PRIVATE_RUNTIME_OWNER_FILE));
+    const ownerPath =
+      process.platform === "linux"
+        ? quarantine.parentDirectoryDescriptor === null
+          ? null
+          : `/proc/self/fd/${String(quarantine.parentDirectoryDescriptor)}/${PRIVATE_RUNTIME_OWNER_FILE}`
+        : join(dirname(quarantine.payload), PRIVATE_RUNTIME_OWNER_FILE);
+    if (ownerPath === null) return false;
+    const ownerStats = lstatSync(ownerPath);
     return (
       matchesPrivateRuntimeQuarantineParent(quarantine) &&
       isPrivateRuntimeLockStats(ownerStats) &&

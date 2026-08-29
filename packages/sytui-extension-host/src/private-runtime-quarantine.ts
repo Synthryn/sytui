@@ -28,8 +28,9 @@ import {
   isErrno,
   isPrivateRuntimeDirectoryStats,
   isPrivateRuntimeLockStats,
-  matchesPrivateRuntimeQuarantineDescriptors,
+  matchesPrivateRuntimeDirectoryStats,
   matchesPrivateRuntimeQuarantineOwner,
+  matchesPrivateRuntimeQuarantineDescriptors,
   matchesPrivateRuntimeQuarantineParent,
   matchesPrivateRuntimeRoot,
   openPrivateRuntimeRoot,
@@ -92,6 +93,8 @@ export function createPrivateRuntimeQuarantine(
       constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
     );
     protectedParent = protectedPrivateRuntimePath(parent, parentDirectoryDescriptor);
+    if (protectedParent === null)
+      throw new Error("private runtime quarantine parent descriptor is unavailable");
     parentLockDescriptor = openSync(
       join(protectedParent, PRIVATE_RUNTIME_OWNER_FILE),
       constants.O_RDWR | constants.O_CREAT | constants.O_EXCL | PRIVATE_RUNTIME_NOFOLLOW,
@@ -134,6 +137,7 @@ export function createPrivateRuntimeQuarantine(
       parentLockDescriptor: retainedDescriptor,
       parentOwnerBytes: Uint8Array.from(ownerBytes),
       payload: join(protectedParent, "payload"),
+      payloadDescriptor: null,
       trash,
       trashOwnership,
       ownerBackup: join(protectedParent, PRIVATE_RUNTIME_OWNER_BACKUP),
@@ -185,6 +189,8 @@ export function openPrivateRuntimeQuarantine(
     )
       throw new Error("private runtime quarantine parent identity changed");
     const protectedParent = protectedPrivateRuntimePath(parent, parentDirectoryDescriptor);
+    if (protectedParent === null)
+      throw new Error("private runtime quarantine parent descriptor is unavailable");
     parentLockDescriptor = openSync(
       join(protectedParent, PRIVATE_RUNTIME_OWNER_FILE),
       constants.O_RDWR | PRIVATE_RUNTIME_NOFOLLOW,
@@ -229,6 +235,7 @@ export function openPrivateRuntimeQuarantine(
       parentLockDescriptor: retainedLockDescriptor,
       parentOwnerBytes: Uint8Array.from(ownerBytes),
       payload,
+      payloadDescriptor: null,
       trash,
       trashOwnership,
       ownerBackup: join(protectedParent, PRIVATE_RUNTIME_OWNER_BACKUP),
@@ -247,14 +254,14 @@ export function openPrivateRuntimeQuarantine(
   }
 }
 
-function protectedPrivateRuntimePath(parent: string, descriptor: number): string {
+function protectedPrivateRuntimePath(parent: string, descriptor: number): string | null {
   if (process.platform !== "linux") return parent;
   const descriptorPath = `/proc/self/fd/${String(descriptor)}`;
   try {
     lstatSync(descriptorPath);
     return descriptorPath;
   } catch {
-    return parent;
+    return null;
   }
 }
 
@@ -269,6 +276,41 @@ function privateRuntimeDescriptorPath(descriptor: number): string | null {
   }
 }
 
+export function retainPrivateRuntimePayloadDescriptor(
+  quarantine: PrivateRuntimeQuarantine,
+  identity: PrivateRuntimeSourceIdentity,
+  budget: CleanupBudget,
+): void {
+  if (quarantine.payloadDescriptor !== null) {
+    const current = fstatSync(quarantine.payloadDescriptor, { bigint: false });
+    if (
+      !isPrivateRuntimeDirectoryStats(current) ||
+      !matchesPrivateRuntimeSourceDirectory(current, identity)
+    )
+      throw new Error("private runtime payload descriptor changed");
+    return;
+  }
+  if (quarantine.parentDirectoryDescriptor === null || process.platform !== "linux") return;
+  const payloadPath = `/proc/self/fd/${String(quarantine.parentDirectoryDescriptor)}/payload`;
+  consumeCleanupBudget(budget);
+  const descriptor = openSync(
+    payloadPath,
+    constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
+  );
+  try {
+    const current = fstatSync(descriptor, { bigint: false });
+    if (
+      !isPrivateRuntimeDirectoryStats(current) ||
+      !matchesPrivateRuntimeSourceDirectory(current, identity)
+    )
+      throw new Error("private runtime payload descriptor changed");
+    quarantine.payloadDescriptor = descriptor;
+  } catch (cause: unknown) {
+    closePrivateRuntimeDescriptor(descriptor);
+    throw cause;
+  }
+}
+
 const PRIVATE_RUNTIME_SOURCE_RECEIPT_BYTES = 256;
 const PRIVATE_RUNTIME_SOURCE_RECEIPT_PATTERN = new RegExp(
   `^${PRIVATE_RUNTIME_SOURCE_RECEIPT_HEADER}\\ndirectory-dev=(\\d+)\\ndirectory-ino=(\\d+)\\nlock-dev=(none|\\d+)\\nlock-ino=(none|\\d+)\\n$`,
@@ -280,7 +322,8 @@ export function writePrivateRuntimeSourceReceipt(
   identity: PrivateRuntimeSourceIdentity,
   budget: CleanupBudget,
 ): void {
-  const parent = dirname(quarantine.payload);
+  const parent = quarantineParentPath(quarantine);
+  if (parent === null) throw new Error("private runtime quarantine parent authority unavailable");
   const path = join(parent, PRIVATE_RUNTIME_SOURCE_RECEIPT);
   if (pathExists(path, budget)) {
     const existing = readPrivateRuntimeSourceIdentity(parent, true, budget);
@@ -385,17 +428,31 @@ export function matchesPrivateRuntimeSourceIdentity(
   quarantine: PrivateRuntimeQuarantine,
   budget: CleanupBudget,
 ): boolean {
+  const payloadDescriptor = quarantine.payloadDescriptor;
   try {
     consumeCleanupBudget(budget);
-    const stats = lstatSync(path);
+    const stats =
+      payloadDescriptor === null
+        ? process.platform === "linux"
+          ? null
+          : lstatSync(path)
+        : fstatSync(payloadDescriptor, { bigint: false });
+    if (stats === null) return false;
     if (
       !isPrivateRuntimeDirectoryStats(stats) ||
       !matchesPrivateRuntimeSourceDirectory(stats, identity)
     )
       return false;
     if (identity.lockDevice === null || identity.lockInode === null) return true;
-    const ownerPath = join(path, PRIVATE_RUNTIME_OWNER_FILE);
-    const ownerCandidates = [ownerPath, quarantine.ownerBackup];
+    const ownerPath =
+      payloadDescriptor === null
+        ? process.platform === "linux"
+          ? null
+          : join(path, PRIVATE_RUNTIME_OWNER_FILE)
+        : `/proc/self/fd/${String(payloadDescriptor)}/${PRIVATE_RUNTIME_OWNER_FILE}`;
+    const backupPath = quarantineOwnerBackupPath(quarantine);
+    if (ownerPath === null || backupPath === null) return false;
+    const ownerCandidates = [ownerPath, backupPath];
     for (const candidate of ownerCandidates) {
       try {
         consumeCleanupBudget(budget);
@@ -419,7 +476,8 @@ function removePrivateRuntimeSourceReceipt(
   quarantine: PrivateRuntimeQuarantine,
   budget: CleanupBudget,
 ): boolean {
-  const parent = dirname(quarantine.payload);
+  const parent = quarantineParentPath(quarantine);
+  if (parent === null) return false;
   const path = join(parent, PRIVATE_RUNTIME_SOURCE_RECEIPT);
   if (!pathExists(path, budget)) return true;
   const identity = quarantine.sourceIdentity;
@@ -470,23 +528,35 @@ export function finishPrivateRuntimeQuarantine(
       )
         return false;
     }
-    if (quarantine.requireOwner && pathExists(quarantine.ownerBackup, budget)) {
-      unlinkQuarantineOwnerBackup(quarantine, budget);
-      if (pathExists(quarantine.ownerBackup, budget)) return false;
+    const backupPath = quarantineOwnerBackupPath(quarantine);
+    if (quarantine.requireOwner && backupPath === null) return false;
+    if (quarantine.requireOwner && backupPath !== null && pathExists(backupPath, budget)) {
+      if (!unlinkQuarantineOwnerBackup(quarantine, budget)) return false;
     }
     if (!removePrivateRuntimeSourceReceipt(quarantine, budget)) return false;
     if (!matchesPrivateRuntimeQuarantineOwner(quarantine)) return false;
-    const parentPathStats = lstatSync(quarantine.parent);
+    if (quarantine.parentDirectoryDescriptor === null) return false;
+    const parentDescriptorStats = fstatSync(quarantine.parentDirectoryDescriptor, {
+      bigint: false,
+    });
     if (
+      !isPrivateRuntimeDirectoryStats(parentDescriptorStats) ||
       !samePrivateRuntimeIdentity(
-        parentPathStats,
+        parentDescriptorStats,
         quarantine.parentOwnership.directoryDevice,
         quarantine.parentOwnership.directoryInode,
       )
     )
       return false;
     consumeCleanupBudget(budget);
-    unlinkSync(join(dirname(quarantine.payload), PRIVATE_RUNTIME_OWNER_FILE));
+    const ownerPath = quarantineParentEntryPath(quarantine, PRIVATE_RUNTIME_OWNER_FILE);
+    if (ownerPath === null) return false;
+    consumeCleanupBudget(budget);
+    unlinkSync(ownerPath);
+    if (quarantine.parentDirectoryDescriptor !== null) {
+      consumeCleanupBudget(budget);
+      fsyncSync(quarantine.parentDirectoryDescriptor);
+    }
     consumeCleanupBudget(budget);
     if (
       !removePrivateRuntimeDirectoryEntry(
@@ -510,17 +580,68 @@ export function finishPrivateRuntimeQuarantine(
   }
 }
 
+function quarantineParentEntryPath(
+  quarantine: PrivateRuntimeQuarantine,
+  name: string,
+): string | null {
+  const parent = quarantineParentPath(quarantine);
+  return parent === null ? null : join(parent, name);
+}
+
+function quarantineParentPath(quarantine: PrivateRuntimeQuarantine): string | null {
+  if (process.platform === "linux") {
+    return quarantine.parentDirectoryDescriptor === null
+      ? null
+      : `/proc/self/fd/${String(quarantine.parentDirectoryDescriptor)}`;
+  }
+  return dirname(quarantine.payload);
+}
+
+function quarantineOwnerBackupPath(quarantine: PrivateRuntimeQuarantine): string | null {
+  if (process.platform === "linux") {
+    return quarantine.parentDirectoryDescriptor === null
+      ? null
+      : `/proc/self/fd/${String(quarantine.parentDirectoryDescriptor)}/${PRIVATE_RUNTIME_OWNER_BACKUP}`;
+  }
+  return quarantine.ownerBackup;
+}
+
 function unlinkQuarantineOwnerBackup(
   quarantine: PrivateRuntimeQuarantine,
   budget: CleanupBudget,
-): void {
+): boolean {
+  let descriptor: number | null = null;
   try {
-    if (pathExists(quarantine.ownerBackup, budget)) {
+    const backupPath = quarantineOwnerBackupPath(quarantine);
+    if (backupPath === null) return false;
+    if (!pathExists(backupPath, budget)) return true;
+    consumeCleanupBudget(budget);
+    descriptor = openSync(backupPath, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
+    const stats = fstatSync(descriptor, { bigint: false });
+    const sourceIdentity = quarantine.sourceIdentity;
+    if (
+      !isPrivateRuntimeLockStats(stats) ||
+      sourceIdentity === undefined ||
+      sourceIdentity.lockDevice === null ||
+      sourceIdentity.lockInode === null ||
+      stats.dev !== sourceIdentity.lockDevice ||
+      stats.ino !== sourceIdentity.lockInode
+    )
+      return false;
+    consumeCleanupBudget(budget);
+    unlinkSync(backupPath);
+    const removedStats = fstatSync(descriptor, { bigint: false });
+    if (!isPrivateRuntimeLockStats(removedStats, true) || removedStats.nlink !== 0) return false;
+    if (quarantine.parentDirectoryDescriptor !== null) {
       consumeCleanupBudget(budget);
-      unlinkSync(quarantine.ownerBackup);
+      fsyncSync(quarantine.parentDirectoryDescriptor);
     }
+    return !pathExists(backupPath, budget);
   } catch {
     // A removed payload is safe to retain until the quarantine is retried.
+    return false;
+  } finally {
+    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
   }
 }
 
@@ -528,24 +649,41 @@ export function restoreQuarantineOwner(
   quarantine: PrivateRuntimeQuarantine,
   budget: CleanupBudget,
 ): void {
+  const parentDirectoryDescriptor = quarantine.parentDirectoryDescriptor;
+  if (parentDirectoryDescriptor === null) return;
   let descriptor: number | null = null;
   try {
+    if (!matchesPrivateRuntimeQuarantineDescriptors(quarantine)) return;
+    const parentStats = fstatSync(parentDirectoryDescriptor, { bigint: false });
     if (
-      !matchesPrivateRuntimeQuarantineParent(quarantine) &&
-      !matchesPrivateRuntimeQuarantineDescriptors(quarantine)
+      !isPrivateRuntimeDirectoryStats(parentStats) ||
+      parentStats.nlink === 0 ||
+      parentStats.dev !== quarantine.parentOwnership.directoryDevice ||
+      parentStats.ino !== quarantine.parentOwnership.directoryInode
     )
       return;
-    const ownerPath = join(dirname(quarantine.payload), PRIVATE_RUNTIME_OWNER_FILE);
-    if (pathExists(ownerPath, budget)) return;
-    const parentPathStats = lstatSync(quarantine.parent);
-    if (
-      !samePrivateRuntimeIdentity(
-        parentPathStats,
-        quarantine.parentOwnership.directoryDevice,
-        quarantine.parentOwnership.directoryInode,
-      )
-    )
+    const ownerPath = quarantineParentEntryPath(quarantine, PRIVATE_RUNTIME_OWNER_FILE);
+    if (ownerPath === null) return;
+    try {
+      consumeCleanupBudget(budget);
+      descriptor = openSync(ownerPath, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
+      const existingStats = fstatSync(descriptor, { bigint: false });
+      if (!isPrivateRuntimeLockStats(existingStats)) return;
+      if (!matchesOwnerBytes(descriptor, quarantine.parentOwnerBytes)) return;
+      consumeCleanupBudget(budget);
+      fsyncSync(parentDirectoryDescriptor);
+      adoptQuarantineOwnerDescriptor(quarantine, descriptor, existingStats);
+      descriptor = null;
       return;
+    } catch (cause: unknown) {
+      if (!isErrno(cause, "ENOENT")) return;
+    } finally {
+      if (descriptor !== null) {
+        closePrivateRuntimeDescriptor(descriptor);
+        descriptor = null;
+      }
+    }
+    consumeCleanupBudget(budget);
     descriptor = openSync(
       ownerPath,
       constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | PRIVATE_RUNTIME_NOFOLLOW,
@@ -556,28 +694,64 @@ export function restoreQuarantineOwner(
       const stats = fstatSync(descriptor, { bigint: false });
       if (!isPrivateRuntimeLockStats(stats))
         throw new Error("private runtime owner restore is invalid");
-      const finalParentPathStats = lstatSync(quarantine.parent);
       if (
-        !samePrivateRuntimeIdentity(
-          finalParentPathStats,
-          quarantine.parentOwnership.directoryDevice,
-          quarantine.parentOwnership.directoryInode,
-        )
+        !matchesPrivateRuntimeQuarantineDescriptors(quarantine) ||
+        !matchesPrivateRuntimeDirectoryStats(
+          fstatSync(parentDirectoryDescriptor, { bigint: false }),
+          quarantine.parentOwnership,
+        ) ||
+        !matchesOwnerBytes(descriptor, quarantine.parentOwnerBytes)
       )
         return;
-      const previousDescriptor = quarantine.parentLockDescriptor;
-      quarantine.parentOwnership = {
-        ...quarantine.parentOwnership,
-        lockDevice: stats.dev,
-        lockInode: stats.ino,
-      };
-      quarantine.parentLockDescriptor = descriptor;
+      const finalOwnerDescriptor = openSync(
+        ownerPath,
+        constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW,
+      );
+      const finalOwnerStats = fstatSync(finalOwnerDescriptor, { bigint: false });
+      if (
+        !isPrivateRuntimeLockStats(finalOwnerStats) ||
+        finalOwnerStats.dev !== stats.dev ||
+        finalOwnerStats.ino !== stats.ino ||
+        !matchesOwnerBytes(finalOwnerDescriptor, quarantine.parentOwnerBytes)
+      ) {
+        closePrivateRuntimeDescriptor(finalOwnerDescriptor);
+        return;
+      }
+      closePrivateRuntimeDescriptor(finalOwnerDescriptor);
+      consumeCleanupBudget(budget);
+      fsyncSync(parentDirectoryDescriptor);
+      adoptQuarantineOwnerDescriptor(quarantine, descriptor, stats);
       descriptor = null;
-      if (previousDescriptor !== null) closePrivateRuntimeDescriptor(previousDescriptor);
     } finally {
       if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
     }
   } catch {
     // Retain the quarantine if its ownership record cannot be restored.
   }
+}
+
+function adoptQuarantineOwnerDescriptor(
+  quarantine: PrivateRuntimeQuarantine,
+  descriptor: number,
+  stats: Stats,
+): void {
+  const previousDescriptor = quarantine.parentLockDescriptor;
+  quarantine.parentOwnership = {
+    ...quarantine.parentOwnership,
+    lockDevice: stats.dev,
+    lockInode: stats.ino,
+  };
+  quarantine.parentLockDescriptor = descriptor;
+  if (previousDescriptor !== null && previousDescriptor !== descriptor)
+    closePrivateRuntimeDescriptor(previousDescriptor);
+}
+
+function matchesOwnerBytes(descriptor: number, expected: Uint8Array): boolean {
+  const bytes = new Uint8Array(expected.byteLength);
+  const length = readSync(descriptor, bytes, 0, bytes.byteLength, 0);
+  if (length !== expected.byteLength) return false;
+  for (let index = 0; index < expected.byteLength; index += 1) {
+    if (bytes[index] !== expected[index]) return false;
+  }
+  return true;
 }
