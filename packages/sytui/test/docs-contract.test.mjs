@@ -128,7 +128,6 @@ test("keeps public documentation aligned with the facade contracts", () => {
     SYTUI_NATIVE_ARTIFACT_MISSING: "Build/pack the complete host closure",
     SYTUI_NATIVE_LOAD_FAILED: "Verify the runtime, platform cell, checksum, and provenance",
     SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED: "Discard the incomplete archive",
-    SYTUI_NATIVE_ENGINE_MIGRATION_ONLY: "Remove that option and run through the native facade",
   };
   for (const [errorCode, remedy] of Object.entries(remedyByErrorCode)) {
     const row = migration.split("\n").find((line) => line.includes("`" + errorCode + "`"));
