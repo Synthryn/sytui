@@ -62,6 +62,7 @@ function removeFreshPrivateRuntimeDirectory(
   budget: CleanupBudget,
   path: string,
 ): boolean {
+  if (process.platform !== "linux") return false;
   const childPath =
     process.platform === "linux" ? `/proc/self/fd/${String(parentDescriptor)}/${name}` : path;
   const descriptor = openPrivateRuntimeDirectoryForRemoval(

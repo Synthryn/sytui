@@ -31,11 +31,15 @@ import {
   type PrivateRuntimeDirectoryOwnership,
   type PrivateRuntimeOwnership,
 } from "./private-runtime-shared.ts";
+import {
+  PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX,
+  removePrivateRuntimeDirectoryEntryStagedDarwin,
+} from "./private-runtime-darwin-removal.ts";
 import { privateRuntimeProcessStartToken } from "./private-runtime-process.ts";
 import { privateRuntimePathMissing } from "./private-runtime-tree.ts";
 import { encodeUtf8 } from "./trusted-bytes.ts";
 
-export const PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX = ".sytui-remove-" as const;
+export { PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX } from "./private-runtime-darwin-removal.ts";
 export const PRIVATE_RUNTIME_REMOVE_STAGE_RECORD = ".sytui-remove-record" as const;
 export const PRIVATE_RUNTIME_REMOVE_STAGE_RECORD_TEMP_PREFIX = ".sytui-remove-record-" as const;
 export const PRIVATE_RUNTIME_REMOVE_STAGE_HEADER = "sytui-private-runtime-remove-v1" as const;
@@ -178,7 +182,15 @@ function removePrivateRuntimeDirectoryEntryInternal(
   if (descriptor === null) return false;
   try {
     if (process.platform !== "linux")
-      return removePrivateRuntimeDirectoryEntryDirect(childPath, descriptor, ownership, budget);
+      return allowAttestedPathRemoval
+        ? removePrivateRuntimeDirectoryEntryStagedDarwin(
+            parentDescriptor,
+            childPath,
+            descriptor,
+            ownership,
+            budget,
+          )
+        : false;
     return removePrivateRuntimeDirectoryEntryStaged(
       parentDescriptor,
       parentPath,
@@ -643,24 +655,6 @@ export function matchesRemovalStageEntry(
     return false;
   } finally {
     if (lockDescriptor !== null) closePrivateRuntimeDescriptor(lockDescriptor);
-  }
-}
-
-function removePrivateRuntimeDirectoryEntryDirect(
-  childPath: string,
-  descriptor: number,
-  ownership: RemovalOwnership,
-  budget: CleanupBudget,
-): boolean {
-  try {
-    consumeCleanupBudget(budget);
-    rmdirSync(childPath);
-    const removed = fstatSync(descriptor, { bigint: false });
-    if (!matchesPrivateRuntimeDirectoryStats(removed, ownership)) return false;
-    if (process.platform === "linux" && removed.nlink !== 0) return false;
-    return privateRuntimePathMissing(childPath, budget);
-  } catch {
-    return false;
   }
 }
 

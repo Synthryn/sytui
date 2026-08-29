@@ -141,6 +141,58 @@ describe("private runtime cleanup boundary", () => {
     },
   );
 
+  it.skipIf(process.platform !== "darwin")(
+    "stages an attested macOS removal before invoking rmdir",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-ownerless-darwin-race-"));
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import fs, { existsSync, lstatSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";',
+        'import { syncBuiltinESMExports } from "node:module";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        "const ownerless = mkdtempSync(join(root, 'ownerless-'));",
+        "const replacement = mkdtempSync(join(root, 'replacement-'));",
+        "const retained = `${ownerless}-retained`;",
+        "const originalRmdir = fs.rmdirSync;",
+        "let sourceRmdirCalls = 0;",
+        "let replacementDeleted = false;",
+        "fs.rmdirSync = (path, ...arguments_) => { if (path === ownerless) { sourceRmdirCalls += 1; renameSync(ownerless, retained); renameSync(replacement, ownerless); } const result = originalRmdir(path, ...arguments_); if (path === ownerless) replacementDeleted = !existsSync(ownerless); return result; };",
+        "syncBuiltinESMExports();",
+        `const { createCleanupBudget, reclaimPrivateRuntimeOwnerlessQuarantine } = await import(${JSON.stringify(cleanupUrl)});`,
+        "const stats = lstatSync(ownerless);",
+        "const removed = reclaimPrivateRuntimeOwnerlessQuarantine(ownerless, { directoryDevice: stats.dev, directoryInode: stats.ino }, createCleanupBudget(128, 60_000));",
+        "const result = { removed, sourceRmdirCalls, replacementDeleted, original: existsSync(ownerless), replacement: existsSync(replacement), stages: readdirSync(root).filter((name) => name.startsWith('.sytui-remove-')).length };",
+        "rmSync(root, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify(result));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            removed: true,
+            sourceRmdirCalls: 0,
+            replacementDeleted: false,
+            original: false,
+            replacement: true,
+            stages: 0,
+          }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.skipIf(process.platform === "win32")(
     "returns unknown without probing an ownerless process when the budget is empty",
     () => {
