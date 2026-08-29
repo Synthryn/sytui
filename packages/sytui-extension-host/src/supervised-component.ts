@@ -41,6 +41,8 @@ import { runnerBudget } from "./policy.ts";
 import { copyRunnerCapabilityScopes, copyRunnerStringList } from "./runner-input.ts";
 import { immutableArray, immutableRecord } from "./detached-record.ts";
 
+const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
+
 export class SupervisedComponent extends SupervisedComponentBase {
   readonly #runnerFactory: ComponentRunnerFactory | undefined;
 
@@ -669,4 +671,53 @@ export class SupervisedComponent extends SupervisedComponentBase {
     }
     return componentSuccess(tasks);
   }
+}
+
+type SupervisedComponentMethodName =
+  | "start"
+  | "dispatch"
+  | "completeTask"
+  | "cancelTask"
+  | "restart"
+  | "close";
+
+type CapturedSupervisedComponentMethod =
+  | SupervisedComponent["start"]
+  | SupervisedComponent["dispatch"]
+  | SupervisedComponent["completeTask"]
+  | SupervisedComponent["cancelTask"]
+  | SupervisedComponent["restart"]
+  | SupervisedComponent["close"];
+
+/** Capture lifecycle operations in their defining module before consumer code runs. */
+export const SUPERVISED_COMPONENT_START = captureSupervisedComponentMethod("start");
+export const SUPERVISED_COMPONENT_DISPATCH = captureSupervisedComponentMethod("dispatch");
+export const SUPERVISED_COMPONENT_COMPLETE_TASK = captureSupervisedComponentMethod("completeTask");
+export const SUPERVISED_COMPONENT_CANCEL_TASK = captureSupervisedComponentMethod("cancelTask");
+export const SUPERVISED_COMPONENT_RESTART = captureSupervisedComponentMethod("restart");
+export const SUPERVISED_COMPONENT_CLOSE = captureSupervisedComponentMethod("close");
+
+function captureSupervisedComponentMethod(name: "start"): SupervisedComponent["start"];
+function captureSupervisedComponentMethod(name: "dispatch"): SupervisedComponent["dispatch"];
+function captureSupervisedComponentMethod(
+  name: "completeTask",
+): SupervisedComponent["completeTask"];
+function captureSupervisedComponentMethod(name: "cancelTask"): SupervisedComponent["cancelTask"];
+function captureSupervisedComponentMethod(name: "restart"): SupervisedComponent["restart"];
+function captureSupervisedComponentMethod(name: "close"): SupervisedComponent["close"];
+function captureSupervisedComponentMethod(
+  name: SupervisedComponentMethodName,
+): CapturedSupervisedComponentMethod {
+  const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(SupervisedComponent.prototype, name);
+  const method: unknown = descriptor?.value;
+  if (!isCapturedSupervisedComponentMethod(method)) {
+    throw new TypeError(`the supervised Component ${name} method is unavailable`);
+  }
+  return method;
+}
+
+function isCapturedSupervisedComponentMethod(
+  value: unknown,
+): value is CapturedSupervisedComponentMethod {
+  return typeof value === "function";
 }

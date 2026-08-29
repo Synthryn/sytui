@@ -432,6 +432,34 @@ export class SupervisedComponentBase {
   }
 }
 
+const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
+type SupervisedComponentSnapshotGetter = (
+  this: SupervisedComponentBase,
+) => ComponentSupervisorSnapshot;
+const SUPERVISED_COMPONENT_SNAPSHOT_DESCRIPTOR = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
+  SupervisedComponentBase.prototype,
+  "snapshot",
+);
+const SUPERVISED_COMPONENT_SNAPSHOT_GETTER_DESCRIPTOR =
+  SUPERVISED_COMPONENT_SNAPSHOT_DESCRIPTOR === undefined
+    ? undefined
+    : OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(SUPERVISED_COMPONENT_SNAPSHOT_DESCRIPTOR, "get");
+const SUPERVISED_COMPONENT_SNAPSHOT_GETTER: unknown =
+  SUPERVISED_COMPONENT_SNAPSHOT_GETTER_DESCRIPTOR?.value;
+if (!isSupervisedComponentSnapshotGetter(SUPERVISED_COMPONENT_SNAPSHOT_GETTER)) {
+  throw new TypeError("the supervised Component snapshot getter is unavailable");
+}
+
+/** Captured by the defining module before a consumer can replace the prototype getter. */
+export const SUPERVISED_COMPONENT_SNAPSHOT: SupervisedComponentSnapshotGetter =
+  SUPERVISED_COMPONENT_SNAPSHOT_GETTER;
+
+function isSupervisedComponentSnapshotGetter(
+  value: unknown,
+): value is SupervisedComponentSnapshotGetter {
+  return typeof value === "function";
+}
+
 function createStopRequest(
   instanceId: string,
   generation: string,

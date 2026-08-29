@@ -726,6 +726,35 @@ export class ProcessComponentRunner implements ComponentRunner {
   }
 }
 
+const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
+const REFLECT_APPLY = Reflect.apply;
+type ProcessRunnerForceDispose = (
+  this: ComponentRunner,
+  request: ComponentRunnerStopRequest,
+) => Promise<void>;
+const PROCESS_RUNNER_FORCE_DISPOSE: ProcessRunnerForceDispose = (() => {
+  const method: unknown = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
+    ProcessComponentRunner.prototype,
+    "forceDispose",
+  )?.value;
+  if (!isProcessRunnerForceDispose(method)) {
+    throw new TypeError("the process runner force disposer is unavailable");
+  }
+  return method;
+})();
+
+/** Dispose a process runner through the defining module's captured operation. */
+export function disposeProcessComponentRunner(
+  runner: ComponentRunner,
+  request: ComponentRunnerStopRequest,
+): Promise<void> {
+  return REFLECT_APPLY(PROCESS_RUNNER_FORCE_DISPOSE, runner, [request]);
+}
+
+function isProcessRunnerForceDispose(value: unknown): value is ProcessRunnerForceDispose {
+  return typeof value === "function";
+}
+
 function processResourceLimits(options: ProcessRunnerOptions): {
   readonly maxOldGenerationMb: number;
   readonly maxYoungGenerationMb: number;

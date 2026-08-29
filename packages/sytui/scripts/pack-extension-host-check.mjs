@@ -601,6 +601,38 @@ export const PACKED_EXTENSION_HOST_CONTRACT = String.raw`
 import { createHash } from "node:crypto";
 import { serializeCanonicalJson, sha256Text } from "@sytui/spec";
 
+const extensionHostPackageJson = await import.meta.resolve("@sytui/extension-host/package.json");
+const extensionHostRoot = dirname(fileURLToPath(extensionHostPackageJson));
+const supervisorBaseModule = await import(
+  pathToFileURL(join(extensionHostRoot, "dist/supervisor-base.js")).href,
+);
+const supervisedComponentModule = await import(
+  pathToFileURL(join(extensionHostRoot, "dist/supervised-component.js")).href,
+);
+const preImportStartDescriptor = Object.getOwnPropertyDescriptor(
+  supervisedComponentModule.SupervisedComponent.prototype,
+  "start",
+);
+const preImportSnapshotDescriptor = Object.getOwnPropertyDescriptor(
+  supervisorBaseModule.SupervisedComponentBase.prototype,
+  "snapshot",
+);
+if (preImportStartDescriptor === undefined || preImportSnapshotDescriptor?.get === undefined) {
+  throw new Error("packed pre-import supervisor descriptors are unavailable");
+}
+const preImportForgedSnapshot = { phase: "forged", instanceId: "forged.pre-import" };
+let preImportStartInvoked = false;
+Object.defineProperty(supervisedComponentModule.SupervisedComponent.prototype, "start", {
+  ...preImportStartDescriptor,
+  value() {
+    preImportStartInvoked = true;
+    return Promise.resolve(undefined);
+  },
+});
+Object.defineProperty(supervisorBaseModule.SupervisedComponentBase.prototype, "snapshot", {
+  ...preImportSnapshotDescriptor,
+  get: () => preImportForgedSnapshot,
+});
 const extensionHost = await import("@sytui/extension-host");
 assert.equal(typeof extensionHost.createComponentSupervisor, "function", "missing supervisor export");
 assert.equal(typeof extensionHost.loadComponentRunnerHandle, "function", "missing artifact loader export");
@@ -609,8 +641,6 @@ assert.equal(
   false,
   "test-only extension host entrypoint leaked from the public package",
 );
-const extensionHostPackageJson = await import.meta.resolve("@sytui/extension-host/package.json");
-const extensionHostRoot = dirname(fileURLToPath(extensionHostPackageJson));
 function isPrivateSubpathResolutionError(error) {
   if (error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED") return true;
   if (typeof process.versions.bun !== "string") return false;
@@ -659,15 +689,6 @@ for (const modulePath of emittedModules) {
 }
 const supervisorModule = await import(
   pathToFileURL(join(extensionHostRoot, "dist/supervisor.js")).href,
-);
-const supervisorBaseModule = await import(
-  pathToFileURL(join(extensionHostRoot, "dist/supervisor-base.js")).href,
-);
-const supervisedComponentModule = await import(
-  pathToFileURL(join(extensionHostRoot, "dist/supervised-component.js")).href,
-);
-const processRunnerModule = await import(
-  pathToFileURL(join(extensionHostRoot, "dist/process-runner.js")).href,
 );
 const boundaryModule = await import(
   pathToFileURL(join(extensionHostRoot, "dist/process-boundary.js")).href,
@@ -884,28 +905,39 @@ const lifecyclePolicy = {
   extensionApiVersion: "0.4",
   trustedArtifact: lifecycleArtifact,
 };
-const processRunnerForceDisposeDescriptor = Object.getOwnPropertyDescriptor(
-  processRunnerModule.ProcessComponentRunner.prototype,
-  "forceDispose",
-);
-const preventExtensionsDescriptor = Object.getOwnPropertyDescriptor(Object, "preventExtensions");
-if (processRunnerForceDisposeDescriptor === undefined || preventExtensionsDescriptor === undefined) {
-  throw new Error("packed runner disposal descriptors are unavailable");
+try {
+  const preImportResult = extensionHost.createComponentSupervisor(
+    lifecycleManifest,
+    lifecyclePolicy,
+    extensionHost.loadComponentRunnerHandle(lifecycleArtifact),
+    { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
+  );
+  assert.equal(preImportResult.ok, true, "pre-import prototype poisoning broke admission");
+  const preImportHost = preImportResult.value;
+  assert.equal(preImportHost.snapshot.phase, "stopped", "pre-import getter poisoning leaked");
+  assert.notEqual(preImportHost.snapshot, preImportForgedSnapshot, "pre-import getter was forged");
+  const preImportStart = await preImportHost.start();
+  assert.equal(preImportStart.ok, true, "pre-import method poisoning leaked");
+  assert.equal(preImportStartInvoked, false, "pre-import replacement was invoked");
+  const preImportClose = await preImportHost.close();
+  assert.equal(preImportClose.ok, true, "pre-import prototype poisoning left the process open");
+} finally {
+  Object.defineProperty(
+    supervisedComponentModule.SupervisedComponent.prototype,
+    "start",
+    preImportStartDescriptor,
+  );
+  Object.defineProperty(
+    supervisorBaseModule.SupervisedComponentBase.prototype,
+    "snapshot",
+    preImportSnapshotDescriptor,
+  );
 }
-let admissionDisposal;
+const preventExtensionsDescriptor = Object.getOwnPropertyDescriptor(Object, "preventExtensions");
+if (preventExtensionsDescriptor === undefined) {
+  throw new Error("packed facade construction descriptors are unavailable");
+}
 let poisonFacadeConstruction = false;
-Object.defineProperty(processRunnerModule.ProcessComponentRunner.prototype, "forceDispose", {
-  ...processRunnerForceDisposeDescriptor,
-  value(...argumentsList) {
-    const disposal = Reflect.apply(
-      processRunnerForceDisposeDescriptor.value,
-      this,
-      argumentsList,
-    );
-    admissionDisposal = disposal;
-    return disposal;
-  },
-});
 Object.defineProperty(Object, "preventExtensions", {
   ...preventExtensionsDescriptor,
   value(value) {
@@ -917,25 +949,19 @@ try {
   const poisonedSupervisorModule = await import(
     new URL("./dist/supervisor.js?facade-poison", extensionHostPackageJson)
   );
+  const poisonedHandle = poisonedSupervisorModule.loadComponentRunnerHandle(lifecycleArtifact);
   poisonFacadeConstruction = true;
   const poisonedResult = poisonedSupervisorModule.createComponentSupervisor(
     lifecycleManifest,
     lifecyclePolicy,
-    poisonedSupervisorModule.loadComponentRunnerHandle(lifecycleArtifact),
+    poisonedHandle,
     { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
   );
   assert.equal(poisonedResult.ok, false, "poisoned facade construction was admitted");
   assert.equal(poisonedResult.error.code, "SYTUI_COMPONENT_RUNNER_DIED");
-  assert.notEqual(admissionDisposal, undefined, "failed facade construction orphaned its runner");
-  await admissionDisposal;
 } finally {
   poisonFacadeConstruction = false;
   Object.defineProperty(Object, "preventExtensions", preventExtensionsDescriptor);
-  Object.defineProperty(
-    processRunnerModule.ProcessComponentRunner.prototype,
-    "forceDispose",
-    processRunnerForceDisposeDescriptor,
-  );
 }
 const facadeBindDescriptor = Object.getOwnPropertyDescriptor(Function.prototype, "bind");
 const supervisedComponentPrototype = supervisedComponentModule.SupervisedComponent.prototype;

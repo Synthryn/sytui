@@ -18,9 +18,18 @@ import {
   type ComponentSupervisorSnapshot,
 } from "./contracts.ts";
 import { admitComponentHost, admissionOptionsValue, trustedArtifactValue } from "./policy.ts";
-import { SupervisedComponent } from "./supervised-component.ts";
+import {
+  SUPERVISED_COMPONENT_CANCEL_TASK,
+  SUPERVISED_COMPONENT_CLOSE,
+  SUPERVISED_COMPONENT_COMPLETE_TASK,
+  SUPERVISED_COMPONENT_DISPATCH,
+  SUPERVISED_COMPONENT_RESTART,
+  SUPERVISED_COMPONENT_START,
+  SupervisedComponent,
+} from "./supervised-component.ts";
 import {
   ProcessComponentRunner,
+  disposeProcessComponentRunner,
   processResourceProfileViolation,
   type ProcessRunnerOptions,
 } from "./process-runner.ts";
@@ -35,13 +44,12 @@ import {
   type JsonPreflightLimits,
 } from "./detached-record.ts";
 import { decodeCanonicalBase64, sha256Hex } from "./trusted-bytes.ts";
-import { SupervisedComponentBase } from "./supervisor-base.ts";
+import { SUPERVISED_COMPONENT_SNAPSHOT } from "./supervisor-base.ts";
 import { canonicalManifestDigest } from "./canonical-manifest.ts";
 
 const SYSTEM_CLOCK: ComponentHostClock = { now: (): number => Date.now() };
 const REFLECT_APPLY = Reflect.apply;
 const STRING_CHAR_CODE_AT = String.prototype["charCodeAt"];
-const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
 const OBJECT_DEFINE_PROPERTY = Object.defineProperty;
 const OBJECT_PREVENT_EXTENSIONS = Object.preventExtensions;
 const OBJECT_SET_PROTOTYPE_OF = Object.setPrototypeOf;
@@ -54,13 +62,7 @@ type CapturedSupervisedComponentMethod =
   | SupervisedComponent["restart"]
   | SupervisedComponent["close"];
 
-const SUPERVISED_COMPONENT_START = captureSupervisedComponentMethod("start");
-const SUPERVISED_COMPONENT_DISPATCH = captureSupervisedComponentMethod("dispatch");
-const SUPERVISED_COMPONENT_COMPLETE_TASK = captureSupervisedComponentMethod("completeTask");
-const SUPERVISED_COMPONENT_CANCEL_TASK = captureSupervisedComponentMethod("cancelTask");
-const SUPERVISED_COMPONENT_RESTART = captureSupervisedComponentMethod("restart");
-const SUPERVISED_COMPONENT_CLOSE = captureSupervisedComponentMethod("close");
-const SUPERVISED_COMPONENT_SNAPSHOT = readSupervisedComponentSnapshotGetter();
+type SupervisedComponentSnapshotGetter = typeof SUPERVISED_COMPONENT_SNAPSHOT;
 
 const COMPONENT_RUNNER_HANDLE_TOKEN = {};
 let readRunnerHandleBinding: (candidate: ComponentRunnerHandle) => RunnerHandleRecord | null = () =>
@@ -105,61 +107,6 @@ export interface ComponentSupervisor {
   close(): Promise<ComponentHostResult<ComponentCloseReceipt>>;
 }
 
-type SupervisedComponentMethodName =
-  | "start"
-  | "dispatch"
-  | "completeTask"
-  | "cancelTask"
-  | "restart"
-  | "close";
-
-type SupervisedComponentSnapshotGetter = (this: SupervisedComponent) => ComponentSupervisorSnapshot;
-
-function captureSupervisedComponentMethod(name: "start"): SupervisedComponent["start"];
-function captureSupervisedComponentMethod(name: "dispatch"): SupervisedComponent["dispatch"];
-function captureSupervisedComponentMethod(
-  name: "completeTask",
-): SupervisedComponent["completeTask"];
-function captureSupervisedComponentMethod(name: "cancelTask"): SupervisedComponent["cancelTask"];
-function captureSupervisedComponentMethod(name: "restart"): SupervisedComponent["restart"];
-function captureSupervisedComponentMethod(name: "close"): SupervisedComponent["close"];
-function captureSupervisedComponentMethod(
-  name: SupervisedComponentMethodName,
-): CapturedSupervisedComponentMethod {
-  const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(SupervisedComponent.prototype, name);
-  const method: unknown = descriptor?.value;
-  if (!isCapturedSupervisedComponentMethod(method)) {
-    throw new TypeError(`the supervised Component ${name} method is unavailable`);
-  }
-  return method;
-}
-
-function isCapturedSupervisedComponentMethod(
-  value: unknown,
-): value is CapturedSupervisedComponentMethod {
-  return typeof value === "function";
-}
-
-function readSupervisedComponentSnapshotGetter(): SupervisedComponentSnapshotGetter {
-  const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
-    SupervisedComponentBase.prototype,
-    "snapshot",
-  );
-  const getterDescriptor =
-    descriptor === undefined ? undefined : OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(descriptor, "get");
-  const getter: unknown = getterDescriptor?.value;
-  if (!isSupervisedComponentSnapshotGetter(getter)) {
-    throw new TypeError("the supervised Component snapshot getter is unavailable");
-  }
-  return getter;
-}
-
-function isSupervisedComponentSnapshotGetter(
-  value: unknown,
-): value is SupervisedComponentSnapshotGetter {
-  return typeof value === "function";
-}
-
 function applyCaptured(
   target: SupervisedComponent["start"],
   component: SupervisedComponent,
@@ -196,7 +143,7 @@ function applyCaptured(
   argumentsList: readonly [],
 ): ComponentSupervisorSnapshot;
 function applyCaptured(
-  target: CapturedSupervisedComponentMethod | SupervisedComponentSnapshotGetter,
+  target: CapturedSupervisedComponentMethod | typeof SUPERVISED_COMPONENT_SNAPSHOT,
   component: SupervisedComponent,
   argumentsList: readonly unknown[],
 ): unknown {
@@ -236,6 +183,7 @@ export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunn
         copyProcessRunnerOptions(options),
       );
     },
+    dispose: disposeProcessComponentRunner,
   });
 }
 
@@ -274,6 +222,7 @@ interface RunnerHandleRecord {
     trustedArtifact: TrustedArtifact,
     options: ProcessRunnerOptions,
   ) => ComponentRunner;
+  readonly dispose: typeof disposeProcessComponentRunner;
 }
 
 export function createComponentSupervisor(
@@ -307,18 +256,26 @@ function createSupervisor(
       "never",
     );
   }
+  return createAdmittedSupervisor(admission.value, runnerHandle, executionGate);
+}
+
+function createAdmittedSupervisor(
+  admission: ComponentHostAdmission,
+  runnerHandle: RunnerHandleRecord,
+  executionGate: ComponentExecutionGate,
+): ComponentHostResult<ComponentSupervisor> {
   const currentPlatform = currentPlatformIdentifier();
   if (
-    !containsString(admission.value.manifest.platforms, "universal") &&
-    !containsString(admission.value.manifest.platforms, currentPlatform)
+    !containsString(admission.manifest.platforms, "universal") &&
+    !containsString(admission.manifest.platforms, currentPlatform)
   ) {
     return trustFailure(
-      admission.value.manifest,
+      admission.manifest,
       `a Component published for current platform ${currentPlatform} or universal`,
-      joinStrings(admission.value.manifest.platforms, ","),
+      joinStrings(admission.manifest.platforms, ","),
     );
   }
-  const trustedArtifact = parseTrustedArtifact(trustedArtifactValue(admission.value.policy));
+  const trustedArtifact = parseTrustedArtifact(trustedArtifactValue(admission.policy));
   if (trustedArtifact === null) {
     return componentFailure(
       "SYTUI_COMPONENT_IMPORT_DENIED",
@@ -327,7 +284,7 @@ function createSupervisor(
       ["a closed trusted artifact record"],
       ["malformed trusted artifact record"],
       "restore the trusted artifact record before startup",
-      { instanceId: admission.value.manifest.instanceId },
+      { instanceId: admission.manifest.instanceId },
       "never",
     );
   }
@@ -339,55 +296,55 @@ function createSupervisor(
       ["a trusted artifact record before production runner instantiation"],
       ["missing trusted artifact record"],
       "load the Component through a trusted artifact loader before startup",
-      { instanceId: admission.value.manifest.instanceId },
+      { instanceId: admission.manifest.instanceId },
       "never",
     );
   }
-  const trust = verifyTrustedArtifact(admission.value.manifest, trustedArtifact, currentPlatform);
+  const trust = verifyTrustedArtifact(admission.manifest, trustedArtifact, currentPlatform);
   if (!trust.ok) return trust;
-  const admissionOptions = admissionOptionsValue(admission.value);
+  const admissionOptions = admissionOptionsValue(admission);
   const clock = admissionOptions.clock ?? {
     now: (): number => admissionOptions.nowEpochMs ?? SYSTEM_CLOCK.now(),
   };
   if (!sameTrustedArtifact(runnerHandle.artifact, trustedArtifact)) {
     return trustFailure(
-      admission.value.manifest,
+      admission.manifest,
       "the runner handle bound to the exact admitted artifact bytes and identity",
       "runner handle artifact mismatch",
     );
   }
-  let isolatedRunner: ComponentRunner | null = null;
+  const profile = admission.manifest.resourceProfile;
+  const profileFailure = productionProfileFailure(profile, admission.manifest.instanceId);
+  if (profileFailure !== null) return profileFailure;
+  const createProcessOptions = (): ProcessRunnerOptions =>
+    copyProcessRunnerOptions({
+      allowedImports: admission.grant.imports,
+      memoryBytes: profile.memoryBytes,
+      stackBytes: profile.stackBytes,
+      messageBytes: profile.messageBytes,
+      outputBytes: profile.outputBytes,
+    });
+  const runnerSlot = createRunnerSlot(runnerHandle.dispose);
+  let facade: ComponentSupervisor;
   try {
-    const profile = admission.value.manifest.resourceProfile;
-    const profileFailure = productionProfileFailure(profile, admission.value.manifest.instanceId);
-    if (profileFailure !== null) return profileFailure;
-    const createProcessOptions = (): ProcessRunnerOptions =>
-      copyProcessRunnerOptions({
-        allowedImports: admission.value.grant.imports,
-        memoryBytes: profile.memoryBytes,
-        stackBytes: profile.stackBytes,
-        messageBytes: profile.messageBytes,
-        outputBytes: profile.outputBytes,
-      });
-    const processOptions = createProcessOptions();
-    isolatedRunner = runnerHandle.instantiate(trustedArtifact, processOptions);
     const component = new SupervisedComponent(
-      admission.value,
-      isolatedRunner,
+      admission,
+      runnerSlot.runner,
       executionGate,
       clock,
       () =>
-        instantiateRestartRunner(
-          runnerHandle,
-          admission.value.manifest,
-          trustedArtifact,
-          currentPlatform,
-          createProcessOptions,
+        runnerSlot.bind(
+          instantiateRestartRunner(
+            runnerHandle,
+            admission.manifest,
+            trustedArtifact,
+            currentPlatform,
+            createProcessOptions,
+          ),
         ),
     );
-    return componentSuccess(createSupervisorFacade(component));
+    facade = createSupervisorFacade(component);
   } catch {
-    if (isolatedRunner !== null) void disposeFailedAdmissionRunner(isolatedRunner, admission.value);
     return componentFailure(
       "SYTUI_COMPONENT_RUNNER_DIED",
       "host-failure",
@@ -395,10 +352,54 @@ function createSupervisor(
       ["a runner created after successful admission"],
       ["runner creation failed"],
       "discard the failed runner and retry with a verified Component artifact",
-      { instanceId: admission.value.manifest.instanceId },
+      { instanceId: admission.manifest.instanceId },
       "never",
     );
   }
+  const result = componentSuccess(facade);
+  let isolatedRunner: ComponentRunner;
+  try {
+    isolatedRunner = runnerHandle.instantiate(trustedArtifact, createProcessOptions());
+  } catch {
+    return componentFailure(
+      "SYTUI_COMPONENT_RUNNER_DIED",
+      "host-failure",
+      "component.admit",
+      ["a runner created after successful admission"],
+      ["runner creation failed"],
+      "discard the failed runner and retry with a verified Component artifact",
+      { instanceId: admission.manifest.instanceId },
+      "never",
+    );
+  }
+  runnerSlot.bind(isolatedRunner);
+  return result;
+}
+
+interface RunnerSlot {
+  readonly runner: ComponentRunner;
+  bind(runner: ComponentRunner): ComponentRunner;
+}
+
+function createRunnerSlot(dispose: typeof disposeProcessComponentRunner): RunnerSlot {
+  let current: ComponentRunner | null = null;
+  const boundRunner = (): ComponentRunner => {
+    if (current === null) throw new Error("the Component runner is not bound");
+    return current;
+  };
+  const runner: ComponentRunner = {
+    start: (request) => boundRunner().start(request),
+    turn: (request) => boundRunner().turn(request),
+    stop: (request) => boundRunner().stop(request),
+    forceDispose: (request) => dispose(boundRunner(), request),
+  };
+  return {
+    runner,
+    bind: (nextRunner) => {
+      current = nextRunner;
+      return runner;
+    },
+  };
 }
 
 export function createSupervisorFacade(component: SupervisedComponent): ComponentSupervisor {
@@ -472,22 +473,6 @@ export function createSupervisorFacade(component: SupervisedComponent): Componen
   OBJECT_SET_PROTOTYPE_OF(facade, null);
   OBJECT_PREVENT_EXTENSIONS(facade);
   return facade;
-}
-
-async function disposeFailedAdmissionRunner(
-  runner: ComponentRunner,
-  admission: ComponentHostAdmission,
-): Promise<void> {
-  const request = {
-    instanceId: admission.manifest.instanceId,
-    generation: "1",
-    reason: "failure" as const,
-  };
-  try {
-    await runner.forceDispose(request);
-  } catch {
-    // Admission is already failing; disposal remains best effort.
-  }
 }
 
 function processBoundaryAdmissionFailure(
