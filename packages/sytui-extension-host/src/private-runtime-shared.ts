@@ -23,7 +23,9 @@ export const PRIVATE_RUNTIME_CURSOR_DIRECTORY = ".sytui" as const;
 export const PRIVATE_RUNTIME_PREFIX = "sytui-node-worker-" as const;
 export const PRIVATE_RUNTIME_QUARANTINE_PREFIX = "sytui-node-worker-quarantine-" as const;
 export const PRIVATE_RUNTIME_QUARANTINE_PATTERN =
-  /^sytui-node-worker-quarantine-(\d+)-[A-Za-z0-9]+$/u;
+  /^sytui-node-worker-quarantine-(\d+)-([A-Za-z0-9_-]+)-([A-Za-z0-9]+)$/u;
+export const PRIVATE_RUNTIME_LEGACY_QUARANTINE_PATTERN =
+  /^sytui-node-worker-quarantine-(\d+)-([A-Za-z0-9]+)$/u;
 export const PRIVATE_RUNTIME_OWNER_FILE = ".sytui-owner" as const;
 export const PRIVATE_RUNTIME_OWNER_BACKUP = ".sytui-owner-backup" as const;
 export const PRIVATE_RUNTIME_TRASH_DIRECTORY = ".sytui-trash" as const;
@@ -40,7 +42,7 @@ export const PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES = PRIVATE_RUNTIME_SCAVENGE_MAX
 export const PRIVATE_RUNTIME_SCAVENGE_MAX_MS = 250;
 
 const PRIVATE_RUNTIME_OWNER_RECORD_PATTERN = new RegExp(
-  `^${PRIVATE_RUNTIME_OWNER_HEADER}\\npid=(\\d+)\\nstart=[A-Za-z0-9_-]+\\n$`,
+  `^${PRIVATE_RUNTIME_OWNER_HEADER}\\npid=(\\d+)\\nstart=([A-Za-z0-9_-]+)\\n$`,
   "u",
 );
 
@@ -330,6 +332,15 @@ export function privateRuntimeOwnerPid(bytes: Uint8Array): number | null {
     if (match?.[1] === undefined) return null;
     const pid = Number(match[1]);
     return Number.isSafeInteger(pid) && pid > 0 ? pid : null;
+  } catch {
+    return null;
+  }
+}
+
+export function privateRuntimeOwnerStartToken(bytes: Uint8Array): string | null {
+  try {
+    const match = PRIVATE_RUNTIME_OWNER_RECORD_PATTERN.exec(decodeUtf8(bytes));
+    return match?.[2] ?? null;
   } catch {
     return null;
   }

@@ -22,6 +22,7 @@ import {
   isPrivateRuntimeLockStats,
   isPrivateRuntimeRootAttested,
   removePrivateRuntimeDirectory,
+  reclaimPrivateRuntimeOwnerlessQuarantine,
   reclaimPrivateRuntimeQuarantine,
   samePrivateRuntimeDirectoryOwnership,
   writePrivateRuntimeBytes,
@@ -267,6 +268,7 @@ function scavengeRuntimeDirectory(
   directoryPid: number,
   processCache: Map<number, ProcessStartTokenStatus>,
   budget: CleanupBudget,
+  _ownerStartToken: string | null,
 ): void {
   const ownership = readPrivateRuntimeOwnership(directory, directoryPid, budget);
   if (ownership === null || ownerProcessStatus(ownership.owner, processCache) !== "dead") return;
@@ -286,19 +288,31 @@ function scavengeRuntimeQuarantine(
   directoryPid: number,
   processCache: Map<number, ProcessStartTokenStatus>,
   budget: CleanupBudget,
+  ownerStartToken: string | null,
 ): void {
   const ownership = readPrivateRuntimeOwnership(directory, directoryPid, budget);
-  if (ownership === null || ownerProcessStatus(ownership.owner, processCache) !== "dead") return;
-  reclaimPrivateRuntimeQuarantine(directory, ownership, ownership.ownerBytes, budget);
+  if (ownership !== null) {
+    if (ownerProcessStatus(ownership.owner, processCache) !== "dead") return;
+    reclaimPrivateRuntimeQuarantine(directory, ownership, ownership.ownerBytes, budget);
+    return;
+  }
+  if (ownerStartToken === null) return;
+  if (
+    ownerProcessStatus({ pid: directoryPid, startToken: ownerStartToken }, processCache) !== "dead"
+  )
+    return;
+  const parentOwnership = capturePrivateRuntimeDirectoryOwnership(directory);
+  if (parentOwnership === null) return;
+  reclaimPrivateRuntimeOwnerlessQuarantine(directory, parentOwnership, budget);
 }
 
 function scavengePrivateRuntimeDirectories(): void {
   const processCache = new Map<number, ProcessStartTokenStatus>();
   scavengePrivateRuntimeDirectoriesImpl(
-    (directory, directoryPid, budget) =>
-      scavengeRuntimeDirectory(directory, directoryPid, processCache, budget),
-    (directory, directoryPid, budget) =>
-      scavengeRuntimeQuarantine(directory, directoryPid, processCache, budget),
+    (directory, directoryPid, budget, ownerStartToken) =>
+      scavengeRuntimeDirectory(directory, directoryPid, processCache, budget, ownerStartToken),
+    (directory, directoryPid, budget, ownerStartToken) =>
+      scavengeRuntimeQuarantine(directory, directoryPid, processCache, budget, ownerStartToken),
   );
 }
 

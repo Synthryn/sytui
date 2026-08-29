@@ -40,6 +40,7 @@ import {
   matchesPrivateRuntimeQuarantineParent,
   privateRuntimePathExists as pathExists,
   privateRuntimeOwnerPid,
+  privateRuntimeOwnerStartToken,
   requirePrivateRuntimeDirectory,
   samePrivateRuntimeIdentity,
   type CleanupBudget,
@@ -77,6 +78,7 @@ export {
   PRIVATE_RUNTIME_OWNER_HEADER,
   PRIVATE_RUNTIME_OWNER_READ_BYTES,
   PRIVATE_RUNTIME_PREFIX,
+  PRIVATE_RUNTIME_LEGACY_QUARANTINE_PATTERN,
   PRIVATE_RUNTIME_QUARANTINE_PATTERN,
   PRIVATE_RUNTIME_ROOT,
   PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES,
@@ -172,6 +174,33 @@ export function reclaimPrivateRuntimeQuarantine(
   }
 }
 
+export function reclaimPrivateRuntimeOwnerlessQuarantine(
+  directory: string,
+  ownership: PrivateRuntimeDirectoryOwnership,
+  budget: CleanupBudget,
+): boolean {
+  let descriptor: number | null = null;
+  try {
+    descriptor = openSync(
+      directory,
+      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
+    );
+    const stats = fstatSync(descriptor, { bigint: false });
+    if (!matchesPrivateRuntimeDirectoryStats(stats, ownership)) return false;
+    const entries = readPrivateRuntimeDirectory(directory, budget);
+    if (entries.length !== 0) return false;
+    consumeCleanupBudget(budget);
+    const finalStats = lstatSync(directory);
+    if (!matchesPrivateRuntimeDirectoryStats(finalStats, ownership)) return false;
+    rmdirSync(directory);
+    return !pathExists(directory, budget);
+  } catch {
+    return false;
+  } finally {
+    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
+  }
+}
+
 export interface CleanupResult {
   readonly removed: boolean;
   readonly quarantine: PrivateRuntimeQuarantine | null;
@@ -215,9 +244,14 @@ function createPrivateRuntimeQuarantine(
   try {
     if (!isPrivateRuntimeRootAttested()) throw new Error("private runtime root is not attested");
     const quarantinePid = privateRuntimeOwnerPid(ownerBytes);
-    if (quarantinePid === null) throw new Error("private runtime quarantine owner is invalid");
+    const quarantineStartToken = privateRuntimeOwnerStartToken(ownerBytes);
+    if (quarantinePid === null || quarantineStartToken === null)
+      throw new Error("private runtime quarantine owner is invalid");
     parent = mkdtempSync(
-      join(PRIVATE_RUNTIME_ROOT, `${PRIVATE_RUNTIME_QUARANTINE_PREFIX}${String(quarantinePid)}-`),
+      join(
+        PRIVATE_RUNTIME_ROOT,
+        `${PRIVATE_RUNTIME_QUARANTINE_PREFIX}${String(quarantinePid)}-${quarantineStartToken}-`,
+      ),
     );
     parentOwnership = capturePrivateRuntimeDirectoryOwnership(parent);
     if (parentOwnership === null) throw new Error("private runtime quarantine is invalid");

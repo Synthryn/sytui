@@ -1678,6 +1678,46 @@ describe("production process boundary launchers", () => {
   );
 
   it.skipIf(process.platform === "win32")(
+    "reclaims an ownerless finalization quarantine only after its owner exits",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-ownerless-quarantine-"));
+      const probeEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+        TMPDIR: runtimeRoot,
+      };
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        "const ownerless = mkdtempSync(join(root, 'sytui-node-worker-quarantine-2000000000-dead-'));",
+        "const nonEmpty = mkdtempSync(join(root, 'sytui-node-worker-quarantine-2000000000-dead-'));",
+        "writeFileSync(join(nonEmpty, 'unexpected'), 'preserve');",
+        "const reused = mkdtempSync(join(root, `sytui-node-worker-quarantine-${String(process.pid)}-reused-`));",
+        `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "initializePrivateRuntime();",
+        "const result = { ownerless: existsSync(ownerless), nonEmpty: existsSync(nonEmpty), reused: existsSync(reused) };",
+        "rmSync(root, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify(result));",
+      ].join("\n");
+      try {
+        const result = await runConcurrentWorkerProbe(source, probeEnvironment);
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({ ownerless: false, nonEmpty: true, reused: true }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
     "reclaims an oversized orphaned runtime across startup scavengers",
     async () => {
       const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-oversized-scavenger-"));

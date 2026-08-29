@@ -16,6 +16,7 @@ import {
 import { dirname, join } from "node:path";
 import {
   PRIVATE_RUNTIME_LOCK_MODE,
+  PRIVATE_RUNTIME_LEGACY_QUARANTINE_PATTERN,
   PRIVATE_RUNTIME_NOFOLLOW,
   PRIVATE_RUNTIME_QUARANTINE_PATTERN,
   PRIVATE_RUNTIME_ROOT,
@@ -49,6 +50,7 @@ export type ScavengeAction = (
   directory: string,
   directoryPid: number,
   budget: CleanupBudget,
+  ownerStartToken: string | null,
 ) => void;
 
 interface ScavengeParent {
@@ -84,6 +86,7 @@ interface ScavengeCandidate {
   readonly name: string;
   readonly kind: "runtime" | "quarantine";
   readonly pid: number;
+  readonly ownerStartToken: string | null;
 }
 
 interface ScavengeScan {
@@ -234,12 +237,18 @@ function scavengeCandidateEntry(
   try {
     runScavengeDirectory(budget, (directoryBudget) => {
       if (candidate.kind === "runtime")
-        scavengeRuntimeDirectory(join(parent.path, candidate.name), candidate.pid, directoryBudget);
+        scavengeRuntimeDirectory(
+          join(parent.path, candidate.name),
+          candidate.pid,
+          directoryBudget,
+          candidate.ownerStartToken,
+        );
       else
         scavengeRuntimeQuarantine(
           join(parent.path, candidate.name),
           candidate.pid,
           directoryBudget,
+          candidate.ownerStartToken,
         );
     });
   } catch {
@@ -455,12 +464,23 @@ function scavengeCandidate(name: string): ScavengeCandidate | null {
   const runtimeMatch = PRIVATE_RUNTIME_DIRECTORY_PATTERN.exec(name);
   if (runtimeMatch?.[1] !== undefined) {
     const pid = Number(runtimeMatch[1]);
-    return Number.isSafeInteger(pid) && pid > 0 ? { name, kind: "runtime", pid } : null;
+    return Number.isSafeInteger(pid) && pid > 0
+      ? { name, kind: "runtime", pid, ownerStartToken: null }
+      : null;
   }
   const quarantineMatch = PRIVATE_RUNTIME_QUARANTINE_PATTERN.exec(name);
-  if (quarantineMatch?.[1] === undefined) return null;
-  const pid = Number(quarantineMatch[1]);
-  return Number.isSafeInteger(pid) && pid > 0 ? { name, kind: "quarantine", pid } : null;
+  if (quarantineMatch?.[1] !== undefined && quarantineMatch[2] !== undefined) {
+    const pid = Number(quarantineMatch[1]);
+    return Number.isSafeInteger(pid) && pid > 0
+      ? { name, kind: "quarantine", pid, ownerStartToken: quarantineMatch[2] }
+      : null;
+  }
+  const legacyQuarantineMatch = PRIVATE_RUNTIME_LEGACY_QUARANTINE_PATTERN.exec(name);
+  if (legacyQuarantineMatch?.[1] === undefined) return null;
+  const pid = Number(legacyQuarantineMatch[1]);
+  return Number.isSafeInteger(pid) && pid > 0
+    ? { name, kind: "quarantine", pid, ownerStartToken: null }
+    : null;
 }
 
 function readScavengeCursor(parent: ScavengeParent): ScavengeCursor | null {
