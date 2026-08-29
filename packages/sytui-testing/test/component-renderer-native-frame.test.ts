@@ -330,7 +330,10 @@ function placementWithNativeNodeRead(
 }
 
 function allSourceOffsetsAreZeroToOne(
-  spans: readonly NativeFrameSnapshot["spans"][number][],
+  spans: readonly {
+    readonly sourceStart: number | null;
+    readonly sourceEnd: number | null;
+  }[],
 ): boolean {
   return spans.every((span) => span.sourceStart === 0 && span.sourceEnd === 1);
 }
