@@ -334,16 +334,14 @@ export function publishAcknowledgedNativeCommit(options: {
     queuePendingNativePublication(options, evidence, witness.rootEpoch);
     return;
   }
-  if (
-    publishNativeEvidence({
-      evidence,
-      interaction: options.interaction,
-      onPublished: options.onPublished,
-      pendingPublications: options.pendingPublications,
-      routeBridge: options.routeBridge,
-    })
-  )
-    return;
+  const publication = publishNativeEvidence({
+    evidence,
+    interaction: options.interaction,
+    onPublished: options.onPublished,
+    pendingPublications: options.pendingPublications,
+    routeBridge: options.routeBridge,
+  });
+  if (publication !== "busy" && publication !== "deferred") return;
   queuePendingNativePublication(options, evidence, witness.rootEpoch);
 }
 
@@ -371,10 +369,25 @@ function queuePendingNativePublication(
   evidence: NativeInteractionEvidence,
   rootEpoch: string,
 ): void {
+  discardSupersededNativePublications(options.pendingPublications, evidence.commit.transaction);
   if (options.pendingPublications.length >= MAX_PENDING_NATIVE_PUBLICATIONS) {
     throw new Error("native interaction publication queue is full");
   }
   options.pendingPublications.push(Object.freeze({ evidence, rootEpoch }));
+}
+
+function discardSupersededNativePublications(
+  pendingPublications: NativeFacadePendingPublication[],
+  transaction: string,
+): void {
+  const latest = BigInt(transaction);
+  for (let index = pendingPublications.length - 1; index >= 0; index -= 1) {
+    const pending = pendingPublications[index];
+    if (pending === undefined) continue;
+    if (BigInt(pending.evidence.commit.transaction) <= latest) {
+      pendingPublications.splice(index, 1);
+    }
+  }
 }
 
 export function flushPendingNativePublications(
@@ -389,7 +402,8 @@ export function flushPendingNativePublications(
       index += 1;
       continue;
     }
-    if (!publishNativeEvidence({ ...options, evidence: pending.evidence })) {
+    const publication = publishNativeEvidence({ ...options, evidence: pending.evidence });
+    if (publication === "busy" || publication === "deferred") {
       index += 1;
       continue;
     }
@@ -429,14 +443,14 @@ export function flushNativeFacadePublications(
 
 function publishNativeEvidence(
   options: NativeEvidencePublisherOptions & { readonly evidence: NativeInteractionEvidence },
-): boolean {
+): NativePublicationResult {
   const routeBridge = options.routeBridge;
-  if (routeBridge === null) return true;
+  if (routeBridge === null) return "published";
   const artifacts = options.interaction?.artifacts;
   if (artifacts !== undefined && artifacts !== null) {
     try {
       if (BigInt(artifacts.sceneRevision) < BigInt(options.evidence.commit.sceneRevision)) {
-        return false;
+        return "deferred";
       }
     } catch {
       throw new Error("native interaction artifacts have a non-numeric scene revision");
@@ -445,11 +459,14 @@ function publishNativeEvidence(
   const published = routeBridge.publish(options.evidence);
   if (published.ok) {
     options.onPublished(options.evidence.commit);
-    return true;
+    return "published";
   }
-  if (isRendererPublicationBusy(published.error)) return false;
+  if (isRendererPublicationBusy(published.error)) return "busy";
+  if (isStaleNativePublication(published.error)) return "stale";
   throw new Error(published.error.remedy);
 }
+
+type NativePublicationResult = "busy" | "deferred" | "published" | "stale";
 
 function isRendererPublicationBusy(error: {
   readonly operation: string;
@@ -458,5 +475,16 @@ function isRendererPublicationBusy(error: {
   return (
     error.operation === "interaction.artifacts.replace" &&
     error.received.includes("renderer publication is in progress")
+  );
+}
+
+function isStaleNativePublication(error: {
+  readonly operation: string;
+  readonly remedy: string;
+}): boolean {
+  return (
+    error.operation === "interaction.native.publish" &&
+    error.remedy ===
+      "discard stale native evidence or input and wait for the next committed sequence"
   );
 }

@@ -27,6 +27,7 @@ import {
   type PendingNativeInput,
 } from "../src/native-facade-input.ts";
 import { drainNativeFacadeOutput } from "../src/native-facade-output.ts";
+import { flushPendingNativePublications } from "../src/native-facade-commit.ts";
 import type { SytuiApp, SytuiAppSnapshot, SytuiRenderRoot } from "../src/facade-types.ts";
 import type { AppSource, SytuiCellFrame, UIElement } from "../src/public-types.ts";
 import {
@@ -820,6 +821,46 @@ describe("native public facade bridge", () => {
     expect(replaceArtifacts).not.toHaveBeenCalled();
     expect(commandsSeen).toEqual([]);
     expect(replaceArtifacts).not.toHaveBeenCalled();
+  });
+
+  it("discards a stale queued native publication after a newer commit", () => {
+    const interaction = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+    });
+    expect(interaction.replaceArtifacts(nativeInteractionArtifacts())).toEqual({
+      ok: true,
+      value: true,
+    });
+    const routeBridge = createNativeInteractionRouteBridge({
+      interaction,
+      sessionGeneration: "1",
+      routeGeneration: "native-1",
+    });
+    const older = nativeInputEvidence();
+    const newer = Object.freeze({
+      ...older,
+      commit: Object.freeze({ ...older.commit, transaction: "2" }),
+    });
+    expect(routeBridge.publish(newer)).toEqual({ ok: true, value: true });
+
+    const pending = [{ evidence: older, rootEpoch: "1" }];
+    const published: NativeCommitEvidence[] = [];
+    expect(() =>
+      flushPendingNativePublications(
+        {
+          interaction,
+          onPublished: (commit) => published.push(commit),
+          pendingPublications: pending,
+          routeBridge,
+        },
+        "1",
+      ),
+    ).not.toThrow();
+    expect(pending).toHaveLength(0);
+    expect(published).toHaveLength(0);
   });
 
   it("does not publish a delayed acknowledgement after native failure", async () => {
