@@ -296,8 +296,11 @@ function scavengeRuntimeQuarantine(
     return;
   }
   if (ownerStartToken === null) return;
-  if (ownerProcessStatus({ pid: directoryPid, startToken: ownerStartToken }, budget) !== "dead")
-    return;
+  const ownerlessStatus = ownerlessProcessStatus(
+    { pid: directoryPid, startToken: ownerStartToken },
+    budget,
+  );
+  if (ownerlessStatus !== "dead" && ownerlessStatus !== "reused") return;
   const parentOwnership = capturePrivateRuntimeDirectoryOwnership(directory);
   if (parentOwnership === null) return;
   reclaimPrivateRuntimeOwnerlessQuarantine(directory, parentOwnership, budget);
@@ -384,10 +387,26 @@ function ownerProcessStatus(owner: PrivateRuntimeOwner, budget: CleanupBudget): 
   const observed = processStartTokenStatus(owner.pid, budget);
   if (observed.kind === "unknown") return "unknown";
   if (observed.kind === "dead") return "dead";
-  return observed.token === owner.startToken ? "live" : "unknown";
+  return observed.token === owner.startToken ? "live" : "reused";
 }
 
-type OwnerProcessStatus = "live" | "dead" | "unknown";
+function ownerlessProcessStatus(
+  owner: PrivateRuntimeOwner,
+  budget: CleanupBudget,
+): OwnerProcessStatus {
+  const first = processStartTokenStatus(owner.pid, budget);
+  if (first.kind === "dead") return "dead";
+  if (first.kind !== "live") return "unknown";
+  if (first.token === owner.startToken) return "live";
+
+  // A single mismatch can race a PID exit and reuse; require a stable second probe.
+  const second = processStartTokenStatus(owner.pid, budget);
+  if (second.kind !== "live" || second.token === owner.startToken || second.token !== first.token)
+    return "unknown";
+  return "reused";
+}
+
+type OwnerProcessStatus = "live" | "dead" | "reused" | "unknown";
 type ProcessStartTokenStatus =
   | Readonly<{ readonly kind: "live"; readonly token: string }>
   | Readonly<{ readonly kind: "dead" }>

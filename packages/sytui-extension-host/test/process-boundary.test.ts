@@ -347,6 +347,22 @@ async function runOversizedScavenger(
   return parseOversizedScavengingSnapshot(result.stdout);
 }
 
+async function runScavengerUntilRemoved(
+  source: string,
+  environment: NodeJS.ProcessEnv,
+): Promise<ChildResult> {
+  let last: ChildResult | null = null;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const result = await runConcurrentWorkerProbe(source, environment);
+    if (result.status !== 0) throw new Error(`scavenger probe failed: ${result.stderr}`);
+    if (result.stderr !== "") throw new Error(`scavenger probe wrote stderr: ${result.stderr}`);
+    last = result;
+    if (result.stdout === JSON.stringify({ orphan: false, live: true, foreign: true }))
+      return result;
+  }
+  throw new Error(`scavenger did not remove orphan: ${last?.stdout ?? "no result"}`);
+}
+
 function parseOversizedScavengingSnapshot(value: string): OversizedScavengingSnapshot {
   let parsed: unknown;
   try {
@@ -1662,9 +1678,7 @@ describe("production process boundary launchers", () => {
             "initializePrivateRuntime();",
             `process.stdout.write(JSON.stringify({ orphan: existsSync(${JSON.stringify(orphanDirectory)}), live: existsSync(${JSON.stringify(liveDirectory)}), foreign: existsSync(${JSON.stringify(foreignDirectory)}) }));`,
           ].join("\n");
-          const result = await runConcurrentWorkerProbe(scavengerSource, probeEnvironment);
-          expect(result.status).toBe(0);
-          expect(result.stderr).toBe("");
+          const result = await runScavengerUntilRemoved(scavengerSource, probeEnvironment);
           expect(result.stdout).toBe(JSON.stringify({ orphan: false, live: true, foreign: true }));
         } finally {
           rmSync(foreignDirectory, { recursive: true, force: true });
@@ -1691,16 +1705,20 @@ describe("production process boundary launchers", () => {
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
       const source = [
-        'import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";',
+        'import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";',
         'import { join } from "node:path";',
         `const root = ${JSON.stringify(runtimeRoot)};`,
         "const ownerless = mkdtempSync(join(root, 'sytui-node-worker-quarantine-2000000000-dead-'));",
         "const nonEmpty = mkdtempSync(join(root, 'sytui-node-worker-quarantine-2000000000-dead-'));",
         "writeFileSync(join(nonEmpty, 'unexpected'), 'preserve');",
         "const reused = mkdtempSync(join(root, `sytui-node-worker-quarantine-${String(process.pid)}-reused-`));",
+        "const reusedNonEmpty = mkdtempSync(join(root, `sytui-node-worker-quarantine-${String(process.pid)}-reused-`));",
+        "writeFileSync(join(reusedNonEmpty, 'unexpected'), 'preserve');",
+        "const legacy = join(root, `sytui-node-worker-quarantine-${String(process.pid)}-legacy`);",
+        "mkdirSync(legacy);",
         `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
         "initializePrivateRuntime();",
-        "const result = { ownerless: existsSync(ownerless), nonEmpty: existsSync(nonEmpty), reused: existsSync(reused) };",
+        "const result = { ownerless: existsSync(ownerless), nonEmpty: existsSync(nonEmpty), reused: existsSync(reused), reusedNonEmpty: existsSync(reusedNonEmpty), legacy: existsSync(legacy) };",
         "rmSync(root, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
@@ -1709,7 +1727,13 @@ describe("production process boundary launchers", () => {
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toBe(
-          JSON.stringify({ ownerless: false, nonEmpty: true, reused: true }),
+          JSON.stringify({
+            ownerless: false,
+            nonEmpty: true,
+            reused: false,
+            reusedNonEmpty: true,
+            legacy: true,
+          }),
         );
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });
