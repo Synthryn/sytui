@@ -870,10 +870,6 @@ impl SessionState {
         Ok(())
     }
 
-    fn ensure_output_synchronized(&self) -> BindingResult<()> {
-        if self.output_desynchronized { Err(output_recovery_error()) } else { Ok(()) }
-    }
-
     fn applied_commit(&self) -> AppliedCommit {
         self.last_applied_commit.clone().unwrap_or_else(default_applied_commit)
     }
@@ -2305,7 +2301,7 @@ impl NativeSession {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         state.ensure_worker_available()?;
-        state.ensure_output_synchronized()
+        Ok(())
     }
 
     pub(super) fn dispose_handle(&self) -> BindingResult<()> {
@@ -2579,6 +2575,20 @@ impl NativeSession {
         Ok(state.last_failed_commit_requires_recovery)
     }
 
+    /// Returns the transaction whose output requires a full-frame recovery,
+    /// without consuming the failure witness. Hosts use this live barrier
+    /// witness to queue work admitted between native failure and its wake.
+    pub(super) fn output_recovery_transaction_handle(&self) -> BindingResult<Option<String>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.recovery_transaction.map(|transaction| transaction.to_string()))
+    }
+
     /// Admit bounded terminal bytes and turn complete records into protocol
     /// events. Parsing is performed against cloned parser/assembler state so a
     /// rejected queue admission does not consume an event sequence.
@@ -2609,7 +2619,6 @@ impl NativeSession {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
             state.ensure_worker_available()?;
-            state.ensure_output_synchronized()?;
             let input_limit = state.input_parser.limits().max_input_bytes;
             if bytes.len() > input_limit {
                 return Err(BindingError::invalid_input(
@@ -2697,7 +2706,6 @@ impl NativeSession {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
             state.ensure_worker_available()?;
-            state.ensure_output_synchronized()?;
             if state.pending_work_len() >= state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
@@ -2831,7 +2839,6 @@ impl NativeSession {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
             state.ensure_worker_available()?;
-            state.ensure_output_synchronized()?;
             let timestamp = state.next_input_timestamp;
             let next_timestamp = timestamp.checked_add(1).ok_or_else(|| {
                 BindingError::internal("native input timestamp sequence exhausted")

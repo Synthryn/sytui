@@ -62,7 +62,13 @@ export class NativeRecoveryFence<TReason> {
   }
 
   begin(failedTransaction: string, cause: unknown): NativeRecoveryFenceToken | null {
-    if (this.paused) return null;
+    if (this.paused) {
+      // A native failure can be observed by a synchronous admission before
+      // the scheduler drains its wake. Let the later failure drain reuse that
+      // same fence instead of treating the duplicate witness as a collision.
+      const barrier = this.#barrier;
+      return barrier !== null && barrier.failedTransaction === failedTransaction ? barrier : null;
+    }
     const token: NativeRecoveryFenceToken = {
       failedTransaction,
       cause,

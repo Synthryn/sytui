@@ -176,4 +176,12 @@ function installNativeLoadedSessionRecoveryMethods(
       },
     });
   }
+  if (handle.outputRecoveryTransaction !== undefined) {
+    Object.defineProperty(target, "outputRecoveryTransaction", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.outputRecoveryTransaction?.() ?? null;
+      },
+    });
+  }
 }

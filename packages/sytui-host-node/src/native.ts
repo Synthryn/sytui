@@ -17,6 +17,7 @@ import { nativeResizeAcknowledgement, nativeSemanticEvents } from "./native-sess
 import {
   nativeOptionalFailedCommitRecovery,
   nativeOptionalFailedCommitTransaction,
+  nativeOptionalOutputRecoveryTransaction,
 } from "./native-recovery.ts";
 import { markNativeLoaderError } from "./native-loader-error.ts";
 import {
@@ -322,6 +323,8 @@ export interface NativeSessionHandle {
   readonly failedCommitTransaction?: () => string | null;
   /** Whether the most recently drained commit failure needs a full frame. */
   readonly failedCommitRequiresRecovery?: () => boolean;
+  /** Live transaction barrier while native output awaits a full-frame recovery. */
+  readonly outputRecoveryTransaction?: () => string | null;
   /** Wait for one exact commit completion at the synchronous compatibility boundary. */
   readonly waitForCommit?: (transaction: string) => boolean;
   feedInput(bytes: Uint8Array): number;
@@ -605,6 +608,12 @@ function nativeOptionalSessionMethods(
   const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
   return {
     ...nativeOptionalFailedCommitMethods(value, artifactPath, receiverGuard),
+    ...nativeOptionalOutputRecoveryTransaction(
+      value,
+      artifactPath,
+      invalidNativeArtifact,
+      receiverGuard,
+    ),
     ...(isFunction(pendingReadyEvents)
       ? {
           pendingReadyEvents: guardedNativeMethod<[], number>(receiverGuard, () =>

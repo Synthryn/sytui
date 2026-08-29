@@ -165,6 +165,8 @@ function fakeSession(
   readonly commits: Uint8Array[];
   readonly resizes: Array<readonly [number, number]>;
   readonly disposeCalls: () => number;
+  setOutputRecoveryTransaction(transaction: string | null): void;
+  setDrainErrorTransaction(transaction: string | null): void;
   enqueue(event: NativeSemanticEvent): void;
   enqueueInput(bytes: Uint8Array): void;
   releaseDelayedCommits(): void;
@@ -179,6 +181,7 @@ function fakeSession(
   const resizes: Array<readonly [number, number]> = [];
   let failedCommitTransaction: string | null = null;
   let failedCommitRequiresRecovery = false;
+  let outputRecoveryTransaction: string | null = null;
   let drainErrorTransaction = options.drainErrorTransaction ?? null;
   const commit = (bytes: Uint8Array) => {
     commits.push(new Uint8Array(bytes));
@@ -232,11 +235,20 @@ function fakeSession(
       if (drainErrorTransaction !== null) {
         failedCommitTransaction = drainErrorTransaction;
         failedCommitRequiresRecovery = options.drainErrorRequiresRecovery ?? true;
+        outputRecoveryTransaction = drainErrorTransaction;
         drainErrorTransaction = null;
         events.length = 0;
+        delayedEvents.length = 0;
         throw options.drainError ?? new Error("native output failed");
       }
-      return events.splice(0, maximum);
+      const drained = events.splice(0, maximum);
+      if (
+        outputRecoveryTransaction !== null &&
+        drained.some((event) => event.transaction !== outputRecoveryTransaction)
+      ) {
+        outputRecoveryTransaction = null;
+      }
+      return drained;
     },
     failedCommitTransaction: () => {
       const transaction = failedCommitTransaction;
@@ -245,6 +257,7 @@ function fakeSession(
       return transaction;
     },
     failedCommitRequiresRecovery: () => failedCommitRequiresRecovery,
+    outputRecoveryTransaction: () => outputRecoveryTransaction,
     pendingEvents: () => events.length + delayedEvents.length,
     pendingReadyEvents: () => events.length,
     feedInput: () => 0,
@@ -275,6 +288,12 @@ function fakeSession(
     commits,
     resizes,
     disposeCalls: () => disposeCalls,
+    setOutputRecoveryTransaction: (transaction) => {
+      outputRecoveryTransaction = transaction;
+    },
+    setDrainErrorTransaction: (transaction) => {
+      drainErrorTransaction = transaction;
+    },
     enqueue: (event) => {
       events.push(event);
       wakeHandler?.();
@@ -764,6 +783,100 @@ describe("native orchestrator", () => {
     await secondReconcileStarted;
     fixture.releaseDelayedCommits();
     await orchestrator.wake();
+    await orchestrator.flush();
+
+    expect(reconcileReasons).toEqual(["initial", "source", "source"]);
+    expect(fixture.commits).toEqual([
+      Uint8Array.of(1),
+      Uint8Array.of(9),
+      Uint8Array.of(2),
+      Uint8Array.of(3),
+    ]);
+    expect(fixture.resizes).toEqual([[100, 30]]);
+    await orchestrator.disposeAsync();
+  });
+
+  it("queues a source reconciliation that races the native failure wake", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({ appliedCommits: true, delayFirstCommit: true });
+    const commits: Uint8Array[] = [];
+    const reconcilerCalls: string[] = [];
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onCommitFailure: () => Object.freeze({ submission: Uint8Array.of(9), recoveryFor: "1" }),
+      onCommitAcknowledged: () => undefined,
+      reconciler: {
+        reconcile: (reason) => {
+          reconcilerCalls.push(reason.kind);
+          const bytes = Uint8Array.of(reconcilerCalls.length);
+          commits.push(bytes);
+          return bytes;
+        },
+        dispose: () => undefined,
+      },
+    });
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    fixture.setOutputRecoveryTransaction("1");
+    fixture.setDrainErrorTransaction("1");
+    source.emit(2n);
+    fixture.releaseDelayedCommits();
+    await orchestrator.flush();
+
+    expect(reconcilerCalls).toEqual(["initial", "source"]);
+    expect(fixture.commits).toEqual([Uint8Array.of(1), Uint8Array.of(9), Uint8Array.of(2)]);
+    expect(commits).toEqual([Uint8Array.of(1), Uint8Array.of(2)]);
+    expect(orchestrator.closed).toBe(false);
+    await orchestrator.disposeAsync();
+  });
+
+  it("preserves a source reason when resize races a live recovery barrier", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({ appliedCommits: true, delayFirstCommit: true });
+    const reconcileReasons: string[] = [];
+    let releaseSecond: ((value: Uint8Array) => void) | undefined;
+    let secondStarted: (() => void) | undefined;
+    const secondReconcileStarted = new Promise<void>((resolve) => {
+      secondStarted = resolve;
+    });
+    const secondReconcile = new Promise<Uint8Array>((resolve) => {
+      releaseSecond = resolve;
+    });
+    let orchestrator: ReturnType<typeof createNativeOrchestrator> | undefined;
+    const reconciler = {
+      reconcile: vi
+        .fn<(reason: NativeOrchestratorReconcileReason) => Uint8Array | Promise<Uint8Array>>()
+        .mockImplementationOnce((reason) => {
+          reconcileReasons.push(reason.kind);
+          return Uint8Array.of(reconcileReasons.length);
+        })
+        .mockImplementationOnce((reason) => {
+          reconcileReasons.push(reason.kind);
+          secondStarted?.();
+          return secondReconcile;
+        })
+        .mockImplementation((reason) => {
+          reconcileReasons.push(reason.kind);
+          return Uint8Array.of(reconcileReasons.length);
+        }),
+      dispose: () => undefined,
+    };
+    orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onCommitFailure: () => Object.freeze({ submission: Uint8Array.of(9), recoveryFor: "1" }),
+      reconciler,
+    });
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    source.emit(2n);
+    await secondReconcileStarted;
+    fixture.setOutputRecoveryTransaction("1");
+    fixture.setDrainErrorTransaction("1");
+    orchestrator.resize(100, 30, "physical");
+    fixture.enqueue({ kind: "commit", transaction: "stale", nodeCount: 0 });
+    releaseSecond?.(Uint8Array.of(2));
     await orchestrator.flush();
 
     expect(reconcileReasons).toEqual(["initial", "source", "source"]);

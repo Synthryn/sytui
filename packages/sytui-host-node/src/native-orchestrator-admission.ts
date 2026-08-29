@@ -236,14 +236,15 @@ export class NativeOrchestratorAdmission<TReason> {
           throw error;
         }
         if (applied !== undefined) {
-          await this.#onCommitAcknowledged?.(admitted.acknowledgement, admitted.reason, applied);
+          try {
+            await this.#onCommitAcknowledged?.(admitted.acknowledgement, admitted.reason, applied);
+          } catch (error: unknown) {
+            this.#quarantineCommit(event.transaction, [admitted.acknowledgement]);
+            const failure = new NativeCommitAdmissionObserverError(error);
+            this.#scheduleFatalDisposal(failure);
+            throw failure;
+          }
         }
-      } catch (error: unknown) {
-        if (isNativeCommitAdmissionError(error)) throw error;
-        this.#quarantineCommit(event.transaction, [admitted.acknowledgement]);
-        const failure = new NativeCommitAdmissionObserverError(error);
-        this.#scheduleFatalDisposal(failure);
-        throw failure;
       } finally {
         this.#admittedCommits.delete(event.transaction);
         this.#fullFrameTransactions.delete(event.transaction);

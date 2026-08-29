@@ -328,7 +328,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     });
     // A resize is a control-plane request, not a source revision. Do not
     // overwrite a source reason that is already queued behind recovery.
-    this.#request(this.#recoveryFence.paused ? this.#latestReason : INITIAL_REASON);
+    const recoveryPaused = this.#isRecoveryPaused();
+    this.#request(recoveryPaused ? this.#latestReason : INITIAL_REASON);
   }
 
   wake(): Promise<NativeSliceDrainReport> {
@@ -530,12 +531,20 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       this.#pending = 0;
       const reason = this.#initial ? INITIAL_REASON : this.#latestReason;
       this.#initial = false;
+      let submitted = false;
       try {
         const bytes = await this.#reconciler.reconcile(reason);
         if (!this.#closed && bytes !== null) {
           if (this.#isRecoveryPaused()) this.#queueReconciliation(bytes, reason);
-          else this.#admitReconciliation(bytes, reason);
+          else {
+            this.#admitReconciliation(bytes, reason);
+            submitted = true;
+          }
         }
+        // Keep a source invalidation that produced no bytes alive when native
+        // output failed during reconciliation. The next pass can rebuild from
+        // the recovered scene instead of silently dropping that reason.
+        if (this.#isRecoveryPaused() && bytes === null && !submitted) this.#pending = 1;
       } catch (error: unknown) {
         if (isNativeCommitAdmissionError(error)) throw error;
         this.#recordError(error);
@@ -555,7 +564,23 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   }
 
   #isRecoveryPaused(): boolean {
-    return this.#recoveryFence.paused;
+    let transaction: string | null;
+    try {
+      transaction = this.#session.outputRecoveryTransaction?.() ?? null;
+    } catch (error: unknown) {
+      this.#scheduleFatalDisposal(error);
+      return true;
+    }
+    if (transaction === null) return this.#recoveryFence.paused;
+    const barrier = this.#recoveryFence.begin(
+      transaction,
+      new Error("native terminal output recovery is pending"),
+    );
+    if (barrier !== null) return true;
+    this.#scheduleFatalDisposal(
+      new Error("native output recovery barrier changed before its witness was drained"),
+    );
+    return true;
   }
 
   #admitReconciliation(
@@ -564,9 +589,43 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   ): void {
     if (this.#closed) return;
     if (this.#shouldAdmitCommit?.(submission) === false) return;
+    if (!this.#recoveryFence.paused && this.#isRecoveryPaused()) {
+      this.#queueReconciliation(submission, reason);
+      return;
+    }
     this.#admission.assertCapacity();
-    const acknowledgement = this.#commit(submission);
+    let acknowledgement: NativeCommitAcknowledgement;
+    try {
+      acknowledgement = this.#commit(submission);
+    } catch (error: unknown) {
+      if (this.#queueRejectedRecoverySubmission(submission, reason, error)) return;
+      throw error;
+    }
     this.#recordCommitAdmission(acknowledgement, reason, submission);
+  }
+
+  #queueRejectedRecoverySubmission(
+    submission: NativeCommitSubmission | Uint8Array,
+    reason: NativeOrchestratorReconcileReason,
+    cause: unknown,
+  ): boolean {
+    let transaction: string | null;
+    try {
+      transaction = this.#session.outputRecoveryTransaction?.() ?? null;
+    } catch (error: unknown) {
+      this.#scheduleFatalDisposal(error);
+      return true;
+    }
+    if (transaction === null) return false;
+    const barrier = this.#recoveryFence.begin(transaction, cause);
+    if (barrier === null) {
+      this.#scheduleFatalDisposal(
+        new Error("native output recovery barrier changed before a rejected commit was queued"),
+      );
+      return true;
+    }
+    this.#queueReconciliation(submission, reason);
+    return true;
   }
 
   #queueReconciliation(

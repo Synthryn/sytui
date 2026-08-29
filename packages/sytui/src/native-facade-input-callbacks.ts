@@ -76,22 +76,26 @@ export function createNativeFacadeInputCallbacks(
     }
     const session = state.session();
     if (session === null) throw new Error("native input arrived before the native session started");
-    return feedNativeInputOperation(nativeInputFeedState(state), bytes);
+    return feedNativeInputOperation(nativeInputFeedState(state, session), bytes);
   };
   const eofNativeInput = (): void | Promise<NodeTerminalNativeInputResult> => {
     const session = state.session();
-    const eof = session?.eof;
+    if (session === null) throw new Error("native input arrived before the native session started");
+    const eof = session.eof;
     if (eof === undefined) throw new Error("native session does not expose EOF input ownership");
-    return admitNativeInput(nativeInputFeedState(state), () => eof.call(session));
+    return admitNativeInput(nativeInputFeedState(state, session), () => eof.call(session));
   };
   const signalNativeInput = (
     signal: InputParserSignal,
   ): void | Promise<NodeTerminalNativeInputResult> => {
     const session = state.session();
-    const nativeSignal = session?.signal;
+    if (session === null) throw new Error("native input arrived before the native session started");
+    const nativeSignal = session.signal;
     if (nativeSignal === undefined)
       throw new Error("native session does not expose signal input ownership");
-    return admitNativeInput(nativeInputFeedState(state), () => nativeSignal.call(session, signal));
+    return admitNativeInput(nativeInputFeedState(state, session), () =>
+      nativeSignal.call(session, signal),
+    );
   };
   const compositionNativeInput = (
     phase: InputCompositionPhase,
@@ -99,10 +103,11 @@ export function createNativeFacadeInputCallbacks(
     cursor = 0,
   ): void | Promise<NodeTerminalNativeInputResult> => {
     const session = state.session();
-    const composition = session?.composition;
+    if (session === null) throw new Error("native input arrived before the native session started");
+    const composition = session.composition;
     if (composition === undefined)
       throw new Error("native session does not expose composition input ownership");
-    return admitNativeInput(nativeInputFeedState(state), () =>
+    return admitNativeInput(nativeInputFeedState(state, session), () =>
       composition.call(session, phase, preedit, cursor),
     );
   };
@@ -127,9 +132,10 @@ function nativeInputRouteState(state: NativeFacadeInputCallbackState): NativeInp
   };
 }
 
-function nativeInputFeedState(state: NativeFacadeInputCallbackState): NativeInputFeedState {
-  const session = state.session();
-  if (session === null) throw new Error("native session is unavailable");
+function nativeInputFeedState(
+  state: NativeFacadeInputCallbackState,
+  session: NativeSessionHandle,
+): NativeInputFeedState {
   return {
     session,
     routeBridge: state.routeBridge(),

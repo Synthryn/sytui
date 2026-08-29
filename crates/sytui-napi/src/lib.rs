@@ -1120,6 +1120,19 @@ impl NativeSession {
         self.failed_commit_requires_recovery_handle().map_err(Into::into)
     }
 
+    /// Returns the live transaction barrier while native output is
+    /// desynchronized without consuming the completed failure witness. Hosts
+    /// use this to retain work admitted between the failure wake and recovery.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read or
+    /// the session is closed.
+    #[napi]
+    pub fn output_recovery_transaction(&self) -> napi::Result<Option<String>> {
+        self.output_recovery_transaction_handle().map_err(Into::into)
+    }
+
     /// Admits bounded terminal input without invoking JavaScript callbacks.
     ///
     /// # Errors
@@ -1810,35 +1823,20 @@ mod tests {
         }
     }
 
-    fn assert_recovery_blocks_input(session: &NativeSession) {
-        let expected = BindingError::invalid_state(
-            "native terminal output is desynchronized; submit a full-frame recovery commit",
-        );
-        assert_eq!(
-            session.feed_input_handle(b"control").expect_err("input is blocked during recovery"),
-            expected
-        );
-        assert_eq!(session.eof_handle().expect_err("EOF is blocked during recovery"), expected);
-        assert_eq!(
-            session.signal_handle("interrupt").expect_err("signals are blocked during recovery"),
-            expected
-        );
+    fn assert_recovery_queues_input(session: &NativeSession) {
+        assert_eq!(session.feed_input_handle(b"control").expect("input is queued"), 1);
+        assert_eq!(session.eof_handle().expect("EOF is queued").count, 1);
+        assert_eq!(session.signal_handle("interrupt").expect("signal is queued").count, 1);
         assert_eq!(
             session
                 .composition_handle("start", String::from("draft"), 0)
-                .expect_err("composition is blocked during recovery"),
-            expected
+                .expect("composition is queued")
+                .count,
+            1
         );
-        assert_eq!(
-            session
-                .drain_input_events_with_provenance_handle(2)
-                .expect_err("input drain is blocked during recovery"),
-            expected
-        );
-        assert_eq!(
-            session.resize_handle(60, 20).expect_err("resize is blocked during recovery"),
-            expected
-        );
+        assert_eq!(session.resize_handle(60, 20).expect("resize is queued").columns, 60);
+        assert_eq!(session.pending_ready_input_events_handle().expect("input remains hidden"), 0);
+        assert!(session.drain_input_events_with_provenance_handle(2).is_err());
     }
 
     fn interactive_root_batch(transaction: u64) -> Vec<u8> {
@@ -2651,6 +2649,12 @@ mod tests {
         );
         assert_eq!(
             session
+                .output_recovery_transaction_handle()
+                .expect("live recovery transaction witness"),
+            Some(String::from("2"))
+        );
+        assert_eq!(
+            session
                 .failed_commit_transaction_handle()
                 .expect("failed transaction witness is one-shot"),
             None
@@ -2700,6 +2704,12 @@ mod tests {
             .expect("full-frame recovery commit accepted");
         let recovered = drain_ready_events(&session, 1);
         assert_eq!(recovered[0].transaction, "3");
+        assert_eq!(
+            session
+                .output_recovery_transaction_handle()
+                .expect("recovery transaction clears after apply"),
+            None
+        );
         assert!(!session.output_desynchronized_for_test());
         assert!(
             session
@@ -2827,7 +2837,7 @@ mod tests {
         let output_failure_hook =
             Arc::new(super::OutputFailureHook { armed: AtomicBool::new(false) });
         let session = NativeSession::with_event_limit_and_render_and_output_failure_hooks(
-            8,
+            16,
             Arc::clone(&render_delay_hook),
             Arc::clone(&output_failure_hook),
         );
@@ -2859,7 +2869,7 @@ mod tests {
             0
         );
 
-        assert_recovery_blocks_input(&session);
+        assert_recovery_queues_input(&session);
 
         session
             .commit_with_context_handle(&child_batch(4), full_frame_context("4", "1", 40, 10))
@@ -2879,10 +2889,10 @@ mod tests {
 
         let queued_commit = drain_ready_events(&session, 1);
         assert_eq!(queued_commit[0].transaction, "3");
-        let input = drain_ready_input(&session, 2);
+        let input = drain_ready_input(&session, 7);
         assert_eq!(
             input.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
-            ["text", "resize"]
+            ["text", "resize", "text", "eof", "signal", "composition", "resize"]
         );
         assert!(input.admissions.iter().all(|admission| {
             admission.transaction == "4"
