@@ -28,11 +28,7 @@ import {
   type InputInteractionLifecycle,
 } from "./interaction-handlers.ts";
 import { ASYNC_INTERACTION_ABORTED } from "./interaction-lifecycle.ts";
-import {
-  dispatchPointerCommand,
-  failure,
-  success,
-} from "./interaction-dispatch-support.ts";
+import { dispatchPointerCommand, failure, success } from "./interaction-dispatch-support.ts";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
 import {
   ACTIVE_POINTER_ERROR,
