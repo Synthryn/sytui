@@ -14,7 +14,7 @@ use napi_derive::napi;
 use std::collections::{BTreeMap, BTreeSet};
 use sytui_engine::{
     CellRole, CommittedFrame, CursorLocation, CursorShape, LayoutPlacement, LayoutRect,
-    LayoutResult, ScreenBuffer,
+    LayoutResult, ScreenBuffer, ScreenCell,
 };
 
 use custom_surface::native_custom_surface_output;
@@ -389,104 +389,110 @@ impl NativeFrameSnapshot {
         let mut span_ids: Vec<Option<String>> = vec![None; screen.cell_count()];
         let mut cells = Vec::with_capacity(screen.cell_count());
         for (index, cell) in screen.cells().iter().copied().enumerate() {
-            let row = index / screen.columns();
-            let column = index % screen.columns();
-            let cell_value = match cell.role() {
-                CellRole::Empty => NativeFrameCell {
-                    kind: String::from("empty"),
-                    span_id: None,
-                    head_offset: None,
-                },
-                CellRole::Head => {
-                    let glyph_id = cell.glyph_id().ok_or_else(|| {
-                        BindingError::internal("native head cell has no retained glyph")
-                    })?;
-                    let glyph = screen.glyph(glyph_id).ok_or_else(|| {
-                        BindingError::internal("native head cell refers to a missing glyph")
-                    })?;
-                    let id = spans.len().to_string();
-                    let row = u32::try_from(row).map_err(|_| {
-                        BindingError::internal("native frame span row exceeds Node-API range")
-                    })?;
-                    let column = u32::try_from(column).map_err(|_| {
-                        BindingError::internal("native frame span column exceeds Node-API range")
-                    })?;
-                    let width = u32::try_from(glyph.width()).map_err(|_| {
-                        BindingError::internal("native frame span width exceeds Node-API range")
-                    })?;
-                    if width == 0 || glyph.text().is_empty() {
-                        return Err(BindingError::internal(
-                            "native head cell has an empty retained grapheme",
-                        ));
-                    }
-                    let source_range = glyph.source_utf16_range();
-                    let (source_start, source_end) = if glyph.source_tracked() {
-                        (
-                            Some(u32::try_from(source_range.0).map_err(|_| {
-                                BindingError::internal(
-                                    "native frame span source start exceeds Node-API range",
-                                )
-                            })?),
-                            Some(u32::try_from(source_range.1).map_err(|_| {
-                                BindingError::internal(
-                                    "native frame span source end exceeds Node-API range",
-                                )
-                            })?),
-                        )
-                    } else {
-                        (None, None)
-                    };
-                    let source_node = glyph.source_owner().map(|owner| owner.to_string());
-                    span_ids[index] = Some(id.clone());
-                    spans.push(NativeFrameSpan {
-                        id: id.clone(),
-                        row,
-                        column,
-                        width,
-                        text: glyph.text().to_string(),
-                        style_id: native_frame_style_id(cell),
-                        source_start,
-                        source_end,
-                        source_node,
-                    });
-                    NativeFrameCell {
-                        kind: String::from("head"),
-                        span_id: Some(id),
-                        head_offset: None,
-                    }
-                }
-                CellRole::Continuation { head_column } => {
-                    let head_index = row
-                        .checked_mul(screen.columns())
-                        .and_then(|offset| offset.checked_add(head_column))
-                        .ok_or_else(|| {
-                            BindingError::internal("native continuation cell index overflowed")
-                        })?;
-                    let span_id =
-                        span_ids.get(head_index).and_then(Clone::clone).ok_or_else(|| {
-                            BindingError::internal(
-                                "native continuation cell has no preceding head grapheme",
-                            )
-                        })?;
-                    let head_offset =
-                        u32::try_from(column.saturating_sub(head_column)).map_err(|_| {
-                            BindingError::internal(
-                                "native continuation offset exceeds Node-API range",
-                            )
-                        })?;
-                    NativeFrameCell {
-                        kind: String::from("continuation"),
-                        span_id: Some(span_id),
-                        head_offset: Some(head_offset),
-                    }
-                }
-            };
+            let cell_value = native_frame_cell(screen, index, cell, &mut spans, &mut span_ids)?;
             cells.push(cell_value);
         }
         let cursor = cursor.map(native_frame_cursor).transpose()?;
         let frame_hash = native_frame_hash(screen, cursor.as_ref());
         Ok(Self { frame_hash: frame_hash.to_string(), columns, rows, spans, cells, cursor })
     }
+}
+
+fn native_frame_cell(
+    screen: &ScreenBuffer,
+    index: usize,
+    cell: ScreenCell,
+    spans: &mut Vec<NativeFrameSpan>,
+    span_ids: &mut [Option<String>],
+) -> BindingResult<NativeFrameCell> {
+    let row = index / screen.columns();
+    let column = index % screen.columns();
+    match cell.role() {
+        CellRole::Empty => {
+            Ok(NativeFrameCell { kind: String::from("empty"), span_id: None, head_offset: None })
+        }
+        CellRole::Head => native_frame_head_cell(screen, index, row, column, cell, spans, span_ids),
+        CellRole::Continuation { head_column } => {
+            native_frame_continuation_cell(screen, row, column, head_column, span_ids)
+        }
+    }
+}
+
+fn native_frame_head_cell(
+    screen: &ScreenBuffer,
+    index: usize,
+    row: usize,
+    column: usize,
+    cell: ScreenCell,
+    spans: &mut Vec<NativeFrameSpan>,
+    span_ids: &mut [Option<String>],
+) -> BindingResult<NativeFrameCell> {
+    let glyph_id = cell
+        .glyph_id()
+        .ok_or_else(|| BindingError::internal("native head cell has no retained glyph"))?;
+    let glyph = screen
+        .glyph(glyph_id)
+        .ok_or_else(|| BindingError::internal("native head cell refers to a missing glyph"))?;
+    let id = spans.len().to_string();
+    let row = u32::try_from(row)
+        .map_err(|_| BindingError::internal("native frame span row exceeds Node-API range"))?;
+    let column = u32::try_from(column)
+        .map_err(|_| BindingError::internal("native frame span column exceeds Node-API range"))?;
+    let width = u32::try_from(glyph.width())
+        .map_err(|_| BindingError::internal("native frame span width exceeds Node-API range"))?;
+    if width == 0 || glyph.text().is_empty() {
+        return Err(BindingError::internal("native head cell has an empty retained grapheme"));
+    }
+    let source_range = glyph.source_utf16_range();
+    let (source_start, source_end) = if glyph.source_tracked() {
+        (
+            Some(u32::try_from(source_range.0).map_err(|_| {
+                BindingError::internal("native frame span source start exceeds Node-API range")
+            })?),
+            Some(u32::try_from(source_range.1).map_err(|_| {
+                BindingError::internal("native frame span source end exceeds Node-API range")
+            })?),
+        )
+    } else {
+        (None, None)
+    };
+    let source_node = glyph.source_owner().map(|owner| owner.to_string());
+    span_ids[index] = Some(id.clone());
+    spans.push(NativeFrameSpan {
+        id: id.clone(),
+        row,
+        column,
+        width,
+        text: glyph.text().to_string(),
+        style_id: native_frame_style_id(cell),
+        source_start,
+        source_end,
+        source_node,
+    });
+    Ok(NativeFrameCell { kind: String::from("head"), span_id: Some(id), head_offset: None })
+}
+
+fn native_frame_continuation_cell(
+    screen: &ScreenBuffer,
+    row: usize,
+    column: usize,
+    head_column: usize,
+    span_ids: &[Option<String>],
+) -> BindingResult<NativeFrameCell> {
+    let head_index = row
+        .checked_mul(screen.columns())
+        .and_then(|offset| offset.checked_add(head_column))
+        .ok_or_else(|| BindingError::internal("native continuation cell index overflowed"))?;
+    let span_id = span_ids.get(head_index).and_then(Clone::clone).ok_or_else(|| {
+        BindingError::internal("native continuation cell has no preceding head grapheme")
+    })?;
+    let head_offset = u32::try_from(column.saturating_sub(head_column))
+        .map_err(|_| BindingError::internal("native continuation offset exceeds Node-API range"))?;
+    Ok(NativeFrameCell {
+        kind: String::from("continuation"),
+        span_id: Some(span_id),
+        head_offset: Some(head_offset),
+    })
 }
 
 fn native_frame_style_id(cell: sytui_engine::ScreenCell) -> String {
