@@ -7,6 +7,7 @@ import {
   matchingInlineDelimiters,
   MAX_INLINE_NESTING,
   htmlTagBoundaryEnds,
+  reviewerSeverityDeclarationFromLine as rawReviewerSeverityDeclarationFromLine,
   reviewerSeverityFromLine as rawReviewerSeverityFromLine,
 } from "./plan-validator-bounds.mjs";
 import {
@@ -645,6 +646,10 @@ export function reviewerSeverityFromLine(value) {
   return rawReviewerSeverityFromLine(normalizeMarkdownInline(value));
 }
 
+export function reviewerSeverityDeclarationFromLine(value) {
+  return rawReviewerSeverityDeclarationFromLine(normalizeMarkdownInline(value));
+}
+
 function isDispositionHeaderCell(cell) {
   return /^(?:(?:final|finding) )?(?:disposition|resolution|status|result|outcome)$/iu.test(
     normalizeMarkdownInline(cell),
@@ -922,7 +927,7 @@ function exactDeclarations(line, { normalizeReviewer = true } = {}) {
     }
     if (
       ROOT_REVIEWER_SEVERITY_PATTERN.test(candidate) ||
-      (normalizeReviewer && reviewerSeverityFromLine(candidate) !== undefined)
+      (normalizeReviewer && reviewerSeverityDeclarationFromLine(candidate) !== undefined)
     ) {
       reviewerSeverities.add("reviewer");
     }
@@ -1067,6 +1072,7 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
         : 0;
     const relativeIndent = Math.max(0, view.indent - listIndent);
     let maskedLine;
+    let fenced = inFence;
     let code =
       unsupportedText.length === 0 && (inFence || (relativeIndent >= 4 && !paragraphActive));
     if (opener !== undefined) {
@@ -1076,6 +1082,7 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
       const nextOpener = fenceOpener(view);
       if (nextOpener !== undefined) {
         opener = nextOpener;
+        fenced = true;
         if (nextOpener.container.tokens.length === 0 && !listContinuation) listStack = [];
         code = true;
       }
@@ -1100,6 +1107,7 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
         code,
         container: view,
         content: view.tokens.length > 0 ? view.rest : visibleLine.trimStart(),
+        fenced,
         indent: currentIndent,
         index: lineToken.index,
         lineNumber: records.length + 1,
@@ -1202,18 +1210,25 @@ function assertNoHiddenDuplicate(kind, record) {
   );
 }
 
-export function assertStructuralCensus(records, canonicalTaskIds = []) {
+export function assertStructuralCensus(
+  records,
+  canonicalTaskIds = [],
+  { releaseMode = false } = {},
+) {
   const root = rootDeclarations(records);
   const canonicalTaskSet = new Set(canonicalTaskIds);
   for (const record of records) {
-    const normalizedReviewerSeverity = record.code
+    const normalizedReviewerSeverity = record.fenced
       ? undefined
       : reviewerSeverityFromLine(record.line);
     const renderedReviewerSeverity =
-      (record.code ? undefined : reviewerSeverityFromLine(record.visibleLine)) ??
-      (record.code ? undefined : reviewerSeverityFromLine(record.content)) ??
+      (record.fenced ? undefined : reviewerSeverityFromLine(record.visibleLine)) ??
+      (record.fenced ? undefined : reviewerSeverityFromLine(record.content)) ??
       normalizedReviewerSeverity;
-    const declarations = exactDeclarations(record.line, { normalizeReviewer: !record.code });
+    const declarations = exactDeclarations(record.line, {
+      normalizeReviewer: !record.code || !record.fenced,
+    });
+    const hasReviewerDeclaration = declarations.reviewerSeverities.size > 0;
     const hiddenOrNested = !record.rootBlock || record.unsupportedText.length > 0;
     if (!record.code && hiddenOrNested && declarations.findingHeaders.size > 0) {
       assertNoHiddenDuplicate("finding table declaration", record);
@@ -1225,10 +1240,8 @@ export function assertStructuralCensus(records, canonicalTaskIds = []) {
       !record.code &&
       record.unsupportedText.length === 0 &&
       (record.rootBlock || record.rootListItem) &&
-      (!/severity/iu.test(record.line) ||
-        ((ROOT_REVIEWER_SEVERITY_PATTERN.test(record.line) ||
-          normalizedReviewerSeverity !== undefined) &&
-          renderedReviewerSeverity !== undefined))
+      (!hasReviewerDeclaration || renderedReviewerSeverity !== undefined) &&
+      (!releaseMode || !hasReviewerDeclaration)
     ) {
       continue;
     }
@@ -1247,7 +1260,8 @@ export function assertStructuralCensus(records, canonicalTaskIds = []) {
     if ([...declarations.findingRows].some((row) => root.findingRows.has(row))) {
       assertNoHiddenDuplicate("finding evidence declaration", record);
     }
-    if (!record.code && declarations.reviewerSeverities.size > 0)
+    if (hasReviewerDeclaration && !record.fenced) {
       assertNoHiddenDuplicate("reviewer finding declaration", record);
+    }
   }
 }

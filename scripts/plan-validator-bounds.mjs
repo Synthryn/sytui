@@ -11,6 +11,8 @@ export const MAX_INLINE_INPUT_LENGTH = MAX_PLAN_FILE_BYTES;
 
 const REVIEWER_SEVERITY_PATTERN =
   /^ {0,3}(?:[-*][ \t]+)?\*{0,2}Severity\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
+const REVIEWER_SEVERITY_DECLARATION_PATTERN =
+  /^ {0,3}(?:[-*][ \t]+)?\*{0,2}Severity\s*:\s*(.*?)\s*$/iu;
 
 export function assertMarkdownInputBounds(source) {
   if (typeof source !== "string") throw new TypeError("plan source must be text");
@@ -94,6 +96,11 @@ export function reviewerSeverityFromLine(line) {
   if (match === null) return undefined;
   const severity = match[1].replaceAll("*", "").trim().toUpperCase();
   return /^P[0-3]$/u.test(severity) ? severity : undefined;
+}
+
+export function reviewerSeverityDeclarationFromLine(line) {
+  const match = line.match(REVIEWER_SEVERITY_DECLARATION_PATTERN);
+  return match === null ? undefined : match[1];
 }
 
 export function htmlTagBoundaryEnds(value) {

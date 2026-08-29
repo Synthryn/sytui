@@ -385,7 +385,7 @@ function parseTask(records, heading, nextHeading, seen, releaseMode) {
 export function parsePlan(source, { canonicalTaskIds = [], releaseMode = false } = {}) {
   if (typeof source !== "string") throw new TypeError("plan source must be text");
   const records = markdownLineRecords(source, { releaseMode });
-  assertStructuralCensus(records, canonicalTaskIds);
+  assertStructuralCensus(records, canonicalTaskIds, { releaseMode });
   const headings = [];
   for (const [recordIndex, record] of records.entries()) {
     if (record.code) continue;
@@ -706,7 +706,16 @@ function isReviewerBlockLine(record) {
 function isReviewerSeverityRecord(record) {
   return (
     reviewerSeverityFromLine(record.maskedLine) !== undefined ||
-    reviewerSeverityFromLine(record.content) !== undefined
+    reviewerSeverityFromLine(record.content) !== undefined ||
+    reviewerSeverityFromLine(record.line) !== undefined
+  );
+}
+
+function reviewerSeverityFromRecord(record) {
+  return (
+    reviewerSeverityFromLine(record.maskedLine) ??
+    reviewerSeverityFromLine(record.content) ??
+    reviewerSeverityFromLine(record.line)
   );
 }
 
@@ -775,8 +784,7 @@ function assertFindingBlocks(source) {
   for (let index = 0; index < records.length; index += 1) {
     const record = records[index];
     if (record.code) continue;
-    const reviewerSeverity =
-      reviewerSeverityFromLine(record.maskedLine) ?? reviewerSeverityFromLine(record.content);
+    const reviewerSeverity = reviewerSeverityFromRecord(record);
     const findingMatch =
       record.maskedLine.match(FINDING_START_PATTERN) ??
       record.content.match(FINDING_START_CONTENT_PATTERN);
@@ -838,8 +846,7 @@ function assertNoNestedFindingDeclarations(source) {
     const field =
       record.maskedLine.match(FINDING_FIELD_PATTERN) ??
       record.content.match(FINDING_FIELD_CONTENT_PATTERN);
-    const reviewerSeverity =
-      reviewerSeverityFromLine(record.maskedLine) ?? reviewerSeverityFromLine(record.content);
+    const reviewerSeverity = reviewerSeverityFromRecord(record);
     const cells = findingTableCells(record.maskedLine);
     if (
       finding !== null ||
@@ -869,8 +876,7 @@ function assertNoFindingBlocks(source, canonicalTable) {
     const finding =
       line.match(FINDING_START_PATTERN)?.[1]?.trim() ??
       record.content.match(FINDING_START_CONTENT_PATTERN)?.[1]?.trim();
-    const reviewerSeverity =
-      reviewerSeverityFromLine(line) ?? reviewerSeverityFromLine(record.content);
+    const reviewerSeverity = reviewerSeverityFromRecord(record);
     if (reviewerSeverity !== undefined) {
       throw new Error(
         `plan reviewer finding block is not allowed in the canonical table: ${reviewerSeverity}`,
