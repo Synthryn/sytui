@@ -3,6 +3,7 @@ import {
   Button,
   CodeBlock,
   CommandPalette,
+  createActionBinding,
   Dialog,
   Editor,
   Markdown,
@@ -33,6 +34,27 @@ const TABLE_ROWS: readonly TableRow[] = Object.freeze([
   Object.freeze({ id: 102n, cells: ["tests", "running", "8s"], commandId: "table.select" }),
   Object.freeze({ id: 103n, cells: ["release", "queued", "--"], commandId: "table.select" }),
   Object.freeze({ id: 104n, cells: ["docs", "ready", "3s"], commandId: "table.select" }),
+]);
+
+const EDITOR_BINDINGS = Object.freeze([
+  createActionBinding({
+    commandId: "editor.focus",
+    title: "focus run note",
+    keyboardRoutes: [{ keys: ["Control+Enter"] }],
+    pointerRoutes: [],
+  }),
+  createActionBinding({
+    commandId: "editor.save",
+    title: "save editor",
+    keyboardRoutes: [{ keys: ["Control+S"] }],
+    pointerRoutes: [],
+  }),
+  createActionBinding({
+    commandId: "editor.cancel",
+    title: "cancel editor",
+    keyboardRoutes: [{ keys: ["Escape"] }],
+    pointerRoutes: [],
+  }),
 ]);
 
 export function renderAgentConsoleView(
@@ -130,6 +152,7 @@ function renderOutputPanel(
                   placeholder: "write a note",
                   controller: controllers.editor,
                   height: 3,
+                  bindings: EDITOR_BINDINGS,
                   saveCommandId: "editor.save",
                   cancelCommandId: "editor.cancel",
                 }),
