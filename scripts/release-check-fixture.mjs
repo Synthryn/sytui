@@ -80,7 +80,13 @@ export function writeMinimalReleaseFixture() {
   }
   cpSync(join(ROOT, "rust-toolchain.toml"), join(fixture, "rust-toolchain.toml"));
   cpSync(join(ROOT, "release-toolchain.json"), join(fixture, "release-toolchain.json"));
+  cpSync(join(ROOT, "Cargo.toml"), join(fixture, "Cargo.toml"));
   cpSync(join(ROOT, "Cargo.lock"), join(fixture, "Cargo.lock"));
+  for (const directoryName of ["sytui-protocol", "sytui-engine", "sytui-terminal", "sytui-napi"]) {
+    const directory = join(fixture, "crates", directoryName);
+    mkdirSync(directory, { recursive: true });
+    cpSync(join(ROOT, `crates/${directoryName}/Cargo.toml`), join(directory, "Cargo.toml"));
+  }
   writeTrustedRustupFixture(fixture);
   cpSync(
     join(ROOT, "packages/sytui/release-metadata.json"),

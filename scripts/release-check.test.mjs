@@ -130,6 +130,24 @@ void test("rejects altered legal assets and native fallback metadata", () => {
   }
 });
 
+void test("rejects publishable or unlicensed Rust workspace members", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const workspacePath = join(fixture, "Cargo.toml");
+    const workspaceSource = readFileSync(workspacePath, "utf8");
+    writeFileSync(workspacePath, workspaceSource.replace('license = "MIT"', 'license = "ISC"'));
+    assert.throws(() => assertReleaseContract(fixture), /Rust workspace license is not MIT/u);
+    writeFileSync(workspacePath, workspaceSource);
+
+    const memberPath = join(fixture, "crates/sytui-napi/Cargo.toml");
+    const memberSource = readFileSync(memberPath, "utf8");
+    writeFileSync(memberPath, memberSource.replace("publish.workspace = true", "publish = true"));
+    assert.throws(() => assertReleaseContract(fixture), /sytui-napi is publishable/u);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
 void test("parses only the documented command modes", () => {
   assert.deepEqual(parseArguments([]), { help: false, publishDryRun: false });
   assert.deepEqual(parseArguments(["--publish-dry-run"]), { help: false, publishDryRun: true });

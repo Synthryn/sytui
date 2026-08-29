@@ -335,9 +335,13 @@ export function assertPackedNativeProvenance(tarball, environment, options) {
 export function assertNativePackageProvenance(packageDirectory, { requireAggregate = false } = {}) {
   const nativeDirectory = join(packageDirectory, "dist/native");
   const manifest = JSON.parse(readFileSync(join(nativeDirectory, "manifest.json"), "utf8"));
+  const provenance = JSON.parse(readFileSync(join(nativeDirectory, "provenance.json"), "utf8"));
   const config = JSON.parse(readFileSync(join(packageDirectory, "native-artifacts.json"), "utf8"));
   if (!Array.isArray(config.cells) || !Array.isArray(manifest.artifacts)) {
     throw new Error("native package provenance has incomplete cell records");
+  }
+  if ((manifest.aggregate === true) !== (provenance.aggregate === true)) {
+    throw new Error("native package provenance aggregate identity is inconsistent");
   }
   const records = new Map();
   for (const record of manifest.artifacts) {
@@ -351,7 +355,6 @@ export function assertNativePackageProvenance(packageDirectory, { requireAggrega
   }
   if (requireAggregate) {
     const checksums = JSON.parse(readFileSync(join(nativeDirectory, "checksums.json"), "utf8"));
-    const provenance = JSON.parse(readFileSync(join(nativeDirectory, "provenance.json"), "utf8"));
     assertNativeAggregateRecords({ config, manifest, checksums, provenance });
   }
   const inventory = assertNativeDependencyInventory({ verifyLockedMetadata: false });

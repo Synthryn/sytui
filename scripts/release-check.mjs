@@ -15,6 +15,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertSupportedReleaseHost, createReleaseEnvironment } from "./release-environment.mjs";
 import { assertPlan } from "./plan-validator.mjs";
+import { assertRustLegalAssets } from "./release-rust-legal.mjs";
 
 export { assertPlan, assertSupportedReleaseHost, createReleaseEnvironment };
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -717,6 +718,7 @@ export function assertReleaseContract(root = ROOT) {
   }
   assertPackageClosure(metadata, entries);
   assertLegalAssets(root, entries);
+  assertRustLegalAssets(root);
   assertNoMigrationSwitches(root, entries);
   assertNativeConfig(nativeConfig(root));
 

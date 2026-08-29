@@ -1060,6 +1060,9 @@ export function assertPackedNativeProvenance(
       parseJson(provenancePath, "native build provenance"),
       "native build provenance",
     );
+    if ((manifest.aggregate === true) !== (provenance.aggregate === true)) {
+      throw new Error("packed native provenance aggregate identity is inconsistent");
+    }
     const entries = packedArchiveEntries(tarball, environment);
     assertPackedManifest(manifest, config, schema);
     assertPackedChecksums(checksums, config);

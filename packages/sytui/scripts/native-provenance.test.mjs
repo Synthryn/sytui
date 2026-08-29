@@ -31,6 +31,7 @@ import {
   assertNativeDependencyInventory,
   assertNativeBuildProvenanceDocument,
   createNativeArtifactAttestation,
+  expectedSpecIdentity,
   generateNativeDependencyInventory,
   nativeBuildInputPaths,
   sourceTreeSha256,
@@ -580,6 +581,19 @@ test("native source provenance covers workspace inputs and rejects an isolated s
     assert.throws(() => assertNativeBuildInputsClean({ root: fixture }), /dirty or untracked/u);
     writeFileSync(sourcePath, original);
     assert.doesNotThrow(() => assertNativeBuildInputsClean({ root: fixture }));
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+test("native provenance rejects self-inconsistent spec manifest digests", () => {
+  const fixture = createCommittedSourceFixture("sytui-provenance-spec-fixture");
+  const manifestPath = join(fixture, "spec/sytui/native-slice-manifest.json");
+  try {
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.manifestDigest = "0".repeat(64);
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+    assert.throws(() => expectedSpecIdentity(fixture), /native slice manifest digest is stale/u);
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }

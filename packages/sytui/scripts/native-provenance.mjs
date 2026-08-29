@@ -17,7 +17,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
 import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
-import { formatGeneratedJson, prettyJson } from "./native-provenance-format.mjs";
+import * as provenanceFormat from "./native-provenance-format.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
@@ -654,10 +654,7 @@ export function renderNativeNotice(inventory) {
 
 function gitRevision(root = REPOSITORY_ROOT) {
   const configured = root === REPOSITORY_ROOT ? process.env.SYTUI_SOURCE_REVISION : undefined;
-  const revision = execFileSync("git", ["--no-replace-objects", "rev-parse", "HEAD"], {
-    cwd: root,
-    encoding: "utf8",
-  }).trim();
+  const revision = provenanceFormat.runTrustedGit(["rev-parse", "HEAD"], root).trim();
   if (!SOURCE_REVISION_PATTERN.test(revision))
     throw new Error("native provenance Git revision is invalid");
   if (configured !== undefined && !SOURCE_REVISION_PATTERN.test(configured))
@@ -706,12 +703,14 @@ function targetDescriptor() {
   return Object.freeze({ triple: target, platform: process.platform, arch: process.arch, libc });
 }
 
-function expectedSpecIdentity(root = REPOSITORY_ROOT) {
+export function expectedSpecIdentity(root = REPOSITORY_ROOT) {
   const nativeManifest = readJson(
     join(root, "spec/sytui/native-slice-manifest.json"),
     "native slice manifest",
   );
   const specManifest = readJson(join(root, "spec/sytui/manifest.json"), "spec manifest");
+  provenanceFormat.assertCanonicalManifestDigest(nativeManifest, "native slice manifest", sha256);
+  provenanceFormat.assertCanonicalManifestDigest(specManifest, "spec manifest", sha256);
   const spec = Object.freeze({
     contractId: nativeManifest.contractId,
     contractRevision: nativeManifest.revision,
@@ -823,10 +822,9 @@ function nativeBuildInputRecords(root = REPOSITORY_ROOT) {
 export function assertNativeBuildInputsClean({ root = REPOSITORY_ROOT } = {}) {
   let output;
   try {
-    output = execFileSync(
-      "git",
+    output = provenanceFormat.runTrustedGit(
       ["status", "--porcelain=v1", "--untracked-files=all", "--", ...NATIVE_PROVENANCE_INPUT_PATHS],
-      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      root,
     );
   } catch (error) {
     throw new Error("native provenance could not inspect native build input status", {
@@ -1000,7 +998,7 @@ export function createNativeArtifactAttestation({
     buildRecords: Object.freeze({ manifest, checksums, provenance }),
   };
   assertAttestationShape(payload, buildInputRoot);
-  writeFileSync(metadataPath, prettyJson(payload));
+  writeFileSync(metadataPath, provenanceFormat.prettyJson(payload));
   return Object.freeze(payload);
 }
 
@@ -1160,17 +1158,16 @@ export function assertNativeArtifactAttestation({
 }
 
 export function writeNativeDependencyInventory(inventory = generateNativeDependencyInventory()) {
-  writeFileSync(INVENTORY_PATH, prettyJson(inventory));
-  formatGeneratedJson(INVENTORY_PATH);
+  writeFileSync(INVENTORY_PATH, provenanceFormat.prettyJson(inventory));
+  provenanceFormat.formatGeneratedJson(INVENTORY_PATH);
   writeFileSync(ROOT_NOTICE_PATH, renderNativeNotice(inventory));
   return inventory;
 }
 
-function verifyCell(cellId) {
+function verifyCell(cellId, inventory = assertNativeDependencyInventory()) {
   const cell = configCell(cellId);
   const artifactPath = join(HOST_ROOT, cell.artifact);
   const metadataPath = join(HOST_ROOT, cell.attestation);
-  const inventory = assertNativeDependencyInventory({ verifyLockedMetadata: false });
   return assertNativeArtifactAttestation({
     artifactPath,
     metadataPath,
@@ -1198,8 +1195,9 @@ function verifyAggregateCells() {
     join(HOST_ROOT, BUILD_RECORD_PATHS.provenance),
     "native build provenance",
   );
+  const inventory = assertNativeDependencyInventory();
   const cells = assertNativeAggregateRecords({ config, manifest, checksums, provenance });
-  for (const cell of cells) verifyCell(cell.id);
+  for (const cell of cells) verifyCell(cell.id, inventory);
   return cells.length;
 }
 
