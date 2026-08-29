@@ -1293,6 +1293,16 @@ struct SourceUnit {
     replacement: bool,
 }
 
+struct SourceUnitContext<'a> {
+    decoded: &'a crate::unicode::DecodedText,
+    display: &'a [u8],
+    source: &'a [u8],
+    source_utf16_boundaries: &'a [usize],
+    normalized_offset: usize,
+    source_offset: usize,
+    source_utf16_offset: usize,
+}
+
 fn source_units_for_run(
     run: &TextRun,
     decoded: &crate::unicode::DecodedText,
@@ -1328,7 +1338,17 @@ fn source_units_for_run(
     let source_text = std::str::from_utf8(source).map_err(|_| TextRunError::InvalidSourceMap)?;
     let source_utf16_boundaries = source_utf16_boundaries(source_text);
     let display = decoded.text.as_bytes();
+    let context = SourceUnitContext {
+        decoded,
+        display,
+        source,
+        source_utf16_boundaries: &source_utf16_boundaries,
+        normalized_offset,
+        source_offset,
+        source_utf16_offset,
+    };
     let mut units = Vec::with_capacity(decoded.units.len());
+    let mut decoded_unit_cursor = 0_usize;
     let mut display_cursor = 0_usize;
     let mut source_cursor = 0_usize;
     for range in ranges {
@@ -1347,34 +1367,32 @@ fn source_units_for_run(
         }
         append_identity_units(
             &mut units,
-            decoded,
-            display,
+            &context,
+            &mut decoded_unit_cursor,
             display_cursor,
             range.display_start,
-            source,
             source_cursor,
             range.source_start,
-            &source_utf16_boundaries,
-            normalized_offset,
-            source_offset,
-            source_utf16_offset,
         )?;
-        let mut mapped = false;
+        let mapped_start = decoded_unit_cursor;
         let source_utf16_start = *source_utf16_boundaries
             .get(range.source_start)
             .ok_or(TextRunError::InvalidSourceMap)?;
         let source_utf16_end =
             *source_utf16_boundaries.get(range.source_end).ok_or(TextRunError::InvalidSourceMap)?;
-        for unit in &decoded.units {
-            if unit.normalized_start < range.display_start
-                || unit.normalized_end > range.display_end
-            {
-                continue;
-            }
-            if unit.normalized_start != range.display_start && !mapped {
+        while let Some(unit) = decoded.units.get(decoded_unit_cursor) {
+            if unit.normalized_start < range.display_start {
                 return Err(TextRunError::InvalidSourceMap);
             }
-            mapped = true;
+            if unit.normalized_start >= range.display_end {
+                break;
+            }
+            if unit.normalized_end > range.display_end {
+                return Err(TextRunError::InvalidSourceMap);
+            }
+            if unit.normalized_start != range.display_start && decoded_unit_cursor == mapped_start {
+                return Err(TextRunError::InvalidSourceMap);
+            }
             units.push(SourceUnit {
                 normalized_end: normalized_offset.saturating_add(unit.normalized_end),
                 source_start: source_offset.saturating_add(range.source_start),
@@ -1383,8 +1401,9 @@ fn source_units_for_run(
                 source_utf16_end: source_utf16_offset.saturating_add(source_utf16_end),
                 replacement: unit.replacement,
             });
+            decoded_unit_cursor += 1;
         }
-        if !mapped {
+        if decoded_unit_cursor == mapped_start {
             return Err(TextRunError::InvalidSourceMap);
         }
         display_cursor = range.display_end;
@@ -1392,17 +1411,12 @@ fn source_units_for_run(
     }
     append_identity_units(
         &mut units,
-        decoded,
-        display,
+        &context,
+        &mut decoded_unit_cursor,
         display_cursor,
         display.len(),
-        source,
         source_cursor,
         source.len(),
-        &source_utf16_boundaries,
-        normalized_offset,
-        source_offset,
-        source_utf16_offset,
     )?;
     if display_cursor > display.len() || source_cursor > source.len() {
         return Err(TextRunError::InvalidSourceMap);
@@ -1415,35 +1429,37 @@ fn source_units_for_run(
 
 fn append_identity_units(
     units: &mut Vec<SourceUnit>,
-    decoded: &crate::unicode::DecodedText,
-    display: &[u8],
+    context: &SourceUnitContext<'_>,
+    decoded_unit_cursor: &mut usize,
     display_start: usize,
     display_end: usize,
-    source: &[u8],
     source_start: usize,
     source_end: usize,
-    source_utf16_boundaries: &[usize],
-    normalized_offset: usize,
-    source_offset: usize,
-    source_utf16_offset: usize,
 ) -> Result<(), TextRunError> {
     if display_end < display_start
-        || source_start > source.len()
+        || source_start > context.source.len()
         || source_end < source_start
-        || source_end > source.len()
+        || source_end > context.source.len()
         || display_end.saturating_sub(display_start) != source_end.saturating_sub(source_start)
     {
         return Err(TextRunError::InvalidSourceMap);
     }
     let length = display_end.saturating_sub(display_start);
-    if source_start.saturating_add(length) > source.len()
-        || display.get(display_start..display_end) != source.get(source_start..source_end)
+    if source_start.saturating_add(length) > context.source.len()
+        || context.display.get(display_start..display_end)
+            != context.source.get(source_start..source_end)
     {
         return Err(TextRunError::InvalidSourceMap);
     }
-    for unit in &decoded.units {
-        if unit.normalized_start < display_start || unit.normalized_end > display_end {
-            continue;
+    while let Some(unit) = context.decoded.units.get(*decoded_unit_cursor) {
+        if unit.normalized_start < display_start {
+            return Err(TextRunError::InvalidSourceMap);
+        }
+        if unit.normalized_start >= display_end {
+            break;
+        }
+        if unit.normalized_end > display_end {
+            return Err(TextRunError::InvalidSourceMap);
         }
         let relative_start = unit.normalized_start - display_start;
         let relative_end = unit.normalized_end - display_start;
@@ -1451,19 +1467,23 @@ fn append_identity_units(
             source_start.checked_add(relative_start).ok_or(TextRunError::InvalidSourceMap)?;
         let source_unit_end =
             source_start.checked_add(relative_end).ok_or(TextRunError::InvalidSourceMap)?;
-        let source_utf16_start = *source_utf16_boundaries
+        let source_utf16_start = *context
+            .source_utf16_boundaries
             .get(source_unit_start)
             .ok_or(TextRunError::InvalidSourceMap)?;
-        let source_utf16_end =
-            *source_utf16_boundaries.get(source_unit_end).ok_or(TextRunError::InvalidSourceMap)?;
+        let source_utf16_end = *context
+            .source_utf16_boundaries
+            .get(source_unit_end)
+            .ok_or(TextRunError::InvalidSourceMap)?;
         units.push(SourceUnit {
-            normalized_end: normalized_offset.saturating_add(unit.normalized_end),
-            source_start: source_offset.saturating_add(source_unit_start),
-            source_end: source_offset.saturating_add(source_unit_end),
-            source_utf16_start: source_utf16_offset.saturating_add(source_utf16_start),
-            source_utf16_end: source_utf16_offset.saturating_add(source_utf16_end),
+            normalized_end: context.normalized_offset.saturating_add(unit.normalized_end),
+            source_start: context.source_offset.saturating_add(source_unit_start),
+            source_end: context.source_offset.saturating_add(source_unit_end),
+            source_utf16_start: context.source_utf16_offset.saturating_add(source_utf16_start),
+            source_utf16_end: context.source_utf16_offset.saturating_add(source_utf16_end),
             replacement: unit.replacement,
         });
+        *decoded_unit_cursor += 1;
     }
     Ok(())
 }
@@ -1986,6 +2006,50 @@ mod tests {
 
         assert_eq!(frame.spans()[0].source_range(), (0, 3));
         assert_eq!(frame.spans()[0].source_utf16_range(), (0, 1));
+    }
+
+    #[test]
+    fn alternating_mapped_ranges_preserve_offsets_at_scale() {
+        const PAIRS: usize = 8_192;
+        let mut display = Vec::with_capacity(PAIRS * 2);
+        let mut source = Vec::with_capacity(PAIRS * 5);
+        let mut ranges = Vec::with_capacity(PAIRS);
+        for pair in 0..PAIRS {
+            display.push(b'a');
+            source.push(b'a');
+            let display_start = pair * 4 + 1;
+            let source_start = pair * 5 + 1;
+            display.push(0xff);
+            source.extend_from_slice("😀".as_bytes());
+            ranges.push(super::SourceMapRange {
+                display_start,
+                display_end: display_start + 3,
+                source_start,
+                source_end: source_start + 4,
+            });
+        }
+        let mapped = TextRun::new_with_source_map(display, source, ranges, TextStyle::new(10))
+            .expect("mapped run");
+        let buffer = TextRunBuffer::new(&[mapped], default_unicode_profile()).expect("buffer");
+        let frame = buffer.layout(PAIRS * 4, TextLayoutOptions::default()).expect("layout");
+
+        assert_eq!(frame.spans().len(), PAIRS * 2);
+        for pair in 0..PAIRS {
+            let source_start = pair * 5;
+            let source_utf16_start = pair * 3;
+            let identity = &frame.spans()[pair * 2];
+            assert_eq!(identity.text(), "a");
+            assert_eq!(identity.source_range(), (source_start, source_start + 1));
+            assert_eq!(identity.source_utf16_range(), (source_utf16_start, source_utf16_start + 1));
+
+            let replacement = &frame.spans()[pair * 2 + 1];
+            assert_eq!(replacement.text(), "�");
+            assert_eq!(replacement.source_range(), (source_start + 1, source_start + 5));
+            assert_eq!(
+                replacement.source_utf16_range(),
+                (source_utf16_start + 1, source_utf16_start + 3)
+            );
+        }
     }
 
     #[test]
