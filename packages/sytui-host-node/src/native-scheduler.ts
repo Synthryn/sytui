@@ -9,8 +9,10 @@ import type {
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
 import type { SemanticEventBatch } from "./event-decoder.ts";
 import {
+  admitNativeReconciliation,
   drainNativeCommitEvents,
   drainNativeInputSource,
+  isFullFrameSubmission,
   type NativeSliceSourceDrainResult,
 } from "./native-scheduler-drain.ts";
 import { isNativeError, isNativeUint8Array, nativeFailure } from "./native-safe.ts";
@@ -650,9 +652,13 @@ export class NativeSliceScheduler {
         try {
           const nextBatch = await this.#reconcile(reconciliation);
           if (!this.#closed && !(this.#signal?.aborted ?? false) && nextBatch !== null) {
-            acknowledgement = this.#commit(nextBatch);
-            this.#registerAdmission(acknowledgement, nextBatch);
-            this.#onCommitAdmitted?.(acknowledgement, nextBatch);
+            acknowledgement = admitNativeReconciliation(
+              nextBatch,
+              this.#commit.bind(this),
+              this.#registerAdmission.bind(this),
+              this.#onCommitAdmitted,
+              this.#failTerminal.bind(this),
+            );
           }
         } catch (error: unknown) {
           if (
@@ -876,14 +882,6 @@ function uniqueFailures(failures: readonly unknown[]): unknown[] {
 
 function isPriority(value: unknown): value is NativeSlicePriority {
   return value === "input" || value === "commit" || value === "fair";
-}
-
-function isFullFrameSubmission(submission: NativeCommitSubmission | Uint8Array): boolean {
-  try {
-    return !isNativeUint8Array(submission) && submission.context?.fullFrame === true;
-  } catch {
-    return false;
-  }
 }
 
 export function createNativeSliceScheduler(

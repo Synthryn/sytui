@@ -207,6 +207,40 @@ function isCommitSubmission(value: unknown): value is NativeSliceCommitSubmissio
   }
 }
 
+export function isFullFrameSubmission(submission: NativeSliceCommitSubmission): boolean {
+  try {
+    return !isNativeUint8Array(submission) && submission.context?.fullFrame === true;
+  } catch {
+    return false;
+  }
+}
+
+export function admitNativeReconciliation(
+  submission: NativeSliceCommitSubmission,
+  commit: (submission: NativeSliceCommitSubmission) => NativeCommitAcknowledgement,
+  registerAdmission: (
+    acknowledgement: NativeCommitAcknowledgement,
+    submission: NativeSliceCommitSubmission,
+  ) => void,
+  onCommitAdmitted: NativeSliceAdmissionHandler | undefined,
+  onTerminalFailure: (error: unknown) => void,
+): NativeCommitAcknowledgement {
+  const fullFrame = isFullFrameSubmission(submission);
+  try {
+    const acknowledgement = commit(submission);
+    registerAdmission(acknowledgement, submission);
+    onCommitAdmitted?.(acknowledgement, submission);
+    return acknowledgement;
+  } catch (error: unknown) {
+    if (fullFrame) {
+      const failure = nativeFailure(error, "native full-frame admission failed");
+      onTerminalFailure(failure);
+      throw failure;
+    }
+    throw error;
+  }
+}
+
 function normalizeRecovery(
   recovery: NativeSliceCommitRecovery,
   transaction: string | null,

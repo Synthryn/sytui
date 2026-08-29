@@ -1153,6 +1153,32 @@ describe("native slice scheduler", () => {
     expect(fixture.disposeCalls()).toBe(1);
   });
 
+  it("fails closed when direct full-frame admission throws", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "seed", nodeCount: 0 }]);
+    const failure = new Error("native full-frame admission threw");
+    let terminalCallbacks = 0;
+    const session: NativeSessionHandle = {
+      ...fixture.session,
+      commitWithContext: () => {
+        throw failure;
+      },
+    };
+    const scheduler = new NativeSliceScheduler({
+      session,
+      onTerminalFailure: () => {
+        terminalCallbacks += 1;
+      },
+      reconcile: () => ({ bytes: Uint8Array.of(1), context: duplicateContext }),
+    });
+
+    await expect(scheduler.wake()).rejects.toBe(failure);
+    await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+
+    expect(scheduler.closed).toBe(true);
+    expect(terminalCallbacks).toBe(1);
+    expect(fixture.disposed()).toBe(true);
+  });
+
   it("recovers an identified ordinary admission while a full-frame admission is pending", async () => {
     const failure = new Error("native ordinary worker failed beside a full-frame admission");
     const fixture = concurrentAdmissionFailureFixture(failure);
