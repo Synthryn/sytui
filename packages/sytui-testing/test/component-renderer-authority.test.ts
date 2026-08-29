@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createInputInteractionArtifactSnapshot, type NativeFrameSnapshot } from "@sytui/host-node";
+import { type NativeFrameSnapshot } from "@sytui/host-node";
 import { createViewportElement, Overlay, Portal, Text, View } from "@sytui/jsx";
 
 import { testRender } from "../src/component-renderer.ts";
@@ -7,6 +7,10 @@ import {
   NativeComponentRenderer,
   projectNativeComponentRender,
 } from "../src/component-renderer-native.ts";
+import {
+  prepareComponentRender,
+  type PreparedComponentRender,
+} from "../src/component-renderer-commit.ts";
 import { hashJson } from "../src/diagnostics-shared.ts";
 import { outputFor } from "../src/component-renderer-helpers.ts";
 import { createRenderDiagnostic } from "../src/diagnostics-render.ts";
@@ -214,54 +218,55 @@ describe("component renderer authority", () => {
   });
 
   it("projects deliberately divergent native text and geometry into public output", () => {
-    const sourceRenderer = testRender(
-      View({
-        children: Text({ text: "typescript source" }),
-        style: {
-          layout: { height: { kind: "cells", value: 1 }, width: { kind: "cells", value: 17 } },
-        },
-      }),
-      {
-        baseRevision: null,
-        revision: 1n,
-        sessionGeneration: 1n,
-        viewport: { columns: 24, rows: 2 },
+    const viewport = { columns: 24, rows: 2 };
+    const sourceElement = View({
+      children: Text({ text: "typescript source" }),
+      style: {
+        layout: { height: { kind: "cells", value: 1 }, width: { kind: "cells", value: 17 } },
       },
-    );
-    const source = sourceRenderer.output;
-    const rendered = Object.freeze({ ...source, result: source.rendered });
-    const artifacts = createInputInteractionArtifactSnapshot({
-      accessibility: rendered.result.accessibility,
-      bindings: rendered.result.bindings,
-      commandTargets: rendered.result.commandTargets,
-      focusOrder: rendered.result.focusOrder,
-      focusScopes: rendered.result.focusScopes,
-      hitRegions: rendered.result.hitRegions,
-      parents: rendered.result.parents,
-      sceneRevision: rendered.result.frame.sceneRevision,
-      sessionGeneration: rendered.result.accessibility.sessionGeneration,
-      targets: rendered.result.targets,
     });
+    const sourceRenderer = testRender(sourceElement, { viewport });
+    const prepared = prepareComponentRender({
+      baseRevision: null,
+      element: sourceElement,
+      focusedNodeId: null,
+      inputSelection: undefined,
+      revision: 1n,
+      sessionGeneration: 1n,
+      styleEnvironment: undefined,
+      styleState: undefined,
+      theme: undefined,
+      themeProfileHash: undefined,
+      unicodeProfile: undefined,
+      viewport,
+    });
+    const { artifacts, semantic } = requirePreparedRender(prepared);
+    const sourceNativeEvidence = sourceRenderer.output.rendered;
     const native = new NativeComponentRenderer(1n);
     try {
-      const divergent = Object.freeze({
-        ...rendered,
-        element: View({
-          children: Text({ text: "native source" }),
-          style: {
-            layout: {
-              height: { kind: "cells", value: 1 },
-              width: { kind: "cells", value: 8 },
-            },
+      const divergent = View({
+        children: Text({ text: "native source" }),
+        style: {
+          layout: {
+            height: { kind: "cells", value: 1 },
+            width: { kind: "cells", value: 8 },
           },
-        }),
+        },
       });
       const commit = native.commit({
         artifacts,
-        rendered: divergent,
-        viewport: { columns: 24, rows: 2 },
+        element: semantic.element,
+        nativeRoot: divergent,
+        scene: semantic.scene,
+        styleEnvironment: semantic.styleEnvironment,
+        syntheticNodeIds: semantic.syntheticNodeIds,
+        targetIdentities: semantic.targetIdentities,
+        theme: semantic.theme,
+        themeProfileHash: semantic.themeProfileHash,
+        unicodeProfile: semantic.unicodeProfile,
+        viewport,
       });
-      const projected = projectNativeComponentRender(rendered, artifacts, commit);
+      const projected = projectNativeComponentRender(semantic, artifacts, commit);
       const output = outputFor(projected.rendered, [], null, commit);
       const { geometry, nativeFrame } = nativeVisualEvidenceFromCommit(commit);
 
@@ -282,9 +287,9 @@ describe("component renderer authority", () => {
         { isOverlay: false, sourceOrder: 1, width: 8, x: 0, y: 0, zIndex: 0 },
         { isOverlay: false, sourceOrder: 2, width: 8, x: 0, y: 0, zIndex: 0 },
       ]);
-      expect(rendered.result.layout.placements.map((placement) => placement.rect.width)).toEqual([
-        24, 17, 17,
-      ]);
+      expect(
+        sourceNativeEvidence.layout.placements.map((placement) => placement.rect.width),
+      ).toEqual([24, 17, 17]);
 
       const diagnostic = createRenderDiagnostic(output);
       expect(diagnostic.revisions).toEqual({
@@ -328,6 +333,13 @@ describe("component renderer authority", () => {
     }
   });
 });
+
+function requirePreparedRender(
+  result: ReturnType<typeof prepareComponentRender>,
+): PreparedComponentRender {
+  if (!result.ok) throw new Error("source semantic render preparation failed");
+  return result.value;
+}
 
 function nativeVisualEvidence(renderer: ReturnType<typeof testRender>): Readonly<{
   readonly geometry: NonNullable<ReturnType<typeof testRender>["native"]["geometry"]>;
