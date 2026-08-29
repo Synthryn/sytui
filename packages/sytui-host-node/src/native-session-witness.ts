@@ -46,7 +46,7 @@ export function nativeAppliedCommit(
   const ansiSpans =
     ansiSpansValue === undefined
       ? undefined
-      : nativeAnsiSpans(ansiSpansValue, artifactPath, invalidArtifact);
+      : nativeAnsiSpans(ansiSpansValue, columns, rows, artifactPath, invalidArtifact);
   return Object.freeze({
     transaction,
     sessionGeneration,
@@ -61,11 +61,15 @@ export function nativeAppliedCommit(
   });
 }
 
-const MAX_NATIVE_ANSI_SPANS = 16_384;
 const MAX_NATIVE_ANSI_BYTES = 4 * 1024 * 1024;
+// Display ranges may be denser than one range per cell. Bound them by the
+// same byte budget as native output instead of the applied viewport size.
+const MAX_NATIVE_ANSI_SPANS = MAX_NATIVE_ANSI_BYTES;
 
 function nativeAnsiSpans(
   value: unknown,
+  columns: number,
+  rows: number,
   artifactPath: string,
   invalidArtifact: InvalidArtifact,
 ): readonly NativeAnsiSpan[] {
@@ -87,6 +91,9 @@ function nativeAnsiSpans(
         !isSafeCount(column) ||
         !isSafeCount(width) ||
         width === 0 ||
+        row >= rows ||
+        column >= columns ||
+        width > columns - column ||
         !isSafeCount(start) ||
         !isSafeCount(end) ||
         start >= end ||
