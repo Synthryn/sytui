@@ -1,4 +1,4 @@
-import { lowerSemanticTree, Overlay } from "@sytui/jsx";
+import { lowerSemanticTree, Overlay, View } from "@sytui/jsx";
 
 import { nodeForCommand, projectUi, renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
@@ -226,6 +226,19 @@ describe("@sytui/ui overlays and editing", () => {
 
     const surface = popover.children[0];
     expect(surface?.props.anchorId).toBe("nested-anchor");
+  });
+
+  it("propagates a default anchor through a neutral wrapper", () => {
+    const nested = Overlay({ children: Text({ text: "MENU" }), layer: "popover" });
+    const popover = Popover({
+      anchorId: "outer-anchor",
+      children: View({ children: nested }),
+      open: true,
+    });
+
+    const wrapper = popover.children[0];
+    const surface = wrapper?.children[0];
+    expect(surface?.props.anchorId).toBe("outer-anchor");
   });
 
   it("makes closed overlays inert and zero-sized despite custom styles", () => {

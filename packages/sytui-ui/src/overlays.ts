@@ -116,25 +116,35 @@ function addAnchorToOverlayChildren(children: UIChild, anchorId: UIKey): UIChild
     children === null ||
     typeof children !== "object" ||
     Array.isArray(children) ||
-    !isUIElement(children) ||
-    children.kind !== "overlay"
+    !isUIElement(children)
   ) {
     return children;
   }
+  return addAnchorToOverlayElement(children, anchorId);
+}
+
+function addAnchorToOverlayElement(children: UIElement, anchorId: UIKey): UIElement {
   // A nested surface may own a different explicit anchor.  The enclosing
   // popover supplies a default only when that surface did not opt into one;
   // replacing it would silently change placement while leaving semantics
   // apparently unchanged.
-  if (children.props.anchorId !== undefined && children.props.anchorId !== null) {
-    return children;
+  if (children.kind === "overlay") {
+    if (children.props.anchorId !== undefined && children.props.anchorId !== null) {
+      return children;
+    }
+    return Object.freeze({
+      ...children,
+      props: Object.freeze({
+        ...children.props,
+        anchorId,
+      }),
+    });
   }
-  return Object.freeze({
-    ...children,
-    props: Object.freeze({
-      ...children.props,
-      anchorId,
-    }),
-  });
+  const anchoredChildren = children.children.map((child) =>
+    addAnchorToOverlayElement(child, anchorId),
+  );
+  if (anchoredChildren.every((child, index) => child === children.children[index])) return children;
+  return Object.freeze({ ...children, children: Object.freeze(anchoredChildren) });
 }
 
 function containsOverlay(children: UIChild | undefined): boolean {
@@ -142,7 +152,10 @@ function containsOverlay(children: UIChild | undefined): boolean {
   if (Array.isArray(children)) {
     return (children as readonly UIChild[]).some((child) => containsOverlay(child));
   }
-  return isUIElement(children) && children.kind === "overlay";
+  return (
+    isUIElement(children) &&
+    (children.kind === "overlay" || children.children.some((child) => containsOverlay(child)))
+  );
 }
 
 function isUIElement(value: UIChild): value is UIElement {
