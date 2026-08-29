@@ -16,6 +16,7 @@ import {
 import { isNativeError, isNativeUint8Array, nativeFailure } from "./native-safe.ts";
 import type {
   NativeSliceCommitRecovery,
+  NativeSlicePendingAdmission,
   NativeSliceCommitSubmission,
 } from "./native-scheduler-types.ts";
 
@@ -159,8 +160,8 @@ export class NativeSliceScheduler {
   #nextPriority: "input" | "commit";
   #terminalDisposalScheduled = false;
   #terminalFailureNotified = false;
-  /** Full-frame admissions cannot be recovered after native output fails. */
-  readonly #fullFrameTransactions = new Set<string>();
+  /** Every accepted commit remains reserved until its exact witness arrives. */
+  readonly #pendingAdmissions = new Map<string, NativeSlicePendingAdmission>();
   readonly #recoveryLineage = new Map<
     string,
     Readonly<{ readonly recoveryFor: string; readonly cause: unknown }>
@@ -288,7 +289,7 @@ export class NativeSliceScheduler {
     if (this.#disposeOperation !== null) return;
     this.#closed = true;
     this.#wakePending = false;
-    this.#fullFrameTransactions.clear();
+    this.#pendingAdmissions.clear();
     this.#recoveryLineage.clear();
     const failures = this.clearWakeHandler();
     const active = this.#active;
@@ -329,7 +330,7 @@ export class NativeSliceScheduler {
     if (this.#disposeOperation !== null) return;
     this.#closed = true;
     this.#wakePending = false;
-    this.#fullFrameTransactions.clear();
+    this.#pendingAdmissions.clear();
     this.#recoveryLineage.clear();
     const failures = this.clearWakeHandler();
     failures.push(...this.disposeSession(), ...this.#lateFailures);
@@ -602,8 +603,11 @@ export class NativeSliceScheduler {
       onCommitFailure: this.#onCommitFailure,
       onCommitAdmitted: this.#onCommitAdmitted,
       commit: (submission) => this.#commit(submission),
+      pendingAdmissions: this.#pendingAdmissions,
+      registerAdmission: (acknowledgement, submission) =>
+        this.#registerAdmission(acknowledgement, submission),
+      retireAdmission: (transaction) => this.#retireAdmission(transaction),
       recoveryLineage: this.#recoveryLineage,
-      fullFrameTransactions: this.#fullFrameTransactions,
       failTerminal: (error) => this.#failTerminal(error),
     });
     if (events.length === 0) {
@@ -650,12 +654,16 @@ export class NativeSliceScheduler {
             if (!acknowledgement.accepted) {
               throw new Error("native session rejected an admitted commit");
             }
-            if (isFullFrameSubmission(nextBatch)) {
-              this.#fullFrameTransactions.add(acknowledgement.transaction);
-            }
+            this.#registerAdmission(acknowledgement, nextBatch);
             this.#onCommitAdmitted?.(acknowledgement, nextBatch);
           }
         } catch (error: unknown) {
+          if (
+            error instanceof NativeSliceAdmissionCollisionError ||
+            this.#terminalFailureNotified
+          ) {
+            throw error;
+          }
           failures += 1;
           await this.#reportEventError(error, reconciliation[0] ?? firstEvent);
         }
@@ -804,6 +812,47 @@ export class NativeSliceScheduler {
       return commitWithContext.call(this.#session, submission.bytes, submission.context);
     }
     return this.#session.commit(submission.bytes);
+  }
+
+  #registerAdmission(
+    acknowledgement: NativeCommitAcknowledgement,
+    submission: NativeSliceCommitSubmission,
+  ): void {
+    let transaction: unknown;
+    try {
+      transaction = acknowledgement.transaction;
+    } catch (error: unknown) {
+      const failure = nativeFailure(error, "native commit acknowledgement transaction is invalid");
+      this.#failTerminal(failure);
+      throw failure;
+    }
+    if (typeof transaction !== "string") {
+      const failure = new Error("native commit acknowledgement transaction is invalid");
+      this.#failTerminal(failure);
+      throw failure;
+    }
+    if (this.#pendingAdmissions.has(transaction)) {
+      const failure = new NativeSliceAdmissionCollisionError(transaction);
+      this.#failTerminal(failure);
+      throw failure;
+    }
+    this.#pendingAdmissions.set(
+      transaction,
+      Object.freeze({ fullFrame: isFullFrameSubmission(submission) }),
+    );
+  }
+
+  #retireAdmission(transaction: string): void {
+    if (this.#pendingAdmissions.delete(transaction)) {
+      this.#recoveryLineage.delete(transaction);
+    }
+  }
+}
+
+class NativeSliceAdmissionCollisionError extends Error {
+  constructor(transaction: string) {
+    super(`native scheduler admission transaction collision for ${transaction}`);
+    this.name = "NativeSliceAdmissionCollisionError";
   }
 }
 

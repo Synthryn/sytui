@@ -7,6 +7,7 @@ import type {
 } from "./native.ts";
 import type {
   NativeSliceCommitRecovery,
+  NativeSlicePendingAdmission,
   NativeSliceCommitSubmission,
 } from "./native-scheduler-types.ts";
 import type {
@@ -39,8 +40,13 @@ export interface NativeSliceCommitDrainOptions {
   readonly onCommitFailure: NativeSliceFailureHandler | undefined;
   readonly onCommitAdmitted: NativeSliceAdmissionHandler | undefined;
   readonly commit: (submission: NativeSliceCommitSubmission) => NativeCommitAcknowledgement;
-  /** Transactions whose output represents a complete frame. */
-  readonly fullFrameTransactions: Set<string>;
+  /** Admitted commits awaiting an exact completion or failure witness. */
+  readonly pendingAdmissions: ReadonlyMap<string, NativeSlicePendingAdmission>;
+  readonly registerAdmission: (
+    acknowledgement: NativeCommitAcknowledgement,
+    submission: NativeSliceCommitSubmission,
+  ) => void;
+  readonly retireAdmission: (transaction: string) => void;
   readonly recoveryLineage: Map<
     string,
     Readonly<{ readonly recoveryFor: string; readonly cause: unknown }>
@@ -201,14 +207,6 @@ function isCommitSubmission(value: unknown): value is NativeSliceCommitSubmissio
   }
 }
 
-function isFullFrameSubmission(submission: NativeSliceCommitSubmission): boolean {
-  try {
-    return !isNativeUint8Array(submission) && submission.context?.fullFrame === true;
-  } catch {
-    return false;
-  }
-}
-
 function normalizeRecovery(
   recovery: NativeSliceCommitRecovery,
   transaction: string | null,
@@ -252,14 +250,7 @@ function submitRecovery(
         cause: error,
       });
     }
-    if (options.recoveryLineage.has(acknowledgement.transaction)) {
-      throw new Error("native recovery admission transaction collides with an existing recovery", {
-        cause: error,
-      });
-    }
-    if (isFullFrameSubmission(normalized.submission)) {
-      options.fullFrameTransactions.add(acknowledgement.transaction);
-    }
+    options.registerAdmission(acknowledgement, normalized.submission);
     const lineage = Object.freeze({
       recoveryFor: normalized.recoveryFor,
       cause: error,
@@ -290,8 +281,7 @@ export function drainNativeCommitEvents(
   try {
     const events = options.session.drainEvents(options.maxDrain);
     for (const event of events) {
-      options.recoveryLineage.delete(event.transaction);
-      options.fullFrameTransactions.delete(event.transaction);
+      options.retireAdmission(event.transaction);
     }
     return events;
   } catch (error: unknown) {
@@ -321,7 +311,7 @@ export function drainNativeCommitEvents(
       reportedTransaction,
     );
     const fullFrame = hasFullFrameAdmission(
-      options.fullFrameTransactions,
+      options.pendingAdmissions,
       transaction,
       reportedTransaction,
     );
@@ -331,6 +321,12 @@ export function drainNativeCommitEvents(
       options.recoveryLineage.size,
       lineage,
     );
+    if (
+      reportedTransaction !== null &&
+      (lineage === undefined || transaction === reportedTransaction)
+    ) {
+      options.retireAdmission(reportedTransaction);
+    }
     let recovery: NativeSliceCommitRecovery | null | undefined | void;
     try {
       recovery = options.onCommitFailure?.(
@@ -378,17 +374,21 @@ function failTerminal(
 }
 
 function hasFullFrameAdmission(
-  fullFrameTransactions: ReadonlySet<string>,
+  pendingAdmissions: ReadonlyMap<string, NativeSlicePendingAdmission>,
   transaction: string | null,
   reportedTransaction: string | null,
 ): boolean {
   if (transaction !== null || reportedTransaction !== null) {
     return (
-      (transaction !== null && fullFrameTransactions.has(transaction)) ||
-      (reportedTransaction !== null && fullFrameTransactions.has(reportedTransaction))
+      (transaction !== null && pendingAdmissions.get(transaction)?.fullFrame === true) ||
+      (reportedTransaction !== null &&
+        pendingAdmissions.get(reportedTransaction)?.fullFrame === true)
     );
   }
-  return fullFrameTransactions.size > 0;
+  for (const admission of pendingAdmissions.values()) {
+    if (admission.fullFrame) return true;
+  }
+  return false;
 }
 
 function isRecoveryRequired(
