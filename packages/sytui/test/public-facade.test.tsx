@@ -227,7 +227,7 @@ describe("sytui public facade", () => {
       attributes: [],
       background: "default",
       foreground: "default",
-      id: "1",
+      id: "0",
     });
     expect(artifacts.sceneRevision).toBe(requireNativeFrameId(rendered));
   });

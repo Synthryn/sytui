@@ -148,8 +148,8 @@ describe("facade theme paint output", () => {
     expect(redFrame.themeProfileHash).not.toBe(greenFrame.themeProfileHash);
     const redOutput = await encoded(redTheme);
     const greenOutput = await encoded(greenTheme);
-    expect(redOutput).toContain("\u001b[0;31;44m");
-    expect(greenOutput).toContain("\u001b[0;32;43m");
+    expect(redOutput).toContain("\u001b[0;38;5;1;48;5;4m");
+    expect(greenOutput).toContain("\u001b[0;38;5;2;48;5;3m");
     expect(redOutput).not.toBe(greenOutput);
   });
 });
