@@ -24,7 +24,7 @@
     "run": "tsx src/main.ts",
     "tour": "npm run build && node dist/main.js --tour",
     "smoke": "node test/runtime-smoke.mjs",
-    "smoke:bun": "bun run test/runtime-smoke.mjs",
+    "smoke:bun": "npm run build && bun run test/runtime-smoke.mjs",
     "pty": "node --test --test-concurrency=1 --test-timeout=15000 test/pty-smoke.test.mjs",
     "pack:install": "node test/packed-install-smoke.mjs",
     "pack:install:node": "node test/packed-install-smoke.mjs node",
