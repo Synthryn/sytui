@@ -14,8 +14,7 @@ import {
 } from "@sytui/host-node";
 import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "@sytui/core";
 import { createComponentReconciler } from "@sytui/jsx";
-import type { SytuiApp } from "./facade-types.ts";
-import type { AppSource, UIElement, UIViewport } from "./public-types.ts";
+import type { AppSource, UIElement } from "./public-types.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 import type { NativeFacadeBridgeOptions, NativeInputIngressHost } from "./native-facade-options.ts";
 import { MAX_NATIVE_INPUT_ADMISSIONS } from "./native-input-boundary.ts";
@@ -115,6 +114,7 @@ export class NativeFacadeBridge<State> {
   readonly #sourceBoundary: NativeFacadeSource;
   #session: NativeSessionHandle | null = null;
   #reconciler: ReturnType<typeof createComponentReconciler> | null = null;
+  #nativeReconciler: ReturnType<typeof createNativeFacadeReconciler> | null = null;
   #orchestrator: NativeOrchestrator | null = null;
   #unsubscribe: (() => void) | null = null;
   #startOperation: Promise<void> | null = null;
@@ -445,11 +445,13 @@ export class NativeFacadeBridge<State> {
         setNativeViewportEpoch: (epoch) => {
           this.#nativeViewportEpoch = epoch;
         },
+        requestReconcile: (source) => this.#notifySourceCommit?.(source),
         source: this.#source,
         styleEnvironment: this.#styleEnvironment,
         theme: this.#theme,
         viewport: this.#viewport,
       });
+      this.#nativeReconciler = reconciler;
       const orchestrator = createNativeFacadeOrchestrator({
         session,
         source: this.#sourceBoundary,
@@ -544,6 +546,8 @@ export class NativeFacadeBridge<State> {
       onPublished: (commit) => {
         this.#lastNativeCommit = commit;
       },
+      onNativeOverlayFollowup: (pending) =>
+        this.#nativeReconciler?.queueNativeOverlayFollowup(pending),
       pendingPublications: this.#pendingNativePublications,
       routeBridge: this.#nativeRouteBridge,
       nativeRecoveryTransactions: this.#nativeRecoveryTransactions,
@@ -600,12 +604,14 @@ export class NativeFacadeBridge<State> {
               this.#output.clear();
               this.#lastNativeCommit = null;
             },
-            reconciler: this.#reconciler,
+            reconciler: this.#nativeReconciler ?? this.#reconciler,
             orchestrator,
             currentOrchestrator: () => this.#orchestrator,
             disposeReconciler: (reconciler) => reconciler.dispose(),
             clearReconcilerIfCurrent: (reconciler) => {
-              if (this.#reconciler === reconciler) this.#reconciler = null;
+              if (this.#nativeReconciler === reconciler) this.#nativeReconciler = null;
+              if (this.#reconciler === reconciler || this.#nativeReconciler === null)
+                this.#reconciler = null;
             },
             session: this.#session,
             disposeSession: disposeNativeFacadeSession,
@@ -646,12 +652,13 @@ export class NativeFacadeBridge<State> {
   #detachDisposeResources(nativeRouteBridge: NativeInteractionRouteBridge): Promise<void> {
     if (this.#detachedDisposeOperation !== null) return this.#detachedDisposeOperation;
     const orchestrator = this.#orchestrator;
+    const nativeReconciler = this.#nativeReconciler;
     const reconciler = this.#reconciler;
     const session = this.#session;
     const operation = detachNativeFacadeBridgeResources({
       routeBridge: nativeRouteBridge,
       orchestrator,
-      reconciler,
+      reconciler: nativeReconciler ?? reconciler,
       session,
       disposeSource: () => this.#sourceBoundary.dispose(),
       onError: (error: unknown) => {
@@ -668,6 +675,7 @@ export class NativeFacadeBridge<State> {
           this.#disposeOperation = Promise.resolve();
           this.#disposeResourcesOperation = Promise.resolve();
           if (this.#orchestrator === orchestrator) this.#orchestrator = null;
+          if (this.#nativeReconciler === nativeReconciler) this.#nativeReconciler = null;
           if (this.#reconciler === reconciler) this.#reconciler = null;
           if (this.#session === session) this.#session = null;
         } else {
@@ -679,6 +687,7 @@ export class NativeFacadeBridge<State> {
         if (this.#orchestrator === current) this.#orchestrator = null;
       },
       clearReconcilerIfCurrent: (current) => {
+        if (this.#nativeReconciler === current) this.#nativeReconciler = null;
         if (this.#reconciler === current) this.#reconciler = null;
       },
       clearSessionIfCurrent: (current) => {
@@ -686,6 +695,8 @@ export class NativeFacadeBridge<State> {
       },
       release: () => {
         if (this.#nativeRouteBridge === nativeRouteBridge) this.#nativeRouteBridge = null;
+        if (this.#nativeReconciler === nativeReconciler) this.#nativeReconciler = null;
+        if (this.#reconciler === reconciler) this.#reconciler = null;
         this.#inputAdmissions.length = 0;
         this.#pendingCommitQueue.length = 0;
         this.#pendingCommits.clear();
@@ -719,6 +730,8 @@ export class NativeFacadeBridge<State> {
       getOrchestrator: () => this.#orchestrator,
       getPendingRootCommit: () => this.#pendingRootCommit,
       getPreparedRootCommit: () => this.#preparedRootCommit,
+      discardNativeOverlayFollowups: (rootEpoch) =>
+        this.#nativeReconciler?.discardNativeOverlayFollowups(rootEpoch),
       getRootCommitScheduled: () => this.#rootCommitScheduled,
       getRootEpoch: () => this.#rootEpoch,
       getViewportEpoch: () => this.#viewportEpoch,
@@ -827,13 +840,6 @@ export { attachNativeFacade };
 
 export type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 
-export function attachNativeBridge<State>(
-  app: SytuiApp<State>,
-  source: AppSource<State>,
-  viewport: UIViewport,
-  rootProvider: () => UIElement | null,
-): SytuiApp<State> {
-  return attachNativeFacade(app, createNativeFacadeBridge({ source, viewport, rootProvider }));
-}
+export { attachNativeBridge } from "./native-facade-entry.ts";
 export type { NativeFacadeBridgeOptions };
 export { trackNativeRoot } from "./native-root-tracker.ts";

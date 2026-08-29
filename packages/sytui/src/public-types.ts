@@ -218,6 +218,8 @@ export interface AppSource<State> {
   getSnapshot(): State;
   subscribe(listener: () => void): () => void;
   render(state: State, context?: RenderContext): UIElement;
+  /** Wait for deferred source invalidations to notify subscribed hosts. */
+  whenIdle?: () => Promise<void>;
   dispose(): void;
 }
 

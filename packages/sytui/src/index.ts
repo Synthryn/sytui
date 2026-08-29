@@ -310,6 +310,8 @@ function createSytuiRenderRootWithProvider(
           committedArtifacts = artifacts;
           hoverOwners.commit(hoveredNodeId);
         },
+        scene: projected.value.scene,
+        syntheticNodeIds: projected.value.syntheticNodeIds,
         targetIdentities: projected.value.targetIdentities,
       });
     } catch (cause: unknown) {

@@ -54,6 +54,27 @@ export type {
 } from "@sytui/core";
 export { lowerSemanticTree, lowerSemanticTreeWithMetadata } from "./semantic.ts";
 export { projectNativeTree } from "./semantic-native.ts";
+export {
+  buildNativeOverlayPlan,
+  hideNativeOverlayRoots,
+  normalizeNativeOverlayGeometry,
+  resolveNativeElement,
+} from "./native-overlay.ts";
+export type {
+  NativeOverlayAdmission,
+  NativeOverlayDescriptor,
+  NativeOverlayGeometry,
+  NativeOverlayGeometryHitRegion,
+  NativeOverlayGeometryPlacement,
+  NativeOverlayGeometryRect,
+  NativeOverlayGeometryScroll,
+  NativeOverlayGeometrySize,
+  NativeOverlayGeometryTarget,
+  NativeOverlayGeometryWitness,
+  NativeOverlayNaturalCommit,
+  NativeOverlayPlan,
+  NativeOverlayRequest,
+} from "./native-overlay.ts";
 export type { InputSelection, InputSelectionViewport } from "./input-selection.ts";
 export type { SemanticProjection, SemanticProjectionOptions } from "./semantic.ts";
 export { semanticArtifactsForScene } from "./semantic-artifacts.ts";

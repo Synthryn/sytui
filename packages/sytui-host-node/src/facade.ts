@@ -45,6 +45,8 @@ export interface TerminalAppSource<State, Root> {
   /** Existing one-argument sources remain valid; hosts supply the context. */
   render(state: State, context?: TerminalAppSourceRenderContext): Root;
   subscribe(listener: () => void): () => void;
+  /** Wait for deferred source invalidations to notify the facade. */
+  whenIdle?: () => Promise<void>;
   /** Release source-owned resources when the facade leaves the terminal. */
   dispose?: () => void;
 }
@@ -246,7 +248,12 @@ export class TerminalAppFacade<State, Root> {
   /** Wait for a source-triggered render already queued by the facade. */
   async whenIdle(): Promise<void> {
     if (this.#app.isInputHandlerContext()) return;
-    while (this.#scheduled !== null) await this.#scheduled;
+    while (true) {
+      await this.#source.whenIdle?.();
+      const scheduled = this.#scheduled;
+      if (scheduled === null) return;
+      await scheduled;
+    }
   }
 
   dispose(): void {

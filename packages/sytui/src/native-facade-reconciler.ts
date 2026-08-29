@@ -1,11 +1,18 @@
 import type {
+  InputInteractionArtifactSnapshot,
   InputInteractionHost,
+  NativeAppliedCommit,
   NativeCapabilitySnapshot,
   NativeOrchestratorReconciler,
   NativeOutputProfile,
   NativeTerminalModes,
 } from "@sytui/host-node";
-import { type IncrementalComponentReconciler } from "@sytui/jsx";
+import {
+  buildNativeOverlayPlan,
+  hideNativeOverlayRoots,
+  type IncrementalComponentReconciler,
+  type NativeOverlayRequest,
+} from "@sytui/jsx";
 import type { StyleEnvironment, StyleTheme } from "@sytui/core";
 
 import { nativeCommitContext } from "./native-facade-context.ts";
@@ -33,26 +40,55 @@ export interface NativeFacadeReconcilerOptions<State> {
   readonly rootProvider: (() => UIElement | null) | undefined;
   readonly setNativeRootEpoch: (epoch: bigint) => void;
   readonly setNativeViewportEpoch: (epoch: bigint) => void;
+  readonly requestReconcile?: (source: string) => void;
   readonly source: AppSource<State>;
   readonly styleEnvironment: StyleEnvironment;
   readonly theme: StyleTheme;
   readonly viewport: { readonly columns: number; readonly rows: number };
 }
 
+export interface NativeFacadeReconciler extends NativeOrchestratorReconciler {
+  readonly discardNativeOverlayFollowups: (rootEpoch: string | bigint) => void;
+  readonly queueNativeOverlayFollowup: (pending: NativeFacadePendingCommit) => void;
+}
+
 export function createNativeFacadeReconciler<State>(
   options: NativeFacadeReconcilerOptions<State>,
-): NativeOrchestratorReconciler {
+): NativeFacadeReconciler {
+  const overlayFollowups: NativeFacadePendingCommit[] = [];
   return Object.freeze({
-    reconcile: () => reconcileNativeFacade(options),
+    reconcile: () => reconcileNativeFacade(options, overlayFollowups),
     dispose: () => {
+      overlayFollowups.length = 0;
       options.componentReconciler.dispose();
+    },
+    discardNativeOverlayFollowups: (rootEpoch: string | bigint) => {
+      const value = String(rootEpoch);
+      for (let index = overlayFollowups.length - 1; index >= 0; index -= 1) {
+        if (overlayFollowups[index]?.context.rootEpoch === value) overlayFollowups.splice(index, 1);
+      }
+    },
+    queueNativeOverlayFollowup: (pending: NativeFacadePendingCommit) => {
+      if (overlayFollowups.length >= 256) {
+        throw new Error("native overlay follow-up queue is full");
+      }
+      overlayFollowups.push(pending);
+      options.setNativeRootEpoch(-1n);
+      options.requestReconcile?.("native-overlay");
     },
   });
 }
 
 function reconcileNativeFacade<State>(
   options: NativeFacadeReconcilerOptions<State>,
+  overlayFollowups: NativeFacadePendingCommit[],
 ): ReturnType<NativeOrchestratorReconciler["reconcile"]> {
+  const followup = overlayFollowups.shift();
+  if (followup !== undefined) {
+    options.pendingCommitQueue.push(followup);
+    options.setNativeRootEpoch(BigInt(followup.context.rootEpoch));
+    return Object.freeze({ bytes: new Uint8Array(followup.bytes), context: followup.context });
+  }
   if (
     options.rootCommitSource !== undefined &&
     (options.preparedRootCommit()?.epoch ?? options.rootEpoch()) === options.nativeRootEpoch() &&
@@ -91,14 +127,95 @@ function reconcileNativeFacade<State>(
     options.capabilitySnapshot?.(),
     options.modes,
   );
+  const nativeOverlayRequest = nativeOverlayRequestFor(preparedRoot, result.root, viewport);
   options.pendingCommitQueue.push(
     Object.freeze({
       bytes: new Uint8Array(result.encoded),
       context,
       ...(artifacts === undefined || artifacts === null ? {} : { artifacts }),
+      ...(nativeOverlayRequest === null
+        ? {}
+        : {
+            nativeOverlayFollowup: createNativeOverlayFollowup({
+              artifacts,
+              componentReconciler: options.componentReconciler,
+              context,
+              nativeOverlayRequest,
+              styleEnvironment: options.styleEnvironment,
+              theme: options.theme,
+              targetIdentities: preparedRoot?.targetIdentities,
+              viewport,
+            }),
+          }),
     }),
   );
   options.setNativeRootEpoch(preparedRoot?.epoch ?? options.rootEpoch());
   options.setNativeViewportEpoch(options.committedViewportEpoch());
   return Object.freeze({ bytes: result.encoded, context });
+}
+
+function nativeOverlayRequestFor(
+  preparedRoot: NativeRootCommit | null,
+  nativeRoot: UIElement,
+  viewport: { readonly columns: number; readonly rows: number },
+): NativeOverlayRequest | null {
+  const scene = preparedRoot?.scene;
+  if (scene === undefined) return null;
+  return Object.freeze({
+    nativeRoot,
+    scene,
+    ...(preparedRoot?.syntheticNodeIds === undefined
+      ? {}
+      : { syntheticNodeIds: preparedRoot.syntheticNodeIds }),
+    viewport,
+  });
+}
+
+function createNativeOverlayFollowup(options: {
+  readonly artifacts: InputInteractionArtifactSnapshot | null | undefined;
+  readonly componentReconciler: IncrementalComponentReconciler;
+  readonly context: NativeFacadePendingCommit["context"];
+  readonly nativeOverlayRequest: NativeOverlayRequest;
+  readonly styleEnvironment: StyleEnvironment;
+  readonly targetIdentities: ReadonlyMap<string, string> | undefined;
+  readonly theme: StyleTheme;
+  readonly viewport: { readonly columns: number; readonly rows: number };
+}): (applied: NativeAppliedCommit) => NativeFacadePendingCommit | null {
+  let attempted = false;
+  return (applied) => {
+    if (attempted) return null;
+    attempted = true;
+    const plan = buildNativeOverlayPlan(
+      options.nativeOverlayRequest,
+      { handles: options.componentReconciler.snapshot() },
+      { applied },
+    );
+    if (plan === null) return null;
+    const nativeRoot = options.nativeOverlayRequest.nativeRoot;
+    if (nativeRoot === undefined) return null;
+    const hiddenRoot = hideNativeOverlayRoots(nativeRoot);
+    const projectedRoot = projectNativeRoot(
+      hiddenRoot,
+      options.theme,
+      options.styleEnvironment,
+      options.viewport,
+    );
+    const result = options.componentReconciler.reconcile(projectedRoot, new Map());
+    const targetBindings =
+      options.artifacts === undefined || options.artifacts === null
+        ? undefined
+        : nativeTargetBindings(result.handles, options.artifacts, options.targetIdentities);
+    return Object.freeze({
+      bytes: new Uint8Array(result.encoded),
+      context: Object.freeze({
+        ...options.context,
+        ...(targetBindings === undefined ? {} : { targetBindings }),
+        overlays: plan.overlays,
+      }),
+      ...(options.artifacts === undefined || options.artifacts === null
+        ? {}
+        : { artifacts: options.artifacts }),
+      nativeOverlayPlan: plan,
+    });
+  };
 }

@@ -30,6 +30,7 @@ export interface NativeFacadeRootQueueOptions {
   readonly getOrchestrator: () => NativeOrchestrator | null;
   readonly getPendingRootCommit: () => NativeRootCommit | null;
   readonly getPreparedRootCommit: () => NativeRootCommit | null;
+  readonly discardNativeOverlayFollowups: (rootEpoch: string | bigint) => void;
   readonly getRootCommitScheduled: () => boolean;
   readonly getRootEpoch: () => bigint;
   readonly getViewportEpoch: () => bigint;
@@ -70,6 +71,7 @@ export function queueNativeFacadeRootCommit(
 
   if (commit.phase === "aborted") {
     rememberAbortedRootEpoch(options.abortedRootEpochs, commit.epoch);
+    options.discardNativeOverlayFollowups(commit.epoch);
     options.removeNativeOutputRootEpoch(String(commit.epoch));
     cancelNativeRootCorrelation(options.onNativeRootAborted, commit);
     discardPendingNativeCommit(options.pendingCommitQueue, commit.epoch);
@@ -148,6 +150,7 @@ export function queueNativeFacadeRootCommit(
       rootEpoch: options.getRootEpoch,
       setAppliedRootEpoch: options.setAppliedRootEpoch,
       setCommittedViewportEpoch: options.setCommittedViewportEpoch,
+      setNativeViewportEpoch: options.setNativeViewportEpoch,
       setPreparedRootCommit: options.setPreparedRootCommit,
       setRootEpoch: options.setRootEpoch,
       viewport: options.viewport,

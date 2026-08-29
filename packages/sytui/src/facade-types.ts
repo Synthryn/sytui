@@ -1,4 +1,5 @@
 import type * as PublicTypes from "./public-types.ts";
+import type { SceneSnapshot } from "@sytui/spec";
 import type { SytuiActionHandlers, SytuiActionPolicy, SytuiInputBinding } from "./input-binding.ts";
 import type { SytuiCapabilityInspection } from "./capabilities.ts";
 
@@ -412,6 +413,10 @@ interface SytuiRenderOutputLifecycle {
   readonly nativeRoot?: PublicTypes.UIElement;
   /** Internal semantic node ID to retained host identity mapping. */
   readonly targetIdentities?: ReadonlyMap<string, string>;
+  /** Internal scene metadata used to materialize native overlay geometry. */
+  readonly scene?: SceneSnapshot;
+  /** Internal synthetic scene nodes excluded from native overlay bindings. */
+  readonly syntheticNodeIds?: ReadonlySet<string>;
   /** Stage the rendered root after interaction validation and before its write. */
   readonly onPrepare?: () => void;
   /** Discard a staged root when its terminal write or publication fails. */

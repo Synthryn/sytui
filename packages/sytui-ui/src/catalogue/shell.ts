@@ -66,26 +66,17 @@ export const AppShell: CatalogueComponent<AppShellProps> = (props: AppShellProps
   const rows = props.rows;
   if (columns === undefined || columns === "auto" || rows === "auto") {
     let previousViewport: { readonly columns: number; readonly rows: number } | undefined;
-    let previousElement: UIElement | undefined;
     return createViewportElement(({ viewport }) => {
       const nextViewport = coalesceShellViewport(previousViewport, {
         columns: columns === undefined || columns === "auto" ? viewport.columns : columns,
         rows: rows === undefined || rows === "auto" ? viewport.rows : rows,
       });
-      if (
-        previousElement !== undefined &&
-        previousViewport?.columns === nextViewport.columns &&
-        previousViewport.rows === nextViewport.rows
-      ) {
-        return previousElement;
-      }
       previousViewport = nextViewport;
-      previousElement = renderAppShell({
+      return renderAppShell({
         ...props,
         columns: nextViewport.columns,
         rows: nextViewport.rows,
       });
-      return previousElement;
     }, responsiveChildren(props));
   }
   return renderAppShell({ ...props, columns, rows });

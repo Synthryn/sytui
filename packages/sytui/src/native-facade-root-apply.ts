@@ -13,6 +13,7 @@ export interface NativeFacadeRootApplyOptions {
   readonly rootEpoch: () => bigint;
   readonly setAppliedRootEpoch: (epoch: bigint) => void;
   readonly setCommittedViewportEpoch: (epoch: bigint) => void;
+  readonly setNativeViewportEpoch: (epoch: bigint) => void;
   readonly setPreparedRootCommit: (commit: NativeRootCommit | null) => void;
   readonly setRootEpoch: (epoch: bigint) => void;
   readonly viewport: { readonly columns: number; readonly rows: number };
@@ -44,6 +45,7 @@ export function applyNativeFacadeRootCommit(
   options.committedViewport.rows = viewport.rows;
   if (viewport.columns === options.viewport.columns && viewport.rows === options.viewport.rows) {
     options.setCommittedViewportEpoch(options.viewportEpoch());
+    options.setNativeViewportEpoch(options.viewportEpoch());
   }
   const orchestrator = options.orchestrator;
   if (orchestrator === null) return;

@@ -14,11 +14,16 @@ import { nativeEvidence } from "./native-input-boundary.ts";
 import { nativeOutputWatermark } from "./native-facade-output.ts";
 import { assertAppliedNativeCorrelation } from "./native-facade-root-support.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
+import { normalizeNativeOverlayGeometry, type NativeOverlayPlan } from "@sytui/jsx";
 
 export interface NativeFacadePendingCommit {
   readonly bytes: Uint8Array;
   readonly context: NativeCommitContext;
   readonly artifacts?: InputInteractionArtifactSnapshot;
+  readonly nativeOverlayPlan?: NativeOverlayPlan;
+  readonly nativeOverlayFollowup?: (
+    applied: NativeAppliedCommit,
+  ) => NativeFacadePendingCommit | null;
 }
 
 export interface NativeFacadePendingPublication {
@@ -54,6 +59,7 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
   readonly deferPublicationUntilCommit: boolean;
   readonly interaction: InputInteractionHost | undefined;
   readonly onPublished: (commit: NativeCommitEvidence) => void;
+  readonly onNativeOverlayFollowup?: (pending: NativeFacadePendingCommit) => void;
   readonly pendingPublications: NativeFacadePendingPublication[];
   readonly routeBridge: NativeInteractionRouteBridge | null;
   readonly nativeRecoveryTransactions: Set<string>;
@@ -85,6 +91,7 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
     currentArtifacts: options.currentArtifacts,
     deferPublicationUntilCommit: options.deferPublicationUntilCommit,
     interaction: options.interaction,
+    onNativeOverlayFollowup: options.onNativeOverlayFollowup,
     onPublished: options.onPublished,
     pendingCommits: options.pendingCommits,
     pendingPublications: options.pendingPublications,
@@ -271,6 +278,7 @@ export function publishAcknowledgedNativeCommit(options: {
   /** Defer publication while the host still owns the prepared render lease. */
   readonly deferPublicationUntilCommit?: boolean;
   readonly interaction: InputInteractionHost | undefined;
+  readonly onNativeOverlayFollowup?: (pending: NativeFacadePendingCommit) => void;
   readonly onPublished: (commit: NativeCommitEvidence) => void;
   readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
   readonly pendingPublications: NativeFacadePendingPublication[];
@@ -315,6 +323,10 @@ export function publishAcknowledgedNativeCommit(options: {
   ) {
     throw new Error("native applied commit witness does not match its admitted scene");
   }
+  const normalizedGeometry =
+    pending.nativeOverlayPlan === undefined
+      ? geometry
+      : normalizeNativeOverlayGeometry(geometry, pending.nativeOverlayPlan);
   const commit: NativeCommitEvidence = Object.freeze({
     acknowledged: true,
     transaction: acknowledgement.transaction,
@@ -322,12 +334,20 @@ export function publishAcknowledgedNativeCommit(options: {
     sceneRevision: witness.sceneRevision,
     rootEpoch: witness.rootEpoch,
     viewport: Object.freeze({ columns: witness.columns, rows: witness.rows }),
-    geometry: witness.geometry,
+    geometry: normalizedGeometry,
   });
+  const overlayFollowup = pending.nativeOverlayFollowup?.(witness);
+  if (overlayFollowup !== null && overlayFollowup !== undefined) {
+    if (options.onNativeOverlayFollowup === undefined) {
+      throw new Error("native overlay follow-up has no admission queue");
+    }
+    options.onNativeOverlayFollowup(overlayFollowup);
+    return;
+  }
   const evidence = nativeEvidence(
     commit,
     pending.artifacts,
-    witness.geometry,
+    normalizedGeometry,
     pending.context.targetBindings,
   );
   if (shouldDeferNativePublication(options, currentArtifacts, pending.artifacts)) {

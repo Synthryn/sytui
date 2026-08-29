@@ -526,6 +526,7 @@ export function createInputAwareSource<State>(
     getSnapshot: (): State => source.getSnapshot(),
     render: (state: State, context?: Parameters<AppSource<State>["render"]>[1]): UIElement =>
       source.render(state, context),
+    whenIdle: source.whenIdle,
     subscribe: (listener: () => void): (() => void) => {
       if (disposed) return () => undefined;
       listeners.add(listener);

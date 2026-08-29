@@ -37,6 +37,7 @@ export function createNativeRootLifecycleOutput(
           : { frameId: output.nativeFrameId }
         : { frameId: output.frame.frameId }),
       ...(output.nativeRoot === undefined ? {} : { nativeRoot: output.nativeRoot }),
+      ...nativeRootCommitMetadata(output),
       root,
       ...(output.targetIdentities === undefined
         ? {}
@@ -136,6 +137,15 @@ export function createNativeRootLifecycleOutput(
         throwFailures("native root commit notification failed", failures);
       }
     },
+  });
+}
+
+function nativeRootCommitMetadata(
+  output: SytuiRenderOutput,
+): Pick<NativeRootCommit, "scene" | "syntheticNodeIds"> {
+  return Object.freeze({
+    ...(output.scene === undefined ? {} : { scene: output.scene }),
+    ...(output.syntheticNodeIds === undefined ? {} : { syntheticNodeIds: output.syntheticNodeIds }),
   });
 }
 
