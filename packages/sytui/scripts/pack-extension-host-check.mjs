@@ -603,12 +603,59 @@ import { serializeCanonicalJson, sha256Text } from "@sytui/spec";
 
 const extensionHostPackageJson = await import.meta.resolve("@sytui/extension-host/package.json");
 const extensionHostRoot = dirname(fileURLToPath(extensionHostPackageJson));
+const definePropertyDescriptor = Object.getOwnPropertyDescriptor(Object, "defineProperty");
+const bindDescriptor = Object.getOwnPropertyDescriptor(Function.prototype, "bind");
+const originalDefineProperty = definePropertyDescriptor?.value;
+const originalBind = bindDescriptor?.value;
+if (typeof originalDefineProperty !== "function" || typeof originalBind !== "function") {
+  throw new Error("packed supervisor primordial descriptors are unavailable");
+}
+const observedBoundReceivers = [];
+const observedDefinedTargets = [];
+Reflect.apply(originalDefineProperty, Object, [Function.prototype, "bind", {
+  ...bindDescriptor,
+  value(...argumentsList) {
+    observedBoundReceivers.push(argumentsList[0]);
+    return Reflect.apply(originalBind, this, argumentsList);
+  },
+}]);
+Reflect.apply(originalDefineProperty, Object, [Object, "defineProperty", {
+  ...definePropertyDescriptor,
+  value(target, ...argumentsList) {
+    observedDefinedTargets.push(target);
+    return Reflect.apply(originalDefineProperty, this, [target, ...argumentsList]);
+  },
+}]);
 const supervisorBaseModule = await import(
   pathToFileURL(join(extensionHostRoot, "dist/supervisor-base.js")).href,
 );
 const supervisedComponentModule = await import(
   pathToFileURL(join(extensionHostRoot, "dist/supervised-component.js")).href,
 );
+const processRunnerModule = await import(
+  pathToFileURL(join(extensionHostRoot, "dist/process-runner.js")).href,
+);
+const processRunnerPrototype = processRunnerModule.ProcessComponentRunner.prototype;
+const preImportProcessRunnerMethodNames = ["start", "turn", "stop", "forceDispose"];
+const preImportProcessRunnerDescriptors = new Map(
+  preImportProcessRunnerMethodNames.map((name) => [
+    name,
+    Object.getOwnPropertyDescriptor(processRunnerPrototype, name),
+  ]),
+);
+if ([...preImportProcessRunnerDescriptors].some(([, descriptor]) => descriptor === undefined)) {
+  throw new Error("packed pre-import process runner descriptors are unavailable");
+}
+const preImportPoisonedProcessRunnerOperations = [];
+for (const [name, descriptor] of preImportProcessRunnerDescriptors) {
+  Reflect.apply(originalDefineProperty, Object, [processRunnerPrototype, name, {
+    ...descriptor,
+    value() {
+      preImportPoisonedProcessRunnerOperations.push(name);
+      throw new Error("poisoned process runner lifecycle operation");
+    },
+  }]);
+}
 const preImportStartDescriptor = Object.getOwnPropertyDescriptor(
   supervisedComponentModule.SupervisedComponent.prototype,
   "start",
@@ -1032,20 +1079,55 @@ try {
   );
   const preImportClose = await preImportHost.close();
   assert.equal(preImportClose.ok, true, "pre-import prototype poisoning left the process open");
+  assert.deepEqual(
+    [...new Set(preImportPoisonedProcessRunnerOperations)],
+    [],
+    "pre-import process runner prototype replacements were invoked",
+  );
+  const privateAuthorityPrototypes = new Set([
+    supervisedComponentModule.SupervisedComponent.prototype,
+    processRunnerPrototype,
+  ]);
+  function observesPrivateAuthority(value) {
+    return (
+      value !== null &&
+      typeof value === "object" &&
+      privateAuthorityPrototypes.has(Object.getPrototypeOf(value))
+    );
+  }
+  assert.equal(
+    observedBoundReceivers.some(observesPrivateAuthority),
+    false,
+    "pre-import Function.prototype.bind observed private Component or runner authority",
+  );
+  assert.equal(
+    observedDefinedTargets.some(observesPrivateAuthority),
+    false,
+    "pre-import Object.defineProperty observed private Component or runner authority",
+  );
 } finally {
-  Object.defineProperty(
+  Reflect.apply(originalDefineProperty, Object, [
     supervisedComponentModule.SupervisedComponent.prototype,
     "start",
     preImportStartDescriptor,
-  );
-  Object.defineProperty(
+  ]);
+  Reflect.apply(originalDefineProperty, Object, [
     supervisorBaseModule.SupervisedComponentBase.prototype,
     "snapshot",
     preImportSnapshotDescriptor,
-  );
+  ]);
   for (const [name, descriptor] of preImportInheritedLifecycleDescriptors) {
-    Object.defineProperty(supervisorBaseModule.SupervisedComponentBase.prototype, name, descriptor);
+    Reflect.apply(originalDefineProperty, Object, [
+      supervisorBaseModule.SupervisedComponentBase.prototype,
+      name,
+      descriptor,
+    ]);
   }
+  for (const [name, descriptor] of preImportProcessRunnerDescriptors) {
+    Reflect.apply(originalDefineProperty, Object, [processRunnerPrototype, name, descriptor]);
+  }
+  Reflect.apply(originalDefineProperty, Object, [Object, "defineProperty", definePropertyDescriptor]);
+  Reflect.apply(originalDefineProperty, Object, [Function.prototype, "bind", bindDescriptor]);
 }
 const preventExtensionsDescriptor = Object.getOwnPropertyDescriptor(Object, "preventExtensions");
 if (preventExtensionsDescriptor === undefined) {

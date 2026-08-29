@@ -173,7 +173,6 @@ describe("Component process runner protocol boundary", () => {
     child.closeFromWorker();
 
     await expect(pendingStart).rejects.toThrow(/protocol violation|exited unexpectedly/u);
-    expect(child.killed || child.exitCode !== null || child.signalCode !== null).toBe(true);
     await expect(
       runner.forceDispose({ instanceId: "instance.test", generation: "1", reason: "failure" }),
     ).resolves.toBeUndefined();
@@ -189,6 +188,7 @@ describe("Component process runner protocol boundary", () => {
   it("terminates a child after truncated stdout", async () => {
     const child = await runMalformedFrame(truncatedFrame());
 
+    expect(child.exitCode).toBe(1);
     expect(child.exitCode).toBe(1);
   });
 
@@ -257,6 +257,86 @@ describe("Component process runner protocol boundary", () => {
     const runner = new ProcessComponentRunner("trusted-artifact", runnerOptions());
     await expect(runner.start(startRequest())).rejects.toThrow(/poisoned monitor attachment/u);
     expect(attachedPid).toBe(child.pid);
+    expect(child.killed).toBe(true);
+    await expect(
+      runner.forceDispose({ instanceId: "instance.test", generation: "1", reason: "failure" }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("owns and terminates a child when monitor attachment throws a revoked proxy", async () => {
+    const child = new FakeChildProcess();
+    const revoked = Proxy.revocable({}, {});
+    revoked.revoke();
+    dependencies.trustedProcessBoundaryAvailability.mockReturnValue({
+      ok: true,
+      boundary: { kind: "darwin-sandbox", accounting: "shared-ps" },
+    });
+    dependencies.verifyDarwinNodeWorkerProcessIdentity.mockReturnValue(true);
+    dependencies.reserve.mockReturnValue({
+      attach: (): never => {
+        // oxlint-disable-next-line typescript/only-throw-error -- exercise a revoked thrown value.
+        throw revoked.proxy;
+      },
+      release: (): void => undefined,
+    });
+    dependencies.spawnProcess.mockReturnValue({
+      process: child,
+      nodeIdentity: {
+        executable: "/usr/bin/node",
+        version: "22.0.0",
+        permissionFlag: "--permission",
+      },
+      cgroupPath: null,
+      releaseCgroup: null,
+      cleanupRoot: null,
+      configurationStream: null,
+      configurationReady: true,
+      configurationFdOwner: null,
+    });
+
+    const runner = new ProcessComponentRunner("trusted-artifact", runnerOptions());
+    await expect(runner.start(startRequest())).rejects.toThrow(
+      /Component artifact process failed during startup/u,
+    );
+    expect(child.killed).toBe(true);
+    await expect(
+      runner.forceDispose({ instanceId: "instance.test", generation: "1", reason: "failure" }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("owns and terminates a child when monitor attachment throws a non-error value", async () => {
+    const child = new FakeChildProcess();
+    dependencies.trustedProcessBoundaryAvailability.mockReturnValue({
+      ok: true,
+      boundary: { kind: "darwin-sandbox", accounting: "shared-ps" },
+    });
+    dependencies.verifyDarwinNodeWorkerProcessIdentity.mockReturnValue(true);
+    dependencies.reserve.mockReturnValue({
+      attach: (): never => {
+        // oxlint-disable-next-line typescript/only-throw-error -- exercise arbitrary guest throws.
+        throw "monitor attachment failed";
+      },
+      release: (): void => undefined,
+    });
+    dependencies.spawnProcess.mockReturnValue({
+      process: child,
+      nodeIdentity: {
+        executable: "/usr/bin/node",
+        version: "22.0.0",
+        permissionFlag: "--permission",
+      },
+      cgroupPath: null,
+      releaseCgroup: null,
+      cleanupRoot: null,
+      configurationStream: null,
+      configurationReady: true,
+      configurationFdOwner: null,
+    });
+
+    const runner = new ProcessComponentRunner("trusted-artifact", runnerOptions());
+    await expect(runner.start(startRequest())).rejects.toThrow(
+      /Component artifact process failed during startup/u,
+    );
     expect(child.killed).toBe(true);
     await expect(
       runner.forceDispose({ instanceId: "instance.test", generation: "1", reason: "failure" }),

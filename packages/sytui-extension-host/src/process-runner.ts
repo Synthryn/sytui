@@ -45,7 +45,12 @@ import {
   observeProcessExit,
   processPidExitError,
 } from "./process-observation.ts";
-import { aggregateErrorCauses, toError } from "./process-runner-errors.ts";
+import { toError } from "./process-runner-errors.ts";
+import {
+  bindCapturedProcessRunner,
+  captureProcessRunnerOperations,
+  type ProcessRunnerOperations,
+} from "./process-runner-operations.ts";
 
 export { observeProcessClose } from "./process-observation.ts";
 
@@ -284,14 +289,19 @@ export class ProcessComponentRunner implements ComponentRunner {
 
   #ownStartupFailure(cause: unknown): void {
     if (this.#startupFailure !== null) return;
-    const failure = toError(cause, "Component artifact process failed during startup");
-    this.#startupFailure = failure;
     this.#terminated = true;
     this.#stopReadyTimer();
     const pending = [...this.#pending.values()];
     this.#pending.clear();
     const cleanup = this.#terminateProcess();
     this.#startupCleanup = cleanup;
+    let failure: Error;
+    try {
+      failure = toError(cause, "Component artifact process failed during startup");
+    } catch (normalizationCause: unknown) {
+      failure = toError(normalizationCause, "Component artifact process failed during startup");
+    }
+    this.#startupFailure = failure;
     void cleanup.then(
       () => {
         if (this.#startupCleanup === cleanup) this.#startupCleanup = null;
@@ -336,10 +346,8 @@ export class ProcessComponentRunner implements ComponentRunner {
 
   #startupCleanupErrorFor(failure: Error, cause: unknown): Error {
     const cleanupCause = toError(cause, "Failed to clean up Component artifact process");
-    const cleanupErrors =
-      cleanupCause instanceof AggregateError ? aggregateErrorCauses(cleanupCause) : [cleanupCause];
     this.#startupCleanupError = new AggregateError(
-      [failure, ...cleanupErrors],
+      [failure, cleanupCause],
       "Component process startup and cleanup failed",
       { cause: failure },
     );
@@ -734,33 +742,13 @@ export class ProcessComponentRunner implements ComponentRunner {
   }
 }
 
-const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
-const REFLECT_APPLY = Reflect.apply;
-type ProcessRunnerForceDispose = (
-  this: ComponentRunner,
-  request: ComponentRunnerStopRequest,
-) => Promise<void>;
-const PROCESS_RUNNER_FORCE_DISPOSE: ProcessRunnerForceDispose = (() => {
-  const method: unknown = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
-    ProcessComponentRunner.prototype,
-    "forceDispose",
-  )?.value;
-  if (!isProcessRunnerForceDispose(method)) {
-    throw new TypeError("the process runner force disposer is unavailable");
-  }
-  return method;
-})();
+const PROCESS_RUNNER_OPERATIONS: ProcessRunnerOperations = captureProcessRunnerOperations(
+  ProcessComponentRunner.prototype,
+);
 
-/** Dispose a process runner through the defining module's captured operation. */
-export function disposeProcessComponentRunner(
-  runner: ComponentRunner,
-  request: ComponentRunnerStopRequest,
-): Promise<void> {
-  return REFLECT_APPLY(PROCESS_RUNNER_FORCE_DISPOSE, runner, [request]);
-}
-
-function isProcessRunnerForceDispose(value: unknown): value is ProcessRunnerForceDispose {
-  return typeof value === "function";
+/** Bind a process runner to defining-module lifecycle operations. */
+export function bindProcessComponentRunner(runner: ProcessComponentRunner): ComponentRunner {
+  return bindCapturedProcessRunner(runner, PROCESS_RUNNER_OPERATIONS);
 }
 
 function processResourceLimits(options: ProcessRunnerOptions): {

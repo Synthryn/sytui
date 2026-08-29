@@ -42,22 +42,7 @@ import { copyRunnerCapabilityScopes, copyRunnerStringList } from "./runner-input
 import { immutableArray, immutableRecord } from "./detached-record.ts";
 
 const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
-const OBJECT_DEFINE_PROPERTY = Object.defineProperty;
-type FunctionBind = (
-  this: unknown,
-  thisArg: unknown,
-  ...argumentsList: unknown[]
-) => (...argumentsList: unknown[]) => unknown;
-const FUNCTION_PROTOTYPE_BIND: FunctionBind = (() => {
-  const method: unknown = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(Function.prototype, "bind")?.value;
-  if (!isFunctionBind(method)) throw new TypeError("Function.prototype.bind is unavailable");
-  return method;
-})();
 const REFLECT_APPLY = Reflect.apply;
-
-function isFunctionBind(value: unknown): value is FunctionBind {
-  return typeof value === "function";
-}
 
 export class SupervisedComponent extends SupervisedComponentBase {
   readonly #runnerFactory: ComponentRunnerFactory | undefined;
@@ -805,15 +790,9 @@ function bindSupervisedComponentMethods(component: SupervisedComponent): void {
     if (typeof method !== "function") {
       throw new TypeError(`the supervised Component ${methodName} method is unavailable`);
     }
-    const bound: unknown = REFLECT_APPLY(FUNCTION_PROTOTYPE_BIND, method, [component]);
-    if (typeof bound !== "function") {
-      throw new TypeError(`the supervised Component ${methodName} method could not be bound`);
-    }
-    OBJECT_DEFINE_PROPERTY(component, methodName, {
-      configurable: false,
-      enumerable: false,
-      writable: false,
-      value: bound,
-    });
+    const bound = (...argumentsList: readonly unknown[]): unknown =>
+      REFLECT_APPLY(method, component, argumentsList);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- direct assignment avoids passing the private component to Object.defineProperty.
+    (component as unknown as Record<string, unknown>)[methodName] = bound;
   }
 }

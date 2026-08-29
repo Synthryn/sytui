@@ -21,22 +21,7 @@ import { parseTaskSettlement } from "./protocol.ts";
 import { SlidingWindowRateLimit } from "./rate-limit.ts";
 
 const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
-const OBJECT_DEFINE_PROPERTY = Object.defineProperty;
-type FunctionBind = (
-  this: unknown,
-  thisArg: unknown,
-  ...argumentsList: unknown[]
-) => (...argumentsList: unknown[]) => unknown;
-const FUNCTION_PROTOTYPE_BIND: FunctionBind = (() => {
-  const method: unknown = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(Function.prototype, "bind")?.value;
-  if (!isFunctionBind(method)) throw new TypeError("Function.prototype.bind is unavailable");
-  return method;
-})();
 const REFLECT_APPLY = Reflect.apply;
-
-function isFunctionBind(value: unknown): value is FunctionBind {
-  return typeof value === "function";
-}
 
 export const EMPTY_PRESENTATION: ComponentPresentation = Object.freeze({ kind: "empty" });
 
@@ -558,11 +543,6 @@ function bindSupervisedComponentBaseMethods(component: SupervisedComponentBase):
   for (const methodName of SUPERVISED_COMPONENT_BASE_METHOD_NAMES) {
     defineBoundMethod(component, methodName, SUPERVISED_COMPONENT_BASE_METHODS[methodName]);
   }
-  OBJECT_DEFINE_PROPERTY(component, "snapshot", {
-    configurable: false,
-    enumerable: false,
-    get: () => REFLECT_APPLY(SUPERVISED_COMPONENT_SNAPSHOT, component, []),
-  });
 }
 
 function defineBoundMethod(
@@ -573,16 +553,10 @@ function defineBoundMethod(
   if (typeof method !== "function") {
     throw new TypeError(`the supervised Component base ${name} method is unavailable`);
   }
-  const bound: unknown = REFLECT_APPLY(FUNCTION_PROTOTYPE_BIND, method, [component]);
-  if (typeof bound !== "function") {
-    throw new TypeError(`the supervised Component base ${name} method could not be bound`);
-  }
-  OBJECT_DEFINE_PROPERTY(component, name, {
-    configurable: false,
-    enumerable: false,
-    writable: false,
-    value: bound,
-  });
+  const bound = (...argumentsList: readonly unknown[]): unknown =>
+    REFLECT_APPLY(method, component, argumentsList);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- direct assignment avoids passing the private component to Object.defineProperty.
+  (component as unknown as Record<string, unknown>)[name] = bound;
 }
 
 function isSupervisedComponentSnapshotGetter(

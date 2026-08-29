@@ -28,8 +28,8 @@ import {
   SupervisedComponent,
 } from "./supervised-component.ts";
 import {
+  bindProcessComponentRunner,
   ProcessComponentRunner,
-  disposeProcessComponentRunner,
   processResourceProfileViolation,
   type ProcessRunnerOptions,
 } from "./process-runner.ts";
@@ -178,12 +178,13 @@ export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunn
       if (!sameTrustedArtifact(artifact, trustedArtifact)) {
         throw new Error("the Component artifact changed before process startup");
       }
-      return new ProcessComponentRunner(
-        trustedArtifact.artifactBytes,
-        copyProcessRunnerOptions(options),
+      return bindProcessComponentRunner(
+        new ProcessComponentRunner(
+          trustedArtifact.artifactBytes,
+          copyProcessRunnerOptions(options),
+        ),
       );
     },
-    dispose: disposeProcessComponentRunner,
   });
 }
 
@@ -222,7 +223,6 @@ interface RunnerHandleRecord {
     trustedArtifact: TrustedArtifact,
     options: ProcessRunnerOptions,
   ) => ComponentRunner;
-  readonly dispose: typeof disposeProcessComponentRunner;
 }
 
 export function createComponentSupervisor(
@@ -324,7 +324,7 @@ function createAdmittedSupervisor(
       messageBytes: profile.messageBytes,
       outputBytes: profile.outputBytes,
     });
-  const runnerSlot = createRunnerSlot(runnerHandle.dispose);
+  const runnerSlot = createRunnerSlot();
   let facade: ComponentSupervisor;
   try {
     const component = new SupervisedComponent(
@@ -381,9 +381,16 @@ interface RunnerSlot {
   bind(runner: ComponentRunner): ComponentRunner;
 }
 
-function createRunnerSlot(dispose: typeof disposeProcessComponentRunner): RunnerSlot {
-  let current: ComponentRunner | null = null;
-  const boundRunner = (): ComponentRunner => {
+interface RunnerOperations {
+  readonly start: ComponentRunner["start"];
+  readonly turn: ComponentRunner["turn"];
+  readonly stop: ComponentRunner["stop"];
+  readonly forceDispose: ComponentRunner["forceDispose"];
+}
+
+function createRunnerSlot(): RunnerSlot {
+  let current: RunnerOperations | null = null;
+  const boundRunner = (): RunnerOperations => {
     if (current === null) throw new Error("the Component runner is not bound");
     return current;
   };
@@ -391,14 +398,27 @@ function createRunnerSlot(dispose: typeof disposeProcessComponentRunner): Runner
     start: (request) => boundRunner().start(request),
     turn: (request) => boundRunner().turn(request),
     stop: (request) => boundRunner().stop(request),
-    forceDispose: (request) => dispose(boundRunner(), request),
+    forceDispose: (request) => boundRunner().forceDispose(request),
   };
   return {
     runner,
     bind: (nextRunner) => {
-      current = nextRunner;
+      current = captureRunnerOperations(nextRunner);
       return runner;
     },
+  };
+}
+
+function captureRunnerOperations(runner: ComponentRunner): RunnerOperations {
+  const start = runner["start"];
+  const turn = runner["turn"];
+  const stop = runner["stop"];
+  const forceDispose = runner["forceDispose"];
+  return {
+    start: (request) => REFLECT_APPLY(start, runner, [request]),
+    turn: (request) => REFLECT_APPLY(turn, runner, [request]),
+    stop: (request) => REFLECT_APPLY(stop, runner, [request]),
+    forceDispose: (request) => REFLECT_APPLY(forceDispose, runner, [request]),
   };
 }
 
