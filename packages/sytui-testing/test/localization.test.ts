@@ -23,77 +23,63 @@ function standaloneBaseline(): ReturnType<typeof createLocalizationBaseline> {
 }
 
 describe("SyTUI evidence localization", () => {
-  it("localizes at least 28 of 30 isolated defects", () => {
+  it("localizes at least 28 of 30 isolated semantic and native defects", () => {
     const result = fullRun();
 
     expect(result.pass).toBe(true);
     expect(result.total).toBe(30);
     expect(result.passed).toBeGreaterThanOrEqual(28);
-    expect(result.counts).toEqual({ semantic: 10, "cell-layout": 10, "encoder-session": 10 });
+    expect(result.counts).toEqual({ semantic: 10, "native-applied": 20 });
     expect(result.observations.every((observation) => observation.pass)).toBe(true);
-    expect(result.supported).toBe(21);
-    expect(result.unsupported).toBe(9);
+    expect(result.supported).toBe(26);
+    expect(result.unsupported).toBe(4);
     expect(result.verified).toBe(false);
     expect(
       result.observations
         .filter((observation) => !observation.verified)
         .map((observation) => observation.id),
-    ).toEqual([
-      "semantic-05",
-      "semantic-06",
-      "semantic-08",
-      "semantic-10",
-      "encoder-session-01",
-      "encoder-session-02",
-      "encoder-session-06",
-      "encoder-session-07",
-      "encoder-session-08",
-    ]);
+    ).toEqual(["semantic-05", "semantic-06", "semantic-08", "semantic-10"]);
   });
 
-  it("keeps the baseline deterministic and rejects an incomplete fixture", () => {
+  it("keeps semantic and applied-native evidence deterministic and rejects an incomplete fixture", () => {
     const first = serializeLocalizationEvidence(standaloneBaseline());
     const second = serializeLocalizationEvidence(fullRun().baseline);
     const result = runLocalizationSuite(localizationCases.slice(0, 29));
 
     expect(first).toBe(second);
+    expect(first).toContain('"native-applied"');
     expect(result.pass).toBe(false);
     expect(result.fixtureErrors).toContain("expected 30 cases, received 29");
   });
 
-  it("executes authored JSX through scene, CellFrame, transaction, and writer stages", () => {
+  it("records the native commit, geometry, frame, and output witnesses", () => {
     const result = fullRun();
-    const staleScene = result.observations.find((observation) => observation.id === "semantic-01");
-    const wrongClip = result.observations.find(
-      (observation) => observation.id === "cell-layout-06",
-    );
-    const shortWrite = result.observations.find(
-      (observation) => observation.id === "encoder-session-10",
-    );
 
     expect(result.pipeline).toMatchObject({
       authoredKind: "view",
-      sceneRevision: "2",
-      frameColumns: 80,
-      frameRows: 24,
+      sceneRevision: "1",
+      viewportColumns: 80,
+      viewportRows: 24,
     });
-    expect(result.baseline.semantic.revision).toBe("2");
-    expect(result.baseline["cell-layout"].viewportColumns).toBe("80");
-    expect(result.baseline["encoder-session"].bytes).toMatch(/^encoded:[1-9][0-9]*$/u);
-    expect(staleScene?.firstFailureStage).toBe("scene");
-    expect(wrongClip?.firstFailureStage).toBe("cell-frame");
-    expect(shortWrite?.firstFailureStage).toBe("write");
+    expect(result.baseline.semantic.revision).toBe("1");
+    expect(result.baseline["native-applied"].viewportColumns).toBe("80");
+    expect(result.baseline["native-applied"].transactionId).toMatch(/^[1-9][0-9]*$/u);
+    expect(result.baseline["native-applied"].frameHash).toMatch(/^[1-9][0-9]*$/u);
+    expect(result.baseline["native-applied"].geometryHash).toMatch(/^[1-9][0-9]*$/u);
+    expect(result.baseline["native-applied"].outputBytes).toMatch(/^[1-9][0-9]*$/u);
+    expect(result.baseline["native-applied"].outputWitness).toContain(":");
   });
 
-  it("fails closed when an injected writer cannot produce a clean baseline", () => {
+  it("uses the requested semantic session generation and viewport", () => {
     const result = runLocalizationSuite(localizationCases, {
-      writer: () => {
-        throw new Error("injected writer failure");
-      },
+      sessionGeneration: 9n,
+      viewport: { columns: 40, rows: 8 },
     });
 
-    expect(result.fixtureValid).toBe(false);
-    expect(result.pass).toBe(false);
-    expect(result.fixtureErrors[0]).toContain("injected writer failure");
+    expect(result.pass).toBe(true);
+    expect(result.baseline.semantic.generation).toBe("9");
+    expect(result.baseline["native-applied"].viewportColumns).toBe("40");
+    expect(result.baseline["native-applied"].viewportRows).toBe("8");
+    expect(result.baseline["native-applied"].appliedGeneration).toBe("9");
   });
 });

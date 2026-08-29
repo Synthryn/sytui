@@ -1,18 +1,21 @@
-import type { SceneRenderResult } from "@sytui/core";
+import type {
+  NativeAppliedCommit,
+  NativeFrameSnapshot,
+  NativeInteractionGeometry,
+} from "@sytui/host-node";
+import type { AccessibilitySnapshot, SceneSnapshot, SemanticSnapshot } from "@sytui/spec";
 import type { UIElement } from "@sytui/jsx";
-import type { CellFrame, SceneSnapshot } from "@sytui/spec";
 
-export type LocalizationLayer = "semantic" | "cell-layout" | "encoder-session";
+export type LocalizationLayer = "semantic" | "native-applied";
 
 export const LOCALIZATION_LAYERS: readonly LocalizationLayer[] = Object.freeze([
   "semantic",
-  "cell-layout",
-  "encoder-session",
+  "native-applied",
 ]);
 
-export type LocalizationStage = "scene" | "render" | "cell-frame" | "transaction" | "write";
+export type LocalizationStage = "semantic" | "native-applied";
 
-export type LocalizationEvidenceStatus = "observed" | "derived" | "unavailable";
+export type LocalizationEvidenceStatus = "observed" | "unavailable";
 
 export interface LocalizationCase {
   readonly id: string;
@@ -26,51 +29,42 @@ export interface LocalizationCase {
 
 export interface LocalizationEvidence {
   readonly semantic: Readonly<Record<string, string>>;
-  readonly "cell-layout": Readonly<Record<string, string>>;
-  readonly "encoder-session": Readonly<Record<string, string>>;
+  readonly "native-applied": Readonly<Record<string, string>>;
 }
 
-export interface LocalizationTransaction {
-  readonly transactionId: string;
-  readonly targetFrameId: string;
-  readonly encodedBase64: string;
-  readonly bytes: readonly number[];
-  readonly writeBoundaries: readonly number[];
+/** Evidence captured from the native commit that produced the projection. */
+export interface LocalizationNativeEvidence {
+  readonly acknowledgement: NativeAppliedCommit["transaction"];
+  readonly applied: NativeAppliedCommit;
+  readonly geometry: NativeInteractionGeometry;
+  readonly frame: NativeFrameSnapshot;
+  readonly outputByteLength: number;
 }
-
-export interface LocalizationWriteReceipt {
-  readonly acceptedByteOffset: number;
-  readonly outcome: "accepted" | "short-write" | "failed";
-}
-
-export interface LocalizationEncoderInput {
-  readonly scene: SceneSnapshot;
-  readonly frame: CellFrame;
-}
-
-export type LocalizationEncoder = (input: LocalizationEncoderInput) => LocalizationTransaction;
-
-export interface LocalizationWriterInput {
-  readonly transaction: LocalizationTransaction;
-}
-
-export type LocalizationWriter = (input: LocalizationWriterInput) => LocalizationWriteReceipt;
 
 export interface LocalizationPipelineOptions {
-  /** Replace the deterministic transaction encoder to test a real boundary. */
-  readonly encoder?: LocalizationEncoder;
-  /** Replace the deterministic writer to test short writes and failures. */
-  readonly writer?: LocalizationWriter;
+  readonly sessionGeneration?: bigint;
+  readonly viewport?: Readonly<{ readonly columns: number; readonly rows: number }>;
 }
 
 export interface LocalizationPipelineSummary {
   readonly authoredKind: UIElement["kind"];
   readonly sceneRevision: string;
-  readonly frameId: string;
-  readonly frameColumns: number;
-  readonly frameRows: number;
-  readonly encodedByteLength: number;
-  readonly acceptedByteOffset: number;
+  readonly nativeTransaction: string;
+  readonly nativeFrameHash: string;
+  readonly nativeGeometryHash: string;
+  readonly viewportColumns: number;
+  readonly viewportRows: number;
+  readonly outputByteLength: number;
+}
+
+export interface LocalizationPipelineArtifacts {
+  readonly authored: UIElement;
+  readonly scene: SceneSnapshot;
+  readonly semantic: SemanticSnapshot;
+  readonly accessibility: AccessibilitySnapshot;
+  readonly native: LocalizationNativeEvidence;
+  readonly evidence: LocalizationEvidence;
+  readonly summary: LocalizationPipelineSummary;
 }
 
 export interface LocalizationObservation {
@@ -81,10 +75,10 @@ export interface LocalizationObservation {
   readonly intendedStage: LocalizationStage;
   readonly changedLayers: readonly LocalizationLayer[];
   readonly unrelatedGoldenChurn: boolean;
-  /** Evidence status is separate from mutation localization: derived fields remain useful. */
+  /** Evidence status is separate from mutation localization. */
   readonly evidenceStatus: LocalizationEvidenceStatus;
   readonly verified: boolean;
-  /** True when the mutation stopped at its intended pipeline layer. */
+  /** True when the mutation stopped at its intended evidence layer. */
   readonly pass: boolean;
 }
 
@@ -100,26 +94,10 @@ export interface LocalizationRun {
   readonly counts: Readonly<Record<LocalizationLayer, number>>;
   readonly supported: number;
   readonly unsupported: number;
-  /** False when any fixture case requires a boundary not implemented by this harness. */
+  /** False when any fixture case lacks a runtime observation. */
   readonly verified: boolean;
-  /** Mutation-localization gate; inspect verified before making runtime-support claims. */
+  /** Mutation-localization gate; inspect verified before making support claims. */
   readonly pass: boolean;
-}
-
-export interface LocalizationPipelineArtifacts {
-  readonly authored: UIElement;
-  readonly scene: SceneSnapshot;
-  readonly render: SceneRenderResult;
-  readonly frame: CellFrame;
-  readonly transaction: LocalizationTransaction;
-  readonly receipt: LocalizationWriteReceipt;
-  readonly evidence: LocalizationEvidence;
-  readonly summary: LocalizationPipelineSummary;
-}
-
-export interface LocalizationPipelineFailure {
-  readonly stage: LocalizationStage;
-  readonly error: string;
 }
 
 export type LocalizationPipelineResult =
@@ -131,7 +109,5 @@ export type LocalizationPipelineResult =
     }>;
 
 export const VIEWPORT = Object.freeze({ columns: 80, rows: 24 });
-export const CURSOR = Object.freeze({ column: 0, row: 0, visible: false, shape: "block" as const });
 export const SESSION_GENERATION = 1n;
-export const SCENE_REVISION = 2n;
-export const EMPTY_COUNTS = Object.freeze({ semantic: 0, "cell-layout": 0, "encoder-session": 0 });
+export const EMPTY_COUNTS = Object.freeze({ semantic: 0, "native-applied": 0 });

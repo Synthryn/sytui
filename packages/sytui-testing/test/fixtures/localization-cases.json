@@ -74,148 +74,143 @@
     "evidenceStatus": "unavailable"
   },
   {
-    "id": "cell-layout-01",
-    "layer": "cell-layout",
+    "id": "native-applied-01",
+    "layer": "native-applied",
     "field": "viewportColumns",
     "defect": "wrong frame width",
     "claim": "viewport geometry"
   },
   {
-    "id": "cell-layout-02",
-    "layer": "cell-layout",
+    "id": "native-applied-02",
+    "layer": "native-applied",
     "field": "viewportRows",
     "defect": "wrong frame height",
     "claim": "viewport geometry"
   },
   {
-    "id": "cell-layout-03",
-    "layer": "cell-layout",
+    "id": "native-applied-03",
+    "layer": "native-applied",
     "field": "panelWidth",
     "defect": "wrong panel width",
     "claim": "layout allocation"
   },
   {
-    "id": "cell-layout-04",
-    "layer": "cell-layout",
+    "id": "native-applied-04",
+    "layer": "native-applied",
     "field": "panelHeight",
     "defect": "wrong panel height",
     "claim": "layout allocation"
   },
   {
-    "id": "cell-layout-05",
-    "layer": "cell-layout",
+    "id": "native-applied-05",
+    "layer": "native-applied",
     "field": "spanOwner",
     "defect": "stale frame owner",
     "claim": "owner-aware spans"
   },
   {
-    "id": "cell-layout-06",
-    "layer": "cell-layout",
+    "id": "native-applied-06",
+    "layer": "native-applied",
     "field": "clipRect",
     "defect": "wrong clip rectangle",
     "claim": "clipping"
   },
   {
-    "id": "cell-layout-07",
-    "layer": "cell-layout",
+    "id": "native-applied-07",
+    "layer": "native-applied",
     "field": "styleId",
     "defect": "wrong style",
     "claim": "cell paint"
   },
   {
-    "id": "cell-layout-08",
-    "layer": "cell-layout",
+    "id": "native-applied-08",
+    "layer": "native-applied",
     "field": "hitOwner",
     "defect": "wrong hit owner",
     "claim": "hit testing"
   },
   {
-    "id": "cell-layout-09",
-    "layer": "cell-layout",
+    "id": "native-applied-09",
+    "layer": "native-applied",
     "field": "cursorIntent",
     "defect": "wrong cursor intent",
     "claim": "cursor projection"
   },
   {
-    "id": "cell-layout-10",
-    "layer": "cell-layout",
+    "id": "native-applied-10",
+    "layer": "native-applied",
     "field": "unicodeWidth",
     "defect": "stale frame cluster width",
     "claim": "Unicode cell width"
   },
   {
-    "id": "encoder-session-01",
-    "layer": "encoder-session",
-    "field": "route",
-    "defect": "route label changed",
-    "claim": "route evidence",
-    "evidenceStatus": "unavailable"
-  },
-  {
-    "id": "encoder-session-02",
-    "layer": "encoder-session",
-    "field": "modeLease",
-    "defect": "mode lease omitted",
-    "claim": "terminal mode ownership",
-    "evidenceStatus": "unavailable"
-  },
-  {
-    "id": "encoder-session-03",
-    "layer": "encoder-session",
+    "id": "native-applied-11",
+    "layer": "native-applied",
     "field": "transactionId",
-    "defect": "transaction identity changed",
-    "claim": "transaction framing"
+    "defect": "applied transaction identity changed",
+    "claim": "native transaction identity"
   },
   {
-    "id": "encoder-session-04",
-    "layer": "encoder-session",
-    "field": "writeOffset",
-    "defect": "writer resumed at wrong offset",
-    "claim": "offset tracking"
+    "id": "native-applied-12",
+    "layer": "native-applied",
+    "field": "frameHash",
+    "defect": "native frame identity changed",
+    "claim": "native frame witness"
   },
   {
-    "id": "encoder-session-05",
-    "layer": "encoder-session",
-    "field": "bytes",
-    "defect": "encoded control changed",
-    "claim": "encoder bytes"
+    "id": "native-applied-13",
+    "layer": "native-applied",
+    "field": "geometryHash",
+    "defect": "native geometry identity changed",
+    "claim": "native geometry witness"
   },
   {
-    "id": "encoder-session-06",
-    "layer": "encoder-session",
-    "field": "backpressure",
-    "defect": "backpressure state lost",
-    "claim": "writer flow control",
-    "evidenceStatus": "unavailable"
+    "id": "native-applied-14",
+    "layer": "native-applied",
+    "field": "outputBytes",
+    "defect": "native output length changed",
+    "claim": "native output evidence"
   },
   {
-    "id": "encoder-session-07",
-    "layer": "encoder-session",
-    "field": "capability",
-    "defect": "unsupported capability emitted",
-    "claim": "capability fallback",
-    "evidenceStatus": "unavailable"
+    "id": "native-applied-15",
+    "layer": "native-applied",
+    "field": "appliedRevision",
+    "defect": "applied revision changed",
+    "claim": "native revision witness"
   },
   {
-    "id": "encoder-session-08",
-    "layer": "encoder-session",
-    "field": "cleanup",
-    "defect": "owned mode was not restored",
-    "claim": "cleanup",
-    "evidenceStatus": "unavailable"
+    "id": "native-applied-16",
+    "layer": "native-applied",
+    "field": "appliedGeneration",
+    "defect": "applied session generation changed",
+    "claim": "native generation witness"
   },
   {
-    "id": "encoder-session-09",
-    "layer": "encoder-session",
-    "field": "boundary",
-    "defect": "bytes crossed the semantic boundary",
-    "claim": "boundary ownership"
+    "id": "native-applied-17",
+    "layer": "native-applied",
+    "field": "rootEpoch",
+    "defect": "root epoch changed",
+    "claim": "native root witness"
   },
   {
-    "id": "encoder-session-10",
-    "layer": "encoder-session",
-    "field": "writerOutcome",
-    "defect": "short write looked successful",
-    "claim": "typed writer outcome"
+    "id": "native-applied-18",
+    "layer": "native-applied",
+    "field": "nativeSpanCount",
+    "defect": "native span table changed",
+    "claim": "native span evidence"
+  },
+  {
+    "id": "native-applied-19",
+    "layer": "native-applied",
+    "field": "nativeCellCount",
+    "defect": "native cell table changed",
+    "claim": "native cell evidence"
+  },
+  {
+    "id": "native-applied-20",
+    "layer": "native-applied",
+    "field": "outputWitness",
+    "defect": "native output witness changed",
+    "claim": "native output identity"
   }
 ]

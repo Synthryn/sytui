@@ -7,15 +7,20 @@ import {
   createElement,
   cx,
   jsx,
-  projectElement,
-  renderElement,
+  lowerSemanticTree,
   UIStyleInputError,
-  type RenderedElement,
 } from "../src/index.ts";
 
-function requireRendered(result: ReturnType<typeof renderElement>): RenderedElement {
+function requireScene(result: ReturnType<typeof lowerSemanticTree>) {
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
+}
+
+function firstNode(result: ReturnType<typeof lowerSemanticTree>) {
+  const scene = requireScene(result);
+  const node = scene.nodes[0];
+  if (node === undefined) throw new Error("semantic node missing");
+  return node;
 }
 
 function requireStyleError(value: unknown): UIStyleInputError {
@@ -31,7 +36,7 @@ const baseOptions = {
 } as const;
 
 describe("JSX style authoring integration", () => {
-  it("lowers utilities and typed styles to the same frame", () => {
+  it("lowers utilities and typed styles to the same semantic style", () => {
     const utility = jsx(Text, {
       id: "title",
       text: "same",
@@ -45,14 +50,14 @@ describe("JSX style authoring integration", () => {
       },
     });
 
-    const utilityFrame = requireRendered(
-      renderElement(utility, { ...baseOptions, theme: DARK_THEME }),
-    ).cellFrame;
-    const typedFrame = requireRendered(
-      renderElement(typed, { ...baseOptions, theme: DARK_THEME }),
-    ).cellFrame;
+    const utilityStyle = firstNode(
+      lowerSemanticTree(utility, { ...baseOptions, theme: DARK_THEME }),
+    ).style;
+    const typedStyle = firstNode(
+      lowerSemanticTree(typed, { ...baseOptions, theme: DARK_THEME }),
+    ).style;
 
-    expect(utilityFrame).toEqual(typedFrame);
+    expect(utilityStyle).toEqual(typedStyle);
   });
 
   it("accepts className as a utility alias and composes it before explicit utilities", () => {
@@ -74,14 +79,11 @@ describe("JSX style authoring integration", () => {
     });
 
     expect(
-      requireRendered(renderElement(className, { ...baseOptions, theme: DARK_THEME })).cellFrame,
-    ).toEqual(
-      requireRendered(renderElement(utilities, { ...baseOptions, theme: DARK_THEME })).cellFrame,
-    );
+      firstNode(lowerSemanticTree(className, { ...baseOptions, theme: DARK_THEME })).style,
+    ).toEqual(firstNode(lowerSemanticTree(utilities, { ...baseOptions, theme: DARK_THEME })).style);
     expect(
-      requireRendered(renderElement(merged, { ...baseOptions, theme: DARK_THEME })).cellFrame
-        .styles,
-    ).toContainEqual(expect.objectContaining({ background: "cyan" }));
+      firstNode(lowerSemanticTree(merged, { ...baseOptions, theme: DARK_THEME })).style.paint,
+    ).toMatchObject({ background: "dark-accent" });
   });
 
   it("composes recipes, conditions, and variants before scene admission", () => {
@@ -119,13 +121,13 @@ describe("JSX style authoring integration", () => {
       },
     });
 
-    const recipeFrame = requireRendered(renderElement(recipe, { ...baseOptions, theme })).cellFrame;
-    const typedFrame = requireRendered(renderElement(typed, { ...baseOptions, theme })).cellFrame;
+    const recipeStyle = firstNode(lowerSemanticTree(recipe, { ...baseOptions, theme })).style;
+    const typedStyle = firstNode(lowerSemanticTree(typed, { ...baseOptions, theme })).style;
 
-    expect(recipeFrame).toEqual(typedFrame);
+    expect(recipeStyle).toEqual(typedStyle);
   });
 
-  it("keeps utility and typed frames equal across responsive and color paths", () => {
+  it("keeps utility and typed styles equal across responsive and color paths", () => {
     const styleEnvironmentCases = [{}, { ascii: true, noColor: true }] as const;
     for (const styleEnvironment of styleEnvironmentCases) {
       for (const columns of [20, 80]) {
@@ -147,17 +149,15 @@ describe("JSX style authoring integration", () => {
           },
         });
         expect(
-          requireRendered(renderElement(utility, { ...options, theme: DARK_THEME })).cellFrame,
-        ).toEqual(
-          requireRendered(renderElement(typed, { ...options, theme: DARK_THEME })).cellFrame,
-        );
+          firstNode(lowerSemanticTree(utility, { ...options, theme: DARK_THEME })).style,
+        ).toEqual(firstNode(lowerSemanticTree(typed, { ...options, theme: DARK_THEME })).style);
       }
     }
   });
 
   it("rejects unknown utilities and unknown style keys at the JSX boundary", () => {
     const unknownUtility = jsx(Text, { text: "bad", style: { utilities: "not-a-utility" } });
-    expect(projectElement(unknownUtility, baseOptions)).toMatchObject({
+    expect(lowerSemanticTree(unknownUtility, baseOptions)).toMatchObject({
       ok: false,
       error: { received: [expect.stringContaining("not-a-utility")] },
     });
@@ -166,7 +166,7 @@ describe("JSX style authoring integration", () => {
       style: { unexpected: true },
       text: "bad",
     });
-    expect(projectElement(unknownStyleKey, baseOptions)).toMatchObject({
+    expect(lowerSemanticTree(unknownStyleKey, baseOptions)).toMatchObject({
       ok: false,
       error: { received: [expect.stringContaining("unexpected")] },
     });
@@ -175,7 +175,7 @@ describe("JSX style authoring integration", () => {
       style: { paint: { foreground: 42 } },
       text: "bad",
     });
-    expect(projectElement(invalidStyleValue, baseOptions)).toMatchObject({
+    expect(lowerSemanticTree(invalidStyleValue, baseOptions)).toMatchObject({
       ok: false,
       error: { received: [expect.stringContaining("42")] },
     });
@@ -228,7 +228,7 @@ describe("JSX style authoring integration", () => {
       text: "bad",
       className: cx("row", "focus:not-a-utility"),
     });
-    expect(projectElement(unknownConditional, baseOptions)).toMatchObject({
+    expect(lowerSemanticTree(unknownConditional, baseOptions)).toMatchObject({
       ok: false,
       error: { received: [expect.stringContaining("not-a-utility")] },
     });
@@ -288,20 +288,16 @@ describe("JSX style authoring integration", () => {
       className: cx("selectedCard", "ansi16:bg-surface"),
     });
 
-    const rendered = requireRendered(
-      renderElement(element, {
+    const rendered = firstNode(
+      lowerSemanticTree(element, {
         ...baseOptions,
         theme,
         styleEnvironment: { colorDepth: "ansi16" },
       }),
     );
 
-    expect(rendered.cellFrame.styles).toContainEqual(
-      expect.objectContaining({ background: "black", foreground: "default" }),
-    );
-    expect(rendered.cellFrame.styles).not.toContainEqual(
-      expect.objectContaining({ foreground: "truecolor:ff0000" }),
-    );
+    expect(rendered.style.paint).toMatchObject({ background: "surface", foreground: "default" });
+    expect(rendered.style.paint.foreground).not.toBe("truecolor:ff0000");
   });
 
   it("keeps capability fallbacks quiet when an inactive state branch cannot run", () => {
@@ -316,17 +312,15 @@ describe("JSX style authoring integration", () => {
       className: cx("focus:ansi256:bg-brand", "bg-surface"),
     });
 
-    const rendered = requireRendered(
-      renderElement(element, {
+    const rendered = firstNode(
+      lowerSemanticTree(element, {
         ...baseOptions,
         theme,
         styleEnvironment: { colorDepth: "ansi16" },
       }),
     );
 
-    expect(rendered.cellFrame.styles).toContainEqual(
-      expect.objectContaining({ background: "black" }),
-    );
+    expect(rendered.style.paint.background).toBe("surface");
   });
 
   it("applies an explicit false recipe state and switches it on focus", () => {
@@ -360,14 +354,12 @@ describe("JSX style authoring integration", () => {
       style: { recipe: "focus-state", interaction: { focusable: true } },
     });
 
-    const unfocused = requireRendered(renderElement(element, { ...baseOptions, theme }));
-    const focused = requireRendered(
-      renderElement(element, { ...baseOptions, theme, focusedNodeId: 7n }),
+    const unfocused = firstNode(lowerSemanticTree(element, { ...baseOptions, theme }));
+    const focused = firstNode(
+      lowerSemanticTree(element, { ...baseOptions, theme, focusedNodeId: 7n }),
     );
 
-    expect(unfocused.cellFrame.styles).toContainEqual(
-      expect.objectContaining({ foreground: "yellow" }),
-    );
-    expect(focused.cellFrame.styles).toContainEqual(expect.objectContaining({ foreground: "red" }));
+    expect(unfocused.style.paint.foreground).toBe("yellow");
+    expect(focused.style.paint.foreground).toBe("red");
   });
 });

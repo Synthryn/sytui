@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { SYTUI_CORE_CONTRACT_ID, SYTUI_CORE_REVISION, type SceneNode } from "@sytui/spec";
-import { createSceneRenderCache } from "@sytui/core";
 
 import {
   CustomSurface,
@@ -15,8 +14,8 @@ import {
   jsxDEV,
   jsxs,
   mount,
-  projectElement,
-  renderElement,
+  lowerSemanticTree,
+  lowerSemanticTreeWithMetadata,
   type UIThemeGlyphName,
   type AppSource,
   type RenderContext,
@@ -86,6 +85,10 @@ function isTextNode(node: SceneNode): node is SceneNode & {
   return node.props.kind === "text";
 }
 
+function hasTextNode(nodes: readonly SceneNode[], text: string): boolean {
+  return nodes.some((node) => isTextNode(node) && node.props.text === text);
+}
+
 function keyedView(label: string): UIElement {
   return jsx(View, { children: jsx(View, { children: Text({ text: label }) }, "repeated") }, label);
 }
@@ -114,24 +117,24 @@ describe("SyTUI native JSX runtime", () => {
     expect(intrinsic).toMatchObject({ kind: "text", props: { text: "intrinsic" }, children: [] });
     expect(component).toMatchObject({ kind: "text", props: { text: "component" }, children: [] });
 
-    const rendered = requireResult(
-      renderElement(jsxs("view", { children: [intrinsic, component] }), {
+    const projected = requireResult(
+      lowerSemanticTreeWithMetadata(jsxs("view", { children: [intrinsic, component] }), {
         baseRevision: null,
         revision: 1n,
         sessionGeneration: 1n,
         viewport: { columns: 20, rows: 2 },
       }),
     );
-    const frameText = rendered.cellFrame.spans.map((span) => span.text).join("");
-    expect(frameText).toContain("intrinsic");
-    expect(frameText).toContain("component");
+    expect(projected.nativeRoot.children).toMatchObject([
+      { props: { text: "intrinsic" } },
+      { props: { text: "component" } },
+    ]);
     expect(
-      rendered.scene.nodes.filter(isTextNode).every((node) => node.children.length === 0),
+      projected.scene.nodes.filter(isTextNode).every((node) => node.children.length === 0),
     ).toBe(true);
   });
 
-  it("reuses projection identity and invalidates auto-parent layout on content changes", () => {
-    const cache = createSceneRenderCache();
+  it("keeps semantic identities across revisions and reflects content changes", () => {
     const fixedStyle = {
       layout: {
         height: { kind: "cells" as const, value: 1 },
@@ -145,62 +148,50 @@ describe("SyTUI native JSX runtime", () => {
       ],
     });
     const first = requireResult(
-      renderElement(stable, {
+      lowerSemanticTreeWithMetadata(stable, {
         baseRevision: null,
-        renderCache: cache,
         revision: 1n,
         sessionGeneration: 4n,
         viewport: { columns: 20, rows: 4 },
       }),
     );
     const rebased = requireResult(
-      renderElement(stable, {
+      lowerSemanticTreeWithMetadata(stable, {
         baseRevision: 1n,
-        renderCache: cache,
         revision: 2n,
         sessionGeneration: 4n,
         viewport: { columns: 20, rows: 4 },
       }),
     );
 
-    expect(rebased.scene.nodes).toBe(first.scene.nodes);
+    expect(rebased.scene.nodes.map((node) => node.id)).toEqual(
+      first.scene.nodes.map((node) => node.id),
+    );
     expect(rebased.scene.revision).toBe("2");
-    expect(rebased.result.layout).toBe(first.result.layout);
-    expect(cache.reuseStats).toEqual({ layoutHits: 1, layoutMisses: 1 });
 
     const tail = requireChild(stable, 1);
     const changed = View({
       children: [Text({ style: fixedStyle, text: "changed" }), tail],
     });
     const updated = requireResult(
-      renderElement(changed, {
+      lowerSemanticTreeWithMetadata(changed, {
         baseRevision: 2n,
-        renderCache: cache,
         revision: 3n,
         sessionGeneration: 4n,
         viewport: { columns: 20, rows: 4 },
       }),
     );
-    // The children have fixed frames, but their auto-sized parent still derives
-    // its width from the first child's intrinsic content. Reusing the old
-    // layout would leave hit regions clipped to the stale six-cell width.
-    expect(updated.result.layout).not.toBe(first.result.layout);
-    expect(updated.result.layout.placements[1]?.rect.width).toBe(7);
-    const rootId = firstSceneNodeId(first.scene);
-    const firstRootRegion = first.result.hitRegions.find((region) => region.targetId === rootId);
-    const updatedRootRegion = updated.result.hitRegions.find(
-      (region) => region.targetId === rootId,
+    expect(updated.scene.nodes.map((node) => node.id)).toEqual(
+      first.scene.nodes.map((node) => node.id),
     );
-    expect(firstRootRegion?.rect.width).toBe(6);
-    expect(updatedRootRegion?.rect.width).toBe(7);
-    expect(updated.cellFrame.spans.map((span) => span.text).join("")).toContain("changed");
-    expect(cache.reuseStats).toEqual({ layoutHits: 1, layoutMisses: 2 });
+    expect(hasTextNode(updated.scene.nodes, "changed")).toBe(true);
+    expect(updated.nativeRoot.children[0]).toMatchObject({ props: { text: "changed" } });
   });
 
-  it("invalidates the projection cache when stateful style inputs change", () => {
+  it("reprojects semantic state inputs when focus changes", () => {
     const element = View({ children: Text({ text: "focus me" }) });
     const first = requireResult(
-      renderElement(element, {
+      lowerSemanticTreeWithMetadata(element, {
         baseRevision: null,
         revision: 1n,
         sessionGeneration: 9n,
@@ -208,7 +199,7 @@ describe("SyTUI native JSX runtime", () => {
       }),
     );
     const focused = requireResult(
-      renderElement(element, {
+      lowerSemanticTreeWithMetadata(element, {
         baseRevision: 1n,
         focusedNodeId: firstSceneNodeId(first.scene),
         revision: 2n,
@@ -226,7 +217,7 @@ describe("SyTUI native JSX runtime", () => {
       Text({ text: `${String(viewport.columns)}x${String(viewport.rows)}` }),
     );
     const rendered = requireResult(
-      renderElement(element, {
+      lowerSemanticTreeWithMetadata(element, {
         baseRevision: null,
         revision: 1n,
         sessionGeneration: 1n,
@@ -243,7 +234,7 @@ describe("SyTUI native JSX runtime", () => {
 
   it("scopes repeated keyed descendants by their parent path", () => {
     const element = View({ children: [keyedView("one"), keyedView("two")] });
-    const result = renderElement(element, {
+    const result = lowerSemanticTreeWithMetadata(element, {
       baseRevision: null,
       revision: 1n,
       sessionGeneration: 1n,
@@ -260,10 +251,16 @@ describe("SyTUI native JSX runtime", () => {
       viewport: { columns: 40, rows: 8 },
     } as const;
     const first = requireResult(
-      renderElement(View({ children: [keyedText("a", "A"), keyedText("b", "B")] }), options),
+      lowerSemanticTreeWithMetadata(
+        View({ children: [keyedText("a", "A"), keyedText("b", "B")] }),
+        options,
+      ),
     );
     const second = requireResult(
-      renderElement(View({ children: [keyedText("b", "B"), keyedText("a", "A")] }), options),
+      lowerSemanticTreeWithMetadata(
+        View({ children: [keyedText("b", "B"), keyedText("a", "A")] }),
+        options,
+      ),
     );
     const firstIds = new Map(
       first.scene.nodes.filter(isTextNode).map((node) => [node.props.text, node.id]),
@@ -318,10 +315,20 @@ describe("SyTUI native JSX runtime", () => {
     expect(state.source.render(state.source.getSnapshot())).toMatchObject({ kind: "view" });
     state.update({ value: "second" });
     expect(app.snapshot).toMatchObject({ revision: 2n, state: { value: "second" } });
-    const rendered = requireResult(app.render({ viewport: { columns: 20, rows: 4 } }));
-    expect(rendered.scene).toMatchObject({ baseRevision: "1", revision: "2" });
-    expect(rendered.interaction.targets).toHaveLength(3);
-    expect(rendered.cellFrame.spans.map((span) => span.text).join("")).toContain("second");
+    const projected = requireResult(
+      lowerSemanticTreeWithMetadata(app.element, {
+        baseRevision: 1n,
+        revision: app.revision,
+        sessionGeneration: app.sessionGeneration,
+        viewport: { columns: 20, rows: 4 },
+      }),
+    );
+    expect(projected.scene).toMatchObject({ baseRevision: "1", revision: "2" });
+    expect(projected.scene.nodes).toHaveLength(3);
+    expect(projected.nativeRoot.children).toMatchObject([
+      { props: { text: "second" } },
+      { props: { value: "second", text: "second" } },
+    ]);
     expect(app.drainRequests().map((request) => request.kind)).toEqual([
       "focus",
       "scroll",
@@ -390,7 +397,7 @@ describe("SyTUI native JSX runtime", () => {
       semantics: { role: "checkbox", state: { checked: true, disabled: true } },
     });
     const scene = requireResult(
-      projectElement(jsxs(View, { children: [checkbox, radio, switchControl] }), {
+      lowerSemanticTree(jsxs(View, { children: [checkbox, radio, switchControl] }), {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -406,7 +413,7 @@ describe("SyTUI native JSX runtime", () => {
   });
 
   it("projects named semantic props into a validated SceneSnapshot", () => {
-    const result = projectElement(
+    const result = lowerSemanticTree(
       jsxs(View, {
         id: "shell",
         children: [
@@ -456,8 +463,8 @@ describe("SyTUI native JSX runtime", () => {
     ]);
   });
 
-  it("renders JSX through the public Unicode and CellFrame APIs", () => {
-    const result = renderElement(
+  it("projects JSX through semantic metadata and the native-ready tree", () => {
+    const result = lowerSemanticTreeWithMetadata(
       jsxs(View, {
         children: [jsx(Text, { text: "hello" }), jsx(Input, { placeholder: "name" })],
       }),
@@ -469,19 +476,15 @@ describe("SyTUI native JSX runtime", () => {
       },
     );
 
-    const rendered = requireResult(result);
-    expect(rendered.scene.nodes).toHaveLength(3);
-    expect(rendered.cellFrame.columns).toBe(20);
-    expect(rendered.cellFrame.rows).toBe(4);
-    const frameText = rendered.cellFrame.spans.map((span) => span.text).join("");
-    expect(frameText).toContain("hello");
-    expect(frameText).toContain("name");
-    expect(rendered.cellFrame.cells.some((cell) => cell.kind === "head")).toBe(true);
-    expect(rendered.result.frame).toBe(rendered.cellFrame);
-    expect(rendered.result.layout.placements.length).toBeGreaterThan(0);
+    const projected = requireResult(result);
+    expect(projected.scene.nodes).toHaveLength(3);
+    expect(projected.nativeRoot.children).toMatchObject([
+      { props: { text: "hello" } },
+      { props: { value: "", text: "name" } },
+    ]);
   });
 
-  it("projects input value and selection offsets into the public CellFrame cursor", () => {
+  it("projects input value and selection offsets into semantic metadata", () => {
     const element = jsx(Input, {
       id: "editor",
       selectionStart: 1,
@@ -489,78 +492,51 @@ describe("SyTUI native JSX runtime", () => {
       value: "a界b",
     });
     const projected = requireResult(
-      projectElement(element, {
+      lowerSemanticTreeWithMetadata(element, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
         viewport: { columns: 20, rows: 3 },
       }),
     );
-    const input = requireInputNode(projected.nodes);
-    const rendered = requireResult(
-      renderElement(element, {
-        sessionGeneration: 1n,
-        revision: 1n,
-        baseRevision: null,
-        focusedNodeId: BigInt(input.id),
-        viewport: { columns: 20, rows: 3 },
-      }),
-    );
-
-    expect(rendered.cellFrame.cursor).toEqual({
-      column: 3,
-      row: 0,
-      shape: "bar",
-      visible: true,
+    const input = requireInputNode(projected.scene.nodes);
+    expect(projected.inputSelections.get(input.id)).toEqual({
+      selectionStart: 1,
+      selectionEnd: 2,
     });
+    expect(projected.nativeRoot.props).toMatchObject({ value: "a界b", text: "a界b" });
   });
 
-  it("reserves a caret cell for empty and wide inputs before adjacent content", () => {
+  it("preserves empty, wide, fixed, and multiline input metadata for native layout", () => {
     const empty = jsx(Input, { id: "empty", value: "" });
-    const emptyScene = requireResult(
-      projectElement(empty, {
+    const emptyProjected = requireResult(
+      lowerSemanticTreeWithMetadata(empty, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
         viewport: { columns: 20, rows: 3 },
       }),
     );
-    const emptyNode = requireInputNode(emptyScene.nodes);
-    const emptyRendered = requireResult(
-      renderElement(empty, {
-        sessionGeneration: 1n,
-        revision: 1n,
-        baseRevision: null,
-        focusedNodeId: BigInt(emptyNode.id),
-        viewport: { columns: 20, rows: 3 },
-      }),
-    );
-    expect(emptyRendered.cellFrame.cursor).toMatchObject({ column: 0, row: 0, visible: true });
+    expect(emptyProjected.inputSelections.size).toBe(0);
+    expect(emptyProjected.nativeRoot.props).toMatchObject({ value: "", text: "" });
 
     const adjacent = jsxs(View, {
       style: { layout: { direction: "row" } },
       children: [jsx(Input, { id: "wide", value: "界" }), jsx(Text, { text: "next" })],
     });
-    const adjacentScene = requireResult(
-      projectElement(adjacent, {
+    const adjacentProjected = requireResult(
+      lowerSemanticTreeWithMetadata(adjacent, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
         viewport: { columns: 20, rows: 3 },
       }),
     );
-    const wideNode = requireInputNode(adjacentScene.nodes);
-    const adjacentRendered = requireResult(
-      renderElement(adjacent, {
-        sessionGeneration: 1n,
-        revision: 1n,
-        baseRevision: null,
-        focusedNodeId: BigInt(wideNode.id),
-        viewport: { columns: 20, rows: 3 },
-      }),
-    );
-    expect(adjacentRendered.cellFrame.cursor).toMatchObject({ column: 2, row: 0 });
-    expect(adjacentRendered.cellFrame.spans.some((span) => span.startColumn > 2)).toBe(true);
+    expect(adjacentProjected.nativeRoot.children).toMatchObject([
+      { props: { value: "界", text: "界" } },
+      { props: { text: "next" } },
+    ]);
+    expect(adjacentProjected.scene.nodes[1]?.style.layout.width).toEqual({ kind: "auto" });
 
     const fixed = jsx(Input, {
       id: "fixed",
@@ -568,52 +544,35 @@ describe("SyTUI native JSX runtime", () => {
       cursor: 6,
       style: { layout: { width: { kind: "cells", value: 4 } } },
     });
-    const fixedScene = requireResult(
-      projectElement(fixed, {
+    const fixedProjected = requireResult(
+      lowerSemanticTreeWithMetadata(fixed, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
         viewport: { columns: 20, rows: 3 },
       }),
     );
-    const fixedNode = requireInputNode(fixedScene.nodes);
-    const fixedRendered = requireResult(
-      renderElement(fixed, {
-        sessionGeneration: 1n,
-        revision: 1n,
-        baseRevision: null,
-        focusedNodeId: BigInt(fixedNode.id),
-        viewport: { columns: 20, rows: 3 },
-      }),
-    );
-    expect(fixedRendered.cellFrame.cursor).toMatchObject({ column: 3, row: 0 });
-    expect(fixedRendered.cellFrame.spans.map((span) => span.text).join("")).toBe("def");
+    const fixedNode = requireInputNode(fixedProjected.scene.nodes);
+    expect(fixedProjected.inputSelections.get(fixedNode.id)).toEqual({ cursor: 6 });
+    expect(fixedProjected.nativeRoot.props).toMatchObject({ value: "abcdef", text: "abcdef" });
+    expect(fixedProjected.scene.nodes[0]?.style.layout.width).toEqual({ kind: "cells", value: 4 });
 
     const pasted = jsx(Input, { id: "pasted", value: "a\nb", cursor: 3 });
-    const pastedScene = requireResult(
-      projectElement(pasted, {
+    const pastedProjected = requireResult(
+      lowerSemanticTreeWithMetadata(pasted, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
         viewport: { columns: 20, rows: 3 },
       }),
     );
-    const pastedNode = requireInputNode(pastedScene.nodes);
-    const pastedRendered = requireResult(
-      renderElement(pasted, {
-        sessionGeneration: 1n,
-        revision: 1n,
-        baseRevision: null,
-        focusedNodeId: BigInt(pastedNode.id),
-        viewport: { columns: 20, rows: 3 },
-      }),
-    );
-    expect(pastedRendered.cellFrame.cursor).toMatchObject({ column: 3, row: 0 });
-    expect(pastedRendered.cellFrame.spans.map((span) => span.text).join("")).toBe("a b");
+    const pastedNode = requireInputNode(pastedProjected.scene.nodes);
+    expect(pastedProjected.inputSelections.get(pastedNode.id)).toEqual({ cursor: 3 });
+    expect(pastedProjected.nativeRoot.props).toMatchObject({ value: "a\nb", text: "a\nb" });
   });
 
   it("rejects malformed input selection metadata at the JSX boundary", () => {
-    const result = projectElement(
+    const result = lowerSemanticTree(
       jsx(Input, { selectionStart: 3, selectionEnd: 1, value: "abc" }),
       {
         sessionGeneration: 1n,
@@ -625,7 +584,7 @@ describe("SyTUI native JSX runtime", () => {
     expect(result.ok).toBe(false);
   });
 
-  it("keeps a fixed-width wide-input caret inside the field without overlaying a sibling", () => {
+  it("keeps a fixed-width wide-input native projection adjacent to a sibling", () => {
     const element = jsxs(View, {
       style: { layout: { direction: "row" } },
       children: [
@@ -638,31 +597,22 @@ describe("SyTUI native JSX runtime", () => {
         jsx(Text, { text: "next" }),
       ],
     });
-    const scene = requireResult(
-      projectElement(element, {
+    const projected = requireResult(
+      lowerSemanticTreeWithMetadata(element, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
         viewport: { columns: 20, rows: 3 },
       }),
     );
-    const input = requireInputNode(scene.nodes);
-    const rendered = requireResult(
-      renderElement(element, {
-        sessionGeneration: 1n,
-        revision: 1n,
-        baseRevision: null,
-        focusedNodeId: BigInt(input.id),
-        viewport: { columns: 20, rows: 3 },
-      }),
-    );
-
-    expect(rendered.cellFrame.cursor).toMatchObject({ column: 0, row: 0 });
-    expect(rendered.cellFrame.spans.map((span) => span.text).join("")).toBe("next");
-    expect(rendered.cellFrame.spans.every((span) => span.startColumn >= 2)).toBe(true);
+    expect(projected.nativeRoot.children).toMatchObject([
+      { props: { value: "界", text: "界" } },
+      { props: { text: "next" } },
+    ]);
+    expect(projected.scene.nodes[1]?.style.layout.width).toEqual({ kind: "cells", value: 2 });
   });
 
-  it("carries a typed style environment into the core frame", () => {
+  it("carries a typed style environment into semantic style metadata", () => {
     const element = jsx(Text, {
       text: "styled",
       style: {
@@ -675,34 +625,19 @@ describe("SyTUI native JSX runtime", () => {
       baseRevision: null,
       viewport: { columns: 20, rows: 4 },
     } as const;
-    const normal = requireResult(renderElement(element, options));
+    const normal = requireResult(lowerSemanticTreeWithMetadata(element, options));
     const plain = requireResult(
-      renderElement(element, {
+      lowerSemanticTreeWithMetadata(element, {
         ...options,
         styleEnvironment: { ascii: true, noColor: true },
       }),
     );
 
-    expect(normal.cellFrame.styles).toContainEqual({
-      attributes: ["bold"],
-      background: "black",
-      foreground: "cyan",
-      id: "1",
+    expect(normal.scene.nodes[0]?.style).toMatchObject({
+      paint: { background: "surface", emphasis: ["bold"], foreground: "cyan" },
     });
-    expect(normal.result.styleEnvironment).toMatchObject({
-      ascii: false,
-      noColor: false,
-    });
-    expect(plain.cellFrame.styles).toContainEqual({
-      attributes: ["bold"],
-      background: "default",
-      foreground: "default",
-      id: "1",
-    });
-    expect(plain.result.styleEnvironment).toMatchObject({
-      ascii: true,
-      colorDepth: "monochrome",
-      noColor: true,
+    expect(plain.scene.nodes[0]?.style).toMatchObject({
+      paint: { background: "default", emphasis: ["bold"], foreground: "default" },
     });
   });
 
@@ -713,7 +648,7 @@ describe("SyTUI native JSX runtime", () => {
     const custom = jsx(Text, { text: "╞", glyph: customName });
 
     const authoredScene = requireResult(
-      projectElement(authored, {
+      lowerSemanticTree(authored, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -721,7 +656,7 @@ describe("SyTUI native JSX runtime", () => {
       }),
     );
     const semanticScene = requireResult(
-      projectElement(semantic, {
+      lowerSemanticTree(semantic, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -729,7 +664,7 @@ describe("SyTUI native JSX runtime", () => {
       }),
     );
     const customScene = requireResult(
-      projectElement(custom, {
+      lowerSemanticTree(custom, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -749,7 +684,7 @@ describe("SyTUI native JSX runtime", () => {
     expect(customScene.nodes[0]?.props).toMatchObject({ glyph: "brand-divider", text: "╞" });
   });
 
-  it("accepts an immutable custom theme registry in render options", () => {
+  it("accepts an immutable custom theme registry in semantic options", () => {
     const theme = {
       id: "test-theme",
       mode: "dark",
@@ -761,7 +696,7 @@ describe("SyTUI native JSX runtime", () => {
       },
     } as const;
     const rendered = requireResult(
-      renderElement(jsx(Text, { text: "╞", glyph: "brandDivider" }), {
+      lowerSemanticTreeWithMetadata(jsx(Text, { text: "╞", glyph: "brandDivider" }), {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -770,7 +705,7 @@ describe("SyTUI native JSX runtime", () => {
       }),
     );
     const ascii = requireResult(
-      renderElement(jsx(Text, { text: "╞", glyph: "brandDivider" }), {
+      lowerSemanticTreeWithMetadata(jsx(Text, { text: "╞", glyph: "brandDivider" }), {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -780,7 +715,7 @@ describe("SyTUI native JSX runtime", () => {
       }),
     );
     const authoredAscii = requireResult(
-      renderElement(jsx(Text, { text: "╞" }), {
+      lowerSemanticTreeWithMetadata(jsx(Text, { text: "╞" }), {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -791,11 +726,13 @@ describe("SyTUI native JSX runtime", () => {
     );
 
     expect(rendered.scene.nodes[0]?.props).toMatchObject({ glyph: "brandDivider", text: "╞" });
-    expect(rendered.result.styleEnvironment.colorDepth).toBe("truecolor");
-    expect(rendered.result.theme.glyphs.brandDivider).toEqual({ unicode: "╞", ascii: "=" });
-    expect(rendered.cellFrame.spans.map((span) => span.text).join("")).toContain("╞");
-    expect(ascii.cellFrame.spans.map((span) => span.text).join("")).toContain("=");
-    expect(ascii.cellFrame.spans.map((span) => span.text).join("")).not.toContain("╞");
-    expect(authoredAscii.cellFrame.spans.map((span) => span.text).join("")).toContain("╞");
+    expect(rendered.nativeRoot.props).toMatchObject({ glyph: "brandDivider", text: "╞" });
+    expect(ascii.scene.nodes[0]?.props).toMatchObject({ glyph: "brandDivider", text: "╞" });
+    expect(ascii.nativeRoot.props).toMatchObject({ glyph: "brandDivider", text: "╞" });
+    expect(authoredAscii.scene.nodes[0]?.props).toEqual({
+      kind: "text",
+      selectable: false,
+      text: "╞",
+    });
   });
 });

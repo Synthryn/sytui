@@ -74,8 +74,12 @@ export type {
   LocalizationEvidence,
   LocalizationEvidenceStatus,
   LocalizationLayer,
+  LocalizationNativeEvidence,
   LocalizationObservation,
+  LocalizationPipelineOptions,
+  LocalizationPipelineSummary,
   LocalizationRun,
+  LocalizationStage,
 } from "./localization.ts";
 export {
   BENCHMARK_PHASE_REVISION,

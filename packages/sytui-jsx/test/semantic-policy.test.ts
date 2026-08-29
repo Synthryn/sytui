@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { Text, View, projectElement } from "../src/index.ts";
+import { Text, View, lowerSemanticTree } from "../src/index.ts";
 import type { SceneSnapshot } from "@sytui/spec";
 
-function requireScene(result: ReturnType<typeof projectElement>): SceneSnapshot {
+function requireScene(result: ReturnType<typeof lowerSemanticTree>): SceneSnapshot {
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
 
 function project(children: Parameters<typeof View>[0]["children"]): SceneSnapshot {
   return requireScene(
-    projectElement(View({ children }), {
+    lowerSemanticTree(View({ children }), {
       sessionGeneration: 1n,
       revision: 1n,
       baseRevision: null,

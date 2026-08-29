@@ -6,7 +6,7 @@ import {
   View,
   createActionRegistry,
   jsx,
-  projectElement,
+  lowerSemanticTree,
   type UIActionContext,
   type UIActionInput,
 } from "../src/index.ts";
@@ -39,7 +39,7 @@ function actionScene(
   }[],
 ): SceneSnapshot {
   return requireScene(
-    projectElement(jsx(View, { id: "action", bindings }), {
+    lowerSemanticTree(jsx(View, { id: "action", bindings }), {
       sessionGeneration: 1n,
       revision: 1n,
       baseRevision: null,
@@ -69,7 +69,7 @@ describe("SyTUI action registry", () => {
   it("carries immutable validated link metadata to the app-owned handler", async () => {
     const display = "read the docs";
     const scene = requireScene(
-      projectElement(
+      lowerSemanticTree(
         jsx(Text, {
           id: "docs-link",
           text: display,
@@ -120,7 +120,7 @@ describe("SyTUI action registry", () => {
     ["control display", "https://example.test/docs", `docs${String.fromCharCode(0x1b)}`],
   ])("rejects malformed or unsafe link metadata: %s", async (_label, uri, display) => {
     const scene = requireScene(
-      projectElement(
+      lowerSemanticTree(
         jsx(Text, {
           id: "unsafe-link",
           text: display,
@@ -150,7 +150,7 @@ describe("SyTUI action registry", () => {
 
   it("resolves keyboard and pointer routes to one registered handler", async () => {
     const scene = requireScene(
-      projectElement(
+      lowerSemanticTree(
         jsx(View, {
           id: "save",
           semantics: { role: "button", name: "Save" },
@@ -236,7 +236,7 @@ describe("SyTUI action registry", () => {
 
     for (const scenario of scenarios) {
       const scene = requireScene(
-        projectElement(scenario.element, {
+        lowerSemanticTree(scenario.element, {
           sessionGeneration: 1n,
           revision: 1n,
           baseRevision: null,
@@ -256,7 +256,7 @@ describe("SyTUI action registry", () => {
 
   it("fails closed when a binding has no registered handler", async () => {
     const scene = requireScene(
-      projectElement(
+      lowerSemanticTree(
         jsx(View, {
           id: "save",
           bindings: [{ commandId: "document.save" }],

@@ -60,8 +60,8 @@ the value on the canonical runtime validation path.
 
 When both are present, `className` utilities are applied first and
 `style.utilities` utilities second. Both forms are lowered by the same core
-compiler before scene admission, so a utility style and its typed equivalent
-produce the same `CellFrame`:
+compiler before semantic admission, so a utility style and its typed equivalent
+produce the same semantic style:
 
 ```ts
 const utilityTitle = jsx(Text, {
