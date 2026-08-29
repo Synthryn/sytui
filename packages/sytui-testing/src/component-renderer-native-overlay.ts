@@ -80,6 +80,7 @@ export function buildNativeOverlayPlan(
   const entries = collectNativeOverlayEntries(element, scene, syntheticNodeIds, admitted.handles);
   const roots = entries.filter((entry) => entry.element.kind === "overlay");
   if (roots.length === 0) return null;
+  const entriesByOverlayRoot = groupOverlayEntries(entries);
 
   const placementsByNative = new Map(
     geometry.placements.map((placement) => [placement.nativeNode, placement] as const),
@@ -109,8 +110,7 @@ export function buildNativeOverlayPlan(
     const layer = overlayLayer(
       root.node.props.kind === "overlay" ? root.node.props.layer : "popover",
     );
-    for (const entry of entries) {
-      if (entry.overlayRootIdentity !== root.identity) continue;
+    for (const entry of entriesByOverlayRoot.get(root.identity) ?? []) {
       const placement = placementsByNative.get(entry.handle.node.toString(10));
       if (placement === undefined) {
         throw new Error(`native overlay ${entry.node.id} is missing natural geometry`);
@@ -161,6 +161,23 @@ export function buildNativeOverlayPlan(
         .map((entry) => entry.handle.node.toString(10)),
     ),
   });
+}
+
+function groupOverlayEntries(
+  entries: readonly NativeOverlayEntry[],
+): ReadonlyMap<string, readonly NativeOverlayEntry[]> {
+  const grouped = new Map<string, NativeOverlayEntry[]>();
+  for (const entry of entries) {
+    const rootIdentity = entry.overlayRootIdentity;
+    if (rootIdentity === null) continue;
+    const group = grouped.get(rootIdentity);
+    if (group === undefined) {
+      grouped.set(rootIdentity, [entry]);
+    } else {
+      group.push(entry);
+    }
+  }
+  return grouped;
 }
 
 function containsNativeOverlay(element: UIElement): boolean {
