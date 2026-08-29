@@ -31,6 +31,7 @@ import {
   matchesPrivateRuntimeLock,
   matchesPrivateRuntimeQuarantineDescriptors,
   samePrivateRuntimeIdentity,
+  currentUserId,
   type CleanupBudget,
   type PrivateRuntimeDirectoryOwnership,
   type PrivateRuntimeOwnership,
@@ -75,85 +76,247 @@ export function movePayloadOwnerToBackup(
   );
   if (ownerPath === null || backupPath === null)
     throw new Error("private runtime owner authority unavailable");
+  const parentDescriptor = quarantine.parentDirectoryDescriptor;
+  const payloadDescriptor = quarantine.payloadDescriptor;
+  if (parentDescriptor === null || payloadDescriptor === null)
+    throw new Error("private runtime owner move descriptors are unavailable");
   if (pathExists(backupPath, budget)) {
-    if (!matchesPrivateRuntimeQuarantineDescriptors(quarantine))
-      throw new Error("private runtime quarantine descriptors changed");
-    const backupStats = lstatSync(backupPath);
-    if (!isPrivateRuntimeLockStats(backupStats))
+    moveExistingPayloadOwnerToBackup(quarantine, ownerPath, backupPath, ownerDescriptor, budget);
+    return;
+  }
+  publishPayloadOwnerBackup(quarantine, ownership, ownerPath, backupPath, ownerDescriptor, budget);
+}
+
+function moveExistingPayloadOwnerToBackup(
+  quarantine: PrivateRuntimeQuarantine,
+  ownerPath: string,
+  backupPath: string,
+  ownerDescriptor: number | null,
+  budget: CleanupBudget,
+): void {
+  if (
+    !matchesPrivateRuntimeQuarantineDescriptors(quarantine) ||
+    !matchesPayloadOwnerDirectories(quarantine)
+  )
+    throw new Error("private runtime quarantine descriptors changed");
+  let backupDescriptor: number | null = null;
+  try {
+    backupDescriptor = openSync(backupPath, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
+    const backupStats = fstatSync(backupDescriptor, { bigint: false });
+    if (!isPrivateRuntimeOwnerLinkStats(backupStats, 2))
       throw new Error("private runtime owner backup is invalid");
     if (ownerDescriptor !== null) {
-      const descriptorStats = fstatSync(ownerDescriptor, { bigint: false });
+      const descriptorStats = ownerDescriptorStats(ownerDescriptor);
       if (!samePrivateRuntimeIdentity(backupStats, descriptorStats.dev, descriptorStats.ino))
         throw new Error("private runtime owner backup identity changed");
     }
-    if (pathExists(ownerPath, budget)) {
-      let existingOwnerDescriptor: number | null = null;
-      try {
-        existingOwnerDescriptor = openSync(
-          ownerPath,
-          constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW,
-        );
-        const ownerStats = fstatSync(existingOwnerDescriptor, { bigint: false });
-        if (
-          !isPrivateRuntimeLockStats(ownerStats) ||
-          !samePrivateRuntimeIdentity(ownerStats, backupStats.dev, backupStats.ino)
-        )
-          throw new Error("private runtime payload owner identity changed");
-        consumeCleanupBudget(budget);
-        unlinkSync(ownerPath);
-        const removedOwner = fstatSync(existingOwnerDescriptor, { bigint: false });
-        if (!isPrivateRuntimeLockStats(removedOwner, true) || removedOwner.nlink !== 0)
-          throw new Error("private runtime payload owner could not be unlinked");
-      } finally {
-        if (existingOwnerDescriptor !== null)
-          closePrivateRuntimeDescriptor(existingOwnerDescriptor);
-      }
-      if (quarantine.payloadDescriptor !== null) {
-        consumeCleanupBudget(budget);
-        fsyncSync(quarantine.payloadDescriptor);
-      }
-      if (quarantine.parentDirectoryDescriptor === null)
-        throw new Error("private runtime quarantine descriptor is closed");
-      consumeCleanupBudget(budget);
-      fsyncSync(quarantine.parentDirectoryDescriptor);
-    }
-    return;
+    consumeCleanupBudget(budget);
+    fsyncSync(backupDescriptor);
+    consumeCleanupBudget(budget);
+    fsyncSync(requireParentDescriptor(quarantine));
+    if (!pathExists(ownerPath, budget)) return;
+    removeExistingPayloadOwner(quarantine, ownerPath, backupDescriptor, backupStats, budget);
+  } finally {
+    if (backupDescriptor !== null) closePrivateRuntimeDescriptor(backupDescriptor);
   }
+}
+
+function removeExistingPayloadOwner(
+  quarantine: PrivateRuntimeQuarantine,
+  ownerPath: string,
+  backupDescriptor: number,
+  backupStats: Stats,
+  budget: CleanupBudget,
+): void {
+  let existingOwnerDescriptor: number | null = null;
+  try {
+    existingOwnerDescriptor = openSync(ownerPath, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
+    const ownerStats = fstatSync(existingOwnerDescriptor, { bigint: false });
+    if (
+      !isPrivateRuntimeOwnerLinkStats(ownerStats, 2) ||
+      !samePrivateRuntimeIdentity(ownerStats, backupStats.dev, backupStats.ino)
+    )
+      throw new Error("private runtime payload owner identity changed");
+    if (!matchesPayloadOwnerDirectories(quarantine))
+      throw new Error("private runtime quarantine descriptors changed");
+    consumeCleanupBudget(budget);
+    unlinkSync(ownerPath);
+    const removedOwner = fstatSync(existingOwnerDescriptor, { bigint: false });
+    if (!isPrivateRuntimeLockStats(removedOwner) || pathExists(ownerPath, budget))
+      throw new Error("private runtime payload owner could not be unlinked");
+    syncPayloadOwnerDirectories(quarantine, budget);
+    const finalBackup = fstatSync(backupDescriptor, { bigint: false });
+    if (!isPrivateRuntimeLockStats(finalBackup))
+      throw new Error("private runtime owner backup changed after unlink");
+  } finally {
+    if (existingOwnerDescriptor !== null) closePrivateRuntimeDescriptor(existingOwnerDescriptor);
+  }
+}
+
+function publishPayloadOwnerBackup(
+  quarantine: PrivateRuntimeQuarantine,
+  ownership: PrivateRuntimeDirectoryOwnership | PrivateRuntimeOwnership,
+  ownerPath: string,
+  backupPath: string,
+  ownerDescriptor: number | null,
+  budget: CleanupBudget,
+): void {
   if (!matchesPrivateRuntimeQuarantineParent(quarantine))
     throw new Error("private runtime quarantine parent changed");
+  if (!matchesPayloadOwnerDirectories(quarantine))
+    throw new Error("private runtime quarantine descriptors changed");
   if (
     isPrivateRuntimeOwnership(ownership) &&
     !matchesPrivateRuntimeLock(quarantine.payload, ownership, ownerDescriptor, budget)
   )
     throw new Error("private runtime payload owner changed before removal");
   if (!pathExists(ownerPath, budget)) throw new Error("private runtime payload owner is missing");
-  if (!matchesPrivateRuntimeQuarantineParent(quarantine))
-    throw new Error("private runtime quarantine parent changed");
-  consumeCleanupBudget(budget);
-  // A hard-link publish refuses an occupied destination on every supported
-  // platform; unlike rename it cannot replace a raced backup.
-  linkSync(ownerPath, backupPath);
-  consumeCleanupBudget(budget);
-  unlinkSync(ownerPath);
-  if (quarantine.payloadDescriptor !== null) {
+  let sourceDescriptor: number | null = ownerDescriptor;
+  let backupDescriptor: number | null = null;
+  try {
+    if (sourceDescriptor === null) {
+      consumeCleanupBudget(budget);
+      sourceDescriptor = openSync(ownerPath, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
+    }
+    const sourceStats = fstatSync(sourceDescriptor, { bigint: false });
+    if (!isPrivateRuntimeLockStats(sourceStats) || sourceStats.nlink !== 1)
+      throw new Error("private runtime payload owner is invalid");
+    if (!matchesPrivateRuntimeQuarantineParent(quarantine))
+      throw new Error("private runtime quarantine parent changed");
+    if (!matchesPayloadOwnerDirectories(quarantine))
+      throw new Error("private runtime quarantine descriptors changed");
     consumeCleanupBudget(budget);
-    fsyncSync(quarantine.payloadDescriptor);
+    // A hard-link publish refuses an occupied destination on every supported
+    // platform; unlike rename it cannot replace a raced backup.
+    linkSync(ownerPath, backupPath);
+    consumeCleanupBudget(budget);
+    backupDescriptor = openSync(backupPath, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
+    const linkedStats = fstatSync(backupDescriptor, { bigint: false });
+    if (
+      !isPrivateRuntimeOwnerLinkStats(linkedStats, 2) ||
+      !samePrivateRuntimeIdentity(linkedStats, sourceStats.dev, sourceStats.ino)
+    )
+      throw new Error("private runtime owner backup identity changed before unlink");
+    syncOwnerBackupBeforeUnlink(quarantine, backupDescriptor, ownerPath, sourceStats, budget);
+    consumeCleanupBudget(budget);
+    unlinkSync(ownerPath);
+    const removedOwner = fstatSync(sourceDescriptor, { bigint: false });
+    if (!isPrivateRuntimeLockStats(removedOwner) || pathExists(ownerPath, budget))
+      throw new Error("private runtime payload owner could not be unlinked");
+    const finalBackup = fstatSync(backupDescriptor, { bigint: false });
+    if (!isPrivateRuntimeLockStats(finalBackup))
+      throw new Error("private runtime owner backup could not be retained");
+    syncPayloadOwnerDirectories(quarantine, budget);
+  } finally {
+    if (sourceDescriptor !== null && sourceDescriptor !== ownerDescriptor)
+      closePrivateRuntimeDescriptor(sourceDescriptor);
+    if (backupDescriptor !== null) closePrivateRuntimeDescriptor(backupDescriptor);
   }
-  if (quarantine.parentDirectoryDescriptor === null)
-    throw new Error("private runtime quarantine descriptor is closed");
+}
+
+function syncOwnerBackupBeforeUnlink(
+  quarantine: PrivateRuntimeQuarantine,
+  backupDescriptor: number,
+  ownerPath: string,
+  sourceStats: Stats,
+  budget: CleanupBudget,
+): void {
   consumeCleanupBudget(budget);
-  fsyncSync(quarantine.parentDirectoryDescriptor);
+  fsyncSync(backupDescriptor);
+  const parentDescriptor = requireParentDescriptor(quarantine);
   consumeCleanupBudget(budget);
+  fsyncSync(parentDescriptor);
   if (!matchesPrivateRuntimeQuarantineParent(quarantine))
     throw new Error("private runtime quarantine parent changed while moving owner");
-  const backupStats = lstatSync(backupPath);
-  if (!isPrivateRuntimeLockStats(backupStats))
-    throw new Error("private runtime owner backup is invalid");
-  if (ownerDescriptor !== null) {
-    const descriptorStats = fstatSync(ownerDescriptor, { bigint: false });
-    if (!samePrivateRuntimeIdentity(backupStats, descriptorStats.dev, descriptorStats.ino))
-      throw new Error("private runtime owner backup identity changed");
+  if (!matchesPayloadOwnerDirectories(quarantine))
+    throw new Error("private runtime quarantine descriptors changed while moving owner");
+  const ownerPathStats = lstatSync(ownerPath);
+  if (
+    !isPrivateRuntimeOwnerLinkStats(ownerPathStats, 2) ||
+    !samePrivateRuntimeIdentity(ownerPathStats, sourceStats.dev, sourceStats.ino)
+  )
+    throw new Error("private runtime payload owner changed before unlink");
+}
+
+function requireParentDescriptor(quarantine: PrivateRuntimeQuarantine): number {
+  const descriptor = quarantine.parentDirectoryDescriptor;
+  if (descriptor === null) throw new Error("private runtime quarantine descriptor is closed");
+  return descriptor;
+}
+
+function ownerDescriptorStats(descriptor: number): Stats {
+  return fstatSync(descriptor, { bigint: false });
+}
+
+function matchesPayloadOwnerDirectories(quarantine: PrivateRuntimeQuarantine): boolean {
+  const parentDescriptor = quarantine.parentDirectoryDescriptor;
+  const payloadDescriptor = quarantine.payloadDescriptor;
+  const sourceIdentity = quarantine.sourceIdentity;
+  if (parentDescriptor === null || payloadDescriptor === null || sourceIdentity === undefined)
+    return false;
+  try {
+    const parentStats = fstatSync(parentDescriptor, { bigint: false });
+    const payloadStats = fstatSync(payloadDescriptor, { bigint: false });
+    if (
+      !isPrivateRuntimeDirectoryStats(parentStats) ||
+      !isPrivateRuntimeDirectoryStats(payloadStats) ||
+      !samePrivateRuntimeIdentity(
+        parentStats,
+        quarantine.parentOwnership.directoryDevice,
+        quarantine.parentOwnership.directoryInode,
+      ) ||
+      !samePrivateRuntimeIdentity(
+        payloadStats,
+        sourceIdentity.directoryDevice,
+        sourceIdentity.directoryInode,
+      )
+    )
+      return false;
+    if (process.platform === "linux") return true;
+    const parentPathStats = lstatSync(quarantine.parent);
+    const payloadPathStats = lstatSync(quarantine.payload);
+    return (
+      samePrivateRuntimeIdentity(
+        parentPathStats,
+        quarantine.parentOwnership.directoryDevice,
+        quarantine.parentOwnership.directoryInode,
+      ) &&
+      samePrivateRuntimeIdentity(
+        payloadPathStats,
+        sourceIdentity.directoryDevice,
+        sourceIdentity.directoryInode,
+      )
+    );
+  } catch {
+    return false;
   }
+}
+
+function isPrivateRuntimeOwnerLinkStats(stats: Stats, links: number): boolean {
+  const uid = currentUserId();
+  return (
+    stats.isFile() &&
+    uid !== null &&
+    stats.uid === uid &&
+    (stats.mode & 0o077) === 0 &&
+    stats.nlink === links &&
+    Number.isSafeInteger(stats.dev) &&
+    Number.isSafeInteger(stats.ino)
+  );
+}
+
+function syncPayloadOwnerDirectories(
+  quarantine: PrivateRuntimeQuarantine,
+  budget: CleanupBudget,
+): void {
+  const parentDescriptor = quarantine.parentDirectoryDescriptor;
+  const payloadDescriptor = quarantine.payloadDescriptor;
+  if (parentDescriptor === null || payloadDescriptor === null)
+    throw new Error("private runtime owner move descriptors are unavailable");
+  consumeCleanupBudget(budget);
+  fsyncSync(payloadDescriptor);
+  consumeCleanupBudget(budget);
+  fsyncSync(parentDescriptor);
 }
 
 export function privateRuntimePathMissing(path: string, budget: CleanupBudget): boolean {

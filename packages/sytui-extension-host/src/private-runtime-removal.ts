@@ -110,6 +110,51 @@ export function removePrivateRuntimeDirectoryEntry(
   path: string | null = null,
   ownerDescriptor: number | null = null,
 ): boolean {
+  return removePrivateRuntimeDirectoryEntryInternal(
+    parentDescriptor,
+    name,
+    ownership,
+    budget,
+    path,
+    ownerDescriptor,
+    false,
+  );
+}
+
+/**
+ * Remove a directory that is already inside a host-created, identity-attested
+ * quarantine. The public/root-scavenging entry point stays fail-closed on
+ * macOS because Node has no descriptor-relative no-replace rmdir primitive.
+ */
+export function removePrivateRuntimeDirectoryEntryAttested(
+  parentDescriptor: number,
+  name: string,
+  ownership: RemovalOwnership,
+  budget: CleanupBudget,
+  path: string | null = null,
+  ownerDescriptor: number | null = null,
+): boolean {
+  return removePrivateRuntimeDirectoryEntryInternal(
+    parentDescriptor,
+    name,
+    ownership,
+    budget,
+    path,
+    ownerDescriptor,
+    true,
+  );
+}
+
+function removePrivateRuntimeDirectoryEntryInternal(
+  parentDescriptor: number,
+  name: string,
+  ownership: RemovalOwnership,
+  budget: CleanupBudget,
+  path: string | null,
+  ownerDescriptor: number | null,
+  allowAttestedPathRemoval: boolean,
+): boolean {
+  if (process.platform !== "linux" && !allowAttestedPathRemoval) return false;
   if (
     name.length === 0 ||
     name === "." ||

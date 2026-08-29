@@ -25,6 +25,7 @@ import {
   isErrno,
   matchesPrivateRuntimeDirectoryStats,
   matchesPrivateRuntimeLock,
+  matchesPrivateRuntimeQuarantineDescriptors,
   matchesPrivateRuntimeQuarantineParent,
   privateRuntimePathExists as pathExists,
   requirePrivateRuntimeDirectory,
@@ -47,7 +48,7 @@ import {
   restorePrivateRuntimeModes,
   privateRuntimePathMissing,
 } from "./private-runtime-tree.ts";
-import { removePrivateRuntimeDirectoryEntry } from "./private-runtime-staging.ts";
+import { removePrivateRuntimeDirectoryEntryAttested } from "./private-runtime-staging.ts";
 import {
   createPrivateRuntimeQuarantine,
   finishPrivateRuntimeQuarantine,
@@ -452,7 +453,7 @@ function removeQuarantinedPayload(
     }
     if (
       quarantine.parentDirectoryDescriptor === null ||
-      !removePrivateRuntimeDirectoryEntry(
+      !removePrivateRuntimeDirectoryEntryAttested(
         quarantine.parentDirectoryDescriptor,
         basename(quarantine.payload),
         payloadOwnership,
@@ -527,9 +528,11 @@ function restorePayloadOwner(quarantine: PrivateRuntimeQuarantine, budget: Clean
   let backupDescriptor: number | null = null;
   let ownerDescriptor: number | null = null;
   try {
+    if (!matchesPayloadOwnerRestoreDirectories(quarantine, authority)) return;
     backupDescriptor = openAttestedOwnerBackup(quarantine, authority, budget);
     if (backupDescriptor === null) return;
     const backupStats = fstatSync(backupDescriptor, { bigint: false });
+    if (!matchesPayloadOwnerRestoreDirectories(quarantine, authority)) return;
     const existing = inspectRestoredPayloadOwner(
       authority,
       backupStats,
@@ -539,6 +542,7 @@ function restorePayloadOwner(quarantine: PrivateRuntimeQuarantine, budget: Clean
     if (existing) return;
     // link(2) publishes a second name atomically and refuses an existing
     // destination, leaving the backup available for retry.
+    if (!matchesPayloadOwnerRestoreDirectories(quarantine, authority)) return;
     consumeCleanupBudget(budget);
     linkSync(authority.backupPath, authority.ownerPath);
     consumeCleanupBudget(budget);
@@ -551,10 +555,11 @@ function restorePayloadOwner(quarantine: PrivateRuntimeQuarantine, budget: Clean
       !matchesPrivateRuntimeOwnerBytes(ownerDescriptor, quarantine.parentOwnerBytes)
     )
       return;
-    consumeCleanupBudget(budget);
-    fsyncSync(authority.parentDescriptor);
+    if (!matchesPayloadOwnerRestoreDirectories(quarantine, authority)) return;
     consumeCleanupBudget(budget);
     fsyncSync(authority.payloadDescriptor);
+    consumeCleanupBudget(budget);
+    fsyncSync(authority.parentDescriptor);
   } catch {
     // Retain the attested backup when publishing or re-attestation is uncertain.
   } finally {
@@ -570,7 +575,6 @@ function payloadOwnerRestoreAuthority(
   const parentLockDescriptor = quarantine.parentLockDescriptor;
   const sourceIdentity = quarantine.sourceIdentity;
   if (
-    process.platform !== "linux" ||
     parentDescriptor === null ||
     parentLockDescriptor === null ||
     sourceIdentity === undefined ||
@@ -603,8 +607,15 @@ function payloadOwnerRestoreAuthority(
       !matchesPrivateRuntimeOwnerBytes(parentLockDescriptor, quarantine.parentOwnerBytes)
     )
       return null;
-    const backupPath = descriptorPath(parentDescriptor, PRIVATE_RUNTIME_OWNER_BACKUP);
-    const ownerPath = descriptorPath(quarantine.payloadDescriptor, PRIVATE_RUNTIME_OWNER_FILE);
+    if (!matchesPrivateRuntimeQuarantineDescriptors(quarantine)) return null;
+    const backupPath =
+      process.platform === "linux"
+        ? descriptorPath(parentDescriptor, PRIVATE_RUNTIME_OWNER_BACKUP)
+        : quarantine.ownerBackup;
+    const ownerPath =
+      process.platform === "linux"
+        ? descriptorPath(quarantine.payloadDescriptor, PRIVATE_RUNTIME_OWNER_FILE)
+        : join(quarantine.payload, PRIVATE_RUNTIME_OWNER_FILE);
     return backupPath === null || ownerPath === null
       ? null
       : {
@@ -627,6 +638,7 @@ function openAttestedOwnerBackup(
 ): number | null {
   let descriptor: number | null = null;
   try {
+    if (!matchesPayloadOwnerRestoreDirectories(quarantine, authority)) return null;
     consumeCleanupBudget(budget);
     descriptor = openSync(authority.backupPath, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
     const stats = fstatSync(descriptor, { bigint: false });
@@ -645,6 +657,41 @@ function openAttestedOwnerBackup(
   } catch {
     if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
     return null;
+  }
+}
+
+function matchesPayloadOwnerRestoreDirectories(
+  quarantine: PrivateRuntimeQuarantine,
+  authority: PayloadOwnerRestoreAuthority,
+): boolean {
+  try {
+    const parentStats = fstatSync(authority.parentDescriptor, { bigint: false });
+    const payloadStats = fstatSync(authority.payloadDescriptor, { bigint: false });
+    const sourceIdentity = quarantine.sourceIdentity;
+    if (
+      sourceIdentity === undefined ||
+      !isPrivateRuntimeDirectoryStats(parentStats) ||
+      !isPrivateRuntimeDirectoryStats(payloadStats) ||
+      !samePrivateRuntimeIdentity(
+        parentStats,
+        quarantine.parentOwnership.directoryDevice,
+        quarantine.parentOwnership.directoryInode,
+      ) ||
+      !matchesPrivateRuntimeSourceDirectory(payloadStats, sourceIdentity)
+    )
+      return false;
+    if (process.platform === "linux") return true;
+    const parentPathStats = lstatSync(quarantine.parent);
+    const payloadPathStats = lstatSync(quarantine.payload);
+    return (
+      samePrivateRuntimeIdentity(
+        parentPathStats,
+        quarantine.parentOwnership.directoryDevice,
+        quarantine.parentOwnership.directoryInode,
+      ) && matchesPrivateRuntimeSourceDirectory(payloadPathStats, sourceIdentity)
+    );
+  } catch {
+    return false;
   }
 }
 

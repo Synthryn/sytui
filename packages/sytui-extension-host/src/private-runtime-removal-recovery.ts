@@ -216,8 +216,16 @@ function recoverPrivateRuntimeRemovalStage(
       ownerStartToken: "",
     };
     const record = readRemovalStageRecord(stage, budget);
+    if (record === null) {
+      const entries = readRemovalStageEntries(stage, budget);
+      if (entries === null || entries.length !== 0) return;
+      if (!removeRemovalStageContainer(stage, budget)) return;
+      closePrivateRuntimeDescriptor(descriptor);
+      descriptor = null;
+      syncPrivateRuntimeDirectory(parentDescriptor, budget);
+      return;
+    }
     if (
-      record === null ||
       !samePrivateRuntimeDirectoryOwnership(record.parent, {
         directoryDevice: parentStats.dev,
         directoryInode: parentStats.ino,

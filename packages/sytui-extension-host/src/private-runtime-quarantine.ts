@@ -48,7 +48,7 @@ import {
 import {
   cleanupFailedPrivateRuntimeQuarantine,
   reclaimPrivateRuntimeRemovalStages,
-  removePrivateRuntimeDirectoryEntry,
+  removePrivateRuntimeDirectoryEntryAttested,
 } from "./private-runtime-staging.ts";
 import {
   privateRuntimeDirectoryEmptyOrMissing,
@@ -288,10 +288,18 @@ export function retainPrivateRuntimePayloadDescriptor(
       !matchesPrivateRuntimeSourceDirectory(current, identity)
     )
       throw new Error("private runtime payload descriptor changed");
+    if (process.platform !== "linux") {
+      const pathStats = lstatSync(quarantine.payload);
+      if (!matchesPrivateRuntimeSourceDirectory(pathStats, identity))
+        throw new Error("private runtime payload path changed");
+    }
     return;
   }
-  if (quarantine.parentDirectoryDescriptor === null || process.platform !== "linux") return;
-  const payloadPath = `/proc/self/fd/${String(quarantine.parentDirectoryDescriptor)}/payload`;
+  if (quarantine.parentDirectoryDescriptor === null) return;
+  const payloadPath =
+    process.platform === "linux"
+      ? `/proc/self/fd/${String(quarantine.parentDirectoryDescriptor)}/payload`
+      : quarantine.payload;
   consumeCleanupBudget(budget);
   const descriptor = openSync(
     payloadPath,
@@ -449,7 +457,9 @@ export function matchesPrivateRuntimeSourceIdentity(
         ? process.platform === "linux"
           ? null
           : join(path, PRIVATE_RUNTIME_OWNER_FILE)
-        : `/proc/self/fd/${String(payloadDescriptor)}/${PRIVATE_RUNTIME_OWNER_FILE}`;
+        : process.platform === "linux"
+          ? `/proc/self/fd/${String(payloadDescriptor)}/${PRIVATE_RUNTIME_OWNER_FILE}`
+          : join(path, PRIVATE_RUNTIME_OWNER_FILE);
     const backupPath = quarantineOwnerBackupPath(quarantine);
     if (ownerPath === null || backupPath === null) return false;
     const ownerCandidates = [ownerPath, backupPath];
@@ -518,7 +528,7 @@ export function finishPrivateRuntimeQuarantine(
     if (!privateRuntimePathMissing(quarantine.trash, budget)) {
       if (
         quarantine.parentDirectoryDescriptor === null ||
-        !removePrivateRuntimeDirectoryEntry(
+        !removePrivateRuntimeDirectoryEntryAttested(
           quarantine.parentDirectoryDescriptor,
           basename(quarantine.trash),
           quarantine.trashOwnership,
@@ -559,7 +569,7 @@ export function finishPrivateRuntimeQuarantine(
     }
     consumeCleanupBudget(budget);
     if (
-      !removePrivateRuntimeDirectoryEntry(
+      !removePrivateRuntimeDirectoryEntryAttested(
         rootDescriptor,
         basename(quarantine.parent),
         quarantine.parentOwnership,

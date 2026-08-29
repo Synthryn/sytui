@@ -40,6 +40,7 @@ import {
 } from "./private-runtime-tree.ts";
 import {
   removePrivateRuntimeDirectoryEntry,
+  removePrivateRuntimeDirectoryEntryAttested,
   openPrivateRuntimeDirectoryForRemoval,
 } from "./private-runtime-removal.ts";
 
@@ -47,6 +48,7 @@ export {
   openPrivateRuntimeDirectoryForRemoval,
   PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX,
   removePrivateRuntimeDirectoryEntry,
+  removePrivateRuntimeDirectoryEntryAttested,
 } from "./private-runtime-removal.ts";
 export {
   reclaimPrivateRuntimeRemovalStage,
@@ -110,7 +112,7 @@ export function reclaimPrivateRuntimeOwnerlessQuarantine(
 
     if (process.platform !== "linux") {
       if (
-        !removePrivateRuntimeDirectoryEntry(
+        !removePrivateRuntimeDirectoryEntryAttested(
           rootDescriptor,
           basename(directory),
           ownership,
@@ -284,7 +286,7 @@ export function cleanupFailedPrivateRuntimeQuarantine(
       trashOwnership !== null &&
       matchesPrivateRuntimeDirectoryOwnership(trash, trashOwnership) &&
       isPrivateRuntimeDirectoryEmpty(trash, budget) &&
-      !removePrivateRuntimeDirectoryEntry(
+      !removePrivateRuntimeDirectoryEntryAttested(
         parentDirectoryDescriptor,
         basename(trash),
         trashOwnership,
@@ -295,7 +297,7 @@ export function cleanupFailedPrivateRuntimeQuarantine(
       return;
     if (
       isPrivateRuntimeDirectoryEmpty(parent, budget) &&
-      !removePrivateRuntimeDirectoryEntry(
+      !removePrivateRuntimeDirectoryEntryAttested(
         rootDescriptor,
         basename(parent),
         { directoryDevice: parentStats.dev, directoryInode: parentStats.ino },
