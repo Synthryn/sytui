@@ -5,20 +5,14 @@ import { describe, expect, it } from "vitest";
 import { Radio } from "../src/controls.ts";
 import { Switch } from "../src/index.ts";
 
-function controlText(element: UIElement): string {
-  const text = element.children[0]?.props.text;
-  if (typeof text !== "string") throw new Error("control text is not a string");
-  return text;
-}
-
-function renderAtTwenty(element: UIElement): number {
+function renderAtTwenty(element: UIElement): string {
   const result = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,
     viewport: { columns: 20, rows: 4 },
   });
-  return result.value.cellFrame.cells.length;
+  return result.value.cellFrame.spans.map((span) => span.text).join("");
 }
 
 describe("@sytui/ui radio and switch", () => {
@@ -80,8 +74,7 @@ describe("@sytui/ui radio and switch", () => {
         bindings: [{ commandId: "mode.select", disabled: true }],
       },
     });
-    expect(controlText(radio).length).toBeLessThanOrEqual(20);
-    expect(renderAtTwenty(radio)).toBe(20 * 4);
+    expect(renderAtTwenty(radio)).toBe("(~) safe mode load");
   });
 
   it("keeps a loading switch readable while making custom bindings inert", () => {
@@ -144,7 +137,6 @@ describe("@sytui/ui radio and switch", () => {
         },
       },
     });
-    expect(controlText(switchControl).length).toBeLessThanOrEqual(20);
-    expect(renderAtTwenty(switchControl)).toBe(20 * 4);
+    expect(renderAtTwenty(switchControl)).toBe("[off] live updates");
   });
 });
