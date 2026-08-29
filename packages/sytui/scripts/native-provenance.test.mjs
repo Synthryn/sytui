@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, win32 } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
@@ -37,7 +37,7 @@ import {
   sourceTreeSha256,
   targetDescriptor,
 } from "./native-provenance.mjs";
-import { trustedGitExecutable } from "./native-provenance-format.mjs";
+import { runTrustedGit, trustedGitExecutable } from "./native-provenance-format.mjs";
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui-host-node");
@@ -145,41 +145,58 @@ function missingPathError() {
   return error;
 }
 
-function inspectFixture(inspected, availablePath) {
-  const files = new Map([[availablePath, { isFile: () => true }]]);
-  return (path) => {
-    inspected.push(path);
-    return (
-      files.get(path) ??
-      (() => {
-        throw missingPathError();
-      })()
-    );
+function windowsFixture(availablePath, { symlinkPath, reparsePath, reparseTarget } = {}) {
+  const files = new Map();
+  let current = availablePath;
+  while (true) {
+    const entry = current;
+    files.set(current, {
+      isDirectory: () => entry !== availablePath,
+      isFile: () => entry === availablePath,
+      isSymbolicLink: () => entry === symlinkPath,
+    });
+    const parent = win32.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  const lstatPaths = [];
+  const realpathPaths = [];
+  return {
+    lstat(path) {
+      lstatPaths.push(path);
+      const metadata = files.get(path);
+      if (metadata === undefined) throw missingPathError();
+      return metadata;
+    },
+    lstatPaths,
+    realpath(path) {
+      realpathPaths.push(path);
+      if (path === reparsePath) return reparseTarget;
+      if (!files.has(path)) throw missingPathError();
+      return path;
+    },
+    realpathPaths,
   };
 }
 
 test("native provenance discovers the GitHub Windows Git installation without PATH lookup", () => {
-  const inspected = [];
+  const fixture = windowsFixture("C:\\Program Files\\Git\\cmd\\git.exe");
   const executable = trustedGitExecutable({
     platform: "win32",
     environment: {
       PATH: "C:\\attacker\\bin",
-      ProgramFiles: "C:\\Program Files",
-      "ProgramFiles(x86)": "C:\\Program Files (x86)",
-      SystemRoot: "C:\\Windows",
+      ProgramFiles: "D:\\Program Files",
+      "ProgramFiles(x86)": "D:\\Program Files (x86)",
+      SystemRoot: "D:\\Windows",
     },
-    inspect: inspectFixture(inspected, "C:\\Program Files\\Git\\cmd\\git.exe"),
+    lstat: fixture.lstat,
+    realpath: fixture.realpath,
   });
   assert.equal(executable, "C:\\Program Files\\Git\\cmd\\git.exe");
-  assert.deepEqual(inspected, ["C:\\Program Files\\Git\\cmd\\git.exe"]);
-  assert.equal(
-    inspected.some((path) => path.includes("attacker")),
-    false,
-  );
 });
 
-test("native provenance normalizes trusted Windows program-file roots and rejects PATH-only Git", () => {
-  const inspected = [];
+test("native provenance uses fixed x86 roots and ignores alternate-drive environment roots", () => {
+  const fixture = windowsFixture("C:\\Program Files (x86)\\Git\\bin\\git.exe");
   const executable = trustedGitExecutable({
     platform: "win32",
     environment: {
@@ -188,19 +205,14 @@ test("native provenance normalizes trusted Windows program-file roots and reject
       "ProgramFiles(x86)": "D:/Program Files (x86)/",
       SystemRoot: "relative\\Windows",
     },
-    inspect: inspectFixture(inspected, "D:\\Program Files (x86)\\Git\\bin\\git.exe"),
+    lstat: fixture.lstat,
+    realpath: fixture.realpath,
   });
-  assert.equal(executable, "D:\\Program Files (x86)\\Git\\bin\\git.exe");
-  assert.equal(
-    inspected.some((path) => path.includes("attacker")),
-    false,
-  );
-  assert.equal(inspected.includes("C:\\attacker\\Program Files\\Git\\cmd\\git.exe"), false);
-  assert.equal(inspected.includes("relative\\Windows\\System32\\git.exe"), false);
+  assert.equal(executable, "C:\\Program Files (x86)\\Git\\bin\\git.exe");
 });
 
 test("native provenance fails closed for PATH Git and an untrusted absolute SystemRoot", () => {
-  const inspected = [];
+  const lstatPaths = [];
   assert.throws(
     () =>
       trustedGitExecutable({
@@ -211,18 +223,100 @@ test("native provenance fails closed for PATH Git and an untrusted absolute Syst
           "ProgramFiles(x86)": "relative",
           SystemRoot: "D:\\attacker",
         },
-        inspect(path) {
-          inspected.push(path);
+        lstat(path) {
+          lstatPaths.push(path);
+          throw missingPathError();
+        },
+        realpath() {
           throw missingPathError();
         },
       }),
     /native provenance trusted Git executable is missing/u,
   );
   assert.equal(
-    inspected.some((path) => path.includes("attacker")),
+    lstatPaths.some((path) => path.includes("attacker")),
     false,
   );
-  assert.equal(inspected.includes("D:\\attacker\\System32\\git.exe"), false);
+  assert.equal(
+    lstatPaths.some((path) => path.startsWith("D:\\")),
+    false,
+  );
+});
+
+test("native provenance rejects a symlinked Windows Git file", () => {
+  const fixture = windowsFixture("C:\\Program Files\\Git\\cmd\\git.exe", {
+    symlinkPath: "C:\\Program Files\\Git\\cmd\\git.exe",
+  });
+  assert.throws(
+    () =>
+      trustedGitExecutable({
+        platform: "win32",
+        lstat: fixture.lstat,
+        realpath: fixture.realpath,
+      }),
+    /native provenance trusted Git executable is missing/u,
+  );
+  assert.equal(fixture.lstatPaths.includes("C:\\Program Files\\Git\\cmd\\git.exe"), true);
+  assert.equal(fixture.realpathPaths.includes("C:\\Program Files\\Git\\cmd\\git.exe"), false);
+});
+
+test("native provenance rejects a reparse-point parent in a Windows Git path", () => {
+  const fixture = windowsFixture("C:\\Program Files\\Git\\cmd\\git.exe", {
+    reparsePath: "C:\\Program Files\\Git\\cmd",
+    reparseTarget: "D:\\attacker\\Git\\cmd",
+  });
+  assert.throws(
+    () =>
+      trustedGitExecutable({
+        platform: "win32",
+        lstat: fixture.lstat,
+        realpath: fixture.realpath,
+      }),
+    /native provenance trusted Git executable is missing/u,
+  );
+  assert.equal(fixture.realpathPaths.includes("C:\\Program Files\\Git\\cmd"), true);
+  assert.equal(fixture.realpathPaths.includes("D:\\attacker\\Git\\cmd"), false);
+});
+
+test("native provenance strips mixed-case Git variables before trusted execution", () => {
+  const calls = [];
+  const fixture = windowsFixture("C:\\Program Files\\Git\\cmd\\git.exe");
+  const output = runTrustedGit(["status"], "C:\\repo", {
+    platform: "win32",
+    lstat: fixture.lstat,
+    realpath: fixture.realpath,
+    environment: {
+      Path: "C:\\safe",
+      GIT_DIR: "C:\\attacker\\uppercase",
+      git_dir: "C:\\attacker\\lowercase",
+      Git_Work_Tree: "C:\\attacker\\worktree",
+      git_config_count: "1",
+      GIT_OBJECT_DIRECTORY: "C:\\attacker\\objects",
+      retained: "yes",
+    },
+    execute(path, args, options) {
+      calls.push({ args, options, path });
+      return "ok";
+    },
+  });
+  assert.equal(output, "ok");
+  assert.equal(calls.length, 1);
+  const call = calls[0];
+  assert.equal(call.path, "C:\\Program Files\\Git\\cmd\\git.exe");
+  assert.deepEqual(call.args, ["--no-replace-objects", "status"]);
+  assert.equal(call.options.cwd, "C:\\repo");
+  assert.equal(call.options.env.retained, "yes");
+  for (const name of [
+    "GIT_DIR",
+    "git_dir",
+    "Git_Work_Tree",
+    "git_config_count",
+    "GIT_OBJECT_DIRECTORY",
+  ]) {
+    assert.equal(Object.hasOwn(call.options.env, name), false, name);
+  }
+  assert.equal(call.options.env.GIT_CONFIG_GLOBAL, "NUL");
+  assert.equal(call.options.env.GIT_CONFIG_NOSYSTEM, "1");
 });
 
 test("native builds reject artifact-affecting environment overrides", () => {
