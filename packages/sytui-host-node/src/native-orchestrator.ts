@@ -26,10 +26,11 @@ import {
   reportNativeTerminalFailure,
 } from "./native-terminal-failure.ts";
 import {
-  cloneNativeSnapshot,
   MAX_NATIVE_MUTATION_BATCH_BYTES,
   nativeCommitSubmissionByteLength,
+  snapshotNativeCommitSubmission,
 } from "./native-recovery-snapshot.ts";
+import { cloneNativeReconcileReason } from "./native-orchestrator-reason.ts";
 import { isNativeError, isNativeUint8Array, nativeFailure } from "./native-safe.ts";
 
 export interface NativeOrchestratorSourceChange {
@@ -138,66 +139,6 @@ const NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION =
   "SYTUI_NAPI_INVALID_STATE: native terminal output is desynchronized; submit a full-frame recovery commit";
 const INITIAL_REASON: NativeOrchestratorReconcileReason = Object.freeze({ kind: "initial" });
 
-function cloneReconcileReason(
-  reason: NativeOrchestratorReconcileReason,
-): NativeOrchestratorReconcileReason {
-  const snapshot = cloneNativeSnapshot(reason);
-  if (!isRecord(snapshot)) {
-    throw new TypeError("native reconciliation reason is malformed");
-  }
-  switch (snapshot.kind) {
-    case "initial":
-      return Object.freeze({ kind: "initial" });
-    case "source":
-      if (!isNativeSourceCommit(snapshot.commit)) {
-        throw new TypeError("native source reconciliation reason is malformed");
-      }
-      return Object.freeze({
-        kind: "source",
-        commit: Object.freeze({
-          revision: snapshot.commit.revision,
-          changes: Object.freeze(
-            snapshot.commit.changes.map((change) =>
-              Object.freeze({
-                kind: change.kind,
-                ...(change.source === undefined ? {} : { source: change.source }),
-              }),
-            ),
-          ),
-        }),
-      });
-    case "native":
-      if (!Array.isArray(snapshot.events)) {
-        throw new TypeError("native event reconciliation reason is malformed");
-      }
-      return Object.freeze({ kind: "native", events: snapshot.events });
-    default:
-      throw new TypeError("native reconciliation reason has an unknown kind");
-  }
-}
-
-function isNativeSourceCommit(value: unknown): value is NativeOrchestratorSourceCommit {
-  if (!isRecord(value) || typeof value.revision !== "bigint" || !Array.isArray(value.changes)) {
-    return false;
-  }
-  return value.changes.every((change: unknown) => {
-    if (!isRecord(change)) return false;
-    if (
-      change.kind !== "controller" &&
-      change.kind !== "local-action" &&
-      change.kind !== "source" &&
-      change.kind !== "stream"
-    ) {
-      return false;
-    }
-    return change.source === undefined || typeof change.source === "string";
-  });
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 interface NativeOrchestratorPendingResize {
   readonly columns: number;
   readonly rows: number;
@@ -293,7 +234,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#recoveryFence = new NativeRecoveryFence({
       maxPending: this.#maxPending,
       isClosed: () => this.#closed,
-      snapshotReason: cloneReconcileReason,
+      snapshotReason: cloneNativeReconcileReason,
       admitSubmission: (submission, reason) => this.#admitReconciliation(submission, reason),
       deliverBatch: (batch, admissions) => {
         this.#callbackRegistry?.enqueue(batch);
@@ -310,7 +251,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#admission = new NativeOrchestratorAdmission({
       maxPending: this.#maxPending,
       recoveryFence: this.#recoveryFence,
-      snapshotReason: cloneReconcileReason,
+      snapshotReason: cloneNativeReconcileReason,
       onCommitAdmitted: options.onCommitAdmitted,
       onCommitFailure: options.onCommitFailure,
       onCommitAcknowledged: options.onCommitAcknowledged,
@@ -579,7 +520,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     if (this.#closed) return;
     let snapshot: NativeOrchestratorReconcileReason;
     try {
-      snapshot = cloneReconcileReason(reason);
+      snapshot = cloneNativeReconcileReason(reason);
     } catch (error: unknown) {
       this.#recordError(error);
       this.#scheduleFatalDisposal(error);
@@ -621,15 +562,27 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     while (!this.#closed && this.#pending > 0) {
       if (this.#isRecoveryPaused()) return;
       this.#pending = 0;
-      const reason = this.#initial ? INITIAL_REASON : this.#latestReason;
+      const initial = this.#initial;
       this.#initial = false;
       let submitted = false;
       try {
+        // Do not lend the retained reason graph (including any detached byte
+        // views in native evidence) directly to user reconciliation code.
+        const reason = initial ? INITIAL_REASON : cloneNativeReconcileReason(this.#latestReason);
         const bytes = await this.#reconciler.reconcile(reason);
         if (!this.#closed && bytes !== null) {
-          if (this.#isRecoveryPaused()) this.#queueReconciliation(bytes, reason);
-          else {
-            this.#admitReconciliation(bytes, reason);
+          let submission: NativeCommitSubmission | Uint8Array | undefined;
+          try {
+            submission = snapshotNativeCommitSubmission(bytes).submission;
+          } catch (error: unknown) {
+            this.#recordError(error);
+          }
+          if (submission !== undefined) {
+            // Re-check the native recovery edge before evaluating admission.
+            // The native worker can publish a failure while reconciliation is
+            // awaiting, so a predicate must never observe a pre-wake path.
+            if (this.#isRecoveryPaused()) this.#queueReconciliation(submission, reason);
+            else this.#admitReconciliation(submission, reason);
             submitted = true;
           }
         }
@@ -680,6 +633,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     reason: NativeOrchestratorReconcileReason,
   ): void {
     if (this.#closed) return;
+    if (!this.#recoveryFence.paused && this.#isRecoveryPaused()) {
+      this.#queueReconciliation(submission, reason);
+      return;
+    }
     if (this.#shouldAdmitCommit?.(submission) === false) return;
     if (!this.#recoveryFence.paused && this.#isRecoveryPaused()) {
       if (this.#closed) return;

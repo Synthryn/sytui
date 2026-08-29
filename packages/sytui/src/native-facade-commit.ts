@@ -164,10 +164,64 @@ function pendingCommitIndex(
       submission.context === undefined
     )
       return pendingCommitQueue.length === 0 ? -1 : 0;
-    return pendingCommitQueue.findIndex((pending) => pending.context === submission.context);
+    return pendingCommitQueue.findIndex((pending) => matchesPendingCommit(pending, submission));
   } catch {
     return -1;
   }
+}
+
+function matchesPendingCommit(
+  pending: NativeFacadePendingCommit,
+  submission: NativeCommitSubmission,
+): boolean {
+  const context = submission.context;
+  if (context === undefined) return false;
+  const pendingContext = pending.context;
+  if (
+    pendingContext.sessionGeneration !== context.sessionGeneration ||
+    pendingContext.sceneRevision !== context.sceneRevision ||
+    pendingContext.rootEpoch !== context.rootEpoch ||
+    pendingContext.columns !== context.columns ||
+    pendingContext.rows !== context.rows ||
+    !sameNativeValue(pendingContext, context)
+  )
+    return false;
+  if (pending.bytes.byteLength !== submission.bytes.byteLength) return false;
+  for (let index = 0; index < pending.bytes.byteLength; index += 1) {
+    if (pending.bytes[index] !== submission.bytes[index]) return false;
+  }
+  return true;
+}
+
+function sameNativeValue(
+  left: unknown,
+  right: unknown,
+  seen = new WeakMap<object, object>(),
+): boolean {
+  if (Object.is(left, right)) return true;
+  if (left === null || right === null || typeof left !== "object" || typeof right !== "object")
+    return false;
+  if (Object.getPrototypeOf(left) !== Object.getPrototypeOf(right)) return false;
+  const existing = seen.get(left);
+  if (existing !== undefined) return existing === right;
+  seen.set(left, right);
+  const leftKeys = Reflect.ownKeys(left);
+  const rightKeys = Reflect.ownKeys(right);
+  if (leftKeys.length !== rightKeys.length) return false;
+  for (const key of leftKeys) {
+    if (!rightKeys.includes(key)) return false;
+    const leftDescriptor = Object.getOwnPropertyDescriptor(left, key);
+    const rightDescriptor = Object.getOwnPropertyDescriptor(right, key);
+    if (
+      leftDescriptor === undefined ||
+      rightDescriptor === undefined ||
+      !("value" in leftDescriptor) ||
+      !("value" in rightDescriptor) ||
+      !sameNativeValue(leftDescriptor.value, rightDescriptor.value, seen)
+    )
+      return false;
+  }
+  return true;
 }
 
 function isAbortedRootSubmission(

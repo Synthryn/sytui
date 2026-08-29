@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type {
-  NativeFacadePendingCommit,
-  NativeFacadePendingPublication,
+import {
+  type NativeFacadePendingCommit,
+  type NativeFacadePendingPublication,
+  registerNativeFacadeCommit,
 } from "../src/native-facade-commit.ts";
 import { handleNativeFacadeCommitFailure } from "../src/native-facade-recovery.ts";
+import type { NativeCommitContext, NativeCommitSubmission } from "@sytui/host-node";
 import { decodeSliceMutationBatch, encodeSliceMutationBatch } from "@sytui/jsx";
 
 type NativeFacadeRecovery = NonNullable<ReturnType<typeof handleNativeFacadeCommitFailure>>;
@@ -29,6 +31,54 @@ function pendingCommit(transaction: bigint): NativeFacadePendingCommit {
       rows: 24,
     }),
   });
+}
+
+function pendingContext(): NativeCommitContext {
+  return {
+    sessionGeneration: "1",
+    sceneRevision: "2",
+    rootEpoch: "3",
+    columns: 80,
+    rows: 24,
+    frame: "frame",
+    targetBindings: [{ publicNode: "public", nativeNode: "native", generation: "1" }],
+    overlays: [
+      {
+        id: "overlay",
+        owner: "owner",
+        x: 1,
+        y: 2,
+        width: 3,
+        height: 4,
+        zIndex: 5,
+        clipToOwner: true,
+      },
+    ],
+    colorDepth: "truecolor",
+    noColor: false,
+    profile: { kind: "ansi", colorDepth: "truecolor", noColor: false, osc8: true },
+    unicodeProfile: "sytui-unicode-17-narrow-v1",
+    capabilitySnapshot: {
+      routeGeneration: "route",
+      evidence: [
+        {
+          feature: "mouse",
+          state: "observed",
+          source: "probe",
+          routeGeneration: "route",
+          recognition: "confirmed",
+          conflict: false,
+        },
+      ],
+    },
+    modes: { alternateScreen: true, bracketedPaste: true, cursor: true, mouse: true },
+    fullFrame: true,
+    recoveryOfTransaction: "1",
+  };
+}
+
+function pendingSubmission(context: NativeCommitContext): NativeCommitSubmission {
+  return { bytes: Uint8Array.of(1), context };
 }
 
 describe("native facade recovery", () => {
@@ -154,5 +204,35 @@ describe("native facade recovery", () => {
       kind: "commit",
       transaction: 4n,
     });
+  });
+
+  it("matches detached admissions across the complete native context", () => {
+    const pending: NativeFacadePendingCommit = {
+      bytes: Uint8Array.of(1),
+      context: pendingContext(),
+    };
+    const queue = [pending];
+    const admitted = new Map<string, NativeFacadePendingCommit>();
+
+    registerNativeFacadeCommit("1", queue, admitted, pendingSubmission(pendingContext()));
+
+    expect(queue).toEqual([]);
+    expect(admitted.get("1")).toMatchObject({ bytes: Uint8Array.of(1) });
+  });
+
+  it("does not match detached admissions with different context metadata", () => {
+    const pending: NativeFacadePendingCommit = {
+      bytes: Uint8Array.of(1),
+      context: pendingContext(),
+    };
+    const replacement: NativeCommitContext = { ...pendingContext(), profile: { kind: "plain" } };
+    const queue = [pending];
+    const admitted = new Map<string, NativeFacadePendingCommit>();
+
+    expect(() =>
+      registerNativeFacadeCommit("1", queue, admitted, pendingSubmission(replacement)),
+    ).toThrow("native admission cannot be linked to its retained commit");
+    expect(queue).toEqual([pending]);
+    expect(admitted).toEqual(new Map());
   });
 });

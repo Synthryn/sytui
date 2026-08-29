@@ -1,11 +1,11 @@
 import type { NativeCommitSubmission, NativeInputAdmission, NativeInputRecord } from "./native.ts";
 import type { SemanticEventBatch } from "./event-decoder.ts";
 import {
-  cloneNativeCommitSubmission,
-  cloneNativeSnapshot,
+  cloneNativeSnapshotWithSize,
+  snapshotNativeCommitSubmission,
   MAX_NATIVE_MUTATION_BATCH_BYTES,
+  MAX_NATIVE_RECOVERY_GRAPH_BYTES,
   MAX_NATIVE_RECOVERY_RETAINED_BYTES,
-  nativeCommitSubmissionByteLength,
 } from "./native-recovery-snapshot.ts";
 
 export type NativeRecoveryFenceInput =
@@ -13,11 +13,17 @@ export type NativeRecoveryFenceInput =
       readonly kind: "batch";
       readonly batch: SemanticEventBatch;
       readonly admissions: readonly NativeInputAdmission[] | undefined;
+      readonly retainedGraphBytes: number;
+      /** Cost charged to the shared queued/replaying work-byte budget. */
+      readonly retainedBytes?: number;
     }>
   | Readonly<{
       readonly kind: "records";
       readonly records: readonly NativeInputRecord[];
       readonly admissions: readonly NativeInputAdmission[] | undefined;
+      readonly retainedGraphBytes: number;
+      /** Cost charged to the shared queued/replaying work-byte budget. */
+      readonly retainedBytes?: number;
     }>;
 
 export interface NativeRecoveryFenceToken {
@@ -31,6 +37,7 @@ export interface NativeRecoveryFenceQueuedSubmission<TReason> {
   readonly submission: NativeCommitSubmission | Uint8Array;
   readonly reason: TReason;
   readonly retainedBytes: number;
+  readonly retainedGraphBytes: number;
 }
 
 interface NativeRecoveryFenceOptions<TReason> {
@@ -62,8 +69,13 @@ export class NativeRecoveryFence<TReason> {
   #replayFailure: unknown = undefined;
   #replayFailed = false;
   readonly #queuedSubmissions: NativeRecoveryFenceQueuedSubmission<TReason>[] = [];
+  /** Shared byte budget for queued and replaying submission/input work. */
   #queuedSubmissionBytes = 0;
+  #queuedGraphBytes = 0;
+  #queuedInputBytes = 0;
+  #queuedInputGraphBytes = 0;
   #replayingSubmissionBytes = 0;
+  #replayingGraphBytes = 0;
   #replayingWorkCount = 0;
 
   constructor(options: NativeRecoveryFenceOptions<TReason>) {
@@ -93,30 +105,36 @@ export class NativeRecoveryFence<TReason> {
   }
 
   queueSubmission(submission: NativeCommitSubmission | Uint8Array, reason: TReason): boolean {
-    if (this.#barrier === null || this.#replayFailed) return false;
-    const byteLength = nativeCommitSubmissionByteLength(submission);
-    if (
-      byteLength === null ||
-      byteLength === 0 ||
-      byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES ||
-      this.#barrierWorkCount() >= this.#options.maxPending ||
-      this.#queuedSubmissionBytes + this.#replayingSubmissionBytes >
-        MAX_NATIVE_RECOVERY_RETAINED_BYTES - byteLength
-    )
+    if (this.#barrier === null || this.#replayFailed || this.#barrierWorkCount() >= this.#options.maxPending)
       return false;
     let queued: NativeRecoveryFenceQueuedSubmission<TReason>;
     try {
+      const snapshot = snapshotNativeCommitSubmission(submission);
       const snapshotReason = this.#options.snapshotReason?.(reason) ?? reason;
+      const reasonSnapshot = cloneNativeSnapshotWithSize(snapshotReason);
+      const retainedGraphBytes = snapshot.graphBytes + reasonSnapshot.graphBytes;
+      if (
+        snapshot.byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES ||
+        this.#queuedSubmissionBytes + this.#replayingSubmissionBytes >
+          MAX_NATIVE_RECOVERY_RETAINED_BYTES - snapshot.byteLength ||
+        retainedGraphBytes >
+          MAX_NATIVE_RECOVERY_GRAPH_BYTES - this.#queuedGraphBytes - this.#replayingGraphBytes
+      )
+        return false;
       queued = Object.freeze({
-        submission: cloneNativeCommitSubmission(submission),
-        reason: cloneNativeSnapshot(snapshotReason),
-        retainedBytes: byteLength,
+        // Keep the registered snapshot so a native call that detaches its
+        // bytes can still be re-queued from the observer copy.
+        submission: snapshot.submission,
+        reason: reasonSnapshot.value,
+        retainedBytes: snapshot.byteLength,
+        retainedGraphBytes,
       });
     } catch {
       return false;
     }
     this.#queuedSubmissions.push(queued);
-    this.#queuedSubmissionBytes += byteLength;
+    this.#queuedSubmissionBytes += queued.retainedBytes;
+    this.#queuedGraphBytes += queued.retainedGraphBytes;
     return true;
   }
 
@@ -128,13 +146,31 @@ export class NativeRecoveryFence<TReason> {
     if (barrier !== null) {
       if (this.#replayFailed) return false;
       if (this.#barrierWorkCount() >= this.#options.maxPending) return false;
-      barrier.inputs.push(
-        Object.freeze({
-          kind: "batch",
-          batch: cloneSemanticEventBatch(batch),
-          admissions: cloneAdmissions(admissions),
-        }),
-      );
+      try {
+        const snapshot = cloneSemanticEventBatch(batch, admissions);
+        if (
+          this.#queuedSubmissionBytes + this.#replayingSubmissionBytes >
+            MAX_NATIVE_RECOVERY_RETAINED_BYTES - snapshot.retainedGraphBytes ||
+          snapshot.retainedGraphBytes >
+            MAX_NATIVE_RECOVERY_GRAPH_BYTES - this.#queuedGraphBytes - this.#replayingGraphBytes
+        )
+          return false;
+        barrier.inputs.push(
+          Object.freeze({
+            kind: "batch",
+            batch: snapshot.batch,
+            admissions: snapshot.admissions,
+            retainedGraphBytes: snapshot.retainedGraphBytes,
+            retainedBytes: snapshot.retainedGraphBytes,
+          }),
+        );
+        this.#queuedSubmissionBytes += snapshot.retainedGraphBytes;
+        this.#queuedGraphBytes += snapshot.retainedGraphBytes;
+        this.#queuedInputBytes += snapshot.retainedGraphBytes;
+        this.#queuedInputGraphBytes += snapshot.retainedGraphBytes;
+      } catch {
+        return false;
+      }
       return;
     }
     return this.#options.deliverBatch(batch, admissions);
@@ -148,13 +184,31 @@ export class NativeRecoveryFence<TReason> {
     if (barrier !== null) {
       if (this.#replayFailed) return false;
       if (this.#barrierWorkCount() >= this.#options.maxPending) return false;
-      barrier.inputs.push(
-        Object.freeze({
-          kind: "records",
-          records: Object.freeze([...records]),
-          admissions: cloneAdmissions(admissions),
-        }),
-      );
+      try {
+        const snapshot = cloneNativeInputRecords(records, admissions);
+        if (
+          this.#queuedSubmissionBytes + this.#replayingSubmissionBytes >
+            MAX_NATIVE_RECOVERY_RETAINED_BYTES - snapshot.retainedGraphBytes ||
+          snapshot.retainedGraphBytes >
+            MAX_NATIVE_RECOVERY_GRAPH_BYTES - this.#queuedGraphBytes - this.#replayingGraphBytes
+        )
+          return false;
+        barrier.inputs.push(
+          Object.freeze({
+            kind: "records",
+            records: snapshot.records,
+            admissions: snapshot.admissions,
+            retainedGraphBytes: snapshot.retainedGraphBytes,
+            retainedBytes: snapshot.retainedGraphBytes,
+          }),
+        );
+        this.#queuedSubmissionBytes += snapshot.retainedGraphBytes;
+        this.#queuedGraphBytes += snapshot.retainedGraphBytes;
+        this.#queuedInputBytes += snapshot.retainedGraphBytes;
+        this.#queuedInputGraphBytes += snapshot.retainedGraphBytes;
+      } catch {
+        return false;
+      }
       return;
     }
     return this.#options.deliverRecords(records, admissions);
@@ -213,11 +267,16 @@ export class NativeRecoveryFence<TReason> {
   }
 
   clear(): void {
+    this.#barrier?.inputs.splice(0);
     this.#barrier = null;
     this.#resume = null;
     this.#queuedSubmissions.length = 0;
     this.#queuedSubmissionBytes = 0;
+    this.#queuedGraphBytes = 0;
+    this.#queuedInputBytes = 0;
+    this.#queuedInputGraphBytes = 0;
     this.#replayingSubmissionBytes = 0;
+    this.#replayingGraphBytes = 0;
     this.#replayingWorkCount = 0;
     this.#replayFailure = undefined;
     this.#replayFailed = false;
@@ -235,32 +294,78 @@ export class NativeRecoveryFence<TReason> {
     const submission = this.#queuedSubmissions.shift();
     if (submission === undefined) return undefined;
     this.#queuedSubmissionBytes -= submission.retainedBytes;
+    this.#queuedGraphBytes -= submission.retainedGraphBytes;
     this.#replayingSubmissionBytes += submission.retainedBytes;
+    this.#replayingGraphBytes += submission.retainedGraphBytes;
     this.#replayingWorkCount += 1;
     return submission;
   }
 
   #takeInput(token: NativeRecoveryFenceToken): NativeRecoveryFenceInput | undefined {
     const input = token.inputs.shift();
-    if (input !== undefined) this.#replayingWorkCount += 1;
+    if (input === undefined) return undefined;
+    const retainedBytes = input.retainedBytes ?? input.retainedGraphBytes;
+    this.#queuedSubmissionBytes -= retainedBytes;
+    this.#queuedGraphBytes -= input.retainedGraphBytes;
+    this.#queuedInputBytes -= retainedBytes;
+    this.#queuedInputGraphBytes -= input.retainedGraphBytes;
+    this.#replayingSubmissionBytes += retainedBytes;
+    this.#replayingGraphBytes += input.retainedGraphBytes;
+    this.#replayingWorkCount += 1;
     return input;
   }
 
-  #restoreSubmission(token: NativeRecoveryFenceToken, submission: NativeRecoveryFenceQueuedSubmission<TReason>): void {
+  #restoreSubmission(
+    token: NativeRecoveryFenceToken,
+    submission: NativeRecoveryFenceQueuedSubmission<TReason>,
+  ): void {
     if (this.#barrier !== token) return;
     this.#queuedSubmissions.unshift(submission);
     this.#queuedSubmissionBytes += submission.retainedBytes;
-    this.#releaseReplaySubmission(token, submission.retainedBytes);
+    this.#queuedGraphBytes += submission.retainedGraphBytes;
+    this.#releaseReplaySubmission(token, submission.retainedBytes, submission.retainedGraphBytes);
     this.#releaseReplayWork(token);
   }
 
   #restoreInput(token: NativeRecoveryFenceToken, input: NativeRecoveryFenceInput): void {
     if (this.#barrier !== token) return;
+    const retainedBytes = input.retainedBytes ?? input.retainedGraphBytes;
     token.inputs.unshift(input);
+    this.#queuedSubmissionBytes += retainedBytes;
+    this.#queuedGraphBytes += input.retainedGraphBytes;
+    this.#queuedInputBytes += retainedBytes;
+    this.#queuedInputGraphBytes += input.retainedGraphBytes;
+    this.#releaseReplayInput(token, input);
     this.#releaseReplayWork(token);
   }
 
-  #releaseReplaySubmission(token: NativeRecoveryFenceToken, retainedBytes: number): void {
+  #releaseReplaySubmission(
+    token: NativeRecoveryFenceToken,
+    retainedBytes: number,
+    retainedGraphBytes: number,
+  ): void {
+    if (this.#barrier !== token) return;
+    this.#releaseReplayBytes(token, retainedBytes);
+    if (this.#replayingGraphBytes >= retainedGraphBytes) {
+      this.#replayingGraphBytes -= retainedGraphBytes;
+    } else {
+      this.#replayingGraphBytes = 0;
+    }
+  }
+
+  #releaseReplayInput(token: NativeRecoveryFenceToken, input: NativeRecoveryFenceInput): void {
+    if (this.#barrier !== token) return;
+    const retainedBytes = input.retainedBytes ?? input.retainedGraphBytes;
+    this.#releaseReplayBytes(token, retainedBytes);
+    const retainedGraphBytes = input.retainedGraphBytes;
+    if (this.#replayingGraphBytes >= retainedGraphBytes) {
+      this.#replayingGraphBytes -= retainedGraphBytes;
+    } else {
+      this.#replayingGraphBytes = 0;
+    }
+  }
+
+  #releaseReplayBytes(token: NativeRecoveryFenceToken, retainedBytes: number): void {
     if (this.#barrier !== token) return;
     if (this.#replayingSubmissionBytes >= retainedBytes) {
       this.#replayingSubmissionBytes -= retainedBytes;
@@ -294,7 +399,7 @@ export class NativeRecoveryFence<TReason> {
           throw error;
         }
         if (this.#barrier === token) {
-          this.#releaseReplaySubmission(token, queued.retainedBytes);
+          this.#releaseReplaySubmission(token, queued.retainedBytes, queued.retainedGraphBytes);
           this.#releaseReplayWork(token);
         }
         continue;
@@ -308,7 +413,7 @@ export class NativeRecoveryFence<TReason> {
           this.#restoreInput(token, input);
           throw error;
         }
-        this.#releaseReplayWork(token);
+        if (this.#barrier === token) this.#releaseReplayWork(token);
         continue;
       }
       await this.#options.replayResize();
@@ -353,6 +458,7 @@ export class NativeRecoveryFence<TReason> {
     if (this.#barrier !== token) return;
     const closed = this.#options.isClosed();
     if (!closed && this.#hasPending(token)) return;
+    if (closed) this.#clearPending(token);
     this.#resume = null;
     this.#barrier = null;
     try {
@@ -383,15 +489,133 @@ export class NativeRecoveryFence<TReason> {
   }
 }
 
-function cloneAdmissions(
-  admissions: readonly NativeInputAdmission[] | undefined,
-): readonly NativeInputAdmission[] | undefined {
-  return admissions === undefined ? undefined : Object.freeze([...admissions]);
+interface NativeRecoveryBatchSnapshot {
+  readonly batch: SemanticEventBatch;
+  readonly admissions: readonly NativeInputAdmission[] | undefined;
+  readonly retainedGraphBytes: number;
 }
 
-function cloneSemanticEventBatch(batch: SemanticEventBatch): SemanticEventBatch {
-  return Object.freeze({
-    revision: Object.freeze({ ...batch.revision }),
-    events: Object.freeze([...batch.events]),
-  });
+interface NativeRecoveryRecordsSnapshot {
+  readonly records: readonly NativeInputRecord[];
+  readonly admissions: readonly NativeInputAdmission[] | undefined;
+  readonly retainedGraphBytes: number;
+}
+
+function cloneSemanticEventBatch(
+  batch: SemanticEventBatch,
+  admissions: readonly NativeInputAdmission[] | undefined,
+): NativeRecoveryBatchSnapshot {
+  const batchSnapshot = cloneNativeSnapshotWithSize(batch);
+  if (!isSemanticEventBatch(batchSnapshot.value)) {
+    throw new TypeError("native recovery semantic event batch is malformed");
+  }
+  const admissionsSnapshot =
+    admissions === undefined ? undefined : cloneNativeSnapshotWithSize(admissions);
+  if (admissionsSnapshot !== undefined && !isNativeInputAdmissionArray(admissionsSnapshot.value)) {
+    throw new TypeError("native recovery input admissions are malformed");
+  }
+  return {
+    batch: batchSnapshot.value,
+    admissions: admissionsSnapshot?.value,
+    retainedGraphBytes: batchSnapshot.graphBytes + (admissionsSnapshot?.graphBytes ?? 0),
+  };
+}
+
+function cloneNativeInputRecords(
+  records: readonly NativeInputRecord[],
+  admissions: readonly NativeInputAdmission[] | undefined,
+): NativeRecoveryRecordsSnapshot {
+  const recordsSnapshot = cloneNativeSnapshotWithSize(records);
+  if (!isNativeInputRecordArray(recordsSnapshot.value)) {
+    throw new TypeError("native recovery input records are malformed");
+  }
+  const admissionsSnapshot =
+    admissions === undefined ? undefined : cloneNativeSnapshotWithSize(admissions);
+  if (admissionsSnapshot !== undefined && !isNativeInputAdmissionArray(admissionsSnapshot.value)) {
+    throw new TypeError("native recovery input admissions are malformed");
+  }
+  return {
+    records: recordsSnapshot.value,
+    admissions: admissionsSnapshot?.value,
+    retainedGraphBytes: recordsSnapshot.graphBytes + (admissionsSnapshot?.graphBytes ?? 0),
+  };
+}
+
+function isSemanticEventBatch(value: unknown): value is SemanticEventBatch {
+  if (!isRecord(value) || !isRecord(value.revision) || !Array.isArray(value.events)) return false;
+  return (
+    isBoundedInteger(value.revision.major, 0, 0xffff) &&
+    isBoundedInteger(value.revision.minor, 0, 0xffff) &&
+    value.events.every(isSemanticEvent)
+  );
+}
+
+function isSemanticEvent(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isBigInt(value.sequence) &&
+    (value.kind === "key" ||
+      value.kind === "pointer" ||
+      value.kind === "resize" ||
+      value.kind === "focus" ||
+      value.kind === "command" ||
+      value.kind === "diagnostic" ||
+      value.kind === "lifecycle")
+  );
+}
+
+function isNativeInputRecordArray(value: unknown): value is readonly NativeInputRecord[] {
+  return Array.isArray(value) && value.every(isNativeInputRecord);
+}
+
+function isNativeInputRecord(value: unknown): value is NativeInputRecord {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value.sequence) &&
+    isNonEmptyString(value.routeGeneration) &&
+    isInputParserEvent(value.event) &&
+    (value.target === null ||
+      (isRecord(value.target) &&
+        isNonEmptyString(value.target.session) &&
+        isNonEmptyString(value.target.node) &&
+        isNonEmptyString(value.target.generation)))
+  );
+}
+
+function isNativeInputAdmissionArray(value: unknown): value is readonly NativeInputAdmission[] {
+  return Array.isArray(value) && value.every(isNativeInputAdmission);
+}
+
+function isNativeInputAdmission(value: unknown): value is NativeInputAdmission {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value.sequence) &&
+    (value.admissionId === undefined || isNonEmptyString(value.admissionId)) &&
+    isNonEmptyString(value.transaction) &&
+    isNonEmptyString(value.sceneRevision) &&
+    isNonEmptyString(value.rootEpoch)
+  );
+}
+
+function isInputParserEvent(value: unknown): boolean {
+  if (!isRecord(value) || typeof value.type !== "string") return false;
+  return isNonEmptyString(value.routeGeneration);
+}
+
+function isBigInt(value: unknown): value is bigint {
+  return typeof value === "bigint";
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isBoundedInteger(value: unknown, minimum: number, maximum: number): value is number {
+  return (
+    typeof value === "number" && Number.isSafeInteger(value) && value >= minimum && value <= maximum
+  );
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
 }

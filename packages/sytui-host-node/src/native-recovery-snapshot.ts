@@ -6,6 +6,8 @@ import type { NativeCommitContext, NativeCommitSubmission } from "./native.ts";
 // cannot depend on the Rust protocol crate just to validate retained bytes.
 export const MAX_NATIVE_MUTATION_BATCH_BYTES = 1_048_576;
 export const MAX_NATIVE_RECOVERY_RETAINED_BYTES = MAX_NATIVE_MUTATION_BATCH_BYTES;
+/** Bounds detached metadata retained while a recovery barrier is open. */
+export const MAX_NATIVE_RECOVERY_GRAPH_BYTES = MAX_NATIVE_RECOVERY_RETAINED_BYTES;
 
 const ARRAY_IS_ARRAY = Array.isArray;
 const ARRAY_INCLUDES = (array: readonly unknown[], value: unknown): boolean =>
@@ -35,6 +37,8 @@ const OBJECT_PROTOTYPE_IS_PROTOTYPE_OF = (value: object, prototype: object): boo
 const NODE_TYPES_IS_PROXY = nodeTypes.isProxy;
 const WEAK_MAP_CONSTRUCTOR = WeakMap;
 const WEAK_SET_CONSTRUCTOR = WeakSet;
+const SNAPSHOT_NODE_BYTES = 16;
+const SNAPSHOT_SCALAR_BYTES = 8;
 
 const TYPED_ARRAY_PROTOTYPE = OBJECT_GET_PROTOTYPE_OF(UINT8_ARRAY_PROTOTYPE) ?? OBJECT_PROTOTYPE;
 const TYPED_ARRAY_BYTE_LENGTH_DESCRIPTOR = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
@@ -80,10 +84,37 @@ const SUBMISSION_REQUIRED_KEYS = ["bytes"] as const;
 const SUBMISSION_OPTIONAL_KEYS = ["context"] as const;
 const MISSING_DATA_PROPERTY = Symbol("sytui.native-recovery.missing-data-property");
 
+export interface NativeRecoverySnapshotResult<Value> {
+  readonly value: Value;
+  readonly graphBytes: number;
+}
+
+export interface NativeCommitSubmissionSnapshot {
+  readonly submission: NativeCommitSubmission | Uint8Array;
+  readonly byteLength: number;
+  readonly graphBytes: number;
+}
+
+interface NativeCommitSubmissionMetadata extends NativeCommitSubmissionSnapshot {
+  /** Detached copy prepared before native admission can mutate or detach bytes. */
+  readonly observerSubmission: NativeCommitSubmission | Uint8Array;
+}
+
+const NATIVE_COMMIT_SUBMISSION_SNAPSHOTS = new WEAK_SET_CONSTRUCTOR<object>();
+const NATIVE_COMMIT_SUBMISSION_METADATA = new WEAK_MAP_CONSTRUCTOR<
+  object,
+  NativeCommitSubmissionMetadata
+>();
+
 interface NativeRecoverySubmissionParts {
   readonly rawBytes: boolean;
   readonly bytes: Uint8Array;
   readonly context: unknown;
+}
+
+export interface NativeCommitRecoverySnapshot {
+  readonly submission: NativeCommitSubmission | Uint8Array;
+  readonly recoveryFor: string;
 }
 
 /** Return the intrinsic byte length without trusting an overridden property. */
@@ -94,22 +125,115 @@ export function nativeCommitSubmissionByteLength(
   return parts === null ? null : intrinsicByteLength(parts.bytes);
 }
 
-/** Clone a queued submission before it can cross an asynchronous recovery turn. */
-export function cloneNativeCommitSubmission(
+/** Canonicalize a recovery envelope before it can reach native admission. */
+export function snapshotNativeCommitRecovery(
+  recovery: unknown,
+  failedTransaction: string,
+): NativeCommitRecoverySnapshot {
+  if (isIntrinsicUint8Array(recovery)) {
+    return Object.freeze({
+      submission: snapshotNativeCommitSubmission(recovery).submission,
+      recoveryFor: failedTransaction,
+    });
+  }
+  if (!isPlainRecord(recovery) || !hasExactDataKeys(recovery, ["submission", "recoveryFor"], [])) {
+    throw new TypeError("native recovery submission is malformed");
+  }
+  const submission = readDataProperty(recovery, "submission");
+  const recoveryFor = readDataProperty(recovery, "recoveryFor");
+  if (
+    submission === MISSING_DATA_PROPERTY ||
+    recoveryFor === MISSING_DATA_PROPERTY ||
+    typeof recoveryFor !== "string"
+  ) {
+    throw new TypeError("native recovery submission is malformed");
+  }
+  if (recoveryFor !== failedTransaction) {
+    throw new TypeError("native recovery submission is linked to a different transaction");
+  }
+  if (!isNativeCommitSubmissionValue(submission)) {
+    throw new TypeError("native recovery submission is malformed");
+  }
+  return Object.freeze({
+    submission: snapshotNativeCommitSubmission(submission).submission,
+    recoveryFor,
+  });
+}
+
+/** Return one detached submission snapshot and its bounded metadata cost. */
+export function snapshotNativeCommitSubmission(
   submission: NativeCommitSubmission | Uint8Array,
-): NativeCommitSubmission | Uint8Array {
+): NativeCommitSubmissionSnapshot {
+  if (isNativeCommitSubmissionSnapshot(submission)) {
+    const metadata = NATIVE_COMMIT_SUBMISSION_METADATA.get(submission);
+    if (metadata !== undefined) return metadata;
+  }
   const parts = readNativeRecoverySubmission(submission);
   if (parts === null) throw new TypeError("native recovery submission is malformed");
   const byteLength = intrinsicByteLength(parts.bytes);
-  if (byteLength === null || byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES) {
+  if (byteLength === null || byteLength === 0 || byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES) {
     throw new RangeError("native recovery submission exceeds its mutation batch limit");
   }
   const bytes = new UINT8_ARRAY_CONSTRUCTOR(parts.bytes);
   if (intrinsicByteLength(bytes) !== byteLength) {
     throw new TypeError("native recovery submission bytes changed while copying");
   }
-  if (parts.rawBytes) return bytes;
-  const context = parts.context === undefined ? undefined : cloneNativeCommitContext(parts.context);
+  let canonical: NativeCommitSubmission | Uint8Array;
+  let graphBytes = 0;
+  if (parts.rawBytes) {
+    canonical = bytes;
+  } else {
+    const context =
+      parts.context === undefined ? undefined : cloneNativeCommitContextWithSize(parts.context);
+    graphBytes = context?.graphBytes ?? 0;
+    canonical = OBJECT_FREEZE({
+      bytes,
+      ...(context === undefined ? {} : { context: context.value }),
+    });
+  }
+  const metadata = Object.freeze({
+    submission: canonical,
+    byteLength,
+    graphBytes,
+    observerSubmission: cloneCanonicalSubmission(canonical),
+  });
+  const object = canonical as object;
+  NATIVE_COMMIT_SUBMISSION_SNAPSHOTS.add(object);
+  NATIVE_COMMIT_SUBMISSION_METADATA.set(object, metadata);
+  return metadata;
+}
+
+/** Test whether a submission was detached by this module. */
+export function isNativeCommitSubmissionSnapshot(value: unknown): boolean {
+  return (
+    typeof value === "object" && value !== null && NATIVE_COMMIT_SUBMISSION_SNAPSHOTS.has(value)
+  );
+}
+
+/** Clone a queued submission before it can cross an asynchronous recovery turn. */
+export function cloneNativeCommitSubmission(
+  submission: NativeCommitSubmission | Uint8Array,
+): NativeCommitSubmission | Uint8Array {
+  const metadata = getNativeCommitSubmissionMetadata(submission);
+  return cloneCanonicalSubmission(metadata.observerSubmission);
+}
+
+function getNativeCommitSubmissionMetadata(
+  submission: NativeCommitSubmission | Uint8Array,
+): NativeCommitSubmissionMetadata {
+  const snapshot = snapshotNativeCommitSubmission(submission);
+  const metadata = NATIVE_COMMIT_SUBMISSION_METADATA.get(snapshot.submission);
+  if (metadata === undefined) throw new TypeError("native recovery submission snapshot is missing");
+  return metadata;
+}
+
+function cloneCanonicalSubmission(
+  submission: NativeCommitSubmission | Uint8Array,
+): NativeCommitSubmission | Uint8Array {
+  if (isIntrinsicUint8Array(submission)) return new UINT8_ARRAY_CONSTRUCTOR(submission);
+  const bytes = new UINT8_ARRAY_CONSTRUCTOR(submission.bytes);
+  const context =
+    submission.context === undefined ? undefined : cloneNativeCommitContext(submission.context);
   return OBJECT_FREEZE({
     bytes,
     ...(context === undefined ? {} : { context }),
@@ -118,31 +242,51 @@ export function cloneNativeCommitSubmission(
 
 /** Deeply clone the native context, rejecting accessors, proxies, and cycles. */
 export function cloneNativeCommitContext(context: unknown): NativeCommitContext {
-  const snapshot = cloneNativeRecoveryValue(context);
-  if (!isNativeCommitContext(snapshot)) {
+  return cloneNativeCommitContextWithSize(context).value;
+}
+
+function cloneNativeCommitContextWithSize(
+  context: unknown,
+): NativeRecoverySnapshotResult<NativeCommitContext> {
+  const snapshot = cloneNativeSnapshotWithSize(context);
+  if (!isNativeCommitContext(snapshot.value)) {
     throw new TypeError("native recovery commit context is malformed");
   }
-  return snapshot;
+  return { value: snapshot.value, graphBytes: snapshot.graphBytes };
 }
 
 /** Deeply clone immutable host evidence with bounded traversal. */
 export function cloneNativeSnapshot<Value>(value: Value): Value;
 export function cloneNativeSnapshot(value: unknown): unknown;
 export function cloneNativeSnapshot(value: unknown): unknown {
-  return cloneNativeRecoveryValue(value);
+  return cloneNativeSnapshotWithSize(value).value;
 }
 
 /** Deeply clone generic recovery evidence with bounded traversal. */
 export function cloneNativeRecoveryValue<Value>(value: Value): Value;
 export function cloneNativeRecoveryValue(value: unknown): unknown;
 export function cloneNativeRecoveryValue(value: unknown): unknown {
-  return cloneImmutableValue(
+  return cloneNativeSnapshotWithSize(value).value;
+}
+
+/** Deeply clone recovery evidence while reporting its bounded graph cost. */
+export function cloneNativeSnapshotWithSize<Value>(
+  value: Value,
+): NativeRecoverySnapshotResult<Value>;
+export function cloneNativeSnapshotWithSize(value: unknown): NativeRecoverySnapshotResult<unknown>;
+export function cloneNativeSnapshotWithSize(value: unknown): NativeRecoverySnapshotResult<unknown> {
+  const budget = {
+    remainingNodes: MAX_NATIVE_RECOVERY_SNAPSHOT_NODES,
+    graphBytes: 0,
+  };
+  const snapshot = cloneImmutableValue(
     value,
     new WEAK_MAP_CONSTRUCTOR<object, object>(),
     new WEAK_SET_CONSTRUCTOR<object>(),
-    { remainingNodes: MAX_NATIVE_RECOVERY_SNAPSHOT_NODES },
+    budget,
     0,
   );
+  return { value: snapshot, graphBytes: budget.graphBytes };
 }
 
 function readNativeRecoverySubmission(value: unknown): NativeRecoverySubmissionParts | null {
@@ -163,6 +307,12 @@ function readNativeRecoverySubmission(value: unknown): NativeRecoverySubmissionP
     bytes,
     context: context === MISSING_DATA_PROPERTY ? undefined : context,
   };
+}
+
+function isNativeCommitSubmissionValue(
+  value: unknown,
+): value is NativeCommitSubmission | Uint8Array {
+  return readNativeRecoverySubmission(value) !== null;
 }
 
 function isIntrinsicUint8Array(value: unknown): value is Uint8Array {
@@ -264,19 +414,28 @@ function cloneImmutableValue(
   depth: number,
 ): unknown {
   consumeSnapshotNode(budget, depth);
-  if (value === null || value === undefined || typeof value === "boolean") return value;
+  if (value === null || value === undefined) return value;
+  if (typeof value === "boolean") {
+    chargeSnapshotGraph(budget, SNAPSHOT_SCALAR_BYTES);
+    return value;
+  }
   if (typeof value === "string") {
     if (value.length > MAX_NATIVE_RECOVERY_STRING_LENGTH) {
       throw new TypeError("native recovery snapshot string is too long");
     }
+    chargeSnapshotGraph(budget, value.length * 2);
     return value;
   }
   if (typeof value === "number") {
     if (!NUMBER_IS_FINITE(value))
       throw new TypeError("native recovery snapshot number is not finite");
+    chargeSnapshotGraph(budget, SNAPSHOT_SCALAR_BYTES);
     return value;
   }
-  if (typeof value === "bigint") return value;
+  if (typeof value === "bigint") {
+    chargeSnapshotGraph(budget, SNAPSHOT_SCALAR_BYTES);
+    return value;
+  }
   if (typeof value === "symbol" || typeof value === "function" || typeof value !== "object") {
     throw new TypeError("native recovery snapshot is not data");
   }
@@ -289,6 +448,7 @@ function cloneImmutableValue(
     if (byteLength === null || byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES) {
       throw new TypeError("native recovery snapshot bytes are invalid");
     }
+    chargeSnapshotGraph(budget, byteLength);
     const clone = new UINT8_ARRAY_CONSTRUCTOR(value);
     seen.set(value, clone);
     return clone;
@@ -308,6 +468,7 @@ function cloneImmutableValue(
 
 interface NativeRecoverySnapshotBudget {
   remainingNodes: number;
+  graphBytes: number;
 }
 
 function consumeSnapshotNode(budget: NativeRecoverySnapshotBudget, depth: number): void {
@@ -315,6 +476,17 @@ function consumeSnapshotNode(budget: NativeRecoverySnapshotBudget, depth: number
     throw new TypeError("native recovery snapshot exceeds its traversal limit");
   }
   budget.remainingNodes -= 1;
+  chargeSnapshotGraph(budget, SNAPSHOT_NODE_BYTES);
+}
+
+function chargeSnapshotGraph(budget: NativeRecoverySnapshotBudget, bytes: number): void {
+  if (!NUMBER_IS_SAFE_INTEGER(bytes) || bytes < 0 || bytes > MAX_NATIVE_RECOVERY_GRAPH_BYTES) {
+    throw new TypeError("native recovery snapshot graph is too large");
+  }
+  if (budget.graphBytes > MAX_NATIVE_RECOVERY_GRAPH_BYTES - bytes) {
+    throw new TypeError("native recovery snapshot graph exceeds its retention limit");
+  }
+  budget.graphBytes += bytes;
 }
 
 function cloneImmutableArray(
@@ -353,6 +525,7 @@ function cloneImmutableArray(
       ) {
         throw new TypeError("native recovery snapshot array is sparse or accessor-backed");
       }
+      chargeSnapshotGraph(budget, STRING_FROM_NUMBER(index).length * 2);
       clone[index] = cloneImmutableValue(descriptor.value, seen, active, budget, depth + 1);
     }
   } finally {
@@ -392,6 +565,7 @@ function cloneImmutableRecord(
       ) {
         throw new TypeError("native recovery snapshot contains an accessor");
       }
+      chargeSnapshotGraph(budget, key.length * 2);
       OBJECT_DEFINE_PROPERTY(clone, key, {
         configurable: true,
         enumerable: true,

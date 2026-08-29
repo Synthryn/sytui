@@ -6,7 +6,13 @@ import type {
 } from "./native.ts";
 import type { NativeRecoveryFence, NativeRecoveryFenceToken } from "./native-recovery-fence.ts";
 import type { NativeSliceCommitRecovery, NativeSliceCommitSubmission } from "./native-scheduler.ts";
-import { cloneNativeCommitSubmission } from "./native-recovery-snapshot.ts";
+import {
+  cloneNativeCommitSubmission,
+  cloneNativeSnapshotWithSize,
+  MAX_NATIVE_RECOVERY_GRAPH_BYTES,
+  snapshotNativeCommitRecovery,
+  snapshotNativeCommitSubmission,
+} from "./native-recovery-snapshot.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
 
 const MAX_QUARANTINED_COMMITS = 256;
@@ -87,6 +93,7 @@ interface NativeAdmission<TReason> {
   readonly acknowledgement: NativeCommitAcknowledgement;
   readonly reason: TReason;
   readonly submission?: NativeCommitSubmission | Uint8Array;
+  readonly retainedGraphBytes: number;
 }
 
 /** Tracks commit witnesses and fences recovery-sensitive host work. */
@@ -103,6 +110,7 @@ export class NativeOrchestratorAdmission<TReason> {
   readonly #recoveringCommits = new Set<string>();
   readonly #fullFrameTransactions = new Set<string>();
   readonly #quarantinedCommits = new Map<string, readonly NativeCommitAcknowledgement[]>();
+  #retainedGraphBytes = 0;
 
   constructor(options: NativeOrchestratorAdmissionOptions<TReason>) {
     this.#maxPending = options.maxPending;
@@ -120,6 +128,7 @@ export class NativeOrchestratorAdmission<TReason> {
     this.#quarantinedCommits.clear();
     this.#recoveringCommits.clear();
     this.#fullFrameTransactions.clear();
+    this.#retainedGraphBytes = 0;
   }
 
   assertCapacity(): void {
@@ -188,8 +197,16 @@ export class NativeOrchestratorAdmission<TReason> {
         this.#scheduleFatalDisposal(protocolError);
         throw protocolError;
       }
+      let canonicalRecovery: ReturnType<typeof snapshotNativeCommitRecovery>;
+      try {
+        canonicalRecovery = snapshotNativeCommitRecovery(recovery, transaction);
+      } catch (failure: unknown) {
+        this.clear();
+        this.#scheduleFatalDisposal(failure);
+        throw failure;
+      }
       this.#recoveringCommits.add(transaction);
-      return recovery;
+      return canonicalRecovery;
     }
     if (recoveryFence !== null) this.#recoveryFence.queueRelease(recoveryFence);
     if (recoveryRequired === true) {
@@ -239,9 +256,10 @@ export class NativeOrchestratorAdmission<TReason> {
           this.#scheduleFatalDisposal(error);
           throw error;
         }
-        if (applied !== undefined) {
+        if (applied !== undefined && this.#onCommitAcknowledged !== undefined) {
+          const reason = cloneNativeSnapshotWithSize(admitted.reason).value;
           try {
-            await this.#onCommitAcknowledged?.(admitted.acknowledgement, admitted.reason, applied);
+            await this.#onCommitAcknowledged(admitted.acknowledgement, reason, applied);
           } catch (error: unknown) {
             this.#quarantineCommit(event.transaction, [admitted.acknowledgement]);
             const failure = new NativeCommitAdmissionObserverError(error);
@@ -252,6 +270,7 @@ export class NativeOrchestratorAdmission<TReason> {
       } finally {
         this.#admittedCommits.delete(event.transaction);
         this.#fullFrameTransactions.delete(event.transaction);
+        this.#releaseAdmissionGraph(admitted.retainedGraphBytes);
       }
       if (recoveryFence !== null) await this.#recoveryFence.resume(recoveryFence);
     }
@@ -287,14 +306,37 @@ export class NativeOrchestratorAdmission<TReason> {
     }
     this.#admittedCommits.delete(recoveryFor);
     this.#recoveringCommits.delete(recoveryFor);
+    const retained =
+      submission === undefined
+        ? {
+            submission:
+              existing.submission === undefined
+                ? undefined
+                : cloneNativeCommitSubmission(existing.submission),
+            graphBytes: this.#submissionGraphBytes(existing.submission),
+          }
+        : snapshotNativeCommitSubmission(submission);
+    const previousSubmissionGraphBytes = this.#submissionGraphBytes(existing.submission);
+    const retainedGraphBytes =
+      this.#retainedGraphBytes - previousSubmissionGraphBytes + retained.graphBytes;
+    const entryGraphBytes =
+      existing.retainedGraphBytes - previousSubmissionGraphBytes + retained.graphBytes;
+    if (!this.#canRetainGraph(retainedGraphBytes)) {
+      this.#scheduleGraphCapacityFailure();
+      throw new NativeCommitAdmissionCapacityError(this.#maxPending);
+    }
+    this.#retainedGraphBytes = retainedGraphBytes;
     const recoveredSubmission =
-      submission === undefined ? existing.submission : cloneNativeCommitSubmission(submission);
+      retained.submission === undefined
+        ? undefined
+        : cloneNativeCommitSubmission(retained.submission);
     this.#admittedCommits.set(
       acknowledgement.transaction,
       Object.freeze({
         acknowledgement,
         reason: existing.reason,
         ...(recoveredSubmission === undefined ? {} : { submission: recoveredSubmission }),
+        retainedGraphBytes: entryGraphBytes,
       }),
     );
     this.#notifyAdmission(acknowledgement, recoveredSubmission, recoveryFor);
@@ -314,14 +356,21 @@ export class NativeOrchestratorAdmission<TReason> {
         this.#scheduleFatalDisposal(error);
         throw error;
       }
+      const retained =
+        submission === undefined ? undefined : snapshotNativeCommitSubmission(submission);
+      const retainedSubmission =
+        retained?.submission === undefined
+          ? existing.submission === undefined
+            ? undefined
+            : cloneNativeCommitSubmission(existing.submission)
+          : cloneNativeCommitSubmission(retained.submission);
       this.#admittedCommits.set(
         transaction,
         Object.freeze({
           acknowledgement,
           reason: existing.reason,
-          ...(submission === undefined
-            ? {}
-            : { submission: cloneNativeCommitSubmission(submission) }),
+          ...(retainedSubmission === undefined ? {} : { submission: retainedSubmission }),
+          retainedGraphBytes: this.#replaceAdmissionGraph(existing, retainedSubmission),
         }),
       );
       return;
@@ -335,14 +384,26 @@ export class NativeOrchestratorAdmission<TReason> {
       this.#scheduleFatalDisposal(error);
       throw error;
     }
+    const reasonSnapshot = cloneNativeSnapshotWithSize(this.#snapshotReason?.(reason) ?? reason);
+    const retained =
+      submission === undefined ? undefined : snapshotNativeCommitSubmission(submission);
+    const retainedGraphBytes = reasonSnapshot.graphBytes + (retained?.graphBytes ?? 0);
+    if (!this.#canRetainGraph(this.#retainedGraphBytes + retainedGraphBytes)) {
+      this.#scheduleGraphCapacityFailure();
+      throw new NativeCommitAdmissionCapacityError(this.#maxPending);
+    }
+    this.#retainedGraphBytes += retainedGraphBytes;
     const retainedSubmission =
-      submission === undefined ? undefined : cloneNativeCommitSubmission(submission);
+      retained?.submission === undefined
+        ? undefined
+        : cloneNativeCommitSubmission(retained.submission);
     this.#admittedCommits.set(
       transaction,
       Object.freeze({
         acknowledgement,
-        reason: this.#snapshotReason?.(reason) ?? reason,
+        reason: reasonSnapshot.value,
         ...(retainedSubmission === undefined ? {} : { submission: retainedSubmission }),
+        retainedGraphBytes,
       }),
     );
     this.#notifyAdmission(acknowledgement, retainedSubmission);
@@ -354,12 +415,48 @@ export class NativeOrchestratorAdmission<TReason> {
     recoveryFor?: string,
   ): void {
     try {
-      this.#onCommitAdmitted?.(acknowledgement, submission, recoveryFor);
+      const exposedSubmission =
+        submission === undefined ? undefined : cloneNativeCommitSubmission(submission);
+      this.#onCommitAdmitted?.(acknowledgement, exposedSubmission, recoveryFor);
     } catch (error: unknown) {
       const failure = new NativeCommitAdmissionObserverError(error);
       this.#scheduleFatalDisposal(failure);
       throw failure;
     }
+  }
+
+  #replaceAdmissionGraph(
+    existing: NativeAdmission<TReason>,
+    replacement: NativeCommitSubmission | Uint8Array | undefined,
+  ): number {
+    const currentSubmissionBytes = this.#submissionGraphBytes(existing.submission);
+    const replacementSubmissionBytes = this.#submissionGraphBytes(replacement);
+    const retainedGraphBytes =
+      this.#retainedGraphBytes - currentSubmissionBytes + replacementSubmissionBytes;
+    if (!this.#canRetainGraph(retainedGraphBytes)) {
+      this.#scheduleGraphCapacityFailure();
+      throw new NativeCommitAdmissionCapacityError(this.#maxPending);
+    }
+    this.#retainedGraphBytes = retainedGraphBytes;
+    return existing.retainedGraphBytes - currentSubmissionBytes + replacementSubmissionBytes;
+  }
+
+  #submissionGraphBytes(submission: NativeCommitSubmission | Uint8Array | undefined): number {
+    if (submission === undefined) return 0;
+    return snapshotNativeCommitSubmission(submission).graphBytes;
+  }
+
+  #canRetainGraph(graphBytes: number): boolean {
+    return graphBytes >= 0 && graphBytes <= MAX_NATIVE_RECOVERY_GRAPH_BYTES;
+  }
+
+  #scheduleGraphCapacityFailure(): void {
+    this.#scheduleFatalDisposal(new NativeCommitAdmissionCapacityError(this.#maxPending));
+  }
+
+  #releaseAdmissionGraph(graphBytes: number): void {
+    if (this.#retainedGraphBytes >= graphBytes) this.#retainedGraphBytes -= graphBytes;
+    else this.#retainedGraphBytes = 0;
   }
 
   #beginRecoveryPause(transaction: string, cause: unknown): NativeRecoveryFenceToken | null {
@@ -376,6 +473,7 @@ export class NativeOrchestratorAdmission<TReason> {
     const admitted = this.#admittedCommits.get(transaction);
     if (admitted === undefined) return;
     this.#admittedCommits.delete(transaction);
+    this.#releaseAdmissionGraph(admitted.retainedGraphBytes);
     this.#quarantineCommit(transaction, [admitted.acknowledgement]);
   }
 

@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import type { NativeCommitContext, NativeCommitSubmission } from "../src/native.ts";
+import type {
+  NativeCommitContext,
+  NativeCommitSubmission,
+  NativeInputAdmission,
+  NativeInputRecord,
+} from "../src/native.ts";
 import { NativeRecoveryFence } from "../src/native-recovery-fence.ts";
 import type { SemanticEventBatch } from "../src/event-decoder.ts";
 import {
   MAX_NATIVE_MUTATION_BATCH_BYTES,
+  MAX_NATIVE_RECOVERY_GRAPH_BYTES,
   MAX_NATIVE_RECOVERY_RETAINED_BYTES,
   cloneNativeCommitSubmission,
 } from "../src/native-recovery-snapshot.ts";
@@ -58,6 +64,10 @@ function requireContextSubmission(
 ): NativeCommitSubmission & { readonly context: NativeCommitContext } {
   if (!isContextSubmission(submission)) throw new Error("expected a context-bearing submission");
   return submission;
+}
+
+function committedSubmissionBytes(submission: NativeCommitSubmission | Uint8Array): Uint8Array {
+  return "bytes" in submission ? submission.bytes : submission;
 }
 
 function isContextSubmission(
@@ -321,6 +331,205 @@ describe("native recovery fence", () => {
     expect(Object.isFrozen(contextSubmission.context)).toBe(true);
     expect(Object.isFrozen(contextSubmission.context.targetBindings)).toBe(true);
     expect(Object.isFrozen(contextSubmission.context.targetBindings?.[0])).toBe(true);
+  });
+
+  it("does not release replayed submission bytes more than once", async () => {
+    const length = MAX_NATIVE_RECOVERY_RETAINED_BYTES / 2;
+    const reason = { label: "replay", metadata: { value: "retained" } };
+    const admitted: number[] = [];
+    let fence: NativeRecoveryFence<RecoveryReason> | undefined;
+    fence = new NativeRecoveryFence<RecoveryReason>({
+      maxPending: 8,
+      isClosed: () => false,
+      snapshotReason: cloneReason,
+      admitSubmission: (submission) => {
+        admitted.push(committedSubmissionBytes(submission).byteLength);
+        expect(
+          fence?.queueSubmission(new Uint8Array(length + 1), {
+            label: "overflow",
+            metadata: { value: "rejected" },
+          }),
+        ).toBe(false);
+      },
+      deliverBatch: () => undefined,
+      deliverRecords: () => undefined,
+      replayResize: () => Promise.resolve(),
+      onReplayError: (error) => {
+        throw error;
+      },
+      onReleased: () => undefined,
+    });
+    const token = requireValue(fence.begin("failed", new Error("output failed")));
+    expect(fence.setRecoveryTransaction("failed", "recovery")).toBe(true);
+    expect(fence.queueSubmission(new Uint8Array(length), reason)).toBe(true);
+    expect(fence.queueSubmission(new Uint8Array(length), reason)).toBe(true);
+
+    await fence.resume(token);
+
+    expect(admitted).toEqual([length, length]);
+  });
+
+  it("charges recovery inputs against the shared byte budget and releases replayed work", async () => {
+    const { fence } = fenceFixture(cloneReason);
+    const reason = { label: "input", metadata: { value: "retained" } };
+    const inputBatch: SemanticEventBatch = {
+      revision: { major: 0, minor: 1 },
+      events: [{ kind: "resize", sequence: 1n, columns: 80, rows: 24 }],
+    };
+    expect(fence.begin("failed", new Error("output failed"))).not.toBeNull();
+    expect(
+      fence.queueSubmission(new Uint8Array(MAX_NATIVE_RECOVERY_RETAINED_BYTES - 1), reason),
+    ).toBe(true);
+    expect(fence.routeBatch(inputBatch, undefined)).toBe(false);
+    fence.clear();
+
+    const token = requireValue(fence.begin("failed-again", new Error("output failed again")));
+    expect(fence.setRecoveryTransaction("failed-again", "recovery-again")).toBe(true);
+    expect(fence.queueSubmission(Uint8Array.of(1), reason)).toBe(true);
+    expect(fence.routeBatch(inputBatch, undefined)).toBeUndefined();
+    await fence.resume(token);
+
+    const released = requireValue(fence.begin("released", new Error("output failed once more")));
+    expect(fence.setRecoveryTransaction("released", "recovery-released")).toBe(true);
+    expect(
+      fence.queueSubmission(new Uint8Array(MAX_NATIVE_RECOVERY_RETAINED_BYTES - 1), reason),
+    ).toBe(true);
+    await fence.resume(released);
+  });
+
+  it("deep-copies recovery input records, events, and admissions", async () => {
+    let deliveredBatch: SemanticEventBatch | undefined;
+    let deliveredRecords: readonly NativeInputRecord[] | undefined;
+    let deliveredAdmissions: readonly NativeInputAdmission[] | undefined;
+    const fence = new NativeRecoveryFence<RecoveryReason>({
+      maxPending: 8,
+      isClosed: () => false,
+      snapshotReason: cloneReason,
+      admitSubmission: () => undefined,
+      deliverBatch: (receivedBatch, admissions) => {
+        deliveredBatch = receivedBatch;
+        deliveredAdmissions = admissions;
+      },
+      deliverRecords: (records, admissions) => {
+        deliveredRecords = records;
+        deliveredAdmissions = admissions;
+      },
+      replayResize: () => Promise.resolve(),
+      onReplayError: (error) => {
+        throw error;
+      },
+      onReleased: () => undefined,
+    });
+    const token = requireValue(fence.begin("failed", new Error("output failed")));
+    expect(fence.setRecoveryTransaction("failed", "recovery")).toBe(true);
+    const inputBatch = {
+      revision: { major: 0, minor: 1 },
+      events: [
+        {
+          kind: "resize",
+          sequence: 1n,
+          columns: 80,
+          rows: 24,
+        },
+      ],
+    } satisfies SemanticEventBatch;
+    const record = {
+      sequence: "1",
+      routeGeneration: "before",
+      event: { type: "text", routeGeneration: "before", text: "before" },
+      target: {
+        session: "session-before",
+        node: "node-before",
+        generation: "generation-before",
+      },
+    } satisfies NativeInputRecord;
+    const recordTarget = record.target;
+    const admission = {
+      sequence: "1",
+      admissionId: "admission-before",
+      transaction: "transaction-before",
+      sceneRevision: "scene-before",
+      rootEpoch: "root-before",
+    } satisfies NativeInputAdmission;
+    expect(fence.routeBatch(inputBatch, [admission])).toBeUndefined();
+    expect(fence.routeRecords([record], [admission])).toBeUndefined();
+    inputBatch.revision.major = 9;
+    inputBatch.events[0] = { kind: "resize", sequence: 2n, columns: 1, rows: 1 };
+    record.routeGeneration = "after";
+    record.event.text = "after";
+    recordTarget.node = "node-after";
+    admission.transaction = "transaction-after";
+
+    await fence.resume(token);
+
+    expect(deliveredBatch).toEqual({
+      revision: { major: 0, minor: 1 },
+      events: [{ kind: "resize", sequence: 1n, columns: 80, rows: 24 }],
+    });
+    expect(deliveredRecords).toEqual([
+      {
+        sequence: "1",
+        routeGeneration: "before",
+        event: { type: "text", routeGeneration: "before", text: "before" },
+        target: { session: "session-before", node: "node-before", generation: "generation-before" },
+      },
+    ]);
+    expect(deliveredAdmissions).toEqual([
+      {
+        sequence: "1",
+        admissionId: "admission-before",
+        transaction: "transaction-before",
+        sceneRevision: "scene-before",
+        rootEpoch: "root-before",
+      },
+    ]);
+    expect(Object.isFrozen(deliveredBatch)).toBe(true);
+    expect(Object.isFrozen(deliveredBatch?.revision)).toBe(true);
+    expect(Object.isFrozen(deliveredBatch?.events)).toBe(true);
+    expect(Object.isFrozen(deliveredBatch?.events[0])).toBe(true);
+    expect(Object.isFrozen(deliveredRecords)).toBe(true);
+    expect(Object.isFrozen(deliveredRecords?.[0])).toBe(true);
+    expect(Object.isFrozen(deliveredRecords?.[0]?.event)).toBe(true);
+    expect(Object.isFrozen(deliveredAdmissions)).toBe(true);
+    expect(Object.isFrozen(deliveredAdmissions?.[0])).toBe(true);
+  });
+
+  it("rejects accessor-backed recovery input without retaining it", () => {
+    const { fence } = fenceFixture(cloneReason);
+    const token = requireValue(fence.begin("failed", new Error("output failed")));
+    expect(fence.setRecoveryTransaction("failed", "recovery")).toBe(true);
+    const target = { session: 1n, node: 2n, generation: 3n };
+    Object.defineProperty(target, "node", {
+      configurable: true,
+      enumerable: true,
+      get: () => 2n,
+    });
+    const inputBatch = {
+      revision: { major: 0, minor: 1 },
+      events: [
+        {
+          kind: "focus" as const,
+          sequence: 1n,
+          target,
+          focused: true,
+        },
+      ],
+    } satisfies SemanticEventBatch;
+
+    expect(fence.routeBatch(inputBatch, undefined)).toBe(false);
+    expect(token.inputs).toHaveLength(0);
+    fence.clear();
+  });
+
+  it("bounds reason graph bytes independently of mutation bytes", () => {
+    const { fence } = fenceFixture(cloneReason);
+    expect(fence.begin("failed", new Error("output failed"))).not.toBeNull();
+    const oversizedReason = {
+      label: "x".repeat(Math.ceil(MAX_NATIVE_RECOVERY_GRAPH_BYTES / 2)),
+      metadata: { value: "x".repeat(Math.ceil(MAX_NATIVE_RECOVERY_GRAPH_BYTES / 2)) },
+    };
+    expect(fence.queueSubmission(Uint8Array.of(1), oversizedReason)).toBe(false);
+    fence.clear();
   });
 
   it.each<ReplayFailureKind>(["submission", "input", "resize"])(

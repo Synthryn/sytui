@@ -11,6 +11,7 @@ import {
   type NativeSemanticEvent,
   type SemanticEventTarget,
 } from "../src/index.ts";
+import type { NativeCommitSubmission } from "../src/native.ts";
 import { MAX_NATIVE_MUTATION_BATCH_BYTES } from "../src/native-recovery-snapshot.ts";
 
 const target: SemanticEventTarget = { session: 7n, node: 11n, generation: 1n };
@@ -79,6 +80,10 @@ function coercionTrackingThrownValue(): {
     },
   });
   return { thrown, attempts: () => attempts };
+}
+
+function committedSubmissionBytes(submission: NativeCommitSubmission | Uint8Array): Uint8Array {
+  return "bytes" in submission ? submission.bytes : submission;
 }
 
 function messageTrackingThrownValue(): {
@@ -183,7 +188,6 @@ function fakeSession(
   enqueue(event: NativeSemanticEvent): void;
   enqueueInput(bytes: Uint8Array): void;
   releaseDelayedCommits(): void;
-  rejectNextCommitDuringRecovery(): void;
 } {
   let disposed = false;
   let disposeCalls = 0;
@@ -197,13 +201,7 @@ function fakeSession(
   let failedCommitRequiresRecovery = false;
   let outputRecoveryTransaction: string | null = null;
   let drainErrorTransaction = options.drainErrorTransaction ?? null;
-  let rejectNextCommitDuringRecovery = false;
   const commit = (bytes: Uint8Array) => {
-    if (rejectNextCommitDuringRecovery) {
-      rejectNextCommitDuringRecovery = false;
-      outputRecoveryTransaction = "1";
-      throw new Error("native output recovery is pending");
-    }
     commits.push(new Uint8Array(bytes));
     const transaction = options.transactionForCommit?.(commits.length) ?? String(commits.length);
     const event: NativeSemanticEvent = {
@@ -325,9 +323,6 @@ function fakeSession(
     releaseDelayedCommits: () => {
       events.push(...delayedEvents.splice(0));
       if (events.length > 0) wakeHandler?.();
-    },
-    rejectNextCommitDuringRecovery: () => {
-      rejectNextCommitDuringRecovery = true;
     },
   };
 }
@@ -644,6 +639,96 @@ describe("native orchestrator", () => {
     orchestrator.dispose();
   });
 
+  it("canonicalizes a reconciled submission before admission and native commit", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const original = {
+      bytes: Uint8Array.of(7),
+      context: {
+        sessionGeneration: "session-before",
+        sceneRevision: "scene-before",
+        rootEpoch: "root-before",
+        columns: 80,
+        rows: 24,
+      },
+    };
+    let admittedBytes: Uint8Array | undefined;
+    let committedBytes: Uint8Array | undefined;
+    const shouldAdmit = vi.fn<(submission: NativeCommitSubmission | Uint8Array) => boolean>(
+      (submission) => {
+        admittedBytes = committedSubmissionBytes(submission);
+        original.bytes[0] = 9;
+        original.context.sceneRevision = "scene-after";
+        return true;
+      },
+    );
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: {
+        ...fixture.session,
+        commit: (bytes) => {
+          committedBytes = bytes;
+          return fixture.session.commit(bytes);
+        },
+        commitWithContext: (bytes, _context) => {
+          committedBytes = bytes;
+          return fixture.session.commit(bytes);
+        },
+      },
+      shouldAdmitCommit: shouldAdmit,
+      reconciler: {
+        reconcile: () => original,
+        dispose: () => undefined,
+      },
+    });
+
+    await orchestrator.flush();
+
+    expect(shouldAdmit).toHaveBeenCalledTimes(1);
+    expect(admittedBytes).toBe(committedBytes);
+    expect(committedBytes).toEqual(Uint8Array.of(7));
+    expect(fixture.commits).toEqual([Uint8Array.of(7)]);
+    await orchestrator.disposeAsync();
+  });
+
+  it("rejects an accessor-backed reconciled submission before predicate or native commit", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const context = {
+      sessionGeneration: "session",
+      sceneRevision: "scene",
+      rootEpoch: "root",
+      columns: 80,
+      rows: 24,
+    };
+    Object.defineProperty(context, "sceneRevision", {
+      configurable: true,
+      enumerable: true,
+      get: () => "unexpected",
+    });
+    const shouldAdmit = vi.fn<() => boolean>(() => true);
+    const errors: unknown[] = [];
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      shouldAdmitCommit: shouldAdmit,
+      onError: (error) => {
+        errors.push(error);
+      },
+      reconciler: {
+        reconcile: () => ({ bytes: Uint8Array.of(1), context }),
+        dispose: () => undefined,
+      },
+    });
+
+    await orchestrator.flush();
+
+    expect(shouldAdmit).not.toHaveBeenCalled();
+    expect(fixture.commits).toHaveLength(0);
+    expect(errors).toHaveLength(1);
+    await orchestrator.disposeAsync();
+  });
+
   it("fails closed before exceeding the applied-commit admission capacity", async () => {
     const source = new FakeSource();
     const fixture = fakeSession({ appliedCommits: true });
@@ -891,7 +976,7 @@ describe("native orchestrator", () => {
     await orchestrator.disposeAsync();
   });
 
-  it("drops an oversized pre-wake submission before recovery retention", async () => {
+  it("drops an oversized submission before native admission", async () => {
     const source = new FakeSource();
     const fixture = fakeSession({ appliedCommits: true, delayFirstCommit: true });
     const errors: unknown[] = [];
@@ -914,7 +999,6 @@ describe("native orchestrator", () => {
     });
 
     await new Promise<void>((resolve) => setImmediate(resolve));
-    fixture.rejectNextCommitDuringRecovery();
     source.emit(2n);
     await new Promise<void>((resolve) => setImmediate(resolve));
     fixture.setDrainErrorTransaction("1");
