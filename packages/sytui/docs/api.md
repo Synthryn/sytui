@@ -540,7 +540,7 @@ const theme = defineTheme({
   utilityAliases: {
     card: "col gap-1 p-2 bg-surface border-brand",
   },
-  glyphs: { marker: glyph("◆", "+") },
+  glyphs: { marker: glyph("*", "+") },
 });
 
 const provider = createThemeProvider(theme);

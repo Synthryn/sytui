@@ -5,8 +5,13 @@ import {
   type ComponentTestOutput,
   type ComponentTestRendererOptions,
 } from "@sytui/testing";
-import { type UIActionContext, type UIElement } from "../src/index.ts";
-import { lowerSemanticTree, type UIActionRegistry, type UIPropValue } from "@sytui/jsx";
+import { type UIActionContext } from "@sytui/ui";
+import {
+  lowerSemanticTree,
+  type UIActionRegistry,
+  type UIElement,
+  type UIPropValue,
+} from "@sytui/jsx";
 import type { SceneSnapshot } from "@sytui/spec";
 
 export interface NativeRendered extends ComponentTestOutput {
