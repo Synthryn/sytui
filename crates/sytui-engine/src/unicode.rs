@@ -453,7 +453,10 @@ fn materialize_cluster(
 }
 
 fn is_hard_break(grapheme: &str) -> bool {
-    matches!(grapheme, "\r\n" | "\r" | "\n" | "\u{0085}" | "\u{2028}" | "\u{2029}")
+    matches!(
+        grapheme,
+        "\r\n" | "\r" | "\n" | "\u{0085}" | "\u{2028}" | "\u{2029}" | "\u{000b}" | "\u{000c}"
+    )
 }
 
 fn is_regional_indicator(character: char) -> bool {
