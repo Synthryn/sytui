@@ -13,7 +13,6 @@ type NativeFacadeRecovery = Readonly<{
 
 const MAX_U64 = (1n << 64n) - 1n;
 const MAX_U64_DECIMAL = MAX_U64.toString(10);
-
 export function handleNativeFacadeCommitFailure(options: {
   readonly transaction: string | null;
   readonly recoveryRequired: boolean | undefined;
