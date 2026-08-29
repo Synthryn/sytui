@@ -24,6 +24,32 @@ function packedFixture(contents = "export {};") {
   };
 }
 
+function assertDynamicParity(source, rejected) {
+  const packed = packedFixture(source);
+  const assertion = rejected ? assert.throws : assert.doesNotThrow;
+  assertion(
+    () => assertPackedRemoval("fixture", packed.files, packed.contents),
+    rejected ? /removed module/u : undefined,
+  );
+
+  const root = mkdtempSync(join(tmpdir(), "sytui-removal-dynamic-parity-"));
+  try {
+    const path = join(root, "packages", "sytui-jsx", "src", "fixture.ts");
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, `${source}\n`);
+    assertion(() => assertRepositoryRemoval(root), rejected ? /removed module/u : undefined);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+}
+
+function boundedLoader(moduleName, argumentLength) {
+  const prefix = `void import(${moduleName}Module + "`;
+  const suffix = `");`;
+  const fillerLength = Math.max(0, argumentLength - prefix.length - suffix.length);
+  return `${prefix}${"x".repeat(fillerLength)}${suffix}`;
+}
+
 const MODULE_SUFFIXES = Object.freeze([
   ".js",
   ".mjs",
@@ -140,6 +166,90 @@ void test("rejects URL-based loaders for legacy core modules in packed output", 
       ),
     /removed module/u,
   );
+});
+
+void test("keeps dynamic loader discovery syntax-aware across substitutions and regexes", () => {
+  const projectionModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "render");
+  assert.equal(projectionModule, "render");
+  const source = [
+    "const matcher = /[//]/;",
+    `const retiredPath = "./" +\n  "${projectionModule}.js";`,
+    "void import(retiredPath);",
+    `void import(\`./\${"${projectionModule}"}.js\`);`,
+  ].join("\n");
+  assertDynamicParity(source, true);
+});
+
+void test("does not report loader-shaped text in comments, regexes, or templates", () => {
+  const projectionModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "render");
+  assert.equal(projectionModule, "render");
+  const source = [
+    `if (true) /import("./${projectionModule}.js")/u.test(text);`,
+    `// void import("./${projectionModule}.js");`,
+    `const matcher = /import\\("\\.\\/${projectionModule}\\.js"\\)/;`,
+    `const text = "void require('./${projectionModule}.js')";`,
+    'void import("./retained.js");',
+  ].join("\n");
+  assertDynamicParity(source, false);
+});
+
+void test("resolves optional, computed, escaped, and immediate createRequire loaders", () => {
+  const projectionModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "render");
+  assert.equal(projectionModule, "render");
+  const source = [
+    `void require?.["resolve"]?.("./${projectionModule}.js");`,
+    `void import?.meta?.["resolve"]?.("./${projectionModule}.js");`,
+    String.raw`void requi\u0072e("./${projectionModule}.js");`,
+    String.raw`void impo\u0072t.meta.resol\u0076e("./${projectionModule}.js");`,
+    `void createRequire(import.meta.url)?.("./${projectionModule}.js");`,
+    `void module.require("./${projectionModule}.js");`,
+  ].join("\n");
+  assertDynamicParity(source, true);
+});
+
+void test("tracks multiline bindings in source order and lexical scope", () => {
+  const projectionModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "render");
+  assert.equal(projectionModule, "render");
+  assertDynamicParity(
+    `const retiredPath = "./" +\n  "${projectionModule}.js";\nvoid import(retiredPath);`,
+    true,
+  );
+  assertDynamicParity(
+    `const retiredPath: string = "./${projectionModule}.js"\nlog(retiredPath)\nvoid import(retiredPath);`,
+    true,
+  );
+  assertDynamicParity(
+    `void import(retiredPath);\nconst retiredPath = "./${projectionModule}.js";`,
+    false,
+  );
+  assertDynamicParity(
+    `{ const retiredPath = "./${projectionModule}.js"; void import(retiredPath); }\nvoid import(retiredPath);`,
+    true,
+  );
+  assertDynamicParity(
+    `let retiredPath = "./${projectionModule}.js";\nretiredPath = "./retained.js";\nvoid import(retiredPath);`,
+    false,
+  );
+});
+
+void test("continues lightweight discovery after loader and expression bounds", () => {
+  const projectionModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "render");
+  assert.equal(projectionModule, "render");
+  const retained = Array.from(
+    { length: 512 },
+    (_, index) => `void import("./retained-${String(index)}.js");`,
+  );
+  assertDynamicParity([...retained, `void import("./${projectionModule}.js");`].join("\n"), true);
+  assertDynamicParity(boundedLoader(projectionModule, 4_096), true);
+  assertDynamicParity(boundedLoader(projectionModule, 4_097), true);
+});
+
+void test("normalizes escaped path separators and bounded URL escapes", () => {
+  const projectionModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "render");
+  assert.equal(projectionModule, "render");
+  assertDynamicParity(`void import(".\\\\${projectionModule}.js");`, true);
+  assertDynamicParity(`void import("./%72ender.js");`, true);
+  assertDynamicParity(`void import("./%ZZ${projectionModule}.js");`, false);
 });
 
 void test("rejects bounded static dynamic loaders in repository source", () => {
