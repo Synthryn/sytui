@@ -2115,6 +2115,7 @@ describe("SyTUI supervised Component test host", () => {
     const host = createHost(runner);
     requireSuccess(await host.start());
     runner.failStop = true;
+    runner.forceDisposeThrows = true;
 
     const failure = requireFailure(await host.close());
     const repeatedFailure = requireFailure(await host.close());
@@ -2134,6 +2135,24 @@ describe("SyTUI supervised Component test host", () => {
     expect(requireSuccess(await host.close())).toEqual({
       alreadyClosed: true,
       cleanupFailed: true,
+    });
+  });
+
+  it("closes after a rejected stop receives force-disposal acknowledgment", async () => {
+    const runner = new HostileComponentRunner();
+    const host = createHost(runner);
+    requireSuccess(await host.start());
+    runner.failStop = true;
+
+    expect(await host.close()).toEqual({
+      ok: true,
+      value: { alreadyClosed: false, cleanupFailed: true },
+    });
+    expect(runner.forcedDisposals).toEqual(runner.stops);
+    expect(host.snapshot).toMatchObject({ phase: "closed", cleanupFailed: true });
+    expect(await host.close()).toEqual({
+      ok: true,
+      value: { alreadyClosed: true, cleanupFailed: true },
     });
   });
 
@@ -2241,6 +2260,7 @@ describe("SyTUI supervised Component test host", () => {
     requireSuccess(await host.start());
     requireSuccess(await host.dispatch(dispatchInput(host)));
     runner.failStop = true;
+    runner.forceDisposeThrows = true;
 
     const firstFailure = requireFailure(await host.close());
     const repeatedFailure = requireFailure(await host.close());
@@ -2265,6 +2285,7 @@ describe("SyTUI supervised Component test host", () => {
     requireSuccess(await host.start());
     runner.failTurn = true;
     runner.failStop = true;
+    runner.forceDisposeThrows = true;
 
     const executionFailure = requireFailure(await host.dispatch(dispatchInput(host)));
     const closingFailure = requireFailure(await host.close());

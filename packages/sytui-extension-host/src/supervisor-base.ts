@@ -230,6 +230,7 @@ export class SupervisedComponentBase {
 
   async bestEffortForceDispose(request: ComponentRunnerStopRequest): Promise<boolean> {
     this.runnerForceDisposed = true;
+    this.forceDisposalRequired = true;
     return await this.runBoundedForceDispose(request);
   }
 
