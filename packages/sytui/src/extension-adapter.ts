@@ -94,13 +94,19 @@ export function createSytuiExtensionAdapter(
   }
 }
 
+type CloseState =
+  | Readonly<{ readonly kind: "idle" }>
+  | Readonly<{
+      readonly kind: "in-flight" | "successful";
+      readonly promise: Promise<SytuiAdapterResult<ComponentCloseReceipt>>;
+    }>;
+
 function createAdapter(
   supervisor: ComponentSupervisor,
   signal: AbortSignal | undefined,
 ): SytuiExtensionAdapter {
   let disposed = false;
-  let inFlightClose: Promise<SytuiAdapterResult<ComponentCloseReceipt>> | null = null;
-  let successfulClose: Promise<SytuiAdapterResult<ComponentCloseReceipt>> | null = null;
+  let closeState: CloseState = { kind: "idle" };
   let detachSignal: (() => void) | undefined;
 
   const adapter: SytuiExtensionAdapter = {
@@ -139,13 +145,12 @@ function createAdapter(
   return Object.freeze(adapter);
 
   function close(): Promise<SytuiAdapterResult<ComponentCloseReceipt>> {
-    if (successfulClose !== null) return successfulClose;
-    if (inFlightClose !== null) return inFlightClose;
+    if (closeState.kind !== "idle") return closeState.promise;
     disposed = true;
     const detach = detachSignal;
     detachSignal = undefined;
     const attempt = invoke("close", () => supervisor.close());
-    inFlightClose = attempt;
+    closeState = { kind: "in-flight", promise: attempt };
     if (detach !== undefined) {
       try {
         detach();
@@ -156,13 +161,14 @@ function createAdapter(
     }
     void attempt.then(
       (result) => {
-        if (inFlightClose !== attempt) return undefined;
-        inFlightClose = null;
-        if (result.ok) successfulClose = attempt;
+        if (closeState.kind !== "in-flight" || closeState.promise !== attempt) return undefined;
+        closeState = result.ok ? { kind: "successful", promise: attempt } : { kind: "idle" };
         return undefined;
       },
       () => {
-        if (inFlightClose === attempt) inFlightClose = null;
+        if (closeState.kind === "in-flight" && closeState.promise === attempt) {
+          closeState = { kind: "idle" };
+        }
         return undefined;
       },
     );
