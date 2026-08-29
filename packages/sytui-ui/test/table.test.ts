@@ -260,13 +260,13 @@ describe("@sytui/ui responsive table", () => {
       maxVisibleItems: 1,
     });
 
-    expect(table.children[0]?.children).toHaveLength(256);
-    expect(table.children[1]?.children).toHaveLength(256);
+    expect(table.children[0]?.children).toHaveLength(128);
+    expect(table.children[1]?.children).toHaveLength(128);
     const rendered = renderAt(table, 120, 8);
     expect(rendered.scene.nodes.length).toBeLessThan(600);
     expect(
       rendered.scene.nodes.filter((node) => node.semantics?.role === "columnheader"),
-    ).toHaveLength(256);
+    ).toHaveLength(128);
   });
 
   it("keeps duplicate list and row keys from creating focus collisions", () => {

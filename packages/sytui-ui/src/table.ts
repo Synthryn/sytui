@@ -39,8 +39,8 @@ import { boundedCompositeActiveOffset } from "./scroll-area.ts";
 import type { CatalogueComponent, TableProps } from "./component-types.ts";
 
 const MIN_WIDE_COLUMN_WIDTH = 10;
-/** Keep a hostile column declaration below the shared scene node budget. */
-export const MAX_TABLE_COLUMNS = 256;
+/** Keep a hostile column declaration below the shared mutation budget. */
+export const MAX_TABLE_COLUMNS = 128;
 
 /** A responsive table; caller bindings follow its single active row. */
 export const Table: CatalogueComponent<TableProps> = (props: TableProps): UIElement => {

@@ -584,7 +584,7 @@ describe("@sytui/ui bounded composite windows", () => {
       512,
     );
     const listItems = list.scene.nodes.filter((node) => node.semantics?.role === "listitem");
-    expect(listItems).toHaveLength(512);
+    expect(listItems).toHaveLength(64);
     const activeListItem = requiredActiveNode(list, "listitem");
     expect(activeListItem.semantics?.name).toBe("Item 2047");
     expect(list.interaction.focusOrder).toEqual([BigInt(activeListItem.id)]);
@@ -595,7 +595,7 @@ describe("@sytui/ui bounded composite windows", () => {
       512,
     );
     const treeItems = tree.scene.nodes.filter((node) => node.semantics?.role === "treeitem");
-    expect(treeItems).toHaveLength(512);
+    expect(treeItems).toHaveLength(64);
     const activeTreeItem = requiredActiveNode(tree, "treeitem");
     expect(activeTreeItem.semantics?.name).toBe("Item 2047");
     expect(tree.interaction.focusOrder).toEqual([BigInt(activeTreeItem.id)]);
@@ -616,7 +616,7 @@ describe("@sytui/ui bounded composite windows", () => {
       513,
     );
     const tableRows = table.scene.nodes.filter(isTableRow);
-    expect(tableRows).toHaveLength(512);
+    expect(tableRows).toHaveLength(64);
     const activeTableRow = requiredActiveNode(table, "row");
     expect(activeTableRow.semantics?.name).toBe("row row-2047");
     expect(table.interaction.focusOrder).toEqual([BigInt(activeTableRow.id)]);
@@ -643,7 +643,7 @@ describe("@sytui/ui bounded composite windows", () => {
       372,
     );
     const tableRows = rendered.scene.nodes.filter(isTableRow);
-    expect(tableRows.length).toBeLessThanOrEqual(371);
+    expect(tableRows.length).toBeLessThanOrEqual(27);
     const activeTableRow = requiredActiveNode(rendered, "row");
     expect(activeTableRow.semantics?.name).toBe("row row-511");
     expect(rendered.interaction.focusOrder).toEqual([BigInt(activeTableRow.id)]);

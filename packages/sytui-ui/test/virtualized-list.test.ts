@@ -289,7 +289,7 @@ describe("VirtualizedList", () => {
 
     const rendered = renderSurface(model.render(), model.list.viewport);
     const viewport = rendered.scene.nodes.find((node) => node.kind === "ScrollArea");
-    expect(viewport?.props).toMatchObject({ offsetRow: 65_536 });
+    expect(viewport?.props).toMatchObject({ offsetRow: 2 });
     expect(viewport?.semantics?.value).toBe("row 65536");
     expectBoundedRender(rendered, 12);
     expect(firstVisiblePlacement(rendered, pointer.visibleStart)?.rect).toMatchObject({
@@ -429,7 +429,7 @@ describe("VirtualizedList", () => {
     const scene = projectSurfaceAt(model.render(), model.list.viewport);
     const viewport = requireScrollViewport(scene);
 
-    expect(viewport.props).toMatchObject({ offsetRow: 65_536 });
+    expect(viewport.props).toMatchObject({ offsetRow: 252 });
     expect(
       scene.nodes.filter((node) => node.semantics?.role === "listitem").length,
     ).toBeLessThanOrEqual(512);
@@ -443,11 +443,11 @@ describe("VirtualizedList", () => {
 
   it.each([
     { itemOffset: 16_384, rowHeight: 2, sceneOffset: 32_768, cellOffset: 32_768 },
-    { itemOffset: 500_000, rowHeight: 2, sceneOffset: 1_000_000, cellOffset: 1_000_000 },
+    { itemOffset: 500_000, rowHeight: 2, sceneOffset: 4, cellOffset: 1_000_000 },
     { itemOffset: 500_001, rowHeight: 2, sceneOffset: 4, cellOffset: 1_000_002 },
     { itemOffset: 500_000, rowHeight: 3, sceneOffset: 6, cellOffset: 1_500_000 },
     { itemOffset: 500_000, rowHeight: 1_024, sceneOffset: 2_048, cellOffset: 512_000_000 },
-    { itemOffset: 999_992, rowHeight: 1, sceneOffset: 999_992, cellOffset: 999_992 },
+    { itemOffset: 999_992, rowHeight: 1, sceneOffset: 2, cellOffset: 999_992 },
   ])(
     "keeps high logical offsets bounded at item offset $itemOffset with row height $rowHeight",
     ({ itemOffset, rowHeight, sceneOffset, cellOffset }) => {

@@ -41,6 +41,8 @@ import { EmptyState, FailureState } from "./states.ts";
 /** Fixed style lengths stay within the shared style validator's cell bound. */
 const MAX_SPACER_HEIGHT = 32_768;
 const MAX_SPACER_CHUNKS = Math.ceil(MAX_SCROLL_OFFSET / MAX_SPACER_HEIGHT);
+/** Native scroll offsets use the engine's single-dimension cell bound. */
+const MAX_NATIVE_OFFSET = 32_768;
 /** Keep ordinary row renderers below the core scene node admission bound. */
 const MAX_RENDERED_ROWS = 512;
 
@@ -394,7 +396,7 @@ function resolveWindowGeometry(
   const renderEnd = window.visibleEnd + afterRows;
   const beforeHeight = checkedCellExtent(renderStart, rowHeight, "virtualized list prefix");
   const afterHeight = checkedCellExtent(afterRows, rowHeight, "virtualized list suffix");
-  const usesGlobalOrigin = logicalOffsetRow <= MAX_SCROLL_OFFSET;
+  const usesGlobalOrigin = logicalOffsetRow <= MAX_NATIVE_OFFSET;
 
   return {
     logicalOffsetRow,
