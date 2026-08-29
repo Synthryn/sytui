@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DIRTY_EQUIVALENCE_CORPUS,
+  DIRTY_BENCHMARK_WORKLOADS,
   benchmarkDirtyPaths,
   dirtyRuntimeDiagnostics,
   renderCleanFrame,
@@ -140,6 +141,41 @@ describe("dirty equivalence and value gate", () => {
     expect(report.runtime.availability).toBe("available");
     expect(report.admitDirtyWork).toBe(false);
     expect(report.diagnostics.join(" ")).toContain("authenticated native implementation");
+  });
+
+  it("uses the named path and mutation density for every benchmark checkpoint", () => {
+    const observed: Record<
+      keyof typeof DIRTY_BENCHMARK_WORKLOADS,
+      Array<{ delta: number; path: string }>
+    > = {
+      "common-patch": [],
+      "sparse-layout": [],
+      "sparse-scroll": [],
+    };
+
+    const evidence = benchmarkDirtyPaths(
+      10,
+      () => 0,
+      (workloadId, transition) => {
+        observed[workloadId].push({ delta: transition.delta, path: transition.path });
+      },
+    );
+
+    const workloadIds = ["sparse-layout", "sparse-scroll", "common-patch"] as const;
+    expect(evidence.map((entry) => entry.workloadId)).toEqual(workloadIds);
+    for (const workloadId of workloadIds) {
+      const definition = DIRTY_BENCHMARK_WORKLOADS[workloadId];
+      const transitions = observed[workloadId];
+      expect(transitions).toHaveLength(10);
+      expect(evidence.find((entry) => entry.workloadId === workloadId)?.class).toBe(
+        definition.class,
+      );
+      expect(new Set(transitions.map((transition) => transition.path))).toEqual(
+        new Set([definition.path]),
+      );
+      const mutations = transitions.filter((transition) => transition.delta !== 0);
+      expect(mutations).toHaveLength(Math.round(10 * definition.mutationDensity));
+    }
   });
 
   it("rejects conditional runtime evidence even when the opt-in flag is enabled", () => {

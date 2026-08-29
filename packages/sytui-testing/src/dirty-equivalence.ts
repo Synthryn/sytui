@@ -10,12 +10,39 @@ export const DIRTY_REGRESSION_LIMIT_PERCENT = 10 as const;
 
 export type DirtyPath = "layout" | "cache" | "composition" | "scroll" | "patch";
 
+export type DirtyBenchmarkWorkloadId = "sparse-layout" | "sparse-scroll" | "common-patch";
+
+export interface DirtyBenchmarkWorkloadDefinition {
+  readonly class: "sparse" | "common";
+  readonly path: DirtyPath;
+  readonly mutationDensity: number;
+}
+
+export type DirtyBenchmarkTransitionObserver = (
+  workloadId: DirtyBenchmarkWorkloadId,
+  transition: DirtyTransition,
+) => void;
+
 export const DIRTY_PATHS: readonly DirtyPath[] = Object.freeze([
   "layout",
   "cache",
   "composition",
   "scroll",
   "patch",
+]);
+
+export const DIRTY_BENCHMARK_WORKLOADS: Readonly<
+  Record<DirtyBenchmarkWorkloadId, DirtyBenchmarkWorkloadDefinition>
+> = Object.freeze({
+  "sparse-layout": Object.freeze({ class: "sparse", mutationDensity: 0.1, path: "layout" }),
+  "sparse-scroll": Object.freeze({ class: "sparse", mutationDensity: 0.1, path: "scroll" }),
+  "common-patch": Object.freeze({ class: "common", mutationDensity: 1, path: "patch" }),
+});
+
+const DIRTY_BENCHMARK_WORKLOAD_IDS: readonly DirtyBenchmarkWorkloadId[] = Object.freeze([
+  "sparse-layout",
+  "sparse-scroll",
+  "common-patch",
 ]);
 
 export interface DirtyTransition {
@@ -550,22 +577,24 @@ function boundedSeed(value: number): number {
 export function benchmarkDirtyPaths(
   transitions = 20_000,
   nowMicros: () => number = () => performance.now() * 1_000,
+  observeTransition?: DirtyBenchmarkTransitionObserver,
 ): readonly DirtyPerformanceEvidence[] {
   if (!Number.isSafeInteger(transitions) || transitions < 2) {
     throw new RangeError("benchmark transitions must be at least two");
   }
-  const samples = ["sparse-layout", "sparse-scroll", "common-patch"] as const;
   return Object.freeze(
-    samples.map((workloadId, index) => {
-      const path = DIRTY_PATHS[index] ?? "patch";
+    DIRTY_BENCHMARK_WORKLOAD_IDS.map((workloadId) => {
+      const definition = DIRTY_BENCHMARK_WORKLOADS[workloadId];
+      const mutationPeriod = Math.round(1 / definition.mutationDensity);
       const operations = Array.from({ length: transitions }, (_, sequence) =>
         Object.freeze({
-          delta: sequence % 3 === 0 ? 1 : -1,
+          delta: sequence % mutationPeriod === 0 ? (sequence % 3 === 0 ? 1 : -1) : 0,
           id: `${workloadId}-${sequence}`,
-          path,
+          path: definition.path,
           slot: sequence % DIRTY_FRAME_CELLS,
         }),
       );
+      for (const operation of operations) observeTransition?.(workloadId, operation);
       const cleanStarted = nowMicros();
       runSequence(operations, renderCleanFrame, renderCleanFrame);
       const cleanElapsed = Math.max(1, nowMicros() - cleanStarted);
@@ -573,7 +602,7 @@ export function benchmarkDirtyPaths(
       runSequence(operations, renderCleanFrame, renderDirtyFrame);
       const dirtyElapsed = Math.max(1, nowMicros() - dirtyStarted);
       return Object.freeze({
-        class: workloadId.startsWith("sparse") ? ("sparse" as const) : ("common" as const),
+        class: definition.class,
         cleanCpuMicros: cleanElapsed,
         cleanMemoryBytes: DIRTY_FRAME_CELLS * 8,
         cleanP95Micros: cleanElapsed,
