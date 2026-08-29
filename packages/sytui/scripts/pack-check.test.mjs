@@ -92,7 +92,9 @@ test("accepts an absolute Bun worker path on every host platform", () => {
   const executable = realpathSync(process.execPath);
   const environment = addBunWorkerProvenance({ npm_node_execpath: executable }, "1.3.14");
   assert.equal(environment.SYTUI_NODE_WORKER_EXECUTABLE, executable);
-  assert.match(environment.SYTUI_NODE_WORKER_SHA256 ?? "", /^[a-f0-9]{64}$/u);
+  const digest = environment.SYTUI_NODE_WORKER_SHA256;
+  assert.equal(typeof digest, "string");
+  assert.match(digest, /^[a-f0-9]{64}$/u);
 });
 
 test("rejects missing, altered, swapped, and omitted package notices", () => {
