@@ -31,9 +31,18 @@ const inputBindingDeclaration = readFileSync(
 );
 
 function isPrivateSubpathResolutionError(error) {
-  if (error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED") return true;
-  return error?.code === "ERR_MODULE_NOT_FOUND" && /Cannot find module/u.test(error?.message ?? "");
+  return error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED";
 }
+
+test("private-subpath rejection does not accept a missing exported target", () => {
+  assert.equal(
+    isPrivateSubpathResolutionError({
+      code: "ERR_MODULE_NOT_FOUND",
+      message: "Cannot find module '/missing/internal.js'",
+    }),
+    false,
+  );
+});
 
 const facade = await import("sytui");
 const runtime = await import("sytui/jsx-runtime");
