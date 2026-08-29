@@ -38,6 +38,8 @@ export interface NativeSliceCommitDrainOptions {
   readonly onCommitFailure: NativeSliceFailureHandler | undefined;
   readonly onCommitAdmitted: NativeSliceAdmissionHandler | undefined;
   readonly commit: (submission: NativeSliceCommitSubmission) => NativeCommitAcknowledgement;
+  /** Transactions whose output represents a complete frame. */
+  readonly fullFrameTransactions: Set<string>;
   readonly recoveryLineage: Map<
     string,
     Readonly<{ readonly recoveryFor: string; readonly cause: unknown }>
@@ -190,6 +192,10 @@ function isCommitSubmission(value: unknown): value is NativeSliceCommitSubmissio
   return value.bytes instanceof Uint8Array;
 }
 
+function isFullFrameSubmission(submission: NativeSliceCommitSubmission): boolean {
+  return !(submission instanceof Uint8Array) && submission.context?.fullFrame === true;
+}
+
 function normalizeRecovery(
   recovery: NativeSliceCommitRecovery,
   transaction: string | null,
@@ -238,6 +244,9 @@ function submitRecovery(
         cause: error,
       });
     }
+    if (isFullFrameSubmission(normalized.submission)) {
+      options.fullFrameTransactions.add(acknowledgement.transaction);
+    }
     const lineage = Object.freeze({
       recoveryFor: normalized.recoveryFor,
       cause: error,
@@ -267,7 +276,10 @@ export function drainNativeCommitEvents(
 ): readonly NativeSemanticEvent[] {
   try {
     const events = options.session.drainEvents(options.maxDrain);
-    for (const event of events) options.recoveryLineage.delete(event.transaction);
+    for (const event of events) {
+      options.recoveryLineage.delete(event.transaction);
+      options.fullFrameTransactions.delete(event.transaction);
+    }
     return events;
   } catch (error: unknown) {
     const recoveryState = options.session.failedCommitRequiresRecovery?.();
@@ -276,33 +288,70 @@ export function drainNativeCommitEvents(
       options.recoveryLineage,
       reportedTransaction,
     );
-    const recoveryRequired =
-      recoveryState === undefined
-        ? transaction !== null || options.recoveryLineage.size > 0
-        : recoveryState || options.recoveryLineage.size > 0 || lineage !== undefined;
+    const fullFrame = hasFullFrameAdmission(
+      options.fullFrameTransactions,
+      transaction,
+      reportedTransaction,
+    );
+    const recoveryRequired = isRecoveryRequired(
+      recoveryState,
+      transaction,
+      options.recoveryLineage.size,
+      lineage,
+    );
     let recovery: NativeSliceCommitRecovery | null | undefined | void;
     try {
       recovery = options.onCommitFailure?.(transaction, recoveryRequired, lineage?.cause ?? error);
     } catch (failure: unknown) {
-      if (recoveryRequired) {
+      if (mustFailTerminal(recoveryRequired, fullFrame, lineage)) {
         options.failTerminal(failure);
         throw failure;
       }
       throw failure;
     }
     if (recovery !== undefined && recovery !== null) {
-      if (lineage !== undefined) {
-        options.failTerminal(lineage.cause);
-        throw lineage.cause;
+      if (fullFrame || lineage !== undefined) {
+        const cause = lineage?.cause ?? error;
+        options.failTerminal(cause);
+        throw cause;
       }
       submitRecovery(options, recovery, transaction, error);
       return [];
     }
-    if (recoveryRequired) {
+    if (mustFailTerminal(recoveryRequired, fullFrame, lineage)) {
       const cause = lineage?.cause ?? error;
       options.failTerminal(cause);
       throw cause;
     }
     throw error;
   }
+}
+
+function hasFullFrameAdmission(
+  fullFrameTransactions: ReadonlySet<string>,
+  transaction: string | null,
+  reportedTransaction: string | null,
+): boolean {
+  return (
+    (transaction !== null && fullFrameTransactions.has(transaction)) ||
+    (reportedTransaction !== null && fullFrameTransactions.has(reportedTransaction))
+  );
+}
+
+function isRecoveryRequired(
+  recoveryState: boolean | undefined,
+  transaction: string | null,
+  lineageCount: number,
+  lineage: NativeSliceRecoveryLineage | undefined,
+): boolean {
+  if (recoveryState === undefined) return transaction !== null || lineageCount > 0;
+  return recoveryState || lineageCount > 0 || lineage !== undefined;
+}
+
+function mustFailTerminal(
+  recoveryRequired: boolean,
+  fullFrame: boolean,
+  lineage: NativeSliceRecoveryLineage | undefined,
+): boolean {
+  return recoveryRequired || fullFrame || lineage !== undefined;
 }

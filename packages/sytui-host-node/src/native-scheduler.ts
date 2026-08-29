@@ -158,6 +158,8 @@ export class NativeSliceScheduler {
   #nextPriority: "input" | "commit";
   #terminalDisposalScheduled = false;
   #terminalFailureNotified = false;
+  /** Full-frame admissions cannot be recovered after native output fails. */
+  readonly #fullFrameTransactions = new Set<string>();
   readonly #recoveryLineage = new Map<
     string,
     Readonly<{ readonly recoveryFor: string; readonly cause: unknown }>
@@ -283,6 +285,7 @@ export class NativeSliceScheduler {
     if (this.#disposeOperation !== null) return;
     this.#closed = true;
     this.#wakePending = false;
+    this.#fullFrameTransactions.clear();
     this.#recoveryLineage.clear();
     const failures = this.clearWakeHandler();
     const active = this.#active;
@@ -323,6 +326,7 @@ export class NativeSliceScheduler {
     if (this.#disposeOperation !== null) return;
     this.#closed = true;
     this.#wakePending = false;
+    this.#fullFrameTransactions.clear();
     this.#recoveryLineage.clear();
     const failures = this.clearWakeHandler();
     failures.push(...this.disposeSession(), ...this.#lateFailures);
@@ -590,6 +594,7 @@ export class NativeSliceScheduler {
       onCommitAdmitted: this.#onCommitAdmitted,
       commit: (submission) => this.#commit(submission),
       recoveryLineage: this.#recoveryLineage,
+      fullFrameTransactions: this.#fullFrameTransactions,
       failTerminal: (error) => this.#failTerminal(error),
     });
     if (events.length === 0) {
@@ -635,6 +640,9 @@ export class NativeSliceScheduler {
             acknowledgement = this.#commit(nextBatch);
             if (!acknowledgement.accepted) {
               throw new Error("native session rejected an admitted commit");
+            }
+            if (isFullFrameSubmission(nextBatch)) {
+              this.#fullFrameTransactions.add(acknowledgement.transaction);
             }
             this.#onCommitAdmitted?.(acknowledgement, nextBatch);
           }
@@ -799,6 +807,10 @@ function uniqueFailures(failures: readonly unknown[]): unknown[] {
 
 function isPriority(value: unknown): value is NativeSlicePriority {
   return value === "input" || value === "commit" || value === "fair";
+}
+
+function isFullFrameSubmission(submission: NativeCommitSubmission | Uint8Array): boolean {
+  return !(submission instanceof Uint8Array) && submission.context?.fullFrame === true;
 }
 
 export function createNativeSliceScheduler(

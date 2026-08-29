@@ -1082,4 +1082,118 @@ describe("native slice scheduler", () => {
     scheduler.dispose();
     expect(fixture.disposed()).toBe(true);
   });
+
+  it("fails closed for a full-frame admission even when recovery is not required", async () => {
+    const failure = new Error("native full-frame worker failed");
+    const fixture = fullFrameFailureFixture(failure);
+    let failureCallbacks = 0;
+    let terminalCallbacks = 0;
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onCommitFailure: () => {
+        failureCallbacks += 1;
+        return Uint8Array.of(9);
+      },
+      onTerminalFailure: () => {
+        terminalCallbacks += 1;
+      },
+      reconcile: () => ({ bytes: Uint8Array.of(1), context: fixture.context }),
+    });
+
+    await expect(scheduler.wake()).resolves.toMatchObject({ more: true });
+    await expect(scheduler.wake()).rejects.toBe(failure);
+    await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+
+    expect(fixture.committed).toEqual([Uint8Array.of(1)]);
+    expect(failureCallbacks).toBe(1);
+    expect(terminalCallbacks).toBe(1);
+    expect(fixture.disposeCalls()).toBe(1);
+  });
 });
+
+function fullFrameFailureFixture(failure: Error): {
+  readonly context: {
+    readonly sessionGeneration: "1";
+    readonly sceneRevision: "1";
+    readonly rootEpoch: "1";
+    readonly columns: 80;
+    readonly rows: 24;
+    readonly fullFrame: true;
+  };
+  readonly session: NativeSessionHandle;
+  readonly committed: Uint8Array[];
+  readonly disposeCalls: () => number;
+} {
+  const seed: NativeSemanticEvent = { kind: "commit", transaction: "seed", nodeCount: 0 };
+  const context = {
+    sessionGeneration: "1",
+    sceneRevision: "1",
+    rootEpoch: "1",
+    columns: 80,
+    rows: 24,
+    fullFrame: true,
+  } as const;
+  const committed: Uint8Array[] = [];
+  let phase = 0;
+  let disposed = false;
+  let disposeCount = 0;
+  const session: NativeSessionHandle = {
+    dispose: () => {
+      disposeCount += 1;
+      disposed = true;
+    },
+    close: () => {
+      disposeCount += 1;
+      disposed = true;
+    },
+    isDisposed: () => disposed,
+    commit: (bytes) => {
+      committed.push(new Uint8Array(bytes));
+      return { accepted: true, transaction: "frame", queued: 1, woke: true };
+    },
+    commitWithContext: (bytes) => {
+      committed.push(new Uint8Array(bytes));
+      phase = 1;
+      return { accepted: true, transaction: "frame", queued: 1, woke: true };
+    },
+    drainEvents: (maximum) => {
+      if (phase === 0) {
+        phase = 1;
+        return [seed].slice(0, maximum);
+      }
+      if (phase === 1) {
+        phase = 2;
+        throw failure;
+      }
+      return [];
+    },
+    failedCommitTransaction: () => "frame",
+    failedCommitRequiresRecovery: () => false,
+    pendingEvents: () => (phase < 2 ? 1 : 0),
+    pendingReadyEvents: () => (phase < 2 ? 1 : 0),
+    feedInput: () => 0,
+    drainInputEvents: () => new Uint8Array(),
+    pendingInputEvents: () => 0,
+    pendingReadyInputEvents: () => 0,
+    resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
+    drainOutput: () => new Uint8Array(),
+    pendingOutput: () => 0,
+    lastFrameRevision: () => null,
+    diagnostics: () => ({
+      disposed,
+      pendingEvents: phase < 2 ? 1 : 0,
+      pendingInputEvents: 0,
+      pendingOutputBytes: 0,
+      wakeCount: 1,
+      lastFrameRevision: null,
+    }),
+    setWakeHandler: () => undefined,
+    wakeCount: () => 1,
+  };
+  return {
+    context,
+    session,
+    committed,
+    disposeCalls: () => disposeCount,
+  };
+}

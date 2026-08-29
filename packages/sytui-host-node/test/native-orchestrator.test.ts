@@ -14,6 +14,33 @@ import {
 
 const target: SemanticEventTarget = { session: 7n, node: 11n, generation: 1n };
 
+function admissionLabel(
+  acknowledgement: { readonly transaction: string },
+  recoveryFor: string | undefined,
+): string {
+  return recoveryFor === undefined
+    ? `admitted:${acknowledgement.transaction}`
+    : `recovery-admitted:${acknowledgement.transaction}`;
+}
+
+function failureLabel(error: unknown): string {
+  return error instanceof Error ? error.message : "unknown";
+}
+
+function hostileObserverError(): unknown {
+  return new Proxy(
+    {},
+    {
+      getPrototypeOf: () => {
+        throw new Error("prototype inspection failed");
+      },
+      get: () => {
+        throw new Error("string coercion failed");
+      },
+    },
+  );
+}
+
 function encodedKey(token: bigint): Uint8Array {
   const text = new TextEncoder().encode("Enter");
   const bytes = new Uint8Array(10 + 1 + 8 + 1 + 24 + 1 + 8 + 4 + text.length + 1 + 2 + 1);
@@ -571,6 +598,64 @@ describe("native orchestrator", () => {
     await orchestrator.disposeAsync();
   });
 
+  it("holds reconciliation, input, and resize behind an applied recovery witness", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({
+      appliedCommits: true,
+      drainErrorTransaction: "1",
+    });
+    const timeline: string[] = [];
+    const reconcileReasons: string[] = [];
+    const appliedReasons: string[] = [];
+    const routedInput: number[] = [];
+    let orchestrator: ReturnType<typeof createNativeOrchestrator> | undefined;
+    orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onCommitAdmitted: (acknowledgement, _submission, recoveryFor) => {
+        timeline.push(admissionLabel(acknowledgement, recoveryFor));
+      },
+      onCommitFailure: (_transaction, _recoveryRequired, error) => {
+        timeline.push(`failure:${failureLabel(error)}`);
+        source.emit(2n);
+        fixture.enqueueInput(encodedKey(1n));
+        orchestrator?.resize(100, 30, "physical");
+        return Object.freeze({ submission: Uint8Array.of(9), recoveryFor: "1" });
+      },
+      onInput: (batch) => {
+        routedInput.push(batch.events.length);
+        timeline.push("input");
+      },
+      onResizeAcknowledged: (_acknowledgement, origin) => {
+        timeline.push(`resize:${origin}`);
+      },
+      onCommitAcknowledged: (_acknowledgement, reason) => {
+        appliedReasons.push(reason.kind);
+        timeline.push(`applied:${_acknowledgement.transaction}`);
+      },
+      reconciler: {
+        reconcile: (reason) => {
+          reconcileReasons.push(reason.kind);
+          return Uint8Array.of(reconcileReasons.length);
+        },
+        dispose: () => undefined,
+      },
+    });
+
+    await orchestrator.flush();
+
+    expect(fixture.commits).toEqual([Uint8Array.of(1), Uint8Array.of(9), Uint8Array.of(2)]);
+    expect(routedInput).toEqual([1]);
+    expect(fixture.resizes).toEqual([[100, 30]]);
+    expect(reconcileReasons).toEqual(["initial", "source"]);
+    expect(appliedReasons).toEqual(["initial", "source"]);
+    expect(timeline.indexOf("applied:2")).toBeLessThan(timeline.indexOf("input"));
+    expect(timeline.indexOf("applied:2")).toBeLessThan(timeline.indexOf("resize:physical"));
+    expect(timeline).toContain("recovery-admitted:2");
+    expect(orchestrator.closed).toBe(false);
+    await orchestrator.disposeAsync();
+  });
+
   it("fails closed when recovery-required output has no admitted recovery submission", async () => {
     const source = new FakeSource();
     const fixture = fakeSession({ appliedCommits: true, drainErrorTransaction: "1" });
@@ -750,6 +835,38 @@ describe("native orchestrator", () => {
     expect(orchestrator.lastError).toBe(terminalFailures[0]);
     expect(acknowledgements).toBe(0);
     expect(fixture.session.pendingEvents()).toBe(0);
+  });
+
+  it("wraps a hostile observer error without losing its cause", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const thrown = hostileObserverError();
+    const terminalFailures: unknown[] = [];
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onCommitAdmitted: () => {
+        throw thrown;
+      },
+      onTerminalFailure: (error) => {
+        terminalFailures.push(error);
+      },
+      reconciler: {
+        reconcile: () => Uint8Array.of(1),
+        dispose: () => undefined,
+      },
+    });
+
+    const failure = await orchestrator.flush().catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({
+      cause: thrown,
+      name: "NativeCommitAdmissionObserverError",
+      message: "native commit admission observer failed: <unprintable thrown value>",
+    });
+    expect(terminalFailures).toEqual([failure]);
+    expect(fixture.session.isDisposed()).toBe(true);
+    await expect(orchestrator.disposeAsync()).resolves.toBeUndefined();
   });
 
   it("discards output when acknowledgement fails during ordinary disposal", async () => {
