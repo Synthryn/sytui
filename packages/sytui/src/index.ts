@@ -300,7 +300,7 @@ function createSytuiRenderRootWithProvider(
       return Object.freeze({
         artifacts,
         nativeRoot: projected.value.nativeRoot,
-        nativeFrameId: `native-frame-${nextRevision.toString(10)}`,
+        nativeFrameId: nextRevision.toString(10),
         nativeOnly: true as const,
         onCommit: (): void => {
           if (nextRevision < committedRevision) return;

@@ -26,12 +26,20 @@ export function describeCause(cause: unknown): string {
 export const isTerminalAppRenderOutput = (
   rendered: TerminalAppRenderResult,
 ): rendered is TerminalAppRenderOutput =>
-  typeof rendered === "object" && rendered !== null && "frame" in rendered;
+  typeof rendered === "object" &&
+  rendered !== null &&
+  !Array.isArray(rendered) &&
+  !("nativeOnly" in rendered && rendered.nativeOnly === true) &&
+  "frame" in rendered;
 
 export const isTerminalAppNativeOnlyRenderOutput = (
   rendered: TerminalAppRenderResult,
 ): rendered is TerminalAppNativeOnlyRenderOutput =>
   typeof rendered === "object" &&
   rendered !== null &&
+  !Array.isArray(rendered) &&
+  !("frame" in rendered) &&
   "nativeOnly" in rendered &&
-  rendered.nativeOnly === true;
+  rendered.nativeOnly === true &&
+  typeof rendered.nativeFrameId === "string" &&
+  rendered.nativeFrameId.length > 0;

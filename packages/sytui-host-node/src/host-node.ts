@@ -133,6 +133,8 @@ export class NodeTerminalHost {
   #writeTail: Promise<void> = Promise.resolve();
   #nativeOutputSequence = 0;
   #nativeOutputAuthoritative = false;
+  #nativeOutputAuthorityStarter: (() => void | Promise<void>) | null = null;
+  #nativeOutputAuthorityRequested = false;
   #nativeInputIngressToken: object | null = null;
   readonly #nativeOutputCorrelations = new NativeOutputCorrelationRegistry();
   readonly #nativeOutputBarriers = new NativeOutputBarrierQueue();
@@ -301,6 +303,53 @@ export class NodeTerminalHost {
     this.#nativeOutputAuthoritative = true;
   }
 
+  /** Attach the bridge that can admit native output for native-only renders. */
+  attachNativeOutputAuthority(starter: () => void | Promise<void>): () => void {
+    if (this.#state !== "new") {
+      throw new NodeTerminalHostError(
+        "SYTUI_HOST_INVALID_STATE",
+        "a new host before native output authority is attached",
+        this.#state,
+        "attach native output authority before opening the terminal host",
+      );
+    }
+    if (!this.#nativeOutputAuthoritative) {
+      throw new NodeTerminalHostError(
+        "SYTUI_HOST_INVALID_STATE",
+        "a host with native output authority enabled",
+        "native output authority is not enabled",
+        "enable native output authority before attaching its native bridge",
+      );
+    }
+    if (this.#nativeOutputAuthorityStarter !== null) {
+      throw new NodeTerminalHostError(
+        "SYTUI_HOST_INVALID_STATE",
+        "a host without another native output authority",
+        "native output authority is already attached",
+        "release the existing native output authority before attaching another",
+      );
+    }
+    this.#nativeOutputAuthorityStarter = starter;
+    let active = true;
+    return (): void => {
+      if (!active) return;
+      active = false;
+      if (this.#nativeOutputAuthorityStarter === starter) {
+        this.#nativeOutputAuthorityStarter = null;
+      }
+    };
+  }
+
+  /** Whether a native bridge is attached to admit and acknowledge native frames. */
+  get nativeOutputAuthorityAttached(): boolean {
+    return this.#nativeOutputAuthoritative && this.#nativeOutputAuthorityStarter !== null;
+  }
+
+  /** Reject native-only renders when their bridge reports a later failure. */
+  rejectNativeOutputAuthority = (cause: unknown): void => {
+    this.#nativeOutputBarriers.rejectAll(cause);
+  };
+
   resize(columns: number, rows: number): readonly InputParserEvent[] {
     this.assertActive();
     if (this.#reader.nativeInputIngress !== null) {
@@ -329,6 +378,29 @@ export class NodeTerminalHost {
       () => undefined,
     );
     if (!this.#nativeOutputAuthoritative) return operation;
+    return operation.then((receipt) =>
+      this.#nativeOutputBarriers.wait(transaction.transactionId).then(() => receipt),
+    );
+  }
+
+  /** Admit a native-only render and wait for its applied output acknowledgement. */
+  async writeNativeOnly(transaction: TerminalTransaction): Promise<NodeHostWriteReceipt> {
+    this.assertActive();
+    if (!this.nativeOutputAuthorityAttached) {
+      throw new NodeTerminalHostError(
+        "SYTUI_HOST_TRANSACTION_INVALID",
+        "an attached native output authority",
+        "native-only render has no attached native output authority",
+        "attach a native output bridge before writing a native-only render",
+      );
+    }
+    const operation = this.#writeTail.then(() =>
+      this.finishNativeSuppressedWrite(transaction, true),
+    );
+    this.#writeTail = operation.then(
+      () => undefined,
+      () => undefined,
+    );
     return operation.then((receipt) =>
       this.#nativeOutputBarriers.wait(transaction.transactionId).then(() => receipt),
     );
@@ -505,15 +577,33 @@ export class NodeTerminalHost {
 
   private finishNativeSuppressedWrite(
     transaction: TerminalTransaction,
+    waitForOutput = false,
   ): Promise<NodeHostWriteReceipt> {
     this.assertActive();
     this.assertTransaction(transaction, true);
-    return nativeSuppressedWrite(
+    const receipt = nativeSuppressedWrite(
       transaction,
       this.#session,
       this.#nativeOutputCorrelations,
       this.#nativeOutputBarriers,
+      waitForOutput,
     );
+    if (waitForOutput) this.requestNativeOutputAuthority();
+    return receipt;
+  }
+
+  private requestNativeOutputAuthority(): void {
+    if (this.#nativeOutputAuthorityStarter === null || this.#nativeOutputAuthorityRequested) return;
+    this.#nativeOutputAuthorityRequested = true;
+    try {
+      const operation = this.#nativeOutputAuthorityStarter();
+      if (operation !== undefined) {
+        void operation.catch((cause: unknown) => this.#nativeOutputBarriers.rejectAll(cause));
+      }
+    } catch (cause: unknown) {
+      this.#nativeOutputBarriers.rejectAll(cause);
+      throw cause;
+    }
   }
 
   private async finishNativeOutput(

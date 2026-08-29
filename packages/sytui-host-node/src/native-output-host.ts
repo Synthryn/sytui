@@ -18,6 +18,7 @@ export function nativeSuppressedWrite(
   session: TerminalSession,
   correlations: NativeOutputCorrelationRegistry,
   barriers: NativeOutputBarrierQueue,
+  waitForOutput = false,
 ): Promise<NodeHostWriteReceipt> {
   const rootEpoch = correlations.peek(transaction.targetFrameId);
   if (rootEpoch === undefined) {
@@ -29,7 +30,12 @@ export function nativeSuppressedWrite(
     );
   }
   try {
-    barriers.registerPending(transaction.transactionId, transaction.targetFrameId, rootEpoch);
+    barriers.registerPending(
+      transaction.transactionId,
+      transaction.targetFrameId,
+      rootEpoch,
+      waitForOutput,
+    );
   } catch (cause: unknown) {
     correlations.cancel({ frame: transaction.targetFrameId, rootEpoch });
     throw cause;

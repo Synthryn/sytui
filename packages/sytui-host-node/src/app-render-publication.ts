@@ -11,7 +11,10 @@ import {
   isTerminalAppNativeOnlyRenderOutput,
   isTerminalAppRenderOutput,
 } from "./app-support.ts";
-import { createNativeFrameTransaction } from "./native-frame-transaction.ts";
+import {
+  createNativeFrameTransaction,
+  createNativeOutputTransaction,
+} from "./native-frame-transaction.ts";
 import { rejectInteractionOnAbort } from "./interaction-handlers.ts";
 import type {
   InputInteractionArtifactPreparation,
@@ -85,6 +88,7 @@ export interface TerminalRenderExecutionOptions {
   readonly resourceProfile: ResourceProfile;
   readonly signal: AbortSignal;
   readonly sessionGeneration: string | null;
+  readonly writeNativeOnly: (transaction: TerminalTransaction) => Promise<NodeHostWriteReceipt>;
   readonly writeFrame: (transaction: TerminalTransaction) => Promise<NodeHostWriteReceipt>;
   readonly host: NodeTerminalHost;
 }
@@ -98,7 +102,7 @@ export async function executeTerminalRender(
   const renderOutput = renderOutputValue(rendered);
   const frame = renderFrameValue(rendered);
   const preparation = prepareRenderArtifacts(options, renderOutput, frame);
-  const transaction = createRenderTransaction(options, frame);
+  const transaction = createRenderTransaction(options, renderOutput, frame);
   options.assertLifecycle();
   const write = createRenderWriter(options, frame, transaction);
   try {
@@ -249,6 +253,7 @@ function prepareRenderArtifacts(
 
 function createRenderTransaction(
   options: TerminalRenderExecutionOptions,
+  renderOutput: TerminalAppRenderOutput | TerminalAppNativeOnlyRenderOutput | null,
   frame: CellFrame | null,
 ): TerminalTransaction | null {
   const host = options.host.snapshot;
@@ -261,7 +266,41 @@ function createRenderTransaction(
       "open the terminal app before rendering a frame",
     );
   }
-  if (frame === null) return null;
+  if (frame === null) {
+    if (renderOutput === null || !isTerminalAppNativeOnlyRenderOutput(renderOutput)) {
+      throw options.createError(
+        "SYTUI_APP_RENDER_FAILURE",
+        "a valid native-only render output with a native frame identity",
+        "a malformed native-only render result",
+        "return nativeOnly with a numeric nativeFrameId and no frame field",
+      );
+    }
+    if (!options.host.nativeOutputAuthorityAttached) {
+      throw options.createError(
+        "SYTUI_APP_WRITE_FAILURE",
+        "an attached native output authority",
+        "native-only render has no attached native output authority",
+        "attach a framed native output bridge before starting the terminal app",
+      );
+    }
+    try {
+      return createNativeOutputTransaction({
+        transactionId: options.nextTransactionId(),
+        targetFrameId: renderOutput.nativeFrameId,
+        routeEvidence: accepted.route,
+        capabilitySnapshot: host.capabilities.capabilities,
+        resourceProfile: options.resourceProfile,
+        modeEpoch: host.session.mode.epoch,
+      });
+    } catch (cause: unknown) {
+      throw options.createError(
+        "SYTUI_APP_WRITE_FAILURE",
+        "a native-only frame identity accepted by the terminal host",
+        describeCause(cause),
+        "return a numeric native frame identity before writing the native frame",
+      );
+    }
+  }
   try {
     return createNativeFrameTransaction({
       transactionId: options.nextTransactionId(),
@@ -286,7 +325,12 @@ function createRenderWriter(
   frame: CellFrame | null,
   transaction: TerminalTransaction | null,
 ): () => Promise<NodeHostWriteReceipt | null> {
-  if (frame === null) return () => Promise.resolve(null);
+  if (frame === null) {
+    return (): Promise<NodeHostWriteReceipt> => {
+      if (transaction === null) throw new Error("native-only render transaction was not created");
+      return options.writeNativeOnly(transaction);
+    };
+  }
   return (): Promise<NodeHostWriteReceipt> => {
     if (transaction === null) throw new Error("framed render transaction was not created");
     return options.writeFrame(transaction);

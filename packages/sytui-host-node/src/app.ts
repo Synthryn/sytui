@@ -61,6 +61,8 @@ export interface TerminalAppRenderOutput extends TerminalAppRenderOutputLifecycl
 /** Semantic output accepted while the native bridge owns visual rendering. */
 export interface TerminalAppNativeOnlyRenderOutput extends TerminalAppRenderOutputLifecycle {
   readonly frame?: never;
+  /** Numeric frame identity used to correlate native output with this render. */
+  readonly nativeFrameId: string;
   readonly nativeOnly: true;
 }
 
@@ -628,6 +630,7 @@ export class TerminalApp {
         resourceProfile: this.#resourceProfile,
         sessionGeneration: this.#sessionGeneration,
         signal: this.#lifecycleAbort.signal,
+        writeNativeOnly: (transaction) => this.writeNativeOnly(transaction),
         writeFrame: (transaction) => this.writeFrame(transaction),
       };
       return await executeTerminalRender(execution);
@@ -672,6 +675,19 @@ export class TerminalApp {
         "a terminal host that accepts the encoded transaction",
         describeCause(cause),
         "repair the terminal host transaction boundary before writing again",
+      );
+    }
+  }
+
+  private async writeNativeOnly(transaction: TerminalTransaction): Promise<NodeHostWriteReceipt> {
+    try {
+      return await this.#host.writeNativeOnly(transaction);
+    } catch (cause: unknown) {
+      throw new TerminalAppError(
+        "SYTUI_APP_WRITE_FAILURE",
+        "a terminal host that accepts the native output transaction",
+        describeCause(cause),
+        "repair the native terminal output boundary before writing again",
       );
     }
   }

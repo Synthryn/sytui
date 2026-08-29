@@ -14,6 +14,15 @@ interface NativeFrameTransactionInput {
   readonly modeEpoch: string;
 }
 
+interface NativeOutputTransactionInput {
+  readonly transactionId: string;
+  readonly targetFrameId: string;
+  readonly routeEvidence: TerminalTransaction["routeEvidence"];
+  readonly capabilitySnapshot: TerminalTransaction["capabilitySnapshot"];
+  readonly resourceProfile: ResourceProfile;
+  readonly modeEpoch: string;
+}
+
 /**
  * Build the zero-byte host transaction used to correlate a public frame with
  * the native renderer. Native output is admitted separately by the native
@@ -26,11 +35,21 @@ export function createNativeFrameTransaction(
   if (!frameValidation.ok) {
     throw new TypeError(`native frame contract is invalid: ${frameValidation.error.code}`);
   }
+  return createNativeOutputTransaction({
+    ...input,
+    targetFrameId: input.frame.frameId,
+  });
+}
+
+/** Build the zero-byte host transaction that waits for one applied native frame. */
+export function createNativeOutputTransaction(
+  input: NativeOutputTransactionInput,
+): TerminalTransaction {
   const transaction = Object.freeze({
     spec: Object.freeze({ contractId: "TerminalTransaction" as const, revision: "0.2" as const }),
     transactionId: input.transactionId,
     baselineFrameId: null,
-    targetFrameId: input.frame.frameId,
+    targetFrameId: input.targetFrameId,
     routeEvidence: input.routeEvidence,
     capabilitySnapshot: input.capabilitySnapshot,
     resourceProfile: input.resourceProfile,

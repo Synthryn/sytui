@@ -35,6 +35,7 @@ import { nativeCellFrame, nativeLayout } from "./component-renderer-native-frame
 const MAX_NATIVE_DRAIN = 128;
 const MAX_NATIVE_OUTPUT_BYTES = 4_194_304;
 const MAX_NATIVE_READY_TURNS = 256;
+const NATIVE_HOST_SESSION = 1n;
 
 type NativeSynchronousSession = NativeSessionHandle &
   Required<Pick<NativeSessionHandle, "waitForCommit">>;
@@ -99,14 +100,16 @@ export class NativeComponentRenderer {
   #lastCommit: NativeComponentCommit | null = null;
   #disposed = false;
 
-  constructor(sessionGeneration: bigint) {
+  constructor(_sessionGeneration: bigint) {
     const session = createNativeSession();
     try {
       if (!hasNativeSynchronousCommit(session)) {
         throw new Error("native component renderer requires bounded native commit completion");
       }
       this.#session = session;
-      this.#reconciler = createComponentReconciler({ session: sessionGeneration });
+      // The native engine owns one handle namespace; semantic generations stay
+      // in the commit context and must not become handle-session identities.
+      this.#reconciler = createComponentReconciler({ session: NATIVE_HOST_SESSION });
     } catch (cause: unknown) {
       session.dispose();
       throw cause;

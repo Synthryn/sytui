@@ -654,6 +654,7 @@ export class NativeFacadeBridge<State> {
       pendingPublications: this.#pendingNativePublications,
       routeBridge: this.#nativeRouteBridge,
     });
+    if (this.#disposed || this.#failure !== null) return;
     this.#nativeRecoveryTransactions.delete(acknowledgement.transaction);
     if (this.#recoverableOutputFailure !== null) {
       if (this.#lastError === this.#recoverableOutputFailure) this.#lastError = null;

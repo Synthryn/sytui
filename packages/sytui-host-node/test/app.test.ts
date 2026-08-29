@@ -699,6 +699,31 @@ describe("SyTUI terminal app runner", () => {
     await fixtureState.app.close();
   });
 
+  it("fails closed before publishing a native-only render without an authority", async () => {
+    const fixtureState = fixture({ reads: [] });
+    let commits = 0;
+    const app = createTerminalApp({
+      host: fixtureState.host,
+      interaction: fixtureState.interaction,
+      profile: { kind: "plain" },
+      resourceProfile: resource(),
+      render: () => ({
+        nativeFrameId: "1",
+        nativeOnly: true as const,
+        onCommit: () => {
+          commits += 1;
+        },
+      }),
+    });
+
+    await expect(app.start()).rejects.toMatchObject({
+      code: "SYTUI_APP_WRITE_FAILURE",
+      received: "native-only render has no attached native output authority",
+    });
+    expect(commits).toBe(0);
+    expect(app.snapshot).toMatchObject({ state: "closed", framesWritten: 0, frameId: null });
+  });
+
   it("cancels startup before a delayed host can render after close", async () => {
     const fixtureState = fixture();
     const openedSnapshot = Object.freeze({

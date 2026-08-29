@@ -23,8 +23,6 @@ export function createPublicNativeBridge<State>(
   theme: PublicTypes.SytuiTheme | undefined,
   styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined,
 ): NativeFacadeBridge<State> {
-  assembled.host.enableNativeOutputAuthority();
-  assembled.host.deferNativeOutputBarriers();
   const nativeBridge = createNativeFacadeBridge({
     source,
     viewport: dimensions,
@@ -49,6 +47,10 @@ export function createPublicNativeBridge<State>(
     onNativeOutputReady: () => assembled.host.markNativeOutputReady(),
     onNativeOutputCorrelation: assembled.host.bindNativeOutputCorrelation,
     onNativeOutputComplete: (watermark) => assembled.host.acknowledgeNativeOutput(watermark),
+    onError: (error) => assembled.host.rejectNativeOutputAuthority(error),
   });
+  assembled.host.enableNativeOutputAuthority();
+  assembled.host.deferNativeOutputBarriers();
+  assembled.host.attachNativeOutputAuthority(() => nativeBridge.start());
   return (assembled.app.setBeforeHostClose(() => nativeBridge.dispose()), nativeBridge);
 }

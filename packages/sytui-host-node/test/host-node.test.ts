@@ -1283,6 +1283,41 @@ describe("SyTUI native-free Node host", () => {
     await harness.host.close();
   });
 
+  it("waits for the applied watermark before settling a native-only write", async () => {
+    const harness = createHarness();
+    harness.host.enableNativeOutputAuthority();
+    let starts = 0;
+    harness.host.attachNativeOutputAuthority(() => {
+      starts += 1;
+    });
+    await harness.host.open();
+
+    const pending = harness.host.writeNativeOnly(nativeTransaction(harness, "1"));
+    let settled = false;
+    void pending.then(
+      () => {
+        settled = true;
+        return undefined;
+      },
+      () => {
+        settled = true;
+        return undefined;
+      },
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(starts).toBe(1);
+
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), {
+      transaction: "native-1",
+      frame: "1",
+      rootEpoch: "0",
+    });
+    await expect(pending).resolves.toMatchObject({ session: { outcome: "completed" } });
+    await harness.host.close();
+  });
+
   it("holds refresh receipts behind the next accepted native output", async () => {
     const harness = createHarness();
     harness.host.enableNativeOutputAuthority();

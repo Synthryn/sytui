@@ -412,8 +412,6 @@ interface SytuiRenderOutputLifecycle {
   readonly nativeRoot?: PublicTypes.UIElement;
   /** Internal semantic node ID to retained host identity mapping. */
   readonly targetIdentities?: ReadonlyMap<string, string>;
-  /** Internal identity carried through native output correlation. */
-  readonly nativeFrameId?: string;
   /** Stage the rendered root after interaction validation and before its write. */
   readonly onPrepare?: () => void;
   /** Discard a staged root when its terminal write or publication fails. */
@@ -432,6 +430,8 @@ export type SytuiFramedRenderOutput = SytuiRenderOutputLifecycle &
 export type SytuiNativeOnlyRenderOutput = SytuiRenderOutputLifecycle &
   Readonly<{
     readonly frame?: never;
+    /** Numeric identity carried through native output correlation. */
+    readonly nativeFrameId: string;
     readonly nativeOnly: true;
   }>;
 

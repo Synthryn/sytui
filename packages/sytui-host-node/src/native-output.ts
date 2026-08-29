@@ -79,8 +79,13 @@ export class NativeOutputBarrierQueue {
   }
 
   /** Register a public frame before the native transaction number is known. */
-  registerPending(transactionId: string, targetFrameId: string, rootEpoch: string): void {
-    this.addBarrier(transactionId, targetFrameId, rootEpoch, null);
+  registerPending(
+    transactionId: string,
+    targetFrameId: string,
+    rootEpoch: string,
+    waitForOutput = false,
+  ): void {
+    this.addBarrier(transactionId, targetFrameId, rootEpoch, null, waitForOutput);
   }
 
   private addBarrier(
@@ -88,6 +93,7 @@ export class NativeOutputBarrierQueue {
     targetFrameId: string,
     rootEpoch: string,
     expected: NativeOutputWatermark | null,
+    forceWaitForOutput = false,
   ): void {
     assertNonEmptyNativeOutputField(transactionId, "transaction");
     assertNonEmptyNativeOutputField(targetFrameId, "frame");
@@ -102,7 +108,9 @@ export class NativeOutputBarrierQueue {
       this.rejectAll(error);
       throw error;
     }
-    const waitForOutput = this.#ready && (this.#suppressedWrites > 0 || this.#outputSequence > 0);
+    const waitForOutput =
+      forceWaitForOutput ||
+      (this.#ready && (this.#suppressedWrites > 0 || this.#outputSequence > 0));
     this.#reservationSequence += 1;
     this.#barriers.push({
       transactionId,
