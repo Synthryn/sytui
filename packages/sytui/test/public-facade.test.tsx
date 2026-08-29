@@ -1600,8 +1600,8 @@ describe("sytui public facade", () => {
     await waitForFrames(app, 1);
     label = "after";
     for (const listener of listeners) listener();
-    await waitForFrames(app, 2);
     await app.whenIdle();
+    await waitForFrames(app, 2);
 
     const screen = createVirtualScreen(output.columns, output.rows);
     screen.apply(Uint8Array.from(output.bytes));
