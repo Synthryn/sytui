@@ -99,6 +99,24 @@ export class StopAndForceDisposeDeadlineThenCompletionExecutionGate implements C
   }
 }
 
+export class StartStopAndForceDisposeDeadlineThenCompletionExecutionGate implements ComponentExecutionGate {
+  readonly limits: number[] = [];
+  #calls = 0;
+
+  async run(
+    limitMicros: number,
+    operation: () => Promise<unknown>,
+  ): Promise<ComponentExecutionGateResult> {
+    this.limits.push(limitMicros);
+    this.#calls += 1;
+    if (this.#calls <= 5) {
+      void operation().catch(() => undefined);
+      return { kind: "deadline" };
+    }
+    return { kind: "completed", value: await operation() };
+  }
+}
+
 export class StopFailureThenForceDisposeDeadlineExecutionGate implements ComponentExecutionGate {
   readonly limits: number[] = [];
   #calls = 0;

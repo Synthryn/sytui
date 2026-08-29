@@ -30,6 +30,7 @@ import {
   AlwaysDeadlineExecutionGate,
   FakeComponentClock,
   HostileComponentRunner,
+  StartStopAndForceDisposeDeadlineThenCompletionExecutionGate,
   StopAndForceDisposeDeadlineExecutionGate,
   StopAndForceDisposeDeadlineThenCompletionExecutionGate,
   StopDeadlineExecutionGate,
@@ -1257,9 +1258,9 @@ describe("SyTUI supervised Component test host", () => {
         code: "SYTUI_COMPONENT_RUNNER_DIED",
         operation: "component.execute",
       });
-      expect(requireFailure(await host.close())).toMatchObject({
-        code: "SYTUI_COMPONENT_RUNNER_DIED",
-        operation: "component.close",
+      expect(requireSuccess(await host.close())).toEqual({
+        alreadyClosed: false,
+        cleanupFailed: true,
       });
     },
   );
@@ -1349,7 +1350,7 @@ describe("SyTUI supervised Component test host", () => {
   );
 
   it.skipIf(!PRODUCTION_PROCESS_BOUNDARY_AVAILABLE)(
-    "awaits process termination when a CPU-blocked artifact misses both deadlines",
+    "retries process termination after a CPU-blocked artifact misses both deadlines",
     async () => {
       const source = [
         "export default () => ({",
@@ -1369,7 +1370,7 @@ describe("SyTUI supervised Component test host", () => {
         provenanceDigest: "c".repeat(64),
       };
       const boundArtifact = artifactForManifest(artifact, manifestOverrides);
-      const gate = new AlwaysDeadlineExecutionGate();
+      const gate = new StartStopAndForceDisposeDeadlineThenCompletionExecutionGate();
       const host = requireSuccess(
         createComponentSupervisor(
           manifest(manifestOverrides),
@@ -1383,11 +1384,22 @@ describe("SyTUI supervised Component test host", () => {
         code: "SYTUI_COMPONENT_DEADLINE",
         operation: "component.execute",
       });
+      expect(requireFailure(await host.close())).toMatchObject({
+        code: "SYTUI_COMPONENT_RUNNER_DIED",
+        operation: "component.close",
+        terminalOutcome: "failed",
+      });
+      expect(host.snapshot).toMatchObject({
+        phase: "failed",
+        cleanupFailed: true,
+        presentation: { restart: "close-pending" },
+      });
       expect(requireSuccess(await host.close())).toEqual({
         alreadyClosed: false,
         cleanupFailed: true,
       });
-      expect(gate.limits).toEqual([500, 500]);
+      expect(gate.limits).toEqual([500, 500, 500, 500, 500, 500, 500]);
+      expect(host.snapshot.phase).toBe("closed");
     },
   );
 
