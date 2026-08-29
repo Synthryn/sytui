@@ -154,30 +154,84 @@ interface NativeLinkProjection {
   readonly links: readonly CellLinkRecord[];
 }
 
+const UINT64_MAX = (1n << 64n) - 1n;
+const LINK_HASH_OFFSET = 14_695_981_039_346_656_037n;
+const LINK_HASH_PRIME = 1_099_511_628_211n;
+
 function nativeLinks(scene: SceneSnapshot): NativeLinkProjection {
   const ids = new Map<string, string>();
-  const links: CellLinkRecord[] = [];
-  const idsByUri = new Map<string, string>();
+  const nodeIdsByUri = new Map<string, string[]>();
   const encoder = new TextEncoder();
   let metadataBytes = 0;
   for (const node of scene.nodes) {
     const uri = node.semantics?.role === "link" ? node.semantics.value : null;
     if (uri === null || !classifyHyperlinkUri(uri).ok) continue;
-    const existing = idsByUri.get(uri);
-    if (existing !== undefined) {
-      ids.set(node.id, existing);
+    const nodeIds = nodeIdsByUri.get(uri);
+    if (nodeIds !== undefined) {
+      nodeIds.push(node.id);
       continue;
     }
-    if (links.length >= MAX_HYPERLINK_ENTRIES) continue;
+    if (nodeIdsByUri.size >= MAX_HYPERLINK_ENTRIES) continue;
     const bytes = encoder.encode(uri).byteLength;
     if (bytes > MAX_HYPERLINK_METADATA_BYTES - metadataBytes) continue;
-    const id = `link:${String(links.length)}`;
-    idsByUri.set(uri, id);
-    ids.set(node.id, id);
-    links.push(Object.freeze({ id, uri }));
+    nodeIdsByUri.set(uri, [node.id]);
     metadataBytes += bytes;
   }
+  const idsByUri = allocateNativeLinkIds([...nodeIdsByUri.keys()]);
+  const links: CellLinkRecord[] = [];
+  for (const [uri, nodeIds] of nodeIdsByUri) {
+    const id = idsByUri.get(uri);
+    if (id === undefined) throw new Error("native link identity allocation omitted a URI");
+    for (const nodeId of nodeIds) ids.set(nodeId, id);
+    links.push(Object.freeze({ id, uri }));
+  }
   return Object.freeze({ ids, links: Object.freeze(links) });
+}
+
+/** Allocate stable decimal link IDs while deterministically resolving hash collisions. */
+export function allocateNativeLinkIds(
+  uris: readonly string[],
+  hash: (uri: string) => bigint = nativeLinkHash,
+): ReadonlyMap<string, string> {
+  const bases = new Map<string, bigint>();
+  const reserved = new Set<bigint>();
+  for (const uri of uris) {
+    const base = normalizeNativeLinkId(hash(uri));
+    bases.set(uri, base);
+    reserved.add(base);
+  }
+
+  const allocated = new Map<string, string>();
+  const occupied = new Set<bigint>();
+  for (const uri of uris.toSorted()) {
+    const base = bases.get(uri);
+    if (base === undefined) throw new Error("native link identity allocation lost a URI");
+    let candidate = base;
+    while (occupied.has(candidate) || (candidate !== base && reserved.has(candidate))) {
+      candidate = nextNativeLinkId(candidate);
+    }
+    occupied.add(candidate);
+    allocated.set(uri, String(candidate));
+  }
+  return allocated;
+}
+
+function nativeLinkHash(uri: string): bigint {
+  let hash = LINK_HASH_OFFSET;
+  for (let index = 0; index < uri.length; index += 1) {
+    hash ^= BigInt(uri.charCodeAt(index));
+    hash = (hash * LINK_HASH_PRIME) & UINT64_MAX;
+  }
+  return normalizeNativeLinkId(hash);
+}
+
+function normalizeNativeLinkId(value: bigint): bigint {
+  const normalized = value & UINT64_MAX;
+  return normalized === 0n || normalized === 1n ? 2n : normalized;
+}
+
+function nextNativeLinkId(value: bigint): bigint {
+  return normalizeNativeLinkId(value === UINT64_MAX ? 2n : value + 1n);
 }
 
 function semanticOwnerForSpan(
