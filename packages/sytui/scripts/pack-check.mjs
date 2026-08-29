@@ -587,7 +587,7 @@ const nextStateElement = jsxs("view", {
     jsx("text", { id: 13n, className: "fg-text disabled:fg-muted", text: "disabled" }),
   ],
 });
-const nextStateFrame = stateRoot(nextStateElement, {
+const nextStateOutput = stateRoot(nextStateElement, {
   ...stateContext,
   interaction: { ...stateContext.interaction, focusedNodeId: 11n },
   events: [
@@ -613,10 +613,16 @@ const nextStateFrame = stateRoot(nextStateElement, {
     },
   ],
 });
-assert.ok(nextStateFrame.frame.styles.some((style) => style.foreground === "red"));
-assert.ok(nextStateFrame.frame.styles.some((style) => style.background === "yellow"));
-assert.ok(nextStateFrame.frame.styles.some((style) => style.foreground === "yellow"));
-assert.ok(nextStateFrame.frame.styles.some((style) => style.foreground === "cyan"));
+assert.equal(nextStateOutput.nativeOnly, true);
+assert.ok(nextStateOutput.nativeRoot !== undefined);
+const nextStatePaints = [
+  nextStateOutput.nativeRoot.props.style?.paint,
+  ...nextStateOutput.nativeRoot.children.map((child) => child.props.style?.paint),
+];
+assert.ok(nextStatePaints.some((paint) => paint?.foreground === "danger"));
+assert.ok(nextStatePaints.some((paint) => paint?.background === "focus"));
+assert.ok(nextStatePaints.some((paint) => paint?.foreground === "warning"));
+assert.ok(nextStatePaints.some((paint) => paint?.foreground === "dark-muted"));
 `
       : "";
   writeFileSync(
