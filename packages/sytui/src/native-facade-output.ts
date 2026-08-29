@@ -12,6 +12,55 @@ const MAX_NATIVE_OUTPUT_RECORD_BYTES = 4 * 1024 * 1024;
 type NativeFramedSession = NativeSessionHandle &
   Required<Pick<NativeSessionHandle, "peekOutputWithProvenance" | "drainOutputWithProvenance">>;
 
+export interface NativeOutputDrainResult {
+  /** Whether the requested applied watermark was observed or had no output. */
+  readonly watermarkSettled: boolean;
+}
+
+const MAX_PENDING_NATIVE_OUTPUT_COMPLETIONS = 256;
+
+/** Retains applied watermarks that are waiting behind a later output record. */
+export class NativeOutputCompletionQueue {
+  readonly #pending: NativeOutputWatermark[] = [];
+
+  remember(watermark: NativeOutputWatermark): void {
+    if (this.#pending.some((pending) => sameNativeOutputWatermark(pending, watermark))) return;
+    if (this.#pending.length >= MAX_PENDING_NATIVE_OUTPUT_COMPLETIONS) {
+      throw new Error("native facade output completion queue is full");
+    }
+    this.#pending.push(watermark);
+  }
+
+  settle(
+    current: NativeOutputWatermark | undefined,
+    onComplete: ((watermark: NativeOutputWatermark) => void) | undefined,
+  ): void {
+    const completions = this.#pending.splice(0);
+    if (
+      current !== undefined &&
+      !completions.some((pending) => sameNativeOutputWatermark(pending, current))
+    ) {
+      completions.push(current);
+    }
+    for (const watermark of completions) onComplete?.(watermark);
+  }
+
+  removeRootEpoch(rootEpoch: string): void {
+    let write = 0;
+    for (const watermark of this.#pending) {
+      if (watermark.rootEpoch !== rootEpoch) {
+        this.#pending[write] = watermark;
+        write += 1;
+      }
+    }
+    this.#pending.length = write;
+  }
+
+  clear(): void {
+    this.#pending.length = 0;
+  }
+}
+
 export function nativeOutputWatermark(applied: NativeAppliedCommit): NativeOutputWatermark {
   if (applied.frame === undefined || applied.frame.length === 0) {
     throw new Error("native applied commit is missing its frame correlation");
@@ -32,12 +81,11 @@ export async function drainNativeFacadeOutput(options: {
   readonly requireFramedOutput?: boolean;
   /** Native applied commit watermark covering every drained output frame. */
   readonly watermark?: NativeOutputWatermark;
-}): Promise<void> {
+}): Promise<NativeOutputDrainResult> {
   const session = options.session;
-  if (session === null) return;
+  if (session === null) return Object.freeze({ watermarkSettled: true });
   if (hasFramedOutput(session)) {
-    await drainFramedNativeOutput({ ...options, session }, session);
-    return;
+    return drainFramedNativeOutput({ ...options, session }, session);
   }
   if (options.requireFramedOutput === true) {
     assertNativeOutputAuthority(session, options.onOutput);
@@ -55,6 +103,7 @@ export async function drainNativeFacadeOutput(options: {
     sequence += 1;
     options.setOutputSequence(sequence);
   }
+  return Object.freeze({ watermarkSettled: true });
 }
 
 async function drainFramedNativeOutput(
@@ -66,7 +115,7 @@ async function drainFramedNativeOutput(
     readonly watermark?: NativeOutputWatermark;
   },
   session: NativeFramedSession,
-): Promise<void> {
+): Promise<NativeOutputDrainResult> {
   let sequence = options.outputSequence;
   while (true) {
     const peek = session.peekOutputWithProvenance();
@@ -74,7 +123,7 @@ async function drainFramedNativeOutput(
       if (session.pendingOutput() > 0) {
         throw new Error("native facade output queue reported bytes without a commit record");
       }
-      return;
+      return Object.freeze({ watermarkSettled: true });
     }
     const recordWatermark = nativeOutputChunkWatermark(peek);
     if (
@@ -83,7 +132,7 @@ async function drainFramedNativeOutput(
     ) {
       // A later commit is already framed in the queue. Leave it untouched so
       // its own applied witness can drain it on the next scheduler turn.
-      return;
+      return Object.freeze({ watermarkSettled: false });
     }
     const output = drainCompleteFramedOutputRecord(session, peek);
     const expectedFrameId = `native-${sequence + 1}`;
@@ -93,6 +142,9 @@ async function drainFramedNativeOutput(
       assertNativeOutputReceipt(receipt, output, expectedFrameId);
       sequence += 1;
       options.setOutputSequence(sequence);
+    }
+    if (options.watermark !== undefined) {
+      return Object.freeze({ watermarkSettled: true });
     }
   }
 }

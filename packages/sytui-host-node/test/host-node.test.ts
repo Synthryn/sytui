@@ -50,6 +50,7 @@ function required<Value>(value: Value | undefined): Value {
   if (value === undefined) throw new Error("test fixture did not provide a value");
   return value;
 }
+const wm = (t: string, f = t) => ({ transaction: t, frame: f, rootEpoch: "0" });
 
 interface HarnessOptions {
   readonly clockNow?: () => number;
@@ -1277,7 +1278,7 @@ describe("SyTUI native-free Node host", () => {
     expect(receipt.session.outcome).toBe("completed");
     expect(harness.written).toEqual([]);
 
-    await harness.host.writeNativeOutput(Uint8Array.of(0x41));
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), wm("1"));
     expect(harness.written).toEqual([0x41]);
     await harness.host.close();
   });
@@ -1507,7 +1508,6 @@ describe("SyTUI native-free Node host", () => {
     await harness.host.write(nativeTransaction(harness, "10", "1"));
     const pending = harness.host.write(nativeTransaction(harness, "20", "2"));
     await Promise.resolve();
-    await Promise.resolve();
 
     let settled = false;
     void pending.then(
@@ -1520,7 +1520,7 @@ describe("SyTUI native-free Node host", () => {
         return undefined;
       },
     );
-    await harness.host.writeNativeOutput(Uint8Array.of(0x41));
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), wm("native-10", "1"));
     await Promise.resolve();
     expect(settled).toBe(false);
 
@@ -1547,7 +1547,7 @@ describe("SyTUI native-free Node host", () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    const watermark = { transaction: "2", frame: "2", rootEpoch: "0" };
+    const watermark = wm("2");
     const first = await harness.host.writeNativeOutput(Uint8Array.of(0x41), watermark);
     await expect(refresh).resolves.toMatchObject({ session: { outcome: "completed" } });
     const second = await harness.host.writeNativeOutput(Uint8Array.of(0x42), watermark);

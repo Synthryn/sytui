@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { NativeSessionHandle } from "@sytui/host-node";
-import { drainNativeFacadeOutput } from "../src/native-facade-output.ts";
+import {
+  drainNativeFacadeOutput,
+  NativeOutputCompletionQueue,
+} from "../src/native-facade-output.ts";
 
 const NATIVE_ANSI = Uint8Array.from([
   0x1b, 0x5b, 0x30, 0x3b, 0x33, 0x38, 0x3b, 0x32, 0x3b, 0x31, 0x32, 0x38, 0x3b, 0x30, 0x3b, 0x30,
@@ -25,6 +28,18 @@ describe("native facade output", () => {
 
     expect(writes).toHaveLength(1);
     expect(writes[0]).toBe(NATIVE_ANSI);
+  });
+
+  it("settles queued applied watermarks before the later output watermark", () => {
+    const queue = new NativeOutputCompletionQueue();
+    const first = { transaction: "1", frame: "frame-1", rootEpoch: "1" };
+    const second = { transaction: "2", frame: "frame-2", rootEpoch: "1" };
+    const settled: string[] = [];
+
+    queue.remember(first);
+    queue.settle(second, (watermark) => settled.push(watermark.transaction));
+
+    expect(settled).toEqual(["1", "2"]);
   });
 });
 

@@ -1397,6 +1397,39 @@ describe("native public facade bridge", () => {
     expect(session.pendingOutput()).toBe(0);
   });
 
+  it("reports an unsettled watermark when a later output record is queued", async () => {
+    const session = new ScriptedFramedNativeSession([
+      {
+        peek: outputChunk([0x42], 0, 1, {
+          transaction: "2",
+          frame: "public-2",
+        }),
+        drain: outputChunk([0x42], 0, 1, {
+          transaction: "2",
+          frame: "public-2",
+        }),
+      },
+    ]);
+
+    const earlier = await drainNativeFacadeOutput({
+      onOutput: () => nativeOutputReceipt(Uint8Array.of(0x41), 1),
+      outputSequence: 0,
+      session,
+      setOutputSequence: () => undefined,
+      watermark: { transaction: "1", frame: "public-1", rootEpoch: "7" },
+    });
+    expect(earlier.watermarkSettled).toBe(false);
+
+    const later = await drainNativeFacadeOutput({
+      onOutput: (bytes) => nativeOutputReceipt(bytes, 1),
+      outputSequence: 0,
+      session,
+      setOutputSequence: () => undefined,
+      watermark: { transaction: "2", frame: "public-2", rootEpoch: "7" },
+    });
+    expect(later.watermarkSettled).toBe(true);
+  });
+
   it("reuses the committed public root for source-triggered native reconciliation", async () => {
     const listener = { current: null as (() => void) | null };
     let renders = 0;

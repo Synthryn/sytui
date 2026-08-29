@@ -67,6 +67,7 @@ import {
   NativeOutputBarrierQueue,
   type NativeOutputCorrelation,
   type NativeOutputWatermarkInput,
+  normalizeNativeOutputWatermark,
   nativeOutputCloseError,
 } from "./native-output.ts";
 import { NativeOutputCorrelationRegistry } from "./native-output-correlation.ts";
@@ -271,10 +272,20 @@ export class NodeTerminalHost {
     this.#nativeOutputBarriers.bind(watermark);
   };
 
-  /** Release suppressed renders when native applies a no-op frame. */
+  /** Acknowledge an applied native commit after its output record has drained. */
   acknowledgeNativeOutput = (watermark?: NativeOutputWatermarkInput): void => {
     if (watermark === undefined) return;
-    this.#nativeOutputBarriers.complete(watermark);
+    const normalized = normalizeNativeOutputWatermark(watermark);
+    const stagedRootEpoch = this.#nativeOutputCorrelations.peek(normalized.frame);
+    if (stagedRootEpoch === normalized.rootEpoch) {
+      // Native-only commits do not reserve a suppressed TypeScript barrier;
+      // their staged witness is the settlement record. Avoid counting the
+      // output callback twice when its physical bytes already completed the
+      // queue's watermark.
+      this.#nativeOutputCorrelations.consume(normalized.frame);
+      return;
+    }
+    this.#nativeOutputBarriers.complete(normalized);
   };
 
   /** Enable native frame output as the sole physical writer before opening. */
@@ -329,6 +340,16 @@ export class NodeTerminalHost {
     watermark?: NativeOutputWatermarkInput,
   ): Promise<NodeHostWriteReceipt> {
     this.assertActive();
+    if (this.#nativeOutputAuthoritative && watermark === undefined) {
+      const error = new NodeTerminalHostError(
+        "SYTUI_HOST_TRANSACTION_INVALID",
+        "native output with an applied frame and root epoch watermark",
+        "native output was submitted without its frame/root receipt",
+        "drain a commit-framed native output record and forward its complete watermark",
+      );
+      this.#nativeOutputBarriers.rejectAll(error);
+      throw error;
+    }
     const operation = this.#writeTail.then(() =>
       this.finishNativeOutput(new Uint8Array(bytes), watermark),
     );
