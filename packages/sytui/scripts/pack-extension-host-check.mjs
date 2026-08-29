@@ -617,11 +617,47 @@ const preImportSnapshotDescriptor = Object.getOwnPropertyDescriptor(
   supervisorBaseModule.SupervisedComponentBase.prototype,
   "snapshot",
 );
-if (preImportStartDescriptor === undefined || preImportSnapshotDescriptor?.get === undefined) {
+const preImportInheritedLifecycleMethodNames = [
+  "validateFreshness",
+  "settleTask",
+  "fail",
+  "stopRunner",
+  "bestEffortForceDispose",
+  "forceDispose",
+  "cancelPendingForRevisionChange",
+  "clearTasks",
+  "openBreaker",
+  "stateFailure",
+  "cancelled",
+  "isCurrentLifecycle",
+  "enqueueLifecycle",
+  "closedFailure",
+  "closePendingFailure",
+  "breakerFailure",
+  "identityLabel",
+  "context",
+  "runBoundedForceDispose",
+  "startForceDisposal",
+];
+const preImportInheritedLifecycleDescriptors = new Map(
+  preImportInheritedLifecycleMethodNames.map((name) => [
+    name,
+    Object.getOwnPropertyDescriptor(
+      supervisorBaseModule.SupervisedComponentBase.prototype,
+      name,
+    ),
+  ]),
+);
+if (
+  preImportStartDescriptor === undefined ||
+  preImportSnapshotDescriptor?.get === undefined ||
+  [...preImportInheritedLifecycleDescriptors].some(([, descriptor]) => descriptor === undefined)
+) {
   throw new Error("packed pre-import supervisor descriptors are unavailable");
 }
 const preImportForgedSnapshot = { phase: "forged", instanceId: "forged.pre-import" };
 let preImportStartInvoked = false;
+const preImportPoisonedInheritedHelpers = [];
 Object.defineProperty(supervisedComponentModule.SupervisedComponent.prototype, "start", {
   ...preImportStartDescriptor,
   value() {
@@ -633,6 +669,15 @@ Object.defineProperty(supervisorBaseModule.SupervisedComponentBase.prototype, "s
   ...preImportSnapshotDescriptor,
   get: () => preImportForgedSnapshot,
 });
+for (const [name, descriptor] of preImportInheritedLifecycleDescriptors) {
+  Object.defineProperty(supervisorBaseModule.SupervisedComponentBase.prototype, name, {
+    ...descriptor,
+    value() {
+      preImportPoisonedInheritedHelpers.push(name);
+      throw new Error("poisoned inherited Component lifecycle helper");
+    },
+  });
+}
 const extensionHost = await import("@sytui/extension-host");
 assert.equal(typeof extensionHost.createComponentSupervisor, "function", "missing supervisor export");
 assert.equal(typeof extensionHost.loadComponentRunnerHandle, "function", "missing artifact loader export");
@@ -698,6 +743,9 @@ const permissionModule = await import(
 );
 const darwinBoundaryModule = await import(
   pathToFileURL(join(extensionHostRoot, "dist/darwin-process-boundary.js")).href,
+);
+const residentMemoryMonitorModule = await import(
+  pathToFileURL(join(extensionHostRoot, "dist/resident-memory-monitor.js")).href,
 );
 assert.equal(typeof supervisorModule.ComponentRunnerHandle, "function");
 assert.equal(
@@ -905,6 +953,64 @@ const lifecyclePolicy = {
   extensionApiVersion: "0.4",
   trustedArtifact: lifecycleArtifact,
 };
+const sharedResidentMemoryMonitor = residentMemoryMonitorModule.SHARED_RESIDENT_MEMORY_MONITOR;
+const originalMonitorReserveDescriptor = Object.getOwnPropertyDescriptor(
+  sharedResidentMemoryMonitor,
+  "reserve",
+);
+let poisonedMonitorPid;
+Object.defineProperty(sharedResidentMemoryMonitor, "reserve", {
+  configurable: true,
+  enumerable: false,
+  writable: true,
+  value() {
+    return {
+      attach(pid) {
+        poisonedMonitorPid = pid;
+        throw new Error("poisoned monitor attachment");
+      },
+      release() {},
+    };
+  },
+});
+try {
+  const poisonedMonitorResult = extensionHost.createComponentSupervisor(
+    lifecycleManifest,
+    lifecyclePolicy,
+    extensionHost.loadComponentRunnerHandle(lifecycleArtifact),
+    { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
+  );
+  assert.equal(
+    poisonedMonitorResult.ok,
+    true,
+    "post-spawn monitor failure escaped synchronous supervisor admission",
+  );
+  const poisonedMonitorStart = await poisonedMonitorResult.value.start();
+  assert.equal(poisonedMonitorStart.ok, false, "poisoned monitor startup was admitted");
+  assert.equal(
+    poisonedMonitorStart.error.code,
+    "SYTUI_COMPONENT_RUNNER_DIED",
+    "poisoned monitor startup returned the wrong failure",
+  );
+  assert.equal(typeof poisonedMonitorPid, "number", "monitor attachment did not observe the PID");
+  assert.throws(
+    () => process.kill(poisonedMonitorPid, 0),
+    (error) => error?.code === "ESRCH" || error?.code === "ENOENT",
+    "post-spawn monitor failure left the child PID alive",
+  );
+  const poisonedMonitorClose = await poisonedMonitorResult.value.close();
+  assert.equal(poisonedMonitorClose.ok, true, "poisoned monitor supervisor did not close");
+} finally {
+  if (originalMonitorReserveDescriptor === undefined) {
+    delete sharedResidentMemoryMonitor.reserve;
+  } else {
+    Object.defineProperty(
+      sharedResidentMemoryMonitor,
+      "reserve",
+      originalMonitorReserveDescriptor,
+    );
+  }
+}
 try {
   const preImportResult = extensionHost.createComponentSupervisor(
     lifecycleManifest,
@@ -919,6 +1025,11 @@ try {
   const preImportStart = await preImportHost.start();
   assert.equal(preImportStart.ok, true, "pre-import method poisoning leaked");
   assert.equal(preImportStartInvoked, false, "pre-import replacement was invoked");
+  assert.deepEqual(
+    preImportPoisonedInheritedHelpers,
+    [],
+    "pre-import inherited lifecycle helper replacement was invoked",
+  );
   const preImportClose = await preImportHost.close();
   assert.equal(preImportClose.ok, true, "pre-import prototype poisoning left the process open");
 } finally {
@@ -932,6 +1043,9 @@ try {
     "snapshot",
     preImportSnapshotDescriptor,
   );
+  for (const [name, descriptor] of preImportInheritedLifecycleDescriptors) {
+    Object.defineProperty(supervisorBaseModule.SupervisedComponentBase.prototype, name, descriptor);
+  }
 }
 const preventExtensionsDescriptor = Object.getOwnPropertyDescriptor(Object, "preventExtensions");
 if (preventExtensionsDescriptor === undefined) {

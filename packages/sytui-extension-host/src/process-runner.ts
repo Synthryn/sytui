@@ -39,6 +39,15 @@ import {
   lengthPrefixedUtf8,
   readUint32Be,
 } from "./trusted-bytes.ts";
+import {
+  createProcessCloseObservation,
+  observeProcessClose,
+  observeProcessExit,
+  processPidExitError,
+} from "./process-observation.ts";
+import { aggregateErrorCauses, toError } from "./process-runner-errors.ts";
+
+export { observeProcessClose } from "./process-observation.ts";
 
 export { processBoundaryAvailability } from "./process-boundary.ts";
 export type { ProcessBoundaryAvailability } from "./process-boundary.ts";
@@ -81,29 +90,6 @@ const PROCESS_READY_TIMEOUT_MS = 2_000;
 const PROCESS_CLOSE_OBSERVATION_MS = 500;
 const PROCESS_CONFIG_BYTES = 2 * MAX_COMPONENT_ARTIFACT_BYTES;
 const PROCESS_FRAME_OVERHEAD_BYTES = 4 * 1024;
-
-export function observeProcessClose(
-  closePromise: Promise<void>,
-  timeoutMs: number,
-): Promise<boolean> {
-  if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
-    throw new RangeError("process close observation timeout must be non-negative");
-  }
-  return new Promise<boolean>((resolve) => {
-    let settled = false;
-    const settle = (observed: boolean): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(observed);
-    };
-    const timer = setTimeout(() => settle(false), timeoutMs);
-    void closePromise.then(
-      () => settle(true),
-      () => settle(false),
-    );
-  });
-}
 
 export class ProcessComponentRunner implements ComponentRunner {
   readonly #process: ChildProcess;
@@ -206,66 +192,67 @@ export class ProcessComponentRunner implements ComponentRunner {
     this.#releaseCgroup = spawned.releaseCgroup;
     this.#cleanupRoot = spawned.cleanupRoot;
     this.#configurationFdOwner = spawned.configurationFdOwner;
-    this.#closePromise = new Promise<void>((resolve) => {
-      this.#process.once("close", () => resolve());
-    });
-    if (launchFailure !== null) this.#trackTermination(launchFailure.cleanup);
-    attachErrorHandler(this.#process.stdin, (cause) => this.#fail(cause));
-    attachErrorHandler(this.#process.stdout, (cause) => this.#fail(cause));
-    attachErrorHandler(this.#process.stdio[3], (cause) => this.#fail(cause));
-    attachErrorHandler(this.#process.stdio[4], (cause) => this.#fail(cause));
-    this.#process.stdout?.on("data", (chunk: Uint8Array) => this.#receiveChunk(chunk));
-    this.#process.stdout?.on("end", () => this.#protocolFailure());
-    this.#process.stdout?.on("close", () => this.#protocolFailure());
-    this.#process.on("error", (cause: Error) => this.#fail(cause));
-    this.#process.on("close", (code, signal) => {
-      this.#stopReadyTimer();
-      if (!this.#terminated) {
-        this.#fail(
-          new Error(
-            `Component artifact process exited unexpectedly (${String(code ?? signal ?? "unknown")})`,
-          ),
-        );
-      }
-    });
-    if (launchFailure !== null) {
-      this.#ownStartupFailure(launchFailure);
-      return;
-    }
-    if (!spawned.configurationReady) {
-      const configStream = spawned.configurationStream;
-      if (configStream === null || !isWritable(configStream)) {
-        this.#ownStartupFailure(
-          new Error("Component artifact process configuration channel is unavailable"),
-        );
+    const closeObservation = createProcessCloseObservation(this.#process);
+    this.#closePromise = closeObservation.promise;
+    try {
+      closeObservation.attach();
+      if (launchFailure !== null) this.#trackTermination(launchFailure.cleanup);
+      attachErrorHandler(this.#process.stdin, (cause) => this.#fail(cause));
+      attachErrorHandler(this.#process.stdout, (cause) => this.#fail(cause));
+      attachErrorHandler(this.#process.stdio[3], (cause) => this.#fail(cause));
+      attachErrorHandler(this.#process.stdio[4], (cause) => this.#fail(cause));
+      this.#process.stdout?.on("data", (chunk: Uint8Array) => this.#receiveChunk(chunk));
+      this.#process.stdout?.on("end", () => this.#protocolFailure());
+      this.#process.stdout?.on("close", () => this.#protocolFailure());
+      this.#process.on("error", (cause: Error) => this.#fail(cause));
+      this.#process.on("close", (code, signal) => {
+        this.#stopReadyTimer();
+        if (!this.#terminated) {
+          this.#fail(
+            new Error(
+              `Component artifact process exited unexpectedly (${String(code ?? signal ?? "unknown")})`,
+            ),
+          );
+        }
+      });
+      if (launchFailure !== null) {
+        this.#ownStartupFailure(launchFailure);
         return;
       }
-      try {
+      if (!spawned.configurationReady) {
+        const configStream = spawned.configurationStream;
+        if (configStream === null || !isWritable(configStream)) {
+          this.#ownStartupFailure(
+            new Error("Component artifact process configuration channel is unavailable"),
+          );
+          return;
+        }
         configStream.end(encodeUtf8(config));
-      } catch (cause: unknown) {
-        this.#ownStartupFailure(toError(cause, "Component artifact process configuration failed"));
+      }
+      const pid = this.#process.pid;
+      if (pid === undefined) {
+        this.#ownStartupFailure(new Error("Component artifact process has no process identifier"));
         return;
       }
+      this.#releaseMemoryMonitor = monitorReservation.attach(
+        pid,
+        this.#accounting,
+        this.#memoryBytes,
+        this.#cgroupPath,
+        () => this.#fail(new Error("Component artifact process exceeded its memory limit")),
+        (cause) => this.#fail(cause),
+      );
+      if (this.#releaseMemoryMonitor === null) {
+        this.#ownStartupFailure(
+          new Error("Component process memory monitor capacity is exhausted"),
+        );
+        return;
+      }
+      this.#monitorReservation = null;
+      this.#armReadyTimer();
+    } catch (cause: unknown) {
+      this.#ownStartupFailure(cause);
     }
-    const pid = this.#process.pid;
-    if (pid === undefined) {
-      this.#ownStartupFailure(new Error("Component artifact process has no process identifier"));
-      return;
-    }
-    this.#releaseMemoryMonitor = monitorReservation.attach(
-      pid,
-      this.#accounting,
-      this.#memoryBytes,
-      this.#cgroupPath,
-      () => this.#fail(new Error("Component artifact process exceeded its memory limit")),
-      (cause) => this.#fail(cause),
-    );
-    if (this.#releaseMemoryMonitor === null) {
-      this.#ownStartupFailure(new Error("Component process memory monitor capacity is exhausted"));
-      return;
-    }
-    this.#monitorReservation = null;
-    this.#armReadyTimer();
   }
 
   start(request: ComponentRunnerStartRequest): Promise<unknown> {
@@ -597,16 +584,19 @@ export class ProcessComponentRunner implements ComponentRunner {
         this.#closePromise,
         PROCESS_CLOSE_OBSERVATION_MS,
       );
-      if (!closeObserved) {
+      let pidExited = await observeProcessExit(this.#process.pid, 0);
+      if (!closeObserved || !pidExited) {
         this.#releaseProcessCgroup(cleanupErrors);
         this.#signalProcess(cleanupErrors);
         closeObserved = await observeProcessClose(this.#closePromise, PROCESS_CLOSE_OBSERVATION_MS);
+        pidExited = await observeProcessExit(this.#process.pid, PROCESS_CLOSE_OBSERVATION_MS);
       } else {
         this.#releaseProcessCgroup(cleanupErrors);
       }
-      if (!closeObserved) {
+      if (!closeObserved || !pidExited) {
         this.#signalProcess(cleanupErrors);
         closeObserved = await observeProcessClose(this.#closePromise, PROCESS_CLOSE_OBSERVATION_MS);
+        pidExited = await observeProcessExit(this.#process.pid, PROCESS_CLOSE_OBSERVATION_MS);
       }
       if (!closeObserved) {
         cleanupErrors.push(
@@ -615,6 +605,7 @@ export class ProcessComponentRunner implements ComponentRunner {
           ),
         );
       }
+      if (!pidExited) cleanupErrors.push(processPidExitError());
       this.#releaseProcessCgroup(cleanupErrors);
       if (this.#cleanupRoot !== null) {
         try {
@@ -624,6 +615,7 @@ export class ProcessComponentRunner implements ComponentRunner {
           cleanupErrors.push(toError(cause, "Failed to remove Component process mountpoint"));
         }
       }
+      this.#releaseProcessResources(cleanupErrors);
       if (cleanupErrors.length > 0) {
         throw new AggregateError(cleanupErrors, "Component artifact process cleanup failed");
       }
@@ -707,11 +699,27 @@ export class ProcessComponentRunner implements ComponentRunner {
     }
   }
 
-  #releaseProcessResources(): void {
-    this.#releaseMemoryMonitor?.();
+  #releaseProcessResources(cleanupErrors: Error[] = []): void {
+    const releaseMemoryMonitor = this.#releaseMemoryMonitor;
     this.#releaseMemoryMonitor = null;
-    this.#monitorReservation?.release();
+    if (releaseMemoryMonitor !== null) {
+      try {
+        releaseMemoryMonitor();
+      } catch (cause: unknown) {
+        cleanupErrors.push(toError(cause, "Failed to release Component process memory monitor"));
+      }
+    }
+    const monitorReservation = this.#monitorReservation;
     this.#monitorReservation = null;
+    if (monitorReservation !== null) {
+      try {
+        monitorReservation.release();
+      } catch (cause: unknown) {
+        cleanupErrors.push(
+          toError(cause, "Failed to release Component process memory reservation"),
+        );
+      }
+    }
   }
 
   #ipcLimit(): number {
@@ -798,20 +806,6 @@ export function processResourceProfileViolation(
 
 function isErrno(cause: unknown, code: string): boolean {
   return cause instanceof Error && "code" in cause && cause.code === code;
-}
-
-function toError(cause: unknown, fallback: string): Error {
-  return cause instanceof Error ? cause : new Error(fallback, { cause });
-}
-
-function aggregateErrorCauses(cause: AggregateError): readonly Error[] {
-  const errors: unknown = cause.errors;
-  if (!isUnknownArray(errors)) return [toError(errors, "Component cleanup failed")];
-  return errors.map((error) => toError(error, "Component cleanup failed"));
-}
-
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
 }
 
 interface ErrorEventEmitter {

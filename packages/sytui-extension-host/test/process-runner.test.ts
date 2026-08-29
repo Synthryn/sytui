@@ -32,6 +32,7 @@ vi.mock("../src/process-permission.ts", () => ({
 }));
 vi.mock("../src/resident-memory-monitor.ts", () => ({
   SHARED_RESIDENT_MEMORY_MONITOR: { reserve: dependencies.reserve },
+  reserveResidentMemoryMonitor: dependencies.reserve,
 }));
 
 const { ProcessComponentRunner } = await import("../src/process-runner.ts");
@@ -43,7 +44,7 @@ class FakeChildProcess extends EventEmitter {
   readonly configuration = new PassThrough();
   readonly admission = new PassThrough();
   readonly stdio = [this.stdin, this.stdout, this.stderr, this.configuration, this.admission];
-  readonly pid = 123;
+  readonly pid = 2_000_000_000;
   killed = false;
   exitCode: number | null = null;
   signalCode: NodeJS.Signals | null = null;
@@ -218,6 +219,45 @@ describe("Component process runner protocol boundary", () => {
     await expect(pendingStart).rejects.toThrow(/protocol violation/u);
     expect(child.exitCode).toBeNull();
     expect(child.signalCode).toBe("SIGKILL");
+    await expect(
+      runner.forceDispose({ instanceId: "instance.test", generation: "1", reason: "failure" }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("owns and terminates a child when monitor attachment throws after spawn", async () => {
+    const child = new FakeChildProcess();
+    dependencies.trustedProcessBoundaryAvailability.mockReturnValue({
+      ok: true,
+      boundary: { kind: "darwin-sandbox", accounting: "shared-ps" },
+    });
+    dependencies.verifyDarwinNodeWorkerProcessIdentity.mockReturnValue(true);
+    let attachedPid: number | undefined;
+    dependencies.reserve.mockReturnValue({
+      attach: (pid: number): never => {
+        attachedPid = pid;
+        throw new Error("poisoned monitor attachment");
+      },
+      release: (): void => undefined,
+    });
+    dependencies.spawnProcess.mockReturnValue({
+      process: child,
+      nodeIdentity: {
+        executable: "/usr/bin/node",
+        version: "22.0.0",
+        permissionFlag: "--permission",
+      },
+      cgroupPath: null,
+      releaseCgroup: null,
+      cleanupRoot: null,
+      configurationStream: null,
+      configurationReady: true,
+      configurationFdOwner: null,
+    });
+
+    const runner = new ProcessComponentRunner("trusted-artifact", runnerOptions());
+    await expect(runner.start(startRequest())).rejects.toThrow(/poisoned monitor attachment/u);
+    expect(attachedPid).toBe(child.pid);
+    expect(child.killed).toBe(true);
     await expect(
       runner.forceDispose({ instanceId: "instance.test", generation: "1", reason: "failure" }),
     ).resolves.toBeUndefined();

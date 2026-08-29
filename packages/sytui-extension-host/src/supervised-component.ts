@@ -42,6 +42,22 @@ import { copyRunnerCapabilityScopes, copyRunnerStringList } from "./runner-input
 import { immutableArray, immutableRecord } from "./detached-record.ts";
 
 const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
+const OBJECT_DEFINE_PROPERTY = Object.defineProperty;
+type FunctionBind = (
+  this: unknown,
+  thisArg: unknown,
+  ...argumentsList: unknown[]
+) => (...argumentsList: unknown[]) => unknown;
+const FUNCTION_PROTOTYPE_BIND: FunctionBind = (() => {
+  const method: unknown = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(Function.prototype, "bind")?.value;
+  if (!isFunctionBind(method)) throw new TypeError("Function.prototype.bind is unavailable");
+  return method;
+})();
+const REFLECT_APPLY = Reflect.apply;
+
+function isFunctionBind(value: unknown): value is FunctionBind {
+  return typeof value === "function";
+}
 
 export class SupervisedComponent extends SupervisedComponentBase {
   readonly #runnerFactory: ComponentRunnerFactory | undefined;
@@ -55,6 +71,7 @@ export class SupervisedComponent extends SupervisedComponentBase {
   ) {
     super(admission, runner, executionGate, clock);
     this.#runnerFactory = runnerFactory;
+    bindSupervisedComponentMethods(this);
   }
 
   start(): Promise<ComponentHostResult<ComponentStartReceipt>> {
@@ -681,6 +698,18 @@ type SupervisedComponentMethodName =
   | "restart"
   | "close";
 
+type SupervisedComponentBoundMethodName =
+  | SupervisedComponentMethodName
+  | "startOperation"
+  | "dispatchOperation"
+  | "restartOperation"
+  | "closeOperation"
+  | "startRunner"
+  | "runGate"
+  | "validateUsage"
+  | "validateOutputAuthority"
+  | "validateTasks";
+
 type CapturedSupervisedComponentMethod =
   | SupervisedComponent["start"]
   | SupervisedComponent["dispatch"]
@@ -720,4 +749,71 @@ function isCapturedSupervisedComponentMethod(
   value: unknown,
 ): value is CapturedSupervisedComponentMethod {
   return typeof value === "function";
+}
+
+const SUPERVISED_COMPONENT_BOUND_METHODS: Readonly<
+  Record<SupervisedComponentBoundMethodName, unknown>
+> = {
+  start: captureSupervisedComponentBoundMethod("start"),
+  dispatch: captureSupervisedComponentBoundMethod("dispatch"),
+  completeTask: captureSupervisedComponentBoundMethod("completeTask"),
+  cancelTask: captureSupervisedComponentBoundMethod("cancelTask"),
+  restart: captureSupervisedComponentBoundMethod("restart"),
+  close: captureSupervisedComponentBoundMethod("close"),
+  startOperation: captureSupervisedComponentBoundMethod("startOperation"),
+  dispatchOperation: captureSupervisedComponentBoundMethod("dispatchOperation"),
+  restartOperation: captureSupervisedComponentBoundMethod("restartOperation"),
+  closeOperation: captureSupervisedComponentBoundMethod("closeOperation"),
+  startRunner: captureSupervisedComponentBoundMethod("startRunner"),
+  runGate: captureSupervisedComponentBoundMethod("runGate"),
+  validateUsage: captureSupervisedComponentBoundMethod("validateUsage"),
+  validateOutputAuthority: captureSupervisedComponentBoundMethod("validateOutputAuthority"),
+  validateTasks: captureSupervisedComponentBoundMethod("validateTasks"),
+};
+const SUPERVISED_COMPONENT_BOUND_METHOD_NAMES: readonly SupervisedComponentBoundMethodName[] = [
+  "start",
+  "dispatch",
+  "completeTask",
+  "cancelTask",
+  "restart",
+  "close",
+  "startOperation",
+  "dispatchOperation",
+  "restartOperation",
+  "closeOperation",
+  "startRunner",
+  "runGate",
+  "validateUsage",
+  "validateOutputAuthority",
+  "validateTasks",
+];
+
+function captureSupervisedComponentBoundMethod(name: SupervisedComponentBoundMethodName): unknown {
+  const method: unknown = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
+    SupervisedComponent.prototype,
+    name,
+  )?.value;
+  if (typeof method !== "function") {
+    throw new TypeError(`the supervised Component ${name} method is unavailable`);
+  }
+  return method;
+}
+
+function bindSupervisedComponentMethods(component: SupervisedComponent): void {
+  for (const methodName of SUPERVISED_COMPONENT_BOUND_METHOD_NAMES) {
+    const method = SUPERVISED_COMPONENT_BOUND_METHODS[methodName];
+    if (typeof method !== "function") {
+      throw new TypeError(`the supervised Component ${methodName} method is unavailable`);
+    }
+    const bound: unknown = REFLECT_APPLY(FUNCTION_PROTOTYPE_BIND, method, [component]);
+    if (typeof bound !== "function") {
+      throw new TypeError(`the supervised Component ${methodName} method could not be bound`);
+    }
+    OBJECT_DEFINE_PROPERTY(component, methodName, {
+      configurable: false,
+      enumerable: false,
+      writable: false,
+      value: bound,
+    });
+  }
 }
