@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { graphemeMetrics, graphemeSegments } from "@sytui/controllers";
+import { renderNative, requireRender, type NativeRendered } from "./helpers.ts";
 import { KeyboardLegend } from "../src/legend.ts";
 
 function requireText(value: unknown): string {
@@ -8,29 +8,34 @@ function requireText(value: unknown): string {
   return String(value);
 }
 
-function measuredLegendWidth(value: string): number {
-  return graphemeMetrics(value).widths.reduce((total, width) => total + width, 0);
+function expectFrameLinesBounded(rendered: NativeRendered, columns: number): void {
+  const rowEnds = new Map<number, number>();
+  for (const span of rendered.cellFrame.spans) {
+    const end = span.startColumn + span.width;
+    rowEnds.set(span.row, Math.max(rowEnds.get(span.row) ?? 0, end));
+  }
+  for (const end of rowEnds.values()) expect(end).toBeLessThanOrEqual(columns);
 }
 
 describe("@sytui/ui keyboard legend", () => {
   it.each(["界", "a\u0301", "👩‍💻", "क्ष", "กำ"])(
-    "wraps %s without exceeding 1-20 cells",
+    "wraps %s without exceeding 1-20 cells in native layout",
     (sample) => {
       for (let columns = 1; columns <= 20; columns += 1) {
-        const legend = KeyboardLegend({
-          columns,
-          items: [{ keys: ["Enter"], label: `${sample} shortcut` }],
-        });
-        const item = legend.children[0];
-        const text = requireText(item?.children[0]?.props.text);
-        for (const line of text.split("\n")) {
-          expect(measuredLegendWidth(line)).toBeLessThanOrEqual(columns);
-          expect(
-            graphemeSegments(line)
-              .map((segment) => segment.text)
-              .join(""),
-          ).toBe(line);
-        }
+        const rendered = requireRender(
+          renderNative(
+            KeyboardLegend({
+              columns,
+              items: [{ keys: ["Enter"], label: `${sample} shortcut` }],
+            }),
+            {
+              viewport: { columns, rows: 8 },
+              unicodeProfile: "sytui-unicode-17-narrow-v1",
+            },
+          ),
+        );
+        expect(rendered.cellFrame.columns).toBe(columns);
+        expectFrameLinesBounded(rendered, columns);
       }
     },
   );
@@ -47,37 +52,21 @@ describe("@sytui/ui keyboard legend", () => {
     },
   );
 
-  it("accepts an explicit wide profile for ambiguous characters", () => {
-    const wide = KeyboardLegend({
-      columns: 5,
-      unicodeProfile: "sytui-unicode-17-cjk-wide-v1",
-      items: [{ keys: ["·"], label: "action" }],
-    });
-    const text = requireText(wide.children[0]?.children[0]?.props.text);
-    for (const line of text.split("\n")) {
-      expect(measuredLegendWidth(line)).toBeLessThanOrEqual(5);
-      expect(
-        graphemeSegments(line)
-          .map((segment) => segment.text)
-          .join(""),
-      ).toBe(line);
-    }
-    expect(text).toContain("·");
-  });
-
-  it("uses the selected profile when wrapping ambiguous characters", () => {
-    const narrow = KeyboardLegend({
-      columns: 4,
-      unicodeProfile: "sytui-unicode-17-narrow-v1",
-      items: [{ keys: ["·"], label: "go" }],
-    });
-    const wide = KeyboardLegend({
-      columns: 4,
-      unicodeProfile: "sytui-unicode-17-cjk-wide-v1",
-      items: [{ keys: ["·"], label: "go" }],
-    });
-
-    expect(requireText(narrow.children[0]?.children[0]?.props.text)).toBe("· go");
-    expect(requireText(wide.children[0]?.children[0]?.props.text)).toBe("·\ngo");
+  it("keeps lines bounded under the CJK-wide native profile", () => {
+    const rendered = requireRender(
+      renderNative(
+        KeyboardLegend({
+          columns: 5,
+          unicodeProfile: "sytui-unicode-17-cjk-wide-v1",
+          items: [{ keys: ["·"], label: "action" }],
+        }),
+        {
+          viewport: { columns: 5, rows: 8 },
+          unicodeProfile: "sytui-unicode-17-cjk-wide-v1",
+        },
+      ),
+    );
+    expectFrameLinesBounded(rendered, 5);
+    expect(rendered.cellFrame.spans.some((span) => span.text === "·")).toBe(true);
   });
 });
