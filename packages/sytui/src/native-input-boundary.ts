@@ -320,7 +320,10 @@ function nativeHitRegions(
       rect: Object.freeze({ ...region.rect }),
       ...(region.clipRect === undefined ? {} : { clipRect: region.clipRect }),
       ...(region.ownerSpan === undefined ? {} : { ownerSpan: region.ownerSpan }),
-      scrollOffset: region.scrollOffset,
+      scrollOffset: Object.freeze({
+        column: region.scrollOffset.columns,
+        row: region.scrollOffset.rows,
+      }),
       layer: targetArtifact.layer,
       paintOrder: region.paintOrder,
       visible: region.visible,

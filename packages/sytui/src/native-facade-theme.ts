@@ -94,9 +94,15 @@ function responsiveProps(element: UIElement, narrow: boolean): UIElement["props"
 function recordValue(
   value: UIElement["props"][string] | undefined,
 ): Readonly<Record<string, UIElement["props"][string]>> | null {
-  return value !== undefined && typeof value === "object" && value !== null && !Array.isArray(value)
-    ? value
-    : null;
+  return isRecordValue(value) ? value : null;
+}
+
+function isRecordValue(
+  value: UIElement["props"][string] | undefined,
+): value is Readonly<Record<string, UIElement["props"][string]>> {
+  return (
+    value !== undefined && typeof value === "object" && value !== null && !Array.isArray(value)
+  );
 }
 
 function stringValue(value: UIElement["props"][string] | undefined): string | null {

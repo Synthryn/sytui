@@ -5,10 +5,7 @@ import {
   contractFailure,
   contractSuccess,
   type ContractResult,
-  type SceneSnapshot,
 } from "@sytui/spec";
-
-import { renderScene, type SceneRenderOptions, type SceneRenderResult } from "./render-pipeline.ts";
 
 /** Maximum logical records accepted by the fixed-row virtual list. */
 export const MAX_VIRTUAL_LIST_ITEMS = 1_000_000;
@@ -95,7 +92,7 @@ export class VirtualListInputError extends Error {
  *
  * It deliberately owns only range calculation and bounded row materialization.
  * Application state remains in the source, while a scene factory can lower the
- * returned window through the canonical `renderScene` path.
+ * returned window through the host's native scene path.
  */
 export class VirtualList<Item> {
   #source: VirtualListDataSource<Item>;
@@ -286,26 +283,6 @@ export class VirtualList<Item> {
       invalidationEpoch: this.#invalidationEpoch,
       invalidationReason: this.#invalidationReason,
     });
-  }
-}
-
-export type VirtualListSceneFactory<Item> = (window: VirtualListWindow<Item>) => SceneSnapshot;
-
-/**
- * Lower a materialized virtual-list window through the same scene admission,
- * layout, interaction, Unicode, and CellFrame pipeline as every other scene.
- */
-export function renderVirtualList<Item>(
-  list: VirtualList<Item>,
-  createScene: VirtualListSceneFactory<Item>,
-  options: SceneRenderOptions,
-): ContractResult<SceneRenderResult> {
-  const window = list.materialize();
-  if (!window.ok) return window;
-  try {
-    return renderScene(createScene(window.value), options);
-  } catch (cause: unknown) {
-    return virtualListFailure(cause, "a complete scene snapshot from the materialized window");
   }
 }
 

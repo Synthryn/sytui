@@ -123,7 +123,6 @@ export {
   MAX_VIRTUAL_LIST_ROW_HEIGHT,
   VirtualList,
   VirtualListInputError,
-  renderVirtualList,
 } from "@sytui/core";
 export { createViewportElement, type ViewportElementFactory } from "@sytui/jsx";
 export {
@@ -137,7 +136,6 @@ export type {
   VirtualListOptions,
   VirtualListResult,
   VirtualListRow,
-  VirtualListSceneFactory,
   VirtualListViewport,
   VirtualListWindow,
 } from "@sytui/core";

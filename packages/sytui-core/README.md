@@ -18,10 +18,10 @@ PTY, SSH, or a native accessibility API.
 
 `VirtualList` materializes only the visible fixed-height rows plus bounded
 overscan. It is headless and keyed, so application state stays in the source
-while the materialized window can be lowered through the canonical renderer:
+while a native host or framework adapter consumes the materialized window:
 
 ```ts
-import { VirtualList, renderVirtualList } from "@sytui/core";
+import { VirtualList } from "@sytui/core";
 
 const list = new VirtualList({
   source: {
@@ -31,9 +31,7 @@ const list = new VirtualList({
   },
   viewport: { columns: 80, rows: 24 },
 });
-const result = renderVirtualList(list, (window) => createScene(window), {
-  viewport: { columns: 80, rows: 24 },
-});
+const result = list.materialize();
 ```
 
 The source, viewport, overscan, row height, keys, and materialized capacity are
@@ -63,15 +61,6 @@ Themes are cloned and recursively frozen at both helper boundaries. A provider
 therefore owns an immutable snapshot even when its caller supplies a mutable
 theme object; nested recipes, variants, predicates, and style patches cannot
 change after construction.
-
-## Render diagnostics
-
-Pass `metrics: { now }` to `renderScene` for opt-in stage timings. When `now` is
-omitted, metrics use the monotonic `performance.now()` clock rather than wall
-time. An injected clock must return finite numbers; backward readings are
-clamped to the previous reading, and a throwing or non-finite clock returns a
-typed render failure instead of escaping the render boundary. Metrics are
-diagnostic only and never change frame output.
 
 ## Packed consumer check
 

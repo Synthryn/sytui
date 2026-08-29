@@ -156,7 +156,6 @@ export {
   MAX_HYPERLINK_URI_LENGTH,
 } from "./link-policy.ts";
 export type { HyperlinkUriRejection, HyperlinkUriSafety } from "./link-policy.ts";
-export { renderScene, renderSceneFrame, renderSceneSnapshot } from "./render-pipeline.ts";
 export {
   createCustomSurface,
   createCustomSurfaceExtension,
@@ -186,14 +185,6 @@ export type {
   CustomSurfaceSnapshot,
   CustomSurfaceStyle,
 } from "./custom-surface.ts";
-export type {
-  SceneRenderDeltaStats,
-  SceneRenderMetrics,
-  SceneRenderMetricsOptions,
-  SceneRenderOptions,
-  SceneRenderResult,
-  SceneRenderStage,
-} from "./render-pipeline.ts";
 export type {
   SceneRenderCommandTarget,
   SceneRenderInteraction,
