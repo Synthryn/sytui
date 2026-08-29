@@ -73,7 +73,7 @@ export function nativeCellFrame(
   themeProfileHash: string,
   geometry: NativeInteractionGeometry,
 ): CellFrame {
-  const styleIds = new Set(native.spans.map((span) => span.styleId));
+  const styleIds = new Map<string, string>([["0", "0"]]);
   const styles: CellStyleRecord[] = [
     Object.freeze({
       id: "0",
@@ -82,14 +82,21 @@ export function nativeCellFrame(
       attributes: Object.freeze([]),
     }),
   ];
-  for (const styleId of styleIds) {
+  for (const span of native.spans) {
+    const styleId = span.styleId;
+    if (styleIds.has(styleId)) continue;
     const style = nativeStyle(styleId);
-    if (style !== null) styles.push(Object.freeze(style));
+    if (style === null) continue;
+    const canonicalId = String(styles.length);
+    styleIds.set(styleId, canonicalId);
+    styles.push(Object.freeze({ ...style, id: canonicalId }));
   }
   const usedLinkIds = new Set<string>();
   const linkProjection = nativeLinks(semantic.scene);
   const sourceRanges = sourceRangesForScene(semantic.scene);
   const spans: OwnerSpan[] = native.spans.map((span) => {
+    const styleId = styleIds.get(span.styleId);
+    if (styleId === undefined) throw new Error("native span references an unknown style");
     const semanticOwner = semanticOwnerForSpan(span, semantic.scene, geometry);
     const sourceRange = nextSourceRange(sourceRanges, semanticOwner);
     const linkId = linkProjection.ids.get(semanticOwner) ?? null;
@@ -100,7 +107,7 @@ export function nativeCellFrame(
       startColumn: span.column,
       width: span.width,
       text: span.text,
-      styleId: span.styleId,
+      styleId,
       linkId,
       semanticOwner,
       hitOwner: hitOwnerForSpan(span, geometry),
