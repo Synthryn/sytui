@@ -142,7 +142,12 @@ function createAdapter(
     disposed = true;
     detachSignal?.();
     detachSignal = undefined;
-    closePromise = invoke("close", () => supervisor.close());
+    const attempt = invoke("close", () => supervisor.close());
+    closePromise = attempt;
+    void attempt.then((result) => {
+      if (!result.ok && closePromise === attempt) closePromise = null;
+      return undefined;
+    });
     return closePromise;
   }
 
