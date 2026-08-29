@@ -8,8 +8,11 @@ import type {
   NativeInteractionEvidence,
   NativeInteractionRouteBridge,
   NativeOrchestratorOptions,
+  NativeOutputWatermark,
 } from "@sytui/host-node";
 import { nativeEvidence } from "./native-input-boundary.ts";
+import { nativeOutputWatermark } from "./native-facade-output.ts";
+import { assertAppliedNativeCorrelation } from "./native-facade-root-support.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
 
 export interface NativeFacadePendingCommit {
@@ -26,6 +29,70 @@ export interface NativeFacadePendingPublication {
 export interface NativeFacadeCommitAcknowledgement {
   readonly accepted: boolean;
   readonly transaction: string;
+}
+
+interface NativeFacadeOutputQueue {
+  readonly removeRootEpoch: (rootEpoch: string) => void;
+  readonly queue: (
+    watermark: NativeOutputWatermark,
+    discard?: boolean,
+  ) => Promise<{ readonly watermarkSettled: boolean }>;
+  readonly settle: (watermark?: NativeOutputWatermark) => void;
+  readonly remember: (watermark: NativeOutputWatermark) => void;
+}
+
+export async function handleNativeFacadeCommitAcknowledged(options: {
+  readonly acknowledgement: NativeFacadeCommitAcknowledgement;
+  readonly applied: NativeAppliedCommit;
+  readonly abortedRootEpochs: ReadonlySet<string>;
+  readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
+  readonly output: NativeFacadeOutputQueue;
+  readonly onNativeOutputCorrelation: ((watermark: NativeOutputWatermark) => void) | undefined;
+  readonly disposed: () => boolean;
+  readonly failure: () => unknown;
+  readonly currentArtifacts: InputInteractionArtifactSnapshot | null | undefined;
+  readonly deferPublicationUntilCommit: boolean;
+  readonly interaction: InputInteractionHost | undefined;
+  readonly onPublished: (commit: NativeCommitEvidence) => void;
+  readonly pendingPublications: NativeFacadePendingPublication[];
+  readonly routeBridge: NativeInteractionRouteBridge | null;
+  readonly nativeRecoveryTransactions: Set<string>;
+  readonly recoverableOutputFailure: () => unknown;
+  readonly clearRecoverableOutputFailure: () => void;
+}): Promise<void> {
+  const { acknowledgement } = options;
+  const pending = options.pendingCommits.get(acknowledgement.transaction);
+  if (options.abortedRootEpochs.has(pending?.context.rootEpoch ?? options.applied.rootEpoch)) {
+    options.pendingCommits.delete(acknowledgement.transaction);
+    const watermark = nativeOutputWatermark(options.applied);
+    options.output.removeRootEpoch(watermark.rootEpoch);
+    const drainResult = await options.output.queue(watermark, true);
+    if (drainResult.watermarkSettled) options.output.settle();
+    return;
+  }
+  assertAppliedNativeCorrelation(pending, options.applied);
+  const watermark = nativeOutputWatermark(options.applied);
+  options.onNativeOutputCorrelation?.(watermark);
+  const drainResult = await options.output.queue(watermark);
+  if (options.disposed() || options.failure() !== null) return;
+  if (options.abortedRootEpochs.has(options.applied.rootEpoch)) return;
+  if (drainResult.watermarkSettled) options.output.settle(watermark);
+  else options.output.remember(watermark);
+  if (options.disposed() || options.failure() !== null) return;
+  publishAcknowledgedNativeCommit({
+    acknowledgement,
+    applied: options.applied,
+    currentArtifacts: options.currentArtifacts,
+    deferPublicationUntilCommit: options.deferPublicationUntilCommit,
+    interaction: options.interaction,
+    onPublished: options.onPublished,
+    pendingCommits: options.pendingCommits,
+    pendingPublications: options.pendingPublications,
+    routeBridge: options.routeBridge,
+  });
+  if (options.disposed() || options.failure() !== null) return;
+  options.nativeRecoveryTransactions.delete(acknowledgement.transaction);
+  if (options.recoverableOutputFailure() !== null) options.clearRecoverableOutputFailure();
 }
 
 interface NativeFacadeCommitAdmissionState {
@@ -147,6 +214,8 @@ export function publishAcknowledgedNativeCommit(options: {
   readonly acknowledgement: NativeFacadeCommitAcknowledgement;
   readonly applied: NativeAppliedCommit;
   readonly currentArtifacts: InputInteractionArtifactSnapshot | null | undefined;
+  /** Defer publication while the host still owns the prepared render lease. */
+  readonly deferPublicationUntilCommit?: boolean;
   readonly interaction: InputInteractionHost | undefined;
   readonly onPublished: (commit: NativeCommitEvidence) => void;
   readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
@@ -207,6 +276,10 @@ export function publishAcknowledgedNativeCommit(options: {
     witness.geometry,
     pending.context.targetBindings,
   );
+  if (shouldDeferNativePublication(options, currentArtifacts, pending.artifacts)) {
+    queuePendingNativePublication(options, evidence, witness.rootEpoch);
+    return;
+  }
   if (
     publishNativeEvidence({
       evidence,
@@ -217,10 +290,37 @@ export function publishAcknowledgedNativeCommit(options: {
     })
   )
     return;
+  queuePendingNativePublication(options, evidence, witness.rootEpoch);
+}
+
+function shouldDeferNativePublication(
+  options: {
+    readonly deferPublicationUntilCommit?: boolean;
+    readonly routeBridge: NativeInteractionRouteBridge | null;
+  },
+  currentArtifacts: InputInteractionArtifactSnapshot | null | undefined,
+  pendingArtifacts: InputInteractionArtifactSnapshot,
+): boolean {
+  if (options.deferPublicationUntilCommit !== true || options.routeBridge === null) return false;
+  if (currentArtifacts === undefined || currentArtifacts === null) return true;
+  try {
+    return BigInt(currentArtifacts.sceneRevision) < BigInt(pendingArtifacts.sceneRevision);
+  } catch {
+    throw new Error("native interaction artifacts have a non-numeric scene revision");
+  }
+}
+
+function queuePendingNativePublication(
+  options: {
+    readonly pendingPublications: NativeFacadePendingPublication[];
+  },
+  evidence: NativeInteractionEvidence,
+  rootEpoch: string,
+): void {
   if (options.pendingPublications.length >= MAX_PENDING_NATIVE_PUBLICATIONS) {
     throw new Error("native interaction publication queue is full");
   }
-  options.pendingPublications.push(Object.freeze({ evidence, rootEpoch: witness.rootEpoch }));
+  options.pendingPublications.push(Object.freeze({ evidence, rootEpoch }));
 }
 
 export function flushPendingNativePublications(
@@ -253,6 +353,23 @@ export function flushPendingNativePublicationsForEpoch(
   flushPendingNativePublications(
     { interaction, onPublished, pendingPublications, routeBridge },
     rootEpoch,
+  );
+}
+
+export function flushNativeFacadePublications(
+  routeBridge: NativeInteractionRouteBridge | null,
+  interaction: InputInteractionHost | undefined,
+  pendingPublications: NativeFacadePendingPublication[],
+  rootEpoch: bigint,
+  onPublished: (evidence: NativeCommitEvidence) => void,
+): void {
+  if (rootEpoch <= 0n) return;
+  flushPendingNativePublicationsForEpoch(
+    routeBridge,
+    interaction,
+    pendingPublications,
+    onPublished,
+    rootEpoch.toString(10),
   );
 }
 

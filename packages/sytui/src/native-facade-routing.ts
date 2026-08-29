@@ -1,6 +1,7 @@
 import {
   createNativeInteractionRouteBridge,
   type InputInteractionHost,
+  type InputInteractionArtifactSnapshot,
   type NativeInteractionRouteBridge,
   type NativeOrchestratorOptions,
 } from "@sytui/host-node";
@@ -8,9 +9,10 @@ import {
 export function createNativeFacadeRouteBridge(
   interaction: InputInteractionHost | undefined,
   routeGeneration: string | undefined,
+  fallbackArtifacts?: InputInteractionArtifactSnapshot,
 ): NativeInteractionRouteBridge | null {
   if (interaction === undefined) return null;
-  const artifacts = interaction.artifacts;
+  const artifacts = interaction.artifacts ?? fallbackArtifacts ?? null;
   if (artifacts === null) {
     throw new Error("native facade interaction host has no committed artifacts");
   }

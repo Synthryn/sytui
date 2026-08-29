@@ -621,7 +621,7 @@ export class TerminalApp {
         nextTransactionId: () => String(++this.#transactionNumber),
         onAcceptFrame: (frame) => {
           if (frame !== null) this.#frame = frame;
-          if (frame !== null) this.#framesWritten += 1;
+          this.#framesWritten += 1;
         },
         reason,
         render: this.#render,

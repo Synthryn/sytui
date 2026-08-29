@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   InputInteractionHost,
+  type InputInteractionArtifactPreparation,
   type NodeTerminalNativeInputIngress,
   type NodeHostWriteReceipt,
   type NativeInputRecord,
@@ -57,6 +58,13 @@ import {
   withTimeout,
 } from "./native-facade-fixtures.ts";
 
+function requireArtifactPreparation(
+  result: ReturnType<InputInteractionHost["prepareArtifacts"]>,
+): InputInteractionArtifactPreparation {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
 describe("native public facade bridge", () => {
   it("commits source updates through one native session and closes cleanly", async () => {
     const listener = { current: null as (() => void) | null };
@@ -84,6 +92,59 @@ describe("native public facade bridge", () => {
     await bridge.dispose();
     expect(session.isDisposed()).toBe(true);
     expect(bridge.disposed).toBe(true);
+  });
+
+  it("starts native output from prepared artifacts before the first public commit", async () => {
+    const artifacts = nativeInteractionArtifacts();
+    const tracked = trackNativeRoot(() => ({
+      artifacts,
+      nativeFrameId: "initial",
+      nativeOnly: true as const,
+      nativeRoot: element,
+    }));
+    const output = tracked.renderRoot(element, renderContext);
+    const interaction = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+    });
+    const published = vi.spyOn(interaction, "replaceArtifacts");
+    const session = new FramedFakeNativeSession();
+    const fixture = createNativeOutputHost();
+    fixture.host.enableNativeOutputAuthority();
+    await fixture.host.open();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      rootProvider: tracked.rootProvider,
+      rootCommitSource: tracked,
+      interaction,
+      routeGeneration: "1",
+      sessionFactory: () => session,
+      nativeOutputAuthority: true,
+      onOutput: (bytes, watermark) => fixture.host.writeNativeOutput(bytes, watermark),
+      onNativeRootPrepared: fixture.host.stageNativeOutputCorrelation,
+      onNativeRootAborted: fixture.host.cancelNativeOutputCorrelation,
+      onNativeOutputReady: fixture.host.markNativeOutputReady,
+      onNativeOutputCorrelation: fixture.host.bindNativeOutputCorrelation,
+      onNativeOutputComplete: fixture.host.acknowledgeNativeOutput,
+    });
+
+    output.onPrepare?.();
+    expect(interaction.artifacts).toBeNull();
+    await bridge.start();
+    expect(interaction.artifacts).toBeNull();
+    expect(published).not.toHaveBeenCalled();
+
+    const preparation = requireArtifactPreparation(interaction.prepareArtifacts(artifacts));
+    expect(interaction.commitArtifacts(preparation)).toEqual({ ok: true, value: true });
+    output.onCommit?.();
+    await bridge.whenIdle();
+
+    expect(published).toHaveBeenCalledTimes(1);
+    await bridge.dispose();
+    await fixture.host.close();
   });
 
   it("passes the negotiated native color profile without interaction artifacts", async () => {
