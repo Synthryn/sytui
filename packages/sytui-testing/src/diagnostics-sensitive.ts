@@ -639,7 +639,7 @@ function normalizeOwnerSet(value: ReadonlySet<string>, budget: CaptureBudget): R
     throw new TypeError("sensitive owner set is malformed");
   }
   const size = value.size;
-  if (!Number.isSafeInteger(size) || size < 1 || size > MAX_SENSITIVE_RANGES) {
+  if (!Number.isSafeInteger(size) || size < 0 || size > MAX_SENSITIVE_RANGES) {
     throw new RangeError("sensitive owner set is outside its bounded range");
   }
   const owners = new Set<string>();

@@ -255,6 +255,10 @@ describe("bounded frame diagnostic capture", () => {
     ).toEqual([{ start: 0, end: count }]);
   });
 
+  it("leaves native output unredacted when no sensitive owners exist", () => {
+    expect(sensitiveCaptureRanges(frameWithSpans([]), [], new Set(), 5)).toBeUndefined();
+  });
+
   it("redacts every owner when a sensitive node has no unique span owner", () => {
     const frame = frameWithSpans(
       [span("secret", 0, 0), span("alternate", 0, 0), span("secret", 1, 0)],
