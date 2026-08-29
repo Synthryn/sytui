@@ -215,6 +215,22 @@ describe("sytui public errors", () => {
     }
   });
 
+  it("redacts credential labels split by terminal controls", () => {
+    const diagnostics = [
+      "request failed: pa\u0000ssword=hunter2",
+      "request failed: Bear\u001b[31mer sk-live-private",
+      "request failed: api\u007f-key=private-api-key",
+    ] as const;
+
+    for (const diagnostic of diagnostics) {
+      const error = new SytuiAppError("SYTUI_APP_FAILURE", diagnostic);
+      expect(error.message).toBe("<redacted>");
+      expect(JSON.stringify(error)).not.toContain("hunter2");
+      expect(JSON.stringify(error)).not.toContain("sk-live-private");
+      expect(JSON.stringify(error)).not.toContain("private-api-key");
+    }
+  });
+
   it("does not redact ordinary words that merely mention credential terms", () => {
     const diagnostics = [
       "the api_key field is optional",

@@ -250,10 +250,11 @@ function containsSecret(sanitized: string, original: string): boolean {
 }
 
 function normalizeSecretCandidate(value: string): string {
-  return value.normalize("NFKC").replace(BIDI_CONTROLS, "");
+  // Credential labels can be split by terminal controls without changing the
+  // rendered text. Remove their sanitized replacement markers before looking
+  // for secrets so a hostile diagnostic cannot evade the label patterns.
+  return replaceTerminalControls(value.normalize("NFKC")).replace(/�/gu, "");
 }
-
-const BIDI_CONTROLS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
 
 function isBidiControl(code: number): boolean {
   return (
