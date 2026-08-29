@@ -152,6 +152,46 @@ describe("semantic native projection", () => {
     });
   });
 
+  it("reprojects themed text from renderer-owned source provenance", () => {
+    const source = Text({ text: "a─", glyph: "horizontal" });
+    const ascii = projectNativeTree(source, undefined, { ascii: true });
+    expect(ascii.props).toMatchObject({
+      text: "a-",
+      nativeSourceText: "a─",
+      nativeSourceMap: "1,2,1,4",
+    });
+
+    const unicode = projectNativeTree(ascii);
+    expect(unicode.props).toMatchObject({ text: "a─" });
+    expect(unicode.props).not.toHaveProperty("nativeSourceText");
+    expect(unicode.props).not.toHaveProperty("nativeSourceMap");
+
+    const semanticRoundTrip = project(ascii);
+    const unicodeFromSemantic = projectNativeTree(semanticRoundTrip.nativeRoot);
+    expect(unicodeFromSemantic.props).toMatchObject({ text: "a─" });
+
+    const asciiAgain = projectNativeTree(unicode, undefined, { ascii: true });
+    expect(asciiAgain.props).toMatchObject({
+      text: "a-",
+      nativeSourceText: "a─",
+      nativeSourceMap: "1,2,1,4",
+    });
+  });
+
+  it("ignores authored native source metadata", () => {
+    const authored = createElement("text", {
+      text: "a-",
+      glyph: "horizontal",
+      nativeSourceText: "a─",
+      nativeSourceMap: "1,2,1,4",
+    });
+    const projected = projectNativeTree(authored);
+
+    expect(projected.props).toMatchObject({ text: "a-" });
+    expect(projected.props).not.toHaveProperty("nativeSourceText");
+    expect(projected.props).not.toHaveProperty("nativeSourceMap");
+  });
+
   it("does not attribute generated labels or placeholders to authored source", () => {
     const placeholder = project(Input({ placeholder: "enter" }));
     const label = project(View({ label: "status" }));
@@ -162,7 +202,15 @@ describe("semantic native projection", () => {
       text: "enter",
       nativeSourceTracked: false,
     });
+    expect(projectNativeTree(nativePlaceholder).props).toMatchObject({
+      text: "enter",
+      nativeSourceTracked: false,
+    });
     expect(nativeLabel.props).toMatchObject({
+      text: "status",
+      nativeSourceTracked: false,
+    });
+    expect(projectNativeTree(nativeLabel).props).toMatchObject({
       text: "status",
       nativeSourceTracked: false,
     });

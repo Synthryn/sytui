@@ -26,6 +26,13 @@ interface NativeInputProvenance {
 
 const nativeInputProvenance = new WeakMap<UIElement, NativeInputProvenance>();
 
+interface NativeSourceProvenance {
+  readonly sourceText: string;
+  readonly tracked: boolean;
+}
+
+const nativeSourceProvenance = new WeakMap<UIElement, NativeSourceProvenance>();
+
 interface SemanticNativeDraft {
   readonly nativeElement: UIElement;
 }
@@ -65,6 +72,7 @@ function projectNativeTreeAt(
   const resolved = resolveViewportElement(source, { viewport });
   const ownProps = nativePropsFor(resolved, presentation, viewport.columns);
   const props = inheritNativePaint(ownProps, inheritedPaint);
+  const sourceProvenance = nativeSourceProvenanceFor(resolved, props);
   const paint = recordValue(recordValue(props.style)?.paint);
   const children = resolved.children.map((child) =>
     projectNativeTreeAt(child, presentation, viewport, paint ?? inheritedPaint),
@@ -85,6 +93,7 @@ function projectNativeTreeAt(
     children: Object.freeze(children),
   });
   copyNativeInputProvenance(resolved, projected);
+  if (sourceProvenance !== undefined) nativeSourceProvenance.set(projected, sourceProvenance);
   return projected;
 }
 
@@ -141,37 +150,19 @@ function nativePropsFor(
   presentation: SemanticNativePresentation,
   columns: number,
 ): UIElement["props"] {
-  let props = responsiveProps(element, columns < 40);
+  let props = withoutNativeSourceMetadata(responsiveProps(element, columns < 40));
   if (element.kind === "text") {
-    const text = typeof props.text === "string" ? props.text : "";
-    const glyph = typeof props.glyph === "string" ? props.glyph : undefined;
-    const resolvedText = resolveThemeGlyphText(
-      text,
-      presentation.styleEnvironment.ascii,
-      glyph,
-      presentation.theme.glyphs,
-    );
-    if (resolvedText !== text) {
-      const sourceMap = nativeSourceMap(
-        text,
-        resolvedText,
-        glyph,
-        presentation.theme,
-        presentation.styleEnvironment.ascii,
-      );
-      props = Object.freeze({
-        ...props,
-        text: resolvedText,
-        [NATIVE_SOURCE_TEXT]: text,
-        [NATIVE_SOURCE_MAP]: sourceMap,
-      });
-    }
+    props = nativeTextProps(element, props, presentation);
   } else if (element.kind === "input") {
     props = nativeInputProps(props, nativeInputProvenance.get(element));
     const value = typeof props.value === "string" ? props.value : "";
     const placeholder = typeof props.placeholder === "string" ? props.placeholder : "";
     const displayText = value.length === 0 ? placeholder : value;
-    if (props.text !== displayText || (value.length === 0 && displayText.length > 0)) {
+    if (
+      props.text !== displayText ||
+      (value.length === 0 && displayText.length > 0) ||
+      (value.length > 0 && props[NATIVE_SOURCE_TRACKED] !== undefined)
+    ) {
       props = Object.freeze({
         ...props,
         text: displayText,
@@ -193,6 +184,41 @@ function nativePropsFor(
   const style = lowerNativeStyle(props.style, presentation);
   if (style !== undefined && style !== props.style) props = Object.freeze({ ...props, style });
   return props;
+}
+
+function nativeTextProps(
+  element: UIElement,
+  props: UIElement["props"],
+  presentation: SemanticNativePresentation,
+): UIElement["props"] {
+  const text = typeof props.text === "string" ? props.text : "";
+  const sourceProvenance = nativeSourceProvenance.get(element);
+  if (sourceProvenance?.tracked === false) {
+    return Object.freeze({ ...props, text, [NATIVE_SOURCE_TRACKED]: false });
+  }
+  const sourceText = sourceProvenance?.sourceText ?? text;
+  const glyph = typeof props.glyph === "string" ? props.glyph : undefined;
+  const resolvedText = resolveThemeGlyphText(
+    sourceText,
+    presentation.styleEnvironment.ascii,
+    glyph,
+    presentation.theme.glyphs,
+  );
+  if (resolvedText === text && sourceText === resolvedText) return props;
+  if (sourceText === resolvedText) return Object.freeze({ ...props, text: resolvedText });
+  const sourceMap = nativeSourceMap(
+    sourceText,
+    resolvedText,
+    glyph,
+    presentation.theme,
+    presentation.styleEnvironment.ascii,
+  );
+  return Object.freeze({
+    ...props,
+    text: resolvedText,
+    [NATIVE_SOURCE_TEXT]: sourceText,
+    [NATIVE_SOURCE_MAP]: sourceMap,
+  });
 }
 
 interface NativeSourceMapRange {
@@ -369,6 +395,23 @@ function nativeSourceMapRanges(
   );
 }
 
+function withoutNativeSourceMetadata(props: UIElement["props"]): UIElement["props"] {
+  if (
+    !(NATIVE_SOURCE_TEXT in props) &&
+    !(NATIVE_SOURCE_MAP in props) &&
+    !(NATIVE_SOURCE_TRACKED in props)
+  ) {
+    return props;
+  }
+  const next: { [key: string]: UIPropValue } = {};
+  for (const [name, value] of Object.entries(props)) {
+    if (name === NATIVE_SOURCE_TEXT || name === NATIVE_SOURCE_MAP || name === NATIVE_SOURCE_TRACKED)
+      continue;
+    next[name] = value;
+  }
+  return Object.freeze(next);
+}
+
 function sameByteRange(
   left: Uint8Array,
   leftStart: number,
@@ -505,7 +548,15 @@ export function nativeElementForDraft(
   });
   const resolvedProps: { [key: string]: UIPropValue } = {};
   for (const [name, value] of Object.entries(element.props)) {
-    if (name === "className" || name === "responsive" || name === "style") continue;
+    if (
+      name === "className" ||
+      name === "responsive" ||
+      name === "style" ||
+      name === NATIVE_SOURCE_TEXT ||
+      name === NATIVE_SOURCE_MAP ||
+      name === NATIVE_SOURCE_TRACKED
+    )
+      continue;
     resolvedProps[name] = value;
   }
   let nativeInputFocused: boolean | undefined;
@@ -549,6 +600,7 @@ export function nativeElementForDraft(
   if (nativeInputFocused !== undefined) {
     nativeInputProvenance.set(nativeElement, Object.freeze({ focused: nativeInputFocused }));
   }
+  copyNativeSourceProvenance(element, nativeElement);
   return nativeElement;
 }
 
@@ -588,6 +640,24 @@ function clearNativeInputState(props: { [key: string]: UIPropValue }): void {
 function copyNativeInputProvenance(source: UIElement, target: UIElement): void {
   const provenance = nativeInputProvenance.get(source);
   if (provenance !== undefined) nativeInputProvenance.set(target, provenance);
+}
+
+function nativeSourceProvenanceFor(
+  element: UIElement,
+  props: UIElement["props"],
+): NativeSourceProvenance | undefined {
+  const sourceText = stringValue(props[NATIVE_SOURCE_TEXT]);
+  if (sourceText !== undefined) return Object.freeze({ sourceText, tracked: true });
+  if (props[NATIVE_SOURCE_TRACKED] === false) {
+    const text = stringValue(props.text);
+    if (text !== undefined) return Object.freeze({ sourceText: text, tracked: false });
+  }
+  return nativeSourceProvenance.get(element);
+}
+
+function copyNativeSourceProvenance(source: UIElement, target: UIElement): void {
+  const provenance = nativeSourceProvenance.get(source);
+  if (provenance !== undefined) nativeSourceProvenance.set(target, provenance);
 }
 
 function appendNativeInputSelection(
