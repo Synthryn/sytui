@@ -5,7 +5,7 @@ const PROCESS_EXIT_POLL_MS = 10;
 interface CloseEventSource {
   once(event: "close", listener: () => void): unknown;
   readonly exitCode: number | null;
-  readonly signalCode: NodeJS.Signals | null;
+  readonly signalCode: string | null;
 }
 
 export function createProcessCloseObservation(process: CloseEventSource): {
