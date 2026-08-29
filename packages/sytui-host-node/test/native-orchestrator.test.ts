@@ -27,6 +27,11 @@ function failureLabel(error: unknown): string {
   return error instanceof Error ? error.message : "unknown";
 }
 
+function requireError(value: unknown): Error {
+  if (value instanceof Error) return value;
+  throw new Error("expected an error failure");
+}
+
 function hostileObserverError(): unknown {
   return new Proxy(
     {},
@@ -859,12 +864,14 @@ describe("native orchestrator", () => {
 
     const failure = await orchestrator.flush().catch((error: unknown) => error);
 
-    expect(failure).toMatchObject({
-      cause: thrown,
-      name: "NativeCommitAdmissionObserverError",
-      message: "native commit admission observer failed: <unprintable thrown value>",
-    });
-    expect(terminalFailures).toEqual([failure]);
+    const failureError = requireError(failure);
+    expect(failureError.name).toBe("NativeCommitAdmissionObserverError");
+    expect(failureError.message).toBe(
+      "native commit admission observer failed: <unprintable thrown value>",
+    );
+    expect(failureError.cause).toBe(thrown);
+    expect(terminalFailures).toHaveLength(1);
+    expect(terminalFailures[0]).toBe(failure);
     expect(fixture.session.isDisposed()).toBe(true);
     await expect(orchestrator.disposeAsync()).resolves.toBeUndefined();
   });

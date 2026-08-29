@@ -328,7 +328,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     });
     // A resize is a control-plane request, not a source revision. Do not
     // overwrite a source reason that is already queued behind recovery.
-    this.#request(this.#latestReason);
+    this.#request(
+      this.#recoveryFence.paused && this.#pending > 0 ? this.#latestReason : INITIAL_REASON,
+    );
   }
 
   wake(): Promise<NativeSliceDrainReport> {
