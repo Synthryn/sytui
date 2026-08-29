@@ -80,6 +80,25 @@ export class StopAndForceDisposeDeadlineExecutionGate implements ComponentExecut
   }
 }
 
+export class StopAndForceDisposeDeadlineThenCompletionExecutionGate implements ComponentExecutionGate {
+  readonly limits: number[] = [];
+  #calls = 0;
+
+  async run(
+    limitMicros: number,
+    operation: () => Promise<unknown>,
+  ): Promise<ComponentExecutionGateResult> {
+    this.limits.push(limitMicros);
+    this.#calls += 1;
+    if (this.#calls === 1) return { kind: "completed", value: await operation() };
+    if (this.#calls === 2 || this.#calls === 3) {
+      void operation().catch(() => undefined);
+      return { kind: "deadline" };
+    }
+    return { kind: "completed", value: await operation() };
+  }
+}
+
 export class StopFailureThenForceDisposeDeadlineExecutionGate implements ComponentExecutionGate {
   readonly limits: number[] = [];
   #calls = 0;
@@ -141,8 +160,11 @@ export class HostileComponentRunner implements ComponentRunner {
   failStop = false;
   neverStop = false;
   neverForceDispose = false;
+  deferForceDispose = false;
+  rejectStopAfterForceDispose = false;
   forceDisposeThrows = false;
   forceDisposed = false;
+  #resolveForceDispose: (() => void) | null = null;
 
   queueStart(result: unknown): void {
     this.#startResults.push(result);
@@ -174,6 +196,9 @@ export class HostileComponentRunner implements ComponentRunner {
 
   stop(request: ComponentRunnerStopRequest): Promise<void> {
     this.stops.push(request);
+    if (this.rejectStopAfterForceDispose && this.forceDisposed) {
+      return Promise.reject(new Error("hostile runner is already disposed"));
+    }
     if (this.neverStop) return new Promise<void>(() => undefined);
     return this.failStop ? Promise.reject(new Error("hostile stop failure")) : Promise.resolve();
   }
@@ -181,9 +206,25 @@ export class HostileComponentRunner implements ComponentRunner {
   forceDispose(request: ComponentRunnerStopRequest): Promise<void> {
     this.forcedDisposals.push(request);
     if (this.forceDisposeThrows) throw new Error("hostile force disposal failure");
+    if (this.forceDisposed) return Promise.resolve();
     if (this.neverForceDispose) return new Promise<void>(() => undefined);
+    if (this.deferForceDispose) {
+      return new Promise<void>((resolve) => {
+        this.#resolveForceDispose = () => {
+          this.#resolveForceDispose = null;
+          this.forceDisposed = true;
+          resolve();
+        };
+      });
+    }
     this.forceDisposed = true;
     return Promise.resolve();
+  }
+
+  resolveForceDispose(): void {
+    const resolve = this.#resolveForceDispose;
+    if (resolve === null) throw new Error("no deferred force disposal is pending");
+    resolve();
   }
 }
 

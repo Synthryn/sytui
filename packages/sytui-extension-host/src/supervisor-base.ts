@@ -53,6 +53,9 @@ export class SupervisedComponentBase {
   protected activeLifecycleId: number | null = null;
   protected queuedLifecycleCount = 0;
   protected closeRequested = false;
+  protected forceDisposalRequired = false;
+  protected forceDisposalConfirmed = false;
+  private forceDisposalInFlight: Promise<void> | null = null;
 
   constructor(
     admission: ComponentHostAdmission,
@@ -213,13 +216,13 @@ export class SupervisedComponentBase {
       this.cleanupFailed = true;
       // A rejected stop cannot be treated as proof that guest execution ended.
       // Ask the isolated runner to dispose as a best-effort containment step,
-      // but keep cleanup pending until a later stop receives an acknowledgement.
-      if (
-        !(await this.bestEffortForceDispose(
-          createStopRequest(this.admission.manifest.instanceId, this.generation.toString(), reason),
-        ))
-      ) {
-        this.cleanupFailed = true;
+      // but only accept a confirmed disposal that followed a missed deadline.
+      const disposed = await this.bestEffortForceDispose(
+        createStopRequest(this.admission.manifest.instanceId, this.generation.toString(), reason),
+      );
+      if (this.forceDisposalRequired && disposed && this.forceDisposalConfirmed) {
+        this.runnerActive = false;
+        return true;
       }
       return false;
     }
@@ -233,6 +236,7 @@ export class SupervisedComponentBase {
   async forceDispose(request: ComponentRunnerStopRequest): Promise<boolean> {
     this.cleanupFailed = true;
     this.runnerForceDisposed = true;
+    this.forceDisposalRequired = true;
     const disposed = await this.runBoundedForceDispose(request);
     if (disposed) this.runnerActive = false;
     return disposed;
@@ -244,8 +248,9 @@ export class SupervisedComponentBase {
       const result = await this.executionGate.run(
         this.admission.manifest.resourceProfile.hostCallMicros,
         () => {
+          const forceDisposal = this.startForceDisposal(request);
           const disposal = (async (): Promise<void> => {
-            await this.runner.forceDispose(request);
+            await forceDisposal;
             disposalResolved = true;
           })();
           void disposal.catch(() => undefined);
@@ -256,6 +261,24 @@ export class SupervisedComponentBase {
     } catch {
       return false;
     }
+  }
+
+  private startForceDisposal(request: ComponentRunnerStopRequest): Promise<void> {
+    if (this.forceDisposalInFlight !== null) return this.forceDisposalInFlight;
+    const attempt = Promise.resolve().then(() => this.runner.forceDispose(request));
+    this.forceDisposalInFlight = attempt;
+    void attempt.then(
+      () => {
+        if (this.forceDisposalInFlight === attempt) this.forceDisposalInFlight = null;
+        this.forceDisposalConfirmed = true;
+        return undefined;
+      },
+      () => {
+        if (this.forceDisposalInFlight === attempt) this.forceDisposalInFlight = null;
+        return undefined;
+      },
+    );
+    return attempt;
   }
 
   cancelPendingForRevisionChange(revision: string): void {

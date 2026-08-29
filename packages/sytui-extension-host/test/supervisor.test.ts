@@ -31,6 +31,7 @@ import {
   FakeComponentClock,
   HostileComponentRunner,
   StopAndForceDisposeDeadlineExecutionGate,
+  StopAndForceDisposeDeadlineThenCompletionExecutionGate,
   StopDeadlineExecutionGate,
   StopFailureThenForceDisposeDeadlineExecutionGate,
 } from "./fixtures/hostile-component.ts";
@@ -2203,6 +2204,33 @@ describe("SyTUI supervised Component test host", () => {
       presentation: { restart: "close-pending" },
     });
     expect(requireFailure(await host.restart()).code).toBe("SYTUI_COMPONENT_INVALID_STATE");
+    expect(runner.starts).toHaveLength(1);
+  });
+
+  it("acknowledges a force disposal that completes after its deadline", async () => {
+    const runner = new HostileComponentRunner();
+    runner.neverStop = true;
+    runner.deferForceDispose = true;
+    runner.rejectStopAfterForceDispose = true;
+    const gate = new StopAndForceDisposeDeadlineThenCompletionExecutionGate();
+    const host = createHost(runner, gate);
+    requireSuccess(await host.start());
+
+    const failure = requireFailure(await host.close());
+
+    expect(failure.code).toBe("SYTUI_COMPONENT_RUNNER_DIED");
+    expect(host.snapshot).toMatchObject({ phase: "failed", cleanupFailed: true });
+    runner.resolveForceDispose();
+    await flushLifecycle();
+
+    const closed = requireSuccess(await host.close());
+
+    expect(closed).toEqual({ alreadyClosed: false, cleanupFailed: true });
+    expect(gate.limits).toEqual([500, 500, 500, 500, 500]);
+    expect(runner.stops).toHaveLength(2);
+    expect(runner.forcedDisposals).toHaveLength(2);
+    expect(host.snapshot.phase).toBe("closed");
+    expect(requireFailure(await host.restart()).code).toBe("SYTUI_COMPONENT_CLOSED");
     expect(runner.starts).toHaveLength(1);
   });
 
