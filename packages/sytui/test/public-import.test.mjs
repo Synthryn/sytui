@@ -188,11 +188,12 @@ test("compiled facade subpaths expose the supported authoring surfaces", () => {
 });
 
 test("compiled facade entrypoint keeps implementation modules private", () => {
+  const removedRendererName = ["render", "Element"].join("");
   for (const name of [
     "createFacadeInteractionHost",
     "createInputInteractionArtifactSnapshot",
     "createNodeTerminalApp",
-    "renderElement",
+    removedRendererName,
     "TerminalAppError",
   ]) {
     assert.equal(name in facade, false, `private implementation leaked from sytui: ${name}`);

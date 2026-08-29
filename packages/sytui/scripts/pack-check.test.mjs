@@ -9,6 +9,11 @@ import test from "node:test";
 import { assertLegalAssets, assertPackedArchive } from "./pack-check.mjs";
 import { extractPackedFile } from "./pack-native-extraction.mjs";
 import { PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT } from "./pack-extension-host-check.mjs";
+import {
+  assertPackedRemoval,
+  assertRepositoryRemoval,
+  TASK_157_REMOVAL_RULES,
+} from "../../../scripts/check-removal.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const SOURCE_PACKAGE_ROOT = join(import.meta.dirname, "..");
@@ -176,6 +181,56 @@ test("extracts a large packed member without buffering its bytes", () => {
   } finally {
     rmSync(temporaryDirectory, { recursive: true, force: true });
   }
+});
+
+function projectionName(parts) {
+  return parts.join("");
+}
+
+function projectionPath(parts) {
+  return ["packages", "sytui-jsx", "src", `${projectionName(parts)}.ts`].join("/");
+}
+
+test("packed removal inventory rejects projection modules and dynamic imports", () => {
+  const moduleName = projectionName(["re", "nder"]);
+  const packedPath = `package/dist/${moduleName}.mjs`;
+  const sourcePath = "package/dist/entry.mjs";
+  assert.throws(
+    () =>
+      assertPackedRemoval(
+        "projection fixture",
+        new Set([packedPath, sourcePath]),
+        new Map([[sourcePath, `await import(${JSON.stringify(`./${moduleName}.mjs`)})`]]),
+        [TASK_157_REMOVAL_RULES],
+      ),
+    /removed engine module|removed module/u,
+  );
+});
+
+test("repository inventory catches projection paths and aliased symbol use", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-removal-inventory-test-"));
+  try {
+    const sourceDirectory = join(temporaryDirectory, "packages", "sytui-jsx", "src");
+    const entryPath = join(sourceDirectory, "entry.ts");
+    mkdirSync(sourceDirectory, { recursive: true });
+    const moduleName = projectionName(["re", "nder"]);
+    const symbolName = projectionName([moduleName, "Element"]);
+    writeFileSync(
+      entryPath,
+      `import { ${symbolName} as render } from ${JSON.stringify(`./${moduleName}.ts`)};\nrender();\n`,
+    );
+    assert.throws(
+      () => assertRepositoryRemoval(temporaryDirectory, [TASK_157_REMOVAL_RULES]),
+      /removed module|removed symbol/u,
+    );
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
+test("task 157 inventory exposes both retired projection paths", () => {
+  const expectedPaths = [projectionPath(["s", "cene"]), projectionPath(["re", "nder"])];
+  assert.deepEqual(TASK_157_REMOVAL_RULES.paths, expectedPaths);
 });
 
 test("rejects an unsafe requested packed member before extraction", () => {

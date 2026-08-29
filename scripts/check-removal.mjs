@@ -184,15 +184,43 @@ export const TASK_156_REMOVAL_RULES = Object.freeze({
   byteSources: Object.freeze(["packages/sytui/src/native-facade-output.ts"]),
 });
 
+/** Whole-scene JSX projection was replaced by semantic authoring plus native
+ * reconciliation. Keep this inventory separate so the task boundary remains
+ * visible while the guard combines all completed removal rules. */
+export const TASK_157_REMOVAL_RULES = Object.freeze({
+  paths: Object.freeze(["packages/sytui-jsx/src/scene.ts", "packages/sytui-jsx/src/render.ts"]),
+  modules: Object.freeze(["scene", "render"]),
+  symbols: Object.freeze([
+    "projectElement",
+    "projectElementWithMetadata",
+    "ProjectedElement",
+    "SceneProjectionOptions",
+    "renderElement",
+    "renderScene",
+    "RenderedElement",
+    "SceneRenderOptions",
+    "SceneRenderResult",
+    "renderCoreScene",
+    "createSceneRenderCache",
+    "defaultElementRenderCache",
+    "renderSceneWithCache",
+  ]),
+  byteSources: Object.freeze([]),
+});
+
 // Descriptive compatibility export for local callers of the first guard
 // version. It is the combined removal inventory, not a permitted-reference list.
 export const REMOVED_ENGINE_PATHS = Object.freeze([
   ...REMOVAL_RULES.paths,
   ...TASK_156_REMOVAL_RULES.paths,
+  ...TASK_157_REMOVAL_RULES.paths,
 ]);
+export const REMOVED_PROJECTION_PATHS = TASK_157_REMOVAL_RULES.paths;
 
-const TEXT_FILE = /\.(?:cjs|css|d\.ts|js|json|mjs|md|mdx|map|rs|toml|ts|tsx|ya?ml)$/u;
-const ARCHIVE_TEXT_FILE = /\.(?:cjs|css|d\.ts|js|json|mjs|md|mdx|map|toml|ts|tsx|ya?ml)$/u;
+const TEXT_FILE = /\.(?:[cm]?(?:js|ts|jsx|tsx)|d\.[cm]?ts|css|json|map|md|mdx|rs|toml|ya?ml)$/u;
+const ARCHIVE_TEXT_FILE =
+  /\.(?:[cm]?(?:js|ts|jsx|tsx)|d\.[cm]?ts|css|json|map|md|mdx|toml|ya?ml)$/u;
+const MODULE_EXTENSION = "(?:(?:\\.(?:d\\.[cm]?ts|[cm]?(?:js|ts|jsx|tsx)|map))*)";
 const GENERATED_OR_EXTERNAL_DIRECTORIES = new Set([
   ".agents",
   ".cache",
@@ -210,7 +238,7 @@ const REMOVAL_ASSERTION_PATHS = new Set([
   "packages/sytui-core/test/public-import.test.mjs",
 ]);
 const DIAGNOSTIC_CELL_WIDTH_PATH =
-  /(?:^|\/)(?:packages\/sytui-testing\/src\/diagnostics-(?:capture|visual|visual-types)|package\/dist\/diagnostics-(?:capture|visual|visual-types))\.(?:ts|d\.ts|js|map)$/u;
+  /(?:^|\/)(?:packages\/sytui-testing\/src\/diagnostics-(?:capture|visual|visual-types)|package\/dist\/diagnostics-(?:capture|visual|visual-types))\.(?:[cm]?(?:js|ts)|d\.[cm]?ts|map)$/u;
 const DIAGNOSTIC_CELL_WIDTH_LINES = Object.freeze([
   /^\s*(?:readonly\s+)?cellWidth\??:\s*number\s*[,;]?\s*$/u,
   /^\s*["']cellWidth["'],?\s*$/u,
@@ -218,7 +246,16 @@ const DIAGNOSTIC_CELL_WIDTH_LINES = Object.freeze([
   /^\s*const\s+(?:requestedCellWidth|cellWidth)\s*=.*\b(?:cellWidth|boundedOptionalInteger)\b.*$/u,
   /^\s*if\s*\(!cellWidth\.ok\b.*$/u,
   /^\s*cellWidth:\s*cellWidth\.value,\s*$/u,
+  /^\s*function\s+(?:paintSpans|fillCell|fillGlyph)\b[^\n]*\bcellWidth\b[^\n]*$/u,
   /^\s*(?:spendCaptureWork|fillCell|fillGlyph|const\s+(?:x|endX|insetX|glyphWidth))\b[^\n]*\bcellWidth\b.*$/u,
+]);
+const PACKED_MODULE_STEM_ALLOWLIST = new Map([
+  // These names belong to retained semantic packages, not retired modules.
+  // Keep each exception exact so copied engine modules still fail through the
+  // inventory and symbol checks.
+  ["@sytui/core", new Set(["render-artifacts", "render-state", "scene-admission"])],
+  ["@sytui/ui", new Set(["layout", "layout-primitives"])],
+  ["sytui", new Set(["render-root"])],
 ]);
 const LEGACY_BYTE_IDENTIFIERS = Object.freeze([
   "encodeTerminalTransaction",
@@ -237,7 +274,7 @@ const TERMINAL_BYTE_PATTERNS = Object.freeze([
 ]);
 
 function mergedRules(additionalRules = []) {
-  const records = [TASK_156_REMOVAL_RULES, ...additionalRules];
+  const records = [TASK_156_REMOVAL_RULES, TASK_157_REMOVAL_RULES, ...additionalRules];
   return {
     paths: uniqueStrings(records.flatMap((record) => record.paths ?? [])),
     modules: uniqueStrings(records.flatMap((record) => record.modules ?? [])),
@@ -339,7 +376,7 @@ function hasUnallowedSymbol(path, text, symbol) {
 
 function moduleReferencePatterns(moduleName) {
   const escaped = moduleName.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&");
-  const extension = "(?:\\.(?:d\\.ts|tsx?|m?js|cjs|map))?";
+  const extension = MODULE_EXTENSION;
   const loader =
     "(?:\\bimport\\s*(?:\\(\\s*)?|\\brequire(?:\\.resolve)?\\s*\\(\\s*|\\bcreateRequire\\s*\\(\\s*|\\b(?:from|export\\s+[^;]*?from)\\s*)";
   return [
@@ -355,7 +392,7 @@ function moduleReferencePatterns(moduleName) {
     // URL/path based loaders are also dynamic module references even though
     // they do not use a direct import declaration.
     new RegExp(
-      `\\b(?:new\\s+URL|import\\.meta\\.resolve)\\s*\\(\\s*["'\\x60]${escaped}${extension}["'\\x60]`,
+      `\\b(?:new\\s+URL|import\\.meta\\.resolve)\\s*\\(\\s*["'\\x60](?:\\.{0,2}/|[^"'\\x60\\s()]+/)?${escaped}${extension}["'\\x60]`,
       "u",
     ),
   ];
@@ -363,7 +400,7 @@ function moduleReferencePatterns(moduleName) {
 
 function legacyModuleReferencePatterns(moduleName, allowRelative) {
   const escaped = escapeRegExp(moduleName);
-  const extension = "(?:\\.(?:d\\.ts|tsx?|m?js|cjs|map))?";
+  const extension = MODULE_EXTENSION;
   const loader =
     "(?:\\bimport\\s*(?:\\(\\s*)?|\\brequire(?:\\.resolve)?\\s*\\(\\s*|\\bcreateRequire\\s*\\(\\s*|\\b(?:from|export\\s+[^;]*?from)\\s*)";
   const patterns = [
@@ -381,6 +418,10 @@ function legacyModuleReferencePatterns(moduleName, allowRelative) {
       new RegExp(`${loader}['\\x22\\x60]\\.{1,2}/${escaped}${extension}['\\x22\\x60]`, "u"),
       new RegExp(
         `${loader}['\\x22\\x60](?:\\.{1,2}/)+(?:src/)?${escaped}${extension}['\\x22\\x60]`,
+        "u",
+      ),
+      new RegExp(
+        `\\b(?:new\\s+URL|import\\.meta\\.resolve)\\s*\\(\\s*['\\x22\\x60](?:\\.{1,2}/)+${escaped}${extension}['\\x22\\x60]`,
         "u",
       ),
     );
@@ -444,15 +485,18 @@ function sourceViolations(relativePathValue, text, rules) {
   return [...new Set(violations)];
 }
 
-function legacySourceViolations(path, text) {
+function legacySourceViolations(path, text, options = {}) {
   const violations = [];
+  const allowRelative =
+    options.allowRelative === true ||
+    path.includes("packages/sytui-core/") ||
+    path === "@sytui/core";
   for (const removedPath of REMOVAL_RULES.paths) {
     if (hasUnallowedPathReference(path, text, removedPath)) {
       violations.push(`removed path ${removedPath}`);
     }
   }
   for (const moduleName of REMOVAL_RULES.modules) {
-    const allowRelative = path.includes("packages/sytui-core/") || path === "@sytui/core";
     if (
       legacyModuleReferencePatterns(moduleName, allowRelative).some((pattern) => pattern.test(text))
     ) {
@@ -494,12 +538,13 @@ function assertLegacyRepositoryRemoval(root) {
 function assertLegacyPackedRemoval(name, files, contents) {
   const moduleNames = REMOVAL_RULES.paths
     .filter((path) => path.includes("/src/"))
-    .map((path) => basename(path).replace(/\.tsx?$/u, ""));
+    .map((path) => packedModuleStem(basename(path)));
   for (const path of files) {
     const fileName = basename(path);
-    const stem = fileName.replace(/\.(?:d\.ts|tsx?|m?js|cjs|map)$/u, "");
+    const stem = packedModuleStem(fileName);
     const segments = path.split(/[\\/]/u);
-    if (moduleNames.includes(stem)) {
+    const allowedStem = PACKED_MODULE_STEM_ALLOWLIST.get(name)?.has(stem) === true;
+    if (!allowedStem && moduleNames.includes(stem)) {
       throw new Error(`packed ${name} includes a removed engine module: ${path}`);
     }
     if (segments.some((segment) => moduleNames.includes(segment))) {
@@ -511,7 +556,9 @@ function assertLegacyPackedRemoval(name, files, contents) {
     for (const [path, value] of contents) {
       if (!ARCHIVE_TEXT_FILE.test(path) || typeof value !== "string") continue;
       const sourcePath = name === "@sytui/core" ? "@sytui/core" : path;
-      for (const violation of legacySourceViolations(sourcePath, value)) {
+      for (const violation of legacySourceViolations(sourcePath, value, {
+        allowRelative: name === "@sytui/core",
+      })) {
         violations.push(`${path}: ${violation}`);
       }
     }
@@ -580,7 +627,10 @@ export function assertPackedRemoval(name, files, contents = new Map(), additiona
   const moduleNames = packedModuleNames(rules);
   for (const path of files) {
     const fileName = basename(path);
+    const stem = packedModuleStem(fileName);
+    const allowedStem = PACKED_MODULE_STEM_ALLOWLIST.get(name)?.has(stem) === true;
     if (
+      !allowedStem &&
       moduleNames.some((moduleName) => {
         const escaped = moduleName.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&");
         return new RegExp(`^${escaped}(?:[-.]|$)`, "u").test(fileName);
@@ -601,6 +651,10 @@ export function assertPackedRemoval(name, files, contents = new Map(), additiona
     }
   }
   assertTextInventory(entries, rules, `packed ${name}`);
+}
+
+function packedModuleStem(fileName) {
+  return fileName.replace(/(?:\.(?:d\.[cm]?ts|[cm]?(?:js|ts|jsx|tsx)|map))+$/u, "");
 }
 
 function escapeRegExp(value) {

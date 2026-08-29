@@ -200,7 +200,8 @@ function packedNativeAvailableFiles(tarball, environment) {
 function packedTextContents(name, tarball, files, environment) {
   const contents = new Map();
   for (const path of files) {
-    if (!/\.(?:cjs|css|d\.ts|js|json|mjs|md|mdx|map|toml|ts|tsx|ya?ml)$/u.test(path)) continue;
+    if (!/\.(?:[cm]?(?:js|ts|jsx|tsx)|d\.[cm]?ts|css|json|map|md|mdx|toml|ya?ml)$/u.test(path))
+      continue;
     contents.set(
       path,
       runCommand(TAR_COMMAND, ["-xOf", tarball, path], {
@@ -462,7 +463,7 @@ void input;
   if (name === "@sytui/testing") {
     return `
 import { captureFrameText, testRender } from ${JSON.stringify("@sytui/testing")};
-import { Text } from "@sytui/ui";
+import { Text } from "@sytui/jsx";
 
 const renderer = testRender(Text({ text: "ready" }));
 const frameText = captureFrameText(renderer.output.frame);

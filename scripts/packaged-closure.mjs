@@ -18,7 +18,8 @@ const RECORD_FIELDS = ["name", "version", "archive", "sha256", "bytes", "package
 const MANIFEST_FIELDS = ["schemaVersion", "sourceRevision", "packages", "examples"];
 const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
-const ARCHIVE_TEXT_FILE = /\.(?:cjs|css|d\.ts|js|json|mjs|md|mdx|map|toml|ts|tsx|ya?ml)$/u;
+const ARCHIVE_TEXT_FILE =
+  /\.(?:[cm]?(?:js|ts|jsx|tsx)|d\.[cm]?ts|css|json|map|md|mdx|toml|ya?ml)$/u;
 
 const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 

@@ -11,7 +11,8 @@ import { packagedClosureArchives } from "./packaged-closure.mjs";
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const ARCHIVE_TEXT_FILE = /\.(?:cjs|css|d\.ts|js|json|mjs|md|mdx|map|toml|ts|tsx|ya?ml)$/u;
+const ARCHIVE_TEXT_FILE =
+  /\.(?:[cm]?(?:js|ts|jsx|tsx)|d\.[cm]?ts|css|json|map|md|mdx|toml|ya?ml)$/u;
 
 function run(command, args, cwd, environment) {
   return execFileSync(command, args, {
