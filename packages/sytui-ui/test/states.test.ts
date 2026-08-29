@@ -1,4 +1,4 @@
-import { renderNative } from "./helpers.ts";
+import { renderNative, type NativeRendered } from "./helpers.ts";
 import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
 import { describe, expect, it } from "vitest";
 
@@ -25,9 +25,13 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function requireText(value: unknown): string {
-  if (typeof value !== "string") throw new Error("missing rendered text");
-  return value;
+function expectFrameLinesBounded(rendered: NativeRendered, columns: number): void {
+  const rowEnds = new Map<number, number>();
+  for (const span of rendered.cellFrame.spans) {
+    const end = span.startColumn + span.width;
+    rowEnds.set(span.row, Math.max(rowEnds.get(span.row) ?? 0, end));
+  }
+  for (const end of rowEnds.values()) expect(end).toBeLessThanOrEqual(columns);
 }
 
 function semanticValue(state: UIElement): string {
@@ -259,8 +263,14 @@ describe("@sytui/ui keyboard legend", () => {
     });
     expect(legend.children[0]?.props).not.toHaveProperty("commandId");
     expect(legend.children[0]?.children[0]?.props).toMatchObject({
-      text: "Ctrl+K Ctrl+C\ncomment line",
+      text: "Ctrl+K Ctrl+C  comment line",
     });
+    const inspectedRender = requireRender(
+      renderNative(legend, {
+        viewport: { columns: 20, rows: 8 },
+      }),
+    );
+    expectFrameLinesBounded(inspectedRender, 20);
     expect(legend.children[1]?.props).toMatchObject({
       semantics: {
         role: "listitem",
@@ -281,9 +291,16 @@ describe("@sytui/ui keyboard legend", () => {
         },
       ],
     });
-    const text = requireText(legend.children[0]?.children[0]?.props.text);
-    expect(text.includes("\n")).toBe(true);
-    expect(text.split("\n").every((line) => Array.from(line).length <= 20)).toBe(true);
+    expect(legend.children[0]?.children[0]?.props).toMatchObject({
+      text: "Control+Shift+P  open the command palette now",
+    });
+    const rendered = requireRender(
+      renderNative(legend, {
+        viewport: { columns: 20, rows: 8 },
+      }),
+    );
+    expect(rendered.cellFrame.columns).toBe(20);
+    expectFrameLinesBounded(rendered, 20);
     expect(legend.props).toMatchObject({
       style: { layout: { overflow: "clip" } },
     });
