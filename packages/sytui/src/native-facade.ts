@@ -50,6 +50,7 @@ import {
   assertNativeFacadeHealthy,
   recordNativeFacadeError,
   reportRecoverableNativeFacadeError,
+  scheduleNativeFacadeDisposal,
   takeNativeFacadeFailureRejection,
 } from "./native-facade-error.ts";
 import { assertNativeOutputAuthority } from "./native-output-authority.ts";
@@ -130,6 +131,7 @@ export class NativeFacadeBridge<State> {
   #disposed = false;
   #disposing = false;
   #started = false;
+  #terminalDisposalPending = false;
   #revision = 0n;
   #viewportEpoch = 0n;
   #committedViewportEpoch = 0n;
@@ -343,6 +345,7 @@ export class NativeFacadeBridge<State> {
 
   async dispose(): Promise<void> {
     if (this.#disposeOperation !== null) return this.#disposeOperation;
+    this.#started = false;
     this.#disposeRequested = true;
     const startOperation = this.#startOperation;
     const operation =
@@ -419,6 +422,7 @@ export class NativeFacadeBridge<State> {
             this.#pendingCommits,
             submission,
             recoveryFor,
+            this.#abortedRootEpochs,
           );
           if (recoveryFor !== undefined) {
             this.#nativeRecoveryTransactions.delete(recoveryFor);
@@ -436,6 +440,13 @@ export class NativeFacadeBridge<State> {
             recoveryTransactions: this.#nativeRecoveryTransactions,
             onRecoverableError: (cause) => this.#recordRecoverableOutputError(cause),
           }),
+        onTerminalFailure: (error) => {
+          const startup = this.#startOperation !== null;
+          if (startup) this.#terminalDisposalPending = true;
+          this.#recordError(error);
+          if (!startup)
+            scheduleNativeFacadeDisposal(this.dispose.bind(this), this.#recordError.bind(this));
+        },
         shouldAdmitCommit: (submission) =>
           shouldAdmitNativeCommit(submission, this.#abortedRootEpochs, this.#pendingCommitQueue),
         onCommitAcknowledged: (acknowledgement, reason, applied) =>
@@ -467,8 +478,10 @@ export class NativeFacadeBridge<State> {
       this.#started = true;
     } catch (error: unknown) {
       this.#recordError(error);
+      const terminalDisposalPending = this.#terminalDisposalPending;
+      this.#terminalDisposalPending = false;
       try {
-        if (!this.#disposeRequested) await this.#disposeNow();
+        if (!this.#disposeRequested || terminalDisposalPending) await this.#disposeNow();
       } catch (cleanupError: unknown) {
         throw new AggregateError([error, cleanupError], "native facade startup failed", {
           cause: cleanupError,
@@ -498,6 +511,10 @@ export class NativeFacadeBridge<State> {
         this.#pendingRootCommit = null;
         this.#preparedRootCommit = null;
         this.#committedRootCommit = null;
+        this.#pendingCommitQueue.length = 0;
+        this.#pendingCommits.clear();
+        this.#nativeRecoveryTransactions.clear();
+        this.#pendingNativePublications.length = 0;
         this.#removeRootCommit?.();
         this.#removeRootCommit = null;
         this.#removeInputIngress?.();
@@ -510,10 +527,6 @@ export class NativeFacadeBridge<State> {
       disposeFinalResources: (failures) => {
         this.#nativeRouteBridge = null;
         this.#inputAdmissions.length = 0;
-        this.#pendingCommitQueue.length = 0;
-        this.#pendingCommits.clear();
-        this.#nativeRecoveryTransactions.clear();
-        this.#pendingNativePublications.length = 0;
         this.#lastNativeCommit = null;
         const reconciler = this.#reconciler;
         this.#reconciler = null;
@@ -545,9 +558,7 @@ export class NativeFacadeBridge<State> {
       rejectPendingNativeInput: () =>
         this.#rejectPendingNativeInput(new Error("native facade bridge is disposing")),
       routeBridge: nativeRouteBridge,
-      setStarted: (started) => {
-        this.#started = started;
-      },
+      setStarted: (started) => (this.#started = started),
       tails: [() => this.#rootCommitTail, () => this.#backgroundTail, () => this.#outputTail],
     });
   }

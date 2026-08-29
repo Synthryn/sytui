@@ -23,6 +23,13 @@ export function reportRecoverableNativeFacadeError(
   }
 }
 
+export function scheduleNativeFacadeDisposal(
+  dispose: () => Promise<void>,
+  onError: (error: unknown) => void,
+): void {
+  void dispose().catch(onError);
+}
+
 export function takeNativeFacadeFailureRejection(
   getRejection: () => ((error: unknown) => void) | null,
   clearRejection: () => void,

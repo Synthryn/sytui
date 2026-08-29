@@ -99,6 +99,7 @@ class FakeNativeSession implements NativeSessionHandle {
   readonly resizes: Array<readonly [number, number]> = [];
   readonly output: Uint8Array[] = [];
   throwOnCommit = false;
+  recoveryAdmission: "accept" | "throw" | "reject" = "accept";
   emitAppliedCommit = true;
   reuseCommitTransactions = false;
   delayNextCommit = false;
@@ -115,8 +116,10 @@ class FakeNativeSession implements NativeSessionHandle {
   #lastApplied: NativeAppliedCommit | null = null;
   #failedCommitTransaction: string | null = null;
   #failedCommitRequiresRecovery = false;
+  #disposeCalls = 0;
 
   dispose(): void {
+    this.#disposeCalls += 1;
     this.#disposed = true;
     this.#wake = null;
     this.#delayedCommit = null;
@@ -131,6 +134,10 @@ class FakeNativeSession implements NativeSessionHandle {
     return this.#disposed;
   }
 
+  disposeCalls(): number {
+    return this.#disposeCalls;
+  }
+
   commit(bytes: Uint8Array) {
     return this.#commit(bytes);
   }
@@ -141,6 +148,14 @@ class FakeNativeSession implements NativeSessionHandle {
 
   #commit(bytes: Uint8Array, context?: NativeCommitContext) {
     if (this.throwOnCommit) throw new Error("native commit failed");
+    if (context?.recoveryOfTransaction !== undefined) {
+      if (this.recoveryAdmission === "throw") {
+        throw new Error("native recovery admission failed");
+      }
+      if (this.recoveryAdmission === "reject") {
+        return { accepted: false, transaction: "rejected", queued: 0, woke: false };
+      }
+    }
     this.commits.push(new Uint8Array(bytes));
     if (context !== undefined) this.contexts.push(context);
     this.#revision += 1;
@@ -775,6 +790,44 @@ function sourceWithSubscribeFailure(error: Error): AppSource<null> {
   };
 }
 
+function recoveryFacadeFixture(recoveryAdmission: FakeNativeSession["recoveryAdmission"]) {
+  const listener = { current: null as (() => void) | null };
+  const interaction = new InputInteractionHost({
+    commands: new CommandRegistry(),
+    dispatcher: new EventDispatcher(),
+    focus: new FocusManager(),
+    hitTester: new HitTester(),
+  });
+  expect(interaction.replaceArtifacts(nativeInteractionArtifacts())).toEqual({
+    ok: true,
+    value: true,
+  });
+  const cancelPendingDispatches = vi.spyOn(interaction, "cancelPendingDispatches");
+  const session = new FakeNativeSession();
+  session.recoveryAdmission = recoveryAdmission;
+  const ingressEvents: string[] = [];
+  const bridge = createNativeFacadeBridge({
+    source: sourceFixture(listener),
+    viewport: { columns: 80, rows: 24 },
+    interaction,
+    routeGeneration: "native-1",
+    sessionFactory: () => session,
+    inputIngressHost: {
+      attachNativeInputIngress: (): (() => void) => {
+        ingressEvents.push("attach");
+        return (): void => {
+          ingressEvents.push("remove");
+        };
+      },
+      stopNativeInputAdmissions: (): Promise<void> => {
+        ingressEvents.push("stop");
+        return Promise.resolve();
+      },
+    },
+  });
+  return { bridge, cancelPendingDispatches, ingressEvents, interaction, listener, session };
+}
+
 const renderContext: SytuiRenderContext = {
   events: Object.freeze([]),
   interaction: {
@@ -1030,6 +1083,54 @@ describe("native public facade bridge", () => {
     expect(bridge.lastError).toBe(null);
     expect(session.isDisposed()).toBe(false);
     await bridge.dispose();
+  });
+
+  it.each(["throw", "reject"] as const)(
+    "disposes every native facade resource after recovery admission %s",
+    async (recoveryAdmission) => {
+      const fixture = recoveryFacadeFixture(recoveryAdmission);
+
+      await fixture.bridge.start();
+      fixture.session.failNextDrainWithRecovery = true;
+      fixture.listener.current?.();
+
+      await expect(fixture.bridge.whenIdle()).rejects.toThrow(/recovery/iu);
+      await Promise.allSettled([fixture.bridge.dispose(), fixture.bridge.dispose()]);
+
+      expect(fixture.bridge.started).toBe(false);
+      expect(fixture.bridge.disposed).toBe(true);
+      expect(fixture.bridge.session).toBe(null);
+      expect(fixture.session.isDisposed()).toBe(true);
+      expect(fixture.session.disposeCalls()).toBe(1);
+      expect(fixture.cancelPendingDispatches).toHaveBeenCalledTimes(1);
+      expect(fixture.ingressEvents).toEqual(["attach", "stop", "remove"]);
+      expect(fixture.listener.current).toBe(null);
+    },
+  );
+
+  it("disposes every native facade resource after recovery publication fails", async () => {
+    const fixture = recoveryFacadeFixture("accept");
+
+    await fixture.bridge.start();
+    const artifacts = fixture.interaction.artifacts;
+    vi.spyOn(fixture.interaction, "artifacts", "get")
+      .mockReturnValueOnce(artifacts)
+      .mockReturnValueOnce(artifacts)
+      .mockReturnValue(null);
+    fixture.session.failNextDrainWithRecovery = true;
+    fixture.listener.current?.();
+
+    await expect(fixture.bridge.whenIdle()).rejects.toThrow(/publication|native target/iu);
+    await Promise.allSettled([fixture.bridge.dispose(), fixture.bridge.dispose()]);
+
+    expect(fixture.bridge.started).toBe(false);
+    expect(fixture.bridge.disposed).toBe(true);
+    expect(fixture.bridge.session).toBe(null);
+    expect(fixture.session.isDisposed()).toBe(true);
+    expect(fixture.session.disposeCalls()).toBe(1);
+    expect(fixture.cancelPendingDispatches).toHaveBeenCalledTimes(1);
+    expect(fixture.ingressEvents).toEqual(["attach", "stop", "remove"]);
+    expect(fixture.listener.current).toBe(null);
   });
 
   it("waits for native startup before disposing a pre-close bridge", async () => {

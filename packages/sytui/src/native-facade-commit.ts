@@ -32,6 +32,7 @@ export function registerNativeFacadeCommit(
   pendingCommits: Map<string, NativeFacadePendingCommit>,
   submission?: NativeCommitSubmission | Uint8Array,
   recoveryFor?: string,
+  abortedRootEpochs?: ReadonlySet<string>,
 ): void {
   if (recoveryFor !== undefined) {
     const pending = pendingCommits.get(recoveryFor);
@@ -43,13 +44,43 @@ export function registerNativeFacadeCommit(
     pendingCommits.set(transaction, replacement);
     return;
   }
-  const pending = pendingCommitQueue[0];
+  const pendingIndex = pendingCommitIndex(pendingCommitQueue, submission);
+  if (pendingIndex === -1) {
+    if (isAbortedRootSubmission(submission, abortedRootEpochs)) return;
+    throw new Error("native admission cannot be linked to its retained commit");
+  }
+  const pending = pendingCommitQueue[pendingIndex];
   if (pending === undefined || pendingCommits.has(transaction)) {
     throw new Error("native admission cannot be linked to its retained commit");
   }
   const replacement = replacePendingSubmission(pending, submission);
-  pendingCommitQueue.shift();
+  pendingCommitQueue.splice(pendingIndex, 1);
   pendingCommits.set(transaction, replacement);
+}
+
+function pendingCommitIndex(
+  pendingCommitQueue: readonly NativeFacadePendingCommit[],
+  submission: NativeCommitSubmission | Uint8Array | undefined,
+): number {
+  if (
+    submission === undefined ||
+    submission instanceof Uint8Array ||
+    submission.context === undefined
+  )
+    return pendingCommitQueue.length === 0 ? -1 : 0;
+  return pendingCommitQueue.findIndex((pending) => pending.context === submission.context);
+}
+
+function isAbortedRootSubmission(
+  submission: NativeCommitSubmission | Uint8Array | undefined,
+  abortedRootEpochs: ReadonlySet<string> | undefined,
+): boolean {
+  return (
+    submission !== undefined &&
+    !(submission instanceof Uint8Array) &&
+    submission.context !== undefined &&
+    abortedRootEpochs?.has(submission.context.rootEpoch) === true
+  );
 }
 
 function replacePendingSubmission(

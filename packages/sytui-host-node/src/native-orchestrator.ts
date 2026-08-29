@@ -16,6 +16,10 @@ import type {
   NativeSemanticEvent,
   NativeSessionHandle,
 } from "./native.ts";
+import {
+  reportNativeOrchestratorError,
+  reportNativeTerminalFailure,
+} from "./native-terminal-failure.ts";
 
 export interface NativeOrchestratorSourceChange {
   readonly kind: "controller" | "local-action" | "source" | "stream";
@@ -107,6 +111,8 @@ export interface NativeOrchestratorOptions {
   ) => void | Promise<void>;
   /** Flushes output produced by a final active native drain before teardown. */
   readonly beforeSessionDispose?: () => void | Promise<void>;
+  /** Reports a terminal native failure before orchestrator disposal begins. */
+  readonly onTerminalFailure?: (error: unknown) => void;
   readonly signal?: AbortSignal;
   readonly columns?: number;
   readonly rows?: number;
@@ -167,20 +173,6 @@ function nativeOrchestratorError(error: unknown): Error {
   return error instanceof Error ? error : new Error("native orchestrator failed", { cause: error });
 }
 
-function reportError(
-  onError: NativeOrchestratorOptions["onError"],
-  error: unknown,
-  onReporterError: (error: unknown) => void,
-): void {
-  if (onError === undefined) return;
-  try {
-    const result = onError(error);
-    if (result !== undefined) void result.catch(onReporterError);
-  } catch (reporterError: unknown) {
-    onReporterError(reporterError);
-  }
-}
-
 function isFullFrameSubmission(submission: NativeCommitSubmission | Uint8Array): boolean {
   return !(submission instanceof Uint8Array) && submission.context?.fullFrame === true;
 }
@@ -201,6 +193,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   readonly #onCommitFailure: NativeOrchestratorOptions["onCommitFailure"];
   readonly #shouldAdmitCommit: NativeOrchestratorOptions["shouldAdmitCommit"];
   readonly #onResizeAcknowledged: NativeOrchestratorOptions["onResizeAcknowledged"];
+  readonly #onTerminalFailure: NativeOrchestratorOptions["onTerminalFailure"];
   readonly #unsubscribe: () => void;
   readonly #slice: NativeSliceScheduler;
   #closed = false;
@@ -244,6 +237,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#shouldAdmitCommit = options.shouldAdmitCommit;
     this.#deferredSessionDispose = options.beforeSessionDispose !== undefined;
     this.#onResizeAcknowledged = options.onResizeAcknowledged;
+    this.#onTerminalFailure = options.onTerminalFailure;
     this.#resizePending =
       options.columns === undefined || options.rows === undefined
         ? null
@@ -550,7 +544,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
 
   #recordError(error: unknown): void {
     this.#lastError = error;
-    reportError(this.#onError, error, (reporterError: unknown) => {
+    reportNativeOrchestratorError(this.#onError, error, (reporterError: unknown) => {
       this.#lastError = reporterError;
     });
     if (error instanceof NativeCommitAdmissionError) this.#scheduleFatalDisposal(error);
@@ -563,6 +557,11 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       error ?? this.#lastError ?? new Error("native orchestrator entered a terminal failure");
     this.#settleAllCommits();
     this.#resizePending = null;
+    if (!this.#closed) {
+      reportNativeTerminalFailure(this.#onTerminalFailure, this.#terminalFailure, (failure) => {
+        this.#lastError ??= failure;
+      });
+    }
     if (this.#closed || this.#fatalDisposalScheduled) return;
     this.#closed = true;
     this.#pending = 0;

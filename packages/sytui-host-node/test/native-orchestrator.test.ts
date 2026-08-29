@@ -570,10 +570,14 @@ describe("native orchestrator", () => {
     const source = new FakeSource();
     const fixture = fakeSession({ appliedCommits: true, drainErrorTransaction: "1" });
     const errors: unknown[] = [];
+    const terminalFailures: unknown[] = [];
     const orchestrator = createNativeOrchestrator({
       source,
       session: fixture.session,
       onCommitFailure: () => undefined,
+      onTerminalFailure: (error) => {
+        terminalFailures.push(error);
+      },
       onCommitAcknowledged: () => undefined,
       onError: (error) => {
         errors.push(error);
@@ -590,6 +594,8 @@ describe("native orchestrator", () => {
     expect(orchestrator.closed).toBe(true);
     expect(fixture.session.isDisposed()).toBe(true);
     expect(errors.length).toBeGreaterThan(0);
+    expect(terminalFailures).toEqual([expect.any(Error)]);
+    expect(terminalFailures[0]).toMatchObject({ message: "native output failed" });
   });
 
   it("fails closed when a pending admission transaction is reused", async () => {
