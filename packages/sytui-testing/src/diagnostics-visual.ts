@@ -1,4 +1,4 @@
-import type { LayoutPlacement, SceneRenderInteraction } from "@sytui/core";
+import type { SceneRenderInteraction } from "@sytui/core";
 import {
   normalizeJsonValue,
   type CellFrame,
@@ -6,6 +6,7 @@ import {
   type SceneSnapshot,
 } from "@sytui/spec";
 import type { ComponentTestOutput } from "./component-renderer-types.ts";
+import type { NativeLayoutPlacement } from "./component-renderer-native-frame.ts";
 import { scenarioFailure, scenarioSuccess } from "./errors.ts";
 import { diagnosticContext, hashJson, copyClosedDataRecord } from "./diagnostics-shared.ts";
 import {
@@ -373,7 +374,9 @@ function layoutDiagnostic(
   });
 }
 
-function layoutPlacementDiagnostic(placement: LayoutPlacement): VisualInspectorLayoutPlacement {
+function layoutPlacementDiagnostic(
+  placement: NativeLayoutPlacement,
+): VisualInspectorLayoutPlacement {
   return Object.freeze({
     clippedRect: placement.clippedRect === null ? null : layoutRect(placement.clippedRect),
     contentRect: layoutRect(placement.contentRect),

@@ -1,7 +1,5 @@
 import {
   classifyHyperlinkUri,
-  type LayoutPlacement,
-  type LayoutResult,
   MAX_HYPERLINK_ENTRIES,
   MAX_HYPERLINK_METADATA_BYTES,
 } from "@sytui/core";
@@ -22,6 +20,50 @@ import {
 import type { NativeFrameSnapshot, NativeInteractionGeometry } from "@sytui/host-node";
 
 import type { ComponentSemanticRender } from "./component-renderer-commit.ts";
+
+/** A placement copied from the native geometry witness for diagnostics. */
+export interface NativeLayoutPlacement {
+  readonly id: string;
+  readonly ownerId: string | null;
+  readonly rect: Readonly<{
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  }>;
+  readonly contentRect: Readonly<{
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  }>;
+  readonly clippedRect: Readonly<{
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  }> | null;
+  readonly visible: boolean;
+  readonly isOverlay: boolean;
+  readonly zIndex: number;
+  readonly sourceOrder: number;
+}
+
+export interface NativeLayoutDiagnostic {
+  readonly code: string;
+  readonly nodeId: string;
+  readonly axis: string | null;
+}
+
+/** Native layout evidence retained as a read-only projection for diagnostics. */
+export interface NativeLayoutEvidence {
+  readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
+  readonly placements: readonly NativeLayoutPlacement[];
+  readonly activeConditions: readonly string[];
+  readonly diagnostics: readonly NativeLayoutDiagnostic[];
+  readonly canonicalJson: string;
+  readonly semanticHash: string;
+}
 
 export function nativeCellFrame(
   semantic: ComponentSemanticRender,
@@ -282,12 +324,12 @@ function compactColor(code: number): string {
   return colors[code] ?? "default";
 }
 
-export function nativeLayout(
+export function nativeLayoutEvidence(
   geometry: NativeInteractionGeometry,
   columns: number,
   rows: number,
-): LayoutResult {
-  const placements: LayoutPlacement[] = geometry.placements.map((placement) =>
+): NativeLayoutEvidence {
+  const placements: NativeLayoutPlacement[] = geometry.placements.map((placement) =>
     Object.freeze({
       id: placement.node,
       ownerId: placement.owner,

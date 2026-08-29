@@ -41,6 +41,12 @@ import {
 } from "./benchmarks-native-interaction.ts";
 import type { WorkloadExecution } from "./benchmarks-workloads.ts";
 
+const NATIVE_UNICODE_PROFILES = Object.freeze([
+  "sytui-unicode-17-narrow-v1",
+  "sytui-unicode-17-cjk-wide-v1",
+] as const);
+const NATIVE_W04_TEXT = "ASCII cafe\u0301 界🙂 family: 👨‍👩‍👧‍👦 नमस्ते\tend\nnext";
+
 export function runNativeW00(nowMicros: () => number): WorkloadExecution {
   const phases = emptyPhases();
   const counters = baseCounters();
@@ -301,6 +307,81 @@ export function runNativeW02(nowMicros: () => number): WorkloadExecution {
     });
   }
   return finish("5k-retained-tree-mutation-sweep", outcomes, phases, counters);
+}
+
+/** Exercise Unicode through the native frame witness, not a TypeScript renderer. */
+export function runNativeW04(nowMicros: () => number): WorkloadExecution {
+  const phases = emptyPhases();
+  const counters = baseCounters();
+  const outputs: JsonValue[] = [];
+  for (const profile of NATIVE_UNICODE_PROFILES) {
+    const commit = withNativeSession((session) =>
+      nativeCommit(
+        session,
+        nativeRootBatch(1, NATIVE_W04_TEXT, 80, 8),
+        nativeContext("1", "1", 80, 8, `w04-${profile}`),
+        phases,
+        nowMicros,
+      ),
+    );
+    const frame = commit.applied.nativeFrame;
+    if (frame === undefined) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+        `native W04 ${profile} did not publish frame evidence`,
+      );
+    }
+    const geometry = nativeGeometry(commit);
+    recordNativeCounters(counters, commit);
+    outputs.push({
+      frame: commit.applied.frame ?? null,
+      geometryHash: geometry.geometryHash,
+      nativeFrame: nativeFrameProof(frame, ["界", "🙂", "👨‍👩‍👧‍👦", "नमस्ते"]),
+      profile,
+    });
+  }
+  return finish("native-unicode-grapheme-and-width-evidence", outputs, phases, counters);
+}
+
+/** Exercise native composition across the sparse/full route dimensions. */
+export function runNativeW08(nowMicros: () => number): WorkloadExecution {
+  const phases = emptyPhases();
+  const counters = baseCounters();
+  const routes: JsonValue[] = [];
+  const dimensions = [
+    { columns: 1, rows: 1, spans: 0 },
+    { columns: 20, rows: 1, spans: 1 },
+    { columns: 80, rows: 24, spans: 6 },
+    { columns: 120, rows: 40, spans: 80 },
+  ] as const;
+  for (const route of ["direct", "multiplexer", "ssh-shaped"] as const) {
+    for (const size of dimensions) {
+      const commit = withNativeSession((session) =>
+        nativeCommit(
+          session,
+          nativeRootBatch(1, `${route}:${String(size.spans)}`, size.columns, size.rows),
+          nativeContext(
+            "1",
+            "1",
+            size.columns,
+            size.rows,
+            `w08-${route}-${String(size.columns)}x${String(size.rows)}`,
+          ),
+          phases,
+          nowMicros,
+        ),
+      );
+      recordNativeCounters(counters, commit);
+      const geometry = nativeGeometry(commit);
+      routes.push({
+        dimensions: size,
+        frame: commit.applied.nativeFrame?.frameHash ?? null,
+        geometryHash: geometry.geometryHash,
+        route,
+      });
+    }
+  }
+  return finish("native-sparse-full-composition-across-routes", routes, phases, counters);
 }
 
 export function runNativeW07(nowMicros: () => number): WorkloadExecution {

@@ -9,27 +9,27 @@ import {
   type NativeSessionHandle,
 } from "@sytui/host-node";
 import {
-  getUnicodeProfile,
+  DEFAULT_UNICODE_PROFILE,
   resolveStyleEnvironment,
   resolveTheme,
   resolvedThemeProfileHash,
   type ResolvedStyleEnvironment,
   type ResolvedTheme,
-  type SceneRenderInteraction,
-  type SceneRenderResult,
   type StyleEnvironment,
   type StyleTheme,
   type UnicodeProfileId,
 } from "@sytui/core";
-import { type CellFrame, type AccessibilitySnapshot, type SceneSnapshot } from "@sytui/spec";
+import type { AccessibilitySnapshot, SceneSnapshot } from "@sytui/spec";
 import { createComponentReconciler, type UIElement } from "@sytui/jsx";
 
 import type {
   ComponentTestNativeOutput,
   ComponentTestViewport,
+  NativeComponentRenderEvidence,
+  NativeRenderedComponent,
 } from "./component-renderer-types.ts";
 import type { ComponentSemanticRender } from "./component-renderer-commit.ts";
-import { nativeCellFrame, nativeLayout } from "./component-renderer-native-frame.ts";
+import { nativeCellFrame, nativeLayoutEvidence } from "./component-renderer-native-frame.ts";
 import {
   projectNativeArtifacts,
   projectNativeInteraction,
@@ -91,15 +91,7 @@ export interface NativeComponentRenderRequest {
 interface LegacyRenderedComponent {
   readonly element: UIElement;
   readonly scene: SceneSnapshot;
-  readonly result?: SceneRenderResult;
-}
-
-interface NativeRenderedComponent {
-  readonly element: UIElement;
-  readonly scene: SceneSnapshot;
-  readonly result: SceneRenderResult;
-  readonly cellFrame: CellFrame;
-  readonly interaction: SceneRenderInteraction;
+  readonly result?: NativeComponentRenderEvidence;
 }
 
 /** Owns the native session used by one component-test renderer. */
@@ -456,7 +448,7 @@ function resolvePresentation(source: ComponentSemanticRender): NativePresentatio
     themeProfileHash:
       source.themeProfileHash ??
       resolvedThemeProfileHash(themeResult.value, environmentResult.value),
-    unicodeProfileHash: getUnicodeProfile(source.unicodeProfile).hash,
+    unicodeProfileHash: nativeUnicodeProfileHash(source.unicodeProfile),
   });
 }
 
@@ -490,12 +482,12 @@ export function projectNativeComponentRender(
     interaction,
     geometry,
   );
-  const layout = nativeLayout(geometry, native.applied.columns, native.applied.rows);
+  const layout = nativeLayoutEvidence(geometry, native.applied.columns, native.applied.rows);
   const renderedInteraction = Object.freeze({
     ...interaction,
     hitRegions: projectedArtifacts.hitRegions,
   });
-  const result: SceneRenderResult = Object.freeze({
+  const result: NativeComponentRenderEvidence = Object.freeze({
     accessibility: projectedAccessibility,
     bindings: renderedInteraction.bindings,
     commandTargets: renderedInteraction.commandTargets,
@@ -520,6 +512,15 @@ export function projectNativeComponentRender(
     artifacts: projectedArtifacts,
     rendered,
   });
+}
+
+function nativeUnicodeProfileHash(profile: UnicodeProfileId | undefined): string {
+  switch (profile ?? DEFAULT_UNICODE_PROFILE) {
+    case "sytui-unicode-17-narrow-v1":
+      return "cd006bbe3a24d5834634e93e0dd679d8f04f050371d7aa8f07e553642d8a9a47";
+    case "sytui-unicode-17-cjk-wide-v1":
+      return "32bc84e3c54a0541a03eb05769af803f4c2dd17a037fb062341da903aed4793f";
+  }
 }
 
 function projectNativeAccessibility(

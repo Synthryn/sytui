@@ -1,7 +1,5 @@
-import type { SceneRenderResult } from "@sytui/core";
 import {
   EVENTS_REVISION,
-  type CellFrame,
   type SemanticEvent,
   type SemanticNodeProjection,
   type SemanticSnapshot,
@@ -13,15 +11,11 @@ import type {
   ComponentTestInput,
   ComponentTestNativeOutput,
   ComponentTestOutput,
+  NativeRenderedComponent,
 } from "./component-renderer-types.ts";
 
 export function outputFor(
-  rendered: Readonly<{
-    readonly scene: SceneSnapshot;
-    readonly result: SceneRenderResult;
-    readonly cellFrame: CellFrame;
-    readonly interaction: ComponentTestOutput["interaction"];
-  }>,
+  rendered: NativeRenderedComponent,
   trace: readonly SemanticEvent[],
   focusedNodeId: bigint | null,
   native: ComponentTestNativeOutput,

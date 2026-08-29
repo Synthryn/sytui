@@ -1,10 +1,4 @@
-import {
-  composeCellFrame,
-  frameFromUnicode,
-  renderUnicode,
-  type UnicodeRenderResult,
-} from "@sytui/core";
-import { serializeCanonicalJson, sha256Text, type CellFrame, type JsonValue } from "@sytui/spec";
+import { serializeCanonicalJson, sha256Text, type JsonValue } from "@sytui/spec";
 
 import {
   BenchmarkFailure,
@@ -17,7 +11,9 @@ import {
   runNativeW00,
   runNativeW01,
   runNativeW02,
+  runNativeW04,
   runNativeW07,
+  runNativeW08,
 } from "./benchmarks-native-workloads.ts";
 
 export interface WorkloadExecution {
@@ -37,10 +33,6 @@ interface MutableCounters {
   changedCells: number;
 }
 
-type ResultLike<Value> =
-  | Readonly<{ readonly ok: true; readonly value: Value }>
-  | Readonly<{ readonly ok: false; readonly error: Readonly<{ readonly code: string }> }>;
-
 const PHASES: readonly BenchmarkPhase[] = Object.freeze([
   "admission",
   "layout",
@@ -52,7 +44,6 @@ const PHASES: readonly BenchmarkPhase[] = Object.freeze([
   "native-input",
   "native-output",
 ]);
-const MIXED_TEXT = "ASCII cafe\u0301 界🙂 family: 👨‍👩‍👧‍👦 नमस्ते\tend\nnext";
 
 export function executeWorkload(
   workloadId: TierAWorkload,
@@ -186,67 +177,8 @@ function phase<Value>(
   }
 }
 
-function requireValue<Value>(result: ResultLike<Value>, operation: string): Value {
-  if (!result.ok) {
-    throw new BenchmarkFailure(
-      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-      `${operation} returned ${result.error.code}`,
-    );
-  }
-  return result.value;
-}
-
 function baseCounters(): MutableCounters {
   return emptyCounters();
-}
-
-function frameInput(columns: number, rows: number, spanCount: number) {
-  const spans: {
-    id: string;
-    row: number;
-    startColumn: number;
-    width: number;
-    text: string;
-    styleId: string;
-    linkId: string | null;
-    semanticOwner: string;
-    hitOwner: string | null;
-    sourceStart: number;
-    sourceEnd: number;
-  }[] = [];
-  const perRow = Math.max(1, Math.floor(columns / 2));
-  const total = Math.min(spanCount, perRow * rows);
-  for (let index = 0; index < total; index += 1) {
-    spans.push({
-      hitOwner: index % 2 === 0 ? "button" : null,
-      id: String(index),
-      linkId: null,
-      row: Math.floor(index / perRow),
-      semanticOwner: "surface",
-      sourceEnd: index + 1,
-      sourceStart: index,
-      startColumn: (index % perRow) * 2,
-      styleId: "primary",
-      text: index % 2 === 0 ? "界" : "x",
-      width: 2,
-    });
-  }
-  return {
-    columns,
-    cursor: { column: 0, row: 0, shape: "bar" as const, visible: true },
-    frameId: "1",
-    links: [],
-    rows,
-    sceneRevision: "1",
-    spans,
-    styles: [{ attributes: [], background: "default", foreground: "cyan", id: "primary" }],
-    themeProfileHash: "b".repeat(64),
-    unicodeProfileHash: "a".repeat(64),
-  };
-}
-
-function frameHash(frame: CellFrame): JsonValue {
-  return { cells: frame.cells.length, frameHash: frame.frameHash, spans: frame.spans.length };
 }
 
 function finish(
@@ -291,82 +223,11 @@ function runW03(nowMicros: () => number): WorkloadExecution {
 }
 
 function runW04(nowMicros: () => number): WorkloadExecution {
-  const phases = emptyPhases();
-  const counters = baseCounters();
-  const outputs: JsonValue[] = [];
-  for (const profile of ["sytui-unicode-17-narrow-v1", "sytui-unicode-17-cjk-wide-v1"] as const) {
-    const rendered: UnicodeRenderResult = phase(phases, "unicode", nowMicros, () =>
-      requireValue(
-        renderUnicode({
-          columns: 80,
-          hitOwner: "text",
-          profile,
-          rows: 8,
-          semanticOwner: "unicode",
-          text: MIXED_TEXT,
-          wrap: true,
-        }),
-        "unicode.render",
-      ),
-    );
-    const frame = phase(phases, "composition", nowMicros, () =>
-      requireValue(
-        frameFromUnicode({
-          columns: rendered.columns,
-          frameId: "1",
-          rows: rendered.rows,
-          sceneRevision: "1",
-          spans: rendered.spans,
-          themeProfileHash: "b".repeat(64),
-          unicodeProfileHash: rendered.profile.hash,
-        }),
-        "unicode.frame",
-      ),
-    );
-    counters.allocations += rendered.clusters.length + rendered.spans.length;
-    counters.bytes += JSON.stringify(frame).length;
-    counters.cellsScanned += frame.cells.length;
-    counters.changedCells += frame.spans.length;
-    counters.nodesVisited += rendered.clusters.length;
-    counters.writeCalls += 1;
-    outputs.push({
-      clusters: rendered.clusters.length,
-      diagnostics: rendered.diagnostics.length,
-      frame: frameHash(frame),
-      profile,
-      semanticHash: rendered.semanticHash,
-    });
-  }
-  return finish("ascii-cjk-combining-emoji-zwj-indic-controls", outputs, phases, counters);
+  return runNativeW04(nowMicros);
 }
 
 function runW08(nowMicros: () => number): WorkloadExecution {
-  const phases = emptyPhases();
-  const counters = baseCounters();
-  const routes: JsonValue[] = [];
-  for (const route of ["direct", "multiplexer", "ssh-shaped"] as const) {
-    for (const dimensions of [
-      { columns: 1, rows: 1, spans: 0 },
-      { columns: 20, rows: 1, spans: 1 },
-      { columns: 80, rows: 24, spans: 6 },
-      { columns: 120, rows: 40, spans: 80 },
-    ]) {
-      const frame = phase(phases, "composition", nowMicros, () =>
-        requireValue(
-          composeCellFrame(frameInput(dimensions.columns, dimensions.rows, dimensions.spans)),
-          "frame.route",
-        ),
-      );
-      counters.allocations += frame.spans.length;
-      counters.bytes += JSON.stringify(frame).length;
-      counters.cellsScanned += frame.cells.length;
-      counters.changedCells += frame.spans.length;
-      counters.nodesVisited += 1;
-      counters.writeCalls += 1;
-      routes.push({ dimensions, frame: frameHash(frame), route });
-    }
-  }
-  return finish("no-op-one-cell-one-row-sparse-full-across-routes", routes, phases, counters);
+  return runNativeW08(nowMicros);
 }
 
 function runW09(

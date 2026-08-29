@@ -326,7 +326,9 @@ function layoutSummary(output: ComponentTestOutput): RenderDiagnosticLayoutSumma
     maxRow = Math.max(maxRow, boundedCoordinate(placement.rect.y + placement.rect.height));
   });
   forEachBounded(output.rendered.layout.diagnostics, (diagnostic) => {
-    if (LAYOUT_DIAGNOSTICS.includes(diagnostic.code)) diagnostics[diagnostic.code] += 1;
+    if (diagnostic.code === "LAYOUT_CLAMPED" || diagnostic.code === "LAYOUT_PERCENTAGE_AUTO") {
+      diagnostics[diagnostic.code] += 1;
+    }
   });
   return Object.freeze({
     activeConditionCount: boundedLength(output.rendered.layout.activeConditions),
@@ -402,7 +404,7 @@ function metricsFor(
   output: ComponentTestOutput,
   options: RenderDiagnosticOptions,
 ): RenderDiagnosticMetrics | undefined {
-  const source = options.metrics === undefined ? output.rendered.metrics : options.metrics;
+  const source = options.metrics;
   if (source === undefined || source === null) return undefined;
   const values = [
     source.totalMs,

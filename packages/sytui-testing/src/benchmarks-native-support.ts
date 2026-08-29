@@ -174,14 +174,19 @@ function nativeBatch(operations: readonly SliceMutation[], transaction: number):
   });
 }
 
-export function nativeRootBatch(transaction: number, text: string): Uint8Array {
+export function nativeRootBatch(
+  transaction: number,
+  text: string,
+  columns = 80,
+  rows = 24,
+): Uint8Array {
   const root = nativeHandle(1);
   return nativeBatch(
     [
       { handle: root, kind: "create-root" },
       { handle: nativeHandle(2), kind: "create-text", parent: root, text },
-      nativeStyle(root, "width", nativeText("cells:80")),
-      nativeStyle(root, "height", nativeText("cells:24")),
+      nativeStyle(root, "width", nativeText(`cells:${String(columns)}`)),
+      nativeStyle(root, "height", nativeText(`cells:${String(rows)}`)),
     ],
     transaction,
   );

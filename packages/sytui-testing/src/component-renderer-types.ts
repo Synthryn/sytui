@@ -15,9 +15,10 @@ import type {
 } from "@sytui/host-node";
 import type {
   CommandInvocation,
+  ResolvedStyleEnvironment,
+  ResolvedTheme,
   SceneRenderInteraction,
   StyleStateSnapshot,
-  SceneRenderResult,
   StyleEnvironment,
   StyleTheme,
   UnicodeProfileId,
@@ -38,6 +39,8 @@ import type {
   InputSelection,
 } from "@sytui/jsx";
 import type { TextInputController } from "@sytui/controllers";
+
+import type { NativeLayoutEvidence } from "./component-renderer-native-frame.ts";
 
 export interface ComponentTestViewport {
   readonly columns: number;
@@ -90,9 +93,35 @@ export interface ComponentTestOutput {
   readonly frame: CellFrame;
   readonly cellFrame: CellFrame;
   readonly interaction: SceneRenderInteraction;
-  readonly rendered: SceneRenderResult;
+  /** Native visual evidence projected alongside the semantic artifacts. */
+  readonly rendered: NativeComponentRenderEvidence;
   /** Native commit and geometry evidence used for this public projection. */
   readonly native: ComponentTestNativeOutput;
+}
+
+/** Native visual evidence retained for diagnostics and compatibility queries. */
+export interface NativeComponentRenderEvidence {
+  readonly accessibility: AccessibilitySnapshot;
+  readonly bindings: SceneRenderInteraction["bindings"];
+  readonly commandTargets: SceneRenderInteraction["commandTargets"];
+  readonly frame: CellFrame;
+  readonly focusOrder: SceneRenderInteraction["focusOrder"];
+  readonly focusScopes: SceneRenderInteraction["focusScopes"];
+  readonly hitRegions: SceneRenderInteraction["hitRegions"];
+  readonly layout: NativeLayoutEvidence;
+  readonly parents: SceneRenderInteraction["parents"];
+  readonly styleEnvironment: ResolvedStyleEnvironment;
+  readonly targets: SceneRenderInteraction["targets"];
+  readonly theme: ResolvedTheme;
+}
+
+/** Internal projection that keeps semantic input next to its native evidence. */
+export interface NativeRenderedComponent {
+  readonly element: UIElement;
+  readonly scene: SceneSnapshot;
+  readonly result: NativeComponentRenderEvidence;
+  readonly cellFrame: CellFrame;
+  readonly interaction: SceneRenderInteraction;
 }
 
 export type ComponentTestNativeOutput = Readonly<{
