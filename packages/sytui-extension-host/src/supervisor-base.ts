@@ -193,13 +193,9 @@ export class SupervisedComponentBase {
     if (!this.runnerActive) {
       if (reason !== "close") return true;
       this.runnerForceDisposed = true;
-      try {
-        await this.runner.forceDispose(request);
-        return true;
-      } catch {
-        this.cleanupFailed = true;
-        return false;
-      }
+      const disposed = await this.runBoundedForceDispose(request);
+      if (!disposed) this.cleanupFailed = true;
+      return disposed;
     }
     try {
       const result = await this.executionGate.run(
@@ -231,21 +227,32 @@ export class SupervisedComponentBase {
 
   async bestEffortForceDispose(request: ComponentRunnerStopRequest): Promise<boolean> {
     this.runnerForceDisposed = true;
-    try {
-      await this.runner.forceDispose(request);
-      return true;
-    } catch {
-      return false;
-    }
+    return await this.runBoundedForceDispose(request);
   }
 
   async forceDispose(request: ComponentRunnerStopRequest): Promise<boolean> {
     this.cleanupFailed = true;
     this.runnerForceDisposed = true;
+    const disposed = await this.runBoundedForceDispose(request);
+    if (disposed) this.runnerActive = false;
+    return disposed;
+  }
+
+  private async runBoundedForceDispose(request: ComponentRunnerStopRequest): Promise<boolean> {
+    let disposalResolved = false;
     try {
-      await this.runner.forceDispose(request);
-      this.runnerActive = false;
-      return true;
+      const result = await this.executionGate.run(
+        this.admission.manifest.resourceProfile.hostCallMicros,
+        () => {
+          const disposal = (async (): Promise<void> => {
+            await this.runner.forceDispose(request);
+            disposalResolved = true;
+          })();
+          void disposal.catch(() => undefined);
+          return disposal;
+        },
+      );
+      return result.kind === "completed" && disposalResolved;
     } catch {
       return false;
     }

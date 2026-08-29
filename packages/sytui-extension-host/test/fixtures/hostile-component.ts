@@ -56,8 +56,45 @@ export class StopDeadlineExecutionGate implements ComponentExecutionGate {
     this.limits.push(limitMicros);
     this.#calls += 1;
     if (this.#calls === 1) return { kind: "completed", value: await operation() };
+    if (this.#calls === 2) {
+      void operation().catch(() => undefined);
+      return { kind: "deadline" };
+    }
+    return { kind: "completed", value: await operation() };
+  }
+}
+
+export class StopAndForceDisposeDeadlineExecutionGate implements ComponentExecutionGate {
+  readonly limits: number[] = [];
+  #calls = 0;
+
+  async run(
+    limitMicros: number,
+    operation: () => Promise<unknown>,
+  ): Promise<ComponentExecutionGateResult> {
+    this.limits.push(limitMicros);
+    this.#calls += 1;
+    if (this.#calls === 1) return { kind: "completed", value: await operation() };
     void operation().catch(() => undefined);
     return { kind: "deadline" };
+  }
+}
+
+export class StopFailureThenForceDisposeDeadlineExecutionGate implements ComponentExecutionGate {
+  readonly limits: number[] = [];
+  #calls = 0;
+
+  async run(
+    limitMicros: number,
+    operation: () => Promise<unknown>,
+  ): Promise<ComponentExecutionGateResult> {
+    this.limits.push(limitMicros);
+    this.#calls += 1;
+    if (this.#calls === 3) {
+      void operation().catch(() => undefined);
+      return { kind: "deadline" };
+    }
+    return { kind: "completed", value: await operation() };
   }
 }
 
@@ -103,6 +140,7 @@ export class HostileComponentRunner implements ComponentRunner {
   failTurn = false;
   failStop = false;
   neverStop = false;
+  neverForceDispose = false;
   forceDisposeThrows = false;
   forceDisposed = false;
 
@@ -140,10 +178,12 @@ export class HostileComponentRunner implements ComponentRunner {
     return this.failStop ? Promise.reject(new Error("hostile stop failure")) : Promise.resolve();
   }
 
-  forceDispose(request: ComponentRunnerStopRequest): void {
+  forceDispose(request: ComponentRunnerStopRequest): Promise<void> {
     this.forcedDisposals.push(request);
     if (this.forceDisposeThrows) throw new Error("hostile force disposal failure");
+    if (this.neverForceDispose) return new Promise<void>(() => undefined);
     this.forceDisposed = true;
+    return Promise.resolve();
   }
 }
 

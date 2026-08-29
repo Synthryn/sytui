@@ -30,7 +30,9 @@ import {
   AlwaysDeadlineExecutionGate,
   FakeComponentClock,
   HostileComponentRunner,
+  StopAndForceDisposeDeadlineExecutionGate,
   StopDeadlineExecutionGate,
+  StopFailureThenForceDisposeDeadlineExecutionGate,
 } from "./fixtures/hostile-component.ts";
 import { processBoundaryAvailability } from "../src/process-runner.ts";
 
@@ -394,6 +396,31 @@ describe("SyTUI supervised Component test host", () => {
     });
     expect(runner.forcedDisposals).toHaveLength(1);
     expect(host.snapshot.phase).toBe("closed");
+  });
+
+  it("bounds a never-settling force disposal before startup", async () => {
+    const runner = new HostileComponentRunner();
+    runner.neverForceDispose = true;
+    const gate = new AlwaysDeadlineExecutionGate();
+    const host = createHost(runner, gate);
+
+    const failure = requireFailure(await host.close());
+
+    expect(failure).toMatchObject({
+      code: "SYTUI_COMPONENT_RUNNER_DIED",
+      operation: "component.close",
+      terminalOutcome: "failed",
+    });
+    expect(gate.limits).toEqual([500]);
+    expect(runner.starts).toHaveLength(0);
+    expect(runner.forcedDisposals).toHaveLength(1);
+    expect(host.snapshot).toMatchObject({
+      phase: "failed",
+      cleanupFailed: true,
+      presentation: { restart: "close-pending" },
+    });
+    expect(requireFailure(await host.restart()).code).toBe("SYTUI_COMPONENT_INVALID_STATE");
+    expect(runner.starts).toHaveLength(0);
   });
 
   it("discards a deferred start result when close supersedes it", async () => {
@@ -2121,8 +2148,62 @@ describe("SyTUI supervised Component test host", () => {
     expect(closed).toEqual({ alreadyClosed: false, cleanupFailed: true });
     expect(runner.stops).toHaveLength(1);
     expect(runner.forcedDisposals).toEqual(runner.stops);
-    expect(gate.limits).toEqual([500, 500]);
+    expect(gate.limits).toEqual([500, 500, 500]);
     expect(host.snapshot).toMatchObject({ phase: "closed", cleanupFailed: true });
+  });
+
+  it("bounds a never-settling force disposal after a rejected stop", async () => {
+    const runner = new HostileComponentRunner();
+    runner.failStop = true;
+    runner.neverForceDispose = true;
+    const gate = new StopFailureThenForceDisposeDeadlineExecutionGate();
+    const host = createHost(runner, gate);
+    requireSuccess(await host.start());
+
+    const failure = requireFailure(await host.close());
+
+    expect(failure).toMatchObject({
+      code: "SYTUI_COMPONENT_RUNNER_DIED",
+      operation: "component.close",
+      terminalOutcome: "failed",
+    });
+    expect(gate.limits).toEqual([500, 500, 500]);
+    expect(runner.stops).toHaveLength(1);
+    expect(runner.forcedDisposals).toEqual(runner.stops);
+    expect(host.snapshot).toMatchObject({
+      phase: "failed",
+      cleanupFailed: true,
+      presentation: { restart: "close-pending" },
+    });
+    expect(requireFailure(await host.restart()).code).toBe("SYTUI_COMPONENT_INVALID_STATE");
+    expect(runner.starts).toHaveLength(1);
+  });
+
+  it("bounds a never-settling force disposal after a stop deadline", async () => {
+    const runner = new HostileComponentRunner();
+    runner.neverStop = true;
+    runner.neverForceDispose = true;
+    const gate = new StopAndForceDisposeDeadlineExecutionGate();
+    const host = createHost(runner, gate);
+    requireSuccess(await host.start());
+
+    const failure = requireFailure(await host.close());
+
+    expect(failure).toMatchObject({
+      code: "SYTUI_COMPONENT_RUNNER_DIED",
+      operation: "component.close",
+      terminalOutcome: "failed",
+    });
+    expect(gate.limits).toEqual([500, 500, 500]);
+    expect(runner.stops).toHaveLength(1);
+    expect(runner.forcedDisposals).toEqual(runner.stops);
+    expect(host.snapshot).toMatchObject({
+      phase: "failed",
+      cleanupFailed: true,
+      presentation: { restart: "close-pending" },
+    });
+    expect(requireFailure(await host.restart()).code).toBe("SYTUI_COMPONENT_INVALID_STATE");
+    expect(runner.starts).toHaveLength(1);
   });
 
   it("preserves automatic task cancellation receipts across failed close retries", async () => {
