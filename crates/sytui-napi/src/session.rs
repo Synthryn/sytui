@@ -213,6 +213,10 @@ impl CommitContext {
         ViewportSnapshot { columns: self.columns, rows: self.rows }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Commit context validation keeps all bounded witness fields together."
+    )]
     fn from_napi(context: NativeCommitContext) -> BindingResult<Self> {
         let parse = |value: String, label: &str| {
             value.parse::<u64>().map_err(|_| {
