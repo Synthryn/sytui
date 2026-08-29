@@ -51,6 +51,7 @@ describe("SyTUI showcase consumer", () => {
       expect(renderer.screen.getByRole("progressbar", { name: "release progress" })).toBeDefined();
       expect(renderer.screen.getByRole("document", { name: "styled status line" })).toBeDefined();
       expect(renderer.screen.getByRole("status", { name: "generic status preview" })).toBeDefined();
+      expect(renderer.output.interaction.targets).toHaveLength(301);
       expect(captureFrameText(renderer.frame)).toContain("surfaces");
       expect(
         renderer.native.applied.nativeFrame?.spans.map((span) => span.text).join(""),
