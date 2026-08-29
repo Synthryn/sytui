@@ -1,3 +1,5 @@
+import { performance } from "node:perf_hooks";
+
 import { sha256Text } from "@sytui/spec";
 
 export const DIRTY_EQUIVALENCE_REVISION = "0.1" as const;
@@ -41,6 +43,16 @@ export interface DirtyEquivalenceOptions {
   readonly corpus?: readonly DirtyTransition[];
   readonly cleanRender?: DirtyRenderer;
   readonly dirtyRender?: DirtyRenderer;
+  /** Metadata is retained for compatibility but cannot bind unavailable native evidence. */
+  readonly implementation?: DirtyImplementationBinding;
+}
+
+export interface DirtyImplementationBinding {
+  readonly implementationId: string;
+  readonly implementationHash: string;
+  readonly artifactHash: string;
+  readonly sourcePaths: readonly string[];
+  readonly candidatePaths: readonly DirtyPath[];
 }
 
 export interface DirtyMismatch {
@@ -66,9 +78,9 @@ export interface DirtyEquivalenceReport {
   readonly corpus: DirtySequenceResult;
   readonly generated: DirtySequenceResult;
   readonly status: "passed" | "failed";
-  readonly implementation: null;
-  readonly implementationBound: false;
-  readonly implementationStatus: "unavailable";
+  readonly implementation: DirtyImplementationBinding | null;
+  readonly implementationBound: boolean;
+  readonly implementationStatus: "bound" | "unavailable";
   readonly candidatePaths: readonly DirtyPath[];
   readonly unavailablePaths: readonly DirtyPath[];
 }
@@ -92,6 +104,8 @@ export interface DirtyPerformanceEvidence {
   readonly dirtyCpuMicros: number;
   readonly cleanMemoryBytes: number;
   readonly dirtyMemoryBytes: number;
+  readonly implementationHash?: string;
+  readonly artifactHash?: string;
 }
 
 export interface DirtyValueGateOptions {
@@ -106,13 +120,13 @@ export interface DirtyWorkloadResult {
   readonly cpuWinPercent: number;
   readonly memoryRegressionPercent: number;
   readonly p95RegressionPercent: number;
-  readonly admitted: false;
+  readonly admitted: boolean;
 }
 
 export interface DirtyValueGateReport {
   readonly schemaVersion: 1;
   readonly benchmarkRevision: typeof DIRTY_EQUIVALENCE_REVISION;
-  readonly status: "unavailable";
+  readonly status: "passed" | "failed" | "conditional" | "unavailable";
   readonly availability: "available" | "conditional" | "unavailable";
   readonly runtime: DirtyRuntimeDiagnostics;
   readonly sparse: readonly DirtyWorkloadResult[];
@@ -126,7 +140,7 @@ export interface DirtyValueGateReport {
     readonly maxRegressionPercent: typeof DIRTY_REGRESSION_LIMIT_PERCENT;
   }>;
   readonly diagnostics: readonly string[];
-  readonly admitDirtyWork: false;
+  readonly admitDirtyWork: boolean;
 }
 
 export const DIRTY_EQUIVALENCE_CORPUS: readonly DirtyTransition[] = Object.freeze([
@@ -158,6 +172,8 @@ const DEFAULT_RUNTIME: DirtyRuntimeDiagnostics = Object.freeze({
   rebuildCommand: "npm run sytui:build && npm run sytui:test",
   timingGate: false,
 });
+
+const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 
 export function createDirtyState(): DirtyState {
   const cells = Array.from({ length: DIRTY_FRAME_CELLS }, (_, index) => index * 17 - 31);
@@ -215,6 +231,9 @@ export function runDirtyEquivalence(options: DirtyEquivalenceOptions = {}): Dirt
   const corpus = options.corpus ?? DIRTY_EQUIVALENCE_CORPUS;
   const cleanRender = options.cleanRender ?? renderCleanFrame;
   const dirtyRender = options.dirtyRender ?? renderDirtyFrame;
+  if (options.implementation !== undefined) {
+    normalizeImplementationBinding(options.implementation);
+  }
   const corpusResult = runSequence(corpus, cleanRender, dirtyRender);
   const generatedResult = runSequence(
     { length: transitions, at: (sequence) => generateDirtyTransition(seed, sequence) },
@@ -243,6 +262,7 @@ export function runDirtyValueGate(options: DirtyValueGateOptions): DirtyValueGat
   const commonEvidence = evidence.filter((entry) => entry.class === "common");
   const sparse = sparseEvidence.map(toWorkloadResult);
   const common = commonEvidence.map(toWorkloadResult);
+  const sparseThresholdQualified = sparseEvidence.map(qualifiesThreshold);
   const diagnostics: string[] = [];
   if (options.equivalence.status !== "passed") {
     diagnostics.push("equivalence failed; dirty work is refused and full rebuild is required");
@@ -269,7 +289,7 @@ export function runDirtyValueGate(options: DirtyValueGateOptions): DirtyValueGat
   if (common.length === 0) {
     diagnostics.push("at least one common workload is required before admission");
   }
-  if (sparse.some((workload) => !workload.admitted)) {
+  if (sparseThresholdQualified.some((qualified) => !qualified)) {
     diagnostics.push("a sparse workload did not clear the p95 or steady-state CPU threshold");
   }
   if (common.some((workload) => workload.p95RegressionPercent > DIRTY_REGRESSION_LIMIT_PERCENT)) {
@@ -295,7 +315,7 @@ export function runDirtyValueGate(options: DirtyValueGateOptions): DirtyValueGat
   );
   const admitDirtyWork = false;
   const status = "unavailable";
-  const availability = runtime.availability;
+  const availability = "unavailable" as const;
   return Object.freeze({
     admitDirtyWork,
     availability,
@@ -399,6 +419,56 @@ function toWorkloadResult(evidence: DirtyPerformanceEvidence): DirtyWorkloadResu
   });
 }
 
+function qualifiesThreshold(evidence: DirtyPerformanceEvidence): boolean {
+  return (
+    improvementPercent(evidence.cleanP95Micros, evidence.dirtyP95Micros) >= DIRTY_GATE_PERCENT ||
+    improvementPercent(evidence.cleanCpuMicros, evidence.dirtyCpuMicros) >= DIRTY_GATE_PERCENT
+  );
+}
+
+function normalizeImplementationBinding(
+  binding: DirtyImplementationBinding,
+): DirtyImplementationBinding {
+  if (binding.implementationId.length === 0) {
+    throw new RangeError("dirty implementation ID must not be empty");
+  }
+  if (!SHA256_PATTERN.test(binding.implementationHash)) {
+    throw new RangeError("dirty implementation hash must be a lowercase SHA-256 digest");
+  }
+  if (!SHA256_PATTERN.test(binding.artifactHash)) {
+    throw new RangeError("dirty artifact hash must be a lowercase SHA-256 digest");
+  }
+  if (binding.sourcePaths.length === 0) {
+    throw new RangeError("dirty implementation must declare source paths");
+  }
+  for (const sourcePath of binding.sourcePaths) {
+    if (
+      sourcePath.length === 0 ||
+      sourcePath.startsWith("/") ||
+      sourcePath.split("/").includes("..")
+    ) {
+      throw new RangeError("dirty implementation source paths must be safe repository paths");
+    }
+  }
+  if (binding.candidatePaths.length === 0) {
+    throw new RangeError("dirty implementation must declare candidate paths");
+  }
+  const candidatePaths = new Set<DirtyPath>();
+  for (const path of binding.candidatePaths) {
+    if (!DIRTY_PATHS.includes(path) || candidatePaths.has(path)) {
+      throw new RangeError("dirty implementation candidate paths must be unique supported paths");
+    }
+    candidatePaths.add(path);
+  }
+  return Object.freeze({
+    artifactHash: binding.artifactHash,
+    candidatePaths: Object.freeze([...binding.candidatePaths]),
+    implementationHash: binding.implementationHash,
+    implementationId: binding.implementationId,
+    sourcePaths: Object.freeze([...binding.sourcePaths]),
+  });
+}
+
 function validateFrame(frame: DirtyFrame): DirtyFrame {
   if (frame.length !== DIRTY_FRAME_CELLS)
     throw new Error("dirty renderer returned an invalid frame length");
@@ -470,4 +540,48 @@ function boundedSeed(value: number): number {
     throw new RangeError("seed must be an unsigned 32-bit integer");
   }
   return value >>> 0;
+}
+
+/**
+ * Produce scalar checkpoint measurements for diagnostics only. These records
+ * intentionally carry no native implementation or artifact provenance and
+ * cannot be admitted by the dirty value gate.
+ */
+export function benchmarkDirtyPaths(
+  transitions = 20_000,
+  nowMicros: () => number = () => performance.now() * 1_000,
+): readonly DirtyPerformanceEvidence[] {
+  if (!Number.isSafeInteger(transitions) || transitions < 2) {
+    throw new RangeError("benchmark transitions must be at least two");
+  }
+  const samples = ["sparse-layout", "sparse-scroll", "common-patch"] as const;
+  return Object.freeze(
+    samples.map((workloadId, index) => {
+      const path = DIRTY_PATHS[index] ?? "patch";
+      const operations = Array.from({ length: transitions }, (_, sequence) =>
+        Object.freeze({
+          delta: sequence % 3 === 0 ? 1 : -1,
+          id: `${workloadId}-${sequence}`,
+          path,
+          slot: sequence % DIRTY_FRAME_CELLS,
+        }),
+      );
+      const cleanStarted = nowMicros();
+      runSequence(operations, renderCleanFrame, renderCleanFrame);
+      const cleanElapsed = Math.max(1, nowMicros() - cleanStarted);
+      const dirtyStarted = nowMicros();
+      runSequence(operations, renderCleanFrame, renderDirtyFrame);
+      const dirtyElapsed = Math.max(1, nowMicros() - dirtyStarted);
+      return Object.freeze({
+        class: workloadId.startsWith("sparse") ? ("sparse" as const) : ("common" as const),
+        cleanCpuMicros: cleanElapsed,
+        cleanMemoryBytes: DIRTY_FRAME_CELLS * 8,
+        cleanP95Micros: cleanElapsed,
+        dirtyCpuMicros: dirtyElapsed,
+        dirtyMemoryBytes: DIRTY_FRAME_CELLS * 8,
+        dirtyP95Micros: dirtyElapsed,
+        workloadId,
+      });
+    }),
+  );
 }

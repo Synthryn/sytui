@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DIRTY_EQUIVALENCE_CORPUS,
+  benchmarkDirtyPaths,
   dirtyRuntimeDiagnostics,
   renderCleanFrame,
   renderDirtyFrame,
@@ -104,10 +105,40 @@ describe("dirty equivalence and value gate", () => {
     });
 
     expect(report.status).toBe("unavailable");
+    expect(report.availability).toBe("unavailable");
+    expect(report.runtime.availability).toBe("available");
     expect(report.admitDirtyWork).toBe(false);
     expect(report.sparseWinPercent).toBe(30);
     expect(report.maxMemoryRegressionPercent).toBe(5);
     expect(report.sparse.every((workload) => !workload.admitted)).toBe(true);
+    expect(report.diagnostics.join(" ")).toContain("native dirty implementation evidence");
+    expect(report.diagnostics.join(" ")).not.toContain("did not clear the p95");
+  });
+
+  it("keeps scalar benchmark checkpoints fail-closed without native provenance", () => {
+    let nowMicros = 0;
+    const evidence = benchmarkDirtyPaths(2, () => {
+      nowMicros += 100;
+      return nowMicros;
+    });
+    const report = runDirtyValueGate({
+      equivalence: runDirtyEquivalence({ transitions: 8 }),
+      evidence,
+      runtime: dirtyRuntimeDiagnostics({
+        availability: "available",
+        dedicatedHost: true,
+        enabled: true,
+        reason: "test runtime",
+        timingGate: true,
+      }),
+    });
+
+    expect(evidence).toHaveLength(3);
+    expect(evidence.every((entry) => entry.implementationHash === undefined)).toBe(true);
+    expect(evidence.every((entry) => entry.artifactHash === undefined)).toBe(true);
+    expect(report.availability).toBe("unavailable");
+    expect(report.runtime.availability).toBe("available");
+    expect(report.admitDirtyWork).toBe(false);
     expect(report.diagnostics.join(" ")).toContain("authenticated native implementation");
   });
 
@@ -157,7 +188,8 @@ describe("dirty equivalence and value gate", () => {
     });
 
     expect(report.status).toBe("unavailable");
-    expect(report.availability).toBe("conditional");
+    expect(report.availability).toBe("unavailable");
+    expect(report.runtime.availability).toBe("conditional");
     expect(report.admitDirtyWork).toBe(false);
     expect(report.diagnostics.join(" ")).toContain("available dedicated runtime");
   });

@@ -101,6 +101,7 @@ export {
 } from "./benchmarks.ts";
 export {
   applyDirtyTransition,
+  benchmarkDirtyPaths,
   createDirtyState,
   DIRTY_EQUIVALENCE_CORPUS,
   DIRTY_EQUIVALENCE_REVISION,
@@ -118,6 +119,7 @@ export {
   type DirtyEquivalenceOptions,
   type DirtyEquivalenceReport,
   type DirtyFrame,
+  type DirtyImplementationBinding,
   type DirtyMismatch,
   type DirtyPath,
   type DirtyPerformanceEvidence,
