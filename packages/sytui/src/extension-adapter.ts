@@ -99,7 +99,8 @@ function createAdapter(
   signal: AbortSignal | undefined,
 ): SytuiExtensionAdapter {
   let disposed = false;
-  let closePromise: Promise<SytuiAdapterResult<ComponentCloseReceipt>> | null = null;
+  let inFlightClose: Promise<SytuiAdapterResult<ComponentCloseReceipt>> | null = null;
+  let successfulClose: Promise<SytuiAdapterResult<ComponentCloseReceipt>> | null = null;
   let detachSignal: (() => void) | undefined;
 
   const adapter: SytuiExtensionAdapter = {
@@ -138,23 +139,26 @@ function createAdapter(
   return Object.freeze(adapter);
 
   function close(): Promise<SytuiAdapterResult<ComponentCloseReceipt>> {
-    if (closePromise !== null) return closePromise;
+    if (successfulClose !== null) return successfulClose;
+    if (inFlightClose !== null) return inFlightClose;
     disposed = true;
     detachSignal?.();
     detachSignal = undefined;
     const attempt = invoke("close", () => supervisor.close());
-    closePromise = attempt;
+    inFlightClose = attempt;
     void attempt.then(
       (result) => {
-        if (!result.ok && closePromise === attempt) closePromise = null;
+        if (inFlightClose !== attempt) return undefined;
+        inFlightClose = null;
+        if (result.ok) successfulClose = attempt;
         return undefined;
       },
       () => {
-        if (closePromise === attempt) closePromise = null;
+        if (inFlightClose === attempt) inFlightClose = null;
         return undefined;
       },
     );
-    return closePromise;
+    return attempt;
   }
 
   function invoke<Value>(
