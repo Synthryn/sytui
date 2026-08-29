@@ -898,7 +898,7 @@ function normalizedCellsKey(cells) {
   return JSON.stringify(cells.map((cell) => normalizeMarkdownInline(cell)));
 }
 
-function exactDeclarations(line) {
+function exactDeclarations(line, { normalizeReviewer = true } = {}) {
   const taskIds = new Set();
   const taskFields = new Set();
   const findingHeaders = new Set();
@@ -920,7 +920,12 @@ function exactDeclarations(line) {
         }),
       );
     }
-    if (ROOT_REVIEWER_SEVERITY_PATTERN.test(candidate)) reviewerSeverities.add("reviewer");
+    if (
+      ROOT_REVIEWER_SEVERITY_PATTERN.test(candidate) ||
+      (normalizeReviewer && reviewerSeverityFromLine(candidate) !== undefined)
+    ) {
+      reviewerSeverities.add("reviewer");
+    }
     const cells = strictTableCells(candidate);
     if (cells === undefined) continue;
     if (cells.some(isFindingTableHeaderCell) && cells.some(isDispositionHeaderCell)) {
@@ -1201,9 +1206,14 @@ export function assertStructuralCensus(records, canonicalTaskIds = []) {
   const root = rootDeclarations(records);
   const canonicalTaskSet = new Set(canonicalTaskIds);
   for (const record of records) {
+    const normalizedReviewerSeverity = record.code
+      ? undefined
+      : reviewerSeverityFromLine(record.line);
     const renderedReviewerSeverity =
-      reviewerSeverityFromLine(record.visibleLine) ?? reviewerSeverityFromLine(record.content);
-    const declarations = exactDeclarations(record.line);
+      (record.code ? undefined : reviewerSeverityFromLine(record.visibleLine)) ??
+      (record.code ? undefined : reviewerSeverityFromLine(record.content)) ??
+      normalizedReviewerSeverity;
+    const declarations = exactDeclarations(record.line, { normalizeReviewer: !record.code });
     const hiddenOrNested = !record.rootBlock || record.unsupportedText.length > 0;
     if (!record.code && hiddenOrNested && declarations.findingHeaders.size > 0) {
       assertNoHiddenDuplicate("finding table declaration", record);
@@ -1216,7 +1226,8 @@ export function assertStructuralCensus(records, canonicalTaskIds = []) {
       record.unsupportedText.length === 0 &&
       (record.rootBlock || record.rootListItem) &&
       (!/severity/iu.test(record.line) ||
-        (ROOT_REVIEWER_SEVERITY_PATTERN.test(record.line) &&
+        ((ROOT_REVIEWER_SEVERITY_PATTERN.test(record.line) ||
+          normalizedReviewerSeverity !== undefined) &&
           renderedReviewerSeverity !== undefined))
     ) {
       continue;

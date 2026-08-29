@@ -431,6 +431,23 @@ void test("rejects nested and hidden reviewer records during structural census",
   }
 });
 
+void test("rejects normalized reviewer labels split by bounded inline Markdown", () => {
+  const source = fixturePlan([task("TASK-001")]);
+  const variants = [
+    "> Sever<!--x-->ity: P0\n> Final disposition: Implemented\n> Owning tasks: TASK-001",
+    "<!--\nSever<!--x-->ity: P1\nFinal disposition: Implemented\nOwning tasks: TASK-001\n-->",
+    "> **Sever**ity: P0\n> Final disposition: Implemented\n> Owning tasks: TASK-001",
+    "> Sev[erity](https://example.test): P1\n> Final disposition: Implemented\n> Owning tasks: TASK-001",
+    "> Sev&#101;rity: P0\n> Final disposition: Implemented\n> Owning tasks: TASK-001",
+  ];
+  for (const variant of variants) {
+    assert.throws(
+      () => validatePlan(`${source}\n${variant}`),
+      /hidden or masked duplicate reviewer finding declaration/u,
+    );
+  }
+});
+
 void test("allows reviewer format examples inside release fences", () => {
   const source = fixturePlan(
     CANONICAL_TASK_IDS.map((id) => task(id, "Complete")),
@@ -438,6 +455,13 @@ void test("allows reviewer format examples inside release fences", () => {
       "```text\nID:\nSeverity: P0\nFinal disposition: Implemented\nOwning tasks: TASK-001\n```\n",
   );
   assert.doesNotThrow(() => validatePlan(source, { mode: "release" }));
+
+  const normalizedExample = fixturePlan(
+    CANONICAL_TASK_IDS.map((id) => task(id, "Complete")),
+    `${canonicalDispositionTable()}\n\n` +
+      "```text\nSever<!--x-->ity: P0\nFinal disposition: Implemented\nOwning tasks: TASK-001\n```\n",
+  );
+  assert.doesNotThrow(() => validatePlan(normalizedExample, { mode: "release" }));
 });
 
 void test("bounds plan source size and line length before Markdown parsing", () => {
