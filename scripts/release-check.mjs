@@ -13,7 +13,11 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { assertSupportedReleaseHost, createReleaseEnvironment } from "./release-environment.mjs";
+import {
+  assertSupportedReleaseHost,
+  createReleaseEnvironment,
+  isAuthenticatedReleaseRustExecution,
+} from "./release-environment.mjs";
 import { assertPlan } from "./plan-validator.mjs";
 import { assertRustLegalAssets } from "./release-rust-legal.mjs";
 
@@ -637,6 +641,9 @@ export function assertNativeAggregateCandidate(root = ROOT) {
 }
 
 export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
+  if (!isAuthenticatedReleaseRustExecution(rustExecution)) {
+    throw new Error("release contract requires an authenticated pinned Rust execution");
+  }
   const rootManifest = readJson(join(root, "package.json"), "root package manifest", root);
   if (rootManifest.private !== true) throw new Error("release workspace root is publishable");
   if (rootManifest.license !== "MIT") throw new Error("release workspace root license is not MIT");
@@ -718,7 +725,7 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
   }
   assertPackageClosure(metadata, entries);
   assertLegalAssets(root, entries);
-  if (rustExecution !== undefined) assertRustLegalAssets(root, rustExecution);
+  assertRustLegalAssets(root, rustExecution);
   assertNoMigrationSwitches(root, entries);
   assertNativeConfig(nativeConfig(root));
 

@@ -162,6 +162,20 @@ export function runFixtureGit(fixture, args, environment = process.env) {
   return result.stdout;
 }
 
+export function refreshCargoLock(fixture) {
+  const result = spawnSync(
+    hostCargoExecutable(),
+    ["generate-lockfile", "--manifest-path", join(fixture, "Cargo.toml"), "--offline"],
+    {
+      cwd: fixture,
+      encoding: "utf8",
+      env: { ...process.env, CARGO_NET_OFFLINE: "true" },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+}
+
 export function writeTrustedRustupFixture(fixture, cargoOutput = "cargo 1.85.0 (fixture)\n") {
   const target = hostTarget();
   const channel = "1.85.0";

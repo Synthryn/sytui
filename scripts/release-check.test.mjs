@@ -31,10 +31,12 @@ import {
 } from "./release-check.mjs";
 import {
   runFixtureGit,
+  refreshCargoLock,
   writeAggregateCandidate,
   writeMinimalReleaseFixture,
   writeTrustedRustupFixture,
 } from "./release-check-fixture.mjs";
+import { assertRustLegalAssets } from "./release-rust-legal.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
@@ -53,12 +55,39 @@ function releaseEnvironmentDirectories(temporaryRoot) {
   );
 }
 
-void test("validates the checked-in release contract", () => {
-  const result = assertReleaseContract();
-  assert.equal(result.version, "0.0.0");
-  assert.equal(result.channel, "incubation-alpha");
-  assert.equal(result.packageNames.length, 11);
-  assert.equal(result.nativeCells, 8);
+function withRustExecution(fixture, callback) {
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-rust-legal-"));
+  try {
+    const execution = createReleaseEnvironment({ HOME: join(fixture, "home") }, fixture, {
+      temporaryRoot,
+    });
+    try {
+      return callback(execution);
+    } finally {
+      execution.cleanup();
+    }
+  } finally {
+    rmSync(temporaryRoot, { force: true, recursive: true });
+  }
+}
+
+void test("requires authenticated pinned Rust execution for the release contract", () => {
+  assert.throws(() => assertReleaseContract(), /authenticated pinned Rust execution/u);
+});
+
+void test("rejects a caller-injected Rust execution object", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    assert.throws(
+      () =>
+        assertReleaseContract(fixture, {
+          rustExecution: { cargo: process.execPath, environment: {} },
+        }),
+      /authenticated pinned Rust execution/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
 });
 
 void test("rejects a package that is no longer private", () => {
@@ -68,7 +97,12 @@ void test("rejects a package that is no longer private", () => {
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     manifest.private = false;
     writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
-    assert.throws(() => assertReleaseContract(fixture), /release sytui is publishable/u);
+    withRustExecution(fixture, (execution) => {
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /release sytui is publishable/u,
+      );
+    });
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
@@ -81,7 +115,12 @@ void test("rejects an exact internal pin that drifts", () => {
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     manifest.dependencies["@sytui/core"] = "^0.0.0";
     writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
-    assert.throws(() => assertReleaseContract(fixture), /pin is not exact/u);
+    withRustExecution(fixture, (execution) => {
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /pin is not exact/u,
+      );
+    });
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
@@ -91,7 +130,12 @@ void test("rejects a package omitted from the release closure", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
     rmSync(join(fixture, "packages/sytui-core"), { force: true, recursive: true });
-    assert.throws(() => assertReleaseContract(fixture), /package set is not/u);
+    withRustExecution(fixture, (execution) => {
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /package set is not/u,
+      );
+    });
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
@@ -106,7 +150,12 @@ void test("rejects an unlisted package directory in the root package universe", 
     const manifest = JSON.parse(readFileSync(join(rogue, "package.json"), "utf8"));
     manifest.name = "@example/rogue";
     writeFileSync(join(rogue, "package.json"), `${JSON.stringify(manifest)}\n`);
-    assert.throws(() => assertReleaseContract(fixture), /package set is not/u);
+    withRustExecution(fixture, (execution) => {
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /package set is not/u,
+      );
+    });
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
@@ -115,16 +164,24 @@ void test("rejects an unlisted package directory in the root package universe", 
 void test("rejects altered legal assets and native fallback metadata", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    const noticePath = join(fixture, "packages/sytui/THIRD-PARTY-NOTICES");
-    writeFileSync(noticePath, "altered\n");
-    assert.throws(() => assertReleaseContract(fixture), /differs from the source notice/u);
+    withRustExecution(fixture, (execution) => {
+      const noticePath = join(fixture, "packages/sytui/THIRD-PARTY-NOTICES");
+      writeFileSync(noticePath, "altered\n");
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /differs from the source notice/u,
+      );
 
-    cpSync(join(ROOT, "packages/sytui/THIRD-PARTY-NOTICES"), noticePath);
-    const configPath = join(fixture, "packages/sytui-host-node/native-artifacts.json");
-    const config = JSON.parse(readFileSync(configPath, "utf8"));
-    config.install.fallback = true;
-    writeFileSync(configPath, `${JSON.stringify(config)}\n`);
-    assert.throws(() => assertReleaseContract(fixture), /packaged-only/u);
+      cpSync(join(ROOT, "packages/sytui/THIRD-PARTY-NOTICES"), noticePath);
+      const configPath = join(fixture, "packages/sytui-host-node/native-artifacts.json");
+      const config = JSON.parse(readFileSync(configPath, "utf8"));
+      config.install.fallback = true;
+      writeFileSync(configPath, `${JSON.stringify(config)}\n`);
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /packaged-only/u,
+      );
+    });
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
@@ -202,6 +259,7 @@ void test("derives effective Rust members from Cargo metadata", () => {
           "$&\nsytui-implicit = { workspace = true }",
         ),
       );
+      refreshCargoLock(fixture);
       assert.throws(
         () => assertReleaseContract(fixture, { rustExecution: execution }),
         /sytui-implicit license is not MIT/u,
@@ -229,6 +287,123 @@ void test("derives effective Rust members from Cargo metadata", () => {
     rmSync(temporaryRoot, { force: true, recursive: true });
   }
 });
+
+void test("rejects an unlicensed workspace-excluded local path dependency", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const excludedDirectory = join(fixture, "crates/sytui-excluded");
+    mkdirSync(join(excludedDirectory, "src"), { recursive: true });
+    writeFileSync(
+      join(excludedDirectory, "Cargo.toml"),
+      '[package]\nname = "sytui-excluded"\nversion = "0.0.0"\nlicense = "ISC"\npublish = false\n',
+    );
+    writeFileSync(join(excludedDirectory, "src/lib.rs"), "");
+
+    const workspacePath = join(fixture, "Cargo.toml");
+    const workspaceSource = readFileSync(workspacePath, "utf8");
+    writeFileSync(
+      workspacePath,
+      workspaceSource.replace(
+        "[workspace]\n",
+        '[workspace]\nexclude = ["crates/sytui-excluded"]\n',
+      ),
+    );
+    const memberPath = join(fixture, "crates/sytui-napi/Cargo.toml");
+    const memberSource = readFileSync(memberPath, "utf8");
+    writeFileSync(
+      memberPath,
+      memberSource.replace(
+        "sytui-terminal = { workspace = true }",
+        '$&\nsytui-excluded = { path = "../sytui-excluded" }',
+      ),
+    );
+    refreshCargoLock(fixture);
+    withRustExecution(fixture, (execution) => {
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /sytui-excluded license is not MIT/u,
+      );
+    });
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test(
+  "rejects symlinked Rust manifests and target sources",
+  { skip: process.platform === "win32" },
+  () => {
+    const cases = [
+      [
+        "workspace manifest",
+        (fixture) => {
+          const path = join(fixture, "Cargo.toml");
+          const external = join(fixture, "outside-Cargo.toml");
+          const source = readFileSync(path);
+          writeFileSync(external, source);
+          rmSync(path);
+          symlinkSync(external, path);
+        },
+        /workspace manifest contains a symlink/u,
+      ],
+      [
+        "member manifest",
+        (fixture) => {
+          const path = join(fixture, "crates/sytui-napi/Cargo.toml");
+          const external = join(fixture, "outside-member-Cargo.toml");
+          const source = readFileSync(path);
+          writeFileSync(external, source);
+          rmSync(path);
+          symlinkSync(external, path);
+        },
+        /workspace Cargo target|workspace manifest contains a symlink|outside/u,
+      ],
+      [
+        "target source",
+        (fixture) => {
+          const path = join(fixture, "crates/sytui-engine/src");
+          const externalDirectory = mkdtempSync(join(tmpdir(), "sytui-rust-target-"));
+          writeFileSync(join(externalDirectory, "lib.rs"), readFileSync(join(path, "lib.rs")));
+          rmSync(path, { recursive: true });
+          symlinkSync(externalDirectory, path);
+          return () => rmSync(externalDirectory, { force: true, recursive: true });
+        },
+        /Cargo target .*source contains a symlink/u,
+      ],
+      [
+        "build script",
+        (fixture) => {
+          const path = join(fixture, "crates/sytui-napi/build.rs");
+          const externalDirectory = mkdtempSync(join(tmpdir(), "sytui-rust-build-"));
+          const external = join(externalDirectory, "build.rs");
+          writeFileSync(external, "fn main() {}\n");
+          symlinkSync(external, path);
+          const manifestPath = join(fixture, "crates/sytui-napi/Cargo.toml");
+          const manifest = readFileSync(manifestPath, "utf8");
+          writeFileSync(
+            manifestPath,
+            manifest.replace("[package]\n", '[package]\nbuild = "build.rs"\n'),
+          );
+          return () => rmSync(externalDirectory, { force: true, recursive: true });
+        },
+        /Cargo target .*source contains a symlink/u,
+      ],
+    ];
+    for (const [label, prepare, expected] of cases) {
+      const fixture = writeMinimalReleaseFixture();
+      let cleanup;
+      try {
+        cleanup = prepare(fixture);
+        withRustExecution(fixture, (execution) => {
+          assert.throws(() => assertRustLegalAssets(fixture, execution), expected, label);
+        });
+      } finally {
+        cleanup?.();
+        rmSync(fixture, { force: true, recursive: true });
+      }
+    }
+  },
+);
 
 void test("parses only the documented command modes", () => {
   assert.deepEqual(parseArguments([]), { help: false, publishDryRun: false });
@@ -992,11 +1167,17 @@ void test("rejects native cell config changes instead of deriving a new release 
   for (const [label, mutate] of mutations) {
     const fixture = writeMinimalReleaseFixture();
     try {
-      const configPath = join(fixture, "packages/sytui-host-node/native-artifacts.json");
-      const config = JSON.parse(readFileSync(configPath, "utf8"));
-      config.cells = mutate(config.cells);
-      writeFileSync(configPath, `${JSON.stringify(config)}\n`);
-      assert.throws(() => assertReleaseContract(fixture), /native artifact cells is not/u, label);
+      withRustExecution(fixture, (execution) => {
+        const configPath = join(fixture, "packages/sytui-host-node/native-artifacts.json");
+        const config = JSON.parse(readFileSync(configPath, "utf8"));
+        config.cells = mutate(config.cells);
+        writeFileSync(configPath, `${JSON.stringify(config)}\n`);
+        assert.throws(
+          () => assertReleaseContract(fixture, { rustExecution: execution }),
+          /native artifact cells is not/u,
+          label,
+        );
+      });
     } finally {
       rmSync(fixture, { force: true, recursive: true });
     }

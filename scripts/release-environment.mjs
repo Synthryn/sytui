@@ -64,9 +64,14 @@ const RELEASE_ENVIRONMENT_NAMES = Object.freeze([
 const CARGO_NOFOLLOW_FLAG = typeof fsConstants.O_NOFOLLOW === "number" ? fsConstants.O_NOFOLLOW : 0;
 const RELEASE_TOOLCHAIN_FILE = "release-toolchain.json";
 const RELEASE_TOOLCHAIN_SCHEMA = "0.1";
+const AUTHENTICATED_RELEASE_EXECUTIONS = new WeakSet();
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+export function isAuthenticatedReleaseRustExecution(value) {
+  return value !== null && typeof value === "object" && AUTHENTICATED_RELEASE_EXECUTIONS.has(value);
 }
 
 function readJsonFile(path, label) {
@@ -560,11 +565,13 @@ export function createReleaseEnvironment(
     });
     assertCargoConfigurationIsHermetic(environment, root);
     verifyRustToolchain(toolchain, toolchainChannel, environment);
-    return Object.freeze({
+    const execution = Object.freeze({
       cargo: toolchain.cargo,
       environment: Object.freeze(environment),
       cleanup,
     });
+    AUTHENTICATED_RELEASE_EXECUTIONS.add(execution);
+    return execution;
   } catch (error) {
     cleanup();
     throw error;
