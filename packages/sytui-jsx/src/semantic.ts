@@ -569,7 +569,10 @@ function declaredStyle(
   const semanticDisabled = semanticStateBoolean(element, "disabled");
   const styleState: StyleState = Object.freeze({
     active: committed?.active ?? false,
-    disabled: (baseline?.interaction.disabled ?? false) || (semanticDisabled ?? false),
+    disabled:
+      (baseline?.interaction.disabled ?? false) ||
+      (semanticDisabled ?? false) ||
+      (element.kind !== "overlay" && (committed?.disabled ?? false)),
     focus: committed?.focus ?? (state.focusedNodeId === null ? false : focused),
     focusWithin: committed?.focusWithin ?? (state.focusedNodeId === null ? false : focusWithin),
     hover: committed?.hover ?? false,
