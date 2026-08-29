@@ -43,6 +43,7 @@ import { immutableArray, immutableRecord } from "./detached-record.ts";
 
 const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
 const REFLECT_APPLY = Reflect.apply;
+const REFLECT_DEFINE_PROPERTY = Reflect.defineProperty;
 
 export class SupervisedComponent extends SupervisedComponentBase {
   readonly #runnerFactory: ComponentRunnerFactory | undefined;
@@ -792,7 +793,15 @@ function bindSupervisedComponentMethods(component: SupervisedComponent): void {
     }
     const bound = (...argumentsList: readonly unknown[]): unknown =>
       REFLECT_APPLY(method, component, argumentsList);
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- direct assignment avoids passing the private component to Object.defineProperty.
-    (component as unknown as Record<string, unknown>)[methodName] = bound;
+    if (
+      !REFLECT_DEFINE_PROPERTY(component, methodName, {
+        configurable: false,
+        enumerable: false,
+        writable: false,
+        value: bound,
+      })
+    ) {
+      throw new TypeError(`the supervised Component ${methodName} method could not be installed`);
+    }
   }
 }

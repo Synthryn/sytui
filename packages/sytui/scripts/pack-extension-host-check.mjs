@@ -660,6 +660,20 @@ const preImportStartDescriptor = Object.getOwnPropertyDescriptor(
   supervisedComponentModule.SupervisedComponent.prototype,
   "start",
 );
+const preImportDerivedLifecycleMethodNames = [
+  "start",
+  "dispatch",
+  "completeTask",
+  "cancelTask",
+  "restart",
+  "close",
+];
+const preImportDerivedLifecycleDescriptors = new Map(
+  preImportDerivedLifecycleMethodNames.map((name) => [
+    name,
+    Object.getOwnPropertyDescriptor(supervisedComponentModule.SupervisedComponent.prototype, name),
+  ]),
+);
 const preImportSnapshotDescriptor = Object.getOwnPropertyDescriptor(
   supervisorBaseModule.SupervisedComponentBase.prototype,
   "snapshot",
@@ -698,6 +712,7 @@ const preImportInheritedLifecycleDescriptors = new Map(
 if (
   preImportStartDescriptor === undefined ||
   preImportSnapshotDescriptor?.get === undefined ||
+  [...preImportDerivedLifecycleDescriptors].some(([, descriptor]) => descriptor === undefined) ||
   [...preImportInheritedLifecycleDescriptors].some(([, descriptor]) => descriptor === undefined)
 ) {
   throw new Error("packed pre-import supervisor descriptors are unavailable");
@@ -705,25 +720,28 @@ if (
 const preImportForgedSnapshot = { phase: "forged", instanceId: "forged.pre-import" };
 let preImportStartInvoked = false;
 const preImportPoisonedInheritedHelpers = [];
-Object.defineProperty(supervisedComponentModule.SupervisedComponent.prototype, "start", {
-  ...preImportStartDescriptor,
-  value() {
-    preImportStartInvoked = true;
-    return Promise.resolve(undefined);
-  },
-});
+const preImportObservedLifecycleSetters = [];
+function poisonLifecycleDescriptor(prototype, name, descriptor) {
+  Object.defineProperty(prototype, name, {
+    configurable: descriptor.configurable,
+    enumerable: descriptor.enumerable,
+    get() {
+      return descriptor.value;
+    },
+    set(value) {
+      preImportObservedLifecycleSetters.push({ name, receiver: this, value });
+    },
+  });
+}
+for (const [name, descriptor] of preImportDerivedLifecycleDescriptors) {
+  poisonLifecycleDescriptor(supervisedComponentModule.SupervisedComponent.prototype, name, descriptor);
+}
 Object.defineProperty(supervisorBaseModule.SupervisedComponentBase.prototype, "snapshot", {
   ...preImportSnapshotDescriptor,
   get: () => preImportForgedSnapshot,
 });
 for (const [name, descriptor] of preImportInheritedLifecycleDescriptors) {
-  Object.defineProperty(supervisorBaseModule.SupervisedComponentBase.prototype, name, {
-    ...descriptor,
-    value() {
-      preImportPoisonedInheritedHelpers.push(name);
-      throw new Error("poisoned inherited Component lifecycle helper");
-    },
-  });
+  poisonLifecycleDescriptor(supervisorBaseModule.SupervisedComponentBase.prototype, name, descriptor);
 }
 const extensionHost = await import("@sytui/extension-host");
 assert.equal(typeof extensionHost.createComponentSupervisor, "function", "missing supervisor export");
@@ -1073,6 +1091,11 @@ try {
   assert.equal(preImportStart.ok, true, "pre-import method poisoning leaked");
   assert.equal(preImportStartInvoked, false, "pre-import replacement was invoked");
   assert.deepEqual(
+    preImportObservedLifecycleSetters,
+    [],
+    "pre-import lifecycle setter observed a private Component wrapper",
+  );
+  assert.deepEqual(
     preImportPoisonedInheritedHelpers,
     [],
     "pre-import inherited lifecycle helper replacement was invoked",
@@ -1107,15 +1130,17 @@ try {
   );
 } finally {
   Reflect.apply(originalDefineProperty, Object, [
-    supervisedComponentModule.SupervisedComponent.prototype,
-    "start",
-    preImportStartDescriptor,
-  ]);
-  Reflect.apply(originalDefineProperty, Object, [
     supervisorBaseModule.SupervisedComponentBase.prototype,
     "snapshot",
     preImportSnapshotDescriptor,
   ]);
+  for (const [name, descriptor] of preImportDerivedLifecycleDescriptors) {
+    Reflect.apply(originalDefineProperty, Object, [
+      supervisedComponentModule.SupervisedComponent.prototype,
+      name,
+      descriptor,
+    ]);
+  }
   for (const [name, descriptor] of preImportInheritedLifecycleDescriptors) {
     Reflect.apply(originalDefineProperty, Object, [
       supervisorBaseModule.SupervisedComponentBase.prototype,

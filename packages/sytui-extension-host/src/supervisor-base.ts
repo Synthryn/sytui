@@ -22,6 +22,7 @@ import { SlidingWindowRateLimit } from "./rate-limit.ts";
 
 const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
 const REFLECT_APPLY = Reflect.apply;
+const REFLECT_DEFINE_PROPERTY = Reflect.defineProperty;
 
 export const EMPTY_PRESENTATION: ComponentPresentation = Object.freeze({ kind: "empty" });
 
@@ -555,8 +556,16 @@ function defineBoundMethod(
   }
   const bound = (...argumentsList: readonly unknown[]): unknown =>
     REFLECT_APPLY(method, component, argumentsList);
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- direct assignment avoids passing the private component to Object.defineProperty.
-  (component as unknown as Record<string, unknown>)[name] = bound;
+  if (
+    !REFLECT_DEFINE_PROPERTY(component, name, {
+      configurable: false,
+      enumerable: false,
+      writable: false,
+      value: bound,
+    })
+  ) {
+    throw new TypeError(`the supervised Component base ${name} method could not be installed`);
+  }
 }
 
 function isSupervisedComponentSnapshotGetter(
