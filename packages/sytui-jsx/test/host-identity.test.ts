@@ -270,15 +270,12 @@ describe("host identity reconciliation", () => {
     ).toHaveLength(0);
     const appends = result.batch.operations.filter((operation) => operation.kind === "append");
     expect(appends).toHaveLength(300);
-    expect(appends).toEqual(
-      expect.arrayContaining(
-        [...result.handles.entries()]
-          .filter(([identity]) => identity !== "root")
-          .map(([, child]) =>
-            expect.objectContaining({ parent: result.handles.get("root"), child }),
-          ),
-      ),
-    );
+    const rootHandle = result.handles.get("root");
+    expect(rootHandle).toBeDefined();
+    const expectedAppends = [...result.handles.entries()]
+      .filter(([identity]) => identity !== "root")
+      .map(([, child]) => ({ kind: "append" as const, parent: rootHandle, child }));
+    expect(appends).toEqual(expect.arrayContaining(expectedAppends));
     expect(result.batch.operations.at(-1)?.kind).toBe("commit");
   });
 
