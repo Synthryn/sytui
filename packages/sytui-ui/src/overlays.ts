@@ -6,6 +6,7 @@ import {
   type UIChild,
   type UIElement,
   type UIKey,
+  type UIPropValue,
   type UIActionBinding,
   type UILength,
   type UISemantics,
@@ -128,23 +129,36 @@ function addAnchorToOverlayElement(children: UIElement, anchorId: UIKey): UIElem
   // popover supplies a default only when that surface did not opt into one;
   // replacing it would silently change placement while leaving semantics
   // apparently unchanged.
-  if (children.kind === "overlay") {
-    if (children.props.anchorId !== undefined && children.props.anchorId !== null) {
-      return children;
-    }
-    return Object.freeze({
-      ...children,
-      props: Object.freeze({
-        ...children.props,
-        anchorId,
-      }),
-    });
-  }
+  const ownAnchor = children.kind === "overlay" ? children.props.anchorId : undefined;
+  if (ownAnchor !== undefined && ownAnchor !== null && !isUIKeyValue(ownAnchor)) return children;
+  const childAnchor =
+    ownAnchor === undefined || ownAnchor === null
+      ? anchorId
+      : isUIKeyValue(ownAnchor)
+        ? ownAnchor
+        : anchorId;
   const anchoredChildren = children.children.map((child) =>
-    addAnchorToOverlayElement(child, anchorId),
+    addAnchorToOverlayElement(child, childAnchor),
   );
-  if (anchoredChildren.every((child, index) => child === children.children[index])) return children;
-  return Object.freeze({ ...children, children: Object.freeze(anchoredChildren) });
+  const anchoredProps =
+    children.kind === "overlay" && (ownAnchor === undefined || ownAnchor === null)
+      ? Object.freeze({ ...children.props, anchorId })
+      : children.props;
+  if (
+    anchoredProps === children.props &&
+    anchoredChildren.every((child, index) => child === children.children[index])
+  ) {
+    return children;
+  }
+  return Object.freeze({
+    ...children,
+    props: anchoredProps,
+    children: Object.freeze(anchoredChildren),
+  });
+}
+
+function isUIKeyValue(value: UIPropValue): value is UIKey {
+  return typeof value === "string" || typeof value === "number" || typeof value === "bigint";
 }
 
 function containsOverlay(children: UIChild | undefined): boolean {

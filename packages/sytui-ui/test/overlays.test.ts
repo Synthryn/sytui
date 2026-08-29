@@ -228,6 +228,61 @@ describe("@sytui/ui overlays and editing", () => {
     expect(surface?.props.anchorId).toBe("nested-anchor");
   });
 
+  it("propagates an explicit anchor through nested overlay descendants", () => {
+    const nested = Overlay({
+      id: "nested-surface",
+      anchorId: "nested-anchor",
+      children: View({
+        children: Overlay({
+          id: "inner-surface",
+          layer: "popover",
+          semantics: { role: "region", name: "inner surface" },
+          children: Text({ text: "MENU" }),
+        }),
+      }),
+      layer: "popover",
+    });
+    const popover = Popover({
+      anchorId: "outer-anchor",
+      children: nested,
+      open: true,
+    });
+
+    const outer = popover.children[0];
+    const wrapper = outer?.children[0];
+    const inner = wrapper?.children[0];
+    expect(outer?.props.anchorId).toBe("nested-anchor");
+    expect(inner?.props.anchorId).toBe("nested-anchor");
+
+    const root = Stack({
+      children: [
+        Button({
+          id: "nested-anchor",
+          label: "anchor",
+          style: {
+            layout: { height: { kind: "cells", value: 1 }, width: { kind: "cells", value: 4 } },
+          },
+        }),
+        popover,
+      ],
+    });
+    const rendered = requireRender(
+      renderNative(root, {
+        baseRevision: null,
+        revision: 1n,
+        sessionGeneration: 1n,
+        viewport: { columns: 20, rows: 8 },
+      }),
+    );
+    const anchor = rendered.scene.nodes.find((node) => node.semantics?.name === "anchor");
+    const innerNode = rendered.scene.nodes.find((node) => node.semantics?.name === "inner surface");
+    expect(innerNode?.anchorId).toBe(anchor?.id);
+    expect(
+      rendered.result.layout.placements.find((placement) => placement.id === innerNode?.id),
+    ).toMatchObject({ rect: { x: 0, y: 2, width: 4, height: 1 }, isOverlay: true });
+    expect(rendered.result.frame.spans.map((span) => span.text).join("")).toContain("MENU");
+  });
+
   it("propagates a default anchor through a neutral wrapper", () => {
     const nested = Overlay({ children: Text({ text: "MENU" }), layer: "popover" });
     const popover = Popover({
@@ -239,6 +294,55 @@ describe("@sytui/ui overlays and editing", () => {
     const wrapper = popover.children[0];
     const surface = wrapper?.children[0];
     expect(surface?.props.anchorId).toBe("outer-anchor");
+  });
+
+  it("positions a wrapped nested surface from the propagated anchor", () => {
+    const root = Stack({
+      children: [
+        Button({
+          id: "anchor",
+          label: "anchor",
+          style: {
+            layout: { height: { kind: "cells", value: 1 }, width: { kind: "cells", value: 4 } },
+          },
+        }),
+        Popover({
+          id: "commands",
+          anchorId: "anchor",
+          open: true,
+          children: View({
+            children: View({
+              children: Overlay({
+                id: "surface",
+                layer: "popover",
+                semantics: { role: "region", name: "surface" },
+                children: Text({ text: "MENU" }),
+              }),
+            }),
+          }),
+        }),
+      ],
+    });
+
+    const rendered = requireRender(
+      renderNative(root, {
+        baseRevision: null,
+        revision: 1n,
+        sessionGeneration: 1n,
+        viewport: { columns: 20, rows: 8 },
+      }),
+    );
+    const anchor = rendered.scene.nodes.find((node) => node.semantics?.name === "anchor");
+    const surface = rendered.scene.nodes.find((node) => node.semantics?.name === "surface");
+    expect(anchor).toBeDefined();
+    expect(surface?.anchorId).toBe(anchor?.id);
+    expect(
+      rendered.result.layout.placements.find((entry) => entry.id === surface?.id),
+    ).toMatchObject({
+      rect: { x: 0, y: 2, width: 4, height: 1 },
+      isOverlay: true,
+    });
+    expect(rendered.result.frame.spans.map((span) => span.text).join("")).toContain("MENU");
   });
 
   it("makes closed overlays inert and zero-sized despite custom styles", () => {
