@@ -1,6 +1,7 @@
+import { renderNative, semanticRole, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
+import { type UIElement } from "@sytui/jsx";
 import {
   Diff,
   MAX_DIFF_INTRA_LINE_GRAPHEMES,
@@ -10,13 +11,12 @@ import {
   type DiffLineInput,
   type DiffSpan,
 } from "../src/index.ts";
-import { semanticRole } from "./helpers.ts";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
 const ROWS = 12;
 
-function renderAt(element: UIElement, columns: number): RenderedElement {
-  const rendered = renderElement(element, {
+function renderAt(element: UIElement, columns: number): NativeRendered {
+  const rendered = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,
@@ -65,7 +65,7 @@ function operationBudgetDiffRow(index: number, before: string, after: string): D
   return { id: index, kind: "added", content: after };
 }
 
-function expectBounded(rendered: RenderedElement, columns: number): void {
+function expectBounded(rendered: NativeRendered, columns: number): void {
   expect(rendered.cellFrame).toMatchObject({ columns, rows: ROWS });
   expect(rendered.cellFrame.cells).toHaveLength(columns * ROWS);
   for (const placement of rendered.result.layout.placements) {

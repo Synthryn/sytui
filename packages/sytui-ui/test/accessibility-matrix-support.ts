@@ -1,8 +1,9 @@
+import { renderNative, requireRender, type NativeRendered } from "./helpers.ts";
 import { fail } from "node:assert/strict";
 
 import { expect } from "vitest";
 
-import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
+import { type UIElement } from "@sytui/jsx";
 import type { AccessibilityNode, SceneNode } from "@sytui/spec";
 import {
   Button,
@@ -14,7 +15,6 @@ import {
   SecretInput,
   Switch,
 } from "../src/index.ts";
-import { requireRender } from "./helpers.ts";
 
 export function assertCatalogueViewport(columns: number, rows: number): number {
   let accessibilityCoverage = 0;
@@ -169,9 +169,9 @@ export function assertCustomSurfaceMatrix(): string {
   return text;
 }
 
-function renderExample(element: UIElement, columns: number, rows: number): RenderedElement {
+function renderExample(element: UIElement, columns: number, rows: number): NativeRendered {
   return requireRender(
-    renderElement(element, {
+    renderNative(element, {
       baseRevision: null,
       revision: 1n,
       sessionGeneration: 1n,
@@ -207,7 +207,7 @@ function expectedAccessibilityActions(node: SemanticSceneNode): AccessibilityNod
 }
 
 function accessibilityBounds(
-  placement: RenderedElement["result"]["layout"]["placements"][number] | undefined,
+  placement: NativeRendered["result"]["layout"]["placements"][number] | undefined,
 ): AccessibilityNode["bounds"] {
   const clippedRect = placement?.clippedRect;
   if (clippedRect === null || clippedRect === undefined) return null;

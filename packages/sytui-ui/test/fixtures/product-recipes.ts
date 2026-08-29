@@ -1,3 +1,4 @@
+import { renderNative } from "./helpers.ts";
 import {
   accessibility,
   createAccessibilitySnapshot,
@@ -21,7 +22,7 @@ import {
   type DeclarativePackageResources,
 } from "@sytui/extension-sdk";
 import { SYTUI_CORE_REVISION, type ResourceProfile, type SemanticState } from "@sytui/spec";
-import { jsx, renderElement, Text as NativeText, View, type UIElement } from "@sytui/jsx";
+import { jsx, Text as NativeText, View, type UIElement } from "@sytui/jsx";
 import {
   createSytuiAuthAdapter,
   createSytuiExternalEditorAdapter,
@@ -329,7 +330,7 @@ const themedTitle = jsx(Text, {
   glyph: provider.glyph("selection"),
   style: { paint: { foreground: provider.token("accent") } },
 });
-const renderedProduct = renderElement(View({ children: [themedTitle, ...componentRecipes] }), {
+const renderedProduct = renderNative(View({ children: [themedTitle, ...componentRecipes] }), {
   baseRevision: null,
   revision: 1n,
   sessionGeneration: 1n,

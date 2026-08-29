@@ -1,4 +1,12 @@
-import { createActionRegistry, renderElement } from "@sytui/jsx";
+import {
+  childAt,
+  dispatchPair,
+  nodeForCommand,
+  projectUi,
+  renderNative,
+  requireRender,
+} from "./helpers.ts";
+import { createActionRegistry } from "@sytui/jsx";
 import { TextInputController } from "@sytui/controllers";
 import { describe, expect, it } from "vitest";
 
@@ -7,7 +15,6 @@ import {
   SecretInput,
   type SecretInputProps,
 } from "../src/secret-input.ts";
-import { childAt, dispatchPair, nodeForCommand, projectUi, requireRender } from "./helpers.ts";
 
 describe("@sytui/ui SecretInput", () => {
   it("masks the visual value and redacts the semantic value", () => {
@@ -174,7 +181,7 @@ describe("@sytui/ui SecretInput", () => {
       error: "invalid value; try again",
       columns,
     });
-    const result = renderElement(input, {
+    const result = renderNative(input, {
       sessionGeneration: 1n,
       revision: 1n,
       baseRevision: null,

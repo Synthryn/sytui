@@ -1,3 +1,4 @@
+import { childAt, projectUi, renderNative, requireRender } from "./helpers.ts";
 import {
   ComboboxController,
   ContextMenuController,
@@ -9,8 +10,6 @@ import { describe, expect, it } from "vitest";
 import { Combobox } from "../src/combobox.ts";
 import { ContextMenu } from "../src/context-menu.ts";
 import { Menu } from "../src/menu.ts";
-import { childAt, projectUi, requireRender } from "./helpers.ts";
-import { renderElement } from "@sytui/jsx";
 
 const items = [
   { id: "open", label: "Open" },
@@ -156,7 +155,7 @@ describe("navigation catalogue", () => {
       ],
     });
     const rendered = requireRender(
-      renderElement(contextMenu, {
+      renderNative(contextMenu, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -277,7 +276,7 @@ describe("navigation catalogue", () => {
 
   it.each([20, 40, 80, 120])("keeps a loading menu frame bounded at %i columns", (columns) => {
     const rendered = requireRender(
-      renderElement(Menu({ label: "Actions", items, loading: true }), {
+      renderNative(Menu({ label: "Actions", items, loading: true }), {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -296,7 +295,7 @@ describe("navigation catalogue", () => {
     ];
     for (const element of elements) {
       const rendered = requireRender(
-        renderElement(element, {
+        renderNative(element, {
           sessionGeneration: 1n,
           revision: 1n,
           baseRevision: null,

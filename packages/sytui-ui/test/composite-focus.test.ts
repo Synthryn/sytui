@@ -1,7 +1,8 @@
+import { renderNative, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { FocusManager } from "@sytui/core";
-import { renderElement, View, type RenderedElement, type UIElement } from "@sytui/jsx";
+import { View, type UIElement } from "@sytui/jsx";
 import {
   Button,
   List,
@@ -16,8 +17,8 @@ import {
 } from "../src/index.ts";
 import type { SceneSnapshot } from "@sytui/spec";
 
-function render(element: UIElement): RenderedElement {
-  const result = renderElement(element, {
+function render(element: UIElement): NativeRendered {
+  const result = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,

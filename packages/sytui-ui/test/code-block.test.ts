@@ -1,4 +1,5 @@
-import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
+import { renderNative, type NativeRendered } from "./helpers.ts";
+import { type UIElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -29,8 +30,8 @@ function hasBoundedText(element: UIElement): boolean {
   return typeof text === "string" && text.length <= MAX_CODE_TOKEN_LENGTH;
 }
 
-function renderAt(element: UIElement, columns: number): RenderedElement {
-  const result = renderElement(element, {
+function renderAt(element: UIElement, columns: number): NativeRendered {
+  const result = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,
@@ -41,7 +42,7 @@ function renderAt(element: UIElement, columns: number): RenderedElement {
 }
 
 function expectBoundedPlacement(
-  placement: RenderedElement["result"]["layout"]["placements"][number],
+  placement: NativeRendered["result"]["layout"]["placements"][number],
   columns: number,
 ): void {
   const clipped = placement.clippedRect;

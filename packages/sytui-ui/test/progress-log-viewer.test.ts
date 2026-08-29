@@ -1,6 +1,7 @@
+import { renderNative, semanticRole, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
+import { type UIElement } from "@sytui/jsx";
 import {
   LogViewer,
   LOG_VIEWER_TRUNCATION_MARKER,
@@ -8,13 +9,12 @@ import {
   Progress,
   type LogViewerEntry,
 } from "../src/index.ts";
-import { semanticRole } from "./helpers.ts";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
 const ROWS = 12;
 
-function renderAt(element: UIElement, columns: number): RenderedElement {
-  const rendered = renderElement(element, {
+function renderAt(element: UIElement, columns: number): NativeRendered {
+  const rendered = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,
@@ -29,7 +29,7 @@ function textOf(element: UIElement): string {
   return (typeof value === "string" ? value : "") + element.children.map(textOf).join("");
 }
 
-function expectBounded(rendered: RenderedElement, columns: number): void {
+function expectBounded(rendered: NativeRendered, columns: number): void {
   expect(rendered.cellFrame).toMatchObject({ columns, rows: ROWS });
   expect(rendered.cellFrame.cells).toHaveLength(columns * ROWS);
   for (const placement of rendered.result.layout.placements) {

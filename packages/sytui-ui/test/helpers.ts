@@ -1,8 +1,22 @@
 import { expect } from "vitest";
 
+import {
+  createComponentTestRenderer,
+  type ComponentTestOutput,
+  type ComponentTestRendererOptions,
+} from "@sytui/testing";
 import { type UIActionContext, type UIElement } from "../src/index.ts";
-import { projectElement, type UIActionRegistry, type UIPropValue } from "@sytui/jsx";
+import { lowerSemanticTree, type UIActionRegistry, type UIPropValue } from "@sytui/jsx";
 import type { SceneSnapshot } from "@sytui/spec";
+
+export interface NativeRendered extends ComponentTestOutput {
+  readonly result: ComponentTestOutput["rendered"];
+}
+
+export interface NativeRenderOptions extends ComponentTestRendererOptions {
+  readonly baseRevision?: bigint | null;
+  readonly revision?: bigint;
+}
 
 export function childAt(element: UIElement, index: number): UIElement {
   const child = element.children[index];
@@ -44,7 +58,7 @@ export function propArrayItem(
 }
 
 export function projectUi(element: UIElement): SceneSnapshot {
-  const result = projectElement(element, {
+  const result = lowerSemanticTree(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,
@@ -52,6 +66,19 @@ export function projectUi(element: UIElement): SceneSnapshot {
   });
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
+}
+
+export function renderNative(
+  element: UIElement,
+  options: NativeRenderOptions = {},
+): { readonly ok: true; readonly value: NativeRendered } {
+  const { baseRevision: _baseRevision, revision: _revision, ...rendererOptions } = options;
+  const renderer = createComponentTestRenderer(element, rendererOptions);
+  const output = renderer.output;
+  const value = Object.freeze({ ...output, result: output.rendered });
+  const disposed = renderer.dispose();
+  if (!disposed.ok) throw new Error(disposed.error.code);
+  return { ok: true, value };
 }
 
 export function requireRender<Value>(result: {

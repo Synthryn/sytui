@@ -1,15 +1,16 @@
+import { renderNative, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { Chart, Stack, Transcript } from "../src/index.ts";
-import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
+import { type UIElement } from "@sytui/jsx";
 import type { SceneSnapshot } from "@sytui/spec";
 
 function isSharedPoint(node: SceneSnapshot["nodes"][number]): boolean {
   return node.semantics?.role === "listitem" && node.semantics.name === "shared";
 }
 
-function render(element: UIElement): RenderedElement {
-  const result = renderElement(element, {
+function render(element: UIElement): NativeRendered {
+  const result = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,

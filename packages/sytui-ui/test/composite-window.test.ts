@@ -1,8 +1,9 @@
+import { renderNative, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { FocusManager } from "@sytui/core";
 import { ListController, TableController, TreeController } from "@sytui/controllers";
-import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
+import { type UIElement } from "@sytui/jsx";
 import { createActionRegistry } from "../src/actions.ts";
 import { dispatchControllerAction } from "../src/controllers.ts";
 import { List } from "../src/list.ts";
@@ -20,8 +21,8 @@ const TWO_COLUMN_TABLE_ACTIVE_OFFSETS: Readonly<Record<(typeof VIEWPORTS)[number
   120: 3,
 };
 
-function renderAt(element: UIElement, columns: number, rows = 8): RenderedElement {
-  const result = renderElement(element, {
+function renderAt(element: UIElement, columns: number, rows = 8): NativeRendered {
+  const result = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,
@@ -32,25 +33,25 @@ function renderAt(element: UIElement, columns: number, rows = 8): RenderedElemen
 }
 
 function activeNode(
-  rendered: RenderedElement,
+  rendered: NativeRendered,
   role: "listitem" | "row" | "treeitem",
-): RenderedElement["scene"]["nodes"][number] | undefined {
+): NativeRendered["scene"]["nodes"][number] | undefined {
   return rendered.scene.nodes.find(
     (node) => node.semantics?.role === role && node.style.interaction.focusable,
   );
 }
 
 function requiredActiveNode(
-  rendered: RenderedElement,
+  rendered: NativeRendered,
   role: "listitem" | "row" | "treeitem",
-): RenderedElement["scene"]["nodes"][number] {
+): NativeRendered["scene"]["nodes"][number] {
   const active = activeNode(rendered, role);
   if (active === undefined) throw new Error(`missing active ${role}`);
   return active;
 }
 
 function assertActivePlacement(
-  rendered: RenderedElement,
+  rendered: NativeRendered,
   role: "listitem" | "row" | "treeitem",
 ): void {
   const active = activeNode(rendered, role);
@@ -68,7 +69,7 @@ function assertActivePlacement(
 }
 
 function assertPointerSelection(
-  rendered: RenderedElement,
+  rendered: NativeRendered,
   role: "listitem" | "row" | "treeitem",
 ): void {
   const active = activeNode(rendered, role);
@@ -83,7 +84,7 @@ function assertPointerSelection(
 }
 
 function assertHostFocusTrace(
-  rendered: RenderedElement,
+  rendered: NativeRendered,
   role: "listitem" | "row" | "treeitem",
 ): void {
   const active = requiredActiveNode(rendered, role);
@@ -95,13 +96,13 @@ function assertHostFocusTrace(
   expect(focus.state.focusedNodeId).toBe(nodeId);
 }
 
-function isTableRow(node: RenderedElement["scene"]["nodes"][number]): boolean {
+function isTableRow(node: NativeRendered["scene"]["nodes"][number]): boolean {
   return node.semantics?.role === "row" && (node.semantics.name?.startsWith("row ") ?? false);
 }
 
 function firstText(
-  rendered: RenderedElement,
-  node: RenderedElement["scene"]["nodes"][number],
+  rendered: NativeRendered,
+  node: NativeRendered["scene"]["nodes"][number],
 ): string | undefined {
   const pending = [...node.children];
   while (pending.length > 0) {
@@ -117,7 +118,7 @@ function firstText(
 
 describe("@sytui/ui bounded composite windows", () => {
   async function assertActiveAction(
-    rendered: RenderedElement,
+    rendered: NativeRendered,
     role: "listitem" | "row" | "treeitem",
     commandId: string,
   ): Promise<void> {
@@ -325,7 +326,7 @@ describe("@sytui/ui bounded composite windows", () => {
         label: `Item ${String(index)}`,
       }));
       const controller = new ListController({ items, selectedIndex: 73 });
-      const renderList = (): RenderedElement =>
+      const renderList = (): NativeRendered =>
         renderAt(List({ controller, items, maxVisibleItems: WINDOW_SIZE }), columns);
       const initial = renderList();
       const active = requiredActiveNode(initial, "listitem");
@@ -503,7 +504,7 @@ describe("@sytui/ui bounded composite windows", () => {
         })),
       ];
       const controller = new TreeController({ items, activeId: "node-73" });
-      const renderTree = (): RenderedElement =>
+      const renderTree = (): NativeRendered =>
         renderAt(Tree({ controller, items, maxVisibleItems: WINDOW_SIZE }), columns);
       const initial = renderTree();
       const active = requiredActiveNode(initial, "treeitem");

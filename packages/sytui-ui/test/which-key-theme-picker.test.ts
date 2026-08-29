@@ -1,9 +1,9 @@
+import { renderNative, requireRender } from "./helpers.ts";
 import { DEFAULT_THEME, defineKeymap, type StyleEnvironment } from "@sytui/core";
-import { renderElement, type UIElement } from "@sytui/jsx";
+import { type UIElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
 import { ThemePicker, ThemePreview, WhichKey } from "../src/index.ts";
-import { requireRender } from "./helpers.ts";
 
 function compileInspection() {
   const result = defineKeymap([
@@ -158,7 +158,7 @@ describe("@sytui/ui theme picker", () => {
     );
 
     const rendered = requireRender(
-      renderElement(picker, {
+      renderNative(picker, {
         baseRevision: null,
         revision: 1n,
         sessionGeneration: 1n,

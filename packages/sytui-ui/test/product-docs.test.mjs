@@ -68,7 +68,7 @@ test("keeps catalogue, accessibility, and extension recipes on public entrypoint
 
   for (const name of ["CATALOGUE", "CATALOGUE_MANIFEST", "verifyCatalogueHash", "AppShell"])
     assert.ok(name in ui, `missing public UI recipe export: ${name}`);
-  for (const name of ["jsx", "renderElement", "View"])
+  for (const name of ["jsx", "lowerSemanticTree", "View"])
     assert.equal(typeof jsx[name], "function", `missing public JSX recipe export: ${name}`);
   for (const name of ["createAccessibilitySnapshot", "openAccessibilityView"])
     assert.equal(typeof core[name], "function", `missing public accessibility export: ${name}`);
@@ -327,7 +327,7 @@ function parseProductSettings(value) {
 
 test("keeps the catalogue chart snapshot useful at the 20-column boundary", async () => {
   const ui = await import("@sytui/ui");
-  const jsx = await import("@sytui/jsx");
+  const testing = await import("@sytui/testing");
   const element = ui.Chart({
     id: "narrow-chart",
     columns: 20,
@@ -338,36 +338,35 @@ test("keeps the catalogue chart snapshot useful at the 20-column boundary", asyn
     ],
     valueSuffix: " jobs",
   });
-  const rendered = jsx.renderElement(element, {
-    baseRevision: null,
-    revision: 1n,
-    sessionGeneration: 1n,
+  const renderer = testing.createComponentTestRenderer(element, {
     viewport: { columns: 20, rows: 4 },
   });
-  assert.ok(rendered.ok);
-  assert.deepEqual(
-    {
-      viewport: {
-        columns: rendered.value.cellFrame.columns,
-        rows: rendered.value.cellFrame.rows,
+  try {
+    const rendered = renderer.output;
+    assert.deepEqual(
+      {
+        viewport: { columns: rendered.frame.columns, rows: rendered.frame.rows },
+        lines: frameLines(rendered.cellFrame),
+        semantic: rendered.accessibility.nodes.map(({ role, name, value }) => ({
+          role,
+          name,
+          value,
+        })),
       },
-      lines: frameLines(rendered.value.cellFrame),
-      semantic: rendered.value.result.accessibility.nodes.map(({ role, name, value }) => ({
-        role,
-        name,
-        value,
-      })),
-    },
-    {
-      viewport: { columns: 20, rows: 4 },
-      lines: ["compile: 3 jobs", "tests: 2 jobs", "", ""],
-      semantic: [
-        { role: "chart", name: "Builds", value: "compile: 3 jobs, tests: 2 jobs" },
-        { role: "listitem", name: "compile", value: "3 jobs" },
-        { role: "listitem", name: "tests", value: "2 jobs" },
-      ],
-    },
-  );
+      {
+        viewport: { columns: 20, rows: 4 },
+        lines: ["compile: 3 jobs", "tests: 2 jobs", "", ""],
+        semantic: [
+          { role: "chart", name: "Builds", value: "compile: 3 jobs, tests: 2 jobs" },
+          { role: "listitem", name: "compile", value: "3 jobs" },
+          { role: "listitem", name: "tests", value: "2 jobs" },
+        ],
+      },
+    );
+  } finally {
+    const disposed = renderer.dispose();
+    assert.equal(disposed.ok, true);
+  }
 });
 
 test("rejects broken relative links in product documentation", () => {

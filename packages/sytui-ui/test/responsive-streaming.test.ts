@@ -1,3 +1,4 @@
+import { renderNative, requireRender, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -5,7 +6,7 @@ import {
   TranscriptController,
   type StructuredToolPart,
 } from "@sytui/controllers";
-import { renderElement, type RenderedElement, type UIElement, type UIPropValue } from "@sytui/jsx";
+import { type UIElement, type UIPropValue } from "@sytui/jsx";
 
 import {
   AgentStream,
@@ -15,14 +16,13 @@ import {
   StructuredToolParts,
   Transcript,
 } from "../src/index.ts";
-import { requireRender } from "./helpers.ts";
 
 const VIEWPORTS = [20, 40, 80] as const;
 const ROWS = 24;
 
-function renderAt(element: UIElement, columns: number, rows = ROWS): RenderedElement {
+function renderAt(element: UIElement, columns: number, rows = ROWS): NativeRendered {
   return requireRender(
-    renderElement(element, {
+    renderNative(element, {
       sessionGeneration: 1n,
       revision: 1n,
       baseRevision: null,
@@ -31,11 +31,11 @@ function renderAt(element: UIElement, columns: number, rows = ROWS): RenderedEle
   );
 }
 
-function frameText(rendered: RenderedElement): string {
+function frameText(rendered: NativeRendered): string {
   return rendered.cellFrame.spans.map((span) => span.text).join("");
 }
 
-function boundedSurface(rendered: RenderedElement, columns: number, rows = ROWS): void {
+function boundedSurface(rendered: NativeRendered, columns: number, rows = ROWS): void {
   expect(rendered.cellFrame.columns).toBe(columns);
   expect(rendered.cellFrame.rows).toBe(rows);
   expect(rendered.cellFrame.cells).toHaveLength(columns * rows);
@@ -73,7 +73,7 @@ function required<Value>(value: Value | undefined, message: string): Value {
   return value;
 }
 
-function expectVisibleNode(rendered: RenderedElement, id: string, label: string): void {
+function expectVisibleNode(rendered: NativeRendered, id: string, label: string): void {
   expect(
     rendered.result.layout.placements.find((placement) => placement.id === id)?.visible,
     `${label} should remain visible`,

@@ -1,7 +1,8 @@
+import { childAt, renderNative, semanticRole, semanticValue } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { MAX_TRANSCRIPT_ENTRY_CONTENT_LENGTH, TranscriptController } from "@sytui/controllers";
-import { renderElement, type UIElement } from "@sytui/jsx";
+import { type UIElement } from "@sytui/jsx";
 import {
   CODE_TRUNCATION_MARKER,
   CodeBlock,
@@ -24,7 +25,6 @@ import {
   Transcript,
   TRANSCRIPT_TRUNCATION_MARKER,
 } from "../src/transcript.ts";
-import { childAt, semanticRole, semanticValue } from "./helpers.ts";
 
 function textOf(element: UIElement): string {
   const own = element.props.text;
@@ -73,7 +73,7 @@ function recreatedCountedChunkList(length: number, onRead: () => void, value = "
 }
 
 function renderAt(element: UIElement, columns: number) {
-  const rendered = renderElement(element, {
+  const rendered = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,

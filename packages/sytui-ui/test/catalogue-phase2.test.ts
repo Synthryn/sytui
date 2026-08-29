@@ -1,5 +1,6 @@
+import { renderNative, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
-import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
+import { type UIElement } from "@sytui/jsx";
 import {
   Accordion,
   Badge,
@@ -134,8 +135,8 @@ describe("SyTUI phase-two catalogue primitives", () => {
   });
 });
 
-function renderAt(element: UIElement, columns: number): RenderedElement {
-  const rendered = renderElement(element, {
+function renderAt(element: UIElement, columns: number): NativeRendered {
+  const rendered = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,

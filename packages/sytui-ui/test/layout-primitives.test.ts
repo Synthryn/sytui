@@ -1,3 +1,4 @@
+import { renderNative, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 import {
   Box,
@@ -9,7 +10,7 @@ import {
   Text,
   createViewportElement,
 } from "../src/index.ts";
-import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
+import { type UIElement } from "@sytui/jsx";
 
 const VIEWPORT = Object.freeze({ columns: 20, rows: 8 });
 
@@ -111,8 +112,8 @@ describe("public layout primitives", () => {
   });
 });
 
-function renderAt(element: UIElement): RenderedElement {
-  const rendered = renderElement(element, {
+function renderAt(element: UIElement): NativeRendered {
+  const rendered = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,
@@ -123,15 +124,15 @@ function renderAt(element: UIElement): RenderedElement {
 }
 
 function placement(
-  rendered: RenderedElement,
+  rendered: NativeRendered,
   id: number,
-): RenderedElement["result"]["layout"]["placements"][number] {
+): NativeRendered["result"]["layout"]["placements"][number] {
   const value = rendered.result.layout.placements.find((candidate) => candidate.id === String(id));
   if (value === undefined) throw new Error(`missing placement ${String(id)}`);
   return value;
 }
 
-function expectBounded(rendered: RenderedElement): void {
+function expectBounded(rendered: NativeRendered): void {
   expect(rendered.cellFrame).toMatchObject({ columns: VIEWPORT.columns, rows: VIEWPORT.rows });
   expect(rendered.cellFrame.cells).toHaveLength(VIEWPORT.columns * VIEWPORT.rows);
   for (const current of rendered.result.layout.placements) {

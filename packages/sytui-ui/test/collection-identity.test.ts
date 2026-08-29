@@ -1,7 +1,8 @@
+import { renderNative, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { Breadcrumb, DataGrid, List, Stack, Table, Tree } from "../src/index.ts";
-import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
+import { type UIElement } from "@sytui/jsx";
 
 function childIds(element: UIElement, offset: number): readonly string[] {
   return element.children.slice(offset).map((child) => {
@@ -17,8 +18,8 @@ function childAt(element: UIElement, index: number): UIElement {
   return child;
 }
 
-function render(element: UIElement): RenderedElement {
-  const result = renderElement(element, {
+function render(element: UIElement): NativeRendered {
+  const result = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,
@@ -39,11 +40,11 @@ function descendantIds(element: UIElement): readonly string[] {
   return ids;
 }
 
-function isBreadcrumbItem(node: RenderedElement["scene"]["nodes"][number]): boolean {
+function isBreadcrumbItem(node: NativeRendered["scene"]["nodes"][number]): boolean {
   return node.semantics?.role === "button" || node.semantics?.role === "link";
 }
 
-function isAlphaListItem(node: RenderedElement["scene"]["nodes"][number]): boolean {
+function isAlphaListItem(node: NativeRendered["scene"]["nodes"][number]): boolean {
   return node.semantics?.role === "listitem" && node.semantics.name === "alpha";
 }
 

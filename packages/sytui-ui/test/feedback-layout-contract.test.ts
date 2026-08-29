@@ -1,14 +1,20 @@
-import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
+import {
+  childAt,
+  propArrayItem,
+  renderNative,
+  requireRender,
+  type NativeRendered,
+} from "./helpers.ts";
+import { type UIElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
 import { Alert, ConfirmDialog, Progress, SplitPane, Text, Toast } from "../src/index.ts";
-import { childAt, propArrayItem, requireRender } from "./helpers.ts";
 
 const ROWS = 16;
 
-function renderAt(element: UIElement, columns: number): RenderedElement {
+function renderAt(element: UIElement, columns: number): NativeRendered {
   return requireRender(
-    renderElement(element, {
+    renderNative(element, {
       sessionGeneration: 1n,
       revision: 1n,
       baseRevision: null,
@@ -17,7 +23,7 @@ function renderAt(element: UIElement, columns: number): RenderedElement {
   );
 }
 
-function expectBounded(rendered: RenderedElement, columns: number): void {
+function expectBounded(rendered: NativeRendered, columns: number): void {
   expect(rendered.cellFrame).toMatchObject({ columns, rows: ROWS });
   expect(rendered.cellFrame.cells).toHaveLength(columns * ROWS);
   for (const placement of rendered.result.layout.placements) {

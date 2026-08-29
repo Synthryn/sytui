@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createInputInteractionArtifactSnapshot, type NativeFrameSnapshot } from "@sytui/host-node";
-import { createViewportElement, Overlay, Portal, Text, View, renderElement } from "@sytui/jsx";
+import { createViewportElement, Overlay, Portal, Text, View } from "@sytui/jsx";
 
 import { testRender } from "../src/component-renderer.ts";
 import {
@@ -214,7 +214,7 @@ describe("component renderer authority", () => {
   });
 
   it("projects deliberately divergent native text and geometry into public output", () => {
-    const renderedResult = renderElement(
+    const sourceRenderer = testRender(
       View({
         children: Text({ text: "typescript source" }),
         style: {
@@ -228,7 +228,8 @@ describe("component renderer authority", () => {
         viewport: { columns: 24, rows: 2 },
       },
     );
-    const rendered = requireRendered(renderedResult);
+    const source = sourceRenderer.output;
+    const rendered = Object.freeze({ ...source, result: source.rendered });
     const artifacts = createInputInteractionArtifactSnapshot({
       accessibility: rendered.result.accessibility,
       bindings: rendered.result.bindings,
@@ -322,6 +323,7 @@ describe("component renderer authority", () => {
         visibleCount: geometry.placements.filter((placement) => placement.visible).length,
       });
     } finally {
+      expect(sourceRenderer.dispose().ok).toBe(true);
       native.dispose();
     }
   });
@@ -449,13 +451,6 @@ function publicPlacementShape(
     visible: placement.visible,
     zIndex: placement.zIndex,
   };
-}
-
-function requireRendered(
-  result: ReturnType<typeof renderElement>,
-): Extract<ReturnType<typeof renderElement>, { readonly ok: true }>["value"] {
-  if (!result.ok) throw new Error("fixture render failed");
-  return result.value;
 }
 
 function viewportTextForNative(columns: number): string {

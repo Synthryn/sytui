@@ -1,3 +1,4 @@
+import { renderNative } from "./helpers.ts";
 import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
 import { describe, expect, it } from "vitest";
 
@@ -9,7 +10,6 @@ import {
   Stack,
   type UIElement,
 } from "../src/index.ts";
-import { renderElement } from "@sytui/jsx";
 
 function requireRender<Value>(result: { readonly ok: boolean; readonly value?: Value }): Value {
   if (!result.ok || result.value === undefined) throw new Error("render failed");
@@ -40,7 +40,7 @@ function semanticValue(state: UIElement): string {
 
 function renderState(state: UIElement, columns: number, theme?: StyleTheme) {
   return requireRender(
-    renderElement(
+    renderNative(
       Stack({
         style: { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
         children: state,

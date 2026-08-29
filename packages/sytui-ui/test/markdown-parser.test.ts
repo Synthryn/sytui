@@ -1,13 +1,14 @@
+import { renderNative } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { renderElement, type UIElement, type UIPropValue } from "@sytui/jsx";
+import { type UIElement, type UIPropValue } from "@sytui/jsx";
 import { Markdown } from "../src/markdown.ts";
 import { parseInline } from "../src/markdown-inline.ts";
 import { parseMarkdown } from "../src/markdown-parser.ts";
 import { MAX_MARKDOWN_SOURCE_LENGTH, MarkdownController } from "../src/markdown-stream.ts";
 
 function renderAt(element: UIElement, columns: number) {
-  const rendered = renderElement(element, {
+  const rendered = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,

@@ -1,7 +1,7 @@
+import { renderNative } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { Button, Drawer, List, ResponsiveShell, Text, type UIElement } from "../src/index.ts";
-import { renderElement } from "@sytui/jsx";
 
 function childAt(element: UIElement, index: number): UIElement {
   const child = element.children[index];
@@ -71,7 +71,7 @@ describe("@sytui/ui drawer interaction", () => {
     });
 
     const rendered = requireRender(
-      renderElement(
+      renderNative(
         ResponsiveShell({
           id: "shell",
           columns: 20,

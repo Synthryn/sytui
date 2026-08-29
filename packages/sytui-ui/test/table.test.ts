@@ -1,8 +1,8 @@
+import { projectUi, renderNative } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { renderElement, type UIElement } from "@sytui/jsx";
+import { type UIElement } from "@sytui/jsx";
 import { List, Table } from "../src/index.ts";
-import { projectUi } from "./helpers.ts";
 
 const VIEWPORTS = [20, 40] as const;
 const EXPECTED_LIVE_LAYOUT: Readonly<
@@ -31,7 +31,7 @@ function tableAt(columns: number): UIElement {
 }
 
 function renderAt(element: UIElement, columns: number, rows = 12) {
-  const rendered = renderElement(element, {
+  const rendered = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,

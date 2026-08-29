@@ -8,15 +8,10 @@ import {
 import { Text } from "../src/controls.ts";
 import { MAX_SCROLL_OFFSET, ScrollArea } from "../src/scroll-area.ts";
 import { VirtualizationController } from "@sytui/controllers";
-import {
-  renderScene,
-  type SceneRenderResult,
-  type VirtualListDataSource,
-  type VirtualListResult,
-} from "@sytui/core";
-import { projectElement, renderElement, type UIElement } from "@sytui/jsx";
+import { type VirtualListDataSource, type VirtualListResult } from "@sytui/core";
+import { lowerSemanticTree, type UIElement } from "@sytui/jsx";
 import type { SceneSnapshot } from "@sytui/spec";
-import { requireRender } from "./helpers.ts";
+import { type NativeRendered, renderNative, requireRender } from "./helpers.ts";
 
 interface SourceCalls {
   key: number;
@@ -50,7 +45,7 @@ function projectSurfaceAt(
   element: UIElement,
   viewport: { columns: number; rows: number },
 ): SceneSnapshot {
-  const scene = projectElement(element, {
+  const scene = lowerSemanticTree(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,
@@ -62,35 +57,16 @@ function projectSurfaceAt(
 
 interface RenderedSurface {
   readonly scene: SceneSnapshot;
-  readonly result: SceneRenderResult;
+  readonly result: NativeRendered["result"];
 }
 
 function renderSurface(
   element: UIElement,
   viewport: { columns: number; rows: number },
 ): RenderedSurface {
-  const projected = projectElement(element, {
-    sessionGeneration: 1n,
-    revision: 1n,
-    baseRevision: null,
-    viewport,
-  });
-  if (!projected.ok) throw new Error(projected.error.code);
-  const rendered = renderScene(projected.value, {
-    viewport,
-    metrics: { now: deterministicClock() },
-  });
+  const rendered = renderNative(element, { viewport });
   if (!rendered.ok) throw new Error(rendered.error.code);
-  return { scene: projected.value, result: rendered.value };
-}
-
-function deterministicClock(): () => number {
-  let reading = 0;
-  return () => {
-    const current = reading;
-    reading += 1;
-    return current;
-  };
+  return { scene: rendered.value.scene, result: rendered.value.result };
 }
 
 function renderShape(surface: RenderedSurface): {
@@ -364,7 +340,7 @@ describe("VirtualizedList", () => {
 
   it("keeps structural rows out of the focus order", () => {
     const model = createVirtualizedList(options(source(100, { key: 0, item: 0 })));
-    const rendered = renderElement(model.render(), {
+    const rendered = renderNative(model.render(), {
       sessionGeneration: 1n,
       revision: 1n,
       baseRevision: null,

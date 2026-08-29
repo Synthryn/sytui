@@ -1,21 +1,22 @@
+import {
+  nodeForCommand,
+  projectUi,
+  renderNative,
+  requireRender,
+  type NativeRendered,
+} from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { graphemeSegments } from "@sytui/controllers";
-import {
-  createActionRegistry,
-  renderElement,
-  type RenderedElement,
-  type UIElement,
-} from "@sytui/jsx";
+import { createActionRegistry, type UIElement } from "@sytui/jsx";
 import { Composer, type ComposerTool, type ComposerStatus } from "../src/index.ts";
-import { nodeForCommand, projectUi, requireRender } from "./helpers.ts";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
 const ROWS = 20;
 
-function renderAt(element: UIElement, columns: number): RenderedElement {
+function renderAt(element: UIElement, columns: number): NativeRendered {
   return requireRender(
-    renderElement(element, {
+    renderNative(element, {
       sessionGeneration: 1n,
       revision: 1n,
       baseRevision: null,
@@ -34,7 +35,7 @@ function requireText(value: unknown): string {
   return String(value);
 }
 
-function bounded(rendered: RenderedElement, columns: number): void {
+function bounded(rendered: NativeRendered, columns: number): void {
   expect(rendered.cellFrame.columns).toBe(columns);
   expect(rendered.cellFrame.rows).toBe(ROWS);
   expect(rendered.cellFrame.cells).toHaveLength(columns * ROWS);

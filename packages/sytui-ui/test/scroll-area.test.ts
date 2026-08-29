@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { projectElement } from "@sytui/jsx";
+import { lowerSemanticTree } from "@sytui/jsx";
 import { createScrollBarModel, MAX_SCROLLBAR_TRACK, ScrollArea, Text } from "../src/index.ts";
 
-type ProjectResult = ReturnType<typeof projectElement>;
+type ProjectResult = ReturnType<typeof lowerSemanticTree>;
 
 function requireScrollViewport(result: ProjectResult) {
   if (!result.ok) throw new Error(result.error.code);
@@ -109,7 +109,7 @@ describe("ScrollArea", () => {
       scrollbar,
       children: Text({ text: "results" }),
     });
-    const scene = projectElement(element, {
+    const scene = lowerSemanticTree(element, {
       sessionGeneration: 1n,
       revision: 1n,
       baseRevision: null,

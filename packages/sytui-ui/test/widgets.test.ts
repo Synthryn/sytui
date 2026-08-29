@@ -1,3 +1,4 @@
+import { childAt, renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -14,10 +15,9 @@ import {
   Text,
   UI_THEME_GLYPHS,
 } from "../src/index.ts";
-import { DEFAULT_THEME, FocusManager, renderScene, type StyleTheme } from "@sytui/core";
-import { renderElement, type UIElement } from "@sytui/jsx";
+import { DEFAULT_THEME, FocusManager, type StyleTheme } from "@sytui/core";
+import { type UIElement } from "@sytui/jsx";
 import type { SceneSnapshot } from "@sytui/spec";
-import { childAt, projectUi, requireRender } from "./helpers.ts";
 
 describe("@sytui/ui data widgets", () => {
   it("composes typed tabs with focus, hit, and narrow-safe tracks", () => {
@@ -93,7 +93,7 @@ describe("@sytui/ui data widgets", () => {
     expect(requireString(firstTabList.props.id)).not.toBe(requireString(secondTabList.props.id));
 
     const rendered = requireRender(
-      renderElement(Stack({ children: [first, second] }), {
+      renderNative(Stack({ children: [first, second] }), {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -108,7 +108,7 @@ describe("@sytui/ui data widgets", () => {
 
   it("makes the active panel keyboard reachable while preserving disabled focus behavior", () => {
     const rendered = requireRender(
-      renderElement(
+      renderNative(
         Tabs({
           activeId: "logs",
           items: [
@@ -136,7 +136,7 @@ describe("@sytui/ui data widgets", () => {
     expect(focus.move("next")).toMatchObject({ ok: true, value: BigInt(panel.id) });
 
     const disabled = requireRender(
-      renderElement(
+      renderNative(
         Tabs({
           style: { interaction: { disabled: true } },
           activeId: "logs",
@@ -184,7 +184,7 @@ describe("@sytui/ui data widgets", () => {
 
     const renderAt = (columns: number): string => {
       const rendered = requireRender(
-        renderElement(tabs, {
+        renderNative(tabs, {
           sessionGeneration: 1n,
           revision: 1n,
           baseRevision: null,
@@ -196,7 +196,7 @@ describe("@sytui/ui data widgets", () => {
     expect(renderAt(80)).toContain("Ovw");
     expect(renderAt(20)).toContain("Ovw");
     const narrow = requireRender(
-      renderElement(tabs, {
+      renderNative(tabs, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -261,7 +261,7 @@ describe("@sytui/ui data widgets", () => {
     expect(semanticRelationships(panel)).toEqual([activeTabId]);
 
     expect(
-      renderElement(tabs, {
+      renderNative(tabs, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -454,7 +454,7 @@ describe("@sytui/ui data widgets", () => {
 
   it("renders table and editor surfaces at a narrow viewport without overflow failure", () => {
     const rendered = requireRender(
-      renderElement(
+      renderNative(
         Stack({
           children: [
             Table({
@@ -526,12 +526,11 @@ function renderWidgets(
   ascii: boolean,
   theme?: StyleTheme,
 ): string {
-  const scene = projectUi(Stack({ children: widgets }));
-  const rendered = renderScene(scene, {
+  const rendered = renderNative(Stack({ children: widgets }), {
     styleEnvironment: { ascii, noColor: true },
     ...(theme === undefined ? {} : { theme }),
     viewport: { columns: 80, rows: 24 },
   });
   if (!rendered.ok) throw new Error(rendered.error.code);
-  return rendered.value.frame.spans.map((span) => span.text).join("");
+  return rendered.value.result.frame.spans.map((span) => span.text).join("");
 }

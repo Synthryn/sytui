@@ -1,15 +1,23 @@
+import {
+  childAt,
+  dispatchPair,
+  nodeForCommand,
+  projectUi,
+  renderNative,
+  requireRender,
+  type NativeRendered,
+} from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { createActionRegistry, Input, Text } from "../src/index.ts";
 import { Form, FormField } from "../src/forms.ts";
-import { renderElement, type RenderedElement, type UIElement } from "@sytui/jsx";
-import { childAt, dispatchPair, nodeForCommand, projectUi, requireRender } from "./helpers.ts";
+import { type UIElement } from "@sytui/jsx";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
 
-function renderAt(element: UIElement, columns: number): RenderedElement {
+function renderAt(element: UIElement, columns: number): NativeRendered {
   return requireRender(
-    renderElement(element, {
+    renderNative(element, {
       sessionGeneration: 1n,
       revision: 1n,
       baseRevision: null,
@@ -18,7 +26,7 @@ function renderAt(element: UIElement, columns: number): RenderedElement {
   );
 }
 
-function clippedRect(placement: RenderedElement["result"]["layout"]["placements"][number]) {
+function clippedRect(placement: NativeRendered["result"]["layout"]["placements"][number]) {
   return placement.clippedRect ?? { x: 0, y: 0, width: 0, height: 0 };
 }
 

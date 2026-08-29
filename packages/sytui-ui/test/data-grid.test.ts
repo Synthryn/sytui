@@ -1,8 +1,8 @@
+import { renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { DataGrid, RichText, Text, type DataGridProps, type DataGridRow } from "../src/index.ts";
-import { renderElement, type UIElement } from "@sytui/jsx";
-import { requireRender } from "./helpers.ts";
+import { type UIElement } from "@sytui/jsx";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
 const EXPECTED_LIVE_LAYOUT: Readonly<
@@ -133,7 +133,7 @@ describe("@sytui/ui DataGrid", () => {
     (columns) => {
       const element = grid({ viewportColumns: undefined });
       const rendered = requireRender(
-        renderElement(element, {
+        renderNative(element, {
           sessionGeneration: 1n,
           revision: 1n,
           baseRevision: null,
@@ -149,7 +149,7 @@ describe("@sytui/ui DataGrid", () => {
       expect(rendered.cellFrame.spans.map((span) => span.text).join("")).toContain(expected.sample);
 
       const explicit = requireRender(
-        renderElement(grid({ viewportColumns: 80 }), {
+        renderNative(grid({ viewportColumns: 80 }), {
           sessionGeneration: 1n,
           revision: 1n,
           baseRevision: null,
@@ -230,7 +230,7 @@ describe("@sytui/ui DataGrid", () => {
       maxVisibleItems: 8,
     });
     const rendered = requireRender(
-      renderElement(element, {
+      renderNative(element, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -494,7 +494,7 @@ describe("@sytui/ui DataGrid", () => {
   it.each([20, 40, 80, 120])("keeps filtered records bounded at %i columns", (columns) => {
     const element = grid({ filterQuery: "running", viewportColumns: columns });
     const rendered = requireRender(
-      renderElement(element, {
+      renderNative(element, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,

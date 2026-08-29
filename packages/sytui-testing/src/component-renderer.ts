@@ -381,6 +381,7 @@ export class ComponentTestRenderer<State = unknown> {
         revision: this.#revision + 1n,
         sessionGeneration: this.#options.sessionGeneration ?? 1n,
         styleEnvironment: this.#options.styleEnvironment,
+        styleState: this.#options.styleState,
         theme: this.#options.theme,
         themeProfileHash: this.#options.themeProfileHash,
         unicodeProfile: this.#options.unicodeProfile,

@@ -1,8 +1,8 @@
+import { childAt, projectUi, renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { AppShell, Button, Chart, CommandPalette, StatusBar, Text, Tree } from "../src/index.ts";
-import { childAt, projectUi, requireRender } from "./helpers.ts";
-import { renderElement, type UIElement, type UIPropValue } from "@sytui/jsx";
+import { type UIElement, type UIPropValue } from "@sytui/jsx";
 
 function semanticRelationships(element: UIElement): readonly UIPropValue[] {
   const semantics = element.props.semantics;
@@ -73,7 +73,7 @@ describe("@sytui/ui component catalogue", () => {
     });
     expect(semanticRelationships(closedNarrow)).toEqual(["app:content"]);
     expect(
-      renderElement(closedNarrow, {
+      renderNative(closedNarrow, {
         baseRevision: null,
         revision: 1n,
         sessionGeneration: 1n,
@@ -98,7 +98,7 @@ describe("@sytui/ui component catalogue", () => {
       children: Text({ text: "content" }),
     });
     const rendered = requireRender(
-      renderElement(shell, {
+      renderNative(shell, {
         baseRevision: null,
         revision: 1n,
         sessionGeneration: 1n,
@@ -196,7 +196,7 @@ describe("@sytui/ui component catalogue", () => {
       }),
     });
     const rendered = requireRender(
-      renderElement(shell, {
+      renderNative(shell, {
         baseRevision: null,
         revision: 1n,
         sessionGeneration: 1n,
@@ -316,7 +316,7 @@ describe("@sytui/ui component catalogue", () => {
     });
     expect(chart.children[0]?.children[0]?.props).toMatchObject({ text: "one: 3%" });
     const rendered = requireRender(
-      renderElement(chart, {
+      renderNative(chart, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,

@@ -1,8 +1,7 @@
+import { childAt, propArrayItem, renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { renderElement } from "@sytui/jsx";
 import { SegmentedControl } from "../src/segmented-control.ts";
-import { childAt, propArrayItem, requireRender } from "./helpers.ts";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
 
@@ -81,7 +80,7 @@ describe("@sytui/ui segmented control", () => {
 
   it.each(VIEWPORTS)("stays bounded at %i columns", (columns) => {
     const rendered = requireRender(
-      renderElement(
+      renderNative(
         SegmentedControl({
           label: "views",
           items: [

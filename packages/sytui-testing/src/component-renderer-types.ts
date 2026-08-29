@@ -16,6 +16,7 @@ import type {
 import type {
   CommandInvocation,
   SceneRenderInteraction,
+  StyleStateSnapshot,
   SceneRenderResult,
   StyleEnvironment,
   StyleTheme,
@@ -64,6 +65,7 @@ export interface ComponentTestRendererOptions {
   readonly themeProfileHash?: string;
   readonly theme?: StyleTheme;
   readonly styleEnvironment?: StyleEnvironment;
+  readonly styleState?: StyleStateSnapshot;
   readonly inputSelection?: InputSelection | null;
   readonly focusedNodeId?: bigint | null;
   readonly props?: Readonly<Record<string, unknown>>;

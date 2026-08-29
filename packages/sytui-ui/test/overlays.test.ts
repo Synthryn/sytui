@@ -1,3 +1,6 @@
+import { lowerSemanticTree, Overlay } from "@sytui/jsx";
+
+import { nodeForCommand, projectUi, renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -9,12 +12,10 @@ import {
   Stack,
   Text,
 } from "../src/index.ts";
-import { Overlay, projectElement, renderElement } from "@sytui/jsx";
 import { TextInputController } from "@sytui/controllers";
 import type { SceneNode, SceneSnapshot } from "@sytui/spec";
-import { nodeForCommand, projectUi, requireRender } from "./helpers.ts";
 
-function requireProjectedScene(result: ReturnType<typeof projectElement>): SceneSnapshot {
+function requireProjectedScene(result: ReturnType<typeof lowerSemanticTree>): SceneSnapshot {
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
@@ -193,7 +194,7 @@ describe("@sytui/ui overlays and editing", () => {
       sessionGeneration: 1n,
       viewport: { columns: 20, rows: 8 },
     } as const;
-    const scene = requireProjectedScene(projectElement(root, options));
+    const scene = requireProjectedScene(lowerSemanticTree(root, options));
     const anchor = scene.nodes.find((node) => node.semantics?.name === "anchor");
     const descriptionNode = scene.nodes.find((node) => node.semantics?.name === "description");
     const popover = scene.nodes.find((node) => node.semantics?.name === "commands");
@@ -203,7 +204,7 @@ describe("@sytui/ui overlays and editing", () => {
     expect(panel?.semantics?.relationships).toEqual([]);
     expect(panel?.anchorId).toBe(anchor?.id);
 
-    const rendered = requireRender(renderElement(root, options));
+    const rendered = requireRender(renderNative(root, options));
     const panelPlacement = rendered.result.layout.placements.find(
       (entry) => entry.id === panel?.id,
     );
@@ -271,7 +272,7 @@ describe("@sytui/ui overlays and editing", () => {
     }
 
     const rendered = requireRender(
-      renderElement(
+      renderNative(
         Stack({ children: [Text({ text: "before" }), dialog, popover, Text({ text: "after" })] }),
         {
           sessionGeneration: 1n,
@@ -327,9 +328,9 @@ describe("@sytui/ui overlays and editing", () => {
       sessionGeneration: 1n,
       viewport: { columns: 20, rows: 3 },
     } as const;
-    const input = requireInputNode(requireProjectedScene(projectElement(editor, options)));
+    const input = requireInputNode(requireProjectedScene(lowerSemanticTree(editor, options)));
     const rendered = requireRender(
-      renderElement(editor, { ...options, focusedNodeId: BigInt(input.id) }),
+      renderNative(editor, { ...options, focusedNodeId: BigInt(input.id) }),
     );
     const source = rendered.result.frame.spans.filter((span) => span.sourceStart !== null);
     expect(source.map((span) => span.text).join("")).toBe("draft");
@@ -365,9 +366,9 @@ describe("@sytui/ui overlays and editing", () => {
       sessionGeneration: 1n,
       viewport: { columns: 20, rows: 2 },
     } as const;
-    const input = requireInputNode(requireProjectedScene(projectElement(editor, renderOptions)));
+    const input = requireInputNode(requireProjectedScene(lowerSemanticTree(editor, renderOptions)));
     const rendered = requireRender(
-      renderElement(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
+      renderNative(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
     );
 
     expect(
@@ -391,9 +392,9 @@ describe("@sytui/ui overlays and editing", () => {
       sessionGeneration: 1n,
       viewport: { columns: 4, rows: 1 },
     } as const;
-    const input = requireInputNode(requireProjectedScene(projectElement(editor, renderOptions)));
+    const input = requireInputNode(requireProjectedScene(lowerSemanticTree(editor, renderOptions)));
     const rendered = requireRender(
-      renderElement(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
+      renderNative(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
     );
 
     expect(controller.snapshot.viewport.leftColumn).toBe(3);
@@ -419,9 +420,9 @@ describe("@sytui/ui overlays and editing", () => {
       sessionGeneration: 1n,
       viewport: { columns: 4, rows: 1 },
     } as const;
-    const input = requireInputNode(requireProjectedScene(projectElement(editor, renderOptions)));
+    const input = requireInputNode(requireProjectedScene(lowerSemanticTree(editor, renderOptions)));
     const rendered = requireRender(
-      renderElement(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
+      renderNative(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
     );
 
     expect(rendered.result.frame.spans.map((span) => span.text).join("")).toBe("def");
@@ -446,9 +447,9 @@ describe("@sytui/ui overlays and editing", () => {
       sessionGeneration: 1n,
       viewport: { columns: 4, rows: 1 },
     } as const;
-    const input = requireInputNode(requireProjectedScene(projectElement(editor, renderOptions)));
+    const input = requireInputNode(requireProjectedScene(lowerSemanticTree(editor, renderOptions)));
     const rendered = requireRender(
-      renderElement(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
+      renderNative(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
     );
 
     expect(rendered.result.frame.spans.map((span) => span.text).join("")).toBe("界");
@@ -495,9 +496,9 @@ describe("@sytui/ui overlays and editing", () => {
       sessionGeneration: 1n,
       viewport: { columns: 5, rows: 2 },
     } as const;
-    const input = requireInputNode(requireProjectedScene(projectElement(editor, renderOptions)));
+    const input = requireInputNode(requireProjectedScene(lowerSemanticTree(editor, renderOptions)));
     const rendered = requireRender(
-      renderElement(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
+      renderNative(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
     );
     expect(
       rendered.result.frame.spans
@@ -509,10 +510,10 @@ describe("@sytui/ui overlays and editing", () => {
     expect(controller.scrollViewport(0, 0)).toMatchObject({ ok: true });
     const offscreenEditor = Editor({ controller, label: "message" });
     const offscreenInput = requireInputNode(
-      requireProjectedScene(projectElement(offscreenEditor, renderOptions)),
+      requireProjectedScene(lowerSemanticTree(offscreenEditor, renderOptions)),
     );
     const offscreen = requireRender(
-      renderElement(offscreenEditor, {
+      renderNative(offscreenEditor, {
         ...renderOptions,
         focusedNodeId: BigInt(offscreenInput.id),
       }),
@@ -540,9 +541,9 @@ describe("@sytui/ui overlays and editing", () => {
       sessionGeneration: 1n,
       viewport: { columns: 4, rows: 1 },
     } as const;
-    const input = requireInputNode(requireProjectedScene(projectElement(editor, renderOptions)));
+    const input = requireInputNode(requireProjectedScene(lowerSemanticTree(editor, renderOptions)));
     const rendered = requireRender(
-      renderElement(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
+      renderNative(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
     );
     expect(rendered.result.frame.spans.map((span) => span.text).join("")).toBe("界");
     expect(rendered.result.frame.cursor).toMatchObject({ column: 2, row: 0, visible: true });
@@ -574,9 +575,9 @@ describe("@sytui/ui overlays and editing", () => {
       sessionGeneration: 1n,
       viewport: { columns: 12, rows: 1 },
     } as const;
-    const input = requireInputNode(requireProjectedScene(projectElement(editor, renderOptions)));
+    const input = requireInputNode(requireProjectedScene(lowerSemanticTree(editor, renderOptions)));
     const rendered = requireRender(
-      renderElement(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
+      renderNative(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
     );
 
     expect(rendered.result.frame.spans.map((span) => span.text).join("")).toBe("日本draft");
@@ -606,9 +607,9 @@ describe("@sytui/ui overlays and editing", () => {
       sessionGeneration: 1n,
       viewport: { columns: 8, rows: 3 },
     } as const;
-    const input = requireInputNode(requireProjectedScene(projectElement(editor, renderOptions)));
+    const input = requireInputNode(requireProjectedScene(lowerSemanticTree(editor, renderOptions)));
     const rendered = requireRender(
-      renderElement(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
+      renderNative(editor, { ...renderOptions, focusedNodeId: BigInt(input.id) }),
     );
     const source = rendered.result.frame.spans;
     const selected = source.slice(3, 9);
@@ -645,9 +646,9 @@ describe("@sytui/ui overlays and editing", () => {
       sessionGeneration: 1n,
       viewport: { columns: 6, rows: 1 },
     } as const;
-    const input = requireInputNode(requireProjectedScene(projectElement(editor, renderOptions)));
+    const input = requireInputNode(requireProjectedScene(lowerSemanticTree(editor, renderOptions)));
     const rendered = requireRender(
-      renderElement(editor, {
+      renderNative(editor, {
         ...renderOptions,
         focusedNodeId: BigInt(input.id),
       }),

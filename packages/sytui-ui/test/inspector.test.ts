@@ -1,13 +1,12 @@
+import { childAt, projectUi, renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { renderElement } from "@sytui/jsx";
 import {
   Inspector,
   MAX_INSPECTOR_DEPTH,
   MAX_INSPECTOR_ITEMS,
   type InspectorSection,
 } from "../src/index.ts";
-import { childAt, projectUi, requireRender } from "./helpers.ts";
 
 describe("@sytui/ui Inspector", () => {
   it("derives the empty semantic from admitted items and sections", () => {
@@ -169,7 +168,7 @@ describe("@sytui/ui Inspector", () => {
         items: [{ id: "status", label: "status", value: "ready", essential: true }],
       });
       const rendered = requireRender(
-        renderElement(inspector, {
+        renderNative(inspector, {
           sessionGeneration: 1n,
           revision: 1n,
           baseRevision: null,

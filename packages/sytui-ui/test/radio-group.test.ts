@@ -1,8 +1,8 @@
-import { createActionRegistry, renderElement, type UIElement } from "@sytui/jsx";
+import { dispatchPair, projectUi, propArrayItem, renderNative, requireRender } from "./helpers.ts";
+import { createActionRegistry, type UIElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
 import { RadioGroup } from "../src/index.ts";
-import { dispatchPair, projectUi, propArrayItem, requireRender } from "./helpers.ts";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
 
@@ -143,7 +143,7 @@ describe("@sytui/ui radio group", () => {
       ],
     });
     const rendered = requireRender(
-      renderElement(group, {
+      renderNative(group, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,

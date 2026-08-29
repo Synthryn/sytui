@@ -1,9 +1,8 @@
+import { childAt, projectUi, renderNative, requireRender } from "./helpers.ts";
 import { ListController } from "@sytui/controllers";
-import { renderElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
 import { Select } from "../src/select.ts";
-import { childAt, projectUi, requireRender } from "./helpers.ts";
 
 const items = [
   { id: "summary", label: "Summary" },
@@ -188,7 +187,7 @@ describe("@sytui/ui select", () => {
 
   it.each([20, 40, 80, 120])("keeps the select render bounded at %i columns", (columns) => {
     const rendered = requireRender(
-      renderElement(
+      renderNative(
         Select({
           id: "view",
           label: "View",

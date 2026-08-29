@@ -1,8 +1,8 @@
+import { renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { renderElement, Text, View } from "@sytui/jsx";
+import { Text, View } from "@sytui/jsx";
 import { Popover } from "../src/overlays.ts";
-import { requireRender } from "./helpers.ts";
 
 describe("Popover placement admission", () => {
   it("projects an explicit anchor separately from caller relationships", () => {
@@ -36,7 +36,7 @@ describe("Popover placement admission", () => {
       sessionGeneration: 1n,
       viewport: { columns: 20, rows: 8 },
     } as const;
-    const rendered = requireRender(renderElement(root, options));
+    const rendered = requireRender(renderNative(root, options));
     const outer = rendered.scene.nodes.find((node) => node.semantics?.name === "commands");
     const panel = rendered.scene.nodes.find((node) => node.semantics?.name === "commands surface");
     const anchor = rendered.scene.nodes.find((node) => node.semantics?.name === "anchor");

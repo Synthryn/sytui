@@ -1,9 +1,8 @@
-import { renderElement } from "@sytui/jsx";
+import { childAt, propArrayItem, renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { Button, Panel } from "../src/index.ts";
 import { SplitPane } from "../src/split-pane.ts";
-import { childAt, propArrayItem, requireRender } from "./helpers.ts";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
 
@@ -385,7 +384,7 @@ describe("@sytui/ui split pane", () => {
 
   it.each(VIEWPORTS)("renders a bounded frame at %i columns", (columns) => {
     const rendered = requireRender(
-      renderElement(SplitPane({ panes: paneChildren(), columns }), {
+      renderNative(SplitPane({ panes: paneChildren(), columns }), {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,

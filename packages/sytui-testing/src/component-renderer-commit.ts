@@ -1,5 +1,6 @@
 import {
   type SceneRenderInteraction,
+  type StyleStateSnapshot,
   type StyleEnvironment,
   type StyleTheme,
   type UnicodeProfileId,
@@ -29,6 +30,7 @@ export interface ComponentRenderRequest {
   readonly revision: bigint;
   readonly sessionGeneration: bigint;
   readonly styleEnvironment: StyleEnvironment | undefined;
+  readonly styleState: StyleStateSnapshot | undefined;
   readonly theme: StyleTheme | undefined;
   readonly themeProfileHash: string | undefined;
   readonly unicodeProfile: UnicodeProfileId | undefined;
@@ -63,6 +65,7 @@ export function prepareComponentRender(
     revision: request.revision,
     sessionGeneration: request.sessionGeneration,
     styleEnvironment: request.styleEnvironment,
+    styleState: request.styleState,
     theme: request.theme,
     viewport: request.viewport,
   });

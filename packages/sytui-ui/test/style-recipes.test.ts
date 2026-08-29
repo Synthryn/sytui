@@ -1,11 +1,6 @@
+import { renderNative, type NativeRendered, type NativeRenderOptions } from "./helpers.ts";
 import { createStyleStateSnapshot, DARK_THEME, type StyleTheme } from "@sytui/core";
-import {
-  cx,
-  renderElement,
-  type RenderedElement,
-  type SceneRenderOptions,
-  type UIElement,
-} from "@sytui/jsx";
+import { cx, type UIElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
 import { Button, FailureState, Input, LoadingState, Text } from "../src/index.ts";
@@ -17,16 +12,16 @@ const baseOptions = {
   viewport: { columns: 40, rows: 8 },
 } as const;
 
-function requireRendered(result: ReturnType<typeof renderElement>): RenderedElement {
+function requireRendered(result: ReturnType<typeof renderNative>): NativeRendered {
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
 
-function render(element: UIElement, options: Partial<SceneRenderOptions> = {}) {
-  return requireRendered(renderElement(element, { ...baseOptions, ...options }));
+function render(element: UIElement, options: Partial<NativeRenderOptions> = {}): NativeRendered {
+  return requireRendered(renderNative(element, { ...baseOptions, ...options }));
 }
 
-function requireTarget(rendered: RenderedElement, role: "button" | "textbox"): bigint {
+function requireTarget(rendered: NativeRendered, role: "button" | "textbox"): bigint {
   const target = rendered.interaction.targets.find((candidate) => {
     const node = rendered.scene.nodes.find(
       (sceneNode) => sceneNode.id === String(candidate.nodeId),

@@ -1,9 +1,9 @@
-import { createActionRegistry, renderElement, type UIElement } from "@sytui/jsx";
+import { dispatchPair, projectUi, renderNative } from "./helpers.ts";
+import { createActionRegistry, type UIElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
 import { Radio } from "../src/controls.ts";
 import { Switch } from "../src/index.ts";
-import { dispatchPair, projectUi } from "./helpers.ts";
 
 function controlText(element: UIElement): string {
   const text = element.children[0]?.props.text;
@@ -12,7 +12,7 @@ function controlText(element: UIElement): string {
 }
 
 function renderAtTwenty(element: UIElement): number {
-  const result = renderElement(element, {
+  const result = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,

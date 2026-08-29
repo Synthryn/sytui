@@ -1,8 +1,7 @@
+import { childAt, projectUi, renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { createActionRegistry, dispatchControllerAction, Tree } from "../src/index.ts";
-import { renderElement } from "@sytui/jsx";
-import { childAt, projectUi, requireRender } from "./helpers.ts";
 import { TreeController } from "@sytui/controllers";
 
 function requireTreeNode(
@@ -208,7 +207,7 @@ describe("@sytui/ui tree", () => {
       id: `node-${String(index)}`,
       label: `Node ${String(index)}`,
     }));
-    const result = renderElement(Tree({ selectedId: "node-4095", items, maxVisibleItems: 4 }), {
+    const result = renderNative(Tree({ selectedId: "node-4095", items, maxVisibleItems: 4 }), {
       sessionGeneration: 1n,
       revision: 1n,
       baseRevision: null,

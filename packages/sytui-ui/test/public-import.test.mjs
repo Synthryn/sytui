@@ -136,14 +136,14 @@ test("compiled ThemePicker renders duplicate options with paired activation rout
       { id: "same", label: "light", theme: theme("light") },
     ],
   });
-  const rendered = jsx.renderElement(picker, {
+  const rendered = jsx.lowerSemanticTree(picker, {
     baseRevision: null,
     revision: 1n,
     sessionGeneration: 1n,
     viewport: { columns: 80, rows: 8 },
   });
   assert.ok(rendered.ok, "ThemePicker duplicate options must render");
-  const options = rendered.value.scene.nodes.filter((node) => node.semantics?.role === "option");
+  const options = rendered.value.nodes.filter((node) => node.semantics?.role === "option");
   assert.equal(options.length, 2);
   assert.equal(new Set(options.map((node) => node.id)).size, 2);
   const actions = options.map((node) =>

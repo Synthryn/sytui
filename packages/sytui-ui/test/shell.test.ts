@@ -1,3 +1,11 @@
+import {
+  childAt,
+  dispatchPair,
+  nodeForRole,
+  projectUi,
+  renderNative,
+  requireRender,
+} from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -22,8 +30,6 @@ import {
   compactShell,
   resolveShellRowBudget,
 } from "../src/catalogue/shell-policy.ts";
-import { renderElement } from "@sytui/jsx";
-import { childAt, dispatchPair, nodeForRole, projectUi, requireRender } from "./helpers.ts";
 
 function required<Value>(value: Value | undefined, message: string): Value {
   if (value === undefined) throw new Error(message);
@@ -123,7 +129,7 @@ describe("@sytui/ui responsive shell", () => {
       }),
     });
     const rendered = requireRender(
-      renderElement(shell, {
+      renderNative(shell, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -191,7 +197,7 @@ describe("@sytui/ui responsive shell", () => {
     });
     expect(
       requireRender(
-        renderElement(allChromeAtTwoRows, {
+        renderNative(allChromeAtTwoRows, {
           sessionGeneration: 1n,
           revision: 1n,
           baseRevision: null,
@@ -217,7 +223,7 @@ describe("@sytui/ui responsive shell", () => {
       children: Text({ text: "content" }),
     });
     const rendered = requireRender(
-      renderElement(shell, {
+      renderNative(shell, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -254,7 +260,7 @@ describe("@sytui/ui responsive shell", () => {
         children: Text({ text: "content" }),
       });
       const rendered = requireRender(
-        renderElement(shell, {
+        renderNative(shell, {
           sessionGeneration: 1n,
           revision: 1n,
           baseRevision: null,
@@ -367,7 +373,7 @@ describe("@sytui/ui responsive shell", () => {
     ]);
 
     const rendered = requireRender(
-      renderElement(open, {
+      renderNative(open, {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -407,7 +413,7 @@ describe("@sytui/ui responsive shell", () => {
 
   it.each([40, 80, 120])("keeps content visible at %i columns", (columns) => {
     const rendered = requireRender(
-      renderElement(
+      renderNative(
         ResponsiveShell({
           id: `wide-${columns}`,
           columns,
@@ -436,7 +442,7 @@ describe("@sytui/ui responsive shell", () => {
 
   it("keeps a narrow stacked shell usable at twenty columns", () => {
     const rendered = requireRender(
-      renderElement(
+      renderNative(
         ResponsiveShell({
           id: "narrow-stack",
           columns: 20,
@@ -471,7 +477,7 @@ describe("@sytui/ui responsive shell", () => {
 
   it("fits an open drawer and its navigation panel inside twenty columns", () => {
     const rendered = requireRender(
-      renderElement(
+      renderNative(
         ResponsiveShell({
           id: "narrow-drawer",
           columns: 20,

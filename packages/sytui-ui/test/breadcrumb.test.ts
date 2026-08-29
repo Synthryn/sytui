@@ -1,8 +1,7 @@
+import { childAt, renderNative } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
-import { renderElement } from "@sytui/jsx";
 
 import { Breadcrumb, MAX_BREADCRUMB_ITEMS } from "../src/index.ts";
-import { childAt, requireRender } from "./helpers.ts";
 
 describe("@sytui/ui Breadcrumb", () => {
   it("renders navigable ancestors and a semantic current link", () => {
@@ -38,14 +37,7 @@ describe("@sytui/ui Breadcrumb", () => {
       })),
     });
     expect(breadcrumb.children).toHaveLength(MAX_BREADCRUMB_ITEMS * 2 - 1);
-    const rendered = requireRender(
-      renderElement(breadcrumb, {
-        baseRevision: null,
-        revision: 1n,
-        sessionGeneration: 1n,
-        viewport: { columns: 20, rows: 8 },
-      }),
-    );
+    const rendered = renderNative(breadcrumb, { viewport: { columns: 20, rows: 8 } }).value;
     expect(rendered.cellFrame.columns).toBeGreaterThan(0);
     expect(rendered.cellFrame.columns).toBeLessThanOrEqual(20);
   });

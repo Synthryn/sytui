@@ -1,6 +1,7 @@
+import { renderNative, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { renderElement, type RenderedElement, type UIElement, type UIPropValue } from "@sytui/jsx";
+import { type UIElement, type UIPropValue } from "@sytui/jsx";
 import {
   AppShell,
   Button,
@@ -29,8 +30,8 @@ const EXPECTED_NAVIGATION_LAYOUT = new Map([
   [40, { direction: "row", width: { kind: "auto" } }],
 ] as const);
 
-function renderAt(element: UIElement, columns: number): RenderedElement {
-  const rendered = renderElement(element, {
+function renderAt(element: UIElement, columns: number): NativeRendered {
+  const rendered = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,
@@ -40,7 +41,7 @@ function renderAt(element: UIElement, columns: number): RenderedElement {
   return rendered.value;
 }
 
-function boundedSurface(rendered: RenderedElement, columns: number): void {
+function boundedSurface(rendered: NativeRendered, columns: number): void {
   expect(rendered.cellFrame.columns).toBe(columns);
   expect(rendered.cellFrame.rows).toBe(ROWS);
   expect(rendered.cellFrame.cells).toHaveLength(columns * ROWS);
@@ -311,7 +312,7 @@ function isPropRecord(value: UIPropValue): value is Readonly<Record<string, UIPr
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function expectVisibleAction(rendered: RenderedElement, name: string): void {
+function expectVisibleAction(rendered: NativeRendered, name: string): void {
   const node = rendered.scene.nodes.find((candidate) => candidate.semantics?.name === name);
   expect(node, `missing action ${name}`).toBeDefined();
   if (node === undefined) return;

@@ -1,4 +1,4 @@
-import { renderElement } from "@sytui/jsx";
+import { renderNative } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -16,7 +16,7 @@ function textOf(element: UIElement): string {
 }
 
 function renderAt(element: UIElement) {
-  const result = renderElement(element, {
+  const result = renderNative(element, {
     sessionGeneration: 1n,
     revision: 1n,
     baseRevision: null,

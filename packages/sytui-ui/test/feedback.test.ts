@@ -1,9 +1,9 @@
+import { renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { DialogController } from "@sytui/controllers";
-import { renderElement, View } from "@sytui/jsx";
+import { View } from "@sytui/jsx";
 import { ConfirmDialog, Alert, Toast } from "../src/index.ts";
-import { requireRender } from "./helpers.ts";
 
 function required<Value>(value: Value | undefined, message: string): Value {
   if (value === undefined) throw new Error(message);
@@ -200,7 +200,7 @@ describe("@sytui/ui feedback catalogue", () => {
       ],
     });
     const rendered = requireRender(
-      renderElement(root, {
+      renderNative(root, {
         baseRevision: null,
         revision: 1n,
         sessionGeneration: 1n,

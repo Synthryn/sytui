@@ -1,10 +1,17 @@
+import {
+  dispatchPair,
+  nodeForCommand,
+  projectUi,
+  renderNative,
+  requireRender,
+  type NativeRendered,
+} from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { createStyleStateSnapshot } from "@sytui/core";
 import { graphemeSegments } from "@sytui/controllers";
-import { createActionRegistry, renderElement, type RenderedElement } from "@sytui/jsx";
+import { createActionRegistry } from "@sytui/jsx";
 import { Checkbox } from "../src/checkbox.ts";
-import { dispatchPair, nodeForCommand, projectUi, requireRender } from "./helpers.ts";
 
 function requireText(value: unknown): string {
   expect(typeof value).toBe("string");
@@ -12,7 +19,7 @@ function requireText(value: unknown): string {
 }
 
 function requireCheckboxTarget(
-  rendered: RenderedElement,
+  rendered: NativeRendered,
 ): (typeof rendered.interaction.targets)[number] {
   return (
     rendered.interaction.targets.find((candidate) => {
@@ -127,14 +134,14 @@ describe("@sytui/ui checkbox", () => {
       baseRevision: null,
       viewport: { columns: 20, rows: 2 },
     } as const;
-    const baseline = requireRender(renderElement(checkbox, options));
+    const baseline = requireRender(renderNative(checkbox, options));
     const target = requireCheckboxTarget(baseline);
     const styleState = createStyleStateSnapshot({
       interaction: baseline.interaction,
       hoveredNodeId: target.nodeId,
     });
     const rendered = requireRender(
-      renderElement(checkbox, {
+      renderNative(checkbox, {
         ...options,
         revision: 2n,
         styleEnvironment: { ascii: true, noColor: true },
@@ -157,7 +164,7 @@ describe("@sytui/ui checkbox", () => {
 
   it.each([1, 8, 20, 80])("stays bounded at %i columns", (columns) => {
     const rendered = requireRender(
-      renderElement(
+      renderNative(
         Checkbox({
           label: "A very long checkbox label that must remain safe",
           error: "a long error message",

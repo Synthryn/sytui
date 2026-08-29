@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DocumentEditorController, DocumentEditorInputController } from "@sytui/controllers";
-import { createActionRegistry, projectElement } from "@sytui/jsx";
+import { createActionRegistry, lowerSemanticTree } from "@sytui/jsx";
 import type { ContractResult, SceneSnapshot } from "@sytui/spec";
 import { DocumentEditor } from "../src/index.ts";
 
@@ -32,7 +32,7 @@ describe("@sytui/ui document editor pointer actions", () => {
       new DocumentEditorController("alpha\nbeta\ngamma"),
     );
     const scene = requireScene(
-      projectElement(DocumentEditor({ controller }), {
+      lowerSemanticTree(DocumentEditor({ controller }), {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
