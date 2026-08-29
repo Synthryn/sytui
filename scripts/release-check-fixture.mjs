@@ -60,7 +60,7 @@ function fixtureToolchainTreeSha256(directory) {
 
 function writeMinimalPlan(fixture) {
   const tasks = RELEASE_TASK_IDS.map((id, index) => {
-    return `### [${id}] Fixture task ${String(index + 1)}\n\n- **Status:** Complete\n- **Depends on:** None\n`;
+    return `### [${id}] Fixture task ${String(index + 1)}\n\n- **Status:** Complete\n- **Depends on:** None\n- **Owner:** fixture\n`;
   });
   const findings = [
     "| Findings | Final disposition | Owning tasks |",

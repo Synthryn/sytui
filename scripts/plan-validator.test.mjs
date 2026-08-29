@@ -36,7 +36,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 
 function task(id, status = "Pending", dependencies = []) {
   const dependencyText = dependencies.length === 0 ? "None" : dependencies.join(", ");
-  return `### [${id}] Fixture task\n\n- **Status:** ${status}\n- **Depends on:** ${dependencyText}\n`;
+  return `### [${id}] Fixture task\n\n- **Status:** ${status}\n- **Depends on:** ${dependencyText}\n- **Owner:** fixture\n`;
 }
 
 function fixturePlan(tasks, suffix = "") {
@@ -153,13 +153,13 @@ void test("accepts the complete canonical release plan and rejects missing or ex
     /plan task TASK-059A is missing/u,
   );
 
-  const extra = `${releasePlan()}\n### [TASK-170] Extra task\n\n- **Status:** Complete\n- **Depends on:** None\n`;
+  const extra = `${releasePlan()}\n### [TASK-170] Extra task\n\n- **Status:** Complete\n- **Depends on:** None\n- **Owner:** fixture\n`;
   assert.throws(
     () => validatePlan(extra, { mode: "release" }),
     /plan task TASK-170 is not in the canonical inventory/u,
   );
 
-  const indentedExtra = `${releasePlan()}\n   ### [TASK-170] Indented extra\n\n   - **Status:** Complete\n   - **Depends on:** None\n`;
+  const indentedExtra = `${releasePlan()}\n   ### [TASK-170] Indented extra\n\n   - **Status:** Complete\n   - **Depends on:** None\n   - **Owner:** fixture\n`;
   assert.throws(
     () => validatePlan(indentedExtra, { mode: "release" }),
     /plan task TASK-170 is not in the canonical inventory/u,
@@ -415,6 +415,11 @@ void test("rejects nested and hidden reviewer records during structural census",
   const source = fixturePlan([task("TASK-001")]);
   const variants = [
     "> Severity: P0\n> Final disposition: Implemented\n> Owning tasks: TASK-001",
+    "> **Severity:** **P0**",
+    "> Severity: P&#48;",
+    "> Severity: [P0](https://example.test)",
+    "> Severity: `P0`",
+    "> Severity: ~~P0~~",
     "<span>Severity: P0</span>",
     "<!--\nSeverity: P1\nFinal disposition: Implemented\nOwning tasks: TASK-001\n-->",
   ];
@@ -529,6 +534,18 @@ void test("npm plan check forwards an explicit release mode", () => {
 void test("parses task headings without treating ordinary headings as tasks", () => {
   const source = `## Notes\n\n\`\`\`markdown\n### [TASK-999] Not a task\n- **Status:** Unknown\n\`\`\`\n\n${task("TASK-001")}\n## End\n`;
   assert.equal(parsePlan(source).length, 1);
+  const adjacent = [
+    "### [TASK-001] first",
+    "- **Status:** Complete",
+    "- **Depends on:** None",
+    "### [TASK-002] second",
+    "- **Status:** Pending",
+    "- **Depends on:** TASK-001",
+  ].join("\n");
+  assert.deepEqual(
+    parsePlan(adjacent).map(({ id }) => id),
+    ["TASK-001", "TASK-002"],
+  );
 });
 
 void test("recognizes up to three heading spaces but excludes four-space code", () => {
@@ -769,6 +786,7 @@ void test("rejects canonical declarations anywhere in hidden container payloads"
   const duplicates = [
     `<?sytui-plan note ${field}?>`,
     `<?sytui-plan note ${row}?>`,
+    "<!--\nordinary\n### [TASK&#45;001] hidden\n-->",
     `<!--\nordinary\n${field} -->`,
     `<!--\nordinary\n${row} -->`,
     `<?sytui-plan\nordinary\n${field} ?>`,
@@ -1177,6 +1195,8 @@ void test("bounds deeply nested inline links without quadratic rescanning", () =
 
   const manyLinks = "[x](u) ".repeat(10_000);
   assert.equal(normalizeMarkdownInline(manyLinks), "x ".repeat(10_000).trim());
+  const unmatchedAngles = "<".repeat(32_768);
+  assert.equal(normalizeMarkdownInline(unmatchedAngles), unmatchedAngles);
 });
 
 void test("rejects finding tables reached by lazy list or blockquote continuation", () => {
@@ -1243,6 +1263,22 @@ void test("renders entities, comments, tags, links, images, escapes, emphasis, a
   ];
   for (const [value, expected] of cases) {
     assert.equal(normalizeMarkdownInline(value), expected);
+  }
+});
+
+void test("requires exactly one nonempty owner for every release task", () => {
+  const source = releasePlan();
+  const owner = "- **Owner:** fixture\n";
+  assert.doesNotThrow(() => validatePlan(source, { mode: "release" }));
+  for (const [replacement, error] of [
+    ["", /plan task TASK-001 has no owner/u],
+    [`${owner}- **Owner:** other\n`, /plan task TASK-001 has duplicate owners/u],
+    ["- **Owner:** []()\n", /plan task TASK-001 has no owner/u],
+  ]) {
+    assert.throws(
+      () => validatePlan(source.replace(owner, replacement), { mode: "release" }),
+      error,
+    );
   }
 });
 

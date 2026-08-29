@@ -6,7 +6,8 @@ import {
   MAX_TABLE_ROWS,
   matchingInlineDelimiters,
   MAX_INLINE_NESTING,
-  reviewerSeverityFromLine,
+  htmlTagBoundaryEnds,
+  reviewerSeverityFromLine as rawReviewerSeverityFromLine,
 } from "./plan-validator-bounds.mjs";
 import {
   ESCAPABLE_MARKDOWN_CHARACTERS,
@@ -20,7 +21,7 @@ const FENCE_OPENER_PATTERN = /^( {0,3})(\x60{3,}|~{3,})(.*)$/u;
 const FENCE_CLOSER_PATTERN = /^( {0,3})(\x60{3,}|~{3,})[ \t]*$/u;
 const STRUCTURAL_TASK_HEADING_PATTERN = /^ {0,3}### \[(TASK-[^\]\r\n]+)\][^\r\n]*$/u;
 const STRUCTURAL_TASK_FIELD_PATTERN =
-  /^ {0,3}[-*][ \t]+\*{2}(Status|Depends on):\*{2}[ \t]*([^\r\n]*)$/iu;
+  /^ {0,3}[-*][ \t]+\*{2}(Status|Depends on|Owner):\*{2}[ \t]*([^\r\n]*)$/iu;
 const HTML_TAG_START_PATTERN =
   /^ {0,3}<(?<closing>\/)?(?<tag>[A-Za-z][A-Za-z0-9-]*)(?=[ \t]|>|\/>|$)/u;
 const HTML_RAW_TEXT_TAG_START_PATTERN = /^ {0,3}<(?<tag>pre|script|style|textarea)(?=[ \t>]|$)/iu;
@@ -29,6 +30,8 @@ const ATX_HEADING_PATTERN = /^ {0,3}#{1,6}(?:[ \t]+|$)/u;
 const SETEXT_HEADING_PATTERN = /^ {0,3}(?:=+|-+)[ \t]*$/u;
 const THEMATIC_BREAK_PATTERN = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/u;
 const TERMINAL_DISPOSITION_SET = new Set(TERMINAL_DISPOSITION_TEXT);
+const RAW_PAYLOAD_SUFFIX_CHARACTERS = "\"'`)/\\]}.,;:!?";
+const ROOT_REVIEWER_SEVERITY_PATTERN = /^ {0,3}(?:[-*][ \t]+)?\*{0,2}Severity\s*:/iu;
 
 function maskLine(line) {
   return line.replace(/[^\r]/g, " ");
@@ -476,6 +479,7 @@ function htmlTagEnd(value, start) {
 
 function maskPayloadDelimiters(value, separator) {
   let output = "";
+  const tagBoundaries = htmlTagBoundaryEnds(value);
   for (let index = 0; index < value.length; index += 1) {
     if (value.startsWith("<!--", index)) {
       output += separator;
@@ -511,7 +515,7 @@ function maskPayloadDelimiters(value, separator) {
       continue;
     }
     if (value[index] === "<") {
-      const end = htmlTagEnd(value, index + 1);
+      const end = tagBoundaries?.[index + 1] ?? -1;
       if (end >= 0) {
         output += separator + value.slice(index + 1, end) + separator;
         index = end;
@@ -537,6 +541,7 @@ function htmlTagText(tag) {
 
 function inlineRenderedText(value) {
   const delimiters = matchingInlineDelimiters(value);
+  const tagBoundaries = htmlTagBoundaryEnds(value);
   let output = "";
   for (let index = 0; index < value.length; index += 1) {
     const character = value[index];
@@ -558,7 +563,7 @@ function inlineRenderedText(value) {
       continue;
     }
     if (character === "<") {
-      const end = htmlTagEnd(value, index + 1);
+      const end = tagBoundaries?.[index + 1] ?? -1;
       if (end >= 0) {
         const tag = value.slice(index, end + 1);
         if (/^<\/?(?:https?:\/\/|mailto:)/iu.test(tag)) {
@@ -633,6 +638,10 @@ export function normalizeMarkdownInline(value) {
   throw new Error(
     `plan Markdown inline normalization exceeded its depth limit of ${String(MAX_INLINE_NESTING)}`,
   );
+}
+
+export function reviewerSeverityFromLine(value) {
+  return rawReviewerSeverityFromLine(normalizeMarkdownInline(value));
 }
 
 function isDispositionHeaderCell(cell) {
@@ -833,7 +842,7 @@ function declarationLineCandidates(line) {
 
 function taskFieldKey(match) {
   const label = match[1].toLowerCase();
-  const value = match[2].trim();
+  const value = normalizeMarkdownInline(match[2]);
   if (label === "depends on") {
     return `${label}\u0000${value
       .split(",")
@@ -844,18 +853,52 @@ function taskFieldKey(match) {
 }
 
 function stripRawPayloadSuffix(value) {
-  let result = value.trim();
-  for (let pass = 0; pass < MAX_INLINE_NESTING; pass += 1) {
-    const stripped = result.replace(
-      /(?:(?:<\/[A-Za-z][A-Za-z0-9-]*[ \t]*>|-->|\]\]>|\?>|>|["'`)/\]}.,;:!?])+)+[ \t]*$/u,
-      "",
-    );
-    if (stripped === result) return result;
-    result = stripped.trimEnd();
+  const result = value.trim();
+  let end = result.length;
+  while (end > 0) {
+    while (end > 0 && /[ \t]/u.test(result[end - 1] ?? "")) end -= 1;
+    if (end === 0) break;
+    if (end >= 3 && result.slice(end - 3, end) === "-->") {
+      end -= 3;
+      continue;
+    }
+    if (end >= 3 && result.slice(end - 3, end) === "]]>") {
+      end -= 3;
+      continue;
+    }
+    if (end >= 2 && result.slice(end - 2, end) === "?>") {
+      end -= 2;
+      continue;
+    }
+    if (result[end - 1] === ">") {
+      let cursor = end - 2;
+      while (cursor >= 0 && /[ \t]/u.test(result[cursor] ?? "")) cursor -= 1;
+      const nameEnd = cursor + 1;
+      while (cursor >= 0 && /[A-Za-z0-9-]/u.test(result[cursor] ?? "")) cursor -= 1;
+      const nameStart = cursor + 1;
+      const firstNameCharacter = result[nameStart];
+      if (
+        nameStart < nameEnd &&
+        firstNameCharacter !== undefined &&
+        /[A-Za-z]/u.test(firstNameCharacter) &&
+        cursor >= 1 &&
+        result[cursor] === "/" &&
+        result[cursor - 1] === "<"
+      ) {
+        end = cursor - 1;
+        continue;
+      }
+      end -= 1;
+      continue;
+    }
+    const character = result[end - 1];
+    if (character !== undefined && RAW_PAYLOAD_SUFFIX_CHARACTERS.includes(character)) {
+      end -= 1;
+      continue;
+    }
+    break;
   }
-  throw new Error(
-    `plan declaration suffix normalization exceeded its depth limit of ${String(MAX_INLINE_NESTING)}`,
-  );
+  return result.slice(0, end).trimEnd();
 }
 
 function addRawPayloadCandidates(candidates, value) {
@@ -876,8 +919,11 @@ function exactDeclarations(line) {
   const findingRows = new Set();
   const reviewerSeverities = new Set();
   for (const candidate of declarationLineCandidates(line)) {
-    const heading = candidate.match(STRUCTURAL_TASK_HEADING_PATTERN);
-    if (heading !== null) taskIds.add(heading[1]);
+    const heading = candidate.match(/^ {0,3}### \[([^\]\r\n]+)\][^\r\n]*$/u);
+    if (heading !== null) {
+      const taskId = normalizeMarkdownInline(heading[1]);
+      if (taskId.length > 0) taskIds.add(taskId);
+    }
     const field = candidate.match(STRUCTURAL_TASK_FIELD_PATTERN);
     if (field !== null) {
       taskFields.add(taskFieldKey(field));
@@ -921,7 +967,11 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
     const rawLine = lineToken.line;
     const inFence = opener !== undefined;
     const line = rawLine;
-    const paragraphActive = paragraph !== undefined && paragraphCanContinue(paragraph, line);
+    const rawView = containerView(line);
+    const rawParagraphActive =
+      !ATX_HEADING_PATTERN.test(rawView.rest) &&
+      paragraph !== undefined &&
+      paragraphCanContinue(paragraph, line);
     const rawMarkers = structuralMarkerCounts(line);
     let visibleLine = line;
     let unsupportedText = "";
@@ -962,7 +1012,7 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
         visibleLine = comment.line;
         unsupportedText = comment.hidden;
       } else {
-        const start = htmlBlockStart(line, { paragraphActive });
+        const start = htmlBlockStart(line, { paragraphActive: rawParagraphActive });
         if (start !== undefined) {
           if (releaseMode && start.kind !== "comment") {
             throw new Error(
@@ -1006,6 +1056,10 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
       }
     }
     const view = containerView(visibleLine);
+    const paragraphActive =
+      !ATX_HEADING_PATTERN.test(view.rest) &&
+      paragraph !== undefined &&
+      paragraphCanContinue(paragraph, line);
     const currentIndent = indentationWidth(visibleLine);
     const marker = listMarker(visibleLine);
     const quoteContinuation =
@@ -1165,8 +1219,7 @@ export function assertStructuralCensus(records, canonicalTaskIds = []) {
       !record.code &&
       record.unsupportedText.length === 0 &&
       (record.rootBlock || record.rootListItem) &&
-      (!/severity/iu.test(record.line) ||
-        reviewerSeverityFromLine(record.visibleLine) !== undefined)
+      (!/severity/iu.test(record.line) || ROOT_REVIEWER_SEVERITY_PATTERN.test(record.line))
     ) {
       continue;
     }

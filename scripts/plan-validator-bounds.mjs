@@ -95,3 +95,31 @@ export function reviewerSeverityFromLine(line) {
   const severity = match[1].replaceAll("*", "").trim().toUpperCase();
   return /^P[0-3]$/u.test(severity) ? severity : undefined;
 }
+
+export function htmlTagBoundaryEnds(value) {
+  if (!value.includes("<")) return undefined;
+  const length = value.length;
+  const none = new Int32Array(length + 1);
+  const single = new Int32Array(length + 1);
+  const double = new Int32Array(length + 1);
+  for (const state of [none, single, double]) state.fill(-1);
+  for (let index = length - 1; index >= 0; index -= 1) {
+    const character = value[index];
+    const next = index + 1;
+    for (const [state, quote] of [
+      [single, "'"],
+      [double, '"'],
+    ]) {
+      state[index] = character === quote ? none[next] : state[next];
+    }
+    none[index] =
+      character === ">"
+        ? index
+        : character === "'"
+          ? single[next]
+          : character === '"'
+            ? double[next]
+            : none[next];
+  }
+  return none;
+}

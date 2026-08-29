@@ -8,6 +8,7 @@ import {
   isFindingSpecificIdentifier,
   markdownLineRecords,
   normalizeMarkdownInline,
+  reviewerSeverityFromLine,
 } from "./plan-validator-markdown.mjs";
 import {
   MAX_INLINE_NESTING,
@@ -17,7 +18,6 @@ import {
   MAX_PLAN_TASKS,
   MAX_REVIEWER_BLOCK_LINES,
   MAX_TABLE_ROWS,
-  reviewerSeverityFromLine,
 } from "./plan-validator-bounds.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -25,8 +25,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PLAN_FILE = "PLAN.md";
 const TASK_ID_PATTERN = /^TASK-\d{3}[A-Z]*$/u;
 const TASK_HEADING_PATTERN = /^ {0,3}### \[(TASK-[^\]\r\n]+)\][^\r\n]*$/u;
-const TASK_FIELD_PATTERN = /^ {0,3}[-*][ \t]+\*\*(Status|Depends on):\*\*[ \t]*([^\r\n]*)$/u;
-const TASK_FIELD_CONTENT_PATTERN = /^ {0,3}\*{0,2}(Status|Depends on):\*{0,2}[ \t]*([^\r\n]*)$/u;
+const TASK_FIELD_PATTERN = /^ {0,3}[-*][ \t]+\*\*(Status|Depends on|Owner):\*\*[ \t]*([^\r\n]*)$/u;
+const TASK_FIELD_CONTENT_PATTERN =
+  /^ {0,3}\*{0,2}(Status|Depends on|Owner):\*{0,2}[ \t]*([^\r\n]*)$/u;
 const SECTION_HEADING_PATTERN = /^ {0,3}#{1,3}(?:[ \t]+|$)/u;
 const VALID_STATUSES = Object.freeze(["Pending", "In Progress", "Blocked", "Complete"]);
 const VALID_STATUS_SET = new Set(VALID_STATUSES);
@@ -326,7 +327,7 @@ function parseDependencies(raw, taskId, line) {
   return parts;
 }
 
-function parseTask(records, heading, nextHeading, seen) {
+function parseTask(records, heading, nextHeading, seen, releaseMode) {
   const { id } = heading;
   const line = heading.lineNumber;
   if (!TASK_ID_PATTERN.test(id)) throw taskIdError(id, line);
@@ -334,6 +335,7 @@ function parseTask(records, heading, nextHeading, seen) {
   seen.add(id);
   const statusMatches = [];
   const dependencyMatches = [];
+  const ownerMatches = [];
   const startRecord = heading.recordIndex + 1;
   const endRecord = nextHeading?.recordIndex ?? records.length;
   for (let recordIndex = startRecord; recordIndex < endRecord; recordIndex += 1) {
@@ -348,7 +350,8 @@ function parseTask(records, heading, nextHeading, seen) {
         value: field[2],
       });
       if (field[1] === "Status") statusMatches.push(match);
-      else dependencyMatches.push(match);
+      else if (field[1] === "Depends on") dependencyMatches.push(match);
+      else ownerMatches.push(match);
     }
   }
   if (statusMatches.length === 0) throw new Error(`plan task ${id} has no status`);
@@ -364,6 +367,13 @@ function parseTask(records, heading, nextHeading, seen) {
     throw new Error(`plan task ${id} has duplicate dependency declarations`);
   }
   const dependencies = parseDependencies(dependencyMatches[0].value, id, dependencyMatches[0].line);
+  if (releaseMode) {
+    if (ownerMatches.length === 0) throw new Error(`plan task ${id} has no owner`);
+    if (ownerMatches.length > 1) throw new Error(`plan task ${id} has duplicate owners`);
+    if (normalizeMarkdownInline(ownerMatches[0].value).length === 0) {
+      throw new Error(`plan task ${id} has no owner`);
+    }
+  }
   return Object.freeze({
     id,
     line,
@@ -422,7 +432,7 @@ export function parsePlan(source, { canonicalTaskIds = [], releaseMode = false }
   }
   const seen = new Set();
   const tasks = headings.map((heading, headingIndex) =>
-    parseTask(records, heading, headings[headingIndex + 1], seen),
+    parseTask(records, heading, headings[headingIndex + 1], seen, releaseMode),
   );
   return Object.freeze(tasks);
 }
