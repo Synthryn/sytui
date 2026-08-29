@@ -6,7 +6,9 @@ import {
   Overlay,
   Portal,
   View,
+  createElement,
   lowerSemanticTreeWithMetadata,
+  projectNativeTree,
   semanticArtifactsForScene,
 } from "../src/index.ts";
 
@@ -17,6 +19,11 @@ function project(root: Parameters<typeof lowerSemanticTreeWithMetadata>[0]) {
     sessionGeneration: 1n,
     viewport: { columns: 20, rows: 4 },
   });
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
+function requiredProjection(result: ReturnType<typeof lowerSemanticTreeWithMetadata>) {
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
@@ -79,6 +86,58 @@ describe("semantic native projection", () => {
       style: { interaction: { focusable: true } },
     });
     expect(projected.nativeRoot.props.label).toBe("narrow");
+  });
+
+  it("clears generated input focus when a previously focused root is explicitly blurred", () => {
+    const source = Input({ id: "field", value: "abc", cursor: 2 });
+    const initial = project(source);
+    const focusedResult = lowerSemanticTreeWithMetadata(source, {
+      baseRevision: 1n,
+      focusedNodeId: BigInt(required(initial.scene.nodes[0], "input root").id),
+      revision: 2n,
+      sessionGeneration: 1n,
+      viewport: { columns: 20, rows: 4 },
+    });
+    const focused = requiredProjection(focusedResult);
+    expect(focused.nativeRoot.props).toMatchObject({
+      inputFocused: true,
+      inputCursor: 2,
+    });
+
+    const blurredResult = lowerSemanticTreeWithMetadata(focused.nativeRoot, {
+      baseRevision: 2n,
+      focusedNodeId: null,
+      revision: 3n,
+      sessionGeneration: 1n,
+      viewport: { columns: 20, rows: 4 },
+    });
+    const blurred = requiredProjection(blurredResult);
+    expect(blurred.nativeRoot.props.inputFocused).toBe(false);
+    expect(blurred.nativeRoot.props).not.toHaveProperty("inputCursor");
+  });
+
+  it("ignores authored native focus metadata while preserving generated focus on a context-free pass", () => {
+    const authored = createElement("input", {
+      value: "abc",
+      inputFocused: true,
+      inputCursor: 1,
+    });
+    const authoredProjection = project(authored);
+    expect(authoredProjection.nativeRoot.props.inputFocused).toBe(false);
+    expect(authoredProjection.nativeRoot.props).not.toHaveProperty("inputCursor");
+
+    const source = Input({ id: "field", value: "abc", cursor: 2 });
+    const initial = project(source);
+    const focusedResult = lowerSemanticTreeWithMetadata(source, {
+      baseRevision: 1n,
+      focusedNodeId: BigInt(required(initial.scene.nodes[0], "input root").id),
+      revision: 2n,
+      sessionGeneration: 1n,
+      viewport: { columns: 20, rows: 4 },
+    });
+    const focused = requiredProjection(focusedResult);
+    const reprojected = projectNativeTree(focused.nativeRoot);
+    expect(reprojected.props).toMatchObject({ inputFocused: true, inputCursor: 2 });
   });
 
   it("keeps custom and portal surfaces while excluding synthetic wrappers from bindings", () => {

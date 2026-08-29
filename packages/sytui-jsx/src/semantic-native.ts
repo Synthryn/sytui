@@ -16,6 +16,12 @@ import type { UIElement, UIPropValue } from "./types.ts";
 
 const textEncoder = new TextEncoder();
 
+interface NativeInputProvenance {
+  readonly focused: boolean;
+}
+
+const nativeInputProvenance = new WeakMap<UIElement, NativeInputProvenance>();
+
 interface SemanticNativeDraft {
   readonly nativeElement: UIElement;
 }
@@ -68,12 +74,14 @@ function projectNativeTreeAt(
       ? "text"
       : resolved.kind;
   if (props === resolved.props && !childrenChanged && nativeKind === resolved.kind) return resolved;
-  return Object.freeze({
+  const projected = Object.freeze({
     ...resolved,
     kind: nativeKind,
     props,
     children: Object.freeze(children),
   });
+  copyNativeInputProvenance(resolved, projected);
+  return projected;
 }
 
 /** The native compositor paints each retained text node independently. Carry
@@ -141,6 +149,7 @@ function nativePropsFor(
     );
     if (resolvedText !== text) props = Object.freeze({ ...props, text: resolvedText });
   } else if (element.kind === "input") {
+    props = nativeInputProps(props, nativeInputProvenance.get(element));
     const value = typeof props.value === "string" ? props.value : "";
     const placeholder = typeof props.placeholder === "string" ? props.placeholder : "";
     const displayText = value.length === 0 ? placeholder : value;
@@ -259,7 +268,7 @@ export function nativeElementForDraft(
   style: DeclaredStyle,
   drafts: ReadonlyMap<string, SemanticNativeDraft>,
   hostIdentity: string,
-  focused = false,
+  focused?: boolean,
 ): UIElement {
   const children = element.children.map((child, index) => {
     const childIdentity = childHostIdentity(hostIdentity, child, index);
@@ -270,12 +279,13 @@ export function nativeElementForDraft(
     if (name === "className" || name === "responsive" || name === "style") continue;
     resolvedProps[name] = value;
   }
+  let nativeInputFocused: boolean | undefined;
   switch (props.kind) {
     case "input":
-      // Native roots are lowered again by diagnostic consumers. Preserve the
-      // first lowering's focus metadata when no later interaction context is
-      // available, otherwise the second pass erases the native cursor.
-      const effectiveFocused = focused || resolvedProps.inputFocused === true;
+      const priorProvenance = nativeInputProvenance.get(element);
+      const effectiveFocused = focused ?? priorProvenance?.focused ?? false;
+      nativeInputFocused = effectiveFocused;
+      clearNativeInputState(resolvedProps);
       resolvedProps.value = props.value;
       resolvedProps.placeholder = props.placeholder;
       // The native retained tree has no input-specific paint node. Keep the
@@ -302,11 +312,53 @@ export function nativeElementForDraft(
       break;
   }
   resolvedProps.style = styleForNative(style);
-  return Object.freeze({
+  const nativeElement = Object.freeze({
     ...element,
     props: Object.freeze(resolvedProps),
     children: Object.freeze(children),
   });
+  if (nativeInputFocused !== undefined) {
+    nativeInputProvenance.set(nativeElement, Object.freeze({ focused: nativeInputFocused }));
+  }
+  return nativeElement;
+}
+
+function nativeInputProps(
+  props: UIElement["props"],
+  provenance: NativeInputProvenance | undefined,
+): UIElement["props"] {
+  const inputFocused = provenance?.focused === true;
+  const inputCursor = props.inputCursor;
+  const inputSelectionStart = props.inputSelectionStart;
+  const inputSelectionEnd = props.inputSelectionEnd;
+  const inputViewportTopLine = props.inputViewportTopLine;
+  const inputViewportLeftColumn = props.inputViewportLeftColumn;
+  const next = { ...props };
+  clearNativeInputState(next);
+  next.inputFocused = inputFocused;
+  if (provenance !== undefined) {
+    if (inputSelectionStart !== undefined) next.inputSelectionStart = inputSelectionStart;
+    if (inputSelectionEnd !== undefined) next.inputSelectionEnd = inputSelectionEnd;
+    if (inputViewportTopLine !== undefined) next.inputViewportTopLine = inputViewportTopLine;
+    if (inputViewportLeftColumn !== undefined)
+      next.inputViewportLeftColumn = inputViewportLeftColumn;
+    if (inputFocused && inputCursor !== undefined) next.inputCursor = inputCursor;
+  }
+  return Object.freeze(next);
+}
+
+function clearNativeInputState(props: { [key: string]: UIPropValue }): void {
+  delete props.inputFocused;
+  delete props.inputCursor;
+  delete props.inputSelectionStart;
+  delete props.inputSelectionEnd;
+  delete props.inputViewportTopLine;
+  delete props.inputViewportLeftColumn;
+}
+
+function copyNativeInputProvenance(source: UIElement, target: UIElement): void {
+  const provenance = nativeInputProvenance.get(source);
+  if (provenance !== undefined) nativeInputProvenance.set(target, provenance);
 }
 
 function appendNativeInputSelection(
