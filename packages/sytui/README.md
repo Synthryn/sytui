@@ -157,14 +157,18 @@ application-owned auth, settings, extension lifecycle, editor, and rollback
 receipts. Load a verified extension artifact with
 `loadComponentRunnerHandle`, then pass the resulting opaque handle to the
 extension adapter; the host runs the exact bytes in its worker and does not
-accept a caller-supplied runner closure. This worker is a host-trusted
-isolation boundary, not a Node security sandbox. The extension bridge admits a
+accept a caller-supplied runner closure. Production admission requires a
+fail-closed OS/process boundary and Node permission checks on a supported
+POSIX runtime; unsupported platforms and runtimes are refused before artifact
+evaluation. Artifact code has no Node built-in imports or filesystem, network,
+child-process, process, or environment authority. This is a defence-in-depth
+trust boundary, not a formally verified sandbox. The extension bridge admits a
 caller-owned manifest through the supervised host, checks its compatibility
 range and required capabilities, and keeps lifecycle and protocol failures
-redacted. These bridges are inert until the caller invokes them: SyTUI does not read secrets,
-spawn processes, open paths, use the network, or install signal handlers for
-them. Invalid or stale data fails closed. See the [adapter contracts](./docs/api.md#application-takeover-adapters)
-for the handoff rules.
+redacted. These bridges are inert until the caller invokes them: SyTUI does not
+read secrets, spawn processes, open paths, use the network, or install signal
+handlers for them. Invalid or stale data fails closed. See the [adapter
+contracts](./docs/api.md#application-takeover-adapters) for the handoff rules.
 
 `npm run pack:check` builds the local runtime closure, installs its tarballs in
 a fresh offline consumer, and verifies that the public imports resolve from

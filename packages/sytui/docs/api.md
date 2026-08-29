@@ -249,10 +249,14 @@ path, use the network, or install process handlers.
   default) factory and cannot be replaced with a caller closure. Pass that
   handle to `createSytuiExtensionAdapter` with an execution gate. The adapter
   refuses malformed manifests, incompatible extension API ranges, unavailable
-  required capabilities, and invalid host policy before worker startup; it
-  does not grant terminal authority. The Node worker is a host-trusted
-  isolation boundary, not a security sandbox; manifest imports and scopes do
-  not remove its ambient Node authority.
+  required capabilities, and invalid host policy before worker startup. It
+  requires a fail-closed OS/process boundary and Node permission checks on a
+  supported POSIX runtime; unsupported platforms and runtimes are refused
+  before artifact evaluation. Artifact code has no Node built-in imports or
+  filesystem, network, child-process, process, or environment authority. This
+  is a defence-in-depth trust boundary, not a formally verified sandbox, and
+  it does not grant terminal authority. Manifest imports and scopes do not
+  remove these restrictions.
 - `createSytuiExternalEditorAdapter` validates a bounded UTF-8 request and
   returns a bounded completion receipt. Its required callback is an explicit
   caller-owned handoff; SyTUI never invokes a shell or editor binary.

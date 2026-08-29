@@ -175,6 +175,30 @@ test("keeps public documentation aligned with the facade contracts", () => {
     stability.includes(`current core contract is \`sytui.core:${specManifest.revision}\``),
     true,
   );
+  for (const [label, document] of [
+    ["facade README", readme],
+    ["facade API guide", api],
+    ["product guide", productGuide],
+    ["stability matrix", stability],
+  ]) {
+    assert.match(
+      document,
+      /fail-closed OS\/process boundary/u,
+      `${label} omits the process boundary`,
+    );
+    assert.match(document, /Node built-in\s+imports/u, `${label} omits Node import denial`);
+    assert.match(
+      document,
+      /filesystem,\s+network,\s+child-process,\s+process,\s+or environment/u,
+      `${label} omits authority denial`,
+    );
+    assert.match(
+      document,
+      /unsupported platforms and runtimes are refused/iu,
+      `${label} omits unsupported refusal`,
+    );
+    assert.match(document, /not a formally verified sandbox/u, `${label} omits verification scope`);
+  }
 
   const documentedSurfaces = [
     "AppShell",

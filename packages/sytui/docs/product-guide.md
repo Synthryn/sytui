@@ -373,9 +373,13 @@ There are two distinct extension seams:
    `loadComponentRunnerHandle` and an application-owned execution policy. The
    artifact runs in a host-owned worker with bounded JSON frames, lifecycle
    quotas, capability intersection, restart limits, and an extension API range.
-   A raw caller closure is not an accepted runner. This worker is a
-   host-trusted isolation boundary, not an OS security sandbox; manifest
-   imports and scopes do not remove ambient Node authority.
+   A raw caller closure is not an accepted runner. Production admission
+   requires a fail-closed OS/process boundary and Node permission checks on a
+   supported POSIX runtime; unsupported platforms and runtimes are refused
+   before artifact evaluation. Artifact code has no Node built-in imports or
+   filesystem, network, child-process, process, or environment authority. This
+   is a defence-in-depth trust boundary, not a formally verified sandbox;
+   manifest imports and scopes do not remove these restrictions.
 
 Use `createSytuiExtensionAdapter` only after the caller has an admitted
 manifest and host-produced handle. Missing or incompatible ranges, unavailable
