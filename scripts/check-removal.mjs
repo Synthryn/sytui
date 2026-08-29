@@ -302,9 +302,11 @@ function sourceFiles(root) {
     }
     entries.sort((left, right) => left.name.localeCompare(right.name));
     for (const entry of entries) {
-      if (GENERATED_OR_EXTERNAL_DIRECTORIES.has(entry.name)) continue;
-      if (entry.isSymbolicLink()) continue;
       const path = join(directory, entry.name);
+      if (entry.isSymbolicLink()) {
+        throw new Error(`cannot inspect removal inventory symlink: ${relativePath(root, path)}`);
+      }
+      if (GENERATED_OR_EXTERNAL_DIRECTORIES.has(entry.name)) continue;
       if (entry.isDirectory()) {
         visit(path);
       } else if (TEXT_FILE.test(entry.name) && !PRIVATE_PROCESS_FILES.has(entry.name)) {

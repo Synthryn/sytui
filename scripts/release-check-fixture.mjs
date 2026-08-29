@@ -15,6 +15,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { CANONICAL_FINDING_ROWS, RELEASE_TASK_IDS } from "./plan-validator.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
+const EXTENSION_API_SOURCE = "packages/sytui-extension-sdk/src/extension-api.ts";
 
 function hostCargoExecutable() {
   const rustup = spawnSync("rustup", ["which", "cargo"], {
@@ -111,6 +112,20 @@ export function writeMinimalReleaseFixture() {
   cpSync(
     join(ROOT, "packages/sytui/release-metadata.json"),
     join(fixture, "packages/sytui/release-metadata.json"),
+  );
+  mkdirSync(join(fixture, "spec/sytui"), { recursive: true });
+  for (const file of [
+    "manifest.json",
+    "revision-ledger.json",
+    "native-slice-manifest.json",
+    "native-revision-ledger.json",
+  ]) {
+    cpSync(join(ROOT, `spec/sytui/${file}`), join(fixture, `spec/sytui/${file}`));
+  }
+  mkdirSync(join(fixture, "packages/sytui-extension-sdk/src"), { recursive: true });
+  cpSync(
+    join(ROOT, "packages/sytui-extension-sdk/src/extension-api.ts"),
+    join(fixture, EXTENSION_API_SOURCE),
   );
   cpSync(
     join(ROOT, "packages/sytui-host-node/native-artifacts.json"),

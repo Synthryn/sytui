@@ -9,7 +9,6 @@ import {
   readFileSync,
   readlinkSync,
   realpathSync,
-  statSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -19,9 +18,18 @@ import {
   isAuthenticatedReleaseRustExecution,
 } from "./release-environment.mjs";
 import { assertPlan } from "./plan-validator.mjs";
+import { assertExtensionApiContract, assertReleaseSpecContracts } from "./release-contract.mjs";
+import {
+  assertAggregateSnapshot,
+  assertNativeAggregateCandidate,
+  assertNativeConfig,
+  aggregateFileSnapshot,
+  nativeConfig,
+} from "./release-native-aggregate.mjs";
 import { assertRustLegalAssets } from "./release-rust-legal.mjs";
 
 export { assertPlan, assertSupportedReleaseHost, createReleaseEnvironment };
+export { assertNativeAggregateCandidate };
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const NATIVE_PACKAGE_NAME = "@sytui/host-node";
 const LEGAL_FILES = Object.freeze(["LICENSE", "THIRD-PARTY-NOTICES"]);
@@ -31,11 +39,8 @@ const FORBIDDEN_RELEASE_SWITCHES = Object.freeze([
   "SYTUI_LEGACY",
   "SYTUI_MIGRATION",
 ]);
-const NATIVE_REPRODUCIBILITY = Object.freeze({
-  SOURCE_DATE_EPOCH: "0",
-  SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1",
-});
-const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
+const SOURCE_REVISION_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
+const SOURCE_OBJECT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
 const GENERATED_OUTPUT_PATHS = Object.freeze([
   "node_modules/",
   "target/",
@@ -55,98 +60,6 @@ const GENERATED_OUTPUT_PATHS = Object.freeze([
 const PRIVATE_LOCAL_PATHS = Object.freeze(["AGENTS.md", "PLAN.md"]);
 const RELEASE_GIT_CONFIG_KEY_PATTERN =
   /^(?:credential(?:\..*)?\.helper|http(?:\..*)?\.extraheader)$/iu;
-const CANONICAL_NATIVE_CELLS = Object.freeze([
-  Object.freeze({
-    id: "darwin-arm64",
-    os: "darwin",
-    arch: "arm64",
-    libc: null,
-    platformAbi: "darwin",
-    abi: "node-api-4",
-    target: "aarch64-apple-darwin",
-    artifact: "dist/native/sytui-napi.node",
-    attestation: "dist/native/sytui-napi.node.provenance.json",
-  }),
-  Object.freeze({
-    id: "darwin-x64",
-    os: "darwin",
-    arch: "x64",
-    libc: null,
-    platformAbi: "darwin",
-    abi: "node-api-4",
-    target: "x86_64-apple-darwin",
-    artifact: "dist/native/sytui-napi-darwin-x64.node",
-    attestation: "dist/native/sytui-napi-darwin-x64.node.provenance.json",
-  }),
-  Object.freeze({
-    id: "linux-arm64-gnu",
-    os: "linux",
-    arch: "arm64",
-    libc: "gnu",
-    libcFamily: "glibc",
-    platformAbi: "gnu",
-    abi: "node-api-4",
-    target: "aarch64-unknown-linux-gnu",
-    artifact: "dist/native/sytui-napi-linux-arm64-gnu.node",
-    attestation: "dist/native/sytui-napi-linux-arm64-gnu.node.provenance.json",
-  }),
-  Object.freeze({
-    id: "linux-x64-gnu",
-    os: "linux",
-    arch: "x64",
-    libc: "gnu",
-    libcFamily: "glibc",
-    platformAbi: "gnu",
-    abi: "node-api-4",
-    target: "x86_64-unknown-linux-gnu",
-    artifact: "dist/native/sytui-napi-linux-x64-gnu.node",
-    attestation: "dist/native/sytui-napi-linux-x64-gnu.node.provenance.json",
-  }),
-  Object.freeze({
-    id: "linux-arm64-musl",
-    os: "linux",
-    arch: "arm64",
-    libc: "musl",
-    platformAbi: "musl",
-    abi: "node-api-4",
-    target: "aarch64-unknown-linux-musl",
-    artifact: "dist/native/sytui-napi-linux-arm64-musl.node",
-    attestation: "dist/native/sytui-napi-linux-arm64-musl.node.provenance.json",
-  }),
-  Object.freeze({
-    id: "linux-x64-musl",
-    os: "linux",
-    arch: "x64",
-    libc: "musl",
-    platformAbi: "musl",
-    abi: "node-api-4",
-    target: "x86_64-unknown-linux-musl",
-    artifact: "dist/native/sytui-napi-linux-x64-musl.node",
-    attestation: "dist/native/sytui-napi-linux-x64-musl.node.provenance.json",
-  }),
-  Object.freeze({
-    id: "win32-arm64",
-    os: "win32",
-    arch: "arm64",
-    libc: null,
-    platformAbi: "msvc",
-    abi: "node-api-4",
-    target: "aarch64-pc-windows-msvc",
-    artifact: "dist/native/sytui-napi-win32-arm64.node",
-    attestation: "dist/native/sytui-napi-win32-arm64.node.provenance.json",
-  }),
-  Object.freeze({
-    id: "win32-x64",
-    os: "win32",
-    arch: "x64",
-    libc: null,
-    platformAbi: "msvc",
-    abi: "node-api-4",
-    target: "x86_64-pc-windows-msvc",
-    artifact: "dist/native/sytui-napi-win32-x64.node",
-    attestation: "dist/native/sytui-napi-win32-x64.node.provenance.json",
-  }),
-]);
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const TRUSTED_GIT_DIRECTORIES = Object.freeze([
   "/usr/local/bin",
@@ -161,7 +74,20 @@ function isRecord(value) {
 }
 
 function readJson(path, label, root = ROOT) {
-  if (!existsSync(path)) throw new Error(`release ${label} is missing: ${relative(root, path)}`);
+  let metadata;
+  try {
+    metadata = lstatSync(path);
+  } catch (error) {
+    if (error?.code === "ENOENT") {
+      throw new Error(`release ${label} is missing: ${relative(root, path)}`, { cause: error });
+    }
+    throw new Error(`release ${label} cannot be inspected: ${relative(root, path)}`, {
+      cause: error,
+    });
+  }
+  if (metadata.isSymbolicLink() || !metadata.isFile() || metadata.size === 0) {
+    throw new Error(`release ${label} is not a regular file: ${relative(root, path)}`);
+  }
   try {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
@@ -191,12 +117,35 @@ function workspacePatternDirectories(root, pattern) {
     throw new Error(`release workspace pattern must end in *: ${pattern}`);
   }
   const parent = join(root, ...segments.slice(0, wildcard >= 0 ? -1 : undefined));
-  if (!existsSync(parent)) return [];
+  let parentMetadata;
+  try {
+    parentMetadata = lstatSync(parent);
+  } catch (error) {
+    if (error?.code === "ENOENT") return [];
+    throw new Error(
+      `release workspace pattern parent cannot be inspected: ${relative(root, parent)}`,
+      {
+        cause: error,
+      },
+    );
+  }
+  if (parentMetadata.isSymbolicLink()) {
+    throw new Error(
+      `release workspace pattern parent must not be a symlink: ${relative(root, parent)}`,
+    );
+  }
   if (wildcard < 0) {
     return [join(root, ...segments)];
   }
   return readdirSync(parent, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
+    .filter((entry) => {
+      if (entry.isSymbolicLink()) {
+        throw new Error(
+          `release workspace directory must not be a symlink: ${join(parent, entry.name)}`,
+        );
+      }
+      return entry.isDirectory();
+    })
     .toSorted((left, right) => left.name.localeCompare(right.name))
     .map((entry) => join(parent, entry.name));
 }
@@ -214,6 +163,11 @@ function workspacePackageDirectories(root) {
   const directories = new Map();
   for (const pattern of workspaces) {
     for (const directory of workspacePatternDirectories(root, pattern)) {
+      if (lstatSync(directory).isSymbolicLink()) {
+        throw new Error(
+          `release workspace directory must not be a symlink: ${relative(root, directory)}`,
+        );
+      }
       const key = resolve(directory);
       if (directories.has(key)) continue;
       if (!existsSync(join(directory, "package.json"))) {
@@ -227,8 +181,24 @@ function workspacePackageDirectories(root) {
 
   for (const workspaceRoot of ["packages", "examples"]) {
     const parent = join(root, workspaceRoot);
-    if (!existsSync(parent)) continue;
+    let parentMetadata;
+    try {
+      parentMetadata = lstatSync(parent);
+    } catch (error) {
+      if (error?.code === "ENOENT") continue;
+      throw new Error(`release workspace root cannot be inspected: ${relative(root, parent)}`, {
+        cause: error,
+      });
+    }
+    if (parentMetadata.isSymbolicLink()) {
+      throw new Error(`release workspace root must not be a symlink: ${relative(root, parent)}`);
+    }
     for (const entry of readdirSync(parent, { withFileTypes: true })) {
+      if (entry.isSymbolicLink()) {
+        throw new Error(
+          `release workspace directory must not be a symlink: ${relative(root, join(parent, entry.name))}`,
+        );
+      }
       if (!entry.isDirectory()) continue;
       const directory = join(parent, entry.name);
       const manifestPath = join(directory, "package.json");
@@ -269,22 +239,39 @@ function workspacePackageManifests(root) {
 
 function packageManifests(root) {
   const packageRoot = resolve(join(root, "packages"));
-  const entries = workspacePackageManifests(root).filter(({ directory }) =>
-    resolve(directory).startsWith(`${packageRoot}${sep}`),
-  );
+  const entries = workspacePackageManifests(root).filter(({ directory }) => {
+    const child = relative(packageRoot, resolve(directory));
+    return (
+      child.length > 0 && child !== ".." && !child.startsWith(`..${sep}`) && !isAbsolute(child)
+    );
+  });
   if (entries.length === 0) throw new Error("release package root has no packages");
   return entries;
+}
+
+function assertLegalFile(path, label, root) {
+  let metadata;
+  try {
+    metadata = lstatSync(path);
+  } catch (error) {
+    throw new Error(`release ${label} is missing: ${relative(root, path)}`, { cause: error });
+  }
+  if (metadata.isSymbolicLink() || !metadata.isFile() || metadata.size === 0) {
+    throw new Error(`release ${label} is not a regular file: ${relative(root, path)}`);
+  }
 }
 
 function assertLegalAssets(root, entries) {
   const canonical = new Map(
     LEGAL_FILES.map((name) => {
       const path = join(root, name);
-      if (!existsSync(path)) throw new Error(`release canonical ${name} is missing`);
+      assertLegalFile(path, `canonical ${name}`, root);
       return [name, readFileSync(path)];
     }),
   );
-  const sourceNotice = readFileSync(join(root, "packages/sytui/THIRD-PARTY-NOTICES"), "utf8");
+  const sourceNoticePath = join(root, "packages/sytui/THIRD-PARTY-NOTICES");
+  assertLegalFile(sourceNoticePath, "source THIRD-PARTY-NOTICES", root);
+  const sourceNotice = readFileSync(sourceNoticePath, "utf8");
   for (const { directory, manifest } of entries) {
     if (!Array.isArray(manifest.files)) {
       throw new Error(`release ${manifest.name} must declare a files allowlist`);
@@ -294,7 +281,7 @@ function assertLegalAssets(root, entries) {
         throw new Error(`release ${manifest.name} files allowlist omits ${name}`);
       }
       const path = join(directory, name);
-      if (!existsSync(path)) throw new Error(`release ${manifest.name} is missing ${name}`);
+      assertLegalFile(path, `${manifest.name} ${name}`, root);
       if (name === "THIRD-PARTY-NOTICES" && manifest.name !== NATIVE_PACKAGE_NAME) {
         if (readFileSync(path, "utf8") !== sourceNotice) {
           throw new Error(`release ${manifest.name} ${name} differs from the source notice`);
@@ -363,283 +350,6 @@ function assertNoMigrationSwitches(root, entries) {
   }
 }
 
-function nativeConfig(root) {
-  return readJson(
-    join(root, "packages/sytui-host-node/native-artifacts.json"),
-    "native artifact config",
-    root,
-  );
-}
-
-function assertNativeConfig(config) {
-  if (
-    config.schemaVersion !== "0.1" ||
-    config.packageName !== NATIVE_PACKAGE_NAME ||
-    config.crate !== "sytui-napi" ||
-    config.artifactExtension !== ".node" ||
-    config.runtimeAbi !== "node-api-4" ||
-    config.artifactDirectory !== "dist/native" ||
-    config.compatibilityArtifact !== "dist/native/sytui-napi.node" ||
-    config.install?.downloads !== false ||
-    config.install?.fallback !== false
-  ) {
-    throw new Error("release native artifacts must be packaged-only with no fallback or download");
-  }
-  if (
-    !Array.isArray(config.noticeFiles) ||
-    LEGAL_FILES.some((name) => !config.noticeFiles.includes(name))
-  ) {
-    throw new Error("release native artifact legal assets are incomplete");
-  }
-  if (!Array.isArray(config.cells) || config.cells.length === 0) {
-    throw new Error("release native artifact cells are missing");
-  }
-  assertExact(config.cells, CANONICAL_NATIVE_CELLS, "native artifact cells");
-  const cellIds = new Set();
-  const artifactPaths = new Set();
-  const attestationPaths = new Set();
-  for (const cell of config.cells) {
-    if (!isRecord(cell) || typeof cell.id !== "string" || cellIds.has(cell.id)) {
-      throw new Error("release native artifact cells are malformed or duplicated");
-    }
-    cellIds.add(cell.id);
-    if (
-      typeof cell.artifact === "string" &&
-      typeof cell.attestation === "string" &&
-      (artifactPaths.has(cell.artifact) || attestationPaths.has(cell.attestation))
-    ) {
-      throw new Error(`release native artifact cell ${cell.id} paths are duplicated`);
-    }
-    if (
-      typeof cell.artifact !== "string" ||
-      !cell.artifact.startsWith("dist/native/") ||
-      !cell.artifact.endsWith(".node")
-    ) {
-      throw new Error(`release native artifact cell ${cell.id} has no native artifact`);
-    }
-    if (
-      typeof cell.attestation !== "string" ||
-      !cell.attestation.startsWith("dist/native/") ||
-      !cell.attestation.endsWith(".provenance.json")
-    ) {
-      throw new Error(`release native artifact cell ${cell.id} has no attestation`);
-    }
-    artifactPaths.add(cell.artifact);
-    attestationPaths.add(cell.attestation);
-  }
-  if (!artifactPaths.has(config.compatibilityArtifact)) {
-    throw new Error("release native compatibility artifact is not a declared cell artifact");
-  }
-  return Object.freeze({ config, cells: CANONICAL_NATIVE_CELLS, cellIds });
-}
-
-function assertCellRecords(records, expectedIds, label, idField = "cell") {
-  if (!Array.isArray(records)) throw new Error(`release native aggregate ${label} are missing`);
-  const ids = records.map((record) => record?.[idField]);
-  if (ids.some((id) => typeof id !== "string") || new Set(ids).size !== ids.length) {
-    throw new Error(`release native aggregate ${label} are malformed or duplicated`);
-  }
-  assertExact(
-    ids.toSorted(compareStrings),
-    [...expectedIds].toSorted(compareStrings),
-    `${label} cells`,
-  );
-  return new Map(records.map((record) => [record[idField], record]));
-}
-
-function assertReproducibility(value, label) {
-  const reproducibility = isRecord(value) ? value.reproducibility : undefined;
-  const rebuild = isRecord(reproducibility) ? reproducibility.rebuild : undefined;
-  if (
-    !isRecord(reproducibility) ||
-    reproducibility.sourceDateEpoch !== NATIVE_REPRODUCIBILITY.SOURCE_DATE_EPOCH ||
-    reproducibility.incremental !== false ||
-    reproducibility.pathRemapPrefix !== "/sytui" ||
-    !isRecord(rebuild) ||
-    rebuild.checked !== true ||
-    typeof rebuild.sha256 !== "string" ||
-    !/^[a-f0-9]{64}$/u.test(rebuild.sha256)
-  ) {
-    throw new Error(`release native aggregate ${label} does not use canonical reproducibility`);
-  }
-}
-
-function assertBuildReproducibility(value, label) {
-  if (
-    !isRecord(value) ||
-    value.sourceDateEpoch !== NATIVE_REPRODUCIBILITY.SOURCE_DATE_EPOCH ||
-    value.incremental !== false
-  ) {
-    throw new Error(`release native aggregate ${label} does not use canonical reproducibility`);
-  }
-}
-
-function assertRegularFile(path, label, root) {
-  if (!existsSync(path) || !statSync(path).isFile() || statSync(path).size === 0) {
-    throw new Error(
-      `release native aggregate ${label} is missing or empty: ${relative(root, path)}`,
-    );
-  }
-}
-
-function aggregateFileSnapshot(outputDirectory, root) {
-  if (!existsSync(outputDirectory) || !statSync(outputDirectory).isDirectory()) {
-    throw new Error(
-      `release native aggregate directory is missing: ${relative(root, outputDirectory)}`,
-    );
-  }
-  const files = new Map();
-  function visit(directory) {
-    for (const entry of readdirSync(directory, { withFileTypes: true }).toSorted((left, right) =>
-      left.name.localeCompare(right.name),
-    )) {
-      const path = join(directory, entry.name);
-      if (entry.isDirectory()) {
-        visit(path);
-        continue;
-      }
-      if (!entry.isFile()) {
-        throw new Error(
-          `release native aggregate contains a non-file entry: ${relative(root, path)}`,
-        );
-      }
-      const bytes = readFileSync(path);
-      files.set(relative(outputDirectory, path), {
-        bytes: bytes.byteLength,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
-      });
-    }
-  }
-  visit(outputDirectory);
-  return files;
-}
-
-function assertAggregateSnapshot(snapshot, outputDirectory, root) {
-  const current = aggregateFileSnapshot(outputDirectory, root);
-  if (current.size !== snapshot.size) {
-    throw new Error("release native aggregate changed while the gate was running");
-  }
-  for (const [path, expected] of snapshot) {
-    const actual = current.get(path);
-    if (
-      actual === undefined ||
-      actual.bytes !== expected.bytes ||
-      actual.sha256 !== expected.sha256
-    ) {
-      throw new Error(`release native aggregate changed while the gate was running: ${path}`);
-    }
-  }
-}
-
-export function assertNativeAggregateCandidate(root = ROOT) {
-  const { config, cells, cellIds } = assertNativeConfig(nativeConfig(root));
-  const packageRoot = join(root, "packages/sytui-host-node");
-  const outputDirectory = join(packageRoot, config.artifactDirectory ?? "dist/native");
-  const manifestPath = join(outputDirectory, "manifest.json");
-  const checksumsPath = join(outputDirectory, "checksums.json");
-  const provenancePath = join(outputDirectory, "provenance.json");
-  const manifest = readJson(manifestPath, "native aggregate manifest", root);
-  const checksums = readJson(checksumsPath, "native aggregate checksums", root);
-  const provenance = readJson(provenancePath, "native aggregate provenance", root);
-  if (manifest.aggregate !== true || provenance.aggregate !== true) {
-    throw new Error("release native artifact candidate must be an aggregate");
-  }
-  if (
-    manifest.schemaVersion !== config.schemaVersion ||
-    manifest.packageName !== config.packageName ||
-    manifest.crate !== config.crate ||
-    manifest.runtimeAbi !== config.runtimeAbi ||
-    manifest.artifactDirectory !== config.artifactDirectory ||
-    manifest.compatibilityArtifact !== config.compatibilityArtifact ||
-    JSON.stringify(manifest.install) !== JSON.stringify(config.install)
-  ) {
-    throw new Error("release native aggregate manifest identity is stale");
-  }
-  const manifestRecords = assertCellRecords(manifest.artifacts, cellIds, "manifest artifacts");
-  const manifestCells = assertCellRecords(manifest.cells, cellIds, "manifest declarations", "id");
-  assertExact(manifest.cells, cells, "manifest declarations cells");
-  const checksumRecords = assertCellRecords(checksums.cells, cellIds, "checksum records");
-  const provenanceRecords = assertCellRecords(provenance.cells, cellIds, "provenance records");
-  if (
-    checksums.schemaVersion !== config.schemaVersion ||
-    checksums.algorithm !== "sha256" ||
-    provenance.schemaVersion !== config.schemaVersion ||
-    provenance.packageName !== config.packageName ||
-    provenance.crate !== config.crate ||
-    provenance.runtimeAbi !== config.runtimeAbi ||
-    provenance.cell !== cells[0]?.id ||
-    provenance.target !== cells[0]?.target ||
-    provenance.profile !== "release" ||
-    JSON.stringify(provenance.install) !== JSON.stringify(config.install)
-  ) {
-    throw new Error("release native aggregate identity is stale");
-  }
-  assertReproducibility(provenance, "provenance");
-  for (const cell of cells) {
-    const manifestRecord = manifestRecords.get(cell.id);
-    const manifestCell = manifestCells.get(cell.id);
-    const checksumRecord = checksumRecords.get(cell.id);
-    const provenanceRecord = provenanceRecords.get(cell.id);
-    if (
-      manifestRecord?.available !== true ||
-      manifestRecord.target !== cell.target ||
-      manifestRecord.artifact !== cell.artifact ||
-      manifestRecord.attestation !== cell.attestation ||
-      manifestCell?.id !== cell.id ||
-      checksumRecord?.available !== true ||
-      checksumRecord.target !== cell.target ||
-      checksumRecord.artifact !== cell.artifact ||
-      provenanceRecord?.target !== cell.target ||
-      provenanceRecord?.attestation !== cell.attestation ||
-      provenanceRecord?.artifact?.path !== cell.artifact
-    ) {
-      throw new Error(`release native aggregate cell ${cell.id} is incomplete`);
-    }
-    assertReproducibility(provenanceRecord, `${cell.id} provenance`);
-    assertBuildReproducibility(provenanceRecord.build, `${cell.id} build`);
-    const artifactPath = join(packageRoot, cell.artifact);
-    const attestationPath = join(packageRoot, cell.attestation);
-    assertRegularFile(artifactPath, `${cell.id} artifact`, root);
-    assertRegularFile(attestationPath, `${cell.id} attestation`, root);
-    assertRegularFile(`${artifactPath}.sha256`, `${cell.id} checksum`, root);
-    const attestation = readJson(attestationPath, `${cell.id} attestation`, root);
-    assertReproducibility(attestation, `${cell.id} attestation`);
-    assertBuildReproducibility(attestation.build, `${cell.id} attestation build`);
-  }
-  assertRegularFile(manifestPath, "aggregate manifest", root);
-  assertRegularFile(checksumsPath, "aggregate checksums", root);
-  assertRegularFile(provenancePath, "aggregate provenance", root);
-  const compatibilityPath = join(packageRoot, config.compatibilityArtifact);
-  assertRegularFile(compatibilityPath, "compatibility artifact", root);
-  assertRegularFile(`${compatibilityPath}.provenance.json`, "compatibility attestation", root);
-  assertRegularFile(
-    join(outputDirectory, "provenance-attestation.json"),
-    "packed attestation",
-    root,
-  );
-
-  const expectedFiles = new Set([
-    "manifest.json",
-    "checksums.json",
-    "provenance.json",
-    "provenance-attestation.json",
-  ]);
-  for (const cell of cells) {
-    expectedFiles.add(relative(outputDirectory, join(packageRoot, cell.artifact)));
-    expectedFiles.add(relative(outputDirectory, join(packageRoot, cell.attestation)));
-    expectedFiles.add(relative(outputDirectory, join(packageRoot, `${cell.artifact}.sha256`)));
-  }
-  for (const entry of readdirSync(outputDirectory, { withFileTypes: true })) {
-    if (!entry.isFile()) {
-      throw new Error(`release native aggregate has a non-file entry: ${entry.name}`);
-    }
-    if (!expectedFiles.has(entry.name)) {
-      throw new Error(`release native aggregate has an unlisted file: ${entry.name}`);
-    }
-  }
-  return Object.freeze({ cells: cellIds.size, directory: outputDirectory });
-}
-
 export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
   if (!isAuthenticatedReleaseRustExecution(rustExecution)) {
     throw new Error("release contract requires an authenticated pinned Rust execution");
@@ -666,6 +376,9 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
   if (typeof packageSet.nodeEngine !== "string" || packageSet.nodeEngine.length === 0) {
     throw new Error("release metadata Node engine is missing");
   }
+  if (typeof packageSet.bunEngine !== "string" || packageSet.bunEngine.length === 0) {
+    throw new Error("release metadata Bun engine is missing");
+  }
   if (packageSet.private !== true) throw new Error("release package set must remain private");
   if (packageSet.internalDependencyPins !== "exact") {
     throw new Error("release internal dependency pins must remain exact");
@@ -676,6 +389,8 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
   if (channel.publication !== "private-only" || channel.releaseAuthorization !== "not-authorized") {
     throw new Error("release channel is not fail-closed for publication");
   }
+  assertReleaseSpecContracts(root, metadata);
+  assertExtensionApiContract(root);
 
   const entries = packageManifests(root);
   const packageRoot = resolve(join(root, "packages"));
@@ -705,6 +420,9 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
       throw new Error(`release ${manifest.name} is publishable`);
     if (!isRecord(manifest.engines) || manifest.engines.node !== packageSet.nodeEngine) {
       throw new Error(`release ${manifest.name} Node engine is not ${packageSet.nodeEngine}`);
+    }
+    if (manifest.name === NATIVE_PACKAGE_NAME && manifest.engines.bun !== packageSet.bunEngine) {
+      throw new Error(`release ${manifest.name} Bun engine is not ${packageSet.bunEngine}`);
     }
     const extraEngines = Object.keys(manifest.engines).filter((engine) => engine !== "node");
     if (extraEngines.length > 0 && manifest.name !== NATIVE_PACKAGE_NAME) {
@@ -933,6 +651,7 @@ function trackedWorktreeMismatches(root, revision, entries, executable) {
   if (objectFormat !== "sha1" && objectFormat !== "sha256") {
     throw new Error("release source object format is unsupported");
   }
+  const objectLength = objectFormat === "sha256" ? 64 : 40;
   const tree =
     entries ??
     releaseTreeEntries(
@@ -943,6 +662,9 @@ function trackedWorktreeMismatches(root, revision, entries, executable) {
   const repositoryRoot = resolve(root);
   const mismatches = [];
   for (const entry of tree) {
+    if (!SOURCE_OBJECT_PATTERN.test(entry.object) || entry.object.length !== objectLength) {
+      throw new Error("release source tree contains an invalid object id");
+    }
     const path = resolve(repositoryRoot, entry.path);
     if (path !== repositoryRoot && !path.startsWith(`${repositoryRoot}${sep}`)) {
       mismatches.push(entry.path);
@@ -1129,11 +851,16 @@ function runCommand(command, args, root, label, environment) {
 }
 
 const GATE_STEPS = Object.freeze([
+  Object.freeze({
+    label: "check:retained-host-removal",
+    args: ["run", "check:retained-host-removal"],
+  }),
   Object.freeze({ label: "build:typescript", args: ["run", "build:typescript"] }),
   Object.freeze({ label: "typecheck", args: ["run", "typecheck"] }),
   Object.freeze({ label: "lint", args: ["run", "lint"] }),
   Object.freeze({ label: "format", args: ["run", "format:check"] }),
   Object.freeze({ label: "tests", args: ["run", "test"] }),
+  Object.freeze({ label: "check:removal", args: ["run", "check:removal"] }),
   Object.freeze({ label: "pack", args: ["run", "pack"] }),
   Object.freeze({ label: "rust", args: ["run", "check:rust"] }),
 ]);

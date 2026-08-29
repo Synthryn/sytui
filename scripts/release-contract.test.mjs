@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import { lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { assertExtensionApiContract, assertReleaseSpecContracts } from "./release-contract.mjs";
+import { assertReleaseContract, createReleaseEnvironment } from "./release-check.mjs";
+import { writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
+
+function withRustExecution(fixture, callback) {
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-contract-rust-"));
+  try {
+    const execution = createReleaseEnvironment({ HOME: join(fixture, "home") }, fixture, {
+      temporaryRoot,
+    });
+    try {
+      return callback(execution);
+    } finally {
+      execution.cleanup();
+    }
+  } finally {
+    rmSync(temporaryRoot, { force: true, recursive: true });
+  }
+}
+
+function metadata(fixture) {
+  return JSON.parse(readFileSync(join(fixture, "packages/sytui/release-metadata.json"), "utf8"));
+}
+
+void test("accepts canonical spec and extension release contracts", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const value = metadata(fixture);
+    const contracts = assertReleaseSpecContracts(fixture, value);
+    assert.equal(contracts.core.contractId, "sytui.core");
+    assert.equal(contracts.native.contractId, "sytui.native.slice");
+    assert.doesNotThrow(() => assertExtensionApiContract(fixture));
+    withRustExecution(fixture, (execution) => {
+      assert.doesNotThrow(() => assertReleaseContract(fixture, { rustExecution: execution }));
+    });
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("rejects spec metadata identity and digest drift", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const path = join(fixture, "packages/sytui/release-metadata.json");
+    const value = metadata(fixture);
+    value.contract.id = "sytui.other";
+    writeFileSync(path, `${JSON.stringify(value)}\n`);
+    assert.throws(
+      () => assertReleaseSpecContracts(fixture, value),
+      /core metadata identity is stale/u,
+    );
+
+    const restored = metadata(fixture);
+    restored.contract.id = "sytui.core";
+    const manifestPath = join(fixture, "spec/sytui/manifest.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.semanticHash = "a".repeat(64);
+    writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
+    assert.throws(
+      () => assertReleaseSpecContracts(fixture, restored),
+      /core manifest digest is invalid/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("rejects a stale spec revision ledger", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const ledgerPath = join(fixture, "spec/sytui/revision-ledger.json");
+    const ledger = JSON.parse(readFileSync(ledgerPath, "utf8"));
+    const current = ledger.entries.at(-1);
+    assert.ok(current);
+    current.manifestDigest = "b".repeat(64);
+    writeFileSync(ledgerPath, `${JSON.stringify(ledger)}\n`);
+    assert.throws(
+      () => assertReleaseSpecContracts(fixture, metadata(fixture)),
+      /manifest is not in the trusted revision ledger/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("rejects extension API drift, alias cycles, and symlinked source", () => {
+  const fixture = writeMinimalReleaseFixture();
+  const sourcePath = join(fixture, "packages/sytui-extension-sdk/src/extension-api.ts");
+  try {
+    const source = readFileSync(sourcePath, "utf8");
+    writeFileSync(sourcePath, source.replace('"0.4" as const', '"0.3" as const'));
+    assert.throws(() => assertExtensionApiContract(fixture), /not canonical/u);
+
+    writeFileSync(
+      sourcePath,
+      [
+        "export const SYTUI_EXTENSION_API_VERSION = EXTENSION_API_VERSION;",
+        "export const SYTUI_EXTENSION_API_RANGE = EXTENSION_API_RANGE;",
+        "export const EXTENSION_API_VERSION = SYTUI_EXTENSION_API_VERSION;",
+        "export const EXTENSION_API_RANGE = SYTUI_EXTENSION_API_RANGE;",
+        "",
+      ].join("\n"),
+    );
+    assert.throws(() => assertExtensionApiContract(fixture), /constant is missing/u);
+
+    const external = mkdtempSync(join(tmpdir(), "sytui-extension-api-external-"));
+    try {
+      const replacement = join(external, "extension-api.ts");
+      writeFileSync(replacement, source);
+      rmSync(sourcePath);
+      symlinkSync(replacement, sourcePath);
+      assert.equal(lstatSync(sourcePath).isSymbolicLink(), true);
+      assert.throws(() => assertExtensionApiContract(fixture), /not a regular file/u);
+    } finally {
+      rmSync(external, { force: true, recursive: true });
+    }
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("release contract refuses extension API drift before Rust checks", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const sourcePath = join(fixture, "packages/sytui-extension-sdk/src/extension-api.ts");
+    const source = readFileSync(sourcePath, "utf8");
+    writeFileSync(sourcePath, source.replace('"0.4" as const', '"0.3" as const'));
+    withRustExecution(fixture, (execution) => {
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /extension API version or range is not canonical/u,
+      );
+    });
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});

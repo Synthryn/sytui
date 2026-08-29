@@ -705,12 +705,13 @@ void test("dry-run executes validation gates and never a publish command", () =>
         calls.push({ command, args, root, label, environment });
       },
     });
-    assert.equal(calls.length, 9);
+    assert.equal(calls.length, 11);
     assert.deepEqual(calls[0]?.args, [
       join(fixture, "packages/sytui/scripts/native-provenance.mjs"),
       "--verify-all",
     ]);
-    assert.deepEqual(calls[1]?.args, ["run", "build:typescript"]);
+    assert.deepEqual(calls[1]?.args, ["run", "check:retained-host-removal"]);
+    assert.deepEqual(calls[2]?.args, ["run", "build:typescript"]);
     assert.equal(
       calls.some(({ args }) => args.includes("build")),
       false,
@@ -752,6 +753,20 @@ void test("dry-run executes validation gates and never a publish command", () =>
     assert.deepEqual(aggregateSnapshot(fixture), before);
     assert.deepEqual(releaseEnvironmentDirectories(temporaryRoot), temporaryBefore);
     assert.equal(calls.at(-1)?.label, "native provenance (final)");
+    assert.deepEqual(
+      calls.slice(1, -1).map(({ args }) => args),
+      [
+        ["run", "check:retained-host-removal"],
+        ["run", "build:typescript"],
+        ["run", "typecheck"],
+        ["run", "lint"],
+        ["run", "format:check"],
+        ["run", "test"],
+        ["run", "check:removal"],
+        ["run", "pack"],
+        ["run", "check:rust"],
+      ],
+    );
   } finally {
     rmSync(fixture, { force: true, recursive: true });
     rmSync(temporaryRoot, { force: true, recursive: true });

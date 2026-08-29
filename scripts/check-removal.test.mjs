@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
@@ -453,5 +453,19 @@ void test("rejects references to retired source paths", () => {
     assert.throws(() => assertRepositoryRemoval(fixture), /removed module/u);
   } finally {
     rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("fails closed when a source inventory entry is a symlink", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-removal-symlink-"));
+  const external = mkdtempSync(join(tmpdir(), "sytui-removal-external-"));
+  try {
+    mkdirSync(join(root, "packages", "fixture", "src"), { recursive: true });
+    writeFileSync(join(external, "hidden.ts"), "export const solveLayout = 1;\n");
+    symlinkSync(join(external, "hidden.ts"), join(root, "packages/fixture/src/hidden.ts"));
+    assert.throws(() => assertRepositoryRemoval(root), /removal inventory symlink/u);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+    rmSync(external, { force: true, recursive: true });
   }
 });
