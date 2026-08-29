@@ -178,6 +178,56 @@ describe("dirty equivalence and value gate", () => {
     }
   });
 
+  it("rounds sparse mutation targets at minimum and non-multiple sizes", () => {
+    const minimum: Record<
+      keyof typeof DIRTY_BENCHMARK_WORKLOADS,
+      Array<{ delta: number; path: string }>
+    > = {
+      "common-patch": [],
+      "sparse-layout": [],
+      "sparse-scroll": [],
+    };
+    benchmarkDirtyPaths(
+      2,
+      () => 0,
+      (workloadId, transition) => {
+        minimum[workloadId].push({ delta: transition.delta, path: transition.path });
+      },
+    );
+
+    expect(minimum["sparse-layout"]).toHaveLength(2);
+    expect(minimum["sparse-layout"].filter((transition) => transition.delta !== 0)).toHaveLength(0);
+    expect(minimum["sparse-scroll"].filter((transition) => transition.delta !== 0)).toHaveLength(0);
+    expect(minimum["common-patch"].filter((transition) => transition.delta !== 0)).toHaveLength(2);
+
+    const nonMultiple: Record<
+      keyof typeof DIRTY_BENCHMARK_WORKLOADS,
+      Array<{ delta: number; path: string }>
+    > = {
+      "common-patch": [],
+      "sparse-layout": [],
+      "sparse-scroll": [],
+    };
+    benchmarkDirtyPaths(
+      11,
+      () => 0,
+      (workloadId, transition) => {
+        nonMultiple[workloadId].push({ delta: transition.delta, path: transition.path });
+      },
+    );
+
+    expect(nonMultiple["sparse-layout"]).toHaveLength(11);
+    expect(
+      nonMultiple["sparse-layout"].filter((transition) => transition.delta !== 0),
+    ).toHaveLength(1);
+    expect(
+      nonMultiple["sparse-scroll"].filter((transition) => transition.delta !== 0),
+    ).toHaveLength(1);
+    expect(nonMultiple["common-patch"].filter((transition) => transition.delta !== 0)).toHaveLength(
+      11,
+    );
+  });
+
   it("rejects conditional runtime evidence even when the opt-in flag is enabled", () => {
     const equivalence = runDirtyEquivalence({ transitions: 8 });
     const report = runDirtyValueGate({

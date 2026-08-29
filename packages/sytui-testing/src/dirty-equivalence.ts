@@ -569,6 +569,18 @@ function boundedSeed(value: number): number {
   return value >>> 0;
 }
 
+function mutationSequenceIndexes(
+  transitions: number,
+  mutationDensity: number,
+): ReadonlySet<number> {
+  const mutationCount = Math.round(transitions * mutationDensity);
+  return new Set(
+    Array.from({ length: mutationCount }, (_, mutationIndex) =>
+      Math.floor((mutationIndex * transitions) / mutationCount),
+    ),
+  );
+}
+
 /**
  * Produce scalar checkpoint measurements for diagnostics only. These records
  * intentionally carry no native implementation or artifact provenance and
@@ -585,10 +597,10 @@ export function benchmarkDirtyPaths(
   return Object.freeze(
     DIRTY_BENCHMARK_WORKLOAD_IDS.map((workloadId) => {
       const definition = DIRTY_BENCHMARK_WORKLOADS[workloadId];
-      const mutationPeriod = Math.round(1 / definition.mutationDensity);
+      const mutationSequences = mutationSequenceIndexes(transitions, definition.mutationDensity);
       const operations = Array.from({ length: transitions }, (_, sequence) =>
         Object.freeze({
-          delta: sequence % mutationPeriod === 0 ? (sequence % 3 === 0 ? 1 : -1) : 0,
+          delta: mutationSequences.has(sequence) ? (sequence % 3 === 0 ? 1 : -1) : 0,
           id: `${workloadId}-${sequence}`,
           path: definition.path,
           slot: sequence % DIRTY_FRAME_CELLS,
