@@ -660,6 +660,8 @@ describe("native orchestrator", () => {
     const source = new FakeSource();
     const fixture = fakeSession({ appliedCommits: true });
     const errors: unknown[] = [];
+    const terminalFailures: unknown[] = [];
+    const publicationFailure = new Error("admission publication failed");
     let acknowledgements = 0;
     const orchestrator = createNativeOrchestrator({
       source,
@@ -668,7 +670,10 @@ describe("native orchestrator", () => {
         errors.push(error);
       },
       onCommitAdmitted: () => {
-        throw new Error("admission publication failed");
+        throw publicationFailure;
+      },
+      onTerminalFailure: (error) => {
+        terminalFailures.push(error);
       },
       onCommitAcknowledged: () => {
         acknowledgements += 1;
@@ -686,6 +691,14 @@ describe("native orchestrator", () => {
     expect(fixture.session.isDisposed()).toBe(true);
     expect(errors).toHaveLength(1);
     expect(String(errors[0])).toContain("admission observer failed");
+    expect(terminalFailures).toHaveLength(1);
+    expect(terminalFailures[0]).toMatchObject({
+      cause: publicationFailure,
+      message: "native commit admission observer failed: admission publication failed",
+      name: "NativeCommitAdmissionObserverError",
+    });
+    expect(errors[0]).toBe(terminalFailures[0]);
+    expect(orchestrator.lastError).toBe(terminalFailures[0]);
     expect(acknowledgements).toBe(0);
     expect(fixture.session.pendingEvents()).toBe(0);
   });

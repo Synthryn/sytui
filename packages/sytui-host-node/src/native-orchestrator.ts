@@ -127,8 +127,8 @@ const MAX_QUARANTINED_COMMITS = 256;
 const INITIAL_REASON: NativeOrchestratorReconcileReason = Object.freeze({ kind: "initial" });
 
 class NativeCommitAdmissionError extends Error {
-  constructor(message: string, name: string) {
-    super(message);
+  constructor(message: string, name: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = name;
   }
 }
@@ -157,6 +157,7 @@ class NativeCommitAdmissionObserverError extends NativeCommitAdmissionError {
     super(
       `native commit admission observer failed: ${detail}`,
       "NativeCommitAdmissionObserverError",
+      { cause: error },
     );
   }
 }

@@ -1085,6 +1085,29 @@ describe("native public facade bridge", () => {
     await bridge.dispose();
   });
 
+  it("preserves an output observer failure cause through facade startup", async () => {
+    const observerFailure = new Error("native output correlation observer failed");
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+      onNativeOutputCorrelation: () => {
+        throw observerFailure;
+      },
+    });
+
+    const failure = await bridge.start().catch((error: unknown) => error);
+    expect(failure).toMatchObject({
+      cause: observerFailure,
+      message: "native commit admission observer failed: native output correlation observer failed",
+      name: "NativeCommitAdmissionObserverError",
+    });
+    expect(bridge.lastError).toBe(failure);
+    await expect(bridge.waitForFailure()).rejects.toBe(failure);
+    await bridge.dispose();
+  });
+
   it.each(["throw", "reject"] as const)(
     "disposes every native facade resource after recovery admission %s",
     async (recoveryAdmission) => {
