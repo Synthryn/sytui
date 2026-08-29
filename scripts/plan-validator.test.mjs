@@ -25,6 +25,7 @@ import {
 import { markdownLineRecords, normalizeMarkdownInline } from "./plan-validator-markdown.mjs";
 
 const MODULE_PATH = resolve(import.meta.dirname, "plan-validator.mjs");
+const ROOT = resolve(import.meta.dirname, "..");
 
 function task(id, status = "Pending", dependencies = []) {
   const dependencyText = dependencies.length === 0 ? "None" : dependencies.join(", ");
@@ -386,6 +387,30 @@ void test("CLI only applies the strict inventory and completion gate in release 
     writeFileSync(join(fixture, "PLAN.md"), releasePlan());
     const result = spawnSync(process.execPath, [MODULE_PATH, "--release", fixture], {
       encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /plan: valid \(188 tasks, sha256 [a-f0-9]{64}\)\n/u);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("npm plan check forwards an explicit release mode", () => {
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-plan-validator-npm-"));
+  try {
+    writeFileSync(join(fixture, "PLAN.md"), releasePlan());
+    const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+    const result = spawnSync(npm, ["run", "plan:check", "--", "--release", fixture], {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        npm_config_audit: "false",
+        npm_config_fund: "false",
+        npm_config_progress: "false",
+        npm_config_update_notifier: "false",
+      },
       stdio: ["ignore", "pipe", "pipe"],
     });
     assert.equal(result.status, 0, result.stderr);
@@ -1031,6 +1056,22 @@ void test("normalizes more than eight nested inline wrappers in every finding ta
       assert.throws(
         () => validatePlan(`${source}\n\n${table}`, { mode: "release" }),
         /finding table contains an extra declaration|canonical finding disposition table/u,
+      );
+    }
+  }
+});
+
+void test("rejects finding tables reached by lazy list or blockquote continuation", () => {
+  for (const ending of MARKDOWN_LINE_ENDINGS) {
+    const tasks = CANONICAL_TASK_IDS.map((id) =>
+      task(id, "Complete").replaceAll("\n", ending),
+    ).join(ending);
+    const table = canonicalDispositionTable().replaceAll("\n", ending);
+    for (const container of ["- lazy list paragraph", "> lazy blockquote paragraph"]) {
+      assert.throws(
+        () => validatePlan(`${tasks}${ending}${container}${ending}${table}`, { mode: "release" }),
+        /canonical finding disposition table is missing|document root|structural census/u,
+        `${JSON.stringify(ending)} ${container}`,
       );
     }
   }

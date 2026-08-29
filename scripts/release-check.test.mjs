@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import {
   appendFileSync,
   chmodSync,
@@ -34,6 +33,7 @@ import {
   runFixtureGit,
   writeAggregateCandidate,
   writeMinimalReleaseFixture,
+  writeTrustedRustupFixture,
 } from "./release-check-fixture.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -51,137 +51,6 @@ function releaseEnvironmentDirectories(temporaryRoot) {
   return new Set(
     readdirSync(temporaryRoot).filter((name) => name.startsWith("sytui-release-check-")),
   );
-}
-
-function hostTarget() {
-  if (process.platform === "darwin") {
-    return process.arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
-  }
-  if (process.platform === "linux") {
-    const libc =
-      typeof process.report?.getReport === "function" &&
-      typeof process.report.getReport().header?.glibcVersionRuntime !== "string"
-        ? "musl"
-        : "gnu";
-    return `${process.arch === "arm64" ? "aarch64" : "x86_64"}-unknown-linux-${libc}`;
-  }
-  throw new Error(`unsupported test host: ${process.platform}/${process.arch}`);
-}
-
-function fixtureToolchainTreeSha256(directory) {
-  const hash = createHash("sha256");
-  function visit(path, relativePath) {
-    const normalizedPath = relativePath.replaceAll("\\", "/");
-    hash.update(`directory\0${normalizedPath}\0`);
-    for (const entry of readdirSync(path, { withFileTypes: true }).toSorted((left, right) =>
-      left.name.localeCompare(right.name),
-    )) {
-      const entryPath = join(path, entry.name);
-      const entryRelativePath = join(relativePath, entry.name);
-      if (entry.isDirectory()) {
-        visit(entryPath, entryRelativePath);
-        continue;
-      }
-      assert.equal(entry.isFile(), true);
-      hash.update(`file\0${entryRelativePath.replaceAll("\\", "/")}\0`);
-      hash.update(createHash("sha256").update(readFileSync(entryPath)).digest("hex"));
-      hash.update("\0");
-    }
-  }
-  visit(directory, ".");
-  return hash.digest("hex");
-}
-
-function writeTrustedRustupFixture(fixture, cargoOutput = "cargo 1.85.0 (fixture)\n") {
-  const target = hostTarget();
-  const channel = "1.85.0";
-  const rustupHome = join(fixture, ".rustup");
-  const toolchainDirectory = join(rustupHome, "toolchains", `${channel}-${target}`);
-  const binDirectory = join(toolchainDirectory, "bin");
-  const rustlibDirectory = join(toolchainDirectory, "lib", "rustlib");
-  const targetSysrootDirectory = join(rustlibDirectory, target, "lib");
-  mkdirSync(binDirectory, { recursive: true });
-  mkdirSync(targetSysrootDirectory, { recursive: true });
-  const suffix = process.platform === "win32" ? ".exe" : "";
-  const dynamicSuffix = process.platform === "darwin" ? ".dylib" : ".so";
-  const cargo = join(binDirectory, `cargo${suffix}`);
-  const rustc = join(binDirectory, `rustc${suffix}`);
-  const rustdoc = join(binDirectory, `rustdoc${suffix}`);
-  const cargoFmt = join(binDirectory, `cargo-fmt${suffix}`);
-  const rustfmt = join(binDirectory, `rustfmt${suffix}`);
-  const cargoClippy = join(binDirectory, `cargo-clippy${suffix}`);
-  const clippyDriver = join(binDirectory, `clippy-driver${suffix}`);
-  const rustcDriver = join(toolchainDirectory, "lib", `librustc_driver-fixture${dynamicSuffix}`);
-  const sysroot = join(targetSysrootDirectory, "libstd-fixture.rlib");
-  writeFileSync(
-    cargo,
-    `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(cargoOutput)});\n`,
-  );
-  writeFileSync(
-    rustc,
-    `#!${process.execPath}\nprocess.stdout.write("rustc 1.85.0 (fixture)\\n");\n`,
-  );
-  for (const executable of [rustdoc, cargoFmt, rustfmt, cargoClippy, clippyDriver]) {
-    writeFileSync(
-      executable,
-      `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(`${executable.split("/").at(-1)} 1.85.0 (fixture)\n`)});\n`,
-    );
-  }
-  writeFileSync(rustcDriver, "rustc driver fixture\n");
-  writeFileSync(sysroot, "rust std fixture\n");
-  if (process.platform !== "win32") {
-    for (const executable of [
-      cargo,
-      rustc,
-      rustdoc,
-      cargoFmt,
-      rustfmt,
-      cargoClippy,
-      clippyDriver,
-    ]) {
-      chmodSync(executable, 0o755);
-    }
-  }
-  writeFileSync(join(rustlibDirectory, `manifest-cargo-${target}`), `file:bin/cargo${suffix}\n`);
-  writeFileSync(
-    join(rustlibDirectory, `manifest-rustc-${target}`),
-    `file:bin/rustc${suffix}\nfile:bin/rustdoc${suffix}\nfile:lib/${rustcDriver.split("/").at(-1)}\n`,
-  );
-  writeFileSync(
-    join(rustlibDirectory, `manifest-rustfmt-preview-${target}`),
-    `file:bin/cargo-fmt${suffix}\nfile:bin/rustfmt${suffix}\n`,
-  );
-  writeFileSync(
-    join(rustlibDirectory, `manifest-clippy-preview-${target}`),
-    `file:bin/cargo-clippy${suffix}\nfile:bin/clippy-driver${suffix}\n`,
-  );
-  writeFileSync(
-    join(rustlibDirectory, `manifest-rust-std-${target}`),
-    `file:lib/rustlib/${target}/lib/${sysroot.split("/").at(-1)}\n`,
-  );
-  mkdirSync(join(rustupHome, "update-hashes"), { recursive: true });
-  const provenancePath = join(fixture, "release-toolchain.json");
-  const provenance = JSON.parse(readFileSync(provenancePath, "utf8"));
-  provenance.rustupHome = "root";
-  provenance.toolchains[target] = {
-    cargoSha256: createHash("sha256").update(readFileSync(cargo)).digest("hex"),
-    rustcSha256: createHash("sha256").update(readFileSync(rustc)).digest("hex"),
-    toolchainTreeSha256: fixtureToolchainTreeSha256(toolchainDirectory),
-  };
-  writeFileSync(provenancePath, `${JSON.stringify(provenance)}\n`);
-  writeFileSync(
-    join(rustupHome, "update-hashes", `${channel}-${target}`),
-    `${provenance.channelManifestSha256.slice(0, 20)}\n`,
-  );
-  return {
-    binDirectory,
-    cargo,
-    rustc,
-    rustupHome,
-    target,
-    toolchainDirectory,
-    components: { cargoFmt, cargoClippy, clippyDriver, rustcDriver, rustdoc, rustfmt, sysroot },
-  };
 }
 
 void test("validates the checked-in release contract", () => {
@@ -586,6 +455,7 @@ void test("dry-run executes validation gates and never a publish command", () =>
     assert.equal(environment?.npm_config_offline, "true");
     assert.equal(environment?.npm_config_registry, "http://127.0.0.1:9/");
     assert.equal(environment?.SYTUI_RELEASE_TEST_SECRET, undefined);
+    assert.equal(environment?.RUSTUP_HOME.startsWith(fixture), true);
     assert.notEqual(environment?.HOME, process.env.HOME);
     assert.equal(environment?.HOME.startsWith(temporaryRoot), true);
     assert.equal(environment?.USERPROFILE, environment?.HOME);

@@ -1,12 +1,62 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { CANONICAL_FINDING_ROWS, RELEASE_TASK_IDS } from "./plan-validator.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
+
+function hostTarget() {
+  if (process.platform === "darwin") {
+    return process.arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
+  }
+  if (process.platform === "linux") {
+    const libc =
+      typeof process.report?.getReport === "function" &&
+      typeof process.report.getReport().header?.glibcVersionRuntime !== "string"
+        ? "musl"
+        : "gnu";
+    return `${process.arch === "arm64" ? "aarch64" : "x86_64"}-unknown-linux-${libc}`;
+  }
+  if (process.platform === "win32") {
+    return process.arch === "arm64" ? "aarch64-pc-windows-msvc" : "x86_64-pc-windows-msvc";
+  }
+  throw new Error(`unsupported test host: ${process.platform}/${process.arch}`);
+}
+
+function fixtureToolchainTreeSha256(directory) {
+  const hash = createHash("sha256");
+  function visit(path, relativePath) {
+    const normalizedPath = relativePath.replaceAll("\\", "/");
+    hash.update(`directory\0${normalizedPath}\0`);
+    for (const entry of readdirSync(path, { withFileTypes: true }).toSorted((left, right) =>
+      left.name.localeCompare(right.name),
+    )) {
+      const entryPath = join(path, entry.name);
+      const entryRelativePath = join(relativePath, entry.name);
+      if (entry.isDirectory()) {
+        visit(entryPath, entryRelativePath);
+        continue;
+      }
+      assert.equal(entry.isFile(), true);
+      hash.update(`file\0${entryRelativePath.replaceAll("\\", "/")}\0`);
+      hash.update(createHash("sha256").update(readFileSync(entryPath)).digest("hex"));
+      hash.update("\0");
+    }
+  }
+  visit(directory, ".");
+  return hash.digest("hex");
+}
 
 function writeMinimalPlan(fixture) {
   const tasks = RELEASE_TASK_IDS.map((id, index) => {
@@ -31,6 +81,7 @@ export function writeMinimalReleaseFixture() {
   cpSync(join(ROOT, "rust-toolchain.toml"), join(fixture, "rust-toolchain.toml"));
   cpSync(join(ROOT, "release-toolchain.json"), join(fixture, "release-toolchain.json"));
   cpSync(join(ROOT, "Cargo.lock"), join(fixture, "Cargo.lock"));
+  writeTrustedRustupFixture(fixture);
   cpSync(
     join(ROOT, "packages/sytui/release-metadata.json"),
     join(fixture, "packages/sytui/release-metadata.json"),
@@ -83,6 +134,99 @@ export function runFixtureGit(fixture, args, environment = process.env) {
   });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout;
+}
+
+export function writeTrustedRustupFixture(fixture, cargoOutput = "cargo 1.85.0 (fixture)\n") {
+  const target = hostTarget();
+  const channel = "1.85.0";
+  const rustupHome = join(fixture, ".rustup");
+  const toolchainDirectory = join(rustupHome, "toolchains", `${channel}-${target}`);
+  const binDirectory = join(toolchainDirectory, "bin");
+  const rustlibDirectory = join(toolchainDirectory, "lib", "rustlib");
+  const targetSysrootDirectory = join(rustlibDirectory, target, "lib");
+  mkdirSync(binDirectory, { recursive: true });
+  mkdirSync(targetSysrootDirectory, { recursive: true });
+  const suffix = process.platform === "win32" ? ".exe" : "";
+  const dynamicSuffix =
+    process.platform === "darwin" ? ".dylib" : process.platform === "win32" ? ".dll" : ".so";
+  const cargo = join(binDirectory, `cargo${suffix}`);
+  const rustc = join(binDirectory, `rustc${suffix}`);
+  const rustdoc = join(binDirectory, `rustdoc${suffix}`);
+  const cargoFmt = join(binDirectory, `cargo-fmt${suffix}`);
+  const rustfmt = join(binDirectory, `rustfmt${suffix}`);
+  const cargoClippy = join(binDirectory, `cargo-clippy${suffix}`);
+  const clippyDriver = join(binDirectory, `clippy-driver${suffix}`);
+  const rustcDriver = join(toolchainDirectory, "lib", `librustc_driver-fixture${dynamicSuffix}`);
+  const sysroot = join(targetSysrootDirectory, "libstd-fixture.rlib");
+  writeFileSync(
+    cargo,
+    `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(cargoOutput)});\n`,
+  );
+  writeFileSync(
+    rustc,
+    `#!${process.execPath}\nprocess.stdout.write("rustc 1.85.0 (fixture)\\n");\n`,
+  );
+  for (const executable of [rustdoc, cargoFmt, rustfmt, cargoClippy, clippyDriver]) {
+    writeFileSync(
+      executable,
+      `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(`${executable.split("/").at(-1)} 1.85.0 (fixture)\n`)});\n`,
+    );
+  }
+  writeFileSync(rustcDriver, "rustc driver fixture\n");
+  writeFileSync(sysroot, "rust std fixture\n");
+  if (process.platform !== "win32") {
+    for (const executable of [
+      cargo,
+      rustc,
+      rustdoc,
+      cargoFmt,
+      rustfmt,
+      cargoClippy,
+      clippyDriver,
+    ]) {
+      chmodSync(executable, 0o755);
+    }
+  }
+  writeFileSync(join(rustlibDirectory, `manifest-cargo-${target}`), `file:bin/cargo${suffix}\n`);
+  writeFileSync(
+    join(rustlibDirectory, `manifest-rustc-${target}`),
+    `file:bin/rustc${suffix}\nfile:bin/rustdoc${suffix}\nfile:lib/${rustcDriver.split("/").at(-1)}\n`,
+  );
+  writeFileSync(
+    join(rustlibDirectory, `manifest-rustfmt-preview-${target}`),
+    `file:bin/cargo-fmt${suffix}\nfile:bin/rustfmt${suffix}\n`,
+  );
+  writeFileSync(
+    join(rustlibDirectory, `manifest-clippy-preview-${target}`),
+    `file:bin/cargo-clippy${suffix}\nfile:bin/clippy-driver${suffix}\n`,
+  );
+  writeFileSync(
+    join(rustlibDirectory, `manifest-rust-std-${target}`),
+    `file:lib/rustlib/${target}/lib/${sysroot.split("/").at(-1)}\n`,
+  );
+  mkdirSync(join(rustupHome, "update-hashes"), { recursive: true });
+  const provenancePath = join(fixture, "release-toolchain.json");
+  const provenance = JSON.parse(readFileSync(provenancePath, "utf8"));
+  provenance.rustupHome = "root";
+  provenance.toolchains[target] = {
+    cargoSha256: createHash("sha256").update(readFileSync(cargo)).digest("hex"),
+    rustcSha256: createHash("sha256").update(readFileSync(rustc)).digest("hex"),
+    toolchainTreeSha256: fixtureToolchainTreeSha256(toolchainDirectory),
+  };
+  writeFileSync(provenancePath, `${JSON.stringify(provenance)}\n`);
+  writeFileSync(
+    join(rustupHome, "update-hashes", `${channel}-${target}`),
+    `${provenance.channelManifestSha256.slice(0, 20)}\n`,
+  );
+  return {
+    binDirectory,
+    cargo,
+    rustc,
+    rustupHome,
+    target,
+    toolchainDirectory,
+    components: { cargoFmt, cargoClippy, clippyDriver, rustcDriver, rustdoc, rustfmt, sysroot },
+  };
 }
 
 export function writeAggregateCandidate(fixture) {

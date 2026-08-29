@@ -1115,6 +1115,7 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
       !view.tokens.includes("quote") &&
       view.tokens.length === 0 &&
       !inContainerContinuation &&
+      !(paragraphActive && paragraph?.container.tokens.length > 0 && view.tokens.length === 0) &&
       view.indent <= 3;
     const rootListItem =
       !code &&
