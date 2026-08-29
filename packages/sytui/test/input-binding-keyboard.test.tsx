@@ -1,6 +1,7 @@
 /** @jsxImportSource @sytui/jsx */
 
 import { describe, expect, it } from "vitest";
+import { createAccessibilitySnapshot } from "@sytui/core";
 import { TextInputController } from "@sytui/controllers";
 import {
   createInputInteractionArtifactSnapshot,
@@ -76,6 +77,19 @@ function requireMouseHandler(
   return handler;
 }
 
+function requireAsyncMouseHandler(
+  options: ReturnType<typeof createActionInteractionOptions>,
+): NonNullable<NonNullable<typeof options>["onMouseAsync"]> {
+  const handler = options?.onMouseAsync;
+  if (handler === undefined) throw new Error("async input pointer bridge was not installed");
+  return handler;
+}
+
+function requiredValue<Value>(value: Value | undefined): Value {
+  if (value === undefined) throw new Error("test value was not initialized");
+  return value;
+}
+
 function pointerInvocation(
   nodeId: bigint,
   phase: SytuiInputPointerMetadata["phase"],
@@ -121,6 +135,57 @@ function emptyArtifacts(
     sceneRevision: "0",
     sessionGeneration: "0",
     targets: [],
+  };
+}
+
+function pointerArtifacts(firstColumn: number): InputInteractionArtifactSnapshot {
+  const accessibility = createAccessibilitySnapshot({
+    focusedNodeId: null,
+    fullResync: true,
+    nodes: [
+      {
+        id: 30n,
+        parentId: null,
+        role: "textbox",
+        name: "first pointer input",
+        state: { checked: null, disabled: false, expanded: null, selected: false },
+      },
+      {
+        id: 31n,
+        parentId: null,
+        role: "textbox",
+        name: "second pointer input",
+        state: { checked: null, disabled: false, expanded: null, selected: false },
+      },
+    ],
+    revision: 0n,
+    sessionGeneration: 0n,
+  });
+  if (!accessibility.ok) throw new Error(accessibility.error.code);
+  const base = emptyArtifacts([]);
+  return {
+    ...base,
+    accessibility: accessibility.value,
+    hitRegions: [
+      {
+        targetId: 30n,
+        ownerId: 30n,
+        rect: { column: firstColumn, row: 0, width: 8, height: 1 },
+        layer: "content",
+        paintOrder: 0,
+        pointerEvents: "auto",
+        visible: true,
+      },
+      {
+        targetId: 31n,
+        ownerId: 31n,
+        rect: { column: firstColumn === 0 ? 8 : 0, row: 0, width: 8, height: 1 },
+        layer: "content",
+        paintOrder: 1,
+        pointerEvents: "auto",
+        visible: true,
+      },
+    ],
   };
 }
 
@@ -278,6 +343,58 @@ describe("public input keyboard bridge", () => {
     expect(onMouse(mouse("move", 999))).toBe(true);
     expect(onMouse(mouse("release", 999))).toBe(true);
     expect(controller.snapshot.selectedText).toBe("A😀B");
+  });
+
+  it("pins async pointer input to the committed target and geometry", async () => {
+    const first = new TextInputController({ value: "first" });
+    const second = new TextInputController({ value: "second" });
+    const initialArtifacts = pointerArtifacts(0);
+    const swappedArtifacts = pointerArtifacts(8);
+    let committedArtifacts = initialArtifacts;
+    const enteredPress = Promise.withResolvers<void>();
+    const releasePress = Promise.withResolvers<void>();
+    const enteredRelease = Promise.withResolvers<void>();
+    const releaseRelease = Promise.withResolvers<void>();
+    const gates = [
+      { entered: enteredPress, release: releasePress },
+      { entered: enteredRelease, release: releaseRelease },
+    ];
+    const options = createActionInteractionOptions(
+      {
+        onMouseAsync: async () => {
+          const gate = requiredValue(gates.shift());
+          gate.entered.resolve();
+          await gate.release.promise;
+          return false;
+        },
+      },
+      undefined,
+      undefined,
+      [
+        { nodeId: 30n, controller: first },
+        { nodeId: 31n, controller: second },
+      ],
+      () => committedArtifacts,
+      () => null,
+    );
+    const onMouseAsync = requireAsyncMouseHandler(options);
+
+    const press = onMouseAsync(mouse("press", 3));
+    await enteredPress.promise;
+    committedArtifacts = swappedArtifacts;
+    releasePress.resolve();
+    await expect(press).resolves.toBe(true);
+    expect(first.snapshot).toMatchObject({ cursor: 3, selectionStart: 3, selectionEnd: 3 });
+    expect(second.snapshot.cursor).toBe("second".length);
+
+    committedArtifacts = initialArtifacts;
+    const release = onMouseAsync(mouse("release", 3));
+    await enteredRelease.promise;
+    committedArtifacts = swappedArtifacts;
+    releaseRelease.resolve();
+    await expect(release).resolves.toBe(true);
+    expect(first.snapshot).toMatchObject({ cursor: 3, selectionStart: 3, selectionEnd: 3 });
+    expect(second.snapshot.cursor).toBe("second".length);
   });
 
   it("supports shift-click extension and deterministic double-click word selection", () => {

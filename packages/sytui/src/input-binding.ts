@@ -469,14 +469,15 @@ function installPointerInteraction(
   };
   if (existing?.onMouseAsync === undefined && !clipboardLifecycle.hasAsyncCapability) return;
   options.onMouseAsync = async (event) => {
+    const bindings = getInputBindings();
+    const artifacts = getArtifacts();
+    const binding = pointerBindingForEvent(bindings, artifacts, event, pointerSelections);
     const publicEvent = normalizePublicMouseEvent(event);
     clipboardLifecycle.synchronize(
       event.routeGeneration,
-      focusedInputBinding(getInputBindings(), getArtifacts(), getFocusedNodeId()),
+      focusedInputBinding(bindings, artifacts, getFocusedNodeId()),
     );
     if ((await existing?.onMouseAsync?.(publicEvent)) === true) return true;
-    const artifacts = getArtifacts();
-    const binding = pointerBindingForEvent(getInputBindings(), artifacts, event, pointerSelections);
     return binding === undefined
       ? false
       : handleInputPointer(binding, event, artifacts, pointerSelections);
