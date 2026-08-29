@@ -10,6 +10,7 @@ import {
   type InputModifier,
 } from "@sytui/host-node";
 import { Fragment, type UIElement } from "@sytui/jsx";
+import { createComponentTestRenderer } from "@sytui/testing";
 import { Markdown } from "@sytui/ui";
 
 import { isSytuiError, type SytuiError } from "../src/errors.ts";
@@ -19,25 +20,30 @@ import {
   type SytuiTextInputController,
 } from "../src/input-binding.ts";
 import type { SytuiInputPointerMetadata } from "../src/input-pointer.ts";
-import { createSytuiRenderRoot, type SytuiRenderContext } from "../src/index.ts";
 import type { SytuiCommandInvocation, UIActionContext } from "../src/public-types.ts";
 
-const renderContext: SytuiRenderContext = {
-  events: [],
-  interaction: {
-    focusedNodeId: null,
-    terminalFocused: true,
-    viewport: { columns: 20, rows: 4 },
-  },
-  previousFrame: null,
-  reason: "initial",
-};
-
 function artifactsFor(element: UIElement): InputInteractionArtifactSnapshot {
-  const rendered = createSytuiRenderRoot()(element, renderContext);
-  if (rendered.artifacts === undefined)
-    throw new Error("native render omitted interaction artifacts");
-  return createInputInteractionArtifactSnapshot(rendered.artifacts);
+  const renderer = createComponentTestRenderer(element, {
+    actionPolicy: "allow-unmanaged",
+    viewport: { columns: 20, rows: 4 },
+  });
+  try {
+    const output = renderer.output;
+    return createInputInteractionArtifactSnapshot({
+      accessibility: output.accessibility,
+      bindings: output.interaction.bindings,
+      commandTargets: output.interaction.commandTargets,
+      focusOrder: output.interaction.focusOrder,
+      focusScopes: output.interaction.focusScopes,
+      hitRegions: output.interaction.hitRegions,
+      parents: output.interaction.parents,
+      sceneRevision: output.scene.revision,
+      sessionGeneration: output.scene.sessionGeneration,
+      targets: output.interaction.targets,
+    });
+  } finally {
+    renderer.dispose();
+  }
 }
 
 function key(value: string, modifiers: readonly InputModifier[] = []): InputKeyEvent {

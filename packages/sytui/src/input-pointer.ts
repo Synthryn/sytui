@@ -351,6 +351,7 @@ function pointerOffset(
   if (line === undefined) return value.length;
   const leftColumn = viewport?.leftColumn ?? 0;
   const text = value.slice(line.start, line.end);
+  if (allowOutside && event.column >= bounds.column + bounds.width) return line.start + text.length;
   let metrics;
   try {
     metrics = graphemeMetrics(text);
