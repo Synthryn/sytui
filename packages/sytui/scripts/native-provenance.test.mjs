@@ -189,8 +189,8 @@ test("native provenance discovers the GitHub Windows Git installation without PA
       "ProgramFiles(x86)": "D:\\Program Files (x86)",
       SystemRoot: "D:\\Windows",
     },
-    lstat: fixture.lstat,
-    realpath: fixture.realpath,
+    lstat: (path) => fixture.lstat(path),
+    realpath: (path) => fixture.realpath(path),
   });
   assert.equal(executable, "C:\\Program Files\\Git\\cmd\\git.exe");
 });
@@ -205,8 +205,8 @@ test("native provenance uses fixed x86 roots and ignores alternate-drive environ
       "ProgramFiles(x86)": "D:/Program Files (x86)/",
       SystemRoot: "relative\\Windows",
     },
-    lstat: fixture.lstat,
-    realpath: fixture.realpath,
+    lstat: (path) => fixture.lstat(path),
+    realpath: (path) => fixture.realpath(path),
   });
   assert.equal(executable, "C:\\Program Files (x86)\\Git\\bin\\git.exe");
 });
@@ -251,8 +251,8 @@ test("native provenance rejects a symlinked Windows Git file", () => {
     () =>
       trustedGitExecutable({
         platform: "win32",
-        lstat: fixture.lstat,
-        realpath: fixture.realpath,
+        lstat: (path) => fixture.lstat(path),
+        realpath: (path) => fixture.realpath(path),
       }),
     /native provenance trusted Git executable is missing/u,
   );
@@ -269,8 +269,8 @@ test("native provenance rejects a reparse-point parent in a Windows Git path", (
     () =>
       trustedGitExecutable({
         platform: "win32",
-        lstat: fixture.lstat,
-        realpath: fixture.realpath,
+        lstat: (path) => fixture.lstat(path),
+        realpath: (path) => fixture.realpath(path),
       }),
     /native provenance trusted Git executable is missing/u,
   );
@@ -283,8 +283,8 @@ test("native provenance strips mixed-case Git variables before trusted execution
   const fixture = windowsFixture("C:\\Program Files\\Git\\cmd\\git.exe");
   const output = runTrustedGit(["status"], "C:\\repo", {
     platform: "win32",
-    lstat: fixture.lstat,
-    realpath: fixture.realpath,
+    lstat: (path) => fixture.lstat(path),
+    realpath: (path) => fixture.realpath(path),
     environment: {
       Path: "C:\\safe",
       GIT_DIR: "C:\\attacker\\uppercase",
