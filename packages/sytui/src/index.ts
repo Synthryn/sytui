@@ -460,7 +460,7 @@ function createSytuiAppInternal<State>(
       actions,
       actionPolicy,
       inputAttachmentManager.bindings,
-      () => latestArtifacts,
+      () => currentInteraction?.artifacts ?? latestArtifacts,
       () => currentInteraction?.snapshot.focusedNodeId ?? null,
       () => ({ signal: interactionLifecycle.signal }),
     );

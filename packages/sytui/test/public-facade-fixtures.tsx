@@ -404,9 +404,9 @@ function collectPublicErrors(value: unknown): SytuiError[] {
   return value.errors.flatMap((cause) => collectPublicErrors(cause));
 }
 
-function requireHitRegion(regions: readonly HitRegion[], ownerId: bigint): HitRegion {
-  const region = regions.find((candidate) => candidate.ownerId === ownerId);
-  if (region === undefined) throw new Error(`missing hit region ${ownerId.toString(10)}`);
+function requireHitRegion(regions: readonly HitRegion[], targetId: bigint): HitRegion {
+  const region = regions.find((candidate) => candidate.targetId === targetId);
+  if (region === undefined) throw new Error(`missing hit region ${targetId.toString(10)}`);
   return region;
 }
 
