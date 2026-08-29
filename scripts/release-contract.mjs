@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
@@ -15,6 +15,95 @@ const RELEASE_EXTENSION_API = Object.freeze({
   version: "0.4",
   range: ">=0.4 <0.5",
 });
+const CORE_REVISION_HISTORY = Object.freeze([
+  Object.freeze({
+    revision: "0.1",
+    manifest: "spec/sytui/manifest-0.1.json",
+    manifestDigest: "504ed6de350899c39dde810f39db692282908657e16ed00867cb5a8beafc1055",
+  }),
+  Object.freeze({
+    revision: "0.2",
+    manifest: "spec/sytui/manifest-0.2.json",
+    manifestDigest: "6492c7d6abcf11ed3b6d61c8276e69dd7be0d35092e6d458a1f4190737268031",
+  }),
+  Object.freeze({
+    revision: "0.3",
+    manifest: "spec/sytui/manifest-0.3.json",
+    manifestDigest: "54b3a5d705fa58c3fcaef44e1cfefa41b4f0c28506f6fd3041b3232d7c42bf91",
+  }),
+  Object.freeze({
+    revision: "0.4",
+    manifest: "spec/sytui/manifest-0.4.json",
+    manifestDigest: "87741508fa9f2e3ed4c759bafc1366e3afe6e5235ba8f262ef3c1f33c38f8781",
+  }),
+  Object.freeze({
+    revision: "0.5",
+    manifest: "spec/sytui/manifest-0.5.json",
+    manifestDigest: "0ca647f42afe31414b122876c37c8d1cc849905957baa7eb980d2d4211c74acb",
+  }),
+  Object.freeze({
+    revision: "0.6",
+    manifest: "spec/sytui/manifest-0.6.json",
+    manifestDigest: "279b09fcb891039cc4c74096941242fe97f88673d81a8b4c3557982b4021bb89",
+  }),
+  Object.freeze({
+    revision: "0.7",
+    manifest: "spec/sytui/manifest-0.7.json",
+    manifestDigest: "32159b17ba8efb0337794f9305eb4f83b0c4fa4393b3aa87eb8dc0eab987c7b0",
+  }),
+  Object.freeze({
+    revision: "0.8",
+    manifest: CORE_SPEC_MANIFEST,
+    manifestDigest: "ce03953d55e5a3e270c256e9cba84a335c4c6f4f43ea8bac6b1b233d7af4ce01",
+  }),
+]);
+const NATIVE_REVISION_HISTORY = Object.freeze([
+  Object.freeze({
+    contractId: "sytui.native.slice",
+    revision: "0.1",
+    specRevision: "0.8",
+    protocolRevision: Object.freeze({ major: 0, minor: 1 }),
+    manifest: NATIVE_SPEC_MANIFEST,
+    manifestDigest: "8751681cfbd07190a659426a880f5fc7c3094357804525837fdba821e4f87ef7",
+  }),
+]);
+const CORE_MANIFEST_KEYS = Object.freeze([
+  "artifactDigests",
+  "compatibilityAxes",
+  "contractId",
+  "hashAlgorithm",
+  "manifestDigest",
+  "optionalFeatures",
+  "requiredFeatures",
+  "revision",
+  "revisions",
+  "schemaHashes",
+  "semanticHash",
+  "vectorSetDigest",
+]);
+const NATIVE_MANIFEST_KEYS = Object.freeze([
+  "contractId",
+  "revision",
+  "hashAlgorithm",
+  "specRevision",
+  "protocolRevision",
+  "mutationMagic",
+  "eventMagic",
+  "mutationTags",
+  "eventTags",
+  "limits",
+  "vectors",
+  "fuzzSeeds",
+  "manifestDigest",
+]);
+const CORE_LEDGER_ENTRY_KEYS = Object.freeze(["contractId", "revision", "manifestDigest"]);
+const NATIVE_LEDGER_ENTRY_KEYS = Object.freeze([
+  "contractId",
+  "revision",
+  "specRevision",
+  "protocolRevision",
+  "manifestDigest",
+]);
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -76,45 +165,217 @@ function assertRevision(value, label) {
   }
 }
 
-function assertManifestLedger(root, manifest, ledgerPath, label) {
-  const ledger = readJson(join(root, ledgerPath), `${label} revision ledger`, root);
+function assertExactKeys(value, expected, label) {
+  if (!isRecord(value)) throw new Error(`release ${label} is malformed`);
+  const actual = Object.keys(value).toSorted((left, right) => left.localeCompare(right));
+  const keys = [...expected].toSorted((left, right) => left.localeCompare(right));
+  if (actual.length !== keys.length || actual.some((key, index) => key !== keys[index])) {
+    throw new Error(`release ${label} has unexpected fields`);
+  }
+}
+
+function assertCoreManifestShape(manifest) {
+  assertExactKeys(manifest, CORE_MANIFEST_KEYS, "core manifest");
   if (
-    !isRecord(ledger) ||
-    ledger.ledgerRevision !== manifest.revision ||
+    manifest.contractId !== "sytui.core" ||
+    manifest.revision !== CORE_REVISION_HISTORY.at(-1)?.revision ||
+    manifest.hashAlgorithm !== "sha256"
+  ) {
+    throw new Error("release core manifest identity is stale");
+  }
+  assertSha256Digest(manifest.semanticHash, "core manifest semantic hash");
+  assertSha256Digest(manifest.vectorSetDigest, "core manifest vector set digest");
+  assertSha256Digest(manifest.manifestDigest, "core manifest digest");
+
+  const schemaIds = [
+    "sytui.core",
+    "events",
+    "CellFrame",
+    "TerminalTransaction",
+    "accessibility",
+    "scenarios",
+    "traces",
+  ];
+  assertExactKeys(manifest.schemaHashes, schemaIds, "core manifest schema hashes");
+  for (const contractId of schemaIds) {
+    assertSha256Digest(
+      manifest.schemaHashes[contractId],
+      `core manifest schema hash ${contractId}`,
+    );
+  }
+  for (const field of ["artifactDigests"]) {
+    assertExactKeys(
+      manifest[field],
+      ["canonicalValues", "compatibilityMatrix", "invalidFixtures"],
+      `core manifest ${field}`,
+    );
+    for (const digest of Object.values(manifest[field])) {
+      assertSha256Digest(digest, `core manifest ${field}`);
+    }
+  }
+  assertExactKeys(
+    manifest.compatibilityAxes,
+    ["adapter", "capability", "feature", "package", "profile", "spec"],
+    "core manifest compatibility axes",
+  );
+  if (!Array.isArray(manifest.requiredFeatures) || !Array.isArray(manifest.optionalFeatures)) {
+    throw new Error("release core manifest features are malformed");
+  }
+  for (const features of [manifest.requiredFeatures, manifest.optionalFeatures]) {
+    const identifiers = new Set();
+    for (const feature of features) {
+      assertExactKeys(feature, ["featureId", "revision"], "core manifest feature");
+      if (
+        typeof feature.featureId !== "string" ||
+        identifiers.has(feature.featureId) ||
+        typeof feature.revision !== "string"
+      ) {
+        throw new Error("release core manifest feature is malformed");
+      }
+      assertRevision(feature.revision, "core manifest feature");
+      identifiers.add(feature.featureId);
+    }
+  }
+  if (!Array.isArray(manifest.revisions) || manifest.revisions.length !== schemaIds.length) {
+    throw new Error("release core manifest revisions are malformed");
+  }
+  for (let index = 0; index < manifest.revisions.length; index += 1) {
+    const revision = manifest.revisions[index];
+    const contractId = schemaIds[index];
+    if (revision === undefined || contractId === undefined) {
+      throw new Error("release core manifest revisions are malformed");
+    }
+    assertExactKeys(
+      revision,
+      ["contractId", "revision", "schemaHash", "semanticHash", "vectorSetDigest"],
+      "core manifest revision",
+    );
+    if (revision.contractId !== contractId || typeof revision.revision !== "string") {
+      throw new Error("release core manifest revisions are malformed");
+    }
+    assertRevision(revision.revision, "core manifest revision");
+    assertSha256Digest(revision.schemaHash, "core manifest revision schema hash");
+    assertSha256Digest(revision.semanticHash, "core manifest revision semantic hash");
+    assertSha256Digest(revision.vectorSetDigest, "core manifest revision vector set digest");
+    if (
+      revision.schemaHash !== manifest.schemaHashes[contractId] ||
+      revision.vectorSetDigest !== manifest.vectorSetDigest ||
+      (contractId === "sytui.core" && revision.semanticHash !== manifest.semanticHash)
+    ) {
+      throw new Error("release core manifest revision hashes are stale");
+    }
+  }
+}
+
+function assertNativeManifestShape(manifest, coreRevision) {
+  assertExactKeys(manifest, NATIVE_MANIFEST_KEYS, "native manifest");
+  if (
+    manifest.contractId !== "sytui.native.slice" ||
+    manifest.revision !== NATIVE_REVISION_HISTORY.at(-1)?.revision ||
+    manifest.hashAlgorithm !== "sha256" ||
+    manifest.specRevision !== coreRevision
+  ) {
+    throw new Error("release native manifest identity is stale");
+  }
+  assertSha256Digest(manifest.manifestDigest, "native manifest digest");
+  assertExactKeys(manifest.protocolRevision, ["major", "minor"], "native protocol revision");
+  if (manifest.protocolRevision.major !== 0 || manifest.protocolRevision.minor !== 1) {
+    throw new Error("release native protocol revision is stale");
+  }
+}
+
+function assertManifestLedger(root, manifest, ledgerPath, label, history, entryKeys) {
+  const ledger = readJson(join(root, ledgerPath), `${label} revision ledger`, root);
+  assertExactKeys(
+    ledger,
+    ["ledgerRevision", "hashAlgorithm", "entries"],
+    `${label} revision ledger`,
+  );
+  if (
+    ledger.ledgerRevision !== history.at(-1)?.revision ||
     ledger.hashAlgorithm !== "sha256" ||
-    !Array.isArray(ledger.entries)
+    !Array.isArray(ledger.entries) ||
+    ledger.entries.length !== history.length
   ) {
     throw new Error(`release ${label} revision ledger is stale`);
   }
   assertRevision(ledger.ledgerRevision, `${label} revision ledger`);
-  const identities = new Set();
-  for (const entry of ledger.entries) {
-    if (
-      !isRecord(entry) ||
-      typeof entry.contractId !== "string" ||
-      typeof entry.revision !== "string" ||
-      typeof entry.manifestDigest !== "string"
-    ) {
+  for (let index = 0; index < history.length; index += 1) {
+    const expected = history[index];
+    const entry = ledger.entries[index];
+    if (expected === undefined || !isRecord(entry)) {
       throw new Error(`release ${label} revision ledger is malformed`);
+    }
+    assertExactKeys(entry, entryKeys, `${label} revision ledger entry`);
+    if (
+      entry.contractId !== (expected.contractId ?? manifest.contractId) ||
+      entry.revision !== expected.revision ||
+      entry.manifestDigest !== expected.manifestDigest ||
+      (label === "native" &&
+        (entry.specRevision !== expected.specRevision ||
+          canonicalJson(entry.protocolRevision) !== canonicalJson(expected.protocolRevision)))
+    ) {
+      throw new Error(`release ${label} manifest is not in the trusted revision ledger`);
     }
     assertRevision(entry.revision, `${label} revision ledger entry`);
     assertSha256Digest(entry.manifestDigest, `${label} revision ledger entry`);
-    const identity = `${entry.contractId}:${entry.revision}`;
-    if (identities.has(identity)) {
-      throw new Error(`release ${label} revision ledger has duplicate entries`);
+    if (label === "native") {
+      assertRevision(entry.specRevision, `${label} revision ledger entry spec`);
+      assertExactKeys(entry.protocolRevision, ["major", "minor"], `${label} protocol revision`);
     }
-    identities.add(identity);
+    const historical = readJson(
+      join(root, expected.manifest),
+      `${label} historical manifest`,
+      root,
+    );
+    if (
+      !isRecord(historical) ||
+      historical.contractId !== entry.contractId ||
+      historical.revision !== entry.revision ||
+      historical.manifestDigest !== entry.manifestDigest ||
+      manifestDigest(historical) !== entry.manifestDigest
+    ) {
+      throw new Error(`release ${label} manifest is not in the trusted revision ledger`);
+    }
   }
-  const matches = ledger.entries.filter(
-    (entry) => entry.contractId === manifest.contractId && entry.revision === manifest.revision,
-  );
-  if (matches.length !== 1 || matches[0]?.manifestDigest !== manifest.manifestDigest) {
+  const specDirectory = join(root, "spec/sytui");
+  const expectedFiles = new Set(history.map((entry) => entry.manifest.split("/").at(-1)));
+  const filePattern =
+    label === "core"
+      ? /^manifest(?:-\d+\.\d+)?\.json$/u
+      : /^native-slice-manifest(?:-\d+\.\d+)?\.json$/u;
+  const actualFiles = readdirSync(specDirectory).filter((name) => filePattern.test(name));
+  if (
+    actualFiles.length !== expectedFiles.size ||
+    actualFiles.some((name) => !expectedFiles.has(name))
+  ) {
+    throw new Error(`release ${label} revision ledger does not close manifest history`);
+  }
+  if (
+    manifest.revision !== history.at(-1)?.revision ||
+    manifest.manifestDigest !== history.at(-1)?.manifestDigest
+  ) {
     throw new Error(`release ${label} manifest is not in the trusted revision ledger`);
   }
 }
 
 function canonicalManifest(root, metadataRecord, expectedPath, label, expectedContractId) {
   if (!isRecord(metadataRecord)) throw new Error(`release ${label} metadata is malformed`);
+  assertExactKeys(
+    metadataRecord,
+    label === "core"
+      ? ["id", "revision", "manifest", "manifestDigest", "migrationKey"]
+      : [
+          "id",
+          "revision",
+          "specRevision",
+          "protocolRevision",
+          "manifest",
+          "manifestDigest",
+          "migrationKey",
+        ],
+    `${label} metadata contract`,
+  );
   if (metadataRecord.id !== expectedContractId) {
     throw new Error(`release ${label} metadata identity is stale`);
   }
@@ -135,11 +396,14 @@ function canonicalManifest(root, metadataRecord, expectedPath, label, expectedCo
     throw new Error(`release ${label} manifest identity is stale`);
   }
   assertRevision(manifest.revision, `${label} manifest`);
+  if (label === "core") assertCoreManifestShape(manifest);
   assertManifestLedger(
     root,
     manifest,
     label === "core" ? CORE_SPEC_LEDGER : NATIVE_SPEC_LEDGER,
     label,
+    label === "core" ? CORE_REVISION_HISTORY : NATIVE_REVISION_HISTORY,
+    label === "core" ? CORE_LEDGER_ENTRY_KEYS : NATIVE_LEDGER_ENTRY_KEYS,
   );
   return manifest;
 }
@@ -157,10 +421,10 @@ export function assertReleaseSpecContracts(root, metadata) {
     "native",
     "sytui.native.slice",
   );
+  assertNativeManifestShape(native, core.revision);
   if (
     metadata.nativeContract.revision !== native.revision ||
     metadata.nativeContract.specRevision !== native.specRevision ||
-    metadata.nativeContract.protocolRevision === undefined ||
     canonicalJson(metadata.nativeContract.protocolRevision) !==
       canonicalJson(native.protocolRevision)
   ) {

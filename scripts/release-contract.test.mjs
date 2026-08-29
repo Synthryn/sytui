@@ -88,6 +88,65 @@ void test("rejects a stale spec revision ledger", () => {
   }
 });
 
+void test("rejects open spec history and forged native revision metadata", () => {
+  const cases = [
+    {
+      label: "missing core history",
+      mutate(fixture) {
+        rmSync(join(fixture, "spec/sytui/manifest-0.7.json"));
+      },
+      expected: /historical manifest is missing|revision ledger does not close manifest history/u,
+    },
+    {
+      label: "unlisted core history",
+      mutate(fixture) {
+        writeFileSync(
+          join(fixture, "spec/sytui/manifest-0.9.json"),
+          readFileSync(join(fixture, "spec/sytui/manifest.json")),
+        );
+      },
+      expected: /revision ledger does not close manifest history/u,
+    },
+    {
+      label: "native protocol revision",
+      mutate(fixture) {
+        const path = join(fixture, "spec/sytui/native-slice-manifest.json");
+        const manifest = JSON.parse(readFileSync(path, "utf8"));
+        manifest.protocolRevision.minor = 2;
+        writeFileSync(path, `${JSON.stringify(manifest)}\n`);
+      },
+      expected: /native manifest digest is invalid/u,
+    },
+  ];
+  for (const testCase of cases) {
+    const fixture = writeMinimalReleaseFixture();
+    try {
+      testCase.mutate(fixture);
+      assert.throws(
+        () => assertReleaseSpecContracts(fixture, metadata(fixture)),
+        testCase.expected,
+        testCase.label,
+      );
+    } finally {
+      rmSync(fixture, { force: true, recursive: true });
+    }
+  }
+
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const path = join(fixture, "packages/sytui/release-metadata.json");
+    const value = metadata(fixture);
+    value.nativeContract.protocolRevision = { major: 1, minor: 1 };
+    writeFileSync(path, `${JSON.stringify(value)}\n`);
+    assert.throws(
+      () => assertReleaseSpecContracts(fixture, value),
+      /native protocol revision|native manifest revision is not in lockstep/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
 void test("rejects extension API drift, alias cycles, and symlinked source", () => {
   const fixture = writeMinimalReleaseFixture();
   const sourcePath = join(fixture, "packages/sytui-extension-sdk/src/extension-api.ts");
@@ -138,5 +197,125 @@ void test("release contract refuses extension API drift before Rust checks", () 
     });
   } finally {
     rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("rejects no-op and partial critical release scripts", () => {
+  const fixture = writeMinimalReleaseFixture();
+  const rootManifestPath = join(fixture, "package.json");
+  const packageManifestPath = join(fixture, "packages/sytui/package.json");
+  try {
+    withRustExecution(fixture, (execution) => {
+      const rootManifest = JSON.parse(readFileSync(rootManifestPath, "utf8"));
+      for (const name of ["test", "lint", "pack", "check:rust", "check:removal"]) {
+        const original = rootManifest.scripts[name];
+        rootManifest.scripts[name] = "true";
+        writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest)}\n`);
+        assert.throws(
+          () => assertReleaseContract(fixture, { rustExecution: execution }),
+          /canonical validator/u,
+          name,
+        );
+        rootManifest.scripts[name] = original;
+      }
+      writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest)}\n`);
+
+      const packageManifest = JSON.parse(readFileSync(packageManifestPath, "utf8"));
+      packageManifest.scripts.test = "true";
+      writeFileSync(packageManifestPath, `${JSON.stringify(packageManifest)}\n`);
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /canonical validator/u,
+      );
+    });
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("binds the private package set to its channel and lockfile", () => {
+  const cases = [
+    {
+      label: "channel version",
+      mutate: (fixture) => {
+        const path = join(fixture, "packages/sytui/release-metadata.json");
+        const metadataValueValue = JSON.parse(readFileSync(path, "utf8"));
+        metadataValueValue.channels[metadataValueValue.currentChannel].version = "0.0.1";
+        writeFileSync(path, `${JSON.stringify(metadataValueValue)}\n`);
+      },
+      expected: /package set version does not match current channel/u,
+    },
+    {
+      label: "lock root version",
+      mutate: (fixture) => {
+        const path = join(fixture, "package-lock.json");
+        const lockfile = JSON.parse(readFileSync(path, "utf8"));
+        lockfile.packages[""].version = "0.0.1";
+        writeFileSync(path, `${JSON.stringify(lockfile)}\n`);
+      },
+      expected: /package lockfile root record is stale/u,
+    },
+    {
+      label: "lock workspace version",
+      mutate: (fixture) => {
+        const path = join(fixture, "package-lock.json");
+        const lockfile = JSON.parse(readFileSync(path, "utf8"));
+        lockfile.packages["packages/sytui-core"].version = "0.0.1";
+        writeFileSync(path, `${JSON.stringify(lockfile)}\n`);
+      },
+      expected: /package lockfile record is stale/u,
+    },
+  ];
+  for (const testCase of cases) {
+    const fixture = writeMinimalReleaseFixture();
+    try {
+      testCase.mutate(fixture);
+      withRustExecution(fixture, (execution) => {
+        assert.throws(
+          () => assertReleaseContract(fixture, { rustExecution: execution }),
+          testCase.expected,
+          testCase.label,
+        );
+      });
+    } finally {
+      rmSync(fixture, { force: true, recursive: true });
+    }
+  }
+});
+
+void test("requires exact native and non-native engine key sets", () => {
+  const cases = [
+    {
+      label: "native extra engine",
+      directory: "packages/sytui-host-node",
+      mutate: (engines) => {
+        engines.deno = ">=2";
+      },
+    },
+    {
+      label: "non-native Bun engine",
+      directory: "packages/sytui-core",
+      mutate: (engines) => {
+        engines.bun = ">=1.3 <2";
+      },
+    },
+  ];
+  for (const testCase of cases) {
+    const fixture = writeMinimalReleaseFixture();
+    try {
+      const path = join(fixture, testCase.directory, "package.json");
+      const manifest = JSON.parse(readFileSync(path, "utf8"));
+      testCase.mutate(manifest.engines);
+      writeFileSync(path, `${JSON.stringify(manifest)}\n`);
+      withRustExecution(fixture, (execution) => {
+        assert.throws(
+          () => assertReleaseContract(fixture, { rustExecution: execution }),
+          /non-canonical engine set/u,
+          testCase.label,
+        );
+      });
+    } finally {
+      rmSync(fixture, { force: true, recursive: true });
+    }
   }
 });

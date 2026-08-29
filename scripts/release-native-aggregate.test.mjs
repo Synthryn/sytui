@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -27,6 +28,73 @@ void test("rejects stale aggregate checksum records and checksum files", () => {
     const checksumPath = join(fixture, "packages/sytui-host-node", cell.artifact) + ".sha256";
     writeFileSync(checksumPath, "stale\n");
     assert.throws(() => assertNativeAggregateCandidate(fixture), /checksum file is stale/u);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("rejects duplicate canonical artifact digests", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const outputDirectory = join(packageRoot, "dist/native");
+    const manifestPath = join(outputDirectory, "manifest.json");
+    const checksumsPath = join(outputDirectory, "checksums.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    const checksums = JSON.parse(readFileSync(checksumsPath, "utf8"));
+    const first = manifest.artifacts[0];
+    const second = manifest.artifacts[1];
+    assert.ok(first);
+    assert.ok(second);
+    const firstBytes = readFileSync(join(packageRoot, first.artifact));
+    const digest = createHash("sha256").update(firstBytes).digest("hex");
+    writeFileSync(join(packageRoot, second.artifact), firstBytes);
+    writeFileSync(
+      `${join(packageRoot, second.artifact)}.sha256`,
+      `${digest}  ${second.artifact}\n`,
+    );
+    second.sha256 = digest;
+    second.bytes = firstBytes.byteLength;
+    const checksum = checksums.cells[1];
+    const checksumArtifact = checksums.artifacts[1];
+    assert.ok(checksum);
+    assert.ok(checksumArtifact);
+    checksum.sha256 = digest;
+    checksum.bytes = firstBytes.byteLength;
+    checksumArtifact.sha256 = digest;
+    checksumArtifact.bytes = firstBytes.byteLength;
+    writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
+    writeFileSync(checksumsPath, `${JSON.stringify(checksums)}\n`);
+    assert.throws(() => assertNativeAggregateCandidate(fixture), /reuse an artifact digest/u);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("binds cell attestations and compatibility attestation bytes", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const outputDirectory = join(packageRoot, "dist/native");
+    const firstCell = JSON.parse(readFileSync(join(outputDirectory, "manifest.json"), "utf8"))
+      .cells[0];
+    assert.ok(firstCell);
+    const attestationPath = join(packageRoot, firstCell.attestation);
+    const attestation = JSON.parse(readFileSync(attestationPath, "utf8"));
+    attestation.target.arch = "x64";
+    writeFileSync(attestationPath, `${JSON.stringify(attestation)}\n`);
+    assert.throws(() => assertNativeAggregateCandidate(fixture), /attestation is stale/u);
+
+    const correctedAttestation = {
+      ...attestation,
+      target: { ...attestation.target, arch: firstCell.arch },
+    };
+    writeFileSync(attestationPath, `${JSON.stringify(correctedAttestation)}\n`);
+    writeFileSync(join(outputDirectory, "provenance-attestation.json"), '{"forged":true}\n');
+    assert.throws(
+      () => assertNativeAggregateCandidate(fixture),
+      /compatibility attestation is not equal/u,
+    );
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }

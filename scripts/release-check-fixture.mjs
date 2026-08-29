@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
+import nativeProvenanceSchema from "../packages/sytui-host-node/native-provenance-schema.json" with { type: "json" };
 import { CANONICAL_FINDING_ROWS, RELEASE_TASK_IDS } from "./plan-validator.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -92,7 +93,9 @@ function writeMinimalPlan(fixture) {
 export function writeMinimalReleaseFixture() {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-release-check-"));
   mkdirSync(join(fixture, "packages"), { recursive: true });
+  mkdirSync(join(fixture, "examples"), { recursive: true });
   cpSync(join(ROOT, "package.json"), join(fixture, "package.json"));
+  cpSync(join(ROOT, "package-lock.json"), join(fixture, "package-lock.json"));
   cpSync(join(ROOT, ".gitignore"), join(fixture, ".gitignore"));
   for (const file of ["LICENSE", "THIRD-PARTY-NOTICES"]) {
     cpSync(join(ROOT, file), join(fixture, file));
@@ -116,6 +119,13 @@ export function writeMinimalReleaseFixture() {
   mkdirSync(join(fixture, "spec/sytui"), { recursive: true });
   for (const file of [
     "manifest.json",
+    "manifest-0.1.json",
+    "manifest-0.2.json",
+    "manifest-0.3.json",
+    "manifest-0.4.json",
+    "manifest-0.5.json",
+    "manifest-0.6.json",
+    "manifest-0.7.json",
     "revision-ledger.json",
     "native-slice-manifest.json",
     "native-revision-ledger.json",
@@ -141,6 +151,11 @@ export function writeMinimalReleaseFixture() {
       join(ROOT, `packages/${entry.directoryName}/THIRD-PARTY-NOTICES`),
       join(target, "THIRD-PARTY-NOTICES"),
     );
+  }
+  for (const directoryName of ["sytui-agent-console", "sytui-pty-smoke", "sytui-showcase"]) {
+    const target = join(fixture, "examples", directoryName);
+    mkdirSync(target, { recursive: true });
+    cpSync(join(ROOT, `examples/${directoryName}/package.json`), join(target, "package.json"));
   }
   writeAggregateCandidate(fixture);
   initializeGitFixture(fixture);
@@ -309,28 +324,96 @@ export function writeAggregateCandidate(fixture) {
   const packageRoot = join(fixture, "packages/sytui-host-node");
   const outputDirectory = join(packageRoot, config.artifactDirectory);
   mkdirSync(outputDirectory, { recursive: true });
-  const reproducibility = {
-    sourceDateEpoch: "0",
-    incremental: false,
-    pathRemapPrefix: "/sytui",
-    rebuild: { checked: true, sha256: "a".repeat(64) },
+  const sourceRevision = "a".repeat(40);
+  const digest = "a".repeat(64);
+  const digestRecord = (path, bytes = 1) => ({ path, sha256: digest, bytes });
+  const source = Object.fromEntries(
+    Object.entries(nativeProvenanceSchema.paths.attestationSource).map(([field, path]) => [
+      field,
+      digestRecord(path),
+    ]),
+  );
+  const buildRecords = Object.fromEntries(
+    Object.entries(nativeProvenanceSchema.paths.buildRecords).map(([field, path]) => [
+      field,
+      digestRecord(path),
+    ]),
+  );
+  const buildInputRecords = nativeProvenanceSchema.paths.requiredNativeBuildInputs.map((path) =>
+    digestRecord(path),
+  );
+  const notices = {
+    required: true,
+    files: nativeProvenanceSchema.paths.provenanceNoticeFiles.map((path) => digestRecord(path)),
   };
-  const build = {
-    sourceDateEpoch: "0",
-    incremental: false,
-  };
+  const symbol = { tool: "fixture", symbol: nativeProvenanceSchema.nativeSymbol };
+  const load = { performed: false, reason: "fixture" };
+  const install = { ...config.install };
   const artifacts = [];
   const checksums = [];
   const provenanceCells = [];
+  const attestations = [];
   for (const cell of config.cells) {
     const artifactPath = join(packageRoot, cell.artifact);
     const attestationPath = join(packageRoot, cell.attestation);
     const bytes = Buffer.from(cell.id);
     const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const cellBuild = fixtureBuild(cell.target);
+    const cellReproducibility = fixtureReproducibility(sha256);
+    const input = {
+      artifact: { path: cell.artifact, sha256, bytes: bytes.byteLength },
+      attestation: digestRecord(cell.attestation),
+      artifactChecksum: digestRecord(`${cell.artifact}.sha256`),
+      manifest: { ...buildRecords.manifest },
+      checksums: { ...buildRecords.checksums },
+      provenance: { ...buildRecords.provenance },
+      compatibilityAttestation:
+        cell.artifact === config.compatibilityArtifact
+          ? digestRecord(nativeProvenanceSchema.paths.compatibilityAttestation)
+          : null,
+    };
+    const attestation = {
+      schemaVersion: nativeProvenanceSchema.schemaVersion,
+      packageName: nativeProvenanceSchema.packageName,
+      crate: nativeProvenanceSchema.crate,
+      artifact: cell.artifact,
+      size: bytes.byteLength,
+      sha256,
+      cell,
+      target: { triple: cell.target, platform: cell.os, arch: cell.arch, libc: cell.libc },
+      nodeApi: {
+        abi: nativeProvenanceSchema.runtimeAbi,
+        version: nativeProvenanceSchema.nativeApiVersion,
+      },
+      sourceRevision,
+      sourceTreeSha256: digest,
+      nativeBuildInputs: buildInputRecords.map((record) => ({ ...record })),
+      source,
+      spec: {
+        contractId: "sytui.native.slice",
+        contractRevision: "0.1",
+        specRevision: "0.8",
+        nativeManifestDigest: digest,
+        specManifestDigest: digest,
+      },
+      dependencyInventorySha256: digest,
+      noticeSha256: digest,
+      noticeFiles: [digestRecord("THIRD-PARTY-NOTICES")],
+      manifestSha256: buildRecords.manifest.sha256,
+      checksumsSha256: buildRecords.checksums.sha256,
+      nativeBuildProvenanceSha256: buildRecords.provenance.sha256,
+      build: cellBuild,
+      buildRecords: {
+        manifest: { ...buildRecords.manifest },
+        checksums: { ...buildRecords.checksums },
+        provenance: { ...buildRecords.provenance },
+      },
+    };
+    attestations.push(attestation);
     mkdirSync(join(packageRoot, "dist/native"), { recursive: true });
     writeFileSync(artifactPath, bytes);
     writeFileSync(`${artifactPath}.sha256`, `${sha256}  ${cell.artifact}\n`);
-    writeFileSync(attestationPath, `${JSON.stringify({ reproducibility, build })}\n`);
+    writeFileSync(attestationPath, `${JSON.stringify(attestation)}\n`);
     artifacts.push({
       cell: cell.id,
       target: cell.target,
@@ -344,19 +427,37 @@ export function writeAggregateCandidate(fixture) {
       cell: cell.id,
       target: cell.target,
       artifact: cell.artifact,
+      attestation: cell.attestation,
       sha256,
       bytes: bytes.byteLength,
       available: true,
     });
     provenanceCells.push({
+      schemaVersion: nativeProvenanceSchema.buildProvenanceSchemaVersion,
+      packageName: nativeProvenanceSchema.packageName,
+      crate: nativeProvenanceSchema.crate,
+      runtimeAbi: nativeProvenanceSchema.runtimeAbi,
       cell: cell.id,
       target: cell.target,
+      profile: "release",
       attestation: cell.attestation,
       artifact: { path: cell.artifact, sha256, bytes: bytes.byteLength },
-      reproducibility,
-      build,
+      source: {
+        config: digestRecord("packages/sytui-host-node/native-artifacts.json"),
+        cargoLock: digestRecord("Cargo.lock"),
+      },
+      toolchain: { rustc: null },
+      reproducibility: cellReproducibility,
+      notices,
+      symbol,
+      load,
+      build: cellBuild,
+      install,
+      input,
     });
   }
+  const firstCell = config.cells[0];
+  const firstAttestation = attestations[0];
   writeFileSync(
     join(outputDirectory, "manifest.json"),
     `${JSON.stringify({
@@ -374,25 +475,50 @@ export function writeAggregateCandidate(fixture) {
   );
   writeFileSync(
     join(outputDirectory, "checksums.json"),
-    `${JSON.stringify({ schemaVersion: config.schemaVersion, algorithm: "sha256", cells: checksums })}\n`,
+    `${JSON.stringify({
+      schemaVersion: config.schemaVersion,
+      algorithm: "sha256",
+      artifacts: artifacts.map(({ artifact, sha256, bytes }) => ({
+        path: artifact,
+        sha256,
+        bytes,
+      })),
+      cells: checksums,
+    })}\n`,
   );
   writeFileSync(
     join(outputDirectory, "provenance.json"),
     `${JSON.stringify({
-      schemaVersion: config.schemaVersion,
-      packageName: config.packageName,
-      crate: config.crate,
-      runtimeAbi: config.runtimeAbi,
+      schemaVersion: nativeProvenanceSchema.buildProvenanceSchemaVersion,
+      packageName: nativeProvenanceSchema.packageName,
+      crate: nativeProvenanceSchema.crate,
+      runtimeAbi: nativeProvenanceSchema.runtimeAbi,
       aggregate: true,
-      cell: config.cells[0].id,
-      target: config.cells[0].target,
+      cell: firstCell.id,
+      target: firstCell.target,
       profile: "release",
-      reproducibility,
+      source: {
+        config: digestRecord("packages/sytui-host-node/native-artifacts.json"),
+        cargoLock: digestRecord("Cargo.lock"),
+      },
+      toolchain: { rustc: null },
+      reproducibility: fixtureReproducibility(artifacts[0].sha256),
+      notices,
+      artifact: {
+        path: artifacts[0].artifact,
+        sha256: artifacts[0].sha256,
+        bytes: artifacts[0].bytes,
+      },
       cells: provenanceCells,
-      install: config.install,
+      symbol,
+      load,
+      install,
     })}\n`,
   );
-  writeFileSync(join(outputDirectory, "provenance-attestation.json"), "aggregate\n");
+  writeFileSync(
+    join(outputDirectory, "provenance-attestation.json"),
+    `${JSON.stringify(firstAttestation)}\n`,
+  );
 }
 
 function readPackageDirectories() {
@@ -413,4 +539,26 @@ function readPackageDirectories() {
       ];
     }),
   );
+}
+
+function fixtureBuild(target) {
+  return {
+    producer: nativeProvenanceSchema.build.producer,
+    profile: "release",
+    sourceDateEpoch: "0",
+    incremental: false,
+    target,
+    cargoPackage: nativeProvenanceSchema.crate,
+    cargoArgs: [...nativeProvenanceSchema.build.cargoArgs, target],
+    cargo: { ...nativeProvenanceSchema.build.cargo },
+  };
+}
+
+function fixtureReproducibility(sha256) {
+  return {
+    sourceDateEpoch: "0",
+    incremental: false,
+    pathRemapPrefix: "/sytui",
+    rebuild: { checked: true, sha256 },
+  };
 }

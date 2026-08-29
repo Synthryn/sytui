@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import nativeProvenanceSchema from "../packages/sytui-host-node/native-provenance-schema.json" with { type: "json" };
+import { createNativeProvenanceSchema } from "../packages/sytui/scripts/native-provenance-schema.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const NATIVE_PACKAGE_NAME = "@sytui/host-node";
@@ -108,6 +110,35 @@ function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function canonicalJson(value) {
+  if (
+    value === null ||
+    typeof value === "boolean" ||
+    typeof value === "number" ||
+    typeof value === "string"
+  ) {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (isRecord(value)) {
+    return `{${Object.keys(value)
+      .toSorted()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+      .join(",")}}`;
+  }
+  throw new Error("release native aggregate value contains a non-JSON value");
+}
+
+function assertExactKeys(value, expected, label) {
+  if (!isRecord(value)) throw new Error(`release native aggregate ${label} is malformed`);
+  const actual = Object.keys(value).toSorted((left, right) => left.localeCompare(right));
+  const keys = [...expected].toSorted((left, right) => left.localeCompare(right));
+  if (actual.length !== keys.length || actual.some((key, index) => key !== keys[index])) {
+    throw new Error(`release native aggregate ${label} has unexpected fields`);
+  }
+  return value;
+}
+
 function readJson(path, label, root = ROOT) {
   let metadata;
   try {
@@ -143,6 +174,101 @@ export function nativeConfig(root) {
     "native artifact config",
     root,
   );
+}
+
+function sha256Digest(value, label) {
+  if (typeof value !== "string" || !/^[a-f0-9]{64}$/u.test(value)) {
+    throw new Error(`release native aggregate ${label} is not a sha256 digest`);
+  }
+}
+
+function strictDigestRecord(value, label) {
+  assertExactKeys(value, nativeProvenanceSchema.fields.digestRecord, label);
+  if (typeof value.path !== "string" || value.path.length === 0) {
+    throw new Error(`release native aggregate ${label} path is invalid`);
+  }
+  sha256Digest(value.sha256, `${label} digest`);
+  if (!Number.isSafeInteger(value.bytes) || value.bytes < 1) {
+    throw new Error(`release native aggregate ${label} size is invalid`);
+  }
+  return value;
+}
+
+function strictBuildInputRecords(value, label) {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error(`release native aggregate ${label} are incomplete`);
+  }
+  const paths = new Set();
+  for (const record of value) {
+    strictDigestRecord(record, `${label} record`);
+    const segments = record.path.split("/");
+    if (
+      record.path.startsWith("/") ||
+      record.path.includes("\\") ||
+      segments.some((segment) => segment === "" || segment === "." || segment === "..") ||
+      (!nativeProvenanceSchema.paths.nativeBuildInputFileRoots.includes(record.path) &&
+        !nativeProvenanceSchema.paths.nativeBuildInputDirectoryRoots.some((root) =>
+          record.path.startsWith(`${root}/`),
+        ))
+    ) {
+      throw new Error(`release native aggregate ${label} path is not canonical`);
+    }
+    if (paths.has(record.path)) {
+      throw new Error(`release native aggregate ${label} path is duplicated`);
+    }
+    paths.add(record.path);
+  }
+  for (const required of nativeProvenanceSchema.paths.requiredNativeBuildInputs) {
+    if (!paths.has(required)) {
+      throw new Error(`release native aggregate ${label} is missing ${required}`);
+    }
+  }
+}
+
+function strictConfigCell(cellId, root) {
+  const config = nativeConfig(root);
+  const cell = config.cells.find((candidate) => candidate?.id === cellId);
+  if (cell === undefined) throw new Error(`release native aggregate has no config cell ${cellId}`);
+  return cell;
+}
+
+function strictCellIdentity(cell) {
+  return Object.fromEntries(Object.entries(cell).filter(([key]) => key !== "absoluteArtifact"));
+}
+
+function strictDigestRecordFromFile(path, root) {
+  const bytes = readFileSync(path);
+  return {
+    path: relative(root, path).replaceAll("\\", "/"),
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    bytes: bytes.byteLength,
+  };
+}
+
+function strictNativeSchema(root) {
+  return createNativeProvenanceSchema({
+    provenanceSchema: nativeProvenanceSchema,
+    repositoryRoot: root,
+    nativePackageName: nativeProvenanceSchema.packageName,
+    nativeCrateName: nativeProvenanceSchema.crate,
+    nativeApiVersion: nativeProvenanceSchema.nativeApiVersion,
+    nativeBuildProvenanceSchemaVersion: nativeProvenanceSchema.buildProvenanceSchemaVersion,
+    sourceRevisionPattern: /^[a-f0-9]{40}$/u,
+    sha256Pattern: /^[a-f0-9]{64}$/u,
+    canonicalJson,
+    assertRecord(value, label) {
+      if (!isRecord(value)) throw new Error(`release native aggregate ${label} is malformed`);
+      return value;
+    },
+    assertExactKeys,
+    assertSha256: sha256Digest,
+    assertDigestRecord: strictDigestRecord,
+    digestRecord: strictDigestRecordFromFile,
+    assertNativeBuildInputRecordsShape: strictBuildInputRecords,
+    configCell: (cellId, candidateRoot = root) => strictConfigCell(cellId, candidateRoot),
+    cellIdentity: strictCellIdentity,
+    nativeArtifactConfig: () => nativeConfig(root),
+  });
 }
 
 export function assertNativeConfig(config) {
@@ -375,6 +501,9 @@ export function assertNativeAggregateCandidate(root = ROOT) {
   ) {
     throw new Error("release native aggregate identity is stale");
   }
+  const strictSchema = strictNativeSchema(root);
+  const artifactDigests = new Map();
+  const sourceRevisions = new Set();
   assertReproducibility(provenance, "provenance");
   for (const cell of cells) {
     const manifestRecord = manifestRecords.get(cell.id);
@@ -406,6 +535,13 @@ export function assertNativeAggregateCandidate(root = ROOT) {
     assertRegularFile(checksumPath, `${cell.id} checksum`, root);
     const artifactBytes = readFileSync(artifactPath);
     const artifactSha256 = createHash("sha256").update(artifactBytes).digest("hex");
+    const previousCell = artifactDigests.get(artifactSha256);
+    if (previousCell !== undefined && previousCell !== cell.id) {
+      throw new Error(
+        `release native aggregate cells ${previousCell} and ${cell.id} reuse an artifact digest`,
+      );
+    }
+    artifactDigests.set(artifactSha256, cell.id);
     if (
       manifestRecord?.sha256 !== artifactSha256 ||
       manifestRecord?.bytes !== artifactBytes.byteLength ||
@@ -420,9 +556,38 @@ export function assertNativeAggregateCandidate(root = ROOT) {
       throw new Error(`release native aggregate cell ${cell.id} checksum file is stale`);
     }
     const attestation = readJson(attestationPath, `${cell.id} attestation`, root);
-    assertReproducibility(attestation, `${cell.id} attestation`);
+    strictSchema.assertAttestationShape(attestation, root);
+    const expectedTarget = {
+      triple: cell.target,
+      platform: cell.os,
+      arch: cell.arch,
+      libc: cell.libc ?? null,
+    };
+    if (
+      canonicalJson(attestation.cell) !== canonicalJson(cell) ||
+      canonicalJson(attestation.target) !== canonicalJson(expectedTarget) ||
+      attestation.artifact !== cell.artifact ||
+      attestation.sha256 !== artifactSha256 ||
+      attestation.size !== artifactBytes.byteLength ||
+      typeof attestation.sourceRevision !== "string"
+    ) {
+      throw new Error(`release native aggregate cell ${cell.id} attestation is stale`);
+    }
+    sourceRevisions.add(attestation.sourceRevision);
+    strictSchema.assertNativeBuildProvenanceCell({
+      provenance: provenanceRecord,
+      attestation,
+      expectedCell: cell,
+      requireInput: true,
+      metadataBinding: provenance,
+    });
     assertBuildReproducibility(attestation.build, `${cell.id} attestation build`);
   }
+  if (sourceRevisions.size !== 1) {
+    throw new Error("release native aggregate attestations use different source revisions");
+  }
+  strictSchema.assertNativeAggregateRecords({ config, manifest, checksums, provenance });
+  strictSchema.assertNativeBuildProvenanceDocument(provenance);
   assertRegularFile(manifestPath, "aggregate manifest", root);
   assertRegularFile(checksumsPath, "aggregate checksums", root);
   assertRegularFile(provenancePath, "aggregate provenance", root);
@@ -434,6 +599,23 @@ export function assertNativeAggregateCandidate(root = ROOT) {
     "packed attestation",
     root,
   );
+  const compatibilityAttestation = readJson(
+    join(outputDirectory, "provenance-attestation.json"),
+    "packed attestation",
+    root,
+  );
+  const firstCell = cells[0];
+  if (
+    firstCell === undefined ||
+    canonicalJson(compatibilityAttestation) !==
+      canonicalJson(
+        readJson(join(packageRoot, firstCell.attestation), "compatibility cell attestation", root),
+      )
+  ) {
+    throw new Error(
+      "release native compatibility attestation is not equal to its cell attestation",
+    );
+  }
 
   const expectedFiles = new Set([
     "manifest.json",
