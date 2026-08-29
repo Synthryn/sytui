@@ -448,7 +448,7 @@ class NativeTestHarnessImpl implements NativeTestHarness {
       "maxCaptureBytes",
     );
     const viewport = checkedViewport(options.viewport);
-    const session = createNativeSession({ artifactPath: options.artifactPath });
+    const session = createNativeSession({ artifactPath: options.artifactPath, headless: true });
     this.session = session;
     try {
       this.terminal = new NativeTestTerminalImpl(session, this.clock, viewport, (bytes, kind) =>

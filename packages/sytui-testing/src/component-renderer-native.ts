@@ -116,7 +116,7 @@ export class NativeComponentRenderer {
   #disposed = false;
 
   constructor(_sessionGeneration: bigint) {
-    const session = createNativeSession();
+    const session = createNativeSession({ headless: true });
     try {
       if (!hasNativeSynchronousCommit(session)) {
         throw new Error("native component renderer requires bounded native commit completion");

@@ -580,7 +580,7 @@ export function runNativeW07Interaction(
     y: 8,
     zIndex: 8,
   });
-  const baselineSession = createNativeSession();
+  const baselineSession = createNativeSession({ headless: true });
   let baseline: NativeWorkloadCommit;
   try {
     baseline = commit(baselineSession, []);
@@ -588,7 +588,7 @@ export function runNativeW07Interaction(
     baselineSession.dispose();
   }
   const baselineFrame = nativeFrameEvidence(baseline.applied);
-  const session = createNativeSession();
+  const session = createNativeSession({ headless: true });
   try {
     const applied = commit(session, [modal, popover]);
     const geometry = nativeInteractionGeometry(applied);

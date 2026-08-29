@@ -562,7 +562,7 @@ export function nativeCommitProof(commit: NativeWorkloadCommit): JsonValue {
 }
 
 export function withNativeSession<Value>(work: (session: NativeSessionHandle) => Value): Value {
-  const session = createNativeSession();
+  const session = createNativeSession({ headless: true });
   try {
     return work(session);
   } finally {
