@@ -196,7 +196,36 @@ export function reclaimPrivateRuntimeOwnerlessQuarantine(
     consumeCleanupBudget(budget);
     const finalStats = lstatSync(directory);
     if (!matchesPrivateRuntimeDirectoryStats(finalStats, ownership)) return false;
-    rmdirSync(directory);
+
+    // Node does not expose unlinkat(AT_REMOVEDIR). Move the attested entry
+    // into a fresh private directory before removing it so a swap at the
+    // final pathname can only move a foreign entry into quarantine; it can
+    // never make rmdirSync delete that replacement.
+    let stagingDirectory: string | null = null;
+    let stagedDirectory: string | null = null;
+    try {
+      consumeCleanupBudget(budget);
+      stagingDirectory = mkdtempSync(join(PRIVATE_RUNTIME_ROOT, ".sytui-ownerless-reclaim-"));
+      stagedDirectory = join(stagingDirectory, "directory");
+      consumeCleanupBudget(budget);
+      renameSync(directory, stagedDirectory);
+      consumeCleanupBudget(budget);
+      const stagedStats = lstatSync(stagedDirectory);
+      consumeCleanupBudget(budget);
+      const descriptorStats = fstatSync(descriptor, { bigint: false });
+      if (
+        !matchesPrivateRuntimeDirectoryStats(stagedStats, ownership) ||
+        !matchesPrivateRuntimeDirectoryStats(descriptorStats, ownership)
+      )
+        return false;
+      consumeCleanupBudget(budget);
+      rmdirSync(stagedDirectory);
+      consumeCleanupBudget(budget);
+      rmdirSync(stagingDirectory);
+      stagingDirectory = null;
+    } catch {
+      return false;
+    }
     return !pathExists(directory, budget);
   } catch {
     return false;

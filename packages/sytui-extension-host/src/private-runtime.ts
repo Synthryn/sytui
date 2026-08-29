@@ -390,7 +390,7 @@ function ownerProcessStatus(owner: PrivateRuntimeOwner, budget: CleanupBudget): 
   return observed.token === owner.startToken ? "live" : "reused";
 }
 
-function ownerlessProcessStatus(
+export function ownerlessProcessStatus(
   owner: PrivateRuntimeOwner,
   budget: CleanupBudget,
 ): OwnerProcessStatus {
@@ -418,7 +418,7 @@ function processStartTokenStatus(
 ): ProcessStartTokenStatus {
   if (process.platform === "linux") {
     try {
-      const token = linuxProcessStartToken(readLinuxProcessStat(pid));
+      const token = linuxProcessStartToken(readLinuxProcessStat(pid, budget));
       return token === null ? { kind: "unknown" as const } : { kind: "live" as const, token };
     } catch (cause: unknown) {
       return isErrno(cause, "ENOENT") ? { kind: "dead" as const } : { kind: "unknown" as const };
@@ -460,7 +460,8 @@ function darwinProbeTimeout(budget: CleanupBudget | null): number | null {
   return milliseconds > 0 ? Math.min(NODE_WORKER_PROBE_TIMEOUT_MS, milliseconds) : null;
 }
 
-function readLinuxProcessStat(pid: number): string {
+function readLinuxProcessStat(pid: number, budget: CleanupBudget | null): string {
+  if (budget !== null) consumeCleanupBudget(budget);
   const descriptor = openSync(
     `/proc/${String(pid)}/stat`,
     constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW,
