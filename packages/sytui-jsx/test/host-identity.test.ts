@@ -4,6 +4,7 @@ import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
 
 import { createElement, jsx } from "../src/elements.ts";
 import { HostIdentityReconciler, type HostIdentityError } from "../src/host-identity.ts";
+import { SLICE_MAX_RECORDS } from "../src/mutation-slice.ts";
 import type { UIElement } from "../src/types.ts";
 
 function keyedText(key: string, text: string): UIElement {
@@ -16,6 +17,33 @@ function unkeyedText(text: string): UIElement {
 
 function rootWith(children: readonly UIElement[]): UIElement {
   return createElement("view", {}, children);
+}
+
+const denseNativeStyle = Object.freeze({
+  layout: Object.freeze({
+    direction: "column" as const,
+    width: Object.freeze({ kind: "auto" as const }),
+    height: Object.freeze({ kind: "auto" as const }),
+    gap: 0,
+    padding: 0,
+    overflow: "visible" as const,
+  }),
+  paint: Object.freeze({
+    foreground: "default",
+    background: "default",
+    emphasis: Object.freeze([]),
+  }),
+  interaction: Object.freeze({ disabled: false, focusable: false, pointerEvents: "auto" as const }),
+});
+
+function denseTree(childCount: number): UIElement {
+  return createElement(
+    "view",
+    { style: denseNativeStyle },
+    Array.from({ length: childCount }, (_, index) =>
+      createElement("view", { style: denseNativeStyle }, undefined, `dense-${index}`),
+    ),
+  );
 }
 
 const First = (_props: Readonly<object>): UIElement => createElement("text", { text: "first" });
@@ -232,6 +260,20 @@ describe("host identity reconciliation", () => {
     );
   });
 
+  it("keeps a dense native tree within the atomic mutation record limit", () => {
+    const result = new HostIdentityReconciler().reconcile(denseTree(300));
+
+    expect(result.handles).toHaveLength(301);
+    expect(result.batch.operations.length).toBeLessThanOrEqual(SLICE_MAX_RECORDS);
+    expect(
+      result.batch.operations.filter((operation) => operation.kind === "set-style"),
+    ).toHaveLength(3_612);
+    expect(result.batch.operations.filter((operation) => operation.kind === "append")).toHaveLength(
+      0,
+    );
+    expect(result.batch.operations.at(-1)?.kind).toBe("commit");
+  });
+
   it("refreshes immutable subtree styles after a terminal environment round trip", () => {
     const environment: { noColor: boolean } = { noColor: false };
     const theme: StyleTheme = {
@@ -284,6 +326,18 @@ describe("host identity reconciliation", () => {
     expect(next.batch.operations).toEqual(
       expect.arrayContaining([expect.objectContaining({ kind: "set-text", text: "updated" })]),
     );
+  });
+
+  it("rolls back identity allocation when a dense tree remains over the record limit", () => {
+    const reconciler = new HostIdentityReconciler();
+    const initial = reconciler.reconcile(rootWith([keyedText("stable", "ok")]));
+    const before = reconciler.snapshot();
+
+    expect(() => reconciler.reconcile(denseTree(400))).toThrow("commit-invalid");
+    expect(reconciler.snapshot()).toEqual(before);
+
+    const next = reconciler.reconcile(rootWith([keyedText("stable", "updated")]));
+    expect(next.handles.get("root/key:stable")).toEqual(initial.handles.get("root/key:stable"));
   });
 
   it("emits delete and ordered insertion while preserving keyed handles", () => {

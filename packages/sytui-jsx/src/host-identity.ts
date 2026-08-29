@@ -9,6 +9,7 @@ import {
 import { componentIdentityFor, type UIComponentIdentity } from "./elements.ts";
 import { hostPropertiesFor } from "./host-values.ts";
 import { appendHostOrder, createHostOrderState, insertHostOrderBefore } from "./host-order.ts";
+import { boundedMutationOperations } from "./mutation-batching.ts";
 import { StyleRetention, type StyleRetentionOptions } from "./style-retention.ts";
 import type { UIElement, UIElementKind } from "./types.ts";
 interface HostRecord {
@@ -723,10 +724,9 @@ export class HostIdentityReconciler {
     operations: readonly SliceMutation[],
     allocation: AllocationState,
   ): HostIdentityResult {
-    const frozenOperations = Object.freeze([...operations]);
     const batch: SliceMutationBatch = Object.freeze({
       revision: SLICE_PROTOCOL_REVISION,
-      operations: frozenOperations,
+      operations: Object.freeze([...boundedMutationOperations(operations)]),
     });
     const encoded = encodeSliceMutationBatch(batch);
     allocation.nextTransaction += 1n;
