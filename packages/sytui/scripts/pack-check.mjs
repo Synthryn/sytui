@@ -487,8 +487,7 @@ function isConsumerPrivateSubpathResolutionError(error) {
 }
 `;
 
-function writeConsumer(directory, tarballs, target, { allPackages = false } = {}) {
-  const directNames = allPackages ? [...tarballs.keys()] : [target.manifest.name];
+function writeConsumerPackageManifest(directory, directNames, tarballs) {
   const dependencies = Object.fromEntries(
     directNames.map((name) => {
       const tarball = tarballs.get(name);
@@ -510,6 +509,9 @@ function writeConsumer(directory, tarballs, target, { allPackages = false } = {}
       2,
     )}\n`,
   );
+}
+
+function writeConsumerRuntimeVerification(directory, target) {
   const names = JSON.stringify([target.manifest.name]);
   const publicImports = JSON.stringify(publicImportEntries(target.manifest.name, target.manifest));
   const customThemeCheck =
@@ -667,8 +669,11 @@ for (const { kind, specifier } of publicImports) {
 ${customThemeCheck}
 ${takeoverContractCheckFor(target)}
 process.stdout.write(\`sytui-pack: \${packageNames.length} clean consumer roots verified\\n\`);
-`,
+    `,
   );
+}
+
+function writeConsumerTypeVerification(directory, target) {
   const moduleImports = publicImportEntries(target.manifest.name, target.manifest).filter(
     ({ kind }) => kind === "module",
   );
@@ -711,6 +716,13 @@ process.stdout.write(\`sytui-pack: \${packageNames.length} clean consumer roots 
       2,
     )}\n`,
   );
+}
+
+function writeConsumer(directory, tarballs, target, { allPackages = false } = {}) {
+  const directNames = allPackages ? [...tarballs.keys()] : [target.manifest.name];
+  writeConsumerPackageManifest(directory, directNames, tarballs);
+  writeConsumerRuntimeVerification(directory, target);
+  writeConsumerTypeVerification(directory, target);
 }
 
 function runTypeConsumer(directory, environment, name) {
