@@ -4,7 +4,6 @@ import {
   type NativeAppliedCommit,
   type NativeCommitAcknowledgement,
   type NativeCommitContext,
-  type NativeFrameSnapshot,
   type NativeInteractionGeometry,
   type NativeSemanticEvent,
   type NativeSessionHandle,

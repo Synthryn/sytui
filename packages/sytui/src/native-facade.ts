@@ -33,7 +33,7 @@ import {
   createNativeFacadeInputCallbacks,
   type NativeFacadeInputCallbacks,
 } from "./native-facade-input-callbacks.ts";
-import { nativeOutputContext, type NativeFacadeOutputContext } from "./native-facade-context.ts";
+import { nativeOutputContext } from "./native-facade-context.ts";
 import { createNativeFacadeReconciler } from "./native-facade-reconciler.ts";
 import {
   flushPendingNativePublicationsForEpoch,
