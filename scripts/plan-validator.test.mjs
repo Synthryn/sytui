@@ -23,6 +23,7 @@ import {
   VALID_STATUSES,
 } from "./plan-validator.mjs";
 import { markdownLineRecords, normalizeMarkdownInline } from "./plan-validator-markdown.mjs";
+import { HTML_TYPE_6_TAGS } from "./plan-validator-markdown-data.mjs";
 import {
   MAX_INLINE_NESTING,
   MAX_PLAN_LINES,
@@ -66,6 +67,17 @@ function nestedInline(value, wrapper, depth = 12) {
 }
 
 const MARKDOWN_LINE_ENDINGS = Object.freeze(["\n", "\r\n", "\r"]);
+const HIDDEN_DECLARATION_ERROR_PATTERN =
+  /hidden|masked|document root|structural census|canonical|unsupported raw HTML|ambiguous malformed|unclosed HTML comment/u;
+
+function assertPlanRejects(
+  source,
+  payload,
+  mode = "release",
+  pattern = HIDDEN_DECLARATION_ERROR_PATTERN,
+) {
+  assert.throws(() => validatePlan(`${source}\n${payload}`, { mode }), pattern);
+}
 
 void test("validates a dependency graph and exposes immutable task records", () => {
   const source = fixturePlan([
@@ -720,8 +732,10 @@ void test("normalizes Markdown in extra finding declarations before rejecting th
     "| [EXTRA-003] | **Rejected with evidence** | TASK-001 |",
   ];
   for (const declaration of declarations) {
-    assert.throws(
-      () => validatePlan(`${source}\n${declaration}`, { mode: "release" }),
+    assertPlanRejects(
+      source,
+      declaration,
+      "release",
       /finding table contains an extra declaration|canonical finding disposition table/u,
     );
   }
@@ -759,8 +773,10 @@ void test("normalizes HTML character references and inline images in extra findi
     "| Notes | Values |\n| --- | --- |\n| ![EXTRA&#45;004](https://example.test) | ![Implemented](https://example.test) |",
   ];
   for (const declaration of declarations) {
-    assert.throws(
-      () => validatePlan(`${source}\n\n${declaration}`, { mode: "release" }),
+    assertPlanRejects(
+      source,
+      `\n${declaration}`,
+      "release",
       /finding table contains an extra declaration|canonical finding disposition table/u,
     );
   }
@@ -783,10 +799,7 @@ void test("rejects exact declarations appended in code and raw-text containers",
     "<![CDATA[\n- **Depends on:** None\n]]>",
   ];
   for (const duplicate of duplicates) {
-    assert.throws(
-      () => validatePlan(`${source}\n${duplicate}`, { mode: "release" }),
-      /structural census|hidden|masked|unsupported raw HTML|ambiguous malformed/u,
-    );
+    assertPlanRejects(source, duplicate);
   }
 
   const ordinaryExample = `${source}
@@ -821,10 +834,7 @@ void test("rejects canonical declarations anywhere in hidden container payloads"
     `<div>\nordinary\n${row}</div>`,
   ];
   for (const duplicate of duplicates) {
-    assert.throws(
-      () => validatePlan(`${source}\n${duplicate}`, { mode: "release" }),
-      /structural census|hidden|masked|unsupported raw HTML|ambiguous malformed/u,
-    );
+    assertPlanRejects(source, duplicate);
   }
 
   const ordinary = [
@@ -856,10 +866,7 @@ void test("scans complete HTML comment payloads and quoted attributes", () => {
     `<!--\nordinary\n${field} -->`,
     `<!-- data="${owner}" -->`,
   ]) {
-    assert.throws(
-      () => validatePlan(`${source}\n${comment}`, { mode: "release" }),
-      /hidden|masked|structural census/u,
-    );
+    assertPlanRejects(source, comment, "release", /hidden|masked|structural census/u);
   }
 });
 
@@ -888,7 +895,6 @@ void test("rejects exact release declarations in every CommonMark HTML block cla
     (value) => `<![CDATA[${value}]]>`,
     (value) => `<![CDATA[\n${value}\n]]>`,
     (value) => `<![CDATA[\n${value}`,
-    (value) => `<div>${value}</div>`,
     (value) => `<div>\n${value}\n</div>`,
     (value) => `<div>\n${value}`,
     (value) => `<custom-element>\n${value}\n</custom-element>`,
@@ -897,10 +903,9 @@ void test("rejects exact release declarations in every CommonMark HTML block cla
   ];
   for (const rawBlock of rawBlocks) {
     for (const declaration of declarations) {
-      assert.throws(
-        () => validatePlan(`${source}\n${rawBlock(declaration)}`, { mode: "release" }),
-        /hidden|masked|document root|structural census|canonical|unsupported raw HTML|ambiguous malformed|unclosed HTML comment/u,
-      );
+      const wrapped = rawBlock(declaration);
+      assertPlanRejects(source, wrapped);
+      assertPlanRejects(source, wrapped, "progress");
     }
   }
 
@@ -918,10 +923,8 @@ void test("rejects exact release declarations in every CommonMark HTML block cla
   ];
   for (const tag of type6Tags) {
     const wrapped = `<${tag}>\n${declarations[4]}\n</${tag}>`;
-    assert.throws(
-      () => validatePlan(`${source}\n${wrapped}`, { mode: "release" }),
-      /hidden|masked|document root|structural census|canonical|unsupported raw HTML|ambiguous malformed/u,
-    );
+    assertPlanRejects(source, wrapped);
+    assertPlanRejects(source, wrapped, "progress");
   }
 });
 
@@ -959,6 +962,7 @@ void test("uses the CommonMark raw HTML start grammar in release mode", () => {
     "<textarea>\nordinary\n</textarea>",
     "<?plan\nordinary\n?>",
     "<!DOCTYPE\nordinary\n>",
+    "<!doctype>\nordinary\n>",
     "<![CDATA[\nordinary\n]]>",
     "<div/>\nordinary\n",
     "</div>\nordinary\n",
@@ -1023,81 +1027,51 @@ void test("resets comments before each forbidden raw HTML block class", () => {
 });
 
 void test("matches the CommonMark 0.31.2 type-6 tag inventory", () => {
-  const type6Tags = [
-    "address",
-    "article",
-    "aside",
-    "base",
-    "basefont",
-    "blockquote",
-    "body",
-    "caption",
-    "center",
-    "col",
-    "colgroup",
-    "dd",
-    "details",
-    "dialog",
-    "dir",
-    "div",
-    "dl",
-    "dt",
-    "fieldset",
-    "figcaption",
-    "figure",
-    "footer",
-    "form",
-    "frame",
-    "frameset",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "head",
-    "header",
-    "hr",
-    "html",
-    "iframe",
-    "legend",
-    "li",
-    "link",
-    "main",
-    "menu",
-    "menuitem",
-    "nav",
-    "noframes",
-    "ol",
-    "optgroup",
-    "option",
-    "p",
-    "param",
-    "search",
-    "section",
-    "summary",
-    "table",
-    "tbody",
-    "td",
-    "tfoot",
-    "th",
-    "thead",
-    "title",
-    "tr",
-    "track",
-    "ul",
-  ];
+  const expectedType6Tags = new Set(
+    `address article aside base basefont blockquote body caption center col colgroup dd details
+dialog dir div dl dt fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 p
+head header hr html iframe legend li link main menu menuitem nav noframes ol optgroup option param
+search section summary table tbody td tfoot th thead title tr track ul`.split(/\s+/u),
+  );
+  assert.deepEqual(HTML_TYPE_6_TAGS, expectedType6Tags);
+  const type6Tags = [...expectedType6Tags];
   for (const tag of type6Tags) {
-    assert.throws(
-      () => markdownLineRecords(`<${tag}>\nordinary`, { releaseMode: true }),
-      /unsupported raw HTML/u,
-    );
+    const records = markdownLineRecords(`<${tag}>\nordinary\n\nvisible`);
+    assert.equal(records.at(-1)?.unsupportedText, "");
+    const wrapped = `<${tag}>\n- **Status:** Pending\n</${tag}>`;
+    assertPlanRejects(fixturePlan([task("TASK-001")]), wrapped);
+    assertPlanRejects(fixturePlan([task("TASK-001")]), wrapped, "progress");
   }
   for (const tag of ["meta", "source"]) {
     assert.doesNotThrow(() => markdownLineRecords(`paragraph\n<${tag}>`, { releaseMode: true }));
     assert.doesNotThrow(() =>
       markdownLineRecords(`paragraph\n<${tag} attr="value">`, { releaseMode: true }),
     );
+  }
+});
+
+void test("starts type-6 blocks from partial tags split at a boundary", () => {
+  for (const tag of ["div", "option", "table"]) {
+    for (const opening of [`<${tag}`, `<${tag} attr="unterminated`]) {
+      const records = markdownLineRecords(`${opening}\nvisible`);
+      assert.equal(records.at(-1)?.unsupportedText, "visible");
+    }
+  }
+});
+
+void test("terminates every CommonMark HTML block class at its boundary", () => {
+  const blocks = [
+    "<pre>\ninside\n</pre>",
+    "<!-- inside\n-->",
+    "<?plan\ninside\n?>",
+    "<!DOCTYPE\ninside\n>",
+    "<![CDATA[\ninside\n]]>",
+    "<div>\ninside\n\n",
+    "<custom-element>\ninside\n\n",
+  ];
+  for (const [index, block] of blocks.entries()) {
+    const records = markdownLineRecords(`${block}\nvisible-${String(index)}`);
+    assert.equal(records.at(-1)?.visibleLine, `visible-${String(index)}`);
   }
 });
 
