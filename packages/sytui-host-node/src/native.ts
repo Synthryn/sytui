@@ -1,9 +1,6 @@
 import type { NativeInteractionGeometry } from "./native-geometry.ts";
 import type { NativeFrameSnapshot } from "./native-frame.ts";
-import {
-  nativeAppliedCommit,
-  nativeCommitAcknowledgement,
-} from "./native-commit.ts";
+import { nativeAppliedCommit, nativeCommitAcknowledgement } from "./native-commit.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { registerCustomSurfaceNativeSession } from "@sytui/core/_private/custom-surface";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
@@ -15,10 +12,7 @@ import {
 } from "./native-loaded-session.ts";
 import { nativeCustomSurfaceSessionAdapter } from "./native-custom-surface-session.ts";
 import { nativeOptionalOutputMethods } from "./native-output-session.ts";
-import {
-  nativeResizeAcknowledgement,
-  nativeSemanticEvents,
-} from "./native-session-witness.ts";
+import { nativeResizeAcknowledgement, nativeSemanticEvents } from "./native-session-witness.ts";
 import {
   nativeOptionalFailedCommitRecovery,
   nativeOptionalFailedCommitTransaction,
@@ -646,17 +640,15 @@ function nativeOptionalFailedCommitMethods(
     ...(failedCommitTransaction === undefined
       ? {}
       : {
-          failedCommitTransaction: guardedNativeMethod<[], string | null>(
-            receiverGuard,
-            () => failedCommitTransaction(),
+          failedCommitTransaction: guardedNativeMethod<[], string | null>(receiverGuard, () =>
+            failedCommitTransaction(),
           ),
         }),
     ...(failedCommitRequiresRecovery === undefined
       ? {}
       : {
-          failedCommitRequiresRecovery: guardedNativeMethod<[], boolean>(
-            receiverGuard,
-            () => failedCommitRequiresRecovery(),
+          failedCommitRequiresRecovery: guardedNativeMethod<[], boolean>(receiverGuard, () =>
+            failedCommitRequiresRecovery(),
           ),
         }),
   };
