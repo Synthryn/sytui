@@ -561,6 +561,7 @@ export function createReleaseEnvironment(
     assertCargoConfigurationIsHermetic(environment, root);
     verifyRustToolchain(toolchain, toolchainChannel, environment);
     return Object.freeze({
+      cargo: toolchain.cargo,
       environment: Object.freeze(environment),
       cleanup,
     });

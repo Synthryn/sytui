@@ -636,7 +636,7 @@ export function assertNativeAggregateCandidate(root = ROOT) {
   return Object.freeze({ cells: cellIds.size, directory: outputDirectory });
 }
 
-export function assertReleaseContract(root = ROOT) {
+export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
   const rootManifest = readJson(join(root, "package.json"), "root package manifest", root);
   if (rootManifest.private !== true) throw new Error("release workspace root is publishable");
   if (rootManifest.license !== "MIT") throw new Error("release workspace root license is not MIT");
@@ -718,7 +718,7 @@ export function assertReleaseContract(root = ROOT) {
   }
   assertPackageClosure(metadata, entries);
   assertLegalAssets(root, entries);
-  assertRustLegalAssets(root);
+  if (rustExecution !== undefined) assertRustLegalAssets(root, rustExecution);
   assertNoMigrationSwitches(root, entries);
   assertNativeConfig(nativeConfig(root));
 
@@ -761,7 +761,7 @@ export function releaseHelp() {
     "  npm run publish:dry-run -- --help",
     "",
     "The publish dry-run never publishes and forces npm registry requests offline.",
-    "Rust gates resolve dependencies online with Cargo.lock and --locked.",
+    "Rust gates resolve dependencies online with Cargo.lock and --locked; legal metadata is offline.",
     "The gate is read-only over a complete aggregate, verifies canonical reproducibility,",
     "and allows pack checks to use only their ephemeral loopback registry.",
     "The gate resolves and verifies cargo/rustc from the repository toolchain file.",
@@ -1139,11 +1139,11 @@ export function runReleaseCheck({
 } = {}) {
   const source = assertCleanReleaseSource(root);
   const plan = assertPlan(root, { mode: "release" });
-  const contract = assertReleaseContract(root);
-  const aggregate = assertNativeAggregateCandidate(root);
-  const candidateSnapshot = aggregateFileSnapshot(aggregate.directory, root);
   const execution = createReleaseEnvironment(process.env, root, { temporaryRoot });
   try {
+    const contract = assertReleaseContract(root, { rustExecution: execution });
+    const aggregate = assertNativeAggregateCandidate(root);
+    const candidateSnapshot = aggregateFileSnapshot(aggregate.directory, root);
     assertCleanReleaseSource(root, source);
     process.stdout.write(
       `release: ${String(plan.tasks.length)} plan tasks, ${String(contract.packageNames.length)} private packages, ${String(aggregate.cells)} native cells\n`,
@@ -1187,10 +1187,10 @@ export function runReleaseCheck({
     } else {
       process.stdout.write("release: check complete\n");
     }
+    return contract;
   } finally {
     execution.cleanup();
   }
-  return contract;
 }
 
 const invokedPath =

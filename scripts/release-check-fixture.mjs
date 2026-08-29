@@ -11,10 +11,28 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { CANONICAL_FINDING_ROWS, RELEASE_TASK_IDS } from "./plan-validator.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
+
+function hostCargoExecutable() {
+  const rustup = spawnSync("rustup", ["which", "cargo"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const rustupCargo = typeof rustup.stdout === "string" ? rustup.stdout.trim() : "";
+  if (rustup.status === 0 && isAbsolute(rustupCargo)) return rustupCargo;
+  const command = process.platform === "win32" ? "where.exe" : "which";
+  const result = spawnSync(command, ["cargo"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const cargo =
+    typeof result.stdout === "string" ? result.stdout.split(/\r?\n/u)[0]?.trim() : undefined;
+  if (result.status === 0 && typeof cargo === "string" && isAbsolute(cargo)) return cargo;
+  throw new Error("Rust fixture requires a host Cargo executable");
+}
 
 function hostTarget() {
   if (process.platform === "darwin") {
@@ -86,6 +104,8 @@ export function writeMinimalReleaseFixture() {
     const directory = join(fixture, "crates", directoryName);
     mkdirSync(directory, { recursive: true });
     cpSync(join(ROOT, `crates/${directoryName}/Cargo.toml`), join(directory, "Cargo.toml"));
+    mkdirSync(join(directory, "src"), { recursive: true });
+    writeFileSync(join(directory, "src/lib.rs"), "");
   }
   writeTrustedRustupFixture(fixture);
   cpSync(
@@ -164,9 +184,27 @@ export function writeTrustedRustupFixture(fixture, cargoOutput = "cargo 1.85.0 (
   const clippyDriver = join(binDirectory, `clippy-driver${suffix}`);
   const rustcDriver = join(toolchainDirectory, "lib", `librustc_driver-fixture${dynamicSuffix}`);
   const sysroot = join(targetSysrootDirectory, "libstd-fixture.rlib");
+  const metadataCargo = hostCargoExecutable();
   writeFileSync(
     cargo,
-    `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(cargoOutput)});\n`,
+    `#!${process.execPath}
+import { spawnSync } from "node:child_process";
+
+const args = process.argv.slice(2);
+if (args[0] === "metadata") {
+  const result = spawnSync(${JSON.stringify(metadataCargo)}, args, {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    env: process.env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (typeof result.stdout === "string") process.stdout.write(result.stdout);
+  if (typeof result.stderr === "string") process.stderr.write(result.stderr);
+  process.exitCode = result.error === undefined ? (result.status ?? 1) : 1;
+} else {
+  process.stdout.write(${JSON.stringify(cargoOutput)});
+}
+`,
   );
   writeFileSync(
     rustc,

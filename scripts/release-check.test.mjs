@@ -132,19 +132,101 @@ void test("rejects altered legal assets and native fallback metadata", () => {
 
 void test("rejects publishable or unlicensed Rust workspace members", () => {
   const fixture = writeMinimalReleaseFixture();
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-rust-legal-"));
   try {
-    const workspacePath = join(fixture, "Cargo.toml");
-    const workspaceSource = readFileSync(workspacePath, "utf8");
-    writeFileSync(workspacePath, workspaceSource.replace('license = "MIT"', 'license = "ISC"'));
-    assert.throws(() => assertReleaseContract(fixture), /Rust workspace license is not MIT/u);
-    writeFileSync(workspacePath, workspaceSource);
+    const execution = createReleaseEnvironment({ HOME: join(fixture, "home") }, fixture, {
+      temporaryRoot,
+    });
+    try {
+      const workspacePath = join(fixture, "Cargo.toml");
+      const workspaceSource = readFileSync(workspacePath, "utf8");
+      writeFileSync(workspacePath, workspaceSource.replace('license = "MIT"', 'license = "ISC"'));
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /Rust workspace license is not MIT/u,
+      );
+      writeFileSync(workspacePath, workspaceSource);
 
-    const memberPath = join(fixture, "crates/sytui-napi/Cargo.toml");
-    const memberSource = readFileSync(memberPath, "utf8");
-    writeFileSync(memberPath, memberSource.replace("publish.workspace = true", "publish = true"));
-    assert.throws(() => assertReleaseContract(fixture), /sytui-napi is publishable/u);
+      const memberPath = join(fixture, "crates/sytui-napi/Cargo.toml");
+      const memberSource = readFileSync(memberPath, "utf8");
+      writeFileSync(memberPath, memberSource.replace("publish.workspace = true", "publish = true"));
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /sytui-napi is publishable/u,
+      );
+    } finally {
+      execution.cleanup();
+    }
   } finally {
     rmSync(fixture, { force: true, recursive: true });
+    rmSync(temporaryRoot, { force: true, recursive: true });
+  }
+});
+
+void test("derives effective Rust members from Cargo metadata", () => {
+  const fixture = writeMinimalReleaseFixture();
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-rust-legal-"));
+  try {
+    const execution = createReleaseEnvironment({ HOME: join(fixture, "home") }, fixture, {
+      temporaryRoot,
+    });
+    try {
+      const workspacePath = join(fixture, "Cargo.toml");
+      const workspaceSource = readFileSync(workspacePath, "utf8");
+      writeFileSync(
+        workspacePath,
+        `[workspace.metadata.decoy]\nmembers = ["crates/not-a-member"]\n\n${workspaceSource}`,
+      );
+      assert.doesNotThrow(() => assertReleaseContract(fixture, { rustExecution: execution }));
+
+      const implicitDirectory = join(fixture, "crates/sytui-implicit");
+      mkdirSync(join(implicitDirectory, "src"), { recursive: true });
+      writeFileSync(
+        join(implicitDirectory, "Cargo.toml"),
+        '[package]\nname = "sytui-implicit"\nversion = "0.0.0"\nlicense = "ISC"\npublish = false\n',
+      );
+      writeFileSync(join(implicitDirectory, "src/lib.rs"), "");
+      writeFileSync(
+        workspacePath,
+        workspaceSource.replace(
+          'sytui-napi = { path = "crates/sytui-napi", version = "0.0.0", default-features = false }',
+          '$&\nsytui-implicit = { path = "crates/sytui-implicit" }',
+        ),
+      );
+      const memberPath = join(fixture, "crates/sytui-napi/Cargo.toml");
+      const memberSource = readFileSync(memberPath, "utf8");
+      writeFileSync(
+        memberPath,
+        memberSource.replace(
+          "sytui-terminal = { workspace = true }",
+          "$&\nsytui-implicit = { workspace = true }",
+        ),
+      );
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /sytui-implicit license is not MIT/u,
+      );
+
+      writeFileSync(
+        join(implicitDirectory, "Cargo.toml"),
+        '[package]\nname = "sytui-implicit"\nversion = "0.0.0"\nlicense = "MIT"\npublish = false\n',
+      );
+      assert.doesNotThrow(() => assertReleaseContract(fixture, { rustExecution: execution }));
+
+      writeFileSync(
+        join(implicitDirectory, "Cargo.toml"),
+        '[package]\nname = "sytui-implicit"\nversion = "0.0.0"\nlicense = "MIT"\npublish = true\n',
+      );
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /sytui-implicit is publishable/u,
+      );
+    } finally {
+      execution.cleanup();
+    }
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+    rmSync(temporaryRoot, { force: true, recursive: true });
   }
 });
 
