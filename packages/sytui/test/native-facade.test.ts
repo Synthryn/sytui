@@ -65,6 +65,11 @@ function requireArtifactPreparation(
   return result.value;
 }
 
+function requireError(value: unknown): Error {
+  if (!(value instanceof Error)) throw new Error("expected an Error");
+  return value;
+}
+
 describe("native public facade bridge", () => {
   it("commits source updates through one native session and closes cleanly", async () => {
     const listener = { current: null as (() => void) | null };
@@ -245,12 +250,12 @@ describe("native public facade bridge", () => {
       },
     });
 
-    const failure = await bridge.start().catch((error: unknown) => error);
-    expect(failure).toMatchObject({
-      cause: observerFailure,
-      message: "native commit admission observer failed: native output correlation observer failed",
-      name: "NativeCommitAdmissionObserverError",
-    });
+    const failure = requireError(await bridge.start().catch((error: unknown) => error));
+    expect(failure.cause).toBe(observerFailure);
+    expect(failure.message).toBe(
+      "native commit admission observer failed: <unprintable thrown value>",
+    );
+    expect(failure.name).toBe("NativeCommitAdmissionObserverError");
     expect(bridge.lastError).toBe(failure);
     await expect(bridge.waitForFailure()).rejects.toBe(failure);
     await bridge.dispose();
@@ -291,7 +296,14 @@ describe("native public facade bridge", () => {
     fixture.session.failNextDrainWithRecovery = true;
     fixture.listener.current?.();
 
-    await expect(fixture.bridge.whenIdle()).rejects.toThrow(/publication|native target/iu);
+    const failure = requireError(await fixture.bridge.whenIdle().catch((error: unknown) => error));
+    expect(failure.message).toBe(
+      "native commit admission observer failed: <unprintable thrown value>",
+    );
+    expect(failure.name).toBe("NativeCommitAdmissionObserverError");
+    expect(requireError(failure.cause).message).toBe(
+      "publish current native target evidence before routing the event",
+    );
     await Promise.allSettled([fixture.bridge.dispose(), fixture.bridge.dispose()]);
 
     expect(fixture.bridge.started).toBe(false);
