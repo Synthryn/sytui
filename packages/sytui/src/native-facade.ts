@@ -52,6 +52,7 @@ import {
 import { handleNativeFacadeCommitFailure } from "./native-facade-recovery.ts";
 import {
   assertNativeFacadeHealthy,
+  ignoreNativeCommitAdmissionObserverError,
   recordNativeFacadeError,
   reportRecoverableNativeFacadeError,
   scheduleNativeFacadeDisposal,
@@ -371,7 +372,9 @@ export class NativeFacadeBridge<State> {
   #disposeNow(): Promise<void> {
     if (this.#disposeResourcesOperation !== null) return this.#disposeResourcesOperation;
     this.#disposed = true;
-    const operation = this.#disposeResources();
+    const operation = this.#disposeResources().catch((error: unknown) =>
+      ignoreNativeCommitAdmissionObserverError(error, this.#failure),
+    );
     this.#disposeResourcesOperation = operation;
     return operation;
   }

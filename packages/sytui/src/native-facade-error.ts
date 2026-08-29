@@ -62,6 +62,23 @@ export function assertNativeFacadeHealthy(failure: unknown, orchestratorFailure:
   throw nativeError(error);
 }
 
+export function ignoreNativeCommitAdmissionObserverError(
+  error: unknown,
+  failure: unknown,
+): undefined {
+  if (error === failure && isNativeCommitAdmissionObserverError(error)) return;
+  throw error;
+}
+
+function isNativeCommitAdmissionObserverError(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  try {
+    return "name" in value && value.name === "NativeCommitAdmissionObserverError";
+  } catch {
+    return false;
+  }
+}
+
 export function recordNativeFacadeError(error: unknown, state: NativeFacadeErrorState): void {
   const failure = nativeFailure(error);
   let settlementFailure: Error | null = null;
