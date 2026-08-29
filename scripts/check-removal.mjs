@@ -460,7 +460,7 @@ function assertLegacyRepositoryRemoval(root) {
   if (violations.length > 0) {
     throw new Error(
       `repository removal inventory contains retired layout/text references:\n${violations
-        .sort()
+        .toSorted()
         .map((value) => `- ${value}`)
         .join("\\n")}`,
     );
@@ -501,7 +501,7 @@ function assertLegacyPackedRemoval(name, files, contents) {
   if (violations.length > 0) {
     throw new Error(
       `packed ${name} contains retired layout/text references:\n${violations
-        .sort()
+        .toSorted()
         .map((value) => `- ${value}`)
         .join("\\n")}`,
     );
@@ -517,7 +517,7 @@ function assertTextInventory(entries, rules, label) {
   if (violations.length > 0) {
     throw new Error(
       `${label} contains task-owned TypeScript engine residue:\n${violations
-        .sort()
+        .toSorted()
         .map((value) => `- ${value}`)
         .join("\n")}`,
     );
