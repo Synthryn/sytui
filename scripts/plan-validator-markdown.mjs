@@ -3,24 +3,77 @@ const FENCE_CLOSER_PATTERN = /^( {0,3})(\x60{3,}|~{3,})[ \t]*$/u;
 const STRUCTURAL_TASK_HEADING_PATTERN = /^ {0,3}### \[(TASK-[^\]\r\n]+)\][^\r\n]*$/u;
 const STRUCTURAL_TASK_FIELD_PATTERN =
   /^ {0,3}[-*][ \t]+\*{2}(Status|Depends on):\*{2}[ \t]*([^\r\n]*)$/iu;
-const HTML_BLOCK_TAG_PATTERN =
-  /^ {0,3}<(?<closing>\/)?(?<tag>address|article|aside|base|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|math|menu|meta|nav|ol|p|pre|script|section|style|summary|svg|table|tbody|td|textarea|tfoot|th|thead|template|title|tr|track|ul|xmp)(?:[ \t/>]|$)/iu;
-const HTML_VOID_TAGS = new Set([
-  "area",
+const HTML_TYPE_1_TAGS = new Set(["pre", "script", "style", "textarea"]);
+const HTML_TYPE_6_TAGS = new Set([
+  "address",
+  "article",
+  "aside",
   "base",
-  "br",
+  "basefont",
+  "blockquote",
+  "body",
+  "caption",
+  "center",
   "col",
-  "embed",
+  "colgroup",
+  "dd",
+  "details",
+  "dialog",
+  "dir",
+  "div",
+  "dl",
+  "dt",
+  "fieldset",
+  "figcaption",
+  "figure",
+  "footer",
+  "form",
+  "frame",
+  "frameset",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "head",
+  "header",
   "hr",
-  "img",
-  "input",
+  "html",
+  "iframe",
+  "legend",
+  "li",
   "link",
+  "main",
+  "menu",
+  "menuitem",
   "meta",
+  "nav",
+  "noframes",
+  "ol",
+  "optgroup",
+  "option",
+  "p",
   "param",
+  "search",
+  "section",
   "source",
+  "summary",
+  "table",
+  "tbody",
+  "td",
+  "tfoot",
+  "th",
+  "thead",
+  "title",
+  "tr",
   "track",
-  "wbr",
+  "ul",
 ]);
+const HTML_TAG_START_PATTERN =
+  /^ {0,3}<(?<closing>\/)?(?<tag>[A-Za-z][A-Za-z0-9-]*)(?=[ \t]|>|\/>|$)/u;
+const HTML_RAW_TEXT_TAG_START_PATTERN = /^ {0,3}<(?<tag>pre|script|style|textarea)(?=[ \t>]|$)/iu;
+const HTML_TYPE_1_END_PATTERN = /<\/(?:pre|script|style|textarea)>/iu;
 const NAMED_HTML_CHARACTER_REFERENCES = Object.freeze({
   amp: "&",
   apos: "'",
@@ -191,6 +244,19 @@ function maskHtmlComments(line, open) {
       cursor = line.length;
       break;
     }
+    const emptyCommentLength = line.startsWith("<!--->", openIndex)
+      ? 6
+      : line.startsWith("<!-->", openIndex)
+        ? 5
+        : 0;
+    if (emptyCommentLength > 0) {
+      const comment = line.slice(openIndex, openIndex + emptyCommentLength);
+      hidden += comment;
+      visible += line.slice(cursor, openIndex) + maskLine(comment);
+      cursor = openIndex + emptyCommentLength;
+      hadComment = true;
+      continue;
+    }
     const comment = line.slice(openIndex, openIndex + 4);
     hidden += comment;
     visible += line.slice(cursor, openIndex) + maskLine(comment);
@@ -201,21 +267,143 @@ function maskHtmlComments(line, open) {
   return Object.freeze({ hadComment, hidden, line: visible, open: commentOpen });
 }
 
-function htmlBlockTag(line) {
-  const match = line.match(HTML_BLOCK_TAG_PATTERN);
+function htmlTagStart(line, pattern = HTML_TAG_START_PATTERN) {
+  const match = line.match(pattern);
   if (match === null || match.groups === undefined || match.groups.tag === undefined) {
     return undefined;
   }
-  const tag = match.groups.tag.toLowerCase();
   return Object.freeze({
     closing: match.groups.closing === "/",
-    tag,
-    selfClosing: /\/\s*>\s*$/u.test(line) || HTML_VOID_TAGS.has(tag),
+    tag: match.groups.tag.toLowerCase(),
   });
 }
 
-function hasHtmlClosingTag(line, tag) {
-  return new RegExp("</\\s*" + tag + "\\s*>", "iu").test(line);
+function completeHtmlTag(line) {
+  const leading = line.match(/^ {0,3}/u)?.[0].length ?? 0;
+  const end = htmlTagEnd(line, leading + 1);
+  if (end < 0 || /[^ \t]/u.test(line.slice(end + 1))) return undefined;
+  const tag = line.slice(leading, end + 1);
+  const closing = tag.match(/^<\/(?<name>[A-Za-z][A-Za-z0-9-]*)[ \t]*>$/u);
+  if (closing?.groups?.name !== undefined) {
+    return Object.freeze({
+      closing: true,
+      tag: closing.groups.name.toLowerCase(),
+    });
+  }
+  const opening = tag.match(/^<(?<name>[A-Za-z][A-Za-z0-9-]*)(?<attributes>[\s\S]*)>$/u);
+  if (opening?.groups?.name === undefined || opening.groups.attributes === undefined) {
+    return undefined;
+  }
+  const attributes = opening.groups.attributes;
+  const attributeName = "[A-Za-z_:][A-Za-z0-9:._-]*";
+  const attributeValue = "(?:\"[^\"]*\"|'[^']*'|[^\\s\"'=<>`]+)";
+  const attribute = new RegExp(`^(?:${attributeName})(?:[ \\t]*=[ \\t]*${attributeValue})?`, "u");
+  let cursor = 0;
+  while (cursor < attributes.length && /[ \t]/u.test(attributes[cursor] ?? "")) cursor += 1;
+  let selfClosing = false;
+  if (attributes.endsWith("/")) {
+    selfClosing = true;
+    while (cursor < attributes.length - 1 && /[ \t]/u.test(attributes[cursor] ?? "")) {
+      cursor += 1;
+    }
+  }
+  const attributeEnd = selfClosing ? attributes.length - 1 : attributes.length;
+  while (cursor < attributeEnd) {
+    const match = attributes.slice(cursor, attributeEnd).match(attribute);
+    if (match === null) return undefined;
+    cursor += match[0].length;
+    while (cursor < attributeEnd && /[ \t]/u.test(attributes[cursor] ?? "")) cursor += 1;
+  }
+  return Object.freeze({
+    closing: false,
+    selfClosing,
+    tag: opening.groups.name.toLowerCase(),
+  });
+}
+
+function htmlBlockStart(line) {
+  const container = containerView(line);
+  const candidate = container.rest;
+  if (/^ {0,3}<!--/u.test(candidate)) {
+    return Object.freeze({
+      container,
+      empty: /^ {0,3}<!--(?:>|->)/u.test(candidate),
+      kind: "comment",
+    });
+  }
+  if (/^ {0,3}<\?/u.test(candidate)) {
+    return Object.freeze({ container, kind: "processing-instruction" });
+  }
+  if (/^ {0,3}<!\[CDATA\[/u.test(candidate)) return Object.freeze({ container, kind: "cdata" });
+  if (/^ {0,3}<![A-Za-z]/u.test(candidate)) {
+    return Object.freeze({ container, kind: "declaration" });
+  }
+
+  const rawTextTag = htmlTagStart(candidate, HTML_RAW_TEXT_TAG_START_PATTERN);
+  if (rawTextTag !== undefined) {
+    return Object.freeze({ container, kind: "tag", tag: rawTextTag.tag });
+  }
+  const tag = htmlTagStart(candidate);
+  if (tag !== undefined && HTML_TYPE_6_TAGS.has(tag.tag)) {
+    return Object.freeze({ container, kind: "blank-line", tag: tag.tag });
+  }
+  const complete = completeHtmlTag(candidate);
+  if (
+    complete !== undefined &&
+    !HTML_TYPE_1_TAGS.has(complete.tag) &&
+    !HTML_TYPE_6_TAGS.has(complete.tag)
+  ) {
+    return Object.freeze({ container, kind: "blank-line", tag: complete.tag });
+  }
+  return undefined;
+}
+
+function htmlBlockContainerContinues(block, line) {
+  const current = containerView(line);
+  const expected = block.container;
+  if (sameContainer(current, expected)) return true;
+  if (expected.tokens.length === 0) return true;
+  if (
+    current.tokens.length > expected.tokens.length &&
+    expected.tokens.every((token, index) => current.tokens[index] === token)
+  ) {
+    return true;
+  }
+  const last = expected.tokens.at(-1);
+  if (last !== "list" || current.tokens.length !== expected.tokens.length - 1) return false;
+  if (!current.tokens.every((token, index) => token === expected.tokens[index])) return false;
+  return current.prefixWidth + current.indent >= expected.prefixWidth + expected.indent;
+}
+
+function htmlBlockEnds(block, line) {
+  switch (block.kind) {
+    case "tag":
+      return HTML_TYPE_1_END_PATTERN.test(line);
+    case "comment":
+      return block.empty === true || line.includes("-->");
+    case "processing-instruction":
+      return line.includes("?>");
+    case "declaration":
+      return line.includes(">");
+    case "cdata":
+      return line.includes("]]>");
+    case "blank-line":
+      return /^[ \t]*$/u.test(containerView(line).rest);
+    default:
+      return false;
+  }
+}
+
+function ambiguousHtmlBlockStart(line) {
+  const candidate = containerView(line).rest;
+  const tag = htmlTagStart(candidate);
+  if (tag === undefined) {
+    return /^ {0,3}<\/?[A-Za-z][A-Za-z0-9-]*(?:\/|[ \t]|$)/u.test(candidate);
+  }
+  const leading = candidate.match(/^ {0,3}/u)?.[0].length ?? 0;
+  const end = htmlTagEnd(candidate, leading + 1);
+  if (end < 0) return true;
+  return completeHtmlTag(candidate.slice(0, end + 1)) === undefined;
 }
 
 function strictTableCells(line) {
@@ -323,10 +511,14 @@ function maskPayloadDelimiters(value, separator) {
     if (value[index] === "<") {
       const end = htmlTagEnd(value, index + 1);
       if (end >= 0) {
-        output += separator;
+        output += separator + value.slice(index + 1, end) + separator;
         index = end;
         continue;
       }
+    }
+    if (value[index] === ">") {
+      output += separator;
+      continue;
     }
     output += value[index];
   }
@@ -563,22 +755,25 @@ function addPayloadSliceCandidates(candidates, value) {
     maskPayloadDelimiters(value, "\n"),
   ]);
   for (const variant of variants) {
-    candidates.add(variant);
+    addRawPayloadCandidates(candidates, variant);
     for (const line of variant.split(/\r?\n/gu)) {
-      for (const match of line.matchAll(/(?:^|[ \t])(### \[TASK-[^\]\r\n]+\][^\r\n]*)/gu)) {
-        candidates.add(match[1]);
+      for (const match of line.matchAll(/(?:^|[^\w])(### \[TASK-[^\]\r\n]+\][^\r\n]*)/gu)) {
+        addRawPayloadCandidates(candidates, match[1]);
       }
       for (const match of line.matchAll(
-        /(?:^|[ \t])([-*][ \t]+\*{2}(?:Status|Depends on):\*{2}[ \t]*[^\r\n]*)/giu,
+        /(?:^|[^\w])([-*][ \t]+\*{2}(?:Status|Depends on):\*{2}[ \t]*[^\r\n]*)/giu,
       )) {
-        candidates.add(match[1]);
+        addRawPayloadCandidates(candidates, match[1]);
       }
       const pipeIndexes = [];
       for (let index = 0; index < line.length; index += 1) {
         if (line[index] === "|") pipeIndexes.push(index);
       }
       for (let start = 0; start + 3 < pipeIndexes.length; start += 1) {
-        candidates.add(line.slice(pipeIndexes[start], pipeIndexes[start + 3] + 1));
+        addRawPayloadCandidates(
+          candidates,
+          line.slice(pipeIndexes[start], pipeIndexes[start + 3] + 1),
+        );
       }
     }
   }
@@ -624,6 +819,25 @@ function taskFieldKey(match) {
   return `${label}\u0000${value}`;
 }
 
+function stripRawPayloadSuffix(value) {
+  let result = value.trim();
+  while (true) {
+    const stripped = result.replace(
+      /(?:(?:<\/[A-Za-z][A-Za-z0-9-]*[ \t]*>|-->|\]\]>|\?>|>|["'`)/\]}.,;:!?])+)+[ \t]*$/u,
+      "",
+    );
+    if (stripped === result) return result;
+    result = stripped.trimEnd();
+  }
+}
+
+function addRawPayloadCandidates(candidates, value) {
+  const current = value.trimEnd();
+  candidates.add(current);
+  const stripped = stripRawPayloadSuffix(current);
+  if (stripped !== current) candidates.add(stripped);
+}
+
 function normalizedCellsKey(cells) {
   return JSON.stringify(cells.map((cell) => normalizeMarkdownInline(cell)));
 }
@@ -637,7 +851,15 @@ function exactDeclarations(line) {
     const heading = candidate.match(STRUCTURAL_TASK_HEADING_PATTERN);
     if (heading !== null) taskIds.add(heading[1]);
     const field = candidate.match(STRUCTURAL_TASK_FIELD_PATTERN);
-    if (field !== null) taskFields.add(taskFieldKey(field));
+    if (field !== null) {
+      taskFields.add(taskFieldKey(field));
+      taskFields.add(
+        taskFieldKey({
+          1: field[1],
+          2: stripRawPayloadSuffix(field[2]),
+        }),
+      );
+    }
     const cells = strictTableCells(candidate);
     if (cells === undefined) continue;
     if (cells.some(isFindingTableHeaderCell) && cells.some(isDispositionHeaderCell)) {
@@ -657,55 +879,67 @@ function listMarker(line) {
   });
 }
 
-export function markdownLineRecords(source) {
+export function markdownLineRecords(source, { releaseMode = false } = {}) {
   const records = [];
   let opener;
   let listStack = [];
   let quoteActive = false;
   let htmlCommentOpen = false;
   let htmlBlock;
-  let rawTextBlock;
   let offset = 0;
   for (const rawLine of source.split("\n")) {
     const inFence = opener !== undefined;
     const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
     const rawMarkers = structuralMarkerCounts(line);
-    const comment = inFence
-      ? Object.freeze({ hadComment: false, hidden: "", line, open: false })
-      : maskHtmlComments(line, htmlCommentOpen);
-    htmlCommentOpen = comment.open;
-    let visibleLine = comment.line;
-    let unsupportedText = comment.hidden;
-    if (!inFence && rawTextBlock !== undefined) {
-      unsupportedText = line;
-      const close =
-        (rawTextBlock === "processing-instruction" && line.includes("?>")) ||
-        (rawTextBlock === "cdata" && line.includes("]]>"));
-      visibleLine = maskLine(visibleLine);
-      if (close) rawTextBlock = undefined;
-    } else if (!inFence && htmlBlock !== undefined) {
-      unsupportedText = line;
-      const close = hasHtmlClosingTag(line, htmlBlock);
-      visibleLine = maskLine(visibleLine);
-      if (close) htmlBlock = undefined;
-    } else if (!inFence) {
-      const rawTextCandidate = containerView(visibleLine).rest;
-      const processingInstruction =
-        /^ {0,3}<\?/u.test(visibleLine) || /^ {0,3}<\?/u.test(rawTextCandidate);
-      const cdata =
-        /^ {0,3}<!\[CDATA\[/u.test(visibleLine) || /^ {0,3}<!\[CDATA\[/u.test(rawTextCandidate);
-      const tag = htmlBlockTag(visibleLine);
-      if (processingInstruction || cdata) {
+    let visibleLine = line;
+    let unsupportedText = "";
+    let rawLineMasked = false;
+    if (inFence) {
+      htmlCommentOpen = false;
+    } else if (htmlBlock !== undefined) {
+      if (htmlBlockContainerContinues(htmlBlock, line)) {
         unsupportedText = line;
-        visibleLine = maskLine(visibleLine);
-        if ((processingInstruction && !line.includes("?>")) || (cdata && !line.includes("]]>"))) {
-          rawTextBlock = processingInstruction ? "processing-instruction" : "cdata";
+        visibleLine = maskLine(line);
+        rawLineMasked = true;
+        if (htmlBlockEnds(htmlBlock, line)) htmlBlock = undefined;
+      } else {
+        if (releaseMode && htmlBlock.kind === "comment") {
+          throw new Error("plan release contains an unclosed HTML comment");
         }
-      } else if (tag !== undefined) {
-        unsupportedText = line;
-        visibleLine = maskLine(visibleLine);
-        if (!tag.closing && !tag.selfClosing && !hasHtmlClosingTag(line, tag.tag)) {
-          htmlBlock = tag.tag;
+        htmlBlock = undefined;
+      }
+    }
+    if (!inFence && !rawLineMasked) {
+      if (htmlCommentOpen) {
+        const comment = maskHtmlComments(line, true);
+        htmlCommentOpen = comment.open;
+        visibleLine = comment.line;
+        unsupportedText = comment.hidden;
+      } else {
+        const start = htmlBlockStart(line);
+        if (start !== undefined) {
+          if (releaseMode && start.kind !== "comment") {
+            throw new Error(
+              `plan release contains unsupported raw HTML block at line ${String(records.length + 1)}`,
+            );
+          }
+          unsupportedText = line;
+          visibleLine = maskLine(line);
+          htmlCommentOpen = false;
+          if (!htmlBlockEnds(start, line)) htmlBlock = start;
+        } else {
+          if (releaseMode && ambiguousHtmlBlockStart(line)) {
+            throw new Error(
+              `plan release contains an ambiguous malformed raw HTML container at line ${String(records.length + 1)}`,
+            );
+          }
+          const comment =
+            containerView(line).indent >= 4
+              ? Object.freeze({ hidden: "", line, open: false })
+              : maskHtmlComments(line, false);
+          htmlCommentOpen = comment.open;
+          visibleLine = comment.line;
+          unsupportedText = comment.hidden;
         }
       }
     }
@@ -786,6 +1020,9 @@ export function markdownLineRecords(source) {
     offset += rawLine.length + 1;
   }
   if (opener !== undefined) throw new Error("plan contains an unclosed code fence");
+  if (releaseMode && (htmlCommentOpen || htmlBlock?.kind === "comment")) {
+    throw new Error("plan release contains an unclosed HTML comment");
+  }
   return Object.freeze(records);
 }
 
@@ -841,12 +1078,13 @@ function rootDeclarations(records) {
 
 function assertNoHiddenDuplicate(kind, record) {
   throw new Error(
-    `plan structural census does not match document root declarations: duplicate ${kind} at line ${String(record.lineNumber)}`,
+    `plan structural census does not match document root declarations: hidden or masked duplicate ${kind} at line ${String(record.lineNumber)}`,
   );
 }
 
-export function assertStructuralCensus(records) {
+export function assertStructuralCensus(records, canonicalTaskIds = []) {
   const root = rootDeclarations(records);
+  const canonicalTaskSet = new Set(canonicalTaskIds);
   for (const record of records) {
     if (
       !record.code &&
@@ -856,7 +1094,7 @@ export function assertStructuralCensus(records) {
       continue;
     }
     const declarations = exactDeclarations(record.line);
-    if ([...declarations.taskIds].some((id) => root.taskIds.has(id))) {
+    if ([...declarations.taskIds].some((id) => root.taskIds.has(id) || canonicalTaskSet.has(id))) {
       assertNoHiddenDuplicate("task heading declaration", record);
     }
     if ([...declarations.taskFields].some((field) => root.taskFields.has(field))) {

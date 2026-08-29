@@ -359,10 +359,10 @@ function parseTask(records, heading, nextHeading, seen) {
   });
 }
 
-export function parsePlan(source) {
+export function parsePlan(source, { canonicalTaskIds = [], releaseMode = false } = {}) {
   if (typeof source !== "string") throw new TypeError("plan source must be text");
-  const records = markdownLineRecords(source);
-  assertStructuralCensus(records);
+  const records = markdownLineRecords(source, { releaseMode });
+  assertStructuralCensus(records, canonicalTaskIds);
   const headings = [];
   for (const record of records) {
     if (record.code) continue;
@@ -810,7 +810,10 @@ export function validatePlan(
   { mode = "progress", requiredTaskIds = [], finalTaskId = "TASK-169" } = {},
 ) {
   assertPlanMode(mode);
-  const tasks = parsePlan(source);
+  const tasks = parsePlan(source, {
+    canonicalTaskIds: mode === "release" ? CANONICAL_TASK_IDS : [],
+    releaseMode: mode === "release",
+  });
   if (mode === "release") {
     assertTaskInventory(tasks);
     assertReleaseCompletion(tasks);

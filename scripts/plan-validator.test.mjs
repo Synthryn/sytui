@@ -611,7 +611,7 @@ void test("rejects exact declarations appended in code and raw-text containers",
   for (const duplicate of duplicates) {
     assert.throws(
       () => validatePlan(`${source}\n${duplicate}`, { mode: "release" }),
-      /structural census|hidden|masked/u,
+      /structural census|hidden|masked|unsupported raw HTML|ambiguous malformed/u,
     );
   }
 
@@ -648,18 +648,156 @@ void test("rejects canonical declarations anywhere in hidden container payloads"
   for (const duplicate of duplicates) {
     assert.throws(
       () => validatePlan(`${source}\n${duplicate}`, { mode: "release" }),
-      /structural census|hidden|masked/u,
+      /structural census|hidden|masked|unsupported raw HTML|ambiguous malformed/u,
     );
   }
 
   const ordinary = [
     "<!--\nordinary\n- **Status:** Pending -->",
-    "<?sytui-plan ordinary - **Status:** Pending?>",
-    "<![CDATA[\nordinary\n- **Depends on:** TASK-999]]>",
-    "<div>\nordinary\n| AUDIT-001 | Accepted | TASK-001 |</div>",
+    '<!-- data="- **Status:** Pending" -->',
+    '<!-- ("- **Depends on:** TASK-999") -->',
   ];
   for (const example of ordinary) {
     assert.doesNotThrow(() => validatePlan(`${source}\n${example}`, { mode: "release" }));
+  }
+});
+
+void test("scans complete HTML comment payloads and quoted attributes", () => {
+  const source = releasePlan();
+  const field = "- **Status:** Complete";
+  const dependency = "- **Depends on:** None";
+  const row = `| ${CANONICAL_FINDING_ROWS[0].join(" | ")} |`;
+  for (const comment of [
+    `<!-- data="${field}" -->`,
+    `<!-- <x data="${field}"/> -->`,
+    `<!-- ("${field}") -->`,
+    `<!-- data='${dependency}' -->`,
+    `<!-- <?plan ${field}?> -->`,
+    `<!-- <?plan data="${dependency}"?> -->`,
+    `<!-- <![CDATA[${dependency}]]> -->`,
+    `<!-- <![CDATA[${row}]]> -->`,
+    `<!-- data="${row}" -->`,
+    `<!--\nordinary\n${field} -->`,
+  ]) {
+    assert.throws(
+      () => validatePlan(`${source}\n${comment}`, { mode: "release" }),
+      /hidden|masked|structural census/u,
+    );
+  }
+});
+
+void test("rejects exact release declarations in every CommonMark HTML block class", () => {
+  const source = releasePlan();
+  const declarations = [
+    "### [TASK-001] Hidden task heading",
+    "- **Status:** Complete",
+    "- **Depends on:** None",
+    "| Findings | Final disposition | Owning tasks |",
+    `| ${CANONICAL_FINDING_ROWS[0].join(" | ")} |`,
+  ];
+  const rawBlocks = [
+    (value) => `<pre>${value}</pre>`,
+    (value) => `<pre>\n${value}\n</pre>`,
+    (value) => `<pre>\n${value}`,
+    (value) => `<!--${value}-->`,
+    (value) => `<!--\n${value}\n-->`,
+    (value) => `<!--\n${value}`,
+    (value) => `<?sytui-plan ${value} ?>`,
+    (value) => `<?sytui-plan\n${value}\n?>`,
+    (value) => `<?sytui-plan\n${value}`,
+    (value) => `<!DOCTYPE ${value}>`,
+    (value) => `<!DOCTYPE\n${value}\n>`,
+    (value) => `<!DOCTYPE\n${value}`,
+    (value) => `<![CDATA[${value}]]>`,
+    (value) => `<![CDATA[\n${value}\n]]>`,
+    (value) => `<![CDATA[\n${value}`,
+    (value) => `<div>${value}</div>`,
+    (value) => `<div>\n${value}\n</div>`,
+    (value) => `<div>\n${value}`,
+    (value) => `<custom-element>\n${value}\n</custom-element>`,
+    (value) => `<custom-element>\n${value}\n\n</custom-element>`,
+    (value) => `</custom-element>\n${value}`,
+  ];
+  for (const rawBlock of rawBlocks) {
+    for (const declaration of declarations) {
+      assert.throws(
+        () => validatePlan(`${source}\n${rawBlock(declaration)}`, { mode: "release" }),
+        /hidden|masked|document root|structural census|canonical|unsupported raw HTML|ambiguous malformed|unclosed HTML comment/u,
+      );
+    }
+  }
+
+  const type6Tags = [
+    "basefont",
+    "frame",
+    "frameset",
+    "menuitem",
+    "noframes",
+    "optgroup",
+    "option",
+    "param",
+    "search",
+    "source",
+  ];
+  for (const tag of type6Tags) {
+    const wrapped = `<${tag}>\n${declarations[4]}\n</${tag}>`;
+    assert.throws(
+      () => validatePlan(`${source}\n${wrapped}`, { mode: "release" }),
+      /hidden|masked|document root|structural census|canonical|unsupported raw HTML|ambiguous malformed/u,
+    );
+  }
+});
+
+void test("allows only noncanonical HTML comments in release mode", () => {
+  const source = releasePlan();
+  const payload = [
+    "### [TASK-999] Example only",
+    "- **Status:** Pending",
+    "- **Depends on:** TASK-999",
+    "| Notes | Outcome | Owner |",
+    "| EXTRA-001 | Accepted | TASK-999 |",
+  ].join("\n");
+  assert.doesNotThrow(() => validatePlan(`${source}\n<!--\n${payload}\n-->`, { mode: "release" }));
+  for (const wrapper of [
+    `<pre>\n${payload}\n</pre>`,
+    `<?sytui-plan\n${payload}\n?>`,
+    `<!DOCTYPE\n${payload}\n>`,
+    `<![CDATA[\n${payload}\n]]>`,
+    `<div>\n${payload}\n</div>`,
+    `<custom-element>\n${payload}\n</custom-element>`,
+  ]) {
+    assert.throws(
+      () => validatePlan(`${source}\n${wrapper}`, { mode: "release" }),
+      /unsupported raw HTML|ambiguous malformed/u,
+    );
+  }
+});
+
+void test("uses the CommonMark raw HTML start grammar in release mode", () => {
+  const source = releasePlan();
+  for (const rawBlock of [
+    "<pre>\nordinary\n</pre>",
+    "<script>\nordinary\n</script>",
+    "<style>\nordinary\n</style>",
+    "<textarea>\nordinary\n</textarea>",
+    "<?plan\nordinary\n?>",
+    "<!DOCTYPE\nordinary\n>",
+    "<![CDATA[\nordinary\n]]>",
+    "<div/>\nordinary\n",
+    "</div>\nordinary\n",
+    "<custom-element/>\nordinary\n",
+    "</custom-element>\nordinary\n",
+    "<custom-element>\nordinary\n\n",
+    '<custom-element attr="unterminated\nordinary',
+    "<custom-element/ >\nordinary",
+  ]) {
+    assert.throws(
+      () => validatePlan(`${source}\n${rawBlock}`, { mode: "release" }),
+      /unsupported raw HTML|ambiguous malformed|unclosed HTML comment/u,
+    );
+  }
+  for (const inlineHtml of ["<pre/>", "</pre>", "<https://example.test>", "<custom-element>text"]) {
+    assert.doesNotThrow(() => validatePlan(`${source}\n${inlineHtml}`, { mode: "release" }));
   }
 });
 
@@ -712,7 +850,7 @@ void test("rejects a complete release plan in every unsupported Markdown or HTML
   for (const wrap of wrappers) {
     assert.throws(
       () => validatePlan(wrap(source), { mode: "release" }),
-      /hidden|masked|document root|structural census/u,
+      /hidden|masked|document root|structural census|no task headings|unsupported raw HTML/u,
     );
   }
 });
