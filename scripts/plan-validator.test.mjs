@@ -419,14 +419,14 @@ void test("rejects nested and hidden reviewer records during structural census",
     "> Severity: P&#48;",
     "> Severity: [P0](https://example.test)",
     "> Severity: `P0`",
-    "> Severity: ~~P0~~",
-    "<span>Severity: P0</span>",
+    "> | [EXTRA-001] | Implemented | TASK-001 |",
+    "Severity: [P0]\n[P0]: /url",
     "<!--\nSeverity: P1\nFinal disposition: Implemented\nOwning tasks: TASK-001\n-->",
   ];
   for (const variant of variants) {
     assert.throws(
       () => validatePlan(`${source}\n${variant}`),
-      /hidden or masked duplicate reviewer finding declaration/u,
+      /hidden or masked duplicate (?:reviewer finding|finding evidence) declaration/u,
     );
   }
 });
@@ -693,7 +693,7 @@ void test("normalizes Markdown in extra finding declarations before rejecting th
   const declarations = [
     "| *extra-001* | **Implemented** | TASK-001 |",
     "| [extra-002](https://example.test) | _Removed_ | TASK-001 |",
-    "| `EXTRA-003` | **Rejected with evidence** | TASK-001 |",
+    "| [EXTRA-003] | **Rejected with evidence** | TASK-001 |",
   ];
   for (const declaration of declarations) {
     assert.throws(

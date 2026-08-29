@@ -16,6 +16,7 @@ import {
   NAMED_HTML_CHARACTER_REFERENCES,
   TERMINAL_DISPOSITION_TEXT,
 } from "./plan-validator-markdown-data.mjs";
+import { isFindingSpecificIdentifier as isFindingIdentifierValue } from "./plan-validator-finding.mjs";
 
 const FENCE_OPENER_PATTERN = /^( {0,3})(\x60{3,}|~{3,})(.*)$/u;
 const FENCE_CLOSER_PATTERN = /^( {0,3})(\x60{3,}|~{3,})[ \t]*$/u;
@@ -654,23 +655,8 @@ function isFindingTableHeaderCell(cell) {
   return /^(?:accepted )?findings?(?:\s+ids?)?$|^issues?$/iu.test(normalizeMarkdownInline(cell));
 }
 
-const NON_FINDING_ID_PREFIXES = new Set(["ID", "LANE", "ROLLING", "STATUS", "TASK"]);
-
 export function isFindingSpecificIdentifier(value) {
-  const normalized = normalizeMarkdownInline(value);
-  if (normalized === "React, Vue, Solid adapter strategy") return true;
-  const segments = normalized.toUpperCase().split(/\s*,\s*/u);
-  if (segments.length === 0 || segments.some((segment) => segment.length === 0)) return false;
-  return segments.every((segment) =>
-    segment.split(/\s+/u).every((part) => {
-      const match = part.match(
-        /^(?<prefix>[A-Z][A-Z0-9]*)-(?:[A-Z0-9]+(?:-[A-Z0-9]+)*)(?:\/(?:[A-Z][A-Z0-9]*-)?[A-Z0-9]+)*$/u,
-      );
-      return match !== null && match.groups?.prefix !== undefined
-        ? !NON_FINDING_ID_PREFIXES.has(match.groups.prefix)
-        : false;
-    }),
-  );
+  return isFindingIdentifierValue(value, normalizeMarkdownInline);
 }
 
 export function looksLikeFindingDispositionRow(cells) {
@@ -781,7 +767,7 @@ function addPayloadSliceCandidates(candidates, value) {
         addRawPayloadCandidates(candidates, match[1]);
       }
       for (const match of line.matchAll(
-        /(?:^|[^\w])(\*{0,2}Severity\s*:\s*\*{0,2}[ \t]*P[0-3](?=$|[^\w]))/giu,
+        /(?:^|[^\w])((?:[-*][ \t]+)?\*{0,2}Severity\s*:\s*\*{0,2}[^\r\n]*)/giu,
       )) {
         addRawPayloadCandidates(candidates, match[1]);
       }
@@ -934,7 +920,7 @@ function exactDeclarations(line) {
         }),
       );
     }
-    if (reviewerSeverityFromLine(candidate) !== undefined) reviewerSeverities.add("reviewer");
+    if (ROOT_REVIEWER_SEVERITY_PATTERN.test(candidate)) reviewerSeverities.add("reviewer");
     const cells = strictTableCells(candidate);
     if (cells === undefined) continue;
     if (cells.some(isFindingTableHeaderCell) && cells.some(isDispositionHeaderCell)) {
@@ -1215,15 +1201,26 @@ export function assertStructuralCensus(records, canonicalTaskIds = []) {
   const root = rootDeclarations(records);
   const canonicalTaskSet = new Set(canonicalTaskIds);
   for (const record of records) {
+    const renderedReviewerSeverity =
+      reviewerSeverityFromLine(record.visibleLine) ?? reviewerSeverityFromLine(record.content);
+    const declarations = exactDeclarations(record.line);
+    const hiddenOrNested = !record.rootBlock || record.unsupportedText.length > 0;
+    if (!record.code && hiddenOrNested && declarations.findingHeaders.size > 0) {
+      assertNoHiddenDuplicate("finding table declaration", record);
+    }
+    if (!record.code && hiddenOrNested && declarations.findingRows.size > 0) {
+      assertNoHiddenDuplicate("finding evidence declaration", record);
+    }
     if (
       !record.code &&
       record.unsupportedText.length === 0 &&
       (record.rootBlock || record.rootListItem) &&
-      (!/severity/iu.test(record.line) || ROOT_REVIEWER_SEVERITY_PATTERN.test(record.line))
+      (!/severity/iu.test(record.line) ||
+        (ROOT_REVIEWER_SEVERITY_PATTERN.test(record.line) &&
+          renderedReviewerSeverity !== undefined))
     ) {
       continue;
     }
-    const declarations = exactDeclarations(record.line);
     if ([...declarations.taskIds].some((id) => root.taskIds.has(id) || canonicalTaskSet.has(id))) {
       assertNoHiddenDuplicate("task heading declaration", record);
     }
