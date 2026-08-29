@@ -56,8 +56,11 @@ import {
   readPrivateRuntimeDirectory,
   rememberPrivateRuntimeDirectoryMode,
   removeKnownTrashEntries,
+  movePayloadOwnerToBackup,
   removePrivateRuntimeTree,
   restorePrivateRuntimeModes,
+  privateRuntimeDirectoryEmptyOrMissing,
+  privateRuntimePathMissing,
 } from "./private-runtime-tree.ts";
 export type {
   CleanupBudget,
@@ -565,7 +568,11 @@ function removeQuarantinedPrivateRuntime(
   quarantine: PrivateRuntimeQuarantine,
 ): CleanupResult {
   try {
-    if (!matchesPrivateRuntimeQuarantineParent(quarantine)) return { removed: false, quarantine };
+    if (
+      !matchesPrivateRuntimeQuarantineParent(quarantine) &&
+      !privateRuntimePathMissing(quarantine.parent, budget)
+    )
+      return { removed: false, quarantine };
     const changedModes = new Map<string, PrivateRuntimeTrashEntry>();
     try {
       if (!quarantine.payloadRemoved) {
@@ -625,13 +632,16 @@ function removeQuarantinedPayload(
     );
     removePrivateRuntimeTree(quarantine.payload, payload, quarantine, changedModes, budget);
     if (quarantine.requireOwner) {
-      ensurePayloadOwnerIsOnlyEntry(quarantine, ownership, ownerDescriptor, budget);
+      if (pathExists(quarantine.ownerBackup, budget)) {
+        const entries = readPrivateRuntimeDirectory(quarantine.payload, budget);
+        if (entries.length !== 0) throw new Error("private runtime payload was not emptied");
+      } else {
+        ensurePayloadOwnerIsOnlyEntry(quarantine, ownership, ownerDescriptor, budget);
+      }
+      movePayloadOwnerToBackup(quarantine, ownership, ownerDescriptor, budget);
     } else {
       const entries = readPrivateRuntimeDirectory(quarantine.payload, budget);
       if (entries.length !== 0) throw new Error("private runtime payload was not emptied");
-    }
-    if (quarantine.requireOwner) {
-      movePayloadOwnerToBackup(quarantine, ownership, ownerDescriptor, budget);
     }
     consumeCleanupBudget(budget);
     rmdirSync(quarantine.payload);
@@ -663,36 +673,6 @@ function ensurePayloadOwnerIsOnlyEntry(
     if (!isPrivateRuntimeLockStats(ownerStats))
       throw new Error("private runtime payload owner is invalid");
   }
-}
-
-function movePayloadOwnerToBackup(
-  quarantine: PrivateRuntimeQuarantine,
-  ownership: PrivateRuntimeDirectoryOwnership | PrivateRuntimeOwnership,
-  ownerDescriptor: number | null,
-  budget: CleanupBudget,
-): void {
-  if (pathExists(quarantine.ownerBackup, budget))
-    throw new Error("private runtime owner backup exists");
-  if (!matchesPrivateRuntimeQuarantineParent(quarantine))
-    throw new Error("private runtime quarantine parent changed");
-  if (
-    isPrivateRuntimeOwnership(ownership) &&
-    !matchesPrivateRuntimeLock(quarantine.payload, ownership, ownerDescriptor, budget)
-  )
-    throw new Error("private runtime payload owner changed before removal");
-  consumeCleanupBudget(budget);
-  renameSync(join(quarantine.payload, PRIVATE_RUNTIME_OWNER_FILE), quarantine.ownerBackup);
-  consumeCleanupBudget(budget);
-  if (!matchesPrivateRuntimeQuarantineParent(quarantine))
-    throw new Error("private runtime quarantine parent changed while moving owner");
-  const backupStats = lstatSync(quarantine.ownerBackup);
-  if (ownerDescriptor !== null) {
-    const descriptorStats = fstatSync(ownerDescriptor, { bigint: false });
-    if (!samePrivateRuntimeIdentity(backupStats, descriptorStats.dev, descriptorStats.ino))
-      throw new Error("private runtime owner backup identity changed");
-  }
-  if (!isPrivateRuntimeOwnership(ownership) && !isPrivateRuntimeLockStats(backupStats))
-    throw new Error("private runtime owner backup is invalid");
 }
 
 function restorePayloadOwner(quarantine: PrivateRuntimeQuarantine, budget: CleanupBudget): void {
@@ -727,14 +707,17 @@ function finishPrivateRuntimeQuarantine(
   budget: CleanupBudget,
 ): boolean {
   try {
+    if (privateRuntimePathMissing(quarantine.parent, budget)) return true;
     if (
       !matchesPrivateRuntimeQuarantineParent(quarantine) ||
       pathExists(quarantine.payload, budget)
     )
       return false;
-    if (!isPrivateRuntimeDirectoryEmpty(quarantine.trash, budget)) return false;
-    consumeCleanupBudget(budget);
-    rmdirSync(quarantine.trash);
+    if (!privateRuntimeDirectoryEmptyOrMissing(quarantine.trash, budget)) return false;
+    if (!privateRuntimePathMissing(quarantine.trash, budget)) {
+      consumeCleanupBudget(budget);
+      rmdirSync(quarantine.trash);
+    }
     if (quarantine.requireOwner && pathExists(quarantine.ownerBackup, budget)) {
       unlinkQuarantineOwnerBackup(quarantine, budget);
       if (pathExists(quarantine.ownerBackup, budget)) return false;

@@ -33,6 +33,7 @@ import {
   type PrivateRuntimeQuarantine,
 } from "./private-runtime-cleanup.ts";
 import { scavengePrivateRuntimeDirectories as scavengePrivateRuntimeDirectoriesImpl } from "./private-runtime-scavenge.ts";
+import { consumeCleanupBudget } from "./private-runtime-shared.ts";
 import { copyBytes, decodeProcessOutput, decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
 
 export type { PrivateRuntimeLease, PrivateRuntimeOwnership } from "./private-runtime-cleanup.ts";
@@ -266,12 +267,12 @@ function ownerRecord(pid: number, startToken: string): Uint8Array {
 function scavengeRuntimeDirectory(
   directory: string,
   directoryPid: number,
-  processCache: Map<number, ProcessStartTokenStatus>,
   budget: CleanupBudget,
   _ownerStartToken: string | null,
 ): void {
   const ownership = readPrivateRuntimeOwnership(directory, directoryPid, budget);
-  if (ownership === null || ownerProcessStatus(ownership.owner, processCache) !== "dead") return;
+  if (ownership === null || ownerProcessStatus(ownership.owner, budget) !== "dead") return;
+  if (ownerProcessStatus(ownership.owner, budget) !== "dead") return;
   const result = removePrivateRuntimeDirectory(
     directory,
     ownership,
@@ -286,20 +287,18 @@ function scavengeRuntimeDirectory(
 function scavengeRuntimeQuarantine(
   directory: string,
   directoryPid: number,
-  processCache: Map<number, ProcessStartTokenStatus>,
   budget: CleanupBudget,
   ownerStartToken: string | null,
 ): void {
   const ownership = readPrivateRuntimeOwnership(directory, directoryPid, budget);
   if (ownership !== null) {
-    if (ownerProcessStatus(ownership.owner, processCache) !== "dead") return;
+    if (ownerProcessStatus(ownership.owner, budget) !== "dead") return;
+    if (ownerProcessStatus(ownership.owner, budget) !== "dead") return;
     reclaimPrivateRuntimeQuarantine(directory, ownership, ownership.ownerBytes, budget);
     return;
   }
   if (ownerStartToken === null) return;
-  if (
-    ownerProcessStatus({ pid: directoryPid, startToken: ownerStartToken }, processCache) !== "dead"
-  )
+  if (ownerProcessStatus({ pid: directoryPid, startToken: ownerStartToken }, budget) !== "dead")
     return;
   const parentOwnership = capturePrivateRuntimeDirectoryOwnership(directory);
   if (parentOwnership === null) return;
@@ -307,12 +306,11 @@ function scavengeRuntimeQuarantine(
 }
 
 function scavengePrivateRuntimeDirectories(): void {
-  const processCache = new Map<number, ProcessStartTokenStatus>();
   scavengePrivateRuntimeDirectoriesImpl(
     (directory, directoryPid, budget, ownerStartToken) =>
-      scavengeRuntimeDirectory(directory, directoryPid, processCache, budget, ownerStartToken),
+      scavengeRuntimeDirectory(directory, directoryPid, budget, ownerStartToken),
     (directory, directoryPid, budget, ownerStartToken) =>
-      scavengeRuntimeQuarantine(directory, directoryPid, processCache, budget, ownerStartToken),
+      scavengeRuntimeQuarantine(directory, directoryPid, budget, ownerStartToken),
   );
 }
 
@@ -384,15 +382,8 @@ function readPrivateRuntimeOwner(
   };
 }
 
-function ownerProcessStatus(
-  owner: PrivateRuntimeOwner,
-  processCache: Map<number, ProcessStartTokenStatus>,
-): OwnerProcessStatus {
-  let observed = processCache.get(owner.pid);
-  if (observed === undefined) {
-    observed = processStartTokenStatus(owner.pid);
-    processCache.set(owner.pid, observed);
-  }
+function ownerProcessStatus(owner: PrivateRuntimeOwner, budget: CleanupBudget): OwnerProcessStatus {
+  const observed = processStartTokenStatus(owner.pid, budget);
   if (observed.kind === "unknown") return "unknown";
   if (observed.kind === "dead") return "dead";
   return observed.token === owner.startToken ? "live" : "unknown";
@@ -404,7 +395,10 @@ type ProcessStartTokenStatus =
   | Readonly<{ readonly kind: "dead" }>
   | Readonly<{ readonly kind: "unknown" }>;
 
-function processStartTokenStatus(pid: number): ProcessStartTokenStatus {
+function processStartTokenStatus(
+  pid: number,
+  budget: CleanupBudget | null = null,
+): ProcessStartTokenStatus {
   if (process.platform === "linux") {
     try {
       const token = linuxProcessStartToken(readLinuxProcessStat(pid));
@@ -414,12 +408,15 @@ function processStartTokenStatus(pid: number): ProcessStartTokenStatus {
     }
   }
   if (process.platform === "darwin") {
+    const timeout = darwinProbeTimeout(budget);
+    if (timeout === null) return { kind: "unknown" };
     let result: ReturnType<typeof spawnSync>;
     try {
+      if (budget !== null) consumeCleanupBudget(budget);
       result = spawnSync("/bin/ps", ["-p", String(pid), "-o", "lstart="], {
         cwd: "/",
         env: { ...NODE_WORKER_ENV, LC_ALL: "C" },
-        timeout: NODE_WORKER_PROBE_TIMEOUT_MS,
+        timeout,
         maxBuffer: NODE_WORKER_PROBE_MAX_BUFFER,
         windowsHide: true,
       });
@@ -436,6 +433,14 @@ function processStartTokenStatus(pid: number): ProcessStartTokenStatus {
     return { kind: "live", token: REFLECT_APPLY(HASH_DIGEST, hash, ["hex"]) };
   }
   return { kind: "unknown" };
+}
+
+function darwinProbeTimeout(budget: CleanupBudget | null): number | null {
+  if (budget === null) return NODE_WORKER_PROBE_TIMEOUT_MS;
+  const remaining = budget.deadline - process.hrtime.bigint();
+  if (remaining <= 0n || budget.work >= budget.maxWork) return null;
+  const milliseconds = Number(remaining / 1_000_000n);
+  return milliseconds > 0 ? Math.min(NODE_WORKER_PROBE_TIMEOUT_MS, milliseconds) : null;
 }
 
 function readLinuxProcessStat(pid: number): string {

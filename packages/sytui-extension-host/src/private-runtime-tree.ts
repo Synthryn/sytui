@@ -21,9 +21,13 @@ import {
   consumeCleanupBudget,
   isPrivateRuntimeDirectoryStats,
   isPrivateRuntimeLockStats,
+  isPrivateRuntimeOwnership,
   matchesPrivateRuntimeDirectoryOwnership,
+  matchesPrivateRuntimeLock,
   samePrivateRuntimeIdentity,
   type CleanupBudget,
+  type PrivateRuntimeDirectoryOwnership,
+  type PrivateRuntimeOwnership,
   type PrivateRuntimeQuarantine,
   type PrivateRuntimeTrashEntry,
 } from "./private-runtime-shared.ts";
@@ -37,14 +41,88 @@ interface DirectoryFrame {
   directory: Dir | null;
 }
 
+export function movePayloadOwnerToBackup(
+  quarantine: PrivateRuntimeQuarantine,
+  ownership: PrivateRuntimeDirectoryOwnership | PrivateRuntimeOwnership,
+  ownerDescriptor: number | null,
+  budget: CleanupBudget,
+): void {
+  if (!matchesPrivateRuntimeQuarantineParent(quarantine))
+    throw new Error("private runtime quarantine parent changed");
+  const ownerPath = join(quarantine.payload, PRIVATE_RUNTIME_OWNER_FILE);
+  if (pathExists(quarantine.ownerBackup, budget)) {
+    if (pathExists(ownerPath, budget))
+      throw new Error("private runtime owner backup and payload owner both exist");
+    const backupStats = lstatSync(quarantine.ownerBackup);
+    if (!isPrivateRuntimeLockStats(backupStats))
+      throw new Error("private runtime owner backup is invalid");
+    if (ownerDescriptor !== null) {
+      const descriptorStats = fstatSync(ownerDescriptor, { bigint: false });
+      if (!samePrivateRuntimeIdentity(backupStats, descriptorStats.dev, descriptorStats.ino))
+        throw new Error("private runtime owner backup identity changed");
+    }
+    return;
+  }
+  if (
+    isPrivateRuntimeOwnership(ownership) &&
+    !matchesPrivateRuntimeLock(quarantine.payload, ownership, ownerDescriptor, budget)
+  )
+    throw new Error("private runtime payload owner changed before removal");
+  if (!pathExists(ownerPath, budget)) throw new Error("private runtime payload owner is missing");
+  if (!matchesPrivateRuntimeQuarantineParent(quarantine))
+    throw new Error("private runtime quarantine parent changed");
+  consumeCleanupBudget(budget);
+  renameSync(ownerPath, quarantine.ownerBackup);
+  consumeCleanupBudget(budget);
+  if (!matchesPrivateRuntimeQuarantineParent(quarantine))
+    throw new Error("private runtime quarantine parent changed while moving owner");
+  const backupStats = lstatSync(quarantine.ownerBackup);
+  if (!isPrivateRuntimeLockStats(backupStats))
+    throw new Error("private runtime owner backup is invalid");
+  if (ownerDescriptor !== null) {
+    const descriptorStats = fstatSync(ownerDescriptor, { bigint: false });
+    if (!samePrivateRuntimeIdentity(backupStats, descriptorStats.dev, descriptorStats.ino))
+      throw new Error("private runtime owner backup identity changed");
+  }
+}
+
+export function privateRuntimePathMissing(path: string, budget: CleanupBudget): boolean {
+  try {
+    consumeCleanupBudget(budget);
+    lstatSync(path);
+    return false;
+  } catch (cause: unknown) {
+    if (isErrno(cause, "ENOENT")) return true;
+    throw cause;
+  }
+}
+
+export function privateRuntimeDirectoryEmptyOrMissing(
+  path: string,
+  budget: CleanupBudget,
+): boolean {
+  try {
+    return isPrivateRuntimeDirectoryEmpty(path, budget);
+  } catch (cause: unknown) {
+    if (isErrno(cause, "ENOENT")) return true;
+    throw cause;
+  }
+}
+
 export function removeKnownTrashEntries(
   quarantine: PrivateRuntimeQuarantine,
   changedModes: Map<string, PrivateRuntimeTrashEntry>,
   budget: CleanupBudget,
 ): void {
   for (const [path, entry] of quarantine.trashEntries) {
-    if (entry.isDirectory) removePrivateRuntimeTree(path, entry, quarantine, changedModes, budget);
-    else removePrivateRuntimeTrashFile(path, entry, quarantine, budget);
+    try {
+      if (entry.isDirectory)
+        removePrivateRuntimeTree(path, entry, quarantine, changedModes, budget);
+      else removePrivateRuntimeTrashFile(path, entry, quarantine, budget);
+    } catch (cause: unknown) {
+      if (!isErrno(cause, "ENOENT")) throw cause;
+      quarantine.trashEntries.delete(path);
+    }
   }
   removeUntrackedTrashEntries(quarantine, changedModes, budget);
 }
@@ -131,8 +209,15 @@ function removeUntrackedTrashEntries(
   changedModes: Map<string, PrivateRuntimeTrashEntry>,
   budget: CleanupBudget,
 ): void {
-  if (!matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, quarantine.trashOwnership))
+  if (!matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, quarantine.trashOwnership)) {
+    try {
+      lstatSync(quarantine.trash);
+    } catch (cause: unknown) {
+      if (isErrno(cause, "ENOENT")) return;
+      throw cause;
+    }
     throw new Error("private runtime quarantine trash changed");
+  }
   const directory = opendirSync(quarantine.trash, { bufferSize: 16 });
   try {
     while (true) {
