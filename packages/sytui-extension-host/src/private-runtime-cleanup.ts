@@ -72,6 +72,11 @@ export type {
 };
 
 export {
+  reclaimPrivateRuntimeOwnerlessQuarantine,
+  reclaimPrivateRuntimeOwnerlessStaging,
+} from "./private-runtime-staging.ts";
+
+export {
   PRIVATE_RUNTIME_CLEANUP_MAX_MS,
   PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
   PRIVATE_RUNTIME_DIRECTORY_MODE,
@@ -81,6 +86,8 @@ export {
   PRIVATE_RUNTIME_OWNER_FILE,
   PRIVATE_RUNTIME_OWNER_HEADER,
   PRIVATE_RUNTIME_OWNER_READ_BYTES,
+  PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PATTERN,
+  PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PREFIX,
   PRIVATE_RUNTIME_PREFIX,
   PRIVATE_RUNTIME_LEGACY_QUARANTINE_PATTERN,
   PRIVATE_RUNTIME_QUARANTINE_PATTERN,
@@ -175,62 +182,6 @@ export function reclaimPrivateRuntimeQuarantine(
   } finally {
     if (ownerDescriptor !== null) closePrivateRuntimeDescriptor(ownerDescriptor);
     closePrivateRuntimeQuarantine(quarantine);
-  }
-}
-
-export function reclaimPrivateRuntimeOwnerlessQuarantine(
-  directory: string,
-  ownership: PrivateRuntimeDirectoryOwnership,
-  budget: CleanupBudget,
-): boolean {
-  let descriptor: number | null = null;
-  try {
-    descriptor = openSync(
-      directory,
-      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
-    );
-    const stats = fstatSync(descriptor, { bigint: false });
-    if (!matchesPrivateRuntimeDirectoryStats(stats, ownership)) return false;
-    const entries = readPrivateRuntimeDirectory(directory, budget);
-    if (entries.length !== 0) return false;
-    consumeCleanupBudget(budget);
-    const finalStats = lstatSync(directory);
-    if (!matchesPrivateRuntimeDirectoryStats(finalStats, ownership)) return false;
-
-    // Node does not expose unlinkat(AT_REMOVEDIR). Move the attested entry
-    // into a fresh private directory before removing it so a swap at the
-    // final pathname can only move a foreign entry into quarantine; it can
-    // never make rmdirSync delete that replacement.
-    let stagingDirectory: string | null = null;
-    let stagedDirectory: string | null = null;
-    try {
-      consumeCleanupBudget(budget);
-      stagingDirectory = mkdtempSync(join(PRIVATE_RUNTIME_ROOT, ".sytui-ownerless-reclaim-"));
-      stagedDirectory = join(stagingDirectory, "directory");
-      consumeCleanupBudget(budget);
-      renameSync(directory, stagedDirectory);
-      consumeCleanupBudget(budget);
-      const stagedStats = lstatSync(stagedDirectory);
-      consumeCleanupBudget(budget);
-      const descriptorStats = fstatSync(descriptor, { bigint: false });
-      if (
-        !matchesPrivateRuntimeDirectoryStats(stagedStats, ownership) ||
-        !matchesPrivateRuntimeDirectoryStats(descriptorStats, ownership)
-      )
-        return false;
-      consumeCleanupBudget(budget);
-      rmdirSync(stagedDirectory);
-      consumeCleanupBudget(budget);
-      rmdirSync(stagingDirectory);
-      stagingDirectory = null;
-    } catch {
-      return false;
-    }
-    return !pathExists(directory, budget);
-  } catch {
-    return false;
-  } finally {
-    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
   }
 }
 

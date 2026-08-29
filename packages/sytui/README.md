@@ -161,13 +161,16 @@ accept a caller-supplied runner closure. Production admission requires a
 fail-closed OS/process boundary and Node permission checks on a supported
 POSIX runtime; unsupported platforms and runtimes are refused before artifact
 evaluation. Artifact code has no Node built-in imports or filesystem, network,
-child-process, process, or environment authority. This is a defence-in-depth
-trust boundary, not a formally verified sandbox. The extension bridge admits a
+child-process, process, or environment authority. That restriction applies to
+artifact code only: the SyTUI host itself opens private runtime paths and
+spawns the isolated worker that executes it; those host operations are not
+authority granted to artifact code. This is a defence-in-depth trust boundary,
+not a formally verified sandbox. The extension bridge admits a
 caller-owned manifest through the supervised host, checks its compatibility
 range and required capabilities, and keeps lifecycle and protocol failures
 redacted. These bridges are inert until the caller invokes them: SyTUI does not
-read secrets, spawn processes, open paths, use the network, or install signal
-handlers for them. Invalid or stale data fails closed. See the [adapter
+read application secrets, open application paths, use the network, or install
+signal handlers for them. Invalid or stale data fails closed. See the [adapter
 contracts](./docs/api.md#application-takeover-adapters) for the handoff rules.
 
 `npm run pack:check` builds the local runtime closure, installs its tarballs in

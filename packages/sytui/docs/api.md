@@ -253,10 +253,13 @@ path, use the network, or install process handlers.
   requires a fail-closed OS/process boundary and Node permission checks on a
   supported POSIX runtime; unsupported platforms and runtimes are refused
   before artifact evaluation. Artifact code has no Node built-in imports or
-  filesystem, network, child-process, process, or environment authority. This
-  is a defence-in-depth trust boundary, not a formally verified sandbox, and
-  it does not grant terminal authority. Manifest imports and scopes do not
-  remove these restrictions.
+  filesystem, network, child-process, process, or environment authority. That
+  restriction applies to artifact code only: the SyTUI host itself opens
+  private runtime paths and spawns the isolated worker that executes it; those
+  host operations are not authority granted to artifact code. This is a
+  defence-in-depth trust boundary, not a formally verified sandbox, and it does
+  not grant terminal authority. Manifest imports and scopes do not remove
+  these restrictions.
 - `createSytuiExternalEditorAdapter` validates a bounded UTF-8 request and
   returns a bounded completion receipt. Its required callback is an explicit
   caller-owned handoff; SyTUI never invokes a shell or editor binary.

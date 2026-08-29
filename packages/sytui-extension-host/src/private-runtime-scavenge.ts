@@ -18,6 +18,7 @@ import {
   PRIVATE_RUNTIME_LOCK_MODE,
   PRIVATE_RUNTIME_LEGACY_QUARANTINE_PATTERN,
   PRIVATE_RUNTIME_NOFOLLOW,
+  PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PATTERN,
   PRIVATE_RUNTIME_QUARANTINE_PATTERN,
   PRIVATE_RUNTIME_ROOT,
   PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES,
@@ -26,6 +27,7 @@ import {
   closePrivateRuntimeDescriptor,
   createCleanupBudget,
   isPrivateRuntimeLockStats,
+  reclaimPrivateRuntimeOwnerlessStaging,
   type CleanupBudget,
 } from "./private-runtime-cleanup.ts";
 import {
@@ -84,8 +86,8 @@ type ScavengeCursor = ScavengeCursorEntry | ScavengeCursorStart;
 
 interface ScavengeCandidate {
   readonly name: string;
-  readonly kind: "runtime" | "quarantine";
-  readonly pid: number;
+  readonly kind: "runtime" | "quarantine" | "ownerless-staging";
+  readonly pid: number | null;
   readonly ownerStartToken: string | null;
 }
 
@@ -239,16 +241,22 @@ function scavengeCandidateEntry(
       if (candidate.kind === "runtime")
         scavengeRuntimeDirectory(
           join(parent.path, candidate.name),
-          candidate.pid,
+          candidate.pid ?? 0,
+          directoryBudget,
+          candidate.ownerStartToken,
+        );
+      else if (candidate.kind === "quarantine")
+        scavengeRuntimeQuarantine(
+          join(parent.path, candidate.name),
+          candidate.pid ?? 0,
           directoryBudget,
           candidate.ownerStartToken,
         );
       else
-        scavengeRuntimeQuarantine(
+        reclaimPrivateRuntimeOwnerlessStaging(
           join(parent.path, candidate.name),
-          candidate.pid,
           directoryBudget,
-          candidate.ownerStartToken,
+          identity,
         );
     });
   } catch {
@@ -476,11 +484,16 @@ function scavengeCandidate(name: string): ScavengeCandidate | null {
       : null;
   }
   const legacyQuarantineMatch = PRIVATE_RUNTIME_LEGACY_QUARANTINE_PATTERN.exec(name);
-  if (legacyQuarantineMatch?.[1] === undefined) return null;
-  const pid = Number(legacyQuarantineMatch[1]);
-  return Number.isSafeInteger(pid) && pid > 0
-    ? { name, kind: "quarantine", pid, ownerStartToken: null }
-    : null;
+  if (legacyQuarantineMatch?.[1] !== undefined) {
+    const pid = Number(legacyQuarantineMatch[1]);
+    return Number.isSafeInteger(pid) && pid > 0
+      ? { name, kind: "quarantine", pid, ownerStartToken: null }
+      : null;
+  }
+  const ownerlessStagingMatch = PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PATTERN.exec(name);
+  return ownerlessStagingMatch === null
+    ? null
+    : { name, kind: "ownerless-staging", pid: null, ownerStartToken: null };
 }
 
 function readScavengeCursor(parent: ScavengeParent): ScavengeCursor | null {

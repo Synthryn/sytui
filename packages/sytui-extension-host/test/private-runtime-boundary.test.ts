@@ -120,4 +120,96 @@ describe("private runtime cleanup boundary", () => {
       expect(budget.work).toBe(1);
     },
   );
+
+  it.skipIf(process.platform !== "linux")(
+    "recovers an interrupted ownerless cleanup stage",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-ownerless-stage-"));
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync, lstatSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        "const original = mkdtempSync(join(root, 'original-'));",
+        "const originalStats = lstatSync(original);",
+        "const stage = mkdtempSync(join(root, `.sytui-ownerless-reclaim-${String(originalStats.dev)}-${String(originalStats.ino)}-`));",
+        "const stageStats = lstatSync(stage);",
+        "renameSync(original, join(stage, 'directory'));",
+        `const { createCleanupBudget, reclaimPrivateRuntimeOwnerlessStaging } = await import(${JSON.stringify(cleanupUrl)});`,
+        "const recovered = reclaimPrivateRuntimeOwnerlessStaging(stage, createCleanupBudget(128, 60_000));",
+        "const result = { recovered, original: existsSync(original), stage: existsSync(stage), entries: readdirSync(root) };",
+        "rmSync(root, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify(result));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({ recovered: true, original: false, stage: false, entries: [] }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "preserves a stage replaced after its scan identity",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-ownerless-stage-race-"));
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import fs, { existsSync, lstatSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";',
+        'import { syncBuiltinESMExports } from "node:module";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        "const original = mkdtempSync(join(root, 'original-'));",
+        "const originalStats = lstatSync(original);",
+        "const stage = mkdtempSync(join(root, `.sytui-ownerless-reclaim-${String(originalStats.dev)}-${String(originalStats.ino)}-`));",
+        "renameSync(original, join(stage, 'directory'));",
+        "const replacement = mkdtempSync(join(root, 'replacement-'));",
+        "const retained = `${stage}-retained`;",
+        "const originalLstat = fs.lstatSync;",
+        "let swapped = false;",
+        "fs.lstatSync = (path, ...arguments_) => { const stats = originalLstat(path, ...arguments_); if (!swapped && path === stage) { swapped = true; renameSync(stage, retained); renameSync(replacement, stage); } return stats; };",
+        "syncBuiltinESMExports();",
+        `const { createCleanupBudget, reclaimPrivateRuntimeOwnerlessStaging } = await import(${JSON.stringify(cleanupUrl)});`,
+        "const recovered = reclaimPrivateRuntimeOwnerlessStaging(stage, createCleanupBudget(128, 60_000), { device: stageStats.dev, inode: stageStats.ino });",
+        "const result = { recovered, retained: existsSync(retained), replacement: existsSync(replacement), stage: existsSync(stage), stages: readdirSync(root).filter((name) => name.startsWith('.sytui-ownerless-reclaim-')).length };",
+        "rmSync(root, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify(result));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            recovered: false,
+            retained: true,
+            replacement: true,
+            stage: true,
+            stages: 1,
+          }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
 });

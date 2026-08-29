@@ -51,7 +51,10 @@ host trust and a separately reviewed runtime policy. Artifacts must export a
 `createComponentRunner` function (or a default runner factory) whose returned
 value implements the supervised runner contract.
 Manifest imports and capability scopes are host-admitted data and do not grant
-ambient process authority.
+ambient process authority. The no-authority statement applies to artifact code:
+the SyTUI host itself opens private runtime paths and spawns the isolated worker
+that executes it; those host operations are not authority granted to artifact
+code.
 
 Deterministic fixtures use the explicit private
 `createComponentRunnerHandleForTest` entrypoint in the source tree. It is not

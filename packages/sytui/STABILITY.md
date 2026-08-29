@@ -40,10 +40,13 @@ are semver-stable or ready for an unpinned public install.
 Unsupported platforms and runtimes are refused before artifact evaluation. On
 supported POSIX cells, artifact code has no Node built-in
 imports or filesystem, network, child-process, process, or environment
-authority; production admission fails closed when the OS/process boundary or
-Node permission checks are unavailable. This is a defence-in-depth trust
-boundary, not a formally verified sandbox, and it does not replace host review
-of extension artifacts and policy.
+authority. That restriction applies to artifact code only: the SyTUI host
+itself opens private runtime paths and spawns the isolated worker that executes
+it; those host operations are not authority granted to artifact code.
+Production admission fails closed when the OS/process boundary or Node
+permission checks are unavailable. This is a defence-in-depth trust boundary,
+not a formally verified sandbox, and it does not replace host review of
+extension artifacts and policy.
 
 ## Runtime baseline
 

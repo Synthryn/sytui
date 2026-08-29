@@ -29,6 +29,9 @@ export const PRIVATE_RUNTIME_LEGACY_QUARANTINE_PATTERN =
 export const PRIVATE_RUNTIME_OWNER_FILE = ".sytui-owner" as const;
 export const PRIVATE_RUNTIME_OWNER_BACKUP = ".sytui-owner-backup" as const;
 export const PRIVATE_RUNTIME_TRASH_DIRECTORY = ".sytui-trash" as const;
+export const PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PREFIX = ".sytui-ownerless-reclaim-" as const;
+export const PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PATTERN =
+  /^\.sytui-ownerless-reclaim-(\d+)-(\d+)-([A-Za-z0-9]+)$/u;
 export const PRIVATE_RUNTIME_OWNER_HEADER = "sytui-node-worker-owner-v1" as const;
 export const PRIVATE_RUNTIME_OWNER_BYTES = 256;
 export const PRIVATE_RUNTIME_OWNER_READ_BYTES = PRIVATE_RUNTIME_OWNER_BYTES + 1;
