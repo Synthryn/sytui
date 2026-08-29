@@ -142,6 +142,86 @@ void test("rejects URL-based loaders for legacy core modules in packed output", 
   );
 });
 
+void test("rejects bounded static dynamic loaders in repository source", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-removal-dynamic-source-"));
+  try {
+    const sourceDirectory = join(root, "packages", "sytui-jsx", "src");
+    mkdirSync(sourceDirectory, { recursive: true });
+    const projectionModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "render");
+    const sceneModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "scene");
+    assert.equal(projectionModule, "render");
+    assert.equal(sceneModule, "scene");
+    const rejected = [
+      `void import("./" + "${projectionModule}.js");`,
+      `void import(\`./\${"${projectionModule}"}.js\`);`,
+      `void import("./${projectionModule}.js?raw#snapshot");`,
+      `void require("./${projectionModule}.js?raw");`,
+      `void new URL("./" + "${sceneModule}.js#snapshot", import.meta.url);`,
+      `void import.meta.resolve(\`./\${"${sceneModule}"}.js?raw\`);`,
+      `const retiredPath = "./${projectionModule}.js?raw"; void import(retiredPath);`,
+      `void import("./" + ${projectionModule}Module + ".js");`,
+    ];
+    for (const [index, source] of rejected.entries()) {
+      const path = join(sourceDirectory, `dynamic-${String(index)}.ts`);
+      writeFileSync(path, `${source}\n`);
+      assert.throws(() => assertRepositoryRemoval(root), /removed module/u, source);
+      rmSync(path);
+    }
+    writeFileSync(
+      join(sourceDirectory, "benign.ts"),
+      [
+        'void import("./" + "retained.js");',
+        'void import(`./${"retained"}.js?raw`);',
+        'void require("./retained.js#snapshot");',
+        'void new URL("./retained.js?raw", import.meta.url);',
+        "void import.meta.resolve(`./${dynamicStem}.js`);",
+      ].join("\n"),
+    );
+    assert.doesNotThrow(() => assertRepositoryRemoval(root));
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("rejects bounded static dynamic loaders in packed archives", () => {
+  const files = new Set(["package/dist/index.js"]);
+  const projectionModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "render");
+  const sceneModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "scene");
+  assert.equal(projectionModule, "render");
+  assert.equal(sceneModule, "scene");
+  const rejected = [
+    `void import("./" + "${projectionModule}.js");`,
+    `void import(\`./\${"${projectionModule}"}.js\`);`,
+    `void import("./${projectionModule}.js?raw#snapshot");`,
+    `void require("./${projectionModule}.js?raw");`,
+    `void new URL("./" + "${sceneModule}.js#snapshot", import.meta.url);`,
+    `void import.meta.resolve(\`./\${"${sceneModule}"}.js?raw\`);`,
+    `const retiredPath = "./${projectionModule}.js?raw"; void import(retiredPath);`,
+  ];
+  for (const [index, source] of rejected.entries()) {
+    assert.throws(
+      () =>
+        assertPackedRemoval(
+          "fixture",
+          files,
+          new Map([[`package/dist/${String(index)}.js`, source]]),
+        ),
+      /removed module/u,
+      source,
+    );
+  }
+  const benign = [
+    'void import("./" + "retained.js");',
+    'void import(`./${"retained"}.js?raw`);',
+    'void require("./retained.js#snapshot");',
+    'void new URL("./retained.js?raw", import.meta.url);',
+    "void import.meta.resolve(`./${dynamicStem}.js`);",
+  ].join("\n");
+  assert.doesNotThrow(() =>
+    assertPackedRemoval("fixture", files, new Map([["package/dist/index.js", benign]])),
+  );
+});
+
 void test("allows diagnostic cell dimensions without allowing a retired export", () => {
   const widthName = ["cell", "Width"].join("");
   const contents = new Map(
@@ -191,6 +271,13 @@ void test("distinguishes semantic UI layout modules from the retired core module
     ["package/dist/layout-primitives.js", "export const Stack = () => null;\n"],
   ]);
   assert.doesNotThrow(() => assertPackedRemoval("@sytui/ui", files, contents));
+  assert.doesNotThrow(() =>
+    assertPackedRemoval(
+      "@sytui/ui",
+      files,
+      new Map([["package/dist/layout.js", 'void import("./layout.js");\n']]),
+    ),
+  );
   assert.throws(
     () =>
       assertPackedRemoval(
