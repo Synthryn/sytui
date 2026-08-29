@@ -205,6 +205,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   #disposeOperation: Promise<void> | null = null;
   #runOperation: Promise<void> | null = null;
   #terminalFailure: unknown = null;
+  // Keep a replayed resize separate from a successor until its acknowledgement succeeds.
+  #resizeInFlight: NativeOrchestratorPendingResize | null = null;
   readonly #recoveryFence: NativeRecoveryFence<NativeOrchestratorReconcileReason>;
   readonly #admission: NativeOrchestratorAdmission<NativeOrchestratorReconcileReason>;
   #discardOutputOnDispose = false;
@@ -612,7 +614,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   #isRecoveryPaused(): boolean {
     let transaction: string | null;
     try {
-      transaction = this.#session.outputRecoveryTransaction?.() ?? null;
+      transaction = this.#outputRecoveryTransaction();
     } catch (error: unknown) {
       this.#scheduleFatalDisposal(error);
       return true;
@@ -655,15 +657,21 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       acknowledgement = this.#commit(nativeSubmission);
     } catch (error: unknown) {
       if (isNativePreAdmissionDesyncRejection(error)) {
-        if (
-          this.#queueRejectedRecoverySubmission(
-            cloneNativeCommitSubmission(privateSnapshot.submission),
-            reason,
-            error,
+        try {
+          if (
+            this.#queueRejectedRecoverySubmission(
+              cloneNativeCommitSubmission(privateSnapshot.submission),
+              reason,
+              error,
+            )
           )
-        )
-          return;
+            return;
+        } catch (queueError: unknown) {
+          this.#scheduleFatalDisposal(queueError);
+          throw queueError;
+        }
       }
+      this.#scheduleFatalDisposal(error);
       throw error;
     }
     // Retain a private pre-call snapshot. Native bindings may mutate or
@@ -678,7 +686,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   ): boolean {
     let transaction: string | null;
     try {
-      transaction = this.#session.outputRecoveryTransaction?.() ?? null;
+      transaction = this.#outputRecoveryTransaction();
     } catch (error: unknown) {
       this.#scheduleFatalDisposal(error);
       return true;
@@ -822,16 +830,36 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     submission?: NativeSliceCommitSubmission,
     recoveryFor?: string,
   ): void {
-    this.#admission.recordCommitAdmission(acknowledgement, reason, submission, recoveryFor);
+    try {
+      this.#admission.recordCommitAdmission(acknowledgement, reason, submission, recoveryFor);
+    } catch (error: unknown) {
+      this.#scheduleFatalDisposal(error);
+      throw error;
+    }
   }
 
   async #replayPendingResize(): Promise<void> {
     while (this.#resizePending !== null && !this.#closed) {
       const resize = this.#resizePending;
-      this.#resizePending = null;
-      const acknowledgement = this.#session.resize(resize.columns, resize.rows);
-      await this.#onResizeAcknowledged?.(acknowledgement, resize.origin);
+      this.#resizeInFlight = resize;
+      try {
+        const acknowledgement = this.#session.resize(resize.columns, resize.rows);
+        await this.#onResizeAcknowledged?.(acknowledgement, resize.origin);
+        if (this.#resizePending === resize) this.#resizePending = null;
+      } finally {
+        if (this.#resizeInFlight === resize) this.#resizeInFlight = null;
+      }
     }
+  }
+
+  #outputRecoveryTransaction(): string | null {
+    const outputRecoveryTransaction = this.#session.outputRecoveryTransaction;
+    if (outputRecoveryTransaction === undefined) return null;
+    const transaction = outputRecoveryTransaction.call(this.#session);
+    if (transaction !== null && typeof transaction !== "string") {
+      throw new Error("native session returned an invalid output recovery transaction");
+    }
+    return transaction;
   }
 
   #clearRecoveryState(): void {

@@ -15,6 +15,8 @@ import type { NativeCommitSubmission } from "../src/native.ts";
 import { MAX_NATIVE_MUTATION_BATCH_BYTES } from "../src/native-recovery-snapshot.ts";
 
 const target: SemanticEventTarget = { session: 7n, node: 11n, generation: 1n };
+const outputDesynchronizedRejection =
+  "SYTUI_NAPI_INVALID_STATE: native terminal output is desynchronized; submit a full-frame recovery commit";
 
 function admissionLabel(
   acknowledgement: { readonly transaction: string },
@@ -747,6 +749,160 @@ describe("native orchestrator", () => {
     await orchestrator.disposeAsync();
   });
 
+  it.each([
+    {
+      label: "malformed thrown value",
+      thrown: Object.assign(new Error("malformed native commit failure"), { malformed: true }),
+      expected: "malformed native commit failure",
+    },
+    {
+      label: "unrelated native failure",
+      thrown: new Error("unrelated native commit failure"),
+      expected: "unrelated native commit failure",
+    },
+  ] as const)("fails closed without replay for a $label", async ({ thrown, expected }) => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const terminalFailures: unknown[] = [];
+    let commitAttempts = 0;
+    const session: NativeSessionHandle = {
+      ...fixture.session,
+      commit: () => {
+        commitAttempts += 1;
+        throw thrown;
+      },
+    };
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session,
+      onTerminalFailure: (error) => {
+        terminalFailures.push(error);
+      },
+      reconciler: {
+        reconcile: () => Uint8Array.of(1),
+        dispose: () => undefined,
+      },
+    });
+
+    await expect(orchestrator.flush()).rejects.toThrow(expected);
+    await expect(orchestrator.disposeAsync()).resolves.toBeUndefined();
+
+    expect(commitAttempts).toBe(1);
+    expect(orchestrator.closed).toBe(true);
+    expect(terminalFailures).toHaveLength(1);
+    expect(fixture.disposeCalls()).toBe(1);
+    expect(source.disposed).toBe(true);
+  });
+
+  it("does not replay an unrelated commit exception when output recovery is live", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const terminalFailures: unknown[] = [];
+    let commitAttempts = 0;
+    const session: NativeSessionHandle = {
+      ...fixture.session,
+      commit: () => {
+        commitAttempts += 1;
+        fixture.setOutputRecoveryTransaction("failed");
+        throw new Error("unrelated commit exception");
+      },
+    };
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session,
+      onTerminalFailure: (error) => {
+        terminalFailures.push(error);
+      },
+      reconciler: {
+        reconcile: () => Uint8Array.of(1),
+        dispose: () => undefined,
+      },
+    });
+
+    await expect(orchestrator.flush()).rejects.toThrow("unrelated commit exception");
+    await expect(orchestrator.disposeAsync()).resolves.toBeUndefined();
+
+    expect(commitAttempts).toBe(1);
+    expect(orchestrator.closed).toBe(true);
+    expect(terminalFailures).toHaveLength(1);
+    expect(fixture.disposeCalls()).toBe(1);
+    expect(source.disposed).toBe(true);
+  });
+
+  it("queues only the exact pre-admission desynchronization rejection with live recovery", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const terminalFailures: unknown[] = [];
+    let commitAttempts = 0;
+    const session: NativeSessionHandle = {
+      ...fixture.session,
+      commit: () => {
+        commitAttempts += 1;
+        fixture.setOutputRecoveryTransaction("failed");
+        throw new Error(outputDesynchronizedRejection);
+      },
+    };
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session,
+      onTerminalFailure: (error) => {
+        terminalFailures.push(error);
+      },
+      reconciler: {
+        reconcile: () => Uint8Array.of(1),
+        dispose: () => undefined,
+      },
+    });
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(commitAttempts).toBe(1);
+    expect(orchestrator.closed).toBe(false);
+    expect(orchestrator.pending).toBe(true);
+    expect(terminalFailures).toHaveLength(0);
+
+    await expect(orchestrator.disposeAsync()).resolves.toBeUndefined();
+    expect(fixture.disposeCalls()).toBe(1);
+  });
+
+  it("fails closed without replay when a context-bearing commit has no native context boundary", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const terminalFailures: unknown[] = [];
+    const session: NativeSessionHandle = { ...fixture.session, commitWithContext: undefined };
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session,
+      onTerminalFailure: (error) => {
+        terminalFailures.push(error);
+      },
+      reconciler: {
+        reconcile: () => ({
+          bytes: Uint8Array.of(1),
+          context: {
+            sessionGeneration: "1",
+            sceneRevision: "0",
+            rootEpoch: "0",
+            columns: 80,
+            rows: 24,
+          },
+        }),
+        dispose: () => undefined,
+      },
+    });
+
+    await expect(orchestrator.flush()).rejects.toThrow(
+      "native session cannot admit a context-bearing commit",
+    );
+    await expect(orchestrator.disposeAsync()).resolves.toBeUndefined();
+
+    expect(fixture.commits).toHaveLength(0);
+    expect(orchestrator.closed).toBe(true);
+    expect(terminalFailures).toHaveLength(1);
+    expect(fixture.disposeCalls()).toBe(1);
+    expect(source.disposed).toBe(true);
+  });
+
   it("fails closed before exceeding the applied-commit admission capacity", async () => {
     const source = new FakeSource();
     const fixture = fakeSession({ appliedCommits: true });
@@ -1087,6 +1243,99 @@ describe("native orchestrator", () => {
     ]);
     expect(fixture.resizes).toEqual([[100, 30]]);
     await orchestrator.disposeAsync();
+  });
+
+  it("fails closed when a replay resize acknowledgement rejects after mixed successors queue", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({
+      appliedCommits: true,
+      delayFirstCommit: true,
+      drainErrorTransaction: "1",
+    });
+    const reconcileReasons: string[] = [];
+    const terminalFailures: unknown[] = [];
+    const routedInput: number[] = [];
+    let releaseSecond: ((value: Uint8Array) => void) | undefined;
+    let secondStarted: (() => void) | undefined;
+    const secondReconcileStarted = new Promise<void>((resolve) => {
+      secondStarted = resolve;
+    });
+    const secondReconcile = new Promise<Uint8Array>((resolve) => {
+      releaseSecond = resolve;
+    });
+    let resizeStarted: (() => void) | undefined;
+    const resizeReplayStarted = new Promise<void>((resolve) => {
+      resizeStarted = resolve;
+    });
+    let rejectResizeAcknowledgement: (() => void) | undefined;
+    const resizeAcknowledgement = new Promise<never>((_resolve, reject) => {
+      rejectResizeAcknowledgement = () => reject(new Error("replay resize acknowledgement failed"));
+    });
+    let orchestrator: ReturnType<typeof createNativeOrchestrator> | undefined;
+    const reconciler = {
+      reconcile: vi
+        .fn<(reason: NativeOrchestratorReconcileReason) => Uint8Array | Promise<Uint8Array>>()
+        .mockImplementationOnce((reason) => {
+          reconcileReasons.push(reason.kind);
+          return Uint8Array.of(1);
+        })
+        .mockImplementationOnce((reason) => {
+          reconcileReasons.push(reason.kind);
+          secondStarted?.();
+          return secondReconcile;
+        })
+        .mockImplementation((reason) => {
+          reconcileReasons.push(reason.kind);
+          return Uint8Array.of(reconcileReasons.length);
+        }),
+      dispose: () => undefined,
+    };
+    orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onCommitFailure: () => {
+        fixture.enqueueInput(encodedKey(1n));
+        orchestrator?.resize(100, 30, "physical");
+        releaseSecond?.(Uint8Array.of(2));
+        return Object.freeze({ submission: Uint8Array.of(9), recoveryFor: "1" });
+      },
+      onInput: (batch) => {
+        routedInput.push(batch.events.length);
+      },
+      onResizeAcknowledged: async () => {
+        resizeStarted?.();
+        await resizeAcknowledgement;
+      },
+      onTerminalFailure: (error) => {
+        terminalFailures.push(error);
+      },
+      reconciler,
+    });
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    source.emit(2n);
+    await secondReconcileStarted;
+    fixture.releaseDelayedCommits();
+    await resizeReplayStarted;
+
+    source.emit(3n);
+    fixture.enqueueInput(encodedKey(2n));
+    orchestrator.resize(120, 40, "physical");
+    rejectResizeAcknowledgement?.();
+
+    await expect(orchestrator.whenIdle()).rejects.toThrow("replay resize acknowledgement failed");
+    await expect(orchestrator.flush()).rejects.toThrow("replay resize acknowledgement failed");
+    await expect(orchestrator.disposeAsync()).rejects.toThrow(
+      "replay resize acknowledgement failed",
+    );
+
+    expect(reconcileReasons).toEqual(["initial", "source"]);
+    expect(fixture.commits).toEqual([Uint8Array.of(1), Uint8Array.of(9), Uint8Array.of(2)]);
+    expect(routedInput).toEqual([1]);
+    expect(fixture.resizes).toEqual([[100, 30]]);
+    expect(terminalFailures).toHaveLength(1);
+    expect(fixture.disposeCalls()).toBe(1);
+    expect(source.disposed).toBe(true);
   });
 
   it("fails closed when recovery-required output has no admitted recovery submission", async () => {
