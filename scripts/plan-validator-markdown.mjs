@@ -72,6 +72,9 @@ const HTML_TAG_START_PATTERN =
   /^ {0,3}<(?<closing>\/)?(?<tag>[A-Za-z][A-Za-z0-9-]*)(?=[ \t]|>|\/>|$)/u;
 const HTML_RAW_TEXT_TAG_START_PATTERN = /^ {0,3}<(?<tag>pre|script|style|textarea)(?=[ \t>]|$)/iu;
 const HTML_TYPE_1_END_PATTERN = /<\/(?:pre|script|style|textarea)>/iu;
+const ATX_HEADING_PATTERN = /^ {0,3}#{1,6}(?:[ \t]+|$)/u;
+const SETEXT_HEADING_PATTERN = /^ {0,3}(?:=+|-+)[ \t]*$/u;
+const THEMATIC_BREAK_PATTERN = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/u;
 const NAMED_HTML_CHARACTER_REFERENCES = Object.freeze({
   amp: "&",
   apos: "'",
@@ -176,7 +179,7 @@ function containerView(line) {
       prefixWidth += visualWidth(blockQuote[0]);
       continue;
     }
-    const list = rest.match(/^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]/u);
+    const list = rest.match(/^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/u);
     if (list !== null) {
       tokens.push("list");
       rest = rest.slice(list[0].length);
@@ -282,6 +285,56 @@ function maskHtmlComments(line, open) {
     hadComment = true;
   }
   return Object.freeze({ hadComment, hidden, line: visible, open: commentOpen });
+}
+
+function maskHtmlCommentBlockLine(line, start, open) {
+  let cursor = start,
+    commentOpen = open,
+    hidden = "",
+    visible = line.slice(0, start);
+  while (true) {
+    if (commentOpen) {
+      const close = line.indexOf("-->", cursor);
+      if (close < 0) {
+        const comment = line.slice(cursor);
+        hidden += comment;
+        visible += maskLine(comment);
+        return Object.freeze({ hidden, invalidTail: false, line: visible, open: true });
+      }
+      const comment = line.slice(cursor, close + 3);
+      hidden += comment;
+      visible += maskLine(comment);
+      cursor = close + 3;
+      commentOpen = false;
+    }
+    const whitespace = line.slice(cursor).match(/^[ \t]*/u)?.[0] ?? "";
+    visible += whitespace;
+    cursor += whitespace.length;
+    if (cursor === line.length) {
+      return Object.freeze({ hidden, invalidTail: false, line: visible, open: false });
+    }
+    if (!line.startsWith("<!--", cursor)) {
+      visible += line.slice(cursor);
+      return Object.freeze({ hidden, invalidTail: true, line: visible, open: false });
+    }
+    const emptyCommentLength = line.startsWith("<!--->", cursor)
+      ? 6
+      : line.startsWith("<!-->", cursor)
+        ? 5
+        : 0;
+    if (emptyCommentLength > 0) {
+      const comment = line.slice(cursor, cursor + emptyCommentLength);
+      hidden += comment;
+      visible += maskLine(comment);
+      cursor += emptyCommentLength;
+      continue;
+    }
+    const opener = line.slice(cursor, cursor + 4);
+    hidden += opener;
+    visible += maskLine(opener);
+    cursor += opener.length;
+    commentOpen = true;
+  }
 }
 
 function htmlTagStart(line, pattern = HTML_TAG_START_PATTERN) {
@@ -390,11 +443,20 @@ function paragraphCanContinue(paragraph, line) {
   return current.tokens.length === 0;
 }
 
-function paragraphContentState(line, view, code) {
+function linkReferenceDefinition(value) {
+  return /^ {0,3}\[[^\r\n]*?\]:/u.test(value);
+}
+
+function paragraphContentState(line, view, code, paragraph) {
   if (code || view.rest.trim() === "") return undefined;
-  if (strictTableCells(line) !== undefined) return undefined;
-  if (/^ {0,3}#{1,6}(?:[ \t]+|$)/u.test(view.rest)) return undefined;
-  if (/^(?: {0,3}(?:\*[ \t]*){3,}| {0,3}(?:-[ \t]*){3,}| {0,3}(?:_[ \t]*){3,})$/u.test(view.rest)) {
+  if (strictTableCells(line) !== undefined || strictTableCells(view.rest) !== undefined) {
+    return undefined;
+  }
+  if (ATX_HEADING_PATTERN.test(view.rest)) return undefined;
+  if (THEMATIC_BREAK_PATTERN.test(view.rest)) return undefined;
+  const continuesParagraph = paragraph !== undefined && paragraphCanContinue(paragraph, line);
+  if (linkReferenceDefinition(view.rest) && !continuesParagraph) return undefined;
+  if (continuesParagraph && SETEXT_HEADING_PATTERN.test(view.rest)) {
     return undefined;
   }
   return Object.freeze({
@@ -423,8 +485,6 @@ function htmlBlockEnds(block, line) {
   switch (block.kind) {
     case "tag":
       return HTML_TYPE_1_END_PATTERN.test(line);
-    case "comment":
-      return block.empty === true || line.includes("-->");
     case "processing-instruction":
       return line.includes("?>");
     case "declaration":
@@ -915,7 +975,7 @@ function exactDeclarations(line) {
 }
 
 function listMarker(line) {
-  const match = line.match(/^( {0,3})(?:[-+*]|\d{1,9}[.)])[ \t]/u);
+  const match = line.match(/^( {0,3})(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/u);
   if (match === null) return undefined;
   return Object.freeze({
     indent: indentationWidth(match[1]),
@@ -944,10 +1004,24 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
       htmlCommentOpen = false;
     } else if (htmlBlock !== undefined) {
       if (htmlBlockContainerContinues(htmlBlock, line)) {
-        unsupportedText = line;
-        visibleLine = maskLine(line);
-        rawLineMasked = true;
-        if (htmlBlockEnds(htmlBlock, line)) htmlBlock = undefined;
+        if (htmlBlock.kind === "comment") {
+          const comment = maskHtmlCommentBlockLine(line, 0, true);
+          htmlCommentOpen = false;
+          rawLineMasked = true;
+          visibleLine = comment.line;
+          unsupportedText = comment.hidden;
+          if (releaseMode && comment.invalidTail) {
+            throw new Error(
+              `plan release contains unsupported raw HTML block at line ${String(records.length + 1)}`,
+            );
+          }
+          if (!comment.open) htmlBlock = undefined;
+        } else {
+          unsupportedText = line;
+          visibleLine = maskLine(line);
+          rawLineMasked = true;
+          if (htmlBlockEnds(htmlBlock, line)) htmlBlock = undefined;
+        }
       } else {
         if (releaseMode && htmlBlock.kind === "comment") {
           throw new Error("plan release contains an unclosed HTML comment");
@@ -969,10 +1043,26 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
               `plan release contains unsupported raw HTML block at line ${String(records.length + 1)}`,
             );
           }
-          unsupportedText = line;
-          visibleLine = maskLine(line);
-          htmlCommentOpen = false;
-          if (!htmlBlockEnds(start, line)) htmlBlock = start;
+          if (start.kind === "comment") {
+            const startOffset = line.indexOf("<!--", line.length - start.container.rest.length);
+            const comment = maskHtmlCommentBlockLine(line, startOffset, false);
+            htmlCommentOpen = false;
+            visibleLine = comment.line;
+            unsupportedText = comment.hidden;
+            if (releaseMode && comment.invalidTail) {
+              throw new Error(
+                `plan release contains unsupported raw HTML block at line ${String(records.length + 1)}`,
+              );
+            }
+            if (comment.open) {
+              htmlBlock = start;
+            }
+          } else {
+            unsupportedText = line;
+            visibleLine = maskLine(line);
+            htmlCommentOpen = false;
+            if (!htmlBlockEnds(start, line)) htmlBlock = start;
+          }
         } else {
           if (releaseMode && ambiguousHtmlBlockStart(line)) {
             throw new Error(
@@ -1006,7 +1096,8 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
         : 0;
     const relativeIndent = Math.max(0, view.indent - listIndent);
     let maskedLine;
-    let code = unsupportedText.length === 0 && (inFence || relativeIndent >= 4);
+    let code =
+      unsupportedText.length === 0 && (inFence || (relativeIndent >= 4 && !paragraphActive));
     if (opener !== undefined) {
       if (fenceCloser(view, opener)) opener = undefined;
       maskedLine = maskLine(rawLine);
@@ -1049,7 +1140,7 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
         visibleLine,
       }),
     );
-    paragraph = paragraphContentState(visibleLine, view, code);
+    paragraph = paragraphContentState(visibleLine, view, code, paragraph);
     if (!code) {
       if (marker !== undefined) {
         if (listContinuation) {

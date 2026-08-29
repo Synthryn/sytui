@@ -943,6 +943,68 @@ void test("does not let type-7 tags interrupt paragraphs but rejects malformed s
   );
 });
 
+void test("keeps type-7 HTML after every non-paragraph leaf in every line ending", () => {
+  const leaves = [
+    ["[reference]: /url"],
+    ["Title", "==="],
+    ["# heading"],
+    ["---"],
+    ["```", "code", "```"],
+    ["    code"],
+    [">"],
+    ["-"],
+    ["| row |"],
+  ];
+  for (const ending of MARKDOWN_LINE_ENDINGS) {
+    assert.doesNotThrow(() =>
+      markdownLineRecords(`paragraph${ending}    continuation${ending}<custom-element>`, {
+        releaseMode: true,
+      }),
+    );
+    for (const leaf of leaves) {
+      const source = `${leaf.join(ending)}${ending}<custom-element>`;
+      assert.throws(
+        () => markdownLineRecords(source, { releaseMode: true }),
+        /unsupported raw HTML/u,
+      );
+      const quoted = leaf.map((line) => `> ${line}`).join(ending);
+      assert.throws(
+        () => markdownLineRecords(`${quoted}${ending}> <custom-element>`, { releaseMode: true }),
+        /unsupported raw HTML/u,
+      );
+    }
+  }
+});
+
+void test("reparses HTML comment close tails and only allows comment tails", () => {
+  const allowed = [
+    "<!-- first -->",
+    "<!-- first --> <!-- second -->",
+    "<!-- first -->\t<!-- second -->   ",
+    "<!-- first\n--> <!-- second -->",
+  ];
+  const rejected = [
+    "<!-- first --> text",
+    "<!-- first --><custom-element>",
+    "<!-- first --> <!-- second --><custom-element>",
+    "<!-- first\n--> <custom-element>",
+    "<!-- first\n--> <!-- second --><custom-element>",
+  ];
+  for (const ending of MARKDOWN_LINE_ENDINGS) {
+    for (const source of allowed) {
+      assert.doesNotThrow(() =>
+        markdownLineRecords(source.replaceAll("\n", ending), { releaseMode: true }),
+      );
+    }
+    for (const source of rejected) {
+      assert.throws(
+        () => markdownLineRecords(source.replaceAll("\n", ending), { releaseMode: true }),
+        /unsupported raw HTML/u,
+      );
+    }
+  }
+});
+
 void test("normalizes more than eight nested inline wrappers in every finding table width", () => {
   const source = releasePlan();
   const wrappers = [
