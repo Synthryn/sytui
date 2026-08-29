@@ -162,6 +162,42 @@ class RetryableCloseSupervisor implements ComponentSupervisor {
   }
 }
 
+class SuccessfulCloseSupervisor implements ComponentSupervisor {
+  readonly snapshot = EMPTY_SNAPSHOT;
+  #closeAttempts = 0;
+
+  get closeAttempts(): number {
+    return this.#closeAttempts;
+  }
+
+  start(): Promise<ComponentHostResult<ComponentStartReceipt>> {
+    return Promise.resolve(hostFailure("component.start"));
+  }
+
+  dispatch(_value: unknown): Promise<ComponentHostResult<ComponentTurnReceipt>> {
+    return Promise.resolve(hostFailure("component.turn"));
+  }
+
+  completeTask(_value: unknown): ComponentHostResult<ComponentTaskReceipt> {
+    return hostFailure("component.task");
+  }
+
+  cancelTask(_value: unknown): ComponentHostResult<ComponentTaskReceipt> {
+    return hostFailure("component.task");
+  }
+
+  restart(): Promise<ComponentHostResult<ComponentRestartReceipt>> {
+    return Promise.resolve(hostFailure("component.restart"));
+  }
+
+  close(): Promise<ComponentHostResult<ComponentCloseReceipt>> {
+    this.#closeAttempts += 1;
+    return Promise.resolve(
+      componentSuccess(Object.freeze({ alreadyClosed: false, cleanupFailed: false })),
+    );
+  }
+}
+
 class MalformedCloseSupervisor implements ComponentSupervisor {
   readonly snapshot = EMPTY_SNAPSHOT;
   #closeAttempts = 0;
@@ -217,6 +253,22 @@ function executionGate(): ComponentExecutionGate {
       value: await operation(),
     }),
   };
+}
+
+function structuralSignal(onRemove: (listener: (() => void) | null) => void): AbortSignal {
+  let listener: (() => void) | null = null;
+  const signal = {
+    aborted: false,
+    addEventListener: (_type: string, next: () => void): void => {
+      listener = next;
+    },
+    removeEventListener: (_type: string, _next: () => void): void => {
+      onRemove(listener);
+    },
+  };
+  // Deliberately provide a structural signal to exercise the untrusted boundary.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return signal as unknown as AbortSignal;
 }
 
 describe("public extension adapter close retry", () => {
@@ -318,5 +370,64 @@ describe("public extension adapter close retry", () => {
     });
     expect(supervisor.closeAttempts).toBe(2);
     expect(adapter.close()).toBe(retry);
+  });
+
+  it("still closes when signal detachment throws", async () => {
+    const supervisor = new SuccessfulCloseSupervisor();
+    mockState.supervisor = supervisor;
+    const signal = structuralSignal(() => {
+      throw new Error("signal detachment failed");
+    });
+    const adapter = requireAdapter(
+      createSytuiExtensionAdapter({
+        manifest: null,
+        policy: null,
+        runner: runnerHandle(),
+        executionGate: executionGate(),
+        signal,
+      }),
+    );
+
+    const close = adapter.close();
+    expect(close).toBeInstanceOf(Promise);
+    await expect(close).resolves.toEqual({
+      ok: true,
+      value: { alreadyClosed: false, cleanupFailed: false },
+    });
+    expect(supervisor.closeAttempts).toBe(1);
+    expect(adapter.close()).toBe(close);
+  });
+
+  it("coalesces a reentrant signal detachment with the reserved close", async () => {
+    const supervisor = new SuccessfulCloseSupervisor();
+    mockState.supervisor = supervisor;
+    let removeCalls = 0;
+    let reentrantClose: ReturnType<SytuiExtensionAdapter["close"]> | undefined;
+    let adapter: SytuiExtensionAdapter | null = null;
+    const signal = structuralSignal((listener) => {
+      removeCalls += 1;
+      reentrantClose = adapter?.close();
+      listener?.();
+    });
+    adapter = requireAdapter(
+      createSytuiExtensionAdapter({
+        manifest: null,
+        policy: null,
+        runner: runnerHandle(),
+        executionGate: executionGate(),
+        signal,
+      }),
+    );
+
+    const close = adapter.close();
+    expect(close).toBeInstanceOf(Promise);
+    expect(reentrantClose).toBe(close);
+    expect(removeCalls).toBe(1);
+    await expect(close).resolves.toEqual({
+      ok: true,
+      value: { alreadyClosed: false, cleanupFailed: false },
+    });
+    expect(supervisor.closeAttempts).toBe(1);
+    expect(adapter.close()).toBe(close);
   });
 });

@@ -142,10 +142,18 @@ function createAdapter(
     if (successfulClose !== null) return successfulClose;
     if (inFlightClose !== null) return inFlightClose;
     disposed = true;
-    detachSignal?.();
+    const detach = detachSignal;
     detachSignal = undefined;
     const attempt = invoke("close", () => supervisor.close());
     inFlightClose = attempt;
+    if (detach !== undefined) {
+      try {
+        detach();
+      } catch (cause: unknown) {
+        // Owner signal teardown is advisory; preserve the supervisor receipt.
+        void cause;
+      }
+    }
     void attempt.then(
       (result) => {
         if (inFlightClose !== attempt) return undefined;
