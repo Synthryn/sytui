@@ -72,16 +72,42 @@ export function dispatchPointerCommand(
   focus: FocusManager,
   gesture: PointerGesture,
   button: PointerButton,
+  targetId: bigint | null,
   ownerId: bigint | null,
   pointer: PointerEventMetadata,
 ): InteractionResult<CommandInvocation | null> {
-  if (ownerId === null) return success(null);
-  const command = commands.dispatch(
-    { kind: "pointer", gesture, button, targetId: ownerId, pointer },
-    createCommandContext(focus, "pointer"),
-  );
-  if (!command.ok && command.error.code === "interaction-command-missing") return success(null);
-  return command;
+  const context = createCommandContext(focus, "pointer");
+  for (const candidateId of pointerCommandTargetIds(targetId, ownerId)) {
+    const command = commands.dispatch(
+      { kind: "pointer", gesture, button, targetId: candidateId, pointer },
+      context,
+    );
+    if (command.ok) return command;
+    if (command.error.code !== "interaction-command-missing") return command;
+  }
+  return success(null);
+}
+
+export function hasPointerCommandRoute(
+  commands: CommandRegistry,
+  gesture: PointerGesture,
+  button: PointerButton,
+  targetId: bigint | null,
+  ownerId: bigint | null,
+  context: CommandContext,
+): boolean {
+  for (const candidateId of pointerCommandTargetIds(targetId, ownerId)) {
+    if (commands.hasPointerRoute(gesture, button, candidateId, context)) return true;
+  }
+  return false;
+}
+
+function pointerCommandTargetIds(
+  targetId: bigint | null,
+  ownerId: bigint | null,
+): readonly bigint[] {
+  if (targetId === null) return ownerId === null ? [] : [ownerId];
+  return ownerId === null || ownerId === targetId ? [targetId] : [targetId, ownerId];
 }
 
 export function dispatchInteractionBatch<Value>(

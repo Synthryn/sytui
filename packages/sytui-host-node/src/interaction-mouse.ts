@@ -32,6 +32,7 @@ import {
   createCommandContext,
   dispatchPointerCommand,
   failure,
+  hasPointerCommandRoute,
   success,
 } from "./interaction-dispatch-support.ts";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
@@ -48,9 +49,11 @@ import {
   completeMouseReceipt,
   dispatchMouseFallback,
   dispatchMouseFallbackAsync,
+  hasMousePointerRoute,
   inputMouseButton,
   inputMouseButtonValue,
   pointerCommandOwner,
+  pointerCommandTarget,
 } from "./interaction-mouse-utils.ts";
 import {
   isSinglePrimaryPointer,
@@ -639,8 +642,9 @@ function captureDragPointer<Receipt>(
   const hit = options.hitTester.hitTest(event.column, event.row);
   if (!hit.ok) return hit;
   if (hit.value?.ownerId === activePointer.ownerId) return success(false);
-  const context = createCommandContext(options.focus, "pointer");
-  if (!options.commands.hasPointerRoute("drag", button, activePointer.ownerId, context)) {
+  if (
+    !hasMousePointerRoute(options, "drag", button, activePointer.targetId, activePointer.ownerId)
+  ) {
     return success(false);
   }
   const captured = options.pointer.capture(activePointer.pointerId, activePointer.targetId);
@@ -654,12 +658,14 @@ function dispatchMouseCommand<Receipt>(
   const { pointer, button } = prepared;
   const gesture = pointerCommandGesture(options, prepared);
   if (gesture === null) return success(null);
+  const targetId = pointerCommandTarget(prepared);
   const ownerId = pointerCommandOwner(prepared);
   const command = dispatchPointerCommand(
     options.commands,
     options.focus,
     gesture,
     button,
+    targetId,
     ownerId,
     pointer,
   );
@@ -680,12 +686,14 @@ async function dispatchMouseCommandAsync<Receipt>(
   const { pointer, button } = prepared;
   const gesture = pointerCommandGesture(options, prepared);
   if (gesture === null) return success(null);
+  const targetId = pointerCommandTarget(prepared);
   const ownerId = pointerCommandOwner(prepared);
   const command = dispatchPointerCommand(
     options.commands,
     options.focus,
     gesture,
     button,
+    targetId,
     ownerId,
     pointer,
   );
@@ -704,13 +712,13 @@ function pointerCommandGesture<Receipt>(
   prepared: PreparedMouseEvent,
 ): "activate" | "context" | "drag" | "scroll" | null {
   const { event, outcome, button } = prepared;
+  const targetId = pointerCommandTarget(prepared);
   const ownerId = pointerCommandOwner(prepared);
   const context = createCommandContext(options.focus, "pointer");
   const releaseGesture = normalizedPointerCommandGesture(event, inputMouseButton(button));
   const hasPointerRoute = (gesture: "activate" | "context" | "drag"): boolean =>
     button !== null &&
-    ownerId !== null &&
-    options.commands.hasPointerRoute(gesture, button, ownerId, context);
+    hasPointerCommandRoute(options.commands, gesture, button, targetId, ownerId, context);
   const hasDragRoute = hasPointerRoute("drag");
   const hasReleaseRoute =
     releaseGesture === "activate" || releaseGesture === "context"
@@ -743,8 +751,15 @@ export function dispatchPointerCancellation<Receipt>(
   const button = inputMouseButtonValue(activePointer.button);
   if (button === null) return cancelled;
   const pointer = cancellationMetadata(activePointer, lastPointerMetadata);
-  const context = createCommandContext(options.focus, "pointer");
-  if (!options.commands.hasPointerRoute("drag", button, cancelled.value.ownerId, context)) {
+  if (
+    !hasMousePointerRoute(
+      options,
+      "drag",
+      button,
+      cancelled.value.targetId,
+      cancelled.value.ownerId,
+    )
+  ) {
     return cancelled;
   }
   const command = dispatchPointerCommand(
@@ -752,6 +767,7 @@ export function dispatchPointerCancellation<Receipt>(
     options.focus,
     "drag",
     button,
+    cancelled.value.targetId,
     cancelled.value.ownerId,
     pointer,
   );
@@ -778,8 +794,15 @@ export async function dispatchPointerCancellationAsync<Receipt>(
   const button = inputMouseButtonValue(activePointer.button);
   if (button === null) return cancelled;
   const pointer = cancellationMetadata(activePointer, lastPointerMetadata);
-  const context = createCommandContext(options.focus, "pointer");
-  if (!options.commands.hasPointerRoute("drag", button, cancelled.value.ownerId, context)) {
+  if (
+    !hasMousePointerRoute(
+      options,
+      "drag",
+      button,
+      cancelled.value.targetId,
+      cancelled.value.ownerId,
+    )
+  ) {
     return cancelled;
   }
   const command = dispatchPointerCommand(
@@ -787,6 +810,7 @@ export async function dispatchPointerCancellationAsync<Receipt>(
     options.focus,
     "drag",
     button,
+    cancelled.value.targetId,
     cancelled.value.ownerId,
     pointer,
   );

@@ -6,9 +6,24 @@ import {
 } from "@sytui/core";
 import type { InputMouseEvent } from "./input-parser-types.ts";
 import { invokeInputAsync, invokeInputSync } from "./interaction-handlers.ts";
-import { success } from "./interaction-dispatch-support.ts";
+import {
+  createCommandContext,
+  hasPointerCommandRoute,
+  success,
+} from "./interaction-dispatch-support.ts";
 import type { ActivePointerState } from "./interaction-pointer-state.ts";
 import type { MouseDispatchOptions, PreparedMouseEvent } from "./interaction-mouse.ts";
+
+export function pointerCommandTarget(prepared: PreparedMouseEvent): bigint | null {
+  if (
+    prepared.activePointer !== null &&
+    (prepared.event.action === "move" || prepared.event.action === "release") &&
+    !prepared.outcome.captured
+  ) {
+    return prepared.activePointer.targetId;
+  }
+  return prepared.outcome.targetId;
+}
 
 export function pointerCommandOwner(prepared: PreparedMouseEvent): bigint | null {
   if (
@@ -18,6 +33,23 @@ export function pointerCommandOwner(prepared: PreparedMouseEvent): bigint | null
     return prepared.activePointer.ownerId;
   }
   return prepared.outcome.ownerId;
+}
+
+export function hasMousePointerRoute<Receipt>(
+  options: MouseDispatchOptions<Receipt>,
+  gesture: "activate" | "context" | "drag",
+  button: PointerButton,
+  targetId: bigint | null,
+  ownerId: bigint | null,
+): boolean {
+  return hasPointerCommandRoute(
+    options.commands,
+    gesture,
+    button,
+    targetId,
+    ownerId,
+    createCommandContext(options.focus, "pointer"),
+  );
 }
 
 export function cancellationMetadata(
