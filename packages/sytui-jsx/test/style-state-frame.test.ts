@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_THEME, createStyleStateSnapshot, type StyleTheme } from "@sytui/core";
 import {
+  Overlay,
   Text,
   View,
   jsx,
@@ -80,6 +81,11 @@ function nodeStyle(projection: SemanticProjection, id: bigint | string) {
   return node.style;
 }
 
+function required<Value>(value: Value | undefined, label: string): Value {
+  if (value === undefined) throw new Error(`${label} is missing`);
+  return value;
+}
+
 function requireSemanticArtifacts(result: ReturnType<typeof semanticArtifactsForScene>) {
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
@@ -142,5 +148,53 @@ describe("stateful semantic style projection", () => {
       background: "default",
       foreground: "default",
     });
+  });
+
+  it("does not retain closed-overlay disabled state when the overlay reopens", () => {
+    const closed = requireProjection(
+      lowerSemanticTreeWithMetadata(
+        View({
+          children: Overlay({
+            id: "dialog",
+            layer: "modal",
+            style: { interaction: { disabled: true, focusable: false, pointerEvents: "none" } },
+            bindings: [{ commandId: "dialog.close", keyboardRoutes: [{ keys: ["Escape"] }] }],
+          }),
+        }),
+        options,
+      ),
+    );
+    const closedArtifacts = requireSemanticArtifacts(
+      semanticArtifactsForScene(closed.scene, null, closed.syntheticNodeIds),
+    );
+    const styleState = createStyleStateSnapshot({ interaction: closedArtifacts.interaction });
+    const reopened = requireProjection(
+      lowerSemanticTreeWithMetadata(
+        View({
+          children: Overlay({
+            id: "dialog",
+            layer: "modal",
+            style: { interaction: { focusable: true } },
+            bindings: [{ commandId: "dialog.close", keyboardRoutes: [{ keys: ["Escape"] }] }],
+          }),
+        }),
+        { ...options, styleState },
+      ),
+    );
+    const dialog = required(
+      reopened.scene.nodes.find((node) => node.props.kind === "overlay"),
+      "reopened dialog",
+    );
+
+    expect(dialog.style.interaction).toMatchObject({ disabled: false, focusable: true });
+    const artifacts = requireSemanticArtifacts(
+      semanticArtifactsForScene(reopened.scene, null, reopened.syntheticNodeIds),
+    );
+    expect(artifacts.interaction.focusScopes).toContainEqual(
+      expect.objectContaining({ modal: true, nodeIds: [BigInt(dialog.id)] }),
+    );
+    expect(artifacts.interaction.bindings).toContainEqual(
+      expect.objectContaining({ disabled: false, id: "dialog.close" }),
+    );
   });
 });
