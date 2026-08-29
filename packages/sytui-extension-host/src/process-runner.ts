@@ -275,6 +275,7 @@ export class ProcessComponentRunner implements ComponentRunner {
   }
 
   async stop(request: ComponentRunnerStopRequest): Promise<void> {
+    const alreadyTerminated = this.#terminated;
     let callFailure: Error | undefined;
     try {
       await this.#call({ operation: "stop", request });
@@ -282,7 +283,10 @@ export class ProcessComponentRunner implements ComponentRunner {
       callFailure = cause instanceof Error ? cause : new Error("Component stop failed");
     }
     await this.#terminate();
-    if (callFailure !== undefined) throw callFailure;
+    // A stale stop call cannot turn an already-acknowledged teardown into failure.
+    if (callFailure !== undefined && !(alreadyTerminated && this.#cleanupComplete)) {
+      throw callFailure;
+    }
   }
 
   forceDispose(_request: ComponentRunnerStopRequest): Promise<void> {

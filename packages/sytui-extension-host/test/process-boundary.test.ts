@@ -2174,9 +2174,13 @@ describe("production process boundary launchers", () => {
         memoryBytes: 1,
         imports: [],
       });
-      await expect(
-        runner.stop({ instanceId: "instance.test", generation: "1", reason: "close" }),
-      ).resolves.toBeUndefined();
+      const closeRequest = {
+        instanceId: "instance.test",
+        generation: "1",
+        reason: "close",
+      } as const;
+      await expect(runner.forceDispose(closeRequest)).resolves.toBeUndefined();
+      await expect(runner.stop(closeRequest)).resolves.toBeUndefined();
     },
   );
 

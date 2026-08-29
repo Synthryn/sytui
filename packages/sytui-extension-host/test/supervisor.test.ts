@@ -1398,7 +1398,53 @@ describe("SyTUI supervised Component test host", () => {
         alreadyClosed: false,
         cleanupFailed: true,
       });
-      expect(gate.limits).toEqual([500, 500, 500, 500, 500, 500, 500]);
+      expect(gate.limits).toEqual([500, 500, 500, 500, 500, 500]);
+      expect(host.snapshot.phase).toBe("closed");
+    },
+  );
+
+  it.skipIf(!PRODUCTION_PROCESS_BOUNDARY_AVAILABLE)(
+    "retries a production close after delayed forced disposal completes",
+    async () => {
+      const source = [
+        "export default () => ({",
+        '  start: async () => ({ kind: "ready", memoryBytes: 1, imports: [] }),',
+        '  turn: async () => ({ kind: "trap", trapCode: "unused" }),',
+        "  stop: () => new Promise(() => undefined),",
+        "  forceDispose: () => undefined,",
+        "});",
+        "",
+      ].join("\n");
+      const artifact = componentModuleArtifact(source);
+      const digest = createHash("sha256").update(Buffer.from(source)).digest("hex");
+      const manifestOverrides = {
+        artifactDigest: digest,
+        imports: [],
+        capabilityRequests: [],
+        provenanceDigest: "c".repeat(64),
+      };
+      const boundArtifact = artifactForManifest(artifact, manifestOverrides);
+      const gate = new StopAndForceDisposeDeadlineThenCompletionExecutionGate();
+      const host = requireSuccess(
+        createComponentSupervisor(
+          manifest(manifestOverrides),
+          policy({ trustedArtifact: boundArtifact }),
+          loadComponentRunnerHandle(boundArtifact),
+          gate,
+        ),
+      );
+      requireSuccess(await host.start());
+
+      expect(requireFailure(await host.close())).toMatchObject({
+        code: "SYTUI_COMPONENT_RUNNER_DIED",
+        operation: "component.close",
+        terminalOutcome: "failed",
+      });
+      expect(requireSuccess(await host.close())).toEqual({
+        alreadyClosed: false,
+        cleanupFailed: true,
+      });
+      expect(gate.limits).toEqual([500, 500, 500, 500]);
       expect(host.snapshot.phase).toBe("closed");
     },
   );
