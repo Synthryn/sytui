@@ -7,8 +7,8 @@ use sytui_protocol::{NodeId, PropertyValue};
 use crate::{
     AnsiEncodeError, AnsiEncodeOptions, AnsiFrame, CompositeFrame, CompositorError, EngineError,
     EngineState, FrameDiff, FrameDiffError, LayoutRect, LayoutResult, NodeKind, PaintSurface,
-    ScreenBuffer, TextCell, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError,
-    TextStyle, UnicodeProfile, VisualLayer, compose, diff_frames,
+    ScreenBuffer, TextCell, TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer,
+    TextRunError, TextSelection, TextStyle, UnicodeProfile, VisualLayer, compose, diff_frames,
 };
 
 /// Inputs selected for one coherent retained frame build.
@@ -590,8 +590,84 @@ fn materialize_surface_for_node(
     })?;
     let run = TextRun::new(text, crate::render::compact_style_for_node(node))?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
-    let frame = buffer.layout(width, TextLayoutOptions::default())?;
+    let layout_options = input_layout_options(node, text, buffer.source_length())?;
+    let frame = if let Some((top_line, left_column)) = input_viewport(node)? {
+        let height = usize::try_from(placement.content_rect.height).map_err(|_| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "input placement height cannot be represented by the frame pipeline",
+            ))
+        })?;
+        buffer.layout_with_input_viewport(width, height, top_line, left_column, layout_options)?
+    } else {
+        buffer.layout(width, layout_options)?
+    };
     Ok(Some(surface_for_frame(frame, placement, content_clip, layer)))
+}
+
+fn input_layout_options(
+    node: &crate::node::RetainedNode,
+    text: &str,
+    source_length: usize,
+) -> Result<TextLayoutOptions, FramePipelineError> {
+    let selection_start = input_offset(node, "inputSelectionStart", source_length)?;
+    let selection_end = input_offset(node, "inputSelectionEnd", source_length)?;
+    let selection = match (selection_start, selection_end) {
+        (Some(start), Some(end)) => Some(TextSelection::new(start, end)?),
+        _ => None,
+    };
+    let focused = matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));
+    let cursor = if focused {
+        let offset = input_offset(node, "inputCursor", source_length)?.unwrap_or(source_length);
+        Some(TextCursor::new(offset, crate::CursorShape::Bar, true))
+    } else {
+        None
+    };
+    if text.len() != source_length {
+        return Err(FramePipelineError::Engine(EngineError::internal(
+            "input text source length changed during native materialization",
+        )));
+    }
+    Ok(TextLayoutOptions { selection, cursor })
+}
+
+fn input_viewport(
+    node: &crate::node::RetainedNode,
+) -> Result<Option<(usize, usize)>, FramePipelineError> {
+    let top_line = input_offset(node, "inputViewportTopLine", usize::MAX)?;
+    let left_column = input_offset(node, "inputViewportLeftColumn", usize::MAX)?;
+    match (top_line, left_column) {
+        (None, None) => Ok(None),
+        (Some(top_line), Some(left_column)) => Ok(Some((top_line, left_column))),
+        _ => Err(FramePipelineError::Engine(EngineError::invalid_input(
+            "input viewport requires both top-line and left-column offsets",
+        ))),
+    }
+}
+
+fn input_offset(
+    node: &crate::node::RetainedNode,
+    name: &str,
+    source_length: usize,
+) -> Result<Option<usize>, FramePipelineError> {
+    let Some(value) = node.properties.get(name) else {
+        return Ok(None);
+    };
+    let PropertyValue::Integer(value) = value else {
+        return Err(FramePipelineError::Engine(EngineError::invalid_input(format!(
+            "{name} must be a non-negative integer"
+        ))));
+    };
+    let value = usize::try_from(*value).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(format!(
+            "{name} must be a non-negative integer"
+        )))
+    })?;
+    if value > source_length {
+        return Err(FramePipelineError::Engine(EngineError::invalid_input(format!(
+            "{name} exceeds the input source length"
+        ))));
+    }
+    Ok(Some(value))
 }
 
 fn surface_for_frame(

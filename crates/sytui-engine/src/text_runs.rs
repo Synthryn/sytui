@@ -653,6 +653,169 @@ impl TextRunBuffer {
         self.layout_inner(columns, options, None)
     }
 
+    /// Materialize an input's explicit logical line and grapheme viewport.
+    ///
+    /// Unlike ordinary text layout, an input viewport never wraps a logical
+    /// line.  The host supplies the first line and grapheme column, while the
+    /// native engine retains width, selection, and cursor decisions.
+    pub(crate) fn layout_with_input_viewport(
+        &self,
+        columns: usize,
+        rows: usize,
+        top_line: usize,
+        left_column: usize,
+        options: TextLayoutOptions,
+    ) -> Result<TextFrame, TextRunError> {
+        validate_layout_options(columns, options, self.source_length)?;
+        validate_dimensions(columns, rows)?;
+        let line_count = self
+            .atoms
+            .iter()
+            .filter(|atom| atom.kind == UnicodeClusterKind::HardBreak)
+            .count()
+            .saturating_add(1);
+        let top_line = top_line.min(line_count.saturating_sub(rows));
+        let visible_end = top_line.saturating_add(rows);
+        let cursor_line =
+            options.cursor.map(|cursor| input_cursor_line(&self.atoms, cursor.offset));
+        let mut current_line = 0_usize;
+        let mut logical_column = 0_usize;
+        let mut column = 0_usize;
+        let mut cell_count = 0_usize;
+        let mut spans = Vec::new();
+        let mut cursor_location = None;
+
+        for atom in &self.atoms {
+            if current_line >= visible_end {
+                break;
+            }
+            if atom.kind == UnicodeClusterKind::HardBreak {
+                if current_line >= top_line
+                    && cursor_line == Some(current_line)
+                    && options.cursor.is_some_and(|cursor| cursor.offset >= atom.source_start)
+                    && logical_column >= left_column
+                    && column < columns
+                {
+                    cursor_location = cursor_location.or_else(|| {
+                        options.cursor.map(|cursor| CursorLocation {
+                            row: current_line - top_line,
+                            column,
+                            shape: cursor.shape,
+                            visible: cursor.visible,
+                        })
+                    });
+                }
+                current_line = current_line.saturating_add(1);
+                logical_column = 0;
+                column = 0;
+                continue;
+            }
+
+            if current_line < top_line {
+                logical_column = logical_column.saturating_add(1);
+                continue;
+            }
+            if current_line >= visible_end {
+                break;
+            }
+
+            if logical_column < left_column {
+                logical_column = logical_column.saturating_add(1);
+                continue;
+            }
+
+            if cursor_location.is_none()
+                && cursor_line == Some(current_line)
+                && options.cursor.is_some_and(|cursor| cursor.offset <= atom.source_start)
+                && column < columns
+            {
+                cursor_location = options.cursor.map(|cursor| CursorLocation {
+                    row: current_line - top_line,
+                    column,
+                    shape: cursor.shape,
+                    visible: cursor.visible,
+                });
+            }
+
+            let width = atom_width(atom, column, self.profile);
+            if width > columns.saturating_sub(column) {
+                break;
+            }
+            let text = atom_text(atom, width);
+            let selected = options
+                .selection
+                .is_some_and(|selection| selection.intersects(atom.source_start, atom.source_end));
+            let cursor = options.cursor.is_some_and(|requested| {
+                requested.visible
+                    && requested.offset >= atom.source_start
+                    && requested.offset < atom.source_end
+            });
+            cell_count = cell_count.saturating_add(width);
+            if cell_count > MAX_TEXT_CELLS {
+                return Err(TextRunError::CellLimitExceeded {
+                    actual: cell_count,
+                    maximum: MAX_TEXT_CELLS,
+                });
+            }
+            spans.push(CellSpan {
+                row: current_line - top_line,
+                column,
+                width,
+                text: Arc::from(text),
+                source_start: atom.source_start,
+                source_end: atom.source_end,
+                glyph: atom.glyph,
+                style: atom.style,
+                selected,
+                cursor,
+            });
+            if cursor_location.is_none()
+                && cursor_line == Some(current_line)
+                && options.cursor.is_some_and(|requested| {
+                    requested.offset > atom.source_start && requested.offset < atom.source_end
+                })
+            {
+                cursor_location = options.cursor.map(|cursor| CursorLocation {
+                    row: current_line - top_line,
+                    column,
+                    shape: cursor.shape,
+                    visible: cursor.visible,
+                });
+            }
+            column = column.saturating_add(width);
+            logical_column = logical_column.saturating_add(1);
+        }
+
+        if current_line < visible_end
+            && current_line >= top_line
+            && cursor_line == Some(current_line)
+            && options.cursor.is_some_and(|cursor| cursor.offset >= self.source_length)
+            && logical_column >= left_column
+            && column < columns
+        {
+            cursor_location = cursor_location.or_else(|| {
+                options.cursor.map(|cursor| CursorLocation {
+                    row: current_line - top_line,
+                    column,
+                    shape: cursor.shape,
+                    visible: cursor.visible,
+                })
+            });
+        }
+
+        let mut grid = CellGrid::new(columns, rows)?;
+        for span in &spans {
+            grid.write_span(span)?;
+        }
+        Ok(TextFrame {
+            columns,
+            rows,
+            spans: Arc::new(spans),
+            grid: Arc::new(grid),
+            cursor: cursor_location,
+        })
+    }
+
     /// Materialize runs while retaining only the rows needed by a bounded
     /// positioned surface.
     ///
@@ -1042,6 +1205,19 @@ fn cursor_after_atoms(
     } else {
         None
     }
+}
+
+fn input_cursor_line(atoms: &[TextAtom], offset: usize) -> usize {
+    let mut line = 0_usize;
+    for atom in atoms {
+        if atom.kind == UnicodeClusterKind::HardBreak {
+            if offset < atom.source_end {
+                return line;
+            }
+            line = line.saturating_add(1);
+        }
+    }
+    line
 }
 
 fn validate_dimensions(columns: usize, rows: usize) -> Result<(), TextRunError> {

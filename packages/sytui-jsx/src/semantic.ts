@@ -325,6 +325,7 @@ function walkElement(
     draft.node.style,
     state.draftsByHostIdentity,
     hostIdentity,
+    focused,
   );
   return id;
 }

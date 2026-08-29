@@ -32,6 +32,9 @@ pub(crate) use session::{OutputFailureHook, RenderDelayHook, WakeDispatchHook};
 #[cfg(test)]
 pub(crate) use terminal::{OutputDelayHook, RestorationHook};
 
+const COMPACT_STYLE_MARKER: u64 = 1_u64 << 63;
+const SELECTION_BACKGROUND_CODE: u64 = 5;
+
 /// Synchronous acknowledgement returned after a mutation batch is accepted.
 #[derive(Debug)]
 #[napi(object)]
@@ -418,7 +421,7 @@ impl NativeFrameSnapshot {
                         column,
                         width,
                         text: glyph.text().to_string(),
-                        style_id: cell.style().id().to_string(),
+                        style_id: native_frame_style_id(cell),
                     });
                     NativeFrameCell {
                         kind: String::from("head"),
@@ -458,6 +461,18 @@ impl NativeFrameSnapshot {
         let frame_hash = native_frame_hash(screen, cursor.as_ref());
         Ok(Self { frame_hash: frame_hash.to_string(), columns, rows, spans, cells, cursor })
     }
+}
+
+fn native_frame_style_id(cell: sytui_engine::ScreenCell) -> String {
+    let style = cell.style().id();
+    if !cell.selected() {
+        return style.to_string();
+    }
+    let selected = COMPACT_STYLE_MARKER
+        | (style & 0x1f)
+        | (style & (0xff << 8))
+        | (SELECTION_BACKGROUND_CODE << 16);
+    selected.to_string()
 }
 
 fn native_frame_cursor(cursor: CursorLocation) -> BindingResult<NativeFrameCursor> {
