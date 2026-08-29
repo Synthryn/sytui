@@ -66,7 +66,7 @@ function waitForNativeReady(ready: () => number, label: string): void {
 }
 
 function exerciseNativeAdapter(nodeCount: number): void {
-  const session = createNativeSession();
+  const session = createNativeSession({ headless: true });
   try {
     const commitWithContext = session.commitWithContext;
     if (commitWithContext === undefined) {
@@ -91,8 +91,13 @@ function exerciseNativeAdapter(nodeCount: number): void {
     if (commits.length !== 1 || commits[0]?.applied === undefined) {
       throw new Error("native benchmark did not publish applied commit evidence");
     }
-    if (session.pendingOutput() > 0) {
-      session.drainOutput(session.pendingOutput());
+    const output =
+      session.pendingOutput() > 0 ? session.drainOutput(session.pendingOutput()) : new Uint8Array();
+    if (output.byteLength === 0) {
+      throw new Error("native benchmark did not capture its output");
+    }
+    if (output.includes(0x1b)) {
+      throw new Error("native benchmark emitted terminal control bytes");
     }
 
     const feedInputWithAdmission = session.feedInputWithAdmission;

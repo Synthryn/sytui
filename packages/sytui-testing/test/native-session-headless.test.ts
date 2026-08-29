@@ -1,17 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   resolveNativeArtifactPath,
+  type NativeBinding,
   type NativeLoaderOptions,
   type NativeSessionHandle,
 } from "@sytui/host-node";
 
-import { runNativeW00, runNativeW07 } from "../src/benchmarks-native-workloads.ts";
 import { NativeComponentRenderer } from "../src/component-renderer-native.ts";
 import { createNativeTestHarness } from "../src/native-harness.ts";
 
 type SessionOptions = NativeLoaderOptions;
 type HostNodeModule = Readonly<Record<string, unknown>> & {
   readonly createNativeSession: (options?: SessionOptions) => NativeSessionHandle;
+  readonly loadNativeBinding: (options?: SessionOptions) => NativeBinding;
 };
 
 const { sessionOptions } = vi.hoisted(() => ({
@@ -22,6 +23,13 @@ vi.mock("@sytui/host-node", async () => {
   const actual = await vi.importActual<HostNodeModule>("@sytui/host-node");
   return {
     ...actual,
+    loadNativeBinding: vi.fn<(options?: SessionOptions) => NativeBinding>((options = {}) =>
+      actual.loadNativeBinding({
+        ...options,
+        runtime: "node",
+        runtimeVersion: "22.23.2",
+      }),
+    ),
     createNativeSession: vi.fn<(options?: SessionOptions) => NativeSessionHandle>(
       (options = {}) => {
         sessionOptions.push(options);
@@ -40,18 +48,42 @@ vi.mock("@sytui/host-node", async () => {
 
 function restoreOwnDescriptor(
   output: typeof process.stdout,
+  property: "isTTY" | "write",
   descriptor: PropertyDescriptor | undefined,
 ): void {
-  if (descriptor === undefined) Reflect.deleteProperty(output, "isTTY");
-  else Object.defineProperty(output, "isTTY", descriptor);
+  if (descriptor === undefined) Reflect.deleteProperty(output, property);
+  else Object.defineProperty(output, property, descriptor);
+}
+
+function captureOutput(
+  output: typeof process.stdout,
+  writes: string[],
+): PropertyDescriptor | undefined {
+  const descriptor = Object.getOwnPropertyDescriptor(output, "write");
+  Object.defineProperty(output, "write", {
+    configurable: true,
+    value: (...args: readonly unknown[]): boolean => {
+      const chunk = args[0];
+      if (typeof chunk === "string") writes.push(chunk);
+      else if (chunk instanceof Uint8Array) writes.push(new TextDecoder().decode(chunk));
+      return true;
+    },
+    writable: true,
+  });
+  return descriptor;
 }
 
 describe("SyTUI testing native session boundaries", () => {
-  it("keeps helper-owned sessions headless when output is a PTY", () => {
+  it("keeps helper-owned sessions headless when output is a PTY", async () => {
     sessionOptions.length = 0;
     const output = process.stdout;
     const originalDescriptor = Object.getOwnPropertyDescriptor(output, "isTTY");
+    const writes: string[] = [];
+    const originalWriteDescriptor = captureOutput(output, writes);
+    const originalArgv = process.argv;
+    const originalExitCode = process.exitCode;
     Object.defineProperty(output, "isTTY", { configurable: true, value: true });
+    process.argv = [...originalArgv, "--focused"];
     try {
       const artifactPath = resolveNativeArtifactPath(undefined, {
         runtime: "node",
@@ -63,18 +95,19 @@ describe("SyTUI testing native session boundaries", () => {
       const renderer = new NativeComponentRenderer(1n);
       renderer.dispose();
 
-      runNativeW00(() => 0);
-      runNativeW07(() => 0);
+      await import("../../../benchmarks/run.ts");
 
-      expect(sessionOptions).toEqual([
-        { artifactPath, headless: true },
-        { headless: true },
-        { headless: true },
-        { headless: true },
-        { headless: true },
-      ]);
+      expect(sessionOptions[0]).toEqual({ artifactPath, headless: true });
+      expect(sessionOptions.length).toBeGreaterThan(5);
+      expect(sessionOptions.every((options) => options.headless === true)).toBe(true);
+      const captured = writes.join("");
+      expect(captured).toContain('"measurements"');
+      expect(captured).not.toContain("\u001b");
     } finally {
-      restoreOwnDescriptor(output, originalDescriptor);
+      process.argv = originalArgv;
+      process.exitCode = originalExitCode;
+      restoreOwnDescriptor(output, "isTTY", originalDescriptor);
+      restoreOwnDescriptor(output, "write", originalWriteDescriptor);
     }
   }, 120_000);
 });
