@@ -45,6 +45,7 @@ export function hasMousePointerRoute<Receipt>(
   return hasPointerCommandRoute(
     options.commands,
     options.dispatcher,
+    options.focus,
     gesture,
     button,
     targetId,

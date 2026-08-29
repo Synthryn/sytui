@@ -5,6 +5,7 @@ import {
   EventDispatcher,
   FocusManager,
   HitTester,
+  MAX_INTERACTION_DEPTH,
   type CommandInvocation,
 } from "@sytui/core";
 import {
@@ -13,6 +14,11 @@ import {
   type InputInteractionCommandHandler,
   type InputMouseEvent,
 } from "../src/index.ts";
+import {
+  createCommandContext,
+  dispatchPointerCommand,
+  hasPointerCommandRoute,
+} from "../src/interaction-dispatch-support.ts";
 
 function mouse(action: InputMouseEvent["action"], column: number, row = 1): InputMouseEvent {
   return Object.freeze({
@@ -105,6 +111,15 @@ function parentOwnerFixture(
     invocations,
   };
 }
+
+const pointerMetadata = Object.freeze({
+  phase: "release" as const,
+  column: 0,
+  row: 0,
+  deltaColumn: 0,
+  deltaRow: 0,
+  modifiers: Object.freeze([]),
+});
 
 describe("SyTUI parent-owned pointer command routing", () => {
   it("dispatches an activation route against the hit target, not its owner", () => {
@@ -260,5 +275,303 @@ describe("SyTUI parent-owned pointer command routing", () => {
       },
     });
     expect(invocations.map((invocation) => invocation.targetId)).toEqual([2n]);
+  });
+
+  it("does not route a modal descendant through a background ancestor", () => {
+    const commands = new CommandRegistry();
+    const dispatcher = new EventDispatcher();
+    const focus = new FocusManager();
+    expect(
+      dispatcher.replaceTargets([
+        {
+          nodeId: 1n,
+          parentId: null,
+          layer: "content",
+          visible: true,
+          pointerEvents: "auto",
+          focusable: true,
+          disabled: false,
+        },
+        {
+          nodeId: 10n,
+          parentId: 1n,
+          layer: "modal",
+          visible: true,
+          pointerEvents: "auto",
+          focusable: true,
+          disabled: false,
+        },
+        {
+          nodeId: 11n,
+          parentId: 10n,
+          layer: "modal",
+          visible: true,
+          pointerEvents: "auto",
+          focusable: false,
+          disabled: false,
+        },
+      ]),
+    ).toMatchObject({ ok: true });
+    expect(
+      focus.replaceScopes([
+        { id: "root", nodeIds: [1n] },
+        { id: "dialog", nodeIds: [10n], modal: true, parentId: "root" },
+      ]),
+    ).toMatchObject({ ok: true });
+    expect(focus.pushModal("dialog")).toMatchObject({ ok: true });
+    expect(
+      commands.register({
+        id: "background.activate",
+        title: "background activate",
+        source: "application",
+        targetId: 1n,
+        pointerRoutes: [{ gesture: "activate", button: "primary" }],
+      }),
+    ).toMatchObject({ ok: true });
+    const context = createCommandContext(focus, "pointer");
+
+    expect(
+      hasPointerCommandRoute(commands, dispatcher, focus, "activate", "primary", 11n, 10n, context),
+    ).toBe(false);
+    expect(
+      dispatchPointerCommand(
+        commands,
+        dispatcher,
+        focus,
+        "activate",
+        "primary",
+        11n,
+        10n,
+        pointerMetadata,
+      ),
+    ).toEqual({ ok: true, value: null });
+
+    const hitTester = new HitTester();
+    expect(
+      hitTester.replace([
+        {
+          targetId: 11n,
+          ownerId: 10n,
+          rect: { column: 0, row: 0, width: 2, height: 2 },
+          layer: "modal",
+          paintOrder: 0,
+          visible: true,
+          pointerEvents: "auto",
+        },
+      ]),
+    ).toMatchObject({ ok: true });
+    const invocations: CommandInvocation[] = [];
+    const host = new InputInteractionHost({
+      commands,
+      dispatcher,
+      focus,
+      hitTester,
+      onCommand: (invocation) => {
+        invocations.push(invocation);
+      },
+    });
+    expect(host.dispatch(mouse("press", 0, 0))).toMatchObject({
+      ok: true,
+      value: { targetId: 11n, command: null },
+    });
+    expect(host.dispatch(mouse("release", 0, 0))).toMatchObject({
+      ok: true,
+      value: { targetId: 11n, handled: true, command: null },
+    });
+    expect(invocations).toEqual([]);
+  });
+
+  it.each([
+    ["disabled", { disabled: true }],
+    ["pointer-disabled", { pointerEvents: "none" as const }],
+    ["invisible", { visible: false }],
+  ] as const)("rejects a %s ancestor candidate", (_state, change) => {
+    const commands = new CommandRegistry();
+    const dispatcher = new EventDispatcher();
+    const focus = new FocusManager();
+    expect(
+      dispatcher.replaceTargets([
+        {
+          nodeId: 1n,
+          parentId: null,
+          layer: "content",
+          visible: true,
+          pointerEvents: "auto",
+          focusable: true,
+          disabled: false,
+        },
+        {
+          nodeId: 2n,
+          parentId: 1n,
+          layer: "content",
+          visible: true,
+          pointerEvents: "auto",
+          focusable: false,
+          disabled: false,
+          ...change,
+        },
+        {
+          nodeId: 3n,
+          parentId: 2n,
+          layer: "content",
+          visible: true,
+          pointerEvents: "auto",
+          focusable: false,
+          disabled: false,
+        },
+      ]),
+    ).toMatchObject({ ok: true });
+    expect(focus.registerScope({ id: "main", nodeIds: [1n] })).toMatchObject({ ok: true });
+    expect(
+      commands.register({
+        id: "ancestor.activate",
+        title: "ancestor activate",
+        source: "ancestor",
+        targetId: 2n,
+        pointerRoutes: [{ gesture: "activate", button: "primary" }],
+      }),
+    ).toMatchObject({ ok: true });
+    const context = createCommandContext(focus, "pointer");
+
+    expect(
+      hasPointerCommandRoute(commands, dispatcher, focus, "activate", "primary", 3n, 2n, context),
+    ).toBe(false);
+    expect(
+      dispatchPointerCommand(
+        commands,
+        dispatcher,
+        focus,
+        "activate",
+        "primary",
+        3n,
+        2n,
+        pointerMetadata,
+      ),
+    ).toEqual({ ok: true, value: null });
+  });
+
+  it("fails closed for a repeated parent cycle during probe and dispatch", () => {
+    const commands = new CommandRegistry();
+    const dispatcher = new EventDispatcher();
+    const focus = new FocusManager();
+    expect(
+      dispatcher.registerTarget({
+        nodeId: 1n,
+        parentId: 2n,
+        layer: "content",
+        visible: true,
+        pointerEvents: "auto",
+        focusable: true,
+        disabled: false,
+      }),
+    ).toMatchObject({ ok: true });
+    expect(
+      dispatcher.registerTarget({
+        nodeId: 2n,
+        parentId: 1n,
+        layer: "content",
+        visible: true,
+        pointerEvents: "auto",
+        focusable: false,
+        disabled: false,
+      }),
+    ).toMatchObject({ ok: true });
+    expect(focus.registerScope({ id: "main", nodeIds: [1n] })).toMatchObject({ ok: true });
+    expect(
+      commands.register({
+        id: "cycle.activate",
+        title: "cycle activate",
+        source: "ancestor",
+        targetId: 1n,
+        pointerRoutes: [{ gesture: "activate", button: "primary" }],
+      }),
+    ).toMatchObject({ ok: true });
+    const context = createCommandContext(focus, "pointer");
+
+    expect(
+      hasPointerCommandRoute(commands, dispatcher, focus, "activate", "primary", 1n, 2n, context),
+    ).toBe(false);
+    expect(
+      dispatchPointerCommand(
+        commands,
+        dispatcher,
+        focus,
+        "activate",
+        "primary",
+        1n,
+        2n,
+        pointerMetadata,
+      ),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "interaction-limit-exceeded",
+        operation: "interaction.pointer.command",
+      },
+    });
+  });
+
+  it("bounds an over-depth parent chain during probe and dispatch", () => {
+    const commands = new CommandRegistry();
+    const dispatcher = new EventDispatcher();
+    const focus = new FocusManager();
+    let parentId: bigint | null = null;
+    for (let nodeId = 1n; nodeId <= BigInt(MAX_INTERACTION_DEPTH + 1); nodeId += 1n) {
+      expect(
+        dispatcher.registerTarget({
+          nodeId,
+          parentId,
+          layer: "content",
+          visible: true,
+          pointerEvents: "auto",
+          focusable: parentId === null,
+          disabled: false,
+        }),
+      ).toMatchObject({ ok: true });
+      parentId = nodeId;
+    }
+    expect(focus.registerScope({ id: "main", nodeIds: [1n] })).toMatchObject({ ok: true });
+    expect(
+      commands.register({
+        id: "deep.activate",
+        title: "deep activate",
+        source: "ancestor",
+        targetId: 1n,
+        pointerRoutes: [{ gesture: "activate", button: "primary" }],
+      }),
+    ).toMatchObject({ ok: true });
+    const context = createCommandContext(focus, "pointer");
+    const targetId = BigInt(MAX_INTERACTION_DEPTH + 1);
+
+    expect(
+      hasPointerCommandRoute(
+        commands,
+        dispatcher,
+        focus,
+        "activate",
+        "primary",
+        targetId,
+        null,
+        context,
+      ),
+    ).toBe(false);
+    expect(
+      dispatchPointerCommand(
+        commands,
+        dispatcher,
+        focus,
+        "activate",
+        "primary",
+        targetId,
+        null,
+        pointerMetadata,
+      ),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "interaction-limit-exceeded",
+        operation: "interaction.pointer.command",
+      },
+    });
   });
 });

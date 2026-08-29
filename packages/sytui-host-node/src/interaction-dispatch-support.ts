@@ -1,16 +1,17 @@
-import type {
-  CommandContext,
-  CommandInvocation,
-  CommandRegistry,
-  EventDispatcher,
-  FocusManager,
-  InteractionError,
-  InteractionResult,
-  KeyboardOutcome,
-  PointerButton,
-  PointerEventMetadata,
-  PointerGesture,
-  PointerOutcome,
+import {
+  MAX_INTERACTION_DEPTH,
+  type CommandContext,
+  type CommandInvocation,
+  type CommandRegistry,
+  type EventDispatcher,
+  type FocusManager,
+  type InteractionError,
+  type InteractionResult,
+  type KeyboardOutcome,
+  type PointerButton,
+  type PointerEventMetadata,
+  type PointerGesture,
+  type PointerOutcome,
 } from "@sytui/core";
 import type { InputParserEvent } from "./input-parser-types.ts";
 import type {
@@ -18,6 +19,8 @@ import type {
   InputInteractionRoute,
   InputInteractionViewport,
 } from "./interaction-host.ts";
+import { isPointerTargetAllowed } from "./interaction-pointer-authorization.ts";
+import { pointerTargetEnabled } from "./interaction-wheel.ts";
 
 interface InteractionReceiptState {
   readonly terminalFocused: boolean;
@@ -79,7 +82,9 @@ export function dispatchPointerCommand(
   pointer: PointerEventMetadata,
 ): InteractionResult<CommandInvocation | null> {
   const context = createCommandContext(focus, "pointer");
-  for (const candidateId of pointerCommandTargetIds(dispatcher, targetId, ownerId)) {
+  const candidates = pointerCommandTargetIds(dispatcher, focus, targetId, ownerId);
+  if (!candidates.ok) return candidates;
+  for (const candidateId of candidates.value) {
     const command = commands.dispatch(
       { kind: "pointer", gesture, button, targetId: candidateId, pointer },
       context,
@@ -93,13 +98,16 @@ export function dispatchPointerCommand(
 export function hasPointerCommandRoute(
   commands: CommandRegistry,
   dispatcher: EventDispatcher,
+  focus: FocusManager,
   gesture: PointerGesture,
   button: PointerButton,
   targetId: bigint | null,
   ownerId: bigint | null,
   context: CommandContext,
 ): boolean {
-  for (const candidateId of pointerCommandTargetIds(dispatcher, targetId, ownerId)) {
+  const candidates = pointerCommandTargetIds(dispatcher, focus, targetId, ownerId);
+  if (!candidates.ok) return false;
+  for (const candidateId of candidates.value) {
     if (commands.hasPointerRoute(gesture, button, candidateId, context)) return true;
   }
   return false;
@@ -107,27 +115,56 @@ export function hasPointerCommandRoute(
 
 function pointerCommandTargetIds(
   dispatcher: EventDispatcher,
+  focus: FocusManager,
   targetId: bigint | null,
   ownerId: bigint | null,
-): readonly bigint[] {
+): InteractionResult<readonly bigint[]> {
   const ids: bigint[] = [];
   const seen = new Set<string>();
-  const appendAncestors = (start: bigint | null): void => {
+  const appendAncestors = (start: bigint | null): InteractionResult<boolean> => {
+    const path = new Set<string>();
+    let depth = 0;
     let current = start;
     while (current !== null) {
       const key = current.toString(10);
-      if (!seen.has(key)) {
+      if (path.has(key) || depth >= MAX_INTERACTION_DEPTH) {
+        return failure(pointerCommandPathError(key));
+      }
+      path.add(key);
+      const target = dispatcher.getTarget(current);
+      if (target === undefined) {
+        return success(true);
+      }
+      if (
+        pointerTargetEnabled(target) &&
+        isPointerTargetAllowed(focus, dispatcher, targetId ?? current, current) &&
+        !seen.has(key)
+      ) {
         seen.add(key);
         ids.push(current);
       }
-      const parent = dispatcher.getTarget(current)?.parentId;
-      if (parent === undefined || parent === null || parent === current) return;
-      current = parent;
+      current = target.parentId;
+      depth += 1;
     }
+    return success(true);
   };
-  appendAncestors(targetId);
-  appendAncestors(ownerId);
-  return Object.freeze(ids);
+  const targetPath = appendAncestors(targetId);
+  if (!targetPath.ok) return targetPath;
+  const ownerPath = appendAncestors(ownerId);
+  if (!ownerPath.ok) return ownerPath;
+  return success(Object.freeze(ids));
+}
+
+function pointerCommandPathError(nodeKey: string): InteractionError {
+  return Object.freeze({
+    code: "interaction-limit-exceeded" as const,
+    operation: "interaction.pointer.command",
+    expected: Object.freeze([`an acyclic target path of at most ${MAX_INTERACTION_DEPTH} nodes`]),
+    received: Object.freeze([nodeKey]),
+    remedy: "repair the semantic parent chain before dispatching this pointer command",
+    severity: "error" as const,
+    redacted: true as const,
+  });
 }
 
 export function dispatchInteractionBatch<Value>(
