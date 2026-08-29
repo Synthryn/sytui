@@ -267,9 +267,17 @@ describe("host identity reconciliation", () => {
     expect(result.batch.operations.length).toBeLessThanOrEqual(SLICE_MAX_RECORDS);
     expect(
       result.batch.operations.filter((operation) => operation.kind === "set-style"),
-    ).toHaveLength(3_612);
-    expect(result.batch.operations.filter((operation) => operation.kind === "append")).toHaveLength(
-      0,
+    ).toHaveLength(0);
+    const appends = result.batch.operations.filter((operation) => operation.kind === "append");
+    expect(appends).toHaveLength(300);
+    expect(appends).toEqual(
+      expect.arrayContaining(
+        [...result.handles.entries()]
+          .filter(([identity]) => identity !== "root")
+          .map(([, child]) =>
+            expect.objectContaining({ parent: result.handles.get("root"), child }),
+          ),
+      ),
     );
     expect(result.batch.operations.at(-1)?.kind).toBe("commit");
   });
@@ -333,7 +341,7 @@ describe("host identity reconciliation", () => {
     const initial = reconciler.reconcile(rootWith([keyedText("stable", "ok")]));
     const before = reconciler.snapshot();
 
-    expect(() => reconciler.reconcile(denseTree(400))).toThrow("commit-invalid");
+    expect(() => reconciler.reconcile(denseTree(2_050))).toThrow("commit-invalid");
     expect(reconciler.snapshot()).toEqual(before);
 
     const next = reconciler.reconcile(rootWith([keyedText("stable", "updated")]));

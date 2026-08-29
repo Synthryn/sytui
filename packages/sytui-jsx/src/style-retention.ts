@@ -9,6 +9,7 @@ import {
 import type { LengthValue } from "@sytui/spec";
 
 import { compileUIStyleCompilation, type UIElement, type UIPropValue } from "./types.ts";
+import { isNativeDefaultStyle } from "./mutation-batching.ts";
 import type { SlicePropertyValue } from "./mutation-slice.ts";
 
 const DEFAULT_CACHE_ENTRIES = 256;
@@ -110,7 +111,7 @@ export class StyleRetention {
     const authored = authoredStyleKeys(element);
     const compact = new Map<string, SlicePropertyValue>();
     for (const [name, value] of resolved) {
-      if (!isNativeDefault(name, value) || authored.all || authored.keys.has(name)) {
+      if (!isNativeDefaultStyle(name, value) || authored.all || authored.keys.has(name)) {
         compact.set(name, value);
       }
     }
@@ -241,36 +242,6 @@ function propertyRecord(
 
 function isPropertyRecord(value: UIPropValue): value is Readonly<Record<string, UIPropValue>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isNativeDefault(name: string, value: SlicePropertyValue): boolean {
-  switch (name) {
-    case "direction":
-      return value.kind === "text" && value.value === "column";
-    case "overflow":
-      return value.kind === "text" && value.value === "visible";
-    case "pointerEvents":
-      return value.kind === "text" && value.value === "auto";
-    case "glyphProfile":
-      return value.kind === "text" && value.value === "unicode";
-    case "width":
-    case "height":
-      return value.kind === "text" && value.value === "auto";
-    case "gap":
-    case "padding":
-      return value.kind === "integer" && value.value === 0n;
-    case "foreground":
-    case "background":
-      return value.kind === "text" && value.value === "default";
-    case "emphasis":
-      return value.kind === "text" && value.value.length === 0;
-    case "truncate":
-    case "disabled":
-    case "focusable":
-      return value.kind === "bool" && !value.value;
-    default:
-      return false;
-  }
 }
 
 function stableStringify(value: unknown, active = new Set<object>()): string {
