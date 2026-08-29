@@ -328,6 +328,8 @@ pub struct NativeFrameSpan {
     pub width: u32,
     pub text: String,
     pub style_id: String,
+    pub source_start: Option<u32>,
+    pub source_end: Option<u32>,
 }
 
 /// One cell in the native composed screen. The span table carries text and style data.
@@ -416,6 +418,23 @@ impl NativeFrameSnapshot {
                             "native head cell has an empty retained grapheme",
                         ));
                     }
+                    let source_range = glyph.source_utf16_range();
+                    let (source_start, source_end) = if glyph.source_tracked() {
+                        (
+                            Some(u32::try_from(source_range.0).map_err(|_| {
+                                BindingError::internal(
+                                    "native frame span source start exceeds Node-API range",
+                                )
+                            })?),
+                            Some(u32::try_from(source_range.1).map_err(|_| {
+                                BindingError::internal(
+                                    "native frame span source end exceeds Node-API range",
+                                )
+                            })?),
+                        )
+                    } else {
+                        (None, None)
+                    };
                     span_ids[index] = Some(id.clone());
                     spans.push(NativeFrameSpan {
                         id: id.clone(),
@@ -424,6 +443,8 @@ impl NativeFrameSnapshot {
                         width,
                         text: glyph.text().to_string(),
                         style_id: native_frame_style_id(cell),
+                        source_start,
+                        source_end,
                     });
                     NativeFrameCell {
                         kind: String::from("head"),
@@ -513,6 +534,10 @@ fn native_frame_hash(screen: &ScreenBuffer, cursor: Option<&NativeFrameCursor>) 
             if let Some(glyph) = screen.glyph(glyph_id) {
                 fingerprint_frame_bytes(&mut hash, glyph.text().as_bytes());
                 fingerprint_frame_u64(&mut hash, u64::try_from(glyph.width()).unwrap_or(u64::MAX));
+                let (source_start, source_end) = glyph.source_utf16_range();
+                fingerprint_frame_u64(&mut hash, u64::try_from(source_start).unwrap_or(u64::MAX));
+                fingerprint_frame_u64(&mut hash, u64::try_from(source_end).unwrap_or(u64::MAX));
+                fingerprint_frame_u64(&mut hash, u64::from(glyph.source_tracked()));
             }
         } else {
             fingerprint_frame_u64(&mut hash, 0);

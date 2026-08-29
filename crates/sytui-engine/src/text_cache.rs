@@ -404,6 +404,7 @@ fn run_payload(runs: &[TextRun]) -> Vec<u8> {
         payload.extend_from_slice(&run.style().id().to_le_bytes());
         payload.extend_from_slice(&(run.bytes().len() as u64).to_le_bytes());
         payload.extend_from_slice(run.bytes());
+        run.append_cache_key(&mut payload);
     }
     payload
 }
@@ -425,19 +426,30 @@ fn validate_runs(runs: &[TextRun]) -> Result<(), TextCacheError> {
             maximum: crate::MAX_TEXT_RUNS,
         }));
     }
-    let total = runs.iter().try_fold(0usize, |total, run| {
-        total.checked_add(run.bytes().len()).ok_or(TextCacheError::Runs(
-            TextRunError::InputTooLarge {
-                actual: usize::MAX,
+    for total in [
+        runs.iter().try_fold(0usize, |total, run| {
+            total.checked_add(run.source_bytes().len()).ok_or(TextCacheError::Runs(
+                TextRunError::InputTooLarge {
+                    actual: usize::MAX,
+                    maximum: crate::MAX_TEXT_BUFFER_BYTES,
+                },
+            ))
+        })?,
+        runs.iter().try_fold(0usize, |total, run| {
+            total.checked_add(run.bytes().len()).ok_or(TextCacheError::Runs(
+                TextRunError::InputTooLarge {
+                    actual: usize::MAX,
+                    maximum: crate::MAX_TEXT_BUFFER_BYTES,
+                },
+            ))
+        })?,
+    ] {
+        if total > crate::MAX_TEXT_BUFFER_BYTES {
+            return Err(TextCacheError::Runs(TextRunError::InputTooLarge {
+                actual: total,
                 maximum: crate::MAX_TEXT_BUFFER_BYTES,
-            },
-        ))
-    })?;
-    if total > crate::MAX_TEXT_BUFFER_BYTES {
-        return Err(TextCacheError::Runs(TextRunError::InputTooLarge {
-            actual: total,
-            maximum: crate::MAX_TEXT_BUFFER_BYTES,
-        }));
+            }));
+        }
     }
     Ok(())
 }
@@ -517,6 +529,30 @@ mod tests {
         assert_eq!(first, second);
         cache.invalidate_profile(profile);
         assert_eq!(cache.stats().entries, 0);
+    }
+
+    #[test]
+    fn run_cache_key_retains_source_mapping_metadata() {
+        let profile = default_unicode_profile();
+        let tracked = [TextRun::new("x", TextStyle::new(7)).expect("tracked run")];
+        let mapped = [TextRun::new_with_source_map(
+            "x",
+            "界",
+            vec![crate::text_runs::SourceMapRange {
+                display_start: 0,
+                display_end: 1,
+                source_start: 0,
+                source_end: 3,
+            }],
+            TextStyle::new(7),
+        )
+        .expect("mapped run")];
+        let mut cache = TextCache::new(4, 64 * 1024).expect("cache");
+
+        cache.runs(&tracked, profile).expect("tracked cache entry");
+        cache.runs(&mapped, profile).expect("mapped cache entry");
+
+        assert_eq!(cache.stats().entries, 2);
     }
 
     #[test]

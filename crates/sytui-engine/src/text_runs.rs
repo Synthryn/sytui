@@ -46,6 +46,22 @@ impl TextStyle {
 pub struct TextRun {
     text: Vec<u8>,
     style: TextStyle,
+    source: TextRunSource,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum TextRunSource {
+    SelfText { tracked: bool },
+    Mapped { text: Vec<u8>, ranges: Vec<SourceMapRange> },
+}
+
+/// A display-text replacement and its authoritative source range.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct SourceMapRange {
+    pub(crate) display_start: usize,
+    pub(crate) display_end: usize,
+    pub(crate) source_start: usize,
+    pub(crate) source_end: usize,
 }
 
 impl TextRun {
@@ -65,7 +81,48 @@ impl TextRun {
                 maximum: crate::MAX_UNICODE_INPUT_BYTES,
             });
         }
-        Ok(Self { text: text.to_vec(), style })
+        Ok(Self { text: text.to_vec(), style, source: TextRunSource::SelfText { tracked: true } })
+    }
+
+    pub(crate) fn new_untracked<T: AsRef<[u8]>>(
+        text: T,
+        style: TextStyle,
+    ) -> Result<Self, TextRunError> {
+        let text = text.as_ref();
+        if text.len() > crate::MAX_UNICODE_INPUT_BYTES {
+            return Err(TextRunError::InputTooLarge {
+                actual: text.len(),
+                maximum: crate::MAX_UNICODE_INPUT_BYTES,
+            });
+        }
+        Ok(Self { text: text.to_vec(), style, source: TextRunSource::SelfText { tracked: false } })
+    }
+
+    pub(crate) fn new_with_source_map<T: AsRef<[u8]>, S: AsRef<[u8]>>(
+        text: T,
+        source: S,
+        ranges: Vec<SourceMapRange>,
+        style: TextStyle,
+    ) -> Result<Self, TextRunError> {
+        let text = text.as_ref();
+        let source = source.as_ref();
+        if text.len() > crate::MAX_UNICODE_INPUT_BYTES {
+            return Err(TextRunError::InputTooLarge {
+                actual: text.len(),
+                maximum: crate::MAX_UNICODE_INPUT_BYTES,
+            });
+        }
+        if source.len() > crate::MAX_UNICODE_INPUT_BYTES {
+            return Err(TextRunError::InputTooLarge {
+                actual: source.len(),
+                maximum: crate::MAX_UNICODE_INPUT_BYTES,
+            });
+        }
+        Ok(Self {
+            text: text.to_vec(),
+            style,
+            source: TextRunSource::Mapped { text: source.to_vec(), ranges },
+        })
     }
 
     /// Return the original run bytes.
@@ -81,6 +138,65 @@ impl TextRun {
     /// Return the style identity retained by this run.
     pub const fn style(&self) -> TextStyle {
         self.style
+    }
+
+    pub(crate) fn source_bytes(&self) -> &[u8] {
+        match &self.source {
+            TextRunSource::SelfText { .. } => &self.text,
+            TextRunSource::Mapped { text, .. } => text,
+        }
+    }
+
+    pub(crate) fn append_cache_key(&self, payload: &mut Vec<u8>) {
+        match &self.source {
+            TextRunSource::SelfText { tracked } => {
+                payload.push(0);
+                payload.push(u8::from(*tracked));
+            }
+            TextRunSource::Mapped { text, ranges } => {
+                payload.push(1);
+                payload.extend_from_slice(&(text.len() as u64).to_le_bytes());
+                payload.extend_from_slice(text);
+                payload.extend_from_slice(&(ranges.len() as u64).to_le_bytes());
+                for range in ranges {
+                    for value in [
+                        range.display_start,
+                        range.display_end,
+                        range.source_start,
+                        range.source_end,
+                    ] {
+                        payload.extend_from_slice(&(value as u64).to_le_bytes());
+                    }
+                }
+            }
+        }
+    }
+
+    fn source_utf16_length(&self) -> Result<usize, TextRunError> {
+        match &self.source {
+            TextRunSource::SelfText { .. } => {
+                Ok(crate::unicode::decode_utf8(&self.text).text.encode_utf16().count())
+            }
+            TextRunSource::Mapped { text, .. } => {
+                let source =
+                    std::str::from_utf8(text).map_err(|_| TextRunError::InvalidSourceMap)?;
+                Ok(source.encode_utf16().count())
+            }
+        }
+    }
+
+    fn source_tracked(&self) -> bool {
+        match self.source {
+            TextRunSource::SelfText { tracked } => tracked,
+            TextRunSource::Mapped { .. } => true,
+        }
+    }
+
+    fn source_map(&self) -> Option<&[SourceMapRange]> {
+        match &self.source {
+            TextRunSource::SelfText { .. } => None,
+            TextRunSource::Mapped { ranges, .. } => Some(ranges),
+        }
     }
 }
 
@@ -244,6 +360,9 @@ pub struct CellSpan {
     text: Arc<str>,
     source_start: usize,
     source_end: usize,
+    source_utf16_start: usize,
+    source_utf16_end: usize,
+    source_tracked: bool,
     glyph: GlyphId,
     style: TextStyle,
     selected: bool,
@@ -278,6 +397,16 @@ impl CellSpan {
     /// Return the concatenated source-byte range represented by this span.
     pub const fn source_range(&self) -> (usize, usize) {
         (self.source_start, self.source_end)
+    }
+
+    /// Return the concatenated UTF-16 source range represented by this span.
+    pub const fn source_utf16_range(&self) -> (usize, usize) {
+        (self.source_utf16_start, self.source_utf16_end)
+    }
+
+    /// Return whether this span has an authored source range.
+    pub const fn source_tracked(&self) -> bool {
+        self.source_tracked
     }
 
     /// Return the stable grapheme identity.
@@ -567,7 +696,7 @@ impl TextRunBuffer {
             });
         }
         let source_length = runs.iter().try_fold(0usize, |total, run| {
-            total.checked_add(run.text.len()).ok_or(TextRunError::InputTooLarge {
+            total.checked_add(run.source_bytes().len()).ok_or(TextRunError::InputTooLarge {
                 actual: usize::MAX,
                 maximum: MAX_TEXT_BUFFER_BYTES,
             })
@@ -578,32 +707,55 @@ impl TextRunBuffer {
                 maximum: MAX_TEXT_BUFFER_BYTES,
             });
         }
+        let source_utf16_length = runs.iter().try_fold(0usize, |total, run| {
+            total.checked_add(run.source_utf16_length()?).ok_or(TextRunError::InputTooLarge {
+                actual: usize::MAX,
+                maximum: MAX_TEXT_BUFFER_BYTES,
+            })
+        })?;
 
-        let mut source = String::with_capacity(source_length);
+        let display_length = runs.iter().try_fold(0usize, |total, run| {
+            total.checked_add(run.text.len()).ok_or(TextRunError::InputTooLarge {
+                actual: usize::MAX,
+                maximum: MAX_TEXT_BUFFER_BYTES,
+            })
+        })?;
+        if display_length > MAX_TEXT_BUFFER_BYTES {
+            return Err(TextRunError::InputTooLarge {
+                actual: display_length,
+                maximum: MAX_TEXT_BUFFER_BYTES,
+            });
+        }
+        let mut source = String::with_capacity(display_length);
         let mut source_units = Vec::with_capacity(source_length);
         let mut style_ranges = Vec::with_capacity(runs.len());
         let mut source_offset = 0usize;
+        let mut source_utf16_offset = 0usize;
         for (run_index, run) in runs.iter().enumerate() {
-            let run_end = source_offset.saturating_add(run.bytes().len());
+            let run_end = source_offset.saturating_add(run.source_bytes().len());
             let normalized_offset = source.len();
             let decoded = crate::unicode::decode_utf8(run.bytes());
             source.push_str(&decoded.text);
-            source_units.extend(decoded.units.into_iter().map(|unit| SourceUnit {
-                normalized_end: normalized_offset.saturating_add(unit.normalized_end),
-                source_start: source_offset.saturating_add(unit.source_start),
-                source_end: source_offset.saturating_add(unit.source_end),
-                replacement: unit.replacement,
-            }));
+            source_units.extend(source_units_for_run(
+                run,
+                &decoded,
+                normalized_offset,
+                source_offset,
+                source_utf16_offset,
+            )?);
             if source_offset < run_end {
                 style_ranges.push(TextStyleRange {
                     start: source_offset,
                     end: run_end,
                     style: run.style,
                     run_index,
+                    source_tracked: run.source_tracked(),
                 });
             }
             source_offset = run_end;
+            source_utf16_offset = source_utf16_offset.saturating_add(run.source_utf16_length()?);
         }
+        debug_assert_eq!(source_utf16_offset, source_utf16_length);
 
         let segmented = crate::segment_utf8(source.as_bytes(), profile);
         let atoms = materialize_atoms(&segmented, &source_units, &style_ranges, profile);
@@ -633,6 +785,12 @@ impl TextRunBuffer {
             .saturating_add(self.atoms.capacity().saturating_mul(std::mem::size_of::<TextAtom>()));
         for run in &self.runs {
             weight = weight.saturating_add(run.text.capacity());
+            if let Some(ranges) = run.source_map() {
+                weight = weight.saturating_add(run.source_bytes().len());
+                weight = weight.saturating_add(
+                    ranges.len().saturating_mul(std::mem::size_of::<SourceMapRange>()),
+                );
+            }
         }
         for atom in &self.atoms {
             weight = weight.saturating_add(atom.text.capacity());
@@ -887,6 +1045,9 @@ impl InputLayoutState {
             text: Arc::from(text),
             source_start: atom.source_start,
             source_end: atom.source_end,
+            source_utf16_start: atom.source_utf16_start,
+            source_utf16_end: atom.source_utf16_end,
+            source_tracked: atom.source_tracked,
             glyph: atom.glyph,
             style: atom.style,
             selected,
@@ -1007,6 +1168,9 @@ impl LayoutState {
             text: Arc::from(text),
             source_start: atom.source_start,
             source_end: atom.source_end,
+            source_utf16_start: atom.source_utf16_start,
+            source_utf16_end: atom.source_utf16_end,
+            source_tracked: atom.source_tracked,
             glyph: atom.glyph,
             style: atom.style,
             selected,
@@ -1101,6 +1265,9 @@ struct TextAtom {
     text: String,
     source_start: usize,
     source_end: usize,
+    source_utf16_start: usize,
+    source_utf16_end: usize,
+    source_tracked: bool,
     width: usize,
     kind: UnicodeClusterKind,
     style: TextStyle,
@@ -1113,6 +1280,7 @@ struct TextStyleRange {
     end: usize,
     style: TextStyle,
     run_index: usize,
+    source_tracked: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1120,7 +1288,195 @@ struct SourceUnit {
     normalized_end: usize,
     source_start: usize,
     source_end: usize,
+    source_utf16_start: usize,
+    source_utf16_end: usize,
     replacement: bool,
+}
+
+fn source_units_for_run(
+    run: &TextRun,
+    decoded: &crate::unicode::DecodedText,
+    normalized_offset: usize,
+    source_offset: usize,
+    source_utf16_offset: usize,
+) -> Result<Vec<SourceUnit>, TextRunError> {
+    let Some(ranges) = run.source_map() else {
+        let mut source_utf16_cursor = 0usize;
+        let mut units = Vec::with_capacity(decoded.units.len());
+        for unit in &decoded.units {
+            let character = decoded
+                .text
+                .get(unit.normalized_start..unit.normalized_end)
+                .ok_or(TextRunError::InvalidSourceMap)?;
+            let character_utf16_length = character.encode_utf16().count();
+            let source_utf16_start = source_utf16_cursor;
+            source_utf16_cursor = source_utf16_cursor.checked_add(character_utf16_length).ok_or(
+                TextRunError::InputTooLarge { actual: usize::MAX, maximum: MAX_TEXT_BUFFER_BYTES },
+            )?;
+            units.push(SourceUnit {
+                normalized_end: normalized_offset.saturating_add(unit.normalized_end),
+                source_start: source_offset.saturating_add(unit.source_start),
+                source_end: source_offset.saturating_add(unit.source_end),
+                source_utf16_start: source_utf16_offset.saturating_add(source_utf16_start),
+                source_utf16_end: source_utf16_offset.saturating_add(source_utf16_cursor),
+                replacement: unit.replacement,
+            });
+        }
+        return Ok(units);
+    };
+    let source = run.source_bytes();
+    let source_text = std::str::from_utf8(source).map_err(|_| TextRunError::InvalidSourceMap)?;
+    let source_utf16_boundaries = source_utf16_boundaries(source_text);
+    let display = decoded.text.as_bytes();
+    let mut units = Vec::with_capacity(decoded.units.len());
+    let mut display_cursor = 0_usize;
+    let mut source_cursor = 0_usize;
+    for range in ranges {
+        if range.display_start < display_cursor
+            || range.display_end <= range.display_start
+            || range.display_end > display.len()
+            || range.source_start < source_cursor
+            || range.source_end <= range.source_start
+            || range.source_end > source.len()
+            || !decoded.text.is_char_boundary(range.display_start)
+            || !decoded.text.is_char_boundary(range.display_end)
+            || !source_text.is_char_boundary(range.source_start)
+            || !source_text.is_char_boundary(range.source_end)
+        {
+            return Err(TextRunError::InvalidSourceMap);
+        }
+        append_identity_units(
+            &mut units,
+            decoded,
+            display,
+            display_cursor,
+            range.display_start,
+            source,
+            source_cursor,
+            range.source_start,
+            &source_utf16_boundaries,
+            normalized_offset,
+            source_offset,
+            source_utf16_offset,
+        )?;
+        let mut mapped = false;
+        let source_utf16_start = *source_utf16_boundaries
+            .get(range.source_start)
+            .ok_or(TextRunError::InvalidSourceMap)?;
+        let source_utf16_end =
+            *source_utf16_boundaries.get(range.source_end).ok_or(TextRunError::InvalidSourceMap)?;
+        for unit in &decoded.units {
+            if unit.normalized_start < range.display_start
+                || unit.normalized_end > range.display_end
+            {
+                continue;
+            }
+            if unit.normalized_start != range.display_start && !mapped {
+                return Err(TextRunError::InvalidSourceMap);
+            }
+            mapped = true;
+            units.push(SourceUnit {
+                normalized_end: normalized_offset.saturating_add(unit.normalized_end),
+                source_start: source_offset.saturating_add(range.source_start),
+                source_end: source_offset.saturating_add(range.source_end),
+                source_utf16_start: source_utf16_offset.saturating_add(source_utf16_start),
+                source_utf16_end: source_utf16_offset.saturating_add(source_utf16_end),
+                replacement: unit.replacement,
+            });
+        }
+        if !mapped {
+            return Err(TextRunError::InvalidSourceMap);
+        }
+        display_cursor = range.display_end;
+        source_cursor = range.source_end;
+    }
+    append_identity_units(
+        &mut units,
+        decoded,
+        display,
+        display_cursor,
+        display.len(),
+        source,
+        source_cursor,
+        source.len(),
+        &source_utf16_boundaries,
+        normalized_offset,
+        source_offset,
+        source_utf16_offset,
+    )?;
+    if display_cursor > display.len() || source_cursor > source.len() {
+        return Err(TextRunError::InvalidSourceMap);
+    }
+    if display.len().saturating_sub(display_cursor) != source.len().saturating_sub(source_cursor) {
+        return Err(TextRunError::InvalidSourceMap);
+    }
+    Ok(units)
+}
+
+fn append_identity_units(
+    units: &mut Vec<SourceUnit>,
+    decoded: &crate::unicode::DecodedText,
+    display: &[u8],
+    display_start: usize,
+    display_end: usize,
+    source: &[u8],
+    source_start: usize,
+    source_end: usize,
+    source_utf16_boundaries: &[usize],
+    normalized_offset: usize,
+    source_offset: usize,
+    source_utf16_offset: usize,
+) -> Result<(), TextRunError> {
+    if display_end < display_start
+        || source_start > source.len()
+        || source_end < source_start
+        || source_end > source.len()
+        || display_end.saturating_sub(display_start) != source_end.saturating_sub(source_start)
+    {
+        return Err(TextRunError::InvalidSourceMap);
+    }
+    let length = display_end.saturating_sub(display_start);
+    if source_start.saturating_add(length) > source.len()
+        || display.get(display_start..display_end) != source.get(source_start..source_end)
+    {
+        return Err(TextRunError::InvalidSourceMap);
+    }
+    for unit in &decoded.units {
+        if unit.normalized_start < display_start || unit.normalized_end > display_end {
+            continue;
+        }
+        let relative_start = unit.normalized_start - display_start;
+        let relative_end = unit.normalized_end - display_start;
+        let source_unit_start =
+            source_start.checked_add(relative_start).ok_or(TextRunError::InvalidSourceMap)?;
+        let source_unit_end =
+            source_start.checked_add(relative_end).ok_or(TextRunError::InvalidSourceMap)?;
+        let source_utf16_start = *source_utf16_boundaries
+            .get(source_unit_start)
+            .ok_or(TextRunError::InvalidSourceMap)?;
+        let source_utf16_end =
+            *source_utf16_boundaries.get(source_unit_end).ok_or(TextRunError::InvalidSourceMap)?;
+        units.push(SourceUnit {
+            normalized_end: normalized_offset.saturating_add(unit.normalized_end),
+            source_start: source_offset.saturating_add(source_unit_start),
+            source_end: source_offset.saturating_add(source_unit_end),
+            source_utf16_start: source_utf16_offset.saturating_add(source_utf16_start),
+            source_utf16_end: source_utf16_offset.saturating_add(source_utf16_end),
+            replacement: unit.replacement,
+        });
+    }
+    Ok(())
+}
+
+fn source_utf16_boundaries(source: &str) -> Vec<usize> {
+    let mut boundaries = vec![0; source.len().saturating_add(1)];
+    let mut utf16_offset = 0usize;
+    for (start, character) in source.char_indices() {
+        boundaries[start] = utf16_offset;
+        utf16_offset = utf16_offset.saturating_add(character.len_utf16());
+        boundaries[start.saturating_add(character.len_utf8())] = utf16_offset;
+    }
+    boundaries
 }
 
 fn materialize_atoms(
@@ -1156,6 +1512,8 @@ fn materialize_atoms(
         };
         let source_start = first_unit.source_start;
         let source_end = last_unit.source_end;
+        let source_utf16_start = first_unit.source_utf16_start;
+        let source_utf16_end = last_unit.source_utf16_end;
         let replacement =
             source_units[cluster_unit_start..source_unit_index].iter().any(|unit| unit.replacement);
         while style_ranges.get(style_index).is_some_and(|range| source_start >= range.end) {
@@ -1177,6 +1535,9 @@ fn materialize_atoms(
             },
             source_start,
             source_end,
+            source_utf16_start,
+            source_utf16_end,
+            source_tracked: style_range.source_tracked,
             width: if cluster.kind == UnicodeClusterKind::HardBreak {
                 0
             } else {
@@ -1190,6 +1551,9 @@ fn materialize_atoms(
                 style_range.run_index,
                 source_start,
                 source_end,
+                source_utf16_start,
+                source_utf16_end,
+                style_range.source_tracked,
                 &cluster.text,
             ),
         });
@@ -1204,6 +1568,9 @@ impl GlyphId {
         run_index: usize,
         source_start: usize,
         source_end: usize,
+        source_utf16_start: usize,
+        source_utf16_end: usize,
+        source_tracked: bool,
         text: &str,
     ) -> Self {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
@@ -1211,7 +1578,15 @@ impl GlyphId {
             hash ^= u64::from(*byte);
             hash = hash.wrapping_mul(0x0100_0000_01b3);
         }
-        for value in [style.id(), run_index as u64, source_start as u64, source_end as u64] {
+        for value in [
+            style.id(),
+            run_index as u64,
+            source_start as u64,
+            source_end as u64,
+            source_utf16_start as u64,
+            source_utf16_end as u64,
+            u64::from(source_tracked),
+        ] {
             for byte in value.to_le_bytes() {
                 hash ^= u64::from(byte);
                 hash = hash.wrapping_mul(0x0100_0000_01b3);
@@ -1317,6 +1692,8 @@ pub enum TextRunError {
     InvalidSelection { start: usize, end: usize },
     /// A cursor exceeded the concatenated source length.
     InvalidCursor { actual: usize, maximum: usize },
+    /// A display run did not provide an ordered source mapping.
+    InvalidSourceMap,
     /// A span did not fit the destination grid.
     InvalidSpan { row: usize, column: usize, width: usize },
 }
@@ -1348,6 +1725,7 @@ impl fmt::Display for TextRunError {
             Self::InvalidCursor { actual, maximum } => {
                 write!(formatter, "text cursor offset {actual} exceeds {maximum}")
             }
+            Self::InvalidSourceMap => formatter.write_str("text run source mapping is invalid"),
             Self::InvalidSpan { row, column, width } => {
                 write!(formatter, "text span at ({row},{column}) has invalid width {width}")
             }
@@ -1394,6 +1772,7 @@ mod tests {
         assert_eq!(frame.spans().len(), 1);
         assert_eq!(frame.spans()[0].text(), "👩‍🔬");
         assert_eq!(frame.spans()[0].source_range(), (0, 11));
+        assert_eq!(frame.spans()[0].source_utf16_range(), (0, 5));
         assert_eq!(frame.spans()[0].style(), TextStyle::new(1));
         assert_eq!(buffer.runs()[1].style(), TextStyle::new(2));
     }
@@ -1411,9 +1790,11 @@ mod tests {
         assert_eq!(frame.spans().len(), 2);
         assert_eq!(frame.spans()[0].text(), "e\u{301}");
         assert_eq!(frame.spans()[0].source_range(), (0, 3));
+        assert_eq!(frame.spans()[0].source_utf16_range(), (0, 2));
         assert_eq!(frame.spans()[0].style(), TextStyle::new(1));
         assert_eq!(frame.spans()[1].text(), "b");
         assert_eq!(frame.spans()[1].source_range(), (5, 6));
+        assert_eq!(frame.spans()[1].source_utf16_range(), (4, 5));
         assert_eq!(frame.spans()[1].style(), TextStyle::new(5));
     }
 
@@ -1512,6 +1893,9 @@ mod tests {
             text: Arc::from("x"),
             source_start: 0,
             source_end: 1,
+            source_utf16_start: 0,
+            source_utf16_end: 1,
+            source_tracked: true,
             glyph: frame.spans()[0].glyph_id(),
             style: TextStyle::new(2),
             selected: false,
@@ -1537,6 +1921,9 @@ mod tests {
             text: Arc::from("x"),
             source_start: 1,
             source_end: 2,
+            source_utf16_start: 1,
+            source_utf16_end: 2,
+            source_tracked: true,
             glyph: frame.spans()[0].glyph_id(),
             style: TextStyle::new(2),
             selected: false,
@@ -1559,6 +1946,7 @@ mod tests {
         let frame = buffer.layout(8, options).expect("layout");
 
         assert_eq!(frame.spans()[1].source_range(), (1, 4));
+        assert_eq!(frame.spans()[1].source_utf16_range(), (1, 2));
         assert!(frame.spans()[1].selected());
         assert!(frame.spans()[1].cursor());
         assert_eq!(frame.cursor().expect("cursor").column(), 1);
@@ -1577,5 +1965,55 @@ mod tests {
         );
         assert_eq!(frame.spans()[1].width(), 3);
         assert_eq!(frame.spans()[2].row(), 1);
+    }
+
+    #[test]
+    fn mapped_display_ranges_retain_utf16_source_offsets() {
+        let mapped = TextRun::new_with_source_map(
+            "x",
+            "界",
+            vec![super::SourceMapRange {
+                display_start: 0,
+                display_end: 1,
+                source_start: 0,
+                source_end: 3,
+            }],
+            TextStyle::new(9),
+        )
+        .expect("mapped run");
+        let buffer = TextRunBuffer::new(&[mapped], default_unicode_profile()).expect("buffer");
+        let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
+
+        assert_eq!(frame.spans()[0].source_range(), (0, 3));
+        assert_eq!(frame.spans()[0].source_utf16_range(), (0, 1));
+    }
+
+    #[test]
+    fn concatenated_runs_accumulate_utf16_offsets_independently_of_utf8_width() {
+        let buffer = TextRunBuffer::new(&[run("a", 1), run("👩", 2)], default_unicode_profile())
+            .expect("buffer");
+        let frame = buffer.layout(8, TextLayoutOptions::default()).expect("layout");
+
+        assert_eq!(frame.spans()[0].source_range(), (0, 1));
+        assert_eq!(frame.spans()[0].source_utf16_range(), (0, 1));
+        assert_eq!(frame.spans()[1].source_range(), (1, 5));
+        assert_eq!(frame.spans()[1].source_utf16_range(), (1, 3));
+    }
+
+    #[test]
+    fn glyph_identity_includes_source_metadata() {
+        let tracked = TextRunBuffer::new(&[run("x", 1)], default_unicode_profile())
+            .expect("tracked buffer")
+            .layout(4, TextLayoutOptions::default())
+            .expect("tracked layout");
+        let untracked = TextRunBuffer::new(
+            &[TextRun::new_untracked("x", TextStyle::new(1)).expect("untracked run")],
+            default_unicode_profile(),
+        )
+        .expect("untracked buffer")
+        .layout(4, TextLayoutOptions::default())
+        .expect("untracked layout");
+
+        assert_ne!(tracked.spans()[0].glyph_id(), untracked.spans()[0].glyph_id());
     }
 }

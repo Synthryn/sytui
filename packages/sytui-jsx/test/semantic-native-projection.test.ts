@@ -5,6 +5,7 @@ import {
   Input,
   Overlay,
   Portal,
+  Text,
   View,
   createElement,
   lowerSemanticTreeWithMetadata,
@@ -138,6 +139,33 @@ describe("semantic native projection", () => {
     const focused = requiredProjection(focusedResult);
     const reprojected = projectNativeTree(focused.nativeRoot);
     expect(reprojected.props).toMatchObject({ inputFocused: true, inputCursor: 2 });
+  });
+
+  it("retains bounded source mappings for themed glyph replacements", () => {
+    const projected = project(Text({ text: "a─😀─", glyph: "horizontal" }));
+    const nativeRoot = projectNativeTree(projected.nativeRoot, undefined, { ascii: true });
+
+    expect(nativeRoot.props).toMatchObject({
+      text: "a-😀-",
+      nativeSourceText: "a─😀─",
+      nativeSourceMap: "1,2,1,4;6,7,8,11",
+    });
+  });
+
+  it("does not attribute generated labels or placeholders to authored source", () => {
+    const placeholder = project(Input({ placeholder: "enter" }));
+    const label = project(View({ label: "status" }));
+    const nativePlaceholder = projectNativeTree(placeholder.nativeRoot);
+    const nativeLabel = projectNativeTree(label.nativeRoot);
+
+    expect(nativePlaceholder.props).toMatchObject({
+      text: "enter",
+      nativeSourceTracked: false,
+    });
+    expect(nativeLabel.props).toMatchObject({
+      text: "status",
+      nativeSourceTracked: false,
+    });
   });
 
   it("keeps custom and portal surfaces while excluding synthetic wrappers from bindings", () => {

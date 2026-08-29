@@ -4,12 +4,17 @@ use std::{collections::BTreeMap, fmt, mem::size_of};
 
 use sytui_protocol::{NodeId, PropertyValue};
 
+use crate::text_runs::SourceMapRange;
 use crate::{
     AnsiEncodeError, AnsiEncodeOptions, AnsiFrame, CompositeFrame, CompositorError, EngineError,
     EngineState, FrameDiff, FrameDiffError, LayoutRect, LayoutResult, NodeKind, PaintSurface,
     ScreenBuffer, TextCell, TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer,
     TextRunError, TextSelection, TextStyle, UnicodeProfile, VisualLayer, compose, diff_frames,
 };
+
+const NATIVE_SOURCE_TEXT: &str = "nativeSourceText";
+const NATIVE_SOURCE_MAP: &str = "nativeSourceMap";
+const NATIVE_SOURCE_TRACKED: &str = "nativeSourceTracked";
 
 /// Inputs selected for one coherent retained frame build.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -247,7 +252,7 @@ fn build_layout_composite(
             let frame = if let Some(frame) = overlay_frames.get(&key) {
                 frame.clone()
             } else {
-                let run = TextRun::new(text, crate::render::compact_style_for_node(node))?;
+                let run = text_run_for_node(node, text)?;
                 let buffer = TextRunBuffer::new(&[run], options.profile)?;
                 let frame = buffer.layout_with_row_limit(
                     plan.width,
@@ -588,7 +593,7 @@ fn materialize_surface_for_node(
             "layout placement width cannot be represented by the frame pipeline",
         ))
     })?;
-    let run = TextRun::new(text, crate::render::compact_style_for_node(node))?;
+    let run = text_run_for_node(node, text)?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
     let layout_options = input_layout_options(node, text, buffer.source_length())?;
     let frame = if let Some((top_line, left_column)) = input_viewport(node)? {
@@ -602,6 +607,92 @@ fn materialize_surface_for_node(
         buffer.layout(width, layout_options)?
     };
     Ok(Some(surface_for_frame(frame, placement, content_clip, layer)))
+}
+
+fn text_run_for_node(
+    node: &crate::node::RetainedNode,
+    text: &str,
+) -> Result<TextRun, FramePipelineError> {
+    let style = crate::render::compact_style_for_node(node);
+    let tracked = match node.properties.get(NATIVE_SOURCE_TRACKED) {
+        None => true,
+        Some(PropertyValue::Bool(value)) => *value,
+        Some(_) => {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "native source tracking metadata must be boolean",
+            )));
+        }
+    };
+    let source_text = match node.properties.get(NATIVE_SOURCE_TEXT) {
+        None => None,
+        Some(PropertyValue::Text(value)) => Some(value.as_str()),
+        Some(_) => {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "native source text metadata must be text",
+            )));
+        }
+    };
+    let source_map = match node.properties.get(NATIVE_SOURCE_MAP) {
+        None => None,
+        Some(PropertyValue::Text(value)) => Some(parse_source_map(value.as_str())?),
+        Some(_) => {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "native source mapping metadata must be text",
+            )));
+        }
+    };
+    if let Some(source_map) = source_map {
+        let source_text = source_text.ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "native source mapping metadata requires source text",
+            ))
+        })?;
+        if !tracked {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "native source mappings must remain tracked",
+            )));
+        }
+        return Ok(TextRun::new_with_source_map(text, source_text, source_map, style)?);
+    }
+    if let Some(source_text) = source_text {
+        if source_text != text {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "native source text metadata differs without a source mapping",
+            )));
+        }
+    }
+    if tracked { Ok(TextRun::new(text, style)?) } else { Ok(TextRun::new_untracked(text, style)?) }
+}
+
+fn parse_source_map(value: &str) -> Result<Vec<SourceMapRange>, FramePipelineError> {
+    if value.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut ranges = Vec::new();
+    for record in value.split(';') {
+        let mut fields = record.split(',');
+        let display_start = parse_source_offset(fields.next())?;
+        let display_end = parse_source_offset(fields.next())?;
+        let source_start = parse_source_offset(fields.next())?;
+        let source_end = parse_source_offset(fields.next())?;
+        if fields.next().is_some() {
+            return Err(invalid_source_map_error());
+        }
+        ranges.push(SourceMapRange { display_start, display_end, source_start, source_end });
+    }
+    Ok(ranges)
+}
+
+fn parse_source_offset(value: Option<&str>) -> Result<usize, FramePipelineError> {
+    let value = value.ok_or_else(invalid_source_map_error)?;
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(invalid_source_map_error());
+    }
+    value.parse::<usize>().map_err(|_| invalid_source_map_error())
+}
+
+fn invalid_source_map_error() -> FramePipelineError {
+    FramePipelineError::Text(TextRunError::InvalidSourceMap)
 }
 
 fn input_layout_options(
@@ -622,7 +713,7 @@ fn input_layout_options(
     } else {
         None
     };
-    if text.len() != source_length {
+    if node.properties.contains_key("value") && text.len() != source_length {
         return Err(FramePipelineError::Engine(EngineError::internal(
             "input text source length changed during native materialization",
         )));
@@ -723,7 +814,7 @@ fn collect_text_runs(
         if !runs.is_empty() {
             runs.push(TextRun::new("\n", TextStyle::default())?);
         }
-        runs.push(TextRun::new(text, crate::render::compact_style_for_node(node))?);
+        runs.push(text_run_for_node(node, text)?);
     }
     for child in &node.children {
         let child = state.nodes.get(child).ok_or_else(|| {

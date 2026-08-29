@@ -52,6 +52,38 @@ describe("native frame validation", () => {
       "native frame span 2 overlaps another span",
     );
   });
+
+  it("preserves paired bounded source offsets", () => {
+    const value = validFrame();
+    spans(value)[0] = {
+      id: "1",
+      row: 0,
+      column: 0,
+      width: 2,
+      text: "ab",
+      style_id: "0",
+      source_start: 1,
+      source_end: 3,
+    };
+
+    expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.spans[0]).toMatchObject({
+      sourceStart: 1,
+      sourceEnd: 3,
+    });
+  });
+
+  it.each([
+    { source_start: 1 },
+    { source_start: 3, source_end: 1 },
+    { source_start: 65_537, source_end: 65_538 },
+  ])("rejects malformed source offsets %#", (offsets) => {
+    const value = validFrame();
+    Object.assign(spans(value)[0], offsets);
+
+    expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrowError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+    );
+  });
 });
 
 function validFrame(): Record<string, unknown> {

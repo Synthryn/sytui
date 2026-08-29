@@ -9,6 +9,8 @@ export interface NativeFrameSpan {
   readonly width: number;
   readonly text: string;
   readonly styleId: string;
+  readonly sourceStart: number | null;
+  readonly sourceEnd: number | null;
 }
 
 export interface NativeFrameCell {
@@ -37,6 +39,7 @@ export interface NativeFrameSnapshot {
 const MAX_NATIVE_FRAME_DIMENSION = 32_768;
 const MAX_NATIVE_FRAME_CELLS = 1_000_000;
 const MAX_NATIVE_FRAME_SPAN_TEXT = 1_000_000;
+const MAX_NATIVE_FRAME_SOURCE_OFFSET = 65_536;
 const MAX_NATIVE_UINT64 = (1n << 64n) - 1n;
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -243,6 +246,16 @@ function nativeFrameSpan(
     `native frame span ${index} style ID`,
     artifactPath,
   );
+  const sourceStart = nativeFrameNullableOffset(
+    value.source_start ?? value.sourceStart ?? null,
+    `native frame span ${index} source start`,
+    artifactPath,
+  );
+  const sourceEnd = nativeFrameNullableOffset(
+    value.source_end ?? value.sourceEnd ?? null,
+    `native frame span ${index} source end`,
+    artifactPath,
+  );
   if (
     !isSafeCount(width) ||
     width < 1 ||
@@ -250,7 +263,9 @@ function nativeFrameSpan(
     typeof text !== "string" ||
     text.length < 1 ||
     text.length > MAX_NATIVE_FRAME_SPAN_TEXT ||
-    spanIds.has(id)
+    spanIds.has(id) ||
+    (sourceStart === null) !== (sourceEnd === null) ||
+    (sourceStart !== null && sourceEnd !== null && sourceEnd <= sourceStart)
   ) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -259,7 +274,23 @@ function nativeFrameSpan(
     );
   }
   spanIds.add(id);
-  return Object.freeze({ id, row, column, width, text, styleId });
+  return Object.freeze({ id, row, column, width, text, styleId, sourceStart, sourceEnd });
+}
+
+function nativeFrameNullableOffset(
+  value: unknown,
+  label: string,
+  artifactPath: string,
+): number | null {
+  if (value === null || value === undefined) return null;
+  if (!isSafeCount(value) || value > MAX_NATIVE_FRAME_SOURCE_OFFSET) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `${label} is outside the native source offset limit`,
+      artifactPath,
+    );
+  }
+  return value;
 }
 
 function nativeFrameCell(
