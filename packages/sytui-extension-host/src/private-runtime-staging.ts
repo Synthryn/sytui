@@ -394,18 +394,16 @@ function reclaimPrivateRuntimeOwnerlessStagingEntry(
     )
       return false;
     const stagedDirectory = join(protectedStagingDirectory, "directory");
+    const removeDirectoryEntry =
+      process.platform === "linux"
+        ? removePrivateRuntimeDirectoryEntry
+        : removePrivateRuntimeDirectoryEntryAttested;
     const stagedStats = optionalPrivateRuntimeStats(stagedDirectory, budget);
     if (stagedStats !== null) {
       if (
         !matchesPrivateRuntimeDirectoryStats(stagedStats, identity) ||
         !isPrivateRuntimeDirectoryEmpty(stagedDirectory, budget) ||
-        !removePrivateRuntimeDirectoryEntry(
-          stagingDescriptor,
-          "directory",
-          identity,
-          budget,
-          stagedDirectory,
-        )
+        !removeDirectoryEntry(stagingDescriptor, "directory", identity, budget, stagedDirectory)
       )
         return false;
       syncPrivateRuntimeDirectory(stagingDescriptor, budget);
@@ -419,13 +417,7 @@ function reclaimPrivateRuntimeOwnerlessStagingEntry(
     consumeCleanupBudget(budget);
     if (!matchesPrivateRuntimeRoot(rootDescriptor, rootIdentity)) return false;
     if (
-      !removePrivateRuntimeDirectoryEntry(
-        rootDescriptor,
-        name,
-        stageOwnership,
-        budget,
-        protectedStagingDirectory,
-      )
+      !removeDirectoryEntry(rootDescriptor, name, stageOwnership, budget, protectedStagingDirectory)
     )
       return false;
     syncPrivateRuntimeDirectory(rootDescriptor, budget);
