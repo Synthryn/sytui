@@ -1,10 +1,4 @@
-import {
-  SYTUI_CORE_REVISION,
-  isContractIdentifier,
-  isSha256Digest,
-  normalizeJsonValue,
-  serializeCanonicalJson,
-} from "@sytui/spec";
+import { SYTUI_CORE_REVISION, isContractIdentifier, isSha256Digest } from "@sytui/spec";
 import {
   componentFailure,
   componentSuccess,
@@ -40,8 +34,9 @@ import {
   isDetachedArray,
   type JsonPreflightLimits,
 } from "./detached-record.ts";
-import { decodeCanonicalBase64, encodeUtf8, sha256Hex } from "./trusted-bytes.ts";
+import { decodeCanonicalBase64, sha256Hex } from "./trusted-bytes.ts";
 import { SupervisedComponentBase } from "./supervisor-base.ts";
+import { canonicalManifestDigest } from "./canonical-manifest.ts";
 
 const SYSTEM_CLOCK: ComponentHostClock = { now: (): number => Date.now() };
 const REFLECT_APPLY = Reflect.apply;
@@ -620,12 +615,6 @@ function instantiateRestartRunner(
   return runnerHandle.instantiate(trustedArtifact, createProcessOptions());
 }
 
-function canonicalManifestDigest(manifest: ComponentHostAdmission["manifest"]): string {
-  const normalized = normalizeJsonValue(manifest);
-  if (!normalized.ok) throw new TypeError("admitted Component manifest is not canonical JSON");
-  return sha256Hex(encodeUtf8(serializeCanonicalJson(normalized.value)));
-}
-
 function verifyTrustedArtifact(
   manifest: ComponentHostAdmission["manifest"],
   artifact: TrustedArtifact,
@@ -642,6 +631,13 @@ function verifyTrustedArtifact(
     );
   }
   const canonicalManifest = canonicalManifestDigest(manifest);
+  if (canonicalManifest === null) {
+    return trustFailure(
+      manifest,
+      "a detached canonical manifest with a stable SHA-256 digest",
+      "manifest canonicalization failed",
+    );
+  }
   if (artifact.manifestDigest !== canonicalManifest) {
     return trustFailure(
       manifest,
