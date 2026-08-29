@@ -884,9 +884,12 @@ const lifecycleResult = extensionHost.createComponentSupervisor(
 );
 assert.equal(lifecycleResult.ok, true, "packed extension host supervisor admission failed");
 const lifecycleHost = lifecycleResult.value;
-const lifecycleStart = await lifecycleHost.start();
-assert.equal(lifecycleStart.ok, true, "packed extension host start failed");
-assert.equal(lifecycleStart.value.generation, "1", "packed extension host started at the wrong generation");
+assertSupervisorFacadeIsImmutable(lifecycleHost);
+const lifecycleStart = lifecycleHost.start();
+assertSupervisorFacadeIsImmutable(lifecycleHost);
+const lifecycleStartResult = await lifecycleStart;
+assert.equal(lifecycleStartResult.ok, true, "packed extension host start failed");
+assert.equal(lifecycleStartResult.value.generation, "1", "packed extension host started at the wrong generation");
 const lifecycleTurn = await lifecycleHost.dispatch({
   instanceId: "packed.instance",
   generation: "1",
@@ -963,6 +966,39 @@ function mutateTrustedBoundaryAccessors() {
     environmentSnapshot,
     "trusted environment mutation persisted into the private cache",
   );
+}
+
+function assertSupervisorFacadeIsImmutable(host) {
+  assert.equal(Object.getPrototypeOf(host), null, "supervisor facade retained a mutable prototype");
+  assert.equal(Object.isExtensible(host), false, "supervisor facade remained extensible");
+  assert.equal(Object.isFrozen(host), true, "supervisor facade was not frozen");
+  for (const property of [
+    "runner",
+    "executionGate",
+    "admission",
+    "lifecycleTail",
+    "activeLifecycleId",
+    "lifecycleEpoch",
+    "phase",
+    "generation",
+  ]) {
+    const replacement = {};
+    assert.equal(
+      Reflect.set(host, property, replacement),
+      false,
+      "supervisor authority field accepted replacement: " + property,
+    );
+    assert.equal(
+      Reflect.defineProperty(host, property, { value: replacement }),
+      false,
+      "supervisor authority field accepted reflective definition: " + property,
+    );
+    assert.equal(
+      Object.hasOwn(host, property),
+      false,
+      "supervisor facade exposed an authority field: " + property,
+    );
+  }
 }
 
 function mutateTrustedRecord(value) {

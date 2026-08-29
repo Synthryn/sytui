@@ -8,7 +8,7 @@ import {
 } from "../../src/contracts.ts";
 import { admitComponentHost } from "../../src/policy.ts";
 import { SupervisedComponent } from "../../src/supervised-component.ts";
-import type { ComponentSupervisor } from "../../src/supervisor.ts";
+import { createSupervisorFacade, type ComponentSupervisor } from "../../src/supervisor.ts";
 
 export function createComponentSupervisorForTest(
   manifest: unknown,
@@ -38,5 +38,7 @@ export function createComponentSupervisorForTest(
   const clock = options.clock ?? {
     now: (): number => options.nowEpochMs ?? Date.now(),
   };
-  return componentSuccess(new SupervisedComponent(admission.value, runner, executionGate, clock));
+  return componentSuccess(
+    createSupervisorFacade(new SupervisedComponent(admission.value, runner, executionGate, clock)),
+  );
 }

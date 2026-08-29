@@ -348,6 +348,36 @@ function artifactRecord(value: unknown): Readonly<Record<string, unknown>> {
 }
 
 describe("SyTUI supervised Component test host", () => {
+  it("keeps authority and lifecycle state outside the immutable supervisor facade", async () => {
+    const runner = new DeferredComponentRunner();
+    const host = createHost(runner);
+    const publicHost = host;
+    const replacement = {};
+
+    expect(Object.getPrototypeOf(publicHost)).toBeNull();
+    expect(Object.isFrozen(publicHost)).toBe(true);
+    for (const property of [
+      "runner",
+      "executionGate",
+      "admission",
+      "lifecycleTail",
+      "activeLifecycleId",
+      "lifecycleEpoch",
+      "phase",
+      "generation",
+    ]) {
+      expect(Reflect.set(publicHost, property, replacement)).toBe(false);
+      expect(Reflect.defineProperty(publicHost, property, { value: replacement })).toBe(false);
+    }
+
+    const starting = host.start();
+    await flushLifecycle();
+    expect(runner.starts).toHaveLength(1);
+    runner.resolveStart();
+    expect(requireSuccess(await starting)).toMatchObject({ generation: "1" });
+    expect(host.snapshot.phase).toBe("running");
+  });
+
   it("linearizes concurrent starts without duplicating runner startup", async () => {
     const runner = new DeferredComponentRunner();
     const host = createHost(runner);

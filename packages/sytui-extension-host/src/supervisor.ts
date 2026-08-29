@@ -45,6 +45,9 @@ import { decodeCanonicalBase64, encodeUtf8, sha256Hex } from "./trusted-bytes.ts
 const SYSTEM_CLOCK: ComponentHostClock = { now: (): number => Date.now() };
 const REFLECT_APPLY = Reflect.apply;
 const STRING_CHAR_CODE_AT = String.prototype["charCodeAt"];
+const OBJECT_DEFINE_PROPERTY = Object.defineProperty;
+const OBJECT_PREVENT_EXTENSIONS = Object.preventExtensions;
+const OBJECT_SET_PROTOTYPE_OF = Object.setPrototypeOf;
 
 const COMPONENT_RUNNER_HANDLE_TOKEN = {};
 let readRunnerHandleBinding: (candidate: ComponentRunnerHandle) => RunnerHandleRecord | null = () =>
@@ -256,8 +259,12 @@ function createSupervisor(
       });
     const processOptions = createProcessOptions();
     isolatedRunner = runnerHandle.instantiate(trustedArtifact, processOptions);
-    return componentSuccess(
-      new SupervisedComponent(admission.value, isolatedRunner, executionGate, clock, () =>
+    const component = new SupervisedComponent(
+      admission.value,
+      isolatedRunner,
+      executionGate,
+      clock,
+      () =>
         instantiateRestartRunner(
           runnerHandle,
           admission.value.manifest,
@@ -265,8 +272,8 @@ function createSupervisor(
           currentPlatform,
           createProcessOptions,
         ),
-      ),
     );
+    return componentSuccess(createSupervisorFacade(component));
   } catch {
     return componentFailure(
       "SYTUI_COMPONENT_RUNNER_DIED",
@@ -279,6 +286,50 @@ function createSupervisor(
       "never",
     );
   }
+}
+
+export function createSupervisorFacade(component: SupervisedComponent): ComponentSupervisor {
+  const start = component.start.bind(component);
+  const dispatch = component.dispatch.bind(component);
+  const completeTask = component.completeTask.bind(component);
+  const cancelTask = component.cancelTask.bind(component);
+  const restart = component.restart.bind(component);
+  const close = component.close.bind(component);
+  const facade: ComponentSupervisor = {
+    get snapshot(): ComponentSupervisorSnapshot {
+      return component.snapshot;
+    },
+    start,
+    dispatch,
+    completeTask,
+    cancelTask,
+    restart,
+    close,
+  };
+
+  OBJECT_DEFINE_PROPERTY(facade, "snapshot", {
+    configurable: false,
+    enumerable: true,
+    get: (): ComponentSupervisorSnapshot => component.snapshot,
+  });
+  for (const property of [
+    "start",
+    "dispatch",
+    "completeTask",
+    "cancelTask",
+    "restart",
+    "close",
+  ] as const) {
+    OBJECT_DEFINE_PROPERTY(facade, property, {
+      configurable: false,
+      enumerable: true,
+      writable: false,
+      value: facade[property],
+    });
+  }
+  OBJECT_SET_PROTOTYPE_OF(facade, null);
+  OBJECT_PREVENT_EXTENSIONS(facade);
+  return facade;
 }
 
 function processBoundaryAdmissionFailure(

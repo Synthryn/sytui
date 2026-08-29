@@ -416,9 +416,9 @@ export class ProcessComponentRunner implements ComponentRunner {
         return;
       }
       if (this.#input.byteLength < payloadBytes + 4) return;
-      const payload = decodeUtf8(copyBytes(this.#input, 4, payloadBytes + 4));
-      this.#input = copyBytes(this.#input, payloadBytes + 4);
       try {
+        const payload = decodeUtf8(copyBytes(this.#input, 4, payloadBytes + 4));
+        this.#input = copyBytes(this.#input, payloadBytes + 4);
         this.#receive(JSON.parse(payload) as unknown);
       } catch {
         this.#protocolFailure();
