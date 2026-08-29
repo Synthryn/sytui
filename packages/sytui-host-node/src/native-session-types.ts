@@ -1,13 +1,6 @@
 import type { NativeSessionHandle } from "./native.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 
-export type HostEngineKind = "native" | "typescript";
-
-export interface HostEngineSelectionOptions {
-  readonly engine?: HostEngineKind;
-  readonly allowTypeScriptEngine?: boolean;
-}
-
 export interface NativeSessionOptions {
   readonly headless?: boolean;
 }
