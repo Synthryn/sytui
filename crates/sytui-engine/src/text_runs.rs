@@ -1297,6 +1297,7 @@ struct SourceUnitContext<'a> {
     decoded: &'a crate::unicode::DecodedText,
     display: &'a [u8],
     source: &'a [u8],
+    source_text: &'a str,
     source_utf16_boundaries: &'a [usize],
     normalized_offset: usize,
     source_offset: usize,
@@ -1311,28 +1312,12 @@ fn source_units_for_run(
     source_utf16_offset: usize,
 ) -> Result<Vec<SourceUnit>, TextRunError> {
     let Some(ranges) = run.source_map() else {
-        let mut source_utf16_cursor = 0usize;
-        let mut units = Vec::with_capacity(decoded.units.len());
-        for unit in &decoded.units {
-            let character = decoded
-                .text
-                .get(unit.normalized_start..unit.normalized_end)
-                .ok_or(TextRunError::InvalidSourceMap)?;
-            let character_utf16_length = character.encode_utf16().count();
-            let source_utf16_start = source_utf16_cursor;
-            source_utf16_cursor = source_utf16_cursor.checked_add(character_utf16_length).ok_or(
-                TextRunError::InputTooLarge { actual: usize::MAX, maximum: MAX_TEXT_BUFFER_BYTES },
-            )?;
-            units.push(SourceUnit {
-                normalized_end: normalized_offset.saturating_add(unit.normalized_end),
-                source_start: source_offset.saturating_add(unit.source_start),
-                source_end: source_offset.saturating_add(unit.source_end),
-                source_utf16_start: source_utf16_offset.saturating_add(source_utf16_start),
-                source_utf16_end: source_utf16_offset.saturating_add(source_utf16_cursor),
-                replacement: unit.replacement,
-            });
-        }
-        return Ok(units);
+        return source_units_for_decoded_run(
+            decoded,
+            normalized_offset,
+            source_offset,
+            source_utf16_offset,
+        );
     };
     let source = run.source_bytes();
     let source_text = std::str::from_utf8(source).map_err(|_| TextRunError::InvalidSourceMap)?;
@@ -1342,32 +1327,70 @@ fn source_units_for_run(
         decoded,
         display,
         source,
+        source_text,
         source_utf16_boundaries: &source_utf16_boundaries,
         normalized_offset,
         source_offset,
         source_utf16_offset,
     };
+    source_units_for_mapped_run(&context, ranges)
+}
+
+fn source_units_for_decoded_run(
+    decoded: &crate::unicode::DecodedText,
+    normalized_offset: usize,
+    source_offset: usize,
+    source_utf16_offset: usize,
+) -> Result<Vec<SourceUnit>, TextRunError> {
+    let mut source_utf16_cursor = 0usize;
     let mut units = Vec::with_capacity(decoded.units.len());
+    for unit in &decoded.units {
+        let character = decoded
+            .text
+            .get(unit.normalized_start..unit.normalized_end)
+            .ok_or(TextRunError::InvalidSourceMap)?;
+        let character_utf16_length = character.encode_utf16().count();
+        let source_utf16_start = source_utf16_cursor;
+        source_utf16_cursor = source_utf16_cursor.checked_add(character_utf16_length).ok_or(
+            TextRunError::InputTooLarge { actual: usize::MAX, maximum: MAX_TEXT_BUFFER_BYTES },
+        )?;
+        units.push(SourceUnit {
+            normalized_end: normalized_offset.saturating_add(unit.normalized_end),
+            source_start: source_offset.saturating_add(unit.source_start),
+            source_end: source_offset.saturating_add(unit.source_end),
+            source_utf16_start: source_utf16_offset.saturating_add(source_utf16_start),
+            source_utf16_end: source_utf16_offset.saturating_add(source_utf16_cursor),
+            replacement: unit.replacement,
+        });
+    }
+    Ok(units)
+}
+
+fn source_units_for_mapped_run(
+    context: &SourceUnitContext<'_>,
+    ranges: &[SourceMapRange],
+) -> Result<Vec<SourceUnit>, TextRunError> {
+    let mut units = Vec::with_capacity(context.decoded.units.len());
     let mut decoded_unit_cursor = 0_usize;
     let mut display_cursor = 0_usize;
     let mut source_cursor = 0_usize;
     for range in ranges {
         if range.display_start < display_cursor
             || range.display_end <= range.display_start
-            || range.display_end > display.len()
+            || range.display_end > context.display.len()
             || range.source_start < source_cursor
             || range.source_end <= range.source_start
-            || range.source_end > source.len()
-            || !decoded.text.is_char_boundary(range.display_start)
-            || !decoded.text.is_char_boundary(range.display_end)
-            || !source_text.is_char_boundary(range.source_start)
-            || !source_text.is_char_boundary(range.source_end)
+            || range.source_end > context.source.len()
+            || !context.decoded.text.is_char_boundary(range.display_start)
+            || !context.decoded.text.is_char_boundary(range.display_end)
+            || !context.source_text.is_char_boundary(range.source_start)
+            || !context.source_text.is_char_boundary(range.source_end)
         {
             return Err(TextRunError::InvalidSourceMap);
         }
         append_identity_units(
             &mut units,
-            &context,
+            context,
             &mut decoded_unit_cursor,
             display_cursor,
             range.display_start,
@@ -1375,12 +1398,15 @@ fn source_units_for_run(
             range.source_start,
         )?;
         let mapped_start = decoded_unit_cursor;
-        let source_utf16_start = *source_utf16_boundaries
+        let source_utf16_start = *context
+            .source_utf16_boundaries
             .get(range.source_start)
             .ok_or(TextRunError::InvalidSourceMap)?;
-        let source_utf16_end =
-            *source_utf16_boundaries.get(range.source_end).ok_or(TextRunError::InvalidSourceMap)?;
-        while let Some(unit) = decoded.units.get(decoded_unit_cursor) {
+        let source_utf16_end = *context
+            .source_utf16_boundaries
+            .get(range.source_end)
+            .ok_or(TextRunError::InvalidSourceMap)?;
+        while let Some(unit) = context.decoded.units.get(decoded_unit_cursor) {
             if unit.normalized_start < range.display_start {
                 return Err(TextRunError::InvalidSourceMap);
             }
@@ -1394,11 +1420,11 @@ fn source_units_for_run(
                 return Err(TextRunError::InvalidSourceMap);
             }
             units.push(SourceUnit {
-                normalized_end: normalized_offset.saturating_add(unit.normalized_end),
-                source_start: source_offset.saturating_add(range.source_start),
-                source_end: source_offset.saturating_add(range.source_end),
-                source_utf16_start: source_utf16_offset.saturating_add(source_utf16_start),
-                source_utf16_end: source_utf16_offset.saturating_add(source_utf16_end),
+                normalized_end: context.normalized_offset.saturating_add(unit.normalized_end),
+                source_start: context.source_offset.saturating_add(range.source_start),
+                source_end: context.source_offset.saturating_add(range.source_end),
+                source_utf16_start: context.source_utf16_offset.saturating_add(source_utf16_start),
+                source_utf16_end: context.source_utf16_offset.saturating_add(source_utf16_end),
                 replacement: unit.replacement,
             });
             decoded_unit_cursor += 1;
@@ -1411,17 +1437,19 @@ fn source_units_for_run(
     }
     append_identity_units(
         &mut units,
-        &context,
+        context,
         &mut decoded_unit_cursor,
         display_cursor,
-        display.len(),
+        context.display.len(),
         source_cursor,
-        source.len(),
+        context.source.len(),
     )?;
-    if display_cursor > display.len() || source_cursor > source.len() {
+    if display_cursor > context.display.len() || source_cursor > context.source.len() {
         return Err(TextRunError::InvalidSourceMap);
     }
-    if display.len().saturating_sub(display_cursor) != source.len().saturating_sub(source_cursor) {
+    if context.display.len().saturating_sub(display_cursor)
+        != context.source.len().saturating_sub(source_cursor)
+    {
         return Err(TextRunError::InvalidSourceMap);
     }
     Ok(units)
@@ -1567,52 +1595,51 @@ fn materialize_atoms(
             style: style_range.style,
             glyph: GlyphId::new(
                 profile,
-                style_range.style,
-                style_range.run_index,
-                source_start,
-                source_end,
-                source_utf16_start,
-                source_utf16_end,
-                style_range.source_tracked,
-                &cluster.text,
+                &GlyphIdentityInput {
+                    style: style_range.style,
+                    run_index: style_range.run_index,
+                    source_range: (source_start, source_end),
+                    source_utf16_range: (source_utf16_start, source_utf16_end),
+                    source_tracked: style_range.source_tracked,
+                    text: &cluster.text,
+                },
             ),
         });
     }
     atoms
 }
 
+struct GlyphIdentityInput<'a> {
+    style: TextStyle,
+    run_index: usize,
+    source_range: (usize, usize),
+    source_utf16_range: (usize, usize),
+    source_tracked: bool,
+    text: &'a str,
+}
+
 impl GlyphId {
-    fn new(
-        profile: UnicodeProfile,
-        style: TextStyle,
-        run_index: usize,
-        source_start: usize,
-        source_end: usize,
-        source_utf16_start: usize,
-        source_utf16_end: usize,
-        source_tracked: bool,
-        text: &str,
-    ) -> Self {
+    fn new(profile: UnicodeProfile, input: &GlyphIdentityInput<'_>) -> Self {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
         for byte in profile.id.as_bytes() {
             hash ^= u64::from(*byte);
             hash = hash.wrapping_mul(0x0100_0000_01b3);
         }
         for value in [
-            style.id(),
-            run_index as u64,
-            source_start as u64,
-            source_end as u64,
-            source_utf16_start as u64,
-            source_utf16_end as u64,
-            u64::from(source_tracked),
+            input.style.id(),
+            input.run_index as u64,
+            input.source_range.0 as u64,
+            input.source_range.1 as u64,
+            input.source_utf16_range.0 as u64,
+            input.source_utf16_range.1 as u64,
+            u64::from(input.source_tracked),
         ] {
             for byte in value.to_le_bytes() {
                 hash ^= u64::from(byte);
                 hash = hash.wrapping_mul(0x0100_0000_01b3);
             }
         }
-        for byte in text.as_bytes() {
+        for byte in input.text.as_bytes() {
             hash ^= u64::from(*byte);
             hash = hash.wrapping_mul(0x0100_0000_01b3);
         }

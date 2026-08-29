@@ -37,6 +37,32 @@ pub struct ScreenCell {
     cursor: bool,
 }
 
+struct ScreenGlyphInput<'a> {
+    id: GlyphId,
+    text: &'a str,
+    storage: &'a Arc<str>,
+    width: usize,
+    style: TextStyle,
+    source_range: (usize, usize),
+    source_utf16_range: (usize, usize),
+    source_tracked: bool,
+}
+
+impl<'a> ScreenGlyphInput<'a> {
+    fn from_span(span: &'a CellSpan) -> Self {
+        Self {
+            id: span.glyph_id(),
+            text: span.text(),
+            storage: span.text_storage(),
+            width: span.width(),
+            style: span.style(),
+            source_range: span.source_range(),
+            source_utf16_range: span.source_utf16_range(),
+            source_tracked: span.source_tracked(),
+        }
+    }
+}
+
 impl ScreenCell {
     /// Return an empty cell value.
     pub const fn empty() -> Self {
@@ -359,26 +385,10 @@ impl ScreenBuffer {
         column: usize,
     ) -> Result<(), ScreenBufferError> {
         self.validate_span(row, column, span.width())?;
-        self.validate_glyph(
-            span.glyph_id(),
-            span.text(),
-            span.text_storage(),
-            span.width(),
-            span.style(),
-            span.source_range(),
-            span.source_utf16_range(),
-            span.source_tracked(),
-        )?;
+        let glyph_input = ScreenGlyphInput::from_span(span);
+        self.validate_glyph(&glyph_input)?;
         self.clear_span(row, column, span.width());
-        let glyph_index = self.ensure_glyph(
-            span.glyph_id(),
-            span.text_storage(),
-            span.width(),
-            span.style(),
-            span.source_range(),
-            span.source_utf16_range(),
-            span.source_tracked(),
-        );
+        let glyph_index = self.ensure_glyph(&glyph_input);
         for offset in 0..span.width() {
             let index = self
                 .index(row, column.saturating_add(offset))
@@ -420,7 +430,8 @@ impl ScreenBuffer {
         let mut new_glyph_bytes = 0usize;
         for (span_index, span) in frame.spans().iter().enumerate() {
             self.validate_span(span.row(), span.column(), span.width())?;
-            if let Some(previous) = incoming.get(&span.glyph_id()).copied() {
+            let glyph_input = ScreenGlyphInput::from_span(span);
+            if let Some(previous) = incoming.get(&glyph_input.id).copied() {
                 let previous = &frame.spans()[previous];
                 if previous.text() != span.text()
                     || previous.width() != span.width()
@@ -432,18 +443,9 @@ impl ScreenBuffer {
                     return Err(ScreenBufferError::GlyphConflict { id: span.glyph_id() });
                 }
             } else {
-                incoming.insert(span.glyph_id(), span_index);
-                if self.glyph_indexes.contains_key(&span.glyph_id()) {
-                    self.validate_glyph(
-                        span.glyph_id(),
-                        span.text(),
-                        span.text_storage(),
-                        span.width(),
-                        span.style(),
-                        span.source_range(),
-                        span.source_utf16_range(),
-                        span.source_tracked(),
-                    )?;
+                incoming.insert(glyph_input.id, span_index);
+                if self.glyph_indexes.contains_key(&glyph_input.id) {
+                    self.validate_glyph(&glyph_input)?;
                 } else {
                     new_glyphs = new_glyphs.saturating_add(1);
                     new_glyph_bytes = new_glyph_bytes.saturating_add(span.text().len());
@@ -481,34 +483,25 @@ impl ScreenBuffer {
         Ok(())
     }
 
-    fn validate_glyph(
-        &self,
-        id: GlyphId,
-        text: &str,
-        storage: &Arc<str>,
-        width: usize,
-        style: TextStyle,
-        source_range: (usize, usize),
-        source_utf16_range: (usize, usize),
-        source_tracked: bool,
-    ) -> Result<(), ScreenBufferError> {
-        if let Some(index) = self.glyph_indexes.get(&id).copied() {
+    fn validate_glyph(&self, input: &ScreenGlyphInput<'_>) -> Result<(), ScreenBufferError> {
+        if let Some(index) = self.glyph_indexes.get(&input.id).copied() {
             let Some(glyph) = self.glyphs.get(index).and_then(Option::as_ref) else {
-                return Err(ScreenBufferError::MissingGlyph { id });
+                return Err(ScreenBufferError::MissingGlyph { id: input.id });
             };
-            let text_conflicts = !Arc::ptr_eq(&glyph.text, storage) && glyph.text() != text;
+            let text_conflicts =
+                !Arc::ptr_eq(&glyph.text, input.storage) && glyph.text() != input.text;
             if text_conflicts
-                || glyph.width() != width
-                || glyph.style() != style
-                || glyph.source_range() != source_range
-                || glyph.source_utf16_range() != source_utf16_range
-                || glyph.source_tracked() != source_tracked
+                || glyph.width() != input.width
+                || glyph.style() != input.style
+                || glyph.source_range() != input.source_range
+                || glyph.source_utf16_range() != input.source_utf16_range
+                || glyph.source_tracked() != input.source_tracked
             {
-                return Err(ScreenBufferError::GlyphConflict { id });
+                return Err(ScreenBufferError::GlyphConflict { id: input.id });
             }
             return Ok(());
         }
-        let actual = self.glyph_bytes.saturating_add(text.len());
+        let actual = self.glyph_bytes.saturating_add(input.text.len());
         if actual > MAX_SCREEN_GLYPH_BYTES {
             return Err(ScreenBufferError::GlyphBytesExceeded {
                 actual,
@@ -525,29 +518,20 @@ impl ScreenBuffer {
         Ok(())
     }
 
-    fn ensure_glyph(
-        &mut self,
-        id: GlyphId,
-        text: &Arc<str>,
-        width: usize,
-        style: TextStyle,
-        source_range: (usize, usize),
-        source_utf16_range: (usize, usize),
-        source_tracked: bool,
-    ) -> usize {
-        if let Some(index) = self.glyph_indexes.get(&id).copied() {
+    fn ensure_glyph(&mut self, input: &ScreenGlyphInput<'_>) -> usize {
+        if let Some(index) = self.glyph_indexes.get(&input.id).copied() {
             return index;
         }
         let glyph = ScreenGlyph {
-            id,
-            text: Arc::clone(text),
-            width,
-            style,
-            source_start: source_range.0,
-            source_end: source_range.1,
-            source_utf16_start: source_utf16_range.0,
-            source_utf16_end: source_utf16_range.1,
-            source_tracked,
+            id: input.id,
+            text: Arc::clone(input.storage),
+            width: input.width,
+            style: input.style,
+            source_start: input.source_range.0,
+            source_end: input.source_range.1,
+            source_utf16_start: input.source_utf16_range.0,
+            source_utf16_end: input.source_utf16_range.1,
+            source_tracked: input.source_tracked,
             references: 0,
         };
         let index = if let Some(index) = self.free_glyph_indexes.pop() {
@@ -558,8 +542,8 @@ impl ScreenBuffer {
             self.glyphs.push(Some(glyph));
             index
         };
-        self.glyph_indexes.insert(id, index);
-        self.glyph_bytes = self.glyph_bytes.saturating_add(text.len());
+        self.glyph_indexes.insert(input.id, index);
+        self.glyph_bytes = self.glyph_bytes.saturating_add(input.text.len());
         index
     }
 
