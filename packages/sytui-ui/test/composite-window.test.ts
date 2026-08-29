@@ -28,7 +28,6 @@ function renderAt(element: UIElement, columns: number, rows = 8): NativeRendered
     baseRevision: null,
     viewport: { columns, rows },
   });
-  if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
 

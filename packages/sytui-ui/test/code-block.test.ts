@@ -37,7 +37,6 @@ function renderAt(element: UIElement, columns: number): NativeRendered {
     baseRevision: null,
     viewport: { columns, rows: 8 },
   });
-  if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
 

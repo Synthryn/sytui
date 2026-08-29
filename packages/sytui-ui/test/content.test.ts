@@ -79,7 +79,6 @@ function renderAt(element: UIElement, columns: number) {
     baseRevision: null,
     viewport: { columns, rows: 12 },
   });
-  if (!rendered.ok) throw new Error(rendered.error.code);
   return rendered.value;
 }
 

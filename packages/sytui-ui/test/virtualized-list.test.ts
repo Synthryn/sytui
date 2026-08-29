@@ -65,7 +65,6 @@ function renderSurface(
   viewport: { columns: number; rows: number },
 ): RenderedSurface {
   const rendered = renderNative(element, { viewport });
-  if (!rendered.ok) throw new Error(rendered.error.code);
   return { scene: rendered.value.scene, result: rendered.value.result };
 }
 

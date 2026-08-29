@@ -119,7 +119,6 @@ function renderAt(element: UIElement): NativeRendered {
     baseRevision: null,
     viewport: VIEWPORT,
   });
-  if (!rendered.ok) throw new Error(rendered.error.code);
   return rendered.value;
 }
 

@@ -18,7 +18,6 @@ function renderAtTwenty(element: UIElement): number {
     baseRevision: null,
     viewport: { columns: 20, rows: 4 },
   });
-  if (!result.ok) throw new Error(result.error.code);
   return result.value.cellFrame.cells.length;
 }
 

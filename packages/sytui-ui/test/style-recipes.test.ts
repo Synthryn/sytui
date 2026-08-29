@@ -13,7 +13,6 @@ const baseOptions = {
 } as const;
 
 function requireRendered(result: ReturnType<typeof renderNative>): NativeRendered {
-  if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
 

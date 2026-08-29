@@ -531,6 +531,5 @@ function renderWidgets(
     ...(theme === undefined ? {} : { theme }),
     viewport: { columns: 80, rows: 24 },
   });
-  if (!rendered.ok) throw new Error(rendered.error.code);
   return rendered.value.result.frame.spans.map((span) => span.text).join("");
 }

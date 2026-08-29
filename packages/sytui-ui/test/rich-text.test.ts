@@ -22,7 +22,6 @@ function renderAt(element: UIElement) {
     baseRevision: null,
     viewport: { columns: 40, rows: 4 },
   });
-  if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
 

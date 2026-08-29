@@ -1,4 +1,4 @@
-import { renderNative } from "./helpers.ts";
+import { renderNative } from "../helpers.ts";
 import {
   accessibility,
   createAccessibilitySnapshot,

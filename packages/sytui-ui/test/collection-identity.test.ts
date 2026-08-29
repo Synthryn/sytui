@@ -25,7 +25,6 @@ function render(element: UIElement): NativeRendered {
     baseRevision: null,
     viewport: { columns: 80, rows: 24 },
   });
-  if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
 
