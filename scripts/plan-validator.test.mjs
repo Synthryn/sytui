@@ -22,7 +22,7 @@ import {
   validatePlan,
   VALID_STATUSES,
 } from "./plan-validator.mjs";
-import { normalizeMarkdownInline } from "./plan-validator-markdown.mjs";
+import { markdownLineRecords, normalizeMarkdownInline } from "./plan-validator-markdown.mjs";
 
 const MODULE_PATH = resolve(import.meta.dirname, "plan-validator.mjs");
 
@@ -56,6 +56,8 @@ function nestedInline(value, wrapper, depth = 12) {
   for (let index = 0; index < depth; index += 1) nested = wrapper(nested);
   return nested;
 }
+
+const MARKDOWN_LINE_ENDINGS = Object.freeze(["\n", "\r\n", "\r"]);
 
 void test("validates a dependency graph and exposes immutable task records", () => {
   const source = fixturePlan([
@@ -799,6 +801,146 @@ void test("uses the CommonMark raw HTML start grammar in release mode", () => {
   for (const inlineHtml of ["<pre/>", "</pre>", "<https://example.test>", "<custom-element>text"]) {
     assert.doesNotThrow(() => validatePlan(`${source}\n${inlineHtml}`, { mode: "release" }));
   }
+});
+
+void test("tokenizes every line ending before parsing each raw HTML block class", () => {
+  const source = releasePlan();
+  const declaration = "- **Status:** Complete";
+  const rawBlocks = [
+    (value) => `<pre>\n${value}\n</pre>`,
+    (value) => `<!--\n${value}\n-->`,
+    (value) => `<?sytui-plan\n${value}\n?>`,
+    (value) => `<!DOCTYPE\n${value}\n>`,
+    (value) => `<![CDATA[\n${value}\n]]>`,
+    (value) => `<div>\n${value}\n</div>`,
+    (value) => `<custom-element>\n${value}\n</custom-element>`,
+  ];
+  for (const ending of MARKDOWN_LINE_ENDINGS) {
+    const normalizedSource = source.replaceAll("\n", ending);
+    for (const rawBlock of rawBlocks) {
+      const normalizedBlock = rawBlock(declaration).replaceAll("\n", ending);
+      assert.throws(
+        () => validatePlan(`${normalizedSource}${ending}${normalizedBlock}`, { mode: "release" }),
+        /hidden|masked|structural census|unsupported raw HTML|unclosed HTML comment/u,
+      );
+    }
+  }
+});
+
+void test("resets comments before each forbidden raw HTML block class", () => {
+  const forbiddenBlocks = [
+    "<pre>\nordinary\n</pre>",
+    "<?sytui-plan\nordinary\n?>",
+    "<!DOCTYPE\nordinary\n>",
+    "<![CDATA[\nordinary\n]]>",
+    "<div>\nordinary\n</div>",
+    "<custom-element>\nordinary\n</custom-element>",
+  ];
+  for (const ending of MARKDOWN_LINE_ENDINGS) {
+    for (const block of forbiddenBlocks) {
+      const source = `<!-- ordinary -->${ending}${block.replaceAll("\n", ending)}`;
+      assert.throws(
+        () => markdownLineRecords(source, { releaseMode: true }),
+        /unsupported raw HTML/u,
+      );
+    }
+  }
+});
+
+void test("matches the CommonMark 0.31.2 type-6 tag inventory", () => {
+  const type6Tags = [
+    "address",
+    "article",
+    "aside",
+    "base",
+    "basefont",
+    "blockquote",
+    "body",
+    "caption",
+    "center",
+    "col",
+    "colgroup",
+    "dd",
+    "details",
+    "dialog",
+    "dir",
+    "div",
+    "dl",
+    "dt",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "frame",
+    "frameset",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "head",
+    "header",
+    "hr",
+    "html",
+    "iframe",
+    "legend",
+    "li",
+    "link",
+    "main",
+    "menu",
+    "menuitem",
+    "nav",
+    "noframes",
+    "ol",
+    "optgroup",
+    "option",
+    "p",
+    "param",
+    "search",
+    "section",
+    "summary",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "title",
+    "tr",
+    "track",
+    "ul",
+  ];
+  for (const tag of type6Tags) {
+    assert.throws(
+      () => markdownLineRecords(`<${tag}>\nordinary`, { releaseMode: true }),
+      /unsupported raw HTML/u,
+    );
+  }
+  for (const tag of ["meta", "source"]) {
+    assert.doesNotThrow(() => markdownLineRecords(`paragraph\n<${tag}>`, { releaseMode: true }));
+    assert.doesNotThrow(() =>
+      markdownLineRecords(`paragraph\n<${tag} attr="value">`, { releaseMode: true }),
+    );
+  }
+});
+
+void test("does not let type-7 tags interrupt paragraphs but rejects malformed starts", () => {
+  assert.doesNotThrow(() =>
+    markdownLineRecords("paragraph\n<custom-element>\ncontinued", { releaseMode: true }),
+  );
+  assert.throws(
+    () => markdownLineRecords("<custom-element>", { releaseMode: true }),
+    /unsupported raw HTML/u,
+  );
+  assert.throws(
+    () =>
+      markdownLineRecords('paragraph\n<custom-element attr="unterminated', {
+        releaseMode: true,
+      }),
+    /ambiguous malformed/u,
+  );
 });
 
 void test("normalizes more than eight nested inline wrappers in every finding table width", () => {

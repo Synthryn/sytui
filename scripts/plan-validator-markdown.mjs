@@ -47,7 +47,6 @@ const HTML_TYPE_6_TAGS = new Set([
   "main",
   "menu",
   "menuitem",
-  "meta",
   "nav",
   "noframes",
   "ol",
@@ -57,7 +56,6 @@ const HTML_TYPE_6_TAGS = new Set([
   "param",
   "search",
   "section",
-  "source",
   "summary",
   "table",
   "tbody",
@@ -126,6 +124,25 @@ const ESCAPABLE_MARKDOWN_CHARACTERS = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
 
 function maskLine(line) {
   return line.replace(/[^\r]/g, " ");
+}
+
+function tokenizeMarkdownLines(source) {
+  const lines = [];
+  let lineStart = 0;
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (character !== "\r" && character !== "\n") continue;
+    lines.push(
+      Object.freeze({
+        index: lineStart,
+        line: source.slice(lineStart, index),
+      }),
+    );
+    if (character === "\r" && source[index + 1] === "\n") index += 1;
+    lineStart = index + 1;
+  }
+  lines.push(Object.freeze({ index: lineStart, line: source.slice(lineStart) }));
+  return lines;
 }
 
 function indentationWidth(line) {
@@ -321,7 +338,7 @@ function completeHtmlTag(line) {
   });
 }
 
-function htmlBlockStart(line) {
+function htmlBlockStart(line, { paragraphActive = false } = {}) {
   const container = containerView(line);
   const candidate = container.rest;
   if (/^ {0,3}<!--/u.test(candidate)) {
@@ -345,7 +362,7 @@ function htmlBlockStart(line) {
   }
   const tag = htmlTagStart(candidate);
   if (tag !== undefined && HTML_TYPE_6_TAGS.has(tag.tag)) {
-    return Object.freeze({ container, kind: "blank-line", tag: tag.tag });
+    return Object.freeze({ container, kind: "blank-line", tag: tag.tag, type: 6 });
   }
   const complete = completeHtmlTag(candidate);
   if (
@@ -353,9 +370,36 @@ function htmlBlockStart(line) {
     !HTML_TYPE_1_TAGS.has(complete.tag) &&
     !HTML_TYPE_6_TAGS.has(complete.tag)
   ) {
-    return Object.freeze({ container, kind: "blank-line", tag: complete.tag });
+    if (paragraphActive) return undefined;
+    return Object.freeze({ container, kind: "blank-line", tag: complete.tag, type: 7 });
   }
   return undefined;
+}
+
+function paragraphCanContinue(paragraph, line) {
+  if (line.trim() === "") return false;
+  const current = containerView(line);
+  if (sameContainer(current, paragraph.container)) return true;
+  if (paragraph.container.tokens.length === 0) return false;
+  if (
+    current.tokens.length > paragraph.container.tokens.length &&
+    paragraph.container.tokens.every((token, index) => current.tokens[index] === token)
+  ) {
+    return true;
+  }
+  return current.tokens.length === 0;
+}
+
+function paragraphContentState(line, view, code) {
+  if (code || view.rest.trim() === "") return undefined;
+  if (strictTableCells(line) !== undefined) return undefined;
+  if (/^ {0,3}#{1,6}(?:[ \t]+|$)/u.test(view.rest)) return undefined;
+  if (/^(?: {0,3}(?:\*[ \t]*){3,}| {0,3}(?:-[ \t]*){3,}| {0,3}(?:_[ \t]*){3,})$/u.test(view.rest)) {
+    return undefined;
+  }
+  return Object.freeze({
+    container: view,
+  });
 }
 
 function htmlBlockContainerContinues(block, line) {
@@ -886,10 +930,12 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
   let quoteActive = false;
   let htmlCommentOpen = false;
   let htmlBlock;
-  let offset = 0;
-  for (const rawLine of source.split("\n")) {
+  let paragraph;
+  for (const lineToken of tokenizeMarkdownLines(source)) {
+    const rawLine = lineToken.line;
     const inFence = opener !== undefined;
-    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    const line = rawLine;
+    const paragraphActive = paragraph !== undefined && paragraphCanContinue(paragraph, line);
     const rawMarkers = structuralMarkerCounts(line);
     let visibleLine = line;
     let unsupportedText = "";
@@ -916,7 +962,7 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
         visibleLine = comment.line;
         unsupportedText = comment.hidden;
       } else {
-        const start = htmlBlockStart(line);
+        const start = htmlBlockStart(line, { paragraphActive });
         if (start !== undefined) {
           if (releaseMode && start.kind !== "comment") {
             throw new Error(
@@ -992,7 +1038,7 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
         container: view,
         content: view.tokens.length > 0 ? view.rest : visibleLine.trimStart(),
         indent: currentIndent,
-        index: offset,
+        index: lineToken.index,
         lineNumber: records.length + 1,
         line,
         maskedLine,
@@ -1003,6 +1049,7 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
         visibleLine,
       }),
     );
+    paragraph = paragraphContentState(visibleLine, view, code);
     if (!code) {
       if (marker !== undefined) {
         if (listContinuation) {
@@ -1017,7 +1064,6 @@ export function markdownLineRecords(source, { releaseMode = false } = {}) {
       if (view.tokens.includes("quote")) quoteActive = true;
       else if (visibleLine.trim() !== "" && currentIndent === 0) quoteActive = false;
     }
-    offset += rawLine.length + 1;
   }
   if (opener !== undefined) throw new Error("plan contains an unclosed code fence");
   if (releaseMode && (htmlCommentOpen || htmlBlock?.kind === "comment")) {
