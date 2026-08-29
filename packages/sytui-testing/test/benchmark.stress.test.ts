@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { TIER_A_WORKLOADS, runTierABenchmarks, validateBenchmarkRecord } from "../src/index.ts";
 import { adapterProbe } from "./fixtures/benchmark-adapter.ts";
 
-const CHECKPOINT_3_CORRECTNESS_HASH =
-  "86eaa225c2bbd0b56d62fc3942899a9c930af053c50be7598a9f7baa95cf16ca";
+const CHECKPOINT_4_CORRECTNESS_HASH =
+  "81fc4909315ee1888773e0b3e65b2a753ca3478b99377a19c7ebfa86f55d8acf";
 
 describe("SyTUI Tier A headless benchmark stress coverage", () => {
   it("emits every Tier A workload with schema-valid records", () => {
@@ -21,7 +21,7 @@ describe("SyTUI Tier A headless benchmark stress coverage", () => {
     expect(report.dedicatedHost).toBe(false);
     expect(report.wallTimeBudgetsEnforced).toBe(false);
     expect(report.measurements).toHaveLength(TIER_A_WORKLOADS.length);
-    expect(report.correctnessHash).toBe(CHECKPOINT_3_CORRECTNESS_HASH);
+    expect(report.correctnessHash).toBe(CHECKPOINT_4_CORRECTNESS_HASH);
     for (const measurement of report.measurements) {
       const validated = validateBenchmarkRecord(measurement.result);
       expect(validated.ok).toBe(true);
