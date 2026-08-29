@@ -4,6 +4,7 @@ import {
   createNativeOrchestrator,
   type NativeOrchestratorReconcileReason,
   NativeCallbackRegistry,
+  type NativeCommitContext,
   type NativeOrchestratorSourceCommit,
   type NativeOrchestratorSource,
   type NativeSessionHandle,
@@ -80,6 +81,8 @@ function fakeSession(
     readonly delayCommits?: boolean;
     readonly transactionForCommit?: (commitNumber: number) => string;
     readonly drainErrorTransaction?: string;
+    readonly drainError?: Error;
+    readonly drainErrorRequiresRecovery?: boolean;
   } = {},
 ): {
   readonly session: NativeSessionHandle;
@@ -99,6 +102,33 @@ function fakeSession(
   let failedCommitTransaction: string | null = null;
   let failedCommitRequiresRecovery = false;
   let drainErrorTransaction = options.drainErrorTransaction ?? null;
+  const commit = (bytes: Uint8Array) => {
+    commits.push(new Uint8Array(bytes));
+    const transaction = options.transactionForCommit?.(commits.length) ?? String(commits.length);
+    const event: NativeSemanticEvent = {
+      kind: "commit",
+      transaction,
+      nodeCount: 0,
+      ...(options.appliedCommits
+        ? {
+            applied: {
+              transaction,
+              sessionGeneration: "1",
+              sceneRevision: "0",
+              rootEpoch: "0",
+              columns: 80,
+              rows: 24,
+            },
+          }
+        : {}),
+    };
+    if (options.delayCommits === true) delayedEvents.push(event);
+    else {
+      events.push(event);
+      wakeHandler?.();
+    }
+    return { accepted: true, transaction, queued: 1, woke: true };
+  };
   const session: NativeSessionHandle = {
     dispose: () => {
       disposed = true;
@@ -113,40 +143,15 @@ function fakeSession(
       input.length = 0;
     },
     isDisposed: () => disposed,
-    commit: (bytes) => {
-      commits.push(new Uint8Array(bytes));
-      const transaction = options.transactionForCommit?.(commits.length) ?? String(commits.length);
-      const event: NativeSemanticEvent = {
-        kind: "commit",
-        transaction,
-        nodeCount: 0,
-        ...(options.appliedCommits
-          ? {
-              applied: {
-                transaction,
-                sessionGeneration: "1",
-                sceneRevision: "0",
-                rootEpoch: "0",
-                columns: 80,
-                rows: 24,
-              },
-            }
-          : {}),
-      };
-      if (options.delayCommits === true) delayedEvents.push(event);
-      else {
-        events.push(event);
-        wakeHandler?.();
-      }
-      return { accepted: true, transaction, queued: 1, woke: true };
-    },
+    commit,
+    commitWithContext: (bytes: Uint8Array, _context: NativeCommitContext) => commit(bytes),
     drainEvents: (maximum) => {
       if (drainErrorTransaction !== null) {
         failedCommitTransaction = drainErrorTransaction;
-        failedCommitRequiresRecovery = true;
+        failedCommitRequiresRecovery = options.drainErrorRequiresRecovery ?? true;
         drainErrorTransaction = null;
         events.length = 0;
-        throw new Error("native output failed");
+        throw options.drainError ?? new Error("native output failed");
       }
       return events.splice(0, maximum);
     },
@@ -596,6 +601,50 @@ describe("native orchestrator", () => {
     expect(errors.length).toBeGreaterThan(0);
     expect(terminalFailures).toEqual([expect.any(Error)]);
     expect(terminalFailures[0]).toMatchObject({ message: "native output failed" });
+  });
+
+  it("fails closed when a full-frame admission fails without recovery", async () => {
+    const source = new FakeSource();
+    const failure = new Error("native full-frame output failed");
+    const fixture = fakeSession({
+      appliedCommits: true,
+      drainError: failure,
+      drainErrorRequiresRecovery: false,
+      drainErrorTransaction: "1",
+    });
+    const terminalFailures: unknown[] = [];
+    const reconciler = {
+      reconcile: () => ({
+        bytes: Uint8Array.of(1),
+        context: {
+          sessionGeneration: "1",
+          sceneRevision: "0",
+          rootEpoch: "0",
+          columns: 80,
+          rows: 24,
+          fullFrame: true,
+        },
+      }),
+      dispose: () => undefined,
+    };
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onTerminalFailure: (error) => {
+        terminalFailures.push(error);
+      },
+      reconciler,
+    });
+
+    await expect(orchestrator.flush()).rejects.toBe(failure);
+    await expect(orchestrator.whenIdle()).rejects.toBe(failure);
+    await expect(orchestrator.flush()).rejects.toBe(failure);
+    await Promise.allSettled([orchestrator.disposeAsync(), orchestrator.disposeAsync()]);
+
+    expect(orchestrator.closed).toBe(true);
+    expect(fixture.session.isDisposed()).toBe(true);
+    expect(source.disposed).toBe(true);
+    expect(terminalFailures).toEqual([failure]);
   });
 
   it("fails closed when a pending admission transaction is reused", async () => {

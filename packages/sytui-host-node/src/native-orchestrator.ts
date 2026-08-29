@@ -89,7 +89,7 @@ export interface NativeOrchestratorOptions {
   /**
    * Settles an admitted mutation when native output fails before its event.
    * A recovery-required failure is terminal unless this returns an admitted
-   * recovery submission.
+   * recovery submission; an admitted full-frame failure is always terminal.
    */
   readonly onCommitFailure?: (
     transaction: string | null,
@@ -220,6 +220,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     }>
   >();
   readonly #recoveringCommits = new Set<string>();
+  // Full-frame identity is needed for terminal settlement even without a
+  // publication observer and its corresponding admission map.
+  readonly #fullFrameTransactions = new Set<string>();
   readonly #quarantinedCommits = new Map<string, readonly NativeCommitAcknowledgement[]>();
   #discardOutputOnDispose = false;
   #fatalDisposalScheduled = false;
@@ -477,6 +480,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#admittedCommits.clear();
     this.#quarantinedCommits.clear();
     this.#recoveringCommits.clear();
+    this.#fullFrameTransactions.clear();
     return failures;
   }
 
@@ -624,6 +628,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       this.#scheduleFatalDisposal(error);
       throw error;
     }
+    if (submission !== undefined && isFullFrameSubmission(submission)) {
+      this.#fullFrameTransactions.add(acknowledgement.transaction);
+    }
     // Without an acknowledgement observer there is no publication barrier to
     // track. Generic scheduler users may submit legacy byte-only commits.
     if (this.#onCommitAcknowledged === undefined) {
@@ -732,6 +739,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     error: unknown,
   ): NativeSliceCommitRecovery | null | undefined {
     const admitted = transaction === null ? undefined : this.#admittedCommits.get(transaction);
+    const fullFrame =
+      (admitted?.submission !== undefined && isFullFrameSubmission(admitted.submission)) ||
+      (transaction !== null && this.#fullFrameTransactions.has(transaction));
     let recovery: NativeSliceCommitRecovery | null | undefined | void;
     try {
       recovery = this.#onCommitFailure?.(transaction, recoveryRequired, error);
@@ -741,6 +751,13 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       throw failure;
     }
     if (recovery !== undefined && recovery !== null) {
+      if (fullFrame) {
+        // A full-frame worker failure is terminal even if a stale callback
+        // offers a recovery submission; native cannot safely admit it.
+        this.#settleAllCommits();
+        this.#scheduleFatalDisposal(error);
+        return undefined;
+      }
       if (transaction === null || admitted === undefined) {
         this.#settleAllCommits();
         const protocolError = new NativeCommitAdmissionError(
@@ -758,8 +775,11 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       this.#scheduleFatalDisposal(error);
       return undefined;
     }
-    if (admitted?.submission !== undefined && isFullFrameSubmission(admitted.submission)) {
+    if (fullFrame) {
+      // Native fail-closes after a full-frame worker failure even when it did
+      // not report output desynchronization. Do not leave the host maps live.
       this.#settleAllCommits();
+      this.#scheduleFatalDisposal(error);
     } else {
       this.#settleFailedCommit(transaction);
     }
@@ -771,6 +791,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#admittedCommits.clear();
     this.#quarantinedCommits.clear();
     this.#recoveringCommits.clear();
+    this.#fullFrameTransactions.clear();
   }
 
   #settleFailedCommit(transaction: string | null): void {
@@ -811,7 +832,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         throw error;
       }
       const admitted = this.#admittedCommits.get(event.transaction);
-      if (admitted === undefined) continue;
+      if (admitted === undefined) {
+        this.#fullFrameTransactions.delete(event.transaction);
+        continue;
+      }
       try {
         const applied = event.applied;
         if (applied === undefined) {
@@ -839,6 +863,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         throw failure;
       } finally {
         this.#admittedCommits.delete(event.transaction);
+        this.#fullFrameTransactions.delete(event.transaction);
       }
     }
   }

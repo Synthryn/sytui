@@ -64,7 +64,7 @@ export interface NativeSliceSchedulerOptions {
   /**
    * Settles an admission after a native commit fails before producing an event.
    * A recovery-required failure is terminal unless this returns an admitted
-   * recovery submission.
+   * recovery submission; an admitted full-frame failure is always terminal.
    */
   readonly onCommitFailure?: (
     transaction: string | null,
