@@ -68,17 +68,16 @@ export function buildNativeOverlayPlan(
   if (scene === undefined) {
     throw new Error("native component renderer requires a semantic element and scene");
   }
+  const element = resolveNativeElement(request);
+  // Native-only mutations may add paint nodes that are intentionally absent
+  // from the semantic scene.  They do not need overlay normalization.
+  if (!containsNativeOverlay(element)) return null;
   const geometry = natural.applied.geometry;
   if (geometry === undefined) {
     throw new Error("native component renderer requires natural overlay geometry evidence");
   }
   const syntheticNodeIds = request.syntheticNodeIds ?? new Set<string>();
-  const entries = collectNativeOverlayEntries(
-    resolveNativeElement(request),
-    scene,
-    syntheticNodeIds,
-    admitted.handles,
-  );
+  const entries = collectNativeOverlayEntries(element, scene, syntheticNodeIds, admitted.handles);
   const roots = entries.filter((entry) => entry.element.kind === "overlay");
   if (roots.length === 0) return null;
 
@@ -162,6 +161,10 @@ export function buildNativeOverlayPlan(
         .map((entry) => entry.handle.node.toString(10)),
     ),
   });
+}
+
+function containsNativeOverlay(element: UIElement): boolean {
+  return element.kind === "overlay" || element.children.some(containsNativeOverlay);
 }
 
 function collectNativeOverlayEntries(

@@ -214,6 +214,8 @@ pub struct LayoutNode {
     pub justify: LayoutJustify,
     /// Cross-axis alignment.
     pub align: LayoutAlign,
+    /// Whether this retained node is admitted as an intrinsically sized overlay source.
+    pub overlay: bool,
     /// Content overflow policy.
     pub overflow: LayoutOverflow,
     /// Integer scroll offset applied to child geometry.
@@ -246,6 +248,7 @@ impl LayoutNode {
             gap: 0,
             justify: LayoutJustify::default(),
             align: LayoutAlign::default(),
+            overlay: false,
             overflow: LayoutOverflow::default(),
             scroll: LayoutScroll::default(),
             intrinsic: None,
@@ -1763,6 +1766,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_u64(&mut hash, u64::from(node.gap));
         fingerprint_layout_justify(&mut hash, node.justify);
         fingerprint_layout_align(&mut hash, node.align);
+        fingerprint_bool(&mut hash, node.overlay);
         fingerprint_layout_overflow(&mut hash, node.overflow);
         fingerprint_u64(&mut hash, u64::from(node.scroll.columns));
         fingerprint_u64(&mut hash, u64::from(node.scroll.rows));
@@ -2406,7 +2410,11 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                     cross_length,
                     available_cross,
                     cross_intrinsic,
-                    node.align,
+                    if child.overlay && cross_length == LayoutLength::Auto {
+                        LayoutAlign::Start
+                    } else {
+                        node.align
+                    },
                     node.direction,
                 )?,
                 basis: resolved.size,

@@ -189,6 +189,7 @@ impl LayoutMapper {
             .unwrap_or(false)
         {
             node.align = LayoutAlign::Start;
+            node.overlay = true;
         }
         node.scroll.columns = self.property_dimension(
             &retained.properties,

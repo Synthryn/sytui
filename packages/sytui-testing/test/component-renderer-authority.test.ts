@@ -153,10 +153,10 @@ describe("component renderer authority", () => {
     );
     const renderer = testRender(element, { viewport: { columns: 80, rows: 4 } });
 
-    expect(renderer.screen.text).toContain("wide");
+    expect(renderer.screen.text).not.toContain("wide");
     expect(renderer.screen.text).toContain("portal content");
     expect(renderer.screen.text).toContain("overlay content");
-    expect(nativeFrameText(renderer.native.applied.nativeFrame)).toContain("wide");
+    expect(nativeFrameText(renderer.native.applied.nativeFrame)).not.toContain("wide");
     const wide = nativeVisualEvidence(renderer);
     expect(wide.geometry.witness).toMatchObject({ columns: 80, rows: 4 });
     expect(renderer.output.rendered.layout.placements).toEqual(
@@ -168,25 +168,27 @@ describe("component renderer authority", () => {
       { isOverlay: false, sourceOrder: 2, width: 8, x: 0, y: 0, zIndex: 0 },
       { isOverlay: false, sourceOrder: 3, width: 14, x: 0, y: 1, zIndex: 0 },
       { isOverlay: false, sourceOrder: 4, width: 14, x: 0, y: 1, zIndex: 0 },
-      { isOverlay: false, sourceOrder: 5, width: 15, x: 0, y: 2, zIndex: 0 },
-      { isOverlay: false, sourceOrder: 6, width: 15, x: 0, y: 2, zIndex: 0 },
+      { isOverlay: true, sourceOrder: 7, width: 15, x: 0, y: 0, zIndex: 2 },
+      { isOverlay: true, sourceOrder: 8, width: 15, x: 0, y: 0, zIndex: 2 },
     ]);
     expect(nativePlacementForKind(renderer, wide.geometry, "Portal")).toMatchObject({
       isOverlay: false,
       sourceOrder: 3,
     });
     expect(nativePlacementForKind(renderer, wide.geometry, "Overlay")).toMatchObject({
-      isOverlay: false,
-      sourceOrder: 5,
+      isOverlay: true,
+      rect: { column: 0, row: 0, width: 15, height: 1 },
+      sourceOrder: 7,
+      zIndex: 2,
     });
 
     await expect(renderer.user.resize({ columns: 20, rows: 3 })).resolves.toMatchObject({
       ok: true,
     });
-    expect(renderer.screen.text).toContain("narrow");
+    expect(renderer.screen.text).not.toContain("narrow");
     expect(renderer.native.applied).toMatchObject({ columns: 20, rows: 3 });
     expect(renderer.native.applied.nativeFrame).toMatchObject({ columns: 20, rows: 3 });
-    expect(nativeFrameText(renderer.native.applied.nativeFrame)).toContain("narrow");
+    expect(nativeFrameText(renderer.native.applied.nativeFrame)).not.toContain("narrow");
     expect(nativeFrameText(renderer.native.applied.nativeFrame)).toContain("portal content");
     expect(nativeFrameText(renderer.native.applied.nativeFrame)).toContain("overlay content");
     const narrow = nativeVisualEvidence(renderer);
@@ -201,8 +203,8 @@ describe("component renderer authority", () => {
       { isOverlay: false, sourceOrder: 2, width: 8, x: 0, y: 0, zIndex: 0 },
       { isOverlay: false, sourceOrder: 3, width: 14, x: 0, y: 1, zIndex: 0 },
       { isOverlay: false, sourceOrder: 4, width: 14, x: 0, y: 1, zIndex: 0 },
-      { isOverlay: false, sourceOrder: 5, width: 15, x: 0, y: 2, zIndex: 0 },
-      { isOverlay: false, sourceOrder: 6, width: 15, x: 0, y: 2, zIndex: 0 },
+      { isOverlay: true, sourceOrder: 7, width: 15, x: 0, y: 0, zIndex: 2 },
+      { isOverlay: true, sourceOrder: 8, width: 15, x: 0, y: 0, zIndex: 2 },
     ]);
     expect(nativePlacementForKind(renderer, narrow.geometry, "Portal")).toMatchObject({
       isOverlay: false,
@@ -210,9 +212,10 @@ describe("component renderer authority", () => {
       sourceOrder: 3,
     });
     expect(nativePlacementForKind(renderer, narrow.geometry, "Overlay")).toMatchObject({
-      isOverlay: false,
-      rect: { column: 0, row: 2, width: 15, height: 1 },
-      sourceOrder: 5,
+      isOverlay: true,
+      rect: { column: 0, row: 0, width: 15, height: 1 },
+      sourceOrder: 7,
+      zIndex: 2,
     });
     expect(renderer.dispose().ok).toBe(true);
   });
