@@ -18,7 +18,8 @@ use napi_derive::napi;
 use sytui_engine::{
     AnsiCapabilities, AnsiColorDepth, CustomSurfaceRenderInput, CustomSurfaceRenderOutput, Engine,
     FramePipelineOptions, HitRegion, InteractionRect, LayoutOverlay, LayoutViewport, PointerEvents,
-    ScrollOffset, VisualLayer, render_custom_surface,
+    ScrollOffset, UnicodeProfile, VisualLayer, default_unicode_profile, render_custom_surface,
+    unicode_profile,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, Limits, MAX_BATCH_BYTES,
@@ -139,6 +140,7 @@ pub(super) struct CommitContext {
     pub(super) color_depth: Option<AnsiColorDepth>,
     pub(super) no_color: bool,
     profile: Option<ParsedOutputProfile>,
+    pub(super) unicode_profile: UnicodeProfile,
     capability_snapshot: Option<ParsedCapabilitySnapshot>,
     modes: Option<ParsedTerminalModes>,
     pub(super) full_frame: bool,
@@ -200,6 +202,7 @@ impl Default for CommitContext {
             color_depth: None,
             no_color: false,
             profile: None,
+            unicode_profile: default_unicode_profile(),
             capability_snapshot: None,
             modes: None,
             full_frame: false,
@@ -310,6 +313,12 @@ impl CommitContext {
         let no_color = context.no_color.unwrap_or(false)
             || color_depth.is_some_and(|depth| depth == AnsiColorDepth::Monochrome);
         let profile = context.profile.as_ref().map(parse_output_profile).transpose()?;
+        let unicode_profile = context
+            .unicode_profile
+            .as_deref()
+            .map(parse_unicode_profile)
+            .transpose()?
+            .unwrap_or_else(default_unicode_profile);
         let capability_snapshot =
             context.capability_snapshot.map(parse_capability_snapshot).transpose()?;
         let modes = context.modes.as_ref().map(parse_terminal_modes);
@@ -338,6 +347,7 @@ impl CommitContext {
             color_depth,
             no_color,
             profile,
+            unicode_profile,
             capability_snapshot,
             modes,
             full_frame,
@@ -392,6 +402,11 @@ fn parse_color_depth(value: &str) -> BindingResult<AnsiColorDepth> {
             "commit context color depth must be monochrome, ansi16, ansi256, or truecolor",
         )),
     }
+}
+
+fn parse_unicode_profile(value: &str) -> BindingResult<UnicodeProfile> {
+    unicode_profile(value)
+        .ok_or_else(|| BindingError::invalid_input("commit context Unicode profile is unsupported"))
 }
 
 fn parse_output_profile(profile: &NativeOutputProfile) -> BindingResult<ParsedOutputProfile> {
@@ -2281,6 +2296,7 @@ impl NativeSession {
                 color_depth: None,
                 no_color: None,
                 profile: None,
+                unicode_profile: None,
                 capability_snapshot: None,
                 modes: None,
                 full_frame: None,
@@ -3241,6 +3257,7 @@ fn frame_options(
     let snapshot_osc8 = capability_value(context.capability_snapshot.as_ref(), &["osc-8", "osc8"]);
     let osc8 = profile.is_some_and(|value| value.osc8) && snapshot_osc8.unwrap_or(false);
     let mut options = FramePipelineOptions::new(columns);
+    options.profile = context.unicode_profile;
     options.ansi.full_frame = context.full_frame;
     options.ansi.capabilities = AnsiCapabilities { color_depth, synchronized_output, cursor, osc8 };
     options.ansi.plain_output = plain_output;
@@ -3493,6 +3510,37 @@ mod viewport_tests {
         .expect("encoded child batch")
     }
 
+    fn ambiguous_root_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::CreateText {
+                    handle: handle(2),
+                    parent: handle(1),
+                    text: BoundedText::try_from_str("·", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("ambiguous text"),
+                },
+                Mutation::SetStyle {
+                    handle: handle(2),
+                    name: BoundedText::try_from_str("width", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("text width style"),
+                    value: PropertyValue::Text(
+                        BoundedText::try_from_str("cells:8", sytui_protocol::MAX_TEXT_BYTES)
+                            .expect("text width"),
+                    ),
+                },
+                Mutation::Append { parent: handle(1), child: handle(2) },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("ambiguous root batch")
+        .encode()
+        .expect("encoded ambiguous root batch")
+    }
+
     fn styled_root_batch(transaction: u64) -> Vec<u8> {
         MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
@@ -3559,6 +3607,7 @@ mod viewport_tests {
             color_depth: None,
             no_color: None,
             profile: None,
+            unicode_profile: None,
             capability_snapshot: None,
             modes: None,
             full_frame: None,
@@ -3618,6 +3667,60 @@ mod viewport_tests {
             .commit_with_context_handle(&root_batch(1), context)
             .expect_err("unknown color depth must be rejected");
         assert_eq!(error.kind(), crate::BindingErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn contextual_unicode_profile_is_applied_by_the_native_frame_pipeline() {
+        let decoded =
+            MutationBatch::decode(&ambiguous_root_batch(1)).expect("decode ambiguous batch");
+        let Mutation::CreateText { text, .. } = &decoded.operations()[1] else {
+            panic!("expected ambiguous text mutation");
+        };
+        assert_eq!(text.as_str(), "·");
+        let narrow = NativeSession::with_event_limit(2);
+        narrow
+            .commit_with_context_handle(&ambiguous_root_batch(1), context(1))
+            .expect("narrow Unicode commit accepted");
+        let narrow_event = drain_ready_events(&narrow, 1);
+        let narrow_span = narrow_event[0]
+            .applied
+            .as_ref()
+            .expect("narrow applied frame")
+            .native_frame
+            .spans
+            .first()
+            .expect("narrow text span");
+
+        let wide = NativeSession::with_event_limit(2);
+        let mut wide_context = context(1);
+        wide_context.unicode_profile = Some(String::from("sytui-unicode-17-cjk-wide-v1"));
+        wide.commit_with_context_handle(&ambiguous_root_batch(1), wide_context)
+            .expect("wide Unicode commit accepted");
+        let wide_event = drain_ready_events(&wide, 1);
+        let wide_span = wide_event[0]
+            .applied
+            .as_ref()
+            .expect("wide applied frame")
+            .native_frame
+            .spans
+            .first()
+            .expect("wide text span");
+
+        assert_eq!(narrow_span.width, 1);
+        assert_eq!(wide_span.width, 2);
+    }
+
+    #[test]
+    fn contextual_unicode_profile_rejects_unknown_profile_before_admission() {
+        let session = NativeSession::with_event_limit(2);
+        let mut context = context(1);
+        context.unicode_profile = Some(String::from("sytui-unicode-18-narrow-v1"));
+        let error = session
+            .commit_with_context_handle(&root_batch(1), context)
+            .expect_err("unknown Unicode profile must be rejected");
+
+        assert_eq!(error.kind(), crate::BindingErrorKind::InvalidInput);
+        assert_eq!(session.pending_events_handle().expect("pending event query"), 0);
     }
 
     #[test]

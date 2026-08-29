@@ -1,4 +1,4 @@
-import type { StyleEnvironment } from "@sytui/core";
+import { DEFAULT_UNICODE_PROFILE, type StyleEnvironment } from "@sytui/core";
 import type {
   InputInteractionArtifactSnapshot,
   NativeCapabilitySnapshot,
@@ -60,6 +60,7 @@ export function nativeCommitContext(
       : { colorDepth: styleEnvironment.colorDepth }),
     ...(styleEnvironment.noColor === undefined ? {} : { noColor: styleEnvironment.noColor }),
     ...(profile === undefined ? {} : { profile }),
+    unicodeProfile: DEFAULT_UNICODE_PROFILE,
     ...(capabilitySnapshot === undefined ? {} : { capabilitySnapshot }),
     ...(modes === undefined ? {} : { modes }),
   });

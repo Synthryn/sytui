@@ -62,6 +62,7 @@ export function nativeOptionalCommitWithContext(
           context.colorDepth,
           context.noColor,
           context.profile,
+          context.unicodeProfile,
           context.capabilitySnapshot,
           context.modes,
         ),

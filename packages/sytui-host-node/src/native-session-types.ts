@@ -1,5 +1,6 @@
 import type { NativeSessionHandle } from "./native.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
+import type { UnicodeProfileId } from "@sytui/core";
 
 export interface NativeSessionOptions {
   readonly headless?: boolean;
@@ -25,6 +26,7 @@ export interface NativeCommitContext {
   readonly rows: number;
   readonly frame?: string;
   readonly targetBindings?: readonly NativeTargetBinding[];
+  readonly unicodeProfile?: UnicodeProfileId;
 }
 
 export interface NativeCommitSubmission {

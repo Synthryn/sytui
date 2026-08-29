@@ -92,6 +92,35 @@ describe("component renderer authority", () => {
     expect(renderer.dispose().ok).toBe(true);
   });
 
+  it("applies the selected Unicode profile to native frame widths", () => {
+    const renderer = testRender(
+      View({
+        children: Text({ text: "·" }),
+        style: {
+          layout: {
+            width: { kind: "cells", value: 8 },
+            height: { kind: "cells", value: 1 },
+          },
+        },
+      }),
+      {
+        unicodeProfile: "sytui-unicode-17-cjk-wide-v1",
+        viewport: { columns: 8, rows: 1 },
+      },
+    );
+    try {
+      const span = renderer.native.applied.nativeFrame?.spans.find(
+        (candidate) => candidate.text === "·",
+      );
+      expect(span?.width).toBe(2);
+      expect(renderer.frame.unicodeProfileHash).toBe(
+        "32bc84e3c54a0541a03eb05769af803f4c2dd17a037fb062341da903aed4793f",
+      );
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+    }
+  });
+
   it("publishes native portal, overlay, and narrow-viewport geometry", async () => {
     const element = createViewportElement(
       ({ viewport }) =>

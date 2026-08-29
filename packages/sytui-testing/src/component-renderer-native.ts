@@ -215,6 +215,7 @@ export class NativeComponentRenderer {
       colorDepth: environmentResult.value.colorDepth,
       noColor: environmentResult.value.noColor,
       targetBindings: Object.freeze(targetBindings),
+      ...(request.unicodeProfile === undefined ? {} : { unicodeProfile: request.unicodeProfile }),
       ...(overlayPlan === null ? {} : { overlays: overlayPlan.overlays }),
       ...(fullFrame ? { fullFrame: true } : {}),
     });

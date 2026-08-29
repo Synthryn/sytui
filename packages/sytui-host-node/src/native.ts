@@ -2,6 +2,7 @@ import type { NativeInteractionGeometry } from "./native-geometry.ts";
 import type { NativeFrameSnapshot } from "./native-frame.ts";
 import { nativeAppliedCommit, nativeCommitAcknowledgement } from "./native-commit.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
+import type { UnicodeProfileId } from "@sytui/core";
 import { registerCustomSurfaceNativeSession } from "@sytui/core/_private/custom-surface";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
 import { bindNativeCustomSurfaceSession } from "./native-custom-surface-private.ts";
@@ -178,6 +179,8 @@ export interface NativeCommitContext {
   readonly noColor?: boolean;
   /** Output profile selected by the owning host for this native frame. */
   readonly profile?: NativeOutputProfile;
+  /** Unicode width and segmentation profile selected for this native frame. */
+  readonly unicodeProfile?: UnicodeProfileId;
   /** Route-scoped capability evidence selected by the owning host. */
   readonly capabilitySnapshot?: NativeCapabilitySnapshot;
   /** Terminal mode evidence selected by the owning host. */
@@ -517,6 +520,7 @@ function nativeOptionalInputMethods(
                 context.colorDepth,
                 context.noColor,
                 context.profile,
+                context.unicodeProfile,
                 context.capabilitySnapshot,
                 context.modes,
                 context.fullFrame,
