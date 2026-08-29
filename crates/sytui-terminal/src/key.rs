@@ -1474,7 +1474,7 @@ impl InputParser {
     }
 
     fn emit_error(
-        &self,
+        &mut self,
         events: &mut Vec<TerminalInputEvent>,
         code: InputErrorCode,
         class: InputErrorClass,
@@ -1482,6 +1482,7 @@ impl InputParser {
         received: impl Into<String>,
         remedy: impl Into<String>,
     ) {
+        self.flush_text(events);
         self.emit(
             events,
             InputEvent::Error(InputParserError {
@@ -2075,6 +2076,18 @@ mod tests {
             InputEvent::Error(InputParserError { code: InputErrorCode::SequenceTimeout, .. })
         ));
         assert!(matches!(parser.eof(15).last().map(|event| &event.event), Some(InputEvent::Eof)));
+    }
+
+    #[test]
+    fn parser_keeps_text_before_malformed_input_diagnostic() {
+        let mut parser = InputParser::new();
+        let result = parser.feed(b"ok\xff", 1);
+
+        assert!(matches!(result.events[0].event, InputEvent::Text(ref text) if text == "ok"));
+        assert!(matches!(
+            result.events[1].event,
+            InputEvent::Error(InputParserError { code: InputErrorCode::MalformedUtf8, .. })
+        ));
     }
 
     #[test]
