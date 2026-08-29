@@ -1,43 +1,19 @@
-import {
-  constants,
-  fstatSync,
-  fsyncSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  openSync,
-  renameSync,
-  unlinkSync,
-  writeSync,
-} from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { constants, fstatSync, lstatSync, openSync, renameSync, unlinkSync } from "node:fs";
+import { basename, join } from "node:path";
 import {
   PRIVATE_RUNTIME_DIRECTORY_MODE,
-  PRIVATE_RUNTIME_LOCK_MODE,
   PRIVATE_RUNTIME_NOFOLLOW,
-  PRIVATE_RUNTIME_OWNER_BACKUP,
   PRIVATE_RUNTIME_OWNER_FILE,
-  PRIVATE_RUNTIME_QUARANTINE_PREFIX,
-  PRIVATE_RUNTIME_ROOT,
-  PRIVATE_RUNTIME_TRASH_DIRECTORY,
-  capturePrivateRuntimeDirectoryOwnership,
   closePrivateRuntimeDescriptor,
   closePrivateRuntimeQuarantine,
   consumeCleanupBudget,
-  isPrivateRuntimeDirectoryStats,
   isPrivateRuntimeLockStats,
   isPrivateRuntimeOwnership,
   isErrno,
-  matchesPrivateRuntimeRoot,
   matchesPrivateRuntimeDirectoryStats,
   matchesPrivateRuntimeLock,
-  matchesPrivateRuntimeQuarantineDescriptors,
-  matchesPrivateRuntimeQuarantineOwner,
   matchesPrivateRuntimeQuarantineParent,
-  openPrivateRuntimeRoot,
   privateRuntimePathExists as pathExists,
-  privateRuntimeOwnerPid,
-  privateRuntimeOwnerStartToken,
   requirePrivateRuntimeDirectory,
   samePrivateRuntimeIdentity,
   type CleanupBudget,
@@ -45,6 +21,7 @@ import {
   type PrivateRuntimeLease,
   type PrivateRuntimeOwnership,
   type PrivateRuntimeQuarantine,
+  type PrivateRuntimeSourceIdentity,
   type PrivateRuntimeTrashEntry,
 } from "./private-runtime-shared.ts";
 import {
@@ -55,25 +32,34 @@ import {
   movePayloadOwnerToBackup,
   removePrivateRuntimeTree,
   restorePrivateRuntimeModes,
-  privateRuntimeDirectoryEmptyOrMissing,
   privateRuntimePathMissing,
 } from "./private-runtime-tree.ts";
+import { removePrivateRuntimeDirectoryEntry } from "./private-runtime-staging.ts";
 import {
-  cleanupFailedPrivateRuntimeQuarantine,
-  removePrivateRuntimeDirectoryEntry,
-} from "./private-runtime-staging.ts";
+  createPrivateRuntimeQuarantine,
+  finishPrivateRuntimeQuarantine,
+  matchesPrivateRuntimeSourceDirectory,
+  matchesPrivateRuntimeSourceIdentity,
+  openPrivateRuntimeQuarantine,
+  restoreQuarantineOwner,
+  writePrivateRuntimeSourceReceipt,
+} from "./private-runtime-quarantine.ts";
 export type {
   CleanupBudget,
   PrivateRuntimeDirectoryOwnership,
   PrivateRuntimeLease,
   PrivateRuntimeOwnership,
   PrivateRuntimeQuarantine,
+  PrivateRuntimeSourceIdentity,
 };
 
 export {
   cleanupFailedPrivateRuntimeQuarantine,
+  PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX,
   reclaimPrivateRuntimeOwnerlessQuarantine,
   reclaimPrivateRuntimeOwnerlessStaging,
+  reclaimPrivateRuntimeRemovalStage,
+  reclaimPrivateRuntimeRemovalStages,
   removePrivateRuntimeDirectoryEntry,
 } from "./private-runtime-staging.ts";
 
@@ -93,6 +79,8 @@ export {
   PRIVATE_RUNTIME_LEGACY_QUARANTINE_PATTERN,
   PRIVATE_RUNTIME_QUARANTINE_PATTERN,
   PRIVATE_RUNTIME_ROOT,
+  PRIVATE_RUNTIME_SOURCE_RECEIPT,
+  PRIVATE_RUNTIME_SOURCE_RECEIPT_HEADER,
   PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES,
   PRIVATE_RUNTIME_SCAVENGE_MAX_MS,
   PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
@@ -164,20 +152,31 @@ export function reclaimPrivateRuntimeQuarantine(
   };
   try {
     if (quarantine.payloadMoved) {
+      const sourceIdentity = quarantine.sourceIdentity;
+      if (
+        sourceIdentity === undefined ||
+        !matchesPrivateRuntimeSourceIdentity(quarantine.payload, sourceIdentity, quarantine, budget)
+      )
+        return { removed: false, quarantine: null };
       if (pathExists(quarantine.ownerBackup, budget)) restorePayloadOwner(quarantine, budget);
       ownerDescriptor = openSync(
         join(quarantine.payload, PRIVATE_RUNTIME_OWNER_FILE),
         constants.O_RDWR | PRIVATE_RUNTIME_NOFOLLOW,
       );
-      const payloadStats = lstatSync(quarantine.payload);
       const ownerStats = fstatSync(ownerDescriptor, { bigint: false });
-      if (!isPrivateRuntimeDirectoryStats(payloadStats) || !isPrivateRuntimeLockStats(ownerStats))
+      if (
+        sourceIdentity.lockDevice === null ||
+        sourceIdentity.lockInode === null ||
+        !isPrivateRuntimeLockStats(ownerStats) ||
+        ownerStats.dev !== sourceIdentity.lockDevice ||
+        ownerStats.ino !== sourceIdentity.lockInode
+      )
         return { removed: false, quarantine: null };
       ownership = {
-        directoryDevice: payloadStats.dev,
-        directoryInode: payloadStats.ino,
-        lockDevice: ownerStats.dev,
-        lockInode: ownerStats.ino,
+        directoryDevice: sourceIdentity.directoryDevice,
+        directoryInode: sourceIdentity.directoryInode,
+        lockDevice: sourceIdentity.lockDevice,
+        lockInode: sourceIdentity.lockInode,
       };
     }
     const result = removeQuarantinedPrivateRuntime(ownership, ownerDescriptor, budget, quarantine);
@@ -217,212 +216,6 @@ function inspectPrivateRuntimeDirectory(
   }
 }
 
-function createPrivateRuntimeQuarantine(
-  ownerBytes: Uint8Array,
-  requireOwner: boolean,
-): PrivateRuntimeQuarantine | null {
-  let parent: string | null = null;
-  let rootDescriptor: number | null = null;
-  let parentOwnership: PrivateRuntimeDirectoryOwnership | null = null;
-  let parentDirectoryDescriptor: number | null = null;
-  let parentLockDescriptor: number | null = null;
-  let protectedParent: string | null = null;
-  let trash: string | null = null;
-  let trashOwnership: PrivateRuntimeDirectoryOwnership | null = null;
-  try {
-    const root = openPrivateRuntimeRoot();
-    if (root === null) throw new Error("private runtime root is not attested");
-    rootDescriptor = root.descriptor;
-    const quarantinePid = privateRuntimeOwnerPid(ownerBytes);
-    const quarantineStartToken = privateRuntimeOwnerStartToken(ownerBytes);
-    if (quarantinePid === null || quarantineStartToken === null)
-      throw new Error("private runtime quarantine owner is invalid");
-    parent = mkdtempSync(
-      join(
-        PRIVATE_RUNTIME_ROOT,
-        `${PRIVATE_RUNTIME_QUARANTINE_PREFIX}${String(quarantinePid)}-${quarantineStartToken}-`,
-      ),
-    );
-    if (!matchesPrivateRuntimeRoot(rootDescriptor, root.identity))
-      throw new Error("private runtime root changed while quarantine was created");
-    parentOwnership = capturePrivateRuntimeDirectoryOwnership(parent);
-    if (parentOwnership === null) throw new Error("private runtime quarantine is invalid");
-    parentDirectoryDescriptor = openSync(
-      parent,
-      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
-    );
-    protectedParent = protectedPrivateRuntimePath(parent, parentDirectoryDescriptor);
-    parentLockDescriptor = openSync(
-      join(protectedParent, PRIVATE_RUNTIME_OWNER_FILE),
-      constants.O_RDWR | constants.O_CREAT | constants.O_EXCL | PRIVATE_RUNTIME_NOFOLLOW,
-      PRIVATE_RUNTIME_LOCK_MODE,
-    );
-    writePrivateRuntimeOwner(parentLockDescriptor, ownerBytes);
-    const parentLockStats = fstatSync(parentLockDescriptor, { bigint: false });
-    if (!isPrivateRuntimeLockStats(parentLockStats)) {
-      throw new Error("private runtime quarantine ownership is invalid");
-    }
-    const finalParent = fstatSync(parentDirectoryDescriptor, { bigint: false });
-    if (
-      !isPrivateRuntimeDirectoryStats(finalParent) ||
-      finalParent.dev !== parentOwnership.directoryDevice ||
-      finalParent.ino !== parentOwnership.directoryInode
-    ) {
-      throw new Error("private runtime quarantine changed while it was created");
-    }
-    trash = join(protectedParent, PRIVATE_RUNTIME_TRASH_DIRECTORY);
-    mkdirSync(trash, PRIVATE_RUNTIME_DIRECTORY_MODE);
-    trashOwnership = capturePrivateRuntimeDirectoryOwnership(trash);
-    if (trashOwnership === null) throw new Error("private runtime quarantine trash is invalid");
-    const retainedDirectoryDescriptor = parentDirectoryDescriptor;
-    const retainedDescriptor = parentLockDescriptor;
-    if (retainedDirectoryDescriptor === null || retainedDescriptor === null)
-      throw new Error("private runtime quarantine descriptors were not retained");
-    if (!matchesPrivateRuntimeRoot(rootDescriptor, root.identity))
-      throw new Error("private runtime root changed while quarantine was finalized");
-    parentLockDescriptor = null;
-    parentDirectoryDescriptor = null;
-    closePrivateRuntimeDescriptor(rootDescriptor);
-    rootDescriptor = null;
-    return {
-      parent,
-      parentOwnership: {
-        directoryDevice: parentOwnership.directoryDevice,
-        directoryInode: parentOwnership.directoryInode,
-        lockDevice: parentLockStats.dev,
-        lockInode: parentLockStats.ino,
-      },
-      parentDirectoryDescriptor: retainedDirectoryDescriptor,
-      parentLockDescriptor: retainedDescriptor,
-      parentOwnerBytes: Uint8Array.from(ownerBytes),
-      payload: join(protectedParent, "payload"),
-      trash,
-      trashOwnership,
-      ownerBackup: join(protectedParent, PRIVATE_RUNTIME_OWNER_BACKUP),
-      trashEntries: new Map(),
-      requireOwner,
-      nextTrashEntry: 0,
-      payloadMoved: false,
-      payloadRemoved: false,
-    };
-  } catch {
-    if (parent !== null && parentOwnership !== null && parentDirectoryDescriptor !== null) {
-      cleanupFailedPrivateRuntimeQuarantine(
-        parent,
-        parentOwnership,
-        parentDirectoryDescriptor,
-        parentLockDescriptor,
-        protectedParent,
-        trash,
-        trashOwnership,
-      );
-    }
-    if (parentLockDescriptor !== null) closePrivateRuntimeDescriptor(parentLockDescriptor);
-    if (parentDirectoryDescriptor !== null)
-      closePrivateRuntimeDescriptor(parentDirectoryDescriptor);
-    if (rootDescriptor !== null) closePrivateRuntimeDescriptor(rootDescriptor);
-    return null;
-  }
-}
-
-function protectedPrivateRuntimePath(parent: string, descriptor: number): string {
-  if (process.platform !== "linux") return parent;
-  const descriptorPath = `/proc/self/fd/${String(descriptor)}`;
-  try {
-    lstatSync(descriptorPath);
-    return descriptorPath;
-  } catch {
-    return parent;
-  }
-}
-
-function openPrivateRuntimeQuarantine(
-  parent: string,
-  owner: PrivateRuntimeOwnership,
-  ownerBytes: Uint8Array,
-  budget: CleanupBudget,
-): PrivateRuntimeQuarantine | null {
-  let parentDirectoryDescriptor: number | null = null;
-  let parentLockDescriptor: number | null = null;
-  try {
-    parentDirectoryDescriptor = openSync(
-      parent,
-      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
-    );
-    const parentStats = fstatSync(parentDirectoryDescriptor, { bigint: false });
-    if (
-      !isPrivateRuntimeDirectoryStats(parentStats) ||
-      parentStats.dev !== owner.directoryDevice ||
-      parentStats.ino !== owner.directoryInode
-    )
-      throw new Error("private runtime quarantine parent identity changed");
-    const protectedParent = protectedPrivateRuntimePath(parent, parentDirectoryDescriptor);
-    parentLockDescriptor = openSync(
-      join(protectedParent, PRIVATE_RUNTIME_OWNER_FILE),
-      constants.O_RDWR | PRIVATE_RUNTIME_NOFOLLOW,
-    );
-    const parentLockStats = fstatSync(parentLockDescriptor, { bigint: false });
-    if (
-      !isPrivateRuntimeLockStats(parentLockStats) ||
-      parentLockStats.dev !== owner.lockDevice ||
-      parentLockStats.ino !== owner.lockInode
-    )
-      throw new Error("private runtime quarantine owner changed");
-    const trash = join(protectedParent, PRIVATE_RUNTIME_TRASH_DIRECTORY);
-    const trashOwnership = capturePrivateRuntimeDirectoryOwnership(trash);
-    if (trashOwnership === null) throw new Error("private runtime quarantine trash is invalid");
-    const payload = join(protectedParent, "payload");
-    const payloadMoved = pathExists(payload, budget);
-    const retainedDirectoryDescriptor = parentDirectoryDescriptor;
-    const retainedLockDescriptor = parentLockDescriptor;
-    if (retainedDirectoryDescriptor === null || retainedLockDescriptor === null)
-      throw new Error("private runtime quarantine descriptors were not retained");
-    parentDirectoryDescriptor = null;
-    parentLockDescriptor = null;
-    return {
-      parent,
-      parentOwnership: {
-        directoryDevice: parentStats.dev,
-        directoryInode: parentStats.ino,
-        lockDevice: parentLockStats.dev,
-        lockInode: parentLockStats.ino,
-      },
-      parentDirectoryDescriptor: retainedDirectoryDescriptor,
-      parentLockDescriptor: retainedLockDescriptor,
-      parentOwnerBytes: Uint8Array.from(ownerBytes),
-      payload,
-      trash,
-      trashOwnership,
-      ownerBackup: join(protectedParent, PRIVATE_RUNTIME_OWNER_BACKUP),
-      trashEntries: new Map(),
-      requireOwner: true,
-      nextTrashEntry: 0,
-      payloadMoved,
-      payloadRemoved: !payloadMoved,
-    };
-  } catch {
-    if (parentLockDescriptor !== null) closePrivateRuntimeDescriptor(parentLockDescriptor);
-    if (parentDirectoryDescriptor !== null)
-      closePrivateRuntimeDescriptor(parentDirectoryDescriptor);
-    return null;
-  }
-}
-
-function writePrivateRuntimeOwner(descriptor: number, bytes: Uint8Array): void {
-  let offset = 0;
-  while (offset < bytes.byteLength) {
-    const written = requireWrite(descriptor, bytes, offset);
-    if (!Number.isSafeInteger(written) || written <= 0)
-      throw new Error("private owner write made no progress");
-    offset += written;
-  }
-  fsyncSync(descriptor);
-}
-
-function requireWrite(descriptor: number, bytes: Uint8Array, offset: number): number {
-  return writeSync(descriptor, bytes, offset, bytes.byteLength - offset);
-}
-
 function movePrivateRuntimeToQuarantine(
   directory: string,
   ownership: PrivateRuntimeDirectoryOwnership | PrivateRuntimeOwnership,
@@ -444,6 +237,14 @@ function movePrivateRuntimeToQuarantine(
     throw new Error("private runtime ownership changed before quarantine");
   if (pathExists(quarantine.payload, budget))
     throw new Error("private runtime quarantine is occupied");
+  const sourceIdentity: PrivateRuntimeSourceIdentity = {
+    directoryDevice: sourceStats.dev,
+    directoryInode: sourceStats.ino,
+    lockDevice: isPrivateRuntimeOwnership(ownership) ? ownership.lockDevice : null,
+    lockInode: isPrivateRuntimeOwnership(ownership) ? ownership.lockInode : null,
+  };
+  writePrivateRuntimeSourceReceipt(quarantine, sourceIdentity, budget);
+  quarantine.sourceIdentity = sourceIdentity;
   // macOS requires the source directory to be writable for rename. Change
   // it through an identity-checked descriptor before the path can be moved;
   // the subsequent rename itself is safe even if a caller swaps the path.
@@ -458,6 +259,11 @@ function movePrivateRuntimeToQuarantine(
   const writableSource = lstatSync(directory);
   if (!samePrivateRuntimeIdentity(writableSource, sourceStats.dev, sourceStats.ino))
     throw new Error("private runtime directory changed while preparing quarantine");
+  if (
+    isPrivateRuntimeOwnership(ownership) &&
+    !matchesPrivateRuntimeLock(directory, ownership, ownerDescriptor, budget)
+  )
+    throw new Error("private runtime ownership changed while preparing quarantine");
   consumeCleanupBudget(budget);
   renameSync(directory, quarantine.payload);
   quarantine.payloadMoved = true;
@@ -465,7 +271,7 @@ function movePrivateRuntimeToQuarantine(
   const payloadStats = lstatSync(quarantine.payload);
   if (
     !payloadStats.isDirectory() ||
-    !samePrivateRuntimeIdentity(payloadStats, sourceStats.dev, sourceStats.ino)
+    !matchesPrivateRuntimeSourceDirectory(payloadStats, sourceIdentity)
   )
     throw new Error("private runtime directory changed while entering quarantine");
   // The entry is now below a host-owned quarantine directory, so changing
@@ -479,14 +285,15 @@ function movePrivateRuntimeToQuarantine(
   );
   consumeCleanupBudget(budget);
   const writableStats = lstatSync(quarantine.payload);
-  if (!samePrivateRuntimeIdentity(writableStats, sourceStats.dev, sourceStats.ino))
+  if (!matchesPrivateRuntimeSourceDirectory(writableStats, sourceIdentity))
     throw new Error("private runtime quarantine payload changed while preparing removal");
   consumeCleanupBudget(budget);
   if (!matchesPrivateRuntimeQuarantineParent(quarantine))
     throw new Error("private runtime quarantine parent changed while moving");
   if (
+    !matchesPrivateRuntimeSourceIdentity(quarantine.payload, sourceIdentity, quarantine, budget) ||
     inspectPrivateRuntimeDirectory(quarantine.payload, ownership, ownerDescriptor, budget) !==
-    "valid"
+      "valid"
   )
     throw new Error("private runtime quarantine payload changed");
 }
@@ -520,6 +327,17 @@ function removeQuarantinedPrivateRuntime(
     }
     const changedModes = new Map<string, PrivateRuntimeTrashEntry>();
     try {
+      if (
+        quarantine.payloadMoved &&
+        (quarantine.sourceIdentity === undefined ||
+          !matchesPrivateRuntimeSourceIdentity(
+            quarantine.payload,
+            quarantine.sourceIdentity,
+            quarantine,
+            budget,
+          ))
+      )
+        return { removed: false, quarantine };
       if (!quarantine.payloadRemoved) {
         if (!quarantine.payloadMoved) {
           if (pathExists(quarantine.payload, budget)) return { removed: false, quarantine };
@@ -527,9 +345,10 @@ function removeQuarantinedPrivateRuntime(
         }
       }
       if (!quarantine.payloadRemoved) {
+        const payloadOwnership = privateRuntimeQuarantinePayloadOwnership(ownership, quarantine);
         const payloadState = inspectPrivateRuntimeDirectory(
           quarantine.payload,
-          ownership,
+          payloadOwnership,
           ownerDescriptor,
           budget,
         );
@@ -561,9 +380,10 @@ function removeQuarantinedPayload(
 ): void {
   const changedModes = new Map<string, PrivateRuntimeTrashEntry>();
   try {
+    const payloadOwnership = privateRuntimeQuarantinePayloadOwnership(ownership, quarantine);
     const payload = requirePrivateRuntimeDirectory(
       quarantine.payload,
-      ownership,
+      payloadOwnership,
       ownerDescriptor,
       budget,
     );
@@ -581,9 +401,9 @@ function removeQuarantinedPayload(
         const entries = readPrivateRuntimeDirectory(quarantine.payload, budget);
         if (entries.length !== 0) throw new Error("private runtime payload was not emptied");
       } else {
-        ensurePayloadOwnerIsOnlyEntry(quarantine, ownership, ownerDescriptor, budget);
+        ensurePayloadOwnerIsOnlyEntry(quarantine, payloadOwnership, ownerDescriptor, budget);
       }
-      movePayloadOwnerToBackup(quarantine, ownership, ownerDescriptor, budget);
+      movePayloadOwnerToBackup(quarantine, payloadOwnership, ownerDescriptor, budget);
     } else {
       const entries = readPrivateRuntimeDirectory(quarantine.payload, budget);
       if (entries.length !== 0) throw new Error("private runtime payload was not emptied");
@@ -593,9 +413,10 @@ function removeQuarantinedPayload(
       !removePrivateRuntimeDirectoryEntry(
         quarantine.parentDirectoryDescriptor,
         basename(quarantine.payload),
-        { directoryDevice: payload.dev, directoryInode: payload.ino },
+        payloadOwnership,
         budget,
         quarantine.payload,
+        ownerDescriptor,
       )
     )
       throw new Error("private runtime payload could not be removed");
@@ -606,6 +427,25 @@ function removeQuarantinedPayload(
     restorePrivateRuntimeModes(changedModes);
     throw cause;
   }
+}
+
+function privateRuntimeQuarantinePayloadOwnership(
+  ownership: PrivateRuntimeDirectoryOwnership | PrivateRuntimeOwnership,
+  quarantine: PrivateRuntimeQuarantine,
+): PrivateRuntimeDirectoryOwnership | PrivateRuntimeOwnership {
+  const sourceIdentity = quarantine.sourceIdentity;
+  if (!quarantine.payloadMoved || sourceIdentity === undefined) return ownership;
+  if (sourceIdentity.lockDevice === null || sourceIdentity.lockInode === null)
+    return {
+      directoryDevice: sourceIdentity.directoryDevice,
+      directoryInode: sourceIdentity.directoryInode,
+    };
+  return {
+    directoryDevice: sourceIdentity.directoryDevice,
+    directoryInode: sourceIdentity.directoryInode,
+    lockDevice: sourceIdentity.lockDevice,
+    lockInode: sourceIdentity.lockInode,
+  };
 }
 
 function ensurePayloadOwnerIsOnlyEntry(
@@ -651,127 +491,5 @@ function unlinkQuarantineOwnerBackup(
     }
   } catch {
     // A removed payload is safe to retain until the quarantine is retried.
-  }
-}
-
-function finishPrivateRuntimeQuarantine(
-  quarantine: PrivateRuntimeQuarantine,
-  budget: CleanupBudget,
-): boolean {
-  let rootDescriptor: number | null = null;
-  try {
-    const root = openPrivateRuntimeRoot();
-    if (root === null) return false;
-    rootDescriptor = root.descriptor;
-    if (!matchesPrivateRuntimeRoot(rootDescriptor, root.identity)) return false;
-    if (privateRuntimePathMissing(quarantine.parent, budget)) return true;
-    if (pathExists(quarantine.payload, budget)) return false;
-    if (!privateRuntimeDirectoryEmptyOrMissing(quarantine.trash, budget)) return false;
-    if (!privateRuntimePathMissing(quarantine.trash, budget)) {
-      if (
-        quarantine.parentDirectoryDescriptor === null ||
-        !removePrivateRuntimeDirectoryEntry(
-          quarantine.parentDirectoryDescriptor,
-          basename(quarantine.trash),
-          quarantine.trashOwnership,
-          budget,
-          quarantine.trash,
-        )
-      )
-        return false;
-    }
-    if (quarantine.requireOwner && pathExists(quarantine.ownerBackup, budget)) {
-      unlinkQuarantineOwnerBackup(quarantine, budget);
-      if (pathExists(quarantine.ownerBackup, budget)) return false;
-    }
-    if (!matchesPrivateRuntimeQuarantineOwner(quarantine)) return false;
-    const parentPathStats = lstatSync(quarantine.parent);
-    if (
-      !samePrivateRuntimeIdentity(
-        parentPathStats,
-        quarantine.parentOwnership.directoryDevice,
-        quarantine.parentOwnership.directoryInode,
-      )
-    )
-      return false;
-    consumeCleanupBudget(budget);
-    unlinkSync(join(dirname(quarantine.payload), PRIVATE_RUNTIME_OWNER_FILE));
-    consumeCleanupBudget(budget);
-    if (
-      !removePrivateRuntimeDirectoryEntry(
-        rootDescriptor,
-        basename(quarantine.parent),
-        {
-          directoryDevice: quarantine.parentOwnership.directoryDevice,
-          directoryInode: quarantine.parentOwnership.directoryInode,
-        },
-        budget,
-        quarantine.parent,
-      )
-    ) {
-      restoreQuarantineOwner(quarantine, budget);
-      return false;
-    }
-    return true;
-  } catch {
-    restoreQuarantineOwner(quarantine, budget);
-    return false;
-  } finally {
-    if (rootDescriptor !== null) closePrivateRuntimeDescriptor(rootDescriptor);
-  }
-}
-
-function restoreQuarantineOwner(quarantine: PrivateRuntimeQuarantine, budget: CleanupBudget): void {
-  let descriptor: number | null = null;
-  try {
-    if (
-      !matchesPrivateRuntimeQuarantineParent(quarantine) &&
-      !matchesPrivateRuntimeQuarantineDescriptors(quarantine)
-    )
-      return;
-    const ownerPath = join(dirname(quarantine.payload), PRIVATE_RUNTIME_OWNER_FILE);
-    if (pathExists(ownerPath, budget)) return;
-    const parentPathStats = lstatSync(quarantine.parent);
-    if (
-      !samePrivateRuntimeIdentity(
-        parentPathStats,
-        quarantine.parentOwnership.directoryDevice,
-        quarantine.parentOwnership.directoryInode,
-      )
-    )
-      return;
-    descriptor = openSync(
-      ownerPath,
-      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | PRIVATE_RUNTIME_NOFOLLOW,
-      PRIVATE_RUNTIME_LOCK_MODE,
-    );
-    try {
-      writePrivateRuntimeOwner(descriptor, quarantine.parentOwnerBytes);
-      const stats = fstatSync(descriptor, { bigint: false });
-      if (!isPrivateRuntimeLockStats(stats))
-        throw new Error("private runtime owner restore is invalid");
-      const finalParentPathStats = lstatSync(quarantine.parent);
-      if (
-        !samePrivateRuntimeIdentity(
-          finalParentPathStats,
-          quarantine.parentOwnership.directoryDevice,
-          quarantine.parentOwnership.directoryInode,
-        )
-      )
-        return;
-      const previousDescriptor = quarantine.parentLockDescriptor;
-      quarantine.parentOwnership = {
-        ...quarantine.parentOwnership,
-        lockDevice: stats.dev,
-        lockInode: stats.ino,
-      };
-      quarantine.parentLockDescriptor = descriptor;
-      descriptor = null;
-      if (previousDescriptor !== null) closePrivateRuntimeDescriptor(previousDescriptor);
-    } finally {
-      if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
-    }
-  } catch {
-    // Retain the quarantine if its ownership record cannot be restored.
   }
 }

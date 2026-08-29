@@ -10,7 +10,7 @@ import {
   unlinkSync,
   type Stats,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import {
   PRIVATE_RUNTIME_CLEANUP_MAX_MS,
   PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
@@ -25,7 +25,6 @@ import {
   isErrno,
   isPrivateRuntimeDirectoryStats,
   isPrivateRuntimeLockStats,
-  isPrivateRuntimeRootStats,
   matchesPrivateRuntimeDirectoryOwnership,
   matchesPrivateRuntimeDirectoryStats,
   matchesPrivateRuntimeRoot,
@@ -39,173 +38,20 @@ import {
   isPrivateRuntimeDirectoryEmpty,
   readPrivateRuntimeDirectory,
 } from "./private-runtime-tree.ts";
+import {
+  removePrivateRuntimeDirectoryEntry,
+  openPrivateRuntimeDirectoryForRemoval,
+} from "./private-runtime-removal.ts";
 
-const PRIVATE_RUNTIME_REMOVE_PREFIX = ".sytui-remove-" as const;
-
-/** Remove an attested empty directory without racing a Linux pathname swap. */
-export function removePrivateRuntimeDirectoryEntry(
-  parentDescriptor: number,
-  name: string,
-  ownership: PrivateRuntimeDirectoryOwnership,
-  budget: CleanupBudget,
-  path: string | null = null,
-): boolean {
-  if (name.length === 0 || name === "." || name === ".." || name.includes("/")) return false;
-  const childPath =
-    process.platform === "linux" ? `/proc/self/fd/${String(parentDescriptor)}/${name}` : path;
-  if (childPath === null || childPath.length === 0 || childPath.includes("\u0000")) return false;
-  const descriptor = openPrivateRuntimeDirectoryForRemoval(
-    parentDescriptor,
-    childPath,
-    ownership,
-    budget,
-  );
-  if (descriptor === null) return false;
-  try {
-    return process.platform === "linux"
-      ? removePrivateRuntimeDirectoryEntryLinux(
-          parentDescriptor,
-          childPath,
-          descriptor,
-          ownership,
-          budget,
-        )
-      : removePrivateRuntimeDirectoryEntryDirect(childPath, descriptor, ownership, budget);
-  } finally {
-    closePrivateRuntimeDescriptor(descriptor);
-  }
-}
-
-function openPrivateRuntimeDirectoryForRemoval(
-  parentDescriptor: number,
-  childPath: string,
-  ownership: PrivateRuntimeDirectoryOwnership,
-  budget: CleanupBudget,
-): number | null {
-  try {
-    if (process.platform !== "linux") {
-      consumeCleanupBudget(budget);
-      const parentStats = fstatSync(parentDescriptor, { bigint: false });
-      consumeCleanupBudget(budget);
-      const pathParentStats = lstatSync(dirname(childPath));
-      if (
-        (!isPrivateRuntimeRootStats(parentStats) && !isPrivateRuntimeDirectoryStats(parentStats)) ||
-        !samePrivateRuntimeIdentity(parentStats, pathParentStats.dev, pathParentStats.ino)
-      )
-        return null;
-    }
-    consumeCleanupBudget(budget);
-    const before = lstatSync(childPath);
-    if (!matchesPrivateRuntimeDirectoryStats(before, ownership)) return null;
-    consumeCleanupBudget(budget);
-    const descriptor = openSync(
-      childPath,
-      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
-    );
-    const opened = fstatSync(descriptor, { bigint: false });
-    if (!matchesPrivateRuntimeDirectoryStats(opened, ownership)) {
-      closePrivateRuntimeDescriptor(descriptor);
-      return null;
-    }
-    consumeCleanupBudget(budget);
-    const final = lstatSync(childPath);
-    if (!matchesPrivateRuntimeDirectoryStats(final, ownership)) {
-      closePrivateRuntimeDescriptor(descriptor);
-      return null;
-    }
-    return descriptor;
-  } catch {
-    return null;
-  }
-}
-
-function removePrivateRuntimeDirectoryEntryLinux(
-  parentDescriptor: number,
-  childPath: string,
-  descriptor: number,
-  ownership: PrivateRuntimeDirectoryOwnership,
-  budget: CleanupBudget,
-): boolean {
-  let stagingDescriptor: number | null = null;
-  let stagingDirectory: string | null = null;
-  let stagedPath: string | null = null;
-  let moved = false;
-  let targetRemoved = false;
-  try {
-    consumeCleanupBudget(budget);
-    stagingDirectory = mkdtempSync(
-      `/proc/self/fd/${String(parentDescriptor)}/${PRIVATE_RUNTIME_REMOVE_PREFIX}`,
-    );
-    consumeCleanupBudget(budget);
-    stagingDescriptor = openSync(
-      stagingDirectory,
-      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
-    );
-    const stagingStats = fstatSync(stagingDescriptor, { bigint: false });
-    if (!isPrivateRuntimeDirectoryStats(stagingStats)) return false;
-    stagedPath = `/proc/self/fd/${String(stagingDescriptor)}/entry`;
-    consumeCleanupBudget(budget);
-    renameSync(childPath, stagedPath);
-    moved = true;
-    consumeCleanupBudget(budget);
-    const staged = lstatSync(stagedPath);
-    if (!matchesPrivateRuntimeDirectoryStats(staged, ownership)) return false;
-    consumeCleanupBudget(budget);
-    const stagedDescriptor = openSync(
-      stagedPath,
-      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
-    );
-    try {
-      const stagedIdentity = fstatSync(stagedDescriptor, { bigint: false });
-      if (!matchesPrivateRuntimeDirectoryStats(stagedIdentity, ownership)) return false;
-      consumeCleanupBudget(budget);
-      rmdirSync(stagedPath);
-      targetRemoved = true;
-    } finally {
-      closePrivateRuntimeDescriptor(stagedDescriptor);
-    }
-    consumeCleanupBudget(budget);
-    const removed = fstatSync(descriptor, { bigint: false });
-    if (!matchesPrivateRuntimeDirectoryStats(removed, ownership) || removed.nlink !== 0)
-      return false;
-    consumeCleanupBudget(budget);
-    rmdirSync(stagingDirectory);
-    stagingDirectory = null;
-    return true;
-  } catch {
-    return false;
-  } finally {
-    if (!targetRemoved && moved && stagedPath !== null && stagingDescriptor !== null)
-      restorePrivateRuntimeDirectoryEntry(stagedPath, childPath, ownership, budget);
-    if (stagingDirectory !== null) {
-      try {
-        consumeCleanupBudget(budget);
-        rmdirSync(stagingDirectory);
-      } catch {
-        // Preserve an occupied or incompletely attested removal stage.
-      }
-    }
-    if (stagingDescriptor !== null) closePrivateRuntimeDescriptor(stagingDescriptor);
-  }
-}
-
-function removePrivateRuntimeDirectoryEntryDirect(
-  childPath: string,
-  _descriptor: number,
-  ownership: PrivateRuntimeDirectoryOwnership,
-  budget: CleanupBudget,
-): boolean {
-  try {
-    consumeCleanupBudget(budget);
-    rmdirSync(childPath);
-    // Darwin does not expose a descriptor-relative directory removal primitive.
-    // The path was attested immediately before this operation; a successful
-    // rmdir is the only reliable postcondition once the directory is unlinked.
-    return true;
-  } catch {
-    return false;
-  }
-}
+export {
+  openPrivateRuntimeDirectoryForRemoval,
+  PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX,
+  removePrivateRuntimeDirectoryEntry,
+} from "./private-runtime-removal.ts";
+export {
+  reclaimPrivateRuntimeRemovalStage,
+  reclaimPrivateRuntimeRemovalStages,
+} from "./private-runtime-removal-recovery.ts";
 
 function removeFreshPrivateRuntimeDirectory(
   parentDescriptor: number,
@@ -221,6 +67,7 @@ function removeFreshPrivateRuntimeDirectory(
     childPath,
     ownership,
     budget,
+    null,
   );
   if (descriptor === null) return false;
   try {
@@ -233,30 +80,6 @@ function removeFreshPrivateRuntimeDirectory(
     return false;
   } finally {
     closePrivateRuntimeDescriptor(descriptor);
-  }
-}
-
-function restorePrivateRuntimeDirectoryEntry(
-  stagedPath: string,
-  childPath: string,
-  ownership: PrivateRuntimeDirectoryOwnership,
-  budget: CleanupBudget,
-): void {
-  try {
-    consumeCleanupBudget(budget);
-    const staged = lstatSync(stagedPath);
-    if (!matchesPrivateRuntimeDirectoryStats(staged, ownership)) return;
-    try {
-      consumeCleanupBudget(budget);
-      lstatSync(childPath);
-      return;
-    } catch (cause: unknown) {
-      if (!isErrno(cause, "ENOENT")) return;
-    }
-    consumeCleanupBudget(budget);
-    renameSync(stagedPath, childPath);
-  } catch {
-    // Preserve the staged entry when its original name is occupied or changed.
   }
 }
 
@@ -322,9 +145,11 @@ function reclaimOwnerlessLinuxStage(
   let stagedMoved = false;
   try {
     consumeCleanupBudget(budget);
+    const rootPath = privateRuntimeDescriptorPath(rootDescriptor);
+    if (rootPath === null) throw new Error("private runtime root descriptor is unavailable");
     stagingDirectory = mkdtempSync(
       join(
-        PRIVATE_RUNTIME_ROOT,
+        rootPath,
         `${PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PREFIX}${String(ownership.directoryDevice)}-${String(ownership.directoryInode)}-`,
       ),
     );
@@ -493,19 +318,58 @@ export function reclaimPrivateRuntimeOwnerlessStaging(
   expectedIdentity: { readonly device: number; readonly inode: number } | null = null,
 ): boolean {
   const name = basename(stagingDirectory);
-  const match = PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PATTERN.exec(name);
-  if (match?.[1] === undefined || match[2] === undefined) return false;
-  const directoryDevice = Number(match[1]);
-  const directoryInode = Number(match[2]);
-  if (!Number.isSafeInteger(directoryDevice) || !Number.isSafeInteger(directoryInode)) return false;
+  const identity = ownerlessStagingIdentity(name);
+  if (identity === null) return false;
 
   let rootDescriptor: number | null = null;
-  let stagingDescriptor: number | null = null;
   try {
     consumeCleanupBudget(budget);
     const root = openPrivateRuntimeRoot();
     if (root === null) return false;
     rootDescriptor = root.descriptor;
+    const rootPath = privateRuntimeDescriptorPath(rootDescriptor);
+    if (rootPath === null) return false;
+    const protectedStagingDirectory =
+      process.platform === "linux" ? join(rootPath, name) : stagingDirectory;
+    return reclaimPrivateRuntimeOwnerlessStagingEntry(
+      rootDescriptor,
+      root.identity,
+      stagingDirectory,
+      protectedStagingDirectory,
+      name,
+      identity,
+      expectedIdentity,
+      budget,
+    );
+  } catch {
+    return false;
+  } finally {
+    if (rootDescriptor !== null) closePrivateRuntimeDescriptor(rootDescriptor);
+  }
+}
+
+function ownerlessStagingIdentity(name: string): PrivateRuntimeDirectoryOwnership | null {
+  const match = PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PATTERN.exec(name);
+  if (match?.[1] === undefined || match[2] === undefined) return null;
+  const directoryDevice = Number(match[1]);
+  const directoryInode = Number(match[2]);
+  return Number.isSafeInteger(directoryDevice) && Number.isSafeInteger(directoryInode)
+    ? { directoryDevice, directoryInode }
+    : null;
+}
+
+function reclaimPrivateRuntimeOwnerlessStagingEntry(
+  rootDescriptor: number,
+  rootIdentity: PrivateRuntimeRootIdentity,
+  stagingDirectory: string,
+  protectedStagingDirectory: string,
+  name: string,
+  identity: PrivateRuntimeDirectoryOwnership,
+  expectedIdentity: { readonly device: number; readonly inode: number } | null,
+  budget: CleanupBudget,
+): boolean {
+  let stagingDescriptor: number | null = null;
+  try {
     if (expectedIdentity !== null) {
       consumeCleanupBudget(budget);
       const pathStats = lstatSync(stagingDirectory);
@@ -513,10 +377,10 @@ export function reclaimPrivateRuntimeOwnerlessStaging(
         return false;
     }
     consumeCleanupBudget(budget);
-    if (!matchesPrivateRuntimeRoot(rootDescriptor, root.identity)) return false;
+    if (!matchesPrivateRuntimeRoot(rootDescriptor, rootIdentity)) return false;
     consumeCleanupBudget(budget);
     stagingDescriptor = openSync(
-      stagingDirectory,
+      protectedStagingDirectory,
       constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
     );
     const stagingStats = fstatSync(stagingDescriptor, { bigint: false });
@@ -526,31 +390,16 @@ export function reclaimPrivateRuntimeOwnerlessStaging(
       (stagingStats.dev !== expectedIdentity.device || stagingStats.ino !== expectedIdentity.inode)
     )
       return false;
-    const stagedDirectory = join(stagingDirectory, "directory");
-    let stagedStats: Stats | null = null;
-    try {
-      consumeCleanupBudget(budget);
-      stagedStats = lstatSync(stagedDirectory);
-    } catch (cause: unknown) {
-      if (!isErrno(cause, "ENOENT")) return false;
-    }
+    const stagedDirectory = join(protectedStagingDirectory, "directory");
+    const stagedStats = optionalPrivateRuntimeStats(stagedDirectory, budget);
     if (stagedStats !== null) {
       if (
-        !matchesPrivateRuntimeDirectoryStats(stagedStats, {
-          directoryDevice,
-          directoryInode,
-        }) ||
-        !isPrivateRuntimeDirectoryEmpty(stagedDirectory, budget)
-      )
-        return false;
-      if (
+        !matchesPrivateRuntimeDirectoryStats(stagedStats, identity) ||
+        !isPrivateRuntimeDirectoryEmpty(stagedDirectory, budget) ||
         !removePrivateRuntimeDirectoryEntry(
           stagingDescriptor,
           "directory",
-          {
-            directoryDevice,
-            directoryInode,
-          },
+          identity,
           budget,
           stagedDirectory,
         )
@@ -563,19 +412,16 @@ export function reclaimPrivateRuntimeOwnerlessStaging(
     const stageOwnership =
       expectedIdentity === null
         ? { directoryDevice: stagingStats.dev, directoryInode: stagingStats.ino }
-        : {
-            directoryDevice: expectedIdentity.device,
-            directoryInode: expectedIdentity.inode,
-          };
+        : { directoryDevice: expectedIdentity.device, directoryInode: expectedIdentity.inode };
     consumeCleanupBudget(budget);
-    if (!matchesPrivateRuntimeRoot(rootDescriptor, root.identity)) return false;
+    if (!matchesPrivateRuntimeRoot(rootDescriptor, rootIdentity)) return false;
     if (
       !removePrivateRuntimeDirectoryEntry(
         rootDescriptor,
         name,
         stageOwnership,
         budget,
-        stagingDirectory,
+        protectedStagingDirectory,
       )
     )
       return false;
@@ -585,11 +431,31 @@ export function reclaimPrivateRuntimeOwnerlessStaging(
     return false;
   } finally {
     if (stagingDescriptor !== null) closePrivateRuntimeDescriptor(stagingDescriptor);
-    if (rootDescriptor !== null) closePrivateRuntimeDescriptor(rootDescriptor);
+  }
+}
+
+function optionalPrivateRuntimeStats(path: string, budget: CleanupBudget): Stats | null {
+  try {
+    consumeCleanupBudget(budget);
+    return lstatSync(path);
+  } catch (cause: unknown) {
+    if (isErrno(cause, "ENOENT")) return null;
+    throw cause;
   }
 }
 
 function syncPrivateRuntimeDirectory(descriptor: number, budget: CleanupBudget): void {
   consumeCleanupBudget(budget);
   fsyncSync(descriptor);
+}
+
+function privateRuntimeDescriptorPath(descriptor: number): string | null {
+  if (process.platform !== "linux") return PRIVATE_RUNTIME_ROOT;
+  const descriptorPath = `/proc/self/fd/${String(descriptor)}`;
+  try {
+    lstatSync(descriptorPath);
+    return descriptorPath;
+  } catch {
+    return null;
+  }
 }

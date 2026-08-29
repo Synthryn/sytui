@@ -182,7 +182,7 @@ describe("private runtime cleanup boundary", () => {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
-          TMPDIR: runtimeRoot,
+          TMPDIR: tmpdir(),
         });
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
@@ -237,9 +237,9 @@ describe("private runtime cleanup boundary", () => {
           JSON.stringify({
             recovered: false,
             retained: true,
-            replacement: true,
+            replacement: false,
             stage: true,
-            stages: 1,
+            stages: 2,
           }),
         );
       } finally {

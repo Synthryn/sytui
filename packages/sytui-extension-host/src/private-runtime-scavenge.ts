@@ -20,6 +20,7 @@ import {
   PRIVATE_RUNTIME_NOFOLLOW,
   PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PATTERN,
   PRIVATE_RUNTIME_QUARANTINE_PATTERN,
+  PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX,
   PRIVATE_RUNTIME_ROOT,
   PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES,
   PRIVATE_RUNTIME_SCAVENGE_MAX_MS,
@@ -27,6 +28,7 @@ import {
   closePrivateRuntimeDescriptor,
   createCleanupBudget,
   isPrivateRuntimeLockStats,
+  reclaimPrivateRuntimeRemovalStage,
   reclaimPrivateRuntimeOwnerlessStaging,
   type CleanupBudget,
 } from "./private-runtime-cleanup.ts";
@@ -87,7 +89,7 @@ type ScavengeCursor = ScavengeCursorEntry | ScavengeCursorStart;
 
 interface ScavengeCandidate {
   readonly name: string;
-  readonly kind: "runtime" | "quarantine" | "ownerless-staging";
+  readonly kind: "runtime" | "quarantine" | "ownerless-staging" | "removal-stage";
   readonly pid: number | null;
   readonly ownerStartToken: string | null;
 }
@@ -253,11 +255,17 @@ function scavengeCandidateEntry(
           directoryBudget,
           candidate.ownerStartToken,
         );
-      else
+      else if (candidate.kind === "ownerless-staging")
         reclaimPrivateRuntimeOwnerlessStaging(
           join(parent.path, candidate.name),
           directoryBudget,
           identity,
+        );
+      else
+        reclaimPrivateRuntimeRemovalStage(
+          parent.descriptor,
+          join(parent.path, candidate.name),
+          directoryBudget,
         );
     });
   } catch {
@@ -485,9 +493,11 @@ function scavengeCandidate(name: string): ScavengeCandidate | null {
       : null;
   }
   const ownerlessStagingMatch = PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PATTERN.exec(name);
-  return ownerlessStagingMatch === null
-    ? null
-    : { name, kind: "ownerless-staging", pid: null, ownerStartToken: null };
+  if (ownerlessStagingMatch !== null)
+    return { name, kind: "ownerless-staging", pid: null, ownerStartToken: null };
+  return name.startsWith(PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX)
+    ? { name, kind: "removal-stage", pid: null, ownerStartToken: null }
+    : null;
 }
 
 function readScavengeCursor(parent: ScavengeParent): ScavengeCursor | null {

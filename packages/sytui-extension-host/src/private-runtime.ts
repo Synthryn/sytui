@@ -107,6 +107,17 @@ function hostProcessIdValue(): number {
   return hostProcessId ?? process.pid;
 }
 
+function privateRuntimeDescriptorPath(descriptor: number): string | null {
+  if (process.platform !== "linux") return PRIVATE_RUNTIME_ROOT;
+  const descriptorPath = `/proc/self/fd/${String(descriptor)}`;
+  try {
+    lstatSync(descriptorPath);
+    return descriptorPath;
+  } catch {
+    return null;
+  }
+}
+
 export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
   let directory: string | null = null;
   let directoryOwnership: PrivateRuntimeDirectoryOwnership | null = null;
@@ -117,8 +128,10 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
     const root = openPrivateRuntimeRoot();
     if (root === null) return null;
     rootDescriptor = root.descriptor;
+    const rootPath = privateRuntimeDescriptorPath(rootDescriptor);
+    if (rootPath === null) return null;
     directory = mkdtempSync(
-      join(PRIVATE_RUNTIME_ROOT, `${PRIVATE_RUNTIME_PREFIX}${String(hostProcessIdValue())}-`),
+      join(rootPath, `${PRIVATE_RUNTIME_PREFIX}${String(hostProcessIdValue())}-`),
     );
     if (!matchesPrivateRuntimeRoot(rootDescriptor, root.identity))
       throw new Error("private runtime root changed while runtime was created");
