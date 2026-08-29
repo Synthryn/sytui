@@ -8,7 +8,7 @@ function requireText(value: unknown): string {
   return String(value);
 }
 
-function cellWidth(value: string): number {
+function measuredLegendWidth(value: string): number {
   return graphemeMetrics(value).widths.reduce((total, width) => total + width, 0);
 }
 
@@ -24,7 +24,7 @@ describe("@sytui/ui keyboard legend", () => {
         const item = legend.children[0];
         const text = requireText(item?.children[0]?.props.text);
         for (const line of text.split("\n")) {
-          expect(cellWidth(line)).toBeLessThanOrEqual(columns);
+          expect(measuredLegendWidth(line)).toBeLessThanOrEqual(columns);
           expect(
             graphemeSegments(line)
               .map((segment) => segment.text)
@@ -55,7 +55,7 @@ describe("@sytui/ui keyboard legend", () => {
     });
     const text = requireText(wide.children[0]?.children[0]?.props.text);
     for (const line of text.split("\n")) {
-      expect(cellWidth(line)).toBeLessThanOrEqual(5);
+      expect(measuredLegendWidth(line)).toBeLessThanOrEqual(5);
       expect(
         graphemeSegments(line)
           .map((segment) => segment.text)
