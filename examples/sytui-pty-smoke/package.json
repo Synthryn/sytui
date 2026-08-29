@@ -24,6 +24,7 @@
     "lint": "oxlint --type-aware --tsconfig tsconfig.oxlint.json --deny-warnings --report-unused-disable-directives src test",
     "format": "oxfmt --write src test",
     "format:check": "oxfmt --check src test",
+    "pack:check": "npm run build && node ../../scripts/pack-check-example.mjs",
     "check": "npm run build && npm run test && npm run lint && npm run format:check && npm run pack:install"
   },
   "devDependencies": {

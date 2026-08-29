@@ -205,68 +205,20 @@ const GENERATED_OR_EXTERNAL_DIRECTORIES = new Set([
 ]);
 const PRIVATE_PROCESS_FILES = new Set(["AGENTS.md", "PLAN.md"]);
 const REMOVAL_GUARD_PATH = "scripts/check-removal.mjs";
-const LEGACY_EXEMPT_SOURCE_PATHS = new Set([
-  "packages/sytui-core/src/frame.ts",
-  "packages/sytui-core/src/render-artifacts.ts",
-  "packages/sytui-core/src/render-composition-input-cursor.ts",
-  "packages/sytui-core/src/render-composition-input-offsets.ts",
-  "packages/sytui-core/src/render-composition-input-viewport.ts",
-  "packages/sytui-core/src/render-composition-input.ts",
-  "packages/sytui-core/src/render-composition.ts",
-  "packages/sytui-core/src/render-interaction.ts",
-  "packages/sytui-core/src/render-layout.ts",
-  "packages/sytui-core/src/render-pipeline-delta.ts",
-  "packages/sytui-core/src/render-pipeline-options.ts",
-  "packages/sytui-core/src/render-pipeline.ts",
-  "packages/sytui-core/src/render-shared.ts",
-  "packages/sytui-core/test/accessibility-projection.test.ts",
-  "packages/sytui-core/test/frame.test.ts",
-  "packages/sytui-core/test/render-interaction.test.ts",
-  "packages/sytui-jsx/test/jsx-runtime.test.ts",
-  "packages/sytui-jsx/src/render.ts",
-  "packages/sytui-testing/src/benchmarks-workloads.ts",
-  "packages/sytui-testing/src/component-renderer-commit.ts",
-  "packages/sytui-testing/src/component-renderer-native.ts",
-  "packages/sytui-testing/src/component-renderer-types.ts",
-  "packages/sytui-testing/src/diagnostics-capture.ts",
-  "packages/sytui-testing/src/diagnostics-render.ts",
-  "packages/sytui-testing/src/diagnostics-visual-types.ts",
-  "packages/sytui-testing/src/diagnostics-visual.ts",
+const REMOVAL_ASSERTION_PATHS = new Set([
   "packages/sytui-core/test/layout-engine-removal.test.ts",
   "packages/sytui-core/test/public-import.test.mjs",
 ]);
-const LEGACY_PENDING_PACKED_BASENAMES = new Set([
-  "benchmarks-workloads",
-  "component-renderer-commit",
-  "component-renderer-native",
-  "component-renderer-types",
-  "diagnostics-capture",
-  "diagnostics-render",
-  "diagnostics-visual",
-  "diagnostics-visual-types",
-  "render-artifacts",
-  "render-composition",
-  "render-composition-input",
-  "render-composition-input-cursor",
-  "render-composition-input-offsets",
-  "render-composition-input-viewport",
-  "render-interaction",
-  "render-layout",
-  "render-pipeline",
-  "render-pipeline-delta",
-  "render-pipeline-options",
-  "render-shared",
-  "render",
-]);
-const TASK_156_EXEMPT_SOURCE_PATHS = new Set([
-  ...LEGACY_EXEMPT_SOURCE_PATHS,
-  "packages/sytui-core/test/style.test.ts",
-  "packages/sytui-host-node/test/app.test.ts",
-  "packages/sytui-host-node/test/host-node.test.ts",
-  "packages/sytui-host-node/test/plain-floor.test.ts",
-  "packages/sytui-host-node/test/terminal-factory.test.ts",
-  "packages/sytui-jsx/src/scene.ts",
-  "packages/sytui-testing/test/dirty-equivalence.test.ts",
+const DIAGNOSTIC_CELL_WIDTH_PATH =
+  /(?:^|\/)(?:packages\/sytui-testing\/src\/diagnostics-(?:capture|visual|visual-types)|package\/dist\/diagnostics-(?:capture|visual|visual-types))\.(?:ts|d\.ts|js|map)$/u;
+const DIAGNOSTIC_CELL_WIDTH_LINES = Object.freeze([
+  /^\s*(?:readonly\s+)?cellWidth\??:\s*number\s*[,;]?\s*$/u,
+  /^\s*["']cellWidth["'],?\s*$/u,
+  /^\s*cellWidth:\s*number,\s*$/u,
+  /^\s*const\s+(?:requestedCellWidth|cellWidth)\s*=.*\b(?:cellWidth|boundedOptionalInteger)\b.*$/u,
+  /^\s*if\s*\(!cellWidth\.ok\b.*$/u,
+  /^\s*cellWidth:\s*cellWidth\.value,\s*$/u,
+  /^\s*(?:spendCaptureWork|fillCell|fillGlyph|const\s+(?:x|endX|insetX|glyphWidth))\b[^\n]*\bcellWidth\b.*$/u,
 ]);
 const LEGACY_BYTE_IDENTIFIERS = Object.freeze([
   "encodeTerminalTransaction",
@@ -335,19 +287,71 @@ function relativePath(root, path) {
   return relative(root, path).split(sep).join("/");
 }
 
+function lineAt(text, index) {
+  const start = text.lastIndexOf("\n", index - 1) + 1;
+  const end = text.indexOf("\n", index);
+  return text.slice(start, end === -1 ? text.length : end);
+}
+
+function rangeContains(text, pattern, index) {
+  const matcher = new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`);
+  let match;
+  while ((match = matcher.exec(text)) !== null) {
+    if (index >= match.index && index < match.index + match[0].length) return true;
+  }
+  return false;
+}
+
+function isRemovalAssertionReference(path, text, index) {
+  const normalizedPath = path.replaceAll("\\", "/");
+  if (!REMOVAL_ASSERTION_PATHS.has(normalizedPath)) return false;
+  const allowances =
+    normalizedPath === "packages/sytui-core/test/layout-engine-removal.test.ts"
+      ? [
+          /const REMOVED_EXPORTS = Object\.freeze\(\[[\s\S]*?\]\s*as const\s*\);/u,
+          /expect\(seam\)\.not\.toMatch\([\s\S]*?\/u\s*,?\s*\);/u,
+        ]
+      : [/const REMOVED_ENGINE_EXPORTS = Object\.freeze\(\[[\s\S]*?\]\s*(?:as const\s*)?\);/u];
+  return allowances.some((pattern) => rangeContains(text, pattern, index));
+}
+
+function isDiagnosticCellWidthReference(path, text, index) {
+  if (!DIAGNOSTIC_CELL_WIDTH_PATH.test(path.replaceAll("\\", "/"))) return false;
+  const line = lineAt(text, index);
+  if (/\b(?:import|export|from|require|createRequire|new\s+URL|resolve)\b/u.test(line)) {
+    return false;
+  }
+  return DIAGNOSTIC_CELL_WIDTH_LINES.some((pattern) => pattern.test(line));
+}
+
+function hasUnallowedSymbol(path, text, symbol) {
+  const pattern = new RegExp(`\\b${escapeRegExp(symbol)}\\b`, "gu");
+  let match;
+  while ((match = pattern.exec(text)) !== null) {
+    if (!isRemovalAssertionReference(path, text, match.index)) {
+      if (!(symbol === "cellWidth" && isDiagnosticCellWidthReference(path, text, match.index))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function moduleReferencePatterns(moduleName) {
   const escaped = moduleName.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&");
   const extension = "(?:\\.(?:d\\.ts|tsx?|m?js|cjs|map))?";
+  const loader =
+    "(?:\\bimport\\s*(?:\\(\\s*)?|\\brequire(?:\\.resolve)?\\s*\\(\\s*|\\bcreateRequire\\s*\\(\\s*|\\b(?:from|export\\s+[^;]*?from)\\s*)";
   return [
-    // Relative, package, and explicit archive paths have a slash before the
-    // module name. This avoids treating ordinary prose such as `frame` as a
-    // module reference.
-    new RegExp(`["'\\x60](?:\\.{0,2}/|[^"'\\x60\\s()]+/)${escaped}${extension}["'\\x60]`, "u"),
-    // Bare specifiers are only meaningful in module-loading contexts.
+    // Module-looking paths are only meaningful when used by a loader. Keeping
+    // the loader prefix here avoids treating inventory and documentation paths
+    // as imports.
     new RegExp(
-      `(?:\\b(?:import|require(?:\\.resolve)?|createRequire)\\s*\\(\\s*|\\b(?:from|export\\s+[^;]*?from)\\s*)["'\\x60]${escaped}${extension}["'\\x60]`,
+      `${loader}["'\\x60](?:\\.{0,2}/|[^"'\\x60\\s()]+/)${escaped}${extension}["'\\x60]`,
       "u",
     ),
+    // Bare specifiers are only meaningful in module-loading contexts.
+    new RegExp(`${loader}["'\\x60]${escaped}${extension}["'\\x60]`, "u"),
     // URL/path based loaders are also dynamic module references even though
     // they do not use a direct import declaration.
     new RegExp(
@@ -357,15 +361,64 @@ function moduleReferencePatterns(moduleName) {
   ];
 }
 
+function legacyModuleReferencePatterns(moduleName, allowRelative) {
+  const escaped = escapeRegExp(moduleName);
+  const extension = "(?:\\.(?:d\\.ts|tsx?|m?js|cjs|map))?";
+  const loader =
+    "(?:\\bimport\\s*(?:\\(\\s*)?|\\brequire(?:\\.resolve)?\\s*\\(\\s*|\\bcreateRequire\\s*\\(\\s*|\\b(?:from|export\\s+[^;]*?from)\\s*)";
+  const patterns = [
+    new RegExp(
+      `${loader}['\\x22\\x60](?:@sytui/core/|(?:\\.{0,2}/)+sytui-core/src/)${escaped}${extension}['\\x22\\x60]`,
+      "u",
+    ),
+    new RegExp(
+      `\\b(?:new\\s+URL|import\\.meta\\.resolve)\\s*\\(\\s*['\\x22\\x60](?:@sytui/core/|(?:\\.{0,2}/)+sytui-core/src/)${escaped}${extension}['\\x22\\x60]`,
+      "u",
+    ),
+  ];
+  if (allowRelative) {
+    patterns.push(
+      new RegExp(`${loader}['\\x22\\x60]\\.{1,2}/${escaped}${extension}['\\x22\\x60]`, "u"),
+      new RegExp(
+        `${loader}['\\x22\\x60](?:\\.{1,2}/)+(?:src/)?${escaped}${extension}['\\x22\\x60]`,
+        "u",
+      ),
+    );
+  }
+  return patterns;
+}
+
 function pathReferencePattern(path) {
   const escaped = path.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&");
   return new RegExp(`(?:^|[\\s"'\\x60])${escaped}(?=$|[\\s"'\\x60])`, "u");
 }
 
+function hasUnallowedPathReference(filePath, text, removedPath) {
+  const pattern = pathReferencePattern(removedPath);
+  const matcher = new RegExp(pattern.source, `${pattern.flags}g`);
+  let match;
+  while ((match = matcher.exec(text)) !== null) {
+    if (
+      filePath !== "packages/sytui-testing/test/dirty-equivalence.test.ts" ||
+      removedPath !== "packages/sytui-core/src/frame.ts" ||
+      !rangeContains(
+        text,
+        /const TEST_IMPLEMENTATION = Object\.freeze\(\{[\s\S]*?\}\);/u,
+        match.index,
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function sourceViolations(relativePathValue, text, rules) {
   const violations = [];
   for (const path of rules.paths) {
-    if (pathReferencePattern(path).test(text)) violations.push(`removed path ${path}`);
+    if (hasUnallowedPathReference(relativePathValue, text, path)) {
+      violations.push(`removed path ${path}`);
+    }
   }
   for (const moduleName of rules.modules) {
     if (moduleReferencePatterns(moduleName).some((pattern) => pattern.test(text))) {
@@ -373,8 +426,7 @@ function sourceViolations(relativePathValue, text, rules) {
     }
   }
   for (const symbol of rules.symbols) {
-    const escaped = symbol.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&");
-    if (new RegExp(`\\b${escaped}\\b`, "u").test(text)) {
+    if (hasUnallowedSymbol(relativePathValue, text, symbol)) {
       violations.push(`removed symbol ${symbol}`);
     }
   }
@@ -392,37 +444,10 @@ function sourceViolations(relativePathValue, text, rules) {
   return [...new Set(violations)];
 }
 
-function legacyModuleReferencePatterns(moduleName, allowRelative) {
-  const escaped = escapeRegExp(moduleName);
-  const extension = "(?:\\.(?:d\\.ts|tsx?|m?js|cjs|map))?";
-  const patterns = [
-    new RegExp(
-      `(?:\\b(?:import|require(?:\\.resolve)?|createRequire)\\s*\\(\\s*|\\b(?:from|export\\s+[^;]*?from)\\s*)['\\x22\\x60](?:@sytui/core/|(?:\\.{0,2}/)+sytui-core/src/)${escaped}${extension}['\\x22\\x60]`,
-      "u",
-    ),
-    new RegExp(
-      `\\b(?:new\\s+URL|import\\.meta\\.resolve)\\s*\\(\\s*['\\x22\\x60](?:@sytui/core/|(?:\\.{0,2}/)+sytui-core/src/)${escaped}${extension}['\\x22\\x60]`,
-      "u",
-    ),
-  ];
-  if (allowRelative) {
-    patterns.push(
-      new RegExp(`['\\x22\\x60]\\.{1,2}/${escaped}${extension}['\\x22\\x60]`, "u"),
-      new RegExp(`['\\x22\\x60](?:\\.{1,2}/)+(?:src/)?${escaped}${extension}['\\x22\\x60]`, "u"),
-    );
-  }
-  return patterns;
-}
-
 function legacySourceViolations(path, text) {
   const violations = [];
   for (const removedPath of REMOVAL_RULES.paths) {
-    if (
-      new RegExp(
-        `(?:^|[\\s'\\x22\\x60])${escapeRegExp(removedPath)}(?=$|[\\s'\\x22\\x60])`,
-        "u",
-      ).test(text)
-    ) {
+    if (hasUnallowedPathReference(path, text, removedPath)) {
       violations.push(`removed path ${removedPath}`);
     }
   }
@@ -435,7 +460,7 @@ function legacySourceViolations(path, text) {
     }
   }
   for (const symbol of REMOVAL_RULES.symbols) {
-    if (new RegExp(`\\b${escapeRegExp(symbol)}\\b`, "u").test(text)) {
+    if (hasUnallowedSymbol(path, text, symbol)) {
       violations.push(`removed symbol ${symbol}`);
     }
   }
@@ -449,9 +474,7 @@ function assertLegacyRepositoryRemoval(root) {
   const violations = [];
   for (const path of sourceFiles(root)) {
     const relativeValue = relativePath(root, path);
-    if (relativeValue === REMOVAL_GUARD_PATH || LEGACY_EXEMPT_SOURCE_PATHS.has(relativeValue)) {
-      continue;
-    }
+    if (relativeValue === REMOVAL_GUARD_PATH) continue;
     const text = readText(path);
     if (text === null) continue;
     for (const violation of legacySourceViolations(relativeValue, text)) {
@@ -471,19 +494,15 @@ function assertLegacyRepositoryRemoval(root) {
 function assertLegacyPackedRemoval(name, files, contents) {
   const moduleNames = REMOVAL_RULES.paths
     .filter((path) => path.includes("/src/"))
-    .map((path) => basename(path).replace(/\\.tsx?$/u, ""));
+    .map((path) => basename(path).replace(/\.tsx?$/u, ""));
   for (const path of files) {
     const fileName = basename(path);
-    const stem = fileName.replace(/\\.(?:d\\.ts|tsx?|m?js|cjs|map)$/u, "");
-    const segments = path.split(/[\\\\/]/u);
-    if (moduleNames.includes(stem) && !LEGACY_PENDING_PACKED_BASENAMES.has(stem)) {
+    const stem = fileName.replace(/\.(?:d\.ts|tsx?|m?js|cjs|map)$/u, "");
+    const segments = path.split(/[\\/]/u);
+    if (moduleNames.includes(stem)) {
       throw new Error(`packed ${name} includes a removed engine module: ${path}`);
     }
-    if (
-      segments.some(
-        (segment) => moduleNames.includes(segment) && !LEGACY_PENDING_PACKED_BASENAMES.has(segment),
-      )
-    ) {
+    if (segments.some((segment) => moduleNames.includes(segment))) {
       throw new Error(`packed ${name} includes a removed engine module: ${path}`);
     }
   }
@@ -491,8 +510,6 @@ function assertLegacyPackedRemoval(name, files, contents) {
   if (contents instanceof Map) {
     for (const [path, value] of contents) {
       if (!ARCHIVE_TEXT_FILE.test(path) || typeof value !== "string") continue;
-      const stem = basename(path).replace(/\\.(?:d\\.ts|tsx?|m?js|cjs|map)$/u, "");
-      if (LEGACY_PENDING_PACKED_BASENAMES.has(stem)) continue;
       const sourcePath = name === "@sytui/core" ? "@sytui/core" : path;
       for (const violation of legacySourceViolations(sourcePath, value)) {
         violations.push(`${path}: ${violation}`);
@@ -532,9 +549,7 @@ export function assertRepositoryRemoval(root, additionalRules = []) {
   const entries = [];
   for (const path of sourceFiles(repositoryRoot)) {
     const relativeValue = relativePath(repositoryRoot, path);
-    if (relativeValue === REMOVAL_GUARD_PATH || TASK_156_EXEMPT_SOURCE_PATHS.has(relativeValue)) {
-      continue;
-    }
+    if (relativeValue === REMOVAL_GUARD_PATH) continue;
     const text = readText(path);
     if (text === null) continue;
     entries.push([relativeValue, text]);
@@ -582,7 +597,6 @@ export function assertPackedRemoval(name, files, contents = new Map(), additiona
   if (contents instanceof Map) {
     for (const [path, value] of contents) {
       if (!isPackedTextPath(path) || typeof value !== "string") continue;
-      if (TASK_156_EXEMPT_SOURCE_PATHS.has(path)) continue;
       entries.push([path, value]);
     }
   }

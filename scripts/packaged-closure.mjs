@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assertPackedRemoval } from "./check-removal.mjs";
 
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
@@ -17,6 +18,7 @@ const RECORD_FIELDS = ["name", "version", "archive", "sha256", "bytes", "package
 const MANIFEST_FIELDS = ["schemaVersion", "sourceRevision", "packages", "examples"];
 const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
+const ARCHIVE_TEXT_FILE = /\.(?:cjs|css|d\.ts|js|json|mjs|md|mdx|map|toml|ts|tsx|ya?ml)$/u;
 
 const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -122,6 +124,17 @@ function archiveRecords(archive, environment) {
   return new Set(output.split(/\r?\n/u).filter(Boolean));
 }
 
+function assertArchiveRemoval(name, archive, files, environment) {
+  const contents = new Map();
+  for (const path of files) {
+    if (!ARCHIVE_TEXT_FILE.test(path)) continue;
+    const bytes = archiveFile(archive, path, environment);
+    if (bytes.includes(0)) continue;
+    contents.set(path, bytes.toString("utf8"));
+  }
+  assertPackedRemoval(name, files, contents);
+}
+
 function archiveRecord(entry, archive, environment, closureRoot) {
   const bytes = readFileSync(archive);
   const metadata = archiveMetadata(archive, environment);
@@ -132,6 +145,7 @@ function archiveRecord(entry, archive, environment, closureRoot) {
     throw new Error(`packaged closure archive version differs for ${entry.manifest.name}`);
   }
   const files = archiveRecords(archive, environment);
+  assertArchiveRemoval(entry.manifest.name, archive, files, environment);
   if (!files.has("package/package.json")) {
     throw new Error(`packaged closure archive has no package manifest for ${entry.manifest.name}`);
   }
@@ -287,6 +301,8 @@ function assertRecords(directory, records, kind, environment) {
     if (metadata?.name !== record.name || metadata?.version !== record.version) {
       throw new Error(`packaged closure ${kind} archive metadata is stale for ${record.name}`);
     }
+    const files = archiveRecords(archive, environment);
+    assertArchiveRemoval(record.name, archive, files, environment);
     if (
       sha256(archiveFile(archive, "package/package.json", environment)) !== record.packageJsonSha256
     ) {

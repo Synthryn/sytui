@@ -684,6 +684,21 @@ void test("builds a clean dependency-driven TypeScript package closure", () => {
   }
 });
 
+void test("cleans example TypeScript output before the package build gate", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const exampleDirectory = join(fixture, "examples", "fixture");
+    const staleOutput = join(exampleDirectory, "dist", "stale.js");
+    mkdirSync(join(staleOutput, ".."), { recursive: true });
+    writeFileSync(join(exampleDirectory, "package.json"), '{"name":"@example/fixture"}\n');
+    writeFileSync(staleOutput, "stale\n");
+    buildPackages({ root: fixture, script: "build:typescript", execute() {} });
+    assert.equal(existsSync(staleOutput), false);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
 void test(
   "fails closed on external TypeScript output symlinks without deleting their targets",
   { skip: process.platform === "win32" },

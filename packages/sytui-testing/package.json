@@ -26,6 +26,7 @@
     "lint": "oxlint --type-aware --deny-warnings src test scripts",
     "format": "oxfmt --config ../../.oxfmtrc.json --write src test scripts",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
+    "pack:check": "node ../sytui/scripts/pack-check.mjs",
     "test": "npm run test:all",
     "test:fast": "vitest run --config vitest.config.ts",
     "test:stress": "SYTUI_TEST_PROFILE=stress vitest run --config vitest.config.ts",

@@ -196,6 +196,19 @@ function cleanTypeScriptOutput({ directory, name }) {
   }
 }
 
+function cleanWorkspaceTypeScriptOutputs(root, packages) {
+  for (const packageInfo of packages.values()) cleanTypeScriptOutput(packageInfo);
+
+  const examplesRoot = join(root, "examples");
+  if (!existsSync(examplesRoot)) return;
+  for (const entry of readdirSync(examplesRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const directory = join(examplesRoot, entry.name);
+    if (!existsSync(join(directory, "package.json"))) continue;
+    cleanTypeScriptOutput({ directory, name: "example" });
+  }
+}
+
 export function packageBuildOrder(root = ROOT) {
   return Object.freeze(buildOrder(readPackages(root)));
 }
@@ -208,11 +221,14 @@ export function buildPackages({ root = ROOT, script = "build", execute = runPack
   const order = buildOrder(packages);
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 
+  if (script === "build" || script === "build:typescript") {
+    cleanWorkspaceTypeScriptOutputs(root, packages);
+  }
+
   for (const name of order) {
     const packageInfo = packages.get(name);
     if (packageInfo === undefined) throw new Error(`missing local package ${name}`);
     const packageScript = packageBuildScript(packageInfo, script);
-    if (script === "build:typescript") cleanTypeScriptOutput(packageInfo);
     process.stdout.write(`build: ${name}\n`);
     execute({ npm, root, directory: packageInfo.directory, name, script: packageScript });
   }
