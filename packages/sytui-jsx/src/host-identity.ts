@@ -595,9 +595,9 @@ export class HostIdentityReconciler {
         stats.createdNodes += 1;
         if (identity === ROOT_IDENTITY) {
           operations.push({ kind: "create-root", handle: next.handle });
-          if (next.kind === "text" && next.text !== null)
+          if (next.text !== null)
             operations.push({ kind: "set-text", handle: next.handle, text: next.text });
-        } else if (next.kind === "text") {
+        } else if (next.kind === "text" || next.kind === "input") {
           operations.push({
             kind: "create-text",
             handle: next.handle,
@@ -623,7 +623,7 @@ export class HostIdentityReconciler {
         continue;
       }
       stats.updatedNodes += 1;
-      if (next.kind === "text" && previous.text !== next.text) {
+      if ((next.kind === "text" || next.kind === "input") && previous.text !== next.text) {
         operations.push({ kind: "set-text", handle: next.handle, text: next.text ?? "" });
       }
       if (next.callbackToken !== null && next.callbackToken !== previous.callbackToken) {
@@ -795,7 +795,7 @@ function childIdentityFor(parentIdentity: string, child: UIElement, index: numbe
 }
 
 function textValue(element: UIElement): string | null {
-  if (element.kind !== "text") return null;
+  if (element.kind !== "text" && element.kind !== "input") return null;
   const value = element.props.text;
   return typeof value === "string" ? value : "";
 }

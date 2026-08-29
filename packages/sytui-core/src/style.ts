@@ -39,6 +39,7 @@ export {
   resolveGlyph,
   resolveStyleEnvironment,
   resolveThemeGlyphText,
+  resolveThemePaint,
   resolveTheme,
   resolvedThemeProfileHash,
 } from "./style-theme.ts";

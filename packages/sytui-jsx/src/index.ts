@@ -28,6 +28,7 @@ export {
 } from "./elements.ts";
 export type { ViewportElementFactory } from "./elements.ts";
 export { lowerSemanticTree, lowerSemanticTreeWithMetadata } from "./semantic.ts";
+export { projectNativeTree } from "./semantic-native.ts";
 export type { InputSelection, InputSelectionViewport } from "./input-selection.ts";
 export type { SemanticProjection, SemanticProjectionOptions } from "./semantic.ts";
 export { semanticArtifactsForScene } from "./semantic-artifacts.ts";

@@ -210,6 +210,8 @@ export {
   resolveGlyph,
   resolveStyleEnvironment,
   resolveTheme,
+  resolveThemeGlyphText,
+  resolveThemePaint,
   resolvedThemeProfileHash,
   styleContrastRatio,
   StyleCompiler,

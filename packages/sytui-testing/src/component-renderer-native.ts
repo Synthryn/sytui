@@ -20,7 +20,12 @@ import {
   type UnicodeProfileId,
 } from "@sytui/core";
 import type { AccessibilitySnapshot, SceneSnapshot } from "@sytui/spec";
-import { createComponentReconciler, type SliceHandle, type UIElement } from "@sytui/jsx";
+import {
+  createComponentReconciler,
+  projectNativeTree,
+  type SliceHandle,
+  type UIElement,
+} from "@sytui/jsx";
 
 import type {
   ComponentTestNativeOutput,
@@ -175,7 +180,8 @@ export class NativeComponentRenderer {
         `native component style environment was invalid: ${environmentResult.error.received.join(", ")}`,
       );
     }
-    const reconciled = this.#reconciler.reconcile(element);
+    const nativeElement = projectNativeTree(element, theme, styleEnvironment, request.viewport);
+    const reconciled = this.#reconciler.reconcile(nativeElement);
     const targetIdentities = request.targetIdentities;
     const syntheticNodeIds = request.syntheticNodeIds ?? new Set<string>();
     const targetBindings = request.artifacts.targets.flatMap((target) => {

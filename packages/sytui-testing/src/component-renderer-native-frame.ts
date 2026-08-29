@@ -88,8 +88,10 @@ export function nativeCellFrame(
   }
   const usedLinkIds = new Set<string>();
   const linkProjection = nativeLinks(semantic.scene);
+  const sourceRanges = sourceRangesForScene(semantic.scene);
   const spans: OwnerSpan[] = native.spans.map((span) => {
     const semanticOwner = semanticOwnerForSpan(span, semantic.scene, geometry);
+    const sourceRange = nextSourceRange(sourceRanges, semanticOwner);
     const linkId = linkProjection.ids.get(semanticOwner) ?? null;
     if (linkId !== null) usedLinkIds.add(linkId);
     return Object.freeze({
@@ -102,8 +104,8 @@ export function nativeCellFrame(
       linkId,
       semanticOwner,
       hitOwner: hitOwnerForSpan(span, geometry),
-      sourceStart: null,
-      sourceEnd: null,
+      sourceStart: sourceRange?.start ?? null,
+      sourceEnd: sourceRange?.end ?? null,
     });
   });
   const cells: FrameCell[] = native.cells.map((cell) => {
@@ -149,6 +151,60 @@ export function nativeCellFrame(
     );
   }
   return frame;
+}
+
+interface SourceRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+interface SourceRangeCursor {
+  readonly ranges: readonly SourceRange[];
+  index: number;
+}
+
+type SourceRangeMap = ReadonlyMap<string, SourceRangeCursor>;
+
+function sourceRangesForScene(scene: SceneSnapshot): SourceRangeMap {
+  const ranges = new Map<string, SourceRangeCursor>();
+  const segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
+  for (const node of scene.nodes) {
+    let text: string | null = null;
+    if (node.props.kind === "text") text = node.props.text;
+    else if (node.props.kind === "input" && node.props.value.length > 0) {
+      text = node.props.value;
+    }
+    if (text === null || text.length === 0) continue;
+    const source = [...segmenter.segment(text)]
+      .filter((segment) => !isHardBreak(segment.segment))
+      .map((segment) =>
+        Object.freeze({ start: segment.index, end: segment.index + segment.segment.length }),
+      );
+    if (source.length > 0) ranges.set(node.id, { ranges: Object.freeze(source), index: 0 });
+  }
+  return ranges;
+}
+
+function nextSourceRange(sourceRanges: SourceRangeMap, owner: string): SourceRange | null {
+  const cursor = sourceRanges.get(owner);
+  if (cursor === undefined) return null;
+  const range = cursor.ranges[cursor.index];
+  if (range === undefined) return null;
+  cursor.index += 1;
+  return range;
+}
+
+function isHardBreak(value: string): boolean {
+  return (
+    value === "\r\n" ||
+    value === "\r" ||
+    value === "\n" ||
+    value === "\u0085" ||
+    value === "\u2028" ||
+    value === "\u2029" ||
+    value === "\u000b" ||
+    value === "\u000c"
+  );
 }
 
 interface NativeLinkProjection {

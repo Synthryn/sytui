@@ -8,6 +8,12 @@ const RESERVED_PROP_NAMES = new Set([
   "bindings",
   "children",
   "className",
+  "documentGeneration",
+  "documentLineEnd",
+  "documentLineStart",
+  "documentRevision",
+  "documentTotalLines",
+  "documentViewport",
   "id",
   "responsive",
   "semantics",
@@ -31,7 +37,11 @@ const STYLE_INTERACTION_KEYS = new Set(["disabled", "focusable", "pointerEvents"
 export function hostPropertiesFor(element: UIElement): ReadonlyMap<string, SlicePropertyValue> {
   const properties = new Map<string, SlicePropertyValue>();
   for (const [name, value] of Object.entries(element.props)) {
-    if (RESERVED_PROP_NAMES.has(name) || (element.kind === "text" && name === "text")) continue;
+    if (
+      RESERVED_PROP_NAMES.has(name) ||
+      ((element.kind === "text" || element.kind === "input") && name === "text")
+    )
+      continue;
     if (name.length === 0) {
       throw new HostIdentityError("host-identity-invalid", "host property names must not be empty");
     }
