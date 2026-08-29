@@ -1823,18 +1823,21 @@ mod tests {
         }
     }
 
-    fn assert_recovery_queues_input(session: &NativeSession) {
-        assert_eq!(session.feed_input_handle(b"control").expect("input is queued"), 1);
-        assert_eq!(session.eof_handle().expect("EOF is queued").count, 1);
-        assert_eq!(session.signal_handle("interrupt").expect("signal is queued").count, 1);
+    fn assert_recovery_rejects_input_and_controls(session: &NativeSession) {
+        let expected = super::BindingError::invalid_state(
+            "native terminal output is desynchronized; submit a full-frame recovery commit",
+        );
+        assert_eq!(session.feed_input_handle(b"control").expect_err("input is rejected"), expected);
+        assert_eq!(session.eof_handle().expect_err("EOF is rejected"), expected);
+        assert_eq!(session.signal_handle("interrupt").expect_err("signal is rejected"), expected);
         assert_eq!(
             session
                 .composition_handle("start", String::from("draft"), 0)
-                .expect("composition is queued")
-                .count,
-            1
+                .expect_err("composition is rejected"),
+            expected
         );
-        assert_eq!(session.resize_handle(60, 20).expect("resize is queued").columns, 60);
+        assert_eq!(session.resize_handle(60, 20).expect_err("resize is rejected"), expected);
+        assert_eq!(session.pending_input_events_handle().expect("queued input count"), 2);
         assert_eq!(session.pending_ready_input_events_handle().expect("input remains hidden"), 0);
         assert!(session.drain_input_events_with_provenance_handle(2).is_err());
     }
@@ -2837,7 +2840,7 @@ mod tests {
         let output_failure_hook =
             Arc::new(super::OutputFailureHook { armed: AtomicBool::new(false) });
         let session = NativeSession::with_event_limit_and_render_and_output_failure_hooks(
-            16,
+            4,
             Arc::clone(&render_delay_hook),
             Arc::clone(&output_failure_hook),
         );
@@ -2869,7 +2872,7 @@ mod tests {
             0
         );
 
-        assert_recovery_queues_input(&session);
+        assert_recovery_rejects_input_and_controls(&session);
 
         session
             .commit_with_context_handle(&child_batch(4), full_frame_context("4", "1", 40, 10))
@@ -2889,10 +2892,10 @@ mod tests {
 
         let queued_commit = drain_ready_events(&session, 1);
         assert_eq!(queued_commit[0].transaction, "3");
-        let input = drain_ready_input(&session, 7);
+        let input = drain_ready_input(&session, 2);
         assert_eq!(
             input.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
-            ["text", "resize", "text", "eof", "signal", "composition", "resize"]
+            ["text", "resize"]
         );
         assert!(input.admissions.iter().all(|admission| {
             admission.transaction == "4"

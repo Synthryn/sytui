@@ -857,6 +857,10 @@ impl SessionState {
         self.worker_failure.clone().map_or(Ok(()), Err)
     }
 
+    fn ensure_output_synchronized(&self) -> BindingResult<()> {
+        if self.output_desynchronized { Err(output_recovery_error()) } else { Ok(()) }
+    }
+
     fn ensure_input_drain_available(&self) -> BindingResult<()> {
         if self.output_desynchronized
             && (self.worker_failure.is_none()
@@ -2301,7 +2305,7 @@ impl NativeSession {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         state.ensure_worker_available()?;
-        Ok(())
+        state.ensure_output_synchronized()
     }
 
     pub(super) fn dispose_handle(&self) -> BindingResult<()> {
@@ -2454,7 +2458,12 @@ impl NativeSession {
             if recovery && state.full_frame_pending {
                 return Err(output_recovery_error());
             }
-            if state.pending_work_len() >= state.event_limit {
+            // Keep one bounded slot available for the recovery witness. Work
+            // admitted before the failure may already fill the ordinary
+            // queue, but recovery must still be able to cross the barrier.
+            let queue_limit =
+                if recovery { state.event_limit.saturating_add(1) } else { state.event_limit };
+            if state.pending_work_len() >= queue_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
             let was_empty = !state.has_pending_work();
@@ -2619,6 +2628,7 @@ impl NativeSession {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
             state.ensure_worker_available()?;
+            state.ensure_output_synchronized()?;
             let input_limit = state.input_parser.limits().max_input_bytes;
             if bytes.len() > input_limit {
                 return Err(BindingError::invalid_input(
@@ -2706,6 +2716,7 @@ impl NativeSession {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
             state.ensure_worker_available()?;
+            state.ensure_output_synchronized()?;
             if state.pending_work_len() >= state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
@@ -2839,6 +2850,7 @@ impl NativeSession {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
             state.ensure_worker_available()?;
+            state.ensure_output_synchronized()?;
             let timestamp = state.next_input_timestamp;
             let next_timestamp = timestamp.checked_add(1).ok_or_else(|| {
                 BindingError::internal("native input timestamp sequence exhausted")
