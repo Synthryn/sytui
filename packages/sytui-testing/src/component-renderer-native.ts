@@ -140,7 +140,8 @@ export class NativeComponentRenderer {
     const hiddenElement = hideNativeOverlayRoots(resolveNativeElement(request));
     const finalAdmission = this.#admitCommit(request, false, plan, hiddenElement);
     waitForNativeCommit(this.#session, finalAdmission.acknowledgement.transaction);
-    return this.#publishCommitWithRecovery(finalAdmission);
+    const final = this.#publishCommitWithRecovery(finalAdmission);
+    return this.#publishOverlayCommit(natural, final);
   }
 
   /**
@@ -157,7 +158,8 @@ export class NativeComponentRenderer {
     const hiddenElement = hideNativeOverlayRoots(resolveNativeElement(request));
     const finalAdmission = this.#admitCommit(request, false, plan, hiddenElement);
     await waitForNativeCommitAsync(this.#session, finalAdmission.acknowledgement.transaction);
-    return this.#publishCommitWithRecoveryAsync(finalAdmission);
+    const final = await this.#publishCommitWithRecoveryAsync(finalAdmission);
+    return this.#publishOverlayCommit(natural, final);
   }
 
   #admitCommit(
@@ -309,6 +311,21 @@ export class NativeComponentRenderer {
     return result;
   }
 
+  #publishOverlayCommit(
+    natural: NativeComponentCommit,
+    final: NativeComponentCommit,
+  ): NativeComponentCommit {
+    const naturalOutputBytes = natural.output.byteLength;
+    const applied = offsetNativeAnsiSpans(final.applied, naturalOutputBytes);
+    const result: NativeComponentCommit = Object.freeze({
+      ...final,
+      applied,
+      output: concatNativeOutput(natural.output, final.output),
+    });
+    this.#lastCommit = result;
+    return result;
+  }
+
   get lastCommit(): NativeComponentCommit | null {
     return this.#lastCommit;
   }
@@ -370,6 +387,30 @@ export class NativeComponentRenderer {
     }
     return Uint8Array.from(output);
   }
+}
+
+function offsetNativeAnsiSpans(applied: NativeAppliedCommit, offset: number): NativeAppliedCommit {
+  const spans = applied.ansiSpans;
+  if (offset === 0 || spans === undefined || spans.length === 0) return applied;
+  return Object.freeze({
+    ...applied,
+    ansiSpans: Object.freeze(
+      spans.map((span) =>
+        Object.freeze({ ...span, start: span.start + offset, end: span.end + offset }),
+      ),
+    ),
+  });
+}
+
+function concatNativeOutput(first: Uint8Array, second: Uint8Array): Uint8Array {
+  const total = first.byteLength + second.byteLength;
+  if (total > MAX_NATIVE_OUTPUT_BYTES) {
+    throw new Error("native component output exceeded its bounded capture limit");
+  }
+  const output = new Uint8Array(total);
+  output.set(first);
+  output.set(second, first.byteLength);
+  return output;
 }
 
 function drainApplied(
