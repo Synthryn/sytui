@@ -71,8 +71,8 @@ export interface PrivateRuntimeTrashEntry {
 export interface PrivateRuntimeQuarantine {
   readonly parent: string;
   parentOwnership: PrivateRuntimeOwnership;
-  readonly parentDirectoryDescriptor: number;
-  parentLockDescriptor: number;
+  parentDirectoryDescriptor: number | null;
+  parentLockDescriptor: number | null;
   readonly parentOwnerBytes: Uint8Array;
   readonly payload: string;
   readonly trash: string;
@@ -139,8 +139,12 @@ export function closePrivateRuntimeDescriptor(descriptor: number): void {
 }
 
 export function closePrivateRuntimeQuarantine(quarantine: PrivateRuntimeQuarantine): void {
-  closePrivateRuntimeDescriptor(quarantine.parentLockDescriptor);
-  closePrivateRuntimeDescriptor(quarantine.parentDirectoryDescriptor);
+  const lockDescriptor = quarantine.parentLockDescriptor;
+  const directoryDescriptor = quarantine.parentDirectoryDescriptor;
+  quarantine.parentLockDescriptor = null;
+  quarantine.parentDirectoryDescriptor = null;
+  if (lockDescriptor !== null) closePrivateRuntimeDescriptor(lockDescriptor);
+  if (directoryDescriptor !== null) closePrivateRuntimeDescriptor(directoryDescriptor);
 }
 
 export function capturePrivateRuntimeDirectoryOwnership(
@@ -363,6 +367,8 @@ export function matchesPrivateRuntimeQuarantineParent(
   quarantine: PrivateRuntimeQuarantine,
 ): boolean {
   try {
+    if (quarantine.parentDirectoryDescriptor === null || quarantine.parentLockDescriptor === null)
+      return false;
     const parentStats = fstatSync(quarantine.parentDirectoryDescriptor, { bigint: false });
     const lockStats = fstatSync(quarantine.parentLockDescriptor, { bigint: false });
     const lockPathStats = lstatSync(join(dirname(quarantine.payload), PRIVATE_RUNTIME_OWNER_FILE));

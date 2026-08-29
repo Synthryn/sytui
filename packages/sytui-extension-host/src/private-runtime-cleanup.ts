@@ -168,8 +168,7 @@ export function reclaimPrivateRuntimeQuarantine(
     return result.removed ? result : { removed: false, quarantine: null };
   } finally {
     if (ownerDescriptor !== null) closePrivateRuntimeDescriptor(ownerDescriptor);
-    closePrivateRuntimeDescriptor(quarantine.parentLockDescriptor);
-    closePrivateRuntimeDescriptor(quarantine.parentDirectoryDescriptor);
+    closePrivateRuntimeQuarantine(quarantine);
   }
 }
 
@@ -762,7 +761,7 @@ function restoreQuarantineOwner(quarantine: PrivateRuntimeQuarantine, budget: Cl
       };
       quarantine.parentLockDescriptor = descriptor;
       descriptor = null;
-      closePrivateRuntimeDescriptor(previousDescriptor);
+      if (previousDescriptor !== null) closePrivateRuntimeDescriptor(previousDescriptor);
     } finally {
       if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
     }

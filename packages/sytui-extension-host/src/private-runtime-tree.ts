@@ -356,6 +356,8 @@ export function chmodPrivateRuntimePath(
 
 function matchesPrivateRuntimeQuarantineParent(quarantine: PrivateRuntimeQuarantine): boolean {
   try {
+    if (quarantine.parentDirectoryDescriptor === null || quarantine.parentLockDescriptor === null)
+      return false;
     const parentStats = fstatSync(quarantine.parentDirectoryDescriptor, { bigint: false });
     const lockStats = fstatSync(quarantine.parentLockDescriptor, { bigint: false });
     const lockPathStats = lstatSync(join(dirname(quarantine.payload), PRIVATE_RUNTIME_OWNER_FILE));

@@ -1,11 +1,13 @@
 import { deepStrictEqual, notStrictEqual } from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
+  constants,
   closeSync,
   existsSync,
   fstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   readSync,
@@ -40,8 +42,11 @@ import {
   resolveTrustedNodeWorkerRuntime,
 } from "../src/process-permission.ts";
 import {
+  capturePrivateRuntimeDirectoryOwnership,
+  closePrivateRuntimeQuarantine,
   PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
   PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
+  type PrivateRuntimeQuarantine,
 } from "../src/private-runtime-cleanup.ts";
 import { trustedDarwinProcessEnvironment } from "../src/darwin-process-boundary.ts";
 import {
@@ -127,6 +132,18 @@ function closeWithInjectedFailure(state: { calls: number }, fd: number, failure:
     throw failure;
   }
   closeSync(fd);
+}
+
+function closeOptionalDescriptor(descriptor: number | null): void {
+  if (descriptor !== null) closeSync(descriptor);
+}
+
+function requireDirectoryOwnership(
+  path: string,
+): NonNullable<ReturnType<typeof capturePrivateRuntimeDirectoryOwnership>> {
+  const ownership = capturePrivateRuntimeDirectoryOwnership(path);
+  if (ownership === null) throw new Error("quarantine directory ownership is missing");
+  return ownership;
 }
 
 function closeBeforeInjectedFailure(
@@ -1037,6 +1054,49 @@ describe("production process boundary launchers", () => {
       expect(result.stdout).toBe(JSON.stringify({ failed: true, retried: false, source: false }));
     },
   );
+
+  it("does not close a descriptor reused after quarantine closure", () => {
+    const directory = mkdtempSync(join(tmpdir(), "sytui-quarantine-descriptor-"));
+    const ownerPath = join(directory, ".sytui-owner");
+    writeFileSync(ownerPath, "owner");
+    let replacement: number | null = null;
+    try {
+      const directoryDescriptor = openSync(directory, constants.O_RDONLY | constants.O_DIRECTORY);
+      const lockDescriptor = openSync(ownerPath, constants.O_RDONLY);
+      const directoryOwnership = requireDirectoryOwnership(directory);
+      const lockStats = fstatSync(lockDescriptor, { bigint: false });
+      const quarantine: PrivateRuntimeQuarantine = {
+        parent: directory,
+        parentOwnership: {
+          ...directoryOwnership,
+          lockDevice: lockStats.dev,
+          lockInode: lockStats.ino,
+        },
+        parentDirectoryDescriptor: directoryDescriptor,
+        parentLockDescriptor: lockDescriptor,
+        parentOwnerBytes: new Uint8Array(),
+        payload: join(directory, "payload"),
+        trash: join(directory, ".sytui-trash"),
+        trashOwnership: directoryOwnership,
+        ownerBackup: join(directory, ".sytui-owner-backup"),
+        trashEntries: new Map(),
+        requireOwner: true,
+        nextTrashEntry: 0,
+        payloadMoved: false,
+        payloadRemoved: false,
+      };
+
+      closePrivateRuntimeQuarantine(quarantine);
+      const replacementDescriptor = openSync(ownerPath, constants.O_RDONLY);
+      replacement = replacementDescriptor;
+      expect([lockDescriptor, directoryDescriptor]).toContain(replacementDescriptor);
+      closePrivateRuntimeQuarantine(quarantine);
+      expect(() => fstatSync(replacementDescriptor)).not.toThrow();
+    } finally {
+      closeOptionalDescriptor(replacement);
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
 
   it.skipIf(process.platform === "win32")(
     "continues source cleanup after a pre-rename budget cutoff",
