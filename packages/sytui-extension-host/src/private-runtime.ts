@@ -75,14 +75,18 @@ interface PrivateRuntimeOwnershipRecord extends PrivateRuntimeOwnership {
   readonly ownerBytes: Uint8Array;
 }
 
+export type PrivateRuntimeScavenge = () => void;
+
 /** Initialize process identity and reclaim abandoned private runtimes on first host use. */
-export function initializePrivateRuntime(): void {
+export function initializePrivateRuntime(
+  scavenge: PrivateRuntimeScavenge = scavengePrivateRuntimeDirectories,
+): void {
   if (privateRuntimeInitialization !== "uninitialized") return;
   privateRuntimeInitialization = "initializing";
   try {
     const processId = process.pid;
     const processStart = processStartToken(processId);
-    scavengePrivateRuntimeDirectories();
+    scavenge();
     hostProcessId = processId;
     hostProcessStartToken = processStart;
     privateRuntimeInitialization = "initialized";
