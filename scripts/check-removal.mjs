@@ -385,12 +385,7 @@ function pathReferencePattern(path) {
 
 function hasUnallowedPathReference(text, removedPath) {
   const pattern = pathReferencePattern(removedPath);
-  const matcher = new RegExp(pattern.source, `${pattern.flags}g`);
-  let match;
-  while ((match = matcher.exec(text)) !== null) {
-    return true;
-  }
-  return false;
+  return pattern.test(text);
 }
 
 function sourceViolations(relativePathValue, text, rules) {
