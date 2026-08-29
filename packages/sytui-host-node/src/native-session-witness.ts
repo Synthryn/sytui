@@ -44,7 +44,9 @@ export function nativeAppliedCommit(
   const geometry = parseNativeGeometry(value.geometry, artifactPath, invalidArtifact);
   const nativeFrame = nativeFrameSnapshot(value.native_frame ?? value.nativeFrame, artifactPath);
   const ansiSpans =
-    ansiSpansValue === undefined ? undefined : nativeAnsiSpans(ansiSpansValue, artifactPath, invalidArtifact);
+    ansiSpansValue === undefined
+      ? undefined
+      : nativeAnsiSpans(ansiSpansValue, artifactPath, invalidArtifact);
   return Object.freeze({
     transaction,
     sessionGeneration,
@@ -68,18 +70,12 @@ function nativeAnsiSpans(
   invalidArtifact: InvalidArtifact,
 ): readonly NativeAnsiSpan[] {
   if (!Array.isArray(value) || value.length > MAX_NATIVE_ANSI_SPANS) {
-    throw invalidArtifact(
-      "the artifact returned an invalid native ANSI span list",
-      artifactPath,
-    );
+    throw invalidArtifact("the artifact returned an invalid native ANSI span list", artifactPath);
   }
   return Object.freeze(
     value.map((candidate: unknown) => {
       if (!isRecord(candidate)) {
-        throw invalidArtifact(
-          "the artifact returned an invalid native ANSI span",
-          artifactPath,
-        );
+        throw invalidArtifact("the artifact returned an invalid native ANSI span", artifactPath);
       }
       const row = candidate.row;
       const column = candidate.column;

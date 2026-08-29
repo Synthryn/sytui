@@ -1,10 +1,12 @@
 import { types as nodeTypes } from "node:util";
 
 import {
+  validateContractValue,
   isContractIdentifier,
   type CapabilityEvidenceRecord,
   type CapabilitySnapshot,
   type RouteEvidence,
+  type TerminalTransaction,
 } from "@sytui/spec";
 
 import type { CapabilityLedgerSnapshot } from "./capability.ts";
@@ -14,7 +16,12 @@ import {
   type ActiveProbeSnapshot,
   type ProbeBrokerSnapshot,
 } from "./probe.ts";
-import { PlatformAdapterError, type PlatformAdapterAccepted } from "./platform-adapter.ts";
+import {
+  PlatformAdapterError,
+  type PlatformAdapter,
+  type PlatformAdapterAccepted,
+  type PlatformRouteConfiguration,
+} from "./platform-adapter.ts";
 import {
   TerminalSessionError,
   type SessionCloseReport,
@@ -417,6 +424,35 @@ export function hostRouteIsCurrent(
   );
 }
 
+export function validateHostRoute(
+  adapter: PlatformAdapter,
+  route: PlatformRouteConfiguration,
+  session: TerminalSessionSnapshot,
+  capabilities: CapabilityLedgerSnapshot,
+  probes: ProbeBrokerSnapshot,
+): PlatformAdapterAccepted {
+  const validated = adapter.validate(route);
+  if (validated.outcome === "refused") throw validated.error;
+  const accepted = validated.value;
+  if (
+    accepted.kind !== adapter.kind ||
+    accepted.kind !== route.kind ||
+    session.routeGeneration !== accepted.route.routeGeneration ||
+    capabilities.route !== accepted.route.routeId ||
+    capabilities.routeGeneration !== accepted.route.routeGeneration ||
+    probes.route !== accepted.route.routeId ||
+    probes.routeGeneration !== accepted.route.routeGeneration
+  ) {
+    throw new NodeTerminalHostError(
+      "SYTUI_HOST_ROUTE_MISMATCH",
+      "matching session, capability, probe, and platform route values",
+      "one or more host primitives target a different route",
+      "construct every host primitive with the declared route ID and generation",
+    );
+  }
+  return accepted;
+}
+
 export function sameRouteEvidence(left: RouteEvidence, right: RouteEvidence): boolean {
   return (
     left.routeId === right.routeId &&
@@ -447,6 +483,82 @@ export function sameCapabilitySnapshot(
       right.evidence.some((candidate) => sameCapabilityEvidence(record, candidate)),
     )
   );
+}
+
+export function assertValidTerminalTransaction(
+  transaction: TerminalTransaction,
+  context: Readonly<{
+    readonly accepted: PlatformAdapterAccepted | null;
+    readonly capabilities: CapabilityLedgerSnapshot;
+    readonly probes: ProbeBrokerSnapshot;
+    readonly session: TerminalSessionSnapshot;
+  }>,
+  allowBaselineMismatch = false,
+): void {
+  const validation = validateContractValue("TerminalTransaction", transaction);
+  if (
+    !validation.ok ||
+    transaction.outcome !== "pending" ||
+    transaction.writerState !== "idle" ||
+    transaction.acceptedByteOffset !== 0 ||
+    transaction.recoveryState !== "none"
+  ) {
+    throw new NodeTerminalHostError(
+      "SYTUI_HOST_TRANSACTION_INVALID",
+      "a fresh pending idle terminal transaction with no accepted bytes",
+      "an invalid, active, or already-settled terminal transaction",
+      "encode a fresh terminal transaction before writing it",
+    );
+  }
+  if (
+    context.accepted === null ||
+    !hostRouteIsCurrent(context.accepted, context.session, context.capabilities, context.probes)
+  ) {
+    throw new NodeTerminalHostError(
+      "SYTUI_HOST_ROUTE_MISMATCH",
+      "matching current session, capability, probe, and platform route values",
+      "one or more host primitives changed route",
+      "close the stale route and construct a new host from current route evidence",
+    );
+  }
+  if (!sameRouteEvidence(transaction.routeEvidence, context.accepted.route)) {
+    throw new NodeTerminalHostError(
+      "SYTUI_HOST_ROUTE_MISMATCH",
+      "the complete current platform route evidence",
+      "stale or incomplete terminal transaction route evidence",
+      "re-encode after the route or capability generation changes",
+    );
+  }
+  if (!sameCapabilitySnapshot(transaction.capabilitySnapshot, context.capabilities.capabilities)) {
+    throw new NodeTerminalHostError(
+      "SYTUI_HOST_TRANSACTION_INVALID",
+      "the complete current capability evidence snapshot",
+      "stale or incomplete capability evidence",
+      "re-encode after capability evidence changes",
+    );
+  }
+  if (transaction.modeEpoch !== context.session.mode.epoch) {
+    throw new NodeTerminalHostError(
+      "SYTUI_HOST_TRANSACTION_INVALID",
+      "the current terminal mode epoch",
+      "a stale terminal mode epoch",
+      "re-encode after terminal mode leases change",
+    );
+  }
+  if (
+    !allowBaselineMismatch &&
+    ((context.session.recoveryState === "full-frame-required" &&
+      transaction.baselineFrameId !== null) ||
+      (transaction.baselineFrameId !== null &&
+        transaction.baselineFrameId !== context.session.baselineFrameId))
+  ) {
+    throw new NodeTerminalHostError(
+      "SYTUI_HOST_TRANSACTION_INVALID",
+      "a full frame or the current writer-accepted baseline",
+      "a stale terminal transaction baseline",
+      "rebuild from the current writer-accepted frame or submit a complete frame",
+    );
+  }
 }
 
 function sameCapabilityEvidence(

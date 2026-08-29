@@ -40,6 +40,6 @@ export const isTerminalAppNativeOnlyRenderOutput = (
   !Array.isArray(rendered) &&
   !("frame" in rendered) &&
   "nativeOnly" in rendered &&
-  rendered.nativeOnly === true &&
+  rendered.nativeOnly &&
   typeof rendered.nativeFrameId === "string" &&
   rendered.nativeFrameId.length > 0;
