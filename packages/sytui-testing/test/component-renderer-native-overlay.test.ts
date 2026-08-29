@@ -55,14 +55,14 @@ function siblingOverlayScene(count: number): SceneSnapshot {
   });
 }
 
-function sceneNode(id: string, kind: "overlay" | "view"): SceneSnapshot["nodes"][number] {
+function sceneNode(id: string, elementKind: "overlay" | "view"): SceneSnapshot["nodes"][number] {
   const props =
-    kind === "overlay"
+    elementKind === "overlay"
       ? Object.freeze({ kind: "overlay" as const, layer: "popover" as const })
       : Object.freeze({ kind: "view" as const, label: null });
   return Object.freeze({
     id,
-    kind,
+    kind: elementKind === "overlay" ? "Overlay" : "View",
     children: Object.freeze([]),
     props,
     style: Object.freeze({
