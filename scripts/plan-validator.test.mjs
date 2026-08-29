@@ -23,6 +23,13 @@ import {
   VALID_STATUSES,
 } from "./plan-validator.mjs";
 import { markdownLineRecords, normalizeMarkdownInline } from "./plan-validator-markdown.mjs";
+import {
+  MAX_INLINE_NESTING,
+  MAX_PLAN_LINES,
+  MAX_PLAN_FILE_BYTES,
+  MAX_PLAN_LINE_LENGTH,
+  MAX_PLAN_TASKS,
+} from "./plan-validator-bounds.mjs";
 
 const MODULE_PATH = resolve(import.meta.dirname, "plan-validator.mjs");
 const ROOT = resolve(import.meta.dirname, "..");
@@ -236,6 +243,16 @@ void test(
   },
 );
 
+void test("rejects an oversized plan file before reading or parsing it", () => {
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-plan-validator-size-"));
+  try {
+    writeFileSync(join(fixture, "PLAN.md"), "x".repeat(MAX_PLAN_FILE_BYTES + 1));
+    assert.throws(() => assertPlan(fixture), /plan file exceeds maximum size/u);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
 void test("requires exactly one dependency declaration for every task", () => {
   const dependencyLine = "- **Depends on:** None\n";
   const missing = releasePlan().replace(dependencyLine, "");
@@ -363,6 +380,95 @@ void test("rejects unresolved structured finding records", () => {
     "## Audit\n\n- **ID:** AUDIT-2\n- **Disposition:** In Progress\n",
   );
   assert.throws(() => validatePlan(source), /plan finding AUDIT-2 has unresolved disposition/u);
+});
+
+void test("requires terminal disposition and ownership for reviewer records", () => {
+  const source = fixturePlan(
+    [task("TASK-001")],
+    "ID: REVIEW-001\nSeverity: P1\nProblem: unresolved\n",
+  );
+  assert.throws(() => validatePlan(source), /plan finding REVIEW-001 has unresolved disposition/u);
+
+  const missingOwner = fixturePlan(
+    [task("TASK-001")],
+    "ID: REVIEW-002\nSeverity: P0\nFinal disposition: Implemented\n",
+  );
+  assert.throws(
+    () => validatePlan(missingOwner),
+    /reviewer finding REVIEW-002 has no owning task/u,
+  );
+
+  const missingIdentifier = fixturePlan(
+    [task("TASK-001")],
+    "Severity: P0\nFinal disposition: Implemented\nOwning tasks: TASK-001\n",
+  );
+  assert.throws(() => validatePlan(missingIdentifier), /reviewer finding P0 has no identifier/u);
+
+  const resolved = fixturePlan(
+    [task("TASK-001")],
+    "ID: REVIEW-003\nSeverity: **P1**\nFinal disposition: Removed\nOwning tasks: TASK-001\n",
+  );
+  assert.doesNotThrow(() => validatePlan(resolved));
+});
+
+void test("rejects nested and hidden reviewer records during structural census", () => {
+  const source = fixturePlan([task("TASK-001")]);
+  const variants = [
+    "> Severity: P0\n> Final disposition: Implemented\n> Owning tasks: TASK-001",
+    "<span>Severity: P0</span>",
+    "<!--\nSeverity: P1\nFinal disposition: Implemented\nOwning tasks: TASK-001\n-->",
+  ];
+  for (const variant of variants) {
+    assert.throws(
+      () => validatePlan(`${source}\n${variant}`),
+      /hidden or masked duplicate reviewer finding declaration/u,
+    );
+  }
+});
+
+void test("allows reviewer format examples inside release fences", () => {
+  const source = fixturePlan(
+    CANONICAL_TASK_IDS.map((id) => task(id, "Complete")),
+    `${canonicalDispositionTable()}\n\n` +
+      "```text\nID:\nSeverity: P0\nFinal disposition: Implemented\nOwning tasks: TASK-001\n```\n",
+  );
+  assert.doesNotThrow(() => validatePlan(source, { mode: "release" }));
+});
+
+void test("bounds plan source size and line length before Markdown parsing", () => {
+  assert.throws(
+    () => validatePlan("x".repeat(MAX_PLAN_FILE_BYTES + 1)),
+    /plan source exceeds maximum size/u,
+  );
+  assert.throws(
+    () => validatePlan(`x`.repeat(MAX_PLAN_LINE_LENGTH + 1)),
+    /plan line 1 exceeds maximum length/u,
+  );
+  assert.throws(
+    () => markdownLineRecords(`x`.repeat(MAX_PLAN_LINE_LENGTH + 1)),
+    /plan line 1 exceeds maximum length/u,
+  );
+  assert.throws(
+    () => markdownLineRecords(Array.from({ length: MAX_PLAN_LINES + 1 }, () => "x").join("\n")),
+    /plan source exceeds maximum line count/u,
+  );
+});
+
+void test("bounds task and reviewer block scans", () => {
+  const tooManyTasks = Array.from(
+    { length: MAX_PLAN_TASKS + 1 },
+    () => "### [TASK-001] Fixture",
+  ).join("\n");
+  assert.throws(() => parsePlan(tooManyTasks), /plan task count exceeds maximum/u);
+
+  const longReviewerBlock = fixturePlan(
+    [task("TASK-001")],
+    `ID: REVIEW-001\nSeverity: P1\n${Array.from({ length: 256 }, () => "Problem: detail").join("\n")}\nFinal disposition: Implemented\nOwning tasks: TASK-001\n`,
+  );
+  assert.throws(
+    () => validatePlan(longReviewerBlock),
+    /(?:reviewer finding|finding) block exceeds maximum length/u,
+  );
 });
 
 void test("CLI reports one-line validation errors without a stack", () => {
@@ -1059,6 +1165,18 @@ void test("normalizes more than eight nested inline wrappers in every finding ta
       );
     }
   }
+});
+
+void test("bounds deeply nested inline links without quadratic rescanning", () => {
+  const nested = nestedInline(
+    "EXTRA-001",
+    (value) => `[${value}](https://example.test)`,
+    MAX_INLINE_NESTING + 1,
+  );
+  assert.throws(() => normalizeMarkdownInline(nested), /inline nesting exceeds maximum depth/u);
+
+  const manyLinks = "[x](u) ".repeat(10_000);
+  assert.equal(normalizeMarkdownInline(manyLinks), "x ".repeat(10_000).trim());
 });
 
 void test("rejects finding tables reached by lazy list or blockquote continuation", () => {

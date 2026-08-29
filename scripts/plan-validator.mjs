@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
   assertStructuralCensus,
@@ -9,6 +9,16 @@ import {
   markdownLineRecords,
   normalizeMarkdownInline,
 } from "./plan-validator-markdown.mjs";
+import {
+  MAX_INLINE_NESTING,
+  MAX_PLAN_FILE_BYTES,
+  MAX_PLAN_LINE_LENGTH,
+  MAX_PLAN_LINES,
+  MAX_PLAN_TASKS,
+  MAX_REVIEWER_BLOCK_LINES,
+  MAX_TABLE_ROWS,
+  reviewerSeverityFromLine,
+} from "./plan-validator-bounds.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -218,6 +228,8 @@ const TERMINAL_DISPOSITIONS = Object.freeze([
   "Explicitly unsupported",
 ]);
 const TERMINAL_DISPOSITION_SET = new Set(TERMINAL_DISPOSITIONS);
+const REVIEWER_OWNERSHIP_PATTERN =
+  /^ {0,3}(?:[-*][ \t]+)?\*{0,2}(?:Owner|Owning tasks?|Task owner|Owned by)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
 const CANONICAL_FINDING_ROWS = Object.freeze([
   Object.freeze(["PERF-01, PERF-03", "Implemented", "TASK-076-TASK-083"]),
   Object.freeze(["PERF-02", "Implemented", "TASK-089, TASK-090, TASK-093, TASK-101"]),
@@ -315,16 +327,17 @@ function parseDependencies(raw, taskId, line) {
 }
 
 function parseTask(records, heading, nextHeading, seen) {
-  const { id, index } = heading;
+  const { id } = heading;
   const line = heading.lineNumber;
   if (!TASK_ID_PATTERN.test(id)) throw taskIdError(id, line);
   if (seen.has(id)) throw new Error(`plan task ${id} is duplicated`);
   seen.add(id);
   const statusMatches = [];
   const dependencyMatches = [];
-  const end = nextHeading?.index ?? Number.POSITIVE_INFINITY;
-  for (const record of records) {
-    if (record.index < index + heading.length || record.index >= end) continue;
+  const startRecord = heading.recordIndex + 1;
+  const endRecord = nextHeading?.recordIndex ?? records.length;
+  for (let recordIndex = startRecord; recordIndex < endRecord; recordIndex += 1) {
+    const record = records[recordIndex];
     if (record.rootBlock && isSectionHeading(record.visibleLine)) break;
     if (!record.rootListItem || record.indent !== heading.indent) continue;
     const field = record.visibleLine.match(TASK_FIELD_PATTERN);
@@ -364,7 +377,7 @@ export function parsePlan(source, { canonicalTaskIds = [], releaseMode = false }
   const records = markdownLineRecords(source, { releaseMode });
   assertStructuralCensus(records, canonicalTaskIds);
   const headings = [];
-  for (const record of records) {
+  for (const [recordIndex, record] of records.entries()) {
     if (record.code) continue;
     const heading = record.visibleLine.match(TASK_HEADING_PATTERN);
     if (heading !== null) {
@@ -373,12 +386,16 @@ export function parsePlan(source, { canonicalTaskIds = [], releaseMode = false }
           `plan task heading is not at document root at line ${String(record.lineNumber)}`,
         );
       }
+      if (headings.length >= MAX_PLAN_TASKS) {
+        throw new Error(`plan task count exceeds maximum of ${String(MAX_PLAN_TASKS)}`);
+      }
       headings.push({
         id: heading[1],
         indent: record.indent,
         index: record.index,
         length: record.line.length,
         lineNumber: record.lineNumber,
+        recordIndex,
       });
     }
     const nestedHeading = !record.rootBlock
@@ -445,10 +462,11 @@ function visitDependencies(taskId, byId, visiting, visited, path) {
   const task = byId.get(taskId);
   if (task === undefined) return;
   visiting.add(taskId);
-  const nextPath = [...path, taskId];
+  path.push(taskId);
   for (const dependencyId of task.dependencies) {
-    visitDependencies(dependencyId, byId, visiting, visited, nextPath);
+    visitDependencies(dependencyId, byId, visiting, visited, path);
   }
+  path.pop();
   visiting.delete(taskId);
   visited.add(taskId);
 }
@@ -487,7 +505,13 @@ function assertDispositionTables(source) {
     if (findingIndex < 0 || dispositionIndex < 0) continue;
     const separator = dispositionCells(records[index + 1]?.maskedLine ?? "");
     if (!isTableSeparator(separator)) continue;
+    const headerIndex = index;
     for (index += 2; index < records.length; index += 1) {
+      if (index - headerIndex - 1 > MAX_TABLE_ROWS) {
+        throw new Error(
+          `plan finding table exceeds maximum length of ${String(MAX_TABLE_ROWS)} rows`,
+        );
+      }
       const cells = dispositionCells(records[index].maskedLine);
       if (cells.length === 0) {
         index -= 1;
@@ -544,6 +568,11 @@ function hasFindingRowAfterHeader(records, headerIndex) {
   const separator = strictTableCells(records[headerIndex + 1]?.maskedLine ?? "");
   if (separator === undefined || !isTableSeparator(separator)) return false;
   for (let index = headerIndex + 2; index < records.length; index += 1) {
+    if (index - headerIndex - 1 > MAX_TABLE_ROWS) {
+      throw new Error(
+        `plan finding table exceeds maximum length of ${String(MAX_TABLE_ROWS)} rows`,
+      );
+    }
     const line = records[index].maskedLine.trim();
     if (line.length === 0) return false;
     const cells = strictTableCells(records[index].maskedLine);
@@ -589,6 +618,11 @@ function assertCanonicalDispositionTable(source) {
   const rows = [];
   let tableEnd = headerIndex + 2;
   for (let index = headerIndex + 2; index < records.length; index += 1) {
+    if (index - headerIndex - 1 > MAX_TABLE_ROWS) {
+      throw new Error(
+        `plan finding table exceeds maximum length of ${String(MAX_TABLE_ROWS)} rows`,
+      );
+    }
     const record = records[index];
     const trimmed = record.maskedLine.trim();
     if (trimmed.length === 0) {
@@ -647,20 +681,111 @@ const FINDING_START_CONTENT_PATTERN =
   /^ {0,3}\*{0,2}(?:ID|Finding|Accepted finding)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
 const FINDING_FIELD_CONTENT_PATTERN =
   /^ {0,3}\*{0,2}(?:Final disposition|Disposition|Resolution|Finding status|Status)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
+const REVIEWER_OWNERSHIP_CONTENT_PATTERN =
+  /^ {0,3}\*{0,2}(?:Owner|Owning tasks?|Task owner|Owned by)\s*:\s*\*{0,2}\s*(.*?)\s*$/iu;
+
+function isReviewerBlockLine(record) {
+  return (
+    !record.code &&
+    record.unsupportedText.length === 0 &&
+    record.maskedLine.trim() !== "" &&
+    !/^ {0,3}#{1,6}(?:[ \t]+|$)/u.test(record.maskedLine)
+  );
+}
+
+function isReviewerSeverityRecord(record) {
+  return (
+    reviewerSeverityFromLine(record.maskedLine) !== undefined ||
+    reviewerSeverityFromLine(record.content) !== undefined
+  );
+}
+
+function reviewerBlockBounds(records, start) {
+  let first = start;
+  while (
+    first > 0 &&
+    isReviewerBlockLine(records[first - 1]) &&
+    !isReviewerSeverityRecord(records[first - 1])
+  ) {
+    first -= 1;
+  }
+  let last = start;
+  while (
+    last + 1 < records.length &&
+    isReviewerBlockLine(records[last + 1]) &&
+    !isReviewerSeverityRecord(records[last + 1])
+  ) {
+    last += 1;
+  }
+  if (last - first + 1 > MAX_REVIEWER_BLOCK_LINES) {
+    throw new Error(
+      `plan reviewer finding block exceeds maximum length of ${String(MAX_REVIEWER_BLOCK_LINES)} lines`,
+    );
+  }
+  return Object.freeze({ first, last });
+}
+
+function findingIdentifierFromRecord(record) {
+  if (!record.rootBlock && !record.rootListItem) return undefined;
+  const findingMatch =
+    record.maskedLine.match(FINDING_START_PATTERN) ??
+    record.content.match(FINDING_START_CONTENT_PATTERN);
+  if (findingMatch === null) return undefined;
+  return normalizeMarkdownInline(findingMatch[1]);
+}
+
+function reviewerRecordValues(records, start) {
+  const bounds = reviewerBlockBounds(records, start);
+  let identifier;
+  let disposition;
+  let owner;
+  for (let next = bounds.first; next <= bounds.last; next += 1) {
+    const nextRecord = records[next];
+    const line = nextRecord.maskedLine;
+    const candidateIdentifier = findingIdentifierFromRecord(nextRecord);
+    if (candidateIdentifier !== undefined && identifier === undefined) {
+      identifier = candidateIdentifier;
+    }
+    const dispositionField =
+      line.match(FINDING_FIELD_PATTERN)?.[1]?.trim() ??
+      nextRecord.content.match(FINDING_FIELD_CONTENT_PATTERN)?.[1]?.trim();
+    if (dispositionField !== undefined && disposition === undefined) {
+      disposition = dispositionField;
+    }
+    const ownerField =
+      line.match(REVIEWER_OWNERSHIP_PATTERN)?.[1]?.trim() ??
+      nextRecord.content.match(REVIEWER_OWNERSHIP_CONTENT_PATTERN)?.[1]?.trim();
+    if (ownerField !== undefined && owner === undefined) owner = ownerField;
+  }
+  return { disposition, identifier, owner };
+}
 
 function assertFindingBlocks(source) {
   const records = markdownLineRecords(source);
   for (let index = 0; index < records.length; index += 1) {
     const record = records[index];
     if (record.code) continue;
+    const reviewerSeverity =
+      reviewerSeverityFromLine(record.maskedLine) ?? reviewerSeverityFromLine(record.content);
     const findingMatch =
       record.maskedLine.match(FINDING_START_PATTERN) ??
       record.content.match(FINDING_START_CONTENT_PATTERN);
-    if (findingMatch === null) continue;
+    if (findingMatch === null && reviewerSeverity === undefined) continue;
     if (!record.rootBlock && !record.rootListItem) {
       throw new Error(
         `plan finding declaration is not at document root at line ${String(record.lineNumber)}`,
       );
+    }
+    if (reviewerSeverity !== undefined) {
+      const { disposition, identifier, owner } = reviewerRecordValues(records, index);
+      if (identifier === undefined || identifier.length === 0) {
+        throw new Error(`plan reviewer finding ${reviewerSeverity} has no identifier`);
+      }
+      assertFindingDisposition(identifier, disposition ?? "");
+      if (normalizeMarkdownInline(owner ?? "").length === 0) {
+        throw new Error(`plan reviewer finding ${identifier} has no owning task`);
+      }
+      continue;
     }
     const finding = normalizeMarkdownInline(findingMatch[1]);
     if (finding.length === 0) {
@@ -671,6 +796,11 @@ function assertFindingBlocks(source) {
       const nextRecord = records[next];
       const line = nextRecord.maskedLine;
       if (line.trim() === "" || /^#{1,3}\s/u.test(line)) break;
+      if (next - index >= MAX_REVIEWER_BLOCK_LINES) {
+        throw new Error(
+          `plan finding block exceeds maximum length of ${String(MAX_REVIEWER_BLOCK_LINES)} lines`,
+        );
+      }
       const field =
         line.match(FINDING_FIELD_PATTERN)?.[1]?.trim() ??
         nextRecord.content.match(FINDING_FIELD_CONTENT_PATTERN)?.[1]?.trim();
@@ -698,10 +828,13 @@ function assertNoNestedFindingDeclarations(source) {
     const field =
       record.maskedLine.match(FINDING_FIELD_PATTERN) ??
       record.content.match(FINDING_FIELD_CONTENT_PATTERN);
+    const reviewerSeverity =
+      reviewerSeverityFromLine(record.maskedLine) ?? reviewerSeverityFromLine(record.content);
     const cells = findingTableCells(record.maskedLine);
     if (
       finding !== null ||
       field !== null ||
+      reviewerSeverity !== undefined ||
       (cells.length > 0 &&
         ((cells.some(isFindingEvidenceHeaderCell) && cells.some(isDispositionHeaderCell)) ||
           looksLikeFindingRow(cells)))
@@ -726,6 +859,13 @@ function assertNoFindingBlocks(source, canonicalTable) {
     const finding =
       line.match(FINDING_START_PATTERN)?.[1]?.trim() ??
       record.content.match(FINDING_START_CONTENT_PATTERN)?.[1]?.trim();
+    const reviewerSeverity =
+      reviewerSeverityFromLine(line) ?? reviewerSeverityFromLine(record.content);
+    if (reviewerSeverity !== undefined) {
+      throw new Error(
+        `plan reviewer finding block is not allowed in the canonical table: ${reviewerSeverity}`,
+      );
+    }
     if (finding !== undefined) {
       throw new Error(`plan finding block is not allowed in the canonical table: ${finding}`);
     }
@@ -858,6 +998,14 @@ function samePlanIdentity(left, right) {
   );
 }
 
+function assertPlanFileSize(size) {
+  if (size > BigInt(MAX_PLAN_FILE_BYTES)) {
+    throw new Error(
+      `plan file exceeds maximum size of ${String(MAX_PLAN_FILE_BYTES)} bytes: ${PLAN_FILE}`,
+    );
+  }
+}
+
 function planFileBytes(planPath) {
   let pathStats;
   try {
@@ -871,6 +1019,7 @@ function planFileBytes(planPath) {
   if (!pathStats.isFile() || pathStats.isSymbolicLink()) {
     throw new Error(`plan file is not a regular file: ${PLAN_FILE}`);
   }
+  assertPlanFileSize(pathStats.size);
   const noFollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
   let descriptor;
   try {
@@ -890,7 +1039,19 @@ function planFileBytes(planPath) {
     if (!samePlanIdentity(originalIdentity, beforeIdentity)) {
       throw new Error(`plan file changed while it was being opened: ${PLAN_FILE}`);
     }
-    const bytes = readFileSync(descriptor);
+    const buffer = Buffer.alloc(MAX_PLAN_FILE_BYTES + 1);
+    let byteLength = 0;
+    while (byteLength < buffer.byteLength) {
+      const read = readSync(descriptor, buffer, byteLength, buffer.byteLength - byteLength, null);
+      if (read === 0) break;
+      byteLength += read;
+    }
+    if (byteLength > MAX_PLAN_FILE_BYTES) {
+      throw new Error(
+        `plan file exceeds maximum size of ${String(MAX_PLAN_FILE_BYTES)} bytes: ${PLAN_FILE}`,
+      );
+    }
+    const bytes = buffer.subarray(0, byteLength);
     const afterRead = fstatSync(descriptor, { bigint: true });
     const afterIdentity = planIdentity(afterRead);
     if (
@@ -902,6 +1063,7 @@ function planFileBytes(planPath) {
     ) {
       throw new Error(`plan file changed while it was being read: ${PLAN_FILE}`);
     }
+    assertPlanFileSize(afterIdentity.size);
     return Object.freeze({ bytes, identity: afterIdentity });
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("plan file ")) throw error;
@@ -935,6 +1097,11 @@ export function assertPlan(root = ROOT, options = {}) {
 export {
   CANONICAL_FINDING_ROWS,
   CANONICAL_TASK_IDS,
+  MAX_INLINE_NESTING,
+  MAX_PLAN_FILE_BYTES,
+  MAX_PLAN_LINE_LENGTH,
+  MAX_PLAN_LINES,
+  MAX_PLAN_TASKS,
   RELEASE_TASK_IDS,
   TERMINAL_DISPOSITIONS,
   VALID_STATUSES,
