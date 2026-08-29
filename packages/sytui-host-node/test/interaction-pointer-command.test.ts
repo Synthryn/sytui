@@ -176,4 +176,89 @@ describe("SyTUI parent-owned pointer command routing", () => {
       "cancel",
     ]);
   });
+
+  it("walks retained ancestors when the hit owner is an intermediate node", () => {
+    const commands = new CommandRegistry();
+    const dispatcher = new EventDispatcher();
+    const focus = new FocusManager();
+    const hitTester = new HitTester();
+    expect(
+      dispatcher.replaceTargets([
+        {
+          nodeId: 2n,
+          parentId: null,
+          layer: "content",
+          visible: true,
+          pointerEvents: "auto",
+          focusable: true,
+          disabled: false,
+        },
+        {
+          nodeId: 3n,
+          parentId: 2n,
+          layer: "content",
+          visible: true,
+          pointerEvents: "auto",
+          focusable: false,
+          disabled: false,
+        },
+        {
+          nodeId: 4n,
+          parentId: 3n,
+          layer: "content",
+          visible: true,
+          pointerEvents: "auto",
+          focusable: false,
+          disabled: false,
+        },
+      ]),
+    ).toMatchObject({ ok: true });
+    expect(focus.registerScope({ id: "main", nodeIds: [2n] })).toMatchObject({ ok: true });
+    expect(
+      commands.register({
+        id: "ancestor.activate",
+        title: "ancestor activate",
+        source: "focused-component",
+        targetId: 2n,
+        pointerRoutes: [{ gesture: "activate", button: "primary" }],
+      }),
+    ).toMatchObject({ ok: true });
+    expect(
+      hitTester.replace([
+        {
+          targetId: 4n,
+          ownerId: 3n,
+          rect: { column: 2, row: 1, width: 4, height: 2 },
+          layer: "content",
+          paintOrder: 0,
+          visible: true,
+          pointerEvents: "auto",
+        },
+      ]),
+    ).toMatchObject({ ok: true });
+    const invocations: CommandInvocation[] = [];
+    const host = new InputInteractionHost({
+      commands,
+      dispatcher,
+      focus,
+      hitTester,
+      onCommand: (invocation) => {
+        invocations.push(invocation);
+      },
+    });
+
+    expect(host.dispatch(mouse("press", 3))).toMatchObject({
+      ok: true,
+      value: { targetId: 4n, pointer: { targetId: 4n, ownerId: 3n } },
+    });
+    expect(host.dispatch(mouse("release", 3))).toMatchObject({
+      ok: true,
+      value: {
+        targetId: 4n,
+        handled: true,
+        command: { commandId: "ancestor.activate", targetId: 2n, gesture: "activate" },
+      },
+    });
+    expect(invocations.map((invocation) => invocation.targetId)).toEqual([2n]);
+  });
 });

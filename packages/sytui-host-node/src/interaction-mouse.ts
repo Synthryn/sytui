@@ -29,10 +29,8 @@ import {
 } from "./interaction-handlers.ts";
 import { ASYNC_INTERACTION_ABORTED } from "./interaction-lifecycle.ts";
 import {
-  createCommandContext,
   dispatchPointerCommand,
   failure,
-  hasPointerCommandRoute,
   success,
 } from "./interaction-dispatch-support.ts";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
@@ -661,6 +659,7 @@ function dispatchMouseCommand<Receipt>(
   const ownerId = pointerCommandOwner(prepared);
   const command = dispatchPointerCommand(
     options.commands,
+    options.dispatcher,
     options.focus,
     gesture,
     button,
@@ -689,6 +688,7 @@ async function dispatchMouseCommandAsync<Receipt>(
   const ownerId = pointerCommandOwner(prepared);
   const command = dispatchPointerCommand(
     options.commands,
+    options.dispatcher,
     options.focus,
     gesture,
     button,
@@ -713,11 +713,9 @@ function pointerCommandGesture<Receipt>(
   const { event, outcome, button } = prepared;
   const targetId = pointerCommandTarget(prepared);
   const ownerId = pointerCommandOwner(prepared);
-  const context = createCommandContext(options.focus, "pointer");
   const releaseGesture = normalizedPointerCommandGesture(event, inputMouseButton(button));
   const hasPointerRoute = (gesture: "activate" | "context" | "drag"): boolean =>
-    button !== null &&
-    hasPointerCommandRoute(options.commands, gesture, button, targetId, ownerId, context);
+    button !== null && hasMousePointerRoute(options, gesture, button, targetId, ownerId);
   const hasDragRoute = hasPointerRoute("drag");
   const hasReleaseRoute =
     releaseGesture === "activate" || releaseGesture === "context"
@@ -763,6 +761,7 @@ export function dispatchPointerCancellation<Receipt>(
   }
   const command = dispatchPointerCommand(
     options.commands,
+    options.dispatcher,
     options.focus,
     "drag",
     button,
@@ -806,6 +805,7 @@ export async function dispatchPointerCancellationAsync<Receipt>(
   }
   const command = dispatchPointerCommand(
     options.commands,
+    options.dispatcher,
     options.focus,
     "drag",
     button,
