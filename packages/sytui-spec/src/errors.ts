@@ -173,9 +173,18 @@ const SECRET_TOKEN_PATTERN =
 
 function redactContractText(value: string): string {
   const sanitized = replaceTerminalControls(value);
-  if (SECRET_TOKEN_PATTERN.test(sanitized)) return "<redacted>";
+  const normalized = normalizeSecretCandidate(value);
+  if (
+    SECRET_TOKEN_PATTERN.test(sanitized) ||
+    (normalized !== value && SECRET_TOKEN_PATTERN.test(normalized))
+  )
+    return "<redacted>";
   if (sanitized.length <= MAX_CONTRACT_DIAGNOSTIC_LENGTH) return sanitized;
   return `<text:length=${value.length}>`;
+}
+
+function normalizeSecretCandidate(value: string): string {
+  return replaceTerminalControls(value.normalize("NFKC")).replace(/�/gu, "");
 }
 
 function replaceTerminalControls(value: string): string {
@@ -183,7 +192,15 @@ function replaceTerminalControls(value: string): string {
   for (let index = 0; index < value.length; index += 1) {
     const codeUnit = value.charCodeAt(index);
     output +=
-      codeUnit <= 0x1f || (codeUnit >= 0x7f && codeUnit <= 0x9f) ? "\uFFFD" : value.charAt(index);
+      codeUnit <= 0x1f ||
+      (codeUnit >= 0x7f && codeUnit <= 0x9f) ||
+      codeUnit === 0x061c ||
+      codeUnit === 0x200e ||
+      codeUnit === 0x200f ||
+      (codeUnit >= 0x202a && codeUnit <= 0x202e) ||
+      (codeUnit >= 0x2066 && codeUnit <= 0x2069)
+        ? "\uFFFD"
+        : value.charAt(index);
   }
   return output;
 }

@@ -818,6 +818,26 @@ describe("SyTUI malformed boundary rejection", () => {
     expect(error.received[0]).toBe("<redacted>");
   });
 
+  it.each(["pa\u0000ssword=hunter2", "pa\u202Essword=hunter2"])(
+    "redacts credential labels split by terminal controls",
+    (secret) => {
+      const result = contractFailure({
+        code: "SYTUI_SCHEMA_VALIDATION_FAILED",
+        class: "invalid-input",
+        operation: "schema.validate",
+        expected: [`expected ${secret}`],
+        received: [`received ${secret}`],
+        remedy: "correct the input",
+        context: contractErrorContext(),
+      });
+      const error = requireContractError(result);
+      expect(error.expected[0]).toBe("<redacted>");
+      expect(error.received[0]).toBe("<redacted>");
+      expect(JSON.stringify(error)).not.toContain("hunter2");
+      expect(JSON.stringify(error)).not.toMatch(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u);
+    },
+  );
+
   it("rejects excessive direct-value depth before schema traversal", () => {
     let nested: unknown = null;
     for (let depth = 0; depth < 514; depth += 1) nested = { child: nested };
