@@ -39,10 +39,16 @@ export interface ComponentRenderRequest {
 
 export interface ComponentSemanticRender {
   readonly element: UIElement;
+  /** The viewport/state-resolved tree admitted to the native reconciler. */
+  readonly nativeRoot: UIElement;
   readonly scene: SceneSnapshot;
   readonly accessibility: AccessibilitySnapshot;
   readonly interaction: SceneRenderInteraction;
   readonly inputSelections: ReadonlyMap<string, InputSelection>;
+  /** Maps semantic node IDs to the retained host identities that own them. */
+  readonly targetIdentities: ReadonlyMap<string, string>;
+  /** Synthetic scene surface roots are not public interaction targets. */
+  readonly syntheticNodeIds: ReadonlySet<string>;
   readonly unicodeProfile: UnicodeProfileId | undefined;
   readonly themeProfileHash: string | undefined;
   readonly theme: StyleTheme | undefined;
@@ -70,7 +76,11 @@ export function prepareComponentRender(
     viewport: request.viewport,
   });
   if (!projected.ok) return projected;
-  const artifacts = semanticArtifactsForScene(projected.value.scene, request.focusedNodeId);
+  const artifacts = semanticArtifactsForScene(
+    projected.value.scene,
+    request.focusedNodeId,
+    projected.value.syntheticNodeIds,
+  );
   if (!artifacts.ok) return artifacts;
   const accessibility = artifacts.value.accessibility;
   const interaction = artifacts.value.interaction;
@@ -87,10 +97,13 @@ export function prepareComponentRender(
   const semantic: ComponentSemanticRender = Object.freeze({
     accessibility,
     element,
+    nativeRoot: projected.value.nativeRoot,
     inputSelections,
     interaction,
     scene: projected.value.scene,
     styleEnvironment: request.styleEnvironment,
+    syntheticNodeIds: projected.value.syntheticNodeIds,
+    targetIdentities: projected.value.targetIdentities,
     theme: request.theme,
     themeProfileHash: request.themeProfileHash,
     unicodeProfile: request.unicodeProfile,

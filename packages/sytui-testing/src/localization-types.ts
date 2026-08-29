@@ -15,6 +15,9 @@ export const LOCALIZATION_LAYERS: readonly LocalizationLayer[] = Object.freeze([
 
 export type LocalizationStage = "semantic" | "native-applied";
 
+/** Boundary at which a localization mutation is admitted. */
+export type LocalizationMutationBoundary = "authored" | "semantic" | "native";
+
 export type LocalizationEvidenceStatus = "observed" | "unavailable";
 
 export interface LocalizationCase {
@@ -69,12 +72,16 @@ export interface LocalizationPipelineArtifacts {
 
 export interface LocalizationObservation {
   readonly id: string;
+  readonly mutationBoundary: LocalizationMutationBoundary | null;
+  readonly firstDivergenceBoundary: LocalizationMutationBoundary | null;
   readonly intendedLayer: LocalizationLayer;
   readonly firstFailureLayer: LocalizationLayer | null;
   readonly firstFailureStage: LocalizationStage | null;
   readonly intendedStage: LocalizationStage;
   readonly changedLayers: readonly LocalizationLayer[];
   readonly unrelatedGoldenChurn: boolean;
+  /** Whether the independent mutation changed the declared evidence field. */
+  readonly fieldChanged: boolean;
   /** Evidence status is separate from mutation localization. */
   readonly evidenceStatus: LocalizationEvidenceStatus;
   readonly verified: boolean;
@@ -98,6 +105,8 @@ export interface LocalizationRun {
   readonly verified: boolean;
   /** Mutation-localization gate; inspect verified before making support claims. */
   readonly pass: boolean;
+  /** A deliberately leaking native mutation must be rejected by the gate. */
+  readonly leakageNegativeControl: boolean;
 }
 
 export type LocalizationPipelineResult =

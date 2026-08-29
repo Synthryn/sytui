@@ -394,7 +394,10 @@ export class ComponentTestRenderer<State = unknown> {
       const nativeCommit = native.commit({
         artifacts: prepared.value.artifacts,
         element: prepared.value.semantic.element,
+        nativeRoot: prepared.value.semantic.nativeRoot,
         scene: prepared.value.semantic.scene,
+        syntheticNodeIds: prepared.value.semantic.syntheticNodeIds,
+        targetIdentities: prepared.value.semantic.targetIdentities,
         unicodeProfile: prepared.value.semantic.unicodeProfile,
         themeProfileHash: prepared.value.semantic.themeProfileHash,
         theme: prepared.value.semantic.theme,

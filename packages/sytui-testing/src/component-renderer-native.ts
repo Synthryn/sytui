@@ -13,7 +13,6 @@ import {
   resolveStyleEnvironment,
   resolveTheme,
   resolvedThemeProfileHash,
-  type HitRegion,
   type ResolvedStyleEnvironment,
   type ResolvedTheme,
   type SceneRenderInteraction,
@@ -31,6 +30,10 @@ import type {
 } from "./component-renderer-types.ts";
 import type { ComponentSemanticRender } from "./component-renderer-commit.ts";
 import { nativeCellFrame, nativeLayout } from "./component-renderer-native-frame.ts";
+import {
+  projectNativeArtifacts,
+  projectNativeInteraction,
+} from "./component-renderer-native-interaction.ts";
 
 const MAX_NATIVE_DRAIN = 128;
 const MAX_NATIVE_OUTPUT_BYTES = 4_194_304;
@@ -69,7 +72,13 @@ export interface NativeComponentCommit extends ComponentTestNativeOutput {
 export interface NativeComponentRenderRequest {
   readonly artifacts: InputInteractionArtifactSnapshot;
   readonly element?: UIElement;
+  /** The semantic projection's resolved tree, not the authored JSX tree. */
+  readonly nativeRoot?: UIElement;
   readonly scene?: SceneSnapshot;
+  /** Maps public semantic IDs to retained host identities. */
+  readonly targetIdentities?: ReadonlyMap<string, string>;
+  /** IDs allocated only for surface wrappers and excluded from public targets. */
+  readonly syntheticNodeIds?: ReadonlySet<string>;
   readonly unicodeProfile?: UnicodeProfileId;
   readonly themeProfileHash?: string;
   readonly theme?: StyleTheme;
@@ -138,7 +147,7 @@ export class NativeComponentRenderer {
     fullFrame = false,
   ): NativeAdmittedComponentCommit {
     if (this.#disposed) throw new Error("native component renderer is disposed");
-    const element = request.element ?? request.rendered?.element;
+    const element = request.nativeRoot ?? request.element ?? request.rendered?.element;
     const scene = request.scene ?? request.rendered?.scene;
     if (element === undefined || scene === undefined) {
       throw new Error("native component renderer requires a semantic element and scene");
@@ -152,20 +161,27 @@ export class NativeComponentRenderer {
       );
     }
     const reconciled = this.#reconciler.reconcile(element);
-    const handles = [...reconciled.handles.values()];
-    const sceneNodeIndexes = new Map(scene.nodes.map((node, index) => [node.id, index] as const));
+    const targetIdentities = request.targetIdentities;
+    const syntheticNodeIds = request.syntheticNodeIds ?? new Set<string>();
     const targetBindings = request.artifacts.targets.flatMap((target) => {
-      const index = sceneNodeIndexes.get(target.nodeId.toString(10));
-      const handle = index === undefined ? undefined : handles[index];
-      return handle === undefined
-        ? []
-        : [
-            Object.freeze({
-              publicNode: target.nodeId.toString(10),
-              nativeNode: handle.node.toString(10),
-              generation: handle.generation.toString(10),
-            }),
-          ];
+      const publicNode = target.nodeId.toString(10);
+      if (syntheticNodeIds.has(publicNode)) return [];
+      if (targetIdentities === undefined) return [];
+      const identity = targetIdentities.get(publicNode);
+      if (identity === undefined) {
+        throw new Error(`native target identity ${publicNode} is missing from semantic projection`);
+      }
+      const handle = reconciled.handles.get(identity);
+      if (handle === undefined) {
+        throw new Error(`native target identity ${publicNode} has no retained host handle`);
+      }
+      return [
+        Object.freeze({
+          publicNode,
+          nativeNode: handle.node.toString(10),
+          generation: handle.generation.toString(10),
+        }),
+      ];
     });
     const context: NativeCommitContext = Object.freeze({
       sessionGeneration: request.artifacts.sessionGeneration,
@@ -405,10 +421,13 @@ function semanticSource(
     return Object.freeze({
       accessibility: source.result.accessibility,
       element: source.element,
+      nativeRoot: source.element,
       inputSelections: new Map(),
       interaction: source.result,
       scene: source.scene,
       styleEnvironment: source.result.styleEnvironment,
+      syntheticNodeIds: new Set<string>(),
+      targetIdentities: new Map<string, string>(),
       theme: source.result.theme,
       themeProfileHash: source.result.frame.themeProfileHash,
       unicodeProfile: undefined,
@@ -465,30 +484,35 @@ export function projectNativeComponentRender(
     geometry,
   );
   const projectedAccessibility = projectNativeAccessibility(semantic.accessibility, geometry);
-  const projectedArtifacts = projectNativeArtifacts(artifacts, semantic, geometry);
+  const interaction = projectNativeInteraction(semantic.interaction, geometry);
+  const projectedArtifacts = projectNativeArtifacts(
+    Object.freeze({ ...artifacts, accessibility: projectedAccessibility }),
+    interaction,
+    geometry,
+  );
   const layout = nativeLayout(geometry, native.applied.columns, native.applied.rows);
-  const interaction = Object.freeze({
-    ...semantic.interaction,
+  const renderedInteraction = Object.freeze({
+    ...interaction,
     hitRegions: projectedArtifacts.hitRegions,
   });
   const result: SceneRenderResult = Object.freeze({
     accessibility: projectedAccessibility,
-    bindings: interaction.bindings,
-    commandTargets: interaction.commandTargets,
+    bindings: renderedInteraction.bindings,
+    commandTargets: renderedInteraction.commandTargets,
     frame,
-    focusOrder: interaction.focusOrder,
-    focusScopes: interaction.focusScopes,
-    hitRegions: interaction.hitRegions,
+    focusOrder: renderedInteraction.focusOrder,
+    focusScopes: renderedInteraction.focusScopes,
+    hitRegions: renderedInteraction.hitRegions,
     layout,
-    parents: interaction.parents,
+    parents: renderedInteraction.parents,
     styleEnvironment: presentation.styleEnvironment,
-    targets: interaction.targets,
+    targets: renderedInteraction.targets,
     theme: presentation.theme,
   });
   const rendered: NativeRenderedComponent = Object.freeze({
     cellFrame: frame,
     element: semantic.element,
-    interaction,
+    interaction: renderedInteraction,
     result,
     scene: semantic.scene,
   });
@@ -496,100 +520,6 @@ export function projectNativeComponentRender(
     artifacts: projectedArtifacts,
     rendered,
   });
-}
-
-function fallbackHitRegions(
-  targets: readonly ComponentSemanticRender["interaction"]["targets"][number][],
-  geometry: NativeInteractionGeometry,
-): readonly HitRegion[] {
-  const placements = new Map(geometry.placements.map((placement) => [placement.node, placement]));
-  return Object.freeze(
-    targets.flatMap((target, index) => {
-      const placement = placements.get(target.nodeId.toString(10));
-      if (placement === undefined) return [];
-      const clippedRect = placement.clippedRect;
-      return [
-        Object.freeze({
-          clipRect: clippedRect === null ? null : interactionRect(clippedRect),
-          disabled: target.disabled,
-          layer: target.layer,
-          ownerId: target.nodeId,
-          ownerSpan: clippedRect === null ? null : interactionRect(clippedRect),
-          paintOrder: placement.sourceOrder || index,
-          pointerEvents: target.pointerEvents,
-          rect: interactionRect(placement.rect),
-          scrollOffset: Object.freeze({
-            column: placement.scrollOffset.columns,
-            row: placement.scrollOffset.rows,
-          }),
-          targetId: target.nodeId,
-          visible: placement.visible,
-        }),
-      ];
-    }),
-  );
-}
-
-function interactionRect(rect: NativeInteractionGeometry["placements"][number]["rect"]): {
-  readonly column: number;
-  readonly row: number;
-  readonly width: number;
-  readonly height: number;
-} {
-  return Object.freeze({
-    column: rect.column,
-    row: rect.row,
-    width: rect.width,
-    height: rect.height,
-  });
-}
-
-function projectNativeArtifacts(
-  artifacts: InputInteractionArtifactSnapshot,
-  semantic: ComponentSemanticRender,
-  geometry: NativeInteractionGeometry,
-): InputInteractionArtifactSnapshot {
-  const placements = new Map(geometry.placements.map((placement) => [placement.node, placement]));
-  const nativeRegions = new Map(
-    (geometry.hitRegions ?? []).map((region) => [region.target.node, region] as const),
-  );
-  const sourceRegions =
-    artifacts.hitRegions.length > 0
-      ? artifacts.hitRegions
-      : fallbackHitRegions(semantic.interaction.targets, geometry);
-  const hitRegions = sourceRegions.map((region) => {
-    const targetId = region.targetId.toString(10);
-    const placement = placements.get(targetId);
-    const nativeRegion = nativeRegions.get(targetId);
-    if (placement === undefined && nativeRegion === undefined) return region;
-    const rect = nativeRegion?.rect ?? placement?.rect ?? region.rect;
-    const clipRect =
-      nativeRegion === undefined
-        ? (placement?.clippedRect ?? region.clipRect)
-        : nativeRegion.clipRect;
-    const ownerSpan =
-      nativeRegion === undefined
-        ? (placement?.clippedRect ?? region.ownerSpan)
-        : nativeRegion.ownerSpan;
-    const scrollOffset =
-      nativeRegion === undefined
-        ? placement === undefined
-          ? region.scrollOffset
-          : { column: placement.scrollOffset.columns, row: placement.scrollOffset.rows }
-        : { column: nativeRegion.scrollOffset.columns, row: nativeRegion.scrollOffset.rows };
-    return Object.freeze({
-      ...region,
-      rect: Object.freeze({ ...rect }),
-      ...(clipRect === undefined ? {} : { clipRect: clipRect === null ? null : { ...clipRect } }),
-      ...(ownerSpan === undefined
-        ? {}
-        : { ownerSpan: ownerSpan === null ? null : { ...ownerSpan } }),
-      ...(scrollOffset === undefined ? {} : { scrollOffset: Object.freeze({ ...scrollOffset }) }),
-      paintOrder: nativeRegion?.paintOrder ?? placement?.sourceOrder ?? region.paintOrder,
-      visible: nativeRegion?.visible ?? placement?.visible ?? region.visible,
-    });
-  });
-  return Object.freeze({ ...artifacts, hitRegions: Object.freeze(hitRegions) });
 }
 
 function projectNativeAccessibility(
