@@ -817,6 +817,7 @@ void test("scans complete HTML comment payloads and quoted attributes", () => {
   const source = releasePlan();
   const field = "- **Status:** Complete";
   const dependency = "- **Depends on:** None";
+  const owner = "- **Owner:** fixture";
   const row = `| ${CANONICAL_FINDING_ROWS[0].join(" | ")} |`;
   for (const comment of [
     `<!-- data="${field}" -->`,
@@ -829,6 +830,7 @@ void test("scans complete HTML comment payloads and quoted attributes", () => {
     `<!-- <![CDATA[${row}]]> -->`,
     `<!-- data="${row}" -->`,
     `<!--\nordinary\n${field} -->`,
+    `<!-- data="${owner}" -->`,
   ]) {
     assert.throws(
       () => validatePlan(`${source}\n${comment}`, { mode: "release" }),

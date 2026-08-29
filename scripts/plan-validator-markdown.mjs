@@ -762,7 +762,7 @@ function addPayloadSliceCandidates(candidates, value) {
         addRawPayloadCandidates(candidates, match[1]);
       }
       for (const match of line.matchAll(
-        /(?:^|[^\w])([-*][ \t]+\*{2}(?:Status|Depends on):\*{2}[ \t]*[^\r\n]*)/giu,
+        /(?:^|[^\w])([-*][ \t]+\*{2}(?:Status|Depends on|Owner):\*{2}[ \t]*[^\r\n]*)/giu,
       )) {
         addRawPayloadCandidates(candidates, match[1]);
       }
