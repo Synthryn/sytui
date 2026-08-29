@@ -1,5 +1,5 @@
 import type { CatalogueComponent } from "./component-types.ts";
-import { boundedGraphemePrefix } from "@sytui/controllers";
+import { boundedGraphemePrefix, graphemeMetrics } from "@sytui/controllers";
 import { type CommandKeymapInspection, type UnicodeProfileId } from "@sytui/core";
 import {
   Text as NativeText,
@@ -335,7 +335,70 @@ function boundedText(value: string, maximum: number, fallback: string): string {
 }
 
 function nativeText(value: string, columns: number, profile: UnicodeProfileId | undefined): string {
-  void columns;
+  const limit = boundedColumns(columns);
   void profile;
-  return value;
+  if (value.length === 0 || measureText(value) <= limit) return value;
+  const paragraphs = value.split(/\r\n|\r|\n/u);
+  const lines: string[] = [];
+  for (const paragraph of paragraphs) {
+    const words = paragraph.split(" ");
+    let line = "";
+    let lineWidth = 0;
+    for (const word of words) {
+      if (word.length === 0) continue;
+      const chunks = wrapWord(word, limit);
+      if (chunks.length > 1) {
+        if (line.length > 0) lines.push(line);
+        lines.push(...chunks.slice(0, -1));
+        line = chunks.at(-1) ?? "";
+        lineWidth = measureText(line);
+        continue;
+      }
+      const first = chunks[0] ?? "";
+      const wordWidth = measureText(first);
+      if (line.length > 0 && lineWidth + 1 + wordWidth > limit) {
+        lines.push(line);
+        line = "";
+        lineWidth = 0;
+      }
+      line = line.length === 0 ? first : `${line} ${first}`;
+      lineWidth += line.length === first.length ? wordWidth : wordWidth + 1;
+    }
+    lines.push(line);
+  }
+  return lines.join("\n");
+}
+
+function measureText(value: string): number {
+  const metrics = graphemeMetrics(value);
+  return metrics.widths.reduce((total, width) => total + width, 0);
+}
+
+function wrapWord(value: string, columns: number): readonly string[] {
+  const chunks: string[] = [];
+  let chunk = "";
+  let width = 0;
+  const metrics = graphemeMetrics(value);
+  for (let index = 0; index < metrics.widths.length; index += 1) {
+    const clusterWidth = metrics.widths[index] ?? 1;
+    const start = metrics.boundaries[index] ?? 0;
+    const end = metrics.boundaries[index + 1] ?? value.length;
+    const cluster = value.slice(start, end);
+    if (clusterWidth > columns) {
+      if (chunk.length > 0) chunks.push(chunk);
+      chunks.push("�");
+      chunk = "";
+      width = 0;
+      continue;
+    }
+    if (width > 0 && width + clusterWidth > columns) {
+      chunks.push(chunk);
+      chunk = "";
+      width = 0;
+    }
+    chunk += cluster;
+    width += clusterWidth;
+  }
+  if (chunk.length > 0) chunks.push(chunk);
+  return chunks.length === 0 ? [""] : chunks;
 }

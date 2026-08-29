@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { graphemeSegments } from "@sytui/controllers";
+import { graphemeMetrics, graphemeSegments } from "@sytui/controllers";
 import { KeyboardLegend } from "../src/legend.ts";
 
 function requireText(value: unknown): string {
   expect(typeof value).toBe("string");
   return String(value);
+}
+
+function cellWidth(value: string): number {
+  return graphemeMetrics(value).widths.reduce((total, width) => total + width, 0);
 }
 
 describe("@sytui/ui keyboard legend", () => {
@@ -20,14 +24,26 @@ describe("@sytui/ui keyboard legend", () => {
         const item = legend.children[0];
         const text = requireText(item?.children[0]?.props.text);
         for (const line of text.split("\n")) {
+          expect(cellWidth(line)).toBeLessThanOrEqual(columns);
           expect(
             graphemeSegments(line)
               .map((segment) => segment.text)
               .join(""),
           ).toBe(line);
-          expect(graphemeSegments(line).some((segment) => segment.text === sample)).toBe(true);
         }
       }
+    },
+  );
+
+  it.each(["界", "a\u0301", "👩‍💻", "क्ष", "กำ"])(
+    "preserves %s when the legend has enough cells",
+    (sample) => {
+      const legend = KeyboardLegend({
+        columns: 20,
+        items: [{ keys: ["Enter"], label: `${sample} shortcut` }],
+      });
+      const text = requireText(legend.children[0]?.children[0]?.props.text);
+      expect(text).toContain(sample);
     },
   );
 
@@ -39,12 +55,13 @@ describe("@sytui/ui keyboard legend", () => {
     });
     const text = requireText(wide.children[0]?.children[0]?.props.text);
     for (const line of text.split("\n")) {
+      expect(cellWidth(line)).toBeLessThanOrEqual(5);
       expect(
         graphemeSegments(line)
           .map((segment) => segment.text)
           .join(""),
       ).toBe(line);
-      expect(graphemeSegments(line).some((segment) => segment.text === "·")).toBe(true);
     }
+    expect(text).toContain("·");
   });
 });
