@@ -342,6 +342,7 @@ export class NativeFacadeBridge<State> {
   resize(columns: number, rows: number): void {
     if (this.#disposed) return;
     assertNativeFacadeHealthy(this.#failure, this.#orchestrator?.lastError);
+    if (this.#viewport.columns === columns && this.#viewport.rows === rows) return;
     try {
       this.#viewport.columns = columns;
       this.#viewport.rows = rows;
