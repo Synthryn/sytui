@@ -220,7 +220,8 @@ pub(crate) fn adapter_io_error(operation: &'static str, error: &io::Error) -> Te
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
+    use std::sync::{Arc, Barrier, Mutex};
+    use std::thread;
 
     use super::{
         TerminalAdapterError, TerminalObservation, TerminalOwnershipLease, TerminalRoute,
@@ -228,10 +229,12 @@ mod tests {
     };
     use crate::{CapabilityEvidence, TerminalCapabilities, TerminalSize};
 
+    static OWNERSHIP_TEST_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn physical_terminal_ownership_admits_only_one_concurrent_session() {
-        use std::sync::Barrier;
-        use std::thread;
+        let _test_lock =
+            OWNERSHIP_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         let barrier = Arc::new(Barrier::new(2));
         let outcomes = thread::scope(|scope| {
@@ -263,6 +266,8 @@ mod tests {
 
     #[test]
     fn physical_terminal_ownership_releases_after_each_handle_close_order() {
+        let _test_lock =
+            OWNERSHIP_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         for io_first in [true, false] {
             let owner = TerminalOwnershipLease::acquire().expect("initial owner");
             let io_handle = Arc::clone(&owner);
