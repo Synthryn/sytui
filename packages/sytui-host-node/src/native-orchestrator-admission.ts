@@ -6,7 +6,7 @@ import type {
 } from "./native.ts";
 import type { NativeRecoveryFence, NativeRecoveryFenceToken } from "./native-recovery-fence.ts";
 import type { NativeSliceCommitRecovery, NativeSliceCommitSubmission } from "./native-scheduler.ts";
-import { isNativeError, isNativeUint8Array } from "./native-safe.ts";
+import { isNativeUint8Array } from "./native-safe.ts";
 
 const MAX_QUARANTINED_COMMITS = 256;
 
@@ -46,7 +46,7 @@ class NativeCommitAdmissionCollisionError extends NativeCommitAdmissionError {
 class NativeCommitAdmissionObserverError extends NativeCommitAdmissionError {
   constructor(error: unknown) {
     super(
-      `native commit admission observer failed: ${safeThrownValueDescription(error)}`,
+      "native commit admission observer failed: <unprintable thrown value>",
       "NativeCommitAdmissionObserverError",
       { cause: error },
     );
@@ -391,23 +391,6 @@ export class NativeOrchestratorAdmission<TReason> {
       return;
     }
     this.#quarantinedCommits.set(transaction, Object.freeze([...acknowledgements]));
-  }
-}
-
-function safeThrownValueDescription(value: unknown): string {
-  try {
-    if (isNativeError(value)) {
-      const message = value.message;
-      if (typeof message === "string") return message;
-      return "<unprintable error message>";
-    }
-    if (value === null) return "null";
-    if (typeof value === "string") return value;
-    if (value === undefined) return "undefined";
-    if (typeof value === "boolean") return value ? "true" : "false";
-    return "<unprintable thrown value>";
-  } catch {
-    return "<unprintable thrown value>";
   }
 }
 

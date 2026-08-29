@@ -72,6 +72,23 @@ function coercionTrackingThrownValue(): {
   return { thrown, attempts: () => attempts };
 }
 
+function messageTrackingThrownValue(): {
+  readonly thrown: unknown;
+  readonly attempts: () => number;
+} {
+  let attempts = 0;
+  const thrown = new Proxy(new Error("observer failure"), {
+    get(_errorTarget, property) {
+      if (property === "message") {
+        attempts += 1;
+        throw new Error("message access must not run");
+      }
+      return undefined;
+    },
+  });
+  return { thrown, attempts: () => attempts };
+}
+
 function encodedKey(token: bigint): Uint8Array {
   const text = new TextEncoder().encode("Enter");
   const bytes = new Uint8Array(10 + 1 + 8 + 1 + 24 + 1 + 8 + 4 + text.length + 1 + 2 + 1);
@@ -147,11 +164,13 @@ function fakeSession(
   readonly session: NativeSessionHandle;
   readonly commits: Uint8Array[];
   readonly resizes: Array<readonly [number, number]>;
+  readonly disposeCalls: () => number;
   enqueue(event: NativeSemanticEvent): void;
   enqueueInput(bytes: Uint8Array): void;
   releaseDelayedCommits(): void;
 } {
   let disposed = false;
+  let disposeCalls = 0;
   let wakeHandler: (() => void) | null = null;
   const events: NativeSemanticEvent[] = [];
   const delayedEvents: NativeSemanticEvent[] = [];
@@ -194,6 +213,7 @@ function fakeSession(
   };
   const session: NativeSessionHandle = {
     dispose: () => {
+      disposeCalls += 1;
       disposed = true;
       events.length = 0;
       delayedEvents.length = 0;
@@ -254,6 +274,7 @@ function fakeSession(
     session,
     commits,
     resizes,
+    disposeCalls: () => disposeCalls,
     enqueue: (event) => {
       events.push(event);
       wakeHandler?.();
@@ -928,7 +949,7 @@ describe("native orchestrator", () => {
     expect(terminalFailures).toHaveLength(1);
     expect(terminalFailures[0]).toMatchObject({
       cause: publicationFailure,
-      message: "native commit admission observer failed: admission publication failed",
+      message: "native commit admission observer failed: <unprintable thrown value>",
       name: "NativeCommitAdmissionObserverError",
     });
     expect(errors[0]).toBe(terminalFailures[0]);
@@ -1002,7 +1023,54 @@ describe("native orchestrator", () => {
     expect(hostile.attempts()).toBe(0);
     expect(terminalFailures).toEqual([failure]);
     expect(fixture.session.isDisposed()).toBe(true);
+    expect(fixture.disposeCalls()).toBe(1);
+    await expect(orchestrator.flush()).rejects.toBe(failure);
+    await expect(orchestrator.whenIdle()).rejects.toBe(failure);
+    orchestrator.dispose();
     await expect(orchestrator.disposeAsync()).resolves.toBeUndefined();
+    expect(terminalFailures).toHaveLength(1);
+    expect(fixture.disposeCalls()).toBe(1);
+  });
+
+  it("fails closed once when acknowledgement observes a throwing proxy", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({ appliedCommits: true });
+    const thrown = messageTrackingThrownValue();
+    const terminalFailures: unknown[] = [];
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onCommitAcknowledged: () => {
+        throw thrown.thrown;
+      },
+      onTerminalFailure: (error) => {
+        terminalFailures.push(error);
+      },
+      reconciler: {
+        reconcile: () => Uint8Array.of(1),
+        dispose: () => undefined,
+      },
+    });
+
+    const failure = await orchestrator.flush().catch((error: unknown) => error);
+    const failureError = requireError(failure);
+
+    expect(failureError.name).toBe("NativeCommitAdmissionObserverError");
+    expect(failureError.message).toBe(
+      "native commit admission observer failed: <unprintable thrown value>",
+    );
+    expect(failureError.cause).toBe(thrown.thrown);
+    expect(thrown.attempts()).toBe(0);
+    expect(terminalFailures).toEqual([failure]);
+    expect(fixture.disposeCalls()).toBe(1);
+
+    await expect(orchestrator.flush()).rejects.toBe(failure);
+    await expect(orchestrator.whenIdle()).rejects.toBe(failure);
+    orchestrator.dispose();
+    await expect(orchestrator.disposeAsync()).rejects.toThrow("admission observer failed");
+
+    expect(terminalFailures).toHaveLength(1);
+    expect(fixture.disposeCalls()).toBe(1);
   });
 
   it("discards output when acknowledgement fails during ordinary disposal", async () => {
