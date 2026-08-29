@@ -47,9 +47,13 @@ export function nativeElementForDraft(
       resolvedProps.label = props.label;
       break;
     case "custom-surface":
-    case "overlay":
     case "portal":
     case "scroll-area":
+      break;
+    case "overlay":
+      // The overlay's children size to their native content instead of the
+      // surrounding flow width before explicit placement is admitted.
+      resolvedProps.overlay = true;
       break;
   }
   resolvedProps.style = styleForNative(style);

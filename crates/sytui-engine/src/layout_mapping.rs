@@ -33,6 +33,7 @@ const STYLE_REVERSE: &str = "reverse";
 
 const PROPERTY_OFFSET_COLUMN: &str = "offsetColumn";
 const PROPERTY_OFFSET_ROW: &str = "offsetRow";
+const PROPERTY_OVERLAY: &str = "overlay";
 
 const MEASURE_WIDTH: [&str; 2] = ["measureWidth", "intrinsicWidth"];
 const MEASURE_HEIGHT: [&str; 2] = ["measureHeight", "intrinsicHeight"];
@@ -180,6 +181,15 @@ impl LayoutMapper {
         node.content_revision =
             retained.dirty.layout_revision().max(retained.dirty.text_revision());
         self.map_styles_for_parent(&retained.styles, &mut node, parent_axis)?;
+        if retained
+            .properties
+            .get(PROPERTY_OVERLAY)
+            .map(|value| parse_bool(value, PROPERTY_OVERLAY))
+            .transpose()?
+            .unwrap_or(false)
+        {
+            node.align = LayoutAlign::Start;
+        }
         node.scroll.columns = self.property_dimension(
             &retained.properties,
             PROPERTY_OFFSET_COLUMN,

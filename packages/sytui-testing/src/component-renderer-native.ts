@@ -20,7 +20,7 @@ import {
   type UnicodeProfileId,
 } from "@sytui/core";
 import type { AccessibilitySnapshot, SceneSnapshot } from "@sytui/spec";
-import { createComponentReconciler, type UIElement } from "@sytui/jsx";
+import { createComponentReconciler, type SliceHandle, type UIElement } from "@sytui/jsx";
 
 import type {
   ComponentTestNativeOutput,
@@ -30,6 +30,13 @@ import type {
 } from "./component-renderer-types.ts";
 import type { ComponentSemanticRender } from "./component-renderer-commit.ts";
 import { nativeCellFrame, nativeLayoutEvidence } from "./component-renderer-native-frame.ts";
+import {
+  buildNativeOverlayPlan,
+  hideNativeOverlayRoots,
+  normalizeNativeOverlayCommit,
+  resolveNativeElement,
+  type NativeOverlayPlan,
+} from "./component-renderer-native-overlay.ts";
 import {
   projectNativeArtifacts,
   projectNativeInteraction,
@@ -47,6 +54,8 @@ interface NativeAdmittedComponentCommit {
   readonly acknowledgement: NativeCommitAcknowledgement;
   readonly bytes: Uint8Array;
   readonly context: NativeCommitContext;
+  readonly overlayPlan: NativeOverlayPlan | null;
+  readonly handles: ReadonlyMap<string, SliceHandle>;
 }
 
 class NativeCommitDrainError extends Error {
@@ -120,7 +129,13 @@ export class NativeComponentRenderer {
   commit(request: NativeComponentRenderRequest): NativeComponentCommit {
     const admitted = this.#admitCommit(request);
     waitForNativeCommit(this.#session, admitted.acknowledgement.transaction);
-    return this.#publishCommitWithRecovery(admitted);
+    const natural = this.#publishCommitWithRecovery(admitted);
+    const plan = buildNativeOverlayPlan(request, admitted, natural);
+    if (plan === null) return natural;
+    const hiddenElement = hideNativeOverlayRoots(resolveNativeElement(request));
+    const finalAdmission = this.#admitCommit(request, false, plan, hiddenElement);
+    waitForNativeCommit(this.#session, finalAdmission.acknowledgement.transaction);
+    return this.#publishCommitWithRecovery(finalAdmission);
   }
 
   /**
@@ -131,15 +146,23 @@ export class NativeComponentRenderer {
   async commitAsync(request: NativeComponentRenderRequest): Promise<NativeComponentCommit> {
     const admitted = this.#admitCommit(request);
     await waitForNativeCommitAsync(this.#session, admitted.acknowledgement.transaction);
-    return this.#publishCommitWithRecoveryAsync(admitted);
+    const natural = await this.#publishCommitWithRecoveryAsync(admitted);
+    const plan = buildNativeOverlayPlan(request, admitted, natural);
+    if (plan === null) return natural;
+    const hiddenElement = hideNativeOverlayRoots(resolveNativeElement(request));
+    const finalAdmission = this.#admitCommit(request, false, plan, hiddenElement);
+    await waitForNativeCommitAsync(this.#session, finalAdmission.acknowledgement.transaction);
+    return this.#publishCommitWithRecoveryAsync(finalAdmission);
   }
 
   #admitCommit(
     request: NativeComponentRenderRequest,
     fullFrame = false,
+    overlayPlan: NativeOverlayPlan | null = null,
+    elementOverride?: UIElement,
   ): NativeAdmittedComponentCommit {
     if (this.#disposed) throw new Error("native component renderer is disposed");
-    const element = request.nativeRoot ?? request.element ?? request.rendered?.element;
+    const element = elementOverride ?? resolveNativeElement(request);
     const scene = request.scene ?? request.rendered?.scene;
     if (element === undefined || scene === undefined) {
       throw new Error("native component renderer requires a semantic element and scene");
@@ -184,14 +207,17 @@ export class NativeComponentRenderer {
       colorDepth: environmentResult.value.colorDepth,
       noColor: environmentResult.value.noColor,
       targetBindings: Object.freeze(targetBindings),
+      ...(overlayPlan === null ? {} : { overlays: overlayPlan.overlays }),
       ...(fullFrame ? { fullFrame: true } : {}),
     });
-    return this.#admitEncodedCommit(reconciled.encoded, context);
+    return this.#admitEncodedCommit(reconciled.encoded, context, overlayPlan, reconciled.handles);
   }
 
   #admitEncodedCommit(
     encoded: Uint8Array,
     context: NativeCommitContext,
+    overlayPlan: NativeOverlayPlan | null = null,
+    handles: ReadonlyMap<string, SliceHandle> = new Map(),
   ): NativeAdmittedComponentCommit {
     const commitWithContext = this.#session.commitWithContext;
     if (commitWithContext === undefined) {
@@ -199,24 +225,29 @@ export class NativeComponentRenderer {
     }
     const bytes = new Uint8Array(encoded);
     const acknowledgement = commitWithContext.call(this.#session, bytes, context);
-    return Object.freeze({ acknowledgement, bytes, context });
+    return Object.freeze({ acknowledgement, bytes, context, handles, overlayPlan });
   }
 
   #publishCommitWithRecovery(admitted: NativeAdmittedComponentCommit): NativeComponentCommit {
     try {
-      return this.#publishCommit(admitted.acknowledgement);
+      return this.#publishCommit(admitted.acknowledgement, admitted.overlayPlan);
     } catch (error: unknown) {
       if (!canRecoverNativeCommit(error, admitted.acknowledgement, admitted.context)) {
         throw unwrapNativeCommitError(error);
       }
-      const recovery = this.#admitEncodedCommit(admitted.bytes, {
-        ...admitted.context,
-        fullFrame: true,
-        recoveryOfTransaction: admitted.acknowledgement.transaction,
-      });
+      const recovery = this.#admitEncodedCommit(
+        admitted.bytes,
+        {
+          ...admitted.context,
+          fullFrame: true,
+          recoveryOfTransaction: admitted.acknowledgement.transaction,
+        },
+        admitted.overlayPlan,
+        admitted.handles,
+      );
       waitForNativeCommit(this.#session, recovery.acknowledgement.transaction);
       try {
-        return this.#publishCommit(recovery.acknowledgement);
+        return this.#publishCommit(recovery.acknowledgement, recovery.overlayPlan);
       } catch (recoveryError: unknown) {
         throw unwrapNativeCommitError(recoveryError);
       }
@@ -227,27 +258,39 @@ export class NativeComponentRenderer {
     admitted: NativeAdmittedComponentCommit,
   ): Promise<NativeComponentCommit> {
     try {
-      return this.#publishCommit(admitted.acknowledgement);
+      return this.#publishCommit(admitted.acknowledgement, admitted.overlayPlan);
     } catch (error: unknown) {
       if (!canRecoverNativeCommit(error, admitted.acknowledgement, admitted.context)) {
         throw unwrapNativeCommitError(error);
       }
-      const recovery = this.#admitEncodedCommit(admitted.bytes, {
-        ...admitted.context,
-        fullFrame: true,
-        recoveryOfTransaction: admitted.acknowledgement.transaction,
-      });
+      const recovery = this.#admitEncodedCommit(
+        admitted.bytes,
+        {
+          ...admitted.context,
+          fullFrame: true,
+          recoveryOfTransaction: admitted.acknowledgement.transaction,
+        },
+        admitted.overlayPlan,
+        admitted.handles,
+      );
       await waitForNativeCommitAsync(this.#session, recovery.acknowledgement.transaction);
       try {
-        return this.#publishCommit(recovery.acknowledgement);
+        return this.#publishCommit(recovery.acknowledgement, recovery.overlayPlan);
       } catch (recoveryError: unknown) {
         throw unwrapNativeCommitError(recoveryError);
       }
     }
   }
 
-  #publishCommit(acknowledgement: NativeCommitAcknowledgement): NativeComponentCommit {
-    const applied = drainApplied(this.#session, acknowledgement);
+  #publishCommit(
+    acknowledgement: NativeCommitAcknowledgement,
+    overlayPlan: NativeOverlayPlan | null = null,
+  ): NativeComponentCommit {
+    const sourceApplied = drainApplied(this.#session, acknowledgement);
+    const applied =
+      overlayPlan === null
+        ? sourceApplied
+        : normalizeNativeOverlayCommit(sourceApplied, overlayPlan);
     const output = this.#drainOutput();
     const result: NativeComponentCommit = Object.freeze({
       acknowledgement,
