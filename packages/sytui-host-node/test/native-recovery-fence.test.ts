@@ -1,12 +1,70 @@
 import { describe, expect, it } from "vitest";
 
+import type { NativeCommitContext, NativeCommitSubmission } from "../src/native.ts";
 import { NativeRecoveryFence } from "../src/native-recovery-fence.ts";
 import type { SemanticEventBatch } from "../src/event-decoder.ts";
+import {
+  MAX_NATIVE_MUTATION_BATCH_BYTES,
+  MAX_NATIVE_RECOVERY_RETAINED_BYTES,
+  cloneNativeCommitSubmission,
+} from "../src/native-recovery-snapshot.ts";
 
 const batch: SemanticEventBatch = Object.freeze({
   revision: Object.freeze({ major: 0, minor: 1 }),
   events: Object.freeze([]),
 });
+
+type RecoveryReason = Readonly<{
+  readonly label: string;
+  readonly metadata: Readonly<{ readonly value: string }>;
+}>;
+
+function fenceFixture(reasonSnapshot: (reason: RecoveryReason) => RecoveryReason) {
+  const admitted: Array<{ readonly bytes: number; readonly reason: RecoveryReason }> = [];
+  const fence = new NativeRecoveryFence<RecoveryReason>({
+    maxPending: 8,
+    isClosed: () => false,
+    snapshotReason,
+    admitSubmission: (submission, reason) => {
+      const bytes =
+        submission instanceof Uint8Array ? submission.byteLength : submission.bytes.byteLength;
+      admitted.push({ bytes, reason });
+    },
+    deliverBatch: (_batch, _admissions) => undefined,
+    deliverRecords: (_records, _admissions) => undefined,
+    replayResize: () => Promise.resolve(),
+    onReplayError: (error) => {
+      throw error;
+    },
+    onReleased: () => undefined,
+  });
+  return { admitted, fence };
+}
+
+function cloneReason(reason: RecoveryReason): RecoveryReason {
+  return Object.freeze({
+    label: reason.label,
+    metadata: Object.freeze({ value: reason.metadata.value }),
+  });
+}
+
+function requireValue<Value>(value: Value | null): Value {
+  if (value === null) throw new Error("expected a value");
+  return value;
+}
+
+function requireContextSubmission(
+  submission: NativeCommitSubmission | Uint8Array,
+): NativeCommitSubmission & { readonly context: NativeCommitContext } {
+  if (!isContextSubmission(submission)) throw new Error("expected a context-bearing submission");
+  return submission;
+}
+
+function isContextSubmission(
+  submission: NativeCommitSubmission | Uint8Array,
+): submission is NativeCommitSubmission & { readonly context: NativeCommitContext } {
+  return !(submission instanceof Uint8Array) && submission.context !== undefined;
+}
 
 type ReplayFailureKind = "submission" | "input" | "resize";
 
@@ -74,6 +132,129 @@ function replayFixture(kind: ReplayFailureKind): ReplayFixture {
 }
 
 describe("native recovery fence", () => {
+  it("bounds each retained submission and their aggregate bytes", () => {
+    const { fence } = fenceFixture(cloneReason);
+    const token = fence.begin("failed", new Error("output failed"));
+    expect(token).not.toBeNull();
+
+    expect(
+      fence.queueSubmission(new Uint8Array(MAX_NATIVE_MUTATION_BATCH_BYTES + 1), {
+        label: "too-large",
+        metadata: { value: "unused" },
+      }),
+    ).toBe(false);
+    expect(
+      fence.queueSubmission(new Uint8Array(MAX_NATIVE_RECOVERY_RETAINED_BYTES - 1), {
+        label: "first",
+        metadata: { value: "retained" },
+      }),
+    ).toBe(true);
+    expect(
+      fence.queueSubmission(Uint8Array.of(1, 2), {
+        label: "aggregate-overflow",
+        metadata: { value: "discarded" },
+      }),
+    ).toBe(false);
+    fence.clear();
+  });
+
+  it("retains immutable context and reason snapshots until replay", async () => {
+    const { admitted, fence } = fenceFixture(cloneReason);
+    const token = requireValue(fence.begin("failed", new Error("output failed")));
+    expect(fence.setRecoveryTransaction("failed", "recovery")).toBe(true);
+
+    const targetBinding = {
+      publicNode: "public-before",
+      nativeNode: "native-before",
+      generation: "1",
+    };
+    const targetBindings = [targetBinding];
+    const overlay = {
+      id: "overlay-before",
+      owner: "owner-before",
+      x: 1,
+      y: 2,
+      width: 3,
+      height: 4,
+      zIndex: 5,
+      clipToOwner: true,
+    };
+    const overlays = [overlay];
+    const capabilityEvidence = {
+      feature: "mouse",
+      state: "observed" as const,
+      source: "probe" as const,
+      routeGeneration: "route-before",
+      recognition: "confirmed" as const,
+      conflict: false,
+    };
+    const evidence = [capabilityEvidence];
+    const profile = {
+      kind: "terminfo" as const,
+      name: "xterm-before",
+      colorDepth: "truecolor" as const,
+      noColor: false,
+      osc8: true,
+    };
+    const context = {
+      sessionGeneration: "session-before",
+      sceneRevision: "scene-before",
+      rootEpoch: "root-before",
+      columns: 80,
+      rows: 24,
+      frame: "frame-before",
+      targetBindings,
+      overlays,
+      profile,
+      capabilitySnapshot: { routeGeneration: "route-before", evidence },
+      modes: { alternateScreen: true, bracketedPaste: true, cursor: true, mouse: true },
+      fullFrame: true,
+      recoveryOfTransaction: "failed",
+    } satisfies NativeCommitContext;
+    const reason = {
+      label: "reason-before",
+      metadata: { value: "metadata-before" },
+    };
+    const submission = { bytes: Uint8Array.of(7), context };
+
+    expect(fence.queueSubmission(submission, reason)).toBe(true);
+    targetBinding.publicNode = "public-after";
+    overlay.owner = "owner-after";
+    capabilityEvidence.routeGeneration = "route-after";
+    profile.name = "xterm-after";
+    context.sessionGeneration = "session-after";
+    reason.metadata.value = "metadata-after";
+
+    await fence.resume(token);
+
+    expect(admitted).toHaveLength(1);
+    expect(admitted[0]?.reason).toEqual({
+      label: "reason-before",
+      metadata: { value: "metadata-before" },
+    });
+    expect(Object.isFrozen(admitted[0]?.reason)).toBe(true);
+  });
+
+  it("deep-copies the context passed to a retained submission", () => {
+    const targetBindings = [{ publicNode: "public", nativeNode: "native", generation: "1" }];
+    const context = {
+      sessionGeneration: "session",
+      sceneRevision: "scene",
+      rootEpoch: "root",
+      columns: 80,
+      rows: 24,
+      targetBindings,
+    } satisfies NativeCommitContext;
+    const copy = cloneNativeCommitSubmission({ bytes: Uint8Array.of(1), context });
+    const contextSubmission = requireContextSubmission(copy);
+    targetBindings[0].nativeNode = "mutated";
+    expect(contextSubmission.context.targetBindings?.[0]?.nativeNode).toBe("native");
+    expect(Object.isFrozen(copy)).toBe(true);
+    expect(Object.isFrozen(contextSubmission.context)).toBe(true);
+    expect(Object.isFrozen(contextSubmission.context.targetBindings)).toBe(true);
+    expect(Object.isFrozen(contextSubmission.context.targetBindings?.[0])).toBe(true);
+  });
+
   it.each<ReplayFailureKind>(["submission", "input", "resize"])(
     "retains the barrier and stops after a %s replay failure",
     async (kind) => {

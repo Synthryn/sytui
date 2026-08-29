@@ -11,6 +11,7 @@ import {
   type NativeSemanticEvent,
   type SemanticEventTarget,
 } from "../src/index.ts";
+import { MAX_NATIVE_MUTATION_BATCH_BYTES } from "../src/native-recovery-snapshot.ts";
 
 const target: SemanticEventTarget = { session: 7n, node: 11n, generation: 1n };
 
@@ -25,6 +26,14 @@ function admissionLabel(
 
 function failureLabel(error: unknown): string {
   return error instanceof Error ? error.message : "unknown";
+}
+
+function recordSourceReason(
+  reasons: NativeOrchestratorSourceCommit[],
+  reason: NativeOrchestratorReconcileReason,
+): Uint8Array {
+  if (reason.kind === "source") reasons.push(reason.commit);
+  return Uint8Array.of(1);
 }
 
 function requireError(value: unknown): Error {
@@ -140,6 +149,10 @@ class FakeSource implements NativeOrchestratorSource {
     this.#listener?.({ revision, changes: [{ kind: "source" }] });
   }
 
+  emitCommit(commit: NativeOrchestratorSourceCommit): void {
+    this.#listener?.(commit);
+  }
+
   whenIdle(): Promise<void> {
     return Promise.resolve();
   }
@@ -170,6 +183,7 @@ function fakeSession(
   enqueue(event: NativeSemanticEvent): void;
   enqueueInput(bytes: Uint8Array): void;
   releaseDelayedCommits(): void;
+  rejectNextCommitDuringRecovery(): void;
 } {
   let disposed = false;
   let disposeCalls = 0;
@@ -183,7 +197,13 @@ function fakeSession(
   let failedCommitRequiresRecovery = false;
   let outputRecoveryTransaction: string | null = null;
   let drainErrorTransaction = options.drainErrorTransaction ?? null;
+  let rejectNextCommitDuringRecovery = false;
   const commit = (bytes: Uint8Array) => {
+    if (rejectNextCommitDuringRecovery) {
+      rejectNextCommitDuringRecovery = false;
+      outputRecoveryTransaction = "1";
+      throw new Error("native output recovery is pending");
+    }
     commits.push(new Uint8Array(bytes));
     const transaction = options.transactionForCommit?.(commits.length) ?? String(commits.length);
     const event: NativeSemanticEvent = {
@@ -306,6 +326,9 @@ function fakeSession(
       events.push(...delayedEvents.splice(0));
       if (events.length > 0) wakeHandler?.();
     },
+    rejectNextCommitDuringRecovery: () => {
+      rejectNextCommitDuringRecovery = true;
+    },
   };
 }
 
@@ -370,6 +393,43 @@ describe("native orchestrator", () => {
     expect(fixture.commits).toEqual([new Uint8Array([1]), new Uint8Array([2])]);
     orchestrator.dispose();
     expect(source.disposed).toBe(true);
+  });
+
+  it("snapshots source reconciliation reasons before scheduling", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const sourceChange = { kind: "source" as const, source: "before" };
+    const sourceChanges: Array<NativeOrchestratorSourceCommit["changes"][number]> = [sourceChange];
+    const sourceCommit = {
+      revision: 2n,
+      changes: sourceChanges,
+    } satisfies NativeOrchestratorSourceCommit;
+    const sourceReasons: NativeOrchestratorSourceCommit[] = [];
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      reconciler: {
+        reconcile: (reason) => recordSourceReason(sourceReasons, reason),
+        dispose: () => undefined,
+      },
+    });
+
+    await orchestrator.flush();
+    source.emitCommit(sourceCommit);
+    sourceChange.source = "after";
+    sourceChanges.push({ kind: "stream", source: "after" });
+    await orchestrator.flush();
+
+    expect(sourceReasons).toEqual([
+      {
+        revision: 2n,
+        changes: [{ kind: "source", source: "before" }],
+      },
+    ]);
+    expect(Object.isFrozen(sourceReasons[0])).toBe(true);
+    expect(Object.isFrozen(sourceReasons[0]?.changes)).toBe(true);
+    expect(Object.isFrozen(sourceReasons[0]?.changes[0])).toBe(true);
+    orchestrator.dispose();
   });
 
   it("waits for native worker completions before flush resolves", async () => {
@@ -827,6 +887,43 @@ describe("native orchestrator", () => {
     expect(reconcilerCalls).toEqual(["initial", "source"]);
     expect(fixture.commits).toEqual([Uint8Array.of(1), Uint8Array.of(9), Uint8Array.of(2)]);
     expect(commits).toEqual([Uint8Array.of(1), Uint8Array.of(2)]);
+    expect(orchestrator.closed).toBe(false);
+    await orchestrator.disposeAsync();
+  });
+
+  it("drops an oversized pre-wake submission before recovery retention", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({ appliedCommits: true, delayFirstCommit: true });
+    const errors: unknown[] = [];
+    const oversized = new Uint8Array(MAX_NATIVE_MUTATION_BATCH_BYTES + 1);
+    const reconcile = vi
+      .fn<() => Uint8Array>()
+      .mockReturnValueOnce(Uint8Array.of(1))
+      .mockReturnValue(oversized);
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onError: (error) => {
+        errors.push(error);
+      },
+      onCommitFailure: () => Uint8Array.of(9),
+      reconciler: {
+        reconcile,
+        dispose: () => undefined,
+      },
+    });
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    fixture.rejectNextCommitDuringRecovery();
+    source.emit(2n);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    fixture.setDrainErrorTransaction("1");
+    fixture.releaseDelayedCommits();
+    await orchestrator.flush();
+
+    expect(fixture.commits).toEqual([Uint8Array.of(1), Uint8Array.of(9)]);
+    expect(errors).toHaveLength(1);
+    expect(String(errors[0])).toContain("mutation batch limit");
     expect(orchestrator.closed).toBe(false);
     await orchestrator.disposeAsync();
   });

@@ -6,6 +6,7 @@ import type {
 } from "./native.ts";
 import type { NativeRecoveryFence, NativeRecoveryFenceToken } from "./native-recovery-fence.ts";
 import type { NativeSliceCommitRecovery, NativeSliceCommitSubmission } from "./native-scheduler.ts";
+import { cloneNativeCommitSubmission } from "./native-recovery-snapshot.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
 
 const MAX_QUARANTINED_COMMITS = 256;
@@ -56,6 +57,7 @@ class NativeCommitAdmissionObserverError extends NativeCommitAdmissionError {
 export interface NativeOrchestratorAdmissionOptions<TReason> {
   readonly maxPending: number;
   readonly recoveryFence: NativeRecoveryFence<TReason>;
+  readonly snapshotReason?: (reason: TReason) => TReason;
   readonly onCommitAdmitted:
     | ((
         acknowledgement: NativeCommitAcknowledgement,
@@ -96,6 +98,7 @@ export class NativeOrchestratorAdmission<TReason> {
   readonly #onCommitAcknowledged: NativeOrchestratorAdmissionOptions<TReason>["onCommitAcknowledged"];
   readonly #scheduleFatalDisposal: NativeOrchestratorAdmissionOptions<TReason>["scheduleFatalDisposal"];
   readonly #recordError: NativeOrchestratorAdmissionOptions<TReason>["recordError"];
+  readonly #snapshotReason: NativeOrchestratorAdmissionOptions<TReason>["snapshotReason"];
   readonly #admittedCommits = new Map<string, NativeAdmission<TReason>>();
   readonly #recoveringCommits = new Set<string>();
   readonly #fullFrameTransactions = new Set<string>();
@@ -109,6 +112,7 @@ export class NativeOrchestratorAdmission<TReason> {
     this.#onCommitAcknowledged = options.onCommitAcknowledged;
     this.#scheduleFatalDisposal = options.scheduleFatalDisposal;
     this.#recordError = options.recordError;
+    this.#snapshotReason = options.snapshotReason;
   }
 
   clear(): void {
@@ -283,19 +287,17 @@ export class NativeOrchestratorAdmission<TReason> {
     }
     this.#admittedCommits.delete(recoveryFor);
     this.#recoveringCommits.delete(recoveryFor);
+    const recoveredSubmission =
+      submission === undefined ? existing.submission : cloneNativeCommitSubmission(submission);
     this.#admittedCommits.set(
       acknowledgement.transaction,
       Object.freeze({
         acknowledgement,
         reason: existing.reason,
-        ...(submission === undefined
-          ? existing.submission === undefined
-            ? {}
-            : { submission: existing.submission }
-          : { submission }),
+        ...(recoveredSubmission === undefined ? {} : { submission: recoveredSubmission }),
       }),
     );
-    this.#notifyAdmission(acknowledgement, submission, recoveryFor);
+    this.#notifyAdmission(acknowledgement, recoveredSubmission, recoveryFor);
   }
 
   #recordStandardAdmission(
@@ -317,7 +319,9 @@ export class NativeOrchestratorAdmission<TReason> {
         Object.freeze({
           acknowledgement,
           reason: existing.reason,
-          ...(submission === undefined ? {} : { submission }),
+          ...(submission === undefined
+            ? {}
+            : { submission: cloneNativeCommitSubmission(submission) }),
         }),
       );
       return;
@@ -331,15 +335,17 @@ export class NativeOrchestratorAdmission<TReason> {
       this.#scheduleFatalDisposal(error);
       throw error;
     }
+    const retainedSubmission =
+      submission === undefined ? undefined : cloneNativeCommitSubmission(submission);
     this.#admittedCommits.set(
       transaction,
       Object.freeze({
         acknowledgement,
-        reason,
-        ...(submission === undefined ? {} : { submission }),
+        reason: this.#snapshotReason?.(reason) ?? reason,
+        ...(retainedSubmission === undefined ? {} : { submission: retainedSubmission }),
       }),
     );
-    this.#notifyAdmission(acknowledgement, submission);
+    this.#notifyAdmission(acknowledgement, retainedSubmission);
   }
 
   #notifyAdmission(

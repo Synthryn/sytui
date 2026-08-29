@@ -25,6 +25,11 @@ import {
   reportNativeOrchestratorError,
   reportNativeTerminalFailure,
 } from "./native-terminal-failure.ts";
+import {
+  cloneNativeSnapshot,
+  MAX_NATIVE_MUTATION_BATCH_BYTES,
+  nativeCommitSubmissionByteLength,
+} from "./native-recovery-snapshot.ts";
 import { isNativeError, isNativeUint8Array, nativeFailure } from "./native-safe.ts";
 
 export interface NativeOrchestratorSourceChange {
@@ -133,6 +138,35 @@ const NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION =
   "SYTUI_NAPI_INVALID_STATE: native terminal output is desynchronized; submit a full-frame recovery commit";
 const INITIAL_REASON: NativeOrchestratorReconcileReason = Object.freeze({ kind: "initial" });
 
+function cloneReconcileReason(
+  reason: NativeOrchestratorReconcileReason,
+): NativeOrchestratorReconcileReason {
+  switch (reason.kind) {
+    case "initial":
+      return Object.freeze({ kind: "initial" });
+    case "source":
+      return Object.freeze({
+        kind: "source",
+        commit: Object.freeze({
+          revision: reason.commit.revision,
+          changes: Object.freeze(
+            reason.commit.changes.map((change) =>
+              Object.freeze({
+                kind: change.kind,
+                ...(change.source === undefined ? {} : { source: change.source }),
+              }),
+            ),
+          ),
+        }),
+      });
+    case "native":
+      return Object.freeze({
+        kind: "native",
+        events: Object.freeze(reason.events.map((event) => cloneNativeSnapshot(event))),
+      });
+  }
+}
+
 interface NativeOrchestratorPendingResize {
   readonly columns: number;
   readonly rows: number;
@@ -228,6 +262,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#recoveryFence = new NativeRecoveryFence({
       maxPending: this.#maxPending,
       isClosed: () => this.#closed,
+      snapshotReason: cloneReconcileReason,
       admitSubmission: (submission, reason) => this.#admitReconciliation(submission, reason),
       deliverBatch: (batch, admissions) => {
         this.#callbackRegistry?.enqueue(batch);
@@ -244,6 +279,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#admission = new NativeOrchestratorAdmission({
       maxPending: this.#maxPending,
       recoveryFence: this.#recoveryFence,
+      snapshotReason: cloneReconcileReason,
       onCommitAdmitted: options.onCommitAdmitted,
       onCommitFailure: options.onCommitFailure,
       onCommitAcknowledged: options.onCommitAcknowledged,
@@ -511,7 +547,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   #request(reason: NativeOrchestratorReconcileReason): void {
     if (this.#closed) return;
     this.#pending = Math.min(this.#maxPending, this.#pending + 1);
-    this.#latestReason = reason;
+    this.#latestReason = cloneReconcileReason(reason);
     this.#schedule();
   }
 
@@ -655,6 +691,15 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     submission: NativeCommitSubmission | Uint8Array,
     reason: NativeOrchestratorReconcileReason,
   ): void {
+    const byteLength = nativeCommitSubmissionByteLength(submission);
+    if (byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES) {
+      this.#recordError(
+        new Error(
+          `native recovery submission exceeds the ${String(MAX_NATIVE_MUTATION_BATCH_BYTES)}-byte mutation batch limit`,
+        ),
+      );
+      return;
+    }
     if (!this.#recoveryFence.queueSubmission(submission, reason)) {
       const error = new NativeCommitAdmissionCapacityError(this.#maxPending);
       this.#scheduleFatalDisposal(error);

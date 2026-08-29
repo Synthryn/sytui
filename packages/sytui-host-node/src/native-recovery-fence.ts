@@ -1,6 +1,11 @@
 import type { NativeCommitSubmission, NativeInputAdmission, NativeInputRecord } from "./native.ts";
 import type { SemanticEventBatch } from "./event-decoder.ts";
-import { isNativeUint8Array } from "./native-safe.ts";
+import {
+  cloneNativeCommitSubmission,
+  MAX_NATIVE_MUTATION_BATCH_BYTES,
+  MAX_NATIVE_RECOVERY_RETAINED_BYTES,
+  nativeCommitSubmissionByteLength,
+} from "./native-recovery-snapshot.ts";
 
 export type NativeRecoveryFenceInput =
   | Readonly<{
@@ -29,6 +34,7 @@ export interface NativeRecoveryFenceQueuedSubmission<TReason> {
 interface NativeRecoveryFenceOptions<TReason> {
   readonly maxPending: number;
   readonly isClosed: () => boolean;
+  readonly snapshotReason?: (reason: TReason) => TReason;
   readonly admitSubmission: (
     submission: NativeCommitSubmission | Uint8Array,
     reason: TReason,
@@ -54,6 +60,7 @@ export class NativeRecoveryFence<TReason> {
   #replayFailure: unknown = undefined;
   #replayFailed = false;
   readonly #queuedSubmissions: NativeRecoveryFenceQueuedSubmission<TReason>[] = [];
+  #queuedSubmissionBytes = 0;
 
   constructor(options: NativeRecoveryFenceOptions<TReason>) {
     this.#options = options;
@@ -83,12 +90,21 @@ export class NativeRecoveryFence<TReason> {
 
   queueSubmission(submission: NativeCommitSubmission | Uint8Array, reason: TReason): boolean {
     if (this.#barrier === null || this.#replayFailed) return false;
+    const byteLength = nativeCommitSubmissionByteLength(submission);
+    if (
+      byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES ||
+      this.#queuedSubmissionBytes > MAX_NATIVE_RECOVERY_RETAINED_BYTES - byteLength
+    )
+      return false;
     if (this.#queuedSubmissions.length + this.#barrierInputCount() >= this.#options.maxPending)
       return false;
-    this.#queuedSubmissions.push({
-      submission: cloneSubmission(submission),
-      reason,
-    });
+    this.#queuedSubmissions.push(
+      Object.freeze({
+        submission: cloneNativeCommitSubmission(submission),
+        reason: this.#options.snapshotReason?.(reason) ?? reason,
+      }),
+    );
+    this.#queuedSubmissionBytes += byteLength;
     return true;
   }
 
@@ -186,6 +202,7 @@ export class NativeRecoveryFence<TReason> {
     this.#replayFailure = undefined;
     this.#replayFailed = false;
     this.#queuedSubmissions.length = 0;
+    this.#queuedSubmissionBytes = 0;
   }
 
   #barrierInputCount(): number {
@@ -299,16 +316,5 @@ function cloneSemanticEventBatch(batch: SemanticEventBatch): SemanticEventBatch 
   return Object.freeze({
     revision: Object.freeze({ ...batch.revision }),
     events: Object.freeze([...batch.events]),
-  });
-}
-
-function cloneSubmission(
-  submission: NativeCommitSubmission | Uint8Array,
-): NativeCommitSubmission | Uint8Array {
-  if (isNativeUint8Array(submission)) return new Uint8Array(submission);
-  return Object.freeze({
-    ...submission,
-    bytes: new Uint8Array(submission.bytes),
-    ...(submission.context === undefined ? {} : { context: submission.context }),
   });
 }
