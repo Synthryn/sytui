@@ -86,6 +86,13 @@ function committedSubmissionBytes(submission: NativeCommitSubmission | Uint8Arra
   return "bytes" in submission ? submission.bytes : submission;
 }
 
+function requiredSubmissionBytes(
+  submission: NativeCommitSubmission | Uint8Array | undefined,
+): Uint8Array {
+  if (submission === undefined) throw new Error("expected an admitted submission");
+  return committedSubmissionBytes(submission);
+}
+
 function messageTrackingThrownValue(): {
   readonly thrown: unknown;
   readonly attempts: () => number;
@@ -654,9 +661,11 @@ describe("native orchestrator", () => {
     };
     let admittedBytes: Uint8Array | undefined;
     let committedBytes: Uint8Array | undefined;
+    let retainedBytes: Uint8Array | undefined;
     const shouldAdmit = vi.fn<(submission: NativeCommitSubmission | Uint8Array) => boolean>(
       (submission) => {
         admittedBytes = committedSubmissionBytes(submission);
+        admittedBytes[0] = 9;
         original.bytes[0] = 9;
         original.context.sceneRevision = "scene-after";
         return true;
@@ -668,14 +677,21 @@ describe("native orchestrator", () => {
         ...fixture.session,
         commit: (bytes) => {
           committedBytes = bytes;
-          return fixture.session.commit(bytes);
+          const acknowledgement = fixture.session.commit(bytes);
+          bytes[0] = 8;
+          return acknowledgement;
         },
         commitWithContext: (bytes, _context) => {
           committedBytes = bytes;
-          return fixture.session.commit(bytes);
+          const acknowledgement = fixture.session.commit(bytes);
+          bytes[0] = 8;
+          return acknowledgement;
         },
       },
       shouldAdmitCommit: shouldAdmit,
+      onCommitAdmitted: (_acknowledgement, submission) => {
+        retainedBytes = requiredSubmissionBytes(submission);
+      },
       reconciler: {
         reconcile: () => original,
         dispose: () => undefined,
@@ -685,8 +701,10 @@ describe("native orchestrator", () => {
     await orchestrator.flush();
 
     expect(shouldAdmit).toHaveBeenCalledTimes(1);
-    expect(admittedBytes).toBe(committedBytes);
-    expect(committedBytes).toEqual(Uint8Array.of(7));
+    expect(admittedBytes).not.toBe(committedBytes);
+    expect(admittedBytes).toEqual(Uint8Array.of(9));
+    expect(committedBytes).toEqual(Uint8Array.of(8));
+    expect(retainedBytes).toEqual(Uint8Array.of(7));
     expect(fixture.commits).toEqual([Uint8Array.of(7)]);
     await orchestrator.disposeAsync();
   });

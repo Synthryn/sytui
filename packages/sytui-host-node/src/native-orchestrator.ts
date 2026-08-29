@@ -26,6 +26,7 @@ import {
   reportNativeTerminalFailure,
 } from "./native-terminal-failure.ts";
 import {
+  cloneNativeCommitSubmission,
   MAX_NATIVE_MUTATION_BATCH_BYTES,
   nativeCommitSubmissionByteLength,
   snapshotNativeCommitSubmission,
@@ -633,27 +634,41 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     reason: NativeOrchestratorReconcileReason,
   ): void {
     if (this.#closed) return;
+    const privateSnapshot = snapshotNativeCommitSubmission(submission);
     if (!this.#recoveryFence.paused && this.#isRecoveryPaused()) {
-      this.#queueReconciliation(submission, reason);
+      this.#queueReconciliation(cloneNativeCommitSubmission(privateSnapshot.submission), reason);
       return;
     }
-    if (this.#shouldAdmitCommit?.(submission) === false) return;
+    const predicateSubmission = cloneNativeCommitSubmission(privateSnapshot.submission);
+    if (this.#shouldAdmitCommit?.(predicateSubmission) === false) return;
     if (!this.#recoveryFence.paused && this.#isRecoveryPaused()) {
       if (this.#closed) return;
-      this.#queueReconciliation(submission, reason);
+      this.#queueReconciliation(cloneNativeCommitSubmission(privateSnapshot.submission), reason);
       return;
     }
     this.#admission.assertCapacity();
+    const nativeSubmission = snapshotNativeCommitSubmission(
+      cloneNativeCommitSubmission(privateSnapshot.submission),
+    ).submission;
     let acknowledgement: NativeCommitAcknowledgement;
     try {
-      acknowledgement = this.#commit(submission);
+      acknowledgement = this.#commit(nativeSubmission);
     } catch (error: unknown) {
       if (isNativePreAdmissionDesyncRejection(error)) {
-        if (this.#queueRejectedRecoverySubmission(submission, reason, error)) return;
+        if (
+          this.#queueRejectedRecoverySubmission(
+            cloneNativeCommitSubmission(privateSnapshot.submission),
+            reason,
+            error,
+          )
+        )
+          return;
       }
       throw error;
     }
-    this.#recordCommitAdmission(acknowledgement, reason, submission);
+    // Retain a private pre-call snapshot. Native bindings may mutate or
+    // detach the bytes/context they receive while publishing a transaction.
+    this.#recordCommitAdmission(acknowledgement, reason, privateSnapshot.submission);
   }
 
   #queueRejectedRecoverySubmission(

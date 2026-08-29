@@ -39,6 +39,7 @@ const WEAK_MAP_CONSTRUCTOR = WeakMap;
 const WEAK_SET_CONSTRUCTOR = WeakSet;
 const SNAPSHOT_NODE_BYTES = 16;
 const SNAPSHOT_SCALAR_BYTES = 8;
+const MAX_NATIVE_RECOVERY_BIGINT = (1n << 64n) - 1n;
 
 const TYPED_ARRAY_PROTOTYPE = OBJECT_GET_PROTOTYPE_OF(UINT8_ARRAY_PROTOTYPE) ?? OBJECT_PROTOTYPE;
 const TYPED_ARRAY_BYTE_LENGTH_DESCRIPTOR = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
@@ -96,8 +97,9 @@ export interface NativeCommitSubmissionSnapshot {
 }
 
 interface NativeCommitSubmissionMetadata extends NativeCommitSubmissionSnapshot {
-  /** Detached copy prepared before native admission can mutate or detach bytes. */
-  readonly observerSubmission: NativeCommitSubmission | Uint8Array;
+  /** Private pristine copy prepared before predicate or native admission can mutate bytes. */
+  readonly pristineSubmission: NativeCommitSubmission | Uint8Array;
+  readonly pristineGraphBytes: number;
 }
 
 const NATIVE_COMMIT_SUBMISSION_SNAPSHOTS = new WEAK_SET_CONSTRUCTOR<object>();
@@ -191,11 +193,13 @@ export function snapshotNativeCommitSubmission(
       ...(context === undefined ? {} : { context: context.value }),
     });
   }
+  const pristine = cloneCanonicalSubmissionWithSize(canonical);
   const metadata = Object.freeze({
     submission: canonical,
     byteLength,
     graphBytes,
-    observerSubmission: cloneCanonicalSubmission(canonical),
+    pristineSubmission: pristine.value,
+    pristineGraphBytes: pristine.graphBytes,
   });
   const object = canonical as object;
   NATIVE_COMMIT_SUBMISSION_SNAPSHOTS.add(object);
@@ -214,8 +218,20 @@ export function isNativeCommitSubmissionSnapshot(value: unknown): boolean {
 export function cloneNativeCommitSubmission(
   submission: NativeCommitSubmission | Uint8Array,
 ): NativeCommitSubmission | Uint8Array {
+  return cloneNativeCommitSubmissionWithSize(submission).submission;
+}
+
+/** Clone a pristine submission and report the cost of that detached copy. */
+export function cloneNativeCommitSubmissionWithSize(
+  submission: NativeCommitSubmission | Uint8Array,
+): NativeCommitSubmissionSnapshot {
   const metadata = getNativeCommitSubmissionMetadata(submission);
-  return cloneCanonicalSubmission(metadata.observerSubmission);
+  const copy = cloneCanonicalSubmissionWithSize(metadata.pristineSubmission);
+  return Object.freeze({
+    submission: copy.value,
+    byteLength: metadata.byteLength,
+    graphBytes: copy.graphBytes,
+  });
 }
 
 function getNativeCommitSubmissionMetadata(
@@ -227,17 +243,24 @@ function getNativeCommitSubmissionMetadata(
   return metadata;
 }
 
-function cloneCanonicalSubmission(
+function cloneCanonicalSubmissionWithSize(
   submission: NativeCommitSubmission | Uint8Array,
-): NativeCommitSubmission | Uint8Array {
-  if (isIntrinsicUint8Array(submission)) return new UINT8_ARRAY_CONSTRUCTOR(submission);
+): NativeRecoverySnapshotResult<NativeCommitSubmission | Uint8Array> {
+  if (isIntrinsicUint8Array(submission)) {
+    return { value: new UINT8_ARRAY_CONSTRUCTOR(submission), graphBytes: 0 };
+  }
   const bytes = new UINT8_ARRAY_CONSTRUCTOR(submission.bytes);
   const context =
-    submission.context === undefined ? undefined : cloneNativeCommitContext(submission.context);
-  return OBJECT_FREEZE({
-    bytes,
-    ...(context === undefined ? {} : { context }),
-  });
+    submission.context === undefined
+      ? undefined
+      : cloneNativeCommitContextWithSize(submission.context);
+  return {
+    value: OBJECT_FREEZE({
+      bytes,
+      ...(context === undefined ? {} : { context: context.value }),
+    }),
+    graphBytes: context?.graphBytes ?? 0,
+  };
 }
 
 /** Deeply clone the native context, rejecting accessors, proxies, and cycles. */
@@ -433,6 +456,9 @@ function cloneImmutableValue(
     return value;
   }
   if (typeof value === "bigint") {
+    if (value < -MAX_NATIVE_RECOVERY_BIGINT || value > MAX_NATIVE_RECOVERY_BIGINT) {
+      throw new TypeError("native recovery snapshot bigint is out of range");
+    }
     chargeSnapshotGraph(budget, SNAPSHOT_SCALAR_BYTES);
     return value;
   }

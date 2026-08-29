@@ -30,7 +30,7 @@ function fenceFixture(reasonSnapshot: (reason: RecoveryReason) => RecoveryReason
   const fence = new NativeRecoveryFence<RecoveryReason>({
     maxPending: 8,
     isClosed: () => false,
-    snapshotReason,
+    snapshotReason: reasonSnapshot,
     admitSubmission: (submission, reason) => {
       const bytes =
         submission instanceof Uint8Array ? submission.byteLength : submission.bytes.byteLength;
