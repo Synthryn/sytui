@@ -37,6 +37,55 @@ describe("native component frame links", () => {
     expect(forward.get(uris[0])).toBe("42");
     expect(forward.get(uris[1])).toBe("43");
   });
+
+  it("retains only links painted by the native frame", () => {
+    const renderer = testRender(
+      View({
+        children: [
+          View({
+            id: 901n,
+            semantics: {
+              name: "empty",
+              role: "link",
+              value: "https://example.test/empty",
+            },
+            style: {
+              layout: {
+                height: { kind: "cells", value: 1 },
+                width: { kind: "cells", value: 8 },
+              },
+            },
+          }),
+          View({
+            children: Text({ text: "shown" }),
+            id: 902n,
+            semantics: {
+              name: "shown",
+              role: "link",
+              value: "https://example.test/shown",
+            },
+            style: {
+              layout: {
+                height: { kind: "cells", value: 1 },
+                width: { kind: "cells", value: 8 },
+              },
+            },
+          }),
+        ],
+      }),
+      { viewport: { columns: 20, rows: 2 } },
+    );
+    try {
+      expect(renderer.frame.links).toEqual([
+        expect.objectContaining({ uri: "https://example.test/shown" }),
+      ]);
+      expect(
+        renderer.frame.spans.every((span) => span.linkId === renderer.frame.links[0]?.id),
+      ).toBe(true);
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+    }
+  });
 });
 
 function collidingHash(): bigint {

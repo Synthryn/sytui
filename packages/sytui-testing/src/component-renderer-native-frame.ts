@@ -86,10 +86,12 @@ export function nativeCellFrame(
     const style = nativeStyle(styleId);
     if (style !== null) styles.push(Object.freeze(style));
   }
+  const usedLinkIds = new Set<string>();
   const linkProjection = nativeLinks(semantic.scene);
   const spans: OwnerSpan[] = native.spans.map((span) => {
     const semanticOwner = semanticOwnerForSpan(span, semantic.scene, geometry);
     const linkId = linkProjection.ids.get(semanticOwner) ?? null;
+    if (linkId !== null) usedLinkIds.add(linkId);
     return Object.freeze({
       id: span.id,
       row: span.row,
@@ -132,7 +134,7 @@ export function nativeCellFrame(
     themeProfileHash,
     cursor: native.cursor === null ? null : Object.freeze({ ...native.cursor }),
     styles: Object.freeze(styles),
-    links: linkProjection.links,
+    links: Object.freeze(linkProjection.links.filter((link) => usedLinkIds.has(link.id))),
     spans: Object.freeze(spans),
     cells: Object.freeze(cells),
   });
