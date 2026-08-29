@@ -185,7 +185,7 @@ function drainCompleteFramedOutputRecord(
     if (chunk.bytes.byteLength > initial.total - offset) {
       throw new Error("native facade framed output chunk exceeded its declared total");
     }
-    if (!sameBytes(chunk.bytes, peek.bytes)) {
+    if (!sameBytesPrefix(peek.bytes, chunk.bytes)) {
       throw new Error("native facade framed output chunk bytes changed while draining");
     }
     output.set(chunk.bytes, offset);
@@ -233,10 +233,10 @@ function sameNativeOutputRecord(left: NativeOutputChunk, right: NativeOutputChun
   );
 }
 
-function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
-  if (left.byteLength !== right.byteLength) return false;
-  for (let index = 0; index < left.byteLength; index += 1) {
-    if (left[index] !== right[index]) return false;
+function sameBytesPrefix(value: Uint8Array, prefix: Uint8Array): boolean {
+  if (prefix.byteLength > value.byteLength) return false;
+  for (let index = 0; index < prefix.byteLength; index += 1) {
+    if (value[index] !== prefix[index]) return false;
   }
   return true;
 }
