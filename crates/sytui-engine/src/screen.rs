@@ -46,6 +46,7 @@ struct ScreenGlyphInput<'a> {
     source_range: (usize, usize),
     source_utf16_range: (usize, usize),
     source_tracked: bool,
+    source_owner: Option<u64>,
 }
 
 impl<'a> ScreenGlyphInput<'a> {
@@ -59,6 +60,7 @@ impl<'a> ScreenGlyphInput<'a> {
             source_range: span.source_range(),
             source_utf16_range: span.source_utf16_range(),
             source_tracked: span.source_tracked(),
+            source_owner: span.source_owner(),
         }
     }
 }
@@ -118,6 +120,7 @@ pub struct ScreenGlyph {
     source_utf16_start: usize,
     source_utf16_end: usize,
     source_tracked: bool,
+    source_owner: Option<u64>,
     references: usize,
 }
 
@@ -155,6 +158,11 @@ impl ScreenGlyph {
     /// Return whether this glyph has an authored source range.
     pub const fn source_tracked(&self) -> bool {
         self.source_tracked
+    }
+
+    /// Return the retained node identity that painted this glyph, if known.
+    pub const fn source_owner(&self) -> Option<u64> {
+        self.source_owner
     }
 
     /// Return the number of cells that reference this glyph.
@@ -439,6 +447,7 @@ impl ScreenBuffer {
                     || previous.source_range() != span.source_range()
                     || previous.source_utf16_range() != span.source_utf16_range()
                     || previous.source_tracked() != span.source_tracked()
+                    || previous.source_owner() != span.source_owner()
                 {
                     return Err(ScreenBufferError::GlyphConflict { id: span.glyph_id() });
                 }
@@ -496,6 +505,7 @@ impl ScreenBuffer {
                 || glyph.source_range() != input.source_range
                 || glyph.source_utf16_range() != input.source_utf16_range
                 || glyph.source_tracked() != input.source_tracked
+                || glyph.source_owner() != input.source_owner
             {
                 return Err(ScreenBufferError::GlyphConflict { id: input.id });
             }
@@ -532,6 +542,7 @@ impl ScreenBuffer {
             source_utf16_start: input.source_utf16_range.0,
             source_utf16_end: input.source_utf16_range.1,
             source_tracked: input.source_tracked,
+            source_owner: input.source_owner,
             references: 0,
         };
         let index = if let Some(index) = self.free_glyph_indexes.pop() {

@@ -47,6 +47,7 @@ pub struct TextRun {
     text: Vec<u8>,
     style: TextStyle,
     source: TextRunSource,
+    source_owner: Option<u64>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -81,7 +82,12 @@ impl TextRun {
                 maximum: crate::MAX_UNICODE_INPUT_BYTES,
             });
         }
-        Ok(Self { text: text.to_vec(), style, source: TextRunSource::SelfText { tracked: true } })
+        Ok(Self {
+            text: text.to_vec(),
+            style,
+            source: TextRunSource::SelfText { tracked: true },
+            source_owner: None,
+        })
     }
 
     pub(crate) fn new_untracked<T: AsRef<[u8]>>(
@@ -95,7 +101,12 @@ impl TextRun {
                 maximum: crate::MAX_UNICODE_INPUT_BYTES,
             });
         }
-        Ok(Self { text: text.to_vec(), style, source: TextRunSource::SelfText { tracked: false } })
+        Ok(Self {
+            text: text.to_vec(),
+            style,
+            source: TextRunSource::SelfText { tracked: false },
+            source_owner: None,
+        })
     }
 
     pub(crate) fn new_with_source_map<T: AsRef<[u8]>, S: AsRef<[u8]>>(
@@ -122,7 +133,13 @@ impl TextRun {
             text: text.to_vec(),
             style,
             source: TextRunSource::Mapped { text: source.to_vec(), ranges },
+            source_owner: None,
         })
+    }
+
+    pub(crate) fn with_source_owner(mut self, owner: u64) -> Self {
+        self.source_owner = Some(owner);
+        self
     }
 
     /// Return the original run bytes.
@@ -148,6 +165,13 @@ impl TextRun {
     }
 
     pub(crate) fn append_cache_key(&self, payload: &mut Vec<u8>) {
+        match self.source_owner {
+            Some(owner) => {
+                payload.push(1);
+                payload.extend_from_slice(&owner.to_le_bytes());
+            }
+            None => payload.push(0),
+        }
         match &self.source {
             TextRunSource::SelfText { tracked } => {
                 payload.push(0);
@@ -197,6 +221,10 @@ impl TextRun {
             TextRunSource::SelfText { .. } => None,
             TextRunSource::Mapped { ranges, .. } => Some(ranges),
         }
+    }
+
+    pub(crate) const fn source_owner(&self) -> Option<u64> {
+        self.source_owner
     }
 }
 
@@ -363,6 +391,7 @@ pub struct CellSpan {
     source_utf16_start: usize,
     source_utf16_end: usize,
     source_tracked: bool,
+    source_owner: Option<u64>,
     glyph: GlyphId,
     style: TextStyle,
     selected: bool,
@@ -407,6 +436,11 @@ impl CellSpan {
     /// Return whether this span has an authored source range.
     pub const fn source_tracked(&self) -> bool {
         self.source_tracked
+    }
+
+    /// Return the retained node identity that painted this span, if known.
+    pub const fn source_owner(&self) -> Option<u64> {
+        self.source_owner
     }
 
     /// Return the stable grapheme identity.
@@ -1048,6 +1082,7 @@ impl InputLayoutState {
             source_utf16_start: atom.source_utf16_start,
             source_utf16_end: atom.source_utf16_end,
             source_tracked: atom.source_tracked,
+            source_owner: atom.source_owner,
             glyph: atom.glyph,
             style: atom.style,
             selected,
@@ -1171,6 +1206,7 @@ impl LayoutState {
             source_utf16_start: atom.source_utf16_start,
             source_utf16_end: atom.source_utf16_end,
             source_tracked: atom.source_tracked,
+            source_owner: atom.source_owner,
             glyph: atom.glyph,
             style: atom.style,
             selected,
@@ -1268,6 +1304,7 @@ struct TextAtom {
     source_utf16_start: usize,
     source_utf16_end: usize,
     source_tracked: bool,
+    source_owner: Option<u64>,
     width: usize,
     kind: UnicodeClusterKind,
     style: TextStyle,
@@ -1291,6 +1328,7 @@ struct SourceUnit {
     source_utf16_start: usize,
     source_utf16_end: usize,
     replacement: bool,
+    source_owner: Option<u64>,
 }
 
 struct SourceUnitContext<'a> {
@@ -1302,6 +1340,7 @@ struct SourceUnitContext<'a> {
     normalized_offset: usize,
     source_offset: usize,
     source_utf16_offset: usize,
+    source_owner: Option<u64>,
 }
 
 fn source_units_for_run(
@@ -1317,6 +1356,7 @@ fn source_units_for_run(
             normalized_offset,
             source_offset,
             source_utf16_offset,
+            run.source_owner(),
         );
     };
     let source = run.source_bytes();
@@ -1332,6 +1372,7 @@ fn source_units_for_run(
         normalized_offset,
         source_offset,
         source_utf16_offset,
+        source_owner: run.source_owner(),
     };
     source_units_for_mapped_run(&context, ranges)
 }
@@ -1341,6 +1382,7 @@ fn source_units_for_decoded_run(
     normalized_offset: usize,
     source_offset: usize,
     source_utf16_offset: usize,
+    source_owner: Option<u64>,
 ) -> Result<Vec<SourceUnit>, TextRunError> {
     let mut source_utf16_cursor = 0usize;
     let mut units = Vec::with_capacity(decoded.units.len());
@@ -1361,6 +1403,7 @@ fn source_units_for_decoded_run(
             source_utf16_start: source_utf16_offset.saturating_add(source_utf16_start),
             source_utf16_end: source_utf16_offset.saturating_add(source_utf16_cursor),
             replacement: unit.replacement,
+            source_owner,
         });
     }
     Ok(units)
@@ -1426,6 +1469,7 @@ fn source_units_for_mapped_run(
                 source_utf16_start: context.source_utf16_offset.saturating_add(source_utf16_start),
                 source_utf16_end: context.source_utf16_offset.saturating_add(source_utf16_end),
                 replacement: unit.replacement,
+                source_owner: context.source_owner,
             });
             decoded_unit_cursor += 1;
         }
@@ -1510,6 +1554,7 @@ fn append_identity_units(
             source_utf16_start: context.source_utf16_offset.saturating_add(source_utf16_start),
             source_utf16_end: context.source_utf16_offset.saturating_add(source_utf16_end),
             replacement: unit.replacement,
+            source_owner: context.source_owner,
         });
         *decoded_unit_cursor += 1;
     }
@@ -1562,6 +1607,15 @@ fn materialize_atoms(
         let source_end = last_unit.source_end;
         let source_utf16_start = first_unit.source_utf16_start;
         let source_utf16_end = last_unit.source_utf16_end;
+        let source_owner = source_units[cluster_unit_start..source_unit_index]
+            .first()
+            .map(|unit| unit.source_owner)
+            .filter(|owner| {
+                source_units[cluster_unit_start..source_unit_index]
+                    .iter()
+                    .all(|unit| unit.source_owner == *owner)
+            })
+            .flatten();
         let replacement =
             source_units[cluster_unit_start..source_unit_index].iter().any(|unit| unit.replacement);
         while style_ranges.get(style_index).is_some_and(|range| source_start >= range.end) {
@@ -1586,6 +1640,7 @@ fn materialize_atoms(
             source_utf16_start,
             source_utf16_end,
             source_tracked: style_range.source_tracked,
+            source_owner,
             width: if cluster.kind == UnicodeClusterKind::HardBreak {
                 0
             } else {
@@ -1601,6 +1656,7 @@ fn materialize_atoms(
                     source_range: (source_start, source_end),
                     source_utf16_range: (source_utf16_start, source_utf16_end),
                     source_tracked: style_range.source_tracked,
+                    source_owner,
                     text: &cluster.text,
                 },
             ),
@@ -1615,6 +1671,7 @@ struct GlyphIdentityInput<'a> {
     source_range: (usize, usize),
     source_utf16_range: (usize, usize),
     source_tracked: bool,
+    source_owner: Option<u64>,
     text: &'a str,
 }
 
@@ -1636,6 +1693,19 @@ impl GlyphId {
         ] {
             for byte in value.to_le_bytes() {
                 hash ^= u64::from(byte);
+                hash = hash.wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        match input.source_owner {
+            Some(owner) => {
+                hash ^= 1;
+                hash = hash.wrapping_mul(0x0100_0000_01b3);
+                for byte in owner.to_le_bytes() {
+                    hash ^= u64::from(byte);
+                    hash = hash.wrapping_mul(0x0100_0000_01b3);
+                }
+            }
+            None => {
                 hash = hash.wrapping_mul(0x0100_0000_01b3);
             }
         }
@@ -1943,6 +2013,7 @@ mod tests {
             source_utf16_start: 0,
             source_utf16_end: 1,
             source_tracked: true,
+            source_owner: None,
             glyph: frame.spans()[0].glyph_id(),
             style: TextStyle::new(2),
             selected: false,
@@ -1971,6 +2042,7 @@ mod tests {
             source_utf16_start: 1,
             source_utf16_end: 2,
             source_tracked: true,
+            source_owner: None,
             glyph: frame.spans()[0].glyph_id(),
             style: TextStyle::new(2),
             selected: false,

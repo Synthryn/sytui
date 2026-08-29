@@ -97,6 +97,7 @@ export function nativeCellFrame(
     const styleId = styleIds.get(span.styleId);
     if (styleId === undefined) throw new Error("native span references an unknown style");
     const semanticOwner = semanticOwnerForSpan(span, semantic.scene, geometry);
+    const sourceOwner = sourceOwnerForSpan(span, geometry);
     const linkId = linkProjection.ids.get(semanticOwner) ?? null;
     if (linkId !== null) usedLinkIds.add(linkId);
     return Object.freeze({
@@ -109,8 +110,8 @@ export function nativeCellFrame(
       linkId,
       semanticOwner,
       hitOwner: hitOwnerForSpan(span, geometry),
-      sourceStart: span.sourceStart,
-      sourceEnd: span.sourceEnd,
+      sourceStart: sourceOwner === semanticOwner ? span.sourceStart : null,
+      sourceEnd: sourceOwner === semanticOwner ? span.sourceEnd : null,
     });
   });
   const cells: FrameCell[] = native.cells.map((cell) => {
@@ -274,6 +275,16 @@ function semanticOwnerForSpan(
     return right.sourceOrder - left.sourceOrder;
   });
   return ranked[0]?.node ?? "0";
+}
+
+function sourceOwnerForSpan(
+  span: NativeFrameSnapshot["spans"][number],
+  geometry: NativeInteractionGeometry,
+): string | null {
+  if (span.sourceNode === null) return null;
+  return (
+    geometry.placements.find((placement) => placement.nativeNode === span.sourceNode)?.node ?? null
+  );
 }
 
 function isContentNode(node: SceneNode | undefined): boolean {

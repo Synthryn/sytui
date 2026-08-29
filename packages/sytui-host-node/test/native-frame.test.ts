@@ -72,6 +72,13 @@ describe("native frame validation", () => {
     });
   });
 
+  it("preserves the nonzero native source owner identity", () => {
+    const value = validFrame();
+    spans(value)[0].source_node = "42";
+
+    expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.spans[0].sourceNode).toBe("42");
+  });
+
   it.each([
     { source_start: 1 },
     { source_start: 3, source_end: 1 },
@@ -82,6 +89,15 @@ describe("native frame validation", () => {
 
     expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrowError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
+    );
+  });
+
+  it("rejects a zero native source owner identity", () => {
+    const value = validFrame();
+    spans(value)[0].source_node = "0";
+
+    expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrowError(
+      "native frame span 0 source node is out of range",
     );
   });
 });

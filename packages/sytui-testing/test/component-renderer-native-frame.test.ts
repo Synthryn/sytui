@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { Text, View, type UIElement } from "@sytui/jsx";
+import type {
+  NativeFrameSnapshot,
+  NativeGeometryPlacement,
+  NativeInteractionGeometry,
+} from "@sytui/host-node";
+import { Overlay, Portal, Text, View, type UIElement } from "@sytui/jsx";
 
-import { allocateNativeLinkIds } from "../src/component-renderer-native-frame.ts";
+import { prepareComponentRender } from "../src/component-renderer-commit.ts";
+import { allocateNativeLinkIds, nativeCellFrame } from "../src/component-renderer-native-frame.ts";
 import { testRender } from "../src/component-renderer.ts";
 
 describe("native component frame links", () => {
@@ -87,6 +93,182 @@ describe("native component frame links", () => {
     }
   });
 });
+
+describe("native component frame source ownership", () => {
+  it("keeps source offsets on the exact text owner through a view wrapper", () => {
+    const semantic = requiredSemantic(View({ id: 101n, children: Text({ id: 102n, text: "x" }) }));
+    const frame = nativeCellFrame(
+      semantic,
+      nativeFrame("202"),
+      "1",
+      HASH,
+      HASH,
+      nativeGeometry([placement("101", "201"), placement("102", "202")]),
+    );
+
+    expect(frame.spans[0]).toMatchObject({
+      semanticOwner: "102",
+      sourceStart: 0,
+      sourceEnd: 1,
+    });
+  });
+
+  it("redacts source offsets when a semantic wrapper wins overlap ranking", () => {
+    const semantic = requiredSemantic(
+      View({
+        id: 111n,
+        semantics: { name: "wrapper", role: "status" },
+        children: Text({ id: 112n, text: "x" }),
+      }),
+    );
+    const frame = nativeCellFrame(
+      semantic,
+      nativeFrame("212"),
+      "1",
+      HASH,
+      HASH,
+      nativeGeometry([placement("111", "211"), placement("112", "212")]),
+    );
+
+    expect(frame.spans[0]).toMatchObject({
+      semanticOwner: "111",
+      sourceStart: null,
+      sourceEnd: null,
+    });
+  });
+
+  it("maps portal text through its native identity instead of its public ID", () => {
+    const semantic = requiredSemantic(
+      View({
+        id: 121n,
+        children: Portal({ target: "main", children: Text({ id: 122n, text: "x" }) }),
+      }),
+    );
+    const frame = nativeCellFrame(
+      semantic,
+      nativeFrame("302"),
+      "1",
+      HASH,
+      HASH,
+      nativeGeometry([placement("121", "301"), placement("122", "302")]),
+    );
+
+    expect(frame.spans[0]).toMatchObject({
+      semanticOwner: "122",
+      sourceStart: 0,
+      sourceEnd: 1,
+    });
+  });
+
+  it("keeps overlapping overlay source offsets on the painted overlay text", () => {
+    const semantic = requiredSemantic(
+      View({
+        id: 131n,
+        children: [
+          Text({ id: 132n, text: "base" }),
+          Overlay({ layer: "modal", children: Text({ id: 133n, text: "over" }) }),
+        ],
+      }),
+    );
+    const frame = nativeCellFrame(
+      semantic,
+      nativeFrame("403", "o"),
+      "1",
+      HASH,
+      HASH,
+      nativeGeometry([
+        placement("131", "401"),
+        placement("132", "402"),
+        placement("133", "403", true, 3),
+      ]),
+    );
+
+    expect(frame.spans[0]).toMatchObject({
+      semanticOwner: "133",
+      sourceStart: 0,
+      sourceEnd: 1,
+    });
+  });
+});
+
+const HASH = "a".repeat(64);
+const VIEWPORT = Object.freeze({ columns: 20, rows: 1 });
+
+function requiredSemantic(element: UIElement) {
+  const result = prepareComponentRender({
+    baseRevision: null,
+    element,
+    focusedNodeId: null,
+    inputSelection: undefined,
+    revision: 1n,
+    sessionGeneration: 1n,
+    styleEnvironment: undefined,
+    styleState: undefined,
+    theme: undefined,
+    themeProfileHash: undefined,
+    unicodeProfile: undefined,
+    viewport: VIEWPORT,
+  });
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value.semantic;
+}
+
+function nativeFrame(sourceNode: string, text = "x"): NativeFrameSnapshot {
+  return Object.freeze({
+    frameHash: "1",
+    columns: VIEWPORT.columns,
+    rows: VIEWPORT.rows,
+    spans: Object.freeze([
+      Object.freeze({
+        id: "0",
+        row: 0,
+        column: 0,
+        width: 1,
+        text,
+        styleId: "0",
+        sourceStart: 0,
+        sourceEnd: 1,
+        sourceNode,
+      }),
+    ]),
+    cells: Object.freeze([
+      Object.freeze({ kind: "head" as const, spanId: "0", headOffset: null }),
+      ...Array.from({ length: VIEWPORT.columns - 1 }, () =>
+        Object.freeze({ kind: "empty" as const, spanId: null, headOffset: null }),
+      ),
+    ]),
+    cursor: null,
+  });
+}
+
+function nativeGeometry(placements: readonly NativeGeometryPlacement[]): NativeInteractionGeometry {
+  return Object.freeze({ geometryHash: "1", placements: Object.freeze([...placements]) });
+}
+
+function placement(
+  node: string,
+  nativeNode: string,
+  isOverlay = false,
+  sourceOrder = 0,
+): NativeGeometryPlacement {
+  const rect = Object.freeze({ column: 0, row: 0, width: 1, height: 1 });
+  return Object.freeze({
+    node,
+    generation: "1",
+    owner: null,
+    nativeNode,
+    nativeOwner: null,
+    rect,
+    contentRect: rect,
+    clippedRect: rect,
+    scrollExtent: Object.freeze({ width: 1, height: 1 }),
+    scrollOffset: Object.freeze({ columns: 0, rows: 0 }),
+    visible: true,
+    isOverlay,
+    zIndex: isOverlay ? 2 : 0,
+    sourceOrder,
+  });
+}
 
 function collidingHash(): bigint {
   return 42n;

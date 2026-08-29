@@ -652,7 +652,8 @@ fn text_run_for_node(
                 "native source mappings must remain tracked",
             )));
         }
-        return Ok(TextRun::new_with_source_map(text, source_text, source_map, style)?);
+        return Ok(TextRun::new_with_source_map(text, source_text, source_map, style)?
+            .with_source_owner(node.handle.node().get()));
     }
     if let Some(source_text) = source_text {
         if source_text != text {
@@ -661,7 +662,9 @@ fn text_run_for_node(
             )));
         }
     }
-    if tracked { Ok(TextRun::new(text, style)?) } else { Ok(TextRun::new_untracked(text, style)?) }
+    let run =
+        if tracked { TextRun::new(text, style)? } else { TextRun::new_untracked(text, style)? };
+    Ok(run.with_source_owner(node.handle.node().get()))
 }
 
 fn parse_source_map(value: &str) -> Result<Vec<SourceMapRange>, FramePipelineError> {

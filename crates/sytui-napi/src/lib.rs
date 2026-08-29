@@ -330,6 +330,7 @@ pub struct NativeFrameSpan {
     pub style_id: String,
     pub source_start: Option<u32>,
     pub source_end: Option<u32>,
+    pub source_node: Option<String>,
 }
 
 /// One cell in the native composed screen. The span table carries text and style data.
@@ -435,6 +436,7 @@ impl NativeFrameSnapshot {
                     } else {
                         (None, None)
                     };
+                    let source_node = glyph.source_owner().map(|owner| owner.to_string());
                     span_ids[index] = Some(id.clone());
                     spans.push(NativeFrameSpan {
                         id: id.clone(),
@@ -445,6 +447,7 @@ impl NativeFrameSnapshot {
                         style_id: native_frame_style_id(cell),
                         source_start,
                         source_end,
+                        source_node,
                     });
                     NativeFrameCell {
                         kind: String::from("head"),
@@ -538,6 +541,12 @@ fn native_frame_hash(screen: &ScreenBuffer, cursor: Option<&NativeFrameCursor>) 
                 fingerprint_frame_u64(&mut hash, u64::try_from(source_start).unwrap_or(u64::MAX));
                 fingerprint_frame_u64(&mut hash, u64::try_from(source_end).unwrap_or(u64::MAX));
                 fingerprint_frame_u64(&mut hash, u64::from(glyph.source_tracked()));
+                if let Some(source_owner) = glyph.source_owner() {
+                    fingerprint_frame_u64(&mut hash, 1);
+                    fingerprint_frame_u64(&mut hash, source_owner);
+                } else {
+                    fingerprint_frame_u64(&mut hash, 0);
+                }
             }
         } else {
             fingerprint_frame_u64(&mut hash, 0);
@@ -1476,6 +1485,7 @@ mod tests {
 
     use super::{BindingError, BindingErrorKind, NativeSession};
     use napi::{Error as NapiError, Status};
+    use sytui_engine::Engine;
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, MAX_PENDING_COMMITS,
         Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue, SemanticEvent, SessionId,
@@ -1487,6 +1497,40 @@ mod tests {
         let session = NativeSession::new();
 
         assert!(!session.is_disposed_handle().expect("state lock"));
+    }
+
+    #[test]
+    fn native_frame_preserves_source_owner_and_hashes_owner_identity() {
+        fn frame(owner: u64) -> super::NativeFrameSnapshot {
+            let child = handle(owner);
+            let batch = MutationBatch::new(
+                CURRENT_PROTOCOL_REVISION,
+                vec![
+                    Mutation::CreateRoot { handle: handle(1) },
+                    Mutation::CreateText {
+                        handle: child,
+                        parent: handle(1),
+                        text: BoundedText::try_from_str("x", sytui_protocol::MAX_TEXT_BYTES)
+                            .expect("text"),
+                    },
+                    Mutation::Append { parent: handle(1), child },
+                    Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+                ],
+            )
+            .expect("batch");
+            let mut engine = Engine::new();
+            engine.apply_batch(&batch).expect("batch applies");
+            let committed = engine.commit_frame(1).expect("frame");
+            let screen = committed.screen();
+            super::NativeFrameSnapshot::from_screen(screen, None).expect("native frame")
+        }
+
+        let first = frame(41);
+        let second = frame(42);
+
+        assert_eq!(first.spans[0].source_node.as_deref(), Some("41"));
+        assert_eq!(second.spans[0].source_node.as_deref(), Some("42"));
+        assert_ne!(first.frame_hash, second.frame_hash);
     }
 
     #[test]

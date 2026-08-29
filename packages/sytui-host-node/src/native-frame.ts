@@ -11,6 +11,7 @@ export interface NativeFrameSpan {
   readonly styleId: string;
   readonly sourceStart: number | null;
   readonly sourceEnd: number | null;
+  readonly sourceNode: string | null;
 }
 
 export interface NativeFrameCell {
@@ -50,7 +51,12 @@ function isSafeCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-function nativeFrameUint64(value: unknown, label: string, artifactPath: string): string {
+function nativeFrameUint64(
+  value: unknown,
+  label: string,
+  artifactPath: string,
+  allowZero = true,
+): string {
   if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/u.test(value)) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -59,7 +65,7 @@ function nativeFrameUint64(value: unknown, label: string, artifactPath: string):
     );
   }
   const parsed = BigInt(value);
-  if (parsed > MAX_NATIVE_UINT64) {
+  if (parsed > MAX_NATIVE_UINT64 || (!allowZero && parsed === 0n)) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
       `${label} is out of range`,
@@ -256,6 +262,16 @@ function nativeFrameSpan(
     `native frame span ${index} source end`,
     artifactPath,
   );
+  const sourceNodeValue = value.source_node ?? value.sourceNode ?? null;
+  const sourceNode =
+    sourceNodeValue === null || sourceNodeValue === undefined
+      ? null
+      : nativeFrameUint64(
+          sourceNodeValue,
+          `native frame span ${index} source node`,
+          artifactPath,
+          false,
+        );
   if (
     !isSafeCount(width) ||
     width < 1 ||
@@ -274,7 +290,17 @@ function nativeFrameSpan(
     );
   }
   spanIds.add(id);
-  return Object.freeze({ id, row, column, width, text, styleId, sourceStart, sourceEnd });
+  return Object.freeze({
+    id,
+    row,
+    column,
+    width,
+    text,
+    styleId,
+    sourceStart,
+    sourceEnd,
+    sourceNode,
+  });
 }
 
 function nativeFrameNullableOffset(

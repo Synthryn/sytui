@@ -334,6 +334,15 @@ fn native_pipeline_materializes_view_text_in_its_solved_content_rect() {
     let frame = engine.commit_frame(8).expect("frame");
     assert_eq!(frame.screen().text_at(1, 1), Some("r"));
     assert_eq!(frame.screen().text_at(1, 0), None);
+    let glyph_id = frame
+        .screen()
+        .cell(1, 1)
+        .and_then(sytui_engine::ScreenCell::glyph_id)
+        .expect("view text glyph");
+    assert_eq!(
+        frame.screen().glyph(glyph_id).map(sytui_engine::ScreenGlyph::source_owner),
+        Some(Some(view.node().get()))
+    );
 }
 
 #[test]
