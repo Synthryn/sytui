@@ -215,6 +215,8 @@ export class ProcessComponentRunner implements ComponentRunner {
     attachErrorHandler(this.#process.stdio[3], (cause) => this.#fail(cause));
     attachErrorHandler(this.#process.stdio[4], (cause) => this.#fail(cause));
     this.#process.stdout?.on("data", (chunk: Uint8Array) => this.#receiveChunk(chunk));
+    this.#process.stdout?.on("end", () => this.#protocolFailure());
+    this.#process.stdout?.on("close", () => this.#protocolFailure());
     this.#process.on("error", (cause: Error) => this.#fail(cause));
     this.#process.on("close", (code, signal) => {
       this.#stopReadyTimer();

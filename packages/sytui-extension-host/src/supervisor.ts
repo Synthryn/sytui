@@ -41,13 +41,31 @@ import {
   type JsonPreflightLimits,
 } from "./detached-record.ts";
 import { decodeCanonicalBase64, encodeUtf8, sha256Hex } from "./trusted-bytes.ts";
+import { SupervisedComponentBase } from "./supervisor-base.ts";
 
 const SYSTEM_CLOCK: ComponentHostClock = { now: (): number => Date.now() };
 const REFLECT_APPLY = Reflect.apply;
 const STRING_CHAR_CODE_AT = String.prototype["charCodeAt"];
+const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
 const OBJECT_DEFINE_PROPERTY = Object.defineProperty;
 const OBJECT_PREVENT_EXTENSIONS = Object.preventExtensions;
 const OBJECT_SET_PROTOTYPE_OF = Object.setPrototypeOf;
+
+type CapturedSupervisedComponentMethod =
+  | SupervisedComponent["start"]
+  | SupervisedComponent["dispatch"]
+  | SupervisedComponent["completeTask"]
+  | SupervisedComponent["cancelTask"]
+  | SupervisedComponent["restart"]
+  | SupervisedComponent["close"];
+
+const SUPERVISED_COMPONENT_START = captureSupervisedComponentMethod("start");
+const SUPERVISED_COMPONENT_DISPATCH = captureSupervisedComponentMethod("dispatch");
+const SUPERVISED_COMPONENT_COMPLETE_TASK = captureSupervisedComponentMethod("completeTask");
+const SUPERVISED_COMPONENT_CANCEL_TASK = captureSupervisedComponentMethod("cancelTask");
+const SUPERVISED_COMPONENT_RESTART = captureSupervisedComponentMethod("restart");
+const SUPERVISED_COMPONENT_CLOSE = captureSupervisedComponentMethod("close");
+const SUPERVISED_COMPONENT_SNAPSHOT = readSupervisedComponentSnapshotGetter();
 
 const COMPONENT_RUNNER_HANDLE_TOKEN = {};
 let readRunnerHandleBinding: (candidate: ComponentRunnerHandle) => RunnerHandleRecord | null = () =>
@@ -90,6 +108,105 @@ export interface ComponentSupervisor {
   cancelTask(value: unknown): ComponentHostResult<ComponentTaskReceipt>;
   restart(): Promise<ComponentHostResult<ComponentRestartReceipt>>;
   close(): Promise<ComponentHostResult<ComponentCloseReceipt>>;
+}
+
+type SupervisedComponentMethodName =
+  | "start"
+  | "dispatch"
+  | "completeTask"
+  | "cancelTask"
+  | "restart"
+  | "close";
+
+type SupervisedComponentSnapshotGetter = (this: SupervisedComponent) => ComponentSupervisorSnapshot;
+
+function captureSupervisedComponentMethod(name: "start"): SupervisedComponent["start"];
+function captureSupervisedComponentMethod(name: "dispatch"): SupervisedComponent["dispatch"];
+function captureSupervisedComponentMethod(
+  name: "completeTask",
+): SupervisedComponent["completeTask"];
+function captureSupervisedComponentMethod(name: "cancelTask"): SupervisedComponent["cancelTask"];
+function captureSupervisedComponentMethod(name: "restart"): SupervisedComponent["restart"];
+function captureSupervisedComponentMethod(name: "close"): SupervisedComponent["close"];
+function captureSupervisedComponentMethod(
+  name: SupervisedComponentMethodName,
+): CapturedSupervisedComponentMethod {
+  const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(SupervisedComponent.prototype, name);
+  const method: unknown = descriptor?.value;
+  if (!isCapturedSupervisedComponentMethod(method)) {
+    throw new TypeError(`the supervised Component ${name} method is unavailable`);
+  }
+  return method;
+}
+
+function isCapturedSupervisedComponentMethod(
+  value: unknown,
+): value is CapturedSupervisedComponentMethod {
+  return typeof value === "function";
+}
+
+function readSupervisedComponentSnapshotGetter(): SupervisedComponentSnapshotGetter {
+  const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
+    SupervisedComponentBase.prototype,
+    "snapshot",
+  );
+  const getterDescriptor =
+    descriptor === undefined ? undefined : OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(descriptor, "get");
+  const getter: unknown = getterDescriptor?.value;
+  if (!isSupervisedComponentSnapshotGetter(getter)) {
+    throw new TypeError("the supervised Component snapshot getter is unavailable");
+  }
+  return getter;
+}
+
+function isSupervisedComponentSnapshotGetter(
+  value: unknown,
+): value is SupervisedComponentSnapshotGetter {
+  return typeof value === "function";
+}
+
+function applyCaptured(
+  target: SupervisedComponent["start"],
+  component: SupervisedComponent,
+  argumentsList: readonly [],
+): ReturnType<SupervisedComponent["start"]>;
+function applyCaptured(
+  target: SupervisedComponent["dispatch"],
+  component: SupervisedComponent,
+  argumentsList: readonly [unknown],
+): ReturnType<SupervisedComponent["dispatch"]>;
+function applyCaptured(
+  target: SupervisedComponent["completeTask"],
+  component: SupervisedComponent,
+  argumentsList: readonly [unknown],
+): ReturnType<SupervisedComponent["completeTask"]>;
+function applyCaptured(
+  target: SupervisedComponent["cancelTask"],
+  component: SupervisedComponent,
+  argumentsList: readonly [unknown],
+): ReturnType<SupervisedComponent["cancelTask"]>;
+function applyCaptured(
+  target: SupervisedComponent["restart"],
+  component: SupervisedComponent,
+  argumentsList: readonly [],
+): ReturnType<SupervisedComponent["restart"]>;
+function applyCaptured(
+  target: SupervisedComponent["close"],
+  component: SupervisedComponent,
+  argumentsList: readonly [],
+): ReturnType<SupervisedComponent["close"]>;
+function applyCaptured(
+  target: SupervisedComponentSnapshotGetter,
+  component: SupervisedComponent,
+  argumentsList: readonly [],
+): ComponentSupervisorSnapshot;
+function applyCaptured(
+  target: CapturedSupervisedComponentMethod | SupervisedComponentSnapshotGetter,
+  component: SupervisedComponent,
+  argumentsList: readonly unknown[],
+): unknown {
+  const result: unknown = REFLECT_APPLY(target, component, argumentsList);
+  return result;
 }
 
 function newRunnerHandle(binding: RunnerHandleRecord): ComponentRunnerHandle {
@@ -244,7 +361,7 @@ function createSupervisor(
       "runner handle artifact mismatch",
     );
   }
-  let isolatedRunner: ComponentRunner;
+  let isolatedRunner: ComponentRunner | null = null;
   try {
     const profile = admission.value.manifest.resourceProfile;
     const profileFailure = productionProfileFailure(profile, admission.value.manifest.instanceId);
@@ -275,6 +392,7 @@ function createSupervisor(
     );
     return componentSuccess(createSupervisorFacade(component));
   } catch {
+    if (isolatedRunner !== null) void disposeFailedAdmissionRunner(isolatedRunner, admission.value);
     return componentFailure(
       "SYTUI_COMPONENT_RUNNER_DIED",
       "host-failure",
@@ -289,15 +407,23 @@ function createSupervisor(
 }
 
 export function createSupervisorFacade(component: SupervisedComponent): ComponentSupervisor {
-  const start = component.start.bind(component);
-  const dispatch = component.dispatch.bind(component);
-  const completeTask = component.completeTask.bind(component);
-  const cancelTask = component.cancelTask.bind(component);
-  const restart = component.restart.bind(component);
-  const close = component.close.bind(component);
+  const readSnapshot = (): ComponentSupervisorSnapshot =>
+    applyCaptured(SUPERVISED_COMPONENT_SNAPSHOT, component, []);
+  const start = (): Promise<ComponentHostResult<ComponentStartReceipt>> =>
+    applyCaptured(SUPERVISED_COMPONENT_START, component, []);
+  const dispatch = (value: unknown): Promise<ComponentHostResult<ComponentTurnReceipt>> =>
+    applyCaptured(SUPERVISED_COMPONENT_DISPATCH, component, [value]);
+  const completeTask = (value: unknown): ComponentHostResult<ComponentTaskReceipt> =>
+    applyCaptured(SUPERVISED_COMPONENT_COMPLETE_TASK, component, [value]);
+  const cancelTask = (value: unknown): ComponentHostResult<ComponentTaskReceipt> =>
+    applyCaptured(SUPERVISED_COMPONENT_CANCEL_TASK, component, [value]);
+  const restart = (): Promise<ComponentHostResult<ComponentRestartReceipt>> =>
+    applyCaptured(SUPERVISED_COMPONENT_RESTART, component, []);
+  const close = (): Promise<ComponentHostResult<ComponentCloseReceipt>> =>
+    applyCaptured(SUPERVISED_COMPONENT_CLOSE, component, []);
   const facade: ComponentSupervisor = {
     get snapshot(): ComponentSupervisorSnapshot {
-      return component.snapshot;
+      return readSnapshot();
     },
     start,
     dispatch,
@@ -310,26 +436,63 @@ export function createSupervisorFacade(component: SupervisedComponent): Componen
   OBJECT_DEFINE_PROPERTY(facade, "snapshot", {
     configurable: false,
     enumerable: true,
-    get: (): ComponentSupervisorSnapshot => component.snapshot,
+    get: readSnapshot,
   });
-  for (const property of [
-    "start",
-    "dispatch",
-    "completeTask",
-    "cancelTask",
-    "restart",
-    "close",
-  ] as const) {
-    OBJECT_DEFINE_PROPERTY(facade, property, {
-      configurable: false,
-      enumerable: true,
-      writable: false,
-      value: facade[property],
-    });
-  }
+  OBJECT_DEFINE_PROPERTY(facade, "start", {
+    configurable: false,
+    enumerable: true,
+    writable: false,
+    value: start,
+  });
+  OBJECT_DEFINE_PROPERTY(facade, "dispatch", {
+    configurable: false,
+    enumerable: true,
+    writable: false,
+    value: dispatch,
+  });
+  OBJECT_DEFINE_PROPERTY(facade, "completeTask", {
+    configurable: false,
+    enumerable: true,
+    writable: false,
+    value: completeTask,
+  });
+  OBJECT_DEFINE_PROPERTY(facade, "cancelTask", {
+    configurable: false,
+    enumerable: true,
+    writable: false,
+    value: cancelTask,
+  });
+  OBJECT_DEFINE_PROPERTY(facade, "restart", {
+    configurable: false,
+    enumerable: true,
+    writable: false,
+    value: restart,
+  });
+  OBJECT_DEFINE_PROPERTY(facade, "close", {
+    configurable: false,
+    enumerable: true,
+    writable: false,
+    value: close,
+  });
   OBJECT_SET_PROTOTYPE_OF(facade, null);
   OBJECT_PREVENT_EXTENSIONS(facade);
   return facade;
+}
+
+async function disposeFailedAdmissionRunner(
+  runner: ComponentRunner,
+  admission: ComponentHostAdmission,
+): Promise<void> {
+  const request = {
+    instanceId: admission.manifest.instanceId,
+    generation: "1",
+    reason: "failure" as const,
+  };
+  try {
+    await runner.forceDispose(request);
+  } catch {
+    // Admission is already failing; disposal remains best effort.
+  }
 }
 
 function processBoundaryAdmissionFailure(

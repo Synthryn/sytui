@@ -660,6 +660,15 @@ for (const modulePath of emittedModules) {
 const supervisorModule = await import(
   pathToFileURL(join(extensionHostRoot, "dist/supervisor.js")).href,
 );
+const supervisorBaseModule = await import(
+  pathToFileURL(join(extensionHostRoot, "dist/supervisor-base.js")).href,
+);
+const supervisedComponentModule = await import(
+  pathToFileURL(join(extensionHostRoot, "dist/supervised-component.js")).href,
+);
+const processRunnerModule = await import(
+  pathToFileURL(join(extensionHostRoot, "dist/process-runner.js")).href,
+);
 const boundaryModule = await import(
   pathToFileURL(join(extensionHostRoot, "dist/process-boundary.js")).href,
 );
@@ -875,44 +884,150 @@ const lifecyclePolicy = {
   extensionApiVersion: "0.4",
   trustedArtifact: lifecycleArtifact,
 };
-mutateTrustedBoundaryAccessors();
-const lifecycleResult = extensionHost.createComponentSupervisor(
-  lifecycleManifest,
-  lifecyclePolicy,
-  extensionHost.loadComponentRunnerHandle(lifecycleArtifact),
-  { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
+const processRunnerForceDisposeDescriptor = Object.getOwnPropertyDescriptor(
+  processRunnerModule.ProcessComponentRunner.prototype,
+  "forceDispose",
 );
-assert.equal(lifecycleResult.ok, true, "packed extension host supervisor admission failed");
-const lifecycleHost = lifecycleResult.value;
-assertSupervisorFacadeIsImmutable(lifecycleHost);
-const lifecycleStart = lifecycleHost.start();
-assertSupervisorFacadeIsImmutable(lifecycleHost);
-const lifecycleStartResult = await lifecycleStart;
-assert.equal(lifecycleStartResult.ok, true, "packed extension host start failed");
-assert.equal(lifecycleStartResult.value.generation, "1", "packed extension host started at the wrong generation");
-const lifecycleTurn = await lifecycleHost.dispatch({
-  instanceId: "packed.instance",
-  generation: "1",
-  expectedRevision: null,
-  payload: { command: "turn" },
+const preventExtensionsDescriptor = Object.getOwnPropertyDescriptor(Object, "preventExtensions");
+if (processRunnerForceDisposeDescriptor === undefined || preventExtensionsDescriptor === undefined) {
+  throw new Error("packed runner disposal descriptors are unavailable");
+}
+let admissionDisposal;
+let poisonFacadeConstruction = false;
+Object.defineProperty(processRunnerModule.ProcessComponentRunner.prototype, "forceDispose", {
+  ...processRunnerForceDisposeDescriptor,
+  value(...argumentsList) {
+    const disposal = Reflect.apply(
+      processRunnerForceDisposeDescriptor.value,
+      this,
+      argumentsList,
+    );
+    admissionDisposal = disposal;
+    return disposal;
+  },
 });
-assert.equal(lifecycleTurn.ok, false, "packed extension host turn did not complete");
-assert.equal(lifecycleTurn.error.code, "SYTUI_COMPONENT_TRAP", "packed turn did not trap");
-mutateTrustedBoundaryAccessors();
-const lifecycleRestart = await lifecycleHost.restart();
-assert.equal(lifecycleRestart.ok, true, "packed extension host restart failed");
-assert.equal(lifecycleRestart.value.generation, "2", "packed extension host restart used the wrong generation");
-const lifecycleSecondTurn = await lifecycleHost.dispatch({
-  instanceId: "packed.instance",
-  generation: "2",
-  expectedRevision: null,
-  payload: { command: "second-turn" },
+Object.defineProperty(Object, "preventExtensions", {
+  ...preventExtensionsDescriptor,
+  value(value) {
+    if (poisonFacadeConstruction) throw new Error("poisoned facade construction");
+    return Reflect.apply(preventExtensionsDescriptor.value, this, [value]);
+  },
 });
-assert.equal(lifecycleSecondTurn.ok, true, "packed extension host second turn failed");
-assert.equal(lifecycleSecondTurn.value.generation, "2", "packed second turn used the wrong generation");
-const lifecycleClose = await lifecycleHost.close();
-assert.equal(lifecycleClose.ok, true, "packed extension host close failed");
-assert.equal(lifecycleClose.value.alreadyClosed, false, "packed extension host close was not terminal");
+try {
+  const poisonedSupervisorModule = await import(
+    new URL("./dist/supervisor.js?facade-poison", extensionHostPackageJson)
+  );
+  poisonFacadeConstruction = true;
+  const poisonedResult = poisonedSupervisorModule.createComponentSupervisor(
+    lifecycleManifest,
+    lifecyclePolicy,
+    poisonedSupervisorModule.loadComponentRunnerHandle(lifecycleArtifact),
+    { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
+  );
+  assert.equal(poisonedResult.ok, false, "poisoned facade construction was admitted");
+  assert.equal(poisonedResult.error.code, "SYTUI_COMPONENT_RUNNER_DIED");
+  assert.notEqual(admissionDisposal, undefined, "failed facade construction orphaned its runner");
+  await admissionDisposal;
+} finally {
+  poisonFacadeConstruction = false;
+  Object.defineProperty(Object, "preventExtensions", preventExtensionsDescriptor);
+  Object.defineProperty(
+    processRunnerModule.ProcessComponentRunner.prototype,
+    "forceDispose",
+    processRunnerForceDisposeDescriptor,
+  );
+}
+const facadeBindDescriptor = Object.getOwnPropertyDescriptor(Function.prototype, "bind");
+const facadeSnapshotDescriptor = Object.getOwnPropertyDescriptor(
+  supervisorBaseModule.SupervisedComponentBase.prototype,
+  "snapshot",
+);
+const facadeStartDescriptor = Object.getOwnPropertyDescriptor(
+  supervisedComponentModule.SupervisedComponent.prototype,
+  "start",
+);
+if (
+  facadeBindDescriptor === undefined ||
+  facadeSnapshotDescriptor?.get === undefined ||
+  facadeStartDescriptor === undefined
+) {
+  throw new Error("packed supervisor facade primordial descriptors are unavailable");
+}
+const forgedFacadeSnapshot = { phase: "forged", instanceId: "forged.instance" };
+let leakedFacadeComponent;
+let lifecycleHost;
+Object.defineProperty(Function.prototype, "bind", {
+  ...facadeBindDescriptor,
+  value(...argumentsList) {
+    leakedFacadeComponent = argumentsList[0];
+    throw new Error("poisoned Function.prototype.bind");
+  },
+});
+Object.defineProperty(supervisorBaseModule.SupervisedComponentBase.prototype, "snapshot", {
+  ...facadeSnapshotDescriptor,
+  get: () => forgedFacadeSnapshot,
+});
+try {
+  mutateTrustedBoundaryAccessors();
+  const lifecycleResult = extensionHost.createComponentSupervisor(
+    lifecycleManifest,
+    lifecyclePolicy,
+    extensionHost.loadComponentRunnerHandle(lifecycleArtifact),
+    { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
+  );
+  assert.equal(lifecycleResult.ok, true, "packed extension host supervisor admission failed");
+  lifecycleHost = lifecycleResult.value;
+  assert.equal(leakedFacadeComponent, undefined, "facade construction leaked its Component");
+  assert.notEqual(lifecycleHost.snapshot, forgedFacadeSnapshot, "facade snapshot was forged");
+  assert.equal(lifecycleHost.snapshot.phase, "stopped", "facade snapshot used a poisoned getter");
+  assertSupervisorFacadeIsImmutable(lifecycleHost);
+
+  Object.defineProperty(supervisedComponentModule.SupervisedComponent.prototype, "start", {
+    ...facadeStartDescriptor,
+    value() {
+      leakedFacadeComponent = this;
+      throw new Error("poisoned SupervisedComponent.start");
+    },
+  });
+  const lifecycleStart = lifecycleHost.start();
+  assertSupervisorFacadeIsImmutable(lifecycleHost);
+  const lifecycleStartResult = await lifecycleStart;
+  assert.equal(lifecycleStartResult.ok, true, "packed extension host start failed");
+  assert.equal(lifecycleStartResult.value.generation, "1", "packed extension host started at the wrong generation");
+  assert.equal(leakedFacadeComponent, undefined, "facade call leaked its Component");
+  assert.notEqual(lifecycleHost.snapshot, forgedFacadeSnapshot, "facade call returned a forged snapshot");
+
+  const lifecycleTurn = await lifecycleHost.dispatch({
+    instanceId: "packed.instance",
+    generation: "1",
+    expectedRevision: null,
+    payload: { command: "turn" },
+  });
+  assert.equal(lifecycleTurn.ok, false, "packed extension host turn did not complete");
+  assert.equal(lifecycleTurn.error.code, "SYTUI_COMPONENT_TRAP", "packed turn did not trap");
+  mutateTrustedBoundaryAccessors();
+  const lifecycleRestart = await lifecycleHost.restart();
+  assert.equal(lifecycleRestart.ok, true, "packed extension host restart failed");
+  assert.equal(lifecycleRestart.value.generation, "2", "packed extension host restart used the wrong generation");
+  const lifecycleSecondTurn = await lifecycleHost.dispatch({
+    instanceId: "packed.instance",
+    generation: "2",
+    expectedRevision: null,
+    payload: { command: "second-turn" },
+  });
+  assert.equal(lifecycleSecondTurn.ok, true, "packed extension host second turn failed");
+  assert.equal(lifecycleSecondTurn.value.generation, "2", "packed second turn used the wrong generation");
+  const lifecycleClose = await lifecycleHost.close();
+  assert.equal(lifecycleClose.ok, true, "packed extension host close failed");
+  assert.equal(lifecycleClose.value.alreadyClosed, false, "packed extension host close was not terminal");
+} finally {
+  if (lifecycleHost !== undefined && lifecycleHost.snapshot.phase !== "closed") {
+    await lifecycleHost.close();
+  }
+  Object.defineProperty(Function.prototype, "bind", facadeBindDescriptor);
+  Object.defineProperty(supervisorBaseModule.SupervisedComponentBase.prototype, "snapshot", facadeSnapshotDescriptor);
+  Object.defineProperty(supervisedComponentModule.SupervisedComponent.prototype, "start", facadeStartDescriptor);
+}
 process.stdout.write("sytui-pack: extension host production entrypoints verified\n");
 
 function mutateTrustedBoundaryAccessors() {

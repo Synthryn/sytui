@@ -190,4 +190,36 @@ describe("Component process runner protocol boundary", () => {
 
     expect(child.exitCode).toBe(1);
   });
+
+  it("terminates a live child after stdout reaches EOF with a partial frame", async () => {
+    const child = new FakeChildProcess();
+    const runner = createRunner(child);
+    const pendingStart = runner.start(startRequest());
+
+    child.stdout.emit("data", truncatedFrame());
+    child.stdout.emit("end");
+
+    await expect(pendingStart).rejects.toThrow(/protocol violation/u);
+    expect(child.exitCode).toBeNull();
+    expect(child.signalCode).toBe("SIGKILL");
+    await expect(
+      runner.forceDispose({ instanceId: "instance.test", generation: "1", reason: "failure" }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("terminates a live child after stdout closes with a partial frame", async () => {
+    const child = new FakeChildProcess();
+    const runner = createRunner(child);
+    const pendingStart = runner.start(startRequest());
+
+    child.stdout.emit("data", truncatedFrame());
+    child.stdout.emit("close");
+
+    await expect(pendingStart).rejects.toThrow(/protocol violation/u);
+    expect(child.exitCode).toBeNull();
+    expect(child.signalCode).toBe("SIGKILL");
+    await expect(
+      runner.forceDispose({ instanceId: "instance.test", generation: "1", reason: "failure" }),
+    ).resolves.toBeUndefined();
+  });
 });
