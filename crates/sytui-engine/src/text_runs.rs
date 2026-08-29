@@ -678,137 +678,22 @@ impl TextRunBuffer {
         let visible_end = top_line.saturating_add(rows);
         let cursor_line =
             options.cursor.map(|cursor| input_cursor_line(&self.atoms, cursor.offset));
-        let mut current_line = 0_usize;
-        let mut logical_column = 0_usize;
-        let mut column = 0_usize;
-        let mut cell_count = 0_usize;
-        let mut spans = Vec::new();
-        let mut cursor_location = None;
-        let mut skip_line = false;
+        let mut state = InputLayoutState::new(
+            top_line,
+            visible_end,
+            left_column,
+            columns,
+            cursor_line,
+            options,
+        );
 
         for atom in &self.atoms {
-            if current_line >= visible_end {
+            if !state.append(atom, self.profile)? {
                 break;
             }
-            if atom.kind == UnicodeClusterKind::HardBreak {
-                if current_line >= top_line
-                    && cursor_line == Some(current_line)
-                    && options.cursor.is_some_and(|cursor| cursor.offset >= atom.source_start)
-                    && logical_column >= left_column
-                    && column < columns
-                {
-                    cursor_location = cursor_location.or_else(|| {
-                        options.cursor.map(|cursor| CursorLocation {
-                            row: current_line - top_line,
-                            column,
-                            shape: cursor.shape,
-                            visible: cursor.visible,
-                        })
-                    });
-                }
-                current_line = current_line.saturating_add(1);
-                logical_column = 0;
-                column = 0;
-                skip_line = false;
-                continue;
-            }
-
-            if skip_line {
-                continue;
-            }
-
-            if current_line < top_line {
-                logical_column = logical_column.saturating_add(1);
-                continue;
-            }
-            if current_line >= visible_end {
-                break;
-            }
-
-            if logical_column < left_column {
-                logical_column = logical_column.saturating_add(1);
-                continue;
-            }
-
-            if cursor_location.is_none()
-                && cursor_line == Some(current_line)
-                && options.cursor.is_some_and(|cursor| cursor.offset <= atom.source_start)
-                && column < columns
-            {
-                cursor_location = options.cursor.map(|cursor| CursorLocation {
-                    row: current_line - top_line,
-                    column,
-                    shape: cursor.shape,
-                    visible: cursor.visible,
-                });
-            }
-
-            let width = atom_width(atom, column, self.profile);
-            if width > columns.saturating_sub(column) {
-                skip_line = true;
-                continue;
-            }
-            let text = atom_text(atom, width);
-            let selected = options
-                .selection
-                .is_some_and(|selection| selection.intersects(atom.source_start, atom.source_end));
-            let cursor = options.cursor.is_some_and(|requested| {
-                requested.visible
-                    && requested.offset >= atom.source_start
-                    && requested.offset < atom.source_end
-            });
-            cell_count = cell_count.saturating_add(width);
-            if cell_count > MAX_TEXT_CELLS {
-                return Err(TextRunError::CellLimitExceeded {
-                    actual: cell_count,
-                    maximum: MAX_TEXT_CELLS,
-                });
-            }
-            spans.push(CellSpan {
-                row: current_line - top_line,
-                column,
-                width,
-                text: Arc::from(text),
-                source_start: atom.source_start,
-                source_end: atom.source_end,
-                glyph: atom.glyph,
-                style: atom.style,
-                selected,
-                cursor,
-            });
-            if cursor_location.is_none()
-                && cursor_line == Some(current_line)
-                && options.cursor.is_some_and(|requested| {
-                    requested.offset > atom.source_start && requested.offset < atom.source_end
-                })
-            {
-                cursor_location = options.cursor.map(|cursor| CursorLocation {
-                    row: current_line - top_line,
-                    column,
-                    shape: cursor.shape,
-                    visible: cursor.visible,
-                });
-            }
-            column = column.saturating_add(width);
-            logical_column = logical_column.saturating_add(1);
         }
 
-        if current_line < visible_end
-            && current_line >= top_line
-            && cursor_line == Some(current_line)
-            && options.cursor.is_some_and(|cursor| cursor.offset >= self.source_length)
-            && logical_column >= left_column
-            && column < columns
-        {
-            cursor_location = cursor_location.or_else(|| {
-                options.cursor.map(|cursor| CursorLocation {
-                    row: current_line - top_line,
-                    column,
-                    shape: cursor.shape,
-                    visible: cursor.visible,
-                })
-            });
-        }
+        let (spans, cursor_location) = state.finish(self.source_length);
 
         let mut grid = CellGrid::new(columns, rows)?;
         for span in &spans {
@@ -872,6 +757,174 @@ impl TextRunBuffer {
             grid: Arc::new(grid),
             cursor: state.cursor_location,
         })
+    }
+}
+
+struct InputLayoutState {
+    top_line: usize,
+    visible_end: usize,
+    left_column: usize,
+    columns: usize,
+    cursor_line: Option<usize>,
+    options: TextLayoutOptions,
+    current_line: usize,
+    logical_column: usize,
+    column: usize,
+    cell_count: usize,
+    spans: Vec<CellSpan>,
+    cursor_location: Option<CursorLocation>,
+    skip_line: bool,
+}
+
+impl InputLayoutState {
+    fn new(
+        top_line: usize,
+        visible_end: usize,
+        left_column: usize,
+        columns: usize,
+        cursor_line: Option<usize>,
+        options: TextLayoutOptions,
+    ) -> Self {
+        Self {
+            top_line,
+            visible_end,
+            left_column,
+            columns,
+            cursor_line,
+            options,
+            current_line: 0,
+            logical_column: 0,
+            column: 0,
+            cell_count: 0,
+            spans: Vec::new(),
+            cursor_location: None,
+            skip_line: false,
+        }
+    }
+
+    fn append(&mut self, atom: &TextAtom, profile: UnicodeProfile) -> Result<bool, TextRunError> {
+        if self.current_line >= self.visible_end {
+            return Ok(false);
+        }
+        if atom.kind == UnicodeClusterKind::HardBreak {
+            self.append_hard_break(atom);
+            return Ok(true);
+        }
+        if self.skip_line {
+            return Ok(true);
+        }
+        if self.current_line < self.top_line {
+            self.logical_column = self.logical_column.saturating_add(1);
+            return Ok(true);
+        }
+        if self.current_line >= self.visible_end {
+            return Ok(false);
+        }
+        if self.logical_column < self.left_column {
+            self.logical_column = self.logical_column.saturating_add(1);
+            return Ok(true);
+        }
+        self.record_cursor_before(atom);
+        self.append_atom(atom, profile)
+    }
+
+    fn append_hard_break(&mut self, atom: &TextAtom) {
+        if self.current_line >= self.top_line
+            && self.cursor_line == Some(self.current_line)
+            && self.options.cursor.is_some_and(|cursor| cursor.offset >= atom.source_start)
+            && self.logical_column >= self.left_column
+            && self.column < self.columns
+        {
+            self.cursor_location = self.cursor_location.or_else(|| self.cursor_at(self.column));
+        }
+        self.current_line = self.current_line.saturating_add(1);
+        self.logical_column = 0;
+        self.column = 0;
+        self.skip_line = false;
+    }
+
+    fn record_cursor_before(&mut self, atom: &TextAtom) {
+        if self.cursor_location.is_none()
+            && self.cursor_line == Some(self.current_line)
+            && self.options.cursor.is_some_and(|cursor| cursor.offset <= atom.source_start)
+            && self.column < self.columns
+        {
+            self.cursor_location = self.cursor_at(self.column);
+        }
+    }
+
+    fn append_atom(
+        &mut self,
+        atom: &TextAtom,
+        profile: UnicodeProfile,
+    ) -> Result<bool, TextRunError> {
+        let width = atom_width(atom, self.column, profile);
+        if width > self.columns.saturating_sub(self.column) {
+            self.skip_line = true;
+            return Ok(true);
+        }
+        let text = atom_text(atom, width);
+        let selected = self
+            .options
+            .selection
+            .is_some_and(|selection| selection.intersects(atom.source_start, atom.source_end));
+        let cursor = self.options.cursor.is_some_and(|requested| {
+            requested.visible
+                && requested.offset >= atom.source_start
+                && requested.offset < atom.source_end
+        });
+        self.cell_count = self.cell_count.saturating_add(width);
+        if self.cell_count > MAX_TEXT_CELLS {
+            return Err(TextRunError::CellLimitExceeded {
+                actual: self.cell_count,
+                maximum: MAX_TEXT_CELLS,
+            });
+        }
+        self.spans.push(CellSpan {
+            row: self.current_line - self.top_line,
+            column: self.column,
+            width,
+            text: Arc::from(text),
+            source_start: atom.source_start,
+            source_end: atom.source_end,
+            glyph: atom.glyph,
+            style: atom.style,
+            selected,
+            cursor,
+        });
+        if self.cursor_location.is_none()
+            && self.cursor_line == Some(self.current_line)
+            && self.options.cursor.is_some_and(|requested| {
+                requested.offset > atom.source_start && requested.offset < atom.source_end
+            })
+        {
+            self.cursor_location = self.cursor_at(self.column);
+        }
+        self.column = self.column.saturating_add(width);
+        self.logical_column = self.logical_column.saturating_add(1);
+        Ok(true)
+    }
+
+    fn cursor_at(&self, column: usize) -> Option<CursorLocation> {
+        self.options.cursor.map(|cursor| CursorLocation {
+            row: self.current_line - self.top_line,
+            column,
+            shape: cursor.shape,
+            visible: cursor.visible,
+        })
+    }
+
+    fn finish(mut self, source_length: usize) -> (Vec<CellSpan>, Option<CursorLocation>) {
+        if self.current_line < self.visible_end
+            && self.current_line >= self.top_line
+            && self.cursor_line == Some(self.current_line)
+            && self.options.cursor.is_some_and(|cursor| cursor.offset >= source_length)
+            && self.logical_column >= self.left_column
+            && self.column < self.columns
+        {
+            self.cursor_location = self.cursor_location.or_else(|| self.cursor_at(self.column));
+        }
+        (self.spans, self.cursor_location)
     }
 }
 
@@ -1386,6 +1439,50 @@ mod tests {
 
         assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b"]);
         assert_eq!(frame.spans()[0].row(), 1);
+    }
+
+    #[test]
+    fn input_viewport_scrolls_to_requested_logical_line() {
+        let buffer =
+            TextRunBuffer::new(&[run("a\nb\nc", 1)], default_unicode_profile()).expect("buffer");
+        let frame = buffer
+            .layout_with_input_viewport(1, 1, 1, 0, TextLayoutOptions::default())
+            .expect("input layout");
+
+        assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b"]);
+        assert_eq!(frame.spans()[0].row(), 0);
+        assert_eq!(frame.spans()[0].source_range(), (2, 3));
+    }
+
+    #[test]
+    fn input_viewport_clips_left_graphemes_without_changing_source_offsets() {
+        let buffer =
+            TextRunBuffer::new(&[run("abc", 1)], default_unicode_profile()).expect("buffer");
+        let frame = buffer
+            .layout_with_input_viewport(2, 1, 0, 1, TextLayoutOptions::default())
+            .expect("input layout");
+
+        assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b", "c"]);
+        assert_eq!(frame.spans()[0].column(), 0);
+        assert_eq!(frame.spans()[0].source_range(), (1, 2));
+        assert_eq!(frame.spans()[1].column(), 1);
+        assert_eq!(frame.spans()[1].source_range(), (2, 3));
+    }
+
+    #[test]
+    fn input_viewport_resolves_cursor_at_the_visible_source_boundary() {
+        let buffer =
+            TextRunBuffer::new(&[run("abc", 1)], default_unicode_profile()).expect("buffer");
+        let options = TextLayoutOptions {
+            cursor: Some(TextCursor::new(2, CursorShape::Underline, true)),
+            ..TextLayoutOptions::default()
+        };
+        let frame = buffer.layout_with_input_viewport(2, 1, 0, 1, options).expect("input layout");
+
+        let cursor = frame.cursor().expect("visible cursor");
+        assert_eq!(cursor.row(), 0);
+        assert_eq!(cursor.column(), 1);
+        assert_eq!(cursor.shape(), CursorShape::Underline);
     }
 
     #[test]
