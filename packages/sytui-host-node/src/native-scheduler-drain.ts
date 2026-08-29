@@ -382,11 +382,13 @@ function hasFullFrameAdmission(
   transaction: string | null,
   reportedTransaction: string | null,
 ): boolean {
-  return (
-    fullFrameTransactions.size > 0 ||
-    (transaction !== null && fullFrameTransactions.has(transaction)) ||
-    (reportedTransaction !== null && fullFrameTransactions.has(reportedTransaction))
-  );
+  if (transaction !== null || reportedTransaction !== null) {
+    return (
+      (transaction !== null && fullFrameTransactions.has(transaction)) ||
+      (reportedTransaction !== null && fullFrameTransactions.has(reportedTransaction))
+    );
+  }
+  return fullFrameTransactions.size > 0;
 }
 
 function isRecoveryRequired(
