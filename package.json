@@ -27,7 +27,7 @@
     "pack:aggregate-candidate": "node packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
     "pack:aggregate-candidate:bun": "bun packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
     "bench": "npm run benchmark --workspace=@sytui/testing --if-present",
-    "test:release": "node --test scripts/plan-validator.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/check-removal.test.mjs",
+    "test:release": "node --test scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/check-removal.test.mjs",
     "plan:check": "node scripts/plan-validator.mjs",
     "release:check": "node scripts/release-check.mjs",
     "publish:dry-run": "node scripts/release-check.mjs --publish-dry-run"

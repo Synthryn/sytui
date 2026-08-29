@@ -25,6 +25,13 @@ import {
 import { markdownLineRecords, normalizeMarkdownInline } from "./plan-validator-markdown.mjs";
 import { HTML_TYPE_6_TAGS } from "./plan-validator-markdown-data.mjs";
 import {
+  canonicalDispositionTable,
+  fixturePlan,
+  nestedInline,
+  releasePlan,
+  task,
+} from "./plan-validator-test-fixtures.mjs";
+import {
   MAX_CONTAINER_NESTING,
   MAX_INLINE_NESTING,
   MAX_PLAN_LINES,
@@ -35,37 +42,6 @@ import {
 
 const MODULE_PATH = resolve(import.meta.dirname, "plan-validator.mjs");
 const ROOT = resolve(import.meta.dirname, "..");
-
-function task(id, status = "Pending", dependencies = []) {
-  const dependencyText = dependencies.length === 0 ? "None" : dependencies.join(", ");
-  return `### [${id}] Fixture task\n\n- **Status:** ${status}\n- **Depends on:** ${dependencyText}\n- **Owner:** fixture\n`;
-}
-
-function fixturePlan(tasks, suffix = "") {
-  return `${tasks.join("\n")}\n${suffix}`;
-}
-
-function canonicalDispositionTable() {
-  return [
-    "| Findings | Final disposition | Owning tasks |",
-    "| --- | --- | --- |",
-    ...CANONICAL_FINDING_ROWS.map((row) => `| ${row.join(" | ")} |`),
-  ].join("\n");
-}
-
-function releasePlan(overrides = new Map()) {
-  const tasks = CANONICAL_TASK_IDS.map((id) => {
-    const taskStatus = overrides.get(id) ?? "Complete";
-    return task(id, taskStatus);
-  });
-  return fixturePlan(tasks, canonicalDispositionTable());
-}
-
-function nestedInline(value, wrapper, depth = 12) {
-  let nested = value;
-  for (let index = 0; index < depth; index += 1) nested = wrapper(nested);
-  return nested;
-}
 
 const MARKDOWN_LINE_ENDINGS = Object.freeze(["\n", "\r\n", "\r"]);
 const HIDDEN_DECLARATION_ERROR_PATTERN =
@@ -467,46 +443,6 @@ void test("rejects normalized reviewer labels split by bounded inline Markdown",
       /hidden or masked duplicate reviewer finding declaration/u,
     );
   }
-});
-
-void test("censuses reviewer severity records hidden in indented code", () => {
-  const source = releasePlan();
-  const variants = [
-    "    Severity: P0",
-    ">     Severity: P1",
-    "    Sever<!--x-->ity: P0",
-    "    Severity: P&#49;",
-    "<!--\nSeverity: P1\nFinal disposition: Implemented\nOwning tasks: TASK-001\n-->",
-  ];
-  for (const variant of variants) {
-    assert.throws(
-      () => validatePlan(`${source}\n${variant}`, { mode: "release" }),
-      /hidden or masked duplicate reviewer finding declaration/u,
-    );
-  }
-});
-
-void test("blocks root reviewer severity records in release mode", () => {
-  const source = releasePlan();
-  for (const severity of ["P0", "P1", "P4", ""]) {
-    assert.throws(
-      () =>
-        validatePlan(
-          `${source}\nSeverity: ${severity}\nProblem: unresolved\nFinal disposition: Implemented\nOwning tasks: TASK-001\n`,
-          { mode: "release" },
-        ),
-      /reviewer finding declaration|reviewer finding block is not allowed/u,
-      severity,
-    );
-  }
-  assert.throws(
-    () =>
-      validatePlan(
-        `${source}\nSever<!--x-->ity: P1\nProblem: unresolved\nFinal disposition: Implemented\nOwning tasks: TASK-001\n`,
-        { mode: "release" },
-      ),
-    /reviewer finding declaration/u,
-  );
 });
 
 void test("allows reviewer format examples inside release fences", () => {
