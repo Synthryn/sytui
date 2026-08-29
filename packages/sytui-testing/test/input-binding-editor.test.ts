@@ -19,7 +19,13 @@ function Input(props: {
     selectionEnd: snapshot.selectionEnd,
     selectionStart: snapshot.selectionStart,
     semantics: { role: "textbox", name: "input", value: snapshot.value },
-    style: { interaction: { focusable: true } },
+    style: {
+      interaction: { focusable: true },
+      layout: {
+        height: { kind: "cells", value: 1 },
+        width: { kind: "cells", value: 40 },
+      },
+    },
     value: snapshot.value,
   });
 }

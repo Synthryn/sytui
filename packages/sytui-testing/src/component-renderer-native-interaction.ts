@@ -21,7 +21,7 @@ export function projectNativeInteraction(
     return Object.freeze({
       ...target,
       focusable: target.focusable && visible,
-      parentId: nativeParentId(placement?.owner ?? null, target.parentId, targetIds),
+      parentId: nativeParentId(placement?.owner, target.parentId, targetIds),
       visible,
     });
   });
@@ -44,7 +44,10 @@ export function projectNativeInteraction(
     parents: Object.freeze(
       source.parents.map((parent) => {
         const target = targetsById.get(parent.childId.toString(10));
-        return Object.freeze({ ...parent, parentId: target?.parentId ?? parent.parentId });
+        return Object.freeze({
+          ...parent,
+          parentId: target === undefined ? parent.parentId : target.parentId,
+        });
       }),
     ),
     targets: Object.freeze(targets),
@@ -58,11 +61,10 @@ function projectNativeFocusScope(
   const nodeIds = Object.freeze(
     scope.nodeIds.filter((nodeId) => focusableIds.has(nodeId.toString(10))),
   );
-  const nodeIdsByKey = new Set(nodeIds.map((nodeId) => nodeId.toString(10)));
   const invokerId =
     scope.invokerId === undefined || scope.invokerId === null
       ? scope.invokerId
-      : nodeIdsByKey.has(scope.invokerId.toString(10))
+      : focusableIds.has(scope.invokerId.toString(10))
         ? scope.invokerId
         : null;
   return Object.freeze({
@@ -71,7 +73,12 @@ function projectNativeFocusScope(
     ...(scope.invokerId === undefined ? {} : { invokerId }),
     ...(scope.directional === undefined
       ? {}
-      : { directional: projectDirectionalEdges(scope.directional, nodeIdsByKey) }),
+      : {
+          directional: projectDirectionalEdges(
+            scope.directional,
+            new Set(nodeIds.map((nodeId) => nodeId.toString(10))),
+          ),
+        }),
   });
 }
 
@@ -98,9 +105,6 @@ export function projectNativeArtifacts(
   geometry: NativeInteractionGeometry,
 ): InputInteractionArtifactSnapshot {
   const placements = new Map(geometry.placements.map((placement) => [placement.node, placement]));
-  const nativeRegions = new Map(
-    (geometry.hitRegions ?? []).map((region) => [region.target.node, region] as const),
-  );
   const targetIds = new Set(interaction.targets.map((target) => target.nodeId.toString(10)));
   const targetsById = new Map(
     interaction.targets.map((target) => [target.nodeId.toString(10), target] as const),
@@ -109,9 +113,12 @@ export function projectNativeArtifacts(
     artifacts.hitRegions.length > 0
       ? artifacts.hitRegions
       : fallbackHitRegions(interaction.targets, geometry);
-  const hitRegions = sourceRegions.map((region) =>
-    projectNativeHitRegion(region, placements, nativeRegions, targetIds, targetsById),
-  );
+  const hitRegions =
+    geometry.hitRegions === undefined
+      ? sourceRegions.map((region) =>
+          projectNativeHitRegion(region, placements, undefined, targetIds, targetsById),
+        )
+      : nativeHitRegions(sourceRegions, geometry.hitRegions, placements, targetIds, targetsById);
   return Object.freeze({
     ...artifacts,
     focusOrder: interaction.focusOrder,
@@ -120,6 +127,68 @@ export function projectNativeArtifacts(
     parents: interaction.parents,
     targets: interaction.targets,
   });
+}
+
+function nativeHitRegions(
+  sourceRegions: readonly InputInteractionArtifactSnapshot["hitRegions"][number][],
+  nativeRegions: readonly NativeGeometryHitRegion[],
+  placements: ReadonlyMap<string, NativeInteractionGeometry["placements"][number]>,
+  targetIds: ReadonlySet<string>,
+  targetsById: ReadonlyMap<string, SceneRenderInteraction["targets"][number]>,
+): readonly InputInteractionArtifactSnapshot["hitRegions"][number][] {
+  const sourceByTargetOwner = new Map<
+    string,
+    InputInteractionArtifactSnapshot["hitRegions"][number]
+  >();
+  const sourceByTarget = new Map<string, InputInteractionArtifactSnapshot["hitRegions"][number]>();
+  for (const source of sourceRegions) {
+    const targetId = source.targetId.toString(10);
+    const ownerId = source.ownerId.toString(10);
+    if (!sourceByTargetOwner.has(`${targetId}:${ownerId}`)) {
+      sourceByTargetOwner.set(`${targetId}:${ownerId}`, source);
+    }
+    if (!sourceByTarget.has(targetId)) sourceByTarget.set(targetId, source);
+  }
+  return nativeRegions
+    .map((region, index) => Object.freeze({ index, region }))
+    .toSorted(
+      (left, right) => left.region.paintOrder - right.region.paintOrder || left.index - right.index,
+    )
+    .map(({ region }) => {
+      const targetId = region.target.node;
+      const ownerId = region.owner.node;
+      const source =
+        sourceByTargetOwner.get(`${targetId}:${ownerId}`) ?? sourceByTarget.get(targetId);
+      const target = targetsById.get(targetId);
+      if (source !== undefined) {
+        return projectNativeHitRegion(source, placements, region, targetIds, targetsById);
+      }
+      if (target === undefined) {
+        throw new Error(`native hit region target ${targetId} is not an interaction target`);
+      }
+      return projectNativeHitRegion(
+        Object.freeze({
+          clipRect: region.clipRect,
+          disabled: target.disabled,
+          layer: target.layer,
+          ownerId: target.nodeId,
+          ownerSpan: region.ownerSpan,
+          paintOrder: region.paintOrder,
+          pointerEvents: target.pointerEvents,
+          rect: region.rect,
+          scrollOffset: {
+            column: region.scrollOffset.columns,
+            row: region.scrollOffset.rows,
+          },
+          targetId: target.nodeId,
+          visible: region.visible,
+        }),
+        placements,
+        region,
+        targetIds,
+        targetsById,
+      );
+    });
 }
 
 function fallbackHitRegions(
@@ -173,13 +242,12 @@ function interactionRect(rect: NativeInteractionGeometry["placements"][number]["
 function projectNativeHitRegion(
   region: InputInteractionArtifactSnapshot["hitRegions"][number],
   placements: ReadonlyMap<string, NativeInteractionGeometry["placements"][number]>,
-  nativeRegions: ReadonlyMap<string, NativeGeometryHitRegion>,
+  nativeRegion: NativeGeometryHitRegion | undefined,
   targetIds: ReadonlySet<string>,
   targetsById: ReadonlyMap<string, SceneRenderInteraction["targets"][number]>,
 ): InputInteractionArtifactSnapshot["hitRegions"][number] {
   const targetId = region.targetId.toString(10);
   const placement = placements.get(targetId);
-  const nativeRegion = nativeRegions.get(targetId);
   const target = targetsById.get(targetId);
   if (placement === undefined && nativeRegion === undefined) {
     return target === undefined
@@ -264,10 +332,11 @@ function nativePlacementVisible(
 }
 
 function nativeParentId(
-  nativeOwner: string | null,
+  nativeOwner: string | null | undefined,
   semanticParent: bigint | null,
   targetIds: ReadonlySet<string>,
 ): bigint | null {
+  if (nativeOwner === undefined) return semanticParent;
   if (nativeOwner === null) return null;
   return targetIds.has(nativeOwner) ? BigInt(nativeOwner) : semanticParent;
 }
