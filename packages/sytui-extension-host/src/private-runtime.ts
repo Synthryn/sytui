@@ -272,7 +272,6 @@ function scavengeRuntimeDirectory(
 ): void {
   const ownership = readPrivateRuntimeOwnership(directory, directoryPid, budget);
   if (ownership === null || ownerProcessStatus(ownership.owner, budget) !== "dead") return;
-  if (ownerProcessStatus(ownership.owner, budget) !== "dead") return;
   const result = removePrivateRuntimeDirectory(
     directory,
     ownership,
@@ -292,7 +291,6 @@ function scavengeRuntimeQuarantine(
 ): void {
   const ownership = readPrivateRuntimeOwnership(directory, directoryPid, budget);
   if (ownership !== null) {
-    if (ownerProcessStatus(ownership.owner, budget) !== "dead") return;
     if (ownerProcessStatus(ownership.owner, budget) !== "dead") return;
     reclaimPrivateRuntimeQuarantine(directory, ownership, ownership.ownerBytes, budget);
     return;

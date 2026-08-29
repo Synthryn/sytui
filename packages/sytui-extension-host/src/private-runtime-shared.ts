@@ -174,14 +174,14 @@ export function isPrivateRuntimeDirectoryStats(stats: Stats): boolean {
   );
 }
 
-export function isPrivateRuntimeLockStats(stats: Stats): boolean {
+export function isPrivateRuntimeLockStats(stats: Stats, allowUnlinked = false): boolean {
   const uid = currentUserId();
   return (
     stats.isFile() &&
     uid !== null &&
     stats.uid === uid &&
     (stats.mode & 0o077) === 0 &&
-    stats.nlink === 1 &&
+    (stats.nlink === 1 || (allowUnlinked && stats.nlink === 0)) &&
     Number.isSafeInteger(stats.dev) &&
     Number.isSafeInteger(stats.ino)
   );
@@ -393,6 +393,33 @@ export function matchesPrivateRuntimeQuarantineParent(
       isPrivateRuntimeLockStats(lockPathStats) &&
       lockPathStats.dev === quarantine.parentOwnership.lockDevice &&
       lockPathStats.ino === quarantine.parentOwnership.lockInode
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function matchesPrivateRuntimeQuarantineDescriptors(
+  quarantine: PrivateRuntimeQuarantine,
+): boolean {
+  try {
+    if (quarantine.parentDirectoryDescriptor === null || quarantine.parentLockDescriptor === null)
+      return false;
+    const parentStats = fstatSync(quarantine.parentDirectoryDescriptor, { bigint: false });
+    const lockStats = fstatSync(quarantine.parentLockDescriptor, { bigint: false });
+    const parentPathStats = lstatSync(quarantine.parent);
+    return (
+      isPrivateRuntimeDirectoryStats(parentStats) &&
+      parentStats.dev === quarantine.parentOwnership.directoryDevice &&
+      parentStats.ino === quarantine.parentOwnership.directoryInode &&
+      samePrivateRuntimeIdentity(
+        parentPathStats,
+        quarantine.parentOwnership.directoryDevice,
+        quarantine.parentOwnership.directoryInode,
+      ) &&
+      isPrivateRuntimeLockStats(lockStats, true) &&
+      lockStats.dev === quarantine.parentOwnership.lockDevice &&
+      lockStats.ino === quarantine.parentOwnership.lockInode
     );
   } catch {
     return false;

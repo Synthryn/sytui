@@ -36,6 +36,7 @@ import {
   matchesPrivateRuntimeDirectoryOwnership,
   matchesPrivateRuntimeDirectoryStats,
   matchesPrivateRuntimeLock,
+  matchesPrivateRuntimeQuarantineDescriptors,
   matchesPrivateRuntimeQuarantineOwner,
   matchesPrivateRuntimeQuarantineParent,
   privateRuntimePathExists as pathExists,
@@ -568,11 +569,12 @@ function removeQuarantinedPrivateRuntime(
   quarantine: PrivateRuntimeQuarantine,
 ): CleanupResult {
   try {
-    if (
-      !matchesPrivateRuntimeQuarantineParent(quarantine) &&
-      !privateRuntimePathMissing(quarantine.parent, budget)
-    )
-      return { removed: false, quarantine };
+    if (!matchesPrivateRuntimeQuarantineParent(quarantine)) {
+      if (privateRuntimePathMissing(quarantine.parent, budget))
+        return { removed: false, quarantine };
+      restoreQuarantineOwner(quarantine, budget);
+      if (!matchesPrivateRuntimeQuarantineParent(quarantine)) return { removed: false, quarantine };
+    }
     const changedModes = new Map<string, PrivateRuntimeTrashEntry>();
     try {
       if (!quarantine.payloadRemoved) {
@@ -708,11 +710,7 @@ function finishPrivateRuntimeQuarantine(
 ): boolean {
   try {
     if (privateRuntimePathMissing(quarantine.parent, budget)) return true;
-    if (
-      !matchesPrivateRuntimeQuarantineParent(quarantine) ||
-      pathExists(quarantine.payload, budget)
-    )
-      return false;
+    if (pathExists(quarantine.payload, budget)) return false;
     if (!privateRuntimeDirectoryEmptyOrMissing(quarantine.trash, budget)) return false;
     if (!privateRuntimePathMissing(quarantine.trash, budget)) {
       consumeCleanupBudget(budget);
@@ -757,9 +755,22 @@ function finishPrivateRuntimeQuarantine(
 function restoreQuarantineOwner(quarantine: PrivateRuntimeQuarantine, budget: CleanupBudget): void {
   let descriptor: number | null = null;
   try {
-    if (!matchesPrivateRuntimeQuarantineParent(quarantine)) return;
+    if (
+      !matchesPrivateRuntimeQuarantineParent(quarantine) &&
+      !matchesPrivateRuntimeQuarantineDescriptors(quarantine)
+    )
+      return;
     const ownerPath = join(dirname(quarantine.payload), PRIVATE_RUNTIME_OWNER_FILE);
     if (pathExists(ownerPath, budget)) return;
+    const parentPathStats = lstatSync(quarantine.parent);
+    if (
+      !samePrivateRuntimeIdentity(
+        parentPathStats,
+        quarantine.parentOwnership.directoryDevice,
+        quarantine.parentOwnership.directoryInode,
+      )
+    )
+      return;
     descriptor = openSync(
       ownerPath,
       constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | PRIVATE_RUNTIME_NOFOLLOW,
@@ -770,6 +781,15 @@ function restoreQuarantineOwner(quarantine: PrivateRuntimeQuarantine, budget: Cl
       const stats = fstatSync(descriptor, { bigint: false });
       if (!isPrivateRuntimeLockStats(stats))
         throw new Error("private runtime owner restore is invalid");
+      const finalParentPathStats = lstatSync(quarantine.parent);
+      if (
+        !samePrivateRuntimeIdentity(
+          finalParentPathStats,
+          quarantine.parentOwnership.directoryDevice,
+          quarantine.parentOwnership.directoryInode,
+        )
+      )
+        return;
       const previousDescriptor = quarantine.parentLockDescriptor;
       quarantine.parentOwnership = {
         ...quarantine.parentOwnership,
