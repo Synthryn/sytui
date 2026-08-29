@@ -69,6 +69,14 @@ function nestedInline(value, wrapper, depth = 12) {
 const MARKDOWN_LINE_ENDINGS = Object.freeze(["\n", "\r\n", "\r"]);
 const HIDDEN_DECLARATION_ERROR_PATTERN =
   /hidden|masked|document root|structural census|canonical|unsupported raw HTML|ambiguous malformed|unclosed HTML comment/u;
+const SAME_LINE_TYPE6_DECLARATIONS = Object.freeze([
+  "- **Owner:** other",
+  "- **Status:** Blocked",
+  "- **Depends on:** TASK-999",
+  "### [TASK-001] Hidden task heading",
+  "| Findings | Final disposition | Owning tasks |",
+  `| ${CANONICAL_FINDING_ROWS[0].join(" | ")} |`,
+]);
 
 function assertPlanRejects(
   source,
@@ -1034,13 +1042,12 @@ head header hr html iframe legend li link main menu menuitem nav noframes ol opt
 search section summary table tbody td tfoot th thead title tr track ul`.split(/\s+/u),
   );
   assert.deepEqual(HTML_TYPE_6_TAGS, expectedType6Tags);
-  const type6Tags = [...expectedType6Tags];
-  for (const tag of type6Tags) {
-    const records = markdownLineRecords(`<${tag}>\nordinary\n\nvisible`);
-    assert.equal(records.at(-1)?.unsupportedText, "");
-    const wrapped = `<${tag}>\n- **Status:** Pending\n</${tag}>`;
-    assertPlanRejects(fixturePlan([task("TASK-001")]), wrapped);
-    assertPlanRejects(fixturePlan([task("TASK-001")]), wrapped, "progress");
+  const source = fixturePlan([task("TASK-001")], canonicalDispositionTable());
+  for (const tag of expectedType6Tags) {
+    assert.doesNotThrow(() => validatePlan(`${source}\n<${tag}>ordinary</${tag}>`));
+    for (const declaration of SAME_LINE_TYPE6_DECLARATIONS) {
+      assertPlanRejects(source, `<${tag}>${declaration}</${tag}>`, "progress");
+    }
   }
   for (const tag of ["meta", "source"]) {
     assert.doesNotThrow(() => markdownLineRecords(`paragraph\n<${tag}>`, { releaseMode: true }));

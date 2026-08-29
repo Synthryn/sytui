@@ -1235,9 +1235,12 @@ export function assertStructuralCensus(records, canonicalTaskIds = []) {
     if ([...declarations.taskIds].some((id) => root.taskIds.has(id) || canonicalTaskSet.has(id))) {
       assertNoHiddenDuplicate("task heading declaration", record);
     }
-    if ([...declarations.taskFields].some((field) => root.taskFields.has(field))) {
+    if (
+      declarations.taskFields.size > 0 &&
+      ((record.unsupportedText !== "" && htmlBlockStart(record.line)?.type === 6) ||
+        [...declarations.taskFields].some((field) => root.taskFields.has(field)))
+    )
       assertNoHiddenDuplicate("task field declaration", record);
-    }
     if ([...declarations.findingHeaders].some((header) => root.findingHeaders.has(header))) {
       assertNoHiddenDuplicate("finding table declaration", record);
     }
