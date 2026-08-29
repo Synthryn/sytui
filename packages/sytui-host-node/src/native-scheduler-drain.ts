@@ -14,6 +14,7 @@ import type {
   NativeSliceInputRecordHandler,
   NativeSlicePriority,
 } from "./native-scheduler.ts";
+import { isNativeUint8Array, nativeFailure } from "./native-safe.ts";
 
 export interface NativeSliceSourceDrainResult {
   readonly source: NativeSlicePriority | null;
@@ -175,25 +176,37 @@ function isRecoveryEnvelope(value: NativeSliceCommitRecovery): value is Readonly
   readonly submission: NativeSliceCommitSubmission;
   readonly recoveryFor: string;
 }> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !(value instanceof Uint8Array) &&
-    "submission" in value &&
-    "recoveryFor" in value &&
-    typeof value.recoveryFor === "string" &&
-    isCommitSubmission(value.submission)
-  );
+  try {
+    return (
+      typeof value === "object" &&
+      value !== null &&
+      !isNativeUint8Array(value) &&
+      "submission" in value &&
+      "recoveryFor" in value &&
+      typeof value.recoveryFor === "string" &&
+      isCommitSubmission(value.submission)
+    );
+  } catch {
+    return false;
+  }
 }
 
 function isCommitSubmission(value: unknown): value is NativeSliceCommitSubmission {
-  if (value instanceof Uint8Array) return true;
-  if (typeof value !== "object" || value === null || !("bytes" in value)) return false;
-  return value.bytes instanceof Uint8Array;
+  try {
+    if (isNativeUint8Array(value)) return true;
+    if (typeof value !== "object" || value === null || !("bytes" in value)) return false;
+    return isNativeUint8Array(value.bytes);
+  } catch {
+    return false;
+  }
 }
 
 function isFullFrameSubmission(submission: NativeSliceCommitSubmission): boolean {
-  return !(submission instanceof Uint8Array) && submission.context?.fullFrame === true;
+  try {
+    return !isNativeUint8Array(submission) && submission.context?.fullFrame === true;
+  } catch {
+    return false;
+  }
 }
 
 function normalizeRecovery(
@@ -266,8 +279,8 @@ function submitRecovery(
     // a publication witness, even when an older session did not expose its
     // recovery-required flag. Fail closed rather than allowing an orphaned
     // recovery or a re-keyed admission to remain live.
-    options.failTerminal(failure);
-    throw failure;
+    const terminal = failTerminal(options, failure, "native recovery admission failed");
+    throw terminal;
   }
 }
 
@@ -282,8 +295,27 @@ export function drainNativeCommitEvents(
     }
     return events;
   } catch (error: unknown) {
-    const recoveryState = options.session.failedCommitRequiresRecovery?.();
-    const reportedTransaction = options.session.failedCommitTransaction?.() ?? null;
+    const drainFailure = nativeFailure(error, "native commit drain failed");
+    let recoveryState: boolean | undefined;
+    let reportedTransaction: string | null;
+    try {
+      const candidateRecoveryState = options.session.failedCommitRequiresRecovery?.();
+      if (candidateRecoveryState !== undefined && typeof candidateRecoveryState !== "boolean") {
+        throw new Error("native session returned an invalid failed commit recovery state", {
+          cause: error,
+        });
+      }
+      recoveryState = candidateRecoveryState;
+      const candidate = options.session.failedCommitTransaction?.() ?? null;
+      if (typeof candidate !== "string" && candidate !== null) {
+        throw new Error("native session returned an invalid failed commit transaction", {
+          cause: error,
+        });
+      }
+      reportedTransaction = candidate;
+    } catch (metadataError: unknown) {
+      throw failTerminal(options, metadataError, "native commit failure metadata is invalid");
+    }
     const { transaction, lineage } = findRecoveryLineage(
       options.recoveryLineage,
       reportedTransaction,
@@ -301,29 +333,47 @@ export function drainNativeCommitEvents(
     );
     let recovery: NativeSliceCommitRecovery | null | undefined | void;
     try {
-      recovery = options.onCommitFailure?.(transaction, recoveryRequired, lineage?.cause ?? error);
+      recovery = options.onCommitFailure?.(
+        transaction,
+        recoveryRequired,
+        lineage?.cause ?? drainFailure,
+      );
     } catch (failure: unknown) {
-      if (mustFailTerminal(recoveryRequired, fullFrame, lineage)) {
-        options.failTerminal(failure);
-        throw failure;
-      }
-      throw failure;
+      throw failTerminal(options, failure, "native recovery failure handler failed");
     }
     if (recovery !== undefined && recovery !== null) {
       if (fullFrame || lineage !== undefined) {
-        const cause = lineage?.cause ?? error;
-        options.failTerminal(cause);
-        throw cause;
+        const cause = lineage?.cause ?? drainFailure;
+        throw failTerminal(options, cause, "native output recovery failed");
       }
-      submitRecovery(options, recovery, transaction, error);
+      submitRecovery(options, recovery, transaction, drainFailure);
       return [];
     }
     if (mustFailTerminal(recoveryRequired, fullFrame, lineage)) {
-      const cause = lineage?.cause ?? error;
-      options.failTerminal(cause);
-      throw cause;
+      const cause = lineage?.cause ?? drainFailure;
+      throw failTerminal(options, cause, "native output recovery is unavailable");
     }
-    throw error;
+    throw drainFailure;
+  }
+}
+
+function failTerminal(
+  options: NativeSliceCommitDrainOptions,
+  error: unknown,
+  fallback: string,
+): Error {
+  const failure = nativeFailure(error, fallback);
+  try {
+    options.failTerminal(failure);
+    return failure;
+  } catch (terminalError: unknown) {
+    const normalized = nativeFailure(terminalError, "native terminal failure handling failed");
+    try {
+      options.failTerminal(normalized);
+    } catch {
+      return normalized;
+    }
+    return normalized;
   }
 }
 

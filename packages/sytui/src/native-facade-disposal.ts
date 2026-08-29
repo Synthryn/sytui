@@ -1,4 +1,5 @@
 import { nativeError } from "./native-output-boundary.ts";
+import { nativeFailure } from "./native-safe.ts";
 
 interface DetachedNativeFacadeResources {
   readonly routeBridge: NativeFacadeRouteBridge;
@@ -106,7 +107,7 @@ async function awaitNativeFacadeRoutePhase(
   try {
     timer = scheduler.schedule(timeoutMs);
   } catch (error: unknown) {
-    onError(error);
+    reportNativeFacadeError(onError, error, "native facade route scheduling failed");
     return false;
   }
   let completed = false;
@@ -119,12 +120,12 @@ async function awaitNativeFacadeRoutePhase(
     ]);
     completed = true;
   } catch (error: unknown) {
-    onError(error);
+    reportNativeFacadeError(onError, error, "native facade route callback failed");
   }
   try {
     timer.cancel();
   } catch (error: unknown) {
-    onError(error);
+    reportNativeFacadeError(onError, error, "native facade route timer cancellation failed");
     completed = false;
   }
   return completed;
@@ -138,8 +139,7 @@ export async function observeNativeFacadeCleanup(
   try {
     await operation();
   } catch (error: unknown) {
-    failures.push(error);
-    onError(error);
+    recordNativeFacadeFailure(failures, onError, error, "native facade cleanup operation failed");
   }
 }
 
@@ -147,8 +147,20 @@ export async function disposeNativeFacadeResources(
   options: NativeFacadeDisposalOptions,
 ): Promise<void> {
   const failures: unknown[] = [];
-  options.rejectPendingNativeInput();
-  options.routeBridge?.close();
+  runNativeFacadeCleanup(
+    options.rejectPendingNativeInput,
+    failures,
+    options.onError,
+    "native facade pending input rejection failed",
+  );
+  if (options.routeBridge !== null) {
+    runNativeFacadeCleanup(
+      () => options.routeBridge?.close(),
+      failures,
+      options.onError,
+      "native facade route close failed",
+    );
+  }
   await observeNativeFacadeCleanup(
     async () => {
       await options.inputIngressHost?.stopNativeInputAdmissions?.();
@@ -159,34 +171,99 @@ export async function disposeNativeFacadeResources(
   if (options.abortPreparedRoot !== undefined) {
     await observeNativeFacadeCleanup(options.abortPreparedRoot, failures, options.onError);
   }
-  options.clearPendingState();
+  runNativeFacadeCleanup(
+    options.clearPendingState,
+    failures,
+    options.onError,
+    "native facade pending state cleanup failed",
+  );
   for (const tail of options.tails) {
     await observeNativeFacadeCleanup(tail, failures, options.onError);
   }
   let routeUnsettled = false;
   if (options.routeBridge !== null) {
     routeUnsettled = !(await awaitNativeFacadeRoute(options.routeBridge, (error: unknown) => {
-      failures.push(error);
-      options.onError(error);
+      recordNativeFacadeFailure(
+        failures,
+        options.onError,
+        error,
+        "native facade route completion failed",
+      );
     }));
   }
   if (routeUnsettled) {
     await observeNativeFacadeCleanup(options.detachDisposeResources, failures, options.onError);
-    options.setStarted(false);
+    runNativeFacadeCleanup(
+      () => options.setStarted(false),
+      failures,
+      options.onError,
+      "native facade started-state cleanup failed",
+    );
     throwNativeFacadeDisposalFailures(failures);
     return;
   }
   await observeNativeFacadeCleanup(options.disposeOrchestrator, failures, options.onError);
   await observeNativeFacadeCleanup(options.outputTail, failures, options.onError);
-  const outputFailure = options.outputFailure();
+  let outputFailure: unknown = null;
+  try {
+    outputFailure = options.outputFailure();
+  } catch (error: unknown) {
+    recordNativeFacadeFailure(
+      failures,
+      options.onError,
+      error,
+      "native facade output failure inspection failed",
+    );
+  }
   if (outputFailure !== null && !failures.includes(outputFailure)) failures.push(outputFailure);
   await observeNativeFacadeCleanup(
     () => Promise.resolve().then(() => options.disposeFinalResources(failures)),
     failures,
     options.onError,
   );
-  options.setStarted(false);
+  runNativeFacadeCleanup(
+    () => options.setStarted(false),
+    failures,
+    options.onError,
+    "native facade started-state cleanup failed",
+  );
   throwNativeFacadeDisposalFailures(failures);
+}
+
+function runNativeFacadeCleanup(
+  operation: () => void,
+  failures: unknown[],
+  onError: (error: unknown) => void,
+  fallback: string,
+): void {
+  try {
+    operation();
+  } catch (error: unknown) {
+    recordNativeFacadeFailure(failures, onError, error, fallback);
+  }
+}
+
+function recordNativeFacadeFailure(
+  failures: unknown[],
+  onError: (error: unknown) => void,
+  error: unknown,
+  fallback: string,
+): void {
+  const failure = nativeFailure(error, fallback);
+  failures.push(failure);
+  reportNativeFacadeError(onError, failure, "native facade cleanup error reporting failed");
+}
+
+function reportNativeFacadeError(
+  onError: (error: unknown) => void,
+  error: unknown,
+  fallback: string,
+): void {
+  try {
+    onError(nativeFailure(error, fallback));
+  } catch {
+    // Error observers cannot prevent the remaining disposal phases.
+  }
 }
 
 export function throwNativeFacadeDisposalFailures(failures: readonly unknown[]): void {
@@ -203,7 +280,7 @@ export async function awaitNativeFacadeRoute(
   try {
     timeoutMs = routeTimeout(options.timeoutMs);
   } catch (error: unknown) {
-    onError(error);
+    reportNativeFacadeError(onError, error, "native facade route timeout is invalid");
     return false;
   }
   const scheduler = options.scheduler ?? DEFAULT_ROUTE_SCHEDULER;
@@ -236,13 +313,13 @@ export function disposeNativeFacadeSession(
   try {
     disposed = session.isDisposed();
   } catch (error: unknown) {
-    onError(error);
+    reportNativeFacadeError(onError, error, "native facade session state inspection failed");
   }
   if (disposed) return;
   try {
     session.dispose();
   } catch (error: unknown) {
-    onError(error);
+    reportNativeFacadeError(onError, error, "native facade session disposal failed");
   }
 }
 
@@ -268,24 +345,24 @@ export function detachNativeFacadeResources(
     // boundary for semantic callback state only.
     void routeBridge.whenSettled().catch(() => undefined);
   } catch (error: unknown) {
-    onError(error);
+    reportNativeFacadeError(onError, error, "native facade route observer failed");
   }
   try {
     release();
   } catch (error: unknown) {
-    onError(error);
+    reportNativeFacadeError(onError, error, "native facade detached release failed");
   }
   return (async (): Promise<void> => {
     try {
       await disposeOrchestrator?.();
     } catch (error: unknown) {
-      onError(error);
+      reportNativeFacadeError(onError, error, "native facade orchestrator disposal failed");
     }
     for (const dispose of [disposeSource, disposeReconciler, disposeSession]) {
       try {
         dispose();
       } catch (error: unknown) {
-        onError(error);
+        reportNativeFacadeError(onError, error, "native facade detached resource disposal failed");
       }
     }
   })();

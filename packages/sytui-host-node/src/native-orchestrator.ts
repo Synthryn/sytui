@@ -25,6 +25,7 @@ import {
   reportNativeOrchestratorError,
   reportNativeTerminalFailure,
 } from "./native-terminal-failure.ts";
+import { isNativeError, isNativeUint8Array, nativeFailure } from "./native-safe.ts";
 
 export interface NativeOrchestratorSourceChange {
   readonly kind: "controller" | "local-action" | "source" | "stream";
@@ -145,7 +146,7 @@ function bounded(value: number | undefined, fallback: number, name: string): num
 }
 
 function nativeOrchestratorError(error: unknown): Error {
-  return error instanceof Error ? error : new Error("native orchestrator failed", { cause: error });
+  return nativeFailure(error, "native orchestrator failed");
 }
 
 /**
@@ -580,25 +581,33 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   }
 
   #recordError(error: unknown): void {
-    this.#lastError = error;
-    reportNativeOrchestratorError(this.#onError, error, (reporterError: unknown) => {
-      this.#lastError = reporterError;
+    const failure = nativeFailure(error, "native orchestrator failed");
+    this.#lastError = failure;
+    reportNativeOrchestratorError(this.#onError, failure, (reporterError: unknown) => {
+      this.#lastError = nativeFailure(reporterError, "native orchestrator error reporting failed");
     });
-    if (isNativeCommitAdmissionError(error)) this.#scheduleFatalDisposal(error);
+    if (isNativeCommitAdmissionError(failure)) this.#scheduleFatalDisposal(failure);
   }
 
   #scheduleFatalDisposal(error?: unknown): void {
+    const failure =
+      error === undefined
+        ? (this.#lastError ?? new Error("native orchestrator entered a terminal failure"))
+        : nativeFailure(error, "native orchestrator entered a terminal failure");
     this.#discardOutputOnDispose = true;
-    if (error !== undefined) this.#lastError ??= error;
-    this.#terminalFailure ??=
-      error ?? this.#lastError ?? new Error("native orchestrator entered a terminal failure");
+    this.#lastError ??= failure;
+    this.#terminalFailure ??= failure;
     this.#admission.clear();
     this.#resizePending = null;
     this.#clearRecoveryState();
     if (!this.#closed) {
-      reportNativeTerminalFailure(this.#onTerminalFailure, this.#terminalFailure, (failure) => {
-        this.#lastError ??= failure;
-      });
+      reportNativeTerminalFailure(
+        this.#onTerminalFailure,
+        this.#terminalFailure,
+        (notificationFailure) => {
+          this.#lastError ??= notificationFailure;
+        },
+      );
     }
     if (this.#closed || this.#fatalDisposalScheduled) return;
     this.#closed = true;
@@ -636,7 +645,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   }
 
   #commit(submission: NativeCommitSubmission | Uint8Array): NativeCommitAcknowledgement {
-    if (submission instanceof Uint8Array) return this.#session.commit(submission);
+    if (isNativeUint8Array(submission)) return this.#session.commit(submission);
     if (submission.context !== undefined) {
       const commitWithContext = this.#session.commitWithContext;
       if (commitWithContext === undefined) {
@@ -718,7 +727,7 @@ function aggregateDisposeFailures(failures: readonly unknown[]): Error | null {
   if (failures.length === 0) return null;
   if (failures.length === 1) {
     const [failure] = failures;
-    return failure instanceof Error
+    return isNativeError(failure)
       ? failure
       : new Error("native orchestrator disposal failed", { cause: failure });
   }

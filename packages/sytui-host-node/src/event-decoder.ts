@@ -1,3 +1,5 @@
+import { isNativeUint8Array } from "./native-safe.ts";
+
 /**
  * Decoder for the revisioned semantic event batch emitted by the protocol
  * boundary. The first pass validates every length and scalar before the
@@ -221,7 +223,7 @@ function normalizeLimits(options: SemanticEventDecoderLimits): NormalizedLimits 
 }
 
 function ensureInput(bytes: Uint8Array): void {
-  if (!(bytes instanceof Uint8Array)) {
+  if (!isNativeUint8Array(bytes)) {
     throw new SemanticEventDecoderError(
       "SYTUI_EVENT_INVALID_INPUT",
       "event bytes must be a Uint8Array",

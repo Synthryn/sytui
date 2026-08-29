@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   awaitNativeFacadeRoute,
   detachNativeFacadeResources,
+  disposeNativeFacadeResources,
+  disposeNativeFacadeSession,
   type NativeFacadeRouteScheduler,
 } from "../src/native-facade-disposal.ts";
 
@@ -124,5 +126,104 @@ describe("native facade disposal", () => {
     expect(disposed).toEqual(["orchestrator", "source", "reconciler", "session"]);
     expect(errors).toEqual([]);
     callback.resolve();
+  });
+
+  it("continues session disposal when state inspection reporting throws", () => {
+    let disposeCalls = 0;
+    disposeNativeFacadeSession(
+      {
+        isDisposed: () => {
+          throw new Error("state inspection failed");
+        },
+        dispose: () => {
+          disposeCalls += 1;
+        },
+      },
+      () => {
+        throw new Error("error observer failed");
+      },
+    );
+
+    expect(disposeCalls).toBe(1);
+  });
+
+  it("runs every disposal phase when synchronous cleanup callbacks throw", async () => {
+    const calls: string[] = [];
+    const rejectPendingNativeInput = (): void => {
+      calls.push("reject-input");
+      throw new Error("input rejection failed");
+    };
+    const clearPendingState = (): void => {
+      calls.push("clear-state");
+      throw new Error("state cleanup failed");
+    };
+    const outputFailure = (): unknown => {
+      calls.push("output-failure");
+      throw new Error("output inspection failed");
+    };
+
+    await expect(
+      disposeNativeFacadeResources({
+        routeBridge: null,
+        inputIngressHost: {
+          stopNativeInputAdmissions: () => {
+            calls.push("stop-input");
+            return Promise.reject(new Error("input stop failed"));
+          },
+        },
+        rejectPendingNativeInput,
+        abortPreparedRoot: () => {
+          calls.push("abort-root");
+          return Promise.reject(new Error("root abort failed"));
+        },
+        clearPendingState,
+        tails: [
+          () => {
+            calls.push("root-tail");
+            return Promise.reject(new Error("root tail failed"));
+          },
+          () => {
+            calls.push("background-tail");
+            return Promise.resolve();
+          },
+        ],
+        outputTail: () => {
+          calls.push("output-tail");
+          return Promise.reject(new Error("output tail failed"));
+        },
+        disposeOrchestrator: () => {
+          calls.push("orchestrator");
+          return Promise.reject(new Error("orchestrator failed"));
+        },
+        detachDisposeResources: () => {
+          calls.push("detach");
+          return Promise.resolve();
+        },
+        disposeFinalResources: () => {
+          calls.push("final");
+        },
+        outputFailure,
+        onError: () => {
+          throw new Error("error observer failed");
+        },
+        setStarted: (started) => {
+          calls.push(`started:${String(started)}`);
+        },
+      }),
+    ).rejects.toThrow("native facade disposal failed");
+
+    expect(calls).toEqual([
+      "reject-input",
+      "stop-input",
+      "abort-root",
+      "clear-state",
+      "root-tail",
+      "background-tail",
+      "orchestrator",
+      "output-tail",
+      "output-failure",
+      "final",
+      "started:false",
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 import type { SytuiRenderContext, SytuiRenderOutput } from "./facade-types.ts";
 import type { UIElement } from "./public-types.ts";
 import type { NativeRootCommit } from "./native-root.ts";
+import { isNativeError } from "./native-safe.ts";
 
 type NativeRootListener = (commit: NativeRootCommit) => void;
 
@@ -156,7 +157,7 @@ function notifyNativeRootAbort(
 function throwFailures(message: string, failures: readonly unknown[]): never {
   if (failures.length === 1) {
     const [failure] = failures;
-    if (failure instanceof Error) throw failure;
+    if (isNativeError(failure)) throw failure;
     throw new Error(message, { cause: failure });
   }
   throw new AggregateError(failures, message);

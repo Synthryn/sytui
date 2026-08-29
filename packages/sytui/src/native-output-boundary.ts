@@ -4,6 +4,7 @@ import type {
   NativeTargetBinding,
   NodeHostWriteReceipt,
 } from "@sytui/host-node";
+import { isNativeError } from "./native-safe.ts";
 
 const MAX_NATIVE_TARGET_BINDINGS = 65_536;
 
@@ -13,7 +14,7 @@ export type NativeOutputHandler = (
 ) => NodeHostWriteReceipt | PromiseLike<NodeHostWriteReceipt>;
 
 export function nativeError(value: unknown): Error {
-  return value instanceof Error
+  return isNativeError(value)
     ? value
     : new Error("native facade operation failed", { cause: value });
 }

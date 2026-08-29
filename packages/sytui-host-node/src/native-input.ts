@@ -16,6 +16,7 @@ import type {
   InputResizeEvent,
   InputTextEvent,
 } from "./input-parser-types.ts";
+import { isNativeUint8Array } from "./native-safe.ts";
 
 type NativeArtifactInvalid = (message: string, artifactPath: string) => Error;
 
@@ -29,7 +30,7 @@ function nativeBytes(
   artifactPath: string,
   invalid: NativeArtifactInvalid,
 ): Uint8Array {
-  if (!(value instanceof Uint8Array)) {
+  if (!isNativeUint8Array(value)) {
     throw invalid(`the artifact returned a non-byte result for ${operation}`, artifactPath);
   }
   return new Uint8Array(value);

@@ -1,5 +1,6 @@
 import type { NativeOutputChunk, NativeSessionHandle } from "./native.ts";
 import type { NativeSessionReceiverGuard } from "./native-loaded-session.ts";
+import { isNativeUint8Array } from "./native-safe.ts";
 
 type NativeArtifactError = (message: string, artifactPath: string) => Error;
 
@@ -88,7 +89,7 @@ function nativeBytes(
   artifactPath: string,
   invalidArtifact: NativeArtifactError,
 ): Uint8Array {
-  if (!(value instanceof Uint8Array)) {
+  if (!isNativeUint8Array(value)) {
     throw invalidArtifact(
       "the artifact returned a non-byte result for terminal output chunk",
       artifactPath,

@@ -1,4 +1,5 @@
 import { nativeError } from "./native-output-boundary.ts";
+import { nativeFailure } from "./native-safe.ts";
 
 interface NativeFacadeErrorState {
   readonly getFailure: () => unknown;
@@ -15,11 +16,12 @@ export function reportRecoverableNativeFacadeError(
   onReporterError: (error: unknown) => void,
 ): void {
   if (onError === undefined) return;
+  const failure = nativeFailure(error);
   try {
-    const result = onError(error);
+    const result = onError(failure);
     if (result !== undefined) void observeRecoverableNativeFacadeReporter(result, onReporterError);
   } catch (cause: unknown) {
-    onReporterError(cause);
+    reportSafely(onReporterError, nativeFailure(cause, "native facade error reporting failed"));
   }
 }
 
@@ -27,15 +29,30 @@ export function scheduleNativeFacadeDisposal(
   dispose: () => Promise<void>,
   onError: (error: unknown) => void,
 ): void {
-  void dispose().catch(onError);
+  try {
+    void dispose().catch((error: unknown) => {
+      reportSafely(onError, nativeFailure(error, "native facade disposal failed"));
+    });
+  } catch (error: unknown) {
+    reportSafely(onError, nativeFailure(error, "native facade disposal failed"));
+  }
 }
 
 export function takeNativeFacadeFailureRejection(
   getRejection: () => ((error: unknown) => void) | null,
   clearRejection: () => void,
 ): ((error: unknown) => void) | null {
-  const rejection = getRejection();
-  clearRejection();
+  let rejection: ((error: unknown) => void) | null = null;
+  try {
+    rejection = getRejection();
+  } catch {
+    return null;
+  }
+  try {
+    clearRejection();
+  } catch {
+    // A failed clear cannot prevent the caller from settling the waiter.
+  }
   return rejection;
 }
 
@@ -46,19 +63,36 @@ export function assertNativeFacadeHealthy(failure: unknown, orchestratorFailure:
 }
 
 export function recordNativeFacadeError(error: unknown, state: NativeFacadeErrorState): void {
-  state.rejectPendingInput(error);
-  if (state.getFailure() === null) {
-    state.setFailure(error);
-    state.takeFailureRejection()?.(nativeError(error));
-  }
-  state.setLastError(error);
-  if (state.onError === undefined) return;
+  const failure = nativeFailure(error);
+  let settlementFailure: Error | null = null;
   try {
-    const result = state.onError(error);
+    state.rejectPendingInput(failure);
+  } catch (cause: unknown) {
+    settlementFailure = nativeFailure(cause, "native facade input settlement failed");
+  }
+  if (stateFailureIsEmpty(state)) {
+    setStateFailure(failure, state);
+    try {
+      state.takeFailureRejection()?.(nativeError(failure));
+    } catch (cause: unknown) {
+      recordStateFailure(nativeFailure(cause, "native facade failure settlement failed"), state);
+    }
+  }
+  if (settlementFailure !== null) recordStateFailure(settlementFailure, state);
+  setStateLastError(failure, state);
+  let onError: NativeFacadeErrorState["onError"];
+  try {
+    onError = state.onError;
+  } catch (cause: unknown) {
+    recordStateFailure(nativeFailure(cause, "native facade error observer lookup failed"), state);
+    return;
+  }
+  if (onError === undefined) return;
+  try {
+    const result = onError(failure);
     if (result !== undefined) void observeNativeFacadeReporter(result, state);
   } catch (cause: unknown) {
-    if (state.getFailure() === null) state.setFailure(cause);
-    state.setLastError(cause);
+    recordStateFailure(nativeFailure(cause, "native facade error reporting failed"), state);
   }
 }
 
@@ -69,8 +103,7 @@ async function observeNativeFacadeReporter(
   try {
     await result;
   } catch (cause: unknown) {
-    if (state.getFailure() === null) state.setFailure(cause);
-    state.setLastError(cause);
+    recordStateFailure(nativeFailure(cause, "native facade error reporting failed"), state);
   }
 }
 
@@ -81,6 +114,43 @@ async function observeRecoverableNativeFacadeReporter(
   try {
     await result;
   } catch (cause: unknown) {
-    onReporterError(cause);
+    reportSafely(onReporterError, nativeFailure(cause, "native facade error reporting failed"));
+  }
+}
+
+function recordStateFailure(error: Error, state: NativeFacadeErrorState): void {
+  if (stateFailureIsEmpty(state)) setStateFailure(error, state);
+  setStateLastError(error, state);
+}
+
+function stateFailureIsEmpty(state: NativeFacadeErrorState): boolean {
+  try {
+    return state.getFailure() === null;
+  } catch {
+    return true;
+  }
+}
+
+function setStateFailure(error: Error, state: NativeFacadeErrorState): void {
+  try {
+    state.setFailure(error);
+  } catch {
+    // Failure observers cannot prevent the remaining settlement work.
+  }
+}
+
+function setStateLastError(error: Error, state: NativeFacadeErrorState): void {
+  try {
+    state.setLastError(error);
+  } catch {
+    // Failure observers cannot prevent the remaining settlement work.
+  }
+}
+
+function reportSafely(report: (error: unknown) => void, error: unknown): void {
+  try {
+    report(error);
+  } catch {
+    // Error observers cannot prevent settlement or disposal.
   }
 }

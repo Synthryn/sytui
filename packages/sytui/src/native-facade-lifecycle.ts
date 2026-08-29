@@ -1,8 +1,9 @@
 import type { SytuiApp } from "./facade-types.ts";
 import type { NativeFacadeBridge } from "./native-facade.ts";
+import { isNativeError } from "./native-safe.ts";
 
 function nativeError(value: unknown): Error {
-  return value instanceof Error
+  return isNativeError(value)
     ? value
     : new Error("native facade operation failed", { cause: value });
 }

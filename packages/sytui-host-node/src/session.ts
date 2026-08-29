@@ -22,6 +22,7 @@ import {
   type WriterReceipt,
   type WriterSnapshot,
 } from "./writer.ts";
+import { isNativeUint8Array, nativeFailureMessage } from "./native-safe.ts";
 
 export type TerminalSessionState =
   | "new"
@@ -796,10 +797,10 @@ function validateOutput(output: unknown): asserts output is SessionOutput {
     );
   }
   if (
-    !(output.bytes instanceof Uint8Array) ||
+    !isNativeUint8Array(output.bytes) ||
     typeof output.completeFrame !== "boolean" ||
     (output.routeGeneration !== undefined && typeof output.routeGeneration !== "string") ||
-    (output.recoveryBytes !== undefined && !(output.recoveryBytes instanceof Uint8Array))
+    (output.recoveryBytes !== undefined && !isNativeUint8Array(output.recoveryBytes))
   ) {
     throw malformedOutputError();
   }
@@ -823,31 +824,39 @@ function hasEvent(events: readonly InputParserEvent[], type: InputParserEvent["t
 }
 
 function toSessionError(cause: unknown, operation: string): TerminalSessionError {
-  if (cause instanceof TerminalSessionError) return cause;
-  if (cause instanceof WriterError) {
-    return new TerminalSessionError(
-      "SYTUI_SESSION_WRITE_FAILURE",
-      cause.expected,
-      cause.received,
-      cause.remedy,
-    );
+  try {
+    if (cause instanceof TerminalSessionError) return cause;
+    if (cause instanceof WriterError) {
+      return new TerminalSessionError(
+        "SYTUI_SESSION_WRITE_FAILURE",
+        cause.expected,
+        cause.received,
+        cause.remedy,
+      );
+    }
+    if (cause instanceof ModeLeaseError) {
+      return new TerminalSessionError(
+        operation === "restore" ? "SYTUI_SESSION_RESTORE_FAILURE" : "SYTUI_SESSION_OPEN_FAILURE",
+        cause.expected,
+        cause.received,
+        cause.remedy,
+      );
+    }
+  } catch {
+    // Native failures can be hostile values with throwing prototype traps.
   }
-  if (cause instanceof ModeLeaseError) {
-    return new TerminalSessionError(
-      operation === "restore" ? "SYTUI_SESSION_RESTORE_FAILURE" : "SYTUI_SESSION_OPEN_FAILURE",
-      cause.expected,
-      cause.received,
-      cause.remedy,
-    );
-  }
+  return genericSessionError(cause, operation);
+}
+
+function genericSessionError(cause: unknown, operation: string): TerminalSessionError {
   return new TerminalSessionError(
     operation === "restore" || operation === "close writer"
       ? "SYTUI_SESSION_RESTORE_FAILURE"
       : operation === "open"
         ? "SYTUI_SESSION_OPEN_FAILURE"
         : "SYTUI_SESSION_WRITE_FAILURE",
-    `successful session ${operation}`,
-    cause instanceof Error ? cause.message : "unknown session failure",
+    "successful session " + operation,
+    nativeFailureMessage(cause, "unknown session failure"),
     "inspect the typed failure and create a fresh terminal route",
   );
 }

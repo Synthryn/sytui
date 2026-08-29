@@ -6,6 +6,7 @@ import type {
 } from "./native.ts";
 import type { NativeRecoveryFence, NativeRecoveryFenceToken } from "./native-recovery-fence.ts";
 import type { NativeSliceCommitRecovery, NativeSliceCommitSubmission } from "./native-scheduler.ts";
+import { isNativeError, isNativeUint8Array } from "./native-safe.ts";
 
 const MAX_QUARANTINED_COMMITS = 256;
 
@@ -118,7 +119,6 @@ export class NativeOrchestratorAdmission<TReason> {
   }
 
   assertCapacity(): void {
-    if (this.#onCommitAcknowledged === undefined) return;
     if (this.#admittedCommits.size >= this.#maxPending) {
       const error = new NativeCommitAdmissionCapacityError(this.#maxPending);
       this.#scheduleFatalDisposal(error);
@@ -145,10 +145,6 @@ export class NativeOrchestratorAdmission<TReason> {
     }
     if (recoveryFor !== undefined) {
       this.#recordRecoveryAdmission(acknowledgement, submission, recoveryFor);
-      return;
-    }
-    if (this.#onCommitAcknowledged === undefined) {
-      this.#notifyAdmission(acknowledgement, submission);
       return;
     }
     this.#recordStandardAdmission(acknowledgement, reason, submission);
@@ -223,7 +219,7 @@ export class NativeOrchestratorAdmission<TReason> {
       }
       try {
         const applied = event.applied;
-        if (applied === undefined) {
+        if (applied === undefined && this.#onCommitAcknowledged !== undefined) {
           const error = new NativeCommitAdmissionError(
             "native commit event is missing its applied witness",
             "NativeCommitAdmissionProtocolError",
@@ -231,7 +227,7 @@ export class NativeOrchestratorAdmission<TReason> {
           this.#scheduleFatalDisposal(error);
           throw error;
         }
-        if (applied.transaction !== event.transaction) {
+        if (applied !== undefined && applied.transaction !== event.transaction) {
           const error = new NativeCommitAdmissionError(
             "native commit event witness does not match its transaction",
             "NativeCommitAdmissionProtocolError",
@@ -239,7 +235,9 @@ export class NativeOrchestratorAdmission<TReason> {
           this.#scheduleFatalDisposal(error);
           throw error;
         }
-        await this.#onCommitAcknowledged?.(admitted.acknowledgement, admitted.reason, applied);
+        if (applied !== undefined) {
+          await this.#onCommitAcknowledged?.(admitted.acknowledgement, admitted.reason, applied);
+        }
       } catch (error: unknown) {
         if (isNativeCommitAdmissionError(error)) throw error;
         this.#quarantineCommit(event.transaction, [admitted.acknowledgement]);
@@ -263,10 +261,6 @@ export class NativeOrchestratorAdmission<TReason> {
       const error = new NativeCommitAdmissionCollisionError(recoveryFor);
       this.#scheduleFatalDisposal(error);
       throw error;
-    }
-    if (this.#onCommitAcknowledged === undefined) {
-      this.#notifyAdmission(acknowledgement, submission, recoveryFor);
-      return;
     }
     const existing = this.#admittedCommits.get(recoveryFor);
     const sourceQuarantined = this.#quarantinedCommits.get(recoveryFor);
@@ -402,7 +396,7 @@ export class NativeOrchestratorAdmission<TReason> {
 
 function safeThrownValueDescription(value: unknown): string {
   try {
-    if (value instanceof Error) {
+    if (isNativeError(value)) {
       const message = value.message;
       if (typeof message === "string") return message;
       try {
@@ -418,5 +412,9 @@ function safeThrownValueDescription(value: unknown): string {
 }
 
 function isFullFrameSubmission(submission: NativeCommitSubmission | Uint8Array): boolean {
-  return !(submission instanceof Uint8Array) && submission.context?.fullFrame === true;
+  try {
+    return !isNativeUint8Array(submission) && submission.context?.fullFrame === true;
+  } catch {
+    return false;
+  }
 }

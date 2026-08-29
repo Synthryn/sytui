@@ -9,6 +9,7 @@ import type {
   NativeInteractionRouteBridge,
 } from "@sytui/host-node";
 import { nativeEvidence } from "./native-input-boundary.ts";
+import { isNativeUint8Array } from "./native-safe.ts";
 
 export interface NativeFacadePendingCommit {
   readonly bytes: Uint8Array;
@@ -62,25 +63,33 @@ function pendingCommitIndex(
   pendingCommitQueue: readonly NativeFacadePendingCommit[],
   submission: NativeCommitSubmission | Uint8Array | undefined,
 ): number {
-  if (
-    submission === undefined ||
-    submission instanceof Uint8Array ||
-    submission.context === undefined
-  )
-    return pendingCommitQueue.length === 0 ? -1 : 0;
-  return pendingCommitQueue.findIndex((pending) => pending.context === submission.context);
+  try {
+    if (
+      submission === undefined ||
+      isNativeUint8Array(submission) ||
+      submission.context === undefined
+    )
+      return pendingCommitQueue.length === 0 ? -1 : 0;
+    return pendingCommitQueue.findIndex((pending) => pending.context === submission.context);
+  } catch {
+    return -1;
+  }
 }
 
 function isAbortedRootSubmission(
   submission: NativeCommitSubmission | Uint8Array | undefined,
   abortedRootEpochs: ReadonlySet<string> | undefined,
 ): boolean {
-  return (
-    submission !== undefined &&
-    !(submission instanceof Uint8Array) &&
-    submission.context !== undefined &&
-    abortedRootEpochs?.has(submission.context.rootEpoch) === true
-  );
+  try {
+    return (
+      submission !== undefined &&
+      !isNativeUint8Array(submission) &&
+      submission.context !== undefined &&
+      abortedRootEpochs?.has(submission.context.rootEpoch) === true
+    );
+  } catch {
+    return false;
+  }
 }
 
 function replacePendingSubmission(
@@ -88,7 +97,7 @@ function replacePendingSubmission(
   submission: NativeCommitSubmission | Uint8Array | undefined,
 ): NativeFacadePendingCommit {
   if (submission === undefined) return pending;
-  if (submission instanceof Uint8Array) {
+  if (isNativeUint8Array(submission)) {
     return Object.freeze({ ...pending, bytes: new Uint8Array(submission) });
   }
   return Object.freeze({

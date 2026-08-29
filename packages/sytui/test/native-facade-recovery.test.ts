@@ -5,6 +5,16 @@ import type {
   NativeFacadePendingPublication,
 } from "../src/native-facade-commit.ts";
 import { handleNativeFacadeCommitFailure } from "../src/native-facade-recovery.ts";
+import { decodeSliceMutationBatch, encodeSliceMutationBatch } from "@sytui/jsx";
+
+type NativeFacadeRecovery = NonNullable<ReturnType<typeof handleNativeFacadeCommitFailure>>;
+
+function requireRecovery(
+  value: ReturnType<typeof handleNativeFacadeCommitFailure>,
+): NativeFacadeRecovery {
+  if (value === undefined) throw new Error("native facade recovery was not created");
+  return value;
+}
 
 describe("native facade recovery", () => {
   it("clears facade state after a non-recovery full-frame failure", () => {
@@ -60,5 +70,51 @@ describe("native facade recovery", () => {
     expect(pendingPublications).toEqual([]);
     expect(recoveryTransactions.size).toBe(0);
     expect(recoverableError).not.toHaveBeenCalled();
+  });
+
+  it("re-encodes a recovery batch with a fresh transaction", () => {
+    const originalBytes = encodeSliceMutationBatch({
+      revision: { major: 0, minor: 1 },
+      operations: [
+        {
+          kind: "create-root",
+          handle: { session: 1n, node: 1n, generation: 1n },
+        },
+        { kind: "commit", transaction: 1n },
+      ],
+    });
+    const pending: NativeFacadePendingCommit = Object.freeze({
+      bytes: originalBytes,
+      context: Object.freeze({
+        sessionGeneration: "1",
+        sceneRevision: "2",
+        rootEpoch: "3",
+        columns: 80,
+        rows: 24,
+      }),
+    });
+    const pendingCommits = new Map<string, NativeFacadePendingCommit>([["1", pending]]);
+    const recovery = handleNativeFacadeCommitFailure({
+      transaction: "1",
+      recoveryRequired: true,
+      error: new Error("native output failed"),
+      pendingCommits,
+      pendingCommitQueue: [],
+      pendingPublications: [],
+      recoveryTransactions: new Set<string>(),
+      onRecoverableError: () => undefined,
+    });
+    const admittedRecovery = requireRecovery(recovery);
+    const recoveryBytes = admittedRecovery.submission.bytes;
+    expect(admittedRecovery.recoveryFor).toBe("1");
+    expect(recoveryBytes).not.toEqual(originalBytes);
+    expect(decodeSliceMutationBatch(recoveryBytes).operations.at(-1)).toEqual({
+      kind: "commit",
+      transaction: 2n,
+    });
+    expect(admittedRecovery.submission.context).toMatchObject({
+      fullFrame: true,
+      recoveryOfTransaction: "1",
+    });
   });
 });

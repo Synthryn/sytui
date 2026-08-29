@@ -13,6 +13,7 @@ import {
   drainNativeInputSource,
   type NativeSliceSourceDrainResult,
 } from "./native-scheduler-drain.ts";
+import { isNativeError, isNativeUint8Array, nativeFailure } from "./native-safe.ts";
 import type {
   NativeSliceCommitRecovery,
   NativeSliceCommitSubmission,
@@ -191,7 +192,7 @@ export class NativeSliceScheduler {
       if (this.#closed) return;
       this.#wakePending = true;
       void this.wake().catch((error: unknown) => {
-        this.#lastError ??= error;
+        this.#lastError ??= nativeFailure(error, "native scheduler wake failed");
       });
     });
   }
@@ -229,7 +230,8 @@ export class NativeSliceScheduler {
         return report;
       })
       .catch((error: unknown) => {
-        void this.#recordDetachedError(error);
+        const failure = nativeFailure(error, "native scheduler drain failed");
+        void this.#recordDetachedError(failure);
         if (!this.#closed && !(this.#signal?.aborted ?? false)) {
           try {
             const pending = this.#pendingCounts();
@@ -238,7 +240,7 @@ export class NativeSliceScheduler {
             void this.#recordDetachedError(pendingError);
           }
         }
-        throw error;
+        throw failure;
       })
       .finally(() => {
         // Retire this active drain and consume a wake that landed after its
@@ -266,8 +268,9 @@ export class NativeSliceScheduler {
     try {
       idle = this.#closed || this.#isNativeIdle();
     } catch (error: unknown) {
-      this.#failIdle(error);
-      return Promise.reject(error);
+      const failure = nativeFailure(error, "native scheduler idle inspection failed");
+      this.#failIdle(failure);
+      return Promise.reject(failure);
     }
     if (idle) return Promise.resolve();
     if (this.#idle !== null) return this.#idle;
@@ -294,7 +297,7 @@ export class NativeSliceScheduler {
         this.#disposeOperation = this.finishImmediateDispose(failures);
         this.#observeDispose(this.#disposeOperation);
         void this.#disposeOperation.catch((cause: unknown) => {
-          this.#lastError = cause;
+          this.#lastError = nativeFailure(cause, "native scheduler disposal failed");
         });
         return;
       }
@@ -304,7 +307,7 @@ export class NativeSliceScheduler {
       this.#disposeOperation = error === null ? Promise.resolve() : Promise.reject(error);
       this.#observeDispose(this.#disposeOperation);
       void this.#disposeOperation.catch((cause: unknown) => {
-        this.#lastError = cause;
+        this.#lastError = nativeFailure(cause, "native scheduler disposal failed");
       });
       if (error !== null) throw error;
       return;
@@ -312,7 +315,7 @@ export class NativeSliceScheduler {
     this.#disposeOperation = this.finishDispose(active, failures);
     this.#observeDispose(this.#disposeOperation);
     void this.#disposeOperation.catch((cause: unknown) => {
-      this.#lastError = cause;
+      this.#lastError = nativeFailure(cause, "native scheduler disposal failed");
     });
   }
 
@@ -358,8 +361,9 @@ export class NativeSliceScheduler {
       try {
         this.#session.setWakeHandler(null);
       } catch (error: unknown) {
-        failures.push(error);
-        this.recordLateFailure(error);
+        const failure = nativeFailure(error, "native scheduler wake handler cleanup failed");
+        failures.push(failure);
+        this.recordLateFailure(failure);
       } finally {
         this.#wakeHandlerCleared = true;
       }
@@ -373,8 +377,9 @@ export class NativeSliceScheduler {
       try {
         this.#session.dispose();
       } catch (error: unknown) {
-        failures.push(error);
-        this.recordLateFailure(error);
+        const failure = nativeFailure(error, "native scheduler session disposal failed");
+        failures.push(failure);
+        this.recordLateFailure(failure);
       } finally {
         this.#sessionDisposed = true;
       }
@@ -390,14 +395,16 @@ export class NativeSliceScheduler {
     try {
       await active;
     } catch (error: unknown) {
-      allFailures.push(error);
-      this.recordLateFailure(error);
+      const failure = nativeFailure(error, "native scheduler active drain failed");
+      allFailures.push(failure);
+      this.recordLateFailure(failure);
     }
     try {
       await this.#beforeSessionDispose?.();
     } catch (error: unknown) {
-      allFailures.push(error);
-      this.recordLateFailure(error);
+      const failure = nativeFailure(error, "native scheduler final output drain failed");
+      allFailures.push(failure);
+      this.recordLateFailure(failure);
     }
     allFailures.push(...this.disposeSession());
     allFailures.push(...this.#lateFailures);
@@ -414,8 +421,9 @@ export class NativeSliceScheduler {
     try {
       await this.#beforeSessionDispose?.();
     } catch (error: unknown) {
-      allFailures.push(error);
-      this.recordLateFailure(error);
+      const failure = nativeFailure(error, "native scheduler final output drain failed");
+      allFailures.push(failure);
+      this.recordLateFailure(failure);
     }
     allFailures.push(...this.disposeSession(), ...this.#lateFailures);
     const error = aggregateDisposeFailures(uniqueFailures(allFailures));
@@ -429,7 +437,7 @@ export class NativeSliceScheduler {
   #observeDispose(operation: Promise<void>): void {
     void operation.then(
       () => this.#resolveIdleIfReady(true),
-      (error: unknown) => this.#failIdle(error),
+      (error: unknown) => this.#failIdle(nativeFailure(error, "native scheduler disposal failed")),
     );
   }
 
@@ -549,7 +557,7 @@ export class NativeSliceScheduler {
       try {
         idle = this.#isNativeIdle();
       } catch (error: unknown) {
-        this.#failIdle(error);
+        this.#failIdle(nativeFailure(error, "native scheduler idle inspection failed"));
         return;
       }
       if (!idle) return;
@@ -562,11 +570,12 @@ export class NativeSliceScheduler {
   }
 
   #failIdle(error: unknown): void {
-    this.#lastError ??= error;
-    this.recordLateFailure(error);
+    const failure = nativeFailure(error, "native scheduler idle failure");
+    this.#lastError ??= failure;
+    this.recordLateFailure(failure);
     if (!this.#idleFailed) {
       this.#idleFailed = true;
-      this.#idleFailure = error;
+      this.#idleFailure = failure;
     }
     const reject = this.#rejectIdle;
     this.#idle = null;
@@ -662,13 +671,16 @@ export class NativeSliceScheduler {
   }
 
   #failTerminal(error: unknown): void {
-    this.#failIdle(error);
+    const failure = nativeFailure(error, "native scheduler entered a terminal failure");
+    this.#failIdle(failure);
     if (!this.#terminalFailureNotified) {
       this.#terminalFailureNotified = true;
       try {
-        this.#onTerminalFailure?.(error);
+        this.#onTerminalFailure?.(failure);
       } catch (notificationError: unknown) {
-        this.recordLateFailure(notificationError);
+        this.recordLateFailure(
+          nativeFailure(notificationError, "native terminal failure notification failed"),
+        );
       }
     }
     if (this.#closed || this.#terminalDisposalScheduled) return;
@@ -695,8 +707,9 @@ export class NativeSliceScheduler {
     try {
       this.dispose();
     } catch (failure: unknown) {
-      this.#lastError = failure;
-      this.#failIdle(failure);
+      const normalized = nativeFailure(failure, "native scheduler disposal failed");
+      this.#lastError = normalized;
+      this.#failIdle(normalized);
     }
   }
 
@@ -741,33 +754,39 @@ export class NativeSliceScheduler {
   }
 
   async #reportEventError(error: unknown, event: NativeSemanticEvent): Promise<void> {
-    this.#lastError = error;
-    this.recordLateFailure(error);
+    const failure = nativeFailure(error, "native scheduler event handling failed");
+    this.#lastError = failure;
+    this.recordLateFailure(failure);
     if (this.#onError === undefined) return;
     try {
-      await this.#onError(error, event);
+      await this.#onError(failure, event);
     } catch (reporterError: unknown) {
-      void this.#recordDetachedError(reporterError);
+      void this.#recordDetachedError(
+        nativeFailure(reporterError, "native scheduler event error reporting failed"),
+      );
     }
   }
 
   async #reportInputError(error: unknown): Promise<void> {
-    this.#lastError = error;
-    this.recordLateFailure(error);
-    await this.#recordDetachedError(error);
+    const failure = nativeFailure(error, "native scheduler input handling failed");
+    this.#lastError = failure;
+    this.recordLateFailure(failure);
+    await this.#recordDetachedError(failure);
   }
 
   async #recordDetachedError(error: unknown): Promise<void> {
-    this.#lastError = error;
-    this.recordLateFailure(error);
-    this.#failIdle(error);
+    const failure = nativeFailure(error, "native scheduler detached operation failed");
+    this.#lastError = failure;
+    this.recordLateFailure(failure);
+    this.#failIdle(failure);
     if (this.#onDrainError === undefined) return;
     try {
-      await this.#onDrainError(error);
+      await this.#onDrainError(failure);
     } catch (reporterError: unknown) {
-      this.#lastError = reporterError;
-      this.recordLateFailure(reporterError);
-      this.#failIdle(reporterError);
+      const normalized = nativeFailure(reporterError, "native scheduler error reporting failed");
+      this.#lastError = normalized;
+      this.recordLateFailure(normalized);
+      this.#failIdle(normalized);
     }
   }
 
@@ -776,7 +795,7 @@ export class NativeSliceScheduler {
   }
 
   #commit(submission: NativeCommitSubmission | Uint8Array): NativeCommitAcknowledgement {
-    if (submission instanceof Uint8Array) return this.#session.commit(submission);
+    if (isNativeUint8Array(submission)) return this.#session.commit(submission);
     if (submission.context !== undefined) {
       const commitWithContext = this.#session.commitWithContext;
       if (commitWithContext === undefined) {
@@ -792,7 +811,7 @@ function aggregateDisposeFailures(failures: readonly unknown[]): Error | null {
   if (failures.length === 0) return null;
   if (failures.length === 1) {
     const [failure] = failures;
-    return failure instanceof Error
+    return isNativeError(failure)
       ? failure
       : new Error("native slice scheduler disposal failed", { cause: failure });
   }
@@ -810,7 +829,11 @@ function isPriority(value: unknown): value is NativeSlicePriority {
 }
 
 function isFullFrameSubmission(submission: NativeCommitSubmission | Uint8Array): boolean {
-  return !(submission instanceof Uint8Array) && submission.context?.fullFrame === true;
+  try {
+    return !isNativeUint8Array(submission) && submission.context?.fullFrame === true;
+  } catch {
+    return false;
+  }
 }
 
 export function createNativeSliceScheduler(

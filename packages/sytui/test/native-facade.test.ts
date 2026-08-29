@@ -1074,7 +1074,7 @@ describe("native public facade bridge", () => {
     await bridge.whenIdle();
 
     expect(session.commits).toHaveLength(3);
-    expect(session.commits[2]).toEqual(session.commits[1]);
+    expect(session.commits[2]).not.toEqual(session.commits[1]);
     expect(session.contexts[2]).toMatchObject({
       fullFrame: true,
       recoveryOfTransaction: "2",

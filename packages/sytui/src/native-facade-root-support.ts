@@ -2,13 +2,14 @@ import type { NativeAppliedCommit, NativeCommitSubmission } from "@sytui/host-no
 
 import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
 import type { NativeRootCommit } from "./native-root.ts";
+import { isNativeUint8Array } from "./native-safe.ts";
 
 export function shouldAdmitNativeCommit(
   submission: NativeCommitSubmission | Uint8Array,
   abortedRootEpochs: ReadonlySet<string>,
   pendingCommitQueue: NativeFacadePendingCommit[],
 ): boolean {
-  if (submission instanceof Uint8Array || submission.context === undefined) return true;
+  if (isNativeUint8Array(submission) || submission.context === undefined) return true;
   const rootEpoch = submission.context.rootEpoch;
   if (!abortedRootEpochs.has(rootEpoch)) return true;
   discardPendingNativeCommit(pendingCommitQueue, rootEpoch);

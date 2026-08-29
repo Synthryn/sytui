@@ -22,6 +22,7 @@ import {
   freezeNativeArtifactValue,
   type NativeArtifactIdentity,
 } from "./native-artifact-identity.ts";
+import { isNativeUint8Array } from "./native-safe.ts";
 import { loadedNativeSession } from "./native-binding.ts";
 import type {
   NativeBindingCandidate,
@@ -402,7 +403,7 @@ function isSafeCount(value: unknown): value is number {
 }
 
 function nativeBytes(value: unknown, operation: string, artifactPath: string): Uint8Array {
-  if (!(value instanceof Uint8Array)) {
+  if (!isNativeUint8Array(value)) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
       `the artifact returned a non-byte result for ${operation}`,
