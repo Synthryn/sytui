@@ -93,11 +93,19 @@ export function nativeCellFrame(
   }
   const usedLinkIds = new Set<string>();
   const linkProjection = nativeLinks(semantic.scene);
+  const sourceOwnersByNativeNode = new Map<string, string>();
+  for (const placement of geometry.placements) {
+    const nativeNode = placement.nativeNode;
+    if (sourceOwnersByNativeNode.has(nativeNode)) {
+      throw new Error(`native geometry contains duplicate native node ${nativeNode}`);
+    }
+    sourceOwnersByNativeNode.set(nativeNode, placement.node);
+  }
   const spans: OwnerSpan[] = native.spans.map((span) => {
     const styleId = styleIds.get(span.styleId);
     if (styleId === undefined) throw new Error("native span references an unknown style");
     const semanticOwner = semanticOwnerForSpan(span, semantic.scene, geometry);
-    const sourceOwner = sourceOwnerForSpan(span, geometry);
+    const sourceOwner = sourceOwnerForSpan(span, sourceOwnersByNativeNode);
     const linkId = linkProjection.ids.get(semanticOwner) ?? null;
     if (linkId !== null) usedLinkIds.add(linkId);
     return Object.freeze({
@@ -279,12 +287,10 @@ function semanticOwnerForSpan(
 
 function sourceOwnerForSpan(
   span: NativeFrameSnapshot["spans"][number],
-  geometry: NativeInteractionGeometry,
+  sourceOwnersByNativeNode: ReadonlyMap<string, string>,
 ): string | null {
   if (span.sourceNode === null) return null;
-  return (
-    geometry.placements.find((placement) => placement.nativeNode === span.sourceNode)?.node ?? null
-  );
+  return sourceOwnersByNativeNode.get(span.sourceNode) ?? null;
 }
 
 function isContentNode(node: SceneNode | undefined): boolean {

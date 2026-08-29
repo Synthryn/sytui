@@ -189,6 +189,49 @@ describe("native component frame source ownership", () => {
       sourceEnd: 1,
     });
   });
+
+  it("resolves many source owners with one bounded placement pass", () => {
+    const count = 64;
+    let nativeNodeReads = 0;
+    const sourceNodes = Array.from({ length: count }, (_, index) => String(2_000 + index));
+    const placements = sourceNodes.map((nativeNode, index) => {
+      const value = placement(String(1_000 + index), nativeNode, false, index, index);
+      return placementWithNativeNodeRead(value, () => (nativeNodeReads += 1));
+    });
+    const semantic = requiredSemantic(
+      View({
+        id: 900n,
+        children: sourceNodes.map((_, index) => Text({ id: BigInt(1_000 + index), text: "x" })),
+      }),
+    );
+    const frame = nativeCellFrame(
+      semantic,
+      nativeFrameSpans(sourceNodes),
+      "1",
+      HASH,
+      HASH,
+      nativeGeometry(placements),
+    );
+
+    expect(nativeNodeReads).toBe(count);
+    expect(frame.spans).toHaveLength(count);
+    expect(allSourceOffsetsAreZeroToOne(frame.spans)).toBe(true);
+  });
+
+  it("rejects duplicate native source-owner placements", () => {
+    const semantic = requiredSemantic(View({ id: 141n, children: Text({ id: 142n, text: "x" }) }));
+
+    expect(() =>
+      nativeCellFrame(
+        semantic,
+        nativeFrame("502"),
+        "1",
+        HASH,
+        HASH,
+        nativeGeometry([placement("141", "501"), placement("142", "501")]),
+      ),
+    ).toThrowError("native geometry contains duplicate native node 501");
+  });
 });
 
 const HASH = "a".repeat(64);
@@ -241,6 +284,57 @@ function nativeFrame(sourceNode: string, text = "x"): NativeFrameSnapshot {
   });
 }
 
+function nativeFrameSpans(sourceNodes: readonly string[]): NativeFrameSnapshot {
+  const columns = sourceNodes.length;
+  return Object.freeze({
+    frameHash: "1",
+    columns,
+    rows: 1,
+    spans: Object.freeze(
+      sourceNodes.map((sourceNode, index) =>
+        Object.freeze({
+          id: String(index),
+          row: 0,
+          column: index,
+          width: 1,
+          text: "x",
+          styleId: "0",
+          sourceStart: 0,
+          sourceEnd: 1,
+          sourceNode,
+        }),
+      ),
+    ),
+    cells: Object.freeze(
+      sourceNodes.map((_, index) =>
+        Object.freeze({ kind: "head" as const, spanId: String(index), headOffset: null }),
+      ),
+    ),
+    cursor: null,
+  });
+}
+
+function placementWithNativeNodeRead(
+  value: NativeGeometryPlacement,
+  onRead: () => void,
+): NativeGeometryPlacement {
+  return new Proxy(value, {
+    get(target, property, receiver): unknown {
+      if (property === "nativeNode") {
+        onRead();
+        return target.nativeNode;
+      }
+      return Reflect.get(target, property, receiver) as unknown;
+    },
+  });
+}
+
+function allSourceOffsetsAreZeroToOne(
+  spans: readonly NativeFrameSnapshot["spans"][number][],
+): boolean {
+  return spans.every((span) => span.sourceStart === 0 && span.sourceEnd === 1);
+}
+
 function nativeGeometry(placements: readonly NativeGeometryPlacement[]): NativeInteractionGeometry {
   return Object.freeze({ geometryHash: "1", placements: Object.freeze([...placements]) });
 }
@@ -250,8 +344,9 @@ function placement(
   nativeNode: string,
   isOverlay = false,
   sourceOrder = 0,
+  column = 0,
 ): NativeGeometryPlacement {
-  const rect = Object.freeze({ column: 0, row: 0, width: 1, height: 1 });
+  const rect = Object.freeze({ column, row: 0, width: 1, height: 1 });
   return Object.freeze({
     node,
     generation: "1",
