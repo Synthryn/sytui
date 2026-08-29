@@ -684,6 +684,7 @@ impl TextRunBuffer {
         let mut cell_count = 0_usize;
         let mut spans = Vec::new();
         let mut cursor_location = None;
+        let mut skip_line = false;
 
         for atom in &self.atoms {
             if current_line >= visible_end {
@@ -708,6 +709,11 @@ impl TextRunBuffer {
                 current_line = current_line.saturating_add(1);
                 logical_column = 0;
                 column = 0;
+                skip_line = false;
+                continue;
+            }
+
+            if skip_line {
                 continue;
             }
 
@@ -739,7 +745,8 @@ impl TextRunBuffer {
 
             let width = atom_width(atom, column, self.profile);
             if width > columns.saturating_sub(column) {
-                break;
+                skip_line = true;
+                continue;
             }
             let text = atom_text(atom, width);
             let selected = options
@@ -1367,6 +1374,18 @@ mod tests {
 
         assert_eq!(frame.rows(), 2);
         assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["a", "b"]);
+    }
+
+    #[test]
+    fn input_viewport_continues_with_later_rows_after_over_width_line() {
+        let buffer =
+            TextRunBuffer::new(&[run("界a\nb", 1)], default_unicode_profile()).expect("buffer");
+        let frame = buffer
+            .layout_with_input_viewport(1, 2, 0, 0, TextLayoutOptions::default())
+            .expect("input layout");
+
+        assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b"]);
+        assert_eq!(frame.spans()[0].row(), 1);
     }
 
     #[test]
