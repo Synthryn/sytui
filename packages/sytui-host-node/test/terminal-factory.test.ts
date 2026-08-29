@@ -18,6 +18,7 @@ import {
   InputInteractionHost,
   InputParser,
   ModeLeaseManager,
+  NativeLoaderError,
   NodeTerminalHost,
   POSIX_TTY_ADAPTER,
   ProbeBroker,
@@ -483,6 +484,22 @@ describe("terminal app factory", () => {
       sceneNodes: 4_096,
       pendingTasks: 64,
     });
+  });
+
+  it("preserves a native loader failure through the initial native-only write", async () => {
+    const runtime = advancedInputs();
+    const failure = new NativeLoaderError("SYTUI_NATIVE_ARTIFACT_MISSING", "missing");
+    runtime.host.enableNativeOutputAuthority();
+    runtime.host.attachNativeOutputAuthority(() => Promise.reject(failure));
+    runtime.host.stageNativeOutputCorrelation({ frame: "1", rootEpoch: "0" });
+    const app = createTerminalApp({
+      host: runtime.host,
+      interaction: interaction(),
+      profile: { kind: "plain" },
+      resourceProfile: resource(),
+      render: () => ({ nativeFrameId: "1", nativeOnly: true as const }),
+    });
+    await expect(app.start()).rejects.toBe(failure);
   });
 
   it("downgrades an ambient SSH PTY to the route-safe mode floor", async () => {

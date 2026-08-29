@@ -7,6 +7,7 @@ import {
   type DeferredInputRender,
   type TerminalRenderExecutionOptions,
 } from "./app-render-publication.ts";
+import { isOwnedNativeLoaderError } from "./native-loader-error.ts";
 import type { EncoderProfile } from "./platform-profile.ts";
 import type {
   NodeHostCloseReport,
@@ -269,6 +270,7 @@ export class TerminalApp {
         this.#state = "failed";
       }
       await this.closeInternal("automatic");
+      if (isOwnedNativeLoaderError(cause)) throw cause;
       throw toAppError("start terminal app", cause);
     }
   }
@@ -683,6 +685,7 @@ export class TerminalApp {
     try {
       return await this.#host.writeNativeOnly(transaction);
     } catch (cause: unknown) {
+      if (isOwnedNativeLoaderError(cause)) throw cause;
       throw new TerminalAppError(
         "SYTUI_APP_WRITE_FAILURE",
         "a terminal host that accepts the native output transaction",
