@@ -37,6 +37,7 @@ import {
   sourceTreeSha256,
   targetDescriptor,
 } from "./native-provenance.mjs";
+import { trustedGitExecutable } from "./native-provenance-format.mjs";
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui-host-node");
@@ -137,6 +138,92 @@ function createCommittedSourceFixture(prefix) {
     throw error;
   }
 }
+
+function missingPathError() {
+  const error = new Error("missing");
+  error.code = "ENOENT";
+  return error;
+}
+
+function inspectFixture(inspected, availablePath) {
+  const files = new Map([[availablePath, { isFile: () => true }]]);
+  return (path) => {
+    inspected.push(path);
+    return (
+      files.get(path) ??
+      (() => {
+        throw missingPathError();
+      })()
+    );
+  };
+}
+
+test("native provenance discovers the GitHub Windows Git installation without PATH lookup", () => {
+  const inspected = [];
+  const executable = trustedGitExecutable({
+    platform: "win32",
+    environment: {
+      PATH: "C:\\attacker\\bin",
+      ProgramFiles: "C:\\Program Files",
+      "ProgramFiles(x86)": "C:\\Program Files (x86)",
+      SystemRoot: "C:\\Windows",
+    },
+    inspect: inspectFixture(inspected, "C:\\Program Files\\Git\\cmd\\git.exe"),
+  });
+  assert.equal(executable, "C:\\Program Files\\Git\\cmd\\git.exe");
+  assert.deepEqual(inspected, ["C:\\Program Files\\Git\\cmd\\git.exe"]);
+  assert.equal(
+    inspected.some((path) => path.includes("attacker")),
+    false,
+  );
+});
+
+test("native provenance normalizes trusted Windows program-file roots and rejects PATH-only Git", () => {
+  const inspected = [];
+  const executable = trustedGitExecutable({
+    platform: "win32",
+    environment: {
+      Path: "D:\\attacker\\bin",
+      ProgramFiles: "C:\\attacker\\Program Files",
+      "ProgramFiles(x86)": "D:/Program Files (x86)/",
+      SystemRoot: "relative\\Windows",
+    },
+    inspect: inspectFixture(inspected, "D:\\Program Files (x86)\\Git\\bin\\git.exe"),
+  });
+  assert.equal(executable, "D:\\Program Files (x86)\\Git\\bin\\git.exe");
+  assert.equal(
+    inspected.some((path) => path.includes("attacker")),
+    false,
+  );
+  assert.equal(inspected.includes("C:\\attacker\\Program Files\\Git\\cmd\\git.exe"), false);
+  assert.equal(inspected.includes("relative\\Windows\\System32\\git.exe"), false);
+});
+
+test("native provenance fails closed for PATH Git and an untrusted absolute SystemRoot", () => {
+  const inspected = [];
+  assert.throws(
+    () =>
+      trustedGitExecutable({
+        platform: "win32",
+        environment: {
+          PATH: "C:\\attacker\\bin",
+          ProgramFiles: "C:\\attacker",
+          "ProgramFiles(x86)": "relative",
+          SystemRoot: "D:\\attacker",
+        },
+        inspect(path) {
+          inspected.push(path);
+          throw missingPathError();
+        },
+      }),
+    /native provenance trusted Git executable is missing/u,
+  );
+  assert.equal(
+    inspected.some((path) => path.includes("attacker")),
+    false,
+  );
+  assert.equal(inspected.includes("D:\\attacker\\System32\\git.exe"), false);
+});
 
 test("native builds reject artifact-affecting environment overrides", () => {
   const hermeticHome = mkdtempSync(join(tmpdir(), "sytui-provenance-hermetic-home-"));

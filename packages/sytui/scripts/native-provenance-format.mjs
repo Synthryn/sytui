@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, win32 } from "node:path";
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 const OXFMT_PACKAGE_PATH = resolve(REPOSITORY_ROOT, "node_modules/oxfmt/package.json");
@@ -11,6 +11,16 @@ const TRUSTED_GIT_DIRECTORIES = Object.freeze([
   "/usr/bin",
   "/bin",
   "/opt/local/bin",
+]);
+const TRUSTED_WINDOWS_GIT_DIRECTORIES = Object.freeze([
+  "C:\\Program Files\\Git\\cmd",
+  "C:\\Program Files\\Git\\bin",
+  "C:\\Program Files (x86)\\Git\\cmd",
+  "C:\\Program Files (x86)\\Git\\bin",
+]);
+const WINDOWS_PROGRAM_FILES_ROOTS = Object.freeze([
+  Object.freeze({ environment: "ProgramFiles", leaf: "Program Files" }),
+  Object.freeze({ environment: "ProgramFiles(x86)", leaf: "Program Files (x86)" }),
 ]);
 
 function assertRecord(value) {
@@ -39,20 +49,68 @@ export function assertCanonicalManifestDigest(manifest, label, sha256) {
   }
 }
 
-function trustedGitExecutable() {
-  const suffix = process.platform === "win32" ? ".exe" : "";
-  const candidates = TRUSTED_GIT_DIRECTORIES.map((directory) => join(directory, `git${suffix}`));
-  if (process.platform === "win32") {
-    const systemRoot = process.env.SystemRoot;
-    if (typeof systemRoot === "string" && systemRoot.length > 0) {
-      candidates.push(join(systemRoot, "System32", `git${suffix}`));
-    }
+function normalizedWindowsRoot(value) {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value !== value.trim() ||
+    !/^[A-Za-z]:[\\/]/u.test(value)
+  ) {
+    return null;
   }
+  return win32.resolve(value);
+}
+
+function environmentValue(environment, name) {
+  const direct = environment[name];
+  if (typeof direct === "string") return direct;
+  const key = Object.keys(environment).find(
+    (candidate) => candidate.toLowerCase() === name.toLowerCase(),
+  );
+  return key === undefined ? undefined : environment[key];
+}
+
+function trustedWindowsDriveRoot(value, leaf) {
+  const root = normalizedWindowsRoot(value);
+  if (root === null || win32.basename(root).toLowerCase() !== leaf.toLowerCase()) return null;
+  if (win32.dirname(root).toLowerCase() !== win32.parse(root).root.toLowerCase()) return null;
+  return root;
+}
+
+function windowsGitDirectories(environment) {
+  const directories = [...TRUSTED_WINDOWS_GIT_DIRECTORIES];
+  for (const { environment: name, leaf } of WINDOWS_PROGRAM_FILES_ROOTS) {
+    const root = trustedWindowsDriveRoot(environmentValue(environment, name), leaf);
+    if (root === null) continue;
+    directories.push(win32.join(root, "Git", "cmd"), win32.join(root, "Git", "bin"));
+  }
+  const systemRoot = trustedWindowsDriveRoot(
+    environmentValue(environment, "SystemRoot"),
+    "Windows",
+  );
+  if (systemRoot !== null) directories.push(win32.join(systemRoot, "System32"));
+  return directories;
+}
+
+export function trustedGitExecutable({
+  platform = process.platform,
+  environment = process.env,
+  inspect = statSync,
+} = {}) {
+  const windows = platform === "win32";
+  const suffix = windows ? ".exe" : "";
+  const pathApi = windows ? win32 : { join, resolve };
+  const directories = windows ? windowsGitDirectories(environment) : TRUSTED_GIT_DIRECTORIES;
+  const candidates = directories.map((directory) => pathApi.join(directory, `git${suffix}`));
+  const visited = new Set();
   for (const candidate of candidates) {
-    const path = resolve(candidate);
+    const path = pathApi.resolve(candidate);
+    const identity = windows ? path.toLowerCase() : path;
+    if (visited.has(identity)) continue;
+    visited.add(identity);
     try {
-      const metadata = statSync(path);
-      if (metadata.isFile() && (process.platform === "win32" || (metadata.mode & 0o111) !== 0)) {
+      const metadata = inspect(path);
+      if (metadata.isFile() && (windows || (metadata.mode & 0o111) !== 0)) {
         return path;
       }
     } catch (error) {
