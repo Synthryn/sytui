@@ -321,12 +321,9 @@ export function drainNativeCommitEvents(
       options.recoveryLineage.size,
       lineage,
     );
-    if (
+    const retireReportedTransaction =
       reportedTransaction !== null &&
-      (lineage === undefined || transaction === reportedTransaction)
-    ) {
-      options.retireAdmission(reportedTransaction);
-    }
+      (lineage === undefined || transaction === reportedTransaction);
     let recovery: NativeSliceCommitRecovery | null | undefined | void;
     try {
       recovery = options.onCommitFailure?.(
@@ -336,6 +333,13 @@ export function drainNativeCommitEvents(
       );
     } catch (failure: unknown) {
       throw failTerminal(options, failure, "native recovery failure handler failed");
+    } finally {
+      // Keep the witness available while the failure callback settles the
+      // admission. This preserves full-frame classification across a
+      // callback that synchronously submits or observes recovery work.
+      if (retireReportedTransaction && reportedTransaction !== null) {
+        options.retireAdmission(reportedTransaction);
+      }
     }
     if (recovery !== undefined && recovery !== null) {
       if (fullFrame || lineage !== undefined) {

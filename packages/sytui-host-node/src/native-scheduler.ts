@@ -651,9 +651,6 @@ export class NativeSliceScheduler {
           const nextBatch = await this.#reconcile(reconciliation);
           if (!this.#closed && !(this.#signal?.aborted ?? false) && nextBatch !== null) {
             acknowledgement = this.#commit(nextBatch);
-            if (!acknowledgement.accepted) {
-              throw new Error("native session rejected an admitted commit");
-            }
             this.#registerAdmission(acknowledgement, nextBatch);
             this.#onCommitAdmitted?.(acknowledgement, nextBatch);
           }
@@ -818,6 +815,11 @@ export class NativeSliceScheduler {
     acknowledgement: NativeCommitAcknowledgement,
     submission: NativeSliceCommitSubmission,
   ): void {
+    if (!acknowledgement.accepted) {
+      const failure = new Error("native session rejected an admitted commit");
+      if (isFullFrameSubmission(submission)) this.#failTerminal(failure);
+      throw failure;
+    }
     let transaction: unknown;
     try {
       transaction = acknowledgement.transaction;
@@ -843,9 +845,7 @@ export class NativeSliceScheduler {
   }
 
   #retireAdmission(transaction: string): void {
-    if (this.#pendingAdmissions.delete(transaction)) {
-      this.#recoveryLineage.delete(transaction);
-    }
+    if (this.#pendingAdmissions.delete(transaction)) this.#recoveryLineage.delete(transaction);
   }
 }
 

@@ -1124,6 +1124,35 @@ describe("native slice scheduler", () => {
     expect(fixture.disposeCalls()).toBe(1);
   });
 
+  it("fails closed when a full-frame admission rejects", async () => {
+    const fixture = fullFrameAdmissionFailureFixture();
+    let terminalCallbacks = 0;
+    let errorCallbacks = 0;
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onError: () => {
+        errorCallbacks += 1;
+      },
+      onTerminalFailure: () => {
+        terminalCallbacks += 1;
+      },
+      reconcile: () => ({ bytes: Uint8Array.of(1), context: fixture.context }),
+    });
+
+    await expect(scheduler.wake()).rejects.toMatchObject({
+      message: "native session rejected an admitted commit",
+    });
+    expect(scheduler.closed).toBe(true);
+    await expect(scheduler.wake()).resolves.toMatchObject({ cancelled: true });
+    await expect(scheduler.disposeAsync()).rejects.toMatchObject({
+      message: "native session rejected an admitted commit",
+    });
+
+    expect(errorCallbacks).toBe(0);
+    expect(terminalCallbacks).toBe(1);
+    expect(fixture.disposeCalls()).toBe(1);
+  });
+
   it("recovers an identified ordinary admission while a full-frame admission is pending", async () => {
     const failure = new Error("native ordinary worker failed beside a full-frame admission");
     const fixture = concurrentAdmissionFailureFixture(failure);
@@ -1347,6 +1376,22 @@ function fullFrameFailureFixture(
     committed,
     disposeCalls: () => disposeCount,
   };
+}
+
+function fullFrameAdmissionFailureFixture(): ReturnType<typeof fullFrameFailureFixture> {
+  const fixture = fullFrameFailureFixture(new Error("unused full-frame fixture failure"));
+  const session: NativeSessionHandle = {
+    ...fixture.session,
+    commitWithContext: (_bytes, _context) => {
+      return {
+        accepted: false,
+        transaction: "frame",
+        queued: 0,
+        woke: false,
+      };
+    },
+  };
+  return { ...fixture, session };
 }
 
 function concurrentAdmissionFailureFixture(failure: Error): {
