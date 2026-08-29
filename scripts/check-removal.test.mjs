@@ -436,7 +436,7 @@ void test("distinguishes semantic UI layout modules from the retired core module
   );
 });
 
-void test("keeps source allowances narrow instead of exempting a whole file", () => {
+void test("rejects references to retired source paths", () => {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-removal-source-"));
   try {
     const path = join(fixture, "packages/sytui-testing/test/dirty-equivalence.test.ts");
@@ -447,15 +447,8 @@ void test("keeps source allowances narrow instead of exempting a whole file", ()
     assert.equal(typeof frameModule, "string");
     assert.equal(typeof framePath, "string");
     mkdirSync(join(path, ".."), { recursive: true });
-    writeFileSync(
-      path,
-      [
-        "const TEST_IMPLEMENTATION = Object.freeze({",
-        `  sourcePaths: Object.freeze([${JSON.stringify(framePath)}]),`,
-        "});",
-      ].join("\n"),
-    );
-    assert.doesNotThrow(() => assertRepositoryRemoval(fixture));
+    writeFileSync(path, `const retiredSource = ${JSON.stringify(framePath)};\n`);
+    assert.throws(() => assertRepositoryRemoval(fixture), /removed path/u);
     writeFileSync(path, `${readFileSync(path, "utf8")}\nimport "./${frameModule}.js";\n`);
     assert.throws(() => assertRepositoryRemoval(fixture), /removed module/u);
   } finally {

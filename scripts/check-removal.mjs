@@ -383,22 +383,12 @@ function pathReferencePattern(path) {
   return new RegExp(`(?:^|[\\s"'\\x60])${escaped}(?=$|[\\s"'\\x60])`, "u");
 }
 
-function hasUnallowedPathReference(filePath, text, removedPath) {
+function hasUnallowedPathReference(text, removedPath) {
   const pattern = pathReferencePattern(removedPath);
   const matcher = new RegExp(pattern.source, `${pattern.flags}g`);
   let match;
   while ((match = matcher.exec(text)) !== null) {
-    if (
-      filePath !== "packages/sytui-testing/test/dirty-equivalence.test.ts" ||
-      removedPath !== "packages/sytui-core/src/frame.ts" ||
-      !rangeContains(
-        text,
-        /const TEST_IMPLEMENTATION = Object\.freeze\(\{[\s\S]*?\}\);/u,
-        match.index,
-      )
-    ) {
-      return true;
-    }
+    return true;
   }
   return false;
 }
@@ -408,7 +398,7 @@ function sourceViolations(relativePathValue, text, rules) {
   const dynamicModules = dynamicModuleReferenceNames(text, rules.modules);
   const lexicalModules = lexicalModuleReferenceNames(text, rules.modules);
   for (const path of rules.paths) {
-    if (hasUnallowedPathReference(relativePathValue, text, path)) {
+    if (hasUnallowedPathReference(text, path)) {
       violations.push(`removed path ${path}`);
     }
   }
@@ -452,7 +442,7 @@ function legacySourceViolations(path, text, options = {}) {
     allowRelative,
   );
   for (const removedPath of REMOVAL_RULES.paths) {
-    if (hasUnallowedPathReference(path, text, removedPath)) {
+    if (hasUnallowedPathReference(text, removedPath)) {
       violations.push(`removed path ${removedPath}`);
     }
   }
