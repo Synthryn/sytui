@@ -272,14 +272,18 @@ export function nativeElementForDraft(
   }
   switch (props.kind) {
     case "input":
+      // Native roots are lowered again by diagnostic consumers. Preserve the
+      // first lowering's focus metadata when no later interaction context is
+      // available, otherwise the second pass erases the native cursor.
+      const effectiveFocused = focused || resolvedProps.inputFocused === true;
       resolvedProps.value = props.value;
       resolvedProps.placeholder = props.placeholder;
       // The native retained tree has no input-specific paint node. Keep the
       // semantic value while exposing its display text to the native layout
       // engine's view measurement and frame pipeline.
       resolvedProps.text = props.value.length === 0 ? props.placeholder : props.value;
-      resolvedProps.inputFocused = focused;
-      appendNativeInputSelection(resolvedProps, element, props.value, focused);
+      resolvedProps.inputFocused = effectiveFocused;
+      appendNativeInputSelection(resolvedProps, element, props.value, effectiveFocused);
       break;
     case "text":
       resolvedProps.text = props.text;
