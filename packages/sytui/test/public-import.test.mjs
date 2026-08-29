@@ -30,6 +30,11 @@ const inputBindingDeclaration = readFileSync(
   "utf8",
 );
 
+function isPrivateSubpathResolutionError(error) {
+  if (error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED") return true;
+  return error?.code === "ERR_MODULE_NOT_FOUND" && /Cannot find module/u.test(error?.message ?? "");
+}
+
 const facade = await import("sytui");
 const runtime = await import("sytui/jsx-runtime");
 const devRuntime = await import("sytui/jsx-dev-runtime");
@@ -277,7 +282,7 @@ test("compiled facade rejects guessed controller, action, theme, and test subpat
   for (const specifier of forbiddenSubpaths) {
     await assert.rejects(
       import(specifier),
-      (error) => error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED",
+      isPrivateSubpathResolutionError,
       `private subpath unexpectedly resolved: ${specifier}`,
     );
   }

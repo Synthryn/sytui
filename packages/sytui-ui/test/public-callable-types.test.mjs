@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import test from "node:test";
 import { resolve } from "node:path";
 
 const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
-const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
-const TYPESCRIPT_CLI = resolve(REPOSITORY_ROOT, "node_modules/typescript/bin/tsc");
+const TYPESCRIPT_PACKAGE = createRequire(import.meta.url).resolve("typescript");
+const TYPESCRIPT_CLI = resolve(TYPESCRIPT_PACKAGE, "..", "..", "bin", "tsc");
 const FIXTURE = resolve(import.meta.dirname, "fixtures/public-callable-types.ts");
 
 test("compiled public component callables reject unknown props", () => {

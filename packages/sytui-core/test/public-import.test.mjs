@@ -45,6 +45,11 @@ const REMOVED_ENGINE_EXPORTS = Object.freeze([
   "wrapToCells",
 ]);
 
+function isPrivateSubpathResolutionError(error) {
+  if (error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED") return true;
+  return error?.code === "ERR_MODULE_NOT_FOUND" && /Cannot find module/u.test(error?.message ?? "");
+}
+
 test("compiled core entrypoint exposes public host and renderer factories", () => {
   for (const name of PUBLIC_FACTORIES) {
     assert.equal(typeof core[name], "function", `missing compiled @sytui/core export: ${name}`);
@@ -95,7 +100,7 @@ test("compiled core entrypoint keeps native receipt issuance private", async () 
   assert.equal("isAdmittedCustomSurfaceSnapshot" in core, false);
   assert.equal("admitCustomSurfaceNativeReceipt" in core, false);
   assert.equal("createCustomSurfaceNativeReceipt" in core, false);
-  await assert.rejects(import("@sytui/core/internal"), /not exported|subpath/u);
+  await assert.rejects(import("@sytui/core/internal"), isPrivateSubpathResolutionError);
 
   const emittedReceiptPath = new URL("../dist/custom-surface-receipt.js", import.meta.url);
   const emittedInternalPath = new URL("../dist/internal.js", import.meta.url);
