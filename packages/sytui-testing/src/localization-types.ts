@@ -39,6 +39,7 @@ export interface LocalizationEvidence {
 export interface LocalizationNativeEvidence {
   readonly acknowledgement: NativeAppliedCommit["transaction"];
   readonly applied: NativeAppliedCommit;
+  readonly ansiSpans: NonNullable<NativeAppliedCommit["ansiSpans"]>;
   readonly geometry: NativeInteractionGeometry;
   readonly frame: NativeFrameSnapshot;
   readonly outputByteLength: number;

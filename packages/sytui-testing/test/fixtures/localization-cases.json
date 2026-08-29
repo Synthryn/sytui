@@ -30,18 +30,16 @@
   {
     "id": "semantic-05",
     "layer": "semantic",
-    "field": "errorCode",
-    "defect": "untyped failure crossed boundary",
-    "claim": "typed error",
-    "evidenceStatus": "unavailable"
+    "field": "sceneNodeCount",
+    "defect": "extra authored node crossed the semantic boundary",
+    "claim": "scene structure"
   },
   {
     "id": "semantic-06",
     "layer": "semantic",
-    "field": "cancellation",
-    "defect": "cancel outcome omitted",
-    "claim": "cancellation terminal state",
-    "evidenceStatus": "unavailable"
+    "field": "bindingCount",
+    "defect": "extra authored binding crossed the semantic boundary",
+    "claim": "binding structure"
   },
   {
     "id": "semantic-07",
@@ -53,10 +51,9 @@
   {
     "id": "semantic-08",
     "layer": "semantic",
-    "field": "portalOwner",
-    "defect": "portal changed logical owner",
-    "claim": "visual and logical ownership",
-    "evidenceStatus": "unavailable"
+    "field": "portalCount",
+    "defect": "authored portal changed semantic surfaces",
+    "claim": "portal structure"
   },
   {
     "id": "semantic-09",
@@ -68,10 +65,9 @@
   {
     "id": "semantic-10",
     "layer": "semantic",
-    "field": "closeReason",
-    "defect": "close reason changed terminal outcome",
-    "claim": "lifecycle outcome",
-    "evidenceStatus": "unavailable"
+    "field": "semanticNodeCount",
+    "defect": "extra semantic node crossed the semantic boundary",
+    "claim": "semantic projection"
   },
   {
     "id": "native-applied-01",
@@ -132,9 +128,9 @@
   {
     "id": "native-applied-09",
     "layer": "native-applied",
-    "field": "cursorIntent",
-    "defect": "wrong cursor intent",
-    "claim": "cursor projection"
+    "field": "ansiSpanCount",
+    "defect": "native ANSI span table changed",
+    "claim": "native ANSI span evidence"
   },
   {
     "id": "native-applied-10",

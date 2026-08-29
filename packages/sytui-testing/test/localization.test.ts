@@ -31,14 +31,10 @@ describe("SyTUI evidence localization", () => {
     expect(result.passed).toBeGreaterThanOrEqual(28);
     expect(result.counts).toEqual({ semantic: 10, "native-applied": 20 });
     expect(result.observations.every((observation) => observation.pass)).toBe(true);
-    expect(result.supported).toBe(26);
-    expect(result.unsupported).toBe(4);
-    expect(result.verified).toBe(false);
-    expect(
-      result.observations
-        .filter((observation) => !observation.verified)
-        .map((observation) => observation.id),
-    ).toEqual(["semantic-05", "semantic-06", "semantic-08", "semantic-10"]);
+    expect(result.supported).toBe(30);
+    expect(result.unsupported).toBe(0);
+    expect(result.verified).toBe(true);
+    expect(result.observations.every((observation) => observation.verified)).toBe(true);
   });
 
   it("keeps semantic and applied-native evidence deterministic and rejects an incomplete fixture", () => {

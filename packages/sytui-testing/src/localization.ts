@@ -391,8 +391,11 @@ function nativeEvidenceFor(
   const applied = native.applied;
   const geometry = applied.geometry;
   const frame = applied.nativeFrame;
-  if (geometry === undefined || frame === undefined) {
-    throw new Error("native localization requires an applied geometry and frame witness");
+  const ansiSpans = applied.ansiSpans;
+  if (geometry === undefined || frame === undefined || ansiSpans === undefined) {
+    throw new Error(
+      "native localization requires applied geometry, frame, and ANSI span witnesses",
+    );
   }
   if (
     !native.acknowledgement.accepted ||
@@ -416,6 +419,7 @@ function nativeEvidenceFor(
   return Object.freeze({
     acknowledgement: native.acknowledgement.transaction,
     applied,
+    ansiSpans,
     geometry,
     frame,
     outputByteLength: native.output.byteLength,
@@ -438,8 +442,6 @@ function evidenceFromArtifacts(
   const firstSpan = native.frame.spans[0];
   const firstHit = native.geometry.hitRegions?.[0];
   const inputNode = scene.nodes.find((node) => node.props.kind === "input");
-  const portalNode = scene.nodes.find((node) => node.props.kind === "portal");
-  const cursor = native.frame.cursor;
   const applied = native.applied;
   return Object.freeze({
     semantic: Object.freeze({
@@ -447,12 +449,12 @@ function evidenceFromArtifacts(
       focusNode: semantic.focusedNodeId ?? "none",
       actionId: firstNode?.bindings[0]?.actionId ?? "none",
       selection: inputNode?.props.kind === "input" ? inputNode.props.value : "none",
-      errorCode: "unavailable",
-      cancellation: "unavailable",
+      sceneNodeCount: String(scene.nodes.length),
+      bindingCount: String(scene.nodes.reduce((count, node) => count + node.bindings.length, 0)),
       generation: scene.sessionGeneration,
-      portalOwner: portalNode?.portalTarget ?? "main",
+      portalCount: String(scene.nodes.filter((node) => node.props.kind === "portal").length),
       accessibleText: accessibility.textualProjection.map((record) => record.text).join("|"),
-      closeReason: "unavailable",
+      semanticNodeCount: String(semantic.nodes.length),
     }),
     "native-applied": Object.freeze({
       viewportColumns: String(native.frame.columns),
@@ -463,7 +465,7 @@ function evidenceFromArtifacts(
       clipRect: rectangleValue(firstPlacement?.clippedRect),
       styleId: firstSpan?.styleId ?? "none",
       hitOwner: firstHit?.owner.node ?? firstPlacement?.owner ?? "none",
-      cursorIntent: cursor?.visible === true ? "visible" : "hidden",
+      ansiSpanCount: String(native.ansiSpans.length),
       unicodeWidth: String(
         native.frame.spans.reduce((width, span) => Math.max(width, span.width), 0),
       ),

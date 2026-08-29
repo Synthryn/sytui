@@ -85,6 +85,18 @@ function authoredMutation(
 ): LocalizationMutation | null {
   const authored = baseline.authored;
   switch (field) {
+    case "sceneNodeCount":
+      return Object.freeze({
+        boundary: "authored",
+        field,
+        authored: appendUnsemanticText(authored, "authored additional node"),
+      });
+    case "bindingCount":
+      return Object.freeze({
+        boundary: "authored",
+        field,
+        authored: appendRootBinding(authored),
+      });
     case "actionId":
       return Object.freeze({ boundary: "authored", field, authored: patchRootBinding(authored) });
     case "selection":
@@ -92,6 +104,18 @@ function authoredMutation(
         boundary: "authored",
         field,
         authored: patchFirstKind(authored, "input", { value: "changed" }),
+      });
+    case "portalCount":
+      return Object.freeze({
+        boundary: "authored",
+        field,
+        authored: appendPortal(authored),
+      });
+    case "semanticNodeCount":
+      return Object.freeze({
+        boundary: "authored",
+        field,
+        authored: appendSemanticText(authored, "authored additional semantic node"),
       });
     case "accessibleText":
       return Object.freeze({
@@ -150,6 +174,8 @@ function nativeMutation(
         authored,
         artifactIdentity: "sessionGeneration",
       });
+    case "ansiSpanCount":
+      return Object.freeze({ boundary: "native", field, authored });
     case "nativeCellCount":
       return Object.freeze({
         boundary: "native",
@@ -164,7 +190,6 @@ function nativeMutation(
     case "panelHeight":
     case "clipRect":
     case "styleId":
-    case "cursorIntent":
     case "unicodeWidth":
     case "frameHash":
     case "geometryHash":
@@ -252,8 +277,8 @@ export function nativeRootMutation(root: UIElement, field: string): UIElement {
     case "styleId":
     case "frameHash":
       return patchFirstStyle(root, { foreground: "red" });
-    case "cursorIntent":
-      return patchFirstKind(root, "input", { cursor: 1 });
+    case "ansiSpanCount":
+      return appendUnsemanticText(root, "native additional ANSI span");
     case "unicodeWidth":
       return patchFirstKind(root, "text", { text: "界界界界界界界界界界界界界界界界" });
     case "geometryHash":
@@ -405,6 +430,38 @@ function appendUnsemanticText(authored: UIElement, text: string): UIElement {
   return patchElement(authored, {}, [...authored.children, createElement("text", { text })]);
 }
 
+function appendSemanticText(authored: UIElement, text: string): UIElement {
+  return patchElement(authored, {}, [
+    ...authored.children,
+    createElement("text", {
+      text,
+      semantics: { role: "heading", name: text },
+    }),
+  ]);
+}
+
+function appendPortal(authored: UIElement): UIElement {
+  return patchElement(authored, {}, [
+    ...authored.children,
+    createElement("portal", { target: "main" }),
+  ]);
+}
+
+function appendRootBinding(authored: UIElement): UIElement {
+  const bindings = authored.props.bindings;
+  if (!isUIPropArray(bindings)) return authored;
+  return patchRootProps(authored, {
+    bindings: Object.freeze([
+      ...bindings,
+      Object.freeze({
+        actionId: "localization-extra-action",
+        commandId: "localization-extra-command",
+        title: "localization extra command",
+      }),
+    ]),
+  });
+}
+
 function patchRootStyle(
   authored: UIElement,
   layoutOrPaint: Readonly<Record<string, UIElement["props"][string]>>,
@@ -503,12 +560,12 @@ export const FIELD_NAMES: Readonly<Record<LocalizationLayer, readonly string[]>>
     "focusNode",
     "actionId",
     "selection",
-    "errorCode",
-    "cancellation",
+    "sceneNodeCount",
+    "bindingCount",
     "generation",
-    "portalOwner",
+    "portalCount",
     "accessibleText",
-    "closeReason",
+    "semanticNodeCount",
   ]),
   "native-applied": Object.freeze([
     "viewportColumns",
@@ -519,7 +576,7 @@ export const FIELD_NAMES: Readonly<Record<LocalizationLayer, readonly string[]>>
     "clipRect",
     "styleId",
     "hitOwner",
-    "cursorIntent",
+    "ansiSpanCount",
     "unicodeWidth",
     "transactionId",
     "frameHash",
@@ -542,12 +599,12 @@ const FIELD_EVIDENCE_STATUS: Readonly<
     focusNode: "observed",
     actionId: "observed",
     selection: "observed",
-    errorCode: "unavailable",
-    cancellation: "unavailable",
+    sceneNodeCount: "observed",
+    bindingCount: "observed",
     generation: "observed",
-    portalOwner: "unavailable",
+    portalCount: "observed",
     accessibleText: "observed",
-    closeReason: "unavailable",
+    semanticNodeCount: "observed",
   }),
   "native-applied": Object.freeze({
     viewportColumns: "observed",
@@ -558,7 +615,7 @@ const FIELD_EVIDENCE_STATUS: Readonly<
     clipRect: "observed",
     styleId: "observed",
     hitOwner: "observed",
-    cursorIntent: "observed",
+    ansiSpanCount: "observed",
     unicodeWidth: "observed",
     transactionId: "observed",
     frameHash: "observed",
