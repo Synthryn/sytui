@@ -938,6 +938,7 @@ try {
   );
 }
 const facadeBindDescriptor = Object.getOwnPropertyDescriptor(Function.prototype, "bind");
+const supervisedComponentPrototype = supervisedComponentModule.SupervisedComponent.prototype;
 const facadeSnapshotDescriptor = Object.getOwnPropertyDescriptor(
   supervisorBaseModule.SupervisedComponentBase.prototype,
   "snapshot",
@@ -959,8 +960,16 @@ let lifecycleHost;
 Object.defineProperty(Function.prototype, "bind", {
   ...facadeBindDescriptor,
   value(...argumentsList) {
-    leakedFacadeComponent = argumentsList[0];
-    throw new Error("poisoned Function.prototype.bind");
+    const receiver = argumentsList[0];
+    if (
+      receiver !== null &&
+      typeof receiver === "object" &&
+      Object.getPrototypeOf(receiver) === supervisedComponentPrototype
+    ) {
+      leakedFacadeComponent = receiver;
+      throw new Error("poisoned supervised Component receiver bind");
+    }
+    return Reflect.apply(facadeBindDescriptor.value, this, argumentsList);
   },
 });
 Object.defineProperty(supervisorBaseModule.SupervisedComponentBase.prototype, "snapshot", {
