@@ -13,7 +13,6 @@ const PUBLIC_FACTORIES = Object.freeze([
   "formatKeySequence",
   "parseKeySequence",
   "VirtualList",
-  "renderVirtualList",
 ]);
 
 const REMOVED_RETAINED_HOST_EXPORTS = Object.freeze([

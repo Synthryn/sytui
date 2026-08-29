@@ -2,17 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   createCustomSurface,
-  renderScene,
   type CustomSurface,
   type CustomSurfaceRenderContext,
   type CustomSurfaceRenderDescriptor,
   type CustomSurfaceSnapshot,
-  type SceneRenderResult,
   type UnicodeProfileId,
 } from "../src/index.ts";
 import { admitCustomSurfaceSnapshot } from "../src/custom-surface-admission.ts";
 import { customSurfaceFailure } from "../src/custom-surface-errors.ts";
-import { SYTUI_CORE_REVISION, type ContractResult, type SceneSnapshot } from "@sytui/spec";
+import type { ContractResult } from "@sytui/spec";
 
 function requireSurface<Slot>(
   result: ReturnType<typeof createCustomSurface<Slot>>,
@@ -39,11 +37,6 @@ function requireRenderedSnapshot(
 ): CustomSurfaceSnapshot {
   if (!result.ok) throw new Error(result.error.code);
   if (result.value.kind !== "custom-surface") throw new Error("expected custom surface snapshot");
-  return result.value;
-}
-
-function requireRender(result: ReturnType<typeof renderScene>): SceneRenderResult {
-  if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
 
@@ -165,38 +158,6 @@ function renderWithNative<Slot>(
     return customSurfaceFailure(cause);
   }
 }
-
-const customScene: SceneSnapshot = {
-  baseRevision: null,
-  nodes: [
-    {
-      bindings: [],
-      children: [],
-      id: "7",
-      kind: "CustomSurface",
-      portalTarget: null,
-      props: { alt: "fallback", kind: "custom-surface", protocol: "demo.surface" },
-      semantics: null,
-      style: {
-        interaction: { disabled: false, focusable: false, pointerEvents: "auto" },
-        layout: {
-          direction: "column",
-          gap: 0,
-          height: { kind: "cells", value: 1 },
-          overflow: "clip",
-          padding: 0,
-          width: { kind: "cells", value: 6 },
-        },
-        paint: { background: "default", emphasis: [], foreground: "default" },
-      },
-    },
-  ],
-  revision: "1",
-  roots: [{ nodeId: "7", surfaceId: "1" }],
-  sessionGeneration: "1",
-  spec: { contractId: "sytui.core", revision: SYTUI_CORE_REVISION },
-  surfaces: [{ columns: 6, id: "1", kind: "fullscreen", ownership: "entire-viewport", rows: 1 }],
-};
 
 const emptyCustomSurfaceRender = () => ({ runs: [] });
 
@@ -742,47 +703,6 @@ describe("SyTUI app-local custom surfaces", () => {
     });
   });
 
-  it("projects a keyed snapshot into the immutable scene frame", () => {
-    const surface = requireSurface(
-      createCustomSurface({
-        alt: "fallback",
-        protocol: "demo.surface",
-        render: () => ({
-          runs: [
-            {
-              column: 1,
-              row: 0,
-              semanticOwner: "demo.label",
-              style: { foreground: "cyan" },
-              text: "X界",
-            },
-          ],
-        }),
-      }),
-    );
-    const snapshot = requireSnapshot(
-      renderWithNative(surface, "slot", { columns: 6, rows: 1 }, (context) =>
-        nativeOutput(context, [], [{ column: 1, row: 0, text: "X界", width: 3 }]),
-      ),
-    );
-    const rendered = requireRender(
-      renderScene(customScene, {
-        customSurfaces: { "7": snapshot },
-        viewport: { columns: 6, rows: 1 },
-      }),
-    );
-
-    expect(rendered.frame.spans).toEqual([
-      expect.objectContaining({
-        row: 0,
-        semanticOwner: "1",
-        startColumn: 1,
-        text: "X界",
-        width: 3,
-      }),
-    ]);
-  });
-
   it("rejects serialized rendered snapshots without a native capability", () => {
     const surface = requireSurface(
       createCustomSurface({
@@ -798,58 +718,18 @@ describe("SyTUI app-local custom surfaces", () => {
     );
     const snapshot = structuredClone(admittedSnapshot);
 
-    expect(
-      renderScene(customScene, {
-        customSurfaces: { "7": snapshot },
-        viewport: { columns: 6, rows: 1 },
+    expect(() =>
+      admitCustomSurfaceSnapshot(snapshot, {
+        alt: "fallback",
+        protocol: "demo.surface",
       }),
-    ).toMatchObject({
-      error: { code: "SYTUI_SCHEMA_VALIDATION_FAILED" },
-      ok: false,
-    });
-    expect(
-      renderScene(customScene, {
-        customSurfaces: { "7": { ...snapshot, protocol: "other.surface" } },
-        viewport: { columns: 6, rows: 1 },
+    ).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
+    expect(() =>
+      admitCustomSurfaceSnapshot(snapshot, {
+        alt: "fallback",
+        protocol: "other.surface",
       }),
-    ).toMatchObject({
-      error: { code: "SYTUI_SCHEMA_VALIDATION_FAILED" },
-      ok: false,
-    });
-    expect(
-      renderScene(customScene, {
-        customSurfaces: { "7": { ...snapshot, columns: 5 } },
-        viewport: { columns: 6, rows: 1 },
-      }),
-    ).toMatchObject({
-      error: { code: "SYTUI_SCHEMA_VALIDATION_FAILED" },
-      ok: false,
-    });
-
-    const crossBoundScene: SceneSnapshot = {
-      ...customScene,
-      nodes: [
-        ...customScene.nodes,
-        {
-          ...customScene.nodes[0],
-          id: "8",
-          props: {
-            ...customScene.nodes[0].props,
-            alt: "other fallback",
-            protocol: "other.surface",
-          },
-        },
-      ],
-    };
-    expect(
-      renderScene(crossBoundScene, {
-        customSurfaces: { "8": admittedSnapshot },
-        viewport: { columns: 6, rows: 1 },
-      }),
-    ).toMatchObject({
-      error: { code: "SYTUI_SCHEMA_VALIDATION_FAILED" },
-      ok: false,
-    });
+    ).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
   });
 
   it("rejects accessor-backed snapshots before traversing hostile content", () => {
@@ -871,14 +751,11 @@ describe("SyTUI app-local custom surfaces", () => {
       get: () => snapshot.runs,
     });
 
-    expect(
-      renderScene(customScene, {
-        customSurfaces: { "7": hostile },
-        viewport: { columns: 6, rows: 1 },
+    expect(() =>
+      admitCustomSurfaceSnapshot(hostile, {
+        alt: "fallback",
+        protocol: "demo.surface",
       }),
-    ).toMatchObject({
-      error: { code: "SYTUI_SCHEMA_VALIDATION_FAILED" },
-      ok: false,
-    });
+    ).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
   });
 });

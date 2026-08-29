@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { SYTUI_CORE_REVISION, type PaintStyle, type SceneSnapshot } from "@sytui/spec";
+
+import type { PaintStyle } from "@sytui/spec";
 
 import {
   DEFAULT_THEME,
   DEFAULT_THEME_PROFILE_HASH,
   LIGHT_THEME,
+  resolveStyleEnvironment,
   resolveTheme,
   type StyleTheme,
 } from "../src/style.ts";
-import { renderScene, type SceneRenderResult } from "../src/render-pipeline.ts";
 import {
   createStyleColorLoweringCache,
   resolveThemeColor,
@@ -16,59 +17,15 @@ import {
   resolvedThemeProfileHash,
 } from "../src/style-theme.ts";
 
-const baseStyle = {
-  interaction: { disabled: false, focusable: false, pointerEvents: "auto" as const },
-  layout: {
-    direction: "column" as const,
-    gap: 0,
-    height: { kind: "auto" as const },
-    overflow: "visible" as const,
-    padding: 0,
-    width: { kind: "auto" as const },
-  },
-};
+function requireTheme(result: ReturnType<typeof resolveTheme>) {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
 
-const scene: SceneSnapshot = {
-  baseRevision: null,
-  nodes: [
-    {
-      bindings: [],
-      children: ["2"],
-      id: "1",
-      kind: "View",
-      portalTarget: null,
-      props: { kind: "view", label: null },
-      semantics: null,
-      style: {
-        ...baseStyle,
-        layout: {
-          ...baseStyle.layout,
-          height: { kind: "fraction", weight: 1 },
-          width: { kind: "fraction", weight: 1 },
-        },
-        paint: { background: "default", emphasis: [], foreground: "default" },
-      },
-    },
-    {
-      bindings: [],
-      children: [],
-      id: "2",
-      kind: "Text",
-      portalTarget: null,
-      props: { kind: "text", selectable: false, text: "paint" },
-      semantics: null,
-      style: {
-        ...baseStyle,
-        paint: { background: "panel", emphasis: [], foreground: "content" },
-      },
-    },
-  ],
-  revision: "1",
-  roots: [{ nodeId: "1", surfaceId: "1" }],
-  sessionGeneration: "1",
-  spec: { contractId: "sytui.core", revision: SYTUI_CORE_REVISION },
-  surfaces: [{ columns: 20, id: "1", kind: "fullscreen", ownership: "entire-viewport", rows: 4 }],
-};
+function requireEnvironment(result: ReturnType<typeof resolveStyleEnvironment>) {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
 
 const theme: StyleTheme = {
   ...DEFAULT_THEME,
@@ -84,45 +41,26 @@ const theme: StyleTheme = {
   },
 };
 
-function requireTheme(result: ReturnType<typeof resolveTheme>) {
-  if (!result.ok) throw new Error(result.error.code);
-  return result.value;
-}
-
-function requireRender(result: ReturnType<typeof renderScene>): SceneRenderResult {
-  if (!result.ok) throw new Error(result.error.code);
-  return result.value;
-}
-
-function sceneWithPaint(sceneValue: SceneSnapshot, paint: PaintStyle): SceneSnapshot {
-  return {
-    ...sceneValue,
-    nodes: sceneValue.nodes.map((node) =>
-      node.id === "2" ? { ...node, style: { ...node.style, paint } } : node,
-    ),
-  } satisfies SceneSnapshot;
-}
-
 describe("active theme paint resolution", () => {
-  it("resolves foreground and background tokens before CellFrame styles", () => {
-    const baselineScene = sceneWithPaint(scene, {
-      ...scene.nodes[1].style.paint,
-      background: "surface",
-      foreground: "cyan",
-    });
-    const themed = requireRender(renderScene(scene, { theme, viewport: { columns: 20, rows: 4 } }));
-    const defaultTheme = requireRender(
-      renderScene(baselineScene, { viewport: { columns: 20, rows: 4 } }),
+  it("resolves foreground and background tokens before native paint consumption", () => {
+    const resolved = requireTheme(resolveTheme(theme));
+    const environment = requireEnvironment(resolveStyleEnvironment());
+    const lowered = resolveThemePaint(
+      { background: "panel", emphasis: [], foreground: "content" },
+      environment,
+      resolved,
     );
+    const defaultTheme = requireTheme(resolveTheme(DEFAULT_THEME));
 
-    expect(themed.frame.styles).toContainEqual({
-      attributes: [],
+    expect(lowered).toEqual({
       background: "blue",
+      emphasis: [],
       foreground: "green",
-      id: "1",
     });
-    expect(themed.frame.themeProfileHash).not.toBe(defaultTheme.frame.themeProfileHash);
-    expect(themed.frame.themeProfileHash).toMatch(/^[a-f0-9]{64}$/u);
+    expect(resolvedThemeProfileHash(resolved, environment)).not.toBe(
+      resolvedThemeProfileHash(defaultTheme, environment),
+    );
+    expect(resolvedThemeProfileHash(resolved, environment)).toMatch(/^[a-f0-9]{64}$/u);
   });
 
   it("resolves aliases and rejects an undeclared non-literal token", () => {
@@ -132,14 +70,6 @@ describe("active theme paint resolution", () => {
     expect(() => resolveThemeColor("not-declared", resolved)).toThrow(
       "SYTUI_BOUNDARY_MALFORMED_VALUE",
     );
-
-    const invalidScene = sceneWithPaint(scene, {
-      ...scene.nodes[1].style.paint,
-      foreground: "not-declared",
-    });
-    expect(renderScene(invalidScene, { theme, viewport: { columns: 20, rows: 4 } })).toMatchObject({
-      ok: false,
-    });
   });
 
   it("lowers default semantic tokens and branches to terminal colors", () => {
@@ -158,55 +88,40 @@ describe("active theme paint resolution", () => {
     }
   });
 
-  it("emits terminal literals for the default theme before CellFrame composition", () => {
-    const defaultScene = sceneWithPaint(scene, {
-      ...scene.nodes[1].style.paint,
-      background: "surface",
-      foreground: "text",
-    });
-    const rendered = requireRender(
-      renderScene(defaultScene, {
-        theme: DEFAULT_THEME,
-        styleEnvironment: { colorScheme: "dark" },
-        viewport: { columns: 20, rows: 4 },
-      }),
+  it("emits terminal literals for the default theme", () => {
+    const resolved = requireTheme(resolveTheme(DEFAULT_THEME, { colorScheme: "dark" }));
+    const environment = requireEnvironment(resolveStyleEnvironment({ colorScheme: "dark" }));
+    const lowered = resolveThemePaint(
+      { background: "surface", emphasis: [], foreground: "text" },
+      environment,
+      resolved,
     );
-    const supportedColor = /^(?:default|black|red|green|yellow|blue|magenta|cyan|white)$/u;
 
-    expect(rendered.frame.styles).toContainEqual({
-      attributes: [],
+    expect(lowered).toEqual({
       background: "black",
+      emphasis: [],
       foreground: "white",
-      id: "1",
     });
-    const colors = rendered.frame.styles.flatMap((style) => [style.foreground, style.background]);
-    expect(colors.filter((color) => supportedColor.test(color))).toEqual(colors);
-    expect(rendered.frame.themeProfileHash).toBe(DEFAULT_THEME_PROFILE_HASH);
+    expect(resolvedThemeProfileHash(resolved, environment)).toBe(DEFAULT_THEME_PROFILE_HASH);
   });
 
-  it("keeps light semantic paints readable in a direct scene frame", () => {
-    const lightScene = sceneWithPaint(scene, {
-      ...scene.nodes[1].style.paint,
-      background: "surface",
-      foreground: "text",
-    });
-    const rendered = requireRender(
-      renderScene(lightScene, {
-        styleEnvironment: { colorScheme: "light" },
-        theme: LIGHT_THEME,
-        viewport: { columns: 20, rows: 4 },
-      }),
+  it("keeps light semantic paints readable", () => {
+    const resolved = requireTheme(resolveTheme(LIGHT_THEME, { colorScheme: "light" }));
+    const environment = requireEnvironment(resolveStyleEnvironment({ colorScheme: "light" }));
+    const lowered = resolveThemePaint(
+      { background: "surface", emphasis: [], foreground: "text" },
+      environment,
+      resolved,
     );
 
-    expect(rendered.theme.mode).toBe("light");
-    expect(resolveThemeColor("text", rendered.theme)).toBe("black");
-    expect(resolveThemeColor("surface", rendered.theme)).toBe("white");
-    expect(resolveThemeColor("raised", rendered.theme)).toBe("cyan");
-    expect(rendered.frame.styles).toContainEqual({
-      attributes: [],
+    expect(resolved.mode).toBe("light");
+    expect(resolveThemeColor("text", resolved)).toBe("black");
+    expect(resolveThemeColor("surface", resolved)).toBe("white");
+    expect(resolveThemeColor("raised", resolved)).toBe("cyan");
+    expect(lowered).toEqual({
       background: "white",
+      emphasis: [],
       foreground: "black",
-      id: "1",
     });
   });
 
@@ -231,30 +146,15 @@ describe("active theme paint resolution", () => {
       colorDepth: "ansi16",
       id: "light-ansi16-test-theme",
     };
-    const lightScene = sceneWithPaint(scene, {
-      ...scene.nodes[1].style.paint,
-      background: "surface",
-      foreground: "text",
-    });
-    const inherited = requireRender(
-      renderScene(lightScene, {
-        styleEnvironment: { colorScheme: "light" },
-        theme: ansi16Theme,
-        viewport: { columns: 20, rows: 4 },
-      }),
-    );
-    const explicit = requireRender(
-      renderScene(lightScene, {
-        styleEnvironment: { colorDepth: "truecolor", colorScheme: "light" },
-        theme: ansi16Theme,
-        viewport: { columns: 20, rows: 4 },
-      }),
+    const inherited = requireTheme(resolveTheme(ansi16Theme, { colorScheme: "light" }));
+    const explicit = requireTheme(
+      resolveTheme(ansi16Theme, { colorDepth: "truecolor", colorScheme: "light" }),
     );
 
-    expect(inherited.theme.colorDepth).toBe("ansi16");
-    expect(inherited.styleEnvironment.colorDepth).toBe("ansi16");
-    expect(explicit.theme.colorDepth).toBe("truecolor");
-    expect(explicit.styleEnvironment.colorDepth).toBe("truecolor");
+    expect(inherited.colorDepth).toBe("ansi16");
+    expect(inherited.noColor).toBe(false);
+    expect(explicit.colorDepth).toBe("truecolor");
+    expect(explicit.noColor).toBe(false);
   });
 
   it("validates typed theme colors and lowers them to route capabilities", () => {
@@ -299,7 +199,7 @@ describe("active theme paint resolution", () => {
     ).toMatchObject({ ok: false, error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" } });
   });
 
-  it("keeps large custom ANSI256 scenes within the lowering budget", () => {
+  it("keeps large custom ANSI256 lowering within the cache budget", () => {
     const custom: StyleTheme = {
       ...DEFAULT_THEME,
       colorDepth: "ansi256",
@@ -319,41 +219,19 @@ describe("active theme paint resolution", () => {
       noColor: false,
       reducedMotion: false,
     };
-    const paint = {
+    const paint: PaintStyle = {
       background: "customBackground",
       emphasis: [],
       foreground: "customForeground",
     };
     const colors = createStyleColorLoweringCache();
+    const first = resolveThemePaint(paint, environment, resolved, colors);
     for (let index = 0; index < 512; index += 1) {
-      resolveThemePaint(paint, environment, resolved, colors);
+      expect(resolveThemePaint(paint, environment, resolved, colors)).toEqual(first);
     }
+    expect(first.background).toMatch(/^ansi256:[0-9]+$/u);
+    expect(first.foreground).toMatch(/^ansi256:[0-9]+$/u);
     expect(colors.values).toHaveLength(2);
-
-    const textNodes = Array.from({ length: 512 }, (_, index) => ({
-      ...scene.nodes[1],
-      id: String(index + 2),
-      props: { ...scene.nodes[1].props, text: "paint" },
-      style: { ...scene.nodes[1].style, paint },
-    }));
-    const largeScene = {
-      ...scene,
-      nodes: [{ ...scene.nodes[0], children: textNodes.map((node) => node.id) }, ...textNodes],
-    } satisfies SceneSnapshot;
-    const rendered = requireRender(
-      renderScene(largeScene, {
-        styleEnvironment: { colorDepth: "ansi256" },
-        theme: custom,
-        viewport: { columns: 20, rows: 4 },
-      }),
-    );
-
-    expect(rendered.frame.styles).toContainEqual({
-      attributes: [],
-      background: resolveThemeColor("customBackground", resolved, "ansi256"),
-      foreground: resolveThemeColor("customForeground", resolved, "ansi256"),
-      id: "1",
-    });
   });
 
   it("hashes canonical resolved themes independent of object insertion order", () => {

@@ -1,26 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  SYTUI_CORE_REVISION,
-  type DeclaredStyle,
-  type SceneNode,
-  type SceneSnapshot,
-} from "@sytui/spec";
+import { type ContractResult } from "@sytui/spec";
 
 import {
   MAX_VIRTUAL_LIST_MATERIALIZED_ROWS,
   VirtualList,
-  renderVirtualList,
   type VirtualListDataSource,
   type VirtualListWindow,
 } from "../src/virtual-list.ts";
-import type { SceneRenderResult } from "../src/render-pipeline.ts";
 
-function requireValue<Value>(
-  result:
-    | { readonly ok: true; readonly value: Value }
-    | { readonly ok: false; readonly error: unknown },
-): Value {
+function requireValue<Value>(result: ContractResult<Value>): Value {
   if (!result.ok) throw new Error("unexpected virtual-list failure");
   return result.value;
 }
@@ -40,14 +29,6 @@ function findRow<Item>(
   const row = window.rows.find((candidate) => candidate.key === key);
   if (row === undefined) throw new Error(`missing row ${key}`);
   return row;
-}
-
-function requireRender(result: ReturnType<typeof renderVirtualList<string>>): SceneRenderResult {
-  if (!result.ok)
-    throw new Error(
-      `unexpected render failure: ${result.error.code} ${JSON.stringify(result.error)}`,
-    );
-  return result.value;
 }
 
 describe("SyTUI framework-owned virtual list", () => {
@@ -209,26 +190,6 @@ describe("SyTUI framework-owned virtual list", () => {
     expect(explicit.revision).toBe(resized.revision + 1n);
   });
 
-  it("renders each width through the canonical scene and CellFrame pipeline", () => {
-    const list = new VirtualList<string>({
-      source: source(10_000),
-      viewport: { columns: 20, rows: 8 },
-      overscan: 2,
-    });
-
-    for (const columns of [20, 40, 80]) {
-      const window = requireValue(list.resize({ columns, rows: 8 }));
-      const rendered = renderVirtualList(list, sceneForWindow, {
-        viewport: { columns, rows: 8 },
-      });
-      const frame = requireRender(rendered).frame;
-      expect(frame.columns).toBe(columns);
-      expect(frame.rows).toBe(8);
-      expect(frame.spans.map((span) => span.text).join("")).toContain("row-0");
-      expect(window.rows.length).toBeLessThanOrEqual(12);
-    }
-  });
-
   it("fails closed for invalid navigation and malformed materialized keys", () => {
     const list = new VirtualList<string>({
       source: source(10),
@@ -255,68 +216,3 @@ describe("SyTUI framework-owned virtual list", () => {
     ).toThrow("overscan must be between 0 and 1024 logical rows");
   });
 });
-
-const layout: DeclaredStyle["layout"] = {
-  direction: "column",
-  gap: 0,
-  height: { kind: "fraction", weight: 1 },
-  overflow: "clip",
-  padding: 0,
-  width: { kind: "fraction", weight: 1 },
-};
-
-const paint: DeclaredStyle["paint"] = {
-  background: "default",
-  emphasis: [],
-  foreground: "default",
-};
-
-const interaction: DeclaredStyle["interaction"] = {
-  disabled: false,
-  focusable: false,
-  pointerEvents: "auto",
-};
-
-function sceneForWindow(window: VirtualListWindow<string>): SceneSnapshot {
-  const rowNodes: SceneNode[] = window.rows.map((row) => ({
-    bindings: [],
-    children: [],
-    id: String(row.index + 2),
-    kind: "Text",
-    portalTarget: null,
-    props: { kind: "text", selectable: true, text: row.item },
-    semantics: null,
-    style: {
-      interaction,
-      layout: { ...layout, height: { kind: "cells", value: row.height } },
-      paint,
-    },
-  }));
-  const root: SceneNode = {
-    bindings: [],
-    children: rowNodes.map((row) => row.id),
-    id: "1",
-    kind: "View",
-    portalTarget: null,
-    props: { kind: "view", label: "virtual list" },
-    semantics: null,
-    style: { interaction, layout, paint },
-  };
-  return {
-    baseRevision: null,
-    nodes: [root, ...rowNodes],
-    roots: [{ nodeId: root.id, surfaceId: "1" }],
-    sessionGeneration: "1",
-    spec: { contractId: "sytui.core", revision: SYTUI_CORE_REVISION },
-    surfaces: [
-      {
-        columns: window.viewport.columns,
-        id: "1",
-        kind: "fullscreen",
-        ownership: "entire-viewport",
-        rows: window.viewport.rows,
-      },
-    ],
-    revision: window.revision.toString(),
-  };
-}
