@@ -374,7 +374,7 @@ export class ComponentTestRenderer<State = unknown> {
         element,
         baseRevision: this.#output === null ? null : this.#revision,
         focusedNodeId:
-          this.#revision === 0n && this.#options.focusedNodeId !== undefined
+          this.#revision === 0n
             ? this.#options.focusedNodeId
             : this.interaction().host.snapshot.focusedNodeId,
         inputSelection: this.#options.inputSelection,

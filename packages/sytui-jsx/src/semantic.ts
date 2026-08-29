@@ -325,7 +325,8 @@ function walkElement(
     draft.node.style,
     state.draftsByHostIdentity,
     hostIdentity,
-    focused,
+    // Preserve generated focus only when no focus context was supplied.
+    state.options.focusedNodeId === undefined ? undefined : focused,
   );
   return id;
 }
