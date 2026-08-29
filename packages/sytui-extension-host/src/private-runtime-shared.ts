@@ -4,18 +4,22 @@ import {
   fstatSync,
   fsyncSync,
   lstatSync,
+  readlinkSync,
   writeSync,
   type Stats,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { dirname, isAbsolute, join, normalize } from "node:path";
 import { decodeUtf8 } from "./trusted-bytes.ts";
 
 const TEST_PRIVATE_RUNTIME_ROOT = process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT;
+const CONFIGURED_PRIVATE_RUNTIME_ROOT =
+  process.env.NODE_ENV === "test" ? (TEST_PRIVATE_RUNTIME_ROOT ?? "/tmp") : tmpdir();
+const CANONICAL_PRIVATE_RUNTIME_ROOT = canonicalPrivateRuntimeRoot(CONFIGURED_PRIVATE_RUNTIME_ROOT);
 
 export const PRIVATE_RUNTIME_ROOT =
-  process.env.NODE_ENV === "test" && TEST_PRIVATE_RUNTIME_ROOT !== undefined
-    ? TEST_PRIVATE_RUNTIME_ROOT
-    : ("/tmp" as const);
+  CANONICAL_PRIVATE_RUNTIME_ROOT ?? CONFIGURED_PRIVATE_RUNTIME_ROOT;
+export const PRIVATE_RUNTIME_CURSOR_DIRECTORY = ".sytui" as const;
 export const PRIVATE_RUNTIME_PREFIX = "sytui-node-worker-" as const;
 export const PRIVATE_RUNTIME_QUARANTINE_PREFIX = "sytui-node-worker-quarantine-" as const;
 export const PRIVATE_RUNTIME_QUARANTINE_PATTERN =
@@ -219,8 +223,97 @@ export function isPrivateRuntimeOwnership(
   return "lockDevice" in ownership && "lockInode" in ownership;
 }
 
+/**
+ * Return the user-owned coordination directory used by the startup cursor.
+ * The caller still has to create and attest the final directory before use.
+ */
+export function privateRuntimeCursorDirectory(): string | null {
+  const uid = currentUserId();
+  if (uid === null) return null;
+  try {
+    const home = homedir();
+    if (!isAbsolute(home)) return null;
+    const canonicalHome = normalize(home);
+    const homeStats = lstatSync(canonicalHome);
+    if (!isPrivateRuntimeCursorParentStats(homeStats)) return null;
+    return join(canonicalHome, PRIVATE_RUNTIME_CURSOR_DIRECTORY);
+  } catch {
+    return null;
+  }
+}
+
+/** Validate the configured runtime root without following a final symlink. */
+export function isPrivateRuntimeRootAttested(): boolean {
+  try {
+    const stats = lstatSync(PRIVATE_RUNTIME_ROOT);
+    return isPrivateRuntimeRootStats(stats);
+  } catch {
+    return false;
+  }
+}
+
 export function currentUserId(): number | null {
   return typeof process.getuid === "function" ? process.getuid() : null;
+}
+
+function canonicalPrivateRuntimeRoot(candidate: string): string | null {
+  if (!isAbsolute(candidate)) return null;
+  const normalized = normalize(candidate);
+  try {
+    const stats = lstatSync(normalized);
+    if (stats.isSymbolicLink()) {
+      if (process.platform !== "darwin" || normalized !== "/tmp") return null;
+      const linkTarget = readlinkSync(normalized);
+      const target = normalize(
+        isAbsolute(linkTarget) ? linkTarget : join(dirname(normalized), linkTarget),
+      );
+      if (target !== "/private/tmp") return null;
+      const targetStats = lstatSync(target);
+      return isPrivateRuntimeSystemTempStats(targetStats) ? target : null;
+    }
+    return isPrivateRuntimeRootStats(stats) ? normalized : null;
+  } catch {
+    return null;
+  }
+}
+
+function isPrivateRuntimeRootStats(stats: Stats): boolean {
+  return isPrivateRuntimeUserDirectoryStats(stats) || isPrivateRuntimeSystemTempStats(stats);
+}
+
+function isPrivateRuntimeUserDirectoryStats(stats: Stats): boolean {
+  const uid = currentUserId();
+  return (
+    stats.isDirectory() &&
+    uid !== null &&
+    stats.uid === uid &&
+    (stats.mode & 0o077) === 0 &&
+    Number.isSafeInteger(stats.dev) &&
+    Number.isSafeInteger(stats.ino)
+  );
+}
+
+function isPrivateRuntimeCursorParentStats(stats: Stats): boolean {
+  const uid = currentUserId();
+  return (
+    stats.isDirectory() &&
+    uid !== null &&
+    stats.uid === uid &&
+    (stats.mode & 0o022) === 0 &&
+    Number.isSafeInteger(stats.dev) &&
+    Number.isSafeInteger(stats.ino)
+  );
+}
+
+function isPrivateRuntimeSystemTempStats(stats: Stats): boolean {
+  return (
+    stats.isDirectory() &&
+    stats.uid === 0 &&
+    (stats.mode & 0o0777) === 0o777 &&
+    (stats.mode & 0o1000) !== 0 &&
+    Number.isSafeInteger(stats.dev) &&
+    Number.isSafeInteger(stats.ino)
+  );
 }
 
 export function isErrno(cause: unknown, code: string): boolean {

@@ -30,6 +30,7 @@ import {
   consumeCleanupBudget,
   isPrivateRuntimeDirectoryStats,
   isPrivateRuntimeLockStats,
+  isPrivateRuntimeRootAttested,
   isPrivateRuntimeOwnership,
   isErrno,
   matchesPrivateRuntimeDirectoryOwnership,
@@ -88,6 +89,7 @@ export {
   hasCleanupBudget,
   isPrivateRuntimeDirectoryStats,
   isPrivateRuntimeLockStats,
+  isPrivateRuntimeRootAttested,
   samePrivateRuntimeDirectoryOwnership,
   writePrivateRuntimeBytes,
 } from "./private-runtime-shared.ts";
@@ -212,6 +214,7 @@ function createPrivateRuntimeQuarantine(
   let trash: string | null = null;
   let trashOwnership: PrivateRuntimeDirectoryOwnership | null = null;
   try {
+    if (!isPrivateRuntimeRootAttested()) throw new Error("private runtime root is not attested");
     const quarantinePid = privateRuntimeOwnerPid(ownerBytes);
     if (quarantinePid === null) throw new Error("private runtime quarantine owner is invalid");
     parent = mkdtempSync(

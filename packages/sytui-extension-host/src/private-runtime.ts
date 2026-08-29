@@ -20,6 +20,7 @@ import {
   hasCleanupBudget,
   isPrivateRuntimeDirectoryStats,
   isPrivateRuntimeLockStats,
+  isPrivateRuntimeRootAttested,
   removePrivateRuntimeDirectory,
   reclaimPrivateRuntimeQuarantine,
   samePrivateRuntimeDirectoryOwnership,
@@ -105,9 +106,12 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
   let lockDescriptor: number | null = null;
   try {
     initializePrivateRuntime();
+    if (!isPrivateRuntimeRootAttested()) return null;
     directory = mkdtempSync(
       join(PRIVATE_RUNTIME_ROOT, `${PRIVATE_RUNTIME_PREFIX}${String(hostProcessIdValue())}-`),
     );
+    directoryOwnership = capturePrivateRuntimeDirectoryOwnership(directory);
+    if (directoryOwnership === null) throw new Error("private Node worker directory is invalid");
     lockDescriptor = openSync(
       join(directory, PRIVATE_RUNTIME_OWNER_FILE),
       constants.O_RDWR | constants.O_CREAT | constants.O_EXCL | PRIVATE_RUNTIME_NOFOLLOW,
@@ -122,8 +126,6 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
     );
     const lockStats = fstatSync(lockDescriptor, { bigint: false });
     if (!isPrivateRuntimeLockStats(lockStats)) throw new Error("private owner record is invalid");
-    directoryOwnership = capturePrivateRuntimeDirectoryOwnership(directory);
-    if (directoryOwnership === null) throw new Error("private Node worker directory is invalid");
     const finalDirectory = capturePrivateRuntimeDirectoryOwnership(directory);
     if (
       finalDirectory === null ||

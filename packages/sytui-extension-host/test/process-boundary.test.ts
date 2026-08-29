@@ -4,6 +4,7 @@ import {
   closeSync,
   existsSync,
   fstatSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -930,6 +931,53 @@ describe("production process boundary launchers", () => {
     },
   );
 
+  it.skipIf(process.platform !== "darwin")(
+    "attests the macOS temporary-root symlink before production cleanup",
+    async () => {
+      const home = mkdtempSync(join(tmpdir(), "sytui-production-home-"));
+      const sharedUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-shared.ts", import.meta.url)),
+      ).href;
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { lstatSync } from "node:fs";',
+        `const { PRIVATE_RUNTIME_ROOT, isPrivateRuntimeRootAttested } = await import(${JSON.stringify(sharedUrl)});`,
+        `const { createPrivateRuntimeLease, releasePrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const lease = createPrivateRuntimeLease();",
+        "if (lease === null) process.exit(71);",
+        "const target = lstatSync(PRIVATE_RUNTIME_ROOT);",
+        "const link = lstatSync('/tmp');",
+        "releasePrivateRuntimeLease(lease);",
+        "process.stdout.write(JSON.stringify({ root: PRIVATE_RUNTIME_ROOT, attested: isPrivateRuntimeRootAttested(), link: link.isSymbolicLink(), targetRoot: target.uid === 0, targetDirectory: target.isDirectory(), targetMode: (target.mode & 0o7777) === 0o1777 }));",
+      ].join("\n");
+      try {
+        const result = await runConcurrentWorkerProbe(source, {
+          ...process.env,
+          NODE_ENV: "production",
+          TMPDIR: "/tmp",
+          HOME: home,
+          NODE_OPTIONS: "",
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            root: "/private/tmp",
+            attested: true,
+            link: true,
+            targetRoot: true,
+            targetDirectory: true,
+            targetMode: true,
+          }),
+        );
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.skipIf(process.platform === "win32")(
     "retains ownership across a bounded mid-removal failure and retries it",
     async () => {
@@ -1118,6 +1166,87 @@ describe("production process boundary launchers", () => {
         rmSync(runtimeRoot, { recursive: true, force: true });
       }
     },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "recovers a deleted, replaced, corrupted, and reordered anchor across bounded scans",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-anchor-recovery-"));
+      const probeEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+        TMPDIR: runtimeRoot,
+        SYTUI_SCAVENGE_REMOVE: "0",
+      };
+      const scavengeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync, readdirSync, rmSync } from "node:fs";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        `const { scavengePrivateRuntimeDirectories } = await import(${JSON.stringify(scavengeUrl)});`,
+        "const remove = process.env.SYTUI_SCAVENGE_REMOVE === '1';",
+        "scavengePrivateRuntimeDirectories((directory) => { if (remove) rmSync(directory, { recursive: true, force: true }); }, (directory) => { if (remove) rmSync(directory, { recursive: true, force: true }); });",
+        "const remaining = readdirSync(root).filter((name) => /^sytui-node-worker-\\d+-[A-Za-z0-9]+$/u.test(name)).length;",
+        "process.stdout.write(JSON.stringify({ remaining, cursor: existsSync(`${root}/.sytui-scavenge-cursor`) }));",
+      ].join("\n");
+      try {
+        const directories = Array.from({ length: 9_000 }, (_, index) => {
+          const directory = join(runtimeRoot, `sytui-node-worker-1-${String(index)}`);
+          mkdirSync(directory, 0o700);
+          return directory;
+        });
+        const initial = await runConcurrentWorkerProbe(source, probeEnvironment);
+        expect(initial.status).toBe(0);
+        expect(initial.stderr).toBe("");
+        const initialState = parseBoundedScavengingResult(initial.stdout);
+        expect(initialState.remaining).toBe(directories.length);
+        const cursor = readFileSync(join(runtimeRoot, ".sytui-scavenge-cursor"), "utf8");
+        const anchorName = /^sytui-scavenge-cursor-v2\nname=([A-Za-z0-9._-]+)\n/u.exec(cursor)?.[1];
+        expect(anchorName).toBeDefined();
+        const anchor = join(runtimeRoot, String(anchorName));
+        rmSync(anchor, { recursive: true, force: true });
+        mkdirSync(anchor, 0o700);
+        mkdtempSync(join(runtimeRoot, "sytui-node-worker-1-"));
+
+        const replaced = await runConcurrentWorkerProbe(source, {
+          ...probeEnvironment,
+          SYTUI_SCAVENGE_REMOVE: "1",
+        });
+        expect(replaced.status).toBe(0);
+        expect(replaced.stderr).toBe("");
+        expect(parseBoundedScavengingResult(replaced.stdout).remaining).toBe(
+          directories.length + 1,
+        );
+
+        writeFileSync(join(runtimeRoot, ".sytui-scavenge-cursor"), "corrupted\n");
+        let remaining = parseBoundedScavengingResult(
+          (
+            await runConcurrentWorkerProbe(source, {
+              ...probeEnvironment,
+              SYTUI_SCAVENGE_REMOVE: "1",
+            })
+          ).stdout,
+        ).remaining;
+        expect(remaining).toBeLessThan(directories.length + 1);
+        for (let attempt = 0; attempt < 20; attempt += 1) {
+          const result = await runConcurrentWorkerProbe(source, {
+            ...probeEnvironment,
+            SYTUI_SCAVENGE_REMOVE: "1",
+          });
+          expect(result.status).toBe(0);
+          expect(result.stderr).toBe("");
+          const next = parseBoundedScavengingResult(result.stdout).remaining;
+          expect(next).toBeLessThanOrEqual(remaining);
+          remaining = next;
+        }
+        expect(remaining).toBe(0);
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+    30_000,
   );
 
   it.skipIf(!supportedNodeWorkerRuntime)(
