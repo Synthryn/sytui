@@ -129,6 +129,8 @@ export interface NativeOrchestratorOptions {
 }
 
 const DEFAULT_MAX_PENDING = 64;
+const NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION =
+  "SYTUI_NAPI_INVALID_STATE: native terminal output is desynchronized; submit a full-frame recovery commit";
 const INITIAL_REASON: NativeOrchestratorReconcileReason = Object.freeze({ kind: "initial" });
 
 interface NativeOrchestratorPendingResize {
@@ -147,6 +149,21 @@ function bounded(value: number | undefined, fallback: number, name: string): num
 
 function nativeOrchestratorError(error: unknown): Error {
   return nativeFailure(error, "native orchestrator failed");
+}
+
+type NativePreAdmissionDesyncRejection = Error & {
+  readonly message: typeof NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION;
+};
+
+function isNativePreAdmissionDesyncRejection(
+  error: unknown,
+): error is NativePreAdmissionDesyncRejection {
+  if (!isNativeError(error)) return false;
+  try {
+    return error.message === NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -218,7 +235,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       },
       deliverRecords: (records, admissions) => this.#onInputRecords?.(records, admissions),
       replayResize: () => this.#replayPendingResize(),
-      onReplayError: (error) => this.#recordError(error),
+      onReplayError: (error) => this.#scheduleFatalDisposal(error),
       onReleased: () => {
         this.#resolveIdleIfReady();
         this.#schedule();
@@ -590,6 +607,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     if (this.#closed) return;
     if (this.#shouldAdmitCommit?.(submission) === false) return;
     if (!this.#recoveryFence.paused && this.#isRecoveryPaused()) {
+      if (this.#closed) return;
       this.#queueReconciliation(submission, reason);
       return;
     }
@@ -598,7 +616,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     try {
       acknowledgement = this.#commit(submission);
     } catch (error: unknown) {
-      if (this.#queueRejectedRecoverySubmission(submission, reason, error)) return;
+      if (isNativePreAdmissionDesyncRejection(error)) {
+        if (this.#queueRejectedRecoverySubmission(submission, reason, error)) return;
+      }
       throw error;
     }
     this.#recordCommitAdmission(acknowledgement, reason, submission);
@@ -616,7 +636,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       this.#scheduleFatalDisposal(error);
       return true;
     }
-    if (transaction === null) return false;
+    if (transaction === null) {
+      this.#scheduleFatalDisposal(cause);
+      return true;
+    }
     const barrier = this.#recoveryFence.begin(transaction, cause);
     if (barrier === null) {
       this.#scheduleFatalDisposal(
@@ -657,8 +680,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#lastError ??= failure;
     this.#terminalFailure ??= failure;
     this.#admission.clear();
-    this.#resizePending = null;
-    this.#clearRecoveryState();
     if (!this.#closed) {
       reportNativeTerminalFailure(
         this.#onTerminalFailure,
@@ -752,12 +773,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     while (this.#resizePending !== null && !this.#closed) {
       const resize = this.#resizePending;
       this.#resizePending = null;
-      try {
-        const acknowledgement = this.#session.resize(resize.columns, resize.rows);
-        await this.#onResizeAcknowledged?.(acknowledgement, resize.origin);
-      } catch (error: unknown) {
-        this.#recordError(error);
-      }
+      const acknowledgement = this.#session.resize(resize.columns, resize.rows);
+      await this.#onResizeAcknowledged?.(acknowledgement, resize.origin);
     }
   }
 
