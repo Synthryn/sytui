@@ -202,6 +202,7 @@ export class NativeComponentRenderer {
       const recovery = this.#admitEncodedCommit(admitted.bytes, {
         ...admitted.context,
         fullFrame: true,
+        recoveryOfTransaction: admitted.acknowledgement.transaction,
       });
       waitForNativeCommit(this.#session, recovery.acknowledgement.transaction);
       try {
@@ -224,6 +225,7 @@ export class NativeComponentRenderer {
       const recovery = this.#admitEncodedCommit(admitted.bytes, {
         ...admitted.context,
         fullFrame: true,
+        recoveryOfTransaction: admitted.acknowledgement.transaction,
       });
       await waitForNativeCommitAsync(this.#session, recovery.acknowledgement.transaction);
       try {

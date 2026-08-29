@@ -520,7 +520,7 @@ describe("native orchestrator", () => {
     expect(String(errors[0])).toContain("admission capacity exhausted");
 
     releaseAcknowledgement?.();
-    await initialFlush;
+    await expect(initialFlush).rejects.toThrow("admission capacity exhausted");
     expect(acknowledgements).toBe(1);
     await orchestrator.disposeAsync();
   });
@@ -529,10 +529,14 @@ describe("native orchestrator", () => {
     const source = new FakeSource();
     const fixture = fakeSession({ appliedCommits: true, drainErrorTransaction: "1" });
     const errors: unknown[] = [];
+    const admissions: Array<readonly [string, string | undefined]> = [];
     const orchestrator = createNativeOrchestrator({
       source,
       session: fixture.session,
       maxPending: 1,
+      onCommitAdmitted: (acknowledgement, _submission, recoveryFor) => {
+        admissions.push([acknowledgement.transaction, recoveryFor]);
+      },
       onError: (error) => {
         errors.push(error);
       },
@@ -546,6 +550,10 @@ describe("native orchestrator", () => {
 
     await orchestrator.flush();
     expect(fixture.commits).toEqual([Uint8Array.of(1), Uint8Array.of(9)]);
+    expect(admissions).toEqual([
+      ["1", undefined],
+      ["2", "1"],
+    ]);
     expect(orchestrator.closed).toBe(false);
 
     source.emit(2n);
@@ -635,7 +643,7 @@ describe("native orchestrator", () => {
     expect(acknowledgedTransactions).toEqual(["reused"]);
 
     releaseAcknowledgement?.();
-    await initialFlush;
+    await expect(initialFlush).rejects.toThrow("admission transaction collision");
     expect(acknowledgedTransactions).toEqual(["reused"]);
     await orchestrator.disposeAsync();
     expect(fixture.session.pendingEvents()).toBe(0);
@@ -665,7 +673,7 @@ describe("native orchestrator", () => {
       },
     });
 
-    await orchestrator.flush();
+    await expect(orchestrator.flush()).rejects.toThrow("admission observer failed");
 
     expect(fixture.commits).toHaveLength(1);
     expect(orchestrator.closed).toBe(true);

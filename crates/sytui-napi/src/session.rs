@@ -142,6 +142,7 @@ pub(super) struct CommitContext {
     capability_snapshot: Option<ParsedCapabilitySnapshot>,
     modes: Option<ParsedTerminalModes>,
     pub(super) full_frame: bool,
+    pub(super) recovery_of_transaction: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,6 +203,7 @@ impl Default for CommitContext {
             capability_snapshot: None,
             modes: None,
             full_frame: false,
+            recovery_of_transaction: None,
         }
     }
 }
@@ -308,6 +310,15 @@ impl CommitContext {
             context.capability_snapshot.map(parse_capability_snapshot).transpose()?;
         let modes = context.modes.as_ref().map(parse_terminal_modes);
         let full_frame = context.full_frame.unwrap_or(false);
+        let recovery_of_transaction = context
+            .recovery_of_transaction
+            .map(|value| parse(value, "commit recovery transaction"))
+            .transpose()?;
+        if recovery_of_transaction.is_some() && !full_frame {
+            return Err(BindingError::invalid_input(
+                "commit recovery transaction requires a full-frame commit",
+            ));
+        }
         Ok(Self {
             session_generation: parse(
                 context.session_generation,
@@ -326,6 +337,7 @@ impl CommitContext {
             capability_snapshot,
             modes,
             full_frame,
+            recovery_of_transaction,
         })
     }
 
@@ -540,6 +552,7 @@ struct PendingCommit {
     context: CommitContext,
     viewport: ViewportSnapshot,
     transaction: u64,
+    recovery_for: Option<u64>,
 }
 
 #[derive(Debug, Clone)]
@@ -655,6 +668,7 @@ pub(super) struct SessionState {
     worker_failure: Option<BindingError>,
     output_desynchronized: bool,
     full_frame_pending: bool,
+    recovery_transaction: Option<u64>,
     work: VecDeque<PendingWork>,
     completed: VecDeque<CompletedCommit>,
     completed_input: VecDeque<CompletedInput>,
@@ -691,6 +705,7 @@ impl SessionState {
             worker_failure: None,
             output_desynchronized: false,
             full_frame_pending: false,
+            recovery_transaction: None,
             work: VecDeque::new(),
             completed: VecDeque::new(),
             completed_input: VecDeque::new(),
@@ -735,6 +750,7 @@ impl SessionState {
         self.next_input_admission = 1;
         self.output.clear();
         self.full_frame_pending = false;
+        self.recovery_transaction = None;
         self.last_failed_commit_transaction = None;
         self.last_failed_commit_requires_recovery = false;
         Ok(())
@@ -1203,7 +1219,11 @@ fn worker_loop(
                         .work
                         .iter()
                         .position(|work| {
-                            matches!(work, PendingWork::Commit(pending) if pending.context.full_frame)
+                            matches!(
+                                work,
+                                PendingWork::Commit(pending)
+                                    if pending.recovery_for.is_some()
+                            )
                         })
                         .and_then(|index| guard.work.remove(index))
                 } else {
@@ -1258,6 +1278,7 @@ fn execute_commit(
     runtime.wait_for_render_release();
 
     let full_frame = pending.context.full_frame;
+    let recovery_for = pending.recovery_for;
     let transaction = pending.transaction;
     let mut candidate = runtime.engine.clone();
     if full_frame {
@@ -1290,7 +1311,7 @@ fn execute_commit(
     };
     let revision = frame.revision();
     let applied_witness = event.applied.clone();
-    let recovery_context = full_frame.then(|| pending.context.clone());
+    let recovery_context = recovery_for.map(|_| pending.context.clone());
 
     let output_len = output.len();
     let output_frame = pending.context.frame.clone().map_or_else(
@@ -1358,9 +1379,10 @@ fn execute_commit(
                 ansi_spans,
             });
         }
-        if full_frame {
+        if recovery_for.is_some() {
             guard.output_desynchronized = false;
             guard.full_frame_pending = false;
+            guard.recovery_transaction = None;
             if let Some(context) = recovery_context.as_ref() {
                 refresh_pending_input_witness(&mut guard, &candidate, transaction, context);
             }
@@ -1579,6 +1601,11 @@ fn publish_worker_outcome(
             guard.worker_failure = Some(error.clone());
         }
         guard.output_desynchronized |= output_desynchronized;
+        if output_desynchronized {
+            if let Some(transaction) = transaction {
+                guard.recovery_transaction.get_or_insert(transaction);
+            }
+        }
         if !preserve_work {
             guard.work.clear();
             guard.completed_input.clear();
@@ -2253,6 +2280,7 @@ impl NativeSession {
                 capability_snapshot: None,
                 modes: None,
                 full_frame: None,
+                recovery_of_transaction: None,
             },
         )
     }
@@ -2288,10 +2316,28 @@ impl NativeSession {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
             state.ensure_worker_available()?;
-            if state.output_desynchronized && !context.full_frame {
-                return Err(output_recovery_error());
-            }
-            let recovery = state.output_desynchronized && context.full_frame;
+            let recovery_transaction = state.recovery_transaction;
+            let recovery = if state.output_desynchronized {
+                if !context.full_frame
+                    || context.recovery_of_transaction != recovery_transaction
+                    || recovery_transaction.is_none()
+                {
+                    return Err(output_recovery_error());
+                }
+                if context.recovery_of_transaction == Some(transaction) {
+                    return Err(BindingError::invalid_input(
+                        "native recovery commit must use a new transaction",
+                    ));
+                }
+                true
+            } else {
+                if context.recovery_of_transaction.is_some() {
+                    return Err(BindingError::invalid_state(
+                        "native recovery commit has no desynchronized output to recover",
+                    ));
+                }
+                false
+            };
             if recovery && state.full_frame_pending {
                 return Err(output_recovery_error());
             }
@@ -2308,6 +2354,7 @@ impl NativeSession {
                 context,
                 viewport,
                 transaction,
+                recovery_for: recovery_transaction.filter(|_| recovery),
             }));
             // A recovery commit is the only work that can run while output is
             // desynchronized. It must publish a fresh wake edge even though
@@ -3511,6 +3558,7 @@ mod viewport_tests {
             capability_snapshot: None,
             modes: None,
             full_frame: None,
+            recovery_of_transaction: None,
         }
     }
 

@@ -1022,7 +1022,10 @@ describe("native public facade bridge", () => {
 
     expect(session.commits).toHaveLength(3);
     expect(session.commits[2]).toEqual(session.commits[1]);
-    expect(session.contexts[2]).toMatchObject({ fullFrame: true });
+    expect(session.contexts[2]).toMatchObject({
+      fullFrame: true,
+      recoveryOfTransaction: "2",
+    });
     expect(errors).toHaveLength(1);
     expect(bridge.lastError).toBe(null);
     expect(session.isDisposed()).toBe(false);

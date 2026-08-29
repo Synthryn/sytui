@@ -1,4 +1,4 @@
-import type { NativeCommitSubmission } from "@sytui/host-node";
+import type { NativeSliceCommitRecovery } from "@sytui/host-node";
 
 import type {
   NativeFacadePendingCommit,
@@ -14,7 +14,7 @@ export function handleNativeFacadeCommitFailure(options: {
   readonly pendingPublications: NativeFacadePendingPublication[];
   readonly recoveryTransactions: Set<string>;
   readonly onRecoverableError: (error: unknown) => void;
-}): NativeCommitSubmission | undefined {
+}): NativeSliceCommitRecovery | undefined {
   const { transaction } = options;
   const pending = transaction === null ? undefined : options.pendingCommits.get(transaction);
   const recoveryReplay = transaction !== null && options.recoveryTransactions.has(transaction);
@@ -29,8 +29,15 @@ export function handleNativeFacadeCommitFailure(options: {
     options.onRecoverableError(options.error);
     options.recoveryTransactions.add(transaction);
     return Object.freeze({
-      bytes: new Uint8Array(pending.bytes),
-      context: Object.freeze({ ...pending.context, fullFrame: true }),
+      submission: Object.freeze({
+        bytes: new Uint8Array(pending.bytes),
+        context: Object.freeze({
+          ...pending.context,
+          fullFrame: true,
+          recoveryOfTransaction: transaction,
+        }),
+      }),
+      recoveryFor: transaction,
     });
   }
   if (options.recoveryRequired === true) {

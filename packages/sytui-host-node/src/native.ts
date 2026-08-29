@@ -189,6 +189,8 @@ export interface NativeCommitContext {
   readonly modes?: NativeTerminalModes;
   /** Require a complete repaint after uncertain native output progress. */
   readonly fullFrame?: boolean;
+  /** Transaction whose uncertain output this full-frame commit recovers. */
+  readonly recoveryOfTransaction?: string;
 }
 
 /** A mutation submission with the witness used to produce its frame. */
@@ -523,6 +525,7 @@ function nativeOptionalInputMethods(
                 context.capabilitySnapshot,
                 context.modes,
                 context.fullFrame,
+                context.recoveryOfTransaction,
               ),
               artifactPath,
               invalidNativeArtifact,

@@ -412,12 +412,18 @@ export class NativeFacadeBridge<State> {
             routeBridge.suppressResizeSequence(acknowledgement.sequence);
           }
         },
-        onCommitAdmitted: (acknowledgement): void => {
+        onCommitAdmitted: (acknowledgement, submission, recoveryFor): void => {
           registerNativeFacadeCommit(
             acknowledgement.transaction,
             this.#pendingCommitQueue,
             this.#pendingCommits,
+            submission,
+            recoveryFor,
           );
+          if (recoveryFor !== undefined) {
+            this.#nativeRecoveryTransactions.delete(recoveryFor);
+            this.#nativeRecoveryTransactions.add(acknowledgement.transaction);
+          }
         },
         onCommitFailure: (transaction, recoveryRequired, error) =>
           handleNativeFacadeCommitFailure({

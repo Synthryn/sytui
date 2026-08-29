@@ -369,6 +369,9 @@ export type {
   NativeSliceInputRecordHandler,
   NativeSliceMacrotaskScheduler,
   NativeSlicePriority,
+  NativeSliceCommitRecoveryEnvelope,
+  NativeSliceCommitSubmission,
+  NativeSliceCommitRecovery,
   NativeSliceSchedulerOptions,
 } from "./native-scheduler.ts";
 export { createNativeCallbackRegistry, NativeCallbackRegistry } from "./callback-registry.ts";

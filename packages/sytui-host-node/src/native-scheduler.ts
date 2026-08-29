@@ -7,7 +7,22 @@ import type {
   NativeSessionHandle,
 } from "./native.ts";
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
-import { decodeSemanticEventBatch, type SemanticEventBatch } from "./event-decoder.ts";
+import type { SemanticEventBatch } from "./event-decoder.ts";
+import {
+  drainNativeCommitEvents,
+  drainNativeInputSource,
+  type NativeSliceSourceDrainResult,
+} from "./native-scheduler-drain.ts";
+import type {
+  NativeSliceCommitRecovery,
+  NativeSliceCommitSubmission,
+} from "./native-scheduler-types.ts";
+
+export type {
+  NativeSliceCommitRecovery,
+  NativeSliceCommitRecoveryEnvelope,
+  NativeSliceCommitSubmission,
+} from "./native-scheduler-types.ts";
 
 export type NativeSliceMacrotaskScheduler = (task: () => void) => void;
 export type NativeSlicePriority = "input" | "commit" | "fair";
@@ -27,9 +42,6 @@ export type NativeSliceInputRecordHandler = (
   admissions?: readonly NativeInputAdmission[],
 ) => void | Promise<void>;
 
-/** A commit to submit after recovering from an uncertain output write. */
-export type NativeSliceCommitRecovery = NativeCommitSubmission | Uint8Array;
-
 export interface NativeSliceSchedulerOptions {
   readonly session: NativeSessionHandle;
   readonly maxDrain?: number;
@@ -46,7 +58,8 @@ export interface NativeSliceSchedulerOptions {
   /** Records queue admission; frame acknowledgement is delivered by the orchestrator. */
   readonly onCommitAdmitted?: (
     acknowledgement: NativeCommitAcknowledgement,
-    submission?: NativeSliceCommitRecovery,
+    submission?: NativeSliceCommitSubmission,
+    recoveryFor?: string,
   ) => void;
   /**
    * Settles an admission after a native commit fails before producing an event.
@@ -58,6 +71,8 @@ export interface NativeSliceSchedulerOptions {
     recoveryRequired?: boolean,
     error?: unknown,
   ) => NativeSliceCommitRecovery | null | undefined | void;
+  /** Reports a terminal recovery failure before scheduler disposal begins. */
+  readonly onTerminalFailure?: (error: unknown) => void;
   /** Routes token-bearing input to callbacks owned by the host registry. */
   readonly callbackRegistry?: NativeCallbackRegistry;
   /** Initial source preference when both native queues have work. */
@@ -92,34 +107,6 @@ const DEFAULT_MACROTASK_SCHEDULER: NativeSliceMacrotaskScheduler = (task) => {
   setTimeout(task, 0);
 };
 
-type InputDecodeResult =
-  | Readonly<{ readonly ok: true; readonly batch: SemanticEventBatch }>
-  | Readonly<{ readonly ok: false; readonly error: unknown }>;
-
-function decodeInput(bytes: Uint8Array): InputDecodeResult {
-  try {
-    return { ok: true, batch: decodeSemanticEventBatch(bytes) };
-  } catch (error: unknown) {
-    return { ok: false, error };
-  }
-}
-
-function emptyDrainResult(): Readonly<{
-  readonly source: null;
-  readonly commitDrained: 0;
-  readonly inputDrained: 0;
-  readonly failures: 0;
-  readonly acknowledgement: null;
-}> {
-  return {
-    source: null,
-    commitDrained: 0,
-    inputDrained: 0,
-    failures: 0,
-    acknowledgement: null,
-  };
-}
-
 function boundedDrain(value: number | undefined): number {
   if (value === undefined) return DEFAULT_MAX_DRAIN;
   if (!Number.isSafeInteger(value) || value <= 0) {
@@ -140,6 +127,7 @@ export class NativeSliceScheduler {
   readonly #onInputRecords: NativeSliceSchedulerOptions["onInputRecords"];
   readonly #onCommitAdmitted: NativeSliceSchedulerOptions["onCommitAdmitted"];
   readonly #onCommitFailure: NativeSliceSchedulerOptions["onCommitFailure"];
+  readonly #onTerminalFailure: NativeSliceSchedulerOptions["onTerminalFailure"];
   readonly #callbackRegistry: NativeSliceSchedulerOptions["callbackRegistry"];
   readonly #onError: NativeSliceSchedulerOptions["onError"];
   readonly #onDrainError: NativeSliceSchedulerOptions["onDrainError"];
@@ -169,6 +157,11 @@ export class NativeSliceScheduler {
   #followupScheduled: object | null = null;
   #nextPriority: "input" | "commit";
   #terminalDisposalScheduled = false;
+  #terminalFailureNotified = false;
+  readonly #recoveryLineage = new Map<
+    string,
+    Readonly<{ readonly recoveryFor: string; readonly cause: unknown }>
+  >();
 
   constructor(options: NativeSliceSchedulerOptions) {
     this.#session = options.session;
@@ -181,6 +174,7 @@ export class NativeSliceScheduler {
     this.#onInputRecords = options.onInputRecords;
     this.#onCommitAdmitted = options.onCommitAdmitted;
     this.#onCommitFailure = options.onCommitFailure;
+    this.#onTerminalFailure = options.onTerminalFailure;
     this.#callbackRegistry = options.callbackRegistry;
     const initialPriority = options.priority ?? "fair";
     if (!isPriority(initialPriority)) {
@@ -289,6 +283,7 @@ export class NativeSliceScheduler {
     if (this.#disposeOperation !== null) return;
     this.#closed = true;
     this.#wakePending = false;
+    this.#recoveryLineage.clear();
     const failures = this.clearWakeHandler();
     const active = this.#active;
     if (active === null) {
@@ -328,6 +323,7 @@ export class NativeSliceScheduler {
     if (this.#disposeOperation !== null) return;
     this.#closed = true;
     this.#wakePending = false;
+    this.#recoveryLineage.clear();
     const failures = this.clearWakeHandler();
     failures.push(...this.disposeSession(), ...this.#lateFailures);
     const error = aggregateDisposeFailures(uniqueFailures(failures));
@@ -575,16 +571,27 @@ export class NativeSliceScheduler {
     reject?.(this.#idleFailure);
   }
 
-  async #drainSource(source: "input" | "commit"): Promise<{
-    readonly source: NativeSlicePriority | null;
-    readonly commitDrained: number;
-    readonly inputDrained: number;
-    readonly failures: number;
-    readonly acknowledgement: NativeCommitAcknowledgement | null;
-  }> {
-    if (source === "input") return this.#drainInputSource();
+  async #drainSource(source: "input" | "commit"): Promise<NativeSliceSourceDrainResult> {
+    if (source === "input") {
+      return drainNativeInputSource({
+        session: this.#session,
+        maxDrain: this.#maxDrain,
+        callbackRegistry: this.#callbackRegistry,
+        onInput: this.#onInput,
+        onInputRecords: this.#onInputRecords,
+        reportInputError: (error) => this.#reportInputError(error),
+      });
+    }
 
-    const events = this.#drainCommitEvents();
+    const events = drainNativeCommitEvents({
+      session: this.#session,
+      maxDrain: this.#maxDrain,
+      onCommitFailure: this.#onCommitFailure,
+      onCommitAdmitted: this.#onCommitAdmitted,
+      commit: (submission) => this.#commit(submission),
+      recoveryLineage: this.#recoveryLineage,
+      failTerminal: (error) => this.#failTerminal(error),
+    });
     if (events.length === 0) {
       return {
         source: null,
@@ -626,6 +633,9 @@ export class NativeSliceScheduler {
           const nextBatch = await this.#reconcile(reconciliation);
           if (!this.#closed && !(this.#signal?.aborted ?? false) && nextBatch !== null) {
             acknowledgement = this.#commit(nextBatch);
+            if (!acknowledgement.accepted) {
+              throw new Error("native session rejected an admitted commit");
+            }
             this.#onCommitAdmitted?.(acknowledgement, nextBatch);
           }
         } catch (error: unknown) {
@@ -643,102 +653,16 @@ export class NativeSliceScheduler {
     };
   }
 
-  async #drainInputSource(): Promise<{
-    readonly source: NativeSlicePriority | null;
-    readonly commitDrained: number;
-    readonly inputDrained: number;
-    readonly failures: number;
-    readonly acknowledgement: NativeCommitAcknowledgement | null;
-  }> {
-    const drained =
-      this.#session.drainInputEventsWithProvenance?.(this.#maxDrain) ??
-      Object.freeze({
-        bytes: this.#session.drainInputEvents(this.#maxDrain),
-        admissions: undefined,
-      });
-    const bytes = drained.bytes;
-    if ("events" in drained && drained.events !== undefined) {
-      if (drained.events.length === 0) return emptyDrainResult();
-      let failures = 0;
-      if (this.#onInputRecords === undefined) {
-        await this.#reportInputError(
-          new Error("native parser records arrived without an input-record handler"),
-        );
-        failures += 1;
-      } else {
-        try {
-          await this.#onInputRecords(drained.events, drained.admissions);
-        } catch (error: unknown) {
-          failures += 1;
-          await this.#reportInputError(error);
-        }
-      }
-      return {
-        source: "input",
-        commitDrained: 0,
-        inputDrained: drained.events.length,
-        failures,
-        acknowledgement: null,
-      };
-    }
-    if (bytes.byteLength === 0) return emptyDrainResult();
-    const decoded = decodeInput(bytes);
-    if (!decoded.ok) {
-      await this.#reportInputError(decoded.error);
-      return { ...emptyDrainResult(), source: "input", failures: 1 };
-    }
-    const batch = decoded.batch;
-    if (batch.events.length === 0) return emptyDrainResult();
-    let failures = 0;
-    this.#callbackRegistry?.enqueue(batch);
-    if (this.#onInput !== undefined) {
-      try {
-        await this.#onInput(batch, drained.admissions);
-      } catch (error: unknown) {
-        failures += 1;
-        await this.#reportInputError(error);
-      }
-    }
-    return {
-      source: "input",
-      commitDrained: 0,
-      inputDrained: batch.events.length,
-      failures,
-      acknowledgement: null,
-    };
-  }
-
-  #drainCommitEvents(): readonly NativeSemanticEvent[] {
-    try {
-      return this.#session.drainEvents(this.#maxDrain);
-    } catch (error: unknown) {
-      const recoveryState = this.#session.failedCommitRequiresRecovery?.();
-      const transaction = this.#session.failedCommitTransaction?.() ?? null;
-      const recoveryRequired = recoveryState ?? transaction !== null;
-      let recovery: NativeSliceCommitRecovery | null | undefined | void;
-      try {
-        recovery = this.#onCommitFailure?.(transaction, recoveryRequired, error);
-      } catch (failure: unknown) {
-        if (recoveryRequired) this.#failTerminal(failure);
-        throw failure;
-      }
-      if (recovery !== undefined && recovery !== null) {
-        try {
-          const acknowledgement = this.#commit(recovery);
-          this.#onCommitAdmitted?.(acknowledgement, recovery);
-        } catch (failure: unknown) {
-          if (recoveryRequired) this.#failTerminal(failure);
-          throw failure;
-        }
-        return [];
-      }
-      if (recoveryRequired) this.#failTerminal(error);
-      throw error;
-    }
-  }
-
   #failTerminal(error: unknown): void {
     this.#failIdle(error);
+    if (!this.#terminalFailureNotified) {
+      this.#terminalFailureNotified = true;
+      try {
+        this.#onTerminalFailure?.(error);
+      } catch (notificationError: unknown) {
+        this.recordLateFailure(notificationError);
+      }
+    }
     if (this.#closed || this.#terminalDisposalScheduled) return;
     this.#closed = true;
     this.#wakePending = false;

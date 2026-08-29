@@ -103,7 +103,10 @@ function failingDisposalSession(
   };
 }
 
-function recoveryFailureSession(failure: Error): {
+function recoveryFailureSession(
+  failure: Error,
+  requiresRecovery = true,
+): {
   readonly session: NativeSessionHandle;
   readonly disposed: () => boolean;
 } {
@@ -124,7 +127,7 @@ function recoveryFailureSession(failure: Error): {
       if (pendingFailure) {
         pendingFailure = false;
         failedTransaction = "1";
-        recoveryRequired = true;
+        recoveryRequired = requiresRecovery;
         throw failure;
       }
       return [];
@@ -500,6 +503,76 @@ describe("native slice scheduler", () => {
     await expect(scheduler.wake()).rejects.toBe(failure);
     await expect(scheduler.waitForIdle()).rejects.toBe(failure);
     await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+    expect(fixture.disposed()).toBe(true);
+  });
+
+  it("does not classify an ordinary execution failure as output recovery", async () => {
+    const failure = new Error("native execution failed");
+    const fixture = recoveryFailureSession(failure, false);
+    const recoveryStates: boolean[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onCommitFailure: (_transaction, recoveryRequired) => {
+        recoveryStates.push(recoveryRequired === true);
+        return undefined;
+      },
+    });
+
+    await expect(scheduler.wake()).rejects.toBe(failure);
+    expect(recoveryStates).toEqual([false]);
+    expect(fixture.disposed()).toBe(false);
+    await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+    expect(fixture.disposed()).toBe(true);
+  });
+
+  it("links a changed recovery acknowledgement to its failed admission", async () => {
+    const failure = new Error("native output recovery failed");
+    const fixture = recoveryFailureSession(failure);
+    const admissions: Array<readonly [string, string | undefined]> = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onCommitFailure: () => ({ submission: Uint8Array.of(9), recoveryFor: "1" }),
+      onCommitAdmitted: (acknowledgement, _submission, recoveryFor) => {
+        admissions.push([acknowledgement.transaction, recoveryFor]);
+      },
+    });
+
+    await expect(scheduler.wake()).resolves.toMatchObject({ drained: 0 });
+    expect(admissions).toEqual([["2", "1"]]);
+    await scheduler.disposeAsync();
+  });
+
+  it("fails closed when recovery admission is rejected", async () => {
+    const failure = new Error("native output recovery failed");
+    const fixture = recoveryFailureSession(failure);
+    const session: NativeSessionHandle = {
+      ...fixture.session,
+      commit: () => ({ accepted: false, transaction: "2", queued: 0, woke: false }),
+    };
+    const scheduler = new NativeSliceScheduler({
+      session,
+      onCommitFailure: () => ({ submission: Uint8Array.of(9), recoveryFor: "1" }),
+    });
+
+    await expect(scheduler.wake()).rejects.toThrow("session rejected the recovery commit");
+    await expect(scheduler.disposeAsync()).rejects.toThrow("session rejected the recovery commit");
+    expect(fixture.disposed()).toBe(true);
+  });
+
+  it("fails closed when recovery admission publication throws", async () => {
+    const failure = new Error("native output recovery failed");
+    const publicationFailure = new Error("recovery admission publication failed");
+    const fixture = recoveryFailureSession(failure);
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onCommitFailure: () => ({ submission: Uint8Array.of(9), recoveryFor: "1" }),
+      onCommitAdmitted: () => {
+        throw publicationFailure;
+      },
+    });
+
+    await expect(scheduler.wake()).rejects.toBe(publicationFailure);
+    await expect(scheduler.disposeAsync()).rejects.toBe(publicationFailure);
     expect(fixture.disposed()).toBe(true);
   });
 

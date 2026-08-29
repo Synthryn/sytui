@@ -121,6 +121,8 @@ pub struct NativeCommitContext {
     /// Require this commit to repaint the complete native screen after an
     /// uncertain output write.
     pub full_frame: Option<bool>,
+    /// Link a full-frame commit to the transaction whose output may be stale.
+    pub recovery_of_transaction: Option<String>,
 }
 
 /// Binds a public scene target to the opaque native retained-node handle used
@@ -972,6 +974,7 @@ impl NativeSession {
         capability_snapshot: Option<NativeCapabilitySnapshot>,
         modes: Option<NativeTerminalModes>,
         full_frame: Option<bool>,
+        recovery_of_transaction: Option<String>,
     ) -> napi::Result<CommitAck> {
         self.commit_with_context_handle(
             bytes.as_ref(),
@@ -990,6 +993,7 @@ impl NativeSession {
                 capability_snapshot,
                 modes,
                 full_frame,
+                recovery_of_transaction,
             },
         )
         .map_err(Into::into)
@@ -1703,6 +1707,7 @@ mod tests {
             color_depth: None,
             no_color: None,
             full_frame: Some(true),
+            recovery_of_transaction: Some(String::from("2")),
         }
     }
 
@@ -2062,6 +2067,7 @@ mod tests {
                         mouse: false,
                     }),
                     full_frame: None,
+                    recovery_of_transaction: None,
                 },
             )
             .expect("contextual root accepted");
@@ -2136,6 +2142,7 @@ mod tests {
                         mouse: false,
                     }),
                     full_frame: None,
+                    recovery_of_transaction: None,
                 },
             )
             .expect("interactive root accepted");
@@ -2182,6 +2189,7 @@ mod tests {
             capability_snapshot: None,
             modes: None,
             full_frame: None,
+            recovery_of_transaction: None,
         };
         session
             .commit_with_context_handle(&root_batch(1), context("1"))
@@ -2243,6 +2251,7 @@ mod tests {
                     capability_snapshot: None,
                     modes: None,
                     full_frame: None,
+                    recovery_of_transaction: None,
                 },
             )
             .expect("contextual root accepted");
@@ -2581,6 +2590,7 @@ mod tests {
                         mouse: false,
                     }),
                     full_frame: Some(true),
+                    recovery_of_transaction: Some(String::from("2")),
                 },
             )
             .expect("full-frame recovery commit accepted");
@@ -2596,6 +2606,100 @@ mod tests {
 
         session.commit_handle(&update_child_batch(4)).expect("incremental work resumes");
         assert_eq!(drain_ready_events(&session, 1)[0].transaction, "4");
+    }
+
+    #[test]
+    fn recovery_is_linked_to_the_failed_transaction_and_skips_unlinked_queued_frames() {
+        let render_delay_hook = super::RenderDelayHook::new();
+        render_delay_hook.armed.store(false, Ordering::Release);
+        let output_failure_hook =
+            Arc::new(super::OutputFailureHook { armed: AtomicBool::new(false) });
+        let session = NativeSession::with_event_limit_and_render_and_output_failure_hooks(
+            8,
+            Arc::clone(&render_delay_hook),
+            Arc::clone(&output_failure_hook),
+        );
+        session.commit_handle(&root_batch(1)).expect("root commit accepted");
+        drain_ready_events(&session, 1);
+        session.drain_output_handle(u32::MAX).expect("root output");
+
+        render_delay_hook.armed.store(true, Ordering::Release);
+        output_failure_hook.armed.store(true, Ordering::Release);
+        session.commit_handle(&child_batch(2)).expect("failing commit accepted");
+        render_delay_hook.entered.wait();
+        session
+            .commit_with_context_handle(
+                &update_child_batch(3),
+                super::NativeCommitContext {
+                    session_generation: String::from("1"),
+                    scene_revision: String::from("3"),
+                    root_epoch: String::from("0"),
+                    columns: 80,
+                    rows: 24,
+                    frame: None,
+                    target_bindings: None,
+                    color_depth: None,
+                    no_color: None,
+                    full_frame: Some(true),
+                    recovery_of_transaction: None,
+                },
+            )
+            .expect("queued full frame accepted before failure");
+        render_delay_hook.release.wait();
+
+        wait_for_ready_events(&session);
+        session.drain_events_handle(1).expect_err("partial output failure");
+        assert_eq!(session.pending_ready_events_handle().expect("ready events"), 0);
+        assert_eq!(session.pending_events_handle().expect("queued frame"), 1);
+
+        let wrong_recovery = session
+            .commit_with_context_handle(
+                &child_batch(4),
+                super::NativeCommitContext {
+                    session_generation: String::from("1"),
+                    scene_revision: String::from("4"),
+                    root_epoch: String::from("0"),
+                    columns: 80,
+                    rows: 24,
+                    frame: None,
+                    target_bindings: None,
+                    color_depth: None,
+                    no_color: None,
+                    full_frame: Some(true),
+                    recovery_of_transaction: Some(String::from("999")),
+                },
+            )
+            .expect_err("recovery must name the failed transaction");
+        assert_eq!(
+            wrong_recovery,
+            BindingError::invalid_state(
+                "native terminal output is desynchronized; submit a full-frame recovery commit",
+            )
+        );
+
+        session
+            .commit_with_context_handle(
+                &child_batch(4),
+                super::NativeCommitContext {
+                    session_generation: String::from("1"),
+                    scene_revision: String::from("4"),
+                    root_epoch: String::from("0"),
+                    columns: 80,
+                    rows: 24,
+                    frame: None,
+                    target_bindings: None,
+                    color_depth: None,
+                    no_color: None,
+                    full_frame: Some(true),
+                    recovery_of_transaction: Some(String::from("2")),
+                },
+            )
+            .expect("linked recovery accepted");
+        assert_eq!(drain_ready_events(&session, 1)[0].transaction, "4");
+        session.drain_output_handle(u32::MAX).expect("recovery output");
+        assert!(!session.output_desynchronized_for_test());
+
+        assert_eq!(drain_ready_events(&session, 1)[0].transaction, "3");
     }
 
     #[test]
@@ -2716,6 +2820,7 @@ mod tests {
                         mouse: false,
                     }),
                     full_frame: Some(true),
+                    recovery_of_transaction: Some(String::from("2")),
                 },
             )
             .expect("full-frame recovery commit accepted");
@@ -2760,6 +2865,7 @@ mod tests {
                             mouse: false,
                         }),
                         full_frame: Some(true),
+                        recovery_of_transaction: Some(String::from("2")),
                     },
                 )
                 .expect_err("failed recovery must fail closed"),
@@ -2832,6 +2938,7 @@ mod tests {
                     color_depth: None,
                     no_color: None,
                     full_frame: Some(true),
+                    recovery_of_transaction: Some(String::from("2")),
                 },
             )
             .expect("first recovery accepted");
@@ -2859,6 +2966,7 @@ mod tests {
                     color_depth: None,
                     no_color: None,
                     full_frame: Some(true),
+                    recovery_of_transaction: Some(String::from("4")),
                 },
             )
             .expect("second recovery accepted");
@@ -2909,6 +3017,7 @@ mod tests {
                         mouse: false,
                     }),
                     full_frame: Some(true),
+                    recovery_of_transaction: Some(String::from("1")),
                 },
             )
             .expect("empty full-frame recovery accepted");

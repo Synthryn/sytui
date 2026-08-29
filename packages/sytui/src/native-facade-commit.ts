@@ -4,6 +4,7 @@ import type {
   NativeAppliedCommit,
   NativeCommitContext,
   NativeCommitEvidence,
+  NativeCommitSubmission,
   NativeInteractionEvidence,
   NativeInteractionRouteBridge,
 } from "@sytui/host-node";
@@ -29,10 +30,41 @@ export function registerNativeFacadeCommit(
   transaction: string,
   pendingCommitQueue: NativeFacadePendingCommit[],
   pendingCommits: Map<string, NativeFacadePendingCommit>,
+  submission?: NativeCommitSubmission | Uint8Array,
+  recoveryFor?: string,
 ): void {
-  const pending = pendingCommitQueue.shift();
-  if (pending === undefined) return;
-  pendingCommits.set(transaction, pending);
+  if (recoveryFor !== undefined) {
+    const pending = pendingCommits.get(recoveryFor);
+    if (pending === undefined || transaction === recoveryFor || pendingCommits.has(transaction)) {
+      throw new Error("native recovery admission cannot be linked to its retained commit");
+    }
+    const replacement = replacePendingSubmission(pending, submission);
+    pendingCommits.delete(recoveryFor);
+    pendingCommits.set(transaction, replacement);
+    return;
+  }
+  const pending = pendingCommitQueue[0];
+  if (pending === undefined || pendingCommits.has(transaction)) {
+    throw new Error("native admission cannot be linked to its retained commit");
+  }
+  const replacement = replacePendingSubmission(pending, submission);
+  pendingCommitQueue.shift();
+  pendingCommits.set(transaction, replacement);
+}
+
+function replacePendingSubmission(
+  pending: NativeFacadePendingCommit,
+  submission: NativeCommitSubmission | Uint8Array | undefined,
+): NativeFacadePendingCommit {
+  if (submission === undefined) return pending;
+  if (submission instanceof Uint8Array) {
+    return Object.freeze({ ...pending, bytes: new Uint8Array(submission) });
+  }
+  return Object.freeze({
+    ...pending,
+    bytes: new Uint8Array(submission.bytes),
+    ...(submission.context === undefined ? {} : { context: submission.context }),
+  });
 }
 
 interface NativeEvidencePublisherOptions {

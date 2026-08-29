@@ -1,0 +1,308 @@
+import type { NativeCallbackRegistry } from "./callback-registry.ts";
+import { decodeSemanticEventBatch, type SemanticEventBatch } from "./event-decoder.ts";
+import type {
+  NativeCommitAcknowledgement,
+  NativeSemanticEvent,
+  NativeSessionHandle,
+} from "./native.ts";
+import type {
+  NativeSliceCommitRecovery,
+  NativeSliceCommitSubmission,
+} from "./native-scheduler-types.ts";
+import type {
+  NativeSliceInputHandler,
+  NativeSliceInputRecordHandler,
+  NativeSlicePriority,
+} from "./native-scheduler.ts";
+
+export interface NativeSliceSourceDrainResult {
+  readonly source: NativeSlicePriority | null;
+  readonly commitDrained: number;
+  readonly inputDrained: number;
+  readonly failures: number;
+  readonly acknowledgement: NativeCommitAcknowledgement | null;
+}
+
+export interface NativeSliceInputDrainOptions {
+  readonly session: NativeSessionHandle;
+  readonly maxDrain: number;
+  readonly callbackRegistry: NativeCallbackRegistry | undefined;
+  readonly onInput: NativeSliceInputHandler | undefined;
+  readonly onInputRecords: NativeSliceInputRecordHandler | undefined;
+  readonly reportInputError: (error: unknown) => Promise<void>;
+}
+
+export interface NativeSliceCommitDrainOptions {
+  readonly session: NativeSessionHandle;
+  readonly maxDrain: number;
+  readonly onCommitFailure: NativeSliceFailureHandler | undefined;
+  readonly onCommitAdmitted: NativeSliceAdmissionHandler | undefined;
+  readonly commit: (submission: NativeSliceCommitSubmission) => NativeCommitAcknowledgement;
+  readonly recoveryLineage: Map<
+    string,
+    Readonly<{ readonly recoveryFor: string; readonly cause: unknown }>
+  >;
+  readonly failTerminal: (error: unknown) => void;
+}
+
+type NativeSliceRecoveryLineage = Readonly<{
+  readonly recoveryFor: string;
+  readonly cause: unknown;
+}>;
+
+type NativeSliceAdmissionHandler = (
+  acknowledgement: NativeCommitAcknowledgement,
+  submission?: NativeSliceCommitSubmission,
+  recoveryFor?: string,
+) => void;
+
+type NativeSliceFailureHandler = (
+  transaction: string | null,
+  recoveryRequired?: boolean,
+  error?: unknown,
+) => NativeSliceCommitRecovery | null | undefined | void;
+
+function findRecoveryLineage(
+  recoveryLineage: Map<string, NativeSliceRecoveryLineage>,
+  reportedTransaction: string | null,
+): Readonly<{
+  readonly transaction: string | null;
+  readonly lineage: NativeSliceRecoveryLineage | undefined;
+}> {
+  if (reportedTransaction !== null) {
+    const direct = recoveryLineage.get(reportedTransaction);
+    if (direct !== undefined) return { transaction: reportedTransaction, lineage: direct };
+    for (const [candidateTransaction, candidateLineage] of recoveryLineage) {
+      if (candidateLineage.recoveryFor === reportedTransaction) {
+        return { transaction: candidateTransaction, lineage: candidateLineage };
+      }
+    }
+    return { transaction: reportedTransaction, lineage: undefined };
+  }
+  if (recoveryLineage.size !== 1) return { transaction: null, lineage: undefined };
+  const [candidate] = recoveryLineage.entries();
+  return candidate === undefined
+    ? { transaction: null, lineage: undefined }
+    : { transaction: candidate[0], lineage: candidate[1] };
+}
+
+type InputDecodeResult =
+  | Readonly<{ readonly ok: true; readonly batch: SemanticEventBatch }>
+  | Readonly<{ readonly ok: false; readonly error: unknown }>;
+
+function decodeInput(bytes: Uint8Array): InputDecodeResult {
+  try {
+    return { ok: true, batch: decodeSemanticEventBatch(bytes) };
+  } catch (error: unknown) {
+    return { ok: false, error };
+  }
+}
+
+function emptyResult(): NativeSliceSourceDrainResult {
+  return {
+    source: null,
+    commitDrained: 0,
+    inputDrained: 0,
+    failures: 0,
+    acknowledgement: null,
+  };
+}
+
+export async function drainNativeInputSource(
+  options: NativeSliceInputDrainOptions,
+): Promise<NativeSliceSourceDrainResult> {
+  const drained =
+    options.session.drainInputEventsWithProvenance?.(options.maxDrain) ??
+    Object.freeze({
+      bytes: options.session.drainInputEvents(options.maxDrain),
+      admissions: undefined,
+    });
+  const bytes = drained.bytes;
+  if ("events" in drained && drained.events !== undefined) {
+    if (drained.events.length === 0) return emptyResult();
+    let failures = 0;
+    if (options.onInputRecords === undefined) {
+      await options.reportInputError(
+        new Error("native parser records arrived without an input-record handler"),
+      );
+      failures += 1;
+    } else {
+      try {
+        await options.onInputRecords(drained.events, drained.admissions);
+      } catch (error: unknown) {
+        failures += 1;
+        await options.reportInputError(error);
+      }
+    }
+    return {
+      source: "input",
+      commitDrained: 0,
+      inputDrained: drained.events.length,
+      failures,
+      acknowledgement: null,
+    };
+  }
+  if (bytes.byteLength === 0) return emptyResult();
+  const decoded = decodeInput(bytes);
+  if (!decoded.ok) {
+    await options.reportInputError(decoded.error);
+    return { ...emptyResult(), source: "input", failures: 1 };
+  }
+  const batch = decoded.batch;
+  if (batch.events.length === 0) return emptyResult();
+  let failures = 0;
+  options.callbackRegistry?.enqueue(batch);
+  if (options.onInput !== undefined) {
+    try {
+      await options.onInput(batch, drained.admissions);
+    } catch (error: unknown) {
+      failures += 1;
+      await options.reportInputError(error);
+    }
+  }
+  return {
+    source: "input",
+    commitDrained: 0,
+    inputDrained: batch.events.length,
+    failures,
+    acknowledgement: null,
+  };
+}
+
+function isRecoveryEnvelope(value: NativeSliceCommitRecovery): value is Readonly<{
+  readonly submission: NativeSliceCommitSubmission;
+  readonly recoveryFor: string;
+}> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !(value instanceof Uint8Array) &&
+    "submission" in value &&
+    "recoveryFor" in value &&
+    typeof value.recoveryFor === "string" &&
+    isCommitSubmission(value.submission)
+  );
+}
+
+function isCommitSubmission(value: unknown): value is NativeSliceCommitSubmission {
+  if (value instanceof Uint8Array) return true;
+  if (typeof value !== "object" || value === null || !("bytes" in value)) return false;
+  return value.bytes instanceof Uint8Array;
+}
+
+function normalizeRecovery(
+  recovery: NativeSliceCommitRecovery,
+  transaction: string | null,
+): Readonly<{ readonly submission: NativeSliceCommitSubmission; readonly recoveryFor: string }> {
+  if (isRecoveryEnvelope(recovery)) {
+    if (transaction === null || recovery.recoveryFor !== transaction) {
+      throw new Error("native recovery submission is linked to a different transaction");
+    }
+    return Object.freeze({
+      submission: recovery.submission,
+      recoveryFor: recovery.recoveryFor,
+    });
+  }
+  if (!isCommitSubmission(recovery)) {
+    throw new Error("native recovery submission is malformed");
+  }
+  if (transaction === null) {
+    throw new Error("native recovery submission has no failed transaction");
+  }
+  return Object.freeze({ submission: recovery, recoveryFor: transaction });
+}
+
+function submitRecovery(
+  options: NativeSliceCommitDrainOptions,
+  recovery: NativeSliceCommitRecovery,
+  transaction: string | null,
+  error: unknown,
+): void {
+  let normalized: Readonly<{
+    readonly submission: NativeSliceCommitSubmission;
+    readonly recoveryFor: string;
+  }>;
+  try {
+    normalized = normalizeRecovery(recovery, transaction);
+    const acknowledgement = options.commit(normalized.submission);
+    if (!acknowledgement.accepted) {
+      throw new Error("native session rejected the recovery commit", { cause: error });
+    }
+    if (acknowledgement.transaction === normalized.recoveryFor) {
+      throw new Error("native recovery commit reused its failed transaction", {
+        cause: error,
+      });
+    }
+    if (options.recoveryLineage.has(acknowledgement.transaction)) {
+      throw new Error("native recovery admission transaction collides with an existing recovery", {
+        cause: error,
+      });
+    }
+    const lineage = Object.freeze({
+      recoveryFor: normalized.recoveryFor,
+      cause: error,
+    });
+    options.recoveryLineage.set(acknowledgement.transaction, lineage);
+    try {
+      options.onCommitAdmitted?.(acknowledgement, normalized.submission, normalized.recoveryFor);
+    } catch (failure: unknown) {
+      if (options.recoveryLineage.get(acknowledgement.transaction) === lineage) {
+        options.recoveryLineage.delete(acknowledgement.transaction);
+      }
+      throw failure;
+    }
+  } catch (failure: unknown) {
+    // A recovery callback has already taken ownership of an uncertain
+    // admission. Any failure after that point can leave native work without
+    // a publication witness, even when an older session did not expose its
+    // recovery-required flag. Fail closed rather than allowing an orphaned
+    // recovery or a re-keyed admission to remain live.
+    options.failTerminal(failure);
+    throw failure;
+  }
+}
+
+export function drainNativeCommitEvents(
+  options: NativeSliceCommitDrainOptions,
+): readonly NativeSemanticEvent[] {
+  try {
+    const events = options.session.drainEvents(options.maxDrain);
+    for (const event of events) options.recoveryLineage.delete(event.transaction);
+    return events;
+  } catch (error: unknown) {
+    const recoveryState = options.session.failedCommitRequiresRecovery?.();
+    const reportedTransaction = options.session.failedCommitTransaction?.() ?? null;
+    const { transaction, lineage } = findRecoveryLineage(
+      options.recoveryLineage,
+      reportedTransaction,
+    );
+    const recoveryRequired =
+      recoveryState === undefined
+        ? transaction !== null || options.recoveryLineage.size > 0
+        : recoveryState || options.recoveryLineage.size > 0 || lineage !== undefined;
+    let recovery: NativeSliceCommitRecovery | null | undefined | void;
+    try {
+      recovery = options.onCommitFailure?.(transaction, recoveryRequired, lineage?.cause ?? error);
+    } catch (failure: unknown) {
+      if (recoveryRequired) {
+        options.failTerminal(failure);
+        throw failure;
+      }
+      throw failure;
+    }
+    if (recovery !== undefined && recovery !== null) {
+      if (lineage !== undefined) {
+        options.failTerminal(lineage.cause);
+        throw lineage.cause;
+      }
+      submitRecovery(options, recovery, transaction, error);
+      return [];
+    }
+    if (recoveryRequired) {
+      const cause = lineage?.cause ?? error;
+      options.failTerminal(cause);
+      throw cause;
+    }
+    throw error;
+  }
+}
