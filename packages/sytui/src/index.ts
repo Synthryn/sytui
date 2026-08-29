@@ -5,6 +5,7 @@ import {
   FocusManager,
   HitTester,
   HoverOwnerTracker,
+  resolveTheme,
 } from "@sytui/core";
 import {
   createInputInteractionArtifactSnapshot,
@@ -248,6 +249,16 @@ function createSytuiRenderRootWithProvider(
   const hoverOwners = new HoverOwnerTracker();
   return (root, context) => {
     try {
+      const renderStyleEnvironment = styleEnvironment();
+      const themeResult = resolveTheme(options.theme, renderStyleEnvironment);
+      if (!themeResult.ok) {
+        throw new SytuiAppError({
+          code: "SYTUI_APP_RENDER_FAILURE",
+          message: themeResult.error.code,
+          remedy: themeResult.error.remedy,
+          cause: themeResult.error.received.join(", "),
+        });
+      }
       const nextRevision = revision + 1n;
       const viewport = context.interaction.viewport ?? defaultViewport;
       const hoveredNodeId = projectedHoverOwner(hoverOwners.ownerId, committedArtifacts, context);
@@ -258,7 +269,7 @@ function createSytuiRenderRootWithProvider(
         revision: nextRevision,
         sessionGeneration,
         theme: options.theme,
-        styleEnvironment: styleEnvironment(),
+        styleEnvironment: renderStyleEnvironment,
         viewport,
         ...(styleState === undefined ? {} : { styleState }),
       };
