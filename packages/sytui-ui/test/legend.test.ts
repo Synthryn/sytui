@@ -64,4 +64,20 @@ describe("@sytui/ui keyboard legend", () => {
     }
     expect(text).toContain("·");
   });
+
+  it("uses the selected profile when wrapping ambiguous characters", () => {
+    const narrow = KeyboardLegend({
+      columns: 4,
+      unicodeProfile: "sytui-unicode-17-narrow-v1",
+      items: [{ keys: ["·"], label: "go" }],
+    });
+    const wide = KeyboardLegend({
+      columns: 4,
+      unicodeProfile: "sytui-unicode-17-cjk-wide-v1",
+      items: [{ keys: ["·"], label: "go" }],
+    });
+
+    expect(requireText(narrow.children[0]?.children[0]?.props.text)).toBe("· go");
+    expect(requireText(wide.children[0]?.children[0]?.props.text)).toBe("·\ngo");
+  });
 });
