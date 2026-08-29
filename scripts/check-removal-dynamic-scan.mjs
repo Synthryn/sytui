@@ -211,8 +211,8 @@ const STATIC_LEXER = Object.freeze({
   skipTrivia,
 });
 
-function staticBindingEnd(text, start) {
-  const limit = Math.min(text.length, start + MAX_DYNAMIC_LOADER_ARGUMENT_LENGTH + 1);
+function staticBindingEnd(text, start, scanLimit = text.length) {
+  const limit = Math.min(text.length, scanLimit, start + MAX_DYNAMIC_LOADER_ARGUMENT_LENGTH + 1);
   const delimiters = [];
   let position = start;
   let lastToken = null;
@@ -278,21 +278,21 @@ function continuesExpressionAfterNewline(lastToken, text, next) {
   return character !== undefined && EXPRESSION_CONTINUATION_PUNCTUATION.includes(character);
 }
 
-function declarationEqualsAt(text, start) {
-  let position = skipTrivia(text, start);
+function declarationEqualsAt(text, start, limit = text.length) {
+  let position = skipTrivia(text, start, limit);
   if (text[position] !== ":") return text[position] === "=" ? position : -1;
   position += 1;
   const delimiters = [];
   let angleDepth = 0;
-  while (position < text.length) {
+  while (position < limit) {
     const character = text[position];
     const end =
       character === '"' || character === "'"
-        ? skipQuotedLiteral(text, position)
+        ? skipQuotedLiteral(text, position, limit)
         : character === "`"
-          ? skipTemplateLiteral(text, position)
+          ? skipTemplateLiteral(text, position, limit)
           : character === "/" && (text[position + 1] === "/" || text[position + 1] === "*")
-            ? skipComment(text, position)
+            ? skipComment(text, position, limit)
             : null;
     if (end !== null) {
       if (end < 0) return -1;
@@ -367,33 +367,72 @@ function loaderExpressionAt(text, start, limit = text.length) {
   return null;
 }
 
-function staticBindingAt(text, start, bindings) {
-  const nameStart = skipTrivia(text, start);
-  const identifier = readIdentifier(text, nameStart);
+function staticBindingAt(text, start, limit = text.length) {
+  const nameStart = skipTrivia(text, start, limit);
+  const identifier = readIdentifier(text, nameStart, limit);
   if (identifier === null) return null;
-  const equals = declarationEqualsAt(text, identifier.end);
+  const equals = declarationEqualsAt(text, identifier.end, limit);
   if (equals < 0) return null;
   const valueStart = equals + 1;
-  const valueEnd = staticBindingEnd(text, valueStart);
-  const value = evaluateStaticString(text, valueStart, valueEnd, bindings, { operations: 0 });
-  const loader = loaderExpressionAt(text, valueStart, valueEnd);
+  const valueEnd = staticBindingEnd(text, valueStart, limit);
   return {
     name: identifier.name,
     nameStart,
     end: valueEnd,
-    value: value ?? loader ?? UNKNOWN_BINDING,
+    valueStart,
   };
 }
 
-function uninitializedBindingAt(text, start) {
-  const nameStart = skipTrivia(text, start);
-  const identifier = readIdentifier(text, nameStart);
+function uninitializedBindingAt(text, start, limit = text.length) {
+  const nameStart = skipTrivia(text, start, limit);
+  const identifier = readIdentifier(text, nameStart, limit);
   if (identifier === null) return null;
-  const next = skipTrivia(text, identifier.end);
+  const next = skipTrivia(text, identifier.end, limit);
   if (text[next] === ":" || ["=", ",", ";", "}", "\n", "\r"].includes(text[next])) {
-    return { name: identifier.name, nameStart, value: UNINITIALIZED_BINDING };
+    return {
+      name: identifier.name,
+      nameStart,
+      end: staticBindingEnd(text, identifier.end, limit),
+    };
   }
   return null;
+}
+
+function declarationListAt(text, start, scanLimit = text.length) {
+  const limit = Math.min(text.length, scanLimit, start + MAX_DYNAMIC_LOADER_ARGUMENT_LENGTH + 1);
+  const declarations = [];
+  let position = skipTrivia(text, start, limit);
+  while (position < limit) {
+    const declaration =
+      staticBindingAt(text, position, limit) ?? uninitializedBindingAt(text, position, limit);
+    if (declaration === null) {
+      const end = staticBindingEnd(text, position, limit);
+      if (end >= limit && limit < text.length) return { declarations };
+      if (text[end] !== ",") return { declarations };
+      position = skipTrivia(text, end + 1, limit);
+      continue;
+    }
+    declarations.push(declaration);
+    if (declaration.end >= limit && limit < text.length) return { declarations };
+    const separator = skipTrivia(text, declaration.end, limit);
+    if (text[separator] !== ",") return { declarations };
+    position = skipTrivia(text, separator + 1, limit);
+  }
+  return { declarations };
+}
+
+function declarationBindingValue(text, declaration, scope) {
+  if (declaration.valueStart === undefined) return UNINITIALIZED_BINDING;
+  const value = evaluateStaticString(text, declaration.valueStart, declaration.end, scope, {
+    operations: 0,
+  });
+  const loader = loaderExpressionAt(text, declaration.valueStart, declaration.end);
+  return value ?? loader ?? UNKNOWN_BINDING;
+}
+
+function registerDeclarationBinding(text, declaration, scope) {
+  const owner = declaration.kind === "var" ? nearestFunctionScope(scope) : scope;
+  owner.bindings.set(declaration.name, declarationBindingValue(text, declaration, scope));
 }
 
 function parameterNames(text, start, end) {
@@ -1032,15 +1071,20 @@ function scanLoaderRange(text, start, limit, scope, nesting, state) {
         if (body !== null) state.catchBodies.set(body.body, body);
       }
       if (["const", "let", "var"].includes(identifier.name)) {
-        const binding = staticBindingAt(text, identifier.end, currentScope);
-        const declaration = binding ?? uninitializedBindingAt(text, identifier.end);
-        if (declaration !== null) {
-          const owner =
-            identifier.name === "var" ? nearestFunctionScope(currentScope) : currentScope;
-          owner.bindings.set(declaration.name, binding?.value ?? UNINITIALIZED_BINDING);
+        const declarations = declarationListAt(text, identifier.end, limit);
+        for (const declaration of declarations.declarations) {
+          state.declarations.set(declaration.nameStart, {
+            ...declaration,
+            kind: identifier.name,
+          });
           declarationNamePositions.add(declaration.nameStart);
           executableMaskAt(state, declaration.nameStart);
         }
+      }
+      const declaration = state.declarations.get(position);
+      if (declaration !== undefined) {
+        state.declarations.delete(position);
+        registerDeclarationBinding(text, declaration, currentScope);
       }
       const identifierScope = scopeForPosition(position, currentScope, state.arrowExpressions);
       const loaderCandidates = loaderCandidatesAt(
@@ -1084,6 +1128,7 @@ function scanLoaderCandidates(text, moduleNames = [], options = {}) {
     bounded: false,
     candidates: [],
     catchBodies: new Map(),
+    declarations: new Map(),
     executableMask: new Uint8Array(text.length),
     functionBodies: new Map(),
     legacyOnly: options.legacyOnly === true,

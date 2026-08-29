@@ -242,6 +242,19 @@ void test("tracks multiline bindings in source order and lexical scope", () => {
   );
 });
 
+void test("tracks every multi-declarator alias in repository and packed scans", () => {
+  const projectionModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "render");
+  assert.equal(projectionModule, "render");
+  for (const declaration of ["const", "let", "var"]) {
+    for (const source of [
+      `${declaration} p = "./${projectionModule}.js", load = require; load(p);`,
+      `${declaration} load = require, p = "./${projectionModule}.js"; load(p);`,
+    ]) {
+      assertDynamicParity(source, true);
+    }
+  }
+});
+
 void test("continues lightweight discovery after loader and expression bounds", () => {
   const projectionModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "render");
   assert.equal(projectionModule, "render");
