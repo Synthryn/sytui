@@ -230,6 +230,16 @@ void test("tracks multiline bindings in source order and lexical scope", () => {
     `let retiredPath = "./${projectionModule}.js";\nretiredPath = "./retained.js";\nvoid import(retiredPath);`,
     false,
   );
+  assertDynamicParity(
+    `let retiredPath = "";\nretiredPath ||= "./${projectionModule}.js";\nvoid import(retiredPath);`,
+    true,
+  );
+  assertDynamicParity(`/* var require; */\nrequire("./${projectionModule}.js");`, true);
+  assertDynamicParity(`const text = "var require;";\nrequire("./${projectionModule}.js");`, true);
+  assertDynamicParity(
+    `function load({ require: value }, fallback = "require") {\n  require("./${projectionModule}.js");\n}`,
+    true,
+  );
 });
 
 void test("continues lightweight discovery after loader and expression bounds", () => {

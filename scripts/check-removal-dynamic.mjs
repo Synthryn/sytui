@@ -2,13 +2,13 @@
 import {
   legacyModuleReferencePatterns,
   moduleReferencePatterns,
-  staticModuleCandidate,
 } from "./check-removal-patterns.mjs";
+import { scanLoaderCandidates } from "./check-removal-dynamic-scan.mjs";
 
-const MAX_DYNAMIC_LOADER_EXPRESSIONS = 512;
 const MAX_DYNAMIC_LOADER_ARGUMENT_LENGTH = 4_096;
 const MAX_DYNAMIC_EXPRESSION_DEPTH = 16;
 const MAX_DYNAMIC_EXPRESSION_OPERATIONS = 16_384;
+const UNKNOWN_BINDING = Symbol("unknown dynamic loader binding");
 
 function isIdentifierStart(value) {
   if (value === undefined) return false;
@@ -118,6 +118,7 @@ function skipQuotedLiteral(text, start, limit = text.length) {
 }
 
 const REGEX_AFTER_KEYWORDS = new Set([
+  "await",
   "case",
   "delete",
   "do",
@@ -134,13 +135,12 @@ const REGEX_AFTER_KEYWORDS = new Set([
   "yield",
 ]);
 
-const REGEX_AFTER_CONTROL_PAREN = new Set(["catch", "for", "if", "switch", "while", "with"]);
-
 function canStartRegex(lastToken) {
   if (lastToken === null) return true;
   if (lastToken.regexAfter === true) return true;
   if (lastToken.kind === "identifier") return REGEX_AFTER_KEYWORDS.has(lastToken.value);
   if (lastToken.kind === "literal") return false;
+  if (["++", "--"].includes(lastToken.value)) return false;
   return !["}", ")", "]"].includes(lastToken.value);
 }
 
@@ -287,6 +287,14 @@ function skipTrivia(text, start, limit = text.length) {
   return position;
 }
 
+function bindingValue(scope, name) {
+  for (let current = scope; current !== null; current = current.parent) {
+    if (current.bindings.has(name)) return current.bindings.get(name);
+    if (current.hoisted?.has(name)) return UNKNOWN_BINDING;
+  }
+  return undefined;
+}
+
 function callArgumentBounds(text, openParenthesis) {
   const argumentStart = skipTrivia(text, openParenthesis + 1);
   if (argumentStart >= text.length || text[argumentStart] === ")") {
@@ -360,10 +368,23 @@ function callArgumentBounds(text, openParenthesis) {
     }
     if (character === "(" || character === "[" || character === "{") {
       delimiters.push(character);
+      if (delimiters.length > MAX_DYNAMIC_EXPRESSION_DEPTH) {
+        return {
+          argumentStart,
+          argumentEnd: scanLimit,
+          complete: false,
+          oversized: true,
+        };
+      }
       lastToken = tokenAfterPunctuation(character);
     } else if (character === ")") {
       if (delimiters.length === 0) {
-        return { argumentStart, argumentEnd: position, complete: true, oversized: false };
+        return {
+          argumentStart,
+          argumentEnd: position,
+          complete: true,
+          oversized: position - argumentStart > MAX_DYNAMIC_LOADER_ARGUMENT_LENGTH,
+        };
       }
       if (delimiters.at(-1) !== "(")
         return { argumentStart, argumentEnd: position, complete: false, oversized: false };
@@ -377,7 +398,12 @@ function callArgumentBounds(text, openParenthesis) {
       delimiters.pop();
       lastToken = tokenAfterPunctuation(character);
     } else if (character === "," && delimiters.length === 0) {
-      return { argumentStart, argumentEnd: position, complete: true, oversized: false };
+      return {
+        argumentStart,
+        argumentEnd: position,
+        complete: true,
+        oversized: position - argumentStart > MAX_DYNAMIC_LOADER_ARGUMENT_LENGTH,
+      };
     } else if (!isWhitespace(character)) {
       const identifier = readIdentifier(text, position, scanLimit);
       if (identifier !== null) {
@@ -395,516 +421,6 @@ function callArgumentBounds(text, openParenthesis) {
     complete: false,
     oversized: scanLimit < text.length,
   };
-}
-
-function loaderCandidate(text, openParenthesis, _kind) {
-  const bounds = callArgumentBounds(text, openParenthesis);
-  return {
-    ...bounds,
-    argument: text.slice(bounds.argumentStart, bounds.argumentEnd),
-  };
-}
-
-function propertyName(text, start, limit = text.length) {
-  let position = skipTrivia(text, start, limit);
-  let optional = false;
-  if (text[position] === "?") {
-    if (text[position + 1] !== ".") return null;
-    optional = true;
-    position = skipTrivia(text, position + 2, limit);
-  } else if (text[position] === ".") {
-    position = skipTrivia(text, position + 1, limit);
-  }
-  if (text[position] === "[") {
-    const valueStart = skipTrivia(text, position + 1, limit);
-    const literal =
-      valueStart < limit && (text[valueStart] === '"' || text[valueStart] === "'")
-        ? readStringLiteral(text, valueStart, limit)
-        : null;
-    if (literal === null) return null;
-    const close = skipTrivia(text, literal.end, limit);
-    if (text[close] !== "]") return null;
-    return { name: literal.value, end: close + 1, start: valueStart, optional };
-  }
-  const identifier = readIdentifier(text, position, limit);
-  return identifier === null ? null : { ...identifier, start: position, optional };
-}
-
-function callOpen(text, start, limit = text.length) {
-  const position = skipTrivia(text, start, limit);
-  if (text[position] === "(") return position;
-  if (text[position] === "?" && text[position + 1] === ".") {
-    const optionalPosition = skipTrivia(text, position + 2, limit);
-    return text[optionalPosition] === "(" ? optionalPosition : -1;
-  }
-  return -1;
-}
-
-function loaderCandidatesAt(text, identifier, end, previousToken) {
-  const candidates = [];
-  const positionAfterIdentifier = skipTrivia(text, end);
-  if (
-    previousToken?.value === "." &&
-    ["createRequire", "import", "new", "require"].includes(identifier)
-  ) {
-    return candidates;
-  }
-  const directOpen = callOpen(text, positionAfterIdentifier);
-  if (identifier === "import" && directOpen >= 0) {
-    candidates.push(loaderCandidate(text, directOpen, "import"));
-    return candidates;
-  }
-  if (identifier === "require" && directOpen >= 0) {
-    candidates.push(loaderCandidate(text, directOpen, "require"));
-    return candidates;
-  }
-  if (identifier === "createRequire" && directOpen >= 0) {
-    const factory = loaderCandidate(text, directOpen, "createRequire");
-    candidates.push(factory);
-    if (factory.complete && !factory.oversized) {
-      const factoryEnd = matchingDelimiter(text, directOpen, "(");
-      if (factoryEnd >= 0) {
-        const returnedCall = callOpen(text, skipTrivia(text, factoryEnd + 1));
-        if (returnedCall >= 0)
-          candidates.push(loaderCandidate(text, returnedCall, "createRequire.loader"));
-      }
-    }
-    return candidates;
-  }
-  if (identifier === "new") {
-    const constructor = readIdentifier(text, positionAfterIdentifier);
-    if (constructor?.name !== "URL") return candidates;
-    const constructorOpen = callOpen(text, constructor.end);
-    if (constructorOpen >= 0) candidates.push(loaderCandidate(text, constructorOpen, "new URL"));
-    return candidates;
-  }
-  const staticCandidate = staticModuleCandidate(text, identifier, end, previousToken, STATIC_LEXER);
-  if (staticCandidate !== null) candidates.push(staticCandidate);
-  if (identifier !== "import" && identifier !== "require") return candidates;
-  const meta = propertyName(text, positionAfterIdentifier);
-  if (identifier === "import" && meta?.name === "meta") {
-    const resolved = propertyName(text, meta.end);
-    if (resolved?.name === "resolve") {
-      const resolveOpen = callOpen(text, resolved.end);
-      if (resolveOpen >= 0)
-        candidates.push(loaderCandidate(text, resolveOpen, "import.meta.resolve"));
-    }
-  } else if (identifier === "require" && meta?.name === "resolve") {
-    const resolveOpen = callOpen(text, meta.end);
-    if (resolveOpen >= 0) candidates.push(loaderCandidate(text, resolveOpen, "require.resolve"));
-  }
-  return candidates;
-}
-
-function matchingDelimiter(text, open, opener) {
-  const closer = opener === "(" ? ")" : opener === "[" ? "]" : "}";
-  const limit = Math.min(text.length, open + MAX_DYNAMIC_LOADER_ARGUMENT_LENGTH + 1);
-  let depth = 0;
-  let position = open;
-  let lastToken = null;
-  while (position < limit) {
-    const character = text[position];
-    if (character === '"' || character === "'") {
-      const end = skipQuotedLiteral(text, position, limit);
-      if (end < 0) return -1;
-      position = end;
-      lastToken = tokenAfterLiteral(character);
-      continue;
-    }
-    if (character === "`") {
-      const end = skipTemplateLiteral(text, position, limit);
-      if (end < 0) return -1;
-      position = end;
-      lastToken = tokenAfterLiteral(character);
-      continue;
-    }
-    if (character === "/" && (text[position + 1] === "/" || text[position + 1] === "*")) {
-      const end = skipComment(text, position, limit);
-      if (end < 0) return -1;
-      position = end;
-      continue;
-    }
-    if (character === "/" && canStartRegex(lastToken)) {
-      const end = skipRegexLiteral(text, position, limit);
-      if (end < 0) return -1;
-      position = end;
-      lastToken = tokenAfterLiteral("/");
-      continue;
-    }
-    if (/[0-9]/u.test(character)) {
-      position = skipNumberLiteral(text, position, limit);
-      lastToken = tokenAfterLiteral("number");
-      continue;
-    }
-    if (character === opener) depth += 1;
-    if (character === closer) {
-      depth -= 1;
-      if (depth === 0) return position;
-    }
-    const identifier = readIdentifier(text, position, limit);
-    if (identifier !== null) {
-      position = identifier.end;
-      lastToken = tokenAfterIdentifier(identifier.name);
-      continue;
-    }
-    if (!isWhitespace(character)) lastToken = tokenAfterPunctuation(character);
-    position += 1;
-  }
-  return -1;
-}
-
-const STATIC_LEXER = Object.freeze({
-  maxArgumentLength: MAX_DYNAMIC_LOADER_ARGUMENT_LENGTH,
-  matchingDelimiter,
-  readIdentifier,
-  readStringLiteral,
-  skipComment,
-  skipQuotedLiteral,
-  skipTemplateLiteral,
-  skipTrivia,
-});
-
-function staticBindingEnd(text, start) {
-  const limit = Math.min(text.length, start + MAX_DYNAMIC_LOADER_ARGUMENT_LENGTH + 1);
-  const delimiters = [];
-  let position = start;
-  let lastToken = null;
-  while (position < limit) {
-    const character = text[position];
-    if (character === '"' || character === "'") {
-      const end = skipQuotedLiteral(text, position, limit);
-      if (end < 0) return limit;
-      position = end;
-      lastToken = tokenAfterLiteral(character);
-      continue;
-    }
-    if (character === "`") {
-      const end = skipTemplateLiteral(text, position, limit);
-      if (end < 0) return limit;
-      position = end;
-      lastToken = tokenAfterLiteral(character);
-      continue;
-    }
-    if (character === "/" && (text[position + 1] === "/" || text[position + 1] === "*")) {
-      const end = skipComment(text, position, limit);
-      if (end < 0) return limit;
-      position = end;
-      continue;
-    }
-    if (character === "/" && canStartRegex(lastToken)) {
-      const end = skipRegexLiteral(text, position, limit);
-      if (end < 0) return limit;
-      position = end;
-      lastToken = tokenAfterLiteral("/");
-      continue;
-    }
-    if (character === "(" || character === "[" || character === "{") {
-      delimiters.push(character);
-    } else if (character === ")" || character === "]" || character === "}") {
-      if (delimiters.length === 0) return position;
-      delimiters.pop();
-    } else if ((character === ";" || character === ",") && delimiters.length === 0) {
-      return position;
-    } else if (character === "\n" || character === "\r") {
-      const next = skipTrivia(text, position + 1, limit);
-      if (delimiters.length === 0 && !continuesExpressionAfterNewline(lastToken, text, next)) {
-        return position;
-      }
-    }
-    const identifier = readIdentifier(text, position, limit);
-    if (identifier !== null) {
-      position = identifier.end;
-      lastToken = tokenAfterIdentifier(identifier.name);
-      continue;
-    }
-    if (!isWhitespace(character)) lastToken = tokenAfterPunctuation(character);
-    position += 1;
-  }
-  return limit;
-}
-
-const EXPRESSION_CONTINUATION_PUNCTUATION = "!%&*+,-./:<=>?[^|";
-const DECLARATION_CLOSERS = [")", "]", "}"];
-
-function continuesExpressionAfterNewline(lastToken, text, next) {
-  const character = lastToken?.kind === "punctuation" ? lastToken.value : text[next];
-  return character !== undefined && EXPRESSION_CONTINUATION_PUNCTUATION.includes(character);
-}
-
-function declarationEqualsAt(text, start) {
-  let position = skipTrivia(text, start);
-  if (text[position] !== ":") return text[position] === "=" ? position : -1;
-  position += 1;
-  const delimiters = [];
-  let angleDepth = 0;
-  while (position < text.length) {
-    const character = text[position];
-    const end =
-      character === '"' || character === "'"
-        ? skipQuotedLiteral(text, position)
-        : character === "`"
-          ? skipTemplateLiteral(text, position)
-          : character === "/" && (text[position + 1] === "/" || text[position + 1] === "*")
-            ? skipComment(text, position)
-            : null;
-    if (end !== null) {
-      if (end < 0) return -1;
-      position = end;
-      continue;
-    }
-    if ("([{".includes(character)) {
-      delimiters.push(character);
-    } else if (DECLARATION_CLOSERS.includes(character)) {
-      const expected = ["(", "[", "{"][DECLARATION_CLOSERS.indexOf(character)];
-      if (delimiters.at(-1) !== expected) return -1;
-      delimiters.pop();
-    } else if (delimiters.length === 0 && character === "<") {
-      angleDepth += 1;
-    } else if (delimiters.length === 0 && character === ">" && angleDepth > 0) {
-      angleDepth -= 1;
-    } else if (delimiters.length === 0 && angleDepth === 0 && character === "=") {
-      if (text[position + 1] !== ">") return position;
-      position += 1;
-    } else if (
-      delimiters.length === 0 &&
-      angleDepth === 0 &&
-      [",", ";", "\n", "\r"].includes(character)
-    ) {
-      return -1;
-    }
-    position += 1;
-  }
-  return -1;
-}
-
-const UNKNOWN_BINDING = Symbol("unknown dynamic loader binding");
-
-function visibleBindings(scope) {
-  const result = new Map();
-  const chain = [];
-  for (let current = scope; current !== null; current = current.parent) chain.push(current);
-  for (const current of chain.toReversed()) {
-    for (const [name, value] of current.bindings) result.set(name, value);
-  }
-  return result;
-}
-
-function bindingOwner(scope, name) {
-  for (let current = scope; current !== null; current = current.parent) {
-    if (current.bindings.has(name)) return current;
-  }
-  return null;
-}
-
-function staticBindingAt(text, start, bindings) {
-  const nameStart = skipTrivia(text, start);
-  const identifier = readIdentifier(text, nameStart);
-  if (identifier === null) return null;
-  const equals = declarationEqualsAt(text, identifier.end);
-  if (equals < 0) return null;
-  const valueStart = equals + 1;
-  const valueEnd = staticBindingEnd(text, valueStart);
-  const value = evaluateStaticString(text, valueStart, valueEnd, bindings, { operations: 0 });
-  return {
-    name: identifier.name,
-    nameStart,
-    end: valueEnd,
-    value: value === null ? UNKNOWN_BINDING : value,
-  };
-}
-
-function uninitializedBindingAt(text, start) {
-  const nameStart = skipTrivia(text, start);
-  const identifier = readIdentifier(text, nameStart);
-  if (identifier === null) return null;
-  const next = skipTrivia(text, identifier.end);
-  if (text[next] === ":" || ["=", ",", ";", "}", "\n", "\r"].includes(text[next])) {
-    return { name: identifier.name, nameStart };
-  }
-  return null;
-}
-
-function scanLoaderCandidates(text, moduleNames = [], options = {}) {
-  const candidates = [];
-  const lightweightHits = new Set();
-  const executableMask = new Uint8Array(text.length);
-  const rootScope = { parent: null, bindings: new Map() };
-  const legacyOnly = options.legacyOnly === true;
-  const allowRelative = options.allowRelative === true;
-
-  const addCandidate = (candidate, scope) => {
-    if (candidates.length < MAX_DYNAMIC_LOADER_EXPRESSIONS) {
-      candidate.bindings = visibleBindings(scope);
-      candidates.push(candidate);
-    } else {
-      const legacyAllowed =
-        typeof candidate.staticValue === "string"
-          ? legacySpecifierAllowed(candidate.staticValue, allowRelative)
-          : legacySpecifierHintAllowed(candidate.argument, allowRelative);
-      if (legacyOnly && !legacyAllowed) return;
-      for (const moduleName of moduleNames) {
-        const staticMatch =
-          typeof candidate.staticValue === "string" &&
-          moduleSpecifierName(candidate.staticValue, [moduleName]) === moduleName;
-        if (
-          staticMatch ||
-          (candidate.staticValue === undefined && hasModuleStemHint(candidate.argument, moduleName))
-        )
-          lightweightHits.add(moduleName);
-      }
-    }
-  };
-
-  const scanRange = (start, limit, scope, nesting) => {
-    if (nesting > MAX_DYNAMIC_EXPRESSION_DEPTH) return;
-    let position = start;
-    let currentScope = scope;
-    let lastToken = null;
-    const controlParentheses = [];
-    const declarationNamePositions = new Set();
-    while (position < limit) {
-      const character = text[position];
-      if (character === '"' || character === "'") {
-        const end = skipQuotedLiteral(text, position, limit);
-        position = end < 0 ? limit : end;
-        lastToken = tokenAfterLiteral(character);
-        continue;
-      }
-      if (character === "`") {
-        const end = scanTemplate(position, limit, currentScope, nesting);
-        position = end < 0 ? limit : end;
-        lastToken = tokenAfterLiteral(character);
-        continue;
-      }
-      if (character === "/" && (text[position + 1] === "/" || text[position + 1] === "*")) {
-        const end = skipComment(text, position, limit);
-        position = end < 0 ? limit : end;
-        continue;
-      }
-      if (character === "/" && canStartRegex(lastToken)) {
-        const end = skipRegexLiteral(text, position, limit);
-        position = end < 0 ? limit : end;
-        lastToken = tokenAfterLiteral("/");
-        continue;
-      }
-      if (/[0-9]/u.test(character)) {
-        position = skipNumberLiteral(text, position, limit);
-        lastToken = tokenAfterLiteral("number");
-        continue;
-      }
-      if (character === "{") {
-        executableMask[position] = 1;
-        currentScope = { parent: currentScope, bindings: new Map() };
-        lastToken = tokenAfterPunctuation(character);
-        position += 1;
-        continue;
-      }
-      if (character === "}") {
-        executableMask[position] = 1;
-        if (currentScope.parent !== null) currentScope = currentScope.parent;
-        lastToken = tokenAfterPunctuation(character);
-        position += 1;
-        continue;
-      }
-      if (character === "(") {
-        controlParentheses.push(
-          lastToken?.kind === "identifier" && REGEX_AFTER_CONTROL_PAREN.has(lastToken.value),
-        );
-        executableMask[position] = 1;
-        lastToken = tokenAfterPunctuation(character);
-        position += 1;
-        continue;
-      }
-      if (character === ")") {
-        const regexAfter = controlParentheses.pop() === true;
-        executableMask[position] = 1;
-        lastToken = tokenAfterPunctuation(character, regexAfter);
-        position += 1;
-        continue;
-      }
-      const identifier = readIdentifier(text, position, limit);
-      if (identifier !== null) {
-        for (let mark = position; mark < identifier.end; mark += 1) executableMask[mark] = 1;
-        if (["const", "let", "var"].includes(identifier.name)) {
-          const bindings = visibleBindings(currentScope);
-          const binding = staticBindingAt(text, identifier.end, bindings);
-          const declaration = binding ?? uninitializedBindingAt(text, identifier.end);
-          if (declaration !== null) {
-            currentScope.bindings.set(declaration.name, binding?.value ?? UNKNOWN_BINDING);
-            declarationNamePositions.add(declaration.nameStart);
-            executableMask[declaration.nameStart] = 1;
-          }
-        }
-        const loaderCandidates = loaderCandidatesAt(
-          text,
-          identifier.name,
-          identifier.end,
-          lastToken,
-        );
-        for (const candidate of loaderCandidates) addCandidate(candidate, currentScope);
-        const isDeclarationName = declarationNamePositions.delete(position);
-        const owner = bindingOwner(currentScope, identifier.name);
-        const isPropertyName = lastToken?.value === ".";
-        if (!isDeclarationName && !isPropertyName && owner !== null) {
-          const next = skipTrivia(text, identifier.end, limit);
-          if (text[next] === "=" && text[next + 1] !== ">" && text[next + 1] !== "=") {
-            const valueStart = next + 1;
-            const valueEnd = staticBindingEnd(text, valueStart);
-            const value = evaluateStaticString(
-              text,
-              valueStart,
-              valueEnd,
-              visibleBindings(currentScope),
-              { operations: 0 },
-            );
-            owner.bindings.set(identifier.name, value ?? UNKNOWN_BINDING);
-          } else if (
-            ["+", "-", "*", "/", "%", "&", "|", "^", "<", ">", "?"].includes(text[next]) &&
-            text[next + 1] === "="
-          ) {
-            owner.bindings.set(identifier.name, UNKNOWN_BINDING);
-          } else if (
-            (text[next] === "+" && text[next + 1] === "+") ||
-            (text[next] === "-" && text[next + 1] === "-")
-          ) {
-            owner.bindings.set(identifier.name, UNKNOWN_BINDING);
-          }
-        }
-        position = identifier.end;
-        lastToken = tokenAfterIdentifier(identifier.name);
-        continue;
-      }
-      if (!isWhitespace(character)) {
-        executableMask[position] = 1;
-        lastToken = tokenAfterPunctuation(character);
-      }
-      position += 1;
-    }
-  };
-
-  const scanTemplate = (start, limit, scope, nesting) => {
-    let position = start + 1;
-    while (position < limit) {
-      const character = text[position];
-      if (character === "\\") {
-        position += 2;
-        continue;
-      }
-      if (character === "`") return position + 1;
-      if (character === "$" && text[position + 1] === "{") {
-        const expressionEnd = findBracedExpressionEnd(text, position + 2, limit, nesting + 1);
-        if (expressionEnd < 0) return -1;
-        scanRange(position + 2, expressionEnd, scope, nesting + 1);
-        position = expressionEnd + 1;
-        continue;
-      }
-      position += 1;
-    }
-    return -1;
-  };
-
-  scanRange(0, text.length, rootScope, 0);
-  return { candidates, lightweightHits, executableMask };
 }
 
 function hexDigit(value) {
@@ -1093,7 +609,7 @@ function evaluateStaticString(text, start, end, bindings, state, depth = 0) {
     const identifier = readIdentifier(text, position, end);
     if (identifier === null) return null;
     position = identifier.end;
-    const value = bindings.get(identifier.name);
+    const value = bindingValue(bindings, identifier.name);
     return typeof value === "string" ? value : null;
   };
 
@@ -1185,19 +701,24 @@ function dynamicModuleReferenceNames(text, moduleNames, options = {}) {
   const allowRelative = options.allowRelative === true;
   const references = new Set();
   const scan = scanLoaderCandidates(text, moduleNames, { legacyOnly, allowRelative });
+  if (scan.bounded) {
+    for (const moduleName of moduleNames) references.add(moduleName);
+    return references;
+  }
   for (const candidate of scan.candidates) {
     const state = { operations: 0 };
-    const value =
-      candidate.staticValue ??
-      (candidate.complete && !candidate.oversized
-        ? evaluateStaticString(
-            text,
-            candidate.argumentStart,
-            candidate.argumentEnd,
-            candidate.bindings,
-            state,
-          )
-        : null);
+    const value = candidate.evaluated
+      ? candidate.staticValue
+      : (candidate.staticValue ??
+        (candidate.complete && !candidate.oversized
+          ? evaluateStaticString(
+              text,
+              candidate.argumentStart,
+              candidate.argumentEnd,
+              candidate.bindings,
+              state,
+            )
+          : null));
     if (value !== null) {
       const moduleName =
         !legacyOnly || legacySpecifierAllowed(value, allowRelative)
@@ -1218,6 +739,7 @@ function dynamicModuleReferenceNames(text, moduleNames, options = {}) {
 function lexicalModuleReferenceNames(text, moduleNames) {
   const references = new Set();
   const scan = scanLoaderCandidates(text);
+  if (scan.bounded) return new Set(moduleNames);
   for (const moduleName of moduleNames) {
     for (const pattern of moduleReferencePatterns(moduleName)) {
       const matcher = new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`);
@@ -1237,6 +759,7 @@ function lexicalModuleReferenceNames(text, moduleNames) {
 function lexicalLegacyModuleReferenceNames(text, moduleNames, allowRelative) {
   const references = new Set();
   const scan = scanLoaderCandidates(text);
+  if (scan.bounded) return new Set(moduleNames);
   for (const moduleName of moduleNames) {
     for (const pattern of legacyModuleReferencePatterns(moduleName, allowRelative)) {
       const matcher = new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`);
@@ -1254,7 +777,29 @@ function lexicalLegacyModuleReferenceNames(text, moduleNames, allowRelative) {
 }
 
 export {
+  bindingValue,
+  callArgumentBounds,
+  canStartRegex,
   dynamicModuleReferenceNames,
+  evaluateStaticString,
+  findBracedExpressionEnd,
+  hasModuleStemHint,
+  isIdentifierPart,
+  isWhitespace,
+  legacySpecifierAllowed,
+  legacySpecifierHintAllowed,
   lexicalLegacyModuleReferenceNames,
   lexicalModuleReferenceNames,
+  moduleSpecifierName,
+  readIdentifier,
+  readStringLiteral,
+  skipComment,
+  skipNumberLiteral,
+  skipQuotedLiteral,
+  skipRegexLiteral,
+  skipTemplateLiteral,
+  skipTrivia,
+  tokenAfterIdentifier,
+  tokenAfterLiteral,
+  tokenAfterPunctuation,
 };
