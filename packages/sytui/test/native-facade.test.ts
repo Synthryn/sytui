@@ -71,7 +71,7 @@ function requireError(value: unknown): Error {
 }
 
 describe("native public facade bridge", () => {
-  it("commits source updates through one native session and closes cleanly", async () => {
+  it("commits source updates and suppresses duplicate resizes through one native session", async () => {
     const listener = { current: null as (() => void) | null };
     const source = sourceFixture(listener);
     const session = new FakeNativeSession();
@@ -89,6 +89,15 @@ describe("native public facade bridge", () => {
 
     bridge.resize(40, 20);
     await bridge.flush();
+    expect(session.commits).toHaveLength(3);
+    expect(session.resizes).toEqual([
+      [80, 24],
+      [40, 20],
+    ]);
+
+    bridge.resize(40, 20);
+    await bridge.flush();
+    expect(session.commits).toHaveLength(3);
     expect(session.resizes).toEqual([
       [80, 24],
       [40, 20],
@@ -97,6 +106,35 @@ describe("native public facade bridge", () => {
     await bridge.dispose();
     expect(session.isDisposed()).toBe(true);
     expect(bridge.disposed).toBe(true);
+  });
+
+  it("validates bridge health before ignoring a duplicate resize", async () => {
+    const listener = { current: null as (() => void) | null };
+    const renderFailure = new Error("duplicate resize health check failed");
+    const healthyRoot = element;
+    let renderRoot: () => UIElement = () => healthyRoot;
+    const source = {
+      ...sourceFixture(listener),
+      render: (): UIElement => renderRoot(),
+    };
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source,
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+    });
+
+    await bridge.start();
+    renderRoot = () => {
+      throw renderFailure;
+    };
+    listener.current?.();
+    await expect(bridge.whenIdle()).rejects.toThrow(renderFailure.message);
+
+    expect(() => bridge.resize(80, 24)).toThrow(renderFailure.message);
+    expect(session.commits).toHaveLength(1);
+    expect(session.resizes).toEqual([[80, 24]]);
+    await bridge.dispose();
   });
 
   it("starts native output from prepared artifacts before the first public commit", async () => {
@@ -638,6 +676,8 @@ describe("native public facade bridge", () => {
       frameHash: "1",
     };
     const tracked = trackNativeRoot(() => ({ frame }));
+    const rootPublications: string[] = [];
+    tracked.subscribe((commit) => rootPublications.push(commit.phase));
     const firstOutput = tracked.renderRoot(firstRoot, {
       ...renderContext,
       interaction: {
@@ -669,11 +709,21 @@ describe("native public facade bridge", () => {
     await bridge.start();
     expect(session.commits).toHaveLength(1);
     expect(session.lastAppliedCommit()?.frame).toBe("1");
+    expect(rootPublications).toEqual(["committed"]);
+    expect(tracked.rootProvider()).toBe(firstRoot);
+    bridge.resize(80, 24);
+    await bridge.whenIdle();
+    expect(session.commits).toHaveLength(1);
+    expect(session.resizes).toEqual([[80, 24]]);
+    expect(rootPublications).toEqual(["committed"]);
+    expect(tracked.rootProvider()).toBe(firstRoot);
+
     bridge.resize(40, 20);
     listener.current?.();
     await bridge.whenIdle();
     expect(session.commits).toHaveLength(1);
     expect(session.resizes).toEqual([[80, 24]]);
+    expect(rootPublications).toEqual(["committed"]);
 
     const secondOutput = tracked.renderRoot(secondRoot, {
       ...renderContext,
@@ -693,6 +743,8 @@ describe("native public facade bridge", () => {
       [80, 24],
       [40, 20],
     ]);
+    expect(rootPublications).toEqual(["committed", "committed"]);
+    expect(tracked.rootProvider()).toBe(secondRoot);
     await bridge.dispose();
   });
 
