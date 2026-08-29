@@ -845,7 +845,8 @@ export class NativeSliceScheduler {
   }
 
   #retireAdmission(transaction: string): void {
-    if (this.#pendingAdmissions.delete(transaction)) this.#recoveryLineage.delete(transaction);
+    this.#pendingAdmissions.delete(transaction);
+    this.#recoveryLineage.delete(transaction);
   }
 }
 

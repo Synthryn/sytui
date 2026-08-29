@@ -1286,11 +1286,40 @@ describe("native slice scheduler", () => {
     expect(terminalCallbacks).toBe(1);
     expect(fixture.disposeCalls()).toBe(1);
   });
+
+  it("fails closed when a full-frame failure names an unknown admission", async () => {
+    const failure = new Error("native full-frame worker reported an unknown transaction");
+    const fixture = fullFrameFailureFixture(failure, "foreign", "recovery");
+    let failureCallbacks = 0;
+    let terminalCallbacks = 0;
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onCommitFailure: () => {
+        failureCallbacks += 1;
+        return Uint8Array.of(9);
+      },
+      onTerminalFailure: () => {
+        terminalCallbacks += 1;
+      },
+      reconcile: () => ({ bytes: Uint8Array.of(1), context: fixture.context }),
+    });
+
+    await expect(scheduler.wake()).resolves.toMatchObject({ more: true });
+    await expect(scheduler.wake()).rejects.toBe(failure);
+    await expect(scheduler.wake()).resolves.toMatchObject({ cancelled: true });
+    await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+
+    expect(fixture.committed).toEqual([Uint8Array.of(1)]);
+    expect(failureCallbacks).toBe(1);
+    expect(terminalCallbacks).toBe(1);
+    expect(fixture.disposeCalls()).toBe(1);
+  });
 });
 
 function fullFrameFailureFixture(
   failure: Error,
   failedTransaction: string | null = "frame",
+  recoveryTransaction = "frame",
 ): {
   readonly context: {
     readonly sessionGeneration: "1";
@@ -1329,7 +1358,7 @@ function fullFrameFailureFixture(
     isDisposed: () => disposed,
     commit: (bytes) => {
       committed.push(new Uint8Array(bytes));
-      return { accepted: true, transaction: "frame", queued: 1, woke: true };
+      return { accepted: true, transaction: recoveryTransaction, queued: 1, woke: true };
     },
     commitWithContext: (bytes) => {
       committed.push(new Uint8Array(bytes));

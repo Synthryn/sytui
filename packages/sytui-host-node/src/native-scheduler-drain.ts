@@ -382,17 +382,29 @@ function hasFullFrameAdmission(
   transaction: string | null,
   reportedTransaction: string | null,
 ): boolean {
+  let hasFullFrame = false;
+  for (const admission of pendingAdmissions.values()) {
+    if (admission.fullFrame) {
+      hasFullFrame = true;
+      break;
+    }
+  }
   if (transaction !== null || reportedTransaction !== null) {
-    return (
+    const matchedFullFrame =
       (transaction !== null && pendingAdmissions.get(transaction)?.fullFrame === true) ||
       (reportedTransaction !== null &&
-        pendingAdmissions.get(reportedTransaction)?.fullFrame === true)
-    );
+        pendingAdmissions.get(reportedTransaction)?.fullFrame === true);
+    if (matchedFullFrame) return true;
+
+    // A non-null native identity must name a scheduler-owned admission before
+    // an unrelated full frame can be allowed to recover beside it. An unknown
+    // identity leaves the failed work ambiguous, so fail closed.
+    const matchedAdmission =
+      (transaction !== null && pendingAdmissions.has(transaction)) ||
+      (reportedTransaction !== null && pendingAdmissions.has(reportedTransaction));
+    return !matchedAdmission && hasFullFrame;
   }
-  for (const admission of pendingAdmissions.values()) {
-    if (admission.fullFrame) return true;
-  }
-  return false;
+  return hasFullFrame;
 }
 
 function isRecoveryRequired(
