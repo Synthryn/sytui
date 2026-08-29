@@ -4,7 +4,6 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-
 /** Retired TypeScript layout and text modules. */
 export const REMOVAL_RULES = Object.freeze({
   paths: Object.freeze([
@@ -429,7 +428,9 @@ function legacySourceViolations(path, text) {
   }
   for (const moduleName of REMOVAL_RULES.modules) {
     const allowRelative = path.includes("packages/sytui-core/") || path === "@sytui/core";
-    if (legacyModuleReferencePatterns(moduleName, allowRelative).some((pattern) => pattern.test(text))) {
+    if (
+      legacyModuleReferencePatterns(moduleName, allowRelative).some((pattern) => pattern.test(text))
+    ) {
       violations.push(`removed module ${moduleName}`);
     }
   }
@@ -531,10 +532,7 @@ export function assertRepositoryRemoval(root, additionalRules = []) {
   const entries = [];
   for (const path of sourceFiles(repositoryRoot)) {
     const relativeValue = relativePath(repositoryRoot, path);
-    if (
-      relativeValue === REMOVAL_GUARD_PATH ||
-      TASK_156_EXEMPT_SOURCE_PATHS.has(relativeValue)
-    ) {
+    if (relativeValue === REMOVAL_GUARD_PATH || TASK_156_EXEMPT_SOURCE_PATHS.has(relativeValue)) {
       continue;
     }
     const text = readText(path);
