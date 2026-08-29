@@ -46,12 +46,13 @@ function semanticInteraction(
   const parentMap = new Map(
     parents.map((parent) => [parent.childId.toString(10), parent.parentId]),
   );
+  const nodesById = new Map(scene.nodes.map((node) => [node.id, node]));
   const targets = scene.nodes
     .filter((node) => !syntheticNodeIds.has(node.id))
-    .map((node) => targetForNode(node, parentMap));
+    .map((node) => targetForNode(node, parentMap, nodesById));
   const focusOrder = targets.filter((target) => target.focusable).map((target) => target.nodeId);
   const focusScopes = focusScopesFor(scene, focusOrder, parentMap);
-  const commands = commandDefinitions(scene);
+  const commands = commandDefinitions(scene, parentMap, nodesById);
   return Object.freeze({
     bindings: commands.bindings,
     commandTargets: commands.commandTargets,
@@ -66,11 +67,12 @@ function semanticInteraction(
 function targetForNode(
   node: SceneNode,
   parents: ReadonlyMap<string, bigint | null>,
+  nodesById: ReadonlyMap<string, SceneNode>,
 ): InteractionTarget {
   return Object.freeze({
     disabled: node.style.interaction.disabled,
     focusable: node.style.interaction.focusable && !node.style.interaction.disabled,
-    layer: layerForNode(node),
+    layer: layerForNode(node, parents, nodesById),
     nodeId: BigInt(node.id),
     parentId: parents.get(node.id) ?? null,
     pointerEvents: node.style.interaction.pointerEvents,
@@ -114,7 +116,26 @@ function parentRecordsFor(
   );
 }
 
-function layerForNode(node: SceneNode): VisualLayer {
+function layerForNode(
+  node: SceneNode,
+  parents: ReadonlyMap<string, bigint | null>,
+  nodesById: ReadonlyMap<string, SceneNode>,
+): VisualLayer {
+  if (node.props.kind === "overlay") return overlayLayer(node);
+  let parentId = parents.get(node.id) ?? null;
+  const seen = new Set<string>();
+  while (parentId !== null && !seen.has(parentId.toString(10))) {
+    const parent = nodesById.get(parentId.toString(10));
+    if (parent === undefined) break;
+    const layer = overlayLayer(parent);
+    if (layer !== "content") return layer;
+    seen.add(parentId.toString(10));
+    parentId = parents.get(parent.id) ?? null;
+  }
+  return "content";
+}
+
+function overlayLayer(node: SceneNode): VisualLayer {
   if (node.props.kind !== "overlay") return "content";
   switch (node.props.layer) {
     case "chrome":
@@ -184,7 +205,11 @@ function insideModal(
   return false;
 }
 
-function commandDefinitions(scene: SceneSnapshot): Readonly<{
+function commandDefinitions(
+  scene: SceneSnapshot,
+  parents: ReadonlyMap<string, bigint | null>,
+  nodesById: ReadonlyMap<string, SceneNode>,
+): Readonly<{
   readonly bindings: readonly CommandDefinition[];
   readonly commandTargets: readonly {
     readonly actionId: bigint;
@@ -222,7 +247,10 @@ function commandDefinitions(scene: SceneSnapshot): Readonly<{
               Object.freeze({ gesture: route.gesture, button: route.button }),
             ),
           ),
-          source: layerForNode(node) === "modal" ? "modal-scope" : "focused-component",
+          source:
+            layerForNode(node, parents, nodesById) === "modal"
+              ? "modal-scope"
+              : "focused-component",
           targetId: BigInt(node.id),
           title: binding.title,
         }),

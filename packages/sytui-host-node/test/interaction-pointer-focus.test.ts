@@ -67,6 +67,69 @@ function fixture(): Readonly<{
 }
 
 describe("SyTUI pointer focus transaction", () => {
+  it("focuses the nearest enabled ancestor for a nested pointer target", () => {
+    const commands = new CommandRegistry();
+    const dispatcher = new EventDispatcher();
+    const focus = new FocusManager();
+    const hitTester = new HitTester();
+    expect(
+      dispatcher.replaceTargets([
+        {
+          nodeId: 2n,
+          parentId: null,
+          layer: "content",
+          visible: true,
+          pointerEvents: "auto",
+          focusable: true,
+          disabled: false,
+        },
+        {
+          nodeId: 3n,
+          parentId: 2n,
+          layer: "content",
+          visible: true,
+          pointerEvents: "auto",
+          focusable: false,
+          disabled: false,
+        },
+        {
+          nodeId: 4n,
+          parentId: 3n,
+          layer: "content",
+          visible: true,
+          pointerEvents: "auto",
+          focusable: false,
+          disabled: false,
+        },
+      ]),
+    ).toMatchObject({ ok: true });
+    expect(focus.registerScope({ id: "main", nodeIds: [2n] })).toMatchObject({ ok: true });
+    expect(
+      hitTester.replace([
+        {
+          targetId: 4n,
+          ownerId: 3n,
+          rect: { column: 2, row: 1, width: 4, height: 2 },
+          layer: "content",
+          paintOrder: 0,
+          visible: true,
+          pointerEvents: "auto",
+        },
+      ]),
+    ).toMatchObject({ ok: true });
+    const host = new InputInteractionHost({ commands, dispatcher, focus, hitTester });
+
+    expect(host.dispatch(mouse("press", 3, 1))).toMatchObject({
+      ok: true,
+      value: { targetId: 4n },
+    });
+    expect(focus.state.focusedNodeId).toBe(2n);
+    expect(host.dispatch(mouse("release", 3, 1))).toMatchObject({
+      ok: true,
+      value: { targetId: 4n, pointer: { activated: true } },
+    });
+  });
+
   it("rejects a duplicate press before changing focus or pointer ownership", () => {
     const { focus, host } = fixture();
 

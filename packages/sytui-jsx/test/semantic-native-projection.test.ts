@@ -33,6 +33,26 @@ function artifactsFor(projected: ReturnType<typeof project>) {
 }
 
 describe("semantic native projection", () => {
+  it("carries an overlay layer to its interactive descendants", () => {
+    const projected = project(
+      View({
+        children: Overlay({
+          id: "dialog",
+          layer: "modal",
+          children: Input({ id: "field", style: { interaction: { focusable: true } } }),
+        }),
+      }),
+    );
+    const artifacts = artifactsFor(projected);
+    const field = required(
+      projected.scene.nodes.find((node) => node.props.kind === "input"),
+      "dialog input",
+    );
+    expect(
+      artifacts.interaction.targets.find((target) => target.nodeId === BigInt(field.id)),
+    ).toMatchObject({ layer: "modal" });
+  });
+
   it("shares responsive input and resolved state style with native output", () => {
     const projected = project(
       View({

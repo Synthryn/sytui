@@ -41,7 +41,10 @@ const EDITOR_BINDINGS = Object.freeze([
     commandId: "editor.focus",
     title: "focus run note",
     keyboardRoutes: [{ keys: ["Control+Enter"] }],
-    pointerRoutes: [],
+    pointerRoutes: [
+      { gesture: "activate", button: "primary" },
+      { gesture: "drag", button: "primary" },
+    ],
   }),
   createActionBinding({
     commandId: "editor.save",

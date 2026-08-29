@@ -55,6 +55,7 @@ import {
   pointerCommandOwner,
   pointerCommandTarget,
 } from "./interaction-mouse-utils.ts";
+import { pointerFocusTarget } from "./interaction-pointer-focus.ts";
 import {
   isSinglePrimaryPointer,
   MULTI_CONTACT_POINTER_ERROR,
@@ -596,15 +597,14 @@ function focusMouseTarget<Receipt>(
   if (!options.pointerTargetAllowed(outcome.targetId, outcome.ownerId)) {
     return success(false);
   }
-  const target = options.dispatcher.getTarget(outcome.targetId);
-  const owner = options.dispatcher.getTarget(outcome.ownerId);
-  if (!pointerTargetEnabled(target) || owner?.focusable !== true || !pointerTargetEnabled(owner)) {
+  const focusTargetId = pointerFocusTarget(options.dispatcher, outcome.targetId, outcome.ownerId);
+  if (focusTargetId === null) {
     return success(false);
   }
-  if (options.focus.state.focusedNodeId === outcome.ownerId) return success(false);
+  if (options.focus.state.focusedNodeId === focusTargetId) return success(false);
   const beforeFocus = options.beforeFocus?.() ?? success(true);
   if (!beforeFocus.ok) return beforeFocus;
-  const focused = options.focus.focus(outcome.ownerId);
+  const focused = options.focus.focus(focusTargetId);
   return focused.ok ? success(true) : failure(focused.error);
 }
 
@@ -616,19 +616,18 @@ async function focusMouseTargetAsync<Receipt>(
   if (!options.pointerTargetAllowed(outcome.targetId, outcome.ownerId)) {
     return success(false);
   }
-  const target = options.dispatcher.getTarget(outcome.targetId);
-  const owner = options.dispatcher.getTarget(outcome.ownerId);
-  if (!pointerTargetEnabled(target) || owner?.focusable !== true || !pointerTargetEnabled(owner)) {
+  const focusTargetId = pointerFocusTarget(options.dispatcher, outcome.targetId, outcome.ownerId);
+  if (focusTargetId === null) {
     return success(false);
   }
-  if (options.focus.state.focusedNodeId === outcome.ownerId) return success(false);
+  if (options.focus.state.focusedNodeId === focusTargetId) return success(false);
   const beforeFocus =
     options.beforeFocusAsync === undefined
       ? (options.beforeFocus?.() ?? success(true))
       : await options.beforeFocusAsync();
   if (options.isCurrent?.() === false) return failure(ASYNC_INTERACTION_ABORTED);
   if (!beforeFocus.ok) return beforeFocus;
-  const focused = options.focus.focus(outcome.ownerId);
+  const focused = options.focus.focus(focusTargetId);
   return focused.ok ? success(true) : failure(focused.error);
 }
 
