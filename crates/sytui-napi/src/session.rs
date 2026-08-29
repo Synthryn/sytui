@@ -1580,6 +1580,14 @@ fn take_terminal_failure_outcomes(
 ) -> (Vec<CompletedCommit>, Vec<CompletedInput>) {
     let mut canceled_commits = Vec::new();
     let mut canceled_input = Vec::new();
+    for completed in std::mem::take(&mut state.completed_input) {
+        match completed {
+            CompletedInput::Event(pending) => {
+                canceled_input.push(CompletedInput::Unavailable(pending));
+            }
+            other => canceled_input.push(other),
+        }
+    }
     for work in std::mem::take(&mut state.work) {
         match work {
             PendingWork::Commit(pending) => {
@@ -1592,14 +1600,6 @@ fn take_terminal_failure_outcomes(
             PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                 canceled_input.push(CompletedInput::Unavailable(Box::new(pending)));
             }
-        }
-    }
-    for completed in std::mem::take(&mut state.completed_input) {
-        match completed {
-            CompletedInput::Event(pending) => {
-                canceled_input.push(CompletedInput::Unavailable(pending));
-            }
-            other => canceled_input.push(other),
         }
     }
     (canceled_commits, canceled_input)

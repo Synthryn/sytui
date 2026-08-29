@@ -3040,6 +3040,66 @@ mod tests {
     }
 
     #[test]
+    fn failed_full_repaint_orders_completed_input_before_queued_cancellations() {
+        let render_delay_hook = super::RenderDelayHook::new();
+        render_delay_hook.armed.store(false, Ordering::Release);
+        let output_failure_hook =
+            Arc::new(super::OutputFailureHook { armed: AtomicBool::new(false) });
+        let session = NativeSession::with_event_limit_and_render_and_output_failure_hooks(
+            8,
+            Arc::clone(&render_delay_hook),
+            Arc::clone(&output_failure_hook),
+        );
+        session.commit_handle(&root_batch(1)).expect("root commit accepted");
+        drain_ready_events(&session, 1);
+        session.drain_output_handle(u32::MAX).expect("root output");
+
+        session.feed_input_handle(b"x").expect("completed input accepted");
+        wait_for_ready_input_count(&session, 1);
+
+        render_delay_hook.armed.store(true, Ordering::Release);
+        output_failure_hook.armed.store(true, Ordering::Release);
+        session.commit_handle(&child_batch(2)).expect("failing commit accepted");
+        render_delay_hook.entered.wait();
+        session.feed_input_handle(b"y").expect("queued input accepted");
+        render_delay_hook.release.wait();
+
+        wait_for_ready_events(&session);
+        session.drain_events_handle(1).expect_err("initial output failure");
+        assert_eq!(session.pending_ready_input_events_handle().expect("input is hidden"), 0);
+        assert_eq!(session.pending_input_events_handle().expect("queued input count"), 2);
+
+        output_failure_hook.armed.store(true, Ordering::Release);
+        session
+            .commit_with_context_handle(&child_batch(3), full_frame_context("3", "0", 80, 24))
+            .expect("full-frame recovery accepted");
+        wait_for_ready_events(&session);
+        session.drain_events_handle(1).expect_err("full-frame output failure");
+
+        let unavailable = session
+            .drain_input_events_with_provenance_handle(2)
+            .expect("input cancellation outcomes");
+        assert_eq!(
+            unavailable
+                .admissions
+                .iter()
+                .map(|admission| admission.admission_id.as_deref())
+                .collect::<Vec<_>>(),
+            [Some("1"), Some("2")]
+        );
+        assert_eq!(
+            unavailable.events.iter().map(|event| event.sequence.as_str()).collect::<Vec<_>>(),
+            ["1", "2"]
+        );
+        assert!(unavailable.events.iter().all(|event| {
+            event.kind == "error"
+                && event.error_code.as_deref() == Some("SYTUI_INPUT_TRUNCATED")
+                && event.terminal_outcome.as_deref() == Some("unavailable")
+        }));
+        assert_eq!(session.pending_ready_input_events_handle().expect("outcomes consumed"), 0);
+    }
+
+    #[test]
     fn failed_full_repaint_reports_queued_admissions_without_wedging() {
         let render_delay_hook = super::RenderDelayHook::new();
         render_delay_hook.armed.store(false, Ordering::Release);
