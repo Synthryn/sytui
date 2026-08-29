@@ -5,6 +5,7 @@ import { sytuiVitestTestDefaults } from "../sytui-vitest.ts";
 export default defineConfig({
   test: {
     ...sytuiVitestTestDefaults(),
+    fileParallelism: false,
     testTimeout: 30_000,
   },
   resolve: {
