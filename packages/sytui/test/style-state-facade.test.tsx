@@ -1,11 +1,22 @@
 /** @jsxImportSource @sytui/jsx */
 
 import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
+import type { ComponentTestRendererOptions } from "@sytui/testing";
 import type { TerminalAppRenderContext } from "@sytui/host-node";
 import { cx } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
 import { createSytuiRenderRoot, type SytuiInteractionReceipt } from "../src/index.ts";
+import type { SytuiRenderOutput } from "../src/facade-types.ts";
+import type { SytuiCellFrame } from "../src/public-types.ts";
+import { requireNativeFrame } from "./native-render-evidence.ts";
+
+function nativeStyles(
+  output: SytuiRenderOutput,
+  options?: ComponentTestRendererOptions,
+): SytuiCellFrame["styles"] {
+  return requireNativeFrame(output, options).styles;
+}
 
 const theme: StyleTheme = {
   ...DEFAULT_THEME,
@@ -202,10 +213,10 @@ describe("public style-state projection", () => {
       interaction: { ...baseContext.interaction, focusedNodeId: 11n },
     });
 
-    expect(focused.frame.styles).toContainEqual(expect.objectContaining({ foreground: "red" }));
-    expect(focused.frame.styles).toContainEqual(expect.objectContaining({ foreground: "green" }));
-    expect(focused.frame.styles).toContainEqual(expect.objectContaining({ background: "yellow" }));
-    expect(focused.frame.styles).toContainEqual(expect.objectContaining({ foreground: "cyan" }));
+    expect(nativeStyles(focused)).toContainEqual(expect.objectContaining({ foreground: "red" }));
+    expect(nativeStyles(focused)).toContainEqual(expect.objectContaining({ foreground: "green" }));
+    expect(nativeStyles(focused)).toContainEqual(expect.objectContaining({ background: "yellow" }));
+    expect(nativeStyles(focused)).toContainEqual(expect.objectContaining({ foreground: "cyan" }));
   });
 
   it("projects active class variants from the current pointer receipt", () => {
@@ -239,7 +250,7 @@ describe("public style-state projection", () => {
       ],
     });
 
-    expect(active.frame.styles).toContainEqual(expect.objectContaining({ foreground: "yellow" }));
+    expect(nativeStyles(active)).toContainEqual(expect.objectContaining({ foreground: "yellow" }));
   });
 
   it("retains state variants when no-color lowering is enabled", () => {
@@ -252,11 +263,19 @@ describe("public style-state projection", () => {
       interaction: { ...baseContext.interaction, focusedNodeId: 11n },
     });
 
-    expect(rendered.frame.styles).toContainEqual(
+    expect(nativeStyles(rendered, { styleEnvironment: { noColor: true } })).toContainEqual(
       expect.objectContaining({ background: "default", foreground: "default" }),
     );
-    expect(rendered.frame.styles.every((style) => style.background === "default")).toBe(true);
-    expect(rendered.frame.styles.every((style) => style.foreground === "default")).toBe(true);
+    expect(
+      nativeStyles(rendered, { styleEnvironment: { noColor: true } }).every(
+        (style) => style.background === "default",
+      ),
+    ).toBe(true);
+    expect(
+      nativeStyles(rendered, { styleEnvironment: { noColor: true } }).every(
+        (style) => style.foreground === "default",
+      ),
+    ).toBe(true);
   });
 
   it("applies focus, focus-within, selected, and disabled variants in one render", () => {
@@ -266,10 +285,10 @@ describe("public style-state projection", () => {
       interaction: { ...baseContext.interaction, focusedNodeId: 2n },
     });
 
-    expect(rendered.frame.styles).toContainEqual(expect.objectContaining({ foreground: "red" }));
-    expect(rendered.frame.styles).toContainEqual(expect.objectContaining({ background: "blue" }));
-    expect(rendered.frame.styles).toContainEqual(expect.objectContaining({ foreground: "green" }));
-    expect(rendered.frame.styles).toContainEqual(
+    expect(nativeStyles(rendered)).toContainEqual(expect.objectContaining({ foreground: "red" }));
+    expect(nativeStyles(rendered)).toContainEqual(expect.objectContaining({ background: "blue" }));
+    expect(nativeStyles(rendered)).toContainEqual(expect.objectContaining({ foreground: "green" }));
+    expect(nativeStyles(rendered)).toContainEqual(
       expect.objectContaining({ foreground: "magenta" }),
     );
   });
@@ -282,14 +301,14 @@ describe("public style-state projection", () => {
     });
     const uncommitted = renderRoot(element, baseContext);
 
-    expect(focused.frame.styles).toContainEqual(expect.objectContaining({ foreground: "red" }));
-    expect(uncommitted.frame.styles).not.toContainEqual(
+    expect(nativeStyles(focused)).toContainEqual(expect.objectContaining({ foreground: "red" }));
+    expect(nativeStyles(uncommitted)).not.toContainEqual(
       expect.objectContaining({ foreground: "red" }),
     );
 
     focused.onCommit?.();
     const committed = renderRoot(element, baseContext);
-    expect(committed.frame.styles).not.toContainEqual(
+    expect(nativeStyles(committed)).not.toContainEqual(
       expect.objectContaining({ foreground: "red" }),
     );
   });
@@ -303,7 +322,7 @@ describe("public style-state projection", () => {
     initial.onCommit?.();
 
     const committed = renderRoot(utilityElementWithoutSelection, baseContext);
-    expect(committed.frame.styles).not.toContainEqual(
+    expect(nativeStyles(committed)).not.toContainEqual(
       expect.objectContaining({ foreground: "green" }),
     );
   });
@@ -346,7 +365,7 @@ describe("public style-state projection", () => {
       ],
     });
 
-    expect(active.frame.styles).toContainEqual(expect.objectContaining({ foreground: "yellow" }));
+    expect(nativeStyles(active)).toContainEqual(expect.objectContaining({ foreground: "yellow" }));
   });
 
   it("projects and retains the committed pointer hover owner", () => {
@@ -387,14 +406,14 @@ describe("public style-state projection", () => {
       ],
     });
 
-    expect(hover.frame.styles).toContainEqual(expect.objectContaining({ foreground: "red" }));
+    expect(nativeStyles(hover)).toContainEqual(expect.objectContaining({ foreground: "red" }));
     hover.onCommit?.();
 
     const retained = renderRoot(hoverElement, baseContext);
-    expect(retained.frame.styles).toContainEqual(expect.objectContaining({ foreground: "red" }));
+    expect(nativeStyles(retained)).toContainEqual(expect.objectContaining({ foreground: "red" }));
 
     const reflow = renderRoot(hoverElement, { ...baseContext, reason: "refresh" });
-    expect(reflow.frame.styles).not.toContainEqual(expect.objectContaining({ foreground: "red" }));
+    expect(nativeStyles(reflow)).not.toContainEqual(expect.objectContaining({ foreground: "red" }));
 
     const leave = renderRoot(hoverElement, {
       ...baseContext,
@@ -428,7 +447,7 @@ describe("public style-state projection", () => {
         },
       ],
     });
-    expect(leave.frame.styles).not.toContainEqual(expect.objectContaining({ foreground: "red" }));
+    expect(nativeStyles(leave)).not.toContainEqual(expect.objectContaining({ foreground: "red" }));
   });
 
   it("moves public utility hover between owners and clears it on leave, focus loss, and resize", () => {
@@ -440,8 +459,8 @@ describe("public style-state projection", () => {
       ...baseContext,
       events: [pointerMoveReceipt(31n, 0)],
     });
-    expect(entered.frame.styles).toContainEqual(expect.objectContaining({ foreground: "red" }));
-    expect(entered.frame.styles).not.toContainEqual(
+    expect(nativeStyles(entered)).toContainEqual(expect.objectContaining({ foreground: "red" }));
+    expect(nativeStyles(entered)).not.toContainEqual(
       expect.objectContaining({ foreground: "green" }),
     );
     entered.onCommit?.();
@@ -450,22 +469,22 @@ describe("public style-state projection", () => {
       ...baseContext,
       events: [pointerMoveReceipt(32n, 1)],
     });
-    expect(moved.frame.styles).toContainEqual(expect.objectContaining({ foreground: "green" }));
-    expect(moved.frame.styles).not.toContainEqual(expect.objectContaining({ foreground: "red" }));
+    expect(nativeStyles(moved)).toContainEqual(expect.objectContaining({ foreground: "green" }));
+    expect(nativeStyles(moved)).not.toContainEqual(expect.objectContaining({ foreground: "red" }));
     moved.onCommit?.();
 
     const left = renderRoot(hoverUtilityElement, {
       ...baseContext,
       events: [pointerMoveReceipt(null, 20)],
     });
-    expect(left.frame.styles).not.toContainEqual(expect.objectContaining({ foreground: "green" }));
+    expect(nativeStyles(left)).not.toContainEqual(expect.objectContaining({ foreground: "green" }));
     left.onCommit?.();
 
     const reentered = renderRoot(hoverUtilityElement, {
       ...baseContext,
       events: [pointerMoveReceipt(31n, 0)],
     });
-    expect(reentered.frame.styles).toContainEqual(expect.objectContaining({ foreground: "red" }));
+    expect(nativeStyles(reentered)).toContainEqual(expect.objectContaining({ foreground: "red" }));
     reentered.onCommit?.();
 
     const unfocused = renderRoot(hoverUtilityElement, {
@@ -473,7 +492,7 @@ describe("public style-state projection", () => {
       interaction: { ...baseContext.interaction, terminalFocused: false },
       events: [focusLossReceipt()],
     });
-    expect(unfocused.frame.styles).not.toContainEqual(
+    expect(nativeStyles(unfocused)).not.toContainEqual(
       expect.objectContaining({ foreground: "red" }),
     );
     unfocused.onCommit?.();
@@ -482,7 +501,7 @@ describe("public style-state projection", () => {
       ...baseContext,
       events: [pointerMoveReceipt(31n, 0)],
     });
-    expect(focusedAgain.frame.styles).toContainEqual(
+    expect(nativeStyles(focusedAgain)).toContainEqual(
       expect.objectContaining({ foreground: "red" }),
     );
     focusedAgain.onCommit?.();
@@ -495,6 +514,8 @@ describe("public style-state projection", () => {
       },
       events: [resizeReceipt()],
     });
-    expect(resized.frame.styles).not.toContainEqual(expect.objectContaining({ foreground: "red" }));
+    expect(nativeStyles(resized)).not.toContainEqual(
+      expect.objectContaining({ foreground: "red" }),
+    );
   });
 });

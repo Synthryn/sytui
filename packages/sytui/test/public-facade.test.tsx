@@ -43,6 +43,7 @@ import {
 import type { AppSource, RenderContext, UIActionContext, UIElement } from "@sytui/jsx";
 import { completeOwnedProcessHooks } from "./process-hook-fixtures.ts";
 import { createVirtualScreen } from "../../sytui-host-node/test/virtual-screen.ts";
+import { requireNativeFrame, requireNativeFrameId } from "./native-render-evidence.ts";
 import { renderSwitchInput } from "./public-facade-switch-fixture.tsx";
 const resourceProfile = {
   profileId: "facade-test",
@@ -559,9 +560,9 @@ describe("sytui public facade", () => {
     const second = renderRoot(<text>Again</text>, renderContext);
     const firstArtifacts = requireArtifacts(first);
 
-    expect(first.frame.sceneRevision).toBe("1");
-    expect(second.frame.sceneRevision).toBe("2");
-    expect(firstArtifacts.sceneRevision).toBe(first.frame.sceneRevision);
+    expect(requireNativeFrameId(first)).toBe("1");
+    expect(requireNativeFrameId(second)).toBe("2");
+    expect(firstArtifacts.sceneRevision).toBe(requireNativeFrameId(first));
     expect(firstArtifacts.sessionGeneration).toBe("1");
   });
 
@@ -575,7 +576,7 @@ describe("sytui public facade", () => {
       },
     );
 
-    expect(rendered.frame.cursor).toEqual({
+    expect(requireNativeFrame(rendered).cursor).toEqual({
       column: 3,
       row: 0,
       shape: "bar",
@@ -593,13 +594,15 @@ describe("sytui public facade", () => {
     );
     const artifacts = requireArtifacts(rendered);
 
-    expect(rendered.frame.styles).toContainEqual({
+    expect(
+      requireNativeFrame(rendered, { styleEnvironment: { ascii: true, noColor: true } }).styles,
+    ).toContainEqual({
       attributes: [],
       background: "default",
       foreground: "default",
       id: "1",
     });
-    expect(artifacts.sceneRevision).toBe(rendered.frame.sceneRevision);
+    expect(artifacts.sceneRevision).toBe(requireNativeFrameId(rendered));
   });
 
   it("forwards a custom semantic glyph registry through the public renderer", () => {
@@ -618,7 +621,11 @@ describe("sytui public facade", () => {
 
     const rendered = renderRoot(<text text="╸╸" glyph="horizontal" />, renderContext);
 
-    expect(rendered.frame.spans.map((span) => span.text).join("")).toBe("==");
+    expect(
+      requireNativeFrame(rendered, { styleEnvironment: { ascii: true }, theme })
+        .spans.map((span) => span.text)
+        .join(""),
+    ).toBe("==");
   });
 
   it("resolves UI semantic tones through a custom public theme", () => {
@@ -639,7 +646,7 @@ describe("sytui public facade", () => {
       renderContext,
     );
 
-    expect(rendered.frame.styles).toContainEqual(
+    expect(requireNativeFrame(rendered, { theme }).styles).toContainEqual(
       expect.objectContaining({ foreground: "magenta" }),
     );
   });
@@ -662,10 +669,18 @@ describe("sytui public facade", () => {
       renderContext,
     );
 
-    expect(unicode.frame.spans.map((span) => span.text).join("")).toContain("◆");
-    expect(unicode.frame.spans.map((span) => span.text).join("")).not.toContain("▸");
-    expect(ascii.frame.spans.map((span) => span.text).join("")).toContain("=");
-    expect(ascii.frame.spans.map((span) => span.text).join("")).not.toContain("▸");
+    const unicodeFrame = requireNativeFrame(unicode, {
+      styleEnvironment: { ascii: false },
+      theme,
+    });
+    const asciiFrame = requireNativeFrame(ascii, {
+      styleEnvironment: { ascii: true },
+      theme,
+    });
+    expect(unicodeFrame.spans.map((span) => span.text).join("")).toContain("◆");
+    expect(unicodeFrame.spans.map((span) => span.text).join("")).not.toContain("▸");
+    expect(asciiFrame.spans.map((span) => span.text).join("")).toContain("=");
+    expect(asciiFrame.spans.map((span) => span.text).join("")).not.toContain("▸");
   });
 
   it("carries custom glyphs through createApp and fails closed on invalid mappings", async () => {

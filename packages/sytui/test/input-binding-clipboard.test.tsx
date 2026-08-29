@@ -7,7 +7,7 @@ import {
   type InputInteractionArtifactSnapshot,
   type InputKeyEvent,
 } from "@sytui/host-node";
-import { renderElement, type UIElement } from "@sytui/jsx";
+import type { UIElement } from "@sytui/jsx";
 
 import {
   cleanupInputBindingOperations,
@@ -17,27 +17,24 @@ import {
   type SytuiTextInputController,
 } from "../src/input-binding.ts";
 import { createClipboardBindingLifecycle } from "../src/input-clipboard.ts";
+import { createSytuiRenderRoot, type SytuiRenderContext } from "../src/index.ts";
+
+const renderContext: SytuiRenderContext = {
+  events: [],
+  interaction: {
+    focusedNodeId: null,
+    terminalFocused: true,
+    viewport: { columns: 20, rows: 4 },
+  },
+  previousFrame: null,
+  reason: "initial",
+};
 
 function artifactsFor(element: UIElement): InputInteractionArtifactSnapshot {
-  const rendered = renderElement(element, {
-    baseRevision: null,
-    revision: 1n,
-    sessionGeneration: 1n,
-    viewport: { columns: 20, rows: 4 },
-  });
-  if (!rendered.ok) throw new Error(`render failed: ${rendered.error.code}`);
-  return createInputInteractionArtifactSnapshot({
-    accessibility: rendered.value.result.accessibility,
-    bindings: rendered.value.result.bindings,
-    commandTargets: rendered.value.result.commandTargets,
-    focusOrder: rendered.value.result.focusOrder,
-    focusScopes: rendered.value.result.focusScopes,
-    hitRegions: rendered.value.result.hitRegions,
-    parents: rendered.value.result.parents,
-    sceneRevision: rendered.value.result.frame.sceneRevision,
-    sessionGeneration: rendered.value.result.accessibility.sessionGeneration,
-    targets: rendered.value.result.targets,
-  });
+  const rendered = createSytuiRenderRoot()(element, renderContext);
+  if (rendered.artifacts === undefined)
+    throw new Error("native render omitted interaction artifacts");
+  return createInputInteractionArtifactSnapshot(rendered.artifacts);
 }
 
 function key(

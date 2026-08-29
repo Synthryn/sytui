@@ -17,6 +17,7 @@ import {
   type SytuiAppOptions,
 } from "../src/index.ts";
 import type { AppSource } from "@sytui/jsx";
+import { requireNativeFrame } from "./native-render-evidence.ts";
 
 class TestInput extends EventEmitter implements StdioInputStream {
   readonly isTTY = true;
@@ -127,14 +128,16 @@ describe("facade theme paint output", () => {
   });
 
   it("changes both the resolved frame identity and encoded terminal colors", async () => {
-    const redFrame = createSytuiRenderRoot({ theme: redTheme })(
+    const redRendered = createSytuiRenderRoot({ theme: redTheme })(
       <text text="paint" style={{ paint: { background: "panel", foreground: "content" } }} />,
       renderContext,
-    ).frame;
-    const greenFrame = createSytuiRenderRoot({ theme: greenTheme })(
+    );
+    const greenRendered = createSytuiRenderRoot({ theme: greenTheme })(
       <text text="paint" style={{ paint: { background: "panel", foreground: "content" } }} />,
       renderContext,
-    ).frame;
+    );
+    const redFrame = requireNativeFrame(redRendered, { theme: redTheme });
+    const greenFrame = requireNativeFrame(greenRendered, { theme: greenTheme });
 
     expect(redFrame.styles).toContainEqual({
       attributes: [],

@@ -1370,7 +1370,7 @@ describe("native public facade bridge", () => {
     session.commitWithContext(new Uint8Array(), nativeCommitContext("public-2", "7"));
     const seen: NativeOutputWatermark[] = [];
     let sequence = 0;
-    const drain = (watermark: NativeOutputWatermark): Promise<void> =>
+    const drain = (watermark: NativeOutputWatermark) =>
       drainNativeFacadeOutput({
         onOutput: (bytes, outputWatermark) => {
           const applied = requireNativeOutputWatermark(outputWatermark);

@@ -9,7 +9,7 @@ import {
   type InputMouseEvent,
   type InputModifier,
 } from "@sytui/host-node";
-import { Fragment, renderElement, type UIElement } from "@sytui/jsx";
+import { Fragment, type UIElement } from "@sytui/jsx";
 import { Markdown } from "@sytui/ui";
 
 import { isSytuiError, type SytuiError } from "../src/errors.ts";
@@ -19,28 +19,25 @@ import {
   type SytuiTextInputController,
 } from "../src/input-binding.ts";
 import type { SytuiInputPointerMetadata } from "../src/input-pointer.ts";
+import { createSytuiRenderRoot, type SytuiRenderContext } from "../src/index.ts";
 import type { SytuiCommandInvocation, UIActionContext } from "../src/public-types.ts";
 
-function artifactsFor(element: UIElement): InputInteractionArtifactSnapshot {
-  const rendered = renderElement(element, {
-    baseRevision: null,
-    revision: 1n,
-    sessionGeneration: 1n,
+const renderContext: SytuiRenderContext = {
+  events: [],
+  interaction: {
+    focusedNodeId: null,
+    terminalFocused: true,
     viewport: { columns: 20, rows: 4 },
-  });
-  if (!rendered.ok) throw new Error(`render failed: ${rendered.error.code}`);
-  return createInputInteractionArtifactSnapshot({
-    accessibility: rendered.value.result.accessibility,
-    bindings: rendered.value.result.bindings,
-    commandTargets: rendered.value.result.commandTargets,
-    focusOrder: rendered.value.result.focusOrder,
-    focusScopes: rendered.value.result.focusScopes,
-    hitRegions: rendered.value.result.hitRegions,
-    parents: rendered.value.result.parents,
-    sceneRevision: rendered.value.result.frame.sceneRevision,
-    sessionGeneration: rendered.value.result.accessibility.sessionGeneration,
-    targets: rendered.value.result.targets,
-  });
+  },
+  previousFrame: null,
+  reason: "initial",
+};
+
+function artifactsFor(element: UIElement): InputInteractionArtifactSnapshot {
+  const rendered = createSytuiRenderRoot()(element, renderContext);
+  if (rendered.artifacts === undefined)
+    throw new Error("native render omitted interaction artifacts");
+  return createInputInteractionArtifactSnapshot(rendered.artifacts);
 }
 
 function key(value: string, modifiers: readonly InputModifier[] = []): InputKeyEvent {
