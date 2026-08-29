@@ -663,6 +663,38 @@ enum CompletedCommit {
 enum CompletedInput {
     Event(Box<PendingInput>),
     Error(BindingError),
+    /// An admission that could not be routed after a terminal recovery
+    /// failure. Keep its sequence and admission witness so the host can
+    /// settle the originating input operation instead of losing it.
+    Unavailable(Box<PendingInput>),
+}
+
+#[derive(Debug, Clone)]
+enum InputDrainEntry {
+    Event(PendingInput),
+    Unavailable(PendingInput),
+}
+
+impl InputDrainEntry {
+    fn pending(&self) -> &PendingInput {
+        match self {
+            Self::Event(pending) | Self::Unavailable(pending) => pending,
+        }
+    }
+
+    fn protocol_event(&self) -> Option<ProtocolSemanticEvent> {
+        match self {
+            Self::Event(pending) => pending.protocol_event.clone(),
+            Self::Unavailable(_) => None,
+        }
+    }
+
+    fn native_event(&self) -> BindingResult<NativeInputEvent> {
+        match self {
+            Self::Event(pending) => native_input_event(pending),
+            Self::Unavailable(pending) => Ok(native_input_unavailable_event(pending)),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -823,6 +855,19 @@ impl SessionState {
 
     fn ensure_worker_available(&self) -> BindingResult<()> {
         self.worker_failure.clone().map_or(Ok(()), Err)
+    }
+
+    fn ensure_input_drain_available(&self) -> BindingResult<()> {
+        if self.output_desynchronized
+            && (self.worker_failure.is_none()
+                || self
+                    .completed_input
+                    .iter()
+                    .any(|result| matches!(result, CompletedInput::Event(_))))
+        {
+            return Err(output_recovery_error());
+        }
+        Ok(())
     }
 
     fn ensure_output_synchronized(&self) -> BindingResult<()> {
@@ -1529,6 +1574,37 @@ fn finish_in_flight(state: &mut SessionState, commit: bool) {
     }
 }
 
+fn take_terminal_failure_outcomes(
+    state: &mut SessionState,
+    error: &BindingError,
+) -> (Vec<CompletedCommit>, Vec<CompletedInput>) {
+    let mut canceled_commits = Vec::new();
+    let mut canceled_input = Vec::new();
+    for work in std::mem::take(&mut state.work) {
+        match work {
+            PendingWork::Commit(pending) => {
+                canceled_commits.push(CompletedCommit::Error(CommitFailure {
+                    error: error.clone(),
+                    transaction: Some(pending.transaction),
+                    recovery_required: false,
+                }));
+            }
+            PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
+                canceled_input.push(CompletedInput::Unavailable(Box::new(pending)));
+            }
+        }
+    }
+    for completed in std::mem::take(&mut state.completed_input) {
+        match completed {
+            CompletedInput::Event(pending) => {
+                canceled_input.push(CompletedInput::Unavailable(pending));
+            }
+            other => canceled_input.push(other),
+        }
+    }
+    (canceled_commits, canceled_input)
+}
+
 fn refresh_pending_input_witness(
     state: &mut SessionState,
     engine: &Engine,
@@ -1625,20 +1701,23 @@ fn publish_worker_outcome(
                 guard.recovery_transaction.get_or_insert(transaction);
             }
         }
-        if !preserve_work {
-            guard.work.clear();
-            guard.completed_input.clear();
-        }
         if full_frame {
             guard.full_frame_pending = false;
         }
         guard.output.clear();
         let ready_edge = !guard.has_ready_work();
+        let (canceled_commits, canceled_input) = if preserve_work {
+            (Vec::new(), Vec::new())
+        } else {
+            take_terminal_failure_outcomes(&mut guard, &error)
+        };
         guard.completed.push_back(CompletedCommit::Error(CommitFailure {
             error,
             transaction,
             recovery_required: output_desynchronized && !full_frame,
         }));
+        guard.completed.extend(canceled_commits);
+        guard.completed_input.extend(canceled_input);
         ready_edge
     };
     signal.notify_all();
@@ -1724,7 +1803,27 @@ fn refresh_input_target(engine: &Engine, event: &mut ProtocolSemanticEvent) -> O
 }
 
 fn native_input_event(pending: &PendingInput) -> BindingResult<NativeInputEvent> {
-    let mut native = NativeInputEvent {
+    let mut native = empty_native_input_event(pending);
+    populate_native_input_event(&mut native, &pending.record.event)?;
+    Ok(native)
+}
+
+fn native_input_unavailable_event(pending: &PendingInput) -> NativeInputEvent {
+    let mut native = empty_native_input_event(pending);
+    native.target = None;
+    native.kind = String::from("error");
+    native.error_code = Some(error_code_name(InputErrorCode::Truncated));
+    native.error_class = Some(error_class_name(InputErrorClass::InvalidInput));
+    native.terminal_outcome = Some(String::from("unavailable"));
+    native.retryability = Some(String::from("never"));
+    native.expected = Some(vec![String::from("native input admission to complete")]);
+    native.received = Some(vec![String::from("native output recovery failed")]);
+    native.remedy = Some(String::from("restart the native session before retrying input"));
+    native
+}
+
+fn empty_native_input_event(pending: &PendingInput) -> NativeInputEvent {
+    NativeInputEvent {
         sequence: pending.sequence.to_string(),
         route_generation: pending.record.route_generation.clone(),
         kind: String::new(),
@@ -1764,9 +1863,7 @@ fn native_input_event(pending: &PendingInput) -> BindingResult<NativeInputEvent>
         expected: None,
         received: None,
         remedy: None,
-    };
-    populate_native_input_event(&mut native, &pending.record.event)?;
-    Ok(native)
+    }
 }
 
 fn populate_native_input_event(
@@ -2802,14 +2899,14 @@ impl NativeSession {
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
-            state.ensure_output_synchronized()?;
+            state.ensure_input_drain_available()?;
             let count = maximum.min(state.completed_input.len());
-            if state
-                .completed_input
-                .iter()
-                .take(count)
-                .any(|result| matches!(result, CompletedInput::Event(pending) if pending.protocol_event.is_none()))
-            {
+            if state.completed_input.iter().take(count).any(|result| {
+                matches!(
+                    result,
+                    CompletedInput::Event(pending) if pending.protocol_event.is_none()
+                ) || matches!(result, CompletedInput::Unavailable(_))
+            }) {
                 return Err(BindingError::invalid_state(
                     "rich native input requires the provenance drain",
                 ));
@@ -2831,7 +2928,7 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        state.ensure_output_synchronized()?;
+        state.ensure_input_drain_available()?;
         let count = maximum.min(state.completed_input.len());
         if count > 0 {
             if let Some(CompletedInput::Error(error)) = state.completed_input.front() {
@@ -2845,13 +2942,16 @@ impl NativeSession {
             .iter()
             .take(count)
             .map_while(|result| match result {
-                CompletedInput::Event(pending) => Some((**pending).clone()),
+                CompletedInput::Event(pending) => Some(InputDrainEntry::Event((**pending).clone())),
+                CompletedInput::Unavailable(pending) => {
+                    Some(InputDrainEntry::Unavailable((**pending).clone()))
+                }
                 CompletedInput::Error(_) => None,
             })
             .collect::<Vec<_>>();
         let batch = EventBatch::new(
             CURRENT_PROTOCOL_REVISION,
-            selected.iter().filter_map(|pending| pending.protocol_event.clone()).collect(),
+            selected.iter().filter_map(InputDrainEntry::protocol_event).collect(),
         )
         .map_err(|error| {
             BindingError::internal(format!("native input event batch failed validation: {error}"))
@@ -2861,15 +2961,21 @@ impl NativeSession {
         })?;
         let admissions = selected
             .iter()
-            .map(|pending| NativeInputAdmission {
-                sequence: pending.sequence.to_string(),
-                admission_id: Some(pending.admission_id.to_string()),
-                transaction: pending.transaction.to_string(),
-                scene_revision: pending.context.scene_revision.to_string(),
-                root_epoch: pending.context.root_epoch.to_string(),
+            .map(|entry| {
+                let pending = entry.pending();
+                NativeInputAdmission {
+                    sequence: pending.sequence.to_string(),
+                    admission_id: Some(pending.admission_id.to_string()),
+                    transaction: pending.transaction.to_string(),
+                    scene_revision: pending.context.scene_revision.to_string(),
+                    root_epoch: pending.context.root_epoch.to_string(),
+                }
             })
             .collect();
-        let events = selected.iter().map(native_input_event).collect::<BindingResult<Vec<_>>>()?;
+        let events = selected
+            .iter()
+            .map(InputDrainEntry::native_event)
+            .collect::<BindingResult<Vec<_>>>()?;
         state.completed_input.drain(..selected.len());
         Ok(InputDrain { bytes: encoded, admissions, events })
     }
@@ -3102,7 +3208,7 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        if state.output_desynchronized {
+        if state.output_desynchronized && state.worker_failure.is_none() {
             return Ok(0);
         }
         Ok(state.completed_input.len())
