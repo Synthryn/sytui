@@ -7,6 +7,7 @@ import type {
   NativeCommitSubmission,
   NativeInteractionEvidence,
   NativeInteractionRouteBridge,
+  NativeOrchestratorOptions,
 } from "@sytui/host-node";
 import { nativeEvidence } from "./native-input-boundary.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
@@ -25,6 +26,32 @@ export interface NativeFacadePendingPublication {
 export interface NativeFacadeCommitAcknowledgement {
   readonly accepted: boolean;
   readonly transaction: string;
+}
+
+interface NativeFacadeCommitAdmissionState {
+  readonly abortedRootEpochs: ReadonlySet<string>;
+  readonly nativeRecoveryTransactions: Set<string>;
+  readonly pendingCommitQueue: NativeFacadePendingCommit[];
+  readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
+}
+
+export function createNativeFacadeCommitAdmissionHandler(
+  state: NativeFacadeCommitAdmissionState,
+): NonNullable<NativeOrchestratorOptions["onCommitAdmitted"]> {
+  return (acknowledgement, submission, recoveryFor): void => {
+    registerNativeFacadeCommit(
+      acknowledgement.transaction,
+      state.pendingCommitQueue,
+      state.pendingCommits,
+      submission,
+      recoveryFor,
+      state.abortedRootEpochs,
+    );
+    if (recoveryFor !== undefined) {
+      state.nativeRecoveryTransactions.delete(recoveryFor);
+      state.nativeRecoveryTransactions.add(acknowledgement.transaction);
+    }
+  };
 }
 
 export function registerNativeFacadeCommit(

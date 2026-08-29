@@ -37,15 +37,18 @@ import {
 import { nativeOutputContext } from "./native-facade-context.ts";
 import { createNativeFacadeReconciler } from "./native-facade-reconciler.ts";
 import {
+  createNativeFacadeCommitAdmissionHandler,
   flushPendingNativePublicationsForEpoch,
   publishAcknowledgedNativeCommit,
-  registerNativeFacadeCommit,
   type NativeFacadePendingCommit,
   type NativeFacadePendingPublication,
 } from "./native-facade-commit.ts";
 import { createNativeFacadeOrchestrator } from "./native-facade-orchestrator.ts";
 import { createNativeFacadeResizeHandler } from "./native-facade-resize.ts";
-import { createNativeFacadeRouteBridge } from "./native-facade-routing.ts";
+import {
+  createNativeFacadeResizeAcknowledgementHandler,
+  createNativeFacadeRouteBridge,
+} from "./native-facade-routing.ts";
 import { handleNativeFacadeCommitFailure } from "./native-facade-recovery.ts";
 import {
   assertNativeFacadeHealthy,
@@ -416,25 +419,13 @@ export class NativeFacadeBridge<State> {
         routeBridge,
         onInput: this.#nativeInputCallbacks.routeNativeInput,
         onInputRecords: this.#nativeInputCallbacks.routeNativeInputRecords,
-        onResizeAcknowledged: (acknowledgement, origin): void => {
-          if (routeBridge !== null && origin === "control") {
-            routeBridge.suppressResizeSequence(acknowledgement.sequence);
-          }
-        },
-        onCommitAdmitted: (acknowledgement, submission, recoveryFor): void => {
-          registerNativeFacadeCommit(
-            acknowledgement.transaction,
-            this.#pendingCommitQueue,
-            this.#pendingCommits,
-            submission,
-            recoveryFor,
-            this.#abortedRootEpochs,
-          );
-          if (recoveryFor !== undefined) {
-            this.#nativeRecoveryTransactions.delete(recoveryFor);
-            this.#nativeRecoveryTransactions.add(acknowledgement.transaction);
-          }
-        },
+        onResizeAcknowledged: createNativeFacadeResizeAcknowledgementHandler(routeBridge),
+        onCommitAdmitted: createNativeFacadeCommitAdmissionHandler({
+          abortedRootEpochs: this.#abortedRootEpochs,
+          nativeRecoveryTransactions: this.#nativeRecoveryTransactions,
+          pendingCommitQueue: this.#pendingCommitQueue,
+          pendingCommits: this.#pendingCommits,
+        }),
         onCommitFailure: (transaction, recoveryRequired, error) =>
           handleNativeFacadeCommitFailure({
             transaction,

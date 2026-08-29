@@ -2,6 +2,7 @@ import {
   createNativeInteractionRouteBridge,
   type InputInteractionHost,
   type NativeInteractionRouteBridge,
+  type NativeOrchestratorOptions,
 } from "@sytui/host-node";
 
 export function createNativeFacadeRouteBridge(
@@ -18,4 +19,14 @@ export function createNativeFacadeRouteBridge(
     sessionGeneration: artifacts.sessionGeneration,
     ...(routeGeneration === undefined ? {} : { routeGeneration }),
   });
+}
+
+export function createNativeFacadeResizeAcknowledgementHandler(
+  routeBridge: NativeInteractionRouteBridge | null,
+): NonNullable<NativeOrchestratorOptions["onResizeAcknowledged"]> {
+  return (acknowledgement, origin): void => {
+    if (routeBridge !== null && origin === "control") {
+      routeBridge.suppressResizeSequence(acknowledgement.sequence);
+    }
+  };
 }
