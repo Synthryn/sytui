@@ -2,6 +2,7 @@ import type { NativeCommitSubmission, NativeInputAdmission, NativeInputRecord } 
 import type { SemanticEventBatch } from "./event-decoder.ts";
 import {
   cloneNativeCommitSubmission,
+  cloneNativeSnapshot,
   MAX_NATIVE_MUTATION_BATCH_BYTES,
   MAX_NATIVE_RECOVERY_RETAINED_BYTES,
   nativeCommitSubmissionByteLength,
@@ -29,6 +30,7 @@ export interface NativeRecoveryFenceToken {
 export interface NativeRecoveryFenceQueuedSubmission<TReason> {
   readonly submission: NativeCommitSubmission | Uint8Array;
   readonly reason: TReason;
+  readonly retainedBytes: number;
 }
 
 interface NativeRecoveryFenceOptions<TReason> {
@@ -61,6 +63,8 @@ export class NativeRecoveryFence<TReason> {
   #replayFailed = false;
   readonly #queuedSubmissions: NativeRecoveryFenceQueuedSubmission<TReason>[] = [];
   #queuedSubmissionBytes = 0;
+  #replayingSubmissionBytes = 0;
+  #replayingWorkCount = 0;
 
   constructor(options: NativeRecoveryFenceOptions<TReason>) {
     this.#options = options;
@@ -92,18 +96,26 @@ export class NativeRecoveryFence<TReason> {
     if (this.#barrier === null || this.#replayFailed) return false;
     const byteLength = nativeCommitSubmissionByteLength(submission);
     if (
+      byteLength === null ||
+      byteLength === 0 ||
       byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES ||
-      this.#queuedSubmissionBytes > MAX_NATIVE_RECOVERY_RETAINED_BYTES - byteLength
+      this.#barrierWorkCount() >= this.#options.maxPending ||
+      this.#queuedSubmissionBytes + this.#replayingSubmissionBytes >
+        MAX_NATIVE_RECOVERY_RETAINED_BYTES - byteLength
     )
       return false;
-    if (this.#queuedSubmissions.length + this.#barrierInputCount() >= this.#options.maxPending)
-      return false;
-    this.#queuedSubmissions.push(
-      Object.freeze({
+    let queued: NativeRecoveryFenceQueuedSubmission<TReason>;
+    try {
+      const snapshotReason = this.#options.snapshotReason?.(reason) ?? reason;
+      queued = Object.freeze({
         submission: cloneNativeCommitSubmission(submission),
-        reason: this.#options.snapshotReason?.(reason) ?? reason,
-      }),
-    );
+        reason: cloneNativeSnapshot(snapshotReason),
+        retainedBytes: byteLength,
+      });
+    } catch {
+      return false;
+    }
+    this.#queuedSubmissions.push(queued);
     this.#queuedSubmissionBytes += byteLength;
     return true;
   }
@@ -115,7 +127,7 @@ export class NativeRecoveryFence<TReason> {
     const barrier = this.#barrier;
     if (barrier !== null) {
       if (this.#replayFailed) return false;
-      if (this.#barrierInputCount() >= this.#options.maxPending) return false;
+      if (this.#barrierWorkCount() >= this.#options.maxPending) return false;
       barrier.inputs.push(
         Object.freeze({
           kind: "batch",
@@ -135,7 +147,7 @@ export class NativeRecoveryFence<TReason> {
     const barrier = this.#barrier;
     if (barrier !== null) {
       if (this.#replayFailed) return false;
-      if (this.#barrierInputCount() >= this.#options.maxPending) return false;
+      if (this.#barrierWorkCount() >= this.#options.maxPending) return false;
       barrier.inputs.push(
         Object.freeze({
           kind: "records",
@@ -187,7 +199,11 @@ export class NativeRecoveryFence<TReason> {
       } finally {
         if (this.#resume === operation) this.#resume = null;
       }
-      if (this.#barrier !== token || this.#options.isClosed()) return;
+      if (this.#barrier !== token) return;
+      if (this.#options.isClosed()) {
+        this.#finishRelease(token);
+        return;
+      }
       if (this.#hasPending(token)) continue;
       await Promise.resolve();
       if (!this.#hasPending(token)) break;
@@ -199,19 +215,67 @@ export class NativeRecoveryFence<TReason> {
   clear(): void {
     this.#barrier = null;
     this.#resume = null;
-    this.#replayFailure = undefined;
-    this.#replayFailed = false;
     this.#queuedSubmissions.length = 0;
     this.#queuedSubmissionBytes = 0;
+    this.#replayingSubmissionBytes = 0;
+    this.#replayingWorkCount = 0;
+    this.#replayFailure = undefined;
+    this.#replayFailed = false;
   }
 
-  #barrierInputCount(): number {
-    return this.#barrier?.inputs.length ?? 0;
+  #barrierWorkCount(): number {
+    return (
+      this.#queuedSubmissions.length +
+      (this.#barrier?.inputs.length ?? 0) +
+      this.#replayingWorkCount
+    );
+  }
+
+  #takeSubmission(): NativeRecoveryFenceQueuedSubmission<TReason> | undefined {
+    const submission = this.#queuedSubmissions.shift();
+    if (submission === undefined) return undefined;
+    this.#queuedSubmissionBytes -= submission.retainedBytes;
+    this.#replayingSubmissionBytes += submission.retainedBytes;
+    this.#replayingWorkCount += 1;
+    return submission;
+  }
+
+  #takeInput(token: NativeRecoveryFenceToken): NativeRecoveryFenceInput | undefined {
+    const input = token.inputs.shift();
+    if (input !== undefined) this.#replayingWorkCount += 1;
+    return input;
+  }
+
+  #restoreSubmission(token: NativeRecoveryFenceToken, submission: NativeRecoveryFenceQueuedSubmission<TReason>): void {
+    if (this.#barrier !== token) return;
+    this.#queuedSubmissions.unshift(submission);
+    this.#queuedSubmissionBytes += submission.retainedBytes;
+    this.#releaseReplaySubmission(token, submission.retainedBytes);
+    this.#releaseReplayWork(token);
+  }
+
+  #restoreInput(token: NativeRecoveryFenceToken, input: NativeRecoveryFenceInput): void {
+    if (this.#barrier !== token) return;
+    token.inputs.unshift(input);
+    this.#releaseReplayWork(token);
+  }
+
+  #releaseReplaySubmission(token: NativeRecoveryFenceToken, retainedBytes: number): void {
+    if (this.#barrier !== token) return;
+    if (this.#replayingSubmissionBytes >= retainedBytes) {
+      this.#replayingSubmissionBytes -= retainedBytes;
+    } else {
+      this.#replayingSubmissionBytes = 0;
+    }
+  }
+
+  #releaseReplayWork(token: NativeRecoveryFenceToken): void {
+    if (this.#barrier !== token) return;
+    if (this.#replayingWorkCount > 0) this.#replayingWorkCount -= 1;
   }
 
   #startRelease(token: NativeRecoveryFenceToken): Promise<void> {
     if (this.#barrier !== token) return Promise.resolve();
-    if (this.#replayFailed) return Promise.reject(this.#replayFailure);
     if (this.#resume !== null) return this.#resume;
     const operation = Promise.resolve().then(() => this.#replayUntilEmpty(token));
     this.#resume = operation;
@@ -220,18 +284,31 @@ export class NativeRecoveryFence<TReason> {
 
   async #replayUntilEmpty(token: NativeRecoveryFenceToken): Promise<void> {
     while (!this.#options.isClosed() && this.#barrier === token) {
-      const queued = this.#queuedSubmissions[0];
+      const queued = this.#takeSubmission();
       if (queued !== undefined) {
-        if (this.#options.isClosed() || this.#barrier !== token) return;
-        this.#options.admitSubmission(queued.submission, queued.reason);
-        this.#queuedSubmissions.shift();
+        try {
+          if (this.#options.isClosed() || this.#barrier !== token) return;
+          this.#options.admitSubmission(queued.submission, queued.reason);
+        } catch (error: unknown) {
+          this.#restoreSubmission(token, queued);
+          throw error;
+        }
+        if (this.#barrier === token) {
+          this.#releaseReplaySubmission(token, queued.retainedBytes);
+          this.#releaseReplayWork(token);
+        }
         continue;
       }
-      const input = token.inputs[0];
+      const input = this.#takeInput(token);
       if (input !== undefined) {
-        if (this.#options.isClosed() || this.#barrier !== token) return;
-        await this.#deliverInput(input);
-        token.inputs.shift();
+        try {
+          if (this.#options.isClosed() || this.#barrier !== token) return;
+          await this.#deliverInput(input);
+        } catch (error: unknown) {
+          this.#restoreInput(token, input);
+          throw error;
+        }
+        this.#releaseReplayWork(token);
         continue;
       }
       await this.#options.replayResize();
@@ -249,7 +326,9 @@ export class NativeRecoveryFence<TReason> {
   }
 
   #hasPending(token: NativeRecoveryFenceToken): boolean {
-    return this.#queuedSubmissions.length > 0 || token.inputs.length > 0;
+    return (
+      this.#queuedSubmissions.length > 0 || token.inputs.length > 0 || this.#replayingWorkCount > 0
+    );
   }
 
   #finishQueuedRelease(token: NativeRecoveryFenceToken): void {
@@ -272,11 +351,9 @@ export class NativeRecoveryFence<TReason> {
 
   #finishRelease(token: NativeRecoveryFenceToken): void {
     if (this.#barrier !== token) return;
-    if (!this.#options.isClosed() && this.#hasPending(token)) return;
+    const closed = this.#options.isClosed();
+    if (!closed && this.#hasPending(token)) return;
     this.#resume = null;
-    // Clear the gate before notifying the owner so its follow-up wake can be
-    // scheduled. Restore the token if that notification itself fails; a
-    // failed release must never reopen the fence without a terminal outcome.
     this.#barrier = null;
     try {
       this.#options.onReleased();

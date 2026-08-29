@@ -158,6 +158,74 @@ describe("native recovery fence", () => {
     fence.clear();
   });
 
+  it("uses intrinsic bytes and keeps the aggregate bound during replay", async () => {
+    const firstLength = Math.floor(MAX_NATIVE_RECOVERY_RETAINED_BYTES / 2) + 1;
+    const second = new Uint8Array(firstLength);
+    const spoofedOversized = new Uint8Array(MAX_NATIVE_MUTATION_BATCH_BYTES + 1);
+    Object.defineProperty(spoofedOversized, "byteLength", { value: 1 });
+    const admitted: number[] = [];
+    let fence: NativeRecoveryFence<RecoveryReason> | undefined;
+    fence = new NativeRecoveryFence<RecoveryReason>({
+      maxPending: 8,
+      isClosed: () => false,
+      snapshotReason: cloneReason,
+      admitSubmission: () => {
+        admitted.push(firstLength);
+        expect(
+          fence?.queueSubmission(second, {
+            label: "reentrant",
+            metadata: { value: "rejected" },
+          }),
+        ).toBe(false);
+      },
+      deliverBatch: () => undefined,
+      deliverRecords: () => undefined,
+      replayResize: () => Promise.resolve(),
+      onReplayError: (error) => {
+        throw error;
+      },
+      onReleased: () => undefined,
+    });
+    const token = requireValue(fence.begin("failed", new Error("output failed")));
+    expect(fence.setRecoveryTransaction("failed", "recovery")).toBe(true);
+
+    const firstReason = { label: "first", metadata: { value: "retained" } };
+    expect(fence.queueSubmission(spoofedOversized, firstReason)).toBe(false);
+    const unspoofedFirst = new Uint8Array(firstLength);
+    expect(fence.queueSubmission(unspoofedFirst, firstReason)).toBe(true);
+    await fence.resume(token);
+
+    expect(admitted).toEqual([firstLength]);
+  });
+
+  it("rejects accessor-backed context snapshots before retention", () => {
+    const { fence } = fenceFixture(cloneReason);
+    expect(fence.begin("failed", new Error("output failed"))).not.toBeNull();
+    const context = {
+      sessionGeneration: "session",
+      sceneRevision: "scene",
+      rootEpoch: "root",
+      columns: 80,
+      rows: 24,
+    } satisfies NativeCommitContext;
+    Object.defineProperty(context, "sceneRevision", {
+      configurable: true,
+      enumerable: true,
+      get: () => "mutable",
+    });
+
+    expect(
+      fence.queueSubmission(
+        { bytes: Uint8Array.of(1), context },
+        {
+          label: "accessor",
+          metadata: { value: "rejected" },
+        },
+      ),
+    ).toBe(false);
+    fence.clear();
+  });
+
   it("retains immutable context and reason snapshots until replay", async () => {
     const { admitted, fence } = fenceFixture(cloneReason);
     const token = requireValue(fence.begin("failed", new Error("output failed")));

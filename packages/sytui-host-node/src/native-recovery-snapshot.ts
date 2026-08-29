@@ -1,160 +1,495 @@
-import type {
-  NativeCapabilitySnapshot,
-  NativeCommitContext,
-  NativeCommitSubmission,
-  NativeOutputProfile,
-  NativeTerminalModes,
-  NativeTargetBinding,
-  NativeOverlay,
-} from "./native.ts";
-import { isNativeUint8Array } from "./native-safe.ts";
+import { types as nodeTypes } from "node:util";
+
+import type { NativeCommitContext, NativeCommitSubmission } from "./native.ts";
 
 // Keep this aligned with sytui-protocol::MAX_BATCH_BYTES. The host package
 // cannot depend on the Rust protocol crate just to validate retained bytes.
 export const MAX_NATIVE_MUTATION_BATCH_BYTES = 1_048_576;
 export const MAX_NATIVE_RECOVERY_RETAINED_BYTES = MAX_NATIVE_MUTATION_BATCH_BYTES;
 
-export function nativeCommitSubmissionByteLength(
-  submission: NativeCommitSubmission | Uint8Array,
-): number {
-  return isNativeUint8Array(submission) ? submission.byteLength : submission.bytes.byteLength;
+const ARRAY_IS_ARRAY = Array.isArray;
+const ARRAY_INCLUDES = (array: readonly unknown[], value: unknown): boolean =>
+  Array.prototype.includes.call(array, value);
+const ARRAY_PROTOTYPE = Array.prototype;
+const OBJECT_DEFINE_PROPERTY = Object.defineProperty;
+const OBJECT_FREEZE = Object.freeze;
+const OBJECT_HAS_OWN_PROPERTY = (object: object, property: PropertyKey): boolean =>
+  Object.prototype.hasOwnProperty.call(object, property);
+const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR: (
+  object: object,
+  property: PropertyKey,
+) => PropertyDescriptor | undefined = Object.getOwnPropertyDescriptor;
+const REFLECT_APPLY = Reflect.apply;
+const REFLECT_GET_PROTOTYPE_OF = Reflect.getPrototypeOf;
+const OBJECT_GET_PROTOTYPE_OF = (value: object): object | null => REFLECT_GET_PROTOTYPE_OF(value);
+const OBJECT_PROTOTYPE = Object.prototype;
+const OBJECT_SET_PROTOTYPE_OF = Object.setPrototypeOf;
+const REFLECT_OWN_KEYS = Reflect.ownKeys;
+const NUMBER_IS_FINITE = Number.isFinite;
+const NUMBER_IS_SAFE_INTEGER = Number.isSafeInteger;
+const STRING_FROM_NUMBER = String;
+const UINT8_ARRAY_CONSTRUCTOR = Uint8Array;
+const UINT8_ARRAY_PROTOTYPE = UINT8_ARRAY_CONSTRUCTOR.prototype;
+const OBJECT_PROTOTYPE_IS_PROTOTYPE_OF = (value: object, prototype: object): boolean =>
+  Object.prototype.isPrototypeOf.call(prototype, value);
+const NODE_TYPES_IS_PROXY = nodeTypes.isProxy;
+const WEAK_MAP_CONSTRUCTOR = WeakMap;
+const WEAK_SET_CONSTRUCTOR = WeakSet;
+
+const TYPED_ARRAY_PROTOTYPE = OBJECT_GET_PROTOTYPE_OF(UINT8_ARRAY_PROTOTYPE) ?? OBJECT_PROTOTYPE;
+const TYPED_ARRAY_BYTE_LENGTH_DESCRIPTOR = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
+  TYPED_ARRAY_PROTOTYPE,
+  "byteLength",
+);
+const TYPED_ARRAY_BYTE_LENGTH_CANDIDATE: unknown = TYPED_ARRAY_BYTE_LENGTH_DESCRIPTOR?.["get"];
+const TYPED_ARRAY_BYTE_LENGTH_GETTER: ((this: object) => number) | undefined = isByteLengthGetter(
+  TYPED_ARRAY_BYTE_LENGTH_CANDIDATE,
+)
+  ? TYPED_ARRAY_BYTE_LENGTH_CANDIDATE
+  : undefined;
+
+const MAX_NATIVE_RECOVERY_ARRAY_LENGTH = 65_536;
+const MAX_NATIVE_RECOVERY_OBJECT_KEYS = 65_536;
+const MAX_NATIVE_RECOVERY_SNAPSHOT_DEPTH = 64;
+const MAX_NATIVE_RECOVERY_SNAPSHOT_NODES = 1_048_576;
+const MAX_NATIVE_RECOVERY_STRING_LENGTH = 4_194_304;
+const MAX_NATIVE_CONTEXT_COLLECTION_LENGTH = 65_536;
+const MAX_NATIVE_CONTEXT_DIMENSION = 65_535;
+
+const CONTEXT_REQUIRED_KEYS = [
+  "sessionGeneration",
+  "sceneRevision",
+  "rootEpoch",
+  "columns",
+  "rows",
+] as const;
+const CONTEXT_OPTIONAL_KEYS = [
+  "frame",
+  "targetBindings",
+  "overlays",
+  "colorDepth",
+  "noColor",
+  "profile",
+  "unicodeProfile",
+  "capabilitySnapshot",
+  "modes",
+  "fullFrame",
+  "recoveryOfTransaction",
+] as const;
+const SUBMISSION_REQUIRED_KEYS = ["bytes"] as const;
+const SUBMISSION_OPTIONAL_KEYS = ["context"] as const;
+const MISSING_DATA_PROPERTY = Symbol("sytui.native-recovery.missing-data-property");
+
+interface NativeRecoverySubmissionParts {
+  readonly rawBytes: boolean;
+  readonly bytes: Uint8Array;
+  readonly context: unknown;
 }
 
+/** Return the intrinsic byte length without trusting an overridden property. */
+export function nativeCommitSubmissionByteLength(
+  submission: NativeCommitSubmission | Uint8Array,
+): number | null {
+  const parts = readNativeRecoverySubmission(submission);
+  return parts === null ? null : intrinsicByteLength(parts.bytes);
+}
+
+/** Clone a queued submission before it can cross an asynchronous recovery turn. */
 export function cloneNativeCommitSubmission(
   submission: NativeCommitSubmission | Uint8Array,
 ): NativeCommitSubmission | Uint8Array {
-  if (isNativeUint8Array(submission)) return new Uint8Array(submission);
-  return Object.freeze({
-    bytes: new Uint8Array(submission.bytes),
-    ...(submission.context === undefined
-      ? {}
-      : { context: cloneNativeCommitContext(submission.context) }),
+  const parts = readNativeRecoverySubmission(submission);
+  if (parts === null) throw new TypeError("native recovery submission is malformed");
+  const byteLength = intrinsicByteLength(parts.bytes);
+  if (byteLength === null || byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES) {
+    throw new RangeError("native recovery submission exceeds its mutation batch limit");
+  }
+  const bytes = new UINT8_ARRAY_CONSTRUCTOR(parts.bytes);
+  if (intrinsicByteLength(bytes) !== byteLength) {
+    throw new TypeError("native recovery submission bytes changed while copying");
+  }
+  if (parts.rawBytes) return bytes;
+  const context = parts.context === undefined ? undefined : cloneNativeCommitContext(parts.context);
+  return OBJECT_FREEZE({
+    bytes,
+    ...(context === undefined ? {} : { context }),
   });
 }
 
-export function cloneNativeCommitContext(context: NativeCommitContext): NativeCommitContext {
-  const targetBindings =
-    context.targetBindings === undefined
-      ? undefined
-      : Object.freeze(context.targetBindings.map(cloneNativeTargetBinding));
-  const overlays =
-    context.overlays === undefined
-      ? undefined
-      : Object.freeze(context.overlays.map(cloneNativeOverlay));
-  const profile =
-    context.profile === undefined ? undefined : cloneNativeOutputProfile(context.profile);
-  const capabilitySnapshot =
-    context.capabilitySnapshot === undefined
-      ? undefined
-      : cloneNativeCapabilitySnapshot(context.capabilitySnapshot);
-  const modes = context.modes === undefined ? undefined : cloneNativeTerminalModes(context.modes);
-  return Object.freeze({
-    sessionGeneration: context.sessionGeneration,
-    sceneRevision: context.sceneRevision,
-    rootEpoch: context.rootEpoch,
-    columns: context.columns,
-    rows: context.rows,
-    ...(context.frame === undefined ? {} : { frame: context.frame }),
-    ...(targetBindings === undefined ? {} : { targetBindings }),
-    ...(overlays === undefined ? {} : { overlays }),
-    ...(context.colorDepth === undefined ? {} : { colorDepth: context.colorDepth }),
-    ...(context.noColor === undefined ? {} : { noColor: context.noColor }),
-    ...(profile === undefined ? {} : { profile }),
-    ...(context.unicodeProfile === undefined ? {} : { unicodeProfile: context.unicodeProfile }),
-    ...(capabilitySnapshot === undefined ? {} : { capabilitySnapshot }),
-    ...(modes === undefined ? {} : { modes }),
-    ...(context.fullFrame === undefined ? {} : { fullFrame: context.fullFrame }),
-    ...(context.recoveryOfTransaction === undefined
-      ? {}
-      : { recoveryOfTransaction: context.recoveryOfTransaction }),
-  });
+/** Deeply clone the native context, rejecting accessors, proxies, and cycles. */
+export function cloneNativeCommitContext(context: unknown): NativeCommitContext {
+  const snapshot = cloneNativeRecoveryValue(context);
+  if (!isNativeCommitContext(snapshot)) {
+    throw new TypeError("native recovery commit context is malformed");
+  }
+  return snapshot;
 }
 
-function cloneNativeTargetBinding(binding: NativeTargetBinding): NativeTargetBinding {
-  return Object.freeze({
-    publicNode: binding.publicNode,
-    nativeNode: binding.nativeNode,
-    generation: binding.generation,
-  });
+/** Deeply clone immutable host evidence with bounded traversal. */
+export function cloneNativeSnapshot<Value>(value: Value): Value;
+export function cloneNativeSnapshot(value: unknown): unknown;
+export function cloneNativeSnapshot(value: unknown): unknown {
+  return cloneNativeRecoveryValue(value);
 }
 
-function cloneNativeOverlay(overlay: NativeOverlay): NativeOverlay {
-  return Object.freeze({
-    id: overlay.id,
-    owner: overlay.owner,
-    x: overlay.x,
-    y: overlay.y,
-    width: overlay.width,
-    height: overlay.height,
-    zIndex: overlay.zIndex,
-    clipToOwner: overlay.clipToOwner,
-  });
+/** Deeply clone generic recovery evidence with bounded traversal. */
+export function cloneNativeRecoveryValue<Value>(value: Value): Value;
+export function cloneNativeRecoveryValue(value: unknown): unknown;
+export function cloneNativeRecoveryValue(value: unknown): unknown {
+  return cloneImmutableValue(
+    value,
+    new WEAK_MAP_CONSTRUCTOR<object, object>(),
+    new WEAK_SET_CONSTRUCTOR<object>(),
+    { remainingNodes: MAX_NATIVE_RECOVERY_SNAPSHOT_NODES },
+    0,
+  );
 }
 
-function cloneNativeOutputProfile(profile: NativeOutputProfile): NativeOutputProfile {
-  switch (profile.kind) {
-    case "plain":
-      return Object.freeze({ kind: "plain" });
-    case "ansi":
-      return Object.freeze({
-        kind: "ansi",
-        ...(profile.colorDepth === undefined ? {} : { colorDepth: profile.colorDepth }),
-        ...(profile.noColor === undefined ? {} : { noColor: profile.noColor }),
-        ...(profile.osc8 === undefined ? {} : { osc8: profile.osc8 }),
-      });
-    case "terminfo":
-      return Object.freeze({
-        kind: "terminfo",
-        name: profile.name,
-        ...(profile.colorDepth === undefined ? {} : { colorDepth: profile.colorDepth }),
-        ...(profile.noColor === undefined ? {} : { noColor: profile.noColor }),
-        ...(profile.osc8 === undefined ? {} : { osc8: profile.osc8 }),
-      });
+function readNativeRecoverySubmission(value: unknown): NativeRecoverySubmissionParts | null {
+  if (isIntrinsicUint8Array(value)) {
+    return { rawBytes: true, bytes: value, context: undefined };
+  }
+  if (
+    !isPlainRecord(value) ||
+    !hasExactDataKeys(value, SUBMISSION_REQUIRED_KEYS, SUBMISSION_OPTIONAL_KEYS)
+  ) {
+    return null;
+  }
+  const bytes = readDataProperty(value, "bytes");
+  if (bytes === MISSING_DATA_PROPERTY || !isIntrinsicUint8Array(bytes)) return null;
+  const context = readDataProperty(value, "context");
+  return {
+    rawBytes: false,
+    bytes,
+    context: context === MISSING_DATA_PROPERTY ? undefined : context,
+  };
+}
+
+function isIntrinsicUint8Array(value: unknown): value is Uint8Array {
+  if (value === null || typeof value !== "object" || NODE_TYPES_IS_PROXY(value)) return false;
+  if (TYPED_ARRAY_BYTE_LENGTH_GETTER === undefined) return false;
+  try {
+    const byteLength = REFLECT_APPLY(TYPED_ARRAY_BYTE_LENGTH_GETTER, value, []);
+    return (
+      typeof byteLength === "number" &&
+      NUMBER_IS_SAFE_INTEGER(byteLength) &&
+      byteLength >= 0 &&
+      OBJECT_PROTOTYPE_IS_PROTOTYPE_OF(value, UINT8_ARRAY_PROTOTYPE)
+    );
+  } catch {
+    return false;
   }
 }
 
-function cloneNativeCapabilitySnapshot(
-  snapshot: NativeCapabilitySnapshot,
-): NativeCapabilitySnapshot {
-  return Object.freeze({
-    routeGeneration: snapshot.routeGeneration,
-    evidence: Object.freeze(snapshot.evidence.map((evidence) => Object.freeze({ ...evidence }))),
-  });
+function intrinsicByteLength(value: Uint8Array): number | null {
+  if (!isIntrinsicUint8Array(value) || TYPED_ARRAY_BYTE_LENGTH_GETTER === undefined) return null;
+  try {
+    const byteLength = REFLECT_APPLY(TYPED_ARRAY_BYTE_LENGTH_GETTER, value, []);
+    return typeof byteLength === "number" && NUMBER_IS_SAFE_INTEGER(byteLength) ? byteLength : null;
+  } catch {
+    return null;
+  }
 }
 
-function cloneNativeTerminalModes(modes: NativeTerminalModes): NativeTerminalModes {
-  return Object.freeze({
-    alternateScreen: modes.alternateScreen,
-    bracketedPaste: modes.bracketedPaste,
-    cursor: modes.cursor,
-    mouse: modes.mouse,
-  });
+function isPlainRecord(value: unknown): value is object {
+  if (value === null || typeof value !== "object" || NODE_TYPES_IS_PROXY(value)) return false;
+  if (ARRAY_IS_ARRAY(value)) return false;
+  try {
+    const prototype = OBJECT_GET_PROTOTYPE_OF(value);
+    return prototype === OBJECT_PROTOTYPE || prototype === null;
+  } catch {
+    return false;
+  }
 }
 
-export function cloneNativeSnapshot<Value>(value: Value): Value;
-export function cloneNativeSnapshot<Value>(value: Value, seen: WeakMap<object, object>): Value;
-export function cloneNativeSnapshot(value: unknown, seen = new WeakMap<object, object>()): unknown {
-  if (typeof value !== "object" || value === null) return value;
+function hasExactDataKeys(
+  value: object,
+  required: readonly string[],
+  optional: readonly string[],
+): boolean {
+  try {
+    const keys = REFLECT_OWN_KEYS(value);
+    if (keys.length < required.length || keys.length > required.length + optional.length) {
+      return false;
+    }
+    for (const key of required) {
+      if (!ARRAY_INCLUDES(keys, key)) return false;
+    }
+    for (const key of keys) {
+      if (
+        typeof key !== "string" ||
+        (!ARRAY_INCLUDES(required, key) && !ARRAY_INCLUDES(optional, key))
+      ) {
+        return false;
+      }
+      const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
+      if (
+        descriptor === undefined ||
+        !OBJECT_HAS_OWN_PROPERTY(descriptor, "value") ||
+        descriptor.enumerable !== true ||
+        descriptor.get !== undefined ||
+        descriptor.set !== undefined
+      ) {
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readDataProperty(value: object, key: string): unknown {
+  try {
+    const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
+    if (
+      descriptor === undefined ||
+      !OBJECT_HAS_OWN_PROPERTY(descriptor, "value") ||
+      descriptor.get !== undefined ||
+      descriptor.set !== undefined
+    ) {
+      return MISSING_DATA_PROPERTY;
+    }
+    return descriptor.value;
+  } catch {
+    return MISSING_DATA_PROPERTY;
+  }
+}
+
+function cloneImmutableValue(
+  value: unknown,
+  seen: WeakMap<object, object>,
+  active: WeakSet<object>,
+  budget: NativeRecoverySnapshotBudget,
+  depth: number,
+): unknown {
+  consumeSnapshotNode(budget, depth);
+  if (value === null || value === undefined || typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    if (value.length > MAX_NATIVE_RECOVERY_STRING_LENGTH) {
+      throw new TypeError("native recovery snapshot string is too long");
+    }
+    return value;
+  }
+  if (typeof value === "number") {
+    if (!NUMBER_IS_FINITE(value))
+      throw new TypeError("native recovery snapshot number is not finite");
+    return value;
+  }
+  if (typeof value === "bigint") return value;
+  if (typeof value === "symbol" || typeof value === "function" || typeof value !== "object") {
+    throw new TypeError("native recovery snapshot is not data");
+  }
+  if (NODE_TYPES_IS_PROXY(value)) throw new TypeError("native recovery snapshot contains a proxy");
+  if (active.has(value)) throw new TypeError("native recovery snapshot contains a cycle");
   const existing = seen.get(value);
   if (existing !== undefined) return existing;
-  if (isNativeUint8Array(value)) return new Uint8Array(value);
-  if (Array.isArray(value)) {
-    const clone: unknown[] = [];
+  if (isIntrinsicUint8Array(value)) {
+    const byteLength = intrinsicByteLength(value);
+    if (byteLength === null || byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES) {
+      throw new TypeError("native recovery snapshot bytes are invalid");
+    }
+    const clone = new UINT8_ARRAY_CONSTRUCTOR(value);
     seen.set(value, clone);
-    for (const item of value) clone.push(cloneNativeSnapshot(item, seen));
-    return Object.freeze(clone);
+    return clone;
+  }
+  const prototype = OBJECT_GET_PROTOTYPE_OF(value);
+  if (ARRAY_IS_ARRAY(value)) {
+    if (prototype !== ARRAY_PROTOTYPE) {
+      throw new TypeError("native recovery snapshot array prototype is invalid");
+    }
+    return cloneImmutableArray(value, seen, active, budget, depth);
+  }
+  if (prototype !== OBJECT_PROTOTYPE && prototype !== null) {
+    throw new TypeError("native recovery snapshot contains a non-plain object");
+  }
+  return cloneImmutableRecord(value, prototype === null, seen, active, budget, depth);
+}
+
+interface NativeRecoverySnapshotBudget {
+  remainingNodes: number;
+}
+
+function consumeSnapshotNode(budget: NativeRecoverySnapshotBudget, depth: number): void {
+  if (depth > MAX_NATIVE_RECOVERY_SNAPSHOT_DEPTH || budget.remainingNodes <= 0) {
+    throw new TypeError("native recovery snapshot exceeds its traversal limit");
+  }
+  budget.remainingNodes -= 1;
+}
+
+function cloneImmutableArray(
+  value: object,
+  seen: WeakMap<object, object>,
+  active: WeakSet<object>,
+  budget: NativeRecoverySnapshotBudget,
+  depth: number,
+): readonly unknown[] {
+  const lengthValue = readDataProperty(value, "length");
+  if (
+    typeof lengthValue !== "number" ||
+    !NUMBER_IS_SAFE_INTEGER(lengthValue) ||
+    lengthValue < 0 ||
+    lengthValue > MAX_NATIVE_RECOVERY_ARRAY_LENGTH
+  ) {
+    throw new TypeError("native recovery snapshot array length is invalid");
+  }
+  const keys = REFLECT_OWN_KEYS(value);
+  if (keys.length !== lengthValue + 1) {
+    throw new TypeError("native recovery snapshot array has unexpected properties");
+  }
+  const clone: unknown[] = [];
+  clone.length = lengthValue;
+  seen.set(value, clone);
+  active.add(value);
+  try {
+    for (let index = 0; index < lengthValue; index += 1) {
+      const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, STRING_FROM_NUMBER(index));
+      if (
+        descriptor === undefined ||
+        !OBJECT_HAS_OWN_PROPERTY(descriptor, "value") ||
+        descriptor.enumerable !== true ||
+        descriptor.get !== undefined ||
+        descriptor.set !== undefined
+      ) {
+        throw new TypeError("native recovery snapshot array is sparse or accessor-backed");
+      }
+      clone[index] = cloneImmutableValue(descriptor.value, seen, active, budget, depth + 1);
+    }
+  } finally {
+    active.delete(value);
+  }
+  return OBJECT_FREEZE(clone);
+}
+
+function cloneImmutableRecord(
+  value: object,
+  nullPrototype: boolean,
+  seen: WeakMap<object, object>,
+  active: WeakSet<object>,
+  budget: NativeRecoverySnapshotBudget,
+  depth: number,
+): Readonly<Record<string, unknown>> {
+  const keys = REFLECT_OWN_KEYS(value);
+  if (keys.length > MAX_NATIVE_RECOVERY_OBJECT_KEYS) {
+    throw new TypeError("native recovery snapshot object has too many properties");
   }
   const clone: Record<string, unknown> = {};
+  if (nullPrototype) OBJECT_SET_PROTOTYPE_OF(clone, null);
   seen.set(value, clone);
-  for (const key of Object.keys(value)) {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    if (descriptor === undefined || !("value" in descriptor)) continue;
-    Object.defineProperty(clone, key, {
-      configurable: false,
-      enumerable: descriptor.enumerable,
-      value: cloneNativeSnapshot(descriptor.value, seen),
-      writable: false,
-    });
+  active.add(value);
+  try {
+    for (const key of keys) {
+      if (typeof key !== "string") {
+        throw new TypeError("native recovery snapshot contains a symbol key");
+      }
+      const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
+      if (
+        descriptor === undefined ||
+        !OBJECT_HAS_OWN_PROPERTY(descriptor, "value") ||
+        descriptor.enumerable !== true ||
+        descriptor.get !== undefined ||
+        descriptor.set !== undefined
+      ) {
+        throw new TypeError("native recovery snapshot contains an accessor");
+      }
+      OBJECT_DEFINE_PROPERTY(clone, key, {
+        configurable: true,
+        enumerable: true,
+        value: cloneImmutableValue(descriptor.value, seen, active, budget, depth + 1),
+        writable: true,
+      });
+    }
+  } finally {
+    active.delete(value);
   }
-  return Object.freeze(clone);
+  return OBJECT_FREEZE(clone);
+}
+
+function isNativeCommitContext(value: unknown): value is NativeCommitContext {
+  if (
+    !isPlainRecord(value) ||
+    !hasExactDataKeys(value, CONTEXT_REQUIRED_KEYS, CONTEXT_OPTIONAL_KEYS)
+  ) {
+    return false;
+  }
+  if (!isValidContextRequiredFields(value)) return false;
+  return isValidContextOptionalFields(value);
+}
+
+function isValidContextRequiredFields(value: object): boolean {
+  return (
+    isNonEmptyString(readDataProperty(value, "sessionGeneration")) &&
+    isNonEmptyString(readDataProperty(value, "sceneRevision")) &&
+    isNonEmptyString(readDataProperty(value, "rootEpoch")) &&
+    isBoundedInteger(readDataProperty(value, "columns"), 1, MAX_NATIVE_CONTEXT_DIMENSION) &&
+    isBoundedInteger(readDataProperty(value, "rows"), 1, MAX_NATIVE_CONTEXT_DIMENSION)
+  );
+}
+
+function isValidContextOptionalFields(value: object): boolean {
+  const frame = optionalDataProperty(value, "frame");
+  const targetBindings = optionalDataProperty(value, "targetBindings");
+  const overlays = optionalDataProperty(value, "overlays");
+  const colorDepth = optionalDataProperty(value, "colorDepth");
+  const noColor = optionalDataProperty(value, "noColor");
+  const profile = optionalDataProperty(value, "profile");
+  const unicodeProfile = optionalDataProperty(value, "unicodeProfile");
+  const capabilitySnapshot = optionalDataProperty(value, "capabilitySnapshot");
+  const modes = optionalDataProperty(value, "modes");
+  const fullFrame = optionalDataProperty(value, "fullFrame");
+  const recoveryOfTransaction = optionalDataProperty(value, "recoveryOfTransaction");
+  return (
+    (frame === undefined || isNonEmptyString(frame)) &&
+    (targetBindings === undefined || isBoundedArray(targetBindings)) &&
+    (overlays === undefined || isBoundedArray(overlays)) &&
+    (colorDepth === undefined ||
+      colorDepth === "monochrome" ||
+      colorDepth === "ansi16" ||
+      colorDepth === "ansi256" ||
+      colorDepth === "truecolor") &&
+    (noColor === undefined || typeof noColor === "boolean") &&
+    (profile === undefined || isPlainRecord(profile)) &&
+    (unicodeProfile === undefined ||
+      unicodeProfile === "sytui-unicode-17-narrow-v1" ||
+      unicodeProfile === "sytui-unicode-17-cjk-wide-v1") &&
+    (capabilitySnapshot === undefined || isPlainRecord(capabilitySnapshot)) &&
+    (modes === undefined || isPlainRecord(modes)) &&
+    (fullFrame === undefined || typeof fullFrame === "boolean") &&
+    (recoveryOfTransaction === undefined ||
+      (isNonEmptyString(recoveryOfTransaction) && fullFrame === true))
+  );
+}
+
+function optionalDataProperty(value: object, key: string): unknown {
+  const candidate = readDataProperty(value, key);
+  return candidate === MISSING_DATA_PROPERTY ? undefined : candidate;
+}
+
+function isBoundedArray(value: unknown): value is readonly unknown[] {
+  if (!ARRAY_IS_ARRAY(value)) return false;
+  const length = readDataProperty(value, "length");
+  return (
+    typeof length === "number" &&
+    NUMBER_IS_SAFE_INTEGER(length) &&
+    length >= 0 &&
+    length <= MAX_NATIVE_CONTEXT_COLLECTION_LENGTH
+  );
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+function isBoundedInteger(value: unknown, minimum: number, maximum: number): value is number {
+  return (
+    typeof value === "number" &&
+    NUMBER_IS_FINITE(value) &&
+    NUMBER_IS_SAFE_INTEGER(value) &&
+    value >= minimum &&
+    value <= maximum
+  );
+}
+
+function isByteLengthGetter(value: unknown): value is (this: object) => number {
+  return typeof value === "function";
 }
