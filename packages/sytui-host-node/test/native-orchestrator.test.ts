@@ -46,6 +46,32 @@ function hostileObserverError(): unknown {
   );
 }
 
+function coercionTrackingThrownValue(): {
+  readonly thrown: unknown;
+  readonly attempts: () => number;
+} {
+  let attempts = 0;
+  const thrown: Record<PropertyKey, unknown> = {};
+  Object.setPrototypeOf(thrown, null);
+  Object.defineProperties(thrown, {
+    [Symbol.toPrimitive]: {
+      configurable: false,
+      get: () => {
+        attempts += 1;
+        throw new Error("coercion must not run");
+      },
+    },
+    toString: {
+      configurable: false,
+      value: () => {
+        attempts += 1;
+        throw new Error("coercion must not run");
+      },
+    },
+  });
+  return { thrown, attempts: () => attempts };
+}
+
 function encodedKey(token: bigint): Uint8Array {
   const text = new TextEncoder().encode("Enter");
   const bytes = new Uint8Array(10 + 1 + 8 + 1 + 24 + 1 + 8 + 4 + text.length + 1 + 2 + 1);
@@ -111,6 +137,7 @@ function fakeSession(
   options: {
     readonly appliedCommits?: boolean;
     readonly delayCommits?: boolean;
+    readonly delayFirstCommit?: boolean;
     readonly transactionForCommit?: (commitNumber: number) => string;
     readonly drainErrorTransaction?: string;
     readonly drainError?: Error;
@@ -154,7 +181,11 @@ function fakeSession(
           }
         : {}),
     };
-    if (options.delayCommits === true) delayedEvents.push(event);
+    if (
+      options.delayCommits === true ||
+      (options.delayFirstCommit === true && commits.length === 1)
+    )
+      delayedEvents.push(event);
     else {
       events.push(event);
       wakeHandler?.();
@@ -661,6 +692,70 @@ describe("native orchestrator", () => {
     await orchestrator.disposeAsync();
   });
 
+  it("keeps an in-flight source reconciliation reason when resize arrives during recovery", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({
+      appliedCommits: true,
+      delayFirstCommit: true,
+      drainErrorTransaction: "1",
+    });
+    const reconcileReasons: string[] = [];
+    let releaseSecond: ((value: Uint8Array) => void) | undefined;
+    let secondStarted: (() => void) | undefined;
+    const secondReconcileStarted = new Promise<void>((resolve) => {
+      secondStarted = resolve;
+    });
+    const secondReconcile = new Promise<Uint8Array>((resolve) => {
+      releaseSecond = resolve;
+    });
+    let orchestrator: ReturnType<typeof createNativeOrchestrator> | undefined;
+    const reconciler = {
+      reconcile: vi
+        .fn<(reason: NativeOrchestratorReconcileReason) => Uint8Array | Promise<Uint8Array>>()
+        .mockImplementationOnce((reason) => {
+          reconcileReasons.push(reason.kind);
+          return Uint8Array.of(reconcileReasons.length);
+        })
+        .mockImplementationOnce((reason) => {
+          reconcileReasons.push(reason.kind);
+          secondStarted?.();
+          return secondReconcile;
+        })
+        .mockImplementation((reason) => {
+          reconcileReasons.push(reason.kind);
+          return Uint8Array.of(reconcileReasons.length);
+        }),
+      dispose: () => undefined,
+    };
+    orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onCommitFailure: () => {
+        orchestrator?.resize(100, 30, "physical");
+        releaseSecond?.(Uint8Array.of(2));
+        return Object.freeze({ submission: Uint8Array.of(9), recoveryFor: "1" });
+      },
+      reconciler,
+    });
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    source.emit(2n);
+    await secondReconcileStarted;
+    fixture.releaseDelayedCommits();
+    await orchestrator.wake();
+    await orchestrator.flush();
+
+    expect(reconcileReasons).toEqual(["initial", "source", "source"]);
+    expect(fixture.commits).toEqual([
+      Uint8Array.of(1),
+      Uint8Array.of(9),
+      Uint8Array.of(2),
+      Uint8Array.of(3),
+    ]);
+    expect(fixture.resizes).toEqual([[100, 30]]);
+    await orchestrator.disposeAsync();
+  });
+
   it("fails closed when recovery-required output has no admitted recovery submission", async () => {
     const source = new FakeSource();
     const fixture = fakeSession({ appliedCommits: true, drainErrorTransaction: "1" });
@@ -872,6 +967,40 @@ describe("native orchestrator", () => {
     expect(failureError.cause).toBe(thrown);
     expect(terminalFailures).toHaveLength(1);
     expect(terminalFailures[0]).toBe(failure);
+    expect(fixture.session.isDisposed()).toBe(true);
+    await expect(orchestrator.disposeAsync()).resolves.toBeUndefined();
+  });
+
+  it("schedules fatal disposal without coercing an arbitrary observer value", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const hostile = coercionTrackingThrownValue();
+    const terminalFailures: unknown[] = [];
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onCommitAdmitted: () => {
+        throw hostile.thrown;
+      },
+      onTerminalFailure: (error) => {
+        terminalFailures.push(error);
+      },
+      reconciler: {
+        reconcile: () => Uint8Array.of(1),
+        dispose: () => undefined,
+      },
+    });
+
+    const failure = await orchestrator.flush().catch((error: unknown) => error);
+    const failureError = requireError(failure);
+
+    expect(failureError.name).toBe("NativeCommitAdmissionObserverError");
+    expect(failureError.cause).toBe(hostile.thrown);
+    expect(failureError.message).toBe(
+      "native commit admission observer failed: <unprintable thrown value>",
+    );
+    expect(hostile.attempts()).toBe(0);
+    expect(terminalFailures).toEqual([failure]);
     expect(fixture.session.isDisposed()).toBe(true);
     await expect(orchestrator.disposeAsync()).resolves.toBeUndefined();
   });

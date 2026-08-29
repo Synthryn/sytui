@@ -399,13 +399,13 @@ function safeThrownValueDescription(value: unknown): string {
     if (isNativeError(value)) {
       const message = value.message;
       if (typeof message === "string") return message;
-      try {
-        return String(message);
-      } catch {
-        return "<unprintable error message>";
-      }
+      return "<unprintable error message>";
     }
-    return String(value);
+    if (value === null) return "null";
+    if (typeof value === "string") return value;
+    if (value === undefined) return "undefined";
+    if (typeof value === "boolean") return value ? "true" : "false";
+    return "<unprintable thrown value>";
   } catch {
     return "<unprintable thrown value>";
   }

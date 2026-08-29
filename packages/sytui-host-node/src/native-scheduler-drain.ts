@@ -383,6 +383,7 @@ function hasFullFrameAdmission(
   reportedTransaction: string | null,
 ): boolean {
   return (
+    fullFrameTransactions.size > 0 ||
     (transaction !== null && fullFrameTransactions.has(transaction)) ||
     (reportedTransaction !== null && fullFrameTransactions.has(reportedTransaction))
   );

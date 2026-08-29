@@ -1109,9 +1109,32 @@ describe("native slice scheduler", () => {
     expect(terminalCallbacks).toBe(1);
     expect(fixture.disposeCalls()).toBe(1);
   });
+
+  it("fails closed for a full-frame admission when native failure metadata omits its transaction", async () => {
+    const failure = new Error("native full-frame worker failed without transaction metadata");
+    const fixture = fullFrameFailureFixture(failure, null);
+    let terminalCallbacks = 0;
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onTerminalFailure: () => {
+        terminalCallbacks += 1;
+      },
+      reconcile: () => ({ bytes: Uint8Array.of(1), context: fixture.context }),
+    });
+
+    await expect(scheduler.wake()).resolves.toMatchObject({ more: true });
+    await expect(scheduler.wake()).rejects.toBe(failure);
+    await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+
+    expect(terminalCallbacks).toBe(1);
+    expect(fixture.disposeCalls()).toBe(1);
+  });
 });
 
-function fullFrameFailureFixture(failure: Error): {
+function fullFrameFailureFixture(
+  failure: Error,
+  failedTransaction: string | null = "frame",
+): {
   readonly context: {
     readonly sessionGeneration: "1";
     readonly sceneRevision: "1";
@@ -1167,7 +1190,7 @@ function fullFrameFailureFixture(failure: Error): {
       }
       return [];
     },
-    failedCommitTransaction: () => "frame",
+    failedCommitTransaction: () => failedTransaction,
     failedCommitRequiresRecovery: () => false,
     pendingEvents: () => (phase < 2 ? 1 : 0),
     pendingReadyEvents: () => (phase < 2 ? 1 : 0),
