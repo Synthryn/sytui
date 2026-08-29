@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   assertPackedExportTargets,
@@ -741,12 +741,12 @@ function resolveTargetDirectory(packageDirectory) {
   return basename(resolved) === "package.json" ? dirname(resolved) : resolved;
 }
 
-function addBunWorkerProvenance(environment) {
-  if (typeof process.versions.bun !== "string") return environment;
+export function addBunWorkerProvenance(environment, bunVersion = process.versions.bun) {
+  if (typeof bunVersion !== "string") return environment;
   const configuredExecutable = environment.npm_node_execpath;
   const executable =
     typeof configuredExecutable === "string" ? realpathSync(configuredExecutable) : undefined;
-  if (typeof executable !== "string" || !executable.startsWith("/")) {
+  if (typeof executable !== "string" || !isAbsolute(executable)) {
     throw new Error("Bun packed checks require the host-provided npm_node_execpath");
   }
   const digest = createHash("sha256").update(readFileSync(executable)).digest("hex");

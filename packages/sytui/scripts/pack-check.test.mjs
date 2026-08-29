@@ -2,11 +2,19 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { gzipSync } from "node:zlib";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { assertLegalAssets, assertPackedArchive } from "./pack-check.mjs";
+import { addBunWorkerProvenance, assertLegalAssets, assertPackedArchive } from "./pack-check.mjs";
 import { extractPackedFile } from "./pack-native-extraction.mjs";
 import { PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT } from "./pack-extension-host-check.mjs";
 import {
@@ -78,6 +86,13 @@ test("checks source and native package notices against their canonical files", (
     const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
     assert.doesNotThrow(() => assertLegalAssets({ directory, manifest }));
   }
+});
+
+test("accepts an absolute Bun worker path on every host platform", () => {
+  const executable = realpathSync(process.execPath);
+  const environment = addBunWorkerProvenance({ npm_node_execpath: executable }, "1.3.14");
+  assert.equal(environment.SYTUI_NODE_WORKER_EXECUTABLE, executable);
+  assert.match(environment.SYTUI_NODE_WORKER_SHA256 ?? "", /^[a-f0-9]{64}$/u);
 });
 
 test("rejects missing, altered, swapped, and omitted package notices", () => {
