@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { composeCellFrame, type CellFrameInput } from "@sytui/core";
 import type { CellFrame, ResourceProfile, RouteEvidence, TerminalTransaction } from "@sytui/spec";
 import {
   CapabilityLedger,
@@ -15,7 +14,6 @@ import {
   SerializedWriter,
   TerminalSession,
   TerminalSessionError,
-  encodeTerminalTransaction,
   type ActiveProbeSnapshot,
   type InputParserEvent,
   type InputParserFeedOptions,
@@ -41,6 +39,7 @@ import {
 } from "../src/index.ts";
 import { NativeOutputBarrierQueue } from "../src/native-output.ts";
 import { NativeOutputCorrelationRegistry } from "../src/native-output-correlation.ts";
+import { createNativeFrameTransaction } from "../src/native-frame-transaction.ts";
 
 const HASH = "a".repeat(64);
 const NEVER = new Promise<void>(() => undefined);
@@ -542,7 +541,9 @@ function createHarness(options: HarnessOptions = {}): HostHarness {
 }
 
 function frame(frameId = "1", text = "hi"): CellFrame {
-  const input: CellFrameInput = {
+  const spanId = "0";
+  return {
+    spec: { contractId: "CellFrame", revision: "0.2" },
     frameId,
     sceneRevision: "1",
     columns: 2,
@@ -550,23 +551,29 @@ function frame(frameId = "1", text = "hi"): CellFrame {
     unicodeProfileHash: HASH,
     themeProfileHash: HASH,
     cursor: null,
+    styles: [{ id: "0", foreground: "default", background: "default", attributes: [] }],
     links: [],
     spans: [
       {
-        id: "row-0",
+        id: spanId,
         row: 0,
         startColumn: 0,
         width: 2,
         text,
+        styleId: "0",
         linkId: null,
-        semanticOwner: "surface",
+        semanticOwner: "0",
         hitOwner: null,
+        sourceStart: null,
+        sourceEnd: null,
       },
     ],
+    cells: [
+      { kind: "head", spanId },
+      { kind: "continuation", spanId, headOffset: 1 },
+    ],
+    frameHash: HASH,
   };
-  const result = composeCellFrame(input);
-  if (!result.ok) throw new Error(`unexpected frame failure: ${result.error.code}`);
-  return result.value;
 }
 
 function resource(): ResourceProfile {
@@ -591,7 +598,6 @@ function resource(): ResourceProfile {
 }
 
 interface TransactionOptions {
-  readonly baselineFrame?: CellFrame | null;
   readonly capabilitySnapshot?: TerminalTransaction["capabilitySnapshot"];
   readonly modeEpoch?: string;
   readonly routeEvidence?: RouteEvidence;
@@ -600,18 +606,14 @@ interface TransactionOptions {
 }
 
 function transaction(harness: HostHarness, options: TransactionOptions = {}): TerminalTransaction {
-  const result = encodeTerminalTransaction({
+  return createNativeFrameTransaction({
     transactionId: options.transactionId ?? "1",
-    targetFrame: options.targetFrame ?? frame(),
-    baselineFrame: options.baselineFrame,
+    frame: options.targetFrame ?? frame(),
     routeEvidence: options.routeEvidence ?? harness.route,
     capabilitySnapshot: options.capabilitySnapshot ?? harness.capabilities.snapshot.capabilities,
     resourceProfile: resource(),
     modeEpoch: options.modeEpoch ?? harness.session.snapshot.mode.epoch,
-    profile: { kind: "terminfo", name: "xterm-256color" },
   });
-  if (!result.ok) throw new Error(`unexpected encoder failure: ${result.error.code}`);
-  return result.value;
 }
 
 function stageNativeTransaction(
@@ -640,7 +642,7 @@ function nativeTransaction(
   );
 }
 
-describe("SyTUI native-free Node host", () => {
+describe("SyTUI Node host", () => {
   it("opens and closes a control-free route without a POSIX plan", async () => {
     const harness = createHarness({ plainRoute: true });
 
@@ -755,7 +757,7 @@ describe("SyTUI native-free Node host", () => {
       probeReadiness: "ready",
       session: { outcome: "completed", acceptedByteOffset: harness.written.length },
     });
-    expect(harness.written).toEqual([...decodeBase64(output.encodedBase64)]);
+    expect(harness.written).toEqual([]);
 
     const firstClose = harness.host.close();
     const duplicateClose = harness.host.close();
@@ -1240,7 +1242,6 @@ describe("SyTUI native-free Node host", () => {
     });
     const second = transaction(harness, {
       transactionId: "2",
-      baselineFrame: firstFrame,
       targetFrame: secondFrame,
     });
 
@@ -1763,7 +1764,7 @@ describe("SyTUI native-free Node host", () => {
     await harness.host.close();
   });
 
-  it("rejects stale route, capability, mode, baseline, and writer evidence before send", async () => {
+  it("rejects stale route, capability, mode, and writer evidence before send", async () => {
     const harness = createHarness();
     await harness.host.open();
 
@@ -1803,18 +1804,10 @@ describe("SyTUI native-free Node host", () => {
     const firstFrame = frame("4", "hi");
     await harness.host.write(transaction(harness, { transactionId: "4", targetFrame: firstFrame }));
     const acceptedBytes = harness.written.length;
-    const staleBaseline = transaction(harness, {
-      transactionId: "5",
-      baselineFrame: frame("9", "ha"),
-      targetFrame: frame("5", "ho"),
-    });
-    await expect(harness.host.write(staleBaseline)).rejects.toMatchObject({
-      code: "SYTUI_HOST_TRANSACTION_INVALID",
-    });
 
     const fresh = transaction(harness, {
-      transactionId: "6",
-      targetFrame: frame("6", "hu"),
+      transactionId: "5",
+      targetFrame: frame("5", "hu"),
     });
     const activeWriter: TerminalTransaction = { ...fresh, writerState: "writing" };
     await expect(harness.host.write(activeWriter)).rejects.toMatchObject({
@@ -2549,7 +2542,3 @@ describe("SyTUI native-free Node host", () => {
     expect(harness.closePlans[0]).not.toHaveProperty("closeFrame");
   });
 });
-
-function decodeBase64(value: string): Uint8Array {
-  return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
-}

@@ -4,11 +4,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   CommandRegistry,
-  composeCellFrame,
   EventDispatcher,
   FocusManager,
   HitTester,
-  type CellFrameInput,
   type StyleEnvironment,
 } from "@sytui/core";
 import type { CellFrame, ResourceProfile, RouteEvidence, TerminalTransaction } from "@sytui/spec";
@@ -17,7 +15,6 @@ import {
   CONPTY_ADAPTER,
   createTerminalApp,
   createNodeTerminalApp,
-  encodeTerminalTransaction,
   InputInteractionHost,
   InputParser,
   ModeLeaseManager,
@@ -39,6 +36,7 @@ import {
   type TerminalResourceProfile,
   type WriterSink,
 } from "../src/index.ts";
+import { createNativeFrameTransaction } from "../src/native-frame-transaction.ts";
 
 const HASH = "a".repeat(64);
 
@@ -378,7 +376,9 @@ async function withSshTty(callback: () => Promise<void>): Promise<void> {
 }
 
 function frame(): CellFrame {
-  const input: CellFrameInput = {
+  const spanId = "0";
+  return {
+    spec: { contractId: "CellFrame", revision: "0.2" },
     frameId: "1",
     sceneRevision: "1",
     columns: 1,
@@ -386,23 +386,26 @@ function frame(): CellFrame {
     unicodeProfileHash: HASH,
     themeProfileHash: HASH,
     cursor: null,
+    styles: [{ id: "0", foreground: "default", background: "default", attributes: [] }],
     links: [],
     spans: [
       {
-        id: "factory-span",
+        id: spanId,
         row: 0,
         startColumn: 0,
         width: 1,
         text: "x",
+        styleId: "0",
         linkId: null,
-        semanticOwner: "surface",
+        semanticOwner: "0",
         hitOwner: null,
+        sourceStart: null,
+        sourceEnd: null,
       },
     ],
+    cells: [{ kind: "head", spanId }],
+    frameHash: HASH,
   };
-  const result = composeCellFrame(input);
-  if (!result.ok) throw new Error(`unexpected frame error: ${result.error.code}`);
-  return result.value;
 }
 
 function acceptedRoute(runtime: NodeTerminalApp<string, string>): RouteEvidence {
@@ -412,17 +415,14 @@ function acceptedRoute(runtime: NodeTerminalApp<string, string>): RouteEvidence 
 }
 
 function transaction(runtime: NodeTerminalApp<string, string>): TerminalTransaction {
-  const encoded = encodeTerminalTransaction({
+  return createNativeFrameTransaction({
     transactionId: "2",
-    targetFrame: frame(),
+    frame: frame(),
     routeEvidence: acceptedRoute(runtime),
     capabilitySnapshot: runtime.capabilities.snapshot.capabilities,
     resourceProfile: resource(),
     modeEpoch: runtime.session.snapshot.mode.epoch,
-    profile: runtime.selection.profile,
   });
-  if (!encoded.ok) throw new Error(`unexpected transaction error: ${encoded.error.code}`);
-  return encoded.value;
 }
 
 describe("terminal app factory", () => {

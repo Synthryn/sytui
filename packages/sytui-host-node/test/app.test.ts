@@ -3,11 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   CommandRegistry,
   createAccessibilitySnapshot,
-  composeCellFrame,
   EventDispatcher,
   FocusManager,
   HitTester,
-  type CellFrameInput,
   type CommandDefinition,
   type CommandInvocation,
 } from "@sytui/core";
@@ -113,7 +111,9 @@ function resource(): ResourceProfile {
 }
 
 function frame(frameId: string, text: string): CellFrame {
-  const input: CellFrameInput = {
+  const spanId = "0";
+  return {
+    spec: { contractId: "CellFrame", revision: "0.2" },
     frameId,
     sceneRevision: frameId,
     columns: 4,
@@ -121,23 +121,31 @@ function frame(frameId: string, text: string): CellFrame {
     unicodeProfileHash: HASH,
     themeProfileHash: HASH,
     cursor: null,
+    styles: [{ id: "0", foreground: "default", background: "default", attributes: [] }],
     links: [],
     spans: [
       {
-        id: `span-${frameId}`,
+        id: spanId,
         row: 0,
         startColumn: 0,
         width: 4,
         text,
+        styleId: "0",
         linkId: null,
-        semanticOwner: "surface",
+        semanticOwner: "0",
         hitOwner: null,
+        sourceStart: null,
+        sourceEnd: null,
       },
     ],
+    cells: [
+      { kind: "head", spanId },
+      { kind: "continuation", spanId, headOffset: 1 },
+      { kind: "continuation", spanId, headOffset: 2 },
+      { kind: "continuation", spanId, headOffset: 3 },
+    ],
+    frameHash: HASH,
   };
-  const result = composeCellFrame(input);
-  if (!result.ok) throw new Error(`unexpected frame error: ${result.error.code}`);
-  return result.value;
 }
 
 function expectCombinedFailure(
@@ -440,21 +448,10 @@ function fixture(options: FixtureOptions = {}): AppFixture {
   ];
   const writes: number[] = [];
   let readCalls = 0;
-  let writeCalls = 0;
   const sink: WriterSink = {
     write(bytes, offset) {
-      writeCalls += 1;
-      options.onWriteStart?.(writeCalls);
-      const result = { status: "accepted" as const, acceptedBytes: bytes.byteLength - offset };
-      const delay = options.writeDelay?.(writeCalls);
-      if (delay === undefined) {
-        writes.push(...bytes.subarray(offset));
-        return result;
-      }
-      return delay.then(() => {
-        writes.push(...bytes.subarray(offset));
-        return result;
-      });
+      writes.push(...bytes.subarray(offset));
+      return { status: "accepted" as const, acceptedBytes: bytes.byteLength - offset };
     },
     close() {
       return undefined;
@@ -508,6 +505,14 @@ function fixture(options: FixtureOptions = {}): AppFixture {
     session,
     teardown: { scheduler, timeoutMs: 100 },
   });
+  const hostWrite = host.write.bind(host);
+  let hostWriteCalls = 0;
+  host.write = (transaction) => {
+    hostWriteCalls += 1;
+    options.onWriteStart?.(hostWriteCalls);
+    const delay = options.writeDelay?.(hostWriteCalls);
+    return delay === undefined ? hostWrite(transaction) : delay.then(() => hostWrite(transaction));
+  };
   const commands = new CommandRegistry();
   const dispatcher = new EventDispatcher();
   const focus = new FocusManager();
@@ -782,7 +787,7 @@ describe("SyTUI terminal app runner", () => {
     await fixtureState.app.close();
   });
 
-  it("runs input, interaction, resize, frame encoding, writing, and cleanup in order", async () => {
+  it("runs input, interaction, resize, native frame admission, and cleanup in order", async () => {
     const fixtureState = fixture();
     const first = fixtureState.app.run();
     const duplicate = fixtureState.app.run();
@@ -806,7 +811,7 @@ describe("SyTUI terminal app runner", () => {
       "input:1:2",
       "input:1:none",
     ]);
-    expect(fixtureState.writes.length).toBeGreaterThan(0);
+    expect(fixtureState.writes).toEqual([]);
     expect(fixtureState.closeCalls).toHaveLength(1);
   });
 
