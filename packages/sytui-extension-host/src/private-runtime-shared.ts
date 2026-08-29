@@ -4,6 +4,7 @@ import {
   fstatSync,
   fsyncSync,
   lstatSync,
+  openSync,
   readlinkSync,
   writeSync,
   type Stats,
@@ -96,6 +97,11 @@ export interface CleanupBudget {
   work: number;
 }
 
+export interface PrivateRuntimeRootIdentity {
+  readonly device: number;
+  readonly inode: number;
+}
+
 export const CLEANUP_LIMIT = new Error("private Node worker cleanup budget exhausted");
 
 export function createCleanupBudget(maxWork: number, maxMilliseconds: number): CleanupBudget {
@@ -150,6 +156,59 @@ export function closePrivateRuntimeQuarantine(quarantine: PrivateRuntimeQuaranti
   quarantine.parentDirectoryDescriptor = null;
   if (lockDescriptor !== null) closePrivateRuntimeDescriptor(lockDescriptor);
   if (directoryDescriptor !== null) closePrivateRuntimeDescriptor(directoryDescriptor);
+}
+
+/** Open the canonical runtime root while retaining its attested identity. */
+export function openPrivateRuntimeRoot(): {
+  readonly descriptor: number;
+  readonly identity: PrivateRuntimeRootIdentity;
+} | null {
+  let descriptor: number | null = null;
+  try {
+    descriptor = openSync(
+      PRIVATE_RUNTIME_ROOT,
+      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
+    );
+    const stats = fstatSync(descriptor, { bigint: false });
+    if (!isPrivateRuntimeRootStats(stats)) throw new Error("private runtime root is invalid");
+    const pathStats = lstatSync(PRIVATE_RUNTIME_ROOT);
+    if (
+      !isPrivateRuntimeRootStats(pathStats) ||
+      pathStats.dev !== stats.dev ||
+      pathStats.ino !== stats.ino
+    )
+      throw new Error("private runtime root changed while it was opened");
+    const retainedDescriptor = descriptor;
+    descriptor = null;
+    return {
+      descriptor: retainedDescriptor,
+      identity: { device: stats.dev, inode: stats.ino },
+    };
+  } catch {
+    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
+    return null;
+  }
+}
+
+/** Confirm that the canonical runtime root still names the opened directory. */
+export function matchesPrivateRuntimeRoot(
+  descriptor: number,
+  identity: PrivateRuntimeRootIdentity,
+): boolean {
+  try {
+    const descriptorStats = fstatSync(descriptor, { bigint: false });
+    const pathStats = lstatSync(PRIVATE_RUNTIME_ROOT);
+    return (
+      isPrivateRuntimeRootStats(descriptorStats) &&
+      descriptorStats.dev === identity.device &&
+      descriptorStats.ino === identity.inode &&
+      isPrivateRuntimeRootStats(pathStats) &&
+      pathStats.dev === identity.device &&
+      pathStats.ino === identity.inode
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function capturePrivateRuntimeDirectoryOwnership(
@@ -286,7 +345,7 @@ function canonicalPrivateRuntimeRoot(candidate: string): string | null {
   }
 }
 
-function isPrivateRuntimeRootStats(stats: Stats): boolean {
+export function isPrivateRuntimeRootStats(stats: Stats): boolean {
   return isPrivateRuntimeUserDirectoryStats(stats) || isPrivateRuntimeSystemTempStats(stats);
 }
 

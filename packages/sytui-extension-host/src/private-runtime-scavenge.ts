@@ -33,6 +33,7 @@ import {
 import {
   consumeCleanupBudget,
   currentUserId,
+  isPrivateRuntimeRootStats,
   privateRuntimeCursorDirectory,
   writePrivateRuntimeBytes,
 } from "./private-runtime-shared.ts";
@@ -340,14 +341,7 @@ function openScavengeParent(): ScavengeParent | null {
 }
 
 function isPrivateRuntimeScavengeParent(stats: Stats): boolean {
-  const uid = currentUserId();
-  if (!stats.isDirectory() || !Number.isSafeInteger(stats.dev) || !Number.isSafeInteger(stats.ino))
-    return false;
-  const mode = stats.mode & 0o7777;
-  return (
-    (uid !== null && stats.uid === uid && (mode & 0o077) === 0) ||
-    (stats.uid === 0 && (mode & 0o1000) !== 0 && (mode & 0o777) === 0o777)
-  );
+  return isPrivateRuntimeRootStats(stats);
 }
 
 function openScavengeCursorLocation(parent: {

@@ -20,7 +20,8 @@ import {
   hasCleanupBudget,
   isPrivateRuntimeDirectoryStats,
   isPrivateRuntimeLockStats,
-  isPrivateRuntimeRootAttested,
+  matchesPrivateRuntimeRoot,
+  openPrivateRuntimeRoot,
   removePrivateRuntimeDirectory,
   reclaimPrivateRuntimeOwnerlessQuarantine,
   reclaimPrivateRuntimeQuarantine,
@@ -110,12 +111,17 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
   let directory: string | null = null;
   let directoryOwnership: PrivateRuntimeDirectoryOwnership | null = null;
   let lockDescriptor: number | null = null;
+  let rootDescriptor: number | null = null;
   try {
     initializePrivateRuntime();
-    if (!isPrivateRuntimeRootAttested()) return null;
+    const root = openPrivateRuntimeRoot();
+    if (root === null) return null;
+    rootDescriptor = root.descriptor;
     directory = mkdtempSync(
       join(PRIVATE_RUNTIME_ROOT, `${PRIVATE_RUNTIME_PREFIX}${String(hostProcessIdValue())}-`),
     );
+    if (!matchesPrivateRuntimeRoot(rootDescriptor, root.identity))
+      throw new Error("private runtime root changed while runtime was created");
     directoryOwnership = capturePrivateRuntimeDirectoryOwnership(directory);
     if (directoryOwnership === null) throw new Error("private Node worker directory is invalid");
     lockDescriptor = openSync(
@@ -139,6 +145,8 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
     ) {
       throw new Error("private Node worker directory changed while it was created");
     }
+    if (!matchesPrivateRuntimeRoot(rootDescriptor, root.identity))
+      throw new Error("private runtime root changed while runtime was finalized");
     const retainedDescriptor = lockDescriptor;
     lockDescriptor = null;
     const lease = {
@@ -169,6 +177,8 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
       if (result.quarantine !== null) closePrivateRuntimeQuarantine(result.quarantine);
     }
     return null;
+  } finally {
+    if (rootDescriptor !== null) closePrivateRuntimeDescriptor(rootDescriptor);
   }
 }
 
