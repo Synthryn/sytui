@@ -162,6 +162,49 @@ class RetryableCloseSupervisor implements ComponentSupervisor {
   }
 }
 
+class MalformedCloseSupervisor implements ComponentSupervisor {
+  readonly snapshot = EMPTY_SNAPSHOT;
+  #closeAttempts = 0;
+
+  get closeAttempts(): number {
+    return this.#closeAttempts;
+  }
+
+  start(): Promise<ComponentHostResult<ComponentStartReceipt>> {
+    return Promise.resolve(hostFailure("component.start"));
+  }
+
+  dispatch(_value: unknown): Promise<ComponentHostResult<ComponentTurnReceipt>> {
+    return Promise.resolve(hostFailure("component.turn"));
+  }
+
+  completeTask(_value: unknown): ComponentHostResult<ComponentTaskReceipt> {
+    return hostFailure("component.task");
+  }
+
+  cancelTask(_value: unknown): ComponentHostResult<ComponentTaskReceipt> {
+    return hostFailure("component.task");
+  }
+
+  restart(): Promise<ComponentHostResult<ComponentRestartReceipt>> {
+    return Promise.resolve(hostFailure("component.restart"));
+  }
+
+  close(): Promise<ComponentHostResult<ComponentCloseReceipt>> {
+    this.#closeAttempts += 1;
+    if (this.#closeAttempts === 1) {
+      return Promise.resolve(
+        // Deliberately malformed host output exercises adapter retry after a rejected mapping.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        { ok: false } as unknown as ComponentHostResult<ComponentCloseReceipt>,
+      );
+    }
+    return Promise.resolve(
+      componentSuccess(Object.freeze({ alreadyClosed: false, cleanupFailed: false })),
+    );
+  }
+}
+
 function requireAdapter(result: SytuiAdapterResult<SytuiExtensionAdapter>): SytuiExtensionAdapter {
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
@@ -249,5 +292,31 @@ describe("public extension adapter close retry", () => {
     });
     expect(adapter.close()).toBe(retry);
     expect(supervisor.closeAttempts).toBe(2);
+  });
+
+  it("clears a close promise rejected while mapping malformed host output", async () => {
+    const supervisor = new MalformedCloseSupervisor();
+    mockState.supervisor = supervisor;
+    const adapter = requireAdapter(
+      createSytuiExtensionAdapter({
+        manifest: null,
+        policy: null,
+        runner: runnerHandle(),
+        executionGate: executionGate(),
+      }),
+    );
+
+    const first = adapter.close();
+    await expect(first).rejects.toBeInstanceOf(TypeError);
+    await Promise.resolve();
+
+    const retry = adapter.close();
+    expect(retry).not.toBe(first);
+    await expect(retry).resolves.toEqual({
+      ok: true,
+      value: { alreadyClosed: false, cleanupFailed: false },
+    });
+    expect(supervisor.closeAttempts).toBe(2);
+    expect(adapter.close()).toBe(retry);
   });
 });
