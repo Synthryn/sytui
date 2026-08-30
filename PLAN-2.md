@@ -441,3 +441,48 @@ and cross-surface leverage rather than experiment order.
   item; gaps, eviction, resize, focus pause/return, announcements, transparent
   regions, captureText/native frames, and close cleanup pass. A fresh packed
   consumer views wide and 20-column states with no application positioning.
+
+## BETA-019 - Add a controlled semantic Tree and editable Outline model
+
+- **Problem:** Two independent hierarchy-heavy applications had to recreate
+  stable visible-row projection, expansion/selection state, lazy/error rows,
+  transactional reorder/reparent/indent/outdent, inline editing, undo/redo,
+  stale-revision rollback, semantic row actions, global cell hit mapping, and
+  pointer capture outside SyTUI. The generic catalogue can display nested text
+  but supplies no controlled Tree/Outline interaction contract.
+- **Evidence:** E-053 built a real-filesystem recovery navigator with lazy
+  directories, symlink-cycle and permission errors, churn, preview, safe batch
+  selection, pointer/keyboard input, and 20-column output. It needed eight
+  hard-coded command buttons rather than semantic tree-item actions. E-056
+  independently built a 65-row nested editor with multi-selection, keyboard
+  moves, pointer reparenting, Unicode rename, undo/redo, and conflict rollback;
+  its application mapped global cells and pointer IDs to rows. Fifteen exact
+  native/native-backed states were viewed across the two experiments.
+- **Affected area:** Tree/outline controllers, virtual visible-row projection,
+  selection/focus, lazy loading/error recovery, semantic pointer routing,
+  transactional editing, accessibility, and responsive composition.
+- **Severity / priority:** P2 / high; this is a repeated missing primitive for
+  navigation and editing workflows, with fragile resize-dependent hit logic.
+- **Recommended direction:** Add one bounded controlled Tree foundation with
+  stable item IDs, parent/child projection, expand/collapse, single/multiple
+  selection, focused visible row, lazy/loading/error states, virtual row reads,
+  and discriminated keyboard/pointer operations. Layer optional Outline editing
+  receipts for reorder/reparent/indent/outdent, rename, cancellation, revision
+  conflict, and undo ownership without baking filesystem or document policy
+  into the framework. Resolve pointer actions to item/drop identities rather
+  than exposing scene IDs or requiring application coordinate arithmetic.
+- **Originating experiments:** E-053, E-056.
+- **Independent evidence:** 2 distinct applications, green deterministic
+  filesystem/editor tests, and 15 viewed wide/error/interaction/20-column
+  states.
+- **OpenTUI comparison:** E-053's OpenTUI control also manually mapped rows,
+  but its native character-frame renderer made low-level prototyping direct.
+  E-056 found OpenTUI documents drag/drop target delivery that would remove
+  part of SyTUI's global-cell mapping; no broader performance claim is made.
+- **Validation criteria:** Clean packed filesystem navigator and editable
+  outline consumers share the same public Tree foundation without hard-coded
+  action buttons, scene IDs, or coordinate arithmetic. Lazy/error/churn,
+  stable selection/focus, multi-select, keyboard and pointer expand/activate,
+  captured reorder/reparent, cancel, stale-revision rollback, resize, virtual
+  read bounds, accessibility, and complete 20-column commands pass under fresh
+  independent validation with viewed artifacts.
