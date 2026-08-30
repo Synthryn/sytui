@@ -378,7 +378,9 @@ it never claims that omitted content was rendered in full.
 Replace browser CSS and hard-coded ANSI numbers with semantic utilities. The
 utility compiler is bounded terminal styling, not Tailwind or a CSS cascade.
 Use `cx` when composing more than two utility tokens; its result is a typed
-class value that remains on the public facade boundary.
+class value that remains on the public facade boundary. A statically non-empty
+first argument gives a non-optional result; compositions made only from
+conditional values remain optional.
 
 ```tsx
 /** @jsxImportSource sytui */
@@ -389,9 +391,7 @@ import { Panel, Text } from "sytui/ui";
 export const changes = (
   <Panel
     label="changes"
-    className={
-      cx("col gap-1", "p-1 bg-surface", "border-border", "focus-within:border-accent") ?? "col"
-    }
+    className={cx("col gap-1", "p-1 bg-surface", "border-border", "focus-within:border-accent")}
   >
     <Text className="fg-muted dim">unstaged files</Text>
     <Text className="fg-success bold">3 added</Text>

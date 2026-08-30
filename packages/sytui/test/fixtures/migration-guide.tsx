@@ -153,7 +153,7 @@ const processes = [
 
 export function Output(): UIElement {
   return (
-    <Panel label="output" className={cx("col gap-1", "overflow-scroll") ?? "col"}>
+    <Panel label="output" className={cx("col gap-1", "overflow-scroll")}>
       <Markdown controller={markdown} label="result" streaming />
       <Transcript controller={transcript} label="activity" />
       <DataGrid
@@ -178,9 +178,7 @@ export function Output(): UIElement {
 export const changes = (
   <Panel
     label="changes"
-    className={
-      cx("col gap-1", "p-1 bg-surface", "border-border", "focus-within:border-accent") ?? "col"
-    }
+    className={cx("col gap-1", "p-1 bg-surface", "border-border", "focus-within:border-accent")}
   >
     <Text className="fg-muted dim">unstaged files</Text>
     <Text className="fg-success bold">3 added</Text>

@@ -10,6 +10,7 @@ import {
   type ThemeResult,
   type ThemeProvider,
   type ThemeProviderCompileInput,
+  type SytuiComposedClassName,
   type SytuiStyleClassName,
   type ThemeTokenName,
   type ThemeUtilityAliasName,
@@ -55,9 +56,24 @@ function resultValue<Value>(result: ThemeResult<Value>): Value {
 describe("public theme authoring", () => {
   it("composes Tailwind-like class values through the facade", () => {
     const hoverClassName: SytuiStyleClassName = "hover:bg-accent";
+    const longerClassName: SytuiStyleClassName = "col gap-1 bg-surface";
     expect(cx("col", false, ["gap-1", null, "bg-surface", hoverClassName])).toBe(
       "col gap-1 bg-surface hover:bg-accent",
     );
+    expect(longerClassName).toBe("col gap-1 bg-surface");
+  });
+
+  it("returns a required composed class for a present first literal", () => {
+    const composed: SytuiComposedClassName = cx("col", false, ["gap-1"]);
+    const maybeComposed: SytuiComposedClassName | undefined = cx(false, undefined);
+
+    // @ts-expect-error An empty literal can produce an empty composition.
+    const emptyComposed: SytuiComposedClassName = cx("");
+
+    expect(composed).toBe("col gap-1");
+    expect(maybeComposed).toBeUndefined();
+    expect(cx("")).toBeUndefined();
+    expect(emptyComposed).toBeUndefined();
   });
 
   it("freezes a literal theme and preserves typed references", () => {

@@ -96,6 +96,16 @@ export {
 } from "./keymap.ts";
 
 /** Compose bounded Tailwind-like class values without exposing the JSX package. */
+type NonEmptyClassNameLiteral<Value extends string> = string extends Value
+  ? never
+  : Value extends ""
+    ? never
+    : Value;
+
+export function cx<First extends string>(
+  first: First & NonEmptyClassNameLiteral<First>,
+  ...values: readonly PublicTypes.SytuiClassNameValue[]
+): PublicTypes.SytuiComposedClassName;
 export function cx(
   ...values: readonly PublicTypes.SytuiClassNameValue[]
 ): PublicTypes.SytuiComposedClassName | undefined {

@@ -64,18 +64,31 @@ type SytuiStyleClassPair<
   AliasName extends string,
 > = `${SytuiStyleClassBody<TokenName, AliasName>} ${SytuiStyleClassBody<TokenName, AliasName>}`;
 
+type SytuiStyleClassTripleBody<TokenName extends string, AliasName extends string> =
+  | "row"
+  | "col"
+  | `gap-${number}`
+  | `p-${number}`
+  | `bg-${SytuiStyleUtilityName<TokenName>}`
+  | SytuiStyleUtilityName<AliasName>;
+
+type SytuiStyleClassSequence<TokenName extends string, AliasName extends string> =
+  | SytuiStyleClassToken<TokenName, AliasName>
+  | SytuiStyleClassPair<TokenName, AliasName>
+  | `${SytuiStyleClassTripleBody<TokenName, AliasName>} ${SytuiStyleClassTripleBody<TokenName, AliasName>} ${SytuiStyleClassTripleBody<TokenName, AliasName>}`
+  | `${SytuiStyleClassTripleBody<TokenName, AliasName>} ${SytuiStyleClassTripleBody<TokenName, AliasName>} ${SytuiStyleClassBody<TokenName, AliasName>}`;
+
 /**
  * Bounded Tailwind-like class text for facade-owned component contracts.
- * Runtime-defined theme aliases and longer lists remain available through
- * {@link cx}; a literal never hides an unknown trailing token.
+ * Three static utility bodies are admitted without expanding the template
+ * union across every possible class-list length. Runtime-defined theme
+ * aliases and longer lists remain available through {@link cx}; a literal
+ * never hides an unknown trailing token.
  */
 export type SytuiStyleClassName<
   TokenName extends string = SytuiStyleTokenName,
   AliasName extends string = never,
-> =
-  | SytuiStyleClassToken<TokenName, AliasName>
-  | SytuiStyleClassPair<TokenName, AliasName>
-  | SytuiComposedClassName;
+> = SytuiStyleClassSequence<TokenName, AliasName> | SytuiComposedClassName;
 
 /** Class vocabulary derived from a literal public theme. */
 export type SytuiStyleClassNameForTheme<Theme extends SytuiTheme> = SytuiStyleClassName<
