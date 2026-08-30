@@ -294,6 +294,7 @@ export {
   Image,
   Media,
 };
+export * from "./compact-actions.ts";
 export * from "./catalogue/manifest.ts";
 export type {
   AppShellProps,

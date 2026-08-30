@@ -141,6 +141,8 @@ export interface ListProps extends UICommonProps {
   readonly maxVisibleItems?: number;
   /** Adds arrow/Home/End routes to each enabled item. */
   readonly navigation?: boolean;
+  /** Keeps every enabled item in the focus order for action-only lists. */
+  readonly focusAllItems?: boolean;
   /** Command used by the list viewport's pointer-wheel route. */
   readonly scrollCommandId?: string;
   /** Optional headless selection state used when item identity matches. */
