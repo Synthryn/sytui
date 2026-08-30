@@ -217,3 +217,48 @@ and cross-surface leverage rather than experiment order.
   stable identity, virtualization bounds, resize, selection visuals, Unicode,
   accessibility, capture diagnostics, and complete 20-column paging pass under
   fresh independent validation with viewed artifacts.
+
+## BETA-021 - Share a bounded asynchronous operation resource
+
+- **Problem:** Realistic non-grid workflows repeatedly rebuild the same
+  asynchronous control plane: request generations, AbortSignal ownership,
+  stale and duplicate completion refusal, retained prior state, immutable
+  loading/error/cancelled publication, retry, disposal, and idempotency keys.
+  BETA-014 solved this only for DataGrid queries, so completion providers and
+  ordinary async actions still duplicate the error-prone lifecycle.
+- **Evidence:** E-031 implemented the full coordinator around a 100,000-row
+  DataGrid query before BETA-014. E-044 independently rebuilt it for an
+  abort-ignoring Combobox/completion provider with IME input and focus recovery.
+  E-073 then rebuilt it for offline conflict delivery with retry/cancel,
+  duplicate receipt rejection, stale completion suppression, retained
+  base/local/remote revisions, rollback, loading/error/empty states, and
+  pointer/keyboard parity. Its clean packed consumer passed strict Node-22
+  checks and all thirteen terminal captures were inspected.
+- **Affected area:** Controller/resource lifecycle, async publication,
+  cancellation, retries, generation/idempotency admission, testing fixtures,
+  and component adapters that consume external results.
+- **Severity / priority:** P2 / high leverage; repeated lifecycle glue is easy
+  to get subtly wrong and now spans three independent application categories.
+- **Recommended direction:** Extract the proven BETA-014 lifecycle into one
+  bounded generic `AsyncOperationResource` (name provisional) with immutable
+  discriminated snapshots, keyed generations, injected executor/AbortSignal,
+  latest-only and duplicate-receipt admission, retained-value policy,
+  retry/cancel, subscription, and idempotent disposal. Keep transport, query,
+  merge, persistence, and domain policy caller-owned. Adapt DataGrid only if it
+  reduces duplication without breaking its checked API range.
+- **Originating experiments:** E-031, E-044, E-073.
+- **Independent evidence:** 3 independent SyTUI applications across large-data
+  queries, completion search, and offline delivery; E-073 is the required
+  second non-grid workflow and includes clean packed/runtime evidence.
+- **OpenTUI comparison:** E-075's equivalent conflict inbox also implemented
+  its queue, retry/cancel, stale/duplicate delivery, and rollback in application
+  code. Its direct test renderer was strong, but it supplied no reusable async
+  lifecycle; no framework-superiority claim is made.
+- **Validation criteria:** Fresh packed DataGrid, completion-provider, and
+  ordinary async-action consumers share the same resource without local
+  generation/abort/stale/retry state machines. Deterministic tests cover
+  success, retained loading, transient/permanent error, retry, cancellation,
+  abort-ignoring stale completion, duplicate receipt, concurrent keys, bounds,
+  subscriber failure, and repeated disposal. Public snapshots remain strict,
+  redacted, serializable where promised, and visually drive useful empty,
+  loading, error, cancelled, and ready states at 20 columns.
