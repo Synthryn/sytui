@@ -112,13 +112,14 @@ and cross-surface leverage rather than experiment order.
 
 ## BETA-007 - Keep every command reachable in compact layouts
 
-- **Problem:** Four independently authored SyTUI apps remained stable at narrow
+- **Problem:** Eleven independently authored SyTUI apps remained stable at narrow
   widths but lost or clipped important actions, legends, labels, or details.
   The framework supplies viewport data but no shared compact command/overflow
   recipe that preserves interaction completeness.
-- **Evidence:** Viewed 20-32-column captures from E-009, E-013, E-021, and
-  E-025. E-013 hid retry/cancel; E-021 hid approval/question/error actions;
-  E-009 clipped most legend entries; E-025 hid lower form actions.
+- **Evidence:** Viewed 20-32-column captures from E-009, E-013, E-021, E-025,
+  E-029, E-034, E-039, E-041, E-042, E-044, and E-049. Repeated failures include hidden
+  retry/cancel/approval/error actions, incomplete legends, clipped status,
+  unusable wide-schema record expansion, and lost save/resize/history routes.
 - **Affected area:** AppShell/catalogue layout, KeyboardLegend, forms, overlays,
   compact interaction patterns, and responsive documentation.
 - **Severity / priority:** P2 / high leverage design flaw, not an automatic-
@@ -126,10 +127,13 @@ and cross-surface leverage rather than experiment order.
 - **Recommended direction:** Provide shared focus-driven compact panels or a
   bounded scroll/drawer pattern, explicit legend overflow policy, and examples
   that keep every action reachable down to 20 columns.
-- **Originating experiments:** E-009, E-013, E-021, E-025.
-- **Independent evidence:** 4 reporters and 4 viewed narrow artifacts.
+- **Originating experiments:** E-009, E-013, E-021, E-025, E-029, E-034,
+  E-039, E-041, E-042, E-044, E-049.
+- **Independent evidence:** 11 reporters with independently viewed narrow
+  artifacts.
 - **OpenTUI comparison:** E-016 and E-019 demonstrated complete authored narrow
-  fallbacks; OpenTUI also leaves the policy largely to the application.
+  fallbacks, while E-040 and E-043 showed manually projected or clipped compact
+  workspaces. OpenTUI also leaves this policy largely to the application.
 - **Validation criteria:** Shared public recipe/component passes keyboard and
   pointer access to every advertised action at 20x8, 20x16, 32x14, and wide
   layouts; focus restoration, cancellation, scrolling, and legends are tested.
@@ -283,35 +287,6 @@ and cross-surface leverage rather than experiment order.
   Tab/Shift+Tab/Enter/Escape flow exits cleanly and produces viewed wide and
   20-column states with actionable non-duplicated developer diagnostics.
 
-## BETA-013 - Remove the populated StatusBar empty-state prefix
-
-- **Problem:** `StatusBar` prepends `no status` even when callers provide
-  populated items, so valid state begins with an empty-state claim and valuable
-  compact output is consumed by misleading text.
-- **Evidence:** E-029 captured `no status | state: idle | revision: 1 | outcome:
-idle`. E-034 independently captured `no status status: ready | target:
-staging` and the 20-column `no status status: of`. The artifacts and exact
-  text captures were independently viewed. The source-level reproduction traced
-  the prefix to `AppShell` wrapping an already-populated `StatusBar` as an empty
-  outer bar; the regression matrix now covers the empty, populated, compact,
-  Unicode, disabled, absent-value, accessibility, and native-output paths.
-- **Affected area:** UI catalogue `StatusBar`, AppShell compact status region,
-  accessibility/name projection, and responsive examples.
-- **Severity / priority:** P2 / high-leverage small correctness fix.
-- **Recommended direction:** Emit the empty label only when the normalized item
-  list is empty; preserve explicit caller-supplied status text and give compact
-  values priority over redundant labels. Keep accessible names complete even
-  when the visual representation truncates.
-- **Originating experiments:** E-029, E-034.
-- **Independent evidence:** 2 independent apps plus viewed wide/20-column
-  artifacts, with deterministic coverage in
-  `packages/sytui-ui/test/status.test.ts` for direct and shell-mounted bars.
-- **OpenTUI comparison:** No equivalent StatusBar abstraction was exercised.
-- **Validation criteria:** Empty, one-item, multi-item, compact, wide, 20-column,
-  Unicode, disabled/absent value, and accessibility captures prove the empty
-  label appears only for an empty bar and the first actionable value remains
-  readable. A fresh validator views native before/after captures.
-
 ## BETA-014 - Give query-backed DataGrid an asynchronous lifecycle
 
 - **Problem:** `DataGridQueryReader` receives an `AbortSignal` but can return
@@ -323,6 +298,9 @@ staging` and the 20-column `no status status: of`. The artifacts and exact
   rows, pointer mapping, resize, and 20 columns. Six tests and six viewed states
   passed; only 16 rows were materialized, while the full async coordinator was
   application glue because the public reader type cannot return a promise.
+  E-044 independently recreated abort/generation/stale-suppression/loading/
+  error/disposal for asynchronous completion because Combobox also accepts
+  only caller-published items and lifecycle state.
 - **Affected area:** DataGrid query source contract, controller lifecycle,
   cancellation, retained page/selection identity, loading/error semantics,
   disposal, and testing/debug inspection.
@@ -335,10 +313,12 @@ staging` and the 20-column `no status status: of`. The artifacts and exact
   bounded page/focus while busy, and expose request generation/discard counts
   to testing diagnostics. Preserve the current synchronous reader as a simple
   fast path or compatibility adapter, with one canonical offset/limit/active-ID
-  vocabulary.
-- **Originating experiments:** E-031.
-- **Independent evidence:** 1 focused query-backed app with exact type evidence,
-  six deterministic race states, raw timings/read counts, and viewed captures.
+  vocabulary. Keep grid paging and selection policy local, but identify the
+  bounded async-resource portion explicitly so a later second consumer can
+  reuse it without importing DataGrid.
+- **Originating experiments:** E-031; cross-surface lifecycle evidence E-044.
+- **Independent evidence:** 2 focused query-backed apps across DataGrid and
+  completion, with deterministic stale/abort races and viewed captures.
 - **OpenTUI comparison:** E-014/V003 controls do not exercise equivalent async
   query ownership; no competitive conclusion is claimed.
 - **Validation criteria:** Hermetic delayed/failed/abort-ignoring sources prove
