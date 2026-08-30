@@ -25,11 +25,7 @@ import {
   type StdioOutputStream,
   type TerminalDimensions,
 } from "@sytui/host-node";
-import {
-  cx as composeClassName,
-  lowerSemanticTreeWithMetadata,
-  semanticArtifactsForScene,
-} from "@sytui/jsx";
+import { lowerSemanticTreeWithMetadata, semanticArtifactsForScene } from "@sytui/jsx";
 import type * as PublicTypes from "./public-types.ts";
 import { compileKeymap, transportParserLimits } from "./keymap.ts";
 import { createActionInteractionOptions, normalizeInputBindings } from "./input-binding.ts";
@@ -95,22 +91,7 @@ export {
   parseKeySequence,
 } from "./keymap.ts";
 
-/** Compose bounded Tailwind-like class values without exposing the JSX package. */
-type NonEmptyClassNameLiteral<Value extends string> = string extends Value
-  ? never
-  : Value extends ""
-    ? never
-    : Value;
-
-export function cx<First extends string>(
-  first: First & NonEmptyClassNameLiteral<First>,
-  ...values: readonly PublicTypes.SytuiClassNameValue[]
-): PublicTypes.SytuiComposedClassName;
-export function cx(
-  ...values: readonly PublicTypes.SytuiClassNameValue[]
-): PublicTypes.SytuiComposedClassName | undefined {
-  return composeClassName(...values);
-}
+export { cx } from "./class-names.ts";
 
 export {
   SytuiAppError,

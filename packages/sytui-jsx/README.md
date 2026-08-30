@@ -53,12 +53,19 @@ const status = Text({
 });
 ```
 
-Literal `className` values admit up to three utility bodies so editor feedback
-can reject a misspelled later token without expanding every possible class
-combination. Use `cx` for longer or dynamic chains; its branded result keeps
-the value on the canonical runtime validation path. A call with a statically
-non-empty literal first value returns a non-optional branded class name; calls
-made only from conditional values remain optional.
+Literal `className` values admit one or two utility bodies and a few
+low-expansion three-body forms (layout plus spacing, or the documented
+foreground/background/border sequence), so editor feedback can reject a
+misspelled later token without expanding every possible class combination. Use
+`cx` for other three-or-more utility chains or dynamic values; its branded
+result keeps the value on the canonical runtime validation path. A call with a
+statically non-whitespace literal first value returns a non-optional branded
+class name; calls made only from conditional values remain optional.
+
+The direct paint forms keep declaration checking expansion-safe: one form uses
+`fg-TOKEN bg-canvas border-border`, one uses `fg-text bg-TOKEN border-border`,
+and one uses `fg-text bg-canvas border-TOKEN`. Use `cx` for other paint
+combinations.
 
 When both are present, `className` utilities are applied first and
 `style.utilities` utilities second. Both forms are lowered by the same core

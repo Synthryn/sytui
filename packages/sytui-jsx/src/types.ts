@@ -58,6 +58,7 @@ type StyleCapabilityVariantPrefix =
   | "truecolor"
   | "mouse"
   | "reduced-motion";
+type StyleNamedVariantPrefix = `@${string}`;
 type StyleUtilityVariantPair =
   | `${StyleStateVariantPrefix}:${StyleStateVariantPrefix}`
   | `${StyleStateVariantPrefix}:${StyleCapabilityVariantPrefix}`
@@ -66,12 +67,14 @@ type StyleUtilityVariantPair =
 export type StyleUtilityToken<TokenName extends string = UIStyleTokenName> =
   | StyleUtilityLeaf<TokenName>
   | `${StyleUtilityVariantPrefix}:${StyleUtilityLeaf<TokenName>}`
-  | `${StyleUtilityVariantPair}:${StyleUtilityLeaf<TokenName>}`;
+  | `${StyleUtilityVariantPair}:${StyleUtilityLeaf<TokenName>}`
+  | `${StyleNamedVariantPrefix}:${StyleUtilityLeaf<TokenName>}`;
 
 type StyleUtilityAliasToken<AliasName extends string> =
   | StyleUtilityAliasName<AliasName>
   | `${StyleUtilityVariantPrefix}:${StyleUtilityAliasName<AliasName>}`
-  | `${StyleUtilityVariantPair}:${StyleUtilityAliasName<AliasName>}`;
+  | `${StyleUtilityVariantPair}:${StyleUtilityAliasName<AliasName>}`
+  | `${StyleNamedVariantPrefix}:${StyleUtilityAliasName<AliasName>}`;
 
 /** Alias names occupy the utility body and cannot contain a variant separator. */
 type StyleUtilityAliasName<Name extends string> = Name extends `${string}:${string}` ? never : Name;
@@ -84,39 +87,64 @@ type StyleClassBody<TokenName extends string, AliasName extends string> =
   | StyleUtilityLeaf<TokenName>
   | StyleUtilityAliasName<AliasName>;
 
-type StyleClassTripleBody<TokenName extends string, AliasName extends string> =
-  | "row"
-  | "col"
+type StyleClassLayout = "row" | "col" | "grow";
+type StyleClassSpacing =
   | `gap-${number}`
   | `p-${number}`
+  | `w-${number}`
+  | `h-${number}`
+  | `min-w-${number}`
+  | `min-h-${number}`;
+type StyleClassPaint<TokenName extends string> =
+  | `fg-${StyleUtilityAliasName<TokenName>}`
+  | `text-${StyleUtilityAliasName<TokenName>}`
   | `bg-${StyleUtilityAliasName<TokenName>}`
+  | `border-${StyleUtilityAliasName<TokenName>}`;
+type StyleClassNamedToken<TokenName extends string, Name extends string> =
+  Name extends StyleUtilityAliasName<TokenName> ? Name : never;
+type StyleClassPaintTriple<TokenName extends string> =
+  | `fg-${StyleUtilityAliasName<TokenName>} bg-${StyleClassNamedToken<TokenName, "canvas">} border-${StyleClassNamedToken<TokenName, "border">}`
+  | `fg-${StyleClassNamedToken<TokenName, "text">} bg-${StyleUtilityAliasName<TokenName>} border-${StyleClassNamedToken<TokenName, "border">}`
+  | `fg-${StyleClassNamedToken<TokenName, "text">} bg-${StyleClassNamedToken<TokenName, "canvas">} border-${StyleUtilityAliasName<TokenName>}`;
+type StyleClassOther<AliasName extends string> =
+  | "overflow-clip"
+  | "overflow-scroll"
+  | "overflow-visible"
+  | StyleAttribute
+  | "truncate"
+  | "disabled"
   | StyleUtilityAliasName<AliasName>;
+
+type StyleClassCanonicalTriple<TokenName extends string, AliasName extends string> =
+  | `${StyleClassLayout} ${StyleClassSpacing} ${StyleClassSpacing}`
+  | `${StyleClassLayout} ${StyleClassSpacing} ${StyleClassPaint<TokenName>}`
+  | `${StyleClassLayout} ${StyleClassSpacing} ${StyleClassOther<AliasName>}`
+  | StyleClassPaintTriple<TokenName>;
 
 type StyleClassPair<
   TokenName extends string,
   AliasName extends string,
 > = `${StyleClassBody<TokenName, AliasName>} ${StyleClassBody<TokenName, AliasName>}`;
 
-type StyleClassSequence<TokenName extends string, AliasName extends string> =
-  | StyleClassToken<TokenName, AliasName>
-  | StyleClassPair<TokenName, AliasName>
-  | `${StyleClassTripleBody<TokenName, AliasName>} ${StyleClassTripleBody<TokenName, AliasName>} ${StyleClassTripleBody<TokenName, AliasName>}`
-  | `${StyleClassTripleBody<TokenName, AliasName>} ${StyleClassTripleBody<TokenName, AliasName>} ${StyleClassBody<TokenName, AliasName>}`;
-
 /**
  * A bounded, space-separated Tailwind-like class list for JSX props.
  *
  * The default token set catches misspelled built-in color names while the
  * generic form lets a component library opt in to its theme's token names.
- * Three static utility bodies are admitted without expanding the template
- * union across every possible class-list length. Longer or dynamic class
- * lists use the branded result of {@link cx}; runtime compilation remains
- * authoritative for aliases, numeric bounds, and those dynamic values.
+ * Two static utility bodies and low-expansion layout/paint triples are
+ * admitted without expanding the template union across every possible
+ * class-list length. Longer or dynamic class lists use the branded result of
+ * {@link cx}; runtime compilation remains authoritative for aliases, numeric
+ * bounds, and those dynamic values.
  */
 export type StyleClassName<
   TokenName extends string = UIStyleTokenName,
   AliasName extends string = never,
-> = StyleClassSequence<TokenName, AliasName> | ComposedClassName;
+> =
+  | StyleClassToken<TokenName, AliasName>
+  | StyleClassPair<TokenName, AliasName>
+  | StyleClassCanonicalTriple<TokenName, AliasName>
+  | ComposedClassName;
 
 type ThemeTokenNames<Theme extends StyleTheme> =
   | (keyof Theme["tokens"] & string)

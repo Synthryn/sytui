@@ -378,9 +378,9 @@ it never claims that omitted content was rendered in full.
 Replace browser CSS and hard-coded ANSI numbers with semantic utilities. The
 utility compiler is bounded terminal styling, not Tailwind or a CSS cascade.
 Use `cx` when composing more than two utility tokens; its result is a typed
-class value that remains on the public facade boundary. A statically non-empty
-first argument gives a non-optional result; compositions made only from
-conditional values remain optional.
+class value that remains on the public facade boundary. A statically
+non-whitespace first argument gives a non-optional result; compositions made
+only from conditional values remain optional.
 
 ```tsx
 /** @jsxImportSource sytui */

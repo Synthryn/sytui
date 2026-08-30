@@ -12,6 +12,7 @@ import {
   type ThemeProviderCompileInput,
   type SytuiComposedClassName,
   type SytuiStyleClassName,
+  type SytuiStyleClassNameForTheme,
   type ThemeTokenName,
   type ThemeUtilityAliasName,
 } from "../src/index.ts";
@@ -53,27 +54,43 @@ function resultValue<Value>(result: ThemeResult<Value>): Value {
   return result.value;
 }
 
+function composePossiblyWhitespace(first: " " | "col"): SytuiComposedClassName | undefined {
+  return cx(first);
+}
+
 describe("public theme authoring", () => {
   it("composes Tailwind-like class values through the facade", () => {
     const hoverClassName: SytuiStyleClassName = "hover:bg-accent";
     const longerClassName: SytuiStyleClassName = "col gap-1 bg-surface";
+    const paintClassName: SytuiStyleClassName = "fg-text bg-canvas border-border";
+    const themedClassName: SytuiStyleClassNameForTheme<typeof theme> = "col gap-1 bg-brand";
     expect(cx("col", false, ["gap-1", null, "bg-surface", hoverClassName])).toBe(
       "col gap-1 bg-surface hover:bg-accent",
     );
     expect(longerClassName).toBe("col gap-1 bg-surface");
+    expect(paintClassName).toBe("fg-text bg-canvas border-border");
+    expect(themedClassName).toBe("col gap-1 bg-brand");
   });
 
   it("returns a required composed class for a present first literal", () => {
     const composed: SytuiComposedClassName = cx("col", false, ["gap-1"]);
     const maybeComposed: SytuiComposedClassName | undefined = cx(false, undefined);
+    const whitespaceOnly: SytuiComposedClassName | undefined = cx(" \t\n");
+    const maybeWhitespace = composePossiblyWhitespace(" ");
 
     // @ts-expect-error An empty literal can produce an empty composition.
     const emptyComposed: SytuiComposedClassName = cx("");
+    // @ts-expect-error A whitespace-only literal can produce an empty composition.
+    const whitespaceComposed: SytuiComposedClassName = cx(" \t\n");
 
     expect(composed).toBe("col gap-1");
     expect(maybeComposed).toBeUndefined();
+    expect(whitespaceOnly).toBeUndefined();
     expect(cx("")).toBeUndefined();
+    expect(cx(" \t\n")).toBeUndefined();
     expect(emptyComposed).toBeUndefined();
+    expect(whitespaceComposed).toBeUndefined();
+    expect(maybeWhitespace).toBeUndefined();
   });
 
   it("freezes a literal theme and preserves typed references", () => {

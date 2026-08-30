@@ -54,6 +54,7 @@ operations. Prefer `createApp` and `runApp` in new application code.
 /** @jsxImportSource sytui */
 
 import { createApp, staticSource } from "sytui";
+import { cx } from "sytui";
 import { Panel, Text } from "sytui/ui";
 
 const app = createApp({
@@ -425,11 +426,12 @@ to terminal layout, paint, and interaction style before rendering.
 ```tsx
 /** @jsxImportSource sytui */
 
+import { cx } from "sytui";
 import { Panel, Text } from "sytui/ui";
 
 export function Card() {
   return (
-    <Panel className="col gap-1 p-2 bg-surface border-border" label="card">
+    <Panel className={cx("col gap-1 p-2 bg-surface border-border")} label="card">
       <Text className="fg-accent bold" text="SyTUI" />
       <Text className="fg-muted truncate" text="A bounded terminal surface" />
     </Panel>
@@ -454,12 +456,15 @@ token or token alias. Supported variant prefixes are `focus:`,
 style condition. Prefixes can be composed, for example
 `focus-within:ansi256:border-brand`.
 
+Direct literal class names intentionally cover one or two utility bodies and a
+small set of three-body forms. Use `cx` for longer or dynamically assembled
+lists; it keeps those values on the runtime compiler boundary.
+
 For a reusable card style, define a theme alias rather than repeating
 terminal-specific colors in every component:
 
 ```tsx
-import { cx } from "sytui/ui";
-import { defineTheme } from "sytui";
+import { cx, defineTheme } from "sytui";
 import { Panel, Text } from "sytui/ui";
 
 const theme = defineTheme({
@@ -486,7 +491,7 @@ compiler:
 
 ```tsx
 <Panel
-  className="col gap-1 p-2 @compact:p-1 focus-within:border-brand"
+  className={cx("col gap-1 p-2", "@compact:p-1", "focus-within:border-brand")}
   style={{ conditions: ["compact"] }}
   label="details"
 >

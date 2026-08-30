@@ -25,13 +25,19 @@ is no DOM, CSS parser, stylesheet cascade, or runtime CSS dependency. Utilities
 compile to SyTUI's typed terminal layout and paint representation before a
 scene is rendered.
 
+Literal `className` values check one or two utility bodies and a small set of
+three-body layout or paint forms. Use `cx` for other three-or-more utility
+chains or dynamic values; a statically non-whitespace first value produces a
+required composed class, while conditional-only compositions remain optional.
+
 ```tsx
 /** @jsxImportSource sytui */
 
+import { cx } from "sytui";
 import { Panel, Stack, Text } from "sytui/ui";
 
 export const screen = (
-  <Panel className="col gap-1 p-2 bg-surface border-border" label="status">
+  <Panel className={cx("col gap-1 p-2 bg-surface border-border")} label="status">
     <Text className="fg-accent bold" text="ready" />
     <Stack className="row gap-1" direction="row">
       <Text className="fg-muted" text="connected" />

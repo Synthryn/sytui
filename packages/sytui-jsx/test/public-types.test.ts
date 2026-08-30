@@ -36,6 +36,10 @@ const themedText: ThemedText = (props: ThemedTextProps) =>
     className: props.className === undefined ? undefined : cx(props.className),
   });
 
+function composePossiblyWhitespace(first: " " | "row"): ComposedClassName | undefined {
+  return cx(first);
+}
+
 describe("JSX style authoring types", () => {
   it("accepts bounded utility lists used by the starter", () => {
     const className: StyleClassName = "row gap-1";
@@ -61,11 +65,17 @@ describe("JSX style authoring types", () => {
 
     // @ts-expect-error An empty literal can produce an empty composition.
     const emptyComposed: ComposedClassName = cx("");
+    // @ts-expect-error Whitespace-only literals can produce an empty composition.
+    const whitespaceComposed: ComposedClassName = cx(" \t\n");
+    const maybeWhitespace = composePossiblyWhitespace(" ");
 
     expect(composed).toBe("row gap-1");
     expect(maybeComposed).toBeUndefined();
+    expect(cx(" \t\n")).toBeUndefined();
     expect(cx("")).toBeUndefined();
     expect(emptyComposed).toBeUndefined();
+    expect(whitespaceComposed).toBeUndefined();
+    expect(maybeWhitespace).toBeUndefined();
   });
 
   it("rejects misspelled utility and theme tokens at declaration time", () => {

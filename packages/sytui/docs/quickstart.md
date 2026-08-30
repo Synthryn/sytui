@@ -247,11 +247,12 @@ do not load Tailwind, parse CSS, or create a browser-style cascade.
 ```tsx
 /** @jsxImportSource sytui */
 
+import { cx } from "sytui";
 import { Panel, Stack, Text } from "sytui/ui";
 
 export function StatusPanel() {
   return (
-    <Panel className="col gap-1 p-2 bg-surface border-border" label="status">
+    <Panel className={cx("col gap-1 p-2 bg-surface border-border")} label="status">
       <Text className="fg-accent bold" text="ready" />
       <Stack className="row gap-1" direction="row">
         <Text className="fg-muted" text="connected" />
@@ -271,8 +272,10 @@ and named conditions such as `@compact:`. Add a named condition to
 `style.conditions` when the component should evaluate one:
 
 ```tsx
+import { cx } from "sytui";
+
 <Panel
-  className="col gap-1 p-2 @compact:p-1 focus-within:border-accent"
+  className={cx("col gap-1 p-2", "@compact:p-1", "focus-within:border-accent")}
   style={{ conditions: ["compact"] }}
   label="responsive panel"
 >
