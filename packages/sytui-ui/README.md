@@ -164,6 +164,13 @@ bindings by default. Pass `bindings` to replace those routes with application
 commands; the public scene projector keeps the resulting IDs and semantics
 portable across terminal hosts.
 
+`Dialog`, `Popover`, `CommandPalette`, and `ConfirmDialog` use an opaque,
+theme-backed surface by default so dense content beneath an overlay cannot show
+through uncovered cells. Set `transparent: true` when an overlay intentionally
+needs to reveal its underlay. Caller `className` utilities and typed paint still
+override the default surface, while a custom `style.recipe` remains the complete
+surface replacement path.
+
 For conditional utility composition, use the exported `cx` helper. It accepts
 falsy branches and nested arrays, while the canonical compiler still validates
 the final utility list and expands theme aliases:

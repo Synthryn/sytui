@@ -26,6 +26,7 @@ import {
 import { cleanProps, dismissBindings, editorBindings } from "./component-utils.ts";
 import type { CatalogueComponent, EditorProps, PopoverProps } from "./component-types.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
+import { mergeUIClassName } from "./theme.ts";
 
 const EDITOR_POINTER_DESCRIPTION =
   "click to position caret; drag to select text; shift-click extends selection; double-click selects a word";
@@ -38,12 +39,14 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
     label = "popover",
     description,
     open = false,
+    transparent = false,
     dismissible = false,
     role = "dialog",
     layer = "popover",
     anchorId,
     closeCommandId = "popover.close",
     controller,
+    className: sourceClassName,
     bindings,
     ...rest
   } = props;
@@ -55,6 +58,7 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
         semantics: undefined,
         bindings: undefined,
         style: closedOverlayStyle(),
+        className: sourceClassName,
       }),
     );
   }
@@ -67,6 +71,10 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
       ...rest,
       children: anchoredPopoverChildren(children, anchorId, label),
       layer,
+      className: mergeUIClassName(
+        rest.style?.recipe === undefined && !transparent ? "bg-surface" : undefined,
+        sourceClassName,
+      ),
       style: mergeInteraction(
         mergeLayout(rest.style, {
           direction: rest.style?.layout?.direction ?? "column",

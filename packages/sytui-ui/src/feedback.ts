@@ -59,6 +59,8 @@ export interface ConfirmDialogProps extends UICommonProps {
   readonly tone?: FeedbackTone;
   readonly severity?: ConfirmDialogSeverity;
   readonly open?: boolean;
+  /** Opt into a transparent surface; confirmation dialogs are opaque by default. */
+  readonly transparent?: boolean;
   /** Terminal width used to stack confirmation actions on compact surfaces. */
   readonly columns?: number;
   readonly controller?: DialogController;
@@ -270,6 +272,7 @@ export const ConfirmDialog: CatalogueComponent<ConfirmDialogProps> = (
     tone: sourceTone,
     severity = "reversible",
     open = false,
+    transparent: sourceTransparent,
     columns,
     controller,
     invokerId,
@@ -294,6 +297,7 @@ export const ConfirmDialog: CatalogueComponent<ConfirmDialogProps> = (
     style: sourceStyle,
     ...rest
   } = props;
+  const transparent = sourceTransparent === true;
   const label = boundedText(sourceLabel, MAX_FEEDBACK_LABEL, "confirmation");
   const title = boundedText(sourceTitle, MAX_FEEDBACK_LABEL, label);
   const message = boundedText(sourceMessage, MAX_FEEDBACK_TEXT, "are you sure?");
@@ -369,7 +373,7 @@ export const ConfirmDialog: CatalogueComponent<ConfirmDialogProps> = (
     rootBindings,
     dialogSemantics: semantics,
     dialogStyle: dialogStyle(sourceStyle, unavailable, narrow),
-    surfaceClassName: confirmationClassName(tone, loading, unavailable),
+    surfaceClassName: confirmationClassName(tone, loading, unavailable, transparent),
   });
 };
 
@@ -511,11 +515,21 @@ function feedbackStyle(
   );
 }
 
-function confirmationClassName(tone: FeedbackTone, loading: boolean, disabled: boolean): string {
+function confirmationClassName(
+  tone: FeedbackTone,
+  loading: boolean,
+  disabled: boolean,
+  transparent: boolean,
+): string {
   const border =
     tone === "danger" ? "border-danger" : tone === "success" ? "border-success" : "border-accent";
   return [
-    UI_THEME_CLASS_NAMES["ui-dialog"],
+    transparent
+      ? UI_THEME_CLASS_NAMES["ui-dialog"]
+          .split(" ")
+          .filter((token) => !token.startsWith("bg-"))
+          .join(" ")
+      : UI_THEME_CLASS_NAMES["ui-dialog"],
     border,
     loading ? "dim" : undefined,
     !loading && disabled ? UI_THEME_CLASS_NAMES["ui-disabled"] : undefined,

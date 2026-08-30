@@ -233,6 +233,14 @@ describe("@sytui/ui feedback catalogue", () => {
     expect(custom.props.className).toBe("underline");
   });
 
+  it("allows confirmation transparency as an explicit opt-in", () => {
+    const opaque = ConfirmDialog({ open: true, message: "continue?" });
+    const transparent = ConfirmDialog({ open: true, transparent: true, message: "continue?" });
+
+    expect(opaque.props.className).toContain("bg-raised");
+    expect(transparent.props.className).not.toContain("bg-");
+  });
+
   it("disables confirm, cancel, and Escape while a confirmation is loading", () => {
     const dialog = ConfirmDialog({
       open: true,

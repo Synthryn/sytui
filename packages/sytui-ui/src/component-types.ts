@@ -243,6 +243,8 @@ export interface PopoverProps extends UICommonProps {
   readonly label?: string;
   readonly description?: string;
   readonly open?: boolean;
+  /** Opt into a transparent surface; modal popovers are opaque by default. */
+  readonly transparent?: boolean;
   readonly dismissible?: boolean;
   readonly role?: PopoverRole;
   /** Visual layer used by the overlay; popovers may opt into modal trapping. */

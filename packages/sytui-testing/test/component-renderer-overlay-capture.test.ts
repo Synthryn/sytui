@@ -110,7 +110,6 @@ describe("component renderer overlay text capture", () => {
                 height: { kind: "cells", value: 1 },
                 width: { kind: "cells", value: 13 },
               },
-              paint: { background: "surface" },
             },
             children: Text({ text: "POPOVER" }),
           }),
@@ -152,7 +151,6 @@ describe("component renderer overlay text capture", () => {
                 height: { kind: "cells", value: 1 },
                 width: { kind: "cells", value: 13 },
               },
-              paint: { background: "surface" },
             },
             children: Text({ text: "POPOVER" }),
           }),
@@ -181,6 +179,7 @@ describe("component renderer overlay text capture", () => {
           Text({ text: "BOARD-CONTENT" }),
           Popover({
             open: true,
+            transparent: true,
             style: {
               layout: {
                 height: { kind: "cells", value: 1 },
@@ -259,6 +258,7 @@ describe("component renderer overlay text capture", () => {
               Text({ text: "MODAL" }),
               Popover({
                 open: true,
+                transparent: true,
                 style: {
                   layout: {
                     height: { kind: "cells", value: 1 },

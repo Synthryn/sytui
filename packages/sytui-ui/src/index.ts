@@ -81,6 +81,7 @@ import {
   suffixedId,
 } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
+import { mergeUIClassName } from "./theme.ts";
 import {
   defaultDrawerBindings,
   dialogBindings,
@@ -580,6 +581,8 @@ export interface DialogProps extends UICommonProps {
   readonly dismissible?: boolean;
   /** Whether the dialog is visible when no controller supplies lifecycle state. */
   readonly open?: boolean;
+  /** Opt into a transparent surface; modal dialogs are opaque by default. */
+  readonly transparent?: boolean;
   /** Terminal width used to make a narrow dialog a full-width sheet. */
   readonly columns?: number;
   /** Optional headless dialog lifecycle state. */
@@ -602,6 +605,7 @@ export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIE
     layer = "modal",
     dismissible = false,
     open = true,
+    transparent = false,
     columns,
     controller,
     bindings,
@@ -624,6 +628,10 @@ export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIE
       ...rest,
       children,
       layer,
+      className: mergeUIClassName(
+        rest.style?.recipe === undefined && !transparent ? "bg-surface" : undefined,
+        rest.className,
+      ),
       style: mergeDialogStyle(rest.style, narrow),
       semantics: dialogSemantics(rest.semantics, label, description),
       bindings: bindings ?? (dismissible ? dialogBindings() : undefined),

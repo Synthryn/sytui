@@ -181,6 +181,14 @@ describe("@sytui/ui command palette", () => {
     expect(results.children[0]?.props.semantics).toMatchObject({ description: "application · B" });
   });
 
+  it("defaults to an opaque surface and exposes an explicit transparent variant", () => {
+    const opaque = CommandPalette({ open: true, items: [] });
+    const transparent = CommandPalette({ open: true, transparent: true, items: [] });
+
+    expect(opaque.props.className).toBe("bg-surface");
+    expect(transparent.props.className).toBeUndefined();
+  });
+
   it("routes a local command palette item through the same keyboard and pointer action", async () => {
     const palette = CommandPalette({
       id: "palette",

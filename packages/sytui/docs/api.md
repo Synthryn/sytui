@@ -306,6 +306,11 @@ and responsive contracts:
   query cancellation and retained page snapshots for `DataGrid`. `ThemePicker`
   is the catalogue theme selection surface.
 
+Modal catalogue surfaces (`Dialog`, `Popover`, `CommandPalette`, and
+`ConfirmDialog`) are opaque by default and use the active theme for their
+background. Set `transparent: true` when an overlay intentionally reveals its
+underlay; caller classes and typed paint can still override that default.
+
 Every exported catalogue component has a corresponding props type. Controllers
 are optional for static surfaces and provide retained selection, editing,
 transcript, palette, dialog, or virtualization state when an app needs it.

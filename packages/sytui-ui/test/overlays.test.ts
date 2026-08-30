@@ -69,6 +69,22 @@ describe("@sytui/ui overlays and editing", () => {
     });
   });
 
+  it("keeps modal surfaces opaque unless transparency is requested", () => {
+    const opaqueDialog = Dialog({ children: Text({ text: "dialog" }) });
+    const transparentDialog = Dialog({ transparent: true, children: Text({ text: "dialog" }) });
+    const opaquePopover = Popover({ open: true, children: Text({ text: "popover" }) });
+    const transparentPopover = Popover({
+      open: true,
+      transparent: true,
+      children: Text({ text: "popover" }),
+    });
+
+    expect(opaqueDialog.props.className).toBe("bg-surface");
+    expect(transparentDialog.props.className).toBeUndefined();
+    expect(opaquePopover.props.className).toBe("bg-surface");
+    expect(transparentPopover.props.className).toBeUndefined();
+  });
+
   it("gives popovers and editors explicit lifecycle and editing routes", () => {
     const popover = Popover({
       open: true,

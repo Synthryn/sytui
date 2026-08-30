@@ -63,6 +63,8 @@ export interface CommandPaletteProps extends UICommonProps {
   readonly label?: string;
   readonly description?: string;
   readonly open?: boolean;
+  /** Opt into a transparent palette; the modal surface is opaque by default. */
+  readonly transparent?: boolean;
   readonly query?: string;
   readonly placeholder?: string;
   readonly queryLabel?: string;
@@ -274,6 +276,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     label = "command palette",
     description = "search and run commands",
     open = false,
+    transparent = false,
     query = "",
     placeholder = "type a command",
     queryLabel = "command search",
@@ -356,6 +359,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     label,
     description,
     open,
+    transparent,
     dismissible,
     closeCommandId,
     role: "dialog",
