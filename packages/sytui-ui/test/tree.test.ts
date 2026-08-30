@@ -1,8 +1,14 @@
 import { childAt, projectUi, renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { createActionRegistry, dispatchControllerAction, Tree } from "../src/index.ts";
+import {
+  createActionRegistry,
+  dispatchControllerAction,
+  Tree,
+  type TreeItem,
+} from "../src/index.ts";
 import { TreeController } from "@sytui/controllers";
+import { lowerSemanticTree, type UIActionContext } from "@sytui/jsx";
 
 function requireTreeNode(
   scene: ReturnType<typeof projectUi>,
@@ -28,6 +34,26 @@ function requireActiveTreeItem(
   const active = nodes.find((node) => node.style.interaction.focusable);
   if (active === undefined) throw new Error("missing active deep tree item");
   return active;
+}
+
+function dispatchTreeOrThrow(controller: TreeController, context: UIActionContext): void {
+  const dispatched = dispatchControllerAction(controller, context);
+  if (!dispatched.ok) throw new Error(dispatched.error.code);
+}
+
+function projectTree(
+  controller: TreeController,
+  items: readonly TreeItem[],
+  columns: number,
+): ReturnType<typeof projectUi> {
+  const result = lowerSemanticTree(Tree({ id: "range-tree", controller, items }), {
+    sessionGeneration: 1n,
+    revision: 1n,
+    baseRevision: null,
+    viewport: { columns, rows: 8 },
+  });
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
 }
 
 describe("@sytui/ui tree", () => {
@@ -147,16 +173,141 @@ describe("@sytui/ui tree", () => {
       expect.arrayContaining([
         expect.objectContaining({
           commandId: "tree.previous",
-          keyboardRoutes: [{ keys: ["ArrowUp"] }, { keys: ["k"] }],
+          keyboardRoutes: [{ keys: ["ArrowUp"] }, { keys: ["k"] }, { keys: ["Shift+ArrowUp"] }],
         }),
         expect.objectContaining({
           commandId: "tree.next",
-          keyboardRoutes: [{ keys: ["ArrowDown"] }, { keys: ["j"] }],
+          keyboardRoutes: [{ keys: ["ArrowDown"] }, { keys: ["j"] }, { keys: ["Shift+ArrowDown"] }],
         }),
         expect.objectContaining({ commandId: "tree.first", keyboardRoutes: [{ keys: ["Home"] }] }),
         expect.objectContaining({ commandId: "tree.last", keyboardRoutes: [{ keys: ["End"] }] }),
       ]),
     );
+  });
+
+  it("routes canonical shifted arrows through controlled range selection", async () => {
+    const items = [
+      { id: "root", label: "Root" },
+      { id: "child", label: "Child" },
+      { id: "leaf", label: "Leaf" },
+    ] as const;
+    const controller = new TreeController({ items, selectionMode: "multiple" });
+    const registry = createActionRegistry();
+    const contexts: UIActionContext[] = [];
+    for (const commandId of ["tree.select", "tree.next", "tree.previous"]) {
+      expect(
+        registry.register(commandId, (context) => {
+          contexts.push(context);
+          dispatchTreeOrThrow(controller, context);
+        }),
+      ).toMatchObject({ ok: true });
+    }
+
+    let scene = projectTree(controller, items, 80);
+    const root = requireTreeNode(scene, "Root");
+    const next = requireTreeBinding(root, "tree.next");
+    const previous = requireTreeBinding(root, "tree.previous");
+    expect(next.keyboardRoutes).toEqual([
+      { keys: ["ArrowDown"] },
+      { keys: ["j"] },
+      { keys: ["Shift+ArrowDown"] },
+    ]);
+    expect(previous.keyboardRoutes).toEqual([
+      { keys: ["ArrowUp"] },
+      { keys: ["k"] },
+      { keys: ["Shift+ArrowUp"] },
+    ]);
+    expect(
+      scene.nodes
+        .flatMap((node) => node.bindings)
+        .filter((binding) =>
+          binding.keyboardRoutes.some((route) => route.keys[0] === "Shift+ArrowDown"),
+        ),
+    ).toHaveLength(1);
+
+    await expect(
+      registry.dispatch(scene, root.id, { kind: "keyboard", key: "Enter" }),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { commandId: "tree.select", inputRoute: "keyboard" },
+    });
+    expect(controller.snapshot.selectedIds).toEqual(["root"]);
+
+    scene = projectTree(controller, items, 80);
+    const activeRoot = requireActiveTreeItem(scene.nodes);
+    await expect(
+      registry.dispatch(scene, activeRoot.id, { kind: "keyboard", key: "ArrowDown" }),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { commandId: "tree.next", inputRoute: "keyboard" },
+    });
+    expect(controller.snapshot).toMatchObject({ activeId: "child", selectedIds: ["root"] });
+
+    scene = projectTree(controller, items, 80);
+    const activeChild = requireActiveTreeItem(scene.nodes);
+    await expect(
+      registry.dispatch(scene, activeChild.id, {
+        kind: "keyboard",
+        key: "ArrowDown",
+        modifiers: ["shift"],
+      }),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { commandId: "tree.next", inputRoute: "keyboard" },
+    });
+    expect(contexts.at(-1)).toMatchObject({
+      commandId: "tree.next",
+      inputRoute: "keyboard",
+      key: "ArrowDown",
+      modifiers: ["shift"],
+      sequence: [{ key: "down", modifiers: ["shift"] }],
+    });
+    expect(controller.snapshot).toMatchObject({
+      activeId: "leaf",
+      selectedIds: ["root", "child", "leaf"],
+    });
+
+    scene = projectTree(controller, items, 80);
+    const activeLeaf = requireActiveTreeItem(scene.nodes);
+    await expect(
+      registry.dispatch(scene, activeLeaf.id, {
+        kind: "keyboard",
+        key: "ArrowUp",
+        modifiers: ["shift"],
+      }),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { commandId: "tree.previous", inputRoute: "keyboard" },
+    });
+    expect(controller.snapshot).toMatchObject({
+      activeId: "child",
+      selectedIds: ["root", "child"],
+    });
+
+    for (const columns of [80, 20]) {
+      const treeItems = projectTree(controller, items, columns).nodes.filter(
+        (node) => node.semantics?.role === "treeitem",
+      );
+      expect(treeItems).toHaveLength(3);
+      expect(new Set(treeItems.map((node) => node.id)).size).toBe(treeItems.length);
+    }
+
+    const wide = projectTree(controller, items, 80);
+    const narrow = projectTree(controller, items, 20);
+    const wideLeaf = requireTreeNode(wide, "Leaf");
+    const narrowLeaf = requireTreeNode(narrow, "Leaf");
+    expect(narrowLeaf.id).toBe(wideLeaf.id);
+    await expect(
+      registry.dispatch(narrow, narrowLeaf.id, {
+        kind: "pointer",
+        gesture: "activate",
+        button: "primary",
+      }),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { commandId: "tree.select", inputRoute: "pointer" },
+    });
+    expect(controller.snapshot).toMatchObject({ activeId: "leaf", selectedIds: ["leaf"] });
   });
 
   it("keeps wheel scrolling on the active tree item", async () => {

@@ -55,6 +55,7 @@ const WIDGET_EXPORTS = Object.freeze([
   "Tabs",
   "ThemePicker",
   "Text",
+  "Tree",
   "VirtualizedList",
 ]);
 
@@ -156,6 +157,172 @@ test("compiled ThemePicker renders duplicate options with paired activation rout
     assert.deepEqual(action?.pointerRoutes, [{ gesture: "activate", button: "primary" }]);
   }
 });
+
+test("compiled Tree preserves range navigation and pointer parity at narrow widths", async () => {
+  const items = Object.freeze([
+    Object.freeze({ id: "root", label: "Root" }),
+    Object.freeze({ id: "child", label: "Child" }),
+    Object.freeze({ id: "leaf", label: "Leaf" }),
+  ]);
+  const controller = new ui.TreeController({ items, selectionMode: "multiple" });
+  const contexts = [];
+  const registry = ui.createActionRegistry();
+  for (const commandId of ["tree.select", "tree.next", "tree.previous"]) {
+    assert.equal(
+      registry.register(commandId, (context) => {
+        contexts.push(context);
+        dispatchTreeOrThrow(ui, controller, context);
+      }).ok,
+      true,
+    );
+  }
+
+  let scene = lowerTree(ui, jsx, controller, items, 80);
+  const root = treeNode(scene, "Root");
+  const next = root.bindings.find((binding) => binding.commandId === "tree.next");
+  assert.deepEqual(next?.keyboardRoutes, [
+    { keys: ["ArrowDown"] },
+    { keys: ["j"] },
+    { keys: ["Shift+ArrowDown"] },
+  ]);
+  assert.equal(
+    scene.nodes
+      .flatMap((candidate) => candidate.bindings)
+      .filter((binding) =>
+        binding.keyboardRoutes.some((route) => route.keys[0] === "Shift+ArrowDown"),
+      ).length,
+    1,
+  );
+
+  await registry.dispatch(scene, root.id, {
+    kind: "pointer",
+    gesture: "activate",
+    button: "primary",
+  });
+  assert.deepEqual(controller.snapshot.selectedIds, ["root"]);
+
+  scene = lowerTree(ui, jsx, controller, items, 20);
+  const activeRoot = scene.nodes.find((candidate) => candidate.style.interaction.focusable);
+  assert.ok(activeRoot);
+  const down = await registry.dispatch(scene, activeRoot.id, {
+    kind: "keyboard",
+    key: "ArrowDown",
+  });
+  assert.deepEqual(down, {
+    ok: true,
+    value: {
+      nodeId: activeRoot.id,
+      actionId: expectActionId(activeRoot, "tree.next"),
+      commandId: "tree.next",
+      inputRoute: "keyboard",
+    },
+  });
+  assert.deepEqual(controller.snapshot.selectedIds, ["root"]);
+
+  scene = lowerTree(ui, jsx, controller, items, 20);
+  const activeChild = scene.nodes.find((candidate) => candidate.style.interaction.focusable);
+  assert.ok(activeChild);
+  const shiftDown = await registry.dispatch(scene, activeChild.id, {
+    kind: "keyboard",
+    key: "ArrowDown",
+    modifiers: ["shift"],
+  });
+  assert.equal(shiftDown.ok, true);
+  assert.deepEqual(controller.snapshot.selectedIds, ["root", "child", "leaf"]);
+  assert.deepEqual(contexts.at(-1), {
+    nodeId: activeChild.id,
+    actionId: expectActionId(activeChild, "tree.next"),
+    commandId: "tree.next",
+    inputRoute: "keyboard",
+    key: "ArrowDown",
+    modifiers: ["shift"],
+    sequence: [{ key: "down", modifiers: ["shift"] }],
+  });
+
+  scene = lowerTree(ui, jsx, controller, items, 20);
+  const activeLeaf = scene.nodes.find((candidate) => candidate.style.interaction.focusable);
+  assert.ok(activeLeaf);
+  const shiftUp = await registry.dispatch(scene, activeLeaf.id, {
+    kind: "keyboard",
+    key: "ArrowUp",
+    modifiers: ["shift"],
+  });
+  assert.equal(shiftUp.ok, true);
+  assert.deepEqual(controller.snapshot.selectedIds, ["root", "child"]);
+  assert.equal(controller.snapshot.activeId, "child");
+  assert.equal(contexts.at(-1)?.commandId, "tree.previous");
+  assert.deepEqual(contexts.at(-1)?.modifiers, ["shift"]);
+
+  const wide = lowerTree(ui, jsx, controller, items, 80);
+  const narrow = lowerTree(ui, jsx, controller, items, 20);
+  assert.equal(treeNode(wide, "Leaf").id, treeNode(narrow, "Leaf").id);
+  const wideLeaf = treeNode(wide, "Leaf");
+  const pointer = await registry.dispatch(wide, wideLeaf.id, {
+    kind: "pointer",
+    gesture: "activate",
+    button: "primary",
+  });
+  assert.deepEqual(pointer, {
+    ok: true,
+    value: {
+      nodeId: wideLeaf.id,
+      actionId: expectActionId(wideLeaf, "tree.select"),
+      commandId: "tree.select",
+      inputRoute: "pointer",
+    },
+  });
+  assert.deepEqual(controller.snapshot.selectedIds, ["leaf"]);
+
+  const narrowLeaf = treeNode(narrow, "Leaf");
+  const narrowPointer = await registry.dispatch(narrow, narrowLeaf.id, {
+    kind: "pointer",
+    gesture: "activate",
+    button: "primary",
+  });
+  assert.deepEqual(narrowPointer, {
+    ok: true,
+    value: {
+      nodeId: narrowLeaf.id,
+      actionId: expectActionId(narrowLeaf, "tree.select"),
+      commandId: "tree.select",
+      inputRoute: "pointer",
+    },
+  });
+  assert.deepEqual(controller.snapshot.selectedIds, ["leaf"]);
+  controller.dispose();
+});
+
+function dispatchTreeOrThrow(uiModule, controller, context) {
+  const dispatched = uiModule.dispatchControllerAction(controller, context);
+  if (!dispatched.ok) throw new Error(dispatched.error.code);
+}
+
+function lowerTree(uiModule, jsxModule, controller, items, columns) {
+  const result = jsxModule.lowerSemanticTree(
+    uiModule.Tree({ id: "public-tree", controller, items }),
+    {
+      baseRevision: null,
+      revision: 1n,
+      sessionGeneration: 1n,
+      viewport: { columns, rows: 8 },
+    },
+  );
+  assert.equal(result.ok, true);
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
+function treeNode(scene, name) {
+  const result = scene.nodes.find((candidate) => candidate.semantics?.name === name);
+  if (result === undefined) throw new Error(`missing tree item ${name}`);
+  return result;
+}
+
+function expectActionId(node, commandId) {
+  const binding = node.bindings.find((candidate) => candidate.commandId === commandId);
+  if (binding?.actionId === undefined) throw new Error(`missing ${commandId} action`);
+  return binding.actionId;
+}
 
 function theme(id) {
   return {

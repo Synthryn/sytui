@@ -473,14 +473,14 @@ function treeLinearNavigationBindings(
       commandId: "tree.previous",
       title: "previous tree item",
       disabled,
-      keyboardRoutes: [{ keys: ["ArrowUp"] }, { keys: ["k"] }],
+      keyboardRoutes: [{ keys: ["ArrowUp"] }, { keys: ["k"] }, { keys: ["Shift+ArrowUp"] }],
       pointerRoutes: [],
     }),
     createActionBinding({
       commandId: "tree.next",
       title: "next tree item",
       disabled,
-      keyboardRoutes: [{ keys: ["ArrowDown"] }, { keys: ["j"] }],
+      keyboardRoutes: [{ keys: ["ArrowDown"] }, { keys: ["j"] }, { keys: ["Shift+ArrowDown"] }],
       pointerRoutes: [],
     }),
     createActionBinding({
