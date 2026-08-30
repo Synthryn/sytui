@@ -46,6 +46,12 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(api, /\[product guide\]\(\.\/product-guide\.md\)/u);
   assert.match(productGuide, /\[API guide\]\(\.\/api\.md\)/u);
   assert.match(productGuide, /\[stability matrix\]\(\.\.\/STABILITY\.md\)/u);
+  assert.match(productGuide, /new TextInputController\(\{ maxLength: 80 \}\)/u);
+  assert.match(productGuide, /createInputRef\(controller\)/u);
+  assert.match(
+    productGuide,
+    /import \{ Form, FormField, Input, TextInputController \} from "sytui\/ui"/u,
+  );
   assert.equal(productGuide.length > 0, true);
   for (const heading of [
     "## Catalogue",

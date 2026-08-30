@@ -10,9 +10,13 @@ import {
   renderComponent,
   serializeRenderDiagnostic,
 } from "@sytui/testing";
+import { createInputRef, runApp, staticSource, type SytuiRunReceipt, type UIElement } from "sytui";
 import {
   createDataGridSource,
   DataGrid,
+  Form,
+  FormField,
+  Input,
   Markdown,
   MarkdownController,
   Media,
@@ -28,8 +32,38 @@ import {
   Text,
   type DataGridQueryRequest,
   type DataGridQueryResult,
-  type UIElement,
+  TextInputController,
 } from "sytui/ui";
+
+export function controlledFormRecipe(): { readonly view: UIElement; readonly dispose: () => void } {
+  const controller = new TextInputController({ maxLength: 80 });
+  const inputRef = createInputRef(controller);
+  const form = Form({
+    label: "search",
+    submitCommandId: "search.submit",
+    submitLabel: "search",
+    children: FormField({
+      label: "query",
+      children: inputRef.attach(Input({ controller, label: "query" })),
+    }),
+  });
+  return {
+    view: form,
+    dispose: (): void => {
+      controller.dispose();
+    },
+  };
+}
+
+export function runControlledFormRecipe(): Promise<SytuiRunReceipt> {
+  const form = controlledFormRecipe();
+  return runApp({
+    source: staticSource(form.view),
+    actions: { "search.submit": (): void => undefined },
+  }).finally(() => {
+    form.dispose();
+  });
+}
 
 export function responsiveRecipe(status: "loading" | "ready"): UIElement {
   return AppShell({

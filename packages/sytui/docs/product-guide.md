@@ -95,6 +95,54 @@ labels rather than relying on color or horizontal clipping. Test the same
 recipe at 20, 40, 80, and 120 columns. `createApp` is caller-managed;
 `runApp` owns the high-level run and its default process interrupt policy.
 
+## Controlled forms
+
+Keep text editing in a headless `TextInputController` and attach it to the
+public `Input` component with `createInputRef`. The ref gives `runApp` the
+controller it needs without a scene ID or a manual subscription. Keep the
+controller alive until the app closes:
+
+```tsx
+/** @jsxImportSource sytui */
+
+import { createInputRef, runApp, staticSource, type UIElement } from "sytui";
+import { Form, FormField, Input, TextInputController } from "sytui/ui";
+
+interface SearchForm {
+  readonly controller: TextInputController;
+  readonly view: UIElement;
+}
+
+function createSearchForm(): SearchForm {
+  const controller = new TextInputController({ maxLength: 80 });
+  const inputRef = createInputRef(controller);
+  return {
+    controller,
+    view: (
+      <Form label="search" submitCommandId="search.submit" submitLabel="search">
+        <FormField label="query">
+          {inputRef.attach(<Input controller={controller} label="query" />)}
+        </FormField>
+      </Form>
+    ),
+  };
+}
+
+const form = createSearchForm();
+try {
+  await runApp({
+    source: staticSource(form.view),
+    actions: { "search.submit": (): void => undefined },
+  });
+} finally {
+  form.controller.dispose();
+}
+```
+
+`Form` supplies a semantic submit button; replace the example action with the
+application's validation and submit path. `FormField` keeps the input's label
+and validation surface together, while the controller remains caller-owned.
+
 ## DataGrid and large data
 
 Use eager `rows` for a small, already materialized table. Use
