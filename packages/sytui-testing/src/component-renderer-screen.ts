@@ -11,6 +11,72 @@ import type {
   ComponentTestWaitOptions,
 } from "./component-renderer-types.ts";
 
+/** A visual overlay rectangle used to remove covered text from captures. */
+export interface FrameCaptureOverlay {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly opaque: boolean;
+  readonly zIndex: number;
+  readonly sourceOrder: number;
+}
+
+interface FrameCaptureOcclusion {
+  readonly occludedSpanIds: ReadonlySet<string>;
+}
+
+const frameCaptureOcclusion = new WeakMap<CellFrame, FrameCaptureOcclusion>();
+
+/** Associate native overlay ownership with one immutable frame projection. */
+export function registerFrameCaptureOverlays(
+  frame: CellFrame,
+  overlays: readonly FrameCaptureOverlay[],
+): void {
+  const visibleOverlays = overlays.filter(
+    (overlay) =>
+      overlay.opaque &&
+      overlay.width > 0 &&
+      overlay.height > 0 &&
+      Number.isSafeInteger(overlay.x) &&
+      Number.isSafeInteger(overlay.y) &&
+      Number.isSafeInteger(overlay.width) &&
+      Number.isSafeInteger(overlay.height),
+  );
+  const owners = new Map(visibleOverlays.map((overlay) => [overlay.id, overlay] as const));
+  const occludedSpanIds = new Set<string>();
+  for (const span of frame.spans) {
+    const covered = visibleOverlays.filter((overlay) => spansOverlap(span, overlay));
+    if (covered.length === 0) continue;
+    const owner = owners.get(span.semanticOwner);
+    if (owner === undefined || covered.some((overlay) => higherOverlay(overlay, owner))) {
+      occludedSpanIds.add(span.id);
+    }
+  }
+  frameCaptureOcclusion.set(frame, Object.freeze({ occludedSpanIds }));
+}
+
+function spansOverlap(span: CellFrame["spans"][number], overlay: FrameCaptureOverlay): boolean {
+  return (
+    span.row < overlay.y + overlay.height &&
+    span.row + 1 > overlay.y &&
+    span.startColumn < overlay.x + overlay.width &&
+    span.startColumn + span.width > overlay.x
+  );
+}
+
+function higherOverlay(left: FrameCaptureOverlay, right: FrameCaptureOverlay): boolean {
+  return (
+    left.zIndex > right.zIndex ||
+    (left.zIndex === right.zIndex && left.sourceOrder > right.sourceOrder)
+  );
+}
+
+export function frameSpanIsVisible(frame: CellFrame, spanId: string): boolean {
+  return !frameCaptureOcclusion.get(frame)?.occludedSpanIds.has(spanId);
+}
+
 export function createScreen(renderer: ComponentTestRenderer): ComponentTestScreen {
   const screen: ComponentTestScreen = {
     get text(): string {
@@ -104,7 +170,7 @@ function captureFrameLines(frame: CellFrame): readonly string[] {
   for (const span of spans) {
     const line = lines[span.row];
     const column = columns[span.row];
-    if (line === undefined || column === undefined) continue;
+    if (line === undefined || column === undefined || !frameSpanIsVisible(frame, span.id)) continue;
     const gap = span.startColumn - column;
     lines[span.row] = `${line}${gap > 0 ? " ".repeat(gap) : ""}${span.text}`;
     columns[span.row] = Math.max(column, span.startColumn + span.width);
@@ -171,6 +237,7 @@ function nativeOwnerMatches(
         left.id.localeCompare(right.id),
     );
   for (const span of spans) {
+    if (!frameSpanIsVisible(frame, span.id)) continue;
     const line = lines.get(span.row) ?? "";
     const column = columns.get(span.row) ?? 0;
     const gap = span.startColumn - column;

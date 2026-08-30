@@ -20,6 +20,10 @@ import {
 import type { NativeFrameSnapshot, NativeInteractionGeometry } from "@sytui/host-node";
 
 import type { ComponentSemanticRender } from "./component-renderer-commit.ts";
+import {
+  registerFrameCaptureOverlays,
+  type FrameCaptureOverlay,
+} from "./component-renderer-screen.ts";
 
 /** A placement copied from the native geometry witness for diagnostics. */
 export interface NativeLayoutPlacement {
@@ -164,7 +168,60 @@ export function nativeCellFrame(
       `native component frame evidence was invalid: ${validation.error.received.join(", ")}`,
     );
   }
+  registerFrameCaptureOverlays(frame, frameCaptureOverlays(semantic.scene, geometry));
   return frame;
+}
+
+function frameCaptureOverlays(
+  scene: SceneSnapshot,
+  geometry: NativeInteractionGeometry,
+): readonly FrameCaptureOverlay[] {
+  const parents = new Map<string, string>();
+  for (const node of scene.nodes) {
+    for (const child of node.children) parents.set(child, node.id);
+  }
+  const backgrounds = new Map<string, string>();
+  const nodes = new Map(scene.nodes.map((node) => [node.id, node] as const));
+  const resolving = new Set<string>();
+  const backgroundFor = (nodeId: string): string => {
+    const known = backgrounds.get(nodeId);
+    if (known !== undefined) return known;
+    if (resolving.has(nodeId)) return "default";
+    resolving.add(nodeId);
+    const node = nodes.get(nodeId);
+    const own = node?.style.paint.background ?? "default";
+    const background = own === "default" ? parentBackground(nodeId, parents, backgroundFor) : own;
+    resolving.delete(nodeId);
+    backgrounds.set(nodeId, background);
+    return background;
+  };
+  return Object.freeze(
+    geometry.placements.flatMap((placement) => {
+      if (!placement.isOverlay || !placement.visible || placement.clippedRect === null) return [];
+      const rect = placement.clippedRect;
+      return [
+        Object.freeze({
+          id: placement.node,
+          x: rect.column,
+          y: rect.row,
+          width: rect.width,
+          height: rect.height,
+          opaque: backgroundFor(placement.node) !== "default",
+          zIndex: placement.zIndex,
+          sourceOrder: placement.sourceOrder,
+        }),
+      ];
+    }),
+  );
+}
+
+function parentBackground(
+  nodeId: string,
+  parents: ReadonlyMap<string, string>,
+  backgroundFor: (nodeId: string) => string,
+): string {
+  const parent = parents.get(nodeId);
+  return parent === undefined ? "default" : backgroundFor(parent);
 }
 
 interface NativeLinkProjection {

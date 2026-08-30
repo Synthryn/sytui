@@ -3,6 +3,7 @@ import { sha256Text, type CellFrame } from "@sytui/spec";
 import { scenarioFailure, scenarioSuccess } from "./errors.ts";
 import { diagnosticContext } from "./diagnostics-shared.ts";
 import { redactText } from "./privacy.ts";
+import { frameSpanIsVisible } from "./component-renderer-screen.ts";
 import {
   boundedCaptureString,
   compareCaptureSpans,
@@ -361,6 +362,7 @@ function captureSpans(frame: CellFrame, budget: CaptureBudget): readonly Capture
         ? "0"
         : boundedCaptureString(styleIdValue, MAX_CAPTURE_METADATA_CHARACTERS, budget);
     if (styleId === null) continue;
+    if (!frameSpanIsVisible(frame, id)) continue;
     spans.push({
       id,
       order: index,
