@@ -937,80 +937,72 @@ export function largeListControlOperations(
   return Object.freeze(operations);
 }
 
-export function validateLargeListFixture(fixture: LargeListFixture): void {
+export function validateLargeListFixture(fixture: unknown): asserts fixture is LargeListFixture {
   if (!isRecord(fixture)) {
     throw new Error("large-list fixture must be an object");
   }
-  if (fixture.fixtureRevision !== LARGE_LIST_FIXTURE_REVISION) {
+  if (
+    readProperty(fixture, "fixtureRevision", "large-list fixture") !== LARGE_LIST_FIXTURE_REVISION
+  ) {
     throw new Error("large-list fixture revision is unsupported");
   }
-  if (fixture.controlInterfaceRevision !== LARGE_LIST_CONTROL_INTERFACE_REVISION) {
+  if (
+    readProperty(fixture, "controlInterfaceRevision", "large-list fixture") !==
+    LARGE_LIST_CONTROL_INTERFACE_REVISION
+  ) {
     throw new Error("large-list control interface revision is unsupported");
   }
-  if (
-    !Number.isSafeInteger(fixture.logicalRows) ||
-    fixture.logicalRows < LARGE_LIST_LOGICAL_ROWS ||
-    fixture.logicalRows > MAX_LOGICAL_ROWS
-  ) {
+  const logicalRows = readInteger(fixture, "logicalRows", "large-list fixture");
+  if (logicalRows < LARGE_LIST_LOGICAL_ROWS || logicalRows > MAX_LOGICAL_ROWS) {
     throw new Error("large-list fixture must contain at least 10,000 logical rows");
   }
-  if (
-    !Number.isSafeInteger(fixture.streamUpdates) ||
-    fixture.streamUpdates < LARGE_LIST_STREAM_UPDATES ||
-    fixture.streamUpdates > MAX_STREAM_UPDATES
-  ) {
+  const streamUpdates = readInteger(fixture, "streamUpdates", "large-list fixture");
+  if (streamUpdates < LARGE_LIST_STREAM_UPDATES || streamUpdates > MAX_STREAM_UPDATES) {
     throw new Error("large-list fixture must include 40 streaming updates");
   }
-  if (
-    !Number.isSafeInteger(fixture.selectionMoves) ||
-    fixture.selectionMoves < LARGE_LIST_SELECTION_MOVES ||
-    fixture.selectionMoves > MAX_SELECTION_MOVES
-  ) {
+  const selectionMoves = readInteger(fixture, "selectionMoves", "large-list fixture");
+  if (selectionMoves < LARGE_LIST_SELECTION_MOVES || selectionMoves > MAX_SELECTION_MOVES) {
     throw new Error("large-list fixture must include 180 selection moves");
   }
-  if (
-    !Number.isSafeInteger(fixture.pointerJump) ||
-    fixture.pointerJump !== LARGE_LIST_POINTER_JUMP ||
-    fixture.pointerJump >= fixture.logicalRows
-  ) {
+  const pointerJump = readInteger(fixture, "pointerJump", "large-list fixture");
+  if (pointerJump !== LARGE_LIST_POINTER_JUMP || pointerJump >= logicalRows) {
     throw new Error("large-list fixture pointer jump must target row 9,876");
   }
-  if (!Number.isSafeInteger(fixture.overscan) || fixture.overscan < 0 || fixture.overscan > 1_024) {
+  const overscan = readInteger(fixture, "overscan", "large-list fixture");
+  if (overscan < 0 || overscan > 1_024) {
     throw new Error("large-list fixture overscan must be a bounded non-negative integer");
   }
-  if (
-    !Number.isSafeInteger(fixture.rowHeight) ||
-    fixture.rowHeight < 1 ||
-    fixture.rowHeight > 1_024
-  ) {
+  const rowHeight = readInteger(fixture, "rowHeight", "large-list fixture");
+  if (rowHeight < 1 || rowHeight > 1_024) {
     throw new Error("large-list fixture row height must be a bounded positive integer");
   }
   const initialViewport = readViewport(
-    fixture.initialViewport,
+    readProperty(fixture, "initialViewport", "large-list fixture"),
     "large-list fixture initial viewport",
   );
+  const resizeStormValue = readProperty(fixture, "resizeStorm", "large-list fixture");
   if (
-    !Array.isArray(fixture.resizeStorm) ||
-    fixture.resizeStorm.length < 6 ||
-    fixture.resizeStorm.length > MAX_RESIZE_STORM
+    !isUnknownArray(resizeStormValue) ||
+    resizeStormValue.length < 6 ||
+    resizeStormValue.length > MAX_RESIZE_STORM
   ) {
     throw new Error("large-list fixture must include between six and 64 resizes");
   }
   const viewports = [
     initialViewport,
-    ...fixture.resizeStorm.map((viewport) =>
+    ...resizeStormValue.map((viewport) =>
       readViewport(viewport, "large-list fixture resize viewport"),
     ),
   ];
   for (const viewport of viewports) {
-    const visibleRows = Math.max(1, Math.ceil(viewport.rows / fixture.rowHeight));
-    if (visibleRows + fixture.overscan * 2 > MAX_MATERIALIZED_ROWS) {
+    const visibleRows = Math.max(1, Math.ceil(viewport.rows / rowHeight));
+    if (visibleRows + overscan * 2 > MAX_MATERIALIZED_ROWS) {
       throw new Error("large-list fixture materialized rows exceed the bounded limit");
     }
   }
   if (
     !viewports.some((viewport) => viewport.columns === 20) ||
-    fixture.resizeStorm.some((viewport) => !isRecord(viewport))
+    resizeStormValue.some((viewport) => !isRecord(viewport))
   ) {
     throw new Error("large-list fixture must include six resizes and a 20-column viewport");
   }

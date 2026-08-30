@@ -776,16 +776,6 @@ async function runScenario(
   });
 }
 
-function mergeFrames(
-  target: LargeListHostFrameEvidence[],
-  source: readonly LargeListHostFrameEvidence[],
-): void {
-  for (const frame of source) {
-    if (frame.phase === "initial") continue;
-    target.push(frame);
-  }
-}
-
 function representativeHostFrames(
   frames: readonly LargeListHostFrameEvidence[],
 ): LargeListHostRepresentativeFrames {
@@ -881,7 +871,6 @@ export async function runLargeListHostBenchmark(
       const after = sampleResources ? process.memoryUsage().rss : null;
       rssSamples.push(sampleResources ? Math.max(before ?? 0, after ?? 0) : null);
       if (frames.length === 0) frames.push(...sample.frames);
-      else mergeFrames(frames, sample.frames);
       for (const phase of PHASES) phaseTimings[phase].push(...sample.timings[phase]);
       await session.reset();
     }

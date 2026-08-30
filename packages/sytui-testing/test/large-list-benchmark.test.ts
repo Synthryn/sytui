@@ -99,6 +99,29 @@ describe("SyTUI host-backed large-list fixture", () => {
     expect(report.frames.every((frame) => frame.frameHash.length === 64)).toBe(true);
   }, 120_000);
 
+  it("covers every phase operation in each measured sample", async () => {
+    let clock = 0;
+    const report = await runLargeListHostBenchmark({
+      nowMicros: () => {
+        clock += 100;
+        return clock;
+      },
+      sampleResources: false,
+      samples: 2,
+      warmup: 0,
+    });
+
+    expect(report.samples).toBe(2);
+    expect(report.phases.streaming.operationCount).toBe(80);
+    expect(report.phases.moves.operationCount).toBe(360);
+    expect(report.phases["pointer-jump"].operationCount).toBe(2);
+    expect(report.phases["resize-storm"].operationCount).toBe(12);
+    expect(report.control.phases.streaming.operationCount).toBe(80);
+    expect(report.control.phases.moves.operationCount).toBe(360);
+    expect(report.control.phases["pointer-jump"].operationCount).toBe(2);
+    expect(report.control.phases["resize-storm"].operationCount).toBe(12);
+  }, 120_000);
+
   it.skipIf(process.env.SYTUI_LARGE_LIST_PERF !== "1")(
     "enforces opt-in host phase budgets",
     async () => {

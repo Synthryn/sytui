@@ -11,6 +11,7 @@ import {
   largeListNativeFrameHash,
   largeListTextHash,
   runLargeListControlAdapter,
+  validateLargeListFixture,
   type LargeListControlAdapter,
   type LargeListControlFrameData,
   type LargeListControlFrame,
@@ -314,6 +315,14 @@ function withForgedRowKey(
 }
 
 describe("large-list external control contract", () => {
+  it.each([
+    ["null fixture", null],
+    ["missing logical row count", { fixtureRevision: LARGE_LIST_FIXTURE_REVISION }],
+    ["malformed initial viewport", { ...LARGE_LIST_FIXTURE, initialViewport: "invalid" }],
+  ] as const)("rejects a %s during runtime fixture narrowing", (_label, fixture) => {
+    expect(() => validateLargeListFixture(fixture)).toThrow("large-list");
+  });
+
   it("invokes a configured executable and rejects a stale result identity", async () => {
     const script =
       "process.stdin.resume(); process.stdin.on('end', () => process.stdout.write(JSON.stringify({kind:'large-list-control-result', protocolRevision:'0.1', requestId:'stale'})));";
@@ -329,6 +338,23 @@ describe("large-list external control contract", () => {
         warmup: 0,
       }),
     ).rejects.toThrow("request identity does not match its invocation");
+  });
+
+  it("rejects a malformed fixture returned by an external control", async () => {
+    const script =
+      "let input=''; process.stdin.on('data', chunk => input += chunk); process.stdin.on('end', () => { const request = JSON.parse(input); process.stdout.write(JSON.stringify({ ...request, adapterName: 'malformed-fixture', fixture: { ...request.fixture, logicalRows: 'invalid' }, kind: 'large-list-control-result' })); });";
+
+    await expect(
+      runLargeListControlProcess({
+        controlArguments: ["-e", script],
+        controlExecutable: process.execPath,
+        fixture: LARGE_LIST_FIXTURE,
+        operations: largeListControlOperations(),
+        sampleResources: false,
+        samples: 1,
+        warmup: 0,
+      }),
+    ).rejects.toThrow("large-list fixture.logicalRows must be a safe integer");
   });
 
   it("fails closed when the configured control executable is absent", async () => {

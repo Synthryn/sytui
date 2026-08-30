@@ -805,8 +805,8 @@ function validateProcessResponse(
   }
   const fixtureValue = readProperty(value, "fixture", "large-list control result");
   if (!isRecord(fixtureValue)) throw new Error("large-list control result fixture is missing");
-  const fixture = fixtureValue as LargeListFixture;
-  validateLargeListFixture(fixture);
+  validateLargeListFixture(fixtureValue);
+  const fixture = fixtureValue;
   if (fixtureDigest(fixture) !== request.fixtureDigest) {
     throw new Error("large-list control result fixture does not match its invocation");
   }
@@ -967,7 +967,7 @@ function validateControlMeasurements(
     streaming: fixture.streamUpdates,
   };
   for (const phase of PHASES) {
-    if (report.phases[phase].operationCount !== expectedCounts[phase]) {
+    if (report.phases[phase].operationCount !== expectedCounts[phase] * report.samples) {
       throw new Error(`large-list control phase ${phase} does not cover the fixture operations`);
     }
   }
@@ -1456,8 +1456,8 @@ function parseControlRequest(value: unknown): LargeListControlProcessRequest {
   }
   const fixtureValue = readProperty(value, "fixture", "large-list control request");
   if (!isRecord(fixtureValue)) throw new Error("large-list control request fixture is missing");
-  const fixture = fixtureValue as LargeListFixture;
-  validateLargeListFixture(fixture);
+  validateLargeListFixture(fixtureValue);
+  const fixture = fixtureValue;
   const operationsValue = readArray(
     readProperty(value, "operations", "large-list control request"),
     "large-list control request operations",
