@@ -4,27 +4,6 @@ This file contains only deduplicated, executable product work promoted from
 independent beta-testing evidence. Prioritize by user impact, evidence quality,
 and cross-surface leverage rather than experiment order.
 
-## BETA-004 - Finish cleanup after terminal output failure
-
-- **Problem:** When the injected public output stream throws, the operation and
-  `close()` both throw the same coarse error, no close report is returned, and
-  caller input/output listeners remain attached after the caught close failure.
-- **Evidence:** E-018 repeatedly observed the same write count, listener sets,
-  errors, and forced-exit requirement with deterministic injected streams.
-- **Affected area:** Facade/host lifecycle, failed-write recovery, listener
-  ownership, and public close reporting.
-- **Severity / priority:** P1 / high; lifecycle and embedding reliability.
-- **Recommended direction:** Make failed-write teardown idempotent and
-  listener-safe even when the output is dead. Preserve a redacted stable stage
-  and cleanup-completeness result so callers can safely retry or exit.
-- **Originating experiments:** E-018.
-- **Independent evidence:** 1 reporter with repeated deterministic probes.
-- **OpenTUI comparison:** No equivalent faulting-writer experiment exists yet;
-  do not infer comparative superiority.
-- **Validation criteria:** Hermetic throwing-stream tests cover start,
-  invalidate, close retry, listener removal, source disposal, and terminal
-  restoration; a fresh validator runs the public probe without forced exit.
-
 ## BETA-011 - Lease and restore the terminal for external tools
 
 - **Problem:** The external-editor adapter validates a caller handoff but the
