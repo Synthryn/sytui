@@ -27,7 +27,7 @@ import {
   type NodeWorkerIdentity,
 } from "./process-permission.ts";
 import {
-  SHARED_RESIDENT_MEMORY_MONITOR,
+  reserveResidentMemoryMonitor,
   type ResidentMemoryMonitorReservation,
 } from "./resident-memory-monitor.ts";
 import {
@@ -168,7 +168,7 @@ export class ProcessComponentRunner implements ComponentRunner {
     if (config === null) {
       throw new RangeError("Component artifact process configuration exceeded its frame limit");
     }
-    const monitorReservation = SHARED_RESIDENT_MEMORY_MONITOR.reserve();
+    const monitorReservation = reserveResidentMemoryMonitor();
     if (monitorReservation === null) {
       throw new Error("Component process memory monitor capacity is exhausted");
     }

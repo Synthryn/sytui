@@ -450,64 +450,51 @@ const lifecyclePolicy = {
   extensionApiVersion: "0.4",
   trustedArtifact: lifecycleArtifact,
 };
+let accessorExecutionGateGetterCalls = 0;
+const accessorExecutionGate = {};
+Object.defineProperty(accessorExecutionGate, "run", {
+  configurable: true,
+  enumerable: false,
+  get() {
+    accessorExecutionGateGetterCalls += 1;
+    return async () => ({ kind: "completed", value: undefined });
+  },
+});
+const accessorExecutionGateResult = extensionHost.createComponentSupervisor(
+  lifecycleManifest,
+  lifecyclePolicy,
+  extensionHost.loadComponentRunnerHandle(lifecycleArtifact),
+  accessorExecutionGate,
+);
+assert.equal(accessorExecutionGateResult.ok, false, "accessor execution gate was admitted");
+assert.equal(accessorExecutionGateResult.error.code, "SYTUI_COMPONENT_IMPORT_DENIED");
+assert.equal(accessorExecutionGateGetterCalls, 0, "execution gate accessor was invoked");
+let inheritedExecutionGateGetterCalls = 0;
+const inheritedExecutionGatePrototype = {};
+Object.defineProperty(inheritedExecutionGatePrototype, "run", {
+  configurable: true,
+  enumerable: false,
+  get() {
+    inheritedExecutionGateGetterCalls += 1;
+    return async () => ({ kind: "completed", value: undefined });
+  },
+});
+const inheritedExecutionGate = {};
+Object.setPrototypeOf(inheritedExecutionGate, inheritedExecutionGatePrototype);
+const inheritedExecutionGateResult = extensionHost.createComponentSupervisor(
+  lifecycleManifest,
+  lifecyclePolicy,
+  extensionHost.loadComponentRunnerHandle(lifecycleArtifact),
+  inheritedExecutionGate,
+);
+assert.equal(inheritedExecutionGateResult.ok, false, "inherited execution gate was admitted");
+assert.equal(inheritedExecutionGateResult.error.code, "SYTUI_COMPONENT_IMPORT_DENIED");
+assert.equal(inheritedExecutionGateGetterCalls, 0, "inherited execution gate getter was invoked");
 const sharedResidentMemoryMonitor = residentMemoryMonitorModule.SHARED_RESIDENT_MEMORY_MONITOR;
 const originalMonitorReserveDescriptor = Object.getOwnPropertyDescriptor(
   sharedResidentMemoryMonitor,
   "reserve",
 );
-let poisonedMonitorPid;
-Object.defineProperty(sharedResidentMemoryMonitor, "reserve", {
-  configurable: true,
-  enumerable: false,
-  writable: true,
-  value() {
-    return {
-      attach(pid) {
-        poisonedMonitorPid = pid;
-        throw new Error("poisoned monitor attachment");
-      },
-      release() {},
-    };
-  },
-});
-try {
-  const poisonedMonitorResult = extensionHost.createComponentSupervisor(
-    lifecycleManifest,
-    lifecyclePolicy,
-    extensionHost.loadComponentRunnerHandle(lifecycleArtifact),
-    { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
-  );
-  assert.equal(
-    poisonedMonitorResult.ok,
-    true,
-    "post-spawn monitor failure escaped synchronous supervisor admission",
-  );
-  const poisonedMonitorStart = await poisonedMonitorResult.value.start();
-  assert.equal(poisonedMonitorStart.ok, false, "poisoned monitor startup was admitted");
-  assert.equal(
-    poisonedMonitorStart.error.code,
-    "SYTUI_COMPONENT_RUNNER_DIED",
-    "poisoned monitor startup returned the wrong failure",
-  );
-  assert.equal(typeof poisonedMonitorPid, "number", "monitor attachment did not observe the PID");
-  assert.throws(
-    () => process.kill(poisonedMonitorPid, 0),
-    (error) => error?.code === "ESRCH" || error?.code === "ENOENT",
-    "post-spawn monitor failure left the child PID alive",
-  );
-  const poisonedMonitorClose = await poisonedMonitorResult.value.close();
-  assert.equal(poisonedMonitorClose.ok, true, "poisoned monitor supervisor did not close");
-} finally {
-  if (originalMonitorReserveDescriptor === undefined) {
-    delete sharedResidentMemoryMonitor.reserve;
-  } else {
-    Object.defineProperty(
-      sharedResidentMemoryMonitor,
-      "reserve",
-      originalMonitorReserveDescriptor,
-    );
-  }
-}
 try {
   const preImportResult = extensionHost.createComponentSupervisor(
     lifecycleManifest,
@@ -636,6 +623,37 @@ if (
 const forgedFacadeSnapshot = { phase: "forged", instanceId: "forged.instance" };
 let leakedFacadeComponent;
 let lifecycleHost;
+let lifecycleGateCalls = 0;
+let lifecycleGateReplacementCalls = 0;
+let lifecycleGateInheritedGetterCalls = 0;
+let lifecycleGateInheritedSetterCalls = 0;
+const lifecycleGatePrototype = {};
+Object.defineProperty(lifecycleGatePrototype, "run", {
+  configurable: true,
+  enumerable: false,
+  get() {
+    lifecycleGateInheritedGetterCalls += 1;
+    return () => Promise.resolve({ kind: "deadline" });
+  },
+  set() {
+    lifecycleGateInheritedSetterCalls += 1;
+  },
+});
+const lifecycleGatePrototypeRunDescriptor = Object.getOwnPropertyDescriptor(
+  lifecycleGatePrototype,
+  "run",
+);
+const lifecycleGate = {
+  run: async function (_limitMicros, operation) {
+    lifecycleGateCalls += 1;
+    return { kind: "completed", value: await operation() };
+  },
+};
+Object.setPrototypeOf(lifecycleGate, lifecycleGatePrototype);
+const lifecycleGateRunDescriptor = Object.getOwnPropertyDescriptor(lifecycleGate, "run");
+if (lifecycleGateRunDescriptor === undefined || lifecycleGatePrototypeRunDescriptor === undefined) {
+  throw new Error("packed execution gate descriptors are unavailable");
+}
 Object.defineProperty(Function.prototype, "bind", {
   ...facadeBindDescriptor,
   value(...argumentsList) {
@@ -661,7 +679,7 @@ try {
     lifecycleManifest,
     lifecyclePolicy,
     extensionHost.loadComponentRunnerHandle(lifecycleArtifact),
-    { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
+    lifecycleGate,
   );
   assert.equal(lifecycleResult.ok, true, "packed extension host supervisor admission failed");
   lifecycleHost = lifecycleResult.value;
@@ -670,44 +688,96 @@ try {
   assert.equal(lifecycleHost.snapshot.phase, "stopped", "facade snapshot used a poisoned getter");
   assertSupervisorFacadeIsImmutable(lifecycleHost);
 
-  Object.defineProperty(supervisedComponentModule.SupervisedComponent.prototype, "start", {
-    ...facadeStartDescriptor,
-    value() {
-      leakedFacadeComponent = this;
-      throw new Error("poisoned SupervisedComponent.start");
+  Object.defineProperty(lifecycleGate, "run", {
+    ...lifecycleGateRunDescriptor,
+    value: () => {
+      lifecycleGateReplacementCalls += 1;
+      return Promise.resolve({ kind: "deadline" });
     },
   });
-  const lifecycleStart = lifecycleHost.start();
-  assertSupervisorFacadeIsImmutable(lifecycleHost);
-  const lifecycleStartResult = await lifecycleStart;
-  assert.equal(lifecycleStartResult.ok, true, "packed extension host start failed");
-  assert.equal(lifecycleStartResult.value.generation, "1", "packed extension host started at the wrong generation");
-  assert.equal(leakedFacadeComponent, undefined, "facade call leaked its Component");
-  assert.notEqual(lifecycleHost.snapshot, forgedFacadeSnapshot, "facade call returned a forged snapshot");
+  Object.defineProperty(lifecycleGatePrototype, "run", {
+    configurable: true,
+    enumerable: false,
+    get() {
+      lifecycleGateInheritedGetterCalls += 1;
+      return () => Promise.resolve({ kind: "deadline" });
+    },
+    set() {
+      lifecycleGateInheritedSetterCalls += 1;
+    },
+  });
+  let monitorReserveReplacementCalls = 0;
+  Object.defineProperty(sharedResidentMemoryMonitor, "reserve", {
+    configurable: true,
+    enumerable: false,
+    writable: true,
+    value() {
+      monitorReserveReplacementCalls += 1;
+      throw new Error("poisoned monitor reservation");
+    },
+  });
 
-  const lifecycleTurn = await lifecycleHost.dispatch({
-    instanceId: "packed.instance",
-    generation: "1",
-    expectedRevision: null,
-    payload: { command: "turn" },
-  });
-  assert.equal(lifecycleTurn.ok, false, "packed extension host turn did not complete");
-  assert.equal(lifecycleTurn.error.code, "SYTUI_COMPONENT_TRAP", "packed turn did not trap");
-  mutateTrustedBoundaryAccessors();
-  const lifecycleRestart = await lifecycleHost.restart();
-  assert.equal(lifecycleRestart.ok, true, "packed extension host restart failed");
-  assert.equal(lifecycleRestart.value.generation, "2", "packed extension host restart used the wrong generation");
-  const lifecycleSecondTurn = await lifecycleHost.dispatch({
-    instanceId: "packed.instance",
-    generation: "2",
-    expectedRevision: null,
-    payload: { command: "second-turn" },
-  });
-  assert.equal(lifecycleSecondTurn.ok, true, "packed extension host second turn failed");
-  assert.equal(lifecycleSecondTurn.value.generation, "2", "packed second turn used the wrong generation");
-  const lifecycleClose = await lifecycleHost.close();
-  assert.equal(lifecycleClose.ok, true, "packed extension host close failed");
-  assert.equal(lifecycleClose.value.alreadyClosed, false, "packed extension host close was not terminal");
+  try {
+    Object.defineProperty(supervisedComponentModule.SupervisedComponent.prototype, "start", {
+      ...facadeStartDescriptor,
+      value() {
+        leakedFacadeComponent = this;
+        throw new Error("poisoned SupervisedComponent.start");
+      },
+    });
+    const lifecycleStart = lifecycleHost.start();
+    assertSupervisorFacadeIsImmutable(lifecycleHost);
+    const lifecycleStartResult = await lifecycleStart;
+    assert.equal(lifecycleStartResult.ok, true, "packed extension host start failed");
+    assert.equal(lifecycleStartResult.value.generation, "1", "packed extension host started at the wrong generation");
+    assert.equal(leakedFacadeComponent, undefined, "facade call leaked its Component");
+    assert.notEqual(lifecycleHost.snapshot, forgedFacadeSnapshot, "facade call returned a forged snapshot");
+
+    const lifecycleTurn = await lifecycleHost.dispatch({
+      instanceId: "packed.instance",
+      generation: "1",
+      expectedRevision: null,
+      payload: { command: "turn" },
+    });
+    assert.equal(lifecycleTurn.ok, false, "packed extension host turn did not complete");
+    assert.equal(lifecycleTurn.error.code, "SYTUI_COMPONENT_TRAP", "packed turn did not trap");
+    mutateTrustedBoundaryAccessors();
+    const lifecycleRestart = await lifecycleHost.restart();
+    assert.equal(lifecycleRestart.ok, true, "packed extension host restart failed");
+    assert.equal(lifecycleRestart.value.generation, "2", "packed extension host restart used the wrong generation");
+    const lifecycleSecondTurn = await lifecycleHost.dispatch({
+      instanceId: "packed.instance",
+      generation: "2",
+      expectedRevision: null,
+      payload: { command: "second-turn" },
+    });
+    assert.equal(lifecycleSecondTurn.ok, true, "packed extension host second turn failed");
+    assert.equal(lifecycleSecondTurn.value.generation, "2", "packed second turn used the wrong generation");
+    const lifecycleClose = await lifecycleHost.close();
+    assert.equal(lifecycleClose.ok, true, "packed extension host close failed");
+    assert.equal(lifecycleClose.value.alreadyClosed, false, "packed extension host close was not terminal");
+  } finally {
+    if (originalMonitorReserveDescriptor === undefined) {
+      delete sharedResidentMemoryMonitor.reserve;
+    } else {
+      Object.defineProperty(
+        sharedResidentMemoryMonitor,
+        "reserve",
+        originalMonitorReserveDescriptor,
+      );
+    }
+    Object.defineProperty(lifecycleGate, "run", lifecycleGateRunDescriptor);
+    Object.defineProperty(
+      lifecycleGatePrototype,
+      "run",
+      lifecycleGatePrototypeRunDescriptor,
+    );
+  }
+  assert.equal(lifecycleGateReplacementCalls, 0, "execution gate replacement was invoked");
+  assert.equal(lifecycleGateInheritedGetterCalls, 0, "execution gate inherited getter was invoked");
+  assert.equal(lifecycleGateInheritedSetterCalls, 0, "execution gate inherited setter was invoked");
+  assert.ok(lifecycleGateCalls > 0, "captured execution gate was never invoked");
+  assert.equal(monitorReserveReplacementCalls, 0, "resident memory monitor replacement was invoked");
 } finally {
   if (lifecycleHost !== undefined && lifecycleHost.snapshot.phase !== "closed") {
     await lifecycleHost.close();

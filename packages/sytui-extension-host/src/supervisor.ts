@@ -46,6 +46,7 @@ import {
 import { decodeCanonicalBase64, sha256Hex } from "./trusted-bytes.ts";
 import { SUPERVISED_COMPONENT_SNAPSHOT } from "./supervisor-base.ts";
 import { canonicalManifestDigest } from "./canonical-manifest.ts";
+import { captureExecutionGate } from "./execution-gate.ts";
 
 const SYSTEM_CLOCK: ComponentHostClock = { now: (): number => Date.now() };
 const REFLECT_APPLY = Reflect.apply;
@@ -316,6 +317,9 @@ function createAdmittedSupervisor(
   const profile = admission.manifest.resourceProfile;
   const profileFailure = productionProfileFailure(profile, admission.manifest.instanceId);
   if (profileFailure !== null) return profileFailure;
+  const admittedExecutionGate = captureExecutionGate(executionGate);
+  if (admittedExecutionGate === null)
+    return executionGateAdmissionFailure(admission.manifest.instanceId);
   const createProcessOptions = (): ProcessRunnerOptions =>
     copyProcessRunnerOptions({
       allowedImports: admission.grant.imports,
@@ -330,7 +334,7 @@ function createAdmittedSupervisor(
     const component = new SupervisedComponent(
       admission,
       runnerSlot.runner,
-      executionGate,
+      admittedExecutionGate,
       clock,
       () =>
         runnerSlot.bind(
@@ -374,6 +378,19 @@ function createAdmittedSupervisor(
   }
   runnerSlot.bind(isolatedRunner);
   return result;
+}
+
+function executionGateAdmissionFailure(instanceId: string): ComponentHostResult<never> {
+  return componentFailure(
+    "SYTUI_COMPONENT_IMPORT_DENIED",
+    "security-refusal",
+    "component.admit",
+    ["an execution gate with an own data run method"],
+    ["missing, inherited, or accessor execution gate run method"],
+    "provide a host-owned execution gate with an own data run method",
+    { instanceId },
+    "never",
+  );
 }
 
 interface RunnerSlot {
