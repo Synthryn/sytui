@@ -96,7 +96,7 @@ export const KeyboardLegend: CatalogueComponent<KeyboardLegendProps> = (
             text: boundedText(emptyLabel, MAX_KEYBOARD_LEGEND_LABEL_LENGTH, "no shortcuts"),
           }),
         ]
-      : renderLegendEntries(visibleItems, source.layerOrder, isExpanded, showLayers);
+      : renderLegendEntries(visibleItems, source.layerOrder, isExpanded, showLayers, safeColumns);
   if (truncated) {
     entries.push(
       NativeText({
@@ -193,8 +193,9 @@ function renderLegendEntries(
   layerOrder: readonly string[],
   expanded: boolean,
   showLayers: boolean,
+  columns: number,
 ): UIElement[] {
-  if (!showLayers) return items.map((item) => legendItem(item, expanded));
+  if (!showLayers) return items.map((item) => legendItem(item, expanded, columns));
   const grouped = new Map<string, KeyboardLegendItem[]>();
   for (const item of items) {
     const layer = item.layer ?? "default";
@@ -213,17 +214,17 @@ function renderLegendEntries(
   for (const layer of order) {
     const group = grouped.get(layer);
     if (group === undefined) continue;
-    entries.push(layerHeading(layer, group.length));
-    entries.push(...group.map((item) => legendItem(item, expanded)));
+    entries.push(layerHeading(layer, group.length, columns));
+    entries.push(...group.map((item) => legendItem(item, expanded, columns)));
   }
   return entries;
 }
 
-function layerHeading(layer: string, count: number): UIElement {
+function layerHeading(layer: string, count: number, columns: number): UIElement {
   const label = boundedText(layer, MAX_KEYBOARD_LEGEND_LABEL_LENGTH, "default");
   return NativeText({
     text: `${label} (${String(count)})`,
-    style: { paint: { emphasis: ["bold"] } },
+    style: { ...boundedLegendTextStyle(columns), paint: { emphasis: ["bold"] } },
     semantics: {
       role: "heading",
       name: label,
@@ -232,7 +233,7 @@ function layerHeading(layer: string, count: number): UIElement {
   });
 }
 
-function legendItem(item: KeyboardLegendItem, expanded: boolean): UIElement {
+function legendItem(item: KeyboardLegendItem, expanded: boolean, columns: number): UIElement {
   const keys = item.keys.length === 0 ? "unbound" : item.keys.join(" / ");
   const label = boundedText(item.label, MAX_KEYBOARD_LEGEND_LABEL_LENGTH, "shortcut");
   const visual = expanded ? `${keys}  ${label}` : `${keys} ${label}`;
@@ -265,12 +266,22 @@ function legendItem(item: KeyboardLegendItem, expanded: boolean): UIElement {
   };
   return NativeView(
     cleanProps({
-      children: NativeText({ text: visual }),
+      children: NativeText({ text: visual, style: boundedLegendTextStyle(columns) }),
       label,
       style,
       semantics,
     }),
   );
+}
+
+function boundedLegendTextStyle(columns: number): UIStyle {
+  if (columns <= 1) return { layout: { overflow: "clip" } };
+  return {
+    layout: {
+      width: { kind: "cells", value: columns },
+      overflow: "clip",
+    },
+  };
 }
 
 function legendStyle(style: UIStyle | undefined, expanded: boolean, columns: number): UIStyle {

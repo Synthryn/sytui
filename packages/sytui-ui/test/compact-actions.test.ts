@@ -147,15 +147,7 @@ describe("@sytui/ui CompactActions", () => {
       pointerRoutes: [{ gesture: "context", button: "secondary" }],
     });
     const backdrop = nodeByName(scene, "close actions");
-    expect(backdrop.bindings).toContainEqual(
-      expect.objectContaining({
-        commandId: "compact-actions.close",
-        pointerRoutes: [
-          { gesture: "activate", button: "primary" },
-          { gesture: "context", button: "secondary" },
-        ],
-      }),
-    );
+    expect(backdrop.bindings).toEqual([]);
   });
 
   it("restores the configured invoker relationship after a controlled close", () => {

@@ -35,6 +35,7 @@ export const List: CatalogueComponent<ListProps> = (props: ListProps): UIElement
     emptyLabel = "no items",
     label = "list",
     navigation = true,
+    focusAllItems = false,
     maxVisibleItems,
     scrollCommandId,
     controller,
@@ -64,6 +65,7 @@ export const List: CatalogueComponent<ListProps> = (props: ListProps): UIElement
     items: uniqueItems,
     label,
     navigation,
+    focusAllItems,
     ownerId: rest.id,
     range,
     routedBindings,
@@ -118,6 +120,7 @@ export type { ListProps };
 interface ListItemRenderOptions {
   readonly activeIndex: number;
   readonly enabledCount: number;
+  readonly focusAllItems: boolean;
   readonly items: ListProps["items"];
   readonly label: string;
   readonly navigation: boolean;
@@ -155,7 +158,10 @@ function renderListItems(options: ListItemRenderOptions): readonly UIElement[] {
             height: cells(item.description === undefined ? 1 : 2),
             overflow: "clip",
           }),
-          { disabled, focusable: !disabled && index === options.activeIndex },
+          {
+            disabled,
+            focusable: !disabled && (options.focusAllItems || index === options.activeIndex),
+          },
         ),
         semantics: withRole(
           withSelection(

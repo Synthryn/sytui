@@ -108,6 +108,7 @@ interface CompactActionRenderState {
   readonly columns: number;
   readonly rows: number;
   readonly label: string;
+  readonly panelLabel: string;
   readonly isExpanded: boolean;
   readonly narrow: boolean;
   readonly drawerOpen: boolean;
@@ -116,6 +117,7 @@ interface CompactActionRenderState {
   readonly triggerDisabled: boolean;
   readonly panelColumns: number;
   readonly panelRows: number;
+  readonly legendRows: number;
   readonly selectedId: UIKey | undefined;
   readonly controller: ListController | undefined;
   readonly drawerController: DialogController | undefined;
@@ -194,14 +196,15 @@ function renderCompactActions(props: ResolvedCompactActionsProps): UIElement {
     emptyLabel: state.emptyLabel,
     id: state.panelId,
     items: state.normalized,
-    label: state.label,
+    label: state.panelLabel,
     maxVisibleItems: state.maxVisibleItems,
     panelRows: state.panelRows,
     scrollCommandId: state.scrollCommandId,
     selectedId: state.selectedId,
     showLegend: state.showLegend,
-    legendExpanded: !state.narrow && state.isExpanded,
+    legendExpanded: true,
     legendLabel: state.legendLabel,
+    legendRows: state.legendRows,
   });
   const trigger = compactTrigger(state);
   const drawer = state.drawerOpen
@@ -224,7 +227,7 @@ function resolveCompactActionState(props: ResolvedCompactActionsProps): CompactA
     items,
     columns,
     rows,
-    label: sourceLabel = "actions",
+    label: sourceLabel,
     expanded,
     focused,
     open = false,
@@ -256,7 +259,16 @@ function resolveCompactActionState(props: ResolvedCompactActionsProps): CompactA
   const enabledCount = normalized.reduce((count, item) => count + (item.disabled ? 0 : 1), 0);
   const triggerDisabled = sourceDisabled || enabledCount === 0;
   const drawerOpen = (drawerController?.snapshot.open ?? open) && !sourceDisabled;
-  const label = boundedText(sourceLabel, MAX_COMPACT_ACTION_LABEL_LENGTH, "actions");
+  const label = boundedText(
+    sourceLabel ?? (id === undefined ? "actions" : String(id)),
+    MAX_COMPACT_ACTION_LABEL_LENGTH,
+    "actions",
+  );
+  const panelLabel = boundedText(
+    sourceLabel ?? "actions",
+    MAX_COMPACT_ACTION_LABEL_LENGTH,
+    "actions",
+  );
   const triggerId = suffixedId(id, "toggle");
   const panelId = suffixedId(id, "panel");
   const drawerId = suffixedId(id, "drawer");
@@ -267,12 +279,13 @@ function resolveCompactActionState(props: ResolvedCompactActionsProps): CompactA
   );
   const safeEmptyLabel = boundedText(emptyLabel, MAX_COMPACT_ACTION_LABEL_LENGTH, "no actions");
   const safeLegendLabel = boundedText(
-    legendLabel ?? `${label} shortcuts`,
+    legendLabel ?? `${panelLabel} shortcuts`,
     MAX_COMPACT_ACTION_LABEL_LENGTH,
     `${label} shortcuts`,
   );
   const panelColumns = narrow ? narrowDrawerWidth(safeColumns, safeColumns) : safeColumns;
-  const panelRows = boundedPanelRows(safeRows, narrow && !drawerOpen && isExpanded, showLegend);
+  const legendRows = boundedLegendRows(normalized, showLegend);
+  const panelRows = boundedPanelRows(safeRows, narrow && !drawerOpen && isExpanded, legendRows);
   const safeToggleCommandId = boundedCommandId(toggleCommandId, "compact-actions.toggle");
   const safeCloseCommandId = boundedCommandId(closeCommandId, "compact-actions.close");
   const safeScrollCommandId = boundedCommandId(scrollCommandId, "compact-actions.scroll");
@@ -281,6 +294,7 @@ function resolveCompactActionState(props: ResolvedCompactActionsProps): CompactA
     columns: safeColumns,
     rows: safeRows,
     label,
+    panelLabel,
     isExpanded,
     narrow,
     drawerOpen,
@@ -289,6 +303,7 @@ function resolveCompactActionState(props: ResolvedCompactActionsProps): CompactA
     triggerDisabled,
     panelColumns,
     panelRows,
+    legendRows,
     selectedId,
     controller,
     maxVisibleItems,
@@ -428,6 +443,7 @@ function actionPanel(options: {
   readonly label: string;
   readonly maxVisibleItems: number | undefined;
   readonly panelRows: number;
+  readonly legendRows: number;
   readonly scrollCommandId: string;
   readonly selectedId: UIKey | undefined;
   readonly showLegend: boolean;
@@ -448,10 +464,10 @@ function actionPanel(options: {
     id: listId,
     label: `${options.label} actions`,
     items: listItems,
+    focusAllItems: true,
     selectedId: options.selectedId,
     controller: options.controller,
     maxVisibleItems: boundedVisibleItems(options.maxVisibleItems, options.panelRows),
-    scrollCommandId: options.scrollCommandId,
     emptyLabel: options.emptyLabel,
     style: {
       layout: {
@@ -481,10 +497,19 @@ function actionPanel(options: {
       id: options.id,
       label: `${options.label} panel`,
       children: panelChildren,
+      bindings: [
+        createActionBinding({
+          commandId: options.scrollCommandId,
+          title: `scroll ${options.label}`,
+          keyboardRoutes: [],
+          pointerRoutes: [{ gesture: "scroll", button: null }],
+        }),
+      ],
       style: mergeInteraction(
         mergeLayout(undefined, {
           direction: "column",
           width: { kind: "percent", basisPoints: 10_000 },
+          height: cells(options.panelRows + options.legendRows),
           overflow: "clip",
         }),
         { disabled: false, focusable: false },
@@ -535,17 +560,6 @@ function compactDrawer(options: {
         interaction: { disabled: false, focusable: false, pointerEvents: "auto" },
       },
       semantics: { role: "region", name: closeLabel },
-      bindings: [
-        createActionBinding({
-          commandId: options.closeCommandId,
-          title: closeLabel,
-          keyboardRoutes: [],
-          pointerRoutes: [
-            { gesture: "activate", button: "primary" },
-            { gesture: "context", button: "secondary" },
-          ],
-        }),
-      ],
     }),
   );
   return Popover({
@@ -627,9 +641,17 @@ function legendItems(items: readonly NormalizedCompactActionItem[]): readonly Ke
   );
 }
 
-function boundedPanelRows(rows: number, reserveTrigger: boolean, showLegend: boolean): number {
-  const reserved = (reserveTrigger ? 1 : 0) + (showLegend ? 1 : 0);
-  return Math.max(1, Math.min(rows, rows - reserved));
+function boundedLegendRows(
+  items: readonly NormalizedCompactActionItem[],
+  showLegend: boolean,
+): number {
+  if (!showLegend) return 0;
+  return Math.max(1, items.length);
+}
+
+function boundedPanelRows(rows: number, reserveTrigger: boolean, legendRows: number): number {
+  const available = Math.max(1, rows - (reserveTrigger ? 1 : 0));
+  return Math.max(1, available - legendRows);
 }
 
 function boundedVisibleItems(value: number | undefined, panelRows: number): number {
