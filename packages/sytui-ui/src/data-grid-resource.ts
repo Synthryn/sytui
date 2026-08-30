@@ -10,10 +10,12 @@ import {
   type DataGridSortDirection,
 } from "./data-grid-source.ts";
 import type { DataGridRow } from "./data-grid-types.ts";
+import { normalizeDataGridResult } from "./data-grid-resource-validation.ts";
 
 const MAX_DATA_GRID_QUERY_LISTENERS = 4_096;
 const MAX_DATA_GRID_QUERY_LENGTH = 4_096;
 const MAX_DATA_GRID_QUERY_COLUMNS = 256;
+const MAX_DATA_GRID_QUERY_IDENTIFIER_LENGTH = 256;
 const DEFAULT_DATA_GRID_QUERY_LIMIT = 16;
 
 /** The caller-owned portion of a bounded query request. */
@@ -316,7 +318,7 @@ export class DataGridQueryResource {
   ): DataGridQuerySnapshot {
     if (!this.isCurrent(generation, abortController)) return this.discardedCompletion();
     try {
-      const result = normalizeResult(value, this.requestFor(generation));
+      const result = normalizeDataGridResult(value, this.requestFor(generation));
       this.#hasRetainedResult = true;
       this.#activeGeneration = undefined;
       this.#abortController = undefined;
@@ -543,57 +545,29 @@ function normalizeQuery(query: DataGridQuery, defaultLimit: number): NormalizedD
   const sortDirection = normalizeSortDirection(query.sortDirection);
   const offset = boundedOffset(query.offset);
   const limit = boundedLimit(query.limit ?? defaultLimit);
-  if (query.sortColumnId !== undefined && typeof query.sortColumnId !== "string") {
-    throw new TypeError("DataGrid query sortColumnId must be text");
-  }
+  const sortColumnId = normalizeIdentifier(query.sortColumnId, "sortColumnId");
+  const activeId = normalizeIdentity(query.activeId, "activeId");
+  const activeRowId = normalizeIdentity(query.activeRowId, "activeRowId");
+  const selectedId = normalizeIdentity(query.selectedId, "selectedId");
   return Object.freeze({
     ...(filterQuery === undefined ? {} : { filterQuery }),
     ...(filterColumnIds === undefined ? {} : { filterColumnIds }),
-    ...(query.sortColumnId === undefined ? {} : { sortColumnId: query.sortColumnId }),
+    ...(sortColumnId === undefined ? {} : { sortColumnId }),
     ...(sortDirection === undefined ? {} : { sortDirection }),
     offset,
     limit,
-    ...(query.activeId === undefined && query.activeRowId === undefined
+    ...(activeId === undefined && activeRowId === undefined
       ? {}
-      : { activeId: query.activeId ?? query.activeRowId }),
-    ...(query.selectedId === undefined ? {} : { selectedId: query.selectedId }),
-  });
-}
-
-function normalizeResult(value: unknown, request: DataGridQueryRequest): DataGridQueryResult {
-  if (!isRecord(value) || !Array.isArray(value.rows)) {
-    throw new TypeError("DataGrid query must return a bounded result");
-  }
-  const totalCount = value.totalCount;
-  if (!isBoundedInteger(totalCount, 0, MAX_DATA_GRID_SOURCE_ROWS)) {
-    throw new RangeError("DataGrid query totalCount is out of bounds");
-  }
-  const rows = Object.freeze(value.rows.slice(0, Math.min(request.limit, totalCount)));
-  const maxStart = Math.max(0, totalCount - (rows.length === 0 ? request.limit : rows.length));
-  const sourceStart = value.start;
-  const start = isBoundedInteger(sourceStart, 0, MAX_DATA_GRID_SOURCE_ROWS)
-    ? Math.min(maxStart, sourceStart)
-    : Math.min(maxStart, request.offset);
-  const end = start + rows.length;
-  const activeIndex = value.activeIndex;
-  const boundedActiveIndex =
-    isBoundedInteger(activeIndex, start, Math.max(start, end - 1)) && activeIndex < end
-      ? activeIndex
-      : undefined;
-  const truncated = value.truncated === true;
-  return Object.freeze({
-    totalCount,
-    start,
-    rows,
-    ...(boundedActiveIndex === undefined ? {} : { activeIndex: boundedActiveIndex }),
-    ...(truncated ? { truncated: true as const } : {}),
+      : { activeId: activeId ?? activeRowId }),
+    ...(selectedId === undefined ? {} : { selectedId }),
   });
 }
 
 function normalizeFilterQuery(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "string") throw new TypeError("DataGrid query filterQuery must be text");
-  const normalized = value.replace(/[\r\n]+/gu, " ").trim();
+  const bounded = value.slice(0, MAX_DATA_GRID_QUERY_LENGTH);
+  const normalized = bounded.replace(/[\r\n]+/gu, " ").trim();
   if (normalized.length === 0) return undefined;
   return Array.from(normalized).slice(0, MAX_DATA_GRID_QUERY_LENGTH).join("");
 }
@@ -602,13 +576,34 @@ function normalizeColumnIds(value: readonly string[] | undefined): readonly stri
   if (value === undefined) return undefined;
   if (!Array.isArray(value)) throw new TypeError("DataGrid query filterColumnIds must be an array");
   const normalized: string[] = [];
-  for (const column of value.slice(0, MAX_DATA_GRID_QUERY_COLUMNS)) {
-    if (typeof column !== "string") {
+  const count = Math.min(value.length, MAX_DATA_GRID_QUERY_COLUMNS);
+  for (let index = 0; index < count; index += 1) {
+    const column = normalizeIdentifier(value[index], `filterColumnIds[${String(index)}]`);
+    if (column === undefined) {
       throw new TypeError("DataGrid query filterColumnIds must contain text");
     }
     normalized.push(column);
   }
   return Object.freeze(normalized);
+}
+
+function normalizeIdentifier(value: unknown, field: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") throw new TypeError(`DataGrid query ${field} must be text`);
+  if (value.length > MAX_DATA_GRID_QUERY_IDENTIFIER_LENGTH) {
+    throw new RangeError(
+      `DataGrid query ${field} exceeds ${MAX_DATA_GRID_QUERY_IDENTIFIER_LENGTH} characters`,
+    );
+  }
+  return value;
+}
+
+function normalizeIdentity(value: unknown, field: string): UIKey | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") {
+    throw new TypeError(`DataGrid query ${field} must be a string, number, or bigint`);
+  }
+  return value;
 }
 
 function normalizeSortDirection(
@@ -652,10 +647,6 @@ function emptyResult(): DataGridQueryResult {
 
 function describeQueryError(_cause: unknown): string {
   return "query unavailable";
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isPromiseLike(value: unknown): value is PromiseLike<unknown> {

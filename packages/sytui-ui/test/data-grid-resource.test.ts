@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   createDataGridQueryResource,
   DataGrid,
+  type DataGridCell,
+  type DataGridRichCell,
   type DataGridQueryResult,
+  type DataGridQuery,
+  type DataGridQueryRequest,
   type DataGridRow,
 } from "../src/index.ts";
 
@@ -45,6 +49,16 @@ function result(
 function required<Value>(value: Value | undefined): Value {
   if (value === undefined) throw new Error("missing test value");
   return value;
+}
+
+function firstCell(dataGridRow: DataGridRow | undefined): DataGridCell {
+  if (dataGridRow === undefined) throw new Error("missing test row");
+  if (isCellArray(dataGridRow.cells)) return dataGridRow.cells[0] ?? undefined;
+  return dataGridRow.cells["0"] ?? undefined;
+}
+
+function isCellArray(value: DataGridRow["cells"]): value is readonly DataGridCell[] {
+  return Array.isArray(value);
 }
 
 describe("DataGridQueryResource", () => {
@@ -320,5 +334,113 @@ describe("DataGridQueryResource", () => {
     expect(grid.children.slice(1).map((child) => child.props.id)).toEqual(
       expect.arrayContaining(["bounded-async-grid:data-grid-row:key-row-300"]),
     );
+  });
+
+  it("rejects malformed rows and cells in an error snapshot", async () => {
+    const missingId: DataGridRow = { id: "row-0", cells: [] };
+    Object.defineProperty(missingId, "id", { value: undefined });
+    const invalidCell: DataGridRow = { id: "row-0", cells: [] };
+    Object.defineProperty(invalidCell, "cells", { value: [Symbol("invalid cell")] });
+    const invalidMapCell: DataGridRow = { id: "row-0", cells: {} };
+    Object.defineProperty(invalidMapCell.cells, "value", {
+      value: { invalid: true },
+      enumerable: true,
+    });
+    const invalidRich: DataGridRichCell = {};
+    Object.defineProperty(invalidRich, "text", { value: 42, enumerable: true });
+    const invalidRichRow: DataGridRow = { id: "row-0", cells: [invalidRich] };
+    const malformed: readonly DataGridRow[][] = [
+      [missingId],
+      [invalidCell],
+      [invalidMapCell],
+      [invalidRichRow],
+    ];
+    for (const rows of malformed) {
+      let calls = 0;
+      const resource = createDataGridQueryResource({
+        reader: () => {
+          calls += 1;
+          return { totalCount: 1, start: 0, rows };
+        },
+      });
+
+      await expect(resource.request({ limit: 1 })).resolves.toMatchObject({
+        kind: "error",
+        status: "error",
+        rows: [],
+      });
+      expect(calls).toBe(1);
+    }
+  });
+
+  it("owns and freezes retained rows, cells, and rich cell values", async () => {
+    const rich = {
+      text: "before",
+      value: "value-before",
+      style: { layout: { gap: 1 } },
+    };
+    const sourceCells = [rich];
+    const sourceRow = { id: "row-0", cells: sourceCells };
+    const resource = createDataGridQueryResource({
+      reader: () => ({ totalCount: 1, start: 0, rows: [sourceRow] }),
+    });
+
+    const ready = await resource.request({ limit: 1 });
+    const snapshotRow = ready.rows[0];
+    const snapshotCell = firstCell(snapshotRow);
+    expect(ready.kind).toBe("ready");
+    expect(snapshotRow).not.toBe(sourceRow);
+    expect(snapshotRow?.cells).not.toBe(sourceCells);
+    expect(snapshotCell).not.toBe(rich);
+    expect(snapshotCell).toMatchObject({ text: "before", value: "value-before" });
+    expect(Object.isFrozen(snapshotRow)).toBe(true);
+    expect(Object.isFrozen(snapshotRow?.cells)).toBe(true);
+    expect(Object.isFrozen(snapshotCell)).toBe(true);
+    rich.text = "after";
+    rich.value = "value-after";
+    rich.style.layout.gap = 9;
+    sourceCells[0] = { text: "replacement" };
+    expect(snapshotCell).toMatchObject({ text: "before", value: "value-before" });
+    expect(snapshotCell).toMatchObject({ style: { layout: { gap: 1 } } });
+  });
+
+  it("bounds query text before normalization and rejects oversized identifiers", async () => {
+    const requests: DataGridQueryRequest[] = [];
+    const resource = createDataGridQueryResource({
+      reader: (request) => {
+        requests.push(request);
+        return { totalCount: 0, start: 0, rows: [] };
+      },
+    });
+    await expect(
+      resource.request({ filterQuery: `${"x".repeat(1_000_000)}\nready` }),
+    ).resolves.toMatchObject({ kind: "ready" });
+    expect(requests[0]?.filterQuery?.length).toBe(4_096);
+
+    const oversizedSort = await resource.request({ sortColumnId: "x".repeat(1_000_000) });
+    expect(oversizedSort).toMatchObject({ kind: "error", status: "error" });
+    const oversizedFilter = await resource.request({ filterColumnIds: ["x".repeat(1_000_000)] });
+    expect(oversizedFilter).toMatchObject({ kind: "error", status: "error" });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("rejects non-string, non-number, and non-bigint query identities", async () => {
+    const fields = ["activeId", "activeRowId", "selectedId"] as const;
+    for (const field of fields) {
+      let calls = 0;
+      const resource = createDataGridQueryResource({
+        reader: () => {
+          calls += 1;
+          return { totalCount: 0, start: 0, rows: [] };
+        },
+      });
+      const query: DataGridQuery = {};
+      Object.defineProperty(query, field, { value: {}, enumerable: true });
+      await expect(resource.request(query)).resolves.toMatchObject({
+        kind: "error",
+        status: "error",
+      });
+      expect(calls).toBe(0);
+    }
   });
 });
