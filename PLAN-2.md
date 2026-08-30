@@ -133,6 +133,29 @@ and cross-surface leverage rather than experiment order.
   focus-return tests compare text capture with the visible cell frame; a fresh
   viewer confirms no covered text survives.
 
+## BETA-009 - Make named style conditions type-sound
+
+- **Problem:** The bounded `className` and non-optional `cx` correction passes
+  packed strict consumers, but the public named-condition template accepts
+  empty and colon-containing prefixes such as `@:bg-accent` that the runtime
+  utility parser rejects.
+- **Evidence:** E-017's original TS2820 proof, V009B's passing packed consumer,
+  and routine batch review with concrete compile/runtime counterexamples.
+- **Affected area:** JSX/facade style token types and compile-time negatives.
+- **Severity / priority:** P2 / medium; strict typing must not accept values that
+  fail during rendering.
+- **Recommended direction:** Require a non-empty, colon-free valid condition
+  identifier or derive the prefix from the declared condition vocabulary while
+  preserving valid forms such as `@compact:bg-accent`.
+- **Originating experiments:** E-017; review R-BETA-A.
+- **Independent evidence:** 1 beta consumer, 1 packed validator, and 1 reviewer.
+- **OpenTUI comparison:** OpenTUI accepts ordinary style objects but offers a
+  less semantic theme contract; no equivalent named-condition type exists.
+- **Validation criteria:** Clean strict consumers accept valid named conditions
+  and reject bare `@`, empty, embedded-colon, invalid-identifier, whitespace,
+  invalid-token, and overlong sequences; runtime/type vocabulary agrees without
+  assertions or suppressions.
+
 ## BETA-010 - Publish the extension happy path and field diagnostics
 
 - **Problem:** The packed public APIs can construct, admit, run, restart, and
