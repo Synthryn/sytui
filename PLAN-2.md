@@ -402,3 +402,42 @@ and cross-surface leverage rather than experiment order.
   keyboard/pointer range parity, stable identity, accessibility, virtual read
   bounds, resize, malformed data, scrolling, and 20-column captures pass under
   fresh independent validation.
+
+## BETA-018 - Stack notifications without visual or hit-test occlusion
+
+- **Problem:** `ToastStack` represents every notice as a separate same-origin
+  system overlay. Two or more notices occupy identical geometry and z-index,
+  so only the newest is painted and pointer-reachable even though all remain in
+  the semantic tree and keyboard traversal can reach a covered dismiss action.
+- **Evidence:** E-054 first encountered self-occlusion in a timed notification
+  center and replaced public Toasts with inline Panels. V037 then reproduced
+  one, two, and four notices with public `ToastStack` and direct `Stack`
+  composition at 80 and 20 columns: all sibling overlay roots resolved to
+  `(0,0)` with identical dimensions/z-index, final frames contained only the
+  newest notice, keyboard Escape reached the first semantic dismiss action,
+  and a click at its bounds hit the last notice instead. Thirty-six exact
+  text/ANSI/PNG/geometry artifacts were retained and representative PNGs were
+  independently viewed.
+- **Affected area:** Toast/ToastStack composition, overlay planning, native
+  paint geometry, hit testing, focus/action parity, and visual diagnostics.
+- **Severity / priority:** P1 / high; documented queued notifications become
+  invisible and pointer-inaccessible while semantic input targets disagree
+  with the visible surface.
+- **Recommended direction:** Make `ToastStack` own one bounded system overlay
+  containing normal-flow non-overlay toast bodies with stable per-item action
+  identities, or add an explicit sibling-overlay stacking contract propagated
+  consistently through layout, native paint, hit geometry, and semantics. Keep
+  independently authored `Toast` overlays overlay-like unless a broader public
+  placement contract is deliberately introduced.
+- **Originating experiments:** E-054; focused regression V037.
+- **Independent evidence:** 2 independent reporters; V037 covered 12 public
+  render cases, exact geometry/native witnesses, and keyboard/pointer routing.
+- **OpenTUI comparison:** E-055 also required application-owned overlay/timer
+  policy, but its authored notification stack produced seven readable viewed
+  frames. This does not establish a general overlay winner.
+- **Validation criteria:** One, two, four, and bounded-overflow notification
+  queues at 20 and 80 columns render every retained notice at distinct visible
+  geometry; keyboard and pointer dismiss/action routes resolve the same stable
+  item; gaps, eviction, resize, focus pause/return, announcements, transparent
+  regions, captureText/native frames, and close cleanup pass. A fresh packed
+  consumer views wide and 20-column states with no application positioning.
