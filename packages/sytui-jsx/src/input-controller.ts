@@ -19,11 +19,29 @@ export function retainInputController(
 ): UIElement {
   if (element.kind !== "input") throw new TypeError("input controller metadata requires an input");
   if (element.props.id !== undefined) return element;
+  return retainInputControllerMetadata(element, controller, multiline);
+}
+
+/** Retain controller metadata even when a renderer has assigned a scene ID. */
+export function retainInputControllerMetadata(
+  element: UIElement,
+  controller: object,
+  multiline = false,
+): UIElement {
+  if (element.kind !== "input") throw new TypeError("input controller metadata requires an input");
   metadataByElement.set(
     element,
     Object.freeze({ controller, ...(multiline ? { multiline: true } : {}) }),
   );
   return element;
+}
+
+/** Preserve retained controller metadata when a renderer clones an input. */
+export function copyInputControllerMetadata(source: UIElement, target: UIElement): UIElement {
+  const metadata = metadataByElement.get(source);
+  if (metadata === undefined) return target;
+  metadataByElement.set(target, metadata);
+  return target;
 }
 
 /** Read non-serialized input metadata while constructing the facade bindings. */

@@ -16,6 +16,7 @@ import type {
   ComponentTestError,
   ComponentTestErrorCode,
   ComponentTestInput,
+  ComponentTestInputBinding,
   ComponentTestNativeOutput,
   ComponentTestOutput,
   ComponentTestPointerInput,
@@ -38,6 +39,10 @@ import {
 } from "./component-renderer-errors.ts";
 import { elementFromInput, isAppSource, outputFor } from "./component-renderer-helpers.ts";
 import { ComponentTestInteraction } from "./component-renderer-interaction.ts";
+import {
+  createComponentTestInputBindingManager,
+  type ComponentTestInputBindingManager,
+} from "./component-renderer-input-attachments.ts";
 import { prepareComponentRender } from "./component-renderer-commit.ts";
 import {
   NativeComponentRenderer,
@@ -69,12 +74,16 @@ export class ComponentTestRenderer<State = unknown> {
   #constructing = true;
   readonly #semanticTrace = new ComponentTestSemanticTrace();
   #native: NativeComponentRenderer | null = null;
+  readonly #inputBindingManager: ComponentTestInputBindingManager;
+  #inputBindings: readonly ComponentTestInputBinding[];
 
   constructor(input: ComponentTestInput<State>, options: ComponentTestRendererOptions = {}) {
     this.#options = Object.freeze({
       ...options,
       actionPolicy: checkedActionPolicy(options.actionPolicy),
     });
+    this.#inputBindingManager = createComponentTestInputBindingManager(options.inputBindings ?? []);
+    this.#inputBindings = this.#inputBindingManager.bindings();
     const source = isAppSource<State>(input) ? input : null;
     this.#source = source;
     try {
@@ -114,6 +123,7 @@ export class ComponentTestRenderer<State = unknown> {
           this.captureInteractionError(operation, received, cause),
         captureResizeFailure: (error) => this.#captureFailure(error),
         flush: () => this.#flushNow(),
+        getInputBindings: () => this.#inputBindings,
         getOutput: () => this.#output,
         getScene: () => this.scene,
         isConstructing: () => this.#constructing,
@@ -271,6 +281,7 @@ export class ComponentTestRenderer<State = unknown> {
       causes.push(cause);
     }
     this.#native = null;
+    this.#inputBindingManager.dispose();
     try {
       this.#source?.dispose();
     } catch (error: unknown) {
@@ -358,7 +369,7 @@ export class ComponentTestRenderer<State = unknown> {
   }
 
   #markDirtyIfDynamic(): void {
-    if (this.#source !== null || (this.#options.inputBindings?.length ?? 0) > 0) this.#markDirty();
+    if (this.#source !== null || this.#inputBindings.length > 0) this.#markDirty();
   }
 
   async #waitForScheduled(): Promise<void> {
@@ -435,11 +446,17 @@ export class ComponentTestRenderer<State = unknown> {
   }
 
   private currentElement(): UIElement {
-    if (this.#source === null) {
-      if (this.#element === null) throw new Error("component test root is missing");
-      return this.#element;
-    }
-    return this.#source.render(this.#source.getSnapshot(), { viewport: this.#viewport });
+    const element =
+      this.#source === null
+        ? (() => {
+            if (this.#element === null) throw new Error("component test root is missing");
+            return this.#element;
+          })()
+        : this.#source.render(this.#source.getSnapshot(), { viewport: this.#viewport });
+    const discovered = this.#inputBindingManager.discover(element);
+    this.#inputBindings = this.#inputBindingManager.bindings();
+    this.#interaction?.setInputBindings(this.#inputBindings);
+    return discovered;
   }
 
   #recordReceipt(receipt: InputInteractionReceipt): void {
@@ -543,6 +560,7 @@ export class ComponentTestRenderer<State = unknown> {
       causes.push(cause);
     }
     this.#native = null;
+    this.#inputBindingManager.dispose();
     try {
       this.#source?.dispose();
     } catch (cause: unknown) {

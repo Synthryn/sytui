@@ -1,20 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "@sytui/controllers";
 import type { InputInteractionReceipt } from "@sytui/host-node";
-import { Input as NativeInput, type UIElement } from "@sytui/jsx";
+import { Input as NativeInput, retainInputController, type UIElement } from "@sytui/jsx";
 
 import { renderComponent, type ComponentTestResult } from "../src/index.ts";
 
 function Input(props: {
   readonly controller: TextInputController;
-  readonly id: bigint;
+  readonly id?: bigint;
   readonly multiline?: boolean;
 }): UIElement {
   const { controller, id, multiline = false } = props;
   const snapshot = controller.snapshot;
-  return NativeInput({
+  const element = NativeInput({
     cursor: snapshot.cursor,
-    id,
+    ...(id === undefined ? {} : { id }),
     multiline,
     selectionEnd: snapshot.selectionEnd,
     selectionStart: snapshot.selectionStart,
@@ -28,6 +28,7 @@ function Input(props: {
     },
     value: snapshot.value,
   });
+  return retainInputController(element, controller, multiline);
 }
 
 function handled(result: ComponentTestResult<InputInteractionReceipt>): boolean {
@@ -36,6 +37,18 @@ function handled(result: ComponentTestResult<InputInteractionReceipt>): boolean 
 }
 
 describe("component test editor keyboard bridge", () => {
+  it("discovers a retained controller without an explicit scene binding", async () => {
+    const controller = new TextInputController();
+    const renderer = renderComponent(() => Input({ controller }));
+
+    const input = renderer.screen.getByRole("textbox", { name: "input" });
+    expect(input.nodeId).toBe("9223372036854775808");
+    expect((await renderer.user.clickTarget(input)).ok).toBe(true);
+    expect((await renderer.user.fill("discovered")).ok).toBe(true);
+    expect(controller.snapshot.value).toBe("discovered");
+    expect(renderer.dispose().ok).toBe(true);
+  });
+
   it("types through the text route and fills through bounded edit commands", async () => {
     const controller = new TextInputController({ value: "draft" });
     const renderer = renderComponent(() => Input({ id: 4n, controller }), {

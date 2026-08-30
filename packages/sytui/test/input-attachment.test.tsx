@@ -5,6 +5,7 @@ import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "@sytui/controllers";
 import { Editor, Input, SecretInput } from "@sytui/ui";
+import { inputControllerMetadataFor } from "@sytui/jsx";
 
 import {
   attachInput,
@@ -80,6 +81,18 @@ function hostileAttachmentController(unsubscribe: () => void): SytuiInputAttachm
 }
 
 describe("facade input attachments", () => {
+  it("retains the attachment controller when the input already has metadata", () => {
+    const inputController = new TextInputController();
+    const attachmentController = new TextInputController();
+    const attached = createInputRef(attachmentController).attach(
+      Input({ controller: inputController, label: "input" }),
+    );
+
+    expect(inputControllerMetadataFor(attached)).toMatchObject({
+      controller: attachmentController,
+    });
+  });
+
   it("owns IDs, focus, controller invalidation, and cleanup for two inputs", async () => {
     const first = new TextInputController();
     const second = new TextInputController();

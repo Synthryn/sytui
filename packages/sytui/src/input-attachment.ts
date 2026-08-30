@@ -1,4 +1,8 @@
-import { inputControllerMetadataFor, type UIElement } from "@sytui/jsx";
+import {
+  inputControllerMetadataFor,
+  retainInputControllerMetadata,
+  type UIElement,
+} from "@sytui/jsx";
 import type { AppSource } from "./public-types.ts";
 import {
   dispatchInputController,
@@ -149,6 +153,11 @@ function attachElement(element: UIElement, record: AttachmentRecord): UIElement 
     ...target.element,
     props: Object.freeze({ ...target.element.props, id: record.nodeId }),
   });
+  retainInputControllerMetadata(
+    attachedTarget,
+    record.controller,
+    record.multiline ?? target.element.props.multiline === true,
+  );
   const attached = replaceInputTarget(element, target.path, attachedTarget);
   attachmentByElement.set(attached, record);
   return attached;

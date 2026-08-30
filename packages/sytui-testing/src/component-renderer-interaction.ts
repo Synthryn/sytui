@@ -53,6 +53,7 @@ import {
 
 export interface ComponentTestInteractionCallbacks {
   readonly options: ComponentTestRendererOptions;
+  readonly getInputBindings: () => readonly ComponentTestInputBinding[];
   readonly viewport: ComponentTestViewport;
   readonly routeGeneration: string;
   readonly getOutput: () => ComponentTestOutput | null;
@@ -78,7 +79,7 @@ export class ComponentTestInteraction {
   readonly #options: ComponentTestRendererOptions;
   readonly #focus: FocusManager;
   readonly #host: InputInteractionHost;
-  readonly #inputUnsubscribers: (() => void)[] = [];
+  readonly #inputSubscriptions = new Map<object, () => void>();
   #dispatchTail: Promise<void> | null = null;
   #pendingResizeCallbacks: Promise<ComponentTestError | null>[] = [];
   #pendingActionError: Error | null = null;
@@ -100,7 +101,7 @@ export class ComponentTestInteraction {
       callbacks.routeGeneration,
     );
     try {
-      for (const binding of this.#options.inputBindings ?? []) this.#subscribeInput(binding);
+      this.setInputBindings(callbacks.getInputBindings());
     } catch (cause: unknown) {
       this.disposeSubscriptions();
       throw cause;
@@ -300,7 +301,7 @@ export class ComponentTestInteraction {
 
   syncInputFocus(): void {
     const focused = this.#focusedInputBinding();
-    for (const binding of this.#options.inputBindings ?? []) {
+    for (const binding of this.#callbacks.getInputBindings()) {
       const shouldFocus = binding === focused;
       const isFocused = binding.controller.snapshot.focused;
       if (shouldFocus === isFocused) continue;
@@ -322,7 +323,9 @@ export class ComponentTestInteraction {
 
   disposeSubscriptions(): unknown[] {
     const causes: unknown[] = [];
-    for (const unsubscribe of this.#inputUnsubscribers.splice(0)) {
+    const subscriptions = [...this.#inputSubscriptions.values()];
+    this.#inputSubscriptions.clear();
+    for (const unsubscribe of subscriptions) {
       try {
         unsubscribe();
       } catch (cause: unknown) {
@@ -400,6 +403,20 @@ export class ComponentTestInteraction {
       if (handler !== undefined) {
         await handler(actionContext(invocation, target, semanticCommandId, pointer));
         actionHandled = true;
+      } else if (semanticCommandId === "input.focus") {
+        const nodeId = target?.nodeId ?? targetId;
+        const binding =
+          nodeId === null || nodeId === undefined
+            ? undefined
+            : this.#callbacks.getInputBindings().find((candidate) => candidate.nodeId === nodeId);
+        if (binding !== undefined) {
+          const focused = binding.controller.dispatch({
+            kind: "command",
+            commandId: "input.focus",
+          });
+          if (!focused.ok) throw new Error(focused.error.code);
+          actionHandled = true;
+        }
       }
     }
     if (this.#options.onCommand !== undefined) await this.#options.onCommand(invocation);
@@ -499,23 +516,87 @@ export class ComponentTestInteraction {
     return true;
   }
 
-  #subscribeInput(binding: ComponentTestInputBinding): void {
-    if (!isNodeId(binding.nodeId))
-      throw new ComponentTestRendererException(
-        inputError(
-          "render.input-binding",
-          ["a non-negative uint64 node ID"],
-          [String(binding.nodeId)],
-          "bind an existing input node",
-        ),
-      );
-    const unsubscribe = binding.controller.subscribe(() => this.#callbacks.markDirty());
-    this.#inputUnsubscribers.push(unsubscribe);
+  setInputBindings(bindings: readonly ComponentTestInputBinding[]): void {
+    const nextControllers = new Set<object>();
+    const nextNodeIds = new Set<bigint>();
+    for (const binding of bindings) {
+      if (!isNodeId(binding.nodeId)) {
+        throw new ComponentTestRendererException(
+          inputError(
+            "render.input-binding",
+            ["a non-negative uint64 node ID"],
+            [String(binding.nodeId)],
+            "bind an existing input node",
+          ),
+        );
+      }
+      if (nextNodeIds.has(binding.nodeId)) {
+        throw new ComponentTestRendererException(
+          inputError(
+            "render.input-binding",
+            ["unique input node IDs"],
+            [String(binding.nodeId)],
+            "bind each input node once",
+          ),
+        );
+      }
+      nextNodeIds.add(binding.nodeId);
+      if (nextControllers.has(binding.controller)) {
+        throw new ComponentTestRendererException(
+          inputError(
+            "render.input-binding",
+            ["unique input controllers"],
+            ["duplicate controller"],
+            "bind each input controller once",
+          ),
+        );
+      }
+      nextControllers.add(binding.controller);
+    }
+
+    const added = new Map<object, () => void>();
+    try {
+      for (const binding of bindings) {
+        if (this.#inputSubscriptions.has(binding.controller)) continue;
+        added.set(
+          binding.controller,
+          binding.controller.subscribe(() => this.#callbacks.markDirty()),
+        );
+      }
+    } catch (cause: unknown) {
+      const cleanupFailures: unknown[] = [];
+      for (const unsubscribe of added.values()) {
+        try {
+          unsubscribe();
+        } catch (cleanupCause: unknown) {
+          cleanupFailures.push(cleanupCause);
+        }
+      }
+      if (cleanupFailures.length === 0) throw cause;
+      throw new AggregateError([cause, ...cleanupFailures], "component test input cleanup failed");
+    }
+
+    const removalFailures: unknown[] = [];
+    for (const [controller, unsubscribe] of this.#inputSubscriptions) {
+      if (nextControllers.has(controller)) continue;
+      try {
+        unsubscribe();
+      } catch (cause: unknown) {
+        removalFailures.push(cause);
+      }
+      this.#inputSubscriptions.delete(controller);
+    }
+    for (const [controller, unsubscribe] of added) {
+      this.#inputSubscriptions.set(controller, unsubscribe);
+    }
+    if (removalFailures.length > 0) {
+      throw new AggregateError(removalFailures, "component test input cleanup failed");
+    }
   }
 
   #focusedInputBinding(): ComponentTestInputBinding | undefined {
     const focused = this.#host.snapshot.focusedNodeId;
     if (focused === null) return undefined;
-    return (this.#options.inputBindings ?? []).find((binding) => binding.nodeId === focused);
+    return this.#callbacks.getInputBindings().find((binding) => binding.nodeId === focused);
   }
 }

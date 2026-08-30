@@ -58,7 +58,12 @@ export type { InputSelection, InputSelectionViewport } from "./input-selection.t
 export type { SemanticProjection, SemanticProjectionOptions } from "./semantic.ts";
 export { semanticArtifactsForScene } from "./semantic-artifacts.ts";
 export type { SemanticArtifacts } from "./semantic-artifacts.ts";
-export { inputControllerMetadataFor, retainInputController } from "./input-controller.ts";
+export {
+  copyInputControllerMetadata,
+  inputControllerMetadataFor,
+  retainInputController,
+  retainInputControllerMetadata,
+} from "./input-controller.ts";
 export type { UIInputControllerMetadata } from "./input-controller.ts";
 export {
   decodeSliceMutationBatch,
