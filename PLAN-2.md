@@ -331,3 +331,44 @@ and cross-surface leverage rather than experiment order.
   the underlying content, nested overlays compose by ownership, pointer hits
   and focus remain scoped, caller style overrides work, and exact text/cell/
   readable artifacts agree under independent visual inspection.
+
+## BETA-024 - Unify keymap and semantic action dispatch
+
+- **Problem:** A compiled keymap and rendered Button cannot share one semantic
+  command ID without generic artifact rejection. Splitting the IDs admits the
+  app, but when any scene command target exists the keymap route reports
+  `handled: true` while invoking neither the configured keymap action nor the
+  semantic target action; applications must duplicate the reducer in
+  `interactionOptions.onCommand`.
+- **Evidence:** Focused validator V048 installed an exact offline packed closure
+  at current dev `021468f6` and compared five minimal public cases. Shared ID
+  `diagnostic.ping` failed at start with `SYTUI_APP_ARTIFACT_FAILURE`. Distinct
+  `hotkey.ping` returned a handled receipt with zero action calls and unchanged
+  state when a Button existed, while the same keymap/action ran when the Button
+  was removed. Manual `onCommand` mutation was the only working scene-target
+  workaround. Three process runs produced identical receipt hashes.
+- **Affected area:** Keymap compilation, high-level artifact admission, semantic
+  command targets, action registry, keyboard/pointer convergence, `onCommand`,
+  receipts, legends, and error diagnostics.
+- **Severity / priority:** P1 / immediate interaction correctness and adoption
+  blocker; a truthful handled receipt must not silently skip application state.
+- **Recommended direction:** Establish one checked semantic command identity
+  across keymaps, actions, and component targets, with exactly-once dispatch
+  through the configured action registry. If internal artifact namespaces must
+  remain distinct, expose typed IDs plus an explicit mapping rather than forcing
+  aliases. Make `onCommand` an observation/extension hook, not a second reducer,
+  and report exact bounded artifact kinds/IDs for genuine conflicts.
+- **Originating experiments:** Focused validator V048; candidate from excluded
+  E-082 is not counted as evidence.
+- **Independent evidence:** 1 exact current-dev packed validator, five control
+  cases, and three byte-identical repeated runs.
+- **OpenTUI comparison:** No equivalent keymap/action-identity control has been
+  run; do not infer comparative superiority.
+- **Validation criteria:** A fresh packed app uses one ID for keymap, Button,
+  action, and visible legend; startup succeeds, keyboard and pointer each invoke
+  the action exactly once, state publishes once, and receipts name the same
+  semantic command/target. Multiple scene targets, focus scopes, async actions,
+  cancellation, resize, duplicate definitions, hostile handlers, and sync/
+  async dispatch return truthful typed results. No manual `onCommand` reducer,
+  alias ID, unmanaged action, numeric scene ID, or generic artifact failure is
+  required, and the behavior passes real PTY plus component-driver validation.
