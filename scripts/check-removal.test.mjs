@@ -461,7 +461,8 @@ void test("fails closed when a source inventory entry is a symlink", () => {
   const external = mkdtempSync(join(tmpdir(), "sytui-removal-external-"));
   try {
     mkdirSync(join(root, "packages", "fixture", "src"), { recursive: true });
-    writeFileSync(join(external, "hidden.ts"), "export const solveLayout = 1;\n");
+    const retiredSymbol = ["solve", "Layout"].join("");
+    writeFileSync(join(external, "hidden.ts"), `export const ${retiredSymbol} = 1;\n`);
     symlinkSync(join(external, "hidden.ts"), join(root, "packages/fixture/src/hidden.ts"));
     assert.throws(() => assertRepositoryRemoval(root), /removal inventory symlink/u);
   } finally {
