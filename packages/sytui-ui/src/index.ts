@@ -90,6 +90,7 @@ import {
   shellStyle,
 } from "./shell-render-helpers.ts";
 import { registerCatalogueComponents } from "./catalogue/registry.ts";
+export type * from "./data-grid.ts";
 export {
   createDataGridDataSource,
   createDataGridSource,
@@ -100,6 +101,8 @@ export {
 export type {
   DataGridDataSource,
   DataGridDataSourceOptions,
+  DataGridAsyncQueryReader,
+  DataGridSyncQueryReader,
   DataGridQueryReader,
   DataGridQueryRequest,
   DataGridQueryResult,
@@ -107,6 +110,7 @@ export type {
   DataGridSource,
   DataGridSourceOptions,
 } from "./data-grid-source.ts";
+export * from "./data-grid-resource.ts";
 export {
   collectionActionId,
   collectionActionIdForNode,

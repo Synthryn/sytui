@@ -298,8 +298,9 @@ and responsive contracts:
   `WhichKey`.
 - Bounded data surfaces: `DataGrid`, `VirtualizedList`, and
   `createVirtualizedList` for keyed sources whose logical size can be much
-  larger than the rendered viewport. `ThemePicker` is the catalogue theme
-  selection surface.
+  larger than the rendered viewport. `DataGridQueryResource` owns asynchronous
+  query cancellation and retained page snapshots for `DataGrid`. `ThemePicker`
+  is the catalogue theme selection surface.
 
 Every exported catalogue component has a corresponding props type. Controllers
 are optional for static surfaces and provide retained selection, editing,

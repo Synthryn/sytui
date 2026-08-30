@@ -1,6 +1,7 @@
 import type { StyleClassName, UIChild, UICommonProps, UIKey, UIStyle } from "@sytui/jsx";
 import type { TableController } from "@sytui/controllers";
 import type { DataGridSource } from "./data-grid-source.ts";
+import type { DataGridQueryResource } from "./data-grid-resource.ts";
 
 export type DataGridCellValue = string | number | bigint | boolean | null | undefined;
 
@@ -94,15 +95,19 @@ interface DataGridSharedProps extends UICommonProps {
   readonly maxVisibleRows?: number;
   readonly maxVisibleItems?: number;
   readonly rowCommandId?: string;
+  /** Message shown while a query resource is loading. */
+  readonly loadingLabel?: string;
+  /** Message shown when a query resource fails. */
+  readonly errorLabel?: string;
   readonly emptyLabel?: string;
   readonly navigation?: boolean;
   readonly controller?: TableController;
 }
 
 /**
- * A grid has at most one row authority. Eager rows, a lazy source, and the
- * source alias are separate branches so callers cannot accidentally combine
- * authorities while still allowing an empty grid during loading.
+ * A grid has at most one row authority. Eager rows, a lazy source, and a
+ * retained query resource are separate branches so callers cannot accidentally
+ * combine authorities while still allowing an empty grid during loading.
  */
 export type DataGridProps = DataGridSharedProps &
   (
@@ -111,23 +116,34 @@ export type DataGridProps = DataGridSharedProps &
         readonly rows: readonly DataGridRow[];
         readonly source?: never;
         readonly dataSource?: never;
+        readonly queryResource?: never;
       }
     | {
         /** Lazy source path; query and identity work remain outside the renderer. */
         readonly rows?: never;
         readonly source: DataGridSource;
         readonly dataSource?: never;
+        readonly queryResource?: never;
       }
     | {
         /** Alias retained for callers that name the source explicitly. */
         readonly rows?: never;
         readonly source?: never;
         readonly dataSource: DataGridSource;
+        readonly queryResource?: never;
+      }
+    | {
+        /** Retained asynchronous query state; callers subscribe and re-render. */
+        readonly rows?: never;
+        readonly source?: never;
+        readonly dataSource?: never;
+        readonly queryResource: DataGridQueryResource;
       }
     | {
         /** Empty/loading state with no row authority yet. */
         readonly rows?: never;
         readonly source?: never;
         readonly dataSource?: never;
+        readonly queryResource?: never;
       }
   );
