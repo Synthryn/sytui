@@ -4,28 +4,6 @@ This file contains only deduplicated, executable product work promoted from
 independent beta-testing evidence. Prioritize by user impact, evidence quality,
 and cross-surface leverage rather than experiment order.
 
-## BETA-002 - Contain terminal styles across incremental repaint boundaries
-
-- **Problem:** After Tab and Enter update a focused component, inverse styling
-  leaks from the focused button into the badge, description, divider, and
-  metrics even though the inspector assigns inverse only to the button span.
-- **Evidence:** E-017 viewed initial/interaction PTY images plus the matching
-  inspector paint spans reproduce the native/inspector disagreement.
-- **Affected area:** Native incremental ANSI output and dirty-span style state.
-- **Severity / priority:** P1 / immediate; high-confidence rendering bug.
-- **Recommended direction:** Restore or explicitly reset SGR state at every
-  dirty-span/write boundary and make native output parity testable against the
-  inspector's exact style ownership.
-- **Originating experiments:** E-017.
-- **Independent evidence:** 1 reporter with independent PTY and inspector
-  artifacts; fresh reproduction is required before closure.
-- **OpenTUI comparison:** No equivalent style leak appeared in the viewed
-  OpenTUI interaction captures.
-- **Validation criteria:** A minimal native PTY regression reproduces the old
-  leak, then proves only the focused cells are inverse after incremental state
-  updates, focus moves, resize, and full repaint. A fresh validator views the
-  before/after terminal captures.
-
 ## BETA-003 - Establish equivalent host-backed large-list performance evidence
 
 - **Problem:** E-014 reported seconds-long SyTUI large-list operations, but an
