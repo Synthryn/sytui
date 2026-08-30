@@ -346,3 +346,36 @@ and cross-surface leverage rather than experiment order.
   modifiers; runtime and component-test routes agree; unknown names fail
   actionably; focus/commands and receipts remain deterministic; the untouched
   starter no longer needs an undocumented spelling.
+
+## BETA-017 - Add semantic cell and range interaction
+
+- **Problem:** Two unrelated dense two-dimensional applications had to own
+  active-cell identity, range anchors, two-axis viewport state, coordinate hit
+  testing, keyboard/pointer parity, and semantic projection outside SyTUI.
+- **Evidence:** E-039 implemented spreadsheet cell/range selection, rectangular
+  paste, dual-axis scrolling, and edit transactions around row-oriented
+  DataGrid. E-046 independently implemented synchronized hex/ASCII byte ranges
+  and decoded-field mapping with manual pointer coordinates across 10,000
+  packets. Fourteen native states were independently viewed.
+- **Affected area:** DataGrid/controller semantics, bounded custom surfaces,
+  hit testing, accessibility, virtualization, and responsive layout.
+- **Severity / priority:** P2 / high; a confirmed cross-domain missing
+  capability blocks dense editors and inspectors.
+- **Recommended direction:** Add one bounded semantic cell/range controller or
+  selectable-grid contract with stable row/column/cell IDs, anchor and extent,
+  two-axis viewport ownership, virtual visible-range reads, decoded/domain
+  range mapping, and shared keyboard/pointer action receipts. Integrate with
+  BETA-006's bounded custom-surface mount rather than exposing raw unbounded
+  coordinate rendering, and keep spreadsheet formulas or byte parsing outside
+  the framework.
+- **Originating experiments:** E-039, E-046.
+- **Independent evidence:** 2 distinct applications and 14 viewed native
+  states, including stress, malformed data, range interaction, and 20 columns.
+- **OpenTUI comparison:** Direct retained renderables made bespoke painting
+  faster in E-046, but OpenTUI also required manual compound-surface pointer
+  mapping and supplied no semantic range controller.
+- **Validation criteria:** Clean packed spreadsheet and binary-inspector
+  consumers use the same public controller without coordinate arithmetic;
+  keyboard/pointer range parity, stable identity, accessibility, virtual read
+  bounds, resize, malformed data, scrolling, and 20-column captures pass under
+  fresh independent validation.
