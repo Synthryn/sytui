@@ -137,12 +137,14 @@ export interface DeclarativePackageLimits {
 export interface DeclarativeLoaderOptions {
   readonly platform: string;
   readonly profile: string;
+  /** Host-owned acquisition identity; package source metadata is not trusted. */
+  readonly expectedSource: DeclarativePackageSource;
   readonly extensionApiVersion?: ExtensionApiVersion;
   readonly contractRange?: string;
   readonly supportedContractRange?: string;
   readonly capabilities?: readonly string[];
   readonly resourceLimits?: Partial<DeclarativePackageLimits>;
-  /** Host-owned registry provenance digest expected for the selected package. */
+  /** Optional digest cross-check for expectedProvenance; it never establishes registry trust alone. */
   readonly expectedProvenanceDigest?: string;
   /** Host-owned registry provenance identity expected for the selected package. */
   readonly expectedProvenance?: DeclarativeProvenanceRecord;

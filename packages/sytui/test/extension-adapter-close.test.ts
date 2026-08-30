@@ -37,7 +37,10 @@ const mockState = vi.hoisted(() => {
 vi.mock("@sytui/extension-host", () => {
   return {
     ComponentRunnerHandle: mockState.RunnerHandle,
-    loadComponentRunnerHandle: () => new mockState.RunnerHandle(),
+    loadComponentRunnerHandle: () => ({
+      ok: true as const,
+      value: new mockState.RunnerHandle(),
+    }),
     createComponentSupervisor: () => {
       const supervisor = mockState.supervisor;
       if (supervisor === null) throw new Error("test supervisor is not configured");
@@ -88,7 +91,9 @@ const EMPTY_SNAPSHOT: ComponentSupervisorSnapshot = Object.freeze({
 });
 
 function runnerHandle(): ComponentRunnerHandle {
-  return loadComponentRunnerHandle(null);
+  const result = loadComponentRunnerHandle(null);
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
 }
 
 function hostFailure<Value>(operation: string): ComponentHostResult<Value> {

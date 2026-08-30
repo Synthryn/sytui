@@ -13,7 +13,7 @@ import {
   componentFailure,
   createComponentSupervisor,
   ComponentRunnerHandle,
-  loadComponentRunnerHandle,
+  loadComponentRunnerHandle as loadComponentRunnerHandleResult,
   MAX_COMPONENT_ARTIFACT_BYTES,
   type ComponentExecutionGate,
   type ComponentHostError,
@@ -223,6 +223,9 @@ function requireDefined<Value>(value: Value | undefined, message: string): Value
   if (value === undefined) throw new Error(message);
   return value;
 }
+
+const loadComponentRunnerHandle = (artifact: unknown): ComponentRunnerHandle =>
+  requireSuccess(loadComponentRunnerHandleResult(artifact));
 
 function scene(overrides: Readonly<Record<string, unknown>> = {}): unknown {
   if (!isRecord(BASE_SCENE)) throw new Error("canonical SceneSnapshot fixture is malformed");
@@ -1099,19 +1102,20 @@ describe("SyTUI supervised Component test host", () => {
     "loads exact artifact bytes in a host-owned process without a callback closure",
     async () => {
       const artifact = componentModuleArtifact();
+      const startupProfile = resourceProfile({ executionMicros: 250_000, hostCallMicros: 250_000 });
       const manifestOverrides = {
         artifactDigest: COMPONENT_MODULE_DIGEST,
         imports: [],
         capabilityRequests: [],
         provenanceDigest: "c".repeat(64),
+        resourceProfile: startupProfile,
       };
       const boundArtifact = artifactForManifest(artifact, manifestOverrides);
       const host = requireSuccess(
         createComponentSupervisor(
           manifest(manifestOverrides),
-          policy({ trustedArtifact: boundArtifact }),
+          policy({ trustedArtifact: boundArtifact, resourceLimits: startupProfile }),
           loadComponentRunnerHandle(boundArtifact),
-          new DeterministicExecutionGate(),
         ),
       );
 
@@ -1790,7 +1794,9 @@ describe("SyTUI supervised Component test host", () => {
     const substantiallyOversized = trustedArtifact({
       artifactBytes: "A".repeat(MAX_COMPONENT_ARTIFACT_BYTES * 8),
     });
-    expect(() => loadComponentRunnerHandle(substantiallyOversized)).toThrow(TypeError);
+    expect(() => loadComponentRunnerHandle(substantiallyOversized)).toThrow(
+      "SYTUI_COMPONENT_INVALID_INPUT",
+    );
 
     let getterInvoked = false;
     const accessorArtifact = trustedArtifact();
@@ -1801,7 +1807,9 @@ describe("SyTUI supervised Component test host", () => {
         return "ignored";
       },
     });
-    expect(() => loadComponentRunnerHandle(accessorArtifact)).toThrow(TypeError);
+    expect(() => loadComponentRunnerHandle(accessorArtifact)).toThrow(
+      "SYTUI_COMPONENT_INVALID_INPUT",
+    );
     expect(getterInvoked).toBe(false);
   });
 

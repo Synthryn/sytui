@@ -16,6 +16,10 @@ function packedFailure(result, label) {
   return result.error;
 }
 
+function packedRunnerHandle(artifact, label) {
+  return packedValue(takeoverFacade.loadComponentRunnerHandle(artifact), label);
+}
+
 for (const [surface, module, names] of [
   ["startup", takeoverFacade, ["createApp", "runApp"]],
   ["model", takeoverFacade, ["createAppSource", "createSytuiRenderRoot"]],
@@ -140,7 +144,7 @@ const extensionExecutionGate = {
 const extensionMalformed = takeoverFacade.createSytuiExtensionAdapter({
   manifest: null,
   policy: null,
-  runner: takeoverFacade.loadComponentRunnerHandle(extensionArtifact),
+  runner: packedRunnerHandle(extensionArtifact, "extension malformed runner"),
   executionGate: extensionExecutionGate,
 });
 packedFailure(extensionMalformed, "extension malformed admission");
@@ -150,7 +154,7 @@ const extensionUnavailable = takeoverFacade.createSytuiExtensionAdapter({
     capabilityRequests: [{ capability: "task.timer", required: true, scope: "instance" }],
   },
   policy: extensionPolicy,
-  runner: takeoverFacade.loadComponentRunnerHandle(extensionArtifact),
+  runner: packedRunnerHandle(extensionArtifact, "extension unavailable runner"),
   executionGate: extensionExecutionGate,
 });
 const extensionUnavailableError = packedFailure(
@@ -162,7 +166,7 @@ const extension = packedValue(
   takeoverFacade.createSytuiExtensionAdapter({
     manifest: extensionManifest,
     policy: extensionPolicy,
-    runner: takeoverFacade.loadComponentRunnerHandle(extensionArtifact),
+  runner: packedRunnerHandle(extensionArtifact, "extension runner"),
     executionGate: extensionExecutionGate,
   }),
   "extension admission",
