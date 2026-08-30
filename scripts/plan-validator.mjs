@@ -746,11 +746,56 @@ function reviewerBlockBounds(records, start) {
 
 function findingIdentifierFromRecord(record) {
   if (!record.rootBlock && !record.rootListItem) return undefined;
-  const findingMatch =
-    record.maskedLine.match(FINDING_START_PATTERN) ??
-    record.content.match(FINDING_START_CONTENT_PATTERN);
+  const findingMatch = findingStartMatch(record);
   if (findingMatch === null) return undefined;
   return normalizeMarkdownInline(findingMatch[1]);
+}
+
+function normalizedVisibleLine(record) {
+  if (record.code || record.unsupportedText.length > 0) return undefined;
+  return normalizeMarkdownInline(record.visibleLine);
+}
+
+function findingStartMatch(record) {
+  const direct =
+    record.maskedLine.match(FINDING_START_PATTERN) ??
+    record.content.match(FINDING_START_CONTENT_PATTERN);
+  if (direct !== null) return direct;
+  const normalized = normalizedVisibleLine(record);
+  return (
+    normalized?.match(FINDING_START_PATTERN) ??
+    normalized?.match(FINDING_START_CONTENT_PATTERN) ??
+    null
+  );
+}
+
+function findingFieldMatch(record) {
+  const direct =
+    record.maskedLine.match(FINDING_FIELD_PATTERN) ??
+    record.content.match(FINDING_FIELD_CONTENT_PATTERN);
+  if (direct !== null) return direct;
+  const normalized = normalizedVisibleLine(record);
+  return (
+    normalized?.match(FINDING_FIELD_PATTERN) ??
+    normalized?.match(FINDING_FIELD_CONTENT_PATTERN) ??
+    null
+  );
+}
+
+function findingFieldValue(record) {
+  return findingFieldMatch(record)?.[1]?.trim();
+}
+
+function reviewerOwnershipValue(record) {
+  const direct =
+    record.maskedLine.match(REVIEWER_OWNERSHIP_PATTERN)?.[1]?.trim() ??
+    record.content.match(REVIEWER_OWNERSHIP_CONTENT_PATTERN)?.[1]?.trim();
+  if (direct !== undefined) return direct;
+  const normalized = normalizedVisibleLine(record);
+  return (
+    normalized?.match(REVIEWER_OWNERSHIP_PATTERN)?.[1]?.trim() ??
+    normalized?.match(REVIEWER_OWNERSHIP_CONTENT_PATTERN)?.[1]?.trim()
+  );
 }
 
 function reviewerRecordValues(records, start) {
@@ -760,20 +805,15 @@ function reviewerRecordValues(records, start) {
   let owner;
   for (let next = bounds.first; next <= bounds.last; next += 1) {
     const nextRecord = records[next];
-    const line = nextRecord.maskedLine;
     const candidateIdentifier = findingIdentifierFromRecord(nextRecord);
     if (candidateIdentifier !== undefined && identifier === undefined) {
       identifier = candidateIdentifier;
     }
-    const dispositionField =
-      line.match(FINDING_FIELD_PATTERN)?.[1]?.trim() ??
-      nextRecord.content.match(FINDING_FIELD_CONTENT_PATTERN)?.[1]?.trim();
+    const dispositionField = findingFieldValue(nextRecord);
     if (dispositionField !== undefined && disposition === undefined) {
       disposition = dispositionField;
     }
-    const ownerField =
-      line.match(REVIEWER_OWNERSHIP_PATTERN)?.[1]?.trim() ??
-      nextRecord.content.match(REVIEWER_OWNERSHIP_CONTENT_PATTERN)?.[1]?.trim();
+    const ownerField = reviewerOwnershipValue(nextRecord);
     if (ownerField !== undefined && owner === undefined) owner = ownerField;
   }
   return { disposition, identifier, owner };
@@ -785,9 +825,7 @@ function assertFindingBlocks(source) {
     const record = records[index];
     if (record.code) continue;
     const reviewerSeverity = reviewerSeverityFromRecord(record);
-    const findingMatch =
-      record.maskedLine.match(FINDING_START_PATTERN) ??
-      record.content.match(FINDING_START_CONTENT_PATTERN);
+    const findingMatch = findingStartMatch(record);
     if (findingMatch === null && reviewerSeverity === undefined) continue;
     if (!record.rootBlock && !record.rootListItem) {
       throw new Error(
@@ -819,9 +857,7 @@ function assertFindingBlocks(source) {
           `plan finding block exceeds maximum length of ${String(MAX_REVIEWER_BLOCK_LINES)} lines`,
         );
       }
-      const field =
-        line.match(FINDING_FIELD_PATTERN)?.[1]?.trim() ??
-        nextRecord.content.match(FINDING_FIELD_CONTENT_PATTERN)?.[1]?.trim();
+      const field = findingFieldValue(nextRecord);
       if (field !== undefined) {
         if (!nextRecord.rootBlock && !nextRecord.rootListItem) {
           throw new Error(
@@ -840,12 +876,8 @@ function assertNoNestedFindingDeclarations(source) {
   const records = markdownLineRecords(source);
   for (const record of records) {
     if (record.code || record.rootBlock || record.rootListItem) continue;
-    const finding =
-      record.maskedLine.match(FINDING_START_PATTERN) ??
-      record.content.match(FINDING_START_CONTENT_PATTERN);
-    const field =
-      record.maskedLine.match(FINDING_FIELD_PATTERN) ??
-      record.content.match(FINDING_FIELD_CONTENT_PATTERN);
+    const finding = findingStartMatch(record);
+    const field = findingFieldMatch(record);
     const reviewerSeverity = reviewerSeverityFromRecord(record);
     const cells = findingTableCells(record.maskedLine);
     if (
@@ -873,9 +905,7 @@ function assertNoFindingBlocks(source, canonicalTable) {
     const line = record.maskedLine;
     if (record.rootBlock && TASK_HEADING_PATTERN.test(line)) activeTask = true;
     else if (record.rootBlock && isSectionHeading(line)) activeTask = false;
-    const finding =
-      line.match(FINDING_START_PATTERN)?.[1]?.trim() ??
-      record.content.match(FINDING_START_CONTENT_PATTERN)?.[1]?.trim();
+    const finding = findingStartMatch(record)?.[1]?.trim();
     const reviewerSeverity = reviewerSeverityFromRecord(record);
     if (reviewerSeverity !== undefined) {
       throw new Error(
@@ -885,8 +915,7 @@ function assertNoFindingBlocks(source, canonicalTable) {
     if (finding !== undefined) {
       throw new Error(`plan finding block is not allowed in the canonical table: ${finding}`);
     }
-    const field =
-      line.match(FINDING_FIELD_PATTERN) ?? record.content.match(FINDING_FIELD_CONTENT_PATTERN);
+    const field = findingFieldMatch(record);
     if (field !== null) {
       const label = line.match(
         /(?:Final disposition|Disposition|Resolution|Finding status|Status)/iu,

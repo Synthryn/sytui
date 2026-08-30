@@ -2,6 +2,8 @@ import {
   assertMarkdownInputBounds,
   assertInlineInputBounds,
   MAX_DECLARATION_CANDIDATES,
+  MAX_DECLARATION_BOUNDARY_CANDIDATES,
+  MAX_DECLARATION_WINDOW,
   MAX_CONTAINER_NESTING,
   matchingInlineDelimiters,
   MAX_INLINE_NESTING,
@@ -17,7 +19,21 @@ import {
   TERMINAL_DISPOSITION_TEXT,
 } from "./plan-validator-markdown-data.mjs";
 import { isFindingSpecificIdentifier as isFindingIdentifierValue } from "./plan-validator-finding.mjs";
-import { rootDeclarations } from "./plan-validator-census.mjs";
+import {
+  exactDeclarations,
+  literalCellsKey,
+  literalTaskFieldKey,
+  rootDeclarations,
+} from "./plan-validator-census.mjs";
+import {
+  addDeclarationCandidate,
+  addRawDeclarationCandidates,
+  addRawPayloadCandidates,
+  addRawTableCandidates,
+  mappedDeclarationMatches,
+  rawHtmlPayloadVariants,
+  stripRawPayloadSuffix,
+} from "./plan-validator-html-census.mjs";
 
 const FENCE_OPENER_PATTERN = /^( {0,3})(\x60{3,}|~{3,})(.*)$/u;
 const FENCE_CLOSER_PATTERN = /^( {0,3})(\x60{3,}|~{3,})[ \t]*$/u;
@@ -32,9 +48,6 @@ const ATX_HEADING_PATTERN = /^ {0,3}#{1,6}(?:[ \t]+|$)/u;
 const SETEXT_HEADING_PATTERN = /^ {0,3}(?:=+|-+)[ \t]*$/u;
 const THEMATIC_BREAK_PATTERN = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/u;
 const TERMINAL_DISPOSITION_SET = new Set(TERMINAL_DISPOSITION_TEXT);
-const RAW_PAYLOAD_SUFFIX_CHARACTERS = "\"'`)/\\]}.,;:!?";
-const ROOT_REVIEWER_SEVERITY_PATTERN = /^ {0,3}(?:[-*][ \t]+)?\*{0,2}Severity\s*:/iu;
-
 function maskLine(line) {
   return line.replace(/[^\r]/g, " ");
 }
@@ -754,65 +767,99 @@ function structuralMarkerCounts(line) {
   });
 }
 
-function addPayloadSliceCandidates(candidates, value) {
-  const variants = new Set([
-    value,
-    maskPayloadDelimiters(value, " "),
-    maskPayloadDelimiters(value, "\n"),
-  ]);
+function addRenderedBoundaryCandidates(candidates, line, start, length, gaps, lineOffset) {
+  const mappedBoundaries = gaps
+    .map((gap) => gap.index - lineOffset)
+    .filter(
+      (index) =>
+        index > start && index <= start + length && index <= start + MAX_DECLARATION_WINDOW,
+    );
+  if (mappedBoundaries.length > MAX_DECLARATION_BOUNDARY_CANDIDATES) {
+    throw new Error(
+      `plan declaration parsing exceeds maximum boundary candidate count of ${String(MAX_DECLARATION_BOUNDARY_CANDIDATES)}`,
+    );
+  }
+  const boundaries = [...new Set(mappedBoundaries)].toSorted((left, right) => left - right);
+  for (const boundary of boundaries) {
+    if (boundary !== undefined) addRawPayloadCandidates(candidates, line.slice(start, boundary));
+  }
+}
+
+function addPayloadSliceCandidates(candidates, value, { rawHtml = false } = {}) {
+  const variants = rawHtml
+    ? rawHtmlPayloadVariants(value, {
+        decodeHtmlCharacterReferences,
+        inlineRenderedText,
+        maskPayloadDelimiters,
+      })
+    : new Set([value]);
   for (const variant of variants) {
-    addRawPayloadCandidates(candidates, variant);
-    for (const line of variant.split(/\r?\n/gu)) {
-      for (const match of line.matchAll(/(?:^|[^\w])(### \[TASK-[^\]\r\n]+\][^\r\n]*)/gu)) {
-        addRawPayloadCandidates(candidates, match[1]);
-      }
-      for (const match of line.matchAll(
+    const variantText = rawHtml ? variant.text : variant;
+    const gaps = rawHtml ? variant.gaps : [];
+    if (!rawHtml) addRawPayloadCandidates(candidates, variantText);
+    let lineOffset = 0;
+    for (const line of variantText.split(/\r?\n/gu)) {
+      const mappedGaps = rawHtml ? gaps : [];
+      const scan = (pattern, visit) => {
+        for (const { match, start } of mappedDeclarationMatches(
+          line,
+          mappedGaps,
+          lineOffset,
+          pattern,
+        ))
+          visit(match, start);
+      };
+      const addMatch = (match, start) => {
+        if (rawHtml) {
+          addRawDeclarationCandidates(candidates, line, start);
+          addRenderedBoundaryCandidates(candidates, line, start, match[1].length, gaps, lineOffset);
+        } else addRawPayloadCandidates(candidates, match[1]);
+      };
+      scan(/(?:^|[^\w])(### \[TASK-[^\]\r\n]+\][^\r\n]*)/gu, addMatch);
+      scan(
         /(?:^|[^\w])([-*][ \t]+\*{2}(?:Status|Depends on|Owner):\*{2}[ \t]*[^\r\n]*)/giu,
-      )) {
-        addRawPayloadCandidates(candidates, match[1]);
-      }
-      for (const match of line.matchAll(
-        /(?:^|[^\w])((?:[-*][ \t]+)?\*{0,2}Severity\s*:\s*\*{0,2}[^\r\n]*)/giu,
-      )) {
-        addRawPayloadCandidates(candidates, match[1]);
-      }
-      const pipeIndexes = [];
-      for (let index = 0; index < line.length; index += 1) {
-        if (line[index] === "|") pipeIndexes.push(index);
-      }
-      for (let start = 0; start + 3 < pipeIndexes.length; start += 1) {
-        addRawPayloadCandidates(
-          candidates,
-          line.slice(pipeIndexes[start], pipeIndexes[start + 3] + 1),
-        );
+        addMatch,
+      );
+      scan(
+        /(?:^|[^\w])((?:[-*][ \t]+)?\*{0,2}(?:ID|Finding|Accepted finding)\s*:\s*\*{0,2}[^\r\n]*)/giu,
+        addMatch,
+      );
+      scan(
+        /(?:^|[^\w])((?:[-*][ \t]+)?\*{0,2}(?:Final disposition|Disposition|Resolution|Finding status)\s*:\s*\*{0,2}[^\r\n]*)/giu,
+        addMatch,
+      );
+      scan(/(?:^|[^\w])((?:[-*][ \t]+)?\*{0,2}Severity\s*:\s*\*{0,2}[^\r\n]*)/giu, addMatch);
+      if (rawHtml) addRawTableCandidates(candidates, line);
+      lineOffset += line.length;
+      if (lineOffset < variantText.length) {
+        lineOffset += variantText.startsWith("\r\n", lineOffset) ? 2 : 1;
       }
     }
   }
 }
 
-function addDeclarationCandidate(candidates, value) {
-  if (candidates.has(value)) return;
-  if (candidates.size >= MAX_DECLARATION_CANDIDATES) {
-    throw new Error(
-      `plan declaration parsing exceeds maximum candidate count of ${String(MAX_DECLARATION_CANDIDATES)}`,
-    );
-  }
-  candidates.add(value);
-}
-
-function declarationLineCandidates(line) {
-  const candidates = new Set();
-  for (const candidate of structuralLineCandidates(line)) {
-    addDeclarationCandidate(candidates, candidate);
-  }
-  const pending = Array.from(candidates);
-  for (const candidate of pending) {
+function declarationLineCandidates(line, { literal = false, rawHtml = false } = {}) {
+  const sourceCandidates = structuralLineCandidates(line);
+  if (literal) return sourceCandidates;
+  const candidates = rawHtml ? new Set() : new Set(sourceCandidates);
+  const pending = [...sourceCandidates];
+  const pendingSeen = new Set(sourceCandidates);
+  for (let pendingIndex = 0; pendingIndex < pending.length; pendingIndex += 1) {
+    const candidate = pending[pendingIndex];
     const trimmed = candidate.trim();
-    for (const match of trimmed.matchAll(/<!--\s*([\s\S]*?)\s*-->/gu)) {
-      if (!candidates.has(match[1])) {
-        addDeclarationCandidate(candidates, match[1]);
-        pending.push(match[1]);
+    const enqueue = (content) => {
+      if (pendingSeen.has(content)) return;
+      if (pending.length >= MAX_DECLARATION_CANDIDATES) {
+        throw new Error(
+          `plan declaration parsing exceeds maximum candidate count of ${String(MAX_DECLARATION_CANDIDATES)}`,
+        );
       }
+      pendingSeen.add(content);
+      if (!rawHtml) addDeclarationCandidate(candidates, content);
+      pending.push(content);
+    };
+    for (const match of trimmed.matchAll(/<!--\s*([\s\S]*?)\s*-->/gu)) {
+      enqueue(match[1]);
     }
     const wrappers = [
       trimmed.match(/^<!--\s*([\s\S]*?)\s*-->$/u)?.[1],
@@ -821,13 +868,12 @@ function declarationLineCandidates(line) {
       trimmed.match(/^(?:-->|\]\]>|\?>)\s*([\s\S]*)$/u)?.[1],
     ];
     for (const content of wrappers) {
-      if (content !== undefined && !candidates.has(content)) {
-        addDeclarationCandidate(candidates, content);
-        pending.push(content);
-      }
+      if (content !== undefined) enqueue(content);
     }
   }
-  for (const candidate of Array.from(candidates)) addPayloadSliceCandidates(candidates, candidate);
+  for (const candidate of pending) {
+    addPayloadSliceCandidates(candidates, candidate, { rawHtml });
+  }
   return [...candidates];
 }
 
@@ -843,102 +889,8 @@ function taskFieldKey(match) {
   return `${label}\u0000${value}`;
 }
 
-function stripRawPayloadSuffix(value) {
-  const result = value.trim();
-  let end = result.length;
-  while (end > 0) {
-    while (end > 0 && /[ \t]/u.test(result[end - 1] ?? "")) end -= 1;
-    if (end === 0) break;
-    if (end >= 3 && result.slice(end - 3, end) === "-->") {
-      end -= 3;
-      continue;
-    }
-    if (end >= 3 && result.slice(end - 3, end) === "]]>") {
-      end -= 3;
-      continue;
-    }
-    if (end >= 2 && result.slice(end - 2, end) === "?>") {
-      end -= 2;
-      continue;
-    }
-    if (result[end - 1] === ">") {
-      let cursor = end - 2;
-      while (cursor >= 0 && /[ \t]/u.test(result[cursor] ?? "")) cursor -= 1;
-      const nameEnd = cursor + 1;
-      while (cursor >= 0 && /[A-Za-z0-9-]/u.test(result[cursor] ?? "")) cursor -= 1;
-      const nameStart = cursor + 1;
-      const firstNameCharacter = result[nameStart];
-      if (
-        nameStart < nameEnd &&
-        firstNameCharacter !== undefined &&
-        /[A-Za-z]/u.test(firstNameCharacter) &&
-        cursor >= 1 &&
-        result[cursor] === "/" &&
-        result[cursor - 1] === "<"
-      ) {
-        end = cursor - 1;
-        continue;
-      }
-      end -= 1;
-      continue;
-    }
-    const character = result[end - 1];
-    if (character !== undefined && RAW_PAYLOAD_SUFFIX_CHARACTERS.includes(character)) {
-      end -= 1;
-      continue;
-    }
-    break;
-  }
-  return result.slice(0, end).trimEnd();
-}
-
-function addRawPayloadCandidates(candidates, value) {
-  const current = value.trimEnd();
-  addDeclarationCandidate(candidates, current);
-  const stripped = stripRawPayloadSuffix(current);
-  if (stripped !== current) addDeclarationCandidate(candidates, stripped);
-}
-
 function normalizedCellsKey(cells) {
   return JSON.stringify(cells.map((cell) => normalizeMarkdownInline(cell)));
-}
-
-function exactDeclarations(line, { normalizeReviewer = true } = {}) {
-  const taskIds = new Set();
-  const taskFields = new Set();
-  const findingHeaders = new Set();
-  const findingRows = new Set();
-  const reviewerSeverities = new Set();
-  for (const candidate of declarationLineCandidates(line)) {
-    const heading = candidate.match(/^ {0,3}### \[([^\]\r\n]+)\][^\r\n]*$/u);
-    if (heading !== null) {
-      const taskId = normalizeMarkdownInline(heading[1]);
-      if (taskId.length > 0) taskIds.add(taskId);
-    }
-    const field = candidate.match(STRUCTURAL_TASK_FIELD_PATTERN);
-    if (field !== null) {
-      taskFields.add(taskFieldKey(field));
-      taskFields.add(
-        taskFieldKey({
-          1: field[1],
-          2: stripRawPayloadSuffix(field[2]),
-        }),
-      );
-    }
-    if (
-      ROOT_REVIEWER_SEVERITY_PATTERN.test(candidate) ||
-      (normalizeReviewer && reviewerSeverityDeclarationFromLine(candidate) !== undefined)
-    ) {
-      reviewerSeverities.add("reviewer");
-    }
-    const cells = strictTableCells(candidate);
-    if (cells === undefined) continue;
-    if (cells.some(isFindingTableHeaderCell) && cells.some(isDispositionHeaderCell)) {
-      findingHeaders.add(normalizedCellsKey(cells));
-    }
-    if (looksLikeFindingDispositionRow(cells)) findingRows.add(normalizedCellsKey(cells));
-  }
-  return Object.freeze({ findingHeaders, findingRows, reviewerSeverities, taskFields, taskIds });
 }
 
 function listMarker(line) {
@@ -1158,24 +1110,45 @@ export function assertStructuralCensus(
     isDispositionHeaderCell,
     isFindingTableHeaderCell,
     looksLikeFindingDispositionRow,
+    literalCellsKey,
+    literalTaskFieldKey,
     normalizedCellsKey,
     strictTableCells,
     taskFieldKey,
   });
   const canonicalTaskSet = new Set(canonicalTaskIds);
   for (const record of records) {
-    const normalizedReviewerSeverity = record.fenced
-      ? undefined
-      : reviewerSeverityFromLine(record.line);
+    const normalizedReviewerSeverity =
+      record.code || record.fenced ? undefined : reviewerSeverityFromLine(record.line);
     const renderedReviewerSeverity =
-      (record.fenced ? undefined : reviewerSeverityFromLine(record.visibleLine)) ??
-      (record.fenced ? undefined : reviewerSeverityFromLine(record.content)) ??
+      (record.code || record.fenced ? undefined : reviewerSeverityFromLine(record.visibleLine)) ??
+      (record.code || record.fenced ? undefined : reviewerSeverityFromLine(record.content)) ??
       normalizedReviewerSeverity;
     const declarations = exactDeclarations(record.line, {
-      normalizeReviewer: !record.code || !record.fenced,
+      declarationLineCandidates,
+      isDispositionHeaderCell,
+      isFindingTableHeaderCell,
+      literalCellsKey,
+      literalTaskFieldKey,
+      looksLikeFindingDispositionRow,
+      literal: record.code,
+      normalizeMarkdownInline,
+      normalizeReviewer: !record.code,
+      rawHtml: !record.code && record.unsupportedText.length > 0,
+      reviewerSeverityDeclarationFromLine,
+      strictTableCells,
+      stripRawPayloadSuffix,
+      taskFieldKey,
     });
     const hasReviewerDeclaration = declarations.reviewerSeverities.size > 0;
-    const hiddenOrNested = !record.rootBlock || record.unsupportedText.length > 0;
+    const acceptedRoot = record.rootBlock || record.rootListItem;
+    const hiddenOrNested = !acceptedRoot || record.unsupportedText.length > 0;
+    if (!record.fenced && hiddenOrNested && declarations.findingStarts.size > 0) {
+      assertNoHiddenDuplicate("finding declaration", record);
+    }
+    if (!record.fenced && hiddenOrNested && declarations.findingFields.size > 0) {
+      assertNoHiddenDuplicate("finding field declaration", record);
+    }
     if (!record.code && hiddenOrNested && declarations.findingHeaders.size > 0) {
       assertNoHiddenDuplicate("finding table declaration", record);
     }
@@ -1194,16 +1167,19 @@ export function assertStructuralCensus(
     if ([...declarations.taskIds].some((id) => root.taskIds.has(id) || canonicalTaskSet.has(id))) {
       assertNoHiddenDuplicate("task heading declaration", record);
     }
+    const taskFieldSet = record.code ? root.literalTaskFields : root.taskFields;
+    const findingHeaderSet = record.code ? root.literalFindingHeaders : root.findingHeaders;
+    const findingRowSet = record.code ? root.literalFindingRows : root.findingRows;
     if (
       declarations.taskFields.size > 0 &&
       ((record.unsupportedText !== "" && htmlBlockStart(record.line)?.type === 6) ||
-        [...declarations.taskFields].some((field) => root.taskFields.has(field)))
+        [...declarations.taskFields].some((field) => taskFieldSet.has(field)))
     )
       assertNoHiddenDuplicate("task field declaration", record);
-    if ([...declarations.findingHeaders].some((header) => root.findingHeaders.has(header))) {
+    if ([...declarations.findingHeaders].some((header) => findingHeaderSet.has(header))) {
       assertNoHiddenDuplicate("finding table declaration", record);
     }
-    if ([...declarations.findingRows].some((row) => root.findingRows.has(row))) {
+    if ([...declarations.findingRows].some((row) => findingRowSet.has(row))) {
       assertNoHiddenDuplicate("finding evidence declaration", record);
     }
     if (hasReviewerDeclaration && !record.fenced) {

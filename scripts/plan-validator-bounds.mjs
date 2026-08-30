@@ -3,6 +3,9 @@ export const MAX_PLAN_LINE_LENGTH = 65_536;
 export const MAX_PLAN_LINES = 16_384;
 export const MAX_PLAN_TASKS = 4_096;
 export const MAX_DECLARATION_CANDIDATES = 1_024;
+export const MAX_DECLARATION_CANDIDATE_BYTES = 262_144;
+export const MAX_DECLARATION_WINDOW = 4_096;
+export const MAX_DECLARATION_BOUNDARY_CANDIDATES = 16;
 export const MAX_REVIEWER_BLOCK_LINES = 256;
 export const MAX_TABLE_ROWS = 4_096;
 export const MAX_CONTAINER_NESTING = 64;
@@ -47,7 +50,10 @@ export function assertMarkdownInputBounds(source) {
 
 export function assertInlineInputBounds(value) {
   if (typeof value !== "string") throw new TypeError("plan Markdown inline value must be text");
-  if (value.length > MAX_INLINE_INPUT_LENGTH) {
+  if (
+    value.length > MAX_INLINE_INPUT_LENGTH ||
+    Buffer.byteLength(value, "utf8") > MAX_INLINE_INPUT_LENGTH
+  ) {
     throw new Error(
       `plan Markdown inline value exceeds maximum length of ${String(MAX_INLINE_INPUT_LENGTH)} characters`,
     );
@@ -60,6 +66,7 @@ export function matchingInlineDelimiters(value) {
   const parentheses = new Map();
   const bracketStack = [];
   const parenthesisStack = [];
+  let nestingDepth = 0;
   for (let index = 0; index < value.length; index += 1) {
     const character = value[index];
     if (character === "\\") {
@@ -67,7 +74,8 @@ export function matchingInlineDelimiters(value) {
       continue;
     }
     if (character === "[") {
-      if (bracketStack.length >= MAX_INLINE_NESTING) {
+      nestingDepth += 1;
+      if (nestingDepth > MAX_INLINE_NESTING) {
         throw new Error(
           `plan Markdown inline nesting exceeds maximum depth of ${String(MAX_INLINE_NESTING)}`,
         );
@@ -75,9 +83,13 @@ export function matchingInlineDelimiters(value) {
       bracketStack.push(index);
     } else if (character === "]") {
       const open = bracketStack.pop();
-      if (open !== undefined) brackets.set(open, index);
+      if (open !== undefined) {
+        brackets.set(open, index);
+        nestingDepth -= 1;
+      }
     } else if (character === "(") {
-      if (parenthesisStack.length >= MAX_INLINE_NESTING) {
+      nestingDepth += 1;
+      if (nestingDepth > MAX_INLINE_NESTING) {
         throw new Error(
           `plan Markdown inline nesting exceeds maximum depth of ${String(MAX_INLINE_NESTING)}`,
         );
@@ -85,7 +97,10 @@ export function matchingInlineDelimiters(value) {
       parenthesisStack.push(index);
     } else if (character === ")") {
       const open = parenthesisStack.pop();
-      if (open !== undefined) parentheses.set(open, index);
+      if (open !== undefined) {
+        parentheses.set(open, index);
+        nestingDepth -= 1;
+      }
     }
   }
   return Object.freeze({ brackets, parentheses });
