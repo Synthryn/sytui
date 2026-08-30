@@ -4,6 +4,53 @@ This file contains only deduplicated, executable product work promoted from
 independent beta-testing evidence. Prioritize by user impact, evidence quality,
 and cross-surface leverage rather than experiment order.
 
+## BETA-003 - Establish a fair external large-list control
+
+- **Problem:** The canonical external large-list process is described as a
+  verified peer comparison, but it drives SyTUI's native session directly while
+  the measured host traverses component rendering, virtualization,
+  reconciliation, semantic routing, and native output. The process boundary is
+  real, but the execution boundaries are not equivalent. Its timeout and output
+  overflow paths also reject after one `SIGTERM` without bounded reaping.
+- **Evidence:** E-014 and V003 produced contradictory renderer measurements on
+  unequal paths. The integrated chain through `5927039b` correctly validates
+  three measured samples, one warmup, canonical frames, witnesses, bounds, and
+  resource samples, but a fresh independent review reproduced the remaining
+  boundary mismatch and a SIGTERM-resistant child that delayed parent exit
+  after the advertised deadline. The older one-sample branch also demonstrated
+  why repeated-sample coverage must remain mandatory.
+- **Affected area:** Benchmark control protocol, host equivalence, lazy/window
+  adapters, semantic witnesses, process termination, documentation, and
+  performance claims.
+- **Severity / priority:** P1 / high evidence integrity; an unequal benchmark
+  can direct product work incorrectly, and a configured control must not outlive
+  its bounded deadline.
+- **Recommended direction:** Keep the direct SyTUI-native process only as an
+  explicitly named backend diagnostic. Add an independent control through a
+  genuinely comparable full renderer/host path, preferably the existing
+  OpenTUI control, with the same frozen fixture, lazy/window adapter, operations,
+  semantic outcomes, sample policy, and representative frames. Report framework
+  and boundary separately. Terminate failing controls with a bounded graceful
+  interval, forced escalation where supported, pipe/listener cleanup, and exit
+  reaping before settlement.
+- **Originating experiments:** E-014, E-031, V003; fresh process-boundary review
+  of the BETA-003 correction chain.
+- **Independent evidence:** 2 contradictory application/validator measurements
+  plus 1 fresh independent implementation review with Node 22 default-sample
+  and resistant-child reproductions.
+- **OpenTUI comparison:** V003 already has an authored OpenTUI test-renderer
+  adapter, but it must be promoted to the same external full-host protocol before
+  any comparative result is called verified. No renderer-speed winner is
+  currently established.
+- **Validation criteria:** A mandatory Node 22 run uses one warmup and three
+  measured samples on both full-host paths, covers all 227 operations per sample,
+  retains one canonical matching frame set per side, proves bounded reads/rows,
+  and reports median/p95/RSS with exact boundary metadata. Focused and default
+  commands pass. Timeout and output-overflow fixtures resist graceful shutdown
+  yet are forcibly reaped with no surviving process, pipe, listener, timer, or
+  active handle. Independent review confirms that no unequal path is labeled a
+  verified peer comparison.
+
 ## BETA-011 - Lease and restore the terminal for external tools
 
 - **Problem:** The external-editor adapter validates a caller handoff but the
@@ -41,44 +88,6 @@ and cross-surface leverage rather than experiment order.
   listeners/files/processes, preserves caller authority, and passes a fresh
   PTY validator that views before/handoff/after/error/20-column states.
 
-## BETA-012 - Make the untouched starter a passing conformance fixture
-
-- **Problem:** A fresh generated packed consumer is red on its advertised input
-  paths. The untouched headless test rejects its first ArrowRight route;
-  `renderComponent` does not discover the generated `createInputRef`, requiring
-  unmanaged action policy plus a numeric semantic-node binding; and native Node
-  22 Tab/Enter exits with duplicate redacted application failures.
-- **Evidence:** E-034 committed the generator's untouched 8-file baseline,
-  built/packed/installed the documented 10-package closure offline, and retained
-  exact supported-runtime build/test results plus first-run, interaction-crash,
-  and 20-column PTY transcripts. Its modified app passes Node/Bun checks only
-  after the advanced testing workaround, proving the install is otherwise viable.
-- **Affected area:** Starter generator, packed-consumer gate, test/runtime input
-  attachment parity, controller routing, native error aggregation, and adoption
-  documentation.
-- **Severity / priority:** P1 / immediate adoption blocker; a generated project
-  must not teach or assert a path that fails before user modification.
-- **Recommended direction:** Turn the untouched generated output into a
-  repository-owned packed-consumer conformance fixture. Make headless rendering
-  share the facade's actual attachment discovery and semantic routing so no
-  numeric scene IDs or unmanaged-action escape hatch is required. Root-cause
-  the physical Tab/Enter aggregate at its input/lifecycle source and deduplicate
-  owned failures without weakening redaction. Gate packing on this fixture for
-  every supported runtime; surface the starter in the root quick start and show
-  `--name` in the invalid-directory remedy.
-- **Originating experiments:** E-034; related physical-input evidence E-013.
-- **Independent evidence:** 1 clean packed-consumer adoption run; fresh
-  untouched generation reproduction is required before implementation closes.
-- **OpenTUI comparison:** No equivalent generator trial exists; do not make a
-  competitive claim.
-- **Validation criteria:** Generate into an empty external directory, install
-  only packed public archives offline, and pass untouched build/typecheck/lint/
-  format/tests on every supported Node line. Headless ArrowRight, click/fill,
-  keyboard activation, pointer activation, resize, and cleanup use no private
-  package, scene coordinate, unmanaged action, or numeric node ID. A real PTY
-  Tab/Shift+Tab/Enter/Escape flow exits cleanly and produces viewed wide and
-  20-column states with actionable non-duplicated developer diagnostics.
-
 ## BETA-015 - Emit a readable visual diagnostic artifact
 
 - **Problem:** Structurally valid diagnostic PNGs render every non-space glyph
@@ -110,51 +119,6 @@ and cross-surface leverage rather than experiment order.
   bounded readable artifact plus exact text/cell metadata; escaping prevents
   markup injection; privacy/redaction, hashes, and limits remain deterministic;
   independent viewers can review wording and layout without source access.
-
-## BETA-019 - Add a controlled semantic Tree and editable Outline model
-
-- **Problem:** Two independent hierarchy-heavy applications had to recreate
-  stable visible-row projection, expansion/selection state, lazy/error rows,
-  transactional reorder/reparent/indent/outdent, inline editing, undo/redo,
-  stale-revision rollback, semantic row actions, global cell hit mapping, and
-  pointer capture outside SyTUI. The generic catalogue can display nested text
-  but supplies no controlled Tree/Outline interaction contract.
-- **Evidence:** E-053 built a real-filesystem recovery navigator with lazy
-  directories, symlink-cycle and permission errors, churn, preview, safe batch
-  selection, pointer/keyboard input, and 20-column output. It needed eight
-  hard-coded command buttons rather than semantic tree-item actions. E-056
-  independently built a 65-row nested editor with multi-selection, keyboard
-  moves, pointer reparenting, Unicode rename, undo/redo, and conflict rollback;
-  its application mapped global cells and pointer IDs to rows. Fifteen exact
-  native/native-backed states were viewed across the two experiments.
-- **Affected area:** Tree/outline controllers, virtual visible-row projection,
-  selection/focus, lazy loading/error recovery, semantic pointer routing,
-  transactional editing, accessibility, and responsive composition.
-- **Severity / priority:** P2 / high; this is a repeated missing primitive for
-  navigation and editing workflows, with fragile resize-dependent hit logic.
-- **Recommended direction:** Add one bounded controlled Tree foundation with
-  stable item IDs, parent/child projection, expand/collapse, single/multiple
-  selection, focused visible row, lazy/loading/error states, virtual row reads,
-  and discriminated keyboard/pointer operations. Layer optional Outline editing
-  receipts for reorder/reparent/indent/outdent, rename, cancellation, revision
-  conflict, and undo ownership without baking filesystem or document policy
-  into the framework. Resolve pointer actions to item/drop identities rather
-  than exposing scene IDs or requiring application coordinate arithmetic.
-- **Originating experiments:** E-053, E-056.
-- **Independent evidence:** 2 distinct applications, green deterministic
-  filesystem/editor tests, and 15 viewed wide/error/interaction/20-column
-  states.
-- **OpenTUI comparison:** E-053's OpenTUI control also manually mapped rows,
-  but its native character-frame renderer made low-level prototyping direct.
-  E-056 found OpenTUI documents drag/drop target delivery that would remove
-  part of SyTUI's global-cell mapping; no broader performance claim is made.
-- **Validation criteria:** Clean packed filesystem navigator and editable
-  outline consumers share the same public Tree foundation without hard-coded
-  action buttons, scene IDs, or coordinate arithmetic. Lazy/error/churn,
-  stable selection/focus, multi-select, keyboard and pointer expand/activate,
-  captured reorder/reparent, cancel, stale-revision rollback, resize, virtual
-  read bounds, accessibility, and complete 20-column commands pass under fresh
-  independent validation with viewed artifacts.
 
 ## BETA-020 - Mount cell ranges in a semantic Grid surface
 
