@@ -163,6 +163,16 @@ and cross-surface leverage rather than experiment order.
 
 ## BETA-021 - Share a bounded asynchronous operation resource
 
+- **Status / blocker:** Parked after the fifth implementation/review iteration.
+  Exact correction `29a1baad` still strands operations during aborted
+  replacement rollback and unrelated-key callback publication (P1), accepts
+  incomplete hostile/exotic property surfaces and oversized property names
+  (P2), falsifies near-limit serialized lifecycle state as idle (P2), and fails
+  warning-denied lint (P1). Do not integrate or start correction v6. Owner
+  decision: retain the product need but park this implementation until explicit
+  authorization resets the five-turn cap. Next command after that decision:
+  `git worktree add -b fix/beta021-blockers-v6
+  /private/tmp/sytui-beta021-blockers-v6 29a1baad`.
 - **Problem:** Realistic non-grid workflows repeatedly rebuild the same
   asynchronous control plane: request generations, AbortSignal ownership,
   stale and duplicate completion refusal, retained prior state, immutable
