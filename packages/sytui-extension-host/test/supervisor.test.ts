@@ -898,6 +898,31 @@ describe("SyTUI supervised Component test host", () => {
     }
   });
 
+  it("fails closed when Object.preventExtensions changes before facade construction", () => {
+    const preventExtensionsDescriptor = requireDefined(
+      Object.getOwnPropertyDescriptor(Object, "preventExtensions"),
+      "Object.preventExtensions is unavailable",
+    );
+    Object.defineProperty(Object, "preventExtensions", {
+      ...preventExtensionsDescriptor,
+      value: (): never => {
+        throw new Error("caller-controlled Object.preventExtensions was called");
+      },
+    });
+    try {
+      expect(() =>
+        createComponentSupervisorForTest(
+          manifest(),
+          policy(),
+          new HostileComponentRunner(),
+          new DeterministicExecutionGate(),
+        ),
+      ).toThrow("Object.preventExtensions changed after host initialization");
+    } finally {
+      Object.defineProperty(Object, "preventExtensions", preventExtensionsDescriptor);
+    }
+  });
+
   it("admits a Component only when its API range includes the host version", async () => {
     const runner = new HostileComponentRunner();
     const host = createHost(

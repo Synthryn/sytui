@@ -51,6 +51,7 @@ import { captureExecutionGate } from "./execution-gate.ts";
 const SYSTEM_CLOCK: ComponentHostClock = { now: (): number => Date.now() };
 const REFLECT_APPLY = Reflect.apply;
 const STRING_CHAR_CODE_AT = String.prototype["charCodeAt"];
+const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
 const OBJECT_DEFINE_PROPERTY = Object.defineProperty;
 const OBJECT_PREVENT_EXTENSIONS = Object.preventExtensions;
 const OBJECT_SET_PROTOTYPE_OF = Object.setPrototypeOf;
@@ -440,6 +441,13 @@ function captureRunnerOperations(runner: ComponentRunner): RunnerOperations {
 }
 
 export function createSupervisorFacade(component: SupervisedComponent): ComponentSupervisor {
+  const currentPreventExtensions: unknown = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
+    Object,
+    "preventExtensions",
+  )?.value;
+  if (currentPreventExtensions !== OBJECT_PREVENT_EXTENSIONS) {
+    throw new TypeError("Object.preventExtensions changed after host initialization");
+  }
   const readSnapshot = (): ComponentSupervisorSnapshot =>
     applyCaptured(SUPERVISED_COMPONENT_SNAPSHOT, component, []);
   const start = (): Promise<ComponentHostResult<ComponentStartReceipt>> =>
