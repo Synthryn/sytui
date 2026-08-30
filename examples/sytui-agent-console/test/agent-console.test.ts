@@ -518,7 +518,8 @@ describe("agent console consumer", () => {
     };
 
     const shortcuts = renderer.screen.getByRole("list", { name: "console shortcuts" });
-    expect(shortcuts.node.value).toBe("6 shortcuts");
+    const shortcutsNode = requireValue(shortcuts.node, "console shortcuts node was not rendered");
+    expect(shortcutsNode.value).toBe("6 shortcuts");
     for (const name of [
       "open palette or dialog",
       "close overlay or cancel note",
@@ -529,7 +530,7 @@ describe("agent console consumer", () => {
     ]) {
       expect(renderer.screen.getByRole("listitem", { name })).toMatchObject({ name });
     }
-    expect(shortcuts.node.state.expanded).toBe(false);
+    expect(shortcutsNode.state.expanded).toBe(false);
 
     await clickAccessible("run note");
     await renderer.user.idle();
