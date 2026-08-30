@@ -374,6 +374,7 @@ describe("SyTUI adversarial security corpus", () => {
     const options: DeclarativeLoaderOptions = {
       platform: "darwin",
       profile: "security.test:0.1",
+      expectedSource: { kind: "bundled" },
       capabilities: ["mouse"],
     };
 

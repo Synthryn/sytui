@@ -22,6 +22,7 @@ import type {
   DeclarativeCapabilityResolution,
   DeclarativeProvenanceRecord,
 } from "./declarative-types.ts";
+import { parseSource } from "./declarative-parse.ts";
 import {
   CONTRACT_SEMANTIC_HASH,
   DEFAULT_DECLARATIVE_PACKAGE_LIMITS,
@@ -69,6 +70,8 @@ export function validateHostPolicy(
   packageBytes: number,
   options: DeclarativeLoaderOptions,
 ): ContractResult<DeclarativeCapabilityResolution> {
+  const sourceBinding = validateSourceBinding(source, options.expectedSource);
+  if (!sourceBinding.ok) return sourceBinding;
   if (!isContractIdentifier(options.platform) || !isContractIdentifier(options.profile)) {
     return malformed(
       "bounded host platform and profile identifiers",
@@ -162,6 +165,38 @@ export function validateHostPolicy(
   const provenance = validateRegistryProvenance(manifest, source, options);
   if (!provenance.ok) return provenance;
   return resolveCapabilities(manifest, options.capabilities ?? [], optionsPath("capabilities"));
+}
+
+function validateSourceBinding(
+  source: DeclarativePackageSource,
+  expectedSource: DeclarativePackageSource,
+): ContractResult<null> {
+  const mismatch =
+    source.kind !== expectedSource.kind ||
+    (source.kind === "registry" &&
+      (expectedSource.kind !== "registry" || source.reference !== expectedSource.reference)) ||
+    (source.kind === "local" &&
+      (expectedSource.kind !== "local" || source.path !== expectedSource.path));
+  if (mismatch) {
+    const path =
+      source.kind !== expectedSource.kind
+        ? "kind"
+        : source.kind === "registry"
+          ? "reference"
+          : source.kind === "local"
+            ? "path"
+            : "kind";
+    return failure(
+      "SYTUI_HASH_MISMATCH",
+      "contract-mismatch",
+      "the package source to match the host-owned acquisition identity",
+      "source identity mismatch",
+      "load the package through the source selected by the host and preserve its acquisition identity",
+      "never",
+      sourcePath(path),
+    );
+  }
+  return contractSuccess(null);
 }
 
 function validateRegistryProvenance(
@@ -490,6 +525,11 @@ export function parseLoaderOptions(value: unknown): ContractResult<DeclarativeLo
   }
   const platform = readString(object, "platform");
   const profile = readString(object, "profile");
+  const expectedSourceValue = object["expectedSource"];
+  const expectedSource =
+    expectedSourceValue === undefined
+      ? undefined
+      : parseSource(expectedSourceValue, optionsPath("expectedSource"));
   const contractRange = optionalText(object["contractRange"]);
   const supportedContractRange = optionalText(object["supportedContractRange"]);
   const provenance = parseProvenanceOptions(
@@ -537,6 +577,14 @@ export function parseLoaderOptions(value: unknown): ContractResult<DeclarativeLo
           : optionsPath("contractRange")),
     );
   }
+  if (expectedSource === undefined) {
+    return malformed(
+      "a host-owned expected package source",
+      "missing expected source",
+      optionsPath("expectedSource"),
+    );
+  }
+  if (!expectedSource.ok) return expectedSource;
   if (devMode !== undefined && typeof devMode !== "boolean") {
     return malformed("bounded declarative loader options", "invalid host policy", invalidPath);
   }
@@ -547,6 +595,7 @@ export function parseLoaderOptions(value: unknown): ContractResult<DeclarativeLo
   const parsedOptions: DeclarativeLoaderOptions = {
     platform,
     profile,
+    expectedSource: expectedSource.value,
     ...(contractRange === undefined ? {} : { contractRange }),
     ...(supportedContractRange === undefined ? {} : { supportedContractRange }),
     ...provenance.value,

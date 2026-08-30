@@ -9,6 +9,7 @@ import {
   type DeclarativeManifest,
   type DeclarativePackage,
   type DeclarativePackageResources,
+  type DeclarativeProvenanceRecord,
   type DeclarativeLoaderOptions,
   type LoadedDeclarativePackage,
 } from "../src/index.ts";
@@ -124,6 +125,7 @@ function options(overrides: Partial<DeclarativeLoaderOptions> = {}): Declarative
   return {
     platform: "darwin",
     profile: "default:0.1",
+    expectedSource: { kind: "bundled" },
     extensionApiVersion: "0.4",
     capabilities: ["mouse"],
     ...(overrides.contractRange === undefined && overrides.supportedContractRange === undefined
@@ -131,6 +133,16 @@ function options(overrides: Partial<DeclarativeLoaderOptions> = {}): Declarative
       : {}),
     ...overrides,
   };
+}
+
+function addUnexpectedKey<Value extends object>(value: Value, key: string, extra: unknown): Value {
+  Object.defineProperty(value, key, {
+    configurable: true,
+    enumerable: true,
+    value: extra,
+    writable: true,
+  });
+  return value;
 }
 
 function requireLoaded(
@@ -341,19 +353,19 @@ describe("SyTUI declarative package boundary", () => {
     expectFailureAt(
       loadDeclarativePackage(makePackage(), {
         ...options(),
-        resourceLimits: Object.assign({}, { "limit-extra": 1 }),
+        resourceLimits: addUnexpectedKey({}, "limit-extra", 1),
       }),
       "/options/resourceLimits/limit-extra",
     );
 
+    const provenanceRecord: DeclarativeProvenanceRecord = {
+      packageId: packageValue.manifest.packageId,
+      reference: "example.registry",
+      artifactDigest: packageValue.manifest.artifactDigest,
+      provenanceDigest: "c".repeat(64),
+    };
     const provenanceOptions = options({
-      expectedProvenance: {
-        packageId: packageValue.manifest.packageId,
-        reference: "example.registry",
-        artifactDigest: packageValue.manifest.artifactDigest,
-        provenanceDigest: "c".repeat(64),
-        "provenance-extra": true,
-      },
+      expectedProvenance: addUnexpectedKey(provenanceRecord, "provenance-extra", true),
     });
     expectFailureAt(
       loadDeclarativePackage(packageValue, provenanceOptions),
@@ -553,7 +565,7 @@ describe("SyTUI declarative package boundary", () => {
       expectFailureAt(
         loadDeclarativePackage(
           makePackage(RESOURCES, { kind: "registry", reference: "example.registry" }),
-          options(),
+          options({ expectedSource: { kind: "registry", reference: "example.registry" } }),
         ),
         "/manifest/provenanceDigest",
       ).code,
@@ -728,25 +740,38 @@ describe("SyTUI declarative package boundary", () => {
     expect(
       loadDeclarativePackage(
         registryPackage,
-        options({ expectedProvenanceDigest: provenanceDigest }),
+        options({
+          expectedSource: { kind: "registry", reference: "example.registry" },
+          expectedProvenanceDigest: provenanceDigest,
+        }),
       ),
     ).toMatchObject({
       ok: false,
       error: { code: "SYTUI_HASH_MISMATCH" },
     });
     expect(
-      loadDeclarativePackage(registryPackage, options({ expectedProvenance: expectedRecord })),
+      loadDeclarativePackage(
+        registryPackage,
+        options({
+          expectedSource: { kind: "registry", reference: "example.registry" },
+          expectedProvenance: expectedRecord,
+        }),
+      ),
     ).toMatchObject({ ok: true });
     expect(
       loadDeclarativePackage(
         registryPackage,
-        options({ expectedProvenanceDigest: "d".repeat(64) }),
+        options({
+          expectedSource: { kind: "registry", reference: "example.registry" },
+          expectedProvenanceDigest: "d".repeat(64),
+        }),
       ),
     ).toMatchObject({ ok: false, error: { code: "SYTUI_HASH_MISMATCH" } });
     expect(
       loadDeclarativePackage(
         registryPackage,
         options({
+          expectedSource: { kind: "registry", reference: "example.registry" },
           expectedProvenance: { ...expectedRecord, packageId: "forged.package" },
         }),
       ),
@@ -755,6 +780,7 @@ describe("SyTUI declarative package boundary", () => {
       loadDeclarativePackage(
         registryPackage,
         options({
+          expectedSource: { kind: "registry", reference: "example.registry" },
           expectedProvenance: {
             ...expectedRecord,
             artifactDigest: "e".repeat(64),
@@ -766,6 +792,7 @@ describe("SyTUI declarative package boundary", () => {
       loadDeclarativePackage(
         registryPackage,
         options({
+          expectedSource: { kind: "registry", reference: "example.registry" },
           expectedProvenance: { ...expectedRecord, reference: "other.registry" },
         }),
       ),
@@ -774,6 +801,7 @@ describe("SyTUI declarative package boundary", () => {
       loadDeclarativePackage(
         registryPackage,
         options({
+          expectedSource: { kind: "registry", reference: "example.registry" },
           expectedProvenanceDigest: "d".repeat(64),
           expectedProvenance: expectedRecord,
         }),
@@ -889,6 +917,7 @@ describe("SyTUI declarative package boundary", () => {
     const missingRange: DeclarativeLoaderOptions = {
       platform: "darwin",
       profile: "default:0.1",
+      expectedSource: { kind: "bundled" },
       capabilities: ["mouse"],
     };
 
@@ -898,18 +927,105 @@ describe("SyTUI declarative package boundary", () => {
     });
   });
 
+  it("requires a closed host-owned expected source identity", () => {
+    const missingSource = options();
+    Reflect.deleteProperty(missingSource, "expectedSource");
+    expect(
+      expectFailureAt(
+        loadDeclarativePackage(makePackage(), missingSource),
+        "/options/expectedSource",
+      ).code,
+    ).toBe("SYTUI_MANIFEST_MALFORMED");
+
+    const malformedSource = options();
+    Object.defineProperty(malformedSource, "expectedSource", {
+      configurable: true,
+      enumerable: true,
+      value: { kind: "forged" },
+      writable: true,
+    });
+    expect(
+      expectFailureAt(
+        loadDeclarativePackage(makePackage(), malformedSource),
+        "/options/expectedSource/kind",
+      ).code,
+    ).toBe("SYTUI_MANIFEST_MALFORMED");
+  });
+
   it("requires explicit dev mode for mutable local paths", () => {
     const local = makePackage(RESOURCES, { kind: "local", path: "./theme.json" });
-    expect(loadDeclarativePackage(local, options())).toMatchObject({
+    expect(
+      loadDeclarativePackage(
+        local,
+        options({ expectedSource: { kind: "local", path: "./theme.json" } }),
+      ),
+    ).toMatchObject({
       ok: false,
       error: { code: "SYTUI_MANIFEST_MALFORMED" },
     });
-    expect(loadDeclarativePackage(local, options({ devMode: true }))).toMatchObject({ ok: true });
+    expect(
+      loadDeclarativePackage(
+        local,
+        options({ expectedSource: { kind: "local", path: "./theme.json" }, devMode: true }),
+      ),
+    ).toMatchObject({ ok: true });
     expect(
       loadDeclarativePackage(
         makePackage(RESOURCES, { kind: "local", path: "theme\u0000.json" }),
-        options({ devMode: true }),
+        options({ expectedSource: { kind: "local", path: "theme\u0000.json" }, devMode: true }),
       ),
     ).toMatchObject({ ok: false, error: { code: "SYTUI_MANIFEST_MALFORMED" } });
+  });
+
+  it("binds package source metadata to host acquisition identity", () => {
+    const provenanceDigest = "c".repeat(64);
+    const registryPackage = makePackage(
+      RESOURCES,
+      { kind: "registry", reference: "example.registry" },
+      { provenanceDigest },
+    );
+    const expectedProvenance = {
+      packageId: registryPackage.manifest.packageId,
+      reference: "example.registry",
+      artifactDigest: registryPackage.manifest.artifactDigest,
+      provenanceDigest,
+    };
+    const forgedSource = { ...registryPackage, source: { kind: "bundled" as const } };
+
+    expect(
+      loadDeclarativePackage(
+        forgedSource,
+        options({
+          expectedSource: { kind: "registry", reference: "example.registry" },
+          expectedProvenance,
+        }),
+      ),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "SYTUI_HASH_MISMATCH",
+        received: ["<invalid-at:/source/kind>"],
+      },
+    });
+
+    const wrongReference = {
+      ...registryPackage,
+      source: { kind: "registry" as const, reference: "other.registry" },
+    };
+    expect(
+      loadDeclarativePackage(
+        wrongReference,
+        options({
+          expectedSource: { kind: "registry", reference: "example.registry" },
+          expectedProvenance,
+        }),
+      ),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "SYTUI_HASH_MISMATCH",
+        received: ["<invalid-at:/source/reference>"],
+      },
+    });
   });
 });

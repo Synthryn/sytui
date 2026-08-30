@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ComponentExecutionGate } from "../src/contracts.ts";
-import { captureExecutionGate } from "../src/execution-gate.ts";
+import { captureExecutionGate, createComponentExecutionGate } from "../src/execution-gate.ts";
 
 interface MutableExecutionGate extends ComponentExecutionGate {
   readonly calls: number[];
@@ -23,6 +23,36 @@ function requireCaptured(value: ComponentExecutionGate | null): ComponentExecuti
 }
 
 describe("execution gate admission", () => {
+  it("bounds a pending operation and observes a completed operation", async () => {
+    const gate = createComponentExecutionGate();
+    const completed = await gate.run(100_000, () => Promise.resolve("completed"));
+
+    expect(completed).toEqual({ kind: "completed", value: "completed" });
+
+    let rejectPending: ((reason?: unknown) => void) | undefined;
+    const pending = new Promise<never>((_resolve, reject) => {
+      rejectPending = reject;
+    });
+    const deadline = await gate.run(1_000, () => pending);
+
+    expect(deadline).toEqual({ kind: "deadline" });
+    rejectPending?.(new Error("late operation failure"));
+    await Promise.resolve();
+  });
+
+  it("does not invoke an operation for a non-positive deadline", async () => {
+    const gate = createComponentExecutionGate();
+    let calls = 0;
+
+    const result = await gate.run(0, () => {
+      calls += 1;
+      return Promise.resolve("unreachable");
+    });
+
+    expect(result).toEqual({ kind: "deadline" });
+    expect(calls).toBe(0);
+  });
+
   it("captures an own data method and keeps its original receiver", async () => {
     const gate = ownExecutionGate();
     const captured = requireCaptured(captureExecutionGate(gate));

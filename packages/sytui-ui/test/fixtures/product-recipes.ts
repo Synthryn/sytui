@@ -437,6 +437,7 @@ const loadedDeclarative = loadDeclarativePackage(
   {
     platform: "universal",
     profile: "product:0.1",
+    expectedSource: { kind: "bundled" },
     extensionApiVersion: "0.4",
     supportedContractRange: SYTUI_CORE_REVISION,
   },

@@ -137,6 +137,8 @@ export interface DeclarativePackageLimits {
 export interface DeclarativeLoaderOptions {
   readonly platform: string;
   readonly profile: string;
+  /** Host-owned acquisition identity; package source metadata is not trusted. */
+  readonly expectedSource: DeclarativePackageSource;
   readonly extensionApiVersion?: ExtensionApiVersion;
   readonly contractRange?: string;
   readonly supportedContractRange?: string;

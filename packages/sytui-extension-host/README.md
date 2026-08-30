@@ -88,10 +88,10 @@ registry or in-process plugin loader.
 Use the public `admitComponentHost` boundary before creating a supervisor. The
 host-defined built-in vocabulary is deliberately small and exact:
 
-| Import ID | Capability | Scope |
-| --- | --- | --- |
+| Import ID                 | Capability               | Scope      |
+| ------------------------- | ------------------------ | ---------- |
 | `sytui:diagnostics/write` | `diagnostics.structured` | `instance` |
-| `sytui:task/timer` | `task.timer` | `instance` |
+| `sytui:task/timer`        | `task.timer`             | `instance` |
 
 Applications may add an exact pair in the form
 `sytui:application/<name>/(command|snapshot)` and
@@ -104,6 +104,7 @@ sets (`supportedCapabilities`, `applicationCapabilities`, and
 import { SYTUI_CORE_REVISION } from "@sytui/spec";
 import {
   admitComponentHost,
+  createComponentExecutionGate,
   createComponentSupervisor,
   loadComponentRunnerHandle,
   type ComponentExecutionGate,
@@ -112,6 +113,7 @@ import {
   type ComponentRunnerArtifact,
 } from "@sytui/extension-host";
 
+const currentPlatform = process.platform === "win32" ? "windows" : process.platform;
 const provenanceDigest = "<sha256-of-host-trusted-provenance>";
 const manifest: ComponentManifest = {
   manifestRevision: "0.1",
@@ -128,9 +130,7 @@ const manifest: ComponentManifest = {
   displayName: "Example component",
   extensionClass: "component",
   imports: ["sytui:diagnostics/write"],
-  capabilityRequests: [
-    { capability: "diagnostics.structured", required: true, scope: "instance" },
-  ],
+  capabilityRequests: [{ capability: "diagnostics.structured", required: true, scope: "instance" }],
   resourceProfile: {
     profileId: "default:0.1",
     revision: "0.1",
@@ -163,16 +163,14 @@ const artifact: ComponentRunnerArtifact = {
   semanticHash: manifest.semanticHash,
   contractId: "sytui.core",
   contractRevision: SYTUI_CORE_REVISION,
-  platform: "darwin",
+  platform: currentPlatform,
   provenanceDigest,
   publisher: manifest.publisher,
   imports: manifest.imports,
 };
 
 const policy: ComponentHostPolicy = {
-  importAllowlist: [
-    { importId: "sytui:diagnostics/write", capability: "diagnostics.structured" },
-  ],
+  importAllowlist: [{ importId: "sytui:diagnostics/write", capability: "diagnostics.structured" }],
   supportedCapabilities: ["diagnostics.structured"],
   applicationCapabilities: ["diagnostics.structured"],
   userCapabilities: ["diagnostics.structured"],
@@ -184,20 +182,10 @@ const policy: ComponentHostPolicy = {
 const admission = admitComponentHost(manifest, policy);
 if (!admission.ok) throw new Error(admission.error.code);
 
-const executionGate: ComponentExecutionGate = {
-  run: async (_limitMicros, operation) => ({
-    kind: "completed",
-    value: await operation(),
-  }),
-};
+const executionGate: ComponentExecutionGate = createComponentExecutionGate();
 const loadedHandle = loadComponentRunnerHandle(artifact);
 if (!loadedHandle.ok) throw new Error(loadedHandle.error.code);
-const supervisor = createComponentSupervisor(
-  manifest,
-  policy,
-  loadedHandle.value,
-  executionGate,
-);
+const supervisor = createComponentSupervisor(manifest, policy, loadedHandle.value, executionGate);
 if (!supervisor.ok) throw new Error(supervisor.error.code);
 ```
 

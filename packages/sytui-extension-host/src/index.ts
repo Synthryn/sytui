@@ -51,6 +51,7 @@ export {
   normalizeComponentJson,
   runnerBudget,
 } from "./policy.ts";
+export { createComponentExecutionGate } from "./execution-gate.ts";
 export {
   ComponentRunnerHandle,
   createComponentSupervisor,

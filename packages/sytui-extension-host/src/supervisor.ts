@@ -46,7 +46,7 @@ import {
 import { decodeCanonicalBase64, sha256Hex } from "./trusted-bytes.ts";
 import { SUPERVISED_COMPONENT_SNAPSHOT } from "./supervisor-base.ts";
 import { canonicalManifestDigest } from "./canonical-manifest.ts";
-import { captureExecutionGate } from "./execution-gate.ts";
+import { captureExecutionGate, createComponentExecutionGate } from "./execution-gate.ts";
 
 const SYSTEM_CLOCK: ComponentHostClock = { now: (): number => Date.now() };
 const REFLECT_APPLY = Reflect.apply;
@@ -244,7 +244,7 @@ export function createComponentSupervisor(
   manifest: unknown,
   policy: unknown,
   runner: ComponentRunnerHandle,
-  executionGate: ComponentExecutionGate,
+  executionGate: ComponentExecutionGate = createComponentExecutionGate(),
   options: ComponentHostAdmissionOptions = {},
 ): ComponentHostResult<ComponentSupervisor> {
   return createSupervisor(manifest, policy, resolveRunnerHandle(runner), executionGate, options);

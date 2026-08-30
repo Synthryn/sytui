@@ -71,8 +71,7 @@ const manifest: DeclarativeManifest = {
   artifactDigest: computeDeclarativePackageDigest(resources),
   contractId: "sytui.core",
   contractRevision: SYTUI_CORE_REVISION,
-  semanticHash:
-    "181dd5aee83d75b6c36b63d25e9ac338220f7262b02f6d31e8b591826e2fed26",
+  semanticHash: "181dd5aee83d75b6c36b63d25e9ac338220f7262b02f6d31e8b591826e2fed26",
   extensionApi: ">=0.4 <0.5",
   contributionId: "example.theme",
   displayName: "Example theme",
@@ -108,6 +107,7 @@ const loaded = loadDeclarativePackage(
   {
     platform: "darwin",
     profile: "default:0.1",
+    expectedSource: { kind: "bundled" },
     extensionApiVersion: SYTUI_EXTENSION_API_VERSION,
     supportedContractRange: SYTUI_CORE_REVISION,
   },
@@ -117,12 +117,14 @@ if (!loaded.ok) throw new Error(loaded.error.code);
 
 Use `contractRange` instead of `supportedContractRange` when the host owns a
 different naming convention, but provide exactly one explicit range. Do not
-omit it or infer it from the package, and do not provide both names at once. A
-registry source additionally requires the manifest's `provenanceDigest` and a
-host-owned `expectedProvenance` identity record with matching `packageId`,
-`reference`, `artifactDigest`, and `provenanceDigest`; an
-`expectedProvenanceDigest` is only a cross-check when that complete record is
-also supplied, and a self-reported digest is not trust.
+omit it or infer it from the package, and do not provide both names at once.
+`expectedSource` is host-owned acquisition identity; the package's `source`
+field is metadata and cannot select a trust path. A registry source additionally
+requires the manifest's `provenanceDigest` and a host-owned
+`expectedProvenance` identity record with matching `packageId`, `reference`,
+`artifactDigest`, and `provenanceDigest`; an `expectedProvenanceDigest` is only
+a cross-check when that complete record is also supplied, and a self-reported
+digest is not trust.
 
 Capability requests use the closed scopes `global`, `hover`, `input`, and
 `output`. The loader grants only exact host capability IDs requested at

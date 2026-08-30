@@ -1102,19 +1102,20 @@ describe("SyTUI supervised Component test host", () => {
     "loads exact artifact bytes in a host-owned process without a callback closure",
     async () => {
       const artifact = componentModuleArtifact();
+      const startupProfile = resourceProfile({ executionMicros: 250_000, hostCallMicros: 250_000 });
       const manifestOverrides = {
         artifactDigest: COMPONENT_MODULE_DIGEST,
         imports: [],
         capabilityRequests: [],
         provenanceDigest: "c".repeat(64),
+        resourceProfile: startupProfile,
       };
       const boundArtifact = artifactForManifest(artifact, manifestOverrides);
       const host = requireSuccess(
         createComponentSupervisor(
           manifest(manifestOverrides),
-          policy({ trustedArtifact: boundArtifact }),
+          policy({ trustedArtifact: boundArtifact, resourceLimits: startupProfile }),
           loadComponentRunnerHandle(boundArtifact),
-          new DeterministicExecutionGate(),
         ),
       );
 
