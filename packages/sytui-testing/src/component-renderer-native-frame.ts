@@ -105,11 +105,13 @@ export function nativeCellFrame(
     }
     sourceOwnersByNativeNode.set(nativeNode, placement.node);
   }
+  const sourceOwnersBySpan = new Map<string, string>();
   const spans: OwnerSpan[] = native.spans.map((span) => {
     const styleId = styleIds.get(span.styleId);
     if (styleId === undefined) throw new Error("native span references an unknown style");
     const semanticOwner = semanticOwnerForSpan(span, semantic.scene, geometry);
     const sourceOwner = sourceOwnerForSpan(span, sourceOwnersByNativeNode);
+    if (sourceOwner !== null) sourceOwnersBySpan.set(span.id, sourceOwner);
     const linkId = linkProjection.ids.get(semanticOwner) ?? null;
     if (linkId !== null) usedLinkIds.add(linkId);
     return Object.freeze({
@@ -168,7 +170,11 @@ export function nativeCellFrame(
       `native component frame evidence was invalid: ${validation.error.received.join(", ")}`,
     );
   }
-  registerFrameCaptureOverlays(frame, frameCaptureOverlays(semantic.scene, geometry));
+  registerFrameCaptureOverlays(
+    frame,
+    frameCaptureOverlays(semantic.scene, geometry),
+    sourceOwnersBySpan,
+  );
   return frame;
 }
 
@@ -182,18 +188,50 @@ function frameCaptureOverlays(
   }
   const backgrounds = new Map<string, string>();
   const nodes = new Map(scene.nodes.map((node) => [node.id, node] as const));
+  const overlayRoots = new Map<string, string | null>();
+  const resolvingOverlayRoots = new Set<string>();
+  const overlayRootFor = (nodeId: string): string | null => {
+    const known = overlayRoots.get(nodeId);
+    if (known !== undefined) return known;
+    if (resolvingOverlayRoots.has(nodeId)) return null;
+    resolvingOverlayRoots.add(nodeId);
+    const node = nodes.get(nodeId);
+    const parent = parents.get(nodeId);
+    const parentRoot = parent === undefined ? null : overlayRootFor(parent);
+    const root = node?.props.kind === "overlay" ? nodeId : parentRoot;
+    resolvingOverlayRoots.delete(nodeId);
+    overlayRoots.set(nodeId, root);
+    return root;
+  };
   const resolving = new Set<string>();
-  const backgroundFor = (nodeId: string): string => {
+  const backgroundWithinOverlay = (nodeId: string, root: string): string => {
     const known = backgrounds.get(nodeId);
     if (known !== undefined) return known;
     if (resolving.has(nodeId)) return "default";
     resolving.add(nodeId);
     const node = nodes.get(nodeId);
     const own = node?.style.paint.background ?? "default";
-    const background = own === "default" ? parentBackground(nodeId, parents, backgroundFor) : own;
+    const parent = parents.get(nodeId);
+    const background =
+      own !== "default"
+        ? own
+        : nodeId === root || parent === undefined
+          ? "default"
+          : backgroundWithinOverlay(parent, root);
     resolving.delete(nodeId);
     backgrounds.set(nodeId, background);
     return background;
+  };
+  const backgroundFor = (nodeId: string): string => {
+    const known = backgrounds.get(nodeId);
+    if (known !== undefined) return known;
+    const root = overlayRootFor(nodeId);
+    if (root === null) {
+      const own = nodes.get(nodeId)?.style.paint.background ?? "default";
+      backgrounds.set(nodeId, own);
+      return own;
+    }
+    return backgroundWithinOverlay(nodeId, root);
   };
   return Object.freeze(
     geometry.placements.flatMap((placement) => {
@@ -202,6 +240,7 @@ function frameCaptureOverlays(
       return [
         Object.freeze({
           id: placement.node,
+          logicalRootId: overlayRootFor(placement.node) ?? undefined,
           x: rect.column,
           y: rect.row,
           width: rect.width,
@@ -213,15 +252,6 @@ function frameCaptureOverlays(
       ];
     }),
   );
-}
-
-function parentBackground(
-  nodeId: string,
-  parents: ReadonlyMap<string, string>,
-  backgroundFor: (nodeId: string) => string,
-): string {
-  const parent = parents.get(nodeId);
-  return parent === undefined ? "default" : backgroundFor(parent);
 }
 
 interface NativeLinkProjection {

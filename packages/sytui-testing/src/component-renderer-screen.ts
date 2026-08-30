@@ -14,6 +14,7 @@ import type {
 /** A visual overlay rectangle used to remove covered text from captures. */
 export interface FrameCaptureOverlay {
   readonly id: string;
+  readonly logicalRootId?: string;
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -33,10 +34,10 @@ const frameCaptureOcclusion = new WeakMap<CellFrame, FrameCaptureOcclusion>();
 export function registerFrameCaptureOverlays(
   frame: CellFrame,
   overlays: readonly FrameCaptureOverlay[],
+  sourceOwners: ReadonlyMap<string, string> = new Map(),
 ): void {
   const visibleOverlays = overlays.filter(
     (overlay) =>
-      overlay.opaque &&
       overlay.width > 0 &&
       overlay.height > 0 &&
       Number.isSafeInteger(overlay.x) &&
@@ -45,10 +46,25 @@ export function registerFrameCaptureOverlays(
       Number.isSafeInteger(overlay.height),
   );
   const owners = new Map(visibleOverlays.map((overlay) => [overlay.id, overlay] as const));
+  const opaqueOverlays = visibleOverlays.filter((overlay) => overlay.opaque);
   const occludedSpanIds = new Set<string>();
   for (const span of frame.spans) {
-    const covered = visibleOverlays.filter((overlay) => spansOverlap(span, overlay));
+    const covered = opaqueOverlays.filter((overlay) => spansOverlap(span, overlay));
     if (covered.length === 0) continue;
+    const sourceOwner = sourceOwners.get(span.id);
+    if (sourceOwner !== undefined) {
+      const sourceOverlay = owners.get(sourceOwner);
+      if (
+        sourceOverlay === undefined ||
+        covered.some(
+          (overlay) =>
+            !sameLogicalOverlay(overlay, sourceOverlay) && higherOverlay(overlay, sourceOverlay),
+        )
+      ) {
+        occludedSpanIds.add(span.id);
+      }
+      continue;
+    }
     const owner = owners.get(span.semanticOwner);
     if (owner === undefined || covered.some((overlay) => higherOverlay(overlay, owner))) {
       occludedSpanIds.add(span.id);
@@ -70,6 +86,14 @@ function higherOverlay(left: FrameCaptureOverlay, right: FrameCaptureOverlay): b
   return (
     left.zIndex > right.zIndex ||
     (left.zIndex === right.zIndex && left.sourceOrder > right.sourceOrder)
+  );
+}
+
+function sameLogicalOverlay(left: FrameCaptureOverlay, right: FrameCaptureOverlay): boolean {
+  return (
+    left.logicalRootId !== undefined &&
+    right.logicalRootId !== undefined &&
+    left.logicalRootId === right.logicalRootId
   );
 }
 
