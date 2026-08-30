@@ -13,11 +13,21 @@ const MAX_CLASS_NAME_DEPTH = 32;
  */
 export type ClassNameValue = string | false | null | undefined | readonly ClassNameValue[];
 
+type NonEmptyClassNameLiteral<Value extends string> = string extends Value
+  ? never
+  : Value extends ""
+    ? never
+    : Value;
+
 /**
  * Compose Tailwind-like utility text without introducing a second style
  * engine. Falsy branches and nested arrays are ignored, whitespace is
  * normalized, and the same bounded compiler boundary is used at render time.
  */
+export function cx<First extends string>(
+  first: First & NonEmptyClassNameLiteral<First>,
+  ...values: readonly ClassNameValue[]
+): ComposedClassName;
 export function cx(...values: readonly ClassNameValue[]): ComposedClassName | undefined;
 export function cx(...values: readonly ClassNameValue[]): unknown {
   const tokens: string[] = [];
