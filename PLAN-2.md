@@ -133,27 +133,6 @@ and cross-surface leverage rather than experiment order.
   focus-return tests compare text capture with the visible cell frame; a fresh
   viewer confirms no covered text survives.
 
-## BETA-009 - Align strict `className` types with documented composition
-
-- **Problem:** A documented-style multi-token literal such as
-  `"col gap-1 bg-canvas"` fails strict TypeScript; the workaround requires
-  `cx(...)` plus a guard because its result can be `undefined` even with a
-  statically non-empty first token.
-- **Evidence:** E-017 strict compiler fixture and preserved TS2820 log.
-- **Affected area:** Public UI styling types, `cx`, documentation, and component
-  package authoring.
-- **Severity / priority:** P2 / medium DX defect.
-- **Status:** FIXING.
-- **Recommended direction:** Either accept bounded valid token sequences in the
-  public type or update every example to the required composition API. Add a
-  non-empty overload that cannot return `undefined`.
-- **Originating experiments:** E-017.
-- **Independent evidence:** 1 reporter with minimal strict compile proof.
-- **OpenTUI comparison:** OpenTUI accepts ordinary style objects but provides a
-  less semantic theme contract.
-- **Validation criteria:** Exact documented examples compile in a clean strict
-  consumer; invalid tokens still fail; no assertion or suppression is needed.
-
 ## BETA-010 - Publish the extension happy path and field diagnostics
 
 - **Problem:** The packed public APIs can construct, admit, run, restart, and
