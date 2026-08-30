@@ -30,7 +30,8 @@ import {
   PACKAGE_LIMIT_FIELDS,
   RESOURCE_FIELDS,
 } from "./declarative-limits.ts";
-import { failure, malformed } from "./declarative-errors.ts";
+import { failure, fieldPath, malformed } from "./declarative-errors.ts";
+import { appendPath } from "./declarative-parse-support.ts";
 import {
   asObject,
   countSceneDepth,
@@ -45,6 +46,18 @@ import {
   safeValue,
 } from "./declarative-values.ts";
 
+function manifestPath(...segments: readonly (string | number)[]): string {
+  return fieldPath("manifest", ...segments);
+}
+
+function optionsPath(...segments: readonly (string | number)[]): string {
+  return fieldPath("options", ...segments);
+}
+
+function sourcePath(...segments: readonly (string | number)[]): string {
+  return fieldPath("source", ...segments);
+}
+
 export function validateHostPolicy(
   manifest: DeclarativeManifest,
   source: DeclarativePackageSource,
@@ -53,7 +66,11 @@ export function validateHostPolicy(
   options: DeclarativeLoaderOptions,
 ): ContractResult<DeclarativeCapabilityResolution> {
   if (!isContractIdentifier(options.platform) || !isContractIdentifier(options.profile)) {
-    return malformed("bounded host platform and profile identifiers", "invalid host policy");
+    return malformed(
+      "bounded host platform and profile identifiers",
+      "invalid host policy",
+      optionsPath(!isContractIdentifier(options.platform) ? "platform" : "profile"),
+    );
   }
   const extensionApiResult = validateExtensionApi(manifest, options);
   if (!extensionApiResult.ok) return extensionApiResult;
@@ -64,6 +81,8 @@ export function validateHostPolicy(
       `platform ${options.platform} or universal package support`,
       manifest.platforms.join(","),
       "select a package published for the current platform",
+      "after-correction",
+      manifestPath("platforms"),
     );
   }
   if (manifest.resourceProfile.profileId !== options.profile) {
@@ -73,6 +92,8 @@ export function validateHostPolicy(
       `resource profile ${options.profile}`,
       manifest.resourceProfile.profileId,
       "select a package with the exact host resource profile",
+      "after-correction",
+      manifestPath("resourceProfile", "profileId"),
     );
   }
   const range = options.contractRange ?? options.supportedContractRange;
@@ -80,6 +101,7 @@ export function validateHostPolicy(
     return malformed(
       "an explicit supported contract range in declarative loader options",
       "missing contract range",
+      optionsPath("contractRange"),
     );
   }
   if (!isRevisionInRange(manifest.contractRevision, range)) {
@@ -89,6 +111,8 @@ export function validateHostPolicy(
       `contract revision in ${range}`,
       manifest.contractRevision,
       "publish against a contract revision supported by this host",
+      "after-correction",
+      manifestPath("contractRevision"),
     );
   }
   if (
@@ -103,11 +127,18 @@ export function validateHostPolicy(
       options.expectedSemanticHash ?? manifest.semanticHash,
       "publish against the trusted SyTUI semantic contract",
       "never",
+      manifest.semanticHash !== CONTRACT_SEMANTIC_HASH
+        ? manifestPath("semanticHash")
+        : optionsPath("expectedSemanticHash"),
     );
   }
   const limits = mergeLimits(options.resourceLimits);
   if (!validLimits(limits)) {
-    return malformed("non-negative safe integer host resource limits", "invalid resource limits");
+    return malformed(
+      "non-negative safe integer host resource limits",
+      "invalid resource limits",
+      optionsPath("resourceLimits"),
+    );
   }
   const limitFailure = validateLimits(manifest.resourceProfile, resources, packageBytes, limits);
   if (!limitFailure.ok) return limitFailure;
@@ -120,11 +151,13 @@ export function validateHostPolicy(
       "an explicit dev mode for mutable local package paths",
       "local source",
       "enable devMode only for local development packages; publish immutable artifacts for normal loading",
+      "after-correction",
+      sourcePath("kind"),
     );
   }
   const provenance = validateRegistryProvenance(manifest, source, options);
   if (!provenance.ok) return provenance;
-  return resolveCapabilities(manifest, options.capabilities ?? []);
+  return resolveCapabilities(manifest, options.capabilities ?? [], optionsPath("capabilities"));
 }
 
 function validateRegistryProvenance(
@@ -141,6 +174,7 @@ function validateRegistryProvenance(
       "missing provenance digest",
       "select a registry package whose immutable provenance record is trusted by this host",
       "never",
+      manifestPath("provenanceDigest"),
     );
   }
   const expectedDigest = options.expectedProvenanceDigest;
@@ -153,6 +187,7 @@ function validateRegistryProvenance(
       "missing expected provenance",
       "configure the host registry trust record before loading this package",
       "never",
+      optionsPath("expectedProvenance"),
     );
   }
   if (
@@ -160,10 +195,10 @@ function validateRegistryProvenance(
     expectedRecord !== undefined &&
     expectedDigest !== expectedRecord.provenanceDigest
   ) {
-    return provenanceMismatch();
+    return provenanceMismatch(optionsPath("expectedProvenanceDigest"));
   }
   if (expectedDigest !== undefined && manifest.provenanceDigest !== expectedDigest) {
-    return provenanceMismatch();
+    return provenanceMismatch(manifestPath("provenanceDigest"));
   }
   if (
     expectedRecord !== undefined &&
@@ -172,12 +207,12 @@ function validateRegistryProvenance(
       expectedRecord.artifactDigest !== manifest.artifactDigest ||
       expectedRecord.provenanceDigest !== manifest.provenanceDigest)
   ) {
-    return provenanceMismatch();
+    return provenanceMismatch(manifestPath("provenanceDigest"));
   }
   return contractSuccess(null);
 }
 
-function provenanceMismatch(): ContractResult<never> {
+function provenanceMismatch(path: string): ContractResult<never> {
   return failure(
     "SYTUI_HASH_MISMATCH",
     "contract-mismatch",
@@ -185,6 +220,7 @@ function provenanceMismatch(): ContractResult<never> {
     "provenance identity mismatch",
     "select the exact registry package and immutable provenance record expected by this host",
     "never",
+    path,
   );
 }
 
@@ -207,6 +243,7 @@ function validateExtensionApi(
       "missing extensionApi",
       "publish the declarative package with an extensionApi range before loading it",
       "never",
+      manifestPath("extensionApi"),
     );
   }
   if (!isValidExtensionApiRange(extensionApi)) {
@@ -217,6 +254,7 @@ function validateExtensionApi(
       safeValue(extensionApi),
       "set extensionApi to one or more supported major.minor comparators",
       "never",
+      manifestPath("extensionApi"),
     );
   }
   const extensionApiVersion = options.extensionApiVersion ?? SYTUI_EXTENSION_API_VERSION;
@@ -224,6 +262,7 @@ function validateExtensionApi(
     return malformed(
       "a valid host extension API major.minor version",
       safeValue(extensionApiVersion),
+      optionsPath("extensionApiVersion"),
     );
   }
   if (!satisfiesExtensionApi(extensionApiVersion, extensionApi)) {
@@ -234,6 +273,7 @@ function validateExtensionApi(
       "incompatible extensionApi range",
       "publish the declarative package for this host API range or select a compatible SyTUI host build",
       "never",
+      manifestPath("extensionApi"),
     );
   }
   return contractSuccess(null);
@@ -254,19 +294,28 @@ function validateDeclarativeAuthority(profile: ResourceProfile): ContractResult<
     `${nonZeroAuthority[0]}:${nonZeroAuthority[1]}`,
     "publish a value-only declarative package with zero terminal and persistent-state budgets",
     "never",
+    manifestPath("resourceProfile", nonZeroAuthority[0]),
   );
 }
 
 function resolveCapabilities(
   manifest: DeclarativeManifest,
   capabilities: readonly string[],
+  capabilitiesPath: string,
 ): ContractResult<DeclarativeCapabilityResolution> {
   if (capabilities.some((capability) => !isContractIdentifier(capability))) {
-    return malformed("bounded host capability identifiers", "invalid capabilities");
+    return malformed(
+      "bounded host capability identifiers",
+      "invalid capabilities",
+      capabilitiesPath,
+    );
   }
   const grantedCapabilityScopes: DeclarativeCapabilityGrant[] = [];
   const grantedCapabilities: string[] = [];
-  for (const request of manifest.capabilityRequests) {
+  for (let index = 0; index < manifest.capabilityRequests.length; index += 1) {
+    const request = manifest.capabilityRequests[index];
+    if (request === undefined) continue;
+    const requestPath = manifestPath("capabilityRequests", index);
     if (isTerminalCapability(request.capability)) {
       if (request.required) {
         return failure(
@@ -276,6 +325,7 @@ function resolveCapabilities(
           request.capability,
           "remove the terminal-authority capability; declarative packages are value-only",
           "never",
+          appendPath(requestPath, "capability"),
         );
       }
       continue;
@@ -290,6 +340,8 @@ function resolveCapabilities(
         request.capability,
         "unavailable",
         "enable the required capability or select a package with optional capability use",
+        "after-correction",
+        appendPath(requestPath, "capability"),
       );
     }
     if (available) {
@@ -345,6 +397,8 @@ export function validateLimits(
         `${field} no greater than ${limits[field]}`,
         `${field}:${count ?? "unknown"}`,
         "reduce the declarative package to the host resource limit",
+        "after-correction",
+        packageLimitPath(field),
       );
     }
   }
@@ -356,6 +410,8 @@ export function validateLimits(
         `${field} no greater than ${limits[field]}`,
         `${field}:${profile[field]}`,
         "publish a package with a resource profile within the host limit",
+        "after-correction",
+        manifestPath("resourceProfile", field),
       );
     }
   }
@@ -374,9 +430,38 @@ export function validateLimits(
       `scene templates within declared profile ${profile.sceneNodes}:${profile.sceneDepth}`,
       `${maximumTemplateNodes}:${maximumTemplateDepth}`,
       "publish a resource profile that bounds every declarative scene template",
+      "after-correction",
+      manifestPath(
+        "resourceProfile",
+        maximumTemplateNodes > profile.sceneNodes ? "sceneNodes" : "sceneDepth",
+      ),
     );
   }
   return contractSuccess(null);
+}
+
+function packageLimitPath(field: (typeof PACKAGE_LIMIT_FIELDS)[number]): string {
+  switch (field) {
+    case "packageBytes":
+      return "/";
+    case "themes":
+      return fieldPath("resources", "themes");
+    case "tokenSets":
+    case "tokenValues":
+      return fieldPath("resources", "tokenSets");
+    case "keymaps":
+    case "keyBindings":
+      return fieldPath("resources", "keymaps");
+    case "recipes":
+    case "recipeVariants":
+      return fieldPath("resources", "recipes");
+    case "iconSets":
+    case "icons":
+      return fieldPath("resources", "iconSets");
+    case "sceneTemplates":
+    case "sceneNodes":
+      return fieldPath("resources", "sceneTemplates");
+  }
 }
 
 export function parseLoaderOptions(value: unknown): ContractResult<DeclarativeLoaderOptions> {
@@ -390,30 +475,53 @@ export function parseLoaderOptions(value: unknown): ContractResult<DeclarativeLo
   const profile = readString(object, "profile");
   const contractRange = optionalText(object["contractRange"]);
   const supportedContractRange = optionalText(object["supportedContractRange"]);
-  const provenance = parseProvenanceOptions(object);
+  const provenance = parseProvenanceOptions(
+    object,
+    optionsPath("expectedProvenance"),
+    optionsPath("expectedProvenanceDigest"),
+  );
   const expectedSemanticHash = optionalDigest(object["expectedSemanticHash"]);
   const extensionApiVersion = optionalText(object["extensionApiVersion"]);
   const capabilities = optionalIdentifierArray(object["capabilities"], MAX_CAPABILITIES);
   const resourceLimits = parseResourceLimitOverrides(object["resourceLimits"]);
   const devMode = object["devMode"];
+  const invalidPath = invalidLoaderOptionPath(
+    platform,
+    profile,
+    contractRange,
+    supportedContractRange,
+    expectedSemanticHash,
+    extensionApiVersion,
+    capabilities,
+    resourceLimits,
+    devMode,
+  );
+  if (platform === null || profile === null) {
+    return malformed(
+      "bounded declarative loader options",
+      "invalid host policy",
+      invalidPath ?? optionsPath(platform === null ? "platform" : "profile"),
+    );
+  }
   if (
-    platform === null ||
-    profile === null ||
-    !isContractIdentifier(platform) ||
-    !isContractIdentifier(profile) ||
     contractRange === null ||
     supportedContractRange === null ||
-    (contractRange !== undefined &&
-      supportedContractRange !== undefined &&
-      contractRange !== supportedContractRange) ||
     expectedSemanticHash === null ||
     extensionApiVersion === null ||
-    (extensionApiVersion !== undefined && !isValidExtensionApiVersion(extensionApiVersion)) ||
     capabilities === null ||
-    resourceLimits === null ||
-    (devMode !== undefined && typeof devMode !== "boolean")
+    resourceLimits === null
   ) {
-    return malformed("bounded declarative loader options", "invalid host policy");
+    return malformed(
+      "bounded declarative loader options",
+      "invalid host policy",
+      invalidPath ?? optionsPath("contractRange"),
+    );
+  }
+  if (devMode !== undefined && typeof devMode !== "boolean") {
+    return malformed("bounded declarative loader options", "invalid host policy", invalidPath);
+  }
+  if (invalidPath !== undefined) {
+    return malformed("bounded declarative loader options", "invalid host policy", invalidPath);
   }
   if (!provenance.ok) return provenance;
   const parsedOptions: DeclarativeLoaderOptions = {
@@ -431,7 +539,47 @@ export function parseLoaderOptions(value: unknown): ContractResult<DeclarativeLo
   return contractSuccess(Object.freeze(parsedOptions));
 }
 
-function parseProvenanceOptions(object: Readonly<Record<string, JsonValue>>): ContractResult<
+function invalidLoaderOptionPath(
+  platform: string | null,
+  profile: string | null,
+  contractRange: string | null | undefined,
+  supportedContractRange: string | null | undefined,
+  expectedSemanticHash: string | null | undefined,
+  extensionApiVersion: string | null | undefined,
+  capabilities: readonly string[] | null | undefined,
+  resourceLimits:
+    | Readonly<Partial<Record<keyof DeclarativePackageLimits, number>>>
+    | null
+    | undefined,
+  devMode: JsonValue | undefined,
+): string | undefined {
+  if (platform === null || !isContractIdentifier(platform)) return optionsPath("platform");
+  if (profile === null || !isContractIdentifier(profile)) return optionsPath("profile");
+  if (contractRange === null) return optionsPath("contractRange");
+  if (supportedContractRange === null) return optionsPath("supportedContractRange");
+  if (
+    contractRange !== undefined &&
+    supportedContractRange !== undefined &&
+    contractRange !== supportedContractRange
+  )
+    return optionsPath("contractRange");
+  if (expectedSemanticHash === null) return optionsPath("expectedSemanticHash");
+  if (
+    extensionApiVersion === null ||
+    (extensionApiVersion !== undefined && !isValidExtensionApiVersion(extensionApiVersion))
+  )
+    return optionsPath("extensionApiVersion");
+  if (capabilities === null) return optionsPath("capabilities");
+  if (resourceLimits === null) return optionsPath("resourceLimits");
+  if (devMode !== undefined && typeof devMode !== "boolean") return optionsPath("devMode");
+  return undefined;
+}
+
+function parseProvenanceOptions(
+  object: Readonly<Record<string, JsonValue>>,
+  expectedProvenancePath: string,
+  expectedProvenanceDigestPath: string,
+): ContractResult<
   Readonly<{
     readonly expectedProvenance?: DeclarativeProvenanceRecord;
     readonly expectedProvenanceDigest?: string;
@@ -440,7 +588,11 @@ function parseProvenanceOptions(object: Readonly<Record<string, JsonValue>>): Co
   const expectedProvenance = parseExpectedProvenance(object["expectedProvenance"]);
   const expectedProvenanceDigest = optionalDigest(object["expectedProvenanceDigest"]);
   if (expectedProvenance === null || expectedProvenanceDigest === null) {
-    return malformed("bounded host registry provenance options", "invalid provenance");
+    return malformed(
+      "bounded host registry provenance options",
+      "invalid provenance",
+      expectedProvenance === null ? expectedProvenancePath : expectedProvenanceDigestPath,
+    );
   }
   return contractSuccess(
     Object.freeze({

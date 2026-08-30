@@ -1,6 +1,30 @@
 import { contractErrorContext, contractFailure, type ContractResult } from "@sytui/spec";
 import { CONTRACT_ID, CONTRACT_REVISION } from "./declarative-limits.ts";
 
+const MAX_FIELD_PATH_SEGMENT_LENGTH = 128;
+
+/** Build a bounded JSON Pointer without copying untrusted field values. */
+export function fieldPath(...segments: readonly (string | number)[]): string {
+  if (segments.length === 0) return "/";
+  return `/${segments.map(encodeFieldPathSegment).join("/")}`;
+}
+
+function encodeFieldPathSegment(segment: string | number): string {
+  const value = String(segment);
+  if (value.length > MAX_FIELD_PATH_SEGMENT_LENGTH || hasControlCharacter(value)) {
+    return `<key:length=${value.length}>`;
+  }
+  return value.replaceAll("~", "~0").replaceAll("/", "~1");
+}
+
+function hasControlCharacter(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const codeUnit = value.charCodeAt(index);
+    if (codeUnit <= 0x1f || (codeUnit >= 0x7f && codeUnit <= 0x9f)) return true;
+  }
+  return false;
+}
+
 export function failure(
   code:
     | "SYTUI_BOUNDARY_LIMIT_EXCEEDED"
@@ -19,13 +43,14 @@ export function failure(
   received: string,
   remedy: string,
   retryability: "after-correction" | "never" = "after-correction",
+  path?: string,
 ): ContractResult<never> {
   return contractFailure({
     code,
     class: errorClass,
     operation: "manifest.verify",
     expected: [expected],
-    received: [received],
+    received: [path === undefined ? received : `<invalid-at:${path}>`],
     remedy,
     retryability,
     terminalOutcome: errorClass === "unavailable-capability" ? "unavailable" : "rejected",
@@ -33,12 +58,18 @@ export function failure(
   });
 }
 
-export function malformed(expected: string, received: string): ContractResult<never> {
+export function malformed(
+  expected: string,
+  received: string,
+  path?: string,
+): ContractResult<never> {
   return failure(
     "SYTUI_MANIFEST_MALFORMED",
     "invalid-input",
     expected,
     received,
     "send one closed, schema-valid declarative package with bounded values",
+    "after-correction",
+    path,
   );
 }

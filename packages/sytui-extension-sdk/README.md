@@ -40,6 +40,94 @@ App-owned component slots are declared as closed value-only records with a
 and optional JSON overrides, but does not register components or execute
 factories. Hosts create a slot scope for each application instance.
 
+## Canonical declarative package recipe
+
+The following is the smallest complete package a packed consumer can build and
+load. Keep the resource digest in the manifest tied to the exact `resources`
+value; changing either requires publishing a new artifact digest.
+
+```ts
+import { SYTUI_CORE_REVISION } from "@sytui/spec";
+import {
+  computeDeclarativePackageDigest,
+  loadDeclarativePackage,
+  SYTUI_EXTENSION_API_VERSION,
+  type DeclarativeManifest,
+  type DeclarativePackageResources,
+} from "@sytui/extension-sdk";
+
+const resources: DeclarativePackageResources = {
+  themes: [],
+  tokenSets: [],
+  keymaps: [],
+  recipes: [],
+  iconSets: [],
+  sceneTemplates: [],
+};
+const manifest: DeclarativeManifest = {
+  manifestRevision: "0.1",
+  packageId: "example.declarative",
+  artifactVersion: "1.0.0",
+  artifactDigest: computeDeclarativePackageDigest(resources),
+  contractId: "sytui.core",
+  contractRevision: SYTUI_CORE_REVISION,
+  semanticHash:
+    "181dd5aee83d75b6c36b63d25e9ac338220f7262b02f6d31e8b591826e2fed26",
+  extensionApi: ">=0.4 <0.5",
+  contributionId: "example.theme",
+  displayName: "Example theme",
+  extensionClass: "declarative",
+  capabilityRequests: [],
+  resourceProfile: {
+    profileId: "default:0.1",
+    revision: "0.1",
+    memoryBytes: 1,
+    stackBytes: 1,
+    executionMicros: 1,
+    hostCallMicros: 1,
+    messageBytes: 1,
+    sceneNodes: 1,
+    sceneDepth: 1,
+    pendingTasks: 0,
+    eventsPerSecond: 1,
+    outputBytes: 1,
+    terminalOperations: 0,
+    writeBoundaries: 0,
+    persistentStateBytes: 0,
+    restartsPerMinute: 0,
+  },
+  stateSchemaRevision: "0",
+  platforms: ["universal"],
+  licenseExpression: "MIT",
+  publisher: { name: "Example", source: "https://example.test/sytui" },
+  provenanceDigest: null,
+};
+
+const loaded = loadDeclarativePackage(
+  { manifest, source: { kind: "bundled" }, resources },
+  {
+    platform: "darwin",
+    profile: "default:0.1",
+    extensionApiVersion: SYTUI_EXTENSION_API_VERSION,
+    supportedContractRange: SYTUI_CORE_REVISION,
+  },
+);
+if (!loaded.ok) throw new Error(loaded.error.code);
+```
+
+Use `contractRange` instead of `supportedContractRange` when the host owns a
+different naming convention, but provide exactly one explicit range. Do not
+omit it or infer it from the package. A registry source additionally requires
+the manifest's `provenanceDigest` and a host-owned `expectedProvenance` record
+with matching `packageId`, `reference`, `artifactDigest`, and
+`provenanceDigest`; a self-reported digest is not trust.
+
+Capability requests use the closed scopes `global`, `hover`, `input`, and
+`output`. The loader grants only exact host capability IDs requested at
+`input` scope, and never grants terminal, process, or host authority. Invalid
+package fields return typed errors whose `received` value is a redaction-safe
+JSON Pointer such as `/manifest/capabilityRequests/0/scope`.
+
 ## Packed consumer check
 
 Run `npm run pack:check` to build this package and its local runtime closure,

@@ -29,7 +29,7 @@ export function computeDeclarativePackageDigest(resources: DeclarativePackageRes
 export function validateDeclarativeManifest(value: unknown): ContractResult<DeclarativeManifest> {
   const normalized = normalizeJsonValue(value);
   if (!normalized.ok) return normalized;
-  return parseManifest(normalized.value);
+  return parseManifest(normalized.value, "/manifest");
 }
 
 export function loadDeclarativePackage(
@@ -45,11 +45,11 @@ export function loadDeclarativePackage(
     return malformed("a closed declarative package", safeValue(normalized.value));
   }
 
-  const manifestResult = parseManifest(packageObject["manifest"]);
+  const manifestResult = parseManifest(packageObject["manifest"], "/manifest");
   if (!manifestResult.ok) return manifestResult;
-  const resourcesResult = parseResources(packageObject["resources"]);
+  const resourcesResult = parseResources(packageObject["resources"], "/resources");
   if (!resourcesResult.ok) return resourcesResult;
-  const sourceResult = parseSource(packageObject["source"]);
+  const sourceResult = parseSource(packageObject["source"], "/source");
   if (!sourceResult.ok) return sourceResult;
 
   const packageBytes = new TextEncoder().encode(
@@ -64,6 +64,7 @@ export function loadDeclarativePackage(
       `${safeValue(digest)}:${safeValue(manifestResult.value.artifactDigest)}`,
       "restore the immutable resource bytes or publish a new artifact digest",
       "never",
+      "/manifest/artifactDigest",
     );
   }
 

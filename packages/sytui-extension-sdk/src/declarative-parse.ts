@@ -9,65 +9,35 @@ import {
   type ResourceProfile,
 } from "@sytui/spec";
 import { isValidExtensionApiRange } from "./extension-api.ts";
-import type {
-  DeclarativeIcon,
-  DeclarativeIconSet,
-  DeclarativeKeyBinding,
-  DeclarativeKeymap,
-  DeclarativeManifest,
-  DeclarativePackageSource,
-  DeclarativePackageResources,
-  DeclarativeRecipe,
-  DeclarativeRecipeVariant,
-  DeclarativeSceneNode,
-  DeclarativeSceneTemplate,
-  DeclarativeTheme,
-  DeclarativeTokenSet,
-} from "./declarative-types.ts";
+import type { DeclarativeManifest, DeclarativePackageSource } from "./declarative-types.ts";
 import {
   CONTRACT_ID,
   CONTRACT_REVISION,
   MANIFEST_REVISION,
-  MAX_CAPABILITIES,
-  MAX_ICONS,
-  MAX_ICON_SETS,
-  MAX_KEY_BINDINGS,
-  MAX_KEYMAPS,
-  MAX_KEY_SEQUENCE,
   MAX_PLATFORMS,
-  MAX_RECIPES,
-  MAX_RECIPE_VARIANTS,
-  MAX_SCENE_DEPTH,
-  MAX_SCENE_NODES,
-  MAX_SCENE_TEMPLATES,
-  MAX_TOKEN_SETS,
-  MAX_TOKEN_VALUES,
-  MAX_THEMES,
-  RESOURCE_FIELDS,
   VERSION_PATTERN,
 } from "./declarative-limits.ts";
 import { failure, malformed } from "./declarative-errors.ts";
 import {
   asObject,
-  boundedArray,
   hasExactKeys,
-  hasId,
   isLicenseExpression,
   isText,
   isUint64,
-  parseIdentifierArray,
   parseNullableDigest,
-  parseNullableText,
-  parseStringArray,
-  parseStringRecord,
-  readIdentifier,
-  readNumber,
-  readNullableIdentifier,
   readString,
-  readText,
   safeValue,
-  uniqueById,
 } from "./declarative-values.ts";
+import { appendPath, firstDefinedPath, type ParseResult } from "./declarative-parse-support.ts";
+import {
+  parseCapabilitiesAt,
+  parseIdentifierArrayAt,
+  parsePublisherAt,
+  parseResourceProfileAt,
+} from "./declarative-manifest-fields.ts";
+import { parseResources } from "./declarative-resource-parse.ts";
+
+export { parseResources };
 
 const MANIFEST_KEYS = Object.freeze([
   "artifactDigest",
@@ -90,97 +60,261 @@ const MANIFEST_KEYS = Object.freeze([
   "stateSchemaRevision",
 ] as const);
 
-export function parseManifest(value: JsonValue): ContractResult<DeclarativeManifest> {
-  const envelope = parseManifestEnvelope(value);
+interface ManifestFields {
+  readonly manifestRevision: string | null;
+  readonly packageId: string | null;
+  readonly artifactVersion: string | null;
+  readonly artifactDigest: string | null;
+  readonly contractId: string | null;
+  readonly contractRevision: string | null;
+  readonly semanticHash: string | null;
+  readonly contributionId: string | null;
+  readonly displayName: string | null;
+  readonly stateSchemaRevision: string | null;
+  readonly licenseExpression: string | null;
+  readonly capabilitiesResult: ParseResult<DeclarativeManifest["capabilityRequests"]>;
+  readonly resourceProfileResult: ParseResult<ResourceProfile>;
+  readonly platformsResult: ParseResult<readonly string[]>;
+  readonly publisherResult: ParseResult<DeclarativeManifest["publisher"]>;
+  readonly provenanceDigest: string | null | undefined;
+}
+
+interface CompleteManifestFields {
+  readonly manifestRevision: string;
+  readonly packageId: string;
+  readonly artifactVersion: string;
+  readonly artifactDigest: string;
+  readonly contractId: string;
+  readonly contractRevision: string;
+  readonly semanticHash: string;
+  readonly contributionId: string;
+  readonly displayName: string;
+  readonly stateSchemaRevision: string;
+  readonly licenseExpression: string;
+  readonly capabilities: DeclarativeManifest["capabilityRequests"];
+  readonly resourceProfile: ResourceProfile;
+  readonly platforms: readonly string[];
+  readonly publisher: DeclarativeManifest["publisher"];
+  readonly provenanceDigest: string | null;
+}
+
+export function parseManifest(
+  value: JsonValue,
+  rootPath = "",
+): ContractResult<DeclarativeManifest> {
+  const envelope = parseManifestEnvelope(value, rootPath);
   if (!envelope.ok) return envelope;
-  const object = envelope.value;
-
-  const schemaResult = validateContractValue("ExtensionManifest", withoutExtensionApi(object));
-  if (!schemaResult.ok) return schemaResult;
-
-  const manifestRevision = readString(object, "manifestRevision");
-  const packageId = readString(object, "packageId");
-  const artifactVersion = readString(object, "artifactVersion");
-  const artifactDigest = readString(object, "artifactDigest");
-  const contractId = readString(object, "contractId");
-  const contractRevision = readString(object, "contractRevision");
-  const semanticHash = readString(object, "semanticHash");
-  const contributionId = readString(object, "contributionId");
-  const displayName = readString(object, "displayName");
-  const stateSchemaRevision = readString(object, "stateSchemaRevision");
-  const licenseExpression = readString(object, "licenseExpression");
-  const capabilities = parseCapabilities(object["capabilityRequests"]);
-  const resourceProfile = parseResourceProfile(object["resourceProfile"]);
-  const platforms = parseStringArray(object["platforms"], MAX_PLATFORMS, "platforms");
-  const publisher = parsePublisher(object["publisher"]);
-  const provenanceDigest = parseNullableDigest(object["provenanceDigest"]);
-  const extensionApiResult = parseExtensionApi(object);
+  const fields = readManifestFields(envelope.value, rootPath);
+  const extensionApiResult = parseExtensionApi(envelope.value, rootPath);
   if (!extensionApiResult.ok) return extensionApiResult;
-  const extensionApi = extensionApiResult.value;
-  if (
-    manifestRevision === null ||
-    packageId === null ||
-    artifactVersion === null ||
-    artifactDigest === null ||
-    contractId === null ||
-    contractRevision === null ||
-    semanticHash === null ||
-    contributionId === null ||
-    displayName === null ||
-    stateSchemaRevision === null ||
-    licenseExpression === null ||
-    capabilities === null ||
-    resourceProfile === null ||
-    platforms === null ||
-    publisher === null ||
-    provenanceDigest === undefined
-  ) {
-    return malformed("a schema-validated declarative extension manifest", "invalid manifest field");
-  }
-  if (
-    manifestRevision !== MANIFEST_REVISION ||
-    contractId !== CONTRACT_ID ||
-    contractRevision !== CONTRACT_REVISION ||
-    !isContractIdentifier(packageId) ||
-    !isContractIdentifier(contributionId) ||
-    !VERSION_PATTERN.test(artifactVersion) ||
-    !isSha256Digest(artifactDigest) ||
-    !isSha256Digest(semanticHash) ||
-    !isUint64(stateSchemaRevision) ||
-    !isLicenseExpression(licenseExpression) ||
-    platforms.length === 0 ||
-    platforms.some((platform) => !isContractIdentifier(platform))
-  ) {
-    return malformed("valid declarative manifest identity, license, and digest fields", packageId);
-  }
-  if (resourceProfile.profileId.length === 0 || !isContractIdentifier(resourceProfile.profileId)) {
-    return malformed("a bounded resource profile identifier", resourceProfile.profileId);
-  }
+  const complete = completeManifestFields(fields, rootPath);
+  if (!complete.ok) return complete;
+  const identity = validateManifestIdentity(complete.value, rootPath);
+  if (!identity.ok) return identity;
+  const schemaResult = validateContractValue(
+    "ExtensionManifest",
+    withoutExtensionApi(envelope.value),
+  );
+  if (!schemaResult.ok) return schemaResult;
+  const { capabilities, ...manifestFields } = complete.value;
   return contractSuccess(
     Object.freeze({
-      manifestRevision,
-      packageId,
-      artifactVersion,
-      artifactDigest,
-      contractId,
-      contractRevision,
-      semanticHash,
-      extensionApi,
-      contributionId,
-      displayName,
-      extensionClass: "declarative",
+      ...manifestFields,
+      manifestRevision: MANIFEST_REVISION,
+      contractId: CONTRACT_ID,
+      contractRevision: CONTRACT_REVISION,
+      extensionApi: extensionApiResult.value,
+      extensionClass: "declarative" as const,
       capabilityRequests: capabilities,
-      resourceProfile,
-      stateSchemaRevision,
-      platforms,
-      licenseExpression,
-      publisher,
-      provenanceDigest,
     }),
   );
 }
 
-function parseExtensionApi(object: JsonObject): ContractResult<string> {
+function readManifestFields(object: JsonObject, rootPath: string): ManifestFields {
+  return {
+    manifestRevision: readString(object, "manifestRevision"),
+    packageId: readString(object, "packageId"),
+    artifactVersion: readString(object, "artifactVersion"),
+    artifactDigest: readString(object, "artifactDigest"),
+    contractId: readString(object, "contractId"),
+    contractRevision: readString(object, "contractRevision"),
+    semanticHash: readString(object, "semanticHash"),
+    contributionId: readString(object, "contributionId"),
+    displayName: readString(object, "displayName"),
+    stateSchemaRevision: readString(object, "stateSchemaRevision"),
+    licenseExpression: readString(object, "licenseExpression"),
+    capabilitiesResult: parseCapabilitiesAt(
+      object["capabilityRequests"],
+      appendPath(rootPath, "capabilityRequests"),
+    ),
+    resourceProfileResult: parseResourceProfileAt(
+      object["resourceProfile"],
+      appendPath(rootPath, "resourceProfile"),
+    ),
+    platformsResult: parseIdentifierArrayAt(
+      object["platforms"],
+      MAX_PLATFORMS,
+      appendPath(rootPath, "platforms"),
+    ),
+    publisherResult: parsePublisherAt(object["publisher"], appendPath(rootPath, "publisher")),
+    provenanceDigest: parseNullableDigest(object["provenanceDigest"]),
+  };
+}
+
+function completeManifestFields(
+  fields: ManifestFields,
+  rootPath: string,
+): ContractResult<CompleteManifestFields> {
+  const capabilities = fields.capabilitiesResult.value;
+  const resourceProfile = fields.resourceProfileResult.value;
+  const platforms = fields.platformsResult.value;
+  const publisher = fields.publisherResult.value;
+  if (
+    fields.manifestRevision === null ||
+    fields.packageId === null ||
+    fields.artifactVersion === null ||
+    fields.artifactDigest === null ||
+    fields.contractId === null ||
+    fields.contractRevision === null ||
+    fields.semanticHash === null ||
+    fields.contributionId === null ||
+    fields.displayName === null ||
+    fields.stateSchemaRevision === null ||
+    fields.licenseExpression === null ||
+    capabilities === null ||
+    resourceProfile === null ||
+    platforms === null ||
+    publisher === null ||
+    fields.provenanceDigest === undefined
+  ) {
+    return malformed(
+      "a schema-validated declarative extension manifest",
+      "invalid manifest field",
+      firstDefinedPath([
+        fields.capabilitiesResult.path,
+        fields.resourceProfileResult.path,
+        fields.platformsResult.path,
+        fields.publisherResult.path,
+        fields.manifestRevision === null ? appendPath(rootPath, "manifestRevision") : undefined,
+        fields.packageId === null ? appendPath(rootPath, "packageId") : undefined,
+        fields.artifactVersion === null ? appendPath(rootPath, "artifactVersion") : undefined,
+        fields.artifactDigest === null ? appendPath(rootPath, "artifactDigest") : undefined,
+        fields.contractId === null ? appendPath(rootPath, "contractId") : undefined,
+        fields.contractRevision === null ? appendPath(rootPath, "contractRevision") : undefined,
+        fields.semanticHash === null ? appendPath(rootPath, "semanticHash") : undefined,
+        fields.contributionId === null ? appendPath(rootPath, "contributionId") : undefined,
+        fields.displayName === null ? appendPath(rootPath, "displayName") : undefined,
+        fields.stateSchemaRevision === null
+          ? appendPath(rootPath, "stateSchemaRevision")
+          : undefined,
+        fields.licenseExpression === null ? appendPath(rootPath, "licenseExpression") : undefined,
+        fields.provenanceDigest === undefined
+          ? appendPath(rootPath, "provenanceDigest")
+          : undefined,
+      ]),
+    );
+  }
+  return contractSuccess({
+    manifestRevision: fields.manifestRevision,
+    packageId: fields.packageId,
+    artifactVersion: fields.artifactVersion,
+    artifactDigest: fields.artifactDigest,
+    contractId: fields.contractId,
+    contractRevision: fields.contractRevision,
+    semanticHash: fields.semanticHash,
+    contributionId: fields.contributionId,
+    displayName: fields.displayName,
+    stateSchemaRevision: fields.stateSchemaRevision,
+    licenseExpression: fields.licenseExpression,
+    capabilities,
+    resourceProfile,
+    platforms,
+    publisher,
+    provenanceDigest: fields.provenanceDigest,
+  });
+}
+
+function validateManifestIdentity(
+  fields: CompleteManifestFields,
+  rootPath: string,
+): ContractResult<null> {
+  if (
+    fields.manifestRevision !== MANIFEST_REVISION ||
+    fields.contractId !== CONTRACT_ID ||
+    fields.contractRevision !== CONTRACT_REVISION ||
+    !isContractIdentifier(fields.packageId) ||
+    !isContractIdentifier(fields.contributionId) ||
+    !isArtifactVersion(fields.artifactVersion) ||
+    !isSha256Digest(fields.artifactDigest) ||
+    !isSha256Digest(fields.semanticHash) ||
+    !isUint64(fields.stateSchemaRevision) ||
+    !isBoundedLicenseExpression(fields.licenseExpression) ||
+    fields.displayName.length === 0 ||
+    fields.displayName.length > 256 ||
+    !isText(fields.displayName) ||
+    fields.platforms.length === 0 ||
+    fields.platforms.some((platform) => !isContractIdentifier(platform))
+  ) {
+    return malformed(
+      "valid declarative manifest identity, license, and digest fields",
+      fields.packageId,
+      firstDefinedPath([
+        fields.manifestRevision !== MANIFEST_REVISION
+          ? appendPath(rootPath, "manifestRevision")
+          : undefined,
+        fields.contractId !== CONTRACT_ID ? appendPath(rootPath, "contractId") : undefined,
+        fields.contractRevision !== CONTRACT_REVISION
+          ? appendPath(rootPath, "contractRevision")
+          : undefined,
+        !isContractIdentifier(fields.packageId) ? appendPath(rootPath, "packageId") : undefined,
+        !isContractIdentifier(fields.contributionId)
+          ? appendPath(rootPath, "contributionId")
+          : undefined,
+        !isArtifactVersion(fields.artifactVersion)
+          ? appendPath(rootPath, "artifactVersion")
+          : undefined,
+        !isSha256Digest(fields.artifactDigest) ? appendPath(rootPath, "artifactDigest") : undefined,
+        !isSha256Digest(fields.semanticHash) ? appendPath(rootPath, "semanticHash") : undefined,
+        !isUint64(fields.stateSchemaRevision)
+          ? appendPath(rootPath, "stateSchemaRevision")
+          : undefined,
+        !isBoundedLicenseExpression(fields.licenseExpression)
+          ? appendPath(rootPath, "licenseExpression")
+          : undefined,
+        fields.displayName.length === 0 ||
+        fields.displayName.length > 256 ||
+        !isText(fields.displayName)
+          ? appendPath(rootPath, "displayName")
+          : undefined,
+        fields.platforms.length === 0 ? appendPath(rootPath, "platforms") : undefined,
+        fields.platforms.some((platform) => !isContractIdentifier(platform))
+          ? appendPath(rootPath, "platforms")
+          : undefined,
+      ]),
+    );
+  }
+  if (
+    fields.resourceProfile.profileId.length === 0 ||
+    !isContractIdentifier(fields.resourceProfile.profileId)
+  ) {
+    return malformed(
+      "a bounded resource profile identifier",
+      fields.resourceProfile.profileId,
+      appendPath(appendPath(rootPath, "resourceProfile"), "profileId"),
+    );
+  }
+  return contractSuccess(null);
+}
+
+function isArtifactVersion(value: string): boolean {
+  return value.length <= 128 && VERSION_PATTERN.test(value);
+}
+
+function isBoundedLicenseExpression(value: string): boolean {
+  return value.length <= 256 && isLicenseExpression(value);
+}
+
+function parseExtensionApi(object: JsonObject, rootPath: string): ContractResult<string> {
   const value = object["extensionApi"];
   if (typeof value !== "string" || !isValidExtensionApiRange(value)) {
     return failure(
@@ -190,14 +324,16 @@ function parseExtensionApi(object: JsonObject): ContractResult<string> {
       safeValue(value),
       "set extensionApi to one or more supported major.minor comparators",
       "never",
+      appendPath(rootPath, "extensionApi"),
     );
   }
   return contractSuccess(value);
 }
 
-function parseManifestEnvelope(value: JsonValue): ContractResult<JsonObject> {
+function parseManifestEnvelope(value: JsonValue, rootPath: string): ContractResult<JsonObject> {
   const object = asObject(value);
-  if (object === null) return malformed("a declarative extension manifest", safeValue(value));
+  if (object === null)
+    return malformed("a declarative extension manifest", safeValue(value), rootPath || "/");
   if (!Object.hasOwn(object, "extensionApi")) {
     return failure(
       "SYTUI_EXTENSION_API_RANGE_MISSING",
@@ -206,10 +342,15 @@ function parseManifestEnvelope(value: JsonValue): ContractResult<JsonObject> {
       "missing extensionApi",
       "publish the declarative package with an extensionApi range before loading it",
       "never",
+      appendPath(rootPath, "extensionApi"),
     );
   }
   if (!hasExactKeys(object, MANIFEST_KEYS) || object["extensionClass"] !== "declarative") {
-    return malformed("a declarative extension manifest", safeValue(object["extensionClass"]));
+    return malformed(
+      "a declarative extension manifest",
+      safeValue(object["extensionClass"]),
+      appendPath(rootPath, "extensionClass"),
+    );
   }
   return contractSuccess(object);
 }
@@ -222,57 +363,13 @@ function withoutExtensionApi(object: JsonObject): JsonObject {
   return output;
 }
 
-export function parseResources(value: JsonValue): ContractResult<DeclarativePackageResources> {
+export function parseSource(
+  value: JsonValue,
+  rootPath = "",
+): ContractResult<DeclarativePackageSource> {
   const object = asObject(value);
-  if (
-    object === null ||
-    !hasExactKeys(object, [
-      "iconSets",
-      "keymaps",
-      "recipes",
-      "sceneTemplates",
-      "themes",
-      "tokenSets",
-    ])
-  ) {
-    return malformed("closed declarative resource collections", safeValue(value));
-  }
-  const themes = parseThemes(object["themes"]);
-  const tokenSets = parseTokenSets(object["tokenSets"]);
-  const keymaps = parseKeymaps(object["keymaps"]);
-  const recipes = parseRecipes(object["recipes"]);
-  const iconSets = parseIconSets(object["iconSets"]);
-  const sceneTemplates = parseSceneTemplates(object["sceneTemplates"]);
-  if (
-    themes === null ||
-    tokenSets === null ||
-    keymaps === null ||
-    recipes === null ||
-    iconSets === null ||
-    sceneTemplates === null
-  ) {
-    return malformed(
-      "bounded declarative themes, tokens, keymaps, recipes, icons, and scenes",
-      "invalid resources",
-    );
-  }
-  const references = validateReferences(
-    themes,
-    tokenSets,
-    keymaps,
-    recipes,
-    iconSets,
-    sceneTemplates,
-  );
-  if (!references.ok) return references;
-  return contractSuccess(
-    Object.freeze({ themes, tokenSets, keymaps, recipes, iconSets, sceneTemplates }),
-  );
-}
-
-export function parseSource(value: JsonValue): ContractResult<DeclarativePackageSource> {
-  const object = asObject(value);
-  if (object === null) return malformed("an explicit declarative package source", safeValue(value));
+  if (object === null)
+    return malformed("an explicit declarative package source", safeValue(value), rootPath || "/");
   const kind = readString(object, "kind");
   if (kind === "bundled" && hasExactKeys(object, ["kind"])) {
     return contractSuccess(Object.freeze({ kind }));
@@ -289,325 +386,9 @@ export function parseSource(value: JsonValue): ContractResult<DeclarativePackage
       return contractSuccess(Object.freeze({ kind, path }));
     }
   }
-  return malformed("bundled, registry, or explicit local package source", safeValue(kind));
-}
-
-export function parseThemes(value: JsonValue): readonly DeclarativeTheme[] | null {
-  const array = boundedArray(value, MAX_THEMES);
-  if (array === null) return null;
-  const output: DeclarativeTheme[] = [];
-  for (const entry of array) {
-    const object = asObject(entry);
-    if (
-      object === null ||
-      !hasExactKeys(object, ["iconSetId", "id", "keymapId", "mode", "recipeIds", "tokenSetId"])
-    )
-      return null;
-    const id = readIdentifier(object, "id");
-    const mode = readString(object, "mode");
-    const tokenSetId = readIdentifier(object, "tokenSetId");
-    const recipeIds = parseIdentifierArray(object["recipeIds"], MAX_RECIPES);
-    const iconSetId = readNullableIdentifier(object, "iconSetId");
-    const keymapId = readNullableIdentifier(object, "keymapId");
-    if (
-      id === null ||
-      tokenSetId === null ||
-      recipeIds === null ||
-      iconSetId === undefined ||
-      keymapId === undefined
-    )
-      return null;
-    if (mode !== "adaptive" && mode !== "dark" && mode !== "light") return null;
-    output.push(Object.freeze({ id, mode, tokenSetId, recipeIds, iconSetId, keymapId }));
-  }
-  return uniqueById(output);
-}
-
-export function parseTokenSets(value: JsonValue): readonly DeclarativeTokenSet[] | null {
-  const array = boundedArray(value, MAX_TOKEN_SETS);
-  if (array === null) return null;
-  const output: DeclarativeTokenSet[] = [];
-  for (const entry of array) {
-    const object = asObject(entry);
-    if (object === null || !hasExactKeys(object, ["aliases", "id", "values"])) return null;
-    const id = readIdentifier(object, "id");
-    const values = parseStringRecord(object["values"], MAX_TOKEN_VALUES);
-    const aliases = parseStringRecord(object["aliases"], MAX_TOKEN_VALUES);
-    if (id === null || values === null || aliases === null) return null;
-    output.push(Object.freeze({ id, values, aliases }));
-  }
-  return uniqueById(output);
-}
-
-export function parseKeymaps(value: JsonValue): readonly DeclarativeKeymap[] | null {
-  const array = boundedArray(value, MAX_KEYMAPS);
-  if (array === null) return null;
-  const output: DeclarativeKeymap[] = [];
-  for (const entry of array) {
-    const object = asObject(entry);
-    if (object === null || !hasExactKeys(object, ["bindings", "id"])) return null;
-    const id = readIdentifier(object, "id");
-    const bindingsValue = boundedArray(object["bindings"], MAX_KEY_BINDINGS);
-    if (id === null || bindingsValue === null) return null;
-    const bindings: DeclarativeKeyBinding[] = [];
-    for (const bindingValue of bindingsValue) {
-      const binding = asObject(bindingValue);
-      if (binding === null || !hasExactKeys(binding, ["command", "keys", "when"])) return null;
-      const command = readIdentifier(binding, "command");
-      const keys = parseStringArray(binding["keys"], MAX_KEY_SEQUENCE, "key sequence");
-      const when = parseNullableText(binding, "when");
-      if (command === null || keys === null || when === undefined || keys.length === 0) return null;
-      bindings.push(Object.freeze({ keys, command, when }));
-    }
-    output.push(Object.freeze({ id, bindings: Object.freeze(bindings) }));
-  }
-  return uniqueById(output);
-}
-
-export function parseRecipes(value: JsonValue): readonly DeclarativeRecipe[] | null {
-  const array = boundedArray(value, MAX_RECIPES);
-  if (array === null) return null;
-  const output: DeclarativeRecipe[] = [];
-  for (const entry of array) {
-    const object = asObject(entry);
-    if (object === null || !hasExactKeys(object, ["base", "id", "variants"])) return null;
-    const id = readIdentifier(object, "id");
-    const base = parseStringRecord(object["base"], MAX_TOKEN_VALUES);
-    const variantsValue = boundedArray(object["variants"], MAX_RECIPE_VARIANTS);
-    if (id === null || base === null || variantsValue === null) return null;
-    const variants: DeclarativeRecipeVariant[] = [];
-    for (const variantValue of variantsValue) {
-      const variant = asObject(variantValue);
-      if (variant === null || !hasExactKeys(variant, ["name", "values", "when"])) return null;
-      const name = readIdentifier(variant, "name");
-      const when = readText(variant, "when");
-      const values = parseStringRecord(variant["values"], MAX_TOKEN_VALUES);
-      if (name === null || when === null || values === null) return null;
-      variants.push(Object.freeze({ name, when, values }));
-    }
-    output.push(Object.freeze({ id, base, variants: Object.freeze(variants) }));
-  }
-  return uniqueById(output);
-}
-
-export function parseIconSets(value: JsonValue): readonly DeclarativeIconSet[] | null {
-  const array = boundedArray(value, MAX_ICON_SETS);
-  if (array === null) return null;
-  const output: DeclarativeIconSet[] = [];
-  for (const entry of array) {
-    const object = asObject(entry);
-    if (object === null || !hasExactKeys(object, ["icons", "id"])) return null;
-    const id = readIdentifier(object, "id");
-    const iconsValue = boundedArray(object["icons"], MAX_ICONS);
-    if (id === null || iconsValue === null) return null;
-    const icons: DeclarativeIcon[] = [];
-    for (const iconValue of iconsValue) {
-      const icon = asObject(iconValue);
-      if (icon === null || !hasExactKeys(icon, ["ascii", "id", "unicode"])) return null;
-      const iconId = readIdentifier(icon, "id");
-      const unicode = readText(icon, "unicode");
-      const ascii = readText(icon, "ascii");
-      if (iconId === null || unicode === null || ascii === null) return null;
-      icons.push(Object.freeze({ id: iconId, unicode, ascii }));
-    }
-    const uniqueIcons = uniqueById(icons);
-    if (uniqueIcons === null) return null;
-    output.push(Object.freeze({ id, icons: uniqueIcons }));
-  }
-  return uniqueById(output);
-}
-
-export function parseSceneTemplates(value: JsonValue): readonly DeclarativeSceneTemplate[] | null {
-  const array = boundedArray(value, MAX_SCENE_TEMPLATES);
-  if (array === null) return null;
-  const output: DeclarativeSceneTemplate[] = [];
-  for (const entry of array) {
-    const object = asObject(entry);
-    if (object === null || !hasExactKeys(object, ["id", "root"])) return null;
-    const id = readIdentifier(object, "id");
-    const root = parseSceneNode(object["root"], 0, { count: 0, ids: [] });
-    if (id === null || root === null) return null;
-    output.push(Object.freeze({ id, root }));
-  }
-  return uniqueById(output);
-}
-
-export function parseSceneNode(
-  value: JsonValue,
-  depth: number,
-  state: { count: number; ids: string[] },
-): DeclarativeSceneNode | null {
-  if (depth >= MAX_SCENE_DEPTH || state.count >= MAX_SCENE_NODES) return null;
-  const object = asObject(value);
-  if (
-    object === null ||
-    !hasExactKeys(object, ["children", "id", "kind", "label", "recipeId", "text", "value"])
-  )
-    return null;
-  const id = readIdentifier(object, "id");
-  const kind = readString(object, "kind");
-  const text = parseNullableText(object, "text");
-  const label = parseNullableText(object, "label");
-  const valueText = parseNullableText(object, "value");
-  const recipeId = readNullableIdentifier(object, "recipeId");
-  const children = boundedArray(object["children"], MAX_SCENE_NODES);
-  if (
-    id === null ||
-    text === undefined ||
-    label === undefined ||
-    valueText === undefined ||
-    recipeId === undefined ||
-    children === null ||
-    (kind !== "input" &&
-      kind !== "list" &&
-      kind !== "slot" &&
-      kind !== "text" &&
-      kind !== "view") ||
-    state.ids.includes(id)
-  ) {
-    return null;
-  }
-  state.count += 1;
-  state.ids.push(id);
-  const parsedChildren: DeclarativeSceneNode[] = [];
-  for (const child of children) {
-    const parsed = parseSceneNode(child, depth + 1, state);
-    if (parsed === null) return null;
-    parsedChildren.push(parsed);
-  }
-  return Object.freeze({
-    id,
-    kind,
-    text,
-    label,
-    value: valueText,
-    recipeId,
-    children: Object.freeze(parsedChildren),
-  });
-}
-
-export function validateReferences(
-  themes: readonly DeclarativeTheme[],
-  tokenSets: readonly DeclarativeTokenSet[],
-  keymaps: readonly DeclarativeKeymap[],
-  recipes: readonly DeclarativeRecipe[],
-  iconSets: readonly DeclarativeIconSet[],
-  sceneTemplates: readonly DeclarativeSceneTemplate[],
-): ContractResult<null> {
-  for (const theme of themes) {
-    if (
-      !hasId(tokenSets, theme.tokenSetId) ||
-      (theme.iconSetId !== null && !hasId(iconSets, theme.iconSetId)) ||
-      (theme.keymapId !== null && !hasId(keymaps, theme.keymapId))
-    ) {
-      return malformed("declarative references to existing resources", theme.id);
-    }
-    if (theme.recipeIds.some((recipeId) => !hasId(recipes, recipeId))) {
-      return malformed("declarative references to existing recipes", theme.id);
-    }
-  }
-  for (const template of sceneTemplates) {
-    if (sceneHasMissingRecipe(template.root, recipes))
-      return malformed("scene recipes declared by the package", template.id);
-  }
-  return contractSuccess(null);
-}
-
-export function sceneHasMissingRecipe(
-  node: DeclarativeSceneNode,
-  recipes: readonly DeclarativeRecipe[],
-): boolean {
-  return (
-    (node.recipeId !== null && !hasId(recipes, node.recipeId)) ||
-    node.children.some((child) => sceneHasMissingRecipe(child, recipes))
+  return malformed(
+    "bundled, registry, or explicit local package source",
+    safeValue(kind),
+    appendPath(rootPath, kind === "registry" ? "reference" : kind === "local" ? "path" : "kind"),
   );
-}
-
-export function parseCapabilities(
-  value: JsonValue,
-): DeclarativeManifest["capabilityRequests"] | null {
-  const array = boundedArray(value, MAX_CAPABILITIES);
-  if (array === null) return null;
-  const output: DeclarativeManifest["capabilityRequests"][number][] = [];
-  for (const entry of array) {
-    const object = asObject(entry);
-    if (object === null || !hasExactKeys(object, ["capability", "required", "scope"])) return null;
-    const capability = readIdentifier(object, "capability");
-    const required = object["required"];
-    const scope = readIdentifier(object, "scope");
-    if (
-      capability === null ||
-      typeof required !== "boolean" ||
-      scope === null ||
-      !isDeclarativeCapabilityRequestScope(scope) ||
-      output.some((item) => item.capability === capability && item.scope === scope)
-    )
-      return null;
-    output.push(Object.freeze({ capability, required, scope }));
-  }
-  return Object.freeze(output);
-}
-
-function isDeclarativeCapabilityRequestScope(
-  value: string,
-): value is DeclarativeManifest["capabilityRequests"][number]["scope"] {
-  return value === "global" || value === "hover" || value === "input" || value === "output";
-}
-
-export function parseResourceProfile(value: JsonValue): ResourceProfile | null {
-  const object = asObject(value);
-  if (object === null) return null;
-  const profileId = readString(object, "profileId");
-  const revision = readString(object, "revision");
-  if (profileId === null || revision !== "0.1") return null;
-  const values: Partial<Record<keyof ResourceProfile, number>> = {};
-  for (const field of RESOURCE_FIELDS) {
-    const numberValue = readNumber(object, field);
-    if (numberValue === null || !Number.isSafeInteger(numberValue) || numberValue < 0) return null;
-    values[field] = numberValue;
-  }
-  if (
-    values.memoryBytes === undefined ||
-    values.stackBytes === undefined ||
-    values.executionMicros === undefined ||
-    values.hostCallMicros === undefined ||
-    values.messageBytes === undefined ||
-    values.sceneNodes === undefined ||
-    values.sceneDepth === undefined ||
-    values.pendingTasks === undefined ||
-    values.eventsPerSecond === undefined ||
-    values.outputBytes === undefined ||
-    values.terminalOperations === undefined ||
-    values.writeBoundaries === undefined ||
-    values.persistentStateBytes === undefined ||
-    values.restartsPerMinute === undefined
-  )
-    return null;
-  return Object.freeze({
-    profileId,
-    revision,
-    memoryBytes: values.memoryBytes,
-    stackBytes: values.stackBytes,
-    executionMicros: values.executionMicros,
-    hostCallMicros: values.hostCallMicros,
-    messageBytes: values.messageBytes,
-    sceneNodes: values.sceneNodes,
-    sceneDepth: values.sceneDepth,
-    pendingTasks: values.pendingTasks,
-    eventsPerSecond: values.eventsPerSecond,
-    outputBytes: values.outputBytes,
-    terminalOperations: values.terminalOperations,
-    writeBoundaries: values.writeBoundaries,
-    persistentStateBytes: values.persistentStateBytes,
-    restartsPerMinute: values.restartsPerMinute,
-  });
-}
-
-export function parsePublisher(value: JsonValue): DeclarativeManifest["publisher"] | null {
-  const object = asObject(value);
-  if (object === null) return null;
-  const name = readText(object, "name");
-  const source = readText(object, "source");
-  if (name === null || source === null || !source.startsWith("https://")) return null;
-  return Object.freeze({ name, source });
 }
