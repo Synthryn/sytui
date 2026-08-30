@@ -199,6 +199,7 @@ and cross-surface leverage rather than experiment order.
 - **Affected area:** Public UI styling types, `cx`, documentation, and component
   package authoring.
 - **Severity / priority:** P2 / medium DX defect.
+- **Status:** FIXING.
 - **Recommended direction:** Either accept bounded valid token sequences in the
   public type or update every example to the required composition API. Add a
   non-empty overload that cannot return `undefined`.

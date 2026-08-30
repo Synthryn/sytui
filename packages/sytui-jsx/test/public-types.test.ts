@@ -8,6 +8,7 @@ import {
   type StyleClassName,
   type StyleClassNameForTheme,
   type StyleUtilityToken,
+  type ComposedClassName,
   type TextProps,
   type UIComponent,
   type UIComponentForTheme,
@@ -38,6 +39,7 @@ const themedText: ThemedText = (props: ThemedTextProps) =>
 describe("JSX style authoring types", () => {
   it("accepts bounded utility lists used by the starter", () => {
     const className: StyleClassName = "row gap-1";
+    const longerClassName: StyleClassName = "col gap-1 bg-canvas";
     const longClassName = cx("row gap-1", "p-1", "bg-surface", "fg-text", "border-border");
     const compoundClassName: StyleClassName = "focus:selected:bg-accent";
     const hoverClassName: StyleClassName = "hover:bg-accent";
@@ -46,10 +48,24 @@ describe("JSX style authoring types", () => {
 
     expect(element.props.text).toBe("ready");
     expect(className).toBe("row gap-1");
+    expect(longerClassName).toBe("col gap-1 bg-canvas");
     expect(longClassName).toBe("row gap-1 p-1 bg-surface fg-text border-border");
     expect(compoundClassName).toBe("focus:selected:bg-accent");
     expect(hoverClassName).toBe("hover:bg-accent");
     expect(customThemeUtility).toBe("fg-brand");
+  });
+
+  it("marks compositions with a present first value as non-optional", () => {
+    const composed: ComposedClassName = cx("row", false, [undefined, "gap-1"]);
+    const maybeComposed: ComposedClassName | undefined = cx(false, undefined);
+
+    // @ts-expect-error An empty literal can produce an empty composition.
+    const emptyComposed: ComposedClassName = cx("");
+
+    expect(composed).toBe("row gap-1");
+    expect(maybeComposed).toBeUndefined();
+    expect(cx("")).toBeUndefined();
+    expect(emptyComposed).toBeUndefined();
   });
 
   it("rejects misspelled utility and theme tokens at declaration time", () => {
@@ -77,6 +93,7 @@ describe("JSX style authoring types", () => {
 
   it("can opt a component library into literal theme utility aliases", () => {
     const className: StyleClassNameForTheme<typeof literalTheme> = "card fg-primary";
+    const tripleClassName: StyleClassNameForTheme<typeof literalTheme> = "col gap-1 card";
     const compoundAlias = cx("focus:mouse:card", "fg-primary");
     const common: UICommonPropsForTheme<typeof literalTheme> = {
       className: "card fg-brand",
@@ -88,6 +105,7 @@ describe("JSX style authoring types", () => {
     const tokenAliasUtility: StyleClassNameForTheme<typeof literalTheme> = "primary";
 
     expect(className).toBe("card fg-primary");
+    expect(tripleClassName).toBe("col gap-1 card");
     expect(compoundAlias).toBe("focus:mouse:card fg-primary");
     expect(common.className).toBe("card fg-brand");
     expect(misspelledAlias).toBe("crad");

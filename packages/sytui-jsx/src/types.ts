@@ -84,28 +84,39 @@ type StyleClassBody<TokenName extends string, AliasName extends string> =
   | StyleUtilityLeaf<TokenName>
   | StyleUtilityAliasName<AliasName>;
 
+type StyleClassTripleBody<TokenName extends string, AliasName extends string> =
+  | "row"
+  | "col"
+  | `gap-${number}`
+  | `p-${number}`
+  | `bg-${StyleUtilityAliasName<TokenName>}`
+  | StyleUtilityAliasName<AliasName>;
+
 type StyleClassPair<
   TokenName extends string,
   AliasName extends string,
 > = `${StyleClassBody<TokenName, AliasName>} ${StyleClassBody<TokenName, AliasName>}`;
+
+type StyleClassSequence<TokenName extends string, AliasName extends string> =
+  | StyleClassToken<TokenName, AliasName>
+  | StyleClassPair<TokenName, AliasName>
+  | `${StyleClassTripleBody<TokenName, AliasName>} ${StyleClassTripleBody<TokenName, AliasName>} ${StyleClassTripleBody<TokenName, AliasName>}`
+  | `${StyleClassTripleBody<TokenName, AliasName>} ${StyleClassTripleBody<TokenName, AliasName>} ${StyleClassBody<TokenName, AliasName>}`;
 
 /**
  * A bounded, space-separated Tailwind-like class list for JSX props.
  *
  * The default token set catches misspelled built-in color names while the
  * generic form lets a component library opt in to its theme's token names.
- * Two static utility bodies are admitted without expanding the template union
- * across every variant combination. Longer or dynamic class lists use the
- * branded result of {@link cx}; runtime compilation remains authoritative for
- * aliases, numeric bounds, and those dynamic values.
+ * Three static utility bodies are admitted without expanding the template
+ * union across every possible class-list length. Longer or dynamic class
+ * lists use the branded result of {@link cx}; runtime compilation remains
+ * authoritative for aliases, numeric bounds, and those dynamic values.
  */
 export type StyleClassName<
   TokenName extends string = UIStyleTokenName,
   AliasName extends string = never,
-> =
-  | StyleClassToken<TokenName, AliasName>
-  | StyleClassPair<TokenName, AliasName>
-  | ComposedClassName;
+> = StyleClassSequence<TokenName, AliasName> | ComposedClassName;
 
 type ThemeTokenNames<Theme extends StyleTheme> =
   | (keyof Theme["tokens"] & string)
