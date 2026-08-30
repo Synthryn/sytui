@@ -21,6 +21,27 @@ keyboard routes and pointer routes. Callback functions are not serialized into
 terminal props; register them in a `UIActionRegistry` and dispatch a committed
 scene input so keyboard and pointer routes resolve to the same command handler.
 
+Mount a bounded `@sytui/core` custom surface with `mountCustomSurface`. The
+surface remains viewport-aware, while its validated entries become ordinary
+semantic rows with the original styles, owners, fallback text, and paired
+keyboard/primary-pointer routes. This keeps a visualization in the same tree
+as the rest of the app without exposing an unbounded cell buffer:
+
+```ts
+import { mountCustomSurface } from "@sytui/jsx";
+
+const telemetry = mountCustomSurface(surface, regions, {
+  hitBindings: {
+    "region-a": { commandId: "region.select.a", title: "Inspect region A" },
+  },
+});
+```
+
+The render callback receives the live viewport on each projection, including
+the selected Unicode profile and bounded clip/origin. Supply `fallback` when
+the surface has no visual entries or has been disposed; its accessible summary
+remains on the mounted custom-surface node.
+
 Typed theme helpers are re-exported from `@sytui/core`, so a JSX author can use
 the same canonical compiler and semantic references:
 

@@ -27,6 +27,31 @@ export {
   resolveViewportElement,
 } from "./elements.ts";
 export type { ViewportElementFactory } from "./elements.ts";
+export { mountCustomSurface } from "./custom-surface-mount.ts";
+export type { CustomSurfaceHitBinding, CustomSurfaceMountOptions } from "./custom-surface-mount.ts";
+export type {
+  CustomSurfaceCell,
+  CustomSurfaceContent,
+  CustomSurfaceDisposalReceipt,
+  CustomSurfaceLimits,
+  CustomSurfaceNativeEvidence,
+  CustomSurfaceNativeSpan,
+  CustomSurfaceOptions,
+  CustomSurfacePoint,
+  CustomSurfaceRect,
+  CustomSurfaceRenderContext,
+  CustomSurfaceRenderDescriptor,
+  CustomSurfaceRenderOptions,
+  CustomSurfaceRenderResult,
+  CustomSurfaceRenderedCell,
+  CustomSurfaceRenderedRun,
+  CustomSurfaceResolvedStyle,
+  CustomSurfaceRun,
+  CustomSurfaceSemanticContent,
+  CustomSurfaceSnapshot,
+  CustomSurfaceSnapshotMap,
+  CustomSurfaceStyle,
+} from "@sytui/core";
 export { lowerSemanticTree, lowerSemanticTreeWithMetadata } from "./semantic.ts";
 export { projectNativeTree } from "./semantic-native.ts";
 export type { InputSelection, InputSelectionViewport } from "./input-selection.ts";

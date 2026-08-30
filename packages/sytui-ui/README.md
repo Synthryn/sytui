@@ -87,6 +87,13 @@ limit. If handoff disposal still has unresolved leases, it throws a
 attempt count, and terminal or retryable failure state. A later disposal call
 retries unresolved leases, while terminal failures stop making host calls.
 
+For bounded visualization descriptors created with `@sytui/core`, use the
+re-exported `mountCustomSurface(surface, slot, options)` helper. It keeps the
+surface in the normal semantic tree, forwards viewport/profile/clip input,
+retains entry styles and semantic/hit owners, and supplies paired keyboard and
+primary-pointer routes. A `fallback` child and the surface's accessible summary
+remain available when no entries render or the surface is disposed.
+
 The public primitives return immutable authoring values and need no framework
 or terminal handle:
 

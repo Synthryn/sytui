@@ -124,7 +124,13 @@ export {
   VirtualList,
   VirtualListInputError,
 } from "@sytui/core";
-export { createViewportElement, type ViewportElementFactory } from "@sytui/jsx";
+export {
+  createViewportElement,
+  mountCustomSurface,
+  type ViewportElementFactory,
+  type CustomSurfaceHitBinding,
+  type CustomSurfaceMountOptions,
+} from "@sytui/jsx";
 export {
   MAX_BREADCRUMB_ITEMS,
   MAX_BREADCRUMB_LABEL_LENGTH,
