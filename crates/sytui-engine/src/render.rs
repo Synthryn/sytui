@@ -550,6 +550,9 @@ fn encode_replacement(
         if patch.width == 0 || column.saturating_add(patch.width) > columns {
             return Err(AnsiEncodeError::InvalidOperation { row, column });
         }
+        if old_width > columns.saturating_sub(column) {
+            return Err(AnsiEncodeError::InvalidOperation { row, column });
+        }
         context.output.output.push_str(&style_sequence(
             options.styles.get(patch.style),
             options.capabilities.color_depth,
@@ -566,11 +569,20 @@ fn encode_replacement(
                 byte_end,
             });
         }
+        let clears_tail = old_width > patch.width;
+        if clears_tail {
+            context.output.output.push_str(RESET_STYLE);
+            for _ in 0..old_width.saturating_sub(patch.width) {
+                context.output.output.push(' ');
+            }
+        }
         if options.capabilities.cursor && patch.cursor {
             context.output.output.push_str(&cursor_position(row, column));
             context.output.output.push_str(SHOW_CURSOR);
         }
-        context.output.output.push_str(RESET_STYLE);
+        if !clears_tail || patch.cursor {
+            context.output.output.push_str(RESET_STYLE);
+        }
     } else {
         if old_width > columns.saturating_sub(column) {
             return Err(AnsiEncodeError::InvalidOperation { row, column });
@@ -605,12 +617,14 @@ fn encode_plain_replacement(
     if width == 0 || column.saturating_add(width) > columns {
         return Err(AnsiEncodeError::InvalidOperation { row, column });
     }
+    if new.is_some() && old_width > columns.saturating_sub(column) {
+        return Err(AnsiEncodeError::InvalidOperation { row, column });
+    }
     plain_position(context.output, context.plain_cursor, row, column);
     if let Some(patch) = new {
         let byte_start = context.output.len();
         context.output.push_str(&patch.text);
         let byte_end = context.output.len();
-        context.plain_cursor.column = column.saturating_add(patch.width);
         if byte_start < byte_end {
             context.spans.push(AnsiFrameSpan {
                 row,
@@ -620,6 +634,12 @@ fn encode_plain_replacement(
                 byte_end,
             });
         }
+        if old_width > patch.width {
+            for _ in 0..old_width.saturating_sub(patch.width) {
+                context.output.push(' ');
+            }
+        }
+        context.plain_cursor.column = column.saturating_add(old_width.max(patch.width));
     } else {
         for _ in 0..old_width {
             context.output.push(' ');
@@ -642,6 +662,9 @@ fn encode_non_positioned_replacement(
     if width == 0 || column.saturating_add(width) > columns {
         return Err(AnsiEncodeError::InvalidOperation { row, column });
     }
+    if new.is_some() && old_width > columns.saturating_sub(column) {
+        return Err(AnsiEncodeError::InvalidOperation { row, column });
+    }
     plain_position(context.output, context.plain_cursor, row, column);
     if let Some(patch) = new {
         context.output.push_str(&style_sequence(
@@ -651,7 +674,6 @@ fn encode_non_positioned_replacement(
         let byte_start = context.output.len();
         context.output.push_str(&patch.text);
         let byte_end = context.output.len();
-        context.plain_cursor.column = column.saturating_add(patch.width);
         if byte_start < byte_end {
             context.spans.push(AnsiFrameSpan {
                 row,
@@ -661,7 +683,17 @@ fn encode_non_positioned_replacement(
                 byte_end,
             });
         }
-        context.output.push_str(RESET_STYLE);
+        let clears_tail = old_width > patch.width;
+        if clears_tail {
+            context.output.push_str(RESET_STYLE);
+            for _ in 0..old_width.saturating_sub(patch.width) {
+                context.output.push(' ');
+            }
+        }
+        context.plain_cursor.column = column.saturating_add(old_width.max(patch.width));
+        if !clears_tail {
+            context.output.push_str(RESET_STYLE);
+        }
     } else {
         context.output.push_str(RESET_STYLE);
         for _ in 0..old_width {

@@ -173,6 +173,19 @@ fn output_limit_rejects_hostile_unbounded_requests_without_partial_result() {
 }
 
 #[test]
+fn narrower_replacement_clears_the_old_span_tail() {
+    let before = screen("界", 3, 1, TextLayoutOptions::default());
+    let after = screen("a", 3, 0, TextLayoutOptions::default());
+    let diff = diff_frames(Some(&before), &after).expect("diff");
+    let mut styles = AnsiStyleTable::new();
+    styles.insert(TextStyle::new(1), AnsiStyle { reverse: true, ..AnsiStyle::plain() });
+    let options = AnsiEncodeOptions { styles, ..AnsiEncodeOptions::default() };
+    let frame = encode_frame_diff_with_options(&diff, &options).expect("ANSI");
+
+    assert_eq!(frame.as_str(), "\x1b[?2026h\x1b[1;1H\x1b[0;39;49ma\x1b[0m \x1b[0m\x1b[?2026l");
+}
+
+#[test]
 fn resize_remains_the_first_wire_operation() {
     let before = screen("a", 1, 0, TextLayoutOptions::default());
     let after = screen("b\nx", 2, 0, TextLayoutOptions::default());
