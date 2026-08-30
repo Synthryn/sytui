@@ -25,6 +25,7 @@ import {
   validateAuthorStyle,
   validateBound,
   validateIdentifier,
+  validateStyleConditionName,
   validateThemeTokenReference,
   validateUtilityToken,
 } from "./style-validation.ts";
@@ -482,6 +483,7 @@ function validateUtilityVariantPrefixes(prefixes: readonly string[]): void {
       continue;
     }
     if (prefix.startsWith("@")) {
+      validateStyleConditionName(prefix.slice(1), "named utility condition");
       continue;
     }
     invalid("a recognized utility variant", prefix);

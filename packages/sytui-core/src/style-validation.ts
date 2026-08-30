@@ -22,6 +22,7 @@ const MAX_UTILITY_LENGTH = 128;
 const MAX_STYLE_VALUE = 32_768;
 const MAX_TOKEN_COUNT = 256;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
+const STYLE_CONDITION_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+/-]{0,127}$/u;
 const UTILITY_NAME_PATTERN = /^[A-Za-z0-9@._/+:-]{1,128}$/u;
 const ANSI16_COLOR_NAMES = [
   "black",
@@ -84,7 +85,8 @@ export function validateCompileInput(input: StyleCompileInput): void {
   if (conditions !== undefined && conditions.length > MAX_TOKEN_COUNT) {
     limit("style condition count", conditions.length);
   }
-  for (const condition of conditions ?? []) validateIdentifier(condition, "style condition");
+  for (const condition of conditions ?? [])
+    validateStyleConditionName(condition, "style condition");
   if (input.state !== undefined) validateState(input.state);
 }
 
@@ -324,6 +326,11 @@ function validateUtilityAliasValue(name: string, value: string): void {
 
 export function validateIdentifier(value: string, label: string): void {
   if (!IDENTIFIER_PATTERN.test(value)) invalid(`a safe ${label}`, value);
+}
+
+/** Named utility conditions reserve `@` and `:` for the utility grammar. */
+export function validateStyleConditionName(value: string, label: string): void {
+  if (!STYLE_CONDITION_NAME_PATTERN.test(value)) invalid(`a safe ${label}`, value);
 }
 
 /** Validate a literal terminal colour or a semantic token reference. */

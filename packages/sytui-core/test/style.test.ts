@@ -178,6 +178,14 @@ describe("SyTUI StyleIR and utility compiler", () => {
 
     expect(compilation.style.paint.background).toBe("dark-accent");
     expect(compilation.style.layout.padding).toBe(2);
+
+    const customCondition = requireCompilation(
+      compileStyle({
+        utilities: "@app-shell:bg-accent",
+        conditions: ["app-shell"],
+      }),
+    );
+    expect(customCondition.style.paint.background).toBe("dark-accent");
   });
 
   it("resolves custom semantic aliases and direct terminal literals deterministically", () => {
@@ -390,6 +398,17 @@ describe("SyTUI StyleIR and utility compiler", () => {
       theme: { ...DEFAULT_THEME, utilityAliases: { "bad:name": "p-1" } },
       utilities: "p-1",
     });
+    const malformedNamedVariants = [
+      "@:bg-surface",
+      "@app:shell:bg-surface",
+      "@app shell:bg-surface",
+      "@app!shell:bg-surface",
+      `@${"a".repeat(129)}:bg-surface`,
+    ].map((utilities) => compileStyle({ utilities }));
+    const malformedCondition = compileStyle({
+      conditions: ["app:shell"],
+      utilities: "bg-surface",
+    });
 
     expect(unknown).toMatchObject({ ok: false, error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" } });
     expect(cycle).toMatchObject({ ok: false, error: { code: "SYTUI_BOUNDARY_CYCLE" } });
@@ -399,6 +418,16 @@ describe("SyTUI StyleIR and utility compiler", () => {
       error: { code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE" },
     });
     expect(malformedAlias).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+    });
+    for (const result of malformedNamedVariants) {
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      });
+    }
+    expect(malformedCondition).toMatchObject({
       ok: false,
       error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
     });
