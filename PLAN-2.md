@@ -189,6 +189,7 @@ and cross-surface leverage rather than experiment order.
   item; gaps, eviction, resize, focus pause/return, announcements, transparent
   regions, captureText/native frames, and close cleanup pass. A fresh packed
   consumer views wide and 20-column states with no application positioning.
+
 ## BETA-019 - Add a controlled semantic Tree and editable Outline model
 
 - **Problem:** Two independent hierarchy-heavy applications had to recreate
