@@ -20,3 +20,39 @@ export async function drainNativeFacadeAfterIdle(options: {
     options.recordError(error);
   }
 }
+
+export function requestNativeFacadeBackgroundDrain(options: {
+  readonly disposed: () => boolean;
+  readonly pending: () => boolean;
+  readonly setPending: (pending: boolean) => void;
+  readonly running: () => boolean;
+  readonly setRunning: (running: boolean) => void;
+  readonly drain: () => Promise<void>;
+  readonly setTail: (tail: Promise<void>) => void;
+  readonly recordError: (error: unknown) => void;
+}): void {
+  if (options.disposed()) return;
+  options.setPending(true);
+  if (options.running()) return;
+  options.setRunning(true);
+  const operation = drainNativeFacadeBackground(options);
+  options.setTail(operation);
+  void operation.catch(options.recordError);
+}
+
+async function drainNativeFacadeBackground(options: {
+  readonly disposed: () => boolean;
+  readonly pending: () => boolean;
+  readonly setPending: (pending: boolean) => void;
+  readonly setRunning: (running: boolean) => void;
+  readonly drain: () => Promise<void>;
+}): Promise<void> {
+  try {
+    while (options.pending() && !options.disposed()) {
+      options.setPending(false);
+      await options.drain();
+    }
+  } finally {
+    options.setRunning(false);
+  }
+}

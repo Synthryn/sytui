@@ -22,6 +22,11 @@ import { attachNativeFacade } from "./native-facade-lifecycle.ts";
 import type { PendingNativeInput } from "./native-facade-input.ts";
 import { nativeError, type NativeOutputHandler } from "./native-output-boundary.ts";
 import {
+  createNativeFacadeCommitAdmission,
+  nativeFacadeCommitAuthority,
+  type NativeFacadeCommitAuthority,
+} from "./native-facade-authority.ts";
+import {
   disposeNativeFacadeResources,
   disposeNativeFacadeFinalResources,
   disposeNativeFacadeSession,
@@ -61,11 +66,11 @@ import {
   takeNativeFacadeFailureRejection,
 } from "./native-facade-error.ts";
 import { assertNativeOutputAuthority } from "./native-output-authority.ts";
+import { abortNativeFacadeRootCommit } from "./native-facade-root-abort.ts";
 import { queueNativeFacadeRootCommit } from "./native-facade-root-queue.ts";
 import {
   cancelNativeRootCorrelation,
   rememberAbortedRootEpoch,
-  shouldAdmitNativeCommit,
 } from "./native-facade-root-support.ts";
 
 type NativeFacadeSource = NativeOrchestratorSource;
@@ -255,10 +260,13 @@ export class NativeFacadeBridge<State> {
         let active = true;
         const unsubscribe = (): void => {
           if (!active) return;
-          upstreamUnsubscribe();
           active = false;
-          if (this.#unsubscribe === unsubscribe) this.#unsubscribe = null;
-          notify = null;
+          try {
+            upstreamUnsubscribe();
+          } finally {
+            if (this.#unsubscribe === unsubscribe) this.#unsubscribe = null;
+            notify = null;
+          }
         };
         this.#unsubscribe = unsubscribe;
         return unsubscribe;
@@ -430,6 +438,7 @@ export class NativeFacadeBridge<State> {
         committedViewport: this.#committedViewport,
         committedViewportEpoch: () => this.#committedViewportEpoch,
         componentReconciler,
+        currentAuthority: () => this.#nativeCommitAuthority(),
         interaction: this.#interaction,
         nativeRootEpoch: () => this.#nativeRootEpoch,
         nativeViewportEpoch: () => this.#nativeViewportEpoch,
@@ -483,8 +492,12 @@ export class NativeFacadeBridge<State> {
           if (!startup)
             scheduleNativeFacadeDisposal(this.dispose.bind(this), this.#recordError.bind(this));
         },
-        shouldAdmitCommit: (submission) =>
-          shouldAdmitNativeCommit(submission, this.#abortedRootEpochs, this.#pendingCommitQueue),
+        shouldAdmitCommit: createNativeFacadeCommitAdmission(
+          this.#abortedRootEpochs,
+          this.#pendingCommitQueue,
+          () => this.#nativeCommitAuthority(),
+          () => this.#nativeReconciler?.forceNativeFullFrame(),
+        ),
         onCommitAcknowledged: (acknowledgement, _reason, applied) =>
           this.#handleCommitAcknowledged(acknowledgement, applied),
         beforeSessionDispose: () => this.#output.queueAndSettle(),
@@ -541,7 +554,9 @@ export class NativeFacadeBridge<State> {
       onNativeRootAborted: this.#onNativeRootAborted,
       disposed: () => this.#disposed,
       failure: () => this.#failure,
-      currentArtifacts: this.#interaction?.artifacts,
+      currentArtifacts: () => this.#interaction?.artifacts,
+      currentAuthority: () => this.#nativeCommitAuthority(),
+      pendingCommitQueue: this.#pendingCommitQueue,
       deferPublicationUntilCommit: this.#preparedRootCommit !== null,
       interaction: this.#interaction,
       onNativeOverlaySuperseded: () => this.#nativeReconciler?.forceNativeFullFrame(),
@@ -558,6 +573,17 @@ export class NativeFacadeBridge<State> {
         if (this.#lastError === this.#recoverableOutputFailure) this.#lastError = null;
         this.#recoverableOutputFailure = null;
       },
+    });
+  }
+
+  #nativeCommitAuthority(): NativeFacadeCommitAuthority {
+    return nativeFacadeCommitAuthority({
+      artifacts: this.#interaction?.artifacts,
+      committedRootCommit: this.#committedRootCommit,
+      committedViewport: this.#committedViewport,
+      preparedRootCommit: this.#preparedRootCommit,
+      rootCommitSource: this.#rootCommitSource,
+      viewport: this.#viewport,
     });
   }
 
@@ -722,18 +748,18 @@ export class NativeFacadeBridge<State> {
 
   #queueRootCommit(commit: NativeRootCommit): void {
     queueNativeFacadeRootCommit(commit, {
+      abort: (nextCommit) => this.#abortRootCommit(nextCommit),
       abortedRootEpochs: this.#abortedRootEpochs,
       appliedRootEpoch: () => this.#appliedRootEpoch,
       committedRootEpoch: () => this.#committedRootEpoch,
       committedViewport: this.#committedViewport,
       committedViewportEpoch: () => this.#committedViewportEpoch,
+      currentAuthority: () => this.#nativeCommitAuthority(),
       getLastNativeCommit: () => this.#lastNativeCommit,
       getNativeRouteBridge: () => this.#nativeRouteBridge,
       getOrchestrator: () => this.#orchestrator,
       getPendingRootCommit: () => this.#pendingRootCommit,
       getPreparedRootCommit: () => this.#preparedRootCommit,
-      discardNativeOverlayFollowups: (rootEpoch) =>
-        this.#nativeReconciler?.discardNativeOverlayFollowups(rootEpoch),
       getRootCommitScheduled: () => this.#rootCommitScheduled,
       getRootEpoch: () => this.#rootEpoch,
       getViewportEpoch: () => this.#viewportEpoch,
@@ -763,6 +789,35 @@ export class NativeFacadeBridge<State> {
     });
   }
 
+  #abortRootCommit(commit: NativeRootCommit): void {
+    abortNativeFacadeRootCommit(commit, {
+      abortedRootEpochs: this.#abortedRootEpochs,
+      discardOverlayFollowups: (rootEpoch) =>
+        this.#nativeReconciler?.discardNativeOverlayFollowups(rootEpoch),
+      output: this.#output,
+      onNativeRootAborted: this.#onNativeRootAborted,
+      pendingCommitQueue: this.#pendingCommitQueue,
+      pendingPublications: this.#pendingNativePublications,
+      pendingCommits: this.#pendingCommits,
+      nativeRecoveryTransactions: this.#nativeRecoveryTransactions,
+      getLastNativeCommit: () => this.#lastNativeCommit,
+      setLastNativeCommit: (lastNativeCommit) => (this.#lastNativeCommit = lastNativeCommit),
+      setNativeRootEpoch: (epoch) => (this.#nativeRootEpoch = epoch),
+      setNativeViewportEpoch: (epoch) => (this.#nativeViewportEpoch = epoch),
+      getPreparedRootCommit: () => this.#preparedRootCommit,
+      setPreparedRootCommit: (preparedRootCommit) =>
+        void (this.#preparedRootCommit = preparedRootCommit),
+      getPendingRootCommit: () => this.#pendingRootCommit,
+      setPendingRootCommit: (pendingRootCommit) => (this.#pendingRootCommit = pendingRootCommit),
+      getRootEpoch: () => this.#rootEpoch,
+      setRootEpoch: (epoch) => (this.#rootEpoch = epoch),
+      getCommittedRootCommit: () => this.#committedRootCommit,
+      hasOrchestrator: () => this.#orchestrator !== null,
+      notifySourceCommit: (source) => this.#notifySourceCommit?.(source),
+      requestBackgroundDrain: () => this.#requestBackgroundDrain(),
+    });
+  }
+
   async #drainAfterNativeIdle(): Promise<void> {
     await drainNativeFacadeAfterIdle({
       orchestrator: this.#orchestrator,
@@ -775,6 +830,7 @@ export class NativeFacadeBridge<State> {
           this.#pendingNativePublications,
           this.#committedRootEpoch,
           (evidence) => (this.#lastNativeCommit = evidence),
+          () => this.#nativeCommitAuthority(),
         );
       },
       assertHealthy: () => assertNativeFacadeHealthy(this.#failure, this.#orchestrator?.lastError),

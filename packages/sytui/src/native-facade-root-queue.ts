@@ -10,27 +10,24 @@ import {
   type NativeFacadePendingCommit,
   type NativeFacadePendingPublication,
 } from "./native-facade-commit.ts";
+import type { NativeFacadeCommitAuthority } from "./native-facade-authority.ts";
 import { applyNativeFacadeRootCommit } from "./native-facade-root-apply.ts";
-import {
-  cancelNativeRootCorrelation,
-  discardPendingNativeCommit,
-  rememberAbortedRootEpoch,
-  stageNativeRootCorrelation,
-} from "./native-facade-root-support.ts";
+import { stageNativeRootCorrelation } from "./native-facade-root-support.ts";
 import type { NativeRootCommit } from "./native-root.ts";
 
 export interface NativeFacadeRootQueueOptions {
+  readonly abort: (commit: NativeRootCommit) => void;
   readonly abortedRootEpochs: Set<string>;
   readonly appliedRootEpoch: () => bigint;
   readonly committedRootEpoch: () => bigint;
   readonly committedViewport: { columns: number; rows: number };
   readonly committedViewportEpoch: () => bigint;
+  readonly currentAuthority?: () => NativeFacadeCommitAuthority;
   readonly getLastNativeCommit: () => NativeCommitEvidence | null;
   readonly getNativeRouteBridge: () => NativeInteractionRouteBridge | null;
   readonly getOrchestrator: () => NativeOrchestrator | null;
   readonly getPendingRootCommit: () => NativeRootCommit | null;
   readonly getPreparedRootCommit: () => NativeRootCommit | null;
-  readonly discardNativeOverlayFollowups: (rootEpoch: string | bigint) => void;
   readonly getRootCommitScheduled: () => boolean;
   readonly getRootEpoch: () => bigint;
   readonly getViewportEpoch: () => bigint;
@@ -70,33 +67,7 @@ export function queueNativeFacadeRootCommit(
   if (options.isDisposed()) return;
 
   if (commit.phase === "aborted") {
-    rememberAbortedRootEpoch(options.abortedRootEpochs, commit.epoch);
-    options.discardNativeOverlayFollowups(commit.epoch);
-    options.removeNativeOutputRootEpoch(String(commit.epoch));
-    cancelNativeRootCorrelation(options.onNativeRootAborted, commit);
-    discardPendingNativeCommit(options.pendingCommitQueue, commit.epoch);
-    options.pendingNativePublications.splice(
-      0,
-      options.pendingNativePublications.length,
-      ...options.pendingNativePublications.filter(
-        (publication) => publication.rootEpoch !== String(commit.epoch),
-      ),
-    );
-    if (options.getLastNativeCommit()?.rootEpoch === String(commit.epoch)) {
-      options.setLastNativeCommit(null);
-    }
-    options.setNativeRootEpoch(-1n);
-    options.setNativeViewportEpoch(-1n);
-    if (options.getPreparedRootCommit()?.epoch === commit.epoch) {
-      options.setPreparedRootCommit(null);
-    }
-    if (options.getPendingRootCommit()?.epoch === commit.epoch) {
-      options.setPendingRootCommit(null);
-    }
-    if (options.getOrchestrator() !== null) {
-      options.notifySourceCommit("aborted-root");
-      options.requestBackgroundDrain();
-    }
+    options.abort(commit);
     return;
   }
 
@@ -130,6 +101,7 @@ export function queueNativeFacadeRootCommit(
     options.pendingNativePublications,
     (evidence) => options.setLastNativeCommit(evidence),
     String(commit.epoch),
+    options.currentAuthority,
   );
   options.setPendingRootCommit(commit);
   if (options.getRootCommitScheduled()) return;

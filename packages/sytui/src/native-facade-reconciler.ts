@@ -3,6 +3,7 @@ import type {
   InputInteractionHost,
   NativeAppliedCommit,
   NativeCapabilitySnapshot,
+  NativeCommitSubmission,
   NativeOrchestratorReconciler,
   NativeOutputProfile,
   NativeTerminalModes,
@@ -16,7 +17,11 @@ import {
 import type { StyleEnvironment, StyleTheme } from "@sytui/core";
 
 import { nativeCommitContext } from "./native-facade-context.ts";
-import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
+import {
+  isNativeFacadeCommitCurrent,
+  type NativeFacadeCommitAuthority,
+  type NativeFacadePendingCommit,
+} from "./native-facade-commit.ts";
 import { nativeTargetBindings } from "./native-output-boundary.ts";
 import { projectNativeRoot } from "./native-facade-theme.ts";
 import type { AppSource, UIElement } from "./public-types.ts";
@@ -28,6 +33,7 @@ export interface NativeFacadeReconcilerOptions<State> {
   readonly committedViewportEpoch: () => bigint;
   readonly componentReconciler: IncrementalComponentReconciler;
   readonly interaction: InputInteractionHost | undefined;
+  readonly currentAuthority?: () => NativeFacadeCommitAuthority;
   readonly nativeRootEpoch: () => bigint;
   readonly nativeViewportEpoch: () => bigint;
   readonly pendingCommitQueue: NativeFacadePendingCommit[];
@@ -60,11 +66,18 @@ export function createNativeFacadeReconciler<State>(
   let fullFramePending = false;
   return Object.freeze({
     reconcile: () =>
-      reconcileNativeFacade(options, overlayFollowups, () => {
-        const pending = fullFramePending;
-        fullFramePending = false;
-        return pending;
-      }),
+      reconcileNativeFacade(
+        options,
+        overlayFollowups,
+        () => {
+          const pending = fullFramePending;
+          fullFramePending = false;
+          return pending;
+        },
+        () => {
+          fullFramePending = true;
+        },
+      ),
     dispose: () => {
       overlayFollowups.length = 0;
       fullFramePending = false;
@@ -77,6 +90,11 @@ export function createNativeFacadeReconciler<State>(
       }
     },
     forceNativeFullFrame: () => {
+      overlayFollowups.length = 0;
+      for (let index = options.pendingCommitQueue.length - 1; index >= 0; index -= 1) {
+        if (options.pendingCommitQueue[index]?.nativeOverlayFollowup !== undefined)
+          options.pendingCommitQueue.splice(index, 1);
+      }
       fullFramePending = true;
       options.setNativeRootEpoch(-1n);
       options.requestReconcile?.("native-overlay-superseded");
@@ -84,6 +102,14 @@ export function createNativeFacadeReconciler<State>(
     queueNativeOverlayFollowup: (pending: NativeFacadePendingCommit) => {
       if (overlayFollowups.length >= 256) {
         throw new Error("native overlay follow-up queue is full");
+      }
+      const authority = options.currentAuthority?.();
+      if (authority !== undefined && !isNativeFacadeCommitCurrent(pending, authority)) {
+        overlayFollowups.length = 0;
+        fullFramePending = true;
+        options.setNativeRootEpoch(-1n);
+        options.requestReconcile?.("native-overlay-superseded");
+        return;
       }
       overlayFollowups.push(pending);
       options.setNativeRootEpoch(-1n);
@@ -96,20 +122,11 @@ function reconcileNativeFacade<State>(
   options: NativeFacadeReconcilerOptions<State>,
   overlayFollowups: NativeFacadePendingCommit[],
   consumeFullFrame: () => boolean,
+  markFullFrame: () => void,
 ): ReturnType<NativeOrchestratorReconciler["reconcile"]> {
-  const followup = overlayFollowups.shift();
-  if (followup !== undefined) {
-    options.pendingCommitQueue.push(followup);
-    options.setNativeRootEpoch(BigInt(followup.context.rootEpoch));
-    return Object.freeze({ bytes: new Uint8Array(followup.bytes), context: followup.context });
-  }
-  if (
-    options.rootCommitSource !== undefined &&
-    (options.preparedRootCommit()?.epoch ?? options.rootEpoch()) === options.nativeRootEpoch() &&
-    options.committedViewportEpoch() === options.nativeViewportEpoch()
-  ) {
-    return null;
-  }
+  const followup = takeNativeOverlayFollowup(options, overlayFollowups, markFullFrame);
+  if (followup !== undefined) return followup;
+  if (nativeRootIsCurrent(options)) return null;
   const preparedRoot = options.preparedRootCommit() ?? options.committedRootCommit();
   const viewport =
     preparedRoot?.viewport ??
@@ -169,6 +186,33 @@ function reconcileNativeFacade<State>(
   return Object.freeze({ bytes: result.encoded, context: contextWithBaseline });
 }
 
+function takeNativeOverlayFollowup<State>(
+  options: NativeFacadeReconcilerOptions<State>,
+  overlayFollowups: NativeFacadePendingCommit[],
+  markFullFrame: () => void,
+): NativeCommitSubmission | undefined {
+  const followup = overlayFollowups.shift();
+  if (followup === undefined) return undefined;
+  const authority = options.currentAuthority?.();
+  if (authority === undefined || isNativeFacadeCommitCurrent(followup, authority)) {
+    options.pendingCommitQueue.push(followup);
+    options.setNativeRootEpoch(BigInt(followup.context.rootEpoch));
+    return Object.freeze({ bytes: new Uint8Array(followup.bytes), context: followup.context });
+  }
+  overlayFollowups.length = 0;
+  markFullFrame();
+  options.setNativeRootEpoch(-1n);
+  return undefined;
+}
+
+function nativeRootIsCurrent<State>(options: NativeFacadeReconcilerOptions<State>): boolean {
+  return (
+    options.rootCommitSource !== undefined &&
+    (options.preparedRootCommit()?.epoch ?? options.rootEpoch()) === options.nativeRootEpoch() &&
+    options.committedViewportEpoch() === options.nativeViewportEpoch()
+  );
+}
+
 function nativeContextWithBaseline(
   context: NativeFacadePendingCommit["context"],
   fullFrame: boolean,
@@ -185,7 +229,7 @@ function nativeOverlayRequestFor(
   viewport: { readonly columns: number; readonly rows: number },
 ): NativeOverlayRequest | null {
   const scene = preparedRoot?.scene;
-  if (scene === undefined) return null;
+  if (scene === undefined || !containsNativeOverlay(nativeRoot)) return null;
   return Object.freeze({
     nativeRoot,
     scene,
@@ -248,4 +292,8 @@ function createNativeOverlayFollowup(options: {
       nativeOverlayPlan: plan,
     });
   };
+}
+
+function containsNativeOverlay(root: UIElement): boolean {
+  return root.kind === "overlay" || root.children.some(containsNativeOverlay);
 }
