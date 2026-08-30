@@ -263,6 +263,7 @@ function renderPopover(options: {
     label: `${options.label} options`,
     description: `choose a value for ${options.label}`,
     open: options.expanded,
+    transparent: true,
     dismissible: !options.loading,
     closeCommandId: options.closeCommandId,
     anchorId,

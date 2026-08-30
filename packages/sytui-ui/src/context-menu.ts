@@ -102,6 +102,7 @@ export const ContextMenu: CatalogueComponent<ContextMenuProps> = (
     label,
     description: `actions for ${label}`,
     open: expanded,
+    transparent: true,
     dismissible: !loading,
     closeCommandId,
     anchorId: panelAnchorId,

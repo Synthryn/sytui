@@ -89,6 +89,7 @@ describe("@sytui/ui select", () => {
         ],
       },
     });
+    expect(popover.props.className).toBeUndefined();
     expect(panel).toMatchObject({
       kind: "overlay",
       props: {

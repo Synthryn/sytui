@@ -99,6 +99,7 @@ describe("navigation catalogue", () => {
         semantics: { role: "listbox" },
       },
     });
+    expect(popover.props.className).toBeUndefined();
     expect(panel).toMatchObject({
       kind: "overlay",
       props: {
@@ -154,6 +155,7 @@ describe("navigation catalogue", () => {
         },
       ],
     });
+    expect(popover.props.className).toBeUndefined();
     const rendered = requireRender(
       renderNative(contextMenu, {
         sessionGeneration: 1n,

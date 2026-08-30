@@ -247,6 +247,7 @@ function renderOptions(
     label: `${model.label} options`,
     description: `choose a value for ${model.label}`,
     open: model.expanded,
+    transparent: true,
     dismissible: true,
     closeCommandId: model.closeCommandId,
     anchorId,
