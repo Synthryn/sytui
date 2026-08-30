@@ -1,7 +1,7 @@
 import { serializeCanonicalJson, sha256Text, type JsonValue } from "@sytui/spec";
 
 export const LARGE_LIST_FIXTURE_REVISION = "0.1" as const;
-export const LARGE_LIST_CONTROL_INTERFACE_REVISION = "0.2" as const;
+export const LARGE_LIST_CONTROL_INTERFACE_REVISION = "0.3" as const;
 
 export const LARGE_LIST_LOGICAL_ROWS = 10_000;
 export const LARGE_LIST_STREAM_UPDATES = 40;
@@ -32,8 +32,53 @@ export type LargeListControlOperation =
   | Readonly<{ readonly kind: "pointer-jump"; readonly index: typeof LARGE_LIST_POINTER_JUMP }>
   | Readonly<{ readonly kind: "resize"; readonly viewport: LargeListViewport }>;
 
-/** One frame witness returned by a control implementing the fixture contract. */
-export interface LargeListControlFrame {
+export interface LargeListNativeFrameSpan {
+  readonly id: string;
+  readonly row: number;
+  readonly column: number;
+  readonly width: number;
+  readonly text: string;
+  readonly styleId: string;
+  readonly sourceStart: number | null;
+  readonly sourceEnd: number | null;
+  readonly sourceNode: string | null;
+}
+
+export type LargeListNativeFrameCell =
+  | Readonly<{
+      readonly kind: "empty";
+      readonly spanId: null;
+      readonly headOffset: null;
+    }>
+  | Readonly<{
+      readonly kind: "head";
+      readonly spanId: string;
+      readonly headOffset: null;
+    }>
+  | Readonly<{
+      readonly kind: "continuation";
+      readonly spanId: string;
+      readonly headOffset: number;
+    }>;
+
+export interface LargeListNativeFrameCursor {
+  readonly column: number;
+  readonly row: number;
+  readonly visible: boolean;
+  readonly shape: "bar" | "block" | "underline";
+}
+
+/** Bounded native frame data captured by an equivalent comparison control. */
+export interface LargeListNativeFrameWitness {
+  readonly frameId: string;
+  readonly columns: number;
+  readonly rows: number;
+  readonly spans: readonly LargeListNativeFrameSpan[];
+  readonly cells: readonly LargeListNativeFrameCell[];
+  readonly cursor: LargeListNativeFrameCursor | null;
+}
+
+export interface LargeListControlFrameData {
   readonly operation: string;
   readonly viewport: LargeListViewport;
   readonly streamRevision: number;
@@ -42,10 +87,16 @@ export interface LargeListControlFrame {
   readonly materializedRows: number;
   readonly activeIndex: number;
   readonly rows: readonly LargeListControlRow[];
+  readonly text: string;
+  readonly nativeFrame: LargeListNativeFrameWitness;
+}
+
+/** One frame witness returned by a control implementing the fixture contract. */
+export interface LargeListControlFrame extends LargeListControlFrameData {
   readonly semanticHash: string;
+  readonly textHash: string;
   readonly frameHash: string;
   readonly nativeFrameHash: string;
-  readonly text: string;
 }
 
 export interface LargeListControlRow {
@@ -60,6 +111,9 @@ export interface LargeListControlRow {
  * A control must consume the fixture operations in order, keep one persistent
  * host session for a run, and return native-frame plus semantic witnesses. A
  * model-only or test-renderer-only result is not comparable to the SyTUI host.
+ * The native-frame witness is a bounded snapshot, not an attestation of the
+ * process that produced it; the validator only accepts internally consistent
+ * frame data at the declared viewport.
  */
 export interface LargeListControlAdapter {
   readonly name: string;
@@ -84,7 +138,6 @@ export class LargeListControlValidationError extends Error {
 
 const MAX_CONTROL_ADAPTER_NAME_LENGTH = 128;
 const MAX_CONTROL_TEXT_LENGTH = 1_000_000;
-const MAX_CONTROL_HASH_LENGTH = 256;
 const MAX_CONTROL_FRAMES = 4_096;
 const MAX_LOGICAL_ROWS = 1_000_000;
 const MAX_STREAM_UPDATES = 1_000;
@@ -92,7 +145,13 @@ const MAX_SELECTION_MOVES = 1_000;
 const MAX_RESIZE_STORM = 64;
 const MAX_VIEWPORT_DIMENSION = 32_768;
 const MAX_MATERIALIZED_ROWS = 65_536;
+const MAX_NATIVE_FRAME_CELLS = 1_000_000;
+const MAX_NATIVE_FRAME_SPANS = 1_000_000;
+const MAX_NATIVE_FRAME_SPAN_TEXT = 1_000_000;
+const MAX_NATIVE_FRAME_SOURCE_OFFSET = 65_536;
+const MAX_NATIVE_UINT64 = (1n << 64n) - 1n;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
+const NATIVE_UINT64_PATTERN = /^(0|[1-9][0-9]*)$/u;
 
 interface ExpectedControlFrame {
   readonly operation: string;
@@ -106,6 +165,11 @@ interface ExpectedControlFrame {
 }
 
 type UnknownRecord = { readonly [key: string]: unknown };
+
+interface NativeFrameCellExpectation {
+  readonly spanId: string;
+  readonly offset: number;
+}
 
 function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === "object" && value !== null;
@@ -121,14 +185,6 @@ function containsControlCharacter(value: string): boolean {
     if (code <= 8 || code === 11 || code === 12 || (code >= 14 && code <= 31) || code === 127) {
       return true;
     }
-  }
-  return false;
-}
-
-function containsHashControlCharacter(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code < 32 || code === 127) return true;
   }
   return false;
 }
@@ -187,16 +243,219 @@ function readHash(record: UnknownRecord, key: string, label: string): string {
   return value;
 }
 
-function readWitnessHash(record: UnknownRecord, key: string, label: string): string {
+function readNativeUint64(
+  record: UnknownRecord,
+  key: string,
+  label: string,
+  allowZero = true,
+): string {
   const value = readString(record, key, label);
-  if (
-    value.length === 0 ||
-    value.length > MAX_CONTROL_HASH_LENGTH ||
-    containsHashControlCharacter(value)
-  ) {
-    return invalidControl(`${label}.${key} must be a bounded non-empty hash`);
+  if (!NATIVE_UINT64_PATTERN.test(value)) {
+    return invalidControl(`${label}.${key} must be a canonical unsigned 64-bit integer`);
+  }
+  const parsed = BigInt(value);
+  if (parsed > MAX_NATIVE_UINT64 || (!allowZero && parsed === 0n)) {
+    return invalidControl(`${label}.${key} is outside the native frame identity limit`);
+  }
+  return parsed.toString(10);
+}
+
+function readNullableInteger(
+  record: UnknownRecord,
+  key: string,
+  label: string,
+  maximum: number,
+): number | null {
+  const value = readProperty(record, key, label);
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > maximum) {
+    return invalidControl(`${label}.${key} must be null or a bounded non-negative integer`);
   }
   return value;
+}
+
+function readNativeFrameCursor(
+  value: unknown,
+  columns: number,
+  rows: number,
+  label: string,
+): LargeListNativeFrameCursor | null {
+  if (value === null) return null;
+  if (!isRecord(value)) return invalidControl(`${label} must be null or an object`);
+  const column = readInteger(value, "column", label);
+  const row = readInteger(value, "row", label);
+  if (column < 0 || column >= columns || row < 0 || row >= rows) {
+    return invalidControl(`${label} coordinates must be inside the native frame viewport`);
+  }
+  const visible = readProperty(value, "visible", label);
+  if (typeof visible !== "boolean") return invalidControl(`${label}.visible must be a boolean`);
+  const shape = readProperty(value, "shape", label);
+  if (shape !== "bar" && shape !== "block" && shape !== "underline") {
+    return invalidControl(`${label}.shape is unsupported`);
+  }
+  return Object.freeze({ column, row, shape, visible });
+}
+
+function readNativeFrame(
+  value: unknown,
+  expectedViewport: LargeListViewport,
+  label: string,
+): LargeListNativeFrameWitness {
+  if (!isRecord(value)) return invalidControl(`${label} must be an object`);
+  const frameId = readNativeUint64(value, "frameId", label);
+  const columns = readInteger(value, "columns", label);
+  const rows = readInteger(value, "rows", label);
+  if (
+    columns < 1 ||
+    columns > MAX_VIEWPORT_DIMENSION ||
+    rows < 1 ||
+    rows > MAX_VIEWPORT_DIMENSION ||
+    columns !== expectedViewport.columns ||
+    rows !== expectedViewport.rows
+  ) {
+    return invalidControl(`${label} dimensions do not match the fixture viewport`);
+  }
+  const cellCount = columns * rows;
+  if (cellCount > MAX_NATIVE_FRAME_CELLS) {
+    return invalidControl(`${label} exceeds the bounded native frame cell limit`);
+  }
+  const spansValue = readProperty(value, "spans", label);
+  const cellsValue = readProperty(value, "cells", label);
+  if (!isUnknownArray(spansValue) || !isUnknownArray(cellsValue)) {
+    return invalidControl(`${label} must include native spans and cells`);
+  }
+  if (spansValue.length > MAX_NATIVE_FRAME_SPANS) {
+    return invalidControl(`${label}.spans exceeds the bounded native frame limit`);
+  }
+  if (cellsValue.length !== cellCount) {
+    return invalidControl(`${label}.cells must cover the declared viewport`);
+  }
+
+  const spanIds = new Set<string>();
+  const expectedCells: Array<NativeFrameCellExpectation | undefined> = Array.from({
+    length: cellCount,
+  });
+  const spans: LargeListNativeFrameSpan[] = [];
+  for (let index = 0; index < spansValue.length; index += 1) {
+    const spanValue = spansValue[index];
+    const spanLabel = `${label}.spans[${String(index)}]`;
+    if (!isRecord(spanValue)) return invalidControl(`${spanLabel} must be an object`);
+    const id = readNativeUint64(spanValue, "id", spanLabel);
+    const row = readInteger(spanValue, "row", spanLabel);
+    const column = readInteger(spanValue, "column", spanLabel);
+    const width = readInteger(spanValue, "width", spanLabel);
+    const text = readString(spanValue, "text", spanLabel);
+    const styleId = readNativeUint64(spanValue, "styleId", spanLabel);
+    const sourceStart = readNullableInteger(
+      spanValue,
+      "sourceStart",
+      spanLabel,
+      MAX_NATIVE_FRAME_SOURCE_OFFSET,
+    );
+    const sourceEnd = readNullableInteger(
+      spanValue,
+      "sourceEnd",
+      spanLabel,
+      MAX_NATIVE_FRAME_SOURCE_OFFSET,
+    );
+    const sourceNodeValue = readProperty(spanValue, "sourceNode", spanLabel);
+    const sourceNode =
+      sourceNodeValue === null ? null : readNativeUint64(spanValue, "sourceNode", spanLabel, false);
+    if (
+      row < 0 ||
+      row >= rows ||
+      column < 0 ||
+      column >= columns ||
+      width < 1 ||
+      width > columns - column ||
+      text.length < 1 ||
+      text.length > MAX_NATIVE_FRAME_SPAN_TEXT ||
+      containsControlCharacter(text) ||
+      spanIds.has(id) ||
+      (sourceStart === null) !== (sourceEnd === null) ||
+      (sourceStart !== null && sourceEnd !== null && sourceEnd <= sourceStart)
+    ) {
+      return invalidControl(`${spanLabel} has invalid bounded text or identity`);
+    }
+    for (let offset = 0; offset < width; offset += 1) {
+      const cellIndex = row * columns + column + offset;
+      if (expectedCells[cellIndex] !== undefined) {
+        return invalidControl(`${spanLabel} overlaps another native span`);
+      }
+      expectedCells[cellIndex] = Object.freeze({ spanId: id, offset });
+    }
+    spanIds.add(id);
+    spans.push(
+      Object.freeze({
+        column,
+        id,
+        row,
+        sourceEnd,
+        sourceNode,
+        sourceStart,
+        styleId,
+        text,
+        width,
+      }),
+    );
+  }
+
+  const cells: LargeListNativeFrameCell[] = [];
+  for (let index = 0; index < cellsValue.length; index += 1) {
+    const cellValue = cellsValue[index];
+    const cellLabel = `${label}.cells[${String(index)}]`;
+    if (!isRecord(cellValue)) return invalidControl(`${cellLabel} must be an object`);
+    const kind = readProperty(cellValue, "kind", cellLabel);
+    const spanIdValue = readProperty(cellValue, "spanId", cellLabel);
+    const headOffsetValue = readProperty(cellValue, "headOffset", cellLabel);
+    const expectedCell = expectedCells[index];
+    if (kind === "empty") {
+      if (spanIdValue !== null || headOffsetValue !== null || expectedCell !== undefined) {
+        return invalidControl(`${cellLabel} does not match its native span boundary`);
+      }
+      cells.push(Object.freeze({ headOffset: null, kind, spanId: null }));
+      continue;
+    }
+    if (kind !== "head" && kind !== "continuation") {
+      return invalidControl(`${cellLabel}.kind is unsupported`);
+    }
+    if (typeof spanIdValue !== "string") {
+      return invalidControl(`${cellLabel}.spanId must identify a native span`);
+    }
+    const spanId = readNativeUint64(cellValue, "spanId", cellLabel);
+    const headOffset =
+      headOffsetValue === null ? null : readInteger(cellValue, "headOffset", cellLabel);
+    if (
+      expectedCell === undefined ||
+      expectedCell.spanId !== spanId ||
+      (kind === "head" && (expectedCell.offset !== 0 || headOffset !== null)) ||
+      (kind === "continuation" && (expectedCell.offset === 0 || headOffset !== expectedCell.offset))
+    ) {
+      return invalidControl(`${cellLabel} does not match its native span boundary`);
+    }
+    if (kind === "head") {
+      cells.push(Object.freeze({ headOffset: null, kind, spanId }));
+    } else {
+      if (headOffset === null || headOffset < 1 || headOffset > MAX_VIEWPORT_DIMENSION) {
+        return invalidControl(`${cellLabel}.headOffset is outside the native frame limit`);
+      }
+      cells.push(Object.freeze({ headOffset, kind, spanId }));
+    }
+  }
+  const cursor = readNativeFrameCursor(
+    readProperty(value, "cursor", label),
+    columns,
+    rows,
+    `${label}.cursor`,
+  );
+  return Object.freeze({
+    cells: Object.freeze(cells),
+    columns,
+    cursor,
+    frameId,
+    rows,
+    spans: Object.freeze(spans),
+  });
 }
 
 function frameOperationName(operation: LargeListControlOperation, index: number): string {
@@ -314,6 +573,89 @@ function expectedRows(expected: ExpectedControlFrame): readonly LargeListControl
   return Object.freeze(rows);
 }
 
+function nativeFramePayload(frame: LargeListNativeFrameWitness): JsonValue {
+  return {
+    cells: frame.cells.map((cell) => ({
+      headOffset: cell.headOffset,
+      kind: cell.kind,
+      spanId: cell.spanId,
+    })),
+    columns: frame.columns,
+    cursor:
+      frame.cursor === null
+        ? null
+        : {
+            column: frame.cursor.column,
+            row: frame.cursor.row,
+            shape: frame.cursor.shape,
+            visible: frame.cursor.visible,
+          },
+    frameId: frame.frameId,
+    rows: frame.rows,
+    spans: frame.spans.map((span) => ({
+      column: span.column,
+      id: span.id,
+      row: span.row,
+      sourceEnd: span.sourceEnd,
+      sourceNode: span.sourceNode,
+      sourceStart: span.sourceStart,
+      styleId: span.styleId,
+      text: span.text,
+      width: span.width,
+    })),
+  };
+}
+
+function framePayload(frame: LargeListControlFrameData): JsonValue {
+  return {
+    activeIndex: frame.activeIndex,
+    materializedRows: frame.materializedRows,
+    nativeFrame: nativeFramePayload(frame.nativeFrame),
+    operation: frame.operation,
+    rows: frame.rows.map((row) => ({
+      index: row.index,
+      key: row.key,
+      text: row.text,
+    })),
+    streamRevision: frame.streamRevision,
+    text: frame.text,
+    viewport: {
+      columns: frame.viewport.columns,
+      rows: frame.viewport.rows,
+    },
+    visibleEnd: frame.visibleEnd,
+    visibleStart: frame.visibleStart,
+  };
+}
+
+function canonicalHash(value: JsonValue): string {
+  return sha256Text(serializeCanonicalJson(value));
+}
+
+function containsInitialVisibleRows(text: string, rows: readonly LargeListControlRow[]): boolean {
+  const requiredRows = Math.min(2, rows.length);
+  for (let index = 0; index < requiredRows; index += 1) {
+    const row = rows[index];
+    if (row === undefined || !text.includes(row.text)) return false;
+  }
+  return requiredRows > 0;
+}
+
+/** Hash the exact text capture supplied by a comparison control. */
+export function largeListTextHash(text: string): string {
+  return sha256Text(text);
+}
+
+/** Hash the canonical native frame payload, including dimensions and cells. */
+export function largeListNativeFrameHash(frame: LargeListNativeFrameWitness): string {
+  return canonicalHash(nativeFramePayload(frame));
+}
+
+/** Hash the canonical logical frame payload supplied by a comparison control. */
+export function largeListFrameHash(frame: LargeListControlFrameData): string {
+  return canonicalHash(framePayload(frame));
+}
+
 function normalizedFrame(
   value: unknown,
   expected: ExpectedControlFrame,
@@ -385,6 +727,12 @@ function normalizedFrame(
   if (activeRow === undefined || !text.includes(`> ${activeRow.text}`)) {
     return invalidControl(`${label}.text does not contain the active row`);
   }
+  const visibleRows = rows.filter(
+    (row) => row.index >= expected.visibleStart && row.index < expected.visibleEnd,
+  );
+  if (!containsInitialVisibleRows(text, visibleRows)) {
+    return invalidControl(`${label}.text does not contain enough visible rows`);
+  }
 
   const semanticHash = readHash(value, "semanticHash", label);
   const expectedSemanticHash = sha256Text(
@@ -393,21 +741,46 @@ function normalizedFrame(
   if (semanticHash !== expectedSemanticHash) {
     return invalidControl(`${label}.semanticHash does not match its semantic witness`);
   }
+  const textHash = readHash(value, "textHash", label);
+  const expectedTextHash = largeListTextHash(text);
+  if (textHash !== expectedTextHash) {
+    return invalidControl(`${label}.textHash does not match its text witness`);
+  }
+  const nativeFrame = readNativeFrame(
+    readProperty(value, "nativeFrame", label),
+    viewport,
+    `${label}.nativeFrame`,
+  );
+  const nativeText = nativeFrame.spans.map((span) => span.text).join("");
+  if (!containsInitialVisibleRows(nativeText, visibleRows)) {
+    return invalidControl(`${label}.nativeFrame does not contain enough visible rows`);
+  }
   const frameHash = readHash(value, "frameHash", label);
-  const nativeFrameHash = readWitnessHash(value, "nativeFrameHash", label);
-  return Object.freeze({
+  const frameData: LargeListControlFrameData = Object.freeze({
     activeIndex,
-    frameHash,
     materializedRows,
-    nativeFrameHash,
+    nativeFrame,
     operation,
     rows: Object.freeze(rows),
-    semanticHash,
     streamRevision,
     text,
     viewport,
     visibleEnd,
     visibleStart,
+  });
+  if (frameHash !== largeListFrameHash(frameData)) {
+    return invalidControl(`${label}.frameHash does not match its frame witness`);
+  }
+  const nativeFrameHash = readHash(value, "nativeFrameHash", label);
+  if (nativeFrameHash !== largeListNativeFrameHash(nativeFrame)) {
+    return invalidControl(`${label}.nativeFrameHash does not match its native frame witness`);
+  }
+  return Object.freeze({
+    ...frameData,
+    frameHash,
+    nativeFrameHash,
+    semanticHash,
+    textHash,
   });
 }
 

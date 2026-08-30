@@ -6,13 +6,19 @@ import {
   LARGE_LIST_CONTROL_INTERFACE_REVISION,
   LARGE_LIST_FIXTURE,
   LARGE_LIST_FIXTURE_REVISION,
+  largeListFrameHash,
   largeListControlOperations,
+  largeListNativeFrameHash,
+  largeListTextHash,
   runLargeListControlAdapter,
   type LargeListControlAdapter,
+  type LargeListControlFrameData,
   type LargeListControlFrame,
   type LargeListControlOperation,
   type LargeListControlRow,
   type LargeListFixture,
+  type LargeListNativeFrameCell,
+  type LargeListNativeFrameWitness,
   type LargeListViewport,
   validateLargeListControlAdapter,
   validateLargeListControlFrames,
@@ -106,6 +112,51 @@ function rowsFor(
   return rows;
 }
 
+function nativeFrameFor(
+  state: CheckpointState,
+  rows: readonly LargeListControlRow[],
+): LargeListNativeFrameWitness {
+  const columns = state.viewport.columns;
+  const frameRows = state.viewport.rows;
+  const cells: LargeListNativeFrameCell[] = Array.from(
+    { length: columns * frameRows },
+    () => ({ headOffset: null, kind: "empty", spanId: null }) as const,
+  );
+  const visibleRows = rows.filter(
+    (row) => row.index >= state.activeIndex && row.index < state.activeIndex + frameRows,
+  );
+  const spans = visibleRows.map((row, rowPosition) => {
+    const id = String(rowPosition + 1);
+    const text = `${row.index === state.activeIndex ? ">" : " "} ${row.text}`;
+    for (let offset = 0; offset < text.length; offset += 1) {
+      const cellIndex = rowPosition * columns + offset;
+      cells[cellIndex] =
+        offset === 0
+          ? { headOffset: null, kind: "head", spanId: id }
+          : { headOffset: offset, kind: "continuation", spanId: id };
+    }
+    return {
+      column: 0,
+      id,
+      row: rowPosition,
+      sourceEnd: null,
+      sourceNode: null,
+      sourceStart: null,
+      styleId: "0",
+      text,
+      width: text.length,
+    };
+  });
+  return {
+    cells,
+    columns,
+    cursor: null,
+    frameId: "1",
+    rows: frameRows,
+    spans,
+  };
+}
+
 function validFrames(
   fixture: LargeListFixture = LARGE_LIST_FIXTURE,
 ): readonly LargeListControlFrame[] {
@@ -126,19 +177,29 @@ function validFrames(
     };
     const activeRow = rows.find((row) => row.index === state.activeIndex);
     if (activeRow === undefined) throw new Error("test active row is missing");
-    return {
+    const text = rows
+      .filter((row) => row.index >= state.activeIndex && row.index < visibleEnd)
+      .map((row) => `${row.index === state.activeIndex ? ">" : " "} ${row.text}`)
+      .join("\n");
+    const nativeFrame = nativeFrameFor(state, rows);
+    const frameData: LargeListControlFrameData = {
       activeIndex: state.activeIndex,
-      frameHash: "1".repeat(64),
       materializedRows: rows.length,
-      nativeFrameHash: `native-${String(state.activeIndex)}`,
+      nativeFrame,
       operation: state.operation,
       rows,
-      semanticHash: sha256Text(serializeCanonicalJson(semantic)),
       streamRevision: state.streamRevision,
-      text: `> ${activeRow.text}`,
+      text,
       viewport: state.viewport,
       visibleEnd,
       visibleStart: state.activeIndex,
+    };
+    return {
+      ...frameData,
+      frameHash: largeListFrameHash(frameData),
+      nativeFrameHash: largeListNativeFrameHash(nativeFrame),
+      semanticHash: sha256Text(serializeCanonicalJson(semantic)),
+      textHash: largeListTextHash(text),
     };
   });
 }
@@ -159,6 +220,79 @@ function withoutNativeFrameHash(
   const first = frames[0];
   if (first === undefined) throw new Error("test frame is missing");
   return [{ ...first, nativeFrameHash: "" }, ...frames.slice(1)];
+}
+
+function withOnlyActiveText(
+  frames: readonly LargeListControlFrame[],
+): readonly LargeListControlFrame[] {
+  const first = frames[0];
+  if (first === undefined) throw new Error("test frame is missing");
+  const activeRow = first.rows.find((row) => row.index === first.activeIndex);
+  if (activeRow === undefined) throw new Error("test active row is missing");
+  const text = `> ${activeRow.text}`;
+  const frameData: LargeListControlFrameData = { ...first, text };
+  return [
+    { ...first, frameHash: largeListFrameHash(frameData), text, textHash: largeListTextHash(text) },
+    ...frames.slice(1),
+  ];
+}
+
+function withForgedText(
+  frames: readonly LargeListControlFrame[],
+): readonly LargeListControlFrame[] {
+  const first = frames[0];
+  if (first === undefined) throw new Error("test frame is missing");
+  const text = `${first.text} forged`;
+  return [{ ...first, text }, ...frames.slice(1)];
+}
+
+function withForgedFrameHash(
+  frames: readonly LargeListControlFrame[],
+): readonly LargeListControlFrame[] {
+  const first = frames[0];
+  if (first === undefined) throw new Error("test frame is missing");
+  return [{ ...first, frameHash: "0".repeat(64) }, ...frames.slice(1)];
+}
+
+function withForgedNativeFrameHash(
+  frames: readonly LargeListControlFrame[],
+): readonly LargeListControlFrame[] {
+  const first = frames[0];
+  if (first === undefined) throw new Error("test frame is missing");
+  return [{ ...first, nativeFrameHash: "f".repeat(64) }, ...frames.slice(1)];
+}
+
+function withMismatchedNativeFrameDimensions(
+  frames: readonly LargeListControlFrame[],
+): readonly LargeListControlFrame[] {
+  const first = frames[0];
+  if (first === undefined) throw new Error("test frame is missing");
+  const nativeFrame: LargeListNativeFrameWitness = {
+    ...first.nativeFrame,
+    columns: first.nativeFrame.columns + 1,
+  };
+  return [{ ...first, nativeFrame }, ...frames.slice(1)];
+}
+
+function withForgedNativeFrameData(
+  frames: readonly LargeListControlFrame[],
+): readonly LargeListControlFrame[] {
+  const first = frames[0];
+  if (first === undefined) throw new Error("test frame is missing");
+  const nativeFrame: LargeListNativeFrameWitness = {
+    ...first.nativeFrame,
+    spans: first.nativeFrame.spans.map((span) => ({ ...span, text: "forged" })),
+  };
+  const frameData: LargeListControlFrameData = { ...first, nativeFrame };
+  return [
+    {
+      ...first,
+      frameHash: largeListFrameHash(frameData),
+      nativeFrame,
+      nativeFrameHash: largeListNativeFrameHash(nativeFrame),
+    },
+    ...frames.slice(1),
+  ];
 }
 
 function withForgedRowKey(
@@ -191,9 +325,12 @@ describe("large-list external control contract", () => {
     expect(Object.isFrozen(validated)).toBe(true);
     expect(validated[3]).toMatchObject({
       activeIndex: 9_876,
-      nativeFrameHash: "native-9876",
       operation: "pointer-jump-9876",
     });
+    expect(validated[3]?.nativeFrameHash).toMatch(/^[a-f0-9]{64}$/u);
+    expect(validated[3]?.textHash).toMatch(/^[a-f0-9]{64}$/u);
+    expect(validated[3]?.nativeFrame.columns).toBe(80);
+    expect(validated[3]?.nativeFrame.rows).toBe(24);
   });
 
   it("rejects controls that do not identify a native-frame boundary", () => {
@@ -208,7 +345,43 @@ describe("large-list external control contract", () => {
   it("rejects a missing native witness", () => {
     const frames = validFrames();
     expect(() => validateLargeListControlFrames(withoutNativeFrameHash(frames))).toThrow(
-      "nativeFrameHash must be a bounded non-empty hash",
+      "nativeFrameHash must be a lowercase SHA-256 hash",
+    );
+  });
+
+  it("rejects text that contains only the active row", () => {
+    expect(() => validateLargeListControlFrames(withOnlyActiveText(validFrames()))).toThrow(
+      "text does not contain enough visible rows",
+    );
+  });
+
+  it("rejects a text witness whose canonical hash is stale", () => {
+    expect(() => validateLargeListControlFrames(withForgedText(validFrames()))).toThrow(
+      "textHash does not match its text witness",
+    );
+  });
+
+  it("rejects a forged frame hash", () => {
+    expect(() => validateLargeListControlFrames(withForgedFrameHash(validFrames()))).toThrow(
+      "frameHash does not match its frame witness",
+    );
+  });
+
+  it("rejects a forged native-frame hash", () => {
+    expect(() => validateLargeListControlFrames(withForgedNativeFrameHash(validFrames()))).toThrow(
+      "nativeFrameHash does not match its native frame witness",
+    );
+  });
+
+  it("rejects native frame dimensions that do not match the viewport", () => {
+    expect(() =>
+      validateLargeListControlFrames(withMismatchedNativeFrameDimensions(validFrames())),
+    ).toThrow("nativeFrame dimensions do not match the fixture viewport");
+  });
+
+  it("rejects native frame data that omits visible rows", () => {
+    expect(() => validateLargeListControlFrames(withForgedNativeFrameData(validFrames()))).toThrow(
+      "nativeFrame does not contain enough visible rows",
     );
   });
 

@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 
-import type { InputKeyEvent, InputResizeEvent } from "@sytui/host-node";
+import type { InputKeyEvent, InputResizeEvent, NativeFrameSnapshot } from "@sytui/host-node";
 import type { AppSource, UIActionBinding, UIElement } from "@sytui/jsx";
 import {
   createComponentTestRenderer,
@@ -30,9 +30,14 @@ import {
   LARGE_LIST_STREAM_UPDATES,
   LARGE_LIST_FIXTURE_REVISION,
   LARGE_LIST_CONTROL_INTERFACE_REVISION,
+  largeListFrameHash,
+  largeListNativeFrameHash,
+  largeListTextHash,
   type LargeListControlRow,
+  type LargeListControlFrameData,
   type LargeListControlOperation,
   type LargeListFixture,
+  type LargeListNativeFrameWitness,
   type LargeListViewport,
   largeListControlOperations,
   validateLargeListFixture,
@@ -64,8 +69,10 @@ export interface LargeListHostFrameEvidence {
   readonly keyReads: number;
   readonly itemReads: number;
   readonly semanticHash: string;
+  readonly textHash: string;
   readonly frameHash: string;
   readonly nativeFrameHash: string;
+  readonly nativeFrame: LargeListNativeFrameWitness;
   readonly rows: readonly LargeListHostRowEvidence[];
   readonly text: string;
 }
@@ -311,6 +318,50 @@ function requiredNativeFrame(
   return nativeFrame;
 }
 
+function nativeFrameWitness(frame: NativeFrameSnapshot): LargeListNativeFrameWitness {
+  return Object.freeze({
+    cells: Object.freeze(
+      frame.cells.map((cell) => {
+        switch (cell.kind) {
+          case "empty":
+            return Object.freeze({ headOffset: null, kind: "empty" as const, spanId: null });
+          case "head":
+            if (cell.spanId === null) throw new Error("large-list native head has no span ID");
+            return Object.freeze({ headOffset: null, kind: "head" as const, spanId: cell.spanId });
+          case "continuation":
+            if (cell.spanId === null || cell.headOffset === null) {
+              throw new Error("large-list native continuation has incomplete span metadata");
+            }
+            return Object.freeze({
+              headOffset: cell.headOffset,
+              kind: "continuation" as const,
+              spanId: cell.spanId,
+            });
+        }
+      }),
+    ),
+    columns: frame.columns,
+    cursor: frame.cursor === null ? null : Object.freeze({ ...frame.cursor }),
+    frameId: frame.frameHash,
+    rows: frame.rows,
+    spans: Object.freeze(
+      frame.spans.map((span) =>
+        Object.freeze({
+          column: span.column,
+          id: span.id,
+          row: span.row,
+          sourceEnd: span.sourceEnd,
+          sourceNode: span.sourceNode,
+          sourceStart: span.sourceStart,
+          styleId: span.styleId,
+          text: span.text,
+          width: span.width,
+        }),
+      ),
+    ),
+  });
+}
+
 class LargeListHostSession {
   readonly #fixture: LargeListFixture;
   readonly #counters: MutableReadCounters = emptyCounters();
@@ -437,27 +488,35 @@ class LargeListHostSession {
         rows: this.#state.viewport.rows,
       },
     };
-    return Object.freeze({
-      activeIndex: this.#state.activeIndex,
-      frameHash: output.frame.frameHash,
-      itemReads: this.#counters.itemReads,
-      keyReads: this.#counters.keyReads,
-      materializedRows: materialized.rows.length,
-      nativeFrameHash: nativeFrame.frameHash,
-      operation,
-      phase,
-      rows: Object.freeze(
-        renderedRows.map(({ index, key, renderedText }) =>
-          Object.freeze({ index, key, text: renderedText.slice(2) }),
-        ),
+    const text = this.#renderer.screen.captureText();
+    const nativeFrameData = nativeFrameWitness(nativeFrame);
+    const rows = Object.freeze(
+      renderedRows.map(({ index, key, renderedText }) =>
+        Object.freeze({ index, key, text: renderedText.slice(2) }),
       ),
-      renderedRows: rowNodes.length,
-      semanticHash: semanticHash(semantic),
+    );
+    const frameData: LargeListControlFrameData = Object.freeze({
+      activeIndex: this.#state.activeIndex,
+      materializedRows: materialized.rows.length,
+      nativeFrame: nativeFrameData,
+      operation,
+      rows,
       streamRevision: this.#state.streamRevision,
-      text: this.#renderer.screen.captureText(),
+      text,
       viewport: this.#state.viewport,
       visibleEnd: materialized.visibleEnd,
       visibleStart: materialized.visibleStart,
+    });
+    return Object.freeze({
+      ...frameData,
+      frameHash: largeListFrameHash(frameData),
+      itemReads: this.#counters.itemReads,
+      keyReads: this.#counters.keyReads,
+      nativeFrameHash: largeListNativeFrameHash(nativeFrameData),
+      phase,
+      renderedRows: rowNodes.length,
+      semanticHash: semanticHash(semantic),
+      textHash: largeListTextHash(text),
     });
   }
 

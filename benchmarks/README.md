@@ -25,20 +25,27 @@ quick diagnosis; it is not a performance gate.
 An external control must implement `LargeListControlAdapter` and use the exact
 fixture operations returned by `largeListControlOperations()`. Its `boundary`
 must be `"native-frame"`, it must keep one persistent host session for a run,
-and each returned `LargeListControlFrame` must include a native frame hash, a
-semantic hash, the stream revision, and visible row identities/content.
-Model-only or test-renderer-only controls are not equivalent to this benchmark
-boundary.
+and each returned `LargeListControlFrame` must include a bounded native-frame
+witness (`frameId`, dimensions, spans, cells, and cursor), the stream revision,
+visible row identities/content, and text, semantic, frame, and native-frame
+hashes. The native-frame dimensions and complete cell table must match the
+declared viewport. Model-only or test-renderer-only controls are not equivalent
+to this benchmark boundary.
 
 Run an external control through `runLargeListControlAdapter(...)`. The helper
 passes a frozen fixture and operation list, then rejects a control unless it
 returns the initial, final-stream, final-move, pointer-jump, and six resize
-checkpoints with matching row identities/content and semantic hashes. Missing
-native witnesses, malformed hashes, forged rows, incomplete checkpoints, and
+checkpoints with matching row identities/content and semantic hashes. It also
+checks that text and native spans contain the active row plus an adjacent
+visible row, validates the native span/cell bijection and viewport dimensions,
+and recomputes the canonical text, frame, and native-frame hashes from the
+supplied data. Host chrome may clip the remainder of a logical viewport, so
+this check does not claim that every materialized row is visible. Missing native witnesses,
+malformed or mismatched hashes, forged rows, incomplete checkpoints, and
 adapter failures are rejected before comparison evidence is accepted.
-Semantic and frame hashes are canonical lowercase SHA-256; native-frame hashes
-must be bounded non-empty identities. The SyTUI host's native-frame identity is
-represented as a canonical unsigned 64-bit string.
+The hashes are consistency digests for bounded supplied evidence, not a
+cryptographic attestation of the external process. The native frame's
+`frameId` remains a canonical unsigned 64-bit identity inside that evidence.
 
 No OpenTUI dependency is included in the repository. Until a control satisfies
 this interface, the host report deliberately marks the comparison as

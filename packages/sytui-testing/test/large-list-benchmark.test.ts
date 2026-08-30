@@ -15,7 +15,7 @@ describe("SyTUI host-backed large-list fixture", () => {
     validateLargeListFixture(LARGE_LIST_FIXTURE);
     const operations = largeListControlOperations();
 
-    expect(LARGE_LIST_CONTROL_INTERFACE_REVISION).toBe("0.2");
+    expect(LARGE_LIST_CONTROL_INTERFACE_REVISION).toBe("0.3");
     expect(operations).toHaveLength(40 + 180 + 1 + 6);
     expect(operations.slice(0, 40)).toHaveLength(40);
     expect(operations.filter((operation) => operation.kind === "move")).toHaveLength(180);
