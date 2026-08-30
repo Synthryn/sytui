@@ -348,6 +348,7 @@ export class ComponentTestInteraction {
     const active = this.#callbacks.requireActive("user.dispatch");
     if (!active.ok) return active;
     this.#pendingActionError = null;
+    const focusedBefore = this.#host.snapshot.focusedNodeId;
     const result = await this.#host.dispatchAsync(event);
     if (!result.ok) {
       const actionError = this.#pendingActionError;
@@ -362,6 +363,7 @@ export class ComponentTestInteraction {
     if (resizeError !== null) return failure(resizeError);
     this.#callbacks.onReceipt(result.value);
     this.syncInputFocus();
+    if (focusedBefore !== this.#host.snapshot.focusedNodeId) this.#callbacks.markDirty();
     const flushed = await this.#callbacks.flush();
     if (!flushed.ok) return flushed;
     return success(result.value);

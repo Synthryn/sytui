@@ -48,7 +48,7 @@ import type {
   InputInteractionRoute,
   InputInteractionTextHandler,
 } from "./interaction-host.ts";
-import { isFocusedTextInput } from "./interaction-event-normalization.ts";
+import { isFocusedTextInput, normalizedInputKey } from "./interaction-event-normalization.ts";
 
 type Receipt = (
   event: InputParserEvent,
@@ -72,6 +72,19 @@ interface CompositionOwnership {
  */
 const compositionOwnership = new WeakMap<FocusManager, CompositionOwnership>();
 const rejectedCompositionOwnership = new WeakMap<FocusManager, CompositionOwnership>();
+
+function focusDirectionForKey(
+  key: string,
+  modifiers: readonly string[] | undefined,
+): "next" | "previous" | null {
+  const normalizedModifiers = modifiers ?? [];
+  if (normalizedModifiers.length === 0 && key === "tab") return "next";
+  if (normalizedModifiers.length === 0 && key === "previous") return "previous";
+  if (normalizedModifiers.length === 1 && normalizedModifiers[0] === "shift" && key === "tab") {
+    return "previous";
+  }
+  return null;
+}
 
 export const ASYNC_INTERACTION_ABORTED: InteractionError = Object.freeze({
   code: "interaction-event-failed",
@@ -476,6 +489,8 @@ export function dispatchInteractionKey(
   event: InputKeyEvent,
 ): InteractionResult<InputInteractionReceipt> {
   if (isKeyRelease(event)) return context.receipt(event, "ignored", false, null, null, null);
+  const normalized = normalizedInputKey(event);
+  if (!normalized.ok) return normalized;
   const outcome = dispatchKeyboardEvent(context.keyboard, context.focus, event);
   if (!outcome.ok) return failure(outcome.error);
   if (outcome.value.command !== null) {
@@ -486,7 +501,7 @@ export function dispatchInteractionKey(
     );
     if (!handler.ok) return handler;
   } else {
-    if (event.key === "escape" && event.modifiers.length === 0) {
+    if (normalized.value.key === "escape" && normalized.value.modifiers?.length === 0) {
       const escaped = context.focus.handleEscape();
       if (!escaped.ok) return failure(escaped.error);
       if (escaped.value.handled) {
@@ -500,10 +515,11 @@ export function dispatchInteractionKey(
         );
       }
     }
-    if (event.modifiers.length === 0 && (event.key === "tab" || event.key === "previous")) {
+    const focusDirection = focusDirectionForKey(normalized.value.key, normalized.value.modifiers);
+    if (focusDirection !== null) {
       const composition = cancelComposition(context);
       if (!composition.ok) return failure(composition.error);
-      const moved = context.focus.move(event.key === "tab" ? "next" : "previous");
+      const moved = context.focus.move(focusDirection);
       if (!moved.ok) return failure(moved.error);
       if (moved.value !== null) {
         return context.receipt(event, "keyboard", true, moved.value, null, outcome.value);
@@ -550,6 +566,8 @@ export async function dispatchInteractionKeyAsync(
   event: InputKeyEvent,
 ): Promise<InteractionResult<InputInteractionReceipt>> {
   if (isKeyRelease(event)) return context.receipt(event, "ignored", false, null, null, null);
+  const normalized = normalizedInputKey(event);
+  if (!normalized.ok) return normalized;
   const outcome = dispatchKeyboardEvent(context.keyboard, context.focus, event);
   if (!outcome.ok) return failure(outcome.error);
   if (outcome.value.command !== null) {
@@ -560,7 +578,7 @@ export async function dispatchInteractionKeyAsync(
     );
     if (!handler.ok) return handler;
   } else {
-    if (event.key === "escape" && event.modifiers.length === 0) {
+    if (normalized.value.key === "escape" && normalized.value.modifiers?.length === 0) {
       const composition = await cancelCompositionAsync(context);
       if (!composition.ok) return failure(composition.error);
       const current = assertCurrent(context);
@@ -578,12 +596,13 @@ export async function dispatchInteractionKeyAsync(
         );
       }
     }
-    if (event.modifiers.length === 0 && (event.key === "tab" || event.key === "previous")) {
+    const focusDirection = focusDirectionForKey(normalized.value.key, normalized.value.modifiers);
+    if (focusDirection !== null) {
       const composition = await cancelCompositionAsync(context);
       if (!composition.ok) return failure(composition.error);
       const current = assertCurrent(context);
       if (!current.ok) return current;
-      const moved = context.focus.move(event.key === "tab" ? "next" : "previous");
+      const moved = context.focus.move(focusDirection);
       if (!moved.ok) return failure(moved.error);
       if (moved.value !== null) {
         return context.receipt(event, "keyboard", true, moved.value, null, outcome.value);

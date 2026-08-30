@@ -58,6 +58,23 @@ expect(renderer.screen.captureText()).toContain("draft");
 renderer.dispose();
 ```
 
+### Keyboard routes
+
+`renderer.user.keyboard` accepts a named key or an object with a key and
+structured modifiers. Named keys are case-insensitive. The documented names
+are `Tab`, `Shift+Tab`, `ArrowLeft`, `ArrowRight`, `ArrowUp`, `ArrowDown`,
+`Home`, `End`, `Enter`, `Escape`, `Space`, `Backspace`, `Delete`, `PageUp`,
+`PageDown`, and `Insert`; printable characters are also accepted. Modifier
+aliases are `Ctrl`/`Control`, `Alt`/`Option`, `Shift`, and `Meta`/`Command`.
+For object input, use `{ key: "Tab", modifiers: ["shift"] }` rather than
+encoding a modifier in `key`.
+
+`previous` remains a compatibility spelling for the semantic reverse-focus
+test action. It is not a physical terminal key; use `Shift+Tab` for a physical
+route. An unrecognized name remains unchanged in the returned input receipt and
+produces `keyboard.unhandledReason === "unknown-key"` when no route consumes
+it. A recognized but unbound key reports `"unmatched-route"` instead.
+
 ## Scenarios and diagnostics
 
 `loadScenario`, `replayScenario`, `minimizeScenario`, and the diagnostic
