@@ -39,26 +39,7 @@ export function attachNativeFacade<State>(
     resolveRunStart = null;
     resolve?.();
   };
-  const disposeBridge = bridge.dispose.bind(bridge);
-  bridge.dispose = async (): Promise<void> => {
-    try {
-      await disposeBridge();
-    } catch (cause: unknown) {
-      // A process signal can close the public app while an uncancellable
-      // callback is still retained by the native route. The bounded bridge
-      // timeout remains observable through lastError and direct close(), but
-      // must not turn the already-requested run into an untyped rejection.
-      if (
-        !(
-          activeRuns > 0 &&
-          (app.snapshot.state === "closing" || app.snapshot.state === "closed") &&
-          disposalFailureIsObservable(bridge)
-        )
-      ) {
-        throw cause;
-      }
-    }
-  };
+  bridge.dispose = createNativeFacadeDisposer(bridge, app, () => activeRuns);
   return Object.freeze({
     get snapshot() {
       return app.snapshot;
@@ -137,6 +118,33 @@ export function attachNativeFacade<State>(
         reportedNativeFailure,
       ),
   });
+}
+
+function createNativeFacadeDisposer<State>(
+  bridge: NativeFacadeBridge<State>,
+  app: SytuiApp<State>,
+  activeRuns: () => number,
+): () => Promise<void> {
+  const disposeBridge = bridge.dispose.bind(bridge);
+  return async (): Promise<void> => {
+    try {
+      await disposeBridge();
+    } catch (cause: unknown) {
+      // A process signal can close the public app while an uncancellable
+      // callback is still retained by the native route. The bounded bridge
+      // timeout remains observable through lastError and direct close(), but
+      // must not turn the already-requested run into an untyped rejection.
+      if (
+        !(
+          activeRuns() > 0 &&
+          (app.snapshot.state === "closing" || app.snapshot.state === "closed") &&
+          disposalFailureIsObservable(bridge)
+        )
+      ) {
+        throw cause;
+      }
+    }
+  };
 }
 
 async function runNativeFacade<State>(
@@ -389,17 +397,6 @@ async function closeAfterFailure<State>(
   throw new AggregateError(failures, "native facade failed");
 }
 
-function containsFailure(value: unknown, target: unknown, seen = new Set<object>()): boolean {
-  if (value === target) return true;
-  if (!(value instanceof AggregateError) || seen.has(value)) return false;
-  seen.add(value);
-  try {
-    return value.errors.some((member: unknown) => containsFailure(member, target, seen));
-  } catch {
-    return false;
-  }
-}
-
 function observeNativeOperation<Value>(
   operation: Promise<Value>,
   getBridgeFailure: () => unknown,
@@ -407,7 +404,7 @@ function observeNativeOperation<Value>(
 ): Promise<Value> {
   return operation.catch((cause: unknown) => {
     const bridgeFailure = getBridgeFailure();
-    if (bridgeFailure !== null && containsFailure(cause, bridgeFailure)) {
+    if (bridgeFailure !== null && containsFailure([cause], bridgeFailure)) {
       rememberFailure(bridgeFailure);
     }
     throw cause;
