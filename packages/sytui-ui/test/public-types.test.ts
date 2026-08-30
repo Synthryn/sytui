@@ -8,6 +8,7 @@ import {
   Popover,
   Chart,
   CommandPalette,
+  CompactActions,
   DocumentEditorController,
   DocumentEditorInputController,
   Inspector,
@@ -25,6 +26,8 @@ import {
   type BreadcrumbProps,
   type ChartProps,
   type CommandPaletteProps,
+  type CompactActionItem,
+  type CompactActionsProps,
   type DialogProps,
   type DrawerProps,
   type DocumentEditorInputControllerOptions,
@@ -71,6 +74,26 @@ describe("@sytui/ui public authoring types", () => {
 
     expect([box, dialog, drawer]).toHaveLength(3);
     expect(rendered.kind).toBe("view");
+  });
+
+  it("exposes the shared compact action recipe", () => {
+    const item: CompactActionItem = {
+      id: "retry",
+      label: "Retry",
+      commandId: "job.retry",
+      keys: ["r"],
+    };
+    const props: CompactActionsProps = {
+      columns: 20,
+      rows: 8,
+      items: [item],
+      open: false,
+    };
+
+    expect(CompactActions(props).props.semantics).toMatchObject({
+      role: "toolbar",
+      state: { expanded: false },
+    });
   });
 
   it("exposes a typed breadcrumb path surface", () => {

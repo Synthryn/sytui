@@ -6,8 +6,9 @@ compose ordinary `@sytui/jsx` elements and remain replaceable by third-party
 libraries.
 
 The package root (`@sytui/ui`) also exports the operational `Dialog`, `Drawer`,
-`ResponsiveShell`, `ScrollArea`, `List`, `Table`, `Tabs`, `Editor`, state,
-legend, action, and controller APIs, plus the `UIChild` and `UIKey` authoring
+`ResponsiveShell`, `CompactActions`, `ScrollArea`, `List`, `Table`, `Tabs`,
+`Editor`, state, legend, action, and controller APIs, plus the `UIChild` and
+`UIKey` authoring
 types. Host and JSX implementation modules are not re-exported from this
 package.
 
@@ -47,6 +48,30 @@ Render `palette` through the normal `@sytui/jsx` boundary and dispatch both
 `Enter`/primary activation to `actions`; the binding carries the same command
 ID for either route. Items without a command ID use `command-palette.execute`
 and can be handled through the generated item action ID.
+
+Use `CompactActions` when a toolbar has more commands than a narrow viewport
+can show. It keeps a keyboard- and pointer-accessible trigger at compact
+widths, moves the same bounded action list into a dismissible drawer, and
+retains a legend for the supplied routes:
+
+```ts
+import { CompactActions } from "@sytui/ui";
+
+const actions = CompactActions({
+  columns: 20,
+  rows: 8,
+  items: [
+    { id: "retry", label: "Retry", commandId: "job.retry", keys: ["r"] },
+    { id: "cancel", label: "Cancel", commandId: "job.cancel", keys: ["Escape"] },
+  ],
+  open: false,
+});
+```
+
+`open`, `expanded`, and the optional `ListController`/`DialogController`
+remain caller-owned. Register the emitted toggle, action, scroll, and close
+commands in the same action boundary used by the rest of the application;
+Escape and outside secondary-click dismissal are included by default.
 
 `Markdown` accepts a bounded source or append-only stream and projects headings,
 paragraphs, links, fenced code, lists, quotes, and tables onto the same native

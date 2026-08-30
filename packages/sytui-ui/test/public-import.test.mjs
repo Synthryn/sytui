@@ -12,6 +12,7 @@ const WIDGET_EXPORTS = Object.freeze([
   "Breadcrumb",
   "Button",
   "Combobox",
+  "CompactActions",
   "ContextMenu",
   "Column",
   "Dialog",

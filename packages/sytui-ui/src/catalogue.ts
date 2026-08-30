@@ -10,6 +10,9 @@ export type { ChartPoint, ChartProps } from "./catalogue/chart.ts";
 export { CommandPalette } from "./catalogue/palette.ts";
 export type { CommandPaletteItem, CommandPaletteProps } from "./catalogue/palette.ts";
 
+export { CompactActions } from "./compact-actions.ts";
+export type { CompactActionItem, CompactActionsProps } from "./compact-actions.ts";
+
 export { StatusBar } from "./catalogue/status.ts";
 export type { CatalogueTone, StatusBarItem, StatusBarProps } from "./catalogue/status.ts";
 

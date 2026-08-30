@@ -17,6 +17,7 @@ import { Inspector } from "./inspector.ts";
 import { AppShell } from "./shell.ts";
 import { Chart } from "./chart.ts";
 import { CommandPalette } from "./palette.ts";
+import { CompactActions } from "../compact-actions.ts";
 import { StatusBar } from "./status.ts";
 import { Tree } from "./tree.ts";
 import { Input, Button, Radio, Switch, Text } from "../controls.ts";
@@ -214,6 +215,18 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     ["items", "inspection", "columns"],
     contentStates,
     { inspection, columns: 80 },
+  ),
+  component(
+    CompactActions,
+    "CompactActions",
+    "navigation",
+    ["items", "columns", "rows", "expanded", "open"],
+    layoutStates,
+    {
+      columns: 80,
+      rows: 8,
+      items: [{ id: "build", label: "Build", commandId: "project.build", keys: ["b"] }],
+    },
   ),
   component(mediaImplementation, "Media", "content", ["source", "alt", "bounds"], contentStates, {
     alt: "Preview",
