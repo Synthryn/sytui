@@ -53,12 +53,16 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
   readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
   readonly output: NativeFacadeOutputQueue;
   readonly onNativeOutputCorrelation: ((watermark: NativeOutputWatermark) => void) | undefined;
+  readonly onNativeRootAborted?:
+    | ((correlation: { readonly frame: string; readonly rootEpoch: string }) => void)
+    | undefined;
   readonly disposed: () => boolean;
   readonly failure: () => unknown;
   readonly currentArtifacts: InputInteractionArtifactSnapshot | null | undefined;
   readonly deferPublicationUntilCommit: boolean;
   readonly interaction: InputInteractionHost | undefined;
   readonly onPublished: (commit: NativeCommitEvidence) => void;
+  readonly onNativeOverlaySuperseded?: () => void;
   readonly onNativeOverlayFollowup?: (pending: NativeFacadePendingCommit) => void;
   readonly pendingPublications: NativeFacadePendingPublication[];
   readonly routeBridge: NativeInteractionRouteBridge | null;
@@ -78,6 +82,47 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
   }
   assertAppliedNativeCorrelation(pending, options.applied);
   const watermark = nativeOutputWatermark(options.applied);
+  const nativeOverlayDecision = nativeOverlayFollowupFor(
+    pending,
+    acknowledgement,
+    options.applied,
+    options.currentArtifacts,
+  );
+  if (nativeOverlayDecision?.kind === "superseded") {
+    options.pendingCommits.delete(acknowledgement.transaction);
+    let drainResult: { readonly watermarkSettled: boolean };
+    try {
+      drainResult = await options.output.queue(watermark, true);
+    } finally {
+      options.onNativeRootAborted?.({ frame: watermark.frame, rootEpoch: watermark.rootEpoch });
+    }
+    if (!drainResult.watermarkSettled) {
+      throw new Error("native overlay superseded output did not settle before discard");
+    }
+    options.onNativeOverlaySuperseded?.();
+    options.nativeRecoveryTransactions.delete(acknowledgement.transaction);
+    if (options.recoverableOutputFailure() !== null) options.clearRecoverableOutputFailure();
+    return;
+  }
+  if (nativeOverlayDecision?.kind === "followup") {
+    if (options.onNativeOverlayFollowup === undefined) {
+      throw new Error("native overlay follow-up has no admission queue");
+    }
+    // The natural frame is a geometry probe. Discard its output before the
+    // explicit overlay frame is admitted so one public frame cannot flash
+    // through two physical writes.
+    const drainResult = await options.output.queue(watermark, true);
+    if (options.disposed() || options.failure() !== null) return;
+    if (options.abortedRootEpochs.has(options.applied.rootEpoch)) return;
+    if (!drainResult.watermarkSettled) {
+      throw new Error("native overlay natural output did not settle before its follow-up");
+    }
+    options.pendingCommits.delete(acknowledgement.transaction);
+    options.onNativeOverlayFollowup(nativeOverlayDecision.pending);
+    options.nativeRecoveryTransactions.delete(acknowledgement.transaction);
+    if (options.recoverableOutputFailure() !== null) options.clearRecoverableOutputFailure();
+    return;
+  }
   options.onNativeOutputCorrelation?.(watermark);
   const drainResult = await options.output.queue(watermark);
   if (options.disposed() || options.failure() !== null) return;
@@ -96,10 +141,57 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
     pendingCommits: options.pendingCommits,
     pendingPublications: options.pendingPublications,
     routeBridge: options.routeBridge,
+    skipNativeOverlayFollowup: pending?.nativeOverlayFollowup !== undefined,
   });
   if (options.disposed() || options.failure() !== null) return;
   options.nativeRecoveryTransactions.delete(acknowledgement.transaction);
   if (options.recoverableOutputFailure() !== null) options.clearRecoverableOutputFailure();
+}
+
+type NativeOverlayFollowupDecision =
+  | { readonly kind: "followup"; readonly pending: NativeFacadePendingCommit }
+  | { readonly kind: "superseded" };
+
+function nativeOverlayFollowupFor(
+  pending: NativeFacadePendingCommit | undefined,
+  acknowledgement: NativeFacadeCommitAcknowledgement,
+  applied: NativeAppliedCommit,
+  currentArtifacts: InputInteractionArtifactSnapshot | null | undefined,
+): NativeOverlayFollowupDecision | null {
+  if (pending === undefined || pending.nativeOverlayFollowup === undefined) return null;
+  const createFollowup = pending.nativeOverlayFollowup;
+  if (applied.transaction !== acknowledgement.transaction) {
+    throw new Error("native applied commit witness does not match its acknowledgement");
+  }
+  const geometry = applied.geometry;
+  if (geometry === undefined || geometry.witness === undefined) {
+    throw new Error("native applied commit is missing its geometry witness");
+  }
+  if (
+    applied.sessionGeneration !== pending.context.sessionGeneration ||
+    applied.sceneRevision !== pending.context.sceneRevision ||
+    applied.rootEpoch !== pending.context.rootEpoch ||
+    applied.columns !== pending.context.columns ||
+    applied.rows !== pending.context.rows
+  ) {
+    throw new Error("native applied commit witness does not match its admitted scene");
+  }
+  if (
+    currentArtifacts !== undefined &&
+    currentArtifacts !== null &&
+    currentArtifacts.sceneRevision !==
+      (pending.artifacts?.sceneRevision ?? pending.context.sceneRevision)
+  ) {
+    try {
+      if (BigInt(currentArtifacts.sceneRevision) > BigInt(pending.context.sceneRevision)) {
+        return Object.freeze({ kind: "superseded" });
+      }
+    } catch {
+      throw new Error("native applied commit has a non-numeric scene revision");
+    }
+  }
+  const followup = createFollowup(applied);
+  return followup === null ? null : Object.freeze({ kind: "followup", pending: followup });
 }
 
 interface NativeFacadeCommitAdmissionState {
@@ -283,6 +375,7 @@ export function publishAcknowledgedNativeCommit(options: {
   readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
   readonly pendingPublications: NativeFacadePendingPublication[];
   readonly routeBridge: NativeInteractionRouteBridge | null;
+  readonly skipNativeOverlayFollowup?: boolean;
 }): void {
   const { acknowledgement } = options;
   if (!acknowledgement.accepted) throw new Error("native session rejected an admitted commit");
@@ -336,7 +429,8 @@ export function publishAcknowledgedNativeCommit(options: {
     viewport: Object.freeze({ columns: witness.columns, rows: witness.rows }),
     geometry: normalizedGeometry,
   });
-  const overlayFollowup = pending.nativeOverlayFollowup?.(witness);
+  const overlayFollowup =
+    options.skipNativeOverlayFollowup === true ? null : pending.nativeOverlayFollowup?.(witness);
   if (overlayFollowup !== null && overlayFollowup !== undefined) {
     if (options.onNativeOverlayFollowup === undefined) {
       throw new Error("native overlay follow-up has no admission queue");

@@ -49,6 +49,7 @@ export interface NativeFacadeReconcilerOptions<State> {
 
 export interface NativeFacadeReconciler extends NativeOrchestratorReconciler {
   readonly discardNativeOverlayFollowups: (rootEpoch: string | bigint) => void;
+  readonly forceNativeFullFrame: () => void;
   readonly queueNativeOverlayFollowup: (pending: NativeFacadePendingCommit) => void;
 }
 
@@ -56,10 +57,17 @@ export function createNativeFacadeReconciler<State>(
   options: NativeFacadeReconcilerOptions<State>,
 ): NativeFacadeReconciler {
   const overlayFollowups: NativeFacadePendingCommit[] = [];
+  let fullFramePending = false;
   return Object.freeze({
-    reconcile: () => reconcileNativeFacade(options, overlayFollowups),
+    reconcile: () =>
+      reconcileNativeFacade(options, overlayFollowups, () => {
+        const pending = fullFramePending;
+        fullFramePending = false;
+        return pending;
+      }),
     dispose: () => {
       overlayFollowups.length = 0;
+      fullFramePending = false;
       options.componentReconciler.dispose();
     },
     discardNativeOverlayFollowups: (rootEpoch: string | bigint) => {
@@ -67,6 +75,11 @@ export function createNativeFacadeReconciler<State>(
       for (let index = overlayFollowups.length - 1; index >= 0; index -= 1) {
         if (overlayFollowups[index]?.context.rootEpoch === value) overlayFollowups.splice(index, 1);
       }
+    },
+    forceNativeFullFrame: () => {
+      fullFramePending = true;
+      options.setNativeRootEpoch(-1n);
+      options.requestReconcile?.("native-overlay-superseded");
     },
     queueNativeOverlayFollowup: (pending: NativeFacadePendingCommit) => {
       if (overlayFollowups.length >= 256) {
@@ -82,6 +95,7 @@ export function createNativeFacadeReconciler<State>(
 function reconcileNativeFacade<State>(
   options: NativeFacadeReconcilerOptions<State>,
   overlayFollowups: NativeFacadePendingCommit[],
+  consumeFullFrame: () => boolean,
 ): ReturnType<NativeOrchestratorReconciler["reconcile"]> {
   const followup = overlayFollowups.shift();
   if (followup !== undefined) {
@@ -127,11 +141,12 @@ function reconcileNativeFacade<State>(
     options.capabilitySnapshot?.(),
     options.modes,
   );
+  const contextWithBaseline = nativeContextWithBaseline(context, consumeFullFrame());
   const nativeOverlayRequest = nativeOverlayRequestFor(preparedRoot, result.root, viewport);
   options.pendingCommitQueue.push(
     Object.freeze({
       bytes: new Uint8Array(result.encoded),
-      context,
+      context: contextWithBaseline,
       ...(artifacts === undefined || artifacts === null ? {} : { artifacts }),
       ...(nativeOverlayRequest === null
         ? {}
@@ -139,7 +154,7 @@ function reconcileNativeFacade<State>(
             nativeOverlayFollowup: createNativeOverlayFollowup({
               artifacts,
               componentReconciler: options.componentReconciler,
-              context,
+              context: contextWithBaseline,
               nativeOverlayRequest,
               styleEnvironment: options.styleEnvironment,
               theme: options.theme,
@@ -151,7 +166,17 @@ function reconcileNativeFacade<State>(
   );
   options.setNativeRootEpoch(preparedRoot?.epoch ?? options.rootEpoch());
   options.setNativeViewportEpoch(options.committedViewportEpoch());
-  return Object.freeze({ bytes: result.encoded, context });
+  return Object.freeze({ bytes: result.encoded, context: contextWithBaseline });
+}
+
+function nativeContextWithBaseline(
+  context: NativeFacadePendingCommit["context"],
+  fullFrame: boolean,
+): NativeFacadePendingCommit["context"] {
+  return Object.freeze({
+    ...context,
+    ...(fullFrame ? { fullFrame: true } : {}),
+  });
 }
 
 function nativeOverlayRequestFor(
@@ -211,6 +236,11 @@ function createNativeOverlayFollowup(options: {
         ...options.context,
         ...(targetBindings === undefined ? {} : { targetBindings }),
         overlays: plan.overlays,
+        // The natural overlay probe was intentionally discarded before this
+        // commit was admitted. Repaint from an empty native output baseline so
+        // simultaneous background changes cannot be omitted from the physical
+        // frame.
+        fullFrame: true,
       }),
       ...(options.artifacts === undefined || options.artifacts === null
         ? {}

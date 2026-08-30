@@ -54,6 +54,33 @@ class TestOutput extends EventEmitter implements SytuiOutputStream {
   }
 }
 
+class PrivateStateSource implements AppSource<null> {
+  #whenIdleCalls = 0;
+
+  get idleCalls(): number {
+    return this.#whenIdleCalls;
+  }
+
+  getSnapshot(): null {
+    return null;
+  }
+
+  render(): UIElement {
+    return inputElement();
+  }
+
+  subscribe(): () => void {
+    return () => undefined;
+  }
+
+  whenIdle(): Promise<void> {
+    this.#whenIdleCalls += 1;
+    return Promise.resolve();
+  }
+
+  dispose(): void {}
+}
+
 function inputElement(): UIElement {
   return Object.freeze({
     kind: "input" as const,
@@ -360,6 +387,16 @@ describe("facade input attachments", () => {
     expect(unsubscribeCalls).toBe(0);
     removeSecond();
     expect(unsubscribeCalls).toBe(1);
+    aware.dispose();
+  });
+
+  it("forwards source idle waits with the source receiver", async () => {
+    const source = new PrivateStateSource();
+    const aware = createInputAwareSource(source, createInputAttachmentManager([]));
+
+    await aware.whenIdle?.();
+
+    expect(source.idleCalls).toBe(1);
     aware.dispose();
   });
 

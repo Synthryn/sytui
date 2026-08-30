@@ -538,11 +538,13 @@ export class NativeFacadeBridge<State> {
       pendingCommits: this.#pendingCommits,
       output: this.#output,
       onNativeOutputCorrelation: this.#onNativeOutputCorrelation,
+      onNativeRootAborted: this.#onNativeRootAborted,
       disposed: () => this.#disposed,
       failure: () => this.#failure,
       currentArtifacts: this.#interaction?.artifacts,
       deferPublicationUntilCommit: this.#preparedRootCommit !== null,
       interaction: this.#interaction,
+      onNativeOverlaySuperseded: () => this.#nativeReconciler?.forceNativeFullFrame(),
       onPublished: (commit) => {
         this.#lastNativeCommit = commit;
       },

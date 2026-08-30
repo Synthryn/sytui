@@ -75,6 +75,28 @@ describe("SyTUI showcase native facade", () => {
     }
   });
 
+  it("writes only the corrected frame for one overlay transition", async () => {
+    const output = new CaptureOutput();
+    const showcase = createShowcaseApp({
+      advanced: {
+        environment: NATIVE_ENVIRONMENT,
+        input: new NativeInput(),
+        output,
+      },
+      theme: SHOWCASE_THEME,
+    });
+    try {
+      await showcase.app.start();
+      const writesBeforeTransition = output.writeCount;
+      await invokeAction(showcase, "showcase.sample-dialog.open");
+      await showcase.app.whenIdle();
+
+      expect(output.writeCount - writesBeforeTransition).toBe(1);
+    } finally {
+      await showcase.close();
+    }
+  });
+
   it("closes on an alternate-layout Ctrl-C without invoking onKey", async () => {
     const input = new NativeInput();
     const output = new CaptureOutput();
@@ -198,6 +220,10 @@ class CaptureOutput extends EventEmitter implements SytuiOutputStream {
       offset += chunk.byteLength;
     }
     return bytes;
+  }
+
+  get writeCount(): number {
+    return this.#chunks.length;
   }
 
   write(bytes: Uint8Array): boolean {

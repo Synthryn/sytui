@@ -8,17 +8,21 @@ import {
   type NativeInputRecord,
   type NativeOutputWatermark,
   createNativeInteractionRouteBridge,
+  type NativeAppliedCommit,
+  type NativeCommitContext,
   type NativeCommitEvidence,
   type NativeCapabilitySnapshot,
   type NativeOutputProfile,
   type NativeTerminalModes,
 } from "@sytui/host-node";
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
+import { Overlay, Text, View } from "@sytui/jsx";
 import {
   attachNativeFacade,
   createNativeFacadeBridge,
   trackNativeRoot,
 } from "../src/native-facade.ts";
+import { createSytuiRenderRoot } from "../src/index.ts";
 import {
   admitNativeInput,
   feedNativeInput,
@@ -27,7 +31,11 @@ import {
   type PendingNativeInput,
 } from "../src/native-facade-input.ts";
 import { drainNativeFacadeOutput } from "../src/native-facade-output.ts";
-import { flushPendingNativePublications } from "../src/native-facade-commit.ts";
+import {
+  flushPendingNativePublications,
+  handleNativeFacadeCommitAcknowledged,
+  type NativeFacadePendingCommit,
+} from "../src/native-facade-commit.ts";
 import type { SytuiApp, SytuiAppSnapshot, SytuiRenderRoot } from "../src/facade-types.ts";
 import type { AppSource, SytuiCellFrame, UIElement } from "../src/public-types.ts";
 import {
@@ -249,6 +257,145 @@ describe("native public facade bridge", () => {
       capabilitySnapshot: capabilities,
       modes,
     });
+    await bridge.dispose();
+  });
+
+  it("discards a superseded natural overlay output before publishing it", async () => {
+    const context: NativeCommitContext = {
+      ...nativeCommitContext("1", "1"),
+      frame: "frame-1",
+    };
+    const witness = {
+      transaction: "1",
+      sessionGeneration: context.sessionGeneration,
+      sceneRevision: context.sceneRevision,
+      rootEpoch: context.rootEpoch,
+      columns: context.columns,
+      rows: context.rows,
+    };
+    const applied: NativeAppliedCommit = {
+      ...witness,
+      frame: context.frame,
+      geometry: {
+        geometryHash: "geometry-1",
+        placements: [],
+        witness,
+      },
+    };
+    const pending: NativeFacadePendingCommit = Object.freeze({
+      artifacts: nativeInteractionArtifacts(),
+      bytes: Uint8Array.of(1),
+      context,
+      nativeOverlayFollowup: () => {
+        throw new Error("a superseded overlay must not be rebuilt");
+      },
+    });
+    const pendingCommits = new Map([["1", pending]]);
+    const currentArtifacts = Object.freeze({
+      ...nativeInteractionArtifacts(),
+      sceneRevision: "2",
+    });
+    const queued: Array<{ readonly discard: boolean; readonly watermark: NativeOutputWatermark }> =
+      [];
+    const output = {
+      removeRootEpoch: vi.fn<(rootEpoch: string) => void>(),
+      queue: vi.fn<
+        (
+          watermark: NativeOutputWatermark,
+          discard?: boolean,
+        ) => Promise<{ readonly watermarkSettled: boolean }>
+      >((watermark, discard = false) => {
+        queued.push({ discard, watermark });
+        return Promise.resolve({ watermarkSettled: true });
+      }),
+      settle: vi.fn<(watermark?: NativeOutputWatermark) => void>(),
+      remember: vi.fn<(watermark: NativeOutputWatermark) => void>(),
+    };
+    const aborted: Array<{ readonly frame: string; readonly rootEpoch: string }> = [];
+    const followups: NativeFacadePendingCommit[] = [];
+    const superseded = vi.fn<() => void>();
+    const correlations = vi.fn<(watermark: NativeOutputWatermark) => void>();
+    const published = vi.fn<(commit: NativeCommitEvidence) => void>();
+    const recoveryTransactions = new Set(["1"]);
+
+    await handleNativeFacadeCommitAcknowledged({
+      acknowledgement: { accepted: true, transaction: "1" },
+      applied,
+      abortedRootEpochs: new Set(),
+      pendingCommits,
+      output,
+      onNativeOutputCorrelation: correlations,
+      onNativeRootAborted: (correlation) => aborted.push(correlation),
+      disposed: () => false,
+      failure: () => null,
+      currentArtifacts,
+      deferPublicationUntilCommit: false,
+      interaction: undefined,
+      onNativeOverlaySuperseded: superseded,
+      onPublished: published,
+      onNativeOverlayFollowup: (followup) => followups.push(followup),
+      pendingPublications: [],
+      routeBridge: null,
+      nativeRecoveryTransactions: recoveryTransactions,
+      recoverableOutputFailure: () => null,
+      clearRecoverableOutputFailure: vi.fn<() => void>(),
+    });
+
+    expect(queued).toEqual([
+      {
+        discard: true,
+        watermark: { transaction: "1", frame: "frame-1", rootEpoch: "1" },
+      },
+    ]);
+    expect(aborted).toEqual([{ frame: "frame-1", rootEpoch: "1" }]);
+    expect(superseded).toHaveBeenCalledOnce();
+    expect(correlations).not.toHaveBeenCalled();
+    expect(followups).toEqual([]);
+    expect(published).not.toHaveBeenCalled();
+    expect(pendingCommits).toEqual(new Map());
+    expect(recoveryTransactions).toEqual(new Set());
+  });
+
+  it("repaints an admitted overlay follow-up from a full native frame baseline", async () => {
+    const renderRoot = createSytuiRenderRoot({
+      defaultViewport: { columns: 20, rows: 4 },
+    });
+    const tracked = trackNativeRoot(renderRoot);
+    const root = View({
+      children: [
+        Text({ text: "background" }),
+        Overlay({ layer: "modal", children: Text({ text: "overlay" }) }),
+      ],
+    });
+    const rendered = tracked.renderRoot(root, {
+      ...renderContext,
+      interaction: {
+        ...renderContext.interaction,
+        viewport: { columns: 20, rows: 4 },
+      },
+    });
+    const session = new FakeNativeSession();
+    const writes: Uint8Array[] = [];
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 20, rows: 4 },
+      rootProvider: tracked.rootProvider,
+      rootCommitSource: tracked,
+      sessionFactory: () => session,
+      onOutput: (bytes) => {
+        writes.push(new Uint8Array(bytes));
+        return nativeOutputReceipt(bytes, writes.length);
+      },
+    });
+
+    rendered.onPrepare?.();
+    rendered.onCommit?.();
+    await bridge.start();
+
+    expect(session.contexts).toHaveLength(2);
+    expect(session.contexts[0]?.fullFrame).not.toBe(true);
+    expect(session.contexts[1]?.fullFrame).toBe(true);
+    expect(writes).toHaveLength(1);
     await bridge.dispose();
   });
 
