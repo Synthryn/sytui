@@ -1797,6 +1797,31 @@ mod tests {
         .expect("encoded update batch")
     }
 
+    fn replacement_child_batch(transaction: u64, generation: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::Delete { handle: handle_with_generation(2, generation - 1) },
+                Mutation::CreateText {
+                    handle: handle_with_generation(2, generation),
+                    parent: handle(1),
+                    text: BoundedText::try_from_str("replacement", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("replacement text"),
+                },
+                Mutation::Append {
+                    parent: handle(1),
+                    child: handle_with_generation(2, generation),
+                },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("replacement child batch")
+        .encode()
+        .expect("encoded replacement child batch")
+    }
+
     fn full_frame_context(
         scene_revision: &str,
         root_epoch: &str,
@@ -2903,6 +2928,78 @@ mod tests {
                 && admission.root_epoch == "1"
         }));
         assert_eq!(session.feed_input_handle(b"y").expect("input resumes after recovery"), 1);
+    }
+
+    #[test]
+    fn recovery_successor_batch_refreshes_later_input_provenance_and_targets() {
+        let render_delay_hook = super::RenderDelayHook::new();
+        render_delay_hook.armed.store(false, Ordering::Release);
+        let output_failure_hook =
+            Arc::new(super::OutputFailureHook { armed: AtomicBool::new(false) });
+        let session = NativeSession::with_event_limit_and_render_and_output_failure_hooks(
+            8,
+            Arc::clone(&render_delay_hook),
+            Arc::clone(&output_failure_hook),
+        );
+        session
+            .commit_handle(&interactive_root_batch(1))
+            .expect("initial interactive root accepted");
+        drain_ready_events(&session, 1);
+        session.drain_output_handle(u32::MAX).expect("initial output");
+
+        render_delay_hook.armed.store(true, Ordering::Release);
+        output_failure_hook.armed.store(true, Ordering::Release);
+        session.commit_handle(&update_child_batch(2)).expect("failing commit accepted");
+        render_delay_hook.entered.wait();
+
+        let mut successor_context = full_frame_context("3", "1", 40, 10);
+        successor_context.full_frame = None;
+        successor_context.recovery_of_transaction = None;
+        successor_context.target_bindings = Some(vec![super::NativeTargetBinding {
+            public_node: String::from("9001"),
+            native_node: String::from("2"),
+            generation: String::from("2"),
+        }]);
+        session
+            .commit_with_context_handle(&replacement_child_batch(3, 2), successor_context)
+            .expect("successor commit accepted");
+        session.feed_input_handle(b"\x1b[<0;2;1M").expect("queued pointer input accepted");
+        session.resize_handle(40, 10).expect("queued resize accepted");
+        render_delay_hook.release.wait();
+
+        wait_for_ready_events(&session);
+        session.drain_events_handle(1).expect_err("failing output remains observable");
+        let mut recovery_context = full_frame_context("4", "1", 40, 10);
+        recovery_context.target_bindings = Some(vec![super::NativeTargetBinding {
+            public_node: String::from("9001"),
+            native_node: String::from("2"),
+            generation: String::from("1"),
+        }]);
+        session
+            .commit_with_context_handle(&update_child_batch(4), recovery_context)
+            .expect("recovery commit accepted");
+
+        wait_for_ready_events_count(&session, 2);
+        let events = session.drain_events_handle(2).expect("one mixed commit drain");
+        assert_eq!(
+            events.iter().map(|event| event.transaction.as_str()).collect::<Vec<_>>(),
+            ["4", "3"]
+        );
+
+        let input = drain_ready_input(&session, 2);
+        assert_eq!(
+            input.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
+            ["mouse", "resize"]
+        );
+        assert!(input.admissions.iter().all(|admission| {
+            admission.transaction == "3"
+                && admission.scene_revision == "3"
+                && admission.root_epoch == "1"
+        }));
+        assert_eq!(
+            input.events[0].target.as_ref().map(|target| target.generation.as_str()),
+            Some("2")
+        );
     }
 
     #[test]

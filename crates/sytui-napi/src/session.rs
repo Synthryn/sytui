@@ -1376,6 +1376,7 @@ fn execute_commit(
     let revision = frame.revision();
     let applied_witness = event.applied.clone();
     let recovery_context = recovery_for.map(|_| pending.context.clone());
+    let applied_context = pending.context.clone();
 
     let output_len = output.len();
     let output_frame = pending.context.frame.clone().map_or_else(
@@ -1448,8 +1449,14 @@ fn execute_commit(
             guard.full_frame_pending = false;
             guard.recovery_transaction = None;
             if let Some(context) = recovery_context.as_ref() {
+                // Recovery retags input admitted while the output edge was uncertain,
+                // including completions that were already published to native state.
                 refresh_pending_input_witness(&mut guard, &candidate, transaction, context);
+                refresh_completed_input_witness(&mut guard, &candidate, transaction, context);
             }
+        } else {
+            // A successor only retags input and resize work still queued after it.
+            refresh_pending_input_witness(&mut guard, &candidate, transaction, &applied_context);
         }
         runtime.engine = candidate;
         finish_in_flight(&mut guard, true);
@@ -1622,6 +1629,14 @@ fn refresh_pending_input_witness(
             pending.target = refresh_input_target(engine, event);
         }
     }
+}
+
+fn refresh_completed_input_witness(
+    state: &mut SessionState,
+    engine: &Engine,
+    transaction: u64,
+    context: &CommitContext,
+) {
     for completed in &mut state.completed_input {
         let CompletedInput::Event(pending) = completed else { continue };
         let pending = pending.as_mut();

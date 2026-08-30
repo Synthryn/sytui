@@ -183,6 +183,8 @@ function fakeSession(
     readonly delayCommits?: boolean;
     readonly delayFirstCommit?: boolean;
     readonly transactionForCommit?: (commitNumber: number) => string;
+    readonly prependCommitEvent?: (commitNumber: number) => boolean;
+    readonly preserveEventsOnDrainError?: boolean;
     readonly drainErrorTransaction?: string;
     readonly drainError?: Error;
     readonly drainErrorRequiresRecovery?: boolean;
@@ -190,6 +192,7 @@ function fakeSession(
 ): {
   readonly session: NativeSessionHandle;
   readonly commits: Uint8Array[];
+  readonly commitDrainSizes: number[];
   readonly resizes: Array<readonly [number, number]>;
   readonly disposeCalls: () => number;
   setOutputRecoveryTransaction(transaction: string | null): void;
@@ -205,6 +208,7 @@ function fakeSession(
   const delayedEvents: NativeSemanticEvent[] = [];
   const input: Uint8Array[] = [];
   const commits: Uint8Array[] = [];
+  const commitDrainSizes: number[] = [];
   const resizes: Array<readonly [number, number]> = [];
   let failedCommitTransaction: string | null = null;
   let failedCommitRequiresRecovery = false;
@@ -236,7 +240,8 @@ function fakeSession(
     )
       delayedEvents.push(event);
     else {
-      events.push(event);
+      if (options.prependCommitEvent?.(commits.length) === true) events.unshift(event);
+      else events.push(event);
       wakeHandler?.();
     }
     return { accepted: true, transaction, queued: 1, woke: true };
@@ -264,11 +269,12 @@ function fakeSession(
         failedCommitRequiresRecovery = options.drainErrorRequiresRecovery ?? true;
         outputRecoveryTransaction = drainErrorTransaction;
         drainErrorTransaction = null;
-        events.length = 0;
+        if (options.preserveEventsOnDrainError !== true) events.length = 0;
         delayedEvents.length = 0;
         throw options.drainError ?? new Error("native output failed");
       }
       const drained = events.splice(0, maximum);
+      commitDrainSizes.push(drained.length);
       if (
         outputRecoveryTransaction !== null &&
         drained.some((event) => event.transaction !== outputRecoveryTransaction)
@@ -313,6 +319,7 @@ function fakeSession(
   return {
     session,
     commits,
+    commitDrainSizes,
     resizes,
     disposeCalls: () => disposeCalls,
     setOutputRecoveryTransaction: (transaction) => {
@@ -1048,6 +1055,65 @@ describe("native orchestrator", () => {
     expect(timeline.indexOf("applied:2")).toBeLessThan(timeline.indexOf("resize:physical"));
     expect(timeline).toContain("recovery-admitted:2");
     expect(orchestrator.closed).toBe(false);
+    await orchestrator.disposeAsync();
+  });
+
+  it("publishes every successor in one recovery drain before replaying queued host work", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({
+      appliedCommits: true,
+      delayFirstCommit: true,
+      drainErrorTransaction: "1",
+      preserveEventsOnDrainError: true,
+      prependCommitEvent: (commitNumber) => commitNumber === 3,
+    });
+    const timeline: string[] = [];
+    let orchestrator: ReturnType<typeof createNativeOrchestrator> | undefined;
+    let reconcileCount = 0;
+    orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      onCommitFailure: () => {
+        timeline.push("failure");
+        source.emit(3n);
+        fixture.enqueueInput(encodedKey(1n));
+        orchestrator?.resize(100, 30, "physical");
+        return Object.freeze({ submission: Uint8Array.of(9), recoveryFor: "1" });
+      },
+      onInput: () => {
+        timeline.push("input");
+      },
+      onResizeAcknowledged: () => {
+        timeline.push("resize");
+      },
+      onCommitAcknowledged: (acknowledgement) => {
+        timeline.push(`applied:${acknowledgement.transaction}`);
+      },
+      reconciler: {
+        reconcile: (reason) => {
+          reconcileCount += 1;
+          timeline.push(`reconcile:${reason.kind}`);
+          return Uint8Array.of(reconcileCount);
+        },
+        dispose: () => undefined,
+      },
+    });
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    source.emit(2n);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await orchestrator.flush();
+
+    expect(fixture.commits).toEqual([
+      Uint8Array.of(1),
+      Uint8Array.of(2),
+      Uint8Array.of(9),
+      Uint8Array.of(3),
+    ]);
+    expect(fixture.commitDrainSizes).toContain(2);
+    expect(timeline.indexOf("applied:3")).toBeLessThan(timeline.indexOf("applied:2"));
+    expect(timeline.indexOf("applied:2")).toBeLessThan(timeline.indexOf("input"));
+    expect(timeline.indexOf("applied:2")).toBeLessThan(timeline.indexOf("resize"));
     await orchestrator.disposeAsync();
   });
 

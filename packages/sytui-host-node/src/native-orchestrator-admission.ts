@@ -225,8 +225,12 @@ export class NativeOrchestratorAdmission<TReason> {
   }
 
   async onAppliedEvents(events: readonly NativeSemanticEvent[]): Promise<void> {
+    // A recovery event can share a native drain with successors. Keep queued
+    // host work fenced until every event in that drain is acknowledged.
+    let recoveryFenceToResume: NativeRecoveryFenceToken | null = null;
     for (const event of events) {
       const recoveryFence = this.#recoveryFence.recoveryForTransaction(event.transaction);
+      if (recoveryFence !== null) recoveryFenceToResume ??= recoveryFence;
       if (this.#quarantinedCommits.has(event.transaction)) {
         const error = new NativeCommitAdmissionCollisionError(event.transaction);
         this.#scheduleFatalDisposal(error);
@@ -235,7 +239,6 @@ export class NativeOrchestratorAdmission<TReason> {
       const admitted = this.#admittedCommits.get(event.transaction);
       if (admitted === undefined) {
         this.#fullFrameTransactions.delete(event.transaction);
-        if (recoveryFence !== null) await this.#recoveryFence.resume(recoveryFence);
         continue;
       }
       try {
@@ -272,8 +275,8 @@ export class NativeOrchestratorAdmission<TReason> {
         this.#fullFrameTransactions.delete(event.transaction);
         this.#releaseAdmissionGraph(admitted.retainedGraphBytes);
       }
-      if (recoveryFence !== null) await this.#recoveryFence.resume(recoveryFence);
     }
+    if (recoveryFenceToResume !== null) await this.#recoveryFence.resume(recoveryFenceToResume);
   }
 
   #recordRecoveryAdmission(
