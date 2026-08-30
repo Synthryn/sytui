@@ -155,6 +155,18 @@ describe("@sytui/ui headless controllers", () => {
     });
     expect(
       dispatchControllerAction(controller, {
+        nodeId: "tab-one",
+        actionId: "one",
+        commandId: "tabs.select",
+        inputRoute: "keyboard",
+        key: "left",
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { commandId: "selection.previous", snapshot: { activeIndex: 0 } },
+    });
+    expect(
+      dispatchControllerAction(controller, {
         nodeId: "tab-disabled",
         actionId: "disabled",
         commandId: "tabs.select",

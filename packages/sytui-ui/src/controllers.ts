@@ -143,6 +143,29 @@ import { collectionActionIdForNode, collectionItemKeys } from "./component-utils
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 const DECIMAL_IDENTIFIER = /^(?:0|[1-9][0-9]*)$/u;
 const MAX_DERIVED_POINTER_DELTA = 65_536;
+const CONTROLLER_KEY_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+  arrowdown: "ArrowDown",
+  arrowleft: "ArrowLeft",
+  arrowright: "ArrowRight",
+  arrowup: "ArrowUp",
+  backspace: "Backspace",
+  del: "Delete",
+  delete: "Delete",
+  end: "End",
+  enter: "Enter",
+  escape: "Escape",
+  esc: "Escape",
+  home: "Home",
+  insert: "Insert",
+  left: "ArrowLeft",
+  pagedown: "PageDown",
+  pageup: "PageUp",
+  right: "ArrowRight",
+  space: " ",
+  tab: "Tab",
+  up: "ArrowUp",
+  down: "ArrowDown",
+});
 
 interface PointerActionMetadata {
   readonly axis?: unknown;
@@ -429,7 +452,7 @@ function controllerInput(
   }
   if (context.inputRoute === "keyboard") {
     const stroke = context.sequence?.at(-1);
-    const key = context.key ?? stroke?.key ?? "";
+    const key = controllerKeyName(context.key ?? stroke?.key ?? "");
     if (
       (isSelectionSnapshot(snapshot) || isTreeSnapshot(snapshot)) &&
       actionIndex !== undefined &&
@@ -554,7 +577,7 @@ function toastQueueInput(
   }
   if (context.inputRoute === "keyboard") {
     const stroke = context.sequence?.at(-1);
-    const key = context.key ?? stroke?.key ?? "";
+    const key = controllerKeyName(context.key ?? stroke?.key ?? "");
     if (actionIndex !== undefined && (key === "Enter" || key === " " || key === "Escape")) {
       return { kind: "command", commandId: "toast-queue.dismiss", index: actionIndex };
     }
@@ -664,6 +687,10 @@ function collectionActionMatches(
 
 function isActivationKey(key: string): boolean {
   return key === "Enter" || key === " ";
+}
+
+function controllerKeyName(key: string): string {
+  return CONTROLLER_KEY_ALIASES[key.toLowerCase()] ?? key;
 }
 
 function matchesActionId(received: string, raw: string): boolean {
