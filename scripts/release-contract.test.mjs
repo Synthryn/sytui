@@ -207,7 +207,7 @@ void test("rejects no-op and partial critical release scripts", () => {
   try {
     withRustExecution(fixture, (execution) => {
       const rootManifest = JSON.parse(readFileSync(rootManifestPath, "utf8"));
-      for (const name of ["test", "lint", "pack", "check:rust", "check:removal"]) {
+      for (const name of ["build", "test", "lint", "pack", "check:rust", "check:removal"]) {
         const original = rootManifest.scripts[name];
         rootManifest.scripts[name] = "true";
         writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest)}\n`);
@@ -227,9 +227,99 @@ void test("rejects no-op and partial critical release scripts", () => {
         () => assertReleaseContract(fixture, { rustExecution: execution }),
         /canonical validator/u,
       );
+
+      packageManifest.scripts.test = REQUIRED_PACKAGE_TEST_SCRIPT;
+      packageManifest.scripts.build = "true";
+      writeFileSync(packageManifestPath, `${JSON.stringify(packageManifest)}\n`);
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /canonical validator/u,
+      );
+
+      const exampleManifestPath = join(fixture, "examples/sytui-showcase/package.json");
+      const exampleManifest = JSON.parse(readFileSync(exampleManifestPath, "utf8"));
+      exampleManifest.scripts.test = "true";
+      writeFileSync(exampleManifestPath, `${JSON.stringify(exampleManifest)}\n`);
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /canonical validator/u,
+      );
     });
   } finally {
     rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+const REQUIRED_PACKAGE_TEST_SCRIPT =
+  "npm run build && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/docs-contract.test.mjs test/primitives-boundary.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs";
+
+void test("rejects repointed workspace links and extra internal lock edges", () => {
+  const cases = [
+    {
+      mutate(lockfile) {
+        lockfile.packages["node_modules/@sytui/core"].resolved = "packages/sytui";
+      },
+      expected: /internal link target is stale/u,
+    },
+    {
+      mutate(lockfile) {
+        lockfile.packages["packages/sytui"].dependencies = { "@sytui/spec": "0.0.0" };
+      },
+      expected: /internal dependencies are not bidirectional/u,
+    },
+    {
+      mutate(lockfile) {
+        lockfile.packages["node_modules/@sytui/rogue"] = {
+          link: true,
+          resolved: "packages/sytui",
+        };
+      },
+      expected: /internal link records are not exact|unexpected internal link/u,
+    },
+  ];
+  for (const testCase of cases) {
+    const fixture = writeMinimalReleaseFixture();
+    try {
+      const path = join(fixture, "package-lock.json");
+      const lockfile = JSON.parse(readFileSync(path, "utf8"));
+      testCase.mutate(lockfile);
+      writeFileSync(path, `${JSON.stringify(lockfile)}\n`);
+      withRustExecution(fixture, (execution) => {
+        assert.throws(
+          () => assertReleaseContract(fixture, { rustExecution: execution }),
+          testCase.expected,
+        );
+      });
+    } finally {
+      rmSync(fixture, { force: true, recursive: true });
+    }
+  }
+});
+
+void test("rejects root engine key and value drift", () => {
+  for (const mutate of [
+    (engines) => {
+      engines.bun = ">=1.3 <2";
+    },
+    (engines) => {
+      engines.node = ">=22";
+    },
+  ]) {
+    const fixture = writeMinimalReleaseFixture();
+    try {
+      const path = join(fixture, "package.json");
+      const manifest = JSON.parse(readFileSync(path, "utf8"));
+      mutate(manifest.engines);
+      writeFileSync(path, `${JSON.stringify(manifest)}\n`);
+      withRustExecution(fixture, (execution) => {
+        assert.throws(
+          () => assertReleaseContract(fixture, { rustExecution: execution }),
+          /root engines are not canonical/u,
+        );
+      });
+    } finally {
+      rmSync(fixture, { force: true, recursive: true });
+    }
   }
 });
 

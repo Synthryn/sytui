@@ -648,7 +648,7 @@ void test("rejects included and worktree Git credentials before child gates", ()
     );
     assert.equal(childCalls, 0);
   } finally {
-    rmSync(fixture, { force: true, recursive: true });
+    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 

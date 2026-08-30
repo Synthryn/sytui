@@ -29,7 +29,7 @@ void test("rejects stale aggregate checksum records and checksum files", () => {
     writeFileSync(checksumPath, "stale\n");
     assert.throws(() => assertNativeAggregateCandidate(fixture), /checksum file is stale/u);
   } finally {
-    rmSync(fixture, { force: true, recursive: true });
+    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
@@ -67,7 +67,7 @@ void test("rejects duplicate canonical artifact digests", () => {
     writeFileSync(checksumsPath, `${JSON.stringify(checksums)}\n`);
     assert.throws(() => assertNativeAggregateCandidate(fixture), /reuse an artifact digest/u);
   } finally {
-    rmSync(fixture, { force: true, recursive: true });
+    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
@@ -90,12 +90,43 @@ void test("binds cell attestations and compatibility attestation bytes", () => {
       target: { ...attestation.target, arch: firstCell.arch },
     };
     writeFileSync(attestationPath, `${JSON.stringify(correctedAttestation)}\n`);
-    writeFileSync(join(outputDirectory, "provenance-attestation.json"), '{"forged":true}\n');
+    const compatibilityPath = join(outputDirectory, "provenance-attestation.json");
+    const compatibility = JSON.parse(readFileSync(compatibilityPath, "utf8"));
+    writeFileSync(
+      compatibilityPath,
+      `${JSON.stringify(Object.fromEntries(Object.entries(compatibility).toReversed()))}\n`,
+    );
     assert.throws(
       () => assertNativeAggregateCandidate(fixture),
       /compatibility attestation is not equal/u,
     );
   } finally {
-    rmSync(fixture, { force: true, recursive: true });
+    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+void test("rejects simultaneous forged cell provenance and attestation", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const outputDirectory = join(packageRoot, "dist/native");
+    const manifestPath = join(outputDirectory, "manifest.json");
+    const provenancePath = join(outputDirectory, "provenance.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    const provenance = JSON.parse(readFileSync(provenancePath, "utf8"));
+    const first = manifest.artifacts[0];
+    const firstProvenance = provenance.cells[0];
+    assert.ok(first);
+    assert.ok(firstProvenance);
+    first.sha256 = "c".repeat(64);
+    firstProvenance.input.artifact.sha256 = first.sha256;
+    writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
+    writeFileSync(provenancePath, `${JSON.stringify(provenance)}\n`);
+    assert.throws(
+      () => assertNativeAggregateCandidate(fixture),
+      /checksum is stale|artifact bytes are not preserved/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
   }
 });

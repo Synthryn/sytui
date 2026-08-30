@@ -141,6 +141,20 @@ export function writeMinimalReleaseFixture() {
     join(ROOT, "packages/sytui-host-node/native-artifacts.json"),
     join(fixture, "packages/sytui-host-node/native-artifacts.json"),
   );
+  for (const path of [
+    "packages/sytui-host-node/native-dependency-inventory.json",
+    "packages/sytui-host-node/native-license-sources.json",
+    "packages/sytui-host-node/native-provenance-schema.json",
+    "packages/sytui-host-node/scripts/build-native.mjs",
+    "packages/sytui-host-node/scripts/native-aggregate.mjs",
+    "packages/sytui/scripts/native-provenance.mjs",
+    "packages/sytui/scripts/native-provenance-schema.mjs",
+    "packages/sytui/scripts/native-provenance-format.mjs",
+  ]) {
+    const target = join(fixture, path);
+    mkdirSync(join(target, ".."), { recursive: true });
+    cpSync(join(ROOT, path), target);
+  }
   writeMinimalPlan(fixture);
   for (const entry of Object.values(readPackageDirectories())) {
     const target = join(fixture, "packages", entry.directoryName);
@@ -317,6 +331,431 @@ if (args[0] === "metadata") {
   };
 }
 
+function fixtureDigestBytes(path, bytes) {
+  return {
+    path,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    bytes: bytes.byteLength,
+  };
+}
+
+function fixtureFileRecord(fixture, path) {
+  return fixtureDigestBytes(path, readFileSync(join(fixture, path)));
+}
+
+function writeFixtureSourceFile(directory, path, bytes) {
+  const target = join(directory, path);
+  mkdirSync(join(target, ".."), { recursive: true });
+  writeFileSync(target, bytes);
+}
+
+function fixtureSourceManifest(config, cell, artifact, symbol, load, reproducibility) {
+  return {
+    schemaVersion: config.schemaVersion,
+    packageName: config.packageName,
+    crate: config.crate,
+    runtimeAbi: config.runtimeAbi,
+    artifactDirectory: config.artifactDirectory,
+    compatibilityArtifact: config.compatibilityArtifact,
+    install: config.install,
+    cells: config.cells,
+    artifacts: config.cells.map((candidate) =>
+      candidate.id === cell.id
+        ? {
+            cell: candidate.id,
+            target: candidate.target,
+            artifact: candidate.artifact,
+            attestation: candidate.attestation,
+            sha256: artifact.sha256,
+            bytes: artifact.bytes,
+            available: true,
+          }
+        : {
+            cell: candidate.id,
+            target: candidate.target,
+            artifact: candidate.artifact,
+            attestation: candidate.attestation,
+            sha256: null,
+            bytes: null,
+            available: false,
+          },
+    ),
+    aggregate: false,
+    built: {
+      cell: cell.id,
+      target: cell.target,
+      profile: "release",
+      artifact,
+      compatibilityArtifact: cell.artifact === config.compatibilityArtifact ? artifact : null,
+      symbol,
+      reproducibility: reproducibility.rebuild,
+      load,
+    },
+  };
+}
+
+function fixtureSourceChecksums(cell, artifact) {
+  return {
+    schemaVersion: "0.1",
+    algorithm: "sha256",
+    artifacts: [artifact],
+    cells: [
+      {
+        cell: cell.id,
+        target: cell.target,
+        artifact: cell.artifact,
+        attestation: cell.attestation,
+        sha256: artifact.sha256,
+        bytes: artifact.bytes,
+        available: true,
+      },
+    ],
+  };
+}
+
+function fixtureSourceProvenance({
+  fixture,
+  config,
+  cell,
+  artifact,
+  sourceNotices,
+  symbol,
+  load,
+  cellBuild,
+  reproducibility,
+}) {
+  return {
+    schemaVersion: nativeProvenanceSchema.buildProvenanceSchemaVersion,
+    packageName: nativeProvenanceSchema.packageName,
+    crate: nativeProvenanceSchema.crate,
+    runtimeAbi: nativeProvenanceSchema.runtimeAbi,
+    cell: cell.id,
+    target: cell.target,
+    profile: "release",
+    attestation: cell.attestation,
+    artifact,
+    source: {
+      config: fixtureFileRecord(fixture, "packages/sytui-host-node/native-artifacts.json"),
+      cargoLock: fixtureFileRecord(fixture, "Cargo.lock"),
+    },
+    toolchain: { rustc: null },
+    reproducibility,
+    notices: sourceNotices,
+    symbol,
+    load,
+    build: cellBuild,
+    install: config.install,
+  };
+}
+
+function fixtureSourceAttestation({
+  fixture,
+  cell,
+  bytes,
+  artifact,
+  source,
+  sourceManifestRecord,
+  sourceChecksumsRecord,
+  sourceProvenanceRecord,
+  cellBuild,
+  sourceRevision,
+}) {
+  return {
+    schemaVersion: nativeProvenanceSchema.schemaVersion,
+    packageName: nativeProvenanceSchema.packageName,
+    crate: nativeProvenanceSchema.crate,
+    artifact: cell.artifact,
+    size: bytes.byteLength,
+    sha256: artifact.sha256,
+    cell,
+    target: { triple: cell.target, platform: cell.os, arch: cell.arch, libc: cell.libc },
+    nodeApi: {
+      abi: nativeProvenanceSchema.runtimeAbi,
+      version: nativeProvenanceSchema.nativeApiVersion,
+    },
+    sourceRevision,
+    sourceTreeSha256: "a".repeat(64),
+    nativeBuildInputs: nativeProvenanceSchema.paths.requiredNativeBuildInputs.map((path) =>
+      fixtureFileRecord(fixture, path),
+    ),
+    source,
+    spec: {
+      contractId: "sytui.native.slice",
+      contractRevision: "0.1",
+      specRevision: "0.8",
+      nativeManifestDigest: fixtureFileRecord(fixture, "spec/sytui/native-slice-manifest.json")
+        .sha256,
+      specManifestDigest: fixtureFileRecord(fixture, "spec/sytui/manifest.json").sha256,
+    },
+    dependencyInventorySha256: fixtureFileRecord(
+      fixture,
+      "packages/sytui-host-node/native-dependency-inventory.json",
+    ).sha256,
+    noticeSha256: fixtureFileRecord(fixture, "THIRD-PARTY-NOTICES").sha256,
+    noticeFiles: [fixtureFileRecord(fixture, "THIRD-PARTY-NOTICES")],
+    manifestSha256: sourceManifestRecord.sha256,
+    checksumsSha256: sourceChecksumsRecord.sha256,
+    nativeBuildProvenanceSha256: sourceProvenanceRecord.sha256,
+    build: cellBuild,
+    buildRecords: {
+      manifest: sourceManifestRecord,
+      checksums: sourceChecksumsRecord,
+      provenance: sourceProvenanceRecord,
+    },
+  };
+}
+
+function writeFixtureCellInput({
+  fixture,
+  config,
+  sourceRoot,
+  sourceRevision,
+  source,
+  sourceNotices,
+  symbol,
+  load,
+}) {
+  const cellBuild = fixtureBuild(config.cell.target);
+  const reproducibility = fixtureReproducibility(config.sha256);
+  const sourceManifest = fixtureSourceManifest(
+    config.config,
+    config.cell,
+    config.artifact,
+    symbol,
+    load,
+    reproducibility,
+  );
+  const sourceManifestBytes = Buffer.from(`${JSON.stringify(sourceManifest)}\n`);
+  const sourceManifestRecord = fixtureDigestBytes(
+    nativeProvenanceSchema.paths.buildRecords.manifest,
+    sourceManifestBytes,
+  );
+  const sourceChecksums = fixtureSourceChecksums(config.cell, config.artifact);
+  const sourceChecksumsBytes = Buffer.from(`${JSON.stringify(sourceChecksums)}\n`);
+  const sourceChecksumsRecord = fixtureDigestBytes(
+    nativeProvenanceSchema.paths.buildRecords.checksums,
+    sourceChecksumsBytes,
+  );
+  const sourceProvenance = fixtureSourceProvenance({
+    fixture,
+    config: config.config,
+    cell: config.cell,
+    artifact: config.artifact,
+    sourceNotices,
+    symbol,
+    load,
+    cellBuild,
+    reproducibility,
+  });
+  const sourceProvenanceBytes = Buffer.from(`${JSON.stringify(sourceProvenance)}\n`);
+  const sourceProvenanceRecord = fixtureDigestBytes(
+    nativeProvenanceSchema.paths.buildRecords.provenance,
+    sourceProvenanceBytes,
+  );
+  const sourceAttestation = fixtureSourceAttestation({
+    fixture,
+    cell: config.cell,
+    bytes: config.bytes,
+    artifact: config.artifact,
+    source,
+    sourceManifestRecord,
+    sourceChecksumsRecord,
+    sourceProvenanceRecord,
+    cellBuild,
+    sourceRevision,
+  });
+  const sourceAttestationBytes = Buffer.from(`${JSON.stringify(sourceAttestation)}\n`);
+  const inputDirectory = join(sourceRoot, `sytui-native-${config.cell.id}`);
+  writeFixtureSourceFile(inputDirectory, config.cell.artifact, config.bytes);
+  writeFixtureSourceFile(
+    inputDirectory,
+    `${config.cell.artifact}.sha256`,
+    Buffer.from(`${config.artifact.sha256}  ${config.cell.artifact}\n`),
+  );
+  writeFixtureSourceFile(inputDirectory, config.cell.attestation, sourceAttestationBytes);
+  writeFixtureSourceFile(
+    inputDirectory,
+    nativeProvenanceSchema.paths.buildRecords.manifest,
+    sourceManifestBytes,
+  );
+  writeFixtureSourceFile(
+    inputDirectory,
+    nativeProvenanceSchema.paths.buildRecords.checksums,
+    sourceChecksumsBytes,
+  );
+  writeFixtureSourceFile(
+    inputDirectory,
+    nativeProvenanceSchema.paths.buildRecords.provenance,
+    sourceProvenanceBytes,
+  );
+  const compatibilityAttestation =
+    config.cell.artifact === config.config.compatibilityArtifact
+      ? fixtureDigestBytes(
+          nativeProvenanceSchema.paths.compatibilityAttestation,
+          sourceAttestationBytes,
+        )
+      : null;
+  if (compatibilityAttestation !== null) {
+    writeFixtureSourceFile(
+      inputDirectory,
+      nativeProvenanceSchema.paths.compatibilityAttestation,
+      sourceAttestationBytes,
+    );
+  }
+  const input = {
+    artifact: fixtureDigestBytes(config.cell.artifact, config.bytes),
+    attestation: fixtureDigestBytes(config.cell.attestation, sourceAttestationBytes),
+    artifactChecksum: fixtureDigestBytes(
+      `${config.cell.artifact}.sha256`,
+      Buffer.from(`${config.artifact.sha256}  ${config.cell.artifact}\n`),
+    ),
+    manifest: sourceManifestRecord,
+    checksums: sourceChecksumsRecord,
+    provenance: sourceProvenanceRecord,
+    compatibilityAttestation,
+  };
+  const finalRecord = {
+    cell: config.cell.id,
+    target: config.cell.target,
+    artifact: config.cell.artifact,
+    attestation: config.cell.attestation,
+    sha256: config.artifact.sha256,
+    bytes: config.artifact.bytes,
+    available: true,
+  };
+  const provenanceCell = {
+    schemaVersion: nativeProvenanceSchema.buildProvenanceSchemaVersion,
+    packageName: nativeProvenanceSchema.packageName,
+    crate: nativeProvenanceSchema.crate,
+    runtimeAbi: nativeProvenanceSchema.runtimeAbi,
+    cell: config.cell.id,
+    target: config.cell.target,
+    profile: "release",
+    attestation: config.cell.attestation,
+    artifact: config.artifact,
+    source: {
+      config: fixtureFileRecord(fixture, "packages/sytui-host-node/native-artifacts.json"),
+      cargoLock: fixtureFileRecord(fixture, "Cargo.lock"),
+    },
+    toolchain: { rustc: null },
+    reproducibility,
+    notices: sourceNotices,
+    symbol,
+    load,
+    build: cellBuild,
+    install: config.config.install,
+    input,
+  };
+  return { artifact: config.artifact, finalRecord, input, provenanceCell };
+}
+
+function writeFixtureAggregateOutput({
+  config,
+  packageRoot,
+  outputDirectory,
+  sourceRoot,
+  artifacts,
+  checksums,
+  provenanceCells,
+  source,
+  sourceNotices,
+  symbol,
+  load,
+  install,
+}) {
+  const firstCell = config.cells[0];
+  const firstArtifact = artifacts[0];
+  if (firstCell === undefined || firstArtifact === undefined) {
+    throw new Error("fixture native aggregate has no first cell");
+  }
+  const manifest = {
+    schemaVersion: config.schemaVersion,
+    packageName: config.packageName,
+    crate: config.crate,
+    runtimeAbi: config.runtimeAbi,
+    artifactDirectory: config.artifactDirectory,
+    compatibilityArtifact: config.compatibilityArtifact,
+    install: config.install,
+    aggregate: true,
+    cells: config.cells,
+    artifacts,
+  };
+  const manifestBytes = Buffer.from(`${JSON.stringify(manifest)}\n`);
+  const checksumsDocument = {
+    schemaVersion: config.schemaVersion,
+    algorithm: "sha256",
+    artifacts: artifacts.map(({ artifact, sha256, bytes }) => ({ path: artifact, sha256, bytes })),
+    cells: checksums,
+  };
+  const checksumsBytes = Buffer.from(`${JSON.stringify(checksumsDocument)}\n`);
+  const aggregateProvenance = {
+    schemaVersion: nativeProvenanceSchema.buildProvenanceSchemaVersion,
+    packageName: nativeProvenanceSchema.packageName,
+    crate: nativeProvenanceSchema.crate,
+    runtimeAbi: nativeProvenanceSchema.runtimeAbi,
+    aggregate: true,
+    cell: firstCell.id,
+    target: firstCell.target,
+    profile: "release",
+    source,
+    toolchain: { rustc: null },
+    reproducibility: fixtureReproducibility(firstArtifact.sha256),
+    notices: sourceNotices,
+    artifact: {
+      path: firstArtifact.artifact,
+      sha256: firstArtifact.sha256,
+      bytes: firstArtifact.bytes,
+    },
+    cells: provenanceCells,
+    symbol,
+    load,
+    install,
+  };
+  const provenanceBytes = Buffer.from(`${JSON.stringify(aggregateProvenance)}\n`);
+  for (const cell of config.cells) {
+    const artifactPath = join(packageRoot, cell.artifact);
+    writeFileSync(
+      artifactPath,
+      readFileSync(join(sourceRoot, `sytui-native-${cell.id}`, cell.artifact)),
+    );
+    writeFileSync(
+      `${artifactPath}.sha256`,
+      `${createHash("sha256").update(readFileSync(artifactPath)).digest("hex")}  ${cell.artifact}\n`,
+    );
+  }
+  writeFileSync(join(outputDirectory, "manifest.json"), manifestBytes);
+  writeFileSync(join(outputDirectory, "checksums.json"), checksumsBytes);
+  writeFileSync(join(outputDirectory, "provenance.json"), provenanceBytes);
+  for (const cell of config.cells) {
+    const sourceAttestationPath = join(sourceRoot, `sytui-native-${cell.id}`, cell.attestation);
+    const attestation = {
+      ...JSON.parse(readFileSync(sourceAttestationPath, "utf8")),
+      buildRecords: {
+        manifest: fixtureDigestBytes(
+          nativeProvenanceSchema.paths.buildRecords.manifest,
+          manifestBytes,
+        ),
+        checksums: fixtureDigestBytes(
+          nativeProvenanceSchema.paths.buildRecords.checksums,
+          checksumsBytes,
+        ),
+        provenance: fixtureDigestBytes(
+          nativeProvenanceSchema.paths.buildRecords.provenance,
+          provenanceBytes,
+        ),
+      },
+      manifestSha256: createHash("sha256").update(manifestBytes).digest("hex"),
+      checksumsSha256: createHash("sha256").update(checksumsBytes).digest("hex"),
+      nativeBuildProvenanceSha256: createHash("sha256").update(provenanceBytes).digest("hex"),
+    };
+    writeFileSync(join(packageRoot, cell.attestation), `${JSON.stringify(attestation)}\n`);
+  }
+  writeFileSync(
+    join(outputDirectory, "provenance-attestation.json"),
+    readFileSync(join(packageRoot, firstCell.attestation)),
+  );
+}
+
 export function writeAggregateCandidate(fixture) {
   const config = JSON.parse(
     readFileSync(join(fixture, "packages/sytui-host-node/native-artifacts.json"), "utf8"),
@@ -325,200 +764,56 @@ export function writeAggregateCandidate(fixture) {
   const outputDirectory = join(packageRoot, config.artifactDirectory);
   mkdirSync(outputDirectory, { recursive: true });
   const sourceRevision = "a".repeat(40);
-  const digest = "a".repeat(64);
-  const digestRecord = (path, bytes = 1) => ({ path, sha256: digest, bytes });
+  const sourceRoot = join(packageRoot, ".native-cells");
   const source = Object.fromEntries(
     Object.entries(nativeProvenanceSchema.paths.attestationSource).map(([field, path]) => [
       field,
-      digestRecord(path),
+      fixtureFileRecord(fixture, path),
     ]),
   );
-  const buildRecords = Object.fromEntries(
-    Object.entries(nativeProvenanceSchema.paths.buildRecords).map(([field, path]) => [
-      field,
-      digestRecord(path),
-    ]),
-  );
-  const buildInputRecords = nativeProvenanceSchema.paths.requiredNativeBuildInputs.map((path) =>
-    digestRecord(path),
-  );
-  const notices = {
+  const sourceNotices = {
     required: true,
-    files: nativeProvenanceSchema.paths.provenanceNoticeFiles.map((path) => digestRecord(path)),
+    files: nativeProvenanceSchema.paths.provenanceNoticeFiles.map((path) =>
+      fixtureFileRecord(fixture, path),
+    ),
   };
   const symbol = { tool: "fixture", symbol: nativeProvenanceSchema.nativeSymbol };
   const load = { performed: false, reason: "fixture" };
   const install = { ...config.install };
-  const artifacts = [];
-  const checksums = [];
-  const provenanceCells = [];
-  const attestations = [];
-  for (const cell of config.cells) {
-    const artifactPath = join(packageRoot, cell.artifact);
-    const attestationPath = join(packageRoot, cell.attestation);
-    const bytes = Buffer.from(cell.id);
-    const sha256 = createHash("sha256").update(bytes).digest("hex");
-    const cellBuild = fixtureBuild(cell.target);
-    const cellReproducibility = fixtureReproducibility(sha256);
-    const input = {
-      artifact: { path: cell.artifact, sha256, bytes: bytes.byteLength },
-      attestation: digestRecord(cell.attestation),
-      artifactChecksum: digestRecord(`${cell.artifact}.sha256`),
-      manifest: { ...buildRecords.manifest },
-      checksums: { ...buildRecords.checksums },
-      provenance: { ...buildRecords.provenance },
-      compatibilityAttestation:
-        cell.artifact === config.compatibilityArtifact
-          ? digestRecord(nativeProvenanceSchema.paths.compatibilityAttestation)
-          : null,
-    };
-    const attestation = {
-      schemaVersion: nativeProvenanceSchema.schemaVersion,
-      packageName: nativeProvenanceSchema.packageName,
-      crate: nativeProvenanceSchema.crate,
-      artifact: cell.artifact,
-      size: bytes.byteLength,
-      sha256,
-      cell,
-      target: { triple: cell.target, platform: cell.os, arch: cell.arch, libc: cell.libc },
-      nodeApi: {
-        abi: nativeProvenanceSchema.runtimeAbi,
-        version: nativeProvenanceSchema.nativeApiVersion,
-      },
+  const cellResults = config.cells.map((cell) => {
+    const bytes = Buffer.from(`fixture-${cell.id}`);
+    const artifact = fixtureDigestBytes(cell.artifact, bytes);
+    return writeFixtureCellInput({
+      fixture,
+      config: { config, cell, artifact, bytes, sha256: artifact.sha256 },
+      sourceRoot,
       sourceRevision,
-      sourceTreeSha256: digest,
-      nativeBuildInputs: buildInputRecords.map((record) => ({ ...record })),
       source,
-      spec: {
-        contractId: "sytui.native.slice",
-        contractRevision: "0.1",
-        specRevision: "0.8",
-        nativeManifestDigest: digest,
-        specManifestDigest: digest,
-      },
-      dependencyInventorySha256: digest,
-      noticeSha256: digest,
-      noticeFiles: [digestRecord("THIRD-PARTY-NOTICES")],
-      manifestSha256: buildRecords.manifest.sha256,
-      checksumsSha256: buildRecords.checksums.sha256,
-      nativeBuildProvenanceSha256: buildRecords.provenance.sha256,
-      build: cellBuild,
-      buildRecords: {
-        manifest: { ...buildRecords.manifest },
-        checksums: { ...buildRecords.checksums },
-        provenance: { ...buildRecords.provenance },
-      },
-    };
-    attestations.push(attestation);
-    mkdirSync(join(packageRoot, "dist/native"), { recursive: true });
-    writeFileSync(artifactPath, bytes);
-    writeFileSync(`${artifactPath}.sha256`, `${sha256}  ${cell.artifact}\n`);
-    writeFileSync(attestationPath, `${JSON.stringify(attestation)}\n`);
-    artifacts.push({
-      cell: cell.id,
-      target: cell.target,
-      artifact: cell.artifact,
-      attestation: cell.attestation,
-      sha256,
-      bytes: bytes.byteLength,
-      available: true,
-    });
-    checksums.push({
-      cell: cell.id,
-      target: cell.target,
-      artifact: cell.artifact,
-      attestation: cell.attestation,
-      sha256,
-      bytes: bytes.byteLength,
-      available: true,
-    });
-    provenanceCells.push({
-      schemaVersion: nativeProvenanceSchema.buildProvenanceSchemaVersion,
-      packageName: nativeProvenanceSchema.packageName,
-      crate: nativeProvenanceSchema.crate,
-      runtimeAbi: nativeProvenanceSchema.runtimeAbi,
-      cell: cell.id,
-      target: cell.target,
-      profile: "release",
-      attestation: cell.attestation,
-      artifact: { path: cell.artifact, sha256, bytes: bytes.byteLength },
-      source: {
-        config: digestRecord("packages/sytui-host-node/native-artifacts.json"),
-        cargoLock: digestRecord("Cargo.lock"),
-      },
-      toolchain: { rustc: null },
-      reproducibility: cellReproducibility,
-      notices,
+      sourceNotices,
       symbol,
       load,
-      build: cellBuild,
-      install,
-      input,
     });
-  }
-  const firstCell = config.cells[0];
-  const firstAttestation = attestations[0];
-  writeFileSync(
-    join(outputDirectory, "manifest.json"),
-    `${JSON.stringify({
-      schemaVersion: config.schemaVersion,
-      packageName: config.packageName,
-      crate: config.crate,
-      runtimeAbi: config.runtimeAbi,
-      artifactDirectory: config.artifactDirectory,
-      compatibilityArtifact: config.compatibilityArtifact,
-      install: config.install,
-      aggregate: true,
-      cells: config.cells,
-      artifacts,
-    })}\n`,
-  );
-  writeFileSync(
-    join(outputDirectory, "checksums.json"),
-    `${JSON.stringify({
-      schemaVersion: config.schemaVersion,
-      algorithm: "sha256",
-      artifacts: artifacts.map(({ artifact, sha256, bytes }) => ({
-        path: artifact,
-        sha256,
-        bytes,
-      })),
-      cells: checksums,
-    })}\n`,
-  );
-  writeFileSync(
-    join(outputDirectory, "provenance.json"),
-    `${JSON.stringify({
-      schemaVersion: nativeProvenanceSchema.buildProvenanceSchemaVersion,
-      packageName: nativeProvenanceSchema.packageName,
-      crate: nativeProvenanceSchema.crate,
-      runtimeAbi: nativeProvenanceSchema.runtimeAbi,
-      aggregate: true,
-      cell: firstCell.id,
-      target: firstCell.target,
-      profile: "release",
-      source: {
-        config: digestRecord("packages/sytui-host-node/native-artifacts.json"),
-        cargoLock: digestRecord("Cargo.lock"),
-      },
-      toolchain: { rustc: null },
-      reproducibility: fixtureReproducibility(artifacts[0].sha256),
-      notices,
-      artifact: {
-        path: artifacts[0].artifact,
-        sha256: artifacts[0].sha256,
-        bytes: artifacts[0].bytes,
-      },
-      cells: provenanceCells,
-      symbol,
-      load,
-      install,
-    })}\n`,
-  );
-  writeFileSync(
-    join(outputDirectory, "provenance-attestation.json"),
-    `${JSON.stringify(firstAttestation)}\n`,
-  );
+  });
+  const artifacts = cellResults.map(({ finalRecord }) => finalRecord);
+  const checksums = artifacts.map((record) => ({ ...record }));
+  const provenanceCells = cellResults.map(({ provenanceCell }) => provenanceCell);
+  writeFixtureAggregateOutput({
+    config,
+    packageRoot,
+    outputDirectory,
+    sourceRoot,
+    artifacts,
+    checksums,
+    provenanceCells,
+    source: {
+      config: fixtureFileRecord(fixture, "packages/sytui-host-node/native-artifacts.json"),
+      cargoLock: fixtureFileRecord(fixture, "Cargo.lock"),
+    },
+    sourceNotices,
+    symbol,
+    load,
+    install,
+  });
 }
 
 function readPackageDirectories() {

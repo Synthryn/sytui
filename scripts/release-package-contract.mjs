@@ -1,0 +1,399 @@
+import { lstatSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+
+const CANONICAL_NODE_ENGINE = ">=22 <25";
+const CANONICAL_BUN_ENGINE = ">=1.3 <2";
+const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
+  "check:retained-host-removal": "node scripts/check-retained-host-removal.mjs",
+  build: "node scripts/build-packages.mjs",
+  "build:typescript": "node scripts/build-typescript-packages.mjs",
+  typecheck: "tsc -p tsconfig.json --noEmit",
+  test: "vitest run --passWithNoTests --config vitest.config.ts && npm run test:release && npm run test --workspaces --if-present",
+  "test:release":
+    "node --test scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/release-native-aggregate.test.mjs scripts/check-removal.test.mjs",
+  lint: "oxlint --type-aware --deny-warnings .",
+  "format:check": "oxfmt --check .",
+  pack: "npm run pack:check --workspaces --if-present",
+  "check:rust":
+    'cargo fmt --all -- --check && RUSTFLAGS="-D warnings" cargo check --workspace --all-targets --all-features --locked && cargo clippy --workspace --all-targets --all-features --locked -- -D clippy::all && cargo test --workspace --all-features --locked && cargo metadata --no-deps --format-version 1 --locked',
+  "check:removal": "node scripts/check-removal.mjs",
+  check:
+    "npm run check:retained-host-removal && npm run build && npm run typecheck && npm run lint && npm run format:check && npm run test && npm run check:removal && npm run pack",
+});
+const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
+  "@sytui/controllers": Object.freeze({
+    build: "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --deny-warnings src test",
+    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
+    test: "SYTUI_VITEST_SUITE=all vitest run --config vitest.config.ts",
+    "pack:check": "node ../sytui/scripts/pack-check.mjs",
+  }),
+  "@sytui/core": Object.freeze({
+    build: "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --deny-warnings src test",
+    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
+    test: "npm run build && vitest run --config vitest.config.ts && node --test test/public-import.test.mjs test/retained-host-removal.test.mjs",
+    "pack:check": "node ../sytui/scripts/pack-check.mjs",
+  }),
+  "@sytui/extension-host": Object.freeze({
+    build: "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --deny-warnings src test",
+    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
+    test: "vitest run --config vitest.config.ts",
+    "pack:check": "node ../sytui/scripts/pack-check.mjs",
+  }),
+  "@sytui/extension-sdk": Object.freeze({
+    build: "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --deny-warnings src test",
+    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
+    test: "vitest run --config vitest.config.ts && node --test test/public-import.test.mjs",
+    "pack:check": "node ../sytui/scripts/pack-check.mjs",
+  }),
+  "@sytui/host-node": Object.freeze({
+    build: "npm run build:typescript && npm run build:native",
+    "build:typescript": "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --deny-warnings src test",
+    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
+    test: "vitest run --config vitest.config.ts",
+    "pack:check": "node ../sytui/scripts/pack-check.mjs",
+  }),
+  "@sytui/jsx": Object.freeze({
+    build: "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --deny-warnings src test",
+    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
+    test: "vitest run --config vitest.config.ts",
+    "pack:check": "node ../sytui/scripts/pack-check.mjs",
+  }),
+  "@sytui/primitives": Object.freeze({
+    build: "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --deny-warnings src test",
+    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
+    test: "vitest run --config vitest.config.ts",
+    "pack:check": "node ../sytui/scripts/pack-check.mjs",
+  }),
+  "@sytui/spec": Object.freeze({
+    build: "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --deny-warnings src test scripts",
+    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
+    test: "vitest run --config vitest.config.ts && node --test test/packed-import.test.mjs",
+    "pack:check": "node ../sytui/scripts/pack-check.mjs",
+  }),
+  "@sytui/testing": Object.freeze({
+    build: "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --deny-warnings src test scripts",
+    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
+    test: "npm run test:all",
+    "test:all": "SYTUI_TEST_PROFILE=all vitest run --config vitest.config.ts",
+    "pack:check": "node ../sytui/scripts/pack-check.mjs",
+  }),
+  "@sytui/ui": Object.freeze({
+    build: "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --deny-warnings src test",
+    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
+    test: "npm run build && vitest run --config vitest.config.ts && node --test test/public-import.test.mjs test/public-callable-types.test.mjs test/product-docs.test.mjs test/question-queue-public-import.test.mjs",
+    "pack:check": "node ../sytui/scripts/pack-check.mjs",
+  }),
+  sytui: Object.freeze({
+    build: "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --deny-warnings src test scripts",
+    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
+    "metadata:check": "node --test test/package-metadata.test.mjs",
+    test: "npm run build && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/docs-contract.test.mjs test/primitives-boundary.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs",
+    "pack:check": "npm run metadata:check && node scripts/pack-check.mjs",
+  }),
+});
+const REQUIRED_EXAMPLE_RELEASE_SCRIPTS = Object.freeze({
+  "@example/sytui-agent-console": Object.freeze({
+    build: "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test",
+    "format:check": "oxfmt --check src test",
+    test: "vitest run --config vitest.config.ts",
+    "pack:check": "npm run build && node ../../scripts/pack-check-example.mjs",
+  }),
+  "@example/sytui-pty-smoke": Object.freeze({
+    build: "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --tsconfig tsconfig.oxlint.json --deny-warnings --report-unused-disable-directives src test",
+    "format:check": "oxfmt --check src test",
+    test: "npm run test:node",
+    "test:node": "npm run build && node --test test/pty-smoke.test.mjs",
+    "test:bun": "npm run build && bun test test/pty-smoke.test.mjs",
+    "pack:check": "npm run build && node ../../scripts/pack-check-example.mjs",
+  }),
+  "@example/sytui-showcase": Object.freeze({
+    build: "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test",
+    "format:check": "oxfmt --check src test",
+    test: "vitest run --config vitest.config.ts",
+    "pack:check": "npm run build && node ../../scripts/pack-check-example.mjs",
+  }),
+});
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function canonicalJson(value) {
+  if (
+    value === null ||
+    typeof value === "boolean" ||
+    typeof value === "number" ||
+    typeof value === "string"
+  ) {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (isRecord(value)) {
+    return `{${Object.keys(value)
+      .toSorted()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+      .join(",")}}`;
+  }
+  throw new Error("release value contains a non-JSON value");
+}
+
+function assertExactKeys(value, expected, label) {
+  if (!isRecord(value)) throw new Error(`release ${label} is malformed`);
+  const actual = Object.keys(value).toSorted(compareStrings);
+  const keys = [...expected].toSorted(compareStrings);
+  if (actual.length !== keys.length || actual.some((key, index) => key !== keys[index])) {
+    throw new Error(`release ${label} has unexpected fields`);
+  }
+  return value;
+}
+
+function compareStrings(left, right) {
+  return left.localeCompare(right);
+}
+
+function readJson(path, label, root) {
+  let metadata;
+  try {
+    metadata = lstatSync(path);
+  } catch (error) {
+    throw new Error(`release ${label} is missing: ${relative(root, path)}`, { cause: error });
+  }
+  if (metadata.isSymbolicLink() || !metadata.isFile() || metadata.size === 0) {
+    throw new Error(`release ${label} is not a regular file: ${relative(root, path)}`);
+  }
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw new Error(`release ${label} is not valid JSON: ${relative(root, path)}`, {
+      cause: error,
+    });
+  }
+}
+
+function packageLockWorkspacePath(root, directory) {
+  return relative(root, directory).replaceAll(sep, "/");
+}
+
+function packageLockLinkPath(name) {
+  if (typeof name !== "string" || name.length === 0 || name.includes("\\")) {
+    throw new Error(`release package lockfile package name is invalid: ${String(name)}`);
+  }
+  return `node_modules/${name}`;
+}
+
+function internalDependencySections(manifest, record, internalNames, label) {
+  const fields = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+  const sections = {};
+  for (const field of fields) {
+    const manifestDependencies = manifest[field] ?? {};
+    const lockDependencies = record[field] ?? {};
+    if (!isRecord(manifestDependencies) || !isRecord(lockDependencies)) {
+      throw new Error(`release ${label} ${field} section is malformed`);
+    }
+    sections[field] = Object.fromEntries(
+      Object.entries(manifestDependencies).filter(([dependency]) => internalNames.has(dependency)),
+    );
+    const lockInternal = Object.fromEntries(
+      Object.entries(lockDependencies).filter(([dependency]) => internalNames.has(dependency)),
+    );
+    if (canonicalJson(sections[field]) !== canonicalJson(lockInternal)) {
+      throw new Error(`release ${label} ${field} internal dependencies are not bidirectional`);
+    }
+  }
+  return sections;
+}
+
+export function assertPackageLock(root, rootManifest, workspaceEntries, entries, packageSet) {
+  const lockfile = readJson(join(root, "package-lock.json"), "package lockfile", root);
+  if (
+    !isRecord(lockfile) ||
+    lockfile.name !== rootManifest.name ||
+    lockfile.version !== packageSet.version ||
+    lockfile.lockfileVersion !== 3 ||
+    lockfile.requires !== true ||
+    !isRecord(lockfile.packages)
+  ) {
+    throw new Error("release package lockfile root identity is stale");
+  }
+  const lockRoot = lockfile.packages[""];
+  if (
+    !isRecord(lockRoot) ||
+    lockRoot.name !== rootManifest.name ||
+    lockRoot.version !== packageSet.version ||
+    lockRoot.license !== rootManifest.license ||
+    canonicalJson(lockRoot.workspaces) !== canonicalJson(rootManifest.workspaces) ||
+    canonicalJson(lockRoot.engines) !== canonicalJson(rootManifest.engines)
+  ) {
+    throw new Error("release package lockfile root record is stale");
+  }
+
+  const workspaceByPath = new Map(
+    workspaceEntries.map(({ directory, manifest }) => [
+      packageLockWorkspacePath(root, directory),
+      { directory, manifest },
+    ]),
+  );
+  const workspaceByName = new Map(
+    workspaceEntries.map(({ directory, manifest }) => [
+      manifest.name,
+      {
+        directory,
+        manifest,
+      },
+    ]),
+  );
+  const workspaceNames = new Set(workspaceByName.keys());
+  internalDependencySections(rootManifest, lockRoot, workspaceNames, "root package");
+
+  const workspacePaths = workspaceEntries.map(({ directory }) =>
+    packageLockWorkspacePath(root, directory),
+  );
+  const expectedWorkspacePaths = new Set(workspacePaths);
+  const actualWorkspacePaths = Object.keys(lockfile.packages).filter(
+    (path) => path.startsWith("packages/") || path.startsWith("examples/"),
+  );
+  if (
+    actualWorkspacePaths.length !== expectedWorkspacePaths.size ||
+    actualWorkspacePaths.some((path) => !expectedWorkspacePaths.has(path))
+  ) {
+    throw new Error("release package lockfile workspace records are not exact");
+  }
+
+  const expectedLinkRecords = new Map(
+    workspaceEntries.map(({ directory, manifest }) => [
+      packageLockLinkPath(manifest.name),
+      packageLockWorkspacePath(root, directory),
+    ]),
+  );
+  const actualLinkRecords = Object.entries(lockfile.packages).filter(
+    ([path, value]) => path.startsWith("node_modules/") && isRecord(value) && value.link === true,
+  );
+  if (actualLinkRecords.length !== expectedLinkRecords.size) {
+    throw new Error("release package lockfile internal link records are not exact");
+  }
+  for (const [path, resolved] of expectedLinkRecords) {
+    const record = lockfile.packages[path];
+    if (!isRecord(record)) {
+      throw new Error(`release package lockfile internal link is missing: ${path}`);
+    }
+    assertExactKeys(record, ["link", "resolved"], `package lockfile internal link ${path}`);
+    if (record.link !== true || record.resolved !== resolved) {
+      throw new Error(`release package lockfile internal link target is stale: ${path}`);
+    }
+  }
+  for (const [path, record] of actualLinkRecords) {
+    if (!expectedLinkRecords.has(path)) {
+      throw new Error(`release package lockfile has an unexpected internal link: ${path}`);
+    }
+    assertExactKeys(record, ["link", "resolved"], `package lockfile internal link ${path}`);
+  }
+
+  const packageNames = new Set(packageSet.packageNames);
+  for (const { directory, manifest } of workspaceEntries) {
+    const path = packageLockWorkspacePath(root, directory);
+    const record = lockfile.packages[path];
+    if (!isRecord(record)) throw new Error(`release package lockfile record is missing: ${path}`);
+    if (
+      (manifest.name !== "sytui" && record.name !== manifest.name) ||
+      manifest.version !== record.version ||
+      manifest.license !== record.license
+    ) {
+      throw new Error(`release package lockfile record is stale: ${manifest.name}`);
+    }
+    if (
+      (record.engines === undefined) !== (manifest.engines === undefined) ||
+      (record.engines !== undefined &&
+        manifest.engines !== undefined &&
+        canonicalJson(record.engines) !== canonicalJson(manifest.engines))
+    ) {
+      throw new Error(`release package lockfile engines are stale: ${manifest.name}`);
+    }
+    internalDependencySections(
+      manifest,
+      record,
+      workspaceNames,
+      `package lockfile ${manifest.name}`,
+    );
+    for (const field of [
+      "dependencies",
+      "devDependencies",
+      "optionalDependencies",
+      "peerDependencies",
+    ]) {
+      for (const [dependency, version] of Object.entries(manifest[field] ?? {})) {
+        if (packageNames.has(dependency) && record[field]?.[dependency] !== version) {
+          throw new Error(
+            `release package lockfile ${manifest.name} ${dependency} pin is not exact`,
+          );
+        }
+      }
+    }
+  }
+
+  const packagePaths = new Set(
+    entries.map(({ directory }) => packageLockWorkspacePath(root, directory)),
+  );
+  if (workspaceByPath.size !== workspacePaths.length) {
+    throw new Error("release package lockfile workspace records are duplicated");
+  }
+  for (const { directory, manifest } of entries) {
+    const path = packageLockWorkspacePath(root, directory);
+    if (!packagePaths.has(path))
+      throw new Error(`release package lockfile package is missing: ${manifest.name}`);
+  }
+}
+
+export function assertReleaseScriptComposition(rootManifest, workspaceEntries) {
+  const rootScripts = rootManifest?.scripts;
+  if (!isRecord(rootScripts)) throw new Error("release root scripts are missing");
+  for (const [name, expected] of Object.entries(REQUIRED_ROOT_RELEASE_SCRIPTS)) {
+    if (rootScripts[name] !== expected) {
+      throw new Error(`release root script ${name} is not the canonical validator`);
+    }
+  }
+  const byName = new Map(workspaceEntries.map(({ manifest }) => [manifest.name, manifest]));
+  for (const [name, requiredScripts] of Object.entries(REQUIRED_PACKAGE_RELEASE_SCRIPTS)) {
+    const manifest = byName.get(name);
+    if (manifest === undefined) {
+      throw new Error(`release package script manifest is missing: ${name}`);
+    }
+    if (!isRecord(manifest.scripts)) {
+      throw new Error(`release package scripts are missing: ${name}`);
+    }
+    for (const [scriptName, expected] of Object.entries(requiredScripts)) {
+      if (manifest.scripts[scriptName] !== expected) {
+        throw new Error(`release ${name} script ${scriptName} is not the canonical validator`);
+      }
+    }
+  }
+  for (const [name, requiredScripts] of Object.entries(REQUIRED_EXAMPLE_RELEASE_SCRIPTS)) {
+    const manifest = byName.get(name);
+    if (manifest === undefined) {
+      throw new Error(`release example script manifest is missing: ${name}`);
+    }
+    if (!isRecord(manifest.scripts)) {
+      throw new Error(`release example scripts are missing: ${name}`);
+    }
+    for (const [scriptName, expected] of Object.entries(requiredScripts)) {
+      if (manifest.scripts[scriptName] !== expected) {
+        throw new Error(`release ${name} script ${scriptName} is not the canonical validator`);
+      }
+    }
+  }
+}
+
+export { CANONICAL_BUN_ENGINE, CANONICAL_NODE_ENGINE };
