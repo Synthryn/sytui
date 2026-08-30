@@ -1,4 +1,5 @@
 import { graphemeMetrics, lineRanges } from "@sytui/controllers";
+import { actionPointerForInvocation as createActionPointer } from "@sytui/jsx";
 
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiInputBinding, SytuiTextInputController } from "./input-binding.ts";
@@ -7,7 +8,7 @@ import type {
   SytuiInputMouseEvent,
   SytuiPointerMetadata,
 } from "./public-types.ts";
-import { actionPointerWheelFields, pointerAxis, pointerSign } from "./pointer-metadata.ts";
+import { pointerAxis, pointerSign } from "./pointer-metadata.ts";
 
 export interface SytuiInputHitRegion {
   readonly targetId: bigint;
@@ -42,40 +43,7 @@ export type SytuiInputPointerMetadata = SytuiPointerMetadata;
 export function actionPointerForInvocation(
   pointer: SytuiPointerMetadata | undefined,
 ): SytuiActionPointerMetadata | undefined {
-  if (pointer === undefined) return undefined;
-  const wheel = pointer.phase === "wheel" ? wheelMetadata(pointer) : undefined;
-  const wheelFields = actionPointerWheelFields(pointer);
-  return Object.freeze({
-    dx: pointer.deltaColumn,
-    dy: pointer.deltaRow,
-    modifiers: Object.freeze([...pointer.modifiers]),
-    phase: pointer.phase,
-    x: pointer.column,
-    y: pointer.row,
-    ...(pointer.pointerId === undefined ? {} : { pointerId: pointer.pointerId }),
-    ...(pointer.device === undefined ? {} : { device: pointer.device }),
-    ...(pointer.isPrimary === undefined ? {} : { isPrimary: pointer.isPrimary }),
-    ...(pointer.contactCount === undefined ? {} : { contactCount: pointer.contactCount }),
-    ...(pointer.contactPolicy === undefined ? {} : { contactPolicy: pointer.contactPolicy }),
-    ...wheelFields,
-    ...(wheel === undefined ? {} : { wheel }),
-  });
-}
-
-function wheelMetadata(pointer: SytuiPointerMetadata): SytuiActionPointerMetadata["wheel"] {
-  const deltaColumn = pointer.deltaColumn;
-  const deltaRow = pointer.deltaRow;
-  const delta = deltaColumn !== 0 ? deltaColumn : deltaRow;
-  if (delta === 0) return undefined;
-  const direction =
-    deltaColumn !== 0 ? (deltaColumn < 0 ? "left" : "right") : deltaRow < 0 ? "up" : "down";
-  return Object.freeze({
-    axis: pointerAxis(deltaColumn, deltaRow),
-    delta,
-    deltaColumn,
-    deltaRow,
-    direction,
-  });
+  return createActionPointer(pointer);
 }
 
 export interface PointerSelectionState {

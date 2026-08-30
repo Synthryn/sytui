@@ -24,7 +24,11 @@ import type {
   ComponentTestResult,
   ComponentTestViewport,
 } from "./component-renderer-types.ts";
-import { actionContext, actionInput } from "./component-renderer-actions.ts";
+import {
+  actionContext,
+  actionInput,
+  normalizedActionPointer,
+} from "./component-renderer-actions.ts";
 import {
   causeCode,
   errorRecord,
@@ -365,6 +369,7 @@ export class ComponentTestInteraction {
 
   async #dispatchCommand(invocation: CommandInvocation): Promise<void> {
     const commandId = invocation.commandId;
+    const pointer = normalizedActionPointer(invocation);
     const output = this.#callbacks.getOutput();
     const target =
       commandId === null
@@ -381,7 +386,7 @@ export class ComponentTestInteraction {
       const dispatched = await this.#options.actionRegistry.dispatch(
         this.#callbacks.getScene(),
         targetId.toString(10),
-        actionInput(invocation),
+        actionInput(invocation, pointer),
       );
       if (!dispatched.ok && dispatched.error.code !== "action-handler-missing") {
         throw new Error(dispatched.error.code);
@@ -391,7 +396,7 @@ export class ComponentTestInteraction {
     if (semanticCommandId !== null) {
       const handler = this.#options.actions?.[semanticCommandId];
       if (handler !== undefined) {
-        await handler(actionContext(invocation, target, semanticCommandId));
+        await handler(actionContext(invocation, target, semanticCommandId, pointer));
         actionHandled = true;
       }
     }

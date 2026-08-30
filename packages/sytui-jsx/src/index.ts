@@ -90,7 +90,12 @@ export type {
   UIActionResult,
   UIPointerActionMetadata,
 } from "./actions.ts";
-export { actionLinkForNode, isSafeLinkDisplay, MAX_ACTION_LINK_DISPLAY_LENGTH } from "./actions.ts";
+export {
+  actionLinkForNode,
+  actionPointerForInvocation,
+  isSafeLinkDisplay,
+  MAX_ACTION_LINK_DISPLAY_LENGTH,
+} from "./actions.ts";
 export { createThemeProvider, defineTheme, glyph, token } from "@sytui/core";
 export type {
   ThemeGlyphName,

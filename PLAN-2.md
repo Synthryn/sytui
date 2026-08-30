@@ -84,6 +84,7 @@ and cross-surface leverage rather than experiment order.
 
 ## BETA-005 - Preserve pointer metadata in dispatched action contexts
 
+- **Status:** FIXING.
 - **Problem:** Captured drag receipts contain phase, coordinates, deltas, and
   capture state, while the corresponding public `UIActionContext` seen by the
   action handler omits `pointer`. Apps must duplicate routing through
