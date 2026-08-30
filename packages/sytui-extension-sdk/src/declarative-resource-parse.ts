@@ -31,7 +31,7 @@ import { malformed } from "./declarative-errors.ts";
 import {
   appendPath,
   firstDefinedPath,
-  firstMissingPath,
+  firstKeyMismatchPath,
   parsed,
   rejected,
   type ParseResult,
@@ -75,7 +75,7 @@ export function parseResources(
     return malformed(
       "closed declarative resource collections",
       safeValue(object),
-      firstMissingPath(object, RESOURCE_KEYS, rootPath),
+      firstKeyMismatchPath(object, RESOURCE_KEYS, rootPath),
     );
   }
   const themesResult = parseThemesAt(object["themes"], appendPath(rootPath, "themes"));
@@ -150,7 +150,7 @@ function parseThemesAt(
       return rejected(
         object === null
           ? entryPath
-          : firstMissingPath(
+          : firstKeyMismatchPath(
               object,
               ["iconSetId", "id", "keymapId", "mode", "recipeIds", "tokenSetId"],
               entryPath,
@@ -210,7 +210,7 @@ function parseTokenSetsAt(
       return rejected(
         object === null
           ? entryPath
-          : firstMissingPath(object, ["aliases", "id", "values"], entryPath),
+          : firstKeyMismatchPath(object, ["aliases", "id", "values"], entryPath),
       );
     const id = readIdentifier(object, "id");
     const valuesResult = parseStringRecordAt(
@@ -256,7 +256,7 @@ function parseKeymapsAt(
     const object = asObject(entry);
     if (object === null || !hasExactKeys(object, ["bindings", "id"]))
       return rejected(
-        object === null ? entryPath : firstMissingPath(object, ["bindings", "id"], entryPath),
+        object === null ? entryPath : firstKeyMismatchPath(object, ["bindings", "id"], entryPath),
       );
     const id = readIdentifier(object, "id");
     const bindingsValue = boundedArray(object["bindings"], MAX_KEY_BINDINGS);
@@ -273,7 +273,7 @@ function parseKeymapsAt(
         return rejected(
           binding === null
             ? bindingPath
-            : firstMissingPath(binding, ["command", "keys", "when"], bindingPath),
+            : firstKeyMismatchPath(binding, ["command", "keys", "when"], bindingPath),
         );
       const command = readIdentifier(binding, "command");
       const keysResult = parseStringArrayAt(
@@ -318,7 +318,7 @@ function parseRecipesAt(
       return rejected(
         object === null
           ? entryPath
-          : firstMissingPath(object, ["base", "id", "variants"], entryPath),
+          : firstKeyMismatchPath(object, ["base", "id", "variants"], entryPath),
       );
     const id = readIdentifier(object, "id");
     const baseResult = parseStringRecordAt(
@@ -345,7 +345,7 @@ function parseRecipesAt(
         return rejected(
           variant === null
             ? variantPath
-            : firstMissingPath(variant, ["name", "values", "when"], variantPath),
+            : firstKeyMismatchPath(variant, ["name", "values", "when"], variantPath),
         );
       const name = readIdentifier(variant, "name");
       const when = readText(variant, "when");
@@ -388,7 +388,7 @@ function parseIconSetsAt(
     const object = asObject(entry);
     if (object === null || !hasExactKeys(object, ["icons", "id"]))
       return rejected(
-        object === null ? entryPath : firstMissingPath(object, ["icons", "id"], entryPath),
+        object === null ? entryPath : firstKeyMismatchPath(object, ["icons", "id"], entryPath),
       );
     const id = readIdentifier(object, "id");
     const iconsValue = boundedArray(object["icons"], MAX_ICONS);
@@ -401,7 +401,9 @@ function parseIconSetsAt(
       const icon = asObject(iconValue);
       if (icon === null || !hasExactKeys(icon, ["ascii", "id", "unicode"]))
         return rejected(
-          icon === null ? iconPath : firstMissingPath(icon, ["ascii", "id", "unicode"], iconPath),
+          icon === null
+            ? iconPath
+            : firstKeyMismatchPath(icon, ["ascii", "id", "unicode"], iconPath),
         );
       const iconId = readIdentifier(icon, "id");
       const unicode = readText(icon, "unicode");
@@ -441,7 +443,7 @@ function parseSceneTemplatesAt(
     const object = asObject(entry);
     if (object === null || !hasExactKeys(object, ["id", "root"]))
       return rejected(
-        object === null ? entryPath : firstMissingPath(object, ["id", "root"], entryPath),
+        object === null ? entryPath : firstKeyMismatchPath(object, ["id", "root"], entryPath),
       );
     const id = readIdentifier(object, "id");
     const rootResult = parseSceneNodeAt(
@@ -487,7 +489,7 @@ function parseSceneNodeAt(
     return rejected(
       object === null
         ? path || "/"
-        : firstMissingPath(
+        : firstKeyMismatchPath(
             object,
             ["children", "id", "kind", "label", "recipeId", "text", "value"],
             path,

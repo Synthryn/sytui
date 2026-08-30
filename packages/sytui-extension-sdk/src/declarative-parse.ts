@@ -28,7 +28,12 @@ import {
   readString,
   safeValue,
 } from "./declarative-values.ts";
-import { appendPath, firstDefinedPath, type ParseResult } from "./declarative-parse-support.ts";
+import {
+  appendPath,
+  firstDefinedPath,
+  firstKeyMismatchPath,
+  type ParseResult,
+} from "./declarative-parse-support.ts";
 import {
   parseCapabilitiesAt,
   parseIdentifierArrayAt,
@@ -345,7 +350,14 @@ function parseManifestEnvelope(value: JsonValue, rootPath: string): ContractResu
       appendPath(rootPath, "extensionApi"),
     );
   }
-  if (!hasExactKeys(object, MANIFEST_KEYS) || object["extensionClass"] !== "declarative") {
+  if (!hasExactKeys(object, MANIFEST_KEYS)) {
+    return malformed(
+      "a declarative extension manifest",
+      safeValue(object),
+      firstKeyMismatchPath(object, MANIFEST_KEYS, rootPath),
+    );
+  }
+  if (object["extensionClass"] !== "declarative") {
     return malformed(
       "a declarative extension manifest",
       safeValue(object["extensionClass"]),
@@ -371,24 +383,43 @@ export function parseSource(
   if (object === null)
     return malformed("an explicit declarative package source", safeValue(value), rootPath || "/");
   const kind = readString(object, "kind");
-  if (kind === "bundled" && hasExactKeys(object, ["kind"])) {
-    return contractSuccess(Object.freeze({ kind }));
+  if (kind !== "bundled" && kind !== "registry" && kind !== "local") {
+    return malformed(
+      "bundled, registry, or explicit local package source",
+      safeValue(kind),
+      appendPath(rootPath, "kind"),
+    );
   }
-  if (kind === "registry" && hasExactKeys(object, ["kind", "reference"])) {
+  const keys =
+    kind === "bundled"
+      ? (["kind"] as const)
+      : (["kind", kind === "registry" ? "reference" : "path"] as const);
+  if (!hasExactKeys(object, keys)) {
+    return malformed(
+      "bundled, registry, or explicit local package source",
+      safeValue(object),
+      firstKeyMismatchPath(object, keys, rootPath),
+    );
+  }
+  if (kind === "bundled") return contractSuccess(Object.freeze({ kind }));
+  if (kind === "registry") {
     const reference = readString(object, "reference");
     if (reference !== null && isContractIdentifier(reference)) {
       return contractSuccess(Object.freeze({ kind, reference }));
     }
+    return malformed(
+      "bundled, registry, or explicit local package source",
+      safeValue(reference),
+      appendPath(rootPath, "reference"),
+    );
   }
-  if (kind === "local" && hasExactKeys(object, ["kind", "path"])) {
-    const path = readString(object, "path");
-    if (path !== null && path.length > 0 && isText(path)) {
-      return contractSuccess(Object.freeze({ kind, path }));
-    }
+  const path = readString(object, "path");
+  if (path !== null && path.length > 0 && isText(path)) {
+    return contractSuccess(Object.freeze({ kind, path }));
   }
   return malformed(
     "bundled, registry, or explicit local package source",
-    safeValue(kind),
-    appendPath(rootPath, kind === "registry" ? "reference" : kind === "local" ? "path" : "kind"),
+    safeValue(path),
+    appendPath(rootPath, "path"),
   );
 }

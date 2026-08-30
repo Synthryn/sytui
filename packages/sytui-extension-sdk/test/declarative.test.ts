@@ -215,6 +215,192 @@ describe("SyTUI declarative package boundary", () => {
     expect(textProxyRead).toBe(false);
   });
 
+  it("reports deterministic missing and unexpected manifest and resource keys", () => {
+    const packageValue = makePackage();
+    const manifestWithoutClass = Object.fromEntries(
+      Object.entries(packageValue.manifest).filter(([key]) => key !== "extensionClass"),
+    );
+    expect(
+      expectFailureAt(
+        loadDeclarativePackage({ ...packageValue, manifest: manifestWithoutClass }, options()),
+        "/manifest/extensionClass",
+      ).code,
+    ).toBe("SYTUI_MANIFEST_MALFORMED");
+
+    const manifestWithExtras = {
+      ...packageValue.manifest,
+      "z-extra": true,
+      "a-extra": true,
+    };
+    expectFailureAt(
+      loadDeclarativePackage({ ...packageValue, manifest: manifestWithExtras }, options()),
+      "/manifest/a-extra",
+    );
+    expectFailureAt(
+      loadDeclarativePackage(
+        {
+          ...packageValue,
+          resources: { ...packageValue.resources, "a-extra": true },
+        },
+        options(),
+      ),
+      "/resources/a-extra",
+    );
+    const resourcesWithoutIcons = Object.fromEntries(
+      Object.entries(packageValue.resources).filter(([key]) => key !== "iconSets"),
+    );
+    expectFailureAt(
+      loadDeclarativePackage({ ...packageValue, resources: resourcesWithoutIcons }, options()),
+      "/resources/iconSets",
+    );
+    expectFailureAt(
+      loadDeclarativePackage(
+        {
+          ...packageValue,
+          resources: {
+            ...packageValue.resources,
+            themes: [{ ...packageValue.resources.themes[0], "theme-extra": true }],
+          },
+        },
+        options(),
+      ),
+      "/resources/themes/0/theme-extra",
+    );
+  });
+
+  it("escapes safe keys and bounds sensitive and oversized key diagnostics", () => {
+    const packageValue = makePackage();
+    const escapedKey = "extra~segment/name";
+    expectFailureAt(
+      loadDeclarativePackage(
+        { ...packageValue, manifest: { ...packageValue.manifest, [escapedKey]: true } },
+        options(),
+      ),
+      "/manifest/extra~0segment~1name",
+    );
+
+    const sensitiveKey = "password=do-not-display";
+    const sensitiveResult = loadDeclarativePackage(
+      { ...packageValue, manifest: { ...packageValue.manifest, [sensitiveKey]: true } },
+      options(),
+    );
+    const sensitiveError = expectFailureAt(
+      sensitiveResult,
+      `/manifest/<key:length=${sensitiveKey.length}>`,
+    );
+    expect(JSON.stringify(sensitiveError)).not.toContain(sensitiveKey);
+
+    const oversizedKey = "x".repeat(129);
+    const oversizedResult = loadDeclarativePackage(
+      { ...packageValue, manifest: { ...packageValue.manifest, [oversizedKey]: true } },
+      options(),
+    );
+    const oversizedError = expectFailureAt(oversizedResult, "/manifest/<key:length=129>");
+    expect(JSON.stringify(oversizedError)).not.toContain(oversizedKey);
+  });
+
+  it("separates source discriminants from closed-shape key failures", () => {
+    const packageValue = makePackage();
+    expect(
+      expectFailureAt(
+        loadDeclarativePackage(
+          { ...packageValue, source: { kind: "bundled", extra: true } },
+          options(),
+        ),
+        "/source/extra",
+      ).code,
+    ).toBe("SYTUI_MANIFEST_MALFORMED");
+    expectFailureAt(
+      loadDeclarativePackage(
+        {
+          ...packageValue,
+          source: { kind: "registry", reference: "example.registry", extra: true },
+        },
+        options(),
+      ),
+      "/source/extra",
+    );
+    expectFailureAt(
+      loadDeclarativePackage(
+        { ...packageValue, source: { kind: "forged", extra: true } },
+        options(),
+      ),
+      "/source/kind",
+    );
+  });
+
+  it("reports policy, provenance, and capability key failures at their keys", () => {
+    const packageValue = makePackage();
+    expect(
+      expectFailureAt(
+        loadDeclarativePackage(makePackage(), Object.assign(options(), { "policy-extra": true })),
+        "/options/policy-extra",
+      ).code,
+    ).toBe("SYTUI_MANIFEST_MALFORMED");
+
+    expectFailureAt(
+      loadDeclarativePackage(makePackage(), {
+        ...options(),
+        resourceLimits: Object.assign({}, { "limit-extra": 1 }),
+      }),
+      "/options/resourceLimits/limit-extra",
+    );
+
+    const provenanceOptions = options({
+      expectedProvenance: {
+        packageId: packageValue.manifest.packageId,
+        reference: "example.registry",
+        artifactDigest: packageValue.manifest.artifactDigest,
+        provenanceDigest: "c".repeat(64),
+        "provenance-extra": true,
+      },
+    });
+    expectFailureAt(
+      loadDeclarativePackage(packageValue, provenanceOptions),
+      "/options/expectedProvenance/provenance-extra",
+    );
+    const incompleteProvenance = {
+      packageId: packageValue.manifest.packageId,
+      reference: "example.registry",
+      artifactDigest: packageValue.manifest.artifactDigest,
+      provenanceDigest: "c".repeat(64),
+    };
+    Reflect.deleteProperty(incompleteProvenance, "provenanceDigest");
+    expectFailureAt(
+      loadDeclarativePackage(packageValue, options({ expectedProvenance: incompleteProvenance })),
+      "/options/expectedProvenance/provenanceDigest",
+    );
+
+    expectFailureAt(
+      loadDeclarativePackage(
+        {
+          ...packageValue,
+          manifest: {
+            ...packageValue.manifest,
+            capabilityRequests: [
+              { capability: "mouse", required: true, scope: "input", "capability-extra": true },
+            ],
+          },
+        },
+        options(),
+      ),
+      "/manifest/capabilityRequests/0/capability-extra",
+    );
+    expectFailureAt(
+      loadDeclarativePackage(
+        {
+          ...packageValue,
+          manifest: {
+            ...packageValue.manifest,
+            capabilityRequests: [{ capability: "mouse", required: true }],
+          },
+        },
+        options(),
+      ),
+      "/manifest/capabilityRequests/0/scope",
+    );
+  });
+
   it("reports nested failures with redaction-safe JSON-pointer paths", () => {
     const malformedCapability = "secret-capability-value";
     const capabilityResult = loadDeclarativePackage(

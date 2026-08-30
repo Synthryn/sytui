@@ -2,16 +2,28 @@ import { contractErrorContext, contractFailure, type ContractResult } from "@syt
 import { CONTRACT_ID, CONTRACT_REVISION } from "./declarative-limits.ts";
 
 const MAX_FIELD_PATH_SEGMENT_LENGTH = 128;
+const SENSITIVE_FIELD_KEY_PATTERN =
+  /(?:access[-_ ]?key|api[-_ ]?key|authorization|credential|password|private[-_ ]?key|secret|session|token)/iu;
 
 /** Build a bounded JSON Pointer without copying untrusted field values. */
 export function fieldPath(...segments: readonly (string | number)[]): string {
   if (segments.length === 0) return "/";
-  return `/${segments.map(encodeFieldPathSegment).join("/")}`;
+  return `/${segments.map((segment) => encodeFieldPathSegment(segment)).join("/")}`;
 }
 
-function encodeFieldPathSegment(segment: string | number): string {
+/** Build a pointer for an untrusted object key without exposing sensitive key text. */
+export function unexpectedKeyPath(path: string, key: string): string {
+  const segment = encodeFieldPathSegment(key, true);
+  return path === "" ? `/${segment}` : `${path}/${segment}`;
+}
+
+function encodeFieldPathSegment(segment: string | number, redactSensitive = false): string {
   const value = String(segment);
-  if (value.length > MAX_FIELD_PATH_SEGMENT_LENGTH || hasControlCharacter(value)) {
+  if (
+    value.length > MAX_FIELD_PATH_SEGMENT_LENGTH ||
+    hasControlCharacter(value) ||
+    (redactSensitive && SENSITIVE_FIELD_KEY_PATTERN.test(value))
+  ) {
     return `<key:length=${value.length}>`;
   }
   return value.replaceAll("~", "~0").replaceAll("/", "~1");

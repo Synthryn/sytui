@@ -31,7 +31,11 @@ import {
   RESOURCE_FIELDS,
 } from "./declarative-limits.ts";
 import { failure, fieldPath, malformed } from "./declarative-errors.ts";
-import { appendPath } from "./declarative-parse-support.ts";
+import {
+  appendPath,
+  firstKeyMismatchPath,
+  firstUnexpectedKeyPath,
+} from "./declarative-parse-support.ts";
 import {
   asObject,
   countSceneDepth,
@@ -468,8 +472,19 @@ export function parseLoaderOptions(value: unknown): ContractResult<DeclarativeLo
   const normalized = normalizeJsonValue(value);
   if (!normalized.ok) return normalized;
   const object = asObject(normalized.value);
-  if (object === null || !hasOnlyKeys(object, LOADER_OPTION_KEYS)) {
-    return malformed("closed declarative loader options", safeValue(normalized.value));
+  if (object === null) {
+    return malformed(
+      "closed declarative loader options",
+      safeValue(normalized.value),
+      optionsPath(),
+    );
+  }
+  if (!hasOnlyKeys(object, LOADER_OPTION_KEYS)) {
+    return malformed(
+      "closed declarative loader options",
+      safeValue(object),
+      firstUnexpectedKeyPath(object, LOADER_OPTION_KEYS, optionsPath()),
+    );
   }
   const platform = readString(object, "platform");
   const profile = readString(object, "profile");
@@ -514,7 +529,10 @@ export function parseLoaderOptions(value: unknown): ContractResult<DeclarativeLo
     return malformed(
       "bounded declarative loader options",
       "invalid host policy",
-      invalidPath ?? optionsPath("contractRange"),
+      invalidPath ??
+        (resourceLimits === null
+          ? resourceLimitsFailurePath(object["resourceLimits"], optionsPath("resourceLimits"))
+          : optionsPath("contractRange")),
     );
   }
   if (devMode !== undefined && typeof devMode !== "boolean") {
@@ -570,7 +588,7 @@ function invalidLoaderOptionPath(
   )
     return optionsPath("extensionApiVersion");
   if (capabilities === null) return optionsPath("capabilities");
-  if (resourceLimits === null) return optionsPath("resourceLimits");
+  if (resourceLimits === null) return undefined;
   if (devMode !== undefined && typeof devMode !== "boolean") return optionsPath("devMode");
   return undefined;
 }
@@ -591,7 +609,9 @@ function parseProvenanceOptions(
     return malformed(
       "bounded host registry provenance options",
       "invalid provenance",
-      expectedProvenance === null ? expectedProvenancePath : expectedProvenanceDigestPath,
+      expectedProvenance === null
+        ? expectedProvenanceFailurePath(object["expectedProvenance"], expectedProvenancePath)
+        : expectedProvenanceDigestPath,
     );
   }
   return contractSuccess(
@@ -632,6 +652,26 @@ function parseExpectedProvenance(
   return Object.freeze({ packageId, reference, artifactDigest, provenanceDigest });
 }
 
+function expectedProvenanceFailurePath(value: JsonValue | undefined, path: string): string {
+  const object = asObject(value);
+  if (object === null) return path;
+  const keys = ["artifactDigest", "packageId", "provenanceDigest", "reference"] as const;
+  if (!hasExactKeys(object, keys)) return firstKeyMismatchPath(object, keys, path);
+  const packageId = readString(object, "packageId");
+  const reference = readString(object, "reference");
+  const artifactDigest = optionalDigest(object["artifactDigest"]);
+  return appendPath(
+    path,
+    packageId === null || !isContractIdentifier(packageId)
+      ? "packageId"
+      : reference === null || !isContractIdentifier(reference)
+        ? "reference"
+        : artifactDigest === undefined || artifactDigest === null
+          ? "artifactDigest"
+          : "provenanceDigest",
+  );
+}
+
 export function parseResourceLimitOverrides(
   value: JsonValue | undefined,
 ): Readonly<Partial<Record<keyof DeclarativePackageLimits, number>>> | undefined | null {
@@ -646,6 +686,19 @@ export function parseResourceLimitOverrides(
     output[key] = limit;
   }
   return Object.freeze(output);
+}
+
+function resourceLimitsFailurePath(value: JsonValue | undefined, path: string): string {
+  const object = asObject(value);
+  if (object === null) return path;
+  const keys = [...PACKAGE_LIMIT_FIELDS, ...RESOURCE_FIELDS];
+  const unexpected = firstUnexpectedKeyPath(object, keys, path);
+  if (unexpected !== undefined) return unexpected;
+  for (const key of Object.keys(object).toSorted()) {
+    const limit = object[key];
+    if (typeof limit !== "number" || !isLimitValue(limit)) return appendPath(path, key);
+  }
+  return path;
 }
 
 export function isLimitField(value: string): value is keyof DeclarativePackageLimits {
