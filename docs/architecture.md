@@ -85,18 +85,23 @@ One native frame follows this sequence:
    for native rendering.
 3. The native worker applies the batch to the retained tree, solves layout,
    materializes Unicode-safe text cells, composes the frame, and queues framed
-   output. Completion evidence is kept in a bounded native queue.
+   output and completion evidence in bounded native queues. If output can have
+   partially progressed, the session marks the output desynchronized and
+   preserves a recovery barrier before publishing later incremental output.
 4. A transition from an empty ready queue to a non-empty ready queue invokes
-   the payload-free wake handler. The wake is a scheduling hint, not the event
-   payload and not proof that a particular event is still available.
+   the payload-free wake handler. A linked full-frame recovery commit may also
+   rearm the wake while that barrier is active. The wake is a scheduling hint,
+   not the event payload and not proof that a particular event is still
+   available.
 5. The TypeScript host schedules a bounded drain, reads completed commit
    evidence and framed output, and sends bytes through the host's serialized
    physical writer. Draining is ordered and may be repeated until the ready
-   queue is empty.
+   queue is empty. Incremental commits remain fenced until a linked full-frame
+   recovery commit has restored output authority.
 6. Terminal input, resize, signals, and composition are admitted through the
-   native session. The host drains revisioned semantic records in order and
-   routes them to the TypeScript interaction host and action handlers. A
-   resulting state change starts the next cycle.
+   native session. The host drains revisioned semantic records and input
+   provenance in order and routes them to the TypeScript interaction host and
+   action handlers. A resulting state change starts the next cycle.
 
 The native API exposes separate pending and ready counts so a host can avoid a
 busy loop and can distinguish admitted work from completed work. Disposal

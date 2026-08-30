@@ -336,6 +336,9 @@ test("keeps architecture ownership links and validation commands executable", ()
       `missing native boundary term: ${boundaryTerm}`,
     );
   }
+  assert.match(architecture, /preserves a recovery barrier/u);
+  assert.match(architecture, /linked full-frame recovery commit/u);
+  assert.match(architecture, /Incremental commits remain fenced/u);
   assert.doesNotMatch(architecture, /only wire-value contract/u);
   assert.match(
     architecture,
