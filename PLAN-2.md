@@ -227,3 +227,40 @@ and cross-surface leverage rather than experiment order.
   lifecycle; nested mutations receive field-specific typed errors; supported
   identifiers are discoverable without private tests; no manual guesswork is
   required for the contract range or provenance binding.
+
+## BETA-011 - Lease and restore the terminal for external tools
+
+- **Problem:** The external-editor adapter validates a caller handoff but the
+  high-level app exposes no safe way to release owned raw/alternate-screen
+  terminal modes around an external editor and then reacquire or restore them.
+  A realistic editor workflow cannot be completed through the public facade.
+- **Evidence:** E-029 completed deterministic mode-0600 temporary-file, child
+  IPC, commit, rollback, stale-conflict, cancellation, cleanup, recovery,
+  pointer/keyboard, and resize paths. Six native-render captures were accepted
+  and the wide, handoff, rollback, and 20-column states were viewed. Its
+  suspend/resume entries were intentionally only application-model events;
+  there was no public terminal-ownership operation to invoke.
+- **Affected area:** High-level app lifecycle, terminal ownership, suspend/
+  resume restoration, external-editor adapter, abort handling, and embedding.
+- **Severity / priority:** P1 / high; missing capability blocks a common
+  keyboard-heavy application workflow and unsafe workarounds risk a damaged
+  terminal.
+- **Recommended direction:** Add a release-once, abort-aware public takeover
+  lease such as `app.takeover.run({ kind: "external-editor" }, callback)`. It
+  must settle output, release only modes SyTUI owns, prevent ordinary rendering
+  during the lease, and either reacquire the same session or restore it before
+  returning a typed redacted receipt. The caller continues to own process and
+  filesystem authority. Document secure spawning, mode-0600 temporary files,
+  cancellation, stale revisions, rollback, and cleanup; do not spawn editors
+  implicitly.
+- **Originating experiments:** E-029.
+- **Independent evidence:** 1 complete focused workflow with an exact public
+  ownership boundary; requires fresh lifecycle/security validation.
+- **OpenTUI comparison:** No equivalent external-editor control has been run;
+  do not infer comparative superiority.
+- **Validation criteria:** A packed public consumer launches a deterministic
+  fake editor without a shell, proves raw/alternate-screen release and
+  reacquisition, blocks concurrent frame/input admission safely, propagates
+  abort and child failure, restores the terminal on every path, leaves no
+  listeners/files/processes, preserves caller authority, and passes a fresh
+  PTY validator that views before/handoff/after/error/20-column states.
