@@ -4,65 +4,6 @@ This file contains only deduplicated, executable product work promoted from
 independent beta-testing evidence. Prioritize by user impact, evidence quality,
 and cross-surface leverage rather than experiment order.
 
-## BETA-003 - Establish equivalent host-backed large-list performance evidence
-
-- **Status:** FIXING.
-- **Problem:** E-014 reported seconds-long SyTUI large-list operations, but an
-  independent reproduction measured the shipped SyTUI virtual-list model in
-  4.0–5.5 ms and confirmed bounded reads/rows. Neither comparison is decisive:
-  E-014 used materially different framework paths, while V003 compared the
-  SyTUI model boundary against OpenTUI's native test renderer through an
-  authored window adapter. A fair host-to-host benchmark is missing.
-- **Evidence:** E-014 retained three alternating runs and viewed 80x24/20x12
-  frames. V003 independently ran three alternating processes per framework
-  over 10,000 rows, 40 updates, 180 moves, a jump to row 9,876, and six
-  resizes. SyTUI averaged 4.880 ms with 970 item/key reads and at most 32 rows;
-  OpenTUI averaged 78.573 ms through its native test renderer and adapter. V003
-  explicitly rated the end-to-end comparison uncertain.
-- **Affected area:** Selection indexing, retained reconciliation, virtualized
-  list/data-grid composition, layout, and test-renderer observability.
-- **Severity / priority:** P2 / high evidence priority; do not redesign from
-  the contradictory measurements.
-- **Recommended direction:** Add a deterministic host-backed SyTUI frame
-  harness at the same rendering boundary as the OpenTUI control. Reuse one
-  equivalent lazy/window adapter and warm persistent processes, then report
-  median/p95 phase latency, native RSS, row/read bounds, and rendered frames.
-  Only promote a concrete optimization after the phase profile identifies it.
-- **Originating experiments:** E-014.
-- **Independent evidence:** 2 reporters with three repeated runs per framework;
-  the results disagree because the exercised rendering boundaries differ.
-- **OpenTUI comparison:** No renderer-speed winner is established. SyTUI's
-  bounded lazy model is independently confirmed; OpenTUI's native renderer was
-  only exercised on the V003 side.
-- **Validation criteria:** Hermetic equivalent-boundary benchmark with raw
-  fixtures/environment metadata; at least 10,000 logical rows, streaming, 180
-  moves, pointer jump, resize storm, and 20-column output; warm median/p95
-  phases and native memory; preserved lazy read/materialized-row bounds; viewed
-  equivalent frames; independent reviewer confirms semantic parity.
-- **Correction evidence (2026-08-30):** `large-list-host.ts` now launches the
-  repository canonical native control through a separate Node 22 process using
-  a bounded JSON stdin/stdout boundary. The control keeps one native session
-  across warmup and measured samples, consumes the exact frozen fixture and all
-  227 operations, reports raw fixture/environment data, phase samples with
-  median/p95/max, process RSS, read/materialization bounds, and ten validated
-  checkpoints. The host invokes `runLargeListControlAdapter(...)` on the
-  process result, binds request identity and fixture/operation digests to the
-  resolved executable and working directory, compares every semantic row
-  witness, and emits `comparison: "verified"` only after both native hosts
-  prove parity. Consistency hashes are not treated as process attestation.
-- **Fresh validation (2026-08-30):** Supported Node 22.23.2 ran
-  `node --import node_modules/tsx/dist/loader.mjs benchmarks/run.ts --large-list
-  --focused` successfully. The JSON report contained `comparison: "verified"`,
-  `semanticParity: "verified"`, 227 operations, ten checkpoints, and both
-  80x24 and 20x8 representative frames for SyTUI and the external control; the
-  viewed captures showed matching active and adjacent rows at both widths.
-  Targeted control and benchmark tests, TypeScript checking, oxfmt, and
-  warnings-denied oxlint pass on this worktree.
-- **Remaining fresh validation:** The full repository `npm run check` and an
-  independent review of the committed process-boundary evidence remain
-  required before changing this item from `FIXING`; no OpenTUI speed claim is
-  made by the canonical control.
-
 ## BETA-004 - Finish cleanup after terminal output failure
 
 - **Problem:** When the injected public output stream throws, the operation and
@@ -83,32 +24,6 @@ and cross-surface leverage rather than experiment order.
 - **Validation criteria:** Hermetic throwing-stream tests cover start,
   invalidate, close retry, listener removal, source disposal, and terminal
   restoration; a fresh validator runs the public probe without forced exit.
-
-## BETA-006 - Mount custom surfaces in the public UI tree
-
-- **Problem:** The bounded custom-surface descriptor carries valuable alt text,
-  semantic owners, hit owners, and validated runs, but `createAppSource.render`
-  accepts only `UIElement` and exposes no high-level node that mounts the
-  descriptor. E-020 had to convert runs back to text and recreate hit targets.
-- **Evidence:** Equivalent SyTUI/OpenTUI visualization modules and viewed
-  truecolor/ANSI16/mono/light/narrow captures in E-020.
-- **Affected area:** Custom rendering, UI catalogue/facade, semantic action
-  ownership, theming, and testing.
-- **Severity / priority:** P1 / high; missing capability blocks visualization-
-  heavy apps.
-- **Recommended direction:** Add a public mountable custom-surface UI node that
-  preserves identity, bounded cells/runs, resolved palette/capability input,
-  accessible fallback, and hit-owner action routing. Do not expose an unsafe
-  unbounded pixel/cell escape hatch.
-- **Originating experiments:** E-020.
-- **Independent evidence:** 1 direct side-by-side implementation.
-- **OpenTUI comparison:** OpenTUI's supported `Renderable`/`OptimizedBuffer`
-  path was directly mountable and won this workflow, but lacked SyTUI's
-  semantic ownership contract.
-- **Validation criteria:** Packed public example implements the control room
-  without descriptor-to-text or duplicate buttons; pointer and keyboard parity,
-  theme/color-depth fallbacks, semantic summary, resize, and 20-column captures
-  pass under a fresh independent validator.
 
 ## BETA-007 - Keep every command reachable in compact layouts
 
@@ -159,63 +74,6 @@ and cross-surface leverage rather than experiment order.
 - **Validation criteria:** Nested modal, transparent region, resize, close, and
   focus-return tests compare text capture with the visible cell frame; a fresh
   viewer confirms no covered text survives.
-
-## BETA-009 - Make named style conditions type-sound
-
-- **Problem:** The bounded `className` and non-optional `cx` correction passes
-  packed strict consumers, but the public named-condition template accepts
-  empty and colon-containing prefixes such as `@:bg-accent` that the runtime
-  utility parser rejects.
-- **Evidence:** E-017's original TS2820 proof, V009B's passing packed consumer,
-  and routine batch review with concrete compile/runtime counterexamples.
-- **Affected area:** JSX/facade style token types and compile-time negatives.
-- **Severity / priority:** P2 / medium; strict typing must not accept values that
-  fail during rendering.
-- **Recommended direction:** Require a non-empty, colon-free valid condition
-  identifier or derive the prefix from the declared condition vocabulary while
-  preserving valid forms such as `@compact:bg-accent`.
-- **Originating experiments:** E-017; review R-BETA-A.
-- **Independent evidence:** 1 beta consumer, 1 packed validator, and 1 reviewer.
-- **OpenTUI comparison:** OpenTUI accepts ordinary style objects but offers a
-  less semantic theme contract; no equivalent named-condition type exists.
-- **Validation criteria:** Clean strict consumers accept valid named conditions
-  and reject bare `@`, empty, embedded-colon, invalid-identifier, whitespace,
-  invalid-token, and overlong sequences; runtime/type vocabulary agrees without
-  assertions or suppressions.
-
-## BETA-010 - Publish the extension happy path and field diagnostics
-
-- **Problem:** The packed public APIs can construct, admit, run, restart, and
-  close an extension, but developers cannot discover the accepted
-  capability/import vocabulary or the contract-range and provenance-binding
-  recipe from packed declarations/docs. Malformed nested values return typed
-  category-level failures without the invalid field path.
-- **Evidence:** E-011's packed strict consumer exposed the initial friction.
-  V010 corrected two fixture mistakes from repository-owned known-good
-  fixtures, then passed declarative load, component admission, opaque runner
-  construction, start, typed trap, restart, and close in 2 offline tests.
-  Mutations at four nested paths returned typed actionable categories but no
-  path; accepted capability/import IDs were only discoverable in private tests.
-- **Affected area:** Extension SDK/host public builders, declarative manifests,
-  capability identifiers, runtime diagnostics, and docs.
-- **Severity / priority:** P2 / high adoption leverage; independently confirmed
-  documentation/discoverability and diagnostic gaps.
-- **Recommended direction:** Publish one canonical packed-consumer recipe (or
-  exported fixture builder) covering contract-range alternatives, artifact
-  identity/provenance binding, and the supported capability/import vocabulary.
-  Add redaction-safe JSON-pointer field diagnostics while preserving typed
-  codes, remedies, and retryability. Do not add a builder merely to repair the
-  now-refuted constructibility claim.
-- **Originating experiments:** E-011; packaging context from E-026.
-- **Independent evidence:** 2 consumers. V010 refuted the construction blocker
-  after fixture correction and confirmed the remaining two gaps.
-- **OpenTUI comparison:** OpenTUI's React slot plugin was straightforward to
-  package in E-026 but has weaker semantic admission/security contracts.
-- **Validation criteria:** A clean packed consumer follows only shipped public
-  material to construct one valid package and exercise admission/full
-  lifecycle; nested mutations receive field-specific typed errors; supported
-  identifiers are discoverable without private tests; no manual guesswork is
-  required for the contract range or provenance binding.
 
 ## BETA-011 - Lease and restore the terminal for external tools
 
@@ -292,46 +150,6 @@ and cross-surface leverage rather than experiment order.
   Tab/Shift+Tab/Enter/Escape flow exits cleanly and produces viewed wide and
   20-column states with actionable non-duplicated developer diagnostics.
 
-## BETA-014 - Give query-backed DataGrid an asynchronous lifecycle
-
-- **Problem:** `DataGridQueryReader` receives an `AbortSignal` but can return
-  only a synchronous result. Real database/server/worker queries require every
-  app to build request generations, abort, stale suppression, loading/error
-  state, cached page adaptation, subscriptions, and disposal around the grid.
-- **Evidence:** E-031 exercised 100,000 logical rows, delayed filter/sort,
-  ignored abort, out-of-order completion, stable selection, sparse disabled
-  rows, pointer mapping, resize, and 20 columns. Six tests and six viewed states
-  passed; only 16 rows were materialized, while the full async coordinator was
-  application glue because the public reader type cannot return a promise.
-  E-044 independently recreated abort/generation/stale-suppression/loading/
-  error/disposal for asynchronous completion because Combobox also accepts
-  only caller-published items and lifecycle state.
-- **Affected area:** DataGrid query source contract, controller lifecycle,
-  cancellation, retained page/selection identity, loading/error semantics,
-  disposal, and testing/debug inspection.
-- **Severity / priority:** P1 / high; the synchronous seam blocks the realistic
-  data source implied by its own cancellation signal.
-- **Recommended direction:** Add a retained async query resource with a
-  discriminated `idle | loading | ready | error` snapshot and explicit
-  `request(query)`/`dispose()` ownership. Abort superseded work, discard every
-  stale completion even when the backend ignores abort, retain the previous
-  bounded page/focus while busy, and expose request generation/discard counts
-  to testing diagnostics. Preserve the current synchronous reader as a simple
-  fast path or compatibility adapter, with one canonical offset/limit/active-ID
-  vocabulary. Keep grid paging and selection policy local, but identify the
-  bounded async-resource portion explicitly so a later second consumer can
-  reuse it without importing DataGrid.
-- **Originating experiments:** E-031; cross-surface lifecycle evidence E-044.
-- **Independent evidence:** 2 focused query-backed apps across DataGrid and
-  completion, with deterministic stale/abort races and viewed captures.
-- **OpenTUI comparison:** E-014/V003 controls do not exercise equivalent async
-  query ownership; no competitive conclusion is claimed.
-- **Validation criteria:** Hermetic delayed/failed/abort-ignoring sources prove
-  latest-only publication, bounded reads/materialized rows, retained selection
-  and focus, disabled-row safety, loading/error/retry/cancel, pointer/keyboard
-  parity, resize storms, disposal, and 20-column output. A fresh packed consumer
-  uses no application generation/cache adapter and views all key states.
-
 ## BETA-015 - Emit a readable visual diagnostic artifact
 
 - **Problem:** Structurally valid diagnostic PNGs render every non-space glyph
@@ -363,72 +181,6 @@ and cross-surface leverage rather than experiment order.
   bounded readable artifact plus exact text/cell metadata; escaping prevents
   markup injection; privacy/redaction, hashes, and limits remain deterministic;
   independent viewers can review wording and layout without source access.
-
-## BETA-016 - Normalize and document component-test key routes
-
-- **Problem:** `renderer.user.keyboard("Tab")` succeeds as a call but is
-  unhandled, lowercase `"tab"` advances focus, every tested Shift+Tab spelling
-  is silently unhandled, and undocumented `"previous"` moves focus backward.
-  Enter/Escape accept both cases. Callers cannot infer a consistent canonical
-  vocabulary from the permissive public string type or returned receipt.
-- **Evidence:** E-033 first observed Tab casing. V022 independently packed the
-  current public API under Node 22 and retained exact compile/runtime evidence,
-  receipts, and focus identities for Tab/tab, Shift+Tab string/object variants,
-  previous, Enter, and Escape. It also corrected the original shorthand:
-  `pressKey` is not public; `renderer.user.keyboard` is the failing path.
-- **Affected area:** `@sytui/testing` input normalization, focus traversal,
-  keyboard receipts, public key vocabulary, docs, and generated starter tests.
-- **Severity / priority:** P1 / high; silent unhandled success makes common
-  focus-navigation tests unreliable and contributes to BETA-012's red starter.
-- **Recommended direction:** Define one closed documented key vocabulary shared
-  with runtime key normalization. Normalize familiar case-insensitive named
-  keys, represent modifiers structurally, support Shift+Tab as reverse focus,
-  and either remove `previous` or document it as an explicit semantic test
-  action rather than a physical key. Unknown keys must return an actionable
-  typed unhandled reason without rewriting the caller event in receipts.
-- **Originating experiments:** E-033; independent validator V022; related
-  starter evidence E-034.
-- **Independent evidence:** 2 reporters plus an exact packed conformance matrix.
-- **OpenTUI comparison:** E-030 showed OpenTUI exposes raw key events and leaves
-  chord semantics to apps; no equivalent case-normalization claim is made.
-- **Validation criteria:** Packed tests cover canonical and case variants for
-  Tab, Shift+Tab, arrows, Home/End, Enter, Escape, Space, printable text, and
-  modifiers; runtime and component-test routes agree; unknown names fail
-  actionably; focus/commands and receipts remain deterministic; the untouched
-  starter no longer needs an undocumented spelling.
-
-## BETA-017 - Add semantic cell and range interaction
-
-- **Problem:** Two unrelated dense two-dimensional applications had to own
-  active-cell identity, range anchors, two-axis viewport state, coordinate hit
-  testing, keyboard/pointer parity, and semantic projection outside SyTUI.
-- **Evidence:** E-039 implemented spreadsheet cell/range selection, rectangular
-  paste, dual-axis scrolling, and edit transactions around row-oriented
-  DataGrid. E-046 independently implemented synchronized hex/ASCII byte ranges
-  and decoded-field mapping with manual pointer coordinates across 10,000
-  packets. Fourteen native states were independently viewed.
-- **Affected area:** DataGrid/controller semantics, bounded custom surfaces,
-  hit testing, accessibility, virtualization, and responsive layout.
-- **Severity / priority:** P2 / high; a confirmed cross-domain missing
-  capability blocks dense editors and inspectors.
-- **Recommended direction:** Add one bounded semantic cell/range controller or
-  selectable-grid contract with stable row/column/cell IDs, anchor and extent,
-  two-axis viewport ownership, virtual visible-range reads, decoded/domain
-  range mapping, and shared keyboard/pointer action receipts. Integrate with
-  BETA-006's bounded custom-surface mount rather than exposing raw unbounded
-  coordinate rendering, and keep spreadsheet formulas or byte parsing outside
-  the framework.
-- **Originating experiments:** E-039, E-046.
-- **Independent evidence:** 2 distinct applications and 14 viewed native
-  states, including stress, malformed data, range interaction, and 20 columns.
-- **OpenTUI comparison:** Direct retained renderables made bespoke painting
-  faster in E-046, but OpenTUI also required manual compound-surface pointer
-  mapping and supplied no semantic range controller.
-- **Validation criteria:** Clean packed spreadsheet and binary-inspector
-  consumers use the same public controller without coordinate arithmetic;
-  keyboard/pointer range parity, stable identity, accessibility, virtual read
-  bounds, resize, malformed data, scrolling, and 20-column captures pass under
-  fresh independent validation.
 
 ## BETA-018 - Stack notifications without visual or hit-test occlusion
 
