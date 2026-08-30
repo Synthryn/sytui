@@ -133,11 +133,13 @@ describe("ToastStack", () => {
       const root = requireDefined(
         rendered.scene.nodes.find((node) => node.id === rendered.scene.roots[0]?.nodeId),
       );
-      const positions = root.children.map(
-        (childId) => rendered.result.layout.placements.find(({ id }) => id === childId)?.rect.y,
+      const placements = root.children.map((childId) =>
+        rendered.result.layout.placements.find(({ id }) => id === childId),
       );
+      const positions = placements.map((placement) => placement?.rect.y);
       expect(positions).toHaveLength(4);
       expect(new Set(positions).size).toBe(4);
+      expect(placements.every((placement) => placement?.visible === true)).toBe(true);
       const text = rendered.result.frame.spans.map((span) => span.text).join("");
       for (const item of compactItems) expect(text).toContain(item.message);
     }
@@ -150,6 +152,29 @@ describe("ToastStack", () => {
       })),
     });
     expect(overflow.children).toHaveLength(MAX_TOAST_STACK_ITEMS);
+  });
+
+  it("keeps compact bodies visible when the caller increases the stack gap", () => {
+    const rendered = renderNative(
+      ToastStack({
+        id: "notices",
+        columns: 20,
+        items: Array.from({ length: 4 }, (_, index) => ({
+          id: `notice-${index}`,
+          message: `message-${index}`,
+        })),
+        style: { layout: { gap: 2 } },
+      }),
+      { viewport: { columns: 20, rows: 24 } },
+    ).value;
+    const root = requireDefined(
+      rendered.scene.nodes.find((node) => node.id === rendered.scene.roots[0]?.nodeId),
+    );
+    const placements = root.children.map((childId) =>
+      rendered.result.layout.placements.find(({ id }) => id === childId),
+    );
+    expect(placements.map((placement) => placement?.rect.y)).toEqual([0, 6, 12, 18]);
+    expect(placements.every((placement) => placement?.visible === true)).toBe(true);
   });
 
   it("keeps keyboard and pointer dismissal on the same stable item action", async () => {

@@ -8,7 +8,13 @@ import {
   type UIKey,
 } from "@sytui/jsx";
 import { createActionBinding } from "./actions.ts";
-import { mergeInteraction, mergeLayout, withRelationships, withRole } from "./component-helpers.ts";
+import {
+  cells,
+  mergeInteraction,
+  mergeLayout,
+  withRelationships,
+  withRole,
+} from "./component-helpers.ts";
 import { cleanProps, scopedNodeId } from "./component-utils.ts";
 import { Button, Text } from "./controls.ts";
 import { EmptyState } from "./states.ts";
@@ -18,6 +24,7 @@ import { withResponsiveColumns } from "./responsive.ts";
 import type { CatalogueComponent } from "./component-types.ts";
 
 export const MAX_TOAST_STACK_ITEMS = 64;
+const COMPACT_STACK_THRESHOLD = 3;
 
 export interface ToastStackProps extends UICommonProps {
   /** Controlled notifications used when no queue controller is supplied. */
@@ -63,6 +70,7 @@ export const ToastStack: CatalogueComponent<ToastStackProps> = (
     .map((item, index) => toastId(id, item, index))
     .filter((childId): childId is NonNullable<typeof childId> => childId !== undefined);
   const narrow = responsiveMode(boundedColumns(columns)) === "narrow";
+  const compact = items.length >= COMPACT_STACK_THRESHOLD;
   const content =
     items.length === 0
       ? [EmptyState({ label: `${label} status`, message: emptyLabel })]
@@ -72,6 +80,7 @@ export const ToastStack: CatalogueComponent<ToastStackProps> = (
             id: toastId(id, item, index),
             columns,
             narrow,
+            compact,
             dismissCommandId,
             dismissLabel,
           }),
@@ -103,10 +112,11 @@ function renderToast(options: {
   readonly id: UIKey | undefined;
   readonly columns: number | undefined;
   readonly narrow: boolean;
+  readonly compact: boolean;
   readonly dismissCommandId: string;
   readonly dismissLabel: string;
 }): UIElement {
-  const { item, id, columns, narrow, dismissCommandId, dismissLabel } = options;
+  const { item, id, columns, narrow, compact, dismissCommandId, dismissLabel } = options;
   const dismissible = item.dismissible !== false;
   const unavailable = item.loading === true;
   const binding = dismissible
@@ -120,12 +130,14 @@ function renderToast(options: {
         disabled: unavailable,
         bindings: binding,
         style: narrow
-          ? {
-              layout: {
-                width: { kind: "percent", basisPoints: 10_000 },
-                overflow: "clip",
-              },
-            }
+          ? compact
+            ? { layout: { padding: 0, overflow: "clip" } }
+            : {
+                layout: {
+                  width: { kind: "percent", basisPoints: 10_000 },
+                  overflow: "clip",
+                },
+              }
           : undefined,
         children: Text({ text: dismissLabel }),
       })
@@ -139,6 +151,19 @@ function renderToast(options: {
     tone: item.tone,
     loading: item.loading,
     columns,
+    ...(compact
+      ? {
+          style: {
+            layout: {
+              direction: narrow ? ("column" as const) : ("row" as const),
+              gap: narrow ? 0 : 1,
+              height: cells(narrow && item.loading === true ? 5 : narrow ? 4 : 5),
+              padding: 1,
+              overflow: "clip" as const,
+            },
+          },
+        }
+      : {}),
     open: true,
     dismissible: false,
     closeCommandId: dismissCommandId,
