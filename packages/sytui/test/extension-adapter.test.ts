@@ -169,10 +169,10 @@ class StopAndForceDisposeDeadlineThenCompletionExecutionGate implements Componen
   #calls = 0;
   #forceDisposal: Promise<unknown> | null = null;
 
-  async run(
+  readonly run = async (
     limitMicros: number,
     operation: () => Promise<unknown>,
-  ): Promise<ComponentExecutionGateResult> {
+  ): Promise<ComponentExecutionGateResult> => {
     this.limits.push(limitMicros);
     this.#calls += 1;
     if (this.#calls === 2 || this.#calls === 3) {
@@ -182,7 +182,7 @@ class StopAndForceDisposeDeadlineThenCompletionExecutionGate implements Componen
       return { kind: "deadline" };
     }
     return { kind: "completed", value: await operation() };
-  }
+  };
 
   async waitForForceDisposal(): Promise<void> {
     const pending = this.#forceDisposal;
