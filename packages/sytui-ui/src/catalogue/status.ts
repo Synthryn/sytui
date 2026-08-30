@@ -1,6 +1,7 @@
 import type { CatalogueComponent } from "../component-types.ts";
 import {
   View as NativeView,
+  type UIChild,
   type UICommonProps,
   type UIElement,
   type UIKey,
@@ -43,7 +44,7 @@ export const StatusBar: CatalogueComponent<StatusBarProps> = (props: StatusBarPr
     ...rest
   } = props;
   const entries =
-    items.length === 0
+    items.length === 0 && !hasStatusContent(children)
       ? [Text({ text: emptyLabel, tone: "muted" })]
       : intersperse(
           items.map((item, index) => statusItem(item, compact, rest.id, index)),
@@ -64,6 +65,13 @@ export const StatusBar: CatalogueComponent<StatusBarProps> = (props: StatusBarPr
     }),
   );
 };
+
+function hasStatusContent(child: UIChild | undefined): boolean {
+  if (child === undefined || child === null || typeof child === "boolean") return false;
+  if (Array.isArray(child)) return child.some(hasStatusContent);
+  if (typeof child === "string") return child.length > 0;
+  return true;
+}
 
 function statusItem(
   item: StatusBarItem,

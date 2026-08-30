@@ -313,7 +313,10 @@ and cross-surface leverage rather than experiment order.
 - **Evidence:** E-029 captured `no status | state: idle | revision: 1 | outcome:
 idle`. E-034 independently captured `no status status: ready | target:
 staging` and the 20-column `no status status: of`. The artifacts and exact
-  text captures were independently viewed.
+  text captures were independently viewed. The source-level reproduction traced
+  the prefix to `AppShell` wrapping an already-populated `StatusBar` as an empty
+  outer bar; the regression matrix now covers the empty, populated, compact,
+  Unicode, disabled, absent-value, accessibility, and native-output paths.
 - **Affected area:** UI catalogue `StatusBar`, AppShell compact status region,
   accessibility/name projection, and responsive examples.
 - **Severity / priority:** P2 / high-leverage small correctness fix.
@@ -323,7 +326,8 @@ staging` and the 20-column `no status status: of`. The artifacts and exact
   when the visual representation truncates.
 - **Originating experiments:** E-029, E-034.
 - **Independent evidence:** 2 independent apps plus viewed wide/20-column
-  artifacts.
+  artifacts, with deterministic coverage in
+  `packages/sytui-ui/test/status.test.ts` for direct and shell-mounted bars.
 - **OpenTUI comparison:** No equivalent StatusBar abstraction was exercised.
 - **Validation criteria:** Empty, one-item, multi-item, compact, wide, 20-column,
   Unicode, disabled/absent value, and accessibility captures prove the empty

@@ -1,4 +1,5 @@
 import {
+  createElement,
   createViewportElement,
   View as NativeView,
   type UIChild,
@@ -166,9 +167,7 @@ function renderAppShell(props: AppShellProps & { readonly columns: number }): UI
           style: { layout: { overflow: "scroll" } },
         });
   const footer =
-    statusBar === undefined
-      ? undefined
-      : StatusBar({ id: suffixedId(id, "status"), label: statusBarLabel, children: statusBar });
+    statusBar === undefined ? undefined : createStatusFooter(statusBar, id, statusBarLabel);
   const chromeAdmission = resolveShellChromeAdmission(
     compact,
     safeRows,
@@ -196,10 +195,52 @@ function renderAppShell(props: AppShellProps & { readonly columns: number }): UI
       ...shellSemantics(sourceSemantics, label),
       ...withRelationships(
         undefined,
-        shellRelationships(id, chromeAdmission, navigation, narrow, sidebarNarrowMode, sidebarOpen),
+        shellRelationships(
+          id,
+          chromeAdmission,
+          navigation,
+          narrow,
+          sidebarNarrowMode,
+          sidebarOpen,
+          footer,
+        ),
       ),
     },
   });
+}
+
+function createStatusFooter(statusBar: UIChild, id: UIKey | undefined, label: string): UIElement {
+  if (!isStatusElement(statusBar)) {
+    return StatusBar({ id: suffixedId(id, "status"), label, children: statusBar });
+  }
+  if (statusBar.props.id !== undefined || id === undefined) return statusBar;
+  return createElement(
+    statusBar.kind,
+    { ...statusBar.props, id: suffixedId(id, "status") },
+    statusBar.children,
+    statusBar.key,
+  );
+}
+
+function isStatusElement(value: UIChild): value is UIElement {
+  if (!isUiElement(value)) return false;
+  const semantics = value.props.semantics;
+  return isPropRecord(semantics) && semantics.role === "status";
+}
+
+function isUiElement(value: UIChild): value is UIElement {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    "kind" in value &&
+    "props" in value &&
+    "children" in value
+  );
+}
+
+function isPropRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function createNavigation(
@@ -361,6 +402,7 @@ function shellRelationships(
   narrow: boolean,
   sidebarNarrowMode: "drawer" | "stack",
   sidebarOpen: boolean,
+  footer: UIElement | undefined,
 ): readonly UIKey[] {
   const navigationRelationship =
     navigation === undefined || (narrow && sidebarNarrowMode === "drawer" && !sidebarOpen)
@@ -372,8 +414,19 @@ function shellRelationships(
     ...navigationRelationship,
     suffixedId(id, "content"),
     ...(admission.legend ? [suffixedId(id, "legend")] : []),
-    ...(admission.status ? [suffixedId(id, "status")] : []),
+    ...(admission.status ? [statusFooterId(id, footer)] : []),
   ].filter(isDefined);
+}
+
+function statusFooterId(id: UIKey | undefined, footer: UIElement | undefined): UIKey | undefined {
+  const supplied = footer?.props.id;
+  if (
+    supplied !== undefined &&
+    (typeof supplied === "string" || typeof supplied === "number" || typeof supplied === "bigint")
+  ) {
+    return supplied;
+  }
+  return suffixedId(id, "status");
 }
 
 function responsiveChildren(props: AppShellProps): readonly UIChild[] {
