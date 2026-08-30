@@ -208,14 +208,17 @@ function createActions(
       update((state) => ({ ...state, status: "saved" }));
     },
     "console.palette.open": () => {
+      focusInput(controllers.paletteQuery);
       update((state) => ({ ...state, paletteOpen: true, status: "ready" }));
     },
     "console.palette.close": () => {
+      blurInput(controllers.paletteQuery);
       update((state) => ({ ...state, paletteOpen: false, status: "ready" }));
     },
     "command-palette.execute": (context) => {
       const selected = requireController(dispatchControllerAction(controllers.palette, context));
       const commandId = selected.snapshot.items[selected.snapshot.activeIndex]?.id;
+      blurInput(controllers.paletteQuery);
       update((state) => ({
         ...state,
         paletteOpen: false,
@@ -240,6 +243,16 @@ function createActions(
       scrollActivityTo(controllers.activity, update, ACTIVITY_COUNT - ACTIVITY_VIEWPORT_ROWS),
     "selection.scroll": (context) =>
       scrollActivity(controllers.activity, update, scrollDelta(context)),
+    "table.selection.previous": () => moveTableSelection(controllers.table, "selection.previous"),
+    "table.selection.next": () => moveTableSelection(controllers.table, "selection.next"),
+    "table.selection.first": () => moveTableSelection(controllers.table, "selection.first"),
+    "table.selection.last": () => moveTableSelection(controllers.table, "selection.last"),
+    "table.selection.scroll": (context) => {
+      const result = dispatchControllerAction(controllers.table, context, {
+        delta: tableScrollDelta(context),
+      });
+      requireController(result);
+    },
     "table.select": (context) => {
       const selected = requireController(dispatchControllerAction(controllers.table, context));
       const item = selected.snapshot.items[selected.snapshot.activeIndex];
@@ -249,6 +262,21 @@ function createActions(
       }
     },
   });
+}
+
+function moveTableSelection(
+  controller: TableController,
+  commandId: "selection.first" | "selection.last" | "selection.next" | "selection.previous",
+): void {
+  requireController(controller.dispatch({ kind: "command", commandId }));
+}
+
+function tableScrollDelta(context: UIActionContext): number {
+  const deltaRow = context.pointer?.deltaRow;
+  if (deltaRow !== undefined && Number.isFinite(deltaRow) && deltaRow !== 0) {
+    return deltaRow > 0 ? 1 : -1;
+  }
+  return 1;
 }
 
 function scrollDelta(context: UIActionContext): number {
@@ -612,7 +640,16 @@ function dispatchClipboardKey(
 }
 
 function focusEditor(controller: TextInputController, _context: UIActionContext): void {
+  focusInput(controller);
+}
+
+function focusInput(controller: TextInputController): void {
   const result = controller.dispatch({ kind: "command", commandId: "input.focus" });
+  if (!result.ok) throw new Error(result.error.remedy);
+}
+
+function blurInput(controller: TextInputController): void {
+  const result = controller.dispatch({ kind: "command", commandId: "input.blur" });
   if (!result.ok) throw new Error(result.error.remedy);
 }
 

@@ -6,6 +6,7 @@ import {
   createActionBinding,
   Dialog,
   Editor,
+  KeyboardLegend,
   Markdown,
   Panel,
   Stack,
@@ -22,6 +23,13 @@ import type { AgentConsoleControllers, AgentConsoleState } from "./model.ts";
 const ACTIVITY_COUNT = 10_000;
 const ACTIVITY_VIEWPORT_ROWS = 8;
 const DEFAULT_VIEWPORT = Object.freeze({ columns: 80, rows: 24 });
+const HEADER_ROWS = 2;
+const LEGEND_ROWS = 6;
+const COMPACT_LEGEND_ROWS = 6;
+const ACTIVITY_RENDER_ROWS = ACTIVITY_VIEWPORT_ROWS + 2;
+const NARROW_BREAKPOINT = 40;
+const COMPACT_BREAKPOINT = 80;
+const NARROW_TABLE_BREAKPOINT = 60;
 
 const TABLE_COLUMNS: readonly TableColumn[] = Object.freeze([
   Object.freeze({ id: "job", label: "job" }),
@@ -34,6 +42,43 @@ const TABLE_ROWS: readonly TableRow[] = Object.freeze([
   Object.freeze({ id: 102n, cells: ["tests", "running", "8s"], commandId: "table.select" }),
   Object.freeze({ id: 103n, cells: ["release", "queued", "--"], commandId: "table.select" }),
   Object.freeze({ id: 104n, cells: ["docs", "ready", "3s"], commandId: "table.select" }),
+]);
+const COMPACT_TABLE_COLUMNS: readonly TableColumn[] = Object.freeze(TABLE_COLUMNS.slice(0, 1));
+const COMPACT_TABLE_ROWS: readonly TableRow[] = Object.freeze(
+  TABLE_ROWS.map((row) => Object.freeze({ ...row, cells: [row.cells[0] ?? ""] })),
+);
+
+const TABLE_NAVIGATION_BINDINGS = Object.freeze([
+  createActionBinding({
+    commandId: "table.selection.previous",
+    title: "previous run job",
+    keyboardRoutes: [{ keys: ["ArrowUp"] }, { keys: ["k"] }],
+    pointerRoutes: [],
+  }),
+  createActionBinding({
+    commandId: "table.selection.next",
+    title: "next run job",
+    keyboardRoutes: [{ keys: ["ArrowDown"] }, { keys: ["j"] }],
+    pointerRoutes: [],
+  }),
+  createActionBinding({
+    commandId: "table.selection.first",
+    title: "first run job",
+    keyboardRoutes: [{ keys: ["Home"] }],
+    pointerRoutes: [],
+  }),
+  createActionBinding({
+    commandId: "table.selection.last",
+    title: "last run job",
+    keyboardRoutes: [{ keys: ["End"] }],
+    pointerRoutes: [],
+  }),
+  createActionBinding({
+    commandId: "table.selection.scroll",
+    title: "scroll run jobs",
+    keyboardRoutes: [],
+    pointerRoutes: [{ gesture: "scroll", button: null }],
+  }),
 ]);
 
 const EDITOR_BINDINGS = Object.freeze([
@@ -60,20 +105,63 @@ const EDITOR_BINDINGS = Object.freeze([
   }),
 ]);
 
+const KEYBOARD_LEGEND_ITEMS = Object.freeze([
+  Object.freeze({
+    label: "open palette or dialog",
+    keys: ["Enter", "Space"],
+    description: "Open the focused command palette or confirmation dialog.",
+  }),
+  Object.freeze({
+    label: "close overlay or cancel note",
+    keys: ["Escape"],
+    description: "Close the focused overlay or cancel the note edit.",
+  }),
+  Object.freeze({
+    label: "move selection",
+    keys: ["ArrowUp", "ArrowDown", "j", "k"],
+    description: "Move through jobs or activity rows.",
+  }),
+  Object.freeze({
+    label: "jump selection",
+    keys: ["Home", "End"],
+    description: "Jump to the first or last visible activity row.",
+  }),
+  Object.freeze({
+    label: "focus run note",
+    keys: ["Control+Enter"],
+    description: "Focus the note editor.",
+  }),
+  Object.freeze({
+    label: "save run note",
+    keys: ["Control+S"],
+    description: "Save the current note.",
+  }),
+]);
+
 export function renderAgentConsoleView(
   state: AgentConsoleState,
   controllers: AgentConsoleControllers,
   context?: RenderContext,
 ): UIElement {
   const viewport = context?.viewport ?? DEFAULT_VIEWPORT;
+  const focused = focusedSurface(controllers);
+  const legendRows = legendHeight(viewport, focused);
+  const outputRows = Math.max(0, viewport.rows - HEADER_ROWS - legendRows);
   return Stack({
     id: 1n,
     label: "agent console",
     direction: "column",
-    style: { layout: { width: { kind: "percent", basisPoints: 10_000 }, overflow: "clip" } },
+    style: {
+      layout: {
+        width: { kind: "percent", basisPoints: 10_000 },
+        height: { kind: "cells", value: Math.max(0, viewport.rows) },
+        overflow: "clip",
+      },
+    },
     children: [
       renderHeader(viewport),
-      renderOutputPanel(state, controllers, viewport),
+      renderOutputPanel(state, controllers, viewport, outputRows, focused),
+      renderKeyboardLegend(controllers, viewport, legendRows, focused),
       renderConfirmationDialog(controllers),
       renderCommandPalette(state, controllers),
     ],
@@ -81,26 +169,46 @@ export function renderAgentConsoleView(
 }
 
 function renderHeader(viewport: { readonly columns: number; readonly rows: number }): UIElement {
-  return Stack({
-    id: 2n,
-    label: "console header",
+  const narrow = viewport.columns < NARROW_BREAKPOINT;
+  const controls = Stack({
     direction: "row",
+    gap: 1,
     children: [
-      Text({ id: 3n, text: "agent console", tone: "accent" }),
-      Text({ id: 4n, text: `  ${viewport.columns}x${viewport.rows}`, tone: "muted" }),
       Button({
         id: 5n,
         label: "open command palette",
         commandId: "console.palette.open",
-        children: Text({ text: "commands" }),
+        style: { layout: { height: { kind: "cells", value: 1 }, overflow: "clip" } },
+        children: Text({ text: narrow ? "cmd" : "commands" }),
       }),
       Button({
         id: 6n,
         label: "open confirmation dialog",
         commandId: "console.dialog.open",
-        children: Text({ text: "confirm" }),
+        style: { layout: { height: { kind: "cells", value: 1 }, overflow: "clip" } },
+        children: Text({ text: narrow ? "ok" : "confirm" }),
       }),
     ],
+  });
+  return Stack({
+    id: 2n,
+    label: "console header",
+    direction: "row",
+    gap: narrow ? 1 : undefined,
+    style: {
+      layout: {
+        width: { kind: "percent", basisPoints: 10_000 },
+        height: { kind: "cells", value: HEADER_ROWS },
+        overflow: "clip",
+      },
+    },
+    children: narrow
+      ? [Text({ id: 3n, text: "console", tone: "accent" }), controls]
+      : [
+          Text({ id: 3n, text: "agent console", tone: "accent" }),
+          Text({ id: 4n, text: `  ${viewport.columns}x${viewport.rows}`, tone: "muted" }),
+          controls,
+        ],
   });
 }
 
@@ -108,78 +216,72 @@ function renderOutputPanel(
   state: AgentConsoleState,
   controllers: AgentConsoleControllers,
   viewport: { readonly columns: number; readonly rows: number },
+  outputRows: number,
+  focused: boolean,
 ): UIElement {
-  return Panel({
-    id: 10n,
-    label: "agent output",
-    style: {
-      layout: {
-        width: { kind: "percent", basisPoints: 10_000 },
-        height: { kind: "fraction", weight: 1 },
-        overflow: "clip",
-      },
-    },
-    children: [
+  const compact = viewport.columns < COMPACT_BREAKPOINT;
+  const narrowTable = viewport.columns < NARROW_TABLE_BREAKPOINT;
+  const workspaceRows = workspaceHeight(viewport, outputRows, focused);
+  const summaryRows = outputRows >= 2 && !compact ? 2 : outputRows > 0 ? 1 : 0;
+  let remainingRows = Math.max(0, outputRows);
+  const children: UIElement[] = [];
+  if (summaryRows > 0) {
+    children.push(
       Markdown({
         id: 11n,
         label: "run summary",
-        source: "**latest run** is ready\n\nstreaming output is retained by key",
+        source: compact
+          ? "**run** is ready"
+          : "**latest run** is ready\n\nstreaming output is retained by key",
+        style: { layout: { height: { kind: "cells", value: summaryRows }, overflow: "clip" } },
       }),
+    );
+    remainingRows -= summaryRows;
+  }
+  const codeRows = 3;
+  const includeCode =
+    !compact &&
+    workspaceRows > 0 &&
+    remainingRows >= codeRows + workspaceRows + (viewport.columns >= COMPACT_BREAKPOINT ? 1 : 0);
+  if (includeCode) {
+    children.push(
       CodeBlock({
         id: 12n,
         label: "run command",
         language: "typescript",
         code: 'await run({\n  target: "release",\n});',
-        maxLines: 5,
+        maxLines: codeRows,
+        style: { layout: { height: { kind: "cells", value: codeRows }, overflow: "clip" } },
       }),
-      Stack({
-        direction: "row",
-        style: { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
-        children: [
-          Stack({
-            direction: "column",
-            style: { layout: { width: { kind: "percent", basisPoints: 5_000 } } },
-            children: [
-              Table({
-                id: 15n,
-                label: "run jobs",
-                columns: TABLE_COLUMNS,
-                rows: TABLE_ROWS,
-                controller: controllers.table,
-                viewportColumns: Math.max(1, Math.floor(viewport.columns / 2)),
-                navigation: true,
-              }),
-              controllers.editorRef.attach(
-                Editor({
-                  label: "run note",
-                  placeholder: "write a note",
-                  controller: controllers.editor,
-                  height: 3,
-                  bindings: EDITOR_BINDINGS,
-                  saveCommandId: "editor.save",
-                  cancelCommandId: "editor.cancel",
-                }),
-              ),
-            ],
-          }),
-          Transcript({
-            id: 13n,
-            controller: controllers.transcript,
-            label: "agent transcript",
-            maxMaterialized: 24,
-            followTail: true,
-          }),
-        ],
-      }),
+    );
+    remainingRows -= codeRows;
+  }
+  if (workspaceRows > 0 && remainingRows >= workspaceRows) {
+    children.push(renderWorkspace(controllers, viewport, narrowTable, workspaceRows));
+    remainingRows -= workspaceRows;
+  }
+  const includeActivity =
+    viewport.columns >= NARROW_BREAKPOINT && remainingRows >= ACTIVITY_RENDER_ROWS;
+  if (includeActivity) {
+    children.push(
       VirtualizedList({
         id: 14n,
         source: activityDataSource(),
         viewport: { columns: Math.max(1, viewport.columns), rows: ACTIVITY_VIEWPORT_ROWS },
         controller: controllers.activity,
         label: "activity list",
+        emptyLabel: "no activity rows",
         overscan: 2,
         renderItem: (item) => Text({ text: item }),
+        style: {
+          layout: { height: { kind: "cells", value: ACTIVITY_RENDER_ROWS }, overflow: "clip" },
+        },
       }),
+    );
+    remainingRows -= ACTIVITY_RENDER_ROWS;
+  }
+  if (viewport.columns >= COMPACT_BREAKPOINT && remainingRows > 0) {
+    children.push(
       StatusBar({
         id: 17n,
         label: "run status",
@@ -189,9 +291,236 @@ function renderOutputPanel(
           { id: 20n, label: "trimmed", value: state.streamTrimmed, tone: "muted" },
           { id: 21n, label: "rows", value: ACTIVITY_COUNT, tone: "muted" },
         ],
+        style: { layout: { height: { kind: "cells", value: 1 }, overflow: "clip" } },
+      }),
+    );
+  }
+  return Panel({
+    id: 10n,
+    label: "agent output",
+    style: {
+      layout: {
+        width: { kind: "percent", basisPoints: 10_000 },
+        height: { kind: "cells", value: outputRows },
+        overflow: "clip",
+      },
+    },
+    children,
+  });
+}
+
+function renderWorkspace(
+  controllers: AgentConsoleControllers,
+  viewport: { readonly columns: number; readonly rows: number },
+  narrowTable: boolean,
+  workspaceRows: number,
+): UIElement {
+  const narrow = viewport.columns < NARROW_BREAKPOINT;
+  const leftBasis = narrow ? 3_500 : 5_000;
+  return Stack({
+    direction: "row",
+    style: {
+      layout: {
+        width: { kind: "percent", basisPoints: 10_000 },
+        height: { kind: "cells", value: workspaceRows },
+        overflow: "clip",
+      },
+    },
+    children: [
+      renderRunJobsAndNote(controllers, viewport, narrowTable, workspaceRows, leftBasis),
+      renderTranscript(controllers, workspaceRows),
+    ],
+  });
+}
+
+function renderRunJobsAndNote(
+  controllers: AgentConsoleControllers,
+  viewport: { readonly columns: number; readonly rows: number },
+  narrowTable: boolean,
+  workspaceRows: number,
+  widthBasisPoints: number,
+): UIElement {
+  const editorRows = workspaceRows >= 9 ? 3 : workspaceRows >= 8 ? 2 : 1;
+  const tableRows = 5;
+  const columns = Math.max(1, Math.floor((viewport.columns * widthBasisPoints) / 10_000));
+  return Stack({
+    direction: "column",
+    style: {
+      layout: {
+        width: { kind: "percent", basisPoints: widthBasisPoints },
+        height: { kind: "cells", value: workspaceRows },
+        overflow: "clip",
+      },
+    },
+    children: [
+      Stack({
+        direction: "column",
+        style: { layout: { height: { kind: "cells", value: tableRows }, overflow: "clip" } },
+        children: Table({
+          id: 15n,
+          label: "run jobs",
+          rows: narrowTable ? COMPACT_TABLE_ROWS : TABLE_ROWS,
+          controller: controllers.table,
+          viewportColumns: columns,
+          emptyLabel: "no run jobs",
+          ...(narrowTable ? { columns: COMPACT_TABLE_COLUMNS } : { columns: TABLE_COLUMNS }),
+          navigation: false,
+          bindings: TABLE_NAVIGATION_BINDINGS,
+          style: { layout: { height: { kind: "cells", value: tableRows }, overflow: "clip" } },
+        }),
+      }),
+      controllers.editorRef.attach(
+        Editor({
+          label: "run note",
+          placeholder: "write a note",
+          controller: controllers.editor,
+          columns,
+          height: editorRows,
+          style: {
+            layout: {
+              width: { kind: "percent", basisPoints: 10_000 },
+              height: { kind: "cells", value: editorRows },
+              overflow: "clip",
+            },
+          },
+          bindings: EDITOR_BINDINGS,
+          saveCommandId: "editor.save",
+          cancelCommandId: "editor.cancel",
+        }),
+      ),
+      Stack({
+        direction: "row",
+        gap: 1,
+        style: { layout: { height: { kind: "cells", value: 1 }, overflow: "clip" } },
+        children: [
+          Button({
+            id: 16n,
+            label: "save run note",
+            commandId: "editor.save",
+            style: { layout: { height: { kind: "cells", value: 1 }, overflow: "clip" } },
+            children: Text({ text: viewport.columns < NARROW_BREAKPOINT ? "S" : "save" }),
+          }),
+          Button({
+            id: 22n,
+            label: "cancel run note",
+            commandId: "editor.cancel",
+            style: { layout: { height: { kind: "cells", value: 1 }, overflow: "clip" } },
+            children: Text({ text: viewport.columns < NARROW_BREAKPOINT ? "C" : "cancel" }),
+          }),
+        ],
       }),
     ],
   });
+}
+
+function renderTranscript(controllers: AgentConsoleControllers, workspaceRows: number): UIElement {
+  const maxMaterialized = controllers.transcript.snapshot.trimmed > 0 ? 2 : 1;
+  return Transcript({
+    id: 13n,
+    controller: controllers.transcript,
+    label: "agent transcript",
+    maxMaterialized,
+    followTail: true,
+    emptyLabel: "no streamed output yet",
+    style: {
+      layout: {
+        width: { kind: "percent", basisPoints: 10_000 },
+        height: { kind: "cells", value: workspaceRows },
+        overflow: "clip",
+      },
+    },
+  });
+}
+
+function renderKeyboardLegend(
+  controllers: AgentConsoleControllers,
+  viewport: { readonly columns: number; readonly rows: number },
+  legendRows: number,
+  focused: boolean,
+): UIElement {
+  return KeyboardLegend({
+    id: 40n,
+    label: "console shortcuts",
+    columns: viewport.columns,
+    expanded: focused || viewport.columns >= 80,
+    focused,
+    items: KEYBOARD_LEGEND_ITEMS,
+    emptyLabel: "no console shortcuts",
+    ...(viewport.columns < COMPACT_BREAKPOINT ? { children: compactLegendChildren() } : {}),
+    style: {
+      layout: {
+        width: { kind: "percent", basisPoints: 10_000 },
+        height: { kind: "cells", value: legendRows },
+        overflow: "clip",
+      },
+    },
+  });
+}
+
+function compactLegendChildren(): UIElement {
+  const visuals = [
+    "Enter/Space open",
+    "Esc close overlay",
+    "Up/Down move",
+    "Home/End jump",
+    "Ctrl+Enter focus",
+    "Ctrl+S save",
+  ];
+  return Stack({
+    direction: "column",
+    style: {
+      layout: {
+        width: { kind: "percent", basisPoints: 10_000 },
+        height: { kind: "cells", value: COMPACT_LEGEND_ROWS },
+        overflow: "clip",
+      },
+    },
+    children: KEYBOARD_LEGEND_ITEMS.map((item, index) =>
+      Text({
+        text: visuals[index] ?? item.label,
+        label: item.label,
+        style: {
+          layout: {
+            width: { kind: "percent", basisPoints: 10_000 },
+            height: { kind: "cells", value: 1 },
+            overflow: "clip",
+          },
+        },
+        semantics: {
+          role: "listitem",
+          name: item.label,
+          value: item.keys.join(" / "),
+          description: item.description,
+        },
+      }),
+    ),
+  });
+}
+
+function focusedSurface(controllers: AgentConsoleControllers): boolean {
+  return (
+    controllers.editor.snapshot.focused ||
+    controllers.paletteQuery.snapshot.focused ||
+    controllers.dialog.snapshot.open
+  );
+}
+
+function legendHeight(
+  viewport: { readonly columns: number; readonly rows: number },
+  _focused: boolean,
+): number {
+  if (viewport.columns < COMPACT_BREAKPOINT) return Math.min(COMPACT_LEGEND_ROWS, viewport.rows);
+  return Math.min(LEGEND_ROWS, viewport.rows);
+}
+
+function workspaceHeight(
+  viewport: { readonly columns: number; readonly rows: number },
+  outputRows: number,
+  focused: boolean,
+): number {
+  const desired =
+    viewport.columns >= COMPACT_BREAKPOINT ? 8 : focused ? 7 : outputRows >= 9 ? 9 : 7;
+  return outputRows >= desired ? desired : 0;
 }
 
 function renderConfirmationDialog(controllers: AgentConsoleControllers): UIElement {
@@ -242,6 +571,7 @@ function renderCommandPalette(
     queryController: controllers.paletteQuery,
     controller: controllers.palette,
     closeCommandId: "console.palette.close",
+    emptyLabel: "no matching console commands",
     items: [
       { id: "command.open", label: "open run", commandId: "command-palette.execute" },
       { id: "command.follow", label: "follow transcript", commandId: "command-palette.execute" },

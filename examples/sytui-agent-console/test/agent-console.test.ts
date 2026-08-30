@@ -419,7 +419,93 @@ describe("agent console consumer", () => {
     model.dispose();
   });
 
-  it("moves the activity window for navigation actions", async () => {
+  it("keeps shortcuts complete and expands them around focused note actions", async () => {
+    const model = createAgentConsoleModel();
+    const renderer = testRender(model.source, rendererOptions(model, { columns: 20, rows: 16 }));
+    const clickAccessible = async (name: string): Promise<void> => {
+      const node = renderer.screen.getByRole("textbox", { name });
+      const nodeId = BigInt(node.nodeId ?? "");
+      const region = requireValue(
+        renderer.output.interaction.hitRegions.find((candidate) =>
+          matchesNodeId(candidate.ownerId, candidate.targetId, nodeId),
+        ),
+        `${name} was not hit-testable`,
+      );
+      expect((await renderer.user.click(region.rect.column, region.rect.row)).ok).toBe(true);
+    };
+
+    const shortcuts = renderer.screen.getByRole("list", { name: "console shortcuts" });
+    expect(shortcuts.node.value).toBe("6 shortcuts");
+    for (const name of [
+      "open palette or dialog",
+      "close overlay or cancel note",
+      "move selection",
+      "jump selection",
+      "focus run note",
+      "save run note",
+    ]) {
+      expect(renderer.screen.getByRole("listitem", { name })).toMatchObject({ name });
+    }
+    expect(shortcuts.node.state.expanded).toBe(false);
+
+    await clickAccessible("run note");
+    await renderer.user.idle();
+    expect(model.controllers.editor.snapshot.focused).toBe(true);
+    expect(
+      renderer.output.accessibility.nodes.find((node) => node.name === "console shortcuts")?.state
+        .expanded,
+    ).toBe(true);
+
+    const save = renderer.screen.getByRole("button", { name: "save run note" });
+    const saveId = BigInt(save.nodeId ?? "");
+    const saveRegion = requireValue(
+      renderer.output.interaction.hitRegions.find((candidate) =>
+        matchesNodeId(candidate.ownerId, candidate.targetId, saveId),
+      ),
+      "save run note was not hit-testable",
+    );
+    expect((await renderer.user.click(saveRegion.rect.column, saveRegion.rect.row)).ok).toBe(true);
+    await renderer.user.idle();
+    expect(model.source.getSnapshot().status).toBe("saved");
+    const cancel = renderer.screen.getByRole("button", { name: "cancel run note" });
+    const cancelId = BigInt(cancel.nodeId ?? "");
+    const cancelRegion = requireValue(
+      renderer.output.interaction.hitRegions.find((candidate) =>
+        matchesNodeId(candidate.ownerId, candidate.targetId, cancelId),
+      ),
+      "cancel run note was not hit-testable",
+    );
+    expect((await renderer.user.click(cancelRegion.rect.column, cancelRegion.rect.row)).ok).toBe(
+      true,
+    );
+    await renderer.user.idle();
+    expect(model.source.getSnapshot().status).toBe("ready");
+    expect(model.controllers.editor.snapshot.focused).toBe(false);
+
+    expect(renderer.dispose().ok).toBe(true);
+    model.dispose();
+  });
+
+  it("keeps streamed tails anchored after the transcript receives new lines", async () => {
+    const model = createAgentConsoleModel();
+    const renderer = testRender(model.source, rendererOptions(model, { columns: 80, rows: 32 }));
+
+    model.appendStreamChunk("first tail\n");
+    model.flushStream();
+    await model.source.whenIdle();
+    await renderer.user.idle();
+    expect(renderer.screen.text).toContain("first tail");
+
+    model.appendStreamChunk("latest tail\n");
+    await model.source.whenIdle();
+    await renderer.user.idle();
+    expect(renderer.screen.text).toContain("latest tail");
+
+    expect(renderer.dispose().ok).toBe(true);
+    model.dispose();
+  });
+
+  it("moves table selection and activity windows for navigation actions", async () => {
     const model = createAgentConsoleModel();
     const renderer = testRender(model.source, rendererOptions(model, { columns: 80, rows: 32 }));
 
@@ -432,19 +518,31 @@ describe("agent console consumer", () => {
       "active run jobs row was not hit-testable",
     );
     await renderer.user.click(table.rect.column, table.rect.row);
-    const initialFrame = captureFrameText(renderer.frame);
-
     expect((await renderer.user.keyboard("ArrowDown")).ok).toBe(true);
     await renderer.user.idle();
-    expect(model.controllers.activity.snapshot.offset).toBe(1);
-    expect(captureFrameText(renderer.frame)).not.toBe(initialFrame);
+    expect(model.controllers.table.snapshot.activeIndex).toBe(1);
 
-    expect((await renderer.user.keyboard("ArrowUp")).ok).toBe(true);
-    expect(model.controllers.activity.snapshot.offset).toBe(0);
-    expect((await renderer.user.keyboard("End")).ok).toBe(true);
-    expect(model.controllers.activity.snapshot.offset).toBe(9_992);
-    expect((await renderer.user.keyboard("Home")).ok).toBe(true);
-    expect(model.controllers.activity.snapshot.offset).toBe(0);
+    await model.actions["table.selection.previous"]({
+      actionId: "table.selection.previous",
+      commandId: "table.selection.previous",
+      inputRoute: "programmatic",
+      nodeId: "15",
+    });
+    expect(model.controllers.table.snapshot.activeIndex).toBe(0);
+    await model.actions["table.selection.last"]({
+      actionId: "table.selection.last",
+      commandId: "table.selection.last",
+      inputRoute: "programmatic",
+      nodeId: "15",
+    });
+    expect(model.controllers.table.snapshot.activeIndex).toBe(3);
+    await model.actions["table.selection.first"]({
+      actionId: "table.selection.first",
+      commandId: "table.selection.first",
+      inputRoute: "programmatic",
+      nodeId: "15",
+    });
+    expect(model.controllers.table.snapshot.activeIndex).toBe(0);
 
     await model.actions["virtualization.scroll"]({
       actionId: "virtualization.scroll",
