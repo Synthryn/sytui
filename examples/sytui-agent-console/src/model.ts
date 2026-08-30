@@ -186,6 +186,7 @@ function createActions(
   controllers: AgentConsoleControllers,
   update: StateUpdater,
 ): SytuiActionHandlers {
+  let editorFocusBeforePalette = false;
   return Object.freeze({
     "console.dialog.open": () => {
       requireController(controllers.dialog.open("console.dialog-open"));
@@ -208,17 +209,23 @@ function createActions(
       update((state) => ({ ...state, status: "saved" }));
     },
     "console.palette.open": () => {
+      editorFocusBeforePalette = controllers.editor.snapshot.focused;
+      if (editorFocusBeforePalette) blurInput(controllers.editor);
       focusInput(controllers.paletteQuery);
       update((state) => ({ ...state, paletteOpen: true, status: "ready" }));
     },
     "console.palette.close": () => {
       blurInput(controllers.paletteQuery);
+      if (editorFocusBeforePalette) focusInput(controllers.editor);
+      editorFocusBeforePalette = false;
       update((state) => ({ ...state, paletteOpen: false, status: "ready" }));
     },
     "command-palette.execute": (context) => {
       const selected = requireController(dispatchControllerAction(controllers.palette, context));
       const commandId = selected.snapshot.items[selected.snapshot.activeIndex]?.id;
       blurInput(controllers.paletteQuery);
+      if (editorFocusBeforePalette) focusInput(controllers.editor);
+      editorFocusBeforePalette = false;
       update((state) => ({
         ...state,
         paletteOpen: false,
@@ -226,7 +233,10 @@ function createActions(
       }));
     },
     "editor.save": () => update((state) => ({ ...state, status: "saved" })),
-    "editor.cancel": () => update((state) => ({ ...state, status: "ready" })),
+    "editor.cancel": () => {
+      blurInput(controllers.editor);
+      update((state) => ({ ...state, status: "ready" }));
+    },
     "editor.focus": (context) => focusEditor(controllers.editor, context),
     "input.focus": (context) => focusEditor(controllers.editor, context),
     "virtualization.scroll": (context) => {

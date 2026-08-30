@@ -247,7 +247,10 @@ function tableRows(options: TableRowsOptions): readonly UIElement[] {
           }),
           {
             disabled,
-            focusable: !disabled && index === activeIndex,
+            // Keep custom navigation routes live on the previously focused row
+            // while selection moves; otherwise a rerender leaves keyboard input
+            // on a row that no longer carries the route.
+            focusable: !disabled && (index === activeIndex || routedBindings !== undefined),
           },
         ),
         semantics: withRole(
@@ -259,7 +262,7 @@ function tableRows(options: TableRowsOptions): readonly UIElement[] {
           `row ${String(row.id)}`,
         ),
         bindings: [
-          ...(index === activeIndex && routedBindings !== undefined ? routedBindings : []),
+          ...(routedBindings ?? []),
           ...actionBindings(
             row.commandId ?? rowCommandId,
             `select row ${String(row.id)}`,

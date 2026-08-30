@@ -402,6 +402,40 @@ describe("agent console consumer", () => {
     await renderer.user.idle();
     expect(model.source.getSnapshot().paletteOpen).toBe(false);
 
+    const editorNode = renderer.screen.getByRole("textbox", { name: "run note" });
+    const editorId = BigInt(requireValue(editorNode.nodeId, "run note node was not identified"));
+    const editorRegion = requireValue(
+      renderer.output.interaction.hitRegions.find((candidate) =>
+        matchesNodeId(candidate.ownerId, candidate.targetId, editorId),
+      ),
+      "run note editor was not hit-testable",
+    );
+    expect((await renderer.user.click(editorRegion.rect.column, editorRegion.rect.row)).ok).toBe(
+      true,
+    );
+    await renderer.user.idle();
+    expect(model.controllers.editor.snapshot.focused).toBe(true);
+
+    const paletteRegion = requireValue(
+      renderer.output.interaction.hitRegions.find((candidate) => candidate.targetId === 5n),
+      "command palette button was not hit-testable",
+    );
+    expect((await renderer.user.click(paletteRegion.rect.column, paletteRegion.rect.row)).ok).toBe(
+      true,
+    );
+    await renderer.user.idle();
+    expect(model.controllers.editor.snapshot.focused).toBe(false);
+    expect(model.controllers.paletteQuery.snapshot.focused).toBe(true);
+    expect(renderer.screen.getByRole("dialog", { name: "command palette" })).toMatchObject({
+      role: "dialog",
+      name: "command palette",
+    });
+
+    expect((await renderer.user.keyboard("Escape")).ok).toBe(true);
+    await renderer.user.idle();
+    expect(model.controllers.paletteQuery.snapshot.focused).toBe(false);
+    expect(model.controllers.editor.snapshot.focused).toBe(true);
+
     const buttonRegion = renderer.output.interaction.hitRegions.find(
       (region) => region.targetId === 6n,
     );
@@ -417,6 +451,55 @@ describe("agent console consumer", () => {
 
     expect(renderer.dispose().ok).toBe(true);
     model.dispose();
+  });
+
+  it("keeps table keyboard and pointer scrolling routed after repeated moves", async () => {
+    for (const columns of [20, 80]) {
+      const model = createAgentConsoleModel();
+      const renderer = testRender(model.source, rendererOptions(model, { columns, rows: 32 }));
+      const tableRegion = (): { readonly column: number; readonly row: number } => {
+        const row = 101 + model.controllers.table.snapshot.activeIndex;
+        const node = renderer.screen.getByRole("row", { name: `row ${row}` });
+        const nodeId = BigInt(requireValue(node.nodeId, `row ${row} was not rendered`));
+        const region = requireValue(
+          renderer.output.interaction.hitRegions.find((candidate) =>
+            matchesNodeId(candidate.ownerId, candidate.targetId, nodeId),
+          ),
+          `row ${row} was not hit-testable at ${columns} columns`,
+        );
+        return { column: region.rect.column, row: region.rect.row };
+      };
+
+      const initial = tableRegion();
+      expect((await renderer.user.click(initial.column, initial.row)).ok).toBe(true);
+      for (const expected of [1, 2, 3]) {
+        expect((await renderer.user.keyboard("ArrowDown")).ok).toBe(true);
+        await renderer.user.idle();
+        expect(model.controllers.table.snapshot.activeIndex).toBe(expected);
+      }
+      for (const expected of [2, 1, 0]) {
+        expect((await renderer.user.keyboard("ArrowUp")).ok).toBe(true);
+        await renderer.user.idle();
+        expect(model.controllers.table.snapshot.activeIndex).toBe(expected);
+      }
+
+      for (const expected of [1, 2, 3]) {
+        const current = tableRegion();
+        const result = await renderer.user.pointer({
+          action: "wheel",
+          button: "none",
+          column: current.column,
+          row: current.row,
+          delta: 1,
+        });
+        expect(result.ok).toBe(true);
+        await renderer.user.idle();
+        expect(model.controllers.table.snapshot.activeIndex).toBe(expected);
+      }
+      expect(renderer.output.interaction.hitRegions.some((region) => region.visible)).toBe(true);
+      expect(renderer.dispose().ok).toBe(true);
+      model.dispose();
+    }
   });
 
   it("keeps shortcuts complete and expands them around focused note actions", async () => {
