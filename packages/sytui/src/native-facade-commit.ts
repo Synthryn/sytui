@@ -462,7 +462,7 @@ function publishNativeEvidence(
     return "published";
   }
   if (isRendererPublicationBusy(published.error)) return "busy";
-  if (isStaleNativePublication(published.error)) return "stale";
+  if (isDiscardableNativePublication(published.error)) return "stale";
   throw new Error(published.error.remedy);
 }
 
@@ -478,13 +478,17 @@ function isRendererPublicationBusy(error: {
   );
 }
 
-function isStaleNativePublication(error: {
+function isDiscardableNativePublication(error: {
   readonly operation: string;
+  readonly received: readonly string[];
   readonly remedy: string;
 }): boolean {
   return (
-    error.operation === "interaction.native.publish" &&
-    error.remedy ===
-      "discard stale native evidence or input and wait for the next committed sequence"
+    ((error.operation === "interaction.native.publish" ||
+      error.operation === "interaction.native.route") &&
+      error.remedy ===
+        "discard stale native evidence or input and wait for the next committed sequence") ||
+    (error.operation === "interaction.native.publish" &&
+      error.received.includes("bridge is closed"))
   );
 }

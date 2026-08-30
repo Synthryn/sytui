@@ -416,7 +416,6 @@ function createSytuiAppInternal<State>(
       inputBindings: configuredInputBindings,
       render,
       source: configuredSource,
-      styleEnvironment,
       theme,
     } = options;
     const advanced = options.advanced;
@@ -432,7 +431,7 @@ function createSytuiAppInternal<State>(
     let latestArtifacts: InputInteractionArtifactSnapshot | null = null;
     const renderParts = splitRenderOptions(render);
     const requestedStyleEnvironment = mergeStyleEnvironments(
-      styleEnvironment,
+      options.styleEnvironment,
       renderParts.styleEnvironment,
     );
     const styledMouseEnvironment = applyMouseCaptureStyle(requestedStyleEnvironment, advanced);
@@ -448,6 +447,7 @@ function createSytuiAppInternal<State>(
         inputAttachmentManager,
         configuredKeymap,
         () => currentInteraction?.snapshot.focusedNodeId ?? null,
+        () => currentInteraction?.artifacts ?? latestArtifacts,
         (artifacts) => {
           latestArtifacts = artifacts ?? latestArtifacts;
         },
