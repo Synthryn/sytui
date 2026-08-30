@@ -6,6 +6,7 @@ and cross-surface leverage rather than experiment order.
 
 ## BETA-003 - Establish equivalent host-backed large-list performance evidence
 
+- **Status:** FIXING.
 - **Problem:** E-014 reported seconds-long SyTUI large-list operations, but an
   independent reproduction measured the shipped SyTUI virtual-list model in
   4.0–5.5 ms and confirmed bounded reads/rows. Neither comparison is decisive:
@@ -38,6 +39,12 @@ and cross-surface leverage rather than experiment order.
   moves, pointer jump, resize storm, and 20-column output; warm median/p95
   phases and native memory; preserved lazy read/materialized-row bounds; viewed
   equivalent frames; independent reviewer confirms semantic parity.
+- **Correction evidence (2026-08-30):** The host witness now includes stream
+  revision and every visible row's identity/content, and rejects a missing or
+  empty native frame/output at each checkpoint. The external control interface
+  revision is `0.2` and requires the same semantic and native-frame witnesses.
+  Node 22 targeted tests pass; a warm 3-sample run completes all 227 operations
+  with 10,000 logical rows, 20-column output, and bounded 28-row materialization.
 
 ## BETA-004 - Finish cleanup after terminal output failure
 

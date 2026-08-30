@@ -25,9 +25,10 @@ quick diagnosis; it is not a performance gate.
 An external control must implement `LargeListControlAdapter` and use the exact
 fixture operations returned by `largeListControlOperations()`. Its `boundary`
 must be `"native-frame"`, it must keep one persistent host session for a run,
-and each returned `LargeListControlFrame` must include both a native frame hash
-and a semantic hash. Model-only or test-renderer-only controls are not
-equivalent to this benchmark boundary.
+and each returned `LargeListControlFrame` must include a native frame hash, a
+semantic hash, the stream revision, and visible row identities/content.
+Model-only or test-renderer-only controls are not equivalent to this benchmark
+boundary.
 
 No OpenTUI dependency is included in the repository. Until a control satisfies
 this interface, the host report deliberately marks the comparison as

@@ -1,5 +1,5 @@
 export const LARGE_LIST_FIXTURE_REVISION = "0.1" as const;
-export const LARGE_LIST_CONTROL_INTERFACE_REVISION = "0.1" as const;
+export const LARGE_LIST_CONTROL_INTERFACE_REVISION = "0.2" as const;
 
 export const LARGE_LIST_LOGICAL_ROWS = 10_000;
 export const LARGE_LIST_STREAM_UPDATES = 40;
@@ -34,12 +34,21 @@ export type LargeListControlOperation =
 export interface LargeListControlFrame {
   readonly operation: string;
   readonly viewport: LargeListViewport;
+  readonly streamRevision: number;
   readonly visibleStart: number;
   readonly visibleEnd: number;
   readonly materializedRows: number;
   readonly activeIndex: number;
+  readonly rows: readonly LargeListControlRow[];
   readonly semanticHash: string;
   readonly frameHash: string;
+  readonly nativeFrameHash: string;
+  readonly text: string;
+}
+
+export interface LargeListControlRow {
+  readonly index: number;
+  readonly key: string;
   readonly text: string;
 }
 

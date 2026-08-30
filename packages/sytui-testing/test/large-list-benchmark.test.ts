@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  LARGE_LIST_CONTROL_INTERFACE_REVISION,
   LARGE_LIST_FIXTURE,
   LARGE_LIST_POINTER_JUMP,
   largeListControlOperations,
@@ -13,6 +14,7 @@ describe("SyTUI host-backed large-list fixture", () => {
     validateLargeListFixture(LARGE_LIST_FIXTURE);
     const operations = largeListControlOperations();
 
+    expect(LARGE_LIST_CONTROL_INTERFACE_REVISION).toBe("0.2");
     expect(operations).toHaveLength(40 + 180 + 1 + 6);
     expect(operations.slice(0, 40)).toHaveLength(40);
     expect(operations.filter((operation) => operation.kind === "move")).toHaveLength(180);
@@ -37,6 +39,8 @@ describe("SyTUI host-backed large-list fixture", () => {
       comparison: "not-run",
       renderer: "native-component-test-host",
     });
+    expect(report.benchmarkRevision).toBe("0.2");
+    expect(report.hostBoundaryRevision).toBe("0.2");
     expect(report.fixture.logicalRows).toBeGreaterThanOrEqual(10_000);
     expect(report.operations).toBe(227);
     expect(report.semanticParity).toBe("verified");
@@ -57,12 +61,18 @@ describe("SyTUI host-backed large-list fixture", () => {
     expect(report.bounds.maxKeyReadsPerOperation).toBeLessThanOrEqual(28);
     expect(report.bounds.maxItemReadsPerOperation).toBeLessThanOrEqual(28);
     expect(report.frames.map((frame) => frame.viewport.columns)).toContain(20);
+    expect(report.frames.every((frame) => frame.nativeFrameHash.length > 0)).toBe(true);
+    expect(report.frames.every((frame) => frame.rows.length === frame.materializedRows)).toBe(true);
     const pointerFrame = report.frames.at(3);
     expect(pointerFrame).toBeDefined();
     expect(pointerFrame?.activeIndex).toBe(LARGE_LIST_POINTER_JUMP);
     expect(pointerFrame?.phase).toBe("pointer-jump");
     expect(pointerFrame?.visibleStart).toBeLessThanOrEqual(LARGE_LIST_POINTER_JUMP);
     expect(pointerFrame?.visibleEnd).toBeGreaterThan(LARGE_LIST_POINTER_JUMP);
+    const streamFrame = report.frames.find((frame) => frame.phase === "streaming");
+    expect(streamFrame?.streamRevision).toBe(40);
+    expect(streamFrame?.rows[0]).toEqual({ index: 0, key: "row-0", text: "row 0 update 40" });
+    expect(streamFrame?.semanticHash).not.toBe(report.frames[0]?.semanticHash);
     expect(report.frames.every((frame) => frame.semanticHash.length === 64)).toBe(true);
     expect(report.frames.every((frame) => frame.frameHash.length === 64)).toBe(true);
   }, 120_000);
