@@ -33,6 +33,7 @@ import {
   largeListFrameHash,
   largeListNativeFrameHash,
   largeListTextHash,
+  type LargeListControlFrame,
   type LargeListControlRow,
   type LargeListControlFrameData,
   type LargeListControlOperation,
@@ -42,6 +43,11 @@ import {
   largeListControlOperations,
   validateLargeListFixture,
 } from "./large-list-fixture.ts";
+import {
+  runLargeListControlProcess,
+  type LargeListControlProcessOptions,
+  type LargeListControlRunReport,
+} from "./large-list-control.ts";
 
 export const LARGE_LIST_BENCHMARK_REVISION = "0.2" as const;
 export const LARGE_LIST_HOST_BOUNDARY_REVISION = "0.2" as const;
@@ -96,6 +102,11 @@ export interface LargeListHostMemoryEvidence {
   readonly samplesBytes: readonly (number | null)[];
 }
 
+export interface LargeListHostRepresentativeFrames {
+  readonly wide: LargeListHostFrameEvidence;
+  readonly narrow: LargeListHostFrameEvidence;
+}
+
 export interface LargeListHostBenchmarkReport {
   readonly benchmarkRevision: typeof LARGE_LIST_BENCHMARK_REVISION;
   readonly hostBoundaryRevision: typeof LARGE_LIST_HOST_BOUNDARY_REVISION;
@@ -109,12 +120,18 @@ export interface LargeListHostBenchmarkReport {
     readonly renderer: "native-component-test-host";
     readonly fixtureRevision: typeof LARGE_LIST_FIXTURE_REVISION;
     readonly controlInterfaceRevision: typeof LARGE_LIST_CONTROL_INTERFACE_REVISION;
-    readonly comparison: "not-run";
+    readonly comparison: "verified";
   }>;
   readonly phases: Readonly<Record<LargeListHostPhase, LargeListHostPhaseEvidence>>;
   readonly bounds: LargeListHostBounds;
   readonly memory: LargeListHostMemoryEvidence;
   readonly frames: readonly LargeListHostFrameEvidence[];
+  readonly representativeFrames: LargeListHostRepresentativeFrames;
+  readonly controlRepresentativeFrames: Readonly<{
+    readonly wide: LargeListControlFrame;
+    readonly narrow: LargeListControlFrame;
+  }>;
+  readonly control: LargeListControlRunReport;
   readonly semanticParity: "verified";
 }
 
@@ -125,6 +142,10 @@ export interface LargeListHostBenchmarkOptions {
   readonly environment?: BenchmarkEnvironmentOptions;
   readonly nowMicros?: () => number;
   readonly sampleResources?: boolean;
+  readonly controlExecutable?: LargeListControlProcessOptions["controlExecutable"];
+  readonly controlArguments?: LargeListControlProcessOptions["controlArguments"];
+  readonly controlCwd?: LargeListControlProcessOptions["controlCwd"];
+  readonly controlTimeoutMs?: LargeListControlProcessOptions["controlTimeoutMs"];
 }
 
 interface LargeListRow {
@@ -765,6 +786,68 @@ function mergeFrames(
   }
 }
 
+function representativeHostFrames(
+  frames: readonly LargeListHostFrameEvidence[],
+): LargeListHostRepresentativeFrames {
+  const wide = frames.find((frame: LargeListHostFrameEvidence) => frame.viewport.columns === 80);
+  const narrow = frames.find((frame: LargeListHostFrameEvidence) => frame.viewport.columns === 20);
+  if (wide === undefined || narrow === undefined) {
+    throw new Error("large-list host did not capture wide and narrow representative frames");
+  }
+  return Object.freeze({ narrow, wide });
+}
+
+function representativeControlFrames(frames: readonly LargeListControlFrame[]): Readonly<{
+  readonly wide: LargeListControlFrame;
+  readonly narrow: LargeListControlFrame;
+}> {
+  let wide: LargeListControlFrame | undefined;
+  let narrow: LargeListControlFrame | undefined;
+  for (const frame of frames) {
+    if (frame.viewport.columns === 80 && wide === undefined) wide = frame;
+    if (frame.viewport.columns === 20 && narrow === undefined) narrow = frame;
+  }
+  if (wide === undefined || narrow === undefined) {
+    throw new Error("large-list control did not capture wide and narrow representative frames");
+  }
+  return Object.freeze({ narrow, wide });
+}
+
+function assertCrossHostSemanticParity(
+  hostFrames: readonly LargeListHostFrameEvidence[],
+  controlFrames: LargeListControlRunReport["frames"],
+): void {
+  if (hostFrames.length !== controlFrames.length) {
+    throw new Error("large-list cross-host semantic parity has mismatched checkpoints");
+  }
+  for (let index = 0; index < hostFrames.length; index += 1) {
+    const host = hostFrames[index];
+    const control = controlFrames[index];
+    if (host === undefined || control === undefined) {
+      throw new Error("large-list cross-host semantic parity checkpoint is missing");
+    }
+    if (
+      host.operation !== control.operation ||
+      !sameViewport(host.viewport, control.viewport) ||
+      host.streamRevision !== control.streamRevision ||
+      host.visibleStart !== control.visibleStart ||
+      host.visibleEnd !== control.visibleEnd ||
+      host.materializedRows !== control.materializedRows ||
+      host.activeIndex !== control.activeIndex ||
+      host.semanticHash !== control.semanticHash ||
+      host.rows.length !== control.rows.length ||
+      host.rows.some(
+        (row, rowIndex) =>
+          row.index !== control.rows[rowIndex]?.index ||
+          row.key !== control.rows[rowIndex]?.key ||
+          row.text !== control.rows[rowIndex]?.text,
+      )
+    ) {
+      throw new Error(`large-list cross-host semantic parity failed at ${host.operation}`);
+    }
+  }
+}
+
 export async function runLargeListHostBenchmark(
   options: LargeListHostBenchmarkOptions = {},
 ): Promise<LargeListHostBenchmarkReport> {
@@ -809,10 +892,25 @@ export async function runLargeListHostBenchmark(
     PHASES.map((phase) => [phase, phaseEvidence(phaseTimings[phase])]),
   ) as Record<LargeListHostPhase, LargeListHostPhaseEvidence>;
   const allRss = rssSamples.filter((value): value is number => value !== null);
+  const controlResult = await runLargeListControlProcess({
+    controlArguments: options.controlArguments,
+    controlCwd: options.controlCwd,
+    controlExecutable: options.controlExecutable,
+    controlTimeoutMs: options.controlTimeoutMs,
+    environment: options.environment,
+    fixture,
+    operations,
+    sampleResources,
+    samples,
+    warmup,
+  });
+  assertCrossHostSemanticParity(frames, controlResult.report.frames);
+  const control = Object.freeze(controlResult.report);
+  const controlRepresentativeFrames = representativeControlFrames(control.frames);
   return Object.freeze({
     benchmarkRevision: LARGE_LIST_BENCHMARK_REVISION,
     boundary: Object.freeze({
-      comparison: "not-run" as const,
+      comparison: "verified" as const,
       controlInterfaceRevision: LARGE_LIST_CONTROL_INTERFACE_REVISION,
       fixtureRevision: LARGE_LIST_FIXTURE_REVISION,
       framework: "sytui" as const,
@@ -839,6 +937,9 @@ export async function runLargeListHostBenchmark(
     }),
     operations: operations.length,
     phases: Object.freeze(phaseReport),
+    representativeFrames: representativeHostFrames(frames),
+    controlRepresentativeFrames,
+    control,
     samples,
     semanticParity: "verified" as const,
     warmup,

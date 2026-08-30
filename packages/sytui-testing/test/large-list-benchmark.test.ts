@@ -37,7 +37,7 @@ describe("SyTUI host-backed large-list fixture", () => {
     });
 
     expect(report.boundary).toMatchObject({
-      comparison: "not-run",
+      comparison: "verified",
       renderer: "native-component-test-host",
     });
     expect(report.benchmarkRevision).toBe("0.2");
@@ -45,6 +45,26 @@ describe("SyTUI host-backed large-list fixture", () => {
     expect(report.fixture.logicalRows).toBeGreaterThanOrEqual(10_000);
     expect(report.operations).toBe(227);
     expect(report.semanticParity).toBe("verified");
+    expect(report.control).toMatchObject({
+      adapterName: "sytui-native-large-list-control",
+      operations: 227,
+      samples: 1,
+      warmup: 0,
+    });
+    expect(report.controlRepresentativeFrames.wide.viewport).toEqual({ columns: 80, rows: 24 });
+    expect(report.controlRepresentativeFrames.narrow.viewport).toEqual({ columns: 20, rows: 8 });
+    expect(report.control.phases.moves.operationCount).toBe(180);
+    expect(report.control.phases.moves.p95Micros).toBeGreaterThanOrEqual(
+      report.control.phases.moves.p50Micros,
+    );
+    expect(report.control.bounds.logicalRows).toBe(10_000);
+    expect(report.control.bounds.maxMaterializedRows).toBeLessThanOrEqual(28);
+    expect(report.control.bounds.maxKeyReadsPerOperation).toBeLessThanOrEqual(28);
+    expect(report.control.memory).toMatchObject({
+      available: false,
+      peakBytes: null,
+      source: "process-rss-includes-js-and-native",
+    });
     expect(report.memory).toMatchObject({
       available: false,
       peakBytes: null,

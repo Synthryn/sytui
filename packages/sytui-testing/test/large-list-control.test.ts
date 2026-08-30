@@ -23,6 +23,7 @@ import {
   validateLargeListControlAdapter,
   validateLargeListControlFrames,
 } from "../../../benchmarks/large-list-fixture.ts";
+import { runLargeListControlProcess } from "../../../benchmarks/large-list-control.ts";
 
 interface CheckpointState {
   readonly operation: string;
@@ -313,6 +314,36 @@ function withForgedRowKey(
 }
 
 describe("large-list external control contract", () => {
+  it("invokes a configured executable and rejects a stale result identity", async () => {
+    const script =
+      "process.stdin.resume(); process.stdin.on('end', () => process.stdout.write(JSON.stringify({kind:'large-list-control-result', protocolRevision:'0.1', requestId:'stale'})));";
+
+    await expect(
+      runLargeListControlProcess({
+        controlArguments: ["-e", script],
+        controlExecutable: process.execPath,
+        fixture: LARGE_LIST_FIXTURE,
+        operations: largeListControlOperations(),
+        sampleResources: false,
+        samples: 1,
+        warmup: 0,
+      }),
+    ).rejects.toThrow("request identity does not match its invocation");
+  });
+
+  it("fails closed when the configured control executable is absent", async () => {
+    await expect(
+      runLargeListControlProcess({
+        controlExecutable: "/definitely/missing/sytui-large-list-control",
+        fixture: LARGE_LIST_FIXTURE,
+        operations: largeListControlOperations(),
+        sampleResources: false,
+        samples: 1,
+        warmup: 0,
+      }),
+    ).rejects.toThrow("executable is unavailable");
+  });
+
   it("validates a complete native-frame witness set and freezes its result", async () => {
     const frames = validFrames();
     const control = adapter(frames);

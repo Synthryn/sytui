@@ -39,14 +39,29 @@ and cross-surface leverage rather than experiment order.
   moves, pointer jump, resize storm, and 20-column output; warm median/p95
   phases and native memory; preserved lazy read/materialized-row bounds; viewed
   equivalent frames; independent reviewer confirms semantic parity.
-- **Correction evidence (2026-08-30):** The host witness includes stream
-  revision and every visible row's identity/content, and the external control
-  interface revision is `0.3`. Each external checkpoint now carries bounded
-  native frame data with matching dimensions and a complete cell table; the
-  validator recomputes canonical text, frame, and native-frame hashes and
-  rejects incomplete or mismatched evidence. Node 22 targeted tests pass; a
-  warm 3-sample run completes all 227 operations with 10,000 logical rows,
-  20-column output, and bounded 28-row materialization.
+- **Correction evidence (2026-08-30):** `large-list-host.ts` now launches the
+  repository canonical native control through a separate Node 22 process using
+  a bounded JSON stdin/stdout boundary. The control keeps one native session
+  across warmup and measured samples, consumes the exact frozen fixture and all
+  227 operations, reports raw fixture/environment data, phase samples with
+  median/p95/max, process RSS, read/materialization bounds, and ten validated
+  checkpoints. The host invokes `runLargeListControlAdapter(...)` on the
+  process result, binds request identity and fixture/operation digests to the
+  resolved executable and working directory, compares every semantic row
+  witness, and emits `comparison: "verified"` only after both native hosts
+  prove parity. Consistency hashes are not treated as process attestation.
+- **Fresh validation (2026-08-30):** Supported Node 22.23.2 ran
+  `node --import node_modules/tsx/dist/loader.mjs benchmarks/run.ts --large-list
+  --focused` successfully. The JSON report contained `comparison: "verified"`,
+  `semanticParity: "verified"`, 227 operations, ten checkpoints, and both
+  80x24 and 20x8 representative frames for SyTUI and the external control; the
+  viewed captures showed matching active and adjacent rows at both widths.
+  Targeted control and benchmark tests, TypeScript checking, oxfmt, and
+  warnings-denied oxlint pass on this worktree.
+- **Remaining fresh validation:** The full repository `npm run check` and an
+  independent review of the committed process-boundary evidence remain
+  required before changing this item from `FIXING`; no OpenTUI speed claim is
+  made by the canonical control.
 
 ## BETA-004 - Finish cleanup after terminal output failure
 
