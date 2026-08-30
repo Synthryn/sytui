@@ -10,7 +10,12 @@ import type {
   SemanticSnapshot,
   SceneSnapshot,
 } from "@sytui/spec";
-import type { AppSource, UIComponent, UIElement } from "@sytui/jsx";
+import {
+  lowerSemanticTreeWithMetadata,
+  type AppSource,
+  type UIComponent,
+  type UIElement,
+} from "@sytui/jsx";
 
 import type {
   ComponentTestError,
@@ -380,14 +385,32 @@ export class ComponentTestRenderer<State = unknown> {
     const active = this.requireActive(operation);
     if (!active.ok) return active;
     try {
-      const element = this.currentElement();
+      const sourceElement = this.currentElement();
+      const requestedFocusedNodeId =
+        this.#revision === 0n
+          ? this.#options.focusedNodeId
+          : this.interaction().host.snapshot.focusedNodeId;
+      const canonicalInputNodeIds = canonicalInputNodeIdsFor(sourceElement, {
+        baseRevision: this.#output === null ? null : this.#revision,
+        focusedNodeId: requestedFocusedNodeId,
+        revision: this.#revision + 1n,
+        sessionGeneration: this.#options.sessionGeneration ?? 1n,
+        styleEnvironment: this.#options.styleEnvironment,
+        styleState: this.#options.styleState,
+        theme: this.#options.theme,
+        viewport: this.#viewport,
+      });
+      const element = this.#inputBindingManager.discover(sourceElement);
+      this.#inputBindings = this.#inputBindingManager.bindings();
+      this.#interaction?.setInputBindings(this.#inputBindings);
+      const focusedNodeId = this.#inputBindingManager.resolveNodeId(
+        requestedFocusedNodeId,
+        canonicalInputNodeIds,
+      );
       const prepared = prepareComponentRender({
         element,
         baseRevision: this.#output === null ? null : this.#revision,
-        focusedNodeId:
-          this.#revision === 0n
-            ? this.#options.focusedNodeId
-            : this.interaction().host.snapshot.focusedNodeId,
+        focusedNodeId,
         inputSelection: this.#options.inputSelection,
         revision: this.#revision + 1n,
         sessionGeneration: this.#options.sessionGeneration ?? 1n,
@@ -425,7 +448,7 @@ export class ComponentTestRenderer<State = unknown> {
         return this.captureInteractionError(operation, published.error.code, published.error);
       }
       if (this.#revision === 0n && this.#options.focusedNodeId !== undefined) {
-        const focused = this.interaction().focus.focus(this.#options.focusedNodeId);
+        const focused = this.interaction().focus.focus(focusedNodeId ?? null);
         if (!focused.ok) {
           return this.captureInteractionError(operation, focused.error.code, focused.error);
         }
@@ -446,17 +469,11 @@ export class ComponentTestRenderer<State = unknown> {
   }
 
   private currentElement(): UIElement {
-    const element =
-      this.#source === null
-        ? (() => {
-            if (this.#element === null) throw new Error("component test root is missing");
-            return this.#element;
-          })()
-        : this.#source.render(this.#source.getSnapshot(), { viewport: this.#viewport });
-    const discovered = this.#inputBindingManager.discover(element);
-    this.#inputBindings = this.#inputBindingManager.bindings();
-    this.#interaction?.setInputBindings(this.#inputBindings);
-    return discovered;
+    if (this.#source === null) {
+      if (this.#element === null) throw new Error("component test root is missing");
+      return this.#element;
+    }
+    return this.#source.render(this.#source.getSnapshot(), { viewport: this.#viewport });
   }
 
   #recordReceipt(receipt: InputInteractionReceipt): void {
@@ -595,6 +612,15 @@ export class ComponentTestRenderer<State = unknown> {
     if (interaction === null) throw new Error("component test interaction is not initialized");
     return interaction;
   }
+}
+
+function canonicalInputNodeIdsFor(
+  element: UIElement,
+  options: Parameters<typeof lowerSemanticTreeWithMetadata>[1],
+): ReadonlyMap<UIElement, string> {
+  if (options.focusedNodeId === undefined || options.focusedNodeId === null) return new Map();
+  const projected = lowerSemanticTreeWithMetadata(element, options);
+  return projected.ok ? projected.value.inputNodeIds : new Map();
 }
 
 export { ComponentTestRendererException } from "./component-renderer-errors.ts";

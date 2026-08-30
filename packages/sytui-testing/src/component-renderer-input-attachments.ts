@@ -24,6 +24,10 @@ interface DiscoveredInput {
 export interface ComponentTestInputBindingManager {
   readonly bindings: () => readonly ComponentTestInputBinding[];
   readonly discover: (root: UIElement) => UIElement;
+  readonly resolveNodeId: (
+    requested: bigint | null | undefined,
+    canonicalInputNodeIds: ReadonlyMap<UIElement, string>,
+  ) => bigint | null | undefined;
   readonly dispose: () => void;
 }
 
@@ -69,6 +73,18 @@ export function createComponentTestInputBindingManager(
       }
       currentBindings = Object.freeze([...explicitBindings, ...discoveredBindings]);
       return materialized;
+    },
+    resolveNodeId: (requested, canonicalInputNodeIds): bigint | null | undefined => {
+      if (requested === undefined || requested === null) return requested;
+      if (currentBindings.some((binding) => binding.nodeId === requested)) return requested;
+      for (const [element, canonicalNodeId] of canonicalInputNodeIds) {
+        if (canonicalNodeId !== String(requested)) continue;
+        const metadata = inputControllerMetadataFor(element);
+        if (metadata === undefined) continue;
+        const attachment = attachments.get(metadata.controller);
+        if (attachment !== undefined) return attachment.nodeId;
+      }
+      return requested;
     },
     dispose: (): void => {
       disposed = true;
