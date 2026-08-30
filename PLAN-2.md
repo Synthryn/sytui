@@ -25,37 +25,6 @@ and cross-surface leverage rather than experiment order.
   invalidate, close retry, listener removal, source disposal, and terminal
   restoration; a fresh validator runs the public probe without forced exit.
 
-## BETA-007 - Keep every command reachable in compact layouts
-
-- **Problem:** Twelve independently authored SyTUI apps remained stable at narrow
-  widths but lost or clipped important actions, legends, labels, or details.
-  The framework supplies viewport data but no shared compact command/overflow
-  recipe that preserves interaction completeness.
-- **Evidence:** Viewed 20-32-column captures from E-009, E-013, E-021, E-025,
-  E-029, E-034, E-039, E-041, E-042, E-044, E-049, and E-053. Repeated
-  failures include hidden retry/cancel/approval/error actions, incomplete
-  legends, clipped status, unusable wide-schema record expansion, and lost
-  save/resize/history routes. E-053's exact 20x10 filesystem view retains one
-  row and one action while omitting selection, error, refresh, churn, and batch
-  routes present in the wide state.
-- **Affected area:** AppShell/catalogue layout, KeyboardLegend, forms, overlays,
-  compact interaction patterns, and responsive documentation.
-- **Severity / priority:** P2 / high leverage design flaw, not an automatic-
-  layout correctness bug.
-- **Recommended direction:** Provide shared focus-driven compact panels or a
-  bounded scroll/drawer pattern, explicit legend overflow policy, and examples
-  that keep every action reachable down to 20 columns.
-- **Originating experiments:** E-009, E-013, E-021, E-025, E-029, E-034,
-  E-039, E-041, E-042, E-044, E-049, E-053.
-- **Independent evidence:** 12 reporters with independently viewed narrow
-  artifacts.
-- **OpenTUI comparison:** E-016 and E-019 demonstrated complete authored narrow
-  fallbacks, while E-040 and E-043 showed manually projected or clipped compact
-  workspaces. OpenTUI also leaves this policy largely to the application.
-- **Validation criteria:** Shared public recipe/component passes keyboard and
-  pointer access to every advertised action at 20x8, 20x16, 32x14, and wide
-  layouts; focus restoration, cancellation, scrolling, and legends are tested.
-
 ## BETA-008 - Composite modal text captures with occlusion
 
 - **Problem:** Modal `captureText()` output retains covered background glyphs,
