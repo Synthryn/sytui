@@ -264,3 +264,66 @@ and cross-surface leverage rather than experiment order.
   abort and child failure, restores the terminal on every path, leaves no
   listeners/files/processes, preserves caller authority, and passes a fresh
   PTY validator that views before/handoff/after/error/20-column states.
+
+## BETA-012 - Make the untouched starter a passing conformance fixture
+
+- **Problem:** A fresh generated packed consumer is red on its advertised input
+  paths. The untouched headless test rejects its first ArrowRight route;
+  `renderComponent` does not discover the generated `createInputRef`, requiring
+  unmanaged action policy plus a numeric semantic-node binding; and native Node
+  22 Tab/Enter exits with duplicate redacted application failures.
+- **Evidence:** E-034 committed the generator's untouched 8-file baseline,
+  built/packed/installed the documented 10-package closure offline, and retained
+  exact supported-runtime build/test results plus first-run, interaction-crash,
+  and 20-column PTY transcripts. Its modified app passes Node/Bun checks only
+  after the advanced testing workaround, proving the install is otherwise viable.
+- **Affected area:** Starter generator, packed-consumer gate, test/runtime input
+  attachment parity, controller routing, native error aggregation, and adoption
+  documentation.
+- **Severity / priority:** P1 / immediate adoption blocker; a generated project
+  must not teach or assert a path that fails before user modification.
+- **Recommended direction:** Turn the untouched generated output into a
+  repository-owned packed-consumer conformance fixture. Make headless rendering
+  share the facade's actual attachment discovery and semantic routing so no
+  numeric scene IDs or unmanaged-action escape hatch is required. Root-cause
+  the physical Tab/Enter aggregate at its input/lifecycle source and deduplicate
+  owned failures without weakening redaction. Gate packing on this fixture for
+  every supported runtime; surface the starter in the root quick start and show
+  `--name` in the invalid-directory remedy.
+- **Originating experiments:** E-034; related physical-input evidence E-013.
+- **Independent evidence:** 1 clean packed-consumer adoption run; fresh
+  untouched generation reproduction is required before implementation closes.
+- **OpenTUI comparison:** No equivalent generator trial exists; do not make a
+  competitive claim.
+- **Validation criteria:** Generate into an empty external directory, install
+  only packed public archives offline, and pass untouched build/typecheck/lint/
+  format/tests on every supported Node line. Headless ArrowRight, click/fill,
+  keyboard activation, pointer activation, resize, and cleanup use no private
+  package, scene coordinate, unmanaged action, or numeric node ID. A real PTY
+  Tab/Shift+Tab/Enter/Escape flow exits cleanly and produces viewed wide and
+  20-column states with actionable non-duplicated developer diagnostics.
+
+## BETA-013 - Remove the populated StatusBar empty-state prefix
+
+- **Problem:** `StatusBar` prepends `no status` even when callers provide
+  populated items, so valid state begins with an empty-state claim and valuable
+  compact output is consumed by misleading text.
+- **Evidence:** E-029 captured `no status | state: idle | revision: 1 | outcome:
+idle`. E-034 independently captured `no status status: ready | target:
+staging` and the 20-column `no status status: of`. The artifacts and exact
+  text captures were independently viewed.
+- **Affected area:** UI catalogue `StatusBar`, AppShell compact status region,
+  accessibility/name projection, and responsive examples.
+- **Severity / priority:** P2 / high-leverage small correctness fix.
+- **Recommended direction:** Emit the empty label only when the normalized item
+  list is empty; preserve explicit caller-supplied status text and give compact
+  values priority over redundant labels. Keep accessible names complete even
+  when the visual representation truncates.
+- **Originating experiments:** E-029, E-034.
+- **Independent evidence:** 2 independent apps plus viewed wide/20-column
+  artifacts.
+- **OpenTUI comparison:** No equivalent StatusBar abstraction was exercised.
+- **Validation criteria:** Empty, one-item, multi-item, compact, wide, 20-column,
+  Unicode, disabled/absent value, and accessibility captures prove the empty
+  label appears only for an empty bar and the first actionable value remains
+  readable. A fresh validator views native before/after captures.
