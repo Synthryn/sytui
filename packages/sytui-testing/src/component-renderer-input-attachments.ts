@@ -31,10 +31,10 @@ export interface ComponentTestInputBindingManager {
 export function createComponentTestInputBindingManager(
   explicitBindings: readonly ComponentTestInputBinding[],
 ): ComponentTestInputBindingManager {
-  let nextNodeId = INPUT_ATTACHMENT_NODE_ID_START;
   let currentBindings = explicitBindings;
   let disposed = false;
   const attachments = new WeakMap<object, AutomaticInputAttachment>();
+  const allocateNodeId = createNodeIdAllocator();
 
   const manager: ComponentTestInputBindingManager = {
     bindings: (): readonly ComponentTestInputBinding[] => currentBindings,
@@ -45,7 +45,13 @@ export function createComponentTestInputBindingManager(
       );
       const usedNodeIds = new Set<bigint>(explicitBindings.map((binding) => binding.nodeId));
       collectNodeIds(root, usedNodeIds, new Set<UIElement>(), 0);
-      const materialized = materializeRoot(root, explicitControllers, attachments, usedNodeIds);
+      const materialized = materializeRoot(
+        root,
+        explicitControllers,
+        attachments,
+        usedNodeIds,
+        allocateNodeId,
+      );
       const discovered = discoverInputs(materialized);
       const seenControllers = new Set<object>(explicitControllers);
       const discoveredBindings: ComponentTestInputBinding[] = [];
@@ -71,8 +77,11 @@ export function createComponentTestInputBindingManager(
   };
 
   return Object.freeze(manager);
+}
 
-  function allocateNodeId(usedNodeIds: ReadonlySet<bigint>): bigint {
+function createNodeIdAllocator(): (usedNodeIds: ReadonlySet<bigint>) => bigint {
+  let nextNodeId = INPUT_ATTACHMENT_NODE_ID_START;
+  return (usedNodeIds): bigint => {
     while (nextNodeId <= MAX_NODE_ID && usedNodeIds.has(nextNodeId)) nextNodeId += 1n;
     if (nextNodeId > MAX_NODE_ID) {
       throw new RangeError("the component test input attachment ID budget is exhausted");
@@ -80,86 +89,96 @@ export function createComponentTestInputBindingManager(
     const nodeId = nextNodeId;
     nextNodeId += 1n;
     return nodeId;
-  }
+  };
+}
 
-  function materializeRoot(
-    root: UIElement,
-    explicitControllers: ReadonlySet<object>,
-    automaticAttachments: WeakMap<object, AutomaticInputAttachment>,
-    usedNodeIds: Set<bigint>,
-  ): UIElement {
-    const visited = new Set<UIElement>();
-    return materializeElement(
-      root,
+function materializeRoot(
+  root: UIElement,
+  explicitControllers: ReadonlySet<object>,
+  automaticAttachments: WeakMap<object, AutomaticInputAttachment>,
+  usedNodeIds: Set<bigint>,
+  allocateNodeId: (usedNodeIds: ReadonlySet<bigint>) => bigint,
+): UIElement {
+  const visited = new Set<UIElement>();
+  return materializeElement(
+    root,
+    explicitControllers,
+    automaticAttachments,
+    usedNodeIds,
+    visited,
+    0,
+    allocateNodeId,
+  );
+}
+
+function materializeElement(
+  element: UIElement,
+  explicitControllers: ReadonlySet<object>,
+  automaticAttachments: WeakMap<object, AutomaticInputAttachment>,
+  usedNodeIds: Set<bigint>,
+  visited: Set<UIElement>,
+  depth: number,
+  allocateNodeId: (usedNodeIds: ReadonlySet<bigint>) => bigint,
+): UIElement {
+  if (depth > 256 || visited.has(element)) return element;
+  visited.add(element);
+  let current = element;
+  if (element.kind === "input") {
+    const metadata = inputControllerMetadataFor(element);
+    if (metadata !== undefined && !explicitControllers.has(metadata.controller)) {
+      const attachment = automaticAttachmentFor(
+        metadata,
+        automaticAttachments,
+        usedNodeIds,
+        allocateNodeId,
+      );
+      if (element.props.id === undefined) {
+        const attached = Object.freeze({
+          ...element,
+          props: Object.freeze({ ...element.props, id: attachment.nodeId }),
+        });
+        copyInputControllerMetadata(element, attached);
+        current = attached;
+      }
+    }
+  }
+  if (element.children.length === 0) return current;
+  let changed = false;
+  const children = element.children.map((child) => {
+    const next = materializeElement(
+      child,
       explicitControllers,
       automaticAttachments,
       usedNodeIds,
       visited,
-      0,
+      depth + 1,
+      allocateNodeId,
     );
-  }
+    changed ||= next !== child;
+    return next;
+  });
+  if (!changed) return current;
+  return Object.freeze({ ...current, children: Object.freeze(children) });
+}
 
-  function materializeElement(
-    element: UIElement,
-    explicitControllers: ReadonlySet<object>,
-    automaticAttachments: WeakMap<object, AutomaticInputAttachment>,
-    usedNodeIds: Set<bigint>,
-    visited: Set<UIElement>,
-    depth: number,
-  ): UIElement {
-    if (depth > 256 || visited.has(element)) return element;
-    visited.add(element);
-    let current = element;
-    if (element.kind === "input") {
-      const metadata = inputControllerMetadataFor(element);
-      if (metadata !== undefined && !explicitControllers.has(metadata.controller)) {
-        const attachment = automaticAttachmentFor(metadata, automaticAttachments, usedNodeIds);
-        if (element.props.id === undefined) {
-          const attached = Object.freeze({
-            ...element,
-            props: Object.freeze({ ...element.props, id: attachment.nodeId }),
-          });
-          copyInputControllerMetadata(element, attached);
-          current = attached;
-        }
-      }
-    }
-    if (element.children.length === 0) return current;
-    let changed = false;
-    const children = element.children.map((child) => {
-      const next = materializeElement(
-        child,
-        explicitControllers,
-        automaticAttachments,
-        usedNodeIds,
-        visited,
-        depth + 1,
-      );
-      changed ||= next !== child;
-      return next;
-    });
-    if (!changed) return current;
-    return Object.freeze({ ...current, children: Object.freeze(children) });
-  }
-
-  function automaticAttachmentFor(
-    metadata: { readonly controller: object; readonly multiline?: boolean },
-    automaticAttachments: WeakMap<object, AutomaticInputAttachment>,
-    usedNodeIds: Set<bigint>,
-  ): AutomaticInputAttachment {
-    const existing = automaticAttachments.get(metadata.controller);
-    if (existing !== undefined) return existing;
-    const controller = asTextInputController(metadata.controller);
-    const nodeId = allocateNodeId(usedNodeIds);
-    const attachment: AutomaticInputAttachment = Object.freeze({
-      controller,
-      ...(metadata.multiline === undefined ? {} : { multiline: metadata.multiline }),
-      nodeId,
-    });
-    usedNodeIds.add(nodeId);
-    automaticAttachments.set(metadata.controller, attachment);
-    return attachment;
-  }
+function automaticAttachmentFor(
+  metadata: { readonly controller: object; readonly multiline?: boolean },
+  automaticAttachments: WeakMap<object, AutomaticInputAttachment>,
+  usedNodeIds: Set<bigint>,
+  allocateNodeId: (usedNodeIds: ReadonlySet<bigint>) => bigint,
+): AutomaticInputAttachment {
+  const existing = automaticAttachments.get(metadata.controller);
+  if (existing !== undefined) return existing;
+  const controller = asTextInputController(metadata.controller);
+  const nodeId = allocateNodeId(usedNodeIds);
+  const attachment: AutomaticInputAttachment = Object.freeze({
+    controller,
+    ...(metadata.multiline === undefined ? {} : { multiline: metadata.multiline }),
+    nodeId,
+  });
+  usedNodeIds.add(nodeId);
+  automaticAttachments.set(metadata.controller, attachment);
+  return attachment;
 }
 
 function collectNodeIds(
@@ -219,7 +238,7 @@ function asTextInputController(value: object): TextInputController {
 
 function isTextInputController(value: object): value is TextInputController {
   try {
-    const snapshot = Reflect.get(value, "snapshot");
+    const snapshot: unknown = Reflect.get(value, "snapshot") as unknown;
     return (
       typeof Reflect.get(value, "dispatch") === "function" &&
       typeof Reflect.get(value, "subscribe") === "function" &&

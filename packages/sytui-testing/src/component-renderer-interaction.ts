@@ -573,7 +573,9 @@ export class ComponentTestInteraction {
         }
       }
       if (cleanupFailures.length === 0) throw cause;
-      throw new AggregateError([cause, ...cleanupFailures], "component test input cleanup failed");
+      throw new AggregateError([cause, ...cleanupFailures], "component test input cleanup failed", {
+        cause,
+      });
     }
 
     const removalFailures: unknown[] = [];
