@@ -15,6 +15,15 @@ export function attachNativeFacade<State>(
   bridge: NativeFacadeBridge<State>,
 ): SytuiApp<State> {
   let activeRuns = 0;
+  let reportedNativeFailure: unknown = null;
+  const observeNativeFailure = <Value>(operation: Promise<Value>): Promise<Value> =>
+    observeNativeOperation(
+      operation,
+      () => bridge.lastError,
+      (failure) => {
+        reportedNativeFailure = failure;
+      },
+    );
   let runStartBarrier: Promise<void> | null = null;
   let resolveRunStart: (() => void) | null = null;
   const beginRun = (): void => {
@@ -69,7 +78,7 @@ export function attachNativeFacade<State>(
         await bridge.start();
         return snapshot;
       } catch (cause: unknown) {
-        return closeAfterFailure(app, bridge, cause, undefined, appStarted);
+        return observeNativeFailure(closeAfterFailure(app, bridge, cause, undefined, appStarted));
       }
     },
     step: async () => {
@@ -82,13 +91,13 @@ export function attachNativeFacade<State>(
         await bridge.flush();
         return receipt;
       } catch (cause: unknown) {
-        return closeAfterFailure(app, bridge, cause, undefined, appStarted);
+        return observeNativeFailure(closeAfterFailure(app, bridge, cause, undefined, appStarted));
       }
     },
     run: async () => {
       beginRun();
       try {
-        return await runNativeFacade(app, bridge, completeRunStart);
+        return await observeNativeFailure(runNativeFacade(app, bridge, completeRunStart));
       } finally {
         activeRuns -= 1;
         if (activeRuns === 0) {
@@ -97,7 +106,8 @@ export function attachNativeFacade<State>(
         }
       }
     },
-    close: async () => closeWithBridge(app, bridge, "close", activeRuns > 0, runStartBarrier),
+    close: async () =>
+      closeWithBridge(app, bridge, "close", activeRuns > 0, runStartBarrier, reportedNativeFailure),
     invalidate: async () => {
       let appStarted = false;
       try {
@@ -106,7 +116,7 @@ export function attachNativeFacade<State>(
         await bridge.flush();
         return receipt;
       } catch (cause: unknown) {
-        return closeAfterFailure(app, bridge, cause, undefined, appStarted);
+        return observeNativeFailure(closeAfterFailure(app, bridge, cause, undefined, appStarted));
       }
     },
     whenIdle: async () => {
@@ -114,10 +124,18 @@ export function attachNativeFacade<State>(
         await app.whenIdle();
         await bridge.whenIdle();
       } catch (cause: unknown) {
-        return closeAfterFailure(app, bridge, cause, undefined, true);
+        return observeNativeFailure(closeAfterFailure(app, bridge, cause, undefined, true));
       }
     },
-    dispose: async () => closeWithBridge(app, bridge, "dispose", activeRuns > 0, runStartBarrier),
+    dispose: async () =>
+      closeWithBridge(
+        app,
+        bridge,
+        "dispose",
+        activeRuns > 0,
+        runStartBarrier,
+        reportedNativeFailure,
+      ),
   });
 }
 
@@ -180,6 +198,7 @@ async function closeWithBridge<State>(
   operationName: "close" | "dispose",
   startPublicClose: boolean,
   runStart: Promise<void> | null,
+  reportedNativeFailure: unknown = null,
 ): Promise<Awaited<ReturnType<SytuiApp<State>["close"]>>> {
   const failures: unknown[] = [];
   // Begin native disposal before public cleanup so the pre-close hook keeps
@@ -229,6 +248,7 @@ async function closeWithBridge<State>(
   if (
     disposalStatus !== "complete" &&
     bridge.lastError !== null &&
+    bridge.lastError !== reportedNativeFailure &&
     !containsFailure(failures, bridge.lastError)
   ) {
     failures.push(bridge.lastError);
@@ -367,4 +387,29 @@ async function closeAfterFailure<State>(
   }
   if (failures.length === 1) throw nativeError(failures[0]);
   throw new AggregateError(failures, "native facade failed");
+}
+
+function containsFailure(value: unknown, target: unknown, seen = new Set<object>()): boolean {
+  if (value === target) return true;
+  if (!(value instanceof AggregateError) || seen.has(value)) return false;
+  seen.add(value);
+  try {
+    return value.errors.some((member: unknown) => containsFailure(member, target, seen));
+  } catch {
+    return false;
+  }
+}
+
+function observeNativeOperation<Value>(
+  operation: Promise<Value>,
+  getBridgeFailure: () => unknown,
+  rememberFailure: (failure: unknown) => void,
+): Promise<Value> {
+  return operation.catch((cause: unknown) => {
+    const bridgeFailure = getBridgeFailure();
+    if (bridgeFailure !== null && containsFailure(cause, bridgeFailure)) {
+      rememberFailure(bridgeFailure);
+    }
+    throw cause;
+  });
 }

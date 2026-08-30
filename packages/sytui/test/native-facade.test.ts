@@ -1406,6 +1406,8 @@ describe("native public facade bridge", () => {
     expect(fixture.disposeCalls()).toBe(1);
     expect(fixture.state()).toBe("closed");
     expect(session.isDisposed()).toBe(true);
+
+    await expect(attached.dispose()).resolves.toMatchObject({ outcome: "closed" });
   });
 
   it("surfaces native teardown failures instead of reporting disposal success", async () => {
