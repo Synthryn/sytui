@@ -259,11 +259,22 @@ function restoreBufferIntrinsics() {
   Object.defineProperty(primordialBuffer.prototype, "toString", bufferToStringDescriptor);
   bufferIntrinsicsMutated = false;
 }
+let promiseRaceDescriptor;
+let promiseRaceMutated = false;
+function restorePromiseRace() {
+  if (!promiseRaceMutated || promiseRaceDescriptor === undefined) return;
+  Object.defineProperty(Promise, "race", promiseRaceDescriptor);
+  promiseRaceMutated = false;
+}
 try {
   // Import only after the intrinsic methods are compromised. A forged handle must still fail the private brand check.
   const extensionHost = await import("@sytui/extension-host");
   const extensionHostModuleUrl = await import.meta.resolve("@sytui/extension-host");
   const privateRuntimeModule = await import(new URL("./private-runtime.js", extensionHostModuleUrl));
+  promiseRaceDescriptor = Object.getOwnPropertyDescriptor(Promise, "race");
+  if (promiseRaceDescriptor === undefined || typeof promiseRaceDescriptor.value !== "function") {
+    throw new Error("Promise.race descriptor is unavailable");
+  }
   Object.defineProperty(hashPrototype, "update", {
     ...hashUpdateDescriptor,
     value() {
@@ -384,8 +395,11 @@ try {
   const legitimateSource = [
     "export default function createComponentRunner() {",
     "  return {",
-    '    start: async () => ({ kind: "ready", memoryBytes: 1, imports: [] }),',
-    '    turn: async () => ({ kind: "trap", trapCode: "packed.unused" }),',
+    '    start: async () => {',
+    '      await import("sytui:diagnostics/write");',
+    '      return { kind: "ready", memoryBytes: 1, imports: ["sytui:diagnostics/write"] };',
+    "    },",
+    '    turn: async () => ({ kind: "trap", trapCode: "example.turn" }),',
     "    stop: async () => undefined,",
     "    forceDispose: () => undefined,",
     "  };",
@@ -403,15 +417,15 @@ try {
     platform: process.platform === "win32" ? "windows" : process.platform,
     provenanceDigest: "e".repeat(64),
     publisher: { name: "Packed legitimate", source: "https://example.test" },
-    imports: [],
+    imports: ["sytui:diagnostics/write"],
   };
   const legitimateProfile = {
     profileId: "packed.primordial:0.1",
     revision: "0.1",
     memoryBytes: 64 * 1024 * 1024,
     stackBytes: 1024 * 1024,
-    executionMicros: 1000,
-    hostCallMicros: 500,
+    executionMicros: 250_000,
+    hostCallMicros: 250_000,
     messageBytes: 4096,
     sceneNodes: 8,
     sceneDepth: 8,
@@ -437,8 +451,8 @@ try {
     instanceId: "packed.primordial.instance",
     displayName: "Packed legitimate component",
     extensionClass: "component",
-    imports: [],
-    capabilityRequests: [],
+    imports: ["sytui:diagnostics/write"],
+    capabilityRequests: [{ capability: "diagnostics.structured", required: true, scope: "instance" }],
     resourceProfile: legitimateProfile,
     stateSchemaRevision: "0",
     platforms: ["universal"],
@@ -448,19 +462,25 @@ try {
   };
   legitimateArtifact.manifestDigest = canonicalManifestDigest(legitimateManifest);
   const legitimatePolicy = {
-    importAllowlist: [],
-    supportedCapabilities: [],
-    applicationCapabilities: [],
-    userCapabilities: [],
+    importAllowlist: [{ importId: "sytui:diagnostics/write", capability: "diagnostics.structured" }],
+    supportedCapabilities: ["diagnostics.structured"],
+    applicationCapabilities: ["diagnostics.structured"],
+    userCapabilities: ["diagnostics.structured"],
     resourceLimits: legitimateProfile,
     extensionApiVersion: "0.4",
     trustedArtifact: legitimateArtifact,
   };
+  Object.defineProperty(Promise, "race", {
+    ...promiseRaceDescriptor,
+    value() {
+      throw new Error("tampered Promise.race was called");
+    },
+  });
+  promiseRaceMutated = true;
   const legitimateResult = extensionHost.createComponentSupervisor(
     legitimateManifest,
     legitimatePolicy,
     trustedRunnerHandle(extensionHost.loadComponentRunnerHandle, legitimateArtifact),
-    { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
   );
   if (!legitimateResult.ok) {
     assert.fail(
@@ -531,6 +551,7 @@ try {
   assert.equal(legitimateRestart.ok, true, "packed legitimate primordial restart failed");
   const legitimateClose = await legitimateHost.close();
   assert.equal(legitimateClose.ok, true, "packed legitimate primordial close failed");
+  restorePromiseRace();
   const capturedProcessResourceRecords = [...capturedFreezeCandidates].filter(
     (value) =>
       value !== null &&
@@ -561,6 +582,7 @@ try {
     "runner budgets crossed the caller-observable freeze boundary",
   );
 } finally {
+  restorePromiseRace();
   globalThis.Symbol = originalSymbol;
   Object.defineProperty(Object, "freeze", objectFreezeDescriptor);
   Object.defineProperty(WeakMap.prototype, "get", weakMapGetDescriptor);

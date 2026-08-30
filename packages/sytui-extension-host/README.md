@@ -101,28 +101,45 @@ sets (`supportedCapabilities`, `applicationCapabilities`, and
 `userCapabilities`). No other import or capability spelling is admitted.
 
 ```ts
-import { SYTUI_CORE_REVISION } from "@sytui/spec";
+import { createHash } from "node:crypto";
+import { serializeCanonicalJson, SYTUI_CORE_REVISION } from "@sytui/spec";
 import {
   admitComponentHost,
   createComponentExecutionGate,
   createComponentSupervisor,
   loadComponentRunnerHandle,
-  type ComponentExecutionGate,
   type ComponentHostPolicy,
   type ComponentManifest,
   type ComponentRunnerArtifact,
 } from "@sytui/extension-host";
 
 const currentPlatform = process.platform === "win32" ? "windows" : process.platform;
-const provenanceDigest = "<sha256-of-host-trusted-provenance>";
+const provenanceDigest = "e".repeat(64);
+const semanticHash = "d".repeat(64);
+const artifactSource = [
+  "export default function createComponentRunner() {",
+  "  return {",
+  "    start: async () => {",
+  '      await import("sytui:diagnostics/write");',
+  '      return { kind: "ready", memoryBytes: 1, imports: ["sytui:diagnostics/write"] };',
+  "    },",
+  '    turn: async () => ({ kind: "trap", trapCode: "example.turn" }),',
+  "    stop: async () => undefined,",
+  "    forceDispose: () => undefined,",
+  "  };",
+  "}",
+  "",
+].join("\n");
+const artifactBytes = Buffer.from(artifactSource, "utf8");
+const artifactDigest = createHash("sha256").update(artifactBytes).digest("hex");
 const manifest: ComponentManifest = {
   manifestRevision: "0.1",
   packageId: "example.component",
   artifactVersion: "1.0.0",
-  artifactDigest: "<sha256-of-decoded-artifact-bytes>",
+  artifactDigest,
   contractId: "sytui.core",
   contractRevision: SYTUI_CORE_REVISION,
-  semanticHash: "<trusted-core-semantic-hash>",
+  semanticHash,
   extensionApi: ">=0.4 <0.5",
   contributionId: "example.surface",
   installationId: "example.installation",
@@ -136,8 +153,8 @@ const manifest: ComponentManifest = {
     revision: "0.1",
     memoryBytes: 64 * 1024 * 1024,
     stackBytes: 1024 * 1024,
-    executionMicros: 1000,
-    hostCallMicros: 500,
+    executionMicros: 250_000,
+    hostCallMicros: 250_000,
     messageBytes: 4096,
     sceneNodes: 8,
     sceneDepth: 8,
@@ -157,9 +174,9 @@ const manifest: ComponentManifest = {
 };
 
 const artifact: ComponentRunnerArtifact = {
-  artifactBytes: "<canonical-base64-of-complete-module-bytes>",
-  artifactDigest: manifest.artifactDigest,
-  manifestDigest: "<sha256-of-canonical-manifest-json>",
+  artifactBytes: artifactBytes.toString("base64"),
+  artifactDigest,
+  manifestDigest: createHash("sha256").update(serializeCanonicalJson(manifest)).digest("hex"),
   semanticHash: manifest.semanticHash,
   contractId: "sytui.core",
   contractRevision: SYTUI_CORE_REVISION,
@@ -182,11 +199,26 @@ const policy: ComponentHostPolicy = {
 const admission = admitComponentHost(manifest, policy);
 if (!admission.ok) throw new Error(admission.error.code);
 
-const executionGate: ComponentExecutionGate = createComponentExecutionGate();
+const executionGate = createComponentExecutionGate();
 const loadedHandle = loadComponentRunnerHandle(artifact);
 if (!loadedHandle.ok) throw new Error(loadedHandle.error.code);
 const supervisor = createComponentSupervisor(manifest, policy, loadedHandle.value, executionGate);
 if (!supervisor.ok) throw new Error(supervisor.error.code);
+
+const started = await supervisor.value.start();
+if (!started.ok) throw new Error(started.error.code);
+const turn = await supervisor.value.dispatch({
+  instanceId: manifest.instanceId,
+  generation: started.value.generation,
+  expectedRevision: null,
+  payload: { command: "demo" },
+});
+if (turn.ok || turn.error.code !== "SYTUI_COMPONENT_TRAP")
+  throw new Error("unexpected turn result");
+const restarted = await supervisor.value.restart();
+if (!restarted.ok) throw new Error(restarted.error.code);
+const closed = await supervisor.value.close();
+if (!closed.ok) throw new Error(closed.error.code);
 ```
 
 The `trustedArtifact` field is an optional, host-owned input to admission and

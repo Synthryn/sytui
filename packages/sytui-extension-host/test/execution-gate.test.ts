@@ -22,6 +22,22 @@ function requireCaptured(value: ComponentExecutionGate | null): ComponentExecuti
   return value;
 }
 
+function requireDescriptor(value: PropertyDescriptor | undefined): PropertyDescriptor {
+  if (value === undefined) throw new Error("expected a Promise.race descriptor");
+  return value;
+}
+
+function defineOwnProperty(target: object, key: PropertyKey, descriptor: PropertyDescriptor): void {
+  void Reflect.apply(Object.defineProperty, Object, [target, key, descriptor]);
+}
+
+function requireObjectPrototype(value: object | null): object {
+  if (value === null) throw new Error("expected a Promise prototype");
+  return value;
+}
+
+const objectGetPrototypeOf: (value: object) => object | null = Object.getPrototypeOf;
+
 describe("execution gate admission", () => {
   it("bounds a pending operation and observes a completed operation", async () => {
     const gate = createComponentExecutionGate();
@@ -51,6 +67,53 @@ describe("execution gate admission", () => {
 
     expect(result).toEqual({ kind: "deadline" });
     expect(calls).toBe(0);
+  });
+
+  it("retains captured Promise intrinsics when global methods are replaced", async () => {
+    const gate = createComponentExecutionGate();
+    let rejectPending: ((reason?: unknown) => void) | undefined;
+    const pending = new Promise<never>((_resolve, reject) => {
+      rejectPending = reject;
+    });
+    const promisePrototype = requireObjectPrototype(objectGetPrototypeOf(pending));
+    const raceDescriptor = requireDescriptor(Object.getOwnPropertyDescriptor(Promise, "race"));
+    const resolveDescriptor = requireDescriptor(
+      Object.getOwnPropertyDescriptor(Promise, "resolve"),
+    );
+    const thenDescriptor = requireDescriptor(
+      Object.getOwnPropertyDescriptor(promisePrototype, "then"),
+    );
+
+    Object.defineProperty(Promise, "race", {
+      ...raceDescriptor,
+      value: () => {
+        throw new Error("tampered Promise.race was called");
+      },
+    });
+    Object.defineProperty(Promise, "resolve", {
+      ...resolveDescriptor,
+      value: () => {
+        throw new Error("tampered Promise.resolve was called");
+      },
+    });
+    defineOwnProperty(promisePrototype, "then", {
+      ...thenDescriptor,
+      value: () => {
+        throw new Error("tampered Promise.prototype.then was called");
+      },
+    });
+    try {
+      const result = gate.run(1_000, () => pending);
+      Object.defineProperty(Promise, "race", raceDescriptor);
+      Object.defineProperty(Promise, "resolve", resolveDescriptor);
+      defineOwnProperty(promisePrototype, "then", thenDescriptor);
+      await expect(result).resolves.toEqual({ kind: "deadline" });
+    } finally {
+      Object.defineProperty(Promise, "race", raceDescriptor);
+      Object.defineProperty(Promise, "resolve", resolveDescriptor);
+      defineOwnProperty(promisePrototype, "then", thenDescriptor);
+      rejectPending?.(new Error("late operation failure"));
+    }
   });
 
   it("captures an own data method and keeps its original receiver", async () => {
