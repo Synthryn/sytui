@@ -296,3 +296,38 @@ and cross-surface leverage rather than experiment order.
   paths, package internals, and arbitrary messages remain redacted. Headless and
   native paths agree, repeated failures do not duplicate causes, and supported
   rendering/capture remains unchanged.
+
+## BETA-023 - Make modal catalogue surfaces opaque by default
+
+- **Problem:** CommandPalette, Popover, Dialog, and ConfirmDialog expose dense
+  background content through uncovered cells unless every consumer explicitly
+  supplies `bg-surface`, despite no request for transparency.
+- **Evidence:** Focused validator V008E installed the exact offline packed
+  closure at `b2783584` and captured default/explicit-opaque cell metadata,
+  frame hashes, PNGs, and readable SVGs for all four surfaces at 80 and 20
+  columns. Adding only `className: "bg-surface"` made each surface opaque and
+  changed its frame hash. E-044 had independently captured Popover content
+  colliding with the command legend and status. This confirms the BETA-008
+  compositor behaves deterministically and locates the remaining defect in
+  catalogue defaults.
+- **Affected area:** Modal catalogue components, default theme classes,
+  transparent-overlay opt-in, component capture, and 20-column composition.
+- **Severity / priority:** P2 / high visual correctness and safe-default
+  leverage across four common surfaces.
+- **Recommended direction:** Give conventionally modal catalogue surfaces an
+  opaque theme-backed default background while preserving one explicit,
+  documented transparency opt-in. Keep overlay compositing and custom-surface
+  policy unchanged, and allow caller classes to override the default through
+  the normal style contract.
+- **Originating experiments:** V008E; related E-044.
+- **Independent evidence:** 1 exact packed validator across four catalogue
+  surfaces plus 1 prior independent Popover application; all claimed wide and
+  narrow evidence was viewed.
+- **OpenTUI comparison:** No equivalent default-opacity control has been run;
+  do not infer comparative superiority.
+- **Validation criteria:** Fresh packed consumers render each default surface
+  over distinctive dense styled content at wide and 20-column viewports with
+  no covered background glyphs visible. Explicit transparent variants retain
+  the underlying content, nested overlays compose by ownership, pointer hits
+  and focus remain scoped, caller style overrides work, and exact text/cell/
+  readable artifacts agree under independent visual inspection.
