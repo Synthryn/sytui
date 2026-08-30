@@ -4,41 +4,6 @@ This file contains only deduplicated, executable product work promoted from
 independent beta-testing evidence. Prioritize by user impact, evidence quality,
 and cross-surface leverage rather than experiment order.
 
-## BETA-001 - Emit standards-compliant diagnostic PNG artifacts
-
-- **Status:** VALIDATED; IHDR emits the required 13-byte payload with two
-  big-endian uint32 dimensions and five one-byte format fields.
-- **Implementation/test evidence:** Regression coverage independently parses
-  chunk lengths and CRCs, inflates IDAT data with Node's zlib decoder, checks
-  RGBA scanline structure for 20-column and wide captures, and verifies PNG
-  bounds, deterministic output, and SHA-256 artifact hashes.
-- **Independent validation:** V001 used a fresh packed public consumer on Node
-  22 to exercise both `captureDiagnosticPng` and inspector `capturePng` at
-  20x8, 80x24, and 120x24. A separate CRC/zlib/scanline probe and `sips`
-  decoded all six outputs, repeated cross-process hashes matched, both public
-  routes were byte-identical, and the validator viewed the narrow, standard,
-  and wide images without corruption, clipping, or alignment defects.
-- **Problem:** `captureDiagnosticPng` and inspector `capturePng()` report
-  successful `image/png` artifacts whose IHDR payload is 28 bytes instead of
-  the PNG-required 13 bytes. Standard decoders reject every sampled artifact.
-- **Evidence:** Exact byte probes, decoder failures, and independent captures
-  from E-011, E-013, E-015, E-017, E-021, and E-023. The encoder passes seven
-  values through a uint32 encoder for the IHDR payload.
-- **Affected area:** `@sytui/testing` diagnostic capture and every visual-test
-  workflow depending on it.
-- **Severity / priority:** P1 / immediate; confirmed product bug.
-- **Recommended direction:** Encode width and height as uint32 values followed
-  by five one-byte IHDR fields. Add an independent decoder assertion rather
-  than testing only signatures, hashes, or self-produced metadata.
-- **Originating experiments:** E-011, E-013, E-015, E-017, E-021, E-023.
-- **Independent evidence:** 6 reporters, 20 attempted artifacts, all rejected.
-- **OpenTUI comparison:** OpenTUI test captures used decodable PNG or character
-  frames in E-010, E-012, E-016, E-019, E-022, and E-024.
-- **Validation criteria:** Package tests decode multiple dimensions with an
-  independent PNG decoder; `file`, ImageMagick, and the repository image viewer
-  accept fresh wide and 20-column captures; all hashes and bounds remain
-  deterministic; a fresh independent beta app uses the API without repair.
-
 ## BETA-002 - Contain terminal styles across incremental repaint boundaries
 
 - **Problem:** After Tab and Enter update a focused component, inverse styling
