@@ -60,30 +60,6 @@ and cross-surface leverage rather than experiment order.
   invalidate, close retry, listener removal, source disposal, and terminal
   restoration; a fresh validator runs the public probe without forced exit.
 
-## BETA-005 - Preserve pointer metadata in dispatched action contexts
-
-- **Status:** FIXING.
-- **Problem:** Captured drag receipts contain phase, coordinates, deltas, and
-  capture state, while the corresponding public `UIActionContext` seen by the
-  action handler omits `pointer`. Apps must duplicate routing through
-  `onCommand` to implement drag behavior.
-- **Evidence:** E-023 records two action contexts and matching captured
-  move/release receipts in one deterministic manifest.
-- **Affected area:** Action dispatch, pointer normalization, component testing,
-  and runtime/testing parity.
-- **Severity / priority:** P1 / high for pointer-heavy applications.
-- **Recommended direction:** Construct observer receipts and action contexts
-  from one immutable normalized pointer record; keep the documented pointer
-  fields identical across both paths.
-- **Originating experiments:** E-023; related hover-target friction in E-009.
-- **Independent evidence:** 1 direct reporter plus 1 related pointer-metadata
-  report; the exact omission needs fresh validation.
-- **OpenTUI comparison:** E-024 verified real SGR drag, while its test helper had
-  a separate release-suffix defect; both toolkits need pointer conformance tests.
-- **Validation criteria:** Press/move/release/cancel and captured/out-of-bounds
-  tests assert exact pointer equality between receipt and action context, then a
-  fresh tactical app removes its `onCommand` workaround.
-
 ## BETA-006 - Mount custom surfaces in the public UI tree
 
 - **Problem:** The bounded custom-surface descriptor carries valuable alt text,
