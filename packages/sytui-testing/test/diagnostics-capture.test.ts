@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { crc32, inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type { NativeAnsiSpan } from "@sytui/host-node";
 import type { CellFrame } from "@sytui/spec";
@@ -126,6 +128,37 @@ describe("native diagnostic capture", () => {
 });
 
 describe("bounded frame diagnostic capture", () => {
+  it("emits standards-compliant PNG chunks for narrow and wide captures", () => {
+    const cases = [
+      { cellHeight: 1, cellWidth: 1, columns: 20, rows: 4, truncated: false },
+      { cellHeight: 2, cellWidth: 4, columns: 96, rows: 24, truncated: false },
+      { cellHeight: 32, cellWidth: 32, columns: 256, rows: 2, truncated: true },
+    ] as const;
+
+    for (const dimensions of cases) {
+      const capture = requirePngCapture(
+        captureDiagnosticPng(frameWithSpans([], dimensions.columns, dimensions.rows), {
+          cellHeight: dimensions.cellHeight,
+          cellWidth: dimensions.cellWidth,
+        }),
+      );
+      const decoded = decodePngForTest(capture.base64);
+
+      expect(decoded.chunks.map((chunk) => chunk.type)).toEqual(["IHDR", "IDAT", "IEND"]);
+      expect(decoded.width).toBe(capture.width);
+      expect(decoded.height).toBe(capture.height);
+      expect(decoded.bitDepth).toBe(8);
+      expect(decoded.colorType).toBe(6);
+      expect(decoded.compressionMethod).toBe(0);
+      expect(decoded.filterMethod).toBe(0);
+      expect(decoded.interlaceMethod).toBe(0);
+      expect(decoded.scanlines.byteLength).toBe(decoded.rowStride * decoded.height);
+      expect(capture.width * capture.height).toBeLessThanOrEqual(1_000_000);
+      expect(capture.truncated).toBe(dimensions.truncated);
+      expect(capture.artifactHash).toBe(createHash("sha256").update(capture.base64).digest("hex"));
+    }
+  });
+
   it("rejects oversized span text before privacy scanning", () => {
     const frame = frameWithSpans([
       {
@@ -399,4 +432,114 @@ function frameWithSpans(spans: CellFrame["spans"], columns = 512, rows = 512): C
     unicodeProfileHash: "0".repeat(64),
     cursor: null,
   };
+}
+
+interface PngChunkForTest {
+  readonly type: string;
+  readonly data: Uint8Array;
+}
+
+interface DecodedPngForTest {
+  readonly chunks: readonly PngChunkForTest[];
+  readonly width: number;
+  readonly height: number;
+  readonly bitDepth: number;
+  readonly colorType: number;
+  readonly compressionMethod: number;
+  readonly filterMethod: number;
+  readonly interlaceMethod: number;
+  readonly rowStride: number;
+  readonly scanlines: Uint8Array;
+}
+
+function requirePngCapture(result: ReturnType<typeof captureDiagnosticPng>) {
+  if (!result.ok) throw new Error(`unexpected PNG capture failure: ${result.error.code}`);
+  return result.value;
+}
+
+function decodePngForTest(base64: string): DecodedPngForTest {
+  const bytes = Uint8Array.from(Buffer.from(base64, "base64"));
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (
+    bytes.length < signature.length ||
+    !signature.every((value, index) => bytes[index] === value)
+  ) {
+    throw new Error("PNG signature is invalid");
+  }
+
+  const chunks: PngChunkForTest[] = [];
+  let offset = signature.length;
+  while (offset < bytes.length) {
+    const length = readUint32ForTest(bytes, offset);
+    const typeStart = offset + 4;
+    const dataStart = offset + 8;
+    const dataEnd = dataStart + length;
+    const crcEnd = dataEnd + 4;
+    if (dataStart > bytes.length || dataEnd > bytes.length || crcEnd > bytes.length) {
+      throw new Error("PNG chunk exceeds the input");
+    }
+    const typeBytes = bytes.slice(typeStart, dataStart);
+    if (typeBytes.length !== 4) throw new Error("PNG chunk type is incomplete");
+    const data = bytes.slice(dataStart, dataEnd);
+    const crcInput = new Uint8Array(typeBytes.length + data.length);
+    crcInput.set(typeBytes);
+    crcInput.set(data, typeBytes.length);
+    const expectedCrc = crc32(Buffer.from(crcInput));
+    const actualCrc = readUint32ForTest(bytes, dataEnd);
+    if (actualCrc !== expectedCrc) throw new Error("PNG chunk CRC is invalid");
+    chunks.push({ data, type: String.fromCharCode(...typeBytes) });
+    offset = crcEnd;
+  }
+
+  if (offset !== bytes.length || chunks.length !== 3)
+    throw new Error("PNG chunk sequence is invalid");
+  const ihdr = chunks[0];
+  const idat = chunks[1];
+  const iend = chunks[2];
+  if (
+    ihdr === undefined ||
+    idat === undefined ||
+    iend === undefined ||
+    ihdr.type !== "IHDR" ||
+    idat.type !== "IDAT" ||
+    iend.type !== "IEND" ||
+    ihdr.data.length !== 13 ||
+    iend.data.length !== 0
+  ) {
+    throw new Error("PNG required chunks are invalid");
+  }
+
+  const width = readUint32ForTest(ihdr.data, 0);
+  const height = readUint32ForTest(ihdr.data, 4);
+  const bitDepth = ihdr.data[8] ?? -1;
+  const colorType = ihdr.data[9] ?? -1;
+  const compressionMethod = ihdr.data[10] ?? -1;
+  const filterMethod = ihdr.data[11] ?? -1;
+  const interlaceMethod = ihdr.data[12] ?? -1;
+  if (width < 1 || height < 1 || width > 2_048 || height > 2_048) {
+    throw new Error("PNG dimensions are invalid");
+  }
+  const rowStride = width * 4 + 1;
+  const scanlines = Uint8Array.from(inflateSync(Buffer.from(idat.data)));
+  if (scanlines.length !== rowStride * height) throw new Error("PNG scanline length is invalid");
+  for (let row = 0; row < height; row += 1) {
+    if (scanlines[row * rowStride] !== 0) throw new Error("PNG scanline filter is invalid");
+  }
+  return {
+    bitDepth,
+    chunks,
+    colorType,
+    compressionMethod,
+    filterMethod,
+    height,
+    interlaceMethod,
+    rowStride,
+    scanlines,
+    width,
+  };
+}
+
+function readUint32ForTest(bytes: Uint8Array, offset: number): number {
+  if (offset < 0 || offset + 4 > bytes.length) throw new Error("PNG uint32 is incomplete");
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset);
 }

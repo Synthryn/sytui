@@ -669,7 +669,7 @@ function pngBytes(pixels: Uint8Array, width: number, height: number): Uint8Array
   const compressed = zlibStore(raw);
   return concatBytes(
     Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    pngChunk("IHDR", uint32Bytes(width, height, 8, 6, 0, 0, 0)),
+    pngChunk("IHDR", concatBytes(uint32Bytes(width, height), Uint8Array.from([8, 6, 0, 0, 0]))),
     pngChunk("IDAT", compressed),
     pngChunk("IEND", new Uint8Array()),
   );
