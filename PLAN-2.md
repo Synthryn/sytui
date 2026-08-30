@@ -394,3 +394,36 @@ staging` and the 20-column `no status status: of`. The artifacts and exact
   bounded readable artifact plus exact text/cell metadata; escaping prevents
   markup injection; privacy/redaction, hashes, and limits remain deterministic;
   independent viewers can review wording and layout without source access.
+
+## BETA-016 - Normalize and document component-test key routes
+
+- **Problem:** `renderer.user.keyboard("Tab")` succeeds as a call but is
+  unhandled, lowercase `"tab"` advances focus, every tested Shift+Tab spelling
+  is silently unhandled, and undocumented `"previous"` moves focus backward.
+  Enter/Escape accept both cases. Callers cannot infer a consistent canonical
+  vocabulary from the permissive public string type or returned receipt.
+- **Evidence:** E-033 first observed Tab casing. V022 independently packed the
+  current public API under Node 22 and retained exact compile/runtime evidence,
+  receipts, and focus identities for Tab/tab, Shift+Tab string/object variants,
+  previous, Enter, and Escape. It also corrected the original shorthand:
+  `pressKey` is not public; `renderer.user.keyboard` is the failing path.
+- **Affected area:** `@sytui/testing` input normalization, focus traversal,
+  keyboard receipts, public key vocabulary, docs, and generated starter tests.
+- **Severity / priority:** P1 / high; silent unhandled success makes common
+  focus-navigation tests unreliable and contributes to BETA-012's red starter.
+- **Recommended direction:** Define one closed documented key vocabulary shared
+  with runtime key normalization. Normalize familiar case-insensitive named
+  keys, represent modifiers structurally, support Shift+Tab as reverse focus,
+  and either remove `previous` or document it as an explicit semantic test
+  action rather than a physical key. Unknown keys must return an actionable
+  typed unhandled reason without rewriting the caller event in receipts.
+- **Originating experiments:** E-033; independent validator V022; related
+  starter evidence E-034.
+- **Independent evidence:** 2 reporters plus an exact packed conformance matrix.
+- **OpenTUI comparison:** E-030 showed OpenTUI exposes raw key events and leaves
+  chord semantics to apps; no equivalent case-normalization claim is made.
+- **Validation criteria:** Packed tests cover canonical and case variants for
+  Tab, Shift+Tab, arrows, Home/End, Enter, Escape, Space, printable text, and
+  modifiers; runtime and component-test routes agree; unknown names fail
+  actionably; focus/commands and receipts remain deterministic; the untouched
+  starter no longer needs an undocumented spelling.
