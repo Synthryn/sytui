@@ -30,6 +30,7 @@ export interface CustomSurfaceNativeReceiptRecord {
 const CUSTOM_SURFACE_DESCRIPTORS = new SAFE_WEAK_MAP<object, CustomSurfaceDescriptorData>();
 const NATIVE_SESSION_CAPABILITIES = new SAFE_WEAK_SET<object>();
 const NATIVE_SURFACE_RECEIPTS = new SAFE_WEAK_MAP<object, CustomSurfaceNativeReceiptRecord>();
+const ISSUED_NATIVE_CAPABILITIES = new SAFE_WEAK_SET<object>();
 
 /** Retain normalized descriptor data without attaching authority to the descriptor. */
 export function registerCustomSurfaceDescriptor(
@@ -66,6 +67,10 @@ export function isRegisteredCustomSurfaceNativeSession(
   return NATIVE_SESSION_CAPABILITIES.has(value);
 }
 
+export function isIssuedCustomSurfaceNativeCapability(value: unknown): value is object {
+  return isObjectLike(value) && ISSUED_NATIVE_CAPABILITIES.has(value);
+}
+
 /** Bind one native-issued receipt to its exact descriptor and session. */
 export function registerCustomSurfaceNativeReceipt(
   descriptor: unknown,
@@ -86,6 +91,7 @@ export function registerCustomSurfaceNativeReceipt(
   }
   const token = SAFE_OBJECT_FREEZE({});
   const capability = SAFE_OBJECT_FREEZE((candidate: object): boolean => candidate === token);
+  ISSUED_NATIVE_CAPABILITIES.add(capability);
   NATIVE_SURFACE_RECEIPTS.set(receipt, {
     capability,
     descriptor,

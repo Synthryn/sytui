@@ -8,7 +8,14 @@ import {
   type CustomSurfaceSnapshot,
   type UnicodeProfileId,
 } from "../src/index.ts";
-import { admitCustomSurfaceSnapshot } from "../src/custom-surface-admission.ts";
+import {
+  admitCustomSurfaceSnapshot,
+  admitNativeCustomSurfaceSnapshot,
+} from "../src/custom-surface-admission.ts";
+import {
+  registerCustomSurfaceNativeReceipt,
+  registerCustomSurfaceNativeSession,
+} from "../src/custom-surface-authority.ts";
 import { customSurfaceFailure } from "../src/custom-surface-errors.ts";
 import type { ContractResult } from "@sytui/spec";
 
@@ -122,12 +129,15 @@ function renderWithNative<Slot>(
   const entries = [...native.cells, ...native.runs].toSorted(
     (left, right) => left.row - right.row || left.column - right.column,
   );
-  const token = Object.freeze({});
-  const receipt = Object.freeze((candidate?: unknown) => candidate === token);
+  const session = Object.freeze({});
+  registerCustomSurfaceNativeSession(session);
+  const receipt = Object.freeze(() => true);
+  registerCustomSurfaceNativeReceipt(descriptorResult.value, receipt, session);
   try {
     return {
       ok: true,
-      value: admitCustomSurfaceSnapshot(
+      value: admitNativeCustomSurfaceSnapshot(
+        descriptorResult.value,
         {
           accessibleText:
             entries.length === 0
@@ -149,9 +159,8 @@ function renderWithNative<Slot>(
           runs: native.runs,
           status: "rendered",
         },
-        { alt: descriptorResult.value.alt, protocol: descriptorResult.value.protocol },
         receipt,
-        token,
+        session,
       ),
     };
   } catch (cause: unknown) {
@@ -730,6 +739,22 @@ describe("SyTUI app-local custom surfaces", () => {
         protocol: "other.surface",
       }),
     ).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
+
+    let forgedCalls = 0;
+    const forgedCapability = Object.freeze(() => {
+      forgedCalls += 1;
+      return true;
+    });
+    const forgedToken = Object.freeze({});
+    expect(() =>
+      admitCustomSurfaceSnapshot(
+        snapshot,
+        { alt: "fallback", protocol: "demo.surface" },
+        forgedCapability,
+        forgedToken,
+      ),
+    ).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
+    expect(forgedCalls).toBe(0);
   });
 
   it("rejects accessor-backed snapshots before traversing hostile content", () => {

@@ -13,6 +13,7 @@ import {
   consumeCustomSurfaceNativeReceipt,
   customSurfaceDescriptorData,
   customSurfaceNativeReceiptData,
+  isIssuedCustomSurfaceNativeCapability,
   isRegisteredCustomSurfaceNativeSession,
   type CustomSurfaceNativeSessionCapability,
 } from "./custom-surface-authority.ts";
@@ -338,7 +339,11 @@ function consumeNativeCapability(value: unknown, expectedToken: object | undefin
 }
 
 function isNativeCapability(value: unknown): value is (token: object) => unknown {
-  return typeof value === "function" && Object.isFrozen(value);
+  return (
+    typeof value === "function" &&
+    Object.isFrozen(value) &&
+    isIssuedCustomSurfaceNativeCapability(value)
+  );
 }
 
 function readFallbackReason(
