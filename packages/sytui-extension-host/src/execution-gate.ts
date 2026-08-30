@@ -12,7 +12,6 @@ const PROMISE_RESOLVE = captureMethod<PromiseResolve>(
   "resolve",
   isPromiseResolve,
 );
-const PROMISE_RACE = captureMethod<PromiseRace>(PROMISE_CONSTRUCTOR, "race", isPromiseRace);
 const PROMISE_THEN = captureMethod<PromiseThen>(
   PROMISE_CONSTRUCTOR.prototype,
   "then",
@@ -35,11 +34,6 @@ type ComponentExecutionGateRun = (
 
 type PromiseResolve = <Value>(this: typeof Promise, value: Value) => Promise<Awaited<Value>>;
 
-type PromiseRace = <Value>(
-  this: typeof Promise,
-  values: Iterable<Value | PromiseLike<Value>>,
-) => Promise<Awaited<Value>>;
-
 type PromiseThen = <Value, Fulfilled, Rejected = never>(
   this: Promise<Value>,
   onFulfilled: ((value: Value) => Fulfilled | PromiseLike<Fulfilled>) | null | undefined,
@@ -58,10 +52,11 @@ function thenPromise<Value, Fulfilled, Rejected = never>(
   return REFLECT_APPLY(PROMISE_THEN, promise, [onFulfilled, onRejected]);
 }
 
-function racePromises<Value>(
-  values: Iterable<Value | PromiseLike<Value>>,
-): Promise<Awaited<Value>> {
-  return REFLECT_APPLY(PROMISE_RACE, SAFE_PROMISE_CONSTRUCTOR, [values]);
+function settlePromises<Value>(first: Promise<Value>, second: Promise<Value>): Promise<Value> {
+  return new SAFE_PROMISE_CONSTRUCTOR<Value>((resolve, reject) => {
+    void thenPromise(first, resolve, reject);
+    void thenPromise(second, resolve, reject);
+  });
 }
 
 function createSafePromiseConstructor(): typeof Promise {
@@ -104,10 +99,6 @@ function isPromiseResolve(value: unknown): value is PromiseResolve {
   return typeof value === "function";
 }
 
-function isPromiseRace(value: unknown): value is PromiseRace {
-  return typeof value === "function";
-}
-
 function isPromiseThen(value: unknown): value is PromiseThen {
   return typeof value === "function";
 }
@@ -144,7 +135,7 @@ export function createComponentExecutionGate(): ComponentExecutionGate {
           timer = SET_TIMEOUT(() => resolve({ kind: "deadline" }), timeoutMs);
         });
         try {
-          return await racePromises([completed, deadline]);
+          return await settlePromises(completed, deadline);
         } finally {
           if (timer !== null) CLEAR_TIMEOUT(timer);
         }
