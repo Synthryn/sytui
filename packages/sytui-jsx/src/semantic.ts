@@ -29,6 +29,7 @@ import type { InputSelection } from "./input-selection.ts";
 import { resolveViewportElement } from "./elements.ts";
 import { compileUIStyle, type UIElement, type UIPropValue, type RenderContext } from "./types.ts";
 import { nativeElementForDraft, nativeElementForHostIdentity } from "./semantic-native.ts";
+import { inputNodeIdsFor } from "./semantic-inputs.ts";
 import {
   arrayValue,
   booleanValue,
@@ -63,7 +64,6 @@ export interface SemanticProjectionOptions {
 export interface SemanticProjection {
   readonly scene: SceneSnapshot;
   readonly inputSelections: ReadonlyMap<string, InputSelection>;
-  /** Input elements mapped to their deterministic scene IDs before renderer attachments. */
   readonly inputNodeIds: ReadonlyMap<UIElement, string>;
   /** Native reconciliation consumes the same viewport/state-resolved tree. */
   readonly nativeRoot: UIElement;
@@ -93,7 +93,6 @@ interface ProjectionState {
   readonly portalSurfaceIds: Map<string, string>;
   readonly usedSurfaceIds: Set<string>;
   readonly inputSelections: Map<string, InputSelection>;
-  readonly inputNodeIds: Map<UIElement, string>;
   readonly focusedSubtrees: Map<string, boolean>;
   readonly focusedNodeId: string | null;
   readonly styleState: StyleStateSnapshot | undefined;
@@ -149,8 +148,7 @@ export function lowerSemanticTreeWithMetadata(
       portalGroups: new Map<string, string[]>(),
       portalSurfaceIds: new Map<string, string>(),
       usedSurfaceIds: new Set<string>(["1"]),
-      inputSelections: new Map<string, InputSelection>(),
-      inputNodeIds: new Map<UIElement, string>(),
+      inputSelections: new Map(),
       focusedSubtrees: new Map<string, boolean>(),
       focusedNodeId: focusedNodeKey(options.focusedNodeId),
       styleState: options.styleState,
@@ -208,7 +206,7 @@ export function lowerSemanticTreeWithMetadata(
     return contractSuccess(
       Object.freeze({
         inputSelections: state.inputSelections,
-        inputNodeIds: state.inputNodeIds,
+        inputNodeIds: inputNodeIdsFor(state.drafts),
         nativeRoot: nativeElementForHostIdentity("root", state.draftsByHostIdentity),
         scene,
         syntheticNodeIds: state.syntheticNodeIds,
@@ -286,8 +284,6 @@ function walkElement(
   state.draftsByHostIdentity.set(hostIdentity, draft);
   state.targetIdentities.set(id, hostIdentity);
   if (props.kind === "input") {
-    state.inputNodeIds.set(sourceElement, id);
-    state.inputNodeIds.set(element, id);
     const selection = inputSelectionForElement(element, props.value);
     if (selection !== null) state.inputSelections.set(id, selection);
   }
