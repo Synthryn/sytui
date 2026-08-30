@@ -26,6 +26,24 @@ export function discardPendingNativeCommit(
   }
 }
 
+export function clearNativeTracking(
+  pendingCommits: Map<string, NativeFacadePendingCommit>,
+  nativeRecoveryTransactions: Set<string>,
+  abortedRecoveryTransactions: Set<string>,
+): void {
+  pendingCommits.clear();
+  nativeRecoveryTransactions.clear();
+  abortedRecoveryTransactions.clear();
+}
+
+export function clearNativePending(
+  pendingCommits: Map<string, NativeFacadePendingCommit>,
+  nativeRecoveryTransactions: Set<string>,
+): void {
+  pendingCommits.clear();
+  nativeRecoveryTransactions.clear();
+}
+
 export function rememberAbortedRootEpoch(abortedRootEpochs: Set<string>, epoch: bigint): void {
   const rootEpoch = String(epoch);
   abortedRootEpochs.delete(rootEpoch);
@@ -37,14 +55,30 @@ export function rememberAbortedRootEpoch(abortedRootEpochs: Set<string>, epoch: 
   }
 }
 
+export function rememberAbortedRecoveryTransaction(
+  transactions: Set<string>,
+  transaction: string,
+): void {
+  transactions.delete(transaction);
+  transactions.add(transaction);
+  while (transactions.size > 256) {
+    const oldest = transactions.values().next().value;
+    if (oldest === undefined) return;
+    transactions.delete(oldest);
+  }
+}
+
 export function stageNativeRootCorrelation(
   callback:
     | ((correlation: { readonly frame: string; readonly rootEpoch: string }) => void)
     | undefined,
   commit: NativeRootCommit,
+  cancelledCorrelations?: Set<string>,
 ): void {
   const frame = commit.frameId;
   if (frame === undefined || frame.length === 0) return;
+  const key = nativeRootCorrelationKey(frame, commit.epoch);
+  cancelledCorrelations?.delete(key);
   callback?.({ frame, rootEpoch: String(commit.epoch) });
 }
 
@@ -52,9 +86,21 @@ export function cancelNativeRootCorrelation(
   callback:
     | ((correlation: { readonly frame: string; readonly rootEpoch: string }) => void)
     | undefined,
-  commit: NativeRootCommit,
+  commit: Pick<NativeRootCommit, "epoch" | "frameId">,
+  cancelledCorrelations?: Set<string>,
 ): void {
-  stageNativeRootCorrelation(callback, commit);
+  const frame = commit.frameId;
+  if (frame === undefined || frame.length === 0) return;
+  if (cancelledCorrelations !== undefined) {
+    const key = nativeRootCorrelationKey(frame, commit.epoch);
+    if (cancelledCorrelations.has(key)) return;
+    cancelledCorrelations.add(key);
+  }
+  callback?.({ frame, rootEpoch: String(commit.epoch) });
+}
+
+function nativeRootCorrelationKey(frame: string, epoch: bigint): string {
+  return `${String(epoch)}\u0000${frame}`;
 }
 
 export function assertAppliedNativeCorrelation(

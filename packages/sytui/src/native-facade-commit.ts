@@ -4,20 +4,44 @@ import type {
   NativeAppliedCommit,
   NativeCommitContext,
   NativeCommitEvidence,
-  NativeCommitSubmission,
   NativeInteractionEvidence,
   NativeInteractionRouteBridge,
-  NativeOrchestratorOptions,
   NativeOutputWatermark,
 } from "@sytui/host-node";
-import { nativeEvidence } from "./native-input-boundary.ts";
 import { nativeOutputWatermark } from "./native-facade-output.ts";
 import {
+  isNativeCommitAborted,
+  isNativeFacadeCommitCurrent,
+  nativeCommitInvalidation,
+  nativeFacadeCommitAuthorityForApplied,
+  type NativeFacadeCommitAuthority,
+  type NativeFacadeCurrentArtifacts,
+} from "./native-facade-authority.ts";
+import {
   assertAppliedNativeCorrelation,
+  cancelNativeRootCorrelation,
   discardPendingNativeCommit,
 } from "./native-facade-root-support.ts";
-import { isNativeUint8Array } from "./native-safe.ts";
-import { normalizeNativeOverlayGeometry, type NativeOverlayPlan } from "@sytui/jsx";
+import {
+  discardPendingNativePublicationsForRoot,
+  publishAcknowledgedNativeCommit,
+} from "./native-facade-publication.ts";
+import type { NativeOverlayPlan } from "@sytui/jsx";
+
+export {
+  isNativeFacadeCommitCurrent,
+  type NativeFacadeCommitAuthority,
+} from "./native-facade-authority.ts";
+export {
+  createNativeFacadeCommitAdmissionHandler,
+  registerNativeFacadeCommit,
+} from "./native-facade-admission.ts";
+export {
+  flushNativeFacadePublications,
+  flushPendingNativePublications,
+  flushPendingNativePublicationsForEpoch,
+  publishAcknowledgedNativeCommit,
+} from "./native-facade-publication.ts";
 
 export interface NativeFacadePendingCommit {
   readonly bytes: Uint8Array;
@@ -32,65 +56,6 @@ export interface NativeFacadePendingCommit {
 export interface NativeFacadePendingPublication {
   readonly evidence: NativeInteractionEvidence;
   readonly rootEpoch: string;
-}
-
-/** Live scene identity used to fence native work that crosses an await. */
-export interface NativeFacadeCommitAuthority {
-  readonly artifacts: InputInteractionArtifactSnapshot | null | undefined;
-  readonly rootEpoch: string;
-  readonly columns: number;
-  readonly rows: number;
-}
-
-type NativeFacadeCurrentArtifacts =
-  | InputInteractionArtifactSnapshot
-  | null
-  | undefined
-  | (() => InputInteractionArtifactSnapshot | null | undefined);
-
-function resolveCurrentArtifacts(
-  current: NativeFacadeCurrentArtifacts,
-): InputInteractionArtifactSnapshot | null | undefined {
-  return typeof current === "function" ? current() : current;
-}
-
-/** Return false when a commit no longer describes the live native scene. */
-export function isNativeFacadeCommitCurrent(
-  pending: Pick<NativeFacadePendingCommit, "context">,
-  authority: NativeFacadeCommitAuthority,
-): boolean {
-  const context = pending.context;
-  if (
-    context.rootEpoch !== authority.rootEpoch ||
-    context.columns !== authority.columns ||
-    context.rows !== authority.rows
-  )
-    return false;
-  const artifacts = authority.artifacts;
-  if (artifacts === undefined || artifacts === null) return true;
-  if (artifacts.sessionGeneration !== context.sessionGeneration) return false;
-  try {
-    return BigInt(artifacts.sceneRevision) <= BigInt(context.sceneRevision);
-  } catch {
-    throw new Error("native applied commit has a non-numeric scene revision");
-  }
-}
-
-function currentCommitAuthority(
-  options: {
-    readonly currentArtifacts: NativeFacadeCurrentArtifacts;
-    readonly currentAuthority?: () => NativeFacadeCommitAuthority;
-  },
-  applied: NativeAppliedCommit,
-): NativeFacadeCommitAuthority {
-  const authority = options.currentAuthority?.();
-  if (authority !== undefined) return authority;
-  return Object.freeze({
-    artifacts: resolveCurrentArtifacts(options.currentArtifacts),
-    rootEpoch: applied.rootEpoch,
-    columns: applied.columns,
-    rows: applied.rows,
-  });
 }
 
 export interface NativeFacadeCommitAcknowledgement {
@@ -119,6 +84,7 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
   readonly onNativeRootAborted?:
     | ((correlation: { readonly frame: string; readonly rootEpoch: string }) => void)
     | undefined;
+  readonly cancelledCorrelations?: Set<string>;
   readonly disposed: () => boolean;
   readonly failure: () => unknown;
   readonly currentArtifacts: NativeFacadeCurrentArtifacts;
@@ -138,15 +104,31 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
   const pending = options.pendingCommits.get(acknowledgement.transaction);
   let completed = false;
   let correlationCancelled = false;
+  let correlationFailure: unknown;
+  let hasCorrelationFailure = false;
   const cancelCorrelation = (): void => {
     if (correlationCancelled) return;
     const frame = pending?.context.frame ?? options.applied.frame;
     if (frame === undefined || frame.length === 0) return;
     correlationCancelled = true;
-    options.onNativeRootAborted?.({
-      frame,
-      rootEpoch: pending?.context.rootEpoch ?? options.applied.rootEpoch,
-    });
+    try {
+      cancelNativeRootCorrelation(
+        options.onNativeRootAborted,
+        {
+          epoch: BigInt(pending?.context.rootEpoch ?? options.applied.rootEpoch),
+          frameId: frame,
+        },
+        options.cancelledCorrelations,
+      );
+    } catch (error: unknown) {
+      // Cancellation observers are external to the discard protocol. Keep
+      // draining and clearing native state when one of them throws.
+      correlationFailure = error;
+      hasCorrelationFailure = true;
+    }
+  };
+  const throwCorrelationFailure = (): void => {
+    if (hasCorrelationFailure) throw correlationFailure;
   };
   const cleanup = (rootEpoch?: string, clearRootState = false): void => {
     options.pendingCommits.delete(acknowledgement.transaction);
@@ -164,93 +146,195 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
     }
   };
   try {
-    const applied = options.applied;
-    const watermark = nativeOutputWatermark(applied);
-    const abortedRootEpoch = pending?.context.rootEpoch ?? applied.rootEpoch;
-    if (options.abortedRootEpochs.has(abortedRootEpoch)) {
-      await discardAbortedNativeCommit(
-        options,
-        watermark,
-        abortedRootEpoch,
-        cleanup,
-        cancelCorrelation,
-      );
-      completed = true;
-      return;
-    }
-    assertAppliedNativeCorrelation(pending, applied);
-    const authority = currentCommitAuthority(options, applied);
-    const nativeOverlayDecision = nativeOverlayFollowupFor(
-      pending,
+    await processNativeFacadeCommitAcknowledgement(
+      options,
       acknowledgement,
-      applied,
-      authority,
+      pending,
+      cleanup,
+      cancelCorrelation,
+      throwCorrelationFailure,
     );
-    if (nativeOverlayDecision?.kind === "superseded") {
-      await discardSupersededNativeCommit(
-        options,
-        watermark,
-        pending?.context.rootEpoch ?? applied.rootEpoch,
-        cleanup,
-        cancelCorrelation,
-      );
-      completed = true;
-      return;
+    completed = true;
+  } finally {
+    if (!completed) {
+      const rootEpoch = pending?.context.rootEpoch ?? options.applied.rootEpoch;
+      const aborted = isNativeCommitAborted(options.abortedRootEpochs, pending, options.applied);
+      if (aborted) options.output.removeRootEpoch(options.applied.rootEpoch);
+      cleanup(rootEpoch, aborted);
+      cancelCorrelation();
     }
-    if (nativeOverlayDecision?.kind === "followup") {
-      await admitNativeOverlayFollowup(
-        options,
-        pending,
-        nativeOverlayDecision.pending,
-        applied,
-        watermark,
-        cleanup,
-        cancelCorrelation,
-      );
-      completed = true;
-      return;
-    }
-    await publishNativeCommitOutput(
+  }
+}
+
+async function processNativeFacadeCommitAcknowledgement(
+  options: Parameters<typeof handleNativeFacadeCommitAcknowledged>[0],
+  acknowledgement: NativeFacadeCommitAcknowledgement,
+  pending: NativeFacadePendingCommit | undefined,
+  cleanup: NativeCommitCleanup,
+  cancelCorrelation: NativeCorrelationCancellation,
+  throwCorrelationFailure: NativeCorrelationFailure,
+): Promise<void> {
+  const applied = options.applied;
+  const watermark = nativeOutputWatermark(applied);
+  if (isNativeCommitAborted(options.abortedRootEpochs, pending, applied)) {
+    await discardInvalidNativeCommit(
       options,
       pending,
       applied,
       watermark,
       cleanup,
       cancelCorrelation,
+      throwCorrelationFailure,
+      true,
     );
-    completed = true;
-  } finally {
-    if (!completed) {
-      cleanup();
-      cancelCorrelation();
-    }
+    return;
   }
+  assertAppliedNativeCorrelation(pending, applied);
+  const authority = nativeFacadeCommitAuthorityForApplied(options, applied);
+  const invalidationBeforeOverlay = nativeCommitInvalidation({
+    abortedRootEpochs: options.abortedRootEpochs,
+    applied,
+    authority,
+    disposed: options.disposed,
+    failure: options.failure,
+    pending,
+  });
+  if (invalidationBeforeOverlay !== null && invalidationBeforeOverlay !== "stale") {
+    await discardInvalidNativeCommit(
+      options,
+      pending,
+      applied,
+      watermark,
+      cleanup,
+      cancelCorrelation,
+      throwCorrelationFailure,
+      invalidationBeforeOverlay === "aborted",
+    );
+    return;
+  }
+  const nativeOverlayDecision = nativeOverlayFollowupFor(
+    pending,
+    acknowledgement,
+    applied,
+    authority,
+  );
+  if (nativeOverlayDecision?.kind === "superseded") {
+    await discardSupersededNativeCommit(
+      options,
+      applied,
+      watermark,
+      pending?.context.rootEpoch ?? applied.rootEpoch,
+      cleanup,
+      cancelCorrelation,
+      throwCorrelationFailure,
+    );
+    return;
+  }
+  if (nativeOverlayDecision?.kind === "followup") {
+    await admitNativeOverlayFollowup(
+      options,
+      pending,
+      nativeOverlayDecision.pending,
+      applied,
+      watermark,
+      cleanup,
+      cancelCorrelation,
+      throwCorrelationFailure,
+    );
+    return;
+  }
+  const invalidation = nativeCommitInvalidation({
+    abortedRootEpochs: options.abortedRootEpochs,
+    applied,
+    authority,
+    disposed: options.disposed,
+    failure: options.failure,
+    pending,
+  });
+  if (invalidation !== null) {
+    await discardInvalidNativeCommit(
+      options,
+      pending,
+      applied,
+      watermark,
+      cleanup,
+      cancelCorrelation,
+      throwCorrelationFailure,
+      invalidation === "aborted",
+    );
+    return;
+  }
+  await publishNativeCommitOutput(
+    options,
+    pending,
+    applied,
+    watermark,
+    cleanup,
+    cancelCorrelation,
+    throwCorrelationFailure,
+  );
 }
 
 type NativeCommitCleanup = (rootEpoch?: string, clearRootState?: boolean) => void;
 type NativeCorrelationCancellation = () => void;
+type NativeCorrelationFailure = () => void;
 
-async function discardAbortedNativeCommit(
+async function discardInvalidNativeCommit(
   options: Parameters<typeof handleNativeFacadeCommitAcknowledged>[0],
+  pending: NativeFacadePendingCommit | undefined,
+  applied: NativeAppliedCommit,
   watermark: NativeOutputWatermark,
-  rootEpoch: string,
   cleanup: NativeCommitCleanup,
   cancelCorrelation: NativeCorrelationCancellation,
+  throwCorrelationFailure: NativeCorrelationFailure,
+  aborted: boolean,
 ): Promise<void> {
-  options.output.removeRootEpoch(watermark.rootEpoch);
-  cleanup(rootEpoch, true);
+  const rootEpoch = pending?.context.rootEpoch ?? applied.rootEpoch;
+  if (aborted) options.output.removeRootEpoch(watermark.rootEpoch);
+  cleanup(rootEpoch, aborted);
   cancelCorrelation();
   const drainResult = await options.output.queue(watermark, true);
-  if (drainResult.watermarkSettled) options.output.settle();
+  if (aborted && drainResult.watermarkSettled) options.output.settle();
+  throwCorrelationFailure();
 }
 
 async function discardSupersededNativeCommit(
   options: Parameters<typeof handleNativeFacadeCommitAcknowledged>[0],
+  applied: NativeAppliedCommit,
   watermark: NativeOutputWatermark,
   rootEpoch: string,
   cleanup: NativeCommitCleanup,
   cancelCorrelation: NativeCorrelationCancellation,
+  throwCorrelationFailure: NativeCorrelationFailure,
 ): Promise<void> {
+  const pending = options.pendingCommits.get(options.acknowledgement.transaction);
+  const invalidationBeforeDiscard = nativeCommitInvalidation({
+    abortedRootEpochs: options.abortedRootEpochs,
+    applied,
+    authority: nativeFacadeCommitAuthorityForApplied(options, applied),
+    disposed: options.disposed,
+    failure: options.failure,
+    pending,
+  });
+  if (invalidationBeforeDiscard === "aborted") {
+    await discardInvalidNativeCommit(
+      options,
+      pending,
+      applied,
+      watermark,
+      cleanup,
+      cancelCorrelation,
+      throwCorrelationFailure,
+      true,
+    );
+    return;
+  }
+  if (invalidationBeforeDiscard === "disposed" || invalidationBeforeDiscard === "failure") {
+    cleanup(rootEpoch);
+    cancelCorrelation();
+    throwCorrelationFailure();
+    return;
+  }
   let drainResult: { readonly watermarkSettled: boolean };
   try {
     drainResult = await options.output.queue(watermark, true);
@@ -261,8 +345,27 @@ async function discardSupersededNativeCommit(
   if (!drainResult.watermarkSettled) {
     throw new Error("native overlay superseded output did not settle before discard");
   }
+  const invalidationAfterDiscard = nativeCommitInvalidation({
+    abortedRootEpochs: options.abortedRootEpochs,
+    applied,
+    authority: nativeFacadeCommitAuthorityForApplied(options, applied),
+    disposed: options.disposed,
+    failure: options.failure,
+    pending: options.pendingCommits.get(options.acknowledgement.transaction),
+  });
+  if (invalidationAfterDiscard === "aborted") {
+    options.output.removeRootEpoch(watermark.rootEpoch);
+    cleanup(rootEpoch, true);
+    throwCorrelationFailure();
+    return;
+  }
+  if (invalidationAfterDiscard === "disposed" || invalidationAfterDiscard === "failure") {
+    throwCorrelationFailure();
+    return;
+  }
   options.onNativeOverlaySuperseded?.();
   clearRecoverableNativeOutputFailure(options);
+  throwCorrelationFailure();
 }
 
 async function admitNativeOverlayFollowup(
@@ -273,9 +376,39 @@ async function admitNativeOverlayFollowup(
   watermark: NativeOutputWatermark,
   cleanup: NativeCommitCleanup,
   cancelCorrelation: NativeCorrelationCancellation,
+  throwCorrelationFailure: NativeCorrelationFailure,
 ): Promise<void> {
   if (options.onNativeOverlayFollowup === undefined) {
     throw new Error("native overlay follow-up has no admission queue");
+  }
+  const authorityBeforeDiscard = nativeFacadeCommitAuthorityForApplied(options, applied);
+  const invalidationBeforeDiscard = nativeCommitInvalidation({
+    abortedRootEpochs: options.abortedRootEpochs,
+    applied,
+    authority: authorityBeforeDiscard,
+    disposed: options.disposed,
+    failure: options.failure,
+    pending,
+  });
+  if (invalidationBeforeDiscard !== null) {
+    await discardInvalidNativeCommit(
+      options,
+      pending,
+      applied,
+      watermark,
+      cleanup,
+      cancelCorrelation,
+      throwCorrelationFailure,
+      invalidationBeforeDiscard === "aborted",
+    );
+    if (
+      invalidationBeforeDiscard === "stale" &&
+      !isNativeCommitAborted(options.abortedRootEpochs, pending, applied) &&
+      !options.disposed() &&
+      options.failure() === null
+    )
+      options.onNativeOverlaySuperseded?.();
+    return;
   }
   // The natural frame is a geometry probe. Discard its output before the
   // explicit overlay frame is admitted so one public frame cannot flash
@@ -284,21 +417,34 @@ async function admitNativeOverlayFollowup(
   try {
     drainResult = await options.output.queue(watermark, true);
   } catch (error: unknown) {
+    const aborted = isNativeCommitAborted(options.abortedRootEpochs, pending, applied);
+    if (aborted) options.output.removeRootEpoch(watermark.rootEpoch);
+    cleanup(pending?.context.rootEpoch ?? applied.rootEpoch, aborted);
     cancelCorrelation();
     throw error;
   }
-  const authorityAfterDiscard = currentCommitAuthority(options, applied);
-  const staleAfterDiscard =
-    pending === undefined || !isNativeFacadeCommitCurrent(pending, authorityAfterDiscard);
-  if (options.disposed() || options.failure() !== null || staleAfterDiscard) {
-    cleanup(pending?.context.rootEpoch ?? applied.rootEpoch);
+  const authorityAfterDiscard = nativeFacadeCommitAuthorityForApplied(options, applied);
+  const invalidationAfterDiscard = nativeCommitInvalidation({
+    abortedRootEpochs: options.abortedRootEpochs,
+    applied,
+    authority: authorityAfterDiscard,
+    disposed: options.disposed,
+    failure: options.failure,
+    pending,
+  });
+  if (invalidationAfterDiscard !== null) {
+    const aborted = invalidationAfterDiscard === "aborted";
+    if (aborted) options.output.removeRootEpoch(watermark.rootEpoch);
+    cleanup(pending?.context.rootEpoch ?? applied.rootEpoch, aborted);
     cancelCorrelation();
-    if (!options.disposed() && options.failure() === null && staleAfterDiscard)
+    if (
+      invalidationAfterDiscard === "stale" &&
+      !isNativeCommitAborted(options.abortedRootEpochs, pending, applied) &&
+      !options.disposed() &&
+      options.failure() === null
+    )
       options.onNativeOverlaySuperseded?.();
-    return;
-  }
-  if (options.abortedRootEpochs.has(applied.rootEpoch)) {
-    cleanup(applied.rootEpoch, true);
+    throwCorrelationFailure();
     return;
   }
   if (!drainResult.watermarkSettled) {
@@ -306,6 +452,7 @@ async function admitNativeOverlayFollowup(
   }
   cleanup();
   options.onNativeOverlayFollowup(followup);
+  throwCorrelationFailure();
   clearRecoverableNativeOutputFailure(options);
 }
 
@@ -316,25 +463,96 @@ async function publishNativeCommitOutput(
   watermark: NativeOutputWatermark,
   cleanup: NativeCommitCleanup,
   cancelCorrelation: NativeCorrelationCancellation,
+  throwCorrelationFailure: NativeCorrelationFailure,
 ): Promise<void> {
-  options.onNativeOutputCorrelation?.(watermark);
-  const drainResult = await options.output.queue(watermark);
-  const authorityAfterOutput = currentCommitAuthority(options, applied);
-  const stale =
-    pending !== undefined && !isNativeFacadeCommitCurrent(pending, authorityAfterOutput);
-  if (
-    options.disposed() ||
-    options.failure() !== null ||
-    options.abortedRootEpochs.has(applied.rootEpoch) ||
-    stale
-  ) {
-    cleanup(
-      options.abortedRootEpochs.has(applied.rootEpoch)
-        ? applied.rootEpoch
-        : pending?.context.rootEpoch,
-      options.abortedRootEpochs.has(applied.rootEpoch),
+  const authorityBeforeCorrelation = nativeFacadeCommitAuthorityForApplied(options, applied);
+  const invalidationBeforeCorrelation = nativeCommitInvalidation({
+    abortedRootEpochs: options.abortedRootEpochs,
+    applied,
+    authority: authorityBeforeCorrelation,
+    disposed: options.disposed,
+    failure: options.failure,
+    pending,
+  });
+  if (invalidationBeforeCorrelation !== null) {
+    await discardInvalidNativeCommit(
+      options,
+      pending,
+      applied,
+      watermark,
+      cleanup,
+      cancelCorrelation,
+      throwCorrelationFailure,
+      invalidationBeforeCorrelation === "aborted",
     );
-    cancelCorrelation();
+    return;
+  }
+  options.onNativeOutputCorrelation?.(watermark);
+  const authorityAfterCorrelation = nativeFacadeCommitAuthorityForApplied(options, applied);
+  const invalidationAfterCorrelation = nativeCommitInvalidation({
+    abortedRootEpochs: options.abortedRootEpochs,
+    applied,
+    authority: authorityAfterCorrelation,
+    disposed: options.disposed,
+    failure: options.failure,
+    pending,
+  });
+  if (invalidationAfterCorrelation !== null) {
+    await discardInvalidNativeCommit(
+      options,
+      pending,
+      applied,
+      watermark,
+      cleanup,
+      cancelCorrelation,
+      throwCorrelationFailure,
+      invalidationAfterCorrelation === "aborted",
+    );
+    return;
+  }
+  const authorityBeforeDrain = nativeFacadeCommitAuthorityForApplied(options, applied);
+  const invalidationBeforeDrain = nativeCommitInvalidation({
+    abortedRootEpochs: options.abortedRootEpochs,
+    applied,
+    authority: authorityBeforeDrain,
+    disposed: options.disposed,
+    failure: options.failure,
+    pending,
+  });
+  if (invalidationBeforeDrain !== null) {
+    await discardInvalidNativeCommit(
+      options,
+      pending,
+      applied,
+      watermark,
+      cleanup,
+      cancelCorrelation,
+      throwCorrelationFailure,
+      invalidationBeforeDrain === "aborted",
+    );
+    return;
+  }
+  const drainResult = await options.output.queue(watermark);
+  const authorityAfterOutput = nativeFacadeCommitAuthorityForApplied(options, applied);
+  const invalidationAfterOutput = nativeCommitInvalidation({
+    abortedRootEpochs: options.abortedRootEpochs,
+    applied,
+    authority: authorityAfterOutput,
+    disposed: options.disposed,
+    failure: options.failure,
+    pending,
+  });
+  if (invalidationAfterOutput !== null) {
+    await discardInvalidNativeCommit(
+      options,
+      pending,
+      applied,
+      watermark,
+      cleanup,
+      cancelCorrelation,
+      throwCorrelationFailure,
+      invalidationAfterOutput === "aborted",
+    );
     return;
   }
   if (drainResult.watermarkSettled) options.output.settle(watermark);
@@ -344,10 +562,20 @@ async function publishNativeCommitOutput(
     cancelCorrelation();
     return;
   }
+  publishNativeCommitEvidence(options, pending, applied, authorityAfterOutput, cleanup);
+}
+
+function publishNativeCommitEvidence(
+  options: Parameters<typeof handleNativeFacadeCommitAcknowledged>[0],
+  pending: NativeFacadePendingCommit | undefined,
+  applied: NativeAppliedCommit,
+  authority: NativeFacadeCommitAuthority,
+  cleanup: NativeCommitCleanup,
+): void {
   publishAcknowledgedNativeCommit({
     acknowledgement: options.acknowledgement,
     applied,
-    currentArtifacts: authorityAfterOutput.artifacts,
+    currentArtifacts: authority.artifacts,
     currentAuthority: options.currentAuthority,
     deferPublicationUntilCommit: options.deferPublicationUntilCommit,
     interaction: options.interaction,
@@ -401,448 +629,4 @@ function nativeOverlayFollowupFor(
   }
   const followup = createFollowup(applied);
   return followup === null ? null : Object.freeze({ kind: "followup", pending: followup });
-}
-
-interface NativeFacadeCommitAdmissionState {
-  readonly abortedRootEpochs: ReadonlySet<string>;
-  readonly nativeRecoveryTransactions: Set<string>;
-  readonly pendingCommitQueue: NativeFacadePendingCommit[];
-  readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
-}
-
-export function createNativeFacadeCommitAdmissionHandler(
-  state: NativeFacadeCommitAdmissionState,
-): NonNullable<NativeOrchestratorOptions["onCommitAdmitted"]> {
-  return (acknowledgement, submission, recoveryFor): void => {
-    registerNativeFacadeCommit(
-      acknowledgement.transaction,
-      state.pendingCommitQueue,
-      state.pendingCommits,
-      submission,
-      recoveryFor,
-      state.abortedRootEpochs,
-    );
-    if (recoveryFor !== undefined) {
-      state.nativeRecoveryTransactions.delete(recoveryFor);
-      state.nativeRecoveryTransactions.add(acknowledgement.transaction);
-    }
-  };
-}
-
-export function registerNativeFacadeCommit(
-  transaction: string,
-  pendingCommitQueue: NativeFacadePendingCommit[],
-  pendingCommits: Map<string, NativeFacadePendingCommit>,
-  submission?: NativeCommitSubmission | Uint8Array,
-  recoveryFor?: string,
-  abortedRootEpochs?: ReadonlySet<string>,
-): void {
-  if (recoveryFor !== undefined) {
-    const pending = pendingCommits.get(recoveryFor);
-    if (pending === undefined || transaction === recoveryFor || pendingCommits.has(transaction)) {
-      throw new Error("native recovery admission cannot be linked to its retained commit");
-    }
-    const replacement = replacePendingSubmission(pending, submission);
-    pendingCommits.delete(recoveryFor);
-    pendingCommits.set(transaction, replacement);
-    return;
-  }
-  const pendingIndex = pendingCommitIndex(pendingCommitQueue, submission);
-  if (pendingIndex === -1) {
-    if (isAbortedRootSubmission(submission, abortedRootEpochs)) return;
-    throw new Error("native admission cannot be linked to its retained commit");
-  }
-  const pending = pendingCommitQueue[pendingIndex];
-  if (pending === undefined || pendingCommits.has(transaction)) {
-    throw new Error("native admission cannot be linked to its retained commit");
-  }
-  const replacement = replacePendingSubmission(pending, submission);
-  pendingCommitQueue.splice(pendingIndex, 1);
-  pendingCommits.set(transaction, replacement);
-}
-
-function pendingCommitIndex(
-  pendingCommitQueue: readonly NativeFacadePendingCommit[],
-  submission: NativeCommitSubmission | Uint8Array | undefined,
-): number {
-  try {
-    if (
-      submission === undefined ||
-      isNativeUint8Array(submission) ||
-      submission.context === undefined
-    )
-      return pendingCommitQueue.length === 0 ? -1 : 0;
-    return pendingCommitQueue.findIndex((pending) => matchesPendingCommit(pending, submission));
-  } catch {
-    return -1;
-  }
-}
-
-function matchesPendingCommit(
-  pending: NativeFacadePendingCommit,
-  submission: NativeCommitSubmission,
-): boolean {
-  const context = submission.context;
-  if (context === undefined) return false;
-  const pendingContext = pending.context;
-  if (
-    pendingContext.sessionGeneration !== context.sessionGeneration ||
-    pendingContext.sceneRevision !== context.sceneRevision ||
-    pendingContext.rootEpoch !== context.rootEpoch ||
-    pendingContext.columns !== context.columns ||
-    pendingContext.rows !== context.rows ||
-    !sameNativeValue(pendingContext, context)
-  )
-    return false;
-  if (pending.bytes.byteLength !== submission.bytes.byteLength) return false;
-  for (let index = 0; index < pending.bytes.byteLength; index += 1) {
-    if (pending.bytes[index] !== submission.bytes[index]) return false;
-  }
-  return true;
-}
-
-function sameNativeValue(
-  left: unknown,
-  right: unknown,
-  seen = new WeakMap<object, object>(),
-): boolean {
-  if (Object.is(left, right)) return true;
-  if (left === null || right === null || typeof left !== "object" || typeof right !== "object")
-    return false;
-  if (Object.getPrototypeOf(left) !== Object.getPrototypeOf(right)) return false;
-  const existing = seen.get(left);
-  if (existing !== undefined) return existing === right;
-  seen.set(left, right);
-  const leftKeys = Reflect.ownKeys(left);
-  const rightKeys = Reflect.ownKeys(right);
-  if (leftKeys.length !== rightKeys.length) return false;
-  for (const key of leftKeys) {
-    if (!rightKeys.includes(key)) return false;
-    const leftDescriptor = Object.getOwnPropertyDescriptor(left, key);
-    const rightDescriptor = Object.getOwnPropertyDescriptor(right, key);
-    if (
-      leftDescriptor === undefined ||
-      rightDescriptor === undefined ||
-      !("value" in leftDescriptor) ||
-      !("value" in rightDescriptor) ||
-      !sameNativeValue(leftDescriptor.value, rightDescriptor.value, seen)
-    )
-      return false;
-  }
-  return true;
-}
-
-function isAbortedRootSubmission(
-  submission: NativeCommitSubmission | Uint8Array | undefined,
-  abortedRootEpochs: ReadonlySet<string> | undefined,
-): boolean {
-  try {
-    return (
-      submission !== undefined &&
-      !isNativeUint8Array(submission) &&
-      submission.context !== undefined &&
-      abortedRootEpochs?.has(submission.context.rootEpoch) === true
-    );
-  } catch {
-    return false;
-  }
-}
-
-function replacePendingSubmission(
-  pending: NativeFacadePendingCommit,
-  submission: NativeCommitSubmission | Uint8Array | undefined,
-): NativeFacadePendingCommit {
-  if (submission === undefined) return pending;
-  if (isNativeUint8Array(submission)) {
-    return Object.freeze({ ...pending, bytes: new Uint8Array(submission) });
-  }
-  return Object.freeze({
-    ...pending,
-    bytes: new Uint8Array(submission.bytes),
-    ...(submission.context === undefined ? {} : { context: submission.context }),
-  });
-}
-
-interface NativeEvidencePublisherOptions {
-  readonly interaction: InputInteractionHost | undefined;
-  readonly onPublished: (commit: NativeCommitEvidence) => void;
-  readonly pendingPublications: NativeFacadePendingPublication[];
-  readonly routeBridge: NativeInteractionRouteBridge | null;
-  readonly currentAuthority?: () => NativeFacadeCommitAuthority;
-}
-
-const MAX_PENDING_NATIVE_PUBLICATIONS = 256;
-
-export function publishAcknowledgedNativeCommit(options: {
-  readonly acknowledgement: NativeFacadeCommitAcknowledgement;
-  readonly applied: NativeAppliedCommit;
-  readonly currentArtifacts: NativeFacadeCurrentArtifacts;
-  readonly currentAuthority?: () => NativeFacadeCommitAuthority;
-  /** Defer publication while the host still owns the prepared render lease. */
-  readonly deferPublicationUntilCommit?: boolean;
-  readonly interaction: InputInteractionHost | undefined;
-  readonly onNativeOverlayFollowup?: (pending: NativeFacadePendingCommit) => void;
-  readonly onPublished: (commit: NativeCommitEvidence) => void;
-  readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
-  readonly pendingPublications: NativeFacadePendingPublication[];
-  readonly routeBridge: NativeInteractionRouteBridge | null;
-  readonly skipNativeOverlayFollowup?: boolean;
-}): void {
-  const { acknowledgement } = options;
-  if (!acknowledgement.accepted) throw new Error("native session rejected an admitted commit");
-  const pending = options.pendingCommits.get(acknowledgement.transaction);
-  options.pendingCommits.delete(acknowledgement.transaction);
-  if (pending === undefined || options.routeBridge === null || pending.artifacts === undefined)
-    return;
-  // Interaction evidence is valid only after the native engine reports the
-  // applied frame. Never synthesize that receipt from the admitted context:
-  // doing so could route input against a frame Rust did not apply.
-  const applied = options.applied;
-  const authority = currentCommitAuthority(options, applied);
-  const currentArtifacts = authority.artifacts;
-  if (!isNativeFacadeCommitCurrent(pending, authority)) return;
-  if (applied.transaction !== acknowledgement.transaction) {
-    throw new Error("native applied commit witness does not match its acknowledgement");
-  }
-  const geometry = applied.geometry;
-  if (geometry === undefined || geometry.witness === undefined) {
-    throw new Error("native applied commit is missing its geometry witness");
-  }
-  const witness = applied;
-  if (
-    witness.sessionGeneration !== pending.context.sessionGeneration ||
-    witness.sceneRevision !== pending.context.sceneRevision ||
-    witness.rootEpoch !== pending.context.rootEpoch ||
-    witness.columns !== pending.context.columns ||
-    witness.rows !== pending.context.rows
-  ) {
-    throw new Error("native applied commit witness does not match its admitted scene");
-  }
-  const normalizedGeometry =
-    pending.nativeOverlayPlan === undefined
-      ? geometry
-      : normalizeNativeOverlayGeometry(geometry, pending.nativeOverlayPlan);
-  const commit: NativeCommitEvidence = Object.freeze({
-    acknowledged: true,
-    transaction: acknowledgement.transaction,
-    sessionGeneration: witness.sessionGeneration,
-    sceneRevision: witness.sceneRevision,
-    rootEpoch: witness.rootEpoch,
-    viewport: Object.freeze({ columns: witness.columns, rows: witness.rows }),
-    geometry: normalizedGeometry,
-  });
-  const overlayFollowup =
-    options.skipNativeOverlayFollowup === true ? null : pending.nativeOverlayFollowup?.(witness);
-  if (overlayFollowup !== null && overlayFollowup !== undefined) {
-    if (options.onNativeOverlayFollowup === undefined) {
-      throw new Error("native overlay follow-up has no admission queue");
-    }
-    options.onNativeOverlayFollowup(overlayFollowup);
-    return;
-  }
-  const evidence = nativeEvidence(
-    commit,
-    pending.artifacts,
-    normalizedGeometry,
-    pending.context.targetBindings,
-  );
-  if (shouldDeferNativePublication(options, currentArtifacts, pending.artifacts)) {
-    queuePendingNativePublication(options, evidence, witness.rootEpoch);
-    return;
-  }
-  const publication = publishNativeEvidence({
-    evidence,
-    interaction: options.interaction,
-    onPublished: options.onPublished,
-    pendingPublications: options.pendingPublications,
-    routeBridge: options.routeBridge,
-    currentAuthority: options.currentAuthority,
-  });
-  if (publication !== "busy" && publication !== "deferred") return;
-  queuePendingNativePublication(options, evidence, witness.rootEpoch);
-}
-
-function shouldDeferNativePublication(
-  options: {
-    readonly deferPublicationUntilCommit?: boolean;
-    readonly routeBridge: NativeInteractionRouteBridge | null;
-  },
-  currentArtifacts: InputInteractionArtifactSnapshot | null | undefined,
-  pendingArtifacts: InputInteractionArtifactSnapshot,
-): boolean {
-  if (options.deferPublicationUntilCommit !== true || options.routeBridge === null) return false;
-  if (currentArtifacts === undefined || currentArtifacts === null) return true;
-  try {
-    return BigInt(currentArtifacts.sceneRevision) < BigInt(pendingArtifacts.sceneRevision);
-  } catch {
-    throw new Error("native interaction artifacts have a non-numeric scene revision");
-  }
-}
-
-function queuePendingNativePublication(
-  options: {
-    readonly pendingPublications: NativeFacadePendingPublication[];
-  },
-  evidence: NativeInteractionEvidence,
-  rootEpoch: string,
-): void {
-  discardSupersededNativePublications(options.pendingPublications, evidence.commit.transaction);
-  if (options.pendingPublications.length >= MAX_PENDING_NATIVE_PUBLICATIONS) {
-    throw new Error("native interaction publication queue is full");
-  }
-  options.pendingPublications.push(Object.freeze({ evidence, rootEpoch }));
-}
-
-function discardSupersededNativePublications(
-  pendingPublications: NativeFacadePendingPublication[],
-  transaction: string,
-): void {
-  const latest = BigInt(transaction);
-  for (let index = pendingPublications.length - 1; index >= 0; index -= 1) {
-    const pending = pendingPublications[index];
-    if (pending === undefined) continue;
-    if (BigInt(pending.evidence.commit.transaction) <= latest) {
-      pendingPublications.splice(index, 1);
-    }
-  }
-}
-
-function discardPendingNativePublicationsForRoot(
-  pendingPublications: NativeFacadePendingPublication[],
-  rootEpoch: string,
-): void {
-  for (let index = pendingPublications.length - 1; index >= 0; index -= 1) {
-    if (pendingPublications[index]?.rootEpoch === rootEpoch) pendingPublications.splice(index, 1);
-  }
-}
-
-export function flushPendingNativePublications(
-  options: NativeEvidencePublisherOptions,
-  rootEpoch: string,
-): void {
-  if (options.pendingPublications.length === 0) return;
-  let index = 0;
-  while (index < options.pendingPublications.length) {
-    const pending = options.pendingPublications[index];
-    if (pending === undefined || pending.rootEpoch !== rootEpoch) {
-      index += 1;
-      continue;
-    }
-    const publication = publishNativeEvidence({ ...options, evidence: pending.evidence });
-    if (publication === "busy" || publication === "deferred") {
-      index += 1;
-      continue;
-    }
-    options.pendingPublications.splice(index, 1);
-  }
-}
-
-export function flushPendingNativePublicationsForEpoch(
-  routeBridge: NativeInteractionRouteBridge | null,
-  interaction: InputInteractionHost | undefined,
-  pendingPublications: NativeFacadePendingPublication[],
-  onPublished: (commit: NativeCommitEvidence) => void,
-  rootEpoch: string,
-  currentAuthority?: () => NativeFacadeCommitAuthority,
-): void {
-  flushPendingNativePublications(
-    { interaction, onPublished, pendingPublications, routeBridge, currentAuthority },
-    rootEpoch,
-  );
-}
-
-export function flushNativeFacadePublications(
-  routeBridge: NativeInteractionRouteBridge | null,
-  interaction: InputInteractionHost | undefined,
-  pendingPublications: NativeFacadePendingPublication[],
-  rootEpoch: bigint,
-  onPublished: (evidence: NativeCommitEvidence) => void,
-  currentAuthority?: () => NativeFacadeCommitAuthority,
-): void {
-  if (rootEpoch <= 0n) return;
-  flushPendingNativePublicationsForEpoch(
-    routeBridge,
-    interaction,
-    pendingPublications,
-    onPublished,
-    rootEpoch.toString(10),
-    currentAuthority,
-  );
-}
-
-function publishNativeEvidence(
-  options: NativeEvidencePublisherOptions & { readonly evidence: NativeInteractionEvidence },
-): NativePublicationResult {
-  const routeBridge = options.routeBridge;
-  if (routeBridge === null) return "published";
-  if (options.currentAuthority !== undefined) {
-    const authority = options.currentAuthority();
-    if (!isNativeEvidenceCurrent(options.evidence, authority)) return "stale";
-  }
-  const artifacts = options.interaction?.artifacts;
-  if (artifacts !== undefined && artifacts !== null) {
-    try {
-      if (BigInt(artifacts.sceneRevision) < BigInt(options.evidence.commit.sceneRevision)) {
-        return "deferred";
-      }
-    } catch {
-      throw new Error("native interaction artifacts have a non-numeric scene revision");
-    }
-  }
-  const published = routeBridge.publish(options.evidence);
-  if (published.ok) {
-    options.onPublished(options.evidence.commit);
-    return "published";
-  }
-  if (isRendererPublicationBusy(published.error)) return "busy";
-  if (isDiscardableNativePublication(published.error)) return "stale";
-  throw new Error(published.error.remedy);
-}
-
-function isNativeEvidenceCurrent(
-  evidence: NativeInteractionEvidence,
-  authority: NativeFacadeCommitAuthority,
-): boolean {
-  const commit = evidence.commit;
-  if (
-    commit.rootEpoch !== authority.rootEpoch ||
-    commit.viewport.columns !== authority.columns ||
-    commit.viewport.rows !== authority.rows
-  )
-    return false;
-  const artifacts = authority.artifacts;
-  if (artifacts === undefined || artifacts === null) return true;
-  if (artifacts.sessionGeneration !== commit.sessionGeneration) return false;
-  try {
-    return BigInt(artifacts.sceneRevision) <= BigInt(commit.sceneRevision);
-  } catch {
-    throw new Error("native interaction artifacts have a non-numeric scene revision");
-  }
-}
-
-type NativePublicationResult = "busy" | "deferred" | "published" | "stale";
-
-function isRendererPublicationBusy(error: {
-  readonly operation: string;
-  readonly received: readonly string[];
-}): boolean {
-  return (
-    error.operation === "interaction.artifacts.replace" &&
-    error.received.includes("renderer publication is in progress")
-  );
-}
-
-function isDiscardableNativePublication(error: {
-  readonly operation: string;
-  readonly received: readonly string[];
-  readonly remedy: string;
-}): boolean {
-  return (
-    ((error.operation === "interaction.native.publish" ||
-      error.operation === "interaction.native.route") &&
-      error.remedy ===
-        "discard stale native evidence or input and wait for the next committed sequence") ||
-    (error.operation === "interaction.native.publish" &&
-      error.received.includes("bridge is closed"))
-  );
 }

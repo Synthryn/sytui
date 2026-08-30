@@ -39,6 +39,7 @@ export interface NativeFacadeRootQueueOptions {
   readonly onNativeRootPrepared:
     | ((correlation: { readonly frame: string; readonly rootEpoch: string }) => void)
     | undefined;
+  readonly cancelledCorrelations?: Set<string>;
   readonly pendingCommitQueue: NativeFacadePendingCommit[];
   readonly pendingNativePublications: NativeFacadePendingPublication[];
   readonly recordError: (error: unknown) => void;
@@ -79,7 +80,7 @@ export function queueNativeFacadeRootCommit(
     if (commit.epoch <= options.getRootEpoch()) return;
     options.setRootEpoch(commit.epoch);
     options.setPreparedRootCommit(commit);
-    stageNativeRootCorrelation(options.onNativeRootPrepared, commit);
+    stageNativeRootCorrelation(options.onNativeRootPrepared, commit, options.cancelledCorrelations);
     if (options.getOrchestrator() !== null) {
       options.notifySourceCommit("prepared-root");
       options.requestBackgroundDrain();

@@ -20,8 +20,8 @@ import { nativeCommitContext } from "./native-facade-context.ts";
 import {
   isNativeFacadeCommitCurrent,
   type NativeFacadeCommitAuthority,
-  type NativeFacadePendingCommit,
-} from "./native-facade-commit.ts";
+} from "./native-facade-authority.ts";
+import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
 import { nativeTargetBindings } from "./native-output-boundary.ts";
 import { projectNativeRoot } from "./native-facade-theme.ts";
 import type { AppSource, UIElement } from "./public-types.ts";

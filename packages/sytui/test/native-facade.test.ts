@@ -34,6 +34,7 @@ import { drainNativeFacadeOutput } from "../src/native-facade-output.ts";
 import {
   flushPendingNativePublications,
   handleNativeFacadeCommitAcknowledged,
+  registerNativeFacadeCommit,
   type NativeFacadePendingCommit,
 } from "../src/native-facade-commit.ts";
 import type { SytuiApp, SytuiAppSnapshot, SytuiRenderRoot } from "../src/facade-types.ts";
@@ -354,6 +355,190 @@ describe("native public facade bridge", () => {
     expect(published).not.toHaveBeenCalled();
     expect(pendingCommits).toEqual(new Map());
     expect(recoveryTransactions).toEqual(new Set());
+  });
+
+  it("rechecks an overlay drain when its root aborts while output is pending", async () => {
+    const context: NativeCommitContext = {
+      ...nativeCommitContext("1", "1"),
+      frame: "frame-1",
+    };
+    const witness = {
+      transaction: "1",
+      sessionGeneration: context.sessionGeneration,
+      sceneRevision: context.sceneRevision,
+      rootEpoch: context.rootEpoch,
+      columns: context.columns,
+      rows: context.rows,
+    };
+    const applied: NativeAppliedCommit = {
+      ...witness,
+      frame: context.frame,
+      geometry: {
+        geometryHash: "geometry-1",
+        placements: [],
+        witness,
+      },
+    };
+    const pending = Object.freeze({
+      artifacts: nativeInteractionArtifacts(),
+      bytes: Uint8Array.of(1),
+      context,
+      nativeOverlayFollowup: () =>
+        Object.freeze({
+          artifacts: nativeInteractionArtifacts(),
+          bytes: Uint8Array.of(2),
+          context: { ...context, sceneRevision: "2" },
+        }),
+    }) satisfies NativeFacadePendingCommit;
+    const pendingCommits = new Map([["1", pending]]);
+    const abortedRootEpochs = new Set<string>();
+    const outputStarted = Promise.withResolvers<void>();
+    const releaseOutput = Promise.withResolvers<void>();
+    const queued: Array<{ readonly discard: boolean; readonly watermark: NativeOutputWatermark }> =
+      [];
+    const output = {
+      removeRootEpoch: vi.fn<(rootEpoch: string) => void>(),
+      queue: vi.fn<
+        (
+          watermark: NativeOutputWatermark,
+          discard?: boolean,
+        ) => Promise<{ readonly watermarkSettled: boolean }>
+      >(async (watermark, discard = false) => {
+        queued.push({ discard, watermark });
+        outputStarted.resolve();
+        await releaseOutput.promise;
+        return { watermarkSettled: true };
+      }),
+      settle: vi.fn<(watermark?: NativeOutputWatermark) => void>(),
+      remember: vi.fn<(watermark: NativeOutputWatermark) => void>(),
+    };
+    const canceled: Array<{ readonly frame: string; readonly rootEpoch: string }> = [];
+    const followups: NativeFacadePendingCommit[] = [];
+
+    const handling = handleNativeFacadeCommitAcknowledged({
+      acknowledgement: { accepted: true, transaction: "1" },
+      applied,
+      abortedRootEpochs,
+      pendingCommits,
+      output,
+      onNativeOutputCorrelation: undefined,
+      onNativeRootAborted: (correlation) => canceled.push(correlation),
+      disposed: () => false,
+      failure: () => null,
+      currentArtifacts: nativeInteractionArtifacts(),
+      deferPublicationUntilCommit: false,
+      interaction: undefined,
+      onNativeOverlayFollowup: (followup) => followups.push(followup),
+      onPublished: vi.fn<(commit: NativeCommitEvidence) => void>(),
+      pendingPublications: [],
+      routeBridge: null,
+      nativeRecoveryTransactions: new Set(["1"]),
+      recoverableOutputFailure: () => null,
+      clearRecoverableOutputFailure: vi.fn<() => void>(),
+    });
+
+    await outputStarted.promise;
+    abortedRootEpochs.add("1");
+    releaseOutput.resolve();
+    await handling;
+
+    expect(queued).toHaveLength(1);
+    expect(queued[0]?.discard).toBe(true);
+    expect(output.removeRootEpoch).toHaveBeenCalledWith("1");
+    expect(canceled).toEqual([{ frame: "frame-1", rootEpoch: "1" }]);
+    expect(followups).toEqual([]);
+    expect(pendingCommits).toEqual(new Map());
+  });
+
+  it("continues discarding an aborted commit when its cancellation observer throws", async () => {
+    const context: NativeCommitContext = {
+      ...nativeCommitContext("1", "1"),
+      frame: "frame-1",
+    };
+    const witness = {
+      transaction: "1",
+      sessionGeneration: context.sessionGeneration,
+      sceneRevision: context.sceneRevision,
+      rootEpoch: context.rootEpoch,
+      columns: context.columns,
+      rows: context.rows,
+    };
+    const applied: NativeAppliedCommit = {
+      ...witness,
+      frame: context.frame,
+      geometry: { geometryHash: "geometry-1", placements: [], witness },
+    };
+    const pending = Object.freeze({ bytes: Uint8Array.of(1), context });
+    const pendingCommits = new Map([["1", pending]]);
+    const queued: boolean[] = [];
+    const output = {
+      removeRootEpoch: vi.fn<(rootEpoch: string) => void>(),
+      queue: vi.fn<
+        (
+          _watermark: NativeOutputWatermark,
+          discard?: boolean,
+        ) => Promise<{ readonly watermarkSettled: boolean }>
+      >((_watermark, discard = false) => {
+        queued.push(discard);
+        return Promise.resolve({ watermarkSettled: true });
+      }),
+      settle: vi.fn<(watermark?: NativeOutputWatermark) => void>(),
+      remember: vi.fn<(watermark: NativeOutputWatermark) => void>(),
+    };
+    const cancellationFailure = new Error("cancel observer failed");
+
+    await expect(
+      handleNativeFacadeCommitAcknowledged({
+        acknowledgement: { accepted: true, transaction: "1" },
+        applied,
+        abortedRootEpochs: new Set(["1"]),
+        pendingCommits,
+        output,
+        onNativeOutputCorrelation: undefined,
+        onNativeRootAborted: () => {
+          throw cancellationFailure;
+        },
+        disposed: () => false,
+        failure: () => null,
+        currentArtifacts: nativeInteractionArtifacts(),
+        deferPublicationUntilCommit: false,
+        interaction: undefined,
+        onPublished: vi.fn<(commit: NativeCommitEvidence) => void>(),
+        pendingPublications: [],
+        routeBridge: null,
+        nativeRecoveryTransactions: new Set(["1"]),
+        recoverableOutputFailure: () => null,
+        clearRecoverableOutputFailure: vi.fn<() => void>(),
+      }),
+    ).rejects.toBe(cancellationFailure);
+
+    expect(queued).toEqual([true]);
+    expect(output.removeRootEpoch).toHaveBeenCalledWith("1");
+    expect(output.settle).toHaveBeenCalledOnce();
+    expect(pendingCommits).toEqual(new Map());
+  });
+
+  it("ignores a recovery admission that races an aborted retained commit", () => {
+    const pending = Object.freeze({
+      bytes: Uint8Array.of(1),
+      context: nativeCommitContext("1", "1"),
+    }) satisfies NativeFacadePendingCommit;
+    const pendingCommits = new Map([["1", pending]]);
+    const abortedRecoveryTransactions = new Set(["1"]);
+
+    expect(
+      registerNativeFacadeCommit(
+        "2",
+        [],
+        pendingCommits,
+        undefined,
+        "1",
+        new Set(),
+        abortedRecoveryTransactions,
+      ),
+    ).toBe(false);
+    expect(abortedRecoveryTransactions).toEqual(new Set());
+    expect(pendingCommits).toEqual(new Map([["1", pending]]));
   });
 
   it("repaints an admitted overlay follow-up from a full native frame baseline", async () => {

@@ -40,7 +40,10 @@ import {
   type NativeFacadeInputCallbacks,
 } from "./native-facade-input-callbacks.ts";
 import { nativeOutputContext } from "./native-facade-context.ts";
-import { drainNativeFacadeAfterIdle } from "./native-facade-idle.ts";
+import {
+  drainNativeFacadeAfterIdle,
+  requestNativeFacadeBackgroundDrain,
+} from "./native-facade-idle.ts";
 import { createNativeFacadeReconciler } from "./native-facade-reconciler.ts";
 import {
   createNativeFacadeCommitAdmissionHandler,
@@ -70,6 +73,7 @@ import { abortNativeFacadeRootCommit } from "./native-facade-root-abort.ts";
 import { queueNativeFacadeRootCommit } from "./native-facade-root-queue.ts";
 import {
   cancelNativeRootCorrelation,
+  clearNativeTracking,
   rememberAbortedRootEpoch,
 } from "./native-facade-root-support.ts";
 
@@ -160,9 +164,11 @@ export class NativeFacadeBridge<State> {
   #lastNativeCommit: NativeCommitEvidence | null = null;
   readonly #pendingCommitQueue: NativeFacadePendingCommit[] = [];
   readonly #pendingCommits = new Map<string, NativeFacadePendingCommit>();
-  readonly #nativeRecoveryTransactions = new Set<string>();
+  readonly #nativeRecovery = new Set<string>();
+  readonly #abortedRecovery = new Set<string>();
   readonly #pendingNativePublications: NativeFacadePendingPublication[] = [];
   readonly #abortedRootEpochs = new Set<string>();
+  readonly #cancelledNativeRootCorrelations = new Set<string>();
   readonly #resizeNativeInput: (
     columns: number,
     rows: number,
@@ -419,21 +425,18 @@ export class NativeFacadeBridge<State> {
 
   async #start(): Promise<void> {
     try {
-      const session = this.#sessionFactory();
-      this.#session = session;
+      const session = (this.#session = this.#sessionFactory());
       if (this.#nativeOutputAuthority) assertNativeOutputAuthority(session, this.#onOutput);
-      const componentReconciler = createComponentReconciler({
+      const componentReconciler = (this.#reconciler = createComponentReconciler({
         theme: this.#theme,
         styleEnvironment: this.#styleEnvironment,
-      });
-      this.#reconciler = componentReconciler;
-      const routeBridge = createNativeFacadeRouteBridge(
+      }));
+      const routeBridge = (this.#nativeRouteBridge = createNativeFacadeRouteBridge(
         this.#interaction,
         this.#routeGeneration,
         this.#preparedRootCommit?.artifacts,
-      );
-      this.#nativeRouteBridge = routeBridge;
-      const reconciler = createNativeFacadeReconciler({
+      ));
+      const reconciler = (this.#nativeReconciler = createNativeFacadeReconciler({
         committedRootCommit: () => this.#committedRootCommit,
         committedViewport: this.#committedViewport,
         committedViewportEpoch: () => this.#committedViewportEpoch,
@@ -459,9 +462,8 @@ export class NativeFacadeBridge<State> {
         styleEnvironment: this.#styleEnvironment,
         theme: this.#theme,
         viewport: this.#viewport,
-      });
-      this.#nativeReconciler = reconciler;
-      const orchestrator = createNativeFacadeOrchestrator({
+      }));
+      const orchestrator = (this.#orchestrator = createNativeFacadeOrchestrator({
         session,
         source: this.#sourceBoundary,
         routeBridge,
@@ -470,7 +472,8 @@ export class NativeFacadeBridge<State> {
         onResizeAcknowledged: createNativeFacadeResizeAcknowledgementHandler(routeBridge),
         onCommitAdmitted: createNativeFacadeCommitAdmissionHandler({
           abortedRootEpochs: this.#abortedRootEpochs,
-          nativeRecoveryTransactions: this.#nativeRecoveryTransactions,
+          abortedRecoveryTransactions: this.#abortedRecovery,
+          nativeRecoveryTransactions: this.#nativeRecovery,
           pendingCommitQueue: this.#pendingCommitQueue,
           pendingCommits: this.#pendingCommits,
         }),
@@ -482,7 +485,7 @@ export class NativeFacadeBridge<State> {
             pendingCommits: this.#pendingCommits,
             pendingCommitQueue: this.#pendingCommitQueue,
             pendingPublications: this.#pendingNativePublications,
-            recoveryTransactions: this.#nativeRecoveryTransactions,
+            recoveryTransactions: this.#nativeRecovery,
             onRecoverableError: (cause) => this.#recordRecoverableOutputError(cause),
           }),
         onTerminalFailure: (error) => {
@@ -505,18 +508,15 @@ export class NativeFacadeBridge<State> {
         columns: this.#viewport.columns,
         rows: this.#viewport.rows,
         onError: (error) => this.#recordError(error),
-      });
-      this.#orchestrator = orchestrator;
-      const inputIngressHost = this.#inputIngressHost;
-      if (inputIngressHost !== undefined) {
-        this.#removeInputIngress = inputIngressHost.attachNativeInputIngress({
+      }));
+      this.#removeInputIngress =
+        this.#inputIngressHost?.attachNativeInputIngress({
           feedInput: this.#nativeInputCallbacks.feedNativeInput,
           resize: this.#resizeNativeInput,
           eof: this.#nativeInputCallbacks.eofNativeInput,
           signal: this.#nativeInputCallbacks.signalNativeInput,
           composition: this.#nativeInputCallbacks.compositionNativeInput,
-        });
-      }
+        }) ?? null;
       if (this.#disposed) throw new Error("native facade bridge was disposed during startup");
       await orchestrator.flush();
       if (this.#disposed) throw new Error("native facade bridge was disposed during startup");
@@ -552,6 +552,7 @@ export class NativeFacadeBridge<State> {
       output: this.#output,
       onNativeOutputCorrelation: this.#onNativeOutputCorrelation,
       onNativeRootAborted: this.#onNativeRootAborted,
+      cancelledCorrelations: this.#cancelledNativeRootCorrelations,
       disposed: () => this.#disposed,
       failure: () => this.#failure,
       currentArtifacts: () => this.#interaction?.artifacts,
@@ -567,7 +568,7 @@ export class NativeFacadeBridge<State> {
         this.#nativeReconciler?.queueNativeOverlayFollowup(pending),
       pendingPublications: this.#pendingNativePublications,
       routeBridge: this.#nativeRouteBridge,
-      nativeRecoveryTransactions: this.#nativeRecoveryTransactions,
+      nativeRecoveryTransactions: this.#nativeRecovery,
       recoverableOutputFailure: () => this.#recoverableOutputFailure,
       clearRecoverableOutputFailure: () => {
         if (this.#lastError === this.#recoverableOutputFailure) this.#lastError = null;
@@ -599,18 +600,18 @@ export class NativeFacadeBridge<State> {
           : () => {
               rememberAbortedRootEpoch(this.#abortedRootEpochs, preparedRoot.epoch);
               return Promise.resolve().then(() =>
-                cancelNativeRootCorrelation(this.#onNativeRootAborted, preparedRoot),
+                cancelNativeRootCorrelation(
+                  this.#onNativeRootAborted,
+                  preparedRoot,
+                  this.#cancelledNativeRootCorrelations,
+                ),
               );
             },
       clearPendingState: () => {
         this.#backgroundPending = false;
-        this.#pendingRootCommit = null;
-        this.#preparedRootCommit = null;
-        this.#committedRootCommit = null;
-        this.#pendingCommitQueue.length = 0;
-        this.#pendingCommits.clear();
-        this.#nativeRecoveryTransactions.clear();
-        this.#pendingNativePublications.length = 0;
+        this.#pendingRootCommit = this.#preparedRootCommit = this.#committedRootCommit = null;
+        this.#pendingCommitQueue.length = this.#pendingNativePublications.length = 0;
+        clearNativeTracking(this.#pendingCommits, this.#nativeRecovery, this.#abortedRecovery);
         this.#removeRootCommit?.();
         this.#removeRootCommit = null;
         this.#removeInputIngress?.();
@@ -625,9 +626,8 @@ export class NativeFacadeBridge<State> {
           {
             clearFinalState: () => {
               this.#nativeRouteBridge = null;
-              this.#inputAdmissions.length = 0;
-              this.#pendingCommitQueue.length = 0;
-              this.#pendingCommits.clear();
+              this.#inputAdmissions.length = this.#pendingCommitQueue.length = 0;
+              clearNativeTracking(this.#pendingCommits, this.#nativeRecovery, this.#abortedRecovery);
               this.#pendingNativePublications.length = 0;
               this.#output.clear();
               this.#lastNativeCommit = null;
@@ -725,17 +725,19 @@ export class NativeFacadeBridge<State> {
         if (this.#nativeRouteBridge === nativeRouteBridge) this.#nativeRouteBridge = null;
         if (this.#nativeReconciler === nativeReconciler) this.#nativeReconciler = null;
         if (this.#reconciler === reconciler) this.#reconciler = null;
-        this.#inputAdmissions.length = 0;
-        this.#pendingCommitQueue.length = 0;
-        this.#pendingCommits.clear();
-        this.#nativeRecoveryTransactions.clear();
+        if (this.#session === session) this.#session = null;
+        this.#inputAdmissions.length = this.#pendingCommitQueue.length = 0;
+        clearNativeTracking(this.#pendingCommits, this.#nativeRecovery, this.#abortedRecovery);
         const preparedRoot = this.#preparedRootCommit;
         if (preparedRoot !== null) {
           rememberAbortedRootEpoch(this.#abortedRootEpochs, preparedRoot.epoch);
-          cancelNativeRootCorrelation(this.#onNativeRootAborted, preparedRoot);
+          cancelNativeRootCorrelation(
+            this.#onNativeRootAborted,
+            preparedRoot,
+            this.#cancelledNativeRootCorrelations,
+          );
         }
-        this.#preparedRootCommit = null;
-        this.#committedRootCommit = null;
+        this.#preparedRootCommit = this.#committedRootCommit = null;
         this.#pendingNativePublications.length = 0;
         this.#output.clear();
         this.#lastNativeCommit = null;
@@ -768,6 +770,7 @@ export class NativeFacadeBridge<State> {
       notifySourceCommit: (source) => this.#notifySourceCommit?.(source),
       onNativeRootAborted: this.#onNativeRootAborted,
       onNativeRootPrepared: this.#onNativeRootPrepared,
+      cancelledCorrelations: this.#cancelledNativeRootCorrelations,
       pendingCommitQueue: this.#pendingCommitQueue,
       pendingNativePublications: this.#pendingNativePublications,
       recordError: (error) => this.#recordError(error),
@@ -796,10 +799,12 @@ export class NativeFacadeBridge<State> {
         this.#nativeReconciler?.discardNativeOverlayFollowups(rootEpoch),
       output: this.#output,
       onNativeRootAborted: this.#onNativeRootAborted,
+      cancelledCorrelations: this.#cancelledNativeRootCorrelations,
       pendingCommitQueue: this.#pendingCommitQueue,
       pendingPublications: this.#pendingNativePublications,
       pendingCommits: this.#pendingCommits,
-      nativeRecoveryTransactions: this.#nativeRecoveryTransactions,
+      nativeRecoveryTransactions: this.#nativeRecovery,
+      abortedRecoveryTransactions: this.#abortedRecovery,
       getLastNativeCommit: () => this.#lastNativeCommit,
       setLastNativeCommit: (lastNativeCommit) => (this.#lastNativeCommit = lastNativeCommit),
       setNativeRootEpoch: (epoch) => (this.#nativeRootEpoch = epoch),
@@ -839,24 +844,16 @@ export class NativeFacadeBridge<State> {
   }
 
   #requestBackgroundDrain(): void {
-    if (this.#disposed) return;
-    this.#backgroundPending = true;
-    if (this.#backgroundRunning) return;
-    this.#backgroundRunning = true;
-    const operation = this.#drainBackground();
-    this.#backgroundTail = operation;
-    void operation.catch((error: unknown) => this.#recordError(error));
-  }
-
-  async #drainBackground(): Promise<void> {
-    try {
-      while (this.#backgroundPending && !this.#disposed) {
-        this.#backgroundPending = false;
-        await this.#drainAfterNativeIdle();
-      }
-    } finally {
-      this.#backgroundRunning = false;
-    }
+    requestNativeFacadeBackgroundDrain({
+      disposed: () => this.#disposed,
+      pending: () => this.#backgroundPending,
+      setPending: (pending) => (this.#backgroundPending = pending),
+      running: () => this.#backgroundRunning,
+      setRunning: (running) => (this.#backgroundRunning = running),
+      drain: () => this.#drainAfterNativeIdle(),
+      setTail: (tail) => void (this.#backgroundTail = tail),
+      recordError: (error) => this.#recordError(error),
+    });
   }
 
   #recordError(error: unknown): void {
