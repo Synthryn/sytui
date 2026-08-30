@@ -1,0 +1,271 @@
+import {
+  type InputInteractionHost,
+  type NativeCommitEvidence,
+  type NativeInteractionRouteBridge,
+  type NativeOrchestrator,
+  type NativeOrchestratorSource,
+  type NativeOutputWatermark,
+  type NativeSessionHandle,
+  type NodeTerminalNativeInputResult,
+} from "@sytui/host-node";
+import { type StyleEnvironment, type StyleTheme } from "@sytui/core";
+import { createComponentReconciler } from "@sytui/jsx";
+import type { AppSource, UIElement } from "./public-types.ts";
+import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
+import type { NativeInputIngressHost } from "./native-facade-options.ts";
+import type { NativeFacadeInputCallbacks } from "./native-facade-input-callbacks.ts";
+import { nativeError, type NativeOutputHandler } from "./native-output-boundary.ts";
+import {
+  createNativeFacadeCommitAdmission,
+  type NativeFacadeCommitAuthority,
+} from "./native-facade-authority.ts";
+import { createNativeFacadeReconciler } from "./native-facade-reconciler.ts";
+import {
+  createNativeFacadeCommitAdmissionHandler,
+  handleNativeFacadeCommitAcknowledged,
+  type NativeFacadePendingCommit,
+  type NativeFacadePendingPublication,
+} from "./native-facade-commit.ts";
+import { createNativeFacadeOrchestrator } from "./native-facade-orchestrator.ts";
+import {
+  createNativeFacadeResizeAcknowledgementHandler,
+  createNativeFacadeRouteBridge,
+} from "./native-facade-routing.ts";
+import { handleNativeFacadeCommitFailure } from "./native-facade-recovery.ts";
+import { assertNativeFacadeHealthy, scheduleNativeFacadeDisposal } from "./native-facade-error.ts";
+import { assertNativeOutputAuthority } from "./native-output-authority.ts";
+import type { nativeOutputContext } from "./native-facade-context.ts";
+import type { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
+
+type NativeFacadeSource = NativeOrchestratorSource;
+
+interface SourceWithIdle<State> extends AppSource<State> {
+  readonly whenIdle?: () => Promise<void>;
+}
+
+interface NativeFacadeStartContext<State> {
+  readonly source: SourceWithIdle<State>;
+  readonly sourceBoundary: NativeFacadeSource;
+  readonly viewport: { columns: number; rows: number };
+  readonly committedViewport: { columns: number; rows: number };
+  readonly committedViewportEpoch: () => bigint;
+  readonly committedRootCommit: () => NativeRootCommit | null;
+  readonly preparedRootCommit: () => NativeRootCommit | null;
+  readonly rootCommitSource: NativeRootCommitSource | undefined;
+  readonly rootEpoch: () => bigint;
+  readonly rootProvider: (() => UIElement | null) | undefined;
+  readonly routeGeneration: string | undefined;
+  readonly nativeRootEpoch: () => bigint;
+  readonly nativeViewportEpoch: () => bigint;
+  readonly setNativeRootEpoch: (epoch: bigint) => void;
+  readonly setNativeViewportEpoch: (epoch: bigint) => void;
+  readonly interaction: InputInteractionHost | undefined;
+  readonly theme: StyleTheme;
+  readonly styleEnvironment: StyleEnvironment;
+  readonly sessionFactory: () => NativeSessionHandle;
+  readonly nativeOutputAuthority: boolean;
+  readonly onOutput: NativeOutputHandler | undefined;
+  readonly onNativeOutputReady: (() => void) | undefined;
+  readonly output: NativeFacadeOutputQueue;
+  readonly outputContext: ReturnType<typeof nativeOutputContext>;
+  readonly nativeInputCallbacks: NativeFacadeInputCallbacks;
+  readonly inputIngressHost: NativeInputIngressHost | undefined;
+  readonly pendingCommitQueue: NativeFacadePendingCommit[];
+  readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
+  readonly nativeRecovery: Set<string>;
+  readonly abortedRecovery: Set<string>;
+  readonly abortedRootEpochs: Set<string>;
+  readonly pendingNativePublications: NativeFacadePendingPublication[];
+  readonly onNativeRootAborted:
+    | ((correlation: { readonly frame: string; readonly rootEpoch: string }) => void)
+    | undefined;
+  readonly onNativeOutputCorrelation: ((watermark: NativeOutputWatermark) => void) | undefined;
+  readonly cancelledCorrelations: Set<string>;
+  readonly getNativeCommitAuthority: () => NativeFacadeCommitAuthority;
+  readonly resizeNativeInput: (
+    columns: number,
+    rows: number,
+  ) => Promise<NodeTerminalNativeInputResult | void>;
+  readonly isStarting: () => boolean;
+  readonly isDisposed: () => boolean;
+  readonly getFailure: () => unknown;
+  readonly getNativeReconciler: () => ReturnType<typeof createNativeFacadeReconciler> | null;
+  readonly getNativeRouteBridge: () => NativeInteractionRouteBridge | null;
+  readonly recoverableOutputFailure: () => unknown;
+  readonly clearRecoverableOutputFailure: () => void;
+  readonly setLastNativeCommit: (commit: NativeCommitEvidence) => void;
+  readonly setSession: (session: NativeSessionHandle) => void;
+  readonly setReconciler: (reconciler: ReturnType<typeof createComponentReconciler>) => void;
+  readonly setNativeRouteBridge: (bridge: NativeInteractionRouteBridge | null) => void;
+  readonly setNativeReconciler: (
+    reconciler: ReturnType<typeof createNativeFacadeReconciler>,
+  ) => void;
+  readonly setOrchestrator: (orchestrator: NativeOrchestrator) => void;
+  readonly setRemoveInputIngress: (remove: (() => void) | null) => void;
+  readonly requestReconcile: (source: string) => void;
+  readonly recordError: (error: unknown) => void;
+  readonly recordRecoverableOutputError: (error: unknown) => void;
+  readonly disposeNow: () => Promise<void>;
+  readonly disposeRequested: () => boolean;
+  readonly takeTerminalDisposalPending: () => boolean;
+  readonly markTerminalDisposalPending: () => void;
+  readonly setStarted: (started: boolean) => void;
+}
+
+export async function startNativeFacade<State>(
+  context: NativeFacadeStartContext<State>,
+): Promise<void> {
+  try {
+    const session = context.sessionFactory();
+    context.setSession(session);
+    if (context.nativeOutputAuthority) assertNativeOutputAuthority(session, context.onOutput);
+    const componentReconciler = createComponentReconciler({
+      theme: context.theme,
+      styleEnvironment: context.styleEnvironment,
+    });
+    context.setReconciler(componentReconciler);
+    const routeBridge = createNativeFacadeRouteBridge(
+      context.interaction,
+      context.routeGeneration,
+      context.preparedRootCommit()?.artifacts,
+    );
+    context.setNativeRouteBridge(routeBridge);
+    const reconciler = createNativeFacadeReconciler({
+      committedRootCommit: context.committedRootCommit,
+      committedViewport: context.committedViewport,
+      committedViewportEpoch: context.committedViewportEpoch,
+      componentReconciler,
+      currentAuthority: context.getNativeCommitAuthority,
+      interaction: context.interaction,
+      nativeRootEpoch: context.nativeRootEpoch,
+      nativeViewportEpoch: context.nativeViewportEpoch,
+      pendingCommitQueue: context.pendingCommitQueue,
+      ...context.outputContext,
+      preparedRootCommit: context.preparedRootCommit,
+      rootCommitSource: context.rootCommitSource,
+      rootEpoch: context.rootEpoch,
+      rootProvider: context.rootProvider,
+      setNativeRootEpoch: context.setNativeRootEpoch,
+      setNativeViewportEpoch: context.setNativeViewportEpoch,
+      requestReconcile: context.requestReconcile,
+      source: context.source,
+      styleEnvironment: context.styleEnvironment,
+      theme: context.theme,
+      viewport: context.viewport,
+    });
+    context.setNativeReconciler(reconciler);
+    const orchestrator = createNativeFacadeStartOrchestrator(
+      context,
+      session,
+      routeBridge,
+      reconciler,
+    );
+    context.setOrchestrator(orchestrator);
+    context.setRemoveInputIngress(
+      context.inputIngressHost?.attachNativeInputIngress({
+        feedInput: context.nativeInputCallbacks.feedNativeInput,
+        resize: context.resizeNativeInput,
+        eof: context.nativeInputCallbacks.eofNativeInput,
+        signal: context.nativeInputCallbacks.signalNativeInput,
+        composition: context.nativeInputCallbacks.compositionNativeInput,
+      }) ?? null,
+    );
+    if (context.isDisposed()) throw new Error("native facade bridge was disposed during startup");
+    await orchestrator.flush();
+    if (context.isDisposed()) throw new Error("native facade bridge was disposed during startup");
+    await context.output.queueAndSettle();
+    context.onNativeOutputReady?.();
+    if (context.isDisposed()) throw new Error("native facade bridge was disposed during startup");
+    assertNativeFacadeHealthy(context.getFailure(), orchestrator.lastError);
+    context.setStarted(true);
+  } catch (error: unknown) {
+    context.recordError(error);
+    const terminalDisposalPending = context.takeTerminalDisposalPending();
+    try {
+      if (!context.disposeRequested() || terminalDisposalPending) await context.disposeNow();
+    } catch (cleanupError: unknown) {
+      throw new AggregateError([error, cleanupError], "native facade startup failed", {
+        cause: cleanupError,
+      });
+    }
+    throw nativeError(error);
+  }
+}
+
+function createNativeFacadeStartOrchestrator<State>(
+  context: NativeFacadeStartContext<State>,
+  session: NativeSessionHandle,
+  routeBridge: NativeInteractionRouteBridge | null,
+  reconciler: ReturnType<typeof createNativeFacadeReconciler>,
+): NativeOrchestrator {
+  return createNativeFacadeOrchestrator({
+    session,
+    source: context.sourceBoundary,
+    routeBridge,
+    onInput: context.nativeInputCallbacks.routeNativeInput,
+    onInputRecords: context.nativeInputCallbacks.routeNativeInputRecords,
+    onResizeAcknowledged: createNativeFacadeResizeAcknowledgementHandler(routeBridge),
+    onCommitAdmitted: createNativeFacadeCommitAdmissionHandler({
+      abortedRootEpochs: context.abortedRootEpochs,
+      abortedRecoveryTransactions: context.abortedRecovery,
+      nativeRecoveryTransactions: context.nativeRecovery,
+      pendingCommitQueue: context.pendingCommitQueue,
+      pendingCommits: context.pendingCommits,
+    }),
+    onCommitFailure: (transaction, recoveryRequired, error) =>
+      handleNativeFacadeCommitFailure({
+        transaction,
+        recoveryRequired,
+        error,
+        pendingCommits: context.pendingCommits,
+        pendingCommitQueue: context.pendingCommitQueue,
+        pendingPublications: context.pendingNativePublications,
+        recoveryTransactions: context.nativeRecovery,
+        onRecoverableError: context.recordRecoverableOutputError,
+      }),
+    onTerminalFailure: (error) => {
+      const startup = context.isStarting();
+      if (startup) context.markTerminalDisposalPending();
+      context.recordError(error);
+      if (!startup) scheduleNativeFacadeDisposal(context.disposeNow, context.recordError);
+    },
+    shouldAdmitCommit: createNativeFacadeCommitAdmission(
+      context.abortedRootEpochs,
+      context.pendingCommitQueue,
+      context.getNativeCommitAuthority,
+      () => context.getNativeReconciler()?.forceNativeFullFrame(),
+    ),
+    onCommitAcknowledged: (acknowledgement, _reason, applied) =>
+      handleNativeFacadeCommitAcknowledged({
+        acknowledgement,
+        applied,
+        abortedRootEpochs: context.abortedRootEpochs,
+        pendingCommits: context.pendingCommits,
+        output: context.output,
+        onNativeOutputCorrelation: context.onNativeOutputCorrelation,
+        onNativeRootAborted: context.onNativeRootAborted,
+        cancelledCorrelations: context.cancelledCorrelations,
+        disposed: context.isDisposed,
+        failure: context.getFailure,
+        currentArtifacts: () => context.interaction?.artifacts,
+        currentAuthority: context.getNativeCommitAuthority,
+        pendingCommitQueue: context.pendingCommitQueue,
+        deferPublicationUntilCommit: context.preparedRootCommit() !== null,
+        interaction: context.interaction,
+        onNativeOverlaySuperseded: () => context.getNativeReconciler()?.forceNativeFullFrame(),
+        onPublished: context.setLastNativeCommit,
+        onNativeOverlayFollowup: (pending) =>
+          context.getNativeReconciler()?.queueNativeOverlayFollowup(pending),
+        pendingPublications: context.pendingNativePublications,
+        routeBridge: context.getNativeRouteBridge(),
+        nativeRecoveryTransactions: context.nativeRecovery,
+        recoverableOutputFailure: context.recoverableOutputFailure,
+        clearRecoverableOutputFailure: context.clearRecoverableOutputFailure,
+      }),
+    beforeSessionDispose: () => context.output.queueAndSettle(),
+    reconciler,
+    columns: context.viewport.columns,
+    rows: context.viewport.rows,
+    onError: context.recordError,
+  });
+}

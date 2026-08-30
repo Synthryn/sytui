@@ -2,7 +2,6 @@ import {
   createNativeSession,
   type InputInteractionHost,
   type NativeCommitEvidence,
-  type NativeAppliedCommit,
   type NativeInputAdmission,
   type NativeOutputWatermark,
   type NativeOrchestrator,
@@ -13,7 +12,7 @@ import {
   type NativeInteractionRouteBridge,
 } from "@sytui/host-node";
 import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "@sytui/core";
-import { createComponentReconciler } from "@sytui/jsx";
+import type { createComponentReconciler } from "@sytui/jsx";
 import type { AppSource, UIElement } from "./public-types.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 import type { NativeFacadeBridgeOptions, NativeInputIngressHost } from "./native-facade-options.ts";
@@ -22,7 +21,6 @@ import { attachNativeFacade } from "./native-facade-lifecycle.ts";
 import type { PendingNativeInput } from "./native-facade-input.ts";
 import { nativeError, type NativeOutputHandler } from "./native-output-boundary.ts";
 import {
-  createNativeFacadeCommitAdmission,
   nativeFacadeCommitAuthority,
   type NativeFacadeCommitAuthority,
 } from "./native-facade-authority.ts";
@@ -44,31 +42,20 @@ import {
   drainNativeFacadeAfterIdle,
   requestNativeFacadeBackgroundDrain,
 } from "./native-facade-idle.ts";
-import { createNativeFacadeReconciler } from "./native-facade-reconciler.ts";
+import type { createNativeFacadeReconciler } from "./native-facade-reconciler.ts";
 import {
-  createNativeFacadeCommitAdmissionHandler,
   flushNativeFacadePublications,
-  handleNativeFacadeCommitAcknowledged,
-  type NativeFacadeCommitAcknowledgement,
   type NativeFacadePendingCommit,
   type NativeFacadePendingPublication,
 } from "./native-facade-commit.ts";
-import { createNativeFacadeOrchestrator } from "./native-facade-orchestrator.ts";
 import { createNativeFacadeResizeHandler } from "./native-facade-resize.ts";
-import {
-  createNativeFacadeResizeAcknowledgementHandler,
-  createNativeFacadeRouteBridge,
-} from "./native-facade-routing.ts";
-import { handleNativeFacadeCommitFailure } from "./native-facade-recovery.ts";
 import {
   assertNativeFacadeHealthy,
   ignoreNativeCommitAdmissionObserverError,
   recordNativeFacadeError,
   reportRecoverableNativeFacadeError,
-  scheduleNativeFacadeDisposal,
   takeNativeFacadeFailureRejection,
 } from "./native-facade-error.ts";
-import { assertNativeOutputAuthority } from "./native-output-authority.ts";
 import { abortNativeFacadeRootCommit } from "./native-facade-root-abort.ts";
 import { queueNativeFacadeRootCommit } from "./native-facade-root-queue.ts";
 import {
@@ -76,6 +63,7 @@ import {
   clearNativeTracking,
   rememberAbortedRootEpoch,
 } from "./native-facade-root-support.ts";
+import { startNativeFacade } from "./native-facade-start.ts";
 
 type NativeFacadeSource = NativeOrchestratorSource;
 interface SourceWithIdle<State> extends AppSource<State> {
@@ -266,13 +254,10 @@ export class NativeFacadeBridge<State> {
         let active = true;
         const unsubscribe = (): void => {
           if (!active) return;
+          upstreamUnsubscribe();
           active = false;
-          try {
-            upstreamUnsubscribe();
-          } finally {
-            if (this.#unsubscribe === unsubscribe) this.#unsubscribe = null;
-            notify = null;
-          }
+          if (this.#unsubscribe === unsubscribe) this.#unsubscribe = null;
+          notify = null;
         };
         this.#unsubscribe = unsubscribe;
         return unsubscribe;
@@ -424,156 +409,73 @@ export class NativeFacadeBridge<State> {
   }
 
   async #start(): Promise<void> {
-    try {
-      const session = (this.#session = this.#sessionFactory());
-      if (this.#nativeOutputAuthority) assertNativeOutputAuthority(session, this.#onOutput);
-      const componentReconciler = (this.#reconciler = createComponentReconciler({
-        theme: this.#theme,
-        styleEnvironment: this.#styleEnvironment,
-      }));
-      const routeBridge = (this.#nativeRouteBridge = createNativeFacadeRouteBridge(
-        this.#interaction,
-        this.#routeGeneration,
-        this.#preparedRootCommit?.artifacts,
-      ));
-      const reconciler = (this.#nativeReconciler = createNativeFacadeReconciler({
-        committedRootCommit: () => this.#committedRootCommit,
-        committedViewport: this.#committedViewport,
-        committedViewportEpoch: () => this.#committedViewportEpoch,
-        componentReconciler,
-        currentAuthority: () => this.#nativeCommitAuthority(),
-        interaction: this.#interaction,
-        nativeRootEpoch: () => this.#nativeRootEpoch,
-        nativeViewportEpoch: () => this.#nativeViewportEpoch,
-        pendingCommitQueue: this.#pendingCommitQueue,
-        ...this.#outputContext,
-        preparedRootCommit: () => this.#preparedRootCommit,
-        rootCommitSource: this.#rootCommitSource,
-        rootEpoch: () => this.#rootEpoch,
-        rootProvider: this.#rootProvider,
-        setNativeRootEpoch: (epoch) => {
-          this.#nativeRootEpoch = epoch;
-        },
-        setNativeViewportEpoch: (epoch) => {
-          this.#nativeViewportEpoch = epoch;
-        },
-        requestReconcile: (source) => this.#notifySourceCommit?.(source),
-        source: this.#source,
-        styleEnvironment: this.#styleEnvironment,
-        theme: this.#theme,
-        viewport: this.#viewport,
-      }));
-      const orchestrator = (this.#orchestrator = createNativeFacadeOrchestrator({
-        session,
-        source: this.#sourceBoundary,
-        routeBridge,
-        onInput: this.#nativeInputCallbacks.routeNativeInput,
-        onInputRecords: this.#nativeInputCallbacks.routeNativeInputRecords,
-        onResizeAcknowledged: createNativeFacadeResizeAcknowledgementHandler(routeBridge),
-        onCommitAdmitted: createNativeFacadeCommitAdmissionHandler({
-          abortedRootEpochs: this.#abortedRootEpochs,
-          abortedRecoveryTransactions: this.#abortedRecovery,
-          nativeRecoveryTransactions: this.#nativeRecovery,
-          pendingCommitQueue: this.#pendingCommitQueue,
-          pendingCommits: this.#pendingCommits,
-        }),
-        onCommitFailure: (transaction, recoveryRequired, error) =>
-          handleNativeFacadeCommitFailure({
-            transaction,
-            recoveryRequired,
-            error,
-            pendingCommits: this.#pendingCommits,
-            pendingCommitQueue: this.#pendingCommitQueue,
-            pendingPublications: this.#pendingNativePublications,
-            recoveryTransactions: this.#nativeRecovery,
-            onRecoverableError: (cause) => this.#recordRecoverableOutputError(cause),
-          }),
-        onTerminalFailure: (error) => {
-          const startup = this.#startOperation !== null;
-          if (startup) this.#terminalDisposalPending = true;
-          this.#recordError(error);
-          if (!startup)
-            scheduleNativeFacadeDisposal(this.dispose.bind(this), this.#recordError.bind(this));
-        },
-        shouldAdmitCommit: createNativeFacadeCommitAdmission(
-          this.#abortedRootEpochs,
-          this.#pendingCommitQueue,
-          () => this.#nativeCommitAuthority(),
-          () => this.#nativeReconciler?.forceNativeFullFrame(),
-        ),
-        onCommitAcknowledged: (acknowledgement, _reason, applied) =>
-          this.#handleCommitAcknowledged(acknowledgement, applied),
-        beforeSessionDispose: () => this.#output.queueAndSettle(),
-        reconciler,
-        columns: this.#viewport.columns,
-        rows: this.#viewport.rows,
-        onError: (error) => this.#recordError(error),
-      }));
-      this.#removeInputIngress =
-        this.#inputIngressHost?.attachNativeInputIngress({
-          feedInput: this.#nativeInputCallbacks.feedNativeInput,
-          resize: this.#resizeNativeInput,
-          eof: this.#nativeInputCallbacks.eofNativeInput,
-          signal: this.#nativeInputCallbacks.signalNativeInput,
-          composition: this.#nativeInputCallbacks.compositionNativeInput,
-        }) ?? null;
-      if (this.#disposed) throw new Error("native facade bridge was disposed during startup");
-      await orchestrator.flush();
-      if (this.#disposed) throw new Error("native facade bridge was disposed during startup");
-      await this.#output.queueAndSettle();
-      this.#onNativeOutputReady?.();
-      if (this.#disposed) throw new Error("native facade bridge was disposed during startup");
-      assertNativeFacadeHealthy(this.#failure, this.#orchestrator?.lastError);
-      this.#started = true;
-    } catch (error: unknown) {
-      this.#recordError(error);
-      const terminalDisposalPending = this.#terminalDisposalPending;
-      this.#terminalDisposalPending = false;
-      try {
-        if (!this.#disposeRequested || terminalDisposalPending) await this.#disposeNow();
-      } catch (cleanupError: unknown) {
-        throw new AggregateError([error, cleanupError], "native facade startup failed", {
-          cause: cleanupError,
-        });
-      }
-      throw nativeError(error);
-    }
-  }
-
-  #handleCommitAcknowledged(
-    acknowledgement: NativeFacadeCommitAcknowledgement,
-    applied: NativeAppliedCommit,
-  ): Promise<void> {
-    return handleNativeFacadeCommitAcknowledged({
-      acknowledgement,
-      applied,
-      abortedRootEpochs: this.#abortedRootEpochs,
-      pendingCommits: this.#pendingCommits,
-      output: this.#output,
-      onNativeOutputCorrelation: this.#onNativeOutputCorrelation,
-      onNativeRootAborted: this.#onNativeRootAborted,
-      cancelledCorrelations: this.#cancelledNativeRootCorrelations,
-      disposed: () => this.#disposed,
-      failure: () => this.#failure,
-      currentArtifacts: () => this.#interaction?.artifacts,
-      currentAuthority: () => this.#nativeCommitAuthority(),
-      pendingCommitQueue: this.#pendingCommitQueue,
-      deferPublicationUntilCommit: this.#preparedRootCommit !== null,
+    return startNativeFacade({
+      source: this.#source,
+      sourceBoundary: this.#sourceBoundary,
+      viewport: this.#viewport,
+      committedViewport: this.#committedViewport,
+      committedViewportEpoch: () => this.#committedViewportEpoch,
+      committedRootCommit: () => this.#committedRootCommit,
+      preparedRootCommit: () => this.#preparedRootCommit,
+      rootCommitSource: this.#rootCommitSource,
+      rootEpoch: () => this.#rootEpoch,
+      rootProvider: this.#rootProvider,
+      routeGeneration: this.#routeGeneration,
+      nativeRootEpoch: () => this.#nativeRootEpoch,
+      nativeViewportEpoch: () => this.#nativeViewportEpoch,
+      setNativeRootEpoch: (epoch) => (this.#nativeRootEpoch = epoch),
+      setNativeViewportEpoch: (epoch) => (this.#nativeViewportEpoch = epoch),
       interaction: this.#interaction,
-      onNativeOverlaySuperseded: () => this.#nativeReconciler?.forceNativeFullFrame(),
-      onPublished: (commit) => {
-        this.#lastNativeCommit = commit;
-      },
-      onNativeOverlayFollowup: (pending) =>
-        this.#nativeReconciler?.queueNativeOverlayFollowup(pending),
-      pendingPublications: this.#pendingNativePublications,
-      routeBridge: this.#nativeRouteBridge,
-      nativeRecoveryTransactions: this.#nativeRecovery,
+      theme: this.#theme,
+      styleEnvironment: this.#styleEnvironment,
+      sessionFactory: this.#sessionFactory,
+      nativeOutputAuthority: this.#nativeOutputAuthority,
+      onOutput: this.#onOutput,
+      onNativeOutputReady: this.#onNativeOutputReady,
+      output: this.#output,
+      outputContext: this.#outputContext,
+      nativeInputCallbacks: this.#nativeInputCallbacks,
+      inputIngressHost: this.#inputIngressHost,
+      pendingCommitQueue: this.#pendingCommitQueue,
+      pendingCommits: this.#pendingCommits,
+      nativeRecovery: this.#nativeRecovery,
+      abortedRecovery: this.#abortedRecovery,
+      abortedRootEpochs: this.#abortedRootEpochs,
+      pendingNativePublications: this.#pendingNativePublications,
+      onNativeRootAborted: this.#onNativeRootAborted,
+      onNativeOutputCorrelation: this.#onNativeOutputCorrelation,
+      cancelledCorrelations: this.#cancelledNativeRootCorrelations,
+      getNativeCommitAuthority: () => this.#nativeCommitAuthority(),
+      resizeNativeInput: this.#resizeNativeInput,
+      isStarting: () => this.#startOperation !== null,
+      isDisposed: () => this.#disposed,
+      getFailure: () => this.#failure,
+      getNativeReconciler: () => this.#nativeReconciler,
+      getNativeRouteBridge: () => this.#nativeRouteBridge,
       recoverableOutputFailure: () => this.#recoverableOutputFailure,
       clearRecoverableOutputFailure: () => {
         if (this.#lastError === this.#recoverableOutputFailure) this.#lastError = null;
         this.#recoverableOutputFailure = null;
       },
+      setLastNativeCommit: (commit) => (this.#lastNativeCommit = commit),
+      setSession: (session) => (this.#session = session),
+      setReconciler: (reconciler) => (this.#reconciler = reconciler),
+      setNativeRouteBridge: (bridge) => (this.#nativeRouteBridge = bridge),
+      setNativeReconciler: (reconciler) => (this.#nativeReconciler = reconciler),
+      setOrchestrator: (orchestrator) => (this.#orchestrator = orchestrator),
+      setRemoveInputIngress: (remove) => (this.#removeInputIngress = remove),
+      requestReconcile: (source) => this.#notifySourceCommit?.(source),
+      recordError: (error) => this.#recordError(error),
+      recordRecoverableOutputError: (error) => this.#recordRecoverableOutputError(error),
+      disposeNow: () => this.#disposeNow(),
+      disposeRequested: () => this.#disposeRequested,
+      takeTerminalDisposalPending: () => {
+        const pending = this.#terminalDisposalPending;
+        this.#terminalDisposalPending = false;
+        return pending;
+      },
+      markTerminalDisposalPending: () => (this.#terminalDisposalPending = true),
+      setStarted: (started) => (this.#started = started),
     });
   }
 
@@ -627,7 +529,11 @@ export class NativeFacadeBridge<State> {
             clearFinalState: () => {
               this.#nativeRouteBridge = null;
               this.#inputAdmissions.length = this.#pendingCommitQueue.length = 0;
-              clearNativeTracking(this.#pendingCommits, this.#nativeRecovery, this.#abortedRecovery);
+              clearNativeTracking(
+                this.#pendingCommits,
+                this.#nativeRecovery,
+                this.#abortedRecovery,
+              );
               this.#pendingNativePublications.length = 0;
               this.#output.clear();
               this.#lastNativeCommit = null;
