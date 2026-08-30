@@ -138,6 +138,46 @@ describe("DataGrid bounded sources", () => {
     expect(element.children[1]?.props.id).toBe("offset-grid:data-grid-row:key-row-50000");
   });
 
+  it("bounds direct source query text and identifiers before invoking the reader", () => {
+    let calls = 0;
+    let requestFilterLength: number | undefined;
+    const source = createDataGridSource({
+      count: 1,
+      query: (request) => {
+        calls += 1;
+        requestFilterLength = request.filterQuery?.length;
+        return { totalCount: 0, start: 0, rows: [] };
+      },
+    });
+
+    source.query({
+      filterQuery: "x".repeat(1_000_000),
+      offset: 0,
+      limit: 1,
+      signal: new AbortController().signal,
+    });
+    expect(calls).toBe(1);
+    expect(requestFilterLength).toBe(4_096);
+
+    expect(() =>
+      source.query({
+        filterColumnIds: ["x".repeat(1_000_000)],
+        offset: 0,
+        limit: 1,
+        signal: new AbortController().signal,
+      }),
+    ).toThrow(RangeError);
+    expect(() =>
+      source.query({
+        sortColumnId: "x".repeat(1_000_000),
+        offset: 0,
+        limit: 1,
+        signal: new AbortController().signal,
+      }),
+    ).toThrow(RangeError);
+    expect(calls).toBe(1);
+  });
+
   it("clamps an indexed active window to the end of the source", () => {
     const reads: number[] = [];
     const source = createDataGridSource({
@@ -194,6 +234,31 @@ describe("DataGrid bounded sources", () => {
       start: 0,
       rows: [row(0), row(1), row(2)],
     });
+  });
+
+  it("owns and freezes rows returned directly by a source", () => {
+    const rich = { text: "before", style: { layout: { gap: 1 } } };
+    const sourceCells = [rich];
+    const sourceRow = { id: "row-0", cells: sourceCells };
+    const source = createDataGridSource({
+      count: 1,
+      query: () => ({ totalCount: 1, start: 0, rows: [sourceRow] }),
+    });
+
+    const snapshot = source.query({ offset: 0, limit: 1, signal: new AbortController().signal });
+    const snapshotRow = snapshot.rows[0];
+    const snapshotCell = snapshotRow?.cells[0];
+    expect(snapshotRow).not.toBe(sourceRow);
+    expect(snapshotCell).not.toBe(rich);
+    expect(Object.isFrozen(snapshotRow)).toBe(true);
+    expect(Object.isFrozen(snapshotRow?.cells)).toBe(true);
+    expect(Object.isFrozen(snapshotCell)).toBe(true);
+
+    sourceRow.id = "row-after";
+    rich.text = "after";
+    rich.style.layout.gap = 9;
+    expect(snapshotRow?.id).toBe("row-0");
+    expect(snapshotCell).toMatchObject({ text: "before", style: { layout: { gap: 1 } } });
   });
 
   it("rejects mixed eager and source-owned row authorities before querying", () => {

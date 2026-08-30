@@ -11,11 +11,19 @@ import {
 } from "./data-grid-source.ts";
 import type { DataGridRow } from "./data-grid-types.ts";
 import { normalizeDataGridResult } from "./data-grid-resource-validation.ts";
+import {
+  isDataGridArray,
+  readBoundedDataGridArrayLength,
+  readBoundedDataGridProperties,
+  readDataGridArrayElement,
+  readDataGridProperty,
+} from "./data-grid-boundary.ts";
+import { normalizeDataGridIdentity, normalizeDataGridIdentifier } from "./data-grid-identity.ts";
 
 const MAX_DATA_GRID_QUERY_LISTENERS = 4_096;
 const MAX_DATA_GRID_QUERY_LENGTH = 4_096;
 const MAX_DATA_GRID_QUERY_COLUMNS = 256;
-const MAX_DATA_GRID_QUERY_IDENTIFIER_LENGTH = 256;
+const MAX_DATA_GRID_QUERY_PROPERTIES = 16;
 const DEFAULT_DATA_GRID_QUERY_LIMIT = 16;
 
 /** The caller-owned portion of a bounded query request. */
@@ -540,15 +548,30 @@ function normalizeQuery(query: DataGridQuery, defaultLimit: number): NormalizedD
   if (typeof query !== "object" || query === null || Array.isArray(query)) {
     throw new TypeError("DataGrid query must be a record");
   }
-  const filterQuery = normalizeFilterQuery(query.filterQuery);
-  const filterColumnIds = normalizeColumnIds(query.filterColumnIds);
-  const sortDirection = normalizeSortDirection(query.sortDirection);
-  const offset = boundedOffset(query.offset);
-  const limit = boundedLimit(query.limit ?? defaultLimit);
-  const sortColumnId = normalizeIdentifier(query.sortColumnId, "sortColumnId");
-  const activeId = normalizeIdentity(query.activeId, "activeId");
-  const activeRowId = normalizeIdentity(query.activeRowId, "activeRowId");
-  const selectedId = normalizeIdentity(query.selectedId, "selectedId");
+  const properties = readBoundedDataGridProperties(
+    query,
+    "DataGrid query",
+    MAX_DATA_GRID_QUERY_PROPERTIES,
+  );
+  const filterQuery = normalizeFilterQuery(readDataGridProperty(properties, "filterQuery"));
+  const filterColumnIds = normalizeColumnIds(readDataGridProperty(properties, "filterColumnIds"));
+  const sortDirection = normalizeSortDirection(readDataGridProperty(properties, "sortDirection"));
+  const offset = boundedOffset(readDataGridProperty(properties, "offset"));
+  const rawLimit = readDataGridProperty(properties, "limit");
+  const limit = boundedLimit(rawLimit === undefined ? defaultLimit : rawLimit);
+  const sortColumnId = normalizeIdentifier(
+    readDataGridProperty(properties, "sortColumnId"),
+    "sortColumnId",
+  );
+  const activeId = normalizeIdentity(readDataGridProperty(properties, "activeId"), "activeId");
+  const activeRowId = normalizeIdentity(
+    readDataGridProperty(properties, "activeRowId"),
+    "activeRowId",
+  );
+  const selectedId = normalizeIdentity(
+    readDataGridProperty(properties, "selectedId"),
+    "selectedId",
+  );
   return Object.freeze({
     ...(filterQuery === undefined ? {} : { filterQuery }),
     ...(filterColumnIds === undefined ? {} : { filterColumnIds }),
@@ -563,7 +586,7 @@ function normalizeQuery(query: DataGridQuery, defaultLimit: number): NormalizedD
   });
 }
 
-function normalizeFilterQuery(value: string | undefined): string | undefined {
+function normalizeFilterQuery(value: unknown): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "string") throw new TypeError("DataGrid query filterQuery must be text");
   const bounded = value.slice(0, MAX_DATA_GRID_QUERY_LENGTH);
@@ -572,13 +595,23 @@ function normalizeFilterQuery(value: string | undefined): string | undefined {
   return Array.from(normalized).slice(0, MAX_DATA_GRID_QUERY_LENGTH).join("");
 }
 
-function normalizeColumnIds(value: readonly string[] | undefined): readonly string[] | undefined {
+function normalizeColumnIds(value: unknown): readonly string[] | undefined {
   if (value === undefined) return undefined;
-  if (!Array.isArray(value)) throw new TypeError("DataGrid query filterColumnIds must be an array");
+  if (!isDataGridArray(value)) {
+    throw new TypeError("DataGrid query filterColumnIds must be an array");
+  }
   const normalized: string[] = [];
-  const count = Math.min(value.length, MAX_DATA_GRID_QUERY_COLUMNS);
+  const length = readBoundedDataGridArrayLength(
+    value,
+    "DataGrid query filterColumnIds",
+    MAX_DATA_GRID_QUERY_COLUMNS,
+  );
+  const count = Math.min(length, MAX_DATA_GRID_QUERY_COLUMNS);
   for (let index = 0; index < count; index += 1) {
-    const column = normalizeIdentifier(value[index], `filterColumnIds[${String(index)}]`);
+    const column = normalizeIdentifier(
+      readDataGridArrayElement(value, index, "DataGrid query filterColumnIds"),
+      `filterColumnIds[${String(index)}]`,
+    );
     if (column === undefined) {
       throw new TypeError("DataGrid query filterColumnIds must contain text");
     }
@@ -588,27 +621,14 @@ function normalizeColumnIds(value: readonly string[] | undefined): readonly stri
 }
 
 function normalizeIdentifier(value: unknown, field: string): string | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== "string") throw new TypeError(`DataGrid query ${field} must be text`);
-  if (value.length > MAX_DATA_GRID_QUERY_IDENTIFIER_LENGTH) {
-    throw new RangeError(
-      `DataGrid query ${field} exceeds ${MAX_DATA_GRID_QUERY_IDENTIFIER_LENGTH} characters`,
-    );
-  }
-  return value;
+  return normalizeDataGridIdentifier(value, `DataGrid query ${field}`);
 }
 
 function normalizeIdentity(value: unknown, field: string): UIKey | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") {
-    throw new TypeError(`DataGrid query ${field} must be a string, number, or bigint`);
-  }
-  return value;
+  return normalizeDataGridIdentity(value, `DataGrid query ${field}`);
 }
 
-function normalizeSortDirection(
-  value: DataGridSortDirection | "asc" | "desc" | undefined,
-): DataGridSortDirection | undefined {
+function normalizeSortDirection(value: unknown): DataGridSortDirection | undefined {
   switch (value) {
     case "ascending":
     case "asc":
@@ -623,15 +643,15 @@ function normalizeSortDirection(
   }
 }
 
-function boundedLimit(value: number): number {
+function boundedLimit(value: unknown): number {
   return isBoundedInteger(value, 1, MAX_DATA_GRID_QUERY_ROWS)
     ? value
-    : Number.isFinite(value)
+    : typeof value === "number" && Number.isFinite(value)
       ? Math.max(1, Math.min(MAX_DATA_GRID_QUERY_ROWS, Math.trunc(value)))
       : DEFAULT_DATA_GRID_QUERY_LIMIT;
 }
 
-function boundedOffset(value: number | undefined): number {
+function boundedOffset(value: unknown): number {
   return value !== undefined && isBoundedInteger(value, 0, MAX_DATA_GRID_SOURCE_ROWS) ? value : 0;
 }
 

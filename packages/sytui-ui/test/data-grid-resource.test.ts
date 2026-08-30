@@ -61,6 +61,21 @@ function isCellArray(value: DataGridRow["cells"]): value is readonly DataGridCel
   return Array.isArray(value);
 }
 
+function oversizedPropertyMap(reads: { value: number }): Record<string, DataGridCell> {
+  const map: Record<string, DataGridCell> = {};
+  for (let index = 0; index <= 256; index += 1) {
+    Object.defineProperty(map, `key-${String(index)}`, {
+      configurable: true,
+      enumerable: true,
+      get(): string {
+        reads.value += 1;
+        return "value";
+      },
+    });
+  }
+  return map;
+}
+
 describe("DataGridQueryResource", () => {
   it("publishes bounded loading and ready snapshots with canonical request fields", async () => {
     const pending = deferred<DataGridQueryResult>();
@@ -379,7 +394,7 @@ describe("DataGridQueryResource", () => {
       value: "value-before",
       style: { layout: { gap: 1 } },
     };
-    const sourceCells = [rich];
+    const sourceCells: DataGridCell[] = [rich];
     const sourceRow = { id: "row-0", cells: sourceCells };
     const resource = createDataGridQueryResource({
       reader: () => ({ totalCount: 1, start: 0, rows: [sourceRow] }),
@@ -396,12 +411,14 @@ describe("DataGridQueryResource", () => {
     expect(Object.isFrozen(snapshotRow)).toBe(true);
     expect(Object.isFrozen(snapshotRow?.cells)).toBe(true);
     expect(Object.isFrozen(snapshotCell)).toBe(true);
+    sourceRow.id = "row-after";
     rich.text = "after";
     rich.value = "value-after";
     rich.style.layout.gap = 9;
     sourceCells[0] = { text: "replacement" };
     expect(snapshotCell).toMatchObject({ text: "before", value: "value-before" });
     expect(snapshotCell).toMatchObject({ style: { layout: { gap: 1 } } });
+    expect(snapshotRow?.id).toBe("row-0");
   });
 
   it("bounds query text before normalization and rejects oversized identifiers", async () => {
@@ -442,5 +459,117 @@ describe("DataGridQueryResource", () => {
       });
       expect(calls).toBe(0);
     }
+  });
+
+  it("uses one bounded identity policy for queries and returned rows", async () => {
+    const invalidIdentities: readonly unknown[] = [
+      "x".repeat(1_000_000),
+      -1,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      1.5,
+      Number.MAX_SAFE_INTEGER + 1,
+      -1n,
+      10n ** 257n,
+    ];
+    for (const identity of invalidIdentities) {
+      let queryCalls = 0;
+      const queryResource = createDataGridQueryResource({
+        reader: () => {
+          queryCalls += 1;
+          return { totalCount: 0, start: 0, rows: [] };
+        },
+      });
+      const query: DataGridQuery = {};
+      Object.defineProperty(query, "activeId", { value: identity, enumerable: true });
+      await expect(queryResource.request(query)).resolves.toMatchObject({
+        kind: "error",
+        status: "error",
+      });
+      expect(queryCalls).toBe(0);
+
+      let resultCalls = 0;
+      const invalidRow: DataGridRow = { id: "valid", cells: [] };
+      Object.defineProperty(invalidRow, "id", { value: identity, enumerable: true });
+      const resultResource = createDataGridQueryResource({
+        reader: () => {
+          resultCalls += 1;
+          return { totalCount: 1, start: 0, rows: [invalidRow] };
+        },
+      });
+      await expect(resultResource.request({ limit: 1 })).resolves.toMatchObject({
+        kind: "error",
+        status: "error",
+      });
+      expect(resultCalls).toBe(1);
+    }
+  });
+
+  it("rejects oversized cell, style, and props maps before reading their values", async () => {
+    const cases: readonly ((reads: { value: number }) => DataGridRow)[] = [
+      (reads) => ({ id: "cell-map", cells: oversizedPropertyMap(reads) }),
+      (reads) => {
+        const rich: DataGridCell = { style: {} };
+        Object.defineProperty(rich, "style", {
+          configurable: true,
+          enumerable: true,
+          value: oversizedPropertyMap(reads),
+        });
+        return { id: "style-map", cells: [rich] };
+      },
+      (reads) => {
+        const element: DataGridCell = { kind: "text", key: null, props: {}, children: [] };
+        Object.defineProperty(element, "props", {
+          configurable: true,
+          enumerable: true,
+          value: oversizedPropertyMap(reads),
+        });
+        return { id: "props-map", cells: [element] };
+      },
+    ];
+    for (const makeRow of cases) {
+      const reads = { value: 0 };
+      const resource = createDataGridQueryResource({
+        reader: () => ({ totalCount: 1, start: 0, rows: [makeRow(reads)] }),
+      });
+      await expect(resource.request({ limit: 1 })).resolves.toMatchObject({
+        kind: "error",
+        status: "error",
+      });
+      expect(reads.value).toBe(0);
+    }
+  });
+
+  it("turns hostile getters and proxies into typed query errors", async () => {
+    const getterRow: DataGridRow = { id: "row-0", cells: [] };
+    Object.defineProperty(getterRow, "id", {
+      configurable: true,
+      enumerable: true,
+      get(): never {
+        throw new Error("hostile getter");
+      },
+    });
+    const getterResource = createDataGridQueryResource({
+      reader: () => ({ totalCount: 1, start: 0, rows: [getterRow] }),
+    });
+    await expect(getterResource.request({ limit: 1 })).resolves.toMatchObject({
+      kind: "error",
+      status: "error",
+    });
+
+    const proxiedResult = new Proxy<DataGridQueryResult>(
+      { totalCount: 1, start: 0, rows: [row(0)] },
+      {
+        ownKeys(): never {
+          throw new Error("hostile ownKeys");
+        },
+      },
+    );
+    const proxyResource = createDataGridQueryResource({ reader: () => proxiedResult });
+    await expect(proxyResource.request({ limit: 1 })).resolves.toMatchObject({
+      kind: "error",
+      status: "error",
+    });
   });
 });

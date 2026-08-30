@@ -8,10 +8,20 @@ import {
 } from "@sytui/jsx";
 
 import {
+  MAX_DATA_GRID_QUERY_ROWS,
   MAX_DATA_GRID_SOURCE_ROWS,
   type DataGridQueryRequest,
   type DataGridQueryResult,
 } from "./data-grid-source.ts";
+import {
+  isDataGridArray,
+  readBoundedDataGridArrayLength,
+  readBoundedDataGridProperties,
+  readDataGridArrayElement,
+  readDataGridProperty,
+  type DataGridPropertyEntry,
+} from "./data-grid-boundary.ts";
+import { normalizeDataGridIdentity, normalizeDataGridIdentifier } from "./data-grid-identity.ts";
 import type {
   DataGridCell,
   DataGridCellMap,
@@ -21,63 +31,129 @@ import type {
 } from "./data-grid-types.ts";
 
 const MAX_DATA_GRID_QUERY_COLUMNS = 256;
-const MAX_DATA_GRID_QUERY_IDENTIFIER_LENGTH = 256;
 const MAX_DATA_GRID_CHILDREN = 65_536;
 const MAX_DATA_GRID_VALUE_DEPTH = 32;
 const MAX_DATA_GRID_PROPS = 256;
+const MAX_DATA_GRID_RESULT_PROPERTIES = 16;
+const MAX_DATA_GRID_ROW_PROPERTIES = 16;
 
 export function normalizeDataGridResult(
   value: unknown,
   request: DataGridQueryRequest,
 ): DataGridQueryResult {
-  if (!isRecord(value) || !Array.isArray(value.rows)) {
-    throw new TypeError("DataGrid query must return a bounded result");
-  }
-  const totalCount = value.totalCount;
-  if (!isBoundedInteger(totalCount, 0, MAX_DATA_GRID_SOURCE_ROWS)) {
-    throw new RangeError("DataGrid query totalCount is out of bounds");
-  }
-  const sourceRows = value.rows;
-  const seen = new WeakSet<object>();
-  const rows = withSnapshotObject(sourceRows, seen, "rows", () => {
-    const count = Math.min(request.limit, totalCount, sourceRows.length);
-    const normalized: DataGridRow[] = [];
-    for (let index = 0; index < count; index += 1) {
-      normalized.push(normalizeRow(sourceRows[index], `rows[${String(index)}]`, seen));
+  try {
+    const requestWindow = normalizeRequestWindow(request);
+    if (!isRecord(value)) {
+      throw new TypeError("DataGrid query must return a bounded result");
     }
-    return Object.freeze(normalized);
-  });
-  const maxStart = Math.max(0, totalCount - (rows.length === 0 ? request.limit : rows.length));
-  const sourceStart = value.start;
-  const start = isBoundedInteger(sourceStart, 0, MAX_DATA_GRID_SOURCE_ROWS)
-    ? Math.min(maxStart, sourceStart)
-    : Math.min(maxStart, request.offset);
-  const end = start + rows.length;
-  const activeIndex = value.activeIndex;
-  const boundedActiveIndex =
-    isBoundedInteger(activeIndex, start, Math.max(start, end - 1)) && activeIndex < end
-      ? activeIndex
-      : undefined;
-  const truncated = value.truncated === true;
-  return Object.freeze({
-    totalCount,
-    start,
-    rows,
-    ...(boundedActiveIndex === undefined ? {} : { activeIndex: boundedActiveIndex }),
-    ...(truncated ? { truncated: true as const } : {}),
-  });
+    const properties = readBoundedDataGridProperties(
+      value,
+      "DataGrid query result",
+      MAX_DATA_GRID_RESULT_PROPERTIES,
+    );
+    const totalCount = readDataGridProperty(properties, "totalCount");
+    if (!isBoundedInteger(totalCount, 0, MAX_DATA_GRID_SOURCE_ROWS)) {
+      throw new RangeError("DataGrid query totalCount is out of bounds");
+    }
+    const sourceRows = readDataGridProperty(properties, "rows");
+    if (!isDataGridArray(sourceRows)) {
+      throw new TypeError("DataGrid query result rows must be an array");
+    }
+    const rowCount = readBoundedDataGridArrayLength(sourceRows, "rows", MAX_DATA_GRID_SOURCE_ROWS);
+    const seen = new WeakSet<object>();
+    const rows = withSnapshotObject(sourceRows, seen, "rows", () => {
+      const count = Math.min(requestWindow.limit, totalCount, rowCount);
+      const normalized: DataGridRow[] = [];
+      for (let index = 0; index < count; index += 1) {
+        normalized.push(
+          normalizeRow(
+            readDataGridArrayElement(sourceRows, index, "rows"),
+            `rows[${String(index)}]`,
+            seen,
+          ),
+        );
+      }
+      return Object.freeze(normalized);
+    });
+    const maxStart = Math.max(
+      0,
+      totalCount - (rows.length === 0 ? requestWindow.limit : rows.length),
+    );
+    const sourceStart = readDataGridProperty(properties, "start");
+    const start = isBoundedInteger(sourceStart, 0, MAX_DATA_GRID_SOURCE_ROWS)
+      ? Math.min(maxStart, sourceStart)
+      : Math.min(maxStart, requestWindow.offset);
+    const end = start + rows.length;
+    const activeIndex = readDataGridProperty(properties, "activeIndex");
+    const boundedActiveIndex =
+      isBoundedInteger(activeIndex, start, Math.max(start, end - 1)) && activeIndex < end
+        ? activeIndex
+        : undefined;
+    const truncated = readDataGridProperty(properties, "truncated") === true;
+    return Object.freeze({
+      totalCount,
+      start,
+      rows,
+      ...(boundedActiveIndex === undefined ? {} : { activeIndex: boundedActiveIndex }),
+      ...(truncated ? { truncated: true as const } : {}),
+    });
+  } catch (cause: unknown) {
+    throw normalizeBoundaryFailure(cause);
+  }
+}
+
+interface DataGridRequestWindow {
+  readonly limit: number;
+  readonly offset: number;
+}
+
+function normalizeRequestWindow(request: DataGridQueryRequest): DataGridRequestWindow {
+  if (!isRecord(request)) throw new TypeError("DataGrid query request must be a record");
+  const properties = readBoundedDataGridProperties(request, "DataGrid query request", 16);
+  return {
+    limit: boundedRequestLimit(readDataGridProperty(properties, "limit")),
+    offset: boundedRequestOffset(readDataGridProperty(properties, "offset")),
+  };
+}
+
+function boundedRequestLimit(value: unknown): number {
+  if (isBoundedInteger(value, 1, MAX_DATA_GRID_QUERY_ROWS)) return value;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.max(1, Math.min(MAX_DATA_GRID_QUERY_ROWS, Math.trunc(value)));
+  }
+  return MAX_DATA_GRID_QUERY_ROWS;
+}
+
+function boundedRequestOffset(value: unknown): number {
+  return isBoundedInteger(value, 0, MAX_DATA_GRID_SOURCE_ROWS) ? value : 0;
 }
 
 function normalizeRow(value: unknown, path: string, seen: WeakSet<object>): DataGridRow {
   if (!isRecord(value)) throw new TypeError(`${path} must be a DataGrid row`);
   return withSnapshotObject(value, seen, path, () => {
-    const id = normalizeRequiredIdentity(value.id, `${path}.id`);
-    const cells = normalizeCells(value.cells, `${path}.cells`, seen);
-    const label = normalizeOptionalString(value.label, `${path}.label`);
-    const disabled = normalizeOptionalBoolean(value.disabled, `${path}.disabled`);
-    const selected = normalizeOptionalBoolean(value.selected, `${path}.selected`);
-    const active = normalizeOptionalBoolean(value.active, `${path}.active`);
-    const commandId = normalizeOptionalString(value.commandId, `${path}.commandId`);
+    const properties = readBoundedDataGridProperties(value, path, MAX_DATA_GRID_ROW_PROPERTIES);
+    const id = normalizeRequiredIdentity(readDataGridProperty(properties, "id"), `${path}.id`);
+    const cells = normalizeCells(readDataGridProperty(properties, "cells"), `${path}.cells`, seen);
+    const label = normalizeOptionalString(
+      readDataGridProperty(properties, "label"),
+      `${path}.label`,
+    );
+    const disabled = normalizeOptionalBoolean(
+      readDataGridProperty(properties, "disabled"),
+      `${path}.disabled`,
+    );
+    const selected = normalizeOptionalBoolean(
+      readDataGridProperty(properties, "selected"),
+      `${path}.selected`,
+    );
+    const active = normalizeOptionalBoolean(
+      readDataGridProperty(properties, "active"),
+      `${path}.active`,
+    );
+    const commandId = normalizeDataGridIdentifier(
+      readDataGridProperty(properties, "commandId"),
+      `${path}.commandId`,
+    );
     return Object.freeze({
       id,
       cells,
@@ -96,26 +172,27 @@ function normalizeCells(
   seen: WeakSet<object>,
 ): readonly DataGridCell[] | DataGridCellMap {
   if (isUnknownArray(value)) {
-    if (value.length > MAX_DATA_GRID_QUERY_COLUMNS) {
-      throw new RangeError(`${path} exceeds ${MAX_DATA_GRID_QUERY_COLUMNS} cells`);
-    }
+    const length = readBoundedDataGridArrayLength(value, path, MAX_DATA_GRID_QUERY_COLUMNS);
     return withSnapshotObject(value, seen, path, () => {
       const cells: DataGridCell[] = [];
-      for (let index = 0; index < value.length; index += 1) {
-        cells.push(normalizeCell(value[index], `${path}[${String(index)}]`, seen));
+      for (let index = 0; index < length; index += 1) {
+        cells.push(
+          normalizeCell(
+            readDataGridArrayElement(value, index, path),
+            `${path}[${String(index)}]`,
+            seen,
+          ),
+        );
       }
       return Object.freeze(cells);
     });
   }
   if (!isRecord(value)) throw new TypeError(`${path} must be a cell array or map`);
   return withSnapshotObject(value, seen, path, () => {
-    const keys = Object.keys(value);
-    if (keys.length > MAX_DATA_GRID_QUERY_COLUMNS) {
-      throw new RangeError(`${path} exceeds ${MAX_DATA_GRID_QUERY_COLUMNS} cells`);
-    }
+    const properties = readBoundedDataGridProperties(value, path, MAX_DATA_GRID_QUERY_COLUMNS);
     const entries: Array<[string, DataGridCell]> = [];
-    for (const key of keys) {
-      entries.push([key, normalizeCell(value[key], `${path}.${key}`, seen)]);
+    for (const [key, cell] of properties) {
+      entries.push([key, normalizeCell(cell, `${path}.${key}`, seen)]);
     }
     return Object.freeze(Object.fromEntries(entries));
   });
@@ -134,13 +211,15 @@ function normalizeCell(value: unknown, path: string, seen: WeakSet<object>): Dat
   }
   if (isUnknownArray(value)) return normalizeChildArray(value, path, seen, 0);
   if (!isRecord(value)) throw new TypeError(`${path} must be a DataGrid cell`);
-  return looksLikeUIElement(value)
-    ? normalizeElement(value, path, seen, 0)
-    : normalizeRichCell(value, path, seen);
+  const properties = readBoundedDataGridProperties(value, path, MAX_DATA_GRID_PROPS);
+  return looksLikeUIElement(properties)
+    ? normalizeElement(value, properties, path, seen, 0)
+    : normalizeRichCell(value, properties, path, seen);
 }
 
 function normalizeRichCell(
   value: Readonly<Record<string, unknown>>,
+  properties: readonly DataGridPropertyEntry[],
   path: string,
   seen: WeakSet<object>,
 ): DataGridRichCell {
@@ -155,17 +234,29 @@ function normalizeRichCell(
       "style",
       "tone",
     ]);
-    if (Object.keys(value).some((key) => !allowed.has(key))) {
+    if (properties.some(([key]) => !allowed.has(key))) {
       throw new TypeError(`${path} contains unknown fields`);
     }
-    const content = value.content;
-    const text = normalizeOptionalString(value.text, `${path}.text`);
-    const cellValue = normalizeCellValue(value.value, `${path}.value`);
-    const sortValue = normalizeCellValue(value.sortValue, `${path}.sortValue`);
-    const label = normalizeOptionalString(value.label, `${path}.label`);
-    const className = normalizeClassName(value.className, `${path}.className`);
-    const tone = normalizeTone(value.tone, `${path}.tone`);
-    const style = normalizeStyle(value.style, `${path}.style`, seen);
+    const content = readDataGridProperty(properties, "content");
+    const text = normalizeOptionalString(readDataGridProperty(properties, "text"), `${path}.text`);
+    const cellValue = normalizeCellValue(
+      readDataGridProperty(properties, "value"),
+      `${path}.value`,
+    );
+    const sortValue = normalizeCellValue(
+      readDataGridProperty(properties, "sortValue"),
+      `${path}.sortValue`,
+    );
+    const label = normalizeOptionalString(
+      readDataGridProperty(properties, "label"),
+      `${path}.label`,
+    );
+    const className = normalizeClassName(
+      readDataGridProperty(properties, "className"),
+      `${path}.className`,
+    );
+    const tone = normalizeTone(readDataGridProperty(properties, "tone"), `${path}.tone`);
+    const style = normalizeStyle(readDataGridProperty(properties, "style"), `${path}.style`, seen);
     const normalized: {
       content?: UIChild;
       text?: string;
@@ -222,8 +313,11 @@ function normalizeChild(
     throw new RangeError(`${path} exceeds child depth`);
   }
   if (isUnknownArray(value)) return normalizeChildArray(value, path, seen, depth + 1);
-  if (isRecord(value) && looksLikeUIElement(value)) {
-    return normalizeElement(value, path, seen, depth + 1);
+  if (isRecord(value)) {
+    const properties = readBoundedDataGridProperties(value, path, MAX_DATA_GRID_PROPS);
+    if (looksLikeUIElement(properties)) {
+      return normalizeElement(value, properties, path, seen, depth + 1);
+    }
   }
   throw new TypeError(`${path} must be a UI child`);
 }
@@ -234,13 +328,18 @@ function normalizeChildArray(
   seen: WeakSet<object>,
   depth: number,
 ): UIChild {
-  if (value.length > MAX_DATA_GRID_CHILDREN) {
-    throw new RangeError(`${path} exceeds ${MAX_DATA_GRID_CHILDREN} children`);
-  }
+  const length = readBoundedDataGridArrayLength(value, path, MAX_DATA_GRID_CHILDREN);
   return withSnapshotObject(value, seen, path, () => {
     const children: UIChild[] = [];
-    for (let index = 0; index < value.length; index += 1) {
-      children.push(normalizeChild(value[index], `${path}[${String(index)}]`, seen, depth));
+    for (let index = 0; index < length; index += 1) {
+      children.push(
+        normalizeChild(
+          readDataGridArrayElement(value, index, path),
+          `${path}[${String(index)}]`,
+          seen,
+          depth,
+        ),
+      );
     }
     return Object.freeze(children);
   });
@@ -248,28 +347,45 @@ function normalizeChildArray(
 
 function normalizeElement(
   value: Readonly<Record<string, unknown>>,
+  properties: readonly DataGridPropertyEntry[],
   path: string,
   seen: WeakSet<object>,
   depth: number,
 ): UIElement {
   if (depth >= MAX_DATA_GRID_VALUE_DEPTH) throw new RangeError(`${path} exceeds element depth`);
   return withSnapshotObject(value, seen, path, () => {
-    const kind = normalizeElementKind(value.kind, `${path}.kind`);
-    const key = value.key;
+    const kind = normalizeElementKind(readDataGridProperty(properties, "kind"), `${path}.kind`);
+    const key = readDataGridProperty(properties, "key");
     if (typeof key !== "string" && key !== null) {
       throw new TypeError(`${path}.key must be text or null`);
     }
-    if (!isRecord(value.props)) throw new TypeError(`${path}.props must be a record`);
-    if (!isUnknownArray(value.children)) throw new TypeError(`${path}.children must be an array`);
-    if (value.children.length > MAX_DATA_GRID_CHILDREN) {
-      throw new RangeError(`${path}.children exceeds ${MAX_DATA_GRID_CHILDREN}`);
-    }
-    const props = normalizeProps(value.props, `${path}.props`, seen, depth + 1);
+    const rawProps = readDataGridProperty(properties, "props");
+    if (!isRecord(rawProps)) throw new TypeError(`${path}.props must be a record`);
+    const rawChildren = readDataGridProperty(properties, "children");
+    const childrenLength = readBoundedDataGridArrayLength(
+      rawChildren,
+      `${path}.children`,
+      MAX_DATA_GRID_CHILDREN,
+    );
+    const props = normalizeProps(rawProps, `${path}.props`, seen, depth + 1);
     const children: UIElement[] = [];
-    for (let index = 0; index < value.children.length; index += 1) {
-      const child = value.children[index];
+    for (let index = 0; index < childrenLength; index += 1) {
+      const child = readDataGridArrayElement(rawChildren, index, `${path}.children`);
       if (!isRecord(child)) throw new TypeError(`${path}.children must contain elements`);
-      children.push(normalizeElement(child, `${path}.children[${String(index)}]`, seen, depth + 1));
+      const childProperties = readBoundedDataGridProperties(
+        child,
+        `${path}.children[${String(index)}]`,
+        MAX_DATA_GRID_PROPS,
+      );
+      children.push(
+        normalizeElement(
+          child,
+          childProperties,
+          `${path}.children[${String(index)}]`,
+          seen,
+          depth + 1,
+        ),
+      );
     }
     return Object.freeze({ kind, key, props, children: Object.freeze(children) });
   });
@@ -282,14 +398,10 @@ function normalizeProps(
   depth: number,
 ): Readonly<Record<string, UIPropValue>> {
   return withSnapshotObject(value, seen, path, () => {
-    const keys = Object.keys(value);
-    if (keys.length > MAX_DATA_GRID_PROPS) throw new RangeError(`${path} exceeds property bound`);
+    const properties = readBoundedDataGridProperties(value, path, MAX_DATA_GRID_PROPS);
     const entries: Array<[string, UIPropValue]> = [];
-    for (const key of keys) {
-      if (key.length > MAX_DATA_GRID_QUERY_IDENTIFIER_LENGTH) {
-        throw new RangeError(`${path} contains an oversized key`);
-      }
-      entries.push([key, normalizePropValue(value[key], `${path}.${key}`, seen, depth)]);
+    for (const [key, property] of properties) {
+      entries.push([key, normalizePropValue(property, `${path}.${key}`, seen, depth)]);
     }
     return Object.freeze(Object.fromEntries(entries));
   });
@@ -312,11 +424,16 @@ function normalizePropValue(
   }
   if (depth >= MAX_DATA_GRID_VALUE_DEPTH) throw new RangeError(`${path} exceeds property depth`);
   if (isUnknownArray(value)) {
-    if (value.length > MAX_DATA_GRID_CHILDREN) throw new RangeError(`${path} exceeds child bound`);
+    const length = readBoundedDataGridArrayLength(value, path, MAX_DATA_GRID_CHILDREN);
     return withSnapshotObject(value, seen, path, () =>
       Object.freeze(
-        value.map((item, index) =>
-          normalizePropValue(item, `${path}[${String(index)}]`, seen, depth + 1),
+        Array.from({ length }, (_, index) =>
+          normalizePropValue(
+            readDataGridArrayElement(value, index, path),
+            `${path}[${String(index)}]`,
+            seen,
+            depth + 1,
+          ),
         ),
       ),
     );
@@ -341,11 +458,10 @@ function snapshotRecord(
 ): Readonly<Record<string, unknown>> {
   if (depth >= MAX_DATA_GRID_VALUE_DEPTH) throw new RangeError(`${path} exceeds value depth`);
   return withSnapshotObject(value, seen, path, () => {
-    const keys = Object.keys(value);
-    if (keys.length > MAX_DATA_GRID_PROPS) throw new RangeError(`${path} exceeds property bound`);
+    const properties = readBoundedDataGridProperties(value, path, MAX_DATA_GRID_PROPS);
     const entries: Array<[string, unknown]> = [];
-    for (const key of keys) {
-      entries.push([key, snapshotValue(value[key], `${path}.${key}`, seen, depth + 1)]);
+    for (const [key, property] of properties) {
+      entries.push([key, snapshotValue(property, `${path}.${key}`, seen, depth + 1)]);
     }
     return Object.freeze(Object.fromEntries(entries));
   });
@@ -368,11 +484,16 @@ function snapshotValue(
     return value;
   }
   if (isUnknownArray(value)) {
-    if (value.length > MAX_DATA_GRID_CHILDREN) throw new RangeError(`${path} exceeds child bound`);
+    const length = readBoundedDataGridArrayLength(value, path, MAX_DATA_GRID_CHILDREN);
     return withSnapshotObject(value, seen, path, () =>
       Object.freeze(
-        value.map((item, index) =>
-          snapshotValue(item, `${path}[${String(index)}]`, seen, depth + 1),
+        Array.from({ length }, (_, index) =>
+          snapshotValue(
+            readDataGridArrayElement(value, index, path),
+            `${path}[${String(index)}]`,
+            seen,
+            depth + 1,
+          ),
         ),
       ),
     );
@@ -434,7 +555,7 @@ function isUIStyleRecord(
     "variant",
     "conditions",
   ]);
-  if (Object.keys(value).some((key) => !allowed.has(key))) return false;
+  if (!hasOnlyAllowedProperties(value, allowed)) return false;
   return (
     isStyleLayout(value.layout) &&
     isStylePaint(value.paint) &&
@@ -454,7 +575,7 @@ function isStylePatch(value: unknown): boolean {
   if (!isRecord(value)) return false;
   const allowed = new Set(["layout", "paint", "interaction", "glyphProfile"]);
   return (
-    !Object.keys(value).some((key) => !allowed.has(key)) &&
+    hasOnlyAllowedProperties(value, allowed) &&
     isStyleLayout(value.layout) &&
     isStylePaint(value.paint) &&
     isStyleInteraction(value.interaction) &&
@@ -476,7 +597,7 @@ function isStyleLayout(value: unknown): boolean {
     "minHeight",
   ]);
   return (
-    !Object.keys(value).some((key) => !allowed.has(key)) &&
+    hasOnlyAllowedProperties(value, allowed) &&
     isOptionalEnum(value.direction, ["column", "row"]) &&
     isStyleLength(value.width) &&
     isStyleLength(value.height) &&
@@ -493,21 +614,19 @@ function isStyleLength(value: unknown): boolean {
   if (!isRecord(value)) return false;
   switch (value.kind) {
     case "auto":
-      return Object.keys(value).every((key) => key === "kind");
+      return hasOnlyAllowedProperties(value, new Set(["kind"]));
     case "cells":
       return (
-        Object.keys(value).every((key) => key === "kind" || key === "value") &&
-        isFiniteNumber(value.value)
+        hasOnlyAllowedProperties(value, new Set(["kind", "value"])) && isFiniteNumber(value.value)
       );
     case "percent":
       return (
-        Object.keys(value).every((key) => key === "kind" || key === "basisPoints") &&
+        hasOnlyAllowedProperties(value, new Set(["kind", "basisPoints"])) &&
         isFiniteNumber(value.basisPoints)
       );
     case "fraction":
       return (
-        Object.keys(value).every((key) => key === "kind" || key === "weight") &&
-        isFiniteNumber(value.weight)
+        hasOnlyAllowedProperties(value, new Set(["kind", "weight"])) && isFiniteNumber(value.weight)
       );
     default:
       return false;
@@ -519,7 +638,7 @@ function isStylePaint(value: unknown): boolean {
   if (!isRecord(value)) return false;
   const allowed = new Set(["foreground", "background", "emphasis", "border", "truncate"]);
   return (
-    !Object.keys(value).some((key) => !allowed.has(key)) &&
+    hasOnlyAllowedProperties(value, allowed) &&
     isOptionalString(value.foreground) &&
     isOptionalString(value.background) &&
     isOptionalString(value.border) &&
@@ -537,7 +656,7 @@ function isStyleInteraction(value: unknown): boolean {
   if (!isRecord(value)) return false;
   const allowed = new Set(["disabled", "focusable", "pointerEvents"]);
   return (
-    !Object.keys(value).some((key) => !allowed.has(key)) &&
+    hasOnlyAllowedProperties(value, allowed) &&
     isOptionalBoolean(value.disabled) &&
     isOptionalBoolean(value.focusable) &&
     isOptionalEnum(value.pointerEvents, ["auto", "none"])
@@ -581,14 +700,26 @@ function normalizeOptionalBoolean(value: unknown, path: string): boolean | undef
 }
 
 function normalizeRequiredIdentity(value: unknown, path: string): UIKey {
-  if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") {
+  const normalized = normalizeDataGridIdentity(value, path, true);
+  if (normalized === undefined) {
     throw new TypeError(`${path} must be a string, number, or bigint`);
   }
-  return value;
+  return normalized;
 }
 
-function looksLikeUIElement(value: Readonly<Record<string, unknown>>): boolean {
-  return "kind" in value || "key" in value || "props" in value || "children" in value;
+function looksLikeUIElement(properties: readonly DataGridPropertyEntry[]): boolean {
+  return properties.some(
+    ([key]) => key === "kind" || key === "key" || key === "props" || key === "children",
+  );
+}
+
+function hasOnlyAllowedProperties(
+  value: Readonly<Record<string, unknown>>,
+  allowed: ReadonlySet<string>,
+): boolean {
+  return readBoundedDataGridProperties(value, "DataGrid style", MAX_DATA_GRID_PROPS).every(
+    ([key]) => allowed.has(key),
+  );
 }
 
 function withSnapshotObject<Value>(
@@ -611,11 +742,16 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 }
 
 function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
+  return isDataGridArray(value);
 }
 
 function isBoundedInteger(value: unknown, minimum: number, maximum: number): value is number {
   return (
     typeof value === "number" && Number.isSafeInteger(value) && value >= minimum && value <= maximum
   );
+}
+
+function normalizeBoundaryFailure(cause: unknown): TypeError | RangeError {
+  if (cause instanceof TypeError || cause instanceof RangeError) return cause;
+  return new TypeError("DataGrid query result contains unreadable data");
 }
