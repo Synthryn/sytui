@@ -18,6 +18,41 @@ describe("component renderer overlay text capture", () => {
     }
   });
 
+  it("keeps transparent overlays transparent under an ordinary background parent", () => {
+    const renderer = testRender(
+      createViewportElement(
+        () =>
+          View({
+            style: {
+              layout: { height: { kind: "cells", value: 2 } },
+              paint: { background: "surface" },
+            },
+            children: [
+              Text({ text: "BOARD-CONTENT" }),
+              Overlay({
+                layer: "modal",
+                style: {
+                  layout: {
+                    height: { kind: "cells", value: 1 },
+                    width: { kind: "cells", value: 13 },
+                  },
+                },
+                children: Text({ text: "MODAL" }),
+              }),
+            ],
+          }),
+        undefined,
+        undefined,
+        Text({ text: "fallback" }),
+      ),
+    );
+    try {
+      expect(renderer.screen.text).toBe("MODAL-CONTENT");
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+    }
+  });
+
   it("keeps nested modal capture on the topmost opaque surface", () => {
     const renderer = testRender(
       View({
