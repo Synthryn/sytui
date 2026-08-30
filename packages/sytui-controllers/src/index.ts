@@ -221,12 +221,26 @@ export {
 } from "./document-source.ts";
 export {
   MAX_TREE_DEPTH,
+  MAX_TREE_READ_ROWS,
   TreeController,
+  type TreeItemState,
+  type TreeLoadState,
   type TreeControllerItem,
   type TreeControllerOptions,
   type TreeSnapshot,
   type TreeVisibleItem,
+  type TreeVisibleRows,
 } from "./tree.ts";
+export { OutlineController } from "./outline.ts";
+export { MAX_OUTLINE_HISTORY, MAX_OUTLINE_OWNER_LENGTH } from "./outline-types.ts";
+export type {
+  OutlineControllerOptions,
+  OutlineDispatch,
+  OutlineDropPosition,
+  OutlineEditing,
+  OutlineReceipt,
+  OutlineSnapshot,
+} from "./outline-types.ts";
 export {
   MAX_TRANSCRIPT_BYTES,
   MAX_TRANSCRIPT_ENTRIES,

@@ -32,6 +32,7 @@ import {
   type ContextMenuControllerOptions,
   type ContextMenuSnapshot,
   DialogController,
+  OutlineController,
   DocumentEditorController,
   DocumentEditorInputController,
   ListController,
@@ -116,7 +117,12 @@ import {
   type DocumentEditorOptions,
   type DocumentExpectation,
   MAX_TREE_DEPTH,
+  MAX_TREE_READ_ROWS,
+  MAX_OUTLINE_HISTORY,
+  MAX_OUTLINE_OWNER_LENGTH,
   type TreeControllerItem,
+  type TreeItemState,
+  type TreeLoadState,
   type TreeControllerOptions,
   type SelectionSnapshot,
   type TextInputSnapshot,
@@ -135,6 +141,14 @@ import {
   type TranscriptSearchResult,
   type TranscriptSearchSnapshot,
   type TreeSnapshot,
+  type TreeVisibleItem,
+  type TreeVisibleRows,
+  type OutlineControllerOptions,
+  type OutlineDispatch,
+  type OutlineDropPosition,
+  type OutlineEditing,
+  type OutlineReceipt,
+  type OutlineSnapshot,
   type VirtualizationSnapshot,
 } from "@sytui/controllers";
 import type { UIActionContext, UIKey } from "@sytui/jsx";
@@ -213,9 +227,10 @@ export {
   TextInputController,
   ToastQueueController,
   TreeController,
+  OutlineController,
   VirtualizationController,
 };
-export { MAX_TREE_DEPTH };
+export { MAX_TREE_DEPTH, MAX_TREE_READ_ROWS, MAX_OUTLINE_HISTORY, MAX_OUTLINE_OWNER_LENGTH };
 export type {
   ClipboardCapabilityOptions,
   ClipboardError,
@@ -309,8 +324,18 @@ export type {
   TranscriptSearchResult,
   TranscriptSearchSnapshot,
   TreeControllerItem,
+  TreeItemState,
+  TreeLoadState,
   TreeControllerOptions,
   TreeSnapshot,
+  TreeVisibleItem,
+  TreeVisibleRows,
+  OutlineControllerOptions,
+  OutlineDispatch,
+  OutlineDropPosition,
+  OutlineEditing,
+  OutlineReceipt,
+  OutlineSnapshot,
   VirtualizationSnapshot,
 };
 
@@ -431,14 +456,24 @@ function controllerInput(
     (isTreeSnapshot(snapshot)
       ? treeIndexForAction(snapshot, context.actionId, context.nodeId)
       : undefined);
+  const treeItemId = isTreeSnapshot(snapshot)
+    ? treeItemIdForAction(snapshot, context.actionId, context.nodeId)
+    : undefined;
   const actionIndex = selectionIndex ?? treeIndex;
   if (context.inputRoute === "pointer") {
     const pointerDelta = pointerDeltaForContext(context, options);
     const pointer = context.pointer;
+    const dragging = context.gesture === "drag";
+    const draggingTarget =
+      dragging && pointer?.phase !== "press" && pointer?.phase !== "cancel"
+        ? treeItemId
+        : undefined;
     return {
       kind: "pointer",
       gesture: context.gesture ?? "activate",
       ...(actionIndex === undefined ? {} : { index: actionIndex }),
+      ...(treeItemId === undefined || draggingTarget !== undefined ? {} : { itemId: treeItemId }),
+      ...(draggingTarget === undefined ? {} : { dropTargetId: draggingTarget }),
       ...(pointerDelta === undefined ? {} : { delta: pointerDelta }),
       ...(pointer === undefined
         ? {}
@@ -447,6 +482,7 @@ function controllerInput(
             column: pointer.x,
             row: pointer.y,
             modifiers: pointer.modifiers,
+            ...(pointer.pointerId === undefined ? {} : { pointerId: pointer.pointerId }),
           }),
     };
   }
@@ -462,6 +498,7 @@ function controllerInput(
         kind: "command",
         commandId: isTreeSnapshot(snapshot) ? "tree.select" : "selection.select",
         index: actionIndex,
+        ...(treeItemId === undefined ? {} : { itemId: treeItemId }),
       };
     }
     return {
@@ -474,6 +511,7 @@ function controllerInput(
     kind: "command",
     commandId: controllerCommandId(options.commandId ?? context.commandId, snapshot, actionIndex),
     ...(actionIndex === undefined ? {} : { index: actionIndex }),
+    ...(treeItemId === undefined ? {} : { itemId: treeItemId }),
     ...(options.delta === undefined ? {} : { amount: options.delta }),
     ...(options.text === undefined ? {} : { text: options.text }),
   };
@@ -619,8 +657,8 @@ function isSelectionSnapshot(snapshot: ControllerSnapshot): snapshot is Selectio
   return "kind" in snapshot && snapshot.kind === "selection";
 }
 
-function isTreeSnapshot(snapshot: ControllerSnapshot): snapshot is TreeSnapshot {
-  return "kind" in snapshot && snapshot.kind === "tree";
+function isTreeSnapshot(snapshot: ControllerSnapshot): snapshot is TreeSnapshot | OutlineSnapshot {
+  return "kind" in snapshot && (snapshot.kind === "tree" || snapshot.kind === "outline");
 }
 
 function isToastQueueSnapshot(snapshot: ControllerSnapshot): snapshot is ToastQueueSnapshot {
@@ -628,23 +666,34 @@ function isToastQueueSnapshot(snapshot: ControllerSnapshot): snapshot is ToastQu
 }
 
 function treeIndexForAction(
-  snapshot: TreeSnapshot,
+  snapshot: TreeSnapshot | OutlineSnapshot,
   actionId: UIKey,
-  nodeId: string,
+  nodeId: UIKey | undefined,
 ): number | undefined {
+  const itemId = treeItemIdForAction(snapshot, actionId, nodeId);
+  if (itemId === undefined) return undefined;
+  const index = snapshot.visibleItems.findIndex((item) => item.id === itemId);
+  return index < 0 ? undefined : index;
+}
+
+function treeItemIdForAction(
+  snapshot: TreeSnapshot | OutlineSnapshot,
+  actionId: UIKey,
+  nodeId: UIKey | undefined,
+): string | undefined {
   const candidate = String(actionId);
   const index = snapshot.visibleItems.findIndex(
     (item) => item.id === candidate || canonicalIdentifier(item.id) === candidate,
   );
-  if (index >= 0) return index;
+  if (index >= 0) return snapshot.visibleItems[index]?.id;
   const nodeIndex = snapshot.visibleItems.findIndex(
     (item) =>
-      canonicalIdentifier(item.id) === nodeId ||
+      (nodeId !== undefined && canonicalIdentifier(item.id) === String(nodeId)) ||
       canonicalIdentifier(`${item.id}:tree-toggle`) === candidate ||
       canonicalIdentifier(`${item.id}:tree-expand`) === candidate ||
       canonicalIdentifier(`${item.id}:tree-collapse`) === candidate,
   );
-  if (nodeIndex >= 0) return nodeIndex;
+  if (nodeIndex >= 0) return snapshot.visibleItems[nodeIndex]?.id;
   const itemKeys = collectionItemKeys(snapshot.visibleItems.map((item) => item.id));
   for (let itemIndex = 0; itemIndex < snapshot.visibleItems.length; itemIndex += 1) {
     const item = snapshot.visibleItems[itemIndex];
@@ -660,7 +709,7 @@ function treeIndexForAction(
           phase,
         )
       ) {
-        return itemIndex;
+        return item.id;
       }
     }
   }

@@ -39,6 +39,15 @@ export type ControllerInput =
       readonly kind: "pointer";
       readonly gesture: PointerGesture;
       readonly index?: number;
+      /** Stable semantic identity for a target row. */
+      readonly itemId?: string;
+      readonly sourceId?: string;
+      /** Stable semantic identity for a drop target. */
+      readonly targetId?: string;
+      readonly dropTargetId?: string;
+      readonly dropId?: string;
+      readonly dropPosition?: "before" | "inside" | "after";
+      readonly position?: "before" | "inside" | "after";
       readonly delta?: number;
       /** Optional phase and cell coordinates for direct editor pointer input. */
       readonly phase?: "cancel" | "move" | "press" | "release" | "wheel";
@@ -48,13 +57,31 @@ export type ControllerInput =
       readonly deltaColumn?: number;
       readonly modifiers?: readonly KeyModifier[];
       readonly clickCount?: number;
+      /** Stable host-assigned identity for a captured pointer contact. */
+      readonly pointerId?: number;
+      /** Optimistic revision used by transactional controllers. */
+      readonly expectedRevision?: bigint;
+      readonly revision?: bigint;
     }>
   | Readonly<{
       readonly kind: "command";
       readonly commandId: string;
       readonly index?: number;
+      /** Stable semantic identity for a command target. */
+      readonly itemId?: string;
+      readonly sourceId?: string;
+      readonly targetId?: string;
+      readonly dropTargetId?: string;
+      readonly dropId?: string;
+      readonly dropPosition?: "before" | "inside" | "after";
+      readonly position?: "before" | "inside" | "after";
       readonly amount?: number;
       readonly text?: string;
+      readonly modifiers?: readonly KeyModifier[];
+      readonly owner?: string;
+      /** Optimistic revision used by transactional controllers. */
+      readonly expectedRevision?: bigint;
+      readonly revision?: bigint;
       /** Binds a command to the exact request/entry instance it reviewed. */
       readonly instanceToken?: string;
       /** Optional absolute UTF-16 caret offset for an IME preedit update. */

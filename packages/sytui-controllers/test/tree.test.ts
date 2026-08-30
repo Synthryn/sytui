@@ -280,6 +280,21 @@ describe("TreeController", () => {
     expect(removed).toMatchObject({ activeId: "root", selectedId: null });
   });
 
+  it("adopts a replacement's declared selection after an unselected update", () => {
+    const controller = new TreeController({ items: [{ id: "one", label: "One" }] });
+    const replaced = requireSuccess(
+      controller.setItems([
+        { id: "one", label: "One" },
+        { id: "selected", label: "Selected", selected: true },
+      ]),
+    );
+
+    expect(replaced).toMatchObject({ selectedId: "selected", selectedIds: ["selected"] });
+    expect(replaced.visibleItems).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: "selected", selected: true })]),
+    );
+  });
+
   it("fails closed for duplicate IDs and excessive depth", () => {
     expect(
       () =>

@@ -6,7 +6,13 @@ import {
   type UIKey,
   type UISemantics,
 } from "@sytui/jsx";
-import type { TreeController, TreeSnapshot } from "@sytui/controllers";
+import type {
+  OutlineController,
+  OutlineSnapshot,
+  TreeController,
+  TreeLoadState,
+  TreeSnapshot,
+} from "@sytui/controllers";
 import { createActionBinding } from "../actions.ts";
 import {
   cells,
@@ -36,9 +42,14 @@ export interface TreeItem {
   readonly label: string;
   readonly description?: string;
   readonly children?: readonly TreeItem[];
+  readonly hasChildren?: boolean;
   readonly expanded?: boolean;
   readonly selected?: boolean;
   readonly disabled?: boolean;
+  readonly state?: TreeLoadState;
+  readonly loadState?: TreeLoadState;
+  readonly loading?: boolean;
+  readonly error?: string;
   readonly commandId?: string;
   readonly toggleCommandId?: string;
   readonly expandCommandId?: string;
@@ -49,12 +60,13 @@ export interface TreeProps extends UICommonProps {
   readonly items: readonly TreeItem[];
   readonly label?: string;
   readonly selectedId?: UIKey;
+  readonly selectedIds?: readonly UIKey[];
   readonly emptyLabel?: string;
   readonly selectCommandId?: string;
   readonly toggleCommandId?: string;
   readonly maxVisibleItems?: number;
   /** Optional headless tree state used when the nested item identity matches. */
-  readonly controller?: TreeController;
+  readonly controller?: TreeController | OutlineController;
 }
 
 /** A controlled, flattened tree projection with explicit expand/select routes. */
@@ -64,6 +76,7 @@ export const Tree: CatalogueComponent<TreeProps> = (props: TreeProps): UIElement
     items,
     label = "tree",
     selectedId,
+    selectedIds,
     emptyLabel = "no items",
     selectCommandId = "tree.select",
     toggleCommandId = "tree.toggle",
@@ -79,7 +92,7 @@ export const Tree: CatalogueComponent<TreeProps> = (props: TreeProps): UIElement
       : controller.snapshot;
   const visible =
     controlled === undefined
-      ? windowUncontrolledTree(items, selectedId, maximum)
+      ? windowUncontrolledTree(items, selectedId, selectedIds, maximum)
       : flattenControlledTree(items, controlled, maximum);
   const activeId = controlled?.activeId ?? defaultActiveId(visible);
   const surfaceDisabled =
@@ -133,22 +146,26 @@ interface VisibleTreeItem {
   readonly selected: boolean;
   readonly hasChildren: boolean;
   readonly expanded: boolean;
+  readonly state: TreeLoadState;
+  readonly error: string | null;
 }
 
 function windowUncontrolledTree(
   items: readonly TreeItem[],
   selectedId: UIKey | undefined,
+  selectedIds: readonly UIKey[] | undefined,
   maximum: number,
 ): readonly VisibleTreeItem[] {
-  return flattenTreeWindow(items, selectedId, maximum);
+  return flattenTreeWindow(items, selectedId, selectedIds, maximum);
 }
 
 function flattenTreeWindow(
   items: readonly TreeItem[],
   selectedId: UIKey | undefined,
+  selectedIds: readonly UIKey[] | undefined,
   maximum: number,
 ): readonly VisibleTreeItem[] {
-  const flatWindow = flattenFlatTreeWindow(items, selectedId, maximum);
+  const flatWindow = flattenFlatTreeWindow(items, selectedId, selectedIds, maximum);
   if (flatWindow !== undefined) return flatWindow;
   const firstWindow: VisibleTreeItem[] = [];
   const recentBefore: VisibleTreeItem[] = [];
@@ -171,12 +188,19 @@ function flattenTreeWindow(
     }
     scanned += 1;
     visitedIds.add(String(item.id));
-    const hasChildren = item.children !== undefined && item.children.length > 0;
+    const hasChildren =
+      item.hasChildren === true || (item.children !== undefined && item.children.length > 0);
     const expanded = hasChildren && item.expanded === true;
-    const selected =
-      item.disabled !== true &&
-      (selectedId === undefined ? item.selected === true : sameKey(item.id, selectedId));
-    const entry = { item, depth, selected, hasChildren, expanded };
+    const selected = item.disabled !== true && isSelected(item, selectedId, selectedIds);
+    const entry = {
+      item,
+      depth,
+      selected,
+      hasChildren,
+      expanded,
+      state: itemState(item, hasChildren),
+      error: item.error ?? null,
+    };
 
     if (firstWindow.length < maximum) firstWindow.push(entry);
     if (!selectedFound && selected) {
@@ -233,12 +257,13 @@ function flattenTreeWindow(
 function flattenFlatTreeWindow(
   items: readonly TreeItem[],
   selectedId: UIKey | undefined,
+  selectedIds: readonly UIKey[] | undefined,
   maximum: number,
 ): readonly VisibleTreeItem[] | undefined {
   for (const item of items) {
     if (item.children !== undefined && item.children.length > 0) return undefined;
   }
-  const selectedIndex = flatActiveIndex(items, selectedId);
+  const selectedIndex = flatActiveIndex(items, selectedId, selectedIds);
   const range = compositeWindowRange(items.length, selectedIndex, maximum);
   const visible = items.slice(range.start, range.end);
   const ids = new Set<string>();
@@ -250,19 +275,21 @@ function flattenFlatTreeWindow(
   return visible.map((item) => ({
     item,
     depth: 0,
-    selected:
-      item.disabled !== true &&
-      (selectedId === undefined ? item.selected === true : sameKey(item.id, selectedId)),
-    hasChildren: false,
+    selected: item.disabled !== true && isSelected(item, selectedId, selectedIds),
+    hasChildren: item.hasChildren === true,
     expanded: false,
+    state: itemState(item, item.hasChildren === true),
+    error: item.error ?? null,
   }));
 }
 
-function flatActiveIndex(items: readonly TreeItem[], selectedId: UIKey | undefined): number {
+function flatActiveIndex(
+  items: readonly TreeItem[],
+  selectedId: UIKey | undefined,
+  selectedIds: readonly UIKey[] | undefined,
+): number {
   const selected = items.findIndex(
-    (item) =>
-      item.disabled !== true &&
-      (selectedId === undefined ? item.selected === true : sameKey(item.id, selectedId)),
+    (item) => item.disabled !== true && isSelected(item, selectedId, selectedIds),
   );
   if (selected >= 0) return selected;
   return items.findIndex((item) => item.disabled !== true);
@@ -298,9 +325,18 @@ function treeItem(
   surfaceDisabled: boolean,
   additionalBindings: readonly ReturnType<typeof createActionBinding>[] | undefined,
 ): UIElement {
-  const { item, depth, selected, hasChildren, expanded } = entry;
+  const { item, depth, selected, hasChildren, expanded, state, error } = entry;
   const disabled = surfaceDisabled || item.disabled === true;
-  const marker = hasChildren ? (expanded ? "v" : ">") : " ";
+  const marker =
+    state === "loading"
+      ? "~"
+      : state === "error"
+        ? "!"
+        : hasChildren
+          ? expanded
+            ? "v"
+            : ">"
+          : " ";
   const prefix = `${"  ".repeat(Math.min(depth, Math.floor(MAX_TREE_INDENT_COLUMNS / 2)))}${marker} `;
   const bindings = [
     ...(additionalBindings ?? []),
@@ -360,6 +396,9 @@ function treeItem(
         ...(item.description === undefined ? {} : { description: item.description }),
         value: `depth ${String(depth)}`,
         state: { disabled, selected, expanded: hasChildren ? expanded : null },
+        ...(state === "loading" || state === "error"
+          ? { description: error ?? `${state} tree item` }
+          : {}),
       },
       bindings,
     }),
@@ -485,7 +524,7 @@ function treeSemantics(
 
 function flattenControlledTree(
   items: readonly TreeItem[],
-  snapshot: TreeSnapshot,
+  snapshot: TreeSnapshot | OutlineSnapshot,
   maximum: number,
 ): readonly VisibleTreeItem[] {
   const activeIndex =
@@ -509,19 +548,25 @@ function flattenControlledTree(
     const entry = snapshot.visibleItems[index];
     if (entry === undefined) continue;
     const item = byId.get(entry.id);
-    if (item === undefined) return windowUncontrolledTree(items, undefined, maximum);
+    if (item === undefined) return windowUncontrolledTree(items, undefined, undefined, maximum);
     visible.push({
       item: {
         ...item,
         label: entry.label,
+        hasChildren: entry.hasChildren,
         expanded: entry.expanded,
         selected: entry.selected,
         disabled: entry.disabled,
+        state: entry.state,
+        loadState: entry.loadState,
+        ...(entry.error === null ? {} : { error: entry.error }),
       },
       depth: entry.depth,
       selected: entry.selected,
       hasChildren: entry.hasChildren,
       expanded: entry.expanded,
+      state: entry.state,
+      error: entry.error,
     });
   }
   return visible;
@@ -557,6 +602,23 @@ function defaultActiveId(visible: readonly VisibleTreeItem[]): string | undefine
   );
 }
 
+function isSelected(
+  item: TreeItem,
+  selectedId: UIKey | undefined,
+  selectedIds: readonly UIKey[] | undefined,
+): boolean {
+  if (selectedIds !== undefined) return selectedIds.some((id) => sameKey(item.id, id));
+  return selectedId === undefined ? item.selected === true : sameKey(item.id, selectedId);
+}
+
+function itemState(item: TreeItem, hasChildren: boolean): TreeLoadState {
+  if (item.loading === true) return "loading";
+  if (item.state !== undefined) return item.state;
+  if (item.loadState !== undefined) return item.loadState;
+  if (item.error !== undefined) return "error";
+  return hasChildren && item.children === undefined ? "unloaded" : "ready";
+}
+
 function sameTreeShape(
   left: readonly TreeItem[],
   right: TreeSnapshot["items"],
@@ -581,7 +643,9 @@ function sameTreeShape(
     const rightChildren = rightItem.children;
     const leftCount = leftChildren?.length ?? 0;
     const rightCount = rightChildren?.length ?? 0;
-    if (leftCount !== rightCount) return false;
+    const leftHasChildren = leftItem.hasChildren === true || leftCount > 0;
+    const rightHasChildren = rightItem.hasChildren === true || rightCount > 0;
+    if (leftCount !== rightCount || leftHasChildren !== rightHasChildren) return false;
     if (leftCount > 0 && leftChildren !== undefined && rightChildren !== undefined) {
       const nextLeftAncestors = new Set<TreeItem>(leftAncestors);
       nextLeftAncestors.add(leftItem);

@@ -230,9 +230,13 @@ export {
   TranscriptSearchController,
   TextInputController,
   TreeController,
+  OutlineController,
   VirtualizationController,
   QuestionQueueController,
   MAX_TREE_DEPTH,
+  MAX_TREE_READ_ROWS,
+  MAX_OUTLINE_HISTORY,
+  MAX_OUTLINE_OWNER_LENGTH,
 } from "./controllers.ts";
 export type * from "./controllers.ts";
 
