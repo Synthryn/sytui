@@ -55,32 +55,40 @@ and cross-surface leverage rather than experiment order.
   updates, focus moves, resize, and full repaint. A fresh validator views the
   before/after terminal captures.
 
-## BETA-003 - Make large selectable virtualized updates interactive
+## BETA-003 - Establish equivalent host-backed large-list performance evidence
 
-- **Problem:** A 10,000-row public SyTUI path remained visually bounded to 25
-  materialized rows but took median 6.7 seconds for 120 stream epochs, 10
-  seconds for 180 selection moves, and 5.4 seconds for 60 resizes. The
-  equivalent OpenTUI path took 0.46, 0.018, and 0.24 seconds respectively.
-- **Evidence:** E-014 ran three alternating isolated processes per framework,
-  recorded raw CPU/wall/RSS/heap data, and viewed equivalent 80x24 and 20x12
-  frames. Selection and virtualization currently require separate controllers.
+- **Problem:** E-014 reported seconds-long SyTUI large-list operations, but an
+  independent reproduction measured the shipped SyTUI virtual-list model in
+  4.0–5.5 ms and confirmed bounded reads/rows. Neither comparison is decisive:
+  E-014 used materially different framework paths, while V003 compared the
+  SyTUI model boundary against OpenTUI's native test renderer through an
+  authored window adapter. A fair host-to-host benchmark is missing.
+- **Evidence:** E-014 retained three alternating runs and viewed 80x24/20x12
+  frames. V003 independently ran three alternating processes per framework
+  over 10,000 rows, 40 updates, 180 moves, a jump to row 9,876, and six
+  resizes. SyTUI averaged 4.880 ms with 970 item/key reads and at most 32 rows;
+  OpenTUI averaged 78.573 ms through its native test renderer and adapter. V003
+  explicitly rated the end-to-end comparison uncertain.
 - **Affected area:** Selection indexing, retained reconciliation, virtualized
   list/data-grid composition, layout, and test-renderer observability.
-- **Severity / priority:** P1 / high; performance and architecture blocker.
-- **Recommended direction:** First independently reproduce and phase-profile.
-  Make all-enabled navigation O(1), sparse-disabled navigation indexed, and
-  uniqueness validation linear. Then preserve retained identity so selection
-  updates dirty only the changed rows/status instead of rebuilding the full
-  pipeline. Provide one integrated selectable virtualized surface.
+- **Severity / priority:** P2 / high evidence priority; do not redesign from
+  the contradictory measurements.
+- **Recommended direction:** Add a deterministic host-backed SyTUI frame
+  harness at the same rendering boundary as the OpenTUI control. Reuse one
+  equivalent lazy/window adapter and warm persistent processes, then report
+  median/p95 phase latency, native RSS, row/read bounds, and rendered frames.
+  Only promote a concrete optimization after the phase profile identifies it.
 - **Originating experiments:** E-014.
-- **Independent evidence:** 1 reporter, 3 repeated runs per framework; requires
-  a fresh equivalent-workload validator before accepting a redesign.
-- **OpenTUI comparison:** OpenTUI eagerly projected 1.82 million option records
-  yet was materially faster; SyTUI retained stronger lazy and semantic bounds.
-- **Validation criteria:** Hermetic benchmark with raw fixtures and environment
-  metadata; at least 10,000 logical rows, streaming, 180 moves, pointer jump,
-  resize storm, and 20-column output; no regression to lazy read/materialized
-  row bounds; fresh reviewer confirms interactive latency and semantic parity.
+- **Independent evidence:** 2 reporters with three repeated runs per framework;
+  the results disagree because the exercised rendering boundaries differ.
+- **OpenTUI comparison:** No renderer-speed winner is established. SyTUI's
+  bounded lazy model is independently confirmed; OpenTUI's native renderer was
+  only exercised on the V003 side.
+- **Validation criteria:** Hermetic equivalent-boundary benchmark with raw
+  fixtures/environment metadata; at least 10,000 logical rows, streaming, 180
+  moves, pointer jump, resize storm, and 20-column output; warm median/p95
+  phases and native memory; preserved lazy read/materialized-row bounds; viewed
+  equivalent frames; independent reviewer confirms semantic parity.
 
 ## BETA-004 - Finish cleanup after terminal output failure
 
@@ -215,27 +223,36 @@ and cross-surface leverage rather than experiment order.
 - **Validation criteria:** Exact documented examples compile in a clean strict
   consumer; invalid tokens still fail; no assertion or suppression is needed.
 
-## BETA-010 - Publish a constructible extension happy path and field diagnostics
+## BETA-010 - Publish the extension happy path and field diagnostics
 
-- **Problem:** E-011 could prove API-range and capability refusals but could not
-  construct an admitted declarative package or verified runner handle from the
-  public types. Runtime rejection omitted the invalid field path, accepted
-  capability/import identifiers were not discoverable, and the loader threw a
-  generic `TypeError` instead of the typed result family.
-- **Evidence:** Packed strict consumer, admission matrix, manifest probe, and
-  runner-construction trace from E-011.
+- **Problem:** The packed public APIs can construct, admit, run, restart, and
+  close an extension, but developers cannot discover the accepted
+  capability/import vocabulary or the contract-range and provenance-binding
+  recipe from packed declarations/docs. Malformed nested values return typed
+  category-level failures without the invalid field path.
+- **Evidence:** E-011's packed strict consumer exposed the initial friction.
+  V010 corrected two fixture mistakes from repository-owned known-good
+  fixtures, then passed declarative load, component admission, opaque runner
+  construction, start, typed trap, restart, and close in 2 offline tests.
+  Mutations at four nested paths returned typed actionable categories but no
+  path; accepted capability/import IDs were only discoverable in private tests.
 - **Affected area:** Extension SDK/host public builders, declarative manifests,
   capability identifiers, runtime diagnostics, and docs.
-- **Severity / priority:** P2 / high adoption leverage; validate fixture
-  correctness before changing the contract.
-- **Recommended direction:** First reproduce with a repository-owned known-good
-  fixture. Then expose host-owned manifest/policy/artifact builders, closed
-  identifier constants, derived hashes, JSON-pointer diagnostics in developer
-  tooling, and one typed load/start/crash/restart/close example.
+- **Severity / priority:** P2 / high adoption leverage; independently confirmed
+  documentation/discoverability and diagnostic gaps.
+- **Recommended direction:** Publish one canonical packed-consumer recipe (or
+  exported fixture builder) covering contract-range alternatives, artifact
+  identity/provenance binding, and the supported capability/import vocabulary.
+  Add redaction-safe JSON-pointer field diagnostics while preserving typed
+  codes, remedies, and retryability. Do not add a builder merely to repair the
+  now-refuted constructibility claim.
 - **Originating experiments:** E-011; packaging context from E-026.
-- **Independent evidence:** 1 blocked consumer; independent validation required.
+- **Independent evidence:** 2 consumers. V010 refuted the construction blocker
+  after fixture correction and confirmed the remaining two gaps.
 - **OpenTUI comparison:** OpenTUI's React slot plugin was straightforward to
   package in E-026 but has weaker semantic admission/security contracts.
-- **Validation criteria:** Clean packed consumer constructs one valid package,
-  exercises admission and full lifecycle, receives field-specific errors for
-  mutations, and requires no private identifiers or manual digest coupling.
+- **Validation criteria:** A clean packed consumer follows only shipped public
+  material to construct one valid package and exercise admission/full
+  lifecycle; nested mutations receive field-specific typed errors; supported
+  identifiers are discoverable without private tests; no manual guesswork is
+  required for the contract range or provenance binding.
