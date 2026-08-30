@@ -395,7 +395,11 @@ function materializeElement(
   if (depth > 256 || visited.has(element)) return element;
   visited.add(element);
   let current = element;
-  if (element.kind === "input" && attachmentByElement.get(element) === undefined) {
+  if (
+    element.kind === "input" &&
+    attachmentByElement.get(element) === undefined &&
+    element.props.id === undefined
+  ) {
     const metadata = inputControllerMetadataFor(element);
     if (metadata !== undefined && !explicitControllers.has(metadata.controller)) {
       const attachment = automaticAttachmentFor(metadata, automaticAttachments);
