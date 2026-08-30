@@ -189,7 +189,6 @@ and cross-surface leverage rather than experiment order.
   item; gaps, eviction, resize, focus pause/return, announcements, transparent
   regions, captureText/native frames, and close cleanup pass. A fresh packed
   consumer views wide and 20-column states with no application positioning.
-
 ## BETA-019 - Add a controlled semantic Tree and editable Outline model
 
 - **Problem:** Two independent hierarchy-heavy applications had to recreate
@@ -234,3 +233,10 @@ and cross-surface leverage rather than experiment order.
   captured reorder/reparent, cancel, stale-revision rollback, resize, virtual
   read bounds, accessibility, and complete 20-column commands pass under fresh
   independent validation with viewed artifacts.
+
+- **Implementation evidence (BETA-018):** `ToastStack` now owns one system
+  overlay and composes each queued body as a normal-flow view, while standalone
+  `Toast` retains its overlay behavior. Focused UI tests cover wide/narrow
+  geometry, four-item overflow bounds, and keyboard/pointer action parity.
+  Fresh packed-consumer, lifecycle/resize/announcement, and viewed capture
+  validation remain required before promotion to `VALIDATED`.

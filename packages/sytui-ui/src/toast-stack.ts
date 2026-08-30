@@ -1,6 +1,7 @@
 import type { ToastQueueController, ToastQueueItem } from "@sytui/controllers";
 import {
   View as NativeView,
+  Overlay as NativeOverlay,
   type UIActionBinding,
   type UICommonProps,
   type UIElement,
@@ -11,7 +12,7 @@ import { mergeInteraction, mergeLayout, withRelationships, withRole } from "./co
 import { cleanProps, scopedNodeId } from "./component-utils.ts";
 import { Button, Text } from "./controls.ts";
 import { EmptyState } from "./states.ts";
-import { Toast } from "./feedback.ts";
+import { toastBody } from "./feedback.ts";
 import { boundedColumns, responsiveMode, suffixedId } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 import type { CatalogueComponent } from "./component-types.ts";
@@ -75,25 +76,26 @@ export const ToastStack: CatalogueComponent<ToastStackProps> = (
             dismissLabel,
           }),
         );
-  return NativeView(
-    cleanProps({
-      ...rest,
-      ...(id === undefined ? {} : { id }),
-      children: children === undefined ? content : [...content, children],
-      label,
-      style: mergeInteraction(
-        mergeLayout(rest.style, {
-          direction: "column",
-          gap: rest.style?.layout?.gap ?? 1,
-          overflow: rest.style?.layout?.overflow ?? "clip",
-          ...(narrow ? { width: { kind: "percent", basisPoints: 10_000 } } : {}),
-        }),
-        { disabled: rest.style?.interaction?.disabled === true, focusable: false },
-      ),
-      semantics: withRole(withRelationships(rest.semantics, childIds), "region", label),
-      bindings,
-    }),
-  );
+  const surface = cleanProps({
+    ...rest,
+    ...(id === undefined ? {} : { id }),
+    children: children === undefined ? content : [...content, children],
+    label,
+    style: mergeInteraction(
+      mergeLayout(rest.style, {
+        direction: "column",
+        gap: rest.style?.layout?.gap ?? 1,
+        overflow: rest.style?.layout?.overflow ?? "clip",
+        ...(narrow ? { width: { kind: "percent", basisPoints: 10_000 } } : {}),
+      }),
+      { disabled: rest.style?.interaction?.disabled === true, focusable: false },
+    ),
+    semantics: withRole(withRelationships(rest.semantics, childIds), "region", label),
+    bindings,
+  });
+  return items.length === 0
+    ? NativeView(surface)
+    : NativeOverlay({ ...surface, layer: "system" as const });
 };
 
 function renderToast(options: {
@@ -128,7 +130,7 @@ function renderToast(options: {
         children: Text({ text: dismissLabel }),
       })
     : undefined;
-  return Toast({
+  return toastBody({
     id,
     label: item.title ?? item.id,
     title: item.title,

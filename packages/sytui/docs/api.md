@@ -360,8 +360,12 @@ export function View(): UIElement {
 fenced code with an optional language label. `Transcript` accepts entries or a
 retained `TranscriptController` and materializes only a bounded window.
 `ToastStack` accepts a bounded `ToastQueueController` snapshot when an app needs
-deduplicated, keyboard- and pointer-dismissable notifications; queue overflow
-is reported as state instead of retaining unbounded application memory.
+deduplicated, keyboard- and pointer-dismissable notifications. It owns one
+system overlay and renders queued bodies in normal flow, keeping each retained
+notice at its own geometry while keyboard and pointer dismissal share the same
+stable item action. Queue overflow is reported as state instead of retaining
+unbounded application memory. Independently authored `Toast` elements remain
+overlays and are not repositioned by `ToastStack`.
 `VirtualizedList` renders a bounded viewport from a keyed data source; use
 `createVirtualizedList` when the list needs retained scroll or resize state.
 
