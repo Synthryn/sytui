@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { ToastQueueController, type ToastQueueItem } from "@sytui/controllers";
 import type { InputInteractionReceipt } from "@sytui/host-node";
 import { createComponentTestRenderer, type ComponentTestResult } from "@sytui/testing";
-import { ToastStack, dispatchControllerAction, MAX_TOAST_STACK_ITEMS } from "../src/index.ts";
+import {
+  Button,
+  Stack,
+  ToastStack,
+  dispatchControllerAction,
+  MAX_TOAST_STACK_ITEMS,
+} from "../src/index.ts";
 import { childAt, projectUi, renderNative } from "./helpers.ts";
 import type { UIElement } from "@sytui/jsx";
 
@@ -178,43 +184,90 @@ describe("ToastStack", () => {
   });
 
   it("keeps keyboard and pointer dismissal on the same stable item action", async () => {
-    const handled: string[] = [];
-    const renderer = createComponentTestRenderer(
-      ToastStack({ id: "notices", items, columns: 20 }),
-      {
-        viewport: { columns: 20, rows: 24 },
+    for (const columns of [20, 80]) {
+      const handled: string[] = [];
+      const renderer = createComponentTestRenderer(ToastStack({ id: "notices", items, columns }), {
+        viewport: { columns, rows: 24 },
         actions: {
           "toast-queue.dismiss": ({ actionId, inputRoute }) => {
             handled.push(`${actionId}:${inputRoute}`);
           },
         },
-      },
-    );
-    const firstAction = renderer.scene.nodes.find((node) =>
-      node.bindings.some((binding) => binding.commandId === "toast-queue.dismiss"),
-    );
-    expect(firstAction).toBeDefined();
-    const firstRegion = renderer.native.geometry?.hitRegions?.find(
-      (region) => region.target.node === firstAction?.id,
-    );
-    expect(firstRegion).toBeDefined();
-    const keyboard = requireReceiptCommand(await renderer.user.keyboard("Escape"));
-    expect(keyboard).toMatchObject({
-      commandId: "toast-queue.dismiss",
-      inputRoute: "keyboard",
-    });
-    const actionId = keyboard.actionId;
-    expect(actionId).toBeDefined();
-    const region = requireDefined(firstRegion);
-    const pointer = await renderer.user.click(region.rect.column, region.rect.row);
-    const pointerCommand = requireReceiptCommand(pointer);
-    expect(pointerCommand).toMatchObject({
-      actionId,
-      commandId: "toast-queue.dismiss",
-      inputRoute: "pointer",
-    });
-    expect(handled).toEqual([`${actionId}:keyboard`, `${actionId}:pointer`]);
-    expect(renderer.dispose().ok).toBe(true);
+      });
+      const firstAction = renderer.scene.nodes.find((node) =>
+        node.bindings.some((binding) => binding.commandId === "toast-queue.dismiss"),
+      );
+      expect(firstAction).toBeDefined();
+      const firstRegion = renderer.native.geometry?.hitRegions?.find(
+        (region) => region.target.node === firstAction?.id,
+      );
+      expect(firstRegion).toBeDefined();
+      const keyboard = requireReceiptCommand(await renderer.user.keyboard("Escape"));
+      expect(keyboard).toMatchObject({
+        commandId: "toast-queue.dismiss",
+        inputRoute: "keyboard",
+      });
+      const actionId = keyboard.actionId;
+      expect(actionId).toBeDefined();
+      const region = requireDefined(firstRegion);
+      const pointer = await renderer.user.click(region.rect.column, region.rect.row);
+      const pointerCommand = requireReceiptCommand(pointer);
+      expect(pointerCommand).toMatchObject({
+        actionId,
+        commandId: "toast-queue.dismiss",
+        inputRoute: "pointer",
+      });
+      expect(handled).toEqual([`${actionId}:keyboard`, `${actionId}:pointer`]);
+      expect(renderer.dispose().ok).toBe(true);
+    }
+  });
+
+  it("passes pointer clicks through transparent stack gaps at both viewport widths", async () => {
+    for (const columns of [20, 80]) {
+      const handled: string[] = [];
+      const renderer = createComponentTestRenderer(
+        Stack({
+          children: [
+            Button({
+              id: "underlay",
+              label: "underlay",
+              commandId: "underlay.activate",
+              style: {
+                layout: {
+                  width: { kind: "cells", value: columns },
+                  height: { kind: "cells", value: 24 },
+                },
+              },
+            }),
+            ToastStack({ id: "notices", items, columns }),
+          ],
+        }),
+        {
+          viewport: { columns, rows: 24 },
+          actions: {
+            "underlay.activate": ({ actionId, inputRoute }) => {
+              handled.push(`${actionId}:${inputRoute}`);
+            },
+          },
+        },
+      );
+      const root = renderer.scene.nodes.find((node) => node.semantics?.name === "notifications");
+      expect(root?.style.interaction.pointerEvents).toBe("none");
+      const underlay = renderer.scene.nodes.find((node) => node.semantics?.name === "underlay");
+      const underlayAction = underlay?.bindings.find(
+        (binding) => binding.commandId === "underlay.activate",
+      )?.actionId;
+      expect(underlayAction).toBeDefined();
+      const gap = await renderer.user.click(0, 9);
+      const command = requireReceiptCommand(gap);
+      expect(command).toMatchObject({
+        actionId: underlayAction,
+        commandId: "underlay.activate",
+        inputRoute: "pointer",
+      });
+      expect(handled).toEqual([`${underlayAction}:pointer`]);
+      expect(renderer.dispose().ok).toBe(true);
+    }
   });
 
   it("uses queue snapshots and routes action identities through the controller bridge", () => {

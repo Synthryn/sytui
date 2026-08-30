@@ -90,15 +90,23 @@ export const ToastStack: CatalogueComponent<ToastStackProps> = (
     ...(id === undefined ? {} : { id }),
     children: children === undefined ? content : [...content, children],
     label,
-    style: mergeInteraction(
-      mergeLayout(rest.style, {
-        direction: "column",
-        gap: rest.style?.layout?.gap ?? 1,
-        overflow: rest.style?.layout?.overflow ?? "clip",
-        ...(narrow ? { width: { kind: "percent", basisPoints: 10_000 } } : {}),
-      }),
-      { disabled: rest.style?.interaction?.disabled === true, focusable: false },
-    ),
+    style: {
+      ...mergeInteraction(
+        mergeLayout(rest.style, {
+          direction: "column",
+          gap: rest.style?.layout?.gap ?? 1,
+          overflow: rest.style?.layout?.overflow ?? "clip",
+          ...(narrow ? { width: { kind: "percent", basisPoints: 10_000 } } : {}),
+        }),
+        { disabled: rest.style?.interaction?.disabled === true, focusable: false },
+      ),
+      interaction: {
+        ...rest.style?.interaction,
+        disabled: rest.style?.interaction?.disabled === true,
+        focusable: false,
+        pointerEvents: "none",
+      },
+    },
     semantics: withRole(withRelationships(rest.semantics, childIds), "region", label),
     bindings,
   });
