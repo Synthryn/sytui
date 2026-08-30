@@ -4,6 +4,7 @@ import type { ContractResult, SceneSnapshot } from "@sytui/spec";
 import {
   Text,
   View,
+  actionPointerForInvocation,
   createActionRegistry,
   jsx,
   lowerSemanticTree,
@@ -49,6 +50,38 @@ function actionScene(
 }
 
 describe("SyTUI action registry", () => {
+  it("normalizes pointer samples into immutable action metadata", () => {
+    const pointer = actionPointerForInvocation({
+      column: 14,
+      contactCount: 1,
+      contactPolicy: "single-primary",
+      deltaColumn: 2,
+      deltaRow: -1,
+      device: "mouse",
+      isPrimary: true,
+      modifiers: ["control", "meta"],
+      phase: "move",
+      pointerId: 9,
+      row: 2,
+    });
+
+    expect(pointer).toEqual({
+      contactCount: 1,
+      contactPolicy: "single-primary",
+      device: "mouse",
+      dx: 2,
+      dy: -1,
+      isPrimary: true,
+      modifiers: ["control", "meta"],
+      phase: "move",
+      pointerId: 9,
+      x: 14,
+      y: 2,
+    });
+    expect(Object.isFrozen(pointer)).toBe(true);
+    expect(Object.isFrozen(pointer?.modifiers)).toBe(true);
+  });
+
   it("preserves an explicit empty pointer route list", () => {
     const scene = actionScene([
       {

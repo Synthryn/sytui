@@ -793,9 +793,10 @@ function actionContext(
 ): UIActionContext {
   const target = commandTargetForInvocation(invocation, artifacts);
   const link = actionLinkForTarget(target, artifacts);
-  const pointer = actionPointerForInvocation(
-    (invocation as SytuiCommandInvocationWithPointer).pointer,
-  );
+  const pointer =
+    invocation.inputRoute === "pointer"
+      ? actionPointerForInvocation((invocation as SytuiCommandInvocationWithPointer).pointer)
+      : undefined;
   const context: UIActionContext = {
     actionId: invocation.actionId ?? target?.actionId.toString(10) ?? "0",
     commandId: target?.semanticCommandId ?? invocation.commandId,

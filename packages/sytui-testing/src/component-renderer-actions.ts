@@ -1,8 +1,17 @@
 import type { InputModifier, InputMouseEvent } from "@sytui/host-node";
 import type { CommandInvocation, KeyModifier } from "@sytui/core";
-import type { UIActionContext, UIActionInput } from "@sytui/jsx";
+import { actionPointerForInvocation, type UIActionContext, type UIActionInput } from "@sytui/jsx";
 
-export function actionInput(invocation: CommandInvocation): UIActionInput {
+type ActionPointer = NonNullable<UIActionContext["pointer"]>;
+
+export function normalizedActionPointer(invocation: CommandInvocation): ActionPointer | undefined {
+  return actionPointerForInvocation(invocation.pointer);
+}
+
+export function actionInput(
+  invocation: CommandInvocation,
+  pointer: ActionPointer | undefined = normalizedActionPointer(invocation),
+): UIActionInput {
   if (invocation.inputRoute === "pointer") {
     const gesture = invocation.gesture;
     return {
@@ -10,6 +19,7 @@ export function actionInput(invocation: CommandInvocation): UIActionInput {
       gesture:
         gesture === "context" || gesture === "drag" || gesture === "scroll" ? gesture : "activate",
       kind: "pointer",
+      ...(pointer === undefined ? {} : { pointer }),
     };
   }
   if (invocation.inputRoute === "programmatic")
@@ -27,6 +37,7 @@ export function actionContext(
   invocation: CommandInvocation,
   target: Readonly<{ readonly actionId: bigint; readonly nodeId: bigint }> | undefined,
   commandId: string,
+  pointer: ActionPointer | undefined = normalizedActionPointer(invocation),
 ): UIActionContext {
   const inputRoute = invocation.inputRoute;
   const gesture = invocation.gesture;
@@ -38,7 +49,11 @@ export function actionContext(
     ...(invocation.key === undefined ? {} : { key: invocation.key }),
     ...(inputRoute === "keyboard" ? { modifiers: invocation.modifiers } : {}),
     ...(inputRoute === "pointer"
-      ? { button: pointerButton(invocation.button), ...(gesture === undefined ? {} : { gesture }) }
+      ? {
+          button: pointerButton(invocation.button),
+          ...(gesture === undefined ? {} : { gesture }),
+          ...(pointer === undefined ? {} : { pointer }),
+        }
       : {}),
   });
 }

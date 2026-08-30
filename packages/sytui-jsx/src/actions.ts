@@ -4,6 +4,7 @@ import {
   normalizeKeyStroke,
   type KeyModifier,
   type KeyStroke,
+  type PointerEventMetadata,
 } from "@sytui/core";
 import type { ActionBinding, SceneSnapshot } from "@sytui/spec";
 
@@ -45,6 +46,16 @@ export interface UIPointerActionMetadata {
   readonly deltaRow?: number;
   readonly axis?: "both" | "horizontal" | "none" | "vertical";
   readonly modifiers: readonly ("alt" | "control" | "meta" | "shift")[];
+  /** Stable host-assigned identity for the active contact. */
+  readonly pointerId?: number;
+  /** Physical source of the pointer sample. */
+  readonly device?: "mouse" | "pen" | "touch" | "trackpad" | "unknown";
+  /** Whether this sample belongs to the primary contact. */
+  readonly isPrimary?: boolean;
+  /** Number of simultaneously observed contacts, when known. */
+  readonly contactCount?: number;
+  /** Explicit policy for simultaneous contacts. */
+  readonly contactPolicy?: "multi-contact" | "single-primary";
   readonly wheel?: Readonly<{
     readonly axis: "both" | "horizontal" | "none" | "vertical";
     readonly direction: "down" | "left" | "right" | "up";
@@ -52,6 +63,66 @@ export interface UIPointerActionMetadata {
     readonly deltaColumn: number;
     readonly deltaRow: number;
   }>;
+}
+
+/** Convert one normalized host pointer sample to immutable action metadata. */
+export function actionPointerForInvocation(
+  pointer: PointerEventMetadata | undefined,
+): UIPointerActionMetadata | undefined {
+  if (pointer === undefined) return undefined;
+  const wheel = pointer.phase === "wheel" ? wheelMetadata(pointer) : undefined;
+  const action = {
+    dx: pointer.deltaColumn,
+    dy: pointer.deltaRow,
+    modifiers: Object.freeze([...pointer.modifiers]),
+    phase: pointer.phase,
+    x: pointer.column,
+    y: pointer.row,
+    ...(pointer.pointerId === undefined ? {} : { pointerId: pointer.pointerId }),
+    ...(pointer.device === undefined ? {} : { device: pointer.device }),
+    ...(pointer.isPrimary === undefined ? {} : { isPrimary: pointer.isPrimary }),
+    ...(pointer.contactCount === undefined ? {} : { contactCount: pointer.contactCount }),
+    ...(pointer.contactPolicy === undefined ? {} : { contactPolicy: pointer.contactPolicy }),
+    ...(pointer.phase === "wheel"
+      ? {
+          axis: pointerAxis(pointer.deltaColumn, pointer.deltaRow),
+          deltaColumn: pointer.deltaColumn,
+          deltaRow: pointer.deltaRow,
+        }
+      : {}),
+    ...(wheel === undefined ? {} : { wheel }),
+  };
+  return Object.freeze(action);
+}
+
+function pointerAxis(
+  deltaColumn: number,
+  deltaRow: number,
+): "both" | "horizontal" | "none" | "vertical" {
+  const horizontal = deltaColumn !== 0;
+  const vertical = deltaRow !== 0;
+  if (horizontal && vertical) return "both";
+  if (horizontal) return "horizontal";
+  if (vertical) return "vertical";
+  return "none";
+}
+
+function wheelMetadata(
+  pointer: PointerEventMetadata,
+): NonNullable<UIPointerActionMetadata["wheel"]> | undefined {
+  const deltaColumn = pointer.deltaColumn;
+  const deltaRow = pointer.deltaRow;
+  const delta = deltaColumn !== 0 ? deltaColumn : deltaRow;
+  if (delta === 0) return undefined;
+  const direction =
+    deltaColumn !== 0 ? (deltaColumn < 0 ? "left" : "right") : deltaRow < 0 ? "up" : "down";
+  return Object.freeze({
+    axis: pointerAxis(deltaColumn, deltaRow),
+    delta,
+    deltaColumn,
+    deltaRow,
+    direction,
+  });
 }
 
 export type UIActionHandler = (context: UIActionContext) => void | Promise<void>;

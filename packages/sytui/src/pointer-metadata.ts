@@ -1,5 +1,4 @@
 import type {
-  SytuiActionPointerMetadata,
   SytuiCommandInvocation,
   SytuiInputMouseEvent,
   SytuiInputPointerEvent,
@@ -54,19 +53,6 @@ export function normalizePublicCommandInvocation(
   if (pointer === undefined || pointer.phase !== "wheel") return invocation;
   const normalized = normalizePointer(pointer);
   return Object.freeze({ ...invocation, pointer: normalized });
-}
-
-/** Preserve complete wheel fields in action contexts without changing drag shape. */
-export function actionPointerWheelFields(
-  pointer: SytuiPointerMetadata,
-): Pick<SytuiActionPointerMetadata, "axis" | "deltaColumn" | "deltaRow"> | undefined {
-  if (pointer.phase !== "wheel") return undefined;
-  const normalized = normalizePointer(pointer);
-  return {
-    axis: normalized.axis,
-    deltaColumn: normalized.deltaColumn,
-    deltaRow: normalized.deltaRow,
-  };
 }
 
 function normalizePointer(pointer: SytuiPointerMetadata): SytuiPointerMetadata {
