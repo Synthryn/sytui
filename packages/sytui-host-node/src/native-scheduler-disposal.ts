@@ -1,4 +1,5 @@
 import type { NativeSliceDrainReport } from "./native-scheduler.ts";
+import type { NativeSessionHandle } from "./native.ts";
 import { isNativeError, nativeFailure } from "./native-safe.ts";
 
 export interface NativeSliceDisposalContext {
@@ -12,6 +13,64 @@ export interface NativeSliceDisposalContext {
   readonly setRetainedFailures: (failures: readonly unknown[] | null) => void;
   readonly failIdle: (error: unknown, retainForDisposal?: boolean) => void;
   readonly resolveIdleIfReady: (disposed?: boolean) => void;
+}
+
+export function disposeNativeSliceSession(
+  session: NativeSessionHandle,
+  sessionDisposed: boolean,
+  markSessionDisposed: () => void,
+  recordLateFailure: (error: unknown) => void,
+): unknown[] {
+  const failures: unknown[] = [];
+  if (sessionDisposed) return failures;
+  try {
+    if (session.isDisposed()) {
+      markSessionDisposed();
+      return failures;
+    }
+  } catch {
+    // The disposal attempt below remains the source of truth when a native
+    // binding cannot report its current state.
+  }
+  try {
+    session.dispose();
+    let disposed: boolean | null = null;
+    try {
+      disposed = session.isDisposed();
+    } catch (stateError: unknown) {
+      const stateFailure = nativeFailure(
+        stateError,
+        "native scheduler session state inspection failed after disposal",
+      );
+      failures.push(stateFailure);
+      recordLateFailure(stateFailure);
+    }
+    if (disposed === false) {
+      const failure = nativeFailure(
+        new Error("native scheduler session remained active after disposal"),
+        "native scheduler session disposal did not complete",
+      );
+      failures.push(failure);
+      recordLateFailure(failure);
+    } else if (disposed === true) {
+      markSessionDisposed();
+    }
+  } catch (error: unknown) {
+    const failure = nativeFailure(error, "native scheduler session disposal failed");
+    failures.push(failure);
+    recordLateFailure(failure);
+    try {
+      if (session.isDisposed()) markSessionDisposed();
+    } catch (stateError: unknown) {
+      const stateFailure = nativeFailure(
+        stateError,
+        "native scheduler session state inspection failed after disposal",
+      );
+      failures.push(stateFailure);
+      recordLateFailure(stateFailure);
+    }
+  }
+  return failures;
 }
 
 export async function finishNativeSliceDispose(

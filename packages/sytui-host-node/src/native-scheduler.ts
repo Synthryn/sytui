@@ -25,6 +25,7 @@ import {
   aggregateNativeSliceDisposeFailures,
   finishImmediateNativeSliceDispose,
   finishNativeSliceDispose,
+  disposeNativeSliceSession,
   observeNativeSliceDispose,
   uniqueNativeSliceFailures,
   type NativeSliceDisposalContext,
@@ -321,7 +322,7 @@ export class NativeSliceScheduler {
         });
         return;
       }
-      failures.push(...retainedFailures, ...this.disposeSession(), ...this.#lateFailures);
+      failures.push(...retainedFailures, ...this.#disposeSession(), ...this.#lateFailures);
       const error = aggregateNativeSliceDisposeFailures(uniqueNativeSliceFailures(failures));
       this.#lateFailures.length = 0;
       const operation = error === null ? Promise.resolve() : Promise.reject(error);
@@ -362,7 +363,7 @@ export class NativeSliceScheduler {
     const retainedFailures = this.#lateFailures.splice(0);
     this.#disposeRetainedFailures = retainedFailures;
     const failures = this.clearWakeHandler();
-    failures.push(...retainedFailures, ...this.disposeSession(), ...this.#lateFailures);
+    failures.push(...retainedFailures, ...this.#disposeSession(), ...this.#lateFailures);
     const error = aggregateNativeSliceDisposeFailures(uniqueNativeSliceFailures(failures));
     this.#lateFailures.length = 0;
     const operation = error === null ? Promise.resolve() : Promise.reject(error);
@@ -390,6 +391,17 @@ export class NativeSliceScheduler {
     return this.#disposeOperation ?? Promise.resolve();
   }
 
+  #disposeSession(): unknown[] {
+    return disposeNativeSliceSession(
+      this.#session,
+      this.#sessionDisposed,
+      () => {
+        this.#sessionDisposed = true;
+      },
+      (error) => this.recordLateFailure(error),
+    );
+  }
+
   private clearWakeHandler(): unknown[] {
     const failures: unknown[] = [];
     if (!this.#wakeHandlerCleared) {
@@ -405,44 +417,10 @@ export class NativeSliceScheduler {
     return failures;
   }
 
-  private disposeSession(): unknown[] {
-    const failures: unknown[] = [];
-    if (!this.#sessionDisposed) {
-      try {
-        if (this.#session.isDisposed()) {
-          this.#sessionDisposed = true;
-          return failures;
-        }
-      } catch {
-        // The disposal attempt below remains the source of truth when a
-        // native binding cannot report its current state.
-      }
-      try {
-        this.#session.dispose();
-        this.#sessionDisposed = true;
-      } catch (error: unknown) {
-        const failure = nativeFailure(error, "native scheduler session disposal failed");
-        failures.push(failure);
-        this.recordLateFailure(failure);
-        try {
-          this.#sessionDisposed = this.#session.isDisposed();
-        } catch (stateError: unknown) {
-          const stateFailure = nativeFailure(
-            stateError,
-            "native scheduler session state inspection failed after disposal",
-          );
-          failures.push(stateFailure);
-          this.recordLateFailure(stateFailure);
-        }
-      }
-    }
-    return failures;
-  }
-
   #disposalContext(): NativeSliceDisposalContext {
     return {
       beforeSessionDispose: this.#beforeSessionDispose,
-      disposeSession: () => this.disposeSession(),
+      disposeSession: () => this.#disposeSession(),
       lateFailures: this.#lateFailures,
       recordLateFailure: (error) => this.recordLateFailure(error),
       getDisposeOperation: () => this.#disposeOperation,

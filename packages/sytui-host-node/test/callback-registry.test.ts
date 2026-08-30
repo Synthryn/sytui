@@ -268,11 +268,16 @@ describe("native callback registry", () => {
     let underNativeDrain = false;
     const wake = { handler: null as (() => void) | null };
     let pending = 1;
+    let disposed = false;
     let observedOutsideNativeLock = false;
     const session: NativeSessionHandle = {
-      dispose: () => undefined,
-      close: () => undefined,
-      isDisposed: () => false,
+      dispose: () => {
+        disposed = true;
+      },
+      close: () => {
+        disposed = true;
+      },
+      isDisposed: () => disposed,
       commit: () => ({ accepted: true, transaction: "1", queued: 0, woke: false }),
       drainEvents: () => [],
       pendingEvents: () => 0,
@@ -290,7 +295,7 @@ describe("native callback registry", () => {
       pendingOutput: () => 0,
       lastFrameRevision: () => null,
       diagnostics: () => ({
-        disposed: false,
+        disposed,
         pendingEvents: 0,
         pendingInputEvents: pending,
         pendingOutputBytes: 0,

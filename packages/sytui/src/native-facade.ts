@@ -29,7 +29,7 @@ import {
   nativeFacadeDisposalStatus,
   setNativeFacadeDisposalStatus,
 } from "./native-facade-disposal.ts";
-import { detachNativeFacadeResourcesWithStatus } from "./native-facade-detached.ts";
+import { detachNativeFacadeBridgeResources } from "./native-facade-detached.ts";
 import { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
 import {
   createNativeFacadeInputCallbacks,
@@ -353,6 +353,13 @@ export class NativeFacadeBridge<State> {
 
   async dispose(): Promise<void> {
     if (this.#disposeOperation !== null) return this.#disposeOperation;
+    if (
+      this.#disposeResourcesOperation !== null &&
+      nativeFacadeDisposalStatus(this) === "complete"
+    ) {
+      this.#disposeOperation = this.#disposeResourcesOperation;
+      return this.#disposeOperation;
+    }
     setNativeFacadeDisposalStatus(this, "pending");
     this.#started = false;
     this.#disposeRequested = true;
@@ -385,7 +392,13 @@ export class NativeFacadeBridge<State> {
     );
     this.#disposeResourcesOperation = operation;
     void operation.then(
-      () => undefined,
+      () => {
+        const status = nativeFacadeDisposalStatus(this);
+        if (status === "idle" || status === "pending") {
+          setNativeFacadeDisposalStatus(this, "complete");
+        }
+        return undefined;
+      },
       () => {
         if (this.#disposeResourcesOperation === operation) this.#disposeResourcesOperation = null;
         if (nativeFacadeDisposalStatus(this) === "pending") {
@@ -614,9 +627,7 @@ export class NativeFacadeBridge<State> {
       inputIngressHost: this.#inputIngressHost,
       onError: (error: unknown) => this.#recordError(error),
       outputFailure: () => {
-        const failure = this.#output.failure;
-        this.#output.clearFailure();
-        return failure;
+        return this.#output.failure;
       },
       outputTail: () => this.#output.tail,
       rejectPendingNativeInput: () =>
@@ -637,30 +648,12 @@ export class NativeFacadeBridge<State> {
     const orchestrator = this.#orchestrator;
     const reconciler = this.#reconciler;
     const session = this.#session;
-    const operation = detachNativeFacadeResourcesWithStatus({
+    const operation = detachNativeFacadeBridgeResources({
       routeBridge: nativeRouteBridge,
-      ...(orchestrator === null
-        ? {}
-        : {
-            disposeOrchestrator: async () => {
-              await orchestrator.disposeAsync();
-              if (this.#orchestrator === orchestrator) this.#orchestrator = null;
-            },
-          }),
+      orchestrator,
+      reconciler,
+      session,
       disposeSource: () => this.#sourceBoundary.dispose(),
-      disposeReconciler: () => {
-        reconciler?.dispose();
-        if (this.#reconciler === reconciler) this.#reconciler = null;
-      },
-      disposeSession: () => {
-        let reportedFailure = false;
-        const disposed = disposeNativeFacadeSession(session, (error: unknown) => {
-          reportedFailure = true;
-          this.#recordError(error);
-        });
-        if (disposed && !reportedFailure && this.#session === session) this.#session = null;
-        return disposed && !reportedFailure;
-      },
       onError: (error: unknown) => {
         this.#recordError(error);
       },
@@ -681,6 +674,15 @@ export class NativeFacadeBridge<State> {
           this.#disposeOperation = null;
           this.#disposeResourcesOperation = null;
         }
+      },
+      clearOrchestratorIfCurrent: (current) => {
+        if (this.#orchestrator === current) this.#orchestrator = null;
+      },
+      clearReconcilerIfCurrent: (current) => {
+        if (this.#reconciler === current) this.#reconciler = null;
+      },
+      clearSessionIfCurrent: (current) => {
+        if (this.#session === current) this.#session = null;
       },
       release: () => {
         if (this.#nativeRouteBridge === nativeRouteBridge) this.#nativeRouteBridge = null;

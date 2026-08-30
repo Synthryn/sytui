@@ -1380,6 +1380,8 @@ describe("native public facade bridge", () => {
     expect(fixture.disposeCalls()).toBe(1);
     expect(fixture.state()).toBe("closed");
     expect(session.isDisposed()).toBe(true);
+    await expect(attached.close()).resolves.toMatchObject({ outcome: "closed" });
+    await expect(attached.close()).resolves.toMatchObject({ outcome: "closed" });
   });
 
   it("fails and closes a blocked public run after a background native failure", async () => {
@@ -1424,7 +1426,7 @@ describe("native public facade bridge", () => {
     expect(session.isDisposed()).toBe(true);
   });
 
-  it("retries disposal after a transient output failure", async () => {
+  it("preserves an irreversible output failure across repeated close", async () => {
     const session = new FakeNativeSession();
     const outputFailure = new Error("native output failed");
     let outputSequence = 0;
@@ -1438,8 +1440,10 @@ describe("native public facade bridge", () => {
       sessionFactory: () => session,
       onOutput: (bytes): NodeHostWriteReceipt => writeOutput(bytes),
     });
+    const fixture = appFixture("closed");
+    const attached = attachNativeFacade(fixture.app, bridge);
 
-    await bridge.start();
+    await attached.start();
     writeOutput = () => {
       throw outputFailure;
     };
@@ -1450,8 +1454,24 @@ describe("native public facade bridge", () => {
       outputSequence += 1;
       return nativeOutputReceipt(bytes, outputSequence);
     };
-    await expect(bridge.dispose()).rejects.toThrow("native output failed");
-    await expect(bridge.dispose()).resolves.toBeUndefined();
+    const first = await attached.close();
+    expect(first.outcome).toBe("failed");
+    expect(first.issues).toContainEqual(
+      expect.objectContaining({
+        error: outputFailure,
+        outcome: "failed",
+        stage: "session",
+      }),
+    );
+    const second = await attached.close();
+    expect(second.outcome).toBe("failed");
+    expect(second.issues).toContainEqual(
+      expect.objectContaining({
+        error: outputFailure,
+        outcome: "failed",
+        stage: "session",
+      }),
+    );
     expect(session.isDisposed()).toBe(true);
   });
 

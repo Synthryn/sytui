@@ -42,10 +42,6 @@ export class NativeFacadeOutputQueue {
     return this.#failure;
   }
 
-  clearFailure(): void {
-    this.#failure = null;
-  }
-
   queue(watermark?: NativeOutputWatermark, discard = false): Promise<NativeOutputDrainResult> {
     const operation = this.#tail.then(() =>
       drainNativeFacadeOutput({

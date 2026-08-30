@@ -448,11 +448,16 @@ describe("native slice scheduler", () => {
     const failure = new Error("native worker completion failed");
     let ready = 0;
     let pending = 1;
+    let disposed = false;
     const wakeHandler: WakeHandlerRef = { current: null };
     const session: NativeSessionHandle = {
-      dispose: () => undefined,
-      close: () => undefined,
-      isDisposed: () => false,
+      dispose: () => {
+        disposed = true;
+      },
+      close: () => {
+        disposed = true;
+      },
+      isDisposed: () => disposed,
       commit: () => ({ accepted: true, transaction: "1", queued: 1, woke: true }),
       drainEvents: () => {
         pending = 0;
@@ -470,7 +475,7 @@ describe("native slice scheduler", () => {
       pendingOutput: () => 0,
       lastFrameRevision: () => null,
       diagnostics: () => ({
-        disposed: false,
+        disposed,
         pendingEvents: pending,
         pendingInputEvents: 0,
         pendingOutputBytes: 0,
@@ -1061,6 +1066,27 @@ describe("native slice scheduler", () => {
     await expect(scheduler.disposeAsync()).resolves.toBeUndefined();
     expect(failing.clearAttempts()).toBe(2);
     expect(failing.disposeAttempts()).toBe(2);
+    expect(fixture.disposed()).toBe(true);
+  });
+
+  it("retries when a session remains active after disposal returns", async () => {
+    const fixture = fakeSession([]);
+    let disposeAttempts = 0;
+    const disposeActions: Array<() => void> = [() => undefined, () => fixture.session.dispose()];
+    const session: NativeSessionHandle = {
+      ...fixture.session,
+      dispose: () => {
+        disposeAttempts += 1;
+        disposeActions.shift()?.();
+      },
+    };
+    const scheduler = new NativeSliceScheduler({ session, onEvent: () => undefined });
+
+    await expect(scheduler.disposeAsync()).rejects.toThrow(
+      "native scheduler session remained active after disposal",
+    );
+    await expect(scheduler.disposeAsync()).resolves.toBeUndefined();
+    expect(disposeAttempts).toBe(2);
     expect(fixture.disposed()).toBe(true);
   });
 
