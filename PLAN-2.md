@@ -53,6 +53,14 @@ and cross-surface leverage rather than experiment order.
 
 ## BETA-011 - Lease and restore the terminal for external tools
 
+- **Status / blocker:** Parked after the fifth correction turn. The assigned
+  worktree remains dirty across the host/facade takeover stack on top of
+  `f12c207e`; reported `59b96a40` and `3713a32d` are earlier implementation
+  commits, not the uncommitted nine-finding correction, so there is no green
+  exact head to review or integrate. Owner decision: preserve the dirty
+  worktree and park this implementation until explicit authorization resets
+  the five-turn cap. Next command after that decision: `git -C
+  /private/tmp/sytui-correct-beta011-takeover-v4 diff --check`.
 - **Problem:** The external-editor adapter validates a caller handoff but the
   high-level app exposes no safe way to release owned raw/alternate-screen
   terminal modes around an external editor and then reacquire or restore them.
