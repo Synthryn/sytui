@@ -183,13 +183,15 @@ function validateRegistryProvenance(
   }
   const expectedDigest = options.expectedProvenanceDigest;
   const expectedRecord = options.expectedProvenance;
-  if (expectedDigest === undefined && expectedRecord === undefined) {
+  if (expectedRecord === undefined) {
     return failure(
       "SYTUI_HASH_MISMATCH",
       "contract-mismatch",
-      "a host-trusted expected registry provenance digest or record",
-      "missing expected provenance",
-      "configure the host registry trust record before loading this package",
+      "a host-trusted expected registry provenance identity record",
+      expectedDigest === undefined
+        ? "missing expected provenance"
+        : "provenance digest without identity record",
+      "configure the host registry identity record before loading this package",
       "never",
       optionsPath("expectedProvenance"),
     );
@@ -575,11 +577,7 @@ function invalidLoaderOptionPath(
   if (profile === null || !isContractIdentifier(profile)) return optionsPath("profile");
   if (contractRange === null) return optionsPath("contractRange");
   if (supportedContractRange === null) return optionsPath("supportedContractRange");
-  if (
-    contractRange !== undefined &&
-    supportedContractRange !== undefined &&
-    contractRange !== supportedContractRange
-  )
+  if (contractRange !== undefined && supportedContractRange !== undefined)
     return optionsPath("contractRange");
   if (expectedSemanticHash === null) return optionsPath("expectedSemanticHash");
   if (

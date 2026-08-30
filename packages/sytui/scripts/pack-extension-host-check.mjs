@@ -178,6 +178,11 @@ for (const [name, descriptor] of preImportInheritedLifecycleDescriptors) {
 const extensionHost = await import("@sytui/extension-host");
 assert.equal(typeof extensionHost.createComponentSupervisor, "function", "missing supervisor export");
 assert.equal(typeof extensionHost.loadComponentRunnerHandle, "function", "missing artifact loader export");
+function trustedRunnerHandle(loader, artifact, label) {
+  const result = loader(artifact);
+  assert.equal(result.ok, true, label);
+  return result.value;
+}
 assert.equal(
   Object.keys(extensionHost).some((name) => name.endsWith("ForTest")),
   false,
@@ -463,7 +468,7 @@ Object.defineProperty(accessorExecutionGate, "run", {
 const accessorExecutionGateResult = extensionHost.createComponentSupervisor(
   lifecycleManifest,
   lifecyclePolicy,
-  extensionHost.loadComponentRunnerHandle(lifecycleArtifact),
+  trustedRunnerHandle(extensionHost.loadComponentRunnerHandle, lifecycleArtifact, "accessor gate artifact"),
   accessorExecutionGate,
 );
 assert.equal(accessorExecutionGateResult.ok, false, "accessor execution gate was admitted");
@@ -484,7 +489,7 @@ Object.setPrototypeOf(inheritedExecutionGate, inheritedExecutionGatePrototype);
 const inheritedExecutionGateResult = extensionHost.createComponentSupervisor(
   lifecycleManifest,
   lifecyclePolicy,
-  extensionHost.loadComponentRunnerHandle(lifecycleArtifact),
+  trustedRunnerHandle(extensionHost.loadComponentRunnerHandle, lifecycleArtifact, "inherited gate artifact"),
   inheritedExecutionGate,
 );
 assert.equal(inheritedExecutionGateResult.ok, false, "inherited execution gate was admitted");
@@ -499,7 +504,7 @@ try {
   const preImportResult = extensionHost.createComponentSupervisor(
     lifecycleManifest,
     lifecyclePolicy,
-    extensionHost.loadComponentRunnerHandle(lifecycleArtifact),
+    trustedRunnerHandle(extensionHost.loadComponentRunnerHandle, lifecycleArtifact, "pre-import artifact"),
     { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
   );
   assert.equal(preImportResult.ok, true, "pre-import prototype poisoning broke admission");
@@ -589,7 +594,11 @@ try {
   const poisonedSupervisorModule = await import(
     new URL("./dist/supervisor.js?facade-poison", extensionHostPackageJson)
   );
-  const poisonedHandle = poisonedSupervisorModule.loadComponentRunnerHandle(lifecycleArtifact);
+const poisonedHandle = trustedRunnerHandle(
+  poisonedSupervisorModule.loadComponentRunnerHandle,
+  lifecycleArtifact,
+  "poisoned artifact",
+);
   poisonFacadeConstruction = true;
   const poisonedResult = poisonedSupervisorModule.createComponentSupervisor(
     lifecycleManifest,
@@ -678,7 +687,7 @@ try {
   const lifecycleResult = extensionHost.createComponentSupervisor(
     lifecycleManifest,
     lifecyclePolicy,
-    extensionHost.loadComponentRunnerHandle(lifecycleArtifact),
+    trustedRunnerHandle(extensionHost.loadComponentRunnerHandle, lifecycleArtifact, "lifecycle artifact"),
     lifecycleGate,
   );
   assert.equal(lifecycleResult.ok, true, "packed extension host supervisor admission failed");

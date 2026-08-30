@@ -245,10 +245,14 @@ path, use the network, or install process handlers.
   replacement before notifying subscribers, and provides immutable revisions.
   `createSytuiSettingsForm` adds bounded typed fields, reset, and an optional
   submit callback without owning persistence.
-- `loadComponentRunnerHandle` binds one verified artifact's exact bytes to a
-  host-owned worker; the artifact exports a `createComponentRunner` (or
-  default) factory and cannot be replaced with a caller closure. Pass that
-  handle to `createSytuiExtensionAdapter` with an execution gate. The adapter
+- `loadComponentRunnerHandle` validates one `ComponentRunnerArtifact` and
+  returns a typed redacted result; its `artifactBytes` must be canonical
+  standard base64 for the complete module bytes, and `artifactDigest` is the
+  lowercase SHA-256 digest of those decoded bytes. The artifact exports a
+  `createComponentRunner` (or default) factory and cannot be replaced with a
+  caller closure. Bind the same record through the host policy's typed
+  `trustedArtifact` field, then pass the successful handle to
+  `createSytuiExtensionAdapter` with an execution gate. The adapter
   refuses malformed manifests, incompatible extension API ranges, unavailable
   required capabilities, and invalid host policy before worker startup. It
   requires a fail-closed OS/process boundary and Node permission checks on a

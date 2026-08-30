@@ -31,7 +31,7 @@ display-oriented `artifactVersion`. Capability requests use closed, validated
 scope values; only an exact `input` request becomes a grant, while required
 unavailable capabilities and any terminal, process, or host authority are
 refused with a remedy. Registry packages must also match a host-trusted
-provenance digest or identity record; a package cannot establish trust with a
+provenance identity record; a package cannot establish trust with a
 self-reported digest alone. Declarative resource profiles must keep terminal
 operations, write boundaries, and persistent state at zero.
 
@@ -117,10 +117,12 @@ if (!loaded.ok) throw new Error(loaded.error.code);
 
 Use `contractRange` instead of `supportedContractRange` when the host owns a
 different naming convention, but provide exactly one explicit range. Do not
-omit it or infer it from the package. A registry source additionally requires
-the manifest's `provenanceDigest` and a host-owned `expectedProvenance` record
-with matching `packageId`, `reference`, `artifactDigest`, and
-`provenanceDigest`; a self-reported digest is not trust.
+omit it or infer it from the package, and do not provide both names at once. A
+registry source additionally requires the manifest's `provenanceDigest` and a
+host-owned `expectedProvenance` identity record with matching `packageId`,
+`reference`, `artifactDigest`, and `provenanceDigest`; an
+`expectedProvenanceDigest` is only a cross-check when that complete record is
+also supplied, and a self-reported digest is not trust.
 
 Capability requests use the closed scopes `global`, `hover`, `input`, and
 `output`. The loader grants only exact host capability IDs requested at

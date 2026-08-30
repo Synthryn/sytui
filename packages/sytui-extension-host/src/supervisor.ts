@@ -161,33 +161,46 @@ function newRunnerHandle(binding: RunnerHandleRecord): ComponentRunnerHandle {
  * Load one verified artifact in a host-owned process and return its opaque
  * supervisor handle. The artifact is the only executable input; callers
  * cannot provide a runner closure or alter the process loader binding.
+ * Malformed artifact records are returned as redacted host failures rather
+ * than crossing this public boundary as thrown parser errors.
  */
-export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunnerHandle {
+export function loadComponentRunnerHandle(
+  artifactValue: unknown,
+): ComponentHostResult<ComponentRunnerHandle> {
   const artifact = parseTrustedArtifact(artifactValue);
   if (
     artifact === undefined ||
     artifact === null ||
     artifact.artifactByteDigest !== artifact.artifactDigest
   ) {
-    throw new TypeError("a verified Component artifact is required");
+    return componentFailure(
+      "SYTUI_COMPONENT_INVALID_INPUT",
+      "invalid-input",
+      "component.artifact",
+      ["a closed ComponentRunnerArtifact with canonical base64 artifactBytes"],
+      ["malformed artifact record"],
+      "provide canonical base64 artifact bytes and matching SHA-256 artifact and manifest digests",
+    );
   }
-  return newRunnerHandle({
-    artifact,
-    instantiate: (
-      trustedArtifact: TrustedArtifact,
-      options: ProcessRunnerOptions,
-    ): ComponentRunner => {
-      if (!sameTrustedArtifact(artifact, trustedArtifact)) {
-        throw new Error("the Component artifact changed before process startup");
-      }
-      return bindProcessComponentRunner(
-        new ProcessComponentRunner(
-          trustedArtifact.artifactBytes,
-          copyProcessRunnerOptions(options),
-        ),
-      );
-    },
-  });
+  return componentSuccess(
+    newRunnerHandle({
+      artifact,
+      instantiate: (
+        trustedArtifact: TrustedArtifact,
+        options: ProcessRunnerOptions,
+      ): ComponentRunner => {
+        if (!sameTrustedArtifact(artifact, trustedArtifact)) {
+          throw new Error("the Component artifact changed before process startup");
+        }
+        return bindProcessComponentRunner(
+          new ProcessComponentRunner(
+            trustedArtifact.artifactBytes,
+            copyProcessRunnerOptions(options),
+          ),
+        );
+      },
+    }),
+  );
 }
 
 const TRUSTED_ARTIFACT_KEYS = [
@@ -568,7 +581,7 @@ function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefine
   const normalized = detachJsonValue(value, TRUSTED_ARTIFACT_LIMITS);
   if (!normalized.ok || !isObject(normalized.value)) return null;
   const object = normalized.value;
-  if (!hasExactKeys(object, TRUSTED_ARTIFACT_KEYS)) return null;
+  if (!hasExactDataKeys(object, TRUSTED_ARTIFACT_KEYS)) return null;
   const artifactBytes = readString(object, "artifactBytes");
   const artifactDigest = readString(object, "artifactDigest");
   const manifestDigest = readString(object, "manifestDigest");
@@ -579,7 +592,10 @@ function parseTrustedArtifact(value: unknown): TrustedArtifact | null | undefine
   const provenanceDigest = readString(object, "provenanceDigest");
   const publisher = parsePublisher(object["publisher"]);
   const imports = parseImports(object["imports"]);
-  const artifactData = artifactBytes === null ? null : decodeArtifactBytes(artifactBytes);
+  const artifactData =
+    artifactBytes === null
+      ? null
+      : decodeCanonicalBase64(artifactBytes, MAX_COMPONENT_ARTIFACT_BYTES);
   if (
     artifactBytes === null ||
     artifactBytes.length === 0 ||
@@ -761,7 +777,7 @@ function parsePublisher(
   const name = object === null ? null : readString(object, "name");
   const source = object === null ? null : readString(object, "source");
   return object !== null &&
-    hasExactKeys(object, PUBLISHER_KEYS) &&
+    hasExactDataKeys(object, PUBLISHER_KEYS) &&
     name !== null &&
     source !== null &&
     name.length > 0 &&
@@ -798,10 +814,6 @@ function hasHttpsPrefix(value: string): boolean {
   return true;
 }
 
-function decodeArtifactBytes(value: string): Uint8Array | null {
-  return decodeCanonicalBase64(value, MAX_COMPONENT_ARTIFACT_BYTES);
-}
-
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !isDetachedArray(value);
 }
@@ -813,14 +825,6 @@ function asObject(value: unknown): Readonly<Record<string, unknown>> | null {
 function readString(object: Readonly<Record<string, unknown>>, key: string): string | null {
   const value = object[key];
   return typeof value === "string" ? value : null;
-}
-
-function hasExactKeys(
-  object: Readonly<Record<string, unknown>>,
-  expected: readonly string[],
-  optional: readonly string[] = [],
-): boolean {
-  return hasExactDataKeys(object, expected, optional);
 }
 
 function sameStringSet(left: readonly string[], right: readonly string[]): boolean {

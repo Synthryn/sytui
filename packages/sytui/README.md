@@ -161,9 +161,11 @@ Takeover integrations can use `createSytuiAuthAdapter`,
 `createSytuiExternalEditorAdapter`, and `runSytuiTransaction` for typed
 application-owned auth, settings, extension lifecycle, editor, and rollback
 receipts. Load a verified extension artifact with
-`loadComponentRunnerHandle`, then pass the resulting opaque handle to the
-extension adapter; the host runs the exact bytes in its worker and does not
-accept a caller-supplied runner closure. Production admission requires a
+`loadComponentRunnerHandle`, check its typed result, then pass the resulting
+opaque handle to the extension adapter; the host runs the exact bytes in its
+worker and does not accept a caller-supplied runner closure. Production
+policies bind that artifact through the typed `trustedArtifact` policy field.
+Production admission requires a
 fail-closed OS/process boundary and Node permission checks on a supported
 POSIX runtime; unsupported platforms and runtimes are refused before artifact
 evaluation. Artifact code has no Node built-in imports or filesystem, network,

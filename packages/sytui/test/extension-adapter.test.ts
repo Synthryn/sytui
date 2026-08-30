@@ -9,7 +9,7 @@ import {
 
 import {
   createSytuiExtensionAdapter,
-  loadComponentRunnerHandle,
+  loadComponentRunnerHandle as loadComponentRunnerHandleResult,
   type SytuiAdapterResult,
   type SytuiExtensionAdapter,
   type SytuiExtensionAdapterOptions,
@@ -157,6 +157,12 @@ function runtime(): Pick<SytuiExtensionAdapterOptions, "runner" | "executionGate
       }),
     },
   };
+}
+
+function loadComponentRunnerHandle(artifact: unknown): SytuiExtensionAdapterOptions["runner"] {
+  const result = loadComponentRunnerHandleResult(artifact);
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
 }
 
 function requireAdapter(result: SytuiAdapterResult<SytuiExtensionAdapter>): SytuiExtensionAdapter {

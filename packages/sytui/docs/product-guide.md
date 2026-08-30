@@ -419,7 +419,11 @@ There are two distinct extension seams:
    execute code or gain terminal authority.
 2. The component host supervises a verified artifact through
    `loadComponentRunnerHandle` and an application-owned execution policy. The
-   artifact runs in a host-owned worker with bounded JSON frames, lifecycle
+   loader returns a typed redacted result for malformed input. Supply
+   `artifactBytes` as canonical standard base64 for the complete module bytes,
+   bind the same record through the policy's typed `trustedArtifact` field, and
+   use the lowercase SHA-256 digest of the decoded bytes as `artifactDigest`.
+   The artifact runs in a host-owned worker with bounded JSON frames, lifecycle
    quotas, capability intersection, restart limits, and an extension API range.
    A raw caller closure is not an accepted runner. Production admission
    requires a fail-closed OS/process boundary and Node permission checks on a

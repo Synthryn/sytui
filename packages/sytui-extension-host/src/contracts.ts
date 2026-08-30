@@ -112,6 +112,13 @@ export interface ComponentHostPolicy {
   readonly applicationCapabilities: readonly string[];
   readonly userCapabilities: readonly string[];
   readonly resourceLimits: ResourceProfile;
+  /**
+   * Optional admission-only trust input for a production supervisor. The
+   * public policy parser keeps this host-owned record outside the returned
+   * policy value and the supervisor re-verifies it against the manifest and
+   * runner handle before creating a process.
+   */
+  readonly trustedArtifact?: ComponentRunnerArtifact;
   /** Host API version checked against each manifest's extensionApi range. */
   readonly extensionApiVersion?: string;
   /**
@@ -223,7 +230,9 @@ export class ComponentRunnerBoundaryError extends Error {
  * identity fields are context, not a self-reported runner credential.
  */
 export interface ComponentRunnerArtifact {
+  /** Canonical standard base64 of the complete artifact bytes, without a data URI or whitespace. */
   readonly artifactBytes: string;
+  /** Lowercase SHA-256 hex digest of the bytes decoded from artifactBytes. */
   readonly artifactDigest: string;
   /** SHA-256 of the complete canonical manifest admitted with this artifact. */
   readonly manifestDigest: string;

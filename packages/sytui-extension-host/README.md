@@ -104,15 +104,20 @@ sets (`supportedCapabilities`, `applicationCapabilities`, and
 import { SYTUI_CORE_REVISION } from "@sytui/spec";
 import {
   admitComponentHost,
+  createComponentSupervisor,
+  loadComponentRunnerHandle,
+  type ComponentExecutionGate,
   type ComponentHostPolicy,
   type ComponentManifest,
+  type ComponentRunnerArtifact,
 } from "@sytui/extension-host";
 
+const provenanceDigest = "<sha256-of-host-trusted-provenance>";
 const manifest: ComponentManifest = {
   manifestRevision: "0.1",
   packageId: "example.component",
   artifactVersion: "1.0.0",
-  artifactDigest: "<sha256-of-artifact-bytes>",
+  artifactDigest: "<sha256-of-decoded-artifact-bytes>",
   contractId: "sytui.core",
   contractRevision: SYTUI_CORE_REVISION,
   semanticHash: "<trusted-core-semantic-hash>",
@@ -148,7 +153,20 @@ const manifest: ComponentManifest = {
   platforms: ["universal"],
   licenseExpression: "MIT",
   publisher: { name: "Example", source: "https://example.test/sytui" },
-  provenanceDigest: null,
+  provenanceDigest,
+};
+
+const artifact: ComponentRunnerArtifact = {
+  artifactBytes: "<canonical-base64-of-complete-module-bytes>",
+  artifactDigest: manifest.artifactDigest,
+  manifestDigest: "<sha256-of-canonical-manifest-json>",
+  semanticHash: manifest.semanticHash,
+  contractId: "sytui.core",
+  contractRevision: SYTUI_CORE_REVISION,
+  platform: "darwin",
+  provenanceDigest,
+  publisher: manifest.publisher,
+  imports: manifest.imports,
 };
 
 const policy: ComponentHostPolicy = {
@@ -160,23 +178,48 @@ const policy: ComponentHostPolicy = {
   userCapabilities: ["diagnostics.structured"],
   resourceLimits: manifest.resourceProfile,
   extensionApiVersion: "0.4",
+  trustedArtifact: artifact,
 };
 
 const admission = admitComponentHost(manifest, policy);
 if (!admission.ok) throw new Error(admission.error.code);
+
+const executionGate: ComponentExecutionGate = {
+  run: async (_limitMicros, operation) => ({
+    kind: "completed",
+    value: await operation(),
+  }),
+};
+const loadedHandle = loadComponentRunnerHandle(artifact);
+if (!loadedHandle.ok) throw new Error(loadedHandle.error.code);
+const supervisor = createComponentSupervisor(
+  manifest,
+  policy,
+  loadedHandle.value,
+  executionGate,
+);
+if (!supervisor.ok) throw new Error(supervisor.error.code);
 ```
 
-The component artifact is a separate `ComponentRunnerArtifact`: its exact
-bytes determine `artifactDigest`, its complete canonical manifest determines
-`manifestDigest`, and its immutable host trust record supplies
-`provenanceDigest`. For a registry package, admission requires the manifest
-identity, artifact digest, registry reference, and provenance digest to match
-that host-owned record. Contract compatibility uses the explicit
-`extensionApi` range and `extensionApiVersion`; missing or incompatible ranges
-are refused rather than guessed. When the SDK declarative loader is used for
-value-only packages, malformed nested records return a typed, redaction-safe
-JSON Pointer in `received`, for example
-`<invalid-at:/manifest/capabilityRequests/0/scope>`.
+The `trustedArtifact` field is an optional, host-owned input to admission and
+is required when creating a production supervisor. It is not copied into the
+returned public policy value. `ComponentRunnerArtifact.artifactBytes` is the
+complete module byte sequence encoded as canonical standard base64: use the
+RFC 4648 alphabet, include required `=` padding, and include no whitespace or
+data-URI prefix. Compute `artifactDigest` as lowercase SHA-256 over the
+decoded bytes. Compute `manifestDigest` as lowercase SHA-256 over the exact
+canonical JSON serialization of the complete manifest. The host rechecks both
+digests, identity, platform, provenance, publisher, and imports before process
+startup; malformed artifact input returns a typed redacted
+`SYTUI_COMPONENT_INVALID_INPUT` result from `loadComponentRunnerHandle`.
+
+For a registry package, admission requires the manifest identity, artifact
+digest, registry reference, and provenance digest to match a host-owned record.
+Contract compatibility uses the explicit `extensionApi` range and
+`extensionApiVersion`; missing or incompatible ranges are refused rather than
+guessed. When the SDK declarative loader is used for value-only packages,
+malformed nested records return a typed, redaction-safe JSON Pointer in
+`received`, for example `<invalid-at:/manifest/capabilityRequests/0/scope>`.
 
 ## Packed consumer check
 

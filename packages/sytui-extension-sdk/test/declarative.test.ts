@@ -730,7 +730,10 @@ describe("SyTUI declarative package boundary", () => {
         registryPackage,
         options({ expectedProvenanceDigest: provenanceDigest }),
       ),
-    ).toMatchObject({ ok: true });
+    ).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_HASH_MISMATCH" },
+    });
     expect(
       loadDeclarativePackage(registryPackage, options({ expectedProvenance: expectedRecord })),
     ).toMatchObject({ ok: true });
@@ -852,6 +855,15 @@ describe("SyTUI declarative package boundary", () => {
       loadDeclarativePackage(
         makePackage(),
         options({ contractRange: "0.2", supportedContractRange: "0.1" }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_MANIFEST_MALFORMED" } });
+    expect(
+      loadDeclarativePackage(
+        makePackage(),
+        options({
+          contractRange: SYTUI_CORE_REVISION,
+          supportedContractRange: SYTUI_CORE_REVISION,
+        }),
       ),
     ).toMatchObject({ ok: false, error: { code: "SYTUI_MANIFEST_MALFORMED" } });
     expect(

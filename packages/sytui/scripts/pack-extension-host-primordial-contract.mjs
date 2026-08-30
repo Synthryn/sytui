@@ -40,6 +40,11 @@ function primordialDigest(value) {
 function canonicalManifestDigest(value) {
   return primordialDigest(primordialBytes(serializeCanonicalJson(value)));
 }
+function trustedRunnerHandle(loader, artifact) {
+  const result = loader(artifact);
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
 
 const weakMapGetDescriptor = Object.getOwnPropertyDescriptor(WeakMap.prototype, "get");
 const weakSetHasDescriptor = Object.getOwnPropertyDescriptor(WeakSet.prototype, "has");
@@ -454,7 +459,7 @@ try {
   const legitimateResult = extensionHost.createComponentSupervisor(
     legitimateManifest,
     legitimatePolicy,
-    extensionHost.loadComponentRunnerHandle(legitimateArtifact),
+    trustedRunnerHandle(extensionHost.loadComponentRunnerHandle, legitimateArtifact),
     { run: async (_limitMicros, operation) => ({ kind: "completed", value: await operation() }) },
   );
   if (!legitimateResult.ok) {
