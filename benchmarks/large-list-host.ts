@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 
-import type { InputKeyEvent, InputResizeEvent } from "@sytui/host-node";
+import type { InputKeyEvent, InputResizeEvent, NativeFrameSnapshot } from "@sytui/host-node";
 import type { AppSource, UIActionBinding, UIElement } from "@sytui/jsx";
 import {
   createComponentTestRenderer,
@@ -20,6 +20,7 @@ import {
   sha256Text,
   type BenchmarkEnvironment,
   type JsonValue,
+  type SceneNode,
 } from "@sytui/spec";
 
 import {
@@ -29,15 +30,27 @@ import {
   LARGE_LIST_STREAM_UPDATES,
   LARGE_LIST_FIXTURE_REVISION,
   LARGE_LIST_CONTROL_INTERFACE_REVISION,
+  largeListFrameHash,
+  largeListNativeFrameHash,
+  largeListTextHash,
+  type LargeListControlFrame,
+  type LargeListControlRow,
+  type LargeListControlFrameData,
   type LargeListControlOperation,
   type LargeListFixture,
+  type LargeListNativeFrameWitness,
   type LargeListViewport,
   largeListControlOperations,
   validateLargeListFixture,
 } from "./large-list-fixture.ts";
+import {
+  runLargeListControlProcess,
+  type LargeListControlProcessOptions,
+  type LargeListControlRunReport,
+} from "./large-list-control.ts";
 
-export const LARGE_LIST_BENCHMARK_REVISION = "0.1" as const;
-export const LARGE_LIST_HOST_BOUNDARY_REVISION = "0.1" as const;
+export const LARGE_LIST_BENCHMARK_REVISION = "0.2" as const;
+export const LARGE_LIST_HOST_BOUNDARY_REVISION = "0.2" as const;
 
 export type LargeListHostPhase = "streaming" | "moves" | "pointer-jump" | "resize-storm";
 
@@ -52,6 +65,7 @@ export interface LargeListHostPhaseEvidence {
 export interface LargeListHostFrameEvidence {
   readonly operation: string;
   readonly phase: "initial" | LargeListHostPhase;
+  readonly streamRevision: number;
   readonly viewport: LargeListViewport;
   readonly visibleStart: number;
   readonly visibleEnd: number;
@@ -61,10 +75,15 @@ export interface LargeListHostFrameEvidence {
   readonly keyReads: number;
   readonly itemReads: number;
   readonly semanticHash: string;
+  readonly textHash: string;
   readonly frameHash: string;
-  readonly nativeFrameHash: string | null;
+  readonly nativeFrameHash: string;
+  readonly nativeFrame: LargeListNativeFrameWitness;
+  readonly rows: readonly LargeListHostRowEvidence[];
   readonly text: string;
 }
+
+export type LargeListHostRowEvidence = LargeListControlRow;
 
 export interface LargeListHostBounds {
   readonly logicalRows: number;
@@ -83,6 +102,11 @@ export interface LargeListHostMemoryEvidence {
   readonly samplesBytes: readonly (number | null)[];
 }
 
+export interface LargeListHostRepresentativeFrames {
+  readonly wide: LargeListHostFrameEvidence;
+  readonly narrow: LargeListHostFrameEvidence;
+}
+
 export interface LargeListHostBenchmarkReport {
   readonly benchmarkRevision: typeof LARGE_LIST_BENCHMARK_REVISION;
   readonly hostBoundaryRevision: typeof LARGE_LIST_HOST_BOUNDARY_REVISION;
@@ -96,12 +120,18 @@ export interface LargeListHostBenchmarkReport {
     readonly renderer: "native-component-test-host";
     readonly fixtureRevision: typeof LARGE_LIST_FIXTURE_REVISION;
     readonly controlInterfaceRevision: typeof LARGE_LIST_CONTROL_INTERFACE_REVISION;
-    readonly comparison: "not-run";
+    readonly comparison: "verified";
   }>;
   readonly phases: Readonly<Record<LargeListHostPhase, LargeListHostPhaseEvidence>>;
   readonly bounds: LargeListHostBounds;
   readonly memory: LargeListHostMemoryEvidence;
   readonly frames: readonly LargeListHostFrameEvidence[];
+  readonly representativeFrames: LargeListHostRepresentativeFrames;
+  readonly controlRepresentativeFrames: Readonly<{
+    readonly wide: LargeListControlFrame;
+    readonly narrow: LargeListControlFrame;
+  }>;
+  readonly control: LargeListControlRunReport;
   readonly semanticParity: "verified";
 }
 
@@ -112,6 +142,10 @@ export interface LargeListHostBenchmarkOptions {
   readonly environment?: BenchmarkEnvironmentOptions;
   readonly nowMicros?: () => number;
   readonly sampleResources?: boolean;
+  readonly controlExecutable?: LargeListControlProcessOptions["controlExecutable"];
+  readonly controlArguments?: LargeListControlProcessOptions["controlArguments"];
+  readonly controlCwd?: LargeListControlProcessOptions["controlCwd"];
+  readonly controlTimeoutMs?: LargeListControlProcessOptions["controlTimeoutMs"];
 }
 
 interface LargeListRow {
@@ -136,6 +170,12 @@ interface MutableBounds {
   maxRenderedRows: number;
   maxKeyReadsPerOperation: number;
   maxItemReadsPerOperation: number;
+}
+
+interface RenderedLargeListRow {
+  readonly index: number;
+  readonly key: string;
+  readonly renderedText: string;
 }
 
 interface SampleRun {
@@ -249,6 +289,100 @@ function sameViewport(left: LargeListViewport, right: LargeListViewport): boolea
   return left.columns === right.columns && left.rows === right.rows;
 }
 
+function renderedRowEvidence(
+  rowNodes: readonly SceneNode[],
+  nodesById: ReadonlyMap<string, SceneNode>,
+): readonly RenderedLargeListRow[] {
+  return Object.freeze(
+    rowNodes.map((node) => {
+      const semantics = node.semantics;
+      const index = Number(semantics?.value);
+      const name = semantics?.name;
+      const key = name?.startsWith("row ") === true ? name.slice(4) : null;
+      const child = node.children.length === 1 ? nodesById.get(node.children[0] ?? "") : undefined;
+      const renderedText = child?.props.kind === "text" ? child.props.text : null;
+      if (
+        semantics === null ||
+        semantics === undefined ||
+        !Number.isSafeInteger(index) ||
+        index < 0 ||
+        key === null ||
+        key.length === 0 ||
+        renderedText === null
+      ) {
+        throw new Error("large-list semantic row is missing its identity or content");
+      }
+      return Object.freeze({ index, key, renderedText });
+    }),
+  );
+}
+
+function requiredNativeFrame(
+  output: ComponentTestRenderer<HostState>["output"],
+  viewport: LargeListViewport,
+  operation: string,
+): NonNullable<typeof output.native.applied.nativeFrame> {
+  const nativeFrame = output.native.applied.nativeFrame;
+  if (nativeFrame === undefined) {
+    throw new Error(`large-list native frame evidence is missing at ${operation}`);
+  }
+  if (
+    nativeFrame.columns !== viewport.columns ||
+    nativeFrame.rows !== viewport.rows ||
+    nativeFrame.cells.length !== viewport.columns * viewport.rows ||
+    nativeFrame.frameHash.length === 0 ||
+    output.native.geometry === undefined ||
+    output.native.output.byteLength === 0
+  ) {
+    throw new Error(`large-list native frame evidence is incomplete at ${operation}`);
+  }
+  return nativeFrame;
+}
+
+function nativeFrameWitness(frame: NativeFrameSnapshot): LargeListNativeFrameWitness {
+  return Object.freeze({
+    cells: Object.freeze(
+      frame.cells.map((cell) => {
+        switch (cell.kind) {
+          case "empty":
+            return Object.freeze({ headOffset: null, kind: "empty" as const, spanId: null });
+          case "head":
+            if (cell.spanId === null) throw new Error("large-list native head has no span ID");
+            return Object.freeze({ headOffset: null, kind: "head" as const, spanId: cell.spanId });
+          case "continuation":
+            if (cell.spanId === null || cell.headOffset === null) {
+              throw new Error("large-list native continuation has incomplete span metadata");
+            }
+            return Object.freeze({
+              headOffset: cell.headOffset,
+              kind: "continuation" as const,
+              spanId: cell.spanId,
+            });
+        }
+      }),
+    ),
+    columns: frame.columns,
+    cursor: frame.cursor === null ? null : Object.freeze({ ...frame.cursor }),
+    frameId: frame.frameHash,
+    rows: frame.rows,
+    spans: Object.freeze(
+      frame.spans.map((span) =>
+        Object.freeze({
+          column: span.column,
+          id: span.id,
+          row: span.row,
+          sourceEnd: span.sourceEnd,
+          sourceNode: span.sourceNode,
+          sourceStart: span.sourceStart,
+          styleId: span.styleId,
+          text: span.text,
+          width: span.width,
+        }),
+      ),
+    ),
+  });
+}
+
 class LargeListHostSession {
   readonly #fixture: LargeListFixture;
   readonly #counters: MutableReadCounters = emptyCounters();
@@ -321,14 +455,20 @@ class LargeListHostSession {
   capture(operation: string, phase: "initial" | LargeListHostPhase): LargeListHostFrameEvidence {
     this.#assertActive();
     const output = this.#renderer.output;
+    const nativeFrame = requiredNativeFrame(output, this.#state.viewport, operation);
     const materialized = resultValue(this.#model.materialize());
     const listNode = output.scene.nodes.find((node) => node.semantics?.role === "list");
     const statusNode = output.scene.nodes.find(
       (node) => node.semantics?.role === "status" && node.semantics.name === "active row",
     );
     const rowNodes = output.scene.nodes.filter((node) => node.semantics?.role === "listitem");
-    const rowIndices = rowNodes.map((node) => Number(node.semantics?.value));
-    const expectedRows = materialized.rows.map((row) => row.index);
+    const nodesById = new Map(output.scene.nodes.map((node) => [node.id, node] as const));
+    const renderedRows = renderedRowEvidence(rowNodes, nodesById);
+    const expectedRows = materialized.rows.map((row) => ({
+      index: row.index,
+      key: row.key,
+      text: `${row.index === this.#state.activeIndex ? ">" : " "} ${row.item.text}`,
+    }));
     if (
       listNode === undefined ||
       statusNode === undefined ||
@@ -337,8 +477,13 @@ class LargeListHostSession {
       this.#state.activeIndex >= materialized.visibleEnd ||
       listNode.semantics?.value !==
         `${String(materialized.visibleStart + 1)}-${String(materialized.visibleEnd)} of ${String(materialized.totalCount)}` ||
-      rowIndices.length !== expectedRows.length ||
-      rowIndices.some((index, position) => index !== expectedRows[position])
+      renderedRows.length !== expectedRows.length ||
+      renderedRows.some(
+        (row, position) =>
+          row.index !== expectedRows[position]?.index ||
+          row.key !== expectedRows[position]?.key ||
+          row.renderedText !== expectedRows[position]?.text,
+      )
     ) {
       throw new Error(`large-list semantic parity failed at ${operation}`);
     }
@@ -352,28 +497,47 @@ class LargeListHostSession {
     const semantic: JsonValue = {
       activeIndex: this.#state.activeIndex,
       listValue: listNode.semantics?.value ?? null,
-      rowIndices,
+      rows: renderedRows.map(({ index, key, renderedText }) => ({
+        index,
+        key,
+        text: renderedText.slice(2),
+      })),
       statusValue: statusNode.semantics?.value ?? null,
+      streamRevision: this.#state.streamRevision,
       viewport: {
         columns: this.#state.viewport.columns,
         rows: this.#state.viewport.rows,
       },
     };
-    return Object.freeze({
+    const text = this.#renderer.screen.captureText();
+    const nativeFrameData = nativeFrameWitness(nativeFrame);
+    const rows = Object.freeze(
+      renderedRows.map(({ index, key, renderedText }) =>
+        Object.freeze({ index, key, text: renderedText.slice(2) }),
+      ),
+    );
+    const frameData: LargeListControlFrameData = Object.freeze({
       activeIndex: this.#state.activeIndex,
-      frameHash: output.frame.frameHash,
-      itemReads: this.#counters.itemReads,
-      keyReads: this.#counters.keyReads,
       materializedRows: materialized.rows.length,
-      nativeFrameHash: output.native.applied.nativeFrame?.frameHash ?? null,
+      nativeFrame: nativeFrameData,
       operation,
-      phase,
-      renderedRows: rowNodes.length,
-      semanticHash: semanticHash(semantic),
-      text: this.#renderer.screen.captureText(),
+      rows,
+      streamRevision: this.#state.streamRevision,
+      text,
       viewport: this.#state.viewport,
       visibleEnd: materialized.visibleEnd,
       visibleStart: materialized.visibleStart,
+    });
+    return Object.freeze({
+      ...frameData,
+      frameHash: largeListFrameHash(frameData),
+      itemReads: this.#counters.itemReads,
+      keyReads: this.#counters.keyReads,
+      nativeFrameHash: largeListNativeFrameHash(nativeFrameData),
+      phase,
+      renderedRows: rowNodes.length,
+      semanticHash: semanticHash(semantic),
+      textHash: largeListTextHash(text),
     });
   }
 
@@ -612,13 +776,65 @@ async function runScenario(
   });
 }
 
-function mergeFrames(
-  target: LargeListHostFrameEvidence[],
-  source: readonly LargeListHostFrameEvidence[],
+function representativeHostFrames(
+  frames: readonly LargeListHostFrameEvidence[],
+): LargeListHostRepresentativeFrames {
+  const wide = frames.find((frame: LargeListHostFrameEvidence) => frame.viewport.columns === 80);
+  const narrow = frames.find((frame: LargeListHostFrameEvidence) => frame.viewport.columns === 20);
+  if (wide === undefined || narrow === undefined) {
+    throw new Error("large-list host did not capture wide and narrow representative frames");
+  }
+  return Object.freeze({ narrow, wide });
+}
+
+function representativeControlFrames(frames: readonly LargeListControlFrame[]): Readonly<{
+  readonly wide: LargeListControlFrame;
+  readonly narrow: LargeListControlFrame;
+}> {
+  let wide: LargeListControlFrame | undefined;
+  let narrow: LargeListControlFrame | undefined;
+  for (const frame of frames) {
+    if (frame.viewport.columns === 80 && wide === undefined) wide = frame;
+    if (frame.viewport.columns === 20 && narrow === undefined) narrow = frame;
+  }
+  if (wide === undefined || narrow === undefined) {
+    throw new Error("large-list control did not capture wide and narrow representative frames");
+  }
+  return Object.freeze({ narrow, wide });
+}
+
+function assertCrossHostSemanticParity(
+  hostFrames: readonly LargeListHostFrameEvidence[],
+  controlFrames: LargeListControlRunReport["frames"],
 ): void {
-  for (const frame of source) {
-    if (frame.phase === "initial") continue;
-    target.push(frame);
+  if (hostFrames.length !== controlFrames.length) {
+    throw new Error("large-list cross-host semantic parity has mismatched checkpoints");
+  }
+  for (let index = 0; index < hostFrames.length; index += 1) {
+    const host = hostFrames[index];
+    const control = controlFrames[index];
+    if (host === undefined || control === undefined) {
+      throw new Error("large-list cross-host semantic parity checkpoint is missing");
+    }
+    if (
+      host.operation !== control.operation ||
+      !sameViewport(host.viewport, control.viewport) ||
+      host.streamRevision !== control.streamRevision ||
+      host.visibleStart !== control.visibleStart ||
+      host.visibleEnd !== control.visibleEnd ||
+      host.materializedRows !== control.materializedRows ||
+      host.activeIndex !== control.activeIndex ||
+      host.semanticHash !== control.semanticHash ||
+      host.rows.length !== control.rows.length ||
+      host.rows.some(
+        (row, rowIndex) =>
+          row.index !== control.rows[rowIndex]?.index ||
+          row.key !== control.rows[rowIndex]?.key ||
+          row.text !== control.rows[rowIndex]?.text,
+      )
+    ) {
+      throw new Error(`large-list cross-host semantic parity failed at ${host.operation}`);
+    }
   }
 }
 
@@ -655,7 +871,6 @@ export async function runLargeListHostBenchmark(
       const after = sampleResources ? process.memoryUsage().rss : null;
       rssSamples.push(sampleResources ? Math.max(before ?? 0, after ?? 0) : null);
       if (frames.length === 0) frames.push(...sample.frames);
-      else mergeFrames(frames, sample.frames);
       for (const phase of PHASES) phaseTimings[phase].push(...sample.timings[phase]);
       await session.reset();
     }
@@ -666,10 +881,25 @@ export async function runLargeListHostBenchmark(
     PHASES.map((phase) => [phase, phaseEvidence(phaseTimings[phase])]),
   ) as Record<LargeListHostPhase, LargeListHostPhaseEvidence>;
   const allRss = rssSamples.filter((value): value is number => value !== null);
+  const controlResult = await runLargeListControlProcess({
+    controlArguments: options.controlArguments,
+    controlCwd: options.controlCwd,
+    controlExecutable: options.controlExecutable,
+    controlTimeoutMs: options.controlTimeoutMs,
+    environment: options.environment,
+    fixture,
+    operations,
+    sampleResources,
+    samples,
+    warmup,
+  });
+  assertCrossHostSemanticParity(frames, controlResult.report.frames);
+  const control = Object.freeze(controlResult.report);
+  const controlRepresentativeFrames = representativeControlFrames(control.frames);
   return Object.freeze({
     benchmarkRevision: LARGE_LIST_BENCHMARK_REVISION,
     boundary: Object.freeze({
-      comparison: "not-run" as const,
+      comparison: "verified" as const,
       controlInterfaceRevision: LARGE_LIST_CONTROL_INTERFACE_REVISION,
       fixtureRevision: LARGE_LIST_FIXTURE_REVISION,
       framework: "sytui" as const,
@@ -696,6 +926,9 @@ export async function runLargeListHostBenchmark(
     }),
     operations: operations.length,
     phases: Object.freeze(phaseReport),
+    representativeFrames: representativeHostFrames(frames),
+    controlRepresentativeFrames,
+    control,
     samples,
     semanticParity: "verified" as const,
     warmup,
