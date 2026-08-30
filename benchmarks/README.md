@@ -30,6 +30,16 @@ semantic hash, the stream revision, and visible row identities/content.
 Model-only or test-renderer-only controls are not equivalent to this benchmark
 boundary.
 
+Run an external control through `runLargeListControlAdapter(...)`. The helper
+passes a frozen fixture and operation list, then rejects a control unless it
+returns the initial, final-stream, final-move, pointer-jump, and six resize
+checkpoints with matching row identities/content and semantic hashes. Missing
+native witnesses, malformed hashes, forged rows, incomplete checkpoints, and
+adapter failures are rejected before comparison evidence is accepted.
+Semantic and frame hashes are canonical lowercase SHA-256; native-frame hashes
+must be bounded non-empty identities. The SyTUI host's native-frame identity is
+represented as a canonical unsigned 64-bit string.
+
 No OpenTUI dependency is included in the repository. Until a control satisfies
 this interface, the host report deliberately marks the comparison as
 `"not-run"` and makes no cross-framework speed claim.

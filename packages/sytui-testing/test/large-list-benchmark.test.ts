@@ -5,6 +5,7 @@ import {
   LARGE_LIST_FIXTURE,
   LARGE_LIST_POINTER_JUMP,
   largeListControlOperations,
+  validateLargeListControlFrames,
   validateLargeListFixture,
 } from "../../../benchmarks/large-list-fixture.ts";
 import { runLargeListHostBenchmark } from "../../../benchmarks/large-list-host.ts";
@@ -63,6 +64,7 @@ describe("SyTUI host-backed large-list fixture", () => {
     expect(report.frames.map((frame) => frame.viewport.columns)).toContain(20);
     expect(report.frames.every((frame) => frame.nativeFrameHash.length > 0)).toBe(true);
     expect(report.frames.every((frame) => frame.rows.length === frame.materializedRows)).toBe(true);
+    validateLargeListControlFrames(report.frames);
     const pointerFrame = report.frames.at(3);
     expect(pointerFrame).toBeDefined();
     expect(pointerFrame?.activeIndex).toBe(LARGE_LIST_POINTER_JUMP);
