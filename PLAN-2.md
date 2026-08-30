@@ -262,3 +262,37 @@ and cross-surface leverage rather than experiment order.
   subscriber failure, and repeated disposal. Public snapshots remain strict,
   redacted, serializable where promised, and visually drive useful empty,
   loading, error, cancelled, and ready states at 20 columns.
+
+## BETA-022 - Preserve actionable safe causes in testing failures
+
+- **Problem:** The public component renderer collapses an unsupported native
+  runtime and a malformed component into the same redacted
+  `ComponentTestRendererException` with only `received: Error`. Developers
+  cannot identify the failing stage, supported runtime range, or remedy.
+- **Evidence:** E-076 stopped before visual validation on Node 26 because its
+  tester treated the redacted failure as a native blocker. E-078 and E-080
+  independently hit the same result and recovered only after manually changing
+  to supported Node 22; all three requested a stable privacy-safe cause code.
+- **Affected area:** `@sytui/testing` error boundary, native renderer loading,
+  public error adaptation, supported-runtime diagnostics, and packed-consumer
+  troubleshooting.
+- **Severity / priority:** P2 / high tooling and adoption leverage.
+- **Recommended direction:** Classify framework-owned construction failures
+  before generic redaction. Preserve a bounded stable stage/code and actionable
+  remedy for known native-runtime, package-load, style-validation, and component
+  failures while continuing to suppress paths, arbitrary messages, thrown
+  values, and application data. Keep the original cause internal only.
+- **Originating experiments:** E-076, E-078, E-080.
+- **Independent evidence:** 3 independent Wave 9 SyTUI applications; each
+  encountered the same public diagnostic while trying to run visual tests.
+- **OpenTUI comparison:** E-077 also found a sharp Bun/Node FFI and conditional-
+  entry boundary, but its failures exposed different low-level symptoms. Both
+  frameworks need clearer runtime guidance; this task addresses SyTUI's overly
+  coarse public redaction without copying unsafe diagnostics.
+- **Validation criteria:** Fresh packed consumers under supported Node 22,
+  unsupported Node 25/26, a missing/incompatible native package, an invalid
+  style, and a throwing component receive distinct stable codes/stages and
+  concise remedies. Hostile proxies, null-prototype throws, credentials, file
+  paths, package internals, and arbitrary messages remain redacted. Headless and
+  native paths agree, repeated failures do not duplicate causes, and supported
+  rendering/capture remains unchanged.
