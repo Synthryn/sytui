@@ -280,7 +280,7 @@ import { cx } from "sytui";
   label="responsive panel"
 >
   <Text className="fg-text" text="content" />
-</Panel>
+</Panel>;
 ```
 
 `className` and `style.utilities` use the same bounded compiler. If both are

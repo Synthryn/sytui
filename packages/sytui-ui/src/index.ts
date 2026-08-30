@@ -55,7 +55,7 @@ import { SplitPane } from "./split-pane.ts";
 import { DataGrid } from "./data-grid.ts";
 import type { CatalogueComponent } from "./component-types.ts";
 import { Image, Media } from "./media.ts";
-import { dialogSemantics, mergeDialogStyle } from "./dialog-style.ts";
+import { closedOverlayStyle, dialogSemantics, mergeDialogStyle } from "./dialog-style.ts";
 import {
   Overlay as NativeOverlay,
   View as NativeView,
@@ -68,7 +68,6 @@ import {
   type UICommonProps,
   type UIChild,
   type UIElement,
-  type UIStyle,
 } from "@sytui/jsx";
 import type { DialogController } from "@sytui/controllers";
 import { createActionBinding } from "./actions.ts";
@@ -828,17 +827,4 @@ export const ResponsiveShell: CatalogueComponent<ResponsiveShellProps> = (
   });
 };
 
-function closedOverlayStyle(): UIStyle {
-  return {
-    layout: {
-      direction: "column",
-      width: { kind: "cells", value: 0 },
-      height: { kind: "cells", value: 0 },
-      gap: 0,
-      padding: 0,
-      overflow: "clip",
-    },
-    interaction: { disabled: true, focusable: false, pointerEvents: "none" },
-  };
-}
 registerCatalogueComponents({ Dialog, Drawer, ResponsiveShell });
