@@ -178,15 +178,19 @@ function renderHeader(viewport: { readonly columns: number; readonly rows: numbe
         id: 5n,
         label: "open command palette",
         commandId: "console.palette.open",
-        style: { layout: { height: { kind: "cells", value: 1 }, overflow: "clip" } },
-        children: Text({ text: narrow ? "cmd" : "commands" }),
+        style: {
+          layout: { height: { kind: "cells", value: 1 }, padding: 0, overflow: "clip" },
+        },
+        children: actionLabel(narrow ? "cmd" : "commands"),
       }),
       Button({
         id: 6n,
         label: "open confirmation dialog",
         commandId: "console.dialog.open",
-        style: { layout: { height: { kind: "cells", value: 1 }, overflow: "clip" } },
-        children: Text({ text: narrow ? "ok" : "confirm" }),
+        style: {
+          layout: { height: { kind: "cells", value: 1 }, padding: 0, overflow: "clip" },
+        },
+        children: actionLabel(narrow ? "ok" : "confirm"),
       }),
     ],
   });
@@ -209,6 +213,13 @@ function renderHeader(viewport: { readonly columns: number; readonly rows: numbe
           Text({ id: 4n, text: `  ${viewport.columns}x${viewport.rows}`, tone: "muted" }),
           controls,
         ],
+  });
+}
+
+function actionLabel(text: string): UIElement {
+  return Text({
+    text,
+    style: { layout: { height: { kind: "cells", value: 1 }, overflow: "clip" } },
   });
 }
 
@@ -397,15 +408,19 @@ function renderRunJobsAndNote(
             id: 16n,
             label: "save run note",
             commandId: "editor.save",
-            style: { layout: { height: { kind: "cells", value: 1 }, overflow: "clip" } },
-            children: Text({ text: viewport.columns < NARROW_BREAKPOINT ? "S" : "save" }),
+            style: {
+              layout: { height: { kind: "cells", value: 1 }, padding: 0, overflow: "clip" },
+            },
+            children: actionLabel(viewport.columns < NARROW_BREAKPOINT ? "S" : "save"),
           }),
           Button({
             id: 22n,
             label: "cancel run note",
             commandId: "editor.cancel",
-            style: { layout: { height: { kind: "cells", value: 1 }, overflow: "clip" } },
-            children: Text({ text: viewport.columns < NARROW_BREAKPOINT ? "C" : "cancel" }),
+            style: {
+              layout: { height: { kind: "cells", value: 1 }, padding: 0, overflow: "clip" },
+            },
+            children: actionLabel(viewport.columns < NARROW_BREAKPOINT ? "C" : "cancel"),
           }),
         ],
       }),
