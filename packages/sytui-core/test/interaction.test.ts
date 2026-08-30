@@ -10,6 +10,8 @@ import {
   DEFAULT_COMPOSITE_TIMEOUT_MS,
   MAX_COMPOSITE_TIMEOUT_MS,
   MAX_INTERACTION_COMMANDS,
+  isKnownKeyName,
+  type KeyboardUnhandledReason,
   type CommandContext,
   type CommandInvocation,
   type StoredCommand,
@@ -55,6 +57,22 @@ function requireInvocation(result: ReturnType<CommandRegistry["dispatch"]>): Com
   return result.value;
 }
 
+function unhandled(
+  reason: KeyboardUnhandledReason,
+): Readonly<{ readonly unhandledReason: KeyboardUnhandledReason }> {
+  return { unhandledReason: reason };
+}
+
+function unhandledResult(
+  targetId: bigint,
+  reason: KeyboardUnhandledReason,
+): ReturnType<KeyboardRouter["dispatch"]> {
+  return {
+    ok: true,
+    value: { targetId, command: null, event: null, handled: false, ...unhandled(reason) },
+  };
+}
+
 describe("SyTUI interaction kernel", () => {
   it("normalizes terminal key aliases before matching routes", () => {
     const registry = new CommandRegistry();
@@ -80,6 +98,13 @@ describe("SyTUI interaction kernel", () => {
     expect(
       registry.dispatch({ kind: "keyboard", sequence: [stroke("tab")] }, context),
     ).toMatchObject({ ok: true, value: { commandId: "navigation.tab" } });
+  });
+
+  it("recognizes named terminal keys when reporting unhandled routes", () => {
+    expect(isKnownKeyName("Enter")).toBe(true);
+    expect(isKnownKeyName("ContextMenu")).toBe(true);
+    expect(isKnownKeyName("F13")).toBe(true);
+    expect(isKnownKeyName("MysteryKey")).toBe(false);
   });
 
   it("canonicalizes macOS command and option modifier aliases", () => {
@@ -402,7 +427,7 @@ describe("SyTUI interaction kernel", () => {
         { kind: "keyboard", sequence: [stroke("escape")] },
         { ...context, focusedNodeId: 2n },
       ),
-    ).toMatchObject({ ok: true, value: { handled: false, command: null, event: null } });
+    ).toEqual(unhandledResult(2n, "unmatched-route"));
   });
 
   it("does not route keyboard input to a disabled focused target", () => {
@@ -429,10 +454,7 @@ describe("SyTUI interaction kernel", () => {
       { kind: "keyboard", sequence: [stroke("enter")] },
       { ...context, focusedNodeId: 2n },
     );
-    expect(result).toEqual({
-      ok: true,
-      value: { targetId: 2n, command: null, event: null, handled: false },
-    });
+    expect(result).toEqual(unhandledResult(2n, "no-focused-target"));
     expect(received).toEqual([]);
   });
 
@@ -1159,10 +1181,7 @@ describe("SyTUI interaction kernel", () => {
         { kind: "keyboard", sequence: [stroke("p")] },
         { ...context, focusScopeId: "other" },
       ),
-    ).toEqual({
-      ok: true,
-      value: { targetId: 2n, command: null, event: null, handled: false },
-    });
+    ).toEqual(unhandledResult(2n, "unmatched-route"));
     expect(composites.pending).toEqual([]);
   });
 
@@ -1794,10 +1813,9 @@ describe("SyTUI interaction kernel", () => {
     expect(dispatcher.replaceTargets([pointerTarget(2n, null, true)])).toMatchObject({
       ok: true,
     });
-    expect(router.dispatch({ kind: "keyboard", sequence: [stroke("p")] }, context)).toEqual({
-      ok: true,
-      value: { targetId: 2n, command: null, event: null, handled: false },
-    });
+    expect(router.dispatch({ kind: "keyboard", sequence: [stroke("p")] }, context)).toEqual(
+      unhandledResult(2n, "no-focused-target"),
+    );
     expect(composites.pending).toEqual([]);
   });
 
@@ -1927,10 +1945,7 @@ describe("SyTUI interaction kernel", () => {
         inputRoute: "keyboard",
       },
     );
-    expect(result).toEqual({
-      ok: true,
-      value: { targetId: 10n, command: null, event: null, handled: false },
-    });
+    expect(result).toEqual(unhandledResult(10n, "unmatched-route"));
   });
 
   it("keeps targeted pointer commands available inside an active modal", () => {

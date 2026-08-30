@@ -42,6 +42,9 @@ export type InteractionResult<Value> =
 
 export type KeyModifier = "alt" | "control" | "meta" | "shift";
 
+/** Explains why a keyboard stroke did not match a command route. */
+export type KeyboardUnhandledReason = "no-focused-target" | "unknown-key" | "unmatched-route";
+
 export interface KeyStroke {
   readonly key: string;
   readonly modifiers?: readonly KeyModifier[];
@@ -226,6 +229,7 @@ export const KEY_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   arrowright: "right",
   arrowup: "up",
   backspace: "backspace",
+  capslock: "caps-lock",
   cr: "enter",
   del: "delete",
   esc: "escape",
@@ -233,8 +237,12 @@ export const KEY_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   linefeed: "enter",
   pagedn: "pagedown",
   pageup: "pageup",
+  numlock: "num-lock",
   return: "enter",
+  printscreen: "print-screen",
+  scrolllock: "scroll-lock",
   space: "space",
+  " ": "space",
   tab: "tab",
 });
 
@@ -296,6 +304,103 @@ export function normalizeModifiers(
 ): readonly KeyModifier[] {
   const source = new Set<KeyModifier>(modifiers ?? []);
   return Object.freeze(MODIFIER_ORDER.filter((modifier) => source.has(modifier)));
+}
+
+/**
+ * Classify the bounded key names emitted by terminal hosts and keymap
+ * adapters. Arbitrary printable keys remain valid; opaque names are retained
+ * for custom command routes but can be reported when no route consumes them.
+ */
+export function isKnownKeyName(key: string): boolean {
+  const normalized = key.toLowerCase();
+  if (Object.hasOwn(KEY_ALIASES, normalized)) return true;
+  if (KNOWN_KEY_NAMES.has(normalized)) return true;
+  if (/^f(?:[1-9]|[12][0-9]|3[0-5])$/u.test(normalized)) return true;
+  return isPrintableKeyName(key);
+}
+
+const KNOWN_KEY_NAMES: ReadonlySet<string> = new Set<string>([
+  "backspace",
+  "begin",
+  "capslock",
+  "contextmenu",
+  "caps-lock",
+  "delete",
+  "down",
+  "end",
+  "enter",
+  "escape",
+  "home",
+  "insert",
+  "left",
+  "menu",
+  "numlock",
+  "num-lock",
+  "pagedown",
+  "pageup",
+  "pause",
+  "previous",
+  "printscreen",
+  "print-screen",
+  "right",
+  "scroll-lock",
+  "scrolllock",
+  "space",
+  "tab",
+  "up",
+  "kp-0",
+  "kp-1",
+  "kp-2",
+  "kp-3",
+  "kp-4",
+  "kp-5",
+  "kp-6",
+  "kp-7",
+  "kp-8",
+  "kp-9",
+  "kp-add",
+  "kp-begin",
+  "kp-decimal",
+  "kp-delete",
+  "kp-divide",
+  "kp-down",
+  "kp-end",
+  "kp-enter",
+  "kp-equal",
+  "kp-home",
+  "kp-insert",
+  "kp-left",
+  "kp-multiply",
+  "kp-pageup",
+  "kp-pagedown",
+  "kp-right",
+  "kp-separator",
+  "kp-subtract",
+  "kp-up",
+  "media-fast-forward",
+  "media-next",
+  "media-pause",
+  "media-play",
+  "media-play-pause",
+  "media-previous",
+  "media-record",
+  "media-reverse",
+  "media-rewind",
+  "media-stop",
+  "mute",
+  "volume-down",
+  "volume-up",
+]);
+
+function isPrintableKeyName(value: string): boolean {
+  if (value.length === 0) return false;
+  let codePoints = 0;
+  for (const character of value) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (codePoint < 0x20 || (codePoint >= 0x7f && codePoint <= 0x9f)) return false;
+    codePoints += 1;
+  }
+  return codePoints === 1;
 }
 
 export function bindingKeys(binding: KeyBinding): readonly KeyStroke[] {

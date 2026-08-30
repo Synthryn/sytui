@@ -1,3 +1,4 @@
+import { normalizeKeyStroke, type KeyModifier } from "@sytui/core";
 import type { InputKeyEvent, InputModifier, InputMouseEvent } from "@sytui/host-node";
 import type { TextInputController } from "@sytui/controllers";
 
@@ -5,6 +6,8 @@ import type { ComponentTestPointerInput, ComponentTestResult } from "./component
 import { failure, inputError, success } from "./component-renderer-errors.ts";
 
 export const MAX_COMPONENT_TEST_TEXT_LENGTH = 65_536;
+const MAX_COMPONENT_TEST_KEY_LENGTH = 64;
+const MAX_COMPONENT_TEST_KEY_SOURCE_LENGTH = 256;
 
 export function checkedTextInput(value: unknown, operation: string): ComponentTestResult<string> {
   if (typeof value !== "string") {
@@ -81,47 +84,167 @@ export function parseKeyInput(
 ): ComponentTestResult<
   Readonly<{ readonly key: string; readonly modifiers: readonly InputModifier[] }>
 > {
-  if (typeof input !== "string") {
-    if (input.key.length === 0)
-      return failure(
-        inputError("user.keyboard", ["a non-empty key"], ["empty"], "send a named key"),
-      );
-    return success(
-      Object.freeze({ key: input.key, modifiers: Object.freeze([...(input.modifiers ?? [])]) }),
-    );
-  }
-  const token = input.startsWith("{") && input.endsWith("}") ? input.slice(1, -1) : input;
-  const parts = token.split("+");
-  const key = parts.pop();
-  if (key === undefined || key.length === 0)
-    return failure(inputError("user.keyboard", ["a non-empty key"], [input], "send a named key"));
-  if (parts.length > 3)
+  const checked = keyInputSource(input);
+  if (!checked.ok) return checked;
+  const source = checked.value.source;
+  if (source.length > MAX_COMPONENT_TEST_KEY_SOURCE_LENGTH) {
     return failure(
       inputError(
         "user.keyboard",
-        ["at most three modifiers"],
-        [input],
+        [`a key input no longer than ${MAX_COMPONENT_TEST_KEY_SOURCE_LENGTH} characters`],
+        [`${source.length} characters`],
+        "send a shorter key name and modifier list",
+      ),
+    );
+  }
+  if (!isWellFormedUtf16(source)) {
+    return failure(
+      inputError(
+        "user.keyboard",
+        ["a well-formed UTF-16 key name"],
+        ["malformed UTF-16"],
+        "send a key without unpaired surrogate code units",
+      ),
+    );
+  }
+  const token = source.startsWith("{") && source.endsWith("}") ? source.slice(1, -1) : source;
+  const parts = token.split("+");
+  const key = parts.pop();
+  if (key === undefined || key.length === 0)
+    return failure(inputError("user.keyboard", ["a non-empty key"], [source], "send a named key"));
+  if (parts.length + checked.value.modifiers.length > 4)
+    return failure(
+      inputError(
+        "user.keyboard",
+        ["at most four modifiers"],
+        [source],
         "send a bounded key stroke",
       ),
     );
+  const textualModifiers = parseTextualModifiers(parts, source, checked.value.modifiers);
+  if (!textualModifiers.ok) return textualModifiers;
+  const modifiers = textualModifiers.value;
+  if (key.length > MAX_COMPONENT_TEST_KEY_LENGTH) {
+    return failure(
+      inputError(
+        "user.keyboard",
+        [`a key no longer than ${MAX_COMPONENT_TEST_KEY_LENGTH} characters`],
+        [source],
+        "send a bounded key name",
+      ),
+    );
+  }
+  const normalized = normalizeKeyStroke({
+    key,
+    modifiers: modifiers.map(toCoreModifier),
+  });
+  if (!normalized.ok) {
+    return failure(
+      inputError(
+        "user.keyboard",
+        ["a well-formed key name and modifiers"],
+        [source],
+        "send a bounded named key with supported modifiers",
+      ),
+    );
+  }
+  return success(
+    Object.freeze({
+      key: componentKeyName(key),
+      modifiers: Object.freeze(modifiers),
+    }),
+  );
+}
+
+type ComponentKeyInput =
+  | string
+  | Readonly<{
+      readonly key: string;
+      readonly modifiers?: readonly InputModifier[];
+    }>;
+
+interface ComponentKeySource {
+  readonly source: string;
+  readonly modifiers: readonly InputModifier[];
+}
+
+function keyInputSource(input: ComponentKeyInput): ComponentTestResult<ComponentKeySource> {
+  if (typeof input === "string") return success({ source: input, modifiers: Object.freeze([]) });
+  if (input === null || typeof input !== "object" || Array.isArray(input)) {
+    return failure(
+      inputError(
+        "user.keyboard",
+        ["a key string or key object"],
+        [typeof input],
+        "send a named key or an object with key and modifiers",
+      ),
+    );
+  }
+  const source: unknown = input.key;
+  if (typeof source !== "string") {
+    return failure(
+      inputError(
+        "user.keyboard",
+        ["a key string"],
+        [typeof source],
+        "send a named key or an object with a string key",
+      ),
+    );
+  }
+  const sourceModifiers: unknown = input.modifiers;
+  if (sourceModifiers !== undefined && !Array.isArray(sourceModifiers)) {
+    return failure(
+      inputError(
+        "user.keyboard",
+        ["an array of supported modifiers"],
+        [typeof sourceModifiers],
+        "use ctrl, alt, shift, or meta in a modifiers array",
+      ),
+    );
+  }
   const modifiers: InputModifier[] = [];
-  for (const part of parts) {
-    const modifier = keyModifier(part);
-    if (modifier === null || modifiers.includes(modifier))
+  for (const modifier of sourceModifiers ?? []) {
+    const normalized = keyModifier(modifier);
+    if (normalized === null || modifiers.includes(normalized)) {
       return failure(
         inputError(
           "user.keyboard",
           ["supported unique modifiers"],
-          [input],
+          [source],
           "use ctrl, alt, shift, or meta",
         ),
       );
-    modifiers.push(modifier);
+    }
+    modifiers.push(normalized);
   }
-  return success(Object.freeze({ key, modifiers: Object.freeze(modifiers) }));
+  return success({ source, modifiers: Object.freeze(modifiers) });
 }
 
-function keyModifier(value: string): InputModifier | null {
+function parseTextualModifiers(
+  parts: readonly string[],
+  source: string,
+  structural: readonly InputModifier[],
+): ComponentTestResult<readonly InputModifier[]> {
+  const modifiers = [...structural];
+  for (const part of parts) {
+    const modifier = keyModifier(part);
+    if (modifier === null || modifiers.includes(modifier)) {
+      return failure(
+        inputError(
+          "user.keyboard",
+          ["supported unique modifiers"],
+          [source],
+          "use ctrl, alt, shift, or meta",
+        ),
+      );
+    }
+    modifiers.push(modifier);
+  }
+  return success(Object.freeze(modifiers));
+}
+
+function keyModifier(value: unknown): InputModifier | null {
+  if (typeof value !== "string") return null;
   const normalized = value.toLowerCase();
   if (normalized === "ctrl" || normalized === "control") return "ctrl";
   if (normalized === "alt" || normalized === "option") return "alt";
@@ -129,6 +252,57 @@ function keyModifier(value: string): InputModifier | null {
   if (normalized === "meta" || normalized === "command") return "meta";
   return null;
 }
+
+function toCoreModifier(value: InputModifier): KeyModifier {
+  return value === "ctrl" ? "control" : value;
+}
+
+function componentKeyName(source: string): string {
+  const normalized = source.toLowerCase();
+  if (/^f(?:[1-9]|[12][0-9]|3[0-5])$/u.test(normalized)) return normalized.toUpperCase();
+  return Object.hasOwn(COMPONENT_KEY_NAMES, normalized) ? COMPONENT_KEY_NAMES[normalized] : source;
+}
+
+const COMPONENT_KEY_NAMES: Readonly<Record<string, string>> = Object.freeze({
+  arrowdown: "ArrowDown",
+  arrowleft: "ArrowLeft",
+  arrowright: "ArrowRight",
+  arrowup: "ArrowUp",
+  backspace: "Backspace",
+  begin: "Begin",
+  capslock: "CapsLock",
+  "caps-lock": "CapsLock",
+  contextmenu: "ContextMenu",
+  cr: "Enter",
+  del: "Delete",
+  delete: "Delete",
+  down: "ArrowDown",
+  end: "End",
+  enter: "Enter",
+  escape: "Escape",
+  esc: "Escape",
+  home: "Home",
+  insert: "Insert",
+  left: "ArrowLeft",
+  linefeed: "Enter",
+  menu: "Menu",
+  numlock: "NumLock",
+  "num-lock": "NumLock",
+  pagedn: "PageDown",
+  pagedown: "PageDown",
+  pageup: "PageUp",
+  pause: "Pause",
+  previous: "previous",
+  "print-screen": "PrintScreen",
+  printscreen: "PrintScreen",
+  right: "ArrowRight",
+  return: "Enter",
+  scrolllock: "ScrollLock",
+  "scroll-lock": "ScrollLock",
+  space: " ",
+  tab: "Tab",
+  up: "ArrowUp",
+});
 
 export function inputControllerKey(
   event: InputKeyEvent,

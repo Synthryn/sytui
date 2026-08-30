@@ -1,8 +1,10 @@
-import type {
-  InteractionInput,
-  InteractionResult,
-  KeyModifier,
-  PointerEventMetadata,
+import {
+  normalizeKeyStroke,
+  type InteractionInput,
+  type InteractionResult,
+  type KeyModifier,
+  type KeyStroke,
+  type PointerEventMetadata,
 } from "@sytui/core";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import type { InputKeyEvent, InputMouseEvent, InputTextEvent } from "./index.ts";
@@ -131,6 +133,14 @@ export function keyboardInput(
       },
     ],
   };
+}
+
+/** Normalize host key aliases for lifecycle routes without changing receipts. */
+export function normalizedInputKey(event: InputKeyEvent): InteractionResult<KeyStroke> {
+  return normalizeKeyStroke({
+    key: event.key,
+    modifiers: event.modifiers.map((modifier) => (modifier === "ctrl" ? "control" : modifier)),
+  });
 }
 
 export function dispatchKeyboardWithBaseLayout<Value>(

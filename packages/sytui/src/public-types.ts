@@ -721,6 +721,8 @@ export interface SytuiKeyboardOutcome {
   readonly command: SytuiCommandInvocation | null;
   readonly event: SytuiEventDispatchResult | null;
   readonly handled: boolean;
+  /** Present when a keyboard stroke was not consumed by a route. */
+  readonly unhandledReason?: "no-focused-target" | "unknown-key" | "unmatched-route";
 }
 export interface SytuiPointerOutcome {
   readonly targetId: SytuiNodeId | null;

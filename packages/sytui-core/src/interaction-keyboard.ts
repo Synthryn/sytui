@@ -9,6 +9,7 @@ import {
   MAX_COMPOSITE_TIMEOUT_MS,
   success,
   sourceRank,
+  isKnownKeyName,
   validIdentifier,
   type CommandContext,
   type CommandDefinition,
@@ -16,6 +17,7 @@ import {
   type InteractionResult,
   type KeyBinding,
   type KeyStroke,
+  type KeyboardUnhandledReason,
   type NodeId,
 } from "./interaction-shared.ts";
 import type {
@@ -29,6 +31,13 @@ export interface KeyboardOutcome {
   readonly command: CommandInvocation | null;
   readonly event: EventDispatchResult | null;
   readonly handled: boolean;
+  /** Present only when the stroke did not match a command route. */
+  readonly unhandledReason?: KeyboardUnhandledReason;
+}
+
+function unhandledReason(sequence: readonly KeyStroke[]): KeyboardUnhandledReason {
+  const key = sequence.at(-1)?.key;
+  return key === undefined || !isKnownKeyName(key) ? "unknown-key" : "unmatched-route";
 }
 
 export interface CompositeKeyProgress {
@@ -148,6 +157,7 @@ export class KeyboardRouter {
           command: null,
           event: null,
           handled: false,
+          unhandledReason: "no-focused-target",
         }),
       );
     }
@@ -174,6 +184,7 @@ export class KeyboardRouter {
             command: null,
             event: null,
             handled: false,
+            unhandledReason: "unmatched-route",
           }),
         );
       }
@@ -203,6 +214,7 @@ export class KeyboardRouter {
             command: null,
             event: null,
             handled: false,
+            unhandledReason: unhandledReason(normalized),
           }),
         );
       }

@@ -15,6 +15,7 @@ import type {
   SceneNode,
   SceneSnapshot,
 } from "@sytui/spec";
+import { parseKeyboardRouteKey } from "./actions.ts";
 
 export interface SemanticArtifacts {
   readonly accessibility: AccessibilitySnapshot;
@@ -238,7 +239,9 @@ function commandDefinitions(
           keyboardRoutes: Object.freeze(
             binding.keyboardRoutes.map((route) =>
               Object.freeze({
-                keys: Object.freeze(route.keys.map((key) => Object.freeze({ key }))),
+                keys: Object.freeze(
+                  route.keys.map((key) => Object.freeze(parseKeyboardRouteKey(key) ?? { key })),
+                ),
               }),
             ),
           ),

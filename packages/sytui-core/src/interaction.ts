@@ -9,6 +9,7 @@ export {
   MAX_INTERACTION_COMMANDS,
   MAX_INTERACTION_DEPTH,
   MAX_INTERACTION_TARGETS,
+  isKnownKeyName,
 } from "./interaction-shared.ts";
 export { CommandRegistry, normalizeKeyStroke } from "./interaction-commands.ts";
 export {
@@ -45,6 +46,7 @@ export type {
   InteractionError,
   InteractionErrorCode,
   InteractionResult,
+  KeyboardUnhandledReason,
   KeyBinding,
   KeyModifier,
   KeyStroke,

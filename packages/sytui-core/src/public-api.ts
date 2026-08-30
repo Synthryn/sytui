@@ -59,6 +59,7 @@ export {
   PointerRouter,
   SyntheticInteractionEvent,
   normalizeKeyStroke,
+  isKnownKeyName,
   parseKeySequence,
   quantizeInteractionRect,
   visualLayerRank,

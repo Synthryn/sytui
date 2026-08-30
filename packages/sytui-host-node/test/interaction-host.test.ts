@@ -833,6 +833,10 @@ describe("SyTUI input interaction host", () => {
       host.dispatch({ type: "key", key: "tab", modifiers: [], routeGeneration: "0" }),
     ).toMatchObject({ ok: true, value: { handled: true } });
     expect(focus.state.focusedNodeId).toBe(3n);
+    expect(
+      host.dispatch({ type: "key", key: "TaB", modifiers: ["shift"], routeGeneration: "0" }),
+    ).toMatchObject({ ok: true, value: { handled: true } });
+    expect(focus.state.focusedNodeId).toBe(2n);
     expect(host.dispatch(firstEvent(parse(`${escape}[1;2Z`)))).toMatchObject({
       ok: true,
       value: { route: "keyboard", handled: true, event: { key: "previous" } },

@@ -460,6 +460,11 @@ interface KeyboardSignature {
   readonly signature: string;
 }
 
+/** Parse one authored keyboard route with optional textual modifiers. */
+export function parseKeyboardRouteKey(value: string): KeyStroke | null {
+  return parseKeyString(value);
+}
+
 function keyboardInputSignature(
   input: Extract<UIActionInput, { readonly kind: "keyboard" }>,
 ): KeyboardSignature | null {
@@ -504,17 +509,26 @@ function actionKeyStroke(value: UIActionKey): KeyStroke | null {
 
 function parseKeyString(value: string): KeyStroke | null {
   if (value.length === 0) return null;
-  const parts = value.split("+");
-  if (parts.length === 1) return { key: value };
+  const token = value.startsWith("{") && value.endsWith("}") ? value.slice(1, -1) : value;
+  if (token.length === 0) return null;
+  const parts = token.split("+");
+  if (parts.length === 1) return { key: actionKeyName(token) };
   const key = parts.at(-1);
-  if (key === undefined || key.length === 0) return { key: value };
+  if (key === undefined || key.length === 0) return { key: token };
   const modifiers: KeyModifier[] = [];
   for (const part of parts.slice(0, -1)) {
-    const modifier = MODIFIER_ALIASES[part.toLowerCase()];
-    if (modifier === undefined || modifiers.includes(modifier)) return { key: value };
+    const modifierName = part.toLowerCase();
+    const modifier = Object.hasOwn(MODIFIER_ALIASES, modifierName)
+      ? MODIFIER_ALIASES[modifierName]
+      : undefined;
+    if (modifier === undefined || modifiers.includes(modifier)) return { key: token };
     modifiers.push(modifier);
   }
-  return { key, modifiers };
+  return { key: actionKeyName(key), modifiers };
+}
+
+function actionKeyName(value: string): string {
+  return value.toLowerCase() === "space" ? " " : value;
 }
 
 function success<Value>(value: Value): UIActionResult<Value> {

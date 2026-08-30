@@ -13,6 +13,7 @@ import { adaptPublicFailure } from "./error-boundary.ts";
 import { sanitizeSytuiReceiptText, SytuiAppError } from "./errors.ts";
 import { pointerAxis } from "./pointer-metadata.ts";
 import { adaptInputTextCompositionFields } from "./receipt-composition-boundary.ts";
+import { adaptKeyboardUnhandledReason } from "./receipt-keyboard-boundary.ts";
 import { adaptInputMouseEvent } from "./receipt-pointer-boundary.ts";
 import { adaptPointerIdentity } from "./receipt-pointer-contract.ts";
 import { adaptOptionalKeySequenceProgress } from "./key-sequence-boundary.ts";
@@ -47,7 +48,6 @@ type PublicInputKeyEvent = Extract<PublicInputEvent, { readonly type: "key" }>;
 type PublicCommandInvocation = NonNullable<SytuiInteractionReceipt["command"]>;
 type PublicKeyboardOutcome = NonNullable<SytuiInteractionReceipt["keyboard"]>;
 type PublicPointerOutcome = NonNullable<SytuiInteractionReceipt["pointer"]>;
-type PublicEventDispatchResult = NonNullable<PublicKeyboardOutcome["event"]>;
 type PublicKeyStroke = NonNullable<PublicCommandInvocation["sequence"]>[number];
 
 type PublicAppSnapshot = SytuiApp<never>["snapshot"];
@@ -387,6 +387,7 @@ function adaptKeyboardOutcome(value: unknown): PublicKeyboardOutcome {
     command: nullableAdapt(requiredField(outcome, "command"), adaptCommandInvocation),
     event: nullableAdapt(requiredField(outcome, "event"), adaptEventDispatchResult),
     handled: requiredBoolean(requiredField(outcome, "handled"), "keyboard handled state"),
+    ...adaptKeyboardUnhandledReason(optionalField(outcome, "unhandledReason")),
   });
 }
 
@@ -402,7 +403,7 @@ function adaptPointerOutcome(value: unknown): PublicPointerOutcome {
   });
 }
 
-function adaptEventDispatchResult(value: unknown): PublicEventDispatchResult {
+function adaptEventDispatchResult(value: unknown): NonNullable<PublicKeyboardOutcome["event"]> {
   const result = readRecord(value, "event dispatch result");
   const event = readRecord(requiredField(result, "event"), "event snapshot");
   return Object.freeze({
