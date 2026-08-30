@@ -413,6 +413,28 @@ describe("@sytui/ui headless controllers", () => {
     expect(controller.snapshot.activeIndex).toBe(1);
   });
 
+  it("accepts normalized space input for selection activation", () => {
+    const controller = new ListController({
+      items: [
+        { id: "readme", label: "README" },
+        { id: "plan", label: "PLAN" },
+      ],
+    });
+
+    expect(
+      dispatchControllerAction(controller, {
+        nodeId: "plan",
+        actionId: "plan",
+        commandId: "files.plan",
+        inputRoute: "keyboard",
+        key: "space",
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { commandId: "selection.select", snapshot: { activeIndex: 1 } },
+    });
+  });
+
   it("binds scroll area keyboard and wheel routes to virtualization state", async () => {
     const controller = new VirtualizationController({ itemCount: 100, viewportSize: 5 });
     const scroll = ScrollArea({

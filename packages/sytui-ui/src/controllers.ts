@@ -787,7 +787,7 @@ function collectionActionMatches(
 }
 
 function isActivationKey(key: string): boolean {
-  return key === "Enter" || key === " ";
+  return key === "Enter" || key === "enter" || key === " " || key === "space";
 }
 
 function controllerKeyName(key: string): string {
