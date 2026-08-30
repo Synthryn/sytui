@@ -185,7 +185,11 @@ describe("@sytui/ui CompactActions", () => {
           id: `extra-${String(index)}`,
           label: `Extra ${String(index)}`,
         })),
-      ),
+      ).map((item) => ({
+        id: String(item.id),
+        label: item.label,
+        ...(item.disabled === undefined ? {} : { disabled: item.disabled }),
+      })),
       selectedIndex: ITEMS.length + 7,
     });
     const surface = CompactActions({
