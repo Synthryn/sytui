@@ -7,6 +7,7 @@ import {
   Input,
   List,
   ListController,
+  ContextMenuController,
   StructuredToolPartController,
   Popover,
   Tabs,
@@ -175,6 +176,26 @@ describe("@sytui/ui headless controllers", () => {
         button: "primary",
       }),
     ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
+  });
+
+  it("preserves sequence modifiers when the action context has no modifiers", () => {
+    const controller = new ContextMenuController({
+      items: [{ id: "one", label: "One" }],
+    });
+    expect(
+      dispatchControllerAction(controller, {
+        nodeId: "context-menu",
+        actionId: "context-menu.open",
+        commandId: "context-menu.open",
+        inputRoute: "keyboard",
+        key: "F10",
+        modifiers: [],
+        sequence: [{ key: "F10", modifiers: ["shift"] }],
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { commandId: "context-menu.open", snapshot: { open: true } },
+    });
   });
 
   it("fails closed for mismatched or empty state without selecting disabled items", () => {

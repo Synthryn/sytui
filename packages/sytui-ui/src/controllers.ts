@@ -467,7 +467,7 @@ function controllerInput(
     return {
       kind: "keyboard",
       key,
-      modifiers: context.modifiers ?? stroke?.modifiers,
+      modifiers: controllerModifiers(context.modifiers, stroke?.modifiers),
     };
   }
   return {
@@ -581,7 +581,11 @@ function toastQueueInput(
     if (actionIndex !== undefined && (key === "Enter" || key === " " || key === "Escape")) {
       return { kind: "command", commandId: "toast-queue.dismiss", index: actionIndex };
     }
-    return { kind: "keyboard", key, modifiers: context.modifiers ?? stroke?.modifiers };
+    return {
+      kind: "keyboard",
+      key,
+      modifiers: controllerModifiers(context.modifiers, stroke?.modifiers),
+    };
   }
   return {
     kind: "command",
@@ -691,6 +695,15 @@ function isActivationKey(key: string): boolean {
 
 function controllerKeyName(key: string): string {
   return CONTROLLER_KEY_ALIASES[key.toLowerCase()] ?? key;
+}
+
+function controllerModifiers(
+  contextModifiers: UIActionContext["modifiers"],
+  sequenceModifiers: readonly ("alt" | "control" | "meta" | "shift")[] | undefined,
+): readonly ("alt" | "control" | "meta" | "shift")[] | undefined {
+  return contextModifiers === undefined || contextModifiers.length === 0
+    ? (sequenceModifiers ?? contextModifiers)
+    : contextModifiers;
 }
 
 function matchesActionId(received: string, raw: string): boolean {
