@@ -15,6 +15,7 @@ import type {
 import { failure, malformed } from "./declarative-errors.ts";
 import { parseLoaderOptions, validateHostPolicy } from "./declarative-host.ts";
 import { parseManifest, parseResources, parseSource } from "./declarative-parse.ts";
+import { firstKeyMismatchPath } from "./declarative-parse-support.ts";
 import { asObject, hasExactKeys, safeValue } from "./declarative-values.ts";
 
 export type * from "./declarative-types.ts";
@@ -41,8 +42,15 @@ export function loadDeclarativePackage(
   const optionsResult = parseLoaderOptions(options);
   if (!optionsResult.ok) return optionsResult;
   const packageObject = asObject(normalized.value);
-  if (packageObject === null || !hasExactKeys(packageObject, ["manifest", "resources", "source"])) {
-    return malformed("a closed declarative package", safeValue(normalized.value));
+  if (packageObject === null) {
+    return malformed("a closed declarative package", safeValue(normalized.value), "/");
+  }
+  if (!hasExactKeys(packageObject, ["manifest", "resources", "source"])) {
+    return malformed(
+      "a closed declarative package",
+      safeValue(packageObject),
+      firstKeyMismatchPath(packageObject, ["manifest", "resources", "source"], ""),
+    );
   }
 
   const manifestResult = parseManifest(packageObject["manifest"], "/manifest");

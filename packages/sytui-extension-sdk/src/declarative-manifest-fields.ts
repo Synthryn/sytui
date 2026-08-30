@@ -4,7 +4,7 @@ import { MAX_CAPABILITIES, RESOURCE_FIELDS } from "./declarative-limits.ts";
 import {
   appendPath,
   firstDefinedPath,
-  firstMissingPath,
+  firstKeyMismatchPath,
   parsed,
   rejected,
   type ParseResult,
@@ -89,7 +89,7 @@ export function parseCapabilitiesAt(
       return rejected(
         object === null
           ? entryPath
-          : firstMissingPath(object, ["capability", "required", "scope"], entryPath),
+          : firstKeyMismatchPath(object, ["capability", "required", "scope"], entryPath),
       );
     const capability = readIdentifier(object, "capability");
     const required = object["required"];
@@ -131,7 +131,7 @@ export function parseResourceProfileAt(
   const object = asObject(value);
   if (object === null) return rejected(path || "/");
   if (!hasExactKeys(object, RESOURCE_PROFILE_KEYS)) {
-    return rejected(firstMissingPath(object, RESOURCE_PROFILE_KEYS, path));
+    return rejected(firstKeyMismatchPath(object, RESOURCE_PROFILE_KEYS, path));
   }
   const profileId = readString(object, "profileId");
   const revision = readString(object, "revision");
@@ -167,7 +167,7 @@ export function parseResourceProfileAt(
     values.persistentStateBytes === undefined ||
     values.restartsPerMinute === undefined
   )
-    return rejected(firstMissingPath(object, RESOURCE_FIELDS, path));
+    return rejected(firstKeyMismatchPath(object, RESOURCE_FIELDS, path));
   return parsed(
     Object.freeze({
       profileId,
@@ -207,7 +207,7 @@ export function parsePublisherAt(
   const object = asObject(value);
   if (object === null) return rejected(path || "/");
   if (!hasExactKeys(object, ["name", "source"])) {
-    return rejected(firstMissingPath(object, ["name", "source"], path));
+    return rejected(firstKeyMismatchPath(object, ["name", "source"], path));
   }
   const name = readText(object, "name");
   const source = readText(object, "source");
