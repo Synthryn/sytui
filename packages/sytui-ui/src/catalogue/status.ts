@@ -111,6 +111,7 @@ function statusItem(
     commandId: item.commandId,
     disabled: item.disabled,
     children: text,
+    style: { layout: { padding: 0, height: cells(1), overflow: "clip" } },
     semantics: {
       role: "button",
       name: item.label,
