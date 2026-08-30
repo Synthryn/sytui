@@ -4,12 +4,23 @@ import {
   createDataGridSource,
   DataGrid,
   MAX_DATA_GRID_QUERY_ROWS,
+  type DataGridCell,
   type DataGridQueryResult,
   type DataGridRow,
 } from "../src/index.ts";
 
 function row(index: number): DataGridRow {
   return { id: `row-${String(index)}`, cells: [String(index), index % 2 === 0 ? "ready" : "busy"] };
+}
+
+function isCellArray(value: DataGridRow["cells"]): value is readonly DataGridCell[] {
+  return Array.isArray(value);
+}
+
+function firstCell(dataGridRow: DataGridRow | undefined): DataGridCell | undefined {
+  if (dataGridRow === undefined) return undefined;
+  if (isCellArray(dataGridRow.cells)) return dataGridRow.cells[0];
+  return dataGridRow.cells["0"];
 }
 
 function oversizedRows(reads: number[]): readonly DataGridRow[] {
@@ -247,7 +258,7 @@ describe("DataGrid bounded sources", () => {
 
     const snapshot = source.query({ offset: 0, limit: 1, signal: new AbortController().signal });
     const snapshotRow = snapshot.rows[0];
-    const snapshotCell = snapshotRow?.cells[0];
+    const snapshotCell = firstCell(snapshotRow);
     expect(snapshotRow).not.toBe(sourceRow);
     expect(snapshotCell).not.toBe(rich);
     expect(Object.isFrozen(snapshotRow)).toBe(true);
