@@ -243,6 +243,7 @@ const REMOVAL_ASSERTION_PATHS = new Set([
 ]);
 const DIAGNOSTIC_CELL_WIDTH_PATH =
   /(?:^|\/)(?:packages\/sytui-testing\/src\/diagnostics-(?:capture|visual|visual-types)|package\/dist\/diagnostics-(?:capture|visual|visual-types))\.(?:[cm]?(?:js|ts)|d\.[cm]?ts|map)$/u;
+const DIAGNOSTIC_CAPTURE_TEST_PATH = "packages/sytui-testing/test/diagnostics-capture.test.ts";
 const DIAGNOSTIC_CELL_WIDTH_LINES = Object.freeze([
   /^\s*(?:readonly\s+)?cellWidth\??:\s*number\s*[,;]?\s*$/u,
   /^\s*["']cellWidth["'],?\s*$/u,
@@ -252,6 +253,10 @@ const DIAGNOSTIC_CELL_WIDTH_LINES = Object.freeze([
   /^\s*cellWidth:\s*cellWidth\.value,\s*$/u,
   /^\s*function\s+(?:paintSpans|fillCell|fillGlyph)\b[^\n]*\bcellWidth\b[^\n]*$/u,
   /^\s*(?:spendCaptureWork|fillCell|fillGlyph|const\s+(?:x|endX|insetX|glyphWidth))\b[^\n]*\bcellWidth\b.*$/u,
+]);
+const DIAGNOSTIC_CAPTURE_TEST_CELL_WIDTH_LINES = Object.freeze([
+  /^\s*\{\s*cellHeight:\s*\d+,\s*cellWidth:\s*\d+,\s*columns:\s*\d+,\s*rows:\s*\d+,\s*truncated:\s*(?:true|false)\s*\},?\s*$/u,
+  /^\s*cellWidth:\s*dimensions\.cellWidth,\s*$/u,
 ]);
 const PACKED_MODULE_STEM_ALLOWLIST = new Map([
   // These names belong to retained semantic packages, not retired modules.
@@ -359,7 +364,14 @@ function isRemovalAssertionReference(path, text, index) {
 }
 
 function isDiagnosticCellWidthReference(path, text, index) {
-  if (!DIAGNOSTIC_CELL_WIDTH_PATH.test(path.replaceAll("\\", "/"))) return false;
+  const normalizedPath = path.replaceAll("\\", "/");
+  const isCaptureTest = normalizedPath === DIAGNOSTIC_CAPTURE_TEST_PATH;
+  if (!isCaptureTest && !DIAGNOSTIC_CELL_WIDTH_PATH.test(normalizedPath)) return false;
+  if (isCaptureTest) {
+    return DIAGNOSTIC_CAPTURE_TEST_CELL_WIDTH_LINES.some((pattern) =>
+      pattern.test(lineAt(text, index)),
+    );
+  }
   const line = lineAt(text, index);
   if (/\b(?:import|export|from|require|createRequire|new\s+URL|resolve)\b/u.test(line)) {
     return false;

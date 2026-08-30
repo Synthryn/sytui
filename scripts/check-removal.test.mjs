@@ -396,6 +396,41 @@ void test("allows diagnostic cell dimensions without allowing a retired export",
   );
 });
 
+void test("allows only known diagnostic capture test dimensions", () => {
+  const widthName = ["cell", "Width"].join("");
+  const root = mkdtempSync(join(tmpdir(), "sytui-removal-diagnostic-capture-"));
+  const path = join(root, "packages", "sytui-testing", "test", "diagnostics-capture.test.ts");
+  const source = [
+    "const cases = [",
+    `  { cellHeight: 1, ${widthName}: 1, columns: 20, rows: 4, truncated: false },`,
+    "];",
+    `captureDiagnosticPng(frame, {`,
+    `  ${widthName}: dimensions.${widthName},`,
+    "});",
+  ].join("\n");
+  try {
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, `${source}\n`);
+    assert.doesNotThrow(() => assertRepositoryRemoval(root));
+    writeFileSync(path, `${source}\nconst leaked = ${widthName};\n`);
+    assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
+    rmSync(path);
+    const copiedPath = join(
+      root,
+      "fixtures",
+      "packages",
+      "sytui-testing",
+      "test",
+      "diagnostics-capture.test.ts",
+    );
+    mkdirSync(join(copiedPath, ".."), { recursive: true });
+    writeFileSync(copiedPath, `${source}\n`);
+    assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
 void test("distinguishes semantic UI layout modules from the retired core module", () => {
   const solveLayoutName = ["solve", "Layout"].join("");
   const files = new Set(["package/dist/layout.js", "package/dist/layout-primitives.js"]);
