@@ -84,8 +84,10 @@ vocabulary and theme contract.
 
 Feedback surfaces include `Toast` for one-off content and `ToastStack` for a
 bounded `ToastQueueController` with stable IDs, replacement, eviction, and
-keyboard/pointer dismissal. The queue never starts hidden wall-clock timers;
-applications decide when a notification expires or is dismissed.
+keyboard/pointer dismissal. `ToastStack` owns one system overlay and lays its
+queued bodies out in normal flow so retained notices do not occlude one
+another. The queue never starts hidden wall-clock timers; applications decide
+when a notification expires or is dismissed.
 
 `createAppSource({ initialState, render })` adds a small synchronous state
 store for applications that need updates. Call `source.setState(next)` to

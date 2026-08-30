@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { ToastQueueController, type ToastQueueItem } from "@sytui/controllers";
-import { ToastStack, dispatchControllerAction, MAX_TOAST_STACK_ITEMS } from "../src/index.ts";
-import { childAt, projectUi } from "./helpers.ts";
+import type { InputInteractionReceipt } from "@sytui/host-node";
+import { createComponentTestRenderer, type ComponentTestResult } from "@sytui/testing";
+import {
+  Button,
+  Stack,
+  ToastStack,
+  dispatchControllerAction,
+  MAX_TOAST_STACK_ITEMS,
+} from "../src/index.ts";
+import { childAt, projectUi, renderNative } from "./helpers.ts";
 import type { UIElement } from "@sytui/jsx";
 
 const items: readonly ToastQueueItem[] = [
@@ -33,6 +41,20 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function requireReceiptCommand(
+  result: ComponentTestResult<InputInteractionReceipt>,
+): NonNullable<InputInteractionReceipt["command"]> {
+  if (!result.ok) throw new Error("toast action was not handled");
+  const command = result.value.command;
+  if (command === null) throw new Error("toast action did not produce a command");
+  return command;
+}
+
+function requireDefined<Value>(value: Value | undefined): Value {
+  if (value === undefined) throw new Error("toast geometry is missing");
+  return value;
+}
+
 describe("ToastStack", () => {
   it("renders a useful empty state without creating overlay noise", () => {
     const stack = ToastStack({ id: "notices", items: [] });
@@ -59,9 +81,11 @@ describe("ToastStack", () => {
       },
       style: { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
     });
+    expect(stack.kind).toBe("overlay");
+    expect(stack.props.layer).toBe("system");
     const first = childAt(stack, 0);
     expect(first).toMatchObject({
-      kind: "overlay",
+      kind: "view",
       props: { id: "notices:toast:key-sync" },
     });
     const dismiss = findCommand(first, "toast-queue.dismiss");
@@ -80,6 +104,170 @@ describe("ToastStack", () => {
       ],
     });
     expect(findCommand(childAt(stack, 1), "toast-queue.dismiss")).toBeUndefined();
+  });
+
+  it("renders each queued body at a distinct native position", () => {
+    for (const columns of [20, 80]) {
+      const rendered = renderNative(ToastStack({ id: "notices", items, columns }), {
+        viewport: { columns, rows: 24 },
+      }).value;
+      const output = rendered.result;
+      const text = output.frame.spans.map((span) => span.text).join("");
+      expect(text).toContain("sync");
+      expect(text).toContain("offline");
+      const root = requireDefined(
+        rendered.scene.nodes.find((node) => node.id === rendered.scene.roots[0]?.nodeId),
+      );
+      const bodyPositions = root.children.map((childId) => {
+        const placement = output.layout.placements.find(({ id }) => id === childId);
+        expect(placement?.visible).toBe(true);
+        return placement?.rect.y;
+      });
+      expect(bodyPositions).toEqual([0, 10]);
+    }
+  });
+
+  it("keeps four compact notices distinct and bounds overflow", () => {
+    const compactItems = Array.from({ length: 4 }, (_, index) => ({
+      id: `notice-${index}`,
+      message: `message-${index}`,
+    }));
+    for (const columns of [20, 80]) {
+      const rendered = renderNative(ToastStack({ id: "notices", items: compactItems, columns }), {
+        viewport: { columns, rows: 24 },
+      }).value;
+      const root = requireDefined(
+        rendered.scene.nodes.find((node) => node.id === rendered.scene.roots[0]?.nodeId),
+      );
+      const placements = root.children.map((childId) =>
+        rendered.result.layout.placements.find(({ id }) => id === childId),
+      );
+      const positions = placements.map((placement) => placement?.rect.y);
+      expect(positions).toHaveLength(4);
+      expect(new Set(positions).size).toBe(4);
+      expect(placements.every((placement) => placement?.visible === true)).toBe(true);
+      const text = rendered.result.frame.spans.map((span) => span.text).join("");
+      for (const item of compactItems) expect(text).toContain(item.message);
+    }
+    const overflow = ToastStack({
+      id: "notices",
+      columns: 20,
+      items: Array.from({ length: MAX_TOAST_STACK_ITEMS + 8 }, (_, index) => ({
+        id: `overflow-${index}`,
+        message: `message-${index}`,
+      })),
+    });
+    expect(overflow.children).toHaveLength(MAX_TOAST_STACK_ITEMS);
+  });
+
+  it("keeps compact bodies visible when the caller increases the stack gap", () => {
+    const rendered = renderNative(
+      ToastStack({
+        id: "notices",
+        columns: 20,
+        items: Array.from({ length: 4 }, (_, index) => ({
+          id: `notice-${index}`,
+          message: `message-${index}`,
+        })),
+        style: { layout: { gap: 2 } },
+      }),
+      { viewport: { columns: 20, rows: 24 } },
+    ).value;
+    const root = requireDefined(
+      rendered.scene.nodes.find((node) => node.id === rendered.scene.roots[0]?.nodeId),
+    );
+    const placements = root.children.map((childId) =>
+      rendered.result.layout.placements.find(({ id }) => id === childId),
+    );
+    expect(placements.map((placement) => placement?.rect.y)).toEqual([0, 6, 12, 18]);
+    expect(placements.every((placement) => placement?.visible === true)).toBe(true);
+  });
+
+  it("keeps keyboard and pointer dismissal on the same stable item action", async () => {
+    for (const columns of [20, 80]) {
+      const handled: string[] = [];
+      const renderer = createComponentTestRenderer(ToastStack({ id: "notices", items, columns }), {
+        viewport: { columns, rows: 24 },
+        actions: {
+          "toast-queue.dismiss": ({ actionId, inputRoute }) => {
+            handled.push(`${actionId}:${inputRoute}`);
+          },
+        },
+      });
+      const firstAction = renderer.scene.nodes.find((node) =>
+        node.bindings.some((binding) => binding.commandId === "toast-queue.dismiss"),
+      );
+      expect(firstAction).toBeDefined();
+      const firstRegion = renderer.native.geometry?.hitRegions?.find(
+        (region) => region.target.node === firstAction?.id,
+      );
+      expect(firstRegion).toBeDefined();
+      const keyboard = requireReceiptCommand(await renderer.user.keyboard("Escape"));
+      expect(keyboard).toMatchObject({
+        commandId: "toast-queue.dismiss",
+        inputRoute: "keyboard",
+      });
+      const actionId = keyboard.actionId;
+      expect(actionId).toBeDefined();
+      const region = requireDefined(firstRegion);
+      const pointer = await renderer.user.click(region.rect.column, region.rect.row);
+      const pointerCommand = requireReceiptCommand(pointer);
+      expect(pointerCommand).toMatchObject({
+        actionId,
+        commandId: "toast-queue.dismiss",
+        inputRoute: "pointer",
+      });
+      expect(handled).toEqual([`${actionId}:keyboard`, `${actionId}:pointer`]);
+      expect(renderer.dispose().ok).toBe(true);
+    }
+  });
+
+  it("passes pointer clicks through transparent stack gaps at both viewport widths", async () => {
+    for (const columns of [20, 80]) {
+      const handled: string[] = [];
+      const renderer = createComponentTestRenderer(
+        Stack({
+          children: [
+            Button({
+              id: "underlay",
+              label: "underlay",
+              commandId: "underlay.activate",
+              style: {
+                layout: {
+                  width: { kind: "cells", value: columns },
+                  height: { kind: "cells", value: 24 },
+                },
+              },
+            }),
+            ToastStack({ id: "notices", items, columns }),
+          ],
+        }),
+        {
+          viewport: { columns, rows: 24 },
+          actions: {
+            "underlay.activate": ({ actionId, inputRoute }) => {
+              handled.push(`${actionId}:${inputRoute}`);
+            },
+          },
+        },
+      );
+      const root = renderer.scene.nodes.find((node) => node.semantics?.name === "notifications");
+      expect(root?.style.interaction.pointerEvents).toBe("none");
+      const underlay = renderer.scene.nodes.find((node) => node.semantics?.name === "underlay");
+      const underlayAction = underlay?.bindings.find(
+        (binding) => binding.commandId === "underlay.activate",
+      )?.actionId;
+      expect(underlayAction).toBeDefined();
+      const gap = await renderer.user.click(0, 9);
+      const command = requireReceiptCommand(gap);
+      expect(command).toMatchObject({
+        actionId: underlayAction,
+        commandId: "underlay.activate",
+        inputRoute: "pointer",
+      });
+      expect(handled).toEqual([`${underlayAction}:pointer`]);
+      expect(renderer.dispose().ok).toBe(true);
+    }
   });
 
   it("uses queue snapshots and routes action identities through the controller bridge", () => {

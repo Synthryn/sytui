@@ -162,8 +162,17 @@ export const Alert: CatalogueComponent<AlertProps> = (props: AlertProps): UIElem
 
 /** A transient status overlay with the same bounded semantics as Alert. */
 export const Toast: CatalogueComponent<ToastProps> = (props: ToastProps): UIElement => {
+  return toastSurface(props, true);
+};
+
+/** Builds a Toast body for a containing surface without introducing another overlay root. */
+export function toastBody(props: ToastProps): UIElement {
+  return toastSurface(props, false);
+}
+
+function toastSurface(props: ToastProps, overlay: boolean): UIElement {
   if (props.columns === undefined) {
-    return withResponsiveColumns(props, (resolvedProps) => Toast(resolvedProps));
+    return withResponsiveColumns(props, (resolvedProps) => toastSurface(resolvedProps, overlay));
   }
   const {
     children,
@@ -206,46 +215,43 @@ export const Toast: CatalogueComponent<ToastProps> = (props: ToastProps): UIElem
       }),
     );
   }
-  return NativeOverlay(
-    cleanProps({
-      ...rest,
-      children: feedbackChildren({
-        children,
-        ownerId: rest.id,
-        narrow,
-        title: toastTitle,
-        message,
-        description: toastDescription,
-        tone,
-        loading,
-        dismissible,
-        dismissLabel,
-        closeCommandId,
-        unavailable,
-        label,
-      }),
-      className: mergeUIClassName(
-        rest.style?.recipe === undefined
-          ? feedbackClassName(tone, loading, unavailable)
-          : undefined,
-        sourceClassName,
-      ),
-      layer,
+  const surface = cleanProps({
+    ...rest,
+    children: feedbackChildren({
+      children,
+      ownerId: rest.id,
+      narrow,
+      title: toastTitle,
+      message,
+      description: toastDescription,
+      tone,
+      loading,
+      dismissible,
+      dismissLabel,
+      closeCommandId,
+      unavailable,
       label,
-      style: feedbackStyle(rest.style, unavailable, actions !== undefined, narrow),
-      semantics: feedbackSemantics(
-        rest.semantics,
-        label,
-        message,
-        toastDescription,
-        tone,
-        unavailable,
-        "status",
-      ),
-      bindings: actions,
     }),
-  );
-};
+    className: mergeUIClassName(
+      rest.style?.recipe === undefined ? feedbackClassName(tone, loading, unavailable) : undefined,
+      sourceClassName,
+    ),
+    ...(overlay ? { layer } : {}),
+    label,
+    style: feedbackStyle(rest.style, unavailable, actions !== undefined, narrow),
+    semantics: feedbackSemantics(
+      rest.semantics,
+      label,
+      message,
+      toastDescription,
+      tone,
+      unavailable,
+      "status",
+    ),
+    bindings: actions,
+  });
+  return overlay ? NativeOverlay(surface) : NativeView(surface);
+}
 
 /** A modal confirmation with explicit action state and invoker restoration metadata. */
 export const ConfirmDialog: CatalogueComponent<ConfirmDialogProps> = (
