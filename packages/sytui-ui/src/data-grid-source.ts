@@ -26,6 +26,8 @@ export interface DataGridQueryRequest {
   readonly activeRowId?: UIKey;
   readonly selectedId?: UIKey;
   readonly signal: AbortSignal;
+  /** Resource-owned request generation used for latest-only publication. */
+  readonly generation?: bigint;
 }
 
 /** The bounded result of a source-owned query. */
@@ -42,11 +44,19 @@ export interface DataGridQueryResult {
   readonly truncated?: boolean;
 }
 
+/** The synchronous reader retained by the original DataGrid source contract. */
 export type DataGridQueryReader = (request: DataGridQueryRequest) => DataGridQueryResult;
+
+export type DataGridSyncQueryReader = DataGridQueryReader;
+
+/** A query may stay synchronous or cross an async database/worker boundary. */
+export type DataGridAsyncQueryReader = (
+  request: DataGridQueryRequest,
+) => DataGridQueryResult | PromiseLike<DataGridQueryResult>;
 
 export interface DataGridSource {
   readonly count: number;
-  readonly query: DataGridQueryReader;
+  readonly query: DataGridSyncQueryReader;
   readonly disposed: boolean;
   /** Abort an in-flight source query and release source-owned resources. */
   dispose(): void;
@@ -58,7 +68,7 @@ export type DataGridDataSource = DataGridSource;
 export interface DataGridSourceOptions {
   readonly count: number;
   /** Source-owned filtering and sorting. Required for query-aware grids. */
-  readonly query?: DataGridQueryReader;
+  readonly query?: DataGridSyncQueryReader;
   /** Indexed row access used when no query provider is needed. */
   readonly getRow?: (index: number, signal: AbortSignal) => DataGridRow;
   readonly read?: (index: number, signal: AbortSignal) => DataGridRow;

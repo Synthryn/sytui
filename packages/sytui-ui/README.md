@@ -67,6 +67,15 @@ false` when an application owns those routes. Loading, failure, and empty logs
 retain visible lifecycle states and disable scrolling until records are
 available.
 
+`DataGrid` accepts a synchronous `source` for indexed data and a retained
+`DataGridQueryResource` for database, worker, or server queries. Create the
+resource with `createDataGridQueryResource`, call `request({ offset, limit,
+activeId })`, subscribe and re-render from its immutable snapshot, then call
+`dispose()`. Superseded requests are aborted and stale completions are
+discarded; the previous bounded page remains visible while loading or after an
+error. `retry()` and `cancel()` provide explicit recovery without a second
+application cache or generation adapter.
+
 `Media` (also exported as `Image`) is a host-neutral, capability-gated image
 surface. Supply explicit terminal-cell `bounds`, an accessible `alt`, and a
 validated base64 `source`; without an explicit host image capability it renders

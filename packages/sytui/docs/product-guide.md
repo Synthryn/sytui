@@ -147,7 +147,8 @@ and validation surface together, while the controller remains caller-owned.
 
 Use eager `rows` for a small, already materialized table. Use
 `createDataGridSource` for an indexed or query-backed collection. A grid has
-one row authority: `rows`, `source`, `dataSource`, or no rows while loading.
+one row authority: `rows`, `source`, `dataSource`, a `queryResource`, or no
+rows while loading.
 Do not pass more than one. Filtering, sorting, and identity lookup belong in a
 source-owned query so the renderer does not enumerate the collection:
 
@@ -185,6 +186,42 @@ const grid = DataGrid({
 source.dispose();
 void grid;
 ```
+
+For a database, worker, or server query, keep the request lifecycle in a
+retained `DataGridQueryResource`. It publishes immutable `idle`, `loading`,
+`ready`, and `error` snapshots, aborts superseded work, and discards stale
+completions even when a reader ignores its signal:
+
+```ts
+import { createDataGridQueryResource, DataGrid, type DataGridQueryResult } from "sytui/ui";
+
+const resource = createDataGridQueryResource({
+  reader: async (request): Promise<DataGridQueryResult> => {
+    return jobs.query({
+      filter: request.filterQuery,
+      offset: request.offset,
+      limit: request.limit,
+      signal: request.signal,
+    });
+  },
+});
+const unsubscribe = resource.subscribe(() => render());
+void resource.request({ filterQuery: "running", offset: 0, limit: 32 });
+const grid = DataGrid({
+  label: "jobs",
+  columns: [{ id: "name", label: "Name" }],
+  queryResource: resource,
+  viewportColumns: 80,
+});
+unsubscribe();
+resource.dispose();
+void grid;
+```
+
+The resource retains its last bounded page, selection, and focus while a new
+request is loading or has failed. `retry()` repeats the last request and
+`cancel()` returns to the retained page. The public diagnostics expose request
+generation and stale-discard counts for deterministic tests.
 
 The query limit is capped at 512 rows and the source count is capped at
 1,000,000 rows. The default materialized body is 16 rows and the hard grid

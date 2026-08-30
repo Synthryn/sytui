@@ -21,7 +21,9 @@ const EXPECTED_LIVE_LAYOUT: Readonly<
   120: { header: "jobs columns", direction: "row", sample: "build" },
 };
 
-type EagerDataGridOverrides = Partial<Omit<DataGridProps, "rows" | "source" | "dataSource">> & {
+type EagerDataGridOverrides = Partial<
+  Omit<DataGridProps, "rows" | "source" | "dataSource" | "queryResource">
+> & {
   readonly rows?: readonly DataGridRow[];
 };
 

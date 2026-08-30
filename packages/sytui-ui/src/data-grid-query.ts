@@ -12,8 +12,10 @@ import {
 import {
   MAX_DATA_GRID_QUERY_ROWS,
   queryDataGridSource,
+  type DataGridQueryResult,
   type DataGridSource,
 } from "./data-grid-source.ts";
+import type { DataGridQuerySnapshot } from "./data-grid-resource.ts";
 import type { DataGridCellRenderer, DataGridColumn, DataGridRow } from "./data-grid-types.ts";
 
 const MAX_DATA_GRID_ACTIVE_PROBE = MAX_DATA_GRID_QUERY_ROWS;
@@ -44,11 +46,14 @@ export interface DataGridRowsInput {
   readonly source: DataGridSource | undefined;
   readonly materializedRows: number;
   readonly queryOffset: number | undefined;
+  readonly querySnapshot?: DataGridQuerySnapshot;
   readonly renderCell: DataGridCellRenderer | undefined;
 }
 
 export function materializeDataGridRows(options: DataGridRowsInput): DataGridRowsState {
   const lazySource = options.source ?? options.dataSource;
+  const queryActiveId = dataGridQueryActiveId(options);
+  const querySelectedId = dataGridQuerySelectedId(options);
   assertEagerQueryBound(options, lazySource);
   if (
     lazySource === undefined &&
@@ -58,20 +63,7 @@ export function materializeDataGridRows(options: DataGridRowsInput): DataGridRow
   ) {
     return materializeEagerWindow(options);
   }
-  const queryResult =
-    lazySource === undefined
-      ? undefined
-      : queryDataGridSource(lazySource, {
-          filterQuery: options.filterQuery,
-          filterColumnIds: options.filterColumnIds,
-          sortColumnId: options.sortColumnId,
-          sortDirection: options.sortDirection,
-          limit: Math.min(MAX_DATA_GRID_QUERY_ROWS, options.materializedRows),
-          offset: options.queryOffset,
-          activeId: options.activeId,
-          activeRowId: options.activeRowId,
-          selectedId: options.selectedId,
-        });
+  const queryResult = dataGridQueryResult(options, lazySource, queryActiveId, querySelectedId);
   const rows = options.rows ?? queryResult?.rows ?? [];
   const filteredRows =
     queryResult === undefined
@@ -87,14 +79,14 @@ export function materializeDataGridRows(options: DataGridRowsInput): DataGridRow
     visibleSourceRows,
     queryResult?.start ?? 0,
   );
-  const sourceActiveIndex = queryResult?.activeIndex;
+  const sourceActiveIndex = enabledQueryActiveIndex(queryResult, visibleSourceRows);
   const activeIndex =
     sourceActiveIndex === undefined
       ? dataGridActiveIndex(
           visibleSourceRows,
-          options.activeId,
+          queryActiveId,
           options.activeRowId,
-          options.selectedId,
+          querySelectedId,
           selection?.activeIndex,
         )
       : sourceActiveIndex - (queryResult?.start ?? 0);
@@ -112,6 +104,74 @@ export function materializeDataGridRows(options: DataGridRowsInput): DataGridRow
     totalCount: queryResult?.totalCount ?? visibleSourceRows.length,
     range,
   };
+}
+
+function enabledQueryActiveIndex(
+  result: DataGridQueryResult | undefined,
+  rows: readonly DataGridRow[],
+): number | undefined {
+  if (result?.activeIndex === undefined) return undefined;
+  const localIndex = result.activeIndex - result.start;
+  return rows[localIndex]?.disabled === true ? undefined : result.activeIndex;
+}
+
+function dataGridQueryResult(
+  options: DataGridRowsInput,
+  lazySource: DataGridSource | undefined,
+  activeId: UIKey | undefined,
+  selectedId: UIKey | undefined,
+): DataGridQueryResult | undefined {
+  const result =
+    options.querySnapshot?.result ??
+    (lazySource === undefined
+      ? undefined
+      : queryDataGridSource(lazySource, {
+          filterQuery: options.filterQuery,
+          filterColumnIds: options.filterColumnIds,
+          sortColumnId: options.sortColumnId,
+          sortDirection: options.sortDirection,
+          limit: Math.min(MAX_DATA_GRID_QUERY_ROWS, options.materializedRows),
+          offset: options.queryOffset,
+          activeId,
+          activeRowId: options.activeRowId,
+          selectedId,
+        }));
+  return result === undefined
+    ? undefined
+    : boundedDataGridQueryResult(result, options.materializedRows);
+}
+
+function boundedDataGridQueryResult(
+  result: DataGridQueryResult,
+  materializedRows: number,
+): DataGridQueryResult {
+  const limit = Math.max(1, Math.min(MAX_DATA_GRID_QUERY_ROWS, materializedRows));
+  if (result.rows.length <= limit) return result;
+  const activeOffset =
+    result.activeIndex === undefined ? 0 : Math.max(0, result.activeIndex - result.start);
+  const offset = Math.min(
+    result.rows.length - limit,
+    Math.max(0, activeOffset - Math.floor(limit / 2)),
+  );
+  return {
+    ...result,
+    start: result.start + offset,
+    rows: result.rows.slice(offset, offset + limit),
+  };
+}
+
+function dataGridQueryActiveId(options: DataGridRowsInput): UIKey | undefined {
+  return options.activeId ?? dataGridIdentityQuery(options)?.activeId;
+}
+
+function dataGridQuerySelectedId(options: DataGridRowsInput): UIKey | undefined {
+  return options.selectedId ?? dataGridIdentityQuery(options)?.selectedId;
+}
+
+function dataGridIdentityQuery(options: DataGridRowsInput) {
+  const snapshot = options.querySnapshot;
+  if (snapshot === undefined) return undefined;
+  return snapshot.retainedQuery ?? snapshot.query;
 }
 
 function assertEagerQueryBound(
@@ -254,11 +314,18 @@ export function validateDataGridRowAuthority(
   rows: readonly DataGridRow[] | undefined,
   source: DataGridSource | undefined,
   dataSource: DataGridSource | undefined,
+  queryResource?: unknown,
 ): void {
   if (source !== undefined && dataSource !== undefined) {
     throw new TypeError("DataGrid source cannot be combined with dataSource");
   }
   if (rows !== undefined && (source !== undefined || dataSource !== undefined)) {
     throw new TypeError("DataGrid rows cannot be combined with source or dataSource");
+  }
+  if (queryResource !== undefined && (source !== undefined || dataSource !== undefined)) {
+    throw new TypeError("DataGrid queryResource cannot be combined with source or dataSource");
+  }
+  if (rows !== undefined && queryResource !== undefined) {
+    throw new TypeError("DataGrid rows cannot be combined with queryResource");
   }
 }
