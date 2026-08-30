@@ -23,6 +23,8 @@ interface DetachedNativeFacadeResources {
   readonly disposeReconciler: () => void;
   readonly disposeSession: () => void;
   readonly onError: (error: unknown) => void;
+  readonly onFailure?: () => void;
+  readonly onRouteSettled?: (error: unknown) => void;
   readonly release: () => void;
 }
 
@@ -75,6 +77,53 @@ export interface NativeFacadeRouteWaitOptions {
 interface NativeFacadeSession {
   readonly isDisposed: () => boolean;
   readonly dispose: () => void;
+}
+
+interface NativeFacadeDisposable {
+  readonly dispose: () => void;
+}
+
+export interface NativeFacadeFinalResourceOptions {
+  readonly clearFinalState: () => void;
+  readonly reconciler: NativeFacadeDisposable | null;
+  readonly orchestrator: object | null;
+  readonly currentOrchestrator: () => object | null;
+  readonly disposeReconciler: (reconciler: NativeFacadeDisposable) => void;
+  readonly clearReconcilerIfCurrent: (reconciler: NativeFacadeDisposable) => void;
+  readonly session: NativeFacadeSession | null;
+  readonly disposeSession: (
+    session: NativeFacadeSession,
+    onError: (error: unknown) => void,
+  ) => boolean;
+  readonly clearSessionIfCurrent: (session: NativeFacadeSession) => void;
+  readonly recordError: (error: unknown) => void;
+}
+
+export function disposeNativeFacadeFinalResources(
+  options: NativeFacadeFinalResourceOptions,
+  failures: unknown[],
+): void {
+  options.clearFinalState();
+  const { reconciler } = options;
+  if (options.orchestrator === null && reconciler !== null) {
+    try {
+      options.disposeReconciler(reconciler);
+      options.clearReconcilerIfCurrent(reconciler);
+    } catch (error: unknown) {
+      failures.push(error);
+      options.recordError(error);
+    }
+  } else if (options.orchestrator !== null && options.currentOrchestrator() === null) {
+    if (reconciler !== null) options.clearReconcilerIfCurrent(reconciler);
+  }
+  const { session } = options;
+  if (session !== null) {
+    const disposed = options.disposeSession(session, (error: unknown) => {
+      failures.push(error);
+      options.recordError(error);
+    });
+    if (disposed) options.clearSessionIfCurrent(session);
+  }
 }
 
 const DEFAULT_NATIVE_FACADE_ROUTE_TIMEOUT_MS = 50;
@@ -328,20 +377,44 @@ export async function awaitNativeFacadeRoute(
 export function disposeNativeFacadeSession(
   session: NativeFacadeSession | null,
   onError: (error: unknown) => void,
-): void {
-  if (session === null) return;
+): boolean {
+  if (session === null) return true;
   let disposed = false;
   try {
     disposed = session.isDisposed();
   } catch (error: unknown) {
     reportNativeFacadeError(onError, error, "native facade session state inspection failed");
   }
-  if (disposed) return;
+  if (disposed) return true;
   try {
     session.dispose();
   } catch (error: unknown) {
     reportNativeFacadeError(onError, error, "native facade session disposal failed");
+    try {
+      disposed = session.isDisposed();
+    } catch (stateError: unknown) {
+      reportNativeFacadeError(
+        onError,
+        stateError,
+        "native facade session state inspection failed after disposal",
+      );
+    }
+    return disposed;
   }
+  try {
+    disposed = session.isDisposed();
+  } catch (error: unknown) {
+    reportNativeFacadeError(onError, error, "native facade session state inspection failed");
+    return false;
+  }
+  if (!disposed) {
+    reportNativeFacadeError(
+      onError,
+      new Error("native facade session remained active after disposal"),
+      "native facade session disposal did not complete",
+    );
+  }
+  return disposed;
 }
 
 /**
@@ -358,33 +431,69 @@ export function detachNativeFacadeResources(
     disposeReconciler,
     disposeSession,
     onError,
+    onFailure,
+    onRouteSettled,
     release,
   } = resources;
+  const notifyFailure = (): void => notifyDetachedFailure(onFailure, onError);
+  const notifyRouteSettled = (error: unknown): void => {
+    try {
+      onRouteSettled?.(error);
+    } catch (observerError: unknown) {
+      notifyFailure();
+      reportNativeFacadeError(onError, observerError, "native facade route observer failed");
+    }
+  };
   try {
     // A callback may never settle, but its rejection still needs an observer.
     // Do not capture the resource bundle in this promise: it is the quarantine
     // boundary for semantic callback state only.
-    void routeBridge.whenSettled().catch(() => undefined);
+    const routeSettlement = routeBridge.whenSettled();
+    void routeSettlement.then(
+      () => {
+        notifyRouteSettled(null);
+        return undefined;
+      },
+      (error: unknown) => {
+        notifyRouteSettled(error);
+        return undefined;
+      },
+    );
   } catch (error: unknown) {
+    notifyFailure();
     reportNativeFacadeError(onError, error, "native facade route observer failed");
   }
   try {
     release();
   } catch (error: unknown) {
+    notifyFailure();
     reportNativeFacadeError(onError, error, "native facade detached release failed");
   }
   return (async (): Promise<void> => {
     try {
       await disposeOrchestrator?.();
     } catch (error: unknown) {
+      notifyFailure();
       reportNativeFacadeError(onError, error, "native facade orchestrator disposal failed");
     }
     for (const dispose of [disposeSource, disposeReconciler, disposeSession]) {
       try {
         dispose();
       } catch (error: unknown) {
+        notifyFailure();
         reportNativeFacadeError(onError, error, "native facade detached resource disposal failed");
       }
     }
   })();
+}
+
+function notifyDetachedFailure(
+  onFailure: DetachedNativeFacadeResources["onFailure"],
+  onError: (error: unknown) => void,
+): void {
+  try {
+    onFailure?.();
+  } catch (error: unknown) {
+    reportNativeFacadeError(onError, error, "native facade detached failure observer failed");
+  }
 }

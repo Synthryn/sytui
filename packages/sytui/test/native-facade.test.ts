@@ -71,6 +71,11 @@ function requireError(value: unknown): Error {
   return value;
 }
 
+function requireAggregateError(value: unknown): AggregateError {
+  if (!(value instanceof AggregateError)) throw new Error("expected aggregate disposal failure");
+  return value;
+}
+
 describe("native public facade bridge", () => {
   it("commits source updates and suppresses duplicate resizes through one native session", async () => {
     const listener = { current: null as (() => void) | null };
@@ -959,6 +964,8 @@ describe("native public facade bridge", () => {
       await expect(repeatedClose).resolves.toBe(cause);
 
       release.resolve();
+      await vi.runAllTimersAsync();
+      await expect(attached.close()).resolves.toMatchObject({ outcome: "failed" });
       expect(session.isDisposed()).toBe(true);
       expect(bridge.session).toBe(null);
       await interaction.close();
@@ -1411,6 +1418,67 @@ describe("native public facade bridge", () => {
     session.disposeError = new Error("native disposal failed");
     await expect(bridge.dispose()).rejects.toThrow("native disposal failed");
     expect(bridge.disposed).toBe(true);
+
+    session.disposeError = null;
+    await expect(bridge.dispose()).resolves.toBeUndefined();
+    expect(session.isDisposed()).toBe(true);
+  });
+
+  it("retries disposal after a transient output failure", async () => {
+    const session = new FakeNativeSession();
+    const outputFailure = new Error("native output failed");
+    let outputSequence = 0;
+    let writeOutput = (bytes: Uint8Array): NodeHostWriteReceipt => {
+      outputSequence += 1;
+      return nativeOutputReceipt(bytes, outputSequence);
+    };
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+      onOutput: (bytes): NodeHostWriteReceipt => writeOutput(bytes),
+    });
+
+    await bridge.start();
+    writeOutput = () => {
+      throw outputFailure;
+    };
+    session.output.push(Uint8Array.of(1));
+    await expect(bridge.flush()).rejects.toThrow("native output failed");
+
+    writeOutput = (bytes): NodeHostWriteReceipt => {
+      outputSequence += 1;
+      return nativeOutputReceipt(bytes, outputSequence);
+    };
+    await expect(bridge.dispose()).rejects.toThrow("native output failed");
+    await expect(bridge.dispose()).resolves.toBeUndefined();
+    expect(session.isDisposed()).toBe(true);
+  });
+
+  it("returns a typed run receipt when final native cleanup fails", async () => {
+    const session = new FakeNativeSession();
+    const disposalFailure = new Error("native disposal failed");
+    session.disposeError = disposalFailure;
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+    });
+    const fixture = appFixture("closed");
+    const attached = attachNativeFacade(fixture.app, bridge);
+
+    const receipt = await attached.run();
+
+    expect(receipt.close.outcome).toBe("failed");
+    expect(receipt.close.issues).toContainEqual(
+      expect.objectContaining({
+        error: disposalFailure,
+        outcome: "failed",
+        stage: "session",
+      }),
+    );
+    expect(fixture.state()).toBe("closed");
+    expect(session.isDisposed()).toBe(true);
   });
 
   it("returns a failed close report after native disposal completes with an error", async () => {
@@ -1439,6 +1507,53 @@ describe("native public facade bridge", () => {
     ]);
     expect(report.steps).toContainEqual({ stage: "session", outcome: "failed" });
     expect(fixture.state()).toBe("closed");
+  });
+
+  it("retains a failed source unsubscribe for a later disposal retry", async () => {
+    const listener = { current: null as (() => void) | null };
+    const unsubscribeFailure = new Error("source unsubscribe failed");
+    let unsubscribeAttempts = 0;
+    const unsubscribeActions: Array<() => void> = [
+      () => {
+        throw unsubscribeFailure;
+      },
+      () => {
+        throw unsubscribeFailure;
+      },
+      () => {
+        listener.current = null;
+      },
+    ];
+    const source: AppSource<null> = {
+      getSnapshot: () => null,
+      subscribe: (next) => {
+        listener.current = next;
+        return () => {
+          unsubscribeAttempts += 1;
+          unsubscribeActions.shift()?.();
+        };
+      },
+      render: () => element,
+      dispose: () => undefined,
+    };
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source,
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+    });
+
+    await bridge.start();
+    const firstFailure = await bridge.dispose().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(requireAggregateError(firstFailure).errors).toContain(unsubscribeFailure);
+    expect(listener.current).not.toBeNull();
+
+    await expect(bridge.dispose()).resolves.toBeUndefined();
+    expect(listener.current).toBeNull();
+    expect(unsubscribeAttempts).toBe(3);
   });
 
   it("joins native teardown before starting public cleanup", async () => {

@@ -176,7 +176,7 @@ describe("sytui run lifecycle cancellation", () => {
     await expect(withTimeout(running)).resolves.toMatchObject({
       outcome: "terminated",
       signal: "SIGTERM",
-      close: { outcome: "closed" },
+      close: { outcome: "uncertain" },
     });
     expect(processHooks.listenerCount("SIGINT")).toBe(0);
     expect(processHooks.listenerCount("SIGTERM")).toBe(0);

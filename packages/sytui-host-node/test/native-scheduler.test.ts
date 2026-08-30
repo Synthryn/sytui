@@ -1037,7 +1037,7 @@ describe("native slice scheduler", () => {
     expect(fixture.committed).toHaveLength(0);
   });
 
-  it("attempts both disposal stages and retains failures", async () => {
+  it("retries each disposal stage after a transient failure", async () => {
     const fixture = fakeSession([]);
     const clearFailure = new Error("wake clear failed");
     const disposeFailure = new Error("session dispose failed");
@@ -1058,12 +1058,10 @@ describe("native slice scheduler", () => {
     expect(failing.clearAttempts()).toBe(1);
     expect(failing.disposeAttempts()).toBe(1);
 
-    expect(() => scheduler.dispose()).not.toThrow();
-    expect(failing.clearAttempts()).toBe(1);
-    expect(failing.disposeAttempts()).toBe(1);
-    await expect(scheduler.disposeAsync()).rejects.toBe(failure);
-    expect(failing.clearAttempts()).toBe(1);
-    expect(failing.disposeAttempts()).toBe(1);
+    await expect(scheduler.disposeAsync()).resolves.toBeUndefined();
+    expect(failing.clearAttempts()).toBe(2);
+    expect(failing.disposeAttempts()).toBe(2);
+    expect(fixture.disposed()).toBe(true);
   });
 
   it("awaits the final flush and shares one idempotent disposal operation", async () => {

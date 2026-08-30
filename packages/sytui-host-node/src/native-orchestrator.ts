@@ -33,6 +33,13 @@ import {
 } from "./native-recovery-snapshot.ts";
 import { cloneNativeReconcileReason } from "./native-orchestrator-reason.ts";
 import { isNativeError, isNativeUint8Array, nativeFailure } from "./native-safe.ts";
+import {
+  disposeNativeOrchestratorRemaining,
+  finishImmediateNativeOrchestratorDispose,
+  finishNativeOrchestratorDispose,
+  observeNativeOrchestratorDispose,
+  type NativeOrchestratorDisposalContext,
+} from "./native-orchestrator-disposal.ts";
 
 export interface NativeOrchestratorSourceChange {
   readonly kind: "controller" | "local-action" | "source" | "stream";
@@ -190,6 +197,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   readonly #onResizeAcknowledged: NativeOrchestratorOptions["onResizeAcknowledged"];
   readonly #onTerminalFailure: NativeOrchestratorOptions["onTerminalFailure"];
   readonly #unsubscribe: () => void;
+  #unsubscribed = false;
   readonly #slice: NativeSliceScheduler;
   #closed = false;
   #pending = 0;
@@ -205,6 +213,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   #disposeOperation: Promise<void> | null = null;
   #runOperation: Promise<void> | null = null;
   #terminalFailure: unknown = null;
+  #sourceDisposed = false;
+  #reconcilerDisposed = false;
+  #callbackRegistryClosed = false;
   // Keep a replayed resize separate from a successor until its acknowledgement succeeds.
   #resizeInFlight: NativeOrchestratorPendingResize | null = null;
   readonly #recoveryFence: NativeRecoveryFence<NativeOrchestratorReconcileReason>;
@@ -425,15 +436,19 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#pending = 0;
     this.#scheduled = false;
     this.#clearRecoveryState();
-    try {
-      this.#unsubscribe();
-    } catch (error: unknown) {
-      this.#recordError(error);
+    const failures: unknown[] = [];
+    if (!this.#unsubscribed) {
+      try {
+        this.#unsubscribe();
+        this.#unsubscribed = true;
+      } catch (error: unknown) {
+        failures.push(error);
+        this.#recordError(error);
+      }
     }
     this.#removeAbortListener?.();
     this.#removeAbortListener = null;
     if (!this.#slice.active) {
-      const failures: unknown[] = [];
       try {
         this.#slice.dispose();
       } catch (error: unknown) {
@@ -441,21 +456,32 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         this.#recordError(error);
       }
       if (this.#runOperation === null && !this.#deferredSessionDispose) {
-        failures.push(...this.disposeRemaining());
-        const operation = aggregateDisposeFailures(failures);
-        this.#disposeOperation = operation === null ? Promise.resolve() : Promise.reject(operation);
-        void this.#disposeOperation.catch((error: unknown) => this.#recordError(error));
-        if (operation !== null) throw operation;
-      } else {
-        const operation = this.finishDispose(failures);
+        if (failures.length > 0) {
+          failures.push(...disposeNativeOrchestratorRemaining(this.#disposalContext()));
+          const failure = aggregateDisposeFailures(failures);
+          const operation = failure === null ? Promise.resolve() : Promise.reject(failure);
+          observeNativeOrchestratorDispose(operation, this.#disposalContext());
+          if (failure !== null) throw failure;
+        }
+        const sliceOperation = this.#slice.disposeAsync();
+        const remaining = disposeNativeOrchestratorRemaining(this.#disposalContext());
+        const operation = finishImmediateNativeOrchestratorDispose(
+          sliceOperation,
+          remaining,
+          this.#recordError.bind(this),
+        );
         this.#disposeOperation = operation;
-        void operation.catch((error: unknown) => this.#recordError(error));
+        observeNativeOrchestratorDispose(operation, this.#disposalContext());
+      } else {
+        const operation = finishNativeOrchestratorDispose(failures, this.#disposalContext());
+        this.#disposeOperation = operation;
+        observeNativeOrchestratorDispose(operation, this.#disposalContext());
       }
       return;
     }
-    const operation = this.finishDispose();
+    const operation = finishNativeOrchestratorDispose(failures, this.#disposalContext());
     this.#disposeOperation = operation;
-    void operation.catch((error: unknown) => this.#recordError(error));
+    observeNativeOrchestratorDispose(operation, this.#disposalContext());
   }
 
   disposeAsync(): Promise<void> {
@@ -469,54 +495,26 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     return this.#disposeOperation ?? Promise.resolve();
   }
 
-  private async finishDispose(initialFailures: readonly unknown[] = []): Promise<void> {
-    const failures: unknown[] = [...initialFailures];
-    const run = this.#runOperation;
-    if (run !== null) {
-      try {
-        await run;
-      } catch (error: unknown) {
-        failures.push(error);
-        this.#recordError(error);
-      }
-    }
-    try {
-      await this.#slice.disposeAsync();
-    } catch (error: unknown) {
-      failures.push(error);
-      this.#recordError(error);
-    }
-    failures.push(...this.disposeRemaining());
-    this.#resolveIdle?.();
-    this.#resolveIdle = null;
-    this.#idle = null;
-    if (failures.length === 1) throw failures[0];
-    if (failures.length > 1)
-      throw new AggregateError(failures, "native orchestrator disposal failed");
-  }
-
-  private disposeRemaining(): unknown[] {
-    const failures: unknown[] = [];
-    for (const dispose of [
-      () => this.#source.dispose(),
-      () => this.#reconciler.dispose(),
-      () => this.#callbackRegistry?.close(),
-    ]) {
-      try {
-        dispose();
-      } catch (error: unknown) {
-        failures.push(error);
-        // Generic orchestrator users still receive the failure through the
-        // ordinary error observer when they do not own admission settlement.
-        this.#recordError(error);
-      }
-    }
-    this.#resolveIdle?.();
-    this.#resolveIdle = null;
-    this.#idle = null;
-    this.#admission.clear();
-    this.#clearRecoveryState();
-    return failures;
+  #disposalContext(): NativeOrchestratorDisposalContext {
+    return {
+      runOperation: this.#runOperation,
+      disposeSlice: () => this.#slice.disposeAsync(),
+      getDisposeOperation: () => this.#disposeOperation,
+      setDisposeOperation: (operation) => void (this.#disposeOperation = operation),
+      sourceDisposed: this.#sourceDisposed,
+      reconcilerDisposed: this.#reconcilerDisposed,
+      callbackRegistryClosed: this.#callbackRegistryClosed,
+      disposeSource: () => this.#source.dispose(),
+      disposeReconciler: () => this.#reconciler.dispose(),
+      closeCallbackRegistry: () => this.#callbackRegistry?.close(),
+      markSourceDisposed: () => (this.#sourceDisposed = true),
+      markReconcilerDisposed: () => (this.#reconcilerDisposed = true),
+      markCallbackRegistryClosed: () => (this.#callbackRegistryClosed = true),
+      recordError: (error) => this.#recordError(error),
+      settleIdle: () => this.#resolveIdleIfReady(),
+      clearAdmission: () => this.#admission.clear(),
+      clearRecoveryState: () => this.#clearRecoveryState(),
+    };
   }
 
   #request(reason: NativeOrchestratorReconcileReason): void {

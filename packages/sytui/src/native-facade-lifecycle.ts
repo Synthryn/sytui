@@ -40,7 +40,11 @@ export function attachNativeFacade<State>(
       // timeout remains observable through lastError and direct close(), but
       // must not turn the already-requested run into an untyped rejection.
       if (
-        !(activeRuns > 0 && (app.snapshot.state === "closing" || app.snapshot.state === "closed"))
+        !(
+          activeRuns > 0 &&
+          (app.snapshot.state === "closing" || app.snapshot.state === "closed") &&
+          disposalFailureIsObservable(bridge)
+        )
       ) {
         throw cause;
       }
@@ -166,9 +170,8 @@ async function runNativeFacade<State>(
   if (failure !== null) {
     return closeAfterFailure(app, bridge, failure, disposeFailure, appStarted);
   }
-  if (disposeFailure !== null) throw nativeError(disposeFailure);
   if (receipt === null) throw new Error("native facade run completed without a receipt");
-  return receipt;
+  return reconcileNativeRunReceipt(receipt, bridge, disposeFailure);
 }
 
 async function closeWithBridge<State>(
@@ -222,18 +225,17 @@ async function closeWithBridge<State>(
       failures.push(cause);
     }
   }
-  if (bridge.lastError !== null && !failures.includes(bridge.lastError)) {
+  const disposalStatus = nativeFacadeDisposalStatus(bridge);
+  if (
+    disposalStatus !== "complete" &&
+    bridge.lastError !== null &&
+    !containsFailure(failures, bridge.lastError)
+  ) {
     failures.push(bridge.lastError);
-  }
-  if (report === undefined && failures.length === 0) {
-    throw new Error("native facade close completed without a report");
   }
   if (report === undefined) throw new Error("native facade close completed without a report");
   if (failures.length === 0) return report;
-  if (
-    nativeFacadeDisposalStatus(bridge) === "uncertain" ||
-    nativeFacadeDisposalStatus(bridge) === "pending"
-  ) {
+  if (disposalStatus === "uncertain" || disposalStatus === "pending") {
     if (failures.length === 1) throw nativeError(failures[0]);
     throw new AggregateError(failures, "native facade close failed");
   }
@@ -243,24 +245,82 @@ async function closeWithBridge<State>(
 function appendNativeCloseFailures(
   report: SytuiCloseReport,
   failures: readonly unknown[],
+  status: ReturnType<typeof nativeFacadeDisposalStatus> = "failed",
 ): SytuiCloseReport {
+  const uncertain = status === "pending" || status === "uncertain";
+  const issueOutcome = uncertain ? ("uncertain" as const) : ("failed" as const);
   const issues = failures.map((error) =>
-    Object.freeze({ error, outcome: "failed" as const, stage: "session" as const }),
+    Object.freeze({ error, outcome: issueOutcome, stage: "session" as const }),
   );
   const steps = report.steps.map((step) =>
     step.stage === "session" && step.outcome === "completed"
-      ? Object.freeze({ ...step, outcome: "failed" as const })
+      ? Object.freeze({ ...step, outcome: issueOutcome })
       : step,
   );
   if (!steps.some((step) => step.stage === "session")) {
-    steps.push(Object.freeze({ stage: "session" as const, outcome: "failed" as const }));
+    steps.push(Object.freeze({ stage: "session" as const, outcome: issueOutcome }));
   }
   return Object.freeze({
     ...report,
     issues: Object.freeze([...report.issues, ...issues]),
-    outcome: report.outcome === "uncertain" ? "uncertain" : "failed",
+    outcome: uncertain || report.outcome === "uncertain" ? "uncertain" : "failed",
     steps: Object.freeze(steps),
   });
+}
+
+function disposalFailureIsObservable<State>(bridge: NativeFacadeBridge<State>): boolean {
+  const status = nativeFacadeDisposalStatus(bridge);
+  return status === "failed" || status === "uncertain" || bridge.lastError !== null;
+}
+
+function reconcileNativeRunReceipt<State>(
+  receipt: Awaited<ReturnType<SytuiApp<State>["run"]>>,
+  bridge: NativeFacadeBridge<State>,
+  disposalFailure: unknown,
+): Awaited<ReturnType<SytuiApp<State>["run"]>> {
+  const failures: unknown[] = [];
+  if (disposalFailure !== null && disposalFailure !== undefined) failures.push(disposalFailure);
+  const disposalStatus = nativeFacadeDisposalStatus(bridge);
+  if (
+    disposalStatus !== "complete" &&
+    bridge.lastError !== null &&
+    !failures.includes(bridge.lastError)
+  ) {
+    failures.push(bridge.lastError);
+  }
+  if (failures.length === 0 && disposalStatus !== "idle" && disposalStatus !== "complete") {
+    failures.push(new Error(`native facade disposal remains ${disposalStatus}`));
+  }
+  if (failures.length === 0) return receipt;
+  return Object.freeze({
+    ...receipt,
+    close: appendNativeCloseFailures(receipt.close, failures, disposalStatus),
+  });
+}
+
+function containsFailure(failures: readonly unknown[], target: unknown): boolean {
+  return failures.some(
+    (failure) =>
+      containsFailureValue(failure, target, new Set<object>()) ||
+      containsFailureValue(target, failure, new Set<object>()),
+  );
+}
+
+function containsFailureValue(value: unknown, target: unknown, seen: Set<object>): boolean {
+  if (value === target) return true;
+  if (!isNativeError(value) || seen.has(value)) return false;
+  seen.add(value);
+  try {
+    if (
+      value instanceof AggregateError &&
+      value.errors.some((error) => containsFailureValue(error, target, seen))
+    ) {
+      return true;
+    }
+    return "cause" in value && containsFailureValue(value.cause, target, seen);
+  } catch {
+    return false;
+  }
 }
 
 async function closeAfterFailure<State>(
