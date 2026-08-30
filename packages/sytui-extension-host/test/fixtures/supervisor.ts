@@ -8,7 +8,8 @@ import {
 } from "../../src/contracts.ts";
 import { admitComponentHost } from "../../src/policy.ts";
 import { SupervisedComponent } from "../../src/supervised-component.ts";
-import type { ComponentSupervisor } from "../../src/supervisor.ts";
+import { createSupervisorFacade, type ComponentSupervisor } from "../../src/supervisor.ts";
+import { captureExecutionGate } from "../../src/execution-gate.ts";
 
 export function createComponentSupervisorForTest(
   manifest: unknown,
@@ -35,8 +36,25 @@ export function createComponentSupervisorForTest(
       "never",
     );
   }
+  const admittedExecutionGate = captureExecutionGate(executionGate);
+  if (admittedExecutionGate === null) {
+    return componentFailure(
+      "SYTUI_COMPONENT_IMPORT_DENIED",
+      "security-refusal",
+      "component.admit",
+      ["an execution gate with an own data run method"],
+      ["missing, inherited, or accessor execution gate run method"],
+      "provide a host-owned execution gate with an own data run method",
+      { instanceId: admission.value.manifest.instanceId },
+      "never",
+    );
+  }
   const clock = options.clock ?? {
     now: (): number => options.nowEpochMs ?? Date.now(),
   };
-  return componentSuccess(new SupervisedComponent(admission.value, runner, executionGate, clock));
+  return componentSuccess(
+    createSupervisorFacade(
+      new SupervisedComponent(admission.value, runner, admittedExecutionGate, clock),
+    ),
+  );
 }

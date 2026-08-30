@@ -87,7 +87,7 @@ class SharedResidentMemoryMonitor {
     onViolation: () => void,
     onUnavailable: (cause: Error) => void,
   ): (() => void) | null {
-    const reservation = this.reserve();
+    const reservation = reserveResidentMemoryMonitor();
     if (reservation === null) return null;
     const release = reservation.attach(
       pid,
@@ -137,6 +137,30 @@ class SharedResidentMemoryMonitor {
 }
 
 export const SHARED_RESIDENT_MEMORY_MONITOR = new SharedResidentMemoryMonitor();
+
+const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
+const REFLECT_APPLY = Reflect.apply;
+type ResidentMemoryMonitorReserve = (
+  this: SharedResidentMemoryMonitor,
+) => ResidentMemoryMonitorReservation | null;
+const RESIDENT_MEMORY_MONITOR_RESERVE: ResidentMemoryMonitorReserve = (() => {
+  const method: unknown = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
+    SharedResidentMemoryMonitor.prototype,
+    "reserve",
+  )?.value;
+  if (!isResidentMemoryMonitorReserve(method)) {
+    throw new TypeError("the resident memory monitor reservation operation is unavailable");
+  }
+  return method;
+})();
+
+function isResidentMemoryMonitorReserve(value: unknown): value is ResidentMemoryMonitorReserve {
+  return typeof value === "function";
+}
+
+export function reserveResidentMemoryMonitor(): ResidentMemoryMonitorReservation | null {
+  return REFLECT_APPLY(RESIDENT_MEMORY_MONITOR_RESERVE, SHARED_RESIDENT_MEMORY_MONITOR, []);
+}
 
 async function residentMemorySnapshot(
   accounting: ResidentMemoryAccounting,

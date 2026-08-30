@@ -41,6 +41,10 @@ import { runnerBudget } from "./policy.ts";
 import { copyRunnerCapabilityScopes, copyRunnerStringList } from "./runner-input.ts";
 import { immutableArray, immutableRecord } from "./detached-record.ts";
 
+const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
+const REFLECT_APPLY = Reflect.apply;
+const REFLECT_DEFINE_PROPERTY = Reflect.defineProperty;
+
 export class SupervisedComponent extends SupervisedComponentBase {
   readonly #runnerFactory: ComponentRunnerFactory | undefined;
 
@@ -53,6 +57,7 @@ export class SupervisedComponent extends SupervisedComponentBase {
   ) {
     super(admission, runner, executionGate, clock);
     this.#runnerFactory = runnerFactory;
+    bindSupervisedComponentMethods(this);
   }
 
   start(): Promise<ComponentHostResult<ComponentStartReceipt>> {
@@ -668,5 +673,135 @@ export class SupervisedComponent extends SupervisedComponentBase {
       ids.push(task.taskId);
     }
     return componentSuccess(tasks);
+  }
+}
+
+type SupervisedComponentMethodName =
+  | "start"
+  | "dispatch"
+  | "completeTask"
+  | "cancelTask"
+  | "restart"
+  | "close";
+
+type SupervisedComponentBoundMethodName =
+  | SupervisedComponentMethodName
+  | "startOperation"
+  | "dispatchOperation"
+  | "restartOperation"
+  | "closeOperation"
+  | "startRunner"
+  | "runGate"
+  | "validateUsage"
+  | "validateOutputAuthority"
+  | "validateTasks";
+
+type CapturedSupervisedComponentMethod =
+  | SupervisedComponent["start"]
+  | SupervisedComponent["dispatch"]
+  | SupervisedComponent["completeTask"]
+  | SupervisedComponent["cancelTask"]
+  | SupervisedComponent["restart"]
+  | SupervisedComponent["close"];
+
+/** Capture lifecycle operations in their defining module before consumer code runs. */
+export const SUPERVISED_COMPONENT_START = captureSupervisedComponentMethod("start");
+export const SUPERVISED_COMPONENT_DISPATCH = captureSupervisedComponentMethod("dispatch");
+export const SUPERVISED_COMPONENT_COMPLETE_TASK = captureSupervisedComponentMethod("completeTask");
+export const SUPERVISED_COMPONENT_CANCEL_TASK = captureSupervisedComponentMethod("cancelTask");
+export const SUPERVISED_COMPONENT_RESTART = captureSupervisedComponentMethod("restart");
+export const SUPERVISED_COMPONENT_CLOSE = captureSupervisedComponentMethod("close");
+
+function captureSupervisedComponentMethod(name: "start"): SupervisedComponent["start"];
+function captureSupervisedComponentMethod(name: "dispatch"): SupervisedComponent["dispatch"];
+function captureSupervisedComponentMethod(
+  name: "completeTask",
+): SupervisedComponent["completeTask"];
+function captureSupervisedComponentMethod(name: "cancelTask"): SupervisedComponent["cancelTask"];
+function captureSupervisedComponentMethod(name: "restart"): SupervisedComponent["restart"];
+function captureSupervisedComponentMethod(name: "close"): SupervisedComponent["close"];
+function captureSupervisedComponentMethod(
+  name: SupervisedComponentMethodName,
+): CapturedSupervisedComponentMethod {
+  const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(SupervisedComponent.prototype, name);
+  const method: unknown = descriptor?.value;
+  if (!isCapturedSupervisedComponentMethod(method)) {
+    throw new TypeError(`the supervised Component ${name} method is unavailable`);
+  }
+  return method;
+}
+
+function isCapturedSupervisedComponentMethod(
+  value: unknown,
+): value is CapturedSupervisedComponentMethod {
+  return typeof value === "function";
+}
+
+const SUPERVISED_COMPONENT_BOUND_METHODS: Readonly<
+  Record<SupervisedComponentBoundMethodName, unknown>
+> = {
+  start: captureSupervisedComponentBoundMethod("start"),
+  dispatch: captureSupervisedComponentBoundMethod("dispatch"),
+  completeTask: captureSupervisedComponentBoundMethod("completeTask"),
+  cancelTask: captureSupervisedComponentBoundMethod("cancelTask"),
+  restart: captureSupervisedComponentBoundMethod("restart"),
+  close: captureSupervisedComponentBoundMethod("close"),
+  startOperation: captureSupervisedComponentBoundMethod("startOperation"),
+  dispatchOperation: captureSupervisedComponentBoundMethod("dispatchOperation"),
+  restartOperation: captureSupervisedComponentBoundMethod("restartOperation"),
+  closeOperation: captureSupervisedComponentBoundMethod("closeOperation"),
+  startRunner: captureSupervisedComponentBoundMethod("startRunner"),
+  runGate: captureSupervisedComponentBoundMethod("runGate"),
+  validateUsage: captureSupervisedComponentBoundMethod("validateUsage"),
+  validateOutputAuthority: captureSupervisedComponentBoundMethod("validateOutputAuthority"),
+  validateTasks: captureSupervisedComponentBoundMethod("validateTasks"),
+};
+const SUPERVISED_COMPONENT_BOUND_METHOD_NAMES: readonly SupervisedComponentBoundMethodName[] = [
+  "start",
+  "dispatch",
+  "completeTask",
+  "cancelTask",
+  "restart",
+  "close",
+  "startOperation",
+  "dispatchOperation",
+  "restartOperation",
+  "closeOperation",
+  "startRunner",
+  "runGate",
+  "validateUsage",
+  "validateOutputAuthority",
+  "validateTasks",
+];
+
+function captureSupervisedComponentBoundMethod(name: SupervisedComponentBoundMethodName): unknown {
+  const method: unknown = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
+    SupervisedComponent.prototype,
+    name,
+  )?.value;
+  if (typeof method !== "function") {
+    throw new TypeError(`the supervised Component ${name} method is unavailable`);
+  }
+  return method;
+}
+
+function bindSupervisedComponentMethods(component: SupervisedComponent): void {
+  for (const methodName of SUPERVISED_COMPONENT_BOUND_METHOD_NAMES) {
+    const method = SUPERVISED_COMPONENT_BOUND_METHODS[methodName];
+    if (typeof method !== "function") {
+      throw new TypeError(`the supervised Component ${methodName} method is unavailable`);
+    }
+    const bound = (...argumentsList: readonly unknown[]): unknown =>
+      REFLECT_APPLY(method, component, argumentsList);
+    if (
+      !REFLECT_DEFINE_PROPERTY(component, methodName, {
+        configurable: false,
+        enumerable: false,
+        writable: false,
+        value: bound,
+      })
+    ) {
+      throw new TypeError(`the supervised Component ${methodName} method could not be installed`);
+    }
   }
 }

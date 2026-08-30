@@ -20,6 +20,10 @@ import {
 import { parseTaskSettlement } from "./protocol.ts";
 import { SlidingWindowRateLimit } from "./rate-limit.ts";
 
+const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
+const REFLECT_APPLY = Reflect.apply;
+const REFLECT_DEFINE_PROPERTY = Reflect.defineProperty;
+
 export const EMPTY_PRESENTATION: ComponentPresentation = Object.freeze({ kind: "empty" });
 
 export type ComponentRunnerFactory = () => ComponentRunner;
@@ -75,6 +79,7 @@ export class SupervisedComponentBase {
       clock,
       admission.manifest.resourceProfile.restartsPerMinute,
     );
+    bindSupervisedComponentBaseMethods(this);
   }
 
   get snapshot(): ComponentSupervisorSnapshot {
@@ -430,6 +435,143 @@ export class SupervisedComponentBase {
       generation: this.generation.toString(),
     });
   }
+}
+
+type SupervisedComponentBaseMethodName =
+  | "validateFreshness"
+  | "settleTask"
+  | "fail"
+  | "stopRunner"
+  | "bestEffortForceDispose"
+  | "forceDispose"
+  | "cancelPendingForRevisionChange"
+  | "clearTasks"
+  | "openBreaker"
+  | "stateFailure"
+  | "cancelled"
+  | "isCurrentLifecycle"
+  | "enqueueLifecycle"
+  | "closedFailure"
+  | "closePendingFailure"
+  | "breakerFailure"
+  | "identityLabel"
+  | "context"
+  | "runBoundedForceDispose"
+  | "startForceDisposal";
+
+function captureSupervisedComponentBaseMethod(name: SupervisedComponentBaseMethodName): unknown {
+  const method: unknown = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
+    SupervisedComponentBase.prototype,
+    name,
+  )?.value;
+  if (typeof method !== "function") {
+    throw new TypeError(`the supervised Component base ${name} method is unavailable`);
+  }
+  return method;
+}
+
+const SUPERVISED_COMPONENT_BASE_METHODS: Readonly<
+  Record<SupervisedComponentBaseMethodName, unknown>
+> = {
+  validateFreshness: captureSupervisedComponentBaseMethod("validateFreshness"),
+  settleTask: captureSupervisedComponentBaseMethod("settleTask"),
+  fail: captureSupervisedComponentBaseMethod("fail"),
+  stopRunner: captureSupervisedComponentBaseMethod("stopRunner"),
+  bestEffortForceDispose: captureSupervisedComponentBaseMethod("bestEffortForceDispose"),
+  forceDispose: captureSupervisedComponentBaseMethod("forceDispose"),
+  cancelPendingForRevisionChange: captureSupervisedComponentBaseMethod(
+    "cancelPendingForRevisionChange",
+  ),
+  clearTasks: captureSupervisedComponentBaseMethod("clearTasks"),
+  openBreaker: captureSupervisedComponentBaseMethod("openBreaker"),
+  stateFailure: captureSupervisedComponentBaseMethod("stateFailure"),
+  cancelled: captureSupervisedComponentBaseMethod("cancelled"),
+  isCurrentLifecycle: captureSupervisedComponentBaseMethod("isCurrentLifecycle"),
+  enqueueLifecycle: captureSupervisedComponentBaseMethod("enqueueLifecycle"),
+  closedFailure: captureSupervisedComponentBaseMethod("closedFailure"),
+  closePendingFailure: captureSupervisedComponentBaseMethod("closePendingFailure"),
+  breakerFailure: captureSupervisedComponentBaseMethod("breakerFailure"),
+  identityLabel: captureSupervisedComponentBaseMethod("identityLabel"),
+  context: captureSupervisedComponentBaseMethod("context"),
+  runBoundedForceDispose: captureSupervisedComponentBaseMethod("runBoundedForceDispose"),
+  startForceDisposal: captureSupervisedComponentBaseMethod("startForceDisposal"),
+};
+const SUPERVISED_COMPONENT_BASE_METHOD_NAMES: readonly SupervisedComponentBaseMethodName[] = [
+  "validateFreshness",
+  "settleTask",
+  "fail",
+  "stopRunner",
+  "bestEffortForceDispose",
+  "forceDispose",
+  "cancelPendingForRevisionChange",
+  "clearTasks",
+  "openBreaker",
+  "stateFailure",
+  "cancelled",
+  "isCurrentLifecycle",
+  "enqueueLifecycle",
+  "closedFailure",
+  "closePendingFailure",
+  "breakerFailure",
+  "identityLabel",
+  "context",
+  "runBoundedForceDispose",
+  "startForceDisposal",
+];
+
+type SupervisedComponentSnapshotGetter = (
+  this: SupervisedComponentBase,
+) => ComponentSupervisorSnapshot;
+const SUPERVISED_COMPONENT_SNAPSHOT_DESCRIPTOR = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
+  SupervisedComponentBase.prototype,
+  "snapshot",
+);
+const SUPERVISED_COMPONENT_SNAPSHOT_GETTER_DESCRIPTOR =
+  SUPERVISED_COMPONENT_SNAPSHOT_DESCRIPTOR === undefined
+    ? undefined
+    : OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(SUPERVISED_COMPONENT_SNAPSHOT_DESCRIPTOR, "get");
+const SUPERVISED_COMPONENT_SNAPSHOT_GETTER: unknown =
+  SUPERVISED_COMPONENT_SNAPSHOT_GETTER_DESCRIPTOR?.value;
+if (!isSupervisedComponentSnapshotGetter(SUPERVISED_COMPONENT_SNAPSHOT_GETTER)) {
+  throw new TypeError("the supervised Component snapshot getter is unavailable");
+}
+
+/** Captured by the defining module before a consumer can replace the prototype getter. */
+export const SUPERVISED_COMPONENT_SNAPSHOT: SupervisedComponentSnapshotGetter =
+  SUPERVISED_COMPONENT_SNAPSHOT_GETTER;
+
+function bindSupervisedComponentBaseMethods(component: SupervisedComponentBase): void {
+  for (const methodName of SUPERVISED_COMPONENT_BASE_METHOD_NAMES) {
+    defineBoundMethod(component, methodName, SUPERVISED_COMPONENT_BASE_METHODS[methodName]);
+  }
+}
+
+function defineBoundMethod(
+  component: SupervisedComponentBase,
+  name: string,
+  method: unknown,
+): void {
+  if (typeof method !== "function") {
+    throw new TypeError(`the supervised Component base ${name} method is unavailable`);
+  }
+  const bound = (...argumentsList: readonly unknown[]): unknown =>
+    REFLECT_APPLY(method, component, argumentsList);
+  if (
+    !REFLECT_DEFINE_PROPERTY(component, name, {
+      configurable: false,
+      enumerable: false,
+      writable: false,
+      value: bound,
+    })
+  ) {
+    throw new TypeError(`the supervised Component base ${name} method could not be installed`);
+  }
+}
+
+function isSupervisedComponentSnapshotGetter(
+  value: unknown,
+): value is SupervisedComponentSnapshotGetter {
+  return typeof value === "function";
 }
 
 function createStopRequest(

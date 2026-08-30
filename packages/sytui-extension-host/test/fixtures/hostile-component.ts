@@ -35,24 +35,24 @@ export class DeterministicExecutionGate implements ComponentExecutionGate {
     this.#deadlines = [...deadlines];
   }
 
-  async run(
+  readonly run = async (
     limitMicros: number,
     operation: () => Promise<unknown>,
-  ): Promise<ComponentExecutionGateResult> {
+  ): Promise<ComponentExecutionGateResult> => {
     this.limits.push(limitMicros);
     if (this.#deadlines.shift() ?? false) return { kind: "deadline" };
     return { kind: "completed", value: await operation() };
-  }
+  };
 }
 
 export class StopDeadlineExecutionGate implements ComponentExecutionGate {
   readonly limits: number[] = [];
   #calls = 0;
 
-  async run(
+  readonly run = async (
     limitMicros: number,
     operation: () => Promise<unknown>,
-  ): Promise<ComponentExecutionGateResult> {
+  ): Promise<ComponentExecutionGateResult> => {
     this.limits.push(limitMicros);
     this.#calls += 1;
     if (this.#calls === 1) return { kind: "completed", value: await operation() };
@@ -61,33 +61,33 @@ export class StopDeadlineExecutionGate implements ComponentExecutionGate {
       return { kind: "deadline" };
     }
     return { kind: "completed", value: await operation() };
-  }
+  };
 }
 
 export class StopAndForceDisposeDeadlineExecutionGate implements ComponentExecutionGate {
   readonly limits: number[] = [];
   #calls = 0;
 
-  async run(
+  readonly run = async (
     limitMicros: number,
     operation: () => Promise<unknown>,
-  ): Promise<ComponentExecutionGateResult> {
+  ): Promise<ComponentExecutionGateResult> => {
     this.limits.push(limitMicros);
     this.#calls += 1;
     if (this.#calls === 1) return { kind: "completed", value: await operation() };
     void operation().catch(() => undefined);
     return { kind: "deadline" };
-  }
+  };
 }
 
 export class StopAndForceDisposeDeadlineThenCompletionExecutionGate implements ComponentExecutionGate {
   readonly limits: number[] = [];
   #calls = 0;
 
-  async run(
+  readonly run = async (
     limitMicros: number,
     operation: () => Promise<unknown>,
-  ): Promise<ComponentExecutionGateResult> {
+  ): Promise<ComponentExecutionGateResult> => {
     this.limits.push(limitMicros);
     this.#calls += 1;
     if (this.#calls === 1) return { kind: "completed", value: await operation() };
@@ -96,17 +96,17 @@ export class StopAndForceDisposeDeadlineThenCompletionExecutionGate implements C
       return { kind: "deadline" };
     }
     return { kind: "completed", value: await operation() };
-  }
+  };
 }
 
 export class StartStopAndForceDisposeDeadlineThenCompletionExecutionGate implements ComponentExecutionGate {
   readonly limits: number[] = [];
   #calls = 0;
 
-  async run(
+  readonly run = async (
     limitMicros: number,
     operation: () => Promise<unknown>,
-  ): Promise<ComponentExecutionGateResult> {
+  ): Promise<ComponentExecutionGateResult> => {
     this.limits.push(limitMicros);
     this.#calls += 1;
     if (this.#calls <= 5) {
@@ -114,17 +114,17 @@ export class StartStopAndForceDisposeDeadlineThenCompletionExecutionGate impleme
       return { kind: "deadline" };
     }
     return { kind: "completed", value: await operation() };
-  }
+  };
 }
 
 export class StopFailureThenForceDisposeDeadlineExecutionGate implements ComponentExecutionGate {
   readonly limits: number[] = [];
   #calls = 0;
 
-  async run(
+  readonly run = async (
     limitMicros: number,
     operation: () => Promise<unknown>,
-  ): Promise<ComponentExecutionGateResult> {
+  ): Promise<ComponentExecutionGateResult> => {
     this.limits.push(limitMicros);
     this.#calls += 1;
     if (this.#calls === 3) {
@@ -132,17 +132,17 @@ export class StopFailureThenForceDisposeDeadlineExecutionGate implements Compone
       return { kind: "deadline" };
     }
     return { kind: "completed", value: await operation() };
-  }
+  };
 }
 
 export class DeadlineThenCompletionExecutionGate implements ComponentExecutionGate {
   readonly limits: number[] = [];
   #calls = 0;
 
-  run(
+  readonly run = (
     limitMicros: number,
     operation: () => Promise<unknown>,
-  ): Promise<ComponentExecutionGateResult> {
+  ): Promise<ComponentExecutionGateResult> => {
     this.limits.push(limitMicros);
     this.#calls += 1;
     if (this.#calls === 1) {
@@ -150,20 +150,20 @@ export class DeadlineThenCompletionExecutionGate implements ComponentExecutionGa
       return Promise.resolve({ kind: "deadline" });
     }
     return operation().then((value) => ({ kind: "completed", value }));
-  }
+  };
 }
 
 export class AlwaysDeadlineExecutionGate implements ComponentExecutionGate {
   readonly limits: number[] = [];
 
-  run(
+  readonly run = (
     limitMicros: number,
     operation: () => Promise<unknown>,
-  ): Promise<ComponentExecutionGateResult> {
+  ): Promise<ComponentExecutionGateResult> => {
     this.limits.push(limitMicros);
     void operation().catch(() => undefined);
     return Promise.resolve({ kind: "deadline" });
-  }
+  };
 }
 
 export class HostileComponentRunner implements ComponentRunner {

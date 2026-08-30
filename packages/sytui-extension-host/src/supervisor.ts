@@ -1,10 +1,4 @@
-import {
-  SYTUI_CORE_REVISION,
-  isContractIdentifier,
-  isSha256Digest,
-  normalizeJsonValue,
-  serializeCanonicalJson,
-} from "@sytui/spec";
+import { SYTUI_CORE_REVISION, isContractIdentifier, isSha256Digest } from "@sytui/spec";
 import {
   componentFailure,
   componentSuccess,
@@ -24,8 +18,17 @@ import {
   type ComponentSupervisorSnapshot,
 } from "./contracts.ts";
 import { admitComponentHost, admissionOptionsValue, trustedArtifactValue } from "./policy.ts";
-import { SupervisedComponent } from "./supervised-component.ts";
 import {
+  SUPERVISED_COMPONENT_CANCEL_TASK,
+  SUPERVISED_COMPONENT_CLOSE,
+  SUPERVISED_COMPONENT_COMPLETE_TASK,
+  SUPERVISED_COMPONENT_DISPATCH,
+  SUPERVISED_COMPONENT_RESTART,
+  SUPERVISED_COMPONENT_START,
+  SupervisedComponent,
+} from "./supervised-component.ts";
+import {
+  bindProcessComponentRunner,
   ProcessComponentRunner,
   processResourceProfileViolation,
   type ProcessRunnerOptions,
@@ -40,11 +43,27 @@ import {
   isDetachedArray,
   type JsonPreflightLimits,
 } from "./detached-record.ts";
-import { decodeCanonicalBase64, encodeUtf8, sha256Hex } from "./trusted-bytes.ts";
+import { decodeCanonicalBase64, sha256Hex } from "./trusted-bytes.ts";
+import { SUPERVISED_COMPONENT_SNAPSHOT } from "./supervisor-base.ts";
+import { canonicalManifestDigest } from "./canonical-manifest.ts";
+import { captureExecutionGate } from "./execution-gate.ts";
 
 const SYSTEM_CLOCK: ComponentHostClock = { now: (): number => Date.now() };
 const REFLECT_APPLY = Reflect.apply;
 const STRING_CHAR_CODE_AT = String.prototype["charCodeAt"];
+const OBJECT_DEFINE_PROPERTY = Object.defineProperty;
+const OBJECT_PREVENT_EXTENSIONS = Object.preventExtensions;
+const OBJECT_SET_PROTOTYPE_OF = Object.setPrototypeOf;
+
+type CapturedSupervisedComponentMethod =
+  | SupervisedComponent["start"]
+  | SupervisedComponent["dispatch"]
+  | SupervisedComponent["completeTask"]
+  | SupervisedComponent["cancelTask"]
+  | SupervisedComponent["restart"]
+  | SupervisedComponent["close"];
+
+type SupervisedComponentSnapshotGetter = typeof SUPERVISED_COMPONENT_SNAPSHOT;
 
 const COMPONENT_RUNNER_HANDLE_TOKEN = {};
 let readRunnerHandleBinding: (candidate: ComponentRunnerHandle) => RunnerHandleRecord | null = () =>
@@ -89,6 +108,50 @@ export interface ComponentSupervisor {
   close(): Promise<ComponentHostResult<ComponentCloseReceipt>>;
 }
 
+function applyCaptured(
+  target: SupervisedComponent["start"],
+  component: SupervisedComponent,
+  argumentsList: readonly [],
+): ReturnType<SupervisedComponent["start"]>;
+function applyCaptured(
+  target: SupervisedComponent["dispatch"],
+  component: SupervisedComponent,
+  argumentsList: readonly [unknown],
+): ReturnType<SupervisedComponent["dispatch"]>;
+function applyCaptured(
+  target: SupervisedComponent["completeTask"],
+  component: SupervisedComponent,
+  argumentsList: readonly [unknown],
+): ReturnType<SupervisedComponent["completeTask"]>;
+function applyCaptured(
+  target: SupervisedComponent["cancelTask"],
+  component: SupervisedComponent,
+  argumentsList: readonly [unknown],
+): ReturnType<SupervisedComponent["cancelTask"]>;
+function applyCaptured(
+  target: SupervisedComponent["restart"],
+  component: SupervisedComponent,
+  argumentsList: readonly [],
+): ReturnType<SupervisedComponent["restart"]>;
+function applyCaptured(
+  target: SupervisedComponent["close"],
+  component: SupervisedComponent,
+  argumentsList: readonly [],
+): ReturnType<SupervisedComponent["close"]>;
+function applyCaptured(
+  target: SupervisedComponentSnapshotGetter,
+  component: SupervisedComponent,
+  argumentsList: readonly [],
+): ComponentSupervisorSnapshot;
+function applyCaptured(
+  target: CapturedSupervisedComponentMethod | typeof SUPERVISED_COMPONENT_SNAPSHOT,
+  component: SupervisedComponent,
+  argumentsList: readonly unknown[],
+): unknown {
+  const result: unknown = REFLECT_APPLY(target, component, argumentsList);
+  return result;
+}
+
 function newRunnerHandle(binding: RunnerHandleRecord): ComponentRunnerHandle {
   return new ComponentRunnerHandle(COMPONENT_RUNNER_HANDLE_TOKEN, binding);
 }
@@ -116,9 +179,11 @@ export function loadComponentRunnerHandle(artifactValue: unknown): ComponentRunn
       if (!sameTrustedArtifact(artifact, trustedArtifact)) {
         throw new Error("the Component artifact changed before process startup");
       }
-      return new ProcessComponentRunner(
-        trustedArtifact.artifactBytes,
-        copyProcessRunnerOptions(options),
+      return bindProcessComponentRunner(
+        new ProcessComponentRunner(
+          trustedArtifact.artifactBytes,
+          copyProcessRunnerOptions(options),
+        ),
       );
     },
   });
@@ -192,18 +257,26 @@ function createSupervisor(
       "never",
     );
   }
+  return createAdmittedSupervisor(admission.value, runnerHandle, executionGate);
+}
+
+function createAdmittedSupervisor(
+  admission: ComponentHostAdmission,
+  runnerHandle: RunnerHandleRecord,
+  executionGate: ComponentExecutionGate,
+): ComponentHostResult<ComponentSupervisor> {
   const currentPlatform = currentPlatformIdentifier();
   if (
-    !containsString(admission.value.manifest.platforms, "universal") &&
-    !containsString(admission.value.manifest.platforms, currentPlatform)
+    !containsString(admission.manifest.platforms, "universal") &&
+    !containsString(admission.manifest.platforms, currentPlatform)
   ) {
     return trustFailure(
-      admission.value.manifest,
+      admission.manifest,
       `a Component published for current platform ${currentPlatform} or universal`,
-      joinStrings(admission.value.manifest.platforms, ","),
+      joinStrings(admission.manifest.platforms, ","),
     );
   }
-  const trustedArtifact = parseTrustedArtifact(trustedArtifactValue(admission.value.policy));
+  const trustedArtifact = parseTrustedArtifact(trustedArtifactValue(admission.policy));
   if (trustedArtifact === null) {
     return componentFailure(
       "SYTUI_COMPONENT_IMPORT_DENIED",
@@ -212,7 +285,7 @@ function createSupervisor(
       ["a closed trusted artifact record"],
       ["malformed trusted artifact record"],
       "restore the trusted artifact record before startup",
-      { instanceId: admission.value.manifest.instanceId },
+      { instanceId: admission.manifest.instanceId },
       "never",
     );
   }
@@ -224,49 +297,57 @@ function createSupervisor(
       ["a trusted artifact record before production runner instantiation"],
       ["missing trusted artifact record"],
       "load the Component through a trusted artifact loader before startup",
-      { instanceId: admission.value.manifest.instanceId },
+      { instanceId: admission.manifest.instanceId },
       "never",
     );
   }
-  const trust = verifyTrustedArtifact(admission.value.manifest, trustedArtifact, currentPlatform);
+  const trust = verifyTrustedArtifact(admission.manifest, trustedArtifact, currentPlatform);
   if (!trust.ok) return trust;
-  const admissionOptions = admissionOptionsValue(admission.value);
+  const admissionOptions = admissionOptionsValue(admission);
   const clock = admissionOptions.clock ?? {
     now: (): number => admissionOptions.nowEpochMs ?? SYSTEM_CLOCK.now(),
   };
   if (!sameTrustedArtifact(runnerHandle.artifact, trustedArtifact)) {
     return trustFailure(
-      admission.value.manifest,
+      admission.manifest,
       "the runner handle bound to the exact admitted artifact bytes and identity",
       "runner handle artifact mismatch",
     );
   }
-  let isolatedRunner: ComponentRunner;
+  const profile = admission.manifest.resourceProfile;
+  const profileFailure = productionProfileFailure(profile, admission.manifest.instanceId);
+  if (profileFailure !== null) return profileFailure;
+  const admittedExecutionGate = captureExecutionGate(executionGate);
+  if (admittedExecutionGate === null)
+    return executionGateAdmissionFailure(admission.manifest.instanceId);
+  const createProcessOptions = (): ProcessRunnerOptions =>
+    copyProcessRunnerOptions({
+      allowedImports: admission.grant.imports,
+      memoryBytes: profile.memoryBytes,
+      stackBytes: profile.stackBytes,
+      messageBytes: profile.messageBytes,
+      outputBytes: profile.outputBytes,
+    });
+  const runnerSlot = createRunnerSlot();
+  let facade: ComponentSupervisor;
   try {
-    const profile = admission.value.manifest.resourceProfile;
-    const profileFailure = productionProfileFailure(profile, admission.value.manifest.instanceId);
-    if (profileFailure !== null) return profileFailure;
-    const createProcessOptions = (): ProcessRunnerOptions =>
-      copyProcessRunnerOptions({
-        allowedImports: admission.value.grant.imports,
-        memoryBytes: profile.memoryBytes,
-        stackBytes: profile.stackBytes,
-        messageBytes: profile.messageBytes,
-        outputBytes: profile.outputBytes,
-      });
-    const processOptions = createProcessOptions();
-    isolatedRunner = runnerHandle.instantiate(trustedArtifact, processOptions);
-    return componentSuccess(
-      new SupervisedComponent(admission.value, isolatedRunner, executionGate, clock, () =>
-        instantiateRestartRunner(
-          runnerHandle,
-          admission.value.manifest,
-          trustedArtifact,
-          currentPlatform,
-          createProcessOptions,
+    const component = new SupervisedComponent(
+      admission,
+      runnerSlot.runner,
+      admittedExecutionGate,
+      clock,
+      () =>
+        runnerSlot.bind(
+          instantiateRestartRunner(
+            runnerHandle,
+            admission.manifest,
+            trustedArtifact,
+            currentPlatform,
+            createProcessOptions,
+          ),
         ),
-      ),
     );
+    facade = createSupervisorFacade(component);
   } catch {
     return componentFailure(
       "SYTUI_COMPONENT_RUNNER_DIED",
@@ -275,10 +356,160 @@ function createSupervisor(
       ["a runner created after successful admission"],
       ["runner creation failed"],
       "discard the failed runner and retry with a verified Component artifact",
-      { instanceId: admission.value.manifest.instanceId },
+      { instanceId: admission.manifest.instanceId },
       "never",
     );
   }
+  const result = componentSuccess(facade);
+  let isolatedRunner: ComponentRunner;
+  try {
+    isolatedRunner = runnerHandle.instantiate(trustedArtifact, createProcessOptions());
+  } catch {
+    return componentFailure(
+      "SYTUI_COMPONENT_RUNNER_DIED",
+      "host-failure",
+      "component.admit",
+      ["a runner created after successful admission"],
+      ["runner creation failed"],
+      "discard the failed runner and retry with a verified Component artifact",
+      { instanceId: admission.manifest.instanceId },
+      "never",
+    );
+  }
+  runnerSlot.bind(isolatedRunner);
+  return result;
+}
+
+function executionGateAdmissionFailure(instanceId: string): ComponentHostResult<never> {
+  return componentFailure(
+    "SYTUI_COMPONENT_IMPORT_DENIED",
+    "security-refusal",
+    "component.admit",
+    ["an execution gate with an own data run method"],
+    ["missing, inherited, or accessor execution gate run method"],
+    "provide a host-owned execution gate with an own data run method",
+    { instanceId },
+    "never",
+  );
+}
+
+interface RunnerSlot {
+  readonly runner: ComponentRunner;
+  bind(runner: ComponentRunner): ComponentRunner;
+}
+
+interface RunnerOperations {
+  readonly start: ComponentRunner["start"];
+  readonly turn: ComponentRunner["turn"];
+  readonly stop: ComponentRunner["stop"];
+  readonly forceDispose: ComponentRunner["forceDispose"];
+}
+
+function createRunnerSlot(): RunnerSlot {
+  let current: RunnerOperations | null = null;
+  const boundRunner = (): RunnerOperations => {
+    if (current === null) throw new Error("the Component runner is not bound");
+    return current;
+  };
+  const runner: ComponentRunner = {
+    start: (request) => boundRunner().start(request),
+    turn: (request) => boundRunner().turn(request),
+    stop: (request) => boundRunner().stop(request),
+    forceDispose: (request) => boundRunner().forceDispose(request),
+  };
+  return {
+    runner,
+    bind: (nextRunner) => {
+      current = captureRunnerOperations(nextRunner);
+      return runner;
+    },
+  };
+}
+
+function captureRunnerOperations(runner: ComponentRunner): RunnerOperations {
+  const start = runner["start"];
+  const turn = runner["turn"];
+  const stop = runner["stop"];
+  const forceDispose = runner["forceDispose"];
+  return {
+    start: (request) => REFLECT_APPLY(start, runner, [request]),
+    turn: (request) => REFLECT_APPLY(turn, runner, [request]),
+    stop: (request) => REFLECT_APPLY(stop, runner, [request]),
+    forceDispose: (request) => REFLECT_APPLY(forceDispose, runner, [request]),
+  };
+}
+
+export function createSupervisorFacade(component: SupervisedComponent): ComponentSupervisor {
+  const readSnapshot = (): ComponentSupervisorSnapshot =>
+    applyCaptured(SUPERVISED_COMPONENT_SNAPSHOT, component, []);
+  const start = (): Promise<ComponentHostResult<ComponentStartReceipt>> =>
+    applyCaptured(SUPERVISED_COMPONENT_START, component, []);
+  const dispatch = (value: unknown): Promise<ComponentHostResult<ComponentTurnReceipt>> =>
+    applyCaptured(SUPERVISED_COMPONENT_DISPATCH, component, [value]);
+  const completeTask = (value: unknown): ComponentHostResult<ComponentTaskReceipt> =>
+    applyCaptured(SUPERVISED_COMPONENT_COMPLETE_TASK, component, [value]);
+  const cancelTask = (value: unknown): ComponentHostResult<ComponentTaskReceipt> =>
+    applyCaptured(SUPERVISED_COMPONENT_CANCEL_TASK, component, [value]);
+  const restart = (): Promise<ComponentHostResult<ComponentRestartReceipt>> =>
+    applyCaptured(SUPERVISED_COMPONENT_RESTART, component, []);
+  const close = (): Promise<ComponentHostResult<ComponentCloseReceipt>> =>
+    applyCaptured(SUPERVISED_COMPONENT_CLOSE, component, []);
+  const facade: ComponentSupervisor = {
+    get snapshot(): ComponentSupervisorSnapshot {
+      return readSnapshot();
+    },
+    start,
+    dispatch,
+    completeTask,
+    cancelTask,
+    restart,
+    close,
+  };
+
+  OBJECT_DEFINE_PROPERTY(facade, "snapshot", {
+    configurable: false,
+    enumerable: true,
+    get: readSnapshot,
+  });
+  OBJECT_DEFINE_PROPERTY(facade, "start", {
+    configurable: false,
+    enumerable: true,
+    writable: false,
+    value: start,
+  });
+  OBJECT_DEFINE_PROPERTY(facade, "dispatch", {
+    configurable: false,
+    enumerable: true,
+    writable: false,
+    value: dispatch,
+  });
+  OBJECT_DEFINE_PROPERTY(facade, "completeTask", {
+    configurable: false,
+    enumerable: true,
+    writable: false,
+    value: completeTask,
+  });
+  OBJECT_DEFINE_PROPERTY(facade, "cancelTask", {
+    configurable: false,
+    enumerable: true,
+    writable: false,
+    value: cancelTask,
+  });
+  OBJECT_DEFINE_PROPERTY(facade, "restart", {
+    configurable: false,
+    enumerable: true,
+    writable: false,
+    value: restart,
+  });
+  OBJECT_DEFINE_PROPERTY(facade, "close", {
+    configurable: false,
+    enumerable: true,
+    writable: false,
+    value: close,
+  });
+  OBJECT_SET_PROTOTYPE_OF(facade, null);
+  OBJECT_PREVENT_EXTENSIONS(facade);
+  return facade;
 }
 
 function processBoundaryAdmissionFailure(
@@ -406,12 +637,6 @@ function instantiateRestartRunner(
   return runnerHandle.instantiate(trustedArtifact, createProcessOptions());
 }
 
-function canonicalManifestDigest(manifest: ComponentHostAdmission["manifest"]): string {
-  const normalized = normalizeJsonValue(manifest);
-  if (!normalized.ok) throw new TypeError("admitted Component manifest is not canonical JSON");
-  return sha256Hex(encodeUtf8(serializeCanonicalJson(normalized.value)));
-}
-
 function verifyTrustedArtifact(
   manifest: ComponentHostAdmission["manifest"],
   artifact: TrustedArtifact,
@@ -428,6 +653,13 @@ function verifyTrustedArtifact(
     );
   }
   const canonicalManifest = canonicalManifestDigest(manifest);
+  if (canonicalManifest === null) {
+    return trustFailure(
+      manifest,
+      "a detached canonical manifest with a stable SHA-256 digest",
+      "manifest canonicalization failed",
+    );
+  }
   if (artifact.manifestDigest !== canonicalManifest) {
     return trustFailure(
       manifest,

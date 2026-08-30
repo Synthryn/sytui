@@ -15,6 +15,10 @@ import {
   type SytuiExtensionAdapterOptions,
 } from "../src/index.ts";
 import { processBoundaryAvailability } from "../../sytui-extension-host/src/process-runner.ts";
+import type {
+  ComponentExecutionGate,
+  ComponentExecutionGateResult,
+} from "../../sytui-extension-host/src/index.ts";
 
 const RESOURCE_PROFILE = Object.freeze({
   profileId: "sytui.extension-test:0.1",
@@ -113,11 +117,33 @@ function canonicalManifestDigest(value: unknown): string {
   return sha256Text(serializeCanonicalJson(normalized.value));
 }
 
-function componentModuleArtifact(): unknown {
+function componentModuleArtifact(source = COMPONENT_MODULE_SOURCE): unknown {
+  const bytes = Buffer.from(source);
   return trustedArtifact({
-    artifactBytes: COMPONENT_MODULE_BYTES.toString("base64"),
-    artifactDigest: COMPONENT_MODULE_DIGEST,
+    artifactBytes: bytes.toString("base64"),
+    artifactDigest: createHash("sha256").update(bytes).digest("hex"),
   });
+}
+
+function artifactForManifest(
+  artifact: unknown,
+  manifestOverrides: Readonly<Record<string, unknown>>,
+): unknown {
+  return {
+    ...artifactRecord(artifact),
+    manifestDigest: canonicalManifestDigest(manifest(manifestOverrides)),
+  };
+}
+
+function artifactRecord(value: unknown): Readonly<Record<string, unknown>> {
+  if (!isRecord(value)) {
+    throw new Error("component artifact fixture is not an object");
+  }
+  return value;
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function runtime(): Pick<SytuiExtensionAdapterOptions, "runner" | "executionGate"> {
@@ -138,7 +164,90 @@ function requireAdapter(result: SytuiAdapterResult<SytuiExtensionAdapter>): Sytu
   return result.value;
 }
 
+class StopAndForceDisposeDeadlineThenCompletionExecutionGate implements ComponentExecutionGate {
+  readonly limits: number[] = [];
+  #calls = 0;
+  #forceDisposal: Promise<unknown> | null = null;
+
+  async run(
+    limitMicros: number,
+    operation: () => Promise<unknown>,
+  ): Promise<ComponentExecutionGateResult> {
+    this.limits.push(limitMicros);
+    this.#calls += 1;
+    if (this.#calls === 2 || this.#calls === 3) {
+      const pending = operation();
+      if (this.#calls === 3) this.#forceDisposal = pending;
+      void pending.catch(() => undefined);
+      return { kind: "deadline" };
+    }
+    return { kind: "completed", value: await operation() };
+  }
+
+  async waitForForceDisposal(): Promise<void> {
+    const pending = this.#forceDisposal;
+    if (pending === null) throw new Error("force disposal has not started");
+    await pending;
+  }
+}
+
 describe("public extension takeover adapter", () => {
+  it.skipIf(!PRODUCTION_PROCESS_BOUNDARY_AVAILABLE)(
+    "retries a public close after delayed process disposal completes",
+    async () => {
+      const source = [
+        "export default () => ({",
+        '  start: async () => ({ kind: "ready", memoryBytes: 1, imports: [] }),',
+        '  turn: async () => ({ kind: "trap", trapCode: "unused" }),',
+        "  stop: () => new Promise(() => undefined),",
+        "  forceDispose: () => undefined,",
+        "});",
+        "",
+      ].join("\n");
+      const artifact = componentModuleArtifact(source);
+      const digest = createHash("sha256").update(Buffer.from(source)).digest("hex");
+      const manifestOverrides = {
+        artifactDigest: digest,
+        imports: [],
+        capabilityRequests: [],
+        provenanceDigest: "c".repeat(64),
+      };
+      const boundArtifact = artifactForManifest(artifact, manifestOverrides);
+      const gate = new StopAndForceDisposeDeadlineThenCompletionExecutionGate();
+      const adapter = requireAdapter(
+        createSytuiExtensionAdapter({
+          manifest: manifest(manifestOverrides),
+          policy: policy({ trustedArtifact: boundArtifact }),
+          runner: loadComponentRunnerHandle(boundArtifact),
+          executionGate: gate,
+        }),
+      );
+
+      expect((await adapter.start()).ok).toBe(true);
+      const first = adapter.close();
+      expect(adapter.close()).toBe(first);
+      expect(await first).toMatchObject({
+        ok: false,
+        error: {
+          code: "SYTUI_COMPONENT_RUNNER_DIED",
+          message: "sytui extension close was refused",
+          remedy: "retry component.close after the isolated runner acknowledges cleanup",
+        },
+      });
+      await gate.waitForForceDisposal();
+
+      const retry = adapter.close();
+      expect(retry).not.toBe(first);
+      expect(await retry).toEqual({
+        ok: true,
+        value: { alreadyClosed: false, cleanupFailed: true },
+      });
+      expect(adapter.close()).toBe(retry);
+      expect(gate.limits).toEqual([500, 500, 500, 500]);
+      expect(adapter.snapshot.phase).toBe("closed");
+    },
+  );
+
   it.skipIf(!PRODUCTION_PROCESS_BOUNDARY_AVAILABLE)(
     "loads a verified artifact through the exported host-owned loader",
     async () => {
