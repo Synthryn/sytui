@@ -75,7 +75,7 @@ export interface TerminalRenderExecutionOptions {
   readonly lease: InputInteractionPublicationLease;
   readonly lifecycleGeneration: number;
   readonly nextTransactionId: () => string;
-  readonly onAcceptFrame: (frame: CellFrame | null) => void;
+  readonly onAcceptFrame: (frame: CellFrame | null, nativeFrameId: string | null) => void;
   readonly reason: TerminalAppRenderReason;
   readonly render: (
     context: TerminalAppRenderContext,
@@ -107,7 +107,15 @@ export async function executeTerminalRender(
   const write = createRenderWriter(options, frame, transaction);
   try {
     return await publishTerminalRender({
-      acceptFrame: () => options.onAcceptFrame(frame),
+      acceptFrame: () =>
+        options.onAcceptFrame(
+          frame,
+          frame === null &&
+            renderOutput !== null &&
+            isTerminalAppNativeOnlyRenderOutput(renderOutput)
+            ? renderOutput.nativeFrameId
+            : null,
+        ),
       assertLifecycle: options.assertLifecycle,
       commitArtifacts: options.commitArtifacts,
       commitCallbackFailure: (cause) =>

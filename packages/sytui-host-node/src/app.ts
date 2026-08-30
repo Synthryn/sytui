@@ -160,6 +160,7 @@ export class TerminalApp {
   #closeOperation: Promise<NodeHostCloseReport> | null = null;
   #closeReason: "automatic" | "requested" | null = null;
   #frame: CellFrame | null = null;
+  #nativeFrameId: string | null = null;
   #sessionGeneration: string | null = null;
   #framesWritten = 0;
   #inputEvents = 0;
@@ -204,7 +205,7 @@ export class TerminalApp {
 
   get snapshot(): TerminalAppSnapshot {
     return Object.freeze({
-      frameId: this.#frame?.frameId ?? null,
+      frameId: this.#frame?.frameId ?? this.#nativeFrameId,
       framesWritten: this.#framesWritten,
       inputEvents: this.#inputEvents,
       state: this.#state,
@@ -332,6 +333,7 @@ export class TerminalApp {
   /** Require a complete frame after a synchronous terminal suspend/resume. */
   invalidateForTerminalRecovery(): void {
     this.#frame = null;
+    this.#nativeFrameId = null;
   }
 
   run(): Promise<TerminalAppRunReceipt> {
@@ -490,7 +492,10 @@ export class TerminalApp {
     }
     this.#inputDispatching = false;
     this.#inputEvents += input.events.length;
-    if (routed.some((event) => event.event.type === "resize")) this.#frame = null;
+    if (routed.some((event) => event.event.type === "resize")) {
+      this.#frame = null;
+      this.#nativeFrameId = null;
+    }
     const deferredInputRender = this.#deferredInputRender;
     const shouldRender = routed.some((result) => result.handled) || deferredInputRender !== null;
     let output: NodeHostWriteReceipt | null = null;
@@ -621,8 +626,14 @@ export class TerminalApp {
         lease,
         lifecycleGeneration,
         nextTransactionId: () => String(++this.#transactionNumber),
-        onAcceptFrame: (frame) => {
-          if (frame !== null) this.#frame = frame;
+        onAcceptFrame: (frame, nativeFrameId) => {
+          if (frame !== null) {
+            this.#frame = frame;
+            this.#nativeFrameId = null;
+          } else {
+            this.#frame = null;
+            this.#nativeFrameId = nativeFrameId;
+          }
           this.#framesWritten += 1;
         },
         reason,
