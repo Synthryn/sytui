@@ -1,6 +1,21 @@
 import { nativeError } from "./native-output-boundary.ts";
 import { nativeFailure } from "./native-safe.ts";
 
+export type NativeFacadeDisposalStatus = "idle" | "pending" | "complete" | "failed" | "uncertain";
+
+const DISPOSAL_STATUSES = new WeakMap<object, NativeFacadeDisposalStatus>();
+
+export function nativeFacadeDisposalStatus(owner: object): NativeFacadeDisposalStatus {
+  return DISPOSAL_STATUSES.get(owner) ?? "idle";
+}
+
+export function setNativeFacadeDisposalStatus(
+  owner: object,
+  status: NativeFacadeDisposalStatus,
+): void {
+  DISPOSAL_STATUSES.set(owner, status);
+}
+
 interface DetachedNativeFacadeResources {
   readonly routeBridge: NativeFacadeRouteBridge;
   readonly disposeOrchestrator?: () => Promise<void>;
@@ -37,6 +52,9 @@ interface NativeFacadeDisposalOptions {
   readonly disposeFinalResources: (failures: unknown[]) => void;
   readonly outputFailure: () => unknown;
   readonly onError: (error: unknown) => void;
+  readonly onDisposalComplete?: () => void;
+  readonly onDisposalFailed?: () => void;
+  readonly onRouteUnsettled?: () => void;
   readonly setStarted: (started: boolean) => void;
 }
 
@@ -192,6 +210,7 @@ export async function disposeNativeFacadeResources(
     }));
   }
   if (routeUnsettled) {
+    options.onRouteUnsettled?.();
     await observeNativeFacadeCleanup(options.detachDisposeResources, failures, options.onError);
     runNativeFacadeCleanup(
       () => options.setStarted(false),
@@ -227,6 +246,8 @@ export async function disposeNativeFacadeResources(
     options.onError,
     "native facade started-state cleanup failed",
   );
+  if (failures.length === 0) options.onDisposalComplete?.();
+  else options.onDisposalFailed?.();
   throwNativeFacadeDisposalFailures(failures);
 }
 

@@ -1,5 +1,6 @@
-import type { SytuiApp } from "./facade-types.ts";
+import type { SytuiApp, SytuiCloseReport } from "./facade-types.ts";
 import type { NativeFacadeBridge } from "./native-facade.ts";
+import { nativeFacadeDisposalStatus } from "./native-facade-disposal.ts";
 import { isNativeError } from "./native-safe.ts";
 
 function nativeError(value: unknown): Error {
@@ -227,10 +228,39 @@ async function closeWithBridge<State>(
   if (report === undefined && failures.length === 0) {
     throw new Error("native facade close completed without a report");
   }
-  if (failures.length === 1) throw nativeError(failures[0]);
-  if (failures.length > 1) throw new AggregateError(failures, "native facade close failed");
   if (report === undefined) throw new Error("native facade close completed without a report");
-  return report;
+  if (failures.length === 0) return report;
+  if (
+    nativeFacadeDisposalStatus(bridge) === "uncertain" ||
+    nativeFacadeDisposalStatus(bridge) === "pending"
+  ) {
+    if (failures.length === 1) throw nativeError(failures[0]);
+    throw new AggregateError(failures, "native facade close failed");
+  }
+  return appendNativeCloseFailures(report, failures);
+}
+
+function appendNativeCloseFailures(
+  report: SytuiCloseReport,
+  failures: readonly unknown[],
+): SytuiCloseReport {
+  const issues = failures.map((error) =>
+    Object.freeze({ error, outcome: "failed" as const, stage: "session" as const }),
+  );
+  const steps = report.steps.map((step) =>
+    step.stage === "session" && step.outcome === "completed"
+      ? Object.freeze({ ...step, outcome: "failed" as const })
+      : step,
+  );
+  if (!steps.some((step) => step.stage === "session")) {
+    steps.push(Object.freeze({ stage: "session" as const, outcome: "failed" as const }));
+  }
+  return Object.freeze({
+    ...report,
+    issues: Object.freeze([...report.issues, ...issues]),
+    outcome: report.outcome === "uncertain" ? "uncertain" : "failed",
+    steps: Object.freeze(steps),
+  });
 }
 
 async function closeAfterFailure<State>(

@@ -1640,6 +1640,56 @@ describe("sytui public facade", () => {
     expect(input.listenerCount("data")).toBe(0);
   });
 
+  it("returns a failed close report after public output fails", async () => {
+    const input = new TestInput();
+    const outputFailure = new Error("injected public output failure");
+    const output = new (class extends TestOutput {
+      #writer = (bytes: Uint8Array): boolean => TestOutput.prototype.write.call(this, bytes);
+
+      override write(bytes: Uint8Array): boolean {
+        return this.#writer(bytes);
+      }
+
+      fail(): void {
+        this.#writer = () => {
+          throw outputFailure;
+        };
+      }
+    })();
+    let notify: (() => void) | null = null;
+    const notifySource = (): void => notify?.();
+    let label = "before";
+    const source: AppSource<null> = {
+      getSnapshot: () => null,
+      render: () => <text>{label}</text>,
+      subscribe: (listener) => {
+        notify = listener;
+        return () => {
+          notify = null;
+        };
+      },
+      dispose: () => undefined,
+    };
+    const app = createApp({ ...appOptions(input, output), source });
+
+    await app.start();
+    output.fail();
+    label = "after";
+    notifySource();
+    await expect(app.whenIdle()).rejects.toBeInstanceOf(AggregateError);
+    const report = await app.close();
+
+    expect(["failed", "uncertain"]).toContain(report.outcome);
+    expect(report.issues).toContainEqual(
+      expect.objectContaining({ outcome: "failed", stage: "session" }),
+    );
+    expect(input.listenerCount("data")).toBe(0);
+    expect(input.listenerCount("end")).toBe(0);
+    expect(output.listenerCount("error")).toBe(0);
+    expect(output.listenerCount("close")).toBe(0);
+    expect(output.listenerCount("resize")).toBe(0);
+  });
+
   it("reports source disposal failure after restoring terminal ownership", async () => {
     const input = new TestInput();
     const output = new TestOutput();

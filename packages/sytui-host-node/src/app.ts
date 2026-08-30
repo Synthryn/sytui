@@ -367,18 +367,23 @@ export class TerminalApp {
     // input dispatch can outlive the terminal handle and commit after callers
     // have already observed a closed app.
     const beforeHostClose = Promise.resolve().then(() => this.#beforeHostClose?.());
+    const beforeHostCloseResult = beforeHostClose.then(
+      () => null,
+      (cause: unknown) => Object.freeze({ cause }),
+    );
     const hostClose = beforeHostClose.then(
       () => this.#host.close(),
       () => this.#host.close(),
     );
     const operation = Promise.all([
       hostClose,
-      beforeHostClose,
+      beforeHostCloseResult,
       interactionClose,
       this.#stepTail.catch(() => undefined),
       this.#renderTail.catch(() => undefined),
-    ]).then(([report]) => {
+    ]).then(([report, beforeFailure]) => {
       this.#state = report.outcome === "closed" ? "closed" : "failed";
+      if (beforeFailure !== null) throw beforeFailure.cause;
       return report;
     });
     this.#closeOperation = operation;

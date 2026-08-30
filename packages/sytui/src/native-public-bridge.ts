@@ -52,5 +52,20 @@ export function createPublicNativeBridge<State>(
   assembled.host.enableNativeOutputAuthority();
   assembled.host.deferNativeOutputBarriers();
   assembled.host.attachNativeOutputAuthority(() => nativeBridge.start());
-  return (assembled.app.setBeforeHostClose(() => nativeBridge.dispose()), nativeBridge);
+  return (
+    assembled.app.setBeforeHostClose(async () => {
+      // Native disposal failures are included in the attached facade's close
+      // report; they must not prevent the physical host from detaching its
+      // stream listeners and restoring terminal ownership.
+      try {
+        await nativeBridge.dispose();
+      } catch (cause: unknown) {
+        // The bridge retains a disposal failure for the outer lifecycle
+        // boundary. Re-throw unexpected failures so this hook never hides a
+        // failure that cannot be represented in that boundary.
+        if (nativeBridge.lastError === null) throw cause;
+      }
+    }),
+    nativeBridge
+  );
 }

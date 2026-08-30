@@ -1413,6 +1413,34 @@ describe("native public facade bridge", () => {
     expect(bridge.disposed).toBe(true);
   });
 
+  it("returns a failed close report after native disposal completes with an error", async () => {
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+    });
+    const fixture = appFixture("closed");
+    const disposalFailure = new Error("native disposal failed");
+    const attached = attachNativeFacade(fixture.app, bridge);
+
+    await bridge.start();
+    session.disposeError = disposalFailure;
+
+    const report = await attached.close();
+
+    expect(report.outcome).toBe("failed");
+    expect(report.issues).toEqual([
+      expect.objectContaining({
+        error: disposalFailure,
+        outcome: "failed",
+        stage: "session",
+      }),
+    ]);
+    expect(report.steps).toContainEqual({ stage: "session", outcome: "failed" });
+    expect(fixture.state()).toBe("closed");
+  });
+
   it("joins native teardown before starting public cleanup", async () => {
     const order: string[] = [];
     const session = new FakeNativeSession();

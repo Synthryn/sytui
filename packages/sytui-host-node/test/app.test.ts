@@ -555,7 +555,21 @@ describe("SyTUI terminal app runner", () => {
     expect(hostStates).toEqual(["active"]);
     expect(fixtureState.host.snapshot.state).toBe("closed");
   });
-
+  it("waits for host teardown before surfacing a pre-close failure", async () => {
+    const fixtureState = fixture({
+      beforeHostClose: () => Promise.reject(new Error("native output cleanup failed")),
+    });
+    const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const originalClose = fixtureState.host.close.bind(fixtureState.host);
+    vi.spyOn(fixtureState.host, "close").mockImplementation(() => {
+      started.resolve();
+      return gate.promise.then(() => originalClose());
+    });
+    await fixtureState.app.start();
+    const closing = fixtureState.app.close();
+    await started.promise.then(() => gate.resolve());
+    await expect(closing).rejects.toThrow("native output cleanup failed");
+  });
   it("allows one pre-close hook to be registered before startup", async () => {
     const fixtureState = fixture();
     let hookCalls = 0;

@@ -26,6 +26,7 @@ import {
   detachNativeFacadeResources,
   disposeNativeFacadeResources,
   disposeNativeFacadeSession,
+  setNativeFacadeDisposalStatus,
 } from "./native-facade-disposal.ts";
 import { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
 import {
@@ -356,6 +357,7 @@ export class NativeFacadeBridge<State> {
 
   async dispose(): Promise<void> {
     if (this.#disposeOperation !== null) return this.#disposeOperation;
+    setNativeFacadeDisposalStatus(this, "pending");
     this.#started = false;
     this.#disposeRequested = true;
     const startOperation = this.#startOperation;
@@ -597,6 +599,9 @@ export class NativeFacadeBridge<State> {
       rejectPendingNativeInput: () =>
         this.#rejectPendingNativeInput(new Error("native facade bridge is disposing")),
       routeBridge: nativeRouteBridge,
+      onDisposalComplete: () => setNativeFacadeDisposalStatus(this, "complete"),
+      onDisposalFailed: () => setNativeFacadeDisposalStatus(this, "failed"),
+      onRouteUnsettled: () => setNativeFacadeDisposalStatus(this, "uncertain"),
       setStarted: (started) => {
         this.#started = started;
       },
