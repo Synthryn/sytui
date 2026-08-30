@@ -1,5 +1,19 @@
 import type { UISemantics, UIStyle } from "@sytui/jsx";
 
+export function closedOverlayStyle(): UIStyle {
+  return {
+    layout: {
+      direction: "column",
+      width: { kind: "cells", value: 0 },
+      height: { kind: "cells", value: 0 },
+      gap: 0,
+      padding: 0,
+      overflow: "clip",
+    },
+    interaction: { disabled: true, focusable: false, pointerEvents: "none" },
+  };
+}
+
 export function mergeDialogStyle(style: UIStyle | undefined, narrow: boolean): UIStyle {
   return {
     ...style,

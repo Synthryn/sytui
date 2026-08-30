@@ -188,7 +188,6 @@ describe("@sytui/ui CompactActions", () => {
       ).map((item) => ({
         id: String(item.id),
         label: item.label,
-        ...(item.disabled === undefined ? {} : { disabled: item.disabled }),
       })),
       selectedIndex: ITEMS.length + 7,
     });
