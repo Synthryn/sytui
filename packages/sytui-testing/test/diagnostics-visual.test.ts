@@ -78,6 +78,8 @@ describe("development visual diagnostics", () => {
     expect(first.base64).toMatch(/^[A-Za-z0-9+/]+=*$/u);
     const bytes = Buffer.from(first.base64, "base64");
     expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+    expect(bytes.readUInt32BE(8)).toBe(13);
+    expect([...bytes.subarray(24, 29)]).toEqual([8, 6, 0, 0, 0]);
     expect(bytes.readUInt32BE(16)).toBe(first.width);
     expect(bytes.readUInt32BE(20)).toBe(first.height);
     expect(renderer.dispose().ok).toBe(true);
