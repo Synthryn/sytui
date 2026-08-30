@@ -327,3 +327,70 @@ staging` and the 20-column `no status status: of`. The artifacts and exact
   Unicode, disabled/absent value, and accessibility captures prove the empty
   label appears only for an empty bar and the first actionable value remains
   readable. A fresh validator views native before/after captures.
+
+## BETA-014 - Give query-backed DataGrid an asynchronous lifecycle
+
+- **Problem:** `DataGridQueryReader` receives an `AbortSignal` but can return
+  only a synchronous result. Real database/server/worker queries require every
+  app to build request generations, abort, stale suppression, loading/error
+  state, cached page adaptation, subscriptions, and disposal around the grid.
+- **Evidence:** E-031 exercised 100,000 logical rows, delayed filter/sort,
+  ignored abort, out-of-order completion, stable selection, sparse disabled
+  rows, pointer mapping, resize, and 20 columns. Six tests and six viewed states
+  passed; only 16 rows were materialized, while the full async coordinator was
+  application glue because the public reader type cannot return a promise.
+- **Affected area:** DataGrid query source contract, controller lifecycle,
+  cancellation, retained page/selection identity, loading/error semantics,
+  disposal, and testing/debug inspection.
+- **Severity / priority:** P1 / high; the synchronous seam blocks the realistic
+  data source implied by its own cancellation signal.
+- **Recommended direction:** Add a retained async query resource with a
+  discriminated `idle | loading | ready | error` snapshot and explicit
+  `request(query)`/`dispose()` ownership. Abort superseded work, discard every
+  stale completion even when the backend ignores abort, retain the previous
+  bounded page/focus while busy, and expose request generation/discard counts
+  to testing diagnostics. Preserve the current synchronous reader as a simple
+  fast path or compatibility adapter, with one canonical offset/limit/active-ID
+  vocabulary.
+- **Originating experiments:** E-031.
+- **Independent evidence:** 1 focused query-backed app with exact type evidence,
+  six deterministic race states, raw timings/read counts, and viewed captures.
+- **OpenTUI comparison:** E-014/V003 controls do not exercise equivalent async
+  query ownership; no competitive conclusion is claimed.
+- **Validation criteria:** Hermetic delayed/failed/abort-ignoring sources prove
+  latest-only publication, bounded reads/materialized rows, retained selection
+  and focus, disabled-row safety, loading/error/retry/cancel, pointer/keyboard
+  parity, resize storms, disposal, and 20-column output. A fresh packed consumer
+  uses no application generation/cache adapter and views all key states.
+
+## BETA-015 - Emit a readable visual diagnostic artifact
+
+- **Problem:** Structurally valid diagnostic PNGs render every non-space glyph
+  as a solid colored cell. They prove occupancy and paint colors but cannot
+  support required visual review of wording, glyph shape, wrapping, clipping,
+  or Unicode without a separate text artifact.
+- **Evidence:** E-034 viewed four valid PNG/text pairs and E-031 independently
+  viewed six; both had to use text companions for wording. The orchestrator
+  viewed E-034 success and 20-column PNGs and confirmed the solid blocks. V001
+  separately proves current PNG decoding, bounds, hashes, and determinism, so
+  this is a fidelity gap rather than a reopened encoding bug.
+- **Affected area:** `@sytui/testing` diagnostics, visual regression workflow,
+  Unicode/wide-character review, and beta evidence capture.
+- **Severity / priority:** P2 / high tooling leverage.
+- **Recommended direction:** Keep the deterministic cell-map PNG contract, but
+  add a first-class readable artifact (for example a bounded SVG/HTML capture)
+  that preserves exact cell backgrounds/styles and emits escaped glyph text,
+  cursor, and clipping boundaries. State font/rendering limitations explicitly;
+  do not pretend platform glyph rasterization is pixel-hermetic. Bundle it with
+  the exact text/cell manifest and make the repository viewer accept it.
+- **Originating experiments:** E-031, E-034; structural context V001.
+- **Independent evidence:** 2 independent testing workflows plus orchestrator
+  artifact inspection.
+- **OpenTUI comparison:** OpenTUI character frames were readable in E-010,
+  E-012, E-016, E-019, E-022, E-024, and V003, although pixel rendering is also
+  environment-dependent.
+- **Validation criteria:** Wide, 20-column, styled, focused, clipped, combining,
+  CJK-wide, emoji, bidi, modal, and transparent-overlay fixtures produce a
+  bounded readable artifact plus exact text/cell metadata; escaping prevents
+  markup injection; privacy/redaction, hashes, and limits remain deterministic;
+  independent viewers can review wording and layout without source access.
