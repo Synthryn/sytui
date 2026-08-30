@@ -44,6 +44,8 @@ export type ControllerInput =
       readonly phase?: "cancel" | "move" | "press" | "release" | "wheel";
       readonly column?: number;
       readonly row?: number;
+      /** Optional horizontal wheel delta for two-axis controllers. */
+      readonly deltaColumn?: number;
       readonly modifiers?: readonly KeyModifier[];
       readonly clickCount?: number;
     }>
