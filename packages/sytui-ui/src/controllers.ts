@@ -446,72 +446,114 @@ function controllerInput(
   if (approvalInput !== undefined) return approvalInput;
   const queueInput = toastQueueInput(snapshot, context, options);
   if (queueInput !== undefined) return queueInput;
-  const selectionIndex =
-    options.index ??
-    (isSelectionSnapshot(snapshot)
-      ? selectionIndexForAction(snapshot, context.actionId, context.nodeId)
-      : undefined);
-  const treeIndex =
-    options.index ??
-    (isTreeSnapshot(snapshot)
-      ? treeIndexForAction(snapshot, context.actionId, context.nodeId)
-      : undefined);
-  const treeItemId = isTreeSnapshot(snapshot)
-    ? treeItemIdForAction(snapshot, context.actionId, context.nodeId)
-    : undefined;
-  const actionIndex = selectionIndex ?? treeIndex;
+  const target = controllerInputTarget(snapshot, context, options);
   if (context.inputRoute === "pointer") {
-    const pointerDelta = pointerDeltaForContext(context, options);
-    const pointer = context.pointer;
-    const dragging = context.gesture === "drag";
-    const draggingTarget =
-      dragging && pointer?.phase !== "press" && pointer?.phase !== "cancel"
-        ? treeItemId
-        : undefined;
-    return {
-      kind: "pointer",
-      gesture: context.gesture ?? "activate",
-      ...(actionIndex === undefined ? {} : { index: actionIndex }),
-      ...(treeItemId === undefined || draggingTarget !== undefined ? {} : { itemId: treeItemId }),
-      ...(draggingTarget === undefined ? {} : { dropTargetId: draggingTarget }),
-      ...(pointerDelta === undefined ? {} : { delta: pointerDelta }),
-      ...(pointer === undefined
-        ? {}
-        : {
-            phase: pointer.phase,
-            column: pointer.x,
-            row: pointer.y,
-            modifiers: pointer.modifiers,
-            ...(pointer.pointerId === undefined ? {} : { pointerId: pointer.pointerId }),
-          }),
-    };
+    return pointerControllerInput(context, options, target);
   }
   if (context.inputRoute === "keyboard") {
-    const stroke = context.sequence?.at(-1);
-    const key = controllerKeyName(context.key ?? stroke?.key ?? "");
-    if (
-      (isSelectionSnapshot(snapshot) || isTreeSnapshot(snapshot)) &&
-      actionIndex !== undefined &&
-      isActivationKey(key)
-    ) {
-      return {
-        kind: "command",
-        commandId: isTreeSnapshot(snapshot) ? "tree.select" : "selection.select",
-        index: actionIndex,
-        ...(treeItemId === undefined ? {} : { itemId: treeItemId }),
-      };
-    }
+    return keyboardControllerInput(snapshot, context, target);
+  }
+  return commandControllerInput(snapshot, context, options, target);
+}
+
+interface ControllerInputTarget {
+  readonly actionIndex: number | undefined;
+  readonly treeItemId: string | undefined;
+}
+
+function controllerInputTarget(
+  snapshot: ControllerSnapshot,
+  context: UIActionContext,
+  options: ControllerActionOptions,
+): ControllerInputTarget {
+  const selectionIndex = isSelectionSnapshot(snapshot)
+    ? selectionIndexForAction(snapshot, context.actionId, context.nodeId)
+    : undefined;
+  const treeIndex = isTreeSnapshot(snapshot)
+    ? treeIndexForAction(snapshot, context.actionId, context.nodeId)
+    : undefined;
+  return {
+    actionIndex: options.index ?? selectionIndex ?? treeIndex,
+    treeItemId: isTreeSnapshot(snapshot)
+      ? treeItemIdForAction(snapshot, context.actionId, context.nodeId)
+      : undefined,
+  };
+}
+
+function pointerControllerInput(
+  context: UIActionContext,
+  options: ControllerActionOptions,
+  target: ControllerInputTarget,
+): ControllerInput {
+  const pointerDelta = pointerDeltaForContext(context, options);
+  const pointer = context.pointer;
+  const dragging = context.gesture === "drag";
+  const draggingTarget =
+    dragging && pointer?.phase !== "press" && pointer?.phase !== "cancel"
+      ? target.treeItemId
+      : undefined;
+  return {
+    kind: "pointer",
+    gesture: context.gesture ?? "activate",
+    ...(target.actionIndex === undefined ? {} : { index: target.actionIndex }),
+    ...(target.treeItemId === undefined || draggingTarget !== undefined
+      ? {}
+      : { itemId: target.treeItemId }),
+    ...(draggingTarget === undefined ? {} : { dropTargetId: draggingTarget }),
+    ...(pointerDelta === undefined ? {} : { delta: pointerDelta }),
+    ...(pointer === undefined
+      ? {}
+      : {
+          phase: pointer.phase,
+          column: pointer.x,
+          row: pointer.y,
+          modifiers: pointer.modifiers,
+          ...(pointer.pointerId === undefined ? {} : { pointerId: pointer.pointerId }),
+        }),
+  };
+}
+
+function keyboardControllerInput(
+  snapshot: ControllerSnapshot,
+  context: UIActionContext,
+  target: ControllerInputTarget,
+): ControllerInput {
+  const stroke = context.sequence?.at(-1);
+  const key = controllerKeyName(context.key ?? stroke?.key ?? "");
+  if (
+    isSelectionOrTreeSnapshot(snapshot) &&
+    target.actionIndex !== undefined &&
+    isActivationKey(key)
+  ) {
     return {
-      kind: "keyboard",
-      key,
-      modifiers: controllerModifiers(context.modifiers, stroke?.modifiers),
+      kind: "command",
+      commandId: isTreeSnapshot(snapshot) ? "tree.select" : "selection.select",
+      index: target.actionIndex,
+      ...(target.treeItemId === undefined ? {} : { itemId: target.treeItemId }),
     };
   }
   return {
+    kind: "keyboard",
+    key,
+    modifiers: controllerModifiers(context.modifiers, stroke?.modifiers),
+  };
+}
+
+function commandControllerInput(
+  snapshot: ControllerSnapshot,
+  context: UIActionContext,
+  options: ControllerActionOptions,
+  target: ControllerInputTarget,
+): ControllerInput {
+  return {
     kind: "command",
-    commandId: controllerCommandId(options.commandId ?? context.commandId, snapshot, actionIndex),
-    ...(actionIndex === undefined ? {} : { index: actionIndex }),
-    ...(treeItemId === undefined ? {} : { itemId: treeItemId }),
+    commandId: controllerCommandId(
+      options.commandId ?? context.commandId,
+      snapshot,
+      target.actionIndex,
+    ),
+    ...(target.actionIndex === undefined ? {} : { index: target.actionIndex }),
+    ...(target.treeItemId === undefined ? {} : { itemId: target.treeItemId }),
     ...(options.delta === undefined ? {} : { amount: options.delta }),
     ...(options.text === undefined ? {} : { text: options.text }),
   };
@@ -655,6 +697,12 @@ function controllerCommandId(
 
 function isSelectionSnapshot(snapshot: ControllerSnapshot): snapshot is SelectionSnapshot {
   return "kind" in snapshot && snapshot.kind === "selection";
+}
+
+function isSelectionOrTreeSnapshot(
+  snapshot: ControllerSnapshot,
+): snapshot is SelectionSnapshot | TreeSnapshot | OutlineSnapshot {
+  return isSelectionSnapshot(snapshot) || isTreeSnapshot(snapshot);
 }
 
 function isTreeSnapshot(snapshot: ControllerSnapshot): snapshot is TreeSnapshot | OutlineSnapshot {
