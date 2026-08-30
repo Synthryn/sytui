@@ -196,7 +196,7 @@ function initializeGitFixture(fixture) {
 }
 
 export function runFixtureGit(fixture, args, environment = process.env) {
-  const result = spawnSync("git", args, {
+  const result = spawnSync("git", ["-c", "maintenance.auto=false", ...args], {
     cwd: fixture,
     env: environment,
     encoding: "utf8",
