@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SYTUI_CORE_REVISION } from "@sytui/spec";
+import { SYTUI_CORE_REVISION, type ContractError } from "@sytui/spec";
 
 import {
   computeDeclarativePackageDigest,
@@ -140,6 +140,15 @@ function requireLoaded(
   return result.value;
 }
 
+function expectFailureAt(
+  result: ReturnType<typeof loadDeclarativePackage>,
+  path: string,
+): ContractError {
+  if (result.ok) throw new Error("expected a declarative package failure");
+  expect(result.error.received).toEqual([`<invalid-at:${path}>`]);
+  return result.error;
+}
+
 describe("SyTUI declarative package boundary", () => {
   it("loads immutable themes, tokens, keymaps, recipes, icons, and scenes", () => {
     const result = loadDeclarativePackage(makePackage(), options());
@@ -206,6 +215,71 @@ describe("SyTUI declarative package boundary", () => {
     expect(textProxyRead).toBe(false);
   });
 
+  it("reports nested failures with redaction-safe JSON-pointer paths", () => {
+    const malformedCapability = "secret-capability-value";
+    const capabilityResult = loadDeclarativePackage(
+      {
+        ...makePackage(),
+        manifest: {
+          ...makePackage().manifest,
+          capabilityRequests: [{ capability: "mouse", required: true, scope: malformedCapability }],
+        },
+      },
+      options(),
+    );
+    const capabilityError = expectFailureAt(
+      capabilityResult,
+      "/manifest/capabilityRequests/0/scope",
+    );
+    expect(JSON.stringify(capabilityError)).not.toContain(malformedCapability);
+
+    const malformedToken = "password=not-for-display";
+    const malformedResources = {
+      ...RESOURCES,
+      recipes: [
+        {
+          ...RESOURCES.recipes[0],
+          variants: [
+            {
+              ...RESOURCES.recipes[0]?.variants[0],
+              values: { background: { secret: malformedToken } },
+            },
+          ],
+        },
+      ],
+    };
+    const resourceResult = loadDeclarativePackage(
+      { ...makePackage(), resources: malformedResources },
+      options(),
+    );
+    const resourceError = expectFailureAt(
+      resourceResult,
+      "/resources/recipes/0/variants/0/values/background",
+    );
+    expect(JSON.stringify(resourceError)).not.toContain(malformedToken);
+
+    const referenceResult = loadDeclarativePackage(
+      {
+        ...makePackage(),
+        resources: {
+          ...RESOURCES,
+          themes: [{ ...RESOURCES.themes[0], tokenSetId: "missing-token-set" }],
+        },
+      },
+      options(),
+    );
+    expectFailureAt(referenceResult, "/resources/themes/0/tokenSetId");
+
+    const digestResult = loadDeclarativePackage(
+      {
+        ...makePackage(),
+        manifest: { ...makePackage().manifest, artifactDigest: "a".repeat(64) },
+      },
+      options(),
+    );
+    expectFailureAt(digestResult, "/manifest/artifactDigest");
+  });
+
   it("rejects a changed resource digest and accepts canonical JSON text", () => {
     const packageValue = makePackage();
     const reorderedResources: DeclarativePackageResources = {
@@ -262,6 +336,48 @@ describe("SyTUI declarative package boundary", () => {
     expect(
       loadDeclarativePackage(packageValue, options({ extensionApiVersion: "0.4.0" })),
     ).toMatchObject({ ok: false, error: { code: "SYTUI_MANIFEST_MALFORMED" } });
+  });
+
+  it("reports host policy failures at the affected package field", () => {
+    expect(
+      expectFailureAt(
+        loadDeclarativePackage(
+          makePackage(RESOURCES, { kind: "bundled" }, { extensionApi: ">=0.5 <0.6" }),
+          options(),
+        ),
+        "/manifest/extensionApi",
+      ).code,
+    ).toBe("SYTUI_EXTENSION_API_UNSUPPORTED");
+    expect(
+      expectFailureAt(
+        loadDeclarativePackage(
+          makePackage(RESOURCES, { kind: "bundled" }, { platforms: ["linux"] }),
+          options({ platform: "darwin" }),
+        ),
+        "/manifest/platforms",
+      ).code,
+    ).toBe("SYTUI_PROFILE_UNSUPPORTED");
+    expect(
+      expectFailureAt(
+        loadDeclarativePackage(makePackage(), options({ profile: "other:0.1" })),
+        "/manifest/resourceProfile/profileId",
+      ).code,
+    ).toBe("SYTUI_PROFILE_UNSUPPORTED");
+    expect(
+      expectFailureAt(
+        loadDeclarativePackage(
+          makePackage(RESOURCES, { kind: "registry", reference: "example.registry" }),
+          options(),
+        ),
+        "/manifest/provenanceDigest",
+      ).code,
+    ).toBe("SYTUI_HASH_MISMATCH");
+    expect(
+      expectFailureAt(
+        loadDeclarativePackage(makePackage(), options({ capabilities: [] })),
+        "/manifest/capabilityRequests/0/capability",
+      ).code,
+    ).toBe("SYTUI_REQUIRED_FEATURE_UNAVAILABLE");
   });
 
   it("keeps manifest identity, declarative class, and SPDX license boundaries closed", () => {

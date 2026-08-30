@@ -83,6 +83,101 @@ from SDK declarations and optional JSON overrides, resolves defaults without
 executing them, and is isolated to the caller. There is no process-global slot
 registry or in-process plugin loader.
 
+## Canonical component admission recipe
+
+Use the public `admitComponentHost` boundary before creating a supervisor. The
+host-defined built-in vocabulary is deliberately small and exact:
+
+| Import ID | Capability | Scope |
+| --- | --- | --- |
+| `sytui:diagnostics/write` | `diagnostics.structured` | `instance` |
+| `sytui:task/timer` | `task.timer` | `instance` |
+
+Applications may add an exact pair in the form
+`sytui:application/<name>/(command|snapshot)` and
+`application.<name>.(command|snapshot)`. The import must be present in
+`importAllowlist`, declared by the manifest, and present in all three policy
+sets (`supportedCapabilities`, `applicationCapabilities`, and
+`userCapabilities`). No other import or capability spelling is admitted.
+
+```ts
+import { SYTUI_CORE_REVISION } from "@sytui/spec";
+import {
+  admitComponentHost,
+  type ComponentHostPolicy,
+  type ComponentManifest,
+} from "@sytui/extension-host";
+
+const manifest: ComponentManifest = {
+  manifestRevision: "0.1",
+  packageId: "example.component",
+  artifactVersion: "1.0.0",
+  artifactDigest: "<sha256-of-artifact-bytes>",
+  contractId: "sytui.core",
+  contractRevision: SYTUI_CORE_REVISION,
+  semanticHash: "<trusted-core-semantic-hash>",
+  extensionApi: ">=0.4 <0.5",
+  contributionId: "example.surface",
+  installationId: "example.installation",
+  instanceId: "example.instance",
+  displayName: "Example component",
+  extensionClass: "component",
+  imports: ["sytui:diagnostics/write"],
+  capabilityRequests: [
+    { capability: "diagnostics.structured", required: true, scope: "instance" },
+  ],
+  resourceProfile: {
+    profileId: "default:0.1",
+    revision: "0.1",
+    memoryBytes: 64 * 1024 * 1024,
+    stackBytes: 1024 * 1024,
+    executionMicros: 1000,
+    hostCallMicros: 500,
+    messageBytes: 4096,
+    sceneNodes: 8,
+    sceneDepth: 8,
+    pendingTasks: 2,
+    eventsPerSecond: 8,
+    outputBytes: 100000,
+    terminalOperations: 0,
+    writeBoundaries: 0,
+    persistentStateBytes: 0,
+    restartsPerMinute: 2,
+  },
+  stateSchemaRevision: "0",
+  platforms: ["universal"],
+  licenseExpression: "MIT",
+  publisher: { name: "Example", source: "https://example.test/sytui" },
+  provenanceDigest: null,
+};
+
+const policy: ComponentHostPolicy = {
+  importAllowlist: [
+    { importId: "sytui:diagnostics/write", capability: "diagnostics.structured" },
+  ],
+  supportedCapabilities: ["diagnostics.structured"],
+  applicationCapabilities: ["diagnostics.structured"],
+  userCapabilities: ["diagnostics.structured"],
+  resourceLimits: manifest.resourceProfile,
+  extensionApiVersion: "0.4",
+};
+
+const admission = admitComponentHost(manifest, policy);
+if (!admission.ok) throw new Error(admission.error.code);
+```
+
+The component artifact is a separate `ComponentRunnerArtifact`: its exact
+bytes determine `artifactDigest`, its complete canonical manifest determines
+`manifestDigest`, and its immutable host trust record supplies
+`provenanceDigest`. For a registry package, admission requires the manifest
+identity, artifact digest, registry reference, and provenance digest to match
+that host-owned record. Contract compatibility uses the explicit
+`extensionApi` range and `extensionApiVersion`; missing or incompatible ranges
+are refused rather than guessed. When the SDK declarative loader is used for
+value-only packages, malformed nested records return a typed, redaction-safe
+JSON Pointer in `received`, for example
+`<invalid-at:/manifest/capabilityRequests/0/scope>`.
+
 ## Packed consumer check
 
 Run `npm run pack:check` to build this package and its local runtime closure,
