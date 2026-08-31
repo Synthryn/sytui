@@ -195,6 +195,8 @@ pub enum SessionError {
     Input(KeyParseError),
     /// A repaint exceeded its explicit byte or write-call budget.
     WriteLimitExceeded { bytes: usize, writes: usize },
+    /// A repaint was cancelled after output had started.
+    WriteCancelled,
 }
 
 impl fmt::Display for OpenError {
@@ -245,6 +247,7 @@ impl fmt::Display for SessionError {
                     "terminal write budget exhausted after {bytes} bytes and {writes} writes"
                 )
             }
+            Self::WriteCancelled => formatter.write_str("terminal write cancelled"),
         }
     }
 }
@@ -417,14 +420,15 @@ where
     /// Returns [`SessionError`] when the session is not active or the injected
     /// output adapter fails.
     pub fn write(&mut self, bytes: &[u8]) -> Result<usize, SessionError> {
-        self.ensure_active(Operation::Write)?;
+        self.ensure_output_ready(Operation::Write)?;
         match self.io.write(bytes) {
             Ok(written) if written <= bytes.len() => {
                 self.output.observe(&bytes[..written]);
                 Ok(written)
             }
             Ok(_) => {
-                self.output.retain_cleanup_ownership();
+                self.output.observe(bytes);
+                self.abort_interrupted_output(!bytes.is_empty());
                 Err(SessionError::Io(TerminalIoError::Failed))
             }
             Err(error) => {
@@ -457,13 +461,39 @@ where
         bytes: &[u8],
         policy: WritePolicy,
     ) -> Result<WriteReceipt, SessionError> {
-        self.ensure_active(Operation::Write)?;
+        self.write_frame_with_policy_cancellable(bytes, policy, || false)
+    }
+
+    /// Write one frame under explicit budgets, stopping when `cancelled` is true.
+    ///
+    /// Any accepted prefix is cleaned up before cancellation or another write
+    /// failure is returned. A failed cleanup fences later output until a retry
+    /// succeeds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the session is inactive, cancellation is requested,
+    /// the policy is exceeded, or IO fails.
+    pub fn write_frame_with_policy_cancellable<F>(
+        &mut self,
+        bytes: &[u8],
+        policy: WritePolicy,
+        mut cancelled: F,
+    ) -> Result<WriteReceipt, SessionError>
+    where
+        F: FnMut() -> bool,
+    {
+        self.ensure_output_ready(Operation::Write)?;
         if bytes.len() > policy.maximum_bytes || policy.maximum_writes == 0 {
             return Err(SessionError::WriteLimitExceeded { bytes: 0, writes: 0 });
         }
         let mut offset = 0;
         let mut writes = 0;
         while offset < bytes.len() {
+            if cancelled() {
+                self.abort_interrupted_output(offset > 0);
+                return Err(SessionError::WriteCancelled);
+            }
             if writes >= policy.maximum_writes {
                 self.abort_interrupted_output(offset > 0);
                 return Err(SessionError::WriteLimitExceeded { bytes: offset, writes });
@@ -489,6 +519,10 @@ where
             self.output.observe(&bytes[offset..offset + written]);
             offset += written;
         }
+        if cancelled() {
+            self.abort_interrupted_output(offset > 0);
+            return Err(SessionError::WriteCancelled);
+        }
         if let Err(error) = self.io.flush() {
             self.abort_interrupted_output(true);
             return Err(SessionError::Io(error));
@@ -502,7 +536,7 @@ where
     ///
     /// Returns an error when the session is inactive, unsupported, or the platform write fails.
     pub fn set_synchronized_output(&mut self, enabled: bool) -> Result<(), SessionError> {
-        self.ensure_active(Operation::SynchronizedOutput)?;
+        self.ensure_control_ready(Operation::SynchronizedOutput, RETRY_SYNCHRONIZED_OUTPUT)?;
         if !self.capabilities.synchronized_output {
             return Err(SessionError::Platform(PlatformError::Unsupported));
         }
@@ -535,7 +569,7 @@ where
     ///
     /// Returns an error when the session is inactive, unsupported, or the platform write fails.
     pub fn set_cursor_visible(&mut self, visible: bool) -> Result<(), SessionError> {
-        self.ensure_active(Operation::Cursor)?;
+        self.ensure_control_ready(Operation::Cursor, RETRY_CURSOR)?;
         if !self.capabilities.cursor {
             return Err(SessionError::Platform(PlatformError::Unsupported));
         }
@@ -579,7 +613,7 @@ where
     /// Returns [`SessionError`] when the session is not active or the injected
     /// output adapter fails.
     pub fn flush(&mut self) -> Result<(), SessionError> {
-        self.ensure_active(Operation::Flush)?;
+        self.ensure_output_ready(Operation::Flush)?;
         match self.io.flush() {
             Ok(()) => Ok(()),
             Err(error) => {
@@ -673,6 +707,33 @@ where
         } else {
             Err(SessionError::InvalidState { operation, state: self.state })
         }
+    }
+
+    fn ensure_output_ready(&mut self, operation: Operation) -> Result<(), SessionError> {
+        self.ensure_active(operation)?;
+        if self.output_recovery_pending() {
+            self.cleanup_output().map_err(SessionError::Io)?;
+            if self.output_recovery_pending() {
+                return Err(SessionError::Io(TerminalIoError::Failed));
+            }
+        }
+        Ok(())
+    }
+
+    fn ensure_control_ready(
+        &mut self,
+        operation: Operation,
+        own_retry: u8,
+    ) -> Result<(), SessionError> {
+        self.ensure_active(operation)?;
+        if self.output.cleanup_required() || self.control_retry & !own_retry != 0 {
+            self.cleanup_output().map_err(SessionError::Io)?;
+        }
+        Ok(())
+    }
+
+    const fn output_recovery_pending(&self) -> bool {
+        self.output.cleanup_required() || self.control_retry != 0
     }
 
     const fn pending_restore_intent(&self) -> RestoreIntent {
