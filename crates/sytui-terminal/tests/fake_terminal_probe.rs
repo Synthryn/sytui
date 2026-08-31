@@ -146,3 +146,128 @@ fn output_capture_keeps_cell_and_escape_envelopes_distinct() {
         ]
     );
 }
+
+#[test]
+fn delayed_bytes_keep_their_pre_reconnect_route() {
+    let mut peer = FakeTerminalPeer::default();
+    peer.schedule_bytes(b"old", 10, 0).expect("delayed input");
+    peer.push_script(FakeTerminalAction::reconnect("route-2", 0)).expect("reconnect script");
+    peer.write(b"reconnect").expect("reconnect write");
+    assert!(peer.poll_events().is_empty());
+    assert_eq!(peer.route_generation(), "route-2");
+
+    peer.advance(10);
+    assert!(matches!(
+        peer.poll_events().as_slice(),
+        [record]
+            if matches!(
+                record.event,
+                InputEvent::Error(ref error) if error.code == InputErrorCode::RouteTailQuarantined
+            )
+    ));
+}
+
+#[test]
+fn invalid_reconnect_does_not_change_parser_route() {
+    let mut peer = FakeTerminalPeer::default();
+    peer.push_script(FakeTerminalAction::reconnect("", 0)).expect("reconnect script");
+    peer.write(b"reconnect").expect("reconnect write");
+
+    let events = peer.poll_events();
+    assert_eq!(peer.route_generation(), "0");
+    assert!(matches!(
+        events.as_slice(),
+        [record]
+            if matches!(
+                record.event,
+                InputEvent::Error(ref error) if error.code == InputErrorCode::MalformedControl
+            )
+    ));
+}
+
+#[test]
+fn feed_budget_remainder_is_drained_across_polls() {
+    let parser = InputParser::with_limits(InputParserLimits {
+        max_input_bytes: 2,
+        ..InputParserLimits::default()
+    })
+    .expect("parser limits");
+    let mut peer = FakeTerminalPeer::with_parser(parser);
+    peer.schedule_bytes(b"abcdef", 0, 0).expect("input schedule");
+
+    for expected in ["ab", "cd", "ef"] {
+        let events = peer.poll_events();
+        assert!(events.iter().any(|record| record.event == InputEvent::Text(expected.into())));
+    }
+    assert_eq!(peer.pending_inputs(), 0);
+}
+
+#[test]
+fn resident_memory_bounds_replenish_after_consumption_and_drain() {
+    let mut peer = FakeTerminalPeer::default();
+    peer.set_maximum_script_bytes(4).expect("script byte limit");
+    assert_eq!(
+        peer.push_script(FakeTerminalAction::reply(b"12345")),
+        Err(FakeTerminalError::ScriptFull)
+    );
+    peer.push_script(FakeTerminalAction::reply(b"1234")).expect("bounded script");
+    assert_eq!(peer.script_bytes(), 4);
+    peer.write(b"request").expect("script write");
+    assert_eq!(peer.script_bytes(), 0);
+    peer.poll_events();
+
+    peer.set_maximum_pending_bytes(4).expect("pending byte limit");
+    peer.schedule_bytes(b"abc", 0, 0).expect("bounded input");
+    assert_eq!(peer.pending_bytes(), 4);
+    assert_eq!(peer.schedule_bytes(b"x", 0, 0), Err(FakeTerminalError::InputFull));
+    peer.poll_events();
+    assert_eq!(peer.pending_bytes(), 0);
+    peer.schedule_bytes(b"abc", 0, 0).expect("replenished input");
+
+    let mut history = FakeTerminalPeer::default();
+    history.set_maximum_exchanges(1).expect("exchange count limit");
+    history.push_script(FakeTerminalAction::reply(b"a")).expect("first script");
+    history.push_script(FakeTerminalAction::reply(b"b")).expect("second script");
+    history.write(b"one").expect("first exchange");
+    assert_eq!(history.write(b"two"), Err(TerminalIoError::Failed));
+    assert_eq!(history.drain_exchanges().len(), 1);
+    history.write(b"two").expect("replenished exchange history");
+
+    let mut byte_history = FakeTerminalPeer::default();
+    byte_history.set_maximum_exchange_bytes(3).expect("exchange byte limit");
+    byte_history.push_script(FakeTerminalAction::reply(b"a")).expect("script");
+    assert_eq!(byte_history.write(b"one"), Err(TerminalIoError::Failed));
+    assert!(byte_history.output().is_empty());
+    assert!(byte_history.exchanges().is_empty());
+    byte_history.set_maximum_exchange_bytes(4).expect("replenished exchange byte limit");
+    byte_history.write(b"one").expect("bounded exchange");
+    assert_eq!(byte_history.exchange_bytes(), 4);
+    assert_eq!(byte_history.drain_exchanges().len(), 1);
+    assert_eq!(byte_history.exchange_bytes(), 0);
+}
+
+#[test]
+fn failed_reply_scheduling_accepts_no_output() {
+    let mut pending_full = FakeTerminalPeer::default();
+    pending_full.set_maximum_pending_inputs(1).expect("pending count limit");
+    pending_full.schedule_bytes(b"x", 0, 0).expect("pending input");
+    pending_full.push_script(FakeTerminalAction::reply(b"reply")).expect("reply script");
+    assert_eq!(pending_full.write(b"request"), Err(TerminalIoError::Failed));
+    assert!(pending_full.output().is_empty());
+    assert_eq!(pending_full.exchanges().last().expect("exchange").accepted_bytes, 0);
+
+    let mut overflow = FakeTerminalPeer::default();
+    overflow.advance(u64::MAX);
+    overflow.push_script(FakeTerminalAction::reply_after(b"reply", 1)).expect("reply script");
+    assert_eq!(overflow.write(b"request"), Err(TerminalIoError::Failed));
+    assert!(overflow.output().is_empty());
+    assert_eq!(overflow.exchanges().last().expect("exchange").accepted_bytes, 0);
+}
+
+#[test]
+fn direct_close_emits_one_eof_on_the_next_poll() {
+    let mut peer = FakeTerminalPeer::default();
+    peer.close();
+    assert!(matches!(peer.poll_events().as_slice(), [record] if record.event == InputEvent::Eof));
+    assert!(peer.poll_events().is_empty());
+}
