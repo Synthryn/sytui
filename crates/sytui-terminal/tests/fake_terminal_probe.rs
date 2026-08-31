@@ -4,9 +4,34 @@ use sytui_terminal::testing::{
     FakeTerminalPlatform,
 };
 use sytui_terminal::{
-    InputErrorCode, InputEvent, InputParser, InputParserLimits, TerminalIo, TerminalIoError,
-    TerminalSession, TerminalSize,
+    AsyncProbeCoordinator, InputErrorCode, InputEvent, InputParser, InputParserLimits,
+    InputReplyKind, ProbeLimits, ProbeMatcher, ProbeRequest, ProbeSpec, TerminalInputEvent,
+    TerminalIo, TerminalIoError, TerminalSession, TerminalSize,
 };
+
+fn probe_spec(name: &str, command: &str) -> ProbeSpec {
+    let Ok(matcher) = ProbeMatcher::new(InputReplyKind::Csi, command) else {
+        unreachable!("test matcher is bounded")
+    };
+    let request =
+        ProbeRequest { query_bytes: 32, deadline_ms: 30, max_retries: 0, image_query_bytes: 0 };
+    match ProbeSpec::new(name, request, matcher.clone()) {
+        Ok(spec) => spec,
+        Err(_) => ProbeSpec { name: name.to_owned(), request, matcher },
+    }
+}
+
+fn short_probe_spec(name: &str, command: &str) -> ProbeSpec {
+    let Ok(matcher) = ProbeMatcher::new(InputReplyKind::Csi, command) else {
+        unreachable!("test matcher is bounded")
+    };
+    let request =
+        ProbeRequest { query_bytes: 32, deadline_ms: 10, max_retries: 0, image_query_bytes: 0 };
+    match ProbeSpec::new(name, request, matcher.clone()) {
+        Ok(spec) => spec,
+        Err(_) => ProbeSpec { name: name.to_owned(), request, matcher },
+    }
+}
 
 #[test]
 fn replies_are_delayed_reordered_and_duplicated_by_logical_time() {
@@ -270,4 +295,278 @@ fn direct_close_emits_one_eof_on_the_next_poll() {
     peer.close();
     assert!(matches!(peer.poll_events().as_slice(), [record] if record.event == InputEvent::Eof));
     assert!(peer.poll_events().is_empty());
+}
+
+#[test]
+fn async_probe_replies_are_correlated_without_delaying_first_cell_frame() {
+    let mut peer = FakeTerminalPeer::with_script([
+        FakeTerminalAction::Reply {
+            expected: Some(b"query-1".to_vec()),
+            response: b"\x1b[1c".to_vec(),
+            delay_ms: 20,
+            duplicates: 1,
+        },
+        FakeTerminalAction::Reply {
+            expected: Some(b"query-2".to_vec()),
+            response: b"\x1b[2n".to_vec(),
+            delay_ms: 5,
+            duplicates: 0,
+        },
+    ])
+    .expect("script loads");
+    let limits = ProbeLimits { max_outstanding_probes: 2, ..ProbeLimits::DEFAULT };
+    let mut coordinator = AsyncProbeCoordinator::new(limits).expect("probe limits");
+    let first = coordinator.start(probe_spec("first", "c"), b"query-1", 0).expect("first");
+    let second = coordinator.start(probe_spec("second", "n"), b"query-2", 0).expect("second");
+
+    peer.write(&first.query).expect("first query");
+    peer.write(&second.query).expect("second query");
+    peer.advance(5);
+    let second_events = peer.poll_events();
+    let second_results = second_events
+        .into_iter()
+        .flat_map(|record| coordinator.receive(record, 5).expect("second reply"))
+        .collect::<Vec<_>>();
+    assert!(second_results.iter().any(|event| matches!(
+        event,
+        sytui_terminal::ProbeEvent::Completed { token, name, .. }
+            if *token == second.token && name == "second"
+    )));
+
+    peer.advance(15);
+    let first_events = peer.poll_events();
+    let first_results = first_events
+        .into_iter()
+        .flat_map(|record| coordinator.receive(record, 20).expect("first reply"))
+        .collect::<Vec<_>>();
+    assert!(first_results.iter().any(|event| matches!(
+        event,
+        sytui_terminal::ProbeEvent::Completed { token, name, .. }
+            if *token == first.token && name == "first"
+    )));
+    assert!(first_results.iter().any(|event| matches!(
+        event,
+        sytui_terminal::ProbeEvent::Duplicate { token, .. } if *token == first.token
+    )));
+
+    let session_peer = FakeTerminalPeer::default();
+    let mut session = TerminalSession::open_headless(session_peer, FakeTerminalPlatform::default())
+        .expect("headless session");
+    let start =
+        session.start_async_probe(probe_spec("cell", "c"), b"query", 0).expect("session probe");
+    session.write(&start.query).expect("probe write");
+    session.write_frame(b"cell").expect("first cell frame");
+    assert_eq!(session.io().output(), b"querycell");
+    session
+        .queue_input_event(TerminalInputEvent {
+            session_generation: 0,
+            route_generation: String::from("0"),
+            event: InputEvent::Reply {
+                kind: InputReplyKind::Csi,
+                command: String::from("c"),
+                payload: String::from("1"),
+            },
+        })
+        .expect("queue reply");
+    assert!(matches!(
+        session.poll_queued_async_probes(1).expect("poll queue").as_slice(),
+        [sytui_terminal::ProbeEvent::Completed { name, .. }] if name == "cell"
+    ));
+}
+
+#[test]
+fn async_probe_timeout_cancel_close_and_reconnect_fence_late_routes() {
+    let limits = ProbeLimits { max_outstanding_probes: 2, ..ProbeLimits::DEFAULT };
+    let mut coordinator = AsyncProbeCoordinator::new(limits).expect("probe limits");
+    let timed = coordinator.start(short_probe_spec("timed", "c"), b"query", 0).expect("timed");
+    assert!(matches!(
+        coordinator.poll(11).expect("timeout").as_slice(),
+        [sytui_terminal::ProbeEvent::TimedOut { token, .. }] if *token == timed.token
+    ));
+    assert!(matches!(
+        coordinator
+            .receive(
+                TerminalInputEvent {
+                    session_generation: 0,
+                    route_generation: String::from("0"),
+                    event: InputEvent::Reply {
+                        kind: InputReplyKind::Csi,
+                        command: String::from("c"),
+                        payload: String::from("late"),
+                    },
+                },
+                12,
+            )
+            .expect("late reply")
+            .as_slice(),
+        [sytui_terminal::ProbeEvent::Late { token, .. }] if *token == timed.token
+    ));
+
+    let cancelled =
+        coordinator.start(probe_spec("cancelled", "n"), b"query", 12).expect("cancelled");
+    assert!(matches!(
+        coordinator.cancel(cancelled.token).expect("cancel"),
+        sytui_terminal::ProbeEvent::Cancelled { token, .. } if token == cancelled.token
+    ));
+
+    let old = coordinator.start(probe_spec("old", "R"), b"query", 13).expect("old");
+    let reconnect = coordinator
+        .reconnect(sytui_terminal::ProbeGeneration::new(1, "route-2").expect("generation"), 14)
+        .expect("reconnect");
+    assert!(matches!(
+        reconnect.as_slice(),
+        [sytui_terminal::ProbeEvent::Cancelled { token, .. }] if *token == old.token
+    ));
+    assert!(coordinator.close_with_events().is_empty());
+}
+
+#[test]
+fn fake_close_delivers_replies_before_eof_at_the_same_tick() {
+    let mut peer = FakeTerminalPeer::with_script([
+        FakeTerminalAction::reply(b"\x1b[1c"),
+        FakeTerminalAction::close(0),
+    ])
+    .expect("script loads");
+    peer.write(b"reply").expect("reply write");
+    peer.write(b"close").expect("close write");
+    let events = peer.poll_events();
+    assert!(matches!(events.first().map(|record| &record.event), Some(InputEvent::Reply { .. })));
+    assert!(matches!(events.last().map(|record| &record.event), Some(InputEvent::Eof)));
+}
+
+#[test]
+fn session_probe_queue_is_bounded_and_cleared_on_restore() {
+    let mut session = TerminalSession::open_headless_with_probe_limits(
+        FakeTerminalPeer::default(),
+        FakeTerminalPlatform::default(),
+        ProbeLimits::DEFAULT,
+    )
+    .expect("headless session");
+    let oversized = TerminalInputEvent {
+        session_generation: 0,
+        route_generation: String::from("0"),
+        event: InputEvent::Reply {
+            kind: InputReplyKind::Csi,
+            command: String::from("c"),
+            payload: "x".repeat(16_384),
+        },
+    };
+    assert!(matches!(
+        session.queue_input_event(oversized),
+        Err(sytui_terminal::SessionError::InputRecordTooLarge { .. })
+    ));
+    session
+        .queue_input_event(TerminalInputEvent {
+            session_generation: 0,
+            route_generation: String::from("0"),
+            event: InputEvent::Text(String::from("queued")),
+        })
+        .expect("queue bounded record");
+    session.restore().expect("restore session");
+    assert!(session.drain_input_events(usize::MAX).is_empty());
+
+    let mut bounded = TerminalSession::open_headless_with_probe_limits(
+        FakeTerminalPeer::default(),
+        FakeTerminalPlatform::default(),
+        ProbeLimits::DEFAULT,
+    )
+    .expect("second headless session");
+    let record = || TerminalInputEvent {
+        session_generation: 0,
+        route_generation: String::from("0"),
+        event: InputEvent::Text("x".repeat(16_000)),
+    };
+    let mut total_error = None;
+    for _ in 0..128 {
+        match bounded.queue_input_event(record()) {
+            Ok(()) => {}
+            Err(error) => {
+                total_error = Some(error);
+                break;
+            }
+        }
+    }
+    assert!(matches!(total_error, Some(sytui_terminal::SessionError::InputQueueBytesFull { .. })));
+}
+
+#[test]
+fn session_correlated_probes_share_legacy_ledger_and_reconnect_generation() {
+    let limits = ProbeLimits { max_outstanding_probes: 2, ..ProbeLimits::DEFAULT };
+    let mut session = TerminalSession::open_headless_with_probe_limits(
+        FakeTerminalPeer::default(),
+        FakeTerminalPlatform::default(),
+        limits,
+    )
+    .expect("headless session");
+    let legacy = session
+        .start_probe(
+            ProbeRequest { query_bytes: 8, deadline_ms: 10, max_retries: 0, image_query_bytes: 0 },
+            0,
+        )
+        .expect("legacy probe");
+    let first = session.start_async_probe(probe_spec("first", "c"), b"one", 0).expect("first");
+    assert_eq!(session.outstanding_probes(), 2);
+    session.complete_probe(legacy).expect("legacy completion");
+    assert_eq!(session.outstanding_probes(), 1);
+    session
+        .queue_input_event(TerminalInputEvent {
+            session_generation: 0,
+            route_generation: String::from("0"),
+            event: InputEvent::Reply {
+                kind: InputReplyKind::Csi,
+                command: String::from("c"),
+                payload: String::from("one"),
+            },
+        })
+        .expect("queue first reply");
+    assert!(matches!(
+        session.poll_queued_async_probes(1).expect("poll first").as_slice(),
+        [sytui_terminal::ProbeEvent::Completed { token, .. }] if *token == first.token
+    ));
+
+    let old = session.start_async_probe(probe_spec("old", "R"), b"old", 1).expect("old");
+    let cancelled = session
+        .reconnect_probes(
+            sytui_terminal::ProbeGeneration::new(1, "route-2").expect("generation"),
+            2,
+        )
+        .expect("reconnect");
+    assert!(matches!(
+        cancelled.as_slice(),
+        [sytui_terminal::ProbeEvent::Cancelled { token, .. }] if *token == old.token
+    ));
+    let current =
+        session.start_async_probe(probe_spec("current", "R"), b"new", 2).expect("current");
+    session
+        .queue_input_event(TerminalInputEvent {
+            session_generation: 0,
+            route_generation: String::from("0"),
+            event: InputEvent::Reply {
+                kind: InputReplyKind::Csi,
+                command: String::from("R"),
+                payload: String::from("old"),
+            },
+        })
+        .expect("queue late reply");
+    session
+        .queue_input_event(TerminalInputEvent {
+            session_generation: 1,
+            route_generation: String::from("route-2"),
+            event: InputEvent::Reply {
+                kind: InputReplyKind::Csi,
+                command: String::from("R"),
+                payload: String::from("new"),
+            },
+        })
+        .expect("queue current reply");
+    let results = session.poll_queued_async_probes(3).expect("poll reconnect");
+    assert!(results.iter().any(|event| matches!(
+        event,
+        sytui_terminal::ProbeEvent::Late { token, generation }
+            if *token == old.token && generation.session() == 0 && generation.route() == "0"
+    )));
+    assert!(results.iter().any(|event| matches!(
+        event,
+        sytui_terminal::ProbeEvent::Completed { token, .. } if *token == current.token
+    )));
 }

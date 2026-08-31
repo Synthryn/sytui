@@ -18,6 +18,7 @@ mod key;
 mod lifecycle;
 mod output;
 mod platform;
+mod probe_coordination;
 mod probe_limits;
 mod records;
 mod route;
@@ -81,6 +82,10 @@ pub use lifecycle::{
 pub use platform::{
     PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, TerminalAdapterError,
     TerminalObservation, TerminalRoute,
+};
+pub use probe_coordination::{
+    AsyncProbeCoordinator, ProbeCoordinationError, ProbeEvent, ProbeGeneration, ProbeMatcher,
+    ProbeSpec, ProbeStart,
 };
 pub use probe_limits::{
     DEFAULT_MAX_DEADLINE_MS, DEFAULT_MAX_DIAGNOSTIC_BYTES, DEFAULT_MAX_DIAGNOSTICS,

@@ -378,7 +378,7 @@ pub struct FakeTerminalExchange {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum ScheduledInputKind {
-    Bytes { bytes: Vec<u8>, route_generation: String },
+    Bytes { bytes: Vec<u8>, session_generation: u64, route_generation: String },
     Resize(TerminalSize),
     Reconnect(String),
     Close,
@@ -396,7 +396,7 @@ struct ScheduledInput {
 impl ScheduledInput {
     fn resident_bytes(&self) -> usize {
         match &self.kind {
-            ScheduledInputKind::Bytes { bytes, route_generation } => {
+            ScheduledInputKind::Bytes { bytes, route_generation, .. } => {
                 bytes.len().saturating_add(route_generation.len())
             }
             ScheduledInputKind::Reconnect(generation) => generation.len(),
@@ -638,6 +638,7 @@ impl FakeTerminalPeer {
         self.ensure_pending(count)?;
         let due_ms = self.due_at(delay_ms)?;
         let bytes = bytes.as_ref();
+        let session_generation = self.parser.session_generation();
         let route_generation = self.parser.route_generation().to_owned();
         let resident = bytes
             .len()
@@ -654,6 +655,7 @@ impl FakeTerminalPeer {
                 exchange: None,
                 kind: ScheduledInputKind::Bytes {
                     bytes: bytes.to_vec(),
+                    session_generation,
                     route_generation: route_generation.clone(),
                 },
                 offset: 0,
@@ -679,6 +681,12 @@ impl FakeTerminalPeer {
     #[must_use]
     pub fn route_generation(&self) -> &str {
         self.parser.route_generation()
+    }
+
+    /// Return the active session generation used for scheduled input.
+    #[must_use]
+    pub const fn session_generation(&self) -> u64 {
+        self.parser.session_generation()
     }
 
     /// Return the parser used to interpret scheduled input.
@@ -763,10 +771,6 @@ impl FakeTerminalPeer {
     pub fn poll_events(&mut self) -> Vec<TerminalInputEvent> {
         let mut events = Vec::new();
         let mut deferred = Vec::new();
-        if self.closed && !self.eof_emitted {
-            events.extend(self.parser.eof(self.now_ms));
-            self.eof_emitted = true;
-        }
         loop {
             let Some(first) = self.pending.first() else { break };
             if first.due_ms > self.now_ms {
@@ -780,11 +784,12 @@ impl FakeTerminalPeer {
                 continue;
             }
             match input.kind {
-                ScheduledInputKind::Bytes { bytes, route_generation } => {
+                ScheduledInputKind::Bytes { bytes, session_generation, route_generation } => {
                     let start = input.offset.min(bytes.len());
-                    let result = self.parser.feed_with_route(
+                    let result = self.parser.feed_with_generation(
                         &bytes[start..],
                         self.now_ms,
+                        session_generation,
                         &route_generation,
                     );
                     events.extend(result.events);
@@ -798,7 +803,11 @@ impl FakeTerminalPeer {
                             due_ms: self.now_ms,
                             order: input.order,
                             exchange: input.exchange,
-                            kind: ScheduledInputKind::Bytes { bytes, route_generation },
+                            kind: ScheduledInputKind::Bytes {
+                                bytes,
+                                session_generation,
+                                route_generation,
+                            },
                             offset,
                         };
                         self.pending_bytes = self.pending_bytes.saturating_add(resident_bytes);
@@ -836,6 +845,11 @@ impl FakeTerminalPeer {
         self.sort_pending();
         if !self.closed {
             events.extend(self.parser.advance(self.now_ms));
+        } else if !self.eof_emitted {
+            // Deliver due records in script order before EOF. This preserves
+            // an immediate reply that shares a tick with a close action.
+            events.extend(self.parser.eof(self.now_ms));
+            self.eof_emitted = true;
         }
         events
     }
@@ -923,6 +937,7 @@ impl FakeTerminalPeer {
         &mut self,
         exchange: u64,
         action: &FakeTerminalAction,
+        session_generation: u64,
         route_generation: &str,
         plan: SchedulePlan,
     ) {
@@ -933,6 +948,7 @@ impl FakeTerminalPeer {
             let kind = match action {
                 FakeTerminalAction::Reply { response, .. } => ScheduledInputKind::Bytes {
                     bytes: response.clone(),
+                    session_generation,
                     route_generation: route_generation.to_owned(),
                 },
                 FakeTerminalAction::Resize { columns, rows, .. } => {
@@ -1075,13 +1091,20 @@ impl TerminalIo for FakeTerminalPeer {
             self.push_exchange(exchange, exchange_bytes);
             return Err(TerminalIoError::Failed);
         };
+        let session_generation = self.parser.session_generation();
         let route_generation = self.parser.route_generation().to_owned();
         self.output.extend_from_slice(bytes);
         exchange.accepted_bytes = bytes.len();
         if let FakeTerminalAction::FailFlush(error) = &exchange.action {
             self.flush_error = Some(*error);
         }
-        self.schedule_action(sequence, &exchange.action, &route_generation, plan);
+        self.schedule_action(
+            sequence,
+            &exchange.action,
+            session_generation,
+            &route_generation,
+            plan,
+        );
         exchange.scheduled = plan.count;
         self.push_exchange(exchange, exchange_bytes);
         Ok(bytes.len())

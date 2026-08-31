@@ -3594,6 +3594,7 @@ fn assemble_input(
                     sequence: sequence.get(),
                     protocol_event: None,
                     record: TerminalInputEvent {
+                        session_generation: source.session_generation,
                         route_generation: source.route_generation,
                         event: terminal,
                     },

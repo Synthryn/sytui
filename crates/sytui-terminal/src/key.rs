@@ -180,6 +180,9 @@ pub enum CompositionPhase {
 /// One input record with route provenance attached to every event.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TerminalInputEvent {
+    /// Session generation that produced this record.
+    pub session_generation: u64,
+    /// Route/transport generation that produced this record.
     pub route_generation: String,
     pub event: InputEvent,
 }
@@ -318,6 +321,7 @@ pub fn parse_key(bytes: &[u8]) -> Result<Key, KeyParseError> {
 #[derive(Clone, Debug)]
 pub struct InputParser {
     limits: InputParserLimits,
+    session_generation: u64,
     route_generation: String,
     state: InputParserState,
     sequence_started_at: Option<u64>,
@@ -358,6 +362,7 @@ impl InputParser {
     pub fn new() -> Self {
         Self {
             limits: InputParserLimits::default(),
+            session_generation: 0,
             route_generation: String::from("0"),
             state: InputParserState::Ground,
             sequence_started_at: None,
@@ -389,6 +394,7 @@ impl InputParser {
         let limits = limits.validate()?;
         Ok(Self {
             limits,
+            session_generation: 0,
             route_generation: String::from("0"),
             state: InputParserState::Ground,
             sequence_started_at: None,
@@ -421,6 +427,12 @@ impl InputParser {
     #[must_use]
     pub fn route_generation(&self) -> &str {
         &self.route_generation
+    }
+
+    /// Return the session generation attached to emitted records.
+    #[must_use]
+    pub const fn session_generation(&self) -> u64 {
+        self.session_generation
     }
 
     /// Return the current parser state.
@@ -535,7 +547,20 @@ impl InputParser {
         at_ms: u64,
         route_generation: &str,
     ) -> InputFeedResult {
-        if route_generation != self.route_generation {
+        self.feed_with_generation(bytes, at_ms, self.session_generation, route_generation)
+    }
+
+    /// Feed bytes while validating the complete producer generation.
+    pub fn feed_with_generation(
+        &mut self,
+        bytes: &[u8],
+        at_ms: u64,
+        session_generation: u64,
+        route_generation: &str,
+    ) -> InputFeedResult {
+        if session_generation != self.session_generation
+            || route_generation != self.route_generation
+        {
             let mut events = Vec::new();
             self.quarantined_bytes =
                 self.quarantined_bytes.saturating_add(bytes.len().min(self.limits.max_input_bytes));
@@ -621,6 +646,7 @@ impl InputParser {
         self.abort_pending();
         self.timeout_recovery = None;
         self.emit_composition_cancel(&mut events);
+        self.session_generation = self.session_generation.saturating_add(1);
         route_generation.clone_into(&mut self.route_generation);
         events
     }
@@ -1467,6 +1493,7 @@ impl InputParser {
     fn emit(&self, events: &mut Vec<TerminalInputEvent>, event: InputEvent) {
         if events.len() < self.limits.max_events_per_feed {
             events.push(TerminalInputEvent {
+                session_generation: self.session_generation,
                 route_generation: self.route_generation.clone(),
                 event,
             });
@@ -2094,6 +2121,7 @@ mod tests {
     fn parser_preserves_route_and_external_semantics() {
         let mut parser = InputParser::new();
         assert!(parser.begin_route("next", 1).is_empty());
+        assert_eq!(parser.session_generation(), 1);
         let resize = parser.resize(80, 24, 2);
         assert!(matches!(
             resize[0].event,
