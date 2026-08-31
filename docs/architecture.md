@@ -73,6 +73,73 @@ engine or terminal implementation details. Their focused check is
 `npm --workspace=@sytui/extension-host run test` or
 `npm --workspace=@sytui/extension-sdk run test` as appropriate.
 
+## Renderer seams: shipped and gated
+
+The current renderer is cell-native and has two additive input paths: the
+retained scene path and the separately admitted custom-surface path. The names
+below are the source seams to preserve; they are not permission to add a
+second renderer in TypeScript.
+
+### Shipped seams
+
+| Concern                    | Verified seam                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Boundary rule                                                                                                                                                                                                                                                                                                   |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Capability profile         | `CapabilityLedger.snapshot` in [`@sytui/host-node`](../packages/sytui-host-node/src/capability.ts) returns `CapabilityLedgerSnapshot`; its nested `.capabilities` is the spec `CapabilitySnapshot`. [`createPublicNativeBridge`](../packages/sytui/src/native-public-bridge.ts) passes that nested snapshot as `NativeCapabilitySnapshot`; [`CommitContext::from_napi`](../crates/sytui-napi/src/session.rs) validates it and `frame_options` lowers it to engine `AnsiCapabilities`. [`TerminalCapabilityProbe` and `TerminalCapabilities`](../crates/sytui-terminal/src/capabilities.rs) are the platform evidence seam. | `CapabilityProfile` is not a shipped type. Do not introduce one by merging capability evidence, output selection, and terminal modes: those are separate inputs with separate owners.                                                                                                                           |
+| Style IR                   | `StyleIR` is the alias for `DeclaredStyleIR` in [`@sytui/core` style.ts](../packages/sytui-core/src/style.ts); `compileStyle` returns it inside `StyleCompilation`. [`StyleRetention.resolveForHost`](../packages/sytui-jsx/src/style-retention.ts) maps its layout, paint, interaction, and glyph values to bounded `SlicePropertyValue`s, and [`HostIdentity`](../packages/sytui-jsx/src/host-identity.ts) emits style mutations.                                                                                                                                                                                        | Core owns authoring and theme lowering; JSX owns retention and mutation encoding; native code receives scalar style values, never the TypeScript IR object.                                                                                                                                                     |
+| Paint IR                   | Shipped paint is `StylePaintIR` (`DeclaredStyleIR.paint`), not a standalone `PaintIR`. [`stylePropertyMap`](../packages/sytui-jsx/src/style-retention.ts) emits paint keys; native [`compact_style_for_node`](../crates/sytui-engine/src/render.rs) derives `TextStyle`; [`PaintSurface` and `compose`](../crates/sytui-engine/src/compositor.rs) place materialized frames.                                                                                                                                                                                                                                               | [`LayoutMapper::map_styles_for_parent`](../crates/sytui-engine/src/layout_mapping.rs) deliberately ignores paint keys; paint must not be inserted into the layout contract or written directly to a terminal.                                                                                                   |
+| Separate graphics artifact | [`CustomSurfaceRenderDescriptor` and `CustomSurfaceSnapshot`](../packages/sytui-core/src/custom-surface.ts) are semantic/native visual artifacts. [`renderNativeCustomSurface`](../packages/sytui-host-node/src/custom-surface.ts) calls the N-API `render_custom_surface`, which delegates to engine `render_custom_surface` in [`custom_surface.rs`](../crates/sytui-engine/src/custom_surface.rs).                                                                                                                                                                                                                      | A custom-surface receipt/snapshot is separate from the retained mutation batch. `mountCustomSurface` may project its admitted result into ordinary semantic nodes, but the artifact itself is not a direct cell or terminal escape hatch. `NativeArtifactManifest` remains package-load identity, not graphics. |
+
+There is no standalone `CapabilityProfile` or `PaintIR` in the shipped source.
+Those names may describe a future contract, but documenting them as current
+types would hide the ownership and validation already enforced by the seams
+above.
+
+### Mutation-to-output path
+
+The verified normal-frame path is:
+
+```text
+HostIdentityReconciler.reconcile
+  -> HostIdentityReconciler.#finish (private)
+       -> encodeSliceMutationBatch
+  -> NativeSession::commit_with_context_handle
+  -> SessionState.work: PendingWork::Commit
+  -> worker_loop -> execute_commit -> apply_pending_commit
+  -> Engine::apply_batch
+  -> Engine::layout or Engine::layout_with_overlays
+       -> LayoutMapper::map_state_with_count
+       -> LayoutAdapter::solve_incremental_with_cache
+  -> Engine::commit_frame_with_options
+       -> frame_pipeline::build_composite
+       -> TextRunBuffer::new -> TextRunBuffer::layout
+       -> PaintSurface -> compose -> CompositeFrame
+  -> frame_pipeline::finish_frame
+       -> diff_frames -> encode_frame_diff_with_options -> AnsiFrame
+  -> write_commit_output -> NativeTerminal::write_frame
+       -> NativeTerminal::take_output
+       -> SessionState.output: OutputRecord
+          and SessionState.completed: CompletedCommit
+  -> NativeSession::drain_output_with_provenance_handle / drain_events_handle
+  -> NativeFacadeOutputQueue.queue -> drainNativeFacadeOutput
+  -> NodeTerminalHost.writeNativeOutput -> nativeOutputWrite
+  -> TerminalSession.send -> SerializedWriter
+```
+
+`SessionState.work` is the bounded native work queue; `SessionState.output` and
+`SessionState.completed` are bounded ready queues. The host output queue drains
+framed records in order and the host's serialized writer is the sole physical
+writer on the public native route. A wake handler schedules a drain; it is not
+the frame payload.
+
+### Gated direction
+
+Any future standalone `CapabilityProfile`, `PaintIR`, or non-cell graphics
+artifact must first gain an explicit versioned contract, an owning package or
+crate, bounded admission, and an independent validation path. Until then,
+extend the existing capability snapshot, `DeclaredStyleIR`, or custom-surface
+artifact only at the seams above. Do not add an alternate TS renderer, a new
+layout paint input, or a direct terminal writer as a shortcut.
+
 ## Commit, wake, and drain flow
 
 One native frame follows this sequence:
