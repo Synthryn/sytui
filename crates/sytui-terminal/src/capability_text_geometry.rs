@@ -9,14 +9,14 @@ use crate::{
     CapabilityState, TerminalColorDepth,
 };
 
-const DECLARED_COLOR_DEPTH: &str = "text.color-depth.declared";
-const OBSERVED_COLOR_DEPTH: &str = "text.color-depth.observed";
-const DECLARED_SYNCHRONIZED_OUTPUT: &str = "text.synchronized-output.declared";
-const OBSERVED_SYNCHRONIZED_OUTPUT: &str = "text.synchronized-output.observed";
-const DECLARED_CELL_DIMENSIONS: &str = "geometry.cell-dimensions.declared";
-const OBSERVED_CELL_DIMENSIONS: &str = "geometry.cell-dimensions.observed";
-const DECLARED_WINDOW_PIXELS: &str = "geometry.window-pixels.declared";
-const OBSERVED_WINDOW_PIXELS: &str = "geometry.window-pixels.observed";
+/// Ledger feature key for the resolved color-depth capability.
+pub const COLOR_DEPTH_FEATURE: &str = "text.color-depth";
+/// Ledger feature key for the resolved synchronized-output capability.
+pub const SYNCHRONIZED_OUTPUT_FEATURE: &str = "text.synchronized-output";
+/// Ledger feature key for the resolved cell-dimensions capability.
+pub const CELL_DIMENSIONS_FEATURE: &str = "geometry.cell-dimensions";
+/// Ledger feature key for the resolved window-pixels capability.
+pub const WINDOW_PIXELS_FEATURE: &str = "geometry.window-pixels";
 
 /// Pixel dimensions of one terminal cell.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -223,9 +223,7 @@ impl TerminalTextGeometryCapabilities {
             CONFLICT_DECLARED_COLOR_DEPTH,
             value,
         );
-        self.record(
-            DECLARED_COLOR_DEPTH,
-            color_state(value),
+        self.reconcile_color_ledger(
             CapabilityEvidenceSource::Configuration,
             CapabilityConfidence::Confirmed,
         );
@@ -239,9 +237,7 @@ impl TerminalTextGeometryCapabilities {
             CONFLICT_OBSERVED_COLOR_DEPTH,
             value,
         );
-        self.record(
-            OBSERVED_COLOR_DEPTH,
-            color_state(value),
+        self.reconcile_color_ledger(
             CapabilityEvidenceSource::Observation,
             CapabilityConfidence::Observed,
         );
@@ -272,9 +268,7 @@ impl TerminalTextGeometryCapabilities {
             CONFLICT_DECLARED_SYNCHRONIZED_OUTPUT,
             value,
         );
-        self.record(
-            DECLARED_SYNCHRONIZED_OUTPUT,
-            bool_state(value),
+        self.reconcile_synchronization_ledger(
             CapabilityEvidenceSource::Configuration,
             CapabilityConfidence::Confirmed,
         );
@@ -288,9 +282,7 @@ impl TerminalTextGeometryCapabilities {
             CONFLICT_OBSERVED_SYNCHRONIZED_OUTPUT,
             value,
         );
-        self.record(
-            OBSERVED_SYNCHRONIZED_OUTPUT,
-            bool_state(value),
+        self.reconcile_synchronization_ledger(
             CapabilityEvidenceSource::Observation,
             CapabilityConfidence::Observed,
         );
@@ -321,9 +313,9 @@ impl TerminalTextGeometryCapabilities {
             CONFLICT_DECLARED_CELL_DIMENSIONS,
             value,
         );
-        self.record(
-            DECLARED_CELL_DIMENSIONS,
-            geometry_state(value.is_valid()),
+        self.reconcile_geometry_ledger(
+            CELL_DIMENSIONS_FEATURE,
+            self.cell_dimensions(),
             CapabilityEvidenceSource::Configuration,
             CapabilityConfidence::Confirmed,
         );
@@ -337,9 +329,9 @@ impl TerminalTextGeometryCapabilities {
             CONFLICT_OBSERVED_CELL_DIMENSIONS,
             value,
         );
-        self.record(
-            OBSERVED_CELL_DIMENSIONS,
-            geometry_state(value.is_valid()),
+        self.reconcile_geometry_ledger(
+            CELL_DIMENSIONS_FEATURE,
+            self.cell_dimensions(),
             CapabilityEvidenceSource::Observation,
             CapabilityConfidence::Observed,
         );
@@ -354,6 +346,7 @@ impl TerminalTextGeometryCapabilities {
             self.conflicts.contains(CONFLICT_DECLARED_CELL_DIMENSIONS)
                 || self.conflicts.contains(CONFLICT_OBSERVED_CELL_DIMENSIONS),
         )
+        .filter(|value| value.is_valid())
     }
 
     /// Records declared window pixel dimensions.
@@ -364,9 +357,9 @@ impl TerminalTextGeometryCapabilities {
             CONFLICT_DECLARED_WINDOW_PIXELS,
             value,
         );
-        self.record(
-            DECLARED_WINDOW_PIXELS,
-            geometry_state(value.is_valid()),
+        self.reconcile_geometry_ledger(
+            WINDOW_PIXELS_FEATURE,
+            self.window_pixels(),
             CapabilityEvidenceSource::Configuration,
             CapabilityConfidence::Confirmed,
         );
@@ -380,9 +373,9 @@ impl TerminalTextGeometryCapabilities {
             CONFLICT_OBSERVED_WINDOW_PIXELS,
             value,
         );
-        self.record(
-            OBSERVED_WINDOW_PIXELS,
-            geometry_state(value.is_valid()),
+        self.reconcile_geometry_ledger(
+            WINDOW_PIXELS_FEATURE,
+            self.window_pixels(),
             CapabilityEvidenceSource::Observation,
             CapabilityConfidence::Observed,
         );
@@ -397,6 +390,7 @@ impl TerminalTextGeometryCapabilities {
             self.conflicts.contains(CONFLICT_DECLARED_WINDOW_PIXELS)
                 || self.conflicts.contains(CONFLICT_OBSERVED_WINDOW_PIXELS),
         )
+        .filter(|value| value.is_valid())
     }
 
     /// Returns the confidence of the current geometry evidence.
@@ -452,8 +446,22 @@ impl TerminalTextGeometryCapabilities {
     pub fn resize(&mut self) {
         self.observed.cell_dimensions = None;
         self.observed.window_pixels = None;
+        self.declared.cell_dimensions = None;
+        self.declared.window_pixels = None;
+        self.conflicts.clear(CONFLICT_DECLARED_CELL_DIMENSIONS);
         self.conflicts.clear(CONFLICT_OBSERVED_CELL_DIMENSIONS);
+        self.conflicts.clear(CONFLICT_DECLARED_WINDOW_PIXELS);
         self.conflicts.clear(CONFLICT_OBSERVED_WINDOW_PIXELS);
+        let _ = self.ledger.clear(CELL_DIMENSIONS_FEATURE);
+        let _ = self.ledger.clear(WINDOW_PIXELS_FEATURE);
+        self.reconcile_color_ledger(
+            CapabilityEvidenceSource::Configuration,
+            CapabilityConfidence::Confirmed,
+        );
+        self.reconcile_synchronization_ledger(
+            CapabilityEvidenceSource::Configuration,
+            CapabilityConfidence::Confirmed,
+        );
     }
 
     /// Alias for [`Self::resize`].
@@ -469,6 +477,65 @@ impl TerminalTextGeometryCapabilities {
         confidence: CapabilityConfidence,
     ) {
         let _ = self.ledger.observe(feature, state, source, confidence);
+    }
+
+    fn reconcile_color_ledger(
+        &mut self,
+        source: CapabilityEvidenceSource,
+        confidence: CapabilityConfidence,
+    ) {
+        self.reconcile_state(
+            COLOR_DEPTH_FEATURE,
+            self.color_depth().map(color_state),
+            source,
+            confidence,
+        );
+    }
+
+    fn reconcile_synchronization_ledger(
+        &mut self,
+        source: CapabilityEvidenceSource,
+        confidence: CapabilityConfidence,
+    ) {
+        self.reconcile_state(
+            SYNCHRONIZED_OUTPUT_FEATURE,
+            self.synchronized_output().map(bool_state),
+            source,
+            confidence,
+        );
+    }
+
+    fn reconcile_geometry_ledger<T: Copy + Eq>(
+        &mut self,
+        feature: &str,
+        value: Option<T>,
+        source: CapabilityEvidenceSource,
+        confidence: CapabilityConfidence,
+    ) {
+        self.reconcile_state(
+            feature,
+            value.map(|_| CapabilityEvidence::Supported),
+            source,
+            confidence,
+        );
+    }
+
+    fn reconcile_state(
+        &mut self,
+        feature: &str,
+        state: Option<CapabilityState>,
+        source: CapabilityEvidenceSource,
+        confidence: CapabilityConfidence,
+    ) {
+        let (state, source, confidence) = if let Some(state) = state {
+            (state, source, confidence)
+        } else {
+            let current = self.ledger.get(feature);
+            (opposite_state(current.state), current.source, current.confidence)
+        };
+        if !state.is_unknown() {
+            self.record(feature, state, source, confidence);
+        }
     }
 }
 
@@ -529,17 +596,22 @@ fn bool_state(value: bool) -> CapabilityState {
     if value { CapabilityEvidence::Supported } else { CapabilityEvidence::Unsupported }
 }
 
-fn geometry_state(valid: bool) -> CapabilityState {
-    if valid { CapabilityEvidence::Supported } else { CapabilityEvidence::Unknown }
+fn opposite_state(state: CapabilityState) -> CapabilityState {
+    match state {
+        CapabilityEvidence::Supported => CapabilityEvidence::Unsupported,
+        CapabilityEvidence::Unsupported => CapabilityEvidence::Supported,
+        CapabilityEvidence::Unknown => CapabilityEvidence::Unknown,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        CellDimensions, GeometryConfidence, TerminalTextGeometryCapabilities,
-        TerminalTextGeometryDeclaration, TerminalTextGeometryObservation, WindowPixels,
+        CELL_DIMENSIONS_FEATURE, COLOR_DEPTH_FEATURE, CellDimensions, GeometryConfidence,
+        TerminalTextGeometryCapabilities, TerminalTextGeometryDeclaration,
+        TerminalTextGeometryObservation, WINDOW_PIXELS_FEATURE, WindowPixels,
     };
-    use crate::TerminalColorDepth;
+    use crate::{CapabilityEvidence, TerminalColorDepth};
 
     #[test]
     fn declarations_and_observations_remain_separate() {
@@ -574,11 +646,30 @@ mod tests {
         let mut capabilities = TerminalTextGeometryCapabilities::default();
         capabilities.declare_color_depth(TerminalColorDepth::TrueColor);
         assert!(capabilities.supports_truecolor());
+        assert_eq!(
+            capabilities.ledger().get(COLOR_DEPTH_FEATURE).state,
+            CapabilityEvidence::Supported
+        );
         assert_eq!(capabilities.synchronized_output(), None);
 
         capabilities.observe_synchronized_output(false);
         assert!(capabilities.supports_truecolor());
         assert_eq!(capabilities.synchronized_updates(), Some(false));
+    }
+
+    #[test]
+    fn repeated_color_depth_conflicts_keep_ledger_and_accessor_conservative() {
+        let mut capabilities = TerminalTextGeometryCapabilities::default();
+        capabilities.observe_color_depth(TerminalColorDepth::TrueColor);
+        capabilities.observe_color_depth(TerminalColorDepth::Ansi256);
+        capabilities.observe_color_depth(TerminalColorDepth::TrueColor);
+
+        assert_eq!(capabilities.color_depth(), None);
+        assert_eq!(
+            capabilities.ledger().get(COLOR_DEPTH_FEATURE).state,
+            CapabilityEvidence::Unknown
+        );
+        assert!(!capabilities.supports_truecolor());
     }
 
     #[test]
@@ -595,6 +686,10 @@ mod tests {
 
             assert_eq!(capabilities.geometry_confidence(), GeometryConfidence::Contradictory);
             assert_eq!(capabilities.cell_dimensions(), None);
+            assert_eq!(
+                capabilities.ledger().get(CELL_DIMENSIONS_FEATURE).state,
+                CapabilityEvidence::Unknown
+            );
             assert!(!capabilities.supports_compositing());
         }
     }
@@ -604,16 +699,42 @@ mod tests {
         let mut capabilities = TerminalTextGeometryCapabilities::default();
         capabilities.declare_color_depth(TerminalColorDepth::TrueColor);
         capabilities.observe_synchronized_output(true);
+        capabilities.declare_cell_dimensions(CellDimensions::new(8, 16));
+        capabilities.declare_window_pixels(WindowPixels::new(800, 480));
         capabilities.observe_cell_dimensions(CellDimensions::new(8, 16));
         capabilities.observe_window_pixels(WindowPixels::new(800, 480));
         assert!(capabilities.supports_compositing());
 
         capabilities.resize();
 
+        assert_eq!(capabilities.session_generation(), 0);
         assert_eq!(capabilities.color_depth(), Some(TerminalColorDepth::TrueColor));
         assert_eq!(capabilities.synchronized_output(), Some(true));
+        assert_eq!(capabilities.declared.cell_dimensions, None);
+        assert_eq!(capabilities.declared.window_pixels, None);
         assert_eq!(capabilities.observed.cell_dimensions, None);
         assert_eq!(capabilities.observed.window_pixels, None);
+        assert_eq!(
+            capabilities.ledger().get(CELL_DIMENSIONS_FEATURE).state,
+            CapabilityEvidence::Unknown
+        );
+        assert_eq!(
+            capabilities.ledger().get(WINDOW_PIXELS_FEATURE).state,
+            CapabilityEvidence::Unknown
+        );
         assert!(!capabilities.supports_compositing());
+
+        capabilities.observe_cell_dimensions(CellDimensions::new(10, 20));
+        capabilities.observe_window_pixels(WindowPixels::new(1000, 600));
+        assert_eq!(capabilities.geometry_confidence(), GeometryConfidence::Observed);
+        assert!(capabilities.supports_compositing());
+        assert_eq!(
+            capabilities.ledger().get(CELL_DIMENSIONS_FEATURE).state,
+            CapabilityEvidence::Supported
+        );
+        assert_eq!(
+            capabilities.ledger().get(WINDOW_PIXELS_FEATURE).state,
+            CapabilityEvidence::Supported
+        );
     }
 }

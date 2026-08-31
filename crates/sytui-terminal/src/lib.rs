@@ -23,8 +23,9 @@ pub use capabilities::{
     TerminalCapabilityProbe, TerminalColorDepth, TerminalSize,
 };
 pub use capability_text_geometry::{
-    CellDimensions, GeometryConfidence, TerminalTextGeometryCapabilities,
-    TerminalTextGeometryDeclaration, TerminalTextGeometryObservation, WindowPixels,
+    CELL_DIMENSIONS_FEATURE, COLOR_DEPTH_FEATURE, CellDimensions, GeometryConfidence,
+    SYNCHRONIZED_OUTPUT_FEATURE, TerminalTextGeometryCapabilities, TerminalTextGeometryDeclaration,
+    TerminalTextGeometryObservation, WINDOW_PIXELS_FEATURE, WindowPixels,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
