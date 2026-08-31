@@ -3,7 +3,7 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-use sytui_engine::{HeadlessEngine, HeadlessError};
+use sytui_engine::{CellRole, HeadlessEngine, HeadlessError};
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
     NodeGeneration, NodeId, SessionId, TransactionId,
@@ -45,6 +45,44 @@ fn protocol_bytes_run_through_cells_and_ansi_without_terminal_or_napi() {
     assert_eq!(frame.screen().columns(), 12);
     assert_eq!(frame.screen().text_at(0, 0), Some("h"));
     assert!(frame.ansi().as_str().contains('h'));
+}
+
+#[test]
+fn headless_frame_preserves_wide_grapheme_cell_ownership() {
+    let mut engine = HeadlessEngine::new(12);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            Mutation::CreateText {
+                handle: handle(2),
+                parent: handle(1),
+                text: BoundedText::try_from_str("界", MAX_TEXT_BYTES).expect("text"),
+            },
+            Mutation::Append { parent: handle(1), child: handle(2) },
+            Mutation::Commit { transaction: TransactionId::new(8).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    engine.apply_batch(&batch).expect("headless apply");
+
+    let frame = engine.frame().expect("headless frame");
+    let screen = frame.screen();
+    let head = screen.cell(0, 0).expect("wide head");
+    let continuation = screen.cell(0, 1).expect("wide continuation");
+    assert_eq!(head.role(), CellRole::Head);
+    assert_eq!(continuation.role(), CellRole::Continuation { head_column: 0 });
+    assert_eq!(head.glyph_id(), continuation.glyph_id());
+    assert_eq!(screen.cell_text(head), Some("界"));
+}
+
+#[test]
+fn headless_frame_rejects_zero_width_before_building_a_frame() {
+    let mut engine = HeadlessEngine::new(0);
+
+    let error = engine.frame().expect_err("zero-width frame must be rejected");
+    assert!(matches!(error, HeadlessError::Frame(_)));
+    assert_eq!(engine.revision(), 0);
 }
 
 #[test]
