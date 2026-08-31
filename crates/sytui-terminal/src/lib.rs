@@ -6,6 +6,7 @@
 //! Node and rendering concerns outside this crate.
 
 mod capabilities;
+mod capability_composition;
 mod clock;
 mod events;
 mod io;
@@ -20,6 +21,19 @@ pub use capabilities::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CapabilityLedger, CapabilitySource, CapabilityState, TerminalCapabilities,
     TerminalCapabilityProbe, TerminalColorDepth, TerminalSize,
+};
+pub use capability_composition::{
+    AnimationId, AnimationLoop, AnimationSpec, COMPOSITION_INTERACTIVE_PLACEMENT,
+    COMPOSITION_STATIC_COMPOSITION, COMPOSITION_STATIC_MEDIA, Composition, CompositionCapabilities,
+    CompositionCapabilityError, CompositionError, CompositionFeature, CompositionId,
+    CompositionModel, CompositionPlaceholder, CompositionPlacement, CompositionResult,
+    CompositionTier, CropRect, GraphicsOffset, GraphicsPlacement, GraphicsResource,
+    GraphicsResourceId, GraphicsResourceKind, GraphicsResourceState,
+    MAX_COMPOSITION_ANIMATION_FRAMES, MAX_COMPOSITION_PLACEHOLDER_BYTES,
+    MAX_COMPOSITION_PLACEMENTS, MAX_COMPOSITION_RESOURCES, Offset, Placeholder, Placement,
+    PlacementAnchor, PlacementCrop, PlacementId, PlacementOffset, PlacementSize,
+    PlacementTextLayer, PlacementUpdate, RelativePlacement, ResourceId, ScrollAxis, ScrollBinding,
+    TextLayer,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
