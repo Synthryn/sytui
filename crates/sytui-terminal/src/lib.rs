@@ -17,8 +17,9 @@ mod records;
 mod signals;
 
 pub use capabilities::{
-    CapabilityEvidence, TerminalCapabilities, TerminalCapabilityProbe, TerminalColorDepth,
-    TerminalSize,
+    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
+    CapabilityLedger, CapabilitySource, CapabilityState, TerminalCapabilities,
+    TerminalCapabilityProbe, TerminalColorDepth, TerminalSize,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
