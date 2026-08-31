@@ -18,7 +18,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
     'cargo fmt --all -- --check && RUSTFLAGS="-D warnings" cargo check --workspace --all-targets --all-features --locked && cargo clippy --workspace --all-targets --all-features --locked -- -D clippy::all && cargo test --workspace --all-features --locked && cargo metadata --no-deps --format-version 1 --locked',
   "check:removal": "node scripts/check-removal.mjs",
   check:
-    "npm run check:retained-host-removal && npm run build && npm run typecheck && npm run lint && npm run format:check && npm run test && npm run check:removal && npm run pack",
+    "npm run check:retained-host-removal && npm run protocol:check --workspace=@sytui/spec && npm run build && npm run typecheck && npm run lint && npm run format:check && npm run test && npm run check:removal && npm run pack",
 });
 const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
   "@sytui/controllers": Object.freeze({
