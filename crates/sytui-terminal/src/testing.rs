@@ -27,6 +27,7 @@ pub struct FakeTerminalIo {
     output: Vec<u8>,
     read_error: Option<TerminalIoError>,
     write_error: Option<TerminalIoError>,
+    write_results: VecDeque<Result<usize, TerminalIoError>>,
     flush_error: Option<TerminalIoError>,
     maximum_write: Option<usize>,
     write_calls: usize,
@@ -52,6 +53,11 @@ impl FakeTerminalIo {
     /// Configures the next write to fail.
     pub fn fail_write(&mut self, error: TerminalIoError) {
         self.write_error = Some(error);
+    }
+
+    /// Queues one deterministic write result before the default write behavior.
+    pub fn queue_write_result(&mut self, result: Result<usize, TerminalIoError>) {
+        self.write_results.push_back(result);
     }
 
     /// Configures the next flush to fail.
@@ -89,6 +95,13 @@ impl TerminalIo for FakeTerminalIo {
         if let Some(error) = self.write_error.take() {
             return Err(error);
         }
+        if let Some(result) = self.write_results.pop_front() {
+            let count = result?;
+            self.write_calls = self.write_calls.saturating_add(1);
+            let accepted = count.min(bytes.len());
+            self.output.extend_from_slice(&bytes[..accepted]);
+            return Ok(count);
+        }
         self.write_calls = self.write_calls.saturating_add(1);
         let count = self.maximum_write.unwrap_or(bytes.len()).min(bytes.len());
         self.output.extend_from_slice(&bytes[..count]);
@@ -106,7 +119,7 @@ pub struct FakeTerminalPlatform {
     capabilities: TerminalCapabilities,
     size: TerminalSize,
     calls: Vec<FakePlatformOperation>,
-    failure: Option<(FakePlatformOperation, PlatformError)>,
+    failures: VecDeque<(FakePlatformOperation, PlatformError)>,
 }
 
 impl Default for FakeTerminalPlatform {
@@ -115,7 +128,7 @@ impl Default for FakeTerminalPlatform {
             capabilities: TerminalCapabilities::supported(),
             size: TerminalSize::new(80, 24),
             calls: Vec::new(),
-            failure: None,
+            failures: VecDeque::new(),
         }
     }
 }
@@ -133,7 +146,7 @@ impl FakeTerminalPlatform {
 
     /// Fails the next matching platform operation.
     pub fn fail_next(&mut self, operation: FakePlatformOperation, error: PlatformError) {
-        self.failure = Some((operation, error));
+        self.failures.push_back((operation, error));
     }
 
     /// Returns platform operations in call order.
@@ -144,12 +157,12 @@ impl FakeTerminalPlatform {
 
     fn operation(&mut self, operation: FakePlatformOperation) -> Result<(), PlatformError> {
         self.calls.push(operation);
-        match self.failure.take() {
-            Some((expected, error)) if expected == operation => Err(error),
-            Some(failure) => {
-                self.failure = Some(failure);
-                Ok(())
-            }
+        let Some(index) = self.failures.iter().position(|(expected, _)| *expected == operation)
+        else {
+            return Ok(());
+        };
+        match self.failures.remove(index) {
+            Some((_, error)) => Err(error),
             None => Ok(()),
         }
     }
@@ -161,8 +174,10 @@ impl TerminalPlatform for FakeTerminalPlatform {
     }
 
     fn size(&self) -> Result<TerminalSize, PlatformError> {
-        if let Some((FakePlatformOperation::Size, error)) = self.failure {
-            return Err(error);
+        if let Some((FakePlatformOperation::Size, error)) =
+            self.failures.iter().find(|(operation, _)| *operation == FakePlatformOperation::Size)
+        {
+            return Err(*error);
         }
         Ok(self.size)
     }

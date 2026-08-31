@@ -9,7 +9,7 @@
 use core::fmt;
 use std::io;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use crate::{CapabilityEvidence, TerminalCapabilities, TerminalColorDepth, TerminalSize};
 
@@ -88,6 +88,23 @@ impl Drop for TerminalOwnershipLease {
         if !self.poisoned.load(Ordering::Acquire) {
             self.release();
         }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct TerminalHandleCount(AtomicUsize);
+
+impl TerminalHandleCount {
+    pub(crate) fn new(count: usize) -> Arc<Self> {
+        Arc::new(Self(AtomicUsize::new(count)))
+    }
+
+    pub(crate) fn clone_handle(&self) {
+        self.0.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn release(&self) -> bool {
+        self.0.fetch_sub(1, Ordering::AcqRel) == 1
     }
 }
 

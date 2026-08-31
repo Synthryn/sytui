@@ -14,8 +14,8 @@ use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use rustix::termios::{OptionalActions, Termios, isatty, tcgetattr, tcgetwinsize, tcsetattr};
 
 use super::{
-    TerminalAdapterError, TerminalObservation, TerminalOwnershipLease, TerminalRoute,
-    capabilities_from_environment,
+    TerminalAdapterError, TerminalHandleCount, TerminalObservation, TerminalOwnershipLease,
+    TerminalRoute, capabilities_from_environment,
 };
 use crate::{
     CapabilityEvidence, PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError,
@@ -36,17 +36,19 @@ struct PosixState {
 }
 
 /// Byte IO backed by the process's POSIX standard streams.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct PhysicalTerminalIo {
     state: Arc<Mutex<PosixState>>,
     lease: Arc<TerminalOwnershipLease>,
+    handles: Arc<TerminalHandleCount>,
 }
 
 /// Raw-mode, alternate-screen and size operations for a POSIX terminal.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct PhysicalTerminalPlatform {
     state: Arc<Mutex<PosixState>>,
     lease: Arc<TerminalOwnershipLease>,
+    handles: Arc<TerminalHandleCount>,
 }
 
 /// An observed POSIX process terminal and its split IO/platform handles.
@@ -103,8 +105,13 @@ impl PhysicalTerminal {
             alternate_screen: false,
             closed: false,
         }));
-        let io = PhysicalTerminalIo { state: Arc::clone(&state), lease: Arc::clone(&lease) };
-        let platform = PhysicalTerminalPlatform { state, lease };
+        let handles = TerminalHandleCount::new(2);
+        let io = PhysicalTerminalIo {
+            state: Arc::clone(&state),
+            lease: Arc::clone(&lease),
+            handles: Arc::clone(&handles),
+        };
+        let platform = PhysicalTerminalPlatform { state, lease, handles };
         Ok(Self {
             io,
             platform,
@@ -140,6 +147,28 @@ impl PhysicalTerminal {
     #[must_use]
     pub fn platform(&self) -> PhysicalTerminalPlatform {
         self.platform.clone()
+    }
+}
+
+impl Clone for PhysicalTerminalIo {
+    fn clone(&self) -> Self {
+        self.handles.clone_handle();
+        Self {
+            state: Arc::clone(&self.state),
+            lease: Arc::clone(&self.lease),
+            handles: Arc::clone(&self.handles),
+        }
+    }
+}
+
+impl Clone for PhysicalTerminalPlatform {
+    fn clone(&self) -> Self {
+        self.handles.clone_handle();
+        Self {
+            state: Arc::clone(&self.state),
+            lease: Arc::clone(&self.lease),
+            handles: Arc::clone(&self.handles),
+        }
     }
 }
 
@@ -233,13 +262,15 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         let mut raw = state.original_termios.clone();
         raw.make_raw();
         tcsetattr(&state.input, OptionalActions::Drain, &raw).map_err(|_| PlatformError::Failed)?;
+        state.raw_mode = true;
         let mut flags = state.original_flags;
         flags.insert(OFlags::NONBLOCK);
         if fcntl_setfl(&state.input, flags).is_err() {
-            let _ = tcsetattr(&state.input, OptionalActions::Now, &state.original_termios);
+            if tcsetattr(&state.input, OptionalActions::Now, &state.original_termios).is_ok() {
+                state.raw_mode = false;
+            }
             return Err(PlatformError::Failed);
         }
-        state.raw_mode = true;
         Ok(())
     }
 
@@ -263,8 +294,8 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         if state.alternate_screen {
             return Ok(());
         }
-        write_control(&mut state.output, b"\x1b[?1049h")?;
         state.alternate_screen = true;
+        write_control(&mut state.output, b"\x1b[?1049h")?;
         Ok(())
     }
 
@@ -281,13 +312,17 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
 
 impl Drop for PhysicalTerminalIo {
     fn drop(&mut self) {
-        restore_when_last_handle(&self.state, &self.lease);
+        if self.handles.release() {
+            restore_when_last_handle(&self.state, &self.lease);
+        }
     }
 }
 
 impl Drop for PhysicalTerminalPlatform {
     fn drop(&mut self) {
-        restore_when_last_handle(&self.state, &self.lease);
+        if self.handles.release() {
+            restore_when_last_handle(&self.state, &self.lease);
+        }
     }
 }
 
@@ -305,9 +340,6 @@ fn write_control(output: &mut Stdout, bytes: &[u8]) -> Result<(), PlatformError>
 }
 
 fn restore_when_last_handle(state: &Arc<Mutex<PosixState>>, lease: &Arc<TerminalOwnershipLease>) {
-    if Arc::strong_count(state) != 1 {
-        return;
-    }
     let Ok(mut state) = state.lock() else {
         lease.poison();
         return;

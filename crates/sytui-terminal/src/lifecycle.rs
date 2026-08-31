@@ -101,13 +101,19 @@ pub enum OpenError {
     Size(PlatformError),
     /// The platform returned an unusable zero dimension.
     InvalidSize(TerminalSize),
-    /// Raw mode could not be enabled.
-    RawMode(PlatformError),
-    /// Alternate-screen setup failed; raw-mode restoration is reported when it
-    /// also failed.
+    /// Raw mode could not be enabled; any failed cleanup is reported too.
+    RawMode {
+        /// The raw-mode setup failure.
+        error: PlatformError,
+        /// The raw-mode restoration failure, if any.
+        raw_mode_restore: Option<PlatformError>,
+    },
+    /// Alternate-screen setup failed; cleanup failures are reported too.
     AlternateScreen {
         /// The alternate-screen setup failure.
         error: PlatformError,
+        /// The alternate-screen restoration failure, if any.
+        alternate_screen_restore: Option<PlatformError>,
         /// The raw-mode restoration failure, if any.
         raw_mode_restore: Option<PlatformError>,
     },
@@ -121,6 +127,15 @@ pub struct RestoreError {
     output: Option<TerminalIoError>,
     remaining: RestoreIntent,
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct ControlWriteError {
+    error: TerminalIoError,
+    accepted: usize,
+}
+
+const RETRY_SYNCHRONIZED_OUTPUT: u8 = 1;
+const RETRY_CURSOR: u8 = 1 << 1;
 
 impl RestoreError {
     /// Returns the failed alternate-screen operation, if any.
@@ -184,10 +199,13 @@ impl fmt::Display for OpenError {
             Self::InvalidSize(size) => {
                 write!(formatter, "terminal size is invalid: {}x{}", size.columns, size.rows)
             }
-            Self::RawMode(error) => write!(formatter, "raw mode setup failed: {error:?}"),
-            Self::AlternateScreen { error, raw_mode_restore } => write!(
+            Self::RawMode { error, raw_mode_restore } => write!(
                 formatter,
-                "alternate screen setup failed: {error:?}; raw restore: {raw_mode_restore:?}"
+                "raw mode setup failed: {error:?}; raw restore: {raw_mode_restore:?}"
+            ),
+            Self::AlternateScreen { error, alternate_screen_restore, raw_mode_restore } => write!(
+                formatter,
+                "alternate screen setup failed: {error:?}; alternate restore: {alternate_screen_restore:?}; raw restore: {raw_mode_restore:?}"
             ),
         }
     }
@@ -236,6 +254,7 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     size: TerminalSize,
     state: LifecycleState,
     intent: RestoreIntent,
+    control_retry: u8,
 }
 
 impl<IO, PLATFORM> TerminalSession<IO, PLATFORM>
@@ -256,10 +275,16 @@ where
             return Err(OpenError::InvalidSize(size));
         }
         if !capabilities.raw_mode {
-            return Err(OpenError::RawMode(PlatformError::Unsupported));
+            return Err(OpenError::RawMode {
+                error: PlatformError::Unsupported,
+                raw_mode_restore: None,
+            });
         }
 
-        platform.enable_raw_mode().map_err(OpenError::RawMode)?;
+        if let Err(error) = platform.enable_raw_mode() {
+            let raw_mode_restore = platform.disable_raw_mode().err();
+            return Err(OpenError::RawMode { error, raw_mode_restore });
+        }
         let mut intent = RestoreIntent {
             raw_mode: true,
             alternate_screen: false,
@@ -269,13 +294,26 @@ where
 
         if capabilities.alternate_screen {
             if let Err(error) = platform.enter_alternate_screen() {
+                let alternate_screen_restore = platform.leave_alternate_screen().err();
                 let raw_mode_restore = platform.disable_raw_mode().err();
-                return Err(OpenError::AlternateScreen { error, raw_mode_restore });
+                return Err(OpenError::AlternateScreen {
+                    error,
+                    alternate_screen_restore,
+                    raw_mode_restore,
+                });
             }
             intent.alternate_screen = true;
         }
 
-        Ok(Self { io, platform, capabilities, size, state: LifecycleState::Active, intent })
+        Ok(Self {
+            io,
+            platform,
+            capabilities,
+            size,
+            state: LifecycleState::Active,
+            intent,
+            control_retry: 0,
+        })
     }
 
     /// Opens a session for a headless or already-managed byte boundary.
@@ -302,6 +340,7 @@ where
             size,
             state: LifecycleState::Active,
             intent: RestoreIntent::default(),
+            control_retry: 0,
         })
     }
 
@@ -320,7 +359,7 @@ where
     /// Returns the modes this session still owns and must restore.
     #[must_use]
     pub const fn restore_intent(&self) -> RestoreIntent {
-        self.intent
+        self.pending_restore_intent()
     }
 
     /// Returns capabilities captured during opening.
@@ -426,13 +465,27 @@ where
         if !self.capabilities.synchronized_output {
             return Err(SessionError::Platform(PlatformError::Unsupported));
         }
-        if enabled == self.intent.synchronized_output {
+        if enabled == self.intent.synchronized_output
+            && self.control_retry & RETRY_SYNCHRONIZED_OUTPUT == 0
+        {
             return Ok(());
         }
         let bytes: &[u8] = if enabled { b"\x1b[?2026h" } else { b"\x1b[?2026l" };
-        self.write_control(bytes).map_err(SessionError::Io)?;
-        self.intent.synchronized_output = enabled;
-        Ok(())
+        let previous = self.intent.synchronized_output;
+        match self.write_control(bytes) {
+            Ok(()) => {
+                self.intent.synchronized_output = enabled;
+                self.control_retry &= !RETRY_SYNCHRONIZED_OUTPUT;
+                Ok(())
+            }
+            Err(error) => {
+                self.control_retry |= RETRY_SYNCHRONIZED_OUTPUT;
+                if error.accepted > 0 {
+                    self.intent.synchronized_output = previous || enabled;
+                }
+                Err(SessionError::Io(error.error))
+            }
+        }
     }
 
     /// Set cursor visibility and remember a hidden cursor for restoration.
@@ -445,13 +498,25 @@ where
         if !self.capabilities.cursor {
             return Err(SessionError::Platform(PlatformError::Unsupported));
         }
-        if visible != self.intent.cursor_hidden {
+        if visible != self.intent.cursor_hidden && self.control_retry & RETRY_CURSOR == 0 {
             return Ok(());
         }
         let bytes: &[u8] = if visible { b"\x1b[?25h" } else { b"\x1b[?25l" };
-        self.write_control(bytes).map_err(SessionError::Io)?;
-        self.intent.cursor_hidden = !visible;
-        Ok(())
+        let previous = self.intent.cursor_hidden;
+        match self.write_control(bytes) {
+            Ok(()) => {
+                self.intent.cursor_hidden = !visible;
+                self.control_retry &= !RETRY_CURSOR;
+                Ok(())
+            }
+            Err(error) => {
+                self.control_retry |= RETRY_CURSOR;
+                if error.accepted > 0 {
+                    self.intent.cursor_hidden = previous || !visible;
+                }
+                Err(SessionError::Io(error.error))
+            }
+        }
     }
 
     /// Reads one bounded terminal record and maps it to a semantic key.
@@ -519,16 +584,23 @@ where
         let mut raw_mode = None;
         let mut output = None;
 
-        if self.intent.synchronized_output {
+        let pending = self.pending_restore_intent();
+        if pending.synchronized_output {
             match self.write_control(b"\x1b[?2026l") {
-                Ok(()) => self.intent.synchronized_output = false,
-                Err(error) => output = Some(error),
+                Ok(()) => {
+                    self.intent.synchronized_output = false;
+                    self.control_retry &= !RETRY_SYNCHRONIZED_OUTPUT;
+                }
+                Err(error) => output = Some(error.error),
             }
         }
-        if self.intent.cursor_hidden {
+        if pending.cursor_hidden {
             match self.write_control(b"\x1b[?25h") {
-                Ok(()) => self.intent.cursor_hidden = false,
-                Err(error) => output = Some(error),
+                Ok(()) => {
+                    self.intent.cursor_hidden = false;
+                    self.control_retry &= !RETRY_CURSOR;
+                }
+                Err(error) => output = Some(error.error),
             }
         }
 
@@ -545,12 +617,13 @@ where
             }
         }
 
-        if self.intent.is_empty() {
+        let remaining = self.pending_restore_intent();
+        if remaining.is_empty() {
             self.state = LifecycleState::Restored;
             Ok(RestoreOutcome::Restored)
         } else {
             self.state = LifecycleState::RestorePending;
-            Err(RestoreError { alternate_screen, raw_mode, output, remaining: self.intent })
+            Err(RestoreError { alternate_screen, raw_mode, output, remaining })
         }
     }
 
@@ -571,16 +644,35 @@ where
         }
     }
 
-    fn write_control(&mut self, bytes: &[u8]) -> Result<(), TerminalIoError> {
+    const fn pending_restore_intent(&self) -> RestoreIntent {
+        RestoreIntent {
+            raw_mode: self.intent.raw_mode,
+            alternate_screen: self.intent.alternate_screen,
+            synchronized_output: self.intent.synchronized_output
+                || self.control_retry & RETRY_SYNCHRONIZED_OUTPUT != 0,
+            cursor_hidden: self.intent.cursor_hidden || self.control_retry & RETRY_CURSOR != 0,
+        }
+    }
+
+    fn write_control(&mut self, bytes: &[u8]) -> Result<(), ControlWriteError> {
         let mut offset = 0;
         while offset < bytes.len() {
-            let written = self.io.write(&bytes[offset..])?;
+            let written = self
+                .io
+                .write(&bytes[offset..])
+                .map_err(|error| ControlWriteError { error, accepted: offset })?;
             if written == 0 {
-                return Err(TerminalIoError::WouldBlock);
+                return Err(ControlWriteError {
+                    error: TerminalIoError::WouldBlock,
+                    accepted: offset,
+                });
+            }
+            if written > bytes.len() - offset {
+                return Err(ControlWriteError { error: TerminalIoError::Failed, accepted: offset });
             }
             offset += written;
         }
-        self.io.flush()
+        self.io.flush().map_err(|error| ControlWriteError { error, accepted: offset })
     }
 }
 

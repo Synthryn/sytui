@@ -107,12 +107,62 @@ pub mod testing;
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use super::testing::{FakePlatformOperation, FakeTerminalIo, FakeTerminalPlatform};
     use super::{
         CapabilityEvidence, Key, LifecycleState, OpenError, PlatformError, RestoreOutcome,
         SessionError, TerminalCapabilities, TerminalCapabilityProbe, TerminalColorDepth,
-        TerminalIoError, TerminalSession, TerminalSize, WritePolicy,
+        TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize, WritePolicy,
     };
+
+    #[derive(Debug)]
+    struct RecordingPlatform {
+        inner: FakeTerminalPlatform,
+        calls: Arc<Mutex<Vec<FakePlatformOperation>>>,
+    }
+
+    impl RecordingPlatform {
+        fn new(calls: Arc<Mutex<Vec<FakePlatformOperation>>>) -> Self {
+            Self { inner: FakeTerminalPlatform::default(), calls }
+        }
+
+        fn record(&self, operation: FakePlatformOperation) {
+            if let Ok(mut calls) = self.calls.lock() {
+                calls.push(operation);
+            }
+        }
+    }
+
+    impl TerminalPlatform for RecordingPlatform {
+        fn capabilities(&self) -> TerminalCapabilities {
+            self.inner.capabilities()
+        }
+
+        fn size(&self) -> Result<TerminalSize, PlatformError> {
+            self.inner.size()
+        }
+
+        fn enable_raw_mode(&mut self) -> Result<(), PlatformError> {
+            self.record(FakePlatformOperation::EnableRawMode);
+            self.inner.enable_raw_mode()
+        }
+
+        fn disable_raw_mode(&mut self) -> Result<(), PlatformError> {
+            self.record(FakePlatformOperation::DisableRawMode);
+            self.inner.disable_raw_mode()
+        }
+
+        fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
+            self.record(FakePlatformOperation::EnterAlternateScreen);
+            self.inner.enter_alternate_screen()
+        }
+
+        fn leave_alternate_screen(&mut self) -> Result<(), PlatformError> {
+            self.record(FakePlatformOperation::LeaveAlternateScreen);
+            self.inner.leave_alternate_screen()
+        }
+    }
 
     #[test]
     fn fake_terminal_lifecycle_reads_writes_resizes_and_restores() {
@@ -176,6 +226,116 @@ mod tests {
             Err(error) => error,
         };
         assert!(matches!(error, OpenError::InvalidSize(TerminalSize { columns: 0, rows: 24 })));
+    }
+
+    #[test]
+    fn raw_mode_startup_failure_attempts_immediate_restoration() {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let mut platform = RecordingPlatform::new(Arc::clone(&calls));
+        platform.inner.fail_next(FakePlatformOperation::EnableRawMode, PlatformError::Failed);
+
+        let error = TerminalSession::open(FakeTerminalIo::default(), platform)
+            .err()
+            .expect("raw-mode startup failure is visible");
+
+        assert_eq!(
+            error,
+            OpenError::RawMode { error: PlatformError::Failed, raw_mode_restore: None }
+        );
+        assert_eq!(
+            calls.lock().map_or_else(|_| Vec::new(), |calls| calls.clone()),
+            vec![FakePlatformOperation::EnableRawMode, FakePlatformOperation::DisableRawMode,]
+        );
+    }
+
+    #[test]
+    fn raw_mode_startup_cleanup_failure_is_reported() {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let mut platform = RecordingPlatform::new(Arc::clone(&calls));
+        platform.inner.fail_next(FakePlatformOperation::EnableRawMode, PlatformError::Failed);
+        platform.inner.fail_next(FakePlatformOperation::DisableRawMode, PlatformError::Failed);
+
+        let error = TerminalSession::open(FakeTerminalIo::default(), platform)
+            .err()
+            .expect("raw-mode startup failure is visible");
+
+        assert_eq!(
+            error,
+            OpenError::RawMode {
+                error: PlatformError::Failed,
+                raw_mode_restore: Some(PlatformError::Failed),
+            }
+        );
+        assert_eq!(
+            calls.lock().map_or_else(|_| Vec::new(), |calls| calls.clone()),
+            vec![FakePlatformOperation::EnableRawMode, FakePlatformOperation::DisableRawMode,]
+        );
+    }
+
+    #[test]
+    fn alternate_screen_startup_failure_restores_all_acquired_modes() {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let mut platform = RecordingPlatform::new(Arc::clone(&calls));
+        platform
+            .inner
+            .fail_next(FakePlatformOperation::EnterAlternateScreen, PlatformError::Failed);
+
+        let error = TerminalSession::open(FakeTerminalIo::default(), platform)
+            .err()
+            .expect("alternate-screen startup failure is visible");
+
+        assert!(matches!(
+            error,
+            OpenError::AlternateScreen {
+                error: PlatformError::Failed,
+                alternate_screen_restore: None,
+                raw_mode_restore: None,
+            }
+        ));
+        assert_eq!(
+            calls.lock().map_or_else(|_| Vec::new(), |calls| calls.clone()),
+            vec![
+                FakePlatformOperation::EnableRawMode,
+                FakePlatformOperation::EnterAlternateScreen,
+                FakePlatformOperation::LeaveAlternateScreen,
+                FakePlatformOperation::DisableRawMode,
+            ]
+        );
+    }
+
+    #[test]
+    fn alternate_screen_startup_cleanup_failures_are_reported_together() {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let mut platform = RecordingPlatform::new(Arc::clone(&calls));
+        platform
+            .inner
+            .fail_next(FakePlatformOperation::EnterAlternateScreen, PlatformError::Failed);
+        platform
+            .inner
+            .fail_next(FakePlatformOperation::LeaveAlternateScreen, PlatformError::Failed);
+        platform.inner.fail_next(FakePlatformOperation::DisableRawMode, PlatformError::Failed);
+
+        let error = TerminalSession::open(FakeTerminalIo::default(), platform)
+            .err()
+            .expect("alternate-screen startup failure is visible");
+
+        assert_eq!(
+            error,
+            OpenError::AlternateScreen {
+                error: PlatformError::Failed,
+                alternate_screen_restore: Some(PlatformError::Failed),
+                raw_mode_restore: Some(PlatformError::Failed),
+            }
+        );
+        assert_eq!(
+            calls.lock().map_or_else(|_| Vec::new(), |calls| calls.clone()),
+            vec![
+                FakePlatformOperation::EnableRawMode,
+                FakePlatformOperation::EnterAlternateScreen,
+                FakePlatformOperation::LeaveAlternateScreen,
+                FakePlatformOperation::DisableRawMode,
+            ]
+        );
     }
 
     #[test]
@@ -264,5 +424,94 @@ mod tests {
         assert_eq!(error.output(), Some(TerminalIoError::Failed));
         assert!(error.remaining().synchronized_output);
         session.restore().expect("cleanup retries");
+    }
+
+    #[test]
+    fn partial_synchronized_output_write_retains_cleanup_ownership() {
+        let mut io = FakeTerminalIo::default();
+        io.queue_write_result(Ok(3));
+        io.queue_write_result(Err(TerminalIoError::Failed));
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+        session
+            .set_synchronized_output(true)
+            .expect_err("partial synchronized-output write is visible");
+        assert!(session.restore_intent().synchronized_output);
+        session.restore().expect("partial control write is cleaned up");
+        assert_eq!(
+            session.io().output(),
+            b"\x1b[?\x1b[?2026l",
+            "a partial control sequence must be followed by its cleanup"
+        );
+    }
+
+    #[test]
+    fn failed_synchronized_output_write_retries_cleanup_even_without_accepted_bytes() {
+        let mut io = FakeTerminalIo::default();
+        io.fail_write(TerminalIoError::Failed);
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+        session
+            .set_synchronized_output(true)
+            .expect_err("synchronized-output write failure is visible");
+        assert!(session.restore_intent().synchronized_output);
+        session.restore().expect("retry flag requests safe cleanup");
+        assert_eq!(session.io().output(), b"\x1b[?2026l");
+    }
+
+    #[test]
+    fn partial_cursor_write_retains_cleanup_ownership() {
+        let mut io = FakeTerminalIo::default();
+        io.queue_write_result(Ok(2));
+        io.queue_write_result(Err(TerminalIoError::Failed));
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+        session.set_cursor_visible(false).expect_err("partial cursor write is visible");
+        assert!(session.restore_intent().cursor_hidden);
+        session.restore().expect("partial control write is cleaned up");
+        assert_eq!(
+            session.io().output(),
+            b"\x1b[\x1b[?25h",
+            "a partial control sequence must be followed by its cleanup"
+        );
+    }
+
+    #[test]
+    fn failed_cursor_write_retries_cleanup_even_without_accepted_bytes() {
+        let mut io = FakeTerminalIo::default();
+        io.fail_write(TerminalIoError::Failed);
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+        session.set_cursor_visible(false).expect_err("cursor write failure is visible");
+        assert!(session.restore_intent().cursor_hidden);
+        session.restore().expect("retry flag requests safe cleanup");
+        assert_eq!(session.io().output(), b"\x1b[?25h");
+    }
+
+    #[test]
+    fn output_control_flush_failure_keeps_sync_and_cursor_cleanup_owned() {
+        let mut io = FakeTerminalIo::default();
+        io.fail_flush(TerminalIoError::Failed);
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+        session.set_synchronized_output(true).expect_err("sync control flush failure is visible");
+        assert!(session.restore_intent().synchronized_output);
+        session.set_synchronized_output(true).expect("sync control retries");
+        session.set_cursor_visible(false).expect("cursor hides");
+        session.io_mut_for_test().fail_flush(TerminalIoError::Failed);
+        session.set_cursor_visible(true).expect_err("cursor control flush failure is visible");
+        assert!(session.restore_intent().cursor_hidden);
+
+        session.restore().expect("output controls restore");
+        assert_eq!(session.restore_intent(), super::RestoreIntent::default());
+        assert_eq!(
+            session.io().output(),
+            b"\x1b[?2026h\x1b[?2026h\x1b[?25l\x1b[?25h\x1b[?2026l\x1b[?25h"
+        );
     }
 }

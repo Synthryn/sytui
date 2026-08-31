@@ -22,8 +22,8 @@ use windows_sys::Win32::System::Console::{
 };
 
 use super::{
-    TerminalAdapterError, TerminalObservation, TerminalOwnershipLease, TerminalRoute,
-    adapter_io_error, capabilities_from_environment,
+    TerminalAdapterError, TerminalHandleCount, TerminalObservation, TerminalOwnershipLease,
+    TerminalRoute, adapter_io_error, capabilities_from_environment,
 };
 use crate::{
     CapabilityEvidence, PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError,
@@ -49,17 +49,19 @@ struct WindowsState {
 }
 
 /// Byte IO backed by the process's Windows console streams.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct PhysicalTerminalIo {
     state: Arc<Mutex<WindowsState>>,
     lease: Arc<TerminalOwnershipLease>,
+    handles: Arc<TerminalHandleCount>,
 }
 
 /// Console-mode, alternate-screen and size operations for Windows.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct PhysicalTerminalPlatform {
     state: Arc<Mutex<WindowsState>>,
     lease: Arc<TerminalOwnershipLease>,
+    handles: Arc<TerminalHandleCount>,
 }
 
 /// An observed Windows process console and its split IO/platform handles.
@@ -105,8 +107,13 @@ impl PhysicalTerminal {
             alternate_screen: false,
             closed: false,
         }));
-        let io = PhysicalTerminalIo { state: Arc::clone(&state), lease: Arc::clone(&lease) };
-        let platform = PhysicalTerminalPlatform { state, lease };
+        let handles = TerminalHandleCount::new(2);
+        let io = PhysicalTerminalIo {
+            state: Arc::clone(&state),
+            lease: Arc::clone(&lease),
+            handles: Arc::clone(&handles),
+        };
+        let platform = PhysicalTerminalPlatform { state, lease, handles };
         Ok(Self {
             io,
             platform,
@@ -142,6 +149,28 @@ impl PhysicalTerminal {
     #[must_use]
     pub fn platform(&self) -> PhysicalTerminalPlatform {
         self.platform.clone()
+    }
+}
+
+impl Clone for PhysicalTerminalIo {
+    fn clone(&self) -> Self {
+        self.handles.clone_handle();
+        Self {
+            state: Arc::clone(&self.state),
+            lease: Arc::clone(&self.lease),
+            handles: Arc::clone(&self.handles),
+        }
+    }
+}
+
+impl Clone for PhysicalTerminalPlatform {
+    fn clone(&self) -> Self {
+        self.handles.clone_handle();
+        Self {
+            state: Arc::clone(&self.state),
+            lease: Arc::clone(&self.lease),
+            handles: Arc::clone(&self.handles),
+        }
     }
 }
 
@@ -238,12 +267,14 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
             | ENABLE_VIRTUAL_TERMINAL_INPUT)
             & !(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT);
         set_console_mode(state.input_handle, input_mode).map_err(|_| PlatformError::Failed)?;
+        state.raw_mode = true;
         let output_mode = state.original_output_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
         if set_console_mode(state.output_handle, output_mode).is_err() {
-            let _ = set_console_mode(state.input_handle, state.original_input_mode);
+            if set_console_mode(state.input_handle, state.original_input_mode).is_ok() {
+                state.raw_mode = false;
+            }
             return Err(PlatformError::Unsupported);
         }
-        state.raw_mode = true;
         Ok(())
     }
 
@@ -268,8 +299,8 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         if state.alternate_screen {
             return Ok(());
         }
-        write_control(&mut state.output, b"\x1b[?1049h")?;
         state.alternate_screen = true;
+        write_control(&mut state.output, b"\x1b[?1049h")?;
         Ok(())
     }
 
@@ -286,13 +317,17 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
 
 impl Drop for PhysicalTerminalIo {
     fn drop(&mut self) {
-        restore_when_last_handle(&self.state, &self.lease);
+        if self.handles.release() {
+            restore_when_last_handle(&self.state, &self.lease);
+        }
     }
 }
 
 impl Drop for PhysicalTerminalPlatform {
     fn drop(&mut self) {
-        restore_when_last_handle(&self.state, &self.lease);
+        if self.handles.release() {
+            restore_when_last_handle(&self.state, &self.lease);
+        }
     }
 }
 
@@ -348,9 +383,6 @@ fn write_control(output: &mut Stdout, bytes: &[u8]) -> Result<(), PlatformError>
 }
 
 fn restore_when_last_handle(state: &Arc<Mutex<WindowsState>>, lease: &Arc<TerminalOwnershipLease>) {
-    if Arc::strong_count(state) != 1 {
-        return;
-    }
     let Ok(mut state) = state.lock() else {
         lease.poison();
         return;
