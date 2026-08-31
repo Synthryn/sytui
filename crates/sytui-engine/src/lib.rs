@@ -25,12 +25,13 @@ mod unicode;
 
 pub use compositor::{CompositeClip, CompositeFrame, CompositorError, PaintSurface, compose};
 pub use custom_surface::{
-    CustomSurfaceCellInput, CustomSurfaceCellOutput, CustomSurfaceError, CustomSurfaceLimits,
-    CustomSurfacePoint, CustomSurfaceRect, CustomSurfaceRenderInput, CustomSurfaceRenderOutput,
-    CustomSurfaceRunInput, CustomSurfaceRunOutput, CustomSurfaceSpan, CustomSurfaceStyle,
-    MAX_CUSTOM_SURFACE_CELLS, MAX_CUSTOM_SURFACE_DIMENSION, MAX_CUSTOM_SURFACE_METADATA_BYTES,
-    MAX_CUSTOM_SURFACE_OUTPUT_SPANS, MAX_CUSTOM_SURFACE_RUNS, MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES,
-    MAX_CUSTOM_SURFACE_TEXT_BYTES, MAX_CUSTOM_SURFACE_TEXT_UNITS, render_custom_surface,
+    CustomSurfaceCellInput, CustomSurfaceCellOutput, CustomSurfaceError, CustomSurfaceErrorKind,
+    CustomSurfaceLimits, CustomSurfacePoint, CustomSurfaceRect, CustomSurfaceRenderInput,
+    CustomSurfaceRenderOutput, CustomSurfaceRunInput, CustomSurfaceRunOutput, CustomSurfaceSpan,
+    CustomSurfaceStyle, MAX_CUSTOM_SURFACE_CELLS, MAX_CUSTOM_SURFACE_DIMENSION,
+    MAX_CUSTOM_SURFACE_METADATA_BYTES, MAX_CUSTOM_SURFACE_OUTPUT_SPANS, MAX_CUSTOM_SURFACE_RUNS,
+    MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES, MAX_CUSTOM_SURFACE_TEXT_BYTES,
+    MAX_CUSTOM_SURFACE_TEXT_UNITS, render_custom_surface,
 };
 pub use error::{EngineError, EngineErrorKind};
 pub use focus::{

@@ -23,8 +23,8 @@ pub use bounds::{
     MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_RECORDS, MAX_TEXT_BYTES,
 };
 pub use error::{
-    CodecError, LimitError, LimitKind, ProtocolError, ProtocolResult, RevisionError, ValueError,
-    ValueKind,
+    CellSurfaceError, CellSurfaceErrorKind, CodecError, LimitError, LimitKind, ProtocolError,
+    ProtocolResult, RevisionError, ValueError, ValueKind,
 };
 pub use event::{
     CommandOutcome, DiagnosticSeverity, EVENT_HEADER_BYTES, EVENT_MAGIC, EVENT_TAG_COMMAND,
@@ -51,6 +51,8 @@ pub use value::{
 
 #[cfg(test)]
 mod tests {
+    use alloc::string::ToString;
+
     use super::*;
 
     #[test]
@@ -87,5 +89,14 @@ mod tests {
         let error = BoundedBytes::try_from_slice(&[1, 2, 3], 2).expect_err("limit must apply");
 
         assert_eq!(error, LimitError::Exceeded { kind: LimitKind::Bytes, actual: 3, maximum: 2 });
+    }
+
+    #[test]
+    fn cell_surface_error_codes_are_stable_and_language_neutral() {
+        let error = CellSurfaceError::new(CellSurfaceErrorKind::InvalidStyle);
+
+        assert_eq!(error.kind(), CellSurfaceErrorKind::InvalidStyle);
+        assert_eq!(error.code(), "cell_surface.invalid_style");
+        assert_eq!(ProtocolError::from(error).to_string(), "cell_surface.invalid_style");
     }
 }

@@ -7,6 +7,9 @@
 use std::{collections::BTreeMap, fmt};
 
 use crate::{UnicodeClusterKind, UnicodeProfile, unicode_profile};
+use sytui_protocol::{CellSurfaceError, CellSurfaceErrorKind};
+
+pub use sytui_protocol::CellSurfaceErrorKind as CustomSurfaceErrorKind;
 
 /// Maximum coordinate and viewport dimension accepted by this seam.
 pub const MAX_CUSTOM_SURFACE_DIMENSION: i32 = 32_768;
@@ -238,6 +241,37 @@ pub enum CustomSurfaceError {
     InvalidInput(String),
     /// The request exceeds a configured resource bound.
     LimitExceeded(String),
+    /// A boundary invariant with a stable protocol category was violated.
+    Structured { kind: CellSurfaceErrorKind, message: String },
+}
+
+impl CustomSurfaceError {
+    fn structured(kind: CellSurfaceErrorKind, message: impl Into<String>) -> Self {
+        Self::Structured { kind, message: message.into() }
+    }
+
+    /// Return the stable protocol category for this admission failure.
+    pub const fn kind(&self) -> CellSurfaceErrorKind {
+        match self {
+            Self::InvalidInput(_) => CellSurfaceErrorKind::InvalidShape,
+            Self::LimitExceeded(_) => CellSurfaceErrorKind::LimitExceeded,
+            Self::Structured { kind, .. } => *kind,
+        }
+    }
+
+    /// Return the human-readable diagnostic without its compatibility prefix.
+    pub fn message(&self) -> &str {
+        match self {
+            Self::InvalidInput(message)
+            | Self::LimitExceeded(message)
+            | Self::Structured { message, .. } => message,
+        }
+    }
+
+    /// Return the language-neutral protocol representation of this failure.
+    pub const fn protocol_error(&self) -> CellSurfaceError {
+        CellSurfaceError::new(self.kind())
+    }
 }
 
 impl fmt::Display for CustomSurfaceError {
@@ -246,6 +280,12 @@ impl fmt::Display for CustomSurfaceError {
             Self::InvalidInput(message) => write!(formatter, "invalid custom surface: {message}"),
             Self::LimitExceeded(message) => {
                 write!(formatter, "custom surface limit exceeded: {message}")
+            }
+            Self::Structured { kind, message } if *kind == CellSurfaceErrorKind::LimitExceeded => {
+                write!(formatter, "custom surface limit exceeded: {message}")
+            }
+            Self::Structured { message, .. } => {
+                write!(formatter, "invalid custom surface: {message}")
             }
         }
     }
@@ -1046,14 +1086,16 @@ fn validate_metadata(
         let mut seen = [false; MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES];
         for attribute in &style.attributes {
             let Some(index) = style_attribute_index(attribute) else {
-                return Err(CustomSurfaceError::InvalidInput(String::from(
+                return Err(CustomSurfaceError::structured(
+                    CellSurfaceErrorKind::InvalidStyle,
                     "style attributes contain an unsupported name",
-                )));
+                ));
             };
             if seen[index] {
-                return Err(CustomSurfaceError::InvalidInput(String::from(
+                return Err(CustomSurfaceError::structured(
+                    CellSurfaceErrorKind::InvalidStyle,
                     "style attributes must be unique",
-                )));
+                ));
             }
             seen[index] = true;
         }
@@ -1096,7 +1138,10 @@ fn validate_color_reference(value: &str, label: &str) -> Result<(), CustomSurfac
     if !looks_like_color_literal(&normalized) {
         return validate_identifier(value, label);
     }
-    Err(CustomSurfaceError::InvalidInput(format!("{label} is not a supported color reference")))
+    Err(CustomSurfaceError::structured(
+        CellSurfaceErrorKind::InvalidStyle,
+        format!("{label} is not a supported color reference"),
+    ))
 }
 
 fn validate_identifier(value: &str, label: &str) -> Result<(), CustomSurfaceError> {
@@ -1337,7 +1382,8 @@ mod tests {
             hit_owner: None,
         });
         let error = render_custom_surface(request).expect_err("unsupported color");
-        assert!(matches!(error, CustomSurfaceError::InvalidInput(_)));
+        assert_eq!(error.kind(), CellSurfaceErrorKind::InvalidStyle);
+        assert_eq!(error.protocol_error().code(), "cell_surface.invalid_style");
     }
 
     #[test]
