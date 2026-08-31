@@ -6,6 +6,11 @@
 //! Node and rendering concerns outside this crate.
 
 mod capabilities;
+mod capability_composition;
+mod capability_encoding;
+mod capability_input;
+mod capability_text_geometry;
+mod capability_transfer;
 mod clock;
 mod events;
 mod io;
@@ -13,13 +18,51 @@ mod key;
 mod lifecycle;
 mod output;
 mod platform;
+mod probe_limits;
 mod records;
+mod route;
 mod signals;
 
 pub use capabilities::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CapabilityLedger, CapabilitySource, CapabilityState, TerminalCapabilities,
     TerminalCapabilityProbe, TerminalColorDepth, TerminalSize,
+};
+pub use capability_composition::{
+    AnimationId, AnimationLoop, AnimationSpec, COMPOSITION_INTERACTIVE_PLACEMENT,
+    COMPOSITION_STATIC_COMPOSITION, COMPOSITION_STATIC_MEDIA, Composition, CompositionCapabilities,
+    CompositionCapabilityError, CompositionError, CompositionFeature, CompositionId,
+    CompositionModel, CompositionPlaceholder, CompositionPlacement, CompositionResult,
+    CompositionTier, CropRect, GraphicsOffset, GraphicsPlacement, GraphicsResource,
+    GraphicsResourceId, GraphicsResourceKind, GraphicsResourceState,
+    MAX_COMPOSITION_ANIMATION_FRAMES, MAX_COMPOSITION_PLACEHOLDER_BYTES,
+    MAX_COMPOSITION_PLACEMENTS, MAX_COMPOSITION_RESOURCES, Offset, Placeholder, Placement,
+    PlacementAnchor, PlacementCrop, PlacementId, PlacementOffset, PlacementSize,
+    PlacementTextLayer, PlacementUpdate, RelativePlacement, ResourceId, ScrollAxis, ScrollBinding,
+    TextLayer,
+};
+pub use capability_encoding::{
+    DimensionAxis, GraphicsCapabilityError, GraphicsCapabilityProfile, GraphicsCompression,
+    GraphicsDimensions, GraphicsEncoding, GraphicsPayload, GraphicsPayloadDeclaration,
+    GraphicsPayloadError, MAX_GRAPHICS_DIMENSION, MAX_GRAPHICS_PAYLOAD_BYTES, MAX_GRAPHICS_PIXELS,
+};
+pub use capability_input::{
+    INPUT_BRACKETED_PASTE, INPUT_FOCUS, INPUT_KEYBOARD_CLASSIC, INPUT_KEYBOARD_CSI_U,
+    INPUT_KEYBOARD_KITTY, INPUT_KEYBOARD_PRESS, INPUT_KEYBOARD_RELEASE, INPUT_KEYBOARD_REPEAT,
+    INPUT_MOUSE_CELL, INPUT_MOUSE_CLASSIC, INPUT_MOUSE_MOTION, INPUT_MOUSE_PIXEL,
+    InputCapabilities, InputCapabilityError, KeyPhaseCapabilities, KeyboardCapabilities,
+    KeyboardFlags, KeyboardPhaseCapabilities, KeyboardProtocol, KeyboardProtocolVersion,
+    KeyboardVersion, MouseCapabilities, MouseProtocol, TerminalInputCapabilities,
+};
+pub use capability_text_geometry::{
+    CELL_DIMENSIONS_FEATURE, COLOR_DEPTH_FEATURE, CellDimensions, GeometryConfidence,
+    SYNCHRONIZED_OUTPUT_FEATURE, TerminalTextGeometryCapabilities, TerminalTextGeometryDeclaration,
+    TerminalTextGeometryObservation, WINDOW_PIXELS_FEATURE, WindowPixels,
+};
+pub use capability_transfer::{
+    MAX_TRANSFER_CHUNK_BYTES, MAX_TRANSFER_PAYLOAD_BYTES, TransferCapabilities, TransferCapability,
+    TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
+    TransferRoute, TransferRouteEvidence,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
@@ -39,10 +82,24 @@ pub use platform::{
     PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, TerminalAdapterError,
     TerminalObservation, TerminalRoute,
 };
+pub use probe_limits::{
+    DEFAULT_MAX_DEADLINE_MS, DEFAULT_MAX_DIAGNOSTIC_BYTES, DEFAULT_MAX_DIAGNOSTICS,
+    DEFAULT_MAX_IMAGE_QUERY_BYTES, DEFAULT_MAX_OUTSTANDING_PROBES, DEFAULT_MAX_QUERY_BYTES,
+    DEFAULT_MAX_REPLY_BYTES, DEFAULT_MAX_REPLY_FIELDS, DEFAULT_MAX_RETRIES,
+    DEFAULT_MAX_STARTUP_BUDGET_MS, DEFAULT_MAX_STARTUP_PROBES, DEFAULT_MAX_STARTUP_REPLY_BYTES,
+    DiagnosticRetention, ProbeCoordinator, ProbeLimitError, ProbeLimitKind, ProbeLimits, ProbeMode,
+    ProbeRequest, ProbeToken, StartupBudget,
+};
 pub use records::{
     MouseAction, MouseButton, MouseEvent, RecordParseError, parse_mouse, parse_resize,
 };
+pub use route::{
+    CAPABILITY_IMAGES, MAX_TERMINAL_ROUTE_HOPS, PlacementResidency, TerminalGraphicsCapabilities,
+    TerminalRouteCapabilities, TerminalRouteError, TerminalRouteHop, TerminalRouteHopKind,
+    TerminalRouteMetadata, TerminalRouteSession, TerminalRouteStack,
+};
 pub use signals::{SignalController, SignalError, SignalState, SignalTransition, TerminalSignal};
+pub use sytui_protocol::KeyPhase;
 
 /// Bytes read from a terminal input stream before parser interpretation.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -113,9 +170,10 @@ mod tests {
 
     use super::testing::{FakePlatformOperation, FakeTerminalIo, FakeTerminalPlatform};
     use super::{
-        CapabilityEvidence, Key, LifecycleState, OpenError, PlatformError, RestoreOutcome,
-        SessionError, TerminalCapabilities, TerminalCapabilityProbe, TerminalColorDepth,
-        TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize, WritePolicy,
+        CapabilityEvidence, Key, LifecycleState, OpenError, PlatformError, ProbeMode, ProbeRequest,
+        RestoreOutcome, SessionError, TerminalCapabilities, TerminalCapabilityProbe,
+        TerminalColorDepth, TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize,
+        WritePolicy,
     };
 
     #[derive(Debug)]
@@ -369,6 +427,100 @@ mod tests {
                 state: LifecycleState::Restored,
             }
         );
+    }
+
+    #[test]
+    fn public_probe_boundary_rejects_hostile_query_before_output() {
+        let io = FakeTerminalIo::default();
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open_headless(io, platform).expect("headless session");
+        let token = session
+            .start_probe(
+                ProbeRequest {
+                    query_bytes: 4,
+                    deadline_ms: 10,
+                    max_retries: 0,
+                    image_query_bytes: 0,
+                },
+                0,
+            )
+            .expect("probe starts");
+        session.mark_probe_enhanced();
+        let hostile = vec![0; 4_097];
+        assert!(matches!(session.write_probe_query(token, &hostile), Err(SessionError::Probe(_))));
+        assert_eq!(session.probe_mode(), ProbeMode::Cell);
+        assert!(session.io().output().is_empty());
+        assert_eq!(session.outstanding_probes(), 1);
+        session.mark_probe_enhanced();
+        assert!(matches!(
+            session.admit_probe_reply(token, usize::MAX, 0, 1),
+            Err(SessionError::Probe(_))
+        ));
+        assert_eq!(session.probe_mode(), ProbeMode::Cell);
+        session.cancel_probe(token).expect("probe cancellation");
+    }
+
+    #[test]
+    fn session_admits_bounded_probe_lifecycle_operations_once() {
+        let io = FakeTerminalIo::default();
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open_headless(io, platform).expect("headless session");
+        let token = session
+            .start_probe(
+                ProbeRequest {
+                    query_bytes: 4,
+                    deadline_ms: 10,
+                    max_retries: 1,
+                    image_query_bytes: 4,
+                },
+                0,
+            )
+            .expect("probe starts");
+        session.admit_probe_query(token, b"query").expect_err("query exceeds its probe budget");
+        session.cancel_probe(token).expect("failed query remains cancellable");
+
+        let token = session
+            .start_probe(
+                ProbeRequest {
+                    query_bytes: 4,
+                    deadline_ms: 10,
+                    max_retries: 1,
+                    image_query_bytes: 4,
+                },
+                1,
+            )
+            .expect("second probe starts");
+        session.admit_probe_query(token, b"q").expect("query admitted");
+        session.admit_probe_image_query(token, b"img").expect("image query admitted");
+        session.admit_probe_reply_field(token, 1, 2).expect("parser field admitted");
+        session.admit_probe_reply(token, 1, 1, 3).expect("reply admitted");
+        session.retry_probe(token, 4).expect("bounded retry admitted");
+        session.retain_probe_diagnostic(b"diagnostic").expect("diagnostic admitted");
+        assert_eq!(session.drain_probe_diagnostics(), vec![b"diagnostic".to_vec()]);
+        session.complete_probe(token).expect("probe completion");
+        assert_eq!(session.outstanding_probes(), 0);
+    }
+
+    #[test]
+    fn restoring_session_closes_probes_and_keeps_cell_mode() {
+        let io = FakeTerminalIo::default();
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open_headless(io, platform).expect("headless session");
+        let _token = session
+            .start_probe(
+                ProbeRequest {
+                    query_bytes: 1,
+                    deadline_ms: 10,
+                    max_retries: 0,
+                    image_query_bytes: 0,
+                },
+                0,
+            )
+            .expect("probe starts");
+        session.mark_probe_enhanced();
+        session.restore().expect("restore closes probes");
+        assert_eq!(session.probe_mode(), ProbeMode::Cell);
+        assert_eq!(session.outstanding_probes(), 0);
     }
 
     #[test]

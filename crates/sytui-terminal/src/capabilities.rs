@@ -277,6 +277,38 @@ impl CapabilityEvidenceRecord {
         }
     }
 
+    /// Intersect two generation-scoped records for a route.
+    ///
+    /// A stale, unknown, or unqualified supported record cannot enable the
+    /// result. Explicit unsupported evidence remains unsupported because a
+    /// route is safe only when every hop preserves the capability.
+    #[must_use]
+    pub const fn intersect(self, other: Self, session_generation: u64) -> Self {
+        if !self.is_current(session_generation) || !other.is_current(session_generation) {
+            return Self::unknown(session_generation);
+        }
+        if self.state.is_unsupported() || other.state.is_unsupported() {
+            let record = if self.state.is_unsupported() { self } else { other };
+            return Self {
+                state: CapabilityState::Unsupported,
+                source: record.source,
+                confidence: record.confidence,
+                session_generation,
+                revision: max_revision(self.revision, other.revision),
+            };
+        }
+        if !self.enables() || !other.enables() {
+            return Self::unknown(session_generation);
+        }
+        Self {
+            state: CapabilityState::Supported,
+            source: weaker_source(self.source, other.source),
+            confidence: weaker_confidence(self.confidence, other.confidence),
+            session_generation,
+            revision: max_revision(self.revision, other.revision),
+        }
+    }
+
     const fn with_revision(self, revision: u64) -> Self {
         Self { revision, ..self }
     }
@@ -297,6 +329,20 @@ impl CapabilityEvidenceRecord {
         }
         self
     }
+}
+
+const fn weaker_source(
+    left: CapabilityEvidenceSource,
+    right: CapabilityEvidenceSource,
+) -> CapabilityEvidenceSource {
+    if left.rank() <= right.rank() { left } else { right }
+}
+
+const fn weaker_confidence(
+    left: CapabilityConfidence,
+    right: CapabilityConfidence,
+) -> CapabilityConfidence {
+    if left.rank() <= right.rank() { left } else { right }
 }
 
 const fn same_state(left: CapabilityState, right: CapabilityState) -> bool {
@@ -355,6 +401,17 @@ impl CapabilityLedger {
             .get(capability)
             .copied()
             .unwrap_or_else(|| CapabilityEvidenceRecord::unknown(self.session_generation))
+    }
+
+    /// Discard evidence for one capability without rewinding the ledger
+    /// revision or affecting evidence for other capabilities.
+    pub fn clear(&mut self, capability: &str) -> bool {
+        self.evidence.remove(capability).is_some()
+    }
+
+    /// Iterate over explicitly recorded capability evidence.
+    pub fn records(&self) -> impl Iterator<Item = (&str, &CapabilityEvidenceRecord)> + '_ {
+        self.evidence.iter().map(|(capability, record)| (capability.as_str(), record))
     }
 
     /// Merge a caller-supplied observation when it belongs to this session.
@@ -535,6 +592,56 @@ impl TerminalCapabilities {
             synchronized_output: probe.synchronized_output.supported(),
             mouse: probe.mouse.supported(),
             bracketed_paste: probe.bracketed_paste.supported(),
+        }
+    }
+
+    /// Intersect capabilities, retaining only behavior supported by both sets.
+    #[must_use]
+    pub const fn intersect(self, other: Self) -> Self {
+        let color_depth = if self.color && other.color {
+            min_color_depth(self.color_depth, other.color_depth)
+        } else {
+            TerminalColorDepth::Monochrome
+        };
+        Self {
+            raw_mode: self.raw_mode && other.raw_mode,
+            alternate_screen: self.alternate_screen && other.alternate_screen,
+            color: self.color
+                && other.color
+                && !matches!(color_depth, TerminalColorDepth::Monochrome),
+            color_depth,
+            unicode: self.unicode && other.unicode,
+            keyboard: self.keyboard && other.keyboard,
+            cursor: self.cursor && other.cursor,
+            synchronized_output: self.synchronized_output && other.synchronized_output,
+            mouse: self.mouse && other.mouse,
+            bracketed_paste: self.bracketed_paste && other.bracketed_paste,
+        }
+    }
+
+    /// Alias for [`Self::intersect`] using noun-style terminology.
+    #[must_use]
+    pub const fn intersection(self, other: Self) -> Self {
+        self.intersect(other)
+    }
+}
+
+const fn min_color_depth(
+    left: TerminalColorDepth,
+    right: TerminalColorDepth,
+) -> TerminalColorDepth {
+    match (left, right) {
+        (TerminalColorDepth::Monochrome, _) | (_, TerminalColorDepth::Monochrome) => {
+            TerminalColorDepth::Monochrome
+        }
+        (TerminalColorDepth::Ansi16, _) | (_, TerminalColorDepth::Ansi16) => {
+            TerminalColorDepth::Ansi16
+        }
+        (TerminalColorDepth::Ansi256, _) | (_, TerminalColorDepth::Ansi256) => {
+            TerminalColorDepth::Ansi256
+        }
+        (TerminalColorDepth::TrueColor, TerminalColorDepth::TrueColor) => {
+            TerminalColorDepth::TrueColor
         }
     }
 }
