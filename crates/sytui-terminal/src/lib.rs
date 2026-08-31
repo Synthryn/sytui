@@ -14,6 +14,7 @@ mod lifecycle;
 mod output;
 mod platform;
 mod records;
+mod route;
 mod signals;
 
 pub use capabilities::{
@@ -41,6 +42,11 @@ pub use platform::{
 };
 pub use records::{
     MouseAction, MouseButton, MouseEvent, RecordParseError, parse_mouse, parse_resize,
+};
+pub use route::{
+    MAX_TERMINAL_ROUTE_HOPS, PlacementResidency, TerminalGraphicsCapabilities,
+    TerminalRouteCapabilities, TerminalRouteError, TerminalRouteHop, TerminalRouteHopKind,
+    TerminalRouteMetadata, TerminalRouteSession, TerminalRouteStack,
 };
 pub use signals::{SignalController, SignalError, SignalState, SignalTransition, TerminalSignal};
 

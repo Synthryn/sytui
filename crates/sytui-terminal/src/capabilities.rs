@@ -537,6 +537,56 @@ impl TerminalCapabilities {
             bracketed_paste: probe.bracketed_paste.supported(),
         }
     }
+
+    /// Intersect capabilities, retaining only behavior supported by both sets.
+    #[must_use]
+    pub const fn intersect(self, other: Self) -> Self {
+        let color_depth = if self.color && other.color {
+            min_color_depth(self.color_depth, other.color_depth)
+        } else {
+            TerminalColorDepth::Monochrome
+        };
+        Self {
+            raw_mode: self.raw_mode && other.raw_mode,
+            alternate_screen: self.alternate_screen && other.alternate_screen,
+            color: self.color
+                && other.color
+                && !matches!(color_depth, TerminalColorDepth::Monochrome),
+            color_depth,
+            unicode: self.unicode && other.unicode,
+            keyboard: self.keyboard && other.keyboard,
+            cursor: self.cursor && other.cursor,
+            synchronized_output: self.synchronized_output && other.synchronized_output,
+            mouse: self.mouse && other.mouse,
+            bracketed_paste: self.bracketed_paste && other.bracketed_paste,
+        }
+    }
+
+    /// Alias for [`Self::intersect`] using noun-style terminology.
+    #[must_use]
+    pub const fn intersection(self, other: Self) -> Self {
+        self.intersect(other)
+    }
+}
+
+const fn min_color_depth(
+    left: TerminalColorDepth,
+    right: TerminalColorDepth,
+) -> TerminalColorDepth {
+    match (left, right) {
+        (TerminalColorDepth::Monochrome, _) | (_, TerminalColorDepth::Monochrome) => {
+            TerminalColorDepth::Monochrome
+        }
+        (TerminalColorDepth::Ansi16, _) | (_, TerminalColorDepth::Ansi16) => {
+            TerminalColorDepth::Ansi16
+        }
+        (TerminalColorDepth::Ansi256, _) | (_, TerminalColorDepth::Ansi256) => {
+            TerminalColorDepth::Ansi256
+        }
+        (TerminalColorDepth::TrueColor, TerminalColorDepth::TrueColor) => {
+            TerminalColorDepth::TrueColor
+        }
+    }
 }
 
 impl Default for TerminalCapabilities {

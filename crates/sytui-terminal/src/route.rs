@@ -1,0 +1,786 @@
+//! Ordered terminal routes and their conservative effective capabilities.
+//!
+//! A route is the complete path between the application and the terminal. A
+//! capability is usable only when every hop in that path preserves it. Names,
+//! process metadata, and environment declarations identify a hop but never
+//! grant a capability; callers must provide explicit capability evidence.
+
+use core::fmt;
+
+use crate::capabilities::TerminalCapabilities;
+
+/// Maximum number of hops admitted in one terminal route.
+pub const MAX_TERMINAL_ROUTE_HOPS: usize = 32;
+
+/// A transport or terminal layer in an ordered route.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TerminalRouteHopKind {
+    /// A local pseudo-terminal boundary.
+    LocalPty,
+    /// An SSH transport boundary.
+    Ssh,
+    /// A tmux multiplexer boundary.
+    Tmux,
+    /// A Zellij multiplexer boundary.
+    Zellij,
+    /// A Mosh transport boundary.
+    Mosh,
+    /// A Windows ConPTY boundary.
+    ConPty,
+    /// The terminal emulator at the end of the route.
+    Terminal,
+}
+
+impl TerminalRouteHopKind {
+    /// Return the stable lower-case identity used in diagnostics.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::LocalPty => "local-pty",
+            Self::Ssh => "ssh",
+            Self::Tmux => "tmux",
+            Self::Zellij => "zellij",
+            Self::Mosh => "mosh",
+            Self::ConPty => "conpty",
+            Self::Terminal => "terminal",
+        }
+    }
+}
+
+impl fmt::Display for TerminalRouteHopKind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+/// Optional identity metadata for one route hop.
+///
+/// These values are hints only. They are retained for diagnostics and route
+/// identity, but cannot enable a capability without explicit evidence.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct TerminalRouteMetadata {
+    /// Terminal identity reported by the host or environment.
+    pub terminal_name: Option<String>,
+    /// Process identity reported by the host.
+    pub process_name: Option<String>,
+    /// Environment identity reported by the host.
+    pub environment: Option<String>,
+}
+
+impl TerminalRouteMetadata {
+    /// Construct empty, non-authoritative metadata.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self { terminal_name: None, process_name: None, environment: None }
+    }
+}
+
+/// Graphics protocols preserved by a route hop.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct TerminalGraphicsCapabilities {
+    /// Whether Kitty graphics commands are preserved.
+    pub kitty: bool,
+    /// Whether Sixel graphics commands are preserved.
+    pub sixel: bool,
+}
+
+impl TerminalGraphicsCapabilities {
+    /// Construct a graphics capability set with all protocols enabled.
+    #[must_use]
+    pub const fn supported() -> Self {
+        Self { kitty: true, sixel: true }
+    }
+
+    /// Construct a graphics capability set with all protocols disabled.
+    #[must_use]
+    pub const fn unavailable() -> Self {
+        Self { kitty: false, sixel: false }
+    }
+
+    /// Intersect capabilities, retaining only protocols preserved by both.
+    #[must_use]
+    pub const fn intersect(self, other: Self) -> Self {
+        Self { kitty: self.kitty && other.kitty, sixel: self.sixel && other.sixel }
+    }
+
+    /// Return whether Kitty graphics are safe for this route.
+    #[must_use]
+    pub const fn supports_kitty(self) -> bool {
+        self.kitty
+    }
+
+    /// Return whether Sixel graphics are safe for this route.
+    #[must_use]
+    pub const fn supports_sixel(self) -> bool {
+        self.sixel
+    }
+}
+
+/// Capabilities that survive every hop in a terminal route.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TerminalRouteCapabilities {
+    /// Input, control, text, and color capabilities.
+    pub terminal: TerminalCapabilities,
+    /// Non-cell graphics capabilities.
+    pub graphics: TerminalGraphicsCapabilities,
+}
+
+impl TerminalRouteCapabilities {
+    /// Construct fully supported capabilities for deterministic fixtures.
+    #[must_use]
+    pub const fn supported() -> Self {
+        Self {
+            terminal: TerminalCapabilities::supported(),
+            graphics: TerminalGraphicsCapabilities::supported(),
+        }
+    }
+
+    /// Construct capabilities with no optional behavior enabled.
+    #[must_use]
+    pub const fn unavailable() -> Self {
+        Self {
+            terminal: TerminalCapabilities::unavailable(),
+            graphics: TerminalGraphicsCapabilities::unavailable(),
+        }
+    }
+
+    /// Intersect route capabilities conservatively.
+    #[must_use]
+    pub const fn intersect(self, other: Self) -> Self {
+        Self {
+            terminal: self.terminal.intersect(other.terminal),
+            graphics: self.graphics.intersect(other.graphics),
+        }
+    }
+
+    /// Alias for [`Self::intersect`] using noun-style terminology.
+    #[must_use]
+    pub const fn intersection(self, other: Self) -> Self {
+        self.intersect(other)
+    }
+
+    /// Disable graphics while retaining the hop's cell-terminal capabilities.
+    #[must_use]
+    pub const fn without_graphics(self) -> Self {
+        Self { graphics: TerminalGraphicsCapabilities::unavailable(), ..self }
+    }
+}
+
+impl Default for TerminalRouteCapabilities {
+    fn default() -> Self {
+        Self::unavailable()
+    }
+}
+
+impl From<TerminalCapabilities> for TerminalRouteCapabilities {
+    fn from(terminal: TerminalCapabilities) -> Self {
+        Self { terminal, graphics: TerminalGraphicsCapabilities::unavailable() }
+    }
+}
+
+/// One explicitly modeled hop in a terminal route.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TerminalRouteHop {
+    /// Hop category.
+    pub kind: TerminalRouteHopKind,
+    /// Stable or host-provided hop name.
+    pub name: String,
+    /// Explicit mediator or adapter version, when available.
+    pub version: Option<String>,
+    /// Explicit mediator options. Empty means no options were declared.
+    pub options: Vec<String>,
+    /// Non-authoritative host/process/environment metadata.
+    pub metadata: TerminalRouteMetadata,
+    /// Capability evidence explicitly assigned to this hop.
+    pub capabilities: TerminalRouteCapabilities,
+}
+
+impl TerminalRouteHop {
+    /// Construct a hop from explicit identity and capability evidence.
+    ///
+    /// Mosh is a transport boundary that does not preserve terminal graphics;
+    /// its graphics are disabled even when a caller supplied outer-terminal
+    /// capabilities. This prevents Kitty support from leaking through Mosh.
+    #[must_use]
+    pub fn new(
+        kind: TerminalRouteHopKind,
+        name: impl Into<String>,
+        version: Option<String>,
+        options: Vec<String>,
+        capabilities: impl Into<TerminalRouteCapabilities>,
+    ) -> Self {
+        let capabilities = capabilities.into();
+        let capabilities = if kind == TerminalRouteHopKind::Mosh {
+            capabilities.without_graphics()
+        } else {
+            capabilities
+        };
+        Self {
+            kind,
+            name: name.into(),
+            version,
+            options,
+            metadata: TerminalRouteMetadata::empty(),
+            capabilities,
+        }
+    }
+
+    /// Construct an identity-only hint. Hints resolve to unavailable evidence.
+    #[must_use]
+    pub fn hinted(kind: TerminalRouteHopKind, name: impl Into<String>) -> Self {
+        Self::new(kind, name, None, Vec::new(), TerminalRouteCapabilities::unavailable())
+    }
+
+    /// Attach non-authoritative host metadata without changing capabilities.
+    #[must_use]
+    pub fn with_metadata(mut self, metadata: TerminalRouteMetadata) -> Self {
+        self.metadata = metadata;
+        self
+    }
+
+    /// Construct a local PTY hop with explicit capabilities.
+    #[must_use]
+    pub fn local_pty(capabilities: impl Into<TerminalRouteCapabilities>) -> Self {
+        Self::new(TerminalRouteHopKind::LocalPty, "local-pty", None, Vec::new(), capabilities)
+    }
+
+    /// Construct an SSH hop with explicit capabilities.
+    #[must_use]
+    pub fn ssh(
+        version: Option<String>,
+        capabilities: impl Into<TerminalRouteCapabilities>,
+    ) -> Self {
+        Self::new(TerminalRouteHopKind::Ssh, "ssh", version, Vec::new(), capabilities)
+    }
+
+    /// Construct a tmux mediator with explicit version and options.
+    #[must_use]
+    pub fn tmux(
+        version: impl Into<String>,
+        options: Vec<String>,
+        capabilities: impl Into<TerminalRouteCapabilities>,
+    ) -> Self {
+        Self::new(TerminalRouteHopKind::Tmux, "tmux", Some(version.into()), options, capabilities)
+    }
+
+    /// Construct a Zellij mediator with explicit version and options.
+    #[must_use]
+    pub fn zellij(
+        version: impl Into<String>,
+        options: Vec<String>,
+        capabilities: impl Into<TerminalRouteCapabilities>,
+    ) -> Self {
+        Self::new(
+            TerminalRouteHopKind::Zellij,
+            "zellij",
+            Some(version.into()),
+            options,
+            capabilities,
+        )
+    }
+
+    /// Construct a Mosh hop. Mosh does not preserve terminal graphics.
+    #[must_use]
+    pub fn mosh(
+        version: Option<String>,
+        capabilities: impl Into<TerminalRouteCapabilities>,
+    ) -> Self {
+        Self::new(TerminalRouteHopKind::Mosh, "mosh", version, Vec::new(), capabilities)
+    }
+
+    /// Construct a ConPTY hop with explicit adapter/build evidence.
+    #[must_use]
+    pub fn conpty(
+        version: Option<String>,
+        capabilities: impl Into<TerminalRouteCapabilities>,
+    ) -> Self {
+        Self::new(TerminalRouteHopKind::ConPty, "conpty", version, Vec::new(), capabilities)
+    }
+
+    /// Construct the terminal emulator hop with explicit capabilities.
+    #[must_use]
+    pub fn terminal(
+        name: impl Into<String>,
+        capabilities: impl Into<TerminalRouteCapabilities>,
+    ) -> Self {
+        Self::new(TerminalRouteHopKind::Terminal, name, None, Vec::new(), capabilities)
+    }
+
+    /// Return whether this hop is a versioned mediator.
+    #[must_use]
+    pub const fn is_mediator(&self) -> bool {
+        matches!(self.kind, TerminalRouteHopKind::Tmux | TerminalRouteHopKind::Zellij)
+    }
+}
+
+/// Why a route replacement was rejected.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TerminalRouteError {
+    /// A route must contain at least one hop.
+    Empty,
+    /// The route exceeded [`MAX_TERMINAL_ROUTE_HOPS`].
+    TooManyHops,
+    /// A replacement attempted to reuse an old generation for a changed route
+    /// or move the session generation backwards.
+    StaleGeneration,
+}
+
+impl fmt::Display for TerminalRouteError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Empty => "terminal route must contain at least one hop",
+            Self::TooManyHops => "terminal route exceeds the hop limit",
+            Self::StaleGeneration => "terminal route session generation moved backwards",
+        })
+    }
+}
+
+impl std::error::Error for TerminalRouteError {}
+
+/// A placement witness tied to one route/session generation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PlacementResidency {
+    /// Session generation that produced the placement.
+    pub session_generation: u64,
+    valid: bool,
+}
+
+impl PlacementResidency {
+    /// Create a valid placement witness for a generation.
+    #[must_use]
+    pub const fn new(session_generation: u64) -> Self {
+        Self { session_generation, valid: true }
+    }
+
+    /// Return whether the witness is valid for the supplied generation.
+    #[must_use]
+    pub const fn is_current(self, session_generation: u64) -> bool {
+        self.valid && self.session_generation == session_generation
+    }
+
+    /// Return whether the placement has not been invalidated by a route change.
+    #[must_use]
+    pub const fn is_valid(self) -> bool {
+        self.valid
+    }
+}
+
+/// An ordered terminal route and the capabilities safe across every hop.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TerminalRouteStack {
+    session_generation: u64,
+    hops: Vec<TerminalRouteHop>,
+    effective_capabilities: TerminalRouteCapabilities,
+    placement_residency: Option<PlacementResidency>,
+}
+
+impl TerminalRouteStack {
+    /// Construct a route stack after validating its bounded topology.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TerminalRouteError::Empty`] for an empty topology and
+    /// [`TerminalRouteError::TooManyHops`] when the route exceeds the bound.
+    pub fn new(
+        session_generation: u64,
+        hops: Vec<TerminalRouteHop>,
+    ) -> Result<Self, TerminalRouteError> {
+        validate_hops(&hops)?;
+        let effective_capabilities = intersect_hops(&hops);
+        Ok(Self { session_generation, hops, effective_capabilities, placement_residency: None })
+    }
+
+    /// Return the active session generation.
+    #[must_use]
+    pub const fn session_generation(&self) -> u64 {
+        self.session_generation
+    }
+
+    /// Return the route generation used by route-scoped evidence.
+    #[must_use]
+    pub const fn route_generation(&self) -> u64 {
+        self.session_generation
+    }
+
+    /// Return the ordered route hops from the application toward the terminal.
+    #[must_use]
+    pub fn hops(&self) -> &[TerminalRouteHop] {
+        &self.hops
+    }
+
+    /// Return the conservative capability intersection for this route.
+    #[must_use]
+    pub const fn effective_capabilities(&self) -> TerminalRouteCapabilities {
+        self.effective_capabilities
+    }
+
+    /// Return the current placement witness, if one has been admitted.
+    #[must_use]
+    pub const fn placement_residency(&self) -> Option<PlacementResidency> {
+        self.placement_residency
+    }
+
+    /// Admit a placement for the current route generation.
+    #[must_use]
+    pub const fn admit_placement(&mut self) -> PlacementResidency {
+        let residency = PlacementResidency::new(self.session_generation);
+        self.placement_residency = Some(residency);
+        residency
+    }
+
+    /// Replace the route and invalidate all route-scoped placement residency.
+    ///
+    /// Immutable application resources are not held by this stack and therefore
+    /// are unaffected; only route-scoped placement state is discarded.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TerminalRouteError::StaleGeneration`] when the replacement
+    /// generation is older than the active generation, or the relevant topology
+    /// validation error.
+    pub fn replace_route(
+        &mut self,
+        session_generation: u64,
+        hops: Vec<TerminalRouteHop>,
+    ) -> Result<bool, TerminalRouteError> {
+        validate_hops(&hops)?;
+        let changed_topology = hops != self.hops;
+        if session_generation < self.session_generation
+            || (session_generation == self.session_generation && changed_topology)
+        {
+            return Err(TerminalRouteError::StaleGeneration);
+        }
+        let changed = session_generation != self.session_generation || changed_topology;
+        if changed {
+            self.session_generation = session_generation;
+            self.effective_capabilities = intersect_hops(&hops);
+            self.hops = hops;
+            self.placement_residency = None;
+        }
+        Ok(changed)
+    }
+
+    /// Begin a new route generation, invalidating route-scoped placements.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same validation errors as [`Self::replace_route`].
+    pub fn begin_route(
+        &mut self,
+        session_generation: u64,
+        hops: Vec<TerminalRouteHop>,
+    ) -> Result<bool, TerminalRouteError> {
+        self.replace_route(session_generation, hops)
+    }
+
+    /// Begin a new session generation, invalidating route-scoped placements.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same validation errors as [`Self::replace_route`].
+    pub fn begin_session(
+        &mut self,
+        session_generation: u64,
+        hops: Vec<TerminalRouteHop>,
+    ) -> Result<bool, TerminalRouteError> {
+        self.replace_route(session_generation, hops)
+    }
+
+    /// Invalidate placement residency without changing immutable route data.
+    pub fn invalidate_placements(&mut self) {
+        self.placement_residency = None;
+    }
+
+    /// Return the effective cell-terminal capabilities without graphics.
+    #[must_use]
+    pub const fn effective_terminal_capabilities(&self) -> TerminalCapabilities {
+        self.effective_capabilities.terminal
+    }
+
+    /// Return the effective graphics capabilities for this route.
+    #[must_use]
+    pub const fn effective_graphics_capabilities(&self) -> TerminalGraphicsCapabilities {
+        self.effective_capabilities.graphics
+    }
+
+    /// Return the effective safe intersection for this route.
+    #[must_use]
+    pub const fn safe_intersection(&self) -> TerminalRouteCapabilities {
+        self.effective_capabilities
+    }
+}
+
+/// Route state that retains immutable application resources across route changes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TerminalRouteSession<R> {
+    resources: R,
+    route: TerminalRouteStack,
+}
+
+impl<R> TerminalRouteSession<R> {
+    /// Construct a route session with immutable application resources.
+    #[must_use]
+    pub const fn new(resources: R, route: TerminalRouteStack) -> Self {
+        Self { resources, route }
+    }
+
+    /// Return immutable application resources.
+    #[must_use]
+    pub const fn resources(&self) -> &R {
+        &self.resources
+    }
+
+    /// Return the route stack.
+    #[must_use]
+    pub const fn route(&self) -> &TerminalRouteStack {
+        &self.route
+    }
+
+    /// Return mutable route state while retaining application resources.
+    pub const fn route_mut(&mut self) -> &mut TerminalRouteStack {
+        &mut self.route
+    }
+
+    /// Replace the route without dropping immutable application resources.
+    ///
+    /// # Errors
+    ///
+    /// Returns the route replacement validation error from the contained stack.
+    pub fn replace_route(
+        &mut self,
+        session_generation: u64,
+        hops: Vec<TerminalRouteHop>,
+    ) -> Result<bool, TerminalRouteError> {
+        self.route.replace_route(session_generation, hops)
+    }
+}
+
+fn validate_hops(hops: &[TerminalRouteHop]) -> Result<(), TerminalRouteError> {
+    if hops.is_empty() {
+        return Err(TerminalRouteError::Empty);
+    }
+    if hops.len() > MAX_TERMINAL_ROUTE_HOPS {
+        return Err(TerminalRouteError::TooManyHops);
+    }
+    Ok(())
+}
+
+fn intersect_hops(hops: &[TerminalRouteHop]) -> TerminalRouteCapabilities {
+    let Some(first) = hops.first() else {
+        return TerminalRouteCapabilities::unavailable();
+    };
+    hops.iter()
+        .skip(1)
+        .fold(first.capabilities, |effective, hop| effective.intersect(hop.capabilities))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        MAX_TERMINAL_ROUTE_HOPS, TerminalGraphicsCapabilities, TerminalRouteCapabilities,
+        TerminalRouteError, TerminalRouteHop, TerminalRouteHopKind, TerminalRouteMetadata,
+        TerminalRouteSession, TerminalRouteStack,
+    };
+    use crate::{TerminalCapabilities, TerminalColorDepth};
+
+    fn route_capabilities() -> TerminalRouteCapabilities {
+        TerminalRouteCapabilities::supported()
+    }
+
+    fn stack(hops: Vec<TerminalRouteHop>) -> TerminalRouteStack {
+        TerminalRouteStack::new(1, hops).expect("valid route")
+    }
+
+    #[test]
+    fn route_hops_table_preserves_explicit_route_kinds() {
+        let cases = [
+            (TerminalRouteHop::local_pty(route_capabilities()), TerminalRouteHopKind::LocalPty),
+            (
+                TerminalRouteHop::ssh(Some("9.8".into()), route_capabilities()),
+                TerminalRouteHopKind::Ssh,
+            ),
+            (
+                TerminalRouteHop::tmux("3.4", vec!["mouse".into()], route_capabilities()),
+                TerminalRouteHopKind::Tmux,
+            ),
+            (
+                TerminalRouteHop::zellij("0.40", vec!["pane_frames".into()], route_capabilities()),
+                TerminalRouteHopKind::Zellij,
+            ),
+            (
+                TerminalRouteHop::mosh(Some("1.4".into()), route_capabilities()),
+                TerminalRouteHopKind::Mosh,
+            ),
+            (
+                TerminalRouteHop::conpty(Some("10.0.22621".into()), route_capabilities()),
+                TerminalRouteHopKind::ConPty,
+            ),
+            (
+                TerminalRouteHop::terminal("kitty", route_capabilities()),
+                TerminalRouteHopKind::Terminal,
+            ),
+        ];
+
+        for (hop, kind) in cases {
+            assert_eq!(hop.kind, kind);
+        }
+    }
+
+    #[test]
+    fn mediator_versions_and_options_are_not_inferred() {
+        let tmux = TerminalRouteHop::tmux("3.4", vec!["mouse".into()], route_capabilities());
+        let zellij =
+            TerminalRouteHop::zellij("0.40", vec!["pane_frames".into()], route_capabilities());
+
+        assert_eq!(tmux.version.as_deref(), Some("3.4"));
+        assert_eq!(tmux.options, ["mouse"]);
+        assert_eq!(zellij.version.as_deref(), Some("0.40"));
+        assert_eq!(zellij.options, ["pane_frames"]);
+        assert!(tmux.is_mediator());
+        assert!(zellij.is_mediator());
+
+        let hinted = TerminalRouteHop::hinted(TerminalRouteHopKind::Tmux, "tmux").with_metadata(
+            TerminalRouteMetadata {
+                terminal_name: Some("kitty".into()),
+                process_name: Some("tmux".into()),
+                environment: Some("TERM=xterm-kitty".into()),
+            },
+        );
+        assert_eq!(hinted.metadata.process_name.as_deref(), Some("tmux"));
+        assert_eq!(hinted.capabilities, TerminalRouteCapabilities::unavailable());
+    }
+
+    #[test]
+    fn safe_intersection_is_table_driven_for_route_boundaries() {
+        let mut reduced = route_capabilities();
+        reduced.terminal.mouse = false;
+        reduced.terminal.color_depth = TerminalColorDepth::Ansi256;
+        reduced.graphics = TerminalGraphicsCapabilities { kitty: false, sixel: true };
+        let cases = [
+            (
+                vec![
+                    TerminalRouteHop::local_pty(reduced),
+                    TerminalRouteHop::terminal("x", route_capabilities()),
+                ],
+                false,
+                false,
+            ),
+            (
+                vec![
+                    TerminalRouteHop::ssh(None, route_capabilities()),
+                    TerminalRouteHop::tmux("3.4", vec![], reduced),
+                ],
+                false,
+                false,
+            ),
+            (
+                vec![
+                    TerminalRouteHop::local_pty(route_capabilities()),
+                    TerminalRouteHop::zellij("0.40", vec![], reduced),
+                ],
+                false,
+                false,
+            ),
+            (
+                vec![
+                    TerminalRouteHop::local_pty(route_capabilities()),
+                    TerminalRouteHop::conpty(None, reduced),
+                ],
+                false,
+                false,
+            ),
+            (
+                vec![
+                    TerminalRouteHop::local_pty(route_capabilities()),
+                    TerminalRouteHop::terminal("x", reduced),
+                ],
+                false,
+                false,
+            ),
+        ];
+
+        for (hops, mouse, kitty) in cases {
+            let capabilities = stack(hops).effective_capabilities();
+            assert_eq!(capabilities.terminal.mouse, mouse);
+            assert_eq!(capabilities.graphics.kitty, kitty);
+            assert_eq!(capabilities.terminal.color_depth, TerminalColorDepth::Ansi256);
+        }
+    }
+
+    #[test]
+    fn mosh_cannot_inherit_outer_kitty_graphics() {
+        let route = stack(vec![
+            TerminalRouteHop::terminal("kitty", route_capabilities()),
+            TerminalRouteHop::mosh(None, route_capabilities()),
+            TerminalRouteHop::local_pty(route_capabilities()),
+        ]);
+
+        assert!(!route.effective_capabilities().graphics.supports_kitty());
+        assert!(!route.hops()[1].capabilities.graphics.supports_kitty());
+    }
+
+    #[test]
+    fn nested_route_keeps_only_the_common_capabilities() {
+        let mut inner = route_capabilities();
+        inner.terminal.synchronized_output = false;
+        inner.graphics.sixel = false;
+        let route = stack(vec![
+            TerminalRouteHop::local_pty(route_capabilities()),
+            TerminalRouteHop::ssh(Some("9.8".into()), route_capabilities()),
+            TerminalRouteHop::tmux("3.4", vec!["mouse".into()], inner),
+            TerminalRouteHop::zellij("0.40", vec!["pane_frames".into()], route_capabilities()),
+        ]);
+
+        let capabilities = route.effective_capabilities();
+        assert!(!capabilities.terminal.synchronized_output);
+        assert!(!capabilities.graphics.sixel);
+        assert!(capabilities.terminal.keyboard);
+    }
+
+    #[test]
+    fn route_change_invalidates_placement_residency_but_retains_resources() {
+        let initial = stack(vec![TerminalRouteHop::local_pty(route_capabilities())]);
+        let mut session = TerminalRouteSession::new(String::from("immutable-app"), initial);
+        let placement = session.route_mut().admit_placement();
+        assert!(placement.is_current(1));
+
+        let changed = session
+            .replace_route(2, vec![TerminalRouteHop::ssh(None, route_capabilities())])
+            .expect("new generation");
+        assert!(changed);
+        assert_eq!(session.resources(), "immutable-app");
+        assert!(session.route().placement_residency().is_none());
+        assert!(!placement.is_current(session.route().session_generation()));
+    }
+
+    #[test]
+    fn route_validation_rejects_empty_and_oversized_topologies() {
+        assert_eq!(TerminalRouteStack::new(1, Vec::new()), Err(TerminalRouteError::Empty));
+        let hops = (0..=MAX_TERMINAL_ROUTE_HOPS)
+            .map(|_| TerminalRouteHop::local_pty(route_capabilities()))
+            .collect();
+        assert_eq!(TerminalRouteStack::new(1, hops), Err(TerminalRouteError::TooManyHops));
+    }
+
+    #[test]
+    fn changed_topology_requires_a_new_session_generation() {
+        let mut route = stack(vec![TerminalRouteHop::local_pty(route_capabilities())]);
+        let replacement =
+            route.replace_route(1, vec![TerminalRouteHop::ssh(None, route_capabilities())]);
+        assert_eq!(replacement, Err(TerminalRouteError::StaleGeneration));
+    }
+
+    #[test]
+    fn route_intersection_preserves_terminal_color_depth_floor() {
+        let mut ansi = TerminalCapabilities::supported();
+        ansi.color_depth = TerminalColorDepth::Ansi16;
+        let mut route = route_capabilities();
+        route.terminal = ansi;
+        let capabilities = stack(vec![
+            TerminalRouteHop::local_pty(route_capabilities()),
+            TerminalRouteHop::terminal("x", route),
+        ])
+        .effective_capabilities();
+        assert_eq!(capabilities.terminal.color_depth, TerminalColorDepth::Ansi16);
+    }
+}
