@@ -24,6 +24,7 @@
   "scripts": {
     "artifacts:check": "tsx scripts/generate-contract-artifacts.mjs --check",
     "artifacts:update": "tsx scripts/generate-contract-artifacts.mjs --write",
+    "protocol:check": "npm run artifacts:check && tsx scripts/check-protocol-spec.mjs",
     "build": "tsc -p tsconfig.build.json",
     "lint": "oxlint --type-aware --deny-warnings src test scripts",
     "format": "oxfmt --config ../../.oxfmtrc.json --write src test scripts",
