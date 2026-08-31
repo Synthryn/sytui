@@ -1,0 +1,217 @@
+//! Output-state tracking for recoverable terminal writes.
+
+const ESC: u8 = 0x1b;
+const BEL: u8 = 0x07;
+const CAN: u8 = 0x18;
+const SUB: u8 = 0x1a;
+const MAX_CSI_BYTES: usize = 16;
+
+pub(crate) const RESET_STYLE: &[u8] = b"\x1b[0m";
+pub(crate) const END_SYNCHRONIZED_OUTPUT: &[u8] = b"\x1b[?2026l";
+pub(crate) const SHOW_CURSOR: &[u8] = b"\x1b[?25h";
+pub(crate) const STRING_TERMINATOR: &[u8] = b"\x1b\\";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum StringKind {
+    Osc,
+    Dcs,
+    Apc,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct CsiState {
+    bytes: [u8; MAX_CSI_BYTES],
+    len: u8,
+    overflow: bool,
+}
+
+impl CsiState {
+    const fn new() -> Self {
+        Self { bytes: [0; MAX_CSI_BYTES], len: 0, overflow: false }
+    }
+
+    fn push(&mut self, byte: u8) {
+        let index = usize::from(self.len);
+        if index < self.bytes.len() {
+            self.bytes[index] = byte;
+            self.len = self.len.saturating_add(1);
+        } else {
+            self.overflow = true;
+        }
+    }
+
+    fn starts_with(self, prefix: &[u8]) -> bool {
+        !self.overflow
+            && usize::from(self.len) <= prefix.len()
+            && prefix.starts_with(&self.bytes[..usize::from(self.len)])
+    }
+
+    fn is(self, value: &[u8]) -> bool {
+        !self.overflow && self.bytes[..usize::from(self.len)] == *value
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ControlState {
+    Ground,
+    Escape,
+    Csi(CsiState),
+    String { kind: StringKind, escaped: bool },
+}
+
+impl Default for ControlState {
+    fn default() -> Self {
+        Self::Ground
+    }
+}
+
+/// Terminal controls observed on bytes accepted by the output adapter.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Output cleanup tracks independent terminal controls and failure ownership."
+)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct OutputState {
+    control: ControlState,
+    synchronized_output: bool,
+    cursor_hidden: bool,
+    style_dirty: bool,
+    cleanup_required: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PendingControl {
+    Escape,
+    Csi,
+    String,
+}
+
+impl OutputState {
+    pub(crate) fn observe(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.observe_byte(byte);
+        }
+    }
+
+    pub(crate) fn retain_cleanup_ownership(&mut self) {
+        self.cleanup_required = true;
+        if let ControlState::Csi(csi) = self.control {
+            // `?2` is shared by synchronized-output and cursor controls; do
+            // not close either mode until the next byte disambiguates it.
+            if csi.len > 2 && csi.starts_with(b"?2026") {
+                self.synchronized_output = true;
+            }
+            if csi.len > 2 && csi.starts_with(b"?25") {
+                self.cursor_hidden = true;
+            }
+        }
+    }
+
+    pub(crate) fn retain_pending_control(&mut self, pending: PendingControl) {
+        self.cleanup_required = true;
+        self.control = match pending {
+            PendingControl::Escape => ControlState::Escape,
+            PendingControl::Csi => ControlState::Csi(CsiState::new()),
+            PendingControl::String => ControlState::String { kind: StringKind::Apc, escaped: true },
+        };
+    }
+
+    pub(crate) const fn pending_control(self) -> Option<PendingControl> {
+        match self.control {
+            ControlState::Ground => None,
+            ControlState::Escape => Some(PendingControl::Escape),
+            ControlState::Csi(_) => Some(PendingControl::Csi),
+            ControlState::String { .. } => Some(PendingControl::String),
+        }
+    }
+
+    pub(crate) const fn synchronized_output(self) -> bool {
+        self.synchronized_output
+    }
+
+    pub(crate) const fn cursor_hidden(self) -> bool {
+        self.cursor_hidden
+    }
+
+    pub(crate) const fn style_dirty(self) -> bool {
+        self.style_dirty
+    }
+
+    pub(crate) const fn cleanup_required(self) -> bool {
+        self.cleanup_required
+    }
+
+    pub(crate) const fn needs_cleanup(self) -> bool {
+        self.pending_control().is_some()
+            || self.synchronized_output
+            || self.cursor_hidden
+            || self.style_dirty
+            || self.cleanup_required
+    }
+
+    pub(crate) fn mark_cleanup_complete(&mut self) {
+        if self.pending_control().is_none()
+            && !self.synchronized_output
+            && !self.cursor_hidden
+            && !self.style_dirty
+        {
+            self.cleanup_required = false;
+        }
+    }
+
+    fn observe_byte(&mut self, byte: u8) {
+        let state = self.control;
+        match state {
+            ControlState::Ground => {
+                if byte == ESC {
+                    self.control = ControlState::Escape;
+                }
+            }
+            ControlState::Escape => {
+                self.control = match byte {
+                    b'[' => ControlState::Csi(CsiState::new()),
+                    b']' => ControlState::String { kind: StringKind::Osc, escaped: false },
+                    b'P' => ControlState::String { kind: StringKind::Dcs, escaped: false },
+                    b'_' => ControlState::String { kind: StringKind::Apc, escaped: false },
+                    ESC => ControlState::Escape,
+                    _ => ControlState::Ground,
+                };
+            }
+            ControlState::Csi(mut csi) => {
+                if matches!(byte, CAN | SUB) {
+                    self.control = ControlState::Ground;
+                } else if byte == ESC {
+                    self.control = ControlState::Escape;
+                } else if (0x40..=0x7e).contains(&byte) {
+                    self.finish_csi(csi, byte);
+                    self.control = ControlState::Ground;
+                } else {
+                    csi.push(byte);
+                    self.control = ControlState::Csi(csi);
+                }
+            }
+            ControlState::String { kind, escaped } => {
+                if matches!(byte, CAN | SUB)
+                    || (kind == StringKind::Osc && byte == BEL)
+                    || (escaped && byte == b'\\')
+                {
+                    self.control = ControlState::Ground;
+                } else {
+                    self.control = ControlState::String { kind, escaped: byte == ESC };
+                }
+            }
+        }
+    }
+
+    fn finish_csi(&mut self, csi: CsiState, final_byte: u8) {
+        if csi.is(b"?2026") && matches!(final_byte, b'h' | b'l') {
+            self.synchronized_output = final_byte == b'h';
+        } else if csi.is(b"?25") && matches!(final_byte, b'h' | b'l') {
+            self.cursor_hidden = final_byte == b'l';
+        }
+
+        if final_byte == b'm' {
+            self.style_dirty = !csi.is(b"0") && !csi.is(b"");
+        }
+    }
+}

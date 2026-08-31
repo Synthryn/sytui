@@ -30,6 +30,7 @@ pub struct FakeTerminalIo {
     write_results: VecDeque<Result<usize, TerminalIoError>>,
     flush_error: Option<TerminalIoError>,
     maximum_write: Option<usize>,
+    failure_after: Option<(usize, TerminalIoError)>,
     write_calls: usize,
 }
 
@@ -70,6 +71,11 @@ impl FakeTerminalIo {
         self.maximum_write = Some(bytes);
     }
 
+    /// Fail the first write that reaches `bytes` accepted output bytes.
+    pub fn fail_after_bytes(&mut self, bytes: usize, error: TerminalIoError) {
+        self.failure_after = Some((self.output.len().saturating_add(bytes), error));
+    }
+
     /// Return the number of write calls made by the fake.
     #[must_use]
     pub const fn write_calls(&self) -> usize {
@@ -102,8 +108,17 @@ impl TerminalIo for FakeTerminalIo {
             self.output.extend_from_slice(&bytes[..accepted]);
             return Ok(count);
         }
+        if let Some((boundary, error)) = self.failure_after {
+            if self.output.len() >= boundary {
+                self.failure_after = None;
+                return Err(error);
+            }
+        }
         self.write_calls = self.write_calls.saturating_add(1);
-        let count = self.maximum_write.unwrap_or(bytes.len()).min(bytes.len());
+        let mut count = self.maximum_write.unwrap_or(bytes.len()).min(bytes.len());
+        if let Some((boundary, _)) = self.failure_after {
+            count = count.min(boundary.saturating_sub(self.output.len()));
+        }
         self.output.extend_from_slice(&bytes[..count]);
         Ok(count)
     }
