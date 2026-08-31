@@ -277,6 +277,38 @@ impl CapabilityEvidenceRecord {
         }
     }
 
+    /// Intersect two generation-scoped records for a route.
+    ///
+    /// A stale, unknown, or unqualified supported record cannot enable the
+    /// result. Explicit unsupported evidence remains unsupported because a
+    /// route is safe only when every hop preserves the capability.
+    #[must_use]
+    pub const fn intersect(self, other: Self, session_generation: u64) -> Self {
+        if !self.is_current(session_generation) || !other.is_current(session_generation) {
+            return Self::unknown(session_generation);
+        }
+        if self.state.is_unsupported() || other.state.is_unsupported() {
+            let record = if self.state.is_unsupported() { self } else { other };
+            return Self {
+                state: CapabilityState::Unsupported,
+                source: record.source,
+                confidence: record.confidence,
+                session_generation,
+                revision: max_revision(self.revision, other.revision),
+            };
+        }
+        if !self.enables() || !other.enables() {
+            return Self::unknown(session_generation);
+        }
+        Self {
+            state: CapabilityState::Supported,
+            source: weaker_source(self.source, other.source),
+            confidence: weaker_confidence(self.confidence, other.confidence),
+            session_generation,
+            revision: max_revision(self.revision, other.revision),
+        }
+    }
+
     const fn with_revision(self, revision: u64) -> Self {
         Self { revision, ..self }
     }
@@ -297,6 +329,20 @@ impl CapabilityEvidenceRecord {
         }
         self
     }
+}
+
+const fn weaker_source(
+    left: CapabilityEvidenceSource,
+    right: CapabilityEvidenceSource,
+) -> CapabilityEvidenceSource {
+    if left.rank() <= right.rank() { left } else { right }
+}
+
+const fn weaker_confidence(
+    left: CapabilityConfidence,
+    right: CapabilityConfidence,
+) -> CapabilityConfidence {
+    if left.rank() <= right.rank() { left } else { right }
 }
 
 const fn same_state(left: CapabilityState, right: CapabilityState) -> bool {
@@ -355,6 +401,11 @@ impl CapabilityLedger {
             .get(capability)
             .copied()
             .unwrap_or_else(|| CapabilityEvidenceRecord::unknown(self.session_generation))
+    }
+
+    /// Iterate over explicitly recorded capability evidence.
+    pub fn records(&self) -> impl Iterator<Item = (&str, &CapabilityEvidenceRecord)> + '_ {
+        self.evidence.iter().map(|(capability, record)| (capability.as_str(), record))
     }
 
     /// Merge a caller-supplied observation when it belongs to this session.

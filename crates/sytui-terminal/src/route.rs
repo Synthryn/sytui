@@ -7,10 +7,16 @@
 
 use core::fmt;
 
-use crate::capabilities::TerminalCapabilities;
+use crate::capabilities::{
+    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
+    CapabilityLedger, TerminalCapabilities, TerminalColorDepth,
+};
 
 /// Maximum number of hops admitted in one terminal route.
 pub const MAX_TERMINAL_ROUTE_HOPS: usize = 32;
+
+/// Canonical capability key for route-preserved graphics/media.
+pub const CAPABILITY_IMAGES: &str = "images";
 
 /// A transport or terminal layer in an ordered route.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -75,94 +81,187 @@ impl TerminalRouteMetadata {
     }
 }
 
-/// Graphics protocols preserved by a route hop.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+/// Graphics capability evidence preserved by a route hop.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TerminalGraphicsCapabilities {
-    /// Whether Kitty graphics commands are preserved.
-    pub kitty: bool,
-    /// Whether Sixel graphics commands are preserved.
-    pub sixel: bool,
+    /// Generation-scoped canonical image capability evidence.
+    pub images: CapabilityEvidenceRecord,
 }
 
 impl TerminalGraphicsCapabilities {
-    /// Construct a graphics capability set with all protocols enabled.
+    /// Construct supported graphics evidence for a session generation.
     #[must_use]
-    pub const fn supported() -> Self {
-        Self { kitty: true, sixel: true }
+    pub const fn supported_for(session_generation: u64) -> Self {
+        Self {
+            images: CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Supported,
+                CapabilityEvidenceSource::Configuration,
+                CapabilityConfidence::Confirmed,
+                session_generation,
+                0,
+            ),
+        }
     }
 
-    /// Construct a graphics capability set with all protocols disabled.
+    /// Construct unavailable graphics evidence for a session generation.
     #[must_use]
-    pub const fn unavailable() -> Self {
-        Self { kitty: false, sixel: false }
+    pub const fn unavailable_for(session_generation: u64) -> Self {
+        Self { images: CapabilityEvidenceRecord::unknown(session_generation) }
     }
 
-    /// Intersect capabilities, retaining only protocols preserved by both.
+    /// Return whether route-scoped image evidence enables graphics.
     #[must_use]
-    pub const fn intersect(self, other: Self) -> Self {
-        Self { kitty: self.kitty && other.kitty, sixel: self.sixel && other.sixel }
+    pub const fn supports_images(&self, session_generation: u64) -> bool {
+        self.images.is_current(session_generation) && self.images.enables()
     }
 
     /// Return whether Kitty graphics are safe for this route.
+    ///
+    /// Kitty and Sixel share the canonical `images` capability until a
+    /// protocol-specific graphics contract exists.
     #[must_use]
-    pub const fn supports_kitty(self) -> bool {
-        self.kitty
+    pub const fn supports_kitty(&self, session_generation: u64) -> bool {
+        self.supports_images(session_generation)
     }
 
     /// Return whether Sixel graphics are safe for this route.
     #[must_use]
-    pub const fn supports_sixel(self) -> bool {
-        self.sixel
+    pub const fn supports_sixel(&self, session_generation: u64) -> bool {
+        self.supports_images(session_generation)
+    }
+
+    fn intersect(&self, other: &Self, session_generation: u64) -> Self {
+        Self { images: self.images.intersect(other.images, session_generation) }
+    }
+
+    fn without_graphics(&self, session_generation: u64) -> Self {
+        Self {
+            images: CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Unsupported,
+                CapabilityEvidenceSource::UserDisable,
+                CapabilityConfidence::Confirmed,
+                session_generation,
+                self.images.revision,
+            ),
+        }
     }
 }
 
 /// Capabilities that survive every hop in a terminal route.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TerminalRouteCapabilities {
-    /// Input, control, text, and color capabilities.
-    pub terminal: TerminalCapabilities,
-    /// Non-cell graphics capabilities.
+    /// Generation-scoped input, control, text, and color capability evidence.
+    pub terminal: CapabilityLedger,
+    /// Generation-scoped non-cell graphics capability evidence.
     pub graphics: TerminalGraphicsCapabilities,
 }
 
 impl TerminalRouteCapabilities {
-    /// Construct fully supported capabilities for deterministic fixtures.
+    /// Construct fully supported capabilities for a session generation.
     #[must_use]
-    pub const fn supported() -> Self {
-        Self {
-            terminal: TerminalCapabilities::supported(),
-            graphics: TerminalGraphicsCapabilities::supported(),
-        }
+    pub fn supported() -> Self {
+        Self::supported_for(0)
+    }
+
+    /// Construct fully supported capabilities for a session generation.
+    #[must_use]
+    pub fn supported_for(session_generation: u64) -> Self {
+        Self::from_terminal_for(session_generation, TerminalCapabilities::supported())
     }
 
     /// Construct capabilities with no optional behavior enabled.
     #[must_use]
-    pub const fn unavailable() -> Self {
+    pub fn unavailable() -> Self {
+        Self::unavailable_for(0)
+    }
+
+    /// Construct unavailable capabilities for a session generation.
+    #[must_use]
+    pub fn unavailable_for(session_generation: u64) -> Self {
         Self {
-            terminal: TerminalCapabilities::unavailable(),
-            graphics: TerminalGraphicsCapabilities::unavailable(),
+            terminal: CapabilityLedger::new(session_generation),
+            graphics: TerminalGraphicsCapabilities::unavailable_for(session_generation),
+        }
+    }
+
+    /// Resolve platform capabilities into generation-scoped route evidence.
+    #[must_use]
+    pub fn from_terminal_for(session_generation: u64, terminal: TerminalCapabilities) -> Self {
+        Self {
+            terminal: terminal_ledger(session_generation, terminal),
+            graphics: TerminalGraphicsCapabilities::unavailable_for(session_generation),
         }
     }
 
     /// Intersect route capabilities conservatively.
     #[must_use]
-    pub const fn intersect(self, other: Self) -> Self {
+    pub fn intersect(&self, other: &Self, session_generation: u64) -> Self {
         Self {
-            terminal: self.terminal.intersect(other.terminal),
-            graphics: self.graphics.intersect(other.graphics),
+            terminal: intersect_ledgers(&self.terminal, &other.terminal, session_generation),
+            graphics: self.graphics.intersect(&other.graphics, session_generation),
         }
     }
 
     /// Alias for [`Self::intersect`] using noun-style terminology.
     #[must_use]
-    pub const fn intersection(self, other: Self) -> Self {
-        self.intersect(other)
+    pub fn intersection(&self, other: &Self, session_generation: u64) -> Self {
+        self.intersect(other, session_generation)
     }
 
     /// Disable graphics while retaining the hop's cell-terminal capabilities.
     #[must_use]
-    pub const fn without_graphics(self) -> Self {
-        Self { graphics: TerminalGraphicsCapabilities::unavailable(), ..self }
+    pub fn without_graphics(mut self) -> Self {
+        let generation = self.terminal.session_generation();
+        self.graphics = self.graphics.without_graphics(generation);
+        self
+    }
+
+    /// Return the active session generation.
+    #[must_use]
+    pub const fn session_generation(&self) -> u64 {
+        self.terminal.session_generation()
+    }
+
+    /// Return one generation-scoped capability record.
+    #[must_use]
+    pub fn record(&self, capability: &str) -> CapabilityEvidenceRecord {
+        if capability == CAPABILITY_IMAGES {
+            self.graphics.images
+        } else {
+            self.terminal.get(capability)
+        }
+    }
+
+    /// Return whether one capability is explicitly enabled for this generation.
+    #[must_use]
+    pub fn supports(&self, capability: &str) -> bool {
+        let generation = self.session_generation();
+        let record = self.record(capability);
+        record.is_current(generation) && record.enables()
+    }
+
+    /// Return derived terminal capabilities for compatibility with platform APIs.
+    #[must_use]
+    pub fn terminal_capabilities(&self) -> TerminalCapabilities {
+        terminal_capabilities_from_ledger(&self.terminal)
+    }
+
+    fn scoped_to(&self, session_generation: u64) -> Self {
+        let mut terminal = CapabilityLedger::new(session_generation);
+        for (capability, record) in self.terminal.records() {
+            let record = if record.is_current(session_generation) {
+                *record
+            } else {
+                CapabilityEvidenceRecord::unknown(session_generation)
+            };
+            let _ = terminal.merge(capability, record);
+        }
+        let images = if self.graphics.images.is_current(session_generation) {
+            self.graphics.images
+        } else {
+            CapabilityEvidenceRecord::unknown(session_generation)
+        };
+        Self { terminal, graphics: TerminalGraphicsCapabilities { images } }
     }
 }
 
@@ -174,7 +273,77 @@ impl Default for TerminalRouteCapabilities {
 
 impl From<TerminalCapabilities> for TerminalRouteCapabilities {
     fn from(terminal: TerminalCapabilities) -> Self {
-        Self { terminal, graphics: TerminalGraphicsCapabilities::unavailable() }
+        Self::from_terminal_for(0, terminal)
+    }
+}
+
+fn terminal_ledger(
+    session_generation: u64,
+    capabilities: TerminalCapabilities,
+) -> CapabilityLedger {
+    let mut ledger = CapabilityLedger::new(session_generation);
+    let values = [
+        ("raw-mode", capabilities.raw_mode),
+        ("alternate-screen", capabilities.alternate_screen),
+        ("color", capabilities.color),
+        ("unicode", capabilities.unicode),
+        ("keyboard", capabilities.keyboard),
+        ("cursor", capabilities.cursor),
+        ("synchronized-output", capabilities.synchronized_output),
+        ("mouse", capabilities.mouse),
+        ("bracketed-paste", capabilities.bracketed_paste),
+    ];
+    for (capability, supported) in values {
+        let state =
+            if supported { CapabilityEvidence::Supported } else { CapabilityEvidence::Unsupported };
+        let _ = ledger.observe(
+            capability,
+            state,
+            CapabilityEvidenceSource::Platform,
+            CapabilityConfidence::Confirmed,
+        );
+    }
+    ledger
+}
+
+fn intersect_ledgers(
+    left: &CapabilityLedger,
+    right: &CapabilityLedger,
+    session_generation: u64,
+) -> CapabilityLedger {
+    let mut ledger = CapabilityLedger::new(session_generation);
+    let mut capabilities = std::collections::BTreeSet::new();
+    capabilities.extend(left.records().map(|(capability, _)| capability));
+    capabilities.extend(right.records().map(|(capability, _)| capability));
+    for capability in capabilities {
+        let record = left.get(capability).intersect(right.get(capability), session_generation);
+        let _ = ledger.merge(capability, record);
+    }
+    ledger
+}
+
+fn terminal_capabilities_from_ledger(ledger: &CapabilityLedger) -> TerminalCapabilities {
+    let generation = ledger.session_generation();
+    let supports = |capability: &str| {
+        let record = ledger.get(capability);
+        record.is_current(generation) && record.enables()
+    };
+    let color = supports("color");
+    TerminalCapabilities {
+        raw_mode: supports("raw-mode"),
+        alternate_screen: supports("alternate-screen"),
+        color,
+        color_depth: if color {
+            TerminalColorDepth::Ansi16
+        } else {
+            TerminalColorDepth::Monochrome
+        },
+        unicode: supports("unicode"),
+        keyboard: supports("keyboard"),
+        cursor: supports("cursor"),
+        synchronized_output: supports("synchronized-output"),
+        mouse: supports("mouse"),
+        bracketed_paste: supports("bracketed-paste"),
     }
 }
 
@@ -342,26 +511,19 @@ impl std::error::Error for TerminalRouteError {}
 pub struct PlacementResidency {
     /// Session generation that produced the placement.
     pub session_generation: u64,
-    valid: bool,
 }
 
 impl PlacementResidency {
     /// Create a valid placement witness for a generation.
     #[must_use]
     pub const fn new(session_generation: u64) -> Self {
-        Self { session_generation, valid: true }
+        Self { session_generation }
     }
 
     /// Return whether the witness is valid for the supplied generation.
     #[must_use]
     pub const fn is_current(self, session_generation: u64) -> bool {
-        self.valid && self.session_generation == session_generation
-    }
-
-    /// Return whether the placement has not been invalidated by a route change.
-    #[must_use]
-    pub const fn is_valid(self) -> bool {
-        self.valid
+        self.session_generation == session_generation
     }
 }
 
@@ -386,7 +548,7 @@ impl TerminalRouteStack {
         hops: Vec<TerminalRouteHop>,
     ) -> Result<Self, TerminalRouteError> {
         validate_hops(&hops)?;
-        let effective_capabilities = intersect_hops(&hops);
+        let effective_capabilities = intersect_hops(&hops, session_generation);
         Ok(Self { session_generation, hops, effective_capabilities, placement_residency: None })
     }
 
@@ -410,8 +572,8 @@ impl TerminalRouteStack {
 
     /// Return the conservative capability intersection for this route.
     #[must_use]
-    pub const fn effective_capabilities(&self) -> TerminalRouteCapabilities {
-        self.effective_capabilities
+    pub fn effective_capabilities(&self) -> TerminalRouteCapabilities {
+        self.effective_capabilities.clone()
     }
 
     /// Return the current placement witness, if one has been admitted.
@@ -453,7 +615,7 @@ impl TerminalRouteStack {
         let changed = session_generation != self.session_generation || changed_topology;
         if changed {
             self.session_generation = session_generation;
-            self.effective_capabilities = intersect_hops(&hops);
+            self.effective_capabilities = intersect_hops(&hops, session_generation);
             self.hops = hops;
             self.placement_residency = None;
         }
@@ -493,20 +655,20 @@ impl TerminalRouteStack {
 
     /// Return the effective cell-terminal capabilities without graphics.
     #[must_use]
-    pub const fn effective_terminal_capabilities(&self) -> TerminalCapabilities {
-        self.effective_capabilities.terminal
+    pub fn effective_terminal_capabilities(&self) -> TerminalCapabilities {
+        self.effective_capabilities.terminal_capabilities()
     }
 
     /// Return the effective graphics capabilities for this route.
     #[must_use]
-    pub const fn effective_graphics_capabilities(&self) -> TerminalGraphicsCapabilities {
-        self.effective_capabilities.graphics
+    pub fn effective_graphics_capabilities(&self) -> TerminalGraphicsCapabilities {
+        self.effective_capabilities.graphics.clone()
     }
 
     /// Return the effective safe intersection for this route.
     #[must_use]
-    pub const fn safe_intersection(&self) -> TerminalRouteCapabilities {
-        self.effective_capabilities
+    pub fn safe_intersection(&self) -> TerminalRouteCapabilities {
+        self.effective_capabilities.clone()
     }
 }
 
@@ -565,26 +727,32 @@ fn validate_hops(hops: &[TerminalRouteHop]) -> Result<(), TerminalRouteError> {
     Ok(())
 }
 
-fn intersect_hops(hops: &[TerminalRouteHop]) -> TerminalRouteCapabilities {
+fn intersect_hops(hops: &[TerminalRouteHop], session_generation: u64) -> TerminalRouteCapabilities {
     let Some(first) = hops.first() else {
-        return TerminalRouteCapabilities::unavailable();
+        return TerminalRouteCapabilities::unavailable_for(session_generation);
     };
-    hops.iter()
-        .skip(1)
-        .fold(first.capabilities, |effective, hop| effective.intersect(hop.capabilities))
+    hops.iter().skip(1).fold(first.capabilities.scoped_to(session_generation), |effective, hop| {
+        effective.intersect(&hop.capabilities, session_generation)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        MAX_TERMINAL_ROUTE_HOPS, TerminalGraphicsCapabilities, TerminalRouteCapabilities,
-        TerminalRouteError, TerminalRouteHop, TerminalRouteHopKind, TerminalRouteMetadata,
-        TerminalRouteSession, TerminalRouteStack,
+        MAX_TERMINAL_ROUTE_HOPS, TerminalRouteCapabilities, TerminalRouteError, TerminalRouteHop,
+        TerminalRouteHopKind, TerminalRouteMetadata, TerminalRouteSession, TerminalRouteStack,
     };
-    use crate::{TerminalCapabilities, TerminalColorDepth};
+    use crate::{
+        CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord,
+        CapabilityEvidenceSource, TerminalCapabilities, TerminalColorDepth,
+    };
 
     fn route_capabilities() -> TerminalRouteCapabilities {
-        TerminalRouteCapabilities::supported()
+        TerminalRouteCapabilities::supported_for(1)
+    }
+
+    fn route_capabilities_for(session_generation: u64) -> TerminalRouteCapabilities {
+        TerminalRouteCapabilities::supported_for(session_generation)
     }
 
     fn stack(hops: Vec<TerminalRouteHop>) -> TerminalRouteStack {
@@ -653,13 +821,23 @@ mod tests {
     #[test]
     fn safe_intersection_is_table_driven_for_route_boundaries() {
         let mut reduced = route_capabilities();
-        reduced.terminal.mouse = false;
-        reduced.terminal.color_depth = TerminalColorDepth::Ansi256;
-        reduced.graphics = TerminalGraphicsCapabilities { kitty: false, sixel: true };
+        let _ = reduced.terminal.observe(
+            "mouse",
+            CapabilityEvidence::Unsupported,
+            CapabilityEvidenceSource::Configuration,
+            CapabilityConfidence::Confirmed,
+        );
+        reduced.graphics.images = CapabilityEvidenceRecord::new(
+            CapabilityEvidence::Unsupported,
+            CapabilityEvidenceSource::Configuration,
+            CapabilityConfidence::Confirmed,
+            1,
+            0,
+        );
         let cases = [
             (
                 vec![
-                    TerminalRouteHop::local_pty(reduced),
+                    TerminalRouteHop::local_pty(reduced.clone()),
                     TerminalRouteHop::terminal("x", route_capabilities()),
                 ],
                 false,
@@ -668,7 +846,7 @@ mod tests {
             (
                 vec![
                     TerminalRouteHop::ssh(None, route_capabilities()),
-                    TerminalRouteHop::tmux("3.4", vec![], reduced),
+                    TerminalRouteHop::tmux("3.4", vec![], reduced.clone()),
                 ],
                 false,
                 false,
@@ -676,7 +854,7 @@ mod tests {
             (
                 vec![
                     TerminalRouteHop::local_pty(route_capabilities()),
-                    TerminalRouteHop::zellij("0.40", vec![], reduced),
+                    TerminalRouteHop::zellij("0.40", vec![], reduced.clone()),
                 ],
                 false,
                 false,
@@ -684,7 +862,7 @@ mod tests {
             (
                 vec![
                     TerminalRouteHop::local_pty(route_capabilities()),
-                    TerminalRouteHop::conpty(None, reduced),
+                    TerminalRouteHop::conpty(None, reduced.clone()),
                 ],
                 false,
                 false,
@@ -701,9 +879,9 @@ mod tests {
 
         for (hops, mouse, kitty) in cases {
             let capabilities = stack(hops).effective_capabilities();
-            assert_eq!(capabilities.terminal.mouse, mouse);
-            assert_eq!(capabilities.graphics.kitty, kitty);
-            assert_eq!(capabilities.terminal.color_depth, TerminalColorDepth::Ansi256);
+            assert_eq!(capabilities.supports("mouse"), mouse);
+            assert_eq!(capabilities.graphics.supports_kitty(1), kitty);
+            assert!(capabilities.supports("color"));
         }
     }
 
@@ -715,15 +893,26 @@ mod tests {
             TerminalRouteHop::local_pty(route_capabilities()),
         ]);
 
-        assert!(!route.effective_capabilities().graphics.supports_kitty());
-        assert!(!route.hops()[1].capabilities.graphics.supports_kitty());
+        assert!(!route.effective_capabilities().supports("images"));
+        assert!(!route.hops()[1].capabilities.supports("images"));
     }
 
     #[test]
     fn nested_route_keeps_only_the_common_capabilities() {
         let mut inner = route_capabilities();
-        inner.terminal.synchronized_output = false;
-        inner.graphics.sixel = false;
+        let _ = inner.terminal.observe(
+            "synchronized-output",
+            CapabilityEvidence::Unsupported,
+            CapabilityEvidenceSource::Configuration,
+            CapabilityConfidence::Confirmed,
+        );
+        inner.graphics.images = CapabilityEvidenceRecord::new(
+            CapabilityEvidence::Unsupported,
+            CapabilityEvidenceSource::Configuration,
+            CapabilityConfidence::Confirmed,
+            1,
+            0,
+        );
         let route = stack(vec![
             TerminalRouteHop::local_pty(route_capabilities()),
             TerminalRouteHop::ssh(Some("9.8".into()), route_capabilities()),
@@ -732,9 +921,9 @@ mod tests {
         ]);
 
         let capabilities = route.effective_capabilities();
-        assert!(!capabilities.terminal.synchronized_output);
-        assert!(!capabilities.graphics.sixel);
-        assert!(capabilities.terminal.keyboard);
+        assert!(!capabilities.supports("synchronized-output"));
+        assert!(!capabilities.supports("images"));
+        assert!(capabilities.supports("keyboard"));
     }
 
     #[test]
@@ -745,7 +934,7 @@ mod tests {
         assert!(placement.is_current(1));
 
         let changed = session
-            .replace_route(2, vec![TerminalRouteHop::ssh(None, route_capabilities())])
+            .replace_route(2, vec![TerminalRouteHop::ssh(None, route_capabilities_for(2))])
             .expect("new generation");
         assert!(changed);
         assert_eq!(session.resources(), "immutable-app");
@@ -771,16 +960,46 @@ mod tests {
     }
 
     #[test]
+    fn stale_and_unqualified_hop_claims_cannot_enable_a_new_route() {
+        let stale = route_capabilities_for(1);
+        let current = route_capabilities_for(2);
+        let route = TerminalRouteStack::new(
+            2,
+            vec![TerminalRouteHop::local_pty(stale), TerminalRouteHop::ssh(None, current)],
+        )
+        .expect("valid route");
+        assert!(!route.effective_capabilities().supports("keyboard"));
+        assert_eq!(route.effective_capabilities().record("keyboard").session_generation, 2);
+        assert!(!route.effective_capabilities().record("keyboard").enables());
+
+        let mut unqualified = TerminalRouteCapabilities::unavailable_for(2);
+        let _ = unqualified.terminal.observe(
+            "keyboard",
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::TerminalName,
+            CapabilityConfidence::Confirmed,
+        );
+        let route = TerminalRouteStack::new(
+            2,
+            vec![
+                TerminalRouteHop::local_pty(unqualified),
+                TerminalRouteHop::ssh(None, route_capabilities_for(2)),
+            ],
+        )
+        .expect("valid route");
+        assert!(!route.effective_capabilities().supports("keyboard"));
+    }
+
+    #[test]
     fn route_intersection_preserves_terminal_color_depth_floor() {
         let mut ansi = TerminalCapabilities::supported();
         ansi.color_depth = TerminalColorDepth::Ansi16;
-        let mut route = route_capabilities();
-        route.terminal = ansi;
+        let route = TerminalRouteCapabilities::from_terminal_for(1, ansi);
         let capabilities = stack(vec![
             TerminalRouteHop::local_pty(route_capabilities()),
             TerminalRouteHop::terminal("x", route),
         ])
         .effective_capabilities();
-        assert_eq!(capabilities.terminal.color_depth, TerminalColorDepth::Ansi16);
+        assert_eq!(capabilities.terminal_capabilities().color_depth, TerminalColorDepth::Ansi16);
     }
 }
