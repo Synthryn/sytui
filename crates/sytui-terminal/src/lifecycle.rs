@@ -270,7 +270,7 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     intent: RestoreIntent,
     control_retry: u8,
     output: OutputState,
-    probes: ProbeCoordinator,
+    probes: Box<ProbeCoordinator>,
 }
 
 impl<IO, PLATFORM> TerminalSession<IO, PLATFORM>
@@ -330,7 +330,7 @@ where
             intent,
             control_retry: 0,
             output: OutputState::default(),
-            probes: ProbeCoordinator::default(),
+            probes: Box::default(),
         })
     }
 
@@ -360,7 +360,7 @@ where
             intent: RestoreIntent::default(),
             control_retry: 0,
             output: OutputState::default(),
-            probes: ProbeCoordinator::default(),
+            probes: Box::default(),
         })
     }
 
