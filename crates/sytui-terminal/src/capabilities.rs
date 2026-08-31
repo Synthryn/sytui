@@ -229,14 +229,27 @@ impl CapabilityEvidenceRecord {
         let current = self.normalized();
         let candidate = candidate.normalized();
         if candidate.state.is_unknown() {
-            return if current.state.is_unknown() && candidate.revision >= current.revision {
-                candidate
-            } else {
-                current
-            };
+            if !current.state.is_unknown() {
+                return current;
+            }
+            if candidate.strength() > current.strength()
+                || (candidate.strength() == current.strength()
+                    && candidate.revision >= current.revision)
+            {
+                return candidate.with_revision(max_revision(current.revision, candidate.revision));
+            }
+            return current;
         }
         if current.state.is_unknown() {
-            return candidate.with_revision(max_revision(current.revision, candidate.revision));
+            if matches!(current.source, CapabilityEvidenceSource::Unknown)
+                && matches!(current.confidence, CapabilityConfidence::Unknown)
+            {
+                return candidate.with_revision(max_revision(current.revision, candidate.revision));
+            }
+            if candidate.strength() > current.strength() {
+                return candidate.with_revision(max_revision(current.revision, candidate.revision));
+            }
+            return current;
         }
 
         let current_strength = current.strength();
@@ -254,10 +267,11 @@ impl CapabilityEvidenceRecord {
             return current;
         }
 
+        let provenance = if candidate.revision >= current.revision { candidate } else { current };
         Self {
             state: CapabilityState::Unknown,
-            source: CapabilityEvidenceSource::Unknown,
-            confidence: CapabilityConfidence::Unknown,
+            source: provenance.source,
+            confidence: provenance.confidence,
             session_generation: self.session_generation,
             revision: max_revision(current.revision, candidate.revision),
         }
@@ -593,6 +607,24 @@ mod tests {
 
         assert_eq!(resolved.state, CapabilityEvidence::Unknown);
         assert!(!resolved.enables());
+
+        let weak_environment = ledger.observe(
+            "cursor",
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::Environment,
+            CapabilityConfidence::Hint,
+        );
+        assert_eq!(weak_environment.state, CapabilityEvidence::Unknown);
+        assert_eq!(weak_environment.source, CapabilityEvidenceSource::Probe);
+
+        let weak_terminal_name = ledger.observe(
+            "cursor",
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::TerminalName,
+            CapabilityConfidence::Confirmed,
+        );
+        assert_eq!(weak_terminal_name.state, CapabilityEvidence::Unknown);
+        assert_eq!(weak_terminal_name.source, CapabilityEvidenceSource::Probe);
     }
 
     #[test]
