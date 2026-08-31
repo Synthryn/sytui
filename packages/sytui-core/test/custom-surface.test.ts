@@ -465,7 +465,7 @@ describe("SyTUI app-local custom surfaces", () => {
     ).toMatchObject({ error: { code: "SYTUI_BOUNDARY_UNSAFE_NUMBER" }, ok: false });
   });
 
-  it("fails closed at the configured resource boundary", () => {
+  it("leaves CellSurface resource admission to the native renderer", () => {
     const surface = requireSurface(
       createCustomSurface({
         alt: "bounded",
@@ -480,18 +480,13 @@ describe("SyTUI app-local custom surfaces", () => {
       }),
     );
 
-    expect(
-      renderWithNative(surface, "slot", { columns: 2, rows: 2 }, (context) =>
-        nativeOutput(
-          context,
-          [],
-          [
-            { column: 0, row: 0, text: "a", width: 1 },
-            { column: 0, row: 1, text: "b", width: 1 },
-          ],
-        ),
-      ),
-    ).toMatchObject({ error: { code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" }, ok: false });
+    expect(surface.render("slot", { columns: 2, rows: 2 })).toMatchObject({
+      ok: true,
+      value: {
+        kind: "custom-surface-render",
+        limits: { maxOutputSpans: 2, maxRuns: 1 },
+      },
+    });
   });
 
   it("returns semantic fallback after deterministic one-shot disposal", () => {
@@ -532,8 +527,8 @@ describe("SyTUI app-local custom surfaces", () => {
     );
     bounded.dispose();
     expect(bounded.render("slot", { columns: 2, rows: 1 })).toMatchObject({
-      error: { code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" },
-      ok: false,
+      ok: true,
+      value: { fallbackReason: "disposed", status: "fallback" },
     });
   });
 

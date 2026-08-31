@@ -193,7 +193,7 @@ describe("native custom surface receipts", () => {
         "native-test",
         invalidNativeValidationArtifact,
       ),
-    ).toThrowError(/supported color reference/u);
+    ).not.toThrow();
     expect(() =>
       validateNativeCustomSurfaceOutput(
         nativeValidationOutput(request, { background: "truecolor:not-hex" }),

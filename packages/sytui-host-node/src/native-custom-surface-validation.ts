@@ -1,19 +1,8 @@
 import type { NativeCustomSurfaceRenderRequest } from "./native-custom-surface-private.ts";
 
-const MAX_CUSTOM_SURFACE_DIMENSION = 32_768;
-const MAX_CUSTOM_SURFACE_CELLS = 65_536;
-const MAX_CUSTOM_SURFACE_RUNS = 4_096;
-const MAX_CUSTOM_SURFACE_OUTPUT_SPANS = 65_536;
-const MAX_CUSTOM_SURFACE_TEXT_BYTES = 4_194_304;
-const MAX_CUSTOM_SURFACE_TEXT_UNITS = 1_000_000;
-const MAX_CUSTOM_SURFACE_ALT_LENGTH = 16_384;
 const MAX_CUSTOM_SURFACE_OWNER_LENGTH = 128;
 const MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES = 5;
 export const MAX_CUSTOM_SURFACE_METADATA_BYTES = 1_048_576;
-const CUSTOM_SURFACE_PROFILES = new Set([
-  "sytui-unicode-17-narrow-v1",
-  "sytui-unicode-17-cjk-wide-v1",
-]);
 const CUSTOM_SURFACE_OWNER = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 const ANSI16_COLOR_NAMES = [
   "black",
@@ -45,16 +34,9 @@ const COLOR_LITERAL_PREFIXES = [
   "rgb-",
 ] as const;
 const CUSTOM_SURFACE_STYLE_ATTRIBUTES = new Set(["bold", "dim", "inverse", "italic", "underline"]);
-const TEXT_ENCODER = new TextEncoder();
 
 export interface NativeCustomSurfaceRecord {
   readonly [key: string]: unknown;
-}
-
-interface TextBudget {
-  metadataBytes: number;
-  textBytes: number;
-  textUnits: number;
 }
 
 export function nativeDataProperty(
@@ -105,82 +87,62 @@ export function validateNativeCustomSurfaceRequest(
     artifactPath,
     invalidArtifact,
   );
-  const protocol = requiredString(
+  requiredString(
     nativeDataProperty(source, "protocol", artifactPath, invalidArtifact),
     "custom surface protocol",
     artifactPath,
     invalidArtifact,
   );
-  if (!CUSTOM_SURFACE_OWNER.test(protocol)) {
-    throw invalidArtifact("the custom surface protocol is not a bounded identifier", artifactPath);
-  }
-  const alt = requiredString(
+  requiredString(
     nativeDataProperty(source, "alt", artifactPath, invalidArtifact),
     "custom surface alt text",
     artifactPath,
     invalidArtifact,
   );
-  if (alt.length < 1 || alt.length > MAX_CUSTOM_SURFACE_ALT_LENGTH) {
-    throw invalidArtifact("the custom surface alt text is out of range", artifactPath);
-  }
-  const columns = requiredSafeNumber(
+  requiredSafeNumber(
     nativeDataProperty(source, "columns", artifactPath, invalidArtifact),
     "custom surface columns",
     artifactPath,
     invalidArtifact,
     true,
   );
-  const rows = requiredSafeNumber(
+  requiredSafeNumber(
     nativeDataProperty(source, "rows", artifactPath, invalidArtifact),
     "custom surface rows",
     artifactPath,
     invalidArtifact,
     true,
   );
-  if (columns > MAX_CUSTOM_SURFACE_DIMENSION || rows > MAX_CUSTOM_SURFACE_DIMENSION) {
-    throw invalidArtifact(
-      "the custom surface viewport exceeds the native dimension bound",
-      artifactPath,
-    );
-  }
   const clip = nativeRecord(
     nativeDataProperty(source, "clip", artifactPath, invalidArtifact),
     "custom surface clip",
     artifactPath,
     invalidArtifact,
   );
-  const clipColumn = requiredCoordinate(
+  requiredCoordinate(
     nativeDataProperty(clip, "column", artifactPath, invalidArtifact),
     "custom surface clip column",
     artifactPath,
     invalidArtifact,
   );
-  const clipRow = requiredCoordinate(
+  requiredCoordinate(
     nativeDataProperty(clip, "row", artifactPath, invalidArtifact),
     "custom surface clip row",
     artifactPath,
     invalidArtifact,
   );
-  const clipWidth = requiredExtent(
+  requiredExtent(
     nativeDataProperty(clip, "width", artifactPath, invalidArtifact),
     "custom surface clip width",
     artifactPath,
     invalidArtifact,
   );
-  const clipHeight = requiredExtent(
+  requiredExtent(
     nativeDataProperty(clip, "height", artifactPath, invalidArtifact),
     "custom surface clip height",
     artifactPath,
     invalidArtifact,
   );
-  if (
-    clipColumn < 0 ||
-    clipRow < 0 ||
-    clipColumn + clipWidth > columns ||
-    clipRow + clipHeight > rows
-  ) {
-    throw invalidArtifact("the custom surface clip must remain inside the viewport", artifactPath);
-  }
   const origin = nativeRecord(
     nativeDataProperty(source, "origin", artifactPath, invalidArtifact),
     "custom surface origin",
@@ -200,20 +162,12 @@ export function validateNativeCustomSurfaceRequest(
     invalidArtifact,
   );
   const profile = nativeDataProperty(source, "profile", artifactPath, invalidArtifact);
-  if (typeof profile !== "string" || !CUSTOM_SURFACE_PROFILES.has(profile)) {
-    throw invalidArtifact("the custom surface profile is unsupported", artifactPath);
-  }
-  validateNativeCustomSurfaceRequestContent(
-    source,
-    [protocol, alt, profile],
-    artifactPath,
-    invalidArtifact,
-  );
+  requiredString(profile, "custom surface profile", artifactPath, invalidArtifact);
+  validateNativeCustomSurfaceRequestContent(source, artifactPath, invalidArtifact);
 }
 
 function validateNativeCustomSurfaceRequestContent(
   source: NativeCustomSurfaceRecord,
-  metadata: readonly string[],
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
 ): void {
@@ -223,89 +177,42 @@ function validateNativeCustomSurfaceRequestContent(
     artifactPath,
     invalidArtifact,
   );
-  const maxCells = boundedLimit(
-    nativeDataProperty(limits, "maxCells", artifactPath, invalidArtifact),
-    MAX_CUSTOM_SURFACE_CELLS,
-    "custom surface cell limit",
-    artifactPath,
-    invalidArtifact,
-  );
-  const maxRuns = boundedLimit(
-    nativeDataProperty(limits, "maxRuns", artifactPath, invalidArtifact),
-    MAX_CUSTOM_SURFACE_RUNS,
-    "custom surface run limit",
-    artifactPath,
-    invalidArtifact,
-  );
-  boundedLimit(
-    nativeDataProperty(limits, "maxOutputSpans", artifactPath, invalidArtifact),
-    MAX_CUSTOM_SURFACE_OUTPUT_SPANS,
-    "custom surface output span limit",
-    artifactPath,
-    invalidArtifact,
-  );
-  const maxTextBytes = boundedLimit(
-    nativeDataProperty(limits, "maxTextBytes", artifactPath, invalidArtifact),
-    MAX_CUSTOM_SURFACE_TEXT_BYTES,
-    "custom surface text byte limit",
-    artifactPath,
-    invalidArtifact,
-  );
-  const maxTextUnits = boundedLimit(
-    nativeDataProperty(limits, "maxTextUnits", artifactPath, invalidArtifact),
-    MAX_CUSTOM_SURFACE_TEXT_UNITS,
-    "custom surface text unit limit",
-    artifactPath,
-    invalidArtifact,
-  );
+  for (const key of [
+    "maxCells",
+    "maxOutputSpans",
+    "maxRuns",
+    "maxTextBytes",
+    "maxTextUnits",
+  ] as const) {
+    requiredSafeNumber(
+      nativeDataProperty(limits, key, artifactPath, invalidArtifact),
+      `custom surface ${key}`,
+      artifactPath,
+      invalidArtifact,
+      true,
+    );
+  }
   const cells = nativeArray(
     nativeDataProperty(source, "cells", artifactPath, invalidArtifact),
     "custom surface cells",
-    maxCells,
+    Number.MAX_SAFE_INTEGER,
     artifactPath,
     invalidArtifact,
   );
   const runs = nativeArray(
     nativeDataProperty(source, "runs", artifactPath, invalidArtifact),
     "custom surface runs",
-    maxRuns,
+    Number.MAX_SAFE_INTEGER,
     artifactPath,
     invalidArtifact,
   );
-  const budget: TextBudget = { metadataBytes: 0, textBytes: 0, textUnits: 0 };
-  for (const value of metadata) addNativeMetadataBudget(budget, value);
-  validateNativeInputEntries(
-    cells,
-    false,
-    maxTextUnits,
-    maxTextBytes,
-    budget,
-    artifactPath,
-    invalidArtifact,
-  );
-  validateNativeInputEntries(
-    runs,
-    true,
-    maxTextUnits,
-    maxTextBytes,
-    budget,
-    artifactPath,
-    invalidArtifact,
-  );
-  if (budget.metadataBytes > MAX_CUSTOM_SURFACE_METADATA_BYTES) {
-    throw invalidArtifact(
-      "custom surface semantic metadata exceeds its resource limit",
-      artifactPath,
-    );
-  }
+  validateNativeInputEntries(cells, false, artifactPath, invalidArtifact);
+  validateNativeInputEntries(runs, true, artifactPath, invalidArtifact);
 }
 
 function validateNativeInputEntries(
   values: readonly unknown[],
   isRun: boolean,
-  maxTextUnits: number,
-  maxTextBytes: number,
-  budget: TextBudget,
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
 ): void {
@@ -316,48 +223,8 @@ function validateNativeInputEntries(
       artifactPath,
       invalidArtifact,
     );
-    validateNativeInputEntry(
-      entry,
-      isRun,
-      artifactPath,
-      invalidArtifact,
-      (units, bytes) => {
-        addTextBudgetValues(budget, units, bytes);
-      },
-      (value) => addNativeMetadataBudget(budget, value),
-    );
-    if (budget.textUnits > maxTextUnits || budget.textBytes > maxTextBytes) {
-      throw invalidArtifact(
-        "custom surface semantic text exceeds its resource limit",
-        artifactPath,
-      );
-    }
-    if (budget.metadataBytes > MAX_CUSTOM_SURFACE_METADATA_BYTES) {
-      throw invalidArtifact(
-        "custom surface semantic metadata exceeds its resource limit",
-        artifactPath,
-      );
-    }
+    validateNativeInputEntry(entry, isRun, artifactPath, invalidArtifact);
   }
-}
-
-function addTextBudgetValues(budget: TextBudget, units: number, bytes: number): void {
-  budget.textUnits =
-    budget.textUnits > Number.MAX_SAFE_INTEGER - units
-      ? Number.MAX_SAFE_INTEGER
-      : budget.textUnits + units;
-  budget.textBytes =
-    budget.textBytes > Number.MAX_SAFE_INTEGER - bytes
-      ? Number.MAX_SAFE_INTEGER
-      : budget.textBytes + bytes;
-}
-
-function addNativeMetadataBudget(budget: TextBudget, value: string): void {
-  const bytes = TEXT_ENCODER.encode(value).byteLength;
-  budget.metadataBytes =
-    budget.metadataBytes > Number.MAX_SAFE_INTEGER - bytes
-      ? Number.MAX_SAFE_INTEGER
-      : budget.metadataBytes + bytes;
 }
 
 function validateNativeInputEntry(
@@ -365,8 +232,6 @@ function validateNativeInputEntry(
   isRun: boolean,
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
-  addText: (units: number, bytes: number) => void,
-  addMetadata: (value: string) => void,
 ): void {
   requiredCoordinate(
     nativeDataProperty(entry, "column", artifactPath, invalidArtifact),
@@ -408,14 +273,53 @@ function validateNativeInputEntry(
       throw invalidArtifact("custom surface raw UTF-16 text does not match text", artifactPath);
     }
   }
-  addText(text.length, TEXT_ENCODER.encode(text).byteLength);
   if (isRun) {
     const wrap = nativeDataProperty(entry, "wrap", artifactPath, invalidArtifact);
     if (wrap !== undefined && typeof wrap !== "boolean") {
       throw invalidArtifact("custom surface run wrap must be boolean", artifactPath);
     }
   }
-  validateNativeMetadata(entry, artifactPath, invalidArtifact, addMetadata);
+  validateNativeInputMetadata(entry, artifactPath, invalidArtifact);
+}
+
+function validateNativeInputMetadata(
+  entry: NativeCustomSurfaceRecord,
+  artifactPath: string,
+  invalidArtifact: (message: string, artifactPath: string) => Error,
+): void {
+  for (const key of ["semanticOwner", "semantic_owner", "hitOwner", "hit_owner"] as const) {
+    const owner = nativeDataProperty(entry, key, artifactPath, invalidArtifact);
+    if (owner !== undefined && owner !== null && typeof owner !== "string") {
+      throw invalidArtifact(`custom surface ${key} must be a string`, artifactPath);
+    }
+  }
+  const style = nativeDataProperty(entry, "style", artifactPath, invalidArtifact);
+  if (style === undefined) return;
+  const source = nativeRecord(style, "custom surface style", artifactPath, invalidArtifact);
+  for (const key of ["foreground", "background"] as const) {
+    const color = nativeDataProperty(source, key, artifactPath, invalidArtifact);
+    if (color !== undefined && color !== null && typeof color !== "string") {
+      throw invalidArtifact(`custom surface ${key} must be a string`, artifactPath);
+    }
+  }
+  const attributes = nativeDataProperty(source, "attributes", artifactPath, invalidArtifact);
+  if (attributes === undefined || attributes === null) {
+    if (attributes === null) {
+      throw invalidArtifact("custom surface style attributes must be an array", artifactPath);
+    }
+    return;
+  }
+  for (const attribute of nativeArray(
+    attributes,
+    "custom surface style attributes",
+    Number.MAX_SAFE_INTEGER,
+    artifactPath,
+    invalidArtifact,
+  )) {
+    if (typeof attribute !== "string") {
+      throw invalidArtifact("custom surface style attributes must be strings", artifactPath);
+    }
+  }
 }
 
 export function validateNativeMetadata(
@@ -585,11 +489,7 @@ export function requiredCoordinate(
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
 ): number {
-  if (
-    typeof value !== "number" ||
-    !Number.isSafeInteger(value) ||
-    Math.abs(value) > MAX_CUSTOM_SURFACE_DIMENSION
-  ) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
     throw invalidArtifact(`the ${label} was not a bounded coordinate`, artifactPath);
   }
   return value;
@@ -601,12 +501,7 @@ function requiredExtent(
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
 ): number {
-  if (
-    typeof value !== "number" ||
-    !Number.isSafeInteger(value) ||
-    value < 0 ||
-    value > MAX_CUSTOM_SURFACE_DIMENSION
-  ) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     throw invalidArtifact(`the ${label} was not a bounded extent`, artifactPath);
   }
   return value;
@@ -645,19 +540,6 @@ export function requiredNonEmptyString(
   const text = requiredString(value, label, artifactPath, invalidArtifact);
   if (text.length === 0) throw invalidArtifact(`the ${label} was empty`, artifactPath);
   return text;
-}
-
-function boundedLimit(
-  value: unknown,
-  maximum: number,
-  label: string,
-  artifactPath: string,
-  invalidArtifact: (message: string, artifactPath: string) => Error,
-): number {
-  const result = requiredSafeNumber(value, label, artifactPath, invalidArtifact, true);
-  if (result < 1 || result > maximum)
-    throw invalidArtifact(`the ${label} was out of range`, artifactPath);
-  return result;
 }
 
 export function nativeDataAlias(
