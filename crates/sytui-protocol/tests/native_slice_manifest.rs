@@ -5,16 +5,17 @@
 
 use serde_json::{Value, json};
 use sytui_protocol::{
-    CURRENT_PROTOCOL_REVISION, CURRENT_SPEC_REVISION, EVENT_MAGIC, EVENT_TAG_COMMAND,
-    EVENT_TAG_DIAGNOSTIC, EVENT_TAG_FOCUS, EVENT_TAG_KEY, EVENT_TAG_LIFECYCLE, EVENT_TAG_POINTER,
-    EVENT_TAG_RESIZE, EventBatch, EventSequence, MAX_BATCH_BYTES, MAX_DIAGNOSTIC_BYTES,
-    MAX_EVENT_BYTES, MAX_PENDING_COMMITS, MAX_RECORDS, MAX_TEXT_BYTES, MUTATION_MAGIC,
-    MUTATION_TAG_APPEND, MUTATION_TAG_CALLBACK_TOKEN, MUTATION_TAG_COMMIT,
-    MUTATION_TAG_CREATE_ROOT, MUTATION_TAG_CREATE_TEXT, MUTATION_TAG_CREATE_VIEW,
-    MUTATION_TAG_DELETE, MUTATION_TAG_DELETE_TEXT, MUTATION_TAG_INSERT_BEFORE,
-    MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE, MUTATION_TAG_REMOVE_PROPERTY,
-    MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE,
-    MUTATION_TAG_SET_TEXT, Mutation, MutationBatch, SemanticEvent, TransactionId,
+    CURRENT_PROTOCOL_REVISION, CURRENT_SPEC_REVISION, CodecError, EVENT_HEADER_BYTES, EVENT_MAGIC,
+    EVENT_TAG_COMMAND, EVENT_TAG_DIAGNOSTIC, EVENT_TAG_FOCUS, EVENT_TAG_KEY, EVENT_TAG_LIFECYCLE,
+    EVENT_TAG_POINTER, EVENT_TAG_RESIZE, EventBatch, EventSequence, MAX_BATCH_BYTES,
+    MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES, MAX_PENDING_COMMITS, MAX_RECORDS, MAX_TEXT_BYTES,
+    MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND, MUTATION_TAG_CALLBACK_TOKEN,
+    MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT, MUTATION_TAG_CREATE_TEXT,
+    MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE, MUTATION_TAG_DELETE_TEXT,
+    MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE,
+    MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_PROPERTY,
+    MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_TEXT, Mutation, MutationBatch, ProtocolError,
+    SemanticEvent, TransactionId, ValueError, ValueKind,
 };
 
 const MANIFEST: &str = include_str!("../../../spec/sytui/native-slice-manifest.json");
@@ -41,6 +42,34 @@ fn vector_hex<'a>(manifest: &'a Value, id: &str) -> &'a str {
         .find(|vector| vector["id"] == id)
         .and_then(|vector| vector["hex"].as_str())
         .expect("manifest vector has an id and hex payload")
+}
+
+fn mutation_vector() -> Vec<u8> {
+    MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") }],
+    )
+    .expect("mutation")
+    .encode()
+    .expect("mutation bytes")
+}
+
+fn event_vector() -> Vec<u8> {
+    EventBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![SemanticEvent::Resize {
+            sequence: EventSequence::new(1).expect("sequence"),
+            columns: 80,
+            rows: 24,
+        }],
+    )
+    .expect("event")
+    .encode()
+    .expect("event bytes")
+}
+
+fn set_u16(bytes: &mut [u8], offset: usize, value: u16) {
+    bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
 }
 
 #[test]
@@ -104,24 +133,10 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
         })
     );
 
-    let mutation = MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
-        vec![Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") }],
-    )
-    .expect("mutation")
-    .encode()
-    .expect("mutation bytes");
-    let event = EventBatch::new(
-        CURRENT_PROTOCOL_REVISION,
-        vec![SemanticEvent::Resize {
-            sequence: EventSequence::new(1).expect("sequence"),
-            columns: 80,
-            rows: 24,
-        }],
-    )
-    .expect("event")
-    .encode()
-    .expect("event bytes");
+    let mutation = mutation_vector();
+    let event = event_vector();
+    assert_eq!(mutation.len(), MUTATION_HEADER_BYTES + 1 + core::mem::size_of::<u64>());
+    assert_eq!(event.len(), EVENT_HEADER_BYTES + 1 + core::mem::size_of::<u64>() + 2 * 2);
     assert_eq!(vector_hex(&manifest, "mutation-commit"), hex(&mutation));
     assert_eq!(vector_hex(&manifest, "event-resize"), hex(&event));
 
@@ -135,4 +150,58 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
             Value::from("wake-close-0"),
         ]
     );
+}
+
+#[test]
+fn protocol_vectors_reject_future_revisions_and_malformed_values() {
+    let mut mutation = mutation_vector();
+    set_u16(&mut mutation, 6, 2);
+    assert!(matches!(MutationBatch::decode(&mutation), Err(ProtocolError::Revision(_))));
+
+    let mut mutation = mutation_vector();
+    set_u16(&mut mutation, 4, 1);
+    assert!(matches!(MutationBatch::decode(&mutation), Err(ProtocolError::Revision(_))));
+
+    let mut mutation = mutation_vector();
+    mutation[10] = 0xff;
+    assert!(matches!(
+        MutationBatch::decode(&mutation),
+        Err(ProtocolError::Codec(CodecError::UnknownOperation { tag: 0xff }))
+    ));
+
+    let mut mutation = mutation_vector();
+    mutation[11..19].fill(0);
+    assert!(matches!(
+        MutationBatch::decode(&mutation),
+        Err(ProtocolError::Value(ValueError::Zero { kind: ValueKind::TransactionId }))
+    ));
+
+    let mut event = event_vector();
+    set_u16(&mut event, 6, 2);
+    assert!(matches!(EventBatch::decode(&event), Err(ProtocolError::Revision(_))));
+
+    let mut event = event_vector();
+    set_u16(&mut event, 4, 1);
+    assert!(matches!(EventBatch::decode(&event), Err(ProtocolError::Revision(_))));
+
+    let mut event = event_vector();
+    event[10] = 0xff;
+    assert!(matches!(
+        EventBatch::decode(&event),
+        Err(ProtocolError::Codec(CodecError::UnknownEvent { tag: 0xff }))
+    ));
+
+    let mut event = event_vector();
+    set_u16(&mut event, EVENT_HEADER_BYTES + 1 + 8, 0);
+    assert!(matches!(
+        EventBatch::decode(&event),
+        Err(ProtocolError::Value(ValueError::Zero { kind: ValueKind::Viewport }))
+    ));
+
+    let mut trailing = event_vector();
+    trailing.push(0);
+    assert!(matches!(
+        EventBatch::decode(&trailing),
+        Err(ProtocolError::Codec(CodecError::TrailingBytes { .. }))
+    ));
 }

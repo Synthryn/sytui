@@ -14,14 +14,18 @@ import {
   verifyNativeSliceManifest,
 } from "../src/native-ledger.ts";
 import {
+  decodeSliceMutationBatch,
+  encodeSliceMutationBatch,
   SLICE_MAX_BATCH_BYTES,
   SLICE_MAX_RECORDS,
   SLICE_MAX_TEXT_BYTES,
   SLICE_MUTATION_MAGIC,
+  SLICE_MUTATION_HEADER_BYTES,
   SLICE_MUTATION_TAGS,
   SLICE_PROTOCOL_REVISION,
 } from "../../sytui-jsx/src/mutation-slice.ts";
 import {
+  decodeSemanticEventBatch,
   CURRENT_PROTOCOL_REVISION,
   EVENT_MAGIC,
   EVENT_TAG_COMMAND,
@@ -44,6 +48,10 @@ type JsonObject = Readonly<{ readonly [key: string]: JsonValue }>;
 
 function isJsonObject(value: JsonValue): value is JsonObject {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isJsonArray(value: JsonValue): value is readonly JsonValue[] {
+  return Array.isArray(value);
 }
 
 function readManifest(): JsonObject {
@@ -69,6 +77,43 @@ function requireVerifiedManifest(
 function requireFailureCode(result: ReturnType<typeof verifyNativeSliceManifest>): string {
   if (result.ok) throw new Error("expected native slice manifest verification to fail");
   return result.error.code;
+}
+
+function manifestVector(manifest: JsonObject, id: string): Uint8Array {
+  const vectors = manifest["vectors"];
+  if (!isJsonArray(vectors)) throw new Error("native slice vectors must be an array");
+  for (const candidate of vectors) {
+    if (!isJsonObject(candidate) || candidate["id"] !== id) continue;
+    const hex = candidate["hex"];
+    if (typeof hex !== "string" || hex.length % 2 !== 0 || !/^[0-9a-f]*$/u.test(hex)) {
+      throw new Error(`native slice vector ${id} is not lowercase hexadecimal`);
+    }
+    const bytes = new Uint8Array(hex.length / 2);
+    for (let index = 0; index < bytes.length; index += 1) {
+      bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16);
+    }
+    return bytes;
+  }
+  throw new Error(`native slice vector ${id} is missing`);
+}
+
+function withU16(bytes: Uint8Array, offset: number, value: number): Uint8Array {
+  const copy = bytes.slice();
+  copy[offset] = value & 0xff;
+  copy[offset + 1] = (value >>> 8) & 0xff;
+  return copy;
+}
+
+function withByte(bytes: Uint8Array, offset: number, value: number): Uint8Array {
+  const copy = bytes.slice();
+  copy[offset] = value;
+  return copy;
+}
+
+function withZeroRange(bytes: Uint8Array, start: number, end: number): Uint8Array {
+  const copy = bytes.slice();
+  copy.fill(0, start, end);
+  return copy;
 }
 
 describe("native slice manifest", () => {
@@ -226,6 +271,62 @@ describe("native slice manifest", () => {
     });
     expect(MAX_EVENT_RECORDS).toBe(limits.maxRecords);
     expect(MAX_EVENT_TEXT_BYTES).toBe(limits.maxTextBytes);
+  });
+
+  it("executes the checked-in wire vectors through the frontend codecs", () => {
+    const manifest = readManifest();
+    const mutationBytes = manifestVector(manifest, "mutation-commit");
+    const eventBytes = manifestVector(manifest, "event-resize");
+
+    expect(mutationBytes.byteLength).toBe(SLICE_MUTATION_HEADER_BYTES + 1 + 8);
+    expect(
+      encodeSliceMutationBatch({
+        revision: SLICE_PROTOCOL_REVISION,
+        operations: [{ kind: "commit", transaction: 1n }],
+      }),
+    ).toEqual(mutationBytes);
+    expect(decodeSliceMutationBatch(mutationBytes)).toEqual({
+      revision: SLICE_PROTOCOL_REVISION,
+      operations: [{ kind: "commit", transaction: 1n }],
+    });
+
+    expect(decodeSemanticEventBatch(eventBytes)).toEqual({
+      revision: CURRENT_PROTOCOL_REVISION,
+      events: [{ kind: "resize", sequence: 1n, columns: 80, rows: 24 }],
+    });
+  });
+
+  it("fails closed for incompatible revisions and malformed wire values", () => {
+    const manifest = readManifest();
+    const mutationBytes = manifestVector(manifest, "mutation-commit");
+    const eventBytes = manifestVector(manifest, "event-resize");
+
+    for (const [name, bytes, expected] of [
+      ["mutation future minor", withU16(mutationBytes, 6, 2), /invalid-revision/u],
+      ["mutation major", withU16(mutationBytes, 4, 1), /invalid-revision/u],
+      ["mutation tag", withByte(mutationBytes, 10, 0xff), /invalid-operation/u],
+      ["mutation identifier", withZeroRange(mutationBytes, 11, 19), /invalid-identifier/u],
+    ] as const) {
+      expect(() => decodeSliceMutationBatch(bytes), name).toThrowError(expected);
+    }
+
+    for (const [name, bytes, expected] of [
+      ["event future minor", withU16(eventBytes, 6, 2), /REVISION_UNSUPPORTED/u],
+      ["event major", withU16(eventBytes, 4, 1), /REVISION_UNSUPPORTED/u],
+      ["event tag", withByte(eventBytes, 10, 0xff), /UNKNOWN_EVENT/u],
+      ["event viewport", withU16(eventBytes, 19, 0), /INVALID_VALUE/u],
+    ] as const) {
+      expect(() => decodeSemanticEventBatch(bytes), name).toThrowError(expected);
+    }
+
+    for (let end = 0; end < mutationBytes.length; end += 1) {
+      expect(() => decodeSliceMutationBatch(mutationBytes.slice(0, end))).toThrowError(
+        /truncated/u,
+      );
+    }
+    for (let end = 0; end < eventBytes.length; end += 1) {
+      expect(() => decodeSemanticEventBatch(eventBytes.slice(0, end))).toThrowError(/TRUNCATED/u);
+    }
   });
 });
 
