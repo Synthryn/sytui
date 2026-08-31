@@ -6,6 +6,7 @@
 //! Node and rendering concerns outside this crate.
 
 mod capabilities;
+mod capability_text_geometry;
 mod clock;
 mod events;
 mod io;
@@ -20,6 +21,11 @@ pub use capabilities::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CapabilityLedger, CapabilitySource, CapabilityState, TerminalCapabilities,
     TerminalCapabilityProbe, TerminalColorDepth, TerminalSize,
+};
+pub use capability_text_geometry::{
+    CELL_DIMENSIONS_FEATURE, COLOR_DEPTH_FEATURE, CellDimensions, GeometryConfidence,
+    SYNCHRONIZED_OUTPUT_FEATURE, TerminalTextGeometryCapabilities, TerminalTextGeometryDeclaration,
+    TerminalTextGeometryObservation, WINDOW_PIXELS_FEATURE, WindowPixels,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};

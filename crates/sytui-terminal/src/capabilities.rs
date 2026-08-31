@@ -357,6 +357,12 @@ impl CapabilityLedger {
             .unwrap_or_else(|| CapabilityEvidenceRecord::unknown(self.session_generation))
     }
 
+    /// Discard evidence for one capability without rewinding the ledger
+    /// revision or affecting evidence for other capabilities.
+    pub fn clear(&mut self, capability: &str) -> bool {
+        self.evidence.remove(capability).is_some()
+    }
+
     /// Merge a caller-supplied observation when it belongs to this session.
     ///
     /// Stale observations are ignored and return the current resolved record.
