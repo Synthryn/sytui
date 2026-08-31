@@ -21,6 +21,9 @@ const MAX_DEFAULT_CELLS = 65_536;
 const MAX_DEFAULT_TEXT_UNITS = 1_000_000;
 const MAX_DEFAULT_TEXT_BYTES = 4_194_304;
 const MAX_DEFAULT_OUTPUT_SPANS = 65_536;
+const I32_MIN = -2_147_483_648;
+const I32_MAX = 2_147_483_647;
+const U32_MAX = 4_294_967_295;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 
 export const CUSTOM_SURFACE_DEFAULT_LIMITS = SAFE_OBJECT_FREEZE({
@@ -403,7 +406,9 @@ function normalizeLimits(input: unknown): Readonly<Required<CustomSurfaceLimits>
     "maxTextUnits",
   ] as const) {
     const value = limits[label];
-    if (!SAFE_NUMBER_IS_SAFE_INTEGER(value) || value < 0) unsafe(label, value);
+    if (!SAFE_NUMBER_IS_SAFE_INTEGER(value) || value < 0 || value > U32_MAX) {
+      unsafe(label, value);
+    }
   }
   return SAFE_OBJECT_FREEZE(limits);
 }
@@ -515,10 +520,12 @@ function validateIdentifier(value: string, label: string): void {
 
 function validateDimension(value: number, label: string): void {
   if (!SAFE_NUMBER_IS_SAFE_INTEGER(value) || value < 0) unsafe(label, value);
+  if (value > U32_MAX) unsafe(label, value);
 }
 
 function validateCoordinate(value: number, label: string): void {
   if (!SAFE_NUMBER_IS_SAFE_INTEGER(value)) unsafe(label, value);
+  if (value < I32_MIN || value > I32_MAX) unsafe(label, value);
 }
 
 function normalizePoint(value: CustomSurfacePoint, label: string): CustomSurfacePoint {
@@ -536,6 +543,8 @@ function normalizeRect(value: CustomSurfaceRect, label: string): CustomSurfaceRe
     unsafe(`${label} width`, value.width);
   if (!SAFE_NUMBER_IS_SAFE_INTEGER(value.height) || value.height < 0)
     unsafe(`${label} height`, value.height);
+  if (value.width > U32_MAX) unsafe(`${label} width`, value.width);
+  if (value.height > U32_MAX) unsafe(`${label} height`, value.height);
   return SAFE_OBJECT_FREEZE({
     column: value.column,
     height: value.height,

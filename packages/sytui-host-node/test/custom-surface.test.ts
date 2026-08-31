@@ -204,6 +204,41 @@ describe("native custom surface receipts", () => {
     ).toThrowError(/supported color reference/u);
   });
 
+  it("leaves native semantic admission to Rust", () => {
+    const base = nativeValidationRequest({});
+    const request: NativeCustomSurfaceRenderRequest = {
+      ...base,
+      limits: { ...base.limits, maxRuns: 1 },
+      profile: "unsupported-profile",
+      runs: [
+        { column: 0, row: 0, text: "a", textUtf16: [97], wrap: false },
+        { column: 1, row: 0, text: "b", textUtf16: [98], wrap: false },
+      ],
+    };
+
+    expect(() =>
+      validateNativeCustomSurfaceRequest(request, "native-test", invalidNativeValidationArtifact),
+    ).not.toThrow();
+  });
+
+  it("rejects JS integers that cannot cross native i32/u32 fields", () => {
+    const origin = nativeValidationRequest({});
+    expect(() =>
+      validateNativeCustomSurfaceRequest(
+        { ...origin, origin: { column: 3_000_000_000, row: 0 } },
+        "native-test",
+        invalidNativeValidationArtifact,
+      ),
+    ).toThrowError(/bounded coordinate/u);
+    expect(() =>
+      validateNativeCustomSurfaceRequest(
+        { ...origin, columns: 4_294_967_296 },
+        "native-test",
+        invalidNativeValidationArtifact,
+      ),
+    ).toThrowError(/bounded integer/u);
+  });
+
   it("bounds aggregate retained native custom surface metadata", () => {
     const rows = 8_193;
     const request: NativeCustomSurfaceRenderRequest = {

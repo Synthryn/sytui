@@ -3,6 +3,9 @@ import type { NativeCustomSurfaceRenderRequest } from "./native-custom-surface-p
 const MAX_CUSTOM_SURFACE_OWNER_LENGTH = 128;
 const MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES = 5;
 export const MAX_CUSTOM_SURFACE_METADATA_BYTES = 1_048_576;
+const I32_MIN = -2_147_483_648;
+const I32_MAX = 2_147_483_647;
+const U32_MAX = 4_294_967_295;
 const CUSTOM_SURFACE_OWNER = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 const ANSI16_COLOR_NAMES = [
   "black",
@@ -476,7 +479,8 @@ function requiredSafeNumber(
     typeof value !== "number" ||
     !Number.isSafeInteger(value) ||
     (!allowZero && value < 1) ||
-    (allowZero && value < 0)
+    (allowZero && value < 0) ||
+    value > U32_MAX
   ) {
     throw invalidArtifact(`the ${label} was not a bounded integer`, artifactPath);
   }
@@ -489,7 +493,12 @@ export function requiredCoordinate(
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
 ): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < I32_MIN ||
+    value > I32_MAX
+  ) {
     throw invalidArtifact(`the ${label} was not a bounded coordinate`, artifactPath);
   }
   return value;
@@ -501,7 +510,7 @@ function requiredExtent(
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
 ): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > U32_MAX) {
     throw invalidArtifact(`the ${label} was not a bounded extent`, artifactPath);
   }
   return value;

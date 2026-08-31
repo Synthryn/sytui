@@ -12,6 +12,9 @@ interface NativeRecord {
   readonly [key: string]: unknown;
 }
 
+const I32_MIN = -2_147_483_648;
+const I32_MAX = 2_147_483_647;
+
 /**
  * Validate only the semantic descriptor before handing it to the native
  * renderer. Text measurement and visual expansion stay native.
@@ -180,7 +183,12 @@ function readNativeArray(value: unknown, label: string): readonly unknown[] {
 }
 
 function nativeCoordinate(value: unknown, label: string): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < I32_MIN ||
+    value > I32_MAX
+  ) {
     unsafe(label, typeof value === "number" ? value : Number.NaN);
   }
   return value;

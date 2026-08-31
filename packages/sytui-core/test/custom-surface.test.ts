@@ -489,6 +489,53 @@ describe("SyTUI app-local custom surfaces", () => {
     });
   });
 
+  it("preserves semantic failures for native admission", () => {
+    const surface = requireSurface(
+      createCustomSurface({
+        alt: "native semantic checks",
+        limits: { maxRuns: 1 },
+        protocol: "demo.native-semantic-checks",
+        render: () => ({
+          runs: [
+            {
+              column: 0,
+              row: 0,
+              semanticOwner: "not a native owner",
+              style: { attributes: ["bold", "bold"] },
+              text: "a",
+            },
+            { column: 1, row: 0, text: "b" },
+          ],
+        }),
+      }),
+    );
+
+    const options: Parameters<typeof surface.render>[1] = { columns: 20, rows: 1 };
+    Reflect.set(options, "profile", "unsupported-profile");
+    expect(surface.render("slot", options)).toMatchObject({
+      ok: true,
+      value: { kind: "custom-surface-render" },
+    });
+  });
+
+  it("rejects values that cannot serialize to native integer fields", () => {
+    const surface = requireSurface(
+      createCustomSurface({
+        alt: "representability",
+        protocol: "demo.representability",
+        render: () => ({ runs: [] }),
+      }),
+    );
+
+    expect(
+      surface.render("slot", { columns: 20, origin: { column: 3_000_000_000, row: 0 }, rows: 1 }),
+    ).toMatchObject({ error: { code: "SYTUI_BOUNDARY_UNSAFE_NUMBER" }, ok: false });
+    expect(surface.render("slot", { columns: 4_294_967_296, rows: 1 })).toMatchObject({
+      error: { code: "SYTUI_BOUNDARY_UNSAFE_NUMBER" },
+      ok: false,
+    });
+  });
+
   it("returns semantic fallback after deterministic one-shot disposal", () => {
     let disposed = 0;
     const surface = requireSurface(
