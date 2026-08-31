@@ -98,6 +98,32 @@ fn resize_discards_contents_and_reuses_screen_storage() {
 }
 
 #[test]
+fn invalid_resize_preserves_the_existing_frame() {
+    let text = frame("ready", 8, 4);
+    let mut screen = ScreenBuffer::from_frame(&text).expect("screen");
+    let before = screen.clone();
+
+    assert_eq!(
+        screen.resize(0, 8),
+        Err(ScreenBufferError::InvalidDimensions { columns: 0, rows: 8 })
+    );
+    assert_eq!(screen, before);
+}
+
+#[test]
+fn mismatched_frame_is_rejected_without_mutating_the_destination() {
+    let mut screen = ScreenBuffer::from_frame(&frame("ready", 8, 4)).expect("screen");
+    let before = screen.clone();
+    let replacement = frame("new", 7, 5);
+
+    assert_eq!(
+        screen.write_frame(&replacement),
+        Err(ScreenBufferError::FrameDimensions { columns: 7, rows: 1 })
+    );
+    assert_eq!(screen, before);
+}
+
+#[test]
 fn dimensions_are_rejected_before_allocation() {
     assert_eq!(
         ScreenBuffer::new(sytui_engine::MAX_SCREEN_COLUMNS, sytui_engine::MAX_SCREEN_ROWS),

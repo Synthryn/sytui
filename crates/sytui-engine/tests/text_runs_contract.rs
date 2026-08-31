@@ -46,6 +46,36 @@ fn public_cursor_and_selection_snap_to_one_grapheme() {
 }
 
 #[test]
+fn layout_rejects_invalid_viewport_and_source_ranges_with_structured_errors() {
+    let buffer = TextRunBuffer::new(&[run("text", 4)], default_unicode_profile()).expect("buffer");
+
+    assert_eq!(
+        buffer.layout(0, TextLayoutOptions::default()),
+        Err(TextRunError::InvalidColumns { actual: 0, maximum: sytui_engine::MAX_LINE_COLUMNS })
+    );
+    assert_eq!(
+        buffer.layout(
+            4,
+            TextLayoutOptions {
+                selection: Some(TextSelection::new(0, 5).expect("ordered selection")),
+                cursor: None,
+            },
+        ),
+        Err(TextRunError::InvalidSelection { start: 0, end: 5 })
+    );
+    assert_eq!(
+        buffer.layout(
+            4,
+            TextLayoutOptions {
+                selection: None,
+                cursor: Some(TextCursor::new(5, CursorShape::Bar, true)),
+            },
+        ),
+        Err(TextRunError::InvalidCursor { actual: 5, maximum: 4 })
+    );
+}
+
+#[test]
 fn run_buffer_rejects_forged_profiles_before_segmentation() {
     let profile = UnicodeProfile { grapheme_revision: "48", ..default_unicode_profile() };
     let run = TextRun::new([0xff], TextStyle::new(1)).expect("bounded run");
