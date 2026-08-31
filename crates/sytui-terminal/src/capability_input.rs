@@ -4,6 +4,8 @@
 //! protocols and richer event phases are opt-in, and are enabled only by
 //! evidence from a probe/observation or an explicitly trusted route.
 
+use core::fmt;
+
 use sytui_protocol::KeyPhase;
 
 use crate::{
@@ -35,6 +37,33 @@ pub const INPUT_MOUSE_CELL: &str = "mouse.cell";
 pub const INPUT_MOUSE_MOTION: &str = "mouse.motion";
 /// Ledger feature name for pixel-coordinate mouse reports.
 pub const INPUT_MOUSE_PIXEL: &str = "mouse.pixel";
+
+/// Error returned when evidence belongs to another input-capability session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InputCapabilityError {
+    /// A replacement record was captured in a different session generation.
+    StaleGeneration {
+        /// Generation owned by the capability projection.
+        expected: u64,
+        /// Generation carried by the replacement record.
+        actual: u64,
+    },
+}
+
+impl fmt::Display for InputCapabilityError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::StaleGeneration { expected, actual } => {
+                write!(
+                    formatter,
+                    "input capability evidence generation {actual} is stale; expected {expected}"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for InputCapabilityError {}
 
 /// Keyboard protocol family.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -397,18 +426,29 @@ impl KeyboardCapabilities {
     }
 
     /// Returns a copy with one phase's evidence replaced.
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError::StaleGeneration`] when `record` is not
+    /// from this keyboard capability's session.
     pub const fn with_phase_evidence(
         mut self,
         phase: KeyPhase,
         record: CapabilityEvidenceRecord,
-    ) -> Self {
+    ) -> Result<Self, InputCapabilityError> {
+        let expected = self.protocol_evidence.session_generation;
+        if record.session_generation != expected {
+            return Err(InputCapabilityError::StaleGeneration {
+                expected,
+                actual: record.session_generation,
+            });
+        }
         match phase {
             KeyPhase::Press => self.phases.press = record,
             KeyPhase::Repeat => self.phases.repeat = record,
             KeyPhase::Release => self.phases.release = record,
         }
-        self
+        Ok(self)
     }
 
     /// Declares all key phases observed by a trusted route.
@@ -584,25 +624,50 @@ impl MouseCapabilities {
     }
 
     /// Returns a copy with one capability record replaced.
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError::StaleGeneration`] when `record` is not
+    /// from this mouse capability's session.
     pub const fn with_evidence(
         mut self,
         protocol: MouseProtocol,
         record: CapabilityEvidenceRecord,
-    ) -> Self {
+    ) -> Result<Self, InputCapabilityError> {
+        let expected = self.classic.session_generation;
+        if record.session_generation != expected {
+            return Err(InputCapabilityError::StaleGeneration {
+                expected,
+                actual: record.session_generation,
+            });
+        }
         match protocol {
             MouseProtocol::Classic => self.classic = record,
             MouseProtocol::Cell => self.cell = record,
             MouseProtocol::Pixel => self.pixel = record,
         }
-        self
+        Ok(self)
     }
 
     /// Returns a copy with motion evidence replaced.
-    #[must_use]
-    pub const fn with_motion_evidence(mut self, record: CapabilityEvidenceRecord) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError::StaleGeneration`] when `record` is not
+    /// from this mouse capability's session.
+    pub const fn with_motion_evidence(
+        mut self,
+        record: CapabilityEvidenceRecord,
+    ) -> Result<Self, InputCapabilityError> {
+        let expected = self.classic.session_generation;
+        if record.session_generation != expected {
+            return Err(InputCapabilityError::StaleGeneration {
+                expected,
+                actual: record.session_generation,
+            });
+        }
         self.motion = record;
-        self
+        Ok(self)
     }
 
     fn current(self, record: CapabilityEvidenceRecord) -> bool {
@@ -619,6 +684,8 @@ impl Default for MouseCapabilities {
 /// Complete keyboard, focus, paste, and mouse capability projection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InputCapabilities {
+    /// Session generation that owns every evidence record in this projection.
+    session_generation: u64,
     /// Keyboard protocol and event-phase capabilities.
     pub keyboard: KeyboardCapabilities,
     /// Focus-in/focus-out report evidence.
@@ -635,6 +702,7 @@ impl InputCapabilities {
     pub const fn new(session_generation: u64) -> Self {
         let unknown = CapabilityEvidenceRecord::unknown(session_generation);
         Self {
+            session_generation,
             keyboard: KeyboardCapabilities {
                 protocol: KeyboardProtocol::Classic,
                 version: KeyboardProtocolVersion::CLASSIC,
@@ -658,6 +726,7 @@ impl InputCapabilities {
     #[must_use]
     pub fn classic_for_session(session_generation: u64) -> Self {
         Self {
+            session_generation,
             keyboard: KeyboardCapabilities::classic_for_session(session_generation),
             focus: CapabilityEvidenceRecord::unknown(session_generation),
             bracketed_paste: CapabilityEvidenceRecord::unknown(session_generation),
@@ -712,37 +781,66 @@ impl InputCapabilities {
             pixel: ledger.get(INPUT_MOUSE_PIXEL),
         };
         Self {
+            session_generation: generation,
             keyboard,
             focus: ledger.get(INPUT_FOCUS),
             bracketed_paste: ledger.get(INPUT_BRACKETED_PASTE),
             mouse,
         }
-        .with_session_fallback(generation)
     }
 
-    fn with_session_fallback(mut self, session_generation: u64) -> Self {
-        if self.keyboard.protocol_evidence.session_generation != session_generation {
-            self.keyboard.protocol_evidence = CapabilityEvidenceRecord::unknown(session_generation);
-        }
-        self
+    /// Returns the session generation that owns this projection.
+    #[must_use]
+    pub const fn session_generation(self) -> u64 {
+        self.session_generation
+    }
+
+    fn accepts(&self, record: CapabilityEvidenceRecord) -> bool {
+        record.session_generation == self.session_generation
+    }
+
+    fn accepts_keyboard(&self, keyboard: KeyboardCapabilities) -> bool {
+        self.accepts(keyboard.protocol_evidence)
+            && self.accepts(keyboard.phases.press)
+            && self.accepts(keyboard.phases.repeat)
+            && self.accepts(keyboard.phases.release)
+    }
+
+    fn accepts_mouse(&self, mouse: MouseCapabilities) -> bool {
+        self.accepts(mouse.classic)
+            && self.accepts(mouse.cell)
+            && self.accepts(mouse.motion)
+            && self.accepts(mouse.pixel)
     }
 
     /// Returns whether keyboard input remains available through classic input.
     #[must_use]
-    pub const fn supports_keyboard(self) -> bool {
-        self.keyboard.supports_classic()
+    pub fn supports_keyboard(self) -> bool {
+        self.accepts_keyboard(self.keyboard) && self.keyboard.supports_classic()
+    }
+
+    /// Returns whether an enhanced keyboard protocol is current and enabled.
+    #[must_use]
+    pub fn supports_keyboard_protocol(self, protocol: KeyboardProtocol) -> bool {
+        self.accepts_keyboard(self.keyboard) && self.keyboard.supports_protocol(protocol)
+    }
+
+    /// Returns whether a key phase is current and enabled.
+    #[must_use]
+    pub fn supports_key_phase(self, phase: KeyPhase) -> bool {
+        self.accepts_keyboard(self.keyboard) && self.keyboard.supports_phase(phase)
     }
 
     /// Returns whether focus reports are available.
     #[must_use]
     pub fn supports_focus(self) -> bool {
-        self.focus.enables()
+        self.accepts(self.focus) && self.focus.enables()
     }
 
     /// Returns whether bracketed paste reports are available.
     #[must_use]
     pub fn supports_bracketed_paste(self) -> bool {
-        self.bracketed_paste.enables()
+        self.accepts(self.bracketed_paste) && self.bracketed_paste.enables()
     }
 
     /// Alias for [`Self::supports_bracketed_paste`].
@@ -752,31 +850,172 @@ impl InputCapabilities {
     }
 
     /// Returns a copy with keyboard capabilities replaced.
-    #[must_use]
-    pub const fn with_keyboard(mut self, keyboard: KeyboardCapabilities) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError::StaleGeneration`] when any keyboard
+    /// record belongs to another session generation.
+    pub fn with_keyboard(
+        mut self,
+        keyboard: KeyboardCapabilities,
+    ) -> Result<Self, InputCapabilityError> {
+        self.validate_keyboard(keyboard)?;
         self.keyboard = keyboard;
-        self
+        Ok(self)
+    }
+
+    /// Replaces keyboard capabilities after checking their session generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError::StaleGeneration`] when any keyboard
+    /// record belongs to another session generation.
+    pub fn set_keyboard(
+        &mut self,
+        keyboard: KeyboardCapabilities,
+    ) -> Result<(), InputCapabilityError> {
+        self.validate_keyboard(keyboard)?;
+        self.keyboard = keyboard;
+        Ok(())
     }
 
     /// Returns a copy with focus evidence replaced.
-    #[must_use]
-    pub const fn with_focus(mut self, focus: CapabilityEvidenceRecord) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError::StaleGeneration`] when `focus` belongs
+    /// to another session generation.
+    pub fn with_focus(
+        mut self,
+        focus: CapabilityEvidenceRecord,
+    ) -> Result<Self, InputCapabilityError> {
+        self.validate(focus)?;
         self.focus = focus;
-        self
+        Ok(self)
+    }
+
+    /// Replaces focus evidence after checking its session generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError::StaleGeneration`] when `focus` belongs
+    /// to another session generation.
+    pub fn set_focus(
+        &mut self,
+        focus: CapabilityEvidenceRecord,
+    ) -> Result<(), InputCapabilityError> {
+        self.validate(focus)?;
+        self.focus = focus;
+        Ok(())
     }
 
     /// Returns a copy with bracketed-paste evidence replaced.
-    #[must_use]
-    pub const fn with_bracketed_paste(mut self, paste: CapabilityEvidenceRecord) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError::StaleGeneration`] when `paste` belongs
+    /// to another session generation.
+    pub fn with_bracketed_paste(
+        mut self,
+        paste: CapabilityEvidenceRecord,
+    ) -> Result<Self, InputCapabilityError> {
+        self.validate(paste)?;
         self.bracketed_paste = paste;
-        self
+        Ok(self)
+    }
+
+    /// Replaces bracketed-paste evidence after checking its session generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError::StaleGeneration`] when `paste` belongs
+    /// to another session generation.
+    pub fn set_bracketed_paste(
+        &mut self,
+        paste: CapabilityEvidenceRecord,
+    ) -> Result<(), InputCapabilityError> {
+        self.validate(paste)?;
+        self.bracketed_paste = paste;
+        Ok(())
     }
 
     /// Returns a copy with mouse capabilities replaced.
-    #[must_use]
-    pub const fn with_mouse(mut self, mouse: MouseCapabilities) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError::StaleGeneration`] when any mouse record
+    /// belongs to another session generation.
+    pub fn with_mouse(mut self, mouse: MouseCapabilities) -> Result<Self, InputCapabilityError> {
+        self.validate_mouse(mouse)?;
         self.mouse = mouse;
-        self
+        Ok(self)
+    }
+
+    /// Replaces mouse capabilities after checking their session generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError::StaleGeneration`] when any mouse record
+    /// belongs to another session generation.
+    pub fn set_mouse(&mut self, mouse: MouseCapabilities) -> Result<(), InputCapabilityError> {
+        self.validate_mouse(mouse)?;
+        self.mouse = mouse;
+        Ok(())
+    }
+
+    /// Returns whether a mouse protocol is current and enabled.
+    #[must_use]
+    pub fn supports_mouse(self, protocol: MouseProtocol) -> bool {
+        self.accepts_mouse(self.mouse) && self.mouse.supports(protocol)
+    }
+
+    /// Returns whether current mouse motion evidence is enabled.
+    #[must_use]
+    pub fn supports_mouse_motion(self) -> bool {
+        self.accepts_mouse(self.mouse) && self.mouse.supports_motion()
+    }
+
+    fn validate(&self, record: CapabilityEvidenceRecord) -> Result<(), InputCapabilityError> {
+        if self.accepts(record) {
+            Ok(())
+        } else {
+            Err(InputCapabilityError::StaleGeneration {
+                expected: self.session_generation,
+                actual: record.session_generation,
+            })
+        }
+    }
+
+    fn validate_keyboard(
+        &self,
+        keyboard: KeyboardCapabilities,
+    ) -> Result<(), InputCapabilityError> {
+        if self.accepts_keyboard(keyboard) {
+            Ok(())
+        } else {
+            let record = [
+                keyboard.protocol_evidence,
+                keyboard.phases.press,
+                keyboard.phases.repeat,
+                keyboard.phases.release,
+            ]
+            .into_iter()
+            .find(|record| !self.accepts(*record))
+            .unwrap_or(keyboard.protocol_evidence);
+            self.validate(record)
+        }
+    }
+
+    fn validate_mouse(&self, mouse: MouseCapabilities) -> Result<(), InputCapabilityError> {
+        if self.accepts_mouse(mouse) {
+            Ok(())
+        } else {
+            let record = [mouse.classic, mouse.cell, mouse.motion, mouse.pixel]
+                .into_iter()
+                .find(|record| !self.accepts(*record))
+                .unwrap_or(mouse.classic);
+            self.validate(record)
+        }
     }
 }
 
@@ -856,27 +1095,35 @@ mod tests {
         assert!(!kitty.keyboard.supports_repeat());
         assert!(!kitty.keyboard.supports_release());
 
-        let observed = kitty.keyboard.with_phase_evidence(KeyPhase::Repeat, observed(0));
+        let observed = kitty
+            .keyboard
+            .with_phase_evidence(KeyPhase::Repeat, observed(0))
+            .unwrap_or(kitty.keyboard);
         assert!(observed.supports_repeat());
 
-        let configured = kitty.keyboard.with_phase_evidence(
-            KeyPhase::Release,
-            CapabilityEvidenceRecord::new(
-                CapabilityEvidence::Supported,
-                CapabilityEvidenceSource::Configuration,
-                CapabilityConfidence::Confirmed,
-                0,
-                0,
-            ),
-        );
+        let configured = kitty
+            .keyboard
+            .with_phase_evidence(
+                KeyPhase::Release,
+                CapabilityEvidenceRecord::new(
+                    CapabilityEvidence::Supported,
+                    CapabilityEvidenceSource::Configuration,
+                    CapabilityConfidence::Confirmed,
+                    0,
+                    0,
+                ),
+            )
+            .unwrap_or(kitty.keyboard);
         assert!(!configured.supports_release());
         assert!(kitty.keyboard.with_trusted_route().supports_release());
     }
 
     #[test]
     fn focus_and_bracketed_paste_are_independent_records() {
-        let input =
-            InputCapabilities::classic().with_focus(observed(0)).with_bracketed_paste(observed(0));
+        let input = InputCapabilities::classic()
+            .with_focus(observed(0))
+            .and_then(|input| input.with_bracketed_paste(observed(0)))
+            .unwrap_or_default();
 
         assert!(input.supports_focus());
         assert!(input.supports_paste());
@@ -890,6 +1137,59 @@ mod tests {
         assert!(!mouse.supports_cell());
         assert_eq!(mouse.protocol(), Some(MouseProtocol::Pixel));
         assert!(mouse.supports_classic());
+    }
+
+    #[test]
+    fn stale_focus_and_paste_records_are_rejected() {
+        let mut input = InputCapabilities::new(2);
+        let stale = observed(1);
+
+        assert_eq!(
+            input.set_focus(stale),
+            Err(InputCapabilityError::StaleGeneration { expected: 2, actual: 1 })
+        );
+        assert_eq!(
+            input.with_bracketed_paste(stale),
+            Err(InputCapabilityError::StaleGeneration { expected: 2, actual: 1 })
+        );
+        assert!(!input.supports_focus());
+        assert!(!input.supports_bracketed_paste());
+    }
+
+    #[test]
+    fn stale_keyboard_and_mouse_replacements_cannot_enable_features() {
+        let mut input = InputCapabilities::new(2);
+        let stale_keyboard = KeyboardCapabilities::kitty_for_session(1);
+        let stale_mouse = MouseCapabilities::pixel_for_session(1);
+
+        assert!(input.set_keyboard(stale_keyboard).is_err());
+        assert!(input.set_mouse(stale_mouse).is_err());
+        assert!(!input.supports_keyboard_protocol(KeyboardProtocol::Kitty));
+        assert!(!input.supports_mouse(MouseProtocol::Pixel));
+    }
+
+    #[test]
+    fn stale_public_records_fail_closed_when_a_caller_bypasses_setters() {
+        let mut input = InputCapabilities::new(2);
+        input.keyboard = KeyboardCapabilities::kitty_for_session(1);
+        input.focus = observed(1);
+        input.bracketed_paste = observed(1);
+        input.mouse = MouseCapabilities::pixel_for_session(1);
+
+        assert!(!input.supports_keyboard());
+        assert!(!input.supports_keyboard_protocol(KeyboardProtocol::Kitty));
+        assert!(!input.supports_focus());
+        assert!(!input.supports_paste());
+        assert!(!input.supports_mouse(MouseProtocol::Pixel));
+    }
+
+    #[test]
+    fn nested_replacements_reject_stale_records() {
+        let keyboard = KeyboardCapabilities::kitty_for_session(2);
+        let mouse = MouseCapabilities::pixel_for_session(2);
+
+        assert!(keyboard.with_phase_evidence(KeyPhase::Repeat, observed(1)).is_err());
+        assert!(mouse.with_motion_evidence(observed(1)).is_err());
     }
 
     #[test]

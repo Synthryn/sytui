@@ -26,9 +26,9 @@ pub use capability_input::{
     INPUT_BRACKETED_PASTE, INPUT_FOCUS, INPUT_KEYBOARD_CLASSIC, INPUT_KEYBOARD_CSI_U,
     INPUT_KEYBOARD_KITTY, INPUT_KEYBOARD_PRESS, INPUT_KEYBOARD_RELEASE, INPUT_KEYBOARD_REPEAT,
     INPUT_MOUSE_CELL, INPUT_MOUSE_CLASSIC, INPUT_MOUSE_MOTION, INPUT_MOUSE_PIXEL,
-    InputCapabilities, KeyPhaseCapabilities, KeyboardCapabilities, KeyboardFlags,
-    KeyboardPhaseCapabilities, KeyboardProtocol, KeyboardProtocolVersion, KeyboardVersion,
-    MouseCapabilities, MouseProtocol, TerminalInputCapabilities,
+    InputCapabilities, InputCapabilityError, KeyPhaseCapabilities, KeyboardCapabilities,
+    KeyboardFlags, KeyboardPhaseCapabilities, KeyboardProtocol, KeyboardProtocolVersion,
+    KeyboardVersion, MouseCapabilities, MouseProtocol, TerminalInputCapabilities,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
