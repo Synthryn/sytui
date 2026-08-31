@@ -6,6 +6,7 @@
 //! Node and rendering concerns outside this crate.
 
 mod capabilities;
+mod capability_input;
 mod clock;
 mod events;
 mod io;
@@ -20,6 +21,14 @@ pub use capabilities::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CapabilityLedger, CapabilitySource, CapabilityState, TerminalCapabilities,
     TerminalCapabilityProbe, TerminalColorDepth, TerminalSize,
+};
+pub use capability_input::{
+    INPUT_BRACKETED_PASTE, INPUT_FOCUS, INPUT_KEYBOARD_CLASSIC, INPUT_KEYBOARD_CSI_U,
+    INPUT_KEYBOARD_KITTY, INPUT_KEYBOARD_PRESS, INPUT_KEYBOARD_RELEASE, INPUT_KEYBOARD_REPEAT,
+    INPUT_MOUSE_CELL, INPUT_MOUSE_CLASSIC, INPUT_MOUSE_MOTION, INPUT_MOUSE_PIXEL,
+    InputCapabilities, KeyPhaseCapabilities, KeyboardCapabilities, KeyboardFlags,
+    KeyboardPhaseCapabilities, KeyboardProtocol, KeyboardProtocolVersion, KeyboardVersion,
+    MouseCapabilities, MouseProtocol, TerminalInputCapabilities,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
@@ -43,6 +52,7 @@ pub use records::{
     MouseAction, MouseButton, MouseEvent, RecordParseError, parse_mouse, parse_resize,
 };
 pub use signals::{SignalController, SignalError, SignalState, SignalTransition, TerminalSignal};
+pub use sytui_protocol::KeyPhase;
 
 /// Bytes read from a terminal input stream before parser interpretation.
 #[derive(Clone, Debug, Eq, PartialEq)]
