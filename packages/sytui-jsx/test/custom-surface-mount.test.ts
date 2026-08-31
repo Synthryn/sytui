@@ -2,8 +2,12 @@ import {
   createCustomSurface,
   type CustomSurface,
   type CustomSurfaceRenderContext,
+  type CustomSurfaceRenderDescriptor,
+  type CustomSurfaceSnapshot,
+  type CustomSurfaceStyle,
 } from "@sytui/core";
 import { describe, expect, it } from "vitest";
+import type { ContractResult } from "@sytui/spec";
 
 import {
   lowerSemanticTreeWithMetadata,
@@ -11,6 +15,7 @@ import {
   resolveViewportElement,
   semanticArtifactsForScene,
   Text,
+  type CustomSurfaceMountOptions,
   type UIElement,
 } from "../src/index.ts";
 
@@ -41,6 +46,72 @@ function requiredArtifacts(projection: ReturnType<typeof requiredProjection>) {
 function requiredNodeId(node: { readonly id: string } | undefined): string {
   if (node === undefined) throw new Error("expected a mounted custom-surface action node");
   return node.id;
+}
+
+function nativeStyle(value: CustomSurfaceStyle | undefined) {
+  return {
+    attributes: value?.attributes ?? [],
+    background: value?.background ?? "default",
+    foreground: value?.foreground ?? "default",
+  };
+}
+
+function nativeSnapshot(descriptor: CustomSurfaceRenderDescriptor): CustomSurfaceSnapshot {
+  const cell = (entry: CustomSurfaceRenderDescriptor["content"]["cells"][number]) => ({
+    column: entry.column,
+    hitOwner: entry.hitOwner ?? null,
+    row: entry.row,
+    semanticOwner: entry.semanticOwner ?? entry.hitOwner ?? "custom-surface",
+    style: nativeStyle(entry.style),
+    text: entry.text,
+    width: 1,
+  });
+  const run = (entry: CustomSurfaceRenderDescriptor["content"]["runs"][number]) => ({
+    column: entry.column,
+    hitOwner: entry.hitOwner ?? null,
+    row: entry.row,
+    semanticOwner: entry.semanticOwner ?? entry.hitOwner ?? "custom-surface",
+    style: nativeStyle(entry.style),
+    text: entry.text,
+    width: Math.max(1, entry.text.length),
+  });
+  const cells = descriptor.content.cells.map(cell);
+  const runs = descriptor.content.runs.map(run);
+  const entries = [...cells, ...runs];
+  const spans = entries.map(({ column, row, text, width }) => ({ column, row, text, width }));
+  return {
+    accessibleText: entries
+      .toSorted((left, right) => left.row - right.row || left.column - right.column)
+      .map((entry) => entry.text)
+      .join(""),
+    alt: descriptor.alt,
+    cells,
+    clipped: false,
+    clip: descriptor.context.clip,
+    columns: descriptor.context.viewport.columns,
+    fallbackReason: null,
+    kind: "custom-surface",
+    malformedTextClusters: 0,
+    nativeEvidence: {
+      columns: descriptor.context.viewport.columns,
+      frameHash: "1",
+      profile: descriptor.context.profile,
+      rows: descriptor.context.viewport.rows,
+      spans,
+    },
+    origin: descriptor.context.origin,
+    profile: descriptor.context.profile,
+    protocol: descriptor.protocol,
+    rows: descriptor.context.viewport.rows,
+    runs,
+    status: "rendered",
+  };
+}
+
+function admitSnapshot(
+  descriptor: CustomSurfaceRenderDescriptor,
+): ContractResult<CustomSurfaceSnapshot> {
+  return { ok: true, value: nativeSnapshot(descriptor) };
 }
 
 describe("mountCustomSurface", () => {
@@ -78,6 +149,7 @@ describe("mountCustomSurface", () => {
 
     const mounted = mountCustomSurface(surface, ["region-a"], {
       id: "telemetry",
+      nativeAdmission: admitSnapshot,
       profile: "sytui-unicode-17-narrow-v1",
     });
     const resolved = resolveViewportElement(mounted, { viewport: { columns: 20, rows: 4 } });
@@ -98,7 +170,7 @@ describe("mountCustomSurface", () => {
     expect(custom?.semantics).toMatchObject({
       name: "regional telemetry",
       role: "chart",
-      value: "regional telemetry",
+      value: "Aload 42%",
     });
     expect(actionNode?.semantics).toMatchObject({ name: "region-a", role: "button" });
     expect(actionNode?.style.interaction.focusable).toBe(true);
@@ -161,11 +233,40 @@ describe("mountCustomSurface", () => {
       }),
     );
     const projection = requiredProjection(
-      mountCustomSurface(surface, null, { autoBindHitOwners: false }),
+      mountCustomSurface(surface, null, {
+        autoBindHitOwners: false,
+        nativeAdmission: admitSnapshot,
+      }),
     );
     const site = projection.scene.nodes.find((node) => node.semantics?.name === "site-a");
 
     expect(site?.semantics?.role).toBe("cell");
     expect(site?.bindings).toEqual([]);
+  });
+
+  it("does not project an unadmitted descriptor", () => {
+    const surface = requiredSurface(
+      createCustomSurface({
+        alt: "unsafe fallback",
+        limits: { maxRuns: 1 },
+        protocol: "demo.unadmitted",
+        render: () => ({
+          runs: [
+            { column: 0, row: 0, text: "first", semanticOwner: "owner" },
+            { column: 1, row: 0, text: "second", style: { attributes: ["bold", "bold"] } },
+          ],
+        }),
+      }),
+    );
+    const options: CustomSurfaceMountOptions = {};
+    Reflect.set(options, "profile", "unsupported-profile");
+    const resolved = resolveViewportElement(mountCustomSurface(surface, null, options), {
+      viewport: { columns: 20, rows: 1 },
+    });
+
+    expect(resolved.children).toEqual([
+      expect.objectContaining({ kind: "text", props: { text: "unsafe fallback" } }),
+    ]);
+    expect(resolved.children.some((child) => child.props.text === "first")).toBe(false);
   });
 });

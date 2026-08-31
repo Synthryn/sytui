@@ -8,6 +8,7 @@ import type {
   CustomSurfaceStyle,
   UnicodeProfileId,
 } from "@sytui/core";
+import type { ContractResult } from "@sytui/spec";
 
 import { createElement, createViewportElement } from "./elements.ts";
 import { UIInputError } from "./shared.ts";
@@ -46,6 +47,10 @@ export interface CustomSurfaceMountOptions extends UICommonProps {
   readonly profile?: UnicodeProfileId;
   /** Content shown when the surface has no visual entries or falls back. */
   readonly fallback?: UIChild;
+  /** Admit semantic descriptors through the native renderer before projection. */
+  readonly nativeAdmission?: (
+    descriptor: CustomSurfaceRenderDescriptor,
+  ) => ContractResult<CustomSurfaceSnapshot>;
   /** Optional per-owner bindings; an absent owner uses its owner as command ID. */
   readonly hitBindings?:
     | ReadonlyMap<string, CustomSurfaceHitBinding>
@@ -60,9 +65,10 @@ export interface CustomSurfaceMountOptions extends UICommonProps {
  * Mount a core custom surface as a regular immutable UI element.
  *
  * `surface.render` runs once for every viewport projection. Its validated
- * descriptor/snapshot remains represented by the custom-surface node while
- * generated rows expose visual text, semantic owners, and hit-owner actions to
- * the existing semantic/native pipeline.
+ * Native-admitted snapshots remain represented by the custom-surface node while
+ * generated rows expose measured visual text, semantic owners, and hit-owner
+ * actions to the existing semantic/native pipeline. Descriptors without an
+ * admission callback render their fallback instead of being projected.
  */
 export function mountCustomSurface<Slot>(
   surface: CustomSurface<Slot>,
@@ -96,6 +102,9 @@ interface CapturedOptions {
   readonly id: UIKey | undefined;
   readonly hitBindings: Readonly<Record<string, readonly UIActionBinding[]>> | undefined;
   readonly key: UIKey | undefined;
+  readonly nativeAdmission:
+    | ((descriptor: CustomSurfaceRenderDescriptor) => ContractResult<CustomSurfaceSnapshot>)
+    | undefined;
   readonly origin: CustomSurfacePoint | undefined;
   readonly profile: UnicodeProfileId | undefined;
   readonly semantics: UICommonProps["semantics"] | undefined;
@@ -119,11 +128,21 @@ function captureOptions(options: CustomSurfaceMountOptions): CapturedOptions {
     id: options.id,
     hitBindings: captureHitBindings(options.hitBindings),
     key: options.key,
+    nativeAdmission: captureNativeAdmission(options.nativeAdmission),
     origin: options.origin,
     profile: options.profile,
     semantics: copySemantics(options.semantics),
     style: options.style,
   });
+}
+
+function captureNativeAdmission(
+  value: CustomSurfaceMountOptions["nativeAdmission"],
+): CapturedOptions["nativeAdmission"] {
+  if (value !== undefined && typeof value !== "function") {
+    throw new UIInputError("custom surface native admission must be a function");
+  }
+  return value;
 }
 
 function validateSurface<Slot>(surface: CustomSurface<Slot>): void {
@@ -185,7 +204,7 @@ function mountedSurfaceElement<Slot>(
   const result = surface.render(slot, renderOptions);
   const rendered = result.ok ? result.value : null;
   if (rendered?.kind === "custom-surface-render") {
-    return mountedDescriptor(options, fallback, rendered, viewport);
+    return mountedDescriptor(surface, options, fallback, rendered, viewport);
   }
   if (rendered?.kind === "custom-surface") {
     return mountedSnapshot(surface, options, fallback, rendered, viewport);
@@ -197,25 +216,23 @@ function mountedSurfaceElement<Slot>(
     : mountedSnapshot(surface, options, fallback, snapshot, viewport);
 }
 
-function mountedDescriptor(
+function mountedDescriptor<Slot>(
+  surface: CustomSurface<Slot>,
   options: CapturedOptions,
   fallback: readonly UIElement[],
   descriptor: CustomSurfaceRenderDescriptor,
   viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
 ): UIElement {
-  const entries = [
-    ...descriptor.content.cells.map((entry) => ({ ...entry, absolute: false })),
-    ...descriptor.content.runs.map((entry) => ({ ...entry, absolute: false })),
-  ];
-  return mountedEntries(
+  const result = options.nativeAdmission?.(descriptor);
+  if (result?.ok && result.value.status === "rendered") {
+    return mountedSnapshot(surface, options, fallback, result.value, viewport);
+  }
+  return customSurfaceElement(
     options,
-    fallback,
     descriptor.alt,
     descriptor.protocol,
     descriptor.context.fallbackText,
-    entries,
-    descriptor.context.origin,
-    descriptor.context.clip,
+    fallbackOrText(fallback, descriptor.context.fallbackText),
     viewport,
   );
 }

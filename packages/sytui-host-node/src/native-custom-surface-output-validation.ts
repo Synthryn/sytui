@@ -274,8 +274,6 @@ function validateNativeOutputEntries(
   invalidArtifact: (message: string, artifactPath: string) => Error,
 ): ValidatedNativeOutput {
   const budget: TextBudget = { metadataBytes: 0, textBytes: 0, textUnits: 0 };
-  addRequestTextBudget(request, budget);
-  addRequestMetadataBudget(request, budget, artifactPath, invalidArtifact);
   const visual: NativeVisualSpan[] = [];
   validateNativeOutputEntryList(
     cells,
@@ -376,34 +374,6 @@ function validateNativeOutputEntry(
   addText(text.length, TEXT_ENCODER.encode(text).byteLength);
   validateNativeMetadata(entry, artifactPath, invalidArtifact, addMetadata);
   return { column, row, text, width };
-}
-
-function addRequestTextBudget(request: NativeCustomSurfaceRenderRequest, budget: TextBudget): void {
-  for (const cell of request.cells) {
-    addTextBudget(budget, cell.text, TEXT_ENCODER.encode(cell.text).byteLength);
-  }
-  for (const run of request.runs) {
-    addTextBudget(budget, run.text, TEXT_ENCODER.encode(run.text).byteLength);
-  }
-}
-
-function addRequestMetadataBudget(
-  request: NativeCustomSurfaceRenderRequest,
-  budget: TextBudget,
-  artifactPath: string,
-  invalidArtifact: (message: string, artifactPath: string) => Error,
-): void {
-  for (const value of [request.alt, request.protocol, request.profile]) {
-    addMetadataBudget(budget, value);
-  }
-  for (const entry of [...request.cells, ...request.runs]) {
-    validateNativeMetadata(
-      nativeRecord(entry, "native custom surface request metadata", artifactPath, invalidArtifact),
-      artifactPath,
-      invalidArtifact,
-      (value) => addMetadataBudget(budget, value),
-    );
-  }
 }
 
 function addTextBudget(budget: TextBudget, text: string, bytes: number): void {

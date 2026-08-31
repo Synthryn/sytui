@@ -22,10 +22,11 @@ terminal props; register them in a `UIActionRegistry` and dispatch a committed
 scene input so keyboard and pointer routes resolve to the same command handler.
 
 Mount a bounded `@sytui/core` custom surface with `mountCustomSurface`. The
-surface remains viewport-aware, while its validated entries become ordinary
-semantic rows with the original styles, owners, fallback text, and paired
-keyboard/primary-pointer routes. This keeps a visualization in the same tree
-as the rest of the app without exposing an unbounded cell buffer:
+surface remains viewport-aware, while a native-admitted snapshot becomes
+ordinary semantic rows with measured styles, owners, fallback text, and paired
+keyboard/primary-pointer routes. Supply the host's native admission callback;
+an unadmitted render descriptor stays on its fallback path instead of being
+projected directly:
 
 ```ts
 import { mountCustomSurface } from "@sytui/jsx";
@@ -36,6 +37,9 @@ const telemetry = mountCustomSurface(surface, regions, {
   },
 });
 ```
+
+The host supplies `nativeAdmission` with its loaded Rust renderer when visual
+entries are available; without it, the descriptor remains fallback-only.
 
 The render callback receives the live viewport on each projection, including
 the selected Unicode profile and bounded clip/origin. Supply `fallback` when

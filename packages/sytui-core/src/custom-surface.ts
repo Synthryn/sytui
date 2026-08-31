@@ -1,15 +1,11 @@
 import type { ContractResult } from "@sytui/spec";
 
 import { registerCustomSurfaceDescriptor } from "./custom-surface-authority.ts";
-import { customSurfaceFailure, invalid, limit, unsafe } from "./custom-surface-errors.ts";
+import { customSurfaceFailure, invalid, unsafe } from "./custom-surface-errors.ts";
 import { customSurfaceFallbackText } from "./custom-surface-fallback.ts";
 import { normalizeCustomSurfaceContent } from "./custom-surface-native.ts";
 import type { StyleAttribute } from "./style.ts";
-import {
-  DEFAULT_UNICODE_PROFILE,
-  isUnicodeProfileId,
-  type UnicodeProfileId,
-} from "./unicode-profile.ts";
+import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "./unicode-profile.ts";
 
 const SAFE_OBJECT_FREEZE = Object.freeze;
 const SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
@@ -19,13 +15,15 @@ const SAFE_NUMBER_IS_SAFE_INTEGER = Number.isSafeInteger;
 const SAFE_REFLECT_GET_PROTOTYPE_OF = Reflect.getPrototypeOf;
 const SAFE_REFLECT_OWN_KEYS = Reflect.ownKeys;
 
-const MAX_DIMENSION = 32_768;
 const MAX_ALT_LENGTH = 16_384;
 const MAX_DEFAULT_RUNS = 4_096;
 const MAX_DEFAULT_CELLS = 65_536;
 const MAX_DEFAULT_TEXT_UNITS = 1_000_000;
 const MAX_DEFAULT_TEXT_BYTES = 4_194_304;
 const MAX_DEFAULT_OUTPUT_SPANS = 65_536;
+const I32_MIN = -2_147_483_648;
+const I32_MAX = 2_147_483_647;
+const U32_MAX = 4_294_967_295;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 
 export const CUSTOM_SURFACE_DEFAULT_LIMITS = SAFE_OBJECT_FREEZE({
@@ -251,7 +249,7 @@ export function createCustomSurface<Slot>(
           return fallbackSnapshot(protocol, alt, renderOptions, limits, "disposed");
         }
         try {
-          const normalizedOptions = normalizeRenderOptions(renderOptions, limits);
+          const normalizedOptions = normalizeRenderOptions(renderOptions);
           const context = SAFE_OBJECT_FREEZE({
             clip: normalizedOptions.clip,
             fallbackText,
@@ -272,7 +270,7 @@ export function createCustomSurface<Slot>(
       },
       fallback(renderOptions): ContractResult<CustomSurfaceSnapshot> {
         try {
-          const normalizedOptions = normalizeRenderOptions(renderOptions, limits);
+          const normalizedOptions = normalizeRenderOptions(renderOptions);
           return fallbackSnapshot(protocol, alt, normalizedOptions, limits, "explicit");
         } catch (cause: unknown) {
           return customSurfaceFailure(cause);
@@ -408,18 +406,9 @@ function normalizeLimits(input: unknown): Readonly<Required<CustomSurfaceLimits>
     "maxTextUnits",
   ] as const) {
     const value = limits[label];
-    if (!SAFE_NUMBER_IS_SAFE_INTEGER(value) || value < 1) unsafe(label, value);
-  }
-  if (limits.maxCells > MAX_DEFAULT_CELLS) limit("custom surface cells", limits.maxCells);
-  if (limits.maxRuns > MAX_DEFAULT_RUNS) limit("custom surface runs", limits.maxRuns);
-  if (limits.maxOutputSpans > MAX_DEFAULT_OUTPUT_SPANS) {
-    limit("custom surface output spans", limits.maxOutputSpans);
-  }
-  if (limits.maxTextUnits > MAX_DEFAULT_TEXT_UNITS) {
-    limit("custom surface text units", limits.maxTextUnits);
-  }
-  if (limits.maxTextBytes > MAX_DEFAULT_TEXT_BYTES) {
-    limit("custom surface text bytes", limits.maxTextBytes);
+    if (!SAFE_NUMBER_IS_SAFE_INTEGER(value) || value < 0 || value > U32_MAX) {
+      unsafe(label, value);
+    }
   }
   return SAFE_OBJECT_FREEZE(limits);
 }
@@ -454,15 +443,12 @@ function isRenderCallback<Slot>(
   return typeof value === "function";
 }
 
-function normalizeRenderOptions(
-  options: CustomSurfaceRenderOptions,
-  limits: Required<CustomSurfaceLimits>,
-): NormalizedRenderOptions {
+function normalizeRenderOptions(options: CustomSurfaceRenderOptions): NormalizedRenderOptions {
   if (options === null || typeof options !== "object") {
     invalid("custom surface render options", "non-object");
   }
-  validateDimension(options.columns, "custom surface columns", limits.maxCells);
-  validateDimension(options.rows, "custom surface rows", limits.maxCells);
+  validateDimension(options.columns, "custom surface columns");
+  validateDimension(options.rows, "custom surface rows");
   const origin = normalizePoint(options.origin ?? { column: 0, row: 0 }, "surface origin");
   const requestedClip = options.clip ?? {
     column: 0,
@@ -501,7 +487,7 @@ function normalizeRenderDescriptor(
   context: CustomSurfaceRenderContext,
   limits: Required<CustomSurfaceLimits>,
 ): CustomSurfaceRenderDescriptor {
-  const normalizedContent = normalizeCustomSurfaceContent(content, limits);
+  const normalizedContent = normalizeCustomSurfaceContent(content);
   const descriptor: CustomSurfaceRenderDescriptor = SAFE_OBJECT_FREEZE({
     alt,
     content: normalizedContent,
@@ -522,7 +508,7 @@ function normalizeRenderDescriptor(
 
 function normalizeProfile(value: UnicodeProfileId | undefined): UnicodeProfileId {
   const profile = value ?? DEFAULT_UNICODE_PROFILE;
-  if (!isUnicodeProfileId(profile)) invalid("a supported native Unicode profile", String(profile));
+  if (typeof profile !== "string") invalid("a native Unicode profile identifier", typeof profile);
   return profile;
 }
 
@@ -532,15 +518,14 @@ function validateIdentifier(value: string, label: string): void {
   }
 }
 
-function validateDimension(value: number, label: string, cellLimit: number): void {
+function validateDimension(value: number, label: string): void {
   if (!SAFE_NUMBER_IS_SAFE_INTEGER(value) || value < 0) unsafe(label, value);
-  if (value > MAX_DIMENSION) limit(label, value);
-  if (value > cellLimit) limit(label, value);
+  if (value > U32_MAX) unsafe(label, value);
 }
 
 function validateCoordinate(value: number, label: string): void {
   if (!SAFE_NUMBER_IS_SAFE_INTEGER(value)) unsafe(label, value);
-  if (Math.abs(value) > MAX_DIMENSION) limit(label, value);
+  if (value < I32_MIN || value > I32_MAX) unsafe(label, value);
 }
 
 function normalizePoint(value: CustomSurfacePoint, label: string): CustomSurfacePoint {
@@ -558,8 +543,8 @@ function normalizeRect(value: CustomSurfaceRect, label: string): CustomSurfaceRe
     unsafe(`${label} width`, value.width);
   if (!SAFE_NUMBER_IS_SAFE_INTEGER(value.height) || value.height < 0)
     unsafe(`${label} height`, value.height);
-  if (value.width > MAX_DIMENSION) limit(`${label} width`, value.width);
-  if (value.height > MAX_DIMENSION) limit(`${label} height`, value.height);
+  if (value.width > U32_MAX) unsafe(`${label} width`, value.width);
+  if (value.height > U32_MAX) unsafe(`${label} height`, value.height);
   return SAFE_OBJECT_FREEZE({
     column: value.column,
     height: value.height,
@@ -601,7 +586,7 @@ function fallbackSnapshot(
   try {
     const normalized: NormalizedRenderOptions = isNormalizedRenderOptions(options)
       ? options
-      : normalizeRenderOptions(options, limits);
+      : normalizeRenderOptions(options);
     const snapshot = SAFE_OBJECT_FREEZE({
       accessibleText: customSurfaceFallbackText(protocol, alt),
       alt,

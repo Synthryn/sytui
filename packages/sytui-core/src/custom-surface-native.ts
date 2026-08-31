@@ -1,26 +1,19 @@
-import { invalid, limit, unsafe } from "./custom-surface-errors.ts";
+import { invalid, unsafe } from "./custom-surface-errors.ts";
 import type {
   CustomSurfaceCell,
   CustomSurfaceContent,
-  CustomSurfaceLimits,
   CustomSurfaceStyle,
   CustomSurfaceRun,
   CustomSurfaceSemanticContent,
 } from "./custom-surface.ts";
-import { validateColorReference } from "./style-validation.ts";
 import type { StyleAttribute } from "./style.ts";
-
-const MAX_DIMENSION = 32_768;
-const MAX_OWNER_LENGTH = 128;
-const MAX_STYLE_ATTRIBUTES = 5;
-const TEXT_ENCODER = new TextEncoder();
-const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
-const STYLE_ATTRIBUTES = ["bold", "dim", "inverse", "italic", "underline"] as const;
-const STYLE_ATTRIBUTE_SET = new Set<string>(STYLE_ATTRIBUTES);
 
 interface NativeRecord {
   readonly [key: string]: unknown;
 }
+
+const I32_MIN = -2_147_483_648;
+const I32_MAX = 2_147_483_647;
 
 /**
  * Validate only the semantic descriptor before handing it to the native
@@ -28,40 +21,17 @@ interface NativeRecord {
  */
 export function normalizeCustomSurfaceContent(
   content: CustomSurfaceContent,
-  limits: Required<CustomSurfaceLimits>,
 ): CustomSurfaceSemanticContent {
   const source = nativeRecord(content, "custom surface content");
-  const cells = readNativeArray(
-    nativeProperty(source, "cells"),
-    "custom surface cells",
-    limits.maxCells,
-  );
-  const runs = readNativeArray(
-    nativeProperty(source, "runs"),
-    "custom surface runs",
-    limits.maxRuns,
-  );
-  if (cells.length > limits.maxCells) limit("custom surface cell count", cells.length);
-  if (runs.length > limits.maxRuns) limit("custom surface run count", runs.length);
-  let textUnits = 0;
-  let textBytes = 0;
+  const cells = readNativeArray(nativeProperty(source, "cells"), "custom surface cells");
+  const runs = readNativeArray(nativeProperty(source, "runs"), "custom surface runs");
   const normalizedCells: CustomSurfaceCell[] = [];
   const normalizedRuns: CustomSurfaceRun[] = [];
   for (const entryValue of cells) {
-    const normalized = normalizeSemanticCell(entryValue);
-    textUnits += normalized.text.length;
-    textBytes += TEXT_ENCODER.encode(normalized.text).byteLength;
-    if (textUnits > limits.maxTextUnits) limit("custom surface text units", textUnits);
-    if (textBytes > limits.maxTextBytes) limit("custom surface text bytes", textBytes);
-    normalizedCells.push(normalized);
+    normalizedCells.push(normalizeSemanticCell(entryValue));
   }
   for (const entryValue of runs) {
-    const normalized = normalizeSemanticRun(entryValue);
-    textUnits += normalized.text.length;
-    textBytes += TEXT_ENCODER.encode(normalized.text).byteLength;
-    if (textUnits > limits.maxTextUnits) limit("custom surface text units", textUnits);
-    if (textBytes > limits.maxTextBytes) limit("custom surface text bytes", textBytes);
-    normalizedRuns.push(normalized);
+    normalizedRuns.push(normalizeSemanticRun(entryValue));
   }
   return Object.freeze({
     cells: Object.freeze(normalizedCells),
@@ -132,8 +102,6 @@ function normalizeSemanticStyle(value: unknown): CustomSurfaceStyle | undefined 
   if (background !== undefined && typeof background !== "string") {
     invalid("a string style background", typeof background);
   }
-  if (foreground !== undefined) validateColorReference(foreground, "custom surface foreground");
-  if (background !== undefined) validateColorReference(background, "custom surface background");
   const attributesValue = nativeProperty(style, "attributes");
   const attributes =
     attributesValue === undefined ? undefined : normalizeSemanticAttributes(attributesValue);
@@ -145,13 +113,10 @@ function normalizeSemanticStyle(value: unknown): CustomSurfaceStyle | undefined 
 }
 
 function normalizeSemanticAttributes(value: unknown): StyleAttribute[] {
-  const values = readNativeArray(value, "style attributes", MAX_STYLE_ATTRIBUTES);
+  const values = readNativeArray(value, "style attributes");
   const attributes: StyleAttribute[] = [];
   for (const attribute of values) {
-    if (!isStyleAttribute(attribute)) {
-      invalid("bold, dim, inverse, italic, or underline style attributes", typeof attribute);
-    }
-    if (attributes.includes(attribute)) invalid("unique style attributes", attribute);
+    if (!isStyleAttributeString(attribute)) invalid("string style attributes", typeof attribute);
     attributes.push(attribute);
   }
   return attributes;
@@ -159,10 +124,7 @@ function normalizeSemanticAttributes(value: unknown): StyleAttribute[] {
 
 function normalizeSemanticOwner(value: unknown, label: string): string | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== "string" || value.length < 1 || value.length > MAX_OWNER_LENGTH) {
-    invalid(`a bounded ${label}`, typeof value);
-  }
-  if (!IDENTIFIER_PATTERN.test(value)) invalid(`a safe ${label}`, value);
+  if (typeof value !== "string") invalid(`a string ${label}`, typeof value);
   return value;
 }
 
@@ -195,7 +157,7 @@ function nativeProperty(record: NativeRecord, key: string): unknown {
   return descriptor.value;
 }
 
-function readNativeArray(value: unknown, label: string, maximum: number): readonly unknown[] {
+function readNativeArray(value: unknown, label: string): readonly unknown[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) invalid(`an array for ${label}`, typeof value);
   const descriptor = Object.getOwnPropertyDescriptor(value, "length");
@@ -209,7 +171,6 @@ function readNativeArray(value: unknown, label: string, maximum: number): readon
   if (!Number.isSafeInteger(descriptor.value) || descriptor.value < 0) {
     unsafe(`${label} length`, descriptor.value);
   }
-  if (descriptor.value > maximum) limit(label, descriptor.value);
   const entries: unknown[] = [];
   for (let index = 0; index < descriptor.value; index += 1) {
     const entry = Object.getOwnPropertyDescriptor(value, String(index));
@@ -225,13 +186,14 @@ function nativeCoordinate(value: unknown, label: string): number {
   if (
     typeof value !== "number" ||
     !Number.isSafeInteger(value) ||
-    Math.abs(value) > MAX_DIMENSION
+    value < I32_MIN ||
+    value > I32_MAX
   ) {
     unsafe(label, typeof value === "number" ? value : Number.NaN);
   }
   return value;
 }
 
-function isStyleAttribute(value: unknown): value is StyleAttribute {
-  return typeof value === "string" && STYLE_ATTRIBUTE_SET.has(value);
+function isStyleAttributeString(value: unknown): value is StyleAttribute {
+  return typeof value === "string";
 }

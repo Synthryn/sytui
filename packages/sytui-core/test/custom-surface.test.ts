@@ -465,7 +465,7 @@ describe("SyTUI app-local custom surfaces", () => {
     ).toMatchObject({ error: { code: "SYTUI_BOUNDARY_UNSAFE_NUMBER" }, ok: false });
   });
 
-  it("fails closed at the configured resource boundary", () => {
+  it("leaves CellSurface resource admission to the native renderer", () => {
     const surface = requireSurface(
       createCustomSurface({
         alt: "bounded",
@@ -480,18 +480,60 @@ describe("SyTUI app-local custom surfaces", () => {
       }),
     );
 
-    expect(
-      renderWithNative(surface, "slot", { columns: 2, rows: 2 }, (context) =>
-        nativeOutput(
-          context,
-          [],
-          [
-            { column: 0, row: 0, text: "a", width: 1 },
-            { column: 0, row: 1, text: "b", width: 1 },
+    expect(surface.render("slot", { columns: 2, rows: 2 })).toMatchObject({
+      ok: true,
+      value: {
+        kind: "custom-surface-render",
+        limits: { maxOutputSpans: 2, maxRuns: 1 },
+      },
+    });
+  });
+
+  it("preserves semantic failures for native admission", () => {
+    const surface = requireSurface(
+      createCustomSurface({
+        alt: "native semantic checks",
+        limits: { maxRuns: 1 },
+        protocol: "demo.native-semantic-checks",
+        render: () => ({
+          runs: [
+            {
+              column: 0,
+              row: 0,
+              semanticOwner: "not a native owner",
+              style: { attributes: ["bold", "bold"] },
+              text: "a",
+            },
+            { column: 1, row: 0, text: "b" },
           ],
-        ),
-      ),
-    ).toMatchObject({ error: { code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" }, ok: false });
+        }),
+      }),
+    );
+
+    const options: Parameters<typeof surface.render>[1] = { columns: 20, rows: 1 };
+    Reflect.set(options, "profile", "unsupported-profile");
+    expect(surface.render("slot", options)).toMatchObject({
+      ok: true,
+      value: { kind: "custom-surface-render" },
+    });
+  });
+
+  it("rejects values that cannot serialize to native integer fields", () => {
+    const surface = requireSurface(
+      createCustomSurface({
+        alt: "representability",
+        protocol: "demo.representability",
+        render: () => ({ runs: [] }),
+      }),
+    );
+
+    expect(
+      surface.render("slot", { columns: 20, origin: { column: 3_000_000_000, row: 0 }, rows: 1 }),
+    ).toMatchObject({ error: { code: "SYTUI_BOUNDARY_UNSAFE_NUMBER" }, ok: false });
+    expect(surface.render("slot", { columns: 4_294_967_296, rows: 1 })).toMatchObject({
+      error: { code: "SYTUI_BOUNDARY_UNSAFE_NUMBER" },
+      ok: false,
+    });
   });
 
   it("returns semantic fallback after deterministic one-shot disposal", () => {
@@ -532,8 +574,8 @@ describe("SyTUI app-local custom surfaces", () => {
     );
     bounded.dispose();
     expect(bounded.render("slot", { columns: 2, rows: 1 })).toMatchObject({
-      error: { code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" },
-      ok: false,
+      ok: true,
+      value: { fallbackReason: "disposed", status: "fallback" },
     });
   });
 
