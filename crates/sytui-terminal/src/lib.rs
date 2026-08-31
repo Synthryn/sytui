@@ -6,6 +6,7 @@
 //! Node and rendering concerns outside this crate.
 
 mod capabilities;
+mod capability_encoding;
 mod capability_input;
 mod capability_text_geometry;
 mod clock;
@@ -22,6 +23,11 @@ pub use capabilities::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CapabilityLedger, CapabilitySource, CapabilityState, TerminalCapabilities,
     TerminalCapabilityProbe, TerminalColorDepth, TerminalSize,
+};
+pub use capability_encoding::{
+    DimensionAxis, GraphicsCapabilityError, GraphicsCapabilityProfile, GraphicsCompression,
+    GraphicsDimensions, GraphicsEncoding, GraphicsPayload, GraphicsPayloadDeclaration,
+    GraphicsPayloadError, MAX_GRAPHICS_DIMENSION, MAX_GRAPHICS_PAYLOAD_BYTES, MAX_GRAPHICS_PIXELS,
 };
 pub use capability_input::{
     INPUT_BRACKETED_PASTE, INPUT_FOCUS, INPUT_KEYBOARD_CLASSIC, INPUT_KEYBOARD_CSI_U,
