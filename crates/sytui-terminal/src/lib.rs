@@ -6,6 +6,7 @@
 //! Node and rendering concerns outside this crate.
 
 mod capabilities;
+mod capability_composition;
 mod capability_encoding;
 mod capability_input;
 mod capability_text_geometry;
@@ -25,6 +26,19 @@ pub use capabilities::{
     CapabilityLedger, CapabilitySource, CapabilityState, TerminalCapabilities,
     TerminalCapabilityProbe, TerminalColorDepth, TerminalSize,
 };
+pub use capability_composition::{
+    AnimationId, AnimationLoop, AnimationSpec, COMPOSITION_INTERACTIVE_PLACEMENT,
+    COMPOSITION_STATIC_COMPOSITION, COMPOSITION_STATIC_MEDIA, Composition, CompositionCapabilities,
+    CompositionCapabilityError, CompositionError, CompositionFeature, CompositionId,
+    CompositionModel, CompositionPlaceholder, CompositionPlacement, CompositionResult,
+    CompositionTier, CropRect, GraphicsOffset, GraphicsPlacement, GraphicsResource,
+    GraphicsResourceId, GraphicsResourceKind, GraphicsResourceState,
+    MAX_COMPOSITION_ANIMATION_FRAMES, MAX_COMPOSITION_PLACEHOLDER_BYTES,
+    MAX_COMPOSITION_PLACEMENTS, MAX_COMPOSITION_RESOURCES, Offset, Placeholder, Placement,
+    PlacementAnchor, PlacementCrop, PlacementId, PlacementOffset, PlacementSize,
+    PlacementTextLayer, PlacementUpdate, RelativePlacement, ResourceId, ScrollAxis, ScrollBinding,
+    TextLayer,
+};
 pub use capability_encoding::{
     DimensionAxis, GraphicsCapabilityError, GraphicsCapabilityProfile, GraphicsCompression,
     GraphicsDimensions, GraphicsEncoding, GraphicsPayload, GraphicsPayloadDeclaration,
@@ -42,6 +56,7 @@ pub use capability_text_geometry::{
     CELL_DIMENSIONS_FEATURE, COLOR_DEPTH_FEATURE, CellDimensions, GeometryConfidence,
     SYNCHRONIZED_OUTPUT_FEATURE, TerminalTextGeometryCapabilities, TerminalTextGeometryDeclaration,
     TerminalTextGeometryObservation, WINDOW_PIXELS_FEATURE, WindowPixels,
+};
 pub use capability_transfer::{
     MAX_TRANSFER_CHUNK_BYTES, MAX_TRANSFER_PAYLOAD_BYTES, TransferCapabilities, TransferCapability,
     TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
