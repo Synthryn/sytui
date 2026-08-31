@@ -631,4 +631,38 @@ mod tests {
         session.restore().expect("the retry closes synchronized output");
         assert_eq!(session.io().output(), b"\x1b[?20\x1b[?2026l\x1b[?2026l");
     }
+
+    #[test]
+    fn failed_interrupted_output_cleanup_fences_following_frames() {
+        let mut io = FakeTerminalIo::default();
+        io.queue_write_result(Ok(8));
+        io.queue_write_result(Err(TerminalIoError::Failed));
+        io.queue_write_result(Err(TerminalIoError::Failed));
+        io.queue_write_result(Err(TerminalIoError::Failed));
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+        let frame = b"\x1b[?2026hpartial";
+
+        session
+            .write_frame(frame)
+            .expect_err("the frame is interrupted after opening synchronized output");
+        assert_eq!(session.io().output(), b"\x1b[?2026h");
+
+        session.write_frame(b"later").expect_err("a failed cleanup must reject caller output");
+        assert_eq!(session.io().output(), b"\x1b[?2026h");
+
+        session.write_frame(b"later").expect("cleanup recovery permits the next frame");
+        assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?2026llater");
+    }
+
+    #[test]
+    fn invalid_write_count_observes_and_cleans_the_offered_control() {
+        let mut io = FakeTerminalIo::default();
+        io.queue_write_result(Ok(usize::MAX));
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+        session.write(b"\x1b[?2026h").expect_err("an invalid accepted count is rejected");
+        assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?2026l");
+    }
 }

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use sytui_terminal::{
     PhysicalTerminal, PhysicalTerminalPlatform, PlatformError, TerminalCapabilities, TerminalIo,
-    TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize, WriteReceipt,
+    TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize, WritePolicy, WriteReceipt,
 };
 
 use crate::{BindingError, BindingResult};
@@ -39,6 +39,8 @@ struct InjectedTerminalBuffer {
     closed: bool,
     #[cfg(test)]
     output_delay_hook: Option<Arc<OutputDelayHook>>,
+    #[cfg(test)]
+    write_results: VecDeque<Result<usize, TerminalIoError>>,
 }
 
 #[derive(Clone, Debug)]
@@ -56,6 +58,8 @@ impl InjectedTerminalIo {
                 closed: false,
                 #[cfg(test)]
                 output_delay_hook: None,
+                #[cfg(test)]
+                write_results: VecDeque::new(),
             })),
         }
     }
@@ -73,6 +77,13 @@ impl InjectedTerminalIo {
             .lock()
             .map_err(|_| BindingError::internal("injected terminal buffer lock is poisoned"))?;
         Ok(buffer.maximum_output)
+    }
+
+    #[cfg(test)]
+    fn queue_write_result(&self, result: Result<usize, TerminalIoError>) {
+        if let Ok(mut buffer) = self.buffer.lock() {
+            buffer.write_results.push_back(result);
+        }
     }
 
     fn take_output(&self, maximum: usize) -> BindingResult<Vec<u8>> {
@@ -125,6 +136,19 @@ impl TerminalIo for InjectedTerminalIo {
         if let Some(hook) = buffer.output_delay_hook.as_ref() {
             hook.record(bytes);
             hook.wait_if_armed();
+        }
+        #[cfg(test)]
+        if let Some(result) = buffer.write_results.pop_front() {
+            let count = result?;
+            if count > bytes.len() {
+                buffer.output.extend(bytes.iter().copied());
+                return Ok(count);
+            }
+            if count > buffer.maximum_output.saturating_sub(buffer.output.len()) {
+                return Err(TerminalIoError::WouldBlock);
+            }
+            buffer.output.extend(bytes.iter().take(count).copied());
+            return Ok(count);
         }
         if bytes.len() > buffer.maximum_output.saturating_sub(buffer.output.len()) {
             return Err(TerminalIoError::WouldBlock);
@@ -853,43 +877,28 @@ impl NativeTerminal {
             ));
         }
 
-        let mut offset = 0;
-        let mut writes = 0;
-        while offset < bytes.len() {
-            if cancel.load(Ordering::Acquire) {
-                return Err(BindingError::invalid_state(
-                    "native terminal output cancelled during disposal",
-                ));
-            }
-            if writes >= maximum_writes {
-                return Err(BindingError::invalid_state(
-                    "native terminal output write budget exhausted",
-                ));
-            }
-            let result = match &mut self.backend {
-                NativeTerminalBackend::Physical { session, .. } => session.write(&bytes[offset..]),
-                NativeTerminalBackend::Injected { session, .. } => session.write(&bytes[offset..]),
-            };
-            let written = result.map_err(|error| {
-                BindingError::invalid_state(format!("native terminal output failed: {error}"))
-            })?;
-            writes += 1;
-            if written == 0 {
-                return Err(BindingError::invalid_state("native terminal output made no progress"));
-            }
-            offset = offset.saturating_add(written).min(bytes.len());
-        }
-        if cancel.load(Ordering::Acquire) {
-            return Err(BindingError::invalid_state(
-                "native terminal output cancelled during disposal",
-            ));
-        }
+        let policy = WritePolicy::new(maximum_bytes, maximum_writes);
         let result = match &mut self.backend {
-            NativeTerminalBackend::Physical { session, .. } => session.flush(),
-            NativeTerminalBackend::Injected { session, .. } => session.flush(),
+            NativeTerminalBackend::Physical { session, .. } => session
+                .write_frame_with_policy_cancellable(bytes, policy, || {
+                    cancel.load(Ordering::Acquire)
+                }),
+            NativeTerminalBackend::Injected { session, .. } => session
+                .write_frame_with_policy_cancellable(bytes, policy, || {
+                    cancel.load(Ordering::Acquire)
+                }),
         };
-        result.map(|()| WriteReceipt { bytes: offset, writes }).map_err(|error| {
-            BindingError::invalid_state(format!("native terminal output failed: {error}"))
+        result.map_err(|error| match error {
+            sytui_terminal::SessionError::WriteCancelled => {
+                BindingError::invalid_state("native terminal output cancelled during disposal")
+            }
+            sytui_terminal::SessionError::WriteLimitExceeded { .. } => {
+                BindingError::invalid_state("native terminal output write budget exhausted")
+            }
+            sytui_terminal::SessionError::Io(TerminalIoError::WouldBlock) => {
+                BindingError::invalid_state("native terminal output made no progress")
+            }
+            error => BindingError::invalid_state(format!("native terminal output failed: {error}")),
         })
     }
 
@@ -960,7 +969,33 @@ impl Drop for NativeTerminal {
 
 #[cfg(test)]
 mod tests {
-    use super::{NativeTerminal, TerminalSize};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use sytui_terminal::TerminalIoError;
+
+    use super::{NativeTerminal, NativeTerminalBackend, OutputDelayHook, TerminalSize};
+
+    fn queue_write_results(
+        terminal: &NativeTerminal,
+        results: impl IntoIterator<Item = Result<usize, TerminalIoError>>,
+    ) {
+        let NativeTerminalBackend::Injected { io, .. } = &terminal.backend else {
+            panic!("the test requires the injected terminal");
+        };
+        for result in results {
+            io.queue_write_result(result);
+        }
+    }
+
+    fn interrupted_frames() -> [(&'static [u8], usize, &'static [u8]); 4] {
+        [
+            (b"\x1b[31mred", 4, b"\x1b[0m"),
+            (b"\x1b_Gpayload", 4, b"\x1b\\"),
+            (b"\x1bPpayload", 4, b"\x1b\\"),
+            (b"\x1b[?2026hpayload", 8, b"\x1b[?2026l"),
+        ]
+    }
 
     #[test]
     fn injected_resize_updates_the_session_platform() {
@@ -968,5 +1003,58 @@ mod tests {
 
         assert_eq!(terminal.resize(100, 30).expect("resize"), TerminalSize::new(100, 30));
         assert_eq!(terminal.resize(120, 40).expect("second resize"), TerminalSize::new(120, 40));
+    }
+
+    #[test]
+    fn injected_frame_cancellation_cleans_every_partial_control() {
+        for (frame, prefix_len, cleanup) in interrupted_frames() {
+            let mut terminal = NativeTerminal::new_injected(80, 24, 4096).expect("terminal");
+            queue_write_results(&terminal, [Ok(prefix_len)]);
+            let hook = OutputDelayHook::new();
+            terminal.set_output_delay_hook(Arc::clone(&hook));
+            let cancel = Arc::new(AtomicBool::new(false));
+            let worker_cancel = Arc::clone(&cancel);
+            let worker = std::thread::spawn(move || {
+                let result = terminal.write_frame(frame, frame.len(), &worker_cancel);
+                (terminal, result)
+            });
+
+            hook.entered.wait();
+            cancel.store(true, Ordering::Release);
+            hook.release.wait();
+            let (terminal, result) = worker.join().expect("frame worker");
+            assert!(result.is_err(), "cancellation must stop the frame");
+            let mut expected = frame[..prefix_len].to_vec();
+            expected.extend_from_slice(cleanup);
+            assert_eq!(terminal.take_output(usize::MAX).expect("output"), expected);
+        }
+    }
+
+    #[test]
+    fn injected_frame_budget_cleanup_covers_every_partial_control() {
+        for (frame, prefix_len, cleanup) in interrupted_frames() {
+            let mut terminal = NativeTerminal::new_injected(80, 24, 4096).expect("terminal");
+            queue_write_results(&terminal, [Ok(prefix_len)]);
+
+            let result = terminal.write_frame(frame, 1, &AtomicBool::new(false));
+            assert!(result.is_err(), "the write budget must stop the frame");
+            let mut expected = frame[..prefix_len].to_vec();
+            expected.extend_from_slice(cleanup);
+            assert_eq!(terminal.take_output(usize::MAX).expect("output"), expected);
+        }
+    }
+
+    #[test]
+    fn injected_frame_zero_progress_cleanup_covers_every_partial_control() {
+        for (frame, prefix_len, cleanup) in interrupted_frames() {
+            let mut terminal = NativeTerminal::new_injected(80, 24, 4096).expect("terminal");
+            queue_write_results(&terminal, [Ok(prefix_len), Ok(0)]);
+
+            let result = terminal.write_frame(frame, frame.len(), &AtomicBool::new(false));
+            assert!(result.is_err(), "zero progress must stop the frame");
+            let mut expected = frame[..prefix_len].to_vec();
+            expected.extend_from_slice(cleanup);
+            assert_eq!(terminal.take_output(usize::MAX).expect("output"), expected);
+        }
     }
 }
