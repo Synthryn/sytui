@@ -720,6 +720,7 @@ pub(super) struct SessionState {
     output_desynchronized: bool,
     full_frame_pending: bool,
     recovery_transaction: Option<u64>,
+    recovery_input_admission: Option<u64>,
     work: VecDeque<PendingWork>,
     completed: VecDeque<CompletedCommit>,
     completed_input: VecDeque<CompletedInput>,
@@ -757,6 +758,7 @@ impl SessionState {
             output_desynchronized: false,
             full_frame_pending: false,
             recovery_transaction: None,
+            recovery_input_admission: None,
             work: VecDeque::new(),
             completed: VecDeque::new(),
             completed_input: VecDeque::new(),
@@ -802,6 +804,7 @@ impl SessionState {
         self.output.clear();
         self.full_frame_pending = false;
         self.recovery_transaction = None;
+        self.recovery_input_admission = None;
         self.last_failed_commit_transaction = None;
         self.last_failed_commit_requires_recovery = false;
         Ok(())
@@ -1421,6 +1424,10 @@ fn execute_commit(
             signal.notify_all();
             return;
         }
+        let applied_is_stale = guard.last_applied_commit.as_ref().is_some_and(|applied| {
+            commit_order(transaction, &applied_context)
+                < commit_order(applied.transaction, &applied.context)
+        });
         let ready_edge = !guard.has_ready_work();
         if let Some(output) = output.take() {
             if !output.is_empty() {
@@ -1435,14 +1442,16 @@ fn execute_commit(
         }
         guard.completed.push_back(CompletedCommit::Event(Box::new(event)));
         guard.last_frame_revision = Some(revision);
-        if let Some(applied) = applied_witness {
-            guard.last_applied_commit = Some(AppliedCommit {
-                transaction,
-                context: pending.context,
-                geometry: applied.geometry,
-                native_frame: applied.native_frame,
-                ansi_spans,
-            });
+        if !applied_is_stale {
+            if let Some(applied) = applied_witness {
+                guard.last_applied_commit = Some(AppliedCommit {
+                    transaction,
+                    context: pending.context,
+                    geometry: applied.geometry,
+                    native_frame: applied.native_frame,
+                    ansi_spans,
+                });
+            }
         }
         if recovery_for.is_some() {
             guard.output_desynchronized = false;
@@ -1451,12 +1460,20 @@ fn execute_commit(
             if let Some(context) = recovery_context.as_ref() {
                 // Recovery retags input admitted while the output edge was uncertain,
                 // including completions that were already published to native state.
-                refresh_pending_input_witness(&mut guard, &candidate, transaction, context);
+                refresh_pending_input_witness(&mut guard, &candidate, transaction, context, None);
                 refresh_completed_input_witness(&mut guard, &candidate, transaction, context);
             }
         } else {
             // A successor only retags input and resize work still queued after it.
-            refresh_pending_input_witness(&mut guard, &candidate, transaction, &applied_context);
+            let admission_before_recovery =
+                applied_is_stale.then_some(guard.recovery_input_admission).flatten();
+            refresh_pending_input_witness(
+                &mut guard,
+                &candidate,
+                transaction,
+                &applied_context,
+                admission_before_recovery,
+            );
         }
         runtime.engine = candidate;
         finish_in_flight(&mut guard, true);
@@ -1617,18 +1634,26 @@ fn refresh_pending_input_witness(
     engine: &Engine,
     transaction: u64,
     context: &CommitContext,
+    admission_before_recovery: Option<u64>,
 ) {
     for work in &mut state.work {
         let pending = match work {
             PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => pending,
             PendingWork::Commit(_) => continue,
         };
+        if admission_before_recovery.is_some_and(|limit| pending.admission_id >= limit) {
+            continue;
+        }
         pending.transaction = transaction;
         pending.context = context.clone();
         if let Some(event) = pending.protocol_event.as_mut() {
             pending.target = refresh_input_target(engine, event);
         }
     }
+}
+
+fn commit_order(transaction: u64, context: &CommitContext) -> (u64, u64, u64, u64) {
+    (context.session_generation, context.root_epoch, context.scene_revision, transaction)
 }
 
 fn refresh_completed_input_witness(
@@ -2485,6 +2510,7 @@ impl NativeSession {
             let viewport = context.viewport();
             if recovery {
                 state.full_frame_pending = true;
+                state.recovery_input_admission = Some(state.next_input_admission);
             }
             state.work.push_back(PendingWork::Commit(PendingCommit {
                 batch,

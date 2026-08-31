@@ -1822,6 +1822,27 @@ mod tests {
         .expect("encoded replacement child batch")
     }
 
+    fn recovery_child_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateText {
+                    handle: handle_with_generation(3, 2),
+                    parent: handle(1),
+                    text: BoundedText::try_from_str("recovered", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("recovery text"),
+                },
+                Mutation::Append { parent: handle(1), child: handle_with_generation(3, 2) },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("recovery child batch")
+        .encode()
+        .expect("encoded recovery child batch")
+    }
+
     fn full_frame_context(
         scene_revision: &str,
         root_epoch: &str,
@@ -3000,6 +3021,99 @@ mod tests {
             input.events[0].target.as_ref().map(|target| target.generation.as_str()),
             Some("2")
         );
+    }
+
+    #[test]
+    fn late_successor_cannot_overwrite_recovered_commit_or_input_provenance() {
+        let render_delay_hook = super::RenderDelayHook::new();
+        render_delay_hook.armed.store(false, Ordering::Release);
+        let output_failure_hook =
+            Arc::new(super::OutputFailureHook { armed: AtomicBool::new(false) });
+        let session = NativeSession::with_event_limit_and_render_and_output_failure_hooks(
+            8,
+            Arc::clone(&render_delay_hook),
+            Arc::clone(&output_failure_hook),
+        );
+        session
+            .commit_handle(&interactive_root_batch(1))
+            .expect("initial interactive root accepted");
+        drain_ready_events(&session, 1);
+        session.drain_output_handle(u32::MAX).expect("initial output");
+
+        render_delay_hook.armed.store(true, Ordering::Release);
+        output_failure_hook.armed.store(true, Ordering::Release);
+        session.commit_handle(&update_child_batch(2)).expect("failing commit accepted");
+        render_delay_hook.entered.wait();
+
+        let mut successor_context = full_frame_context("3", "1", 40, 10);
+        successor_context.full_frame = None;
+        successor_context.recovery_of_transaction = None;
+        successor_context.target_bindings = Some(vec![super::NativeTargetBinding {
+            public_node: String::from("9001"),
+            native_node: String::from("2"),
+            generation: String::from("1"),
+        }]);
+        session
+            .commit_with_context_handle(&update_child_batch(3), successor_context)
+            .expect("successor commit accepted");
+        render_delay_hook.release.wait();
+
+        wait_for_ready_events(&session);
+        session.drain_events_handle(1).expect_err("failing output remains observable");
+
+        output_failure_hook.armed.store(false, Ordering::Release);
+        render_delay_hook.armed.store(true, Ordering::Release);
+        let mut recovery_context = full_frame_context("4", "1", 40, 10);
+        recovery_context.target_bindings = Some(vec![super::NativeTargetBinding {
+            public_node: String::from("9003"),
+            native_node: String::from("3"),
+            generation: String::from("2"),
+        }]);
+        session
+            .commit_with_context_handle(&recovery_child_batch(4), recovery_context)
+            .expect("linked recovery accepted");
+        render_delay_hook.entered.wait();
+        render_delay_hook.armed.store(true, Ordering::Release);
+        render_delay_hook.release.wait();
+        render_delay_hook.entered.wait();
+
+        let recovery = drain_ready_events(&session, 1);
+        assert_eq!(recovery[0].transaction, "4");
+        let applied = session
+            .last_applied_commit_handle()
+            .expect("recovered commit witness")
+            .expect("recovered commit");
+        assert_eq!(applied.transaction, "4");
+        assert_eq!(applied.scene_revision, "4");
+        assert_eq!(applied.geometry.witness.transaction, "4");
+        assert_eq!(applied.geometry.witness.scene_revision, "4");
+        let recovered_target = applied
+            .geometry
+            .placements
+            .iter()
+            .find(|placement| placement.node == "9003")
+            .expect("recovered target geometry");
+        assert_eq!(recovered_target.generation, "2");
+
+        session.feed_input_handle(b"x").expect("input admitted after recovery");
+        render_delay_hook.release.wait();
+
+        let successor = drain_ready_events(&session, 1);
+        assert_eq!(successor[0].transaction, "3");
+        let applied = session
+            .last_applied_commit_handle()
+            .expect("late successor witness")
+            .expect("recovered witness remains available");
+        assert_eq!(applied.transaction, "4");
+        assert_eq!(applied.scene_revision, "4");
+        assert_eq!(applied.geometry.witness.transaction, "4");
+        assert_eq!(applied.geometry.witness.scene_revision, "4");
+
+        let input = drain_ready_input(&session, 1);
+        assert_eq!(input.admissions[0].transaction, "4");
+        assert_eq!(input.admissions[0].scene_revision, "4");
+        assert_eq!(input.events[0].kind, "text");
+        session.drain_output_handle(u32::MAX).expect("outputs drain");
     }
 
     #[test]
