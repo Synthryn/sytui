@@ -1,6 +1,7 @@
 //! Typed errors for the private Node-API boundary.
 
 use napi::{Error as NapiError, Status};
+use sytui_protocol::CellSurfaceErrorKind;
 
 /// Result returned by binding-internal operations before Node-API conversion.
 pub type BindingResult<T> = Result<T, BindingError>;
@@ -40,13 +41,23 @@ impl BindingErrorKind {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BindingError {
     kind: BindingErrorKind,
+    cell_surface_kind: Option<CellSurfaceErrorKind>,
     message: String,
 }
 
 impl BindingError {
     /// Creates a typed binding error.
     pub fn new(kind: BindingErrorKind, message: impl Into<String>) -> Self {
-        Self { kind, message: message.into() }
+        Self { kind, cell_surface_kind: None, message: message.into() }
+    }
+
+    /// Creates an invalid custom-surface error with its protocol category.
+    pub fn cell_surface(kind: CellSurfaceErrorKind, message: impl Into<String>) -> Self {
+        Self {
+            kind: BindingErrorKind::InvalidInput,
+            cell_surface_kind: Some(kind),
+            message: message.into(),
+        }
     }
 
     /// Creates an invalid-input error.
@@ -74,6 +85,14 @@ impl BindingError {
         self.kind
     }
 
+    /// Returns the stable error code exposed by the binding.
+    pub const fn code(&self) -> &'static str {
+        match self.cell_surface_kind {
+            Some(kind) => kind.code(),
+            None => self.kind.code(),
+        }
+    }
+
     /// Returns the diagnostic detail before Node-API conversion.
     pub fn message(&self) -> &str {
         &self.message
@@ -82,7 +101,7 @@ impl BindingError {
 
 impl From<BindingError> for NapiError {
     fn from(error: BindingError) -> Self {
-        let reason = format!("{}: {}", error.kind.code(), error.message);
+        let reason = format!("{}: {}", error.code(), error.message);
         Self::new(error.kind.status(), reason)
     }
 }

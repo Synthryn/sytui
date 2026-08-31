@@ -1504,7 +1504,10 @@ mod tests {
 
     use super::{BindingError, BindingErrorKind, NativeSession};
     use napi::{Error as NapiError, Status};
-    use sytui_engine::Engine;
+    use sytui_engine::{
+        CustomSurfaceCellInput, CustomSurfaceLimits, CustomSurfacePoint, CustomSurfaceRect,
+        CustomSurfaceRenderInput, DEFAULT_UNICODE_PROFILE, Engine,
+    };
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, MAX_PENDING_COMMITS,
         Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue, SemanticEvent, SessionId,
@@ -1602,6 +1605,43 @@ mod tests {
 
         assert_eq!(error.status, Status::InvalidArg);
         assert_eq!(error.reason, "SYTUI_NAPI_INVALID_INPUT: malformed call");
+    }
+
+    #[test]
+    fn maps_engine_custom_surface_errors_to_stable_node_api_codes() {
+        let session = NativeSession::new_headless_handle();
+        let error = session
+            .render_custom_surface_handle(CustomSurfaceRenderInput {
+                columns: 20,
+                rows: 1,
+                clip: CustomSurfaceRect { column: 0, row: 0, width: 20, height: 1 },
+                origin: CustomSurfacePoint { column: 0, row: 0 },
+                profile: String::from(DEFAULT_UNICODE_PROFILE.id),
+                cells: vec![CustomSurfaceCellInput {
+                    column: 0,
+                    row: 0,
+                    text: String::from("ab"),
+                    text_utf16: "ab".encode_utf16().collect(),
+                    style: None,
+                    semantic_owner: None,
+                    hit_owner: None,
+                }],
+                runs: Vec::new(),
+                limits: CustomSurfaceLimits {
+                    max_cells: 32,
+                    max_output_spans: 64,
+                    max_runs: 32,
+                    max_text_bytes: 1024,
+                    max_text_units: 1024,
+                },
+            })
+            .expect_err("engine shape failure");
+        assert_eq!(error.code(), "cell_surface.invalid_shape");
+
+        let napi_error: NapiError = error.into();
+        assert_eq!(napi_error.status, Status::InvalidArg);
+        assert!(napi_error.reason.starts_with("cell_surface.invalid_shape: "));
+        session.dispose_handle().expect("dispose custom surface test session");
     }
 
     #[test]

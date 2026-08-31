@@ -93,10 +93,23 @@ mod tests {
 
     #[test]
     fn cell_surface_error_codes_are_stable_and_language_neutral() {
-        let error = CellSurfaceError::new(CellSurfaceErrorKind::InvalidStyle);
+        let categories = [
+            (CellSurfaceErrorKind::InvalidShape, "cell_surface.invalid_shape"),
+            (CellSurfaceErrorKind::InvalidBounds, "cell_surface.invalid_bounds"),
+            (CellSurfaceErrorKind::InvalidContinuation, "cell_surface.invalid_continuation"),
+            (CellSurfaceErrorKind::InvalidStyle, "cell_surface.invalid_style"),
+            (CellSurfaceErrorKind::InvalidCursor, "cell_surface.invalid_cursor"),
+            (CellSurfaceErrorKind::InvalidLimit, "cell_surface.invalid_limit"),
+            (CellSurfaceErrorKind::LimitExceeded, "cell_surface.limit_exceeded"),
+            (CellSurfaceErrorKind::ArithmeticOverflow, "cell_surface.arithmetic_overflow"),
+        ];
 
-        assert_eq!(error.kind(), CellSurfaceErrorKind::InvalidStyle);
-        assert_eq!(error.code(), "cell_surface.invalid_style");
-        assert_eq!(ProtocolError::from(error).to_string(), "cell_surface.invalid_style");
+        for (kind, code) in categories {
+            let error = CellSurfaceError::new(kind);
+
+            assert_eq!(error.kind(), kind);
+            assert_eq!(error.code(), code);
+            assert_eq!(ProtocolError::from(error).to_string(), code);
+        }
     }
 }
