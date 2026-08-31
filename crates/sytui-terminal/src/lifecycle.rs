@@ -5,8 +5,9 @@ use crate::output::{
     STRING_TERMINATOR,
 };
 use crate::{
-    Key, KeyParseError, PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError,
-    TerminalPlatform, TerminalSize, parse_key,
+    Key, KeyParseError, PlatformError, ProbeCoordinator, ProbeLimitError, ProbeMode, ProbeRequest,
+    ProbeToken, TerminalCapabilities, TerminalIo, TerminalIoError, TerminalPlatform, TerminalSize,
+    parse_key,
 };
 
 /// Explicit states used by a terminal session.
@@ -47,6 +48,8 @@ pub enum Operation {
     SynchronizedOutput,
     /// Change cursor visibility.
     Cursor,
+    /// Admit or update a capability probe.
+    Probe,
 }
 
 /// Bounds applied to one repaint write so input work can regain ownership.
@@ -197,6 +200,8 @@ pub enum SessionError {
     WriteLimitExceeded { bytes: usize, writes: usize },
     /// A repaint was cancelled after output had started.
     WriteCancelled,
+    /// A capability probe exceeded its bounded resource policy.
+    Probe(ProbeLimitError),
 }
 
 impl fmt::Display for OpenError {
@@ -248,6 +253,7 @@ impl fmt::Display for SessionError {
                 )
             }
             Self::WriteCancelled => formatter.write_str("terminal write cancelled"),
+            Self::Probe(error) => write!(formatter, "terminal capability probe rejected: {error}"),
         }
     }
 }
@@ -264,6 +270,7 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     intent: RestoreIntent,
     control_retry: u8,
     output: OutputState,
+    probes: ProbeCoordinator,
 }
 
 impl<IO, PLATFORM> TerminalSession<IO, PLATFORM>
@@ -323,6 +330,7 @@ where
             intent,
             control_retry: 0,
             output: OutputState::default(),
+            probes: ProbeCoordinator::default(),
         })
     }
 
@@ -352,6 +360,7 @@ where
             intent: RestoreIntent::default(),
             control_retry: 0,
             output: OutputState::default(),
+            probes: ProbeCoordinator::default(),
         })
     }
 
@@ -377,6 +386,213 @@ where
     #[must_use]
     pub const fn capabilities(&self) -> TerminalCapabilities {
         self.capabilities
+    }
+
+    /// Returns the probe output mode. Failed probe operations always leave it
+    /// in conservative cell mode.
+    #[must_use]
+    pub const fn probe_mode(&self) -> ProbeMode {
+        self.probes.mode()
+    }
+
+    /// Returns the active probe count.
+    #[must_use]
+    pub fn outstanding_probes(&self) -> usize {
+        self.probes.outstanding()
+    }
+
+    /// Starts one bounded capability probe for this session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::InvalidState`] when the session is inactive or
+    /// [`SessionError::Probe`] when the request exceeds its resource policy.
+    pub fn start_probe(
+        &mut self,
+        request: ProbeRequest,
+        at_ms: u64,
+    ) -> Result<ProbeToken, SessionError> {
+        self.ensure_probe_active()?;
+        self.probes.admit(request, at_ms).map_err(|error| self.probe_error(error))
+    }
+
+    /// Validates a query for an active probe before encoding or writing it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Probe`] when the token is stale or the query is
+    /// too large.
+    pub fn admit_probe_query(
+        &mut self,
+        token: ProbeToken,
+        payload: &[u8],
+    ) -> Result<(), SessionError> {
+        self.ensure_probe_active()?;
+        self.probes.admit_query(token, payload).map_err(|error| self.probe_error(error))
+    }
+
+    /// Validates an image query for an active probe before retaining or
+    /// encoding its payload.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Probe`] when the token is stale or the payload
+    /// is too large.
+    pub fn admit_probe_image_query(
+        &mut self,
+        token: ProbeToken,
+        payload: &[u8],
+    ) -> Result<(), SessionError> {
+        self.ensure_probe_active()?;
+        self.probes.admit_image_query(token, payload).map_err(|error| self.probe_error(error))
+    }
+
+    /// Admits and writes one query for an active probe.
+    ///
+    /// The query is checked before the output adapter can copy or encode it.
+    /// An output failure cancels the probe and leaves cell mode selected.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Probe`] when query admission fails or the
+    /// corresponding output error when the terminal write fails.
+    pub fn write_probe_query(
+        &mut self,
+        token: ProbeToken,
+        payload: &[u8],
+    ) -> Result<WriteReceipt, SessionError> {
+        self.admit_probe_query(token, payload)?;
+        let result = self.write_frame_with_policy(
+            payload,
+            WritePolicy::new(payload.len(), payload.len().max(1)),
+        );
+        if result.is_err() {
+            let _ = self.probes.cancel(token);
+            self.probes.use_cell_mode();
+        }
+        result
+    }
+
+    /// Admits and writes one image query for an active probe.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Probe`] when image admission fails or the
+    /// corresponding output error when the terminal write fails.
+    pub fn write_probe_image_query(
+        &mut self,
+        token: ProbeToken,
+        payload: &[u8],
+    ) -> Result<WriteReceipt, SessionError> {
+        self.admit_probe_image_query(token, payload)?;
+        let result = self.write_frame_with_policy(
+            payload,
+            WritePolicy::new(payload.len(), payload.len().max(1)),
+        );
+        if result.is_err() {
+            let _ = self.probes.cancel(token);
+            self.probes.use_cell_mode();
+        }
+        result
+    }
+
+    /// Accounts for one bounded parser reply before parsing or copying it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Probe`] when the token, reply, fields, deadline,
+    /// or startup budget is invalid.
+    pub fn admit_probe_reply(
+        &mut self,
+        token: ProbeToken,
+        reply_bytes: usize,
+        reply_fields: usize,
+        at_ms: u64,
+    ) -> Result<(), SessionError> {
+        self.ensure_probe_active()?;
+        self.probes
+            .admit_reply(token, reply_bytes, reply_fields, at_ms)
+            .map_err(|error| self.probe_error(error))
+    }
+
+    /// Accounts for one parsed reply field before appending it to a reply.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Probe`] when the field or its probe token is
+    /// outside the configured limits.
+    pub fn admit_probe_reply_field(
+        &mut self,
+        token: ProbeToken,
+        field_bytes: usize,
+        at_ms: u64,
+    ) -> Result<(), SessionError> {
+        self.ensure_probe_active()?;
+        self.probes
+            .admit_reply_field(token, field_bytes, at_ms)
+            .map_err(|error| self.probe_error(error))
+    }
+
+    /// Consumes one finite retry allowance for an active probe.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Probe`] when retry or startup limits are spent.
+    pub fn retry_probe(&mut self, token: ProbeToken, at_ms: u64) -> Result<(), SessionError> {
+        self.ensure_probe_active()?;
+        self.probes.retry(token, at_ms).map_err(|error| self.probe_error(error))
+    }
+
+    /// Expires probes whose deadlines have passed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Probe`] when time moves backwards or the probe
+    /// coordinator is closed.
+    pub fn expire_probes(&mut self, at_ms: u64) -> Result<Vec<ProbeToken>, SessionError> {
+        self.ensure_probe_active()?;
+        self.probes.expire(at_ms).map_err(|error| self.probe_error(error))
+    }
+
+    /// Completes one active probe and releases its slot.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Probe`] for a stale token.
+    pub fn complete_probe(&mut self, token: ProbeToken) -> Result<(), SessionError> {
+        self.ensure_probe_active()?;
+        self.probes.complete(token).map_err(|error| self.probe_error(error))
+    }
+
+    /// Cancels one active probe and releases its slot.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Probe`] for a stale token.
+    pub fn cancel_probe(&mut self, token: ProbeToken) -> Result<(), SessionError> {
+        self.ensure_probe_active()?;
+        self.probes.cancel(token).map_err(|error| self.probe_error(error))
+    }
+
+    /// Retains one bounded diagnostic from the probe parser.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Probe`] when diagnostic retention is full.
+    pub fn retain_probe_diagnostic(&mut self, diagnostic: &[u8]) -> Result<(), SessionError> {
+        self.ensure_probe_active()?;
+        self.probes.retain_diagnostic(diagnostic).map_err(|error| self.probe_error(error))
+    }
+
+    /// Drains diagnostics retained by the probe parser.
+    #[must_use]
+    pub fn drain_probe_diagnostics(&mut self) -> Vec<Vec<u8>> {
+        self.probes.drain_diagnostics()
+    }
+
+    /// Marks validated capability evidence as eligible for optional output.
+    pub fn mark_probe_enhanced(&mut self) {
+        self.probes.mark_enhanced();
     }
 
     /// Returns the last successfully observed terminal size.
@@ -660,6 +876,7 @@ where
             return Ok(RestoreOutcome::AlreadyRestored);
         }
 
+        self.probes.close();
         self.state = LifecycleState::Restoring;
         let mut alternate_screen = None;
         let mut raw_mode = None;
@@ -706,6 +923,20 @@ where
             Ok(())
         } else {
             Err(SessionError::InvalidState { operation, state: self.state })
+        }
+    }
+
+    fn probe_error(&mut self, error: ProbeLimitError) -> SessionError {
+        self.probes.use_cell_mode();
+        SessionError::Probe(error)
+    }
+
+    fn ensure_probe_active(&mut self) -> Result<(), SessionError> {
+        if self.state == LifecycleState::Active {
+            Ok(())
+        } else {
+            self.probes.use_cell_mode();
+            Err(SessionError::InvalidState { operation: Operation::Probe, state: self.state })
         }
     }
 
