@@ -4,8 +4,8 @@
 )]
 
 use sytui_engine::{
-    AnsiEncodeOptions, Engine, EngineErrorKind, FramePipelineError, FramePipelineOptions,
-    LayoutErrorKind, LayoutOverlay, LayoutRect, LayoutViewport,
+    AnsiEncodeOptions, CellRole, DiffOperation, Engine, EngineErrorKind, FramePipelineError,
+    FramePipelineOptions, LayoutErrorKind, LayoutOverlay, LayoutRect, LayoutViewport,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -57,7 +57,21 @@ fn one_revision_publishes_cells_diff_and_ansi_together() {
     let frame = engine.commit_frame(8).expect("frame");
     assert_eq!(frame.revision(), engine.revision());
     assert_eq!(frame.screen().columns(), 8);
+    assert_eq!(frame.screen().rows(), 1);
+    assert_eq!(frame.screen().text_at(0, 0), Some("r"));
+    assert_eq!(frame.screen().text_at(0, 4), Some("y"));
+    assert_eq!(frame.screen().cell(0, 5).expect("empty cell").role(), CellRole::Empty);
     assert!(!frame.diff().is_noop());
+    assert_eq!(frame.diff().operation_count(), 5);
+    assert!(matches!(
+        frame.diff().operations().first(),
+        Some(DiffOperation::ReplaceSpan(replacement))
+            if replacement.row == 0
+                && replacement.column == 0
+                && replacement.old_width == 0
+                && replacement.new.as_ref().is_some_and(|patch| patch.text.as_ref() == "r")
+    ));
+    assert_eq!(frame.ansi().spans().len(), 5);
     assert!(frame.ansi().as_str().starts_with("\x1b[2J\x1b[H"));
 }
 

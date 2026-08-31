@@ -38,6 +38,7 @@ fn visual_layer_and_paint_order_are_deterministic() {
     assert_eq!(composed.screen().text_at(0, 0), Some("O"));
     assert_eq!(composed.screen().text_at(0, 1), Some("V"));
     assert_eq!(composed.screen().cell(0, 0).expect("cell").style().id(), 2);
+    assert_eq!(composed.screen().text_at(0, 2), Some("s"));
     assert_eq!(composed.screen().text_at(0, 3), Some("e"));
 }
 

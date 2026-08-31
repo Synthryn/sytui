@@ -4,8 +4,8 @@
 )]
 
 use sytui_engine::{
-    DiffOperation, ScreenBuffer, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle,
-    default_unicode_profile, diff_frames,
+    CursorShape, DiffOperation, ScreenBuffer, TextCursor, TextLayoutOptions, TextRun,
+    TextRunBuffer, TextSelection, TextStyle, default_unicode_profile, diff_frames,
 };
 
 fn screen(value: &str, columns: usize, style: u64) -> ScreenBuffer {
@@ -13,6 +13,20 @@ fn screen(value: &str, columns: usize, style: u64) -> ScreenBuffer {
     let frame = TextRunBuffer::new(&[run], default_unicode_profile())
         .expect("text buffer")
         .layout(columns, TextLayoutOptions::default())
+        .expect("text frame");
+    ScreenBuffer::from_frame(&frame).expect("screen")
+}
+
+fn screen_with_options(
+    value: &str,
+    columns: usize,
+    style: u64,
+    options: TextLayoutOptions,
+) -> ScreenBuffer {
+    let run = TextRun::new(value, TextStyle::new(style)).expect("bounded run");
+    let frame = TextRunBuffer::new(&[run], default_unicode_profile())
+        .expect("text buffer")
+        .layout(columns, options)
         .expect("text frame");
     ScreenBuffer::from_frame(&frame).expect("screen")
 }
@@ -49,6 +63,47 @@ fn wide_span_changes_remain_atomic() {
     };
     assert_eq!((replacement.column, replacement.old_width), (0, 2));
     assert_eq!(replacement.new.as_ref().expect("new glyph").width, 1);
+}
+
+#[test]
+fn metadata_only_changes_emit_one_atomic_replacement() {
+    let before = screen("a界", 4, 1);
+    let after = screen_with_options(
+        "a界",
+        4,
+        1,
+        TextLayoutOptions {
+            selection: Some(TextSelection::new(1, 4).expect("selection")),
+            cursor: Some(TextCursor::new(1, CursorShape::Underline, true)),
+        },
+    );
+    let diff = diff_frames(Some(&before), &after).expect("diff");
+
+    assert_eq!(diff.operation_count(), 1);
+    let DiffOperation::ReplaceSpan(replacement) = &diff.operations()[0] else {
+        panic!("expected replacement")
+    };
+    assert_eq!((replacement.row, replacement.column, replacement.old_width), (0, 1, 2));
+    let patch = replacement.new.as_ref().expect("metadata patch");
+    assert_eq!(patch.text.as_ref(), "界");
+    assert_eq!(patch.width, 2);
+    assert_eq!(patch.style, TextStyle::new(1));
+    assert!(patch.selected);
+    assert!(patch.cursor);
+}
+
+#[test]
+fn clearing_a_wide_span_reports_its_complete_old_width() {
+    let before = screen("界", 3, 1);
+    let after = screen("", 3, 1);
+    let diff = diff_frames(Some(&before), &after).expect("diff");
+
+    assert_eq!(diff.operation_count(), 1);
+    let DiffOperation::ReplaceSpan(replacement) = &diff.operations()[0] else {
+        panic!("expected replacement")
+    };
+    assert_eq!((replacement.row, replacement.column, replacement.old_width), (0, 0, 2));
+    assert!(replacement.new.is_none());
 }
 
 #[test]

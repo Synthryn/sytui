@@ -4,8 +4,8 @@
 )]
 
 use sytui_engine::{
-    CellRole, ScreenBuffer, ScreenBufferError, TextLayoutOptions, TextRun, TextRunBuffer,
-    TextStyle, default_unicode_profile,
+    CellRole, CursorShape, ScreenBuffer, ScreenBufferError, TextCursor, TextLayoutOptions, TextRun,
+    TextRunBuffer, TextSelection, TextStyle, default_unicode_profile,
 };
 
 fn frame(value: &str, columns: usize, style: u64) -> sytui_engine::TextFrame {
@@ -21,6 +21,9 @@ fn screen_writes_styled_heads_and_shared_continuations_without_cell_text() {
     let text = frame("a界", 4, 9);
     let screen = ScreenBuffer::from_frame(&text).expect("screen");
 
+    assert_eq!(text.cells()[0].text(), Some("a"));
+    assert_eq!(text.cells()[1].text(), Some("界"));
+    assert_eq!(text.cells()[2].text(), None);
     let head = screen.cell(0, 1).expect("wide head");
     let continuation = screen.cell(0, 2).expect("continuation");
     assert_eq!(head.role(), CellRole::Head);
@@ -29,6 +32,32 @@ fn screen_writes_styled_heads_and_shared_continuations_without_cell_text() {
     assert_eq!(head.glyph_id(), continuation.glyph_id());
     assert_eq!(screen.cell_text(head), Some("界"));
     assert_eq!(screen.cell_text(continuation), Some("界"));
+}
+
+#[test]
+fn screen_preserves_selection_and_cursor_metadata_on_grapheme_cells() {
+    let run = TextRun::new("a界", TextStyle::new(9)).expect("bounded run");
+    let frame = TextRunBuffer::new(&[run], default_unicode_profile())
+        .expect("text buffer")
+        .layout(
+            4,
+            TextLayoutOptions {
+                selection: Some(TextSelection::new(1, 4).expect("selection")),
+                cursor: Some(TextCursor::new(1, CursorShape::Underline, true)),
+            },
+        )
+        .expect("text frame");
+    let screen = ScreenBuffer::from_frame(&frame).expect("screen");
+
+    for column in [1, 2] {
+        let cell = screen.cell(0, column).expect("selected wide cell");
+        assert!(cell.selected());
+        assert!(cell.cursor());
+        assert_eq!(cell.glyph_id(), screen.cell(0, 1).expect("wide head").glyph_id());
+    }
+    assert!(!screen.cell(0, 0).expect("unselected cell").selected());
+    assert!(!screen.cell(0, 0).expect("uncursored cell").cursor());
+    assert_eq!(screen.cell(0, 1).expect("wide cell").style(), TextStyle::new(9));
 }
 
 #[test]
