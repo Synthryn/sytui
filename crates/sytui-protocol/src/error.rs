@@ -164,6 +164,84 @@ impl fmt::Display for ValueError {
 
 impl core::error::Error for ValueError {}
 
+/// The stable category for a raw cell-surface admission failure.
+///
+/// These categories are deliberately independent of the native language and
+/// of the diagnostic text attached by an engine.  Bindings can use the code
+/// when they need to branch on an error without parsing human-readable text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellSurfaceErrorKind {
+    /// The cell array or its dimensions have an invalid shape.
+    InvalidShape,
+    /// A coordinate, rectangle, or span exceeds the surface bounds.
+    InvalidBounds,
+    /// Grapheme or continuation metadata is inconsistent.
+    InvalidContinuation,
+    /// Style metadata is invalid or unsupported.
+    InvalidStyle,
+    /// Cursor metadata is outside the admitted surface.
+    InvalidCursor,
+    /// A configured limit is zero or outside the native limit.
+    InvalidLimit,
+    /// A valid limit was exceeded by admitted content.
+    LimitExceeded,
+    /// Checked coordinate or budget arithmetic overflowed.
+    ArithmeticOverflow,
+}
+
+impl CellSurfaceErrorKind {
+    /// Return the stable language-neutral error code.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::InvalidShape => "cell_surface.invalid_shape",
+            Self::InvalidBounds => "cell_surface.invalid_bounds",
+            Self::InvalidContinuation => "cell_surface.invalid_continuation",
+            Self::InvalidStyle => "cell_surface.invalid_style",
+            Self::InvalidCursor => "cell_surface.invalid_cursor",
+            Self::InvalidLimit => "cell_surface.invalid_limit",
+            Self::LimitExceeded => "cell_surface.limit_exceeded",
+            Self::ArithmeticOverflow => "cell_surface.arithmetic_overflow",
+        }
+    }
+}
+
+impl fmt::Display for CellSurfaceErrorKind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.code())
+    }
+}
+
+/// A structured raw cell-surface error without native memory-layout details.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CellSurfaceError {
+    kind: CellSurfaceErrorKind,
+}
+
+impl CellSurfaceError {
+    /// Construct an error with the supplied stable category.
+    pub const fn new(kind: CellSurfaceErrorKind) -> Self {
+        Self { kind }
+    }
+
+    /// Return the stable category of the error.
+    pub const fn kind(self) -> CellSurfaceErrorKind {
+        self.kind
+    }
+
+    /// Return the stable language-neutral error code.
+    pub const fn code(self) -> &'static str {
+        self.kind.code()
+    }
+}
+
+impl fmt::Display for CellSurfaceError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.code())
+    }
+}
+
+impl core::error::Error for CellSurfaceError {}
+
 /// A revision string or compatibility check was invalid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RevisionError {
@@ -197,6 +275,7 @@ pub enum ProtocolError {
     Value(ValueError),
     Revision(RevisionError),
     Codec(CodecError),
+    CellSurface(CellSurfaceError),
 }
 
 impl fmt::Display for ProtocolError {
@@ -206,6 +285,7 @@ impl fmt::Display for ProtocolError {
             Self::Value(error) => error.fmt(formatter),
             Self::Revision(error) => error.fmt(formatter),
             Self::Codec(error) => error.fmt(formatter),
+            Self::CellSurface(error) => error.fmt(formatter),
         }
     }
 }
@@ -233,6 +313,12 @@ impl From<RevisionError> for ProtocolError {
 impl From<CodecError> for ProtocolError {
     fn from(error: CodecError) -> Self {
         Self::Codec(error)
+    }
+}
+
+impl From<CellSurfaceError> for ProtocolError {
+    fn from(error: CellSurfaceError) -> Self {
+        Self::CellSurface(error)
     }
 }
 

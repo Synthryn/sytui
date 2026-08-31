@@ -1338,12 +1338,22 @@ fn execute_commit(
     pending: PendingCommit,
     cancel: &Arc<AtomicBool>,
 ) {
-    #[cfg(test)]
-    runtime.wait_for_render_release();
-
     let full_frame = pending.context.full_frame;
     let recovery_for = pending.recovery_for;
     let transaction = pending.transaction;
+    if commit_is_stale(state, transaction, &pending.context) {
+        publish_worker_outcome(
+            state,
+            signal,
+            notifier,
+            WorkerOutcome::StaleCommit { transaction, recovery: recovery_for.is_some() },
+        );
+        return;
+    }
+
+    #[cfg(test)]
+    runtime.wait_for_render_release();
+
     let mut candidate = runtime.engine.clone();
     if full_frame {
         candidate.reset_frame_baseline();
@@ -1455,7 +1465,6 @@ fn execute_commit(
                 refresh_completed_input_witness(&mut guard, &candidate, transaction, context);
             }
         } else {
-            // A successor only retags input and resize work still queued after it.
             refresh_pending_input_witness(&mut guard, &candidate, transaction, &applied_context);
         }
         runtime.engine = candidate;
@@ -1631,6 +1640,10 @@ fn refresh_pending_input_witness(
     }
 }
 
+fn commit_order(transaction: u64, context: &CommitContext) -> (u64, u64, u64, u64) {
+    (context.session_generation, context.root_epoch, context.scene_revision, transaction)
+}
+
 fn refresh_completed_input_witness(
     state: &mut SessionState,
     engine: &Engine,
@@ -1652,6 +1665,45 @@ enum WorkerOutcome {
     Startup { error: BindingError },
     Commit { error: BindingError, transaction: u64, full_frame: bool },
     Output { error: BindingError, transaction: u64, full_frame: bool },
+    StaleCommit { transaction: u64, recovery: bool },
+}
+
+fn stale_commit_error() -> BindingError {
+    BindingError::invalid_state(
+        "native commit is stale after a newer commit was applied; submit a new commit",
+    )
+}
+
+fn commit_is_stale(
+    state: &Arc<Mutex<SessionState>>,
+    transaction: u64,
+    context: &CommitContext,
+) -> bool {
+    state.lock().ok().is_some_and(|guard| {
+        guard.last_applied_commit.as_ref().is_some_and(|applied| {
+            commit_is_stale_order(transaction, context, applied.transaction, &applied.context)
+        })
+    })
+}
+
+fn commit_is_stale_order(
+    transaction: u64,
+    context: &CommitContext,
+    applied_transaction: u64,
+    applied_context: &CommitContext,
+) -> bool {
+    if context.session_generation != applied_context.session_generation {
+        return context.session_generation < applied_context.session_generation;
+    }
+    // Legacy `commit` admissions carry zero scene and root witnesses. Keep
+    // those ordered by their transaction while retaining full witness order
+    // for contextual admissions.
+    if context.scene_revision == 0 && context.root_epoch == 0
+        || applied_context.scene_revision == 0 && applied_context.root_epoch == 0
+    {
+        return transaction < applied_transaction;
+    }
+    commit_order(transaction, context) < commit_order(applied_transaction, applied_context)
 }
 
 fn publish_output_failure(
@@ -1684,14 +1736,25 @@ fn publish_worker_outcome(
         preserve_work,
         transaction,
         full_frame,
+        clear_output,
     ) = match outcome {
-        WorkerOutcome::Startup { error } => (error, false, None, true, false, None, false),
+        WorkerOutcome::Startup { error } => (error, false, None, true, false, None, false, true),
         WorkerOutcome::Commit { error, transaction, full_frame } => {
-            (error, false, Some(true), full_frame, !full_frame, Some(transaction), full_frame)
+            (error, false, Some(true), full_frame, !full_frame, Some(transaction), full_frame, true)
         }
         WorkerOutcome::Output { error, transaction, full_frame } => {
-            (error, true, Some(true), full_frame, !full_frame, Some(transaction), full_frame)
+            (error, true, Some(true), full_frame, !full_frame, Some(transaction), full_frame, true)
         }
+        WorkerOutcome::StaleCommit { transaction, recovery } => (
+            stale_commit_error(),
+            false,
+            Some(true),
+            false,
+            true,
+            Some(transaction),
+            recovery,
+            false,
+        ),
     };
     let Ok(_dispatch) = notifier.dispatch.lock() else { return };
     let ready_edge = {
@@ -1719,7 +1782,9 @@ fn publish_worker_outcome(
         if full_frame {
             guard.full_frame_pending = false;
         }
-        guard.output.clear();
+        if clear_output {
+            guard.output.clear();
+        }
         let ready_edge = !guard.has_ready_work();
         let (canceled_commits, canceled_input) = if preserve_work {
             (Vec::new(), Vec::new())
@@ -2267,6 +2332,24 @@ impl NativeSession {
     }
 
     #[cfg(test)]
+    pub(super) fn with_event_limit_and_headless_render_and_output_failure_hooks(
+        event_limit: usize,
+        render_delay_hook: Arc<RenderDelayHook>,
+        output_failure_hook: Arc<OutputFailureHook>,
+    ) -> Self {
+        Self::with_event_limit_and_hook(
+            NativeTerminalMode::Headless,
+            event_limit,
+            None,
+            Some(render_delay_hook),
+            Some(output_failure_hook),
+            None,
+            None,
+            None,
+        )
+    }
+
+    #[cfg(test)]
     pub(super) fn with_event_limit_and_startup_error(
         event_limit: usize,
         startup_error: BindingError,
@@ -2526,7 +2609,8 @@ impl NativeSession {
             }
             state.ensure_worker_available()?;
         }
-        render_custom_surface(input).map_err(|error| BindingError::invalid_input(error.to_string()))
+        render_custom_surface(input)
+            .map_err(|error| BindingError::cell_surface(error.kind(), error.message()))
     }
 
     pub(super) fn drain_events_handle(&self, maximum: u32) -> BindingResult<Vec<NativeEvent>> {

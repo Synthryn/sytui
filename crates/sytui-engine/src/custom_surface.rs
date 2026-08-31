@@ -7,6 +7,9 @@
 use std::{collections::BTreeMap, fmt};
 
 use crate::{UnicodeClusterKind, UnicodeProfile, unicode_profile};
+use sytui_protocol::{CellSurfaceError, CellSurfaceErrorKind};
+
+pub use sytui_protocol::CellSurfaceErrorKind as CustomSurfaceErrorKind;
 
 /// Maximum coordinate and viewport dimension accepted by this seam.
 pub const MAX_CUSTOM_SURFACE_DIMENSION: i32 = 32_768;
@@ -238,6 +241,42 @@ pub enum CustomSurfaceError {
     InvalidInput(String),
     /// The request exceeds a configured resource bound.
     LimitExceeded(String),
+    /// A boundary invariant with a stable protocol category was violated.
+    Structured { kind: CellSurfaceErrorKind, message: String },
+}
+
+impl CustomSurfaceError {
+    fn structured(kind: CellSurfaceErrorKind, message: impl Into<String>) -> Self {
+        Self::Structured { kind, message: message.into() }
+    }
+
+    /// Return the stable protocol category for this admission failure.
+    pub const fn kind(&self) -> CellSurfaceErrorKind {
+        match self {
+            Self::InvalidInput(_) => CellSurfaceErrorKind::InvalidShape,
+            Self::LimitExceeded(_) => CellSurfaceErrorKind::LimitExceeded,
+            Self::Structured { kind, .. } => *kind,
+        }
+    }
+
+    /// Return the stable protocol code for this admission failure.
+    pub const fn code(&self) -> &'static str {
+        self.kind().code()
+    }
+
+    /// Return the human-readable diagnostic without its compatibility prefix.
+    pub fn message(&self) -> &str {
+        match self {
+            Self::InvalidInput(message)
+            | Self::LimitExceeded(message)
+            | Self::Structured { message, .. } => message,
+        }
+    }
+
+    /// Return the language-neutral protocol representation of this failure.
+    pub const fn protocol_error(&self) -> CellSurfaceError {
+        CellSurfaceError::new(self.kind())
+    }
 }
 
 impl fmt::Display for CustomSurfaceError {
@@ -246,6 +285,12 @@ impl fmt::Display for CustomSurfaceError {
             Self::InvalidInput(message) => write!(formatter, "invalid custom surface: {message}"),
             Self::LimitExceeded(message) => {
                 write!(formatter, "custom surface limit exceeded: {message}")
+            }
+            Self::Structured { kind, message } if *kind == CellSurfaceErrorKind::LimitExceeded => {
+                write!(formatter, "custom surface limit exceeded: {message}")
+            }
+            Self::Structured { message, .. } => {
+                write!(formatter, "invalid custom surface: {message}")
             }
         }
     }
@@ -286,32 +331,44 @@ impl NativeState {
     ) -> Result<(), CustomSurfaceError> {
         self.text_units =
             self.text_units.checked_add(text.encode_utf16().count()).ok_or_else(|| {
-                CustomSurfaceError::LimitExceeded(String::from("text unit budget overflowed"))
+                CustomSurfaceError::structured(
+                    CellSurfaceErrorKind::ArithmeticOverflow,
+                    "text unit budget overflowed",
+                )
             })?;
         if self.text_units > limits.max_text_units {
-            return Err(CustomSurfaceError::LimitExceeded(format!(
-                "text units {} > {}",
-                self.text_units, limits.max_text_units
-            )));
+            return Err(CustomSurfaceError::structured(
+                CellSurfaceErrorKind::LimitExceeded,
+                format!("text units {} > {}", self.text_units, limits.max_text_units),
+            ));
         }
         self.text_bytes = self.text_bytes.checked_add(text.len()).ok_or_else(|| {
-            CustomSurfaceError::LimitExceeded(String::from("text byte budget overflowed"))
+            CustomSurfaceError::structured(
+                CellSurfaceErrorKind::ArithmeticOverflow,
+                "text byte budget overflowed",
+            )
         })?;
         if self.text_bytes > limits.max_text_bytes {
-            return Err(CustomSurfaceError::LimitExceeded(format!(
-                "text bytes {} > {}",
-                self.text_bytes, limits.max_text_bytes
-            )));
+            return Err(CustomSurfaceError::structured(
+                CellSurfaceErrorKind::LimitExceeded,
+                format!("text bytes {} > {}", self.text_bytes, limits.max_text_bytes),
+            ));
         }
         Ok(())
     }
 
     fn reserve(&mut self, row: i32, column: i32, width: u32) -> Result<(), CustomSurfaceError> {
         let width = i32::try_from(width).map_err(|_| {
-            CustomSurfaceError::InvalidInput(String::from("visual width exceeds coordinate range"))
+            CustomSurfaceError::structured(
+                CellSurfaceErrorKind::InvalidBounds,
+                "visual width exceeds coordinate range",
+            )
         })?;
         let end = column.checked_add(width).ok_or_else(|| {
-            CustomSurfaceError::InvalidInput(String::from("visual span coordinate overflowed"))
+            CustomSurfaceError::structured(
+                CellSurfaceErrorKind::ArithmeticOverflow,
+                "visual span coordinate overflowed",
+            )
         })?;
         let intervals = self.occupied.entry(row).or_default();
         let overlaps_previous = intervals
@@ -323,9 +380,10 @@ impl NativeState {
             .next()
             .is_some_and(|(occupied_start, _)| *occupied_start < end);
         if overlaps_previous || overlaps_next {
-            return Err(CustomSurfaceError::InvalidInput(format!(
-                "overlapping visual span at {column},{row}"
-            )));
+            return Err(CustomSurfaceError::structured(
+                CellSurfaceErrorKind::InvalidBounds,
+                format!("overlapping visual span at {column},{row}"),
+            ));
         }
         intervals.insert(column, end);
         Ok(())
@@ -337,13 +395,16 @@ impl NativeState {
         limits: CustomSurfaceLimits,
     ) -> Result<(), CustomSurfaceError> {
         self.output_spans = self.output_spans.checked_add(1).ok_or_else(|| {
-            CustomSurfaceError::LimitExceeded(String::from("output span count overflowed"))
+            CustomSurfaceError::structured(
+                CellSurfaceErrorKind::ArithmeticOverflow,
+                "output span count overflowed",
+            )
         })?;
         if self.output_spans > limits.max_output_spans {
-            return Err(CustomSurfaceError::LimitExceeded(format!(
-                "output spans {} > {}",
-                self.output_spans, limits.max_output_spans
-            )));
+            return Err(CustomSurfaceError::structured(
+                CellSurfaceErrorKind::LimitExceeded,
+                format!("output spans {} > {}", self.output_spans, limits.max_output_spans),
+            ));
         }
         // Output text is a separate bounded representation. In particular,
         // a tab is one semantic unit but expands to several visual spaces.
@@ -382,16 +443,18 @@ impl NativeState {
 ///
 /// # Errors
 ///
-/// Returns [`CustomSurfaceError::InvalidInput`] when the request or semantic
-/// content violates a native admission invariant, and
-/// [`CustomSurfaceError::LimitExceeded`] when a configured resource bound is
-/// exceeded.
+/// Returns a [`CustomSurfaceError`] with a stable
+/// [`CellSurfaceErrorKind`] when the request or semantic content violates a
+/// native admission invariant.
 pub fn render_custom_surface(
     input: CustomSurfaceRenderInput,
 ) -> Result<CustomSurfaceRenderOutput, CustomSurfaceError> {
     validate_request(&input)?;
     let profile = unicode_profile(&input.profile).ok_or_else(|| {
-        CustomSurfaceError::InvalidInput(String::from("unsupported Unicode profile"))
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidShape,
+            "unsupported Unicode profile",
+        )
     })?;
 
     let mut state = NativeState::new(&input.profile);
@@ -431,9 +494,10 @@ fn validate_request(input: &CustomSurfaceRenderInput) -> Result<(), CustomSurfac
         || input.limits.max_text_bytes == 0
         || input.limits.max_text_units == 0
     {
-        return Err(CustomSurfaceError::InvalidInput(String::from(
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidLimit,
             "custom surface limits must be non-zero",
-        )));
+        ));
     }
     validate_limit(input.limits.max_cells, MAX_CUSTOM_SURFACE_CELLS, "custom surface cell limit")?;
     validate_limit(input.limits.max_runs, MAX_CUSTOM_SURFACE_RUNS, "custom surface run limit")?;
@@ -458,41 +522,44 @@ fn validate_request(input: &CustomSurfaceRenderInput) -> Result<(), CustomSurfac
 
 fn validate_semantic_content(input: &CustomSurfaceRenderInput) -> Result<(), CustomSurfaceError> {
     if input.cells.len() > input.limits.max_cells {
-        return Err(CustomSurfaceError::LimitExceeded(format!(
-            "cells {} > {}",
-            input.cells.len(),
-            input.limits.max_cells
-        )));
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::LimitExceeded,
+            format!("cells {} > {}", input.cells.len(), input.limits.max_cells),
+        ));
     }
     if input.runs.len() > input.limits.max_runs {
-        return Err(CustomSurfaceError::LimitExceeded(format!(
-            "runs {} > {}",
-            input.runs.len(),
-            input.limits.max_runs
-        )));
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::LimitExceeded,
+            format!("runs {} > {}", input.runs.len(), input.limits.max_runs),
+        ));
     }
     let semantic_entries = input.cells.len().checked_add(input.runs.len()).ok_or_else(|| {
-        CustomSurfaceError::LimitExceeded(String::from("semantic entry count overflowed"))
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "semantic entry count overflowed",
+        )
     })?;
     if semantic_entries > input.limits.max_output_spans {
-        return Err(CustomSurfaceError::LimitExceeded(format!(
-            "semantic entries {} > {}",
-            semantic_entries, input.limits.max_output_spans
-        )));
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::LimitExceeded,
+            format!("semantic entries {} > {}", semantic_entries, input.limits.max_output_spans),
+        ));
     }
 
     let mut text_units = input.profile.encode_utf16().count();
     let mut text_bytes = input.profile.len();
     let mut metadata_bytes = input.profile.len();
     if text_units > input.limits.max_text_units || text_bytes > input.limits.max_text_bytes {
-        return Err(CustomSurfaceError::LimitExceeded(String::from(
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::LimitExceeded,
             "profile exceeds the native text limit",
-        )));
+        ));
     }
     if metadata_bytes > MAX_CUSTOM_SURFACE_METADATA_BYTES {
-        return Err(CustomSurfaceError::LimitExceeded(String::from(
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::LimitExceeded,
             "profile exceeds the native metadata limit",
-        )));
+        ));
     }
     for cell in &input.cells {
         validate_coordinate(cell.column, "cell column")?;
@@ -545,27 +612,34 @@ fn validate_text_budget(
     limits: CustomSurfaceLimits,
 ) -> Result<(), CustomSurfaceError> {
     *text_units = text_units.checked_add(raw_utf16.len()).ok_or_else(|| {
-        CustomSurfaceError::LimitExceeded(String::from("text unit budget overflowed"))
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "text unit budget overflowed",
+        )
     })?;
     if *text_units > limits.max_text_units {
-        return Err(CustomSurfaceError::LimitExceeded(format!(
-            "text units {} > {}",
-            *text_units, limits.max_text_units
-        )));
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::LimitExceeded,
+            format!("text units {} > {}", *text_units, limits.max_text_units),
+        ));
     }
     *text_bytes = text_bytes.checked_add(text.len()).ok_or_else(|| {
-        CustomSurfaceError::LimitExceeded(String::from("text byte budget overflowed"))
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "text byte budget overflowed",
+        )
     })?;
     if *text_bytes > limits.max_text_bytes {
-        return Err(CustomSurfaceError::LimitExceeded(format!(
-            "text bytes {} > {}",
-            *text_bytes, limits.max_text_bytes
-        )));
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::LimitExceeded,
+            format!("text bytes {} > {}", *text_bytes, limits.max_text_bytes),
+        ));
     }
     if !matches_canonical_utf16(text, raw_utf16) {
-        return Err(CustomSurfaceError::InvalidInput(String::from(
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidContinuation,
             "semantic text does not match its raw UTF-16 encoding",
-        )));
+        ));
     }
     Ok(())
 }
@@ -592,37 +666,46 @@ fn add_metadata_budget(
 
 fn checked_metadata_add(total: usize, amount: usize) -> Result<usize, CustomSurfaceError> {
     let total = total.checked_add(amount).ok_or_else(|| {
-        CustomSurfaceError::LimitExceeded(String::from("metadata budget overflowed"))
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "metadata budget overflowed",
+        )
     })?;
     if total > MAX_CUSTOM_SURFACE_METADATA_BYTES {
-        return Err(CustomSurfaceError::LimitExceeded(String::from(
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::LimitExceeded,
             "metadata exceeds the native limit",
-        )));
+        ));
     }
     Ok(total)
 }
 
 fn validate_limit(value: usize, maximum: usize, label: &str) -> Result<(), CustomSurfaceError> {
     if value > maximum {
-        return Err(CustomSurfaceError::LimitExceeded(format!("{label} {value} > {maximum}")));
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidLimit,
+            format!("{label} {value} > {maximum}"),
+        ));
     }
     Ok(())
 }
 
 fn validate_dimension(value: u32, label: &str) -> Result<(), CustomSurfaceError> {
     if value > MAX_CUSTOM_SURFACE_DIMENSION as u32 {
-        return Err(CustomSurfaceError::InvalidInput(format!(
-            "{label} must be in 1..={MAX_CUSTOM_SURFACE_DIMENSION}"
-        )));
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidShape,
+            format!("{label} must be in 1..={MAX_CUSTOM_SURFACE_DIMENSION}"),
+        ));
     }
     Ok(())
 }
 
 fn validate_coordinate(value: i32, label: &str) -> Result<(), CustomSurfaceError> {
     if value.unsigned_abs() > MAX_CUSTOM_SURFACE_DIMENSION as u32 {
-        return Err(CustomSurfaceError::InvalidInput(format!(
-            "{label} is outside the native coordinate bound"
-        )));
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidBounds,
+            format!("{label} is outside the native coordinate bound"),
+        ));
     }
     Ok(())
 }
@@ -635,34 +718,60 @@ fn validate_rect(
     validate_coordinate(rect.column, "clip column")?;
     validate_coordinate(rect.row, "clip row")?;
     if rect.column < 0 || rect.row < 0 {
-        return Err(CustomSurfaceError::InvalidInput(String::from(
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidBounds,
             "clip origin must be inside the viewport",
-        )));
+        ));
     }
     if rect.width > MAX_CUSTOM_SURFACE_DIMENSION as u32
         || rect.height > MAX_CUSTOM_SURFACE_DIMENSION as u32
     {
-        return Err(CustomSurfaceError::InvalidInput(String::from(
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidBounds,
             "clip dimensions exceed the native bound",
-        )));
+        ));
     }
-    let clip_end_column = rect.column.checked_add(i32::try_from(rect.width).map_err(|_| {
-        CustomSurfaceError::InvalidInput(String::from("clip width exceeds coordinate range"))
-    })?);
-    let clip_end_row = rect.row.checked_add(i32::try_from(rect.height).map_err(|_| {
-        CustomSurfaceError::InvalidInput(String::from("clip height exceeds coordinate range"))
-    })?);
+    let clip_width = i32::try_from(rect.width).map_err(|_| {
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "clip width exceeds coordinate range",
+        )
+    })?;
+    let clip_height = i32::try_from(rect.height).map_err(|_| {
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "clip height exceeds coordinate range",
+        )
+    })?;
+    let clip_end_column = rect.column.checked_add(clip_width).ok_or_else(|| {
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "clip column overflowed",
+        )
+    })?;
+    let clip_end_row = rect.row.checked_add(clip_height).ok_or_else(|| {
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "clip row overflowed",
+        )
+    })?;
     let columns = i32::try_from(columns).map_err(|_| {
-        CustomSurfaceError::InvalidInput(String::from("viewport columns exceed coordinate range"))
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "viewport columns exceed coordinate range",
+        )
     })?;
     let rows = i32::try_from(rows).map_err(|_| {
-        CustomSurfaceError::InvalidInput(String::from("viewport rows exceed coordinate range"))
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "viewport rows exceed coordinate range",
+        )
     })?;
-    if clip_end_column.is_none_or(|end| end > columns) || clip_end_row.is_none_or(|end| end > rows)
-    {
-        return Err(CustomSurfaceError::InvalidInput(String::from(
+    if clip_end_column > columns || clip_end_row > rows {
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidBounds,
             "clip must remain inside the viewport",
-        )));
+        ));
     }
     Ok(())
 }
@@ -673,12 +782,17 @@ fn absolute_coordinate(
     row: i32,
 ) -> Result<(i32, i32), CustomSurfaceError> {
     let column = origin.column.checked_add(column).ok_or_else(|| {
-        CustomSurfaceError::InvalidInput(String::from("surface column overflowed"))
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "surface column overflowed",
+        )
     })?;
-    let row = origin
-        .row
-        .checked_add(row)
-        .ok_or_else(|| CustomSurfaceError::InvalidInput(String::from("surface row overflowed")))?;
+    let row = origin.row.checked_add(row).ok_or_else(|| {
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "surface row overflowed",
+        )
+    })?;
     validate_coordinate(column, "surface column")?;
     validate_coordinate(row, "surface row")?;
     Ok((column, row))
@@ -711,24 +825,34 @@ fn render_cell(
     state.malformed_text_clusters =
         state.malformed_text_clusters.saturating_add(decoded.malformed_count);
     let segmented = crate::try_segment_utf8(decoded.text.as_bytes(), profile).map_err(|_| {
-        CustomSurfaceError::InvalidInput(String::from("cell text exceeds native Unicode limits"))
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::LimitExceeded,
+            "cell text exceeds native Unicode limits",
+        )
     })?;
     state.malformed_text_clusters =
         state.malformed_text_clusters.saturating_add(segmented.malformed_count());
     let cluster = segmented.clusters().first().ok_or_else(|| {
-        CustomSurfaceError::InvalidInput(String::from("cell text must contain one grapheme"))
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidShape,
+            "cell text must contain one grapheme",
+        )
     })?;
     if segmented.clusters().len() != 1
         || cluster.kind == UnicodeClusterKind::HardBreak
         || cluster.width == 0
         || cluster.width > 2
     {
-        return Err(CustomSurfaceError::InvalidInput(String::from(
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidShape,
             "cell text must contain one bounded non-breaking grapheme",
-        )));
+        ));
     }
     let width = u32::try_from(cluster.width).map_err(|_| {
-        CustomSurfaceError::InvalidInput(String::from("cell width exceeds native range"))
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidBounds,
+            "cell width exceeds native range",
+        )
     })?;
     let (column, row) = absolute_coordinate(input.origin, cell.column, cell.row)?;
     if !visible(input.clip, column, row, width) {
@@ -772,7 +896,10 @@ fn render_run(
     state.malformed_text_clusters =
         state.malformed_text_clusters.saturating_add(decoded.malformed_count);
     let segmented = crate::try_segment_utf8(decoded.text.as_bytes(), profile).map_err(|_| {
-        CustomSurfaceError::InvalidInput(String::from("run text exceeds native Unicode limits"))
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::LimitExceeded,
+            "run text exceeds native Unicode limits",
+        )
     })?;
     state.malformed_text_clusters =
         state.malformed_text_clusters.saturating_add(segmented.malformed_count());
@@ -804,7 +931,10 @@ fn render_run(
             column = wrap_column;
         }
         let width = u32::try_from(width).map_err(|_| {
-            CustomSurfaceError::InvalidInput(String::from("run width exceeds native range"))
+            CustomSurfaceError::structured(
+                CellSurfaceErrorKind::InvalidBounds,
+                "run width exceeds native range",
+            )
         })?;
         if visible(input.clip, column, row, width) {
             state.reserve(row, column, width)?;
@@ -856,9 +986,10 @@ fn decode_surface_text(
     utf16: &[u16],
 ) -> Result<DecodedSurfaceText, CustomSurfaceError> {
     if !matches_canonical_utf16(fallback, utf16) {
-        return Err(CustomSurfaceError::InvalidInput(String::from(
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidContinuation,
             "semantic text does not match its raw UTF-16 encoding",
-        )));
+        ));
     }
     let mut text = String::new();
     let mut malformed_count: usize = 0;
@@ -870,9 +1001,10 @@ fn decode_surface_text(
                     let code_point =
                         0x1_0000 + ((u32::from(unit) - 0xd800) << 10) + (u32::from(low) - 0xdc00);
                     let character = char::from_u32(code_point).ok_or_else(|| {
-                        CustomSurfaceError::InvalidInput(String::from(
+                        CustomSurfaceError::structured(
+                            CellSurfaceErrorKind::InvalidContinuation,
                             "UTF-16 surrogate pair is outside the Unicode scalar range",
-                        ))
+                        )
                     })?;
                     text.push(character);
                     index += 2;
@@ -891,9 +1023,10 @@ fn decode_surface_text(
             continue;
         }
         let character = char::from_u32(u32::from(unit)).ok_or_else(|| {
-            CustomSurfaceError::InvalidInput(String::from(
+            CustomSurfaceError::structured(
+                CellSurfaceErrorKind::InvalidContinuation,
                 "UTF-16 unit is outside the Unicode range",
-            ))
+            )
         })?;
         text.push(character);
         index += 1;
@@ -1024,7 +1157,10 @@ fn validate_metadata(
 ) -> Result<(), CustomSurfaceError> {
     for owner in [semantic_owner, hit_owner].into_iter().flatten() {
         if owner.is_empty() || owner.len() > MAX_OWNER_LENGTH {
-            return Err(CustomSurfaceError::InvalidInput(String::from("owner is out of range")));
+            return Err(CustomSurfaceError::structured(
+                CellSurfaceErrorKind::InvalidShape,
+                "owner is out of range",
+            ));
         }
         if !owner.bytes().enumerate().all(|(index, byte)| {
             (index == 0 && (byte.is_ascii_alphanumeric() || byte == b'@'))
@@ -1032,28 +1168,32 @@ fn validate_metadata(
                     && (byte.is_ascii_alphanumeric()
                         || matches!(byte, b'@' | b'.' | b'_' | b':' | b'+' | b'/' | b'-')))
         }) {
-            return Err(CustomSurfaceError::InvalidInput(String::from(
+            return Err(CustomSurfaceError::structured(
+                CellSurfaceErrorKind::InvalidShape,
                 "owner is not an identifier",
-            )));
+            ));
         }
     }
     if let Some(style) = style {
         if style.attributes.len() > MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES {
-            return Err(CustomSurfaceError::LimitExceeded(String::from(
+            return Err(CustomSurfaceError::structured(
+                CellSurfaceErrorKind::LimitExceeded,
                 "style attributes exceed the native bound",
-            )));
+            ));
         }
         let mut seen = [false; MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES];
         for attribute in &style.attributes {
             let Some(index) = style_attribute_index(attribute) else {
-                return Err(CustomSurfaceError::InvalidInput(String::from(
+                return Err(CustomSurfaceError::structured(
+                    CellSurfaceErrorKind::InvalidStyle,
                     "style attributes contain an unsupported name",
-                )));
+                ));
             };
             if seen[index] {
-                return Err(CustomSurfaceError::InvalidInput(String::from(
+                return Err(CustomSurfaceError::structured(
+                    CellSurfaceErrorKind::InvalidStyle,
                     "style attributes must be unique",
-                )));
+                ));
             }
             seen[index] = true;
         }
@@ -1082,9 +1222,10 @@ fn style_attribute_index(attribute: &str) -> Option<usize> {
 
 fn validate_color_reference(value: &str, label: &str) -> Result<(), CustomSurfaceError> {
     if value.is_empty() || value.len() > MAX_OWNER_LENGTH {
-        return Err(CustomSurfaceError::InvalidInput(format!(
-            "{label} is not a bounded color reference"
-        )));
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidStyle,
+            format!("{label} is not a bounded color reference"),
+        ));
     }
     let normalized = value.to_ascii_lowercase();
     if normalized == "default"
@@ -1096,12 +1237,18 @@ fn validate_color_reference(value: &str, label: &str) -> Result<(), CustomSurfac
     if !looks_like_color_literal(&normalized) {
         return validate_identifier(value, label);
     }
-    Err(CustomSurfaceError::InvalidInput(format!("{label} is not a supported color reference")))
+    Err(CustomSurfaceError::structured(
+        CellSurfaceErrorKind::InvalidStyle,
+        format!("{label} is not a supported color reference"),
+    ))
 }
 
 fn validate_identifier(value: &str, label: &str) -> Result<(), CustomSurfaceError> {
     if value.is_empty() || value.len() > MAX_OWNER_LENGTH {
-        return Err(CustomSurfaceError::InvalidInput(format!("{label} is out of range")));
+        return Err(CustomSurfaceError::structured(
+            CellSurfaceErrorKind::InvalidStyle,
+            format!("{label} is out of range"),
+        ));
     }
     for (index, byte) in value.bytes().enumerate() {
         let valid = if index == 0 {
@@ -1111,7 +1258,10 @@ fn validate_identifier(value: &str, label: &str) -> Result<(), CustomSurfaceErro
                 || matches!(byte, b'@' | b'.' | b'_' | b':' | b'+' | b'/' | b'-')
         };
         if !valid {
-            return Err(CustomSurfaceError::InvalidInput(format!("{label} is not an identifier")));
+            return Err(CustomSurfaceError::structured(
+                CellSurfaceErrorKind::InvalidStyle,
+                format!("{label} is not an identifier"),
+            ));
         }
     }
     Ok(())
@@ -1302,7 +1452,8 @@ mod tests {
             hit_owner: None,
         });
         let error = render_custom_surface(request).expect_err("multi-grapheme cell");
-        assert!(matches!(error, CustomSurfaceError::InvalidInput(_)));
+        assert_eq!(error.kind(), CellSurfaceErrorKind::InvalidShape);
+        assert_eq!(error.protocol_error().code(), "cell_surface.invalid_shape");
     }
 
     #[test]
@@ -1319,7 +1470,8 @@ mod tests {
             hit_owner: None,
         });
         let error = render_custom_surface(request).expect_err("contradictory UTF-16");
-        assert!(matches!(error, CustomSurfaceError::InvalidInput(_)));
+        assert_eq!(error.kind(), CellSurfaceErrorKind::InvalidContinuation);
+        assert_eq!(error.protocol_error().code(), "cell_surface.invalid_continuation");
 
         let mut request = input(DEFAULT_UNICODE_PROFILE.id, 20, 1);
         request.runs.push(CustomSurfaceRunInput {
@@ -1337,7 +1489,8 @@ mod tests {
             hit_owner: None,
         });
         let error = render_custom_surface(request).expect_err("unsupported color");
-        assert!(matches!(error, CustomSurfaceError::InvalidInput(_)));
+        assert_eq!(error.kind(), CellSurfaceErrorKind::InvalidStyle);
+        assert_eq!(error.protocol_error().code(), "cell_surface.invalid_style");
     }
 
     #[test]
@@ -1362,7 +1515,8 @@ mod tests {
         });
 
         let error = render_custom_surface(request).expect_err("retained metadata bound");
-        assert!(matches!(error, CustomSurfaceError::LimitExceeded(_)));
+        assert_eq!(error.kind(), CellSurfaceErrorKind::LimitExceeded);
+        assert_eq!(error.protocol_error().code(), "cell_surface.limit_exceeded");
     }
 
     #[test]
@@ -1391,9 +1545,29 @@ mod tests {
             },
         ]);
         let error = render_custom_surface(request).expect_err("overlap");
-        assert!(matches!(error, CustomSurfaceError::InvalidInput(_)));
+        assert_eq!(error.kind(), CellSurfaceErrorKind::InvalidBounds);
+        assert_eq!(error.protocol_error().code(), "cell_surface.invalid_bounds");
 
         let malformed = crate::segment_utf8(&[0xc3, 0x28], DEFAULT_UNICODE_PROFILE);
         assert_eq!(malformed.malformed_count(), 1);
+    }
+
+    #[test]
+    fn native_renderer_rejects_invalid_limits_with_a_stable_code() {
+        let mut request = input(DEFAULT_UNICODE_PROFILE.id, 20, 1);
+        request.limits.max_cells = 0;
+
+        let error = render_custom_surface(request).expect_err("zero cell limit");
+        assert_eq!(error.kind(), CellSurfaceErrorKind::InvalidLimit);
+        assert_eq!(error.protocol_error().code(), "cell_surface.invalid_limit");
+    }
+
+    #[test]
+    fn native_renderer_reports_coordinate_arithmetic_overflow() {
+        let error = absolute_coordinate(CustomSurfacePoint { column: i32::MAX, row: 0 }, 1, 0)
+            .expect_err("surface column overflow");
+
+        assert_eq!(error.kind(), CellSurfaceErrorKind::ArithmeticOverflow);
+        assert_eq!(error.protocol_error().code(), "cell_surface.arithmetic_overflow");
     }
 }
