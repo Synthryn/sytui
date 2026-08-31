@@ -977,6 +977,10 @@ pub enum CompositionError {
     MissingReference,
     /// A resource cannot be deleted while a placement still refers to it.
     ResourceInUse,
+    /// A placement cannot be deleted while another placement anchors to it.
+    AnchorInUse,
+    /// Relative placement anchors form a cycle.
+    RelativeCycle,
     /// A placement geometry or relation is invalid.
     InvalidPlacement,
     /// Animation metadata is empty or exceeds the configured bound.
@@ -994,6 +998,8 @@ impl fmt::Display for CompositionError {
             Self::DuplicateId => "composition identifier is already retained",
             Self::MissingReference => "composition reference is not retained",
             Self::ResourceInUse => "graphics resource is still used by a placement",
+            Self::AnchorInUse => "placement is still used as a relative anchor",
+            Self::RelativeCycle => "relative placement anchors form a cycle",
             Self::InvalidPlacement => "placement geometry or relation is invalid",
             Self::InvalidAnimation => "animation metadata is invalid",
             Self::PlaceholderTooLong => "composition placeholder exceeds its byte bound",
@@ -1140,6 +1146,7 @@ impl CompositionModel {
             return Err(CompositionError::DuplicateId);
         }
         self.validate_references(&placement)?;
+        self.validate_relative_graph(&placement)?;
         self.placements.insert(placement.id, placement);
         self.bump_revision();
         Ok(true)
@@ -1159,6 +1166,7 @@ impl CompositionModel {
             return Err(CompositionError::MissingReference);
         }
         self.validate_references(&placement)?;
+        self.validate_relative_graph(&placement)?;
         self.placements.insert(placement.id, placement);
         self.bump_revision();
         Ok(true)
@@ -1179,6 +1187,7 @@ impl CompositionModel {
             self.placements.get(&id).cloned().ok_or(CompositionError::MissingReference)?;
         update.apply(&mut placement)?;
         self.validate_references(&placement)?;
+        self.validate_relative_graph(&placement)?;
         self.placements.insert(id, placement);
         self.bump_revision();
         Ok(true)
@@ -1203,6 +1212,16 @@ impl CompositionModel {
     ///
     /// Returns an error when `id` is unknown.
     pub fn delete_placement(&mut self, id: PlacementId) -> CompositionResult<bool> {
+        if !self.placements.contains_key(&id) {
+            return Err(CompositionError::MissingReference);
+        }
+        if self.placements.values().any(|placement| {
+            placement.relative.is_some_and(|relative| {
+                matches!(relative.anchor, PlacementAnchor::Placement(anchor) if anchor == id)
+            })
+        }) {
+            return Err(CompositionError::AnchorInUse);
+        }
         if self.placements.remove(&id).is_none() {
             return Err(CompositionError::MissingReference);
         }
@@ -1239,6 +1258,51 @@ impl CompositionModel {
             }
         }
         Ok(())
+    }
+
+    fn validate_relative_graph(&self, candidate: &CompositionPlacement) -> CompositionResult<()> {
+        let mut ids = self.placements.keys().copied().collect::<Vec<_>>();
+        if !self.placements.contains_key(&candidate.id) {
+            ids.push(candidate.id);
+        }
+        let mut states = BTreeMap::new();
+        for start in ids {
+            if states.contains_key(&start) {
+                continue;
+            }
+            let mut path = Vec::new();
+            let mut current = start;
+            loop {
+                match states.get(&current) {
+                    Some(true) => return Err(CompositionError::RelativeCycle),
+                    Some(false) => break,
+                    None => {
+                        states.insert(current, true);
+                        path.push(current);
+                    }
+                }
+                let Some(next) = self.relative_anchor(current, candidate) else {
+                    break;
+                };
+                current = next;
+            }
+            for id in path {
+                states.insert(id, false);
+            }
+        }
+        Ok(())
+    }
+
+    fn relative_anchor(
+        &self,
+        id: PlacementId,
+        candidate: &CompositionPlacement,
+    ) -> Option<PlacementId> {
+        let placement = if id == candidate.id { candidate } else { self.placements.get(&id)? };
+        match placement.relative.map(|relative| relative.anchor) {
+            Some(PlacementAnchor::Placement(anchor)) => Some(anchor),
+            Some(PlacementAnchor::Viewport | PlacementAnchor::Resource(_)) | None => None,
+        }
     }
 
     fn bump_revision(&mut self) {
@@ -1322,6 +1386,120 @@ mod tests {
         assert!(model.delete_resource(resource).is_err());
         assert!(model.delete_placement(placement).is_ok());
         assert!(model.delete_resource(resource).is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn dangling_relative_anchor_is_rejected_and_anchor_delete_is_safe() -> CompositionResult<()> {
+        let resource = resource_id(1)?;
+        let anchor = placement_id(1)?;
+        let child = placement_id(2)?;
+        let mut model = CompositionModel::new();
+        assert!(model.insert_resource(GraphicsResource::media(resource)).is_ok());
+
+        let dangling = CompositionPlacement::new(child, resource).with_relative(
+            RelativePlacement::new(PlacementAnchor::Placement(anchor), PlacementOffset::default()),
+        );
+        assert_eq!(model.insert_placement(dangling), Err(CompositionError::MissingReference));
+
+        assert!(model.insert_placement(CompositionPlacement::new(anchor, resource)).is_ok());
+        let child = CompositionPlacement::new(child, resource).with_relative(
+            RelativePlacement::new(PlacementAnchor::Placement(anchor), PlacementOffset::default()),
+        );
+        assert!(model.insert_placement(child).is_ok());
+        assert_eq!(model.delete_placement(anchor), Err(CompositionError::AnchorInUse));
+        assert!(model.placement(anchor).is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn two_and_three_node_relative_cycles_are_rejected_without_mutation() -> CompositionResult<()> {
+        let resource = resource_id(1)?;
+        let first = placement_id(1)?;
+        let second = placement_id(2)?;
+        let third = placement_id(3)?;
+        let mut model = CompositionModel::new();
+        assert!(model.insert_resource(GraphicsResource::media(resource)).is_ok());
+        for id in [first, second, third] {
+            assert!(model.insert_placement(CompositionPlacement::new(id, resource)).is_ok());
+        }
+
+        let first_to_second = PlacementUpdate {
+            relative: Some(Some(RelativePlacement::new(
+                PlacementAnchor::Placement(second),
+                PlacementOffset::default(),
+            ))),
+            ..PlacementUpdate::empty()
+        };
+        assert!(model.update_placement(first, first_to_second).is_ok());
+
+        let replacement = CompositionPlacement::new(second, resource).with_relative(
+            RelativePlacement::new(PlacementAnchor::Placement(first), PlacementOffset::default()),
+        );
+        assert_eq!(model.replace_placement(replacement), Err(CompositionError::RelativeCycle));
+        assert_eq!(model.placement(second).and_then(|item| item.relative), None);
+
+        let second_to_third = PlacementUpdate {
+            relative: Some(Some(RelativePlacement::new(
+                PlacementAnchor::Placement(third),
+                PlacementOffset::default(),
+            ))),
+            ..PlacementUpdate::empty()
+        };
+        assert!(model.update_placement(second, second_to_third).is_ok());
+        let third_to_first = PlacementUpdate {
+            relative: Some(Some(RelativePlacement::new(
+                PlacementAnchor::Placement(first),
+                PlacementOffset::default(),
+            ))),
+            ..PlacementUpdate::empty()
+        };
+        assert_eq!(
+            model.update_placement(third, third_to_first),
+            Err(CompositionError::RelativeCycle)
+        );
+        assert_eq!(model.placement(third).and_then(|item| item.relative), None);
+        Ok(())
+    }
+
+    #[test]
+    fn valid_relative_dag_updates_and_replacements_remain_admitted() -> CompositionResult<()> {
+        let resource = resource_id(1)?;
+        let root = placement_id(1)?;
+        let middle = placement_id(2)?;
+        let leaf = placement_id(3)?;
+        let mut model = CompositionModel::new();
+        assert!(model.insert_resource(GraphicsResource::media(resource)).is_ok());
+        for id in [root, middle, leaf] {
+            assert!(model.insert_placement(CompositionPlacement::new(id, resource)).is_ok());
+        }
+
+        let anchor_update = |anchor| PlacementUpdate {
+            relative: Some(Some(RelativePlacement::new(
+                PlacementAnchor::Placement(anchor),
+                PlacementOffset::default(),
+            ))),
+            ..PlacementUpdate::empty()
+        };
+        assert!(model.update_placement(middle, anchor_update(root)).is_ok());
+        assert!(model.update_placement(leaf, anchor_update(middle)).is_ok());
+        assert!(
+            model
+                .replace_placement(CompositionPlacement::new(leaf, resource).with_relative(
+                    RelativePlacement::new(
+                        PlacementAnchor::Placement(root),
+                        PlacementOffset::new(2, -1),
+                    )
+                ),)
+                .is_ok()
+        );
+        assert_eq!(
+            model.placement(leaf).and_then(|item| item.relative),
+            Some(RelativePlacement::new(
+                PlacementAnchor::Placement(root),
+                PlacementOffset::new(2, -1),
+            ))
+        );
         Ok(())
     }
 
