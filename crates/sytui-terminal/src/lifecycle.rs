@@ -1,5 +1,9 @@
 use core::fmt;
 
+use crate::output::{
+    END_SYNCHRONIZED_OUTPUT, OutputState, PendingControl, RESET_STYLE, SHOW_CURSOR,
+    STRING_TERMINATOR,
+};
 use crate::{
     Key, KeyParseError, PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError,
     TerminalPlatform, TerminalSize, parse_key,
@@ -136,6 +140,7 @@ struct ControlWriteError {
 
 const RETRY_SYNCHRONIZED_OUTPUT: u8 = 1;
 const RETRY_CURSOR: u8 = 1 << 1;
+const RETRY_OUTPUT: u8 = 1 << 2;
 
 impl RestoreError {
     /// Returns the failed alternate-screen operation, if any.
@@ -255,6 +260,7 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     state: LifecycleState,
     intent: RestoreIntent,
     control_retry: u8,
+    output: OutputState,
 }
 
 impl<IO, PLATFORM> TerminalSession<IO, PLATFORM>
@@ -313,6 +319,7 @@ where
             state: LifecycleState::Active,
             intent,
             control_retry: 0,
+            output: OutputState::default(),
         })
     }
 
@@ -341,6 +348,7 @@ where
             state: LifecycleState::Active,
             intent: RestoreIntent::default(),
             control_retry: 0,
+            output: OutputState::default(),
         })
     }
 
@@ -410,7 +418,22 @@ where
     /// output adapter fails.
     pub fn write(&mut self, bytes: &[u8]) -> Result<usize, SessionError> {
         self.ensure_active(Operation::Write)?;
-        self.io.write(bytes).map_err(SessionError::Io)
+        match self.io.write(bytes) {
+            Ok(written) if written <= bytes.len() => {
+                self.output.observe(&bytes[..written]);
+                Ok(written)
+            }
+            Ok(_) => {
+                self.output.retain_cleanup_ownership();
+                Err(SessionError::Io(TerminalIoError::Failed))
+            }
+            Err(error) => {
+                if !bytes.is_empty() || self.output.needs_cleanup() {
+                    self.abort_interrupted_output(!bytes.is_empty());
+                }
+                Err(SessionError::Io(error))
+            }
+        }
     }
 
     /// Writes one complete ANSI frame and flushes it before returning.
@@ -442,16 +465,34 @@ where
         let mut writes = 0;
         while offset < bytes.len() {
             if writes >= policy.maximum_writes {
+                self.abort_interrupted_output(offset > 0);
                 return Err(SessionError::WriteLimitExceeded { bytes: offset, writes });
             }
-            let written = self.io.write(&bytes[offset..]).map_err(SessionError::Io)?;
+            let result = self.io.write(&bytes[offset..]);
             writes += 1;
+            let written = match result {
+                Ok(written) if written <= bytes.len() - offset => written,
+                Ok(_) => {
+                    self.output.observe(&bytes[offset..]);
+                    self.abort_interrupted_output(true);
+                    return Err(SessionError::Io(TerminalIoError::Failed));
+                }
+                Err(error) => {
+                    self.abort_interrupted_output(offset > 0);
+                    return Err(SessionError::Io(error));
+                }
+            };
             if written == 0 {
+                self.abort_interrupted_output(offset > 0);
                 return Err(SessionError::Io(TerminalIoError::WouldBlock));
             }
-            offset = offset.saturating_add(written).min(bytes.len());
+            self.output.observe(&bytes[offset..offset + written]);
+            offset += written;
         }
-        self.flush()?;
+        if let Err(error) = self.io.flush() {
+            self.abort_interrupted_output(true);
+            return Err(SessionError::Io(error));
+        }
         Ok(WriteReceipt { bytes: offset, writes })
     }
 
@@ -539,7 +580,13 @@ where
     /// output adapter fails.
     pub fn flush(&mut self) -> Result<(), SessionError> {
         self.ensure_active(Operation::Flush)?;
-        self.io.flush().map_err(SessionError::Io)
+        match self.io.flush() {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                self.abort_interrupted_output(true);
+                Err(SessionError::Io(error))
+            }
+        }
     }
 
     /// Reads a bounded input record into owned bytes.
@@ -584,24 +631,8 @@ where
         let mut raw_mode = None;
         let mut output = None;
 
-        let pending = self.pending_restore_intent();
-        if pending.synchronized_output {
-            match self.write_control(b"\x1b[?2026l") {
-                Ok(()) => {
-                    self.intent.synchronized_output = false;
-                    self.control_retry &= !RETRY_SYNCHRONIZED_OUTPUT;
-                }
-                Err(error) => output = Some(error.error),
-            }
-        }
-        if pending.cursor_hidden {
-            match self.write_control(b"\x1b[?25h") {
-                Ok(()) => {
-                    self.intent.cursor_hidden = false;
-                    self.control_retry &= !RETRY_CURSOR;
-                }
-                Err(error) => output = Some(error.error),
-            }
+        if let Err(error) = self.cleanup_output() {
+            output = Some(error);
         }
 
         if self.intent.alternate_screen {
@@ -618,7 +649,7 @@ where
         }
 
         let remaining = self.pending_restore_intent();
-        if remaining.is_empty() {
+        if remaining.is_empty() && !self.output.needs_cleanup() {
             self.state = LifecycleState::Restored;
             Ok(RestoreOutcome::Restored)
         } else {
@@ -649,9 +680,119 @@ where
             raw_mode: self.intent.raw_mode,
             alternate_screen: self.intent.alternate_screen,
             synchronized_output: self.intent.synchronized_output
+                || self.output.synchronized_output()
                 || self.control_retry & RETRY_SYNCHRONIZED_OUTPUT != 0,
-            cursor_hidden: self.intent.cursor_hidden || self.control_retry & RETRY_CURSOR != 0,
+            cursor_hidden: self.intent.cursor_hidden
+                || self.output.cursor_hidden()
+                || self.control_retry & RETRY_CURSOR != 0,
         }
+    }
+
+    fn abort_interrupted_output(&mut self, made_progress: bool) {
+        if !made_progress && !self.output.needs_cleanup() {
+            return;
+        }
+        self.output.retain_cleanup_ownership();
+        let _ = self.cleanup_output();
+    }
+
+    fn cleanup_output(&mut self) -> Result<(), TerminalIoError> {
+        let had_pending_control = self.output.pending_control().is_some();
+        let had_active_control = self.output.synchronized_output()
+            || self.output.cursor_hidden()
+            || self.intent.synchronized_output
+            || self.intent.cursor_hidden
+            || self.control_retry & (RETRY_SYNCHRONIZED_OUTPUT | RETRY_CURSOR) != 0;
+
+        if let Some(pending) = self.output.pending_control() {
+            let closes_sync = matches!(pending, PendingControl::Escape | PendingControl::Csi)
+                && (self.intent.synchronized_output || self.output.synchronized_output());
+            let closes_cursor = matches!(pending, PendingControl::Escape | PendingControl::Csi)
+                && !closes_sync
+                && (self.intent.cursor_hidden || self.output.cursor_hidden());
+            let bytes = match pending {
+                PendingControl::String => STRING_TERMINATOR,
+                PendingControl::Escape | PendingControl::Csi
+                    if self.intent.synchronized_output || self.output.synchronized_output() =>
+                {
+                    END_SYNCHRONIZED_OUTPUT
+                }
+                PendingControl::Escape | PendingControl::Csi
+                    if self.intent.cursor_hidden || self.output.cursor_hidden() =>
+                {
+                    SHOW_CURSOR
+                }
+                PendingControl::Escape | PendingControl::Csi => RESET_STYLE,
+            };
+            if let Err(error) = self.write_control(bytes) {
+                self.output.retain_pending_control(pending);
+                self.control_retry |= RETRY_OUTPUT;
+                if closes_sync {
+                    self.intent.synchronized_output = true;
+                    self.control_retry |= RETRY_SYNCHRONIZED_OUTPUT;
+                }
+                if closes_cursor {
+                    self.intent.cursor_hidden = true;
+                    self.control_retry |= RETRY_CURSOR;
+                }
+                return Err(error.error);
+            }
+            if closes_sync {
+                self.intent.synchronized_output = false;
+                self.control_retry &= !RETRY_SYNCHRONIZED_OUTPUT;
+            }
+            if closes_cursor {
+                self.intent.cursor_hidden = false;
+                self.control_retry &= !RETRY_CURSOR;
+            }
+        }
+
+        if self.intent.synchronized_output
+            || self.output.synchronized_output()
+            || self.control_retry & RETRY_SYNCHRONIZED_OUTPUT != 0
+        {
+            match self.write_control(END_SYNCHRONIZED_OUTPUT) {
+                Ok(()) => {
+                    self.intent.synchronized_output = false;
+                    self.control_retry &= !RETRY_SYNCHRONIZED_OUTPUT;
+                }
+                Err(error) => {
+                    self.control_retry |= RETRY_SYNCHRONIZED_OUTPUT;
+                    return Err(error.error);
+                }
+            }
+        }
+        if self.intent.cursor_hidden
+            || self.output.cursor_hidden()
+            || self.control_retry & RETRY_CURSOR != 0
+        {
+            match self.write_control(SHOW_CURSOR) {
+                Ok(()) => {
+                    self.intent.cursor_hidden = false;
+                    self.control_retry &= !RETRY_CURSOR;
+                }
+                Err(error) => {
+                    self.control_retry |= RETRY_CURSOR;
+                    return Err(error.error);
+                }
+            }
+        }
+
+        if had_pending_control || had_active_control {
+            self.output.mark_cleanup_complete();
+        }
+        if self.output.style_dirty() || self.output.cleanup_required() {
+            match self.write_control(RESET_STYLE) {
+                Ok(()) => self.output.mark_cleanup_complete(),
+                Err(error) => {
+                    self.control_retry |= RETRY_OUTPUT;
+                    return Err(error.error);
+                }
+            }
+        }
+        self.output.mark_cleanup_complete();
+        self.control_retry &= !RETRY_OUTPUT;
+        Ok(())
     }
 
     fn write_control(&mut self, bytes: &[u8]) -> Result<(), ControlWriteError> {
@@ -667,9 +808,15 @@ where
                     accepted: offset,
                 });
             }
-            if written > bytes.len() - offset {
-                return Err(ControlWriteError { error: TerminalIoError::Failed, accepted: offset });
+            let remaining = bytes.len() - offset;
+            if written > remaining {
+                self.output.observe(&bytes[offset..]);
+                return Err(ControlWriteError {
+                    error: TerminalIoError::Failed,
+                    accepted: offset + remaining,
+                });
             }
+            self.output.observe(&bytes[offset..offset + written]);
             offset += written;
         }
         self.io.flush().map_err(|error| ControlWriteError { error, accepted: offset })

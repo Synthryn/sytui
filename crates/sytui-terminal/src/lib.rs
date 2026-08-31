@@ -11,6 +11,7 @@ mod events;
 mod io;
 mod key;
 mod lifecycle;
+mod output;
 mod platform;
 mod records;
 mod signals;
@@ -513,5 +514,121 @@ mod tests {
             session.io().output(),
             b"\x1b[?2026h\x1b[?2026h\x1b[?25l\x1b[?25h\x1b[?2026l\x1b[?25h"
         );
+    }
+
+    #[test]
+    fn interrupted_frame_closes_completed_synchronized_output() {
+        let mut io = FakeTerminalIo::default();
+        io.fail_after_bytes(8, TerminalIoError::Failed);
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+        let frame = b"\x1b[?2026hcell\x1b[?2026l";
+        session
+            .write_frame_with_policy(frame, WritePolicy::new(frame.len(), frame.len()))
+            .expect_err("the sink interrupts after the sync opener");
+        assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?2026l");
+        assert!(!session.restore_intent().synchronized_output);
+        session.restore().expect("terminal modes restore after interruption");
+    }
+
+    #[test]
+    fn interrupted_frame_terminates_partial_apc_and_dcs_envelopes() {
+        for envelope in [b"\x1b_Gpayload".as_slice(), b"\x1bPpayload".as_slice()] {
+            let mut io = FakeTerminalIo::default();
+            io.fail_after_bytes(4, TerminalIoError::Failed);
+            let platform = FakeTerminalPlatform::default();
+            let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+            session
+                .write_frame_with_policy(envelope, WritePolicy::new(envelope.len(), envelope.len()))
+                .expect_err("the sink interrupts the string envelope");
+            let mut expected = envelope[..4].to_vec();
+            expected.extend_from_slice(b"\x1b\\");
+            assert_eq!(session.io().output(), expected.as_slice());
+            session.restore().expect("terminal modes restore after interruption");
+        }
+    }
+
+    #[test]
+    fn interrupted_frame_resets_partial_ansi_style() {
+        let mut io = FakeTerminalIo::default();
+        io.fail_after_bytes(5, TerminalIoError::Failed);
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+        let frame = b"\x1b[31mred";
+        session
+            .write_frame_with_policy(frame, WritePolicy::new(frame.len(), frame.len()))
+            .expect_err("the sink interrupts after the style control");
+        assert_eq!(session.io().output(), b"\x1b[31m\x1b[0m");
+        session.restore().expect("terminal modes restore after interruption");
+    }
+
+    #[test]
+    fn output_frame_bytes_remain_unchanged_when_the_sink_succeeds() {
+        let io = FakeTerminalIo::default();
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+        session.write_frame(b"cell output").expect("frame writes");
+        assert_eq!(session.io().output(), b"cell output");
+        session.restore().expect("terminal modes restore");
+        assert_eq!(session.io().output(), b"cell output");
+    }
+
+    #[test]
+    fn cancellation_controls_close_partial_sequences_without_extra_output() {
+        for frame in [b"\x1b[31\x18".as_slice(), b"\x1b_Gpayload\x18".as_slice()] {
+            let io = FakeTerminalIo::default();
+            let platform = FakeTerminalPlatform::default();
+            let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+            session.write_frame(frame).expect("cancellation frame writes");
+            session.restore().expect("cancellation leaves no pending output");
+            assert_eq!(session.io().output(), frame);
+        }
+    }
+
+    #[test]
+    fn direct_write_failure_cleans_up_accepted_partial_output() {
+        let mut io = FakeTerminalIo::default();
+        io.queue_write_result(Ok(5));
+        io.queue_write_result(Err(TerminalIoError::Failed));
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+        let frame = b"\x1b[?2026hframe";
+
+        assert_eq!(session.write(frame), Ok(5));
+        session.write(&frame[5..]).expect_err("the second chunk fails");
+        assert_eq!(session.io().output(), b"\x1b[?20\x1b[?2026l");
+    }
+
+    #[test]
+    fn failed_frame_flush_resets_output_before_close() {
+        let mut io = FakeTerminalIo::default();
+        io.fail_flush(TerminalIoError::Failed);
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+        session.write_frame(b"cell output").expect_err("frame flush fails");
+        assert_eq!(session.io().output(), b"cell output\x1b[0m");
+        session.restore().expect("terminal modes restore after flush failure");
+    }
+
+    #[test]
+    fn failed_cleanup_of_partial_sync_retries_the_sync_close() {
+        let mut io = FakeTerminalIo::default();
+        io.queue_write_result(Ok(5));
+        io.queue_write_result(Err(TerminalIoError::Failed));
+        io.fail_flush(TerminalIoError::Failed);
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+        session
+            .write_frame_with_policy(b"\x1b[?2026hframe", WritePolicy::new(13, 13))
+            .expect_err("the frame stops inside synchronized-output setup");
+        session.restore().expect("the retry closes synchronized output");
+        assert_eq!(session.io().output(), b"\x1b[?20\x1b[?2026l\x1b[?2026l");
     }
 }
