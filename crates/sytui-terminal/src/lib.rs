@@ -25,7 +25,7 @@ pub use capabilities::{
 pub use capability_transfer::{
     MAX_TRANSFER_CHUNK_BYTES, MAX_TRANSFER_PAYLOAD_BYTES, TransferCapabilities, TransferCapability,
     TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
-    TransferRoute,
+    TransferRoute, TransferRouteEvidence,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};

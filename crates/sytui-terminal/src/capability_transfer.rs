@@ -92,6 +92,23 @@ impl TransferRoute {
     }
 }
 
+/// Evidence that identifies the route shared by all transfer media.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TransferRouteEvidence {
+    /// Route identified by the observation.
+    pub route: TransferRoute,
+    /// Base evidence for the route.
+    pub evidence: CapabilityEvidenceRecord,
+}
+
+impl TransferRouteEvidence {
+    /// Construct route evidence from the shared capability evidence model.
+    #[must_use]
+    pub const fn new(route: TransferRoute, evidence: CapabilityEvidenceRecord) -> Self {
+        Self { route, evidence }
+    }
+}
+
 /// Reply contract required after a transfer is submitted.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum TransferReplyExpectation {
@@ -168,9 +185,7 @@ impl TransferLimits {
 pub struct TransferCapabilityObservation {
     /// Medium being observed.
     pub media: TransferMedia,
-    /// Route on which the observation was made.
-    pub route: TransferRoute,
-    /// Base evidence for the route and medium.
+    /// Base evidence for the medium.
     pub evidence: CapabilityEvidenceRecord,
     /// Reply contract observed for the medium.
     pub reply_expectation: TransferReplyExpectation,
@@ -183,12 +198,11 @@ impl TransferCapabilityObservation {
     #[must_use]
     pub const fn new(
         media: TransferMedia,
-        route: TransferRoute,
         evidence: CapabilityEvidenceRecord,
         reply_expectation: TransferReplyExpectation,
         limits: TransferLimits,
     ) -> Self {
-        Self { media, route, evidence, reply_expectation, limits }
+        Self { media, evidence, reply_expectation, limits }
     }
 }
 
@@ -199,6 +213,8 @@ pub struct TransferCapability {
     pub route: TransferRoute,
     /// Medium represented by this capability.
     pub media: TransferMedia,
+    /// Resolved evidence for the route shared by this capability set.
+    pub route_evidence: CapabilityEvidenceRecord,
     /// Resolved evidence for the medium.
     pub evidence: CapabilityEvidenceRecord,
     /// Reply contract expected by the receiver.
@@ -208,10 +224,15 @@ pub struct TransferCapability {
 }
 
 impl TransferCapability {
-    const fn disabled(route: TransferRoute, media: TransferMedia) -> Self {
+    const fn disabled(
+        route: TransferRoute,
+        route_evidence: CapabilityEvidenceRecord,
+        media: TransferMedia,
+    ) -> Self {
         Self {
             route,
             media,
+            route_evidence,
             evidence: CapabilityEvidenceRecord::unknown(0),
             reply_expectation: media.default_reply(),
             limits: TransferLimits::new(0, 0),
@@ -223,7 +244,9 @@ impl TransferCapability {
     pub const fn is_enabled(self) -> bool {
         self.route.is_usable()
             && !(matches!(self.route, TransferRoute::Ssh) && self.media.is_local_only())
+            && self.route_evidence.enables()
             && self.evidence.enables()
+            && self.route_evidence.session_generation == self.evidence.session_generation
             && self.limits.is_valid()
     }
 
@@ -251,6 +274,12 @@ impl TransferCapability {
 pub struct TransferCapabilities {
     /// Route selected by the evidence set.
     pub route: TransferRoute,
+    /// Route evidence required by every medium in this set.
+    pub route_evidence: CapabilityEvidenceRecord,
+    /// Authoritative session generation for this capability set.
+    pub session_generation: u64,
+    /// Whether every supplied observation belonged to that generation.
+    generation_consistent: bool,
     /// Capabilities in [`TransferMedia::ALL`] order.
     pub media: [TransferCapability; 5],
 }
@@ -265,25 +294,35 @@ impl TransferCapabilities {
     /// Conservative capabilities with no route evidence.
     #[must_use]
     pub const fn unknown() -> Self {
-        Self::with_route(TransferRoute::Unknown)
+        Self::with_route(TransferRoute::Unknown, CapabilityEvidenceRecord::unknown(0), 0)
     }
 
     /// Capabilities for an unsupported route.
     #[must_use]
     pub const fn unsupported() -> Self {
-        Self::with_route(TransferRoute::Unsupported)
+        Self::with_route(
+            TransferRoute::Unsupported,
+            CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Unsupported,
+                CapabilityEvidenceSource::RouteObservation,
+                CapabilityConfidence::Confirmed,
+                0,
+                0,
+            ),
+            0,
+        )
     }
 
     /// Conservative local fixture; every medium still needs positive evidence.
     #[must_use]
     pub const fn local() -> Self {
-        Self::with_route(TransferRoute::Local)
+        Self::with_route(TransferRoute::Local, CapabilityEvidenceRecord::unknown(0), 0)
     }
 
     /// Conservative multiplexer fixture; every medium still needs positive evidence.
     #[must_use]
     pub const fn multiplexer() -> Self {
-        Self::with_route(TransferRoute::Multiplexer)
+        Self::with_route(TransferRoute::Multiplexer, CapabilityEvidenceRecord::unknown(0), 0)
     }
 
     /// Plain SSH permits only direct and chunked in-band transfers.
@@ -304,6 +343,9 @@ impl TransferCapabilities {
         );
         Self {
             route: TransferRoute::Ssh,
+            route_evidence: direct.route_evidence,
+            session_generation: direct.route_evidence.session_generation,
+            generation_consistent: true,
             media: [
                 direct,
                 chunked,
@@ -314,17 +356,37 @@ impl TransferCapabilities {
         }
     }
 
-    /// Resolve capabilities from route-qualified observations.
-    ///
-    /// A missing, unknown, unsupported, or contradictory route disables every
-    /// medium. A medium also remains disabled when its own evidence, reply
-    /// contract, or limits are unknown or contradictory.
+    /// Resolve capabilities from one route observation and per-medium evidence.
     #[must_use]
-    pub fn from_observations(observations: &[TransferCapabilityObservation]) -> Self {
-        let route = resolve_route(observations);
-        let mut capabilities = Self::with_route(route);
+    pub fn from_observations(
+        route: TransferRouteEvidence,
+        observations: &[TransferCapabilityObservation],
+    ) -> Self {
+        Self::from_evidence(&[route], observations)
+    }
+
+    /// Resolve capabilities from split route and medium evidence.
+    ///
+    /// Route evidence is authoritative for the session generation. A missing,
+    /// unknown, unsupported, contradictory, stale, or mixed-generation route
+    /// disables every medium. Stale or mixed-generation medium evidence also
+    /// disables the complete set rather than allowing a partial upgrade.
+    #[must_use]
+    pub fn from_evidence(
+        routes: &[TransferRouteEvidence],
+        observations: &[TransferCapabilityObservation],
+    ) -> Self {
+        let (route, route_evidence, session_generation, route_consistent) = resolve_route(routes);
+        let mut capabilities = Self::with_route(route, route_evidence, session_generation);
+        let generation_consistent = route_consistent
+            && observations
+                .iter()
+                .all(|observation| observation.evidence.is_current(session_generation));
+        capabilities.generation_consistent = generation_consistent;
         for media in TransferMedia::ALL {
-            let Some(capability) = resolve_media(route, media, observations) else {
+            let Some(capability) =
+                resolve_media(route, route_evidence, session_generation, media, observations)
+            else {
                 continue;
             };
             capabilities.media[media.index()] = capability;
@@ -350,15 +412,22 @@ impl TransferCapabilities {
         self.get(media).is_enabled()
     }
 
-    const fn with_route(route: TransferRoute) -> Self {
+    const fn with_route(
+        route: TransferRoute,
+        route_evidence: CapabilityEvidenceRecord,
+        session_generation: u64,
+    ) -> Self {
         Self {
             route,
+            route_evidence,
+            session_generation,
+            generation_consistent: true,
             media: [
-                TransferCapability::disabled(route, TransferMedia::Direct),
-                TransferCapability::disabled(route, TransferMedia::Chunked),
-                TransferCapability::disabled(route, TransferMedia::File),
-                TransferCapability::disabled(route, TransferMedia::TemporaryFile),
-                TransferCapability::disabled(route, TransferMedia::SharedMemory),
+                TransferCapability::disabled(route, route_evidence, TransferMedia::Direct),
+                TransferCapability::disabled(route, route_evidence, TransferMedia::Chunked),
+                TransferCapability::disabled(route, route_evidence, TransferMedia::File),
+                TransferCapability::disabled(route, route_evidence, TransferMedia::TemporaryFile),
+                TransferCapability::disabled(route, route_evidence, TransferMedia::SharedMemory),
             ],
         }
     }
@@ -372,6 +441,13 @@ impl TransferCapabilities {
         TransferCapability {
             route,
             media,
+            route_evidence: CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Supported,
+                CapabilityEvidenceSource::RouteObservation,
+                CapabilityConfidence::Confirmed,
+                0,
+                0,
+            ),
             evidence: CapabilityEvidenceRecord::new(
                 CapabilityEvidence::Supported,
                 CapabilityEvidenceSource::RouteObservation,
@@ -388,6 +464,13 @@ impl TransferCapabilities {
         TransferCapability {
             route,
             media,
+            route_evidence: CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Supported,
+                CapabilityEvidenceSource::RouteObservation,
+                CapabilityConfidence::Confirmed,
+                0,
+                0,
+            ),
             evidence: CapabilityEvidenceRecord::new(
                 CapabilityEvidence::Unsupported,
                 CapabilityEvidenceSource::RouteObservation,
@@ -401,38 +484,47 @@ impl TransferCapabilities {
     }
 }
 
-fn resolve_route(observations: &[TransferCapabilityObservation]) -> TransferRoute {
+fn resolve_route(
+    observations: &[TransferRouteEvidence],
+) -> (TransferRoute, CapabilityEvidenceRecord, u64, bool) {
     let Some(first) = observations.first() else {
-        return TransferRoute::Unknown;
+        return (TransferRoute::Unknown, CapabilityEvidenceRecord::unknown(0), 0, false);
     };
-    let route = first.route;
-    if !route.is_supported() && !matches!(route, TransferRoute::Unsupported) {
-        return route;
-    }
-    if observations.iter().any(|observation| observation.route != route) {
-        return TransferRoute::Contradictory;
-    }
-    if observations.iter().any(|observation| observation.evidence.state.is_unknown()) {
-        return TransferRoute::Unknown;
-    }
-    route
+    let session_generation = first.evidence.session_generation;
+    let same_generation =
+        observations.iter().all(|observation| observation.evidence.is_current(session_generation));
+    let same_route = observations.iter().all(|observation| observation.route == first.route);
+    let route = if same_route { first.route } else { TransferRoute::Contradictory };
+    let evidence = if !same_generation || !same_route {
+        CapabilityEvidenceRecord::new(
+            CapabilityEvidence::Unknown,
+            CapabilityEvidenceSource::RouteObservation,
+            CapabilityConfidence::Confirmed,
+            session_generation,
+            first.evidence.revision,
+        )
+    } else {
+        observations
+            .iter()
+            .skip(1)
+            .fold(first.evidence, |resolved, candidate| resolved.merge(candidate.evidence))
+    };
+    (route, evidence, session_generation, same_generation)
 }
 
 fn resolve_media(
     route: TransferRoute,
+    route_evidence: CapabilityEvidenceRecord,
+    session_generation: u64,
     media: TransferMedia,
     observations: &[TransferCapabilityObservation],
 ) -> Option<TransferCapability> {
     let mut matching = observations.iter().filter(|observation| observation.media == media);
     let first = matching.next()?;
-    if first.route != route {
-        return None;
-    }
     let mut evidence = first.evidence;
     let mut metadata_consistent = true;
     for observation in matching {
-        if observation.route != route
-            || observation.reply_expectation != first.reply_expectation
+        if observation.reply_expectation != first.reply_expectation
             || observation.limits != first.limits
         {
             metadata_consistent = false;
@@ -444,13 +536,14 @@ fn resolve_media(
             CapabilityEvidence::Unknown,
             CapabilityEvidenceSource::RouteObservation,
             CapabilityConfidence::Confirmed,
-            evidence.session_generation,
+            session_generation,
             evidence.revision,
         );
     }
     Some(TransferCapability {
         route,
         media,
+        route_evidence,
         evidence,
         reply_expectation: first.reply_expectation,
         limits: first.limits,
@@ -466,12 +559,10 @@ mod tests {
 
     fn observation(
         media: TransferMedia,
-        route: TransferRoute,
         state: CapabilityEvidence,
     ) -> TransferCapabilityObservation {
         TransferCapabilityObservation::new(
             media,
-            route,
             CapabilityEvidenceRecord::new(
                 state,
                 CapabilityEvidenceSource::RouteObservation,
@@ -481,6 +572,19 @@ mod tests {
             ),
             media.default_reply(),
             LIMITS,
+        )
+    }
+
+    fn route(route: TransferRoute, state: CapabilityEvidence) -> TransferRouteEvidence {
+        TransferRouteEvidence::new(
+            route,
+            CapabilityEvidenceRecord::new(
+                state,
+                CapabilityEvidenceSource::RouteObservation,
+                CapabilityConfidence::Confirmed,
+                1,
+                0,
+            ),
         )
     }
 
@@ -496,7 +600,6 @@ mod tests {
 
         let observed_file = TransferCapabilityObservation::new(
             TransferMedia::File,
-            TransferRoute::Ssh,
             CapabilityEvidenceRecord::new(
                 CapabilityEvidence::Supported,
                 CapabilityEvidenceSource::RouteObservation,
@@ -507,31 +610,30 @@ mod tests {
             TransferReplyExpectation::Completion,
             LIMITS,
         );
+        let ssh = route(TransferRoute::Ssh, CapabilityEvidence::Supported);
         assert!(
-            !TransferCapabilities::from_observations(&[observed_file])
+            !TransferCapabilities::from_observations(ssh, &[observed_file])
                 .supports(TransferMedia::File)
         );
     }
 
     #[test]
     fn local_media_require_positive_evidence_and_valid_limits() {
-        let unknown = TransferCapabilities::from_observations(&[observation(
-            TransferMedia::File,
-            TransferRoute::Local,
-            CapabilityEvidence::Unknown,
-        )]);
+        let local = route(TransferRoute::Local, CapabilityEvidence::Supported);
+        let unknown = TransferCapabilities::from_observations(
+            local,
+            &[observation(TransferMedia::File, CapabilityEvidence::Unknown)],
+        );
         assert!(!unknown.supports(TransferMedia::File));
 
-        let supported = TransferCapabilities::from_observations(&[observation(
-            TransferMedia::File,
-            TransferRoute::Local,
-            CapabilityEvidence::Supported,
-        )]);
+        let supported = TransferCapabilities::from_observations(
+            local,
+            &[observation(TransferMedia::File, CapabilityEvidence::Supported)],
+        );
         assert!(supported.supports(TransferMedia::File));
 
         let invalid = TransferCapabilityObservation::new(
             TransferMedia::File,
-            TransferRoute::Local,
             CapabilityEvidenceRecord::new(
                 CapabilityEvidence::Supported,
                 CapabilityEvidenceSource::RouteObservation,
@@ -542,7 +644,13 @@ mod tests {
             TransferReplyExpectation::Completion,
             TransferLimits::new(0, MAX_TRANSFER_PAYLOAD_BYTES),
         );
-        assert!(!TransferCapabilities::from_observations(&[invalid]).supports(TransferMedia::File));
+        assert!(
+            !TransferCapabilities::from_observations(
+                route(TransferRoute::Local, CapabilityEvidence::Supported),
+                &[invalid]
+            )
+            .supports(TransferMedia::File)
+        );
     }
 
     #[test]
@@ -550,21 +658,23 @@ mod tests {
         assert!(!TransferCapabilities::unsupported().supports(TransferMedia::Direct));
         assert!(!TransferCapabilities::unknown().supports(TransferMedia::Direct));
 
-        let multiplexer = TransferCapabilities::from_observations(&[observation(
-            TransferMedia::Chunked,
-            TransferRoute::Multiplexer,
-            CapabilityEvidence::Supported,
-        )]);
+        let multiplexer = TransferCapabilities::from_observations(
+            route(TransferRoute::Multiplexer, CapabilityEvidence::Supported),
+            &[observation(TransferMedia::Chunked, CapabilityEvidence::Supported)],
+        );
         assert!(multiplexer.supports(TransferMedia::Chunked));
     }
 
     #[test]
     fn contradictory_route_observations_disable_every_medium() {
-        let observations = [
-            observation(TransferMedia::Direct, TransferRoute::Local, CapabilityEvidence::Supported),
-            observation(TransferMedia::Direct, TransferRoute::Ssh, CapabilityEvidence::Supported),
+        let routes = [
+            route(TransferRoute::Local, CapabilityEvidence::Supported),
+            route(TransferRoute::Ssh, CapabilityEvidence::Supported),
         ];
-        let capabilities = TransferCapabilities::from_observations(&observations);
+        let capabilities = TransferCapabilities::from_evidence(
+            &routes,
+            &[observation(TransferMedia::Direct, CapabilityEvidence::Supported)],
+        );
 
         assert_eq!(capabilities.route, TransferRoute::Contradictory);
         assert!(!capabilities.supports(TransferMedia::Direct));
@@ -573,22 +683,52 @@ mod tests {
     #[test]
     fn contradictory_medium_evidence_is_unknown() {
         let observations = [
-            observation(
-                TransferMedia::Chunked,
-                TransferRoute::Local,
-                CapabilityEvidence::Supported,
-            ),
-            observation(
-                TransferMedia::Chunked,
-                TransferRoute::Local,
-                CapabilityEvidence::Unsupported,
-            ),
+            observation(TransferMedia::Chunked, CapabilityEvidence::Supported),
+            observation(TransferMedia::Chunked, CapabilityEvidence::Unsupported),
         ];
-        let capability =
-            TransferCapabilities::from_observations(&observations).get(TransferMedia::Chunked);
+        let capability = TransferCapabilities::from_observations(
+            route(TransferRoute::Local, CapabilityEvidence::Supported),
+            &observations,
+        )
+        .get(TransferMedia::Chunked);
 
         assert_eq!(capability.evidence.state, CapabilityEvidence::Unknown);
         assert!(!capability.is_enabled());
+    }
+
+    #[test]
+    fn mixed_generations_never_enable_a_transfer() {
+        let route_evidence = route(TransferRoute::Local, CapabilityEvidence::Supported);
+        let stale_medium = TransferCapabilityObservation::new(
+            TransferMedia::File,
+            CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Supported,
+                CapabilityEvidenceSource::RouteObservation,
+                CapabilityConfidence::Confirmed,
+                2,
+                0,
+            ),
+            TransferReplyExpectation::Completion,
+            LIMITS,
+        );
+        let capabilities = TransferCapabilities::from_observations(route_evidence, &[stale_medium]);
+        assert!(!capabilities.supports(TransferMedia::File));
+
+        let stale_route = TransferRouteEvidence::new(
+            TransferRoute::Local,
+            CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Supported,
+                CapabilityEvidenceSource::RouteObservation,
+                CapabilityConfidence::Confirmed,
+                2,
+                0,
+            ),
+        );
+        let current_route = route(TransferRoute::Local, CapabilityEvidence::Supported);
+        let routes = [current_route, stale_route];
+        let current_medium = [observation(TransferMedia::File, CapabilityEvidence::Supported)];
+        let capabilities = TransferCapabilities::from_evidence(&routes, &current_medium);
+        assert!(!capabilities.supports(TransferMedia::File));
     }
 
     #[test]
