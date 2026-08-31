@@ -1497,7 +1497,7 @@ mod tests {
     use std::{
         panic::{AssertUnwindSafe, catch_unwind},
         sync::{
-            Arc, Barrier,
+            Arc, Barrier, Mutex,
             atomic::{AtomicBool, AtomicU64, Ordering},
         },
     };
@@ -3510,6 +3510,59 @@ mod tests {
         assert_eq!(error.kind(), BindingErrorKind::InvalidState);
         assert_eq!(drain_ready_events(&session, 1).len(), 1);
         assert!(session.commit_handle(&batch(2)).is_ok());
+    }
+
+    #[test]
+    fn concurrent_admissions_are_serialized_and_bounded() {
+        let render_hook = super::RenderDelayHook::new();
+        let session =
+            Arc::new(NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&render_hook)));
+        session.commit_handle(&batch(1)).expect("initial commit accepted");
+        render_hook.entered.wait();
+
+        let start = Arc::new(Barrier::new(9));
+        let outcomes = Arc::new(Mutex::new(Vec::new()));
+        let mut workers = Vec::new();
+        for transaction in 2..=9 {
+            let session = Arc::clone(&session);
+            let start = Arc::clone(&start);
+            let outcomes = Arc::clone(&outcomes);
+            workers.push(std::thread::spawn(move || {
+                start.wait();
+                let outcome = session
+                    .commit_handle(&batch(transaction))
+                    .map(|acknowledgement| acknowledgement.transaction)
+                    .map_err(|error| error.kind());
+                outcomes.lock().expect("outcome lock").push((transaction, outcome));
+            }));
+        }
+        start.wait();
+        for worker in workers {
+            worker.join().expect("admission worker does not panic");
+        }
+
+        let outcomes = outcomes.lock().expect("outcomes lock").clone();
+        let accepted = outcomes
+            .iter()
+            .filter_map(|(_, result)| result.as_ref().ok())
+            .cloned()
+            .collect::<Vec<_>>();
+        assert_eq!(accepted.len(), 3);
+        assert!(outcomes.iter().filter(|(_, result)| result.is_err()).all(|(_, result)| {
+            result.as_ref().expect_err("rejected admission").eq(&BindingErrorKind::InvalidState)
+        }));
+
+        render_hook.release.wait();
+        wait_for_ready_events_count(&session, 4);
+        let events = session.drain_events_handle(4).expect("all accepted work completes");
+        assert_eq!(events.len(), 4);
+        assert_eq!(events[0].transaction, "1");
+        let mut completed =
+            events.iter().skip(1).map(|event| event.transaction.clone()).collect::<Vec<_>>();
+        let mut expected = accepted;
+        expected.sort_unstable();
+        completed.sort_unstable();
+        assert_eq!(completed, expected);
     }
 
     #[test]

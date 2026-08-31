@@ -327,6 +327,35 @@ describe("SyTUI serialized writer", () => {
     expect(order).toEqual(["1:0", "1:0"]);
   });
 
+  it("rejects a submission once the bounded queued transaction count is full", async () => {
+    const firstWrite = deferred<WriterWriteResult>();
+    const writer = new SerializedWriter(
+      {
+        write: () => firstWrite.promise,
+      },
+      { maxQueuedTransactions: 1 },
+    );
+
+    const first = writer.submit({ transactionId: "active", bytes: Uint8Array.of(1) });
+    await settleMicrotasks();
+    const second = writer.submit({ transactionId: "queued", bytes: Uint8Array.of(2) });
+
+    expect(writer.snapshot).toMatchObject({
+      state: "writing",
+      queuedTransactions: 1,
+      activeTransactionId: "active",
+    });
+    expect(() => writer.submit({ transactionId: "rejected", bytes: Uint8Array.of(3) })).toThrow(
+      expect.objectContaining({ code: "SYTUI_WRITER_QUEUE_LIMIT" }),
+    );
+
+    firstWrite.resolve({ status: "accepted", acceptedBytes: 1 });
+    await expect(Promise.all([first, second])).resolves.toMatchObject([
+      { transactionId: "active", outcome: "completed" },
+      { transactionId: "queued", outcome: "completed" },
+    ]);
+  });
+
   it("closes idempotently and rejects new work", async () => {
     const writer = new SerializedWriter(plannedSink([], []));
 
