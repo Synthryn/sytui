@@ -1822,6 +1822,27 @@ mod tests {
         .expect("encoded replacement child batch")
     }
 
+    fn recovery_child_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateText {
+                    handle: handle_with_generation(3, 2),
+                    parent: handle(1),
+                    text: BoundedText::try_from_str("recovered", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("recovery text"),
+                },
+                Mutation::Append { parent: handle(1), child: handle_with_generation(3, 2) },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("recovery child batch")
+        .encode()
+        .expect("encoded recovery child batch")
+    }
+
     fn full_frame_context(
         scene_revision: &str,
         root_epoch: &str,
@@ -2751,6 +2772,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Recovery ordering assertions keep the terminal and completion transitions visible."
+    )]
     fn recovery_is_linked_to_the_failed_transaction_and_skips_unlinked_queued_frames() {
         let render_delay_hook = super::RenderDelayHook::new();
         render_delay_hook.armed.store(false, Ordering::Release);
@@ -2856,7 +2881,14 @@ mod tests {
         session.drain_output_handle(u32::MAX).expect("recovery output");
         assert!(!session.output_desynchronized_for_test());
 
-        assert_eq!(drain_ready_events(&session, 1)[0].transaction, "3");
+        wait_for_ready_events(&session);
+        let stale_error =
+            session.drain_events_handle(1).expect_err("stale queued frame is cancelled");
+        assert_eq!(stale_error.kind(), BindingErrorKind::InvalidState);
+        assert_eq!(
+            session.failed_commit_transaction_handle().expect("stale transaction witness"),
+            Some(String::from("3"))
+        );
     }
 
     #[test]
@@ -2915,8 +2947,13 @@ mod tests {
         assert!(!session.output_desynchronized_for_test());
         session.drain_output_handle(u32::MAX).expect("recovery output");
 
-        let queued_commit = drain_ready_events(&session, 1);
-        assert_eq!(queued_commit[0].transaction, "3");
+        let queued_error =
+            session.drain_events_handle(1).expect_err("stale queued commit is cancelled");
+        assert_eq!(queued_error.kind(), BindingErrorKind::InvalidState);
+        assert_eq!(
+            session.failed_commit_transaction_handle().expect("queued failure transaction"),
+            Some(String::from("3"))
+        );
         let input = drain_ready_input(&session, 2);
         assert_eq!(
             input.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
@@ -2979,11 +3016,14 @@ mod tests {
             .commit_with_context_handle(&update_child_batch(4), recovery_context)
             .expect("recovery commit accepted");
 
-        wait_for_ready_events_count(&session, 2);
-        let events = session.drain_events_handle(2).expect("one mixed commit drain");
+        let recovery = drain_ready_events(&session, 1);
+        assert_eq!(recovery[0].transaction, "4");
+        wait_for_ready_events(&session);
+        let stale_error = session.drain_events_handle(1).expect_err("stale successor is cancelled");
+        assert_eq!(stale_error.kind(), BindingErrorKind::InvalidState);
         assert_eq!(
-            events.iter().map(|event| event.transaction.as_str()).collect::<Vec<_>>(),
-            ["4", "3"]
+            session.failed_commit_transaction_handle().expect("stale transaction witness"),
+            Some(String::from("3"))
         );
 
         let input = drain_ready_input(&session, 2);
@@ -2992,14 +3032,139 @@ mod tests {
             ["mouse", "resize"]
         );
         assert!(input.admissions.iter().all(|admission| {
-            admission.transaction == "3"
-                && admission.scene_revision == "3"
+            admission.transaction == "4"
+                && admission.scene_revision == "4"
                 && admission.root_epoch == "1"
         }));
         assert_eq!(
             input.events[0].target.as_ref().map(|target| target.generation.as_str()),
-            Some("2")
+            Some("1")
         );
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Stale successor assertions keep output, runtime, and recovery evidence together."
+    )]
+    fn stale_successor_is_cancelled_before_output_engine_or_input_target_mutation() {
+        let render_delay_hook = super::RenderDelayHook::new();
+        render_delay_hook.armed.store(false, Ordering::Release);
+        let output_failure_hook =
+            Arc::new(super::OutputFailureHook { armed: AtomicBool::new(false) });
+        let session = NativeSession::with_event_limit_and_headless_render_and_output_failure_hooks(
+            8,
+            Arc::clone(&render_delay_hook),
+            Arc::clone(&output_failure_hook),
+        );
+        session
+            .commit_handle(&interactive_root_batch(1))
+            .expect("initial interactive root accepted");
+        drain_ready_events(&session, 1);
+        assert!(
+            !session.drain_output_handle(u32::MAX).expect("initial output").is_empty(),
+            "initial commit should emit output"
+        );
+
+        render_delay_hook.armed.store(true, Ordering::Release);
+        output_failure_hook.armed.store(true, Ordering::Release);
+        session.commit_handle(&update_child_batch(2)).expect("failing commit accepted");
+        render_delay_hook.entered.wait();
+
+        let mut successor_context = full_frame_context("3", "1", 40, 10);
+        successor_context.full_frame = None;
+        successor_context.recovery_of_transaction = None;
+        session
+            .commit_with_context_handle(&replacement_child_batch(3, 2), successor_context)
+            .expect("successor commit accepted");
+        render_delay_hook.release.wait();
+
+        wait_for_ready_events(&session);
+        session.drain_events_handle(1).expect_err("failing output remains observable");
+        assert_eq!(session.pending_output_handle().expect("failed output is drained"), 0);
+
+        output_failure_hook.armed.store(false, Ordering::Release);
+        let mut recovery_context = full_frame_context("4", "1", 40, 10);
+        recovery_context.target_bindings = Some(vec![
+            super::NativeTargetBinding {
+                public_node: String::from("9001"),
+                native_node: String::from("2"),
+                generation: String::from("1"),
+            },
+            super::NativeTargetBinding {
+                public_node: String::from("9003"),
+                native_node: String::from("3"),
+                generation: String::from("2"),
+            },
+        ]);
+        session
+            .commit_with_context_handle(&recovery_child_batch(4), recovery_context)
+            .expect("linked recovery accepted");
+
+        let recovery = drain_ready_events(&session, 1);
+        assert_eq!(recovery[0].transaction, "4");
+        let applied = session
+            .last_applied_commit_handle()
+            .expect("recovered commit witness")
+            .expect("recovered commit");
+        assert_eq!(applied.transaction, "4");
+        assert_eq!(applied.scene_revision, "4");
+        assert_eq!(applied.geometry.witness.transaction, "4");
+        assert_eq!(applied.geometry.witness.scene_revision, "4");
+        let recovered_target = applied
+            .geometry
+            .placements
+            .iter()
+            .find(|placement| placement.node == "9003")
+            .expect("recovered target geometry");
+        assert_eq!(recovered_target.generation, "2");
+        assert_eq!(session.last_frame_revision_handle().expect("recovery revision"), Some(2));
+        let recovery_output = session.drain_output_handle(u32::MAX).expect("recovery output");
+        assert!(
+            String::from_utf8_lossy(&recovery_output).contains("recover"),
+            "recovery should emit the recovered frame"
+        );
+
+        wait_for_ready_events(&session);
+        let stale_error = session.drain_events_handle(1).expect_err("stale successor is cancelled");
+        assert_eq!(stale_error.kind(), BindingErrorKind::InvalidState);
+        assert_eq!(
+            stale_error.message(),
+            "native commit is stale after a newer commit was applied; submit a new commit"
+        );
+        assert_eq!(
+            session.failed_commit_transaction_handle().expect("stale transaction witness"),
+            Some(String::from("3"))
+        );
+        assert_eq!(session.last_frame_revision_handle().expect("stale revision"), Some(2));
+        assert_eq!(session.pending_output_handle().expect("stale output is absent"), 0);
+
+        session
+            .feed_input_handle(b"\x1b[<0;2;1M")
+            .expect("input admitted after stale cancellation");
+        let input = drain_ready_input(&session, 1);
+        assert_eq!(input.events[0].kind, "mouse");
+        let target = input.events[0].target.as_ref().expect("recovered runtime target");
+        assert_eq!(target.node, "2");
+        assert_eq!(target.generation, "1");
+
+        let mut next_context = full_frame_context("5", "1", 40, 10);
+        next_context.full_frame = None;
+        next_context.recovery_of_transaction = None;
+        session
+            .commit_with_context_handle(&update_child_batch(5), next_context)
+            .expect("next commit uses the recovered engine");
+        let next = drain_ready_events(&session, 1);
+        assert_eq!(next[0].transaction, "5");
+        let applied = session
+            .last_applied_commit_handle()
+            .expect("next commit witness")
+            .expect("next commit applied");
+        assert_eq!(applied.transaction, "5");
+        assert_eq!(applied.scene_revision, "5");
+        assert_eq!(session.last_frame_revision_handle().expect("next revision"), Some(3));
+        let next_output = session.drain_output_handle(u32::MAX).expect("next output");
+        assert!(String::from_utf8_lossy(&next_output).contains("updated"));
     }
 
     #[test]
@@ -3553,12 +3718,28 @@ mod tests {
         }));
 
         render_hook.release.wait();
-        wait_for_ready_events_count(&session, 4);
-        let events = session.drain_events_handle(4).expect("all accepted work completes");
-        assert_eq!(events.len(), 4);
+        wait_for_ready_events_count(&session, accepted.len() + 1);
+        let mut events = Vec::new();
+        let mut canceled = Vec::new();
+        for _ in 0..=accepted.len() {
+            wait_for_ready_events(&session);
+            match session.drain_events_handle(1) {
+                Ok(mut completed) => events.append(&mut completed),
+                Err(error) => {
+                    assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+                    canceled.push(
+                        session
+                            .failed_commit_transaction_handle()
+                            .expect("canceled transaction witness")
+                            .expect("canceled commit transaction"),
+                    );
+                }
+            }
+        }
         assert_eq!(events[0].transaction, "1");
         let mut completed =
             events.iter().skip(1).map(|event| event.transaction.clone()).collect::<Vec<_>>();
+        completed.extend(canceled);
         let mut expected = accepted;
         expected.sort_unstable();
         completed.sort_unstable();
