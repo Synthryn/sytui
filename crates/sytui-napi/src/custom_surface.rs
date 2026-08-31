@@ -9,6 +9,7 @@ use sytui_engine::{
     MAX_CUSTOM_SURFACE_OUTPUT_SPANS, MAX_CUSTOM_SURFACE_RUNS, MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES,
     MAX_CUSTOM_SURFACE_TEXT_BYTES, MAX_CUSTOM_SURFACE_TEXT_UNITS,
 };
+use sytui_protocol::CellSurfaceErrorKind;
 
 use crate::{BindingError, BindingResult};
 
@@ -174,18 +175,26 @@ impl NativeCustomSurfaceBudget {
         limits: CustomSurfaceLimits,
     ) -> BindingResult<()> {
         self.text_units = self.text_units.checked_add(raw_units).ok_or_else(|| {
-            BindingError::invalid_input("custom surface text unit budget overflowed")
+            BindingError::cell_surface(
+                CellSurfaceErrorKind::ArithmeticOverflow,
+                "custom surface text unit budget overflowed",
+            )
         })?;
         if self.text_units > limits.max_text_units {
-            return Err(BindingError::invalid_input(
+            return Err(BindingError::cell_surface(
+                CellSurfaceErrorKind::LimitExceeded,
                 "custom surface text units exceed the native limit",
             ));
         }
         self.text_bytes = self.text_bytes.checked_add(text.len()).ok_or_else(|| {
-            BindingError::invalid_input("custom surface text byte budget overflowed")
+            BindingError::cell_surface(
+                CellSurfaceErrorKind::ArithmeticOverflow,
+                "custom surface text byte budget overflowed",
+            )
         })?;
         if self.text_bytes > limits.max_text_bytes {
-            return Err(BindingError::invalid_input(
+            return Err(BindingError::cell_surface(
+                CellSurfaceErrorKind::LimitExceeded,
                 "custom surface text bytes exceed the native limit",
             ));
         }
@@ -194,10 +203,14 @@ impl NativeCustomSurfaceBudget {
 
     fn add_metadata(&mut self, value: &str) -> BindingResult<()> {
         self.metadata_bytes = self.metadata_bytes.checked_add(value.len()).ok_or_else(|| {
-            BindingError::invalid_input("custom surface metadata budget overflowed")
+            BindingError::cell_surface(
+                CellSurfaceErrorKind::ArithmeticOverflow,
+                "custom surface metadata budget overflowed",
+            )
         })?;
         if self.metadata_bytes > MAX_CUSTOM_SURFACE_METADATA_BYTES {
-            return Err(BindingError::invalid_input(
+            return Err(BindingError::cell_surface(
+                CellSurfaceErrorKind::LimitExceeded,
                 "custom surface metadata exceeds the native limit",
             ));
         }
@@ -258,10 +271,17 @@ fn native_limits(limits: &NativeCustomSurfaceLimits) -> BindingResult<CustomSurf
 }
 
 fn bounded_limit(value: u32, maximum: usize, label: &str) -> BindingResult<usize> {
-    let value = usize::try_from(value)
-        .map_err(|_| BindingError::invalid_input(format!("{label} is out of range")))?;
+    let value = usize::try_from(value).map_err(|_| {
+        BindingError::cell_surface(
+            CellSurfaceErrorKind::InvalidLimit,
+            format!("{label} is out of range"),
+        )
+    })?;
     if value == 0 || value > maximum {
-        return Err(BindingError::invalid_input(format!("{label} is out of range")));
+        return Err(BindingError::cell_surface(
+            CellSurfaceErrorKind::InvalidLimit,
+            format!("{label} is out of range"),
+        ));
     }
     Ok(value)
 }
@@ -272,25 +292,33 @@ fn preflight_request(
 ) -> BindingResult<()> {
     preflight_geometry(request)?;
     if !CUSTOM_SURFACE_PROFILES.contains(&request.profile.as_str()) {
-        return Err(BindingError::invalid_input("custom surface Unicode profile is unsupported"));
+        return Err(BindingError::cell_surface(
+            CellSurfaceErrorKind::InvalidShape,
+            "custom surface Unicode profile is unsupported",
+        ));
     }
     if request.cells.len() > limits.max_cells {
-        return Err(BindingError::invalid_input(
+        return Err(BindingError::cell_surface(
+            CellSurfaceErrorKind::LimitExceeded,
             "custom surface cell count exceeds its native limit",
         ));
     }
     if request.runs.len() > limits.max_runs {
-        return Err(BindingError::invalid_input(
+        return Err(BindingError::cell_surface(
+            CellSurfaceErrorKind::LimitExceeded,
             "custom surface run count exceeds its native limit",
         ));
     }
-    let semantic_entries = request
-        .cells
-        .len()
-        .checked_add(request.runs.len())
-        .ok_or_else(|| BindingError::invalid_input("custom surface entry count overflowed"))?;
+    let semantic_entries =
+        request.cells.len().checked_add(request.runs.len()).ok_or_else(|| {
+            BindingError::cell_surface(
+                CellSurfaceErrorKind::ArithmeticOverflow,
+                "custom surface entry count overflowed",
+            )
+        })?;
     if semantic_entries > limits.max_output_spans {
-        return Err(BindingError::invalid_input(
+        return Err(BindingError::cell_surface(
+            CellSurfaceErrorKind::LimitExceeded,
             "custom surface semantic entry count exceeds its output limit",
         ));
     }
@@ -310,7 +338,8 @@ fn preflight_geometry(request: &NativeCustomSurfaceRenderRequest) -> BindingResu
     if request.columns > MAX_CUSTOM_SURFACE_DIMENSION as u32
         || request.rows > MAX_CUSTOM_SURFACE_DIMENSION as u32
     {
-        return Err(BindingError::invalid_input(
+        return Err(BindingError::cell_surface(
+            CellSurfaceErrorKind::InvalidShape,
             "custom surface viewport exceeds the native dimension bound",
         ));
     }
@@ -320,35 +349,58 @@ fn preflight_geometry(request: &NativeCustomSurfaceRenderRequest) -> BindingResu
     validate_coordinate(clip.column, "clip column")?;
     validate_coordinate(clip.row, "clip row")?;
     if clip.column < 0 || clip.row < 0 {
-        return Err(BindingError::invalid_input(
+        return Err(BindingError::cell_surface(
+            CellSurfaceErrorKind::InvalidBounds,
             "custom surface clip origin must be inside the viewport",
         ));
     }
     if clip.width > MAX_CUSTOM_SURFACE_DIMENSION as u32
         || clip.height > MAX_CUSTOM_SURFACE_DIMENSION as u32
     {
-        return Err(BindingError::invalid_input(
+        return Err(BindingError::cell_surface(
+            CellSurfaceErrorKind::InvalidBounds,
             "custom surface clip dimensions exceed the native bound",
         ));
     }
-    let clip_width = i32::try_from(clip.width)
-        .map_err(|_| BindingError::invalid_input("custom surface clip width is out of range"))?;
-    let clip_height = i32::try_from(clip.height)
-        .map_err(|_| BindingError::invalid_input("custom surface clip height is out of range"))?;
-    let clip_end_column = clip
-        .column
-        .checked_add(clip_width)
-        .ok_or_else(|| BindingError::invalid_input("custom surface clip column overflowed"))?;
-    let clip_end_row = clip
-        .row
-        .checked_add(clip_height)
-        .ok_or_else(|| BindingError::invalid_input("custom surface clip row overflowed"))?;
-    let columns = i32::try_from(request.columns)
-        .map_err(|_| BindingError::invalid_input("custom surface columns are out of range"))?;
-    let rows = i32::try_from(request.rows)
-        .map_err(|_| BindingError::invalid_input("custom surface rows are out of range"))?;
+    let clip_width = i32::try_from(clip.width).map_err(|_| {
+        BindingError::cell_surface(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "custom surface clip width is out of range",
+        )
+    })?;
+    let clip_height = i32::try_from(clip.height).map_err(|_| {
+        BindingError::cell_surface(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "custom surface clip height is out of range",
+        )
+    })?;
+    let clip_end_column = clip.column.checked_add(clip_width).ok_or_else(|| {
+        BindingError::cell_surface(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "custom surface clip column overflowed",
+        )
+    })?;
+    let clip_end_row = clip.row.checked_add(clip_height).ok_or_else(|| {
+        BindingError::cell_surface(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "custom surface clip row overflowed",
+        )
+    })?;
+    let columns = i32::try_from(request.columns).map_err(|_| {
+        BindingError::cell_surface(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "custom surface columns are out of range",
+        )
+    })?;
+    let rows = i32::try_from(request.rows).map_err(|_| {
+        BindingError::cell_surface(
+            CellSurfaceErrorKind::ArithmeticOverflow,
+            "custom surface rows are out of range",
+        )
+    })?;
     if clip_end_column > columns || clip_end_row > rows {
-        return Err(BindingError::invalid_input(
+        return Err(BindingError::cell_surface(
+            CellSurfaceErrorKind::InvalidBounds,
             "custom surface clip must remain inside the viewport",
         ));
     }
@@ -357,9 +409,10 @@ fn preflight_geometry(request: &NativeCustomSurfaceRenderRequest) -> BindingResu
 
 fn validate_coordinate(value: i32, label: &str) -> BindingResult<()> {
     if value.unsigned_abs() > MAX_CUSTOM_SURFACE_DIMENSION as u32 {
-        return Err(BindingError::invalid_input(format!(
-            "custom surface {label} is outside the native coordinate bound"
-        )));
+        return Err(BindingError::cell_surface(
+            CellSurfaceErrorKind::InvalidBounds,
+            format!("custom surface {label} is outside the native coordinate bound"),
+        ));
     }
     Ok(())
 }
@@ -404,7 +457,8 @@ fn preflight_text(
 ) -> BindingResult<()> {
     budget.add_text(text, raw_utf16.len(), limits)?;
     if !matches_canonical_utf16(text, raw_utf16) {
-        return Err(BindingError::invalid_input(
+        return Err(BindingError::cell_surface(
+            CellSurfaceErrorKind::InvalidContinuation,
             "custom surface text does not match its raw UTF-16 encoding",
         ));
     }
@@ -453,11 +507,11 @@ fn preflight_metadata(
     budget: &mut NativeCustomSurfaceBudget,
 ) -> BindingResult<()> {
     if let Some(owner) = semantic_owner {
-        validate_identifier(owner, "semantic owner")?;
+        validate_identifier(owner, "semantic owner", CellSurfaceErrorKind::InvalidShape)?;
         budget.add_metadata(owner)?;
     }
     if let Some(owner) = hit_owner {
-        validate_identifier(owner, "hit owner")?;
+        validate_identifier(owner, "hit owner", CellSurfaceErrorKind::InvalidShape)?;
         budget.add_metadata(owner)?;
     }
     let Some(style) = style else { return Ok(()) };
@@ -470,19 +524,22 @@ fn preflight_metadata(
         budget.add_metadata(background)?;
     }
     if style.attributes.len() > MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES {
-        return Err(BindingError::invalid_input(
+        return Err(BindingError::cell_surface(
+            CellSurfaceErrorKind::LimitExceeded,
             "custom surface style attributes exceed the native limit",
         ));
     }
     let mut seen = [false; MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES];
     for attribute in &style.attributes {
         let Some(index) = style_attribute_index(attribute) else {
-            return Err(BindingError::invalid_input(
+            return Err(BindingError::cell_surface(
+                CellSurfaceErrorKind::InvalidStyle,
                 "custom surface style attributes contain an unsupported name",
             ));
         };
         if seen[index] {
-            return Err(BindingError::invalid_input(
+            return Err(BindingError::cell_surface(
+                CellSurfaceErrorKind::InvalidStyle,
                 "custom surface style attributes must be unique",
             ));
         }
@@ -492,9 +549,12 @@ fn preflight_metadata(
     Ok(())
 }
 
-fn validate_identifier(value: &str, label: &str) -> BindingResult<()> {
+fn validate_identifier(value: &str, label: &str, kind: CellSurfaceErrorKind) -> BindingResult<()> {
     if value.is_empty() || value.len() > MAX_CUSTOM_SURFACE_OWNER_LENGTH {
-        return Err(BindingError::invalid_input(format!("custom surface {label} is out of range")));
+        return Err(BindingError::cell_surface(
+            kind,
+            format!("custom surface {label} is out of range"),
+        ));
     }
     for (index, byte) in value.bytes().enumerate() {
         let valid = if index == 0 {
@@ -504,9 +564,10 @@ fn validate_identifier(value: &str, label: &str) -> BindingResult<()> {
                 || matches!(byte, b'@' | b'.' | b'_' | b':' | b'+' | b'/' | b'-')
         };
         if !valid {
-            return Err(BindingError::invalid_input(format!(
-                "custom surface {label} is not an identifier"
-            )));
+            return Err(BindingError::cell_surface(
+                kind,
+                format!("custom surface {label} is not an identifier"),
+            ));
         }
     }
     Ok(())
@@ -525,9 +586,10 @@ fn style_attribute_index(attribute: &str) -> Option<usize> {
 
 fn validate_color_reference(value: &str, label: &str) -> BindingResult<()> {
     if value.is_empty() || value.len() > MAX_CUSTOM_SURFACE_OWNER_LENGTH {
-        return Err(BindingError::invalid_input(format!(
-            "custom surface {label} is not a bounded color reference"
-        )));
+        return Err(BindingError::cell_surface(
+            CellSurfaceErrorKind::InvalidStyle,
+            format!("custom surface {label} is not a bounded color reference"),
+        ));
     }
     let normalized = value.to_ascii_lowercase();
     if normalized == "default"
@@ -537,11 +599,12 @@ fn validate_color_reference(value: &str, label: &str) -> BindingResult<()> {
         return Ok(());
     }
     if !looks_like_color_literal(&normalized) {
-        return validate_identifier(value, label);
+        return validate_identifier(value, label, CellSurfaceErrorKind::InvalidStyle);
     }
-    Err(BindingError::invalid_input(format!(
-        "custom surface {label} is not a supported color reference"
-    )))
+    Err(BindingError::cell_surface(
+        CellSurfaceErrorKind::InvalidStyle,
+        format!("custom surface {label} is not a supported color reference"),
+    ))
 }
 
 fn supported_color_literal(value: &str) -> bool {
@@ -757,6 +820,7 @@ mod tests {
 
         let error = invalid(input.into_engine());
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+        assert_eq!(error.code(), "cell_surface.invalid_continuation");
         assert!(error.message().contains("raw UTF-16"));
     }
 
@@ -783,6 +847,7 @@ mod tests {
 
         let error = invalid(input.into_engine());
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+        assert_eq!(error.code(), "cell_surface.limit_exceeded");
         assert!(error.message().contains("text units"));
     }
 
@@ -804,6 +869,7 @@ mod tests {
         });
         let error = invalid(color.into_engine());
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+        assert_eq!(error.code(), "cell_surface.invalid_style");
         assert!(error.message().contains("color reference"));
 
         let rows = 8_200;
@@ -828,6 +894,7 @@ mod tests {
             .collect();
         let error = invalid(metadata.into_engine());
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+        assert_eq!(error.code(), "cell_surface.limit_exceeded");
         assert!(error.message().contains("metadata"));
     }
 
@@ -840,6 +907,7 @@ mod tests {
             .extend([cell("x", vec![u16::from(b'x')]), cell("x", vec![u16::from(b'x')])]);
         let error = invalid(text_units.into_engine());
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+        assert_eq!(error.code(), "cell_surface.limit_exceeded");
 
         let mut text_bytes = request();
         text_bytes.limits.max_text_bytes = 1;
@@ -848,6 +916,7 @@ mod tests {
             .extend([cell("x", vec![u16::from(b'x')]), cell("x", vec![u16::from(b'x')])]);
         let error = invalid(text_bytes.into_engine());
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+        assert_eq!(error.code(), "cell_surface.limit_exceeded");
 
         let mut entries = request();
         entries.limits.max_output_spans = 1;
@@ -855,10 +924,11 @@ mod tests {
         entries.runs.push(run("x", vec![u16::from(b'x')]));
         let error = invalid(entries.into_engine());
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+        assert_eq!(error.code(), "cell_surface.limit_exceeded");
     }
 
     #[test]
-    fn preflight_rejects_unsupported_metadata_with_the_napi_input_code() {
+    fn preflight_rejects_unsupported_style_with_the_cell_surface_code() {
         let mut input = request();
         input.cells.push(NativeCustomSurfaceCell {
             column: 0,
@@ -868,15 +938,27 @@ mod tests {
             style: Some(NativeCustomSurfaceStyle {
                 foreground: Some(String::from("ansi256:256")),
                 background: None,
-                attributes: vec![String::from("bold"), String::from("bold")],
+                attributes: Vec::new(),
             }),
-            semantic_owner: Some(String::from("bad owner")),
+            semantic_owner: None,
             hit_owner: None,
         });
 
         let error = invalid(input.into_engine());
+        assert_eq!(error.code(), "cell_surface.invalid_style");
         let napi_error: napi::Error = error.into();
-        assert!(napi_error.reason.starts_with("SYTUI_NAPI_INVALID_INPUT: "));
+        assert!(napi_error.reason.starts_with("cell_surface.invalid_style: "));
+    }
+
+    #[test]
+    fn preflight_preserves_invalid_limit_code_for_zero_limits() {
+        let mut input = request();
+        input.limits.max_cells = 0;
+
+        let error = invalid(input.into_engine());
+        assert_eq!(error.code(), "cell_surface.invalid_limit");
+        let napi_error: napi::Error = error.into();
+        assert!(napi_error.reason.starts_with("cell_surface.invalid_limit: "));
     }
 
     #[test]

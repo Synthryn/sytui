@@ -2609,7 +2609,8 @@ impl NativeSession {
             }
             state.ensure_worker_available()?;
         }
-        render_custom_surface(input).map_err(|error| BindingError::invalid_input(error.to_string()))
+        render_custom_surface(input)
+            .map_err(|error| BindingError::cell_surface(error.kind(), error.message()))
     }
 
     pub(super) fn drain_events_handle(&self, maximum: u32) -> BindingResult<Vec<NativeEvent>> {
