@@ -1,13 +1,14 @@
 use core::fmt;
+use std::collections::VecDeque;
 
 use crate::output::{
     END_SYNCHRONIZED_OUTPUT, OutputState, PendingControl, RESET_STYLE, SHOW_CURSOR,
     STRING_TERMINATOR,
 };
 use crate::{
-    Key, KeyParseError, PlatformError, ProbeCoordinator, ProbeLimitError, ProbeMode, ProbeRequest,
-    ProbeToken, TerminalCapabilities, TerminalIo, TerminalIoError, TerminalPlatform, TerminalSize,
-    parse_key,
+    AsyncProbeCoordinator, Key, KeyParseError, PlatformError, ProbeCoordinationError, ProbeEvent,
+    ProbeLimitError, ProbeLimits, ProbeMode, ProbeRequest, ProbeSpec, ProbeStart, ProbeToken,
+    TerminalCapabilities, TerminalIo, TerminalIoError, TerminalPlatform, TerminalSize, parse_key,
 };
 
 /// Explicit states used by a terminal session.
@@ -124,6 +125,8 @@ pub enum OpenError {
         /// The raw-mode restoration failure, if any.
         raw_mode_restore: Option<PlatformError>,
     },
+    /// The configured probe policy could not be admitted.
+    ProbeCoordination(ProbeCoordinationError),
 }
 
 /// Errors while restoring one or more terminal modes.
@@ -144,6 +147,9 @@ struct ControlWriteError {
 const RETRY_SYNCHRONIZED_OUTPUT: u8 = 1;
 const RETRY_CURSOR: u8 = 1 << 1;
 const RETRY_OUTPUT: u8 = 1 << 2;
+const MAX_PROBE_INPUT_QUEUE: usize = 512;
+const MAX_PROBE_INPUT_RECORD_BYTES: usize = 16_384;
+const MAX_PROBE_INPUT_BYTES: usize = 1_048_576;
 
 impl RestoreError {
     /// Returns the failed alternate-screen operation, if any.
@@ -202,6 +208,14 @@ pub enum SessionError {
     WriteCancelled,
     /// A capability probe exceeded its bounded resource policy.
     Probe(ProbeLimitError),
+    /// Correlated probe coordination rejected an operation.
+    ProbeCoordination(ProbeCoordinationError),
+    /// The bounded session input queue is full.
+    InputQueueFull,
+    /// One queued input record exceeds its resident-byte bound.
+    InputRecordTooLarge { bytes: usize, maximum: usize },
+    /// The total resident input-byte bound is exhausted.
+    InputQueueBytesFull { bytes: usize, maximum: usize },
 }
 
 impl fmt::Display for OpenError {
@@ -219,6 +233,9 @@ impl fmt::Display for OpenError {
                 formatter,
                 "alternate screen setup failed: {error:?}; alternate restore: {alternate_screen_restore:?}; raw restore: {raw_mode_restore:?}"
             ),
+            Self::ProbeCoordination(error) => {
+                write!(formatter, "probe coordinator setup failed: {error}")
+            }
         }
     }
 }
@@ -254,6 +271,16 @@ impl fmt::Display for SessionError {
             }
             Self::WriteCancelled => formatter.write_str("terminal write cancelled"),
             Self::Probe(error) => write!(formatter, "terminal capability probe rejected: {error}"),
+            Self::ProbeCoordination(error) => {
+                write!(formatter, "terminal capability probe coordination failed: {error}")
+            }
+            Self::InputQueueFull => formatter.write_str("terminal input queue is full"),
+            Self::InputRecordTooLarge { bytes, maximum } => {
+                write!(formatter, "terminal input record is too large: {bytes} > {maximum}")
+            }
+            Self::InputQueueBytesFull { bytes, maximum } => {
+                write!(formatter, "terminal input queue bytes are full: {bytes} > {maximum}")
+            }
         }
     }
 }
@@ -270,7 +297,9 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     intent: RestoreIntent,
     control_retry: u8,
     output: OutputState,
-    probes: Box<ProbeCoordinator>,
+    probes: Box<AsyncProbeCoordinator>,
+    probe_input: VecDeque<crate::TerminalInputEvent>,
+    probe_input_bytes: usize,
 }
 
 impl<IO, PLATFORM> TerminalSession<IO, PLATFORM>
@@ -284,7 +313,24 @@ where
     ///
     /// Returns [`OpenError`] when the platform size query, raw-mode setup, or
     /// alternate-screen setup fails.
-    pub fn open(io: IO, mut platform: PLATFORM) -> Result<Self, OpenError> {
+    pub fn open(io: IO, platform: PLATFORM) -> Result<Self, OpenError> {
+        Self::open_with_probe_limits(io, platform, ProbeLimits::DEFAULT)
+    }
+
+    /// Opens a session with an explicitly validated asynchronous probe policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OpenError::ProbeCoordination`] before acquiring terminal modes
+    /// when the supplied probe limits are invalid.
+    pub fn open_with_probe_limits(
+        io: IO,
+        mut platform: PLATFORM,
+        limits: ProbeLimits,
+    ) -> Result<Self, OpenError> {
+        let probes = AsyncProbeCoordinator::new(limits)
+            .map(Box::new)
+            .map_err(OpenError::ProbeCoordination)?;
         let capabilities = platform.capabilities();
         let size = platform.size().map_err(OpenError::Size)?;
         if !size.is_valid() {
@@ -330,7 +376,9 @@ where
             intent,
             control_retry: 0,
             output: OutputState::default(),
-            probes: Box::default(),
+            probes,
+            probe_input: VecDeque::new(),
+            probe_input_bytes: 0,
         })
     }
 
@@ -346,6 +394,22 @@ where
     /// Returns [`OpenError::Size`] when the platform cannot report dimensions
     /// or [`OpenError::InvalidSize`] when the reported dimensions are zero.
     pub fn open_headless(io: IO, platform: PLATFORM) -> Result<Self, OpenError> {
+        Self::open_headless_with_probe_limits(io, platform, ProbeLimits::DEFAULT)
+    }
+
+    /// Opens a headless session with an explicitly validated probe policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OpenError::ProbeCoordination`] when `limits` is invalid.
+    pub fn open_headless_with_probe_limits(
+        io: IO,
+        platform: PLATFORM,
+        limits: ProbeLimits,
+    ) -> Result<Self, OpenError> {
+        let probes = AsyncProbeCoordinator::new(limits)
+            .map(Box::new)
+            .map_err(OpenError::ProbeCoordination)?;
         let capabilities = platform.capabilities();
         let size = platform.size().map_err(OpenError::Size)?;
         if !size.is_valid() {
@@ -360,7 +424,9 @@ where
             intent: RestoreIntent::default(),
             control_retry: 0,
             output: OutputState::default(),
-            probes: Box::default(),
+            probes,
+            probe_input: VecDeque::new(),
+            probe_input_bytes: 0,
         })
     }
 
@@ -401,6 +467,12 @@ where
         self.probes.outstanding()
     }
 
+    /// Returns the full generation used for newly admitted correlated probes.
+    #[must_use]
+    pub fn probe_generation(&self) -> &crate::ProbeGeneration {
+        self.probes.generation()
+    }
+
     /// Starts one bounded capability probe for this session.
     ///
     /// # Errors
@@ -414,6 +486,168 @@ where
     ) -> Result<ProbeToken, SessionError> {
         self.ensure_probe_active()?;
         self.probes.admit(request, at_ms).map_err(|error| self.probe_error(error))
+    }
+
+    /// Starts a correlated probe without waiting for its reply. The returned
+    /// query can be written before the first cell frame and polled later.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::ProbeCoordination`] when admission or
+    /// correlation fails.
+    pub fn start_async_probe(
+        &mut self,
+        spec: ProbeSpec,
+        query: &[u8],
+        at_ms: u64,
+    ) -> Result<ProbeStart, SessionError> {
+        self.ensure_probe_active()?;
+        self.probes.start(spec, query, at_ms).map_err(SessionError::ProbeCoordination)
+    }
+
+    /// Polls deadlines and consumes correlated reply records without waiting.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::ProbeCoordination`] for a stale timestamp or
+    /// inactive session.
+    pub fn poll_async_probes(
+        &mut self,
+        records: impl IntoIterator<Item = crate::TerminalInputEvent>,
+        at_ms: u64,
+    ) -> Result<Vec<ProbeEvent>, SessionError> {
+        self.ensure_probe_active()?;
+        let mut events = self.probes.poll(at_ms).map_err(SessionError::ProbeCoordination)?;
+        for record in records {
+            events.extend(
+                self.probes.receive(record, at_ms).map_err(SessionError::ProbeCoordination)?,
+            );
+        }
+        Ok(events)
+    }
+
+    /// Queue one parsed input record for later probe polling.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::InputQueueFull`] when the bounded queue is at
+    /// capacity or [`SessionError::InvalidState`] when the session is closed.
+    pub fn queue_input_event(
+        &mut self,
+        record: crate::TerminalInputEvent,
+    ) -> Result<(), SessionError> {
+        self.ensure_probe_active()?;
+        if self.probe_input.len() >= MAX_PROBE_INPUT_QUEUE {
+            return Err(SessionError::InputQueueFull);
+        }
+        let bytes = terminal_input_bytes(&record);
+        if bytes > MAX_PROBE_INPUT_RECORD_BYTES {
+            return Err(SessionError::InputRecordTooLarge {
+                bytes,
+                maximum: MAX_PROBE_INPUT_RECORD_BYTES,
+            });
+        }
+        let total =
+            self.probe_input_bytes.checked_add(bytes).ok_or(SessionError::InputQueueBytesFull {
+                bytes: usize::MAX,
+                maximum: MAX_PROBE_INPUT_BYTES,
+            })?;
+        if total > MAX_PROBE_INPUT_BYTES {
+            return Err(SessionError::InputQueueBytesFull {
+                bytes: total,
+                maximum: MAX_PROBE_INPUT_BYTES,
+            });
+        }
+        self.probe_input.push_back(record);
+        self.probe_input_bytes = total;
+        Ok(())
+    }
+
+    /// Return and remove at most `maximum` queued input records.
+    #[must_use]
+    pub fn drain_input_events(&mut self, maximum: usize) -> Vec<crate::TerminalInputEvent> {
+        if self.state != LifecycleState::Active {
+            return Vec::new();
+        }
+        let mut events = Vec::with_capacity(maximum.min(self.probe_input.len()));
+        for _ in 0..maximum {
+            let Some(record) = self.probe_input.pop_front() else { break };
+            self.probe_input_bytes =
+                self.probe_input_bytes.saturating_sub(terminal_input_bytes(&record));
+            events.push(record);
+        }
+        events
+    }
+
+    /// Poll the bounded session input queue for probe replies.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::ProbeCoordination`] when polling cannot advance
+    /// the coordinator timestamp or the session is inactive.
+    pub fn poll_queued_async_probes(
+        &mut self,
+        at_ms: u64,
+    ) -> Result<Vec<ProbeEvent>, SessionError> {
+        self.ensure_probe_active()?;
+        let mut events = self.probes.poll(at_ms).map_err(SessionError::ProbeCoordination)?;
+        while let Some(record) = self.probe_input.pop_front() {
+            self.probe_input_bytes =
+                self.probe_input_bytes.saturating_sub(terminal_input_bytes(&record));
+            events.extend(
+                self.probes.receive(record, at_ms).map_err(SessionError::ProbeCoordination)?,
+            );
+        }
+        Ok(events)
+    }
+
+    /// Consumes one terminal reply record without waiting for any other probe.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::ProbeCoordination`] for a stale timestamp or
+    /// inactive session.
+    pub fn receive_probe_event(
+        &mut self,
+        record: crate::TerminalInputEvent,
+        at_ms: u64,
+    ) -> Result<Vec<ProbeEvent>, SessionError> {
+        self.poll_async_probes([record], at_ms)
+    }
+
+    /// Retries one active correlated probe and returns its bounded query.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::ProbeCoordination`] when the token is stale or
+    /// retry policy is exhausted.
+    pub fn retry_async_probe(
+        &mut self,
+        token: ProbeToken,
+        at_ms: u64,
+    ) -> Result<ProbeStart, SessionError> {
+        self.ensure_probe_active()?;
+        self.probes.retry(token, at_ms).map_err(SessionError::ProbeCoordination)
+    }
+
+    /// Changes route/session generation, cancelling work from the old route.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::ProbeCoordination`] for a stale timestamp or
+    /// closed session.
+    pub fn reconnect_probes(
+        &mut self,
+        generation: crate::ProbeGeneration,
+        at_ms: u64,
+    ) -> Result<Vec<ProbeEvent>, SessionError> {
+        self.ensure_probe_active()?;
+        let result = self.probes.reconnect(generation, at_ms);
+        if result.is_ok() {
+            self.probe_input.clear();
+            self.probe_input_bytes = 0;
+        }
+        result.map_err(SessionError::ProbeCoordination)
     }
 
     /// Validates a query for an active probe before encoding or writing it.
@@ -540,7 +774,7 @@ where
     /// Returns [`SessionError::Probe`] when retry or startup limits are spent.
     pub fn retry_probe(&mut self, token: ProbeToken, at_ms: u64) -> Result<(), SessionError> {
         self.ensure_probe_active()?;
-        self.probes.retry(token, at_ms).map_err(|error| self.probe_error(error))
+        self.probes.retry_bounded(token, at_ms).map_err(|error| self.probe_error(error))
     }
 
     /// Expires probes whose deadlines have passed.
@@ -551,7 +785,7 @@ where
     /// coordinator is closed.
     pub fn expire_probes(&mut self, at_ms: u64) -> Result<Vec<ProbeToken>, SessionError> {
         self.ensure_probe_active()?;
-        self.probes.expire(at_ms).map_err(|error| self.probe_error(error))
+        self.probes.expire_bounded(at_ms).map_err(|error| self.probe_error(error))
     }
 
     /// Completes one active probe and releases its slot.
@@ -561,7 +795,7 @@ where
     /// Returns [`SessionError::Probe`] for a stale token.
     pub fn complete_probe(&mut self, token: ProbeToken) -> Result<(), SessionError> {
         self.ensure_probe_active()?;
-        self.probes.complete(token).map_err(|error| self.probe_error(error))
+        self.probes.complete_bounded(token).map_err(|error| self.probe_error(error))
     }
 
     /// Cancels one active probe and releases its slot.
@@ -571,7 +805,7 @@ where
     /// Returns [`SessionError::Probe`] for a stale token.
     pub fn cancel_probe(&mut self, token: ProbeToken) -> Result<(), SessionError> {
         self.ensure_probe_active()?;
-        self.probes.cancel(token).map_err(|error| self.probe_error(error))
+        self.probes.cancel_bounded(token).map_err(|error| self.probe_error(error))
     }
 
     /// Retains one bounded diagnostic from the probe parser.
@@ -877,6 +1111,8 @@ where
         }
 
         self.probes.close();
+        self.probe_input.clear();
+        self.probe_input_bytes = 0;
         self.state = LifecycleState::Restoring;
         let mut alternate_screen = None;
         let mut raw_mode = None;
@@ -1123,4 +1359,33 @@ where
     fn drop(&mut self) {
         let _ = self.restore();
     }
+}
+
+fn terminal_input_bytes(record: &crate::TerminalInputEvent) -> usize {
+    let event_bytes = match &record.event {
+        crate::InputEvent::Text(text) | crate::InputEvent::Paste(text) => text.len(),
+        crate::InputEvent::Key(key) => {
+            let name_bytes = match &key.key {
+                Key::Named(name) => name.len(),
+                _ => 0,
+            };
+            name_bytes.saturating_add(key.text.as_ref().map_or(0, String::len))
+        }
+        crate::InputEvent::Reply { command, payload, .. } => {
+            command.len().saturating_add(payload.len())
+        }
+        crate::InputEvent::Control { command, .. } => command.len(),
+        crate::InputEvent::Composition { preedit, .. } => preedit.len(),
+        crate::InputEvent::Mouse(_)
+        | crate::InputEvent::Focus(_)
+        | crate::InputEvent::Resize(_)
+        | crate::InputEvent::Signal(_)
+        | crate::InputEvent::Eof => 0,
+        crate::InputEvent::Error(error) => error
+            .expected
+            .len()
+            .saturating_add(error.received.len())
+            .saturating_add(error.remedy.len()),
+    };
+    record.route_generation.len().saturating_add(event_bytes)
 }

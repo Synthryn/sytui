@@ -85,6 +85,7 @@ fn key_assembly_preserves_modifiers_and_phase() {
 fn terminal_only_records_are_retained_by_assembly() {
     let mut assembler = assembler();
     let record = TerminalInputEvent {
+        session_generation: 1,
         route_generation: String::from("route-2"),
         event: InputEvent::Paste(String::from("draft")),
     };
