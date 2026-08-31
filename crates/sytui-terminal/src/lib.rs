@@ -9,6 +9,7 @@ mod capabilities;
 mod capability_encoding;
 mod capability_input;
 mod capability_text_geometry;
+mod capability_transfer;
 mod clock;
 mod events;
 mod io;
@@ -41,6 +42,10 @@ pub use capability_text_geometry::{
     CELL_DIMENSIONS_FEATURE, COLOR_DEPTH_FEATURE, CellDimensions, GeometryConfidence,
     SYNCHRONIZED_OUTPUT_FEATURE, TerminalTextGeometryCapabilities, TerminalTextGeometryDeclaration,
     TerminalTextGeometryObservation, WINDOW_PIXELS_FEATURE, WindowPixels,
+pub use capability_transfer::{
+    MAX_TRANSFER_CHUNK_BYTES, MAX_TRANSFER_PAYLOAD_BYTES, TransferCapabilities, TransferCapability,
+    TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
+    TransferRoute, TransferRouteEvidence,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
