@@ -1110,14 +1110,6 @@ impl NativeTerminal {
         {
             return None;
         }
-        let aggregate = graphics.resource_bytes();
-        let estimate = aggregate
-            .checked_mul(2)?
-            .checked_add(cell_bytes)?
-            .checked_add(graphics.placements().len().checked_mul(512)?)?;
-        if estimate > maximum_output {
-            return None;
-        }
         let mut plan = KittyFramePlan {
             geometry: KittyFrameGeometry {
                 session_generation: generation.session(),
@@ -1130,18 +1122,9 @@ impl NativeTerminal {
                 window_width: window.width,
                 window_height: window.height,
             },
-            resources: Vec::with_capacity(graphics.resources().len()),
+            resources: Vec::new(),
             placements: Vec::with_capacity(graphics.placements().len()),
         };
-        for resource in graphics.resources() {
-            plan.resources.push(KittyFrameResource {
-                id: resource.resource().get(),
-                generation: resource.resource().generation(),
-                width: resource.width(),
-                height: resource.height(),
-                rgba: resource.rgba().to_owned(),
-            });
-        }
         for placement in graphics.placements() {
             let destination = placement.destination();
             let visible_destination =
@@ -1177,6 +1160,18 @@ impl NativeTerminal {
                 text_layer: sytui_terminal::PlacementTextLayer::BelowText,
             });
         }
+        let (resources, aggregate) = resident_graphics_resources(graphics, &plan)?;
+        let estimate = aggregate.checked_mul(2)?.checked_add(cell_bytes)?.checked_add(
+            plan.placements
+                .iter()
+                .filter(|placement| placement.visible_destination.is_some())
+                .count()
+                .checked_mul(512)?,
+        )?;
+        if estimate > maximum_output {
+            return None;
+        }
+        plan.resources = resources;
         Some(plan)
     }
 
@@ -1253,7 +1248,10 @@ impl NativeTerminal {
         self.recover_graphics_cleanup(maximum_writes, cancel)?;
         let maximum_output = self.maximum_output()?;
         let plan = graphics.and_then(|graphics| {
-            if graphics.is_noop() {
+            // A plan with only near-visible resources has no immediate
+            // placement output but still needs the bridge to warm its
+            // bounded image residency for the next virtualized scroll.
+            if graphics.is_noop() && graphics.resources().is_empty() {
                 None
             } else {
                 self.lower_committed_graphics(graphics, cell_bytes.len(), maximum_output)
@@ -1407,6 +1405,43 @@ impl NativeTerminal {
     }
 }
 
+fn resident_graphics_resources(
+    graphics: &sytui_engine::GraphicsFramePlan,
+    plan: &KittyFramePlan,
+) -> Option<(Vec<KittyFrameResource>, usize)> {
+    let resident_resource_keys = plan.resident_resource_keys();
+    let resident_resources = plan
+        .placements
+        .iter()
+        .filter(|placement| {
+            resident_resource_keys.contains(&(placement.resource_id, placement.resource_generation))
+                && graphics.placements().iter().any(|source| {
+                    source.id() == placement.id
+                        && graphics.admits_placement_source_order(source.source_order())
+                })
+        })
+        .map(|placement| (placement.resource_id, placement.resource_generation))
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut resources = Vec::new();
+    let mut bytes = 0_usize;
+    for resource in graphics.resources() {
+        if !resident_resources
+            .contains(&(resource.resource().get(), resource.resource().generation()))
+        {
+            continue;
+        }
+        bytes = bytes.checked_add(resource.rgba().len())?;
+        resources.push(KittyFrameResource {
+            id: resource.resource().get(),
+            generation: resource.resource().generation(),
+            width: resource.width(),
+            height: resource.height(),
+            rgba: resource.rgba().to_owned(),
+        });
+    }
+    Some((resources, bytes))
+}
+
 impl Drop for NativeTerminal {
     fn drop(&mut self) {
         let _ = self.close();
@@ -1532,6 +1567,26 @@ mod tests {
             b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b_Ga=d,i=1,d=I\x1b\\cells"
         );
         assert!(!terminal.has_graphics_state());
+    }
+
+    #[test]
+    fn committed_near_graphics_warms_without_emitting_a_hidden_placement() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        let plan =
+            committed_graphics_fixture_at(0, sytui_engine::PaintRect::new(80, 0, 8, 16), None);
+        terminal
+            .write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false))
+            .expect("near graphics frame");
+        let output = terminal.take_output(usize::MAX).expect("output");
+        assert!(output.windows(4).any(|window| window == b"a=t,"));
+        assert!(!output.windows(4).any(|window| window == b"a=p,"));
+        assert!(output.ends_with(b"cells"));
+        assert_eq!(terminal.graphics.residency_count(), 1);
+        assert_eq!(terminal.graphics.placement_count(), 0);
     }
 
     #[test]

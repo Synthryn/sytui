@@ -20,10 +20,14 @@ use crate::{
     GraphicsResourceKey, GraphicsResourceKind, GraphicsResourceLedger, KittyCommand, KittyFormat,
     KittyFrameEnvelope, KittyFramingError, KittyGraphicsCapabilities, KittyStackingBounds,
     KittyStackingEntry, KittyStackingKind, KittyTransferFrame, KittyTransferPayload,
-    TerminalImageResidency, TerminalImageResidencyLedger, TerminalPlacement,
-    TerminalPlacementGeometry, TerminalPlacementLedger, TerminalPlacementSpec,
+    TerminalImageResidency, TerminalImageResidencyKey, TerminalImageResidencyLedger,
+    TerminalPlacement, TerminalPlacementGeometry, TerminalPlacementLedger, TerminalPlacementSpec,
     TerminalTextGeometryCapabilities, TransferLimits, TransferMedia,
 };
+
+/// Number of terminal cells retained as graphics overscan for virtualized
+/// placements.
+pub const DEFAULT_KITTY_NEAR_VISIBLE_CELLS: u32 = 1;
 
 /// One renderer-neutral resource supplied to the Kitty adapter.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -104,6 +108,18 @@ impl KittyFramePlan {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.placements.iter().all(|placement| placement.visible_destination.is_none())
+    }
+
+    /// Return application resource generations needed by this frame.
+    ///
+    /// Visible placements are admitted directly. Placements just outside the
+    /// terminal window receive one cell of bounded overscan so a virtualized
+    /// scroll can enter them without an upload in the visible frame. Explicit
+    /// retirement requests inside the current window are never treated as
+    /// near-visible.
+    #[must_use]
+    pub fn resident_resource_keys(&self) -> BTreeSet<(u64, u64)> {
+        resident_resource_keys(self)
     }
 }
 
@@ -232,7 +248,7 @@ impl KittyFrameBridge {
         if !proof_matches(plan, geometry, graphics) {
             return Ok(self.prepare_without_proof(cell_bytes, plan));
         }
-        preflight_output_budget(cell_bytes.len(), plan, maximum_output)?;
+        preflight_output_budget(self, cell_bytes, plan, maximum_output)?;
         let stale_cleanup = self
             .generation
             .as_ref()
@@ -276,7 +292,7 @@ impl KittyFrameBridge {
         if self.resources.is_empty() && self.images.is_empty() && self.placement_tokens.is_empty() {
             return Ok(self.prepare_cell_only(cell_bytes));
         }
-        preflight_cleanup_budget(cell_bytes.len(), self, maximum_output)?;
+        preflight_cleanup_budget(cell_bytes, self, maximum_output)?;
         let mut candidate = self.clone();
         let cells_changed = candidate.last_cell_bytes.as_deref() != Some(cell_bytes);
         let mut envelope = KittyFrameEnvelope::new(Vec::new());
@@ -395,12 +411,18 @@ impl KittyFrameBridge {
         } else {
             KittyFrameEnvelope::new(Vec::new())
         };
+        let same_endpoint = self.generation.as_ref().is_some_and(|current| {
+            current.0 == generation.session() && current.1 == generation.route()
+        });
+        let cells_changed = !same_endpoint || self.last_cell_bytes.as_deref() != Some(cell_bytes);
         let candidate = Self::for_generation(generation.session(), generation.route().to_owned())
             .without_state()
             .with_cell_bytes(cell_bytes);
         let mut envelope = KittyFrameEnvelope::new(Vec::new());
         envelope.push_graphics(old_cleanup.into_bytes());
-        envelope.push_cells_after_graphics(cell_bytes);
+        if cells_changed {
+            envelope.push_cells_after_graphics(cell_bytes);
+        }
         ensure_output_budget(
             &envelope,
             maximum_output,
@@ -539,7 +561,7 @@ impl KittyFrameBridge {
         let mut envelope = KittyFrameEnvelope::new(Vec::new());
         let mut desired_resources = BTreeMap::<(u64, u64), &KittyFrameResource>::new();
         let mut desired_resource_ids = std::collections::BTreeSet::new();
-        let visible_resource_keys = visible_resource_keys(plan);
+        let resident_resource_keys = plan.resident_resource_keys();
         for resource in &plan.resources {
             if !desired_resource_ids.insert(resource.id) {
                 return Err(KittyFramePlanError::new(
@@ -547,7 +569,7 @@ impl KittyFrameBridge {
                     "Kitty frame resource identities must be unique per application id",
                 ));
             }
-            if visible_resource_keys.contains(&(resource.id, resource.generation)) {
+            if resident_resource_keys.contains(&(resource.id, resource.generation)) {
                 desired_resources.insert((resource.id, resource.generation), resource);
             }
         }
@@ -616,15 +638,16 @@ impl KittyFrameBridge {
         }
 
         let mut transfer_images = BTreeMap::<(u64, u64), TerminalImageResidency>::new();
+        for ((id, generation), image) in &resource_images {
+            if !image.is_confirmed() {
+                transfer_images.insert((*id, *generation), *image);
+            }
+        }
         let mut placement_commands = Vec::new();
         for entry in stacking.entries() {
             let Some((placement, image, result)) = desired.get(&entry.identity).copied() else {
                 continue;
             };
-            let key = (placement.resource_id, placement.resource_generation);
-            if !image.is_confirmed() {
-                transfer_images.insert(key, image);
-            }
             let changed =
                 !self.placement_matches(placement.id, image, result, entry.effective_z_index());
             let token = self.upsert_placement(
@@ -694,7 +717,11 @@ impl KittyFrameBridge {
                 KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
             })?;
         }
-        self.cleanup_unreferenced_images(&mut envelope)?;
+        let desired_resource_keys = resource_images
+            .values()
+            .map(|image| resource_identity(image.resource()))
+            .collect::<BTreeSet<_>>();
+        self.cleanup_unreferenced_images(&desired_resource_keys, &mut envelope)?;
         if cells_changed {
             envelope.push_cells_after_graphics(cell_bytes);
             self.last_cell_bytes = Some(cell_bytes.to_vec());
@@ -801,10 +828,27 @@ impl KittyFrameBridge {
                 return Ok(current);
             }
             if current.image().key() != image.key() {
-                return Err(KittyFramePlanError::new(
-                    KittyFramePlanErrorKind::StaleGeneration,
-                    "Kitty placement resource changed without retirement",
-                ));
+                // Application placement ids may be recycled by a virtualized
+                // list. Retire the old terminal placement before binding the
+                // id to its new image instead of leaving a stale placement.
+                self.delete_current(placement.id, envelope)?;
+                let token = self
+                    .placements
+                    .create(
+                        &self.images,
+                        TerminalPlacementSpec::new(image, geometry)
+                            .with_crop(result.source)
+                            .with_z_index(z_index),
+                    )
+                    .map_err(|error| {
+                        KittyFramePlanError::new(
+                            KittyFramePlanErrorKind::Geometry,
+                            error.to_string(),
+                        )
+                    })?;
+                self.placement_tokens.insert(placement.id, token);
+                self.placement_geometry.insert(placement.id, result);
+                return Ok(token);
             }
             if !allow_in_place_update {
                 self.delete_current(placement.id, envelope)?;
@@ -920,6 +964,7 @@ impl KittyFrameBridge {
 
     fn cleanup_unreferenced_images(
         &mut self,
+        desired_resource_keys: &BTreeSet<(u64, u64)>,
         envelope: &mut KittyFrameEnvelope,
     ) -> Result<(), KittyFramePlanError> {
         let used = self
@@ -930,7 +975,10 @@ impl KittyFrameBridge {
         let stale = self
             .images
             .residencies()
-            .filter(|image| !used.contains(&image.key()))
+            .filter(|image| {
+                !used.contains(&image.key())
+                    && !desired_resource_keys.contains(&resource_identity(image.resource()))
+            })
             .collect::<Vec<_>>();
         for image in stale {
             if image.is_confirmed() {
@@ -1168,7 +1216,8 @@ fn validate_plan(plan: &KittyFramePlan) -> Result<(), KittyFramePlanError> {
 }
 
 fn preflight_output_budget(
-    cell_bytes: usize,
+    bridge: &KittyFrameBridge,
+    cell_bytes: &[u8],
     plan: &KittyFramePlan,
     maximum_output: usize,
 ) -> Result<(), KittyFramePlanError> {
@@ -1178,10 +1227,21 @@ fn preflight_output_budget(
     // Base64 plus APC framing is bounded below by the raw payload and below
     // the conservative two-byte-per-input estimate. Account for command
     // headers before any resource bytes are cloned into a terminal ledger.
-    let mut estimate = cell_bytes;
-    let visible_resource_keys = visible_resource_keys(plan);
+    let mut estimate =
+        if bridge.last_cell_bytes.as_deref() == Some(cell_bytes) { 0 } else { cell_bytes.len() };
+    let resident_resource_keys = plan.resident_resource_keys();
     for resource in &plan.resources {
-        if !visible_resource_keys.contains(&(resource.id, resource.generation)) {
+        if !resident_resource_keys.contains(&(resource.id, resource.generation)) {
+            continue;
+        }
+        let confirmed = bridge
+            .resource_keys
+            .get(&(resource.id, resource.generation))
+            .and_then(|key| {
+                bridge.images.lookup(TerminalImageResidencyKey::new(*key, KittyFormat::Rgba)).ok()
+            })
+            .is_some_and(TerminalImageResidency::is_confirmed);
+        if confirmed {
             continue;
         }
         let encoded = resource
@@ -1202,12 +1262,49 @@ fn preflight_output_budget(
             )
         })?;
     }
-    let placement_bytes = plan
-        .placements
-        .iter()
-        .filter(|placement| placement.visible_destination.is_some())
-        .count()
-        .checked_mul(512)
+    let visible_placements =
+        plan.placements.iter().filter(|placement| placement.visible_destination.is_some()).count();
+    let same_route = bridge
+        .generation
+        .as_ref()
+        .is_some_and(|generation| generation.1 == plan.geometry.route_generation);
+    let stale_session = bridge
+        .generation
+        .as_ref()
+        .is_some_and(|generation| same_route && plan.geometry.session_generation > generation.0);
+    let placement_cleanup = if stale_session {
+        bridge.placement_tokens.len()
+    } else if same_route {
+        // Count the retained placement set as cleanup work. A same-id
+        // geometry or image change may require delete-then-create lowering;
+        // overestimating here keeps the candidate within its output budget
+        // before any bridge state is mutated.
+        bridge.placement_tokens.len()
+    } else {
+        0
+    };
+    let image_cleanup = if stale_session {
+        bridge.images.len()
+    } else if same_route {
+        bridge
+            .images
+            .residencies()
+            .filter(|image| {
+                !resident_resource_keys.iter().any(|pair| {
+                    bridge
+                        .resource_keys
+                        .get(pair)
+                        .is_some_and(|resource| *resource == image.resource())
+                })
+            })
+            .count()
+    } else {
+        0
+    };
+    let placement_bytes = visible_placements
+        .checked_add(placement_cleanup)
+        .and_then(|count| count.checked_add(image_cleanup))
+        .and_then(|count| count.checked_mul(512))
         .ok_or_else(|| {
             KittyFramePlanError::new(
                 KittyFramePlanErrorKind::LimitExceeded,
@@ -1229,19 +1326,46 @@ fn preflight_output_budget(
     Ok(())
 }
 
-fn visible_resource_keys(plan: &KittyFramePlan) -> std::collections::BTreeSet<(u64, u64)> {
+/// Keep one cell of overscan around the terminal viewport. This admits the
+/// next virtualized item without retaining an unbounded offscreen list.
+fn resident_resource_keys(plan: &KittyFramePlan) -> BTreeSet<(u64, u64)> {
+    let window = ClipRect::new(0, 0, plan.geometry.window_width, plan.geometry.window_height);
     plan.placements
         .iter()
         .filter_map(|placement| {
-            placement
-                .visible_destination
-                .map(|_| (placement.resource_id, placement.resource_generation))
+            if placement.visible_destination.is_some()
+                || (placement.destination.intersect(window).is_none()
+                    && intersects_near_window(placement.destination, &plan.geometry))
+            {
+                Some((placement.resource_id, placement.resource_generation))
+            } else {
+                None
+            }
         })
         .collect()
 }
 
+fn intersects_near_window(destination: ClipRect, geometry: &KittyFrameGeometry) -> bool {
+    let margin_x =
+        i64::from(geometry.cell_width).saturating_mul(i64::from(DEFAULT_KITTY_NEAR_VISIBLE_CELLS));
+    let margin_y =
+        i64::from(geometry.cell_height).saturating_mul(i64::from(DEFAULT_KITTY_NEAR_VISIBLE_CELLS));
+    let left = -margin_x;
+    let top = -margin_y;
+    let right = i64::from(geometry.window_width).saturating_add(margin_x);
+    let bottom = i64::from(geometry.window_height).saturating_add(margin_y);
+    let destination_left = i64::from(destination.x);
+    let destination_top = i64::from(destination.y);
+    let destination_right = destination_left.saturating_add(i64::from(destination.width));
+    let destination_bottom = destination_top.saturating_add(i64::from(destination.height));
+    destination_left < right
+        && destination_right > left
+        && destination_top < bottom
+        && destination_bottom > top
+}
+
 fn preflight_cleanup_budget(
-    cell_bytes: usize,
+    cell_bytes: &[u8],
     bridge: &KittyFrameBridge,
     maximum_output: usize,
 ) -> Result<(), KittyFramePlanError> {
@@ -1255,9 +1379,11 @@ fn preflight_cleanup_budget(
                 "Kitty cleanup byte estimate overflowed",
             )
         })?;
+    let cells =
+        if bridge.last_cell_bytes.as_deref() == Some(cell_bytes) { 0 } else { cell_bytes.len() };
     let estimate = identities
         .checked_mul(512)
-        .and_then(|bytes| bytes.checked_add(cell_bytes))
+        .and_then(|bytes| bytes.checked_add(cells))
         .ok_or_else(|| {
             KittyFramePlanError::new(
                 KittyFramePlanErrorKind::LimitExceeded,
@@ -1681,6 +1807,100 @@ mod tests {
         assert_eq!(frame.as_bytes(), b"cells");
         assert!(!frame.has_graphics());
         assert!(!bridge.has_state());
+    }
+
+    #[test]
+    fn near_visible_resource_is_warmed_without_a_stale_placement() {
+        let (text, graphics) = proof();
+        let near = bridge_plan(ClipRect::new(80, 0, 8, 16), None);
+        let (mut bridge, frame) = KittyFrameBridge::new()
+            .prepare(b"cells", &near, Some(&text), Some(&graphics))
+            .expect("near-visible frame");
+        assert_eq!(frame.as_bytes(), b"\x1b_Ga=t,f=32,t=d,s=1,v=1,i=1,m=0;/////w==\x1b\\cells");
+        assert_eq!(bridge.resource_count(), 1);
+        assert_eq!(bridge.residency_count(), 1);
+        assert_eq!(bridge.placement_count(), 0);
+
+        let visible = bridge_plan(ClipRect::new(72, 0, 8, 16), Some(ClipRect::new(72, 0, 8, 16)));
+        let (_, frame) = bridge
+            .prepare(b"", &visible, Some(&text), Some(&graphics))
+            .expect("near-visible entry");
+        assert_eq!(frame.as_bytes(), b"\x1b[1;10H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1\x1b\\");
+    }
+
+    #[test]
+    fn leaving_the_near_visible_set_retires_the_image_before_cells() {
+        let (text, graphics) = proof();
+        let near = bridge_plan(ClipRect::new(80, 0, 8, 16), None);
+        let (bridge, _) = KittyFrameBridge::new()
+            .prepare(b"", &near, Some(&text), Some(&graphics))
+            .expect("near-visible frame");
+        let far = bridge_plan(ClipRect::new(96, 0, 8, 16), None);
+        let (bridge, cleanup) = bridge
+            .prepare(b"cells", &far, Some(&text), Some(&graphics))
+            .expect("near-visible retirement");
+        assert_eq!(cleanup.as_bytes(), b"\x1b_Ga=d,i=1,d=I\x1b\\cells");
+        assert!(!bridge.has_state());
+    }
+
+    #[test]
+    fn recycled_application_placement_keeps_the_other_resident_resource() {
+        let (text, graphics) = proof();
+        let second_resource = KittyFrameResource {
+            id: 2,
+            generation: 1,
+            width: 1,
+            height: 1,
+            rgba: vec![1, 2, 3, 4],
+        };
+        let mut initial = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+        initial.resources.push(second_resource.clone());
+        initial.placements.extend([
+            KittyFramePlacement {
+                id: 2,
+                resource_id: 2,
+                destination: ClipRect::new(80, 0, 8, 16),
+                visible_destination: None,
+                ..initial.placements[0]
+            },
+            KittyFramePlacement {
+                id: 3,
+                resource_id: 1,
+                destination: ClipRect::new(80, 80, 8, 16),
+                visible_destination: None,
+                ..initial.placements[0]
+            },
+        ]);
+        let (bridge, _) = KittyFrameBridge::new()
+            .prepare(b"", &initial, Some(&text), Some(&graphics))
+            .expect("initial resident set");
+        assert_eq!(initial.resources.len(), 2);
+        assert_eq!(
+            initial.resident_resource_keys(),
+            [(1, 1), (2, 1)].into_iter().collect::<BTreeSet<_>>()
+        );
+        assert_eq!(bridge.residency_count(), 2);
+        assert_eq!(bridge.resource_count(), 2);
+
+        let mut recycled =
+            bridge_plan(ClipRect::new(8, 0, 8, 16), Some(ClipRect::new(8, 0, 8, 16)));
+        recycled.placements[0].resource_id = 2;
+        recycled.resources.push(second_resource);
+        recycled.placements.push(KittyFramePlacement {
+            id: 3,
+            resource_id: 1,
+            destination: ClipRect::new(80, 80, 8, 16),
+            visible_destination: None,
+            ..recycled.placements[0]
+        });
+        let (mut bridge, frame) = bridge
+            .prepare(b"", &recycled, Some(&text), Some(&graphics))
+            .expect("recycled placement");
+        assert!(frame.as_bytes().windows(15).any(|window| window == b"a=d,i=1,p=1,d=i"));
+        assert!(frame.as_bytes().windows(11).any(|window| window == b"a=p,i=2,p=2"));
+        assert_eq!(bridge.resource_count(), 2);
+        assert_eq!(bridge.residency_count(), 2);
+        assert_eq!(bridge.placement_count(), 1);
     }
 
     #[test]

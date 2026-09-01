@@ -209,8 +209,8 @@ pub use kitty_frame::{
     KittyFrame, KittyFrameEnvelope, SYNCHRONIZED_OUTPUT_END, SYNCHRONIZED_OUTPUT_START,
 };
 pub use kitty_frame_plan::{
-    KittyFrameBridge, KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFramePlanError,
-    KittyFramePlanErrorKind, KittyFrameResource,
+    DEFAULT_KITTY_NEAR_VISIBLE_CELLS, KittyFrameBridge, KittyFrameGeometry, KittyFramePlacement,
+    KittyFramePlan, KittyFramePlanError, KittyFramePlanErrorKind, KittyFrameResource,
 };
 pub use kitty_framing::{
     KittyBase64Framer, KittyFramingError, KittyTransferFrame, KittyTransferFramer,
