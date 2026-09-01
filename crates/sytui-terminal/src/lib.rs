@@ -38,6 +38,7 @@ mod records;
 mod route;
 mod signals;
 mod synchronized_output_probe;
+mod terminal_residency;
 
 pub use capabilities::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
@@ -234,6 +235,13 @@ pub use synchronized_output_probe::{
     SynchronizedOutputRouteEvidence, parse_synchronized_output_reply,
 };
 pub use sytui_protocol::KeyPhase;
+pub use terminal_residency::{
+    DEFAULT_TERMINAL_IMAGE_ID, GraphicsResidencyLedger, MAX_TERMINAL_IMAGE_ID,
+    MAX_TERMINAL_IMAGE_RESIDENCIES, MAX_TERMINAL_RESIDENCIES, TerminalImageFormat, TerminalImageId,
+    TerminalImageResidency, TerminalImageResidencyError, TerminalImageResidencyErrorKind,
+    TerminalImageResidencyKey, TerminalImageResidencyLedger, TerminalImageResidencyLedgerStats,
+    TerminalImageResidencyLimit, TerminalImageResidencyLimits, TerminalImageResidencyState,
+};
 
 /// Bytes read from a terminal input stream before parser interpretation.
 #[derive(Clone, Debug, Eq, PartialEq)]
