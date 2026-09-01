@@ -1326,7 +1326,10 @@ fn is_known_key(key: u8) -> bool {
 }
 
 fn validate_custom(key: u8, value: &[u8]) -> Result<(), KittyCommandError> {
-    if !is_known_key(key)
+    // Format and compression are typed fields.  Keeping their custom spellings
+    // out prevents typed/custom mixtures from bypassing cross-field checks.
+    if matches!(key, b'f' | b'o')
+        || !is_known_key(key)
         || value.is_empty()
         || !value
             .iter()
@@ -1609,5 +1612,29 @@ mod tests {
             KittyCommand::new(KittyAction::Transmit).with_compression(GraphicsCompression::Unknown),
             Err(KittyCommandError::InvalidCompression)
         );
+    }
+
+    #[test]
+    fn custom_format_and_compression_fields_cannot_bypass_png_policy() {
+        let cases = [
+            KittyCommand::new(KittyAction::Transmit)
+                .with_field(KittyField::Format(KittyFormat::Png))
+                .with_field(KittyField::custom(b'o', b"z".to_vec())),
+            KittyCommand::new(KittyAction::Transmit)
+                .with_field(KittyField::custom(b'f', b"100".to_vec()))
+                .with_field(KittyField::Compression(GraphicsCompression::Zlib)),
+            KittyCommand::new(KittyAction::Transmit)
+                .with_field(KittyField::custom(b'f', b"100".to_vec()))
+                .with_field(KittyField::custom(b'o', b"z".to_vec())),
+            KittyCommand::new(KittyAction::Transmit)
+                .with_field(KittyField::Format(KittyFormat::Rgb))
+                .with_field(KittyField::custom(b'o', b"z".to_vec())),
+        ];
+        for command in cases {
+            assert!(matches!(
+                command.encode(),
+                Err(KittyCommandError::InvalidField { key: b'f' | b'o' })
+            ));
+        }
     }
 }
