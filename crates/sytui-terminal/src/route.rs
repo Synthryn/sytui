@@ -751,12 +751,18 @@ fn intersect_hops(hops: &[TerminalRouteHop], session_generation: u64) -> Termina
 #[cfg(test)]
 mod tests {
     use super::{
-        MAX_TERMINAL_ROUTE_HOPS, TerminalRouteCapabilities, TerminalRouteError, TerminalRouteHop,
-        TerminalRouteHopKind, TerminalRouteMetadata, TerminalRouteSession, TerminalRouteStack,
+        CAPABILITY_IMAGES, MAX_TERMINAL_ROUTE_HOPS, TerminalRouteCapabilities, TerminalRouteError,
+        TerminalRouteHop, TerminalRouteHopKind, TerminalRouteMetadata, TerminalRouteSession,
+        TerminalRouteStack,
     };
     use crate::{
         CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord,
-        CapabilityEvidenceSource, TerminalCapabilities, TerminalColorDepth,
+        CapabilityEvidenceSource, CapabilityTier, CompositionCapabilities, DowngradeReason,
+        DowngradeReasonCode, GraphicsCapabilityProfile, InputCapabilities, InputEvent, InputParser,
+        Key, LifecycleState, TerminalCapabilities, TerminalColorDepth, TerminalSession,
+        TerminalTextGeometryCapabilities, TierEvidence, TierPolicy, TransferCapabilities,
+        TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
+        TransferRoute, TransferRouteEvidence,
     };
 
     fn route_capabilities() -> TerminalRouteCapabilities {
@@ -907,6 +913,88 @@ mod tests {
 
         assert!(!route.effective_capabilities().supports("images"));
         assert!(!route.hops()[1].capabilities.supports("images"));
+    }
+
+    #[test]
+    fn mosh_forces_cell_output_while_retaining_controls_input_and_cleanup() {
+        let generation = 7;
+        let route = TerminalRouteStack::new(
+            generation,
+            vec![
+                TerminalRouteHop::terminal("kitty", route_capabilities_for(generation)),
+                TerminalRouteHop::mosh(None, route_capabilities_for(generation)),
+                TerminalRouteHop::local_pty(route_capabilities_for(generation)),
+            ],
+        )
+        .expect("valid Mosh route");
+        let capabilities = route.safe_intersection();
+        let terminal = capabilities.terminal_capabilities();
+        let mut expected_terminal = TerminalCapabilities::supported();
+        expected_terminal.color_depth = TerminalColorDepth::Ansi16;
+        assert_eq!(terminal, expected_terminal);
+        assert!(!capabilities.supports(CAPABILITY_IMAGES));
+        assert!(!capabilities.graphics.supports_kitty(generation));
+        assert!(!capabilities.graphics.supports_sixel(generation));
+
+        let evidence = CapabilityEvidenceRecord::new(
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::ProbeReply,
+            CapabilityConfidence::Confirmed,
+            generation,
+            1,
+        );
+        let transfer = TransferCapabilities::from_observations(
+            TransferRouteEvidence::new(TransferRoute::Local, evidence),
+            &[TransferCapabilityObservation::new(
+                TransferMedia::Direct,
+                evidence,
+                TransferReplyExpectation::None,
+                TransferLimits::default_for(TransferMedia::Direct),
+            )],
+        );
+        let tier_evidence = TierEvidence::new(
+            InputCapabilities::classic_for_session(generation),
+            TerminalTextGeometryCapabilities::new(generation),
+            GraphicsCapabilityProfile::supported(generation),
+            transfer,
+            CompositionCapabilities::supported(generation),
+            capabilities,
+        );
+        assert_eq!(
+            CapabilityTier::Media.failure_reason(&tier_evidence).map(DowngradeReason::code),
+            Some(DowngradeReasonCode::RouteImages)
+        );
+        assert_eq!(
+            TierPolicy::resolve(CapabilityTier::Media, &tier_evidence).tier,
+            Some(CapabilityTier::Cell)
+        );
+
+        let mut parser = InputParser::new();
+        let records = parser.feed(b"\x1b[Imosh cell", 1).events;
+        assert!(records.iter().any(|record| record.event == InputEvent::Focus(true)));
+        assert!(records.iter().any(|record| record.event == InputEvent::Text("mosh cell".into())));
+        let resize = parser.resize(120, 40, 2);
+        assert!(resize.iter().any(|record| {
+            record.event == InputEvent::Resize(crate::TerminalSize::new(120, 40))
+        }));
+
+        let mut io = crate::testing::FakeTerminalIo::default();
+        io.push_input(b"\x1b[A");
+        let mut session =
+            TerminalSession::open_headless(io, crate::testing::FakeTerminalPlatform::default())
+                .expect("headless cell route");
+        assert_eq!(session.read_key(), Ok(Key::Up));
+        session.write_frame(b"\x1b[2J\x1b[Hmosh-cell").expect("cell content and controls");
+        session.set_synchronized_output(true).expect("synchronized output control");
+        session.set_cursor_visible(false).expect("cursor control");
+        session.restore().expect("cell cleanup");
+        assert_eq!(session.state(), LifecycleState::Restored);
+
+        let output = session.io().output();
+        assert!(output.windows(b"mosh-cell".len()).any(|window| window == b"mosh-cell"));
+        for marker in [b"\x1b_G".as_slice(), b"\x1bPq".as_slice(), b"\x1b]1337;File=".as_slice()] {
+            assert!(!output.windows(marker.len()).any(|window| window == marker));
+        }
     }
 
     #[test]
