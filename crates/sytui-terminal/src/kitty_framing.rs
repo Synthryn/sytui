@@ -8,12 +8,18 @@ use core::fmt;
 use std::ops::Range;
 
 use crate::{
-    KittyAction, KittyCommand, KittyCommandError, KittyField, KittyTransferPayload, SessionError,
-    TerminalIo, TerminalPlatform, TerminalSession, TransferLimits, WritePolicy, WriteReceipt,
+    KittyAction, KittyCommand, KittyCommandError, KittyField, KittyQuiet, KittyTransferPayload,
+    SessionError, TerminalIo, TerminalPlatform, TerminalSession, TransferLimits, WritePolicy,
+    WriteReceipt,
 };
 
 const BASE64_ALPHABET: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// Maximum encoded payload bytes in one Kitty graphics APC chunk.
+pub const MAX_KITTY_BASE64_CHUNK_BYTES: usize = 4_096;
+/// Compatibility spelling for the encoded Kitty chunk limit.
+pub const MAX_KITTY_CHUNK_BYTES: usize = MAX_KITTY_BASE64_CHUNK_BYTES;
 
 /// A checked error from the Kitty base64 framing boundary.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -93,19 +99,27 @@ pub struct KittyTransferFrame {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct KittyTransferFramer {
     limits: TransferLimits,
+    quiet: Option<KittyQuiet>,
 }
 
 impl KittyTransferFramer {
     /// Construct a framer. Limits are checked when a payload is framed.
     #[must_use]
     pub const fn new(limits: TransferLimits) -> Self {
-        Self { limits }
+        Self { limits, quiet: None }
     }
 
     /// Return the limits used by this framer.
     #[must_use]
     pub const fn limits(self) -> TransferLimits {
         self.limits
+    }
+
+    /// Retain a reply-suppression field on continuation commands.
+    #[must_use]
+    pub const fn with_quiet(mut self, quiet: KittyQuiet) -> Self {
+        self.quiet = Some(quiet);
+        self
     }
 
     /// Frame one validated payload into a complete serialized transfer.
@@ -118,7 +132,7 @@ impl KittyTransferFramer {
         self,
         payload: &KittyTransferPayload,
     ) -> Result<KittyTransferFrame, KittyFramingError> {
-        KittyTransferFrame::new(payload, self.limits)
+        KittyTransferFrame::new_with_quiet(payload, self.limits, self.quiet)
     }
 
     /// Encode one validated payload into one serialized byte sequence.
@@ -163,27 +177,36 @@ impl KittyTransferFrame {
         payload: &KittyTransferPayload,
         limits: TransferLimits,
     ) -> Result<Self, KittyFramingError> {
+        Self::new_with_quiet(payload, limits, None)
+    }
+
+    fn new_with_quiet(
+        payload: &KittyTransferPayload,
+        limits: TransferLimits,
+        quiet: Option<KittyQuiet>,
+    ) -> Result<Self, KittyFramingError> {
         let chunks = chunk_ranges(payload.len(), limits)?;
-        let first = command(payload.fields(), chunks.len() > 1)?;
-        let continuation = command(Vec::new(), true)?;
-        let final_command = command(Vec::new(), false)?;
+        let mut first_fields = payload.fields();
+        if let Some(quiet) = quiet {
+            first_fields.push(KittyField::Quiet(quiet));
+        }
+        let first = command(first_fields, chunks.len() > 1)?;
 
         let mut capacity = 0usize;
         for (index, range) in chunks.iter().enumerate() {
-            let command = if index == 0 {
-                &first
-            } else if index + 1 == chunks.len() {
-                &final_command
-            } else {
-                &continuation
-            };
             let encoded = base64_len(range.len())?;
-            let bytes = command
-                .encoded_len()
-                .map_err(KittyFramingError::Command)?
-                .checked_add(1)
-                .and_then(|length| length.checked_add(encoded))
-                .ok_or(KittyFramingError::ArithmeticOverflow)?;
+            let bytes = if index == 0 {
+                first
+                    .encoded_len()
+                    .map_err(KittyFramingError::Command)?
+                    .checked_add(1)
+                    .and_then(|length| length.checked_add(encoded))
+                    .ok_or(KittyFramingError::ArithmeticOverflow)?
+            } else {
+                continuation_len(quiet)
+                    .checked_add(encoded)
+                    .ok_or(KittyFramingError::ArithmeticOverflow)?
+            };
             capacity = capacity.checked_add(bytes).ok_or(KittyFramingError::ArithmeticOverflow)?;
         }
 
@@ -196,13 +219,6 @@ impl KittyTransferFrame {
             .try_reserve_exact(chunks.len())
             .map_err(|_| KittyFramingError::AllocationFailed { bytes: chunks.len() })?;
         for (index, range) in chunks.iter().enumerate() {
-            let command = if index == 0 {
-                &first
-            } else if index + 1 == chunks.len() {
-                &final_command
-            } else {
-                &continuation
-            };
             let mut encoded = Vec::new();
             let encoded_len = base64_len(range.len())?;
             encoded
@@ -211,12 +227,16 @@ impl KittyTransferFrame {
             encode_base64(&payload.bytes()[range.clone()], &mut encoded);
 
             let start = output.len();
-            command
-                .clone()
-                .with_payload(&encoded)
-                .map_err(KittyFramingError::Command)?
-                .write_to(&mut output)
-                .map_err(KittyFramingError::Command)?;
+            if index == 0 {
+                first
+                    .clone()
+                    .with_payload(&encoded)
+                    .map_err(KittyFramingError::Command)?
+                    .write_to(&mut output)
+                    .map_err(KittyFramingError::Command)?;
+            } else {
+                write_continuation(&mut output, quiet, index + 1 != chunks.len(), &encoded);
+            }
             serialized_chunks.push(start..output.len());
         }
 
@@ -273,12 +293,24 @@ impl KittyTransferFrame {
         IO: TerminalIo,
         PLATFORM: TerminalPlatform,
     {
-        session
-            .write_frame_with_policy(
+        let mut completed_non_final = false;
+        let chunk_ranges = &self.chunks;
+        let result = session
+            .write_frame_with_progress(
                 &self.bytes,
                 WritePolicy::new(self.bytes.len(), self.bytes.len().max(1)),
+                |accepted| {
+                    completed_non_final = chunk_ranges
+                        .iter()
+                        .take(chunk_ranges.len().saturating_sub(1))
+                        .any(|range| range.end <= accepted);
+                },
             )
-            .map_err(KittyFramingError::Session)
+            .map_err(KittyFramingError::Session);
+        if result.is_err() && completed_non_final {
+            session.fence_output();
+        }
+        result
     }
 }
 
@@ -348,10 +380,11 @@ fn chunk_ranges(
         });
     }
 
+    let encoded_limit = limits.max_chunk_bytes.min(MAX_KITTY_BASE64_CHUNK_BYTES);
     let full_raw =
-        (limits.max_chunk_bytes / 4).checked_mul(3).ok_or(KittyFramingError::ArithmeticOverflow)?;
+        (encoded_limit / 4).checked_mul(3).ok_or(KittyFramingError::ArithmeticOverflow)?;
     if full_raw == 0 {
-        return Err(KittyFramingError::ChunkLimitTooSmall { maximum: limits.max_chunk_bytes });
+        return Err(KittyFramingError::ChunkLimitTooSmall { maximum: encoded_limit });
     }
 
     let chunk_count = payload_len
@@ -370,6 +403,24 @@ fn chunk_ranges(
         offset += length;
     }
     Ok(ranges)
+}
+
+fn continuation_len(quiet: Option<KittyQuiet>) -> usize {
+    3 + usize::from(quiet.is_some()) * 4 + 4 + 2
+}
+
+fn write_continuation(output: &mut Vec<u8>, quiet: Option<KittyQuiet>, more: bool, encoded: &[u8]) {
+    output.extend_from_slice(crate::KITTY_APC_PREFIX);
+    if let Some(quiet) = quiet {
+        output.extend_from_slice(b"q=");
+        output.push(b'0' + quiet.wire());
+        output.push(b',');
+    }
+    output.extend_from_slice(b"m=");
+    output.push(if more { b'1' } else { b'0' });
+    output.push(b';');
+    output.extend_from_slice(encoded);
+    output.extend_from_slice(crate::KITTY_APC_TERMINATOR);
 }
 
 fn base64_len(bytes: usize) -> Result<usize, KittyFramingError> {
@@ -429,10 +480,7 @@ mod tests {
 
         assert_eq!(
             frame.chunks().collect::<Vec<_>>(),
-            [
-                b"\x1b_Ga=t,f=100,t=d,m=1;Zm9v\x1b\\".as_slice(),
-                b"\x1b_Ga=t,m=0;Yg==\x1b\\".as_slice(),
-            ]
+            [b"\x1b_Ga=t,f=100,t=d,m=1;Zm9v\x1b\\".as_slice(), b"\x1b_Gm=0;Yg==\x1b\\".as_slice(),]
         );
     }
 
@@ -443,6 +491,41 @@ mod tests {
             KittyTransferFrame::new(&payload, limits(3)),
             Err(KittyFramingError::ChunkLimitTooSmall { maximum: 3 })
         );
+    }
+
+    #[test]
+    fn generic_limits_cannot_exceed_the_kitty_chunk_cap() {
+        let payload =
+            KittyTransferPayload::png(vec![0; 4_000]).unwrap_or_else(|_| panic!("valid PNG"));
+        for max_chunk_bytes in
+            [crate::MAX_TRANSFER_CHUNK_BYTES, MAX_KITTY_BASE64_CHUNK_BYTES, 8_192]
+        {
+            let frame = KittyTransferFrame::new(
+                &payload,
+                TransferLimits::new(max_chunk_bytes, crate::MAX_TRANSFER_PAYLOAD_BYTES),
+            )
+            .unwrap_or_else(|_| panic!("frame"));
+            let chunks = frame.chunks().collect::<Vec<_>>();
+            assert_eq!(chunks.len(), 2);
+            let semicolon = chunks[0]
+                .iter()
+                .position(|byte| *byte == b';')
+                .unwrap_or_else(|| panic!("payload separator"));
+            let first_payload = chunks[0][semicolon + 1..]
+                .strip_suffix(b"\x1b\\")
+                .unwrap_or_else(|| panic!("chunk terminator"));
+            assert_eq!(first_payload.len(), MAX_KITTY_BASE64_CHUNK_BYTES);
+        }
+    }
+
+    #[test]
+    fn continuation_can_retain_quiet_without_repeating_action() {
+        let payload = KittyTransferPayload::png(b"foob").unwrap_or_else(|_| panic!("valid PNG"));
+        let frame = KittyTransferFramer::new(limits(4))
+            .with_quiet(KittyQuiet::SuppressSuccess)
+            .frame(&payload)
+            .unwrap_or_else(|_| panic!("frame"));
+        assert_eq!(frame.chunks().nth(1), Some(b"\x1b_Gq=1,m=0;Yg==\x1b\\".as_slice()));
     }
 
     #[test]
@@ -460,5 +543,21 @@ mod tests {
         assert!(session.io().output().ends_with(b"\x1b\\"));
         session.write_frame(b"later").unwrap_or_else(|_| panic!("cleanup permits output"));
         assert!(session.io().output().ends_with(b"later"));
+    }
+
+    #[test]
+    fn failure_at_non_final_boundary_fences_the_session() {
+        let payload = KittyTransferPayload::png(b"foob").unwrap_or_else(|_| panic!("valid PNG"));
+        let frame =
+            KittyTransferFrame::new(&payload, limits(4)).unwrap_or_else(|_| panic!("frame"));
+        let first_chunk_len = frame.chunks().next().map_or(0, <[u8]>::len);
+        let mut io = FakeTerminalIo::default();
+        io.fail_after_bytes(first_chunk_len, crate::TerminalIoError::Failed);
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open_headless(io, platform)
+            .unwrap_or_else(|_| panic!("headless session"));
+
+        assert!(frame.write_to(&mut session).is_err());
+        assert_eq!(session.write_frame(b"later"), Err(SessionError::OutputFenced));
     }
 }

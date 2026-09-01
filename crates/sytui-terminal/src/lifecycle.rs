@@ -216,6 +216,8 @@ pub enum SessionError {
     InputRecordTooLarge { bytes: usize, maximum: usize },
     /// The total resident input-byte bound is exhausted.
     InputQueueBytesFull { bytes: usize, maximum: usize },
+    /// A failed multi-chunk graphics transfer fenced this session's output.
+    OutputFenced,
 }
 
 impl fmt::Display for OpenError {
@@ -281,6 +283,8 @@ impl fmt::Display for SessionError {
             Self::InputQueueBytesFull { bytes, maximum } => {
                 write!(formatter, "terminal input queue bytes are full: {bytes} > {maximum}")
             }
+            Self::OutputFenced => formatter
+                .write_str("terminal output is fenced after an interrupted graphics transfer"),
         }
     }
 }
@@ -297,6 +301,7 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     intent: RestoreIntent,
     control_retry: u8,
     output: OutputState,
+    output_fenced: bool,
     probes: Box<AsyncProbeCoordinator>,
     probe_input: VecDeque<crate::TerminalInputEvent>,
     probe_input_bytes: usize,
@@ -376,6 +381,7 @@ where
             intent,
             control_retry: 0,
             output: OutputState::default(),
+            output_fenced: false,
             probes,
             probe_input: VecDeque::new(),
             probe_input_bytes: 0,
@@ -424,6 +430,7 @@ where
             intent: RestoreIntent::default(),
             control_retry: 0,
             output: OutputState::default(),
+            output_fenced: false,
             probes,
             probe_input: VecDeque::new(),
             probe_input_bytes: 0,
@@ -933,6 +940,32 @@ where
     where
         F: FnMut() -> bool,
     {
+        self.write_frame_with_policy_cancellable_progress(bytes, policy, &mut cancelled, |_| {})
+    }
+
+    pub(crate) fn write_frame_with_progress<F>(
+        &mut self,
+        bytes: &[u8],
+        policy: WritePolicy,
+        mut progress: F,
+    ) -> Result<WriteReceipt, SessionError>
+    where
+        F: FnMut(usize),
+    {
+        self.write_frame_with_policy_cancellable_progress(bytes, policy, || false, &mut progress)
+    }
+
+    fn write_frame_with_policy_cancellable_progress<F, C>(
+        &mut self,
+        bytes: &[u8],
+        policy: WritePolicy,
+        mut cancelled: F,
+        mut progress: C,
+    ) -> Result<WriteReceipt, SessionError>
+    where
+        F: FnMut() -> bool,
+        C: FnMut(usize),
+    {
         self.ensure_output_ready(Operation::Write)?;
         if bytes.len() > policy.maximum_bytes || policy.maximum_writes == 0 {
             return Err(SessionError::WriteLimitExceeded { bytes: 0, writes: 0 });
@@ -954,6 +987,7 @@ where
                 Ok(written) if written <= bytes.len() - offset => written,
                 Ok(_) => {
                     self.output.observe(&bytes[offset..]);
+                    progress(bytes.len());
                     self.abort_interrupted_output(true);
                     return Err(SessionError::Io(TerminalIoError::Failed));
                 }
@@ -968,6 +1002,7 @@ where
             }
             self.output.observe(&bytes[offset..offset + written]);
             offset += written;
+            progress(offset);
         }
         if cancelled() {
             self.abort_interrupted_output(offset > 0);
@@ -1178,6 +1213,9 @@ where
 
     fn ensure_output_ready(&mut self, operation: Operation) -> Result<(), SessionError> {
         self.ensure_active(operation)?;
+        if self.output_fenced {
+            return Err(SessionError::OutputFenced);
+        }
         if self.output_recovery_pending() {
             self.cleanup_output().map_err(SessionError::Io)?;
             if self.output_recovery_pending() {
@@ -1187,12 +1225,19 @@ where
         Ok(())
     }
 
+    pub(crate) fn fence_output(&mut self) {
+        self.output_fenced = true;
+    }
+
     fn ensure_control_ready(
         &mut self,
         operation: Operation,
         own_retry: u8,
     ) -> Result<(), SessionError> {
         self.ensure_active(operation)?;
+        if self.output_fenced {
+            return Err(SessionError::OutputFenced);
+        }
         if self.output.cleanup_required() || self.control_retry & !own_retry != 0 {
             self.cleanup_output().map_err(SessionError::Io)?;
         }
