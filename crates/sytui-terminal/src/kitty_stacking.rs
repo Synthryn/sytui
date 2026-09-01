@@ -6,12 +6,6 @@
 //! source order from the paint analysis, emits the signed z value unchanged,
 //! and reports those text nodes for raster promotion instead of reordering
 //! them silently.
-#![expect(
-    dead_code,
-    unreachable_pub,
-    reason = "the terminal facade exports this lowering surface after module integration"
-)]
-
 use std::{cmp::Ordering, collections::BTreeSet, fmt};
 
 use crate::{KittyField, capability_composition::PlacementTextLayer};
@@ -229,6 +223,25 @@ impl KittyStackingEntry {
         self.kind.is_image() && self.z_index >= 0
     }
 
+    /// Return whether Kitty's signed z value preserves this image's explicit
+    /// below/above-text relation.
+    #[must_use]
+    pub const fn preserves_text_layer(self) -> bool {
+        if !self.kind.is_image() {
+            return true;
+        }
+        match self.text_layer {
+            PlacementTextLayer::BelowText => self.z_index < 0,
+            PlacementTextLayer::AboveText => self.z_index >= 0,
+        }
+    }
+
+    /// Return whether the image's text-layer relation disagrees with `z`.
+    #[must_use]
+    pub const fn has_text_layer_mismatch(self) -> bool {
+        !self.preserves_text_layer()
+    }
+
     /// Return whether this image is below non-default native cell backgrounds.
     #[must_use]
     pub const fn is_below_cell_background(self) -> bool {
@@ -253,12 +266,14 @@ impl KittyStackingEntry {
 /// Why native text must be raster-promoted before Kitty placement.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum KittyRasterPromotionReason {
-    /// Graphics occupy the same footprint both before and after native text.
+    /// Graphics and native text cannot retain their requested paint relation.
     InterleavedStacking,
+    /// The explicit below/above-text relation disagrees with signed z.
+    TextLayerMismatch,
 }
 
-/// A native text item whose source stacking cannot be represented by one
-/// Kitty image z-order.
+/// A native text item whose source stacking or requested text layer cannot be
+/// represented by one Kitty image z-order.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KittyRasterPromotion {
     /// Identity of the text item to promote.
@@ -282,6 +297,12 @@ impl KittyRasterPromotion {
     #[must_use]
     pub const fn is_text_interleaving(&self) -> bool {
         matches!(self.reason, KittyRasterPromotionReason::InterleavedStacking)
+    }
+
+    /// Return whether signed z disagrees with the explicit text layer.
+    #[must_use]
+    pub const fn is_text_layer_mismatch(&self) -> bool {
+        matches!(self.reason, KittyRasterPromotionReason::TextLayerMismatch)
     }
 }
 
@@ -394,6 +415,12 @@ impl KittyStackingPlan {
         !self.promotions.is_empty()
     }
 
+    /// Return whether every admitted image preserves its text-layer relation.
+    #[must_use]
+    pub fn is_representable(&self) -> bool {
+        self.promotions.is_empty()
+    }
+
     /// Return the number of ordered entries.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -472,21 +499,35 @@ fn text_promotions(entries: &[KittyStackingEntry]) -> Vec<KittyRasterPromotion> 
         }
         let mut before_graphics = Vec::new();
         let mut after_graphics = Vec::new();
+        let mut mismatch = false;
+        let mut interleaved = false;
         for graphics in entries.iter().filter(|entry| {
             entry.kind.is_image() && entry.alpha != 0 && entry.bounds.overlaps(text.bounds)
         }) {
             match graphics.key().cmp(&text.key()) {
-                Ordering::Less => before_graphics.push(graphics.identity),
-                Ordering::Greater => after_graphics.push(graphics.identity),
+                Ordering::Less => {
+                    before_graphics.push(graphics.identity);
+                    mismatch |= graphics.has_text_layer_mismatch();
+                    interleaved |= graphics.text_layer == PlacementTextLayer::AboveText;
+                }
+                Ordering::Greater => {
+                    after_graphics.push(graphics.identity);
+                    mismatch |= graphics.has_text_layer_mismatch();
+                    interleaved |= graphics.text_layer == PlacementTextLayer::BelowText;
+                }
                 Ordering::Equal => {}
             }
         }
-        if !before_graphics.is_empty() && !after_graphics.is_empty() {
+        if mismatch || interleaved {
             promotions.push(KittyRasterPromotion {
                 text_identity: text.identity,
                 before_graphics,
                 after_graphics,
-                reason: KittyRasterPromotionReason::InterleavedStacking,
+                reason: if mismatch {
+                    KittyRasterPromotionReason::TextLayerMismatch
+                } else {
+                    KittyRasterPromotionReason::InterleavedStacking
+                },
             });
         }
     }
@@ -537,7 +578,7 @@ mod tests {
     }
 
     #[test]
-    fn alpha_image_interleaving_promotes_text_but_native_cell_background_does_not()
+    fn alpha_images_preserve_text_and_native_cell_background_layers()
     -> Result<(), KittyStackingError> {
         let text = KittyStackingEntry::new(2, KittyStackingKind::NativeText, 0, 0, 1, FOOTPRINT);
         let cell = KittyStackingEntry::new(3, KittyStackingKind::NativeCell, 0, 0, 2, FOOTPRINT);
@@ -545,11 +586,60 @@ mod tests {
             entry(1, -1, 0).with_alpha(127),
             text,
             cell,
-            entry(4, 1, 3).with_alpha(127),
+            entry(4, 1, 3).with_alpha(127).above_text(),
         ])?;
+        assert!(plan.promotions().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn mismatched_above_text_negative_z_promotes_one_sided_overlap()
+    -> Result<(), KittyStackingError> {
+        let text = KittyStackingEntry::new(2, KittyStackingKind::NativeText, 0, 0, 1, FOOTPRINT);
+        let image = entry(1, -1, 0).above_text();
+        assert!(!image.preserves_text_layer());
+        let plan = lower_kitty_stacking([image, text])?;
         assert_eq!(plan.promoted_text_ids().collect::<Vec<_>>(), [2]);
+        assert_eq!(plan.promotions()[0].reason, KittyRasterPromotionReason::TextLayerMismatch);
         assert_eq!(plan.promotions()[0].before_graphics, [1]);
-        assert_eq!(plan.promotions()[0].after_graphics, [4]);
+        assert!(plan.promotions()[0].after_graphics.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn mismatched_below_text_nonnegative_z_promotes_one_sided_overlap()
+    -> Result<(), KittyStackingError> {
+        let text = KittyStackingEntry::new(1, KittyStackingKind::NativeText, 0, 0, 0, FOOTPRINT);
+        let image = entry(2, 1, 1).below_text();
+        assert!(!image.preserves_text_layer());
+        let plan = lower_kitty_stacking([text, image])?;
+        assert_eq!(plan.promoted_text_ids().collect::<Vec<_>>(), [1]);
+        assert_eq!(plan.promotions()[0].reason, KittyRasterPromotionReason::TextLayerMismatch);
+        assert!(plan.promotions()[0].before_graphics.is_empty());
+        assert_eq!(plan.promotions()[0].after_graphics, [2]);
+        Ok(())
+    }
+
+    #[test]
+    fn matching_text_layer_survives_overlapping_two_sided_order() -> Result<(), KittyStackingError>
+    {
+        let text = KittyStackingEntry::new(2, KittyStackingKind::NativeText, 0, 0, 1, FOOTPRINT);
+        let below = entry(1, -1, 0).below_text();
+        let above = entry(3, 1, 2).above_text();
+        let plan = lower_kitty_stacking([below, text, above])?;
+        assert!(plan.is_representable());
+        assert!(plan.promotions().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn matching_sign_with_conflicting_paint_order_reports_interleaving()
+    -> Result<(), KittyStackingError> {
+        let text = KittyStackingEntry::new(1, KittyStackingKind::NativeText, -2, 0, 1, FOOTPRINT);
+        let image = entry(2, -1, 0).below_text();
+        let plan = lower_kitty_stacking([image, text])?;
+        assert_eq!(plan.promoted_text_ids().collect::<Vec<_>>(), [1]);
+        assert_eq!(plan.promotions()[0].reason, KittyRasterPromotionReason::InterleavedStacking);
         Ok(())
     }
 
