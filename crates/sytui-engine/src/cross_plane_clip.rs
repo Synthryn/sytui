@@ -316,11 +316,47 @@ impl CrossPlaneClipChain {
         layout: &LayoutResult,
         placement: &LayoutPlacement,
     ) -> Result<CrossPlaneLogicalVisibility, CrossPlaneClipError> {
-        if !layout.placements.iter().any(|candidate| candidate == placement) {
+        let Some(candidate) = layout.placements.get(placement.source_order) else {
+            return Err(CrossPlaneClipError::invalid(
+                "cross-plane visibility placement is not in the current layout",
+            ));
+        };
+        if candidate != placement {
             return Err(CrossPlaneClipError::invalid(
                 "cross-plane visibility placement is not in the current layout",
             ));
         }
+        self.resolve_placement_with_hash(layout.geometry_hash(), placement)
+    }
+
+    /// Resolve every placement in one layout using one geometry snapshot.
+    ///
+    /// Layout results assign `source_order` while appending placements.  The
+    /// frame path can therefore validate that ordering once and resolve each
+    /// entry without rescanning the layout or recomputing its hash.
+    pub(crate) fn resolve_placements(
+        &self,
+        layout: &LayoutResult,
+    ) -> Result<Vec<Option<CrossPlaneLogicalVisibility>>, CrossPlaneClipError> {
+        let layout_geometry_hash = layout.geometry_hash();
+        let mut visibilities = Vec::with_capacity(layout.placements.len());
+        for (index, placement) in layout.placements.iter().enumerate() {
+            if placement.source_order != index {
+                return Err(CrossPlaneClipError::invalid(
+                    "cross-plane layout placement source order is not its index",
+                ));
+            }
+            let visibility = self.resolve_placement_with_hash(layout_geometry_hash, placement)?;
+            visibilities.push(visibility.is_visible().then_some(visibility));
+        }
+        Ok(visibilities)
+    }
+
+    fn resolve_placement_with_hash(
+        &self,
+        layout_geometry_hash: u64,
+        placement: &LayoutPlacement,
+    ) -> Result<CrossPlaneLogicalVisibility, CrossPlaneClipError> {
         let visibility = self.resolve_logical(placement.content_rect)?;
         let visible = if placement.visible {
             match placement.clipped_rect {
@@ -338,7 +374,7 @@ impl CrossPlaneClipChain {
             visible,
             visibility.is_unbounded(),
             Some(CrossPlaneVisibilityBinding::new(
-                layout.geometry_hash(),
+                layout_geometry_hash,
                 placement.id,
                 placement.generation,
                 placement.source_order,
@@ -540,7 +576,7 @@ impl CrossPlaneClipResult {
     #[must_use]
     pub fn clip_interaction_rect(self, rect: InteractionRect) -> Option<InteractionRect> {
         let visible = self.visible?;
-        intersect_edges(edges_interaction(rect)?, edges_paint(visible)?)
+        intersect_edges(edges_interaction(rect).ok()??, edges_paint(visible)?)
             .and_then(interaction_from_edges)
     }
 
@@ -803,12 +839,26 @@ impl CrossPlaneLogicalVisibility {
         layout: &LayoutResult,
         placement: &LayoutPlacement,
     ) -> Result<(), CrossPlaneClipError> {
+        if self.binding.is_none() {
+            return Err(CrossPlaneClipError::invalid(
+                "cross-plane logical visibility is not bound to a placement",
+            ));
+        }
+        self.require_binding_with_hash(layout, placement, layout.geometry_hash())
+    }
+
+    pub(crate) fn require_binding_with_hash(
+        self,
+        layout: &LayoutResult,
+        placement: &LayoutPlacement,
+        layout_geometry_hash: u64,
+    ) -> Result<(), CrossPlaneClipError> {
         let Some(binding) = self.binding else {
             return Err(CrossPlaneClipError::invalid(
                 "cross-plane logical visibility is not bound to a placement",
             ));
         };
-        if binding.layout_geometry_hash != layout.geometry_hash()
+        if binding.layout_geometry_hash != layout_geometry_hash
             || binding.placement_id != placement.id
             || binding.placement_generation != placement.generation
             || binding.placement_source_order != placement.source_order
@@ -817,7 +867,7 @@ impl CrossPlaneLogicalVisibility {
                 "cross-plane logical visibility belongs to another layout placement",
             ));
         }
-        if !layout.placements.iter().any(|candidate| candidate == placement) {
+        if layout.placements.get(placement.source_order) != Some(placement) {
             return Err(CrossPlaneClipError::invalid(
                 "cross-plane logical visibility placement is not in the current layout",
             ));
@@ -1192,10 +1242,24 @@ pub(crate) fn intersect_interaction_rects(
     left: InteractionRect,
     right: InteractionRect,
 ) -> crate::EngineResult<InteractionRect> {
-    let left_edges = edges_interaction(left)
-        .ok_or_else(|| crate::EngineError::invalid_input("hit rectangle edge overflows"))?;
-    let right_edges = edges_interaction(right)
-        .ok_or_else(|| crate::EngineError::invalid_input("hit rectangle edge overflows"))?;
+    let left_edges = edges_interaction(left)?;
+    let right_edges = edges_interaction(right)?;
+    let Some(left_edges) = left_edges else {
+        return Ok(InteractionRect::new(
+            left.column.max(right.column),
+            left.row.max(right.row),
+            0,
+            0,
+        ));
+    };
+    let Some(right_edges) = right_edges else {
+        return Ok(InteractionRect::new(
+            left.column.max(right.column),
+            left.row.max(right.row),
+            0,
+            0,
+        ));
+    };
     let Some((column, row, right_column, bottom_row)) = intersect_edges(left_edges, right_edges)
     else {
         return Ok(InteractionRect::new(
@@ -1278,16 +1342,20 @@ fn edges_layout(rect: LayoutRect) -> Option<Edges> {
     ))
 }
 
-fn edges_interaction(rect: InteractionRect) -> Option<Edges> {
+fn edges_interaction(rect: InteractionRect) -> crate::EngineResult<Option<Edges>> {
     if rect.width == 0 || rect.height == 0 {
-        return None;
+        return Ok(None);
     }
-    Some((
+    Ok(Some((
         rect.column,
         rect.row,
-        rect.column.checked_add(i64::from(rect.width))?,
-        rect.row.checked_add(i64::from(rect.height))?,
-    ))
+        rect.column
+            .checked_add(i64::from(rect.width))
+            .ok_or_else(|| crate::EngineError::invalid_input("hit rectangle edge overflows"))?,
+        rect.row
+            .checked_add(i64::from(rect.height))
+            .ok_or_else(|| crate::EngineError::invalid_input("hit rectangle edge overflows"))?,
+    )))
 }
 
 fn intersect_edges(left: Edges, right: Edges) -> Option<Edges> {
@@ -1362,6 +1430,7 @@ fn paint_rect_from_interaction(rect: InteractionRect) -> Result<PaintRect, Cross
         return Ok(PaintRect::new(x, y, rect.width, rect.height));
     }
     let edges = edges_interaction(rect)
+        .map_err(|_| CrossPlaneClipError::overflow("interaction rectangle edge overflowed"))?
         .ok_or_else(|| CrossPlaneClipError::overflow("interaction rectangle edge overflowed"))?;
     paint_from_edges(edges.0, edges.1, edges.2, edges.3, "interaction rectangle")
 }
@@ -1488,8 +1557,8 @@ pub type ResolvedCrossPlaneClip = CrossPlaneClipResult;
 mod tests {
     use super::*;
     use crate::{
-        CellRole, PaintClip, PaintClipChain, PaintClipShape, PaintTransform, TextRun,
-        TextRunBuffer, TextStyle, UnicodeProfile, default_unicode_profile,
+        CellRole, LayoutScroll, LayoutSize, PaintClip, PaintClipChain, PaintClipShape,
+        PaintTransform, TextRun, TextRunBuffer, TextStyle, UnicodeProfile, default_unicode_profile,
     };
 
     fn rect(x: i32, y: i32, width: u32, height: u32) -> PaintRect {
@@ -1627,5 +1696,65 @@ mod tests {
         assert_eq!(damage.region_count(), 2);
         assert_eq!(damage.regions(), &[rect(0, 0, 1, 1), rect(100, 100, 1, 1)]);
         assert_eq!(damage.bounds(), Some(rect(0, 0, 101, 101)));
+    }
+
+    #[test]
+    fn empty_interaction_intersection_remains_distinct_from_overflow() {
+        let disjoint = intersect_interaction_rects(
+            InteractionRect::new(0, 0, 4, 4),
+            InteractionRect::new(8, 0, 1, 1),
+        )
+        .expect("disjoint rectangles produce an empty intersection");
+        assert_eq!(disjoint, InteractionRect::new(8, 0, 0, 0));
+        assert_eq!(
+            intersect_interaction_rects(disjoint, InteractionRect::new(0, 0, 4, 4))
+                .expect("empty intersections remain composable"),
+            disjoint
+        );
+
+        assert!(
+            intersect_interaction_rects(
+                InteractionRect::new(0, 0, 1, 1),
+                InteractionRect::new(i64::MAX, 0, 1, 1),
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn placement_batch_resolves_at_the_layout_limit_without_rescans() {
+        let placements = (0..crate::MAX_LAYOUT_NODES)
+            .map(|index| LayoutPlacement {
+                id: u64::try_from(index).expect("placement ID") + 1,
+                generation: 1,
+                owner_id: None,
+                rect: LayoutRect { x: 0, y: 0, width: 1, height: 1 },
+                content_rect: LayoutRect { x: 0, y: 0, width: 1, height: 1 },
+                clipped_rect: Some(LayoutRect { x: 0, y: 0, width: 1, height: 1 }),
+                scroll_extent: LayoutSize { width: 1, height: 1 },
+                scroll_offset: LayoutScroll::default(),
+                visible: true,
+                is_overlay: false,
+                z_index: 0,
+                source_order: index,
+            })
+            .collect();
+        let layout = LayoutResult {
+            viewport: crate::LayoutViewport { columns: 1, rows: 1 },
+            placements,
+            active_conditions: Vec::new(),
+        };
+        let visibilities = CrossPlaneClipChain::new()
+            .resolve_placements(&layout)
+            .expect("maximum placement batch should resolve");
+
+        assert_eq!(visibilities.len(), crate::MAX_LAYOUT_NODES);
+        for (index, visibility) in visibilities.iter().enumerate() {
+            let visibility = visibility.expect("placement remains visible");
+            assert_eq!(
+                visibility.binding().expect("batch binding").placement_source_order(),
+                index
+            );
+        }
     }
 }

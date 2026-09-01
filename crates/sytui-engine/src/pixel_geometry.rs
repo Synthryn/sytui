@@ -705,18 +705,14 @@ impl PixelGeometry {
     ) -> Result<PixelClipVisibility, PixelGeometryError> {
         self.require_layout(layout)?;
         visibility
-            .require_binding(layout, placement)
+            .require_binding_with_hash(layout, placement, self.source_geometry_hash)
             .map_err(|error| PixelGeometryError::invalid(error.message()))?;
         if self.witness.generation() != current_generation {
             return Err(PixelGeometryError::invalid_witness(
                 "cross-plane visibility uses a stale terminal geometry witness",
             ));
         }
-        let Some(layout_placement) = layout.placements.iter().find(|candidate| {
-            candidate.id == placement.id
-                && candidate.generation == placement.generation
-                && candidate.source_order == placement.source_order
-        }) else {
+        let Some(layout_placement) = layout.placements.get(placement.source_order) else {
             return Err(PixelGeometryError::invalid(
                 "cross-plane visibility placement is not part of the current layout",
             ));
@@ -735,11 +731,7 @@ impl PixelGeometry {
                 "cross-plane visibility source is not owned by the current placement",
             ));
         }
-        let Some(projected_placement) = self.placements.iter().find(|candidate| {
-            candidate.id == placement.id
-                && candidate.generation == placement.generation
-                && candidate.source_order == placement.source_order
-        }) else {
+        let Some(projected_placement) = self.placements.get(placement.source_order) else {
             return Err(PixelGeometryError::invalid(
                 "cross-plane visibility placement is not part of the current pixel projection",
             ));

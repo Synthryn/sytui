@@ -214,11 +214,9 @@ fn build_layout_composite(
     }
 
     let clip_chain = crate::CrossPlaneClipChain::new();
-    let visibilities = layout
-        .placements
-        .iter()
-        .map(|placement| placement_visibility(&clip_chain, layout, placement))
-        .collect::<Result<Vec<_>, _>>()?;
+    let visibilities = clip_chain
+        .resolve_placements(layout)
+        .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
     let overlay_plans = plan_overlay_paint(state, layout, options.profile, &visibilities)?;
     let mut overlay_frames: BTreeMap<OverlayPaintKey, TextFrame> = BTreeMap::new();
     let mut surfaces = Vec::with_capacity(layout.placements.len());
@@ -547,17 +545,6 @@ fn overlay_paint_key(
         width,
         profile_id: profile.id,
     })
-}
-
-fn placement_visibility(
-    clip_chain: &crate::CrossPlaneClipChain,
-    layout: &LayoutResult,
-    placement: &crate::layout::LayoutPlacement,
-) -> Result<Option<crate::CrossPlaneLogicalVisibility>, FramePipelineError> {
-    let visibility = clip_chain
-        .resolve_placement(layout, placement)
-        .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
-    Ok(visibility.is_visible().then_some(visibility))
 }
 
 fn materialization_rows(

@@ -87,6 +87,18 @@ fn clipping_owner_span_and_scroll_translation_bound_visible_hit() {
 }
 
 #[test]
+fn disjoint_clip_then_owner_span_stays_empty_without_overflow_error() {
+    let target = handle(1, 1);
+    let mut clipped = region(target, InteractionRect::new(0, 0, 4, 4));
+    clipped.clip_rect = Some(InteractionRect::new(8, 0, 1, 1));
+    clipped.owner_span = Some(InteractionRect::new(0, 0, 4, 4));
+
+    let mut index = HitTestIndex::new();
+    index.replace(&[clipped]).expect("region");
+    assert!(index.hit_test(0, 0).expect("empty intersection").is_none());
+}
+
+#[test]
 fn cross_plane_visibility_matches_hit_region_bounds() {
     let target = handle(1, 1);
     let chain = CrossPlaneClipChain::from_rects([
