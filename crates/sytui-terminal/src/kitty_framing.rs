@@ -8,9 +8,9 @@ use core::fmt;
 use std::ops::Range;
 
 use crate::{
-    KittyAction, KittyCommand, KittyCommandError, KittyField, KittyQuiet, KittyTransferPayload,
-    SessionError, TerminalIo, TerminalPlatform, TerminalSession, TransferLimits, WritePolicy,
-    WriteReceipt,
+    KittyAction, KittyCommand, KittyCommandError, KittyField, KittyImageId, KittyQuiet,
+    KittyTransferPayload, SessionError, TerminalIo, TerminalPlatform, TerminalSession,
+    TransferLimits, WritePolicy, WriteReceipt,
 };
 
 const BASE64_ALPHABET: &[u8; 64] =
@@ -178,6 +178,55 @@ impl KittyTransferFrame {
         limits: TransferLimits,
     ) -> Result<Self, KittyFramingError> {
         Self::new_with_quiet(payload, limits, None)
+    }
+
+    /// Return a copy of this transfer with an explicit Kitty image id.
+    ///
+    /// The transfer framer intentionally leaves image identity allocation to
+    /// the terminal-side residency ledger. Patching the first command keeps
+    /// payload framing and image-id ownership separate without retransmitting
+    /// or rebuilding the encoded payload.
+    ///
+    /// # Errors
+    ///
+    /// Returns a framing error when the first chunk does not contain the
+    /// required continuation marker or the bounded copy cannot be allocated.
+    pub fn with_image_id(&self, image_id: KittyImageId) -> Result<Self, KittyFramingError> {
+        if self.is_empty() || image_id.get() == 0 {
+            return Err(KittyFramingError::Command(KittyCommandError::InvalidId));
+        }
+        let chunks = self.chunks().collect::<Vec<_>>();
+        let first = chunks.first().copied().ok_or(KittyFramingError::EmptyPayload)?;
+        let marker = b",m=";
+        let marker_at = first
+            .windows(marker.len())
+            .position(|window| window == marker)
+            .ok_or(KittyFramingError::Command(KittyCommandError::InvalidId))?;
+        let insertion = format!(",i={}", image_id.get());
+        let capacity = self
+            .bytes
+            .len()
+            .checked_add(insertion.len())
+            .ok_or(KittyFramingError::ArithmeticOverflow)?;
+        let mut bytes = Vec::new();
+        bytes
+            .try_reserve_exact(capacity)
+            .map_err(|_| KittyFramingError::AllocationFailed { bytes: capacity })?;
+        bytes.extend_from_slice(&first[..marker_at]);
+        bytes.extend_from_slice(insertion.as_bytes());
+        bytes.extend_from_slice(&first[marker_at..]);
+        for chunk in chunks.iter().skip(1) {
+            bytes.extend_from_slice(chunk);
+        }
+        let mut ranges = Vec::with_capacity(chunks.len());
+        let mut start = 0_usize;
+        for (index, chunk) in chunks.iter().enumerate() {
+            let length = chunk.len().saturating_add(usize::from(index == 0) * insertion.len());
+            let end = start.checked_add(length).ok_or(KittyFramingError::ArithmeticOverflow)?;
+            ranges.push(start..end);
+            start = end;
+        }
+        Ok(Self { bytes, chunks: ranges })
     }
 
     fn new_with_quiet(

@@ -5,8 +5,6 @@
 //! and graphics update is wrapped in one mode-2026 envelope and sent through
 //! the lifecycle writer as one logical frame. Unknown, stale, or unsupported
 //! evidence takes the cell-compatible path without emitting mode controls.
-#![expect(dead_code, reason = "the frame envelope is consumed by terminal output integration")]
-
 use crate::{
     KittyCommand, KittyCommandError, KittyTransferFrame, SessionError,
     SynchronizedOutputCapability, TerminalIo, TerminalPlatform, TerminalSession, WritePolicy,
@@ -14,9 +12,9 @@ use crate::{
 };
 
 /// CSI sequence that opens DEC synchronized output.
-pub(crate) const SYNCHRONIZED_OUTPUT_START: &[u8] = b"\x1b[?2026h";
+pub const SYNCHRONIZED_OUTPUT_START: &[u8] = b"\x1b[?2026h";
 /// CSI sequence that closes DEC synchronized output.
-pub(crate) const SYNCHRONIZED_OUTPUT_END: &[u8] = b"\x1b[?2026l";
+pub const SYNCHRONIZED_OUTPUT_END: &[u8] = b"\x1b[?2026l";
 
 /// A complete cell update plus optional Kitty graphics updates.
 ///
@@ -25,7 +23,7 @@ pub(crate) const SYNCHRONIZED_OUTPUT_END: &[u8] = b"\x1b[?2026l";
 /// [`KittyTransferFrame`] or an already encoded placement/update command.
 /// Nothing is written while the envelope is being assembled.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct KittyFrameEnvelope {
+pub struct KittyFrameEnvelope {
     bytes: Vec<u8>,
     has_graphics: bool,
     non_final_graphics_boundaries: Vec<usize>,
@@ -34,20 +32,20 @@ pub(crate) struct KittyFrameEnvelope {
 impl KittyFrameEnvelope {
     /// Construct an envelope containing only cell-compatible bytes.
     #[must_use]
-    pub(crate) fn new(bytes: impl Into<Vec<u8>>) -> Self {
+    pub fn new(bytes: impl Into<Vec<u8>>) -> Self {
         Self { bytes: bytes.into(), has_graphics: false, non_final_graphics_boundaries: Vec::new() }
     }
 
     /// Append already encoded graphics or placement bytes.
     #[must_use]
-    pub(crate) fn with_graphics(mut self, bytes: impl AsRef<[u8]>) -> Self {
+    pub fn with_graphics(mut self, bytes: impl AsRef<[u8]>) -> Self {
         self.push_graphics(bytes);
         self
     }
 
     /// Append one complete, already framed Kitty transfer.
     #[must_use]
-    pub(crate) fn with_transfer(mut self, transfer: &KittyTransferFrame) -> Self {
+    pub fn with_transfer(mut self, transfer: &KittyTransferFrame) -> Self {
         if transfer.is_empty() {
             return self;
         }
@@ -69,10 +67,7 @@ impl KittyFrameEnvelope {
     /// # Errors
     ///
     /// Returns the command validation error before any bytes are appended.
-    pub(crate) fn with_command(
-        mut self,
-        command: &KittyCommand,
-    ) -> Result<Self, KittyCommandError> {
+    pub fn with_command(mut self, command: &KittyCommand) -> Result<Self, KittyCommandError> {
         self.push_command(command)?;
         Ok(self)
     }
@@ -82,14 +77,14 @@ impl KittyFrameEnvelope {
     /// # Errors
     ///
     /// Returns the command validation error before any bytes are appended.
-    pub(crate) fn push_command(&mut self, command: &KittyCommand) -> Result<(), KittyCommandError> {
+    pub fn push_command(&mut self, command: &KittyCommand) -> Result<(), KittyCommandError> {
         command.write_to(&mut self.bytes)?;
         self.has_graphics = true;
         Ok(())
     }
 
     /// Append already encoded graphics or placement bytes.
-    pub(crate) fn push_graphics(&mut self, bytes: impl AsRef<[u8]>) {
+    pub fn push_graphics(&mut self, bytes: impl AsRef<[u8]>) {
         let bytes = bytes.as_ref();
         if bytes.is_empty() {
             return;
@@ -100,31 +95,31 @@ impl KittyFrameEnvelope {
 
     /// Return the unwrapped cell-plus-graphics bytes.
     #[must_use]
-    pub(crate) fn as_bytes(&self) -> &[u8] {
+    pub fn as_bytes(&self) -> &[u8] {
         &self.bytes
     }
 
     /// Transfer ownership of the unwrapped cell-plus-graphics bytes.
     #[must_use]
-    pub(crate) fn into_bytes(self) -> Vec<u8> {
+    pub fn into_bytes(self) -> Vec<u8> {
         self.bytes
     }
 
     /// Return whether this envelope contains graphics or placement bytes.
     #[must_use]
-    pub(crate) const fn has_graphics(&self) -> bool {
+    pub const fn has_graphics(&self) -> bool {
         self.has_graphics
     }
 
     /// Return the unwrapped byte length.
     #[must_use]
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.bytes.len()
     }
 
     /// Return whether the unwrapped envelope has no bytes.
     #[must_use]
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.bytes.is_empty()
     }
 
@@ -144,7 +139,7 @@ impl KittyFrameEnvelope {
     /// Returns [`SessionError`] when the session rejects or cannot complete
     /// the frame. The session retains any cleanup or recovery state required
     /// for a subsequent frame.
-    pub(crate) fn write_to<IO, PLATFORM>(
+    pub fn write_to<IO, PLATFORM>(
         &self,
         session: &mut TerminalSession<IO, PLATFORM>,
         capability: Option<SynchronizedOutputCapability>,
@@ -169,7 +164,7 @@ impl KittyFrameEnvelope {
     ///
     /// Returns [`SessionError`] when the session rejects, cancels, or cannot
     /// complete the frame.
-    pub(crate) fn write_to_with_policy<IO, PLATFORM>(
+    pub fn write_to_with_policy<IO, PLATFORM>(
         &self,
         session: &mut TerminalSession<IO, PLATFORM>,
         capability: Option<SynchronizedOutputCapability>,
@@ -183,6 +178,34 @@ impl KittyFrameEnvelope {
         let serialized = self.serialized(synchronized);
         let bytes = serialized.as_deref().unwrap_or(&self.bytes);
         self.write_serialized(session, bytes, policy, synchronized)
+    }
+
+    /// Write this envelope with cancellation and one bounded policy.
+    ///
+    /// The cell bytes and all graphics bytes are still submitted as one
+    /// logical frame. If cancellation or IO failure happens after a non-final
+    /// graphics chunk, output is fenced so a later caller must recover it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError`] when the session rejects or cannot complete the
+    /// frame.
+    pub fn write_to_with_policy_cancellable<IO, PLATFORM, F>(
+        &self,
+        session: &mut TerminalSession<IO, PLATFORM>,
+        capability: Option<SynchronizedOutputCapability>,
+        policy: WritePolicy,
+        cancelled: F,
+    ) -> Result<WriteReceipt, SessionError>
+    where
+        IO: TerminalIo,
+        PLATFORM: TerminalPlatform,
+        F: FnMut() -> bool,
+    {
+        let synchronized = self.synchronization_proven(session, capability);
+        let serialized = self.serialized(synchronized);
+        let bytes = serialized.as_deref().unwrap_or(&self.bytes);
+        self.write_serialized_cancellable(session, bytes, policy, synchronized, cancelled)
     }
 
     fn synchronization_proven<IO, PLATFORM>(
@@ -224,14 +247,35 @@ impl KittyFrameEnvelope {
         IO: TerminalIo,
         PLATFORM: TerminalPlatform,
     {
+        self.write_serialized_cancellable(session, bytes, policy, synchronized, || false)
+    }
+
+    fn write_serialized_cancellable<IO, PLATFORM, F>(
+        &self,
+        session: &mut TerminalSession<IO, PLATFORM>,
+        bytes: &[u8],
+        policy: WritePolicy,
+        synchronized: bool,
+        mut cancelled: F,
+    ) -> Result<WriteReceipt, SessionError>
+    where
+        IO: TerminalIo,
+        PLATFORM: TerminalPlatform,
+        F: FnMut() -> bool,
+    {
         let prefix = if synchronized { SYNCHRONIZED_OUTPUT_START.len() } else { 0 };
         let mut completed_non_final = false;
-        let result = session.write_frame_with_progress(bytes, policy, |accepted| {
-            completed_non_final |= self
-                .non_final_graphics_boundaries
-                .iter()
-                .any(|boundary| prefix.saturating_add(*boundary) <= accepted);
-        });
+        let result = session.write_frame_with_policy_cancellable_progress(
+            bytes,
+            policy,
+            &mut cancelled,
+            |accepted| {
+                completed_non_final |= self
+                    .non_final_graphics_boundaries
+                    .iter()
+                    .any(|boundary| prefix.saturating_add(*boundary) <= accepted);
+            },
+        );
         if result.is_err() && completed_non_final {
             session.fence_output();
         }
@@ -255,7 +299,7 @@ impl KittyFrameEnvelope {
 }
 
 /// Compatibility spelling for callers that refer to a Kitty frame directly.
-pub(crate) type KittyFrame = KittyFrameEnvelope;
+pub type KittyFrame = KittyFrameEnvelope;
 
 #[cfg(test)]
 mod tests {

@@ -480,6 +480,7 @@ struct PlacementEntry {
 }
 
 /// Bounded terminal-side placement identities for one Kitty session.
+#[derive(Clone, Debug)]
 pub struct TerminalPlacementLedger {
     limits: TerminalPlacementLimits,
     entries: BTreeMap<KittyPlacementId, PlacementEntry>,

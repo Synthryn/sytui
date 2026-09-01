@@ -969,7 +969,7 @@ where
         self.write_frame_with_policy_cancellable_progress(bytes, policy, || false, &mut progress)
     }
 
-    fn write_frame_with_policy_cancellable_progress<F, C>(
+    pub(crate) fn write_frame_with_policy_cancellable_progress<F, C>(
         &mut self,
         bytes: &[u8],
         policy: WritePolicy,

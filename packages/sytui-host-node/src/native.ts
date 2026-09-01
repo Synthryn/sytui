@@ -1,8 +1,8 @@
 import type { NativeInteractionGeometry } from "./native-geometry.ts";
+import type { NativeCommitContext } from "./native-context.ts";
 import type { NativeFrameSnapshot } from "./native-frame.ts";
 import { nativeAppliedCommit, nativeCommitAcknowledgement } from "./native-commit.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
-import type { UnicodeProfileId } from "@sytui/core";
 import { registerCustomSurfaceNativeSession } from "@sytui/core/_private/custom-surface";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
 import { bindNativeCustomSurfaceSession } from "./native-custom-surface-private.ts";
@@ -58,6 +58,7 @@ export type {
   NativeGeometryWitness,
   NativeInteractionGeometry,
 } from "./native-geometry.ts";
+export type { NativeCommitContext } from "./native-context.ts";
 export type {
   NativeFrameCell,
   NativeFrameCursor,
@@ -153,6 +154,14 @@ export interface NativeTerminalModes {
   readonly mouse: boolean;
 }
 
+export type {
+  NativeGraphicsCrop,
+  NativeGraphicsGeometry,
+  NativeGraphicsPlacement,
+  NativeGraphicsPlan,
+  NativeGraphicsResource,
+} from "./native-graphics.ts";
+
 /** One native display-text range in an applied ANSI frame. */
 export interface NativeAnsiSpan {
   readonly row: number;
@@ -160,36 +169,6 @@ export interface NativeAnsiSpan {
   readonly width: number;
   readonly start: number;
   readonly end: number;
-}
-
-/** Public scene metadata carried with an admitted native mutation. */
-export interface NativeCommitContext {
-  readonly sessionGeneration: string;
-  readonly sceneRevision: string;
-  readonly rootEpoch: string;
-  readonly columns: number;
-  readonly rows: number;
-  /** Public frame identity carried into the native applied witness. */
-  readonly frame?: string;
-  readonly targetBindings?: readonly NativeTargetBinding[];
-  /** Explicit native overlay placements admitted with this frame. */
-  readonly overlays?: readonly NativeOverlay[];
-  /** Color depth selected by the owning host for this native frame. */
-  readonly colorDepth?: NativeColorDepth;
-  /** Suppress foreground and background colors for this native frame. */
-  readonly noColor?: boolean;
-  /** Output profile selected by the owning host for this native frame. */
-  readonly profile?: NativeOutputProfile;
-  /** Unicode width and segmentation profile selected for this native frame. */
-  readonly unicodeProfile?: UnicodeProfileId;
-  /** Route-scoped capability evidence selected by the owning host. */
-  readonly capabilitySnapshot?: NativeCapabilitySnapshot;
-  /** Terminal mode evidence selected by the owning host. */
-  readonly modes?: NativeTerminalModes;
-  /** Require a complete repaint after uncertain native output progress. */
-  readonly fullFrame?: boolean;
-  /** Transaction whose uncertain output this full-frame commit recovers. */
-  readonly recoveryOfTransaction?: string;
 }
 
 /** A mutation submission with the witness used to produce its frame. */
@@ -530,6 +509,7 @@ function nativeOptionalInputMethods(
                 context.modes,
                 context.fullFrame,
                 context.recoveryOfTransaction,
+                context.graphics,
               ),
               artifactPath,
               invalidNativeArtifact,

@@ -13,8 +13,10 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use sytui_terminal::{
-    PhysicalTerminal, PhysicalTerminalPlatform, PlatformError, TerminalCapabilities, TerminalIo,
-    TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize, WritePolicy, WriteReceipt,
+    KittyFrameBridge, KittyFrameEnvelope, KittyFramePlan, KittyGraphicsCapabilities,
+    PhysicalTerminal, PhysicalTerminalPlatform, PlatformError, SessionError, TerminalCapabilities,
+    TerminalIo, TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize,
+    TerminalTextGeometryCapabilities, WritePolicy, WriteReceipt,
 };
 
 use crate::{BindingError, BindingResult};
@@ -754,6 +756,7 @@ impl std::fmt::Debug for NativeTerminalBackend {
 pub(super) struct NativeTerminal {
     backend: NativeTerminalBackend,
     restoration_owner: Arc<NativeTerminalRestorationOwner>,
+    graphics: KittyFrameBridge,
 }
 
 impl NativeTerminal {
@@ -812,6 +815,7 @@ impl NativeTerminal {
         Ok(Self {
             backend: NativeTerminalBackend::Physical { session, maximum_output },
             restoration_owner,
+            graphics: KittyFrameBridge::new(),
         })
     }
 
@@ -826,6 +830,7 @@ impl NativeTerminal {
         Ok(Self {
             backend: NativeTerminalBackend::Injected { session, io, platform },
             restoration_owner,
+            graphics: KittyFrameBridge::new(),
         })
     }
 
@@ -857,13 +862,32 @@ impl NativeTerminal {
         }
     }
 
+    pub(super) fn probe_generation(&self) -> sytui_terminal::ProbeGeneration {
+        match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.probe_generation().clone(),
+            NativeTerminalBackend::Injected { session, .. } => session.probe_generation().clone(),
+        }
+    }
+
     pub(super) fn is_headless(&self) -> bool {
         matches!(&self.backend, NativeTerminalBackend::Injected { .. })
     }
 
+    #[cfg(test)]
     pub(super) fn write_frame(
         &mut self,
         bytes: &[u8],
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+    ) -> BindingResult<WriteReceipt> {
+        let envelope = KittyFrameEnvelope::new(bytes.to_vec());
+        self.write_frame_envelope(&envelope, None, maximum_writes, cancel)
+    }
+
+    pub(super) fn write_frame_envelope(
+        &mut self,
+        envelope: &KittyFrameEnvelope,
+        capability: Option<sytui_terminal::SynchronizedOutputCapability>,
         maximum_writes: usize,
         cancel: &AtomicBool,
     ) -> BindingResult<WriteReceipt> {
@@ -871,35 +895,107 @@ impl NativeTerminal {
             NativeTerminalBackend::Physical { maximum_output, .. } => *maximum_output,
             NativeTerminalBackend::Injected { io, .. } => io.maximum_output()?,
         };
-        if bytes.len() > maximum_bytes || maximum_writes == 0 {
+        if envelope.len() > maximum_bytes || maximum_writes == 0 {
             return Err(BindingError::invalid_state(
                 "native terminal output write budget exhausted",
             ));
         }
 
         let policy = WritePolicy::new(maximum_bytes, maximum_writes);
-        let result = match &mut self.backend {
-            NativeTerminalBackend::Physical { session, .. } => session
-                .write_frame_with_policy_cancellable(bytes, policy, || {
+        let result: Result<WriteReceipt, SessionError> = match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => envelope
+                .write_to_with_policy_cancellable(session, capability, policy, || {
                     cancel.load(Ordering::Acquire)
                 }),
-            NativeTerminalBackend::Injected { session, .. } => session
-                .write_frame_with_policy_cancellable(bytes, policy, || {
+            NativeTerminalBackend::Injected { session, .. } => envelope
+                .write_to_with_policy_cancellable(session, capability, policy, || {
                     cancel.load(Ordering::Acquire)
                 }),
         };
         result.map_err(|error| match error {
-            sytui_terminal::SessionError::WriteCancelled => {
+            SessionError::WriteCancelled => {
                 BindingError::invalid_state("native terminal output cancelled during disposal")
             }
-            sytui_terminal::SessionError::WriteLimitExceeded { .. } => {
+            SessionError::WriteLimitExceeded { .. } => {
                 BindingError::invalid_state("native terminal output write budget exhausted")
             }
-            sytui_terminal::SessionError::Io(TerminalIoError::WouldBlock) => {
+            SessionError::Io(TerminalIoError::WouldBlock) => {
                 BindingError::invalid_state("native terminal output made no progress")
             }
             error => BindingError::invalid_state(format!("native terminal output failed: {error}")),
         })
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The native graphics seam carries the neutral plan, capability proofs, and cancellation boundary."
+    )]
+    pub(super) fn write_graphics_frame(
+        &mut self,
+        cell_bytes: &[u8],
+        plan: &KittyFramePlan,
+        geometry: Option<&TerminalTextGeometryCapabilities>,
+        graphics: Option<&KittyGraphicsCapabilities>,
+        synchronized: Option<sytui_terminal::SynchronizedOutputCapability>,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+    ) -> BindingResult<WriteReceipt> {
+        let current = self.probe_generation();
+        if graphics.is_some()
+            && geometry.is_some()
+            && (current.session() == 0 && current.route() == "0"
+                || plan.geometry.session_generation > current.session()
+                || plan.geometry.session_generation == current.session()
+                    && plan.geometry.route_generation != current.route())
+        {
+            let generation = sytui_terminal::ProbeGeneration::new(
+                plan.geometry.session_generation,
+                plan.geometry.route_generation.clone(),
+            )
+            .map_err(|_| BindingError::invalid_input("native graphics generation is invalid"))?;
+            match &mut self.backend {
+                NativeTerminalBackend::Physical { session, .. } => {
+                    if session.reconnect_probes(generation, 0).is_err() {
+                        return self.write_frame_envelope(
+                            &KittyFrameEnvelope::new(cell_bytes.to_vec()),
+                            None,
+                            maximum_writes,
+                            cancel,
+                        );
+                    }
+                }
+                NativeTerminalBackend::Injected { session, .. } => {
+                    if session.reconnect_probes(generation, 0).is_err() {
+                        return self.write_frame_envelope(
+                            &KittyFrameEnvelope::new(cell_bytes.to_vec()),
+                            None,
+                            maximum_writes,
+                            cancel,
+                        );
+                    }
+                }
+            }
+        }
+        let current = self.probe_generation();
+        if current.session() != plan.geometry.session_generation
+            || current.route() != plan.geometry.route_generation
+        {
+            return self.write_frame_envelope(
+                &KittyFrameEnvelope::new(cell_bytes.to_vec()),
+                None,
+                maximum_writes,
+                cancel,
+            );
+        }
+        let (candidate, envelope) =
+            self.graphics.prepare(cell_bytes, plan, geometry, graphics).map_err(|error| {
+                BindingError::invalid_input(format!(
+                    "native graphics frame assembly failed: {error}"
+                ))
+            })?;
+        let receipt = self.write_frame_envelope(&envelope, synchronized, maximum_writes, cancel)?;
+        self.graphics = candidate;
+        Ok(receipt)
     }
 
     pub(super) fn resize(&mut self, columns: u16, rows: u16) -> BindingResult<TerminalSize> {

@@ -654,7 +654,7 @@ pub struct GraphicsResourceLedgerStats {
     pub bytes: usize,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct ResourceEntry {
     key: GraphicsResourceKey,
     byte_len: usize,
@@ -662,7 +662,7 @@ struct ResourceEntry {
     visible: bool,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct ContentBlob {
     kind: GraphicsResourceKind,
     format: GraphicsEncoding,
@@ -672,6 +672,7 @@ struct ContentBlob {
 }
 
 /// Bounded ledger for immutable application-owned image content.
+#[derive(Clone, Debug)]
 pub struct GraphicsResourceLedger {
     limits: GraphicsResourceLimits,
     resources: BTreeMap<GraphicsResourceId, ResourceEntry>,

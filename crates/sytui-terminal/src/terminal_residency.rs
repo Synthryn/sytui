@@ -522,6 +522,7 @@ struct ResidencyEntry {
 }
 
 /// Bounded terminal-side image residency for one Kitty session.
+#[derive(Clone, Debug)]
 pub struct TerminalImageResidencyLedger {
     limits: TerminalImageResidencyLimits,
     entries: BTreeMap<TerminalImageResidencyKey, ResidencyEntry>,

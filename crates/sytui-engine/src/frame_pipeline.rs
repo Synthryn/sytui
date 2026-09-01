@@ -7,9 +7,10 @@ use sytui_protocol::{NodeId, PropertyValue};
 use crate::text_runs::SourceMapRange;
 use crate::{
     AnsiEncodeError, AnsiEncodeOptions, AnsiFrame, CompositeFrame, CompositorError, EngineError,
-    EngineState, FrameDiff, FrameDiffError, LayoutRect, LayoutResult, NodeKind, PaintSurface,
-    ScreenBuffer, TextCell, TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer,
-    TextRunError, TextSelection, TextStyle, UnicodeProfile, VisualLayer, compose, diff_frames,
+    EngineState, FrameDiff, FrameDiffError, GraphicsFramePlan, GraphicsFramePlanError, LayoutRect,
+    LayoutResult, NodeKind, PaintSurface, ScreenBuffer, TextCell, TextCursor, TextFrame,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection, TextStyle,
+    UnicodeProfile, VisualLayer, compose, diff_frames,
 };
 
 const NATIVE_SOURCE_TEXT: &str = "nativeSourceText";
@@ -60,6 +61,7 @@ pub struct CommittedFrame {
     composite: CompositeFrame,
     diff: FrameDiff,
     ansi: AnsiFrame,
+    graphics: GraphicsFramePlan,
 }
 
 impl CommittedFrame {
@@ -85,6 +87,25 @@ impl CommittedFrame {
     #[must_use]
     pub const fn ansi(&self) -> &AnsiFrame {
         &self.ansi
+    }
+
+    /// Return renderer-neutral graphics work retained for this frame.
+    #[must_use]
+    pub const fn graphics(&self) -> &GraphicsFramePlan {
+        &self.graphics
+    }
+
+    /// Compatibility spelling for the renderer-neutral graphics artifact.
+    #[must_use]
+    pub const fn graphics_plan(&self) -> &GraphicsFramePlan {
+        self.graphics()
+    }
+
+    /// Attach a validated graphics plan without changing the cell artifact.
+    #[must_use]
+    pub fn with_graphics(mut self, graphics: GraphicsFramePlan) -> Self {
+        self.graphics = graphics;
+        self
     }
 
     /// Return the composed screen.
@@ -113,6 +134,8 @@ pub enum FramePipelineError {
     Diff(FrameDiffError),
     /// ANSI encoding rejected capabilities or output size.
     Ansi(AnsiEncodeError),
+    /// Renderer-neutral graphics planning rejected a bounded frame artifact.
+    Graphics(GraphicsFramePlanError),
 }
 
 impl fmt::Display for FramePipelineError {
@@ -123,6 +146,7 @@ impl fmt::Display for FramePipelineError {
             Self::Composition(error) => error.fmt(formatter),
             Self::Diff(error) => error.fmt(formatter),
             Self::Ansi(error) => error.fmt(formatter),
+            Self::Graphics(error) => error.fmt(formatter),
         }
     }
 }
@@ -156,6 +180,12 @@ impl From<FrameDiffError> for FramePipelineError {
 impl From<AnsiEncodeError> for FramePipelineError {
     fn from(error: AnsiEncodeError) -> Self {
         Self::Ansi(error)
+    }
+}
+
+impl From<GraphicsFramePlanError> for FramePipelineError {
+    fn from(error: GraphicsFramePlanError) -> Self {
+        Self::Graphics(error)
     }
 }
 
@@ -827,5 +857,5 @@ pub(crate) fn finish_frame(
         ansi_options.full_frame = true;
     }
     let ansi = crate::encode_frame_diff_with_options(&diff, &ansi_options)?;
-    Ok(CommittedFrame { revision, composite, diff, ansi })
+    Ok(CommittedFrame { revision, composite, diff, ansi, graphics: GraphicsFramePlan::empty() })
 }

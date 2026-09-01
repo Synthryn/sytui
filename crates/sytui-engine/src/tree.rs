@@ -10,11 +10,12 @@ use crate::node::RetainedNode;
 use crate::render;
 use crate::{
     AnsiFrame, CommittedFrame, DirtyFlags, DirtyState, EngineError, EngineResult,
-    FramePipelineError, FramePipelineOptions, HandleArena, HitRegion, HitTestIndex, HitTestResult,
-    IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
-    InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLimits,
-    LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS,
-    NodeKind, NodeSnapshot, RenderCache, RenderCacheKey, RenderCacheStats, ScreenBuffer,
+    FramePipelineError, FramePipelineOptions, GraphicsFramePlan, HandleArena, HitRegion,
+    HitTestIndex, HitTestResult, IntrinsicMeasurementCache, IntrinsicMeasurementLimits,
+    IntrinsicMeasurementStats, InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache,
+    LayoutError, LayoutLimits, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport,
+    LayoutWorkStats, MAX_HIT_REGIONS, NodeKind, NodeSnapshot, RenderCache, RenderCacheKey,
+    RenderCacheStats, ScreenBuffer,
 };
 
 /// Opaque retained engine state.
@@ -383,6 +384,37 @@ impl Engine {
         )?;
         self.state.last_screen = Some(frame.screen().clone());
         Ok(frame)
+    }
+
+    /// Assemble a cell frame and retain one independently validated graphics
+    /// plan alongside it.
+    ///
+    /// The plan remains renderer-neutral; terminal protocol lowering belongs
+    /// to the caller's terminal adapter.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when cell or graphics frame admission fails.
+    pub fn commit_frame_with_graphics_plan(
+        &mut self,
+        options: FramePipelineOptions,
+        graphics: GraphicsFramePlan,
+    ) -> Result<CommittedFrame, FramePipelineError> {
+        graphics.validate()?;
+        Ok(self.commit_frame_with_options(options)?.with_graphics(graphics))
+    }
+
+    /// Compatibility spelling for [`Self::commit_frame_with_graphics_plan`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when cell or graphics frame admission fails.
+    pub fn commit_frame_with_graphics(
+        &mut self,
+        options: FramePipelineOptions,
+        graphics: GraphicsFramePlan,
+    ) -> Result<CommittedFrame, FramePipelineError> {
+        self.commit_frame_with_graphics_plan(options, graphics)
     }
 
     /// Return render-cache counters and current bounded residency.

@@ -128,6 +128,69 @@ pub struct NativeCommitContext {
     pub full_frame: Option<bool>,
     /// Link a full-frame commit to the transaction whose output may be stale.
     pub recovery_of_transaction: Option<String>,
+    /// Optional renderer-neutral graphics work for this committed frame.
+    pub graphics: Option<NativeGraphicsPlan>,
+}
+
+/// One RGBA resource in a renderer-neutral native graphics plan.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeGraphicsResource {
+    pub id: String,
+    pub generation: String,
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// One generation-bound placement intent in a native graphics plan.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeGraphicsPlacement {
+    pub id: String,
+    pub resource_id: String,
+    pub resource_generation: String,
+    pub destination: NativeGeometryRect,
+    pub visible_destination: Option<NativeGeometryRect>,
+    pub crop: Option<NativeGraphicsCrop>,
+    pub z_index: i32,
+    pub source_order: u32,
+    pub alpha: u32,
+    pub text_layer: Option<String>,
+}
+
+/// Source crop retained by one native graphics placement.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeGraphicsCrop {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Pixel geometry witness paired with one native graphics plan.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeGraphicsGeometry {
+    pub session_generation: String,
+    pub route_generation: String,
+    pub resize_generation: String,
+    pub columns: u32,
+    pub rows: u32,
+    pub cell_width: u32,
+    pub cell_height: u32,
+    pub window_width: u32,
+    pub window_height: u32,
+}
+
+/// Renderer-neutral graphics resources and placement intents for one frame.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeGraphicsPlan {
+    pub geometry: NativeGraphicsGeometry,
+    pub resources: Vec<NativeGraphicsResource>,
+    pub placements: Vec<NativeGraphicsPlacement>,
 }
 
 /// Binds a public scene target to the opaque native retained-node handle used
@@ -1045,6 +1108,7 @@ impl NativeSession {
         modes: Option<NativeTerminalModes>,
         full_frame: Option<bool>,
         recovery_of_transaction: Option<String>,
+        graphics: Option<NativeGraphicsPlan>,
     ) -> napi::Result<CommitAck> {
         self.commit_with_context_handle(
             bytes.as_ref(),
@@ -1065,6 +1129,7 @@ impl NativeSession {
                 modes,
                 full_frame,
                 recovery_of_transaction,
+                graphics,
             },
         )
         .map_err(Into::into)
@@ -1918,6 +1983,7 @@ mod tests {
             modes: None,
             full_frame: Some(true),
             recovery_of_transaction: Some(String::from("2")),
+            graphics: None,
         }
     }
 
@@ -2230,6 +2296,92 @@ mod tests {
     }
 
     #[test]
+    fn current_graphics_plan_is_appended_after_cells_in_one_commit_output() {
+        let session = NativeSession::with_event_limit(2);
+        let plan = super::NativeGraphicsPlan {
+            geometry: super::NativeGraphicsGeometry {
+                session_generation: String::from("7"),
+                route_generation: String::from("7"),
+                resize_generation: String::from("1"),
+                columns: 10,
+                rows: 5,
+                cell_width: 8,
+                cell_height: 16,
+                window_width: 80,
+                window_height: 80,
+            },
+            resources: vec![super::NativeGraphicsResource {
+                id: String::from("1"),
+                generation: String::from("1"),
+                width: 1,
+                height: 1,
+                rgba: vec![255; 4],
+            }],
+            placements: vec![super::NativeGraphicsPlacement {
+                id: String::from("1"),
+                resource_id: String::from("1"),
+                resource_generation: String::from("1"),
+                destination: super::NativeGeometryRect { column: 0, row: 0, width: 8, height: 16 },
+                visible_destination: Some(super::NativeGeometryRect {
+                    column: 0,
+                    row: 0,
+                    width: 8,
+                    height: 16,
+                }),
+                crop: None,
+                z_index: 0,
+                source_order: 0,
+                alpha: 255,
+                text_layer: None,
+            }],
+        };
+        let capability = |feature: &str| super::NativeCapabilityEvidence {
+            feature: feature.to_owned(),
+            state: String::from("observed"),
+            source: String::from("probe"),
+            route_generation: String::from("7"),
+            recognition: String::from("confirmed"),
+            conflict: false,
+        };
+        session
+            .commit_with_context_handle(
+                &interactive_root_batch(1),
+                super::NativeCommitContext {
+                    session_generation: String::from("7"),
+                    scene_revision: String::from("1"),
+                    root_epoch: String::from("1"),
+                    columns: 10,
+                    rows: 5,
+                    frame: None,
+                    target_bindings: None,
+                    overlays: None,
+                    color_depth: None,
+                    no_color: None,
+                    profile: None,
+                    unicode_profile: None,
+                    capability_snapshot: Some(super::NativeCapabilitySnapshot {
+                        route_generation: String::from("7"),
+                        evidence: vec![
+                            capability("images"),
+                            capability("geometry.cell-dimensions"),
+                            capability("geometry.window-pixels"),
+                        ],
+                    }),
+                    modes: None,
+                    full_frame: None,
+                    recovery_of_transaction: None,
+                    graphics: Some(plan),
+                },
+            )
+            .expect("graphics commit accepted");
+        let events = drain_ready_events(&session, 1);
+        assert_eq!(events.len(), 1);
+        let output = session.drain_output_handle(u32::MAX).expect("graphics output");
+        assert!(output.windows(4).any(|window| window == b"a=t,"));
+        assert!(output.windows(4).any(|window| window == b"a=p,"));
+    }
+
+    #[test]
     fn applied_geometry_binds_public_targets_to_native_handles() {
         let session = NativeSession::with_event_limit(2);
         session
@@ -2267,6 +2419,7 @@ mod tests {
                     }),
                     full_frame: None,
                     recovery_of_transaction: None,
+                    graphics: None,
                 },
             )
             .expect("contextual root accepted");
@@ -2343,6 +2496,7 @@ mod tests {
                     }),
                     full_frame: None,
                     recovery_of_transaction: None,
+                    graphics: None,
                 },
             )
             .expect("interactive root accepted");
@@ -2391,6 +2545,7 @@ mod tests {
             modes: None,
             full_frame: None,
             recovery_of_transaction: None,
+            graphics: None,
         };
         session
             .commit_with_context_handle(&root_batch(1), context("1"))
@@ -2454,6 +2609,7 @@ mod tests {
                     modes: None,
                     full_frame: None,
                     recovery_of_transaction: None,
+                    graphics: None,
                 },
             )
             .expect("contextual root accepted");
@@ -2800,6 +2956,7 @@ mod tests {
                     }),
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("2")),
+                    graphics: None,
                 },
             )
             .expect("full-frame recovery commit accepted");
@@ -2866,6 +3023,7 @@ mod tests {
                     modes: None,
                     full_frame: Some(true),
                     recovery_of_transaction: None,
+                    graphics: None,
                 },
             )
             .expect("queued full frame accepted before failure");
@@ -2896,6 +3054,7 @@ mod tests {
                     modes: None,
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("999")),
+                    graphics: None,
                 },
             )
             .expect_err("recovery must name the failed transaction");
@@ -2926,6 +3085,7 @@ mod tests {
                     modes: None,
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("2")),
+                    graphics: None,
                 },
             )
             .expect("linked recovery accepted");
@@ -3268,6 +3428,7 @@ mod tests {
                     }),
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("2")),
+                    graphics: None,
                 },
             )
             .expect("full-frame recovery commit accepted");
@@ -3314,6 +3475,7 @@ mod tests {
                         }),
                         full_frame: Some(true),
                         recovery_of_transaction: Some(String::from("2")),
+                        graphics: None,
                     },
                 )
                 .expect_err("failed recovery must fail closed"),
@@ -3535,6 +3697,7 @@ mod tests {
                     modes: None,
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("2")),
+                    graphics: None,
                 },
             )
             .expect("first recovery accepted");
@@ -3568,6 +3731,7 @@ mod tests {
                     modes: None,
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("4")),
+                    graphics: None,
                 },
             )
             .expect("second recovery accepted");
@@ -3620,6 +3784,7 @@ mod tests {
                     }),
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("1")),
+                    graphics: None,
                 },
             )
             .expect("empty full-frame recovery accepted");

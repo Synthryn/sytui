@@ -8,6 +8,7 @@ mod error;
 mod focus;
 mod frame_diff;
 mod frame_pipeline;
+mod graphics_frame;
 mod handles;
 mod headless;
 mod hit_test;
@@ -64,6 +65,11 @@ pub use frame_diff::{
     SpanReplacement, diff_frames,
 };
 pub use frame_pipeline::{CommittedFrame, FramePipelineError, FramePipelineOptions};
+pub use graphics_frame::{
+    GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan, GraphicsFramePlanError,
+    GraphicsFramePlanErrorKind, GraphicsFrameResource, MAX_GRAPHICS_FRAME_BYTES,
+    MAX_GRAPHICS_FRAME_DAMAGE_REGIONS, MAX_GRAPHICS_FRAME_PLACEMENTS, MAX_GRAPHICS_FRAME_RESOURCES,
+};
 pub use handles::HandleArena;
 pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
 pub use hit_test::{

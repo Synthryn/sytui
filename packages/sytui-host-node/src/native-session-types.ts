@@ -1,4 +1,4 @@
-import type { NativeSessionHandle } from "./native.ts";
+import type { NativeGraphicsPlan, NativeSessionHandle } from "./native.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import type { UnicodeProfileId } from "@sytui/core";
 
@@ -27,6 +27,7 @@ export interface NativeCommitContext {
   readonly frame?: string;
   readonly targetBindings?: readonly NativeTargetBinding[];
   readonly unicodeProfile?: UnicodeProfileId;
+  readonly graphics?: NativeGraphicsPlan;
 }
 
 export interface NativeCommitSubmission {

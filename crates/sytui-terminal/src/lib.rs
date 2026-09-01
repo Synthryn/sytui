@@ -31,6 +31,7 @@ mod kitty_command;
 mod kitty_crop;
 mod kitty_delete;
 mod kitty_frame;
+mod kitty_frame_plan;
 mod kitty_framing;
 mod kitty_geometry;
 mod kitty_payload;
@@ -203,6 +204,13 @@ pub use kitty_command::{
     MAX_KITTY_COMMAND_FIELDS, MAX_KITTY_CONTROL_BYTES, MAX_KITTY_CONTROL_DATA_BYTES,
     MAX_KITTY_ENVELOPE_BYTES, MAX_KITTY_FIELD_BYTES, MAX_KITTY_FIELD_VALUE_BYTES,
     MAX_KITTY_PAYLOAD_BYTES, encode_kitty_command,
+};
+pub use kitty_frame::{
+    KittyFrame, KittyFrameEnvelope, SYNCHRONIZED_OUTPUT_END, SYNCHRONIZED_OUTPUT_START,
+};
+pub use kitty_frame_plan::{
+    KittyFrameBridge, KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFramePlanError,
+    KittyFramePlanErrorKind, KittyFrameResource,
 };
 pub use kitty_framing::{
     KittyBase64Framer, KittyFramingError, KittyTransferFrame, KittyTransferFramer,
