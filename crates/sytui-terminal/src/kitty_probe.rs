@@ -10,10 +10,10 @@ use std::collections::BTreeSet;
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CompositionCapabilities, GraphicsCapabilityProfile, GraphicsEncoding, InputEvent,
-    InputReplyKind, ProbeCoordinationError, ProbeEvent, ProbeGeneration, ProbeMatcher,
-    ProbeRequest, ProbeSpec, ProbeStart, ProbeToken, TerminalInputEvent, TerminalRouteCapabilities,
-    TransferCapabilities, TransferCapabilityObservation, TransferLimits, TransferMedia,
-    TransferReplyExpectation, TransferRouteEvidence,
+    InputReplyKind, ProbeCoordinationError, ProbeEvent, ProbeEventSink, ProbeGeneration,
+    ProbeMatcher, ProbeRequest, ProbeSpec, ProbeStart, ProbeToken, TerminalInputEvent,
+    TerminalRouteCapabilities, TransferCapabilities, TransferCapabilityObservation, TransferLimits,
+    TransferMedia, TransferReplyExpectation, TransferRouteEvidence,
 };
 
 /// The image id used by the fixed Kitty probe fixture.
@@ -742,6 +742,27 @@ impl KittyGraphicsProbe {
             }
             _ => {}
         }
+    }
+}
+
+impl ProbeEventSink for KittyGraphicsProbe {
+    fn probe_started(&mut self, start: &ProbeStart) {
+        let _ = self.bind(start.clone());
+    }
+
+    fn probe_event(&mut self, event: &ProbeEvent) {
+        self.apply_one_event(event);
+    }
+
+    fn probe_generation_changed(&mut self, generation: &ProbeGeneration) {
+        if self.generation.as_ref() == Some(generation) {
+            return;
+        }
+        self.generation = Some(generation.clone());
+        self.request = None;
+        self.token = None;
+        self.force_new_id = true;
+        self.clear_evidence();
     }
 }
 

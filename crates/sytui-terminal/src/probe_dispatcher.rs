@@ -331,7 +331,10 @@ impl Default for ProbeDispatcher {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{InputReplyKind, ProbeMatcher, ProbeRequest};
+    use crate::{
+        GeometryProbe, InputReplyKind, KittyGraphicsProbe, ProbeMatcher, ProbeRequest,
+        SynchronizedOutputProbe,
+    };
 
     #[derive(Default)]
     struct RecordingSink {
@@ -478,5 +481,58 @@ mod tests {
                 .expect("current start")
         };
         assert_eq!(current.generation, generation);
+    }
+
+    #[test]
+    fn one_dispatcher_owns_geometry_sync_and_kitty_capacity_and_generation() {
+        let limits = ProbeLimits { max_outstanding_probes: 4, ..ProbeLimits::DEFAULT };
+        let mut dispatcher = ProbeDispatcher::new(limits).expect("dispatcher");
+        let mut geometry = GeometryProbe::new(TerminalSize::new(80, 24), limits).expect("geometry");
+        let mut synchronized = SynchronizedOutputProbe::default();
+        let mut kitty = KittyGraphicsProbe::default();
+        let kitty_request = kitty.start(dispatcher.generation().clone()).expect("kitty request");
+        let geometry_submissions = geometry.submissions().expect("geometry submissions");
+
+        {
+            let mut sinks: [&mut dyn ProbeEventSink; 3] =
+                [&mut geometry, &mut synchronized, &mut kitty];
+            let geometry_starts = dispatcher
+                .start_many(geometry_submissions, 0, &mut sinks)
+                .expect("geometry starts");
+            assert_eq!(geometry_starts.len(), 2);
+            dispatcher
+                .start(
+                    ProbeSubmission::new(
+                        SynchronizedOutputProbe::specification().expect("sync spec"),
+                        SynchronizedOutputProbe::query(),
+                    ),
+                    0,
+                    &mut sinks,
+                )
+                .expect("sync start");
+            dispatcher
+                .start(ProbeSubmission::new(kitty_request.spec, kitty_request.query), 0, &mut sinks)
+                .expect("kitty start");
+        }
+
+        assert_eq!(dispatcher.outstanding(), 4);
+        assert!(synchronized.is_active());
+        assert!(matches!(
+            dispatcher.start(submission("overflow", "R", b"overflow"), 0, &mut [],),
+            Err(ProbeCoordinationError::Limits(ProbeLimitError::Outstanding))
+        ));
+
+        let next = ProbeGeneration::new(1, "route-2").expect("generation");
+        {
+            let mut sinks: [&mut dyn ProbeEventSink; 3] =
+                [&mut geometry, &mut synchronized, &mut kitty];
+            let cancelled = dispatcher.reconnect(next.clone(), 1, &mut sinks).expect("reconnect");
+            assert_eq!(cancelled.len(), 4);
+        }
+        assert_eq!(dispatcher.outstanding(), 0);
+        assert_eq!(geometry.generation(), &next);
+        assert_eq!(synchronized.generation(), &next);
+        assert_eq!(kitty.generation(), Some(&next));
+        assert!(!kitty.status().is_supported());
     }
 }

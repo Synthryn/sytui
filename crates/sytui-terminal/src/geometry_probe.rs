@@ -7,11 +7,13 @@
 use core::fmt;
 use std::collections::VecDeque;
 
+#[cfg(test)]
+use crate::TerminalInputEvent;
 use crate::{
     CellDimensions, GeometryConfidence, InputReplyKind, ProbeCoordinationError, ProbeEvent,
     ProbeEventSink, ProbeGeneration, ProbeLimits, ProbeMatcher, ProbeRequest, ProbeSpec,
-    ProbeStart, ProbeSubmission, ProbeToken, TerminalInputEvent, TerminalSize,
-    TerminalTextGeometryCapabilities, WindowPixels,
+    ProbeStart, ProbeSubmission, ProbeToken, TerminalSize, TerminalTextGeometryCapabilities,
+    WindowPixels,
 };
 
 /// Query for the terminal window pixel dimensions.
@@ -346,7 +348,8 @@ impl GeometryProbe {
     /// # Errors
     ///
     /// Returns an error when the coordinator rejects the timestamp or query.
-    pub fn start(
+    #[cfg(test)]
+    pub(crate) fn start(
         &mut self,
         dispatcher: &mut crate::ProbeDispatcher,
         at_ms: u64,
@@ -359,7 +362,8 @@ impl GeometryProbe {
     /// # Errors
     ///
     /// Returns an error when the dispatcher rejects a non-capacity operation.
-    pub fn start_pending(
+    #[cfg(test)]
+    pub(crate) fn start_pending(
         &mut self,
         dispatcher: &mut crate::ProbeDispatcher,
         at_ms: u64,
@@ -375,7 +379,8 @@ impl GeometryProbe {
     ///
     /// Returns an error when a timestamp, generation, or coordinator operation
     /// is invalid.
-    pub fn poll(
+    #[cfg(test)]
+    pub(crate) fn poll(
         &mut self,
         dispatcher: &mut crate::ProbeDispatcher,
         records: impl IntoIterator<Item = TerminalInputEvent>,
@@ -386,26 +391,13 @@ impl GeometryProbe {
         Ok(self.drain_events())
     }
 
-    /// Consume one terminal record without waiting for another record.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the record cannot be admitted by the coordinator.
-    pub fn receive(
-        &mut self,
-        dispatcher: &mut crate::ProbeDispatcher,
-        record: TerminalInputEvent,
-        at_ms: u64,
-    ) -> Result<Vec<GeometryProbeEvent>, GeometryProbeError> {
-        self.poll(dispatcher, [record], at_ms)
-    }
-
     /// Invalidate geometry and acquire a fresh generation after a resize.
     ///
     /// # Errors
     ///
     /// Returns an error when the new size or generation cannot be admitted.
-    pub fn resize(
+    #[cfg(test)]
+    pub(crate) fn resize(
         &mut self,
         dispatcher: &mut crate::ProbeDispatcher,
         size: TerminalSize,
@@ -425,7 +417,8 @@ impl GeometryProbe {
     /// # Errors
     ///
     /// Returns an error when the new size or generation cannot be admitted.
-    pub fn reconnect(
+    #[cfg(test)]
+    pub(crate) fn reconnect(
         &mut self,
         dispatcher: &mut crate::ProbeDispatcher,
         generation: ProbeGeneration,

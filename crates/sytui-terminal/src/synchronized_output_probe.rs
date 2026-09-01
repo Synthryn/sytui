@@ -6,8 +6,8 @@
 
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    InputReplyKind, ProbeCoordinationError, ProbeEvent, ProbeGeneration, ProbeMatcher,
-    ProbeRequest, ProbeSpec, ProbeStart, ProbeToken, SYNCHRONIZED_OUTPUT_FEATURE,
+    InputReplyKind, ProbeCoordinationError, ProbeEvent, ProbeEventSink, ProbeGeneration,
+    ProbeMatcher, ProbeRequest, ProbeSpec, ProbeStart, ProbeToken, SYNCHRONIZED_OUTPUT_FEATURE,
     TerminalRouteCapabilities, TerminalTextGeometryCapabilities,
 };
 
@@ -303,6 +303,20 @@ impl SynchronizedOutputProbe {
 impl ProbeEventApplier for SynchronizedOutputProbe {
     fn apply_probe_event(&mut self, event: ProbeEvent) -> bool {
         self.apply_event(event)
+    }
+}
+
+impl ProbeEventSink for SynchronizedOutputProbe {
+    fn probe_started(&mut self, start: &ProbeStart) {
+        let _ = self.track_start(start);
+    }
+
+    fn probe_event(&mut self, event: &ProbeEvent) {
+        let _ = self.apply_event(event.clone());
+    }
+
+    fn probe_generation_changed(&mut self, generation: &ProbeGeneration) {
+        self.set_generation(generation);
     }
 }
 
